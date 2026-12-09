@@ -11,6 +11,9 @@ core/               coven-core: board rules. No dependencies, no rendering, no I
   examples/winrate  prints the bot win rate for level files
 levels/NNNN.txt     one level per file, hand-edited or saved by the editor, committed to git
 app/                starshinesigils: macroquad binary, play mode + editor mode (desktop only, press E)
+  src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
+design/             art direction notes: sigils.md (current pieces), runes-v1.md (earlier outline runes)
+play.sh             rebuild + launch desktop (the Omarchy launcher entry runs this)
 build-apk.sh        builds the Android APK and installs it on the connected phone
 ```
 
@@ -38,7 +41,7 @@ This is plain text, on purpose: it diffs cleanly in git and needs no extra libra
 Run it with `cargo run --release --example winrate -- levels/*.txt`.
 
 ## Running it
-- Desktop: `cargo run -p starshinesigils`. Press **E** to toggle the editor: click cells to make holes, and use the buttons for size, moves, colors and goals. **save** writes `levels/NNNN.txt`; **play** tests the level. The bot win rate shows at the top.
+- Desktop: `cargo run -p starshinesigils` (or `./play.sh`). Press **E** to toggle the editor: click cells to make holes, and use the buttons for size, moves, colors and goals. **save** writes `levels/NNNN.txt`; **play** tests the level. The bot win rate shows at the top.
 - Phone: `./build-apk.sh` builds the APK and runs `adb install`. The levels are packed into the APK as assets, loaded `0001.txt`, `0002.txt`, … until one is missing (so don't skip numbers).
 
 ## Android build (why `build-apk.sh` looks odd)

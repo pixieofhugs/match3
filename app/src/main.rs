@@ -1,4 +1,6 @@
+mod jewel;
 use coven_core::{parse, win_rate, Cell, Game, Level, Rng, Step, COLOR_NAMES};
+use jewel::{keys, Dust, Jewels, Pose, GEMS};
 use macroquad::prelude::*;
 use std::collections::VecDeque;
 
@@ -9,9 +11,6 @@ const NIGHT: Color = hex(0x1b1033);
 const TILE: Color = hex(0x2c1d52);
 const INK: Color = hex(0xfffdfa);
 const PINK: Color = hex(0xec5f99);
-const GEMS: [Color; 6] = [hex(0xff6f91), hex(0xffa45c), hex(0xffd85c), hex(0x6fdc8c), hex(0x6cb8ff), hex(0xb98cff)];
-/// (sides, rotation°, size): a different shape per color so color isn't the only cue. 0 sides = circle.
-const SHAPES: [(u8, f32, f32); 6] = [(0, 0.0, 1.0), (4, 45.0, 1.15), (3, 30.0, 1.25), (6, 0.0, 1.05), (4, 0.0, 1.2), (5, -90.0, 1.1)];
 const PRAISE: [&str; 5] = ["sweet", "lovely", "wonderful", "magical", "iconic"];
 
 enum Phase {
@@ -25,8 +24,8 @@ impl Phase {
         match self {
             Phase::Swap(..) => 0.12,
             Phase::Bounce(..) => 0.24,
-            Phase::Pop(_) => 0.14,
-            Phase::Fall(_) => 0.2,
+            Phase::Pop(_) => 0.42, // wind-up, stretch, flare, pop
+            Phase::Fall(_) => 0.22,
         }
     }
 }
@@ -38,12 +37,72 @@ struct Play {
     t: f32,
     press: Option<(usize, Vec2)>,
     praise: Option<(&'static str, f32)>,
+    /// Per-cell jewel id, so a jewel keeps its own clocks as it falls.
+    ids: Vec<u32>,
+    next_id: u32,
+    /// Seconds since each cell's jewel landed (for the landing squash).
+    land: Vec<f32>,
+    held: f32,
+    dust: Vec<Dust>,
+    /// Gauge per goal: motes arrived (shown fill eases toward it), total, pulse.
+    filled: Vec<f32>,
+    shown_fill: Vec<f32>,
+    totals: Vec<f32>,
+    pulse: Vec<f32>,
 }
 impl Play {
     fn new(level: &Level, seed: u64) -> Play {
         let game = Game::new(level, seed);
-        Play { shown: game.cells.clone(), game, queue: VecDeque::new(), t: 0.0, press: None, praise: None }
+        let n = game.cells.len();
+        let g = game.goals.len();
+        Play {
+            shown: game.cells.clone(),
+            totals: game.goals.iter().map(|x| x.1 as f32).collect(),
+            game,
+            queue: VecDeque::new(),
+            t: 0.0,
+            press: None,
+            praise: None,
+            ids: (0..n as u32).collect(),
+            next_id: n as u32,
+            land: vec![9.0; n],
+            held: 0.0,
+            dust: Vec::new(),
+            filled: vec![0.0; g],
+            shown_fill: vec![0.0; g],
+            pulse: vec![0.0; g],
+        }
     }
+}
+
+/// Ids after a fall: fallers keep theirs, spawned jewels get fresh ones.
+fn fall_ids(ids: &[u32], s: &Step, next: u32) -> Vec<u32> {
+    let mut out = ids.to_vec();
+    for &(from, to) in &s.falls {
+        out[to] = ids[from];
+    }
+    for (k, &i) in s.spawned.iter().enumerate() {
+        out[i] = next + k as u32;
+    }
+    out
+}
+
+/// Where each goal's gauge fill currently ends (dust flies here).
+fn gauge_rects(n: usize, u: f32) -> Vec<Rect> {
+    let half = (screen_width() * 0.42).min(250.0 * u);
+    let (x0, x1, gap) = (screen_width() / 2.0 - half, screen_width() / 2.0 + half, 14.0 * u);
+    let w = (x1 - x0 - gap * (n as f32 - 1.0)) / n as f32;
+    (0..n).map(|k| Rect::new(x0 + k as f32 * (w + gap), 108.0 * u, w, 22.0 * u)).collect()
+}
+fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
+    gauge_rects(pl.totals.len(), u)
+        .iter()
+        .enumerate()
+        .map(|(k, r)| {
+            let inner = r.w - r.h;
+            vec2(r.x + r.h + inner * (pl.shown_fill[k] / pl.totals[k].max(1.0)).min(1.0), r.center().y)
+        })
+        .collect()
 }
 
 #[derive(PartialEq)]
@@ -70,17 +129,6 @@ impl Board {
         let q = (p - self.o) / self.cs;
         (q.x >= 0.0 && q.y >= 0.0 && (q.x as usize) < self.w && (q.y as usize) < h).then(|| q.y as usize * self.w + q.x as usize)
     }
-}
-
-fn gem(c: u8, p: Vec2, r: f32) {
-    let (sides, rot, k) = SHAPES[c as usize];
-    let col = GEMS[c as usize];
-    if sides == 0 {
-        draw_circle(p.x, p.y, r, col);
-    } else {
-        draw_poly(p.x, p.y, sides, r * k, rot, col);
-    }
-    draw_circle(p.x - r * 0.3, p.y - r * 0.3, r * 0.17, Color::new(1.0, 1.0, 1.0, 0.65));
 }
 
 fn text_c(s: &str, x: f32, y: f32, size: f32, col: Color) {
@@ -121,11 +169,14 @@ fn draw_tiles(b: &Board, cells: &[Cell]) {
     }
 }
 
-fn draw_play(pl: &Play, b: &Board) {
-    let r = b.cs * 0.36;
+fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
+    let r = b.cs * 0.34;
+    let now = get_time() as f32;
     draw_tiles(b, &pl.shown);
-    let t = ease((pl.t / pl.queue.front().map_or(1.0, |p| p.secs())).min(1.0));
+    let u = (pl.t / pl.queue.front().map_or(1.0, |p| p.secs())).min(1.0);
+    let t = ease(u);
     if let Some(Phase::Fall(s)) = pl.queue.front() {
+        let ids = fall_ids(&pl.ids, s, pl.next_id);
         for (i, c) in s.after.iter().enumerate() {
             if let Cell::Gem(g) = c {
                 let start = if let Some(&(from, _)) = s.falls.iter().find(|f| f.1 == i) {
@@ -136,36 +187,99 @@ fn draw_play(pl: &Play, b: &Board) {
                 } else {
                     b.center(i)
                 };
-                gem(*g, start.lerp(b.center(i), t), r);
+                let moving = start != b.center(i);
+                // falls accelerate (ease-in) and stretch while moving
+                let pose = if moving { Pose { sx: 0.9, sy: 1.12, ..Default::default() } } else { Pose::default() };
+                jw.draw(*g, start.lerp(b.center(i), u * u), r, now, ids[i], pose);
             }
         }
         return;
     }
     for (i, c) in pl.shown.iter().enumerate() {
         let Cell::Gem(g) = c else { continue };
-        let (mut p, mut rr) = (b.center(i), r);
+        let mut p = b.center(i);
+        let mut pose = Pose::default();
         match pl.queue.front() {
             Some(Phase::Swap(a, bb)) | Some(Phase::Bounce(a, bb)) if i == *a || i == *bb => {
                 let k = if matches!(pl.queue.front(), Some(Phase::Bounce(..))) { 0.5 - (t - 0.5).abs() } else { t };
                 let other = if i == *a { *bb } else { *a };
                 p = p.lerp(b.center(other), k);
             }
-            Some(Phase::Pop(cleared)) if cleared.contains(&i) => rr = r * (1.0 + 0.4 * t) * (1.0 - t),
-            _ => {}
+            Some(Phase::Pop(cleared)) if cleared.contains(&i) => {
+                // squat (wind-up), stretch up, flare white, pop
+                pose = Pose {
+                    sx: keys(u, &[(0.0, 1.0), (0.35, 1.2), (0.55, 0.84), (0.7, 1.04), (1.0, 1.04)]),
+                    sy: keys(u, &[(0.0, 1.0), (0.35, 0.8), (0.55, 1.2), (0.7, 1.0), (1.0, 1.0)]),
+                    dy: keys(u, &[(0.0, 0.0), (0.35, 0.0), (0.55, -0.22), (1.0, -0.28)]),
+                    white: keys(u, &[(0.0, 0.0), (0.5, 0.0), (0.8, 0.9), (1.0, 1.0)]),
+                    scale: keys(u, &[(0.0, 1.0), (0.82, 1.25), (1.0, 0.3)]),
+                    alpha: keys(u, &[(0.0, 1.0), (0.85, 1.0), (1.0, 0.0)]),
+                    halo: keys(u, &[(0.0, 1.0), (0.8, 2.0), (1.0, 2.4)]),
+                    lean: 0.0,
+                    idle: false,
+                };
+            }
+            _ => {
+                if pl.press.map_or(false, |(j, _)| j == i) {
+                    // picked up: squat, hop, settle into a hover, then a little wiggle
+                    let h = pl.held;
+                    pose.dy = keys(h / 0.5, &[(0.0, 0.0), (0.15, 0.06), (0.45, -0.3), (0.7, -0.16), (1.0, -0.2)]);
+                    pose.sx = keys(h / 0.5, &[(0.0, 1.0), (0.15, 1.16), (0.4, 0.88), (0.65, 1.05), (1.0, 1.0)]);
+                    pose.sy = keys(h / 0.5, &[(0.0, 1.0), (0.15, 0.84), (0.4, 1.14), (0.65, 0.96), (1.0, 1.0)]);
+                    pose.lean = keys(h / 0.9, &[(0.0, 0.0), (0.6, 0.0), (0.72, -6.0), (0.84, 5.0), (0.94, -2.0), (1.0, 0.0)]);
+                    pose.halo = 1.5;
+                } else if pl.land[i] < 0.32 {
+                    let v = pl.land[i] / 0.32;
+                    pose.sx = keys(v, &[(0.0, 1.2), (0.35, 0.92), (0.7, 1.03), (1.0, 1.0)]);
+                    pose.sy = keys(v, &[(0.0, 0.78), (0.35, 1.1), (0.7, 0.98), (1.0, 1.0)]);
+                }
+            }
         }
-        gem(*g, p, rr);
+        jw.draw(*g, p, r, now, pl.ids[i], pose);
     }
 }
 
-fn step_play(pl: &mut Play, b: &Board, h: usize) {
+fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
+    let dt = get_frame_time();
+    pl.land.iter_mut().for_each(|l| *l += dt);
+    pl.pulse.iter_mut().for_each(|p| *p = (*p - dt * 3.0).max(0.0));
+    pl.held = if pl.press.is_some() { pl.held + dt } else { 0.0 };
+    let targets = gauge_targets(pl, u);
+    for g in jewel::step_dust(&mut pl.dust, &targets, dt, u) {
+        pl.filled[g] += 1.0 / 7.0; // 7 motes per jewel
+        pl.pulse[g] = 1.0;
+    }
+    for k in 0..pl.filled.len() {
+        pl.shown_fill[k] += (pl.filled[k] - pl.shown_fill[k]) * (dt * 10.0).min(1.0);
+    }
     if let Some(phase) = pl.queue.front() {
-        pl.t += get_frame_time();
+        pl.t += dt;
         if pl.t >= phase.secs() {
             pl.t = 0.0;
             match pl.queue.pop_front().unwrap() {
-                Phase::Swap(a, bb) => pl.shown.swap(a, bb),
-                Phase::Pop(cleared) => cleared.iter().for_each(|&i| pl.shown[i] = Cell::Empty),
-                Phase::Fall(s) => pl.shown = s.after,
+                Phase::Swap(a, bb) => {
+                    pl.shown.swap(a, bb);
+                    pl.ids.swap(a, bb);
+                }
+                Phase::Pop(cleared) => {
+                    for &i in &cleared {
+                        if let Cell::Gem(c) = pl.shown[i] {
+                            // a goal colour's dust flies to its gauge (only as much as it still needs)
+                            let goal = pl.game.goals.iter().position(|g| g.0 == c).filter(|&k| {
+                                let owed = pl.filled[k] + pl.dust.iter().filter(|d| d.goal == Some(k)).count() as f32 / 7.0;
+                                owed < pl.totals[k]
+                            });
+                            jewel::burst(b.center(i), b.cs * 0.34, GEMS[c as usize], goal, &mut pl.dust);
+                        }
+                        pl.shown[i] = Cell::Empty;
+                    }
+                }
+                Phase::Fall(s) => {
+                    pl.ids = fall_ids(&pl.ids, &s, pl.next_id);
+                    pl.next_id += s.spawned.len() as u32;
+                    s.falls.iter().map(|f| f.1).chain(s.spawned.iter().copied()).for_each(|i| pl.land[i] = 0.0);
+                    pl.shown = s.after;
+                }
                 Phase::Bounce(..) => {}
             }
             if pl.queue.is_empty() {
@@ -214,15 +328,27 @@ fn step_play(pl: &mut Play, b: &Board, h: usize) {
     }
 }
 
-fn draw_hud(pl: &mut Play, level_no: usize, u: f32) {
+fn draw_hud(pl: &mut Play, level_no: usize, u: f32, jw: &Jewels) {
     let w = screen_width();
-    text_c(&format!("level {level_no}"), w / 2.0, 44.0 * u, 26.0 * u, PINK);
-    text_c(&format!("{} moves", pl.game.moves_left), w / 2.0, 84.0 * u, 36.0 * u, INK);
-    let n = pl.game.goals.len() as f32;
-    for (k, &(c, left)) in pl.game.goals.iter().enumerate() {
-        let x = w / 2.0 + (k as f32 - (n - 1.0) / 2.0) * 110.0 * u;
-        gem(c, vec2(x - 22.0 * u, 120.0 * u), 14.0 * u);
-        draw_text(&if left == 0 { "done".into() } else { left.to_string() }, x - 2.0 * u, 130.0 * u, 30.0 * u, INK);
+    text_c(&format!("level {level_no}"), w / 2.0, 40.0 * u, 26.0 * u, PINK);
+    text_c(&format!("{} moves", pl.game.moves_left), w / 2.0, 80.0 * u, 36.0 * u, INK);
+    let now = get_time() as f32;
+    for (k, r) in gauge_rects(pl.totals.len(), u).iter().enumerate() {
+        let c = pl.game.goals[k].0;
+        let col = GEMS[c as usize];
+        draw_rectangle(r.x + r.h * 0.5, r.y, r.w - r.h * 0.5, r.h, TILE);
+        let f = (pl.shown_fill[k] / pl.totals[k].max(1.0)).min(1.0);
+        let fw = (r.w - r.h) * f;
+        draw_rectangle(r.x + r.h, r.y + 2.0 * u, fw, r.h - 4.0 * u, col);
+        draw_rectangle(r.x + r.h, r.y + 3.0 * u, fw, r.h * 0.25, Color::new(1.0, 1.0, 1.0, 0.3));
+        if pl.pulse[k] > 0.0 {
+            let mut g = col;
+            g.a = 0.8 * pl.pulse[k];
+            jw.glow(vec2(r.x + r.h + fw, r.center().y), r.h * (1.0 + pl.pulse[k]), g);
+        }
+        let label = if f >= 1.0 { "full!".to_string() } else { format!("{}/{}", pl.shown_fill[k].round() as u32, pl.totals[k] as u32) };
+        text_c(&label, r.x + r.w * 0.6, r.y + r.h * 0.78, r.h * 0.9, INK);
+        jw.draw(c, vec2(r.x + r.h * 0.5, r.center().y), r.h * 0.6, now, 9000 + k as u32, Pose::default());
     }
     if let Some((word, life)) = &mut pl.praise {
         text_c(word, w / 2.0, screen_height() * 0.5, 64.0 * u, Color::new(1.0, 0.85, 0.95, *life));
@@ -325,7 +451,7 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
 }
 
 fn conf() -> Conf {
-    Conf { window_title: "Starshine Sigils".into(), window_width: 540, window_height: 960, high_dpi: true, ..Default::default() }
+    Conf { window_title: "Starshine Sigils".into(), window_width: 540, window_height: 960, high_dpi: true, sample_count: 4, ..Default::default() }
 }
 
 #[macroquad::main(conf)]
@@ -345,6 +471,7 @@ async fn main() {
     let mut seed = (miniquad::date::now() * 1000.0) as u64;
     let (mut idx, mut mode, mut rate) = (0, Mode::Play, None);
     let mut pl = Play::new(&levels[0], seed);
+    let jw = Jewels::new();
     loop {
         let u = screen_width().min(screen_height() * 0.5625) / 540.0;
         clear_background(NIGHT);
@@ -367,10 +494,11 @@ async fn main() {
         }
         let h = pl.game.h;
         let b = Board::fit(pl.game.w, h, 150.0 * u, 30.0 * u);
-        step_play(&mut pl, &b, h);
-        draw_play(&pl, &b);
-        draw_hud(&mut pl, idx + 1, u);
-        if pl.queue.is_empty() && pl.game.over() {
+        step_play(&mut pl, &b, h, u);
+        draw_play(&pl, &b, &jw);
+        draw_hud(&mut pl, idx + 1, u, &jw);
+        jewel::draw_dust(&pl.dust, u);
+        if pl.queue.is_empty() && pl.dust.is_empty() && pl.game.over() {
             draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.1, 0.05, 0.2, 0.75));
             let (title, hint) = if pl.game.won() { ("all done!", "tap for the next level") } else { ("out of moves", "tap to try again") };
             text_c(title, screen_width() / 2.0, screen_height() * 0.45, 64.0 * u, PINK);

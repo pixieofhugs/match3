@@ -1,0 +1,363 @@
+//! Constellation jewels, drawn procedurally. Motion rules (World Zero onboarding notes):
+//! separate layers (lean, rise/fall, squash) each on its own uneven clock, clocks differ
+//! per jewel so nothing moves in step, wind up before big moves, hold poses.
+use macroquad::prelude::*;
+use std::f32::consts::TAU;
+
+const fn hex(h: u32) -> Color {
+    Color::new(((h >> 16) & 255) as f32 / 255.0, ((h >> 8) & 255) as f32 / 255.0, (h & 255) as f32 / 255.0, 1.0)
+}
+pub const GEMS: [Color; 6] = [hex(0xff6f91), hex(0xffa45c), hex(0xffd85c), hex(0x6fdc8c), hex(0x6cb8ff), hex(0xb98cff)];
+const LIGHT: [Color; 6] = [hex(0xffe1ea), hex(0xffe9d4), hex(0xfff6cf), hex(0xdcf8e4), hex(0xdcefff), hex(0xefe4ff)];
+/// The piece's body: (sides, rotation°, size). 0 sides = circle. Shape is the first cue.
+const SHAPES: [(u8, f32, f32); 6] = [(0, 0.0, 1.0), (4, 45.0, 1.22), (3, -90.0, 1.3), (6, 0.0, 1.1), (4, 0.0, 1.25), (5, -90.0, 1.15)];
+
+/// How a stroke ends, after Icelandic staves (galdrastafir): the "modifiers" at line ends.
+#[derive(Clone, Copy, PartialEq)]
+enum End {
+    Plain,
+    Fork, // two short prongs, like a branch or root
+    Bud,  // a little ring around the star
+    Bar,  // a crossbar
+}
+use End::*;
+
+/// The constellation sigil drawn inside each body (unit coords, y down); lines are (from, to, end at `to`).
+/// Older outline runes: design/runes-v1.md. Design notes: design/sigils.md.
+struct Rune {
+    stars: &'static [(f32, f32)],
+    lines: &'static [(usize, usize, End)],
+    rings: &'static [usize],
+    crescent: bool,
+}
+const RUNES: [Rune; 6] = [
+    // rose: the moon cradling a seed
+    Rune { stars: &[(0.65, -0.76), (-1.0, 0.0), (0.65, 0.76), (0.42, 0.0)], lines: &[], rings: &[3], crescent: true },
+    // amber: Dagaz, dawn (a bowtie between two staves)
+    Rune { stars: &[(-0.62, -0.62), (0.62, -0.62), (0.62, 0.62), (-0.62, 0.62), (0.0, 0.0)],
+           lines: &[(0, 3, Plain), (1, 2, Plain), (4, 0, Plain), (4, 1, Plain), (4, 2, Plain), (4, 3, Plain)], rings: &[4], crescent: false },
+    // sun: Algiz as a seedling (roots fork down, three budding shoots)
+    Rune { stars: &[(0.0, 0.8), (0.0, 0.0), (0.0, -0.75), (-0.5, -0.5), (0.5, -0.5)],
+           lines: &[(1, 0, Fork), (1, 2, Bud), (1, 3, Bud), (1, 4, Bud)], rings: &[], crescent: false },
+    // mint: a six-armed bloom, arms alternately forked and budded (Vegvisir-like)
+    Rune { stars: &[(0.0, 0.0), (0.8, 0.0), (0.4, 0.69), (-0.4, 0.69), (-0.8, 0.0), (-0.4, -0.69), (0.4, -0.69)],
+           lines: &[(0, 1, Fork), (0, 2, Bud), (0, 3, Fork), (0, 4, Bud), (0, 5, Fork), (0, 6, Bud)], rings: &[], crescent: false },
+    // sky: a compass stave, barred above and below, forked to the sides
+    Rune { stars: &[(0.0, 0.0), (0.0, -0.85), (0.0, 0.85), (-0.55, 0.0), (0.55, 0.0)],
+           lines: &[(0, 1, Bar), (0, 2, Bar), (0, 3, Fork), (0, 4, Fork)], rings: &[0], crescent: false },
+    // violet: pentagram
+    Rune { stars: &[(0.0, -0.85), (0.81, -0.26), (0.5, 0.69), (-0.5, 0.69), (-0.81, -0.26)],
+           lines: &[(0, 2, Plain), (2, 4, Plain), (4, 1, Plain), (1, 3, Plain), (3, 0, Plain)], rings: &[], crescent: false },
+];
+
+/// Deterministic 0..1 noise per (jewel seed, channel).
+pub fn hash(seed: u32, k: u32) -> f32 {
+    let mut x = seed.wrapping_mul(0x9E37_79B9) ^ k.wrapping_mul(0x85EB_CA6B);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x2C1B_3C6D);
+    x ^= x >> 12;
+    (x & 0xFFFF) as f32 / 65535.0
+}
+
+/// Piecewise keyframes with smoothstep between keys; `u` in 0..1.
+pub fn keys(u: f32, k: &[(f32, f32)]) -> f32 {
+    let u = u.clamp(0.0, 1.0);
+    for w in k.windows(2) {
+        let ((a, va), (b, vb)) = (w[0], w[1]);
+        if u <= b {
+            let s = if b > a { (u - a) / (b - a) } else { 1.0 };
+            return va + (vb - va) * s * s * (3.0 - 2.0 * s);
+        }
+    }
+    k.last().unwrap().1
+}
+
+/// A clock: phase 0..1 of a period that differs per jewel.
+fn clock(t: f32, seed: u32, k: u32, base: f32, spread: f32) -> f32 {
+    let period = base + hash(seed, k) * spread;
+    ((t / period) + hash(seed, k + 100)).fract()
+}
+
+/// How a jewel is posed this frame (multipliers on top of its idle motion).
+#[derive(Clone, Copy)]
+pub struct Pose {
+    pub dy: f32,    // fraction of radius, negative = up
+    pub sx: f32,
+    pub sy: f32,
+    pub lean: f32,  // degrees
+    pub white: f32, // 0..1 flare towards white
+    pub alpha: f32,
+    pub scale: f32,
+    pub halo: f32,
+    pub idle: bool,
+}
+impl Default for Pose {
+    fn default() -> Self {
+        Pose { dy: 0.0, sx: 1.0, sy: 1.0, lean: 0.0, white: 0.0, alpha: 1.0, scale: 1.0, halo: 1.0, idle: true }
+    }
+}
+
+pub struct Jewels {
+    glow: Texture2D,
+}
+
+impl Jewels {
+    pub fn new() -> Jewels {
+        let n = 64u16;
+        let mut img = Image::gen_image_color(n, n, Color::new(1.0, 1.0, 1.0, 0.0));
+        for y in 0..n as u32 {
+            for x in 0..n as u32 {
+                let d = vec2(x as f32 + 0.5, y as f32 + 0.5).distance(vec2(32.0, 32.0)) / 32.0;
+                let a = (1.0 - d).max(0.0);
+                img.set_pixel(x, y, Color::new(1.0, 1.0, 1.0, a * a));
+            }
+        }
+        Jewels { glow: Texture2D::from_image(&img) }
+    }
+
+    pub fn glow(&self, p: Vec2, r: f32, c: Color) {
+        draw_texture_ex(&self.glow, p.x - r, p.y - r, c, DrawTextureParams { dest_size: Some(vec2(2.0 * r, 2.0 * r)), ..Default::default() });
+    }
+
+    /// Draw jewel `c` centred on `p` with radius `r`. `seed` gives it its own clocks.
+    pub fn draw(&self, c: u8, p: Vec2, r: f32, t: f32, seed: u32, pose: Pose) {
+        let ci = c as usize;
+        let (dy, sx, sy, mut lean, mut halo) = (pose.dy, pose.sx, pose.sy, pose.lean, pose.halo);
+        if pose.idle {
+            lean += keys(clock(t, seed, 1, 6.3, 2.6), &[(0.0, 0.0), (0.17, -2.6), (0.31, -1.0), (0.52, 2.2), (0.69, 0.4), (0.84, 1.6), (1.0, 0.0)]);
+            // no idle bob or breath: bouncing is saved for hints
+            halo *= keys(clock(t, seed, 6, 3.2, 1.3), &[(0.0, 0.75), (0.38, 1.1), (0.55, 1.0), (1.0, 0.75)]);
+        }
+        let r = r * pose.scale;
+        // squash pivots near the bottom, so it sits down rather than shrinking in place
+        let c0 = p + vec2(0.0, dy * r + r * (1.0 - sy) * 0.9);
+        let a = pose.alpha;
+        let mix = |col: Color, w: f32| Color::new(col.r + (1.0 - col.r) * w, col.g + (1.0 - col.g) * w, col.b + (1.0 - col.b) * w, col.a * a);
+
+        let mut halo_c = GEMS[ci];
+        halo_c.a = 0.5 * halo * a;
+        self.glow(c0, r * 1.55 * halo.max(0.6), halo_c);
+
+        let rune = &RUNES[ci];
+        let (sn, cs) = lean.to_radians().sin_cos();
+        let at = |(x, y): (f32, f32), scale: f32| c0 + vec2((x * cs - y * sn) * sx, (x * sn + y * cs) * sy) * r * scale;
+
+        // body: a deep, mostly opaque shape with a lit centre and a glowing rim
+        let (sides, rot, k) = SHAPES[ci];
+        let n = if sides == 0 { 32 } else { sides as usize };
+        let body: Vec<Vec2> = (0..n)
+            .map(|i| {
+                let ang = rot.to_radians() + i as f32 * TAU / n as f32;
+                at((ang.cos(), ang.sin()), 0.82 * k)
+            })
+            .collect();
+        let g = GEMS[ci];
+        let deep = mix(Color::new(g.r * 0.42, g.g * 0.42, g.b * 0.5, 0.92), pose.white);
+        for i in 0..n {
+            draw_triangle(c0, body[i], body[(i + 1) % n], deep);
+        }
+        let mut inner = mix(g, pose.white);
+        inner.a = 0.45 * a;
+        self.glow(c0, r * 0.8, inner);
+        // edges are a constellation: stars at the corners (and mid-edge on the long sides),
+        // joined by v1's glowing star-lines
+        let edge_stars: Vec<(Vec2, bool)> = if sides == 0 {
+            (0..8).map(|i| (at(((i as f32 * TAU / 8.0).cos() * 0.82, (i as f32 * TAU / 8.0).sin() * 0.82), 1.0), true)).collect()
+        } else {
+            let mids = n <= 4; // few sides = long edges, so add a small star halfway
+            (0..n)
+                .flat_map(|i| {
+                    let (p1, p2) = (body[i], body[(i + 1) % n]);
+                    let mut v = vec![(p1, true)];
+                    if mids {
+                        v.push((p1.lerp(p2, 0.5), false));
+                    }
+                    v
+                })
+                .collect()
+        };
+        let mut wide = mix(g, pose.white);
+        wide.a *= 0.26;
+        // the circle keeps a round line (stars sit on it), so it never reads as an octagon
+        let path: Vec<Vec2> = if sides == 0 { body.clone() } else { edge_stars.iter().map(|e| e.0).collect() };
+        let m = path.len();
+        for i in 0..m {
+            let (p1, p2) = (path[i], path[(i + 1) % m]);
+            draw_line(p1.x, p1.y, p2.x, p2.y, r * 0.18, wide);
+            draw_line(p1.x, p1.y, p2.x, p2.y, r * 0.06, mix(g, pose.white));
+            draw_line(p1.x, p1.y, p2.x, p2.y, r * 0.022, mix(LIGHT[ci], pose.white));
+        }
+        for (i, &(q, corner)) in edge_stars.iter().enumerate() {
+            // edge stars twinkle rarely, so the sigil's stars stay the main sparkle
+            let u = clock(t, seed, 40 + i as u32, 7.0, 6.0);
+            let tw = if pose.idle { keys(u, &[(0.0, 0.0), (0.93, 0.0), (0.96, 1.0), (1.0, 0.0)]) } else { 0.0 };
+            let mut gl = mix(g, 0.3 + pose.white * 0.7);
+            gl.a = 0.65 * a;
+            self.glow(q, r * if corner { 0.3 } else { 0.2 } * (1.0 + 0.5 * tw), gl);
+            draw_circle(q.x, q.y, r * if corner { 0.07 } else { 0.045 }, Color::new(1.0, 1.0, 1.0, a));
+            if tw > 0.01 {
+                sparkle(q, r * 0.4 * tw, 45.0 * u, Color::new(1.0, 1.0, 1.0, tw * a));
+            }
+        }
+
+        // a ring of runic dots just inside the rim, turning very slowly, like a drawn spell circle
+        let ring_r = 0.82 * k * (std::f32::consts::PI / n as f32).cos() * 0.84;
+        let spin = t * 0.1 + hash(seed, 7) * TAU;
+        for d in 0..20 {
+            let ang = spin + d as f32 * TAU / 20.0;
+            let q = at((ang.cos() * ring_r, ang.sin() * ring_r), 1.0);
+            let big = d % 5 == 0;
+            draw_circle(q.x, q.y, r * if big { 0.035 } else { 0.02 }, Color::new(1.0, 1.0, 1.0, if big { 0.5 } else { 0.28 } * a));
+        }
+
+        // sigil inside, in bright starlight; now and then a swell of light runs from the heart outward
+        let ss = 0.5;
+        let ink = mix(LIGHT[ci], pose.white);
+        let pulse_u = clock(t, seed, 8, 5.5, 3.0);
+        let swell = |d: f32| keys(pulse_u - d * 0.06, &[(0.0, 0.0), (0.78, 0.0), (0.86, 1.0), (1.0, 0.0)]);
+        if rune.crescent {
+            // outer circle r=1 minus inner circle r=0.8 at (0.4, 0): a strip between the two arcs
+            let m = 18;
+            let arc = |s: f32| {
+                let (ao, ai) = ((49.5 + s * 261.0f32).to_radians(), (71.8 + s * 216.4f32).to_radians());
+                (at((ao.cos(), ao.sin()), ss), at((0.4 + 0.8 * ai.cos(), 0.8 * ai.sin()), ss))
+            };
+            let mut glow_c = g;
+            glow_c.a = (0.5 + 0.4 * swell(0.5)) * a;
+            self.glow(at((-0.5, 0.0), ss), r * 0.55, glow_c);
+            for q in 0..m {
+                let ((o1, i1), (o2, i2)) = (arc(q as f32 / m as f32), arc((q + 1) as f32 / m as f32));
+                draw_triangle(o1, o2, i2, ink);
+                draw_triangle(o1, i2, i1, ink);
+            }
+        }
+        let stroke = |p1: Vec2, p2: Vec2, boost: f32| {
+            let mut soft = mix(g, 0.4 + pose.white * 0.6);
+            soft.a *= 0.5 + 0.5 * boost;
+            draw_line(p1.x, p1.y, p2.x, p2.y, r * (0.11 + 0.06 * boost), soft);
+            draw_line(p1.x, p1.y, p2.x, p2.y, r * 0.04, ink);
+        };
+        for &(x, y, end) in rune.lines {
+            let (a0, b0) = (rune.stars[x], rune.stars[y]);
+            let (p1, p2) = (at(a0, ss), at(b0, ss));
+            let boost = swell(vec2(b0.0, b0.1).length());
+            stroke(p1, p2, boost);
+            let dir = (p2 - p1).normalize_or_zero();
+            let len = r * 0.17;
+            match end {
+                Fork => {
+                    for sgn in [-1.0f32, 1.0] {
+                        let (s2, c2) = (sgn * 0.7f32).sin_cos();
+                        let d2 = vec2(dir.x * c2 - dir.y * s2, dir.x * s2 + dir.y * c2);
+                        stroke(p2, p2 + d2 * len, boost);
+                    }
+                }
+                Bar => {
+                    let perp = vec2(-dir.y, dir.x) * len * 0.85;
+                    stroke(p2 - perp, p2 + perp, boost);
+                }
+                Bud => draw_circle_lines(p2.x, p2.y, r * 0.13, r * 0.03, ink),
+                Plain => {}
+            }
+        }
+        for &i in rune.rings {
+            let q = at(rune.stars[i], ss);
+            draw_circle_lines(q.x, q.y, r * 0.15, r * 0.03, ink);
+        }
+        // stars; now and then one twinkles
+        for (j, &st) in rune.stars.iter().enumerate() {
+            let q = at(st, ss);
+            let u = clock(t, seed, 20 + j as u32, 4.5, 5.0);
+            let tw = if pose.idle { keys(u, &[(0.0, 0.0), (0.86, 0.0), (0.91, 1.0), (1.0, 0.0)]) } else { 0.0 };
+            let mut gl = mix(g, 0.3 + pose.white * 0.7);
+            gl.a = (0.6 + 0.4 * swell(vec2(st.0, st.1).length())) * a;
+            self.glow(q, r * (0.26 + 0.15 * tw), gl);
+            draw_circle(q.x, q.y, r * 0.075, Color::new(1.0, 1.0, 1.0, a));
+            if tw > 0.01 {
+                sparkle(q, r * 0.42 * tw, 45.0 * u, Color::new(1.0, 1.0, 1.0, tw * a));
+            }
+        }
+    }
+}
+
+/// Four-point star.
+pub fn sparkle(p: Vec2, size: f32, rot_deg: f32, c: Color) {
+    let rot = rot_deg.to_radians();
+    for i in 0..4 {
+        let a = rot + i as f32 * TAU / 4.0;
+        let tip = p + vec2(a.cos(), a.sin()) * size;
+        let l = p + vec2((a - 0.785).cos(), (a - 0.785).sin()) * size * 0.22;
+        let rr = p + vec2((a + 0.785).cos(), (a + 0.785).sin()) * size * 0.22;
+        draw_triangle(tip, l, rr, c);
+    }
+}
+
+/// Stardust thrown from a matched jewel. Goal colours fly into the gauge; the rest arc and fade.
+pub struct Dust {
+    pub pos: Vec2,
+    pub vel: Vec2,
+    pub color: Color,
+    pub age: f32,
+    /// Index of the goal this mote counts toward; None = it just sparkles out.
+    pub goal: Option<usize>,
+    pub spin: f32,
+}
+
+pub fn burst(p: Vec2, r: f32, color: Color, goal: Option<usize>, out: &mut Vec<Dust>) {
+    for _ in 0..7 {
+        let a = rand::gen_range(0.0, TAU);
+        let speed = rand::gen_range(3.0, 7.5) * r;
+        out.push(Dust { pos: p, vel: vec2(a.cos(), a.sin() - 0.5) * speed, color, age: 0.0, goal, spin: rand::gen_range(0.0, 90.0) });
+    }
+}
+
+/// Advance dust; returns the goal index of each mote that reached `target` this frame.
+pub fn step_dust(dust: &mut Vec<Dust>, targets: &[Vec2], dt: f32, u: f32) -> Vec<usize> {
+    let mut arrived = Vec::new();
+    dust.retain_mut(|d| {
+        d.age += dt;
+        d.spin += dt * 360.0;
+        if let (Some(g), true) = (d.goal, d.age > 0.16) {
+            // pulled harder the longer it flies, so it eases out then swoops in
+            let pull = 900.0 * u + 2600.0 * u * (d.age - 0.16);
+            let target = targets[g];
+            let want = (target - d.pos).normalize_or_zero() * pull;
+            d.vel = d.vel.lerp(want, (dt * 7.0).min(1.0));
+            if d.pos.distance(target) < 14.0 * u {
+                arrived.push(g);
+                return false;
+            }
+        } else {
+            d.vel.y += 1400.0 * u * dt; // thrown things fall
+            d.vel *= 1.0 - dt * 1.5;
+        }
+        d.pos += d.vel * dt;
+        d.age < if d.goal.is_some() { 2.5 } else { 0.65 }
+    });
+    arrived
+}
+
+pub fn draw_dust(dust: &[Dust], u: f32) {
+    for d in dust {
+        let fade = if d.goal.is_some() { 1.0 } else { 1.0 - d.age / 0.65 };
+        let mut c = d.color;
+        c.a = 0.45 * fade;
+        let tail = d.pos - d.vel * 0.025;
+        draw_circle(tail.x, tail.y, 2.2 * u, c);
+        sparkle(d.pos, 6.0 * u, d.spin, Color::new(1.0, 0.97, 0.99, fade));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn keys_hit_keyframes_and_clamp() {
+        let k = [(0.0, 1.0), (0.5, 3.0), (1.0, 2.0)];
+        assert_eq!(keys(0.0, &k), 1.0);
+        assert_eq!(keys(0.5, &k), 3.0);
+        assert_eq!(keys(2.0, &k), 2.0);
+        assert!((keys(0.25, &k) - 2.0).abs() < 1e-5);
+        assert!((0..500).all(|i| (0.0..=1.0).contains(&hash(i, 3))));
+    }
+}
