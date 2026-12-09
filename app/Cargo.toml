@@ -1,0 +1,18 @@
+[package]
+name = "starshinesigils"  # must equal the last part of package_name (cargo-quad-apk)
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+coven-core = { path = "../core" }
+macroquad = "0.4"
+
+[package.metadata.android]
+package_name = "dev.pixie.starshinesigils"
+label = "Starshine Sigils"
+assets = "../levels"
+fullscreen = true
+build_targets = ["aarch64-linux-android"]
+android_version = 30
+target_sdk_version = 30
+min_sdk_version = 26
