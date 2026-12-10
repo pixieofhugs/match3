@@ -85,10 +85,12 @@ struct Play {
     shake: f32,
     /// Set by the loop each frame: the buzz toggle.
     buzz: bool,
+    /// The "start" log line, written when the board is first shown: boards are also dealt off-screen.
+    start: Option<String>,
 }
 impl Play {
     fn new(level: &Level, level_no: usize, seed: u64) -> Play {
-        log::log("start", &format!("level={level_no} seed={seed} moves={}", level.moves));
+        let start = Some(format!("level={level_no} seed={seed} moves={}", level.moves));
         let game = Game::new(level, seed);
         let n = game.cells.len();
         let g = game.goals.len();
@@ -119,6 +121,7 @@ impl Play {
             stop: 0.0,
             shake: 0.0,
             buzz: false,
+            start,
         }
     }
 }
@@ -243,6 +246,8 @@ fn unpose(s: screen::Shown) {
 const BODY: usize = 0;
 const DECO: usize = 1;
 const SCRIPT: usize = 2;
+/// Fredoka SemiBold, for button and row labels; the variable Fredoka.ttf draws at its default, Light.
+const BOLD: usize = 3;
 fn text_w(face: usize, s: &str, size: f32) -> f32 {
     FONTS.with(|f| measure_text(s, f.borrow().get(face), size as u16, 1.0).width)
 }
@@ -546,7 +551,8 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
         return;
     }
     if pl.wait_lift {
-        pl.wait_lift = is_mouse_button_down(MouseButton::Left);
+        // macroquad keeps the emulated mouse down after a cancelled touch (edge swipe, shade); no touches means lifted
+        pl.wait_lift = is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty());
         return;
     }
     let m: Vec2 = mouse_position().into();
@@ -1390,7 +1396,7 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: boo
             if i > 0 {
                 dotted(&[k.p(20.0, ry), k.p(370.0, ry)], 4.0 * m, 0.6 * m, fade(SV, 0.3));
             }
-            text_a(BODY, label, k.p(30.0, 0.0).x, k.p(0.0, ry + 29.0).y, 16.0 * m, SV, 0.0);
+            text_a(BOLD, label, k.p(30.0, 0.0).x, k.p(0.0, ry + 29.0).y, 16.0 * m, SV, 0.0);
             match kind {
                 Toggle(t) => switch(k.r(310.0, ry + 9.0, 50.0, 28.0), sounds[t], m),
                 Stats | Create => text_a(BODY, ">", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 15.0 * m, LBL, 1.0),
@@ -1410,7 +1416,7 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: boo
                 }
             }
         }
-        y += rows.len() as f32 * 46.0 + 8.0;
+        y += rows.len() as f32 * 46.0 + 14.0; // the spec's 8px gap plus the heading's 6px margin
     }
     text_in(SCRIPT, &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), k.p(195.0, 0.0).x, k.p(0.0, y + 20.0).y, 14.0 * m, LBL);
     ev
@@ -1476,7 +1482,7 @@ fn pill_button(r: Rect, label: &str, primary: bool, m: f32, now: f32) {
         text_in(DECO, label, c.x, c.y + 20.0 * m * 0.4 + 2.0 * m, 18.0 * m, hex(0x7a1e4a));
         text_in(DECO, label, c.x, c.y + 20.0 * m * 0.4, 18.0 * m, WHITE);
     } else {
-        text_in(BODY, label, r.center().x, r.center().y + 6.0 * m, 17.0 * m, hex(0xe8e3ff));
+        text_in(BOLD, label, r.center().x, r.center().y + 6.0 * m, 17.0 * m, hex(0xe8e3ff));
     }
 }
 /// A pink banner with notched ends and its title in Cinzel (the spec's `.ribbon`).
@@ -1484,12 +1490,11 @@ fn ribbon(r: Rect, label: &str, size: f32, m: f32) {
     let n = r.w * 0.07;
     let (l, y) = (r.x, r.center().y);
     let (top, bot) = (hex(0xf07fae), hex(0xc94b85));
-    for k in 0..24 {
-        let (y0, y1) = (r.y + r.h * k as f32 / 24.0, r.y + r.h * (k + 1) as f32 / 24.0 + 0.5);
-        // the notch cuts a triangle out of each end: its depth shrinks from the middle row to the corners
-        let cut = n * (1.0 - ((y0 + y1) / 2.0 - y).abs() / (r.h / 2.0));
-        draw_rectangle(l + cut, y0, r.w - 2.0 * cut, y1 - y0, mix(top, bot, k as f32 / 24.0));
-    }
+    // one mesh, so the notched ends are clean triangles; colour runs top to bottom
+    let v = |x: f32, vy: f32, c: Color| Vertex::new(x, vy, 0.0, 0.0, 0.0, c);
+    let (rr, b, mid) = (r.right(), r.bottom(), mix(top, bot, 0.5));
+    let vertices = vec![v(l, r.y, top), v(rr, r.y, top), v(rr - n, y, mid), v(rr, b, bot), v(l, b, bot), v(l + n, y, mid)];
+    draw_mesh(&Mesh { vertices, indices: vec![0, 1, 2, 0, 2, 5, 5, 2, 3, 5, 3, 4], texture: None });
     text_in(DECO, label, r.center().x, y + size * 0.36 + 2.0 * m, size, hex(0x7a1e4a));
     text_in(DECO, label, r.center().x, y + size * 0.36, size, WHITE);
 }
@@ -1869,9 +1874,9 @@ async fn main() {
     }
     assert!(!levels.is_empty(), "no levels found");
     log::log("open", "");
-    if cfg!(target_os = "android") {
-        std::thread::spawn(|| loop {
-            if let Err(e) = log::upload(&log::path(), log::RECEIVER) {
+    if let Some(addr) = log::RECEIVER.filter(|a| cfg!(target_os = "android") && !a.is_empty()) {
+        std::thread::spawn(move || loop {
+            if let Err(e) = log::upload(&log::path(), addr) {
                 eprintln!("upload: {e}"); // offline or receiver down: the lines wait for the next try
             }
             std::thread::sleep(std::time::Duration::from_secs(300));
@@ -1995,6 +2000,10 @@ async fn main() {
     if let Some(n) = std::env::var("SIGILS_EDIT").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)) {
         (mode, idx) = (Screen::Edit, n - 1); // desktop testing: open the editor on level n
     }
+    if std::env::var("SIGILS_STATS").is_ok() {
+        mode = Screen::Stats { from_settings: false }; // desktop testing: open on the play stats
+        stats = log::summary(&std::fs::read_to_string(log::path()).unwrap_or_default(), log::now_ms());
+    }
     if std::env::var("SIGILS_GALLERY").is_ok() {
         mode = Screen::Gallery; // desktop testing: open on the board-element gallery
     }
@@ -2007,6 +2016,7 @@ async fn main() {
             font(include_bytes!("../fonts/Fredoka.ttf")),
             font(include_bytes!("../fonts/CinzelDecorative-Bold.ttf")),
             font(include_bytes!("../fonts/Pacifico.ttf")),
+            font(include_bytes!("../fonts/Fredoka-SemiBold.ttf")),
         ]
     });
     // placeholder tracks (ACE-Step): [0] the hub and menus, [1] the board and its popups
@@ -2047,6 +2057,9 @@ async fn main() {
         clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
         if clock.ran_out {
             evs.push(Event::EndEarly);
+        }
+        if is_key_pressed(KeyCode::Back) {
+            evs.extend(screen::system_back(mode)); // Android's back gesture or button
         }
         if keys && is_key_pressed(KeyCode::G) {
             // desktop test key: grant 10 moves
@@ -2303,6 +2316,9 @@ async fn main() {
             }
             if to == Screen::Play && mode != Screen::Play {
                 pl.wait_lift = true;
+                if let Some(start) = pl.start.take() {
+                    log::log("start", &start);
+                }
             }
             nudge = screens::stop_nudge::shows(to, card, save.today.nudge_due()); // the one call site
             if nudge {
@@ -2398,7 +2414,9 @@ fn shot() {
     let at = std::env::var("SIGILS_SHOT_AT").ok().and_then(|s| s.parse().ok()).unwrap_or(2.5);
     if get_time() > at {
         unsafe { get_internal_gl() }.flush(); // draws are batched; without this the read sees a stale buffer
-        get_screen_data().export_png(&path);
+        let mut img = get_screen_data();
+        img.bytes.chunks_mut(4).for_each(|p| p[3] = 255); // translucent scrims leave alpha < 1, which viewers show grey (#26)
+        img.export_png(&path);
         std::process::exit(0); // returning from main segfaults in macroquad's teardown
     }
 }
