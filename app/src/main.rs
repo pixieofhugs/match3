@@ -30,6 +30,8 @@ enum Phase {
     /// cleared, power pieces going off, power pieces created
     Pop(Vec<usize>, Vec<(usize, Power)>, Vec<(usize, Cell)>),
     Fall(Step),
+    /// Cloud and frost hits from the wave that just popped: (cell, layers left).
+    Hit(Vec<(usize, u8)>, Vec<(usize, u8)>),
 }
 impl Phase {
     fn secs(&self) -> f32 {
@@ -38,6 +40,7 @@ impl Phase {
             Phase::Bounce(..) => 0.24,
             Phase::Pop(..) => 0.42, // wind-up, stretch, flare, pop
             Phase::Fall(_) => 0.22,
+            Phase::Hit(..) => 0.0,
         }
     }
 }
@@ -71,6 +74,9 @@ struct Play {
     credited: bool,
     /// Set when the board is opened; it takes no swipes until the finger that opened it lifts.
     wait_lift: bool,
+    /// Frost layers as shown, and the break effects playing: (effect, cell, start time).
+    frost: Vec<u8>,
+    fx: Vec<(effects::Fx, usize, f32)>,
 }
 impl Play {
     fn new(level: &Level, level_no: usize, seed: u64) -> Play {
@@ -80,6 +86,7 @@ impl Play {
         let g = game.goals.len();
         Play {
             shown: game.cells.clone(),
+            frost: game.frost.clone(),
             totals: game.goals.iter().map(|x| x.1 as f32).collect(),
             game,
             queue: VecDeque::new(),
@@ -99,6 +106,7 @@ impl Play {
             swapped: false,
             credited: false,
             wait_lift: false,
+            fx: Vec::new(),
         }
     }
 }
@@ -274,6 +282,7 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
     let r = b.cs * 0.34;
     let now = get_time() as f32;
     draw_tiles(b, &pl.shown);
+    draw_blockers(pl, b, jw, now);
     let u = (pl.t / pl.queue.front().map_or(1.0, |p| p.secs())).min(1.0);
     let t = ease(u);
     if let Some(Phase::Fall(s)) = pl.queue.front() {
@@ -380,8 +389,30 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
     }
 }
 
+/// Frost under the pieces and clouds in their cells, as currently shown.
+fn draw_blockers(pl: &Play, b: &Board, jw: &Jewels, now: f32) {
+    for i in 0..pl.shown.len() {
+        let (c, h, seed) = (b.center(i), b.cs * 0.5, i as u32 * 7 + 3);
+        if pl.frost[i] > 0 {
+            jw.frost(c, h, pl.frost[i], now, seed);
+        }
+        if let Cell::Cloud(n) = pl.shown[i] {
+            jw.cloud(c, h, n, now, seed);
+        }
+    }
+}
+
+fn draw_fx(pl: &Play, b: &Board, jw: &Jewels) {
+    let now = get_time() as f32;
+    for &(fx, i, t0) in &pl.fx {
+        jw.effect(fx, b.center(i), b.cs * 0.5, (now - t0) / fx.secs(), i as u32);
+    }
+}
+
 fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
     let dt = get_frame_time();
+    let now = get_time() as f32;
+    pl.fx.retain(|&(fx, _, t0)| now - t0 < fx.secs());
     pl.land.iter_mut().for_each(|l| *l += dt);
     pl.pulse.iter_mut().for_each(|p| *p = (*p - dt * 3.0).max(0.0));
     pl.held = if pl.press.is_some() { pl.held + dt } else { 0.0 };
@@ -426,6 +457,16 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
                     pl.shown = s.after;
                 }
                 Phase::Bounce(..) => {}
+                Phase::Hit(clouds, frost) => {
+                    for (i, left) in clouds {
+                        pl.shown[i] = if left > 0 { Cell::Cloud(left) } else { Cell::Empty };
+                        pl.fx.push((effects::Fx::Cloud { left }, i, now));
+                    }
+                    for (i, left) in frost {
+                        pl.frost[i] = left;
+                        pl.fx.push((effects::Fx::Frost { left }, i, now));
+                    }
+                }
             }
             if pl.queue.is_empty() {
                 pl.shown = pl.game.cells.clone(); // picks up a re-deal
@@ -471,6 +512,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
             pl.queue.push_back(Phase::Swap(i, j));
             for s in steps {
                 pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
+                pl.queue.push_back(Phase::Hit(s.clouds.clone(), s.frost.clone()));
                 pl.queue.push_back(Phase::Fall(s));
             }
         }
@@ -1661,6 +1703,10 @@ async fn main() {
     let mut seed = (miniquad::date::now() * 1000.0) as u64;
     let (mut idx, mut rate) = (0, None);
     let mut pl = Play::new(&levels[0], 1, seed);
+    // desktop testing: SIGILS_LEVEL=n plays level n (with SIGILS_SCREEN=play)
+    if let Some(n) = std::env::var("SIGILS_LEVEL").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)) {
+        (idx, pl) = (n - 1, Play::new(&levels[n - 1], n, seed));
+    }
     let (store, mut save) = store::Store::open();
     let mut clock = screens::focus_run::Clock::new();
     save.rewards.touch(clock.now); // seeds the roll, flags a return after 3+ days away
@@ -1901,6 +1947,7 @@ async fn main() {
                     evs.push(Event::BankRefilled);
                 }
                 draw_play(&pl, &b, &jw);
+                draw_fx(&pl, &b, &jw);
                 if draw_hud(&mut pl, idx + 1, save.bank.moves, u, &jw, &b) && live {
                     evs.push(Event::OpenPause);
                 }

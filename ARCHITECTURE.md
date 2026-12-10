@@ -51,7 +51,7 @@ frost               // optional, same size as grid: . none  1 frost  2 deep fros
 #..11.#
 .......
 ```
-Element rules and the level-by-level plan: `design/levels.md`. `core` doesn't play blockers yet: they load, show in the editor, and act as plain cells in play.
+Element rules and the level-by-level plan: `design/levels.md`. `core` plays gloom clouds and frost (`core/src/blockers.rs`; `Step` reports their hits); the other blockers load, show in the editor, and act as plain cells in play.
 This is plain text, on purpose: it diffs cleanly in git and needs no extra library to read. `parse` rejects bad files and reports the line number.
 
 ## Difficulty
