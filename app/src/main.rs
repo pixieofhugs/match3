@@ -85,6 +85,8 @@ struct Play {
     shake: f32,
     /// Set by the loop each frame: the buzz toggle.
     buzz: bool,
+    /// Blocker layers at the deal, so the lose screen can count blockers cleared.
+    blockers: u32,
 }
 impl Play {
     fn new(level: &Level, level_no: usize, seed: u64) -> Play {
@@ -96,6 +98,7 @@ impl Play {
             shown: game.cells.clone(),
             frost: game.frost.clone(),
             totals: game.goals.iter().map(|x| x.1 as f32).collect(),
+            blockers: game.blockers_left(),
             game,
             queue: VecDeque::new(),
             t: 0.0,
@@ -1178,6 +1181,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels) -> Option<Event> {
     scrim(jw, &k);
     sv(k.r(24.0, 160.0, 342.0, 304.0), 22.0 * m, m);
     let (done, total) = pl.game.goals.iter().zip(&pl.totals).fold((0, 0), |(d, t), (&(_, left), &n)| (d + n as u32 - left.min(n as u32), t + n as u32));
+    let (done, total) = (done + pl.blockers - pl.game.blockers_left().min(pl.blockers), total + pl.blockers);
     ribbon(k.r(85.0, 136.0, 220.0, 48.0), screen::lose_heading(done, total), 21.0 * m, m);
     twinkle(jw, k.p(24.0, 464.0), 24.0 * m, now, 0.0);
     let cx = k.p(195.0, 0.0).x;
@@ -2115,7 +2119,7 @@ async fn main() {
                         evs.push(Event::BankRanOut);
                     }
                     if pl.queue.is_empty() && pl.dust.is_empty() && pl.game.over() {
-                        let left: u32 = pl.game.goals.iter().map(|g| g.1).sum();
+                        let left: u32 = pl.game.goals.iter().map(|g| g.1).sum::<u32>() + pl.game.blockers_left();
                         log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, pl.game.moves_left));
                         pl.end_t = 0.0;
                         one_more = false;

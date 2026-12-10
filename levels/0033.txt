@@ -1,5 +1,5 @@
 // 33: a seed down each island · medium
-moves 27
+moves 33
 colors 5
 goal seeds 2
 goal frost

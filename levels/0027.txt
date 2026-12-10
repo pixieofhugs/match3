@@ -1,5 +1,5 @@
 // 27: two goals of each kind · medium
-moves 33
+moves 31
 colors 5
 goal clouds
 goal frost
@@ -23,5 +23,5 @@ frost
 ###..###
 ##....##
 #......#
-11111111
+........
 11111111

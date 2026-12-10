@@ -1,5 +1,5 @@
 // 16: clouds on two islands · medium
-moves 26
+moves 30
 colors 5
 goal clouds
 goal orange 16
