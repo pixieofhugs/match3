@@ -101,8 +101,8 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
         1 => ("1 bud bloomed!".to_string(), "come and see what grew"),
         n => (format!("{n} buds bloomed!"), "come and see what grew"),
     };
-    text_fit(BODY, &head, k.r(148.0, 326.0 + grow_by, 140.0, 20.0), 16.0 * m, SV); // left of the See button
-    text_fit(BODY, sub, k.r(148.0, 349.0 + grow_by, 140.0, 32.0), 12.0 * m, LBL);
+    text_fit(BODY, &head, k.r(148.0, 326.0 + grow_by, 140.0, 20.0), 16.0 * m, m, SV); // left of the See button
+    text_fit(BODY, sub, k.r(148.0, 349.0 + grow_by, 140.0, 32.0), 12.0 * m, m, LBL);
     let see = k.r(298.0, 328.0 + grow_by, 60.0, 44.0);
     pill_button(see, "See", false, m * 0.9, now);
     if tapped(see) {
