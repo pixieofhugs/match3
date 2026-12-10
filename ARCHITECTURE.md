@@ -12,12 +12,14 @@ core/               coven-core: board rules. No dependencies, no rendering, no I
 levels/NNNN.txt     one level per file, hand-edited or saved by the editor, committed to git
 app/                starshinesigils: macroquad binary, play mode + editor mode (desktop only, press E)
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
+app/fonts/          Fredoka (SIL OFL, licence beside it), compiled into the binary
 design/             art direction notes: sigils.md (current pieces), runes-v1.md (earlier outline runes)
 play.sh             rebuild + launch desktop (the Omarchy launcher entry runs this)
 build-apk.sh        builds the Android APK and installs it on the connected phone
 ```
 
 ## Rules that hold everywhere
+- Power pieces follow the genre standard: 4 in a line makes a Row/Col clearer (perpendicular to the match), an L or T makes a Bomb (3x3), 5 in a line makes a Star (swap with anything: clears that colour). Power pieces caught in any clear go off too. Swapping two power pieces combines them (line+line cross, line+bomb 3 rows+3 cols, bomb+bomb 5x5, Star+power converts that colour, Star+Star clears the board). All in `core`, tested there.
 - **`core` is pure and deterministic.** The same level, seed and swaps always give the same board. That makes the bot, the tests and future replay files all possible. Never call the system clock or a global RNG in `core`.
 - **The renderer only animates.** `Game::swap` returns `Vec<Step>`, one per cascade wave (`cleared`, then `falls` as (from, to), then `spawned`). The app plays these back and then draws `game.cells`. Game logic never lives in `app`.
 - **Cells are row-major indices** (`i = y * w + x`) everywhere.
@@ -41,7 +43,7 @@ This is plain text, on purpose: it diffs cleanly in git and needs no extra libra
 Run it with `cargo run --release --example winrate -- levels/*.txt`.
 
 ## Running it
-- Desktop: `cargo run -p starshinesigils` (or `./play.sh`). Press **E** to toggle the editor: click cells to make holes, and use the buttons for size, moves, colors and goals. **save** writes `levels/NNNN.txt`; **play** tests the level. The bot win rate shows at the top.
+- Desktop: `cargo run -p starshinesigils` (or `./play.sh`). Press **P** to sprinkle one of each power piece onto the board (testing). Press **E** to toggle the editor: click cells to make holes, and use the buttons for size, moves, colors and goals. **save** writes `levels/NNNN.txt`; **play** tests the level. The bot win rate shows at the top.
 - Phone: `./build-apk.sh` builds the APK and runs `adb install`. The levels are packed into the APK as assets, loaded `0001.txt`, `0002.txt`, … until one is missing (so don't skip numbers).
 
 ## Android build (why `build-apk.sh` looks odd)

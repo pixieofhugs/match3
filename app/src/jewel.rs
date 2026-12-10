@@ -1,6 +1,7 @@
 //! Constellation jewels, drawn procedurally. Motion rules (World Zero onboarding notes):
 //! separate layers (lean, rise/fall, squash) each on its own uneven clock, clocks differ
 //! per jewel so nothing moves in step, wind up before big moves, hold poses.
+use coven_core::Power;
 use macroquad::prelude::*;
 use std::f32::consts::TAU;
 
@@ -8,7 +9,7 @@ const fn hex(h: u32) -> Color {
     Color::new(((h >> 16) & 255) as f32 / 255.0, ((h >> 8) & 255) as f32 / 255.0, (h & 255) as f32 / 255.0, 1.0)
 }
 pub const GEMS: [Color; 6] = [hex(0xff6f91), hex(0xffa45c), hex(0xffd85c), hex(0x6fdc8c), hex(0x6cb8ff), hex(0xb98cff)];
-const LIGHT: [Color; 6] = [hex(0xffe1ea), hex(0xffe9d4), hex(0xfff6cf), hex(0xdcf8e4), hex(0xdcefff), hex(0xefe4ff)];
+pub const LIGHT: [Color; 6] = [hex(0xffe1ea), hex(0xffe9d4), hex(0xfff6cf), hex(0xdcf8e4), hex(0xdcefff), hex(0xefe4ff)];
 /// The piece's body: (sides, rotation°, size). 0 sides = circle. Shape is the first cue.
 const SHAPES: [(u8, f32, f32); 6] = [(0, 0.0, 1.0), (4, 45.0, 1.22), (3, -90.0, 1.3), (6, 0.0, 1.1), (4, 0.0, 1.25), (5, -90.0, 1.15)];
 
@@ -275,6 +276,130 @@ impl Jewels {
             draw_circle(q.x, q.y, r * 0.075, Color::new(1.0, 1.0, 1.0, a));
             if tw > 0.01 {
                 sparkle(q, r * 0.42 * tw, 45.0 * u, Color::new(1.0, 1.0, 1.0, tw * a));
+            }
+        }
+    }
+}
+
+impl Jewels {
+    /// What a power piece adds, drawn *behind* its sigil (Row/Col/Bomb), or the whole Star piece.
+    pub fn power(&self, p: Power, c: u8, at: Vec2, r: f32, t: f32, seed: u32, pose: Pose) {
+        let a = pose.alpha;
+        let pos = at + vec2(0.0, pose.dy * r);
+        let r = r * pose.scale;
+        let g = GEMS[c as usize % 6];
+        match p {
+            Power::Row | Power::Col => {
+                // a comet streaking through: a beam with bright heads that lean outward
+                let dir = if p == Power::Row { vec2(1.0, 0.0) } else { vec2(0.0, 1.0) };
+                let reach = r * (1.28 + 0.06 * (t * 3.1 + seed as f32).sin());
+                let (e1, e2) = (pos - dir * reach, pos + dir * reach);
+                let mut wide = g;
+                wide.a = 0.35 * a;
+                draw_line(e1.x, e1.y, e2.x, e2.y, r * 0.5, wide);
+                let mut mid = LIGHT[c as usize % 6];
+                mid.a = 0.9 * a;
+                draw_line(e1.x, e1.y, e2.x, e2.y, r * 0.14, mid);
+                for e in [e1, e2] {
+                    let mut gl = g;
+                    gl.a = 0.9 * a;
+                    self.glow(e, r * 0.45, gl);
+                    sparkle(e, r * 0.36, t * 90.0, Color::new(1.0, 1.0, 1.0, a));
+                }
+            }
+            Power::Bomb => {
+                // a nova: a slowly turning starburst behind the piece, breathing light
+                let k = 1.0 + 0.08 * (t * 2.3 + seed as f32).sin();
+                let mut gl = g;
+                gl.a = 0.6 * a;
+                self.glow(pos, r * 2.0 * k, gl);
+                for i in 0..8 {
+                    let ang = t * 0.6 + i as f32 * TAU / 8.0;
+                    let len = r * if i % 2 == 0 { 1.45 } else { 1.15 } * k;
+                    let tip = pos + vec2(ang.cos(), ang.sin()) * len;
+                    let side = vec2(-ang.sin(), ang.cos()) * r * 0.16;
+                    let mut ray = LIGHT[c as usize % 6];
+                    ray.a = 0.85 * a;
+                    draw_triangle(tip, pos + side, pos - side, ray);
+                }
+            }
+            Power::Star => {
+                // the wishing star: every colour circling a white star
+                let mut halo = GEMS[((t * 1.5) as usize) % 6];
+                halo.a = 0.55 * a;
+                self.glow(pos, r * 2.0, halo);
+                for i in 0..6 {
+                    let ang = t * 1.1 + i as f32 * TAU / 6.0;
+                    let q = pos + vec2(ang.cos(), ang.sin()) * r * 0.95;
+                    let mut cc = GEMS[i];
+                    cc.a = 0.9 * a;
+                    self.glow(q, r * 0.4, cc);
+                    draw_circle(q.x, q.y, r * 0.09, Color::new(1.0, 1.0, 1.0, a));
+                }
+                let white = Color::new(1.0, 1.0, 1.0, a);
+                let spin = t * 25.0;
+                let mut pale = Color::new(1.0, 0.92, 0.98, 0.8 * a);
+                sparkle(pos, r * 0.85, spin + 45.0, pale);
+                sparkle(pos, r * 1.1 * pose.sy.max(0.8), spin, white);
+                pale.a = a;
+                draw_circle(pos.x, pos.y, r * 0.2, pale);
+            }
+        }
+    }
+
+    /// A constellation border: glowing line round `rect`, stars on corners and every `step` px.
+    pub fn frame(&self, rect: Rect, c: Color, t: f32, step: f32, seed: u32) {
+        let pts = [rect.point(), vec2(rect.right(), rect.y), vec2(rect.right(), rect.bottom()), vec2(rect.x, rect.bottom())];
+        let mut wide = c;
+        wide.a = 0.22;
+        for i in 0..4 {
+            let (p1, p2) = (pts[i], pts[(i + 1) % 4]);
+            draw_line(p1.x, p1.y, p2.x, p2.y, 9.0 * step / 40.0, wide);
+            draw_line(p1.x, p1.y, p2.x, p2.y, 2.5 * step / 40.0, c);
+            draw_line(p1.x, p1.y, p2.x, p2.y, 1.0 * step / 40.0, Color::new(1.0, 1.0, 1.0, 0.7));
+            let n = ((p2 - p1).length() / step).round().max(1.0) as usize;
+            for k in 0..n {
+                let q = p1.lerp(p2, k as f32 / n as f32);
+                let corner = k == 0;
+                let u = clock(t, seed, (i * 50 + k) as u32, 5.0, 6.0);
+                let tw = keys(u, &[(0.0, 0.0), (0.92, 0.0), (0.96, 1.0), (1.0, 0.0)]);
+                let mut gl = c;
+                gl.a = 0.7;
+                let rr = step * if corner { 0.3 } else { 0.16 };
+                self.glow(q, rr * (1.6 + tw), gl);
+                draw_circle(q.x, q.y, rr * 0.3, WHITE);
+                if corner || tw > 0.01 {
+                    sparkle(q, rr * if corner { 1.1 + 0.4 * tw } else { 1.6 * tw }, 45.0 * u, WHITE);
+                }
+            }
+        }
+    }
+
+    /// A round medallion with a ring of stars (for the level and moves badges, and item slots).
+    pub fn medallion(&self, at: Vec2, r: f32, c: Color, t: f32, seed: u32, lit: f32) {
+        let mut gl = c;
+        gl.a = 0.3 + 0.35 * lit;
+        self.glow(at, r * 1.9, gl);
+        draw_circle(at.x, at.y, r, Color::new(c.r * 0.22, c.g * 0.2, c.b * 0.32, 0.95));
+        let mut inner = c;
+        inner.a = 0.3;
+        self.glow(at, r * 1.1, inner);
+        let ring: Vec<Vec2> = (0..48).map(|i| at + vec2((i as f32 * TAU / 48.0).cos(), (i as f32 * TAU / 48.0).sin()) * r).collect();
+        for i in 0..48 {
+            let (p1, p2) = (ring[i], ring[(i + 1) % 48]);
+            draw_line(p1.x, p1.y, p2.x, p2.y, r * 0.06, c);
+        }
+        for i in 0..10 {
+            let ang = t * 0.15 + i as f32 * TAU / 10.0;
+            let q = at + vec2(ang.cos(), ang.sin()) * r;
+            let u = clock(t, seed, 60 + i as u32, 4.0, 5.0);
+            let tw = keys(u, &[(0.0, 0.0), (0.9, 0.0), (0.95, 1.0), (1.0, 0.0)]);
+            let mut sg = c;
+            sg.a = 0.8;
+            self.glow(q, r * 0.18 * (1.0 + tw), sg);
+            draw_circle(q.x, q.y, r * 0.04, WHITE);
+            if tw > 0.01 {
+                sparkle(q, r * 0.3 * tw, 45.0 * u, WHITE);
             }
         }
     }

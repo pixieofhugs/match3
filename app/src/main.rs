@@ -1,6 +1,6 @@
 mod jewel;
-use coven_core::{parse, win_rate, Cell, Game, Level, Rng, Step, COLOR_NAMES};
-use jewel::{keys, Dust, Jewels, Pose, GEMS};
+use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
+use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
 use macroquad::prelude::*;
 use std::collections::VecDeque;
 
@@ -16,7 +16,8 @@ const PRAISE: [&str; 5] = ["sweet", "lovely", "wonderful", "magical", "iconic"];
 enum Phase {
     Swap(usize, usize),
     Bounce(usize, usize),
-    Pop(Vec<usize>),
+    /// cleared, power pieces going off, power pieces created
+    Pop(Vec<usize>, Vec<(usize, Power)>, Vec<(usize, Cell)>),
     Fall(Step),
 }
 impl Phase {
@@ -24,7 +25,7 @@ impl Phase {
         match self {
             Phase::Swap(..) => 0.12,
             Phase::Bounce(..) => 0.24,
-            Phase::Pop(_) => 0.42, // wind-up, stretch, flare, pop
+            Phase::Pop(..) => 0.42, // wind-up, stretch, flare, pop
             Phase::Fall(_) => 0.22,
         }
     }
@@ -87,12 +88,16 @@ fn fall_ids(ids: &[u32], s: &Step, next: u32) -> Vec<u32> {
     out
 }
 
-/// Where each goal's gauge fill currently ends (dust flies here).
+/// The 540-unit-wide column everything is laid out in (centred on wide screens).
+fn col_x(u: f32) -> f32 {
+    screen_width() / 2.0 - 270.0 * u
+}
+
+/// Goal vials, stacked between the level and moves medallions.
 fn gauge_rects(n: usize, u: f32) -> Vec<Rect> {
-    let half = (screen_width() * 0.42).min(250.0 * u);
-    let (x0, x1, gap) = (screen_width() / 2.0 - half, screen_width() / 2.0 + half, 14.0 * u);
-    let w = (x1 - x0 - gap * (n as f32 - 1.0)) / n as f32;
-    (0..n).map(|k| Rect::new(x0 + k as f32 * (w + gap), 108.0 * u, w, 22.0 * u)).collect()
+    let (x0, w, h, gap) = (col_x(u) + 140.0 * u, 260.0 * u, 26.0 * u, 12.0 * u);
+    let top = 85.0 * u - (n as f32 * h + (n as f32 - 1.0) * gap) / 2.0;
+    (0..n).map(|k| Rect::new(x0, top + k as f32 * (h + gap), w, h)).collect()
 }
 fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
     gauge_rects(pl.totals.len(), u)
@@ -131,9 +136,32 @@ impl Board {
     }
 }
 
+thread_local! {
+    static FONT: std::cell::RefCell<Option<Font>> = const { std::cell::RefCell::new(None) };
+}
 fn text_c(s: &str, x: f32, y: f32, size: f32, col: Color) {
-    let d = measure_text(s, None, size as u16, 1.0);
-    draw_text(s, x - d.width / 2.0, y, size, col);
+    FONT.with(|f| {
+        let f = f.borrow();
+        let d = measure_text(s, f.as_ref(), size as u16, 1.0);
+        draw_text_ex(s, x - d.width / 2.0, y, TextParams { font: f.as_ref(), font_size: size as u16, color: col, ..Default::default() });
+    });
+}
+/// Text with a soft dark shadow so it reads over glows.
+fn text_s(s: &str, x: f32, y: f32, size: f32, col: Color) {
+    text_c(s, x + size * 0.04, y + size * 0.06, size, Color::new(0.05, 0.0, 0.12, 0.6 * col.a));
+    text_c(s, x, y, size, col);
+}
+
+fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, now: f32, id: u32, pose: Pose) {
+    match cell {
+        Cell::Gem(g) => jw.draw(g, p, r, now, id, pose),
+        Cell::Special(_, Power::Star) => jw.power(Power::Star, 0, p, r, now, id, pose),
+        Cell::Special(g, k) => {
+            jw.power(k, g, p, r, now, id, pose);
+            jw.draw(g, p, r, now, id, pose);
+        }
+        _ => {}
+    }
 }
 
 /// Left-to-right button row; returns true on the frame it's tapped.
@@ -178,7 +206,7 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
     if let Some(Phase::Fall(s)) = pl.queue.front() {
         let ids = fall_ids(&pl.ids, s, pl.next_id);
         for (i, c) in s.after.iter().enumerate() {
-            if let Cell::Gem(g) = c {
+            if c.is_piece() {
                 let start = if let Some(&(from, _)) = s.falls.iter().find(|f| f.1 == i) {
                     b.center(from)
                 } else if s.spawned.contains(&i) {
@@ -190,13 +218,15 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
                 let moving = start != b.center(i);
                 // falls accelerate (ease-in) and stretch while moving
                 let pose = if moving { Pose { sx: 0.9, sy: 1.12, ..Default::default() } } else { Pose::default() };
-                jw.draw(*g, start.lerp(b.center(i), u * u), r, now, ids[i], pose);
+                draw_piece(jw, *c, start.lerp(b.center(i), u * u), r, now, ids[i], pose);
             }
         }
         return;
     }
     for (i, c) in pl.shown.iter().enumerate() {
-        let Cell::Gem(g) = c else { continue };
+        if !c.is_piece() {
+            continue;
+        }
         let mut p = b.center(i);
         let mut pose = Pose::default();
         match pl.queue.front() {
@@ -205,7 +235,7 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
                 let other = if i == *a { *bb } else { *a };
                 p = p.lerp(b.center(other), k);
             }
-            Some(Phase::Pop(cleared)) if cleared.contains(&i) => {
+            Some(Phase::Pop(cleared, ..)) if cleared.contains(&i) => {
                 // squat (wind-up), stretch up, flare white, pop
                 pose = Pose {
                     sx: keys(u, &[(0.0, 1.0), (0.35, 1.2), (0.55, 0.84), (0.7, 1.04), (1.0, 1.04)]),
@@ -235,7 +265,45 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
                 }
             }
         }
-        jw.draw(*g, p, r, now, pl.ids[i], pose);
+        draw_piece(jw, *c, p, r, now, pl.ids[i], pose);
+    }
+    // power pieces going off
+    if let Some(Phase::Pop(cleared, fired, _)) = pl.queue.front() {
+        let fade = 1.0 - u;
+        let (bw, bh) = (b.cs * b.w as f32, b.cs * pl.game.h as f32);
+        for &(i, k) in fired {
+            let c0 = b.center(i);
+            let col = pl.shown[i].color().map_or(WHITE, |c| GEMS[c as usize]);
+            let mut wide = col;
+            wide.a = 0.45 * fade;
+            let core = Color::new(1.0, 1.0, 1.0, fade);
+            let reach = (u * 2.5).min(1.0);
+            match k {
+                Power::Row | Power::Col => {
+                    let (a, z) = if k == Power::Row {
+                        (vec2(c0.x - (c0.x - b.o.x) * reach, c0.y), vec2(c0.x + (b.o.x + bw - c0.x) * reach, c0.y))
+                    } else {
+                        (vec2(c0.x, c0.y - (c0.y - b.o.y) * reach), vec2(c0.x, c0.y + (b.o.y + bh - c0.y) * reach))
+                    };
+                    draw_line(a.x, a.y, z.x, z.y, b.cs * 0.7, wide);
+                    draw_line(a.x, a.y, z.x, z.y, b.cs * 0.16, core);
+                    for e in [a, z] {
+                        jewel::sparkle(e, b.cs * 0.45, now * 300.0, core);
+                    }
+                }
+                Power::Bomb => {
+                    jw.glow(c0, b.cs * 2.2 * reach, wide);
+                    draw_circle_lines(c0.x, c0.y, b.cs * 1.7 * ease(u), b.cs * 0.12 * fade, core);
+                }
+                Power::Star => {
+                    for &j in cleared {
+                        let q = c0.lerp(b.center(j), reach);
+                        draw_line(c0.x, c0.y, q.x, q.y, b.cs * 0.06, Color::new(1.0, 1.0, 1.0, 0.7 * fade));
+                    }
+                    jw.glow(c0, b.cs * 3.0 * reach, Color::new(1.0, 0.95, 1.0, 0.6 * fade));
+                }
+            }
+        }
     }
 }
 
@@ -261,9 +329,9 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
                     pl.shown.swap(a, bb);
                     pl.ids.swap(a, bb);
                 }
-                Phase::Pop(cleared) => {
+                Phase::Pop(cleared, _, created) => {
                     for &i in &cleared {
-                        if let Cell::Gem(c) = pl.shown[i] {
+                        if let Some(c) = pl.shown[i].color() {
                             // a goal colour's dust flies to its gauge (only as much as it still needs)
                             let goal = pl.game.goals.iter().position(|g| g.0 == c).filter(|&k| {
                                 let owed = pl.filled[k] + pl.dust.iter().filter(|d| d.goal == Some(k)).count() as f32 / 7.0;
@@ -272,6 +340,10 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
                             jewel::burst(b.center(i), b.cs * 0.34, GEMS[c as usize], goal, &mut pl.dust);
                         }
                         pl.shown[i] = Cell::Empty;
+                    }
+                    for (i, cell) in created {
+                        pl.shown[i] = cell;
+                        pl.land[i] = 0.0;
                     }
                 }
                 Phase::Fall(s) => {
@@ -319,39 +391,105 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
             }
             pl.queue.push_back(Phase::Swap(i, j));
             for s in steps {
-                pl.queue.push_back(Phase::Pop(s.cleared.clone()));
+                pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
                 pl.queue.push_back(Phase::Fall(s));
             }
         }
-        None if matches!((pl.shown[i], pl.shown[j]), (Cell::Gem(_), Cell::Gem(_))) => pl.queue.push_back(Phase::Bounce(i, j)),
+        None if pl.shown[i].is_piece() && pl.shown[j].is_piece() => pl.queue.push_back(Phase::Bounce(i, j)),
         None => {}
     }
 }
 
-fn draw_hud(pl: &mut Play, level_no: usize, u: f32, jw: &Jewels) {
-    let w = screen_width();
-    text_c(&format!("level {level_no}"), w / 2.0, 40.0 * u, 26.0 * u, PINK);
-    text_c(&format!("{} moves", pl.game.moves_left), w / 2.0, 80.0 * u, 36.0 * u, INK);
+const LAVENDER: Color = hex(0xc9b8ff);
+const GOLD: Color = hex(0xffd85c);
+
+fn draw_hud(pl: &mut Play, level_no: usize, u: f32, jw: &Jewels, b: &Board) {
     let now = get_time() as f32;
+    let x0 = col_x(u);
+    // the spellbook panel along the top
+    let panel = Rect::new(x0 + 14.0 * u, 14.0 * u, 512.0 * u, 142.0 * u);
+    draw_rectangle(panel.x, panel.y, panel.w, panel.h, Color::new(0.1, 0.05, 0.22, 0.85));
+    jw.glow(panel.center(), panel.w * 0.45, Color::new(0.55, 0.35, 0.9, 0.18));
+    jw.frame(panel, LAVENDER, now, 42.0 * u, 1);
+
+    // level: a pink moon-medallion
+    let lv = vec2(x0 + 76.0 * u, 85.0 * u);
+    jw.medallion(lv, 46.0 * u, PINK, now, 2, 0.0);
+    text_s("level", lv.x, lv.y - 14.0 * u, 17.0 * u, Color::new(1.0, 0.8, 0.9, 0.9));
+    text_s(&level_no.to_string(), lv.x, lv.y + 24.0 * u, 40.0 * u, INK);
+
+    // moves: a gold sun-medallion that brightens and throbs when moves run low
+    let mv = vec2(x0 + 464.0 * u, 85.0 * u);
+    let left = pl.game.moves_left;
+    let low = if left <= 5 { 0.5 + 0.5 * (now * 6.0).sin() } else { 0.0 };
+    jw.medallion(mv, 46.0 * u * (1.0 + 0.05 * low), GOLD, now, 3, low);
+    text_s("moves", mv.x, mv.y - 14.0 * u, 17.0 * u, Color::new(1.0, 0.95, 0.75, 0.9));
+    text_s(&left.to_string(), mv.x, mv.y + 24.0 * u, 40.0 * u, INK);
+
+    // goal vials: glass tubes that fill with stardust
     for (k, r) in gauge_rects(pl.totals.len(), u).iter().enumerate() {
         let c = pl.game.goals[k].0;
         let col = GEMS[c as usize];
-        draw_rectangle(r.x + r.h * 0.5, r.y, r.w - r.h * 0.5, r.h, TILE);
+        let h = r.h;
+        let capsule = |x: f32, w: f32, inset: f32, cc: Color| {
+            let rr = h / 2.0 - inset;
+            if w <= 0.0 {
+                return;
+            }
+            draw_circle(x + rr + inset, r.center().y, rr, cc);
+            draw_rectangle(x + rr + inset, r.y + inset, (w - 2.0 * (rr + inset)).max(0.0), h - 2.0 * inset, cc);
+            draw_circle(x + (w - rr - inset).max(rr + inset), r.center().y, rr, cc);
+        };
+        capsule(r.x, r.w, 0.0, LAVENDER);
+        capsule(r.x, r.w, 2.0 * u, Color::new(0.08, 0.04, 0.17, 1.0));
         let f = (pl.shown_fill[k] / pl.totals[k].max(1.0)).min(1.0);
-        let fw = (r.w - r.h) * f;
-        draw_rectangle(r.x + r.h, r.y + 2.0 * u, fw, r.h - 4.0 * u, col);
-        draw_rectangle(r.x + r.h, r.y + 3.0 * u, fw, r.h * 0.25, Color::new(1.0, 1.0, 1.0, 0.3));
+        let fw = h + (r.w - h) * f;
+        if f > 0.0 {
+            capsule(r.x, fw, 4.0 * u, col);
+            let mut hi = LIGHT_OF[c as usize];
+            hi.a = 0.55;
+            draw_rectangle(r.x + h * 0.6, r.y + 6.0 * u, (fw - h * 1.2).max(0.0), 3.0 * u, hi);
+            // little stars drifting in the liquid
+            for s in 0..5 {
+                let ph = (now * (0.07 + s as f32 * 0.013) + s as f32 * 0.37).fract();
+                let x = r.x + h * 0.5 + ph * (fw - h);
+                let y = r.center().y + (s as f32 * 1.7 + now * 1.3).sin() * h * 0.2;
+                jewel::sparkle(vec2(x, y), 3.5 * u * (1.0 - (ph - 0.5).abs()), now * 60.0 + s as f32 * 30.0, Color::new(1.0, 1.0, 1.0, 0.8));
+            }
+        }
         if pl.pulse[k] > 0.0 {
             let mut g = col;
             g.a = 0.8 * pl.pulse[k];
-            jw.glow(vec2(r.x + r.h + fw, r.center().y), r.h * (1.0 + pl.pulse[k]), g);
+            jw.glow(vec2(r.x + fw - h * 0.5, r.center().y), h * (1.0 + pl.pulse[k]), g);
         }
-        let label = if f >= 1.0 { "full!".to_string() } else { format!("{}/{}", pl.shown_fill[k].round() as u32, pl.totals[k] as u32) };
-        text_c(&label, r.x + r.w * 0.6, r.y + r.h * 0.78, r.h * 0.9, INK);
-        jw.draw(c, vec2(r.x + r.h * 0.5, r.center().y), r.h * 0.6, now, 9000 + k as u32, Pose::default());
+        let label = if f >= 1.0 { "full!".to_string() } else { format!("{} / {}", pl.shown_fill[k].round() as u32, pl.totals[k] as u32) };
+        text_s(&label, r.x + r.w * 0.62, r.y + h * 0.74, h * 0.72, INK);
+        // the goal's sigil sits in a socket at the vial's end
+        let sock = vec2(r.x - 2.0 * u, r.center().y);
+        draw_circle(sock.x, sock.y, h * 0.78, Color::new(0.08, 0.04, 0.17, 1.0));
+        draw_circle_lines(sock.x, sock.y, h * 0.78, 2.0 * u, LAVENDER);
+        jw.draw(c, sock, h * 0.55, now, 9000 + k as u32, Pose::default());
+    }
+
+    // a constellation border round the board
+    let pad = 6.0 * u;
+    let board = Rect::new(b.o.x - pad, b.o.y - pad, b.cs * b.w as f32 + 2.0 * pad, b.cs * pl.game.h as f32 + 2.0 * pad);
+    jw.frame(board, LAVENDER, now, b.cs, 4);
+
+    // the satchel: slots for magic items (not built yet, so they sit empty)
+    let tray = Rect::new(x0 + 80.0 * u, screen_height() - 100.0 * u, 380.0 * u, 76.0 * u);
+    draw_rectangle(tray.x, tray.y, tray.w, tray.h, Color::new(0.1, 0.05, 0.22, 0.85));
+    jw.frame(tray, LAVENDER, now, 38.0 * u, 5);
+    text_s("satchel", tray.center().x, tray.y - 8.0 * u, 16.0 * u, Color::new(0.85, 0.8, 1.0, 0.85));
+    for k in 0..4 {
+        let at = vec2(tray.x + tray.w * (k as f32 + 0.5) / 4.0, tray.center().y);
+        jw.medallion(at, 24.0 * u, LAVENDER, now, 10 + k, 0.0);
+        text_c("+", at.x, at.y + 8.0 * u, 26.0 * u, Color::new(0.8, 0.75, 1.0, 0.35));
     }
     if let Some((word, life)) = &mut pl.praise {
-        text_c(word, w / 2.0, screen_height() * 0.5, 64.0 * u, Color::new(1.0, 0.85, 0.95, *life));
+        let w = screen_width();
+        jw.glow(vec2(w / 2.0, screen_height() * 0.5 - 20.0 * u), 160.0 * u, Color::new(1.0, 0.5, 0.8, 0.35 * *life));
+        text_s(word, w / 2.0, screen_height() * 0.5, 68.0 * u, Color::new(1.0, 0.88, 0.96, *life));
         *life -= get_frame_time() * 1.2;
         if *life <= 0.0 {
             pl.praise = None;
@@ -472,6 +610,8 @@ async fn main() {
     let (mut idx, mut mode, mut rate) = (0, Mode::Play, None);
     let mut pl = Play::new(&levels[0], seed);
     let jw = Jewels::new();
+    let font = load_ttf_font_from_bytes(include_bytes!("../fonts/Fredoka.ttf")).expect("bundled font");
+    FONT.with(|f| *f.borrow_mut() = Some(font));
     loop {
         let u = screen_width().min(screen_height() * 0.5625) / 540.0;
         clear_background(NIGHT);
@@ -492,11 +632,20 @@ async fn main() {
             next_frame().await;
             continue;
         }
+        if cfg!(not(target_os = "android")) && is_key_pressed(KeyCode::P) && pl.queue.is_empty() {
+            // desktop test key: turn four pieces into one of each power piece
+            let pieces: Vec<usize> = (0..pl.game.cells.len()).filter(|&i| pl.game.cells[i].is_piece()).collect();
+            for (k, p) in [Power::Row, Power::Col, Power::Bomb, Power::Star].into_iter().enumerate() {
+                let i = pieces[(k * 2 + 1) * pieces.len() / 9 + k];
+                pl.game.cells[i] = Cell::Special(pl.game.cells[i].color().unwrap_or(0), p);
+            }
+            pl.shown = pl.game.cells.clone();
+        }
         let h = pl.game.h;
-        let b = Board::fit(pl.game.w, h, 150.0 * u, 30.0 * u);
+        let b = Board::fit(pl.game.w, h, 180.0 * u, 125.0 * u);
         step_play(&mut pl, &b, h, u);
         draw_play(&pl, &b, &jw);
-        draw_hud(&mut pl, idx + 1, u, &jw);
+        draw_hud(&mut pl, idx + 1, u, &jw, &b);
         jewel::draw_dust(&pl.dust, u);
         if pl.queue.is_empty() && pl.dust.is_empty() && pl.game.over() {
             draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.1, 0.05, 0.2, 0.75));

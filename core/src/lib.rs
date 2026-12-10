@@ -7,6 +7,40 @@ pub enum Cell {
     Hole,
     Empty,
     Gem(u8),
+    /// A power piece. Row/Col/Bomb keep their colour and still match; Star has no colour.
+    Special(u8, Power),
+}
+
+/// Power pieces, after the genre standard (Candy Crush and successors):
+/// 4 in a line -> Row/Col clearer (perpendicular to the match), L or T -> Bomb (3x3),
+/// 5 in a line -> Star (swap with any piece: clears every piece of that colour).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Power {
+    Row,
+    Col,
+    Bomb,
+    Star,
+}
+
+impl Cell {
+    /// Colour for matching and goals; None for holes, empties and Stars.
+    pub fn color(self) -> Option<u8> {
+        match self {
+            Cell::Gem(c) => Some(c),
+            Cell::Special(c, p) if p != Power::Star => Some(c),
+            _ => None,
+        }
+    }
+    pub fn is_piece(self) -> bool {
+        matches!(self, Cell::Gem(_) | Cell::Special(..))
+    }
+}
+
+/// A connected set of matched cells, and the power piece it earns.
+struct Group {
+    cells: Vec<usize>,
+    color: u8,
+    power: Option<Power>,
 }
 
 /// splitmix64: tiny, seedable, identical on every platform.
@@ -25,11 +59,14 @@ impl Rng {
     }
 }
 
-/// One cascade wave, for the renderer to animate: pop `cleared`, slide `falls` (from, to), drop in `spawned`.
+/// One cascade wave, for the renderer to animate: pop `cleared` (power pieces in `fired` go off),
+/// place `created` power pieces, slide `falls` (from, to), drop in `spawned`.
 /// `after` is the board once the wave settles.
 #[derive(Debug, Default)]
 pub struct Step {
     pub cleared: Vec<usize>,
+    pub fired: Vec<(usize, Power)>,
+    pub created: Vec<(usize, Cell)>,
     pub falls: Vec<(usize, usize)>,
     pub spawned: Vec<usize>,
     pub after: Vec<Cell>,
@@ -95,29 +132,208 @@ impl Game {
         }
     }
 
-    /// Every cell that is part of a horizontal or vertical run of 3+.
-    fn matches(&self) -> Vec<usize> {
-        let mut hit = vec![false; self.cells.len()];
-        for (len, step, starts) in [
-            (self.w, 1, (0..self.h).map(|y| y * self.w).collect::<Vec<_>>()),
-            (self.h, self.w, (0..self.w).collect()),
+    /// Every run of 3+ same-coloured pieces: (cells, horizontal).
+    fn runs(&self) -> Vec<(Vec<usize>, bool)> {
+        let mut out = Vec::new();
+        for (len, step, starts, horiz) in [
+            (self.w, 1, (0..self.h).map(|y| y * self.w).collect::<Vec<_>>(), true),
+            (self.h, self.w, (0..self.w).collect(), false),
         ] {
             for s in starts {
                 let mut run = 1;
                 for k in 1..=len {
-                    let same = k < len && matches!(self.cells[s + k * step], Cell::Gem(_)) && self.cells[s + k * step] == self.cells[s + (k - 1) * step];
-                    if same {
+                    let col = |k: usize| self.cells[s + k * step].color();
+                    if k < len && col(k).is_some() && col(k) == col(k - 1) {
                         run += 1;
                     } else {
                         if run >= 3 {
-                            (k - run..k).for_each(|j| hit[s + j * step] = true);
+                            out.push(((k - run..k).map(|j| s + j * step).collect(), horiz));
                         }
                         run = 1;
                     }
                 }
             }
         }
-        (0..hit.len()).filter(|&i| hit[i]).collect()
+        out
+    }
+
+    /// Runs that share a cell merge into one group; its shape decides the power piece.
+    fn groups(&self) -> Vec<Group> {
+        let runs = self.runs();
+        let mut owner: Vec<usize> = (0..runs.len()).collect();
+        fn root(o: &mut Vec<usize>, i: usize) -> usize {
+            if o[i] != i {
+                let r = root(o, o[i]);
+                o[i] = r;
+            }
+            o[i]
+        }
+        for a in 0..runs.len() {
+            for b in a + 1..runs.len() {
+                if runs[a].0.iter().any(|c| runs[b].0.contains(c)) {
+                    let (ra, rb) = (root(&mut owner, a), root(&mut owner, b));
+                    owner[ra] = rb;
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for r in 0..runs.len() {
+            let members: Vec<usize> = (0..runs.len()).filter(|&k| root(&mut owner, k) == r).collect();
+            if members.is_empty() {
+                continue;
+            }
+            let mut cells: Vec<usize> = members.iter().flat_map(|&k| runs[k].0.clone()).collect();
+            cells.sort();
+            cells.dedup();
+            let longest = members.iter().map(|&k| runs[k].0.len()).max().unwrap();
+            let both = members.iter().any(|&k| runs[k].1) && members.iter().any(|&k| !runs[k].1);
+            let power = if longest >= 5 {
+                Some(Power::Star)
+            } else if both {
+                Some(Power::Bomb)
+            } else if longest == 4 {
+                Some(if runs[members[0]].1 { Power::Col } else { Power::Row })
+            } else {
+                None
+            };
+            out.push(Group { color: self.cells[cells[0]].color().unwrap(), cells, power });
+        }
+        out
+    }
+
+    /// Every cell that is part of a horizontal or vertical run of 3+.
+    fn matches(&self) -> Vec<usize> {
+        let mut v: Vec<usize> = self.runs().into_iter().flat_map(|r| r.0).collect();
+        v.sort();
+        v.dedup();
+        v
+    }
+
+    fn pieces(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.cells.len()).filter(|&i| self.cells[i].is_piece())
+    }
+
+    /// Cells a power piece clears when it goes off at `i`.
+    fn area(&self, i: usize, p: Power) -> Vec<usize> {
+        let (x, y) = ((i % self.w) as i32, (i / self.w) as i32);
+        match p {
+            Power::Row => self.pieces().filter(|&j| (j / self.w) as i32 == y).collect(),
+            Power::Col => self.pieces().filter(|&j| (j % self.w) as i32 == x).collect(),
+            Power::Bomb => self.square(i, 1),
+            Power::Star => {
+                // set off indirectly: takes the most common colour
+                let mut count = [0u32; 6];
+                self.pieces().filter_map(|j| self.cells[j].color()).for_each(|c| count[c as usize] += 1);
+                let best = (0..6).max_by_key(|&c| count[c]).unwrap() as u8;
+                self.pieces().filter(|&j| self.cells[j].color() == Some(best)).collect()
+            }
+        }
+    }
+
+    /// Pieces within `r` steps of `i` (a (2r+1)^2 square).
+    fn square(&self, i: usize, r: i32) -> Vec<usize> {
+        let (x, y) = ((i % self.w) as i32, (i / self.w) as i32);
+        self.pieces()
+            .filter(|&j| ((j % self.w) as i32 - x).abs() <= r && ((j / self.w) as i32 - y).abs() <= r)
+            .collect()
+    }
+
+    /// Clear `seed` (power pieces hit along the way go off too), place `created`, then fall.
+    fn wave(&mut self, seed: Vec<usize>, created: Vec<(usize, Cell)>) -> Step {
+        let mut hit = vec![false; self.cells.len()];
+        let mut cleared = Vec::new();
+        let mut fired = Vec::new();
+        let mut todo = seed;
+        while let Some(i) = todo.pop() {
+            if hit[i] || !self.cells[i].is_piece() {
+                continue;
+            }
+            hit[i] = true;
+            cleared.push(i);
+            if let Cell::Special(_, p) = self.cells[i] {
+                fired.push((i, p));
+                todo.extend(self.area(i, p));
+            }
+        }
+        cleared.sort();
+        for &i in &cleared {
+            if let Some(c) = self.cells[i].color() {
+                self.goals.iter_mut().filter(|g| g.0 == c).for_each(|g| g.1 = g.1.saturating_sub(1));
+            }
+            self.cells[i] = Cell::Empty;
+        }
+        for &(i, c) in &created {
+            self.cells[i] = c;
+        }
+        let (falls, spawned) = self.gravity();
+        Step { cleared, fired, created, falls, spawned, after: self.cells.clone() }
+    }
+
+    /// The next wave from ordinary matches, if any. Power pieces land on a `prefer` cell
+    /// (the swapped piece) when it is in the group, else mid-group.
+    fn match_wave(&mut self, prefer: &[usize]) -> Option<Step> {
+        let groups = self.groups();
+        if groups.is_empty() {
+            return None;
+        }
+        let mut created = Vec::new();
+        for g in &groups {
+            if let Some(p) = g.power {
+                let at = prefer.iter().copied().find(|i| g.cells.contains(i)).unwrap_or(g.cells[g.cells.len() / 2]);
+                created.push((at, Cell::Special(if p == Power::Star { 0 } else { g.color }, p)));
+            }
+        }
+        let seed = groups.into_iter().flat_map(|g| g.cells).collect();
+        Some(self.wave(seed, created))
+    }
+
+    /// If swapping these two pieces (already swapped, `b` = where the mover landed) sets off
+    /// power pieces directly, the first cells to clear. Specials are disarmed first where the
+    /// combo replaces their own effect.
+    fn power_swap(&mut self, a: usize, b: usize) -> Option<Vec<usize>> {
+        use Power::*;
+        let (ca, cb) = (self.cells[a], self.cells[b]);
+        let star = |c: Cell| matches!(c, Cell::Special(_, Star));
+        if star(ca) || star(cb) {
+            let (s, o) = if star(ca) { (a, b) } else { (b, a) };
+            let other = self.cells[o];
+            self.cells[s] = Cell::Gem(0); // spent; must not go off again as a stray Star
+            let mut seed = vec![s, o];
+            match other {
+                Cell::Special(_, Star) => seed = self.pieces().collect(), // two Stars: the whole board
+                Cell::Special(c, p) => {
+                    // every piece of that colour becomes that power and goes off
+                    let mut flip = false;
+                    for j in self.pieces().filter(|&j| self.cells[j].color() == Some(c)).collect::<Vec<_>>() {
+                        let p = if p == Bomb { Bomb } else { flip = !flip; if flip { Row } else { Col } };
+                        self.cells[j] = Cell::Special(c, p);
+                        seed.push(j);
+                    }
+                }
+                Cell::Gem(c) => seed.extend(self.pieces().filter(|&j| self.cells[j].color() == Some(c))),
+                _ => {}
+            }
+            return Some(seed);
+        }
+        if let (Cell::Special(c1, p1), Cell::Special(c2, p2)) = (ca, cb) {
+            let lines = |p| p == Row || p == Col;
+            let (x, y) = (b % self.w, b / self.w);
+            let seed: Vec<usize> = match (lines(p1), lines(p2)) {
+                // line + line: a cross
+                (true, true) => self.pieces().filter(|&j| j % self.w == x || j / self.w == y).collect(),
+                // bomb + bomb: a 5x5 blast
+                (false, false) => self.square(b, 2),
+                // line + bomb: three rows and three columns
+                _ => self
+                    .pieces()
+                    .filter(|&j| ((j % self.w) as i32 - x as i32).abs() <= 1 || ((j / self.w) as i32 - y as i32).abs() <= 1)
+                    .collect(),
+            };
+            self.cells[a] = Cell::Gem(c1);
+            self.cells[b] = Cell::Gem(c2);
+            return Some(seed);
+        }
+        None
     }
 
     /// Swaps (a, b) with b right of or below a that would make a match.
@@ -126,7 +342,16 @@ impl Game {
         let mut probe = self.clone();
         for a in 0..self.cells.len() {
             for b in [(a % self.w + 1 < self.w).then(|| a + 1), (a + self.w < self.cells.len()).then(|| a + self.w)].into_iter().flatten() {
-                if !matches!((self.cells[a], self.cells[b]), (Cell::Gem(_), Cell::Gem(_))) || self.cells[a] == self.cells[b] {
+                let (ca, cb) = (self.cells[a], self.cells[b]);
+                if !ca.is_piece() || !cb.is_piece() {
+                    continue;
+                }
+                let special = |c: Cell| matches!(c, Cell::Special(..));
+                if matches!(ca, Cell::Special(_, Power::Star)) || matches!(cb, Cell::Special(_, Power::Star)) || (special(ca) && special(cb)) {
+                    out.push((a, b));
+                    continue;
+                }
+                if ca.color() == cb.color() {
                     continue;
                 }
                 probe.cells.swap(a, b);
@@ -145,26 +370,25 @@ impl Game {
         if self.over() || a.max(b) >= self.cells.len() || !adjacent {
             return None;
         }
+        if !self.cells[a].is_piece() || !self.cells[b].is_piece() {
+            return None;
+        }
         self.cells.swap(a, b);
-        if self.matches().is_empty() || !matches!((self.cells[a], self.cells[b]), (Cell::Gem(_), Cell::Gem(_))) {
+        let saved = self.cells.clone();
+        let seed = self.power_swap(a, b);
+        if seed.is_none() && self.matches().is_empty() {
+            self.cells = saved;
             self.cells.swap(a, b);
             return None;
         }
         self.moves_left -= 1;
         let mut steps = Vec::new();
-        loop {
-            let cleared = self.matches();
-            if cleared.is_empty() {
-                break;
-            }
-            for &i in &cleared {
-                if let Cell::Gem(c) = self.cells[i] {
-                    self.goals.iter_mut().filter(|g| g.0 == c).for_each(|g| g.1 = g.1.saturating_sub(1));
-                }
-                self.cells[i] = Cell::Empty;
-            }
-            let (falls, spawned) = self.gravity();
-            steps.push(Step { cleared, falls, spawned, after: self.cells.clone() });
+        match seed {
+            Some(seed) => steps.push(self.wave(seed, Vec::new())),
+            None => steps.extend(self.match_wave(&[b, a])),
+        }
+        while let Some(step) = self.match_wave(&[]) {
+            steps.push(step);
         }
         if !self.won() && self.moves_left > 0 && self.legal_moves().is_empty() {
             // shortcut: dead board re-deals instantly with no animation step; add a shuffle Step when the renderer wants one.
@@ -179,7 +403,7 @@ impl Game {
         let (mut falls, mut spawned) = (Vec::new(), Vec::new());
         for x in 0..self.w {
             let slots: Vec<usize> = (0..self.h).rev().map(|y| y * self.w + x).filter(|&i| self.cells[i] != Cell::Hole).collect();
-            let gems: Vec<usize> = slots.iter().copied().filter(|&i| matches!(self.cells[i], Cell::Gem(_))).collect();
+            let gems: Vec<usize> = slots.iter().copied().filter(|&i| self.cells[i].is_piece()).collect();
             for (k, &from) in gems.iter().enumerate() {
                 let to = slots[k];
                 if from != to {
@@ -290,6 +514,63 @@ mod tests {
         hard.moves = 3;
         let (e, h) = (win_rate(&easy, 40), win_rate(&hard, 40));
         assert!(e > 0.5 && h < 0.2, "easy {e}, hard {h}"); // lucky cascades can still win in 3 moves
+    }
+
+    /// A 7x7 board of level 1 with a hand-set pattern; everything else a checkerboard of two colours
+    /// that can't match on its own.
+    fn board(set: &[(usize, Cell)]) -> Game {
+        let mut g = Game::new(&lvl("0001.txt"), 1);
+        for i in 0..g.cells.len() {
+            g.cells[i] = Cell::Gem(3 + ((i % 7 + i / 7) % 2) as u8);
+        }
+        for &(i, c) in set {
+            g.cells[i] = c;
+        }
+        g
+    }
+    const R: Cell = Cell::Gem(0);
+
+    #[test]
+    fn four_in_a_row_makes_a_line_clearer_where_the_swap_landed() {
+        // row 0: R R _ R, with an R below the gap at (2,1); swap it up
+        let mut g = board(&[(0, R), (1, R), (3, R), (9, R)]);
+        let steps = g.swap(9, 2).unwrap();
+        assert_eq!(steps[0].created, vec![(2, Cell::Special(0, Power::Col))]);
+        assert!((0..4).all(|i| steps[0].cleared.contains(&i))); // (row 1 also happens to match)
+    }
+
+    #[test]
+    fn five_in_a_row_makes_a_star_and_an_l_makes_a_bomb() {
+        let mut g = board(&[(0, R), (1, R), (3, R), (4, R), (9, R)]);
+        assert_eq!(g.swap(9, 2).unwrap()[0].created, vec![(2, Cell::Special(0, Power::Star))]);
+        // L: row 0 cells 0,1,(2) and column 2 cells 7*1+2, 7*2+2; mover lands on 2
+        let mut g = board(&[(0, R), (1, R), (9, R), (16, R), (3, R)]);
+        // swap (3) left into (2): row 0 becomes R R R, column 2 has R at 2, 9, 16
+        assert_eq!(g.swap(3, 2).unwrap()[0].created, vec![(2, Cell::Special(0, Power::Bomb))]);
+    }
+
+    #[test]
+    fn line_clearer_goes_off_when_matched_and_star_clears_a_colour() {
+        let mut g = board(&[(14, Cell::Special(0, Power::Row)), (15, R), (23, R)]);
+        let steps = g.swap(23, 16).unwrap(); // R R R on row 2 includes the Row piece
+        assert_eq!(steps[0].fired, vec![(14, Power::Row)]);
+        assert!((14..21).all(|i| steps[0].cleared.contains(&i)));
+
+        let mut g = board(&[(24, Cell::Special(0, Power::Star))]);
+        let blue = g.cells[25].color();
+        let n = g.cells.iter().filter(|c| c.color() == blue).count();
+        let steps = g.swap(24, 25).unwrap(); // no match needed
+        assert_eq!(steps[0].cleared.len(), n + 1);
+        assert_eq!(g.moves_left, 19);
+    }
+
+    #[test]
+    fn two_line_clearers_make_a_cross() {
+        let mut g = board(&[(24, Cell::Special(3, Power::Row)), (25, Cell::Special(4, Power::Row))]);
+        let steps = g.swap(24, 25).unwrap();
+        let c = &steps[0].cleared;
+        assert!((21..28).all(|i| c.contains(&i)) && (0..7).all(|y| c.contains(&(y * 7 + 4))));
+        assert_eq!(c.len(), 13);
     }
 
     #[test]
