@@ -1,6 +1,10 @@
 //! The meta layer: what persists between levels. Pure and deterministic like `core`: no I/O, no clock,
 //! no global RNG (time and seeds, once something needs them, are passed in). `serde` lives here, never in `core`.
+pub mod copy;
+
 use serde::{Deserialize, Serialize};
+
+pub mod focus;
 
 /// Bump when the save layout changes in a way old files can't be read as.
 pub const SAVE_VERSION: u32 = 1;
@@ -35,11 +39,14 @@ impl MoveBank {
 pub struct Save {
     pub version: u32,
     pub bank: MoveBank,
+    /// The running focus session, if any. Added after v1 shipped: old files lack it and load as `None`, so no version bump.
+    #[serde(default)]
+    pub focus: Option<focus::Session>,
 }
 
 impl Save {
     pub fn new() -> Save {
-        Save { version: SAVE_VERSION, bank: MoveBank { moves: STARTER_GIFT } }
+        Save { version: SAVE_VERSION, bank: MoveBank { moves: STARTER_GIFT }, focus: None }
     }
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).expect("plain data serialises")

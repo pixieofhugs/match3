@@ -10,14 +10,30 @@ struct Layer {
     at: Vec2,
 }
 
+/// Her face: wink and sleepy replace the eyes (no blinking); talking still drives the mouth.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Expression {
+    #[default]
+    Neutral,
+    Wink,
+    Sleepy,
+    Surprised,
+}
+
 pub struct Rig {
     /// One body per outfit (dress, overalls, prince). All share the same head pixels, so every face layer fits every outfit.
     bodies: [Texture2D; 3],
     pub outfit: usize,
+    /// Set by whoever drives her; nothing in the game sets it yet. Dev preview: SIGILS_FACE=wink|sleepy|surprised.
+    pub expression: Expression,
     /// Side curls per outfit: [left, right]. Cut out by tools/art/split_hair.py at CURL_AT.
     curls: [[Texture2D; 2]; 3],
     eyes_closed: Layer,
+    eyes_wink: Layer,
+    eyes_sleepy: Layer,
+    mouth_half: Layer,
     mouth_open: Layer,
+    mouth_surprised: Layer,
 }
 
 /// Her feet in body pixels: where `draw` anchors her.
@@ -33,6 +49,8 @@ const GRID: usize = 8;
 impl Rig {
     pub fn new() -> Rig {
         let tex = |b: &[u8]| Texture2D::from_file_with_format(b, Some(ImageFormat::Png));
+        let eyes = |tex| Layer { tex, at: vec2(346.0, 158.0) };
+        let mouth = |tex| Layer { tex, at: vec2(393.0, 215.0) };
         Rig {
             bodies: [
                 tex(include_bytes!("../art/bumbleina/body-dress.png")),
@@ -40,13 +58,23 @@ impl Rig {
                 tex(include_bytes!("../art/bumbleina/body-prince.png")),
             ],
             outfit: 0,
+            expression: match std::env::var("SIGILS_FACE").as_deref() {
+                Ok("wink") => Expression::Wink,
+                Ok("sleepy") => Expression::Sleepy,
+                Ok("surprised") => Expression::Surprised,
+                _ => Expression::Neutral,
+            },
             curls: [
                 [tex(include_bytes!("../art/bumbleina/curl-dress-l.png")), tex(include_bytes!("../art/bumbleina/curl-dress-r.png"))],
                 [tex(include_bytes!("../art/bumbleina/curl-overalls-l.png")), tex(include_bytes!("../art/bumbleina/curl-overalls-r.png"))],
                 [tex(include_bytes!("../art/bumbleina/curl-prince-l.png")), tex(include_bytes!("../art/bumbleina/curl-prince-r.png"))],
             ],
-            eyes_closed: Layer { tex: tex(include_bytes!("../art/bumbleina/eyes-closed.png")), at: vec2(346.0, 158.0) },
-            mouth_open: Layer { tex: tex(include_bytes!("../art/bumbleina/mouth-open.png")), at: vec2(393.0, 215.0) },
+            eyes_closed: eyes(tex(include_bytes!("../art/bumbleina/eyes-closed.png"))),
+            eyes_wink: eyes(tex(include_bytes!("../art/bumbleina/eyes-wink.png"))),
+            eyes_sleepy: eyes(tex(include_bytes!("../art/bumbleina/eyes-sleepy.png"))),
+            mouth_half: mouth(tex(include_bytes!("../art/bumbleina/mouth-half.png"))),
+            mouth_open: mouth(tex(include_bytes!("../art/bumbleina/mouth-open.png"))),
+            mouth_surprised: mouth(tex(include_bytes!("../art/bumbleina/mouth-surprised.png"))),
         }
     }
 
@@ -67,11 +95,21 @@ impl Rig {
         for (side, curl) in self.curls[o].iter().enumerate() {
             draw_curl(curl, side, t, &to_screen);
         }
-        if blinking(t) {
-            put(&self.eyes_closed.tex, self.eyes_closed.at);
-        }
-        if talking && ((t * 7.0) as u32).is_multiple_of(2) {
-            put(&self.mouth_open.tex, self.mouth_open.at);
+        let eyes = match self.expression {
+            Expression::Wink => Some(&self.eyes_wink),
+            Expression::Sleepy => Some(&self.eyes_sleepy),
+            _ if blinking(t) => Some(&self.eyes_closed),
+            _ => None,
+        };
+        let mouth = if talking {
+            [None, Some(&self.mouth_half), Some(&self.mouth_open), Some(&self.mouth_half)][(t * 7.0) as usize % 4]
+        } else if self.expression == Expression::Surprised {
+            Some(&self.mouth_surprised)
+        } else {
+            None
+        };
+        for layer in eyes.into_iter().chain(mouth) {
+            put(&layer.tex, layer.at);
         }
     }
 }
