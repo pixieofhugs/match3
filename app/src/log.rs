@@ -6,9 +6,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 // shortcut: plain HTTP to the homeserver over Tailscale, which encrypts the link; production moves to PostHog over HTTPS (docs/adr/0002).
 pub const RECEIVER: &str = "100.124.46.121:8787";
 
+/// Computed once: on Android `files_dir` is a JNI call that leaks local refs each time.
 pub fn path() -> String {
-    let dir = crate::platform::files_dir().unwrap_or_else(|| ".".into());
-    dir.join("events.log").to_string_lossy().into_owned()
+    static PATH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let dir = crate::platform::files_dir().unwrap_or_else(|| ".".into());
+        dir.join("events.log").to_string_lossy().into_owned()
+    })
+    .clone()
 }
 
 pub fn now_ms() -> u64 {
