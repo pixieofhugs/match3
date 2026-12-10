@@ -161,20 +161,88 @@ pub fn hint_once(save: &mut coven_meta::Save, id: &str, line: &str, at: Vec2) ->
     true
 }
 
-/// Whether this frame's press lands on a bubble shown before this frame (it takes the tap).
+/// Whether this frame's press lands on a bubble or popover shown before this frame (it takes the tap).
 pub fn bubble_eats() -> bool {
     let p = pointer();
     BUBBLE.with(|w| w.borrow().as_ref().is_some_and(|b| !b.fresh && b.rect.contains(p)))
+        || POP.with(|w| w.borrow().as_ref().is_some_and(|b| !b.fresh && b.rect.contains(p)))
 }
 
-/// Takes the bubble down (the screen changed).
+/// Takes the bubble and popover down (the screen changed).
 pub fn hush() {
     BUBBLE.with(|w| *w.borrow_mut() = None);
+    POP.with(|w| *w.borrow_mut() = None);
 }
 
-/// Draws the bubble over everything; call once a frame after the screen. Returns its button's event when tapped.
-/// A tap anywhere, or its time running out, takes it down.
+/// A popover (#235): a framed card of lines under an anchor, with an optional button. It stays until a tap
+/// outside it, and that tap is not eaten; opening another replaces it.
+struct Pop {
+    lines: Vec<String>,
+    at: Vec2,
+    fresh: bool,
+    go: Option<(&'static str, Event)>,
+    rect: Rect,
+}
+
+thread_local! {
+    static POP: std::cell::RefCell<Option<Pop>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Opens a popover hanging from `at` (screen px; below it, or above it when `at` is low on screen): `lines[0]` is its title, `go` an optional button.
+pub fn popover(at: Vec2, lines: &[String], go: Option<(&'static str, Event)>) {
+    sfx::play("ui-tap");
+    POP.with(|w| *w.borrow_mut() = Some(Pop { lines: lines.to_vec(), at, fresh: true, go, rect: Rect::default() }));
+}
+
+/// Draws the popover; returns its button's event when tapped.
+fn draw_popover() -> Option<Event> {
+    let k = Mock::new();
+    let (m, now) = (k.m, get_time() as f32);
+    let mut cell = POP.with(|w| w.borrow_mut().take())?;
+    let tap = !cell.fresh && tap_now();
+    cell.fresh = false;
+    if tap && !cell.rect.contains(pointer()) {
+        return None; // closes; the tap still reached whatever is under it
+    }
+    let w = 230.0;
+    let wrapped: Vec<Vec<String>> = cell.lines.iter().enumerate().map(|(i, l)| journal::wrap(BODY, l, if i == 0 { 15.0 } else { 13.0 } * m, (w - 28.0) * m)).collect();
+    let rows: usize = wrapped.iter().map(Vec::len).sum();
+    let h = 24.0 + 19.0 * rows as f32 + 6.0 * wrapped.len() as f32 + if cell.go.is_some() { 46.0 } else { 0.0 };
+    let local = (cell.at - k.o) / m;
+    let top = if local.y > 420.0 { local.y - h } else { local.y }; // low anchors open upwards
+    let r = k.r((local.x - w / 2.0).clamp(10.0, 380.0 - w), top.clamp(10.0, 834.0 - h), w, h);
+    sv(r, 16.0 * m, m);
+    let mut y = r.y + 26.0 * m;
+    for (i, block) in wrapped.iter().enumerate() {
+        for l in block {
+            let (size, col) = if i == 0 { (15.0, SV) } else { (13.0, LBL) };
+            text_a(BODY, l, r.x + 14.0 * m, y, size * m, col, 0.0);
+            y += 19.0 * m;
+        }
+        y += 6.0 * m;
+    }
+    cell.rect = r;
+    if let Some((label, go)) = cell.go {
+        let b = Rect::new(r.x + 18.0 * m, r.bottom() - 44.0 * m, r.w - 36.0 * m, 30.0 * m);
+        pill_button(b, label, true, m * 0.7, now);
+        if tap && grow(b, 8.0 * m).contains(pointer()) {
+            sfx::play("ui-tap");
+            return Some(go);
+        }
+    }
+    POP.with(|w| *w.borrow_mut() = Some(cell));
+    None
+}
+
+/// Draws the popover and the bubble over everything; call once a frame after the screen. Returns a button's event
+/// when tapped.
 pub fn bubble() -> Option<Event> {
+    let pop = draw_popover();
+    speech().or(pop)
+}
+
+/// A tap anywhere, or its time running out, takes the bubble down.
+fn speech() -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut cell = BUBBLE.with(|w| w.borrow_mut().take())?;

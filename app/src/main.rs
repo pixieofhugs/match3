@@ -1204,7 +1204,7 @@ fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, wh
 /// built (the wish) are drawn empty or "soon". A tap that can't act (a bud, a locked cup, the wardrobe) says why (#230).
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up.
 #[allow(clippy::too_many_arguments)]
-fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, wish: &str, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, wish: &str, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -1216,11 +1216,29 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     draw_circle(lk.x, lk.y, 21.0 * m, hex(0xa99fd6));
     draw_circle(lk.x - 3.0 * m, lk.y - 3.0 * m, 17.0 * m, hex(0xe6e1f8));
     draw_circle_lines(lk.x, lk.y, 21.0 * m, 1.5 * m, WHITE);
+    let player = progress.level();
     text_in(DECO, &player.to_string(), lk.x, lk.y + 7.0 * m, 18.0 * m, hex(0x2a1a5a));
+    let below = vec2(0.0, k.p(0.0, 80.0).y); // popovers hang under the bar
+    if tapped(round_hit(lk, 24.0 * m)) {
+        let to_go = coven_meta::xp::xp_for(player + 1) - progress.xp;
+        let next = coven_meta::xp::next_unlock(player).map_or("more to discover".to_string(), |u| format!("level {} unlocks {}", player + 1, unlock_text(u)));
+        screens::popover(lk * vec2(1.0, 0.0) + below, &[format!("level {player}"), format!("{to_go} XP to go, one per focused minute"), next], None);
+    }
     let mut x = k.p(80.0, 0.0).x;
     for (icon, n) in [(Icon::Moves, bank.to_string()), (Icon::Seeds, garden.seeds.len().to_string())] {
         icons::sigil_icon(jw, icon, vec2(x + 11.0 * m, lk.y), 24.0 * m);
         text_a(BODY, &n, x + 28.0 * m, lk.y + 6.0 * m, 17.0 * m, SV, 0.0);
+        let chip = Rect::new(x - 6.0 * m, k.p(0.0, 22.0).y, 28.0 * m + text_w(BODY, &n, 17.0 * m) + 12.0 * m, 46.0 * m);
+        let at = vec2(chip.center().x, below.y);
+        if icon == Icon::Moves {
+            if tapped(chip) {
+                screens::popover(at, &["your move bank".to_string(), "1 focused minute = 1 move".to_string()], Some(("Start a focus", Event::OpenFocus)));
+            }
+        } else if garden.free_pot().is_none() {
+            screens::blocked(chip, "every pot is growing ✨");
+        } else if tapped(chip) {
+            ev = Some(Event::OpenPot);
+        }
         x += 28.0 * m + text_w(BODY, &n, 17.0 * m) + 26.0 * m;
     }
     let gear = k.p(344.0, 45.0);
@@ -1247,6 +1265,10 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     text_a(BODY, "kingdom", k.p(18.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 0.0);
     chain(k.p(78.0, 0.0).x, k.p(326.0, 0.0).x, ky, m, kingdom);
     text_a(BODY, &format!("{}/{}", kingdom.0, kingdom.1), k.p(376.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 1.0);
+    if tapped(k.r(10.0, 82.0, 370.0, 28.0)) {
+        let lines = ["the cloud kingdom".to_string(), "each level you win reclaims a piece of it".to_string(), format!("{} of {} reclaimed", kingdom.0, kingdom.1), "more to discover".to_string()];
+        screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
+    }
 
     // Bumbleina in her moon mirror
     let mirror = k.r(80.0, 140.0, 230.0, 290.0);
@@ -1336,6 +1358,12 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     } else if tapped(grow(feed, 9.0 * m)) {
         ev = Some(Event::OpenFeed);
     }
+    if tapped(k.r(14.0, 536.0, 282.0, 32.0)) {
+        let full = coven_meta::energy::FULL;
+        let fed = if garden.food.is_empty() { "harvest a bloom first".to_string() } else { format!("{} food held", garden.food.len()) };
+        let lines = ["her energy".to_string(), "feed her harvested food to fill a pearl; a full row brings a gift".to_string(), format!("{}/{full} pearls · {fed}", garden.energy)];
+        screens::popover(vec2(k.p(155.0, 0.0).x, k.p(0.0, 534.0).y), &lines, (!garden.food.is_empty()).then_some(("Feed", Event::OpenFeed)));
+    }
 
     // the focus wand and the Play compact
     let (pivot, tilt) = (k.p(62.0, 656.0), Vec2::from_angle(-10f32.to_radians()));
@@ -1374,6 +1402,17 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
         }
     }
     ev
+}
+
+/// What an unlock is, in the locket's words.
+fn unlock_text(u: coven_meta::xp::Unlock) -> String {
+    use coven_meta::xp::Unlock;
+    match u {
+        Unlock::Pot => "a new pot".to_string(),
+        Unlock::Colour(c) if c == coven_meta::garden::PURPLE => "purple mana, which grows crystals".to_string(),
+        Unlock::Colour(_) => "a new mana colour".to_string(),
+        Unlock::Seeds(name, _) => format!("{name} seeds"),
+    }
 }
 
 /// "LevelStart" from the UI spec: a popup over the board with the level's goals, its moves and the bank.
@@ -2449,7 +2488,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today);
-                let ev = draw_main(idx + 1, save.progress.level(), save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), &screens::wish(&me, &lines, &save), &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), &screens::wish(&me, &lines, &save), &jw, &bee);
                 // first-time rule hints (#230), by the pot they are about
                 let (k, g) = (Mock::new(), &save.garden);
                 let at = |i: usize| k.p(50.0 + i as f32 * 96.67, 440.0);
