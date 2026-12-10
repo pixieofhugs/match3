@@ -57,7 +57,7 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
     if !add.is_empty() {
         head(5, "Recently used", y0);
         y0 += 25.0;
-        sv(k.r(16.0, y0, 358.0, add.len() as f32 * 46.0), 18.0 * m, m);
+        sv_calm(k.r(16.0, y0, 358.0, add.len() as f32 * 46.0), 18.0 * m, m);
         twinkle(jw, k.p(16.0, y0 + add.len() as f32 * 46.0), 16.0 * m, now, 1.2);
     }
     for (i, p) in add.into_iter().enumerate() {
