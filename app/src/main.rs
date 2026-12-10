@@ -1,6 +1,7 @@
 mod bumbleina;
 mod jewel;
 mod log;
+mod platform;
 mod plants;
 mod screen;
 mod screens;

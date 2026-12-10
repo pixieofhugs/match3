@@ -12,12 +12,13 @@ pub struct Clock {
     real0: f64,
     scale: f64,
     saved: Option<Session>,
+    bell: Option<u64>,
 }
 
 impl Clock {
     pub fn new() -> Clock {
         let r = miniquad::date::now();
-        Clock { now: r as u64, base: r, real0: r, scale: 1.0, saved: None }
+        Clock { now: r as u64, base: r, real0: r, scale: 1.0, saved: None, bell: None }
     }
 
     /// Once a frame, and once at launch: reads the dev key and pays what the clock says.
@@ -31,6 +32,13 @@ impl Clock {
         self.now = (self.base + (real - self.real0) * self.scale) as u64;
         if let Some(s) = save.focus.as_mut() {
             s.recalc(self.now, &mut save.bank);
+        }
+        // the phone's bell: set for the focus's end while it runs; a pause, end or finish cancels it
+        let bell = save.focus.as_ref().filter(|s| s.phase(self.now) == Phase::Focusing && !s.is_paused());
+        let bell = bell.map(|s| self.now + s.focus_secs - s.active_secs(self.now));
+        if bell != self.bell {
+            bell.map_or_else(crate::platform::cancel_bell, crate::platform::schedule_bell);
+            self.bell = bell;
         }
         let dirty = save.focus != self.saved;
         if dirty {

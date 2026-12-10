@@ -14,7 +14,8 @@ meta/               coven-meta: move bank + versioned save struct (serde). Pure:
 app/                starshinesigils: macroquad binary, play mode + editor mode (desktop only, press E)
   src/lib.rs        Android only: includes main.rs so the crate builds as a cdylib
   src/log.rs        play log (events.log on the device), its upload, and the stats screen's numbers
-  src/store.rs      the save file: JSON in ~/.local/share/starshinesigils/, temp file + rename; memory only on Android
+  src/store.rs      the save file: save.json in platform::files_dir(), temp file + rename
+  src/platform.rs   phone calls (files_dir, schedule_bell, cancel_bell) via JNI into MainActivity; desktop stand-ins
   src/screens/      one module per Focus, Home, Care and First-run screen (FocusSetup … StarterGift); routes are in src/screen.rs
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
 app/fonts/          Fredoka (SIL OFL, licence beside it), compiled into the binary
@@ -57,7 +58,12 @@ Run it with `cargo run --release --example winrate -- levels/*.txt`.
 ## Android build
 `build-android.sh` does two steps: `cargo build --release --target aarch64-linux-android --lib` makes `libstarshinesigils.so` (copied to the gitignored `android/jniLibs/arm64-v8a/`, outside `build/` so `gradlew clean` keeps it), then `android/gradlew assembleDebug` packs it with the levels (assets) into a debug APK. Gradle is a plain Android application project with no Kotlin yet (ADR 0001).
 - **Why a `lib.rs`:** miniquad's Java calls a `quad_main` symbol in the `.so`. `app/src/lib.rs` includes `main.rs` at the crate root on Android only (CI checks it with `cargo check --target aarch64-linux-android`), and `main.rs` exports `quad_main` there. Desktop is unchanged: `main.rs` is still the binary.
-- **Java glue:** `android/src/main/java/quad_native/QuadNative.java` and `.../dev/pixie/starshinesigils/MainActivity.java` are copied from miniquad 0.4.11 (`java/` in the crate). Only the two placeholders (`TARGET_PACKAGE_NAME`, `LIBRARY_NAME`) were filled in. After a miniquad upgrade, re-copy them.
+- **Java glue:** `android/src/main/java/quad_native/QuadNative.java` and `.../dev/pixie/starshinesigils/MainActivity.java` are copied from miniquad 0.4.11 (`java/` in the crate). Only the two placeholders (`TARGET_PACKAGE_NAME`, `LIBRARY_NAME`) were filled in, plus our bell methods (`scheduleBell`, `cancelBell`, `bellIntent`) and the two `BellReceiver.appInFront` lines in `onResume`/`onPause`. After a miniquad upgrade, re-copy them and put those back.
+- **Rust to Java:** `app/src/platform.rs` uses miniquad's own JNI plumbing: `attach_jni_env()`, the `ACTIVITY` global ref, and the `ndk_utils` call macros (the same path miniquad's clipboard takes). No extra crate, no native methods to register. `files_dir()` calls `getFilesDir().getAbsolutePath()` straight on the Activity; the bell calls our `MainActivity.scheduleBell(long ms)` / `cancelBell()`.
+- **Save on the phone:** `save.json` in the app's internal files folder (`/data/user/0/dev.pixie.starshinesigils/files`, beside `events.log`). It survives app kills and reboots; `pm clear` or an uninstall wipes it.
+- **The bell:** `focus_run::Clock::tick` works out when the bell should ring (the focus's end, while focusing and not paused) and calls `schedule_bell`/`cancel_bell` only when that changes. So starting or resuming sets it; pausing, ending early or finishing cancels it; and each launch mid-focus sets it again (alarms don't survive a reboot or a force-stop). `scheduleBell` uses `setExactAndAllowWhileIdle(RTC_WAKEUP)`, not `setAlarmClock`: both need the exact-alarm permission, and `setAlarmClock` also puts an alarm icon in the status bar. The alarm fires `BellReceiver`, which creates the "Focus bell" channel and posts the notification, unless the game is on screen (it shows the finish itself).
+- **Notification permission:** `POST_NOTIFICATIONS` is a runtime prompt on 13+. `scheduleBell` asks once ever (a `SharedPreferences` flag), the first time a focus starts, never at launch. Denied means no notification; the alarm still runs.
+- **Testing the bell without waiting:** `am force-stop` cancels the app's alarms, so close the app with Home then `adb shell am kill dev.pixie.starshinesigils` (or swipe it away). To shorten a running focus, edit `start` in the save with `adb shell run-as dev.pixie.starshinesigils` while the app is closed, then relaunch so the bell is set again.
 - **One-time setup on this machine:** user-level `rustup` in `~/.cargo/bin` with target `aarch64-linux-android`; NDK r25c at `~/Android/Sdk/ndk/25.2.9519653` (only its clang linker is used); SDK platform 35 and build-tools 36.0.0 in `~/Android/Sdk`; JDK 21 (system). The Gradle wrapper (8.10.2, AGP 8.7.3) downloads Gradle itself.
 - **16 KB pages:** the script links with `max-page-size=16384`. Without it, Android 15+ phones show a "not 16 KB compatible" dialog on every launch.
 - **Signing:** debug key only. The first install of this build replaced the old cargo-quad-apk app, which had a different key (uninstalled first).
@@ -67,7 +73,8 @@ Run it with `cargo run --release --example winrate -- levels/*.txt`.
 Pixel 47051FDAS0049C runs Android 17 (SDK 37). Checked by installing a build that declared both permissions:
 - `USE_EXACT_ALARM` is **granted at install**, no prompt. It is meant for alarm and calendar apps, which a focus timer bell plausibly is. Play review may question it; sideloading doesn't.
 - `SCHEDULE_EXACT_ALARM` is **not** granted at install (apps targeting 33+). It needs the user to switch on "Alarms & reminders" in Settings, via an `ACTION_REQUEST_SCHEDULE_EXACT_ALARM` intent.
-- So declare `USE_EXACT_ALARM` and skip the permission screen.
+- So declare `USE_EXACT_ALARM` and skip the permission screen (done; `scheduleBell` falls back to an inexact alarm if exact ones are ever revoked).
+- Android 17's notification classifier filed the bell under the collapsed, low-importance "Suggested" bundle until it was tagged `CATEGORY_ALARM` (what clock-app timers use). With it, it posts at high importance on its own.
 
 ## Planned: the meta (decided 2026-12-09, not built yet)
 Product rules: `PRODUCT.md` §5–6. Words: `GLOSSARY.md`.
@@ -93,4 +100,4 @@ Product rules: `PRODUCT.md` §5–6. Words: `GLOSSARY.md`.
 4. **Phone features:** bell, usage log, the usage-access card; then playtesting.
 
 ## Not built yet (on purpose)
-Blockers, the shuffle animation, the garden home screen, the pomodoro timer, character creation, save files. Each gets added when a level or screen actually needs it.
+Blockers, the shuffle animation, the garden home screen, the pomodoro timer, character creation. Each gets added when a level or screen actually needs it.
