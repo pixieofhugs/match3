@@ -155,5 +155,6 @@ Card collections, adventure/expedition modes, live-ops events and timers, clans,
 - Monetization (phase 3): microtransactions aren't ruled out, within pillar 6 (moves are never sold).
 - The addiction design: near-misses, variable rewards, plant reveals. Planned as its own session.
 - Later: what habits pay.
-- The v1 level-count target (the level format is settled: plain text, see ARCHITECTURE.md).
+- The v1 level-count target (the level format is settled: plain text, see ARCHITECTURE.md). Levels 1–100 are drafted in `design/levels.md`.
+- Where satchel magic items come from after their free uses (`design/levels.md` § Satchel); garden plants are the leading idea.
 - Art: CC0 packs, commission, or AI-assisted? Probably the biggest solo cost.

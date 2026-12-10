@@ -1,0 +1,15 @@
+// 10: chapter end: everything so far · medium
+moves 22
+colors 5
+goal orange 18
+goal green 18
+goal blue 12
+grid
+##....##
+#......#
+........
+........
+........
+........
+#......#
+##....##

@@ -1,6 +1,7 @@
 mod bumbleina;
 mod jewel;
 mod log;
+mod platform;
 mod plants;
 mod screen;
 mod screens;
@@ -18,7 +19,6 @@ const fn hex(h: u32) -> Color {
 const NIGHT: Color = hex(0x1b1033);
 const TILE: Color = hex(0x2c1d52);
 const INK: Color = hex(0xfffdfa);
-const PINK: Color = hex(0xec5f99);
 const PRAISE: [&str; 5] = ["sweet", "lovely", "wonderful", "magical", "iconic"];
 
 enum Phase {
@@ -200,15 +200,25 @@ struct Row {
     h: f32,
 }
 impl Row {
-    fn btn(&mut self, w: f32, label: &str) -> bool {
+    /// A pill button: secondary (dark, silver) or `primary` pink; `gem` puts that gem's sigil at its left.
+    fn pill(&mut self, w: f32, label: &str, primary: bool, gem: Option<(&Jewels, u8)>) -> bool {
         let r = Rect::new(self.x, self.y, w, self.h);
         self.x += w + self.h * 0.2;
-        draw_rectangle(r.x, r.y, r.w, r.h, PINK);
-        text_c(label, r.center().x, r.y + r.h * 0.68, r.h * 0.55, INK);
+        let (m, now) = (self.h / 44.0, get_time() as f32);
+        pill_button(r, "", primary, m, now);
+        let (face, col, dy) = if primary { (DECO, WHITE, 0.3) } else { (BODY, SV, 0.28) };
+        let shift = if gem.is_some() { r.h * 0.3 } else { 0.0 };
+        text_in(face, label, r.center().x + shift, r.center().y + r.h * dy, r.h * 0.5, col);
+        if let Some((jw, g)) = gem {
+            jw.draw(g, vec2(r.x + r.h * 0.6, r.center().y), r.h * 0.3, now, 0, Pose::default());
+        }
         is_mouse_button_pressed(MouseButton::Left) && r.contains(mouse_position().into())
     }
+    fn btn(&mut self, w: f32, label: &str) -> bool {
+        self.pill(w, label, false, None)
+    }
     fn label(&mut self, w: f32, s: &str) {
-        text_c(s, self.x + w / 2.0, self.y + self.h * 0.68, self.h * 0.55, INK);
+        text_c(s, self.x + w / 2.0, self.y + self.h * 0.68, self.h * 0.55, LBL);
         self.x += w + self.h * 0.2;
     }
 }
@@ -1097,7 +1107,7 @@ enum Setting {
     Soon,
 }
 /// "Settings" from the UI spec, plus a "Play stats" row that opens Stats.
-fn draw_settings(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
+fn draw_settings(sounds: &mut [bool; 3], name: &str, jw: &Jewels) -> Option<Event> {
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -1112,7 +1122,7 @@ fn draw_settings(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
     let groups: [(_, _, &[(&str, Setting)]); 4] = [
         ("Sound", 0, &[("Music", Toggle(0)), ("Sound effects", Toggle(1)), ("Vibration", Toggle(2))]),
         ("Focus", 4, &[("Default session", Soon), ("Distraction apps", Soon), ("Usage access", Soon)]),
-        ("Bumbleina", 5, &[("Name, pronouns, title", Create), ("Hair and outfit", Soon)]),
+        (name, 5, &[("Name, pronouns, title", Create), ("Hair and outfit", Create)]),
         ("About", 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon)]),
     ];
     let mut y = 78.0;
@@ -1312,12 +1322,17 @@ fn draw_bank_empty(u: f32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
 }
 
 fn resize(l: &mut Level, w: usize, h: usize) {
-    let cells = (0..w * h).map(|i| if i % w < l.w && i / w < l.h { l.cells[i / w * l.w + i % w] } else { Cell::Empty }).collect();
-    (l.w, l.h, l.cells) = (w, h, cells);
+    let inside = |i: usize| (i % w < l.w && i / w < l.h).then(|| i / w * l.w + i % w);
+    let cells = (0..w * h).map(|i| inside(i).map_or(Cell::Empty, |j| l.cells[j])).collect();
+    let tiles = (0..w * h).map(|i| inside(i).map_or('.', |j| l.tiles[j])).collect();
+    if !l.frost.is_empty() {
+        l.frost = (0..w * h).map(|i| inside(i).map_or(0, |j| l.frost[j])).collect();
+    }
+    (l.w, l.h, l.cells, l.tiles) = (w, h, cells, tiles);
 }
 
 /// Desktop-only level editor. Returns true when "play" is tapped.
-fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f32) -> bool {
+fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f32, jw: &Jewels) -> bool {
     let rh = 34.0 * u;
     let rows = 6.0 + levels[*idx].goals.len() as f32;
     let b = Board::fit(levels[*idx].w, levels[*idx].h, 60.0 * u, rows * rh * 1.2 + 20.0 * u);
@@ -1326,10 +1341,15 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
     for (i, c) in l.cells.iter().enumerate() {
         if *c == Cell::Hole {
             text_c("x", b.center(i).x, b.center(i).y + 8.0 * u, 28.0 * u, TILE);
+        } else if l.tiles[i] != '.' || l.frost.get(i).is_some_and(|&f| f > 0) {
+            // blockers aren't drawn in play yet; show their grid letter and frost layers here
+            let frost = l.frost.get(i).map_or(String::new(), |&f| "~".repeat(f as usize));
+            text_c(&format!("{}{frost}", l.tiles[i]).replace('.', ""), b.center(i).x, b.center(i).y + 8.0 * u, 24.0 * u, PINK);
         }
     }
     let r = rate.get_or_insert_with(|| win_rate(l, 100));
-    text_c(&format!("editing {:04}.txt   bot wins {:.0}%", *idx + 1, *r * 100.0), screen_width() / 2.0, 40.0 * u, 24.0 * u, PINK);
+    screens::heading(&format!("editing {:04}.txt", *idx + 1), vec2(screen_width() / 2.0, 32.0 * u), 22.0 * u, 0.5);
+    text_c(&format!("bot wins {:.0}%", *r * 100.0), screen_width() / 2.0, 54.0 * u, 16.0 * u, LBL);
     let mut changed = false;
     if is_mouse_button_pressed(MouseButton::Left) {
         if let Some(i) = b.at(mouse_position().into(), l.h) {
@@ -1337,9 +1357,10 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
             changed = true;
         }
     }
-    let mut y = screen_height() - rows * rh * 1.2;
+    let mut y = screen_height() - rows * rh * 1.2 - 6.0 * u;
+    sv(Rect::new(8.0 * u, y - 6.0 * u, screen_width() - 16.0 * u, screen_height() - 4.0 * u - (y - 6.0 * u)), 16.0 * u, 0.77 * u);
     let row = |y: &mut f32| {
-        let r = Row { x: 10.0 * u, y: *y, h: rh };
+        let r = Row { x: 20.0 * u, y: *y, h: rh };
         *y += rh * 1.2;
         r
     };
@@ -1369,7 +1390,7 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
     let single = l.goals.len() == 1;
     for (k, g) in l.goals.iter_mut().enumerate() {
         let mut r = row(&mut y);
-        if r.btn(lw, &format!("goal {}", COLOR_NAMES[g.0 as usize])) { g.0 = (g.0 + 1) % colors; changed = true; }
+        if r.pill(lw, &format!("goal {}", COLOR_NAMES[g.0 as usize]), false, Some((jw, g.0))) { g.0 = (g.0 + 1) % colors; changed = true; }
         if r.btn(bw, "-") && g.1 > 1 { g.1 -= 1; changed = true; }
         r.label(bw, &g.1.to_string());
         if r.btn(bw, "+") { g.1 += 1; changed = true; }
@@ -1384,18 +1405,20 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
     if r.btn(lw, "new") {
         let mut fresh = levels[*idx].clone();
         fresh.cells.iter_mut().for_each(|c| *c = Cell::Empty);
+        fresh.tiles.iter_mut().for_each(|c| *c = '.');
+        (fresh.frost, fresh.blocker_goals, fresh.hard) = (Vec::new(), Vec::new(), false);
         levels.push(fresh);
         *idx = levels.len() - 1;
         changed = true;
     }
-    if r.btn(lw * 0.8, "save") {
+    if r.pill(lw * 0.8, "save", true, None) {
         // shortcut: saving drops `//` comments from the file; keep notes elsewhere until comments matter.
         let path = format!("{}/../levels/{:04}.txt", env!("CARGO_MANIFEST_DIR"), *idx + 1);
         if let Err(e) = std::fs::write(&path, levels[*idx].to_text()) {
             eprintln!("save failed: {path}: {e}");
         }
     }
-    let play = r.btn(lw * 0.8, "play");
+    let play = r.pill(lw * 0.8, "play", true, None);
     if changed {
         *rate = None;
     }
@@ -1434,6 +1457,11 @@ async fn main() {
     let (mut idx, mut rate) = (0, None);
     let mut pl = Play::new(&levels[0], 1, seed);
     let (store, mut save) = store::Store::open();
+    let mut clock = screens::focus_run::Clock::new();
+    save.rewards.touch(clock.now); // seeds the roll, flags a return after 3+ days away
+    clock.tick(&mut save, false);
+    screens::focus_done::settle(&mut save, clock.now);
+    store.write(&save); // pay what the clock says since the last run (touch always changes the save)
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose opens on the board as it ends
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("levelstart") => Screen::LevelStart,
@@ -1450,10 +1478,11 @@ async fn main() {
         Ok("journal") => Screen::Journal,
         // no game state reaches these three yet
         Ok("reunion") => Screen::Reunion,
-        Ok("create") => Screen::Create,
+        Ok("create") => Screen::Create { editing: false },
         Ok("startergift") => Screen::StarterGift,
         Ok("bankempty") => Screen::BankEmpty,
-        _ => Screen::Main,
+        Ok("edit") => Screen::Edit,
+        _ => screen::first(save.bumbleina.is_some(), save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()),
     };
     match std::env::var("SIGILS_END").as_deref() {
         Ok("win") => {
@@ -1465,15 +1494,9 @@ async fn main() {
     }
     // music, sound, buzz toggles from Pause and Settings; buzz isn't wired yet
     let mut sounds = [true, true, false];
-    // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina as Create left her (not saved until #8)
+    // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let (mut focus_pick, mut herb) = (1, [0, 0]);
-    let mut me = coven_meta::copy::Bumbleina {
-        name: "Bumbleina".into(),
-        pronouns: coven_meta::copy::Pronouns::she_her(),
-        title: coven_meta::copy::Title::Princess,
-        hairstyle: 0,
-        outfit: 0,
-    };
+    let mut me = save.bumbleina.clone().unwrap_or_default();
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
     let mushrooms = plants::Plants::mushrooms();
@@ -1484,7 +1507,7 @@ async fn main() {
     if std::env::var("SIGILS_BEE").is_ok() {
         mode = Screen::Rig;
     }
-    bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(0); // desktop testing: open on the rig preview
+    bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(me.outfit as usize); // desktop testing: open on the rig preview
     let font = |b: &[u8]| load_ttf_font_from_bytes(b).expect("bundled font");
     FONTS.with(|f| {
         *f.borrow_mut() = vec![
@@ -1514,15 +1537,18 @@ async fn main() {
         let desktop = cfg!(not(target_os = "android"));
         let three = touches().len() >= 3 && fingers < 3; // a three-finger tap, edge-triggered
         fingers = touches().len();
-        // every route goes through screen::next; drawing only reports taps
+        // every route goes through screen::route; drawing only reports taps
         let mut evs = Vec::new();
         for (key, ev) in [(KeyCode::E, Event::ToggleEdit), (KeyCode::B, Event::ToggleRig), (KeyCode::S, Event::ToggleStats)] {
             if is_key_pressed(key) || (three && ev == Event::ToggleStats) {
                 evs.push(ev);
             }
         }
-        if desktop && is_key_pressed(KeyCode::G) {
-            // desktop test key: grant 10 moves (stands in for focus until the focus screen, #5)
+        if clock.tick(&mut save, desktop) | screens::focus_done::settle(&mut save, clock.now) {
+            store.write(&save);
+        }
+        if desktop && is_key_pressed(KeyCode::G) && !matches!(mode, Screen::Create { .. }) {
+            // desktop test key: grant 10 moves
             save.bank.credit(10);
             store.write(&save);
         }
@@ -1571,22 +1597,28 @@ async fn main() {
                 }
             }
             Screen::Edit => {
-                if editor(&mut levels, &mut idx, &mut rate, u) {
+                if editor(&mut levels, &mut idx, &mut rate, u, &jw) {
                     evs.push(Event::EditorDone);
                 }
             }
-            Screen::Main => evs.extend(draw_main(idx + 1, save.bank.moves, &jw, &bee)),
-            Screen::Settings => evs.extend(draw_settings(&mut sounds, &jw)),
-            Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &jw, &bee)),
-            Screen::FocusRun => evs.extend(screens::focus_run::draw(coven_meta::focus::PRESETS[focus_pick].focus_min, &jw, &bee)),
-            Screen::FocusDone => evs.extend(screens::focus_done::draw(save.bank.moves, &jw, &bee)),
+            Screen::Main => {
+                let ev = draw_main(idx + 1, save.bank.moves, &jw, &bee);
+                evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
+            }
+            Screen::Settings => evs.extend(draw_settings(&mut sounds, &me.name, &jw)),
+            Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, &jw, &bee)),
+            Screen::FocusRun => evs.extend(screens::focus_run::draw(&mut save, clock.now, &jw, &bee)),
+            Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&jw)),
             Screen::Bloom => evs.extend(screens::bloom::draw(&jw)),
             Screen::Feed => evs.extend(screens::feed::draw(&jw, &bee)),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &jw, &plants)),
             Screen::Journal => evs.extend(screens::journal::draw(&me, &jw)),
             Screen::Reunion => evs.extend(screens::reunion::draw(&me, &jw, &bee)),
-            Screen::Create => evs.extend(screens::create::draw(&mut me, &jw, &mut bee)),
+            Screen::Create { editing } => {
+                evs.extend(screens::create::draw(&mut me, editing, &mut save, &store, &jw, &bee));
+                bee.outfit = me.outfit as usize;
+            }
             Screen::StarterGift => evs.extend(screens::starter_gift::draw(&jw)),
             _ => {
                 // the board, under whichever popup is open; it only moves while it's the Play screen
@@ -1658,7 +1690,7 @@ async fn main() {
             }
         }
         for ev in evs {
-            let (to, effects) = screen::next(mode, ev, desktop);
+            let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save), save.roll_due());
             for e in effects {
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();
@@ -1668,6 +1700,11 @@ async fn main() {
             }
             if matches!(to, Screen::Stats { .. }) && !matches!(mode, Screen::Stats { .. }) {
                 stats = log::summary(&std::fs::read_to_string(log::path()).unwrap_or_default(), log::now_ms());
+            }
+            if matches!(mode, Screen::Create { .. }) && !matches!(to, Screen::Create { .. }) {
+                // leaving Create drops an unsaved draft
+                me = save.bumbleina.clone().unwrap_or_default();
+                bee.outfit = me.outfit as usize;
             }
             if to == Screen::Play && mode != Screen::Play {
                 pl.wait_lift = true;

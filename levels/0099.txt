@@ -1,0 +1,17 @@
+// 99: the last climb · medium-hard
+moves 32
+colors 5
+goal stones
+goal jars
+goal seeds 2
+goal yellow 16
+grid
+####*####
+###.*.###
+b.......b
+#.x...x.#
+##.....##
+##.....##
+#...#...#
+#..###..#
+.##...##.
