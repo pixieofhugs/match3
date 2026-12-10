@@ -193,7 +193,7 @@ mod tests {
             g.cells[31] = Cell::Gem(0); // red, right under the red jar
             let steps = if item == 0 { g.shooting_star(31) } else { g.pin(31) }.unwrap();
             assert!(steps[0].cleared.contains(&31) && steps[0].jars.is_empty());
-            assert_eq!(g.cells[24], Cell::Jar(0, 0));
+            assert_eq!(steps[0].after[24], Cell::Jar(0, 0)); // the item's own wave; later cascades depend on the deal
         }
     }
 }
