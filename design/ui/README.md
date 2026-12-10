@@ -41,7 +41,7 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 
 | Screen | Shows | Taps → target |
 |---|---|---|
-| Main | Hub. Level badge, moves bank, seeds, kingdom beads, Bumbleina mirror, today's wish, daily-question charm, 4 teacup pots, energy pearls | Play compact → LevelStart · Focus wand → FocusSetup · pot → PotSheet (empty pot) or Bloom (ready) · feed → Feed · herbarium → Herbarium · journal → Journal · settings → Settings · wardrobe disabled ("soon") |
+| Main | Hub. Level badge, moves bank, seeds, kingdom beads, Bumbleina mirror, today's wish, daily-question charm, 4 teacup pots, energy pearls | Play compact → LevelStart · Bumbleina → tap reaction (face, sparkles, line; 3 s cooldown) · wish → step card (popover: the five steps, current one lit, button to the next screen) · Focus wand → FocusSetup · pot → PotSheet (empty pot) or Bloom (ready) · feed → Feed · herbarium → Herbarium · journal → Journal · settings → Settings · wardrobe disabled ("soon") |
 | PotSheet | Plant a seed: pick seed, then mana colour | close → Main · Plant & pour → Main |
 | Bloom | Bloom reveal with shimmer roll | Harvest → Feed · keep → Main |
 | Feed | Bottom sheet over Bumbleina: harvested food, energy pearls | Feed stays open; close → Main |
