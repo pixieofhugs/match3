@@ -17,6 +17,14 @@ pub fn note_seal(paid: Option<u32>) {
     SEAL.set(paid.map(|n| (n, get_time())));
 }
 
+/// The top pill's text: the seal's payout for `SEAL_SECS` after it was noted, then the break's hint.
+fn seal_line(seal: Option<(u32, f64)>, now: f64) -> String {
+    match seal.filter(|&(_, at)| now - at < SEAL_SECS) {
+        Some((n, _)) => format!("+{n} from your seal"),
+        None => "Play opens on the break".to_string(),
+    }
+}
+
 /// The session clock and pay loop. `now` is whole real seconds, and is all that's stored. Desktop's F key runs the
 /// session's active time 60× faster from the moment it's pressed (press again for 1×), by moving its start back (#70).
 pub struct Clock {
@@ -154,8 +162,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     let pill = k.r(196.0, 21.0, 176.0, 32.0);
     sv(pill, 16.0 * m, m);
     moon(vec2(pill.x + 18.0 * m, pill.center().y), 6.0 * m);
-    let seal = SEAL.get().filter(|&(_, at)| get_time() - at < SEAL_SECS);
-    let line = seal.map_or("Play opens on the break".to_string(), |(n, _)| format!("+{n} from your seal"));
+    let line = seal_line(SEAL.get(), get_time());
     text_a(BODY, &line, pill.x + 28.0 * m, pill.center().y + 4.5 * m, 13.0 * m, SV, 0.0);
     text_in(BODY, "T H E   M A G I C   I S", k.p(195.0, 0.0).x, k.p(0.0, 77.0).y, 11.0 * m, LBL);
     let stage = ["a tiny spark", "glimmering", "glowing", "shining bright", "radiant!"][((f * 5.0) as usize).min(4)];
@@ -251,4 +258,16 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
         crate::platform::open_notification_settings();
     }
     ev
+}
+
+#[cfg(test)]
+mod seal_line_tests {
+    use super::seal_line;
+
+    #[test]
+    fn seal_shows_for_five_seconds() {
+        assert_eq!(seal_line(Some((40, 10.0)), 14.9), "+40 from your seal");
+        assert_eq!(seal_line(Some((40, 10.0)), 15.0), "Play opens on the break");
+        assert_eq!(seal_line(None, 0.0), "Play opens on the break");
+    }
 }
