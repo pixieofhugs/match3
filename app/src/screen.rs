@@ -198,7 +198,7 @@ pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, rol
 }
 
 /// End-of-level cards: BreakOver (#106), and any later card that must never interrupt a level. A due card waits
-/// for the level to end, then takes the place of the next LevelStart, or shows over Main or FocusDone.
+/// for the level to end, then takes the place of the next LevelStart, or shows over Main, or in place of FocusDone's exit (FocusDone itself holds it, so a reveal stays on screen).
 pub fn card(to: Screen, due: Option<Screen>) -> Screen {
     match (to, due) {
         (Screen::Main | Screen::FocusDone | Screen::LevelStart, Some(c)) => c,
@@ -339,7 +339,7 @@ impl Flow {
                 break;
             }
         }
-        if self.going.is_none() && !busy && card(mode, due) != mode {
+        if self.going.is_none() && !busy && mode != Screen::FocusDone && card(mode, due) != mode {
             (self.going, self.since) = (Some((card(mode, due), vec![])), 0.0);
         }
         let since = self.since;
@@ -684,6 +684,17 @@ mod tests {
         assert!(f.going.is_none());
         f.since = 1.0;
         let landed = run(&mut f, Main, vec![], due);
+        assert_eq!(landed, vec![(BreakOver, vec![])]);
+    }
+
+    #[test]
+    fn a_due_card_waits_for_focus_done_to_be_left() {
+        let due = Some(BreakOver);
+        let mut f = Flow::new();
+        f.since = 1.0;
+        assert_eq!(f.step(FocusDone, 0.5, vec![], due, |e| next(FocusDone, e, false)), None);
+        assert!(f.going.is_none());
+        let landed = run(&mut f, FocusDone, vec![OpenLevel], due);
         assert_eq!(landed, vec![(BreakOver, vec![])]);
     }
 

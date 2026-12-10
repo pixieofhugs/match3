@@ -1,5 +1,5 @@
 //! Focus sessions: a pomodoro stored as timestamps, so killing the app loses nothing.
-//! No clock here: every call takes `now` (plain seconds), so the app can scale it for the 60x dev clock.
+//! No clock here: every call takes `now` (plain seconds), so the dev clock (F) can speed a session up by moving its start back.
 //! Time that counts is "active" time: wall time minus paused spans. Focus runs first, then the break.
 use crate::MoveBank;
 use serde::{Deserialize, Serialize};
