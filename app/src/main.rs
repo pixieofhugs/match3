@@ -5,6 +5,7 @@ mod platform;
 mod plants;
 mod screen;
 mod screens;
+mod sfx;
 mod store;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
@@ -68,6 +69,8 @@ struct Play {
     credited: bool,
     /// Set when the board is opened; it takes no swipes until the finger that opened it lifts.
     wait_lift: bool,
+    /// Cascade waves popped since the last swap; each pops a tone higher.
+    wave: usize,
 }
 impl Play {
     fn new(level: &Level, level_no: usize, seed: u64) -> Play {
@@ -96,6 +99,7 @@ impl Play {
             swapped: false,
             credited: false,
             wait_lift: false,
+            wave: 0,
         }
     }
 }
@@ -365,10 +369,13 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
             pl.t = 0.0;
             match pl.queue.pop_front().unwrap() {
                 Phase::Swap(a, bb) => {
+                    pl.wave = 0;
                     pl.shown.swap(a, bb);
                     pl.ids.swap(a, bb);
                 }
-                Phase::Pop(cleared, _, created) => {
+                Phase::Pop(cleared, fired, created) => {
+                    pop_sounds(pl.wave, &fired, &created);
+                    pl.wave += 1;
                     for &i in &cleared {
                         if let Some(c) = pl.shown[i].color() {
                             // a goal colour's dust flies to its gauge (only as much as it still needs)
@@ -386,6 +393,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
                     }
                 }
                 Phase::Fall(s) => {
+                    sfx::play("land"); // encoded quiet (-14 dB): it plays every wave
                     pl.ids = fall_ids(&pl.ids, &s, pl.next_id);
                     pl.next_id += s.spawned.len() as u32;
                     s.falls.iter().map(|f| f.1).chain(s.spawned.iter().copied()).for_each(|i| pl.land[i] = 0.0);
@@ -394,6 +402,9 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
                 Phase::Bounce(..) => {}
             }
             if pl.queue.is_empty() {
+                if pl.shown != pl.game.cells {
+                    sfx::play("reshuffle"); // the board settled into something new: core re-dealt a dead board
+                }
                 pl.shown = pl.game.cells.clone(); // picks up a re-deal
             }
         }
@@ -432,7 +443,12 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
             log::log("swap", &format!("i={i} j={j} cascades={}", steps.len()));
             pl.swapped = true;
             if steps.len() >= 2 {
-                pl.praise = Some((PRAISE[(steps.len() - 2).min(4)], 1.0));
+                let word = PRAISE[(steps.len() - 2).min(4)];
+                pl.praise = Some((word, 1.0));
+                sfx::play(&format!("praise-{word}"));
+            }
+            if pl.game.moves_left == 5 {
+                sfx::play("last-moves");
             }
             pl.queue.push_back(Phase::Swap(i, j));
             for s in steps {
@@ -440,7 +456,10 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
                 pl.queue.push_back(Phase::Fall(s));
             }
         }
-        None if pl.shown[i].is_piece() && pl.shown[j].is_piece() => pl.queue.push_back(Phase::Bounce(i, j)),
+        None if pl.shown[i].is_piece() && pl.shown[j].is_piece() => {
+            sfx::play("swap-back");
+            pl.queue.push_back(Phase::Bounce(i, j));
+        }
         None => {}
     }
 }
@@ -585,8 +604,13 @@ const ROSE: Color = hex(0xf07fae);
 fn fade(c: Color, a: f32) -> Color {
     Color::new(c.r, c.g, c.b, c.a * a)
 }
+/// Every button goes through here, so every button ticks (#91).
 fn tapped(r: Rect) -> bool {
-    is_mouse_button_pressed(MouseButton::Left) && r.contains(mouse_position().into())
+    let hit = is_mouse_button_pressed(MouseButton::Left) && r.contains(mouse_position().into());
+    if hit {
+        sfx::play("ui-tap");
+    }
+    hit
 }
 /// The square a round button answers taps in.
 fn round_hit(c: Vec2, r: f32) -> Rect {
@@ -1481,8 +1505,6 @@ async fn main() {
         Ok("lose") => (pl.game.moves_left, mode) = (0, Screen::Play),
         _ => {}
     }
-    // music, sound, buzz toggles from Pause and Settings; buzz isn't wired yet
-    let mut sounds = [true, true, false];
     // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let (mut focus_pick, mut herb) = (1, [0, 0]);
     let mut me = save.bumbleina.clone().unwrap_or_default();
@@ -1507,11 +1529,7 @@ async fn main() {
         audio::load_sound_from_bytes(include_bytes!("../audio/music-board.ogg")).await.expect("bundled music"),
     ];
     let mut playing = None;
-    // two takes of the same kerplunk (Stable Audio 3), picked at random so swaps don't sound stamped
-    let swap_sfx = [
-        audio::load_sound_from_bytes(include_bytes!("../audio/swap-1.ogg")).await.expect("bundled sfx"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/swap-2.ogg")).await.expect("bundled sfx"),
-    ];
+    sfx::load().await;
     loop {
         let u = screen_width().min(screen_height() * 0.5625) / 540.0;
         clear_background(NIGHT);
@@ -1524,6 +1542,8 @@ async fn main() {
         fingers = touches().len();
         // every route goes through screen::route; drawing only reports taps
         let mut evs = Vec::new();
+        let switches = save.sounds; // music, sound, buzz from Pause and Settings; buzz isn't wired yet
+        sfx::set_on(switches[1]);
         for (key, ev) in [(KeyCode::E, Event::ToggleEdit), (KeyCode::B, Event::ToggleRig), (KeyCode::S, Event::ToggleStats)] {
             if is_key_pressed(key) || (three && ev == Event::ToggleStats) {
                 evs.push(ev);
@@ -1568,7 +1588,7 @@ async fn main() {
                 let ev = draw_main(idx + 1, save.bank.moves, &jw, &bee);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
-            Screen::Settings => evs.extend(draw_settings(&mut sounds, &me.name, &jw)),
+            Screen::Settings => evs.extend(draw_settings(&mut save.sounds, &me.name, &jw)),
             Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, &jw, &bee)),
             Screen::FocusRun => evs.extend(screens::focus_run::draw(&mut save, clock.now, &jw, &bee)),
             Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
@@ -1611,9 +1631,8 @@ async fn main() {
                     step_play(&mut pl, &b, h, u);
                     if std::mem::take(&mut pl.swapped) {
                         save.bank.draw(); // every legal swap draws one move; illegal swaps never set `swapped`
-                        if sounds[1] {
-                            audio::play_sound(&swap_sfx[(get_time() * 1000.0) as usize % 2], audio::PlaySoundParams { looped: false, volume: 0.8 });
-                        }
+                        // two takes of the same kerplunk, picked at random so swaps don't sound stamped
+                        sfx::play(["swap-1", "swap-2"][macroquad::rand::gen_range(0, 2)]);
                         store.write(&save);
                     }
                     if pl.game.won() && pl.queue.is_empty() && !pl.credited {
@@ -1644,7 +1663,7 @@ async fn main() {
                 }
                 evs.extend(match mode {
                     Screen::LevelStart => draw_level_start(&pl, idx + 1, save.bank.moves, &jw),
-                    Screen::Pause => draw_pause(&pl, idx + 1, &mut sounds, &jw),
+                    Screen::Pause => draw_pause(&pl, idx + 1, &mut save.sounds, &jw),
                     Screen::Win => draw_win(&pl, idx + 1, &jw, &bee),
                     Screen::OutOfMoves => draw_lose(&pl, save.bank.moves, &jw),
                     Screen::BankEmpty => draw_bank_empty(u, &jw, &bee),
@@ -1652,7 +1671,11 @@ async fn main() {
                 });
             }
         }
+        if save.sounds != switches {
+            store.write(&save);
+        }
         for ev in evs {
+            event_sound(&ev);
             let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save), save.roll_due());
             for e in effects {
                 if e == Effect::NewLevel {
@@ -1669,13 +1692,16 @@ async fn main() {
                 me = save.bumbleina.clone().unwrap_or_default();
                 bee.outfit = me.outfit as usize;
             }
+            if to != mode {
+                screen_sound(mode, to);
+            }
             if to == Screen::Play && mode != Screen::Play {
                 pl.wait_lift = true;
             }
             mode = to;
         }
         let board = matches!(mode, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
-        let want = sounds[0].then_some(board as usize);
+        let want = save.sounds[0].then_some(board as usize);
         if want != playing {
             playing.inspect(|&p| audio::stop_sound(&music[p]));
             want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: 0.6 }));
@@ -1683,6 +1709,62 @@ async fn main() {
         }
         shot();
         next_frame().await;
+    }
+}
+
+/// One swap's cascade wave going off: the pop climbs with the wave; power pieces fire and form.
+fn pop_sounds(wave: usize, fired: &[(usize, Power)], created: &[(usize, Cell)]) {
+    sfx::play(&format!("pop-{}", wave.min(4)));
+    let kind = |p: Power| match p {
+        Power::Row | Power::Col => 0,
+        Power::Bomb => 1,
+        Power::Star => 2,
+    };
+    let mut kinds: Vec<usize> = fired.iter().map(|f| kind(f.1)).collect();
+    kinds.sort();
+    kinds.dedup();
+    // shortcut: two power pieces in one wave count as a combo, swapped together or chained; split them if Molly hears it wrong
+    match (fired.len() >= 2, kinds.as_slice()) {
+        (true, [.., 2]) if kinds.len() == 1 => sfx::play("combo-star-star"),
+        (true, [.., 2]) => sfx::play("combo-star-any"),
+        (true, [0, 1]) => sfx::play("combo-clearer-bomb"),
+        (true, [1]) => sfx::play("combo-bomb-bomb"),
+        (true, [0]) => sfx::play("combo-clearer-clearer"),
+        _ => kinds.iter().for_each(|&k| sfx::play(["clearer-fires", "bomb-fires", "star-fires"][k])),
+    }
+    for &(_, c) in created {
+        if let Cell::Special(_, p) = c {
+            sfx::play(["power-made-clearer", "power-made-bomb", "power-made-star"][kind(p)]);
+        }
+    }
+}
+
+/// Sounds for taps and board moments that lead somewhere; plain buttons already tick in `tapped`.
+fn event_sound(ev: &Event) {
+    use Event::*;
+    let name = match ev {
+        OpenLevel | StartLevel | NextLevel | TryAgain => "level-start",
+        Back | Garden => "ui-back",
+        OpenPause | OpenSettings | OpenPot | OpenFeed | OpenHerbarium | OpenJournal => "popup-open",
+        Resume => "popup-close",
+        Begin => "focus-start",
+        Meet { .. } => "create-confirm",
+        LevelWon => "win-stinger",
+        LevelLost => "out-of-moves",
+        BankRanOut => "bank-empty",
+        _ => return,
+    };
+    sfx::play(name);
+}
+
+/// Sounds for arriving on a screen, whatever led there.
+fn screen_sound(from: Screen, to: Screen) {
+    match (from, to) {
+        (Screen::FocusRun, Screen::FocusDone) => sfx::play("focus-complete"),
+        (_, Screen::Bloom) => sfx::play("bloom-reveal"),
+        (_, Screen::StarterGift) => sfx::play("starter-gift"),
+        (_, Screen::Reunion) => sfx::play("reunion"),
+        _ => {}
     }
 }
 

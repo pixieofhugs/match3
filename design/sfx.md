@@ -1,0 +1,132 @@
+# Sound effects
+
+> Drafted 2026-12-09 from `PRODUCT.md`, `design/levels.md`, `design/ui-flows.md`. Made with `tools/music/sfx_gen.py` (Stable Audio 3), normalized before use.
+> **In the game (2026-12-09):** every clip in `app/audio/`, played by name through `app/src/sfx.rs`. Molly picked the music, swap-back, match pop, cascade step (folded into the climbing pop), land, reshuffle and the first four praise steps by ear; everything else was an RNG pick from 4 takes, to be judged in play.
+> Picks for sounds with no feature yet (blockers, satchel, garden, Bumbleina care, bonus envelope…) wait on the desktop in `~/Projects/sigils-audio/picks/`; `picks.txt` there says which take each one is. Prompt lessons: name ~5 instruments and their roles (never "BGM"), no celesta/glockenspiel/music box, and clean single-tone SFX prompts; `tools/music/rerender.py` keeps a take's song and re-renders it cleaner.
+> **v1** = needed for the v1 scope; **later** = waits for its feature.
+> Sounds that fire often get 2–4 variants picked at random, marked ×N.
+
+**Sound palette:** celesta, music box, glockenspiel, harp, soft chimes, glassy crystal, cork/wood plunks, airy whooshes. Cozy and round, never harsh. Bad news sounds soft and neutral, never like a failure buzzer (pillar 4).
+
+## Board: core play (v1)
+| Sound | When |
+|---|---|
+| swap ×2 | legal swap (built) |
+| swap back ×2 | illegal swap bounces back |
+| match pop ×4 | a match of 3 clears; pitch rises with each cascade wave |
+| cascade step | each extra wave (or reuse the match pop, pitched up) |
+| land / settle ×3 | pieces drop into place after a refill (very quiet) |
+| reshuffle | no moves left, the board reshuffles itself |
+| praise ladder ×5 | sweet · lovely · wonderful · magical · iconic: one rising chime per step |
+
+## Power pieces (v1)
+| Sound | When |
+|---|---|
+| power made: clearer / bomb / star | each one forms (3 sounds) |
+| row/col clearer fires | a streak across the board |
+| bomb fires | a soft, sparkly boom |
+| star fires | a glittering burst that sweeps one colour |
+| combo: clearer+clearer, clearer+bomb, bomb+bomb, star+any, star+star | bigger mixes of the above (5 sounds) |
+
+## Blockers (by first level)
+| Sound | Element | When |
+|---|---|---|
+| cloud puff | gloom cloud (11) | hit, layer lost |
+| cloud clear | gloom / thick / storm cloud (11, 24, 25) | last layer gone |
+| frost crack / frost shatter | frost, deep frost (17, 43) | layer lost / cleared |
+| star seed collect | star seed (30) | reaches the bottom |
+| star seed drop-in | star seed (30) | a new one spawns at the top |
+| ribbon snip | hex ribbon (37) | ribbon cleared |
+| jar fill ×3 | mana jar (49) | a charge added (rising pitch 1→6) |
+| jar burst | mana jar (49) | 6 charges |
+| stone clink / stone break | hex stone (56) | a match beside it (no effect) / a blast breaks it |
+| bramble snip / bramble grow | hex bramble (64) | cleared / spreads to a gem |
+| tower hit ×2 | invader tower (73) | each of 8 hits |
+| wizard poof | invader tower (73) | tower falls, wizard flees |
+| goal tick | any goal | the goal counter goes down by one |
+| goal done | any goal | that goal is complete |
+
+## Satchel: magic items (v1, unlock from level 10)
+| Sound | When |
+|---|---|
+| item picked | a pre-level slot is filled |
+| comet charm / bomb charm / star charm | the piece appears at level start (can reuse "power made") |
+| moon pin | tap a cell |
+| fairy swap | a free swap |
+| shooting star | clears a row |
+| teacup twirl | shuffle |
+
+## Level flow (v1)
+| Sound | When |
+|---|---|
+| level start | popup opens, "play" |
+| last 5 moves warning | soft tick, once |
+| bank empty | board pauses: a soft "go focus" chime, never alarming |
+| win stinger | level won (short jingle, 2–3 s) |
+| moves refund tally | unused moves counting into the bank (tick ×N, rising) |
+| out of moves | a gentle, neutral sigh-chime (no "fail" sound) |
+| reward reveal: seed + mana | the rewards appear |
+| hard level badge | the hard tag on the start popup |
+
+## Focus / pomodoro (v1)
+| Sound | When |
+|---|---|
+| session start | the wand lights the spell circle |
+| star node lights | each minute (25 nodes): very soft, can be muted |
+| session complete | big shimmering bell |
+| bonus envelope open | sealed bonus roll opens; 4 versions for +5 / +10 / +20 / +40 |
+| first session of the day | extra +10 flourish |
+| break over | gentle bell, the break ends |
+| wandered minutes | neutral, quiet note (no buzz) |
+| match-3 locked tap | tapping Play during focus |
+
+## Garden (v1)
+| Sound | When |
+|---|---|
+| plant seed | seed drops into a teacup pot |
+| pour mana | liquid magic pour, becomes a bud |
+| bud ready | a bud is waiting for the next session |
+| bloom reveal | the big plant reveal |
+| shimmer bloom | the rare variant: a bigger, glassier version of the bloom |
+| rare seed packet: dewy / starlit / moonkissed | the seed reveal before planting (3 rising versions) |
+| new herbarium entry | the first bloom of a species |
+| harvest | pick the bloom into food |
+| pot unlocked | a new pot (XP level-up) |
+| crystal grow | purple mana grows a crystal (later: crystals have no job yet) |
+
+## Bumbleina (v1)
+| Sound | When |
+|---|---|
+| feed / nom ×3 | she eats garden food |
+| energy pearl fills | one pearl on the string lights |
+| energy full + gift | meter full, she brings a surprise |
+| talk blip ×3 | her text appears (soft chirps, not a voice) |
+| daily question dot | the red ? appears |
+| answer sent / +1 seed | daily question answered |
+| want granted | a want is fulfilled |
+| reunion | coming back after 3+ days: diary/trinket reveal |
+| tap reaction ×2 | poke her in the mirror |
+
+## UI, everywhere (v1)
+| Sound | When |
+|---|---|
+| tap ×2 | any button |
+| back / close | leaving a screen or popup |
+| popup open / close | sheets and popups |
+| toggle on / off | settings switches |
+| tab switch | segmented control |
+| XP gain / level up | player XP ring fills / new level |
+| kingdom progress bead | the invaders are pushed back a step |
+| locked | tapping something locked |
+| creation: confirm | finishing Bumbleina's creation |
+| starter gift | the 60-move welcome gift |
+
+## Later
+- Outfits / wardrobe: try on, buy.
+- Friends arriving.
+- Pledge sessions: pledge made, bonus bloom.
+- Habits paying out.
+
+## Music (for reference; not FX)
+Built: `music-home` (turbo draft, sounds muffled; remake with the full model), `music-board`.
+Still needed: focus (calm, no beat), break, hard level, level 100 fortress, creation / first run.
