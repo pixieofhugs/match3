@@ -248,7 +248,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     let x0 = k.p(195.0, 0.0).x - (hw + tw) / 2.0;
     let y = k.p(0.0, 690.0).y;
     text_a(BODY, head, x0, y, 13.0 * m, LBL, 0.0);
-    if tapped(link(tail, x0 + hw, y, 13.0 * m, m, 0.0)) {
+    if tapped(link(tail, x0 + hw, y, 13.0 * m, m, 0.0)) && ev.is_none() { // its 44px rect overlaps End early
         ev = Some(Event::Back);
     }
     if s.wandered_min > 0 {

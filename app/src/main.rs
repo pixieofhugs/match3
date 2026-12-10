@@ -1379,10 +1379,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         ev = Some(Event::OpenFeed);
     }
     if tapped(k.r(14.0, 528.0, 282.0, 48.0)) {
-        let full = coven_meta::energy::FULL;
-        let fed = if garden.food.is_empty() { "harvest a bloom first".to_string() } else { format!("{} food held", garden.food.len()) };
-        let lines = ["her energy".to_string(), "feed her harvested food to fill a pearl; a full row brings a gift".to_string(), format!("{}/{full} pearls · {fed}", garden.energy)];
-        screens::popover(vec2(k.p(155.0, 0.0).x, k.p(0.0, 534.0).y), &lines, (!garden.food.is_empty()).then_some(("Feed", Event::OpenFeed)));
+        screens::feed::energy_popover(garden, vec2(k.p(155.0, 0.0).x, k.p(0.0, 534.0).y), true);
     }
 
     // the focus wand and the Play compact
@@ -1429,9 +1426,10 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
             draw_circle(c.x, c.y, 26.0 * m, Color::new(0.07, 0.04, 0.17, 0.55)); // wardrobe is "soon"
         }
         text_in(BODY, label, c.x, c.y + 41.0 * m, 13.0 * m, fade(SV, a));
+        let hit = Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m); // icon and its label (#280)
         if i == 2 {
-            screens::blocked(round_hit(c, 30.0 * m), "my wardrobe is still being sewn ✨");
-        } else if tapped(round_hit(c, 30.0 * m)) {
+            screens::blocked(hit, "my wardrobe is still being sewn ✨");
+        } else if tapped(hit) {
             ev = Some([Event::OpenHerbarium, Event::OpenJournal][i]);
         }
     }
@@ -2462,7 +2460,7 @@ async fn main() {
         // every route goes through screen::route, then screen::card; drawing only reports taps
         let mut evs = Vec::new();
         let switches = save.sounds; // music, sound, buzz from Pause and Settings
-        sfx::set_on(switches[1]);
+        sfx::set_on(switches[1] && !test_run); // test runs are silent (#273)
         for (key, ev) in [(KeyCode::E, Event::ToggleEdit), (KeyCode::B, Event::ToggleRig), (KeyCode::S, Event::ToggleStats), (KeyCode::A, Event::ToggleGallery)] {
             if is_key_pressed(key) || (three && ev == Event::ToggleStats) {
                 evs.push(ev);
@@ -2824,7 +2822,7 @@ async fn main() {
             mode = to;
         }
         let board = over_board(mode);
-        let want = save.sounds[0].then_some(board as usize);
+        let want = (save.sounds[0] && !test_run).then_some(board as usize);
         if want != playing {
             playing.inspect(|&p| audio::stop_sound(&music[p]));
             want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: 0.6 }));

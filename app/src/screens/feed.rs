@@ -18,6 +18,14 @@ pub enum Said {
     Wish(Species),
 }
 
+/// The energy explainer popover shared by Main and Feed; `button` adds the "Feed" action (Main only).
+pub fn energy_popover(garden: &coven_meta::garden::Garden, at: Vec2, button: bool) {
+    let full = FULL;
+    let fed = if garden.food.is_empty() { "harvest a bloom first".to_string() } else { format!("{} food held", garden.food.len()) };
+    let lines = ["her energy".to_string(), "feed her harvested food to fill a pearl; a full row brings a gift".to_string(), format!("{}/{full} pearls \u{b7} {fed}", garden.energy)];
+    popover(at, &lines, (button && !garden.food.is_empty()).then_some(("Feed", Event::OpenFeed)));
+}
+
 /// `pick` is (the food card chosen, what the last give got back, tapped this visit), kept by the caller.
 #[allow(clippy::too_many_arguments)]
 pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, me: &Bumbleina, lines: &Lines, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
@@ -73,6 +81,10 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
             draw_circle(px, py, 9.0 * m, hex(0x2c2160));
         }
         draw_circle_lines(px, py, 9.0 * m, 1.0 * m, fade(WHITE, 0.7));
+    }
+
+    if tapped(k.r(14.0, 428.0, 370.0, 26.0)) {
+        energy_popover(&save.garden, vec2(x(195.0), y(448.0)), false);
     }
 
     let rows = pantry.len().div_ceil(3).max(1);

@@ -290,6 +290,7 @@ pub fn bubble() -> Option<Event> {
 
 /// A tap anywhere, or its time running out, takes the bubble down.
 fn speech() -> Option<Event> {
+    let her = SPEAKER.with(|s| s.take()); // set by her rig this frame, so cleared every frame
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut cell = BUBBLE.with(|w| w.borrow_mut().take())?;
@@ -302,28 +303,29 @@ fn speech() -> Option<Event> {
         Some(l) => (l, true),
         None => (cell.line.as_str(), false),
     };
-    let lines = journal::wrap(SCRIPT, line, 15.0 * m, 176.0 * m);
-    // as wide as its longest line (and its sparkle), up to 210; a button needs the full width
-    let widest = lines.iter().map(|l| text_w(SCRIPT, l, 15.0 * m) / m).fold(0.0, f32::max) + if sparkly { 22.0 } else { 0.0 };
-    let w = if cell.go.is_some() { 210.0 } else { (widest + 34.0).min(210.0) };
-    let h = 22.0 + 22.0 * lines.len() as f32 + if cell.go.is_some() { 48.0 } else { 0.0 };
+    let lines = journal::wrap(SCRIPT, line, 14.0 * m, 124.0 * m); // narrow, so it stays a puff (mock SpeechBubbleB)
+    let widest = lines.iter().map(|l| text_w(SCRIPT, l, 14.0 * m) / m).fold(0.0, f32::max) + if sparkly { 18.0 } else { 0.0 };
+    let pill = cell.go.map_or(0.0, |(label, _)| text_w(BOLD, label, 14.0 * m) / m + 36.0);
+    let w = (widest.max(pill) + 44.0).clamp(110.0, 230.0);
+    let h = 58.0 + 19.0 * lines.len() as f32 + if cell.go.is_some() { 38.0 } else { 0.0 };
     // above the tap, or below it near the top; always inside the phone
     let local = (cell.at - k.o) / m;
     let top = if local.y - h - 26.0 > 20.0 { local.y - h - 26.0 } else { local.y + 30.0 };
     let r = k.r((local.x - w / 2.0).clamp(10.0, 380.0 - w), top.min(834.0 - h), w, h);
-    let words: Vec<_> = lines.iter().enumerate().map(|(i, l)| (SCRIPT, l.as_str(), 15.0, BLUSH, 30.0 + 22.0 * i as f32)).collect();
-    note(&k, r, -2.0, &words);
+    let words: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let text_top = r.y + 30.0 * m;
+    cloud(&k, r, &words, text_top, her.unwrap_or(cell.at), now);
     if sparkly {
-        // the fonts have no ✨, so it is drawn after the last line, turned with the bubble
+        // the fonts have no ✨, so it is drawn after the last line
         let last = lines.last().map_or("", String::as_str);
-        let at = vec2(-r.w / 2.0 + 11.0 * m + text_w(SCRIPT, last, 15.0 * m) + 17.0 * m, -r.h / 2.0 + (24.0 + 22.0 * (lines.len() - 1) as f32) * m);
-        jewel::sparkle(r.center() + Vec2::from_angle((-2f32).to_radians()).rotate(at), 12.0 * m, 0.0, CREAM);
+        let at = vec2(r.center().x + text_w(SCRIPT, last, 14.0 * m) / 2.0 + 10.0 * m, text_top + (9.0 + 19.0 * (lines.len() - 1) as f32) * m);
+        jewel::sparkle(at, 8.0 * m, 0.0, PINK);
     }
     let mut ev = None;
     if let Some((label, go)) = cell.go {
-        let b = Rect::new(r.x + 18.0 * m, r.bottom() - 46.0 * m, r.w - 36.0 * m, 30.0 * m);
-        cell.btn = grow(b, 8.0 * m);
-        pill_button(b, label, true, m * 0.7, now);
+        let b = Rect::new(r.center().x - pill * m / 2.0, text_top + (19.0 * lines.len() as f32 + 6.0) * m, pill * m, 32.0 * m);
+        cell.btn = grow(b, 8.0 * m); // 48 mockup px tall
+        go_pill(b, label, m);
         if tap && cell.btn.contains(pointer()) {
             TICK.set(true);
             ev = Some(go);
@@ -333,6 +335,81 @@ fn speech() -> Option<Event> {
         BUBBLE.with(|w| *w.borrow_mut() = Some(cell));
     }
     ev
+}
+
+const PLUM: Color = hex(0x7a2a62);
+const PINK: Color = hex(0xf7a0c6);
+
+thread_local! {
+    static SPEAKER: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
+}
+
+/// Her rig calls this as it draws: where her face is this frame, so a bubble's dots point at her (#256).
+pub fn speaker(face: Vec2) {
+    SPEAKER.with(|s| s.set(Some(face)));
+}
+
+/// Where her face is this frame, if she is on screen.
+pub fn her_face() -> Option<Vec2> {
+    SPEAKER.with(|s| s.get())
+}
+
+/// Bumbleina's speech bubble (#256, mock SpeechBubbleB): a pearly cloud puff filling `r`, two thought dots
+/// from its edge toward `toward`, a pink sparkle on its corner, and `lines` centred in plum script from `text_top`.
+pub fn cloud(k: &Mock, r: Rect, lines: &[&str], text_top: f32, toward: Vec2, now: f32) {
+    let m = k.m;
+    let c = r.center();
+    let rp = r.h * 0.28;
+    let (a, b) = (r.w / 2.0 - rp, r.h / 2.0 - rp);
+    // the mock's eight puffs, with more along the top and bottom as the cloud widens
+    let n = (8.0 * (a / b / 1.7).max(1.0)).round() as usize;
+    let mut puffs: Vec<(Vec2, f32)> = (0..n)
+        .map(|i| {
+            let ang = std::f32::consts::PI + i as f32 * TAU / n as f32; // from the left, round over the top
+            (c + vec2(ang.cos() * a, ang.sin() * b), rp * [0.93, 0.97, 1.06, 0.93, 1.0, 0.97, 1.02, 0.93][i % 8])
+        })
+        .collect();
+    puffs.extend(thought_dots(c, vec2(r.w, r.h) / 2.0, toward, m));
+    let core = Rect::new(c.x - a, c.y - b, 2.0 * a, 2.0 * b);
+    for (grow_by, alpha) in [(6.0, 0.14), (3.0, 0.24)] {
+        for &(p, rad) in &puffs {
+            draw_circle(p.x, p.y, rad + grow_by * m, Color::new(0.79, 0.72, 1.0, alpha));
+        }
+    }
+    for (shrink, lift, col) in [(1.0, 0.0, hex(0xead9fb)), (0.86, 0.1, hex(0xfbf3ff))] {
+        for &(p, rad) in &puffs {
+            draw_circle(p.x, p.y - rad * lift, rad * shrink, col);
+        }
+        draw_rectangle(core.x, core.y - rp * lift, core.w, core.h, col);
+    }
+    draw_circle(c.x - a * 0.35, c.y - b * 0.7, rp * 0.7, Color::new(1.0, 1.0, 1.0, 0.7)); // the pearly sheen
+    for (i, l) in lines.iter().enumerate() {
+        text_in(SCRIPT, l, c.x, text_top + (14.0 + 19.0 * i as f32) * m, 14.0 * m, PLUM);
+    }
+    let corner = vec2(r.right() - 8.0 * m, r.y + 6.0 * m);
+    let a = 0.725 + 0.275 * (now * TAU / 2.6).sin();
+    jewel::sparkle(corner, 12.5 * m, 0.0, fade(WHITE, a));
+    jewel::sparkle(corner, 10.0 * m, 0.0, fade(PINK, a));
+    draw_circle(corner.x, corner.y, 2.4 * m, fade(PINK, a)); // `sparkle` leaves its heart open
+}
+
+/// The two thought dots: just off the cloud (centre `c`, half-size `half`) toward `toward`, never past it.
+fn thought_dots(c: Vec2, half: Vec2, toward: Vec2, m: f32) -> [(Vec2, f32); 2] {
+    let dir = (toward - c).try_normalize().unwrap_or(vec2(-0.7, 0.7));
+    let edge = c + dir / ((dir.x / half.x).powi(2) + (dir.y / half.y).powi(2)).sqrt();
+    let room = ((toward - edge).dot(dir) / (34.0 * m)).clamp(0.4, 1.0);
+    [(edge + dir * 12.0 * m * room, 7.0 * m), (edge + dir * 28.0 * m * room, 4.5 * m)]
+}
+
+/// The pink pill inside a bubble (mock SpeechBubbleB): white rim, a pink lip, Fredoka.
+fn go_pill(b: Rect, label: &str, m: f32) {
+    let rad = b.h / 2.0;
+    rrect_fill(Rect::new(b.x, b.y + 2.0 * m, b.w, b.h), rad, |_| hex(0xc94b85));
+    rrect_fill(b, rad, |t| if t < 0.45 { mix(PINK, hex(0xf07fae), t / 0.45) } else { mix(hex(0xf07fae), hex(0xc94b85), (t - 0.45) / 0.55) });
+    outline(&rrect_points(b, rad), 2.0 * m, WHITE);
+    let c = b.center();
+    text_in(BOLD, label, c.x, c.y + 6.0 * m, 14.0 * m, hex(0x7a1e4a));
+    text_in(BOLD, label, c.x, c.y + 5.0 * m, 14.0 * m, WHITE);
 }
 
 /// Bumbleina's arched picture frame: a `.sv` with a round top and a lavender glow inside.
@@ -378,7 +455,14 @@ fn link(s: &str, x: f32, y: f32, size: f32, m: f32, align: f32) -> Rect {
     let x0 = x - w * align;
     text_a(BODY, s, x0, y, size, BLUSH, 0.0);
     draw_line(x0, y + 3.0 * m, x0 + w, y + 3.0 * m, 1.0 * m, BLUSH);
-    Rect::new(x0 - 8.0 * m, y - size - 12.0 * m, w + 16.0 * m, size + 24.0 * m)
+    link_hit(x0, y, size, w, m)
+}
+
+/// A link's tap rect: text size + 24 tall, but never under 44 mockup px, centred on the text.
+fn link_hit(x0: f32, y: f32, size: f32, w: f32, m: f32) -> Rect {
+    let h = (size + 24.0 * m).max(44.0 * m);
+    let mid = y - size / 2.0;
+    Rect::new(x0 - 8.0 * m, mid - h / 2.0, w + 16.0 * m, h)
 }
 
 /// A teacup (`.cup`) whose saucer bottom is at `base`, `s` mockup px per cup unit (1 = the spec's 52px bowl).
@@ -459,12 +543,32 @@ mod tests {
     }
 
     #[test]
+    fn link_hit_rects_are_44_mockup_px_tall() {
+        for m in [0.8, 1.0, 2.0] {
+            for size in [13.0, 15.0, 17.0] {
+                let r = link_hit(10.0, 100.0, size * m, 80.0, m);
+                assert!(r.h >= 44.0 * m - 1e-3, "{} < {}", r.h, 44.0 * m);
+                assert!((r.center().y - (100.0 - size * m / 2.0)).abs() < 1e-3, "centred on the text");
+            }
+        }
+    }
+
+    #[test]
     fn bubble_eats_only_its_button() {
         let mut b = Bubble { line: String::new(), at: Vec2::ZERO, since: 0.0, fresh: false, life: 3.0, go: None, btn: Rect::new(10.0, 10.0, 50.0, 30.0) };
         assert!(!b.eats(vec2(20.0, 20.0)), "no button: every press passes through");
         b.go = Some(("Go", Event::Garden));
         assert!(b.eats(vec2(20.0, 20.0)));
         assert!(!b.eats(vec2(200.0, 20.0)), "off the button passes through");
+    }
+
+    #[test]
+    fn thought_dots_head_for_the_speaker() {
+        let c = vec2(100.0, 100.0);
+        let [(d1, r1), (d2, r2)] = thought_dots(c, vec2(60.0, 40.0), vec2(300.0, 100.0), 1.0);
+        assert!(d1.x > 160.0 && d2.x > d1.x && r2 < r1, "off the right edge, the small dot further out");
+        let [(d1, _), _] = thought_dots(c, vec2(60.0, 40.0), vec2(100.0, 400.0), 1.0);
+        assert!(d1.y > 140.0 && (d1.x - 100.0).abs() < 1.0, "below the cloud for a tap below it");
     }
 
     #[test]
