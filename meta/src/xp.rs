@@ -52,7 +52,7 @@ pub struct Progress {
 }
 
 /// The kingdom's level count; `from_json` clamps an old save's `wins` to it.
-// shortcut: hard-coded 100 (levels/0001..0100), because meta can't see the level files; raise it when levels are added.
+// shortcut: hard-coded 100 (levels/0001..0100), because meta can't see the level files; an app test fails until it is raised.
 pub const KINGDOM_LEVELS: u32 = 100;
 
 /// Total XP needed to reach `level`.

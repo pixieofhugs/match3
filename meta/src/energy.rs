@@ -86,6 +86,8 @@ impl Save {
 fn gift(roll: u64) -> Species {
     let pool: Vec<(Species, u64)> = Species::ALL
         .into_iter()
+        // species some level pays out are the ones with art; flowers and carnivorous plants have none yet
+        .filter(|&s| crate::xp::seed_open(s, u32::MAX))
         .filter_map(|s| match s.rarity() {
             Rarity::Starlit => Some((s, 3)),
             Rarity::Moonkissed => Some((s, 1)),
@@ -98,7 +100,7 @@ fn gift(roll: u64) -> Species {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::garden::Crystal;
+    use crate::garden::{Category, Crystal};
 
     fn bloomed(pots: Vec<Option<Bud>>, shimmer: bool) -> Garden {
         let mut g = Garden { pots, ..Default::default() };
@@ -153,8 +155,10 @@ mod tests {
 
     #[test]
     fn every_gift_is_starlit_or_better_and_both_tiers_turn_up() {
-        let gifts: Vec<Species> = (0..400).map(|r| gift(r)).collect();
-        assert!(gifts.iter().all(|&s| rare(s)));
+        // every gift has art: pot_sheet::draw_stage draws veggies, fruits and mushrooms, not flowers or carnivorous plants
+        let drawn = |s: Species| matches!(s.info().1, Category::Veggies | Category::Fruits | Category::Mushrooms);
+        let gifts: Vec<Species> = (0..400).map(gift).collect();
+        assert!(gifts.iter().all(|&s| rare(s) && drawn(s)), "{gifts:?}");
         assert!(gifts.contains(&Species::Pumpkin) && gifts.contains(&Species::Glowcap));
         let starlit = gifts.iter().filter(|s| s.rarity() == Rarity::Starlit).count();
         assert!(starlit > 2 * (400 - starlit), "starlit {starlit} of 400");
@@ -165,7 +169,7 @@ mod tests {
             s.garden.food = vec![Species::Kale; 20];
             s.garden.energy = FULL - PER_FOOD;
             let Fed::Gift(seed) = s.feed(Species::Kale) else { panic!("a full meter gifts") };
-            assert!(rare(seed), "{seed:?}");
+            assert!(rare(seed) && drawn(seed), "{seed:?}");
         }
     }
 

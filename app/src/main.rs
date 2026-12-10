@@ -2408,6 +2408,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn kingdom_levels_matches_the_level_files() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let n = (1..).take_while(|i| std::path::Path::new(&format!("{dir}/{i:04}.txt")).exists()).count();
+        assert_eq!(n as u32, coven_meta::xp::KINGDOM_LEVELS, "raise KINGDOM_LEVELS when levels are added");
+    }
+
+    #[test]
     fn locked_play_is_silent_and_combos_name_one_clip() {
         let locked = screen::route(Screen::Main, Event::OpenLevel, true, true, false);
         assert!(!screen::moves(Screen::Main, locked.0, None, &locked.1));
