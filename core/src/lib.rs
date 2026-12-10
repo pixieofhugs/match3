@@ -62,9 +62,6 @@ impl Rng {
 /// One cascade wave, for the renderer to animate: pop `cleared` (power pieces in `fired` go off),
 /// place `created` power pieces, slide `falls` (from, to), drop in `spawned`.
 /// `after` is the board once the wave settles.
-/// Power pieces going off, and where.
-type Fired = Vec<(usize, Power)>;
-
 #[derive(Debug, Default)]
 pub struct Step {
     pub cleared: Vec<usize>,
@@ -74,6 +71,9 @@ pub struct Step {
     pub spawned: Vec<usize>,
     pub after: Vec<Cell>,
 }
+
+/// Power pieces going off, and where.
+type Fired = Vec<(usize, Power)>;
 
 #[derive(Clone)]
 pub struct Game {

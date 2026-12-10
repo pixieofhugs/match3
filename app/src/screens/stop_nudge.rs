@@ -12,6 +12,12 @@ pub fn figures(t: &Today) -> String {
     format!("focused today {} · played today {}", mins(t.focused_min()), mins(t.played_min()))
 }
 
+/// Whether arriving at `to` raises the nudge. A due card (BreakOver) already asks her to stop, and its Main would
+/// turn the nudge's "Garden" into that card, so the nudge waits until no card is due.
+pub fn shows(to: Screen, card: Option<Screen>, due: bool) -> bool {
+    matches!(to, Screen::Win | Screen::OutOfMoves) && card.is_none() && due
+}
+
 /// Some(true) = Garden, Some(false) = one more.
 pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<bool> {
     let k = Mock::new();
@@ -36,4 +42,19 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<bool> {
 pub fn main_line(t: &Today) {
     let k = Mock::new();
     text_in(BODY, &figures(t), k.p(195.0, 0.0).x, k.p(0.0, 752.0).y, 12.0 * k.m, LBL);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_due_card_holds_the_nudge_back() {
+        assert!(shows(Screen::Win, None, true));
+        assert!(shows(Screen::OutOfMoves, None, true));
+        assert!(!shows(Screen::Win, Some(Screen::BreakOver), true));
+        assert!(!shows(Screen::OutOfMoves, Some(Screen::BreakOver), true));
+        assert!(!shows(Screen::Win, None, false));
+        assert!(!shows(Screen::Main, None, true));
+    }
 }

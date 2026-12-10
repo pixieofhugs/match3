@@ -7,6 +7,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.AppOpsManager;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
@@ -420,9 +421,28 @@ public class MainActivity extends Activity {
         getSystemService(AlarmManager.class).cancel(bellIntent(which));
     }
 
+    private boolean buzzLogged;
+
+    // API 29+ plays the phone's own tuned effects: a strong buzz (a blast) is a heavy click, a light one (a wave) a tick.
     public void vibrate(long ms, int strength) {
         android.os.Vibrator v = getSystemService(android.os.Vibrator.class);
-        if (v != null) v.vibrate(android.os.VibrationEffect.createOneShot(ms, strength));
+        if (!buzzLogged) {
+            // once, so "buzz does nothing" can be told apart from "too weak to feel"
+            buzzLogged = true;
+            String line = System.currentTimeMillis() + " buzz vibrator=" + (v != null && v.hasVibrator() ? 1 : 0)
+                + " amplitude=" + (v != null && v.hasAmplitudeControl() ? 1 : 0) + "\n";
+            try (java.io.FileOutputStream f = new java.io.FileOutputStream(new java.io.File(getFilesDir(), "events.log"), true)) {
+                f.write(line.getBytes());
+            } catch (java.io.IOException e) {
+                Log.w("SAPP", line, e);
+            }
+        }
+        if (v == null) return;
+        if (Build.VERSION.SDK_INT >= 29) {
+            v.vibrate(android.os.VibrationEffect.createPredefined(strength > 128 ? android.os.VibrationEffect.EFFECT_HEAVY_CLICK : android.os.VibrationEffect.EFFECT_TICK));
+        } else {
+            v.vibrate(android.os.VibrationEffect.createOneShot(ms, strength));
+        }
     }
 
     // ours: wandered minutes (#17), ported from Finch Bridge's BridgeService.usageEvents.
@@ -454,6 +474,36 @@ public class MainActivity extends Activity {
             startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + getPackageName())));
         } catch (Exception e) {
             Log.w("SAPP", "no usage access page", e);
+        }
+    }
+
+    // ours (#113): the bell is off when notifications are denied or the prompt never showed
+    public boolean notificationsAllowed() {
+        try {
+            return getSystemService(NotificationManager.class).areNotificationsEnabled();
+        } catch (Exception e) {
+            Log.w("SAPP", "no notification state", e);
+            return true;
+        }
+    }
+
+    public void openNotificationSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        } catch (Exception e) {
+            Log.w("SAPP", "no notification settings page", e);
+        }
+    }
+
+    // ours (#126): the launcher name, or the package name. Surrogates and NULs are dropped:
+    // JNI hands Rust modified UTF-8, which would not parse with them.
+    public String appLabel(String pkg) {
+        try {
+            PackageManager pm = getPackageManager();
+            String label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().replaceAll("[\\uD800-\\uDFFF\\u0000]", "").trim();
+            return label.isEmpty() ? pkg : label;
+        } catch (Exception e) {
+            return pkg;
         }
     }
 
