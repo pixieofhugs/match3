@@ -1,14 +1,14 @@
 // 20: first hard: frost over the lower half, clouds on top
-moves 24
+moves 20
 colors 5
 hard
 goal frost
 goal clouds
-goal red 18
+goal red 20
 grid
 ........
 ........
-........
+1..11..1
 11111111
 ........
 ........

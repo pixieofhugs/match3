@@ -31,6 +31,8 @@ enum Phase {
     /// cleared, power pieces going off, power pieces created
     Pop(Vec<usize>, Vec<(usize, Power)>, Vec<(usize, Cell)>),
     Fall(Step),
+    /// Cloud and frost hits from the wave that just popped: (cell, layers left).
+    Hit(Vec<(usize, u8)>, Vec<(usize, u8)>),
 }
 impl Phase {
     fn secs(&self) -> f32 {
@@ -39,6 +41,7 @@ impl Phase {
             Phase::Bounce(..) => 0.24,
             Phase::Pop(..) => 0.42, // wind-up, stretch, flare, pop
             Phase::Fall(_) => 0.22,
+            Phase::Hit(..) => 0.0,
         }
     }
 }
@@ -72,6 +75,9 @@ struct Play {
     credited: bool,
     /// Set when the board is opened; it takes no swipes until the finger that opened it lifts.
     wait_lift: bool,
+    /// Frost layers as shown, and the break effects playing: (effect, cell, start time).
+    frost: Vec<u8>,
+    fx: Vec<(effects::Fx, usize, f32)>,
     /// Cascade waves popped since the last swap; each pops a tone higher.
     wave: usize,
     /// Hit-stop seconds left, and the board shake's size in px; both start when a blast goes off.
@@ -88,6 +94,7 @@ impl Play {
         let g = game.goals.len();
         Play {
             shown: game.cells.clone(),
+            frost: game.frost.clone(),
             totals: game.goals.iter().map(|x| x.1 as f32).collect(),
             game,
             queue: VecDeque::new(),
@@ -107,6 +114,7 @@ impl Play {
             swapped: false,
             credited: false,
             wait_lift: false,
+            fx: Vec::new(),
             wave: 0,
             stop: 0.0,
             shake: 0.0,
@@ -287,6 +295,7 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
     let now = get_time() as f32;
     let b = &Board { o: b.o + vec2((now * 91.0).sin(), (now * 73.0).cos()) * pl.shake, cs: b.cs, w: b.w };
     draw_tiles(b, &pl.shown);
+    draw_blockers(pl, b, jw, now);
     let u = (pl.t / pl.queue.front().map_or(1.0, |p| p.secs())).min(1.0);
     let t = ease(u);
     if let Some(Phase::Fall(s)) = pl.queue.front() {
@@ -393,8 +402,30 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
     }
 }
 
+/// Frost under the pieces and clouds in their cells, as currently shown.
+fn draw_blockers(pl: &Play, b: &Board, jw: &Jewels, now: f32) {
+    for i in 0..pl.shown.len() {
+        let (c, h, seed) = (b.center(i), b.cs * 0.5, i as u32 * 7 + 3);
+        if pl.frost[i] > 0 {
+            jw.frost(c, h, pl.frost[i], now, seed);
+        }
+        if let Cell::Cloud(n) = pl.shown[i] {
+            jw.cloud(c, h, n, now, seed);
+        }
+    }
+}
+
+fn draw_fx(pl: &Play, b: &Board, jw: &Jewels) {
+    let now = get_time() as f32;
+    for &(fx, i, t0) in &pl.fx {
+        jw.effect(fx, b.center(i), b.cs * 0.5, (now - t0) / fx.secs(), i as u32);
+    }
+}
+
 fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
     let dt = get_frame_time();
+    let now = get_time() as f32;
+    pl.fx.retain(|&(fx, _, t0)| now - t0 < fx.secs());
     pl.land.iter_mut().for_each(|l| *l += dt);
     pl.pulse.iter_mut().for_each(|p| *p = (*p - dt * 3.0).max(0.0));
     pl.held = if pl.press.is_some() { pl.held + dt } else { 0.0 };
@@ -463,6 +494,16 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
                     pl.shown = s.after;
                 }
                 Phase::Bounce(..) => {}
+                Phase::Hit(clouds, frost) => {
+                    for (i, left) in clouds {
+                        pl.shown[i] = if left > 0 { Cell::Cloud(left) } else { Cell::Empty };
+                        pl.fx.push((effects::Fx::Cloud { left }, i, now));
+                    }
+                    for (i, left) in frost {
+                        pl.frost[i] = left;
+                        pl.fx.push((effects::Fx::Frost { left }, i, now));
+                    }
+                }
             }
             if pl.queue.is_empty() {
                 if pl.shown != pl.game.cells {
@@ -512,6 +553,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
             pl.queue.push_back(Phase::Swap(i, j));
             for s in steps {
                 pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
+                pl.queue.push_back(Phase::Hit(s.clouds.clone(), s.frost.clone()));
                 pl.queue.push_back(Phase::Fall(s));
             }
         }
@@ -836,12 +878,16 @@ fn gem_run(jw: &Jewels, at: Vec2, head: &str, items: &[(u8, String)], face: usiz
 fn goal_items(pl: &Play) -> Vec<(u8, String)> {
     pl.game.goals.iter().zip(&pl.totals).map(|(&(c, left), &total)| (c, format!("{}/{}", total as u32 - left.min(total as u32), total as u32))).collect()
 }
-/// The kingdom chain: a silver line strung with ten beads. Kingdom progress isn't built, so they sit unlit.
-fn chain(x0: f32, x1: f32, y: f32, m: f32) {
+/// The kingdom chain: a silver line strung with ten beads, one lit (in gem order) per tenth of the levels won.
+fn chain(x0: f32, x1: f32, y: f32, m: f32, (wins, total): (u32, usize)) {
     draw_line(x0, y, x1, y, 1.5 * m, fade(SV, 0.6));
+    let lit = (wins as usize * 10 / total.max(1)).min(10);
     for i in 0..10 {
         let x = x0 + 6.0 * m + (x1 - x0 - 12.0 * m) * i as f32 / 9.0;
-        draw_circle(x, y, 6.0 * m, hex(0x1e1448));
+        if i < lit {
+            draw_circle(x, y, 9.0 * m, fade(GEMS[i % 6], 0.35));
+        }
+        draw_circle(x, y, 6.0 * m, if i < lit { GEMS[i % 6] } else { hex(0x1e1448) });
         draw_circle_lines(x, y, 6.0 * m, 1.0 * m, SV);
     }
 }
@@ -884,10 +930,11 @@ fn cup(k: &Mock, x: f32, a: f32, label: &str) {
     text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 510.0).y, 12.0 * m, fade(LBL, a));
 }
 
-/// "Main" from the UI spec: the hub and start screen. Real state: the level, the move bank, seeds and pots.
-/// Parts whose features aren't built (kingdom, wish, daily question, energy) are drawn
-/// empty or "soon". The wish, the question charm and the wardrobe do nothing when tapped yet.
-fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+/// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
+/// progress (`kingdom` is levels won and levels there are), pots and the level to play. Parts whose features aren't
+/// built (wish, daily question, energy) are drawn empty or "soon". The wish, the question charm and the wardrobe do nothing when tapped yet.
+#[allow(clippy::too_many_arguments)]
+fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -899,7 +946,7 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
     draw_circle(lk.x, lk.y, 21.0 * m, hex(0xa99fd6));
     draw_circle(lk.x - 3.0 * m, lk.y - 3.0 * m, 17.0 * m, hex(0xe6e1f8));
     draw_circle_lines(lk.x, lk.y, 21.0 * m, 1.5 * m, WHITE);
-    text_in(DECO, &level.to_string(), lk.x, lk.y + 7.0 * m, 18.0 * m, hex(0x2a1a5a));
+    text_in(DECO, &player.to_string(), lk.x, lk.y + 7.0 * m, 18.0 * m, hex(0x2a1a5a));
     let mut x = k.p(80.0, 0.0).x;
     for (gem, n) in [(2u8, bank.to_string()), (3, garden.seeds.len().to_string())] {
         jw.draw(gem, vec2(x + 11.0 * m, lk.y), 10.0 * m, now, 4100 + gem as u32, Pose::default());
@@ -931,8 +978,8 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
     // kingdom progress
     let ky = k.p(0.0, 96.0).y;
     text_a(BODY, "kingdom", k.p(18.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 0.0);
-    chain(k.p(78.0, 0.0).x, k.p(334.0, 0.0).x, ky, m);
-    text_a(BODY, "soon", k.p(372.0, 0.0).x, ky + 4.5 * m, 13.0 * m, fade(LBL, 0.6), 1.0);
+    chain(k.p(78.0, 0.0).x, k.p(326.0, 0.0).x, ky, m, kingdom);
+    text_a(BODY, &format!("{}/{}", kingdom.0, kingdom.1), k.p(376.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 1.0);
 
     // Bumbleina in her moon mirror
     let mirror = k.r(80.0, 140.0, 230.0, 290.0);
@@ -956,18 +1003,34 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
     for i in 0..4 {
         let x = 50.0 + i as f32 * 96.67;
         match garden.pots.get(i) {
-            None => cup(&k, x, 0.3, "locked"),
+            None => {
+                cup(&k, x, 0.3, "locked");
+                if let Some(lv) = coven_meta::xp::level_of(coven_meta::xp::Unlock::Pot) {
+                    text_in(BODY, &format!("lv {lv}"), k.p(x, 0.0).x, k.p(0.0, 450.0).y, 12.0 * m, fade(LBL, 0.45));
+                }
+            }
             Some(None) => {
                 cup(&k, x, 0.55, "empty");
                 if tapped(k.r(x - 36.0, 446.0, 72.0, 72.0)) {
                     ev = Some(Event::OpenPot);
                 }
             }
-            // blooming isn't built yet, so a bud just waits
-            Some(&Some(bud)) => {
-                cup(&k, x, 0.9, "bud");
-                screens::pot_sheet::draw_bud(art, bud, k.p(x, 466.0), 64.0 * m);
-            }
+            Some(&Some(bud)) => match garden.bloom_in(i) {
+                None => {
+                    cup(&k, x, 0.9, "bud");
+                    screens::pot_sheet::draw_bud(art, bud, k.p(x, 466.0), 64.0 * m);
+                }
+                Some(b) => {
+                    cup(&k, x, 0.9, "bloom");
+                    screens::pot_sheet::draw_stage(art, bud, plants::Stage::Bloom, k.p(x, 466.0), 64.0 * m);
+                    if b.shimmer {
+                        screens::bloom::shimmer(jw, k.p(x, 440.0), 30.0 * m, now);
+                    }
+                    if tapped(k.r(x - 36.0, 400.0, 72.0, 118.0)) {
+                        ev = Some(Event::OpenPotBloom(i));
+                    }
+                }
+            },
         }
     }
     let py = k.p(0.0, 552.0).y;
@@ -1147,8 +1210,8 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels) -> Option<Event> {
 }
 
 /// "Win" from the UI spec: turning rays, the compact with the wishing star, the rewards card and Bumbleina's cameo.
-/// Kingdom progress isn't built, so its row says "soon".
-fn draw_win(pl: &Play, level: usize, paid: (Option<coven_meta::garden::Species>, [u32; 6]), jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+/// `kingdom` is levels won and levels there are.
+fn draw_win(pl: &Play, level: usize, kingdom: (u32, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now, t) = (k.m, get_time() as f32, pl.end_t);
     let (w, h) = (screen_width(), screen_height());
@@ -1197,8 +1260,8 @@ fn draw_win(pl: &Play, level: usize, paid: (Option<coven_meta::garden::Species>,
     text_a(BODY, "unused moves back to your bank", left, y(410.0), 15.0 * m, SV, 0.0);
     text_a(BODY, &format!("+{}", pl.game.moves_left), right, y(410.0), 15.0 * m, hex(0xfff6c8), 1.0);
     text_a(BODY, "Cloud Kingdom reclaimed", left, y(440.0), 13.0 * m, LBL, 0.0);
-    text_a(BODY, "soon", right, y(440.0), 13.0 * m, fade(LBL, 0.6), 1.0);
-    chain(left, right, y(458.0), m);
+    text_a(BODY, &format!("{} / {}", kingdom.0, kingdom.1), right, y(440.0), 13.0 * m, LBL, 1.0);
+    chain(left, right, y(458.0), m, kingdom);
     let (next, plant, garden) = (k.r(40.0, 476.0, 310.0, 54.0), k.r(40.0, 544.0, 310.0, 48.0), k.r(40.0, 606.0, 310.0, 48.0));
     pill_button(next, "Next level", true, m, now);
     pill_button(plant, "Plant your seed", false, m, now);
@@ -1774,6 +1837,10 @@ async fn main() {
     let mut seed = (miniquad::date::now() * 1000.0) as u64;
     let (mut idx, mut rate, mut save_err) = (0, None, None);
     let mut pl = Play::new(&levels[0], 1, seed);
+    // desktop testing: SIGILS_LEVEL=n plays level n (with SIGILS_SCREEN=play)
+    if let Some(n) = std::env::var("SIGILS_LEVEL").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)) {
+        (idx, pl) = (n - 1, Play::new(&levels[n - 1], n, seed));
+    }
     let (store, mut save) = store::Store::open();
     let mut clock = screens::focus_run::Clock::new();
     save.rewards.touch(clock.now); // seeds the roll, flags a return after 3+ days away
@@ -1823,6 +1890,8 @@ async fn main() {
     }
     // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let (mut focus_pick, mut herb) = (1, [0, 0]);
+    // the Bloom screen's (pot tapped on Main, rare seed packet opened)
+    let mut bloom_pick = (0, false);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
     let mut me = save.bumbleina.clone().unwrap_or_default();
     let plants = plants::Plants::new();
@@ -1831,11 +1900,25 @@ async fn main() {
     // the pot sheet's (seed card, mana colour), and what the last level paid into the garden
     let mut pot_pick = (0, coven_meta::garden::GREEN);
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
+    // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the levels won
+    let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok());
+    if let Some(n) = env("SIGILS_XP") {
+        coven_meta::xp::grant_xp(&mut save, n);
+    }
+    save.progress.wins = env("SIGILS_WINS").unwrap_or(save.progress.wins);
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
     if let Some(n) = std::env::var("SIGILS_GARDEN").ok().and_then(|v| v.parse::<u64>().ok()) {
-        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r));
-        save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0);
-        save.garden.pour(None, coven_meta::garden::PURPLE, 0);
+        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level()));
+        save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
+        save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
+    }
+    // desktop testing (with SIGILS_GARDEN): SIGILS_BLOOM=r fills the free pots and blooms them all with roll r (0 shimmers)
+    if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()) {
+        while save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level()).is_some() {}
+        save.garden.bloom(false, || r);
+        if std::env::var("SIGILS_SEEN").is_ok() {
+            save.garden.blooms.iter_mut().for_each(|b| b.seen = true); // skips the rare packet, to shoot the bloom
+        }
     }
     // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 4;
@@ -1894,7 +1977,7 @@ async fn main() {
         if clock.tick(&mut save, desktop, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) | played {
             store.write(&save);
         }
-        clock.ran_out &= !matches!(mode, Screen::FocusDone | Screen::BreakOver); // kept until the totals or the break-over card show, so a tap-blocked transition can't drop it
+        clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
         if clock.ran_out {
             evs.push(Event::EndEarly);
         }
@@ -1968,7 +2051,7 @@ async fn main() {
                 }
             }
             Screen::Main => {
-                let ev = draw_main(idx + 1, save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress.level(), (save.progress.wins, levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
@@ -1993,9 +2076,9 @@ async fn main() {
             }
             Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
-            Screen::Bloom => evs.extend(screens::bloom::draw(&jw)),
+            Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Feed => evs.extend(screens::feed::draw(&jw, &bee)),
-            Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &jw, &plants)),
+            Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => evs.extend(screens::journal::draw(&me, &jw)),
             Screen::Reunion => evs.extend(screens::reunion::draw(&me, &jw, &bee)),
             Screen::Create { editing } => {
@@ -2040,7 +2123,8 @@ async fn main() {
                     if pl.game.won() && pl.queue.is_empty() && !pl.credited {
                         pl.credited = true;
                         save.bank.credit(pl.game.moves_left); // the level's leftover moves come back as a bonus
-                        let (s, mana) = save.garden.win(pl.game.cleared, seed);
+                        let (s, mana) = save.garden.win(pl.game.cleared, seed, save.progress.level());
+                        save.progress.wins += 1; // pushes the invaders back a step
                         paid = (Some(s), mana);
                         store.write(&save);
                     }
@@ -2063,6 +2147,7 @@ async fn main() {
                     evs.push(Event::BankRefilled);
                 }
                 draw_play(&pl, &b, &jw);
+                draw_fx(&pl, &b, &jw);
                 if draw_hud(&mut pl, idx + 1, save.bank.moves, u, &jw, &b) && live {
                     evs.push(Event::OpenPause);
                 }
@@ -2082,7 +2167,7 @@ async fn main() {
                     _ if nudge => None,
                     Screen::LevelStart => draw_level_start(&pl, idx + 1, levels[idx].hard, save.bank.moves, &jw),
                     Screen::Pause => draw_pause(&pl, idx + 1, &mut save.sounds, &jw),
-                    Screen::Win => draw_win(&pl, idx + 1, paid, &jw, &bee),
+                    Screen::Win => draw_win(&pl, idx + 1, (save.progress.wins, levels.len()), paid, &jw, &bee),
                     Screen::OutOfMoves => draw_lose(&pl, paid.1, &jw),
                     Screen::BankEmpty => draw_bank_empty(u, &jw, &bee),
                     _ => None,
@@ -2103,6 +2188,10 @@ async fn main() {
             }
             (to, effects)
         };
+        // route is Fn, so the pot is picked here; only the Bloom screen reads it
+        if let Some(pot) = evs.iter().find_map(|e| if let Event::OpenPotBloom(p) = *e { Some(p) } else { None }) {
+            bloom_pick = (pot, false);
+        }
         if let Some((to, effects)) = flow.step(mode, get_frame_time(), evs, card, route) {
             for e in effects {
                 if e == Effect::NewLevel {
@@ -2128,6 +2217,9 @@ async fn main() {
                 bee.outfit = me.outfit as usize;
             }
             if to != mode {
+                if to == Screen::FocusDone && clock.ran_out {
+                    sfx::play("focus-complete"); // however it ran out, from any screen; End early stays quiet
+                }
                 screen_sound(mode, to);
             }
             if to == Screen::Play && mode != Screen::Play {
@@ -2212,7 +2304,6 @@ fn event_sound(ev: &Event) -> Option<&'static str> {
 /// Sounds for arriving on a screen, whatever led there.
 fn screen_sound(from: Screen, to: Screen) {
     match (from, to) {
-        (Screen::FocusRun, Screen::FocusDone) => sfx::play("focus-complete"),
         (_, Screen::Bloom) => sfx::play("bloom-reveal"),
         (_, Screen::StarterGift) => sfx::play("starter-gift"),
         (_, Screen::Reunion) => sfx::play("reunion"),

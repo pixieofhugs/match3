@@ -101,6 +101,8 @@ pub enum Event {
     EndEarly,
     /// FocusDone's See (the buds that bloomed).
     OpenBloom,
+    /// A pot on Main that has bloomed: its index.
+    OpenPotBloom(usize),
     /// Create's Meet button, once the save has her; `gift` when it also paid the starter gift.
     Meet { gift: bool },
     /// A close or back button.
@@ -153,6 +155,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
+        (Main, OpenPotBloom(_), _) => (Bloom, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
@@ -201,6 +204,11 @@ pub fn card(to: Screen, due: Option<Screen>) -> Screen {
         (Screen::Main | Screen::FocusDone | Screen::LevelStart, Some(c)) => c,
         _ => to,
     }
+}
+
+/// The focus-ran-out flag stays set until the totals or the break-over card show, so a tap-blocked transition can't drop it (#70).
+pub fn keep_ran_out(ran_out: bool, mode: Screen) -> bool {
+    ran_out && !matches!(mode, Screen::FocusDone | Screen::BreakOver)
 }
 
 /// How a screen comes in and goes out (#90). Play is the popups' backdrop and Edit and Rig are desktop tools, so they cut.
@@ -352,6 +360,15 @@ mod tests {
     use super::{Effect::*, Event::*, Screen::*, *};
 
     #[test]
+    fn ran_out_stays_until_the_totals_or_the_card_show() {
+        assert!(keep_ran_out(true, Main));
+        assert!(keep_ran_out(true, FocusRun));
+        assert!(!keep_ran_out(true, FocusDone));
+        assert!(!keep_ran_out(true, BreakOver));
+        assert!(!keep_ran_out(false, Main));
+    }
+
+    #[test]
     fn e_toggles_editor_and_restarts_play_on_exit() {
         assert_eq!(next(Play, ToggleEdit, true), (Edit, vec![]));
         assert_eq!(next(Main, ToggleEdit, true), (Edit, vec![]));
@@ -459,6 +476,7 @@ mod tests {
         // peek at the garden
         assert_eq!(next(FocusRun, Back, false), (Main, vec![]));
         assert_eq!(next(FocusDone, OpenBloom, false), (Bloom, vec![]));
+        assert_eq!(next(Main, OpenPotBloom(2), false), (Bloom, vec![]));
         assert_eq!(next(FocusDone, OpenLevel, false), (LevelStart, vec![]));
         assert_eq!(next(FocusDone, Garden, false), (Main, vec![]));
         assert_eq!(next(FocusDone, OpenFocus, false), (FocusSetup, vec![]));

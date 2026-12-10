@@ -1,5 +1,5 @@
 // 45: hard: ribboned gems on deep frost
-moves 28
+moves 20
 colors 5
 hard
 goal frost
