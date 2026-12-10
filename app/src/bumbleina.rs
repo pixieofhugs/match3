@@ -1,6 +1,8 @@
 //! Bumbleina as a cut-out rig: one body image plus overlay layers drawn at fixed pixel offsets,
 //! all drawn at one scale. Her body stands still (a whole-body bounce looked wrong); the face layers swap
-//! and her two side curls sway as meshes pinned along their top and face-side edges.
+//! and her two side curls sway as meshes pinned along their top and face-side edges. In the dress she can wave (#25):
+//! her right arm (screen-left) is a two-bone mesh (shoulder, elbow) with the hand in its own slot, and the big
+//! pose change is a swap to a second drawing (`armup`), not a far rotation of the first.
 //! Art comes from the art pipeline (design/bumbleina-rig.md); layers are pixel-aligned to the body images.
 use macroquad::prelude::*;
 
@@ -28,6 +30,8 @@ pub struct Rig {
     pub expression: Expression,
     /// Side curls per outfit: [left, right]. Cut out by tools/art/split_hair.py at CURL_AT.
     curls: [[Texture2D; 2]; 3],
+    /// Wave drawings per outfit; None where the arm is still part of the body art (#25: dress only so far).
+    arms: [Option<Arm>; 3],
     eyes_closed: Layer,
     eyes_wink: Layer,
     eyes_sleepy: Layer,
@@ -35,6 +39,78 @@ pub struct Rig {
     mouth_open: Layer,
     mouth_surprised: Layer,
 }
+
+/// The wave's drawings, cut by tools/art/split_arm.py (rest arm, cuff) and tools/art/wave_art.py (the rest).
+struct Arm {
+    /// The arm as first drawn, closed hand, at ARM_AT.
+    rest: Texture2D,
+    /// The sleeve cuff, cut from the uncut art at ARM_AT and drawn over whichever arm shows.
+    cuff: Texture2D,
+    /// Raised arm, forearm up, hand cut off at the wrist, at UP_AT.
+    up: Texture2D,
+    /// Open hand palm out, and the same hand tilted outward for the ends of a swing, both at HAND_AT.
+    hand: Texture2D,
+    hand_tilt: Texture2D,
+}
+
+const ARM_AT: Vec2 = vec2(80.0, 370.0);
+const UP_AT: Vec2 = vec2(112.0, 200.0);
+const HAND_AT: Vec2 = vec2(156.0, 236.0);
+/// The joints in each drawing, in body pixels: shoulder, elbow, wrist.
+const SHOULDER: Vec2 = vec2(314.0, 396.0);
+const REST_BONES: [Vec2; 3] = [SHOULDER, vec2(238.0, 464.0), vec2(170.0, 503.0)];
+const UP_BONES: [Vec2; 3] = [SHOULDER, vec2(218.0, 410.0), vec2(212.0, 338.0)];
+/// Half-width of the elbow's smoothstep blend between the bones, in body pixels.
+const ELBOW_BLEND: f32 = 14.0;
+/// Mesh cells per arm drawing side; ~11 body px each keeps one mesh well under macroquad's 5000-index batch.
+const ARM_GRID: usize = 24;
+/// How long one wave lasts, in seconds.
+pub const WAVE: f32 = 2.0;
+/// The hard cuts between drawings, mid-move where the arm is fastest (Live2D pose switching).
+const SWAP_UP: f32 = 0.22;
+const SWAP_DOWN: f32 = 1.55;
+/// The hand trails the forearm by this long (breaking of joints).
+const HAND_LAG: f32 = 0.08;
+
+/// The wave's timing table, in seconds and degrees (clockwise on screen), smoothstep between keys so each key is an
+/// ease in and out. Upper-arm and forearm angles are bends from the drawing on show, so each drawing gets its own
+/// track and only matters while it shows. Tuned by eye from design/animation-research.md.
+const REST_UPPER: &[(f32, f32)] = &[
+    (0.0, 0.0),
+    (0.15, 0.0),  // anticipation: the upper arm waits
+    (0.30, 20.0), // swap: rising fast through SWAP_UP
+    (1.45, 20.0), // (hidden while armup shows)
+    (1.75, 0.0),  // lower: eases home after SWAP_DOWN
+];
+const REST_FORE: &[(f32, f32)] = &[
+    (0.0, 0.0),
+    (0.15, -5.0), // anticipation: the forearm dips
+    (0.30, 25.0), // swap: flicking up through SWAP_UP
+    (1.45, 25.0), // (hidden while armup shows)
+    (1.75, 0.0),  // lower: slow-in to rest
+];
+const UP_UPPER: &[(f32, f32)] = &[
+    (0.14, -15.0), // swap: arrives from below
+    (0.30, 3.0),   // settle up: overshoot
+    (0.42, 0.0),   // settle up: back to the drawing
+    (1.45, 0.0),   // wave: the upper arm holds still
+    (1.65, -20.0), // lower: dropping fast through SWAP_DOWN
+];
+const UP_FORE: &[(f32, f32)] = &[
+    (0.14, -25.0),  // swap: the forearm swings up from outside
+    (0.30, 8.0),    // settle up: overshoots vertical toward her head
+    (0.45, 0.0),    // settle up: comes back (follow-through)
+    (0.575, -18.0), // wave 1 out
+    (0.825, 18.0),  // wave 1 in
+    (1.075, -18.0), // wave 2 out
+    (1.325, 18.0),  // wave 2 in
+    (1.45, 0.0),    // wave ends upright
+    (1.65, -25.0),  // lower: falling fast through SWAP_DOWN
+];
+/// Forearm angle past which the hand shows its tilted drawing: the outward end of each swing.
+const TILT_AT: f32 = -14.0;
+/// Extra curl sway after the arm drops (follow-through): seconds into the wave, multiplier on top of SWAY.
+const CURL_KICK: &[(f32, f32)] = &[(1.5, 0.0), (1.62, 1.6), (2.0, 0.0)];
 
 /// Her feet in body pixels: where `draw` anchors her.
 const FEET: Vec2 = vec2(416.0, 1200.0);
@@ -69,6 +145,17 @@ impl Rig {
                 [tex(include_bytes!("../art/bumbleina/curl-overalls-l.png")), tex(include_bytes!("../art/bumbleina/curl-overalls-r.png"))],
                 [tex(include_bytes!("../art/bumbleina/curl-prince-l.png")), tex(include_bytes!("../art/bumbleina/curl-prince-r.png"))],
             ],
+            arms: [
+                Some(Arm {
+                    rest: tex(include_bytes!("../art/bumbleina/arm-dress.png")),
+                    cuff: tex(include_bytes!("../art/bumbleina/cap-dress.png")),
+                    up: tex(include_bytes!("../art/bumbleina/armup-dress.png")),
+                    hand: tex(include_bytes!("../art/bumbleina/hand-dress.png")),
+                    hand_tilt: tex(include_bytes!("../art/bumbleina/handtilt-dress.png")),
+                }),
+                None,
+                None,
+            ],
             eyes_closed: eyes(tex(include_bytes!("../art/bumbleina/eyes-closed.png"))),
             eyes_wink: eyes(tex(include_bytes!("../art/bumbleina/eyes-wink.png"))),
             eyes_sleepy: eyes(tex(include_bytes!("../art/bumbleina/eyes-sleepy.png"))),
@@ -80,6 +167,11 @@ impl Rig {
 
     /// Draws her standing with her feet at `feet`, `height` pixels tall. `t` is seconds.
     pub fn draw(&self, feet: Vec2, height: f32, t: f32, talking: bool) {
+        self.draw_waving(feet, height, t, talking, -1.0);
+    }
+
+    /// `draw`, plus a wave `wave` seconds in (outside 0..WAVE her arm rests). Only outfits with arm art wave.
+    pub fn draw_waving(&self, feet: Vec2, height: f32, t: f32, talking: bool, wave: f32) {
         let o = self.outfit % self.bodies.len();
         let body = &self.bodies[o];
         let k = height / body.height();
@@ -92,8 +184,22 @@ impl Rig {
             });
         };
         put(body, Vec2::ZERO);
+        let waving = self.arms[o].is_some() && (0.0..WAVE).contains(&wave);
+        if let Some(arm) = &self.arms[o] {
+            let p = pose(wave);
+            if p.up {
+                draw_skinned(&arm.up, UP_AT, ARM_GRID, &|q| to_screen(bend(q, UP_BONES, p.upper, p.fore)));
+                let hand = if p.tilt { &arm.hand_tilt } else { &arm.hand };
+                let wrist = UP_BONES[2];
+                draw_skinned(hand, HAND_AT, 6, &|q| to_screen(forearm(turn(q, wrist, p.hand), UP_BONES, p.upper, p.fore)));
+            } else {
+                draw_skinned(&arm.rest, ARM_AT, ARM_GRID, &|q| to_screen(bend(q, REST_BONES, p.upper, p.fore)));
+            }
+            put(&arm.cuff, ARM_AT);
+        }
+        let kick = if waving { track(wave, CURL_KICK) } else { 0.0 };
         for (side, curl) in self.curls[o].iter().enumerate() {
-            draw_curl(curl, side, t, &to_screen);
+            draw_curl(curl, side, t, kick, &to_screen);
         }
         let eyes = match self.expression {
             Expression::Wink => Some(&self.eyes_wink),
@@ -105,6 +211,8 @@ impl Rig {
             [None, Some(&self.mouth_half), Some(&self.mouth_open), Some(&self.mouth_half)][(t * 7.0) as usize % 4]
         } else if self.expression == Expression::Surprised {
             Some(&self.mouth_surprised)
+        } else if waving && (0.04..1.75).contains(&wave) {
+            Some(&self.mouth_open) // anticipation: she smiles open-mouthed as the arm starts up
         } else {
             None
         };
@@ -115,26 +223,95 @@ impl Rig {
 }
 
 /// One curl as a GRID×GRID mesh, each vertex pushed sideways by `sway`.
-fn draw_curl(tex: &Texture2D, side: usize, t: f32, to_screen: &dyn Fn(Vec2) -> Vec2) {
+fn draw_curl(tex: &Texture2D, side: usize, t: f32, kick: f32, to_screen: &dyn Fn(Vec2) -> Vec2) {
     let size = vec2(tex.width(), tex.height());
-    let mut vertices = Vec::with_capacity((GRID + 1) * (GRID + 1));
-    for j in 0..=GRID {
-        for i in 0..=GRID {
-            let uv = vec2(i as f32, j as f32) / GRID as f32;
-            let p = CURL_AT[side] + uv * size;
-            let q = to_screen(p + vec2(sway(side, p, size, t), 0.0));
+    draw_skinned(tex, CURL_AT[side], GRID, &|p| to_screen(p + vec2(sway(side, p, size, t) * (1.0 + kick), 0.0)));
+}
+
+/// Where the wave's arm is `s` seconds in: which drawing shows, and the bends (degrees) from that drawing.
+#[derive(Debug, PartialEq)]
+struct Pose {
+    up: bool,
+    upper: f32,
+    fore: f32,
+    /// The hand's turn on the forearm, and whether it shows its tilted drawing.
+    hand: f32,
+    tilt: bool,
+}
+
+fn pose(s: f32) -> Pose {
+    if !(0.0..WAVE).contains(&s) {
+        return Pose { up: false, upper: 0.0, fore: 0.0, hand: 0.0, tilt: false };
+    }
+    if !(SWAP_UP..SWAP_DOWN).contains(&s) {
+        return Pose { up: false, upper: track(s, REST_UPPER), fore: track(s, REST_FORE), hand: 0.0, tilt: false };
+    }
+    let fore = track(s, UP_FORE);
+    // breaking of joints: the hand is where the forearm was HAND_LAG ago, damped to a few degrees
+    let hand = ((track(s - HAND_LAG, UP_FORE) - fore) * 0.4).clamp(-8.0, 8.0);
+    let tilt = fore < TILT_AT && (0.45..1.45).contains(&s);
+    Pose { up: true, upper: track(s, UP_UPPER), fore, hand, tilt }
+}
+
+/// A timing track at `s` seconds: smoothstep between keys (slow in, slow out), held flat past either end.
+fn track(s: f32, keys: &[(f32, f32)]) -> f32 {
+    if s <= keys[0].0 {
+        return keys[0].1;
+    }
+    for w in keys.windows(2) {
+        let ((a, va), (b, vb)) = (w[0], w[1]);
+        if s <= b {
+            let u = (s - a) / (b - a);
+            return va + (vb - va) * u * u * (3.0 - 2.0 * u);
+        }
+    }
+    keys[keys.len() - 1].1
+}
+
+/// Turns `p` by `deg` clockwise on screen about `c`.
+fn turn(p: Vec2, c: Vec2, deg: f32) -> Vec2 {
+    c + Vec2::from_angle(deg.to_radians()).rotate(p - c)
+}
+
+/// A point carried fully by the forearm: the upper arm turns `upper` on the shoulder, then the forearm `fore` on the elbow.
+fn forearm(p: Vec2, [shoulder, elbow, _]: [Vec2; 3], upper: f32, fore: f32) -> Vec2 {
+    turn(turn(p, shoulder, upper), turn(elbow, shoulder, upper), fore)
+}
+
+/// Two-bone skinning of drawing point `p`: weight 0 rides the upper arm, 1 the forearm, blended by a smoothstep
+/// across the line that splits the elbow's angle, so the bend has no seam and works for straight and bent drawings.
+fn bend(p: Vec2, bones: [Vec2; 3], upper: f32, fore: f32) -> Vec2 {
+    let [shoulder, elbow, wrist] = bones;
+    let across = ((wrist - elbow).normalize() - (shoulder - elbow).normalize()).normalize();
+    let u = (((p - elbow).dot(across) + ELBOW_BLEND) / (2.0 * ELBOW_BLEND)).clamp(0.0, 1.0);
+    let w = u * u * (3.0 - 2.0 * u);
+    turn(p, shoulder, upper).lerp(forearm(p, bones, upper, fore), w)
+}
+
+/// A texture at `at` (body px) as a grid×grid mesh, each vertex placed by `place` (body px in, screen px out).
+fn draw_skinned(tex: &Texture2D, at: Vec2, grid: usize, place: &dyn Fn(Vec2) -> Vec2) {
+    let (vertices, indices) = grid_mesh(at, vec2(tex.width(), tex.height()), grid, place);
+    draw_mesh(&Mesh { vertices, indices, texture: Some(tex.clone()) });
+}
+
+fn grid_mesh(at: Vec2, size: Vec2, grid: usize, place: &dyn Fn(Vec2) -> Vec2) -> (Vec<Vertex>, Vec<u16>) {
+    let mut vertices = Vec::with_capacity((grid + 1) * (grid + 1));
+    for j in 0..=grid {
+        for i in 0..=grid {
+            let uv = vec2(i as f32, j as f32) / grid as f32;
+            let q = place(at + uv * size);
             vertices.push(Vertex::new(q.x, q.y, 0.0, uv.x, uv.y, WHITE));
         }
     }
-    let row = GRID as u16 + 1;
-    let mut indices = Vec::with_capacity(GRID * GRID * 6);
-    for j in 0..GRID as u16 {
-        for i in 0..GRID as u16 {
+    let row = grid as u16 + 1;
+    let mut indices = Vec::with_capacity(grid * grid * 6);
+    for j in 0..grid as u16 {
+        for i in 0..grid as u16 {
             let a = j * row + i;
             indices.extend_from_slice(&[a, a + 1, a + row, a + 1, a + row + 1, a + row]);
         }
     }
-    draw_mesh(&Mesh { vertices, indices, texture: Some(tex.clone()) });
+    (vertices, indices)
 }
 
 /// Sideways offset of body point `p` on a curl: zero along the top edge and at the face, growing toward
@@ -181,6 +358,79 @@ mod tests {
         let tip = vec2(280.0, 290.0);
         let swing = (0..100).map(|i| sway(0, tip, size(0), i as f32 * 0.05)).fold(0f32, |m, v| m.max(v.abs()));
         assert!(swing > SWAY * 0.5, "tip barely moves: {swing}");
+    }
+
+    const TABLES: [&[(f32, f32)]; 5] = [REST_UPPER, REST_FORE, UP_UPPER, UP_FORE, CURL_KICK];
+    /// Every frame of a wave at 60 fps, and a little either side.
+    fn frames() -> impl Iterator<Item = f32> {
+        (-6..=126).map(|f| f as f32 / 60.0)
+    }
+
+    #[test]
+    fn wave_timing_tables_run_forward_and_bends_stay_small() {
+        for keys in TABLES {
+            assert!(keys.windows(2).all(|w| w[0].0 < w[1].0), "keys out of order: {keys:?}");
+        }
+        for keys in &TABLES[..4] {
+            assert!(keys.iter().all(|k| k.1.abs() <= 25.0), "a bone turns past 25 deg from its drawing: {keys:?}");
+        }
+        assert!(ARM_GRID * ARM_GRID * 6 < 5000, "arm mesh overflows one macroquad batch");
+    }
+
+    #[test]
+    fn wave_starts_and_ends_at_rest() {
+        let rest = Pose { up: false, upper: 0.0, fore: 0.0, hand: 0.0, tilt: false };
+        for s in [-1.0, 0.0, 1.76, 1.99, WAVE, WAVE + 3.0] {
+            assert_eq!(pose(s), rest, "arm not at rest at {s}");
+        }
+        assert_eq!(track(WAVE, CURL_KICK), 0.0);
+        let (vertices, _) = grid_mesh(ARM_AT, vec2(265.0, 190.0), ARM_GRID, &|p| bend(p, REST_BONES, 0.0, 0.0));
+        let (still, _) = grid_mesh(ARM_AT, vec2(265.0, 190.0), ARM_GRID, &|p| p);
+        assert!(vertices.iter().zip(&still).all(|(a, b)| a.position.distance(b.position) < 1e-3), "rest mesh moved");
+    }
+
+    #[test]
+    fn wave_raises_an_open_hand_and_swings_it_on_the_elbow() {
+        let up: Vec<Pose> = frames().map(pose).collect();
+        assert!(up.iter().any(|p| p.up), "never swaps to the raised drawing");
+        let swings = up.iter().filter(|p| p.up).map(|p| p.fore);
+        let (lo, hi) = swings.fold((0f32, 0f32), |(lo, hi), f| (lo.min(f), hi.max(f)));
+        assert!(lo < -15.0 && hi > 15.0, "forearm swing {lo}..{hi}");
+        // the upper arm holds still while the forearm waves
+        assert!(frames().filter(|s| (0.45..1.45).contains(s)).all(|s| pose(s).upper == 0.0));
+        assert!(up.iter().any(|p| p.hand.abs() > 3.0), "hand never trails the forearm");
+        let tilts = up.windows(2).filter(|w| w[1].tilt && !w[0].tilt).count();
+        assert_eq!(tilts, 2, "the tilted hand shows once per swing out");
+        // the arm never leaves her shoulder
+        for s in frames() {
+            let p = pose(s);
+            let bones = if p.up { UP_BONES } else { REST_BONES };
+            assert!(bend(SHOULDER, bones, p.upper, p.fore).distance(SHOULDER) < 1e-3, "shoulder moved at {s}");
+        }
+    }
+
+    #[test]
+    fn bent_arm_mesh_never_folds() {
+        let near_bone = |c: Vec2, [a, b, w]: [Vec2; 3]| {
+            let seg = |p: Vec2, q: Vec2| c.distance(p + (q - p) * ((c - p).dot(q - p) / (q - p).length_squared()).clamp(0.0, 1.0));
+            seg(a, b).min(seg(b, w)) < 24.0
+        };
+        let area = |v: &[Vertex], t: &[u16]| {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| v[i as usize].position.truncate());
+            (b - a).perp_dot(c - a)
+        };
+        for s in frames() {
+            let p = pose(s);
+            let (at, size, bones) = if p.up { (UP_AT, vec2(256.0, 256.0), UP_BONES) } else { (ARM_AT, vec2(265.0, 190.0), REST_BONES) };
+            let (still, idx) = grid_mesh(at, size, ARM_GRID, &|q| q);
+            let (bent, _) = grid_mesh(at, size, ARM_GRID, &|q| bend(q, bones, p.upper, p.fore));
+            for tri in idx.chunks(3) {
+                let c = tri.iter().map(|&i| still[i as usize].position.truncate()).sum::<Vec2>() / 3.0;
+                if near_bone(c, bones) {
+                    assert!(area(&bent, tri) * area(&still, tri) > 0.0, "triangle flipped at {s}s near {c}");
+                }
+            }
+        }
     }
 
     #[test]

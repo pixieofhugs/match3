@@ -24,12 +24,21 @@ Then apply the mask as the alpha channel: `magick img.png \( mask.png -colorspac
 
 ## Testing on desktop
 
-- `SIGILS_BEE=<outfit 0|1|2> cargo run` opens the rig preview. Hold T to talk, O changes outfit, B goes back. B also works in the normal game.
+- `SIGILS_BEE=<outfit 0|1|2> cargo run` opens the rig preview. Hold T to talk, O changes outfit, W waves, B goes back. `SIGILS_WAVE=<secs>` freezes the preview that far into a wave (curls too), for frame-exact shots. B also works in the normal game.
 - `SIGILS_FACE=wink|sleepy|surprised` sets `Rig::expression` for the preview (the game doesn't set it yet). Talking cycles closed, half, open, half.
 - `SIGILS_SHOT=file.png` saves a screenshot `SIGILS_SHOT_AT` seconds in (default 2.5), then quits. Combine it with `SIGILS_BEE`, `SIGILS_END=win|lose` (with `SIGILS_BANK=n`) or `SIGILS_SCREEN=levelstart|play|pause|settings` (the default opens on Main).
 
+## Arm wave (#25, dress only so far)
+
+Craft reference: `design/animation-research.md`. Layers, drawn in order: `body-dress.png` (arm painted out, seed 911), then one arm drawing, then `cap-dress.png` (the sleeve cuff from the uncut art) on top. At rest the arm is `arm-dress.png` unbent, so she matches `body-dress.orig.png`.
+
+- **Drawings.** `arm-dress.png` (rest, closed hand, at `80,370`), `armup-dress.png` (upper arm out, forearm up, hand cut off at the wrist, at `112,200`), `hand-dress.png` and `handtilt-dress.png` (open palm out, and tilted ~15 deg outward, at `156,236`).
+- **Rig.** Each arm drawing is a 24×24 mesh skinned to two bones (shoulder `314,396`; elbows and wrists in `REST_BONES`/`UP_BONES`), blended by a smoothstep across the elbow. The hand is its own mesh on the forearm, turned on the wrist. Bends stay ≤25 deg from the drawing.
+- **Timing** is the table at the top of `bumbleina.rs`: anticipation dip, hard cut to `armup` mid-move (0.22 s), settle with overshoot, two elbow swings of ±18 deg with the hand trailing 0.08 s and the tilted hand at each swing out, cut back at 1.55 s, curl follow-through. 2.0 s in all. The win screen and Reunion call `draw_waving`.
+- **Art.** `split_arm.py` (from #100) made the rest arm, cuff and painted-out body. `wave_art.py` makes the rest: a flat drawn guide, crop-and-stitch inpaint at 4x (8x for the hand) with the `bumbleina-v2` LoRA and xinsir union ControlNet (line art, 0.7, until 65% of steps), then keys the part off the flat background. Picks: arm-up seed 1009, hand-tilt seed 2002 (provisional, Molly picks).
+- Other outfits: run `split_arm.py` and `wave_art.py` per outfit once the dress is approved, then fill in `arms` in `bumbleina.rs`.
+
 ## Next
 
-- Arms as their own layers (a wave). Behind an arm is dress and body, which needs real inpainting, not a colour fill.
 - A faint 1px mark can show where a curl's pinned strip ends at her chin line (y 262), visible only zoomed in.
 - Shrink the art: the embedded PNGs (bodies and curls) are listed by `du -ch app/art/bumbleina/[bcem]*.png | grep -v orig` (the `body-*.orig.png` originals are not embedded).
