@@ -149,7 +149,7 @@ Most of Molly's hands-on time goes into making levels, so the tooling comes firs
 Card collections, adventure/expedition modes, live-ops events and timers, clans, ads, real-money purchases (v1; see pillar 6), a production-chain meta, a merge meta (the garden replaced it), Habit Log integration (pomodoro first), generated character art, iOS builds.
 
 ## 10. Open decisions
-- Shimmer rates and N (the plant table is settled in `design/plants.md`).
+- Shimmer rates and N: starting at 1 in 30, 1 in 10 after 50+ focused minutes, N = 40 (`meta/src/bloom.rs`); tune with the month sim.
 - Where coins come from once clothes arrive.
 - Notifications: a separate pass and research topic.
 - Monetization (phase 3): microtransactions aren't ruled out, within pillar 6 (moves are never sold).

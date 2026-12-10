@@ -142,13 +142,19 @@ pub struct Garden {
     pub seeds: Vec<Species>,
     /// Mana by gem colour. Colours with no job yet just stockpile.
     pub mana: [u32; 6],
-    /// Species that have bloomed at least once. Blooming isn't built yet, so this stays empty until it is.
+    /// The herbarium: species that have bloomed at least once, in the order they first did (`bloom`).
     pub herbarium: Vec<Species>,
+    /// Species that have bloomed as a shimmer at least once.
+    pub shimmers: Vec<Species>,
+    /// Pots that have bloomed and wait to be harvested or kept (#11).
+    pub blooms: Vec<crate::bloom::Bloom>,
+    /// Plant blooms since the last shimmer, for the hidden pity. Never shown.
+    pub since_shimmer: u32,
 }
 
 impl Default for Garden {
     fn default() -> Garden {
-        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![] }
+        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0 }
     }
 }
 
@@ -307,7 +313,7 @@ mod tests {
 
     #[test]
     fn garden_round_trips() {
-        let g = Garden { pots: vec![Some(Bud::Plant(Species::BokChoy)), Some(Bud::Crystal(Crystal::Opal)), None], seeds: vec![Species::Kale], mana: [1, 2, 3, 4, 5, 6], herbarium: vec![] };
+        let g = Garden { pots: vec![Some(Bud::Plant(Species::BokChoy)), Some(Bud::Crystal(Crystal::Opal)), None], seeds: vec![Species::Kale], mana: [1, 2, 3, 4, 5, 6], ..Default::default() };
         assert_eq!(serde_json::from_str::<Garden>(&serde_json::to_string(&g).unwrap()).unwrap(), g);
     }
 }

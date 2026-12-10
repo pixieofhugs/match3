@@ -101,6 +101,8 @@ pub enum Event {
     EndEarly,
     /// FocusDone's See (the buds that bloomed).
     OpenBloom,
+    /// A pot on Main that has bloomed: its index.
+    OpenPotBloom(usize),
     /// Create's Meet button, once the save has her; `gift` when it also paid the starter gift.
     Meet { gift: bool },
     /// A close or back button.
@@ -153,6 +155,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
+        (Main, OpenPotBloom(_), _) => (Bloom, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
@@ -459,6 +462,7 @@ mod tests {
         // peek at the garden
         assert_eq!(next(FocusRun, Back, false), (Main, vec![]));
         assert_eq!(next(FocusDone, OpenBloom, false), (Bloom, vec![]));
+        assert_eq!(next(Main, OpenPotBloom(2), false), (Bloom, vec![]));
         assert_eq!(next(FocusDone, OpenLevel, false), (LevelStart, vec![]));
         assert_eq!(next(FocusDone, Garden, false), (Main, vec![]));
         assert_eq!(next(FocusDone, OpenFocus, false), (FocusSetup, vec![]));
