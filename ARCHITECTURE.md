@@ -19,7 +19,7 @@ app/                starshinesigils: macroquad binary, play mode, plus desktop-o
   src/screen.rs     the `Screen` enum, `next()` (the pure route table) and `route()` (adds the play lock and bonus-roll checks), tested
   src/screens/      one module per Focus, Home, Care and First-run screen (FocusSetup … StarterGift)
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
-app/fonts/          Fredoka (SIL OFL, licence beside it), compiled into the binary
+app/fonts/          Fredoka (variable; draws Light), Fredoka-SemiBold (a static instance of it), Cinzel Decorative Bold, Pacifico; all SIL OFL with licences beside them, all compiled into the binary
 app/audio/          music and sound effects (ACE-Step, Stable Audio 3; LICENCES.md beside them), compiled in; played by name through app/src/sfx.rs
 design/             art and content notes: sigils.md (current pieces), runes-v1.md (earlier outline runes), plants.md (plant table), ui/ (screen spec, mockups and reference PNGs; see ui/README.md)
 tools/receiver/     homeserver play-log receiver (stdlib Python + SQLite) and its systemd unit
@@ -42,7 +42,7 @@ build-android.sh    cross-compiles the .so, builds the APK with Gradle, installs
 moves 20
 colors 5            // 3-6, taken from: red orange yellow green blue purple
 hard                // optional: labelled hard on the level start screen
-goal red 12         // one or more goals: a colour and a count...
+goal red 12         // one or more goals: a colour and a count (at most 3 colours)...
 goal clouds         // ...or a blocker: clouds frost ribbons jars stones brambles towers (clear them all)
 goal seeds 3        // ...or star seeds brought down (needs a count)
 grid
@@ -52,7 +52,7 @@ frost               // optional, same size as grid: . none  1 frost  2 deep fros
 #..11.#
 .......
 ```
-Element rules and the level-by-level plan: `design/levels.md`. `core` plays gloom clouds and frost (`core/src/blockers.rs`; `Step` reports their hits); the other blockers load, show in the editor, and act as plain cells in play.
+Element rules and the level-by-level plan: `design/levels.md`. `core` plays gloom clouds, frost and star seeds (`core/src/blockers.rs`; `Step` reports their hits, and `Step.seeds` the seeds collected at the lowest open cell of their column, at most 2 live); the other blockers load, show in the editor, and act as plain cells in play.
 This is plain text, on purpose: it diffs cleanly in git and needs no extra library to read. `parse` rejects bad files and reports the line number.
 
 ## Difficulty

@@ -1,0 +1,137 @@
+//! Satchel items (design/levels.md § Satchel). In-level items are actions next to `swap`: each returns
+//! the cascade's `Step`s and never touches `moves_left`. Pre-level charms turn a dealt gem into a power piece.
+use crate::{Cell, Game, Power, Step};
+
+impl Game {
+    /// Moon pin: clears the piece at `i` (a power piece goes off), or takes one layer of the cloud there.
+    /// None on a hole or a star seed, or once the level is over.
+    pub fn pin(&mut self, i: usize) -> Option<Vec<Step>> {
+        if self.over() || !matches!(self.cells.get(i)?, Cell::Gem(_) | Cell::Special(..) | Cell::Cloud(_)) {
+            return None;
+        }
+        let first = self.wave(vec![i], Vec::new(), false);
+        Some(self.settle(vec![first]))
+    }
+
+    /// Fairy swap: swaps two adjacent pieces even when that makes no match. Combos go off as in `swap`.
+    pub fn fairy_swap(&mut self, a: usize, b: usize) -> Option<Vec<Step>> {
+        let adjacent = a.max(b) - a.min(b) == self.w || (a.max(b) - a.min(b) == 1 && a.min(b) % self.w + 1 < self.w);
+        if self.over() || a.max(b) >= self.cells.len() || !adjacent || !self.cells[a].is_piece() || !self.cells[b].is_piece() {
+            return None;
+        }
+        self.cells.swap(a, b);
+        let first = match self.power_swap(a, b) {
+            Some((seed, shown)) => {
+                let mut step = self.wave(seed, Vec::new(), false);
+                step.fired.splice(0..0, shown);
+                Some(step)
+            }
+            None => self.match_wave(&[b, a]),
+        };
+        Some(self.settle(first.into_iter().collect()))
+    }
+
+    /// Shooting star: clears the whole row of cell `i`, like a Row clearer that is not on the board.
+    pub fn shooting_star(&mut self, i: usize) -> Option<Vec<Step>> {
+        if self.over() || i >= self.cells.len() {
+            return None;
+        }
+        let row = self.area(i, Power::Row);
+        let first = self.wave(row, Vec::new(), false);
+        Some(self.settle(vec![first]))
+    }
+
+    /// Teacup twirl: shuffles every gem and power piece among their cells (seeds and blockers stay),
+    /// retrying for a board with no ready match and a legal move. The first step's `falls` is the shuffle.
+    pub fn twirl(&mut self) -> Option<Vec<Step>> {
+        if self.over() {
+            return None;
+        }
+        let at: Vec<usize> = (0..self.cells.len()).filter(|&i| matches!(self.cells[i], Cell::Gem(_) | Cell::Special(..))).collect();
+        let before = self.cells.clone();
+        let mut order = at.clone();
+        for _ in 0..100 {
+            for k in (1..order.len()).rev() {
+                order.swap(k, self.rng.below(k as u32 + 1) as usize);
+            }
+            for (&to, &from) in at.iter().zip(&order) {
+                self.cells[to] = before[from];
+            }
+            if self.matches().is_empty() && !self.legal_moves().is_empty() {
+                break;
+            }
+        }
+        let falls = at.iter().zip(&order).map(|(&to, &from)| (from, to)).filter(|(f, t)| f != t).collect();
+        let first = Step { falls, after: self.cells.clone(), ..Default::default() };
+        Some(self.settle(vec![first]))
+    }
+
+    /// A pre-level charm: turns a random plain gem into power `p` (a Row asks for a comet, which comes
+    /// out as a Row or Col clearer at random). Returns the cell, or None when no plain gem is left.
+    pub fn charm(&mut self, p: Power) -> Option<usize> {
+        let plain: Vec<usize> = (0..self.cells.len()).filter(|&i| matches!(self.cells[i], Cell::Gem(_))).collect();
+        if plain.is_empty() {
+            return None;
+        }
+        let i = plain[self.rng.below(plain.len() as u32) as usize];
+        let p = if p == Power::Row && self.rng.below(2) == 1 { Power::Col } else { p };
+        let c = self.cells[i].color().unwrap_or(0);
+        self.cells[i] = Cell::Special(if p == Power::Star { 0 } else { c }, p);
+        Some(i)
+    }
+
+    /// The rest of the cascade after an item's first wave, then a dead board re-deals (as in `swap`).
+    fn settle(&mut self, mut steps: Vec<Step>) -> Vec<Step> {
+        while let Some(step) = self.match_wave(&[]) {
+            steps.push(step);
+        }
+        if !self.won() && self.moves_left > 0 && self.legal_moves().is_empty() {
+            self.redeal();
+        }
+        steps
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{parse, Cell, Game, Power};
+
+    fn game() -> Game {
+        let rows = ".......\n".repeat(7);
+        Game::new(&parse(&format!("moves 20\ncolors 5\ngoal red 99\ngoal clouds\ngrid\n{rows}...2...\n")).unwrap(), 3)
+    }
+
+    #[test]
+    fn no_item_costs_a_move() {
+        let mut g = game();
+        assert!(g.pin(0).is_some());
+        assert!(g.fairy_swap(7, 8).is_some());
+        assert!(g.shooting_star(14).is_some());
+        assert!(!g.twirl().unwrap()[0].falls.is_empty());
+        assert!(g.charm(Power::Bomb).is_some());
+        assert_eq!(g.moves_left, 20);
+    }
+
+    #[test]
+    fn the_moon_pin_takes_one_cloud_layer() {
+        let mut g = game();
+        let at = g.cells.iter().position(|c| *c == Cell::Cloud(2)).unwrap();
+        let steps = g.pin(at).unwrap();
+        assert_eq!(steps[0].clouds, vec![(at, 1)]);
+        assert_eq!((g.cells[at], g.blockers_left()), (Cell::Cloud(1), 1));
+        g.pin(at).unwrap();
+        assert!(g.cells[at].is_piece() && g.blockers_left() == 0);
+    }
+
+    #[test]
+    fn a_fairy_swap_needs_no_match_and_charms_land_on_plain_gems() {
+        let mut g = game();
+        let (a, b) = (0..48).map(|i| (i, i + 1)).find(|&(a, b)| a % 7 < 6 && !g.legal_moves().contains(&(a, b)) && g.cells[a] != g.cells[b]).unwrap();
+        let (ca, cb) = (g.cells[a], g.cells[b]);
+        assert!(g.swap(a, b).is_none());
+        assert!(g.fairy_swap(a, b).unwrap().is_empty());
+        assert_eq!((g.cells[a], g.cells[b]), (cb, ca));
+        let i = g.charm(Power::Star).unwrap();
+        assert_eq!(g.cells[i], Cell::Special(0, Power::Star));
+    }
+}

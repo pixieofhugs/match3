@@ -15,7 +15,7 @@ impl Store {
     /// Loads the save, or starts a fresh one (empty bank; Create pays the gift) when there is none.
     /// SIGILS_BANK=n (desktop testing) starts with exactly n moves (no gift) and never touches the file.
     pub fn open() -> (Store, Save) {
-        if let Some(n) = std::env::var("SIGILS_BANK").ok().and_then(|s| s.parse().ok()) {
+        if let Some(n) = test_bank() {
             let mut save = Save::new();
             (save.bank.moves, save.gifted) = (n, true);
             return (Store { path: None, paused: false.into() }, save);
@@ -82,9 +82,27 @@ fn load(path: &Path) -> Option<Save> {
     }
 }
 
+/// The bank a SIGILS_BANK test run starts with. Some = memory-only, so the real save is never touched;
+/// every debug write to the save must check this, not just that SIGILS_BANK is set.
+pub fn test_bank() -> Option<u32> {
+    parse_bank(std::env::var("SIGILS_BANK").ok().as_deref())
+}
+
+fn parse_bank(v: Option<&str>) -> Option<u32> {
+    v?.parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_numeric_sigils_bank_is_a_test_run() {
+        assert_eq!(parse_bank(Some("50")), Some(50));
+        assert_eq!(parse_bank(Some("yes")), None);
+        assert_eq!(parse_bank(Some("")), None);
+        assert_eq!(parse_bank(None), None);
+    }
 
     #[test]
     fn missing_file_starts_fresh_but_unreadable_file_goes_memory_only() {

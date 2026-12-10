@@ -220,6 +220,24 @@ grid
     }
 
     #[test]
+    fn a_seed_above_a_hole_is_collected_there() {
+        // column 3 ends in a hole, so the seed one cell above it sits on the lowest open cell
+        let mut g = board(&format!("goal seeds 1\ngrid\n{}...#...\n", ROWS.repeat(6)), &[(38, S)]);
+        g.seeds_dropped = 1;
+        let s = g.match_wave(&[]).unwrap();
+        assert_eq!((s.seeds, g.seeds_collected, g.cells[45]), (vec![38], 1, Cell::Hole));
+    }
+
+    #[test]
+    fn a_re_deal_keeps_the_seeds_in_place() {
+        let mut g = board(&format!("goal seeds 2\ngrid\n{}", ROWS.repeat(7)), &[(3, S), (24, S)]);
+        g.redeal();
+        let seeds: Vec<usize> = (0..49).filter(|&i| g.cells[i] == S).collect();
+        assert_eq!(seeds, vec![3, 24]);
+        assert!(g.cells.iter().all(|c| c.is_piece()));
+    }
+
+    #[test]
     fn seeds_are_never_blasted() {
         // a Row clearer matched on row 3 sweeps past the seed at (6,3)
         let mut g = board(&format!("goal seeds 1

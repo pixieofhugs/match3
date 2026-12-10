@@ -89,6 +89,9 @@ pub fn parse(text: &str) -> Result<Level, String> {
     if goals.is_empty() && blocker_goals.is_empty() {
         return Err("need at least one `goal`".into());
     }
+    if goals.len() > 3 {
+        return Err("at most 3 colour goals: the HUD panel fits 3 vials".into());
+    }
     if let Some(&(c, _)) = goals.iter().find(|&&(c, n)| c >= colors || n == 0) {
         return Err(format!("goal '{}' must be one of the first {colors} colors with count > 0", COLOR_NAMES[c as usize]));
     }

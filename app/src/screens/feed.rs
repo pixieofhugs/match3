@@ -1,33 +1,54 @@
 //! "Feed": a bottom sheet over Bumbleina with harvested food and her energy pearls. Tap a food, then Feed: each food
 //! lights one pearl, and a full meter brings a surprise seed and starts again. The sheet stays open to feed more.
+//! Her wish (#14) shows under her note; picking the food she wished for turns Feed into Give, which grants it.
 use super::*;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
 use coven_meta::energy::{Fed, FULL};
 use coven_meta::garden::{Bud, Species};
+use coven_meta::copy::Bumbleina;
+use coven_meta::journal::Lines;
+use coven_meta::want::WANT_MOVES;
 use coven_meta::Save;
 
-/// `pick` is (the food card chosen, the last gift), kept by the caller.
-pub fn draw(pick: &mut (usize, Option<Species>), save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
+/// What the last tap on Feed got back.
+#[derive(Clone, Copy)]
+pub enum Said {
+    Gift(Species),
+    Wish(Species),
+}
+
+/// `pick` is (the food card chosen, what the last give got back), kept by the caller.
+#[allow(clippy::too_many_arguments)]
+pub fn draw(pick: &mut (usize, Option<Said>), save: &mut Save, store: &Store, me: &Bumbleina, lines: &Lines, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     // shortcut: only the first six kinds of food get a card; add paging when players hold more kinds than that.
-    let mut pantry = save.garden.pantry();
-    pantry.truncate(6);
+    let pantry = shown(save.garden.pantry(), save.want);
     pick.0 = pick.0.min(pantry.len().saturating_sub(1));
     let chosen = pantry.get(pick.0).map(|p| p.0);
 
     arch(jw, k.r(110.0, 50.0, 170.0, 320.0), m);
-    bee.draw(k.p(195.0, 480.0), 390.0 * m, now, false);
+    bee.draw(k.p(195.0, 466.0), 320.0 * m, now, false); // her open arms fit inside the 170-wide arch (#57)
     moon(k.p(195.0, 46.0), 17.0 * m);
-    let (a, b) = match (pick.1, chosen) {
-        (Some(s), _) => ("a gift for you!".to_string(), format!("a {} {} seed", s.rarity().name(), s.name())),
-        (None, Some(s)) => ("ooh, is that".to_string(), format!("{}?", s.name())),
-        (None, None) => ("nothing to eat".to_string(), "yet. let's grow!".to_string()),
+    let wished = chosen.is_some() && chosen == save.want;
+    let said = match (pick.1, chosen) {
+        (Some(Said::Gift(s)), _) => vec!["a gift for you!".to_string(), format!("a {} {} seed", s.rarity().name(), s.name())],
+        (Some(Said::Wish(s)), _) => {
+            let mut l = super::journal::wrap(SCRIPT, &me.fill(&lines.granted(s)), 16.0 * m, 102.0 * m);
+            l.push(format!("+{WANT_MOVES} moves"));
+            l
+        }
+        (None, Some(s)) if wished => vec!["my wish! is that".to_string(), format!("{}?", s.name())],
+        (None, Some(s)) => vec!["ooh, is that".to_string(), format!("{}?", s.name())],
+        (None, None) => vec!["nothing to eat".to_string(), "yet. let's grow!".to_string()],
     };
-    note(&k, k.r(14.0, 70.0, 124.0, 62.0), -3.0, &[(SCRIPT, &a, 16.0, BLUSH, 28.0), (SCRIPT, &b, 16.0, BLUSH, 50.0)]);
+    let words: Vec<_> = said.iter().enumerate().map(|(i, l)| (SCRIPT, l.as_str(), 16.0, BLUSH, 28.0 + 22.0 * i as f32)).collect();
+    let h = 18.0 + 22.0 * said.len() as f32;
+    note(&k, k.r(14.0, 70.0, 124.0, h), -3.0, &words);
+    super::wish_note(&k, 70.0 + h + 16.0, 112.0, &super::wish(me, lines, save));
     twinkle(jw, k.p(312.0, 102.0), 24.0 * m, now, 0.0);
 
     sheet(&k, 324.0);
@@ -79,20 +100,22 @@ pub fn draw(pick: &mut (usize, Option<Species>), save: &mut Save, store: &Store,
     text_in(BODY, "collection", x(195.0), y(ly + 16.0), 13.0 * m, LBL);
 
     let feed = k.r(18.0, 766.0, 354.0, 56.0);
-    let label = chosen.map_or("Feed".to_string(), |s| format!("Feed {}", s.name()));
+    let label = match chosen {
+        Some(s) if wished => format!("Give {} \u{b7} +{WANT_MOVES} moves", s.name()),
+        Some(s) => format!("Feed {}", s.name()),
+        None => "Feed".to_string(),
+    };
     pill_button(feed, &label, true, m, now);
     match chosen {
         Some(s) if tapped(feed) => {
-            pick.1 = match save.feed(s) {
-                Fed::Gift(seed) => {
-                    sfx::play("starter-gift");
-                    Some(seed)
-                }
-                _ => {
-                    sfx::play("ui-tap");
-                    None
-                }
+            pick.1 = if wished {
+                save.grant(s).map(|_| Said::Wish(s))
+            } else if let Fed::Gift(seed) = save.feed(s) {
+                Some(Said::Gift(seed))
+            } else {
+                None
             };
+            sfx::play(if pick.1.is_some() { "starter-gift" } else { "ui-tap" });
             store.write(save);
         }
         Some(_) => {}
@@ -102,4 +125,28 @@ pub fn draw(pick: &mut (usize, Option<Species>), save: &mut Save, store: &Store,
         pick.1 = None;
         Event::Back
     })
+}
+
+/// The pantry cards to show: the wished-for food first, then the rest in order, at most six.
+fn shown(mut pantry: Vec<(Species, usize)>, want: Option<Species>) -> Vec<(Species, usize)> {
+    if let Some(at) = pantry.iter().position(|p| Some(p.0) == want) {
+        let w = pantry.remove(at);
+        pantry.insert(0, w);
+    }
+    pantry.truncate(6);
+    pantry
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wished_food_is_shown_even_as_the_eighth_kind() {
+        let p: Vec<_> = Species::ALL.into_iter().take(8).map(|s| (s, 1)).collect();
+        let want = p[7].0;
+        let out = shown(p, Some(want));
+        assert_eq!(out.len(), 6);
+        assert_eq!(out[0].0, want);
+    }
 }

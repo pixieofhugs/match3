@@ -5,10 +5,8 @@ import javax.microedition.khronos.opengles.GL10;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlarmManager;
 import android.app.AppOpsManager;
 import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
 import android.net.Uri;
@@ -408,17 +406,11 @@ public class MainActivity extends Activity {
             prefs.edit().putBoolean("askedNotify", true).apply();
             runOnUiThread(() -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1));
         }
-        AlarmManager am = getSystemService(AlarmManager.class);
-        // if exact alarms are ever revoked, ring late rather than crash
-        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, bellIntent(which));
-        } else {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, bellIntent(which));
-        }
+        BellReceiver.arm(this, atMillis, which);
     }
 
     public void cancelBell(int which) {
-        getSystemService(AlarmManager.class).cancel(bellIntent(which));
+        BellReceiver.disarm(this, which);
     }
 
     private boolean buzzLogged;
@@ -505,11 +497,6 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return pkg;
         }
-    }
-
-    private PendingIntent bellIntent(int which) {
-        return PendingIntent.getBroadcast(this, which, new Intent(this, BellReceiver.class).putExtra("brk", which == 1),
-            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     public void setClipboardText(String text) {
