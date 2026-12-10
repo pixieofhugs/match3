@@ -149,11 +149,19 @@ pub struct Garden {
     pub blooms: Vec<crate::bloom::Bloom>,
     /// Plant blooms since the last shimmer, for the hidden pity. Never shown.
     pub since_shimmer: u32,
+    /// Harvested food waiting to be fed, in the order it was harvested (#11).
+    pub food: Vec<Species>,
+    /// Shimmers kept as garden decorations (#11).
+    pub decorations: Vec<Species>,
+    /// Harvested crystals. What they do is not decided yet.
+    pub crystals: Vec<Crystal>,
+    /// Bumbleina's energy, 0 to `energy::FULL - 1`. Never drains (#11).
+    pub energy: u32,
 }
 
 impl Default for Garden {
     fn default() -> Garden {
-        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0 }
+        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0 }
     }
 }
 
@@ -163,6 +171,13 @@ pub(crate) fn mix(roll: u64) -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^ (z >> 31)
+}
+
+/// A weighted draw from `pool` (species, weight). None if the pool is empty or weighs nothing.
+pub(crate) fn pick(roll: u64, pool: &[(Species, u64)]) -> Option<Species> {
+    let total = pool.iter().map(|p| p.1).sum::<u64>();
+    let mut r = mix(roll) % total.max(1);
+    pool.iter().find(|p| r < p.1 || { r -= p.1; false }).map(|p| p.0)
 }
 
 fn most(cleared: [u32; 6]) -> usize {
@@ -178,8 +193,7 @@ impl Garden {
             .filter(|&s| crate::xp::seed_open(s, level))
             .map(|s| (s, if self.herbarium.contains(&s) { 1 } else { NEW_WEIGHT }))
             .collect();
-        let mut r = mix(roll) % pool.iter().map(|p| p.1).sum::<u64>();
-        let seed = pool.iter().find(|p| r < p.1 || { r -= p.1; false }).map_or(Species::Kale, |p| p.0);
+        let seed = pick(roll, &pool).unwrap_or(Species::Kale);
         self.seeds.push(seed);
         let total: u32 = cleared.iter().sum();
         let mut pay = [0; 6];

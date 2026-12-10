@@ -22,6 +22,11 @@ fn type_in(on: bool) {
     macroquad::miniquad::window::show_keyboard(on);
 }
 
+/// Stops typing (hides the soft keyboard), for any way out of the Journal.
+pub fn stop_typing() {
+    type_in(false);
+}
+
 /// `s` broken into lines no wider than `w`, at spaces (a word too long for a line is cut where it overflows).
 pub fn wrap(face: usize, s: &str, size: f32, w: f32) -> Vec<String> {
     let mut lines = vec![String::new()];
@@ -140,7 +145,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     text_in(DECO, "earlier pages", cx, top + 5.0 * m, 14.0 * m, LBL);
     draw_line(x(16.0), top, cx - lw / 2.0 - 10.0 * m, top, 1.0 * m, fade(SV, 0.5));
     draw_line(cx + lw / 2.0 + 10.0 * m, top, x(374.0), top, 1.0 * m, fade(SV, 0.5));
-    let earlier: Vec<_> = save.journal.iter().rev().filter(|p| p.day < day).collect();
+    let earlier: Vec<_> = save.journal.iter().rev().filter(|p| p.day != day).collect();
     if earlier.is_empty() {
         text_in(BODY, "no pages yet", cx, y(440.0 + dy), 13.0 * m, fade(LBL, 0.7));
         return ev;

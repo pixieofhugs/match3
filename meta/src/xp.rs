@@ -45,8 +45,10 @@ pub const UNLOCKS: [Unlock; 9] = [
 #[serde(default)]
 pub struct Progress {
     pub xp: u32,
-    /// Levels won, ever: each pushes the invaders back a step.
+    /// Levels won, ever, replays included.
     pub wins: u32,
+    /// The furthest level won (1-based): the kingdom's progress, and where play resumes on launch.
+    pub reached: u32,
 }
 
 /// Total XP needed to reach `level`.
@@ -58,6 +60,19 @@ impl Progress {
     /// The player level, from 1.
     pub fn level(&self) -> u32 {
         (1..).find(|&n| xp_for(n + 1) > self.xp).unwrap_or(1)
+    }
+    /// Records a win of the level at index `idx`.
+    pub fn won(&mut self, idx: usize) {
+        self.wins += 1;
+        self.reached = self.reached.max(idx as u32 + 1);
+    }
+    /// The level index to start on, of `n`: the one after the furthest won, wrapping after the last.
+    pub fn start(&self, n: usize) -> usize {
+        self.reached as usize % n.max(1)
+    }
+    /// The kingdom as (levels reached, levels there are), never past the end.
+    pub fn kingdom(&self, n: usize) -> (u32, usize) {
+        (self.reached.min(n as u32), n)
     }
 }
 
@@ -117,7 +132,7 @@ mod tests {
 
     #[test]
     fn the_curve_starts_at_level_one() {
-        let at = |xp| Progress { xp, wins: 0 }.level();
+        let at = |xp| Progress { xp, ..Default::default() }.level();
         assert_eq!([at(0), at(74), at(75), at(224), at(225), at(450), at(3375)], [1, 1, 2, 2, 3, 4, 10]);
     }
 
@@ -204,6 +219,39 @@ mod tests {
         let mut s = Save::new();
         grant_xp(&mut s, 500);
         s.progress.wins = 3;
-        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3 });
+        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3, reached: 0 });
+    }
+
+    #[test]
+    fn the_kingdom_counts_the_furthest_level_won_not_replays() {
+        let mut p = Progress::default();
+        assert_eq!((p.start(100), p.kingdom(100)), (0, (0, 100)));
+        p.won(4);
+        p.won(0); // a replay of level 1 after a relaunch
+        assert_eq!((p.wins, p.reached, p.start(100), p.kingdom(100)), (2, 5, 5, (5, 100)));
+        p.won(99);
+        assert_eq!((p.start(100), p.kingdom(100)), (0, (100, 100)), "wraps after the last level");
+        assert_eq!(p.kingdom(80), (80, 80), "capped if levels are removed");
+    }
+
+    #[test]
+    fn old_saves_with_crystals_or_purple_mana_keep_violet() {
+        use crate::garden::{Bud, Crystal, PURPLE};
+        let mut s = Save::new();
+        s.garden.pots[1] = Some(Bud::Crystal(Crystal::Opal));
+        let old = |s: &Save| {
+            let mut v: serde_json::Value = serde_json::from_str(&s.to_json()).unwrap();
+            v.as_object_mut().unwrap().remove("progress");
+            Save::from_json(&v.to_string()).unwrap()
+        };
+        assert_eq!(old(&s).progress.xp, xp_for(2));
+        assert!(colour_open(PURPLE, old(&s).progress.level()));
+        let mut s = Save::new();
+        s.garden.mana[PURPLE as usize] = 1;
+        assert_eq!(old(&s).progress.xp, xp_for(2));
+        assert_eq!(old(&Save::new()).progress.xp, 0, "nothing purple: level 1");
+        // a save that has progress keeps it, even at 0 XP
+        s.progress = Progress::default();
+        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress.xp, 0);
     }
 }

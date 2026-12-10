@@ -3,6 +3,7 @@
 pub mod bloom;
 pub mod bonus;
 pub mod copy;
+pub mod energy;
 
 use serde::{Deserialize, Serialize};
 
@@ -134,9 +135,15 @@ impl Save {
     }
     /// Rejects bad JSON and any version this build doesn't know, rather than guessing at it.
     pub fn from_json(s: &str) -> Result<Save, String> {
-        let save: Save = serde_json::from_str(s).map_err(|e| e.to_string())?;
+        let v: serde_json::Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
+        let mut save = Save::deserialize(&v).map_err(|e| e.to_string())?;
         if save.version != SAVE_VERSION {
             return Err(format!("save version {} (this build reads {SAVE_VERSION})", save.version));
+        }
+        // files from before XP could already pour violet: keep that open
+        let g = &save.garden;
+        if v.get("progress").is_none() && (g.mana[garden::PURPLE as usize] > 0 || g.pots.iter().any(|p| matches!(p, Some(garden::Bud::Crystal(_))))) {
+            save.progress.xp = save.progress.xp.max(xp::xp_for(2));
         }
         Ok(save)
     }

@@ -152,7 +152,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main, OpenPot, _) => (PotSheet, vec![]),
         // the won board is done with, so planting moves on to the next level
         (Win, OpenPot, _) => (PotSheet, vec![Effect::NewLevel]),
-        (Main, OpenFeed, _) => (Feed, vec![]),
+        (Main | Bloom, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
         (Main, OpenPotBloom(_), _) => (Bloom, vec![]),
@@ -469,6 +469,8 @@ mod tests {
             assert_eq!(next(to, Back, false), (Main, vec![]));
         }
         assert_eq!(next(Bloom, Back, false), (Main, vec![]));
+        // harvest goes on to feed her
+        assert_eq!(next(Bloom, OpenFeed, false), (Feed, vec![]));
         assert_eq!(next(Reunion, Garden, false), (Main, vec![]));
     }
 
