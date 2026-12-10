@@ -1,5 +1,5 @@
 // 59: stones beside jars · medium
-moves 30
+moves 32
 colors 4
 goal stones
 goal jars

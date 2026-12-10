@@ -1,5 +1,5 @@
-// 82: a frosted heart with stones · medium
-moves 14
+// 82: a frosted heart with a stone · medium
+moves 37
 colors 5
 goal frost
 goal stones
@@ -9,7 +9,7 @@ grid
 ##.###.##
 #...#...#
 .........
-..x...x..
+....x....
 ..&&&&&..
 #.......#
 ##.....##

@@ -1,5 +1,5 @@
 // 88: hard: three tough blockers together
-moves 32
+moves 37
 colors 5
 hard
 goal towers

@@ -556,8 +556,6 @@ mod tests {
             assert_eq!(*name, format!("{:04}.txt", k + 1), "the app stops loading at the first missing number");
             let l = lvl(name);
             assert_eq!(parse(&l.to_text()).unwrap(), l, "{name}");
-            // shortcut: unbuilt blockers aren't played yet, so a level with their goals keeps a colour goal to stay winnable; drop as each is built.
-            assert!(!l.goals.is_empty() || l.blocker_goals.iter().all(|g| blockers::PLAYED.contains(&g.0)), "{name} needs a colour goal");
         }
     }
 

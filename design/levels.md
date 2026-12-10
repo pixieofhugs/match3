@@ -4,7 +4,7 @@
 > Art and asset list for these elements: `design/level-art.md`. File format: `ARCHITECTURE.md` § Level format.
 
 ## Status today
-`core` plays holes, colours, power pieces, gloom clouds, frost, star seeds, hex ribbons and mana jars. The other blockers load and show in the editor (drawn by app/src/blockers.rs), but in play they act as plain cells and their goals are skipped, so **every level with one of their goals also has a colour goal**, which keeps it winnable (a test enforces it). Once a blocker is built, its levels get harder: retune moves with the bot then.
+`core` plays holes, colours, power pieces and every blocker: gloom clouds, frost, star seeds, hex ribbons, mana jars, hex stones, hex brambles and invader towers. Their levels are retuned with the bot. The one-move bot never builds a power piece on purpose, and only a blast breaks a stone, so it under-reads stone levels; those cap at 40 moves (#67).
 
 ## Rules the plan follows (research)
 1. **Order and curve first.** Decide the order elements arrive in and the difficulty curve before building levels (Playrix, [WN 2019](https://gameworldobserver.com/2019/09/27/playrix-levels-elements-match-3)).

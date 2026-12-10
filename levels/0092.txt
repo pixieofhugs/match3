@@ -1,5 +1,5 @@
 // 92: jars at the waist, a tower below · medium
-moves 21
+moves 24
 colors 4
 goal jars
 goal towers

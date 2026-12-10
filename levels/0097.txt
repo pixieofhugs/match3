@@ -1,5 +1,5 @@
 // 97: hard: a tower at the heart of the diamond
-moves 31
+moves 34
 colors 5
 hard
 goal towers
