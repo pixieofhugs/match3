@@ -110,9 +110,9 @@
 ## UI, everywhere (v1)
 | Sound | When |
 |---|---|
-| tap ×2 | any button |
-| back / close | leaving a screen or popup |
-| popup open / close | sheets and popups |
+| tap | any button. **Picked by ear 2026-12-10 (#250):** one click (first click of the old double, down 2 semitones); skipped when back, popup open or popup close plays for the same press |
+| back / close | leaving a screen or popup. **Picked 2026-12-10:** that click over the old whoosh, lowpass 5 kHz, whoosh 12 dB under; ui-back and popup-close |
+| popup open / close | sheets and popups. **Picked 2026-12-10:** same recipe as back; Stable Audio 3 derived, licence unchanged; made by tools/music/click_family.py |
 | toggle on / off | settings switches |
 | tab switch | segmented control |
 | XP gain / level up | player XP ring fills / new level |

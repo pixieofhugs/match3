@@ -244,6 +244,8 @@ thread_local! {
     static FONTS: std::cell::RefCell<Vec<Font>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The current screen transition (#90): how backdrops fade, and whether taps are held.
     static SHOWN: std::cell::Cell<(screen::Shown, bool)> = const { std::cell::Cell::new((screen::SETTLED, false)) };
+    /// A button's tick waits for the end of the frame, so a bigger sound for the same press can replace it (#250).
+    static TICK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 /// A press that counts as a tap: none while a screen is coming in or going out, or on Bumbleina's bubble.
 fn pressed() -> bool {
@@ -959,7 +961,7 @@ fn fade(c: Color, a: f32) -> Color {
 fn tapped(r: Rect) -> bool {
     let hit = pressed() && r.contains(pointer());
     if hit {
-        sfx::play("ui-tap");
+        TICK.set(true);
     }
     hit
 }
@@ -2674,6 +2676,9 @@ async fn main() {
             let sound = event_sound(&ev);
             let (to, effects) = screen::route(mode, ev, desktop, locked, roll_due);
             if screen::moves(mode, to, card, &effects) {
+                if matches!(sound, Some("ui-back" | "popup-open" | "popup-close")) {
+                    TICK.set(false); // one click, never a double
+                }
                 sound.into_iter().for_each(sfx::play);
             }
             (to, effects)
@@ -2753,6 +2758,9 @@ async fn main() {
             playing.inspect(|&p| audio::stop_sound(&music[p]));
             want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: 0.6 }));
             playing = want;
+        }
+        if TICK.replace(false) {
+            sfx::play("ui-tap");
         }
         shot();
         next_frame().await;
