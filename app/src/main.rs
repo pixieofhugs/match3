@@ -2098,7 +2098,7 @@ async fn main() {
         let route = |ev| {
             let sound = event_sound(&ev);
             let (to, effects) = screen::route(mode, ev, desktop, locked, roll_due);
-            if routed(mode, to, &effects) {
+            if routed(mode, to, card, &effects) {
                 sound.into_iter().for_each(sfx::play);
             }
             (to, effects)
@@ -2186,9 +2186,9 @@ fn fire_names(fired: &[(usize, Power)]) -> Vec<&'static str> {
     }
 }
 
-/// Whether `route` did anything: a locked Play tap goes nowhere and stays silent.
-fn routed(from: Screen, to: Screen, effects: &[Effect]) -> bool {
-    to != from || !effects.is_empty()
+/// Whether `route` did anything once a due card is applied, as `Flow::step` decides: a locked Play tap stays silent.
+fn routed(from: Screen, to: Screen, due: Option<Screen>, effects: &[Effect]) -> bool {
+    screen::card(to, due) != from || !effects.is_empty()
 }
 
 /// Sounds for taps and board moments that lead somewhere; plain buttons already tick in `tapped`.
@@ -2245,8 +2245,10 @@ mod tests {
     #[test]
     fn locked_play_is_silent_and_combos_name_one_clip() {
         let locked = screen::route(Screen::Main, Event::OpenLevel, true, true, false);
-        assert!(!routed(Screen::Main, locked.0, &locked.1));
-        assert!(routed(Screen::Main, Screen::Main, &[Effect::NewLevel]));
+        assert!(!routed(Screen::Main, locked.0, None, &locked.1));
+        assert!(routed(Screen::Main, Screen::Main, None, &[Effect::NewLevel]));
+        // a due BreakOver turns "one more level" back into BreakOver: no move, so no sound
+        assert!(!routed(Screen::BreakOver, Screen::LevelStart, Some(Screen::BreakOver), &[]));
         assert_eq!(fire_names(&[(0, Power::Bomb), (1, Power::Bomb)]), ["combo-bomb-bomb"]);
         assert_eq!(fire_names(&[(0, Power::Star)]), ["star-fires"]);
     }
