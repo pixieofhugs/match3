@@ -12,6 +12,7 @@ from PIL import Image, ImageFilter
 BOXES = {"l": (262, 180, 392, 306), "r": (452, 180, 600, 306)}
 CLOSE = 9  # widest highlight gap inside a curl below the chin
 FACE = (350, 150, 498, 262)  # eyes, cheeks and mouth never count as hair
+FEATHER = 10  # rows the curl fades in below FACE, so its chin-line edge is not a hard step
 
 def hair_mask(rgba):
     rgb = rgba[..., :3].astype(np.float32) / 255
@@ -21,9 +22,8 @@ def hair_mask(rgba):
     purple = (b - g > 0.08) & (b > r * 0.9) & (sat > 0.18)  # lavender to navy; skin leans red, shirt shadows are grey
     dark_line = (mx < 0.35) & (b >= r * 0.8)  # line art inside the curls, not brown outlines
     # below the chin the clothes have purples and dark lines too: there hair is the bluer violet (the prince
-    # collar is redder) and lines count only where they outline hair
+    # collar is redder); dark lines there are dropped below
     purple[262:] &= ((g > r * 0.7) & (b - g > 0.16) & (mx > 0.45))[262:]  # navy collar is darker than any hair here
-    near_purple = np.asarray(Image.fromarray(purple.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(3))) > 0
     dark_line[262:] = False  # dark lines down there are collar, strap and shoulder outlines; hair edges are purple
     # below the chin teal (overall straps) is never hair; grow it so its dark outline goes too
     teal = (g > b * 0.9) & (g > r + 0.06) & (mx > 0.1)
@@ -63,13 +63,15 @@ def hanging(m):
         seed = grown
 
 def in_boxes(shape):
-    """1 inside the curl boxes and outside the face. Hard edges here are invisible: the curl layer covers
-    them with the exact original pixels, and the game pins those edges still."""
+    """1 inside the curl boxes and outside the face, fading in over FEATHER rows below it. Other hard edges here
+    are invisible: the curl layer covers them with the exact original pixels, and the game pins those edges still."""
     keep = np.zeros(shape, np.float32)
     for bx0, by0, bx1, by1 in BOXES.values():
         keep[by0:by1, bx0:bx1] = 1
     x0, y0, x1, y1 = FACE
     keep[y0:y1, x0:x1] = 0
+    for k in range(FEATHER):  # alpha ramp, not a step, along the bottom of the face notch
+        keep[y1 + k, x0:x1] *= (k + 1) / (FEATHER + 1)
     return keep
 
 def fill(rgba, hole, known):
@@ -128,6 +130,7 @@ def main(folder, debug=None):
         inset = np.asarray(Image.fromarray((in_boxes(m.shape) * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(9))) / 255
         # the hole is only what the curl layer holds; it never reaches into collar or shirt the curl doesn't cover
         hole = np.minimum((m > 0.05) * inset, m * m)  # error m²(1-m) stays under 15%
+        hole[FACE[3]:FACE[3] + FEATHER, FACE[0]:FACE[2]] = 0  # the feathered rows keep the body's own hair beneath
         out = fill(rgba, hole, (m <= 0.05).astype(np.float32))
         out[..., 3] = (out[..., 3] * (1 - hole * (alpha < 250))).astype(np.uint8)  # empty behind the curl's edge
         Image.fromarray(out).save(body, optimize=True)
