@@ -49,7 +49,7 @@ pub fn main(me: &Bumbleina, figure: Rect) {
             let n = next_line(&mut s.bag, POKES.len(), s.last.map(|l| l.0), |k| rand::gen_range(0, k));
             s.last = Some((n, now));
             bumbleina::poke(now);
-            sfx::play("popup-open"); // soft; the planned "tap reaction" clips (design/sfx.md) aren't bundled yet
+            sfx::play("tap-reaction");
             speak(&me.fill(POKES[n]), Mock::new().p(330.0, 350.0)); // the bubble sits right of her mirror (mock SpeechBubbleB)
         });
     }

@@ -27,7 +27,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     let y = |v: f32| k.p(0.0, v).y;
     let g = &save.garden;
     let at = g.blooms.iter().position(|b| !b.seen).or_else(|| g.blooms.iter().position(|b| b.pot == pick.0));
-    let Some((at, b, bud)) = at.and_then(|i| Some((i, g.blooms[i], g.pots[g.blooms[i].pot]?))) else { return empty(jw) };
+    let Some((at, b, bud)) = at.and_then(|i| Some((i, g.blooms[i], g.pots[g.blooms[i].pot]?))) else { return empty(&save.garden, jw) };
     let species = match bud {
         Bud::Plant(s) => Some(s),
         Bud::Crystal(_) => None,
@@ -138,22 +138,36 @@ fn packet(jw: &Jewels, c: Vec2, s: f32, gem: u8, now: f32) {
     outline(&rrect_points(body, 10.0 * s), 2.0 * s, SV);
 }
 
-/// No bloom to show: an empty cup.
-fn empty(jw: &Jewels) -> Option<Event> {
+/// No bloom to show: an empty cup. Says why, and offers the way forward (#258).
+fn empty(g: &coven_meta::garden::Garden, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
+    let (can_plant, why) = match (g.free_pot().is_some(), g.seeds.is_empty()) {
+        (false, _) => (false, "every cup is growing \u{b7} buds bloom after a focus"),
+        (true, true) => (false, "your cups are empty \u{b7} win a level to find seeds"),
+        (true, false) => (true, "your cups are empty: plant a seed to grow one"),
+    };
     rays(k.p(195.0, 330.0), 40.0 * m, 320.0 * m, now);
     ribbon(k.r(60.0, 56.0, 270.0, 40.0), "Bloom", 15.0 * m, m);
     heading("nothing yet", vec2(cx, y(146.0)), 32.0 * m, 0.5);
-    text_in(BODY, "buds bloom when a focus session ends", cx, y(185.0), 13.0 * m, LBL);
+    text_fit(BODY, why, k.r(40.0, 166.0, 310.0, 34.0), 13.0 * m, m, LBL);
     let c = k.p(195.0, 330.0);
     sv(k.r(79.0, 214.0, 232.0, 232.0), 116.0 * m, m);
     jw.glow(c - vec2(0.0, 23.0 * m), 160.0 * m, Color::new(0.79, 0.72, 1.0, 0.3));
     text_in(BODY, "an empty cup", c.x, c.y + 5.0 * m, 13.0 * m, fade(LBL, 0.7));
     twinkle(jw, k.p(88.0, 250.0), 30.0 * m, now, 0.0);
     twinkle(jw, k.p(293.0, 409.0), 22.0 * m, now, 0.9);
-    text_in(BODY, "leave it in the cup", cx, y(799.0), 16.0 * m, BLUSH);
+    let plant = k.r(24.0, 638.0, 342.0, 56.0);
+    pill_button(plant, "Plant a seed", true, m, now);
+    if !can_plant {
+        dim(plant, m);
+        blocked(plant, if g.seeds.is_empty() { "win a level to find seeds \u{2728}" } else { "every cup is growing \u{2728}" });
+    }
+    text_in(BODY, "back to the garden", cx, y(799.0), 16.0 * m, BLUSH);
+    if can_plant && tapped(plant) {
+        return Some(Event::OpenPot);
+    }
     tapped(k.r(100.0, 770.0, 190.0, 44.0)).then_some(Event::Back)
 }

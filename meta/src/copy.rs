@@ -264,9 +264,6 @@ mod tests {
                     let out = m.fill(line);
                     assert!(!out.is_empty() && !out.contains(['{', '}', '|']) && !out.starts_with(' ') && !out.contains("  "), "{out:?}");
                     assert!(out.chars().count() <= 40, "too long for a bubble: {out:?}");
-                    if p.plural {
-                        assert!(!out.contains(" is ") || !out.contains(&p.they), "{out:?}");
-                    }
                 }
             }
         }

@@ -244,6 +244,8 @@ thread_local! {
     static FONTS: std::cell::RefCell<Vec<Font>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The current screen transition (#90): how backdrops fade, and whether taps are held.
     static SHOWN: std::cell::Cell<(screen::Shown, bool)> = const { std::cell::Cell::new((screen::SETTLED, false)) };
+    /// A button's tick waits for the end of the frame, so a bigger sound for the same press can replace it (#250).
+    static TICK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 /// A press that counts as a tap: none while a screen is coming in or going out, or on Bumbleina's bubble.
 fn pressed() -> bool {
@@ -526,6 +528,7 @@ fn draw_fx(pl: &Play, b: &Board, jw: &Jewels) {
 }
 
 fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
+    dead_hook(pl);
     let dt = get_frame_time();
     let now = get_time() as f32;
     pl.fx.retain(|&(fx, _, t0)| now - t0 < fx.secs());
@@ -560,6 +563,13 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
                     if blast { platform::vibrate(60, 255) } else { platform::vibrate(12, 80) }
                 }
             }
+        }
+        // a dead board reshuffles: twirl's swirl, a word from Bumbleina and the sound, once as the shuffle begins
+        if matches!(phase, Phase::Fall(s) if s.reshuffled) && pl.t == 0.0 {
+            let (width, mid) = (b.cs * b.w as f32, b.o + vec2(b.cs * b.w as f32, b.cs * pl.game.h as f32) / 2.0);
+            pl.fx.push((effects::Fx::Twirl { board: Rect::new(b.o.x, b.o.y, width, b.cs * pl.game.h as f32) }, 0, get_time() as f32));
+            screens::speak("reshuffle!", mid);
+            sfx::play("reshuffle");
         }
         pl.t += dt;
         if pl.t >= phase.secs() {
@@ -959,7 +969,7 @@ fn fade(c: Color, a: f32) -> Color {
 fn tapped(r: Rect) -> bool {
     let hit = pressed() && r.contains(pointer());
     if hit {
-        sfx::play("ui-tap");
+        TICK.set(true);
     }
     hit
 }
@@ -1202,9 +1212,10 @@ fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, wh
 /// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
 /// progress (`kingdom` is levels won and levels there are), pots and the level to play. Parts whose features aren't
 /// built (the wardrobe) are drawn empty or "soon". A tap that can't act (a bud, a locked cup, the wardrobe) says why (#230).
-/// `ask` is today's question still waiting; `recall` is an old answer brought back up.
+/// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is unbroken,
+/// so a badge on the wand opens it (#259). `glow`: the empty cups pulse, after FocusDone's "no buds" sent her here (#257).
 #[allow(clippy::too_many_arguments)]
-fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, seal: bool, glow: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -1265,7 +1276,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     text_a(BODY, "kingdom", k.p(18.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 0.0);
     chain(k.p(78.0, 0.0).x, k.p(326.0, 0.0).x, ky, m, kingdom);
     text_a(BODY, &format!("{}/{}", kingdom.0, kingdom.1), k.p(376.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 1.0);
-    if tapped(k.r(10.0, 82.0, 370.0, 28.0)) {
+    if tapped(k.r(10.0, 76.0, 370.0, 48.0)) {
         let lines = ["the cloud kingdom".to_string(), "each level you win reclaims a piece of it".to_string(), format!("{} of {} reclaimed", kingdom.0, kingdom.1), "more to discover".to_string()];
         screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
     }
@@ -1321,6 +1332,9 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                 screens::blocked(k.r(x - 36.0, 446.0, 72.0, 72.0), &lv.map_or("this cup is still asleep ✨".to_string(), |lv| format!("this cup opens at lv {lv} ✨")));
             }
             Some(None) => {
+                if glow {
+                    jw.glow(k.p(x, 450.0), (70.0 + 14.0 * (now * 4.0).sin()) * m, fade(GEMS[coven_meta::garden::GREEN as usize], 0.75));
+                }
                 cup(&k, jw, art, x, GEMS[coven_meta::garden::GREEN as usize], Cup::Empty, "empty");
                 if tapped(k.r(x - 36.0, 446.0, 72.0, 72.0)) {
                     ev = Some(Event::OpenPot);
@@ -1331,6 +1345,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                     cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bud), "bud");
                     moon(k.p(x + 30.0, 404.0), 8.0 * m); // asleep: it grows on, and blooms after a focus
                     if pressed() && k.r(x - 36.0, 400.0, 72.0, 118.0).contains(pointer()) {
+                        sfx::play("plant-not-ready");
                         screens::why_not_go("it'll bloom after your next focus ✨", Some(("Start a focus", Event::OpenFocus)));
                     }
                 }
@@ -1363,7 +1378,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     } else if tapped(grow(feed, 9.0 * m)) {
         ev = Some(Event::OpenFeed);
     }
-    if tapped(k.r(14.0, 536.0, 282.0, 32.0)) {
+    if tapped(k.r(14.0, 528.0, 282.0, 48.0)) {
         let full = coven_meta::energy::FULL;
         let fed = if garden.food.is_empty() { "harvest a bloom first".to_string() } else { format!("{} food held", garden.food.len()) };
         let lines = ["her energy".to_string(), "feed her harvested food to fill a pearl; a full row brings a gift".to_string(), format!("{}/{full} pearls · {fed}", garden.energy)];
@@ -1382,6 +1397,20 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     text_in(SCRIPT, "focus", focus.x, focus.y, 20.0 * m, SV);
     if tapped(k.r(10.0, 590.0, 94.0, 150.0)) {
         ev = Some(Event::OpenFocus);
+    }
+    if seal {
+        // a glowing seal on the wand's shoulder; its tap target is 48 mockup px and wins over the wand's (#259)
+        let c = k.p(88.0, 624.0) + vec2(0.0, 3.0 * m * (now * 2.5).sin());
+        let pulse = 0.5 + 0.5 * (now * 3.0).sin();
+        jw.glow(c, (34.0 + 6.0 * pulse) * m, fade(GEMS[0], 0.45 + 0.2 * pulse));
+        draw_circle(c.x, c.y, 15.0 * m, hex(0xc94b85));
+        draw_circle(c.x, c.y, 12.5 * m, hex(0xf07fae));
+        draw_circle_lines(c.x, c.y, 15.0 * m, 1.5 * m, WHITE);
+        jewel::sparkle(c, 15.0 * m, 0.0, WHITE);
+        text_in(BODY, "seal", c.x, c.y + 30.0 * m, 11.0 * m, SV);
+        if tapped(Rect::new(c.x - 24.0 * m, c.y - 24.0 * m, 48.0 * m, 48.0 * m)) {
+            ev = Some(Event::OpenSeal);
+        }
     }
     let lid = k.p(206.0, 656.0);
     compact(lid, m, jw, now);
@@ -1424,6 +1453,34 @@ fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::
         Feed => Some(("Feed her", Event::OpenFeed)),
     };
     (lines, go)
+}
+
+#[cfg(test)]
+mod wish_card_tests {
+    use super::*;
+    use coven_meta::{garden::Species, want::WishStep::*};
+
+    #[test]
+    fn every_wish_step_has_its_button_and_line() {
+        let w = Some(Species::Corn);
+        let cases = [
+            (Seed, Some(("Play", Event::OpenLevel)), Some(1)),
+            (Plant { green: false }, Some(("Play", Event::OpenLevel)), Some(2)),
+            (Plant { green: true }, Some(("Plant it", Event::OpenPot)), Some(2)),
+            (Focus, Some(("Start a focus", Event::OpenFocus)), Some(3)),
+            (Harvest(2), Some(("Harvest", Event::OpenPotBloom(2))), Some(4)),
+            (Feed, Some(("Feed her", Event::OpenFeed)), Some(5)),
+        ];
+        for (step, go, line) in cases {
+            let (lines, got) = wish_card(w, step);
+            assert_eq!(got, go, "{step:?}");
+            assert_eq!(step.line(), line, "{step:?}");
+            assert_eq!(lines.len(), 6, "title and five steps");
+        }
+        assert_eq!(wish_card(w, NoWish).1, None);
+        assert_eq!(NoWish.line(), None);
+        assert_eq!(wish_card(None, NoWish).1, None);
+    }
 }
 
 /// What an unlock is, in the locket's words.
@@ -1640,9 +1697,9 @@ fn draw_win(pl: &Play, level: usize, kingdom: (u32, usize), paid: (Option<coven_
     pill_button(plant, "Plant your seed", false, m, now);
     pill_button(garden, "Garden", false, m, now);
 
-    // Bumbleina rises in at the bottom right and chatters for a moment
+    // Bumbleina rises in at the bottom right, chatters and waves
     let rise = keys(((t - 0.25) / 0.5).clamp(0.0, 1.0), &[(0.0, 1.0), (0.6, 0.12), (1.0, 0.0)]);
-    bee.draw(k.p(323.0, 1010.0 + rise * 260.0), 360.0 * m, now, (0.5..1.7).contains(&t));
+    bee.draw_waving(k.p(323.0, 1010.0 + rise * 260.0), 360.0 * m, now, (0.5..1.7).contains(&t), t - 0.8);
     let bubble = k.r(22.0, 734.0, 200.0, 40.0);
     sv(bubble, 16.0 * m, m);
     text_a(SCRIPT, "you were wonderful!", bubble.x + 14.0 * m, bubble.y + 27.0 * m, 16.0 * m, BLUSH, 0.0);
@@ -2236,6 +2293,7 @@ async fn main() {
     if let Some(m) = std::env::var("SIGILS_PLAYED").ok().and_then(|s| s.parse::<u64>().ok()).filter(|_| test_run) {
         (0..=m * 12).for_each(|i| _ = save.today.tick(clock.now + i * 5, screens::focus_done::local_offset(clock.now), true));
     }
+    let mut cups_glow = 0.0f32; // until when Main's empty cups pulse, after FocusDone's "no buds" sent her here (#257)
     let mut nudge = false; // the stop nudge (#107) is up over Win or OutOfMoves
     let mut access = screens::focus_setup::Access::new();
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
@@ -2341,6 +2399,10 @@ async fn main() {
     if test_run && std::env::var("SIGILS_WISH").is_ok() {
         save.want = save.garden.food.first().copied().or(save.want);
     }
+    // desktop testing (with SIGILS_BANK): SIGILS_SEAL=1 starts a full session an hour ago, so its seal waits unbroken
+    if test_run && std::env::var("SIGILS_SEAL").is_ok() {
+        save.focus = Some(coven_meta::focus::Session::start(clock.now - 3600, coven_meta::focus::PRESETS[0]));
+    }
     // desktop testing (with SIGILS_BANK): SIGILS_WANT=bok_choy makes that her wish, to shoot the wish card's steps
     if let Some(s) = std::env::var("SIGILS_WANT").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " "))) {
         save.want = Some(s);
@@ -2349,6 +2411,8 @@ async fn main() {
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 5;
     let jw = Jewels::new();
     let mut bee = bumbleina::Rig::new();
+    let mut waved = -9.0;
+    let wave_hold: Option<f32> = std::env::var("SIGILS_WAVE").ok().and_then(|w| w.parse().ok()); // desktop testing: freeze the rig preview this far into a wave
     if std::env::var("SIGILS_BEE").is_ok() {
         mode = Screen::Rig;
     }
@@ -2472,13 +2536,16 @@ async fn main() {
         }
         match mode {
             Screen::Rig => {
-                // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit
-                let t = get_time() as f32;
+                // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves
+                let t = wave_hold.unwrap_or(get_time() as f32);
                 if is_key_pressed(KeyCode::O) {
                     bee.outfit += 1;
                 }
-                bee.draw(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T));
-                text_s("B: back   hold T: talk   O: outfit", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+                if is_key_pressed(KeyCode::W) {
+                    waved = t;
+                }
+                bee.draw_waving(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T), wave_hold.unwrap_or(t - waved));
+                text_s("B: back   hold T: talk   O: outfit   W: wave", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
             }
             Screen::Stats { .. } => {
                 for (k, line) in stats.iter().enumerate() {
@@ -2514,7 +2581,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today);
-                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), save.roll_due(), (get_time() as f32) < cups_glow, &jw, &bee);
                 // first-time rule hints (#230), by the pot they are about
                 let (k, g) = (Mock::new(), &save.garden);
                 let at = |i: usize| k.p(50.0 + i as f32 * 96.67, 440.0);
@@ -2665,15 +2732,18 @@ async fn main() {
         evs.extend(screens::bubble()); // over the screen, in its pose and under its veil
         unpose(shown);
         let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)); // after the draw, which sets one_more on its tap
-        let (locked, roll_due) = (clock.play_locked(&save), save.roll_due());
+        let locked = clock.play_locked(&save);
         if locked && evs.contains(&Event::OpenLevel) {
             screens::why_not("play opens on your break ✨"); // route keeps the screen; say why
         }
         // step calls route for each event until one routes, so only that one may sound
         let route = |ev| {
             let sound = event_sound(&ev);
-            let (to, effects) = screen::route(mode, ev, desktop, locked, roll_due);
+            let (to, effects) = screen::route(mode, ev, desktop, locked);
             if screen::moves(mode, to, card, &effects) {
+                if matches!(sound, Some("ui-back" | "popup-open" | "popup-close")) {
+                    TICK.set(false); // one click, never a double
+                }
                 sound.into_iter().for_each(sfx::play);
             }
             (to, effects)
@@ -2713,6 +2783,9 @@ async fn main() {
                 screens::journal::stop_typing(); // however it's left, the keyboard goes
             }
             if to != mode {
+                if mode == Screen::FocusDone && to == Screen::Main && save.garden.blooms.iter().all(|b| b.seen) {
+                    cups_glow = get_time() as f32 + 4.0;
+                }
                 screens::hush();
                 if to == Screen::FocusDone && clock.ran_out {
                     sfx::play("focus-complete"); // however it ran out, from any screen; End early stays quiet
@@ -2753,6 +2826,9 @@ async fn main() {
             playing.inspect(|&p| audio::stop_sound(&music[p]));
             want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: 0.6 }));
             playing = want;
+        }
+        if TICK.replace(false) {
+            sfx::play("ui-tap");
         }
         shot();
         next_frame().await;
@@ -2826,6 +2902,40 @@ fn screen_sound(from: Screen, to: Screen) {
 #[no_mangle]
 pub extern "C" fn quad_main() {
     main();
+}
+
+/// Desktop testing (numeric SIGILS_BANK only): SIGILS_DEAD=t, t seconds in, paints the board dead (no legal move)
+/// and fairy-swaps two cells, so core shuffles it and the reshuffle plays (#267). Runs once.
+fn dead_hook(pl: &mut Play) {
+    thread_local! {
+        static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    let Some(t) = std::env::var("SIGILS_DEAD").ok().and_then(|v| v.parse::<f64>().ok()).filter(|_| store::test_bank().is_some()) else { return };
+    if DONE.get() || get_time() < t || !pl.queue.is_empty() {
+        return;
+    }
+    DONE.set(true);
+    let w = pl.game.w;
+    // five colours in a diagonal stripe: no swap makes three
+    pl.game.cells.iter_mut().enumerate().filter(|(_, c)| matches!(c, Cell::Gem(_))).for_each(|(i, c)| *c = Cell::Gem(((i % w + i / w * 2) % 5) as u8));
+    pl.shown = pl.game.cells.clone();
+    // a dead board is already over, so recolour one gem to leave a move, then fairy-swap a pair that kills it again
+    let dead = pl.game.cells.clone();
+    for (c, k) in (0..dead.len()).filter(|&c| matches!(dead[c], Cell::Gem(_))).flat_map(|c| (0..5).map(move |k| (c, k))) {
+        pl.game.cells[c] = Cell::Gem(k);
+        if !pl.game.legal_moves().is_empty() {
+            for a in (0..dead.len() - 1).filter(|&a| a % w + 1 < w && dead[a].is_piece() && dead[a + 1].is_piece()) {
+                if pl.game.clone().fairy_swap(a, a + 1).is_some_and(|s| s.last().is_some_and(|s| s.reshuffled)) {
+                    pl.shown = pl.game.cells.clone();
+                    let steps = pl.game.fairy_swap(a, a + 1).unwrap_or_default();
+                    pl.queue.push_back(Phase::Swap(a, a + 1));
+                    use_item(pl, 3, steps, effects::Fx::Pin, a);
+                    return;
+                }
+            }
+        }
+        pl.game.cells = dead.clone();
+    }
 }
 
 /// Desktop testing: SIGILS_SHOT=file.png saves a screenshot SIGILS_SHOT_AT seconds in (default 2.5), then quits.
@@ -2950,7 +3060,7 @@ mod tests {
 
     #[test]
     fn locked_play_is_silent_and_combos_name_one_clip() {
-        let locked = screen::route(Screen::Main, Event::OpenLevel, true, true, false);
+        let locked = screen::route(Screen::Main, Event::OpenLevel, true, true);
         assert!(!screen::moves(Screen::Main, locked.0, None, &locked.1));
         assert!(screen::moves(Screen::Main, Screen::Main, None, &[Effect::NewLevel]));
         // a due BreakOver turns "one more level" back into BreakOver: no move, so no sound

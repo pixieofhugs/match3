@@ -176,11 +176,11 @@ pub fn hint_once(save: &mut coven_meta::Save, id: &str, line: &str, at: Vec2) ->
     true
 }
 
-/// Whether this frame's press lands on a bubble or popover shown before this frame (it takes the tap).
+/// Whether this frame's press lands on a bubble's go button, or anywhere on a popover card, shown before this frame (it takes the tap).
 pub fn bubble_eats() -> bool {
     let p = pointer();
     BUBBLE.with(|w| w.borrow().as_ref().is_some_and(|b| b.eats(p)))
-        || POP.with(|w| w.borrow().as_ref().is_some_and(|b| !b.fresh && b.rect.contains(p)))
+        || POP.with(|w| w.borrow().as_ref().is_some_and(|b| b.eats(p)))
 }
 
 /// Keeps the bubble up through this frame's press (a tap on her inside the line's cooldown, #234).
@@ -192,6 +192,13 @@ pub fn hold_bubble() {
 pub fn hush() {
     BUBBLE.with(|w| *w.borrow_mut() = None);
     POP.with(|w| *w.borrow_mut() = None);
+}
+
+impl Pop {
+    /// A shown popover takes a press anywhere on its card; a press outside closes it and passes through.
+    fn eats(&self, p: Vec2) -> bool {
+        !self.fresh && self.rect.contains(p)
+    }
 }
 
 /// A popover (#235): a framed card of lines under an anchor, with an optional button. It stays until a tap
@@ -215,9 +222,8 @@ pub fn popover(at: Vec2, lines: &[String], go: Option<(&'static str, Event)>) {
     popover_marked(at, lines, go, None);
 }
 
-/// `popover` with line `mark` lit: bright, with a pink dot beside it.
+/// `popover` with line `mark` lit: bright, with a pink dot beside it; lines before it get a tick, lines after it dim.
 pub fn popover_marked(at: Vec2, lines: &[String], go: Option<(&'static str, Event)>, mark: Option<usize>) {
-    sfx::play("ui-tap");
     POP.with(|w| *w.borrow_mut() = Some(Pop { lines: lines.to_vec(), at, fresh: true, go, rect: Rect::default(), mark }));
 }
 
@@ -232,7 +238,9 @@ fn draw_popover() -> Option<Event> {
         return None; // closes; the tap still reached whatever is under it
     }
     let w = 230.0;
-    let wrapped: Vec<Vec<String>> = cell.lines.iter().enumerate().map(|(i, l)| journal::wrap(BODY, l, if i == 0 { 15.0 } else { 13.0 } * m, (w - 28.0) * m)).collect();
+    // the BODY font has no sparkle glyph: a trailing " ✨" is drawn as a sparkle, as `speech` does
+    let sparkly: Vec<bool> = cell.lines.iter().map(|l| l.ends_with(" ✨")).collect();
+    let wrapped: Vec<Vec<String>> = cell.lines.iter().enumerate().map(|(i, l)| journal::wrap(BODY, l.strip_suffix(" ✨").unwrap_or(l), if i == 0 { 15.0 } else { 13.0 } * m, (w - 28.0) * m)).collect();
     let rows: usize = wrapped.iter().map(Vec::len).sum();
     let h = 24.0 + 19.0 * rows as f32 + 6.0 * wrapped.len() as f32 + if cell.go.is_some() { 46.0 } else { 0.0 };
     let local = (cell.at - k.o) / m;
@@ -242,12 +250,20 @@ fn draw_popover() -> Option<Event> {
     let mut y = r.y + 26.0 * m;
     for (i, block) in wrapped.iter().enumerate() {
         let lit = cell.mark == Some(i);
+        let (done, later) = (i > 0 && cell.mark.is_some_and(|k| i < k), i > 0 && cell.mark.is_some_and(|k| i > k));
         for (n, l) in block.iter().enumerate() {
-            let (size, col) = if i == 0 { (15.0, SV) } else if lit { (14.0, SV) } else { (13.0, LBL) };
+            let (size, col) = if i == 0 { (15.0, SV) } else if lit { (14.0, SV) } else if later { (13.0, fade(LBL, 0.5)) } else { (13.0, LBL) };
             if lit && n == 0 {
                 draw_circle(r.x + 8.0 * m, y - 5.0 * m, 3.0 * m, hex(0xf07fae));
+            } else if done && n == 0 {
+                let c = vec2(r.x + 8.0 * m, y - 5.0 * m); // a tick drawn as strokes: the font has none
+                draw_line(c.x - 3.5 * m, c.y, c.x - 1.0 * m, c.y + 2.5 * m, 1.6 * m, SV);
+                draw_line(c.x - 1.0 * m, c.y + 2.5 * m, c.x + 3.5 * m, c.y - 3.0 * m, 1.6 * m, SV);
             }
             text_a(BODY, l, r.x + 14.0 * m, y, size * m, col, 0.0);
+            if sparkly[i] && n + 1 == block.len() {
+                jewel::sparkle(vec2(r.x + 14.0 * m + text_w(BODY, l, size * m) + 9.0 * m, y - 4.0 * m), 7.0 * m, 0.0, col);
+            }
             y += 19.0 * m;
         }
         y += 6.0 * m;
@@ -257,7 +273,7 @@ fn draw_popover() -> Option<Event> {
         let b = Rect::new(r.x + 18.0 * m, r.bottom() - 44.0 * m, r.w - 36.0 * m, 30.0 * m);
         pill_button(b, label, true, m * 0.7, now);
         if tap && grow(b, 8.0 * m).contains(pointer()) {
-            sfx::play("ui-tap");
+            TICK.set(true);
             return Some(go);
         }
     }
@@ -311,7 +327,7 @@ fn speech() -> Option<Event> {
         cell.btn = grow(b, 8.0 * m); // 48 mockup px tall
         go_pill(b, label, m);
         if tap && cell.btn.contains(pointer()) {
-            sfx::play("ui-tap");
+            TICK.set(true);
             ev = Some(go);
         }
     }
@@ -519,6 +535,15 @@ mod tests {
         assert!(d1.x > 160.0 && d2.x > d1.x && r2 < r1, "off the right edge, the small dot further out");
         let [(d1, _), _] = thought_dots(c, vec2(60.0, 40.0), vec2(100.0, 400.0), 1.0);
         assert!(d1.y > 140.0 && (d1.x - 100.0).abs() < 1.0, "below the cloud for a tap below it");
+    }
+
+    #[test]
+    fn popover_eats_its_card_only_once_shown() {
+        let mut p = Pop { lines: vec![], at: Vec2::ZERO, fresh: false, go: None, rect: Rect::new(10.0, 10.0, 50.0, 30.0), mark: None };
+        assert!(p.eats(vec2(20.0, 20.0)), "inside the card is eaten");
+        assert!(!p.eats(vec2(200.0, 20.0)), "outside closes it and passes through");
+        p.fresh = true;
+        assert!(!p.eats(vec2(20.0, 20.0)), "a fresh popover is not eaten");
     }
 
     #[test]
