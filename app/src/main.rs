@@ -2000,9 +2000,9 @@ async fn main() {
             save.garden.blooms.iter_mut().for_each(|b| b.seen = true); // skips the rare packet, to shoot the bloom
         }
     }
-    // today for the daily question. Desktop testing: SIGILS_DAY=n moves it n days on (to reach a recall day),
-    // and SIGILS_JOURNAL=n (with SIGILS_BANK) writes n made-up earlier pages
-    let shift = std::env::var("SIGILS_DAY").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+    // today for the daily question. Desktop testing (both need a numeric SIGILS_BANK): SIGILS_DAY=n moves it
+    // n days on (to reach a recall day), and SIGILS_JOURNAL=n writes n made-up earlier pages
+    let shift = std::env::var("SIGILS_DAY").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run).unwrap_or(0);
     let today = |now: u64| coven_meta::today::day(now, screens::focus_done::local_offset(now)) + shift;
     if let Some(n) = std::env::var("SIGILS_JOURNAL").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
         let said = ["soup night with friends", "grey and drizzly, cozy though", "the bakery jingle, again", "a long walk by the river with my headphones and nowhere to be"];
