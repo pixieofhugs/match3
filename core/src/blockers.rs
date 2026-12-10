@@ -3,9 +3,6 @@
 //! Rules: design/levels.md § The elements.
 use crate::{Cell, Game, Level, Step};
 
-/// Blocker goals core plays; the rest are skipped until they're built.
-pub const PLAYED: [&str; 8] = ["clouds", "frost", "seeds", "ribbons", "jars", "stones", "brambles", "towers"];
-
 /// Star seeds on the board at once.
 const LIVE_SEEDS: usize = 2;
 
@@ -39,7 +36,7 @@ impl Game {
             }
         }
         self.frost = if level.frost.is_empty() { vec![0; self.cells.len()] } else { level.frost.clone() };
-        self.blocker_goals = level.blocker_goals.iter().map(|g| g.0).filter(|g| PLAYED.contains(g)).collect();
+        self.blocker_goals = level.blocker_goals.iter().map(|g| g.0).collect();
         self.seed_goal = level.blocker_goals.iter().find(|g| g.0 == "seeds").map_or(0, |g| g.1);
         // grid seeds past the cap (or the goal) stay plain cells; the rest drop in later
         let cap = LIVE_SEEDS.min(self.seed_goal as usize);
@@ -459,6 +456,18 @@ grid
     }
 
     #[test]
+    fn growth_that_leaves_no_legal_move_redeals() {
+        // bramble (0), stone below it, so it can only grow onto the R at 1; R _ R R on row 0 is the one move: swap 1,2
+        let mut g = board(&format!("goal brambles\ngrid\nv......\nx......\n{}", ROWS.repeat(5)), &[(1, R), (3, R), (4, R)]);
+        g.cells.iter_mut().enumerate().filter(|(i, c)| *i > 4 && c.is_piece()).for_each(|(i, c)| *c = Cell::Gem(1 + ((i % 7 + 2 * (i / 7)) % 3) as u8));
+        assert_eq!(g.legal_moves(), vec![(1, 2)]);
+        let mut steps = [crate::Step { after: g.cells.clone(), ..Default::default() }];
+        g.grow_bramble(&mut steps);
+        assert_eq!((steps[0].grew, g.cells[0], g.cells[1], g.cells[7]), (Some((0, 1)), Cell::Bramble, Cell::Bramble, Cell::Stone));
+        assert!(!g.legal_moves().is_empty());
+    }
+
+    #[test]
     fn a_tower_takes_one_hit_per_wave() {
         // a 2x2 tower on rows 2-3, columns 2-3, with a match touching it above and another below
         let level = format!("goal towers\ngrid\n{}..TT...\n..TT...\n{}", ROWS.repeat(2), ROWS.repeat(3));
@@ -467,8 +476,8 @@ grid
         let s = g.match_wave(&[]).unwrap();
         assert_eq!(s.towers, vec![(16, 7)]);
         assert_eq!((g.cells[17], g.cells[23], g.blockers_left()), (Cell::Tower(7, 1), Cell::Tower(7, 2), 7));
-        // a Col clearer down column 2 blasts two of its cells and its match touches it: still one hit
-        for (i, c) in [(0, R), (1, R), (2, Cell::Special(0, Power::Col))] {
+        // a Col clearer down column 2 blasts two of its cells while its match on row 1 touches the tower: still one hit
+        for (i, c) in [(8, R), (9, Cell::Special(0, Power::Col)), (10, R)] {
             g.cells[i] = c;
         }
         assert_eq!(g.match_wave(&[]).unwrap().towers, vec![(16, 6)]);

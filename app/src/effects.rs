@@ -33,7 +33,7 @@ pub enum Fx {
     /// The bramble grows into the cell at `to`.
     Grow { to: Vec2 },
     /// The tower falls (centre of its 2×2) and its invader wizard runs off.
-    Tower,
+    Tower { dir: f32 },
     /// A pre-level charm drops onto its cell: 0 comet (row/col clearer), 1 bomb, 2 star.
     Charm { k: usize },
     Pin,
@@ -53,7 +53,7 @@ impl Fx {
             Fx::Seed { .. } | Fx::Ribbon | Fx::Bramble | Fx::Grow { .. } | Fx::Charm { .. } | Fx::Fairy { .. } => 0.9,
             Fx::Shoot { .. } => 0.7,
             Fx::Twirl { .. } => 1.4,
-            Fx::Tower => 2.2,
+            Fx::Tower { .. } => 2.2,
         }
     }
 
@@ -80,7 +80,7 @@ impl Fx {
             Fx::Stone => [1.0 - keys(p, &[(0.0, 0.0), (0.55, 0.0), (1.0, 1.0)]), shard_fade(p), 1.0 - p, 0.0],
             Fx::Bramble => [env((p * 3.0).min(1.0)), 1.0 - p, 0.0, 0.0],
             Fx::Grow { .. } => [1.0 - keys(p, &[(0.0, 0.0), (0.8, 0.0), (1.0, 1.0)]), after(0.55), 0.0, 0.0],
-            Fx::Tower => {
+            Fx::Tower { .. } => {
                 let w = (p - 0.4) / 0.6;
                 // All 10 blocks fade together on al[0], timed to the last block to start falling.
                 [
@@ -283,7 +283,7 @@ impl Jewels {
                     self.sparks(to, h * 0.9, 5, (p - 0.55) / 0.45, al[1], seed, HEX);
                 }
             }
-            Fx::Tower => self.tower_fall(c, h, p, seed),
+            Fx::Tower { dir } => self.tower_fall(c, h, p, seed, dir),
             Fx::Charm { k } => {
                 // the charm streaks down from above the board and flashes as it lands
                 let col = [GEMS[4], GEMS[0], GEMS[5]][k.min(2)];
@@ -389,9 +389,9 @@ impl Jewels {
     /// The tower crumbles (blocks tumble, dust billows), then a chibi invader wizard hops out and
     /// runs off with a poof. shortcut: the wizard is a code-drawn stand-in until the anime design
     /// from design/level-art.md "Character" exists; swap in its sprites then.
-    fn tower_fall(&self, c: Vec2, h: f32, p: f32, seed: u32) {
+    fn tower_fall(&self, c: Vec2, h: f32, p: f32, seed: u32, dir: f32) {
         let fall = keys(p, &[(0.0, 0.0), (0.45, 1.0)]);
-        let al = Fx::Tower.alphas(p);
+        let al = Fx::Tower { dir }.alphas(p);
         for i in 0..10u32 {
             let x = (hash(seed, i) - 0.5) * 1.6;
             let y0 = -0.5 + 2.2 * hash(seed, i + 20);
@@ -405,11 +405,11 @@ impl Jewels {
         if p < 0.4 {
             return;
         }
-        // the wizard: pops up, startled, then scurries right and vanishes in a poof
+        // the wizard: pops up, startled, then scurries off (towards the board's middle) and vanishes in a poof
         let w = (p - 0.4) / 0.6;
         let hop = keys(w, &[(0.0, 0.0), (0.2, 1.0), (0.3, 0.8)]);
         let run = keys(w, &[(0.0, 0.0), (0.3, 0.0), (0.85, 1.0)]);
-        let pos = c + vec2(run * 4.0 * h, 0.8 * h - 1.4 * h * hop - (run * 30.0).sin().abs() * 0.2 * h * (run > 0.0) as u8 as f32);
+        let pos = c + vec2(dir * run * 4.0 * h, 0.8 * h - 1.4 * h * hop - (run * 30.0).sin().abs() * 0.2 * h * (run > 0.0) as u8 as f32);
         if al[2] > 0.0 {
             let s = h * 0.55;
             let robe = [pos + vec2(0.0, -0.6) * s, pos + vec2(0.75, 0.9) * s, pos + vec2(-0.75, 0.9) * s];
@@ -428,7 +428,7 @@ impl Jewels {
             draw_triangle(hat[0], hat[1], hat[2], PLUM);
             draw_circle(hat[2].x, hat[2].y, 0.1 * s, HEX);
             for k in 0..3 {
-                let q = pos + vec2(-0.9 - 0.4 * k as f32, 0.6) * s; // dust kicked up as they run
+                let q = pos + vec2(-dir * (0.9 + 0.4 * k as f32), 0.6) * s; // dust kicked up as they run
                 draw_circle(q.x, q.y, 0.15 * s * run * (1.0 - k as f32 / 3.0), rgba(CLOUD, 0.6));
             }
         }
@@ -451,7 +451,7 @@ mod tests {
         [
             Fx::Cloud { left: 0 }, Fx::Cloud { left: 2 }, Fx::Frost { left: 0 }, Fx::Frost { left: 1 },
             Fx::Seed { to: Vec2::ZERO }, Fx::Ribbon, Fx::Glug { ci: 0 }, Fx::Jar { ci: 5 }, Fx::Stone, Fx::Bramble,
-            Fx::Grow { to: Vec2::ONE }, Fx::Tower, Fx::Charm { k: 2 }, Fx::Pin, Fx::Fairy { other: Vec2::ONE },
+            Fx::Grow { to: Vec2::ONE }, Fx::Tower { dir: 1.0 }, Fx::Charm { k: 2 }, Fx::Pin, Fx::Fairy { other: Vec2::ONE },
             Fx::Shoot { x0: 0.0, x1: 1.0 }, Fx::Twirl { board: Rect::new(0.0, 0.0, 1.0, 1.0) },
         ]
     }
