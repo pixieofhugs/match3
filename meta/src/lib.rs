@@ -117,12 +117,12 @@ impl Save {
         self.focus.as_ref().and_then(|s| s.bonus.as_ref()).is_some_and(|b| b.roll_due)
     }
     /// Starts a focus session. The old session's unbroken seal is broken first, so replacing it never loses the roll.
-    pub fn begin(&mut self, now: u64, p: focus::Preset) {
-        if let Some(s) = self.focus.as_mut() {
-            self.rewards.reveal(s, &mut self.bank);
-        }
+    /// Returns the seal's paid amount, if there was one to break.
+    pub fn begin(&mut self, now: u64, p: focus::Preset) -> Option<u32> {
+        let paid = self.focus.as_mut().and_then(|s| self.rewards.reveal(s, &mut self.bank));
         self.today.new_stretch();
         self.focus = Some(focus::Session::start(now, p));
+        paid
     }
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.

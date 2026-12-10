@@ -9,6 +9,14 @@ pub fn wandered(n: u32) -> String {
     format!("{n} minute{} wandered", if n == 1 { "" } else { "s" })
 }
 
+thread_local!(static SEAL: std::cell::Cell<Option<(u32, f64)>> = const { std::cell::Cell::new(None) });
+const SEAL_SECS: f64 = 5.0;
+
+/// What Begin just paid from the old session's seal; FocusRun's top pill shows it for a few seconds.
+pub fn note_seal(paid: Option<u32>) {
+    SEAL.set(paid.map(|n| (n, get_time())));
+}
+
 /// The session clock and pay loop. `now` is whole real seconds, and is all that's stored. Desktop's F key runs the
 /// session's active time 60× faster from the moment it's pressed (press again for 1×), by moving its start back (#70).
 pub struct Clock {
@@ -146,7 +154,9 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     let pill = k.r(196.0, 21.0, 176.0, 32.0);
     sv(pill, 16.0 * m, m);
     moon(vec2(pill.x + 18.0 * m, pill.center().y), 6.0 * m);
-    text_a(BODY, "Play opens on the break", pill.x + 28.0 * m, pill.center().y + 4.5 * m, 13.0 * m, SV, 0.0);
+    let seal = SEAL.get().filter(|&(_, at)| get_time() - at < SEAL_SECS);
+    let line = seal.map_or("Play opens on the break".to_string(), |(n, _)| format!("+{n} from your seal"));
+    text_a(BODY, &line, pill.x + 28.0 * m, pill.center().y + 4.5 * m, 13.0 * m, SV, 0.0);
     text_in(BODY, "T H E   M A G I C   I S", k.p(195.0, 0.0).x, k.p(0.0, 77.0).y, 11.0 * m, LBL);
     let stage = ["a tiny spark", "glimmering", "glowing", "shining bright", "radiant!"][((f * 5.0) as usize).min(4)];
     jw.glow(k.p(195.0, 96.0), 70.0 * m, Color::new(0.95, 0.83, 0.42, 0.25 + 0.4 * f));
