@@ -38,8 +38,7 @@ A fusion of three of the canvas's style options: a soft sticker world (Focus Fri
 - No game state reaches Reunion yet; on desktop, `SIGILS_SCREEN=reunion|create|startergift` (or any screen's lowercase name) opens it. The wish, the daily-question charm and the wardrobe still do nothing.
 
 ## Open questions
-- On a loss, should the game offer "+5 moves from your bank"? (Drawn, inert.)
-- Does leaving a level mid-way keep the board? For now it does: Back to garden from Pause or BankEmpty keeps it, and only Restart, Try again or Next level deal a new one.
+- Does leaving a level mid-way keep the board? For now it does: leaving Pause or BankEmpty keeps the board; every level-end exit deals a new one.
 
 ## UI assets to make (game kind, not anime)
 - **Buttons:** primary / secondary pill (normal, pressed, disabled), round icon button, close, back, segmented control, toggle.

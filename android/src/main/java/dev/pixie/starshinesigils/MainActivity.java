@@ -398,7 +398,8 @@ public class MainActivity extends Activity {
         return clipData.toString();
     }
     // ours, not miniquad's: keep across a re-copy
-    public void scheduleBell(long atMillis) {
+    // which: 0 the focus's end, 1 the break's end (#106); each its own alarm
+    public void scheduleBell(long atMillis, int which) {
         // POST_NOTIFICATIONS is a runtime prompt on 13+: ask once, the first time a focus starts
         SharedPreferences prefs = getPreferences(MODE_PRIVATE);
         if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("askedNotify", false)
@@ -409,14 +410,19 @@ public class MainActivity extends Activity {
         AlarmManager am = getSystemService(AlarmManager.class);
         // if exact alarms are ever revoked, ring late rather than crash
         if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, bellIntent());
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, bellIntent(which));
         } else {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, bellIntent());
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, bellIntent(which));
         }
     }
 
-    public void cancelBell() {
-        getSystemService(AlarmManager.class).cancel(bellIntent());
+    public void cancelBell(int which) {
+        getSystemService(AlarmManager.class).cancel(bellIntent(which));
+    }
+
+    public void vibrate(long ms, int strength) {
+        android.os.Vibrator v = getSystemService(android.os.Vibrator.class);
+        if (v != null) v.vibrate(android.os.VibrationEffect.createOneShot(ms, strength));
     }
 
     // ours: wandered minutes (#17), ported from Finch Bridge's BridgeService.usageEvents.
@@ -451,8 +457,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    private PendingIntent bellIntent() {
-        return PendingIntent.getBroadcast(this, 0, new Intent(this, BellReceiver.class),
+    private PendingIntent bellIntent(int which) {
+        return PendingIntent.getBroadcast(this, which, new Intent(this, BellReceiver.class).putExtra("brk", which == 1),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 

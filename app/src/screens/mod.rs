@@ -5,6 +5,7 @@ use crate::*;
 
 pub mod apps;
 pub mod bloom;
+pub mod break_over;
 pub mod create;
 pub mod feed;
 pub mod focus_done;
@@ -20,7 +21,7 @@ pub mod stop_nudge;
 const TITLE: Color = hex(0xf4f1ff);
 const CREAM: Color = hex(0xfff6c8);
 /// The six gems' names, in GEMS order.
-const GEM_NAMES: [&str; 6] = ["rose", "amber", "sun", "mint", "sky", "violet"];
+pub const GEM_NAMES: [&str; 6] = ["rose", "amber", "sun", "mint", "sky", "violet"];
 
 /// A filled quad whose near edge `a`–`b` is `ca` and far edge `c`–`d` is `cd` (corners in order a, b, c, d).
 fn quad(a: Vec2, b: Vec2, c: Vec2, d: Vec2, ca: Color, cd: Color) {
@@ -133,7 +134,7 @@ fn link(s: &str, x: f32, y: f32, size: f32, m: f32, align: f32) -> Rect {
 }
 
 /// A teacup (`.cup`) whose saucer bottom is at `base`, `s` mockup px per cup unit (1 = the spec's 52px bowl).
-/// `tea` fills it with a glowing mana colour; pots aren't built, so callers pass None.
+/// `tea` fills it with a glowing mana colour.
 fn teacup(jw: &Jewels, base: Vec2, s: f32, tea: Option<Color>) {
     let bowl = Rect::new(base.x - 26.0 * s, base.y - 38.0 * s, 52.0 * s, 30.0 * s);
     draw_circle_lines(bowl.right() + 1.0 * s, bowl.y + 10.5 * s, 6.0 * s, 2.0 * s, hex(0xd9d2f5));
