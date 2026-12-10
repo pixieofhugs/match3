@@ -25,3 +25,5 @@ jobs:
       - run: rustup target add aarch64-linux-android
       # type-check only: compiles lib.rs and quad_main; no linking, so no NDK
       - run: cargo check --target aarch64-linux-android -p starshinesigils --lib
+      # compiles the Java and the manifest; the APK carries no .so here
+      - run: cd android && ./gradlew -q assembleDebug
