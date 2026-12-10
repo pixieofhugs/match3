@@ -127,7 +127,7 @@ pub fn first(created: bool, focus: Option<coven_meta::focus::Phase>, roll_due: b
 }
 
 /// Edit and Rig exist only on desktop; on mobile those events do nothing.
-/// Leaving the board for the garden keeps it; only Restart, Try again, Next level and the editor deal a new one.
+/// Leaving Pause or BankEmpty keeps the board; every level-end exit deals a new one.
 pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>) {
     use {Effect::*, Event::*, Screen::*};
     match (screen, event, desktop) {
