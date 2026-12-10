@@ -276,8 +276,8 @@ fn unpose(s: screen::Shown) {
 const BODY: usize = 0;
 const DECO: usize = 1;
 const SCRIPT: usize = 2;
-/// Fredoka SemiBold, for button and row labels; the variable Fredoka.ttf draws at its default, Light.
-const BOLD: usize = 3;
+/// Body text is Fredoka SemiBold throughout; BOLD stays as a name for button and row labels.
+const BOLD: usize = BODY;
 fn text_w(face: usize, s: &str, size: f32) -> f32 {
     FONTS.with(|f| measure_text(s, f.borrow().get(face), size as u16, 1.0).width)
 }
@@ -997,13 +997,60 @@ fn dotted(pts: &[Vec2], gap: f32, r: f32, col: Color) {
         t -= len;
     }
 }
-/// The spec's `.sv` silver frame: a dark ring with a faint silver ring outside it, a 2px silver stroke, a dotted line 3px in.
+/// The spec's `.sv` panel: the dark fill inside the board's star border.
 fn sv(r: Rect, rad: f32, m: f32) {
-    outline(&rrect_points(grow(r, 3.75 * m), rad + 3.75 * m), 1.5 * m, fade(SV, 0.55));
-    rrect_fill(grow(r, 3.0 * m), rad + 3.0 * m, |_| FRAME);
     rrect_fill(r, rad, |_| Color::new(0.118, 0.078, 0.282, 0.95));
-    outline(&rrect_points(r, rad), 2.0 * m, SV);
-    dotted(&rrect_points(grow(r, -4.0 * m), (rad - 4.0 * m).max(0.0)), 4.0 * m, 0.75 * m, fade(SV, 0.55));
+    star_edge(r, rad, m, true, 0.0);
+}
+/// An `.sv` with no corner sparkles, for the lower groups on a screen of stacked groups.
+fn sv_calm(r: Rect, rad: f32, m: f32) {
+    rrect_fill(r, rad, |_| Color::new(0.118, 0.078, 0.282, 0.95));
+    star_edge(r, rad, m, false, 0.0);
+}
+/// The board's star border (`Jewels::frame`) along a rounded rect turned `deg` about its centre:
+/// a lavender line with a halo, twinkling star dots every 40px and, if `corners`, a sparkle in each corner.
+fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
+    let (c, rot) = (r.center(), Vec2::from_angle(deg.to_radians()));
+    let turn = |p: Vec2| c + rot.rotate(p - c);
+    let pts: Vec<Vec2> = rrect_points(r, rad).into_iter().map(turn).collect();
+    let (t, seed) = (get_time() as f32, (r.x * 7.0 + r.y) as u32);
+    let short = r.w.min(r.h) / m;
+    let s = (short / 160.0).clamp(0.4, 1.0); // sparkles shrink with the panel
+    let g = 0.5 + 0.5 * s;
+    outline(&pts, 8.0 * m, fade(LAVENDER, 0.16));
+    outline(&pts, 2.4 * m, LAVENDER);
+    outline(&pts, 1.0 * m, fade(WHITE, 0.75));
+    let seg = |i: usize| pts[i].distance(pts[(i + 1) % pts.len()]);
+    let len: f32 = (0..pts.len()).map(seg).sum();
+    let n = (len / (40.0 * m)).round().max(4.0) as usize;
+    let (mut i, mut acc) = (0usize, 0.0f32);
+    for k in 0..n {
+        let want = k as f32 * len / n as f32;
+        while acc + seg(i) < want {
+            acc += seg(i);
+            i += 1;
+        }
+        let q = pts[i].lerp(pts[(i + 1) % pts.len()], (want - acc) / seg(i).max(0.001));
+        let u = jewel::clock(t, seed, k as u32, 5.0, 6.0);
+        let tw = keys(u, &[(0.0, 0.0), (0.92, 0.0), (0.96, 1.0), (1.0, 0.0)]);
+        draw_circle(q.x, q.y, (5.0 + 3.0 * tw) * g * m, fade(LAVENDER, 0.14));
+        draw_circle(q.x, q.y, 3.0 * g * m, fade(LAVENDER, 0.3));
+        draw_circle(q.x, q.y, 1.7 * m, WHITE);
+        if tw > 0.01 {
+            jewel::sparkle(q, 8.0 * g * m * tw, 45.0 * u + deg, WHITE);
+        }
+    }
+    if !corners || short < 60.0 {
+        return;
+    }
+    let k = rad.min(r.w / 2.0).min(r.h / 2.0) * 0.29;
+    for (j, p) in [vec2(r.x + k, r.y + k), vec2(r.right() - k, r.y + k), vec2(r.right() - k, r.bottom() - k), vec2(r.x + k, r.bottom() - k)].into_iter().enumerate() {
+        let p = turn(p);
+        let tw = keys(jewel::clock(t, seed, 90 + j as u32, 4.0, 3.0), &[(0.0, 0.0), (0.9, 0.0), (0.95, 1.0), (1.0, 0.0)]);
+        draw_circle(p.x, p.y, 9.0 * s * m, fade(LAVENDER, 0.18));
+        draw_circle(p.x, p.y, 5.0 * s * m, fade(LAVENDER, 0.35));
+        jewel::sparkle(p, (11.0 + 4.0 * tw) * s * m, deg, WHITE);
+    }
 }
 /// The spec's `.icon` button: a round dark-violet button with a silver stroke and the double ring.
 fn icon_btn(c: Vec2, r: f32, m: f32) {
@@ -1589,9 +1636,11 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: boo
         text_a(DECO, title, k.p(38.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SV, 0.0);
         y += 25.0;
         let group = k.r(16.0, y, 358.0, rows.len() as f32 * 46.0);
-        sv(group, 18.0 * m, m);
         if gi == 0 {
+            sv(group, 18.0 * m, m);
             twinkle(jw, k.p(374.0, y), 20.0 * m, now, 0.0);
+        } else {
+            sv_calm(group, 18.0 * m, m);
         }
         for (i, &(label, kind)) in rows.iter().enumerate() {
             let ry = y + i as f32 * 46.0;
@@ -2239,10 +2288,9 @@ async fn main() {
     let font = |b: &[u8]| load_ttf_font_from_bytes(b).expect("bundled font");
     FONTS.with(|f| {
         *f.borrow_mut() = vec![
-            font(include_bytes!("../fonts/Fredoka.ttf")),
+            font(include_bytes!("../fonts/Fredoka-SemiBold.ttf")),
             font(include_bytes!("../fonts/CinzelDecorative-Bold.ttf")),
             font(include_bytes!("../fonts/Pacifico.ttf")),
-            font(include_bytes!("../fonts/Fredoka-SemiBold.ttf")),
         ]
     });
     // placeholder tracks (ACE-Step): [0] the hub and menus, [1] the board and its popups
