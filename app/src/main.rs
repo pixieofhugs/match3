@@ -254,7 +254,8 @@ fn text_in(face: usize, s: &str, x: f32, y: f32, size: f32, col: Color) {
         let f = f.borrow();
         let font = f.get(face);
         let d = measure_text(s, font, size as u16, 1.0);
-        draw_text_ex(s, x - d.width / 2.0, y, TextParams { font, font_size: size as u16, color: col, ..Default::default() });
+        // whole pixels: a thin "-" vanishes at some sub-pixel y (#81)
+        draw_text_ex(s, (x - d.width / 2.0).round(), y.round(), TextParams { font, font_size: size as u16, color: col, ..Default::default() });
     });
 }
 fn text_c(s: &str, x: f32, y: f32, size: f32, col: Color) {
@@ -1900,6 +1901,8 @@ async fn main() {
     let stars: Vec<Vec2> = (0..70).map(|_| vec2(star_rng.below(1000) as f32, star_rng.below(1000) as f32) / 1000.0).collect();
     let mut seed = (miniquad::date::now() * 1000.0) as u64;
     let (store, mut save) = store::Store::open();
+    // the debug blocks below change the save, so they only run on a memory-only SIGILS_BANK save
+    let test_run = store::test_bank().is_some();
     let (mut idx, mut rate, mut save_err) = (save.progress.start(levels.len()), None, None);
     let mut pl = Play::new(&levels[idx], idx + 1, seed);
     // desktop testing: SIGILS_LEVEL=n plays level n (with SIGILS_SCREEN=play)
@@ -1908,7 +1911,7 @@ async fn main() {
     }
     let mut clock = screens::focus_run::Clock::new();
     // desktop testing (with SIGILS_BANK): SIGILS_AWAY=1 makes this launch a return after 4 days; SIGILS_AWAY=seen skips its reunion, to shoot the cloud-bunny
-    if let Ok(v) = std::env::var("SIGILS_AWAY") {
+    if let Some(v) = std::env::var("SIGILS_AWAY").ok().filter(|_| test_run) {
         save.meet(Default::default());
         save.rewards.last_open = Some(clock.now - 4 * 86_400);
         save.open(clock.now);
@@ -1918,8 +1921,9 @@ async fn main() {
     clock.tick(&mut save, false, true);
     screens::focus_done::settle(&mut save, clock.now);
     store.write(&save); // pay what the clock says since the last run (touch always changes the save)
-    if let Some(m) = std::env::var("SIGILS_PLAYED").ok().and_then(|s| s.parse::<u64>().ok()) {
-        (0..=m * 12).for_each(|i| _ = save.today.tick(clock.now + i * 5, screens::focus_done::local_offset(clock.now), true)); // desktop testing: start m minutes into a play stretch
+    // desktop testing (needs a numeric SIGILS_BANK): SIGILS_PLAYED=m starts m minutes into a play stretch
+    if let Some(m) = std::env::var("SIGILS_PLAYED").ok().and_then(|s| s.parse::<u64>().ok()).filter(|_| test_run) {
+        (0..=m * 12).for_each(|i| _ = save.today.tick(clock.now + i * 5, screens::focus_done::local_offset(clock.now), true));
     }
     let mut nudge = false; // the stop nudge (#107) is up over Win or OutOfMoves
     let mut access = screens::focus_setup::Access::new();
@@ -1959,8 +1963,9 @@ async fn main() {
         Ok("lose") => (pl.game.moves_left, mode) = (0, Screen::Play),
         _ => {}
     }
+    empty_bank_for_bankempty(mode, &mut save, test_run);
     // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
-    let (mut focus_pick, mut herb) = (1, [0, 0]);
+    let (mut focus_pick, mut herb) = (coven_meta::focus::PRESETS.iter().position(|&p| p == coven_meta::focus::DEFAULT_PRESET).unwrap_or(0), [0, 0]);
     // the Bloom screen's (pot tapped on Main, rare seed packet opened)
     let mut bloom_pick = (0, false);
     // the Feed screen's (food card, last gift)
@@ -1976,30 +1981,30 @@ async fn main() {
     let mut pot_pick = (0, coven_meta::garden::GREEN);
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
     // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
-    let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok());
+    let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok()).filter(|_| test_run);
     if let Some(n) = env("SIGILS_XP") {
         coven_meta::xp::grant_xp(&mut save, n);
     }
     save.progress.reached = env("SIGILS_WINS").unwrap_or(save.progress.reached);
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
-    if let Some(n) = std::env::var("SIGILS_GARDEN").ok().and_then(|v| v.parse::<u64>().ok()) {
+    if let Some(n) = std::env::var("SIGILS_GARDEN").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
         (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level()));
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
         save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }
     // desktop testing (with SIGILS_GARDEN): SIGILS_BLOOM=r fills the free pots and blooms them all with roll r (0 shimmers)
-    if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()) {
+    if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
         while save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level()).is_some() {}
         save.garden.bloom(false, || r);
         if std::env::var("SIGILS_SEEN").is_ok() {
             save.garden.blooms.iter_mut().for_each(|b| b.seen = true); // skips the rare packet, to shoot the bloom
         }
     }
-    // today for the daily question. Desktop testing: SIGILS_DAY=n moves it n days on (to reach a recall day),
-    // and SIGILS_JOURNAL=n (with SIGILS_BANK) writes n made-up earlier pages
-    let shift = std::env::var("SIGILS_DAY").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+    // today for the daily question. Desktop testing (both need a numeric SIGILS_BANK): SIGILS_DAY=n moves it
+    // n days on (to reach a recall day), and SIGILS_JOURNAL=n writes n made-up earlier pages
+    let shift = std::env::var("SIGILS_DAY").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run).unwrap_or(0);
     let today = |now: u64| coven_meta::today::day(now, screens::focus_done::local_offset(now)) + shift;
-    if let Some(n) = std::env::var("SIGILS_JOURNAL").ok().and_then(|v| v.parse::<u64>().ok()) {
+    if let Some(n) = std::env::var("SIGILS_JOURNAL").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
         let said = ["soup night with friends", "grey and drizzly, cozy though", "the bakery jingle, again", "a long walk by the river with my headphones and nowhere to be"];
         for d in (1..=n).rev().map(|k| today(clock.now) - k) {
             save.journal.push(coven_meta::journal::Page { day: d, question: lines.ask(d).into(), answer: said[d as usize % said.len()].into() });
@@ -2011,7 +2016,7 @@ async fn main() {
         save.garden.energy = n % coven_meta::energy::FULL;
     }
     // desktop testing (with SIGILS_FEED): SIGILS_WISH=1 makes the first food her wish, to shoot Give
-    if std::env::var("SIGILS_WISH").is_ok() {
+    if test_run && std::env::var("SIGILS_WISH").is_ok() {
         save.want = save.garden.food.first().copied().or(save.want);
     }
     // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
@@ -2433,9 +2438,29 @@ fn shot() {
     }
 }
 
+/// BankEmpty needs an empty bank, or BankRefilled leaves it at once; only a SIGILS_BANK save, never the real one
+fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run: bool) {
+    if mode == Screen::BankEmpty && test_run {
+        save.bank.moves = 0;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bankempty_only_empties_a_test_bank() {
+        let mut save = coven_meta::Save::new();
+        save.bank.moves = 7;
+        // SIGILS_BANK=yes is not a test run: the real save keeps its moves
+        empty_bank_for_bankempty(Screen::BankEmpty, &mut save, false);
+        assert_eq!(save.bank.moves, 7);
+        empty_bank_for_bankempty(Screen::Main, &mut save, true);
+        assert_eq!(save.bank.moves, 7);
+        empty_bank_for_bankempty(Screen::BankEmpty, &mut save, true);
+        assert_eq!(save.bank.moves, 0);
+    }
 
     #[test]
     fn kingdom_levels_matches_the_level_files() {

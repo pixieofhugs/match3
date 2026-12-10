@@ -32,7 +32,7 @@ pub fn draw(pick: &mut (usize, Option<Said>), save: &mut Save, store: &Store, me
     let chosen = pantry.get(pick.0).map(|p| p.0);
 
     arch(jw, k.r(110.0, 50.0, 170.0, 320.0), m);
-    bee.draw(k.p(195.0, 480.0), 390.0 * m, now, false);
+    bee.draw(k.p(195.0, 466.0), 320.0 * m, now, false); // her open arms fit inside the 170-wide arch (#57)
     moon(k.p(195.0, 46.0), 17.0 * m);
     let wished = chosen.is_some() && chosen == save.want;
     let said = match (pick.1, chosen) {
