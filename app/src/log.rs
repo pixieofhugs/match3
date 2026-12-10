@@ -1,0 +1,173 @@
+//! Play log: one line per event, `unix_ms event key=value ...`, appended to a file on the device.
+//! Pull it from the phone with `adb exec-out run-as dev.pixie.starshinesigils cat files/events.log`.
+use std::io::{Read, Write};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+// shortcut: plain HTTP to the homeserver over Tailscale, which encrypts the link; production moves to PostHog over HTTPS (docs/adr/0002).
+pub const RECEIVER: &str = "100.124.46.121:8787";
+
+pub fn path() -> String {
+    if cfg!(target_os = "android") {
+        "/data/data/dev.pixie.starshinesigils/files/events.log".into()
+    } else {
+        format!("{}/.local/share/starshinesigils/events.log", std::env::var("HOME").unwrap_or_else(|_| ".".into()))
+    }
+}
+
+pub fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+pub fn log(event: &str, fields: &str) {
+    let p = path();
+    let res = std::fs::create_dir_all(std::path::Path::new(&p).parent().unwrap())
+        .and_then(|_| std::fs::OpenOptions::new().create(true).append(true).open(&p))
+        .and_then(|mut f| writeln!(f, "{} {event} {fields}", now_ms()));
+    if let Err(e) = res {
+        eprintln!("log {p}: {e}"); // never let logging break play
+    }
+}
+
+/// Sends log lines added since the last upload; `<log>.sent` holds how many bytes the receiver has taken.
+pub fn upload(log: &str, addr: &str) -> std::io::Result<()> {
+    let sent_path = format!("{log}.sent");
+    let data = std::fs::read(log)?;
+    let sent = std::fs::read_to_string(&sent_path).ok().and_then(|s| s.trim().parse().ok()).filter(|&n| n <= data.len()).unwrap_or(0);
+    let end = data.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1); // a line still being written waits
+    if end <= sent {
+        return Ok(());
+    }
+    let mut s = std::net::TcpStream::connect_timeout(&addr.parse().map_err(std::io::Error::other)?, Duration::from_secs(5))?;
+    s.set_read_timeout(Some(Duration::from_secs(15)))?;
+    let mut req = format!("POST /events HTTP/1.0\r\nX-Install: {}\r\nContent-Length: {}\r\n\r\n", install_id(log)?, end - sent).into_bytes();
+    req.extend_from_slice(&data[sent..end]);
+    s.write_all(&req)?;
+    let mut resp = String::new();
+    s.read_to_string(&mut resp)?;
+    if resp.split_whitespace().nth(1) != Some("200") {
+        return Err(std::io::Error::other(format!("receiver said: {}", resp.lines().next().unwrap_or(""))));
+    }
+    std::fs::write(sent_path, end.to_string())
+}
+
+/// A random id made on first upload, so the receiver can tell installs apart without knowing who anyone is.
+fn install_id(log: &str) -> std::io::Result<String> {
+    use std::hash::{BuildHasher, Hasher};
+    let p = format!("{log}.id");
+    if let Ok(id) = std::fs::read_to_string(&p) {
+        return Ok(id.trim().to_string());
+    }
+    let id = format!("{:016x}", std::collections::hash_map::RandomState::new().build_hasher().finish());
+    std::fs::write(&p, &id)?;
+    Ok(id)
+}
+
+fn field(parts: &[&str], key: &str) -> Option<u64> {
+    parts.iter().find_map(|p| p.strip_prefix(key)?.strip_prefix('=')?.parse().ok())
+}
+
+/// The stats screen's lines, read from the whole log.
+pub fn summary(text: &str, now: u64) -> Vec<String> {
+    const DAY: u64 = 24 * 3600 * 1000;
+    let (mut play_ms, mut last, mut opens) = (0, 0, 0);
+    let (mut starts, mut wins, mut losses, mut near) = (0, 0, 0, 0);
+    let mut best_cascade = 0;
+    let mut levels: Vec<(u64, u32, u32)> = Vec::new(); // level, attempts, wins
+    for line in text.lines() {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        let (Some(ms), Some(&ev)) = (parts.first().and_then(|s| s.parse::<u64>().ok()), parts.get(1)) else { continue };
+        let today = ms + DAY > now;
+        let gap = ms.saturating_sub(last);
+        if today && last > 0 && gap < 120_000 {
+            play_ms += gap; // gaps over 2 minutes count as away
+        }
+        last = ms;
+        let lvl = field(&parts, "level").unwrap_or(0);
+        match ev {
+            "open" if today => opens += 1,
+            "start" => {
+                starts += today as u32;
+                match levels.iter_mut().find(|l| l.0 == lvl) {
+                    Some(l) => l.1 += 1,
+                    None => levels.push((lvl, 1, 0)),
+                }
+            }
+            "swap" => best_cascade = best_cascade.max(field(&parts, "cascades").unwrap_or(0)),
+            "end" if field(&parts, "won") == Some(1) => {
+                wins += today as u32;
+                if let Some(l) = levels.iter_mut().find(|l| l.0 == lvl) {
+                    l.2 += 1;
+                }
+            }
+            "end" => {
+                losses += today as u32;
+                near += (field(&parts, "goals_left").unwrap_or(99) <= 3) as u32;
+            }
+            _ => {}
+        }
+    }
+    levels.sort();
+    let mut out = vec![
+        "last 24 hours".to_string(),
+        format!("{} min played · {opens} opens", play_ms / 60_000),
+        format!("{starts} levels started · {wins} won · {losses} lost"),
+        String::new(),
+        "all time".to_string(),
+        format!("near-miss losses (≤3 goals left): {near}"),
+        format!("biggest cascade: {best_cascade}"),
+        "level: wins / attempts".to_string(),
+    ];
+    out.extend(levels.iter().map(|(l, a, w)| format!("{l}: {w} / {a}  ({}%)", w * 100 / a)));
+    out
+}
+
+#[test]
+fn summary_counts() {
+    let day = 24 * 3600 * 1000;
+    let now = 10 * day;
+    let t = |back: u64| now - back;
+    let log = format!(
+        "{} start level=1 seed=5 moves=20\n\
+         {} open \n\
+         {} start level=1 seed=6 moves=20\n\
+         {} swap i=1 j=2 cascades=4\n\
+         {} end level=1 won=0 moves_left=0 goals_left=2\n\
+         {} start level=1 seed=7 moves=20\n\
+         {} end level=1 won=1 moves_left=3 goals_left=0\n\
+         garbage line\n",
+        t(2 * day), t(600_000), t(590_000), t(560_000), t(500_000), t(440_000), t(380_000),
+    );
+    let s = summary(&log, now);
+    assert_eq!(s[1], "3 min played · 1 opens");
+    assert_eq!(s[2], "2 levels started · 1 won · 1 lost");
+    assert_eq!(s[5], "near-miss losses (≤3 goals left): 1");
+    assert_eq!(s[6], "biggest cascade: 4");
+    assert_eq!(s[8], "1: 1 / 3  (33%)");
+}
+
+#[test]
+fn upload_sends_only_new_lines() {
+    let dir = std::env::temp_dir().join(format!("sigils-upload-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let log = dir.join("events.log").to_string_lossy().into_owned();
+    let srv = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = srv.local_addr().unwrap().to_string();
+    let got = std::thread::spawn(move || {
+        let (mut c, _) = srv.accept().unwrap();
+        let (mut req, mut buf) = (Vec::new(), [0; 4096]);
+        while !req.ends_with(b"level=1\n") {
+            let n = c.read(&mut buf).unwrap();
+            assert!(n > 0, "client closed early");
+            req.extend_from_slice(&buf[..n]);
+        }
+        c.write_all(b"HTTP/1.0 200 OK\r\n\r\n2\n").unwrap();
+        String::from_utf8_lossy(&req).into_owned()
+    });
+    std::fs::write(&log, "1 open \n2 start level=1\n3 swap i=1").unwrap(); // last line unfinished
+    upload(&log, &addr).unwrap();
+    let req = got.join().unwrap();
+    assert!(req.ends_with("\r\n\r\n1 open \n2 start level=1\n"), "{req}");
+    assert_eq!(std::fs::read_to_string(format!("{log}.sent")).unwrap(), "24");
+    upload(&log, &addr).unwrap(); // nothing new: no connection, so no hang
+    std::fs::remove_dir_all(dir).unwrap();
+}

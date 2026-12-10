@@ -1,0 +1,11 @@
+[Unit]
+Description=Starshine Sigils play-log receiver (Tailscale only)
+After=network-online.target tailscaled.service
+
+[Service]
+ExecStart=/usr/bin/python3 %h/sigils-receiver/receiver.py 100.124.46.121 8787 %h/sigils-receiver/events.db
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

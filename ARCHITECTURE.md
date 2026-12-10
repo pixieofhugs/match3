@@ -12,9 +12,11 @@ core/               coven-core: board rules. No dependencies, no rendering, no I
 levels/NNNN.txt     one level per file, hand-edited or saved by the editor, committed to git
 app/                starshinesigils: macroquad binary, play mode + editor mode (desktop only, press E)
   src/lib.rs        Android only: includes main.rs so the crate builds as a cdylib
+  src/log.rs        play log (events.log on the device), its upload, and the stats screen's numbers
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
 app/fonts/          Fredoka (SIL OFL, licence beside it), compiled into the binary
 design/             art and content notes: sigils.md (current pieces), runes-v1.md (earlier outline runes), plants.md (plant table)
+tools/receiver/     homeserver play-log receiver (stdlib Python + SQLite) and its systemd unit
 play.sh             rebuild + launch desktop (the Omarchy launcher entry runs this)
 android/            Gradle project that hosts the Rust .so (miniquad's MainActivity + QuadNative, copied)
 build-android.sh    cross-compiles the .so, builds the APK with Gradle, installs it on the connected phone
@@ -46,6 +48,7 @@ Run it with `cargo run --release --example winrate -- levels/*.txt`.
 
 ## Running it
 - Desktop: `cargo run -p starshinesigils` (or `./play.sh`). Test keys: **P** sprinkles one of each power piece, **W** wins the level, **L** loses it. Press **E** to toggle the editor: click cells to make holes, and use the buttons for size, moves, colors and goals. **save** writes `levels/NNNN.txt`; **play** tests the level. The bot win rate shows at the top.
+- Play log: every open, level start, swap and level end is appended to `events.log` (`app/src/log.rs`). On the phone a three-finger tap shows the stats screen (S on desktop). Every 5 minutes the phone sends new lines to the receiver on the homeserver (`tools/receiver/`, over Tailscale), which keeps them in `~/sigils-receiver/events.db` (query with `ssh homeserver sqlite3 …` or DuckDB). Production moves to PostHog (`docs/adr/0002`). Desktop logs stay in `~/.local/share/starshinesigils/events.log`.
 - Phone: `./build-android.sh` builds the debug APK and runs `adb install -r` (`--no-install` skips that). The levels are packed into the APK as assets, loaded `0001.txt`, `0002.txt`, … until one is missing (so don't skip numbers).
 
 ## Android build

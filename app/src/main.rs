@@ -1,5 +1,6 @@
 mod bumbleina;
 mod jewel;
+mod log;
 mod screen;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
@@ -57,7 +58,8 @@ struct Play {
     end_t: f32,
 }
 impl Play {
-    fn new(level: &Level, seed: u64) -> Play {
+    fn new(level: &Level, level_no: usize, seed: u64) -> Play {
+        log::log("start", &format!("level={level_no} seed={seed} moves={}", level.moves));
         let game = Game::new(level, seed);
         let n = game.cells.len();
         let g = game.goals.len();
@@ -386,6 +388,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
     };
     match pl.game.swap(i, j) {
         Some(steps) => {
+            log::log("swap", &format!("i={i} j={j} cascades={}", steps.len()));
             if steps.len() >= 2 {
                 pl.praise = Some((PRAISE[(steps.len() - 2).min(4)], 1.0));
             }
@@ -684,11 +687,21 @@ async fn main() {
         }
     }
     assert!(!levels.is_empty(), "no levels found");
+    log::log("open", "");
+    if cfg!(target_os = "android") {
+        std::thread::spawn(|| loop {
+            if let Err(e) = log::upload(&log::path(), log::RECEIVER) {
+                eprintln!("upload: {e}"); // offline or receiver down: the lines wait for the next try
+            }
+            std::thread::sleep(std::time::Duration::from_secs(300));
+        });
+    }
+    let (mut stats, mut fingers) = (Vec::new(), 0);
     let mut star_rng = Rng::new(42);
     let stars: Vec<Vec2> = (0..70).map(|_| vec2(star_rng.below(1000) as f32, star_rng.below(1000) as f32) / 1000.0).collect();
     let mut seed = (miniquad::date::now() * 1000.0) as u64;
     let (mut idx, mut mode, mut rate) = (0, Screen::Play, None);
-    let mut pl = Play::new(&levels[0], seed);
+    let mut pl = Play::new(&levels[0], 1, seed);
     // desktop testing: SIGILS_END=win|lose opens on the level-end screen
     match std::env::var("SIGILS_END").as_deref() {
         Ok("win") => pl.game.goals.iter_mut().for_each(|g| g.1 = 0),
@@ -710,12 +723,17 @@ async fn main() {
             draw_circle(s.x * screen_width(), s.y * screen_height(), 1.5 * u, Color::new(1.0, 1.0, 1.0, 0.35));
         }
         let desktop = cfg!(not(target_os = "android"));
-        for (key, ev) in [(KeyCode::E, Event::ToggleEdit), (KeyCode::B, Event::ToggleRig)] {
-            if is_key_pressed(key) {
+        let three = touches().len() >= 3 && fingers < 3; // a three-finger tap, edge-triggered
+        fingers = touches().len();
+        for (key, ev) in [(KeyCode::E, Event::ToggleEdit), (KeyCode::B, Event::ToggleRig), (KeyCode::S, Event::ToggleStats)] {
+            if is_key_pressed(key) || (three && ev == Event::ToggleStats) {
                 let (to, effects) = screen::next(mode, ev, desktop);
                 mode = to;
                 if effects.contains(&Effect::NewPlay) {
-                    pl = Play::new(&levels[idx], seed);
+                    pl = Play::new(&levels[idx], idx + 1, seed);
+                }
+                if mode == Screen::Stats {
+                    stats = log::summary(&std::fs::read_to_string(log::path()).unwrap_or_default(), log::now_ms());
                 }
             }
         }
@@ -731,10 +749,17 @@ async fn main() {
             next_frame().await;
             continue;
         }
+        if mode == Screen::Stats {
+            for (k, line) in stats.iter().enumerate() {
+                text_s(line, screen_width() / 2.0, (90.0 + 34.0 * k as f32) * u, 24.0 * u, INK);
+            }
+            next_frame().await;
+            continue;
+        }
         if mode == Screen::Edit {
             if editor(&mut levels, &mut idx, &mut rate, u) {
                 mode = screen::next(mode, Event::EditorDone, desktop).0;
-                pl = Play::new(&levels[idx], seed);
+                pl = Play::new(&levels[idx], idx + 1, seed);
             }
             next_frame().await;
             continue;
@@ -764,6 +789,10 @@ async fn main() {
         draw_hud(&mut pl, idx + 1, u, &jw, &b);
         jewel::draw_dust(&pl.dust, u);
         if pl.queue.is_empty() && pl.dust.is_empty() && pl.game.over() {
+            if pl.end_t == 0.0 {
+                let left: u32 = pl.game.goals.iter().map(|g| g.1).sum();
+                log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, pl.game.moves_left));
+            }
             pl.end_t += get_frame_time();
             draw_end(pl.end_t, pl.game.won(), u, &jw, &bee);
             // ignore taps for a moment so the last swipe can't skip the celebration
@@ -772,7 +801,7 @@ async fn main() {
                     idx = (idx + 1) % levels.len();
                 }
                 seed = seed.wrapping_add(1);
-                pl = Play::new(&levels[idx], seed);
+                pl = Play::new(&levels[idx], idx + 1, seed);
             }
         }
         shot();
