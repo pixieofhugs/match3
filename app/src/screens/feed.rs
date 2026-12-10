@@ -1,17 +1,33 @@
-//! "Feed": a bottom sheet over Bumbleina with harvested food and her energy pearls. Food and energy are #11,
-//! so the pearls are unlit, the food slots are empty and the Feed button is inert; close goes back.
+//! "Feed": a bottom sheet over Bumbleina with harvested food and her energy pearls. Tap a food, then Feed: each food
+//! lights one pearl, and a full meter brings a surprise seed and starts again. The sheet stays open to feed more.
 use super::*;
+use crate::plants::{Plants, Stage};
+use crate::store::Store;
+use coven_meta::energy::{Fed, FULL};
+use coven_meta::garden::{Bud, Species};
+use coven_meta::Save;
 
-pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+/// `pick` is (the food card chosen, the last gift), kept by the caller.
+pub fn draw(pick: &mut (usize, Option<Species>), save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
+    // shortcut: only the first six kinds of food get a card; add paging when players hold more kinds than that.
+    let mut pantry = save.garden.pantry();
+    pantry.truncate(6);
+    pick.0 = pick.0.min(pantry.len().saturating_sub(1));
+    let chosen = pantry.get(pick.0).map(|p| p.0);
 
     arch(jw, k.r(110.0, 50.0, 170.0, 320.0), m);
     bee.draw(k.p(195.0, 480.0), 390.0 * m, now, false);
     moon(k.p(195.0, 46.0), 17.0 * m);
-    note(&k, k.r(14.0, 70.0, 124.0, 62.0), -3.0, &[(SCRIPT, "nothing to eat", 16.0, BLUSH, 28.0), (SCRIPT, "yet. let's grow!", 16.0, BLUSH, 50.0)]);
+    let (a, b) = match (pick.1, chosen) {
+        (Some(s), _) => ("a gift for you!".to_string(), format!("a {} {} seed", s.rarity().name(), s.name())),
+        (None, Some(s)) => ("ooh, is that".to_string(), format!("{}?", s.name())),
+        (None, None) => ("nothing to eat".to_string(), "yet. let's grow!".to_string()),
+    };
+    note(&k, k.r(14.0, 70.0, 124.0, 62.0), -3.0, &[(SCRIPT, &a, 16.0, BLUSH, 28.0), (SCRIPT, &b, 16.0, BLUSH, 50.0)]);
     twinkle(jw, k.p(312.0, 102.0), 24.0 * m, now, 0.0);
 
     sheet(&k, 324.0);
@@ -21,27 +37,69 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     icon_btn(close, 24.0 * m, m);
     glyph(Glyph::Close, close, 20.0 * m, SV);
 
+    let energy = save.garden.energy;
     text_a(BODY, "energy", x(20.0), y(421.0), 13.0 * m, LBL, 0.0);
-    text_a(BODY, "soon · a surprise gift when full", x(370.0), y(421.0), 13.0 * m, LBL, 1.0);
+    text_a(BODY, &format!("{energy} / {FULL} \u{b7} a surprise gift when full"), x(370.0), y(421.0), 13.0 * m, LBL, 1.0);
     let (py, heart) = (y(441.0), x(31.0));
     draw_circle(heart - 4.5 * m, py - 2.0 * m, 5.5 * m, ROSE);
     draw_circle(heart + 4.5 * m, py - 2.0 * m, 5.5 * m, ROSE);
     draw_triangle(vec2(heart - 9.8 * m, py), vec2(heart + 9.8 * m, py), vec2(heart, py + 9.0 * m), ROSE);
     draw_line(x(52.0), py, x(370.0), py, 1.5 * m, fade(SV, 0.5));
-    for i in 0..10 {
+    for i in 0..FULL {
         let px = x(60.0 + i as f32 * 33.3);
-        draw_circle(px, py, 9.0 * m, hex(0x2c2160));
+        if i < energy {
+            draw_circle(px, py, 9.0 * m, ROSE);
+            draw_circle(px - 2.5 * m, py - 2.5 * m, 4.0 * m, fade(WHITE, 0.6));
+        } else {
+            draw_circle(px, py, 9.0 * m, hex(0x2c2160));
+        }
         draw_circle_lines(px, py, 9.0 * m, 1.0 * m, fade(WHITE, 0.7));
     }
 
-    for i in 0..3 {
-        slot(k.r(18.0 + i as f32 * 122.0, 470.0, 110.0, 104.0), 16.0 * m, m, if i == 1 { "no food yet" } else { "" });
+    let rows = pantry.len().div_ceil(3).max(1);
+    for i in 0..rows * 3 {
+        let r = k.r(18.0 + (i % 3) as f32 * 122.0, 470.0 + (i / 3) as f32 * 116.0, 110.0, 104.0);
+        let Some(&(s, n)) = pantry.get(i) else {
+            slot(r, 16.0 * m, m, if i == 1 && pantry.is_empty() { "no food yet" } else { "" });
+            continue;
+        };
+        sv(r, 16.0 * m, m);
+        if i == pick.0 {
+            outline(&rrect_points(grow(r, 4.0 * m), 20.0 * m), 2.0 * m, WHITE);
+        }
+        super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, vec2(r.center().x, r.y + 70.0 * m), 56.0 * m);
+        text_a(BODY, &format!("\u{d7}{n}"), r.right() - 10.0 * m, r.y + 18.0 * m, 12.0 * m, TITLE, 1.0);
+        text_in(BODY, s.name(), r.center().x, r.y + 92.0 * m, 14.0 * m, TITLE);
+        if tapped(r) {
+            *pick = (i, None);
+        }
     }
-    text_in(BODY, "every food gives the same energy · rarity is for the", x(195.0), y(601.0), 13.0 * m, LBL);
-    text_in(BODY, "collection", x(195.0), y(617.0), 13.0 * m, LBL);
+    let ly = 601.0 + (rows - 1) as f32 * 116.0;
+    text_in(BODY, "every food gives the same energy · rarity is for the", x(195.0), y(ly), 13.0 * m, LBL);
+    text_in(BODY, "collection", x(195.0), y(ly + 16.0), 13.0 * m, LBL);
 
     let feed = k.r(18.0, 766.0, 354.0, 56.0);
-    pill_button(feed, "Feed", true, m, now);
-    dim(feed, m);
-    tapped(round_hit(close, 24.0 * m)).then_some(Event::Back)
+    let label = chosen.map_or("Feed".to_string(), |s| format!("Feed {}", s.name()));
+    pill_button(feed, &label, true, m, now);
+    match chosen {
+        Some(s) if tapped(feed) => {
+            pick.1 = match save.feed(s) {
+                Fed::Gift(seed) => {
+                    sfx::play("starter-gift");
+                    Some(seed)
+                }
+                _ => {
+                    sfx::play("ui-tap");
+                    None
+                }
+            };
+            store.write(save);
+        }
+        Some(_) => {}
+        None => dim(feed, m),
+    }
+    tapped(round_hit(close, 24.0 * m)).then(|| {
+        pick.1 = None;
+        Event::Back
+    })
 }

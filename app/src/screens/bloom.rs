@@ -1,5 +1,5 @@
 //! "Bloom": a bloomed bud's reveal. Blooms still to be revealed come first, in pot order; otherwise it shows the pot
-//! tapped on Main. A rare seed (dewy and up) is revealed first as a glowing packet. Harvest and keep are #11.
+//! tapped on Main. A rare seed (dewy and up) is revealed first as a glowing packet. Harvest goes on to Feed; keep is for shimmers.
 use super::*;
 use crate::plants::{Plants, Stage, CRYSTALS};
 use crate::store::Store;
@@ -91,13 +91,27 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     text_in(BODY, &line, cx + 9.0 * m, y(478.0), 13.0 * m, LBL);
     text_in(SCRIPT, LINES[b.pot % LINES.len()], cx, y(520.0), 17.0 * m, BLUSH);
 
-    // harvest and keep come with feeding (#11)
     let (harvest, keep) = (k.r(24.0, 638.0, 342.0, 56.0), k.r(24.0, 708.0, 342.0, 48.0));
-    pill_button(harvest, "Harvest \u{b7} +1 Food", true, m, now);
-    dim(harvest, m);
+    pill_button(harvest, if species.is_some() { "Harvest \u{b7} +1 Food" } else { "Harvest" }, true, m, now);
     pill_button(keep, "keep as decoration \u{b7} shimmer only", false, m, now);
-    dim(keep, m);
+    let can_keep = b.shimmer && species.is_some();
+    if !can_keep {
+        dim(keep, m);
+    }
     text_in(BODY, "leave it in the cup", cx, y(799.0), 16.0 * m, BLUSH);
+    let took = if tapped(harvest) {
+        save.garden.harvest(b.pot).map(|_| Event::OpenFeed)
+    } else if can_keep && tapped(keep) {
+        save.garden.keep(b.pot).map(|_| Event::Back)
+    } else {
+        None
+    };
+    if let Some(ev) = took {
+        store.write(save);
+        pick.1 = false;
+        // another bloom still waiting to be revealed shows next
+        return save.garden.blooms.iter().all(|b| b.seen).then_some(ev);
+    }
     if !tapped(k.r(100.0, 770.0, 190.0, 44.0)) {
         return None;
     }
