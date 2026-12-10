@@ -10,6 +10,7 @@ mod screens;
 mod sfx;
 mod store;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
+use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL};
 use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
 use macroquad::audio;
 use macroquad::prelude::*;
@@ -87,6 +88,12 @@ struct Play {
     shake: f32,
     /// Set by the loop each frame: the buzz toggle.
     buzz: bool,
+    /// The satchel item tapped ready (design/levels.md order); the next board tap, or swipe for the fairy swap, uses it.
+    armed: Option<usize>,
+    /// Set when an item went off; the loop takes it and spends one use.
+    used: Option<usize>,
+    /// The pre-level charms picked on LevelStart (`satchel::CHARMS` order).
+    charms: [bool; 3],
 }
 impl Play {
     fn new(level: &Level, level_no: usize, seed: u64) -> Play {
@@ -122,6 +129,9 @@ impl Play {
             stop: 0.0,
             shake: 0.0,
             buzz: false,
+            armed: None,
+            used: None,
+            charms: [false; 3],
         }
     }
 }
@@ -454,7 +464,7 @@ fn draw_fx(pl: &Play, b: &Board, jw: &Jewels) {
     }
 }
 
-fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
+fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
     let dt = get_frame_time();
     let now = get_time() as f32;
     pl.fx.retain(|&(fx, _, t0)| now - t0 < fx.secs());
@@ -558,9 +568,30 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
         pl.wait_lift = is_mouse_button_down(MouseButton::Left);
         return;
     }
+    let tray = Board::play(screen_width(), screen_height(), b.w, h).tray;
+    for (s, &k) in IN_LEVEL.iter().enumerate() {
+        if satchel.uses[k] > 0 && tapped(round_hit(slot(tray, s), 30.0 * u)) {
+            pl.armed = if pl.armed == Some(k) { None } else { Some(k) }; // a second tap puts it back
+            return;
+        }
+    }
     let m: Vec2 = mouse_position().into();
     if is_mouse_button_pressed(MouseButton::Left) {
         pl.press = b.at(m, h).map(|i| (i, m));
+        // moon pin, shooting star and teacup twirl go off on the tap itself
+        if let (Some(k @ (1 | 5 | 6)), Some((i, _))) = (pl.armed, pl.press) {
+            let width = b.cs * b.w as f32;
+            let (steps, fx) = match k {
+                1 => (pl.game.pin(i), effects::Fx::Pin),
+                5 => (pl.game.shooting_star(i), effects::Fx::Shoot { x0: b.o.x, x1: b.o.x + width }),
+                _ => (pl.game.twirl(), effects::Fx::Twirl { board: Rect::new(b.o.x, b.o.y, width, b.cs * h as f32) }),
+            };
+            if let Some(steps) = steps {
+                use_item(pl, k, steps, fx, i);
+            }
+            pl.press = None;
+            return;
+        }
     }
     if !is_mouse_button_down(MouseButton::Left) {
         pl.press = None;
@@ -579,6 +610,13 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
         (false, _, false) if y > 0 => i - w,
         _ => return,
     };
+    if pl.armed == Some(3) {
+        if let Some(steps) = pl.game.fairy_swap(i, j) {
+            pl.queue.push_back(Phase::Swap(i, j));
+            use_item(pl, 3, steps, effects::Fx::Fairy { other: b.center(j) }, i);
+        }
+        return;
+    }
     match pl.game.swap(i, j) {
         Some(steps) => {
             log::log("swap", &format!("i={i} j={j} cascades={}", steps.len()));
@@ -604,12 +642,43 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
     }
 }
 
+/// A satchel item went off at cell `at`: its effect, then its waves like a swap's. It costs no move;
+/// the loop takes `used` and spends one of the item's uses.
+fn use_item(pl: &mut Play, k: usize, steps: Vec<Step>, fx: effects::Fx, at: usize) {
+    log::log("item", &format!("k={k} at={at} cascades={}", steps.len()));
+    pl.fx.push((fx, at, get_time() as f32));
+    (pl.armed, pl.used, pl.wave) = (None, Some(k), 0);
+    for s in steps {
+        if !s.cleared.is_empty() {
+            pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
+        }
+        pl.queue.push_back(Phase::Hit(s.clouds.clone(), s.frost.clone(), s.seeds.clone()));
+        pl.queue.push_back(Phase::Fall(s));
+    }
+}
+
+/// Centre of satchel slot `s` of the board's four.
+fn slot(tray: Rect, s: usize) -> Vec2 {
+    vec2(tray.x + tray.w * (s as f32 + 0.5) / 4.0, tray.center().y)
+}
+
+/// A satchel item in its slot with its uses on a gold badge; dimmed when none are left.
+fn satchel_item(jw: &Jewels, k: usize, at: Vec2, r: f32, uses: u32, now: f32) {
+    jw.item(k, at, r, now);
+    if uses == 0 {
+        draw_circle(at.x, at.y, r, Color::new(0.05, 0.02, 0.12, 0.6));
+    }
+    let bc = at + vec2(0.7, 0.62) * r + vec2(0.0, (now * 2.0 + k as f32).sin() * 1.5 * r / 26.0); // badges bob 3px
+    draw_circle(bc.x, bc.y, 0.38 * r, GOLD);
+    text_in(BODY, &uses.to_string(), bc.x, bc.y + 0.17 * r, 0.5 * r, hex(0x2a1a5a));
+}
+
 const LAVENDER: Color = hex(0xc9b8ff);
 use std::f32::consts::TAU;
 const GOLD: Color = hex(0xffd85c);
 
 /// Returns true on the frame the pause button is tapped.
-fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board) -> bool {
+fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board, satchel: &Satchel) -> bool {
     let now = get_time() as f32;
     let m = 540.0 / 390.0 * u;
     let PlayLayout { panel, row, tray, .. } = Board::play(screen_width(), screen_height(), b.w, pl.game.h);
@@ -721,13 +790,20 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     let board = Rect::new(b.o.x - pad, b.o.y - pad, b.cs * b.w as f32 + 2.0 * pad, b.cs * pl.game.h as f32 + 2.0 * pad);
     jw.frame(board, LAVENDER, now, b.cs, 4);
 
-    // the satchel: slots for magic items (not built yet, so they sit empty)
+    // the satchel: the in-level items unlocked so far; the rest sit empty
     draw_rectangle(tray.x, tray.y, tray.w, tray.h, Color::new(0.1, 0.05, 0.22, 0.85));
     jewel::silver_frame(tray, now, 5, 38.0 * u);
     text_s("satchel", tray.center().x, tray.y - 8.0 * u, 16.0 * u, Color::new(0.85, 0.8, 1.0, 0.85));
-    for k in 0..4 {
-        let at = vec2(tray.x + tray.w * (k as f32 + 0.5) / 4.0, tray.center().y);
-        jw.medallion(at, 24.0 * u, LAVENDER, now, 10 + k, 0.0);
+    for (s, &k) in IN_LEVEL.iter().enumerate() {
+        let at = slot(tray, s);
+        if satchel.unlocked[k] {
+            if pl.armed == Some(k) {
+                jw.glow(at, 44.0 * u, fade(GOLD, 0.6 + 0.25 * (now * 5.0).sin())); // armed: it waits for the board tap
+            }
+            satchel_item(jw, k, at, 26.0 * u, satchel.uses[k], now);
+            continue;
+        }
+        jw.medallion(at, 24.0 * u, LAVENDER, now, 10 + s as u32, 0.0);
         text_c("+", at.x, at.y + 8.0 * u, 26.0 * u, Color::new(0.8, 0.75, 1.0, 0.35));
     }
     // praise waits for the chain to finish, then sits in the gap between the board and the satchel, or on the satchel's label line when there is no gap
@@ -1150,7 +1226,7 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
 }
 
 /// "LevelStart" from the UI spec: a popup over the board with the level's goals, its moves and the bank.
-fn draw_level_start(pl: &Play, level: usize, hard: bool, bank: u32, jw: &Jewels) -> Option<Event> {
+fn draw_level_start(pl: &mut Play, level: usize, hard: bool, bank: u32, jw: &Jewels, satchel: &Satchel) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
@@ -1196,8 +1272,22 @@ fn draw_level_start(pl: &Play, level: usize, hard: bool, bank: u32, jw: &Jewels)
         text_in(BODY, label, r.center().x, y(359.0), 13.0 * m, LBL);
     }
     text_in(BODY, "satchel: take magic items in", cx, y(393.0), 13.0 * m, LBL);
-    for i in 0..3 {
+    // the pre-level charms: tap one to take it in (it glows gold); it is spent when Play starts
+    for (i, &k) in CHARMS.iter().enumerate() {
         let c = vec2(cx + (i as f32 - 1.0) * 68.0 * m, y(438.0));
+        if satchel.unlocked[k] {
+            if pl.charms[i] {
+                jw.glow(c, 46.0 * m, fade(GOLD, 0.7));
+            }
+            satchel_item(jw, k, c, 27.0 * m, satchel.uses[k], now);
+            if pl.charms[i] {
+                jewel::silver_ring(c, 30.0 * m, 3.0 * m);
+            }
+            if satchel.uses[k] > 0 && tapped(round_hit(c, 30.0 * m)) {
+                pl.charms[i] = !pl.charms[i];
+            }
+            continue;
+        }
         draw_circle(c.x, c.y, 27.0 * m, Color::new(0.08, 0.047, 0.19, 0.7));
         dotted(&circle_pts(c, 27.0 * m, 64), 4.0 * m, 0.75 * m, fade(SV, 0.6));
         glyph(Glyph::Lock, c, 20.0 * m, LBL);
@@ -2213,8 +2303,15 @@ async fn main() {
                 let b = Board::play(screen_width(), screen_height(), pl.game.w, h).board;
                 pl.frozen = save.bank.is_empty();
                 pl.buzz = save.sounds[2];
+                if save.satchel.unlock(idx as u32 + 1) {
+                    store.write(&save); // an item's unlock level: its 3 free uses
+                }
                 if live {
-                    step_play(&mut pl, &b, h, u);
+                    step_play(&mut pl, &b, h, u, &save.satchel);
+                    if let Some(k) = pl.used.take() {
+                        save.satchel.spend(k);
+                        store.write(&save);
+                    }
                     if std::mem::take(&mut pl.swapped) {
                         save.bank.draw(); // every legal swap draws one move; illegal swaps never set `swapped`
                         // two takes of the same kerplunk, picked at random so swaps don't sound stamped
@@ -2249,7 +2346,7 @@ async fn main() {
                 }
                 draw_play(&pl, &b, &jw);
                 draw_fx(&pl, &b, &jw);
-                if draw_hud(&mut pl, idx + 1, save.bank.moves, u, &jw, &b) && live {
+                if draw_hud(&mut pl, idx + 1, save.bank.moves, u, &jw, &b, &save.satchel) && live {
                     evs.push(Event::OpenPause);
                 }
                 jewel::draw_dust(&pl.dust, u);
@@ -2266,7 +2363,7 @@ async fn main() {
                 }
                 evs.extend(match mode {
                     _ if nudge => None,
-                    Screen::LevelStart => draw_level_start(&pl, idx + 1, levels[idx].hard, save.bank.moves, &jw),
+                    Screen::LevelStart => draw_level_start(&mut pl, idx + 1, levels[idx].hard, save.bank.moves, &jw, &save.satchel),
                     Screen::Pause => draw_pause(&pl, idx + 1, &mut save.sounds, &jw),
                     Screen::Win => draw_win(&pl, idx + 1, save.progress.kingdom(levels.len()), paid, &jw, &bee),
                     Screen::OutOfMoves => draw_lose(&pl, paid.1, &jw),
@@ -2329,6 +2426,17 @@ async fn main() {
             }
             if to == Screen::Play && mode != Screen::Play {
                 pl.wait_lift = true;
+            }
+            if to == Screen::Play && mode == Screen::LevelStart {
+                // the picked charms drop onto random plain gems (comet, bomb, star)
+                for (n, p) in [Power::Row, Power::Bomb, Power::Star].into_iter().enumerate() {
+                    if pl.charms[n] && save.satchel.spend(CHARMS[n]) {
+                        let at = pl.game.charm(p);
+                        at.into_iter().for_each(|i| pl.fx.push((effects::Fx::Charm { k: n }, i, get_time() as f32)));
+                    }
+                }
+                pl.shown = pl.game.cells.clone();
+                store.write(&save);
             }
             nudge = screens::stop_nudge::shows(to, card, save.today.nudge_due()); // the one call site
             if nudge {

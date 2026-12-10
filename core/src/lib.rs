@@ -1,5 +1,6 @@
 //! Board rules: pure, deterministic (same level + seed + moves = same game), no rendering.
 mod blockers;
+mod items;
 mod level;
 pub use level::{parse, Level, COLOR_NAMES};
 
