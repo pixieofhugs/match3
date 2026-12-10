@@ -6,7 +6,13 @@ import javax.microedition.khronos.opengles.GL10;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlarmManager;
+import android.app.AppOpsManager;
 import android.app.PendingIntent;
+import android.app.usage.UsageEvents;
+import android.app.usage.UsageStatsManager;
+import android.net.Uri;
+import android.os.Process;
+import android.provider.Settings;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Build;
@@ -406,6 +412,33 @@ public class MainActivity extends Activity {
 
     public void cancelBell() {
         getSystemService(AlarmManager.class).cancel(bellIntent());
+    }
+
+    // ours: wandered minutes (#17), ported from Finch Bridge's BridgeService.usageEvents.
+    // One line per foreground change: "<epoch_ms> <+|-> <package>/<activity>"; empty without usage access.
+    public String foregroundLog(long from, long to) {
+        if (!hasUsageAccess()) return "";
+        UsageEvents it = getSystemService(UsageStatsManager.class).queryEvents(from, to);
+        UsageEvents.Event e = new UsageEvents.Event();
+        StringBuilder out = new StringBuilder();
+        while (it.getNextEvent(e)) {
+            int t = e.getEventType();
+            // leaving via Recents can log STOPPED with no PAUSED, so STOPPED also ends a span
+            if (t != UsageEvents.Event.ACTIVITY_RESUMED && t != UsageEvents.Event.ACTIVITY_PAUSED && t != UsageEvents.Event.ACTIVITY_STOPPED) continue;
+            out.append(e.getTimeStamp()).append(t == UsageEvents.Event.ACTIVITY_RESUMED ? " + " : " - ")
+                .append(e.getPackageName()).append('/').append(e.getClassName()).append('\n');
+        }
+        return out.toString();
+    }
+
+    @SuppressWarnings("deprecation")
+    public boolean hasUsageAccess() {
+        AppOpsManager ops = getSystemService(AppOpsManager.class);
+        return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), getPackageName()) == AppOpsManager.MODE_ALLOWED;
+    }
+
+    public void openUsageSettings() {
+        startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + getPackageName())));
     }
 
     private PendingIntent bellIntent() {
