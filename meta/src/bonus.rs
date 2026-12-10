@@ -5,7 +5,7 @@ use crate::MoveBank;
 use serde::{Deserialize, Serialize};
 
 const DAY: u64 = 86_400;
-/// Away this long (since the last launch) and the next full session pays the return bonus.
+/// Away this long (since the last launch or session) and the next full session pays the return bonus.
 const AWAY_SECS: u64 = 3 * DAY;
 const FIRST_OF_DAY: u32 = 10;
 const RETURN: u32 = 20;
@@ -45,6 +45,11 @@ pub struct Bonus {
     pub comeback: u32,
     pub roll_due: bool,
     pub roll: Option<u32>,
+}
+
+/// Longer sessions pay more per minute: the roll times (focus_min / 25)^1.5, with focus_min clamped to 15..=60.
+fn scale(n: u32, focus_min: u64) -> u32 {
+    (n as f64 * (focus_min.clamp(15, 60) as f64 / 25.0).powf(1.5)).round() as u32
 }
 
 impl Rewards {
@@ -93,12 +98,23 @@ impl Rewards {
             return false;
         }
         let mut b = Bonus::default();
-        if self.sessions == 0 {
-            b.first_ever = s.paid_min; // doubles the per-minute pay
+        // when the focus finished, not when we noticed (a session can settle hours later, at launch)
+        let mut at = s.start + s.focus_secs;
+        for &(a, e) in &s.paused {
+            if a < at {
+                at += e - a;
+            }
         }
-        self.sessions += 1;
+        let at = if full { at.min(now) } else { s.ended.unwrap_or(now) };
+        self.last_open = Some(self.last_open.unwrap_or(0).max(at)); // a session counts as being here
+        if s.paid_min > 0 {
+            if self.sessions == 0 {
+                b.first_ever = s.paid_min; // doubles the per-minute pay
+            }
+            self.sessions += 1;
+        }
         if full {
-            let day = (now as i64 + local_offset as i64 - 6 * 3600).max(0) as u64 / DAY;
+            let day = (at as i64 + local_offset as i64 - 6 * 3600).max(0) as u64 / DAY;
             if self.last_day != Some(day) {
                 self.last_day = Some(day);
                 b.first_day = FIRST_OF_DAY;
@@ -117,7 +133,7 @@ impl Rewards {
     pub fn reveal(&mut self, s: &mut Session, bank: &mut MoveBank) -> Option<u32> {
         let b = s.bonus.as_mut().filter(|b| b.roll_due)?;
         b.roll_due = false;
-        let n = self.roll();
+        let n = scale(self.roll(), s.focus_secs / 60);
         b.roll = Some(n);
         bank.credit(n);
         Some(n)
@@ -248,7 +264,7 @@ mod tests {
         let off = -8 * 3600;
         let six = midnight + 14 * 3600; // 06:00 local
         let mut day_at = |t: u64| {
-            let mut s = full_session(t - 40 * 60);
+            let mut s = full_session(t - 25 * 60);
             r.settle(&mut s, t, off, &mut bank);
             s.bonus.unwrap().first_day
         };
@@ -270,6 +286,52 @@ mod tests {
         assert_eq!((b.first_ever, b.first_day, b.roll_due), (7, 0, false));
         assert_eq!(bank.moves, 14);
         assert_eq!(r.reveal(&mut s, &mut bank), None);
+    }
+
+    #[test]
+    fn first_of_day_uses_the_finish_time_not_the_settle_time() {
+        let mut r = seeded(1);
+        let mut bank = MoveBank { moves: 0 };
+        let six = T0 - T0 % DAY + 6 * 3600; // 06:00 UTC
+        let mut a = full_session(six - 3600 - 25 * 60); // finished 05:00, the old bonus day
+        r.settle(&mut a, six + 2 * 3600, 0, &mut bank); // noticed at 08:00
+        let mut b = full_session(six + 3600);
+        r.settle(&mut b, six + 3 * 3600, 0, &mut bank);
+        assert_eq!(b.bonus.unwrap().first_day, 10); // the new day's +10 is still unused
+    }
+
+    #[test]
+    fn away_counts_from_the_last_session_not_the_last_launch() {
+        let mut r = seeded(1);
+        let mut bank = MoveBank { moves: 0 };
+        r.touch(T0);
+        let mut s = full_session(T0 + 2 * DAY);
+        r.settle(&mut s, T0 + 2 * DAY + 40 * 60, 0, &mut bank);
+        r.touch(T0 + 4 * DAY); // 4 days since launch, 2 since the session
+        assert!(!r.return_due);
+    }
+
+    #[test]
+    fn a_stop_at_zero_minutes_keeps_the_first_ever_double() {
+        let mut r = seeded(1);
+        let mut bank = MoveBank { moves: 0 };
+        let mut s = Session::start(T0, DEFAULT_PRESET);
+        s.stop(T0 + 20, &mut bank);
+        r.settle(&mut s, T0 + 30, 0, &mut bank);
+        assert_eq!(r.sessions, 0);
+        let mut s = full_session(T0 + 3600);
+        r.settle(&mut s, T0 + 3600 + 40 * 60, 0, &mut bank);
+        assert_eq!(s.bonus.unwrap().first_ever, 25);
+    }
+
+    #[test]
+    fn the_roll_scales_with_session_length_and_pay_per_minute_rises() {
+        assert_eq!([scale(10, 25), scale(10, 15), scale(10, 50), scale(10, 180)], [10, 5, 28, 37]);
+        let per_min = |m: u64| {
+            let roll: f64 = TABLE.iter().map(|&(n, pct)| scale(n, m) as f64 * pct as f64 / 100.0).sum();
+            (m as f64 + roll) / m as f64
+        };
+        assert!(per_min(15) < per_min(25) && per_min(25) < per_min(50));
     }
 
     #[test]
