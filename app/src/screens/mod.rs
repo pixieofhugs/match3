@@ -180,6 +180,11 @@ pub fn bubble_eats() -> bool {
     BUBBLE.with(|w| w.borrow().as_ref().is_some_and(|b| b.eats(p)))
 }
 
+/// Keeps the bubble up through this frame's press (a tap on her inside the line's cooldown, #234).
+pub fn hold_bubble() {
+    BUBBLE.with(|w| w.borrow_mut().as_mut().map(|b| b.fresh = true));
+}
+
 /// Takes the bubble down (the screen changed).
 pub fn hush() {
     BUBBLE.with(|w| *w.borrow_mut() = None);
@@ -347,6 +352,17 @@ mod tests {
         b.go = Some(("Go", Event::Garden));
         assert!(b.eats(vec2(20.0, 20.0)));
         assert!(!b.eats(vec2(200.0, 20.0)), "off the button passes through");
+    }
+
+    #[test]
+    fn hold_bubble_survives_the_press() {
+        let b = Bubble { line: "hi".into(), at: Vec2::ZERO, since: 0.0, fresh: false, life: 3.0, go: None, btn: Rect::default() };
+        BUBBLE.with(|w| *w.borrow_mut() = Some(b));
+        hold_bubble();
+        assert!(BUBBLE.with(|w| w.borrow().as_ref().unwrap().fresh), "a held bubble ignores this frame's tap");
+        hush();
+        hold_bubble(); // no bubble: nothing to hold
+        assert!(BUBBLE.with(|w| w.borrow().is_none()));
     }
 
     /// WCAG contrast ratio of two opaque colours.

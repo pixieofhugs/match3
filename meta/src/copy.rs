@@ -163,15 +163,15 @@ impl Bumbleina {
 
 /// What she says when the player taps her on Main (#234): short, in her voice, two lines of bubble at most.
 pub const POKES: [&str; 9] = [
-    "hehe, that tickles ✨",
+    "the moonflowers say hi ✨",
     "oh! hello, star-friend",
     "{Title} {name}, reporting for duty ✨",
     "psst... the garden missed you",
     "I was counting stars!",
-    "a wink, just for you ✨",
-    "careful, I'm ticklish!",
+    "I saved you a wishing star ✨",
+    "one sigil at a time, we've got this",
     "shall we grow something?",
-    "{They} {is|are} blushing, you know",
+    "I watered the sprouts today!",
 ];
 
 #[cfg(test)]
@@ -271,7 +271,6 @@ mod tests {
             }
         }
         assert_eq!(mina(Pronouns::she_her(), Title::Princess).fill(POKES[2]), "Princess Mina, reporting for duty ✨");
-        assert_eq!(mina(Pronouns::they_them(), Title::None).fill(POKES[8]), "They are blushing, you know");
         assert_eq!(mina(Pronouns::they_them(), Title::None).fill(POKES[2]), "Mina, reporting for duty ✨");
     }
 }

@@ -43,6 +43,7 @@ pub fn main(me: &Bumbleina, figure: Rect) {
             let s = &mut *s.borrow_mut();
             s.burst = Some((now, s.burst.map_or(0, |b| b.1 + 1)));
             if s.last.is_some_and(|l| now - l.1 < COOLDOWN) {
+                hold_bubble(); // only the sparkle: her line stays up
                 return;
             }
             let n = next_line(&mut s.bag, POKES.len(), s.last.map(|l| l.0), |k| rand::gen_range(0, k));
