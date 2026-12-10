@@ -210,6 +210,25 @@ mod tests {
     }
 
     #[test]
+    fn a_finished_session_that_gets_replaced_still_pays_its_roll() {
+        let mut save = Save::new();
+        save.rewards.rng = 7;
+        save.rewards.since_big = PITY; // so the lost roll would be the +40
+        let mut s = full_session(T0);
+        save.rewards.settle(&mut s, T0 + 40 * 60, 0, &mut save.bank);
+        save.focus = Some(s);
+        assert!(save.roll_due());
+        let before = save.bank.moves;
+        save.begin(T0 + 3 * 3600, DEFAULT_PRESET);
+        assert_eq!(save.bank.moves, before + 40);
+        assert_eq!(save.rewards.since_big, 0);
+        assert!(!save.roll_due());
+        // nothing due, nothing paid
+        save.begin(T0 + 4 * 3600, DEFAULT_PRESET);
+        assert_eq!(save.bank.moves, before + 40);
+    }
+
+    #[test]
     fn the_starter_gift_and_the_first_ever_double_pay_apart() {
         let mut save = Save::new();
         assert_eq!(save.bank.moves, 0); // the gift waits for Create

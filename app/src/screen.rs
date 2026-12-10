@@ -106,13 +106,14 @@ pub enum Effect {
 }
 
 /// Where the game opens: Create until she has been made, then the focus session's circle mid-focus,
-/// its totals on the break, or the garden. Create is checked first; a session can't start without her.
-pub fn first(created: bool, focus: Option<coven_meta::focus::Phase>) -> Screen {
+/// its totals on the break or while its seal is unbroken, or the garden. Create is checked first; a session can't start without her.
+pub fn first(created: bool, focus: Option<coven_meta::focus::Phase>, roll_due: bool) -> Screen {
     use coven_meta::focus::Phase;
     match (created, focus) {
         (false, _) => Screen::Create { editing: false },
         (true, Some(Phase::Focusing)) => Screen::FocusRun,
         (true, Some(Phase::OnBreak)) => Screen::FocusDone,
+        (true, _) if roll_due => Screen::FocusDone,
         (true, _) => Screen::Main,
     }
 }
@@ -167,10 +168,12 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
 
 /// `next` while a focus session may be running: during focus the match-3 is locked, so Play
 /// (Main's compact, FocusDone, StarterGift) stays put and the focus wand goes back to the running session.
-pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool) -> (Screen, Vec<Effect>) {
+/// While a finished session's seal is unbroken (`roll_due`), the wand goes to FocusDone so it can be tapped.
+pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, roll_due: bool) -> (Screen, Vec<Effect>) {
     match (screen, event, play_locked) {
         (_, Event::OpenLevel, true) => (screen, vec![]),
         (Screen::Main, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
+        (Screen::Main, Event::OpenFocus, false) if roll_due => (Screen::FocusDone, vec![]),
         _ => next(screen, event, desktop),
     }
 }
@@ -293,23 +296,35 @@ mod tests {
 
     #[test]
     fn first_launch_creates_and_later_launches_open_the_garden() {
-        assert_eq!(first(false, None), Create { editing: false });
-        assert_eq!(first(true, None), Main);
+        assert_eq!(first(false, None, false), Create { editing: false });
+        assert_eq!(first(true, None, false), Main);
     }
 
     #[test]
     fn launch_reopens_a_running_session_but_create_comes_first() {
         use coven_meta::focus::Phase::*;
-        assert_eq!(first(true, Some(Focusing)), FocusRun);
-        assert_eq!(first(true, Some(OnBreak)), FocusDone);
-        assert_eq!(first(true, Some(Done)), Main);
+        assert_eq!(first(true, Some(Focusing), false), FocusRun);
+        assert_eq!(first(true, Some(OnBreak), false), FocusDone);
+        assert_eq!(first(true, Some(Done), false), Main);
         // a save with a session but no Bumbleina (shouldn't exist) still makes her first
-        assert_eq!(first(false, Some(Focusing)), Create { editing: false });
+        assert_eq!(first(false, Some(Focusing), false), Create { editing: false });
+    }
+
+    #[test]
+    fn an_unbroken_seal_is_reachable_from_launch_and_the_wand() {
+        use coven_meta::focus::Phase::*;
+        assert_eq!(first(true, Some(Done), true), FocusDone);
+        assert_eq!(first(true, None, true), FocusDone);
+        assert_eq!(first(true, Some(Focusing), true), FocusRun);
+        assert_eq!(first(false, Some(Done), true), Create { editing: false });
+        assert_eq!(route(Main, OpenFocus, false, false, true), (FocusDone, vec![]));
+        // FocusDone's "Focus again" still opens setup; Begin pays the seal in meta
+        assert_eq!(route(FocusDone, OpenFocus, false, false, true), (FocusSetup, vec![]));
     }
 
     #[test]
     fn first_run_create_gift_then_level() {
-        let create = first(false, None);
+        let create = first(false, None, false);
         assert_eq!(next(create, Meet { gift: true }, false), (StarterGift, vec![]));
         assert_eq!(next(StarterGift, OpenLevel, false), (LevelStart, vec![]));
         // creation has no way out but forward
@@ -340,18 +355,18 @@ mod tests {
         let t0 = 1_000_000;
         let s = Session::start(t0, DEFAULT_PRESET);
         let focusing = s.play_locked(t0 + 60);
-        assert_eq!(route(Main, OpenLevel, false, focusing), (Main, vec![]));
-        assert_eq!(route(StarterGift, OpenLevel, false, focusing), (StarterGift, vec![]));
+        assert_eq!(route(Main, OpenLevel, false, focusing, false), (Main, vec![]));
+        assert_eq!(route(StarterGift, OpenLevel, false, focusing, false), (StarterGift, vec![]));
         // the wand goes back to the running session; garden, herbarium and journal stay open
-        assert_eq!(route(Main, OpenFocus, false, focusing), (FocusRun, vec![]));
+        assert_eq!(route(Main, OpenFocus, false, focusing, false), (FocusRun, vec![]));
         for (ev, to) in [(OpenPot, PotSheet), (OpenHerbarium, Herbarium), (OpenJournal, Journal)] {
-            assert_eq!(route(Main, ev, false, focusing), (to, vec![]));
+            assert_eq!(route(Main, ev, false, focusing, false), (to, vec![]));
         }
-        assert_eq!(route(FocusRun, Back, false, focusing), (Main, vec![]));
+        assert_eq!(route(FocusRun, Back, false, focusing, false), (Main, vec![]));
         // the break opens Play, from FocusDone and from Main
         let on_break = s.play_locked(t0 + 25 * 60);
-        assert_eq!(route(FocusDone, OpenLevel, false, on_break), (LevelStart, vec![]));
-        assert_eq!(route(Main, OpenLevel, false, on_break), (LevelStart, vec![]));
-        assert_eq!(route(Main, OpenFocus, false, on_break), (FocusSetup, vec![]));
+        assert_eq!(route(FocusDone, OpenLevel, false, on_break, false), (LevelStart, vec![]));
+        assert_eq!(route(Main, OpenLevel, false, on_break, false), (LevelStart, vec![]));
+        assert_eq!(route(Main, OpenFocus, false, on_break, false), (FocusSetup, vec![]));
     }
 }

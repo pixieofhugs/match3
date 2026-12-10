@@ -1458,7 +1458,7 @@ async fn main() {
         Ok("create") => Screen::Create { editing: false },
         Ok("startergift") => Screen::StarterGift,
         Ok("bankempty") => Screen::BankEmpty,
-        _ => screen::first(save.bumbleina.is_some(), save.focus.as_ref().map(|s| s.phase(clock.now))),
+        _ => screen::first(save.bumbleina.is_some(), save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()),
     };
     match std::env::var("SIGILS_END").as_deref() {
         Ok("win") => {
@@ -1556,7 +1556,7 @@ async fn main() {
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => evs.extend(draw_settings(&mut sounds, &me.name, &jw)),
-            Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save.focus, clock.now, &jw, &bee)),
+            Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, &jw, &bee)),
             Screen::FocusRun => evs.extend(screens::focus_run::draw(&mut save, clock.now, &jw, &bee)),
             Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&jw)),
@@ -1640,7 +1640,7 @@ async fn main() {
             }
         }
         for ev in evs {
-            let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save));
+            let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save), save.roll_due());
             for e in effects {
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();

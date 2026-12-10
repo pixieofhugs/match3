@@ -72,6 +72,17 @@ impl Save {
         }
         pay
     }
+    /// A finished session's seal, still unbroken.
+    pub fn roll_due(&self) -> bool {
+        self.focus.as_ref().and_then(|s| s.bonus.as_ref()).is_some_and(|b| b.roll_due)
+    }
+    /// Starts a focus session. The old session's unbroken seal is broken first, so replacing it never loses the roll.
+    pub fn begin(&mut self, now: u64, p: focus::Preset) {
+        if let Some(s) = self.focus.as_mut() {
+            self.rewards.reveal(s, &mut self.bank);
+        }
+        self.focus = Some(focus::Session::start(now, p));
+    }
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).expect("plain data serialises")
     }
