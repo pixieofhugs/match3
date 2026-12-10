@@ -3,6 +3,7 @@
 //! Pieces only these screens share live here; the older ones stay in main.rs.
 use crate::*;
 
+pub mod apps;
 pub mod bloom;
 pub mod create;
 pub mod feed;

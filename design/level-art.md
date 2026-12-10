@@ -3,6 +3,12 @@
 > For the art pipeline. The rules for each element are in `design/levels.md`; this file lists only what has to be drawn.
 > Order of need: the level each element first appears on (so build top to bottom).
 
+## Status (2026-12-09)
+Everything below except the invader wizard is now **drawn in code** in `app/src/blockers.rs`, in the sigils' style. Preview it with **A** on desktop (or `SIGILS_GALLERY=1`); `SIGILS_EDIT=n` opens the editor on level n, which draws the elements on the real board.
+- **Still needed from the art pipeline:** the invader wizard (anime), and the intro and unlock card layouts (they need UI mockups first).
+- **Break and use effects** are drawn in code too, in `app/src/effects.rs`: one `Fx` per row of the tables below, each a pure function of its progress so play fires it from a cascade `Step`. Preview: **A** then **F** (or `SIGILS_GALLERY=fx`; `SIGILS_FX_T=s` pins the clock for screenshots). The fleeing invader wizard is a code-drawn stand-in until the anime design exists. Sound is separate.
+- Treat the sizes below as targets only if a code-drawn piece is ever replaced with painted art.
+
 ## Shared rules
 - **Style:** matches the sigils (`design/sigils.md`): glowing, starry and soft on the night-sky plate. Cute and magical, never scary; the invaders are evil wizards, but chibi and comic. UI chrome follows Silver Moon Vanity (`design/ui/README.md`).
 - **Sizes:** one board cell is about 60×60 pt on the phone. Deliver cell art at **256×256**, towers at **512×512**, HUD goal icons at **128×128**, intro-card art at **768×768**. All transparent PNG, centred with about 8% padding.

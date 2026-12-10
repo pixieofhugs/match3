@@ -3,8 +3,27 @@ use super::*;
 use coven_meta::focus::PRESETS;
 use coven_meta::Save;
 
-/// `pick` is the chosen preset, kept by the caller between visits.
-pub fn draw(pick: &mut usize, save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+/// Whether usage access is granted, re-asked of the phone at most once a second (each ask is a JNI call),
+/// so the card goes away soon after the player comes back from Settings.
+pub struct Access {
+    pub granted: bool,
+    at: f64,
+}
+
+impl Access {
+    pub fn new() -> Access {
+        Access { granted: false, at: f64::NEG_INFINITY }
+    }
+    pub fn check(&mut self, now: f64, ask: impl FnOnce() -> bool) -> bool {
+        if now - self.at >= 1.0 {
+            (self.granted, self.at) = (ask(), now);
+        }
+        self.granted
+    }
+}
+
+/// `pick` is the chosen preset, kept by the caller between visits. `access`: usage access is granted.
+pub fn draw(pick: &mut usize, save: &mut Save, at: u64, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = header(&k, "Focus").then_some(Event::Back);
@@ -50,9 +69,24 @@ pub fn draw(pick: &mut usize, save: &mut Save, at: u64, jw: &Jewels, bee: &bumbl
         text_a(BODY, l, k.p(34.0, 0.0).x, y, 16.0 * m, SV, 0.0);
         text_a(BODY, r, k.p(356.0, 0.0).x, y, 16.0 * m, CREAM, 1.0);
     }
-    let apps = link("distraction apps · edit", k.p(16.0, 0.0).x, k.p(0.0, 570.0).y, 14.0 * m, m, 0.0);
+    let on = save.apps.iter().filter(|a| a.on).count();
+    let apps = link(&format!("distraction apps: {on} · edit"), k.p(16.0, 0.0).x, k.p(0.0, 570.0).y, 14.0 * m, m, 0.0);
     if tapped(apps) {
-        ev = Some(Event::OpenSettings);
+        ev = Some(Event::OpenApps);
+    }
+
+    // asked once, here, until it's granted; no popups and no reminders
+    if !access {
+        let card = k.r(16.0, 596.0, 358.0, 128.0);
+        sv(card, 18.0 * m, m);
+        for (i, l) in ["to notice minutes in distraction apps,", "Android needs to give me usage access.", "until then, every minute pays"].into_iter().enumerate() {
+            text_a(BODY, l, k.p(34.0, 0.0).x, k.p(0.0, 624.0 + 19.0 * i as f32).y, 14.0 * m, if i < 2 { SV } else { LBL }, 0.0);
+        }
+        let open = k.r(34.0, 672.0, 322.0, 40.0);
+        pill_button(open, "Open usage access", false, m * 0.9, now);
+        if tapped(open) {
+            crate::platform::open_usage_settings();
+        }
     }
 
     let begin = k.r(16.0, 760.0, 358.0, 60.0);
@@ -62,4 +96,16 @@ pub fn draw(pick: &mut usize, save: &mut Save, at: u64, jw: &Jewels, bee: &bumbl
         ev = Some(Event::Begin);
     }
     ev
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_card_shows_until_access_is_granted() {
+        let mut a = super::Access::new();
+        assert!(!a.check(0.0, || false));
+        assert!(!a.check(0.5, || panic!("asked again within the second")));
+        assert!(!a.check(1.0, || false)); // still shown, and still just this one card
+        assert!(a.check(2.0, || true)); // granted: the card is gone
+    }
 }

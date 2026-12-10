@@ -35,12 +35,17 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
     heading("all done!", vec2(cx, y(62.0)), 32.0 * m, 0.5);
     let mins = session.map_or(0, |s| s.paid_min);
     let s_ = if mins == 1 { "" } else { "s" };
+    // wandered minutes take the stars' place on the line, said plainly
+    let lit = match session.map_or(0, |s| s.wandered_min) {
+        0 => format!("{mins} star{s_} lit"),
+        w => super::focus_run::wandered(w),
+    };
     let sub = match session.filter(|s| s.phase(at) == Phase::OnBreak) {
         Some(s) => {
             let left = (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(at));
-            format!("break · {}:{:02} left · {mins} star{s_} lit", left / 60, left % 60)
+            format!("break · {}:{:02} left · {lit}", left / 60, left % 60)
         }
-        None => format!("{mins} minute{s_} of focus · {mins} star{s_} lit"),
+        None => format!("{mins} minute{s_} of focus · {lit}"),
     };
     text_in(BODY, &sub, cx, y(92.0), 13.0 * m, LBL);
 
