@@ -960,11 +960,22 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
                     ev = Some(Event::OpenPot);
                 }
             }
-            // blooming isn't built yet, so a bud just waits
-            Some(&Some(bud)) => {
-                cup(&k, x, 0.9, "bud");
-                screens::pot_sheet::draw_bud(art, bud, k.p(x, 466.0), 64.0 * m);
-            }
+            Some(&Some(bud)) => match garden.bloom_in(i) {
+                None => {
+                    cup(&k, x, 0.9, "bud");
+                    screens::pot_sheet::draw_bud(art, bud, k.p(x, 466.0), 64.0 * m);
+                }
+                Some(b) => {
+                    cup(&k, x, 0.9, "bloom");
+                    screens::pot_sheet::draw_stage(art, bud, plants::Stage::Bloom, k.p(x, 466.0), 64.0 * m);
+                    if b.shimmer {
+                        screens::bloom::shimmer(jw, k.p(x, 440.0), 30.0 * m, now);
+                    }
+                    if tapped(k.r(x - 36.0, 400.0, 72.0, 118.0)) {
+                        ev = Some(Event::OpenPotBloom(i));
+                    }
+                }
+            },
         }
     }
     let py = k.p(0.0, 552.0).y;
@@ -1812,6 +1823,8 @@ async fn main() {
     }
     // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let (mut focus_pick, mut herb) = (1, [0, 0]);
+    // the Bloom screen's (pot tapped on Main, rare seed packet opened)
+    let mut bloom_pick = (0, false);
     let mut me = save.bumbleina.clone().unwrap_or_default();
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
@@ -1824,6 +1837,14 @@ async fn main() {
         (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r));
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0);
         save.garden.pour(None, coven_meta::garden::PURPLE, 0);
+    }
+    // desktop testing (with SIGILS_GARDEN): SIGILS_BLOOM=r fills the free pots and blooms them all with roll r (0 shimmers)
+    if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()) {
+        while save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0).is_some() {}
+        save.garden.bloom(false, || r);
+        if std::env::var("SIGILS_SEEN").is_ok() {
+            save.garden.blooms.iter_mut().for_each(|b| b.seen = true); // skips the rare packet, to shoot the bloom
+        }
     }
     // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 4;
@@ -1971,9 +1992,9 @@ async fn main() {
             Screen::FocusRun => evs.extend(screens::focus_run::draw(&mut save, clock.now, &jw, &bee)),
             Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
-            Screen::Bloom => evs.extend(screens::bloom::draw(&jw)),
+            Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Feed => evs.extend(screens::feed::draw(&jw, &bee)),
-            Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &jw, &plants)),
+            Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => evs.extend(screens::journal::draw(&me, &jw)),
             Screen::Reunion => evs.extend(screens::reunion::draw(&me, &jw, &bee)),
             Screen::Create { editing } => {
@@ -2068,6 +2089,9 @@ async fn main() {
         // the first route starts the exit; the move lands once the exit has played
         for ev in evs {
             event_sound(&ev);
+            if let Event::OpenPotBloom(pot) = ev {
+                bloom_pick = (pot, false);
+            }
             let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save), save.roll_due());
             if to != mode || !effects.is_empty() {
                 (going, since) = (Some((to, effects)), 0.0);

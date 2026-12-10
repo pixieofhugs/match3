@@ -1,5 +1,6 @@
 //! The meta layer: what persists between levels. Pure and deterministic like `core`: no I/O, no clock,
 //! no global RNG (time and seeds, once something needs them, are passed in). `serde` lives here, never in `core`.
+pub mod bloom;
 pub mod bonus;
 pub mod copy;
 
@@ -98,6 +99,20 @@ impl Save {
             self.rewards.reveal(s, &mut self.bank);
         }
         self.focus = Some(focus::Session::start(now, p));
+    }
+    /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
+    /// settles with a focused minute, every bud blooms (#10). True when the save changed.
+    pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
+        let Save { bank, focus, rewards, garden, .. } = self;
+        let Some(s) = focus.as_mut() else { return false };
+        if !rewards.settle(s, now, local_offset, bank) {
+            return false;
+        }
+        let min = s.earned_min(now);
+        if min > 0 {
+            garden.bloom(min >= bloom::LONG_MIN, || rewards.next());
+        }
+        true
     }
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).expect("plain data serialises")
