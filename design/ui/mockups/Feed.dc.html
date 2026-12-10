@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Feed Bumbleina</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="vanity.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&amp;family=Fredoka:wght@500;600&amp;family=Pacifico&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.food{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:104px;border-radius:16px;font-size:14px;font-weight:600;color:#e8e3ff;font-family:Fredoka,sans-serif;cursor:pointer}
+.n{position:absolute;top:6px;right:9px;font-size:12px;color:#fff6c8}
+.fruit{width:38px;height:38px;border-radius:50%;border:1.5px solid #fff}
+</style>
+</helmet>
+<div class="ph">
+  <div style="position: relative; height: 330px">
+    <div class="sv" style="position: absolute; left: 110px; top: 50px; width: 170px; height: 280px; border-radius: 85px 85px 0 0; border-bottom: none; background: radial-gradient(circle at 50% 35%, rgba(201,184,255,.35), rgba(30,20,72,.9) 70%)">
+      <div data-picture-slot style="position: absolute; left: 25px; top: 30px; width: 116px; height: 246px; border-radius: 58px 58px 0 0; background: rgba(232,227,255,.08); border: 1.5px dashed rgba(232,227,255,.5); border-bottom: none; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13px">Bumbleina,<br>mouth open</div>
+    </div>
+    <svg style="position: absolute; left: 167px; top: 26px" width="56" height="40" viewBox="0 0 58 44" aria-hidden="true"><path d="M29 4a18 18 0 1018 22 14 14 0 11-18-22z" fill="#f4f1ff" style="filter: drop-shadow(0 0 6px #c9b8ff)"/></svg>
+    <div class="sv" style="position: absolute; left: 14px; top: 70px; width: 120px; padding: 10px 12px; border-radius: 16px 16px 4px 16px; transform: rotate(-3deg)"><span class="script" style="font-size: 16px; line-height: 1.35; color: #ffd0e3">ooh, is that a peach?</span></div>
+    <svg class="sp" style="left: 300px; top: 90px" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+  </div>
+  <div class="sv sheet" style="height: 520px; padding: 20px 18px 22px; display: flex; flex-direction: column; gap: 14px">
+    <svg class="sp" style="right: 24px; top: -12px; animation-delay: .7s" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <div style="display: flex; align-items: center; justify-content: space-between; height: 48px">
+      <h1 class="title" style="font-size: 24px">Feed</h1>
+      <a class="btn icon" href="Main.dc.html" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; justify-content: space-between"><span class="lbl">energy</span><span class="lbl">6 / 10 · a surprise gift when full</span></div>
+      <div style="display: flex; align-items: center; gap: 8px">
+        <svg width="22" height="20" viewBox="0 0 24 22" aria-hidden="true"><path d="M12 20s-9-5.5-9-12a5 5 0 019-3 5 5 0 019 3c0 6.5-9 12-9 12z" fill="#f07fae" stroke="#ffd0e3" stroke-width="1.5"/></svg>
+        <div class="chain" style="flex-grow: 1"><sc-for list="{{ pearls }}" as="p" hint-placeholder-count="10"><span class="{{ p.cls }}" style="position: relative; width: 18px; height: 18px; {{ p.extra }}"></span></sc-for></div>
+      </div>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 4px">
+      <button class="sv food" style="box-shadow: 0 0 0 3px #160d33, 0 0 0 4.5px #fff, 0 0 20px rgba(240,160,80,.6)"><span class="n">×2</span><span class="fruit" style="background: radial-gradient(circle at 35% 30%, #ffe0c0, #f0a050); box-shadow: 0 0 10px #f0a050"></span>amber peach</button>
+      <button class="sv food"><span class="n">×1</span><span class="fruit" style="background: radial-gradient(circle at 35% 30%, #e0f2ff, #7ec0f0); box-shadow: 0 0 10px #7ec0f0"></span>sky kale</button>
+      <button class="sv food"><span class="n">×3</span><span class="fruit" style="background: radial-gradient(circle at 35% 30%, #ffe0ee, #f07fae); box-shadow: 0 0 10px #f07fae"></span>rose corn</button>
+    </div>
+    <span class="lbl" style="text-align: center">every food gives the same energy · rarity is for the collection</span>
+    <div style="flex-grow: 1"></div>
+    <a class="btn primary" href="Main.dc.html" style="min-height: 56px; font-size: 18px">Feed Amber Peach</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const pearls = Array.from({ length: 10 }, (_, i) => i < 6 ? { cls: 'pearl on', extra: '' } : i === 6 ? { cls: 'pearl twinkle', extra: 'background: #ffd0e3;' } : { cls: 'pearl', extra: '' });
+  return { pearls };
+}
+}
+</script>
+</body>
+</html>

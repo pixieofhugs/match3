@@ -1,0 +1,73 @@
+# UI spec: Silver Moon Vanity
+
+This is the contract for every screen the game draws. A screen is **done** when it matches its PNG in `screens/`, every button in its mockup exists and goes where the routing table below says, and it shows only real game state.
+
+## What to read, in order of authority
+
+1. `PRODUCT.md` §5–6 for the rules a screen must obey. When a mockup and PRODUCT disagree, PRODUCT wins.
+2. `screens/<Name>.png` for the target look. Open it before writing any drawing code.
+3. `mockups/<Name>.dc.html` for exact numbers: sizes, gaps, radii, copy and colours. `mockups/vanity.css` defines the shared classes the mockups use.
+4. `screens/Kit.png` and `mockups/Kit.dc.html` for every reusable piece, with its class name.
+5. `design/ui-flows.md` for the flows between screens and the known gaps.
+
+## Translating to macroquad
+
+- **Units.** Mockups are a 390×844 phone. The game's unit `u` is `min(w, h·0.5625) / 540`, so 1 mockup px = `540/390·u` ≈ `1.385·u`. Lay a screen out in mockup px and multiply.
+- **Fonts.** These are in `app/fonts/`:
+  - `CinzelDecorative-Bold.ttf` for titles, primary-button words and ribbon text.
+  - `Pacifico.ttf` for anything Bumbleina says and for flourishes.
+  - `Fredoka.ttf` for everything else.
+- **Colours.**
+  - **The six gems** come in a fixed order (rose, amber, sun, mint, sky, violet), each with its own shape: rose circle, amber square, sun triangle, mint hexagon, sky diamond, violet pentagon. In code, use `GEMS`, `LIGHT` and `SHAPES` from `app/src/jewel.rs`; the mockups' hex values (`#f07fae`, `#f0a050`, `#f2d36b`, `#6fcf97`, `#7ec0f0`, `#b58cf0`) only approximate them.
+  - **What the gems mean:** moves are always the sun triangle, seeds the mint hexagon, energy and love rose, focus sky, and locked or "soon" violet.
+  - **Plate:** a radial gradient `#33206e` → `#1e1448` → `#120b2c` → `#0b0720`, centred 36% down, with a sparse starfield.
+  - **Silver** `#e8e3ff`, **frame outline** `#160d33`, **labels** `#c9c0ee`, **Bumbleina's text** `#ffd0e3`, **primary pink** `#f7a0c6` → `#f07fae` → `#c94b85`.
+- **Pieces.** `vanity.css` has the exact values for each.
+  - **Silver frame (`.sv`):** a 2px silver stroke with a 3px dark ring outside it, then a faint silver ring and a lavender glow. Inside, at 3px inset, a dotted silver line.
+  - **Sparkle:** the four-point path `M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z`, white with a lavender glow. It sits on a frame corner and twinkles at opacity .45↔1 over 2.6s.
+  - **Primary button:** a pink pill with a white stroke, the dark-and-silver double ring and a 5px dark lip underneath. Its text is in Cinzel and a shimmer sweeps across it every 3.6s.
+  - **Secondary button:** same shape, but a dark fill with a silver stroke.
+  - **Icon button:** a 48px circle.
+  - **Ribbon:** a pink banner with notched ends (7% notches), the title in Cinzel, and a text shadow 2px down in `#7a1e4a`.
+  - **Counters:** the teacup pot is `.cup` (bowl, tea and saucer), energy is pearls, progress is beads on a `.chain`, and the moves medallion is a `.locket`.
+- **Motion is part of the look:** sparkles twinkle, primary buttons shimmer, the starter-gift rays turn once every 60s, and badges bob 3px. Bumbleina is animated part by part (see `design/bumbleina-rig.md`).
+- **Picture slots** (dashed boxes labelled "Bumbleina …" or "plant art") mark where art goes. Fill them with the rig or a plant sprite, never with the label.
+- **Tap targets** are at least 48 mockup px.
+
+## Screens and routing
+
+The Target column is the screen that tap opens. "Back" means returning to the screen that opened this one.
+
+| Screen | Shows | Taps → target |
+|---|---|---|
+| Main | Hub. Level badge, moves bank, seeds, kingdom beads, Bumbleina mirror, today's wish, daily-question charm, 4 teacup pots, energy pearls | Play compact → LevelStart · Focus wand → FocusSetup · pot → PotSheet (empty pot) or Bloom (ready) · feed → Feed · herbarium → Herbarium · journal → Journal · settings → Settings · wardrobe disabled ("soon") |
+| PotSheet | Plant a seed: pick seed, then mana colour | close → Main · Plant & pour → Main |
+| Bloom | Bloom reveal with shimmer roll | Harvest → Feed · keep → Main |
+| Feed | Bottom sheet over Bumbleina: harvested food, energy pearls | close or Feed → Main |
+| FocusSetup | Session presets (15/25/50/own), what focus pays | back → Main · Begin → FocusRun · distraction apps → Settings |
+| FocusRun | Spell circle: 25 stars lit by minutes, mana orb, timer, moves earned. Play is locked | End early or done → FocusDone · peek → Main (session keeps running) |
+| FocusDone | Totals, bonus roll ("Break the seal"), buds bloomed | See → Bloom · Play → LevelStart · Garden → Main · Focus again → FocusSetup |
+| LevelStart | Popup over board: level, hard tag, goals, level moves, bank, satchel picks | Play → Board · close → Main |
+| Board | HUD (pause, goals, moves medallion), level and bank line, 7×7 board, praise, satchel | pause → Pause · on goals met → Win · on level moves spent → OutOfMoves · on bank empty → BankEmpty |
+| Pause | Popup: level summary, music/sound/buzz toggles | Resume → Board · Restart → LevelStart · Back to garden → Main |
+| BankEmpty | The board pauses and never fails | Focus together → FocusSetup · Back to garden → Main (board kept) |
+| OutOfMoves | "So close!": goal progress, offer of +5 moves from the bank, consolation | +5 → Board · Try again → LevelStart · Garden → Main |
+| Win | Medallion, rewards, unused moves back to the bank, kingdom beads | Next level → LevelStart · Plant your seed → PotSheet |
+| Herbarium | Collection grid: category tabs × 6 gem columns | back → Main |
+| Journal | Today's question, answer (+1 seed), earlier pages | back, Answer or skip → Main |
+| Settings | Sound, focus, Bumbleina, about | back → Main · Name, pronouns, title → Create |
+| Reunion | Shown once after 3+ days away: only totals that went up, never days missed | To the garden → Main |
+| Create | First run: name, pronouns, title, outfit | Meet → StarterGift |
+| StarterGift | 60-move gift | Defend the garden → LevelStart |
+
+## Rules that are easy to get wrong
+
+- **Bumbleina's pronouns and title come from Create.** Never hard-code "she" or "Princess" outside the Create defaults.
+- **Never guilt.** No streaks lost, no "days missed", no failure wording when the move bank is empty.
+- **The mockups' numbers are placeholders** (142 moves, level 13 and so on). Bind each one to game state.
+
+## Changing the look
+
+Edit `mockups/*.dc.html` or `vanity.css`, then run `node tools/ui/render.mjs [Name …]` to refresh `screens/*.png`. It needs `chromium` and network access for Google Fonts. Molly reviews the look on the design canvas, https://claude.ai/artifact/M2TTSw9Wo4TswKhrjxncrz, so push mockup changes back there too, and treat the files here as the build copy.
+
+To check a built screen, take a screenshot of the game at a phone aspect ratio and set it beside `screens/<Name>.png`.

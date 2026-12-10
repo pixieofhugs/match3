@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home: the garden</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="vanity.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&amp;family=Fredoka:wght@500;600&amp;family=Pacifico&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.navl{display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;font-size:13px}
+.navl .sv{width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+</style>
+</helmet>
+<div class="ph" style="padding: 16px 14px 14px; gap: 10px">
+  <svg style="position: absolute; left: 0; top: 0" width="390" height="844" viewBox="0 0 390 844" aria-hidden="true">
+    <g stroke="#e8e3ff" stroke-opacity=".22" fill="none"><path d="M24 130L60 170L44 220"/><path d="M360 110L330 170L366 230"/></g>
+  </svg>
+
+  <div class="sv" style="display: flex; align-items: center; gap: 8px; height: 58px; padding: 0 10px; border-radius: 18px">
+    <svg class="sp" style="left: -10px; top: -10px" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <div class="locket" style="width: 42px; height: 42px"><span class="deco" style="font-size: 18px">3</span></div>
+    <span class="chip"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" fill="#f2d36b" stroke="#fff6c8" stroke-width="1.4" stroke-linejoin="round"/></svg>142</span>
+    <span class="chip"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" fill="#6fcf97" stroke="#d6ffe6" stroke-width="1.4" stroke-linejoin="round"/></svg>5</span>
+    <span style="flex-grow: 1"></span>
+    <a href="Settings.dc.html" aria-label="Settings" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="#1e1448" stroke="#e8e3ff" stroke-width="1.6"/><circle cx="20" cy="20" r="13.5" fill="none" stroke="#e8e3ff" stroke-opacity=".5" stroke-dasharray="1 3"/><path d="M20 8C20.6 15 22 17.4 29 20C22 22.6 20.6 25 20 32C19.4 25 18 22.6 11 20C18 17.4 19.4 15 20 8Z" fill="#e8e3ff"/></svg></a>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 4px">
+    <span class="lbl">kingdom</span>
+    <div class="chain" style="flex-grow: 1">
+      <sc-for list="{{ beads }}" as="b" hint-placeholder-count="10"><span style="position: relative; width: 12px; height: 12px; border-radius: 50%; background: {{ b.bg }}; border: 1px solid #e8e3ff; box-shadow: {{ b.glow }}"></span></sc-for>
+    </div>
+    <span class="lbl">12/40</span>
+  </div>
+
+  <div style="position: relative; height: 450px">
+    <div class="sv" style="position: absolute; left: 66px; top: 22px; width: 230px; height: 290px; border-radius: 115px 115px 104px 104px; background: radial-gradient(circle at 50% 35%, rgba(201,184,255,.35), rgba(30,20,72,.9) 70%)">
+      <div data-picture-slot style="position: absolute; left: 50px; top: 30px; width: 130px; height: 250px; border-radius: 65px 65px 14px 14px; background: rgba(232,227,255,.08); border: 1.5px dashed rgba(232,227,255,.5); display: flex; align-items: center; justify-content: center; font-size: 14px">Bumbleina</div>
+    </div>
+    <svg style="position: absolute; left: 152px; top: -4px" width="58" height="44" viewBox="0 0 58 44" aria-hidden="true"><path d="M29 4a18 18 0 1018 22 14 14 0 11-18-22z" fill="#f4f1ff" stroke="#fff" stroke-width="1.5" style="filter: drop-shadow(0 0 6px #c9b8ff)"/><path d="M8 40h42" stroke="#e8e3ff" stroke-width="2"/></svg>
+    <svg class="sp" style="left: 46px; top: 150px; animation-delay: .6s" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <svg class="sp" style="left: 288px; top: 60px; animation-delay: 1.3s" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <a href="Journal.dc.html" class="sv" style="position: absolute; left: 0; top: 40px; width: 112px; padding: 10px 10px 12px; border-radius: 16px 16px 16px 4px; text-decoration: none; transform: rotate(-3deg)"><span class="lbl" style="display: block; font-size: 11px">a wish</span><span class="script" style="font-size: 16px; line-height: 1.35; color: #ffd0e3">a pink moonbell, please</span></a>
+    <a href="Journal.dc.html" aria-label="Daily question" style="position: absolute; right: 6px; top: 36px; width: 56px; height: 96px; text-decoration: none">
+      <svg width="56" height="96" viewBox="0 0 56 96" aria-hidden="true"><path d="M28 0v30" stroke="#e8e3ff" stroke-width="1.5" stroke-dasharray="2 3"/><path d="M28 28C30 46 34 52 52 56C34 60 30 66 28 84C26 66 22 60 4 56C22 52 26 46 28 28Z" fill="#e8e3ff" style="filter: drop-shadow(0 0 8px #c9b8ff)"/><path d="M28 47l7 9-7 9-7-9z" fill="#b58cf0" stroke="#fff" stroke-width="1.2"/></svg>
+      <span style="position: absolute; right: 0; top: 30px; width: 18px; height: 18px; border-radius: 50%; background: #f07fae; color: #fff; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center">?</span>
+    </a>
+    <div style="position: absolute; left: 0; right: 0; top: 304px; display: flex; justify-content: space-between">
+      <a href="PotSheet.dc.html" class="cup" aria-label="Bud cup"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22v-9M12 13c-4 0-6-3-6-6 4 0 6 3 6 6zM12 13c4 0 6-3 6-6-4 0-6 3-6 6z" fill="#6fcf97" stroke="#d6ffe6" stroke-width="1.2"/></svg><span class="bowl"><span class="tea" style="background: #6fcf97; box-shadow: 0 0 10px #6fcf97"></span></span><span class="saucer"></span><span class="lbl" style="font-size: 12px; margin-top: 3px">bud</span></a>
+      <a href="Bloom.dc.html" class="cup" aria-label="Bloomed cup"><svg width="40" height="40" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 6px #f2d36b)" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff6c8"/></svg><span class="bowl"><span class="tea" style="background: #f2d36b; box-shadow: 0 0 14px #f2d36b"></span></span><span class="saucer"></span><span style="font-size: 12px; margin-top: 3px; color: #fff6c8">bloomed!</span></a>
+      <a href="PotSheet.dc.html" class="cup" aria-label="Empty cup"><span style="font-size: 26px; line-height: 1; margin-bottom: 4px">+</span><span class="bowl"></span><span class="saucer"></span><span class="lbl" style="font-size: 12px; margin-top: 3px">empty</span></a>
+      <div class="cup" style="opacity: .45"><span style="font-size: 12px; margin-bottom: 6px">lv 5</span><span class="bowl"></span><span class="saucer"></span><span class="lbl" style="font-size: 12px; margin-top: 3px">locked</span></div>
+    </div>
+    <div style="position: absolute; left: 6px; right: 6px; bottom: 0; display: flex; align-items: center; gap: 8px">
+      <svg width="22" height="20" viewBox="0 0 24 22" aria-hidden="true"><path d="M12 20s-9-5.5-9-12a5 5 0 019-3 5 5 0 019 3c0 6.5-9 12-9 12z" fill="#f07fae" stroke="#ffd0e3" stroke-width="1.5"/></svg>
+      <div style="flex-grow: 1; display: flex; justify-content: space-between"><sc-for list="{{ pearls }}" as="p" hint-placeholder-count="10"><span class="{{ p }}"></span></sc-for></div>
+      <a href="Feed.dc.html" class="sv" style="padding: 5px 14px; border-radius: 999px; font-size: 15px; text-decoration: none">feed</a>
+    </div>
+  </div>
+
+  <div style="position: relative; display: flex; align-items: center; height: 156px">
+    <a href="FocusSetup.dc.html" aria-label="Focus" style="position: relative; width: 96px; height: 150px; flex-shrink: 0; text-decoration: none; transform: rotate(-10deg)">
+      <svg width="96" height="150" viewBox="0 0 96 150" aria-hidden="true"><defs><linearGradient id="wand" x1="0" x2="1"><stop offset="0" stop-color="#b9b0e0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#a99fd6"/></linearGradient></defs><rect x="43" y="58" width="10" height="86" rx="5" fill="url(#wand)" stroke="#fff" stroke-width="1"/><path d="M48 4C51 30 58 37 88 42C58 47 51 54 48 80C45 54 38 47 8 42C38 37 45 30 48 4Z" fill="#f4f1ff" style="filter: drop-shadow(0 0 10px #c9b8ff)"/><path d="M48 30l10 12-10 12-10-12z" fill="#7ec0f0" stroke="#fff" stroke-width="1.5"/></svg>
+      <span class="script" style="position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 20px; text-shadow: 0 0 8px #160d33, 0 0 4px #160d33">focus</span>
+    </a>
+    <a href="LevelStart.dc.html" aria-label="Play level 13" style="position: relative; width: 156px; height: 156px; margin-left: 18px; border-radius: 50%; text-decoration: none; background: conic-gradient(from 30deg, #f4f1ff, #a99fd6, #fff, #b9b0e0, #f4f1ff); box-shadow: 0 0 0 3px #160d33, 0 0 0 4.5px rgba(232,227,255,.6), 0 0 28px rgba(190,170,255,.6), 0 6px 0 #5c4f94">
+      <span style="position: absolute; inset: 9px; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #3c2880, #1a1040 75%); border: 1.5px dotted rgba(232,227,255,.7)"></span>
+      <sc-for list="{{ gems }}" as="g" hint-placeholder-count="6"><svg style="position: absolute; left: {{ g.x }}px; top: {{ g.y }}px; filter: drop-shadow(0 0 4px {{ g.c }})" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ g.d }}" fill="{{ g.c }}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg></sc-for>
+      <svg style="position: absolute; left: 56px; top: 40px" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><path d="M22 3a17 17 0 1017 21 13 13 0 11-17-21z" fill="#f4f1ff" style="filter: drop-shadow(0 0 8px #c9b8ff)"/></svg>
+      <span class="ribbon" style="position: absolute; left: -22px; right: -22px; top: 92px; height: 40px; font-size: 19px">Play · 13</span>
+    </a>
+    <svg class="sp" style="left: 290px; top: 10px; animation-delay: .3s" width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+  </div>
+
+  <nav style="position: relative; display: flex; justify-content: space-around; flex-grow: 1; align-items: flex-end">
+    <a href="Herbarium.dc.html" class="navl"><span class="sv"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" fill="#6fcf97" stroke="#d6ffe6" stroke-width="1.3"/></svg></span>herbarium</a>
+    <a href="Journal.dc.html" class="navl"><span class="sv"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" fill="#f2d36b" stroke="#fff6c8" stroke-width="1.3" stroke-linejoin="round"/></svg></span>journal</a>
+    <div class="navl" style="opacity: .45"><span class="sv"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 7-4 12H6L2 9z" fill="#b58cf0" stroke="#e6d8ff" stroke-width="1.3" stroke-linejoin="round"/></svg></span>wardrobe</div>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const G = [['#f07fae','M12 3a9 9 0 110 18 9 9 0 010-18z'],['#f0a050','M4 4h16v16H4z'],['#f2d36b','M12 3l10 18H2z'],['#6fcf97','M12 2l9 5v10l-9 5-9-5V7z'],['#7ec0f0','M12 1l10 11-10 11L2 12z'],['#b58cf0','M12 2l10 7-4 12H6L2 9z']];
+  const gems = G.map(([c, d], i) => { const ang = Math.PI + (i / 5) * Math.PI; return { c, d, x: 68 + 52 * Math.cos(ang), y: 66 + 44 * Math.sin(ang) }; });
+  const ring = ['#f07fae','#f0a050','#f2d36b'];
+  const beads = Array.from({ length: 10 }, (_, i) => i < 3 ? { bg: ring[i], glow: `0 0 8px ${ring[i]}` } : { bg: '#1e1448', glow: 'none' });
+  const pearls = Array.from({ length: 10 }, (_, i) => i < 6 ? 'pearl on' : 'pearl');
+  return { gems, beads, pearls };
+}
+}
+</script>
+</body>
+</html>

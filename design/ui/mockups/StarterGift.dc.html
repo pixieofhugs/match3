@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Starter gift</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="vanity.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&amp;family=Fredoka:wght@500;600&amp;family=Pacifico&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.ray{position:absolute;left:50%;top:360px;width:30px;height:330px;margin-left:-15px;transform-origin:50% 0;background:linear-gradient(180deg,rgba(232,227,255,.22),transparent)}
+</style>
+</helmet>
+<div class="ph" style="padding: 44px 20px 28px; gap: 14px; align-items: center">
+  <div class="spin" style="position: absolute; inset: 0; pointer-events: none">
+    <div class="ray" style="transform: rotate(0deg)"></div><div class="ray" style="transform: rotate(40deg)"></div><div class="ray" style="transform: rotate(80deg)"></div><div class="ray" style="transform: rotate(120deg)"></div><div class="ray" style="transform: rotate(160deg)"></div><div class="ray" style="transform: rotate(200deg)"></div><div class="ray" style="transform: rotate(240deg)"></div><div class="ray" style="transform: rotate(280deg)"></div><div class="ray" style="transform: rotate(320deg)"></div>
+  </div>
+  <div class="ribbon" style="position: relative; width: 270px; height: 46px; font-size: 19px">a gift for you</div>
+  <p class="script" style="position: relative; margin: 0; text-align: center; font-size: 16px; line-height: 1.55; max-width: 310px; color: #ffd0e3">the invaders are at the garden gate! I saved up some magic so you can help right away.</p>
+
+  <div style="position: relative; margin-top: 26px; width: 210px; height: 210px; border-radius: 50%; background: conic-gradient(from 30deg, #f4f1ff, #a99fd6, #fff, #b9b0e0, #f4f1ff); box-shadow: 0 0 0 3px #160d33, 0 0 0 4.5px rgba(232,227,255,.6), 0 0 40px rgba(190,170,255,.7), 0 7px 0 #5c4f94">
+    <span style="position: absolute; inset: 11px; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #3c2880, #1a1040 75%); border: 1.5px dotted rgba(232,227,255,.7)"></span>
+    <sc-for list="{{ gems }}" as="g" hint-placeholder-count="6"><svg style="position: absolute; left: {{ g.x }}px; top: {{ g.y }}px; filter: drop-shadow(0 0 5px {{ g.c }})" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ g.d }}" fill="{{ g.c }}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg></sc-for>
+    <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1">
+      <svg width="26" height="26" viewBox="0 0 44 44" aria-hidden="true"><path d="M22 3a17 17 0 1017 21 13 13 0 11-17-21z" fill="#f4f1ff"/></svg>
+      <span class="deco" style="font-size: 52px; color: #fff6c8; text-shadow: 0 0 16px rgba(242,211,107,.8)">60</span>
+      <span style="font-size: 17px; font-weight: 600">moves</span>
+    </div>
+  </div>
+  <svg class="sp" style="left: 62px; top: 300px" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+  <svg class="sp" style="right: 56px; top: 380px; animation-delay: .8s" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+  <svg class="sp" style="right: 84px; top: 230px; animation-delay: 1.5s" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+
+  <div class="chain" style="position: relative; width: 220px; margin-top: 14px"><sc-for list="{{ beads }}" as="b" hint-placeholder-count="6"><span class="pearl on" style="background: {{ b }}; box-shadow: 0 0 7px {{ b }}"></span></sc-for></div>
+  <span class="lbl" style="position: relative; text-align: center; max-width: 280px">more moves come from focusing. 1 minute of focus = 1 move.</span>
+  <div style="flex-grow: 1"></div>
+  <a class="btn primary" href="LevelStart.dc.html" style="position: relative; width: 100%; min-height: 60px; font-size: 19px">Defend the garden</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const G = [['#f07fae','M12 3a9 9 0 110 18 9 9 0 010-18z'],['#f0a050','M4 4h16v16H4z'],['#f2d36b','M12 3l10 18H2z'],['#6fcf97','M12 2l9 5v10l-9 5-9-5V7z'],['#7ec0f0','M12 1l10 11-10 11L2 12z'],['#b58cf0','M12 2l10 7-4 12H6L2 9z']];
+  const gems = G.map(([c, d], i) => { const a = -Math.PI / 2 + Math.PI / 6 + i * Math.PI / 3; return { c, d, x: 105 + 76 * Math.cos(a) - 11, y: 105 + 76 * Math.sin(a) - 11 }; });
+  return { gems, beads: G.map(([c]) => c) };
+}
+}
+</script>
+</body>
+</html>
