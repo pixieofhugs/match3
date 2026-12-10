@@ -46,6 +46,8 @@ pub enum Screen {
     Create { editing: bool },
     /// The 60-move starter gift.
     StarterGift,
+    /// The break ran out: Bumbleina asks whether to focus again (#106). An end-of-level card (see `card`).
+    BreakOver,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -95,7 +97,7 @@ pub enum Event {
     OpenCreate,
     /// FocusSetup's Begin.
     Begin,
-    /// FocusRun's End early, or its focus time running out.
+    /// FocusRun's End early, or its focus time running out on any screen.
     EndEarly,
     /// FocusDone's See (the buds that bloomed).
     OpenBloom,
@@ -143,8 +145,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, BankRanOut, _) => (BankEmpty, vec![]),
         (BankEmpty, BankRefilled, _) => (Play, vec![]),
         (BankEmpty | Pause, Garden, _) => (Main, vec![]),
-        (Main | FocusDone | StarterGift, OpenLevel, _) => (LevelStart, vec![]),
-        (Main | BankEmpty | FocusDone, OpenFocus, _) => (FocusSetup, vec![]),
+        (Main | FocusDone | StarterGift | BreakOver, OpenLevel, _) => (LevelStart, vec![]),
+        (Main | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
         (Main, OpenPot, _) => (PotSheet, vec![]),
         // the won board is done with, so planting moves on to the next level
         (Win, OpenPot, _) => (PotSheet, vec![Effect::NewLevel]),
@@ -155,7 +157,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
-        (FocusRun, EndEarly, _) => (FocusDone, vec![]),
+        (Main | Settings | Apps { .. } | FocusRun | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (Bloom, vec![]),
         (Settings, OpenCreate, _) => (Create { editing: true }, vec![]),
         (Create { editing: true }, Meet { .. } | Back, _) => (Settings, vec![]),
@@ -189,6 +191,15 @@ pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, rol
         (Screen::Main, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
         (Screen::Main, Event::OpenFocus, false) if roll_due => (Screen::FocusDone, vec![]),
         _ => next(screen, event, desktop),
+    }
+}
+
+/// End-of-level cards: BreakOver (#106), and any later card that must never interrupt a level. A due card waits
+/// for the level to end, then takes the place of the next LevelStart, or shows over Main or FocusDone.
+pub fn card(to: Screen, due: Option<Screen>) -> Screen {
+    match (to, due) {
+        (Screen::Main | Screen::FocusDone | Screen::LevelStart, Some(c)) => c,
+        _ => to,
     }
 }
 
@@ -408,6 +419,30 @@ mod tests {
         assert_eq!(next(FocusDone, OpenLevel, false), (LevelStart, vec![]));
         assert_eq!(next(FocusDone, Garden, false), (Main, vec![]));
         assert_eq!(next(FocusDone, OpenFocus, false), (FocusSetup, vec![]));
+    }
+
+    #[test]
+    fn focus_running_out_anywhere_goes_to_its_totals() {
+        for from in [Main, Herbarium, Journal, Settings, Feed] {
+            assert_eq!(next(from, EndEarly, false), (FocusDone, vec![]));
+        }
+        // a Create draft is never dropped
+        assert_eq!(next(Create { editing: true }, EndEarly, false), (Create { editing: true }, vec![]));
+    }
+
+    #[test]
+    fn the_break_over_card_waits_for_the_level_to_end() {
+        let due = Some(BreakOver);
+        for mid in [Play, Pause, BankEmpty, Win, OutOfMoves, Herbarium] {
+            assert_eq!(card(mid, due), mid);
+        }
+        // after the level: Next level, Try again or the garden all meet the card
+        for after in [LevelStart, Main, FocusDone] {
+            assert_eq!(card(after, due), BreakOver);
+            assert_eq!(card(after, None), after);
+        }
+        assert_eq!(next(BreakOver, OpenFocus, false), (FocusSetup, vec![]));
+        assert_eq!(next(BreakOver, OpenLevel, false), (LevelStart, vec![]));
     }
 
     #[test]

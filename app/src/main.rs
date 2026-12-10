@@ -1774,7 +1774,7 @@ async fn main() {
     let (store, mut save) = store::Store::open();
     let mut clock = screens::focus_run::Clock::new();
     save.rewards.touch(clock.now); // seeds the roll, flags a return after 3+ days away
-    clock.tick(&mut save, false);
+    clock.tick(&mut save, false, true);
     screens::focus_done::settle(&mut save, clock.now);
     store.write(&save); // pay what the clock says since the last run (touch always changes the save)
     let mut access = screens::focus_setup::Access::new();
@@ -1800,6 +1800,7 @@ async fn main() {
         Ok("create") => Screen::Create { editing: false },
         Ok("startergift") => Screen::StarterGift,
         Ok("bankempty") => Screen::BankEmpty,
+        Ok("breakover") => Screen::BreakOver,
         Ok("edit") => Screen::Edit,
         _ => screen::first(save.bumbleina.is_some(), save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()),
     };
@@ -1813,6 +1814,7 @@ async fn main() {
     }
     // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let (mut focus_pick, mut herb) = (1, [0, 0]);
+    let mut one_more = false; // BreakOver's "one more level", until that level ends
     let mut me = save.bumbleina.clone().unwrap_or_default();
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
@@ -1870,7 +1872,7 @@ async fn main() {
         let desktop = cfg!(not(target_os = "android"));
         let three = touches().len() >= 3 && fingers < 3; // a three-finger tap, edge-triggered
         fingers = touches().len();
-        // every route goes through screen::route; drawing only reports taps
+        // every route goes through screen::route, then screen::card; drawing only reports taps
         let mut evs = Vec::new();
         let switches = save.sounds; // music, sound, buzz from Pause and Settings
         sfx::set_on(switches[1]);
@@ -1879,9 +1881,14 @@ async fn main() {
                 evs.push(ev);
             }
         }
-        if clock.tick(&mut save, desktop) | screens::focus_done::settle(&mut save, clock.now) {
+        if clock.tick(&mut save, desktop, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) {
             store.write(&save);
         }
+        clock.ran_out &= !matches!(mode, Screen::FocusDone | Screen::BreakOver); // kept until the totals or the break-over card show, so a tap-blocked transition can't drop it
+        if clock.ran_out {
+            evs.push(Event::EndEarly);
+        }
+        let card = screens::break_over::due(&save, clock.now, one_more);
         if desktop && is_key_pressed(KeyCode::G) && !matches!(mode, Screen::Create { .. }) {
             // desktop test key: grant 10 moves
             save.bank.credit(10);
@@ -1982,6 +1989,7 @@ async fn main() {
                 bee.outfit = me.outfit as usize;
             }
             Screen::StarterGift => evs.extend(screens::starter_gift::draw(&jw)),
+            Screen::BreakOver => evs.extend(screens::break_over::draw(&mut save, clock.now, &mut one_more, &jw, &bee)),
             _ => {
                 // the board, under whichever popup is open; it only moves while it's the Play screen
                 let live = mode == Screen::Play;
@@ -2029,6 +2037,7 @@ async fn main() {
                         let left: u32 = pl.game.goals.iter().map(|g| g.1).sum();
                         log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, pl.game.moves_left));
                         pl.end_t = 0.0;
+                        one_more = false;
                         if !pl.game.won() {
                             paid = (None, save.garden.lose(pl.game.cleared));
                             store.write(&save);
@@ -2070,10 +2079,14 @@ async fn main() {
         for ev in evs {
             event_sound(&ev);
             let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save), save.roll_due());
+            let to = screen::card(to, card);
             if to != mode || !effects.is_empty() {
                 (going, since) = (Some((to, effects)), 0.0);
                 break;
             }
+        }
+        if going.is_none() && !SHOWN.get().1 && screen::card(mode, card) != mode {
+            (going, since) = (Some((screen::card(mode, card), vec![])), 0.0);
         }
         if let Some((to, effects)) = going.take_if(|_| since >= mode.motion().exit()) {
             since = 0.0;
