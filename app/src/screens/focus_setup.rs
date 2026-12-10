@@ -130,7 +130,8 @@ pub fn draw(pick: &mut usize, save: &mut Save, at: u64, access: bool, jw: &Jewel
     let begin = k.r(16.0, 760.0, 358.0, 60.0);
     pill_button(begin, &format!("Begin · {} min", PRESETS[*pick].focus_min), true, m, now);
     if tapped(begin) {
-        save.begin(at, PRESETS[*pick]); // pays an unbroken seal from the last session first
+        // pays an unbroken seal from the last session first; FocusRun shows the amount
+        focus_run::note_seal(save.begin(at, PRESETS[*pick]));
         ev = Some(Event::Begin);
     }
     ev
