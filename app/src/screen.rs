@@ -828,5 +828,7 @@ mod tests {
         assert_eq!(lose_heading(9, 12), "Let's try again");
         assert_eq!(lose_heading(0, 12), "Let's try again");
         assert_eq!(lose_heading(0, 0), "Let's try again");
+        // Colour goals all met (12/12) but 10 of 10 blocker layers left: not close.
+        assert_eq!(lose_heading(12, 22), "Let's try again");
     }
 }
