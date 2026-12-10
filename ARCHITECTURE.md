@@ -13,7 +13,7 @@ levels/NNNN.txt     one level per file, hand-edited or saved by the editor, comm
 app/                starshinesigils: macroquad binary, play mode + editor mode (desktop only, press E)
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
 app/fonts/          Fredoka (SIL OFL, licence beside it), compiled into the binary
-design/             art and content notes: sigils.md (current pieces), runes-v1.md (earlier outline runes), plants.md (plant table)
+design/             art and content notes: sigils.md (current pieces), runes-v1.md (earlier outline runes), plants.md (plant table), ui/ (screen spec, mockups and reference PNGs; see ui/README.md)
 play.sh             rebuild + launch desktop (the Omarchy launcher entry runs this)
 build-apk.sh        builds the Android APK and installs it on the connected phone
 ```

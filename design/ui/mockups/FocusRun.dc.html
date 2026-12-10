@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus: magic building</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="vanity.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&amp;family=Fredoka:wght@500;600&amp;family=Pacifico&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="ph" style="padding: 16px 16px 20px; gap: 10px; align-items: center">
+  <div style="position: absolute; left: -60px; right: -60px; top: 90px; height: 420px; border-radius: 50%; background: radial-gradient(circle, rgba(242,211,107,.45), rgba(240,127,174,.3) 40%, transparent 70%); opacity: {{ glow }}; pointer-events: none"></div>
+  <sc-for list="{{ motes }}" as="m" hint-placeholder-count="4"><svg class="sp" style="left: {{ m.x }}px; top: {{ m.y }}px; animation-delay: {{ m.d }}s" width="{{ m.s }}" height="{{ m.s }}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg></sc-for>
+
+  <div style="display: flex; width: 100%; justify-content: space-between; align-items: center; height: 40px; position: relative">
+    <span class="lbl">focus · 25 min</span>
+    <span class="sv" style="display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 13px">☾ Play opens on the break</span>
+  </div>
+
+  <div style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; height: 50px">
+    <span class="lbl" style="letter-spacing: 3px; font-size: 11px">THE MAGIC IS</span>
+    <span class="deco" style="font-size: 24px; color: #fff6c8; text-shadow: 0 0 14px rgba(242,211,107,.8)">{{ stage }}</span>
+  </div>
+
+  <div style="position: relative; width: 340px; height: 340px">
+    <svg width="340" height="340" viewBox="0 0 340 340" aria-hidden="true" style="position: absolute; inset: 0; overflow: visible">
+      <defs>
+        <clipPath id="orb"><circle cx="170" cy="170" r="74"/></clipPath>
+        <radialGradient id="halo"><stop offset="0" stop-color="#fff6c8" stop-opacity=".9"/><stop offset="1" stop-color="#f07fae" stop-opacity="0"/></radialGradient>
+        <linearGradient id="mana" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#c94b85"/><stop offset=".5" stop-color="#f07fae"/><stop offset="1" stop-color="#f2d36b"/></linearGradient>
+        <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#a99fd6"/><stop offset=".6" stop-color="#f4f1ff"/><stop offset="1" stop-color="#8f84c4"/></linearGradient>
+      </defs>
+      <circle cx="170" cy="170" r="162" fill="none" stroke="#e8e3ff" stroke-opacity=".55" stroke-width="1.5"/>
+      <circle cx="170" cy="170" r="157" fill="none" stroke="#e8e3ff" stroke-opacity=".5" stroke-width="2" stroke-dasharray="0.1 7" stroke-linecap="round"/>
+      <circle cx="170" cy="170" r="150" fill="none" stroke="#e8e3ff" stroke-opacity=".12" stroke-width="10"/>
+      <path d="{{ weave }}" fill="none" stroke="#e8e3ff" stroke-width="1.3" stroke-opacity=".8" stroke-linecap="round"/>
+      <path d="{{ dark }}" fill="#6b5fa8"/>
+      <path d="{{ lit }}" fill="#fff" style="filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 8px #c9b8ff)"/>
+      <circle cx="170" cy="170" r="{{ haloR }}" fill="url(#halo)" opacity=".5"/>
+      <circle cx="170" cy="170" r="80" fill="#1a1040" stroke="url(#rim)" stroke-width="9"/>
+      <circle cx="170" cy="170" r="74" fill="none" stroke="#e8e3ff" stroke-opacity=".6" stroke-width="1.2" stroke-dasharray="1 4"/>
+      <rect x="90" y="{{ fillY }}" width="160" height="170" fill="url(#mana)" clip-path="url(#orb)" opacity=".92"/>
+      <path d="M90 {{ fillY }} q20 -8 40 0 t40 0 t40 0 t40 0" fill="none" stroke="#fff6c8" stroke-width="2" stroke-opacity=".75" clip-path="url(#orb)"/>
+      <path d="M134 122 q14 -12 32 -10" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+    </svg>
+    <sc-for list="{{ gems }}" as="g" hint-placeholder-count="6"><svg style="position: absolute; left: {{ g.x }}px; top: {{ g.y }}px; opacity: {{ g.o }}; filter: {{ g.f }}" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ g.d }}" fill="{{ g.c }}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg></sc-for>
+    <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-shadow: 0 2px 6px #1a1040, 0 0 2px #1a1040">
+      <span class="deco" style="font-size: 38px; line-height: 1; color: #fff">{{ left }}</span>
+      <span style="font-size: 17px; font-weight: 600; color: #fff6c8">+{{ minutes }} moves</span>
+    </div>
+  </div>
+
+  <div style="position: relative; width: 100%; display: flex; align-items: flex-end; gap: 12px; height: 132px">
+    <div class="sv" style="width: 96px; height: 132px; flex-shrink: 0; border-radius: 48px 48px 14px 14px; background: radial-gradient(circle at 50% 35%, rgba(201,184,255,.3), rgba(30,20,72,.9) 70%)">
+      <div data-picture-slot style="position: absolute; inset: 10px; border-radius: 40px 40px 8px 8px; border: 1.5px dashed rgba(232,227,255,.5); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 12px">Bumbleina channelling</div>
+    </div>
+    <div class="sv" style="flex-grow: 1; padding: 10px 14px; border-radius: 16px 16px 16px 4px; margin-bottom: 40px"><span class="script" style="font-size: 15px; line-height: 1.4; color: #ffd0e3">{{ says }}</span></div>
+  </div>
+
+  <div style="display: flex; gap: 14px; width: 100%; position: relative">
+    <button class="btn secondary" style="flex: 1 1 0">Pause</button>
+    <a class="btn secondary" href="FocusDone.dc.html" style="flex: 1 1 0">End early</a>
+  </div>
+  <span class="lbl" style="position: relative">every star you've lit is yours to keep · <a href="Main.dc.html" style="color: #ffd0e3">peek at the garden</a></span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"minutes":{"editor":"range","min":0,"max":25,"step":1,"default":14,"unit":"min"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const m = Math.max(0, Math.min(25, this.props.minutes ?? 14));
+  const pos = (k) => { const a = (k * 7 % 25) / 25 * Math.PI * 2 - Math.PI / 2; return [170 + 150 * Math.cos(a), 170 + 150 * Math.sin(a)]; };
+  // four-point sparkle, the same curve as the board's corner stars
+  const sparkle = ([x, y], r) => { const q = r / 12; return `M${x},${y - r}C${x + q},${y - 4 * q} ${x + 4 * q},${y - q} ${x + r},${y}C${x + 4 * q},${y + q} ${x + q},${y + 4 * q} ${x},${y + r}C${x - q},${y + 4 * q} ${x - 4 * q},${y + q} ${x - r},${y}C${x - 4 * q},${y - q} ${x - q},${y - 4 * q} ${x},${y - r}Z`; };
+  const dot = ([x, y]) => `M${x - 2.5},${y}a2.5,2.5 0 1,0 5,0a2.5,2.5 0 1,0 -5,0`;
+  let lit = '', dark = '', weave = '';
+  for (let k = 0; k < 25; k++) {
+    const p = pos(k);
+    if (k < m) { lit += sparkle(p, k === m - 1 ? 13 : 8); weave += (k === 0 ? 'M' : 'L') + p[0] + ',' + p[1]; }
+    else dark += dot(p);
+  }
+  if (m === 25) weave += 'Z';
+  const f = m / 25;
+  const G = [['#f07fae','M12 3a9 9 0 110 18 9 9 0 010-18z'],['#f0a050','M4 4h16v16H4z'],['#f2d36b','M12 3l10 18H2z'],['#6fcf97','M12 2l9 5v10l-9 5-9-5V7z'],['#7ec0f0','M12 1l10 11-10 11L2 12z'],['#b58cf0','M12 2l10 7-4 12H6L2 9z']];
+  // the six gems sit on the outer ring and light at every 4 minutes (all six by minute 24)
+  const gems = G.map(([c, d], i) => { const a = -Math.PI / 2 + Math.PI / 6 + i * Math.PI / 3; const on = m >= (i + 1) * 4; return { c, d, x: 170 + 166 * Math.cos(a) - 11, y: 170 + 166 * Math.sin(a) - 11, o: on ? 1 : 0.3, f: on ? `drop-shadow(0 0 6px ${c})` : 'none' }; });
+  const stages = ['a tiny spark', 'glimmering', 'glowing', 'shining bright', 'radiant!'];
+  const says = ['ready when you are! let\'s light the first star', 'ooh, a spark! keep going', 'the circle is humming!', 'I can feel the mana rising!', 'so close, it\'s nearly a full spell!', 'a whole constellation, for you!'];
+  const s = 25 - m;
+  const spots = [[40,150],[330,200],[60,440],[320,470],[24,300],[350,330],[90,96],[290,104],[180,560],[30,520]];
+  return {
+    minutes: m,
+    left: `${String(s).padStart(2, '0')}:00`,
+    stage: stages[Math.min(4, Math.floor(f * 5))],
+    says: says[m === 25 ? 5 : Math.floor(f * 5)],
+    lit, dark, weave, gems,
+    fillY: 244 - 148 * f,
+    haloR: 90 + 70 * f,
+    glow: (0.12 + 0.88 * f).toFixed(2),
+    motes: spots.slice(0, Math.round(f * spots.length)).map(([x, y], i) => ({ x, y, s: 12 + (i % 3) * 5, d: (i * 0.37).toFixed(2) })),
+  };
+}
+}
+</script>
+</body>
+</html>
