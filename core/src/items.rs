@@ -58,7 +58,7 @@ impl Game {
 
     /// Shuffles every gem and power piece among their cells (seeds and blockers stay), retrying for a
     /// board with no ready match and a legal move. The step's `falls` carry each moved piece.
-    fn shuffle(&mut self) -> Step {
+    pub(crate) fn shuffle(&mut self) -> Step {
         let at: Vec<usize> = (0..self.cells.len()).filter(|&i| matches!(self.cells[i], Cell::Gem(_) | Cell::Special(..))).collect();
         let before = self.cells.clone();
         let mut order = at.clone();
