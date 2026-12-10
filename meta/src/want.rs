@@ -7,6 +7,52 @@ use crate::Save;
 /// Moves granting a want pays: more than the day's-first bonus (+10), less than a return (+20).
 pub const WANT_MOVES: u32 = 15;
 
+/// Where the player is on the wished-for plant's loop (#236). Steps 1 to 5 are the card's lines.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WishStep {
+    NoWish,
+    /// No seed of the species: win a level.
+    Seed,
+    /// Holds the seed; `green` is whether 3 green mana is ready to pour.
+    Plant { green: bool },
+    /// Planted, waiting for a focus to bloom it.
+    Focus,
+    /// Bloomed in this pot.
+    Harvest(usize),
+    /// Harvested food held: feed her.
+    Feed,
+}
+
+impl WishStep {
+    /// The card line this step marks (1 to 5), none without a wish.
+    pub fn line(self) -> Option<usize> {
+        match self {
+            WishStep::NoWish => None,
+            WishStep::Seed => Some(1),
+            WishStep::Plant { .. } => Some(2),
+            WishStep::Focus => Some(3),
+            WishStep::Harvest(_) => Some(4),
+            WishStep::Feed => Some(5),
+        }
+    }
+}
+
+impl crate::garden::Garden {
+    /// The furthest step the garden has reached towards `want`.
+    pub fn wish_step(&self, want: Option<Species>) -> WishStep {
+        let Some(w) = want else { return WishStep::NoWish };
+        if self.food.contains(&w) {
+            return WishStep::Feed;
+        }
+        match self.pots.iter().position(|p| *p == Some(crate::garden::Bud::Plant(w))) {
+            Some(i) if self.bloom_in(i).is_some() => WishStep::Harvest(i),
+            Some(_) => WishStep::Focus,
+            None if self.seeds.contains(&w) => WishStep::Plant { green: self.mana[crate::garden::GREEN as usize] >= crate::garden::POUR },
+            None => WishStep::Seed,
+        }
+    }
+}
+
 impl Save {
     /// Gives Bumbleina one `food` she wished for: pays `WANT_MOVES`, uses up the food and picks her next want.
     /// None, and nothing changes, if `food` isn't her want or there's none to give.
@@ -68,6 +114,28 @@ mod tests {
         assert_eq!(s.grant(Species::Corn), Some(WANT_MOVES));
         assert_eq!((s.bank.moves, s.garden.food.clone()), (WANT_MOVES, vec![Species::Kale, Species::Corn]));
         assert!(s.want.is_some_and(|w| w != Species::Corn), "a new, different want");
+    }
+
+    #[test]
+    fn the_wish_step_follows_the_garden() {
+        use crate::bloom::Bloom;
+        use crate::garden::{Bud, Garden, GREEN};
+        let w = Some(Species::Corn);
+        let mut g = Garden::default();
+        assert_eq!(g.wish_step(None), WishStep::NoWish);
+        assert_eq!(g.wish_step(w), WishStep::Seed);
+        g.seeds = vec![Species::Kale, Species::Corn];
+        assert_eq!(g.wish_step(w), WishStep::Plant { green: false });
+        g.mana[GREEN as usize] = 3;
+        assert_eq!(g.wish_step(w), WishStep::Plant { green: true });
+        g.seeds.pop();
+        g.pots[1] = Some(Bud::Plant(Species::Corn));
+        assert_eq!(g.wish_step(w), WishStep::Focus);
+        g.blooms.push(Bloom { pot: 1, shimmer: false, new: false, seen: true });
+        assert_eq!(g.wish_step(w), WishStep::Harvest(1));
+        g.food.push(Species::Corn);
+        assert_eq!(g.wish_step(w), WishStep::Feed);
+        assert_eq!(WishStep::Feed.line(), Some(5));
     }
 
     #[test]

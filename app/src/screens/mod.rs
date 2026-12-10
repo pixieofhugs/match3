@@ -101,11 +101,13 @@ pub fn wish(me: &coven_meta::copy::Bumbleina, lines: &coven_meta::journal::Lines
 }
 
 /// The "a wish" card at mockup (14, `top`), `w` wide: the wish wrapped in script, growing down to fit.
-pub fn wish_note(k: &Mock, top: f32, w: f32, wish: &str) {
+pub fn wish_note(k: &Mock, top: f32, w: f32, wish: &str) -> Rect {
     let lines = journal::wrap(SCRIPT, wish, 16.0 * k.m, (w - 22.0) * k.m);
     let mut words = vec![(BODY, "a wish", 11.0, LBL, 22.0)];
     words.extend(lines.iter().enumerate().map(|(i, l)| (SCRIPT, l.as_str(), 16.0, BLUSH, 44.0 + 20.0 * i as f32)));
-    note(k, k.r(14.0, top, w, 32.0 + 20.0 * lines.len() as f32), -3.0, &words);
+    let r = k.r(14.0, top, w, 32.0 + 20.0 * lines.len() as f32);
+    note(k, r, -3.0, &words);
+    r
 }
 
 /// Bumbleina's bubble (#230): why a tap can't act, or a first-time hint, near where it was asked for.
@@ -200,6 +202,8 @@ struct Pop {
     fresh: bool,
     go: Option<(&'static str, Event)>,
     rect: Rect,
+    /// A line to light up: the step a card says you are on.
+    mark: Option<usize>,
 }
 
 thread_local! {
@@ -208,8 +212,13 @@ thread_local! {
 
 /// Opens a popover hanging from `at` (screen px; below it, or above it when `at` is low on screen): `lines[0]` is its title, `go` an optional button.
 pub fn popover(at: Vec2, lines: &[String], go: Option<(&'static str, Event)>) {
+    popover_marked(at, lines, go, None);
+}
+
+/// `popover` with line `mark` lit: bright, with a pink dot beside it.
+pub fn popover_marked(at: Vec2, lines: &[String], go: Option<(&'static str, Event)>, mark: Option<usize>) {
     sfx::play("ui-tap");
-    POP.with(|w| *w.borrow_mut() = Some(Pop { lines: lines.to_vec(), at, fresh: true, go, rect: Rect::default() }));
+    POP.with(|w| *w.borrow_mut() = Some(Pop { lines: lines.to_vec(), at, fresh: true, go, rect: Rect::default(), mark }));
 }
 
 /// Draws the popover; returns its button's event when tapped.
@@ -232,8 +241,12 @@ fn draw_popover() -> Option<Event> {
     sv(r, 16.0 * m, m);
     let mut y = r.y + 26.0 * m;
     for (i, block) in wrapped.iter().enumerate() {
-        for l in block {
-            let (size, col) = if i == 0 { (15.0, SV) } else { (13.0, LBL) };
+        let lit = cell.mark == Some(i);
+        for (n, l) in block.iter().enumerate() {
+            let (size, col) = if i == 0 { (15.0, SV) } else if lit { (14.0, SV) } else { (13.0, LBL) };
+            if lit && n == 0 {
+                draw_circle(r.x + 8.0 * m, y - 5.0 * m, 3.0 * m, hex(0xf07fae));
+            }
             text_a(BODY, l, r.x + 14.0 * m, y, size * m, col, 0.0);
             y += 19.0 * m;
         }
