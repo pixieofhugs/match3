@@ -440,4 +440,34 @@ mod tests {
             assert!((10..=14).contains(&closed), "window {n}: {closed} closed frames");
         }
     }
+
+    #[test]
+    fn dress_at_rest_is_the_uncut_picture() {
+        let png = |b: &[u8]| Image::from_file_with_format(b, Some(ImageFormat::Png)).unwrap();
+        let mut rest = png(include_bytes!("../art/bumbleina/body-dress.png"));
+        let orig = png(include_bytes!("../art/bumbleina/body-dress.noarm-orig.png"));
+        assert_eq!((rest.width, rest.height), (orig.width, orig.height));
+        for layer in [png(include_bytes!("../art/bumbleina/arm-dress.png")), png(include_bytes!("../art/bumbleina/cap-dress.png"))] {
+            let (ox, oy) = (ARM_AT.x as usize, ARM_AT.y as usize);
+            for y in 0..layer.height as usize {
+                for x in 0..layer.width as usize {
+                    let s = &layer.bytes[(y * layer.width as usize + x) * 4..][..4];
+                    let i = ((oy + y) * rest.width as usize + ox + x) * 4;
+                    let d = &mut rest.bytes[i..i + 4];
+                    // straight-alpha "over", as the game blends
+                    let (sa, da) = (s[3] as f32 / 255.0, d[3] as f32 / 255.0);
+                    let oa = sa + da * (1.0 - sa);
+                    for c in 0..3 {
+                        let v = if oa > 0.0 { (s[c] as f32 * sa + d[c] as f32 * da * (1.0 - sa)) / oa } else { 0.0 };
+                        d[c] = v.round() as u8;
+                    }
+                    d[3] = (oa * 255.0).round() as u8;
+                }
+            }
+        }
+        // colour under alpha 0 never shows, so compare premultiplied
+        let pm = |p: &[u8]| [0, 1, 2].map(|c| p[c] as i32 * p[3] as i32 / 255).into_iter().chain([p[3] as i32]);
+        let worst = rest.bytes.chunks(4).zip(orig.bytes.chunks(4)).flat_map(|(a, b)| pm(a).zip(pm(b)).map(|(a, b)| (a - b).abs())).max();
+        assert!(worst <= Some(2), "rest composite is off the uncut body by {worst:?}");
+    }
 }

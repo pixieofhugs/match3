@@ -30,7 +30,7 @@ Then apply the mask as the alpha channel: `magick img.png \( mask.png -colorspac
 
 ## Arm wave (#25, dress only so far)
 
-Craft reference: `design/animation-research.md`. Layers, drawn in order: `body-dress.png` (arm painted out, seed 911), then one arm drawing, then `cap-dress.png` (the sleeve cuff from the uncut art) on top. At rest the arm is `arm-dress.png` unbent, so she matches `body-dress.orig.png`.
+Craft reference: `design/animation-research.md`. Layers, drawn in order: `body-dress.png` (arm painted out, seed 911), then one arm drawing, then `cap-dress.png` (the sleeve cuff from the uncut art) on top. At rest the arm is `arm-dress.png` unbent, so she matches `body-dress.noarm-orig.png` (the body before the arm was cut, within 2 per channel). The arm layer keeps every pixel the repainted body changed, at full alpha, and each see-through edge pixel lives in one layer only; `finish` asserts this and `dress_at_rest_is_the_uncut_picture` tests it.
 
 - **Drawings.** `arm-dress.png` (rest, closed hand, at `80,370`), `armup-dress.png` (upper arm out, forearm up, hand cut off at the wrist, at `112,200`), `hand-dress.png` and `handtilt-dress.png` (open palm out, and tilted ~15 deg outward, at `156,236`).
 - **Rig.** Each arm drawing is a 24×24 mesh skinned to two bones (shoulder `314,396`; elbows and wrists in `REST_BONES`/`UP_BONES`), blended by a smoothstep across the elbow. The hand is its own mesh on the forearm, turned on the wrist. Bends stay ≤25 deg from the drawing.
