@@ -89,7 +89,7 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
     text_a(BODY, "move bank", left, yc(ry + 58.0), 16.0 * m, SV, 0.0);
     text_a(DECO, &bank.moves.to_string(), right, yc(ry + 59.0), 20.0 * m, CREAM, 1.0);
 
-    text_in(BODY, &super::stop_nudge::figures(&save.today), cx, y(104.0), 11.0 * m, LBL);
+    text_in(BODY, &super::stop_nudge::figures(&save.today), cx, y(111.0), 11.0 * m, LBL);
 
     // buds: none bloom until #10
     let buds = k.r(16.0, 310.0 + grow_by, 358.0, 80.0);
