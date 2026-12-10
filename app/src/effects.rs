@@ -82,8 +82,9 @@ impl Fx {
             Fx::Grow { .. } => [1.0 - keys(p, &[(0.0, 0.0), (0.8, 0.0), (1.0, 1.0)]), after(0.55), 0.0, 0.0],
             Fx::Tower => {
                 let w = (p - 0.4) / 0.6;
+                // All 10 blocks fade together on al[0], timed to the last block to start falling.
                 [
-                    shard_fade(keys(p, &[(0.0, 0.0), (0.15, 0.0), (0.6, 1.0)])), // the last block to start falling
+                    shard_fade(keys(p, &[(0.0, 0.0), (0.15, 0.0), (0.6, 1.0)])),
                     0.5 * (1.0 - keys(p, &[(0.0, 0.0), (0.4, 0.0), (0.75, 1.0)])),
                     if (0.0..0.85).contains(&w) { 1.0 } else { 0.0 },
                     if w > 0.75 { 1.0 - (w - 0.75) / 0.25 } else { 0.0 },

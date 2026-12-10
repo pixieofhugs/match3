@@ -417,6 +417,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
             let hit = 0.4 * phase.secs();
             if pl.t < hit && pl.t + dt >= hit {
                 let blast = !fired.is_empty();
+                fire_names(fired).into_iter().for_each(sfx::play); // with the shake and buzz, not after the hit-stop
                 if blast {
                     pl.stop = 0.06;
                     pl.shake = (2.0 + cleared.len() as f32 * 0.15).min(7.0) * u;
@@ -435,8 +436,8 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
                     pl.shown.swap(a, bb);
                     pl.ids.swap(a, bb);
                 }
-                Phase::Pop(cleared, fired, created) => {
-                    pop_sounds(pl.wave, &fired, &created);
+                Phase::Pop(cleared, _, created) => {
+                    pop_sounds(pl.wave, &created);
                     pl.wave += 1;
                     for &i in &cleared {
                         if let Some(c) = pl.shown[i].color() {
@@ -647,8 +648,10 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
             sfx::play(&format!("praise-{word}")); // first frame the word shows
         }
         let (top, bottom) = (board.bottom() + 4.0 * u, tray.y - 26.0 * u);
-        let size = (42.0 * u).min((bottom - top) * 0.75);
-        let at = vec2(screen_width() / 2.0, (top + bottom) / 2.0);
+        // a board wider than 9:16 fills the height and leaves no gap, so the word sits on the satchel's label line
+        let roomy = (bottom - top) * 0.75 >= 28.0 * u;
+        let size = if roomy { (42.0 * u).min((bottom - top) * 0.75) } else { 28.0 * u };
+        let at = vec2(screen_width() / 2.0, if roomy { (top + bottom) / 2.0 } else { tray.y - 8.0 * u });
         jw.glow(at, size, fade(ROSE, 0.5 * *life));
         text_in(SCRIPT, &format!("{word}!"), at.x, at.y + size * 0.3, size, fade(BLUSH, *life));
         *life -= get_frame_time() * 0.8;
@@ -913,8 +916,8 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
     }
 
     if paused {
-        // the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
-        let note = k.r(46.0, 436.0, 298.0, 19.0);
+        // below the pot labels, so buds cannot cover it; the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
+        let note = k.r(46.0, 516.0, 298.0, 19.0);
         rrect_fill(note, 9.5 * m, |_| hex(0x1e1448)); // the secondary pill: dark fill, silver stroke
         outline(&rrect_points(note, 9.5 * m), 1.5 * m, SV);
         let (a, b, gap, size) = ("saving is paused", "your progress won't keep", 22.0 * m, 11.0 * m);
@@ -960,11 +963,22 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
                     ev = Some(Event::OpenPot);
                 }
             }
-            // blooming isn't built yet, so a bud just waits
-            Some(&Some(bud)) => {
-                cup(&k, x, 0.9, "bud");
-                screens::pot_sheet::draw_bud(art, bud, k.p(x, 466.0), 64.0 * m);
-            }
+            Some(&Some(bud)) => match garden.bloom_in(i) {
+                None => {
+                    cup(&k, x, 0.9, "bud");
+                    screens::pot_sheet::draw_bud(art, bud, k.p(x, 466.0), 64.0 * m);
+                }
+                Some(b) => {
+                    cup(&k, x, 0.9, "bloom");
+                    screens::pot_sheet::draw_stage(art, bud, plants::Stage::Bloom, k.p(x, 466.0), 64.0 * m);
+                    if b.shimmer {
+                        screens::bloom::shimmer(jw, k.p(x, 440.0), 30.0 * m, now);
+                    }
+                    if tapped(k.r(x - 36.0, 400.0, 72.0, 118.0)) {
+                        ev = Some(Event::OpenPotBloom(i));
+                    }
+                }
+            },
         }
     }
     let py = k.p(0.0, 552.0).y;
@@ -1144,7 +1158,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels) -> Option<Event> {
 }
 
 /// "Win" from the UI spec: turning rays, the compact with the wishing star, the rewards card and Bumbleina's cameo.
-/// Seeds, mana and kingdom progress aren't built, so their rows say "soon".
+/// Kingdom progress isn't built, so its row says "soon".
 fn draw_win(pl: &Play, level: usize, paid: (Option<coven_meta::garden::Species>, [u32; 6]), jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now, t) = (k.m, get_time() as f32, pl.end_t);
@@ -1777,8 +1791,14 @@ async fn main() {
     clock.tick(&mut save, false, true);
     screens::focus_done::settle(&mut save, clock.now);
     store.write(&save); // pay what the clock says since the last run (touch always changes the save)
+    if let Some(m) = std::env::var("SIGILS_PLAYED").ok().and_then(|s| s.parse::<u64>().ok()) {
+        (0..=m * 12).for_each(|i| _ = save.today.tick(clock.now + i * 5, screens::focus_done::local_offset(clock.now), true)); // desktop testing: start m minutes into a play stretch
+    }
+    let mut nudge = false; // the stop nudge (#107) is up over Win or OutOfMoves
     let mut access = screens::focus_setup::Access::new();
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
+    let mut labels = std::collections::HashMap::new(); // their names, read with them
+    let mut bell = screens::focus_setup::Access::new();
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose opens on the board as it ends
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("main") => Screen::Main,
@@ -1814,6 +1834,8 @@ async fn main() {
     }
     // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let (mut focus_pick, mut herb) = (1, [0, 0]);
+    // the Bloom screen's (pot tapped on Main, rare seed packet opened)
+    let mut bloom_pick = (0, false);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
     let mut me = save.bumbleina.clone().unwrap_or_default();
     let plants = plants::Plants::new();
@@ -1827,6 +1849,14 @@ async fn main() {
         (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r));
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0);
         save.garden.pour(None, coven_meta::garden::PURPLE, 0);
+    }
+    // desktop testing (with SIGILS_GARDEN): SIGILS_BLOOM=r fills the free pots and blooms them all with roll r (0 shimmers)
+    if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()) {
+        while save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0).is_some() {}
+        save.garden.bloom(false, || r);
+        if std::env::var("SIGILS_SEEN").is_ok() {
+            save.garden.blooms.iter_mut().for_each(|b| b.seen = true); // skips the rare packet, to shoot the bloom
+        }
     }
     // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 4;
@@ -1860,8 +1890,8 @@ async fn main() {
     let mut playing = None;
     sfx::load().await;
     let over_board = |s: Screen| matches!(s, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
-    // screen transitions (#90): seconds since `mode` came in, or since its exit began while `going` holds the route it waits on
-    let (mut since, mut going) = (0.0, None::<(Screen, Vec<Effect>)>);
+    // screen transitions (#90)
+    let mut flow = screen::Flow::new();
     loop {
         let u = screen_width().min(screen_height() * 0.5625) / 540.0;
         clear_background(NIGHT);
@@ -1881,7 +1911,8 @@ async fn main() {
                 evs.push(ev);
             }
         }
-        if clock.tick(&mut save, desktop, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) {
+        let played = save.today.tick(clock.now, screens::focus_done::local_offset(clock.now), mode == Screen::Play);
+        if clock.tick(&mut save, desktop, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) | played {
             store.write(&save);
         }
         clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
@@ -1917,8 +1948,8 @@ async fn main() {
             next_frame().await;
             continue;
         }
-        let shown = screen::shown(mode.motion(), since, going.is_some());
-        SHOWN.set((shown, screen::busy(mode, since, going.is_some())));
+        let shown = flow.shown(mode);
+        SHOWN.set((shown, flow.busy(mode)));
         if !over_board(mode) {
             pose(shown);
         }
@@ -1959,6 +1990,7 @@ async fn main() {
             }
             Screen::Main => {
                 let ev = draw_main(idx + 1, save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], &jw, &bee);
+                screens::stop_nudge::main_line(&save.today);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
@@ -1970,18 +2002,21 @@ async fn main() {
                 evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee))
             }
             Screen::Apps { .. } => {
-                let (ev, changed) = screens::apps::draw(&mut save.apps, &recent, &jw);
+                let (ev, changed) = screens::apps::draw(&mut save.apps, &recent, &labels, &jw);
                 if changed {
                     store.write(&save);
                 }
                 evs.extend(ev)
             }
-            Screen::FocusRun => evs.extend(screens::focus_run::draw(&mut save, clock.now, &jw, &bee)),
+            Screen::FocusRun => {
+                let bell_on = bell.check(get_time(), platform::notifications_allowed);
+                evs.extend(screens::focus_run::draw(&mut save, clock.now, bell_on, &jw, &bee))
+            }
             Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
-            Screen::Bloom => evs.extend(screens::bloom::draw(&jw)),
+            Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Feed => evs.extend(screens::feed::draw(&jw, &bee)),
-            Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &jw, &plants)),
+            Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => evs.extend(screens::journal::draw(&me, &jw)),
             Screen::Reunion => evs.extend(screens::reunion::draw(&me, &jw, &bee)),
             Screen::Create { editing } => {
@@ -2057,7 +2092,15 @@ async fn main() {
                     pl.end_t += get_frame_time();
                 }
                 pose(shown);
+                if nudge {
+                    match screens::stop_nudge::draw(&jw, &bee) {
+                        Some(true) => evs.push(Event::Garden),
+                        Some(false) => nudge = false,
+                        None => {}
+                    }
+                }
                 evs.extend(match mode {
+                    _ if nudge => None,
                     Screen::LevelStart => draw_level_start(&pl, idx + 1, levels[idx].hard, save.bank.moves, &jw),
                     Screen::Pause => draw_pause(&pl, idx + 1, &mut save.sounds, &jw),
                     Screen::Win => draw_win(&pl, idx + 1, paid, &jw, &bee),
@@ -2071,25 +2114,21 @@ async fn main() {
             store.write(&save);
         }
         unpose(shown);
-        since += get_frame_time();
-        if SHOWN.get().1 {
-            evs.clear();
-        }
-        // the first route starts the exit; the move lands once the exit has played
-        for ev in evs {
-            event_sound(&ev);
-            let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save), save.roll_due());
-            let to = screen::card(to, card);
-            if to != mode || !effects.is_empty() {
-                (going, since) = (Some((to, effects)), 0.0);
-                break;
+        let (locked, roll_due) = (clock.play_locked(&save), save.roll_due());
+        // step calls route for each event until one routes, so only that one may sound
+        let route = |ev| {
+            let sound = event_sound(&ev);
+            let (to, effects) = screen::route(mode, ev, desktop, locked, roll_due);
+            if routed(mode, to, card, &effects) {
+                sound.into_iter().for_each(sfx::play);
             }
+            (to, effects)
+        };
+        // route is Fn, so the pot is picked here; only the Bloom screen reads it
+        if let Some(pot) = evs.iter().find_map(|e| if let Event::OpenPotBloom(p) = *e { Some(p) } else { None }) {
+            bloom_pick = (pot, false);
         }
-        if going.is_none() && !SHOWN.get().1 && screen::card(mode, card) != mode {
-            (going, since) = (Some((screen::card(mode, card), vec![])), 0.0);
-        }
-        if let Some((to, effects)) = going.take_if(|_| since >= mode.motion().exit()) {
-            since = 0.0;
+        if let Some((to, effects)) = flow.step(mode, get_frame_time(), evs, card, route) {
             for e in effects {
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();
@@ -2100,6 +2139,10 @@ async fn main() {
             if matches!(to, Screen::Apps { .. }) && !matches!(mode, Screen::Apps { .. }) {
                 let now_ms = clock.now * 1000;
                 recent = coven_meta::wander::recent(&platform::foreground_log(now_ms.saturating_sub(86_400_000), now_ms));
+                labels = recent.iter().chain(save.apps.iter().map(|a| &a.pkg)).map(|p| (p.clone(), platform::app_label(p))).collect();
+            }
+            if matches!(mode, Screen::Apps { .. }) && !matches!(to, Screen::Apps { .. }) {
+                (recent, labels) = (Vec::new(), Default::default()); // a day of app history needn't outlive the screen
             }
             if matches!(to, Screen::Stats { .. }) && !matches!(mode, Screen::Stats { .. }) {
                 stats = log::summary(&std::fs::read_to_string(log::path()).unwrap_or_default(), log::now_ms());
@@ -2118,6 +2161,11 @@ async fn main() {
             if to == Screen::Play && mode != Screen::Play {
                 pl.wait_lift = true;
             }
+            nudge = screens::stop_nudge::shows(to, card, save.today.nudge_due()); // the one call site
+            if nudge {
+                save.today.mark_nudged();
+                store.write(&save);
+            }
             mode = to;
         }
         let board = over_board(mode);
@@ -2132,38 +2180,51 @@ async fn main() {
     }
 }
 
-/// One swap's cascade wave going off: the pop climbs with the wave; power pieces fire and form.
-fn pop_sounds(wave: usize, fired: &[(usize, Power)], created: &[(usize, Cell)]) {
+/// A cascade wave's gems vanishing: the pop climbs with the wave, and new power pieces form.
+fn pop_sounds(wave: usize, created: &[(usize, Cell)]) {
     sfx::play(&format!("pop-{}", wave.min(4)));
-    let kind = |p: Power| match p {
-        Power::Row | Power::Col => 0,
-        Power::Bomb => 1,
-        Power::Star => 2,
-    };
-    let mut kinds: Vec<usize> = fired.iter().map(|f| kind(f.1)).collect();
-    kinds.sort();
-    kinds.dedup();
-    // shortcut: two power pieces in one wave count as a combo, swapped together or chained; split them if Molly hears it wrong
-    match (fired.len() >= 2, kinds.as_slice()) {
-        (true, [.., 2]) if kinds.len() == 1 => sfx::play("combo-star-star"),
-        (true, [.., 2]) => sfx::play("combo-star-any"),
-        (true, [0, 1]) => sfx::play("combo-clearer-bomb"),
-        (true, [1]) => sfx::play("combo-bomb-bomb"),
-        (true, [0]) => sfx::play("combo-clearer-clearer"),
-        _ => kinds.iter().for_each(|&k| sfx::play(["clearer-fires", "bomb-fires", "star-fires"][k])),
-    }
     for &(_, c) in created {
         if let Cell::Special(_, p) = c {
-            sfx::play(["power-made-clearer", "power-made-bomb", "power-made-star"][kind(p)]);
+            sfx::play(["power-made-clearer", "power-made-bomb", "power-made-star"][power_kind(p)]);
         }
     }
 }
 
+fn power_kind(p: Power) -> usize {
+    match p {
+        Power::Row | Power::Col => 0,
+        Power::Bomb => 1,
+        Power::Star => 2,
+    }
+}
+
+/// Clip names for the power pieces that fire at a Pop's impact.
+fn fire_names(fired: &[(usize, Power)]) -> Vec<&'static str> {
+    let mut kinds: Vec<usize> = fired.iter().map(|f| power_kind(f.1)).collect();
+    kinds.sort();
+    kinds.dedup();
+    // shortcut: two power pieces in one wave count as a combo, swapped together or chained; split them if Molly hears it wrong
+    match (fired.len() >= 2, kinds.as_slice()) {
+        (true, [.., 2]) if kinds.len() == 1 => vec!["combo-star-star"],
+        (true, [.., 2]) => vec!["combo-star-any"],
+        (true, [0, 1]) => vec!["combo-clearer-bomb"],
+        (true, [1]) => vec!["combo-bomb-bomb"],
+        (true, [0]) => vec!["combo-clearer-clearer"],
+        _ => kinds.iter().map(|&k| ["clearer-fires", "bomb-fires", "star-fires"][k]).collect(),
+    }
+}
+
+/// Whether `route` did anything once a due card is applied, as `Flow::step` decides: a locked Play tap stays silent.
+fn routed(from: Screen, to: Screen, due: Option<Screen>, effects: &[Effect]) -> bool {
+    screen::card(to, due) != from || !effects.is_empty()
+}
+
 /// Sounds for taps and board moments that lead somewhere; plain buttons already tick in `tapped`.
-fn event_sound(ev: &Event) {
+fn event_sound(ev: &Event) -> Option<&'static str> {
     use Event::*;
-    let name = match ev {
-        OpenLevel | StartLevel | NextLevel | TryAgain => "level-start",
+    Some(match ev {
+        OpenLevel | StartLevel => "level-start",
+        NextLevel | TryAgain => "popup-open", // its own clip, so Play keeps level-start to itself (#91)
         Back | Garden => "ui-back",
         OpenPause | OpenSettings | OpenPot | OpenFeed | OpenHerbarium | OpenJournal => "popup-open",
         Resume => "popup-close",
@@ -2172,9 +2233,8 @@ fn event_sound(ev: &Event) {
         LevelWon => "win-stinger",
         LevelLost => "out-of-moves",
         BankRanOut => "bank-empty",
-        _ => return,
-    };
-    sfx::play(name);
+        _ => return None,
+    })
 }
 
 /// Sounds for arriving on a screen, whatever led there.
@@ -2208,6 +2268,17 @@ fn shot() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locked_play_is_silent_and_combos_name_one_clip() {
+        let locked = screen::route(Screen::Main, Event::OpenLevel, true, true, false);
+        assert!(!routed(Screen::Main, locked.0, None, &locked.1));
+        assert!(routed(Screen::Main, Screen::Main, None, &[Effect::NewLevel]));
+        // a due BreakOver turns "one more level" back into BreakOver: no move, so no sound
+        assert!(!routed(Screen::BreakOver, Screen::LevelStart, Some(Screen::BreakOver), &[]));
+        assert_eq!(fire_names(&[(0, Power::Bomb), (1, Power::Bomb)]), ["combo-bomb-bomb"]);
+        assert_eq!(fire_names(&[(0, Power::Star)]), ["star-fires"]);
+    }
 
     #[test]
     fn save_refuses_a_cut_tower() {

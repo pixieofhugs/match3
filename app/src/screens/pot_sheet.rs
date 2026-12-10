@@ -11,6 +11,11 @@ pub const RARITY_GEM: [u8; 4] = [3, 3, 2, 5];
 /// Draws a bud with its soil (or rock) bottom centre at `base`; `h` is how tall its bloom would be.
 /// `art` is the plants, the mushrooms and the crystals. Species without art yet draw nothing.
 pub fn draw_bud(art: [&Plants; 3], bud: Bud, base: Vec2, h: f32) {
+    draw_stage(art, bud, Stage::Bud, base, h);
+}
+
+/// `draw_bud` at any stage.
+pub fn draw_stage(art: [&Plants; 3], bud: Bud, stage: Stage, base: Vec2, h: f32) {
     let (set, i) = match bud {
         Bud::Plant(s) => match s.info().1 {
             Category::Veggies | Category::Fruits => (art[0], s as usize),
@@ -19,7 +24,7 @@ pub fn draw_bud(art: [&Plants; 3], bud: Bud, base: Vec2, h: f32) {
         },
         Bud::Crystal(c) => (art[2], c as usize),
     };
-    set.draw(i, Stage::Bud, base, h);
+    set.draw(i, stage, base, h);
 }
 
 /// `pick` is (seed card, mana colour), kept by the caller between visits. `roll` picks a crystal.

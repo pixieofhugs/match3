@@ -101,6 +101,8 @@ pub enum Event {
     EndEarly,
     /// FocusDone's See (the buds that bloomed).
     OpenBloom,
+    /// A pot on Main that has bloomed: its index.
+    OpenPotBloom(usize),
     /// Create's Meet button, once the save has her; `gift` when it also paid the starter gift.
     Meet { gift: bool },
     /// A close or back button.
@@ -153,6 +155,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
+        (Main, OpenPotBloom(_), _) => (Bloom, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
@@ -275,7 +278,8 @@ fn back(x: f32) -> f32 {
 }
 
 /// The screen `t` seconds into its entrance, or into its exit when `leaving`.
-pub fn shown(m: Motion, t: f32, leaving: bool) -> Shown {
+/// `from_page`: the screen before left on a dark veil (a page or sheet), so a popup lifts that veil instead of flashing the bare board.
+pub fn shown(m: Motion, t: f32, leaving: bool, from_page: bool) -> Shown {
     use Motion::*;
     let d = if leaving { m.exit() } else { m.enter() };
     if d == 0.0 {
@@ -292,7 +296,7 @@ pub fn shown(m: Motion, t: f32, leaving: bool) -> Shown {
     }
     let out = 1.0 - (1.0 - x).powi(3);
     match m {
-        Popup => Shown { scale: 0.7 + 0.3 * back(x), scrim: out, ..SETTLED },
+        Popup => Shown { scale: 0.7 + 0.3 * back(x), scrim: out, veil: if from_page { 1.0 - out } else { 0.0 }, ..SETTLED },
         Burst => Shown { scale: 0.4 + 0.6 * back(x), scrim: out, burst: x, ..SETTLED },
         Sheet => Shown { rise: 1.0 - out, veil: 1.0 - out, ..SETTLED },
         _ => Shown { rise: 0.04 * (1.0 - out), veil: 1.0 - out, ..SETTLED },
@@ -302,6 +306,48 @@ pub fn shown(m: Motion, t: f32, leaving: bool) -> Shown {
 /// Taps are ignored while a screen is leaving or still coming in, so a fast tap can't land on the wrong one.
 pub fn busy(screen: Screen, since: f32, leaving: bool) -> bool {
     leaving || since < screen.motion().enter()
+}
+
+/// The screen flow between frames: seconds since the screen came in, or since its exit began while `going` holds the route it waits on.
+pub struct Flow {
+    pub since: f32,
+    pub going: Option<(Screen, Vec<Effect>)>,
+    /// The screen came in from a page or sheet (see `shown`).
+    pub from_page: bool,
+}
+
+impl Flow {
+    pub const fn new() -> Flow {
+        Flow { since: 0.0, going: None, from_page: false }
+    }
+    pub fn shown(&self, mode: Screen) -> Shown {
+        shown(mode.motion(), self.since, self.going.is_some(), self.from_page)
+    }
+    pub fn busy(&self, mode: Screen) -> bool {
+        busy(mode, self.since, self.going.is_some())
+    }
+    /// One frame of `dt` seconds on `mode`. Unless busy, the first event that `route` changes starts the exit,
+    /// or else a `due` card (see `card`); once the exit has played, that route lands and is returned, exactly once.
+    pub fn step(&mut self, mode: Screen, dt: f32, evs: Vec<Event>, due: Option<Screen>, route: impl Fn(Event) -> (Screen, Vec<Effect>)) -> Option<(Screen, Vec<Effect>)> {
+        let busy = self.busy(mode);
+        self.since += dt;
+        for ev in evs.into_iter().filter(|_| !busy) {
+            let (to, effects) = route(ev);
+            let to = card(to, due);
+            if to != mode || !effects.is_empty() {
+                (self.going, self.since) = (Some((to, effects)), 0.0);
+                break;
+            }
+        }
+        if self.going.is_none() && !busy && card(mode, due) != mode {
+            (self.going, self.since) = (Some((card(mode, due), vec![])), 0.0);
+        }
+        let since = self.since;
+        let landed = self.going.take_if(|_| since >= mode.motion().exit())?;
+        self.since = 0.0;
+        self.from_page = matches!(mode.motion(), Motion::Page | Motion::Sheet);
+        Some(landed)
+    }
 }
 
 /// OutOfMoves' ribbon: "So close!" only from 80% of the goals, otherwise a kind neutral line.
@@ -430,6 +476,7 @@ mod tests {
         // peek at the garden
         assert_eq!(next(FocusRun, Back, false), (Main, vec![]));
         assert_eq!(next(FocusDone, OpenBloom, false), (Bloom, vec![]));
+        assert_eq!(next(Main, OpenPotBloom(2), false), (Bloom, vec![]));
         assert_eq!(next(FocusDone, OpenLevel, false), (LevelStart, vec![]));
         assert_eq!(next(FocusDone, Garden, false), (Main, vec![]));
         assert_eq!(next(FocusDone, OpenFocus, false), (FocusSetup, vec![]));
@@ -540,24 +587,111 @@ mod tests {
     fn every_entrance_settles_and_every_exit_is_shorter() {
         for m in [Motion::Popup, Motion::Burst, Motion::Sheet, Motion::Page] {
             assert!(m.exit() < m.enter() && m.enter() <= 0.35, "{m:?}");
-            assert_ne!(shown(m, 0.0, false), SETTLED, "{m:?} starts unsettled");
-            let end = shown(m, m.enter(), false);
-            assert!((end.scale - 1.0).abs() < 1e-4 && end.rise.abs() < 1e-4 && end.scrim == 1.0 && end.veil == 0.0, "{m:?}");
-            assert_eq!(shown(m, 9.0, false), end);
+            for from_page in [false, true] {
+                assert_ne!(shown(m, 0.0, false, from_page), SETTLED, "{m:?} starts unsettled");
+                let end = shown(m, m.enter(), false, from_page);
+                assert!((end.scale - 1.0).abs() < 1e-4 && end.rise.abs() < 1e-4 && end.scrim == 1.0 && end.veil == 0.0, "{m:?}");
+                assert_eq!(shown(m, 9.0, false, from_page), end);
+            }
         }
-        assert_eq!(shown(Motion::Cut, 0.0, false), SETTLED);
-        assert_eq!(shown(Motion::Cut, 0.0, true), SETTLED);
+        assert_eq!(shown(Motion::Cut, 0.0, false, true), SETTLED);
+        assert_eq!(shown(Motion::Cut, 0.0, true, false), SETTLED);
     }
 
     #[test]
     fn popups_overshoot_and_exits_fade_out() {
-        let peak = |m| (1..35).map(|i| shown(m, i as f32 * 0.01, false).scale).fold(0.0, f32::max);
+        let peak = |m| (1..35).map(|i| shown(m, i as f32 * 0.01, false, false).scale).fold(0.0, f32::max);
         assert!(peak(Motion::Popup) > 1.02 && peak(Motion::Popup) < 1.1);
         assert!(peak(Motion::Burst) > peak(Motion::Popup));
-        assert_eq!(shown(Motion::Popup, 0.15, true).scrim, 0.0);
-        assert_eq!(shown(Motion::Page, 0.15, true).veil, 1.0);
+        assert_eq!(shown(Motion::Popup, 0.15, true, false).scrim, 0.0);
+        assert_eq!(shown(Motion::Page, 0.15, true, false).veil, 1.0);
         // a sheet starts a whole screen down
-        assert_eq!(shown(Motion::Sheet, 0.0, false).rise, 1.0);
+        assert_eq!(shown(Motion::Sheet, 0.0, false, false).rise, 1.0);
+    }
+
+    #[test]
+    fn a_popup_after_a_page_lifts_the_page_veil_instead_of_flashing_the_board() {
+        let page_end = shown(Motion::Page, Motion::Page.exit(), true, false).veil;
+        assert_eq!(shown(Motion::Popup, 0.0, false, true).veil, page_end);
+        assert!(shown(Motion::Popup, 0.1, false, true).veil < page_end);
+        // over the board (Play to Pause) there is no veil to lift
+        assert_eq!(shown(Motion::Popup, 0.0, false, false).veil, 0.0);
+        // Main to LevelStart sets it
+        let mut f = Flow::new();
+        f.since = 1.0;
+        assert_eq!(f.step(Main, 0.1, vec![OpenLevel], None, |e| next(Main, e, false)), None);
+        assert_eq!(f.step(Main, 0.2, vec![], None, |e| next(Main, e, false)), Some((LevelStart, vec![])));
+        assert!(f.from_page && f.shown(LevelStart).veil == 1.0);
+    }
+
+    #[test]
+    fn a_second_tap_during_an_exit_is_dropped() {
+        let mut f = Flow::new();
+        f.since = 1.0;
+        let r = |e| next(Main, e, false);
+        assert_eq!(f.step(Main, 0.05, vec![OpenFeed], None, r), None);
+        assert!(f.busy(Main));
+        assert_eq!(f.step(Main, 0.05, vec![OpenJournal], None, r), None);
+        assert_eq!(f.step(Main, 0.2, vec![OpenHerbarium], None, r), Some((Feed, vec![])));
+        // the new screen's entrance holds taps too
+        assert!(f.busy(Feed));
+        assert_eq!(f.step(Feed, 0.05, vec![Back], None, |e| next(Feed, e, false)), None);
+        assert!(f.going.is_none());
+    }
+
+    #[test]
+    fn new_play_and_new_level_apply_exactly_once() {
+        for (from, ev, effect) in [(Pause, Restart, NewPlay), (Win, NextLevel, NewLevel)] {
+            let mut f = Flow::new();
+            f.since = 1.0;
+            let mut landed = vec![];
+            for i in 0..20 {
+                let mode = if landed.is_empty() { from } else { LevelStart };
+                let evs = if i < 3 { vec![ev] } else { vec![] };
+                landed.extend(f.step(mode, 0.05, evs, None, |e| next(mode, e, false)));
+            }
+            assert_eq!(landed, vec![(LevelStart, vec![effect])]);
+        }
+    }
+
+    /// Twenty frames from `mode`, tapping `evs` on the first, following each landed screen.
+    fn run(f: &mut Flow, mut mode: Screen, mut evs: Vec<Event>, due: Option<Screen>) -> Vec<(Screen, Vec<Effect>)> {
+        let mut landed = vec![];
+        for _ in 0..20 {
+            if let Some((to, effects)) = f.step(mode, 0.05, std::mem::take(&mut evs), due, |e| next(mode, e, false)) {
+                mode = to;
+                landed.push((to, effects));
+            }
+        }
+        landed
+    }
+
+    #[test]
+    fn a_due_card_routes_through_flow() {
+        let due = Some(BreakOver);
+        // never mid-level: Play holds while the card is due
+        let mut f = Flow::new();
+        assert_eq!(f.step(Play, 0.016, vec![], due, |e| next(Play, e, false)), None);
+        assert!(f.going.is_none());
+        // a Win's Next takes the card in place of LevelStart
+        let mut f = Flow::new();
+        f.since = 1.0;
+        let landed = run(&mut f, Win, vec![NextLevel], due);
+        assert_eq!(landed, vec![(BreakOver, vec![NewLevel])]);
+        // sitting on Main, the card shows without a tap, but not while Main is still coming in
+        let mut f = Flow::new();
+        assert_eq!(f.step(Main, 0.01, vec![], due, |e| next(Main, e, false)), None);
+        assert!(f.going.is_none());
+        f.since = 1.0;
+        let landed = run(&mut f, Main, vec![], due);
+        assert_eq!(landed, vec![(BreakOver, vec![])]);
+    }
+
+    #[test]
+    fn play_to_pause_lands_on_the_same_frame() {
+        let mut f = Flow::new();
+        assert_eq!(f.step(Play, 0.016, vec![OpenPause], None, |e| next(Play, e, false)), Some((Pause, vec![])));
+        assert!(!f.from_page && f.shown(Pause).veil == 0.0);
     }
 
     #[test]
