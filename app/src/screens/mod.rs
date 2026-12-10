@@ -257,7 +257,7 @@ fn draw_popover() -> Option<Event> {
         let b = Rect::new(r.x + 18.0 * m, r.bottom() - 44.0 * m, r.w - 36.0 * m, 30.0 * m);
         pill_button(b, label, true, m * 0.7, now);
         if tap && grow(b, 8.0 * m).contains(pointer()) {
-            sfx::play("ui-tap");
+            TICK.set(true);
             return Some(go);
         }
     }
@@ -309,7 +309,7 @@ fn speech() -> Option<Event> {
         cell.btn = grow(b, 8.0 * m);
         pill_button(b, label, true, m * 0.7, now);
         if tap && cell.btn.contains(pointer()) {
-            sfx::play("ui-tap");
+            TICK.set(true);
             ev = Some(go);
         }
     }
