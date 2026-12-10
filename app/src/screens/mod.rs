@@ -5,6 +5,7 @@ use crate::*;
 
 pub mod apps;
 pub mod bloom;
+pub mod break_over;
 pub mod create;
 pub mod feed;
 pub mod focus_done;
