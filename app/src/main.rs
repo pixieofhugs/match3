@@ -2289,12 +2289,12 @@ async fn main() {
         }
         match mode {
             Screen::Rig => {
-                // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit
+                // desktop preview of the Bumbleina rig: hold T (or SIGILS_TALK=1) to talk, O changes outfit
                 let t = get_time() as f32;
                 if is_key_pressed(KeyCode::O) {
                     bee.outfit += 1;
                 }
-                bee.draw(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T));
+                bee.draw(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T) || std::env::var("SIGILS_TALK").is_ok());
                 text_s("B: back   hold T: talk   O: outfit", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
             }
             Screen::Stats { .. } => {

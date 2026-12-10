@@ -2,7 +2,8 @@
   uv run --no-project --with pillow --with numpy python tools/art/split_hair.py app/art/bumbleina [debug.png]
 For each body-<outfit>.png it writes curl-<outfit>-l.png / -r.png (cropped to BOXES) and rewrites the body
 with the curls removed and the hole filled from the surrounding colours, so a swaying curl never reveals a
-ghost of itself. Re-running is safe: originals are kept as body-<outfit>.orig.png. See design/bumbleina-rig.md."""
+ghost of itself. Re-running is safe: originals are kept as body-<outfit>.orig.png. See design/bumbleina-rig.md.
+Then run shrink_bee.py to palette-quantise the output for the app (#23)."""
 import sys
 from pathlib import Path
 import numpy as np
