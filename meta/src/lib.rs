@@ -11,6 +11,7 @@ pub mod focus;
 pub mod garden;
 pub mod journal;
 pub mod reunion;
+pub mod satchel;
 pub mod sim;
 pub mod today;
 pub mod wander;
@@ -86,6 +87,9 @@ pub struct Save {
     /// The reunion waiting to show and the cloud-bunny's pot (#15). Old files have neither.
     #[serde(default)]
     pub reunion: reunion::Reunion,
+    /// Satchel item uses (#68). Old files have none.
+    #[serde(default)]
+    pub satchel: satchel::Satchel,
 }
 
 fn paid() -> bool {
@@ -98,7 +102,7 @@ fn switches() -> [bool; 3] {
 
 impl Save {
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default() };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default() };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
