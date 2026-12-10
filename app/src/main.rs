@@ -2147,7 +2147,7 @@ async fn main() {
                     let short: String = if p.answer.chars().count() > 40 { p.answer.chars().take(38).chain("...".chars()).collect() } else { p.answer.clone() };
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
-                let ask = save.page(today).is_none();
+                let ask = save.can_answer(today);
                 let ev = draw_main(idx + 1, save.progress.level(), save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
@@ -2432,6 +2432,13 @@ fn shot() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kingdom_levels_matches_the_level_files() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let n = (1..).take_while(|i| std::path::Path::new(&format!("{dir}/{i:04}.txt")).exists()).count();
+        assert_eq!(n as u32, coven_meta::xp::KINGDOM_LEVELS, "raise KINGDOM_LEVELS when levels are added");
+    }
 
     #[test]
     fn locked_play_is_silent_and_combos_name_one_clip() {

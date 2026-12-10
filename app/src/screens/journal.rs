@@ -75,13 +75,14 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     text_a(BODY, "your answer", x(48.0), y(201.0 + dy), 13.0 * m, LBL, 0.0);
     let field = k.r(46.0, 214.0 + dy, 310.0, 78.0);
     rrect_fill(field, 12.0 * m, |_| Color::new(0.043, 0.027, 0.125, 0.8));
-    outline(&rrect_points(field, 12.0 * m), 1.5 * m, if save.page(day).is_some() { fade(SV, 0.5) } else { SV });
+    outline(&rrect_points(field, 12.0 * m), 1.5 * m, if !save.can_answer(day) { fade(SV, 0.5) } else { SV });
     let text_lines = |s: &str| wrap(BODY, s, 15.0 * m, field.w - 22.0 * m);
     let answer = k.r(48.0, 310.0 + dy, 262.0, 46.0);
 
-    if let Some(page) = save.page(day) {
-        // answered: the answer stays in its box, and Bumbleina's thanks sits where the button was
-        for (i, l) in text_lines(&page.answer).iter().take(3).enumerate() {
+    if !save.can_answer(day) {
+        // answered (or a clock set back): the answer stays in its box, and Bumbleina's thanks sits where the button was
+        let said = save.page(day).map_or("", |p| p.answer.as_str());
+        for (i, l) in text_lines(said).iter().take(3).enumerate() {
             text_a(BODY, l, field.x + 11.0 * m, field.y + 26.0 * m + 22.0 * m * i as f32, 15.0 * m, WHITE, 0.0);
         }
         for (i, l) in wrap(SCRIPT, &me.fill(lines.thanks(day)), 15.0 * m, 300.0 * m).iter().take(2).enumerate() {
@@ -126,9 +127,10 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         if tapped(field) {
             type_in(true);
         } else if ready && tapped(answer) {
-            save.answer(lines, day, &draft);
-            store.write(save);
-            DRAFT.with(|d| d.borrow_mut().clear());
+            if save.answer(lines, day, &draft).is_some() {
+                store.write(save);
+                DRAFT.with(|d| d.borrow_mut().clear());
+            }
             ev = Some(Event::Back);
         } else if tapped(link("skip", x(326.0), y(338.0 + dy), 15.0 * m, m, 0.0)) {
             ev = Some(Event::Back);
