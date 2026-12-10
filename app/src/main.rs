@@ -7,6 +7,7 @@ mod screens;
 mod store;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
+use macroquad::audio;
 use macroquad::prelude::*;
 use screen::{Effect, Event, Screen};
 use std::collections::VecDeque;
@@ -1086,7 +1087,7 @@ fn draw_win(pl: &Play, level: usize, jw: &Jewels, bee: &bumbleina::Rig) -> Optio
 /// What a Settings row shows on its right.
 #[derive(Clone, Copy)]
 enum Setting {
-    /// A switch for `sounds[i]` (shown only; there is no audio yet).
+    /// A switch for `sounds[i]`: music, sound, buzz (buzz isn't wired yet).
     Toggle(usize),
     /// Opens Stats.
     Stats,
@@ -1433,6 +1434,10 @@ async fn main() {
     let (mut idx, mut rate) = (0, None);
     let mut pl = Play::new(&levels[0], 1, seed);
     let (store, mut save) = store::Store::open();
+    let mut clock = screens::focus_run::Clock::new();
+    if clock.tick(&mut save, false) {
+        store.write(&save); // pay what the clock says since the last run
+    }
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose opens on the board as it ends
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("levelstart") => Screen::LevelStart,
@@ -1452,7 +1457,7 @@ async fn main() {
         Ok("create") => Screen::Create { editing: false },
         Ok("startergift") => Screen::StarterGift,
         Ok("bankempty") => Screen::BankEmpty,
-        _ => screen::first(save.bumbleina.is_some()),
+        _ => screen::first(save.bumbleina.is_some(), save.focus.as_ref().map(|s| s.phase(clock.now))),
     };
     match std::env::var("SIGILS_END").as_deref() {
         Ok("win") => {
@@ -1462,7 +1467,7 @@ async fn main() {
         Ok("lose") => (pl.game.moves_left, mode) = (0, Screen::Play),
         _ => {}
     }
-    // music, sound, buzz: shown on Pause and Settings only, until there is audio
+    // music, sound, buzz toggles from Pause and Settings; buzz isn't wired yet
     let mut sounds = [true, true, false];
     // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let (mut focus_pick, mut herb) = (1, [0, 0]);
@@ -1482,6 +1487,17 @@ async fn main() {
             font(include_bytes!("../fonts/Pacifico.ttf")),
         ]
     });
+    // placeholder tracks (ACE-Step): [0] the hub and menus, [1] the board and its popups
+    let music = [
+        audio::load_sound_from_bytes(include_bytes!("../audio/music-home.ogg")).await.expect("bundled music"),
+        audio::load_sound_from_bytes(include_bytes!("../audio/music-board.ogg")).await.expect("bundled music"),
+    ];
+    let mut playing = None;
+    // two takes of the same kerplunk (Stable Audio 3), picked at random so swaps don't sound stamped
+    let swap_sfx = [
+        audio::load_sound_from_bytes(include_bytes!("../audio/swap-1.ogg")).await.expect("bundled sfx"),
+        audio::load_sound_from_bytes(include_bytes!("../audio/swap-2.ogg")).await.expect("bundled sfx"),
+    ];
     loop {
         let u = screen_width().min(screen_height() * 0.5625) / 540.0;
         clear_background(NIGHT);
@@ -1492,15 +1508,18 @@ async fn main() {
         let desktop = cfg!(not(target_os = "android"));
         let three = touches().len() >= 3 && fingers < 3; // a three-finger tap, edge-triggered
         fingers = touches().len();
-        // every route goes through screen::next; drawing only reports taps
+        // every route goes through screen::route; drawing only reports taps
         let mut evs = Vec::new();
         for (key, ev) in [(KeyCode::E, Event::ToggleEdit), (KeyCode::B, Event::ToggleRig), (KeyCode::S, Event::ToggleStats)] {
             if is_key_pressed(key) || (three && ev == Event::ToggleStats) {
                 evs.push(ev);
             }
         }
+        if clock.tick(&mut save, desktop) {
+            store.write(&save);
+        }
         if desktop && is_key_pressed(KeyCode::G) && !matches!(mode, Screen::Create { .. }) {
-            // desktop test key: grant 10 moves (stands in for focus until the focus screen, #5)
+            // desktop test key: grant 10 moves
             save.bank.credit(10);
             store.write(&save);
         }
@@ -1531,11 +1550,14 @@ async fn main() {
                     evs.push(Event::EditorDone);
                 }
             }
-            Screen::Main => evs.extend(draw_main(idx + 1, save.bank.moves, &jw, &bee)),
+            Screen::Main => {
+                let ev = draw_main(idx + 1, save.bank.moves, &jw, &bee);
+                evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
+            }
             Screen::Settings => evs.extend(draw_settings(&mut sounds, &me.name, &jw)),
-            Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &jw, &bee)),
-            Screen::FocusRun => evs.extend(screens::focus_run::draw(coven_meta::focus::PRESETS[focus_pick].focus_min, &jw, &bee)),
-            Screen::FocusDone => evs.extend(screens::focus_done::draw(save.bank.moves, &jw, &bee)),
+            Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save.focus, clock.now, &jw, &bee)),
+            Screen::FocusRun => evs.extend(screens::focus_run::draw(&mut save, clock.now, &jw, &bee)),
+            Screen::FocusDone => evs.extend(screens::focus_done::draw(save.bank.moves, save.focus.as_ref(), clock.now, &jw, &bee)),
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&jw)),
             Screen::Bloom => evs.extend(screens::bloom::draw(&jw)),
             Screen::Feed => evs.extend(screens::feed::draw(&jw, &bee)),
@@ -1575,6 +1597,9 @@ async fn main() {
                     step_play(&mut pl, &b, h, u);
                     if std::mem::take(&mut pl.swapped) {
                         save.bank.draw(); // every legal swap draws one move; illegal swaps never set `swapped`
+                        if sounds[1] {
+                            audio::play_sound(&swap_sfx[(get_time() * 1000.0) as usize % 2], audio::PlaySoundParams { looped: false, volume: 0.8 });
+                        }
                         store.write(&save);
                     }
                     if pl.game.won() && pl.queue.is_empty() && !pl.credited {
@@ -1614,7 +1639,7 @@ async fn main() {
             }
         }
         for ev in evs {
-            let (to, effects) = screen::next(mode, ev, desktop);
+            let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save));
             for e in effects {
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();
@@ -1634,6 +1659,13 @@ async fn main() {
                 pl.wait_lift = true;
             }
             mode = to;
+        }
+        let board = matches!(mode, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
+        let want = sounds[0].then_some(board as usize);
+        if want != playing {
+            playing.inspect(|&p| audio::stop_sound(&music[p]));
+            want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: 0.6 }));
+            playing = want;
         }
         shot();
         next_frame().await;

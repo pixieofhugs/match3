@@ -87,7 +87,7 @@ pub enum Event {
     OpenCreate,
     /// FocusSetup's Begin.
     Begin,
-    /// FocusRun's End early.
+    /// FocusRun's End early, or its focus time running out.
     EndEarly,
     /// FocusDone's See (the buds that bloomed).
     OpenBloom,
@@ -105,12 +105,15 @@ pub enum Effect {
     NewLevel,
 }
 
-/// Where the game opens: Create until she has been made, then the garden.
-pub fn first(created: bool) -> Screen {
-    if created {
-        Screen::Main
-    } else {
-        Screen::Create { editing: false }
+/// Where the game opens: Create until she has been made, then the focus session's circle mid-focus,
+/// its totals on the break, or the garden. Create is checked first; a session can't start without her.
+pub fn first(created: bool, focus: Option<coven_meta::focus::Phase>) -> Screen {
+    use coven_meta::focus::Phase;
+    match (created, focus) {
+        (false, _) => Screen::Create { editing: false },
+        (true, Some(Phase::Focusing)) => Screen::FocusRun,
+        (true, Some(Phase::OnBreak)) => Screen::FocusDone,
+        (true, _) => Screen::Main,
     }
 }
 
@@ -159,6 +162,16 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         // the lost board is done with, so the next visit starts fresh
         (OutOfMoves, Garden, _) => (Main, vec![NewPlay]),
         _ => (screen, vec![]),
+    }
+}
+
+/// `next` while a focus session may be running: during focus the match-3 is locked, so Play
+/// (Main's compact, FocusDone, StarterGift) stays put and the focus wand goes back to the running session.
+pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool) -> (Screen, Vec<Effect>) {
+    match (screen, event, play_locked) {
+        (_, Event::OpenLevel, true) => (screen, vec![]),
+        (Screen::Main, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
+        _ => next(screen, event, desktop),
     }
 }
 
@@ -280,13 +293,23 @@ mod tests {
 
     #[test]
     fn first_launch_creates_and_later_launches_open_the_garden() {
-        assert_eq!(first(false), Create { editing: false });
-        assert_eq!(first(true), Main);
+        assert_eq!(first(false, None), Create { editing: false });
+        assert_eq!(first(true, None), Main);
+    }
+
+    #[test]
+    fn launch_reopens_a_running_session_but_create_comes_first() {
+        use coven_meta::focus::Phase::*;
+        assert_eq!(first(true, Some(Focusing)), FocusRun);
+        assert_eq!(first(true, Some(OnBreak)), FocusDone);
+        assert_eq!(first(true, Some(Done)), Main);
+        // a save with a session but no Bumbleina (shouldn't exist) still makes her first
+        assert_eq!(first(false, Some(Focusing)), Create { editing: false });
     }
 
     #[test]
     fn first_run_create_gift_then_level() {
-        let create = first(false);
+        let create = first(false, None);
         assert_eq!(next(create, Meet { gift: true }, false), (StarterGift, vec![]));
         assert_eq!(next(StarterGift, OpenLevel, false), (LevelStart, vec![]));
         // creation has no way out but forward
@@ -309,5 +332,26 @@ mod tests {
                 assert_eq!(next(s, e, false), (s, vec![]));
             }
         }
+    }
+
+    #[test]
+    fn play_is_locked_while_focusing_and_opens_on_the_break() {
+        use coven_meta::focus::{Session, DEFAULT_PRESET};
+        let t0 = 1_000_000;
+        let s = Session::start(t0, DEFAULT_PRESET);
+        let focusing = s.play_locked(t0 + 60);
+        assert_eq!(route(Main, OpenLevel, false, focusing), (Main, vec![]));
+        assert_eq!(route(StarterGift, OpenLevel, false, focusing), (StarterGift, vec![]));
+        // the wand goes back to the running session; garden, herbarium and journal stay open
+        assert_eq!(route(Main, OpenFocus, false, focusing), (FocusRun, vec![]));
+        for (ev, to) in [(OpenPot, PotSheet), (OpenHerbarium, Herbarium), (OpenJournal, Journal)] {
+            assert_eq!(route(Main, ev, false, focusing), (to, vec![]));
+        }
+        assert_eq!(route(FocusRun, Back, false, focusing), (Main, vec![]));
+        // the break opens Play, from FocusDone and from Main
+        let on_break = s.play_locked(t0 + 25 * 60);
+        assert_eq!(route(FocusDone, OpenLevel, false, on_break), (LevelStart, vec![]));
+        assert_eq!(route(Main, OpenLevel, false, on_break), (LevelStart, vec![]));
+        assert_eq!(route(Main, OpenFocus, false, on_break), (FocusSetup, vec![]));
     }
 }
