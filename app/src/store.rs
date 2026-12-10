@@ -16,18 +16,12 @@ impl Store {
             (save.bank.moves, save.gifted) = (n, true);
             return (Store { path: None }, save);
         }
-        // shortcut: no Android save until #16 adds files_dir()
-        #[cfg(target_os = "android")]
-        return (Store { path: None }, Save::new());
-        #[cfg(not(target_os = "android"))]
-        {
-            let Some(home) = std::env::var_os("HOME") else { return (Store { path: None }, Save::new()) };
-            let path = PathBuf::from(home).join(".local/share/starshinesigils/save.json");
-            let Some(save) = load(&path) else { return (Store { path: None }, Save::new()) };
-            let store = Store { path: Some(path) };
-            store.write(&save);
-            (store, save)
-        }
+        let Some(dir) = crate::platform::files_dir() else { return (Store { path: None }, Save::new()) };
+        let path = dir.join("save.json");
+        let Some(save) = load(&path) else { return (Store { path: None }, Save::new()) };
+        let store = Store { path: Some(path) };
+        store.write(&save);
+        (store, save)
     }
 
     pub fn write(&self, save: &Save) {
