@@ -58,6 +58,29 @@ pub fn open_usage_settings() {
     eprintln!("usage settings opened");
 }
 
+/// Whether the focus bell can ring. Desktop counts as allowed.
+pub fn notifications_allowed() -> bool {
+    #[cfg(target_os = "android")]
+    return android::notifications_allowed();
+    #[cfg(not(target_os = "android"))]
+    true
+}
+
+pub fn open_notification_settings() {
+    #[cfg(target_os = "android")]
+    android::open_notification_settings();
+    #[cfg(not(target_os = "android"))]
+    eprintln!("notification settings opened");
+}
+
+/// The app's name as the launcher shows it; the package name when there isn't one.
+pub fn app_label(pkg: &str) -> String {
+    #[cfg(target_os = "android")]
+    return android::app_label(pkg);
+    #[cfg(not(target_os = "android"))]
+    pkg.to_string()
+}
+
 #[cfg(target_os = "android")]
 mod android {
     use macroquad::miniquad::native::android::{attach_jni_env, ndk_utils::*, ACTIVITY};
@@ -111,6 +134,31 @@ mod android {
         unsafe {
             let env = attach_jni_env();
             call_void_method!(env, ACTIVITY, "openUsageSettings", "()V");
+        }
+    }
+
+    pub fn notifications_allowed() -> bool {
+        unsafe {
+            let env = attach_jni_env();
+            call_bool_method!(env, ACTIVITY, "notificationsAllowed", "()Z") != 0
+        }
+    }
+
+    pub fn open_notification_settings() {
+        unsafe {
+            let env = attach_jni_env();
+            call_void_method!(env, ACTIVITY, "openNotificationSettings", "()V");
+        }
+    }
+
+    pub fn app_label(pkg: &str) -> String {
+        unsafe {
+            let env = attach_jni_env();
+            let s = std::ffi::CString::new(pkg).unwrap_or_default();
+            let jpkg = ((**env).NewStringUTF.unwrap())(env, s.as_ptr());
+            let label = call_object_method!(env, ACTIVITY, "appLabel", "(Ljava/lang/String;)Ljava/lang/String;", jpkg);
+            ((**env).DeleteLocalRef.unwrap())(env, jpkg);
+            get_utf_str!(env, label)
         }
     }
 }

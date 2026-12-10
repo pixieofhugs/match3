@@ -7,6 +7,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.AppOpsManager;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
@@ -454,6 +455,36 @@ public class MainActivity extends Activity {
             startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + getPackageName())));
         } catch (Exception e) {
             Log.w("SAPP", "no usage access page", e);
+        }
+    }
+
+    // ours (#113): the bell is off when notifications are denied or the prompt never showed
+    public boolean notificationsAllowed() {
+        try {
+            return getSystemService(NotificationManager.class).areNotificationsEnabled();
+        } catch (Exception e) {
+            Log.w("SAPP", "no notification state", e);
+            return true;
+        }
+    }
+
+    public void openNotificationSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        } catch (Exception e) {
+            Log.w("SAPP", "no notification settings page", e);
+        }
+    }
+
+    // ours (#126): the launcher name, or the package name. Surrogates and NULs are dropped:
+    // JNI hands Rust modified UTF-8, which would not parse with them.
+    public String appLabel(String pkg) {
+        try {
+            PackageManager pm = getPackageManager();
+            String label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().replaceAll("[\\uD800-\\uDFFF\\u0000]", "").trim();
+            return label.isEmpty() ? pkg : label;
+        } catch (Exception e) {
+            return pkg;
         }
     }
 

@@ -113,7 +113,7 @@ pub fn on_main(save: &Save, now: u64) -> Option<Event> {
     tapped(grow(pill, 8.0 * m)).then_some(Event::OpenFocus)
 }
 
-pub fn draw(save: &mut Save, now: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let Some(s) = save.focus.as_mut() else { return Some(Event::Back) };
     if s.phase(now) != Phase::Focusing {
         return Some(Event::EndEarly); // the focus ran out: on to the totals and the break
@@ -224,6 +224,9 @@ pub fn draw(save: &mut Save, now: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opt
     }
     if s.wandered_min > 0 {
         text_in(BODY, &wandered(s.wandered_min), k.p(195.0, 0.0).x, k.p(0.0, 716.0).y, 13.0 * m, LBL);
+    }
+    if !bell_on && tapped(link("bell is off · turn on", k.p(195.0, 0.0).x, k.p(0.0, 744.0).y, 13.0 * m, m, 0.5)) {
+        crate::platform::open_notification_settings();
     }
     ev
 }

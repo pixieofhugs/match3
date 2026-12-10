@@ -1779,6 +1779,8 @@ async fn main() {
     store.write(&save); // pay what the clock says since the last run (touch always changes the save)
     let mut access = screens::focus_setup::Access::new();
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
+    let mut labels = std::collections::HashMap::new(); // their names, read with them
+    let mut bell = screens::focus_setup::Access::new();
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose opens on the board as it ends
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("main") => Screen::Main,
@@ -1970,13 +1972,16 @@ async fn main() {
                 evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee))
             }
             Screen::Apps { .. } => {
-                let (ev, changed) = screens::apps::draw(&mut save.apps, &recent, &jw);
+                let (ev, changed) = screens::apps::draw(&mut save.apps, &recent, &labels, &jw);
                 if changed {
                     store.write(&save);
                 }
                 evs.extend(ev)
             }
-            Screen::FocusRun => evs.extend(screens::focus_run::draw(&mut save, clock.now, &jw, &bee)),
+            Screen::FocusRun => {
+                let bell_on = bell.check(get_time(), platform::notifications_allowed);
+                evs.extend(screens::focus_run::draw(&mut save, clock.now, bell_on, &jw, &bee))
+            }
             Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&jw)),
@@ -2100,6 +2105,10 @@ async fn main() {
             if matches!(to, Screen::Apps { .. }) && !matches!(mode, Screen::Apps { .. }) {
                 let now_ms = clock.now * 1000;
                 recent = coven_meta::wander::recent(&platform::foreground_log(now_ms.saturating_sub(86_400_000), now_ms));
+                labels = recent.iter().chain(save.apps.iter().map(|a| &a.pkg)).map(|p| (p.clone(), platform::app_label(p))).collect();
+            }
+            if matches!(mode, Screen::Apps { .. }) && !matches!(to, Screen::Apps { .. }) {
+                (recent, labels) = (Vec::new(), Default::default()); // a day of app history needn't outlive the screen
             }
             if matches!(to, Screen::Stats { .. }) && !matches!(mode, Screen::Stats { .. }) {
                 stats = log::summary(&std::fs::read_to_string(log::path()).unwrap_or_default(), log::now_ms());

@@ -45,8 +45,8 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 | Bloom | Bloom reveal with shimmer roll | Harvest → Feed · keep → Main |
 | Feed | Bottom sheet over Bumbleina: harvested food, energy pearls | close or Feed → Main |
 | FocusSetup | Session presets (15/25/50/own), what focus pays, the usage-access card until it is granted | back → Main · Begin → FocusRun · distraction apps → Apps |
-| Apps | Block-list (no mockup; Settings rows): switch, remove, add from recently used | back → FocusSetup or Settings |
-| FocusRun | Spell circle: 25 stars lit by minutes, mana orb, timer, moves earned. Play is locked. While the game is in front, only this screen pays | End early or done (from any screen) → FocusDone · peek → Main (session keeps running) |
+| Apps | Block-list: "While you focus" apps by name with switch and remove, "Recently used" apps to add, a closing line from Bumbleina | back → FocusSetup or Settings |
+| FocusRun | Spell circle: 25 stars lit by minutes, mana orb, timer, moves earned. Play is locked. While the game is in front, only this screen pays | End early or done (from any screen) → FocusDone · peek → Main (session keeps running) · "bell is off · turn on" (only while notifications are off) → Android notification settings |
 | FocusDone | Totals, bonus roll ("Break the seal"), buds bloomed | See → Bloom · Play → LevelStart · Garden → Main · Focus again → FocusSetup |
 | BreakOver | No mockup. Once the break runs out and no level is mid-play: Bumbleina in her arch, "break's done ✨ shall we focus?" | Focus again → FocusSetup · one more level → LevelStart (the card returns when that level ends) |
 | LevelStart | Popup over board: level, hard tag, goals, level moves, bank, satchel picks | Play → Board · close → Main |
