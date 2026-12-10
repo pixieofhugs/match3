@@ -6,6 +6,7 @@ pub mod copy;
 use serde::{Deserialize, Serialize};
 
 pub mod focus;
+pub mod sim;
 pub mod wander;
 
 /// Bump when the save layout changes in a way old files can't be read as.

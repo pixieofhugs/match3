@@ -11,12 +11,13 @@ core/               coven-core: board rules. No dependencies, no rendering, no I
   examples/winrate  prints the bot win rate for level files
 levels/NNNN.txt     one level per file, hand-edited or saved by the editor, committed to git
 meta/               coven-meta: move bank + versioned save struct (serde). Pure: no I/O, no clock.
-app/                starshinesigils: macroquad binary, play mode + editor mode (desktop only, press E)
+app/                starshinesigils: macroquad binary, play mode, plus desktop-only editor (E) and Bumbleina rig preview (B: hold T to talk, O for outfit)
   src/lib.rs        Android only: includes main.rs so the crate builds as a cdylib
   src/log.rs        play log (events.log on the device), its upload, and the stats screen's numbers
   src/store.rs      the save file: save.json in platform::files_dir(), temp file + rename
   src/platform.rs   phone calls (files_dir, schedule_bell, cancel_bell) via JNI into MainActivity; desktop stand-ins
-  src/screens/      one module per Focus, Home, Care and First-run screen (FocusSetup … StarterGift); routes are in src/screen.rs
+  src/screen.rs     the `Screen` enum and `next()`, the pure route table (tested)
+  src/screens/      one module per Focus, Home, Care and First-run screen (FocusSetup … StarterGift)
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
 app/fonts/          Fredoka (SIL OFL, licence beside it), compiled into the binary
 design/             art and content notes: sigils.md (current pieces), runes-v1.md (earlier outline runes), plants.md (plant table), ui/ (screen spec, mockups and reference PNGs; see ui/README.md)
@@ -83,7 +84,7 @@ Product rules: `PRODUCT.md` §5–6. Words: `GLOSSARY.md`.
 - **Save:** one JSON file (`serde`, allowed in `meta`, never in `core`) with a version number at the top. It's written after every change by writing a temp file then renaming it.
 - **Content:** the plant table is a Rust constant in `meta` (`design/plants.md` is its source), so a typo is a compile error. The daily questions and Bumbleina's lines live in one plain text file in the assets. Levels stay as text files.
 - **Copy:** every line uses placeholders (`{name}`, `{they}`, `{them}`, `{their}`, `{title}`, plus verb agreement). One fill-in function in `meta` handles them, unit-tested on the three pronoun presets and a custom set.
-- **App screens:** a `Screen` enum (Creation, Garden, Focus, Play, Edit, Herbarium, Journal), one module each. `main.rs` keeps the loop and shared drawing. The garden is the start screen; the editor stays desktop-only behind **E**.
+- **App screens:** the `Screen` enum in `app/src/screen.rs`: Main (the garden, the start screen), LevelStart, Play, Pause, Win, OutOfMoves, BankEmpty, Settings, Stats, Edit and Rig (desktop only), plus a module in `screens/` each for FocusSetup, FocusRun, FocusDone, PotSheet, Bloom, Feed, Herbarium, Journal, Reunion, Create and StarterGift. `main.rs` keeps the loop, the board screens and shared drawing.
 - **Desktop dev clock:** a dev key runs time 60× faster so timers, blooms and reunions can be tested in seconds. Desktop has no usage stats, so every minute pays.
 - **Android: a Gradle/Kotlin wrapper** replaces cargo-quad-apk (`docs/adr/0001-gradle-wrapper-for-android.md`). Kotlin owns the phone, Rust owns the game. Rust calls a few JNI functions, each with a desktop stand-in:
   - `files_dir()`: where the save goes (desktop: `~/.local/share/starshinesigils`)

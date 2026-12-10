@@ -19,7 +19,6 @@ const fn hex(h: u32) -> Color {
 const NIGHT: Color = hex(0x1b1033);
 const TILE: Color = hex(0x2c1d52);
 const INK: Color = hex(0xfffdfa);
-const PINK: Color = hex(0xec5f99);
 const PRAISE: [&str; 5] = ["sweet", "lovely", "wonderful", "magical", "iconic"];
 
 enum Phase {
@@ -201,15 +200,25 @@ struct Row {
     h: f32,
 }
 impl Row {
-    fn btn(&mut self, w: f32, label: &str) -> bool {
+    /// A pill button: secondary (dark, silver) or `primary` pink; `gem` puts that gem's sigil at its left.
+    fn pill(&mut self, w: f32, label: &str, primary: bool, gem: Option<(&Jewels, u8)>) -> bool {
         let r = Rect::new(self.x, self.y, w, self.h);
         self.x += w + self.h * 0.2;
-        draw_rectangle(r.x, r.y, r.w, r.h, PINK);
-        text_c(label, r.center().x, r.y + r.h * 0.68, r.h * 0.55, INK);
+        let (m, now) = (self.h / 44.0, get_time() as f32);
+        pill_button(r, "", primary, m, now);
+        let (face, col, dy) = if primary { (DECO, WHITE, 0.3) } else { (BODY, SV, 0.28) };
+        let shift = if gem.is_some() { r.h * 0.3 } else { 0.0 };
+        text_in(face, label, r.center().x + shift, r.center().y + r.h * dy, r.h * 0.5, col);
+        if let Some((jw, g)) = gem {
+            jw.draw(g, vec2(r.x + r.h * 0.6, r.center().y), r.h * 0.3, now, 0, Pose::default());
+        }
         is_mouse_button_pressed(MouseButton::Left) && r.contains(mouse_position().into())
     }
+    fn btn(&mut self, w: f32, label: &str) -> bool {
+        self.pill(w, label, false, None)
+    }
     fn label(&mut self, w: f32, s: &str) {
-        text_c(s, self.x + w / 2.0, self.y + self.h * 0.68, self.h * 0.55, INK);
+        text_c(s, self.x + w / 2.0, self.y + self.h * 0.68, self.h * 0.55, LBL);
         self.x += w + self.h * 0.2;
     }
 }
@@ -1327,7 +1336,7 @@ fn resize(l: &mut Level, w: usize, h: usize) {
 }
 
 /// Desktop-only level editor. Returns true when "play" is tapped.
-fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f32) -> bool {
+fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f32, jw: &Jewels) -> bool {
     let rh = 34.0 * u;
     let rows = 6.0 + levels[*idx].goals.len() as f32;
     let b = Board::fit(levels[*idx].w, levels[*idx].h, 60.0 * u, rows * rh * 1.2 + 20.0 * u);
@@ -1339,7 +1348,8 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
         }
     }
     let r = rate.get_or_insert_with(|| win_rate(l, 100));
-    text_c(&format!("editing {:04}.txt   bot wins {:.0}%", *idx + 1, *r * 100.0), screen_width() / 2.0, 40.0 * u, 24.0 * u, PINK);
+    screens::heading(&format!("editing {:04}.txt", *idx + 1), vec2(screen_width() / 2.0, 32.0 * u), 22.0 * u, 0.5);
+    text_c(&format!("bot wins {:.0}%", *r * 100.0), screen_width() / 2.0, 54.0 * u, 16.0 * u, LBL);
     let mut changed = false;
     if is_mouse_button_pressed(MouseButton::Left) {
         if let Some(i) = b.at(mouse_position().into(), l.h) {
@@ -1347,9 +1357,10 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
             changed = true;
         }
     }
-    let mut y = screen_height() - rows * rh * 1.2;
+    let mut y = screen_height() - rows * rh * 1.2 - 6.0 * u;
+    sv(Rect::new(8.0 * u, y - 6.0 * u, screen_width() - 16.0 * u, screen_height() - 4.0 * u - (y - 6.0 * u)), 16.0 * u, 0.77 * u);
     let row = |y: &mut f32| {
-        let r = Row { x: 10.0 * u, y: *y, h: rh };
+        let r = Row { x: 20.0 * u, y: *y, h: rh };
         *y += rh * 1.2;
         r
     };
@@ -1379,7 +1390,7 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
     let single = l.goals.len() == 1;
     for (k, g) in l.goals.iter_mut().enumerate() {
         let mut r = row(&mut y);
-        if r.btn(lw, &format!("goal {}", COLOR_NAMES[g.0 as usize])) { g.0 = (g.0 + 1) % colors; changed = true; }
+        if r.pill(lw, &format!("goal {}", COLOR_NAMES[g.0 as usize]), false, Some((jw, g.0))) { g.0 = (g.0 + 1) % colors; changed = true; }
         if r.btn(bw, "-") && g.1 > 1 { g.1 -= 1; changed = true; }
         r.label(bw, &g.1.to_string());
         if r.btn(bw, "+") { g.1 += 1; changed = true; }
@@ -1398,14 +1409,14 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
         *idx = levels.len() - 1;
         changed = true;
     }
-    if r.btn(lw * 0.8, "save") {
+    if r.pill(lw * 0.8, "save", true, None) {
         // shortcut: saving drops `//` comments from the file; keep notes elsewhere until comments matter.
         let path = format!("{}/../levels/{:04}.txt", env!("CARGO_MANIFEST_DIR"), *idx + 1);
         if let Err(e) = std::fs::write(&path, levels[*idx].to_text()) {
             eprintln!("save failed: {path}: {e}");
         }
     }
-    let play = r.btn(lw * 0.8, "play");
+    let play = r.pill(lw * 0.8, "play", true, None);
     if changed {
         *rate = None;
     }
@@ -1471,6 +1482,7 @@ async fn main() {
         Ok("create") => Screen::Create { editing: false },
         Ok("startergift") => Screen::StarterGift,
         Ok("bankempty") => Screen::BankEmpty,
+        Ok("edit") => Screen::Edit,
         _ => screen::first(save.bumbleina.is_some(), save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()),
     };
     match std::env::var("SIGILS_END").as_deref() {
@@ -1560,7 +1572,7 @@ async fn main() {
                 }
             }
             Screen::Edit => {
-                if editor(&mut levels, &mut idx, &mut rate, u) {
+                if editor(&mut levels, &mut idx, &mut rate, u, &jw) {
                     evs.push(Event::EditorDone);
                 }
             }
