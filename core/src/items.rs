@@ -52,6 +52,13 @@ impl Game {
         if self.over() {
             return None;
         }
+        let first = self.shuffle();
+        Some(self.settle(vec![first]))
+    }
+
+    /// Shuffles every gem and power piece among their cells (seeds and blockers stay), retrying for a
+    /// board with no ready match and a legal move. The step's `falls` carry each moved piece.
+    fn shuffle(&mut self) -> Step {
         let at: Vec<usize> = (0..self.cells.len()).filter(|&i| matches!(self.cells[i], Cell::Gem(_) | Cell::Special(..))).collect();
         let before = self.cells.clone();
         let mut order = at.clone();
@@ -67,8 +74,7 @@ impl Game {
             }
         }
         let falls = at.iter().zip(&order).map(|(&to, &from)| (from, to)).filter(|(f, t)| f != t).collect();
-        let first = Step { falls, after: self.cells.clone(), ..Default::default() };
-        Some(self.settle(vec![first]))
+        Step { falls, after: self.cells.clone(), ..Default::default() }
     }
 
     /// A pre-level charm: turns a random plain gem into power `p` (a Row asks for a comet, which comes
@@ -91,8 +97,12 @@ impl Game {
             steps.push(step);
         }
         if !self.won() && self.moves_left > 0 && self.legal_moves().is_empty() {
-            // shortcut: dead board re-deals instantly with no animation step; add a shuffle Step when the renderer wants one.
-            self.redeal();
+            let step = self.shuffle();
+            if self.matches().is_empty() && !self.legal_moves().is_empty() {
+                steps.push(Step { reshuffled: true, ..step });
+            } else {
+                self.redeal(); // these gems have no playable order; a fresh deal snaps in
+            }
         }
         steps
     }
@@ -101,6 +111,25 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use crate::{parse, Cell, Game, Power};
+
+    #[test]
+    fn a_dead_board_shuffles_its_gems_into_a_playable_one() {
+        let mut g = Game::new(&parse("moves 20\ncolors 5\ngoal red 99\ngrid\n.....\n.....\n.....\n.....\n.....\n").unwrap(), 3);
+        // every row and column holds five different colours and no swap makes three: dead
+        g.cells.iter_mut().enumerate().for_each(|(i, c)| *c = Cell::Gem(((i % 5 + i / 5 * 2) % 5) as u8));
+        assert!(g.legal_moves().is_empty());
+        let before = g.cells.clone();
+        let steps = g.settle(Vec::new());
+        assert_eq!(steps.len(), 1);
+        assert!(steps[0].reshuffled);
+        assert!(!g.legal_moves().is_empty());
+        let mut now = before.clone();
+        for &(from, to) in &steps[0].falls {
+            now[to] = before[from];
+        }
+        assert_eq!(now, g.cells);
+        assert_eq!(steps[0].after, g.cells);
+    }
 
     fn game() -> Game {
         let rows = ".......\n".repeat(7);

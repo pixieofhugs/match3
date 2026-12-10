@@ -528,6 +528,7 @@ fn draw_fx(pl: &Play, b: &Board, jw: &Jewels) {
 }
 
 fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
+    dead_hook(pl);
     let dt = get_frame_time();
     let now = get_time() as f32;
     pl.fx.retain(|&(fx, _, t0)| now - t0 < fx.secs());
@@ -562,6 +563,13 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
                     if blast { platform::vibrate(60, 255) } else { platform::vibrate(12, 80) }
                 }
             }
+        }
+        // a dead board reshuffles: twirl's swirl, a word from Bumbleina and the sound, once as the shuffle begins
+        if matches!(phase, Phase::Fall(s) if s.reshuffled) && pl.t == 0.0 {
+            let (width, mid) = (b.cs * b.w as f32, b.o + vec2(b.cs * b.w as f32, b.cs * pl.game.h as f32) / 2.0);
+            pl.fx.push((effects::Fx::Twirl { board: Rect::new(b.o.x, b.o.y, width, b.cs * pl.game.h as f32) }, 0, get_time() as f32));
+            screens::speak("reshuffle!", mid);
+            sfx::play("reshuffle");
         }
         pl.t += dt;
         if pl.t >= phase.secs() {
@@ -2894,6 +2902,40 @@ fn screen_sound(from: Screen, to: Screen) {
 #[no_mangle]
 pub extern "C" fn quad_main() {
     main();
+}
+
+/// Desktop testing (numeric SIGILS_BANK only): SIGILS_DEAD=t, t seconds in, paints the board dead (no legal move)
+/// and fairy-swaps two cells, so core shuffles it and the reshuffle plays (#267). Runs once.
+fn dead_hook(pl: &mut Play) {
+    thread_local! {
+        static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    let Some(t) = std::env::var("SIGILS_DEAD").ok().and_then(|v| v.parse::<f64>().ok()).filter(|_| store::test_bank().is_some()) else { return };
+    if DONE.get() || get_time() < t || !pl.queue.is_empty() {
+        return;
+    }
+    DONE.set(true);
+    let w = pl.game.w;
+    // five colours in a diagonal stripe: no swap makes three
+    pl.game.cells.iter_mut().enumerate().filter(|(_, c)| matches!(c, Cell::Gem(_))).for_each(|(i, c)| *c = Cell::Gem(((i % w + i / w * 2) % 5) as u8));
+    pl.shown = pl.game.cells.clone();
+    // a dead board is already over, so recolour one gem to leave a move, then fairy-swap a pair that kills it again
+    let dead = pl.game.cells.clone();
+    for (c, k) in (0..dead.len()).filter(|&c| matches!(dead[c], Cell::Gem(_))).flat_map(|c| (0..5).map(move |k| (c, k))) {
+        pl.game.cells[c] = Cell::Gem(k);
+        if !pl.game.legal_moves().is_empty() {
+            for a in (0..dead.len() - 1).filter(|&a| a % w + 1 < w && dead[a].is_piece() && dead[a + 1].is_piece()) {
+                if pl.game.clone().fairy_swap(a, a + 1).is_some_and(|s| s.last().is_some_and(|s| s.reshuffled)) {
+                    pl.shown = pl.game.cells.clone();
+                    let steps = pl.game.fairy_swap(a, a + 1).unwrap_or_default();
+                    pl.queue.push_back(Phase::Swap(a, a + 1));
+                    use_item(pl, 3, steps, effects::Fx::Pin, a);
+                    return;
+                }
+            }
+        }
+        pl.game.cells = dead.clone();
+    }
 }
 
 /// Desktop testing: SIGILS_SHOT=file.png saves a screenshot SIGILS_SHOT_AT seconds in (default 2.5), then quits.
