@@ -276,8 +276,8 @@ fn unpose(s: screen::Shown) {
 const BODY: usize = 0;
 const DECO: usize = 1;
 const SCRIPT: usize = 2;
-/// Fredoka SemiBold, for button and row labels; the variable Fredoka.ttf draws at its default, Light.
-const BOLD: usize = 3;
+/// Body text is Fredoka SemiBold throughout; BOLD stays as a name for button and row labels.
+const BOLD: usize = BODY;
 fn text_w(face: usize, s: &str, size: f32) -> f32 {
     FONTS.with(|f| measure_text(s, f.borrow().get(face), size as u16, 1.0).width)
 }
@@ -2291,10 +2291,9 @@ async fn main() {
     let font = |b: &[u8]| load_ttf_font_from_bytes(b).expect("bundled font");
     FONTS.with(|f| {
         *f.borrow_mut() = vec![
-            font(include_bytes!("../fonts/Fredoka.ttf")),
+            font(include_bytes!("../fonts/Fredoka-SemiBold.ttf")),
             font(include_bytes!("../fonts/CinzelDecorative-Bold.ttf")),
             font(include_bytes!("../fonts/Pacifico.ttf")),
-            font(include_bytes!("../fonts/Fredoka-SemiBold.ttf")),
         ]
     });
     // placeholder tracks (ACE-Step): [0] the hub and menus, [1] the board and its popups
