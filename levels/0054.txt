@@ -1,0 +1,17 @@
+// 54: hard: six colours, jars around a ring of ribbons
+moves 30
+colors 6
+hard
+goal jars
+goal ribbons
+goal yellow 16
+grid
+p&&&&&&.r
+.........
+..&&&&&..
+...###...
+...###...
+...###...
+..&&&&&..
+.........
+r.......p

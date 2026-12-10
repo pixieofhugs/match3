@@ -1,0 +1,13 @@
+// 89: relief: ribbons only, 4 colours · easy
+moves 22
+colors 4
+goal ribbons
+goal yellow 12
+grid
+&..&..&
+.......
+&......
+......&
+.......
+&......
+.&..&..

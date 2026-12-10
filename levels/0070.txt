@@ -1,0 +1,15 @@
+// 70: relief, chapter end: feed the jars, trim the bramble · easy
+moves 26
+colors 4
+goal brambles
+goal jars
+goal red 10
+grid
+##....##
+#......#
+..o..o..
+........
+........
+........
+#.vvvv.#
+##....##

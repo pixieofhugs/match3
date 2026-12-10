@@ -1,0 +1,17 @@
+// 80: chapter end: a tower in the bramble · medium
+moves 30
+colors 5
+goal towers
+goal brambles
+goal jars
+goal green 14
+grid
+##.....##
+#.......#
+.........
+....TT...
+.y..TT.y.
+.........
+.........
+#.vvvvv.#
+##.....##

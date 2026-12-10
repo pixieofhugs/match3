@@ -1,0 +1,90 @@
+# Levels 1–100: elements, schedule, curve
+
+> Written 2026-12-09. Level files: `levels/0001.txt`–`0100.txt` (0001–0002 are Molly's; 0003–0100 were generated from this plan and are free to hand-edit).
+> Art and asset list for these elements: `design/level-art.md`. File format: `ARCHITECTURE.md` § Level format.
+
+## Status today
+`core` plays only holes, colours and power pieces. Blockers load and show in the editor (as their grid letter), but in play they act as plain cells and their goals are skipped. So **every level also has a colour goal**, which keeps all 100 winnable now (a test enforces it). Once a blocker is built, its levels get harder: retune moves with the bot then.
+
+## Rules the plan follows (research)
+1. **Order and curve first.** Decide the order elements arrive in and the difficulty curve before building levels (Playrix, [WN 2019](https://gameworldobserver.com/2019/09/27/playrix-levels-elements-match-3)).
+2. **One new thing at a time.** An element is introduced alone, on an easy level with spare moves, then practised for 2–4 levels with nothing else new, then mixed with older ones. No level introduces two things.
+3. **Complexity staircase.** Simple blockers first, complicated ones later. Late difficulty comes from layouts, goal mixes and tighter moves, not from piling on new blockers. New levels mix recent and long-known elements (King, [PocketGamer 2026](https://www.pocketgamer.biz/crafting-candy-crushs-difficulty-blockers-level-design-ai-and-the-complexity-staircase)).
+4. **Every element behaves differently.** None is a reskin of another; layer counts are variations of one element, introduced as their own small step.
+5. **Sawtooth, with relief.** A hard level is followed by an easy one. Hard spikes come every 6–9 levels from level 20, never in the first 19 ([Game Developer](https://gamedeveloper.com/design/the-player-s-progress-designing-levels-for-mobile-puzzle-games)). We keep the relief levels the industry dropped for KPIs: pillar 4, never punishing.
+6. **Power pieces before obstacles.** Match, then each power piece, then combos, then the first blocker. This matches Dream Games' opening: match, rocket, bomb, then obstacle ([Royal Kingdom analysis](https://medium.com/@chrisjameswallace/royal-kingdom-the-next-puzzle-hit-from-dream-games-c7395e26b185)).
+7. **About one new element per 8–10 levels.** Royal Match brings in 6 obstacles over its first 50 levels ([analysis](https://medium.com/@ekinmelissezer/game-analysis-for-royal-match-and-toon-blast-9c4bff8ef48b)). We bring in 7 blockers plus 2 layer steps by level 73, then nothing new.
+8. **Beatable without magic items** (Playrix; PRODUCT pillar 2). No level needs the satchel.
+
+## Difficulty knobs
+In rough order of strength:
+- **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54)
+- **moves:** 20–35
+- **goal size**
+- **blocker count and layers**
+- **board shape**
+
+## The elements
+
+Specs for `core`. Shared rules:
+- **Fixed** elements fill a cell, never move or swap, and gravity passes them like a hole.
+- **Adjacent** means the 4 orthogonal neighbours.
+- **Hit** means one cascade wave: several adjacent matches in one wave still count as one hit.
+- **Blast** means the area of a power piece going off.
+
+| # | Element | Grid | Behaviour | Goal | First level |
+|---|---|---|---|---|---|
+| – | Row/Col clearer, Bomb, Star, combos | – | Already built (`core`). | – | 3, 5, 7, 9 |
+| 1 | **Gloom cloud** | `1` | Fixed. A hit from an adjacent match or a blast removes it. | `goal clouds` | 11 |
+| 2 | **Frost** | `frost` grid `1` | Lies under a piece. Clearing the piece on top (match or blast) removes it. | `goal frost` | 17 |
+| 3 | **Thick / storm cloud** | `2` / `3` | A gloom cloud with 2 or 3 layers. Each hit takes one layer. | `goal clouds` | 24 (25 for 3) |
+| 4 | **Star seed** | `*` | A colourless piece. It swaps and falls, but never matches and is never blasted. Collected when it reaches the lowest open cell of its column. At most 2 are on the board at once; more drop in from the top until the goal count has spawned. | `goal seeds N` | 30 |
+| 5 | **Hex ribbon** | `&` | A gem of a random colour, tied in place. It can't be swapped and doesn't fall, but it still matches when others line up with it. That match, or a blast, clears the gem and the ribbon. | `goal ribbons` | 37 |
+| 6 | **Deep frost** | `frost` grid `2` | Frost with 2 layers. Each clear above it takes one. | `goal frost` | 43 |
+| 7 | **Mana jar** | `r o y g b p` | Fixed, with one colour. Each piece of **its colour** cleared next to it adds one charge. At 6 charges it bursts and clears. Blasts don't fill it. | `goal jars` | 49 |
+| 8 | **Hex stone** | `x` | Fixed. Ignores matches; only a blast breaks it. It teaches you to make power pieces on purpose. | `goal stones` | 56 |
+| 9 | **Hex bramble** | `v` | Fixed. One hit removes it. If a move clears no bramble, one bramble grows into a random adjacent plain gem (seeded RNG). It never grows over seeds, jars, stones or towers. | `goal brambles` | 64 |
+| 10 | **Invader tower** | `T` (2×2) | Fixed, 4 cells, 8 hits. Each adjacent hit or blast touching it takes one. At 0 the invader wizard inside flees with a poof. | `goal towers` | 73 |
+
+The theme is the evil wizards' spells over the Cloud Kingdom: gloom, frost, hexes, stones and bramble, with their towers as the "boss" element. Star seeds and mana jars are Bumbleina's own magic you rescue, which ties the board to the garden.
+
+## Schedule
+Tags: **easy** = intro, practice or relief · **medium** · **HARD** = labelled hard on the level start screen (and pays a better seed, PRODUCT §6).
+
+| Levels | Chapter | New | Shape of the curve |
+|---|---|---|---|
+| 1–10 | Basics | 3 clearer · 5 bomb · 7 star · 9 combos | All easy; 8 and 10 medium |
+| 11–20 | Gloom | 11 gloom cloud · 17 frost | 11–15 cloud only, 15 relief; 17–18 frost only; 19 mix; **20 HARD** (first) |
+| 21–30 | Layers | 24 thick cloud · 25 storm cloud · 30 star seed | 21 relief; 22–23 practise frost; 24–27 layers; 28 relief; **29 HARD**; 30 intro as relief |
+| 31–40 | Seeds | 37 hex ribbon | 31–35 seeds (34 relief); **36 HARD**; 37–40 ribbons |
+| 41–50 | Deep frost | 43 deep frost · 49 mana jar | 41 relief; 43–44 practise deep frost; **45 HARD**; 46 relief; 47–48 mixes; 49–50 jars |
+| 51–60 | Stones | 56 hex stone | 51–53 jars (53 relief); **54 HARD** (first 6-colour level); 55 relief; 56–59 stones; **60 HARD** |
+| 61–70 | Bramble | 64 hex bramble | 61 relief; 62–63 mixes; 64–66 bramble; 67 relief; 68 mix; **69 HARD**; 70 relief |
+| 71–80 | Towers | 73 invader tower | 71–72 mixes; 73–75 towers; 76 relief; **77 HARD**; 78 relief; 79–80 mixes |
+| 81–90 | No new elements | – | relief at 81, 85, 89; **84, 88 HARD**; 90 medium-hard |
+| 91–100 | The last push | – | relief at 91, 94, 98; **93, 97 HARD**; **100 HARD**: the invaders' fortress |
+
+Hard levels: 20, 29, 36, 45, 54, 60, 69, 77, 84, 88, 93, 97, 100. Each one uses only elements that have had practice levels, and is followed by a relief level (4 colours, few blockers, spare moves) or an easy intro (after 29 and 36).
+
+## Satchel: magic items
+The satchel is already in the UI spec (`LevelStart`: 3 pre-level slots; `Board`: 4 in-level slots), but no items were defined yet. These follow the genre standard set (Candy Crush, Royal Match), renamed for the theme. Each one unlocks with 3 free uses, on a level right after a practice run, never on an intro level.
+
+| Item | When | Effect | Unlocks at |
+|---|---|---|---|
+| **Comet charm** | pre-level | Start with a Row/Col clearer on the board | 10 |
+| **Moon pin** | in-level | Tap a cell: clear that piece, or one layer of a blocker | 12 |
+| **Bomb charm** | pre-level | Start with a Bomb | 16 |
+| **Fairy swap** | in-level | Swap any two adjacent pieces, even without a match | 21 |
+| **Star charm** | pre-level | Start with a Star | 26 |
+| **Shooting star** | in-level | Clear a whole row | 32 |
+| **Teacup twirl** | in-level | Shuffle the board | 42 |
+
+**Open (meta, not decided):** where items come from after the free ones. PRODUCT §3 rules out buying moves, not items. The garden fits: `plants.md` already suggests carnivorous plants as pre-level boosters. Add this to PRODUCT §10.
+
+## Intro moments
+Every **New** level above opens with a one-card intro: the element's art, one line of copy and a pointing hand on the first useful move. The card has no mockup in `design/ui/` yet; it needs one before blockers are built.
+
+## Retuning
+- `cargo run --release --example winrate -- levels/*.txt` gives the greedy bot's win rate per level.
+- Until blockers are built, it only measures the colour goals.
+- When an element lands, rerun the bot on that element's levels and set moves so the curve above holds: easy ≫ medium > hard, with relief after each hard level.

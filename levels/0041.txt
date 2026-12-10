@@ -1,0 +1,13 @@
+// 41: relief: a few ribbons, 4 colours · easy
+moves 22
+colors 4
+goal ribbons
+goal red 12
+grid
+##...##
+##...##
+..&.&..
+.......
+..&.&..
+##...##
+##...##

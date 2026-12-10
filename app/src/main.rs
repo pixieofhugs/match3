@@ -1292,8 +1292,13 @@ fn draw_bank_empty(u: f32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
 }
 
 fn resize(l: &mut Level, w: usize, h: usize) {
-    let cells = (0..w * h).map(|i| if i % w < l.w && i / w < l.h { l.cells[i / w * l.w + i % w] } else { Cell::Empty }).collect();
-    (l.w, l.h, l.cells) = (w, h, cells);
+    let inside = |i: usize| (i % w < l.w && i / w < l.h).then(|| i / w * l.w + i % w);
+    let cells = (0..w * h).map(|i| inside(i).map_or(Cell::Empty, |j| l.cells[j])).collect();
+    let tiles = (0..w * h).map(|i| inside(i).map_or('.', |j| l.tiles[j])).collect();
+    if !l.frost.is_empty() {
+        l.frost = (0..w * h).map(|i| inside(i).map_or(0, |j| l.frost[j])).collect();
+    }
+    (l.w, l.h, l.cells, l.tiles) = (w, h, cells, tiles);
 }
 
 /// Desktop-only level editor. Returns true when "play" is tapped.
@@ -1306,6 +1311,10 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
     for (i, c) in l.cells.iter().enumerate() {
         if *c == Cell::Hole {
             text_c("x", b.center(i).x, b.center(i).y + 8.0 * u, 28.0 * u, TILE);
+        } else if l.tiles[i] != '.' || l.frost.get(i).is_some_and(|&f| f > 0) {
+            // blockers aren't drawn in play yet; show their grid letter and frost layers here
+            let frost = l.frost.get(i).map_or(String::new(), |&f| "~".repeat(f as usize));
+            text_c(&format!("{}{frost}", l.tiles[i]).replace('.', ""), b.center(i).x, b.center(i).y + 8.0 * u, 24.0 * u, PINK);
         }
     }
     let r = rate.get_or_insert_with(|| win_rate(l, 100));
@@ -1364,6 +1373,8 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
     if r.btn(lw, "new") {
         let mut fresh = levels[*idx].clone();
         fresh.cells.iter_mut().for_each(|c| *c = Cell::Empty);
+        fresh.tiles.iter_mut().for_each(|c| *c = '.');
+        (fresh.frost, fresh.blocker_goals, fresh.hard) = (Vec::new(), Vec::new(), false);
         levels.push(fresh);
         *idx = levels.len() - 1;
         changed = true;

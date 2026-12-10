@@ -1,0 +1,13 @@
+// 67: relief: one bramble, 4 colours · easy
+moves 22
+colors 4
+goal brambles
+goal red 10
+grid
+##...##
+##...##
+.......
+...v...
+.......
+##...##
+##...##

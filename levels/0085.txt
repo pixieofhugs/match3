@@ -1,0 +1,13 @@
+// 85: relief: two jars, 4 colours · easy
+moves 22
+colors 4
+goal jars
+goal orange 10
+grid
+##...##
+##.g.##
+.......
+.......
+.......
+##.g.##
+##...##

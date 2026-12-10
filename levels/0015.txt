@@ -1,0 +1,13 @@
+// 15: relief: a few clouds, 4 colours · easy
+moves 22
+colors 4
+goal clouds
+goal red 12
+grid
+##...##
+##...##
+...1...
+..1.1..
+...1...
+##...##
+##...##
