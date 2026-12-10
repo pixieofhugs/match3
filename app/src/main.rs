@@ -1884,7 +1884,7 @@ async fn main() {
         if clock.tick(&mut save, desktop, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) {
             store.write(&save);
         }
-        clock.ran_out &= mode != Screen::FocusDone; // kept until the totals show, so a tap-blocked transition can't drop it
+        clock.ran_out &= !matches!(mode, Screen::FocusDone | Screen::BreakOver); // kept until the totals or the break-over card show, so a tap-blocked transition can't drop it
         if clock.ran_out {
             evs.push(Event::EndEarly);
         }

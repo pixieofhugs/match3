@@ -19,7 +19,7 @@ pub struct Clock {
     saved: Option<Session>,
     bells: (Option<u64>, Option<u64>),
     phase: Option<Phase>,
-    /// Set when the focus runs out by itself, wherever the player is; main.rs routes it to FocusDone and clears it there (#70).
+    /// Set when the focus runs out by itself, wherever the player is; main.rs routes it to FocusDone (or BreakOver) and clears it there (#70).
     pub ran_out: bool,
     /// Whether the app is in front, from macroquad's minimize and restore events (Android's pause and resume).
     front: Front,
