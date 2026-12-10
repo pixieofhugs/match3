@@ -2,7 +2,7 @@ base = "origin/master"
 
 [[check]]
 name = "cargo test"
-paths = ["*.rs", "*Cargo.toml", "Cargo.lock", "levels/*"]
+paths = ["*.rs", "*Cargo.toml", "Cargo.lock", "levels/*", "assets/*"]
 run = "cargo test -q"
 
 [[check]]

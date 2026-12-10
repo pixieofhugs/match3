@@ -1,7 +1,7 @@
 //! "FocusRun": the spell circle, one star lit per focused minute. Also the session's clock, which runs on every
 //! screen (peeking at the garden keeps the session going, though only the circle pays) and Main's way back.
 use super::*;
-use coven_meta::focus::{Phase, Session};
+use coven_meta::focus::{self, Phase, Session};
 use coven_meta::{wander, Save};
 
 /// Said plainly, never as a failure (PRODUCT §6).
@@ -9,13 +9,16 @@ pub fn wandered(n: u32) -> String {
     format!("{n} minute{} wandered", if n == 1 { "" } else { "s" })
 }
 
-/// The session clock and pay loop. `now` is whole seconds; desktop's F key runs it 60× faster from
-/// the moment it's pressed (press again for 1×).
+/// The session clock and pay loop. `now` is whole real seconds, and is all that's stored. Desktop's F key runs the
+/// session's active time 60× faster from the moment it's pressed (press again for 1×), by moving its start back (#70).
 pub struct Clock {
     pub now: u64,
-    base: f64,
     real0: f64,
     scale: f64,
+    /// Fast-forwarded seconds not yet moved into the session's start.
+    skip: f64,
+    /// `now` at the previous tick, to spot a long background gap.
+    last: u64,
     saved: Option<Session>,
     bells: (Option<u64>, Option<u64>),
     phase: Option<Phase>,
@@ -43,7 +46,7 @@ impl Clock {
     pub fn new() -> Clock {
         let r = miniquad::date::now();
         let sub = utils::register_input_subscriber();
-        Clock { now: r as u64, base: r, real0: r, scale: 1.0, saved: None, bells: (None, None), phase: None, ran_out: false, front: Front(true), sub }
+        Clock { now: r as u64, real0: r, scale: 1.0, skip: 0.0, last: r as u64, saved: None, bells: (None, None), phase: None, ran_out: false, front: Front(true), sub }
     }
 
     /// Once a frame, and once at launch: reads the dev key and pays what the clock says. `circle` is FocusRun on
@@ -51,15 +54,23 @@ impl Clock {
     pub fn tick(&mut self, save: &mut Save, desktop: bool, circle: bool) -> bool {
         let real = miniquad::date::now();
         if desktop && is_key_pressed(KeyCode::F) {
-            (self.base, self.real0) = (self.base + (real - self.real0) * self.scale, real);
             self.scale = if self.scale == 1.0 { 60.0 } else { 1.0 };
         }
-        self.now = (self.base + (real - self.real0) * self.scale) as u64;
+        let (dt, last) = (real - self.real0, self.last);
+        (self.real0, self.now, self.last) = (real, real as u64, real as u64);
         utils::repeat_all_miniquad_input(&mut self.front, self.sub);
         if let Some(s) = save.focus.as_mut() {
             if s.start > real as u64 {
-                // begun on the dev clock's fast time: store real time and speed up from there, so a 1× relaunch isn't stuck (#70)
-                (s.start, self.base, self.real0, self.now) = (real as u64, real, real, real as u64);
+                // begun on an older dev clock's fast time: a 1× relaunch isn't stuck (#70)
+                s.start = real as u64;
+            }
+            if self.scale > 1.0 && !s.is_paused() && s.ended.is_none() {
+                self.skip += dt * (self.scale - 1.0);
+                let whole = self.skip as u64;
+                (s.start, self.skip) = (s.start.saturating_sub(whole), self.skip - whole as f64);
+            }
+            if focus::backgrounded(last, self.now) {
+                s.close_away(last); // no frame ran while backgrounded, so close the span where the last one did (#105)
             }
             s.look(self.now, self.front.0 && !circle);
             // the usage log only when a finished minute needs judging: once a minute, and on coming back
@@ -71,7 +82,7 @@ impl Clock {
             let due = s.recalc(self.now, &mut save.bank, &blocked);
             save.today.focused(self.now, super::focus_done::local_offset(self.now), due);
             let phase = s.phase(self.now);
-            self.ran_out |= self.phase == Some(Phase::Focusing) && phase != Phase::Focusing && s.ended.is_none();
+            self.ran_out |= focus::ran_out(self.phase, phase, s.ended.is_some());
             self.phase = Some(phase);
         }
         // the phone's bells at the focus's end and the break's end (#106)

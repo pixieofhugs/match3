@@ -27,6 +27,7 @@ fn main() {
     let r = run(&sc);
     println!("{sc:?}\n");
     println!("{:<6}{:>8}{:>8}{:>6}{:>7}{:>7}{:>7}{:>8}{:>7}{:>7}{:>7}{:>9}", "week", "minute", "roll", "day1", "first", "back", "refund", "spent", "bank", "away", "blooms", "shimmers");
+    let mut wins = 0;
     for (i, w) in r.days.chunks(7).enumerate() {
         let mut e = Earned::default();
         w.iter().for_each(|d| {
@@ -40,7 +41,12 @@ fn main() {
         let spent: u32 = w.iter().map(|d| d.spent).sum();
         let away = w.iter().filter(|d| d.away).count();
         let (blooms, shimmers): (u32, u32) = (w.iter().map(|d| d.blooms).sum(), w.iter().map(|d| d.shimmers).sum());
-        println!("{:<6}{:>8}{:>8}{:>6}{:>7}{:>7}{:>7}{:>8}{:>7}{:>7}{:>7}{:>9}", i + 1, e.per_minute, e.roll, e.first_day, e.first_ever, e.comeback, e.refunds, spent, w.last().unwrap().bank_end, away, blooms, shimmers);
+        wins += w.iter().map(|d| d.wins).sum::<u32>();
+        let l = w.last().unwrap();
+        println!("{:<6}{:>8}{:>8}{:>6}{:>7}{:>7}{:>7}{:>8}{:>7}{:>7}{:>7}{:>9}   xp {} lv {} wins {wins}", i + 1, e.per_minute, e.roll, e.first_day, e.first_ever, e.comeback, e.refunds, spent, l.bank_end, away, blooms, shimmers, l.xp, l.level);
+    }
+    for d in r.days.iter().filter(|d| !d.unlocked.is_empty()) {
+        println!("day {:>2}: level {} unlocks {:?}", d.day + 1, d.level, d.unlocked);
     }
     let t = r.totals;
     println!("\n(first = starter gift + first-ever double; away = days not launched)");

@@ -85,84 +85,87 @@ pub fn app_label(pkg: &str) -> String {
 mod android {
     use macroquad::miniquad::native::android::{attach_jni_env, ndk_utils::*, ACTIVITY};
 
+    /// Runs `$body` with a JNI env inside a local-reference frame: miniquad's `call_*_method!` leak a class ref per call, and the game thread stays attached, so popping the frame frees those and every returned object.
+    macro_rules! framed {
+        ($env:ident, $body:block) => {
+            unsafe {
+                let $env = attach_jni_env();
+                ((**$env).PushLocalFrame.unwrap())($env, 16);
+                let r = $body;
+                ((**$env).PopLocalFrame.unwrap())($env, std::ptr::null_mut());
+                r
+            }
+        };
+    }
+
     pub fn files_dir() -> std::path::PathBuf {
-        unsafe {
-            let env = attach_jni_env();
+        framed!(env, {
             let dir = call_object_method!(env, ACTIVITY, "getFilesDir", "()Ljava/io/File;");
             let path = call_object_method!(env, dir, "getAbsolutePath", "()Ljava/lang/String;");
             get_utf_str!(env, path).into()
-        }
+        })
     }
 
     pub fn schedule_bell(at_ms: i64, which: i32) {
-        unsafe {
-            let env = attach_jni_env();
+        framed!(env, {
             call_void_method!(env, ACTIVITY, "scheduleBell", "(JI)V", at_ms, which);
-        }
+        })
     }
 
     pub fn cancel_bell(which: i32) {
-        unsafe {
-            let env = attach_jni_env();
+        framed!(env, {
             call_void_method!(env, ACTIVITY, "cancelBell", "(I)V", which);
-        }
+        })
     }
 
     pub fn vibrate(ms: i64, strength: i32) {
-        unsafe {
-            let env = attach_jni_env();
+        framed!(env, {
             call_void_method!(env, ACTIVITY, "vibrate", "(JI)V", ms, strength);
             // a pending Java exception would abort the process on the next JNI call; a missed buzz is fine
             if ((**env).ExceptionCheck.unwrap())(env) != 0 {
                 ((**env).ExceptionClear.unwrap())(env);
             }
-        }
+        })
     }
 
     pub fn foreground_log(from: i64, to: i64) -> String {
-        unsafe {
-            let env = attach_jni_env();
+        framed!(env, {
             let log = call_object_method!(env, ACTIVITY, "foregroundLog", "(JJ)Ljava/lang/String;", from, to);
             get_utf_str!(env, log)
-        }
+        })
     }
 
     pub fn has_usage_access() -> bool {
-        unsafe {
-            let env = attach_jni_env();
+        framed!(env, {
             call_bool_method!(env, ACTIVITY, "hasUsageAccess", "()Z") != 0
-        }
+        })
     }
 
     pub fn open_usage_settings() {
-        unsafe {
-            let env = attach_jni_env();
+        framed!(env, {
             call_void_method!(env, ACTIVITY, "openUsageSettings", "()V");
-        }
+        })
     }
 
     pub fn notifications_allowed() -> bool {
-        unsafe {
-            let env = attach_jni_env();
+        framed!(env, {
             call_bool_method!(env, ACTIVITY, "notificationsAllowed", "()Z") != 0
-        }
+        })
     }
 
     pub fn open_notification_settings() {
-        unsafe {
-            let env = attach_jni_env();
+        framed!(env, {
             call_void_method!(env, ACTIVITY, "openNotificationSettings", "()V");
-        }
+        })
     }
 
     pub fn app_label(pkg: &str) -> String {
-        unsafe {
-            let env = attach_jni_env();
+        framed!(env, {
             let s = std::ffi::CString::new(pkg).unwrap_or_default();
             let jpkg = ((**env).NewStringUTF.unwrap())(env, s.as_ptr());
             let label = call_object_method!(env, ACTIVITY, "appLabel", "(Ljava/lang/String;)Ljava/lang/String;", jpkg);
             ((**env).DeleteLocalRef.unwrap())(env, jpkg);
             get_utf_str!(env, label)
-        }
+        })
     }
 }
