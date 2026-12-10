@@ -1201,10 +1201,10 @@ fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, wh
 
 /// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
 /// progress (`kingdom` is levels won and levels there are), pots and the level to play. Parts whose features aren't
-/// built (the wish) are drawn empty or "soon". A tap that can't act (a bud, a locked cup, the wardrobe) says why (#230).
+/// built (the wardrobe) are drawn empty or "soon". A tap that can't act (a bud, a locked cup, the wardrobe) says why (#230).
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up.
 #[allow(clippy::too_many_arguments)]
-fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, wish: &str, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -1281,7 +1281,12 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     twinkle(jw, k.p(311.0, 187.0), 18.0 * m, now, 1.3);
 
     // Bumbleina's wish (#14), and the daily-question charm, with a pink ? while today's question waits
-    screens::wish_note(&k, 158.0, 108.0, wish);
+    let note = screens::wish_note(&k, 158.0, 108.0, wish);
+    if tapped(note) {
+        let step = garden.wish_step(want);
+        let (lines, go) = wish_card(want, step);
+        screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, step.line());
+    }
     let charm = k.p(342.0, 210.0);
     let a = if ask { 1.0 } else { 0.6 };
     dotted(&[k.p(342.0, 154.0), k.p(342.0, 182.0)], 5.0 * m, 0.75 * m, SV);
@@ -1402,6 +1407,23 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         }
     }
     ev
+}
+
+/// The wish card (#236): its title, the loop's five steps, and the button to the next one.
+fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::WishStep) -> (Vec<String>, Option<(&'static str, Event)>) {
+    use coven_meta::want::WishStep::*;
+    let Some(w) = want else { return (vec!["no wish yet".into(), "she'll make a wish when you next open the garden ✨".into()], None) };
+    let mut lines = vec![format!("{}, step by step", w.name())];
+    lines.extend(["1. win a level for a seed", "2. plant it with 3 green mana", "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to her for the bonus"].map(String::from));
+    let go = match step {
+        NoWish => None,
+        Seed | Plant { green: false } => Some(("Play", Event::OpenLevel)),
+        Plant { green: true } => Some(("Plant it", Event::OpenPot)),
+        Focus => Some(("Start a focus", Event::OpenFocus)),
+        Harvest(pot) => Some(("Harvest", Event::OpenPotBloom(pot))),
+        Feed => Some(("Feed her", Event::OpenFeed)),
+    };
+    (lines, go)
 }
 
 /// What an unlock is, in the locket's words.
@@ -2319,6 +2341,10 @@ async fn main() {
     if test_run && std::env::var("SIGILS_WISH").is_ok() {
         save.want = save.garden.food.first().copied().or(save.want);
     }
+    // desktop testing (with SIGILS_BANK): SIGILS_WANT=bok_choy makes that her wish, to shoot the wish card's steps
+    if let Some(s) = std::env::var("SIGILS_WANT").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " "))) {
+        save.want = Some(s);
+    }
     // desktop testing: K (or SIGILS_PLANTS=1|2|3|4) previews every plant, then every crystal, then every mushroom, in their three stages, then the garden teacups
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 5;
     let jw = Jewels::new();
@@ -2488,7 +2514,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today);
-                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), &screens::wish(&me, &lines, &save), &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &jw, &bee);
                 // first-time rule hints (#230), by the pot they are about
                 let (k, g) = (Mock::new(), &save.garden);
                 let at = |i: usize| k.p(50.0 + i as f32 * 96.67, 440.0);
