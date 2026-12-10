@@ -15,6 +15,7 @@ pub mod satchel;
 pub mod sim;
 pub mod today;
 pub mod wander;
+pub mod want;
 pub mod xp;
 
 /// Bump when the save layout changes in a way old files can't be read as.
@@ -80,6 +81,9 @@ pub struct Save {
     /// Answered daily questions, oldest first (#13). Old files start with none.
     #[serde(default)]
     pub journal: Vec<journal::Page>,
+    /// The plant Bumbleina wishes for (#14). Old files get one picked on load.
+    #[serde(default)]
+    pub want: Option<garden::Species>,
     /// The reunion waiting to show and the cloud-bunny's pot (#15). Old files have neither.
     #[serde(default)]
     pub reunion: reunion::Reunion,
@@ -98,7 +102,9 @@ fn switches() -> [bool; 3] {
 
 impl Save {
     pub fn new() -> Save {
-        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], reunion: Default::default(), satchel: Default::default() }
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default() };
+        s.want = Some(s.next_want(s.rewards.rng));
+        s
     }
     /// Saves Create's choices and pays the starter gift if it never has been. True when it paid.
     pub fn meet(&mut self, me: copy::Bumbleina) -> bool {
@@ -115,12 +121,12 @@ impl Save {
         self.focus.as_ref().and_then(|s| s.bonus.as_ref()).is_some_and(|b| b.roll_due)
     }
     /// Starts a focus session. The old session's unbroken seal is broken first, so replacing it never loses the roll.
-    pub fn begin(&mut self, now: u64, p: focus::Preset) {
-        if let Some(s) = self.focus.as_mut() {
-            self.rewards.reveal(s, &mut self.bank);
-        }
+    /// Returns the seal's paid amount, if there was one to break.
+    pub fn begin(&mut self, now: u64, p: focus::Preset) -> Option<u32> {
+        let paid = self.focus.as_mut().and_then(|s| self.rewards.reveal(s, &mut self.bank));
         self.today.new_stretch();
         self.focus = Some(focus::Session::start(now, p));
+        paid
     }
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
@@ -157,6 +163,9 @@ impl Save {
         // saves from #145 on hold `wins` but no `reached`: seed it once, so the kingdom keeps its beads
         if v.get("progress").is_some_and(|p| p.get("reached").is_none()) {
             save.progress.reached = save.progress.wins.min(xp::KINGDOM_LEVELS);
+        }
+        if save.want.is_none() {
+            save.want = Some(save.next_want(save.rewards.rng)); // peeks at the RNG without drawing, so rolls stay as they were
         }
         Ok(save)
     }
@@ -236,10 +245,9 @@ mod tests {
         }
         assert!(legal > 0 && illegal > 0, "seed 7 should give both kinds of swap");
         assert_eq!(bank.moves, STARTER_GIFT - legal);
-        if g.won() {
-            bank.credit(g.moves_left);
-            assert_eq!(bank.moves, STARTER_GIFT - legal + g.moves_left);
-        }
+        assert!(g.won(), "seed 7 should win, so the credit below is checked");
+        bank.credit(g.moves_left);
+        assert_eq!(bank.moves, STARTER_GIFT - legal + g.moves_left);
     }
 
     #[test]

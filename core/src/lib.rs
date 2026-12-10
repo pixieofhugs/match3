@@ -445,10 +445,15 @@ impl Game {
         }
         if !self.won() && self.moves_left > 0 && self.legal_moves().is_empty() {
             // shortcut: dead board re-deals instantly with no animation step; add a shuffle Step when the renderer wants one.
-            self.cells.iter_mut().filter(|c| !c.is_fixed() && **c != Cell::Seed).for_each(|c| *c = Cell::Empty);
-            self.deal();
+            self.redeal();
         }
         Some(steps)
+    }
+
+    /// Deal the gems afresh; holes, clouds and star seeds keep their cells.
+    fn redeal(&mut self) {
+        self.cells.iter_mut().filter(|c| !c.is_fixed() && **c != Cell::Seed).for_each(|c| *c = Cell::Empty);
+        self.deal();
     }
 
     /// Gems drop straight down, passing through holes and clouds; new gems fill from the top,
@@ -542,6 +547,7 @@ mod tests {
     fn bad_levels_are_rejected() {
         assert!(parse("moves 5\ncolors 4\ngoal red 3\ngrid\n...\n..\n").unwrap_err().contains("same width"));
         assert!(parse("moves 5\ncolors 4\ngoal pink 3\ngrid\n...\n").unwrap_err().contains("unknown goal"));
+        assert!(parse("moves 5\ncolors 4\ngoal red 3\ngoal orange 3\ngoal yellow 3\ngoal green 3\ngrid\n...\n").unwrap_err().contains("at most 3"));
         assert!(parse("moves 5\ncolors 4\ngoal clouds\ngrid\n...\n").unwrap_err().contains("has none"));
         assert!(parse("moves 5\ncolors 4\ngoal seeds\ngrid\n...\n").unwrap_err().contains("count"));
         assert!(parse("moves 5\ncolors 4\ngoal towers\ngrid\nTT.\nT..\n").unwrap_err().contains("2x2"));

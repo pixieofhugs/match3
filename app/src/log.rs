@@ -4,7 +4,8 @@ use std::io::{Read, Write};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 // shortcut: plain HTTP to the homeserver over Tailscale, which encrypts the link; production moves to PostHog over HTTPS (docs/adr/0002).
-pub const RECEIVER: &str = "100.124.46.121:8787";
+/// Compiled in only when the build sets SIGILS_RECEIVER (build-android.sh does), so other builds never upload until the opt-in exists.
+pub const RECEIVER: Option<&str> = option_env!("SIGILS_RECEIVER");
 
 /// Computed once: on Android `files_dir` is a JNI call that leaks local refs each time.
 pub fn path() -> String {
@@ -138,7 +139,7 @@ pub fn summary(text: &str, now: u64) -> Vec<String> {
         format!("{starts} levels started · {wins} won · {losses} lost"),
         String::new(),
         "all time".to_string(),
-        format!("near-miss losses (≤3 goals left): {near}"),
+        format!("near-miss losses (3 or fewer goals left): {near}"),
         format!("biggest cascade: {best_cascade}"),
         "level: wins / attempts".to_string(),
     ];
@@ -165,7 +166,7 @@ fn summary_counts() {
     let s = summary(&log, now);
     assert_eq!(s[1], "3 min played · 1 opens");
     assert_eq!(s[2], "2 levels started · 1 won · 1 lost");
-    assert_eq!(s[5], "near-miss losses (≤3 goals left): 1");
+    assert_eq!(s[5], "near-miss losses (3 or fewer goals left): 1");
     assert_eq!(s[6], "biggest cascade: 4");
     assert_eq!(s[8], "1: 1 / 3  (33%)");
 }

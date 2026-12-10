@@ -191,18 +191,32 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
 pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, roll_due: bool) -> (Screen, Vec<Effect>) {
     match (screen, event, play_locked) {
         (_, Event::OpenLevel, true) => (screen, vec![]),
-        (Screen::Edit, Event::ToggleEdit | Event::EditorDone, true) => (Screen::Main, vec![]), // leaving the desktop editor mustn't open Play (#70)
+        (Screen::Edit, Event::ToggleEdit | Event::EditorDone, true) => (Screen::Main, vec![Effect::NewPlay]), // leaving the desktop editor mustn't open Play (#70); NewPlay loads the edited level
         (Screen::Main, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
         (Screen::Main, Event::OpenFocus, false) if roll_due => (Screen::FocusDone, vec![]),
         _ => next(screen, event, desktop),
     }
 }
 
+/// What Android's system back does on `screen`: the board pauses, Pause resumes, level-end popups go to the garden,
+/// Main does nothing, and every other screen takes its own back button. Screens with no back route ignore it.
+pub fn system_back(screen: Screen) -> Option<Event> {
+    use Screen::*;
+    match screen {
+        Main => None,
+        Play => Some(Event::OpenPause),
+        Pause => Some(Event::Resume),
+        Win | OutOfMoves | BankEmpty => Some(Event::Garden),
+        _ => Some(Event::Back),
+    }
+}
+
 /// End-of-level cards: BreakOver (#106), and any later card that must never interrupt a level. A due card waits
 /// for the level to end, then takes the place of the next LevelStart, or shows over Main, or in place of FocusDone's exit (FocusDone itself holds it, so a reveal stays on screen).
+/// Only BreakOver replaces FocusDone: any other card (Reunion) must not skip a session's totals.
 pub fn card(to: Screen, due: Option<Screen>) -> Screen {
     match (to, due) {
-        (Screen::Main | Screen::FocusDone | Screen::LevelStart, Some(c)) => c,
+        (Screen::Main | Screen::LevelStart, Some(c)) | (Screen::FocusDone, Some(c @ Screen::BreakOver)) => c,
         _ => to,
     }
 }
@@ -382,6 +396,18 @@ mod tests {
         assert_eq!(next(Main, ToggleEdit, true), (Edit, vec![]));
         assert_eq!(next(Edit, ToggleEdit, true), (Play, vec![NewPlay]));
         assert_eq!(next(Edit, EditorDone, true), (Play, vec![NewPlay]));
+    }
+
+    #[test]
+    fn system_back_pauses_resumes_and_leaves() {
+        let back = |s| system_back(s).map_or(s, |e| next(s, e, false).0);
+        assert_eq!(back(Play), Pause);
+        assert_eq!(back(Pause), Play);
+        assert_eq!(back(OutOfMoves), Main);
+        assert_eq!(back(Settings), Main);
+        assert_eq!(back(Apps { from_settings: true }), Settings);
+        assert_eq!(back(Main), Main);
+        assert_eq!(back(Create { editing: false }), Create { editing: false });
     }
 
     #[test]
@@ -722,13 +748,25 @@ mod tests {
         let mut f = Flow::new();
         f.since = 1.0;
         assert_eq!(run(&mut f, first(true, None, false), vec![], due()), vec![(Reunion, vec![])]);
-        save.reunion.due = false; // the screen clears it as it draws
+        assert!(save.reunion.seen()); // the screen calls this as it draws
         let mut f = Flow::new();
         f.since = 1.0;
         assert_eq!(run(&mut f, Reunion, vec![Garden], None), vec![(Main, vec![])]);
         // a relaunch an hour later stays on Main
         save.open(T0 + 4 * 86_400 + 3600);
         assert_eq!(save.reunion.due.then_some(Reunion), None);
+    }
+
+    #[test]
+    fn ending_a_focus_early_shows_the_totals_before_a_due_reunion() {
+        let due = Some(Reunion);
+        let mut f = Flow::new();
+        f.since = 1.0;
+        assert_eq!(run(&mut f, FocusRun, vec![EndEarly], due), vec![(FocusDone, vec![])]);
+        // leaving the totals for Main brings the reunion in
+        let mut f = Flow::new();
+        f.since = 1.0;
+        assert_eq!(run(&mut f, FocusDone, vec![Garden], due), vec![(Reunion, vec![])]);
     }
 
     #[test]
@@ -758,7 +796,7 @@ mod tests {
     #[test]
     fn the_editor_cannot_open_locked_play() {
         for e in [ToggleEdit, EditorDone] {
-            assert_eq!(route(Edit, e, true, true, false), (Main, vec![]));
+            assert_eq!(route(Edit, e, true, true, false), (Main, vec![NewPlay]));
             assert_eq!(route(Edit, e, true, false, false), (Play, vec![NewPlay]));
         }
     }
@@ -790,5 +828,7 @@ mod tests {
         assert_eq!(lose_heading(9, 12), "Let's try again");
         assert_eq!(lose_heading(0, 12), "Let's try again");
         assert_eq!(lose_heading(0, 0), "Let's try again");
+        // Colour goals all met (12/12) but 10 of 10 blocker layers left: not close.
+        assert_eq!(lose_heading(12, 22), "Let's try again");
     }
 }
