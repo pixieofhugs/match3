@@ -1147,18 +1147,11 @@ fn compact(c: Vec2, m: f32, jw: &Jewels, now: f32) {
         jw.draw(i as u8, c + vec2(52.0 * a.cos(), -2.0 + 44.0 * a.sin()) * m, 8.5 * m, now, 4200 + i, Pose::default());
     }
 }
-/// A teacup pot (`.cup`): bowl, handle and saucer, bottom at mockup y 514, with `label` under it.
-/// Colours are mixed toward the night plate rather than made see-through, so overlapping parts stay clean.
-fn cup(k: &Mock, x: f32, a: f32, label: &str) {
-    let m = k.m;
-    let bowl = k.r(x - 26.0, 458.0, 52.0, 30.0);
-    draw_circle_lines(bowl.right() + 1.0 * m, bowl.y + 10.5 * m, 6.0 * m, 2.0 * m, mix(NIGHT, hex(0xd9d2f5), a));
-    let (top, bot) = (hex(0xf4f1ff), hex(0xb9b0e0));
-    rrect_fill(bowl, 15.0 * m, |t| mix(NIGHT, mix(top, bot, t), a));
-    draw_rectangle(bowl.x, bowl.y, bowl.w, 10.0 * m, mix(NIGHT, top, a));
-    let saucer = k.r(x - 34.0, 487.0, 68.0, 9.0);
-    rrect_fill(saucer, 4.5 * m, |_| mix(NIGHT, hex(0xd9d2f5), a));
-    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 510.0).y, 12.0 * m, fade(LBL, a));
+/// A garden teacup pot (`screens::pot_sheet::cup`), saucer bottom at mockup y 496, with `label` under it.
+fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, what: screens::pot_sheet::Cup, label: &str) {
+    screens::pot_sheet::cup(jw, art, k.p(x, 496.0), 0.85 * k.m, glow, what);
+    let a = if matches!(what, screens::pot_sheet::Cup::Locked) { 0.45 } else { 1.0 };
+    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 512.0).y, 12.0 * k.m, fade(LBL, a));
 }
 
 /// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
@@ -1249,29 +1242,24 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     }
 
     // four teacup pots (the ones past the garden's are locked), then the energy pearls and feed
+    use screens::pot_sheet::{bud_glow, Cup};
     for i in 0..4 {
         let x = 50.0 + i as f32 * 96.67;
         match garden.pots.get(i) {
             None => {
-                cup(&k, x, 0.3, "locked");
-                if let Some(lv) = coven_meta::xp::level_of(coven_meta::xp::Unlock::Pot) {
-                    text_in(BODY, &format!("lv {lv}"), k.p(x, 0.0).x, k.p(0.0, 450.0).y, 12.0 * m, fade(LBL, 0.45));
-                }
+                let lv = coven_meta::xp::level_of(coven_meta::xp::Unlock::Pot).map(|lv| format!("locked · lv {lv}"));
+                cup(&k, jw, art, x, SV, Cup::Locked, lv.as_deref().unwrap_or("locked"));
             }
             Some(None) => {
-                cup(&k, x, 0.55, "empty");
+                cup(&k, jw, art, x, GEMS[coven_meta::garden::GREEN as usize], Cup::Empty, "empty");
                 if tapped(k.r(x - 36.0, 446.0, 72.0, 72.0)) {
                     ev = Some(Event::OpenPot);
                 }
             }
             Some(&Some(bud)) => match garden.bloom_in(i) {
-                None => {
-                    cup(&k, x, 0.9, "bud");
-                    screens::pot_sheet::draw_bud(art, bud, k.p(x, 466.0), 64.0 * m);
-                }
+                None => cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bud), "bud"),
                 Some(b) => {
-                    cup(&k, x, 0.9, "bloom");
-                    screens::pot_sheet::draw_stage(art, bud, plants::Stage::Bloom, k.p(x, 466.0), 64.0 * m);
+                    cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bloom), "bloomed!");
                     if b.shimmer {
                         screens::bloom::shimmer(jw, k.p(x, 440.0), 30.0 * m, now);
                     }
@@ -2192,6 +2180,15 @@ async fn main() {
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
         save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }
+    // desktop testing (with SIGILS_BANK): SIGILS_POTS=pumpkin,bok_choy plants those species in the open pots, in order
+    if let Some(v) = std::env::var("SIGILS_POTS").ok().filter(|_| test_run) {
+        let named = v.split(',').filter_map(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.trim().replace('_', " ")));
+        save.garden.pots.iter_mut().zip(named).for_each(|(p, s)| *p = Some(coven_meta::garden::Bud::Plant(s)));
+    }
+    // desktop testing (with SIGILS_BANK): SIGILS_SEED=bok_choy puts that seed first, for PotSheet's preview
+    if let Some(s) = std::env::var("SIGILS_SEED").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " "))) {
+        save.garden.seeds.insert(0, s);
+    }
     // desktop testing (with SIGILS_GARDEN): SIGILS_BLOOM=r fills the free pots and blooms them all with roll r (0 shimmers)
     if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
         while save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level()).is_some() {}
@@ -2219,8 +2216,8 @@ async fn main() {
     if test_run && std::env::var("SIGILS_WISH").is_ok() {
         save.want = save.garden.food.first().copied().or(save.want);
     }
-    // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
-    let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 4;
+    // desktop testing: K (or SIGILS_PLANTS=1|2|3|4) previews every plant, then every crystal, then every mushroom, in their three stages, then the garden teacups
+    let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 5;
     let jw = Jewels::new();
     let mut bee = bumbleina::Rig::new();
     if std::env::var("SIGILS_BEE").is_ok() {
@@ -2293,7 +2290,30 @@ async fn main() {
             store.write(&save);
         }
         if keys && is_key_pressed(KeyCode::K) {
-            show_plants = (show_plants + 1) % 4;
+            show_plants = (show_plants + 1) % 5;
+        }
+        if show_plants == 4 {
+            use coven_meta::garden::{Bud, Crystal, Species, GREEN, PURPLE};
+            use plants::Stage::*;
+            use screens::pot_sheet::Cup;
+            let k = Mock::new();
+            let (mint, violet) = (GEMS[GREEN as usize], GEMS[PURPLE as usize]);
+            let rows = [Bud::Plant(Species::Pumpkin), Bud::Plant(Species::BokChoy), Bud::Plant(Species::Strawberry), Bud::Crystal(Crystal::Amethyst)];
+            let ends = [(mint, Cup::Empty, "empty"), (mint, Cup::Seeded, "seeded"), (SV, Cup::Locked, "locked"), (violet, Cup::Seeded, "seeded")];
+            for (r, (bud, (glow, end, word))) in rows.into_iter().zip(ends).enumerate() {
+                let y = 230.0 + r as f32 * 170.0;
+                let cups = [(Cup::Plant(bud, Sprout), "sprout"), (Cup::Plant(bud, Bud), "bud"), (Cup::Plant(bud, Bloom), "bloom"), (end, word)];
+                for (j, (what, label)) in cups.into_iter().enumerate() {
+                    let x = 50.0 + j as f32 * 96.67;
+                    let glow = if j < 3 { screens::pot_sheet::bud_glow(bud) } else { glow };
+                    screens::pot_sheet::cup(&jw, [&plants, &mushrooms, &crystals], k.p(x, y), 0.85 * k.m, glow, what);
+                    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, y + 16.0).y, 12.0 * k.m, LBL);
+                }
+            }
+            text_s("K: back", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+            shot();
+            next_frame().await;
+            continue;
         }
         if show_plants > 0 {
             let (set, names) = match show_plants {
@@ -2310,7 +2330,7 @@ async fn main() {
                 }
                 text_s(name, o.x + cw / 2.0, o.y + ch * 0.95, 22.0 * u, INK);
             }
-            text_s(["K: crystals", "K: mushrooms", "K: back"][show_plants - 1], screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+            text_s(["K: crystals", "K: mushrooms", "K: cups"][show_plants - 1], screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
             shot();
             next_frame().await;
             continue;

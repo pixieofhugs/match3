@@ -77,10 +77,19 @@ impl Plants {
     /// Draws `species` at `stage`, its soil mound's bottom centre at `base`. `bloom_h` is how tall this species'
     /// bloom would be; every stage shares that scale, so a sprout keeps its size relative to the grown plant.
     pub fn draw(&self, species: usize, stage: Stage, base: Vec2, bloom_h: f32) {
+        self.draw_in(species, stage, base, bloom_h, 0.0, Rect::new(-1e6, -1e6, 2e6, 2e6));
+    }
+
+    /// `draw`, but at least `min_w` wide, and only the part inside `keep` (screen px).
+    pub fn draw_in(&self, species: usize, stage: Stage, base: Vec2, bloom_h: f32, min_w: f32, keep: Rect) {
         let set = &self.tex[species];
-        let k = bloom_h / set[Stage::Bloom as usize].height();
         let t = &set[stage as usize];
-        let size = vec2(t.width(), t.height()) * k;
-        draw_texture_ex(t, base.x - size.x / 2.0, base.y - size.y, WHITE, DrawTextureParams { dest_size: Some(size), ..Default::default() });
+        let px = vec2(t.width(), t.height());
+        let mut size = px * bloom_h / set[Stage::Bloom as usize].height();
+        size *= (min_w / size.x).max(1.0);
+        let at = Rect::new(base.x - size.x / 2.0, base.y - size.y, size.x, size.y);
+        let Some(v) = at.intersect(keep) else { return };
+        let source = Rect::new((v.x - at.x) / size.x * px.x, (v.y - at.y) / size.y * px.y, v.w / size.x * px.x, v.h / size.y * px.y);
+        draw_texture_ex(t, v.x, v.y, WHITE, DrawTextureParams { dest_size: Some(v.size()), source: Some(source), ..Default::default() });
     }
 }

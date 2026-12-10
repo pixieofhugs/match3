@@ -29,7 +29,7 @@ This is the contract for every screen the game draws. A screen is **done** when 
   - **Secondary button:** same shape, but a dark fill with a silver stroke.
   - **Icon button:** a 48px circle.
   - **Ribbon:** a pink banner with notched ends (7% notches), the title in Cinzel, and a text shadow 2px down in `#7a1e4a`.
-  - **Counters:** the teacup pot is `.cup` (bowl, tea and saucer), energy is pearls, progress is beads on a `.chain`, and the moves medallion is a `.locket`.
+  - **Counters:** the teacup pot is `.cup`: a rim you see into, a gold band, a shine, a curved handle and a silver saucer, with a soft glow in its mana colour (mint for plants, violet for crystals). Five states: empty (a star in the rim), seeded (soil and a seed), growing (the plant sprite in the soil, the rim's front lip over its mound, a sprout at least 60% of the rim wide), bloomed (the plant plus two sparkles) and locked (dimmed violet, a padlock, no glow). Drawn in code by `pot_sheet::cup`; energy is pearls, progress is beads on a `.chain`, and the moves medallion is a `.locket`.
 - **Motion is part of the look:** sparkles twinkle, primary buttons shimmer, the starter-gift rays turn once every 60s, and badges bob 3px. Bumbleina is animated part by part (see `design/bumbleina-rig.md`).
 - **Picture slots** (dashed boxes labelled "Bumbleina …" or "plant art") mark where art goes. Fill them with the rig or a plant sprite, never with the label.
 - **Tap targets** are at least 48 mockup px.
