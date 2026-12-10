@@ -135,15 +135,17 @@ fn fall_ids(ids: &[u32], s: &Step, next: u32) -> Vec<u32> {
     out
 }
 
-/// The 540-unit-wide column everything is laid out in (centred on wide screens).
-fn col_x(u: f32) -> f32 {
-    screen_width() / 2.0 - 270.0 * u
-}
 
-/// Goal vials, stacked between the level and moves medallions.
+/// The board screen's HUD panel (#154), from the screen width and the unit.
+fn hud_panel(sw: f32, u: f32) -> Rect {
+    let m = 540.0 / 390.0 * u;
+    Rect::new(sw / 2.0 - 270.0 * u + 14.0 * m, 16.0 * m, 362.0 * m, 156.0 * u - 16.0 * m)
+}
+/// Goal vials, stacked between the pause button and the moves locket.
 fn gauge_rects(n: usize, u: f32) -> Vec<Rect> {
-    let (x0, w, h, gap) = (col_x(u) + 140.0 * u, 260.0 * u, 26.0 * u, 12.0 * u);
-    let top = 85.0 * u - (n as f32 * h + (n as f32 - 1.0) * gap) / 2.0;
+    let p = hud_panel(screen_width(), u);
+    let (x0, w, h, gap) = (p.x + 124.0 * u, 244.0 * u, 26.0 * u, 12.0 * u);
+    let top = p.center().y - (n as f32 * h + (n as f32 - 1.0) * gap) / 2.0;
     (0..n).map(|k| Rect::new(x0, top + k as f32 * (h + gap), w, h)).collect()
 }
 fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
@@ -162,11 +164,37 @@ struct Board {
     cs: f32,
     w: usize,
 }
+/// Where the board screen's pieces go: HUD panel, level/bank row, board, satchel tray.
+struct PlayLayout {
+    panel: Rect,
+    row: Rect,
+    board: Board,
+    tray: Rect,
+}
 impl Board {
     fn fit(w: usize, h: usize, top: f32, bottom: f32) -> Board {
         let cs = (screen_width() * 0.94 / w as f32).min((screen_height() - top - bottom) / h as f32);
         let o = vec2((screen_width() - cs * w as f32) / 2.0, top + (screen_height() - top - bottom - cs * h as f32) / 2.0);
         Board { o, cs, w }
+    }
+    /// The board screen (#153), from the screen size alone. The board sits Board.png's gap under the
+    /// level/bank row, keeps a side margin wide enough for the frame's corner sparkles, and the satchel follows
+    /// the praise gap; leftover height falls below the satchel.
+    fn play(sw: f32, sh: f32, w: usize, h: usize) -> PlayLayout {
+        let u = sw.min(sh * 0.5625) / 540.0;
+        let m = 540.0 / 390.0 * u;
+        let x0 = sw / 2.0 - 270.0 * u;
+        let panel = hud_panel(sw, u);
+        let row = Rect::new(panel.x + 4.0 * m, panel.bottom() + 12.0 * m, panel.w - 8.0 * m, 22.0 * m);
+        let pad = 6.0 * u; // the frame sits this far outside the cells
+        let top = row.bottom() + 16.0 * m + pad;
+        let below = 72.0 * m + 76.0 * u + 18.0 * m; // praise gap, the satchel, the mockup's bottom padding
+        let (wf, hf) = (w as f32, h as f32);
+        // jewel::frame's corner sparkles reach 0.45 cells past the frame's corners
+        let cs = ((540.0 * u - 2.0 * pad - 32.0 * m) / wf).min((540.0 * u - 2.0 * pad) / (wf + 0.9)).min((sh - top - pad - below) / hf);
+        let board = Board { o: vec2((sw - cs * wf) / 2.0, top), cs, w };
+        let tray = Rect::new(x0 + 80.0 * u, top + cs * hf + pad + 72.0 * m, 380.0 * u, 76.0 * u);
+        PlayLayout { panel, row, board, tray }
     }
     fn center(&self, i: usize) -> Vec2 {
         self.o + vec2((i % self.w) as f32 + 0.5, (i / self.w) as f32 + 0.5) * self.cs
@@ -572,25 +600,26 @@ const GOLD: Color = hex(0xffd85c);
 /// Returns true on the frame the pause button is tapped.
 fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board) -> bool {
     let now = get_time() as f32;
-    let x0 = col_x(u);
-    // the spellbook panel along the top
-    let panel = Rect::new(x0 + 14.0 * u, 14.0 * u, 512.0 * u, 142.0 * u);
-    draw_rectangle(panel.x, panel.y, panel.w, panel.h, Color::new(0.1, 0.05, 0.22, 0.85));
-    jw.glow(panel.center(), panel.w * 0.45, Color::new(0.55, 0.35, 0.9, 0.18));
-    jewel::silver_frame(panel, now, 1, 42.0 * u);
+    let m = 540.0 / 390.0 * u;
+    let PlayLayout { panel, row, tray, .. } = Board::play(screen_width(), screen_height(), b.w, pl.game.h);
+    // the HUD in the shared `.sv` frame (#154), with the mockup's sparkle on its top-left corner
+    sv(panel, 20.0 * m, m);
+    twinkle(jw, panel.point() + Vec2::splat(m), 22.0 * m, now, 0.0);
 
     // pause: the spec's round icon button; the level moves to the line under the panel
-    let pz = vec2(x0 + 72.0 * u, 85.0 * u);
-    icon_btn(pz, 34.0 * u, 540.0 / 390.0 * u);
+    let pz = vec2(panel.x + 52.0 * u, panel.center().y);
+    icon_btn(pz, 34.0 * u, m);
     glyph(Glyph::Pause, pz, 26.0 * u, SV);
     let pause = tapped(round_hit(pz, 40.0 * u));
-    text_a(DECO, &format!("Level {level_no}"), x0 + 20.0 * u, 178.0 * u, 20.0 * u, SV, 0.0);
+    // the level/bank line gets its own row under the panel (#154)
+    let base = row.center().y + 7.0 * u;
+    text_a(DECO, &format!("Level {level_no}"), row.x, base, 20.0 * u, SV, 0.0);
 
     // moves: a pale silver locket with dark text (the spec's `.locket`); it throbs when level moves run low
-    let mv = vec2(x0 + 464.0 * u, 85.0 * u);
+    let mv = vec2(panel.right() - 64.0 * u, panel.center().y);
     let left = pl.game.moves_left;
     let low = if left <= 5 { 0.5 + 0.5 * (now * 6.0).sin() } else { 0.0 };
-    let mr = 46.0 * u * (1.0 + 0.05 * low);
+    let mr = 43.0 * u * (1.0 + 0.05 * low); // the mockup's locket: its pearls stay 10 mockup px inside the frame
     jw.medallion(mv, mr, GOLD, now, 3, low);
     draw_circle(mv.x, mv.y, mr * 0.78, hex(0xa99fd6));
     draw_circle(mv.x - mr * 0.08, mv.y - mr * 0.1, mr * 0.7, hex(0xe6e1f8));
@@ -600,10 +629,10 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
 
     // the move bank, right-aligned under the panel: a sun sigil (moves are always the sun) and the count
     let label = format!("bank {bank}");
-    let right = x0 + 520.0 * u;
+    let right = row.right();
     let tw = text_w(BODY, &label, 20.0 * u);
-    text_in(BODY, &label, right - tw / 2.0, 178.0 * u, 20.0 * u, hex(0xc9c0ee));
-    jw.draw(2, vec2(right - tw - 14.0 * u, 171.0 * u), 11.0 * u, now, 4000, Pose::default());
+    text_in(BODY, &label, right - tw / 2.0, base, 20.0 * u, hex(0xc9c0ee));
+    jw.draw(2, vec2(right - tw - 14.0 * u, row.center().y), 11.0 * u, now, 4000, Pose::default());
 
     // goal vials: glass tubes that fill with stardust
     for (k, r) in gauge_rects(pl.totals.len(), u).iter().enumerate() {
@@ -675,7 +704,6 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     jw.frame(board, LAVENDER, now, b.cs, 4);
 
     // the satchel: slots for magic items (not built yet, so they sit empty)
-    let tray = Rect::new(x0 + 80.0 * u, screen_height() - 100.0 * u, 380.0 * u, 76.0 * u);
     draw_rectangle(tray.x, tray.y, tray.w, tray.h, Color::new(0.1, 0.05, 0.22, 0.85));
     jewel::silver_frame(tray, now, 5, 38.0 * u);
     text_s("satchel", tray.center().x, tray.y - 8.0 * u, 16.0 * u, Color::new(0.85, 0.8, 1.0, 0.85));
@@ -684,7 +712,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         jw.medallion(at, 24.0 * u, LAVENDER, now, 10 + k, 0.0);
         text_c("+", at.x, at.y + 8.0 * u, 26.0 * u, Color::new(0.8, 0.75, 1.0, 0.35));
     }
-    // praise waits for the chain to finish, then sits in the gap between the board and the satchel
+    // praise waits for the chain to finish, then sits in the gap between the board and the satchel, or on the satchel's label line when there is no gap
     if let Some((word, life)) = pl.praise.as_mut().filter(|_| pl.queue.is_empty()) {
         if *life >= 1.0 {
             sfx::play(&format!("praise-{word}")); // first frame the word shows
@@ -2020,7 +2048,6 @@ async fn main() {
         if clock.ran_out {
             evs.push(Event::EndEarly);
         }
-        let card = screens::break_over::due(&save, clock.now, one_more);
         if keys && is_key_pressed(KeyCode::G) {
             // desktop test key: grant 10 moves
             save.bank.credit(10);
@@ -2157,7 +2184,7 @@ async fn main() {
                     }
                 }
                 let h = pl.game.h;
-                let b = Board::fit(pl.game.w, h, 196.0 * u, 125.0 * u);
+                let b = Board::play(screen_width(), screen_height(), pl.game.w, h).board;
                 pl.frozen = save.bank.is_empty();
                 pl.buzz = save.sounds[2];
                 if live {
@@ -2226,12 +2253,13 @@ async fn main() {
             store.write(&save);
         }
         unpose(shown);
+        let card = screens::break_over::due(&save, clock.now, one_more); // after the draw, which sets one_more on its tap
         let (locked, roll_due) = (clock.play_locked(&save), save.roll_due());
         // step calls route for each event until one routes, so only that one may sound
         let route = |ev| {
             let sound = event_sound(&ev);
             let (to, effects) = screen::route(mode, ev, desktop, locked, roll_due);
-            if routed(mode, to, card, &effects) {
+            if screen::moves(mode, to, card, &effects) {
                 sound.into_iter().for_each(sfx::play);
             }
             (to, effects)
@@ -2326,11 +2354,6 @@ fn fire_names(fired: &[(usize, Power)]) -> Vec<&'static str> {
     }
 }
 
-/// Whether `route` did anything once a due card is applied, as `Flow::step` decides: a locked Play tap stays silent.
-fn routed(from: Screen, to: Screen, due: Option<Screen>, effects: &[Effect]) -> bool {
-    screen::card(to, due) != from || !effects.is_empty()
-}
-
 /// Sounds for taps and board moments that lead somewhere; plain buttons already tick in `tapped`.
 fn event_sound(ev: &Event) -> Option<&'static str> {
     use Event::*;
@@ -2384,12 +2407,29 @@ mod tests {
     #[test]
     fn locked_play_is_silent_and_combos_name_one_clip() {
         let locked = screen::route(Screen::Main, Event::OpenLevel, true, true, false);
-        assert!(!routed(Screen::Main, locked.0, None, &locked.1));
-        assert!(routed(Screen::Main, Screen::Main, None, &[Effect::NewLevel]));
+        assert!(!screen::moves(Screen::Main, locked.0, None, &locked.1));
+        assert!(screen::moves(Screen::Main, Screen::Main, None, &[Effect::NewLevel]));
         // a due BreakOver turns "one more level" back into BreakOver: no move, so no sound
-        assert!(!routed(Screen::BreakOver, Screen::LevelStart, Some(Screen::BreakOver), &[]));
+        assert!(!screen::moves(Screen::BreakOver, Screen::LevelStart, Some(Screen::BreakOver), &[]));
         assert_eq!(fire_names(&[(0, Power::Bomb), (1, Power::Bomb)]), ["combo-bomb-bomb"]);
         assert_eq!(fire_names(&[(0, Power::Star)]), ["star-fires"]);
+    }
+
+    #[test]
+    fn board_keeps_its_margin_and_gap_at_every_aspect() {
+        for (sw, sh) in [(432.0, 960.0), (540.0, 960.0), (720.0, 960.0)] {
+            let PlayLayout { panel, row, board: b, tray } = Board::play(sw, sh, 7, 7);
+            let (u, m) = (sw.min(sh * 0.5625) / 540.0, sw.min(sh * 0.5625) / 390.0);
+            let pad = 6.0 * u;
+            let frame = Rect::new(b.o.x - pad, b.o.y - pad, b.cs * 7.0 + 2.0 * pad, b.cs * 7.0 + 2.0 * pad);
+            let sparkle = 0.45 * b.cs;
+            assert!(frame.x >= 16.0 * m && frame.x - sparkle >= 0.0 && frame.right() + sparkle <= sw, "{sw}x{sh}: side margin");
+            assert!((frame.y - row.bottom() - 16.0 * m).abs() < 0.01, "{sw}x{sh}: row to board gap");
+            assert!(row.y - panel.bottom() >= 12.0 * m - 0.01, "{sw}x{sh}: row clear of the HUD frame");
+            assert!(tray.bottom() <= sh - 18.0 * m + 0.01, "{sw}x{sh}: satchel on screen");
+            // praise (#95) gets the roomy gap between the board and the satchel's label
+            assert!((tray.y - 26.0 * u - frame.bottom() - 4.0 * u) * 0.75 >= 28.0 * u, "{sw}x{sh}: praise room");
+        }
     }
 
     #[test]

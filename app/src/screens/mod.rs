@@ -157,14 +157,16 @@ fn tab(r: Rect, label: &str, on: bool, m: f32, a: f32) {
     if on {
         rrect_fill(r, rad, |t| mix(TAB_TOP, TAB_BOT, t));
         outline(&rrect_points(r, rad), 2.0 * m, WHITE);
+        text_in(BODY, label, r.center().x, r.center().y + 7.5 * m, 15.0 * m, hex(0x7a1e4a)); // the mockup's 0 1px 0 text shadow
         text_in(BODY, label, r.center().x, r.center().y + 6.5 * m, 15.0 * m, WHITE);
     } else {
         text_in(BODY, label, r.center().x, r.center().y + 6.5 * m, 15.0 * m, fade(LBL, a));
     }
 }
 
-/// Word-wraps `s` to `max_w` at `size`, shrinking 8% at a time (down to half) until `max_lines` fit; `width(s, size)` measures.
-fn fit_lines(s: &str, max_w: f32, size: f32, max_lines: usize, width: impl Fn(&str, f32) -> f32) -> (Vec<String>, f32) {
+/// Word-wraps `s` to `max_w` at `size`, shrinking 8% at a time (never below `min`) until `max_lines` fit.
+/// At `min` it stops shrinking and wraps past `max_lines` rather than overflow the width. `width(s, size)` measures.
+fn fit_lines(s: &str, max_w: f32, size: f32, min: f32, max_lines: usize, width: impl Fn(&str, f32) -> f32) -> (Vec<String>, f32) {
     let mut sz = size;
     loop {
         let mut lines: Vec<String> = vec![];
@@ -178,19 +180,20 @@ fn fit_lines(s: &str, max_w: f32, size: f32, max_lines: usize, width: impl Fn(&s
             }
         }
         let wide = lines.iter().any(|l| width(l, sz) > max_w); // a single word too long for the box
-        if (lines.len() <= max_lines && !wide) || sz <= size / 2.0 {
+        if (lines.len() <= max_lines && !wide) || sz <= min {
             return (lines, sz);
         }
-        sz *= 0.92;
+        sz = (sz * 0.92).max(min);
     }
 }
 
-/// Left-aligned text inside `r`: wraps onto more lines, then shrinks, so it never leaves the rect.
-fn text_fit(face: usize, s: &str, r: Rect, size: f32, col: Color) {
+/// Left-aligned text inside `r`: wraps onto more lines, then shrinks to `max(size*0.75, 11*m)`;
+/// below that it wraps past the rect's height instead of going unreadable.
+fn text_fit(face: usize, s: &str, r: Rect, size: f32, m: f32, col: Color) {
     let max_lines = ((r.h / (size * 1.2)) as usize).max(1);
     let (lines, sz) = FONTS.with(|f| {
         let f = f.borrow();
-        fit_lines(s, r.w, size, max_lines, |t, z| measure_text(t, f.get(face), z as u16, 1.0).width)
+        fit_lines(s, r.w, size, (size * 0.75).max(11.0 * m), max_lines, |t, z| measure_text(t, f.get(face), z as u16, 1.0).width)
     });
     for (i, l) in lines.iter().enumerate() {
         text_a(face, l, r.x, r.y + sz + sz * 1.2 * i as f32, sz, col, 0.0);
@@ -220,10 +223,13 @@ mod tests {
     #[test]
     fn fit_lines_wraps_then_shrinks() {
         let w = |s: &str, z: f32| s.len() as f32 * z / 10.0; // 1 px per char at size 10
-        let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 2, w);
+        let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 7.5, 2, w);
         assert_eq!((l.len(), z), (2, 10.0)); // wraps at full size
-        let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 1, w);
+        let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 5.0, 1, w);
         assert_eq!(l.len(), 1); // one line: shrinks instead
         assert!(z < 10.0 && w(&l[0], z) <= 20.0);
+        let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 9.0, 1, w);
+        assert_eq!(z, 9.0); // floor reached: stops shrinking
+        assert!(l.len() > 1 && l.iter().all(|t| w(t, z) <= 20.0)); // wraps past max_lines, never overflows
     }
 }
