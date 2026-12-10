@@ -108,7 +108,8 @@ impl Save {
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
         }
-        let min = s.earned_min(now);
+        // paid minutes, so wandered and away minutes (#136) bloom nothing
+        let min = s.paid_min;
         if min > 0 {
             garden.bloom(min >= bloom::LONG_MIN, || rewards.next());
         }

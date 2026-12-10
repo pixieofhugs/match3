@@ -131,6 +131,16 @@ mod tests {
         assert_eq!(save.garden.blooms.len(), 1);
     }
 
+    #[test]
+    fn a_session_spent_wandering_blooms_nothing() {
+        let mut save = planted(vec![Some(Bud::Plant(Species::Kale))]);
+        let end = T0 + 25 * 60;
+        save.begin(T0, DEFAULT_PRESET);
+        save.focus.as_mut().unwrap().recalc(end, &mut save.bank, &[(T0 * 1000, end * 1000)]);
+        assert!(save.settle(end, 0));
+        assert!(save.garden.blooms.is_empty());
+    }
+
     /// Blooms `n` plants one at a time; returns which shimmered.
     fn shimmers(seed: u64, long: bool, n: usize) -> Vec<bool> {
         let (mut g, mut r) = (Garden { pots: vec![None], ..Default::default() }, rng(seed));

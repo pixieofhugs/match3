@@ -47,6 +47,11 @@ pub struct Bonus {
     pub roll: Option<u32>,
 }
 
+/// The bonus day (6am to 6am, local) that Unix second `t` falls in.
+pub fn day(t: u64, local_offset: i32) -> u64 {
+    (t as i64 + local_offset as i64 - 6 * 3600).max(0) as u64 / DAY
+}
+
 /// Longer sessions pay more per minute: the roll times (focus_min / 25)^1.5, with focus_min clamped to 15..=60.
 fn scale(n: u32, focus_min: u64) -> u32 {
     (n as f64 * (focus_min.clamp(15, 60) as f64 / 25.0).powf(1.5)).round() as u32
@@ -115,7 +120,7 @@ impl Rewards {
             self.sessions += 1;
         }
         if full {
-            let day = (at as i64 + local_offset as i64 - 6 * 3600).max(0) as u64 / DAY;
+            let day = day(at, local_offset);
             if self.last_day != Some(day) {
                 self.last_day = Some(day);
                 b.first_day = FIRST_OF_DAY;
