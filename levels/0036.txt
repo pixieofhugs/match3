@@ -2,14 +2,14 @@
 moves 27
 colors 5
 hard
-goal seeds 4
+goal seeds 3
 goal clouds
 goal frost
 goal orange 16
 grid
-###.*.###
-##.*.*.##
-#.......#
+###...###
+##.....##
+#.*...*.#
 3.......3
 .........
 3.......3

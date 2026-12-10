@@ -1,11 +1,11 @@
 // 47: seeds past deep frost · medium
-moves 39
+moves 46
 colors 5
-goal seeds 3
+goal seeds 2
 goal frost
 goal red 14
 grid
-.**...*.
+.**.....
 ....#...
 ....#...
 ....#...
