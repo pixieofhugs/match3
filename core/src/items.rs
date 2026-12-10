@@ -3,10 +3,12 @@
 use crate::{Cell, Game, Power, Step};
 
 impl Game {
-    /// Moon pin: clears the piece or ribbon at `i` (a power piece goes off), or takes one layer of the cloud there.
+    /// Moon pin: clears the piece or ribbon at `i` (a power piece goes off), or hits the blocker there like a
+    /// one-cell blast: a cloud or tower loses one layer, a stone breaks, a bramble is cut.
     /// None on a hole, a star seed or a jar, or once the level is over.
     pub fn pin(&mut self, i: usize) -> Option<Vec<Step>> {
-        if self.over() || !matches!(self.cells.get(i)?, Cell::Gem(_) | Cell::Special(..) | Cell::Cloud(_) | Cell::Ribbon(_)) {
+        let target = |c: &Cell| matches!(c, Cell::Gem(_) | Cell::Special(..) | Cell::Cloud(_) | Cell::Ribbon(_) | Cell::Stone | Cell::Bramble | Cell::Tower(..));
+        if self.over() || !target(self.cells.get(i)?) {
             return None;
         }
         let first = self.wave(vec![i], Vec::new(), false);
