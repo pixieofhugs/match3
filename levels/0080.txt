@@ -1,5 +1,5 @@
 // 80: chapter end: a tower in the bramble · medium
-moves 18
+moves 28
 colors 4
 goal towers
 goal brambles
