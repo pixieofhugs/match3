@@ -141,13 +141,19 @@ pub struct Garden {
     pub seeds: Vec<Species>,
     /// Mana by gem colour. Colours with no job yet just stockpile.
     pub mana: [u32; 6],
-    /// Species that have bloomed at least once. Blooming isn't built yet, so this stays empty until it is.
+    /// The herbarium: species that have bloomed at least once, in the order they first did (`bloom`).
     pub herbarium: Vec<Species>,
+    /// Species that have bloomed as a shimmer at least once.
+    pub shimmers: Vec<Species>,
+    /// Pots that have bloomed and wait to be harvested or kept (#11).
+    pub blooms: Vec<crate::bloom::Bloom>,
+    /// Plant blooms since the last shimmer, for the hidden pity. Never shown.
+    pub since_shimmer: u32,
 }
 
 impl Default for Garden {
     fn default() -> Garden {
-        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![] }
+        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0 }
     }
 }
 
@@ -207,7 +213,7 @@ impl Garden {
     }
 
     /// Plants and pours into the first empty pot, which becomes a bud at once. Green mana grows `seed`
-    /// (spending it); purple grows a crystal picked by `roll` and needs no seed. Other colours have no job yet.
+    /// (spending it); purple grows a crystal picked by `roll` (plus the pots already filled, so two pours on one roll can differ) and needs no seed. Other colours have no job yet.
     /// Returns the bud, or None (nothing spent) without a free pot, enough mana, the seed, or the colour open at `level`.
     pub fn pour(&mut self, seed: Option<Species>, colour: u8, roll: u64, level: u32) -> Option<Bud> {
         let pot = self.free_pot()?;
@@ -219,7 +225,7 @@ impl Garden {
                 let at = self.seeds.iter().position(|&s| Some(s) == seed)?;
                 Bud::Plant(self.seeds.remove(at))
             }
-            PURPLE => Bud::Crystal(Crystal::ALL[(mix(roll) % 6) as usize]),
+            PURPLE => Bud::Crystal(Crystal::ALL[(mix(roll.wrapping_add(self.pots.iter().flatten().count() as u64)) % 6) as usize]),
             _ => return None,
         };
         self.mana[colour as usize] -= POUR;
@@ -231,6 +237,15 @@ impl Garden {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_violet_pours_on_one_roll_can_differ() {
+        let differs = |roll| {
+            let mut g = Garden { mana: [POUR * 2; 6], ..Garden::default() };
+            g.pour(None, PURPLE, roll, 2) != g.pour(None, PURPLE, roll, 2)
+        };
+        assert!((0..20).any(differs));
+    }
 
     #[test]
     fn a_win_pays_one_unlocked_seed_and_mana_by_colours_cleared() {
@@ -297,7 +312,7 @@ mod tests {
 
     #[test]
     fn garden_round_trips() {
-        let g = Garden { pots: vec![Some(Bud::Plant(Species::BokChoy)), Some(Bud::Crystal(Crystal::Opal)), None], seeds: vec![Species::Kale], mana: [1, 2, 3, 4, 5, 6], herbarium: vec![] };
+        let g = Garden { pots: vec![Some(Bud::Plant(Species::BokChoy)), Some(Bud::Crystal(Crystal::Opal)), None], seeds: vec![Species::Kale], mana: [1, 2, 3, 4, 5, 6], ..Default::default() };
         assert_eq!(serde_json::from_str::<Garden>(&serde_json::to_string(&g).unwrap()).unwrap(), g);
     }
 }

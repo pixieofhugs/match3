@@ -1,5 +1,6 @@
 //! The meta layer: what persists between levels. Pure and deterministic like `core`: no I/O, no clock,
 //! no global RNG (time and seeds, once something needs them, are passed in). `serde` lives here, never in `core`.
+pub mod bloom;
 pub mod bonus;
 pub mod copy;
 
@@ -8,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub mod focus;
 pub mod garden;
 pub mod sim;
+pub mod today;
 pub mod wander;
 pub mod xp;
 
@@ -68,6 +70,9 @@ pub struct Save {
     /// XP and kingdom progress (#12). Old files start at level 1 with no wins.
     #[serde(default)]
     pub progress: xp::Progress,
+    /// Played and focused today, and the stretch for the stop nudge (#107).
+    #[serde(default)]
+    pub today: today::Today,
 }
 
 fn paid() -> bool {
@@ -80,7 +85,7 @@ fn switches() -> [bool; 3] {
 
 impl Save {
     pub fn new() -> Save {
-        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default() }
+        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default() }
     }
     /// Saves Create's choices and pays the starter gift if it never has been. True when it paid.
     pub fn meet(&mut self, me: copy::Bumbleina) -> bool {
@@ -101,18 +106,23 @@ impl Save {
         if let Some(s) = self.focus.as_mut() {
             self.rewards.reveal(s, &mut self.bank);
         }
+        self.today.new_stretch();
         self.focus = Some(focus::Session::start(now, p));
     }
-    /// Call every frame: pays the session's one-time bonuses once it's past its focus (`bonus::Rewards::settle`),
-    /// and its focused minutes as XP. `local_offset` is the local UTC offset in seconds. True when the save changed.
+    /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
+    /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, .. } = self;
+        let Save { bank, focus, rewards, garden, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
         }
-        let minutes = s.paid_min;
-        xp::grant_xp(self, minutes * xp::XP_PER_MINUTE);
+        // paid minutes, so wandered and away minutes (#136) bloom nothing and earn no XP
+        let min = s.paid_min;
+        if min > 0 {
+            garden.bloom(min >= bloom::LONG_MIN, || rewards.next());
+        }
+        xp::grant_xp(self, min * xp::XP_PER_MINUTE);
         true
     }
     pub fn to_json(&self) -> String {

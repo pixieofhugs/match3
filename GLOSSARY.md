@@ -47,7 +47,7 @@ _Avoid_: Pomodoro (fine in UI copy), timer
 An app the player has marked as not focus; minutes with one in front don't pay moves.
 
 **Wandered minutes**:
-Minutes of a focus session spent in a distraction app.
+Minutes of a focus session spent in a distraction app, or in the game on any screen but the spell circle.
 
 **XP**:
 Points for real-life effort: one per focused minute (later, daily questions too). XP raises the **player level**, and each level unlocks one thing (a pot, seeds, a mana colour).

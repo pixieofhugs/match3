@@ -165,6 +165,13 @@ mod tests {
         f.recalc(end + 600, &mut s.bank, &[]);
         assert!(s.settle(end + 600, 0));
         assert_eq!(s.progress.xp, 32);
+        // a session spent wandering (#136) earns nothing
+        let start = end + 3600;
+        s.begin(start, DEFAULT_PRESET);
+        let stop = start + 25 * 60;
+        s.focus.as_mut().unwrap().recalc(stop, &mut s.bank, &[(start * 1000, stop * 1000)]);
+        assert!(s.settle(stop, 0));
+        assert_eq!(s.progress.xp, 32);
     }
 
     #[test]
