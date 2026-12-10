@@ -964,7 +964,7 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
 
     if paused {
         // below the pot labels, so buds cannot cover it; the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
-        let note = k.r(46.0, 516.0, 298.0, 19.0);
+        let note = k.r(46.0, 516.0, 252.0, 19.0);
         rrect_fill(note, 9.5 * m, |_| hex(0x1e1448)); // the secondary pill: dark fill, silver stroke
         outline(&rrect_points(note, 9.5 * m), 1.5 * m, SV);
         let (a, b, gap, size) = ("saving is paused", "your progress won't keep", 22.0 * m, 11.0 * m);
