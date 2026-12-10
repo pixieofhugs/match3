@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Board with HUD</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="vanity.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&amp;family=Fredoka:wght@500;600&amp;family=Pacifico&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.cell{aspect-ratio:1;border-radius:8px;background:rgba(20,12,48,.75);border:1px solid rgba(232,227,255,.12);display:flex;align-items:center;justify-content:center}
+.bar{flex-grow:1;height:8px;border-radius:4px;background:rgba(20,12,48,.9);border:1px solid rgba(232,227,255,.4);overflow:hidden}
+.slot{position:relative;width:56px;height:56px;border-radius:50%;border:1.5px solid #e8e3ff;background:radial-gradient(circle at 40% 35%,#3c2880,#1a1040 75%);box-shadow:0 0 0 3px #160d33,0 0 0 4px rgba(232,227,255,.4);display:flex;align-items:center;justify-content:center;font-family:inherit}
+.cnt{position:absolute;bottom:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:#f2d36b;color:#2a1a5a;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
+</style>
+</helmet>
+<div class="ph" style="padding: 16px 14px 18px; gap: 12px">
+  <div class="sv" style="display: flex; align-items: center; gap: 10px; height: 84px; padding: 0 10px; border-radius: 20px">
+    <svg class="sp" style="left: -10px; top: -10px" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <a class="btn icon" href="Pause.dc.html" aria-label="Pause"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></a>
+    <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; align-items: center; gap: 6px"><svg width="22" height="22" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 4px #f07fae)" aria-hidden="true"><path d="M12 3a9 9 0 110 18 9 9 0 010-18z" fill="#f07fae" fill-opacity=".3" stroke="#f07fae" stroke-width="2"/></svg><div class="bar"><div style="width: 58%; height: 100%; background: #f07fae; box-shadow: 0 0 6px #f07fae"></div></div><span style="font-size: 13px">7/12</span></div>
+      <div style="display: flex; align-items: center; gap: 6px"><svg width="22" height="22" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 4px #7ec0f0)" aria-hidden="true"><path d="M12 1l10 11-10 11L2 12z" fill="#7ec0f0" fill-opacity=".3" stroke="#7ec0f0" stroke-width="2" stroke-linejoin="round"/></svg><div class="bar"><div style="width: 25%; height: 100%; background: #7ec0f0; box-shadow: 0 0 6px #7ec0f0"></div></div><span style="font-size: 13px">3/12</span></div>
+    </div>
+    <div class="locket" style="width: 62px; height: 62px; flex-direction: column; box-shadow: 0 0 0 3px #160d33, 0 0 0 4.5px rgba(232,227,255,.6), 0 0 14px rgba(190,170,255,.6)"><span style="font-size: 10px; line-height: 1">moves</span><span class="deco" style="font-size: 22px; line-height: 1">14</span></div>
+  </div>
+  <div style="display: flex; justify-content: space-between; align-items: center; padding: 0 4px; height: 22px">
+    <span class="deco" style="font-size: 14px">Level 13</span>
+    <span class="lbl" style="display: flex; align-items: center; gap: 4px"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" fill="#f2d36b"/></svg>bank 136</span>
+  </div>
+  <div class="sv" style="padding: 10px; border-radius: 18px; margin: 4px 4px 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px">
+    <svg class="sp" style="left: -17px; top: -17px" width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <svg class="sp" style="right: -17px; top: -17px; animation-delay: .7s" width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <svg class="sp" style="left: -17px; bottom: -17px; animation-delay: 1.4s" width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <svg class="sp" style="right: -17px; bottom: -17px; animation-delay: 2s" width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <sc-for list="{{ cells }}" as="c" hint-placeholder-count="49">
+      <div class="cell"><svg width="32" height="32" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 4px {{ c.c }})" aria-hidden="true"><path d="{{ c.d }}" fill="{{ c.c }}" fill-opacity=".22" stroke="{{ c.c }}" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 9C12.3 11.2 12.8 11.7 15 12C12.8 12.3 12.3 12.8 12 15C11.7 12.8 11.2 12.3 9 12C11.2 11.7 11.7 11.2 12 9Z" fill="#fff"/></svg></div>
+    </sc-for>
+  </div>
+  <div class="script" style="text-align: center; font-size: 30px; color: #ffd0e3; text-shadow: 0 0 12px #f07fae; height: 48px">lovely!</div>
+  <div style="flex-grow: 1"></div>
+  <div class="sv" style="border-radius: 22px; padding: 22px 0 14px; display: flex; justify-content: center; gap: 16px">
+    <span class="ribbon" style="position: absolute; top: -14px; left: 50%; margin-left: -60px; width: 120px; height: 28px; font-size: 13px">Satchel</span>
+    <button class="slot" aria-label="Magic item, 2 left"><svg width="26" height="26" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 5px #f2d36b)" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff6c8"/></svg><span class="cnt">2</span></button>
+    <button class="slot" aria-label="Empty slot"></button>
+    <button class="slot" aria-label="Empty slot"></button>
+    <button class="slot" aria-label="Empty slot"></button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const G = [['#f07fae','M12 3a9 9 0 110 18 9 9 0 010-18z'],['#f0a050','M4 4h16v16H4z'],['#f2d36b','M12 3l10 18H2z'],['#6fcf97','M12 2l9 5v10l-9 5-9-5V7z'],['#7ec0f0','M12 1l10 11-10 11L2 12z'],['#b58cf0','M12 2l10 7-4 12H6L2 9z']];
+  const cells = [];
+  for (let i = 0; i < 49; i++) { const [c, d] = G[(i * 7 + (i >> 2) * 3) % 6]; cells.push({ c, d }); }
+  return { cells };
+}
+}
+</script>
+</body>
+</html>
