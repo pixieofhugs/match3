@@ -90,6 +90,11 @@ pub fn unlocked(level: u32) -> &'static [Unlock] {
     &UNLOCKS[..(level.saturating_sub(1) as usize).min(UNLOCKS.len())]
 }
 
+/// What reaching level `level + 1` unlocks, if the table has a row for it.
+pub fn next_unlock(level: u32) -> Option<Unlock> {
+    unlocked(level + 1).get(unlocked(level).len()).copied()
+}
+
 /// Whether `cat` shows at `level`: unlocked, or the garden already holds one as a seed, in a pot or in the
 /// herbarium (old saves start at level 1), so nothing the player owns hides behind a lock.
 pub fn category_open(cat: Category, level: u32, g: &Garden) -> bool {
@@ -133,6 +138,16 @@ mod tests {
     use super::*;
     use crate::focus::{Session, DEFAULT_PRESET};
     use crate::garden::GREEN;
+
+    #[test]
+    fn next_unlock_is_what_the_next_level_adds() {
+        for l in 1..=UNLOCKS.len() as u32 + 2 {
+            let added: Vec<_> = unlocked(l + 1).iter().filter(|u| !unlocked(l).contains(u)).copied().collect();
+            assert_eq!(next_unlock(l).into_iter().collect::<Vec<_>>(), added, "level {l}");
+        }
+        assert_eq!(next_unlock(1), Some(Unlock::Colour(PURPLE)));
+        assert_eq!(next_unlock(UNLOCKS.len() as u32 + 1), None);
+    }
 
     #[test]
     fn the_curve_starts_at_level_one() {
