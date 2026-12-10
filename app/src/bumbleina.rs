@@ -202,7 +202,7 @@ impl Rig {
                 ..Default::default()
             });
         };
-        put(body, Vec2::ZERO);
+        put(body, body_offset(wave));
         let waving = self.arms[o].is_some() && (0.0..WAVE).contains(&wave);
         if let Some(arm) = &self.arms[o] {
             let p = pose(wave);
@@ -257,6 +257,11 @@ struct Pose {
     /// The hand's turn on the forearm, and whether it shows its tilted drawing.
     hand: f32,
     tilt: bool,
+}
+
+/// Body offset `s` seconds into a wave. Always zero: only the arm moves (acceptance check 4).
+fn body_offset(_s: f32) -> Vec2 {
+    Vec2::ZERO
 }
 
 fn pose(s: f32) -> Pose {
@@ -384,6 +389,11 @@ mod tests {
     /// Every frame of a wave at 60 fps, and a little either side.
     fn frames() -> impl Iterator<Item = f32> {
         (-6..=126).map(|f| f as f32 / 60.0)
+    }
+
+    #[test]
+    fn body_stays_still_every_frame() {
+        assert!(frames().all(|s| body_offset(s) == Vec2::ZERO));
     }
 
     #[test]
