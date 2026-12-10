@@ -50,6 +50,8 @@ struct Play {
     shown_fill: Vec<f32>,
     totals: Vec<f32>,
     pulse: Vec<f32>,
+    /// Seconds the level-end screen has been showing.
+    end_t: f32,
 }
 impl Play {
     fn new(level: &Level, seed: u64) -> Play {
@@ -72,6 +74,7 @@ impl Play {
             filled: vec![0.0; g],
             shown_fill: vec![0.0; g],
             pulse: vec![0.0; g],
+            end_t: 0.0,
         }
     }
 }
@@ -401,6 +404,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
 }
 
 const LAVENDER: Color = hex(0xc9b8ff);
+use std::f32::consts::TAU;
 const GOLD: Color = hex(0xffd85c);
 
 fn draw_hud(pl: &mut Play, level_no: usize, u: f32, jw: &Jewels, b: &Board) {
@@ -410,7 +414,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, u: f32, jw: &Jewels, b: &Board) {
     let panel = Rect::new(x0 + 14.0 * u, 14.0 * u, 512.0 * u, 142.0 * u);
     draw_rectangle(panel.x, panel.y, panel.w, panel.h, Color::new(0.1, 0.05, 0.22, 0.85));
     jw.glow(panel.center(), panel.w * 0.45, Color::new(0.55, 0.35, 0.9, 0.18));
-    jw.frame(panel, LAVENDER, now, 42.0 * u, 1);
+    jewel::silver_frame(panel, now, 1, 42.0 * u);
 
     // level: a pink moon-medallion
     let lv = vec2(x0 + 76.0 * u, 85.0 * u);
@@ -440,15 +444,15 @@ fn draw_hud(pl: &mut Play, level_no: usize, u: f32, jw: &Jewels, b: &Board) {
             draw_rectangle(x + rr + inset, r.y + inset, (w - 2.0 * (rr + inset)).max(0.0), h - 2.0 * inset, cc);
             draw_circle(x + (w - rr - inset).max(rr + inset), r.center().y, rr, cc);
         };
-        capsule(r.x, r.w, 0.0, LAVENDER);
-        capsule(r.x, r.w, 2.0 * u, Color::new(0.08, 0.04, 0.17, 1.0));
+        let glass = Color::new(0.07, 0.03, 0.15, 1.0);
+        capsule(r.x, r.w, 0.0, glass);
         let f = (pl.shown_fill[k] / pl.totals[k].max(1.0)).min(1.0);
         let fw = h + (r.w - h) * f;
         if f > 0.0 {
-            capsule(r.x, fw, 4.0 * u, col);
+            capsule(r.x, fw, 3.0 * u, col);
             let mut hi = LIGHT_OF[c as usize];
-            hi.a = 0.55;
-            draw_rectangle(r.x + h * 0.6, r.y + 6.0 * u, (fw - h * 1.2).max(0.0), 3.0 * u, hi);
+            hi.a = 0.6;
+            draw_rectangle(r.x + h * 0.6, r.y + 5.0 * u, (fw - h * 1.2).max(0.0), 3.0 * u, hi);
             // little stars drifting in the liquid
             for s in 0..5 {
                 let ph = (now * (0.07 + s as f32 * 0.013) + s as f32 * 0.37).fract();
@@ -462,13 +466,32 @@ fn draw_hud(pl: &mut Play, level_no: usize, u: f32, jw: &Jewels, b: &Board) {
             g.a = 0.8 * pl.pulse[k];
             jw.glow(vec2(r.x + fw - h * 0.5, r.center().y), h * (1.0 + pl.pulse[k]), g);
         }
+        // silver: quarter ticks with pearl studs, the bevelled rim, a pearl-and-curl finial
+        for q in 1..4 {
+            let x = r.x + h * 0.5 + (r.w - h) * q as f32 / 4.0;
+            jewel::silver_line(vec2(x, r.y + 2.0 * u), vec2(x, r.bottom() - 2.0 * u), 1.4 * u);
+            jewel::pearl(vec2(x, r.y), 2.6 * u);
+        }
+        let rr = h / 2.0;
+        let rim: Vec<Vec2> = (0..=12)
+            .map(|i| vec2(r.right() - rr, r.center().y) + Vec2::from_angle(-TAU / 4.0 + i as f32 * TAU / 24.0) * rr)
+            .chain((0..=12).map(|i| vec2(r.x + rr, r.center().y) + Vec2::from_angle(TAU / 4.0 + i as f32 * TAU / 24.0) * rr))
+            .collect();
+        jewel::silver_path(&rim, 3.0 * u, true);
+        jewel::curl(vec2(r.right() + 4.0 * u, r.y + 3.0 * u), h * 0.3, 1.0, 1.8 * u);
+        jewel::curl(vec2(r.right() + 4.0 * u, r.bottom() - 3.0 * u), h * 0.3, -1.0, 1.8 * u);
+        jewel::pearl(vec2(r.right() + 2.0 * u, r.center().y), 4.5 * u);
         let label = if f >= 1.0 { "full!".to_string() } else { format!("{} / {}", pl.shown_fill[k].round() as u32, pl.totals[k] as u32) };
         text_s(&label, r.x + r.w * 0.62, r.y + h * 0.74, h * 0.72, INK);
-        // the goal's sigil sits in a socket at the vial's end
+        // the goal's sigil in a pearl-ringed silver socket at the bar's start
         let sock = vec2(r.x - 2.0 * u, r.center().y);
-        draw_circle(sock.x, sock.y, h * 0.78, Color::new(0.08, 0.04, 0.17, 1.0));
-        draw_circle_lines(sock.x, sock.y, h * 0.78, 2.0 * u, LAVENDER);
+        let sr = h * 0.82;
+        draw_circle(sock.x, sock.y, sr, glass);
         jw.draw(c, sock, h * 0.55, now, 9000 + k as u32, Pose::default());
+        jewel::silver_ring(sock, sr, 2.6 * u);
+        for p in 0..8 {
+            jewel::pearl(sock + Vec2::from_angle(p as f32 * TAU / 8.0) * sr, 2.4 * u);
+        }
     }
 
     // a constellation border round the board
@@ -479,7 +502,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, u: f32, jw: &Jewels, b: &Board) {
     // the satchel: slots for magic items (not built yet, so they sit empty)
     let tray = Rect::new(x0 + 80.0 * u, screen_height() - 100.0 * u, 380.0 * u, 76.0 * u);
     draw_rectangle(tray.x, tray.y, tray.w, tray.h, Color::new(0.1, 0.05, 0.22, 0.85));
-    jw.frame(tray, LAVENDER, now, 38.0 * u, 5);
+    jewel::silver_frame(tray, now, 5, 38.0 * u);
     text_s("satchel", tray.center().x, tray.y - 8.0 * u, 16.0 * u, Color::new(0.85, 0.8, 1.0, 0.85));
     for k in 0..4 {
         let at = vec2(tray.x + tray.w * (k as f32 + 0.5) / 4.0, tray.center().y);
@@ -493,6 +516,63 @@ fn draw_hud(pl: &mut Play, level_no: usize, u: f32, jw: &Jewels, b: &Board) {
         *life -= get_frame_time() * 1.2;
         if *life <= 0.0 {
             pl.praise = None;
+        }
+    }
+}
+
+/// The level-end screen. Won: a burst of rainbow light, the wishing star in a pearl medallion,
+/// a silver card that pops in with a bounce, and stardust falling. Lost: the same card, quieter.
+fn draw_end(t: f32, won: bool, u: f32, jw: &Jewels) {
+    let (w, h) = (screen_width(), screen_height());
+    let now = get_time() as f32;
+    let fade = (t / 0.35).min(1.0);
+    draw_rectangle(0.0, 0.0, w, h, Color::new(0.06, 0.02, 0.15, 0.78 * fade));
+    let c = vec2(w / 2.0, h * 0.4);
+    // pops in: wind up small, overshoot, settle
+    let pop = keys(t / 0.6, &[(0.0, 0.0), (0.55, 1.12), (0.78, 0.96), (1.0, 1.0)]);
+    if won {
+        for i in 0..12 {
+            let ang = now * 0.25 + i as f32 * TAU / 12.0;
+            let mut col = GEMS[i % 6];
+            col.a = 0.22 * fade;
+            let len = 300.0 * u * pop;
+            let tip = c + Vec2::from_angle(ang) * len;
+            let side = Vec2::from_angle(ang + TAU / 4.0) * 26.0 * u * pop;
+            draw_triangle(c, tip + side, tip - side, col);
+        }
+        jw.glow(c, 220.0 * u * pop, Color::new(1.0, 0.7, 0.9, 0.35 * fade));
+    }
+    // the card
+    let card = Rect::new(w / 2.0 - 200.0 * u * pop, c.y + 40.0 * u, 400.0 * u * pop, 170.0 * u * pop);
+    if pop > 0.05 {
+        draw_rectangle(card.x, card.y, card.w, card.h, Color::new(0.11, 0.05, 0.24, 0.95));
+        jw.glow(card.center(), card.w * 0.45, Color::new(0.6, 0.35, 0.9, 0.2));
+        jewel::silver_frame(card, now, 7, 40.0 * u * pop);
+    }
+    let medal_c = if won { PINK } else { LAVENDER };
+    jw.medallion(c, 70.0 * u * pop, medal_c, now, 8, if won { 0.6 } else { 0.0 });
+    if won {
+        jw.power(Power::Star, 0, c, 34.0 * u, now, 1, Pose { scale: pop, ..Default::default() });
+    } else {
+        // a sleepy moon: same crescent sigil as the rose piece, dimmed
+        jw.draw(0, c, 40.0 * u, now, 3, Pose { scale: pop, alpha: 0.85, ..Default::default() });
+    }
+    let (title, hint) = if won { ("all done!", "tap for the next level") } else { ("out of moves", "tap to try again") };
+    let ta = ((t - 0.3) / 0.3).clamp(0.0, 1.0);
+    jw.glow(vec2(c.x, card.y + 72.0 * u), 150.0 * u, Color::new(1.0, 0.5, 0.8, 0.3 * ta));
+    text_s(title, c.x, card.y + 88.0 * u, 54.0 * u, Color::new(1.0, 0.86, 0.95, ta));
+    let ha = ((t - 0.8) / 0.4).clamp(0.0, 1.0) * (0.65 + 0.35 * (now * 3.0).sin());
+    text_s(hint, c.x, card.y + 135.0 * u, 24.0 * u, Color::new(0.92, 0.9, 1.0, ha));
+    if won {
+        // stardust falling, each mote on its own speed and sway
+        for i in 0..48u32 {
+            let speed = 50.0 + jewel::hash(i, 1) * 90.0;
+            let y = ((jewel::hash(i, 2) * h + (t * speed * u)) % (h + 40.0)) - 20.0;
+            let x = jewel::hash(i, 3) * w + (now * (0.6 + jewel::hash(i, 4)) + i as f32).sin() * 18.0 * u;
+            let mut col = GEMS[i as usize % 6];
+            col.a = 0.6 * fade;
+            jw.glow(vec2(x, y), 9.0 * u, col);
+            jewel::sparkle(vec2(x, y), (3.0 + 4.0 * jewel::hash(i, 5)) * u, now * 90.0 + i as f32 * 20.0, Color::new(1.0, 1.0, 1.0, 0.9 * fade));
         }
     }
 }
@@ -609,6 +689,12 @@ async fn main() {
     let mut seed = (miniquad::date::now() * 1000.0) as u64;
     let (mut idx, mut mode, mut rate) = (0, Mode::Play, None);
     let mut pl = Play::new(&levels[0], seed);
+    // desktop testing: SIGILS_END=win|lose opens on the level-end screen
+    match std::env::var("SIGILS_END").as_deref() {
+        Ok("win") => pl.game.goals.iter_mut().for_each(|g| g.1 = 0),
+        Ok("lose") => pl.game.moves_left = 0,
+        _ => {}
+    }
     let jw = Jewels::new();
     let font = load_ttf_font_from_bytes(include_bytes!("../fonts/Fredoka.ttf")).expect("bundled font");
     FONT.with(|f| *f.borrow_mut() = Some(font));
@@ -641,6 +727,15 @@ async fn main() {
             }
             pl.shown = pl.game.cells.clone();
         }
+        if cfg!(not(target_os = "android")) && pl.queue.is_empty() {
+            // desktop test keys: W wins the level, L loses it
+            if is_key_pressed(KeyCode::W) {
+                pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
+            }
+            if is_key_pressed(KeyCode::L) {
+                pl.game.moves_left = 0;
+            }
+        }
         let h = pl.game.h;
         let b = Board::fit(pl.game.w, h, 180.0 * u, 125.0 * u);
         step_play(&mut pl, &b, h, u);
@@ -648,11 +743,10 @@ async fn main() {
         draw_hud(&mut pl, idx + 1, u, &jw, &b);
         jewel::draw_dust(&pl.dust, u);
         if pl.queue.is_empty() && pl.dust.is_empty() && pl.game.over() {
-            draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.1, 0.05, 0.2, 0.75));
-            let (title, hint) = if pl.game.won() { ("all done!", "tap for the next level") } else { ("out of moves", "tap to try again") };
-            text_c(title, screen_width() / 2.0, screen_height() * 0.45, 64.0 * u, PINK);
-            text_c(hint, screen_width() / 2.0, screen_height() * 0.45 + 50.0 * u, 28.0 * u, INK);
-            if is_mouse_button_pressed(MouseButton::Left) {
+            pl.end_t += get_frame_time();
+            draw_end(pl.end_t, pl.game.won(), u, &jw);
+            // ignore taps for a moment so the last swipe can't skip the celebration
+            if pl.end_t > 0.7 && is_mouse_button_pressed(MouseButton::Left) {
                 if pl.game.won() {
                     idx = (idx + 1) % levels.len();
                 }

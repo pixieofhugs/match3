@@ -43,7 +43,7 @@ This is plain text, on purpose: it diffs cleanly in git and needs no extra libra
 Run it with `cargo run --release --example winrate -- levels/*.txt`.
 
 ## Running it
-- Desktop: `cargo run -p starshinesigils` (or `./play.sh`). Press **P** to sprinkle one of each power piece onto the board (testing). Press **E** to toggle the editor: click cells to make holes, and use the buttons for size, moves, colors and goals. **save** writes `levels/NNNN.txt`; **play** tests the level. The bot win rate shows at the top.
+- Desktop: `cargo run -p starshinesigils` (or `./play.sh`). Test keys: **P** sprinkles one of each power piece, **W** wins the level, **L** loses it. Press **E** to toggle the editor: click cells to make holes, and use the buttons for size, moves, colors and goals. **save** writes `levels/NNNN.txt`; **play** tests the level. The bot win rate shows at the top.
 - Phone: `./build-apk.sh` builds the APK and runs `adb install`. The levels are packed into the APK as assets, loaded `0001.txt`, `0002.txt`, … until one is missing (so don't skip numbers).
 
 ## Android build (why `build-apk.sh` looks odd)
