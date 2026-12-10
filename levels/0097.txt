@@ -1,0 +1,18 @@
+// 97: hard: a tower at the heart of the diamond
+moves 32
+colors 5
+hard
+goal towers
+goal seeds 3
+goal ribbons
+goal blue 16
+grid
+###.*.###
+##.*.*.##
+#.......#
+.........
+...TT....
+...TT....
+#.&&&&&.#
+##.....##
+###...###

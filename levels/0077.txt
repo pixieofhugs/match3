@@ -1,0 +1,17 @@
+// 77: hard: towers walled in by storm clouds
+moves 32
+colors 5
+hard
+goal towers
+goal clouds
+goal orange 14
+grid
+.........
+.TT...TT.
+.TT...TT.
+.33...33.
+.........
+222222222
+.........
+.........
+.........

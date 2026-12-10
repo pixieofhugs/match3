@@ -1,0 +1,13 @@
+// 94: relief: one tower, 4 colours · easy
+moves 24
+colors 4
+goal towers
+goal yellow 10
+grid
+##...##
+##...##
+.......
+...TT..
+...TT..
+##...##
+##...##
