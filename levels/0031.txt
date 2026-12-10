@@ -1,5 +1,5 @@
 // 31: practice: three seeds · easy
-moves 24
+moves 30
 colors 5
 goal seeds 3
 goal green 12

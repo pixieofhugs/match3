@@ -32,7 +32,7 @@ pub struct Level {
     /// (name from `BLOCKER_GOALS`, count for `seeds`, 0 for the rest)
     pub blocker_goals: Vec<(&'static str, u32)>,
     /// Per cell: '.' or a blocker character. Holes live in `cells`.
-    /// `core` plays clouds and frost; other blockers act as plain cells and their goals are ignored.
+    /// `core` plays clouds, frost and star seeds; other blockers act as plain cells and their goals are ignored.
     pub tiles: Vec<char>,
     /// Per cell frost layers (0-2); empty when the level has none.
     pub frost: Vec<u8>,

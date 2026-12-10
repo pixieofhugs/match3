@@ -1,5 +1,5 @@
 // 83: seeds down a crescent moon · medium
-moves 28
+moves 35
 colors 5
 goal seeds 3
 goal clouds

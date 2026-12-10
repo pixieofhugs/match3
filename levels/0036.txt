@@ -1,5 +1,5 @@
 // 36: hard: long drops through a frosted diamond, storm clouds at its sides
-moves 20
+moves 27
 colors 5
 hard
 goal seeds 4

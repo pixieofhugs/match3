@@ -1,5 +1,5 @@
 // 47: seeds past deep frost · medium
-moves 35
+moves 39
 colors 5
 goal seeds 3
 goal frost

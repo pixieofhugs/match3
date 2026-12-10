@@ -1,5 +1,5 @@
 // 60: hard: chapter end, stones and storm clouds on the seed path
-moves 30
+moves 22
 colors 5
 hard
 goal stones

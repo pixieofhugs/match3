@@ -1,8 +1,12 @@
-//! Gloom clouds (grid `1` `2` `3`) and frost (the `frost` grid). Rules: design/levels.md § The elements.
+//! Gloom clouds (grid `1` `2` `3`), frost (the `frost` grid) and star seeds (grid `*`).
+//! Rules: design/levels.md § The elements.
 use crate::{Cell, Game, Level};
 
 /// Blocker goals core plays; the rest are skipped until they're built.
-pub const PLAYED: [&str; 2] = ["clouds", "frost"];
+pub const PLAYED: [&str; 3] = ["clouds", "frost", "seeds"];
+
+/// Star seeds on the board at once.
+const LIVE_SEEDS: usize = 2;
 
 /// (cell, layers left) per blocker hit.
 type Hits = Vec<(usize, u8)>;
@@ -16,13 +20,51 @@ impl Game {
         }
         self.frost = if level.frost.is_empty() { vec![0; self.cells.len()] } else { level.frost.clone() };
         self.blocker_goals = level.blocker_goals.iter().map(|g| g.0).filter(|g| PLAYED.contains(g)).collect();
+        self.seed_goal = level.blocker_goals.iter().find(|g| g.0 == "seeds").map_or(0, |g| g.1);
+        // grid seeds past the cap (or the goal) stay plain cells; the rest drop in later
+        let cap = LIVE_SEEDS.min(self.seed_goal as usize);
+        for i in (0..self.cells.len()).filter(|&i| level.tiles[i] == '*').take(cap) {
+            self.cells[i] = Cell::Seed;
+            self.seeds_dropped += 1;
+        }
     }
 
-    /// Cloud and frost layers still to clear for the level's blocker goals.
+    /// Star seeds sitting on the lowest open cell of their column.
+    pub(crate) fn bottom_seeds(&self) -> Vec<usize> {
+        (0..self.w)
+            .filter_map(|x| (0..self.h).rev().map(|y| y * self.w + x).find(|&i| !self.cells[i].is_fixed()))
+            .filter(|&i| self.cells[i] == Cell::Seed)
+            .collect()
+    }
+
+    /// Take the bottom seeds off the board (gravity refills their cells) and count them.
+    pub(crate) fn collect_seeds(&mut self) -> Vec<usize> {
+        let seeds = self.bottom_seeds();
+        for &i in &seeds {
+            self.cells[i] = Cell::Empty;
+        }
+        self.seeds_collected += seeds.len() as u32;
+        seeds
+    }
+
+    /// Turn freshly spawned `tops` (one per column) into seeds while fewer than the cap are live
+    /// and the goal hasn't spawned them all.
+    pub(crate) fn drop_seeds(&mut self, mut tops: Vec<usize>) {
+        let mut live = self.cells.iter().filter(|&&c| c == Cell::Seed).count();
+        while live < LIVE_SEEDS && self.seeds_dropped < self.seed_goal && !tops.is_empty() {
+            let i = tops.swap_remove(self.rng.below(tops.len() as u32) as usize);
+            self.cells[i] = Cell::Seed;
+            self.seeds_dropped += 1;
+            live += 1;
+        }
+    }
+
+    /// Cloud and frost layers and star seeds still to clear for the level's blocker goals.
     pub fn blockers_left(&self) -> u32 {
         let layers = |g: &str| -> u32 {
             match g {
                 "clouds" => self.cells.iter().map(|c| if let Cell::Cloud(n) = c { *n as u32 } else { 0 }).sum(),
+                "seeds" => self.seed_goal.saturating_sub(self.seeds_collected),
                 _ => self.frost.iter().map(|&f| f as u32).sum(),
             }
         };
@@ -129,5 +171,69 @@ mod tests {
         g.match_wave(&[]).unwrap();
         assert_eq!(g.blockers_left(), 0);
         assert!(g.won());
+    }
+
+    const S: Cell = Cell::Seed;
+
+    #[test]
+    fn a_seed_is_collected_on_reaching_the_bottom() {
+        // R R R along the bottom row under a seed: it falls to (3,6), then the next wave collects it
+        let mut g = board(&format!("goal seeds 1
+grid
+{}", ROWS.repeat(7)), &[(38, S), (44, R), (45, R), (46, R)]);
+        g.seeds_dropped = 1; // the hand-placed one, so no more drop in
+        assert_eq!(g.blockers_left(), 1);
+        let s = g.match_wave(&[]).unwrap();
+        assert!(s.falls.contains(&(38, 45)) && s.seeds.is_empty());
+        let s = g.match_wave(&[]).unwrap();
+        assert_eq!((s.seeds, g.seeds_collected, g.blockers_left()), (vec![45], 1, 0));
+        assert!(g.cells.iter().all(|&c| c != S));
+    }
+
+    #[test]
+    fn seeds_are_never_blasted() {
+        // a Row clearer matched on row 3 sweeps past the seed at (6,3)
+        let mut g = board(&format!("goal seeds 1
+grid
+{}", ROWS.repeat(7)), &[(21, Cell::Special(0, Power::Row)), (22, R), (23, R), (27, S)]);
+        let s = g.match_wave(&[]).unwrap();
+        assert!(!s.cleared.contains(&27) && s.after[27] == S);
+    }
+
+    #[test]
+    fn at_most_two_seeds_drop_in_until_the_goal_has_spawned() {
+        let mut g = board(&format!("goal seeds 3
+grid
+{}", ROWS.repeat(7)), &[]);
+        let live = |g: &Game| g.cells.iter().filter(|&&c| c == S).count();
+        g.drop_seeds((0..7).collect());
+        assert_eq!((live(&g), g.seeds_dropped), (2, 2)); // capped at 2 live
+        g.cells.iter_mut().filter(|c| **c == S).for_each(|c| *c = R);
+        g.drop_seeds((0..7).collect());
+        assert_eq!((live(&g), g.seeds_dropped), (1, 3)); // the goal's last one
+        g.cells.iter_mut().filter(|c| **c == S).for_each(|c| *c = R);
+        g.drop_seeds((0..7).collect());
+        assert_eq!(live(&g), 0); // all 3 have spawned
+    }
+
+    #[test]
+    fn a_seed_level_plays_out_within_the_rules() {
+        let level = parse(&format!("moves 60
+colors 4
+goal seeds 5
+grid
+.*.*.*.
+{}", ROWS.repeat(6))).unwrap();
+        let mut g = Game::new(&level, 4);
+        assert_eq!(g.cells.iter().filter(|&&c| c == S).count(), 2); // the grid's third seed waits
+        while !g.over() {
+            let (a, b) = g.legal_moves()[0];
+            for s in g.swap(a, b).unwrap() {
+                assert!(s.after.iter().filter(|&&c| c == S).count() <= 2);
+            }
+            let live = g.cells.iter().filter(|&&c| c == S).count() as u32;
+            assert_eq!(live + g.seeds_collected, g.seeds_dropped);
+            assert!(g.seeds_dropped <= 5);
+        }
     }
 }
