@@ -1,6 +1,7 @@
 mod blockers;
 mod bumbleina;
 mod effects;
+mod icons;
 mod jewel;
 mod log;
 mod platform;
@@ -11,6 +12,7 @@ mod sfx;
 mod store;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL};
+use icons::Icon;
 use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
 use macroquad::audio;
 use macroquad::prelude::*;
@@ -768,8 +770,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
 
     // pause: the spec's round icon button; the level moves to the line under the panel
     let pz = vec2(panel.x + 52.0 * u, panel.center().y);
-    icon_btn(pz, 34.0 * u, m);
-    glyph(Glyph::Pause, pz, 26.0 * u, SV);
+    icons::sigil_icon(jw, Icon::Pause, pz, 76.0 * u);
     let pause = tapped(round_hit(pz, 40.0 * u));
     // the level/bank line gets its own row under the panel (#154)
     let base = row.center().y + 7.0 * u;
@@ -792,7 +793,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     let right = row.right();
     let tw = text_w(BODY, &label, 20.0 * u);
     text_in(BODY, &label, right - tw / 2.0, base, 20.0 * u, hex(0xc9c0ee));
-    jw.draw(2, vec2(right - tw - 14.0 * u, row.center().y), 11.0 * u, now, 4000, Pose::default());
+    icons::sigil_icon(jw, Icon::Moves, vec2(right - tw - 16.0 * u, row.center().y), 30.0 * u);
 
     // blocker goals counted on the level/bank row: star seeds brought down (collected seeds fly
     // here), ribbons untied, jars burst, stones broken, towers toppled, and brambles left (they
@@ -1031,15 +1032,13 @@ fn scrim(jw: &Jewels, k: &Mock) {
 
 #[derive(Clone, Copy)]
 enum Glyph {
-    Pause,
     Close,
     Back,
     Music,
     Sound,
     Buzz,
-    Lock,
 }
-/// The kit's line icons, drawn from their 24-unit SVG paths at `size` px.
+/// The kit's line icons, drawn from their 24-unit SVG paths at `size` px; the 13 sigil icons are in `icons`.
 fn glyph(g: Glyph, c: Vec2, size: f32, col: Color) {
     let k = size / 24.0;
     let p = |x: f32, y: f32| c + (vec2(x, y) - 12.0) * k;
@@ -1053,10 +1052,6 @@ fn glyph(g: Glyph, c: Vec2, size: f32, col: Color) {
         draw_circle(a.x, a.y, w * k / 2.0, col);
     };
     match g {
-        Glyph::Pause => {
-            path(&[(9.0, 5.0), (9.0, 19.0)], 3.0);
-            path(&[(15.0, 5.0), (15.0, 19.0)], 3.0);
-        }
         Glyph::Close => {
             path(&[(6.0, 6.0), (18.0, 18.0)], 2.6);
             path(&[(18.0, 6.0), (6.0, 18.0)], 2.6);
@@ -1077,13 +1072,6 @@ fn glyph(g: Glyph, c: Vec2, size: f32, col: Color) {
             path(&[(7.0, 3.0), (17.0, 3.0), (17.0, 21.0), (7.0, 21.0), (7.0, 3.0)], 2.0);
             path(&[(3.0, 9.0), (3.0, 15.0)], 2.0);
             path(&[(21.0, 9.0), (21.0, 15.0)], 2.0);
-        }
-        Glyph::Lock => {
-            path(&[(5.0, 11.0), (19.0, 11.0), (19.0, 21.0), (5.0, 21.0), (5.0, 11.0)], 2.0);
-            let arc: Vec<(f32, f32)> = (0..=8).map(|i| TAU / 2.0 + TAU / 2.0 * i as f32 / 8.0).map(|a| (12.0 + 4.0 * a.cos(), 7.0 + 4.0 * a.sin())).collect();
-            path(&[(8.0, 11.0), (8.0, 7.0)], 2.0);
-            path(&[(16.0, 11.0), (16.0, 7.0)], 2.0);
-            path(&arc, 2.0);
         }
     }
 }
@@ -1180,16 +1168,13 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     draw_circle_lines(lk.x, lk.y, 21.0 * m, 1.5 * m, WHITE);
     text_in(DECO, &player.to_string(), lk.x, lk.y + 7.0 * m, 18.0 * m, hex(0x2a1a5a));
     let mut x = k.p(80.0, 0.0).x;
-    for (gem, n) in [(2u8, bank.to_string()), (3, garden.seeds.len().to_string())] {
-        jw.draw(gem, vec2(x + 11.0 * m, lk.y), 10.0 * m, now, 4100 + gem as u32, Pose::default());
+    for (icon, n) in [(Icon::Moves, bank.to_string()), (Icon::Seeds, garden.seeds.len().to_string())] {
+        icons::sigil_icon(jw, icon, vec2(x + 11.0 * m, lk.y), 24.0 * m);
         text_a(BODY, &n, x + 28.0 * m, lk.y + 6.0 * m, 17.0 * m, SV, 0.0);
         x += 28.0 * m + text_w(BODY, &n, 17.0 * m) + 26.0 * m;
     }
     let gear = k.p(344.0, 45.0);
-    draw_circle(gear.x, gear.y, 17.0 * m, hex(0x1e1448));
-    draw_circle_lines(gear.x, gear.y, 17.0 * m, 1.6 * m, SV);
-    dotted(&circle_pts(gear, 13.5 * m, 48), 4.0 * m, 0.6 * m, fade(SV, 0.5));
-    jewel::sparkle(gear, 12.0 * m, 0.0, SV);
+    icons::sigil_icon(jw, Icon::Settings, gear, 40.0 * m);
     if tapped(round_hit(gear, 26.0 * m)) {
         ev = Some(Event::OpenSettings);
     }
@@ -1284,9 +1269,7 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     }
     let py = k.p(0.0, 552.0).y;
     let heart = k.p(31.0, 0.0).x;
-    draw_circle(heart - 4.5 * m, py - 2.0 * m, 5.5 * m, ROSE);
-    draw_circle(heart + 4.5 * m, py - 2.0 * m, 5.5 * m, ROSE);
-    draw_triangle(vec2(heart - 9.8 * m, py), vec2(heart + 9.8 * m, py), vec2(heart, py + 9.0 * m), ROSE);
+    icons::sigil_icon(jw, Icon::Energy, vec2(heart, py), 26.0 * m);
     for i in 0..10 {
         let x = k.p(57.5 + i as f32 * 25.6, 0.0).x;
         draw_circle(x, py, 7.5 * m, if (i as u32) < garden.energy { ROSE } else { hex(0x2c2160) });
@@ -1294,7 +1277,8 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     }
     let feed = k.r(306.0, 537.0, 62.0, 30.0);
     sv(feed, 15.0 * m, m);
-    text_in(BODY, "feed", feed.center().x, feed.center().y + 5.0 * m, 15.0 * m, SV);
+    icons::sigil_icon(jw, Icon::Feed, vec2(feed.x + 14.0 * m, feed.center().y), 26.0 * m);
+    text_in(BODY, "feed", feed.center().x + 12.0 * m, feed.center().y + 5.0 * m, 15.0 * m, SV);
     if tapped(grow(feed, 9.0 * m)) {
         ev = Some(Event::OpenFeed);
     }
@@ -1305,7 +1289,7 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     jewel::silver_line(wp(48.0, 62.0), wp(48.0, 140.0), 9.0 * m);
     jw.glow(wp(48.0, 42.0), 48.0 * m, Color::new(0.79, 0.72, 1.0, 0.5));
     jewel::sparkle(wp(48.0, 42.0), 40.0 * m, -10.0, hex(0xf4f1ff));
-    jw.draw(4, wp(48.0, 42.0), 10.0 * m, now, 4160, Pose::default());
+    icons::sigil_icon(jw, Icon::Focus, wp(48.0, 42.0), 28.0 * m);
     let focus = wp(48.0, 136.0);
     text_in(SCRIPT, "focus", focus.x + 1.5 * m, focus.y + 1.5 * m, 20.0 * m, FRAME);
     text_in(SCRIPT, "focus", focus.x, focus.y, 20.0 * m, SV);
@@ -1322,10 +1306,12 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     }
 
     // herbarium, journal, wardrobe (wardrobe stays disabled)
-    for (i, (gem, label, a)) in [(3u8, "herbarium", 1.0), (2, "journal", 1.0), (5, "wardrobe", 0.45)].into_iter().enumerate() {
+    for (i, (icon, label, a)) in [(Icon::Herbarium, "herbarium", 1.0), (Icon::Journal, "journal", 1.0), (Icon::Wardrobe, "wardrobe", 0.45)].into_iter().enumerate() {
         let c = k.p(74.0 + i as f32 * 121.0, 785.0);
-        icon_btn(c, 25.0 * m, m);
-        jw.draw(gem, c, 10.0 * m, now, 4170 + i as u32, Pose { alpha: a, ..Default::default() });
+        icons::sigil_icon(jw, icon, c, 62.0 * m);
+        if a < 1.0 {
+            draw_circle(c.x, c.y, 26.0 * m, Color::new(0.07, 0.04, 0.17, 0.55)); // wardrobe is "soon"
+        }
         text_in(BODY, label, c.x, c.y + 41.0 * m, 13.0 * m, fade(SV, a));
         if i < 2 && tapped(round_hit(c, 30.0 * m)) {
             ev = Some([Event::OpenHerbarium, Event::OpenJournal][i]);
@@ -1374,7 +1360,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, bank: u32, jw: &Jew
         let mut col = SV;
         if i == 1 {
             let nw = text_w(DECO, &s, 22.0 * m);
-            jw.draw(2, vec2(x - nw / 2.0 - 2.0 * m, y(332.0)), 7.0 * m, now, 4410, Pose::default());
+            icons::sigil_icon(jw, Icon::Moves, vec2(x - nw / 2.0 - 4.0 * m, y(332.0)), 22.0 * m);
             (x, col) = (x + 10.0 * m, hex(0xfff6c8));
         }
         text_in(DECO, &s, x, y(340.0), 22.0 * m, col);
@@ -1402,7 +1388,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, bank: u32, jw: &Jew
         }
         draw_circle(c.x, c.y, 27.0 * m, Color::new(0.08, 0.047, 0.19, 0.7));
         dotted(&circle_pts(c, 27.0 * m, 64), 4.0 * m, 0.75 * m, fade(SV, 0.6));
-        glyph(Glyph::Lock, c, 20.0 * m, LBL);
+        icons::sigil_icon(jw, Icon::Locked, c, 34.0 * m);
     }
     let play = k.r(40.0, 479.0, 310.0, 58.0);
     pill_button(play, "Play", true, m, now);
@@ -2238,6 +2224,7 @@ async fn main() {
     }
     // desktop testing: F in the gallery (or SIGILS_GALLERY=fx) flips to the break and use effects
     let mut fx_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("fx");
+    let icon_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("icons"); // the UI's sigil icons (#218)
     bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(me.outfit as usize); // desktop testing: open on the rig preview
     let font = |b: &[u8]| load_ttf_font_from_bytes(b).expect("bundled font");
     FONTS.with(|f| {
@@ -2344,7 +2331,9 @@ async fn main() {
             }
             Screen::Gallery => {
                 fx_page ^= is_key_pressed(KeyCode::F);
-                if fx_page {
+                if icon_page {
+                    icons::sheet(&jw, u);
+                } else if fx_page {
                     gallery_fx(&jw, u);
                 } else {
                     gallery(&jw, u);
