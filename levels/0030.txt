@@ -1,5 +1,5 @@
 // 30: intro: star seeds (bring them to the bottom) · easy
-moves 24
+moves 26
 colors 5
 goal seeds 2
 goal orange 10

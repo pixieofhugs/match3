@@ -31,8 +31,8 @@ enum Phase {
     /// cleared, power pieces going off, power pieces created
     Pop(Vec<usize>, Vec<(usize, Power)>, Vec<(usize, Cell)>),
     Fall(Step),
-    /// Cloud and frost hits from the wave that just popped: (cell, layers left).
-    Hit(Vec<(usize, u8)>, Vec<(usize, u8)>),
+    /// Cloud and frost hits from the wave that just popped: (cell, layers left); star seeds collected.
+    Hit(Vec<(usize, u8)>, Vec<(usize, u8)>, Vec<usize>),
 }
 impl Phase {
     fn secs(&self) -> f32 {
@@ -78,6 +78,8 @@ struct Play {
     /// Frost layers as shown, and the break effects playing: (effect, cell, start time).
     frost: Vec<u8>,
     fx: Vec<(effects::Fx, usize, f32)>,
+    /// Star seeds collected, as shown (each counts when its effect starts).
+    seeds: u32,
     /// Cascade waves popped since the last swap; each pops a tone higher.
     wave: usize,
     /// Hit-stop seconds left, and the board shake's size in px; both start when a blast goes off.
@@ -115,6 +117,7 @@ impl Play {
             credited: false,
             wait_lift: false,
             fx: Vec::new(),
+            seeds: 0,
             wave: 0,
             stop: 0.0,
             shake: 0.0,
@@ -144,7 +147,7 @@ fn hud_panel(sw: f32, u: f32) -> Rect {
 /// Goal vials, stacked between the pause button and the moves locket.
 fn gauge_rects(n: usize, u: f32) -> Vec<Rect> {
     let p = hud_panel(screen_width(), u);
-    let (x0, w, h, gap) = (p.x + 124.0 * u, 244.0 * u, 26.0 * u, 12.0 * u);
+    let (x0, w, h, gap) = (p.x + 124.0 * u, 244.0 * u, 26.0 * u, if n >= 3 { 10.0 } else { 12.0 } * u); // three vials' pearls would touch the dotted line
     let top = p.center().y - (n as f32 * h + (n as f32 - 1.0) * gap) / 2.0;
     (0..n).map(|k| Rect::new(x0, top + k as f32 * (h + gap), w, h)).collect()
 }
@@ -271,6 +274,7 @@ fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, now: f32, id: u32, pose:
             jw.power(k, g, p, r, now, id, pose);
             jw.draw(g, p, r, now, id, pose);
         }
+        Cell::Seed => jw.star_seed(p, r * 1.3, now, id),
         _ => {}
     }
 }
@@ -522,7 +526,12 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
                     pl.shown = s.after;
                 }
                 Phase::Bounce(..) => {}
-                Phase::Hit(clouds, frost) => {
+                Phase::Hit(clouds, frost, seeds) => {
+                    for i in seeds {
+                        pl.shown[i] = Cell::Empty;
+                        pl.seeds += 1;
+                        pl.fx.push((effects::Fx::Seed { to: Board::play(screen_width(), screen_height(), b.w, pl.game.h).row.center() }, i, now));
+                    }
                     for (i, left) in clouds {
                         pl.shown[i] = if left > 0 { Cell::Cloud(left) } else { Cell::Empty };
                         pl.fx.push((effects::Fx::Cloud { left }, i, now));
@@ -580,8 +589,10 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
             }
             pl.queue.push_back(Phase::Swap(i, j));
             for s in steps {
-                pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
-                pl.queue.push_back(Phase::Hit(s.clouds.clone(), s.frost.clone()));
+                if !s.cleared.is_empty() {
+                    pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
+                }
+                pl.queue.push_back(Phase::Hit(s.clouds.clone(), s.frost.clone(), s.seeds.clone()));
                 pl.queue.push_back(Phase::Fall(s));
             }
         }
@@ -633,6 +644,13 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     let tw = text_w(BODY, &label, 20.0 * u);
     text_in(BODY, &label, right - tw / 2.0, base, 20.0 * u, hex(0xc9c0ee));
     jw.draw(2, vec2(right - tw - 14.0 * u, row.center().y), 11.0 * u, now, 4000, Pose::default());
+
+    // star seeds brought down, centred on the level/bank row (collected seeds fly here)
+    if pl.game.seed_goal > 0 {
+        let at = row.center();
+        jw.star_seed(at - vec2(62.0 * u, 0.0), 14.0 * u, now, 4001);
+        text_in(BODY, &format!("seeds {} / {}", pl.seeds, pl.game.seed_goal), at.x + 10.0 * u, base, 20.0 * u, hex(0xc9c0ee));
+    }
 
     // goal vials: glass tubes that fill with stardust
     for (k, r) in gauge_rects(pl.totals.len(), u).iter().enumerate() {
@@ -1889,7 +1907,14 @@ async fn main() {
         (idx, pl) = (n - 1, Play::new(&levels[n - 1], n, seed));
     }
     let mut clock = screens::focus_run::Clock::new();
-    save.rewards.touch(clock.now); // seeds the roll, flags a return after 3+ days away
+    // desktop testing (with SIGILS_BANK): SIGILS_AWAY=1 makes this launch a return after 4 days; SIGILS_AWAY=seen skips its reunion, to shoot the cloud-bunny
+    if let Ok(v) = std::env::var("SIGILS_AWAY") {
+        save.meet(Default::default());
+        save.rewards.last_open = Some(clock.now - 4 * 86_400);
+        save.open(clock.now);
+        save.reunion.due = v != "seen";
+    }
+    save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
     clock.tick(&mut save, false, true);
     screens::focus_done::settle(&mut save, clock.now);
     store.write(&save); // pay what the clock says since the last run (touch always changes the save)
@@ -1917,7 +1942,7 @@ async fn main() {
         Ok("feed") => Screen::Feed,
         Ok("herbarium") => Screen::Herbarium,
         Ok("journal") => Screen::Journal,
-        // no game state reaches these three yet
+        // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
         Ok("reunion") => Screen::Reunion,
         Ok("create") => Screen::Create { editing: false },
         Ok("startergift") => Screen::StarterGift,
@@ -2126,9 +2151,10 @@ async fn main() {
                     let short: String = if p.answer.chars().count() > 40 { p.answer.chars().take(38).chain("...".chars()).collect() } else { p.answer.clone() };
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
-                let ask = save.page(today).is_none();
+                let ask = save.can_answer(today);
                 let ev = draw_main(idx + 1, save.progress.level(), save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), &screens::wish(&me, &lines, &save), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
+                screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
@@ -2159,7 +2185,7 @@ async fn main() {
                 let today = today(clock.now);
                 evs.extend(screens::journal::draw(&me, &mut save, &store, &lines, today, &jw))
             }
-            Screen::Reunion => evs.extend(screens::reunion::draw(&me, &jw, &bee)),
+            Screen::Reunion => evs.extend(screens::reunion::draw(&me, &mut save, &store, &jw, &bee)),
             Screen::Create { editing } => {
                 evs.extend(screens::create::draw(&mut me, editing, &mut save, &store, &jw, &bee));
                 bee.outfit = me.outfit as usize;
@@ -2257,7 +2283,7 @@ async fn main() {
             store.write(&save);
         }
         unpose(shown);
-        let card = screens::break_over::due(&save, clock.now, one_more); // after the draw, which sets one_more on its tap
+        let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)); // after the draw, which sets one_more on its tap
         let (locked, roll_due) = (clock.play_locked(&save), save.roll_due());
         // step calls route for each event until one routes, so only that one may sound
         let route = |ev| {
@@ -2410,6 +2436,13 @@ fn shot() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kingdom_levels_matches_the_level_files() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let n = (1..).take_while(|i| std::path::Path::new(&format!("{dir}/{i:04}.txt")).exists()).count();
+        assert_eq!(n as u32, coven_meta::xp::KINGDOM_LEVELS, "raise KINGDOM_LEVELS when levels are added");
+    }
 
     #[test]
     fn locked_play_is_silent_and_combos_name_one_clip() {

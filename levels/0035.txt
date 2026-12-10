@@ -1,5 +1,5 @@
 // 35: thick clouds over the seed paths · medium
-moves 26
+moves 28
 colors 5
 goal seeds 3
 goal clouds

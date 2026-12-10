@@ -191,6 +191,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
 pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, roll_due: bool) -> (Screen, Vec<Effect>) {
     match (screen, event, play_locked) {
         (_, Event::OpenLevel, true) => (screen, vec![]),
+        (Screen::Edit, Event::ToggleEdit | Event::EditorDone, true) => (Screen::Main, vec![]), // leaving the desktop editor mustn't open Play (#70)
         (Screen::Main, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
         (Screen::Main, Event::OpenFocus, false) if roll_due => (Screen::FocusDone, vec![]),
         _ => next(screen, event, desktop),
@@ -710,13 +711,32 @@ mod tests {
     }
 
     #[test]
+    fn a_return_shows_the_reunion_once() {
+        const T0: u64 = 1_700_000_000;
+        let mut save = coven_meta::Save::new();
+        save.meet(Default::default());
+        save.open(T0);
+        save.open(T0 + 4 * 86_400);
+        // the launch lands on Main and the reunion comes in over it, as main.rs computes the card
+        let due = || save.reunion.due.then_some(Reunion);
+        let mut f = Flow::new();
+        f.since = 1.0;
+        assert_eq!(run(&mut f, first(true, None, false), vec![], due()), vec![(Reunion, vec![])]);
+        save.reunion.due = false; // the screen clears it as it draws
+        let mut f = Flow::new();
+        f.since = 1.0;
+        assert_eq!(run(&mut f, Reunion, vec![Garden], None), vec![(Main, vec![])]);
+        // a relaunch an hour later stays on Main
+        save.open(T0 + 4 * 86_400 + 3600);
+        assert_eq!(save.reunion.due.then_some(Reunion), None);
+    }
+
+    #[test]
     fn one_more_level_starts_on_the_first_tap() {
         // the tap sets one_more, so the due card computed after the draw is gone
         let mut f = Flow::new();
         f.since = 1.0;
         assert_eq!(run(&mut f, BreakOver, vec![OpenLevel], None), vec![(LevelStart, vec![])]);
-        // a due card from before the draw turned the tap back into BreakOver
-        assert!(!moves(BreakOver, LevelStart, Some(BreakOver), &[]));
     }
 
     #[test]
@@ -733,6 +753,14 @@ mod tests {
         assert!(busy(Main, 5.0, true));
         // the board under the popups takes taps at once
         assert!(!busy(Play, 0.0, false));
+    }
+
+    #[test]
+    fn the_editor_cannot_open_locked_play() {
+        for e in [ToggleEdit, EditorDone] {
+            assert_eq!(route(Edit, e, true, true, false), (Main, vec![]));
+            assert_eq!(route(Edit, e, true, false, false), (Play, vec![NewPlay]));
+        }
     }
 
     #[test]

@@ -112,11 +112,15 @@ impl Save {
     pub fn page(&self, day: u64) -> Option<&Page> {
         self.journal.iter().find(|p| p.day == day)
     }
+    /// Whether `day` can still be answered: later than the last page's, so not answered and not a clock set back.
+    pub fn can_answer(&self, day: u64) -> bool {
+        self.journal.last().is_none_or(|p| p.day < day)
+    }
     /// Answers `day`'s question: keeps the page and pays `DAILY_XP` and one fixed seed (`answer_seed`).
     /// None, and nothing paid, for a blank answer, a day already answered, or a day before the last page's (a clock set back).
     pub fn answer(&mut self, lines: &Lines, day: u64, text: &str) -> Option<Species> {
         let answer = text.trim();
-        if answer.is_empty() || self.journal.last().is_some_and(|p| p.day >= day) {
+        if answer.is_empty() || !self.can_answer(day) {
             return None;
         }
         self.journal.push(Page { day, question: lines.ask(day).to_string(), answer: answer.to_string() });
@@ -222,6 +226,8 @@ mod tests {
         assert!(s.answer(&l, 20_795, "rain").is_some());
         assert_eq!(s.answer(&l, 20_794, "west of the 6am line"), None);
         assert_eq!(s.journal.len(), 1);
+        assert!(s.can_answer(20_796) && !s.can_answer(20_795) && !s.can_answer(20_794));
+        assert!(Save::new().can_answer(0));
     }
 
     #[test]

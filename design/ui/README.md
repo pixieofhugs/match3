@@ -43,7 +43,7 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 | Main | Hub. Level badge, moves bank, seeds, kingdom beads, Bumbleina mirror, today's wish, daily-question charm, 4 teacup pots, energy pearls | Play compact → LevelStart · Focus wand → FocusSetup · pot → PotSheet (empty pot) or Bloom (ready) · feed → Feed · herbarium → Herbarium · journal → Journal · settings → Settings · wardrobe disabled ("soon") |
 | PotSheet | Plant a seed: pick seed, then mana colour | close → Main · Plant & pour → Main |
 | Bloom | Bloom reveal with shimmer roll | Harvest → Feed · keep → Main |
-| Feed | Bottom sheet over Bumbleina: harvested food, energy pearls | close or Feed → Main |
+| Feed | Bottom sheet over Bumbleina: harvested food, energy pearls | Feed stays open; close → Main |
 | FocusSetup | Session presets (15/25/50/own), what focus pays, the usage-access card until it is granted | back → Main · Begin → FocusRun · distraction apps → Apps |
 | Apps | Block-list: "While you focus" apps by name with switch and remove, "Recently used" apps to add, a closing line from Bumbleina | back → FocusSetup or Settings |
 | FocusRun | Spell circle: 25 stars lit by minutes, mana orb, timer, moves earned. Play is locked. While the game is in front, only this screen pays | End early or done (from any screen) → FocusDone · peek → Main (session keeps running) · "bell is off · turn on" (only while notifications are off) → Android notification settings |
