@@ -516,26 +516,48 @@ pub fn praise(steps: &[Step]) -> Option<usize> {
     [2, 4, 6, 9, 13].iter().rposition(|&t| score >= t)
 }
 
-/// Greedy bot: each turn takes the move that collects the most goal gems; ties go to the move
-/// that brings star seeds nearest the bottom.
+/// Peeks averaged per candidate move by the bot (a human can't see the refills either).
+const PEEKS: u64 = 3;
+
+impl Game {
+    /// A copy to look ahead with: same board, but a fresh RNG seeded from `salt` and the turn, so
+    /// it deals *a* plausible refill, never the one that will really fall in.
+    pub fn peek(&self, salt: u64) -> Game {
+        let mut g = self.clone();
+        let mut r = Rng::new(salt ^ (self.moves_left as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        g.rng = Rng::new(r.below(u32::MAX) as u64 | (r.below(u32::MAX) as u64) << 32);
+        g
+    }
+
+    /// The greedy bot's move: the one that collects the most goal gems; ties go to the move that
+    /// brings star seeds nearest the bottom. Judged on `PEEKS` peeks, never the real refills.
+    fn bot_move(&self) -> Option<(usize, usize)> {
+        let left = |g: &Game| g.goals.iter().map(|x| x.1).sum::<u32>() + g.blockers_left();
+        // open cells under each seed
+        let drop = |g: &Game| -> usize {
+            let below = |i: usize| (i + g.w..g.cells.len()).step_by(g.w).filter(|&j| !g.cells[j].is_fixed()).count();
+            (0..g.cells.len()).filter(|&i| g.cells[i] == Cell::Seed).map(below).sum()
+        };
+        self.legal_moves().into_iter().max_by_key(|&(a, b)| {
+            let (mut l, mut d) = (0, 0);
+            for k in 0..PEEKS {
+                let mut t = self.peek(((a * self.cells.len() + b) as u64) << 8 | k);
+                t.swap(a, b);
+                (l, d) = (l + left(&t), d + drop(&t));
+            }
+            std::cmp::Reverse((l, d))
+        })
+    }
+}
+
+/// Greedy bot (see `Game::bot_move`).
 /// Returns the fraction of `runs` seeded games it wins. A rough difficulty number, not a human.
 pub fn win_rate(level: &Level, runs: u64) -> f64 {
     let wins = (0..runs)
         .filter(|&seed| {
             let mut g = Game::new(level, seed);
             while !g.over() {
-                let left = |g: &Game| g.goals.iter().map(|x| x.1).sum::<u32>() + g.blockers_left();
-                // open cells under each seed
-                let drop = |g: &Game| -> usize {
-                    let below = |i: usize| (i + g.w..g.cells.len()).step_by(g.w).filter(|&j| !g.cells[j].is_fixed()).count();
-                    (0..g.cells.len()).filter(|&i| g.cells[i] == Cell::Seed).map(below).sum()
-                };
-                let best = g.legal_moves().into_iter().max_by_key(|&(a, b)| {
-                    let mut t = g.clone();
-                    t.swap(a, b);
-                    std::cmp::Reverse((left(&t), drop(&t)))
-                });
-                let (a, b) = best.expect("deal guarantees a legal move");
+                let (a, b) = g.bot_move().expect("deal guarantees a legal move");
                 g.swap(a, b);
             }
             g.won()
@@ -619,6 +641,16 @@ mod tests {
             }
         }
         assert_eq!(g.moves_left, 8);
+    }
+
+    #[test]
+    fn bot_ignores_the_hidden_rng() {
+        for n in ["0001.txt", "0049.txt", "0080.txt"] {
+            let g = Game::new(&lvl(n), 7);
+            let mut h = g.clone();
+            h.rng = Rng::new(123_456);
+            assert_eq!(g.bot_move(), h.bot_move(), "{n}");
+        }
     }
 
     #[test]
