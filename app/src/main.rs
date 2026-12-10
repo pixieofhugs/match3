@@ -7,6 +7,7 @@ mod screens;
 mod store;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
+use macroquad::audio;
 use macroquad::prelude::*;
 use screen::{Effect, Event, Screen};
 use std::collections::VecDeque;
@@ -1086,7 +1087,7 @@ fn draw_win(pl: &Play, level: usize, jw: &Jewels, bee: &bumbleina::Rig) -> Optio
 /// What a Settings row shows on its right.
 #[derive(Clone, Copy)]
 enum Setting {
-    /// A switch for `sounds[i]` (shown only; there is no audio yet).
+    /// A switch for `sounds[i]`: music, sound, buzz (buzz isn't wired yet).
     Toggle(usize),
     /// Opens Stats.
     Stats,
@@ -1467,7 +1468,7 @@ async fn main() {
         store.write(&save); // pay what the clock says since the last run
     }
     mode = clock.launch_screen(mode, &save);
-    // music, sound, buzz: shown on Pause and Settings only, until there is audio
+    // music, sound, buzz toggles from Pause and Settings; buzz isn't wired yet
     let mut sounds = [true, true, false];
     // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina as Create left her (not saved until #8)
     let (mut focus_pick, mut herb) = (1, [0, 0]);
@@ -1493,6 +1494,17 @@ async fn main() {
             font(include_bytes!("../fonts/Pacifico.ttf")),
         ]
     });
+    // placeholder tracks (ACE-Step): [0] the hub and menus, [1] the board and its popups
+    let music = [
+        audio::load_sound_from_bytes(include_bytes!("../audio/music-home.ogg")).await.expect("bundled music"),
+        audio::load_sound_from_bytes(include_bytes!("../audio/music-board.ogg")).await.expect("bundled music"),
+    ];
+    let mut playing = None;
+    // two takes of the same kerplunk (Stable Audio 3), picked at random so swaps don't sound stamped
+    let swap_sfx = [
+        audio::load_sound_from_bytes(include_bytes!("../audio/swap-1.ogg")).await.expect("bundled sfx"),
+        audio::load_sound_from_bytes(include_bytes!("../audio/swap-2.ogg")).await.expect("bundled sfx"),
+    ];
     loop {
         let u = screen_width().min(screen_height() * 0.5625) / 540.0;
         clear_background(NIGHT);
@@ -1589,6 +1601,9 @@ async fn main() {
                     step_play(&mut pl, &b, h, u);
                     if std::mem::take(&mut pl.swapped) {
                         save.bank.draw(); // every legal swap draws one move; illegal swaps never set `swapped`
+                        if sounds[1] {
+                            audio::play_sound(&swap_sfx[(get_time() * 1000.0) as usize % 2], audio::PlaySoundParams { looped: false, volume: 0.8 });
+                        }
                         store.write(&save);
                     }
                     if pl.game.won() && pl.queue.is_empty() && !pl.credited {
@@ -1643,6 +1658,13 @@ async fn main() {
                 pl.wait_lift = true;
             }
             mode = to;
+        }
+        let board = matches!(mode, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
+        let want = sounds[0].then_some(board as usize);
+        if want != playing {
+            playing.inspect(|&p| audio::stop_sound(&music[p]));
+            want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: 0.6 }));
+            playing = want;
         }
         shot();
         next_frame().await;
