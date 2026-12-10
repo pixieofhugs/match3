@@ -244,6 +244,8 @@ thread_local! {
     static FONTS: std::cell::RefCell<Vec<Font>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The current screen transition (#90): how backdrops fade, and whether taps are held.
     static SHOWN: std::cell::Cell<(screen::Shown, bool)> = const { std::cell::Cell::new((screen::SETTLED, false)) };
+    /// A button's tick waits for the end of the frame, so a bigger sound for the same press can replace it (#250).
+    static TICK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 /// A press that counts as a tap: none while a screen is coming in or going out, or on Bumbleina's bubble.
 fn pressed() -> bool {
@@ -959,7 +961,7 @@ fn fade(c: Color, a: f32) -> Color {
 fn tapped(r: Rect) -> bool {
     let hit = pressed() && r.contains(pointer());
     if hit {
-        sfx::play("ui-tap");
+        TICK.set(true);
     }
     hit
 }
@@ -1266,7 +1268,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     text_a(BODY, "kingdom", k.p(18.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 0.0);
     chain(k.p(78.0, 0.0).x, k.p(326.0, 0.0).x, ky, m, kingdom);
     text_a(BODY, &format!("{}/{}", kingdom.0, kingdom.1), k.p(376.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 1.0);
-    if tapped(k.r(10.0, 82.0, 370.0, 28.0)) {
+    if tapped(k.r(10.0, 76.0, 370.0, 48.0)) {
         let lines = ["the cloud kingdom".to_string(), "each level you win reclaims a piece of it".to_string(), format!("{} of {} reclaimed", kingdom.0, kingdom.1), "more to discover".to_string()];
         screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
     }
@@ -1335,6 +1337,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                     cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bud), "bud");
                     moon(k.p(x + 30.0, 404.0), 8.0 * m); // asleep: it grows on, and blooms after a focus
                     if pressed() && k.r(x - 36.0, 400.0, 72.0, 118.0).contains(pointer()) {
+                        sfx::play("plant-not-ready");
                         screens::why_not_go("it'll bloom after your next focus ✨", Some(("Start a focus", Event::OpenFocus)));
                     }
                 }
@@ -1367,7 +1370,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     } else if tapped(grow(feed, 9.0 * m)) {
         ev = Some(Event::OpenFeed);
     }
-    if tapped(k.r(14.0, 536.0, 282.0, 32.0)) {
+    if tapped(k.r(14.0, 528.0, 282.0, 48.0)) {
         let full = coven_meta::energy::FULL;
         let fed = if garden.food.is_empty() { "harvest a bloom first".to_string() } else { format!("{} food held", garden.food.len()) };
         let lines = ["her energy".to_string(), "feed her harvested food to fill a pearl; a full row brings a gift".to_string(), format!("{}/{full} pearls · {fed}", garden.energy)];
@@ -1442,6 +1445,34 @@ fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::
         Feed => Some(("Feed her", Event::OpenFeed)),
     };
     (lines, go)
+}
+
+#[cfg(test)]
+mod wish_card_tests {
+    use super::*;
+    use coven_meta::{garden::Species, want::WishStep::*};
+
+    #[test]
+    fn every_wish_step_has_its_button_and_line() {
+        let w = Some(Species::Corn);
+        let cases = [
+            (Seed, Some(("Play", Event::OpenLevel)), Some(1)),
+            (Plant { green: false }, Some(("Play", Event::OpenLevel)), Some(2)),
+            (Plant { green: true }, Some(("Plant it", Event::OpenPot)), Some(2)),
+            (Focus, Some(("Start a focus", Event::OpenFocus)), Some(3)),
+            (Harvest(2), Some(("Harvest", Event::OpenPotBloom(2))), Some(4)),
+            (Feed, Some(("Feed her", Event::OpenFeed)), Some(5)),
+        ];
+        for (step, go, line) in cases {
+            let (lines, got) = wish_card(w, step);
+            assert_eq!(got, go, "{step:?}");
+            assert_eq!(step.line(), line, "{step:?}");
+            assert_eq!(lines.len(), 6, "title and five steps");
+        }
+        assert_eq!(wish_card(w, NoWish).1, None);
+        assert_eq!(NoWish.line(), None);
+        assert_eq!(wish_card(None, NoWish).1, None);
+    }
 }
 
 /// What an unlock is, in the locket's words.
@@ -1658,9 +1689,9 @@ fn draw_win(pl: &Play, level: usize, kingdom: (u32, usize), paid: (Option<coven_
     pill_button(plant, "Plant your seed", false, m, now);
     pill_button(garden, "Garden", false, m, now);
 
-    // Bumbleina rises in at the bottom right and chatters for a moment
+    // Bumbleina rises in at the bottom right, chatters and waves
     let rise = keys(((t - 0.25) / 0.5).clamp(0.0, 1.0), &[(0.0, 1.0), (0.6, 0.12), (1.0, 0.0)]);
-    bee.draw(k.p(323.0, 1010.0 + rise * 260.0), 360.0 * m, now, (0.5..1.7).contains(&t));
+    bee.draw_waving(k.p(323.0, 1010.0 + rise * 260.0), 360.0 * m, now, (0.5..1.7).contains(&t), t - 0.8);
     let bubble = k.r(22.0, 734.0, 200.0, 40.0);
     sv(bubble, 16.0 * m, m);
     text_a(SCRIPT, "you were wonderful!", bubble.x + 14.0 * m, bubble.y + 27.0 * m, 16.0 * m, BLUSH, 0.0);
@@ -2372,6 +2403,8 @@ async fn main() {
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 5;
     let jw = Jewels::new();
     let mut bee = bumbleina::Rig::new();
+    let mut waved = -9.0;
+    let wave_hold: Option<f32> = std::env::var("SIGILS_WAVE").ok().and_then(|w| w.parse().ok()); // desktop testing: freeze the rig preview this far into a wave
     if std::env::var("SIGILS_BEE").is_ok() {
         mode = Screen::Rig;
     }
@@ -2495,13 +2528,16 @@ async fn main() {
         }
         match mode {
             Screen::Rig => {
-                // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit
-                let t = get_time() as f32;
+                // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves
+                let t = wave_hold.unwrap_or(get_time() as f32);
                 if is_key_pressed(KeyCode::O) {
                     bee.outfit += 1;
                 }
-                bee.draw(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T));
-                text_s("B: back   hold T: talk   O: outfit", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+                if is_key_pressed(KeyCode::W) {
+                    waved = t;
+                }
+                bee.draw_waving(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T), wave_hold.unwrap_or(t - waved));
+                text_s("B: back   hold T: talk   O: outfit   W: wave", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
             }
             Screen::Stats { .. } => {
                 for (k, line) in stats.iter().enumerate() {
@@ -2697,6 +2733,9 @@ async fn main() {
             let sound = event_sound(&ev);
             let (to, effects) = screen::route(mode, ev, desktop, locked);
             if screen::moves(mode, to, card, &effects) {
+                if matches!(sound, Some("ui-back" | "popup-open" | "popup-close")) {
+                    TICK.set(false); // one click, never a double
+                }
                 sound.into_iter().for_each(sfx::play);
             }
             (to, effects)
@@ -2779,6 +2818,9 @@ async fn main() {
             playing.inspect(|&p| audio::stop_sound(&music[p]));
             want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: 0.6 }));
             playing = want;
+        }
+        if TICK.replace(false) {
+            sfx::play("ui-tap");
         }
         shot();
         next_frame().await;
