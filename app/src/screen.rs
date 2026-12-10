@@ -6,6 +6,8 @@ pub enum Screen {
     Edit,
     /// Desktop preview of the Bumbleina rig.
     Rig,
+    /// Play-log numbers for tuning (S key, three-finger tap).
+    Stats,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -16,6 +18,8 @@ pub enum Event {
     ToggleRig,
     /// The editor asked to leave.
     EditorDone,
+    /// S key or a three-finger tap.
+    ToggleStats,
 }
 
 #[derive(PartialEq, Debug)]
@@ -32,6 +36,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play | Rig, ToggleEdit, true) => (Edit, vec![]),
         (Play, ToggleRig, true) => (Rig, vec![]),
         (Rig, ToggleRig, true) => (Play, vec![]),
+        (Play, ToggleStats, _) => (Stats, vec![]),
+        (Stats, ToggleStats, _) => (Play, vec![]),
         _ => (screen, vec![]),
     }
 }
@@ -53,6 +59,15 @@ mod tests {
         assert_eq!(next(Rig, ToggleRig, true), (Play, vec![]));
         assert_eq!(next(Rig, ToggleEdit, true), (Edit, vec![]));
         assert_eq!(next(Edit, ToggleRig, true), (Edit, vec![]));
+    }
+
+    #[test]
+    fn stats_toggle_from_play_on_any_device() {
+        for desktop in [true, false] {
+            assert_eq!(next(Play, ToggleStats, desktop), (Stats, vec![]));
+            assert_eq!(next(Stats, ToggleStats, desktop), (Play, vec![]));
+        }
+        assert_eq!(next(Edit, ToggleStats, true), (Edit, vec![]));
     }
 
     #[test]
