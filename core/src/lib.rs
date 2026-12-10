@@ -128,6 +128,8 @@ pub struct Game {
     seeds_dropped: u32,
     /// Gems of each colour cleared so far this level (what the garden pays mana by).
     pub cleared: [u32; 6],
+    /// The Star a swap just used, standing as a Gem(0) placeholder until its wave clears it; earns no colour credit.
+    spent_star: Option<usize>,
     colors: u8,
     rng: Rng,
 }
@@ -141,6 +143,7 @@ impl Game {
             moves_left: level.moves,
             goals: level.goals.clone(),
             cleared: [0; 6],
+            spent_star: None,
             colors: level.colors,
             rng: Rng::new(seed),
             frost: Vec::new(),
@@ -300,6 +303,7 @@ impl Game {
     /// `matched`: `seed` is ordinary matches (they hit adjacent clouds), not a blast.
     fn wave(&mut self, seed: Vec<usize>, created: Vec<(usize, Cell)>, matched: bool) -> Step {
         let seeds = self.collect_seeds();
+        let spent = self.spent_star.take();
         let matched = if matched { seed.clone() } else { Vec::new() };
         let mut blasted = Vec::new();
         let mut hit = vec![false; self.cells.len()];
@@ -326,7 +330,7 @@ impl Game {
         let jars = self.fill_jars(&matched);
         let ribbons = cleared.iter().copied().filter(|&i| matches!(self.cells[i], Cell::Ribbon(_))).collect();
         for &i in &cleared {
-            if let Some(c) = self.cells[i].color() {
+            if let Some(c) = self.cells[i].color().filter(|_| Some(i) != spent) {
                 self.cleared[c as usize] += 1;
                 self.goals.iter_mut().filter(|g| g.0 == c).for_each(|g| g.1 = g.1.saturating_sub(1));
             }
@@ -368,6 +372,7 @@ impl Game {
             let (s, o) = if star(ca) { (a, b) } else { (b, a) };
             let other = self.cells[o];
             self.cells[s] = Cell::Gem(0); // spent; must not go off again as a stray Star
+            self.spent_star = Some(s);
             let mut seed = vec![s, o];
             match other {
                 Cell::Special(_, Star) => seed = self.pieces().collect(), // two Stars: the whole board
@@ -706,6 +711,15 @@ mod tests {
         let l = parse("moves 5\ncolors 3\ngoal red 3\ngrid\n.#.\n#.#\n").unwrap(); // no two cells adjacent
         assert!(Game::new(&l, 1).over());
         assert_eq!(win_rate(&l, 5), 0.0);
+    }
+
+    #[test]
+    fn a_spent_star_earns_no_rose_credit() {
+        let l = parse("moves 5\ncolors 3\ngoal red 9\ngrid\n...\n...\n...\n").unwrap();
+        let mut g = Game::new(&l, 1);
+        g.cells = vec![Cell::Special(0, Power::Star), Cell::Gem(1), Cell::Gem(2), Cell::Gem(2), Cell::Gem(1), Cell::Gem(1), Cell::Gem(1), Cell::Gem(2), Cell::Gem(2)];
+        g.swap(0, 1).unwrap();
+        assert_eq!((g.cleared[0], g.goals[0].1), (0, 9));
     }
 
     #[test]
