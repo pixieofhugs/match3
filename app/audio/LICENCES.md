@@ -5,6 +5,9 @@ All clips were generated on the desktop ComfyUI (`tools/music/`) and picked by M
 | Files | Model | Licence |
 |---|---|---|
 | `music-*.ogg` | ACE-Step 1.5 XL (sft) | MIT |
+| `win-stinger.ogg` | MuseScore General soundfont, rendered by `tools/music/stinger_render.py` | MIT (see notice below) |
 | every other `.ogg` | Stable Audio 3 small SFX | Stability AI Community License: free under $1M/yr revenue |
 
 Encoded at 44.1 kHz (quad-snd resamples anything else badly at load). `pop-1`…`pop-4` are `pop-0` pitched up a whole tone per step with ffmpeg `asetrate`.
+
+`win-stinger.ogg` uses samples from MuseScore_General.sf2: FluidR3 (original version) by Frank Wen, Copyright (c) 2000-02; mono conversion (FluidR3Mono) by Michael Cowgill, Copyright (c) 2014-17; adaptation for MuseScore_General.sf2 by S. Christian Collins, Copyright (c) 2018-19. Shared under the MIT licence.

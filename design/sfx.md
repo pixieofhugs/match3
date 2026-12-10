@@ -62,7 +62,7 @@
 | level start | popup opens, "play" |
 | last 5 moves warning | soft tick, once |
 | bank empty | board pauses: a soft "go focus" chime, never alarming |
-| win stinger | level won (short jingle, 2–3 s) |
+| win stinger | level won (short jingle, 2–3 s). Pick: the old take's notes (C D E G G E → C6 over a C chord) rendered as harp + marimba + slow strings through MuseScore General, `tools/music/stinger_render.py` mix 3 (#251) |
 | moves refund tally | unused moves counting into the bank (tick ×N, rising) |
 | out of moves | a gentle, neutral sigh-chime (no "fail" sound) |
 | reward reveal: seed + mana | the rewards appear |
