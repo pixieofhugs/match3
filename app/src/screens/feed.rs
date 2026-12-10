@@ -128,7 +128,9 @@ pub fn draw(pick: &mut (usize, Option<Said>), save: &mut Save, store: &Store, me
             } else {
                 None
             };
-            sfx::play(if pick.1.is_some() { "starter-gift" } else { "ui-tap" });
+            if pick.1.is_some() {
+                sfx::play("starter-gift");
+            }
             store.write(save);
         }
         Some(_) => {}

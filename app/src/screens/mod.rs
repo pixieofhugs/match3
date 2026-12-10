@@ -143,13 +143,18 @@ fn say(line: &str, at: Vec2, life: f32, go: Option<(&'static str, Event)>) {
 
 /// Every tap that can't act calls this with the reason, in Bumbleina's words: a bubble by the tap and a soft "nope".
 pub fn why_not(reason: &str) {
-    why_not_go(reason, None);
+    why_not_go(reason, None, "swap-back");
 }
 
-/// `why_not` with a button that offers the way round, e.g. ("Start a focus", Event::OpenFocus).
-pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>) {
+/// `why_not` with a button that offers the way round, e.g. ("Start a focus", Event::OpenFocus), and the clip it plays.
+pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>, clip: &str) {
     say(reason, pointer(), if go.is_some() { 5.0 } else { 3.0 }, go);
-    sfx::play("swap-back"); // the board's own "that swap won't go"
+    sfx::play(clip); // "swap-back" is the board's own "that swap won't go"
+}
+
+/// A short line by `at` that never takes a tap: gone in about a second (#272).
+pub fn toast(line: &str, at: Vec2) {
+    say(line, at, 1.0, None);
 }
 
 /// Bumbleina says `line` by `at` (a tap on her, #234), with no "nope" sound.
