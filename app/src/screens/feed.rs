@@ -9,7 +9,7 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let y = |v: f32| k.p(0.0, v).y;
 
     arch(jw, k.r(110.0, 50.0, 170.0, 320.0), m);
-    bee.draw(k.p(195.0, 480.0), 390.0 * m, now, false);
+    bee.draw(k.p(195.0, 480.0), 390.0 * m, now, false, -1.0);
     moon(k.p(195.0, 46.0), 17.0 * m);
     note(&k, k.r(14.0, 70.0, 124.0, 62.0), -3.0, &[(SCRIPT, "nothing to eat", 16.0, BLUSH, 28.0), (SCRIPT, "yet. let's grow!", 16.0, BLUSH, 50.0)]);
     twinkle(jw, k.p(312.0, 102.0), 24.0 * m, now, 0.0);

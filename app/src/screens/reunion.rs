@@ -11,7 +11,7 @@ pub fn draw(me: &Bumbleina, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> 
     heading("You're back!", k.p(195.0, 74.0), 30.0 * m, 0.5);
 
     arch(jw, k.r(90.0, 98.0, 210.0, 260.0), m);
-    bee.draw(k.p(195.0, 350.0), 236.0 * m, now, true);
+    bee.draw(k.p(195.0, 350.0), 236.0 * m, now, true, now % 6.0 - 1.0); // waves hello every 6 s
     twinkle(jw, k.p(90.0, 152.0), 28.0 * m, now, 0.0);
     twinkle(jw, k.p(300.0, 258.0), 20.0 * m, now, 1.0);
 

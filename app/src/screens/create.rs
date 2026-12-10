@@ -85,7 +85,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
     }
     heading("a star child appears", k.p(195.0, 60.0), 22.0 * m, 0.5);
     arch(jw, k.r(133.0, 78.0, 124.0, 180.0), m);
-    bee.draw(k.p(195.0, 254.0), 166.0 * m, now, false);
+    bee.draw(k.p(195.0, 254.0), 166.0 * m, now, false, -1.0);
     twinkle(jw, k.p(132.0, 110.0), 24.0 * m, now, 0.0);
     twinkle(jw, k.p(266.0, 206.0), 16.0 * m, now, 1.0);
 

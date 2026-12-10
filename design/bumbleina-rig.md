@@ -24,12 +24,20 @@ Then apply the mask as the alpha channel: `magick img.png \( mask.png -colorspac
 
 ## Testing on desktop
 
-- `SIGILS_BEE=<outfit 0|1|2> cargo run` opens the rig preview. Hold T to talk, O changes outfit, B goes back. B also works in the normal game.
-- `SIGILS_FACE=wink|sleepy|surprised` sets `Rig::expression` for the preview (the game doesn't set it yet). Talking cycles closed, half, open, half.
-- `SIGILS_SHOT=file.png` saves a screenshot `SIGILS_SHOT_AT` seconds in (default 2.5), then quits. Combine it with `SIGILS_BEE`, `SIGILS_END=win|lose` or `SIGILS_SCREEN=levelstart|play|pause|settings` (the default opens on Main).
+- `SIGILS_BEE=<outfit 0|1|2> cargo run` opens the rig preview. Hold T to talk, O changes outfit, W waves, B goes back. `SIGILS_WAVE=<secs>` starts a wave at that time, for shots. B also works in the normal game.
+- `SIGILS_SHOT=file.png` saves a screenshot `SIGILS_SHOT_AT` seconds in (default 2.5), then quits. Combine it with `SIGILS_BEE` or `SIGILS_END=win`.
+
+## Arm wave (issue #25, dress only so far)
+
+Three layers, drawn in order: `body-dress.png` (the arm's shoulder end re-inpainted), `arm-dress.png` turned on the shoulder, then `cap-dress.png` (the sleeve cuff, cut straight from the uncut art) on top. At rest the arm and cap are the original pixels, so she looks exactly like `body-dress.noarm-orig.png`. Both layers sit at `80,370` (body px). The game waves on the win screen and on W in the rig preview.
+
+- **Pivot (body px): `314,396`**, under the cuff. A wave turns the arm clockwise on screen up to about 54 deg, waggles it three times and lowers it over 1.9 s (`wave_angle` in `bumbleina.rs`).
+- `tools/art/split_arm.py prep` writes the inpaint input and mask; `finish` writes arm, cap and body. The mask is the shoulder end of the arm (x >= 290) grown 4 px, minus the cuff. The rest of the arm sits on empty background, so it just goes transparent. The whole arm is blanked to the background colour before inpainting, otherwise the model paints the arm back in.
+- Inpaint: `rig.paint`, seed **911**, tags `pink puff sleeve dress, pink dress bodice, side of torso, purple ribbon sash with a big bow, pink skirt, plain pale blue background`, extra negative `arm, hand, fingers, hands, skin, flesh, peach, bare arm, extra limbs, white frills, cuff`. Alpha by `rig.py alpha` (BiRefNet) on the pick. Seeds 913 to 915 painted skin back in; 910 and 912 painted more cuff.
+- The arm is one rigid piece, so the wave bends only at the shoulder.
+- Other outfits: not done. Run `split_arm.py prep`, paint, `finish` per outfit once the dress is approved, then fill in `arms` in `bumbleina.rs`.
 
 ## Next
 
-- Arms as their own layers (a wave). Behind an arm is dress and body, which needs real inpainting, not a colour fill.
 - A faint 1px mark can show where a curl's pinned strip ends at her chin line (y 262), visible only zoomed in.
 - Shrink the art: the embedded PNGs (bodies and curls) are listed by `du -ch app/art/bumbleina/[bcem]*.png | grep -v orig` (the `body-*.orig.png` originals are not embedded).

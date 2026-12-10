@@ -151,7 +151,7 @@ pub fn draw(save: &mut Save, now: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opt
     // Bumbleina channelling, and what she says
     let frame = k.r(16.0, 476.0, 96.0, 132.0);
     arch(jw, frame, m);
-    bee.draw(k.p(64.0, 604.0), 120.0 * m, t, false);
+    bee.draw(k.p(64.0, 604.0), 120.0 * m, t, false, -1.0);
     let says = ["ready when you are!", "ooh, a spark! keep going", "the circle is humming!", "I can feel the mana rising!", "so close, nearly a spell!"];
     let say = if s.is_paused() { "resting a moment~" } else { says[((f * 5.0) as usize).min(4)] };
     let bubble = k.r(124.0, 522.0, 250.0, 46.0);

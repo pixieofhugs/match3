@@ -1,6 +1,7 @@
 //! Bumbleina as a cut-out rig: one body image plus overlay layers drawn at fixed pixel offsets,
 //! all drawn at one scale. Her body stands still (a whole-body bounce looked wrong); the face layers swap
-//! and her two side curls sway as meshes pinned along their top and face-side edges.
+//! and her two side curls sway as meshes pinned along their top and face-side edges. In the dress she can wave:
+//! her right arm (screen-left) turns at the shoulder between the body and the sleeve cuff.
 //! Art comes from the art pipeline (design/bumbleina-rig.md); layers are pixel-aligned to the body images.
 use macroquad::prelude::*;
 
@@ -28,6 +29,8 @@ pub struct Rig {
     pub expression: Expression,
     /// Side curls per outfit: [left, right]. Cut out by tools/art/split_hair.py at CURL_AT.
     curls: [[Texture2D; 2]; 3],
+    /// Arm and sleeve cuff per outfit, both at ARM_AT; None where the arm is still part of the body art (#25).
+    arms: [Option<(Texture2D, Texture2D)>; 3],
     eyes_closed: Layer,
     eyes_wink: Layer,
     eyes_sleepy: Layer,
@@ -36,6 +39,11 @@ pub struct Rig {
     mouth_surprised: Layer,
 }
 
+/// Top-left of the arm and cuff layers, and the shoulder the arm turns on, in body pixels (tools/art/split_arm.py).
+const ARM_AT: Vec2 = vec2(80.0, 370.0);
+const SHOULDER: Vec2 = vec2(314.0, 396.0);
+/// How long one wave lasts, in seconds.
+pub const WAVE: f32 = 1.9;
 /// Her feet in body pixels: where `draw` anchors her.
 const FEET: Vec2 = vec2(416.0, 1200.0);
 /// Top-left of each curl layer, and the x where it meets her face (pinned), in body pixels.
@@ -69,6 +77,11 @@ impl Rig {
                 [tex(include_bytes!("../art/bumbleina/curl-overalls-l.png")), tex(include_bytes!("../art/bumbleina/curl-overalls-r.png"))],
                 [tex(include_bytes!("../art/bumbleina/curl-prince-l.png")), tex(include_bytes!("../art/bumbleina/curl-prince-r.png"))],
             ],
+            arms: [
+                Some((tex(include_bytes!("../art/bumbleina/arm-dress.png")), tex(include_bytes!("../art/bumbleina/cap-dress.png")))),
+                None,
+                None,
+            ],
             eyes_closed: eyes(tex(include_bytes!("../art/bumbleina/eyes-closed.png"))),
             eyes_wink: eyes(tex(include_bytes!("../art/bumbleina/eyes-wink.png"))),
             eyes_sleepy: eyes(tex(include_bytes!("../art/bumbleina/eyes-sleepy.png"))),
@@ -78,8 +91,9 @@ impl Rig {
         }
     }
 
-    /// Draws her standing with her feet at `feet`, `height` pixels tall. `t` is seconds.
-    pub fn draw(&self, feet: Vec2, height: f32, t: f32, talking: bool) {
+    /// Draws her standing with her feet at `feet`, `height` pixels tall. `t` is seconds;
+    /// `wave` is seconds since she started waving (outside 0..WAVE her arm rests).
+    pub fn draw(&self, feet: Vec2, height: f32, t: f32, talking: bool, wave: f32) {
         let o = self.outfit % self.bodies.len();
         let body = &self.bodies[o];
         let k = height / body.height();
@@ -92,6 +106,16 @@ impl Rig {
             });
         };
         put(body, Vec2::ZERO);
+        if let Some((arm, cap)) = &self.arms[o] {
+            let p = to_screen(ARM_AT);
+            draw_texture_ex(arm, p.x, p.y, WHITE, DrawTextureParams {
+                dest_size: Some(vec2(arm.width(), arm.height()) * k),
+                rotation: wave_angle(wave),
+                pivot: Some(to_screen(SHOULDER)),
+                ..Default::default()
+            });
+            put(cap, ARM_AT);
+        }
         for (side, curl) in self.curls[o].iter().enumerate() {
             draw_curl(curl, side, t, &to_screen);
         }
@@ -154,6 +178,17 @@ fn pinned(side: usize, p: Vec2) -> f32 {
     if p.y < 262.0 { (1.0 - into_face / 12.0).clamp(0.0, 1.0) } else { 1.0 }
 }
 
+/// The arm's turn at `s` seconds into a wave, in radians, clockwise on screen (raises the hand): up, three
+/// little side-to-side waggles, back down. 0 outside the wave.
+fn wave_angle(s: f32) -> f32 {
+    if !(0.0..WAVE).contains(&s) {
+        return 0.0;
+    }
+    let up = crate::jewel::keys(s / WAVE, &[(0.0, 0.0), (0.18, 1.0), (0.82, 1.0), (1.0, 0.0)]);
+    let waggle = (s * 2.5 * std::f32::consts::TAU).sin() * 0.17;
+    up * (0.8 + waggle)
+}
+
 /// A short blink somewhere in every 4-second window, at a hashed spot so the rhythm never feels mechanical.
 fn blinking(t: f32) -> bool {
     let n = (t / 4.0) as u32;
@@ -181,6 +216,16 @@ mod tests {
         let tip = vec2(280.0, 290.0);
         let swing = (0..100).map(|i| sway(0, tip, size(0), i as f32 * 0.05)).fold(0f32, |m, v| m.max(v.abs()));
         assert!(swing > SWAY * 0.5, "tip barely moves: {swing}");
+    }
+
+    #[test]
+    fn wave_rests_outside_and_stays_in_reach() {
+        for s in [-1.0, 0.0, WAVE, WAVE + 3.0] {
+            assert_eq!(wave_angle(s), 0.0, "arm moved at {s}");
+        }
+        let turns: Vec<f32> = (0..190).map(|i| wave_angle(i as f32 * 0.01)).collect();
+        assert!(turns.iter().all(|a| (0.0..=1.0).contains(a)), "arm left its range");
+        assert!(turns.iter().any(|a| *a > 0.9), "hand never gets high");
     }
 
     #[test]

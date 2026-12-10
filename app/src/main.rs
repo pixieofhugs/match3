@@ -834,7 +834,7 @@ fn draw_main(level: usize, bank: u32, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
     let mirror = k.r(80.0, 140.0, 230.0, 290.0);
     sv(mirror, 104.0 * m, m);
     jw.glow(k.p(195.0, 230.0), 150.0 * m, Color::new(0.79, 0.72, 1.0, 0.35));
-    bee.draw(k.p(195.0, 412.0), 262.0 * m, now, false);
+    bee.draw(k.p(195.0, 412.0), 262.0 * m, now, false, -1.0);
     moon(k.p(195.0, 134.0), 17.0 * m);
     jewel::silver_line(k.p(174.0, 156.0), k.p(216.0, 156.0), 2.0 * m);
     twinkle(jw, k.p(73.0, 281.0), 26.0 * m, now, 0.6);
@@ -1074,9 +1074,9 @@ fn draw_win(pl: &Play, level: usize, jw: &Jewels, bee: &bumbleina::Rig) -> Optio
     pill_button(next, "Next level", true, m, now);
     pill_button(plant, "Plant your seed", false, m, now);
 
-    // Bumbleina rises in at the bottom right and chatters for a moment
+    // Bumbleina rises in at the bottom right, chatters and waves
     let rise = keys(((t - 0.25) / 0.5).clamp(0.0, 1.0), &[(0.0, 1.0), (0.6, 0.12), (1.0, 0.0)]);
-    bee.draw(k.p(323.0, 1010.0 + rise * 260.0), 360.0 * m, now, (0.5..1.7).contains(&t));
+    bee.draw(k.p(323.0, 1010.0 + rise * 260.0), 360.0 * m, now, (0.5..1.7).contains(&t), t - 0.8);
     let bubble = k.r(22.0, 734.0, 200.0, 40.0);
     sv(bubble, 16.0 * m, m);
     text_a(SCRIPT, "you were wonderful!", bubble.x + 14.0 * m, bubble.y + 27.0 * m, 16.0 * m, BLUSH, 0.0);
@@ -1287,7 +1287,7 @@ fn draw_bank_empty(u: f32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let rim = rrect_points(arch, 78.0 * m);
     outline(&rim, 7.0 * m, hex(0x160d33));
     jewel::silver_path(&rim, 3.0 * m, true);
-    bee.draw(vec2(cx, arch.bottom() - 6.0 * m), 205.0 * m, now, false);
+    bee.draw(vec2(cx, arch.bottom() - 6.0 * m), 205.0 * m, now, false, -1.0);
     moon(vec2(cx, arch.y - 2.0 * m), 17.0 * m);
     jewel::sparkle(vec2(cx - 98.0 * m, arch.y + 100.0 * m), 11.0 * m * (0.75 + 0.25 * (now * 2.4).sin()), 0.0, Color::new(1.0, 1.0, 1.0, 0.8));
 
@@ -1500,6 +1500,7 @@ async fn main() {
     let plants = plants::Plants::new();
     let jw = Jewels::new();
     let mut bee = bumbleina::Rig::new();
+    let mut waved: f32 = std::env::var("SIGILS_WAVE").ok().and_then(|w| w.parse().ok()).unwrap_or(-9.0); // desktop testing: wave start time
     if std::env::var("SIGILS_BEE").is_ok() {
         mode = Screen::Rig;
     }
@@ -1550,13 +1551,16 @@ async fn main() {
         }
         match mode {
             Screen::Rig => {
-                // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit
+                // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves
                 let t = get_time() as f32;
                 if is_key_pressed(KeyCode::O) {
                     bee.outfit += 1;
                 }
-                bee.draw(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T));
-                text_s("B: back   hold T: talk   O: outfit", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+                if is_key_pressed(KeyCode::W) {
+                    waved = t;
+                }
+                bee.draw(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T), t - waved);
+                text_s("B: back   hold T: talk   O: outfit   W: wave", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
             }
             Screen::Stats { .. } => {
                 for (k, line) in stats.iter().enumerate() {

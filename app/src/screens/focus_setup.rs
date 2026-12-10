@@ -11,7 +11,7 @@ pub fn draw(pick: &mut usize, save: &mut Save, at: u64, jw: &Jewels, bee: &bumbl
 
     let frame = k.r(96.0, 84.0, 170.0, 222.0);
     arch(jw, frame, m);
-    bee.draw(k.p(181.0, 300.0), 200.0 * m, now, false);
+    bee.draw(k.p(181.0, 300.0), 200.0 * m, now, false, -1.0);
     twinkle(jw, k.p(93.0, 85.0), 22.0 * m, now, 0.0);
     twinkle(jw, k.p(34.0, 236.0), 16.0 * m, now, 1.1);
     note(&k, k.r(258.0, 108.0, 116.0, 62.0), 3.0, &[(SCRIPT, "let's focus", 15.0, BLUSH, 27.0), (SCRIPT, "together!", 15.0, BLUSH, 48.0)]);
