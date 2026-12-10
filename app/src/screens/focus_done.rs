@@ -11,12 +11,13 @@ pub fn draw(bank: u32, session: Option<&Session>, at: u64, jw: &Jewels, bee: &bu
     let y = |v: f32| k.p(0.0, v).y;
     heading("all done!", vec2(cx, y(62.0)), 32.0 * m, 0.5);
     let mins = session.map_or(0, |s| s.paid_min);
+    let s_ = if mins == 1 { "" } else { "s" };
     let sub = match session.filter(|s| s.phase(at) == Phase::OnBreak) {
         Some(s) => {
             let left = (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(at));
-            format!("break · {}:{:02} left · {mins} stars lit", left / 60, left % 60)
+            format!("break · {}:{:02} left · {mins} star{s_} lit", left / 60, left % 60)
         }
-        None => format!("{mins} minutes of focus · {mins} stars lit"),
+        None => format!("{mins} minute{s_} of focus · {mins} star{s_} lit"),
     };
     text_in(BODY, &sub, cx, y(92.0), 13.0 * m, LBL);
 
@@ -24,7 +25,7 @@ pub fn draw(bank: u32, session: Option<&Session>, at: u64, jw: &Jewels, bee: &bu
     sv(card, 20.0 * m, m);
     twinkle(jw, k.p(17.0, 109.0), 22.0 * m, now, 0.0);
     let (left, right) = (k.p(34.0, 0.0).x, k.p(356.0, 0.0).x);
-    text_a(BODY, &format!("{mins} focused minutes"), left, y(146.0), 16.0 * m, SV, 0.0);
+    text_a(BODY, &format!("{mins} focused minute{s_}"), left, y(146.0), 16.0 * m, SV, 0.0);
     text_a(BODY, &format!("+{mins}"), right, y(146.0), 16.0 * m, CREAM, 1.0);
     text_a(BODY, "first session today", left, y(176.0), 16.0 * m, SV, 0.0);
     text_a(BODY, "soon", right, y(176.0), 14.0 * m, fade(LBL, 0.6), 1.0);
