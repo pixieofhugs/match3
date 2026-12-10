@@ -1462,6 +1462,11 @@ async fn main() {
         Ok("lose") => (pl.game.moves_left, mode) = (0, Screen::Play),
         _ => {}
     }
+    let mut clock = screens::focus_run::Clock::new();
+    if clock.tick(&mut save, false) {
+        store.write(&save); // pay what the clock says since the last run
+    }
+    mode = clock.launch_screen(mode, &save);
     // music, sound, buzz: shown on Pause and Settings only, until there is audio
     let mut sounds = [true, true, false];
     // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina as Create left her (not saved until #8)
@@ -1505,8 +1510,11 @@ async fn main() {
                 evs.push(ev);
             }
         }
+        if clock.tick(&mut save, desktop) {
+            store.write(&save);
+        }
         if desktop && is_key_pressed(KeyCode::G) {
-            // desktop test key: grant 10 moves (stands in for focus until the focus screen, #5)
+            // desktop test key: grant 10 moves
             save.bank.credit(10);
             store.write(&save);
         }
@@ -1537,11 +1545,14 @@ async fn main() {
                     evs.push(Event::EditorDone);
                 }
             }
-            Screen::Main => evs.extend(draw_main(idx + 1, save.bank.moves, &jw, &bee)),
+            Screen::Main => {
+                let ev = draw_main(idx + 1, save.bank.moves, &jw, &bee);
+                evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
+            }
             Screen::Settings => evs.extend(draw_settings(&mut sounds, &jw)),
-            Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &jw, &bee)),
-            Screen::FocusRun => evs.extend(screens::focus_run::draw(coven_meta::focus::PRESETS[focus_pick].focus_min, &jw, &bee)),
-            Screen::FocusDone => evs.extend(screens::focus_done::draw(save.bank.moves, &jw, &bee)),
+            Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save.focus, clock.now, &jw, &bee)),
+            Screen::FocusRun => evs.extend(screens::focus_run::draw(&mut save, clock.now, &jw, &bee)),
+            Screen::FocusDone => evs.extend(screens::focus_done::draw(save.bank.moves, save.focus.as_ref(), clock.now, &jw, &bee)),
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&jw)),
             Screen::Bloom => evs.extend(screens::bloom::draw(&jw)),
             Screen::Feed => evs.extend(screens::feed::draw(&jw, &bee)),
@@ -1617,7 +1628,7 @@ async fn main() {
             }
         }
         for ev in evs {
-            let (to, effects) = screen::next(mode, ev, desktop);
+            let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save));
             for e in effects {
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();

@@ -1,9 +1,9 @@
-//! "FocusSetup": pick a session from `focus::PRESETS`. Running and paying a session is #5, so Begin only opens the FocusRun shell.
+//! "FocusSetup": pick a session from `focus::PRESETS`; Begin starts it at `now`.
 use super::*;
-use coven_meta::focus::PRESETS;
+use coven_meta::focus::{Session, PRESETS};
 
-/// `pick` is the chosen preset, kept by the caller so FocusRun shows the same length.
-pub fn draw(pick: &mut usize, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+/// `pick` is the chosen preset, kept by the caller between visits.
+pub fn draw(pick: &mut usize, focus: &mut Option<Session>, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = header(&k, "Focus").then_some(Event::Back);
@@ -15,7 +15,7 @@ pub fn draw(pick: &mut usize, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event
     twinkle(jw, k.p(34.0, 236.0), 16.0 * m, now, 1.1);
     note(&k, k.r(258.0, 108.0, 116.0, 62.0), 3.0, &[(SCRIPT, "let's focus", 15.0, BLUSH, 27.0), (SCRIPT, "together!", 15.0, BLUSH, 48.0)]);
 
-    // the charms: the three presets, then "own" (custom lengths come with #5)
+    // the charms: the three presets, then "own" (custom lengths: not built)
     for i in 0..4 {
         let r = k.r(16.0 + i as f32 * 92.0, 322.0, 82.0, 96.0);
         let on = i == *pick;
@@ -40,7 +40,7 @@ pub fn draw(pick: &mut usize, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event
         }
     }
 
-    // what focus pays (the rules from PRODUCT §6; #5 pays them)
+    // what focus pays (the rules from PRODUCT §6)
     let card = k.r(16.0, 432.0, 358.0, 110.0);
     sv(card, 18.0 * m, m);
     twinkle(jw, k.p(374.0, 432.0), 18.0 * m, now, 0.5);
@@ -57,6 +57,7 @@ pub fn draw(pick: &mut usize, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event
     let begin = k.r(16.0, 760.0, 358.0, 60.0);
     pill_button(begin, &format!("Begin · {} min", PRESETS[*pick].focus_min), true, m, now);
     if tapped(begin) {
+        *focus = Some(Session::start(at, PRESETS[*pick]));
         ev = Some(Event::Begin);
     }
     ev

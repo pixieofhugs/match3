@@ -87,7 +87,7 @@ pub enum Event {
     OpenCreate,
     /// FocusSetup's Begin.
     Begin,
-    /// FocusRun's End early.
+    /// FocusRun's End early, or its focus time running out.
     EndEarly,
     /// FocusDone's See (the buds that bloomed).
     OpenBloom,
@@ -147,6 +147,16 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         // the lost board is done with, so the next visit starts fresh
         (OutOfMoves, Garden, _) => (Main, vec![NewPlay]),
         _ => (screen, vec![]),
+    }
+}
+
+/// `next` while a focus session may be running: during focus the match-3 is locked, so Play
+/// (Main's compact, FocusDone, StarterGift) stays put and the focus wand goes back to the running session.
+pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool) -> (Screen, Vec<Effect>) {
+    match (screen, event, play_locked) {
+        (_, Event::OpenLevel, true) => (screen, vec![]),
+        (Screen::Main, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
+        _ => next(screen, event, desktop),
     }
 }
 
@@ -282,5 +292,26 @@ mod tests {
                 assert_eq!(next(s, e, false), (s, vec![]));
             }
         }
+    }
+
+    #[test]
+    fn play_is_locked_while_focusing_and_opens_on_the_break() {
+        use coven_meta::focus::{Session, DEFAULT_PRESET};
+        let t0 = 1_000_000;
+        let s = Session::start(t0, DEFAULT_PRESET);
+        let focusing = s.play_locked(t0 + 60);
+        assert_eq!(route(Main, OpenLevel, false, focusing), (Main, vec![]));
+        assert_eq!(route(StarterGift, OpenLevel, false, focusing), (StarterGift, vec![]));
+        // the wand goes back to the running session; garden, herbarium and journal stay open
+        assert_eq!(route(Main, OpenFocus, false, focusing), (FocusRun, vec![]));
+        for (ev, to) in [(OpenPot, PotSheet), (OpenHerbarium, Herbarium), (OpenJournal, Journal)] {
+            assert_eq!(route(Main, ev, false, focusing), (to, vec![]));
+        }
+        assert_eq!(route(FocusRun, Back, false, focusing), (Main, vec![]));
+        // the break opens Play, from FocusDone and from Main
+        let on_break = s.play_locked(t0 + 25 * 60);
+        assert_eq!(route(FocusDone, OpenLevel, false, on_break), (LevelStart, vec![]));
+        assert_eq!(route(Main, OpenLevel, false, on_break), (LevelStart, vec![]));
+        assert_eq!(route(Main, OpenFocus, false, on_break), (FocusSetup, vec![]));
     }
 }

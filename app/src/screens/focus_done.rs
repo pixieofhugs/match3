@@ -1,24 +1,33 @@
-//! "FocusDone": session totals, the sealed bonus and the buds that bloomed. A shell until focus pay (#5)
-//! and blooms (#10): the totals say "soon", the seal is inert, and the bank line is the real bank.
+//! "FocusDone": session totals, the sealed bonus and the buds that bloomed. The totals and the break are
+//! real; the seal (#6), the first-session bonus and blooms (#10) are still shells.
 use super::*;
+use coven_meta::focus::{Phase, Session};
 
-pub fn draw(bank: u32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(bank: u32, session: Option<&Session>, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     heading("all done!", vec2(cx, y(62.0)), 32.0 * m, 0.5);
-    text_in(BODY, "session totals come with focus pay", cx, y(92.0), 13.0 * m, LBL);
+    let mins = session.map_or(0, |s| s.paid_min);
+    let sub = match session.filter(|s| s.phase(at) == Phase::OnBreak) {
+        Some(s) => {
+            let left = (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(at));
+            format!("break · {}:{:02} left · {mins} stars lit", left / 60, left % 60)
+        }
+        None => format!("{mins} minutes of focus · {mins} stars lit"),
+    };
+    text_in(BODY, &sub, cx, y(92.0), 13.0 * m, LBL);
 
     let card = k.r(16.0, 108.0, 358.0, 186.0);
     sv(card, 20.0 * m, m);
     twinkle(jw, k.p(17.0, 109.0), 22.0 * m, now, 0.0);
     let (left, right) = (k.p(34.0, 0.0).x, k.p(356.0, 0.0).x);
-    for (i, l) in ["focused minutes", "first session today"].into_iter().enumerate() {
-        text_a(BODY, l, left, y(146.0 + 30.0 * i as f32), 16.0 * m, SV, 0.0);
-        text_a(BODY, "soon", right, y(146.0 + 30.0 * i as f32), 14.0 * m, fade(LBL, 0.6), 1.0);
-    }
+    text_a(BODY, &format!("{mins} focused minutes"), left, y(146.0), 16.0 * m, SV, 0.0);
+    text_a(BODY, &format!("+{mins}"), right, y(146.0), 16.0 * m, CREAM, 1.0);
+    text_a(BODY, "first session today", left, y(176.0), 16.0 * m, SV, 0.0);
+    text_a(BODY, "soon", right, y(176.0), 14.0 * m, fade(LBL, 0.6), 1.0);
     text_a(BODY, "bonus roll", left, y(217.0), 16.0 * m, SV, 0.0);
     let seal = k.r(186.0, 192.0, 168.0, 42.0);
     pill_button(seal, "Break the seal", true, m * 0.8, now);
