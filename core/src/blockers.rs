@@ -512,4 +512,22 @@ grid
             assert!(g.seeds_dropped <= 5);
         }
     }
+
+    #[test]
+    fn two_same_colour_jars_beside_one_match_both_charge() {
+        // red jars above and below the middle of R R R on row 4
+        let level = format!("goal jars\ngrid\n{}...r...\n{}...r...\n{}", ROWS.repeat(3), ROWS, ROWS);
+        let mut g = board(&level, &[(30, R), (31, R), (32, R)]);
+        let s = g.match_wave(&[]).unwrap();
+        assert_eq!(s.jars, vec![(24, 1), (38, 1)]);
+        assert_eq!((g.cells[24], g.cells[38]), (Cell::Jar(0, 1), Cell::Jar(0, 1)));
+    }
+
+    #[test]
+    fn a_matched_ribbon_charges_a_jar_of_its_colour() {
+        let level = format!("goal jars\ngrid\n{}...r...\n{}", ROWS.repeat(3), ROWS.repeat(3));
+        let mut g = board(&level, &[(30, R), (31, Cell::Ribbon(0)), (32, R)]);
+        let s = g.match_wave(&[]).unwrap();
+        assert_eq!((s.ribbons, s.jars), (vec![31], vec![(24, 1)]));
+    }
 }

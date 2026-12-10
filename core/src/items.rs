@@ -183,4 +183,17 @@ mod tests {
         assert!(g.over());
         assert!(g.pin(20).is_none() && g.fairy_swap(20, 21).is_none() && g.shooting_star(20).is_none() && g.twirl().is_none());
     }
+
+    #[test]
+    fn the_star_and_the_pin_leave_a_jar_uncharged() {
+        let rows = ".......\n";
+        let level = parse(&format!("moves 20\ncolors 5\ngoal jars\ngrid\n{}...r...\n{}", rows.repeat(3), rows.repeat(3))).unwrap();
+        for item in 0..2 {
+            let mut g = Game::new(&level, 3);
+            g.cells[31] = Cell::Gem(0); // red, right under the red jar
+            let steps = if item == 0 { g.shooting_star(31) } else { g.pin(31) }.unwrap();
+            assert!(steps[0].cleared.contains(&31) && steps[0].jars.is_empty());
+            assert_eq!(g.cells[24], Cell::Jar(0, 0));
+        }
+    }
 }
