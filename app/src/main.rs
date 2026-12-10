@@ -944,7 +944,7 @@ fn draw_main(level: usize, bank: u32, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
 }
 
 /// "LevelStart" from the UI spec: a popup over the board with the level's goals, its moves and the bank.
-fn draw_level_start(pl: &Play, level: usize, bank: u32, jw: &Jewels) -> Option<Event> {
+fn draw_level_start(pl: &Play, level: usize, hard: bool, bank: u32, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
@@ -957,6 +957,16 @@ fn draw_level_start(pl: &Play, level: usize, bank: u32, jw: &Jewels) -> Option<E
     glyph(Glyph::Close, close, 18.0 * m, SV);
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
+    if hard {
+        // the spec's gold "hard" chip, 4px shorter than the mockup to clear the ribbon
+        let (w, c) = (text_w(BODY, "hard", 13.0 * m) + 34.0 * m, k.p(195.0, 176.0));
+        let r = Rect::new(c.x - w / 2.0, c.y - 12.0 * m, w, 24.0 * m);
+        rrect_fill(r, 12.0 * m, |_| hex(0xf2d36b));
+        let ink = hex(0x2a1a5a);
+        let t = vec2(r.x + 15.0 * m, c.y);
+        draw_triangle(t + vec2(0.0, -6.0 * m), t + vec2(-6.0 * m, 5.0 * m), t + vec2(6.0 * m, 5.0 * m), ink);
+        text_in(BODY, "hard", r.x + 24.0 * m + (w - 34.0 * m) / 2.0, c.y + 1.0 * m, 13.0 * m, ink);
+    }
     text_in(BODY, "push back the invaders: clear", cx, y(198.0), 13.0 * m, LBL);
     let n = pl.game.goals.len() as f32;
     for (i, &(c, left)) in pl.game.goals.iter().enumerate() {
@@ -1366,7 +1376,7 @@ fn resize(l: &mut Level, w: usize, h: usize) {
 }
 
 /// Desktop-only level editor. Returns true when "play" is tapped.
-fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f32, jw: &Jewels) -> bool {
+fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, err: &mut Option<String>, u: f32, jw: &Jewels) -> bool {
     let rh = 34.0 * u;
     let rows = 6.0 + levels[*idx].goals.len() as f32;
     let b = Board::fit(levels[*idx].w, levels[*idx].h, 60.0 * u, rows * rh * 1.2 + 20.0 * u);
@@ -1383,6 +1393,9 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
     let r = rate.get_or_insert_with(|| win_rate(l, 100));
     screens::heading(&format!("editing {:04}.txt", *idx + 1), vec2(screen_width() / 2.0, 32.0 * u), 22.0 * u, 0.5);
     text_c(&format!("bot wins {:.0}%", *r * 100.0), screen_width() / 2.0, 54.0 * u, 16.0 * u, LBL);
+    if let Some(e) = err.as_deref() {
+        text_c(&format!("not saved: {e}"), screen_width() / 2.0, 76.0 * u, 13.0 * u, LBL);
+    }
     let mut changed = false;
     if is_mouse_button_pressed(MouseButton::Left) {
         if let Some(i) = b.at(mouse_position().into(), l.h) {
@@ -1447,15 +1460,19 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
     if r.pill(lw * 0.8, "save", true, None) {
         // shortcut: saving drops `//` comments from the file; keep notes elsewhere until comments matter.
         let path = format!("{}/../levels/{:04}.txt", env!("CARGO_MANIFEST_DIR"), *idx + 1);
-        if let Err(e) = std::fs::write(&path, levels[*idx].to_text()) {
-            eprintln!("save failed: {path}: {e}");
-        }
+        *err = checked_text(&levels[*idx]).and_then(|t| std::fs::write(&path, t).map_err(|e| format!("{path}: {e}"))).err();
     }
     let play = r.pill(lw * 0.8, "play", true, None);
     if changed {
         *rate = None;
     }
     play
+}
+
+/// The text to save, or why the game's loader would refuse it (a cut tower, a goal with nothing left).
+fn checked_text(l: &Level) -> Result<String, String> {
+    let text = l.to_text();
+    parse(&text).map(|_| text)
 }
 
 /// One editor cell's blocker art: frost first (it lies under everything), then the tile itself.
@@ -1659,7 +1676,7 @@ async fn main() {
     let mut star_rng = Rng::new(42);
     let stars: Vec<Vec2> = (0..70).map(|_| vec2(star_rng.below(1000) as f32, star_rng.below(1000) as f32) / 1000.0).collect();
     let mut seed = (miniquad::date::now() * 1000.0) as u64;
-    let (mut idx, mut rate) = (0, None);
+    let (mut idx, mut rate, mut save_err) = (0, None, None);
     let mut pl = Play::new(&levels[0], 1, seed);
     let (store, mut save) = store::Store::open();
     let mut clock = screens::focus_run::Clock::new();
@@ -1826,7 +1843,7 @@ async fn main() {
                 }
             }
             Screen::Edit => {
-                if editor(&mut levels, &mut idx, &mut rate, u, &jw) {
+                if editor(&mut levels, &mut idx, &mut rate, &mut save_err, u, &jw) {
                     evs.push(Event::EditorDone);
                 }
             }
@@ -1910,7 +1927,7 @@ async fn main() {
                 }
                 pose(shown);
                 evs.extend(match mode {
-                    Screen::LevelStart => draw_level_start(&pl, idx + 1, save.bank.moves, &jw),
+                    Screen::LevelStart => draw_level_start(&pl, idx + 1, levels[idx].hard, save.bank.moves, &jw),
                     Screen::Pause => draw_pause(&pl, idx + 1, &mut sounds, &jw),
                     Screen::Win => draw_win(&pl, idx + 1, &jw, &bee),
                     Screen::OutOfMoves => draw_lose(&pl, save.bank.moves, &jw),
@@ -1981,5 +1998,18 @@ fn shot() {
         unsafe { get_internal_gl() }.flush(); // draws are batched; without this the read sees a stale buffer
         get_screen_data().export_png(&path);
         std::process::exit(0); // returning from main segfaults in macroquad's teardown
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_refuses_a_cut_tower() {
+        let mut l = parse("moves 5\ncolors 4\ngoal towers\ngrid\n*TT\n#TT\n").unwrap();
+        assert!(checked_text(&l).is_ok());
+        l.tiles[1] = '.';
+        assert!(checked_text(&l).is_err());
     }
 }

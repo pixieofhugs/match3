@@ -62,6 +62,10 @@ impl Fx {
 fn env(p: f32) -> f32 {
     keys(p, &[(0.0, 0.0), (0.08, 1.0), (0.65, 1.0), (1.0, 0.0)])
 }
+/// The seed trail's own fade: it holds, then thins to nothing by the end.
+fn seed_fade(p: f32) -> f32 {
+    1.0 - keys(p, &[(0.0, 0.0), (0.85, 0.0), (1.0, 1.0)])
+}
 fn out(p: f32) -> f32 {
     1.0 - (1.0 - p.clamp(0.0, 1.0)).powi(3)
 }
@@ -136,12 +140,13 @@ impl Jewels {
                 // a pop where it was collected, then a gold star arcs up to the goal with a trail
                 self.sparks(c, h * 1.0, 6, (p * 2.5).min(1.0), seed, GOLD);
                 let f = keys(p, &[(0.0, 0.0), (0.15, 0.0), (1.0, 1.0)]);
+                let fade = seed_fade(p);
                 let bend = vec2(-(to.y - c.y), to.x - c.x).normalize_or_zero() * c.distance(to) * 0.25;
                 let at = |f: f32| c.lerp(to, f) + bend * 4.0 * f * (1.0 - f);
                 for k in 0..6 {
                     let tf = (f - k as f32 * 0.035).max(0.0);
                     let q = at(tf);
-                    sparkle(q, h * 0.18 * (1.0 - k as f32 / 6.0), p * 300.0, rgba(GOLD, (1.0 - k as f32 / 6.0) * (1.0 - f * 0.3)));
+                    sparkle(q, h * 0.18 * (1.0 - k as f32 / 6.0), p * 300.0, rgba(GOLD, (1.0 - k as f32 / 6.0) * (1.0 - f * 0.3) * fade));
                 }
                 if f > 0.0 && f < 1.0 {
                     let q = at(f);
@@ -395,6 +400,12 @@ impl Jewels {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn seed_trail_is_gone_at_the_end() {
+        // drawing needs a GL context, so only the seed's fade is checked here
+        assert!(seed_fade(0.5) == 1.0 && seed_fade(1.0).abs() < 1e-6);
+    }
 
     #[test]
     fn every_effect_has_a_positive_duration() {
