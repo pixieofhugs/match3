@@ -1,5 +1,5 @@
 // 53: relief: one jar each side, 4 colours · easy
-moves 22
+moves 30
 colors 4
 goal jars
 goal red 10
@@ -7,7 +7,7 @@ grid
 ##...##
 ##...##
 .......
-o.....g
+.o...g.
 .......
 ##...##
 ##...##

@@ -1,9 +1,9 @@
 // 51: jars hidden in clouds · medium
-moves 25
-colors 5
+moves 26
+colors 4
 goal jars
 goal clouds
-goal blue 12
+goal red 12
 grid
 ........
 ........
@@ -11,5 +11,5 @@ grid
 ..g..g..
 .111111.
 ........
-........
+.g....g.
 ........

@@ -1,6 +1,6 @@
 // 96: two islands, two jars, bramble below · medium
-moves 30
-colors 5
+moves 23
+colors 4
 goal jars
 goal clouds
 goal brambles

@@ -1,5 +1,5 @@
 // 40: chapter end: ribbons on the seed paths · medium
-moves 25
+moves 24
 colors 5
 goal ribbons
 goal seeds 2

@@ -1,14 +1,14 @@
 // 87: the star, harder · medium
-moves 30
-colors 5
+moves 22
+colors 4
 goal stones
 goal jars
 goal frost
-goal blue 14
+goal yellow 14
 grid
 ####.####
 ###...###
-r.x...x.r
+..xr.rx..
 #...x...#
 ##.....##
 ##.....##

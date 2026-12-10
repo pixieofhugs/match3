@@ -1,5 +1,5 @@
 // 48: three blockers in a heart · medium
-moves 26
+moves 13
 colors 5
 goal frost
 goal clouds
