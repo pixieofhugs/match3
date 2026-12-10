@@ -253,7 +253,7 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
                 };
             }
             _ => {
-                if pl.press.map_or(false, |(j, _)| j == i) {
+                if pl.press.is_some_and(|(j, _)| j == i) {
                     // picked up: squat, hop, settle into a hover, then a little wiggle
                     let h = pl.held;
                     pose.dy = keys(h / 0.5, &[(0.0, 0.0), (0.15, 0.06), (0.45, -0.3), (0.7, -0.16), (1.0, -0.2)]);

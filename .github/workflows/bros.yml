@@ -1,0 +1,20 @@
+name: bros
+on: pull_request
+permissions: { contents: read }
+jobs:
+  comments:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: pixieofhugs/bot-bros@367d93632d8794604c925bbe1bf4da757b96a8d9 # v0.7.0
+        with: { command: "comments origin/${{ github.base_ref }}" }
+  cargo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # macroquad links ALSA, X11 and GL even for clippy
+      - run: sudo apt-get update -q && sudo apt-get install -yq libasound2-dev libx11-dev libxi-dev libgl1-mesa-dev
+      - run: rustup component add clippy
+      - run: cargo test -q
+      - run: cargo clippy --workspace -q -- -D warnings

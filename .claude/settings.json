@@ -1,0 +1,14 @@
+{
+  "enabledPlugins": {
+    "hush@bot-bros": true,
+    "bouncer@bot-bros": true
+  },
+  "extraKnownMarketplaces": {
+    "bot-bros": {
+      "source": {
+        "source": "github",
+        "repo": "pixieofhugs/bot-bros"
+      }
+    }
+  }
+}

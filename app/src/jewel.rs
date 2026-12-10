@@ -283,6 +283,7 @@ impl Jewels {
 
 impl Jewels {
     /// What a power piece adds, drawn *behind* its sigil (Row/Col/Bomb), or the whole Star piece.
+    #[allow(clippy::too_many_arguments)]
     pub fn power(&self, p: Power, c: u8, at: Vec2, r: f32, t: f32, seed: u32, pose: Pose) {
         let a = pose.alpha;
         let pos = at + vec2(0.0, pose.dy * r);
@@ -328,10 +329,10 @@ impl Jewels {
                 let mut halo = GEMS[((t * 1.5) as usize) % 6];
                 halo.a = 0.55 * a;
                 self.glow(pos, r * 2.0, halo);
-                for i in 0..6 {
+                for (i, &gem) in GEMS.iter().enumerate() {
                     let ang = t * 1.1 + i as f32 * TAU / 6.0;
                     let q = pos + vec2(ang.cos(), ang.sin()) * r * 0.95;
-                    let mut cc = GEMS[i];
+                    let mut cc = gem;
                     cc.a = 0.9 * a;
                     self.glow(q, r * 0.4, cc);
                     draw_circle(q.x, q.y, r * 0.09, Color::new(1.0, 1.0, 1.0, a));

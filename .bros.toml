@@ -1,0 +1,21 @@
+base = "origin/master"
+
+[[check]]
+name = "cargo test"
+paths = ["*.rs", "*Cargo.toml", "Cargo.lock", "levels/*"]
+run = "cargo test -q"
+
+[[check]]
+name = "clippy"
+paths = ["*.rs", "*Cargo.toml", "Cargo.lock"]
+run = "cargo clippy --workspace -q -- -D warnings"
+
+[comments]
+skip = []
+
+[pr_body]
+words = 250
+
+[bouncer]
+ask = [".github/*"]
+deny = []
