@@ -1,0 +1,14 @@
+// 50: chapter end: jars of two colours · medium
+moves 25
+colors 5
+goal jars
+goal green 12
+grid
+#......#
+.r....y.
+........
+........
+........
+........
+.y....r.
+#......#

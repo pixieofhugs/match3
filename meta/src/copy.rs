@@ -39,7 +39,12 @@ pub struct Pronouns {
 
 impl Pronouns {
     pub fn custom(they: &str, them: &str, their: &str, plural: bool) -> Pronouns {
-        Pronouns { they: they.into(), them: them.into(), their: their.into(), plural }
+        Pronouns {
+            they: they.into(),
+            them: them.into(),
+            their: their.into(),
+            plural,
+        }
     }
     pub fn she_her() -> Pronouns {
         Pronouns::custom("she", "her", "her", false)
@@ -67,16 +72,39 @@ pub struct Bumbleina {
 /// Create's starting choices.
 impl Default for Bumbleina {
     fn default() -> Bumbleina {
-        Bumbleina { name: "Bumbleina".into(), pronouns: Pronouns::she_her(), title: Title::Princess, hairstyle: 0, outfit: 0 }
+        Bumbleina {
+            name: "Bumbleina".into(),
+            pronouns: Pronouns::she_her(),
+            title: Title::Princess,
+            hairstyle: 0,
+            outfit: 0,
+        }
     }
 }
 
 fn capitalise(s: &str) -> String {
     let mut c = s.chars();
-    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 impl Bumbleina {
+    /// Trims every typed field; a blank one becomes Bumbleina / they / them / their.
+    pub fn cleaned(&self) -> Bumbleina {
+        let f = |s: &str, blank: &str| match s.trim() {
+            "" => blank.to_string(),
+            t => t.to_string(),
+        };
+        let p = &self.pronouns;
+        let blank = [&p.they, &p.them, &p.their].iter().all(|s| s.trim().is_empty());
+        Bumbleina {
+            name: f(&self.name, "Bumbleina"),
+            pronouns: Pronouns::custom(&f(&p.they, "they"), &f(&p.them, "them"), &f(&p.their, "their"), p.plural || blank), // all blank reads as they/them: "they are"
+            ..self.clone()
+        }
+    }
+
     /// Fills the placeholders in `template` (syntax at the top of this module).
     pub fn fill(&self, template: &str) -> String {
         let mut out = String::with_capacity(template.len());
@@ -89,6 +117,12 @@ impl Bumbleina {
                 return out;
             };
             let token = &after[..close];
+            if token.contains('{') {
+                // A stray `{`: keep it as text and look again from the next character.
+                out.push('{');
+                rest = after;
+                continue;
+            }
             rest = &after[close + 1..];
             let lower = token.to_lowercase();
             let value = match lower.as_str() {
@@ -98,7 +132,9 @@ impl Bumbleina {
                 "them" => self.pronouns.them.clone(),
                 "their" => self.pronouns.their.clone(),
                 _ => match token.split_once('|') {
-                    Some((one, many)) => (if self.pronouns.plural { many } else { one }).to_string(),
+                    Some((one, many)) => {
+                        (if self.pronouns.plural { many } else { one }).to_string()
+                    }
                     None => {
                         out.push('{');
                         out.push_str(token);
@@ -129,7 +165,28 @@ mod tests {
     use super::*;
 
     fn mina(pronouns: Pronouns, title: Title) -> Bumbleina {
-        Bumbleina { name: "Mina".into(), pronouns, title, hairstyle: 0, outfit: 2 }
+        Bumbleina {
+            name: "Mina".into(),
+            pronouns,
+            title,
+            hairstyle: 0,
+            outfit: 2,
+        }
+    }
+    #[test]
+    fn cleaned_trims_and_fills_blanks() {
+        let mut b = mina(Pronouns::custom("", " ze ", "", false), Title::None);
+        b.name = " Mina ".into();
+        let c = b.cleaned();
+        assert_eq!(c.name, "Mina");
+        assert_eq!(c.fill("{they}/{them}/{their}"), "they/ze/their");
+        b.name = "  ".into();
+        assert_eq!(b.cleaned().name, "Bumbleina");
+        assert!(!c.pronouns.plural); // a typed set keeps its number
+        b.pronouns = Pronouns::custom(" ", "", "", false);
+        let c = b.cleaned();
+        assert!(c.pronouns.plural);
+        assert_eq!(c.fill("{they} {is|are}"), "they are");
     }
     const LINE: &str = "{Title} {name} says {they} {is|are} happy; {They} like{s|} {their} stars and I hug {them}.";
 
@@ -152,7 +209,10 @@ mod tests {
     #[test]
     fn custom_set_singular_and_plural() {
         let xe = mina(Pronouns::custom("xe", "xem", "xyr", false), Title::Royal);
-        assert_eq!(xe.fill("{They} {is|are} here; {their} star, {them}."), "Xe is here; xyr star, xem.");
+        assert_eq!(
+            xe.fill("{They} {is|are} here; {their} star, {them}."),
+            "Xe is here; xyr star, xem."
+        );
         let plural = mina(Pronouns::custom("ze", "zir", "zirs", true), Title::Royal);
         assert_eq!(plural.fill("{they} {is|are} here"), "ze are here");
     }
@@ -169,5 +229,14 @@ mod tests {
     fn odd_braces_stay() {
         let m = mina(Pronouns::she_her(), Title::None);
         assert_eq!(m.fill("{what} and {name"), "{what} and {name");
+        assert_eq!(m.fill("Hi { there, {name}"), "Hi { there, Mina");
+        assert_eq!(m.fill("{ {a|b} {Is|Are}"), "{ a Is");
+        assert_eq!(m.fill(""), "");
+        assert_eq!(m.fill("{}"), "{}");
+        assert_eq!(m.fill("a  {title}  b"), "a   b"); // takes one space, not both
+        assert_eq!(
+            mina(Pronouns::they_them(), Title::None).fill("{Is|Are} here"),
+            "Are here"
+        );
     }
 }

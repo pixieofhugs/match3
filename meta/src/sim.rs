@@ -77,7 +77,7 @@ pub struct Report {
 
 pub fn run(sc: &Scenario) -> Report {
     let mut save = Save::new();
-    save.rewards.rng = sc.seed | 1; // `touch` only seeds from the clock when this is 0
+    save.rewards.rng = sc.seed.wrapping_mul(2).wrapping_add(1); // `touch` only seeds from the clock when this is 0
     let mut play = sc.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
     let (mut days, mut totals, mut spent_all) = (vec![], Earned::default(), 0);
     for d in 0..sc.days {
@@ -96,7 +96,7 @@ pub fn run(sc: &Scenario) -> Report {
                 save.begin(start, sc.preset);
                 let end = start + step;
                 let mut s = save.focus.take().unwrap();
-                day.earned.per_minute += s.recalc(end, &mut save.bank);
+                day.earned.per_minute += s.recalc(end, &mut save.bank, &[]);
                 save.rewards.settle(&mut s, end, 0, &mut save.bank);
                 if let Some(r) = save.rewards.reveal(&mut s, &mut save.bank) {
                     day.earned.roll += r;

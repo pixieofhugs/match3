@@ -1,0 +1,14 @@
+// 25: practice: storm cloud (3 layers) at the heart · medium
+moves 24
+colors 5
+goal clouds
+goal green 14
+grid
+#......#
+........
+........
+..2332..
+..2332..
+........
+.111111.
+#......#

@@ -23,6 +23,41 @@ pub fn cancel_bell() {
     eprintln!("bell cancelled");
 }
 
+/// A buzz of `ms` at `strength` 1..=255. Desktop has no motor.
+pub fn vibrate(ms: i64, strength: i32) {
+    #[cfg(target_os = "android")]
+    android::vibrate(ms, strength);
+    #[cfg(not(target_os = "android"))]
+    let _ = (ms, strength);
+}
+
+/// Which apps were in front between two Unix ms, as `wander::spans` reads it. Desktop (and the phone
+/// without usage access) has no log, so every minute pays.
+pub fn foreground_log(from: u64, to: u64) -> String {
+    #[cfg(target_os = "android")]
+    return android::foreground_log(from as i64, to as i64);
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (from, to);
+        String::new()
+    }
+}
+
+/// Desktop counts as granted: there's nothing to ask for.
+pub fn has_usage_access() -> bool {
+    #[cfg(target_os = "android")]
+    return android::has_usage_access();
+    #[cfg(not(target_os = "android"))]
+    true
+}
+
+pub fn open_usage_settings() {
+    #[cfg(target_os = "android")]
+    android::open_usage_settings();
+    #[cfg(not(target_os = "android"))]
+    eprintln!("usage settings opened");
+}
+
 #[cfg(target_os = "android")]
 mod android {
     use macroquad::miniquad::native::android::{attach_jni_env, ndk_utils::*, ACTIVITY};
@@ -47,6 +82,35 @@ mod android {
         unsafe {
             let env = attach_jni_env();
             call_void_method!(env, ACTIVITY, "cancelBell", "()V");
+        }
+    }
+
+    pub fn vibrate(ms: i64, strength: i32) {
+        unsafe {
+            let env = attach_jni_env();
+            call_void_method!(env, ACTIVITY, "vibrate", "(JI)V", ms, strength);
+        }
+    }
+
+    pub fn foreground_log(from: i64, to: i64) -> String {
+        unsafe {
+            let env = attach_jni_env();
+            let log = call_object_method!(env, ACTIVITY, "foregroundLog", "(JJ)Ljava/lang/String;", from, to);
+            get_utf_str!(env, log)
+        }
+    }
+
+    pub fn has_usage_access() -> bool {
+        unsafe {
+            let env = attach_jni_env();
+            call_bool_method!(env, ACTIVITY, "hasUsageAccess", "()Z") != 0
+        }
+    }
+
+    pub fn open_usage_settings() {
+        unsafe {
+            let env = attach_jni_env();
+            call_void_method!(env, ACTIVITY, "openUsageSettings", "()V");
         }
     }
 }

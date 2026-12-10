@@ -19,10 +19,14 @@ pub enum Screen {
     Rig,
     /// Play-log numbers for tuning (S key, three-finger tap, or Settings). Back returns to where it opened.
     Stats { from_settings: bool },
+    /// Desktop preview of the board elements and satchel items (A key).
+    Gallery,
     /// Play, paused because the move bank is empty. Never a loss; the board waits.
     BankEmpty,
     /// Pick a focus session length.
     FocusSetup,
+    /// The distraction-app block-list, from FocusSetup or Settings; back returns there.
+    Apps { from_settings: bool },
     /// The spell circle while a session runs.
     FocusRun,
     /// Session totals, the bonus roll and what bloomed.
@@ -54,6 +58,8 @@ pub enum Event {
     EditorDone,
     /// S key or a three-finger tap.
     ToggleStats,
+    /// A key.
+    ToggleGallery,
     /// A swap was about to be drawn from an empty bank.
     BankRanOut,
     /// The bank has moves again.
@@ -76,6 +82,8 @@ pub enum Event {
     TryAgain,
     OpenSettings,
     OpenStats,
+    /// FocusSetup's "distraction apps" link, or that Settings row.
+    OpenApps,
     /// Main's focus wand, BankEmpty's "Focus together", FocusDone's "Focus again".
     OpenFocus,
     /// An empty pot on Main, or Win's "Plant your seed".
@@ -127,6 +135,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main | Play | Rig, ToggleEdit, true) => (Edit, vec![]),
         (Main | Play, ToggleRig, true) => (Rig, vec![]),
         (Rig, ToggleRig, true) => (Main, vec![]),
+        (Main | Play, ToggleGallery, true) => (Gallery, vec![]),
+        (Gallery, ToggleGallery, true) => (Main, vec![]),
         (Play, ToggleStats, _) => (Stats { from_settings: false }, vec![]),
         (Settings, OpenStats, _) => (Stats { from_settings: true }, vec![]),
         (Stats { from_settings }, ToggleStats | Back, _) => (if from_settings { Settings } else { Play }, vec![]),
@@ -141,7 +151,9 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
-        (FocusSetup, OpenSettings, _) => (Settings, vec![]),
+        (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
+        (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
+        (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
         (FocusRun, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (Bloom, vec![]),
@@ -160,6 +172,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, LevelWon, _) => (Win, vec![]),
         (Play, LevelLost, _) => (OutOfMoves, vec![]),
         (Win, NextLevel, _) => (LevelStart, vec![Effect::NewLevel]),
+        // done for now: the next visit starts the next level
+        (Win, Garden, _) => (Main, vec![Effect::NewLevel]),
         // the lost board is done with, so the next visit starts fresh
         (OutOfMoves, Garden, _) => (Main, vec![NewPlay]),
         _ => (screen, vec![]),
@@ -176,6 +190,107 @@ pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, rol
         (Screen::Main, Event::OpenFocus, false) if roll_due => (Screen::FocusDone, vec![]),
         _ => next(screen, event, desktop),
     }
+}
+
+/// How a screen comes in and goes out (#90). Play is the popups' backdrop and Edit and Rig are desktop tools, so they cut.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Motion {
+    Cut,
+    /// Springs up with a little overshoot while its scrim fades.
+    Popup,
+    /// Win: a bigger overshoot and a ring of sparkles.
+    Burst,
+    /// Slides up from the bottom.
+    Sheet,
+    /// A quick fade and a slight rise.
+    Page,
+}
+
+impl Screen {
+    pub fn motion(self) -> Motion {
+        use Screen::*;
+        match self {
+            Play | Edit | Rig => Motion::Cut,
+            LevelStart | Pause | BankEmpty | OutOfMoves => Motion::Popup,
+            Win => Motion::Burst,
+            PotSheet | Feed => Motion::Sheet,
+            _ => Motion::Page,
+        }
+    }
+}
+
+impl Motion {
+    /// Seconds an entrance takes.
+    pub fn enter(self) -> f32 {
+        match self {
+            Motion::Cut => 0.0,
+            Motion::Page => 0.25,
+            Motion::Burst => 0.35,
+            Motion::Popup | Motion::Sheet => 0.3,
+        }
+    }
+    /// Seconds an exit takes: shorter than the entrance.
+    pub fn exit(self) -> f32 {
+        if self == Motion::Cut { 0.0 } else { 0.15 }
+    }
+}
+
+/// How a screen is drawn mid-transition.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Shown {
+    /// About the screen centre.
+    pub scale: f32,
+    /// Downward shift, in screen heights.
+    pub rise: f32,
+    /// How opaque the popup scrims are.
+    pub scrim: f32,
+    /// How much a dark veil covers the screen.
+    pub veil: f32,
+    /// Progress of Win's sparkle ring; 1 when it's done.
+    pub burst: f32,
+}
+
+pub const SETTLED: Shown = Shown { scale: 1.0, rise: 0.0, scrim: 1.0, veil: 0.0, burst: 1.0 };
+
+/// Ease-out with overshoot (CSS's easeOutBack, a little springier).
+fn back(x: f32) -> f32 {
+    let (c, y) = (2.5, x - 1.0);
+    1.0 + (c + 1.0) * y * y * y + c * y * y
+}
+
+/// The screen `t` seconds into its entrance, or into its exit when `leaving`.
+pub fn shown(m: Motion, t: f32, leaving: bool) -> Shown {
+    use Motion::*;
+    let d = if leaving { m.exit() } else { m.enter() };
+    if d == 0.0 {
+        return SETTLED;
+    }
+    let x = (t / d).clamp(0.0, 1.0);
+    if leaving {
+        let e = x * x;
+        return match m {
+            Popup | Burst => Shown { scale: 1.0 - 0.3 * e, scrim: 1.0 - x, ..SETTLED },
+            Sheet => Shown { rise: 0.5 * e, veil: x, ..SETTLED },
+            _ => Shown { rise: -0.02 * e, veil: x, ..SETTLED },
+        };
+    }
+    let out = 1.0 - (1.0 - x).powi(3);
+    match m {
+        Popup => Shown { scale: 0.7 + 0.3 * back(x), scrim: out, ..SETTLED },
+        Burst => Shown { scale: 0.4 + 0.6 * back(x), scrim: out, burst: x, ..SETTLED },
+        Sheet => Shown { rise: 1.0 - out, veil: 1.0 - out, ..SETTLED },
+        _ => Shown { rise: 0.04 * (1.0 - out), veil: 1.0 - out, ..SETTLED },
+    }
+}
+
+/// Taps are ignored while a screen is leaving or still coming in, so a fast tap can't land on the wrong one.
+pub fn busy(screen: Screen, since: f32, leaving: bool) -> bool {
+    leaving || since < screen.motion().enter()
+}
+
+/// OutOfMoves' ribbon: "So close!" only from 80% of the goals, otherwise a kind neutral line.
+pub fn lose_heading(done: u32, total: u32) -> &'static str {
+    if total > 0 && done * 5 >= total * 4 { "So close!" } else { "Let's try again" }
 }
 
 #[cfg(test)]
@@ -197,6 +312,13 @@ mod tests {
         assert_eq!(next(Rig, ToggleRig, true), (Main, vec![]));
         assert_eq!(next(Rig, ToggleEdit, true), (Edit, vec![]));
         assert_eq!(next(Edit, ToggleRig, true), (Edit, vec![]));
+    }
+
+    #[test]
+    fn a_toggles_gallery_on_desktop_only() {
+        assert_eq!(next(Play, ToggleGallery, true), (Gallery, vec![]));
+        assert_eq!(next(Gallery, ToggleGallery, true), (Main, vec![]));
+        assert_eq!(next(Play, ToggleGallery, false), (Play, vec![]));
     }
 
     #[test]
@@ -240,6 +362,7 @@ mod tests {
     fn level_end_routes_to_win_or_out_of_moves() {
         assert_eq!(next(Play, LevelWon, false), (Win, vec![]));
         assert_eq!(next(Win, NextLevel, false), (LevelStart, vec![Effect::NewLevel]));
+        assert_eq!(next(Win, Garden, false), (Main, vec![Effect::NewLevel]));
         assert_eq!(next(Play, LevelLost, false), (OutOfMoves, vec![]));
         assert_eq!(next(OutOfMoves, TryAgain, false), (LevelStart, vec![NewPlay]));
         assert_eq!(next(OutOfMoves, Garden, false), (Main, vec![NewPlay]));
@@ -274,7 +397,10 @@ mod tests {
     #[test]
     fn focus_loop_setup_run_done_and_out() {
         assert_eq!(next(FocusSetup, Begin, false), (FocusRun, vec![]));
-        assert_eq!(next(FocusSetup, OpenSettings, false), (Settings, vec![]));
+        assert_eq!(next(FocusSetup, OpenApps, false), (Apps { from_settings: false }, vec![]));
+        assert_eq!(next(Apps { from_settings: false }, Back, false), (FocusSetup, vec![]));
+        assert_eq!(next(Settings, OpenApps, false), (Apps { from_settings: true }, vec![]));
+        assert_eq!(next(Apps { from_settings: true }, Back, false), (Settings, vec![]));
         assert_eq!(next(FocusRun, EndEarly, false), (FocusDone, vec![]));
         // peek at the garden
         assert_eq!(next(FocusRun, Back, false), (Main, vec![]));
@@ -350,6 +476,39 @@ mod tests {
     }
 
     #[test]
+    fn every_entrance_settles_and_every_exit_is_shorter() {
+        for m in [Motion::Popup, Motion::Burst, Motion::Sheet, Motion::Page] {
+            assert!(m.exit() < m.enter() && m.enter() <= 0.35, "{m:?}");
+            assert_ne!(shown(m, 0.0, false), SETTLED, "{m:?} starts unsettled");
+            let end = shown(m, m.enter(), false);
+            assert!((end.scale - 1.0).abs() < 1e-4 && end.rise.abs() < 1e-4 && end.scrim == 1.0 && end.veil == 0.0, "{m:?}");
+            assert_eq!(shown(m, 9.0, false), end);
+        }
+        assert_eq!(shown(Motion::Cut, 0.0, false), SETTLED);
+        assert_eq!(shown(Motion::Cut, 0.0, true), SETTLED);
+    }
+
+    #[test]
+    fn popups_overshoot_and_exits_fade_out() {
+        let peak = |m| (1..35).map(|i| shown(m, i as f32 * 0.01, false).scale).fold(0.0, f32::max);
+        assert!(peak(Motion::Popup) > 1.02 && peak(Motion::Popup) < 1.1);
+        assert!(peak(Motion::Burst) > peak(Motion::Popup));
+        assert_eq!(shown(Motion::Popup, 0.15, true).scrim, 0.0);
+        assert_eq!(shown(Motion::Page, 0.15, true).veil, 1.0);
+        // a sheet starts a whole screen down
+        assert_eq!(shown(Motion::Sheet, 0.0, false).rise, 1.0);
+    }
+
+    #[test]
+    fn taps_wait_out_the_transition() {
+        assert!(busy(Pause, 0.1, false));
+        assert!(!busy(Pause, 0.31, false));
+        assert!(busy(Main, 5.0, true));
+        // the board under the popups takes taps at once
+        assert!(!busy(Play, 0.0, false));
+    }
+
+    #[test]
     fn play_is_locked_while_focusing_and_opens_on_the_break() {
         use coven_meta::focus::{Session, DEFAULT_PRESET};
         let t0 = 1_000_000;
@@ -368,5 +527,13 @@ mod tests {
         assert_eq!(route(FocusDone, OpenLevel, false, on_break, false), (LevelStart, vec![]));
         assert_eq!(route(Main, OpenLevel, false, on_break, false), (LevelStart, vec![]));
         assert_eq!(route(Main, OpenFocus, false, on_break, false), (FocusSetup, vec![]));
+    }
+
+    #[test]
+    fn so_close_only_from_eighty_percent() {
+        assert_eq!(lose_heading(10, 12), "So close!");
+        assert_eq!(lose_heading(9, 12), "Let's try again");
+        assert_eq!(lose_heading(0, 12), "Let's try again");
+        assert_eq!(lose_heading(0, 0), "Let's try again");
     }
 }

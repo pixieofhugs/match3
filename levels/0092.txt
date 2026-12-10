@@ -1,0 +1,16 @@
+// 92: jars at the waist, a tower below · medium
+moves 30
+colors 5
+goal jars
+goal towers
+goal red 14
+grid
+.........
+.........
+#.......#
+##.....##
+###o.o###
+##.....##
+#...TT..#
+....TT...
+.........

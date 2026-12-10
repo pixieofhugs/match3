@@ -62,6 +62,9 @@ impl Rng {
 /// One cascade wave, for the renderer to animate: pop `cleared` (power pieces in `fired` go off),
 /// place `created` power pieces, slide `falls` (from, to), drop in `spawned`.
 /// `after` is the board once the wave settles.
+/// Power pieces going off, and where.
+type Fired = Vec<(usize, Power)>;
+
 #[derive(Debug, Default)]
 pub struct Step {
     pub cleared: Vec<usize>,
@@ -288,9 +291,9 @@ impl Game {
     }
 
     /// If swapping these two pieces (already swapped, `b` = where the mover landed) sets off
-    /// power pieces directly, the first cells to clear. Specials are disarmed first where the
-    /// combo replaces their own effect.
-    fn power_swap(&mut self, a: usize, b: usize) -> Option<Vec<usize>> {
+    /// power pieces directly, the first cells to clear and the effects to show for them.
+    /// Specials are disarmed first where the combo replaces their own effect.
+    fn power_swap(&mut self, a: usize, b: usize) -> Option<(Vec<usize>, Fired)> {
         use Power::*;
         let (ca, cb) = (self.cells[a], self.cells[b]);
         let star = |c: Cell| matches!(c, Cell::Special(_, Star));
@@ -313,25 +316,27 @@ impl Game {
                 Cell::Gem(c) => seed.extend(self.pieces().filter(|&j| self.cells[j].color() == Some(c))),
                 _ => {}
             }
-            return Some(seed);
+            return Some((seed, vec![(s, Star)]));
         }
         if let (Cell::Special(c1, p1), Cell::Special(c2, p2)) = (ca, cb) {
             let lines = |p| p == Row || p == Col;
             let (x, y) = (b % self.w, b / self.w);
-            let seed: Vec<usize> = match (lines(p1), lines(p2)) {
+            let (seed, shown): (Vec<usize>, _) = match (lines(p1), lines(p2)) {
                 // line + line: a cross
-                (true, true) => self.pieces().filter(|&j| j % self.w == x || j / self.w == y).collect(),
+                (true, true) => (self.pieces().filter(|&j| j % self.w == x || j / self.w == y).collect(), vec![(b, Row), (b, Col)]),
                 // bomb + bomb: a 5x5 blast
-                (false, false) => self.square(b, 2),
+                (false, false) => (self.square(b, 2), vec![(a, Bomb), (b, Bomb)]),
                 // line + bomb: three rows and three columns
-                _ => self
-                    .pieces()
-                    .filter(|&j| ((j % self.w) as i32 - x as i32).abs() <= 1 || ((j / self.w) as i32 - y as i32).abs() <= 1)
-                    .collect(),
+                _ => (
+                    self.pieces()
+                        .filter(|&j| ((j % self.w) as i32 - x as i32).abs() <= 1 || ((j / self.w) as i32 - y as i32).abs() <= 1)
+                        .collect(),
+                    vec![(b, Bomb), (b, Row), (b, Col)],
+                ),
             };
             self.cells[a] = Cell::Gem(c1);
             self.cells[b] = Cell::Gem(c2);
-            return Some(seed);
+            return Some((seed, shown));
         }
         None
     }
@@ -384,7 +389,11 @@ impl Game {
         self.moves_left -= 1;
         let mut steps = Vec::new();
         match seed {
-            Some(seed) => steps.push(self.wave(seed, Vec::new())),
+            Some((seed, shown)) => {
+                let mut step = self.wave(seed, Vec::new());
+                step.fired.splice(0..0, shown); // disarmed combo pieces still show their effect
+                steps.push(step);
+            }
             None => steps.extend(self.match_wave(&[b, a])),
         }
         while let Some(step) = self.match_wave(&[]) {
@@ -421,6 +430,17 @@ impl Game {
     }
 }
 
+/// How much a whole swap deserves praise, 0 (least) to 4, from the gems it cleared, the power
+/// pieces it set off and its waves; a first wave that fires a Star or two pieces at once (a combo)
+/// earns a bonus. None for a plain match.
+pub fn praise(steps: &[Step]) -> Option<usize> {
+    let gems: usize = steps.iter().map(|s| s.cleared.len()).sum();
+    let fired: usize = steps.iter().map(|s| s.fired.len()).sum();
+    let combo = steps.first().is_some_and(|s| s.fired.len() >= 2 || s.fired.iter().any(|f| f.1 == Power::Star));
+    let score = gems / 5 + 2 * fired + 3 * combo as usize + 2 * steps.len().saturating_sub(1);
+    [2, 4, 6, 9, 13].iter().rposition(|&t| score >= t)
+}
+
 /// Greedy bot: each turn takes the move that collects the most goal gems (ties: first found).
 /// Returns the fraction of `runs` seeded games it wins. A rough difficulty number, not a human.
 pub fn win_rate(level: &Level, runs: u64) -> f64 {
@@ -453,16 +473,30 @@ mod tests {
 
     #[test]
     fn level_files_round_trip() {
-        for name in ["0001.txt", "0002.txt"] {
+        let dir = format!("{}/../levels", env!("CARGO_MANIFEST_DIR"));
+        let mut names: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        for (k, name) in names.iter().enumerate() {
+            assert_eq!(*name, format!("{:04}.txt", k + 1), "the app stops loading at the first missing number");
             let l = lvl(name);
-            assert_eq!(parse(&l.to_text()).unwrap(), l);
+            assert_eq!(parse(&l.to_text()).unwrap(), l, "{name}");
+            // shortcut: blockers aren't played yet, so every level keeps a colour goal to stay winnable today; drop once core plays blockers.
+            assert!(!l.goals.is_empty(), "{name} needs a colour goal");
         }
     }
 
     #[test]
     fn bad_levels_are_rejected() {
         assert!(parse("moves 5\ncolors 4\ngoal red 3\ngrid\n...\n..\n").unwrap_err().contains("same width"));
-        assert!(parse("moves 5\ncolors 4\ngoal pink 3\ngrid\n...\n").unwrap_err().contains("unknown color"));
+        assert!(parse("moves 5\ncolors 4\ngoal pink 3\ngrid\n...\n").unwrap_err().contains("unknown goal"));
+        assert!(parse("moves 5\ncolors 4\ngoal clouds\ngrid\n...\n").unwrap_err().contains("has none"));
+        assert!(parse("moves 5\ncolors 4\ngoal seeds\ngrid\n...\n").unwrap_err().contains("count"));
+        assert!(parse("moves 5\ncolors 4\ngoal towers\ngrid\nTT.\nT..\n").unwrap_err().contains("2x2"));
+        assert!(parse("moves 5\ncolors 4\ngoal jars\ngrid\n.p.\n").unwrap_err().contains("jar"));
+        assert!(parse("moves 5\ncolors 4\ngoal frost\ngrid\n.#.\nfrost\n.1.\n").unwrap_err().contains("hole"));
+        let l = parse("moves 5\ncolors 4\nhard\ngoal frost\ngoal seeds 2\ngoal towers\ngrid\n*TT\n#TT\nfrost\n2..\n#1.\n").unwrap();
+        assert_eq!(parse(&l.to_text()).unwrap(), l);
+        assert!(l.hard && l.frost == [2, 0, 0, 0, 1, 0] && l.tiles[0] == '*');
         assert!(parse("moves 5\ncolors 4\ngoal purple 3\ngrid\n...\n").is_err()); // purple is color 6
         assert!(parse("moves 5\ncolors 4\ngrid\n...\n").is_err());
     }
@@ -571,6 +605,25 @@ mod tests {
         let c = &steps[0].cleared;
         assert!((21..28).all(|i| c.contains(&i)) && (0..7).all(|y| c.contains(&(y * 7 + 4))));
         assert_eq!(c.len(), 13);
+    }
+
+    #[test]
+    fn combo_swaps_report_what_fired() {
+        let mut g = board(&[(24, Cell::Special(0, Power::Star))]);
+        assert_eq!(g.swap(24, 25).unwrap()[0].fired[0], (25, Power::Star)); // the Star moved to 25
+        let mut g = board(&[(24, Cell::Special(3, Power::Row)), (25, Cell::Special(4, Power::Row))]);
+        assert_eq!(g.swap(24, 25).unwrap()[0].fired, vec![(25, Power::Row), (25, Power::Col)]);
+    }
+
+    #[test]
+    fn praise_scores_the_blast_not_just_the_waves() {
+        let wave = |cleared: usize, fired: Vec<(usize, Power)>| Step { cleared: (0..cleared).collect(), fired, ..Default::default() };
+        assert_eq!(praise(&[wave(3, vec![])]), None); // plain 3-match
+        let mut g = board(&[(24, Cell::Special(3, Power::Bomb)), (25, Cell::Special(4, Power::Bomb))]);
+        let steps = g.swap(24, 25).unwrap();
+        let single = &steps[..1]; // one wave alone must already be wonderful
+        assert!(praise(single) >= Some(2), "{:?}", praise(single));
+        assert!(praise(&[wave(3, vec![]), wave(3, vec![]), wave(3, vec![])]) < praise(single));
     }
 
     #[test]
