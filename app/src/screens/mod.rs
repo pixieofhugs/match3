@@ -13,6 +13,7 @@ pub mod focus_run;
 pub mod focus_setup;
 pub mod herbarium;
 pub mod journal;
+pub mod poke;
 pub mod pot_sheet;
 pub mod reunion;
 pub mod starter_gift;
@@ -140,6 +141,11 @@ pub fn why_not(reason: &str) {
 pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>) {
     say(reason, pointer(), if go.is_some() { 5.0 } else { 3.0 }, go);
     sfx::play("swap-back"); // the board's own "that swap won't go"
+}
+
+/// Bumbleina says `line` by `at` (a tap on her, #234), with no "nope" sound.
+pub fn speak(line: &str, at: Vec2) {
+    say(line, at, 3.0, None);
 }
 
 /// A tap on `r` that can't act: says `reason`. True when it was tapped.

@@ -20,6 +20,24 @@ pub enum Expression {
     Surprised,
 }
 
+/// The tap reaction (#234), face swaps only, as (start, end, face) in seconds since the tap. A small "oh!" first
+/// (anticipation), then the wink she settles into, then her rest face. The body, hands and curls never move for it.
+const REACT: [(f32, f32, Expression); 2] = [(0.0, 0.3, Expression::Surprised), (0.3, 1.0, Expression::Wink)];
+
+thread_local! {
+    static POKED: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+}
+
+/// Starts (or restarts) the tap reaction at time `now`.
+pub fn poke(now: f32) {
+    POKED.set(Some(now));
+}
+
+/// The face the reaction wants `age` seconds after the tap, if it is still going.
+fn reaction(age: f32) -> Option<Expression> {
+    REACT.iter().find(|r| (r.0..r.1).contains(&age)).map(|r| r.2)
+}
+
 pub struct Rig {
     /// One body per outfit (dress, overalls, prince). All share the same head pixels, so every face layer fits every outfit.
     bodies: [Texture2D; 3],
@@ -95,7 +113,8 @@ impl Rig {
         for (side, curl) in self.curls[o].iter().enumerate() {
             draw_curl(curl, side, t, &to_screen);
         }
-        let eyes = match self.expression {
+        let face = POKED.get().and_then(|at| reaction(t - at)).unwrap_or(self.expression);
+        let eyes = match face {
             Expression::Wink => Some(&self.eyes_wink),
             Expression::Sleepy => Some(&self.eyes_sleepy),
             _ if blinking(t) => Some(&self.eyes_closed),
@@ -103,7 +122,7 @@ impl Rig {
         };
         let mouth = if talking {
             [None, Some(&self.mouth_half), Some(&self.mouth_open), Some(&self.mouth_half)][(t * 7.0) as usize % 4]
-        } else if self.expression == Expression::Surprised {
+        } else if face == Expression::Surprised {
             Some(&self.mouth_surprised)
         } else {
             None
@@ -181,6 +200,17 @@ mod tests {
         let tip = vec2(280.0, 290.0);
         let swing = (0..100).map(|i| sway(0, tip, size(0), i as f32 * 0.05)).fold(0f32, |m, v| m.max(v.abs()));
         assert!(swing > SWAY * 0.5, "tip barely moves: {swing}");
+    }
+
+    #[test]
+    fn reaction_runs_about_a_second_in_order_then_rests() {
+        assert_eq!(REACT[0].0, 0.0);
+        assert!(REACT.windows(2).all(|w| w[0].0 < w[0].1 && w[0].1 == w[1].0), "beats must be back to back");
+        assert!((0.8..=1.2).contains(&REACT[1].1));
+        assert_eq!(reaction(0.1), Some(Expression::Surprised));
+        assert_eq!(reaction(0.6), Some(Expression::Wink));
+        assert_eq!(reaction(1.0), None);
+        assert_eq!(reaction(-0.1), None);
     }
 
     #[test]

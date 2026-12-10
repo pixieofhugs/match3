@@ -160,6 +160,20 @@ impl Bumbleina {
     }
 }
 
+
+/// What she says when the player taps her on Main (#234): short, in her voice, two lines of bubble at most.
+pub const POKES: [&str; 9] = [
+    "hehe, that tickles ✨",
+    "oh! hello, star-friend",
+    "{Title} {name}, reporting for duty ✨",
+    "psst... the garden missed you",
+    "I was counting stars!",
+    "a wink, just for you ✨",
+    "careful, I'm ticklish!",
+    "shall we grow something?",
+    "{They} {is|are} blushing, you know",
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,5 +252,26 @@ mod tests {
             mina(Pronouns::they_them(), Title::None).fill("{Is|Are} here"),
             "Are here"
         );
+    }
+
+    #[test]
+    fn pokes_fill_for_every_pronoun_and_title() {
+        let sets = [Pronouns::she_her(), Pronouns::he_him(), Pronouns::they_them(), Pronouns::custom("xe", "xem", "xyr", false), Pronouns::custom("ze", "zir", "zirs", true)];
+        for p in sets {
+            for t in [Title::Princess, Title::Prince, Title::Royal, Title::None] {
+                let m = mina(p.clone(), t);
+                for line in POKES {
+                    let out = m.fill(line);
+                    assert!(!out.is_empty() && !out.contains(['{', '}', '|']) && !out.starts_with(' ') && !out.contains("  "), "{out:?}");
+                    assert!(out.chars().count() <= 40, "too long for a bubble: {out:?}");
+                    if p.plural {
+                        assert!(!out.contains(" is ") || !out.contains(&p.they), "{out:?}");
+                    }
+                }
+            }
+        }
+        assert_eq!(mina(Pronouns::she_her(), Title::Princess).fill(POKES[2]), "Princess Mina, reporting for duty ✨");
+        assert_eq!(mina(Pronouns::they_them(), Title::None).fill(POKES[8]), "They are blushing, you know");
+        assert_eq!(mina(Pronouns::they_them(), Title::None).fill(POKES[2]), "Mina, reporting for duty ✨");
     }
 }
