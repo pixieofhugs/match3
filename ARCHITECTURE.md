@@ -15,6 +15,7 @@ app/                starshinesigils: macroquad binary, play mode + editor mode (
   src/lib.rs        Android only: includes main.rs so the crate builds as a cdylib
   src/log.rs        play log (events.log on the device), its upload, and the stats screen's numbers
   src/store.rs      the save file: JSON in ~/.local/share/starshinesigils/, temp file + rename; memory only on Android
+  src/screens/      one module per Focus, Home, Care and First-run screen (FocusSetup … StarterGift); routes are in src/screen.rs
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
 app/fonts/          Fredoka (SIL OFL, licence beside it), compiled into the binary
 design/             art and content notes: sigils.md (current pieces), runes-v1.md (earlier outline runes), plants.md (plant table), ui/ (screen spec, mockups and reference PNGs; see ui/README.md)

@@ -1,7 +1,9 @@
 mod bumbleina;
 mod jewel;
 mod log;
+mod plants;
 mod screen;
+mod screens;
 mod store;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
@@ -777,12 +779,12 @@ fn cup(k: &Mock, x: f32, a: f32) {
     draw_rectangle(bowl.x, bowl.y, bowl.w, 10.0 * m, mix(NIGHT, top, a));
     let saucer = k.r(x - 34.0, 487.0, 68.0, 9.0);
     rrect_fill(saucer, 4.5 * m, |_| mix(NIGHT, hex(0xd9d2f5), a));
-    text_in(BODY, "soon", k.p(x, 0.0).x, k.p(0.0, 510.0).y, 12.0 * m, fade(LBL, a));
+    text_in(BODY, "empty", k.p(x, 0.0).x, k.p(0.0, 510.0).y, 12.0 * m, fade(LBL, a));
 }
 
 /// "Main" from the UI spec: the hub and start screen. Real state: the level and the move bank.
-/// Parts whose features aren't built (seeds, kingdom, wish, daily question, pots, energy, herbarium,
-/// journal, wardrobe, focus) are drawn empty or "soon" and do nothing when tapped yet.
+/// Parts whose features aren't built (seeds, kingdom, wish, daily question, pots, energy) are drawn
+/// empty or "soon". The wish, the question charm and the wardrobe do nothing when tapped yet.
 fn draw_main(level: usize, bank: u32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -828,10 +830,7 @@ fn draw_main(level: usize, bank: u32, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
     twinkle(jw, k.p(311.0, 187.0), 18.0 * m, now, 1.3);
 
     // today's wish and the daily-question charm (not built yet: no wish, no question waiting)
-    let wish = k.r(14.0, 158.0, 108.0, 74.0);
-    sv(wish, 16.0 * m, m);
-    text_a(BODY, "a wish", wish.x + 10.0 * m, wish.y + 22.0 * m, 11.0 * m, LBL, 0.0);
-    text_a(SCRIPT, "soon", wish.x + 10.0 * m, wish.y + 52.0 * m, 16.0 * m, fade(BLUSH, 0.6), 0.0);
+    screens::note(&k, k.r(14.0, 158.0, 108.0, 74.0), -3.0, &[(BODY, "a wish", 11.0, LBL, 22.0), (SCRIPT, "soon", 16.0, fade(BLUSH, 0.6), 52.0)]);
     let charm = k.p(342.0, 210.0);
     dotted(&[k.p(342.0, 154.0), k.p(342.0, 182.0)], 5.0 * m, 0.75 * m, SV);
     jw.glow(charm, 34.0 * m, Color::new(0.79, 0.72, 1.0, 0.4));
@@ -840,7 +839,12 @@ fn draw_main(level: usize, bank: u32, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
 
     // four teacup pots, then the energy pearls and feed
     for i in 0..4 {
-        cup(&k, 50.0 + i as f32 * 96.67, 0.55);
+        let x = 50.0 + i as f32 * 96.67;
+        cup(&k, x, 0.55);
+        // pots aren't built, so every pot is empty and opens the pot sheet
+        if tapped(k.r(x - 36.0, 446.0, 72.0, 72.0)) {
+            ev = Some(Event::OpenPot);
+        }
     }
     let py = k.p(0.0, 552.0).y;
     let heart = k.p(31.0, 0.0).x;
@@ -854,9 +858,12 @@ fn draw_main(level: usize, bank: u32, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
     }
     let feed = k.r(306.0, 537.0, 62.0, 30.0);
     sv(feed, 15.0 * m, m);
-    text_in(BODY, "feed", feed.center().x, feed.center().y + 5.0 * m, 15.0 * m, fade(SV, 0.5));
+    text_in(BODY, "feed", feed.center().x, feed.center().y + 5.0 * m, 15.0 * m, SV);
+    if tapped(grow(feed, 9.0 * m)) {
+        ev = Some(Event::OpenFeed);
+    }
 
-    // the focus wand (focus is #5) and the Play compact
+    // the focus wand and the Play compact
     let (pivot, tilt) = (k.p(62.0, 656.0), Vec2::from_angle(-10f32.to_radians()));
     let wp = |x: f32, y: f32| pivot + tilt.rotate(vec2(x - 48.0, y - 75.0) * m);
     jewel::silver_line(wp(48.0, 62.0), wp(48.0, 140.0), 9.0 * m);
@@ -866,6 +873,9 @@ fn draw_main(level: usize, bank: u32, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
     let focus = wp(48.0, 136.0);
     text_in(SCRIPT, "focus", focus.x + 1.5 * m, focus.y + 1.5 * m, 20.0 * m, FRAME);
     text_in(SCRIPT, "focus", focus.x, focus.y, 20.0 * m, SV);
+    if tapped(k.r(10.0, 590.0, 94.0, 150.0)) {
+        ev = Some(Event::OpenFocus);
+    }
     let lid = k.p(206.0, 656.0);
     compact(lid, m, jw, now);
     moon(k.p(206.0, 640.0), 17.0 * m);
@@ -881,6 +891,9 @@ fn draw_main(level: usize, bank: u32, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
         icon_btn(c, 25.0 * m, m);
         jw.draw(gem, c, 10.0 * m, now, 4170 + i as u32, Pose { alpha: a, ..Default::default() });
         text_in(BODY, label, c.x, c.y + 41.0 * m, 13.0 * m, fade(SV, a));
+        if i < 2 && tapped(round_hit(c, 30.0 * m)) {
+            ev = Some([Event::OpenHerbarium, Event::OpenJournal][i]);
+        }
     }
     ev
 }
@@ -1006,7 +1019,7 @@ fn draw_lose(pl: &Play, bank: u32, jw: &Jewels) -> Option<Event> {
 }
 
 /// "Win" from the UI spec: turning rays, the compact with the wishing star, the rewards card and Bumbleina's cameo.
-/// Seeds, mana and kingdom progress aren't built, so their rows say "soon"; "Plant your seed" does nothing yet.
+/// Seeds, mana and kingdom progress aren't built, so their rows say "soon".
 fn draw_win(pl: &Play, level: usize, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now, t) = (k.m, get_time() as f32, pl.end_t);
@@ -1049,7 +1062,6 @@ fn draw_win(pl: &Play, level: usize, jw: &Jewels, bee: &bumbleina::Rig) -> Optio
     let (next, plant) = (k.r(40.0, 476.0, 310.0, 54.0), k.r(40.0, 544.0, 310.0, 48.0));
     pill_button(next, "Next level", true, m, now);
     pill_button(plant, "Plant your seed", false, m, now);
-    dim(plant, m);
 
     // Bumbleina rises in at the bottom right and chatters for a moment
     let rise = keys(((t - 0.25) / 0.5).clamp(0.0, 1.0), &[(0.0, 1.0), (0.6, 0.12), (1.0, 0.0)]);
@@ -1065,7 +1077,10 @@ fn draw_win(pl: &Play, level: usize, jw: &Jewels, bee: &bumbleina::Rig) -> Optio
         jw.glow(vec2(x, y), 6.5 * m, fade(GEMS[i as usize % 6], 0.6 * fade_in));
         jewel::sparkle(vec2(x, y), (2.0 + 3.0 * jewel::hash(i, 5)) * m, now * 90.0 + i as f32 * 20.0, Color::new(1.0, 1.0, 1.0, 0.9 * fade_in));
     }
-    (t > 0.7 && tapped(next)).then_some(Event::NextLevel)
+    if t < 0.7 {
+        return None;
+    }
+    [(next, Event::NextLevel), (plant, Event::OpenPot)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
 }
 
 /// What a Settings row shows on its right.
@@ -1075,6 +1090,8 @@ enum Setting {
     Toggle(usize),
     /// Opens Stats.
     Stats,
+    /// Opens Create.
+    Create,
     /// Not built yet.
     Soon,
 }
@@ -1094,7 +1111,7 @@ fn draw_settings(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
     let groups: [(_, _, &[(&str, Setting)]); 4] = [
         ("Sound", 0, &[("Music", Toggle(0)), ("Sound effects", Toggle(1)), ("Vibration", Toggle(2))]),
         ("Focus", 4, &[("Default session", Soon), ("Distraction apps", Soon), ("Usage access", Soon)]),
-        ("Bumbleina", 5, &[("Name, pronouns, title", Soon), ("Hair and outfit", Soon)]),
+        ("Bumbleina", 5, &[("Name, pronouns, title", Create), ("Hair and outfit", Soon)]),
         ("About", 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon)]),
     ];
     let mut y = 78.0;
@@ -1122,13 +1139,14 @@ fn draw_settings(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
                     let kx = if on { r.right() - 12.5 * m } else { r.x + 12.5 * m };
                     draw_circle(kx, r.center().y, 10.5 * m, if on { hex(0xf4f1ff) } else { hex(0x9c90cc) });
                 }
-                Stats => text_a(BODY, ">", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 15.0 * m, LBL, 1.0),
+                Stats | Create => text_a(BODY, ">", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 15.0 * m, LBL, 1.0),
                 Soon => text_a(BODY, "soon", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, fade(LBL, 0.6), 1.0),
             }
             if tapped(k.r(16.0, ry, 358.0, 46.0)) {
                 match kind {
                     Toggle(t) => sounds[t] = !sounds[t],
                     Stats => ev = Some(Event::OpenStats),
+                    Create => ev = Some(Event::OpenCreate),
                     Soon => {}
                 }
             }
@@ -1236,7 +1254,7 @@ fn moon(at: Vec2, r: f32) {
 }
 
 /// "BankEmpty" from the UI spec: Play paused over a dimmed board, Bumbleina in an arch, a card that says go focus.
-/// "Back to garden" goes to Main with the board kept; "Focus together" is inert until the focus screen (#5).
+/// "Back to garden" goes to Main and "Focus together" to FocusSetup, both keeping the board.
 fn draw_bank_empty(u: f32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let (w, h) = (screen_width(), screen_height());
     let m = 540.0 / 390.0 * u; // one mockup px
@@ -1276,7 +1294,8 @@ fn draw_bank_empty(u: f32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     jw.draw(2, vec2(x + hw + gap / 2.0, at(159.5)), 6.5 * m, now, 4001, Pose::default());
     text_in(BODY, tail, x + hw + gap + tw / 2.0, at(164.0), 13.0 * m, lbl);
 
-    pill_button(Rect::new(cx - 151.0 * m, at(184.0), 302.0 * m, 56.0 * m), "Focus together", true, m, now);
+    let focus = Rect::new(cx - 151.0 * m, at(184.0), 302.0 * m, 56.0 * m);
+    pill_button(focus, "Focus together", true, m, now);
     let garden = Rect::new(cx - 151.0 * m, at(254.0), 302.0 * m, 48.0 * m);
     pill_button(garden, "Back to garden", false, m, now);
 
@@ -1288,7 +1307,7 @@ fn draw_bank_empty(u: f32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     if cfg!(not(target_os = "android")) {
         text_in(BODY, "dev: G gives 10 moves", cx, fy + 22.0 * m, 11.0 * m, Color::new(0.79, 0.75, 0.93, 0.5));
     }
-    tapped(garden).then_some(Event::Garden)
+    [(focus, Event::OpenFocus), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
 }
 
 fn resize(l: &mut Level, w: usize, h: usize) {
@@ -1420,6 +1439,19 @@ async fn main() {
         Ok("play") => Screen::Play,
         Ok("pause") => Screen::Pause,
         Ok("settings") => Screen::Settings,
+        Ok("focussetup") => Screen::FocusSetup,
+        Ok("focusrun") => Screen::FocusRun,
+        Ok("focusdone") => Screen::FocusDone,
+        Ok("potsheet") => Screen::PotSheet,
+        Ok("bloom") => Screen::Bloom,
+        Ok("feed") => Screen::Feed,
+        Ok("herbarium") => Screen::Herbarium,
+        Ok("journal") => Screen::Journal,
+        // no game state reaches these three yet
+        Ok("reunion") => Screen::Reunion,
+        Ok("create") => Screen::Create,
+        Ok("startergift") => Screen::StarterGift,
+        Ok("bankempty") => Screen::BankEmpty,
         _ => Screen::Main,
     };
     match std::env::var("SIGILS_END").as_deref() {
@@ -1432,6 +1464,16 @@ async fn main() {
     }
     // music, sound, buzz: shown on Pause and Settings only, until there is audio
     let mut sounds = [true, true, false];
+    // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina as Create left her (not saved until #8)
+    let (mut focus_pick, mut herb) = (1, [0, 0]);
+    let mut me = coven_meta::copy::Bumbleina {
+        name: "Bumbleina".into(),
+        pronouns: coven_meta::copy::Pronouns::she_her(),
+        title: coven_meta::copy::Title::Princess,
+        hairstyle: 0,
+        outfit: 0,
+    };
+    let plants = plants::Plants::new();
     let jw = Jewels::new();
     let mut bee = bumbleina::Rig::new();
     if std::env::var("SIGILS_BEE").is_ok() {
@@ -1449,6 +1491,7 @@ async fn main() {
     loop {
         let u = screen_width().min(screen_height() * 0.5625) / 540.0;
         clear_background(NIGHT);
+        screens::plate();
         for s in &stars {
             draw_circle(s.x * screen_width(), s.y * screen_height(), 1.5 * u, Color::new(1.0, 1.0, 1.0, 0.35));
         }
@@ -1496,6 +1539,17 @@ async fn main() {
             }
             Screen::Main => evs.extend(draw_main(idx + 1, save.bank.moves, &jw, &bee)),
             Screen::Settings => evs.extend(draw_settings(&mut sounds, &jw)),
+            Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &jw, &bee)),
+            Screen::FocusRun => evs.extend(screens::focus_run::draw(coven_meta::focus::PRESETS[focus_pick].focus_min, &jw, &bee)),
+            Screen::FocusDone => evs.extend(screens::focus_done::draw(save.bank.moves, &jw, &bee)),
+            Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&jw)),
+            Screen::Bloom => evs.extend(screens::bloom::draw(&jw)),
+            Screen::Feed => evs.extend(screens::feed::draw(&jw, &bee)),
+            Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &jw, &plants)),
+            Screen::Journal => evs.extend(screens::journal::draw(&me, &jw)),
+            Screen::Reunion => evs.extend(screens::reunion::draw(&me, &jw, &bee)),
+            Screen::Create => evs.extend(screens::create::draw(&mut me, &jw, &mut bee)),
+            Screen::StarterGift => evs.extend(screens::starter_gift::draw(&jw)),
             _ => {
                 // the board, under whichever popup is open; it only moves while it's the Play screen
                 let live = mode == Screen::Play;
