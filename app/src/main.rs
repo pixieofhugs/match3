@@ -1464,9 +1464,10 @@ async fn main() {
         _ => {}
     }
     let mut clock = screens::focus_run::Clock::new();
-    if clock.tick(&mut save, false) {
-        store.write(&save); // pay what the clock says since the last run
-    }
+    save.rewards.touch(clock.now); // seeds the roll, flags a return after 3+ days away
+    clock.tick(&mut save, false);
+    screens::focus_done::settle(&mut save, clock.now);
+    store.write(&save); // pay what the clock says since the last run (touch always changes the save)
     mode = clock.launch_screen(mode, &save);
     // music, sound, buzz toggles from Pause and Settings; buzz isn't wired yet
     let mut sounds = [true, true, false];
@@ -1522,7 +1523,7 @@ async fn main() {
                 evs.push(ev);
             }
         }
-        if clock.tick(&mut save, desktop) {
+        if clock.tick(&mut save, desktop) | screens::focus_done::settle(&mut save, clock.now) {
             store.write(&save);
         }
         if desktop && is_key_pressed(KeyCode::G) {
@@ -1564,7 +1565,7 @@ async fn main() {
             Screen::Settings => evs.extend(draw_settings(&mut sounds, &jw)),
             Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save.focus, clock.now, &jw, &bee)),
             Screen::FocusRun => evs.extend(screens::focus_run::draw(&mut save, clock.now, &jw, &bee)),
-            Screen::FocusDone => evs.extend(screens::focus_done::draw(save.bank.moves, save.focus.as_ref(), clock.now, &jw, &bee)),
+            Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&jw)),
             Screen::Bloom => evs.extend(screens::bloom::draw(&jw)),
             Screen::Feed => evs.extend(screens::feed::draw(&jw, &bee)),

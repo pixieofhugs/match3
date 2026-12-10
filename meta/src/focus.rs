@@ -36,6 +36,9 @@ pub struct Session {
     pub ended: Option<u64>,
     /// Minutes already credited to the bank, so a recalc pays only the difference.
     pub paid_min: u32,
+    /// The bonuses this session earned, set once when it finishes (see `bonus`).
+    #[serde(default)]
+    pub bonus: Option<crate::bonus::Bonus>,
 }
 
 impl Session {
@@ -48,6 +51,7 @@ impl Session {
             paused_since: None,
             ended: None,
             paid_min: 0,
+            bonus: None,
         }
     }
 
