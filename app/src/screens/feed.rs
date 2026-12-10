@@ -26,8 +26,7 @@ pub fn draw(pick: &mut (usize, Option<Said>), save: &mut Save, store: &Store, me
     let x = |v: f32| k.p(v, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     // shortcut: only the first six kinds of food get a card; add paging when players hold more kinds than that.
-    let mut pantry = save.garden.pantry();
-    pantry.truncate(6);
+    let pantry = shown(save.garden.pantry(), save.want);
     pick.0 = pick.0.min(pantry.len().saturating_sub(1));
     let chosen = pantry.get(pick.0).map(|p| p.0);
 
@@ -126,4 +125,28 @@ pub fn draw(pick: &mut (usize, Option<Said>), save: &mut Save, store: &Store, me
         pick.1 = None;
         Event::Back
     })
+}
+
+/// The pantry cards to show: the wished-for food first, then the rest in order, at most six.
+fn shown(mut pantry: Vec<(Species, usize)>, want: Option<Species>) -> Vec<(Species, usize)> {
+    if let Some(at) = pantry.iter().position(|p| Some(p.0) == want) {
+        let w = pantry.remove(at);
+        pantry.insert(0, w);
+    }
+    pantry.truncate(6);
+    pantry
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wished_food_is_shown_even_as_the_eighth_kind() {
+        let p: Vec<_> = Species::ALL.into_iter().take(8).map(|s| (s, 1)).collect();
+        let want = p[7].0;
+        let out = shown(p, Some(want));
+        assert_eq!(out.len(), 6);
+        assert_eq!(out[0].0, want);
+    }
 }

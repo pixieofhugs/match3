@@ -46,7 +46,11 @@ impl Save {
     /// Call once per launch in place of `rewards.touch`. After 3+ days away (and once she exists) a reunion is due,
     /// with a fresh line and the cloud-bunny in a pot. True when this launch is a return.
     pub fn open(&mut self, now: u64) -> bool {
+        let first = self.rewards.rng == 0; // `Save::new` picked its want before the RNG was seeded
         let back = self.rewards.touch(now);
+        if first {
+            self.want = Some(self.next_want(self.rewards.rng));
+        }
         if back && self.bumbleina.is_some() {
             let r = self.rewards.next();
             let n = ENTRIES.len();
@@ -65,6 +69,17 @@ mod tests {
 
     const T0: u64 = 1_700_000_000;
     const DAY: u64 = 86_400;
+
+    #[test]
+    fn first_wishes_differ_by_launch_time_and_an_old_save_keeps_its_want() {
+        let wants: Vec<_> = (0..20).map(|i| { let mut s = Save::new(); s.open(T0 + i * 1000); s.want }).collect();
+        assert!(wants.iter().any(|w| *w != wants[0]));
+        let mut s = Save::new();
+        s.open(T0);
+        let kept = s.want;
+        s.open(T0 + 1000);
+        assert_eq!(s.want, kept);
+    }
 
     fn met() -> Save {
         let mut s = Save::new();
