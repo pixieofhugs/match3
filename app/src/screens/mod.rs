@@ -217,7 +217,6 @@ pub fn popover(at: Vec2, lines: &[String], go: Option<(&'static str, Event)>) {
 
 /// `popover` with line `mark` lit: bright, with a pink dot beside it.
 pub fn popover_marked(at: Vec2, lines: &[String], go: Option<(&'static str, Event)>, mark: Option<usize>) {
-    sfx::play("ui-tap");
     POP.with(|w| *w.borrow_mut() = Some(Pop { lines: lines.to_vec(), at, fresh: true, go, rect: Rect::default(), mark }));
 }
 
