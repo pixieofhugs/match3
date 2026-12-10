@@ -8,19 +8,19 @@ pub fn files_dir() -> Option<PathBuf> {
     std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share/starshinesigils"))
 }
 
-/// `at` is Unix seconds; replaces any bell already set.
-pub fn schedule_bell(at: u64) {
+/// `at` is Unix seconds; replaces that bell (the focus's end, or the break's end when `brk`) if already set.
+pub fn schedule_bell(at: u64, brk: bool) {
     #[cfg(target_os = "android")]
-    android::schedule_bell(at as i64 * 1000);
+    android::schedule_bell(at as i64 * 1000, brk as i32);
     #[cfg(not(target_os = "android"))]
-    eprintln!("bell set for {at}");
+    eprintln!("bell (break: {brk}) set for {at}");
 }
 
-pub fn cancel_bell() {
+pub fn cancel_bell(brk: bool) {
     #[cfg(target_os = "android")]
-    android::cancel_bell();
+    android::cancel_bell(brk as i32);
     #[cfg(not(target_os = "android"))]
-    eprintln!("bell cancelled");
+    eprintln!("bell (break: {brk}) cancelled");
 }
 
 /// A buzz of `ms` at `strength` 1..=255. Desktop has no motor.
@@ -71,17 +71,17 @@ mod android {
         }
     }
 
-    pub fn schedule_bell(at_ms: i64) {
+    pub fn schedule_bell(at_ms: i64, which: i32) {
         unsafe {
             let env = attach_jni_env();
-            call_void_method!(env, ACTIVITY, "scheduleBell", "(J)V", at_ms);
+            call_void_method!(env, ACTIVITY, "scheduleBell", "(JI)V", at_ms, which);
         }
     }
 
-    pub fn cancel_bell() {
+    pub fn cancel_bell(which: i32) {
         unsafe {
             let env = attach_jni_env();
-            call_void_method!(env, ACTIVITY, "cancelBell", "()V");
+            call_void_method!(env, ACTIVITY, "cancelBell", "(I)V", which);
         }
     }
 

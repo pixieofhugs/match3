@@ -46,6 +46,8 @@ pub enum Screen {
     Create { editing: bool },
     /// The 60-move starter gift.
     StarterGift,
+    /// The break ran out: Bumbleina asks whether to focus again (#106). An end-of-level card (see `card`).
+    BreakOver,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -95,7 +97,7 @@ pub enum Event {
     OpenCreate,
     /// FocusSetup's Begin.
     Begin,
-    /// FocusRun's End early, or its focus time running out.
+    /// FocusRun's End early, or its focus time running out on any screen.
     EndEarly,
     /// FocusDone's See (the buds that bloomed).
     OpenBloom,
@@ -127,7 +129,7 @@ pub fn first(created: bool, focus: Option<coven_meta::focus::Phase>, roll_due: b
 }
 
 /// Edit and Rig exist only on desktop; on mobile those events do nothing.
-/// Leaving the board for the garden keeps it; only Restart, Try again, Next level and the editor deal a new one.
+/// Leaving Pause or BankEmpty keeps the board; every level-end exit deals a new one.
 pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>) {
     use {Effect::*, Event::*, Screen::*};
     match (screen, event, desktop) {
@@ -143,8 +145,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, BankRanOut, _) => (BankEmpty, vec![]),
         (BankEmpty, BankRefilled, _) => (Play, vec![]),
         (BankEmpty | Pause, Garden, _) => (Main, vec![]),
-        (Main | FocusDone | StarterGift, OpenLevel, _) => (LevelStart, vec![]),
-        (Main | BankEmpty | FocusDone, OpenFocus, _) => (FocusSetup, vec![]),
+        (Main | FocusDone | StarterGift | BreakOver, OpenLevel, _) => (LevelStart, vec![]),
+        (Main | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
         (Main, OpenPot, _) => (PotSheet, vec![]),
         // the won board is done with, so planting moves on to the next level
         (Win, OpenPot, _) => (PotSheet, vec![Effect::NewLevel]),
@@ -155,7 +157,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
-        (FocusRun, EndEarly, _) => (FocusDone, vec![]),
+        (Main | Settings | Apps { .. } | FocusRun | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (Bloom, vec![]),
         (Settings, OpenCreate, _) => (Create { editing: true }, vec![]),
         (Create { editing: true }, Meet { .. } | Back, _) => (Settings, vec![]),
@@ -189,6 +191,15 @@ pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, rol
         (Screen::Main, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
         (Screen::Main, Event::OpenFocus, false) if roll_due => (Screen::FocusDone, vec![]),
         _ => next(screen, event, desktop),
+    }
+}
+
+/// End-of-level cards: BreakOver (#106), and any later card that must never interrupt a level. A due card waits
+/// for the level to end, then takes the place of the next LevelStart, or shows over Main or FocusDone.
+pub fn card(to: Screen, due: Option<Screen>) -> Screen {
+    match (to, due) {
+        (Screen::Main | Screen::FocusDone | Screen::LevelStart, Some(c)) => c,
+        _ => to,
     }
 }
 
@@ -307,17 +318,21 @@ impl Flow {
     pub fn busy(&self, mode: Screen) -> bool {
         busy(mode, self.since, self.going.is_some())
     }
-    /// One frame of `dt` seconds on `mode`. Unless busy, the first event that `route` changes starts the exit;
-    /// once the exit has played, that route lands and is returned, exactly once.
-    pub fn step(&mut self, mode: Screen, dt: f32, evs: Vec<Event>, route: impl Fn(Event) -> (Screen, Vec<Effect>)) -> Option<(Screen, Vec<Effect>)> {
+    /// One frame of `dt` seconds on `mode`. Unless busy, the first event that `route` changes starts the exit,
+    /// or else a `due` card (see `card`); once the exit has played, that route lands and is returned, exactly once.
+    pub fn step(&mut self, mode: Screen, dt: f32, evs: Vec<Event>, due: Option<Screen>, route: impl Fn(Event) -> (Screen, Vec<Effect>)) -> Option<(Screen, Vec<Effect>)> {
         let busy = self.busy(mode);
         self.since += dt;
         for ev in evs.into_iter().filter(|_| !busy) {
             let (to, effects) = route(ev);
+            let to = card(to, due);
             if to != mode || !effects.is_empty() {
                 (self.going, self.since) = (Some((to, effects)), 0.0);
                 break;
             }
+        }
+        if self.going.is_none() && !busy && card(mode, due) != mode {
+            (self.going, self.since) = (Some((card(mode, due), vec![])), 0.0);
         }
         let since = self.since;
         let landed = self.going.take_if(|_| since >= mode.motion().exit())?;
@@ -450,6 +465,30 @@ mod tests {
     }
 
     #[test]
+    fn focus_running_out_anywhere_goes_to_its_totals() {
+        for from in [Main, Herbarium, Journal, Settings, Feed] {
+            assert_eq!(next(from, EndEarly, false), (FocusDone, vec![]));
+        }
+        // a Create draft is never dropped
+        assert_eq!(next(Create { editing: true }, EndEarly, false), (Create { editing: true }, vec![]));
+    }
+
+    #[test]
+    fn the_break_over_card_waits_for_the_level_to_end() {
+        let due = Some(BreakOver);
+        for mid in [Play, Pause, BankEmpty, Win, OutOfMoves, Herbarium] {
+            assert_eq!(card(mid, due), mid);
+        }
+        // after the level: Next level, Try again or the garden all meet the card
+        for after in [LevelStart, Main, FocusDone] {
+            assert_eq!(card(after, due), BreakOver);
+            assert_eq!(card(after, None), after);
+        }
+        assert_eq!(next(BreakOver, OpenFocus, false), (FocusSetup, vec![]));
+        assert_eq!(next(BreakOver, OpenLevel, false), (LevelStart, vec![]));
+    }
+
+    #[test]
     fn bank_empty_goes_to_focus_keeping_the_board() {
         assert_eq!(next(BankEmpty, OpenFocus, false), (FocusSetup, vec![]));
     }
@@ -463,6 +502,18 @@ mod tests {
     fn first_launch_creates_and_later_launches_open_the_garden() {
         assert_eq!(first(false, None, false), Create { editing: false });
         assert_eq!(first(true, None, false), Main);
+    }
+
+    #[test]
+    fn once_she_is_created_every_launch_opens_the_garden() {
+        let mut save = coven_meta::Save::new();
+        assert_eq!(first(save.bumbleina.is_some(), None, save.roll_due()), Create { editing: false });
+        let gift = save.meet(Default::default());
+        assert_eq!(next(Create { editing: false }, Meet { gift }, false), (StarterGift, vec![]));
+        assert_eq!(first(save.bumbleina.is_some(), None, save.roll_due()), Main);
+        // and planting goes back to it
+        assert_eq!(next(Main, OpenPot, false), (PotSheet, vec![]));
+        assert_eq!(next(PotSheet, Back, false), (Main, vec![]));
     }
 
     #[test]
@@ -550,8 +601,8 @@ mod tests {
         // Main to LevelStart sets it
         let mut f = Flow::new();
         f.since = 1.0;
-        assert_eq!(f.step(Main, 0.1, vec![OpenLevel], |e| next(Main, e, false)), None);
-        assert_eq!(f.step(Main, 0.2, vec![], |e| next(Main, e, false)), Some((LevelStart, vec![])));
+        assert_eq!(f.step(Main, 0.1, vec![OpenLevel], None, |e| next(Main, e, false)), None);
+        assert_eq!(f.step(Main, 0.2, vec![], None, |e| next(Main, e, false)), Some((LevelStart, vec![])));
         assert!(f.from_page && f.shown(LevelStart).veil == 1.0);
     }
 
@@ -560,13 +611,13 @@ mod tests {
         let mut f = Flow::new();
         f.since = 1.0;
         let r = |e| next(Main, e, false);
-        assert_eq!(f.step(Main, 0.05, vec![OpenFeed], r), None);
+        assert_eq!(f.step(Main, 0.05, vec![OpenFeed], None, r), None);
         assert!(f.busy(Main));
-        assert_eq!(f.step(Main, 0.05, vec![OpenJournal], r), None);
-        assert_eq!(f.step(Main, 0.2, vec![OpenHerbarium], r), Some((Feed, vec![])));
+        assert_eq!(f.step(Main, 0.05, vec![OpenJournal], None, r), None);
+        assert_eq!(f.step(Main, 0.2, vec![OpenHerbarium], None, r), Some((Feed, vec![])));
         // the new screen's entrance holds taps too
         assert!(f.busy(Feed));
-        assert_eq!(f.step(Feed, 0.05, vec![Back], |e| next(Feed, e, false)), None);
+        assert_eq!(f.step(Feed, 0.05, vec![Back], None, |e| next(Feed, e, false)), None);
         assert!(f.going.is_none());
     }
 
@@ -579,16 +630,49 @@ mod tests {
             for i in 0..20 {
                 let mode = if landed.is_empty() { from } else { LevelStart };
                 let evs = if i < 3 { vec![ev] } else { vec![] };
-                landed.extend(f.step(mode, 0.05, evs, |e| next(mode, e, false)));
+                landed.extend(f.step(mode, 0.05, evs, None, |e| next(mode, e, false)));
             }
             assert_eq!(landed, vec![(LevelStart, vec![effect])]);
         }
     }
 
+    /// Twenty frames from `mode`, tapping `evs` on the first, following each landed screen.
+    fn run(f: &mut Flow, mut mode: Screen, mut evs: Vec<Event>, due: Option<Screen>) -> Vec<(Screen, Vec<Effect>)> {
+        let mut landed = vec![];
+        for _ in 0..20 {
+            if let Some((to, effects)) = f.step(mode, 0.05, std::mem::take(&mut evs), due, |e| next(mode, e, false)) {
+                mode = to;
+                landed.push((to, effects));
+            }
+        }
+        landed
+    }
+
+    #[test]
+    fn a_due_card_routes_through_flow() {
+        let due = Some(BreakOver);
+        // never mid-level: Play holds while the card is due
+        let mut f = Flow::new();
+        assert_eq!(f.step(Play, 0.016, vec![], due, |e| next(Play, e, false)), None);
+        assert!(f.going.is_none());
+        // a Win's Next takes the card in place of LevelStart
+        let mut f = Flow::new();
+        f.since = 1.0;
+        let landed = run(&mut f, Win, vec![NextLevel], due);
+        assert_eq!(landed, vec![(BreakOver, vec![NewLevel])]);
+        // sitting on Main, the card shows without a tap, but not while Main is still coming in
+        let mut f = Flow::new();
+        assert_eq!(f.step(Main, 0.01, vec![], due, |e| next(Main, e, false)), None);
+        assert!(f.going.is_none());
+        f.since = 1.0;
+        let landed = run(&mut f, Main, vec![], due);
+        assert_eq!(landed, vec![(BreakOver, vec![])]);
+    }
+
     #[test]
     fn play_to_pause_lands_on_the_same_frame() {
         let mut f = Flow::new();
-        assert_eq!(f.step(Play, 0.016, vec![OpenPause], |e| next(Play, e, false)), Some((Pause, vec![])));
+        assert_eq!(f.step(Play, 0.016, vec![OpenPause], None, |e| next(Play, e, false)), Some((Pause, vec![])));
         assert!(!f.from_page && f.shown(Pause).veil == 0.0);
     }
 

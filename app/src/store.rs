@@ -20,7 +20,12 @@ impl Store {
             (save.bank.moves, save.gifted) = (n, true);
             return (Store { path: None, paused: false.into() }, save);
         }
-        let Some(dir) = crate::platform::files_dir() else { return (Store { path: None, paused: true.into() }, Save::new()) };
+        Store::open_in(crate::platform::files_dir())
+    }
+
+    /// `dir` None (no files dir) or an unreadable save both leave saving paused.
+    fn open_in(dir: Option<PathBuf>) -> (Store, Save) {
+        let Some(dir) = dir else { return (Store { path: None, paused: true.into() }, Save::new()) };
         let path = dir.join("save.json");
         let Some(save) = load(&path) else { return (Store { path: None, paused: true.into() }, Save::new()) };
         let store = Store { path: Some(path), paused: false.into() };
@@ -95,19 +100,32 @@ mod tests {
     }
 
     #[test]
-    fn unreadable_save_and_failed_write_both_pause_saving() {
+    fn unreadable_save_opens_paused() {
+        let dir = std::env::temp_dir().join(format!("sigils-store-open-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("save.json"), [0xff, 0xfe, 0x00]).unwrap();
+        assert!(Store::open_in(Some(dir.clone())).0.paused());
+        assert!(Store::open_in(None).0.paused());
+        std::fs::remove_file(dir.join("save.json")).unwrap();
+        assert!(!Store::open_in(Some(dir.clone())).0.paused());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn failed_write_pauses_saving_and_a_good_write_clears_it() {
         let dir = std::env::temp_dir().join(format!("sigils-store-paused-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("save.json");
-        std::fs::write(&path, [0xff, 0xfe, 0x00]).unwrap();
-        assert!(load(&path).is_none()); // open() turns this into paused: true
-        std::fs::remove_file(&path).unwrap();
         // a save.json that is a non-empty directory can't be replaced by the rename
         std::fs::create_dir(&path).unwrap();
         std::fs::write(path.join("x"), "x").unwrap();
-        let store = Store { path: Some(path), paused: false.into() };
+        let store = Store { path: Some(path.clone()), paused: false.into() };
         store.write(&Save::new());
         assert!(store.paused());
+        // a good write clears the flag
+        std::fs::remove_dir_all(&path).unwrap();
+        store.write(&Save::new());
+        assert!(!store.paused());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
