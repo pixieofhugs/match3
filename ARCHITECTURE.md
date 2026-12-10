@@ -13,7 +13,7 @@ levels/NNNN.txt     one level per file, hand-edited or saved by the editor, comm
 app/                starshinesigils: macroquad binary, play mode + editor mode (desktop only, press E)
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
 app/fonts/          Fredoka (SIL OFL, licence beside it), compiled into the binary
-design/             art direction notes: sigils.md (current pieces), runes-v1.md (earlier outline runes)
+design/             art and content notes: sigils.md (current pieces), runes-v1.md (earlier outline runes), plants.md (plant table)
 play.sh             rebuild + launch desktop (the Omarchy launcher entry runs this)
 build-apk.sh        builds the Android APK and installs it on the connected phone
 ```
@@ -57,5 +57,28 @@ Run it with `cargo run --release --example winrate -- levels/*.txt`.
 
 If this toolchain ever breaks for good, the alternative is `cargo-apk` or a Gradle wrapper around the `.so`.
 
+## Planned: the meta (decided 2026-12-09, not built yet)
+Product rules: `PRODUCT.md` §5–6. Words: `GLOSSARY.md`.
+- **`meta/` crate:** move bank, focus sessions, garden, Bumbleina, XP, rewards. It's pure and deterministic like `core`: the current time is passed in, randomness is seeded, and there's no I/O. A headless **month simulation** (for example, 3 pomodoros a day for 30 days) is the tool for tuning the economy.
+- **Time:** a focus session is stored as timestamps (start, length, paused). Earned minutes are recalculated from the clock at launch and on resume, so Android killing the app loses nothing.
+- **Save:** one JSON file (`serde`, allowed in `meta`, never in `core`) with a version number at the top. It's written after every change by writing a temp file then renaming it.
+- **Content:** the plant table is a Rust constant in `meta` (`design/plants.md` is its source), so a typo is a compile error. The daily questions and Bumbleina's lines live in one plain text file in the assets. Levels stay as text files.
+- **Copy:** every line uses placeholders (`{name}`, `{they}`, `{them}`, `{their}`, `{title}`, plus verb agreement). One fill-in function in `meta` handles them, unit-tested on the three pronoun presets and a custom set.
+- **App screens:** a `Screen` enum (Creation, Garden, Focus, Play, Edit, Herbarium, Journal), one module each. `main.rs` keeps the loop and shared drawing. The garden is the start screen; the editor stays desktop-only behind **E**.
+- **Desktop dev clock:** a dev key runs time 60× faster so timers, blooms and reunions can be tested in seconds. Desktop has no usage stats, so every minute pays.
+- **Android: a Gradle/Kotlin wrapper** replaces cargo-quad-apk (`docs/adr/0001-gradle-wrapper-for-android.md`). Kotlin owns the phone, Rust owns the game. Rust calls a few JNI functions, each with a desktop stand-in:
+  - `files_dir()`: where the save goes (desktop: `~/.local/share/starshinesigils`)
+  - `schedule_bell(at)` / `cancel_bell()`: an exact alarm, then a notification
+  - `foreground_log(from, to)`: which apps were in front, as text Rust parses (port Finch Bridge's `BridgeService` logic)
+  - `open_usage_settings()`: the focus screen asks once, on screen; until access is granted, every minute pays
+
+  Check which Android version the phone runs and whether exact alarms need a permission prompt when building the wrapper.
+
+**Build order:**
+1. **Wrapper spike:** today's game builds through Gradle and runs on the phone, with no new features. Uninstall the old app once first (different signing key; there's no save yet).
+2. **`meta` crate** and the month simulation.
+3. **Desktop screens:** creation, garden home, focus with the dev clock, and play wired to the move bank.
+4. **Phone features:** bell, usage log, the usage-access card; then playtesting.
+
 ## Not built yet (on purpose)
-Specials (rockets, bombs, color bomb), blockers, the shuffle animation, merge meta, mana/Habit Log adapter, save files. Each gets added when a level or screen actually needs it.
+Blockers, the shuffle animation, the garden home screen, the pomodoro timer, character creation, save files. Each gets added when a level or screen actually needs it.

@@ -2,10 +2,12 @@
 
 > Start here in every "go into design" / "go into architecture" session.
 > Research backing: `research/match3-deep-research.md` (§ refs below point there).
-> Last updated 2026-12-09.
+> Last updated 2026-12-09 (pass 2: garden meta, pomodoro moves, Princess Bumbleina; grilled with research/garden-meta.md, move-economy.md, neglect.md).
 
 ## 1. One-liner
-A cozy, magical-girl match-3 game for Android where **real-life habits are the currency**: they replace the "pay money" layer that commercial match-3s are built around, and they never punish you for skipping a day.
+A cozy, magical-girl match-3 game for Android where **doing good things in real life is the currency**: it replaces the "pay money" layer that commercial match-3s are built around, and it never punishes you for skipping a day. You're taking care of **Princess Bumbleina** and her garden kingdom, Finch-style. v1's good thing is **focus time**: a built-in pomodoro timer pays out moves.
+
+The slot-machine pull of match-3 is the point, aimed at good behaviour. Making it compelling is a design goal (its own session), within pillar 4: never guilt, never punishment.
 
 ## 2. Audience and phases
 **Android only. Molly is the primary customer.** Every decision optimizes for her phone (Pixel 9 Pro XL) and her habits; other players come later, if ever.
@@ -20,46 +22,109 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
 
 ## 3. Pillars
 1. **Snappy.** Input response and animation feel instant. Native code, fast start-up, no loading spinners between levels.
-2. **Habits replace money, not the puzzle.** Every level is beatable with no boosters (Playrix rule, §2). Habits make play *more generous*; skipping them never locks the game.
+2. **Focus is the key.** Moves only come from focus. Every level can be beaten with no boosters (Playrix rule, §2); focus makes play possible and more generous.
 3. **Lean.** One puzzle mode plus one meta. Every system has to earn its place. The anti-reference is Township's sprawl.
-4. **Cheerful, never guilty.** No HP loss, no wilting, no fragile streaks (Habitica lesson, §6).
+4. **Cheerful, never guilty.** Bumbleina is never harmed, sad at you, or in debt. You feel absence through what she saved up to share with you, never through damage. No HP loss, no wilting, no fragile streaks. (Evidence: `research/neglect.md`, Habitica lesson §6.)
 5. **Hand-made levels.** Molly designs the levels herself, so the tooling has to make that fast and pleasant.
+6. **Moves are never sold.** If money ever enters (phase 3), it buys cosmetics or the like, never moves. Selling moves would cut the focus = play link.
 
 ## 4. Theme and story
-- **Aesthetic:** cute magical girls, a night sky, stars, moons, mana. Visual and voice cues are taken from **Cozy Coven** in World Zero (`WorldZeroPlayground/docs/adr/0050-wow-and-coven-visual-identity.md`):
+- **Aesthetic:** cute magical girls, a night sky, stars, moons. Visual and voice cues are taken from **Cozy Coven** in World Zero (`WorldZeroPlayground/docs/adr/0050-wow-and-coven-visual-identity.md`):
   - pink marker-sticker cards (`#ec5f99`, `#f3b6d2`, `#fffdfa`)
   - moon phases on a night plate
   - ✨ as the main glyph
   - cozy-casual voice ("all done!")
 - **Praise ladder** after cascades: `sweet · lovely · wonderful · magical · iconic` (replaces "Sweet! Divine!").
 - **Title:** *Starshine Sigils* (sigil = a magic symbol). **Setting:** the Cloud Kingdom.
-- **Premise (Molly writes the story):** evil wizards are attacking the Cloud Kingdom. The coven has to grow **[star power — name TBD]** to stop them. Keep the story very basic: short beats and one-line order notes from coven friends. No adventure mode.
+- **Princess Bumbleina** (working name in our docs and code) is a **star child**: a cute, anime-style magical royal of the Cloud Kingdom. The player takes care of her the way Finch has you take care of your bird.
+- **Creation:** the player picks
+  - her **name**
+  - her **pronouns**: she/her, he/him, they/them, or custom
+  - her **title**: Princess (default), Prince, Royal, or none
+  - one of **3 hairstyles**
+  - one of **3 starter outfits** (gendered styles)
+
+  Outfits and hair can go with any pronouns.
+
+  All copy is templated on these ("{name} loves the moonbells you grew!").
+- **Look:** one cute, androgynous base design; outfits carry any gendered look, so the art never has to be redrawn per pronoun. No generated art of her is needed yet; she's referred to in text until there's a portrait.
+- **Caring for her:**
+  - **dress her:** buy clothes
+  - **feed her:** with food grown in the garden
+  - **fill her energy:** feeding her garden food fills her **energy**. When it's full she brings back a surprise gift (a variable reward), and the meter starts again. It never drains and never resets daily. Energy never gates play: only the move bank does.
+  - **talk with her:** like Finch, every day she asks one **daily question** about the (real) world.
+    - Answering is optional and pays a fixed gift of one seed (never a random roll).
+    - Answers go into a journal you can scroll back through.
+    - Now and then she brings an old answer back up.
+  - **wants:** "I'd love a pink moonbell!" A want waits forever and pays a bonus when granted.
+  - **reunion:** coming back after a gap, she shares a diary entry or a trinket she found, along with the one capped return gift. Absence copy is about the situation ("the garden kept your buds safe ✨") and shows only totals that go up, never "days missed". At most a little comic mess (a cloud-bunny in a pot), cleared by one session and never piling up.
+  - **Later (not v1):** Sims-style, with several needs rather than one energy meter. Constraint: needs reset to happy each day or drain only during play, never while you're away.
+  - **protect her kingdom:** match-3 levels are fending off the invaders (the evil wizards)
+  - **make her friends:** new friends show up as the kingdom grows; they give one-line notes and requests
+- **Premise (Molly writes the story):** evil wizards are attacking the Cloud Kingdom. Bumbleina grows **mana** (placeholder name; a fancier one later) to stop them. Keep the story very basic: short beats and one-line notes from friends. No adventure mode.
 - **IP caution:** moons plus magical girls sits close to Sailor Moon. Character designs and transformation imagery must be clearly original.
 
 ## 5. Core loops
 ```
- Habit done (Habit Log) ──► mana ✨  (daily cap; same rate every day, no decay)
-          │
-          ├─► lives / +moves on fail / pre-level boosters        (the "money layer")
-          │
- Match-3 level ──► ingredients (stardust, moonbeams, dew…) ──► MERGE board
-                                                                  │
-                              merge up chains (moon phases, star chain, potions)
-                                                                  │
-                        orders from coven friends ──► [star power] ──► push back the evil wizards / restore the kingdom
+ Pomodoro (focus timer, in-app) ──► moves   (1 minute of focus = 1 move)
+                                       │
+                                       ▼
+ Match-3 level  = fending off invaders ──► seeds + mana (several varieties)
+                                                   │
+                                                   ▼
+                       GARDEN (home screen) ── plant, grow ──► cute plants
+                                                   │
+                     food for Bumbleina · coins for clothes · friends arrive
 ```
-- **Puzzle (primary, confirmed):** swap-to-match on a grid (confirmed; not tap-collapse); industry-standard specials and blockers (§3).
-- **Meta: merge (confirmed).** Combine 2 identical items into the next tier. Candidate chains:
-  - **Moon:** new → crescent → half → gibbous → full
-  - **Star:** stardust → spark → twinkle → star → shooting star → constellation piece
-  - **Potion:** dew → vial → tonic → elixir
-- Merge is a large system, so v1 ships **one short chain**, the smallest version that proves the loop.
+- **Home screen = the garden**, Township-style: you land on Bumbleina's garden, with buttons to the **pomodoro** and the **match-3**. (Clothes and friends hang off the garden screen once they exist.)
+- **Puzzle (primary, confirmed):** swap-to-match on a grid; industry-standard specials and blockers (§3). Levels are the invader fights.
+- **Meta: the garden (replaces merge, 2026-12-09).** Levels pay out **seeds** and **mana** in several varieties. Different seed + mana combinations grow different cute plants. Plants never wilt or die (pillar 4); an untended garden just waits.
+- **Pomodoro (built in, cute).** The only way to earn moves when you run out. It's measurable, and it lives in the same app, so there's nothing to sync.
+- **Growth: "pour, then bloom on focus"** (research: `research/garden-meta.md`).
+  - Plant a seed in a **pot**, then pour mana: it becomes a **bud** instantly.
+  - Buds **bloom** (the reveal) when the next focus session finishes, so a bloom is a reason to focus.
+  - 3–4 pots grow at once.
+  - No wall-clock timers and no garden notifications. Being away pauses growth and never reverses it.
+- **Varieties:**
+  - The **seed** decides the species and the **mana colour** decides the colour. You always get what you planted.
+  - Each bloom rolls for a rare **shimmer** variant, which is never a worse result: about 1 in 30 normally, about 1 in 10 after a long focus session. A hidden guaranteed shimmer comes after N misses, kept hidden so it can't become a streak to protect.
+  - Art: one two-layer drawing per species, petals tinted in code.
+- **Categories have jobs:** fruits, veggies and mushrooms are food; flowers are kept as decorations; carnivorous plants are collection and decoration now and kingdom guards later.
+- **Herbarium:** the first bloom of each species × colour is logged there forever. After that, a bloom can be **harvested** into food (freeing the pot). A shimmer can be **kept** as a garden decoration instead.
+- **Level rewards:**
+  - A win pays 1 seed plus mana. The mana colours are the gem colours you cleared most in that level.
+  - Seeds are drawn from unlocked species, weighted toward ones missing from the herbarium.
+- **Seed rarity:** 4 tiers, **common · dewy · starlit · moonkissed** (placeholder names, kept separate from the praise ladder). Rarity belongs to the species.
+  - Rare seeds come from effort: labelled hard levels give better odds, the full-session bonus can roll a rarer seed, and Bumbleina's full-energy gift is always starlit or better.
+  - A rare seed gets its own reveal (packet, glow, sound) before the bloom reveal.
+  - Seed rarity and shimmer stack: a shimmering moonkissed is the jackpot. The herbarium tracks both.
+  - A loss pays a little consolation mana.
+  - Unused level moves are refunded to the move bank on a win.
+  - Amounts are tuned together with the move economy.
+- **Progression:** levels form one linear sequence through the kingdom. Each win pushes the invaders back a step, and the garden screen shows how far you've reclaimed (kingdom progress measures the puzzle).
+- **XP measures you:** earned from focused minutes (and daily questions). Each player level unlocks something: another pot, a seed species, a mana colour, later outfits.
+- **The match-3 is locked during a focus session** and opens on the break. The garden, herbarium and journal stay open.
+- **Pomodoro screen:** Bumbleina studies or tends the garden beside the countdown. During the break she talks to you or asks to be fed.
+- **v1 scope:**
+  - creation
+  - the garden with pots and **12 plants: fruits and veggies** (144 collectibles). The full table is 5 categories × 6 species × 6 mana colours (`design/plants.md`); the other categories unlock with XP as their art lands.
+  - feeding and energy
+  - the daily question
+  - the pomodoro: default 25 min focus / 5 min break, plus a couple of presets
+  - Clothes (beyond the starter outfit) and friends come later.
 
-## 6. Habit integration
-- **v1:** read Molly's Habit Log Apps Script endpoint (`doGet ?day=`; config in `~/.config/habit-log/env`). The day starts at 6am, matching Finch Bridge.
-- The code sits behind one adapter (`HabitSource` → today's completions → reward rules), so Health Connect and HealthKit can plug in later without touching game logic (§8.1 #3).
-- Reward rules: one currency (mana), a daily cap, nothing ever taken away.
-- Health data stays read-only and on the device. Never use it for ads (Apple 5.1.3).
+## 6. Real-life inputs ("good things")
+- **v1: pomodoro only.** 1 focused minute = 1 move, paid **per minute as it passes**, so stopping early still pays. Leaving the app is fine (you might be focusing on your PC), but minutes with a **distraction app** in front don't pay. The player names them on a **block-list** (v1; seeded from Finch Bridge's TV/Games list), and they're read from Android usage stats the way Finch Bridge does. Those minutes are shown neutrally ("3 minutes wandered"). Starshine Sigils itself is **exempt from Finch Bridge's blocker** (its play is already paid for by focus; add it to that allowlist when it ships). Finishing the full session can pay a bonus. Breaks pay nothing; the break screen is a cute moment with Bumbleina.
+- **Move bank:** has no cap, so focus is never wasted. An empty bank mid-level **pauses** the board ("go focus ✨") and never fails it. Starting numbers (from `research/move-economy.md`; tune them with level difficulty, not the pay rate):
+  - 60-move starter gift, sized to run out partway through a level so the first focus session comes from a near-miss. The first-ever session pays double.
+  - No free daily moves. +10 on the day's first completed session; +20 when returning after 3 or more days away (never scaled by time away).
+  - 1 move per minute, plus a sealed bonus roll on finishing a full session: +5 (40%), +10 (35%), +20 (20%), +40 (5%, guaranteed within 15 sessions). About 36 moves per pomodoro.
+  - Never: paying for focus quality, streaks, earning caps, expiring moves.
+  - **Known risk:** paying moves for work you already love could make it feel less like your own choice (overjustification). A "free focus" toggle that pays nothing was considered and skipped for v1; revisit if focusing starts to feel like a job.
+- **Later: pledge sessions** (opt-in, Forest-style): pledge a pomodoro and finish it (with a short grace window for brief exits) for a bonus bloom. Quitting loses only the bonus, never anything owned. Per-minute pay is unchanged. Run it as a 2–3 week experiment.
+- **Later: dynamic difficulty, both ways** (Molly, 2026-12-09). It eases after repeated losses and gets harder for strong players. Spawn tuning is quiet; hard levels are **labelled** and pay a better seed, so a challenge feels like an offer. The reasons: a challenge for experienced players, keeping move spend high enough that a day actually needs focus, and keeping the door open to app-store monetization.
+- **Later: habits** (Finch ticks, steps, workouts via the Habit Log endpoint `doGet ?day=`, config in `~/.config/habit-log/env`, day starts 6am like Finch Bridge). Not decided yet what they pay (moves, seeds, mana). Keep them behind one adapter (`HabitSource` → today's completions → reward rules) so Health Connect can plug in later (§8.1 #3).
+- Nothing is ever taken away for skipping. Health data stays read-only and on the device; never used for ads.
 
 ## 7. Tech decisions (settled)
 - **Rust + macroquad.** Chosen for native speed and fast start-up. Targets: Linux desktop (editor, dev) and **Android only**. iOS is out of scope; macroquad keeps it possible later.
@@ -80,11 +145,14 @@ Most of Molly's hands-on time goes into making levels, so the tooling comes firs
 4. Only then: the phone build of `game`, juice, and the meta.
 
 ## 9. Non-goals (v1)
-Card collections, adventure/expedition modes, live-ops events and timers, clans, ads, real-money purchases, a production-chain meta, more than one merge chain, iOS builds.
+Card collections, adventure/expedition modes, live-ops events and timers, clans, ads, real-money purchases (v1; see pillar 6), a production-chain meta, a merge meta (the garden replaced it), Habit Log integration (pomodoro first), generated character art, iOS builds.
 
 ## 10. Open decisions
-- Name for [star power].
-- Mana exchange rates and the daily cap; do hard habits (exercise) pay more?
-- How the game relates to Finch Bridge's TV and Games blocker: inside the budget, or the reward outside it?
-- Level file format (RON vs JSON) and the v1 level-count target.
+- Shimmer rates and N (the plant table is settled in `design/plants.md`).
+- Where coins come from once clothes arrive.
+- Notifications: a separate pass and research topic.
+- Monetization (phase 3): microtransactions aren't ruled out, within pillar 6 (moves are never sold).
+- The addiction design: near-misses, variable rewards, plant reveals. Planned as its own session.
+- Later: what habits pay.
+- The v1 level-count target (the level format is settled: plain text, see ARCHITECTURE.md).
 - Art: CC0 packs, commission, or AI-assisted? Probably the biggest solo cost.

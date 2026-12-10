@@ -1,0 +1,99 @@
+# Starshine Sigils
+
+A cozy match-3 game where focusing in real life earns moves, and the levels grow a garden that takes care of Princess Bumbleina.
+
+## Play
+
+**Move**:
+One swap on the match-3 board. Earned through focus and spent from the move bank.
+_Avoid_: Turn
+
+**Move bank**:
+The player's saved-up moves, filled by focus sessions and drawn down by every swap.
+
+**Level**:
+One match-3 board with its own move limit and goals; in the story, one fight against the invaders.
+
+**Invaders**:
+The evil wizards attacking the Cloud Kingdom.
+
+## Real life
+
+**Focus session**:
+A completed pomodoro on the built-in timer; each focused minute pays one move.
+_Avoid_: Pomodoro (fine in UI copy), timer
+
+**Distraction app**:
+An app the player has marked as not focus; minutes with one in front don't pay moves.
+
+**Wandered minutes**:
+Minutes of a focus session spent in a distraction app.
+
+## Garden
+
+**Garden**:
+Bumbleina's garden; the home screen and the meta.
+
+**Plant**:
+Anything that grows in the garden. Every plant is one species in one category.
+_Avoid_: Crop
+
+**Category**:
+A family of plants: fruits, veggies, flowers, mushrooms, or carnivorous plants.
+
+**Pot**:
+One growing spot in the garden; several grow at once.
+_Avoid_: Plot, slot
+
+**Seed**:
+A level reward planted in a pot; it decides the plant's species.
+
+**Rarity**:
+A species' tier: common, dewy, starlit or moonkissed (placeholder names).
+_Avoid_: Using the praise words (sweet, lovely…) for rarity
+
+**Bud**:
+A planted seed that has been given mana and is waiting to bloom.
+
+**Bloom**:
+The moment a bud becomes its plant, when the next focus session finishes; also the finished plant.
+
+**Herbarium**:
+The collection book that records the first bloom of every plant and colour.
+_Avoid_: Collection, codex
+
+**Harvest**:
+Turning a bloom into food for Bumbleina, which frees its pot.
+
+**Shimmer**:
+A rare variant of a plant that a bloom can turn out to be.
+_Avoid_: Shiny, rare
+
+**Mana**:
+The magical resource that levels pay out and buds grow from. It comes in colours, and the colour decides the plant's colour. A placeholder name until a fancier one is chosen.
+_Avoid_: Star energy, star power
+
+## Bumbleina
+
+**Star child**:
+What Bumbleina is in the story: a magical royal of the Cloud Kingdom.
+
+**Bumbleina**:
+The star child the player takes care of. The player chooses their name, pronouns, title and starter outfit at creation; "Princess Bumbleina" is only the name used in docs and code.
+
+**Energy**:
+Bumbleina's meter, filled by feeding her; when full it gives a gift and starts again. It never drains.
+_Avoid_: Using it to mean mana
+
+**Title**:
+The royal form of address the player picks for Bumbleina: Princess, Prince, Royal, or none.
+
+**Daily question**:
+The one question about the real world Bumbleina asks the player each day.
+
+**Want**:
+Something Bumbleina asks for; it waits forever and pays a bonus when granted.
+_Avoid_: Need (reserved for the later Sims-style needs), quest, request
+
+**Reunion**:
+The moment a player returns after a gap and Bumbleina shares what she saved for them.
