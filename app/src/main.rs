@@ -2417,8 +2417,70 @@ async fn main() {
     let over_board = |s: Screen| matches!(s, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
     // screen transitions (#90)
     let mut flow = screen::Flow::new();
+    // ghost player: SIGILS_GHOST=out.tsv taps a grid over the opening screen, resetting after each tap
+    if test_run && (std::env::var("SIGILS_GHOST").is_ok() || std::env::var("SIGILS_SHOT").is_ok()) {
+        save.sounds = [false; 3]; // ghost runs stay silent; sfx::PLAYED still counts every request
+    }
+    let mut ghost = std::env::var("SIGILS_GHOST").ok().filter(|_| test_run).map(|out| {
+        let step = std::env::var("SIGILS_GHOST_STEP").ok().and_then(|v| v.parse().ok()).unwrap_or(30.0f32);
+        let mut pts = vec![(-1.0f32, -1.0f32)]; // a no-tap probe first: what changes on its own
+        let mut y = step / 2.0;
+        while y < 844.0 {
+            let mut x = step / 2.0;
+            while x < 390.0 {
+                pts.push((x, y));
+                x += step;
+            }
+            y += step;
+        }
+        (out, pts, 0usize, 0u8, get_time(), mode, save.clone(), 0usize, (false, None::<String>), String::new(), (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me.clone()))
+    });
     loop {
         fake_taps();
+        if let Some((out, pts, k, phase, t0, m0, s0, sfx0, seen, log_, locals)) = ghost.as_mut() {
+            let now = get_time();
+            let idle = flow.going.is_none() && !flow.busy(mode) && !SHOWN.get().1;
+            if *phase == 0 && idle && now - *t0 > if *k == 0 { 2.5 } else { 0.35 } {
+                if *k == 0 {
+                    // the opening state is whatever settled, so SIGILS_END's Win and Lose count too
+                    (*m0, *s0, *locals) = (mode, save.clone(), (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me.clone()));
+                }
+                *sfx0 = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed);
+                *seen = (false, None);
+                let (x, y) = pts[*k];
+                if x >= 0.0 {
+                    FAKE.set(Some(Mock::new().p(x, y)));
+                }
+                (*phase, *t0) = (1, now);
+            } else if *phase == 1 {
+                if mode != *m0 || flow.going.is_some() {
+                    seen.0 = true;
+                }
+                if let Some(l) = screens::bubble_line() {
+                    seen.1 = Some(l);
+                }
+                if now - *t0 > 0.6 {
+                    let sound = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed) > *sfx0;
+                    let saved = save != *s0;
+                    let picked = (pot_pick, bloom_pick, feed_pick.0, focus_pick, herb, me.clone()) != (locals.0, locals.1, locals.2.0, locals.3, locals.4, locals.5.clone());
+                    let (x, y) = pts[*k];
+                    log_.push_str(&format!("{x}\t{y}\t{}\t{}\t{}\t{}\t{}\t{:?}\n", seen.0 as u8, sound as u8, seen.1.is_some() as u8, saved as u8, picked as u8, seen.1.clone().unwrap_or_default()));
+                    // reset to the opening state
+                    mode = *m0;
+                    save = s0.clone();
+                    (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me) = locals.clone();
+                    flow = screen::Flow::new();
+                    flow.since = 10.0;
+                    screens::hush();
+                    *k += 1;
+                    (*phase, *t0) = (0, now);
+                    if *k == pts.len() {
+                        std::fs::write(&*out, &*log_).unwrap();
+                        std::process::exit(0);
+                    }
+                }
+            }
+        }
         let u = screen_width().min(screen_height() * 0.5625) / 540.0;
         clear_background(NIGHT);
         screens::plate();
@@ -2887,8 +2949,9 @@ fn shot() {
         img.bytes.chunks_mut(4).for_each(|p| p[3] = 255); // translucent scrims leave alpha < 1, which viewers show grey (#26)
         img.export_png(path);
         TAKEN.set(n + 1);
-        if n + 1 == shots.len() {
-            std::process::exit(0); // returning from main segfaults in macroquad's teardown
+        // returning from main segfaults in macroquad's teardown; a ghost run exits once its taps are done
+        if n + 1 == shots.len() && std::env::var("SIGILS_GHOST").is_err() {
+            std::process::exit(0);
         }
     }
 }

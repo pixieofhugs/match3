@@ -1,0 +1,28 @@
+main-fresh|SIGILS_SCREEN=main
+main-growing|SIGILS_SCREEN=main SIGILS_GARDEN=3
+main-bloomed|SIGILS_SCREEN=main SIGILS_GARDEN=3 SIGILS_BLOOM=0
+main-levelled|SIGILS_SCREEN=main SIGILS_GARDEN=3 SIGILS_XP=3000 SIGILS_WINS=30
+levelstart|SIGILS_SCREEN=levelstart
+levelstart-30|SIGILS_SCREEN=levelstart SIGILS_WINS=30 SIGILS_LEVEL=30
+pause|SIGILS_SCREEN=pause
+settings|SIGILS_SCREEN=settings
+focussetup|SIGILS_SCREEN=focussetup
+focusrun|SIGILS_SCREEN=focusrun
+focusdone|SIGILS_SCREEN=focusdone
+potsheet-empty|SIGILS_SCREEN=potsheet
+potsheet-seeds|SIGILS_SCREEN=potsheet SIGILS_GARDEN=3 SIGILS_MINT=20
+bloom-empty|SIGILS_SCREEN=bloom
+bloom-ready|SIGILS_SCREEN=bloom SIGILS_GARDEN=3 SIGILS_BLOOM=0
+feed-empty|SIGILS_SCREEN=feed
+feed-food|SIGILS_SCREEN=feed SIGILS_GARDEN=3 SIGILS_BLOOM=0 SIGILS_FEED=2
+herbarium-empty|SIGILS_SCREEN=herbarium
+herbarium-some|SIGILS_SCREEN=herbarium SIGILS_GARDEN=3 SIGILS_BLOOM=0 SIGILS_FEED=2
+journal|SIGILS_SCREEN=journal
+create|SIGILS_SCREEN=create
+startergift|SIGILS_SCREEN=startergift
+bankempty|SIGILS_SCREEN=bankempty
+breakover|SIGILS_SCREEN=breakover
+reunion|SIGILS_SCREEN=reunion SIGILS_AWAY=1
+apps|SIGILS_SCREEN=apps
+win|SIGILS_SCREEN=play SIGILS_END=win
+lose|SIGILS_SCREEN=play SIGILS_END=lose
