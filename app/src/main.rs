@@ -1,5 +1,6 @@
 mod blockers;
 mod bumbleina;
+mod effects;
 mod jewel;
 mod log;
 mod platform;
@@ -1487,6 +1488,73 @@ fn draw_tile(jw: &Jewels, l: &Level, i: usize, c: Vec2, h: f32, t: f32) {
     }
 }
 
+/// Desktop preview of every break and use effect, each looping with a short rest; elements are
+/// drawn whole during the rest so each effect reads as their break.
+fn gallery_fx(jw: &Jewels, u: f32) {
+    use effects::Fx;
+    // SIGILS_FX_T=s pins the clock, for screenshots of a given moment
+    let t = std::env::var("SIGILS_FX_T").ok().and_then(|v| v.parse().ok()).unwrap_or(get_time() as f32);
+    let (w, cs) = (screen_width(), 64.0 * u);
+    let h = cs / 2.0;
+    text_in(DECO, "Break & use effects", w / 2.0, 52.0 * u, 30.0 * u, INK);
+    text_s("F: elements   A: back", w / 2.0, 80.0 * u, 18.0 * u, LABEL);
+    let gap = cs + 40.0 * u;
+    let at = |k: usize| vec2(w / 2.0 + (k % 4) as f32 * gap - 1.5 * gap, 140.0 * u + (k / 4) as f32 * (cs + 40.0 * u));
+    let hud = vec2(w / 2.0, 100.0 * u);
+    let mut fxs: Vec<(&str, Fx)> = vec![
+        ("cloud hit", Fx::Cloud { left: 1 }), ("cloud break", Fx::Cloud { left: 0 }), ("frost crack", Fx::Frost { left: 1 }), ("frost break", Fx::Frost { left: 0 }),
+        ("star seed", Fx::Seed { to: hud }), ("ribbon", Fx::Ribbon), ("jar glug", Fx::Glug { ci: 3 }), ("jar burst", Fx::Jar { ci: 3 }),
+        ("hex stone", Fx::Stone), ("bramble snip", Fx::Bramble), ("bramble grows", Fx::Grow { to: Vec2::ZERO }), ("tower", Fx::Tower),
+        ("comet charm", Fx::Charm { k: 0 }), ("bomb charm", Fx::Charm { k: 1 }), ("star charm", Fx::Charm { k: 2 }), ("moon pin", Fx::Pin),
+    ];
+    let n = fxs.len();
+    fxs.push(("fairy swap", Fx::Fairy { other: Vec2::ZERO }));
+    for (k, (name, fx)) in fxs.iter_mut().enumerate() {
+        let c = at(k);
+        let fx = match *fx {
+            Fx::Grow { .. } => Fx::Grow { to: c + vec2(cs, 0.0) },
+            Fx::Fairy { .. } => Fx::Fairy { other: c + vec2(cs, 0.0) },
+            f => f,
+        };
+        let period = fx.secs() + 0.6;
+        let p = ((t + k as f32 * 0.37) % period) / fx.secs();
+        draw_rectangle(c.x - h * 0.96, c.y - h * 0.96, cs * 0.96, cs * 0.96, TILE);
+        let before = p >= 1.0;
+        let seed = k as u32;
+        match fx {
+            Fx::Cloud { left } if before => jw.cloud(c, h, left + 1, t, seed),
+            Fx::Frost { left } if before => jw.frost(c, h, left + 1, t, seed),
+            Fx::Seed { .. } if before => jw.star_seed(c, h * 0.9, t, seed),
+            Fx::Ribbon if before => {
+                jw.draw(1, c, h * 0.68, t, seed, Pose::default());
+                jw.ribbon(c, h, t, seed);
+            }
+            Fx::Glug { ci } | Fx::Jar { ci } if before || matches!(fx, Fx::Glug { .. }) => jw.jar(c, h, ci, if matches!(fx, Fx::Jar { .. }) { 6 } else { 3 }, t, seed),
+            Fx::Stone if before => jw.stone(c, h, t, seed),
+            Fx::Bramble | Fx::Grow { .. } if before || matches!(fx, Fx::Grow { .. }) => jw.bramble(c, h, t, seed),
+            Fx::Tower if before => jw.tower(c, h * 0.5, 1, t, seed),
+            _ => {}
+        }
+        if !before {
+            let hh = if fx == Fx::Tower { h * 0.5 } else { h };
+            jw.effect(fx, c, hh, p, seed);
+        }
+        text_s(name, c.x + if k >= n { cs / 2.0 } else { 0.0 }, c.y + h + 20.0 * u, 14.0 * u, LABEL);
+    }
+    // the row and board-wide items get a strip of their own
+    let y = at(n).y + cs + 30.0 * u;
+    let (x0, x1) = (w / 2.0 - 2.0 * gap, w / 2.0 + 2.0 * gap);
+    draw_rectangle(x0, y - h, x1 - x0, cs, TILE);
+    let shoot = Fx::Shoot { x0, x1 };
+    jw.effect(shoot, vec2(x0, y), h, (t % (shoot.secs() + 0.6)) / shoot.secs(), 1);
+    text_s("shooting star", w / 2.0, y + h + 20.0 * u, 14.0 * u, LABEL);
+    let board = Rect::new(x0 + 0.5 * cs, y + h + 36.0 * u, x1 - x0 - cs, 3.2 * cs);
+    draw_rectangle(board.x, board.y, board.w, board.h, TILE);
+    let tw = Fx::Twirl { board };
+    jw.effect(tw, board.center(), h, (t % (tw.secs() + 0.6)) / tw.secs(), 2);
+    text_s("teacup twirl", w / 2.0, board.bottom() + 20.0 * u, 14.0 * u, LABEL);
+}
+
 /// Desktop preview (A key or SIGILS_GALLERY=1): every board element and satchel item, in its states.
 fn gallery(jw: &Jewels, u: f32) {
     let t = get_time() as f32;
@@ -1650,6 +1718,8 @@ async fn main() {
     if std::env::var("SIGILS_GALLERY").is_ok() {
         mode = Screen::Gallery; // desktop testing: open on the board-element gallery
     }
+    // desktop testing: F in the gallery (or SIGILS_GALLERY=fx) flips to the break and use effects
+    let mut fx_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("fx");
     bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(me.outfit as usize); // desktop testing: open on the rig preview
     let font = |b: &[u8]| load_ttf_font_from_bytes(b).expect("bundled font");
     FONTS.with(|f| {
@@ -1747,7 +1817,14 @@ async fn main() {
                     evs.push(Event::Back);
                 }
             }
-            Screen::Gallery => gallery(&jw, u),
+            Screen::Gallery => {
+                fx_page ^= is_key_pressed(KeyCode::F);
+                if fx_page {
+                    gallery_fx(&jw, u);
+                } else {
+                    gallery(&jw, u);
+                }
+            }
             Screen::Edit => {
                 if editor(&mut levels, &mut idx, &mut rate, u, &jw) {
                     evs.push(Event::EditorDone);
