@@ -1,10 +1,10 @@
-// 31: practice: three seeds · easy
+// 31: practice: two seeds · easy
 moves 30
 colors 5
-goal seeds 3
+goal seeds 2
 goal green 12
 grid
-.*.*.*.
+..*.*..
 .......
 .......
 .......
