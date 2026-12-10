@@ -360,6 +360,9 @@ impl Jewels {
             draw_line(p1.x, p1.y, p2.x, p2.y, 1.0 * step / 40.0, Color::new(1.0, 1.0, 1.0, 0.7));
             let n = ((p2 - p1).length() / step).round().max(1.0) as usize;
             for k in 0..n {
+                if i == 0 && k > 0 {
+                    continue; // the top edge's star dots are moons
+                }
                 let q = p1.lerp(p2, k as f32 / n as f32);
                 let corner = k == 0;
                 let u = clock(t, seed, (i * 50 + k) as u32, 5.0, 6.0);
@@ -371,6 +374,13 @@ impl Jewels {
                 draw_circle(q.x, q.y, rr * 0.3, WHITE);
                 if corner || tw > 0.01 {
                     sparkle(q, rr * if corner { 1.1 + 0.4 * tw } else { 1.6 * tw }, 45.0 * u, WHITE);
+                }
+            }
+            if i == 0 {
+                let m = ((p2 - p1).length() / step).round().max(1.0) as usize;
+                for j in 0..m {
+                    let q = p1.lerp(p2, (j + 1) as f32 / (m + 1) as f32);
+                    moon(self, q, step * 0.18, moon_phase(j, m), j * 2 + 1 > m, c);
                 }
             }
         }
@@ -402,6 +412,37 @@ impl Jewels {
             }
         }
     }
+}
+
+/// Moon `i` of `m` along the border: 1 (thin crescent) at the ends up to 4 (full) in the middle.
+fn moon_phase(i: usize, m: usize) -> u8 {
+    let mid = (m as f32 - 1.0) / 2.0;
+    let from_mid = if mid > 0.0 { (i as f32 - mid).abs() / mid } else { 0.0 };
+    1 + (3.0 * (1.0 - from_mid)).round() as u8
+}
+
+/// A dark disc with a white rim and a lavender glow; `phase` 4 is full, less is a crescent lit on its right (or left if `waning`).
+fn moon(jw: &Jewels, at: Vec2, r: f32, phase: u8, waning: bool, glow: Color) {
+    let mut g = glow;
+    g.a = 0.45;
+    jw.glow(at, r * 1.9, g);
+    draw_circle(at.x, at.y, r, Color::new(0.14, 0.10, 0.33, 1.0));
+    let lit = Color::new(1.0, 0.965, 0.784, 1.0);
+    if phase >= 4 {
+        draw_circle(at.x, at.y, r, lit);
+    } else {
+        // thin strips between the limb and the terminator ellipse (rx shrinks as the phase grows)
+        let (side, e) = (if waning { -1.0 } else { 1.0 }, 1.0 - phase as f32 / 2.2);
+        let n = 24;
+        let h = 2.0 * r / n as f32;
+        for s in 0..n {
+            let dy = -r + (s as f32 + 0.5) * h;
+            let w = (r * r - dy * dy).sqrt();
+            let (a, b) = (w * e * side, w * side);
+            draw_rectangle(at.x + a.min(b), at.y + dy - h * 0.5, (b - a).abs(), h + 0.3, lit);
+        }
+    }
+    draw_circle_lines(at.x, at.y, r, (r * 0.18).max(1.0), WHITE);
 }
 
 pub const SILVER: Color = Color::new(0.80, 0.80, 0.88, 1.0);
@@ -576,6 +617,12 @@ pub fn draw_dust(dust: &[Dust], u: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn moons_wax_to_full_in_the_middle() {
+        assert_eq!((0..7).map(|i| moon_phase(i, 7)).collect::<Vec<_>>(), [1, 2, 3, 4, 3, 2, 1]);
+        assert_eq!(moon_phase(0, 1), 4);
+        assert!((1..12).all(|m| (0..m).all(|i| (1..=4).contains(&moon_phase(i, m)))));
+    }
     #[test]
     fn keys_hit_keyframes_and_clamp() {
         let k = [(0.0, 1.0), (0.5, 3.0), (1.0, 2.0)];
