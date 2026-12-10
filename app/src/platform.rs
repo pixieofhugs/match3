@@ -23,6 +23,14 @@ pub fn cancel_bell() {
     eprintln!("bell cancelled");
 }
 
+/// A buzz of `ms` at `strength` 1..=255. Desktop has no motor.
+pub fn vibrate(ms: i64, strength: i32) {
+    #[cfg(target_os = "android")]
+    android::vibrate(ms, strength);
+    #[cfg(not(target_os = "android"))]
+    let _ = (ms, strength);
+}
+
 #[cfg(target_os = "android")]
 mod android {
     use macroquad::miniquad::native::android::{attach_jni_env, ndk_utils::*, ACTIVITY};
@@ -47,6 +55,13 @@ mod android {
         unsafe {
             let env = attach_jni_env();
             call_void_method!(env, ACTIVITY, "cancelBell", "()V");
+        }
+    }
+
+    pub fn vibrate(ms: i64, strength: i32) {
+        unsafe {
+            let env = attach_jni_env();
+            call_void_method!(env, ACTIVITY, "vibrate", "(JI)V", ms, strength);
         }
     }
 }

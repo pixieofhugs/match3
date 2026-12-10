@@ -408,6 +408,11 @@ public class MainActivity extends Activity {
         getSystemService(AlarmManager.class).cancel(bellIntent());
     }
 
+    public void vibrate(long ms, int strength) {
+        android.os.Vibrator v = getSystemService(android.os.Vibrator.class);
+        if (v != null) v.vibrate(android.os.VibrationEffect.createOneShot(ms, strength));
+    }
+
     private PendingIntent bellIntent() {
         return PendingIntent.getBroadcast(this, 0, new Intent(this, BellReceiver.class),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
