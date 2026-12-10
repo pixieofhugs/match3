@@ -71,7 +71,7 @@ Source tags: **[L2D]** docs.live2d.com, **[Spine]** esotericsoftware.com, **[God
 | 0.25–0.45 s (5 fr) | Settle up | The forearm eases in to vertical, overshoots ~8° and comes back (slow-in, follow-through). |
 | 0.45–1.45 s | Wave ×2 | The forearm swings ±18° **on the elbow**, 0.5 s per full side-to-side cycle, eased at each end. The hand trails the forearm by ~0.08 s (2 fr) and adds ±6°. At the extremes it shows `hand-open-tilt` for 2–3 frames. The upper arm holds still. |
 | 1.45–1.75 s (7 fr) | Lower | Swap back to `arm-rest` at the fastest point, then the forearm eases down. |
-| 1.75–2.00 s | Follow-through | The curls get a short burst of extra sway that dies out over ~0.4 s. Then rest, pixel-identical to the original. |
+| 1.50–2.00 s | Follow-through | As the arm drops, the curls get a burst of extra sway (up to 1.6× the normal sway, peaking ~1.6 s) that dies out by 2.00 s. Then the arm is at rest, pixel-identical to the original; the curls are back to their usual sway. |
 
 6. **Idle, later:** a breathing warp on chest and sleeves (period ~3.2 s, ≤1.5 px, pinned at neck and waist); blinks on the Cubism timing with half-eye frames; curls react to gestures.
 
@@ -90,7 +90,7 @@ Source tags: **[L2D]** docs.live2d.com, **[Spine]** esotericsoftware.com, **[God
 
 **Tools**
 - macroquad 0.4.16 `draw_mesh` (u16 indices, 10k vertex batch) and an in-house 2-bone skinning helper next to `draw_curl`.
-- ComfyUI: `rig.py paint`, plus new crop-and-stitch and union ControlNet (AnimeLineart/depth) nodes. `rig.py alpha` for cut-outs.
+- ComfyUI: `rig.py paint`, plus crop-and-stitch and union ControlNet (AnimeLineart/depth). Both were tried once, in draft PR #228 via `tools/art/wave_art.py` (its own crop-and-stitch code; xinsir controlnet-union-sdxl promax installed on the desktop); the models may need installing elsewhere. The GPL-3.0 ComfyUI-Inpaint-CropAndStitch pack is a tool only, never shipped. `rig.py alpha` for cut-outs.
 - Preview: `SIGILS_BEE`, `SIGILS_SHOT`, `SIGILS_BANK=50`, run on the hidden Hyprland workspace.
 
 **Acceptance checks**
