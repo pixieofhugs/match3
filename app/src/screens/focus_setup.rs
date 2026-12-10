@@ -1,10 +1,11 @@
 //! "FocusSetup": pick a session from `focus::PRESETS`; Begin starts it at `now`.
 use super::*;
+use coven_meta::bonus::{self, Rewards};
 use coven_meta::focus::PRESETS;
 use coven_meta::Save;
 
-/// Whether usage access is granted, re-asked of the phone at most once a second (each ask is a JNI call),
-/// so the card goes away soon after the player comes back from Settings.
+/// Whether usage access (or, on FocusRun, the bell) is allowed, re-asked of the phone at most once a second
+/// (each ask is a JNI call), so the card or link goes away soon after the player comes back from Settings.
 pub struct Access {
     pub granted: bool,
     at: f64,
@@ -20,6 +21,28 @@ impl Access {
         }
         self.granted
     }
+}
+
+/// The usage-access card shows until access is granted.
+pub fn show_card(access: bool) -> bool {
+    !access
+}
+
+/// The pays card's three rows (label, value, dimmed); rows swap rather than add so the card keeps its height.
+/// A trailing ✨ or ✓ in the value is drawn, not typed: the fonts lack both.
+pub fn pays(r: &Rewards, today: u64) -> [(&'static str, &'static str, bool); 3] {
+    [
+        if r.sessions == 0 { ("first session ever", "double pay ✨", false) } else { ("1 focused minute", "= 1 move", false) },
+        ("finish the session", "a sealed bonus", false),
+        // a full session claims the day and clears return_due together, so a due return means today is unclaimed
+        if r.return_due {
+            ("welcome back · first today", "+30", false)
+        } else if r.last_day == Some(today) {
+            ("first one today", "+10 ✓", true)
+        } else {
+            ("first one today", "+10", false)
+        },
+    ]
 }
 
 /// `pick` is the chosen preset, kept by the caller between visits. `access`: usage access is granted.
@@ -64,10 +87,25 @@ pub fn draw(pick: &mut usize, save: &mut Save, at: u64, access: bool, jw: &Jewel
     let card = k.r(16.0, 432.0, 358.0, 110.0);
     sv(card, 18.0 * m, m);
     twinkle(jw, k.p(374.0, 432.0), 18.0 * m, now, 0.5);
-    for (i, (l, r)) in [("1 focused minute", "= 1 move"), ("finish the session", "a sealed bonus"), ("first one today", "+10")].into_iter().enumerate() {
+    let today = bonus::day(at, super::focus_done::local_offset(at));
+    for (i, (l, r, dim)) in pays(&save.rewards, today).into_iter().enumerate() {
         let y = k.p(0.0, 465.0 + 29.0 * i as f32).y;
-        text_a(BODY, l, k.p(34.0, 0.0).x, y, 16.0 * m, SV, 0.0);
-        text_a(BODY, r, k.p(356.0, 0.0).x, y, 16.0 * m, CREAM, 1.0);
+        let a = if dim { 0.45 } else { 1.0 };
+        text_a(BODY, l, k.p(34.0, 0.0).x, y, 16.0 * m, fade(SV, a), 0.0);
+        let (sparkle, check) = (r.strip_suffix(" ✨"), r.strip_suffix(" ✓"));
+        let (r, x) = match sparkle.or(check) {
+            Some(r) => (r, k.p(336.0, 0.0).x),
+            None => (r, k.p(356.0, 0.0).x),
+        };
+        text_a(BODY, r, x, y, 16.0 * m, fade(CREAM, a), 1.0);
+        let c = vec2(x + 11.0 * m, y - 6.0 * m);
+        if sparkle.is_some() {
+            jewel::sparkle(c, 8.0 * m, 0.0, CREAM);
+        } else if check.is_some() {
+            let (p, q, e) = (c + vec2(-5.0, 0.0) * m, c + vec2(-1.5, 4.0) * m, c + vec2(5.5, -5.0) * m);
+            draw_line(p.x, p.y, q.x, q.y, 2.0 * m, fade(CREAM, a));
+            draw_line(q.x, q.y, e.x, e.y, 2.0 * m, fade(CREAM, a));
+        }
     }
     let on = save.apps.iter().filter(|a| a.on).count();
     let apps = link(&format!("distraction apps: {on} · edit"), k.p(16.0, 0.0).x, k.p(0.0, 570.0).y, 14.0 * m, m, 0.0);
@@ -76,7 +114,7 @@ pub fn draw(pick: &mut usize, save: &mut Save, at: u64, access: bool, jw: &Jewel
     }
 
     // asked once, here, until it's granted; no popups and no reminders
-    if !access {
+    if show_card(access) {
         let card = k.r(16.0, 596.0, 358.0, 128.0);
         sv(card, 18.0 * m, m);
         for (i, l) in ["to notice minutes in distraction apps,", "Android needs to give me usage access.", "until then, every minute pays"].into_iter().enumerate() {
@@ -100,8 +138,28 @@ pub fn draw(pick: &mut usize, save: &mut Save, at: u64, access: bool, jw: &Jewel
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn the_card_shows_until_access_is_granted() {
+        assert!(show_card(false));
+        assert!(!show_card(true));
+    }
+
+    #[test]
+    fn pays_rows_follow_the_bonus_state() {
+        let mut r = Rewards::default();
+        assert_eq!(pays(&r, 5).map(|x| x.1), ["double pay ✨", "a sealed bonus", "+10"]);
+        (r.sessions, r.last_day) = (1, Some(5));
+        assert_eq!(pays(&r, 5)[0].1, "= 1 move");
+        assert_eq!(pays(&r, 5)[2], ("first one today", "+10 ✓", true));
+        assert_eq!(pays(&r, 6)[2], ("first one today", "+10", false)); // the next 6am day
+        r.return_due = true;
+        assert_eq!(pays(&r, 6)[2], ("welcome back · first today", "+30", false));
+    }
+
+    #[test]
+    fn access_is_asked_at_most_once_a_second() {
         let mut a = super::Access::new();
         assert!(!a.check(0.0, || false));
         assert!(!a.check(0.5, || panic!("asked again within the second")));
