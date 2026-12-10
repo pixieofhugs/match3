@@ -684,7 +684,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         jw.medallion(at, 24.0 * u, LAVENDER, now, 10 + k, 0.0);
         text_c("+", at.x, at.y + 8.0 * u, 26.0 * u, Color::new(0.8, 0.75, 1.0, 0.35));
     }
-    // praise waits for the chain to finish, then sits in the gap between the board and the satchel
+    // praise waits for the chain to finish, then sits in the gap between the board and the satchel, or on the satchel's label line when there is no gap
     if let Some((word, life)) = pl.praise.as_mut().filter(|_| pl.queue.is_empty()) {
         if *life >= 1.0 {
             sfx::play(&format!("praise-{word}")); // first frame the word shows
@@ -1965,7 +1965,6 @@ async fn main() {
         if clock.ran_out {
             evs.push(Event::EndEarly);
         }
-        let card = screens::break_over::due(&save, clock.now, one_more);
         if desktop && is_key_pressed(KeyCode::G) && !matches!(mode, Screen::Create { .. }) {
             // desktop test key: grant 10 moves
             save.bank.credit(10);
@@ -2161,12 +2160,13 @@ async fn main() {
             store.write(&save);
         }
         unpose(shown);
+        let card = screens::break_over::due(&save, clock.now, one_more); // after the draw, which sets one_more on its tap
         let (locked, roll_due) = (clock.play_locked(&save), save.roll_due());
         // step calls route for each event until one routes, so only that one may sound
         let route = |ev| {
             let sound = event_sound(&ev);
             let (to, effects) = screen::route(mode, ev, desktop, locked, roll_due);
-            if routed(mode, to, card, &effects) {
+            if screen::moves(mode, to, card, &effects) {
                 sound.into_iter().for_each(sfx::play);
             }
             (to, effects)
@@ -2258,11 +2258,6 @@ fn fire_names(fired: &[(usize, Power)]) -> Vec<&'static str> {
     }
 }
 
-/// Whether `route` did anything once a due card is applied, as `Flow::step` decides: a locked Play tap stays silent.
-fn routed(from: Screen, to: Screen, due: Option<Screen>, effects: &[Effect]) -> bool {
-    screen::card(to, due) != from || !effects.is_empty()
-}
-
 /// Sounds for taps and board moments that lead somewhere; plain buttons already tick in `tapped`.
 fn event_sound(ev: &Event) -> Option<&'static str> {
     use Event::*;
@@ -2317,10 +2312,10 @@ mod tests {
     #[test]
     fn locked_play_is_silent_and_combos_name_one_clip() {
         let locked = screen::route(Screen::Main, Event::OpenLevel, true, true, false);
-        assert!(!routed(Screen::Main, locked.0, None, &locked.1));
-        assert!(routed(Screen::Main, Screen::Main, None, &[Effect::NewLevel]));
+        assert!(!screen::moves(Screen::Main, locked.0, None, &locked.1));
+        assert!(screen::moves(Screen::Main, Screen::Main, None, &[Effect::NewLevel]));
         // a due BreakOver turns "one more level" back into BreakOver: no move, so no sound
-        assert!(!routed(Screen::BreakOver, Screen::LevelStart, Some(Screen::BreakOver), &[]));
+        assert!(!screen::moves(Screen::BreakOver, Screen::LevelStart, Some(Screen::BreakOver), &[]));
         assert_eq!(fire_names(&[(0, Power::Bomb), (1, Power::Bomb)]), ["combo-bomb-bomb"]);
         assert_eq!(fire_names(&[(0, Power::Star)]), ["star-fires"]);
     }
