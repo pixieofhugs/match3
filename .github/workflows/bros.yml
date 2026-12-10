@@ -18,3 +18,10 @@ jobs:
       - run: rustup component add clippy
       - run: cargo test -q
       - run: cargo clippy --workspace -q -- -D warnings
+  android-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup target add aarch64-linux-android
+      # type-check only: compiles lib.rs and quad_main; no linking, so no NDK
+      - run: cargo check --target aarch64-linux-android -p starshinesigils --lib
