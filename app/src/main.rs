@@ -568,7 +568,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
         if matches!(phase, Phase::Fall(s) if s.reshuffled) && pl.t == 0.0 {
             let (width, mid) = (b.cs * b.w as f32, b.o + vec2(b.cs * b.w as f32, b.cs * pl.game.h as f32) / 2.0);
             pl.fx.push((effects::Fx::Twirl { board: Rect::new(b.o.x, b.o.y, width, b.cs * pl.game.h as f32) }, 0, get_time() as f32));
-            screens::speak("reshuffle!", mid);
+            screens::toast("reshuffle!", mid);
             sfx::play("reshuffle");
         }
         pl.t += dt;
@@ -1345,8 +1345,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                     cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bud), "bud");
                     moon(k.p(x + 30.0, 404.0), 8.0 * m); // asleep: it grows on, and blooms after a focus
                     if pressed() && k.r(x - 36.0, 400.0, 72.0, 118.0).contains(pointer()) {
-                        sfx::play("plant-not-ready");
-                        screens::why_not_go("it'll bloom after your next focus ✨", Some(("Start a focus", Event::OpenFocus)));
+                        screens::why_not_go("it'll bloom after your next focus ✨", Some(("Start a focus", Event::OpenFocus)), "plant-not-ready");
                     }
                 }
                 Some(b) => {
@@ -1979,7 +1978,7 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, err:
             draw_tile(jw, l, i, b.center(i), b.cs * 0.5, get_time() as f32);
         }
     }
-    let r = rate.get_or_insert_with(|| win_rate(l, 100));
+    let r = rate.get_or_insert_with(|| win_rate(l, 30));
     screens::heading(&format!("editing {:04}.txt", *idx + 1), vec2(screen_width() / 2.0, 32.0 * u), 22.0 * u, 0.5);
     text_c(&format!("bot wins {:.0}%", *r * 100.0), screen_width() / 2.0, 54.0 * u, 16.0 * u, LBL);
     if let Some(e) = err.as_deref() {
@@ -2742,7 +2741,7 @@ async fn main() {
             let sound = event_sound(&ev);
             let (to, effects) = screen::route(mode, ev, desktop, locked);
             if screen::moves(mode, to, card, &effects) {
-                if matches!(sound, Some("ui-back" | "popup-open" | "popup-close")) {
+                if !press_sounds(true, sound).contains(&"ui-tap") {
                     TICK.set(false); // one click, never a double
                 }
                 sound.into_iter().for_each(sfx::play);
@@ -2868,6 +2867,13 @@ fn fire_names(fired: &[(usize, Power)]) -> Vec<&'static str> {
         (true, [0]) => vec!["combo-clearer-clearer"],
         _ => kinds.iter().map(|&k| ["clearer-fires", "bomb-fires", "star-fires"][k]).collect(),
     }
+}
+
+/// The sounds one press makes: the button's tick (if it ticked) and the route's own clip.
+/// Back, open and close are click-plus-whoosh already, so they drop the tick; level start keeps it.
+fn press_sounds(ticked: bool, routed: Option<&str>) -> Vec<&str> {
+    let drops = matches!(routed, Some("ui-back" | "popup-open" | "popup-close"));
+    ticked.then_some("ui-tap").filter(|_| !drops).into_iter().chain(routed).collect()
 }
 
 /// Sounds for taps and board moments that lead somewhere; plain buttons already tick in `tapped`.
@@ -3009,6 +3015,16 @@ fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_press_makes_one_click() {
+        assert_eq!(press_sounds(true, None), ["ui-tap"]);
+        assert_eq!(press_sounds(false, None), [] as [&str; 0]);
+        for s in ["ui-back", "popup-open", "popup-close"] {
+            assert_eq!(press_sounds(true, Some(s)), [s]);
+        }
+        assert_eq!(press_sounds(true, Some("level-start")), ["ui-tap", "level-start"]);
+    }
 
     #[test]
     fn charms_go_off_once_and_only_on_a_fresh_board() {

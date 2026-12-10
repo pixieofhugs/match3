@@ -283,7 +283,7 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
     } else if pressed() && plant.contains(pointer()) && save.garden.pour(seed, pick.1, roll, level).is_some() {
         sfx::play("pour-mana"); // in place of the button tick
         store.write(save);
-        return Some(Event::Back);
+        return Some(Event::Poured); // not Back: pour-mana is the whole sound
     }
     // a seed or colour tapped this visit and not yet poured is mid-edit; one remembered from a past visit isn't
     (tapped(round_hit(close, 24.0 * m)) || outside_tap(&k, 244.0, pick.2)).then_some(Event::Back)
