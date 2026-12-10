@@ -10,9 +10,11 @@ core/               coven-core: board rules. No dependencies, no rendering, no I
   src/level.rs      level text format: parse + to_text
   examples/winrate  prints the bot win rate for level files
 levels/NNNN.txt     one level per file, hand-edited or saved by the editor, committed to git
+meta/               coven-meta: move bank + versioned save struct (serde). Pure: no I/O, no clock.
 app/                starshinesigils: macroquad binary, play mode + editor mode (desktop only, press E)
   src/lib.rs        Android only: includes main.rs so the crate builds as a cdylib
   src/log.rs        play log (events.log on the device), its upload, and the stats screen's numbers
+  src/store.rs      the save file: JSON in ~/.local/share/starshinesigils/, temp file + rename; memory only on Android
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
 app/fonts/          Fredoka (SIL OFL, licence beside it), compiled into the binary
 design/             art and content notes: sigils.md (current pieces), runes-v1.md (earlier outline runes), plants.md (plant table), ui/ (screen spec, mockups and reference PNGs; see ui/README.md)
@@ -47,7 +49,7 @@ This is plain text, on purpose: it diffs cleanly in git and needs no extra libra
 Run it with `cargo run --release --example winrate -- levels/*.txt`.
 
 ## Running it
-- Desktop: `cargo run -p starshinesigils` (or `./play.sh`). Test keys: **P** sprinkles one of each power piece, **W** wins the level, **L** loses it. Press **E** to toggle the editor: click cells to make holes, and use the buttons for size, moves, colors and goals. **save** writes `levels/NNNN.txt`; **play** tests the level. The bot win rate shows at the top.
+- Desktop: `cargo run -p starshinesigils` (or `./play.sh`). Test keys: **G** gives 10 moves, `SIGILS_BANK=n` starts with n (no save file), **P** sprinkles one of each power piece, **W** wins the level, **L** loses it. Press **E** to toggle the editor: click cells to make holes, and use the buttons for size, moves, colors and goals. **save** writes `levels/NNNN.txt`; **play** tests the level. The bot win rate shows at the top.
 - Play log: every open, level start, swap and level end is appended to `events.log` (`app/src/log.rs`). On the phone a three-finger tap shows the stats screen (S on desktop). Every 5 minutes the phone sends new lines to the receiver on the homeserver (`tools/receiver/`, over Tailscale), which keeps them in `~/sigils-receiver/events.db` (query with `ssh homeserver sqlite3 …` or DuckDB). Production moves to PostHog (`docs/adr/0002`). Desktop logs stay in `~/.local/share/starshinesigils/events.log`.
 - Phone: `./build-android.sh` builds the debug APK and runs `adb install -r` (`--no-install` skips that). The levels are packed into the APK as assets, loaded `0001.txt`, `0002.txt`, … until one is missing (so don't skip numbers).
 

@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "app"]
+members = ["core", "meta", "app"]
 resolver = "2"
 
 # Bot runs and image loading stay fast in debug builds.

@@ -2,6 +2,7 @@ mod bumbleina;
 mod jewel;
 mod log;
 mod screen;
+mod store;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
 use macroquad::prelude::*;
@@ -56,6 +57,12 @@ struct Play {
     pulse: Vec<f32>,
     /// Seconds the level-end screen has been showing.
     end_t: f32,
+    /// Set by the loop each frame: the move bank is empty, so no swaps start.
+    frozen: bool,
+    /// Set when a swap was legal; the loop takes it and draws a move from the bank.
+    swapped: bool,
+    /// The win's leftover level moves have gone to the bank.
+    credited: bool,
 }
 impl Play {
     fn new(level: &Level, level_no: usize, seed: u64) -> Play {
@@ -80,6 +87,9 @@ impl Play {
             shown_fill: vec![0.0; g],
             pulse: vec![0.0; g],
             end_t: 0.0,
+            frozen: false,
+            swapped: false,
+            credited: false,
         }
     }
 }
@@ -139,14 +149,25 @@ impl Board {
 }
 
 thread_local! {
-    static FONT: std::cell::RefCell<Option<Font>> = const { std::cell::RefCell::new(None) };
+    static FONTS: std::cell::RefCell<Vec<Font>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+/// Font faces, in the order `main` loads them.
+const BODY: usize = 0;
+const DECO: usize = 1;
+const SCRIPT: usize = 2;
+fn text_w(face: usize, s: &str, size: f32) -> f32 {
+    FONTS.with(|f| measure_text(s, f.borrow().get(face), size as u16, 1.0).width)
+}
+fn text_in(face: usize, s: &str, x: f32, y: f32, size: f32, col: Color) {
+    FONTS.with(|f| {
+        let f = f.borrow();
+        let font = f.get(face);
+        let d = measure_text(s, font, size as u16, 1.0);
+        draw_text_ex(s, x - d.width / 2.0, y, TextParams { font, font_size: size as u16, color: col, ..Default::default() });
+    });
 }
 fn text_c(s: &str, x: f32, y: f32, size: f32, col: Color) {
-    FONT.with(|f| {
-        let f = f.borrow();
-        let d = measure_text(s, f.as_ref(), size as u16, 1.0);
-        draw_text_ex(s, x - d.width / 2.0, y, TextParams { font: f.as_ref(), font_size: size as u16, color: col, ..Default::default() });
-    });
+    text_in(BODY, s, x, y, size, col);
 }
 /// Text with a soft dark shadow so it reads over glows.
 fn text_s(s: &str, x: f32, y: f32, size: f32, col: Color) {
@@ -362,7 +383,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
         }
         return;
     }
-    if pl.game.over() {
+    if pl.game.over() || pl.frozen {
         return;
     }
     let m: Vec2 = mouse_position().into();
@@ -389,6 +410,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
     match pl.game.swap(i, j) {
         Some(steps) => {
             log::log("swap", &format!("i={i} j={j} cascades={}", steps.len()));
+            pl.swapped = true;
             if steps.len() >= 2 {
                 pl.praise = Some((PRAISE[(steps.len() - 2).min(4)], 1.0));
             }
@@ -407,7 +429,7 @@ const LAVENDER: Color = hex(0xc9b8ff);
 use std::f32::consts::TAU;
 const GOLD: Color = hex(0xffd85c);
 
-fn draw_hud(pl: &mut Play, level_no: usize, u: f32, jw: &Jewels, b: &Board) {
+fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board) {
     let now = get_time() as f32;
     let x0 = col_x(u);
     // the spellbook panel along the top
@@ -422,13 +444,24 @@ fn draw_hud(pl: &mut Play, level_no: usize, u: f32, jw: &Jewels, b: &Board) {
     text_s("level", lv.x, lv.y - 14.0 * u, 17.0 * u, Color::new(1.0, 0.8, 0.9, 0.9));
     text_s(&level_no.to_string(), lv.x, lv.y + 24.0 * u, 40.0 * u, INK);
 
-    // moves: a gold sun-medallion that brightens and throbs when moves run low
+    // moves: a pale silver locket with dark text (the spec's `.locket`); it throbs when level moves run low
     let mv = vec2(x0 + 464.0 * u, 85.0 * u);
     let left = pl.game.moves_left;
     let low = if left <= 5 { 0.5 + 0.5 * (now * 6.0).sin() } else { 0.0 };
-    jw.medallion(mv, 46.0 * u * (1.0 + 0.05 * low), GOLD, now, 3, low);
-    text_s("moves", mv.x, mv.y - 14.0 * u, 17.0 * u, Color::new(1.0, 0.95, 0.75, 0.9));
-    text_s(&left.to_string(), mv.x, mv.y + 24.0 * u, 40.0 * u, INK);
+    let mr = 46.0 * u * (1.0 + 0.05 * low);
+    jw.medallion(mv, mr, GOLD, now, 3, low);
+    draw_circle(mv.x, mv.y, mr * 0.78, hex(0xa99fd6));
+    draw_circle(mv.x - mr * 0.08, mv.y - mr * 0.1, mr * 0.7, hex(0xe6e1f8));
+    let ink = hex(0x2a1a5a);
+    text_in(BODY, "moves", mv.x, mv.y - 12.0 * u, 17.0 * u, ink);
+    text_in(DECO, &left.to_string(), mv.x, mv.y + 22.0 * u, 36.0 * u, ink);
+
+    // the move bank, right-aligned under the panel: a sun sigil (moves are always the sun) and the count
+    let label = format!("bank {bank}");
+    let right = x0 + 520.0 * u;
+    let tw = text_w(BODY, &label, 20.0 * u);
+    text_in(BODY, &label, right - tw / 2.0, 178.0 * u, 20.0 * u, hex(0xc9c0ee));
+    jw.draw(2, vec2(right - tw - 14.0 * u, 171.0 * u), 11.0 * u, now, 4000, Pose::default());
 
     // goal vials: glass tubes that fill with stardust
     for (k, r) in gauge_rects(pl.totals.len(), u).iter().enumerate() {
@@ -580,6 +613,157 @@ fn draw_end(t: f32, won: bool, u: f32, jw: &Jewels, bee: &bumbleina::Rig) {
     }
 }
 
+/// Rounded-rectangle outline points (a pill when `r` is half the height), clockwise from the top-left arc.
+fn rrect_points(r: Rect, rad: f32) -> Vec<Vec2> {
+    let rad = rad.min(r.w / 2.0).min(r.h / 2.0);
+    let corners = [(r.right() - rad, r.y + rad, -TAU / 4.0), (r.right() - rad, r.bottom() - rad, 0.0), (r.x + rad, r.bottom() - rad, TAU / 4.0), (r.x + rad, r.y + rad, TAU / 2.0)];
+    corners.iter().flat_map(|&(cx, cy, a0)| (0..=8).map(move |i| vec2(cx, cy) + Vec2::from_angle(a0 + i as f32 * TAU / 32.0) * rad)).collect()
+}
+/// Fills a rounded rectangle one row at a time, so `col(t)` (t = 0 top, 1 bottom) can make a vertical gradient.
+fn rrect_fill(r: Rect, rad: f32, col: impl Fn(f32) -> Color) {
+    let rad = rad.min(r.w / 2.0).min(r.h / 2.0);
+    let rows = (r.h / 2.0).ceil().max(1.0) as usize;
+    let rh = r.h / rows as f32;
+    for k in 0..rows {
+        let y = r.y + (k as f32 + 0.5) * rh;
+        let into = (rad - (y - r.y)).max(y - (r.bottom() - rad)).max(0.0);
+        let inset = rad - (rad * rad - into * into).max(0.0).sqrt();
+        draw_rectangle(r.x + inset, r.y + k as f32 * rh, r.w - 2.0 * inset, rh + 0.5, col(k as f32 / rows as f32));
+    }
+}
+fn outline(pts: &[Vec2], w: f32, col: Color) {
+    for i in 0..pts.len() {
+        let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+        draw_line(a.x, a.y, b.x, b.y, w, col);
+    }
+}
+fn grow(r: Rect, by: f32) -> Rect {
+    Rect::new(r.x - by, r.y - by, r.w + 2.0 * by, r.h + 2.0 * by)
+}
+fn mix(a: Color, b: Color, t: f32) -> Color {
+    Color::new(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1.0)
+}
+/// The spec's pill buttons: `primary` is the pink one with a lip and a shimmer, otherwise dark with a silver stroke.
+fn pill_button(r: Rect, label: &str, primary: bool, m: f32, now: f32) {
+    let rad = r.h / 2.0;
+    let dark = hex(0x160d33);
+    if primary {
+        rrect_fill(Rect::new(r.x - 4.5 * m, r.y - 4.5 * m + 5.0 * m, r.w + 9.0 * m, r.h + 9.0 * m), rad + 4.5 * m, |_| dark); // the lip
+    }
+    outline(&rrect_points(grow(r, 3.75 * m), rad + 3.75 * m), 1.5 * m, Color::new(0.91, 0.89, 1.0, if primary { 0.6 } else { 0.5 }));
+    rrect_fill(grow(r, 3.0 * m), rad + 3.0 * m, |_| dark);
+    if primary {
+        let (top, mid, bot) = (hex(0xf7a0c6), hex(0xf07fae), hex(0xc94b85));
+        rrect_fill(r, rad, |t| if t < 0.45 { mix(top, mid, t / 0.45) } else { mix(mid, bot, (t - 0.45) / 0.55) });
+        // the shimmer sweeps across every 3.6s
+        let sweep = (now / 3.6).fract() * 1.6 - 0.3;
+        let (x0, x1) = ((r.x + r.w * sweep).max(r.x + rad), (r.x + r.w * (sweep + 0.08)).min(r.right() - rad - r.h * 0.3));
+        if x1 > x0 {
+            let (t, b, k) = (r.y + r.h * 0.1, r.y + r.h * 0.9, r.h * 0.3); // a slanted band
+            let c = Color::new(1.0, 1.0, 1.0, 0.22);
+            draw_triangle(vec2(x0 + k, t), vec2(x1 + k, t), vec2(x0, b), c);
+            draw_triangle(vec2(x1 + k, t), vec2(x1, b), vec2(x0, b), c);
+        }
+    } else {
+        rrect_fill(r, rad, |_| hex(0x1e1448));
+    }
+    outline(&rrect_points(r, rad), 2.0 * m, if primary { WHITE } else { hex(0xe8e3ff) });
+    if primary {
+        let c = r.center();
+        text_in(DECO, label, c.x, c.y + 20.0 * m * 0.4 + 2.0 * m, 18.0 * m, hex(0x7a1e4a));
+        text_in(DECO, label, c.x, c.y + 20.0 * m * 0.4, 18.0 * m, WHITE);
+    } else {
+        text_in(BODY, label, r.center().x, r.center().y + 6.0 * m, 17.0 * m, hex(0xe8e3ff));
+    }
+}
+/// A pink banner with notched ends and its title in Cinzel (the spec's `.ribbon`).
+fn ribbon(r: Rect, label: &str, size: f32, m: f32) {
+    let n = r.w * 0.07;
+    let (l, y) = (r.x, r.center().y);
+    let (top, bot) = (hex(0xf07fae), hex(0xc94b85));
+    for k in 0..24 {
+        let (y0, y1) = (r.y + r.h * k as f32 / 24.0, r.y + r.h * (k + 1) as f32 / 24.0 + 0.5);
+        // the notch cuts a triangle out of each end: its depth shrinks from the middle row to the corners
+        let cut = n * (1.0 - ((y0 + y1) / 2.0 - y).abs() / (r.h / 2.0));
+        draw_rectangle(l + cut, y0, r.w - 2.0 * cut, y1 - y0, mix(top, bot, k as f32 / 24.0));
+    }
+    text_in(DECO, label, r.center().x, y + size * 0.36 + 2.0 * m, size, hex(0x7a1e4a));
+    text_in(DECO, label, r.center().x, y + size * 0.36, size, WHITE);
+}
+/// A crescent: the disc of radius `r` minus a smaller disc offset toward the upper right, drawn as strips.
+fn moon(at: Vec2, r: f32) {
+    draw_circle(at.x, at.y, r * 1.25, Color::new(0.79, 0.72, 1.0, 0.25));
+    let (d, rb) = (vec2(0.45, -0.3) * r, 0.82 * r);
+    let edge = |a: f32| {
+        let dir = Vec2::from_angle(a);
+        let dd = d.dot(dir);
+        let t2 = dd + (rb * rb - d.length_squared() + dd * dd).sqrt(); // where the ray leaves the bite
+        (at + dir * t2.min(r), at + dir * r)
+    };
+    let n = 48;
+    for k in 0..n {
+        let ((i0, o0), (i1, o1)) = (edge(k as f32 * TAU / n as f32), edge((k + 1) as f32 * TAU / n as f32));
+        let c = hex(0xf4f1ff);
+        draw_triangle(i0, o0, o1, c);
+        draw_triangle(i0, o1, i1, c);
+    }
+}
+
+/// "BankEmpty" from the UI spec: Play paused over a dimmed board, Bumbleina in an arch, a card that says go focus.
+/// The buttons are drawn but inert until the focus screen (#5) and a garden exist.
+fn draw_bank_empty(u: f32, jw: &Jewels, bee: &bumbleina::Rig) {
+    let (w, h) = (screen_width(), screen_height());
+    let m = 540.0 / 390.0 * u; // one mockup px
+    let now = get_time() as f32;
+    let cx = w / 2.0;
+    let scrim = Color::new(0.03, 0.015, 0.08, 0.86);
+    draw_rectangle(0.0, 0.0, w, h, scrim);
+    jw.glow(vec2(cx, h * 0.42), 360.0 * u, Color::new(0.3, 0.15, 0.45, 0.35));
+
+    // the card (mockup: 342 wide, 329 tall, ribbon half over its top edge)
+    let card = Rect::new(cx - 171.0 * m, h * 0.44, 342.0 * m, 329.0 * m);
+    draw_rectangle(card.x, card.y, card.w, card.h, Color::new(0.118, 0.078, 0.282, 0.96));
+    jewel::silver_frame(card, now, 21, 40.0 * u);
+    let at = |dy: f32| card.y + dy * m;
+
+    // Bumbleina in her arch above it, with the moon on top
+    let arch = Rect::new(cx - 80.0 * m, card.y - 260.0 * m, 160.0 * m, 220.0 * m);
+    rrect_fill(arch, 78.0 * m, |t| mix(hex(0x3a2a6e), hex(0x1c1244), t.min(0.7) / 0.7));
+    let rim = rrect_points(arch, 78.0 * m);
+    outline(&rim, 7.0 * m, hex(0x160d33));
+    jewel::silver_path(&rim, 3.0 * m, true);
+    bee.draw(vec2(cx, arch.bottom() - 6.0 * m), 205.0 * m, now, false);
+    moon(vec2(cx, arch.y - 2.0 * m), 17.0 * m);
+    jewel::sparkle(vec2(cx - 98.0 * m, arch.y + 100.0 * m), 11.0 * m * (0.75 + 0.25 * (now * 2.4).sin()), 0.0, Color::new(1.0, 1.0, 1.0, 0.8));
+
+    ribbon(Rect::new(cx - 110.0 * m, at(-24.0), 220.0 * m, 48.0 * m), "Go focus", 21.0 * m, m);
+    text_in(SCRIPT, "let's study together!", cx, at(72.0), 20.0 * m, hex(0xffd0e3));
+    let ink = hex(0xe8e3ff);
+    text_in(BODY, "your move bank is empty. the board is", cx, at(111.0), 16.0 * m, ink);
+    text_in(BODY, "saved right where you left it.", cx, at(133.0), 16.0 * m, ink);
+    // "a 25 min session is about 36 [sun] moves"
+    let (head, tail, lbl) = ("a 25 min session is about 36", "moves", hex(0xc9c0ee));
+    let (hw, tw) = (text_w(BODY, head, 13.0 * m), text_w(BODY, tail, 13.0 * m));
+    let gap = 20.0 * m;
+    let x = cx - (hw + gap + tw) / 2.0;
+    text_in(BODY, head, x + hw / 2.0, at(164.0), 13.0 * m, lbl);
+    jw.draw(2, vec2(x + hw + gap / 2.0, at(159.5)), 6.5 * m, now, 4001, Pose::default());
+    text_in(BODY, tail, x + hw + gap + tw / 2.0, at(164.0), 13.0 * m, lbl);
+
+    // shortcut: both buttons are inert until #5 (focus screen) and a garden screen exist
+    pill_button(Rect::new(cx - 151.0 * m, at(184.0), 302.0 * m, 56.0 * m), "Focus together", true, m, now);
+    pill_button(Rect::new(cx - 151.0 * m, at(254.0), 302.0 * m, 48.0 * m), "Back to garden", false, m, now);
+
+    let foot = "never a fail: the level waits for you";
+    let fw = text_w(BODY, foot, 13.0 * m);
+    let fy = h - 34.0 * m;
+    text_in(BODY, foot, cx + 8.0 * m, fy, 13.0 * m, hex(0xc9c0ee));
+    moon(vec2(cx - fw / 2.0 - 3.0 * m, fy - 4.5 * m), 5.5 * m);
+    if cfg!(not(target_os = "android")) {
+        text_in(BODY, "dev: G gives 10 moves", cx, fy + 22.0 * m, 11.0 * m, Color::new(0.79, 0.75, 0.93, 0.5));
+    }
+}
+
 fn resize(l: &mut Level, w: usize, h: usize) {
     let cells = (0..w * h).map(|i| if i % w < l.w && i / w < l.h { l.cells[i / w * l.w + i % w] } else { Cell::Empty }).collect();
     (l.w, l.h, l.cells) = (w, h, cells);
@@ -702,6 +886,7 @@ async fn main() {
     let mut seed = (miniquad::date::now() * 1000.0) as u64;
     let (mut idx, mut mode, mut rate) = (0, Screen::Play, None);
     let mut pl = Play::new(&levels[0], 1, seed);
+    let (store, mut save) = store::Store::open();
     // desktop testing: SIGILS_END=win|lose opens on the level-end screen
     match std::env::var("SIGILS_END").as_deref() {
         Ok("win") => pl.game.goals.iter_mut().for_each(|g| g.1 = 0),
@@ -714,8 +899,14 @@ async fn main() {
         mode = Screen::Rig;
     }
     bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(0); // desktop testing: open on the rig preview
-    let font = load_ttf_font_from_bytes(include_bytes!("../fonts/Fredoka.ttf")).expect("bundled font");
-    FONT.with(|f| *f.borrow_mut() = Some(font));
+    let font = |b: &[u8]| load_ttf_font_from_bytes(b).expect("bundled font");
+    FONTS.with(|f| {
+        *f.borrow_mut() = vec![
+            font(include_bytes!("../fonts/Fredoka.ttf")),
+            font(include_bytes!("../fonts/CinzelDecorative-Bold.ttf")),
+            font(include_bytes!("../fonts/Pacifico.ttf")),
+        ]
+    });
     loop {
         let u = screen_width().min(screen_height() * 0.5625) / 540.0;
         clear_background(NIGHT);
@@ -736,6 +927,11 @@ async fn main() {
                     stats = log::summary(&std::fs::read_to_string(log::path()).unwrap_or_default(), log::now_ms());
                 }
             }
+        }
+        if desktop && is_key_pressed(KeyCode::G) {
+            // desktop test key: grant 10 moves (stands in for focus until the focus screen, #5)
+            save.bank.credit(10);
+            store.write(&save);
         }
         if mode == Screen::Rig {
             // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit
@@ -783,10 +979,29 @@ async fn main() {
             }
         }
         let h = pl.game.h;
-        let b = Board::fit(pl.game.w, h, 180.0 * u, 125.0 * u);
+        let b = Board::fit(pl.game.w, h, 196.0 * u, 125.0 * u);
+        pl.frozen = save.bank.is_empty();
         step_play(&mut pl, &b, h, u);
+        if std::mem::take(&mut pl.swapped) {
+            save.bank.draw(); // every legal swap draws one move; illegal swaps never set `swapped`
+            store.write(&save);
+        }
+        if pl.game.won() && pl.queue.is_empty() && !pl.credited {
+            pl.credited = true;
+            save.bank.credit(pl.game.moves_left); // the level's leftover moves come back as a bonus
+            store.write(&save);
+        }
+        let idle = pl.queue.is_empty() && !pl.game.over();
+        let paused = match (mode, save.bank.is_empty()) {
+            (Screen::Play, true) if idle => Some(Event::BankRanOut),
+            (Screen::BankEmpty, false) => Some(Event::BankRefilled),
+            _ => None,
+        };
+        if let Some(ev) = paused {
+            mode = screen::next(mode, ev, desktop).0;
+        }
         draw_play(&pl, &b, &jw);
-        draw_hud(&mut pl, idx + 1, u, &jw, &b);
+        draw_hud(&mut pl, idx + 1, save.bank.moves, u, &jw, &b);
         jewel::draw_dust(&pl.dust, u);
         if pl.queue.is_empty() && pl.dust.is_empty() && pl.game.over() {
             if pl.end_t == 0.0 {
@@ -803,6 +1018,9 @@ async fn main() {
                 seed = seed.wrapping_add(1);
                 pl = Play::new(&levels[idx], idx + 1, seed);
             }
+        }
+        if mode == Screen::BankEmpty {
+            draw_bank_empty(u, &jw, &bee);
         }
         shot();
         next_frame().await;

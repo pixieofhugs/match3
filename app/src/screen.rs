@@ -8,6 +8,8 @@ pub enum Screen {
     Rig,
     /// Play-log numbers for tuning (S key, three-finger tap).
     Stats,
+    /// Play, paused because the move bank is empty. Never a loss; the board waits.
+    BankEmpty,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -20,6 +22,10 @@ pub enum Event {
     EditorDone,
     /// S key or a three-finger tap.
     ToggleStats,
+    /// A swap was about to be drawn from an empty bank.
+    BankRanOut,
+    /// The bank has moves again.
+    BankRefilled,
 }
 
 #[derive(PartialEq, Debug)]
@@ -38,6 +44,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Rig, ToggleRig, true) => (Play, vec![]),
         (Play, ToggleStats, _) => (Stats, vec![]),
         (Stats, ToggleStats, _) => (Play, vec![]),
+        (Play, BankRanOut, _) => (BankEmpty, vec![]),
+        (BankEmpty, BankRefilled, _) => (Play, vec![]),
         _ => (screen, vec![]),
     }
 }
@@ -68,6 +76,18 @@ mod tests {
             assert_eq!(next(Stats, ToggleStats, desktop), (Play, vec![]));
         }
         assert_eq!(next(Edit, ToggleStats, true), (Edit, vec![]));
+    }
+
+    #[test]
+    fn empty_bank_pauses_play_and_refilling_resumes_it() {
+        assert_eq!(next(Play, BankRanOut, false), (BankEmpty, vec![]));
+        // paused: the editor and rig keys do nothing, and a stray event doesn't leave the pause
+        assert_eq!(next(BankEmpty, ToggleEdit, true), (BankEmpty, vec![]));
+        assert_eq!(next(BankEmpty, ToggleStats, true), (BankEmpty, vec![]));
+        assert_eq!(next(BankEmpty, BankRanOut, true), (BankEmpty, vec![]));
+        // resuming keeps the same board: no NewPlay effect
+        assert_eq!(next(BankEmpty, BankRefilled, true), (Play, vec![]));
+        assert_eq!(next(Play, BankRefilled, true), (Play, vec![]));
     }
 
     #[test]
