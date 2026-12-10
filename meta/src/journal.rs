@@ -99,10 +99,10 @@ impl Save {
         self.journal.iter().find(|p| p.day == day)
     }
     /// Answers `day`'s question: keeps the page and pays `DAILY_XP` and one fixed seed (`answer_seed`).
-    /// None, and nothing paid, for a blank answer or a day already answered.
+    /// None, and nothing paid, for a blank answer, a day already answered, or a day before the last page's (a clock set back).
     pub fn answer(&mut self, lines: &Lines, day: u64, text: &str) -> Option<Species> {
         let answer = text.trim();
-        if answer.is_empty() || self.page(day).is_some() {
+        if answer.is_empty() || self.journal.last().is_some_and(|p| p.day >= day) {
             return None;
         }
         self.journal.push(Page { day, question: lines.ask(day).to_string(), answer: answer.to_string() });
@@ -194,6 +194,15 @@ mod tests {
         assert_eq!(s.progress.xp, DAILY_XP, "a second answer the same day pays nothing");
         s.answer(&l, 6, "sun");
         assert_eq!(s.progress.xp, 2 * DAILY_XP);
+    }
+
+    #[test]
+    fn a_day_that_goes_back_cannot_answer_again() {
+        let l = lines();
+        let mut s = Save::new();
+        assert!(s.answer(&l, 20_795, "rain").is_some());
+        assert_eq!(s.answer(&l, 20_794, "west of the 6am line"), None);
+        assert_eq!(s.journal.len(), 1);
     }
 
     #[test]

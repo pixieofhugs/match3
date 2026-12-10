@@ -31,8 +31,10 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
                 *sel = [i, 0];
             }
         } else {
-            glyph(Glyph::Lock, vec2(r.x + 22.0 * m, r.center().y), 14.0 * m, fade(LBL, 0.7));
-            text_a(BODY, label, r.x + 34.0 * m, r.center().y + 6.5 * m, 15.0 * m, fade(LBL, 0.7), 0.0);
+            // the lock and a smaller label, centred together so both fit inside the pill
+            let x0 = r.center().x - (16.0 * m + text_w(BODY, label, 13.0 * m)) / 2.0;
+            glyph(Glyph::Lock, vec2(x0 + 6.0 * m, r.center().y), 12.0 * m, fade(LBL, 0.7));
+            text_a(BODY, label, x0 + 16.0 * m, r.center().y + 5.5 * m, 13.0 * m, fade(LBL, 0.7), 0.0);
         }
     }
 
