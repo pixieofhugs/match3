@@ -74,11 +74,18 @@ fn typing(me: &mut Bumbleina) {
         while get_char_pressed().is_some() {}
         return;
     };
-    let s = field(me, f);
+    let m = Mock::new().m;
+    // name: inside the box; a pronoun: 8 characters
+    let fits = |t: &str| t.chars().count() <= 16 && if f == 0 { text_w(SCRIPT, t, 19.0 * m) <= 316.0 * m } else { t.chars().count() <= 8 };
+    if keys_into(field(me, f), fits) {
+        type_in(None);
+    }
+}
+
+/// Types this frame's keys into `s`, keeping each character `fits` allows; a held Backspace repeats. True on Enter.
+pub(super) fn keys_into(s: &mut String, fits: impl Fn(&str) -> bool) -> bool {
     while let Some(c) = get_char_pressed() {
-        let m = Mock::new().m;
-        let fits = if f == 0 { text_w(SCRIPT, &format!("{s}{c}"), 19.0 * m) <= 316.0 * m } else { s.chars().count() < 8 }; // name: inside the box
-        if !c.is_control() && s.chars().count() < 16 && fits {
+        if !c.is_control() && fits(&format!("{s}{c}")) {
             s.push(c);
         }
     }
@@ -92,9 +99,7 @@ fn typing(me: &mut Bumbleina) {
         }
         REPEAT.with(|r| r.set(if t <= 0.0 { 0.05 } else { t }));
     }
-    if is_key_pressed(KeyCode::Enter) {
-        type_in(None);
-    }
+    is_key_pressed(KeyCode::Enter)
 }
 
 pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {

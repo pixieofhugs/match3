@@ -206,6 +206,13 @@ pub fn card(to: Screen, due: Option<Screen>) -> Screen {
     }
 }
 
+/// Whether a route from `from` goes anywhere once a due card is applied; a locked Play tap doesn't.
+/// FocusDone holds a due card until a route leaves it, so a tap that stays on FocusDone doesn't move.
+pub fn moves(from: Screen, to: Screen, due: Option<Screen>, effects: &[Effect]) -> bool {
+    let held = from == Screen::FocusDone && to == from;
+    (!held && card(to, due) != from) || !effects.is_empty()
+}
+
 /// The focus-ran-out flag stays set until the totals or the break-over card show, so a tap-blocked transition can't drop it (#70).
 pub fn keep_ran_out(ran_out: bool, mode: Screen) -> bool {
     ran_out && !matches!(mode, Screen::FocusDone | Screen::BreakOver)
@@ -333,8 +340,8 @@ impl Flow {
         self.since += dt;
         for ev in evs.into_iter().filter(|_| !busy) {
             let (to, effects) = route(ev);
-            let to = card(to, due);
-            if to != mode || !effects.is_empty() {
+            if moves(mode, to, due, &effects) {
+                let to = card(to, due);
                 (self.going, self.since) = (Some((to, effects)), 0.0);
                 break;
             }
@@ -694,8 +701,20 @@ mod tests {
         f.since = 1.0;
         assert_eq!(f.step(FocusDone, 0.5, vec![], due, |e| next(FocusDone, e, false)), None);
         assert!(f.going.is_none());
+        // a stay-put tap doesn't leave it either, so it makes no sound
+        assert!(!moves(FocusDone, FocusDone, due, &[]));
         let landed = run(&mut f, FocusDone, vec![OpenLevel], due);
         assert_eq!(landed, vec![(BreakOver, vec![])]);
+    }
+
+    #[test]
+    fn one_more_level_starts_on_the_first_tap() {
+        // the tap sets one_more, so the due card computed after the draw is gone
+        let mut f = Flow::new();
+        f.since = 1.0;
+        assert_eq!(run(&mut f, BreakOver, vec![OpenLevel], None), vec![(LevelStart, vec![])]);
+        // a due card from before the draw turned the tap back into BreakOver
+        assert!(!moves(BreakOver, LevelStart, Some(BreakOver), &[]));
     }
 
     #[test]

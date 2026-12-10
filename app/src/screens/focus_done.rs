@@ -16,7 +16,7 @@ pub fn local_offset(now: u64) -> i32 {
     0
 }
 
-/// Pays the session's one-time bonuses and blooms the buds once it's past its focus; true when the save changed.
+/// Pays the session's one-time bonuses, blooms the buds and grants its XP once it's past its focus; true when the save changed.
 pub fn settle(save: &mut Save, now: u64) -> bool {
     save.settle(now, local_offset(now))
 }
@@ -56,20 +56,21 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
     }
     let rows = lines.len() as f32;
     let (pitch, ry) = (26.0, 146.0 + 26.0 * (rows.max(2.0) - 1.0) + 41.0);
-    let grow_by = (ry + 58.0 + 19.0 - 294.0).max(0.0); // the card (and the buds under it) make room for extra lines
-    let card = k.r(16.0, 108.0, 358.0, 186.0 + grow_by);
+    let grow_by = (ry + 58.0 + 19.0 - 294.0).max(0.0) + 14.0; // the card (and the buds under it) make room for extra lines, and for the played-today row above it
+    let yc = |v: f32| y(v + 14.0);
+    let card = k.r(16.0, 122.0, 358.0, 172.0 + grow_by);
     sv(card, 20.0 * m, m);
-    twinkle(jw, k.p(17.0, 109.0), 22.0 * m, now, 0.0);
+    twinkle(jw, k.p(17.0, 123.0), 22.0 * m, now, 0.0);
     let (left, right) = (k.p(34.0, 0.0).x, k.p(356.0, 0.0).x);
     for (i, (label, n)) in lines.iter().enumerate() {
-        let ty = y(146.0 + pitch * i as f32);
+        let ty = yc(146.0 + pitch * i as f32);
         text_a(BODY, label, left, ty, 16.0 * m, SV, 0.0);
         text_a(BODY, &format!("+{n}"), right, ty, 16.0 * m, CREAM, 1.0);
     }
-    text_a(BODY, "bonus roll", left, y(ry), 16.0 * m, SV, 0.0);
-    let seal = k.r(186.0, ry - 25.0, 168.0, 42.0);
+    text_a(BODY, "bonus roll", left, yc(ry), 16.0 * m, SV, 0.0);
+    let seal = k.r(186.0, ry - 11.0, 168.0, 42.0);
     if let Some(n) = b.roll {
-        text_a(BODY, &format!("+{n}"), right, y(ry), 16.0 * m, CREAM, 1.0);
+        text_a(BODY, &format!("+{n}"), right, yc(ry), 16.0 * m, CREAM, 1.0);
     } else {
         pill_button(seal, "Break the seal", true, m * 0.8, now);
         if b.roll_due {
@@ -82,11 +83,11 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
             dim(seal, m); // an early finish pays no roll
         }
     }
-    jewel::silver_line(k.p(34.0, ry + 28.0), k.p(356.0, ry + 28.0), 1.5 * m);
-    text_a(BODY, "move bank", left, y(ry + 58.0), 16.0 * m, SV, 0.0);
-    text_a(DECO, &bank.moves.to_string(), right, y(ry + 59.0), 20.0 * m, CREAM, 1.0);
+    jewel::silver_line(k.p(34.0, ry + 42.0), k.p(356.0, ry + 42.0), 1.5 * m);
+    text_a(BODY, "move bank", left, yc(ry + 58.0), 16.0 * m, SV, 0.0);
+    text_a(DECO, &bank.moves.to_string(), right, yc(ry + 59.0), 20.0 * m, CREAM, 1.0);
 
-    text_in(BODY, &super::stop_nudge::figures(&save.today), cx, y(104.0), 11.0 * m, LBL);
+    text_in(BODY, &super::stop_nudge::figures(&save.today), cx, y(111.0), 11.0 * m, LBL);
 
     // the buds this session bloomed: the ones the Bloom screen hasn't revealed yet
     let new = garden.blooms.iter().filter(|b| !b.seen).count();
@@ -101,19 +102,20 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
         1 => ("1 bud bloomed!".to_string(), "come and see what grew"),
         n => (format!("{n} buds bloomed!"), "come and see what grew"),
     };
-    text_a(BODY, &head, k.p(148.0, 0.0).x, y(342.0 + grow_by), 16.0 * m, SV, 0.0);
-    text_a(BODY, sub, k.p(148.0, 0.0).x, y(361.0 + grow_by), 12.0 * m, LBL, 0.0);
+    text_fit(BODY, &head, k.r(148.0, 326.0 + grow_by, 140.0, 20.0), 16.0 * m, m, SV); // left of the See button
+    text_fit(BODY, sub, k.r(148.0, 349.0 + grow_by, 140.0, 32.0), 12.0 * m, m, LBL);
     let see = k.r(298.0, 328.0 + grow_by, 60.0, 44.0);
     pill_button(see, "See", false, m * 0.9, now);
     if tapped(see) {
         ev = Some(Event::OpenBloom);
     }
 
-    arch(jw, k.r(120.0, 408.0, 150.0, 280.0), m);
+    let low = (grow_by - 14.0).max(0.0); // three or four bonus lines push the buds down; the arch and note step down with them
+    arch(jw, k.r(120.0, 408.0 + low, 150.0, 280.0 - low), m);
     bee.draw(k.p(195.0, 682.0), 260.0 * m, now, true);
-    note(&k, k.r(16.0, 420.0, 118.0, 62.0), -3.0, &[(SCRIPT, "break time!", 15.0, BLUSH, 27.0), (SCRIPT, "play with me?", 15.0, BLUSH, 48.0)]);
-    twinkle(jw, k.p(332.0, 444.0), 24.0 * m, now, 0.4);
-    twinkle(jw, k.p(307.0, 517.0), 14.0 * m, now, 0.9);
+    note(&k, k.r(16.0, 420.0 + low, 118.0, 62.0), -3.0, &[(SCRIPT, "break time!", 15.0, BLUSH, 27.0), (SCRIPT, "play with me?", 15.0, BLUSH, 48.0)]);
+    twinkle(jw, k.p(332.0, 444.0 + low), 24.0 * m, now, 0.4);
+    twinkle(jw, k.p(307.0, 517.0 + low), 14.0 * m, now, 0.9);
 
     let (play, garden, again) = (k.r(16.0, 698.0, 358.0, 60.0), k.r(16.0, 772.0, 172.0, 48.0), k.r(202.0, 772.0, 172.0, 48.0));
     pill_button(play, "Play", true, m, now);
