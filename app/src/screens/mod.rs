@@ -143,13 +143,18 @@ fn say(line: &str, at: Vec2, life: f32, go: Option<(&'static str, Event)>) {
 
 /// Every tap that can't act calls this with the reason, in Bumbleina's words: a bubble by the tap and a soft "nope".
 pub fn why_not(reason: &str) {
-    why_not_go(reason, None);
+    why_not_go(reason, None, "swap-back");
 }
 
-/// `why_not` with a button that offers the way round, e.g. ("Start a focus", Event::OpenFocus).
-pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>) {
+/// `why_not` with a button that offers the way round, e.g. ("Start a focus", Event::OpenFocus), and the clip it plays.
+pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>, clip: &str) {
     say(reason, pointer(), if go.is_some() { 5.0 } else { 3.0 }, go);
-    sfx::play("swap-back"); // the board's own "that swap won't go"
+    sfx::play(clip); // "swap-back" is the board's own "that swap won't go"
+}
+
+/// A short line by `at` that never takes a tap: gone in about a second (#272).
+pub fn toast(line: &str, at: Vec2) {
+    say(line, at, 1.0, None);
 }
 
 /// Bumbleina says `line` by `at` (a tap on her, #234), with no "nope" sound.
@@ -432,6 +437,16 @@ fn sheet(k: &Mock, top: f32) {
     sv(k.r(0.0, top, 390.0, 900.0 - top), 28.0 * k.m, k.m);
 }
 
+/// A tap on the dimmed area above a sheet whose top edge is `top` (mockup px) closes it like the ×, unless something
+/// is mid-edit (a half-done pick). `pressed()` is false while the sheet slides in, so the opening tap can't close it.
+fn outside_tap(k: &Mock, top: f32, mid_edit: bool) -> bool {
+    !mid_edit && pressed() && above(pointer(), k.p(0.0, top).y)
+}
+
+fn above(p: Vec2, sheet_y: f32) -> bool {
+    p.y < sheet_y
+}
+
 /// An empty slot: a dark rounded box with a dotted silver edge and a faint word in the middle.
 fn slot(r: Rect, rad: f32, m: f32, word: &str) {
     rrect_fill(r, rad, |_| Color::new(0.08, 0.047, 0.19, 0.7));
@@ -525,6 +540,12 @@ fn text_fit(face: usize, s: &str, r: Rect, size: f32, m: f32, col: Color) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn above_is_only_the_dimmed_area() {
+        assert!(above(vec2(10.0, 99.0), 100.0));
+        assert!(!above(vec2(10.0, 100.0), 100.0));
+    }
 
     #[test]
     fn link_hit_rects_are_44_mockup_px_tall() {

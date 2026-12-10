@@ -1,5 +1,5 @@
 // 52: jars over frost · medium
-moves 34
+moves 38
 colors 5
 goal jars
 goal frost

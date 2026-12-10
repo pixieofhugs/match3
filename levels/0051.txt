@@ -1,5 +1,5 @@
 // 51: jars hidden in clouds · medium
-moves 26
+moves 30
 colors 4
 goal jars
 goal clouds
