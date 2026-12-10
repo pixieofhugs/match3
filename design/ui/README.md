@@ -16,21 +16,21 @@ This is the contract for every screen the game draws. A screen is **done** when 
 - **Fonts.** These are in `app/fonts/`:
   - `CinzelDecorative-Bold.ttf` for titles, primary-button words and ribbon text.
   - `Pacifico.ttf` for anything Bumbleina says and for flourishes.
-  - `Fredoka.ttf` for everything else.
+  - `Fredoka-SemiBold.ttf` for everything else (body text is SemiBold 600 everywhere, never Light).
 - **Colours.**
   - **The six gems** come in a fixed order (rose, amber, sun, mint, sky, violet), each with its own shape: rose circle, amber square, sun triangle, mint hexagon, sky diamond, violet pentagon. In code, use `GEMS`, `LIGHT` and `SHAPES` from `app/src/jewel.rs`; the mockups' hex values (`#f07fae`, `#f0a050`, `#f2d36b`, `#6fcf97`, `#7ec0f0`, `#b58cf0`) only approximate them.
   - **What the gems mean:** moves are always the sun triangle, seeds the mint hexagon, energy and love rose, focus sky, and locked or "soon" violet.
   - **Plate:** a radial gradient `#33206e` → `#1e1448` → `#120b2c` → `#0b0720`, centred 36% down, with a sparse starfield.
   - **Silver** `#e8e3ff`, **frame outline** `#160d33`, **labels** `#c9c0ee`, **Bumbleina's text** `#ffd0e3`, **primary pink** `#f7a0c6` → `#f07fae` → `#c94b85`.
 - **Pieces.** `vanity.css` has the exact values for each.
-  - **Silver frame (`.sv`):** a 2px silver stroke with a 3px dark ring outside it, then a faint silver ring and a lavender glow. Inside, at 3px inset, a dotted silver line.
+  - **Panel frame (`.sv`):** the board's star border round the dark panel fill, replacing the mockups' silver double ring and dotted line (#221). Along the rounded outline: an 8px lavender halo at 16%, a 2.4px lavender (`#c9b8ff`) line and a 1px white core at 75%. Star dots sit about every 40px and twinkle into sparkles on uneven clocks. A sparkle sits in each rounded corner (inset radius × 0.29), sized by the panel's short side; panels under 60px tall get none, and on a screen of stacked groups (Settings, Apps) only the first group has them. Turned cards (the wish, speech bubbles) get the same border, turned. Code: `sv`, `sv_calm` and `star_edge` in `app/src/main.rs`.
   - **Sparkle:** the four-point path `M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z`, white with a lavender glow. It sits on a frame corner and twinkles at opacity .45↔1 over 2.6s.
   - **Primary button:** a pink pill with a white stroke, the dark-and-silver double ring and a 5px dark lip underneath. Its text is in Cinzel and a shimmer sweeps across it every 3.6s.
   - **Secondary button:** same shape, but a dark fill with a silver stroke.
   - **Icon button:** a 48px circle.
   - **UI icons use the sigil set** (#218): moves, seeds, energy, focus, locked, herbarium, journal, wardrobe, gift, feed, settings, pause and play are each a gem shape in its colour with one white glyph, drawn by `icons::sigil_icon` in `app/src/icons.rs`. Use it for any of these instead of a gem or a line icon. Close, back, music, sound and buzz stay as line icons in a round icon button. Preview the set with `SIGILS_GALLERY=icons`.
   - **Ribbon:** a pink banner with notched ends (7% notches), the title in Cinzel, and a text shadow 2px down in `#7a1e4a`.
-  - **Counters:** the teacup pot is `.cup` (bowl, tea and saucer), energy is pearls, progress is beads on a `.chain`, and the moves medallion is a `.locket`.
+  - **Counters:** the teacup pot is `.cup`: a rim you see into, a gold band, a shine, a curved handle and a silver saucer, with a soft glow in its mana colour (mint for plants, violet for crystals). Five states: empty (a star in the rim), seeded (soil and a seed), growing (the plant sprite in the soil, the rim's front lip over its mound, a sprout at least 60% of the rim wide), bloomed (the plant plus two sparkles) and locked (dimmed violet, a padlock, no glow). Drawn in code by `pot_sheet::cup`; energy is pearls, progress is beads on a `.chain`, and the moves medallion is a `.locket`.
 - **Motion is part of the look:** sparkles twinkle, primary buttons shimmer, the starter-gift rays turn once every 60s, and badges bob 3px. Bumbleina is animated part by part (see `design/bumbleina-rig.md`).
 - **Picture slots** (dashed boxes labelled "Bumbleina …" or "plant art") mark where art goes. Fill them with the rig or a plant sprite, never with the label.
 - **Tap targets** are at least 48 mockup px.
