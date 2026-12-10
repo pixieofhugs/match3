@@ -627,8 +627,10 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     // praise waits for the chain to finish, then sits in the gap between the board and the satchel
     if let Some((word, life)) = pl.praise.as_mut().filter(|_| pl.queue.is_empty()) {
         let (top, bottom) = (board.bottom() + 4.0 * u, tray.y - 26.0 * u);
-        let size = (42.0 * u).min((bottom - top) * 0.75);
-        let at = vec2(screen_width() / 2.0, (top + bottom) / 2.0);
+        // a board wider than 9:16 fills the height and leaves no gap, so the word sits on the satchel's label line
+        let roomy = (bottom - top) * 0.75 >= 28.0 * u;
+        let size = if roomy { (42.0 * u).min((bottom - top) * 0.75) } else { 28.0 * u };
+        let at = vec2(screen_width() / 2.0, if roomy { (top + bottom) / 2.0 } else { tray.y - 8.0 * u });
         jw.glow(at, size, fade(ROSE, 0.5 * *life));
         text_in(SCRIPT, &format!("{word}!"), at.x, at.y + size * 0.3, size, fade(BLUSH, *life));
         *life -= get_frame_time() * 0.8;
@@ -1785,8 +1787,8 @@ async fn main() {
     ];
     let mut playing = None;
     let over_board = |s: Screen| matches!(s, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
-    // screen transitions (#90): seconds since `mode` came in, or since its exit began while `going` holds the route it waits on
-    let (mut since, mut going) = (0.0, None::<(Screen, Vec<Effect>)>);
+    // screen transitions (#90)
+    let mut flow = screen::Flow::new();
     // two takes of the same kerplunk (Stable Audio 3), picked at random so swaps don't sound stamped
     let swap_sfx = [
         audio::load_sound_from_bytes(include_bytes!("../audio/swap-1.ogg")).await.expect("bundled sfx"),
@@ -1840,8 +1842,8 @@ async fn main() {
             next_frame().await;
             continue;
         }
-        let shown = screen::shown(mode.motion(), since, going.is_some());
-        SHOWN.set((shown, screen::busy(mode, since, going.is_some())));
+        let shown = flow.shown(mode);
+        SHOWN.set((shown, flow.busy(mode)));
         if !over_board(mode) {
             pose(shown);
         }
@@ -1984,20 +1986,8 @@ async fn main() {
             }
         }
         unpose(shown);
-        since += get_frame_time();
-        if SHOWN.get().1 {
-            evs.clear();
-        }
-        // the first route starts the exit; the move lands once the exit has played
-        for ev in evs {
-            let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save), save.roll_due());
-            if to != mode || !effects.is_empty() {
-                (going, since) = (Some((to, effects)), 0.0);
-                break;
-            }
-        }
-        if let Some((to, effects)) = going.take_if(|_| since >= mode.motion().exit()) {
-            since = 0.0;
+        let (locked, roll_due) = (clock.play_locked(&save), save.roll_due());
+        if let Some((to, effects)) = flow.step(mode, get_frame_time(), evs, |ev| screen::route(mode, ev, desktop, locked, roll_due)) {
             for e in effects {
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();

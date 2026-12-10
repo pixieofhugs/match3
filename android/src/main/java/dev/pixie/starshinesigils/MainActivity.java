@@ -419,9 +419,28 @@ public class MainActivity extends Activity {
         getSystemService(AlarmManager.class).cancel(bellIntent());
     }
 
+    private boolean buzzLogged;
+
+    // API 29+ plays the phone's own tuned effects: a strong buzz (a blast) is a heavy click, a light one (a wave) a tick.
     public void vibrate(long ms, int strength) {
         android.os.Vibrator v = getSystemService(android.os.Vibrator.class);
-        if (v != null) v.vibrate(android.os.VibrationEffect.createOneShot(ms, strength));
+        if (!buzzLogged) {
+            // once, so "buzz does nothing" can be told apart from "too weak to feel"
+            buzzLogged = true;
+            String line = System.currentTimeMillis() + " buzz vibrator=" + (v != null && v.hasVibrator() ? 1 : 0)
+                + " amplitude=" + (v != null && v.hasAmplitudeControl() ? 1 : 0) + "\n";
+            try (java.io.FileOutputStream f = new java.io.FileOutputStream(new java.io.File(getFilesDir(), "events.log"), true)) {
+                f.write(line.getBytes());
+            } catch (java.io.IOException e) {
+                Log.w("SAPP", line, e);
+            }
+        }
+        if (v == null) return;
+        if (Build.VERSION.SDK_INT >= 29) {
+            v.vibrate(android.os.VibrationEffect.createPredefined(strength > 128 ? android.os.VibrationEffect.EFFECT_HEAVY_CLICK : android.os.VibrationEffect.EFFECT_TICK));
+        } else {
+            v.vibrate(android.os.VibrationEffect.createOneShot(ms, strength));
+        }
     }
 
     // ours: wandered minutes (#17), ported from Finch Bridge's BridgeService.usageEvents.
