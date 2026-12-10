@@ -431,23 +431,15 @@ impl Game {
             return None;
         }
         self.moves_left -= 1;
-        let mut steps = Vec::new();
-        match seed {
+        let first = match seed {
             Some((seed, shown)) => {
                 let mut step = self.wave(seed, Vec::new(), false);
                 step.fired.splice(0..0, shown); // disarmed combo pieces still show their effect
-                steps.push(step);
+                Some(step)
             }
-            None => steps.extend(self.match_wave(&[b, a])),
-        }
-        while let Some(step) = self.match_wave(&[]) {
-            steps.push(step);
-        }
-        if !self.won() && self.moves_left > 0 && self.legal_moves().is_empty() {
-            // shortcut: dead board re-deals instantly with no animation step; add a shuffle Step when the renderer wants one.
-            self.redeal();
-        }
-        Some(steps)
+            None => self.match_wave(&[b, a]),
+        };
+        Some(self.settle(first.into_iter().collect()))
     }
 
     /// Deal the gems afresh; holes, clouds and star seeds keep their cells.
