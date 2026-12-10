@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 pub struct Store {
     /// None = keep the save in memory only.
     path: Option<PathBuf>,
+    /// True when saving is paused by accident: no readable save, or the last write failed.
+    /// SIGILS_BANK runs are memory-only on purpose and never set it.
+    paused: std::cell::Cell<bool>,
 }
 
 impl Store {
@@ -15,14 +18,23 @@ impl Store {
         if let Some(n) = std::env::var("SIGILS_BANK").ok().and_then(|s| s.parse().ok()) {
             let mut save = Save::new();
             (save.bank.moves, save.gifted) = (n, true);
-            return (Store { path: None }, save);
+            return (Store { path: None, paused: false.into() }, save);
         }
-        let Some(dir) = crate::platform::files_dir() else { return (Store { path: None }, Save::new()) };
+        Store::open_in(crate::platform::files_dir())
+    }
+
+    /// `dir` None (no files dir) or an unreadable save both leave saving paused.
+    fn open_in(dir: Option<PathBuf>) -> (Store, Save) {
+        let Some(dir) = dir else { return (Store { path: None, paused: true.into() }, Save::new()) };
         let path = dir.join("save.json");
-        let Some(save) = load(&path) else { return (Store { path: None }, Save::new()) };
-        let store = Store { path: Some(path) };
+        let Some(save) = load(&path) else { return (Store { path: None, paused: true.into() }, Save::new()) };
+        let store = Store { path: Some(path), paused: false.into() };
         store.write(&save);
         (store, save)
+    }
+
+    pub fn paused(&self) -> bool {
+        self.paused.get()
     }
 
     pub fn write(&self, save: &Save) {
@@ -37,6 +49,7 @@ impl Store {
                 f.sync_all() // else a crash after the rename can leave an empty save
             })
             .and_then(|_| std::fs::rename(&tmp, path));
+        self.paused.set(result.is_err());
         if let Err(e) = result {
             eprintln!("save failed: {}: {e}", path.display());
         }
@@ -83,6 +96,36 @@ mod tests {
         std::fs::write(&path, [0xff, 0xfe, 0x00]).unwrap();
         assert!(load(&path).is_none());
         assert_eq!(std::fs::read(&path).unwrap(), [0xff, 0xfe, 0x00]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn unreadable_save_opens_paused() {
+        let dir = std::env::temp_dir().join(format!("sigils-store-open-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("save.json"), [0xff, 0xfe, 0x00]).unwrap();
+        assert!(Store::open_in(Some(dir.clone())).0.paused());
+        assert!(Store::open_in(None).0.paused());
+        std::fs::remove_file(dir.join("save.json")).unwrap();
+        assert!(!Store::open_in(Some(dir.clone())).0.paused());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn failed_write_pauses_saving_and_a_good_write_clears_it() {
+        let dir = std::env::temp_dir().join(format!("sigils-store-paused-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("save.json");
+        // a save.json that is a non-empty directory can't be replaced by the rename
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("x"), "x").unwrap();
+        let store = Store { path: Some(path.clone()), paused: false.into() };
+        store.write(&Save::new());
+        assert!(store.paused());
+        // a good write clears the flag
+        std::fs::remove_dir_all(&path).unwrap();
+        store.write(&Save::new());
+        assert!(!store.paused());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -1,5 +1,5 @@
-//! "FocusRun": the spell circle, one star lit per focused minute. Also the session's clock, which
-//! runs and pays on every screen (peeking at the garden keeps the session going) and Main's way back.
+//! "FocusRun": the spell circle, one star lit per focused minute. Also the session's clock, which runs on every
+//! screen (peeking at the garden keeps the session going, though only the circle pays) and Main's way back.
 use super::*;
 use coven_meta::focus::{Phase, Session};
 use coven_meta::{wander, Save};
@@ -17,25 +17,51 @@ pub struct Clock {
     real0: f64,
     scale: f64,
     saved: Option<Session>,
-    bell: Option<u64>,
+    bells: (Option<u64>, Option<u64>),
+    phase: Option<Phase>,
+    /// Set when the focus runs out by itself, wherever the player is; main.rs routes it to FocusDone (or BreakOver) and clears it there (#70).
+    pub ran_out: bool,
+    /// Whether the app is in front, from macroquad's minimize and restore events (Android's pause and resume).
+    front: Front,
+    sub: usize,
+}
+
+struct Front(bool);
+
+impl miniquad::EventHandler for Front {
+    fn update(&mut self) {}
+    fn draw(&mut self) {}
+    fn window_minimized_event(&mut self) {
+        self.0 = false;
+    }
+    fn window_restored_event(&mut self) {
+        self.0 = true;
+    }
 }
 
 impl Clock {
     pub fn new() -> Clock {
         let r = miniquad::date::now();
-        Clock { now: r as u64, base: r, real0: r, scale: 1.0, saved: None, bell: None }
+        let sub = utils::register_input_subscriber();
+        Clock { now: r as u64, base: r, real0: r, scale: 1.0, saved: None, bells: (None, None), phase: None, ran_out: false, front: Front(true), sub }
     }
 
-    /// Once a frame, and once at launch: reads the dev key and pays what the clock says.
-    /// True when the session changed (paid, begun, paused, stopped), so the save needs writing.
-    pub fn tick(&mut self, save: &mut Save, desktop: bool) -> bool {
+    /// Once a frame, and once at launch: reads the dev key and pays what the clock says. `circle` is FocusRun on
+    /// screen: while the game is in front only it pays (#105). True when the session changed, so the save needs writing.
+    pub fn tick(&mut self, save: &mut Save, desktop: bool, circle: bool) -> bool {
         let real = miniquad::date::now();
         if desktop && is_key_pressed(KeyCode::F) {
             (self.base, self.real0) = (self.base + (real - self.real0) * self.scale, real);
             self.scale = if self.scale == 1.0 { 60.0 } else { 1.0 };
         }
         self.now = (self.base + (real - self.real0) * self.scale) as u64;
+        utils::repeat_all_miniquad_input(&mut self.front, self.sub);
         if let Some(s) = save.focus.as_mut() {
+            if s.start > real as u64 {
+                // begun on the dev clock's fast time: store real time and speed up from there, so a 1× relaunch isn't stuck (#70)
+                (s.start, self.base, self.real0, self.now) = (real as u64, real, real, real as u64);
+            }
+            s.look(self.now, self.front.0 && !circle);
             // the usage log only when a finished minute needs judging: once a minute, and on coming back
             let (from, to) = (s.start * 1000, self.now * 1000);
             let blocked = match s.unjudged(self.now) {
@@ -43,14 +69,18 @@ impl Clock {
                 _ => wander::blocked(&crate::platform::foreground_log(from, to), &save.apps, from, to),
             };
             s.recalc(self.now, &mut save.bank, &blocked);
+            let phase = s.phase(self.now);
+            self.ran_out |= self.phase == Some(Phase::Focusing) && phase != Phase::Focusing && s.ended.is_none();
+            self.phase = Some(phase);
         }
-        // the phone's bell: set for the focus's end while it runs; a pause, end or finish cancels it
-        let bell = save.focus.as_ref().filter(|s| s.phase(self.now) == Phase::Focusing && !s.is_paused());
-        let bell = bell.map(|s| self.now + s.focus_secs - s.active_secs(self.now));
-        if bell != self.bell {
-            bell.map_or_else(crate::platform::cancel_bell, crate::platform::schedule_bell);
-            self.bell = bell;
+        // the phone's bells at the focus's end and the break's end (#106)
+        let bells = save.focus.as_ref().map_or((None, None), |s| s.bells(self.now));
+        for (brk, was, is) in [(false, self.bells.0, bells.0), (true, self.bells.1, bells.1)] {
+            if was != is {
+                is.map_or_else(|| crate::platform::cancel_bell(brk), |at| crate::platform::schedule_bell(at, brk));
+            }
         }
+        self.bells = bells;
         let dirty = save.focus != self.saved;
         if dirty {
             self.saved = save.focus.clone();

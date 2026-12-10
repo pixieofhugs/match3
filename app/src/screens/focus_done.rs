@@ -117,5 +117,8 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
             ev = Some(e);
         }
     }
+    if let (Some(Event::OpenFocus), Some(s)) = (ev, focus.as_mut()) {
+        s.stop(at); // ends the break, which cancels its bell (#106)
+    }
     ev
 }

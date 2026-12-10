@@ -4,7 +4,7 @@
 > Art and asset list for these elements: `design/level-art.md`. File format: `ARCHITECTURE.md` § Level format.
 
 ## Status today
-`core` plays only holes, colours and power pieces. Blockers load and show in the editor (as their grid letter), but in play they act as plain cells and their goals are skipped. So **every level also has a colour goal**, which keeps all 100 winnable now (a test enforces it). Once a blocker is built, its levels get harder: retune moves with the bot then.
+`core` plays only holes, colours and power pieces. Blockers load and show in the editor (drawn by app/src/blockers.rs), but in play they act as plain cells and their goals are skipped. So **every level also has a colour goal**, which keeps all 100 winnable now (a test enforces it). Once a blocker is built, its levels get harder: retune moves with the bot then.
 
 ## Rules the plan follows (research)
 1. **Order and curve first.** Decide the order elements arrive in and the difficulty curve before building levels (Playrix, [WN 2019](https://gameworldobserver.com/2019/09/27/playrix-levels-elements-match-3)).

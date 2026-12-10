@@ -46,16 +46,17 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 | Feed | Bottom sheet over Bumbleina: harvested food, energy pearls | close or Feed → Main |
 | FocusSetup | Session presets (15/25/50/own), what focus pays, the usage-access card until it is granted | back → Main · Begin → FocusRun · distraction apps → Apps |
 | Apps | Block-list: "While you focus" apps by name with switch and remove, "Recently used" apps to add, a closing line from Bumbleina | back → FocusSetup or Settings |
-| FocusRun | Spell circle: 25 stars lit by minutes, mana orb, timer, moves earned. Play is locked | End early or done → FocusDone · peek → Main (session keeps running) · "bell is off · turn on" (only while notifications are off) → Android notification settings |
+| FocusRun | Spell circle: 25 stars lit by minutes, mana orb, timer, moves earned. Play is locked. While the game is in front, only this screen pays | End early or done (from any screen) → FocusDone · peek → Main (session keeps running) · "bell is off · turn on" (only while notifications are off) → Android notification settings |
 | FocusDone | Totals, bonus roll ("Break the seal"), buds bloomed | See → Bloom · Play → LevelStart · Garden → Main · Focus again → FocusSetup |
+| BreakOver | No mockup. Once the break runs out and no level is mid-play: Bumbleina in her arch, "break's done ✨ shall we focus?" | Focus again → FocusSetup · one more level → LevelStart (the card returns when that level ends) |
 | LevelStart | Popup over board: level, hard tag, goals, level moves, bank, satchel picks | Play → Board · close → Main |
 | Board | HUD (pause, goals, moves medallion), level and bank line, 7×7 board, praise, satchel | pause → Pause · on goals met → Win · on level moves spent → OutOfMoves · on bank empty → BankEmpty |
 | ElementIntro | First turn of a level that brings in a new element (`design/levels.md` § Schedule): board dimmed except the first useful swap, a pointing hand on it, and a card over the satchel with the element's art, name, rule and Bumbleina's line | Show me → hides the card; the hand stays until that swap is made, then Board |
 | ItemUnlock | Popup before LevelStart on an item's unlock level (`design/levels.md` § Satchel): the item on turning rays, its effect, "never costs a move", 3 free-use tokens | Into the satchel → LevelStart |
 | Pause | Popup: level summary, music/sound/buzz toggles | Resume → Board · Restart → LevelStart · Back to garden → Main |
 | BankEmpty | The board pauses and never fails | Focus together → FocusSetup · Back to garden → Main (board kept) |
-| OutOfMoves | "So close!": goal progress, offer of +5 moves from the bank, consolation | +5 → Board · Try again → LevelStart · Garden → Main |
-| Win | Medallion, rewards, unused moves back to the bank, kingdom beads | Next level → LevelStart · Plant your seed → PotSheet |
+| OutOfMoves | "So close!" (only from 80% of the goals, else "Let's try again"): goal progress, consolation | Try again → LevelStart · Garden → Main |
+| Win | Medallion, rewards, unused moves back to the bank, kingdom beads | Next level → LevelStart · Plant your seed → PotSheet · Garden → Main (next visit starts the next level) |
 | Herbarium | Collection grid: category tabs × 6 gem columns | back → Main |
 | Journal | Today's question, answer (+1 seed), earlier pages | back, Answer or skip → Main |
 | Settings | Sound, focus, Bumbleina, about | back → Main · Name, pronouns, title → Create · Distraction apps → Apps · Usage access → Android settings |
