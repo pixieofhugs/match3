@@ -25,7 +25,7 @@ Then apply the mask as the alpha channel: `magick img.png \( mask.png -colorspac
 ## Testing on desktop
 
 - `SIGILS_BEE=<outfit 0|1|2> cargo run` opens the rig preview. Hold T to talk, O changes outfit, B goes back. B also works in the normal game.
-- `SIGILS_SHOT=file.png` saves a screenshot `SIGILS_SHOT_AT` seconds in (default 2.5), then quits. Combine it with `SIGILS_BEE` or `SIGILS_END=win`.
+- `SIGILS_SHOT=file.png` saves a screenshot `SIGILS_SHOT_AT` seconds in (default 2.5), then quits. Combine it with `SIGILS_BEE`, `SIGILS_END=win|lose` or `SIGILS_SCREEN=levelstart|play|pause|settings` (the default opens on Main).
 
 ## Next
 
