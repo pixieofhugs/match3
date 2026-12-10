@@ -437,8 +437,13 @@ public class MainActivity extends Activity {
         return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), getPackageName()) == AppOpsManager.MODE_ALLOWED;
     }
 
+    // a pending Java exception would abort the next JNI call (#77), so a phone without the page just does nothing
     public void openUsageSettings() {
-        startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        try {
+            startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            Log.w("SAPP", "no usage access page", e);
+        }
     }
 
     private PendingIntent bellIntent() {
