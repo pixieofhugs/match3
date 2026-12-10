@@ -1640,9 +1640,9 @@ fn draw_win(pl: &Play, level: usize, kingdom: (u32, usize), paid: (Option<coven_
     pill_button(plant, "Plant your seed", false, m, now);
     pill_button(garden, "Garden", false, m, now);
 
-    // Bumbleina rises in at the bottom right and chatters for a moment
+    // Bumbleina rises in at the bottom right, chatters and waves
     let rise = keys(((t - 0.25) / 0.5).clamp(0.0, 1.0), &[(0.0, 1.0), (0.6, 0.12), (1.0, 0.0)]);
-    bee.draw(k.p(323.0, 1010.0 + rise * 260.0), 360.0 * m, now, (0.5..1.7).contains(&t));
+    bee.draw_waving(k.p(323.0, 1010.0 + rise * 260.0), 360.0 * m, now, (0.5..1.7).contains(&t), t - 0.8);
     let bubble = k.r(22.0, 734.0, 200.0, 40.0);
     sv(bubble, 16.0 * m, m);
     text_a(SCRIPT, "you were wonderful!", bubble.x + 14.0 * m, bubble.y + 27.0 * m, 16.0 * m, BLUSH, 0.0);
@@ -2349,6 +2349,8 @@ async fn main() {
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 5;
     let jw = Jewels::new();
     let mut bee = bumbleina::Rig::new();
+    let mut waved = -9.0;
+    let wave_hold: Option<f32> = std::env::var("SIGILS_WAVE").ok().and_then(|w| w.parse().ok()); // desktop testing: freeze the rig preview this far into a wave
     if std::env::var("SIGILS_BEE").is_ok() {
         mode = Screen::Rig;
     }
@@ -2472,13 +2474,16 @@ async fn main() {
         }
         match mode {
             Screen::Rig => {
-                // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit
-                let t = get_time() as f32;
+                // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves
+                let t = wave_hold.unwrap_or(get_time() as f32);
                 if is_key_pressed(KeyCode::O) {
                     bee.outfit += 1;
                 }
-                bee.draw(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T));
-                text_s("B: back   hold T: talk   O: outfit", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+                if is_key_pressed(KeyCode::W) {
+                    waved = t;
+                }
+                bee.draw_waving(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T), wave_hold.unwrap_or(t - waved));
+                text_s("B: back   hold T: talk   O: outfit   W: wave", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
             }
             Screen::Stats { .. } => {
                 for (k, line) in stats.iter().enumerate() {
