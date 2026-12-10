@@ -5,23 +5,23 @@ use crate::jewel::{clock, hash, keys, pearl, silver_line, silver_path, silver_ri
 use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
 
-const OUTLINE: Color = Color::new(0.086, 0.051, 0.2, 1.0); // the UI's frame outline, #160d33
+pub(crate) const OUTLINE: Color = Color::new(0.086, 0.051, 0.2, 1.0); // the UI's frame outline, #160d33
 /// The invaders' magic: a hot orchid used only as small accents (knots, runes, thorn tips).
-const HEX: Color = Color::new(0.96, 0.42, 0.86, 1.0);
+pub(crate) const HEX: Color = Color::new(0.96, 0.42, 0.86, 1.0);
 
-fn rgba(c: Color, a: f32) -> Color {
+pub(crate) fn rgba(c: Color, a: f32) -> Color {
     Color::new(c.r, c.g, c.b, c.a * a)
 }
-fn lerp(a: Color, b: Color, t: f32) -> Color {
+pub(crate) fn lerp(a: Color, b: Color, t: f32) -> Color {
     Color::new(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t)
 }
 /// Filled convex shape, fanned from `c`.
-fn fan(c: Vec2, pts: &[Vec2], col: Color) {
+pub(crate) fn fan(c: Vec2, pts: &[Vec2], col: Color) {
     for i in 0..pts.len() {
         draw_triangle(c, pts[i], pts[(i + 1) % pts.len()], col);
     }
 }
-fn ellipse(c: Vec2, rx: f32, ry: f32, rot: f32, n: usize) -> Vec<Vec2> {
+pub(crate) fn ellipse(c: Vec2, rx: f32, ry: f32, rot: f32, n: usize) -> Vec<Vec2> {
     let (s, co) = rot.sin_cos();
     (0..n).map(|i| {
         let a = i as f32 * TAU / n as f32;
@@ -29,14 +29,14 @@ fn ellipse(c: Vec2, rx: f32, ry: f32, rot: f32, n: usize) -> Vec<Vec2> {
         c + vec2(x * co - y * s, x * s + y * co)
     }).collect()
 }
-fn polyline(pts: &[Vec2], w: f32, col: Color) {
+pub(crate) fn polyline(pts: &[Vec2], w: f32, col: Color) {
     for p in pts.windows(2) {
         draw_line(p[0].x, p[0].y, p[1].x, p[1].y, w, col);
         draw_circle(p[1].x, p[1].y, w * 0.5, col);
     }
 }
 /// A small arc as a polyline (angles in radians, y down).
-fn arc(c: Vec2, r: f32, a0: f32, a1: f32) -> Vec<Vec2> {
+pub(crate) fn arc(c: Vec2, r: f32, a0: f32, a1: f32) -> Vec<Vec2> {
     (0..=10).map(|i| c + Vec2::from_angle(a0 + (a1 - a0) * i as f32 / 10.0) * r).collect()
 }
 fn twinkle(t: f32, seed: u32, k: u32) -> f32 {
