@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub mod focus;
 pub mod garden;
 pub mod sim;
+pub mod wander;
 
 /// Bump when the save layout changes in a way old files can't be read as.
 pub const SAVE_VERSION: u32 = 1;
@@ -57,15 +58,25 @@ pub struct Save {
     /// Pots, seeds and mana (#9). Old files load with three empty pots.
     #[serde(default)]
     pub garden: garden::Garden,
+    /// Music, sound effects, vibration switches from Pause and Settings (#59). Old files get the defaults.
+    #[serde(default = "switches")]
+    pub sounds: [bool; 3],
+    /// The block-list of distraction apps (#17). Files from before it start with the seed.
+    #[serde(default = "wander::seed")]
+    pub apps: Vec<wander::App>,
 }
 
 fn paid() -> bool {
     true
 }
 
+fn switches() -> [bool; 3] {
+    [true, true, true]
+}
+
 impl Save {
     pub fn new() -> Save {
-        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), garden: Default::default() }
+        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default() }
     }
     /// Saves Create's choices and pays the starter gift if it never has been. True when it paid.
     pub fn meet(&mut self, me: copy::Bumbleina) -> bool {
@@ -127,6 +138,7 @@ mod tests {
     #[test]
     fn a_save_from_before_creation_is_already_gifted() {
         let mut old = Save::from_json("{\"version\":1,\"bank\":{\"moves\":12}}").unwrap();
+        assert_eq!(old.sounds, [true, true, true], "old saves keep music and sound on");
         assert_eq!(old.bumbleina, None);
         assert!(old.gifted);
         assert!(!old.meet(copy::Bumbleina::default()));

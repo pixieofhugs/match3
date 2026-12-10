@@ -250,8 +250,7 @@ mod tests {
 
     #[test]
     fn seeds_favour_species_missing_from_the_herbarium() {
-        let mut g = Garden::default();
-        g.herbarium = Species::ALL.into_iter().filter(|s| *s != Species::Tomato).collect();
+        let mut g = Garden { herbarium: Species::ALL.into_iter().filter(|s| *s != Species::Tomato).collect(), ..Default::default() };
         let tomatoes = (0..1000).filter(|&r| g.win([1; 6], r).0 == Species::Tomato).count();
         // 18 unlocked species, 17 of them logged at weight 1 and tomato at 3: 3/20 of draws
         assert!((110..190).contains(&tomatoes), "{tomatoes}");

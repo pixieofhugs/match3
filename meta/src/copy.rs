@@ -90,6 +90,21 @@ fn capitalise(s: &str) -> String {
 }
 
 impl Bumbleina {
+    /// Trims every typed field; a blank one becomes Bumbleina / they / them / their.
+    pub fn cleaned(&self) -> Bumbleina {
+        let f = |s: &str, blank: &str| match s.trim() {
+            "" => blank.to_string(),
+            t => t.to_string(),
+        };
+        let p = &self.pronouns;
+        let blank = [&p.they, &p.them, &p.their].iter().all(|s| s.trim().is_empty());
+        Bumbleina {
+            name: f(&self.name, "Bumbleina"),
+            pronouns: Pronouns::custom(&f(&p.they, "they"), &f(&p.them, "them"), &f(&p.their, "their"), p.plural || blank), // all blank reads as they/them: "they are"
+            ..self.clone()
+        }
+    }
+
     /// Fills the placeholders in `template` (syntax at the top of this module).
     pub fn fill(&self, template: &str) -> String {
         let mut out = String::with_capacity(template.len());
@@ -157,6 +172,21 @@ mod tests {
             hairstyle: 0,
             outfit: 2,
         }
+    }
+    #[test]
+    fn cleaned_trims_and_fills_blanks() {
+        let mut b = mina(Pronouns::custom("", " ze ", "", false), Title::None);
+        b.name = " Mina ".into();
+        let c = b.cleaned();
+        assert_eq!(c.name, "Mina");
+        assert_eq!(c.fill("{they}/{them}/{their}"), "they/ze/their");
+        b.name = "  ".into();
+        assert_eq!(b.cleaned().name, "Bumbleina");
+        assert!(!c.pronouns.plural); // a typed set keeps its number
+        b.pronouns = Pronouns::custom(" ", "", "", false);
+        let c = b.cleaned();
+        assert!(c.pronouns.plural);
+        assert_eq!(c.fill("{they} {is|are}"), "they are");
     }
     const LINE: &str = "{Title} {name} says {they} {is|are} happy; {They} like{s|} {their} stars and I hug {them}.";
 
