@@ -191,6 +191,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
 pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, roll_due: bool) -> (Screen, Vec<Effect>) {
     match (screen, event, play_locked) {
         (_, Event::OpenLevel, true) => (screen, vec![]),
+        (Screen::Edit, Event::ToggleEdit | Event::EditorDone, true) => (Screen::Main, vec![]), // leaving the desktop editor mustn't open Play (#70)
         (Screen::Main, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
         (Screen::Main, Event::OpenFocus, false) if roll_due => (Screen::FocusDone, vec![]),
         _ => next(screen, event, desktop),
@@ -733,6 +734,14 @@ mod tests {
         assert!(busy(Main, 5.0, true));
         // the board under the popups takes taps at once
         assert!(!busy(Play, 0.0, false));
+    }
+
+    #[test]
+    fn the_editor_cannot_open_locked_play() {
+        for e in [ToggleEdit, EditorDone] {
+            assert_eq!(route(Edit, e, true, true, false), (Main, vec![]));
+            assert_eq!(route(Edit, e, true, false, false), (Play, vec![NewPlay]));
+        }
     }
 
     #[test]
