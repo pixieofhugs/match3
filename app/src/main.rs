@@ -2010,8 +2010,8 @@ async fn main() {
     let test_run = store::test_bank().is_some();
     let (mut idx, mut rate, mut save_err) = (save.progress.start(levels.len()), None, None);
     let mut pl = Play::new(&levels[idx], idx + 1, seed);
-    // desktop testing: SIGILS_LEVEL=n plays level n (with SIGILS_SCREEN=play)
-    if let Some(n) = std::env::var("SIGILS_LEVEL").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)) {
+    // desktop testing (needs a numeric SIGILS_BANK): SIGILS_LEVEL=n plays level n (with SIGILS_SCREEN=play)
+    if let Some(n) = std::env::var("SIGILS_LEVEL").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)).filter(|_| test_run) {
         (idx, pl) = (n - 1, Play::new(&levels[n - 1], n, seed));
     }
     let mut clock = screens::focus_run::Clock::new();
@@ -2035,7 +2035,7 @@ async fn main() {
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
     let mut labels = std::collections::HashMap::new(); // their names, read with them
     let mut bell = screens::focus_setup::Access::new();
-    // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose opens on the board as it ends
+    // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose (needs a numeric SIGILS_BANK) opens on the board as it ends
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("main") => Screen::Main,
         Ok("levelstart") => Screen::LevelStart,
@@ -2060,13 +2060,13 @@ async fn main() {
         Ok("edit") => Screen::Edit,
         _ => screen::first(save.bumbleina.is_some(), save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()),
     };
-    match std::env::var("SIGILS_END").as_deref() {
-        Ok("win") => {
+    match end_hook(test_run, std::env::var("SIGILS_END").ok()) {
+        Some(true) => {
             pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
             mode = Screen::Play;
         }
-        Ok("lose") => (pl.game.moves_left, mode) = (0, Screen::Play),
-        _ => {}
+        Some(false) => (pl.game.moves_left, mode) = (0, Screen::Play),
+        None => {}
     }
     empty_bank_for_bankempty(mode, &mut save, test_run);
     // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
@@ -2578,6 +2578,15 @@ fn shot() {
     }
 }
 
+/// SIGILS_END: Some(true) win, Some(false) lose; the payout lands in the save, so only on a test bank
+fn end_hook(test_run: bool, val: Option<String>) -> Option<bool> {
+    match val.as_deref() {
+        Some("win") if test_run => Some(true),
+        Some("lose") if test_run => Some(false),
+        _ => None,
+    }
+}
+
 /// BankEmpty needs an empty bank, or BankRefilled leaves it at once; only a SIGILS_BANK save, never the real one
 fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run: bool) {
     if mode == Screen::BankEmpty && test_run {
@@ -2620,6 +2629,15 @@ mod tests {
         assert_eq!(save.bank.moves, 7);
         empty_bank_for_bankempty(Screen::BankEmpty, &mut save, true);
         assert_eq!(save.bank.moves, 0);
+    }
+
+    #[test]
+    fn sigils_end_does_nothing_without_a_test_bank() {
+        assert_eq!(end_hook(false, Some("win".into())), None);
+        assert_eq!(end_hook(false, Some("lose".into())), None);
+        assert_eq!(end_hook(true, Some("win".into())), Some(true));
+        assert_eq!(end_hook(true, Some("lose".into())), Some(false));
+        assert_eq!(end_hook(true, Some("x".into())), None);
     }
 
     #[test]
