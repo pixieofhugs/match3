@@ -1706,7 +1706,7 @@ async fn main() {
     let crystals = plants::Plants::crystals();
     let mushrooms = plants::Plants::mushrooms();
     // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
-    let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 4;
     let jw = Jewels::new();
     let mut bee = bumbleina::Rig::new();
     if std::env::var("SIGILS_BEE").is_ok() {
@@ -1780,8 +1780,9 @@ async fn main() {
             let (cw, ch) = (screen_width() / 3.0, (screen_height() - 80.0 * u) / 4.0);
             for (i, name) in names.iter().enumerate() {
                 let o = vec2((i % 3) as f32 * cw, 80.0 * u + (i / 3) as f32 * ch);
+                let bloom_h = (ch * 0.55).min(cw * 0.33 / set.bloom_aspect(i)); // a wide bloom must stay in its third of the cell
                 for (j, st) in [plants::Stage::Sprout, plants::Stage::Bud, plants::Stage::Bloom].into_iter().enumerate() {
-                    set.draw(i, st, o + vec2(cw * (0.17 + 0.33 * j as f32), ch * 0.8), ch * 0.55);
+                    set.draw(i, st, o + vec2(cw * (0.17 + 0.33 * j as f32), ch * 0.8), bloom_h);
                 }
                 text_s(name, o.x + cw / 2.0, o.y + ch * 0.95, 22.0 * u, INK);
             }

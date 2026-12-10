@@ -1,5 +1,5 @@
 //! Things that grow, as sprites in three stages: garden plants (green mana) rising out of a soil mound so they
-//! sit on a pot, and magic crystals (purple mana) sitting on a rock. Art comes from the local concept pipeline
+//! sit on a pot, magic crystals (purple mana) sitting on a rock, and mushroom pals. Art comes from the local concept pipeline
 //! (tools/art: stage_guide.sh, split_stages.py); colours are final, never tinted (design/plants.md).
 use macroquad::prelude::*;
 
@@ -24,7 +24,7 @@ pub enum Stage {
 }
 
 pub struct Plants {
-    /// [species][stage], indexed like SPECIES (or CRYSTALS) and Stage.
+    /// [species][stage], indexed like SPECIES (or CRYSTALS, or MUSHROOMS) and Stage.
     tex: Vec<[Texture2D; 3]>,
 }
 
@@ -66,6 +66,12 @@ impl Plants {
             stages!("mushrooms", "button"), stages!("mushrooms", "enoki"), stages!("mushrooms", "chanterelle"),
             stages!("mushrooms", "morel"), stages!("mushrooms", "toadstool"), stages!("mushrooms", "glowcap"),
         ])
+    }
+
+    /// Width over height of `species`' bloom, so a caller can cap a wide bloom by its cell width.
+    pub fn bloom_aspect(&self, species: usize) -> f32 {
+        let t = &self.tex[species][Stage::Bloom as usize];
+        t.width() / t.height()
     }
 
     /// Draws `species` at `stage`, its soil mound's bottom centre at `base`. `bloom_h` is how tall this species'
