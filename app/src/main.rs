@@ -142,6 +142,12 @@ impl Play {
     }
 }
 
+/// The charms to drop as Play starts: the picks, cleared so they go off once, and only on a board no move has touched.
+fn take_charms(picked: &mut [bool; 3], moves_left: u32, moves: u32) -> [bool; 3] {
+    let p = std::mem::take(picked);
+    if moves_left == moves { p } else { [false; 3] }
+}
+
 /// Ids after a fall: fallers keep theirs, spawned jewels get fresh ones.
 fn fall_ids(ids: &[u32], s: &Step, next: u32) -> Vec<u32> {
     let mut out = ids.to_vec();
@@ -2458,10 +2464,14 @@ async fn main() {
             }
             if to == Screen::Play && mode == Screen::LevelStart {
                 // the picked charms drop onto random plain gems (comet, bomb, star)
+                let picked = take_charms(&mut pl.charms, pl.game.moves_left, levels[idx].moves);
                 for (n, p) in [Power::Row, Power::Bomb, Power::Star].into_iter().enumerate() {
-                    if pl.charms[n] && save.satchel.spend(CHARMS[n]) {
-                        let at = pl.game.charm(p);
-                        at.into_iter().for_each(|i| pl.fx.push((effects::Fx::Charm { k: n }, i, get_time() as f32)));
+                    if picked[n] && save.satchel.uses[CHARMS[n]] > 0 {
+                        // spend only when a gem took the charm
+                        if let Some(i) = pl.game.charm(p) {
+                            save.satchel.spend(CHARMS[n]);
+                            pl.fx.push((effects::Fx::Charm { k: n }, i, get_time() as f32));
+                        }
                     }
                 }
                 pl.shown = pl.game.cells.clone();
@@ -2578,6 +2588,26 @@ fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn charms_go_off_once_and_only_on_a_fresh_board() {
+        let mut sat = Satchel::default();
+        sat.unlock(26);
+        let spend = |sat: &mut Satchel, picked: [bool; 3]| (0..3).filter(|&n| picked[n]).for_each(|n| assert!(sat.spend(CHARMS[n])));
+        // fresh board: applied once, one use each
+        let mut picks = [true, false, true];
+        let got = take_charms(&mut picks, 20, 20);
+        assert_eq!(got, [true, false, true]);
+        spend(&mut sat, got);
+        assert_eq!((sat.uses[0], sat.uses[2], sat.uses[4]), (2, 3, 2));
+        // LevelStart -> Play again after Pause -> Garden: nothing left to apply
+        assert_eq!(take_charms(&mut picks, 20, 20), [false; 3]);
+        // charms picked on a resumed half-played board: dropped, and cleared
+        let mut picks = [true; 3];
+        assert_eq!(take_charms(&mut picks, 14, 20), [false; 3]);
+        assert_eq!(picks, [false; 3]);
+        assert_eq!((sat.uses[0], sat.uses[2], sat.uses[4]), (2, 3, 2));
+    }
 
     #[test]
     fn bankempty_only_empties_a_test_bank() {

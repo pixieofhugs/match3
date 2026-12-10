@@ -86,8 +86,7 @@ impl Game {
             steps.push(step);
         }
         if !self.won() && self.moves_left > 0 && self.legal_moves().is_empty() {
-            self.cells.iter_mut().filter(|c| !c.is_fixed() && **c != Cell::Seed).for_each(|c| *c = Cell::Empty);
-            self.deal();
+            self.redeal();
         }
         steps
     }
