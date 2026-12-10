@@ -1,5 +1,5 @@
-// 42: ribbons tucked behind thick clouds · medium
-moves 35
+// 42: ribbons tucked behind clouds · medium
+moves 33
 colors 5
 goal ribbons
 goal clouds
@@ -10,7 +10,7 @@ grid
 ..#..#..
 ..#..#..
 ..#..#..
-22#..#22
+11#..#11
 &&#&&#&&
 ........
 ........

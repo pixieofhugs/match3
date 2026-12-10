@@ -6,12 +6,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 // shortcut: plain HTTP to the homeserver over Tailscale, which encrypts the link; production moves to PostHog over HTTPS (docs/adr/0002).
 pub const RECEIVER: &str = "100.124.46.121:8787";
 
+/// Computed once: on Android `files_dir` is a JNI call that leaks local refs each time.
 pub fn path() -> String {
-    if cfg!(target_os = "android") {
-        "/data/data/dev.pixie.starshinesigils/files/events.log".into()
-    } else {
-        format!("{}/.local/share/starshinesigils/events.log", std::env::var("HOME").unwrap_or_else(|_| ".".into()))
-    }
+    static PATH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let dir = crate::platform::files_dir().unwrap_or_else(|| ".".into());
+        dir.join("events.log").to_string_lossy().into_owned()
+    })
+    .clone()
 }
 
 pub fn now_ms() -> u64 {
@@ -28,26 +30,49 @@ pub fn log(event: &str, fields: &str) {
     }
 }
 
+/// Most bytes in one POST; under the receiver's 4 MiB limit.
+const MAX_POST: usize = 1 << 20;
+
+/// Length of the whole lines in the first `max` bytes of `data` (0 if the first line is longer than that).
+fn complete_lines(data: &[u8], max: usize) -> usize {
+    let data = &data[..data.len().min(max)];
+    data.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1) // a line still being written waits
+}
+
 /// Sends log lines added since the last upload; `<log>.sent` holds how many bytes the receiver has taken.
 pub fn upload(log: &str, addr: &str) -> std::io::Result<()> {
+    use std::io::{Seek, SeekFrom};
     let sent_path = format!("{log}.sent");
-    let data = std::fs::read(log)?;
-    let sent = std::fs::read_to_string(&sent_path).ok().and_then(|s| s.trim().parse().ok()).filter(|&n| n <= data.len()).unwrap_or(0);
-    let end = data.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1); // a line still being written waits
-    if end <= sent {
+    let mut f = std::fs::File::open(log)?;
+    let len = f.metadata()?.len();
+    let sent = std::fs::read_to_string(&sent_path).ok().and_then(|s| s.trim().parse::<u64>().ok()).filter(|&n| n <= len).unwrap_or(0);
+    f.seek(SeekFrom::Start(sent))?;
+    let mut data = Vec::new();
+    f.take(MAX_POST as u64).read_to_end(&mut data)?;
+    let n = complete_lines(&data, MAX_POST);
+    if n == 0 {
         return Ok(());
     }
     let mut s = std::net::TcpStream::connect_timeout(&addr.parse().map_err(std::io::Error::other)?, Duration::from_secs(5))?;
     s.set_read_timeout(Some(Duration::from_secs(15)))?;
-    let mut req = format!("POST /events HTTP/1.0\r\nX-Install: {}\r\nContent-Length: {}\r\n\r\n", install_id(log)?, end - sent).into_bytes();
-    req.extend_from_slice(&data[sent..end]);
+    s.set_write_timeout(Some(Duration::from_secs(15)))?;
+    let mut req = format!("POST /events HTTP/1.0\r\nX-Install: {}\r\nContent-Length: {n}\r\n\r\n", install_id(log)?).into_bytes();
+    req.extend_from_slice(&data[..n]);
     s.write_all(&req)?;
     let mut resp = String::new();
     s.read_to_string(&mut resp)?;
     if resp.split_whitespace().nth(1) != Some("200") {
         return Err(std::io::Error::other(format!("receiver said: {}", resp.lines().next().unwrap_or(""))));
     }
-    std::fs::write(sent_path, end.to_string())
+    std::fs::write(sent_path, (sent + n as u64).to_string())
+}
+
+#[test]
+fn post_is_capped_at_a_line_end() {
+    assert_eq!(complete_lines(b"aa\nbb\ncc", 100), 6); // unfinished tail waits
+    assert_eq!(complete_lines(b"aa\nbb\ncc\n", 7), 6); // cap lands mid-line: cut at the last \n before it
+    assert_eq!(complete_lines(b"aa\nbb\ncc\n", 6), 6);
+    assert_eq!(complete_lines(b"aaaaaaaa\n", 4), 0);
 }
 
 /// A random id made on first upload, so the receiver can tell installs apart without knowing who anyone is.

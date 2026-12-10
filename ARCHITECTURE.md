@@ -20,6 +20,7 @@ app/                starshinesigils: macroquad binary, play mode, plus desktop-o
   src/screens/      one module per Focus, Home, Care and First-run screen (FocusSetup … StarterGift)
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
 app/fonts/          Fredoka (SIL OFL, licence beside it), compiled into the binary
+app/audio/          music and sound effects (ACE-Step, Stable Audio 3; LICENCES.md beside them), compiled in; played by name through app/src/sfx.rs
 design/             art and content notes: sigils.md (current pieces), runes-v1.md (earlier outline runes), plants.md (plant table), ui/ (screen spec, mockups and reference PNGs; see ui/README.md)
 tools/receiver/     homeserver play-log receiver (stdlib Python + SQLite) and its systemd unit
 play.sh             rebuild + launch desktop (the Omarchy launcher entry runs this)

@@ -36,6 +36,9 @@ pub struct Session {
     pub ended: Option<u64>,
     /// Minutes already credited to the bank, so a recalc pays only the difference.
     pub paid_min: u32,
+    /// Focused minutes a distraction app had most of (`wander`); judged once, like `paid_min`, and never paid.
+    #[serde(default)]
+    pub wandered_min: u32,
     /// The bonuses this session earned, set once when it finishes (see `bonus`).
     #[serde(default)]
     pub bonus: Option<crate::bonus::Bonus>,
@@ -51,6 +54,7 @@ impl Session {
             paused_since: None,
             ended: None,
             paid_min: 0,
+            wandered_min: 0,
             bonus: None,
         }
     }
@@ -90,12 +94,43 @@ impl Session {
         (self.active_secs(now).min(self.focus_secs) / 60) as u32
     }
 
-    /// Credits minutes earned since the last call; call every frame, at launch and on resume. Returns what it paid.
-    pub fn recalc(&mut self, now: u64, bank: &mut MoveBank) -> u32 {
-        let due = self.earned_min(now).saturating_sub(self.paid_min);
+    /// Focused minutes not yet judged paid or wandered; when there are some, `recalc` wants the usage log.
+    pub fn unjudged(&self, now: u64) -> u32 {
+        self.earned_min(now).saturating_sub(self.paid_min + self.wandered_min)
+    }
+
+    /// Judges each focused minute finished since the last call and credits the ones that pay; call every frame,
+    /// at launch and on resume. `blocked` is when a distraction app was in front, in ms (`wander::blocked`);
+    /// a minute is wandered when one was in front for more than 30 of its 60 seconds. Returns what it paid.
+    pub fn recalc(&mut self, now: u64, bank: &mut MoveBank, blocked: &[(u64, u64)]) -> u32 {
+        let mut due = 0;
+        for _ in 0..self.unjudged(now) {
+            let min = (self.paid_min + self.wandered_min) as u64;
+            // each second's middle, in wall time
+            let away = (0..60).filter(|i| {
+                let ms = self.wall(min * 60 + i) * 1000 + 500;
+                blocked.iter().any(|&(a, b)| a <= ms && ms < b)
+            });
+            if away.count() > 30 {
+                self.wandered_min += 1;
+            } else {
+                self.paid_min += 1;
+                due += 1;
+            }
+        }
         bank.credit(due);
-        self.paid_min += due;
         due
+    }
+
+    /// The wall-clock second of `active` seconds of unpaused time.
+    fn wall(&self, active: u64) -> u64 {
+        let mut t = self.start + active;
+        for &(a, b) in &self.paused {
+            if a <= t {
+                t += b - a;
+            }
+        }
+        t
     }
 
     pub fn pause(&mut self, now: u64) {
@@ -110,18 +145,16 @@ impl Session {
         }
     }
 
-    /// Stop early: pays what was earned, then freezes. Returns what it paid.
-    pub fn stop(&mut self, now: u64, bank: &mut MoveBank) -> u32 {
-        let paid = self.recalc(now, bank);
+    /// Stop early: time freezes here; the next `recalc` pays whatever is still unjudged.
+    pub fn stop(&mut self, now: u64) {
         self.ended.get_or_insert(now);
-        paid
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Save;
+    use crate::{wander, Save};
 
     const T0: u64 = 1_000_000;
     const P: Preset = DEFAULT_PRESET;
@@ -133,19 +166,20 @@ mod tests {
     #[test]
     fn each_minute_pays_one_move_never_twice() {
         let (mut s, mut b) = (Session::start(T0, P), bank());
-        assert_eq!(s.recalc(T0 + 59, &mut b), 0);
-        assert_eq!(s.recalc(T0 + 60, &mut b), 1);
-        assert_eq!(s.recalc(T0 + 60, &mut b), 0);
-        assert_eq!(s.recalc(T0 + 5 * 60 + 30, &mut b), 4);
+        assert_eq!(s.recalc(T0 + 59, &mut b, &[]), 0);
+        assert_eq!(s.recalc(T0 + 60, &mut b, &[]), 1);
+        assert_eq!(s.recalc(T0 + 60, &mut b, &[]), 0);
+        assert_eq!(s.recalc(T0 + 5 * 60 + 30, &mut b, &[]), 4);
         assert_eq!(b.moves, 5);
     }
 
     #[test]
     fn stopping_early_pays_what_was_earned() {
         let (mut s, mut b) = (Session::start(T0, P), bank());
-        assert_eq!(s.stop(T0 + 7 * 60 + 40, &mut b), 7);
+        s.stop(T0 + 7 * 60 + 40);
+        assert_eq!(s.recalc(T0 + 7 * 60 + 50, &mut b, &[]), 7);
         assert_eq!(s.phase(T0 + 7 * 60 + 40), Phase::Done);
-        assert_eq!(s.recalc(T0 + 3600, &mut b), 0);
+        assert_eq!(s.recalc(T0 + 3600, &mut b, &[]), 0);
         assert_eq!(b.moves, 7);
     }
 
@@ -154,35 +188,35 @@ mod tests {
         let mut save = Save::new();
         let start_bank = save.bank.moves;
         let mut s = Session::start(T0, P);
-        s.recalc(T0 + 3 * 60, &mut save.bank); // 3 paid, then the app is killed
+        s.recalc(T0 + 3 * 60, &mut save.bank, &[]); // 3 paid, then the app is killed
         save.focus = Some(s);
         let json = save.to_json();
 
         let mut back = Save::from_json(&json).unwrap();
         let mut s = back.focus.take().unwrap();
-        assert_eq!(s.recalc(T0 + 10 * 60 + 5, &mut back.bank), 7); // only the difference
+        assert_eq!(s.recalc(T0 + 10 * 60 + 5, &mut back.bank, &[]), 7); // only the difference
         assert_eq!(back.bank.moves, start_bank + 10);
         // relaunching again at the same moment pays nothing
         let mut again = Save::from_json(&{ back.focus = Some(s); back.to_json() }).unwrap();
-        assert_eq!(again.focus.as_mut().unwrap().recalc(T0 + 10 * 60 + 5, &mut again.bank), 0);
+        assert_eq!(again.focus.as_mut().unwrap().recalc(T0 + 10 * 60 + 5, &mut again.bank, &[]), 0);
     }
 
     #[test]
     fn relaunch_after_the_whole_session_pays_focus_only() {
         let (mut s, mut b) = (Session::start(T0, P), bank());
-        assert_eq!(s.recalc(T0 + 24 * 3600, &mut b), 25);
+        assert_eq!(s.recalc(T0 + 24 * 3600, &mut b, &[]), 25);
         assert_eq!(s.phase(T0 + 24 * 3600), Phase::Done);
     }
 
     #[test]
     fn paused_spans_pay_nothing() {
         let (mut s, mut b) = (Session::start(T0, P), bank());
-        s.recalc(T0 + 120, &mut b); // 2 paid
+        s.recalc(T0 + 120, &mut b, &[]); // 2 paid
         s.pause(T0 + 120);
         assert!(s.is_paused());
-        assert_eq!(s.recalc(T0 + 120 + 1800, &mut b), 0); // 30 min paused
+        assert_eq!(s.recalc(T0 + 120 + 1800, &mut b, &[]), 0); // 30 min paused
         s.resume(T0 + 120 + 1800);
-        assert_eq!(s.recalc(T0 + 120 + 1800 + 60, &mut b), 1);
+        assert_eq!(s.recalc(T0 + 120 + 1800 + 60, &mut b, &[]), 1);
         assert_eq!(s.phase(T0 + 120 + 1800 + 60), Phase::Focusing);
         assert_eq!(b.moves, 3);
     }
@@ -190,19 +224,19 @@ mod tests {
     #[test]
     fn the_break_pays_nothing() {
         let (mut s, mut b) = (Session::start(T0, P), bank());
-        assert_eq!(s.recalc(T0 + 25 * 60, &mut b), 25);
+        assert_eq!(s.recalc(T0 + 25 * 60, &mut b, &[]), 25);
         assert_eq!(s.phase(T0 + 25 * 60), Phase::OnBreak);
-        assert_eq!(s.recalc(T0 + 29 * 60, &mut b), 0);
+        assert_eq!(s.recalc(T0 + 29 * 60, &mut b, &[]), 0);
         assert_eq!(b.moves, 25);
     }
 
     #[test]
     fn pausing_the_break_freezes_it_and_keeps_play_open() {
         let (mut s, mut b) = (Session::start(T0, P), bank());
-        s.recalc(T0 + 26 * 60, &mut b); // 25 paid, a minute into the break
+        s.recalc(T0 + 26 * 60, &mut b, &[]); // 25 paid, a minute into the break
         s.pause(T0 + 26 * 60);
         let later = T0 + 26 * 60 + 3600;
-        assert_eq!(s.recalc(later, &mut b), 0);
+        assert_eq!(s.recalc(later, &mut b, &[]), 0);
         assert_eq!(s.phase(later), Phase::OnBreak); // the break clock froze
         assert!(!s.play_locked(later));
         s.resume(later);
@@ -215,7 +249,8 @@ mod tests {
     fn stopping_while_paused_pays_what_was_earned() {
         let (mut s, mut b) = (Session::start(T0, P), bank());
         s.pause(T0 + 3 * 60);
-        assert_eq!(s.stop(T0 + 3600, &mut b), 3);
+        s.stop(T0 + 3600);
+        assert_eq!(s.recalc(T0 + 3600, &mut b, &[]), 3); // stop freezes; the next recalc pays
         assert!(!s.is_paused());
         assert_eq!(s.phase(T0 + 3600), Phase::Done);
         assert_eq!(b.moves, 3);
@@ -230,6 +265,57 @@ mod tests {
         assert_eq!(s.phase(T0 + 29 * 60 + 59), Phase::OnBreak);
         assert!(!s.play_locked(T0 + 30 * 60));
         assert_eq!(s.phase(T0 + 30 * 60), Phase::Done);
+    }
+
+    fn youtube(from: u64, to: u64) -> String {
+        format!("{} + com.google.android.youtube/.Home\n{} - com.google.android.youtube/.Home\n", from * 1000, to * 1000)
+    }
+
+    #[test]
+    fn wandered_minutes_dont_pay_other_apps_do_and_a_relaunch_pays_nothing_twice() {
+        let mut save = Save::new();
+        save.focus = Some(Session::start(T0, P));
+        // YouTube from 2:00 to 4:20 (minute 4 has it only 20 s), then Chrome, which isn't listed
+        let log = youtube(T0 + 120, T0 + 260) + &format!("{} + com.android.chrome/.Main\n", (T0 + 260) * 1000);
+        let blocked = |now: u64| wander::blocked(&log, &wander::seed(), T0 * 1000, now * 1000);
+        let s = save.focus.as_mut().unwrap();
+        assert_eq!(s.recalc(T0 + 6 * 60, &mut save.bank, &blocked(T0 + 6 * 60)), 4);
+        assert_eq!((s.paid_min, s.wandered_min), (4, 2));
+
+        let mut back = Save::from_json(&save.to_json()).unwrap();
+        let s = back.focus.as_mut().unwrap();
+        assert_eq!(s.recalc(T0 + 6 * 60, &mut back.bank, &blocked(T0 + 6 * 60)), 0);
+        // without the log (access revoked) judged minutes stay judged; only the new one pays
+        assert_eq!(s.recalc(T0 + 7 * 60, &mut back.bank, &[]), 1);
+        assert_eq!((s.paid_min, s.wandered_min, back.bank.moves), (5, 2, 5));
+    }
+
+    #[test]
+    fn a_minute_wanders_only_past_half() {
+        let (mut s, mut b) = (Session::start(T0, P), bank());
+        let blocked = [((T0 + 30) * 1000, (T0 + 60) * 1000), ((T0 + 60) * 1000, (T0 + 91) * 1000)];
+        assert_eq!(s.recalc(T0 + 120, &mut b, &blocked), 1); // 30 s pays, 31 s wanders
+        assert_eq!((s.paid_min, s.wandered_min), (1, 1));
+    }
+
+    #[test]
+    fn the_game_itself_never_wanders() {
+        let mut apps = wander::seed();
+        apps.push(wander::App { pkg: wander::SELF_PKG.into(), on: true });
+        let log = format!("{} + {}/.MainActivity\n", T0 * 1000, wander::SELF_PKG);
+        let (mut s, mut b) = (Session::start(T0, P), bank());
+        assert_eq!(s.recalc(T0 + 300, &mut b, &wander::blocked(&log, &apps, T0 * 1000, (T0 + 300) * 1000)), 5);
+    }
+
+    #[test]
+    fn a_pause_shifts_which_wall_time_a_minute_covers() {
+        let (mut s, mut b) = (Session::start(T0, P), bank());
+        s.pause(T0 + 30);
+        s.resume(T0 + 600);
+        // YouTube during the pause doesn't count; minute 0 is 0:00-0:30 then 10:00-10:30
+        assert_eq!(s.recalc(T0 + 630, &mut b, &[((T0 + 60) * 1000, (T0 + 590) * 1000)]), 1);
+        assert_eq!(s.recalc(T0 + 690, &mut b, &[((T0 + 600) * 1000, (T0 + 700) * 1000)]), 0);
+        assert_eq!(s.wandered_min, 1);
     }
 
     #[test]
