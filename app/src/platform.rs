@@ -23,6 +23,14 @@ pub fn cancel_bell() {
     eprintln!("bell cancelled");
 }
 
+/// A buzz of `ms` at `strength` 1..=255. Desktop has no motor.
+pub fn vibrate(ms: i64, strength: i32) {
+    #[cfg(target_os = "android")]
+    android::vibrate(ms, strength);
+    #[cfg(not(target_os = "android"))]
+    let _ = (ms, strength);
+}
+
 /// Which apps were in front between two Unix ms, as `wander::spans` reads it. Desktop (and the phone
 /// without usage access) has no log, so every minute pays.
 pub fn foreground_log(from: u64, to: u64) -> String {
@@ -74,6 +82,13 @@ mod android {
         unsafe {
             let env = attach_jni_env();
             call_void_method!(env, ACTIVITY, "cancelBell", "()V");
+        }
+    }
+
+    pub fn vibrate(ms: i64, strength: i32) {
+        unsafe {
+            let env = attach_jni_env();
+            call_void_method!(env, ACTIVITY, "vibrate", "(JI)V", ms, strength);
         }
     }
 

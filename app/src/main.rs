@@ -71,6 +71,11 @@ struct Play {
     credited: bool,
     /// Set when the board is opened; it takes no swipes until the finger that opened it lifts.
     wait_lift: bool,
+    /// Hit-stop seconds left, and the board shake's size in px; both start when a blast goes off.
+    stop: f32,
+    shake: f32,
+    /// Set by the loop each frame: the buzz toggle.
+    buzz: bool,
 }
 impl Play {
     fn new(level: &Level, level_no: usize, seed: u64) -> Play {
@@ -99,6 +104,9 @@ impl Play {
             swapped: false,
             credited: false,
             wait_lift: false,
+            stop: 0.0,
+            shake: 0.0,
+            buzz: false,
         }
     }
 }
@@ -273,6 +281,7 @@ fn draw_tiles(b: &Board, cells: &[Cell]) {
 fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
     let r = b.cs * 0.34;
     let now = get_time() as f32;
+    let b = &Board { o: b.o + vec2((now * 91.0).sin(), (now * 73.0).cos()) * pl.shake, cs: b.cs, w: b.w };
     draw_tiles(b, &pl.shown);
     let u = (pl.t / pl.queue.front().map_or(1.0, |p| p.secs())).min(1.0);
     let t = ease(u);
@@ -393,7 +402,26 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
     for k in 0..pl.filled.len() {
         pl.shown_fill[k] += (pl.filled[k] - pl.shown_fill[k]) * (dt * 10.0).min(1.0);
     }
+    pl.shake *= (1.0 - dt * 12.0).max(0.0);
+    if pl.stop > 0.0 {
+        pl.stop -= dt;
+        return;
+    }
     if let Some(phase) = pl.queue.front() {
+        // impact: the moment a Pop's beams reach full length (`reach` in draw_play)
+        if let Phase::Pop(cleared, fired, _) = phase {
+            let hit = 0.4 * phase.secs();
+            if pl.t < hit && pl.t + dt >= hit {
+                let blast = !fired.is_empty();
+                if blast {
+                    pl.stop = 0.06;
+                    pl.shake = (2.0 + cleared.len() as f32 * 0.15).min(7.0) * u;
+                }
+                if pl.buzz {
+                    if blast { platform::vibrate(60, 255) } else { platform::vibrate(12, 80) }
+                }
+            }
+        }
         pl.t += dt;
         if pl.t >= phase.secs() {
             pl.t = 0.0;
@@ -465,9 +493,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
         Some(steps) => {
             log::log("swap", &format!("i={i} j={j} cascades={}", steps.len()));
             pl.swapped = true;
-            if steps.len() >= 2 {
-                pl.praise = Some((PRAISE[(steps.len() - 2).min(4)], 1.0));
-            }
+            pl.praise = coven_core::praise(&steps).map(|k| (PRAISE[k], 1.0));
             pl.queue.push_back(Phase::Swap(i, j));
             for s in steps {
                 pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
@@ -598,11 +624,14 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         jw.medallion(at, 24.0 * u, LAVENDER, now, 10 + k, 0.0);
         text_c("+", at.x, at.y + 8.0 * u, 26.0 * u, Color::new(0.8, 0.75, 1.0, 0.35));
     }
-    if let Some((word, life)) = &mut pl.praise {
-        let w = screen_width();
-        jw.glow(vec2(w / 2.0, screen_height() * 0.5 - 20.0 * u), 160.0 * u, Color::new(1.0, 0.5, 0.8, 0.35 * *life));
-        text_s(word, w / 2.0, screen_height() * 0.5, 68.0 * u, Color::new(1.0, 0.88, 0.96, *life));
-        *life -= get_frame_time() * 1.2;
+    // praise waits for the chain to finish, then sits in the gap between the board and the satchel
+    if let Some((word, life)) = pl.praise.as_mut().filter(|_| pl.queue.is_empty()) {
+        let (top, bottom) = (board.bottom() + 4.0 * u, tray.y - 26.0 * u);
+        let size = (42.0 * u).min((bottom - top) * 0.75);
+        let at = vec2(screen_width() / 2.0, (top + bottom) / 2.0);
+        jw.glow(at, size, fade(ROSE, 0.5 * *life));
+        text_in(SCRIPT, &format!("{word}!"), at.x, at.y + size * 0.3, size, fade(BLUSH, *life));
+        *life -= get_frame_time() * 0.8;
         if *life <= 0.0 {
             pl.praise = None;
         }
@@ -1144,7 +1173,7 @@ fn draw_win(pl: &Play, level: usize, jw: &Jewels, bee: &bumbleina::Rig) -> Optio
 /// What a Settings row shows on its right.
 #[derive(Clone, Copy)]
 enum Setting {
-    /// A switch for `sounds[i]`: music, sound, buzz (buzz isn't wired yet).
+    /// A switch for `sounds[i]`: music, sound, buzz.
     Toggle(usize),
     /// Opens Stats.
     Stats,
@@ -1723,8 +1752,8 @@ async fn main() {
         Ok("lose") => (pl.game.moves_left, mode) = (0, Screen::Play),
         _ => {}
     }
-    // music, sound, buzz toggles from Pause and Settings; buzz isn't wired yet
-    let mut sounds = [true, true, false];
+    // music, sound, buzz toggles from Pause and Settings
+    let mut sounds = [true, true, true];
     // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let (mut focus_pick, mut herb) = (1, [0, 0]);
     let mut me = save.bumbleina.clone().unwrap_or_default();
@@ -1913,6 +1942,7 @@ async fn main() {
                 let h = pl.game.h;
                 let b = Board::fit(pl.game.w, h, 196.0 * u, 125.0 * u);
                 pl.frozen = save.bank.is_empty();
+                pl.buzz = sounds[2];
                 if live {
                     step_play(&mut pl, &b, h, u);
                     if std::mem::take(&mut pl.swapped) {
