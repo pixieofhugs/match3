@@ -960,7 +960,7 @@ fn cup(k: &Mock, x: f32, a: f32, label: &str) {
 
 /// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
 /// progress (`kingdom` is levels won and levels there are), pots and the level to play. Parts whose features aren't
-/// built (wish, energy) are drawn empty or "soon"; the wish and the wardrobe do nothing when tapped yet.
+/// built (the wish) are drawn empty or "soon"; the wish and the wardrobe do nothing when tapped yet.
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up.
 #[allow(clippy::too_many_arguments)]
 fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
@@ -1086,7 +1086,7 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     draw_triangle(vec2(heart - 9.8 * m, py), vec2(heart + 9.8 * m, py), vec2(heart, py + 9.0 * m), ROSE);
     for i in 0..10 {
         let x = k.p(57.5 + i as f32 * 25.6, 0.0).x;
-        draw_circle(x, py, 7.5 * m, hex(0x2c2160));
+        draw_circle(x, py, 7.5 * m, if (i as u32) < garden.energy { ROSE } else { hex(0x2c2160) });
         draw_circle_lines(x, py, 7.5 * m, 1.0 * m, fade(WHITE, 0.7));
     }
     let feed = k.r(306.0, 537.0, 62.0, 30.0);
@@ -1938,6 +1938,8 @@ async fn main() {
     let (mut focus_pick, mut herb) = (1, [0, 0]);
     // the Bloom screen's (pot tapped on Main, rare seed packet opened)
     let mut bloom_pick = (0, false);
+    // the Feed screen's (food card, last gift)
+    let mut feed_pick = (0, None);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
     let mut me = save.bumbleina.clone().unwrap_or_default();
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
@@ -1977,6 +1979,11 @@ async fn main() {
         for d in (1..=n).rev().map(|k| today(clock.now) - k) {
             save.journal.push(coven_meta::journal::Page { day: d, question: lines.ask(d).into(), answer: said[d as usize % said.len()].into() });
         }
+    }
+    // desktop testing (with SIGILS_BLOOM): SIGILS_FEED=n harvests every bloom and sets the energy to n
+    if let Some(n) = env("SIGILS_FEED") {
+        (0..save.garden.pots.len()).for_each(|p| _ = save.garden.harvest(p));
+        save.garden.energy = n % coven_meta::energy::FULL;
     }
     // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 4;
@@ -2142,7 +2149,7 @@ async fn main() {
             Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
-            Screen::Feed => evs.extend(screens::feed::draw(&jw, &bee)),
+            Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
                 let today = today(clock.now);

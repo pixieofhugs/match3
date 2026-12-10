@@ -1,0 +1,193 @@
+//! Harvest, keep, feed and energy (#11, PRODUCT.md sections 4 and 5). A bloom is harvested into food (freeing its pot)
+//! or, if it shimmers, kept as a decoration. Food fills Bumbleina's energy; a full meter pays a gift and starts again.
+//! Energy has no clock: it never drains, never resets daily and never gates play.
+use crate::bloom::Bloom;
+use crate::garden::{Bud, Garden, Rarity, Species};
+use crate::Save;
+
+/// Pearls in the meter (the Feed mockup's ten).
+pub const FULL: u32 = 10;
+/// Energy one food gives. Every food plant gives the same.
+pub const PER_FOOD: u32 = 1;
+
+/// What feeding did.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Fed {
+    /// No such food to give.
+    NoFood,
+    Ate,
+    /// The meter filled: this seed was gifted and the meter starts again.
+    Gift(Species),
+}
+
+impl Garden {
+    /// Harvests the bloom in `pot`: the pot empties, a plant becomes food and a crystal joins the crystals.
+    /// None (nothing changes) if that pot hasn't bloomed.
+    pub fn harvest(&mut self, pot: usize) -> Option<Bud> {
+        let bud = self.take(pot, |_, _| true)?;
+        match bud {
+            // shortcut: flowers and carnivorous plants also become food; they can't be grown yet, so revisit when they can
+            Bud::Plant(s) => self.food.push(s),
+            Bud::Crystal(c) => self.crystals.push(c),
+        }
+        Some(bud)
+    }
+
+    /// Keeps the shimmer bloom in `pot` as a garden decoration, emptying the pot. None (nothing changes) unless it is one.
+    pub fn keep(&mut self, pot: usize) -> Option<Species> {
+        let Bud::Plant(s) = self.take(pot, |b, bud| b.shimmer && matches!(bud, Bud::Plant(_)))? else { return None };
+        self.decorations.push(s);
+        Some(s)
+    }
+
+    fn take(&mut self, pot: usize, ok: impl Fn(Bloom, Bud) -> bool) -> Option<Bud> {
+        let at = self.blooms.iter().position(|b| b.pot == pot)?;
+        let bud = (*self.pots.get(pot)?)?;
+        if !ok(self.blooms[at], bud) {
+            return None;
+        }
+        self.blooms.remove(at);
+        self.pots[pot] = None;
+        Some(bud)
+    }
+
+    /// Food grouped by kind, in the order each was first harvested: (species, how many).
+    pub fn pantry(&self) -> Vec<(Species, usize)> {
+        let mut out: Vec<(Species, usize)> = vec![];
+        for &s in &self.food {
+            match out.iter_mut().find(|p| p.0 == s) {
+                Some(p) => p.1 += 1,
+                None => out.push((s, 1)),
+            }
+        }
+        out
+    }
+}
+
+impl Save {
+    /// Feeds Bumbleina one `food`. When that fills the meter she gifts a starlit-or-better seed and the meter starts again.
+    pub fn feed(&mut self, food: Species) -> Fed {
+        let g = &mut self.garden;
+        let Some(at) = g.food.iter().position(|&f| f == food) else { return Fed::NoFood };
+        g.food.remove(at);
+        g.energy += PER_FOOD;
+        if g.energy < FULL {
+            return Fed::Ate;
+        }
+        g.energy -= FULL;
+        let seed = gift(self.rewards.next(), self.progress.level());
+        self.garden.seeds.push(seed);
+        Fed::Gift(seed)
+    }
+}
+
+/// A starlit-or-better seed open at `level`; starlit is three times likelier than moonkissed. Before any is open
+/// (levels 1 and 2) it gifts from the rarest tier that is.
+fn gift(roll: u64, level: u32) -> Species {
+    let open: Vec<Species> = Species::ALL.into_iter().filter(|&s| crate::xp::seed_open(s, level)).collect();
+    let mut pool: Vec<(Species, u64)> = open
+        .iter()
+        .filter_map(|&s| match s.rarity() {
+            Rarity::Starlit => Some((s, 3)),
+            Rarity::Moonkissed => Some((s, 1)),
+            _ => None,
+        })
+        .collect();
+    if pool.is_empty() {
+        let best = if open.iter().any(|s| s.rarity() == Rarity::Dewy) { Rarity::Dewy } else { Rarity::Common };
+        pool = open.iter().filter(|s| s.rarity() == best).map(|&s| (s, 1)).collect();
+    }
+    crate::garden::pick(roll, &pool).unwrap_or(Species::Kale)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::garden::Crystal;
+
+    fn bloomed(pots: Vec<Option<Bud>>, shimmer: bool) -> Garden {
+        let mut g = Garden { pots, ..Default::default() };
+        g.bloom(false, || if shimmer { 0 } else { 1 });
+        g
+    }
+
+    fn rare(s: Species) -> bool {
+        matches!(s.rarity(), Rarity::Starlit | Rarity::Moonkissed)
+    }
+
+    #[test]
+    fn harvest_frees_the_pot_and_adds_food() {
+        let mut g = bloomed(vec![Some(Bud::Plant(Species::Peach)), Some(Bud::Crystal(Crystal::Opal)), None], false);
+        g.pots[2] = Some(Bud::Plant(Species::Kale)); // a bud, not bloomed
+        assert_eq!(g.harvest(2), None);
+        assert_eq!(g.harvest(0), Some(Bud::Plant(Species::Peach)));
+        assert_eq!((g.pots[0], g.food.clone(), g.free_pot()), (None, vec![Species::Peach], Some(0)));
+        assert_eq!(g.bloom_in(0), None);
+        // twice does nothing; a crystal frees its pot into the crystals
+        assert_eq!(g.harvest(0), None);
+        assert_eq!(g.harvest(1), Some(Bud::Crystal(Crystal::Opal)));
+        assert_eq!((g.pots[1], g.crystals.clone(), g.food.len()), (None, vec![Crystal::Opal], 1));
+        assert!(g.blooms.is_empty());
+    }
+
+    #[test]
+    fn keep_places_a_shimmer_as_a_decoration() {
+        let mut plain = bloomed(vec![Some(Bud::Plant(Species::Kale))], false);
+        assert_eq!(plain.keep(0), None, "only a shimmer can be kept");
+        assert_eq!(plain.pots[0], Some(Bud::Plant(Species::Kale)));
+        let mut g = bloomed(vec![Some(Bud::Plant(Species::Kale))], true);
+        assert_eq!(g.keep(0), Some(Species::Kale));
+        assert_eq!((g.pots[0], g.decorations.clone(), g.food.len(), g.blooms.len()), (None, vec![Species::Kale], 0, 0));
+    }
+
+    #[test]
+    fn feeding_fills_the_meter_and_a_full_meter_gifts_and_restarts() {
+        let mut s = Save::new();
+        assert_eq!(s.feed(Species::Kale), Fed::NoFood);
+        s.garden.food = vec![Species::Kale; FULL as usize + 2];
+        for i in 1..FULL {
+            assert_eq!(s.feed(Species::Kale), Fed::Ate);
+            assert_eq!(s.garden.energy, i * PER_FOOD);
+        }
+        let Fed::Gift(seed) = s.feed(Species::Kale) else { panic!("a full meter gifts") };
+        assert!(crate::xp::seed_open(seed, s.progress.level()), "{seed:?}");
+        assert_eq!((s.garden.energy, s.garden.seeds.clone(), s.garden.food.len()), (0, vec![seed], 2));
+        assert_eq!(s.feed(Species::Kale), Fed::Ate);
+        assert_eq!(s.garden.energy, PER_FOOD);
+    }
+
+    #[test]
+    fn every_gift_is_starlit_or_better_and_both_tiers_turn_up() {
+        let gifts: Vec<Species> = (0..400).map(|r| gift(r, 99)).collect();
+        assert!(gifts.iter().all(|&s| rare(s)));
+        assert!(gifts.contains(&Species::Pumpkin) && gifts.contains(&Species::Glowcap));
+        let starlit = gifts.iter().filter(|s| s.rarity() == Rarity::Starlit).count();
+        assert!(starlit > 2 * (400 - starlit), "starlit {starlit} of 400");
+        // only seeds open at the player level: before pumpkin unlocks, the rarest open tier (dewy) stands in
+        for level in [1, 2, 3, 5] {
+            assert!((0..400).all(|r| crate::xp::seed_open(gift(r, level), level)), "level {level}");
+        }
+        assert!((0..400).all(|r| gift(r, 1).rarity() == Rarity::Dewy));
+        assert!((0..400).all(|r| gift(r, 3) == Species::Pumpkin));
+    }
+
+    #[test]
+    fn time_away_leaves_energy_unchanged() {
+        let mut s = Save::new();
+        s.garden.food = vec![Species::Corn; 4];
+        (0..4).for_each(|_| assert_eq!(s.feed(Species::Corn), Fed::Ate));
+        let t0 = 1_700_000_000;
+        s.rewards.touch(t0);
+        // a month away, a launch, a settle and a reload
+        s.rewards.touch(t0 + 30 * 86_400);
+        s.settle(t0 + 30 * 86_400, 0);
+        let back = Save::from_json(&s.to_json()).unwrap();
+        assert_eq!(back.garden.energy, 4 * PER_FOOD);
+    }
+
+    #[test]
+    fn old_saves_load_with_no_food_and_an_empty_meter() {
+        let s = Save::from_json("{\"version\":1,\"bank\":{\"moves\":5},\"garden\":{\"pots\":[null],\"seeds\":[],\"mana\":[0,0,0,0,0,0]}}").unwrap();
+        assert_eq!((s.garden.food.len(), s.garden.decorations.len(), s.garden.crystals.len(), s.garden.energy), (0, 0, 0, 0));
+    }
+}
