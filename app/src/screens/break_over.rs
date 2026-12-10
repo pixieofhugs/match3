@@ -3,9 +3,9 @@
 use super::*;
 use coven_meta::Save;
 
-/// The card is due once the break has run out, unless "one more level" is still being played.
+/// The card is due once the break has run out, unless "one more level" is still being played or the sealed bonus is waiting to be tapped.
 pub fn due(save: &Save, now: u64, one_more: bool) -> Option<Screen> {
-    (!one_more && save.focus.as_ref().is_some_and(|s| s.break_over(now))).then_some(Screen::BreakOver)
+    (!one_more && !save.roll_due() && save.focus.as_ref().is_some_and(|s| s.break_over(now))).then_some(Screen::BreakOver)
 }
 
 pub fn draw(save: &mut Save, now: u64, one_more: &mut bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
@@ -43,4 +43,22 @@ pub fn draw(save: &mut Save, now: u64, one_more: &mut bool, jw: &Jewels, bee: &b
         return Some(Event::OpenLevel);
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coven_meta::bonus::Bonus;
+    use coven_meta::focus::{Preset, Session};
+
+    #[test]
+    fn an_unbroken_seal_keeps_the_card_away() {
+        let mut save = Save::new();
+        let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
+        save.focus = Some(s.clone());
+        assert_eq!(due(&save, 1000 + 120, false), Some(Screen::BreakOver));
+        s.bonus = Some(Bonus { first_ever: 0, first_day: 0, comeback: 0, roll_due: true, roll: None });
+        save.focus = Some(s);
+        assert_eq!(due(&save, 1000 + 120, false), None);
+    }
 }
