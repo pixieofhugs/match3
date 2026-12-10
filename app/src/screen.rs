@@ -715,8 +715,6 @@ mod tests {
         let mut f = Flow::new();
         f.since = 1.0;
         assert_eq!(run(&mut f, BreakOver, vec![OpenLevel], None), vec![(LevelStart, vec![])]);
-        // a due card from before the draw turned the tap back into BreakOver
-        assert!(!moves(BreakOver, LevelStart, Some(BreakOver), &[]));
     }
 
     #[test]

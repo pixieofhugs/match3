@@ -147,7 +147,7 @@ fn hud_panel(sw: f32, u: f32) -> Rect {
 /// Goal vials, stacked between the pause button and the moves locket.
 fn gauge_rects(n: usize, u: f32) -> Vec<Rect> {
     let p = hud_panel(screen_width(), u);
-    let (x0, w, h, gap) = (p.x + 124.0 * u, 244.0 * u, 26.0 * u, 12.0 * u);
+    let (x0, w, h, gap) = (p.x + 124.0 * u, 244.0 * u, 26.0 * u, if n >= 3 { 10.0 } else { 12.0 } * u); // three vials' pearls would touch the dotted line
     let top = p.center().y - (n as f32 * h + (n as f32 - 1.0) * gap) / 2.0;
     (0..n).map(|k| Rect::new(x0, top + k as f32 * (h + gap), w, h)).collect()
 }
