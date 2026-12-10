@@ -90,6 +90,9 @@ pub struct Save {
     /// Satchel item uses (#68). Old files have none.
     #[serde(default)]
     pub satchel: satchel::Satchel,
+    /// First-time rule hints already shown, by name (#230). Old files have seen none.
+    #[serde(default)]
+    pub hints: Vec<String>,
 }
 
 fn paid() -> bool {
@@ -102,7 +105,7 @@ fn switches() -> [bool; 3] {
 
 impl Save {
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default() };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![] };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
@@ -115,6 +118,14 @@ impl Save {
             self.gifted = true;
         }
         pay
+    }
+    /// True the first time it is asked about hint `id`, and marks it seen, so each hint shows once.
+    pub fn first_time(&mut self, id: &str) -> bool {
+        let new = !self.hints.iter().any(|h| h == id);
+        if new {
+            self.hints.push(id.to_string());
+        }
+        new
     }
     /// A finished session's seal, still unbroken.
     pub fn roll_due(&self) -> bool {
@@ -181,6 +192,18 @@ impl Default for Save {
 mod tests {
     use super::*;
     use coven_core::{parse, Game};
+
+    #[test]
+    fn a_hint_shows_once_and_stays_seen_after_a_restart() {
+        let mut s = Save::new();
+        assert!(s.first_time("bud") && !s.first_time("bud"));
+        let mut back = Save::from_json(&s.to_json()).unwrap();
+        assert!(!back.first_time("bud") && back.first_time("bloom"));
+        // a file from before hints loads with none seen
+        let mut v: serde_json::Value = serde_json::from_str(&s.to_json()).unwrap();
+        v.as_object_mut().unwrap().remove("hints");
+        assert!(Save::from_json(&v.to_string()).unwrap().first_time("bud"));
+    }
 
     #[test]
     fn starter_gift_is_paid_once_on_meeting_her() {

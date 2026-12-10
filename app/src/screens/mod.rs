@@ -107,6 +107,119 @@ pub fn wish_note(k: &Mock, top: f32, w: f32, wish: &str) {
     note(k, k.r(14.0, top, w, 32.0 + 20.0 * lines.len() as f32), -3.0, &words);
 }
 
+/// Bumbleina's bubble (#230): why a tap can't act, or a first-time hint, near where it was asked for.
+struct Bubble {
+    line: String,
+    at: Vec2,
+    since: f32,
+    /// Raised this frame: the tap that raised it is not a tap on it.
+    fresh: bool,
+    /// How long it stays up, in seconds.
+    life: f32,
+    /// A button offering the way round, and the event it sends.
+    go: Option<(&'static str, Event)>,
+    /// Where it drew last frame, so taps on it don't reach what's under it.
+    rect: Rect,
+}
+
+thread_local! {
+    static BUBBLE: std::cell::RefCell<Option<Bubble>> = const { std::cell::RefCell::new(None) };
+}
+
+fn say(line: &str, at: Vec2, life: f32, go: Option<(&'static str, Event)>) {
+    let b = Bubble { line: line.to_string(), at, since: get_time() as f32, fresh: true, life, go, rect: Rect::default() };
+    BUBBLE.with(|w| *w.borrow_mut() = Some(b));
+}
+
+/// Every tap that can't act calls this with the reason, in Bumbleina's words: a bubble by the tap and a soft "nope".
+pub fn why_not(reason: &str) {
+    why_not_go(reason, None);
+}
+
+/// `why_not` with a button that offers the way round, e.g. ("Start a focus", Event::OpenFocus).
+pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>) {
+    say(reason, pointer(), if go.is_some() { 5.0 } else { 3.0 }, go);
+    sfx::play("swap-back"); // the board's own "that swap won't go"
+}
+
+/// A tap on `r` that can't act: says `reason`. True when it was tapped.
+pub fn blocked(r: Rect, reason: &str) -> bool {
+    let hit = pressed() && r.contains(pointer());
+    if hit {
+        why_not(reason);
+    }
+    hit
+}
+
+/// A first-time rule hint at `at`: shown once ever (the save keeps it seen), never over another bubble.
+/// True when it showed, so the caller writes the save.
+pub fn hint_once(save: &mut coven_meta::Save, id: &str, line: &str, at: Vec2) -> bool {
+    if BUBBLE.with(|w| w.borrow().is_some()) || !save.first_time(id) {
+        return false;
+    }
+    say(line, at, 12.0, None); // long enough to read; any tap takes it down sooner
+    true
+}
+
+/// Whether this frame's press lands on a bubble shown before this frame (it takes the tap).
+pub fn bubble_eats() -> bool {
+    let p = pointer();
+    BUBBLE.with(|w| w.borrow().as_ref().is_some_and(|b| !b.fresh && b.rect.contains(p)))
+}
+
+/// Takes the bubble down (the screen changed).
+pub fn hush() {
+    BUBBLE.with(|w| *w.borrow_mut() = None);
+}
+
+/// Draws the bubble over everything; call once a frame after the screen. Returns its button's event when tapped.
+/// A tap anywhere, or its time running out, takes it down.
+pub fn bubble() -> Option<Event> {
+    let k = Mock::new();
+    let (m, now) = (k.m, get_time() as f32);
+    let mut cell = BUBBLE.with(|w| w.borrow_mut().take())?;
+    let tap = !cell.fresh && tap_now();
+    cell.fresh = false;
+    if now - cell.since > cell.life {
+        return None;
+    }
+    let (line, sparkly) = match cell.line.strip_suffix(" ✨") {
+        Some(l) => (l, true),
+        None => (cell.line.as_str(), false),
+    };
+    let lines = journal::wrap(SCRIPT, line, 15.0 * m, 176.0 * m);
+    // as wide as its longest line (and its sparkle), up to 210; a button needs the full width
+    let widest = lines.iter().map(|l| text_w(SCRIPT, l, 15.0 * m) / m).fold(0.0, f32::max) + if sparkly { 22.0 } else { 0.0 };
+    let w = if cell.go.is_some() { 210.0 } else { (widest + 34.0).min(210.0) };
+    let h = 22.0 + 22.0 * lines.len() as f32 + if cell.go.is_some() { 48.0 } else { 0.0 };
+    // above the tap, or below it near the top; always inside the phone
+    let local = (cell.at - k.o) / m;
+    let top = if local.y - h - 26.0 > 20.0 { local.y - h - 26.0 } else { local.y + 30.0 };
+    let r = k.r((local.x - w / 2.0).clamp(10.0, 380.0 - w), top.min(834.0 - h), w, h);
+    let words: Vec<_> = lines.iter().enumerate().map(|(i, l)| (SCRIPT, l.as_str(), 15.0, BLUSH, 30.0 + 22.0 * i as f32)).collect();
+    note(&k, r, -2.0, &words);
+    if sparkly {
+        // the fonts have no ✨, so it is drawn after the last line, turned with the bubble
+        let last = lines.last().map_or("", String::as_str);
+        let at = vec2(-r.w / 2.0 + 11.0 * m + text_w(SCRIPT, last, 15.0 * m) + 17.0 * m, -r.h / 2.0 + (24.0 + 22.0 * (lines.len() - 1) as f32) * m);
+        jewel::sparkle(r.center() + Vec2::from_angle((-2f32).to_radians()).rotate(at), 12.0 * m, 0.0, CREAM);
+    }
+    cell.rect = r;
+    let mut ev = None;
+    if let Some((label, go)) = cell.go {
+        let b = Rect::new(r.x + 18.0 * m, r.bottom() - 46.0 * m, r.w - 36.0 * m, 30.0 * m);
+        pill_button(b, label, true, m * 0.7, now);
+        if tap && grow(b, 8.0 * m).contains(pointer()) {
+            sfx::play("ui-tap");
+            ev = Some(go);
+        }
+    }
+    if !tap {
+        BUBBLE.with(|w| *w.borrow_mut() = Some(cell));
+    }
+    ev
+}
+
 /// Bumbleina's arched picture frame: a `.sv` with a round top and a lavender glow inside.
 fn arch(jw: &Jewels, r: Rect, m: f32) {
     sv(r, r.w / 2.0, m);

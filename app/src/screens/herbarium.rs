@@ -8,6 +8,12 @@ use coven_meta::garden::{Bud, Category, Garden, Species};
 const TABS: [(&str, Category, f32, f32); 4] =
     [("Veggies", Category::Veggies, 18.0, 82.0), ("Fruits", Category::Fruits, 108.0, 68.0), ("Mushrooms", Category::Mushrooms, 184.0, 128.0), ("Flowers", Category::Flowers, 320.0, 76.0)];
 
+/// The player level whose seeds open category `cat`; None while no level does (its art hasn't landed).
+fn opens_at(cat: Category) -> Option<u32> {
+    use coven_meta::xp::{Unlock, UNLOCKS};
+    UNLOCKS.iter().position(|u| matches!(u, Unlock::Seeds(_, list) if list.iter().any(|s| s.info().1 == cat))).map(|i| i as u32 + 2)
+}
+
 /// `sel` is [tab, row]: the category tab and the row within it. The caller keeps it between frames. `level` locks tabs.
 pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
@@ -35,6 +41,8 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
             let x0 = r.center().x - (20.0 * m + text_w(BODY, label, 13.0 * m)) / 2.0;
             icons::sigil_icon(jw, Icon::Locked, vec2(x0 + 7.0 * m, r.center().y), 22.0 * m);
             text_a(BODY, label, x0 + 20.0 * m, r.center().y + 5.5 * m, 13.0 * m, fade(LBL, 0.7), 0.0);
+            let name = label.to_lowercase();
+            blocked(r, &opens_at(cat).map_or(format!("{name} are still growing ✨"), |lv| format!("{name} open at lv {lv} ✨")));
         }
     }
 
@@ -96,4 +104,15 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
     text_in(BODY, "glowing edge = found \u{b7} sparkle = shimmer \u{b7} dim shape = not", x(195.0), y(587.0), 13.0 * m, LBL);
     text_in(BODY, "yet", x(195.0), y(603.0), 13.0 * m, LBL);
     back.then_some(Event::Back)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_locked_shelf_names_the_level_that_opens_it() {
+        assert_eq!(opens_at(Category::Mushrooms), Some(6)); // PRODUCT.md §5: 6 brings mushrooms
+        assert_eq!(opens_at(Category::Flowers), None);
+    }
 }

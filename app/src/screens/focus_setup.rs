@@ -78,7 +78,9 @@ pub fn draw(pick: &mut usize, save: &mut Save, at: u64, access: bool, jw: &Jewel
         };
         text_in(DECO, &num, r.center().x, r.y + 62.0 * m, if i < 3 { 20.0 } else { 14.0 } * m, fade(TITLE, a));
         text_in(BODY, &sub, r.center().x, r.y + 80.0 * m, 11.0 * m, fade(SV, a));
-        if i < 3 && tapped(r) {
+        if i == 3 {
+            blocked(r, "your own length comes soon ✨");
+        } else if tapped(r) {
             *pick = i;
         }
     }

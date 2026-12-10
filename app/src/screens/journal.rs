@@ -123,6 +123,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         pill_button(answer, "Answer · +1 seed", true, m * 0.85, now);
         if !ready {
             dim(answer, m);
+            blocked(answer, "write me a little something first ✨");
         }
         if tapped(field) {
             type_in(true);
