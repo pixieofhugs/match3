@@ -289,6 +289,14 @@ grid
     }
 
     #[test]
+    fn the_moon_pin_unties_a_ribbon_but_skips_a_jar() {
+        let level = format!("goal ribbons\ngoal jars\ngrid\n{}..&r...\n{}", ROWS.repeat(3), ROWS.repeat(3));
+        let mut g = board(&level, &[]);
+        assert!(g.pin(24).is_none());
+        assert_eq!(g.pin(23).unwrap()[0].ribbons, vec![23]);
+    }
+
+    #[test]
     fn ribbons_are_dealt_without_ready_made_matches() {
         let level = parse(&format!("moves 20\ncolors 3\ngoal ribbons\ngrid\n&&&&&&&\n{}&&&&&&&\n", ROWS.repeat(3))).unwrap();
         for seed in 0..30 {
