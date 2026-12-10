@@ -1,4 +1,4 @@
-//! "Journal": today's question, the answer box and the earlier pages, which scroll. Answering pays one seed
+//! "Journal": today's question, the answer box and the earlier pages, which scroll. Answering pays one seed and XP
 //! and goes back to the garden; once answered, today's card shows the answer and Bumbleina's thanks.
 use super::*;
 use crate::store::Store;
@@ -46,8 +46,8 @@ pub fn wrap(face: usize, s: &str, size: f32, w: f32) -> Vec<String> {
     lines
 }
 
-/// `day` is today (6am to 6am); `roll` picks the answer's seed.
-pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: u64, roll: u64, jw: &Jewels) -> Option<Event> {
+/// `day` is today (6am to 6am).
+pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: u64, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
@@ -121,7 +121,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         if tapped(field) {
             type_in(true);
         } else if ready && tapped(answer) {
-            save.answer(lines, day, &draft, roll);
+            save.answer(lines, day, &draft);
             store.write(save);
             DRAFT.with(|d| d.borrow_mut().clear());
             ev = Some(Event::Back);

@@ -2119,7 +2119,7 @@ async fn main() {
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
                 let today = today(clock.now);
-                evs.extend(screens::journal::draw(&me, &mut save, &store, &lines, today, !seed, &jw)) // !seed: not the next win's roll
+                evs.extend(screens::journal::draw(&me, &mut save, &store, &lines, today, &jw))
             }
             Screen::Reunion => evs.extend(screens::reunion::draw(&me, &jw, &bee)),
             Screen::Create { editing } => {

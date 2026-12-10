@@ -1,9 +1,12 @@
 //! The daily question and the journal (PRODUCT.md section 4): one question a day about the real world,
 //! answered for one seed, kept as pages, and now and then brought back up. The words live in assets/bumbleina.txt.
 use crate::garden::{mix, Species};
+use crate::xp;
 use crate::Save;
 use serde::{Deserialize, Serialize};
 
+/// XP for answering the day's question (a level costs 75, a 25-minute focus pays 25).
+pub const DAILY_XP: u32 = 10;
 /// Bumbleina brings an old answer back up on about one day in this many.
 const RECALL_EVERY: u64 = 7;
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -95,16 +98,26 @@ impl Save {
     pub fn page(&self, day: u64) -> Option<&Page> {
         self.journal.iter().find(|p| p.day == day)
     }
-    /// Answers `day`'s question: keeps the page and pays exactly one seed, picked by `roll` as a win's is.
+    /// Answers `day`'s question: keeps the page and pays `DAILY_XP` and one fixed seed (`answer_seed`).
     /// None, and nothing paid, for a blank answer or a day already answered.
-    pub fn answer(&mut self, lines: &Lines, day: u64, text: &str, roll: u64) -> Option<Species> {
+    pub fn answer(&mut self, lines: &Lines, day: u64, text: &str) -> Option<Species> {
         let answer = text.trim();
         if answer.is_empty() || self.page(day).is_some() {
             return None;
         }
         self.journal.push(Page { day, question: lines.ask(day).to_string(), answer: answer.to_string() });
-        // XP (#12): grant the daily question's XP here through `xp::grant_xp` once its amount is set.
-        Some(self.garden.gift_seed(roll, self.progress.level()))
+        let seed = self.answer_seed();
+        self.garden.seeds.push(seed);
+        xp::grant_xp(self, DAILY_XP);
+        Some(seed)
+    }
+    /// The answer's gift, never rolled: of the species open at the player level, one missing from the herbarium,
+    /// then the one with fewest seeds held; ties go to catalogue order.
+    pub fn answer_seed(&self) -> Species {
+        let g = &self.garden;
+        let level = self.progress.level();
+        let key = |s: &Species| (g.herbarium.contains(s), g.seeds.iter().filter(|&h| h == s).count());
+        Species::ALL.into_iter().filter(|&s| xp::seed_open(s, level)).min_by_key(key).unwrap_or(Species::Kale)
     }
 }
 
@@ -156,19 +169,42 @@ mod tests {
         assert_eq!(l.ask(20_795), l.ask(20_795));
         assert_ne!(l.ask(20_795), l.ask(20_796));
         assert_eq!(l.ask(20_795), l.ask(20_795 + l.asks.len() as u64), "every question before any repeats");
-        assert_eq!(s.answer(&l, 20_795, "   ", 1), None, "a blank answer pays nothing");
-        let seed = s.answer(&l, 20_795, " the cat sat on my keyboard ", 1).unwrap();
+        assert_eq!(s.answer(&l, 20_795, "   "), None, "a blank answer pays nothing");
+        let seed = s.answer(&l, 20_795, " the cat sat on my keyboard ").unwrap();
         assert_eq!(s.garden.seeds, vec![seed]);
         assert!(crate::xp::seed_open(seed, s.progress.level()), "a seed open at the player level");
         assert_eq!(s.page(20_795), Some(&Page { day: 20_795, question: l.ask(20_795).into(), answer: "the cat sat on my keyboard".into() }));
-        assert_eq!(s.answer(&l, 20_795, "again", 2), None, "one answer a day");
-        assert!(s.answer(&l, 20_796, "soup night", 2).is_some());
+        assert_eq!(s.answer(&l, 20_795, "again"), None, "one answer a day");
+        assert!(s.answer(&l, 20_796, "soup night").is_some());
         assert_eq!((s.garden.seeds.len(), s.journal.len()), (2, 2));
         assert_eq!(s.bank.moves, 0, "only a seed, never moves");
-        // same roll, same seed: the pick is the win's weighted pick, not a second roll
-        assert_eq!(Save::new().answer(&l, 9, "x", 1), Some(seed));
+        // the same save state always gives the same seed
+        assert_eq!(Save::new().answer(&l, 9, "x"), Some(seed));
         let back = Save::from_json(&s.to_json()).unwrap();
         assert_eq!(back.journal, s.journal);
+    }
+
+    #[test]
+    fn an_answer_grants_daily_xp_once_a_day() {
+        let l = lines();
+        let mut s = Save::new();
+        s.answer(&l, 5, "rain");
+        assert_eq!(s.progress.xp, DAILY_XP);
+        s.answer(&l, 5, "rain again");
+        assert_eq!(s.progress.xp, DAILY_XP, "a second answer the same day pays nothing");
+        s.answer(&l, 6, "sun");
+        assert_eq!(s.progress.xp, 2 * DAILY_XP);
+    }
+
+    #[test]
+    fn the_seed_is_fixed_and_steers_to_unseen_species() {
+        let mut s = Save::new();
+        let first = s.answer_seed();
+        assert_eq!((0..5).map(|_| s.answer_seed()).collect::<Vec<_>>(), vec![first; 5], "no roll");
+        s.garden.herbarium.push(first);
+        let next = s.answer_seed();
+        assert_ne!(next, first, "a species already in the herbarium waits");
+        assert!(!s.garden.herbarium.contains(&next));
     }
 
     #[test]

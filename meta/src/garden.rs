@@ -170,8 +170,9 @@ fn most(cleared: [u32; 6]) -> usize {
 }
 
 impl Garden {
-    /// One seed from a species open at player `level` (missing ones weighted up), added to the seeds. Wins and answers pay it.
-    pub fn gift_seed(&mut self, roll: u64, level: u32) -> Species {
+    /// A win: one seed from a species open at player `level` (missing ones weighted up) and `WIN_MANA` split by `cleared`
+    /// (the level's cleared gems per colour; the rounding remainder goes to the most-cleared). Returns what it paid.
+    pub fn win(&mut self, cleared: [u32; 6], roll: u64, level: u32) -> (Species, [u32; 6]) {
         let pool: Vec<(Species, u64)> = Species::ALL
             .into_iter()
             .filter(|&s| crate::xp::seed_open(s, level))
@@ -180,13 +181,6 @@ impl Garden {
         let mut r = mix(roll) % pool.iter().map(|p| p.1).sum::<u64>();
         let seed = pool.iter().find(|p| r < p.1 || { r -= p.1; false }).map_or(Species::Kale, |p| p.0);
         self.seeds.push(seed);
-        seed
-    }
-
-    /// A win: one seed from a species open at player `level` (missing ones weighted up) and `WIN_MANA` split by `cleared`
-    /// (the level's cleared gems per colour; the rounding remainder goes to the most-cleared). Returns what it paid.
-    pub fn win(&mut self, cleared: [u32; 6], roll: u64, level: u32) -> (Species, [u32; 6]) {
-        let seed = self.gift_seed(roll, level);
         let total: u32 = cleared.iter().sum();
         let mut pay = [0; 6];
         if total > 0 {
