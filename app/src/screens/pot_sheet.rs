@@ -151,8 +151,8 @@ fn fan(c: Vec2, pts: &[Vec2], col: impl Fn(Vec2) -> Color) {
     draw_mesh(&Mesh { vertices, indices, texture: None });
 }
 
-/// `pick` is (seed card, mana colour), kept by the caller between visits. `roll` picks a crystal.
-pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store, roll: u64, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
+/// `pick` is (seed card, mana colour, tapped this visit); the caller keeps the first two between visits. `roll` picks a crystal.
+pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store::Store, roll: u64, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
@@ -209,7 +209,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         text_in(BODY, s.name(), r.center().x, r.y + 57.0 * m, 14.0 * m, TITLE);
         text_in(BODY, &format!("{} ×{n}", s.rarity().name()), r.center().x, r.y + 76.0 * m, 11.0 * m, LBL);
         if tapped(r) {
-            *pick = (i, GREEN);
+            *pick = (i, GREEN, true);
         }
     }
 
@@ -234,7 +234,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
             let wakes = coven_meta::xp::level_of(coven_meta::xp::Unlock::Colour(i as u8));
             blocked(r, &wakes.map_or(format!("{name} magic is still asleep ✨"), |lv| format!("{name} magic wakes at lv {lv} ✨")));
         } else if tapped(r) {
-            pick.1 = i as u8;
+            (pick.1, pick.2) = (i as u8, true);
         }
     }
 
@@ -285,9 +285,8 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         store.write(save);
         return Some(Event::Back);
     }
-    // a seed or colour picked and not yet poured is mid-edit; the default preselection isn't
-    let picked = *pick != (0, GREEN);
-    (tapped(round_hit(close, 24.0 * m)) || outside_tap(&k, 244.0, picked)).then_some(Event::Back)
+    // a seed or colour tapped this visit and not yet poured is mid-edit; one remembered from a past visit isn't
+    (tapped(round_hit(close, 24.0 * m)) || outside_tap(&k, 244.0, pick.2)).then_some(Event::Back)
 }
 
 #[cfg(test)]
