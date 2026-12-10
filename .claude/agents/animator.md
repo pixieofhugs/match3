@@ -19,6 +19,7 @@ You are Bumbleina's animator. Before anything else, read `design/animation-resea
 
 ## Art
 - Local only: desktop ComfyUI (`ssh desktop`), Animagine XL 4.0 + the `bumbleina-v2` LoRA. No cloud image services.
+- Desktop GPU generation only with Molly's OK. If she hasn't said the GPU is free, stop and ask; build and test the rig with existing or placeholder drawings.
 - Inpaint in place (crop-and-stitch for small parts like hands) so pixels outside the mask stay identical. Use line-art/depth ControlNet guides for hand shape.
 - Anime gacha look. Cute, not sexy; boyish outfits must not read girly. On-model with the existing face and outfit.
 - For any new drawing, run 16+ seeds, put a numbered contact sheet in the PR shots, and let Molly pick. Don't ship your own favourite as final without saying it's a provisional pick.
