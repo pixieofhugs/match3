@@ -173,6 +173,13 @@ pub(crate) fn mix(roll: u64) -> u64 {
     z ^ (z >> 31)
 }
 
+/// A weighted draw from `pool` (species, weight). None if the pool is empty or weighs nothing.
+pub(crate) fn pick(roll: u64, pool: &[(Species, u64)]) -> Option<Species> {
+    let total = pool.iter().map(|p| p.1).sum::<u64>();
+    let mut r = mix(roll) % total.max(1);
+    pool.iter().find(|p| r < p.1 || { r -= p.1; false }).map(|p| p.0)
+}
+
 fn most(cleared: [u32; 6]) -> usize {
     (0..6).rev().max_by_key(|&c| cleared[c]).unwrap_or(0)
 }
@@ -186,8 +193,7 @@ impl Garden {
             .filter(|&s| crate::xp::seed_open(s, level))
             .map(|s| (s, if self.herbarium.contains(&s) { 1 } else { NEW_WEIGHT }))
             .collect();
-        let mut r = mix(roll) % pool.iter().map(|p| p.1).sum::<u64>();
-        let seed = pool.iter().find(|p| r < p.1 || { r -= p.1; false }).map_or(Species::Kale, |p| p.0);
+        let seed = pick(roll, &pool).unwrap_or(Species::Kale);
         self.seeds.push(seed);
         let total: u32 = cleared.iter().sum();
         let mut pay = [0; 6];
