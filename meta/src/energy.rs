@@ -75,28 +75,23 @@ impl Save {
             return Fed::Ate;
         }
         g.energy -= FULL;
-        let seed = gift(self.rewards.next(), self.progress.level());
+        let seed = gift(self.rewards.next());
         self.garden.seeds.push(seed);
         Fed::Gift(seed)
     }
 }
 
-/// A starlit-or-better seed open at `level`; starlit is three times likelier than moonkissed. Before any is open
-/// (levels 1 and 2) it gifts from the rarest tier that is.
-fn gift(roll: u64, level: u32) -> Species {
-    let open: Vec<Species> = Species::ALL.into_iter().filter(|&s| crate::xp::seed_open(s, level)).collect();
-    let mut pool: Vec<(Species, u64)> = open
-        .iter()
-        .filter_map(|&s| match s.rarity() {
+/// A starlit-or-better seed at any level; starlit is three times likelier than moonkissed. It is plantable at once,
+/// because the seed list shows the seeds the player owns.
+fn gift(roll: u64) -> Species {
+    let pool: Vec<(Species, u64)> = Species::ALL
+        .into_iter()
+        .filter_map(|s| match s.rarity() {
             Rarity::Starlit => Some((s, 3)),
             Rarity::Moonkissed => Some((s, 1)),
             _ => None,
         })
         .collect();
-    if pool.is_empty() {
-        let best = if open.iter().any(|s| s.rarity() == Rarity::Dewy) { Rarity::Dewy } else { Rarity::Common };
-        pool = open.iter().filter(|s| s.rarity() == best).map(|&s| (s, 1)).collect();
-    }
     crate::garden::pick(roll, &pool).unwrap_or(Species::Kale)
 }
 
@@ -150,7 +145,7 @@ mod tests {
             assert_eq!(s.garden.energy, i * PER_FOOD);
         }
         let Fed::Gift(seed) = s.feed(Species::Kale) else { panic!("a full meter gifts") };
-        assert!(crate::xp::seed_open(seed, s.progress.level()), "{seed:?}");
+        assert!(rare(seed), "{seed:?}");
         assert_eq!((s.garden.energy, s.garden.seeds.clone(), s.garden.food.len()), (0, vec![seed], 2));
         assert_eq!(s.feed(Species::Kale), Fed::Ate);
         assert_eq!(s.garden.energy, PER_FOOD);
@@ -158,17 +153,20 @@ mod tests {
 
     #[test]
     fn every_gift_is_starlit_or_better_and_both_tiers_turn_up() {
-        let gifts: Vec<Species> = (0..400).map(|r| gift(r, 99)).collect();
+        let gifts: Vec<Species> = (0..400).map(|r| gift(r)).collect();
         assert!(gifts.iter().all(|&s| rare(s)));
         assert!(gifts.contains(&Species::Pumpkin) && gifts.contains(&Species::Glowcap));
         let starlit = gifts.iter().filter(|s| s.rarity() == Rarity::Starlit).count();
         assert!(starlit > 2 * (400 - starlit), "starlit {starlit} of 400");
-        // only seeds open at the player level: before pumpkin unlocks, the rarest open tier (dewy) stands in
-        for level in [1, 2, 3, 5] {
-            assert!((0..400).all(|r| crate::xp::seed_open(gift(r, level), level)), "level {level}");
+        // a level-1 save is gifted starlit or better too
+        let mut s = Save::new();
+        assert_eq!(s.progress.level(), 1);
+        for _ in 0..40 {
+            s.garden.food = vec![Species::Kale; 20];
+            s.garden.energy = FULL - PER_FOOD;
+            let Fed::Gift(seed) = s.feed(Species::Kale) else { panic!("a full meter gifts") };
+            assert!(rare(seed), "{seed:?}");
         }
-        assert!((0..400).all(|r| gift(r, 1).rarity() == Rarity::Dewy));
-        assert!((0..400).all(|r| gift(r, 3) == Species::Pumpkin));
     }
 
     #[test]

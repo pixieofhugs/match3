@@ -2122,7 +2122,7 @@ async fn main() {
                     let short: String = if p.answer.chars().count() > 40 { p.answer.chars().take(38).chain("...".chars()).collect() } else { p.answer.clone() };
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
-                let ask = save.page(today).is_none();
+                let ask = save.can_answer(today);
                 let ev = draw_main(idx + 1, save.progress.level(), save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));

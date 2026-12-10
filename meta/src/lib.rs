@@ -145,6 +145,10 @@ impl Save {
         if v.get("progress").is_none() && (g.mana[garden::PURPLE as usize] > 0 || g.pots.iter().any(|p| matches!(p, Some(garden::Bud::Crystal(_))))) {
             save.progress.xp = save.progress.xp.max(xp::xp_for(2));
         }
+        // saves from #145 on hold `wins` but no `reached`: seed it once, so the kingdom keeps its beads
+        if v.get("progress").is_some_and(|p| p.get("reached").is_none()) {
+            save.progress.reached = save.progress.wins.min(xp::KINGDOM_LEVELS);
+        }
         Ok(save)
     }
 }
