@@ -1,0 +1,48 @@
+//! `cargo run -p coven-meta --example month -- --days 30 --per-day 3 --away 10..17`
+//! Also: --preset 15|25|50  --level-moves N  --win-pct N  --levels-per-day N  --seed N
+use coven_meta::focus::PRESETS;
+use coven_meta::sim::{run, Earned, Scenario};
+
+fn main() {
+    let mut sc = Scenario::default();
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    for w in a.chunks(2) {
+        let v = w.get(1).unwrap_or_else(|| panic!("{} needs a value", w[0]));
+        let n = || v.parse::<u32>().unwrap_or_else(|_| panic!("{} wants a number", w[0]));
+        match w[0].as_str() {
+            "--days" => sc.days = n(),
+            "--per-day" => sc.per_day = n(),
+            "--level-moves" => sc.level_moves = n(),
+            "--win-pct" => sc.win_pct = n(),
+            "--levels-per-day" => sc.levels_per_day = n(),
+            "--seed" => sc.seed = n() as u64,
+            "--preset" => sc.preset = *PRESETS.iter().find(|p| p.focus_min == n()).expect("preset is 15, 25 or 50"),
+            "--away" => {
+                let (x, y) = v.split_once("..").expect("--away wants a..b");
+                sc.away = x.parse().unwrap()..y.parse().unwrap();
+            }
+            o => panic!("unknown option {o}"),
+        }
+    }
+    let r = run(&sc);
+    println!("{sc:?}\n");
+    println!("{:<6}{:>8}{:>8}{:>6}{:>7}{:>7}{:>7}{:>8}{:>7}{:>7}", "week", "minute", "roll", "day1", "first", "back", "refund", "spent", "bank", "away");
+    for (i, w) in r.days.chunks(7).enumerate() {
+        let mut e = Earned::default();
+        w.iter().for_each(|d| {
+            e.per_minute += d.earned.per_minute;
+            e.roll += d.earned.roll;
+            e.first_day += d.earned.first_day;
+            e.first_ever += d.earned.first_ever + d.earned.gift;
+            e.comeback += d.earned.comeback;
+            e.refunds += d.earned.refunds;
+        });
+        let spent: u32 = w.iter().map(|d| d.spent).sum();
+        let away = w.iter().filter(|d| d.away).count();
+        println!("{:<6}{:>8}{:>8}{:>6}{:>7}{:>7}{:>7}{:>8}{:>7}{:>7}", i + 1, e.per_minute, e.roll, e.first_day, e.first_ever, e.comeback, e.refunds, spent, w.last().unwrap().bank_end, away);
+    }
+    let t = r.totals;
+    println!("\n(first = starter gift + first-ever double; away = days not launched)");
+    println!("earned {} = minutes {} + rolls {} + first-of-day {} + first-ever {} + gift {} + return {} + refunds {}", t.total(), t.per_minute, t.roll, t.first_day, t.first_ever, t.gift, t.comeback, t.refunds);
+    println!("spent {}  final bank {}", r.spent, r.days.last().map_or(0, |d| d.bank_end));
+}
