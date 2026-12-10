@@ -97,6 +97,19 @@ pub fn note(k: &Mock, r: Rect, deg: f32, lines: &[(usize, &str, f32, Color, f32)
     }
 }
 
+/// Bumbleina's want (#14) in her words, from assets/bumbleina.txt.
+pub fn wish(me: &coven_meta::copy::Bumbleina, lines: &coven_meta::journal::Lines, save: &coven_meta::Save) -> String {
+    save.want.map(|w| me.fill(&lines.want(w))).unwrap_or_default()
+}
+
+/// The "a wish" card at mockup (14, `top`), `w` wide: the wish wrapped in script, growing down to fit.
+pub fn wish_note(k: &Mock, top: f32, w: f32, wish: &str) {
+    let lines = journal::wrap(SCRIPT, wish, 16.0 * k.m, (w - 22.0) * k.m);
+    let mut words = vec![(BODY, "a wish", 11.0, LBL, 22.0)];
+    words.extend(lines.iter().enumerate().map(|(i, l)| (SCRIPT, l.as_str(), 16.0, BLUSH, 44.0 + 20.0 * i as f32)));
+    note(k, k.r(14.0, top, w, 32.0 + 20.0 * lines.len() as f32), -3.0, &words);
+}
+
 /// Bumbleina's arched picture frame: a `.sv` with a round top and a lavender glow inside.
 fn arch(jw: &Jewels, r: Rect, m: f32) {
     sv(r, r.w / 2.0, m);
