@@ -1,5 +1,5 @@
 // 29: hard: storm clouds sealing frosted corners
-moves 28
+moves 20
 colors 5
 hard
 goal clouds

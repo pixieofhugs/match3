@@ -1,5 +1,5 @@
 // 23: mix around pillars · medium
-moves 24
+moves 35
 colors 5
 goal frost
 goal clouds

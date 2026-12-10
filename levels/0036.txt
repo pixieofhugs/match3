@@ -1,17 +1,18 @@
-// 36: hard: long drops through a frosted diamond
-moves 26
+// 36: hard: long drops through a frosted diamond, storm clouds at its sides
+moves 20
 colors 5
 hard
 goal seeds 4
+goal clouds
 goal frost
 goal orange 16
 grid
 ###.*.###
 ##.*.*.##
 #.......#
+3.......3
 .........
-.........
-.........
+3.......3
 #.......#
 ##.....##
 ###...###
