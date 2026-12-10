@@ -1,5 +1,5 @@
 // 43: intro: deep frost (2 layers) · easy
-moves 24
+moves 32
 colors 5
 goal frost
 goal green 12

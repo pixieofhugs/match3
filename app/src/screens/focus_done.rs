@@ -1,5 +1,4 @@
-//! "FocusDone": session totals, the bonuses and the sealed roll, and the buds that bloomed. The totals, bonuses
-//! and break are real; blooms (#10) are still a shell.
+//! "FocusDone": session totals, the bonuses and the sealed roll, and the buds that bloomed.
 use super::*;
 use coven_meta::focus::Phase;
 use coven_meta::Save;
@@ -17,14 +16,13 @@ pub fn local_offset(now: u64) -> i32 {
     0
 }
 
-/// Pays the session's one-time bonuses once it's past its focus; true when the save changed.
+/// Pays the session's one-time bonuses, blooms the buds and grants its XP once it's past its focus; true when the save changed.
 pub fn settle(save: &mut Save, now: u64) -> bool {
-    let Save { bank, focus, rewards, .. } = save;
-    focus.as_mut().is_some_and(|s| rewards.settle(s, now, local_offset(now), bank))
+    save.settle(now, local_offset(now))
 }
 
 pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
-    let Save { bank, focus, rewards, .. } = save;
+    let Save { bank, focus, rewards, garden, .. } = save;
     let session = focus.as_ref();
     let b = session.and_then(|s| s.bonus.clone()).unwrap_or_default();
     let k = Mock::new();
@@ -88,14 +86,23 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
     text_a(BODY, "move bank", left, y(ry + 58.0), 16.0 * m, SV, 0.0);
     text_a(DECO, &bank.moves.to_string(), right, y(ry + 59.0), 20.0 * m, CREAM, 1.0);
 
-    // buds: none bloom until #10
+    text_in(BODY, &super::stop_nudge::figures(&save.today), cx, y(104.0), 11.0 * m, LBL);
+
+    // the buds this session bloomed: the ones the Bloom screen hasn't revealed yet
+    let new = garden.blooms.iter().filter(|b| !b.seen).count();
     let buds = k.r(16.0, 310.0 + grow_by, 358.0, 80.0);
     sv(buds, 18.0 * m, m);
     outline(&rrect_points(buds, 18.0 * m), 2.0 * m, CREAM);
-    teacup(jw, k.p(60.0, 372.0 + grow_by), 0.75 * m, None);
-    teacup(jw, k.p(112.0, 372.0 + grow_by), 0.75 * m, None);
-    text_a(BODY, "no buds this time", k.p(148.0, 0.0).x, y(342.0 + grow_by), 16.0 * m, SV, 0.0);
-    text_a(BODY, "pour mana in a pot to grow one", k.p(148.0, 0.0).x, y(361.0 + grow_by), 12.0 * m, LBL, 0.0);
+    let tea = jewel::GEMS[3];
+    teacup(jw, k.p(60.0, 372.0 + grow_by), 0.75 * m, (new > 0).then_some(tea));
+    teacup(jw, k.p(112.0, 372.0 + grow_by), 0.75 * m, (new > 1).then_some(tea));
+    let (head, sub) = match new {
+        0 => ("no buds this time".to_string(), "pour mana in a pot to grow one"),
+        1 => ("1 bud bloomed!".to_string(), "come and see what grew"),
+        n => (format!("{n} buds bloomed!"), "come and see what grew"),
+    };
+    text_a(BODY, &head, k.p(148.0, 0.0).x, y(342.0 + grow_by), 16.0 * m, SV, 0.0);
+    text_a(BODY, sub, k.p(148.0, 0.0).x, y(361.0 + grow_by), 12.0 * m, LBL, 0.0);
     let see = k.r(298.0, 328.0 + grow_by, 60.0, 44.0);
     pill_button(see, "See", false, m * 0.9, now);
     if tapped(see) {
@@ -116,6 +123,9 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
         if tapped(r) {
             ev = Some(e);
         }
+    }
+    if let (Some(Event::OpenFocus), Some(s)) = (ev, focus.as_mut()) {
+        s.stop(at); // ends the break, which cancels its bell (#106)
     }
     ev
 }

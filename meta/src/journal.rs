@@ -4,15 +4,12 @@ use crate::garden::{mix, Species};
 use crate::Save;
 use serde::{Deserialize, Serialize};
 
-const DAY: u64 = 86_400;
 /// Bumbleina brings an old answer back up on about one day in this many.
 const RECALL_EVERY: u64 = 7;
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/// The day (6am to 6am, local) that `now` falls in, as bonus.rs counts it. `local_offset` is the UTC offset in seconds.
-pub fn day(now: u64, local_offset: i32) -> u64 {
-    (now as i64 + local_offset as i64 - 6 * 3600).max(0) as u64 / DAY
-}
+/// The question's day: the same 6am-to-6am local day as the bonus and play time.
+pub use crate::today::day;
 
 /// Bumbleina's lines, as templates for `copy::Bumbleina::fill`.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
@@ -106,8 +103,8 @@ impl Save {
             return None;
         }
         self.journal.push(Page { day, question: lines.ask(day).to_string(), answer: answer.to_string() });
-        // XP (#12): grant the daily question's XP here once meta has an XP grant.
-        Some(self.garden.gift_seed(roll))
+        // XP (#12): grant the daily question's XP here through `xp::grant_xp` once its amount is set.
+        Some(self.garden.gift_seed(roll, self.progress.level()))
     }
 }
 
@@ -144,7 +141,7 @@ mod tests {
 
     #[test]
     fn the_day_starts_at_6am_local() {
-        let t = 20_795 * DAY; // midnight UTC, Dec 8 2026
+        let t = 20_795 * 86_400; // midnight UTC, Dec 8 2026
         assert_eq!(day(t + 6 * 3600 - 1, 0), 20_794);
         assert_eq!(day(t + 6 * 3600, 0), 20_795);
         // 8am UTC is midnight in UTC-8, so still the day before there
@@ -162,7 +159,7 @@ mod tests {
         assert_eq!(s.answer(&l, 20_795, "   ", 1), None, "a blank answer pays nothing");
         let seed = s.answer(&l, 20_795, " the cat sat on my keyboard ", 1).unwrap();
         assert_eq!(s.garden.seeds, vec![seed]);
-        assert!(seed.info().1.unlocked());
+        assert!(crate::xp::seed_open(seed, s.progress.level()), "a seed open at the player level");
         assert_eq!(s.page(20_795), Some(&Page { day: 20_795, question: l.ask(20_795).into(), answer: "the cat sat on my keyboard".into() }));
         assert_eq!(s.answer(&l, 20_795, "again", 2), None, "one answer a day");
         assert!(s.answer(&l, 20_796, "soup night", 2).is_some());

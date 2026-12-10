@@ -1,7 +1,9 @@
 //! Headless month simulation: drives `Save` through its public API to see what the economy pays and costs.
 //! Pure: time is passed in and every seed is fixed. Levels are not modelled (that is `core`); a level is just
 //! `level_moves` drawn from the bank, and a win refunds the leftover quarter (PRODUCT.md section 5).
+//! A win's seed is planted and poured at once; a bloom is harvested at once (a stand-in until #11).
 use crate::focus::{Preset, DEFAULT_PRESET};
+use crate::garden::{Bud, GREEN};
 use crate::{copy::Bumbleina, Save};
 use std::ops::Range;
 
@@ -67,12 +69,32 @@ pub struct Day {
     pub bank_end: u32,
     pub levels: u32,
     pub wins: u32,
+    /// XP and player level at the end of the day, and what the day's level-ups unlocked.
+    pub xp: u32,
+    pub level: u32,
+    pub unlocked: Vec<crate::xp::Unlock>,
+    /// Plant blooms, and how many of them shimmered (#10).
+    pub blooms: u32,
+    pub shimmers: u32,
 }
 
 pub struct Report {
     pub days: Vec<Day>,
     pub totals: Earned,
     pub spent: u32,
+}
+
+/// What a sim level clears: green most, so wins pay enough green mana to pour each seed they pay.
+const MOST_GREEN: [u32; 6] = [1, 1, 1, 3, 1, 1];
+
+/// Counts the plant blooms and empties their pots.
+fn harvest(save: &mut Save, day: &mut Day) {
+    for b in std::mem::take(&mut save.garden.blooms) {
+        if let Some(Bud::Plant(_)) = save.garden.pots[b.pot].take() {
+            day.blooms += 1;
+            day.shimmers += b.shimmer as u32;
+        }
+    }
 }
 
 pub fn run(sc: &Scenario) -> Report {
@@ -83,7 +105,8 @@ pub fn run(sc: &Scenario) -> Report {
     for d in 0..sc.days {
         let day0 = T0 + d as u64 * DAY;
         let away = sc.away.contains(&d);
-        let mut day = Day { day: d, away, bank_start: save.bank.moves, earned: Earned::default(), spent: 0, bank_end: 0, levels: 0, wins: 0 };
+        let mut day = Day { day: d, away, bank_start: save.bank.moves, earned: Earned::default(), spent: 0, bank_end: 0, levels: 0, wins: 0, xp: 0, level: 0, unlocked: vec![], blooms: 0, shimmers: 0 };
+        let before = save.progress.level();
         if !away {
             save.rewards.touch(day0 + 9 * 3600);
             if d == 0 {
@@ -95,17 +118,17 @@ pub fn run(sc: &Scenario) -> Report {
                 let start = day0 + 9 * 3600 + k as u64 * step;
                 save.begin(start, sc.preset);
                 let end = start + step;
-                let mut s = save.focus.take().unwrap();
-                day.earned.per_minute += s.recalc(end, &mut save.bank, &[]);
-                save.rewards.settle(&mut s, end, 0, &mut save.bank);
-                if let Some(r) = save.rewards.reveal(&mut s, &mut save.bank) {
+                day.earned.per_minute += save.focus.as_mut().unwrap().recalc(end, &mut save.bank, &[]);
+                save.settle(end, 0); // bonuses, blooms and XP
+                harvest(&mut save, &mut day);
+                let s = save.focus.as_mut().unwrap();
+                if let Some(r) = save.rewards.reveal(s, &mut save.bank) {
                     day.earned.roll += r;
                 }
                 let b = s.bonus.clone().unwrap_or_default();
                 day.earned.first_day += b.first_day;
                 day.earned.first_ever += b.first_ever;
                 day.earned.comeback += b.comeback;
-                save.focus = Some(s);
             }
             for _ in 0..sc.levels_per_day {
                 if save.bank.is_empty() {
@@ -124,10 +147,15 @@ pub fn run(sc: &Scenario) -> Report {
                     save.bank.credit(back);
                     day.earned.refunds += back;
                     day.wins += 1;
+                    save.progress.wins += 1;
+                    let (seed, _) = save.garden.win(MOST_GREEN, play, save.progress.level());
+                    save.garden.pour(Some(seed), GREEN, 0, save.progress.level());
                 }
             }
         }
         day.bank_end = save.bank.moves;
+        (day.xp, day.level) = (save.progress.xp, save.progress.level());
+        day.unlocked = crate::xp::unlocked(day.level)[crate::xp::unlocked(before).len()..].to_vec();
         totals.add(&day.earned);
         spent_all += day.spent;
         days.push(day);
@@ -159,6 +187,34 @@ mod tests {
             assert_eq!(r.days.iter().filter(|d| d.earned.first_day > 0).count(), 23, "one per played day");
             assert_eq!(r.totals.total() - r.spent, r.days.last().unwrap().bank_end);
         }
+    }
+
+    #[test]
+    fn xp_comes_from_focused_minutes_and_unlocks_in_order() {
+        let r = run(&Scenario::default());
+        let last = r.days.last().unwrap();
+        assert_eq!(last.xp, r.totals.per_minute, "1 XP per paid minute");
+        let got: Vec<_> = r.days.iter().flat_map(|d| d.unlocked.clone()).collect();
+        assert_eq!(got, crate::xp::unlocked(last.level));
+        assert!(last.level >= 5, "a month of 3 pomodoros a day reaches level 5, got {}", last.level);
+    }
+
+    #[test]
+    fn blooms_happen_and_a_shimmer_appears_within_the_expected_range() {
+        let (mut blooms, mut shimmers) = (0, 0);
+        for seed in 1..=100 {
+            let r = run(&Scenario { seed, ..Default::default() });
+            let b: u32 = r.days.iter().map(|d| d.blooms).sum();
+            let s: u32 = r.days.iter().map(|d| d.shimmers).sum();
+            assert!(b >= 41, "seed {seed}: {b} blooms");
+            // the hidden pity means 41 blooms always hold a shimmer
+            assert!(s >= 1, "seed {seed}: no shimmer in {b} blooms");
+            assert!(r.days.iter().filter(|d| d.away).all(|d| d.blooms == 0), "nothing blooms while away");
+            (blooms, shimmers) = (blooms + b, shimmers + s);
+        }
+        // 1 in 30 with a pity at 40 is about 1 in 22.5
+        let rate = shimmers as f64 / blooms as f64;
+        assert!((0.035..0.056).contains(&rate), "{rate}");
     }
 
     #[test]

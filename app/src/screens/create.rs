@@ -158,10 +158,11 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
                 draw_line(end + 2.0 * m, base - size * 0.8 * m, end + 2.0 * m, base + 3.0 * m, 1.5 * m, WHITE);
             }
         }
-        if tapped(r) {
+        let hit = tapped(r);
+        if hit {
             type_in(Some(i));
         }
-        tapped(r)
+        hit
     };
 
     text_a(BODY, &me.cleaned().fill("{their} name"), x(16.0), y(282.0), 13.0 * m, LBL, 0.0);

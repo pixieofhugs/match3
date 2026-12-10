@@ -5,6 +5,7 @@ use crate::*;
 
 pub mod apps;
 pub mod bloom;
+pub mod break_over;
 pub mod create;
 pub mod feed;
 pub mod focus_done;
@@ -15,6 +16,7 @@ pub mod journal;
 pub mod pot_sheet;
 pub mod reunion;
 pub mod starter_gift;
+pub mod stop_nudge;
 
 const TITLE: Color = hex(0xf4f1ff);
 const CREAM: Color = hex(0xfff6c8);

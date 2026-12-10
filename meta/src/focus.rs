@@ -4,6 +4,16 @@
 use crate::MoveBank;
 use serde::{Deserialize, Serialize};
 
+/// The focus running out by itself between two frames: it was focusing and now isn't, and the player didn't stop it (#70).
+pub fn ran_out(prev: Option<Phase>, now: Phase, ended: bool) -> bool {
+    prev == Some(Phase::Focusing) && now != Phase::Focusing && !ended
+}
+
+/// A frame gap long enough that the app was backgrounded, not just slow (#105).
+pub fn backgrounded(last: u64, now: u64) -> bool {
+    now.saturating_sub(last) > 2
+}
+
 /// Focus/break lengths in minutes. "Own" is just a `Preset` the player typed in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Preset {
@@ -36,12 +46,18 @@ pub struct Session {
     pub ended: Option<u64>,
     /// Minutes already credited to the bank, so a recalc pays only the difference.
     pub paid_min: u32,
-    /// Focused minutes a distraction app had most of (`wander`); judged once, like `paid_min`, and never paid.
+    /// Focused minutes a distraction app (`wander`) or another game screen (`away`) had most of; judged once, like `paid_min`, and never paid.
     #[serde(default)]
     pub wandered_min: u32,
     /// The bonuses this session earned, set once when it finishes (see `bonus`).
     #[serde(default)]
     pub bonus: Option<crate::bonus::Bonus>,
+    /// Closed spans, (from, to), with the game in front on a screen other than the circle (#105); judged like `wander`.
+    #[serde(default)]
+    pub away: Vec<(u64, u64)>,
+    /// Start of the away span in progress. Not saved: a relaunch never picks one back up.
+    #[serde(skip)]
+    pub away_since: Option<u64>,
 }
 
 impl Session {
@@ -56,6 +72,8 @@ impl Session {
             paid_min: 0,
             wandered_min: 0,
             bonus: None,
+            away: vec![],
+            away_since: None,
         }
     }
 
@@ -103,6 +121,9 @@ impl Session {
     /// at launch and on resume. `blocked` is when a distraction app was in front, in ms (`wander::blocked`);
     /// a minute is wandered when one was in front for more than 30 of its 60 seconds. Returns what it paid.
     pub fn recalc(&mut self, now: u64, bank: &mut MoveBank, blocked: &[(u64, u64)]) -> u32 {
+        let open = self.away_since.map(|a| (a, now));
+        let mut blocked = blocked.to_vec();
+        blocked.extend(self.away.iter().chain(&open).map(|&(a, b)| (a * 1000, b * 1000)));
         let mut due = 0;
         for _ in 0..self.unjudged(now) {
             let min = (self.paid_min + self.wandered_min) as u64;
@@ -120,6 +141,39 @@ impl Session {
         }
         bank.credit(due);
         due
+    }
+
+    /// Call every frame (#105): `away` is the game in front on any screen but the circle. While focusing, those
+    /// spans wander; time in the background never does, so it pays.
+    pub fn look(&mut self, now: u64, away: bool) {
+        match (away && self.phase(now) == Phase::Focusing, self.away_since) {
+            (true, None) => self.away_since = Some(now),
+            (false, Some(a)) => {
+                self.away.push((a, now));
+                self.away_since = None;
+            }
+            _ => {}
+        }
+    }
+
+    /// Closes the open away span at `at`, the last frame before the app was backgrounded (#105).
+    pub fn close_away(&mut self, at: u64) {
+        if let Some(a) = self.away_since.take() {
+            self.away.push((a, at.max(a)));
+        }
+    }
+
+    /// When the phone's two bells should ring (#106): (focus end, break end). A pause, stop or finish cancels them.
+    pub fn bells(&self, now: u64) -> (Option<u64>, Option<u64>) {
+        let at = |secs: u64| (!self.is_paused() && self.ended.is_none() && self.active_secs(now) < secs).then(|| now + secs - self.active_secs(now));
+        (at(self.focus_secs), at(self.focus_secs + self.break_secs))
+    }
+
+    /// The break ran out on its own (not stopped) within the last hour: time for the BreakOver card (#106).
+    /// The hour keeps tomorrow's launch from asking about yesterday's break.
+    pub fn break_over(&self, now: u64) -> bool {
+        let end = self.focus_secs + self.break_secs;
+        self.ended.is_none() && (end..end + 3600).contains(&self.active_secs(now))
     }
 
     /// The wall-clock second of `active` seconds of unpaused time.
@@ -158,6 +212,28 @@ mod tests {
 
     const T0: u64 = 1_000_000;
     const P: Preset = DEFAULT_PRESET;
+
+    #[test]
+    fn ran_out_is_the_focusing_edge_the_player_did_not_make() {
+        use Phase::*;
+        assert!(ran_out(Some(Focusing), Done, false)); // skipped OnBreak entirely
+        assert!(ran_out(Some(Focusing), OnBreak, false));
+        assert!(!ran_out(Some(Focusing), Done, true)); // End early
+        assert!(!ran_out(Some(OnBreak), Done, false));
+        assert!(!ran_out(None, Done, false));
+    }
+
+    #[test]
+    fn a_long_frame_gap_closes_the_away_span_at_the_last_frame() {
+        assert!(!backgrounded(100, 102));
+        assert!(backgrounded(100, 103));
+        let mut s = Session::start(T0, P);
+        s.look(T0 + 10, true);
+        s.close_away(T0 + 12);
+        assert_eq!((s.away.clone(), s.away_since), (vec![(T0 + 10, T0 + 12)], None));
+        s.close_away(T0 + 99); // none open: nothing to close
+        assert_eq!(s.away.len(), 1);
+    }
 
     fn bank() -> MoveBank {
         MoveBank { moves: 0 }
@@ -316,6 +392,59 @@ mod tests {
         assert_eq!(s.recalc(T0 + 630, &mut b, &[((T0 + 60) * 1000, (T0 + 590) * 1000)]), 1);
         assert_eq!(s.recalc(T0 + 690, &mut b, &[((T0 + 600) * 1000, (T0 + 700) * 1000)]), 0);
         assert_eq!(s.wandered_min, 1);
+    }
+
+    #[test]
+    fn only_the_circle_pays_while_the_game_is_in_front() {
+        let mut save = Save::new();
+        let mut s = Session::start(T0, P);
+        s.look(T0, true); // 10 minutes on the Herbarium
+        assert_eq!(s.recalc(T0 + 600, &mut save.bank, &[]), 0);
+        s.look(T0 + 600, false); // back to the circle
+        assert_eq!(s.recalc(T0 + 720, &mut save.bank, &[]), 2);
+        assert_eq!((s.paid_min, s.wandered_min, s.away.clone()), (2, 10, vec![(T0, T0 + 600)]));
+        // kill and relaunch: the span is kept, so a recalc of the same minutes changes nothing
+        save.focus = Some(s);
+        let mut back = Save::from_json(&save.to_json()).unwrap();
+        let s = back.focus.as_mut().unwrap();
+        assert_eq!(s.away, vec![(T0, T0 + 600)]);
+        assert_eq!(s.recalc(T0 + 720, &mut back.bank, &[]), 0);
+    }
+
+    #[test]
+    fn the_background_pays() {
+        let (mut s, mut b) = (Session::start(T0, P), bank());
+        s.look(T0, true);
+        s.look(T0 + 60, false); // a minute on Main, then the app goes to the background for 9
+        assert_eq!(s.recalc(T0 + 600, &mut b, &[]), 9);
+        assert_eq!(s.wandered_min, 1);
+        // away only counts while focusing
+        s.look(T0 + 26 * 60, true);
+        assert_eq!(s.away_since, None);
+    }
+
+    #[test]
+    fn bells_ring_at_the_focus_end_and_the_break_end() {
+        let mut s = Session::start(T0, P);
+        assert_eq!(s.bells(T0 + 60), (Some(T0 + 25 * 60), Some(T0 + 30 * 60)));
+        assert_eq!(s.bells(T0 + 26 * 60), (None, Some(T0 + 30 * 60)));
+        assert_eq!(s.bells(T0 + 30 * 60), (None, None));
+        s.pause(T0 + 60);
+        assert_eq!(s.bells(T0 + 120), (None, None));
+        s.resume(T0 + 120); // a minute paused moves both bells a minute later
+        assert_eq!(s.bells(T0 + 120), (Some(T0 + 26 * 60), Some(T0 + 31 * 60)));
+        s.stop(T0 + 26 * 60 + 30); // stop (or Focus again on the break) cancels the break bell
+        assert_eq!(s.bells(T0 + 26 * 60 + 30), (None, None));
+    }
+
+    #[test]
+    fn the_break_is_over_only_when_it_ran_out() {
+        let mut s = Session::start(T0, P);
+        assert!(!s.break_over(T0 + 29 * 60));
+        assert!(s.break_over(T0 + 30 * 60));
+        assert!(!s.break_over(T0 + 90 * 60)); // an hour later it's not asked any more
+        s.stop(T0 + 31 * 60);
+        assert!(!s.break_over(T0 + 31 * 60));
     }
 
     #[test]

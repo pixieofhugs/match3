@@ -1,5 +1,5 @@
 // 44: practice: deep frost at the bottom · medium
-moves 25
+moves 28
 colors 5
 goal frost
 goal red 14

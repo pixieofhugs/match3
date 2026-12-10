@@ -1,4 +1,5 @@
 //! Board rules: pure, deterministic (same level + seed + moves = same game), no rendering.
+mod blockers;
 mod level;
 pub use level::{parse, Level, COLOR_NAMES};
 
@@ -9,6 +10,8 @@ pub enum Cell {
     Gem(u8),
     /// A power piece. Row/Col/Bomb keep their colour and still match; Star has no colour.
     Special(u8, Power),
+    /// A gloom cloud with 1-3 layers: fixed, never matches (core/src/blockers.rs).
+    Cloud(u8),
 }
 
 /// Power pieces, after the genre standard (Candy Crush and successors):
@@ -33,6 +36,10 @@ impl Cell {
     }
     pub fn is_piece(self) -> bool {
         matches!(self, Cell::Gem(_) | Cell::Special(..))
+    }
+    /// Never moves or gets dealt into; gravity passes it.
+    pub fn is_fixed(self) -> bool {
+        matches!(self, Cell::Hole | Cell::Cloud(_))
     }
 }
 
@@ -61,10 +68,8 @@ impl Rng {
 
 /// One cascade wave, for the renderer to animate: pop `cleared` (power pieces in `fired` go off),
 /// place `created` power pieces, slide `falls` (from, to), drop in `spawned`.
+/// `clouds` and `frost` are the blocker hits: (cell, layers left), 0 = gone.
 /// `after` is the board once the wave settles.
-/// Power pieces going off, and where.
-type Fired = Vec<(usize, Power)>;
-
 #[derive(Debug, Default)]
 pub struct Step {
     pub cleared: Vec<usize>,
@@ -73,7 +78,12 @@ pub struct Step {
     pub falls: Vec<(usize, usize)>,
     pub spawned: Vec<usize>,
     pub after: Vec<Cell>,
+    pub clouds: Vec<(usize, u8)>,
+    pub frost: Vec<(usize, u8)>,
 }
+
+/// Power pieces going off, and where.
+type Fired = Vec<(usize, Power)>;
 
 #[derive(Clone)]
 pub struct Game {
@@ -83,6 +93,10 @@ pub struct Game {
     pub moves_left: u32,
     /// (color, still to collect)
     pub goals: Vec<(u8, u32)>,
+    /// Frost layers per cell.
+    pub frost: Vec<u8>,
+    /// The level's blocker goals that core plays (`blockers::PLAYED`).
+    blocker_goals: Vec<&'static str>,
     /// Gems of each colour cleared so far this level (what the garden pays mana by).
     pub cleared: [u32; 6],
     colors: u8,
@@ -100,13 +114,16 @@ impl Game {
             cleared: [0; 6],
             colors: level.colors,
             rng: Rng::new(seed),
+            frost: Vec::new(),
+            blocker_goals: Vec::new(),
         };
+        g.place_blockers(level);
         g.deal();
         g
     }
 
     pub fn won(&self) -> bool {
-        self.goals.iter().all(|&(_, n)| n == 0)
+        self.goals.iter().all(|&(_, n)| n == 0) && self.blockers_left() == 0
     }
 
     /// Won, out of moves, or a layout that can't produce any legal move (counts as a loss).
@@ -118,7 +135,7 @@ impl Game {
     fn deal(&mut self) {
         for _ in 0..100 {
             for i in 0..self.cells.len() {
-                if self.cells[i] == Cell::Hole {
+                if self.cells[i].is_fixed() {
                     continue;
                 }
                 let (x, y) = (i % self.w, i / self.w);
@@ -215,8 +232,9 @@ impl Game {
         v
     }
 
+    /// Cells a blast reaches: pieces and clouds.
     fn pieces(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.cells.len()).filter(|&i| self.cells[i].is_piece())
+        (0..self.cells.len()).filter(|&i| self.cells[i].is_piece() || matches!(self.cells[i], Cell::Cloud(_)))
     }
 
     /// Cells a power piece clears when it goes off at `i`.
@@ -245,12 +263,18 @@ impl Game {
     }
 
     /// Clear `seed` (power pieces hit along the way go off too), place `created`, then fall.
-    fn wave(&mut self, seed: Vec<usize>, created: Vec<(usize, Cell)>) -> Step {
+    /// `matched`: `seed` is ordinary matches (they hit adjacent clouds), not a blast.
+    fn wave(&mut self, seed: Vec<usize>, created: Vec<(usize, Cell)>, matched: bool) -> Step {
+        let matched = if matched { seed.clone() } else { Vec::new() };
+        let mut blasted = Vec::new();
         let mut hit = vec![false; self.cells.len()];
         let mut cleared = Vec::new();
         let mut fired = Vec::new();
         let mut todo = seed;
         while let Some(i) = todo.pop() {
+            if matches!(self.cells[i], Cell::Cloud(_)) {
+                blasted.push(i);
+            }
             if hit[i] || !self.cells[i].is_piece() {
                 continue;
             }
@@ -262,6 +286,7 @@ impl Game {
             }
         }
         cleared.sort();
+        let (clouds, frost) = self.hit_blockers(&matched, blasted, &cleared);
         for &i in &cleared {
             if let Some(c) = self.cells[i].color() {
                 self.cleared[c as usize] += 1;
@@ -273,7 +298,7 @@ impl Game {
             self.cells[i] = c;
         }
         let (falls, spawned) = self.gravity();
-        Step { cleared, fired, created, falls, spawned, after: self.cells.clone() }
+        Step { cleared, fired, created, falls, spawned, after: self.cells.clone(), clouds, frost }
     }
 
     /// The next wave from ordinary matches, if any. Power pieces land on a `prefer` cell
@@ -291,7 +316,7 @@ impl Game {
             }
         }
         let seed = groups.into_iter().flat_map(|g| g.cells).collect();
-        Some(self.wave(seed, created))
+        Some(self.wave(seed, created, true))
     }
 
     /// If swapping these two pieces (already swapped, `b` = where the mover landed) sets off
@@ -394,7 +419,7 @@ impl Game {
         let mut steps = Vec::new();
         match seed {
             Some((seed, shown)) => {
-                let mut step = self.wave(seed, Vec::new());
+                let mut step = self.wave(seed, Vec::new(), false);
                 step.fired.splice(0..0, shown); // disarmed combo pieces still show their effect
                 steps.push(step);
             }
@@ -405,17 +430,17 @@ impl Game {
         }
         if !self.won() && self.moves_left > 0 && self.legal_moves().is_empty() {
             // shortcut: dead board re-deals instantly with no animation step; add a shuffle Step when the renderer wants one.
-            self.cells.iter_mut().filter(|c| **c != Cell::Hole).for_each(|c| *c = Cell::Empty);
+            self.cells.iter_mut().filter(|c| !c.is_fixed()).for_each(|c| *c = Cell::Empty);
             self.deal();
         }
         Some(steps)
     }
 
-    /// Gems drop straight down, passing through holes; new gems fill from the top.
+    /// Gems drop straight down, passing through holes and clouds; new gems fill from the top.
     fn gravity(&mut self) -> (Vec<(usize, usize)>, Vec<usize>) {
         let (mut falls, mut spawned) = (Vec::new(), Vec::new());
         for x in 0..self.w {
-            let slots: Vec<usize> = (0..self.h).rev().map(|y| y * self.w + x).filter(|&i| self.cells[i] != Cell::Hole).collect();
+            let slots: Vec<usize> = (0..self.h).rev().map(|y| y * self.w + x).filter(|&i| !self.cells[i].is_fixed()).collect();
             let gems: Vec<usize> = slots.iter().copied().filter(|&i| self.cells[i].is_piece()).collect();
             for (k, &from) in gems.iter().enumerate() {
                 let to = slots[k];
@@ -452,7 +477,7 @@ pub fn win_rate(level: &Level, runs: u64) -> f64 {
         .filter(|&seed| {
             let mut g = Game::new(level, seed);
             while !g.over() {
-                let left = |g: &Game| g.goals.iter().map(|x| x.1).sum::<u32>();
+                let left = |g: &Game| g.goals.iter().map(|x| x.1).sum::<u32>() + g.blockers_left();
                 let best = g.legal_moves().into_iter().max_by_key(|&(a, b)| {
                     let mut t = g.clone();
                     t.swap(a, b);
@@ -484,8 +509,8 @@ mod tests {
             assert_eq!(*name, format!("{:04}.txt", k + 1), "the app stops loading at the first missing number");
             let l = lvl(name);
             assert_eq!(parse(&l.to_text()).unwrap(), l, "{name}");
-            // shortcut: blockers aren't played yet, so every level keeps a colour goal to stay winnable today; drop once core plays blockers.
-            assert!(!l.goals.is_empty(), "{name} needs a colour goal");
+            // shortcut: unbuilt blockers aren't played yet, so a level with their goals keeps a colour goal to stay winnable; drop as each is built.
+            assert!(!l.goals.is_empty() || l.blocker_goals.iter().all(|g| blockers::PLAYED.contains(&g.0)), "{name} needs a colour goal");
         }
     }
 

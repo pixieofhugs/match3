@@ -3,6 +3,7 @@
 use super::*;
 use crate::plants::{Plants, Stage};
 use coven_meta::garden::{Bud, Category, Species, GREEN, POUR, PURPLE};
+use coven_meta::xp::colour_open;
 use coven_meta::Save;
 
 /// Each rarity's gem (common, dewy, starlit, moonkissed); common seeds wear plain silver.
@@ -11,6 +12,11 @@ pub const RARITY_GEM: [u8; 4] = [3, 3, 2, 5];
 /// Draws a bud with its soil (or rock) bottom centre at `base`; `h` is how tall its bloom would be.
 /// `art` is the plants, the mushrooms and the crystals. Species without art yet draw nothing.
 pub fn draw_bud(art: [&Plants; 3], bud: Bud, base: Vec2, h: f32) {
+    draw_stage(art, bud, Stage::Bud, base, h);
+}
+
+/// `draw_bud` at any stage.
+pub fn draw_stage(art: [&Plants; 3], bud: Bud, stage: Stage, base: Vec2, h: f32) {
     let (set, i) = match bud {
         Bud::Plant(s) => match s.info().1 {
             Category::Veggies | Category::Fruits => (art[0], s as usize),
@@ -19,7 +25,7 @@ pub fn draw_bud(art: [&Plants; 3], bud: Bud, base: Vec2, h: f32) {
         },
         Bud::Crystal(c) => (art[2], c as usize),
     };
-    set.draw(i, Stage::Bud, base, h);
+    set.draw(i, stage, base, h);
 }
 
 /// `pick` is (seed card, mana colour), kept by the caller between visits. `roll` picks a crystal.
@@ -81,11 +87,15 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         }
     }
 
-    // ii: the mana, every colour with its count; only mint and violet have a job
+    // ii: the mana, every colour with its count; mint has a job, violet from its unlock level (xp::UNLOCKS)
+    let level = save.progress.level();
+    if !colour_open(pick.1, level) {
+        pick.1 = GREEN;
+    }
     text_a(BODY, "ii · the mana chooses what grows", x(20.0), y(477.0), 13.0 * m, LBL, 0.0);
     for (i, name) in GEM_NAMES.iter().enumerate() {
         let c = vec2(x(47.5 + i as f32 * 59.0), y(513.0));
-        let job = i as u8 == GREEN || i as u8 == PURPLE;
+        let job = colour_open(i as u8, level);
         if job && pick.1 == i as u8 {
             let r = Rect::new(c.x - 27.0 * m, c.y - 22.0 * m, 54.0 * m, 44.0 * m);
             rrect_fill(r, 10.0 * m, |_| fade(SV, 0.12));
@@ -132,7 +142,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     pill_button(plant, "Plant & Pour", true, m, now);
     if !ready {
         dim(plant, m);
-    } else if tapped(plant) && save.garden.pour(seed, pick.1, roll).is_some() {
+    } else if tapped(plant) && save.garden.pour(seed, pick.1, roll, level).is_some() {
         store.write(save);
         return Some(Event::Back);
     }

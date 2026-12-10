@@ -1,0 +1,209 @@
+//! XP, player levels and kingdom progress (PRODUCT.md section 5). XP measures you: one per focused minute
+//! (and daily questions, #13, through `grant_xp`). Each player level unlocks the next row of `UNLOCKS`.
+//! Kingdom progress measures the puzzle: one step per level win.
+use crate::garden::Species::{self, *};
+use crate::garden::{Bud, Category, Garden, PURPLE};
+use crate::Save;
+use serde::{Deserialize, Serialize};
+
+/// XP per focused (paid) minute.
+pub const XP_PER_MINUTE: u32 = 1;
+/// Going from level n to n + 1 costs `STEP * n` XP: level 2 at 75 (about three 25-minute sessions),
+/// level 3 at 225, level 4 at 450, level 5 at 750, level 10 at 3375.
+pub const STEP: u32 = 75;
+/// Pots the garden starts with; each `Unlock::Pot` adds one. Main draws four.
+pub const START_POTS: usize = 3;
+/// Seeds a level-1 player can win: the common and dewy fruits and veggies.
+pub const START_SEEDS: [Species; 8] = [Kale, Corn, Edamame, BokChoy, Strawberry, Blueberry, Cherry, Peach];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Unlock {
+    /// Another pot.
+    Pot,
+    /// A mana colour gets its job (purple grows crystals).
+    Colour(u8),
+    /// Wins can pay these seeds; the name is what the player is told.
+    Seeds(&'static str, &'static [Species]),
+}
+
+/// What reaching level `i + 2` unlocks, one thing per level. Flowers and carnivorous plants get rows once their
+/// art lands (design/plants.md); past the table a level unlocks nothing yet.
+pub const UNLOCKS: [Unlock; 9] = [
+    Unlock::Colour(PURPLE),
+    Unlock::Seeds("pumpkin", &[Pumpkin]),
+    Unlock::Pot,
+    Unlock::Seeds("watermelon", &[Watermelon]),
+    Unlock::Seeds("mushrooms", &[Button, Enoki, Chanterelle, Morel]),
+    Unlock::Seeds("tomato", &[Tomato]),
+    Unlock::Seeds("dragonfruit", &[Dragonfruit]),
+    Unlock::Seeds("toadstool", &[Toadstool]),
+    Unlock::Seeds("glowcap", &[Glowcap]),
+];
+
+/// The player's XP and the kingdom's progress. Old saves load with both at 0 (level 1).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Progress {
+    pub xp: u32,
+    /// Levels won, ever: each pushes the invaders back a step.
+    pub wins: u32,
+}
+
+/// Total XP needed to reach `level`.
+pub fn xp_for(level: u32) -> u32 {
+    STEP * level * (level - 1) / 2
+}
+
+impl Progress {
+    /// The player level, from 1.
+    pub fn level(&self) -> u32 {
+        (1..).find(|&n| xp_for(n + 1) > self.xp).unwrap_or(1)
+    }
+}
+
+/// The level whose row in `UNLOCKS` is `u`, for "unlocks at level N".
+pub fn level_of(u: Unlock) -> Option<u32> {
+    UNLOCKS.iter().position(|&x| x == u).map(|i| i as u32 + 2)
+}
+
+/// Everything unlocked at `level`, in table order.
+pub fn unlocked(level: u32) -> &'static [Unlock] {
+    &UNLOCKS[..(level.saturating_sub(1) as usize).min(UNLOCKS.len())]
+}
+
+/// Whether `cat` shows at `level`: unlocked, or the garden already holds one as a seed, in a pot or in the
+/// herbarium (old saves start at level 1), so nothing the player owns hides behind a lock.
+pub fn category_open(cat: Category, level: u32, g: &Garden) -> bool {
+    let potted = g.pots.iter().filter_map(|p| match p {
+        Some(Bud::Plant(s)) => Some(*s),
+        _ => None,
+    });
+    cat.unlocked(level) || g.seeds.iter().chain(&g.herbarium).copied().chain(potted).any(|s| s.info().1 == cat)
+}
+
+/// Whether a win can pay `s` at `level`.
+pub fn seed_open(s: Species, level: u32) -> bool {
+    START_SEEDS.contains(&s) || unlocked(level).iter().any(|u| matches!(u, Unlock::Seeds(_, l) if l.contains(&s)))
+}
+
+/// Whether mana `colour` has a job yet at `level`. Green always does; the rest need an `Unlock::Colour`.
+pub fn colour_open(colour: u8, level: u32) -> bool {
+    colour == crate::garden::GREEN || unlocked(level).contains(&Unlock::Colour(colour))
+}
+
+/// Pots the garden has at `level`.
+pub fn pots(level: u32) -> usize {
+    START_POTS + unlocked(level).iter().filter(|&&u| u == Unlock::Pot).count()
+}
+
+/// Adds `n` XP (focused minutes, or #13's daily question) and applies any level-ups: new pots appear empty.
+/// Returns what the new levels unlocked, in order, so the caller can show it.
+pub fn grant_xp(save: &mut Save, n: u32) -> &'static [Unlock] {
+    let before = save.progress.level();
+    save.progress.xp = save.progress.xp.saturating_add(n);
+    let level = save.progress.level();
+    let pots = pots(level);
+    if save.garden.pots.len() < pots {
+        save.garden.pots.resize(pots, None);
+    }
+    &unlocked(level)[unlocked(before).len()..]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::focus::{Session, DEFAULT_PRESET};
+    use crate::garden::GREEN;
+
+    #[test]
+    fn the_curve_starts_at_level_one() {
+        let at = |xp| Progress { xp, wins: 0 }.level();
+        assert_eq!([at(0), at(74), at(75), at(224), at(225), at(450), at(3375)], [1, 1, 2, 2, 3, 4, 10]);
+    }
+
+    #[test]
+    fn level_ups_unlock_in_table_order() {
+        let mut s = Save::new();
+        assert_eq!(s.garden.pots.len(), START_POTS);
+        assert!(!colour_open(PURPLE, 1) && colour_open(GREEN, 1));
+        let mut got = vec![];
+        for _ in 0..200 {
+            got.extend_from_slice(grant_xp(&mut s, 25));
+        }
+        assert_eq!(got, UNLOCKS, "each unlock once, in order");
+        assert_eq!(s.garden.pots.len(), 4);
+        // one level at a time: level 2 is purple, level 4 the fourth pot
+        let mut s = Save::new();
+        assert_eq!(grant_xp(&mut s, 74), []);
+        assert_eq!(grant_xp(&mut s, 1), [Unlock::Colour(PURPLE)]);
+        assert_eq!(grant_xp(&mut s, 450 - 75), [Unlock::Seeds("pumpkin", &[Pumpkin]), Unlock::Pot]);
+        assert_eq!((s.progress.level(), s.garden.pots.len()), (4, 4));
+        assert_eq!(level_of(Unlock::Pot), Some(4));
+    }
+
+    #[test]
+    fn categories_and_species_open_with_the_level() {
+        assert!(Category::Veggies.unlocked(1) && Category::Fruits.unlocked(1));
+        assert!(!Category::Mushrooms.unlocked(5) && Category::Mushrooms.unlocked(6));
+        assert!(!Category::Flowers.unlocked(99) && !Category::Carnivorous.unlocked(99));
+        assert!(!seed_open(Tomato, 6) && seed_open(Tomato, 7));
+        let mut g = crate::garden::Garden::default();
+        for r in 0..300 {
+            assert!(START_SEEDS.contains(&g.win([1; 6], r, 1).0));
+        }
+        g.mana[PURPLE as usize] = 10;
+        assert_eq!(g.pour(None, PURPLE, 0, 1), None, "no crystals before level 2");
+        assert!(g.pour(None, PURPLE, 0, 2).is_some());
+    }
+
+    #[test]
+    fn a_level_one_save_still_sees_mushrooms_it_holds() {
+        let mut g = Garden::default();
+        assert!(!category_open(Category::Mushrooms, 1, &g));
+        g.herbarium.push(Enoki);
+        assert!(category_open(Category::Mushrooms, 1, &g), "logged in the herbarium");
+        let g = Garden { seeds: vec![Morel], ..Default::default() };
+        assert!(category_open(Category::Mushrooms, 1, &g), "a held seed");
+        let g = Garden { pots: vec![Some(Bud::Plant(Button)), None, None], ..Default::default() };
+        assert!(category_open(Category::Mushrooms, 1, &g), "growing in a pot");
+        assert!(!category_open(Category::Flowers, 1, &g));
+    }
+
+    #[test]
+    fn focused_minutes_pay_xp_when_the_session_settles() {
+        let mut s = Save::new();
+        s.begin(1_000_000, DEFAULT_PRESET);
+        let end = 1_000_000 + 30 * 60;
+        let mut f: Session = s.focus.take().unwrap();
+        f.recalc(end, &mut s.bank, &[]);
+        s.focus = Some(f);
+        assert!(s.settle(end, 0));
+        assert_eq!(s.progress.xp, 25 * XP_PER_MINUTE);
+        assert!(!s.settle(end + 60, 0), "settles once");
+        assert_eq!(s.progress.xp, 25);
+        // stopping early pays the minutes it had
+        s.begin(end, DEFAULT_PRESET);
+        let f = s.focus.as_mut().unwrap();
+        f.stop(end + 7 * 60 + 30);
+        f.recalc(end + 600, &mut s.bank, &[]);
+        assert!(s.settle(end + 600, 0));
+        assert_eq!(s.progress.xp, 32);
+        // a session spent wandering (#136) earns nothing
+        let start = end + 3600;
+        s.begin(start, DEFAULT_PRESET);
+        let stop = start + 25 * 60;
+        s.focus.as_mut().unwrap().recalc(stop, &mut s.bank, &[(start * 1000, stop * 1000)]);
+        assert!(s.settle(stop, 0));
+        assert_eq!(s.progress.xp, 32);
+    }
+
+    #[test]
+    fn old_saves_load_at_level_one_with_no_wins() {
+        let s = Save::from_json("{\"version\":1,\"bank\":{\"moves\":5}}").unwrap();
+        assert_eq!((s.progress, s.progress.level()), (Progress::default(), 1));
+        let mut s = Save::new();
+        grant_xp(&mut s, 500);
+        s.progress.wins = 3;
+        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3 });
+    }
+}
