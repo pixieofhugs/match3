@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UI kit: Silver Moon Vanity</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="vanity.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&amp;family=Fredoka:wght@500;600&amp;family=Pacifico&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.card{padding:24px 22px 18px;border-radius:22px;display:flex;flex-direction:column;gap:14px;min-height:0}
+.card h2{margin:0;font-family:'Cinzel Decorative',serif;font-size:19px;color:#f4f1ff;text-shadow:0 0 10px rgba(201,184,255,.6)}
+.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.item{display:flex;flex-direction:column;align-items:center;gap:7px}
+.cls{font-family:ui-monospace,monospace;font-size:11px;color:#ffd0e3}
+.cap{font-size:12px;color:#c9c0ee;text-align:center}
+.tg{width:46px;height:26px;border-radius:13px;position:relative;border:1.5px solid #e8e3ff;box-sizing:border-box}
+.tg::after{content:'';position:absolute;top:3px;width:17px;height:17px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff,#b9b0e0)}
+.tg.on{background:linear-gradient(180deg,#f07fae,#c94b85)}.tg.on::after{right:3px}
+.tg.off{background:#1e1448}.tg.off::after{left:3px}
+.pk{width:40px;height:52px;border-radius:6px;background:linear-gradient(180deg,#3c2880,#1a1040);border:2px solid;display:flex;align-items:center;justify-content:center}
+</style>
+</helmet>
+<div class="ph" style="width: 1280px; height: 1500px; padding: 40px 48px 44px; gap: 22px">
+  <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <h1 class="title" style="font-size: 40px">Silver Moon Vanity · UI kit</h1>
+      <span style="font-size: 16px; color: #c9c0ee">The house style for every Starshine Sigils screen. New pages link the shared skin and the three fonts, then build from these pieces.</span>
+    </div>
+    <div class="sv" style="padding: 10px 16px; border-radius: 14px; font-size: 13px; line-height: 1.5; flex-shrink: 0">
+      <span class="cls">&lt;link rel="stylesheet" href="vanity.css"&gt;</span><br>
+      <span class="lbl">fonts: Cinzel Decorative 700 · Fredoka 500/600 · Pacifico</span>
+    </div>
+  </div>
+
+  <div style="flex-grow: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 26px">
+
+    <div class="sv card">
+      <svg class="sp" style="left: -11px; top: -11px" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+      <h2>Buttons</h2>
+      <div class="row">
+        <div class="item"><span class="btn primary">Plant</span><span class="cls">.btn.primary</span></div>
+        <div class="item"><span class="btn secondary">Garden</span><span class="cls">.btn.secondary</span></div>
+        <div class="item"><span class="btn secondary" style="opacity: .45">Locked</span><span class="cap">disabled</span></div>
+      </div>
+      <div class="row">
+        <div class="item"><span class="btn icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></span><span class="cls">.btn.icon</span></div>
+        <div class="item"><span class="btn icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span><span class="cap">close</span></div>
+        <div class="item"><span class="btn icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><span class="cap">back</span></div>
+        <div class="item"><span class="tg on"></span><span class="cap">toggle on</span></div>
+        <div class="item"><span class="tg off"></span><span class="cap">off</span></div>
+      </div>
+      <span class="cap" style="text-align: left">Button words are Cinzel on primary actions, Fredoka elsewhere. Icon-only buttons need an aria-label.</span>
+    </div>
+
+    <div class="sv card">
+      <h2>Frames and ribbons</h2>
+      <div class="row" style="align-items: flex-start">
+        <div class="item"><div class="sv" style="width: 150px; height: 96px; border-radius: 18px; margin-top: 14px; display: flex; align-items: center; justify-content: center"><span class="ribbon" style="position: absolute; top: -16px; width: 132px; height: 32px; font-size: 14px">Level 13</span><svg class="sp" style="right: -10px; bottom: -10px" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg><span class="cap">popup</span></div><span class="cls">.sv + .ribbon + .sp</span></div>
+        <div class="item"><div class="sv" style="width: 150px; height: 96px; margin-top: 14px; border-radius: 28px 28px 0 0; border-bottom: none"></div><span class="cls">.sv.sheet</span></div>
+      </div>
+      <div class="row">
+        <div class="item"><div class="sv" style="padding: 9px 14px; border-radius: 16px 16px 16px 4px"><span class="script" style="font-size: 15px; color: #ffd0e3">ooh, a peach!</span></div><span class="cap">Bumbleina speaks in Pacifico</span></div>
+        <div class="item"><div style="width: 120px; height: 44px; border-radius: 12px" class="scrim" ></div><span class="cls">.scrim</span></div>
+      </div>
+    </div>
+
+    <div class="sv card">
+      <h2>The six gems</h2>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+        <sc-for list="{{ gems }}" as="g" hint-placeholder-count="6">
+          <div class="item"><svg width="40" height="40" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 6px {{ g.c }})" aria-hidden="true"><path d="{{ g.d }}" fill="{{ g.c }}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg><span style="font-size: 14px">{{ g.n }}</span><span class="cls">{{ g.c }}</span></div>
+        </sc-for>
+      </div>
+      <span class="cap" style="text-align: left">The match-3 gems are the palette. Moves = sun triangle, seeds = mint hexagon, energy and love = rose, focus = sky, locked or soon = violet.</span>
+    </div>
+
+    <div class="sv card">
+      <h2>Counters</h2>
+      <div class="row">
+        <div class="item"><span class="locket" style="width: 44px; height: 44px"><span class="deco" style="font-size: 18px">3</span></span><span class="cls">.locket</span></div>
+        <div class="item"><span class="chip sv" style="border-radius: 999px"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z" fill="#f2d36b" stroke="#fff6c8" stroke-width="1.4" stroke-linejoin="round"/></svg>142</span><span class="cls">.chip (+ .sv)</span></div>
+        <div class="item"><span class="locket" style="width: 58px; height: 58px; flex-direction: column"><span style="font-size: 9px; line-height: 1">moves</span><span class="deco" style="font-size: 20px; line-height: 1">14</span></span><span class="cap">moves medallion</span></div>
+      </div>
+      <div class="item" style="align-items: stretch"><div class="chain"><sc-for list="{{ beads }}" as="b" hint-placeholder-count="10"><span style="position: relative; width: 12px; height: 12px; border-radius: 50%; background: {{ b.bg }}; border: 1px solid #e8e3ff; box-shadow: {{ b.glow }}"></span></sc-for></div><span class="cls">.chain · progress beads lit in gem order</span></div>
+      <div class="item" style="align-items: stretch"><div style="display: flex; justify-content: space-between"><span class="pearl on"></span><span class="pearl on"></span><span class="pearl on"></span><span class="pearl on"></span><span class="pearl on"></span><span class="pearl on"></span><span class="pearl"></span><span class="pearl"></span><span class="pearl"></span><span class="pearl"></span></div><span class="cls">.pearl / .pearl.on · energy</span></div>
+    </div>
+
+    <div class="sv card">
+      <h2>Teacup pots</h2>
+      <div class="row" style="justify-content: space-between">
+        <div class="cup"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22v-9M12 13c-4 0-6-3-6-6 4 0 6 3 6 6zM12 13c4 0 6-3 6-6-4 0-6 3-6 6z" fill="#6fcf97" stroke="#d6ffe6" stroke-width="1.2"/></svg><span class="bowl"><span class="tea" style="background: #6fcf97; box-shadow: 0 0 10px #6fcf97"></span></span><span class="saucer"></span><span class="cap">bud</span></div>
+        <div class="cup"><svg width="38" height="38" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 6px #f2d36b)" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff6c8"/></svg><span class="bowl"><span class="tea" style="background: #f2d36b; box-shadow: 0 0 14px #f2d36b"></span></span><span class="saucer"></span><span class="cap">bloomed</span></div>
+        <div class="cup"><span style="font-size: 24px; margin-bottom: 4px">+</span><span class="bowl"></span><span class="saucer"></span><span class="cap">empty</span></div>
+        <div class="cup" style="opacity: .45"><span style="font-size: 12px; margin-bottom: 6px">lv 5</span><span class="bowl"></span><span class="saucer"></span><span class="cap">locked</span></div>
+      </div>
+      <span class="cls">.cup &gt; .bowl (&gt; .tea in mana colour) + .saucer</span>
+    </div>
+
+    <div class="sv card">
+      <h2>Hero objects</h2>
+      <div class="row" style="justify-content: space-around; align-items: flex-end">
+        <div class="item">
+          <div style="position: relative; width: 120px; height: 120px; border-radius: 50%; background: conic-gradient(from 30deg, #f4f1ff, #a99fd6, #fff, #b9b0e0, #f4f1ff); box-shadow: 0 0 0 3px #160d33, 0 0 0 4.5px rgba(232,227,255,.6), 0 0 24px rgba(190,170,255,.6)">
+            <span style="position: absolute; inset: 7px; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #3c2880, #1a1040 75%); border: 1.5px dotted rgba(232,227,255,.7)"></span>
+            <sc-for list="{{ lid }}" as="g" hint-placeholder-count="6"><svg style="position: absolute; left: {{ g.x }}px; top: {{ g.y }}px" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ g.d }}" fill="{{ g.c }}" stroke="#fff" stroke-width="1.5"/></svg></sc-for>
+            <svg style="position: absolute; left: 43px; top: 34px" width="34" height="34" viewBox="0 0 44 44" aria-hidden="true"><path d="M22 3a17 17 0 1017 21 13 13 0 11-17-21z" fill="#f4f1ff"/></svg>
+            <span class="ribbon" style="position: absolute; left: -16px; right: -16px; top: 74px; height: 30px; font-size: 14px">Play</span>
+          </div>
+          <span class="cap">compact mirror · Play</span>
+        </div>
+        <div class="item">
+          <svg width="70" height="120" viewBox="0 0 96 150" aria-hidden="true"><rect x="43" y="58" width="10" height="86" rx="5" fill="#d9d2f5" stroke="#fff"/><path d="M48 4C51 30 58 37 88 42C58 47 51 54 48 80C45 54 38 47 8 42C38 37 45 30 48 4Z" fill="#f4f1ff" style="filter: drop-shadow(0 0 10px #c9b8ff)"/><path d="M48 30l10 12-10 12-10-12z" fill="#7ec0f0" stroke="#fff" stroke-width="1.5"/></svg>
+          <span class="cap">star wand · Focus</span>
+        </div>
+        <div class="item">
+          <div class="sv" style="width: 74px; height: 98px; border-radius: 37px 37px 32px 32px; background: radial-gradient(circle at 50% 35%, rgba(201,184,255,.35), rgba(30,20,72,.9) 70%)"></div>
+          <span class="cap">moon mirror · Bumbleina</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="sv card">
+      <h2>Rewards</h2>
+      <div class="row" style="align-items: flex-end">
+        <div class="item"><span class="pk" style="border-color: #e8e3ff"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c5 4 6 10 0 18-6-8-5-14 0-18z" fill="#e8e3ff"/></svg></span><span class="cap">common</span></div>
+        <div class="item"><span class="pk" style="border-color: #6fcf97; box-shadow: 0 0 8px #6fcf97"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c5 4 6 10 0 18-6-8-5-14 0-18z" fill="#6fcf97"/></svg></span><span class="cap">dewy</span></div>
+        <div class="item"><span class="pk" style="border-color: #f2d36b; box-shadow: 0 0 14px #f2d36b"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c5 4 6 10 0 18-6-8-5-14 0-18z" fill="#f2d36b"/></svg></span><span class="cap">starlit</span></div>
+        <div class="item"><span class="pk" style="border-color: #b58cf0; box-shadow: 0 0 16px #b58cf0, 0 0 26px #f07fae"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c5 4 6 10 0 18-6-8-5-14 0-18z" fill="#fff"/></svg></span><span class="cap">moonkissed</span></div>
+      </div>
+      <div class="row" style="gap: 20px">
+        <div class="item"><span class="deco" style="font-size: 26px; color: #fff6c8; text-shadow: 0 0 12px #f2d36b, 0 2px 0 #c94b85">lovely!</span><span class="cap">praise in Cinzel</span></div>
+        <div class="item"><span style="width: 60px; height: 60px; border-radius: 50%; background: repeating-conic-gradient(rgba(232,227,255,.4) 0 10deg, transparent 10deg 30deg)"></span><span class="cap">silver sunburst</span></div>
+        <div class="item"><span class="script" style="font-size: 20px; color: #ffd0e3">all done!</span><span class="cap">cheer in Pacifico</span></div>
+      </div>
+    </div>
+
+    <div class="sv card">
+      <h2>Sparkles and icons</h2>
+      <div class="row">
+        <svg width="40" height="40" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 6px #fff) drop-shadow(0 0 10px #c9b8ff)" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+        <span class="cap" style="text-align: left; max-width: 230px">The four-point sparkle from the board's corners. Put one or two on a frame's corners with <span class="cls">.sp</span>; it twinkles.</span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 6px">
+        <sc-for list="{{ icons }}" as="i" hint-placeholder-count="12">
+          <div class="item"><span class="btn icon" style="width: 40px; height: 40px; min-height: 40px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ i.d }}"/></svg></span><span class="cap" style="font-size: 11px">{{ i.n }}</span></div>
+        </sc-for>
+      </div>
+    </div>
+
+    <div class="sv card">
+      <h2>Type and colour</h2>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span class="title" style="font-size: 28px">Level 13</span>
+        <span class="script" style="font-size: 20px; color: #ffd0e3">a pink moonbell, please</span>
+        <span style="font-size: 16px">Fredoka for body copy and labels</span>
+      </div>
+      <div class="row" style="gap: 8px">
+        <sc-for list="{{ swatches }}" as="s" hint-placeholder-count="8"><div class="item" style="gap: 4px"><span style="width: 30px; height: 30px; border-radius: 8px; background: {{ s.c }}; border: 1px solid rgba(255,255,255,.4)"></span><span class="cap" style="font-size: 10px">{{ s.n }}</span></div></sc-for>
+      </div>
+      <span class="cap" style="text-align: left">Lavender labels #c9c0ee on the plate; pink text #ffd0e3 for Bumbleina's voice.</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() {
+  const G = [['rose','#f07fae','M12 3a9 9 0 110 18 9 9 0 010-18z'],['amber','#f0a050','M4 4h16v16H4z'],['sun','#f2d36b','M12 3l10 18H2z'],['mint','#6fcf97','M12 2l9 5v10l-9 5-9-5V7z'],['sky','#7ec0f0','M12 1l10 11-10 11L2 12z'],['violet','#b58cf0','M12 2l10 7-4 12H6L2 9z']];
+  const gems = G.map(([n, c, d]) => ({ n, c, d }));
+  const lid = G.map(([n, c, d], i) => { const a = Math.PI + (i / 5) * Math.PI; return { c, d, x: 52 + 40 * Math.cos(a), y: 52 + 34 * Math.sin(a) }; });
+  const ring = ['#f07fae', '#f0a050', '#f2d36b'];
+  const beads = Array.from({ length: 10 }, (_, i) => i < 3 ? { bg: ring[i], glow: `0 0 8px ${ring[i]}` } : { bg: '#1e1448', glow: 'none' });
+  const icons = [['settings','M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3'],['back','M15 5l-7 7 7 7'],['close','M6 6l12 12M18 6L6 18'],['pause','M9 5v14M15 5v14'],['play','M8 5l11 7-11 7z'],['focus','M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z'],['restart','M4 12a8 8 0 108-8H9M9 1v6h6'],['music','M9 18V5l11-2v13'],['herbarium','M5 19c0-9 6-14 15-14 0 9-5 15-14 15M5 19l7-7'],['journal','M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 5v16'],['lock','M5 11h14v10H5zM8 11V7a4 4 0 018 0v4'],['gift','M3 8h18v4H3zM5 12v9h14v-9M12 8v13']].map(([n, d]) => ({ n, d }));
+  const swatches = [['night','#120b2c'],['plate','#1e1448'],['glow','#33206e'],['silver','#e8e3ff'],['lavender','#c9c0ee'],['blush','#ffd0e3'],['rose','#f07fae'],['berry','#c94b85']].map(([n, c]) => ({ n, c }));
+  return { gems, lid, beads, icons, swatches };
+}
+}
+</script>
+</body>
+</html>

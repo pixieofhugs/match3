@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Herbarium</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="vanity.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&amp;family=Fredoka:wght@500;600&amp;family=Pacifico&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.tab{min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid rgba(232,227,255,.5);background:rgba(30,20,72,.7);color:#e8e3ff;font-family:Fredoka,sans-serif;font-size:15px;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.cell{position:relative;aspect-ratio:1;border-radius:10px;background:rgba(30,20,72,.85);border:1.5px solid;display:flex;align-items:center;justify-content:center}
+</style>
+</helmet>
+<div class="ph" style="padding: 12px 16px 20px; gap: 12px">
+  <div style="display: flex; align-items: center; gap: 12px; height: 52px">
+    <a class="btn icon" href="Main.dc.html" aria-label="Back to garden"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <h1 class="title" style="flex-grow: 1; font-size: 24px">Herbarium</h1>
+    <span class="lbl" style="text-align: right">7 / 144<br>1 shimmer</span>
+  </div>
+  <div style="display: flex; gap: 8px; overflow: hidden; padding: 4px 2px">
+    <button class="tab deco" style="background: linear-gradient(180deg,#f07fae,#c94b85); border: 2px solid #fff; color: #fff; text-shadow: 0 1px 0 #7a1e4a; font-size: 14px">Veggies</button>
+    <button class="tab">Fruits</button>
+    <button class="tab" style="color: #b9b0e0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>Mushrooms</button>
+    <button class="tab" style="color: #b9b0e0">Flowers</button>
+  </div>
+  <div style="display: grid; grid-template-columns: 70px repeat(6, minmax(0, 1fr)); gap: 6px; align-items: center; justify-items: center; padding: 0 12px">
+    <span></span>
+    <sc-for list="{{ cols }}" as="c" hint-placeholder-count="6"><svg width="20" height="20" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 5px {{ c.c }})" aria-hidden="true"><path d="{{ c.d }}" fill="{{ c.c }}" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg></sc-for>
+  </div>
+  <div class="sv" style="padding: 12px 10px; border-radius: 18px; display: flex; flex-direction: column; gap: 8px">
+    <svg class="sp" style="right: -10px; top: -10px" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
+      <div style="display: grid; grid-template-columns: 70px repeat(6, minmax(0, 1fr)); gap: 6px; align-items: center">
+        <div style="display: flex; flex-direction: column; line-height: 1.15"><span style="font-size: 14px">{{ r.name }}</span><span class="lbl" style="font-size: 11px">{{ r.tier }}</span></div>
+        <sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="6">
+          <div class="cell" style="border-color: {{ c.edge }}; box-shadow: {{ c.glow }}"><svg width="60%" height="60%" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ c.d }}" fill="{{ c.fill }}" stroke="{{ c.stroke }}" stroke-width="1.3" stroke-linejoin="round"/></svg><sc-if value="{{ c.shimmer }}" hint-placeholder-val="{{ false }}"><svg class="sp" style="right: -7px; top: -7px" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff6c8"/></svg></sc-if></div>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+  <div class="sv" style="padding: 12px 14px; border-radius: 16px; display: flex; align-items: center; gap: 12px">
+    <div style="position: relative; width: 52px; height: 52px; border-radius: 12px; background: rgba(30,20,72,.85); border: 1.5px solid #f2d36b; box-shadow: 0 0 12px #f2d36b; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7z" fill="#6fcf97" stroke="#fff" stroke-width="1.3"/></svg></div>
+    <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; font-weight: 600">mint corn · shimmer</span><span class="script" style="font-size: 14px; color: #ffd0e3">kept in the garden, it sparkles at night</span></div>
+  </div>
+  <span class="lbl" style="text-align: center">glowing edge = found · sparkle = shimmer · dim shape = not yet</span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const cols = [['#f07fae','M12 3a9 9 0 110 18 9 9 0 010-18z'],['#f0a050','M4 4h16v16H4z'],['#f2d36b','M12 3l10 18H2z'],['#6fcf97','M12 2l9 5v10l-9 5-9-5V7z'],['#7ec0f0','M12 1l10 11-10 11L2 12z'],['#b58cf0','M12 2l10 7-4 12H6L2 9z']].map(([c, d]) => ({ c, d }));
+  const found = [[4, 1], [3, 0], [], [5], [1], []];
+  const sp = [['kale','common'],['corn','common'],['edamame','dewy'],['bok choy','dewy'],['pumpkin','starlit'],['tomato','moonkissed']];
+  const rows = sp.map(([name, tier], i) => ({ name, tier, cells: cols.map((col, j) => {
+    const f = found[i].includes(j);
+    const shimmer = i === 1 && j === 3;
+    return { d: col.d, fill: f || shimmer ? col.c : '#2c2160', stroke: f || shimmer ? '#fff' : '#4a3d86',
+      edge: shimmer ? '#f2d36b' : (f ? col.c : 'rgba(232,227,255,.18)'), glow: shimmer ? '0 0 10px #f2d36b' : (f ? `0 0 8px ${col.c}` : 'none'), shimmer };
+  }) }));
+  return { cols, rows };
+}
+}
+</script>
+</body>
+</html>

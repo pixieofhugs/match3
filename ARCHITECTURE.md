@@ -14,7 +14,7 @@ app/                starshinesigils: macroquad binary, play mode + editor mode (
   src/lib.rs        Android only: includes main.rs so the crate builds as a cdylib
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
 app/fonts/          Fredoka (SIL OFL, licence beside it), compiled into the binary
-design/             art and content notes: sigils.md (current pieces), runes-v1.md (earlier outline runes), plants.md (plant table)
+design/             art and content notes: sigils.md (current pieces), runes-v1.md (earlier outline runes), plants.md (plant table), ui/ (screen spec, mockups and reference PNGs; see ui/README.md)
 play.sh             rebuild + launch desktop (the Omarchy launcher entry runs this)
 android/            Gradle project that hosts the Rust .so (miniquad's MainActivity + QuadNative, copied)
 build-android.sh    cross-compiles the .so, builds the APK with Gradle, installs it on the connected phone

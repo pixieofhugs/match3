@@ -21,4 +21,5 @@ Hand back with the last line of `bros check`.
 
 | Notes | Where |
 |---|---|
+| UI spec: read before building or changing any screen, HUD or popup | `design/ui/README.md` |
 | Planning notes (`/foreman:planner-bot`) | `PRODUCT.md`, `ARCHITECTURE.md`, `GLOSSARY.md`, `docs/adr/`, `design/` |

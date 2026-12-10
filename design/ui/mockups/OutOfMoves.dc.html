@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Level out of moves</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="vanity.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&amp;family=Fredoka:wght@500;600&amp;family=Pacifico&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.ghost{position:absolute;left:14px;right:14px;top:130px;height:400px;border-radius:18px;border:2px solid rgba(232,227,255,.45);background-color:#1a1040;background-image:repeating-linear-gradient(0deg,transparent 0 48px,rgba(232,227,255,.08) 48px 50px),repeating-linear-gradient(90deg,transparent 0 48px,rgba(232,227,255,.08) 48px 50px)}
+</style>
+</helmet>
+<div class="ph">
+  <div class="ghost"></div>
+  <div class="scrim"></div>
+  <div class="sv" style="position: absolute; left: 24px; right: 24px; top: 160px; border-radius: 22px; padding: 44px 18px 22px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center">
+    <span class="ribbon" style="position: absolute; top: -24px; left: 50%; margin-left: -110px; width: 220px; height: 48px; font-size: 21px">So close!</span>
+    <svg class="sp" style="left: -12px; bottom: -12px" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <span class="script" style="font-size: 18px; color: #ffd0e3">the invaders held on this time</span>
+    <div style="display: flex; gap: 26px">
+      <span style="display: flex; align-items: center; gap: 6px"><svg width="26" height="26" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 5px #f07fae)" aria-hidden="true"><path d="M12 3a9 9 0 110 18 9 9 0 010-18z" fill="#f07fae" fill-opacity=".3" stroke="#f07fae" stroke-width="2"/></svg><span class="deco" style="font-size: 17px">11/12</span></span>
+      <span style="display: flex; align-items: center; gap: 6px"><svg width="26" height="26" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 5px #7ec0f0)" aria-hidden="true"><path d="M12 1l10 11-10 11L2 12z" fill="#7ec0f0" fill-opacity=".3" stroke="#7ec0f0" stroke-width="2" stroke-linejoin="round"/></svg><span class="deco" style="font-size: 17px">12/12</span></span>
+    </div>
+    <div style="width: 100%; padding: 12px; box-sizing: border-box; border-radius: 16px; border: 1.5px dashed #f07fae; background: rgba(240,127,174,.08); display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 16px; font-weight: 600">keep going? +5 moves</span>
+      <span class="lbl">from your bank (136) · open question</span>
+      <button class="btn primary" style="min-height: 48px; font-size: 16px">+5 · keep going</button>
+    </div>
+    <span class="lbl" style="display: flex; align-items: center; gap: 8px"><span style="width: 16px; height: 16px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #f07fae; box-shadow: 0 0 6px #f07fae"></span>consolation: +1 rose mana</span>
+    <div style="display: flex; flex-direction: column; gap: 14px; width: 100%">
+      <a class="btn secondary" href="LevelStart.dc.html">Try again</a>
+      <a class="btn secondary" href="Main.dc.html">Back to garden</a>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

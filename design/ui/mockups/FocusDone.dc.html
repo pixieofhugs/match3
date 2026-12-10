@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Focus: done</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="vanity.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&amp;family=Fredoka:wght@500;600&amp;family=Pacifico&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:16px}
+.row b{font-weight:600;color:#fff6c8}
+</style>
+</helmet>
+<div class="ph" style="padding: 28px 16px 24px; gap: 12px; align-items: center">
+  <h1 class="title" style="font-size: 32px">all done!</h1>
+  <span class="lbl">25 minutes of focus · 25 stars lit</span>
+
+  <div class="sv" style="width: 100%; padding: 16px; border-radius: 20px; display: flex; flex-direction: column; gap: 10px">
+    <svg class="sp" style="left: -10px; top: -10px" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <div class="row"><span>25 focused minutes</span><b>+25</b></div>
+    <div class="row"><span>first session today</span><b>+10</b></div>
+    <div class="row"><span>bonus roll</span>
+      <button class="btn primary" style="min-height: 44px; font-size: 14px; padding: 0 14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 8l9 6 9-6"/></svg>Break the seal</button>
+    </div>
+    <div style="height: 1.5px; background: linear-gradient(90deg, #e8e3ff, rgba(232,227,255,.2))"></div>
+    <div class="row"><span>move bank</span><span>142 → <b class="deco" style="font-size: 20px">177+</b></span></div>
+  </div>
+
+  <div class="sv" style="width: 100%; padding: 10px 14px; border-radius: 18px; display: flex; align-items: center; gap: 12px; border-color: #fff6c8">
+    <div style="display: flex; gap: 2px; width: 104px; flex-shrink: 0">
+      <div class="cup" style="width: 52px; height: 52px"><span class="bowl" style="width: 38px; height: 22px"><span class="tea" style="background: #7ec0f0; box-shadow: 0 0 10px #7ec0f0"></span></span><span class="saucer" style="width: 48px"></span></div>
+      <div class="cup" style="width: 52px; height: 52px"><span class="bowl" style="width: 38px; height: 22px"><span class="tea" style="background: #f07fae; box-shadow: 0 0 10px #f07fae"></span></span><span class="saucer" style="width: 48px"></span></div>
+    </div>
+    <div style="flex-grow: 1; display: flex; flex-direction: column"><span style="font-size: 16px; font-weight: 600">2 buds bloomed!</span><span class="lbl">one is new for the herbarium</span></div>
+    <a class="btn secondary" href="Bloom.dc.html" style="min-height: 44px; font-size: 15px; padding: 0 16px">See</a>
+  </div>
+
+  <div style="position: relative; width: 100%; flex-grow: 1">
+    <div class="sv" style="position: absolute; left: 50%; margin-left: -75px; top: 6px; bottom: 0; width: 150px; border-radius: 75px 75px 18px 18px; background: radial-gradient(circle at 50% 35%, rgba(201,184,255,.35), rgba(30,20,72,.9) 70%)">
+      <div data-picture-slot style="position: absolute; inset: 12px; border-radius: 64px 64px 10px 10px; border: 1.5px dashed rgba(232,227,255,.5); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13px">Bumbleina cheering</div>
+    </div>
+    <div class="sv" style="position: absolute; left: 0; top: 18px; width: 118px; padding: 9px 11px; border-radius: 16px 16px 16px 4px; transform: rotate(-3deg)"><span class="script" style="font-size: 15px; line-height: 1.35; color: #ffd0e3">break time! play with me?</span></div>
+    <svg class="sp" style="right: 30px; top: 30px" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <svg class="sp" style="right: 60px; top: 110px; animation-delay: .9s" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 14px; width: 100%">
+    <a class="btn primary" href="LevelStart.dc.html" style="min-height: 60px; font-size: 19px">Play · break 5:00</a>
+    <div style="display: flex; gap: 14px">
+      <a class="btn secondary" href="Main.dc.html" style="flex: 1 1 0">Garden</a>
+      <a class="btn secondary" href="FocusSetup.dc.html" style="flex: 1 1 0">Focus again</a>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

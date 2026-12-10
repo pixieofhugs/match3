@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reunion</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="vanity.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&amp;family=Fredoka:wght@500;600&amp;family=Pacifico&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.stat{flex:1 1 0;padding:12px;border-radius:16px;display:flex;flex-direction:column;align-items:center;gap:4px}
+</style>
+</helmet>
+<div class="ph" style="padding: 44px 18px 26px; gap: 14px; align-items: center">
+  <h1 class="title" style="font-size: 30px">You're back!</h1>
+  <div style="position: relative; width: 210px; height: 260px">
+    <div class="sv" style="position: absolute; inset: 0; border-radius: 105px 105px 96px 96px; background: radial-gradient(circle at 50% 35%, rgba(201,184,255,.35), rgba(30,20,72,.9) 70%)">
+      <div data-picture-slot style="position: absolute; left: 42px; top: 26px; width: 122px; height: 224px; border-radius: 61px 61px 14px 14px; background: rgba(232,227,255,.08); border: 1.5px dashed rgba(232,227,255,.5); display: flex; align-items: center; justify-content: center; font-size: 13px">Bumbleina waving</div>
+    </div>
+    <svg class="sp" style="left: -14px; top: 40px" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <svg class="sp" style="right: -10px; top: 150px; animation-delay: 1s" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+  </div>
+  <div class="sv" style="width: 100%; padding: 14px 16px; border-radius: 18px; display: flex; flex-direction: column; gap: 6px">
+    <span class="lbl" style="display: flex; align-items: center; gap: 6px"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 7-4 12H6L2 9z" fill="#b58cf0"/></svg>from Bumbleina's diary</span>
+    <p class="script" style="margin: 0; font-size: 16px; line-height: 1.5; color: #ffd0e3">the garden kept your buds safe. I found a shiny button by the moon pond and saved it for you!</p>
+  </div>
+  <div style="width: 100%; display: flex; gap: 12px">
+    <div class="sv stat"><svg width="26" height="26" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 5px #f2d36b)" aria-hidden="true"><path d="M12 3l10 18H2z" fill="#f2d36b" stroke="#fff6c8" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="deco" style="font-size: 20px; color: #fff6c8">+20</span><span class="lbl">welcome-back moves</span></div>
+    <div class="sv stat"><svg width="26" height="26" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 5px #f07fae)" aria-hidden="true"><path d="M12 3a9 9 0 110 18 9 9 0 010-18z" fill="#f07fae" stroke="#fff" stroke-width="1.4"/></svg><span class="deco" style="font-size: 20px">1</span><span class="lbl">trinket</span></div>
+  </div>
+  <div style="flex-grow: 1"></div>
+  <a class="btn primary" href="Main.dc.html" style="width: 100%; min-height: 58px; font-size: 18px">To the Garden</a>
+  <span class="lbl">only totals that go up · never days missed</span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
