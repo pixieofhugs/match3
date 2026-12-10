@@ -4,7 +4,7 @@
 > Art and asset list for these elements: `design/level-art.md`. File format: `ARCHITECTURE.md` § Level format.
 
 ## Status today
-`core` plays holes, colours, power pieces, gloom clouds and frost. The other blockers load and show in the editor (drawn by app/src/blockers.rs), but in play they act as plain cells and their goals are skipped, so **every level with one of their goals also has a colour goal**, which keeps it winnable (a test enforces it). Once a blocker is built, its levels get harder: retune moves with the bot then.
+`core` plays holes, colours, power pieces, gloom clouds, frost and star seeds. The other blockers load and show in the editor (drawn by app/src/blockers.rs), but in play they act as plain cells and their goals are skipped, so **every level with one of their goals also has a colour goal**, which keeps it winnable (a test enforces it). Once a blocker is built, its levels get harder: retune moves with the bot then.
 
 ## Rules the plan follows (research)
 1. **Order and curve first.** Decide the order elements arrive in and the difficulty curve before building levels (Playrix, [WN 2019](https://gameworldobserver.com/2019/09/27/playrix-levels-elements-match-3)).
@@ -19,7 +19,7 @@
 ## Difficulty knobs
 In rough order of strength:
 - **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54)
-- **moves:** 20–35
+- **moves:** 20–35; star-seed levels up to 46 (33, 47, 83, 99). The win-rate bot plays one greedy move at a time and can't set up a seed's drop, so it needs spare moves to reach the § Schedule targets. Per #65's assumption, revisit with play data.
 - **goal size**
 - **blocker count and layers**
 - **board shape**

@@ -42,7 +42,7 @@ build-android.sh    cross-compiles the .so, builds the APK with Gradle, installs
 moves 20
 colors 5            // 3-6, taken from: red orange yellow green blue purple
 hard                // optional: labelled hard on the level start screen
-goal red 12         // one or more goals: a colour and a count...
+goal red 12         // one or more goals: a colour and a count (at most 3 colours)...
 goal clouds         // ...or a blocker: clouds frost ribbons jars stones brambles towers (clear them all)
 goal seeds 3        // ...or star seeds brought down (needs a count)
 grid
@@ -52,7 +52,7 @@ frost               // optional, same size as grid: . none  1 frost  2 deep fros
 #..11.#
 .......
 ```
-Element rules and the level-by-level plan: `design/levels.md`. `core` plays gloom clouds and frost (`core/src/blockers.rs`; `Step` reports their hits); the other blockers load, show in the editor, and act as plain cells in play.
+Element rules and the level-by-level plan: `design/levels.md`. `core` plays gloom clouds, frost and star seeds (`core/src/blockers.rs`; `Step` reports their hits, and `Step.seeds` the seeds collected at the lowest open cell of their column, at most 2 live); the other blockers load, show in the editor, and act as plain cells in play.
 This is plain text, on purpose: it diffs cleanly in git and needs no extra library to read. `parse` rejects bad files and reports the line number.
 
 ## Difficulty
