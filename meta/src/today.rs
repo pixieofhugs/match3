@@ -1,6 +1,6 @@
 //! Play time (#107): minutes played and focused today, and the play stretch that earns one gentle stop nudge.
 //! Pure like the rest of meta: `now` and the local UTC offset come in. A stretch is the play since the last focus session began.
-use crate::bonus::day;
+pub use crate::bonus::day;
 use serde::{Deserialize, Serialize};
 
 /// Play this long in one stretch and the next level end offers a cheerful exit. Later a for-me vs commercial dial.
