@@ -2462,7 +2462,7 @@ async fn main() {
         // every route goes through screen::route, then screen::card; drawing only reports taps
         let mut evs = Vec::new();
         let switches = save.sounds; // music, sound, buzz from Pause and Settings
-        sfx::set_on(switches[1]);
+        sfx::set_on(switches[1] && !test_run); // test runs are silent (#273)
         for (key, ev) in [(KeyCode::E, Event::ToggleEdit), (KeyCode::B, Event::ToggleRig), (KeyCode::S, Event::ToggleStats), (KeyCode::A, Event::ToggleGallery)] {
             if is_key_pressed(key) || (three && ev == Event::ToggleStats) {
                 evs.push(ev);
@@ -2821,7 +2821,7 @@ async fn main() {
             mode = to;
         }
         let board = over_board(mode);
-        let want = save.sounds[0].then_some(board as usize);
+        let want = (save.sounds[0] && !test_run).then_some(board as usize);
         if want != playing {
             playing.inspect(|&p| audio::stop_sound(&music[p]));
             want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: 0.6 }));
