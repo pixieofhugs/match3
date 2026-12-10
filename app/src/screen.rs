@@ -1,13 +1,24 @@
 //! Headless screen flow: input events in, next screen plus effects out. No macroquad, no drawing.
+//! Routes follow the "Screens and routing" table in `design/ui/README.md`.
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Screen {
+    /// The hub (the garden). The start screen.
+    Main,
+    /// Popup over the board before a level: goals, level moves, bank.
+    LevelStart,
+    /// The match-3 board (the spec's "Board").
     Play,
+    /// Popup over the board: resume, restart or leave.
+    Pause,
+    Win,
+    OutOfMoves,
+    Settings,
     Edit,
     /// Desktop preview of the Bumbleina rig.
     Rig,
-    /// Play-log numbers for tuning (S key, three-finger tap).
-    Stats,
+    /// Play-log numbers for tuning (S key, three-finger tap, or Settings). Back returns to where it opened.
+    Stats { from_settings: bool },
     /// Play, paused because the move bank is empty. Never a loss; the board waits.
     BankEmpty,
 }
@@ -26,26 +37,63 @@ pub enum Event {
     BankRanOut,
     /// The bank has moves again.
     BankRefilled,
+    /// The board settled with every goal met.
+    LevelWon,
+    /// The board settled with the level's moves spent.
+    LevelLost,
+    /// Main's Play compact.
+    OpenLevel,
+    /// LevelStart's Play button.
+    StartLevel,
+    /// The HUD pause button.
+    OpenPause,
+    Resume,
+    Restart,
+    /// "Back to garden".
+    Garden,
+    NextLevel,
+    TryAgain,
+    OpenSettings,
+    OpenStats,
+    /// A close or back button.
+    Back,
 }
 
 #[derive(PartialEq, Debug)]
 pub enum Effect {
-    /// Restart the current level.
+    /// Restart the current level with a fresh board.
     NewPlay,
+    /// Move to the next level with a fresh board.
+    NewLevel,
 }
 
 /// Edit and Rig exist only on desktop; on mobile those events do nothing.
+/// Leaving the board for the garden keeps it; only Restart, Try again, Next level and the editor deal a new one.
 pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>) {
     use {Effect::*, Event::*, Screen::*};
     match (screen, event, desktop) {
         (Edit, ToggleEdit | EditorDone, true) => (Play, vec![NewPlay]),
-        (Play | Rig, ToggleEdit, true) => (Edit, vec![]),
-        (Play, ToggleRig, true) => (Rig, vec![]),
-        (Rig, ToggleRig, true) => (Play, vec![]),
-        (Play, ToggleStats, _) => (Stats, vec![]),
-        (Stats, ToggleStats, _) => (Play, vec![]),
+        (Main | Play | Rig, ToggleEdit, true) => (Edit, vec![]),
+        (Main | Play, ToggleRig, true) => (Rig, vec![]),
+        (Rig, ToggleRig, true) => (Main, vec![]),
+        (Play, ToggleStats, _) => (Stats { from_settings: false }, vec![]),
+        (Settings, OpenStats, _) => (Stats { from_settings: true }, vec![]),
+        (Stats { from_settings }, ToggleStats | Back, _) => (if from_settings { Settings } else { Play }, vec![]),
         (Play, BankRanOut, _) => (BankEmpty, vec![]),
         (BankEmpty, BankRefilled, _) => (Play, vec![]),
+        (BankEmpty | Pause, Garden, _) => (Main, vec![]),
+        (Main, OpenLevel, _) => (LevelStart, vec![]),
+        (Main, OpenSettings, _) => (Settings, vec![]),
+        (Settings | LevelStart, Back, _) => (Main, vec![]),
+        (LevelStart, StartLevel, _) => (Play, vec![]),
+        (Play, OpenPause, _) => (Pause, vec![]),
+        (Pause, Resume, _) => (Play, vec![]),
+        (Pause, Restart, _) | (OutOfMoves, TryAgain, _) => (LevelStart, vec![NewPlay]),
+        (Play, LevelWon, _) => (Win, vec![]),
+        (Play, LevelLost, _) => (OutOfMoves, vec![]),
+        (Win, NextLevel, _) => (LevelStart, vec![Effect::NewLevel]),
+        // the lost board is done with, so the next visit starts fresh
+        (OutOfMoves, Garden, _) => (Main, vec![NewPlay]),
         _ => (screen, vec![]),
     }
 }
@@ -57,14 +105,16 @@ mod tests {
     #[test]
     fn e_toggles_editor_and_restarts_play_on_exit() {
         assert_eq!(next(Play, ToggleEdit, true), (Edit, vec![]));
+        assert_eq!(next(Main, ToggleEdit, true), (Edit, vec![]));
         assert_eq!(next(Edit, ToggleEdit, true), (Play, vec![NewPlay]));
         assert_eq!(next(Edit, EditorDone, true), (Play, vec![NewPlay]));
     }
 
     #[test]
-    fn b_toggles_rig_preview() {
+    fn b_toggles_rig_preview_back_to_main() {
         assert_eq!(next(Play, ToggleRig, true), (Rig, vec![]));
-        assert_eq!(next(Rig, ToggleRig, true), (Play, vec![]));
+        assert_eq!(next(Main, ToggleRig, true), (Rig, vec![]));
+        assert_eq!(next(Rig, ToggleRig, true), (Main, vec![]));
         assert_eq!(next(Rig, ToggleEdit, true), (Edit, vec![]));
         assert_eq!(next(Edit, ToggleRig, true), (Edit, vec![]));
     }
@@ -72,10 +122,49 @@ mod tests {
     #[test]
     fn stats_toggle_from_play_on_any_device() {
         for desktop in [true, false] {
-            assert_eq!(next(Play, ToggleStats, desktop), (Stats, vec![]));
-            assert_eq!(next(Stats, ToggleStats, desktop), (Play, vec![]));
+            assert_eq!(next(Play, ToggleStats, desktop), (Stats { from_settings: false }, vec![]));
+            assert_eq!(next(Stats { from_settings: false }, ToggleStats, desktop), (Play, vec![]));
+            assert_eq!(next(Stats { from_settings: false }, Back, desktop), (Play, vec![]));
         }
         assert_eq!(next(Edit, ToggleStats, true), (Edit, vec![]));
+    }
+
+    #[test]
+    fn settings_opens_from_main_and_stats_returns_to_it() {
+        assert_eq!(next(Main, OpenSettings, false), (Settings, vec![]));
+        assert_eq!(next(Settings, OpenStats, false), (Stats { from_settings: true }, vec![]));
+        assert_eq!(next(Stats { from_settings: true }, Back, false), (Settings, vec![]));
+        assert_eq!(next(Stats { from_settings: true }, ToggleStats, false), (Settings, vec![]));
+        assert_eq!(next(Settings, Back, false), (Main, vec![]));
+    }
+
+    #[test]
+    fn play_loop_main_level_start_board_and_back() {
+        assert_eq!(next(Main, OpenLevel, false), (LevelStart, vec![]));
+        assert_eq!(next(LevelStart, Back, false), (Main, vec![]));
+        // the board on hand is played (kept from a pause or bank-empty visit to the garden)
+        assert_eq!(next(LevelStart, StartLevel, false), (Play, vec![]));
+    }
+
+    #[test]
+    fn pause_resumes_restarts_or_goes_to_garden_keeping_the_board() {
+        assert_eq!(next(Play, OpenPause, false), (Pause, vec![]));
+        assert_eq!(next(Pause, Resume, false), (Play, vec![]));
+        assert_eq!(next(Pause, Restart, false), (LevelStart, vec![NewPlay]));
+        assert_eq!(next(Pause, Garden, false), (Main, vec![]));
+        // the pause button only works on the board itself
+        assert_eq!(next(LevelStart, OpenPause, false), (LevelStart, vec![]));
+    }
+
+    #[test]
+    fn level_end_routes_to_win_or_out_of_moves() {
+        assert_eq!(next(Play, LevelWon, false), (Win, vec![]));
+        assert_eq!(next(Win, NextLevel, false), (LevelStart, vec![Effect::NewLevel]));
+        assert_eq!(next(Play, LevelLost, false), (OutOfMoves, vec![]));
+        assert_eq!(next(OutOfMoves, TryAgain, false), (LevelStart, vec![NewPlay]));
+        assert_eq!(next(OutOfMoves, Garden, false), (Main, vec![NewPlay]));
+        // a paused board can't end
+        assert_eq!(next(Pause, LevelWon, false), (Pause, vec![]));
     }
 
     #[test]
@@ -88,12 +177,16 @@ mod tests {
         // resuming keeps the same board: no NewPlay effect
         assert_eq!(next(BankEmpty, BankRefilled, true), (Play, vec![]));
         assert_eq!(next(Play, BankRefilled, true), (Play, vec![]));
+        // back to garden keeps the board too
+        assert_eq!(next(BankEmpty, Garden, false), (Main, vec![]));
     }
 
     #[test]
     fn edit_and_rig_are_unreachable_off_desktop() {
-        for e in [ToggleEdit, ToggleRig, EditorDone] {
-            assert_eq!(next(Play, e, false), (Play, vec![]));
+        for s in [Main, Play] {
+            for e in [ToggleEdit, ToggleRig, EditorDone] {
+                assert_eq!(next(s, e, false), (s, vec![]));
+            }
         }
     }
 }

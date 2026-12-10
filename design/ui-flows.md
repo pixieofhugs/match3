@@ -33,13 +33,11 @@ A fusion of three of the canvas's style options: a soft sticker world (Focus Fri
 - **Daily:** red-dot ? on Bumbleina › question › +1 seed. After 3+ days away, the reunion screen replaces home once.
 
 ## Gaps in today's build
-- No pause button on the board HUD.
-- No level-start popup, lose screen or route back home.
-- Nowhere to show the move bank during a level.
+- Main, the play row (LevelStart, Board, Pause, Win, OutOfMoves) and Settings are built (#42). Pots, energy, the wish, the daily question, kingdom beads, herbarium, journal, wardrobe and focus are drawn empty or "soon" and don't respond to taps yet (#43, #5).
 
 ## Open questions
-- On a loss, should the game offer "+5 moves from your bank"?
-- Does leaving a level mid-way keep the board?
+- On a loss, should the game offer "+5 moves from your bank"? (Drawn, inert.)
+- Does leaving a level mid-way keep the board? For now it does: Back to garden from Pause or BankEmpty keeps it, and only Restart, Try again or Next level deal a new one.
 
 ## UI assets to make (game kind, not anime)
 - **Buttons:** primary / secondary pill (normal, pressed, disabled), round icon button, close, back, segmented control, toggle.
