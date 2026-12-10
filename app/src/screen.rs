@@ -38,8 +38,8 @@ pub enum Screen {
     Journal,
     /// Shown once after 3+ days away.
     Reunion,
-    /// First run: name, pronouns, title, outfit.
-    Create,
+    /// Name, pronouns, title, hair and outfit: on first run, or `editing` from Settings.
+    Create { editing: bool },
     /// The 60-move starter gift.
     StarterGift,
 }
@@ -91,8 +91,8 @@ pub enum Event {
     EndEarly,
     /// FocusDone's See (the buds that bloomed).
     OpenBloom,
-    /// Create's Meet button.
-    Meet,
+    /// Create's Meet button, once the save has her; `gift` when it also paid the starter gift.
+    Meet { gift: bool },
     /// A close or back button.
     Back,
 }
@@ -103,6 +103,15 @@ pub enum Effect {
     NewPlay,
     /// Move to the next level with a fresh board.
     NewLevel,
+}
+
+/// Where the game opens: Create until she has been made, then the garden.
+pub fn first(created: bool) -> Screen {
+    if created {
+        Screen::Main
+    } else {
+        Screen::Create { editing: false }
+    }
 }
 
 /// Edit and Rig exist only on desktop; on mobile those events do nothing.
@@ -132,8 +141,11 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
         (FocusRun, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (Bloom, vec![]),
-        (Settings, OpenCreate, _) => (Create, vec![]),
-        (Create, Meet, _) => (StarterGift, vec![]),
+        (Settings, OpenCreate, _) => (Create { editing: true }, vec![]),
+        (Create { editing: true }, Meet { .. } | Back, _) => (Settings, vec![]),
+        (Create { editing: false }, Meet { gift: true }, _) => (StarterGift, vec![]),
+        // a save from before Create existed was already gifted
+        (Create { editing: false }, Meet { gift: false }, _) => (Main, vec![]),
         (FocusSetup | FocusRun | FocusDone | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Garden, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart, Back, _) => (Main, vec![]),
@@ -267,12 +279,27 @@ mod tests {
     }
 
     #[test]
+    fn first_launch_creates_and_later_launches_open_the_garden() {
+        assert_eq!(first(false), Create { editing: false });
+        assert_eq!(first(true), Main);
+    }
+
+    #[test]
     fn first_run_create_gift_then_level() {
-        assert_eq!(next(Settings, OpenCreate, false), (Create, vec![]));
-        assert_eq!(next(Create, Meet, false), (StarterGift, vec![]));
+        let create = first(false);
+        assert_eq!(next(create, Meet { gift: true }, false), (StarterGift, vec![]));
         assert_eq!(next(StarterGift, OpenLevel, false), (LevelStart, vec![]));
         // creation has no way out but forward
-        assert_eq!(next(Create, Back, false), (Create, vec![]));
+        assert_eq!(next(create, Back, false), (create, vec![]));
+        // an old save meets her without a second gift
+        assert_eq!(next(create, Meet { gift: false }, false), (Main, vec![]));
+    }
+
+    #[test]
+    fn settings_edits_her_and_returns_without_a_gift() {
+        assert_eq!(next(Settings, OpenCreate, false), (Create { editing: true }, vec![]));
+        assert_eq!(next(Create { editing: true }, Meet { gift: false }, false), (Settings, vec![]));
+        assert_eq!(next(Create { editing: true }, Back, false), (Settings, vec![]));
     }
 
     #[test]
