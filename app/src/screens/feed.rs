@@ -20,7 +20,7 @@ pub fn draw(pick: &mut (usize, Option<Species>), save: &mut Save, store: &Store,
     let chosen = pantry.get(pick.0).map(|p| p.0);
 
     arch(jw, k.r(110.0, 50.0, 170.0, 320.0), m);
-    bee.draw(k.p(195.0, 480.0), 390.0 * m, now, false);
+    bee.draw(k.p(195.0, 466.0), 320.0 * m, now, false); // her open arms fit inside the 170-wide arch (#57)
     moon(k.p(195.0, 46.0), 17.0 * m);
     let (a, b) = match (pick.1, chosen) {
         (Some(s), _) => ("a gift for you!".to_string(), format!("a {} {} seed", s.rarity().name(), s.name())),

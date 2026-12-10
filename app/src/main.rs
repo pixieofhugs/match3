@@ -251,7 +251,8 @@ fn text_in(face: usize, s: &str, x: f32, y: f32, size: f32, col: Color) {
         let f = f.borrow();
         let font = f.get(face);
         let d = measure_text(s, font, size as u16, 1.0);
-        draw_text_ex(s, x - d.width / 2.0, y, TextParams { font, font_size: size as u16, color: col, ..Default::default() });
+        // whole pixels: a thin "-" vanishes at some sub-pixel y (#81)
+        draw_text_ex(s, (x - d.width / 2.0).round(), y.round(), TextParams { font, font_size: size as u16, color: col, ..Default::default() });
     });
 }
 fn text_c(s: &str, x: f32, y: f32, size: f32, col: Color) {
@@ -1934,8 +1935,12 @@ async fn main() {
         Ok("lose") => (pl.game.moves_left, mode) = (0, Screen::Play),
         _ => {}
     }
+    // BankEmpty needs an empty bank, or BankRefilled leaves it at once; only a SIGILS_BANK save, never the real one
+    if mode == Screen::BankEmpty && std::env::var("SIGILS_BANK").is_ok() {
+        save.bank.moves = 0;
+    }
     // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
-    let (mut focus_pick, mut herb) = (1, [0, 0]);
+    let (mut focus_pick, mut herb) = (coven_meta::focus::PRESETS.iter().position(|&p| p == coven_meta::focus::DEFAULT_PRESET).unwrap_or(0), [0, 0]);
     // the Bloom screen's (pot tapped on Main, rare seed packet opened)
     let mut bloom_pick = (0, false);
     // the Feed screen's (food card, last gift)
