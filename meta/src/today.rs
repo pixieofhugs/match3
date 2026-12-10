@@ -1,5 +1,5 @@
 //! Play time (#107): minutes played and focused today, and the play stretch that earns one gentle stop nudge.
-//! Pure like the rest of meta: `now` and the local UTC offset come in. A stretch is the play since the last focus session began.
+//! Pure like the rest of meta: `now` and the local UTC offset come in. A stretch is the play since the last focus session, 6am rollover or 30-min break.
 pub use crate::bonus::day;
 use serde::{Deserialize, Serialize};
 
@@ -22,9 +22,12 @@ pub struct Today {
     stretch_secs: u64,
     #[serde(default)]
     nudged: bool,
-    /// Not saved: after a relaunch the first tick has no past to count.
+    /// Not saved: the last tick this run.
     #[serde(skip)]
     last: Option<u64>,
+    /// Saved on the minute saves, so a relaunch after a long break still starts a new stretch.
+    #[serde(default)]
+    last_seen: Option<u64>,
 }
 
 impl Today {
@@ -39,7 +42,8 @@ impl Today {
     /// Call every frame. Counts the time since the last call when `playing`; true when a whole minute passed (worth saving).
     pub fn tick(&mut self, now: u64, off: i32, playing: bool) -> bool {
         self.roll(now, off);
-        let gap = self.last.replace(now).map_or(0, |t| now.saturating_sub(t));
+        let past = self.last.replace(now).or(self.last_seen); // last_seen only matters on the first tick after a load
+        let gap = past.map_or(0, |t| now.saturating_sub(t));
         if gap >= BREAK_GAP {
             self.new_stretch();
         }
@@ -49,7 +53,11 @@ impl Today {
         let before = self.played_secs / 60;
         self.played_secs += gap;
         self.stretch_secs += gap;
-        self.played_secs / 60 != before
+        let minute = self.played_secs / 60 != before;
+        if minute {
+            self.last_seen = Some(now);
+        }
+        minute
     }
 
     /// Focused minutes paid just now.
@@ -72,7 +80,7 @@ impl Today {
     pub fn mark_nudged(&mut self) {
         self.nudged = true;
     }
-    /// A focus session began: a fresh stretch.
+    /// A fresh stretch: a focus session began, the day rolled at 6am, or she took a 30-min break.
     pub fn new_stretch(&mut self) {
         (self.stretch_secs, self.nudged) = (0, false);
     }
@@ -125,7 +133,7 @@ mod tests {
         back.today.tick(n + 7201, 0, true);
         assert_eq!(back.today.played_min(), 10);
         play(&mut back.today, n + 7201, NUDGE_SECS - 600);
-        assert!(back.today.nudge_due(), "a relaunch has no past to measure, so the stretch carried over");
+        assert!(!back.today.nudge_due(), "two hours away is a break, even across a relaunch");
     }
 
     #[test]

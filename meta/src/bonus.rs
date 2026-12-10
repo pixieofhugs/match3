@@ -8,7 +8,8 @@ const DAY: u64 = 86_400;
 /// Away this long (since the last launch or session) and the next full session pays the return bonus.
 const AWAY_SECS: u64 = 3 * DAY;
 const FIRST_OF_DAY: u32 = 10;
-const RETURN: u32 = 20;
+/// The one return gift (#6): never scaled by time away. Reunion shows it (#15).
+pub const RETURN: u32 = 20;
 /// (moves, percent), summing to 100.
 const TABLE: [(u32, u32); 4] = [(5, 40), (10, 35), (20, 20), (40, 5)];
 /// The 15th roll without a +40 is a +40.
@@ -58,15 +59,15 @@ fn scale(n: u32, focus_min: u64) -> u32 {
 }
 
 impl Rewards {
-    /// Call once per launch: seeds the RNG, and flags the return bonus after 3+ days away.
-    pub fn touch(&mut self, now: u64) {
+    /// Call once per launch: seeds the RNG, and flags the return bonus after 3+ days away. True when this launch is such a return.
+    pub fn touch(&mut self, now: u64) -> bool {
         if self.rng == 0 {
             self.rng = now | 1;
         }
-        if self.last_open.is_some_and(|t| now.saturating_sub(t) >= AWAY_SECS) {
-            self.return_due = true;
-        }
+        let back = self.last_open.is_some_and(|t| now.saturating_sub(t) >= AWAY_SECS);
+        self.return_due |= back;
         self.last_open = Some(now);
+        back
     }
 
     /// The save's seeded RNG; blooms draw from it too.

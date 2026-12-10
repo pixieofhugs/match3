@@ -12,6 +12,8 @@ pub enum Cell {
     Special(u8, Power),
     /// A gloom cloud with 1-3 layers: fixed, never matches (core/src/blockers.rs).
     Cloud(u8),
+    /// A star seed: swaps and falls, never matches, never blasted (core/src/blockers.rs).
+    Seed,
 }
 
 /// Power pieces, after the genre standard (Candy Crush and successors):
@@ -35,7 +37,7 @@ impl Cell {
         }
     }
     pub fn is_piece(self) -> bool {
-        matches!(self, Cell::Gem(_) | Cell::Special(..))
+        matches!(self, Cell::Gem(_) | Cell::Special(..) | Cell::Seed)
     }
     /// Never moves or gets dealt into; gravity passes it.
     pub fn is_fixed(self) -> bool {
@@ -69,6 +71,7 @@ impl Rng {
 /// One cascade wave, for the renderer to animate: pop `cleared` (power pieces in `fired` go off),
 /// place `created` power pieces, slide `falls` (from, to), drop in `spawned`.
 /// `clouds` and `frost` are the blocker hits: (cell, layers left), 0 = gone.
+/// `seeds` are star seeds collected from the bottom of their column as the wave starts.
 /// `after` is the board once the wave settles.
 #[derive(Debug, Default)]
 pub struct Step {
@@ -80,6 +83,7 @@ pub struct Step {
     pub after: Vec<Cell>,
     pub clouds: Vec<(usize, u8)>,
     pub frost: Vec<(usize, u8)>,
+    pub seeds: Vec<usize>,
 }
 
 /// Power pieces going off, and where.
@@ -97,6 +101,11 @@ pub struct Game {
     pub frost: Vec<u8>,
     /// The level's blocker goals that core plays (`blockers::PLAYED`).
     blocker_goals: Vec<&'static str>,
+    /// `goal seeds N`'s N (0 = none), and how many have been brought down so far.
+    pub seed_goal: u32,
+    pub seeds_collected: u32,
+    /// Seeds put on the board so far, from the grid or dropped in.
+    seeds_dropped: u32,
     /// Gems of each colour cleared so far this level (what the garden pays mana by).
     pub cleared: [u32; 6],
     colors: u8,
@@ -116,6 +125,9 @@ impl Game {
             rng: Rng::new(seed),
             frost: Vec::new(),
             blocker_goals: Vec::new(),
+            seed_goal: 0,
+            seeds_collected: 0,
+            seeds_dropped: 0,
         };
         g.place_blockers(level);
         g.deal();
@@ -135,7 +147,7 @@ impl Game {
     fn deal(&mut self) {
         for _ in 0..100 {
             for i in 0..self.cells.len() {
-                if self.cells[i].is_fixed() {
+                if self.cells[i].is_fixed() || self.cells[i] == Cell::Seed {
                     continue;
                 }
                 let (x, y) = (i % self.w, i / self.w);
@@ -232,9 +244,9 @@ impl Game {
         v
     }
 
-    /// Cells a blast reaches: pieces and clouds.
+    /// Cells a blast reaches: pieces and clouds, never seeds.
     fn pieces(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.cells.len()).filter(|&i| self.cells[i].is_piece() || matches!(self.cells[i], Cell::Cloud(_)))
+        (0..self.cells.len()).filter(|&i| matches!(self.cells[i], Cell::Gem(_) | Cell::Special(..) | Cell::Cloud(_)))
     }
 
     /// Cells a power piece clears when it goes off at `i`.
@@ -265,6 +277,7 @@ impl Game {
     /// Clear `seed` (power pieces hit along the way go off too), place `created`, then fall.
     /// `matched`: `seed` is ordinary matches (they hit adjacent clouds), not a blast.
     fn wave(&mut self, seed: Vec<usize>, created: Vec<(usize, Cell)>, matched: bool) -> Step {
+        let seeds = self.collect_seeds();
         let matched = if matched { seed.clone() } else { Vec::new() };
         let mut blasted = Vec::new();
         let mut hit = vec![false; self.cells.len()];
@@ -275,7 +288,7 @@ impl Game {
             if matches!(self.cells[i], Cell::Cloud(_)) {
                 blasted.push(i);
             }
-            if hit[i] || !self.cells[i].is_piece() {
+            if hit[i] || !self.cells[i].is_piece() || self.cells[i] == Cell::Seed {
                 continue;
             }
             hit[i] = true;
@@ -298,14 +311,14 @@ impl Game {
             self.cells[i] = c;
         }
         let (falls, spawned) = self.gravity();
-        Step { cleared, fired, created, falls, spawned, after: self.cells.clone(), clouds, frost }
+        Step { cleared, fired, created, falls, spawned, after: self.cells.clone(), clouds, frost, seeds }
     }
 
     /// The next wave from ordinary matches, if any. Power pieces land on a `prefer` cell
     /// (the swapped piece) when it is in the group, else mid-group.
     fn match_wave(&mut self, prefer: &[usize]) -> Option<Step> {
         let groups = self.groups();
-        if groups.is_empty() {
+        if groups.is_empty() && self.bottom_seeds().is_empty() {
             return None;
         }
         let mut created = Vec::new();
@@ -326,7 +339,7 @@ impl Game {
         use Power::*;
         let (ca, cb) = (self.cells[a], self.cells[b]);
         let star = |c: Cell| matches!(c, Cell::Special(_, Star));
-        if star(ca) || star(cb) {
+        if (star(ca) || star(cb)) && ca != Cell::Seed && cb != Cell::Seed {
             let (s, o) = if star(ca) { (a, b) } else { (b, a) };
             let other = self.cells[o];
             self.cells[s] = Cell::Gem(0); // spent; must not go off again as a stray Star
@@ -381,7 +394,8 @@ impl Game {
                     continue;
                 }
                 let special = |c: Cell| matches!(c, Cell::Special(..));
-                if matches!(ca, Cell::Special(_, Power::Star)) || matches!(cb, Cell::Special(_, Power::Star)) || (special(ca) && special(cb)) {
+                let star = matches!(ca, Cell::Special(_, Power::Star)) || matches!(cb, Cell::Special(_, Power::Star));
+                if (star && ca != Cell::Seed && cb != Cell::Seed) || (special(ca) && special(cb)) {
                     out.push((a, b));
                     continue;
                 }
@@ -430,15 +444,16 @@ impl Game {
         }
         if !self.won() && self.moves_left > 0 && self.legal_moves().is_empty() {
             // shortcut: dead board re-deals instantly with no animation step; add a shuffle Step when the renderer wants one.
-            self.cells.iter_mut().filter(|c| !c.is_fixed()).for_each(|c| *c = Cell::Empty);
+            self.cells.iter_mut().filter(|c| !c.is_fixed() && **c != Cell::Seed).for_each(|c| *c = Cell::Empty);
             self.deal();
         }
         Some(steps)
     }
 
-    /// Gems drop straight down, passing through holes and clouds; new gems fill from the top.
+    /// Gems drop straight down, passing through holes and clouds; new gems fill from the top,
+    /// and a star seed drops in at the top of a column when one is due.
     fn gravity(&mut self) -> (Vec<(usize, usize)>, Vec<usize>) {
-        let (mut falls, mut spawned) = (Vec::new(), Vec::new());
+        let (mut falls, mut spawned, mut tops) = (Vec::new(), Vec::new(), Vec::new());
         for x in 0..self.w {
             let slots: Vec<usize> = (0..self.h).rev().map(|y| y * self.w + x).filter(|&i| !self.cells[i].is_fixed()).collect();
             let gems: Vec<usize> = slots.iter().copied().filter(|&i| self.cells[i].is_piece()).collect();
@@ -454,7 +469,9 @@ impl Game {
                 self.cells[i] = Cell::Gem(self.rng.below(self.colors as u32) as u8);
                 spawned.push(i);
             }
+            tops.extend(slots[gems.len()..].last());
         }
+        self.drop_seeds(tops);
         (falls, spawned)
     }
 }
@@ -470,7 +487,8 @@ pub fn praise(steps: &[Step]) -> Option<usize> {
     [2, 4, 6, 9, 13].iter().rposition(|&t| score >= t)
 }
 
-/// Greedy bot: each turn takes the move that collects the most goal gems (ties: first found).
+/// Greedy bot: each turn takes the move that collects the most goal gems; ties go to the move
+/// that brings star seeds nearest the bottom.
 /// Returns the fraction of `runs` seeded games it wins. A rough difficulty number, not a human.
 pub fn win_rate(level: &Level, runs: u64) -> f64 {
     let wins = (0..runs)
@@ -478,10 +496,15 @@ pub fn win_rate(level: &Level, runs: u64) -> f64 {
             let mut g = Game::new(level, seed);
             while !g.over() {
                 let left = |g: &Game| g.goals.iter().map(|x| x.1).sum::<u32>() + g.blockers_left();
+                // open cells under each seed
+                let drop = |g: &Game| -> usize {
+                    let below = |i: usize| (i + g.w..g.cells.len()).step_by(g.w).filter(|&j| !g.cells[j].is_fixed()).count();
+                    (0..g.cells.len()).filter(|&i| g.cells[i] == Cell::Seed).map(below).sum()
+                };
                 let best = g.legal_moves().into_iter().max_by_key(|&(a, b)| {
                     let mut t = g.clone();
                     t.swap(a, b);
-                    std::cmp::Reverse(left(&t))
+                    std::cmp::Reverse((left(&t), drop(&t)))
                 });
                 let (a, b) = best.expect("deal guarantees a legal move");
                 g.swap(a, b);

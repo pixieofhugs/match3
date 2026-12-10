@@ -51,6 +51,10 @@ pub struct Progress {
     pub reached: u32,
 }
 
+/// The kingdom's level count; `from_json` clamps an old save's `wins` to it.
+// shortcut: hard-coded 100 (levels/0001..0100), because meta can't see the level files; an app test fails until it is raised.
+pub const KINGDOM_LEVELS: u32 = 100;
+
 /// Total XP needed to reach `level`.
 pub fn xp_for(level: u32) -> u32 {
     STEP * level * (level - 1) / 2
@@ -220,6 +224,15 @@ mod tests {
         grant_xp(&mut s, 500);
         s.progress.wins = 3;
         assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3, reached: 0 });
+    }
+
+    #[test]
+    fn a_save_without_reached_seeds_it_from_wins_once() {
+        let old = |w: u32| Save::from_json(&format!("{{\"version\":1,\"bank\":{{\"moves\":5}},\"progress\":{{\"xp\":9,\"wins\":{w}}}}}")).unwrap().progress;
+        assert_eq!((old(7).reached, old(250).reached), (7, KINGDOM_LEVELS));
+        let mut s = Save::new();
+        s.progress.wins = 9;
+        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress.reached, 0, "a written `reached` is left alone");
     }
 
     #[test]

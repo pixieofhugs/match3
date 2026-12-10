@@ -1,12 +1,12 @@
 // 86: bramble and ribbons on the drop · medium
-moves 28
+moves 35
 colors 5
 goal brambles
 goal ribbons
 goal seeds 2
-goal green 14
+goal green 10
 grid
-*......*
+...**...
 ........
 ..#..#..
 ..#..#..

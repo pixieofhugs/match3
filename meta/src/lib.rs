@@ -10,9 +10,11 @@ use serde::{Deserialize, Serialize};
 pub mod focus;
 pub mod garden;
 pub mod journal;
+pub mod reunion;
 pub mod sim;
 pub mod today;
 pub mod wander;
+pub mod want;
 pub mod xp;
 
 /// Bump when the save layout changes in a way old files can't be read as.
@@ -78,6 +80,12 @@ pub struct Save {
     /// Answered daily questions, oldest first (#13). Old files start with none.
     #[serde(default)]
     pub journal: Vec<journal::Page>,
+    /// The plant Bumbleina wishes for (#14). Old files get one picked on load.
+    #[serde(default)]
+    pub want: Option<garden::Species>,
+    /// The reunion waiting to show and the cloud-bunny's pot (#15). Old files have neither.
+    #[serde(default)]
+    pub reunion: reunion::Reunion,
 }
 
 fn paid() -> bool {
@@ -90,7 +98,9 @@ fn switches() -> [bool; 3] {
 
 impl Save {
     pub fn new() -> Save {
-        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![] }
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default() };
+        s.want = Some(s.next_want(s.rewards.rng));
+        s
     }
     /// Saves Create's choices and pays the starter gift if it never has been. True when it paid.
     pub fn meet(&mut self, me: copy::Bumbleina) -> bool {
@@ -117,7 +127,7 @@ impl Save {
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
@@ -126,6 +136,7 @@ impl Save {
         let min = s.paid_min;
         if min > 0 {
             garden.bloom(min >= bloom::LONG_MIN, || rewards.next());
+            reunion.mess = None; // the cloud-bunny hops off
         }
         xp::grant_xp(self, min * xp::XP_PER_MINUTE);
         true
@@ -144,6 +155,13 @@ impl Save {
         let g = &save.garden;
         if v.get("progress").is_none() && (g.mana[garden::PURPLE as usize] > 0 || g.pots.iter().any(|p| matches!(p, Some(garden::Bud::Crystal(_))))) {
             save.progress.xp = save.progress.xp.max(xp::xp_for(2));
+        }
+        // saves from #145 on hold `wins` but no `reached`: seed it once, so the kingdom keeps its beads
+        if v.get("progress").is_some_and(|p| p.get("reached").is_none()) {
+            save.progress.reached = save.progress.wins.min(xp::KINGDOM_LEVELS);
+        }
+        if save.want.is_none() {
+            save.want = Some(save.next_want(save.rewards.rng)); // peeks at the RNG without drawing, so rolls stay as they were
         }
         Ok(save)
     }
