@@ -21,9 +21,8 @@ def hair_mask(rgba):
     purple = (b - g > 0.08) & (b > r * 0.9) & (sat > 0.18)  # lavender to navy; skin leans red, shirt shadows are grey
     dark_line = (mx < 0.35) & (b >= r * 0.8)  # line art inside the curls, not brown outlines
     # below the chin the clothes have purples and dark lines too: there hair is the bluer violet (the prince
-    # collar is redder) and lines count only where they outline hair
+    # collar is redder); dark lines are dropped there (below)
     purple[262:] &= ((g > r * 0.7) & (b - g > 0.16) & (mx > 0.45))[262:]  # navy collar is darker than any hair here
-    near_purple = np.asarray(Image.fromarray(purple.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(3))) > 0
     dark_line[262:] = False  # dark lines down there are collar, strap and shoulder outlines; hair edges are purple
     # below the chin teal (overall straps) is never hair; grow it so its dark outline goes too
     teal = (g > b * 0.9) & (g > r + 0.06) & (mx > 0.1)
