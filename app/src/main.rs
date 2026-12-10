@@ -282,7 +282,7 @@ fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, now: f32, id: u32, pose:
         Cell::Seed => jw.star_seed(p, r * 1.3, now, id),
         Cell::Ribbon(g) => {
             jw.draw(g, p, r, now, id, pose);
-            jw.ribbon(p, r / 0.68, now, id); // the editor's gem-to-ribbon size
+            jw.ribbon(p, r * 1.15, now, id);
         }
         _ => {}
     }
@@ -464,7 +464,8 @@ fn draw_blockers(pl: &Play, b: &Board, jw: &Jewels, now: f32) {
             jw.cloud(c, h, n, now, seed);
         }
         if let Cell::Jar(ci, n) = pl.shown[i] {
-            jw.jar(c, h, ci as usize, n, now, seed); // its six star ticks show the charge
+            jw.jar(c, h, ci as usize, n, now, seed);
+            text_s(&format!("{n}/6"), c.x, c.y + h * 0.98, h * 0.42, WHITE); // the charge, under its star ticks
         }
     }
 }
@@ -687,9 +688,12 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     .into_iter()
     .flatten()
     .collect();
+    // two or more share the row as icon + count only
+    let short = lines.len() > 1;
     for (n, (kind, label)) in lines.iter().enumerate() {
-        let at = row.center() + vec2((n as f32 - (lines.len() - 1) as f32 / 2.0) * 150.0 * u, 0.0);
-        let icon = at - vec2(62.0 * u, 0.0);
+        let at = row.center() + vec2((n as f32 - (lines.len() - 1) as f32 / 2.0) * 100.0 * u, 0.0);
+        let label = if short { label.split_once(' ').map_or(label.as_str(), |l| l.1) } else { label };
+        let icon = at - vec2(if short { 34.0 } else { 62.0 } * u, 0.0);
         match kind {
             0 => jw.star_seed(icon, 14.0 * u, now, 4001),
             1 => {
