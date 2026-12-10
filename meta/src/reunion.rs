@@ -1,0 +1,149 @@
+//! The reunion (PRODUCT.md section 4, #15): back after 3+ days away (`bonus::Rewards::touch`), Bumbleina shares a
+//! diary line about a trinket she saved, beside the one return gift (`bonus::RETURN`, paid by the next full session).
+//! A cloud-bunny naps in one pot until the next session with a focused minute. Copy never counts the time away.
+use crate::Save;
+use serde::{Deserialize, Serialize};
+
+/// The return gift the screen shows. It is `bonus::RETURN`, never a second payout.
+pub const GIFT: u32 = crate::bonus::RETURN;
+
+/// (diary line, the trinket it saved). Templates for `copy::Bumbleina::fill`.
+pub const ENTRIES: [(&str, &str); 6] = [
+    ("the garden kept your buds safe. I found a shiny button by the moon pond and saved it for you!", "shiny button"),
+    ("a cloud-bunny came to nap in the garden! I found a star-shaped pebble and kept it in my pocket for you.", "star pebble"),
+    ("I told the buds all about you. then I found a tiny silver bell in the moss, just for you!", "silver bell"),
+    ("the stars twinkled extra bright while you were out. a moon moth left a feather, so I saved it for you!", "moth feather"),
+    ("everything waited, cosy and safe. I found a ribbon tangled in the sweet peas and tied a bow for you!", "pink ribbon"),
+    ("I practised a new spell and it made a little glass marble. it's yours!", "glass marble"),
+];
+
+/// The screen's other words, kept here so the copy test sees them.
+pub const HEADING: &str = "You're back!";
+pub const FROM: &str = "from {name}'s diary";
+pub const GIFT_LABEL: &str = "welcome-back moves";
+pub const GIFT_WAITS: &str = "comes with your next focus";
+pub const GIFT_PAID: &str = "in your bank";
+pub const GO: &str = "To the Garden";
+
+#[derive(Clone, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Reunion {
+    /// A return waits to be shown. The screen clears it as it opens, so each return shows once.
+    pub due: bool,
+    /// This return's line in `ENTRIES`.
+    pub entry: usize,
+    /// The pot a cloud-bunny naps in. One at most: a second return moves it, never adds one.
+    pub mess: Option<usize>,
+}
+
+impl Reunion {
+    pub fn entry(&self) -> (&'static str, &'static str) {
+        ENTRIES[self.entry % ENTRIES.len()]
+    }
+}
+
+impl Save {
+    /// Call once per launch in place of `rewards.touch`. After 3+ days away (and once she exists) a reunion is due,
+    /// with a fresh line and the cloud-bunny in a pot. True when this launch is a return.
+    pub fn open(&mut self, now: u64) -> bool {
+        let back = self.rewards.touch(now);
+        if back && self.bumbleina.is_some() {
+            let r = self.rewards.next();
+            let n = ENTRIES.len();
+            let pots = self.garden.pots.len();
+            // never the same line twice running
+            self.reunion = Reunion { due: true, entry: (self.reunion.entry + 1 + (r % (n as u64 - 1)) as usize) % n, mess: (pots > 0).then(|| (r >> 32) as usize % pots) };
+        }
+        back
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::focus::DEFAULT_PRESET;
+
+    const T0: u64 = 1_700_000_000;
+    const DAY: u64 = 86_400;
+
+    fn met() -> Save {
+        let mut s = Save::new();
+        s.meet(Default::default());
+        s.rewards.rng = 7;
+        assert!(!s.open(T0));
+        s
+    }
+
+    /// A full 25-minute session from `start`, settled at its end.
+    fn focus(s: &mut Save, start: u64) {
+        s.begin(start, DEFAULT_PRESET);
+        s.focus.as_mut().unwrap().recalc(start + 25 * 60, &mut s.bank, &[]);
+        assert!(s.settle(start + 25 * 60, 0));
+    }
+
+    #[test]
+    fn a_return_is_due_once_and_a_short_gap_is_not_one() {
+        let mut s = met();
+        assert!(!s.open(T0 + 2 * DAY));
+        assert!(!s.reunion.due);
+        assert!(s.open(T0 + 5 * DAY));
+        assert!(s.reunion.due && s.reunion.mess.is_some());
+        s.reunion.due = false; // the screen opened
+        assert!(!s.open(T0 + 5 * DAY + 3600));
+        assert!(!s.reunion.due);
+    }
+
+    #[test]
+    fn the_gift_is_the_one_capped_return_bonus_whatever_the_time_away() {
+        for away in [3 * DAY, 30 * DAY, 3000 * DAY] {
+            let mut s = met();
+            s.open(T0 + away);
+            s.open(T0 + 2 * away); // away again before any session: still one gift
+            let before = s.bank.moves;
+            focus(&mut s, T0 + 2 * away + 60);
+            let b = s.focus.as_ref().unwrap().bonus.clone().unwrap();
+            assert_eq!(b.comeback, GIFT);
+            assert_eq!(s.bank.moves - before, 25 + b.first_ever + b.first_day + GIFT, "away {away}s");
+            // and only once
+            focus(&mut s, T0 + 2 * away + 3600);
+            assert_eq!(s.focus.unwrap().bonus.unwrap().comeback, 0);
+        }
+    }
+
+    #[test]
+    fn the_mess_never_stacks_and_one_session_clears_it() {
+        let mut s = met();
+        s.open(T0 + 4 * DAY);
+        let first = s.reunion.clone();
+        s.open(T0 + 8 * DAY); // back again with the bunny still there
+        assert!(s.reunion.mess.is_some());
+        assert_ne!(s.reunion.entry, first.entry);
+        // a session stopped before a focused minute leaves the bunny napping
+        s.begin(T0 + 8 * DAY + 60, DEFAULT_PRESET);
+        s.focus.as_mut().unwrap().stop(T0 + 8 * DAY + 90);
+        s.settle(T0 + 8 * DAY + 90, 0);
+        assert!(s.reunion.mess.is_some());
+        focus(&mut s, T0 + 8 * DAY + 3600);
+        assert_eq!(s.reunion.mess, None);
+    }
+
+    #[test]
+    fn no_copy_counts_days_or_misses() {
+        let mut all = vec![HEADING, FROM, GIFT_LABEL, GIFT_WAITS, GIFT_PAID, GO];
+        all.extend(ENTRIES.iter().flat_map(|&(a, b)| [a, b]));
+        for line in all {
+            let l = line.to_lowercase();
+            assert!(!l.contains("day") && !l.contains("missed"), "{line}");
+        }
+    }
+
+    #[test]
+    fn old_saves_load_without_a_reunion() {
+        let s = Save::from_json("{\"version\":1,\"bank\":{\"moves\":5}}").unwrap();
+        assert_eq!(s.reunion, Reunion::default());
+        let mut s = Save::from_json("{\"version\":1,\"bank\":{\"moves\":5},\"reunion\":{\"due\":true}}").unwrap();
+        assert!(s.reunion.due && s.reunion.mess.is_none());
+        s.reunion.mess = Some(1);
+        assert_eq!(Save::from_json(&s.to_json()).unwrap().reunion, s.reunion);
+    }
+}
