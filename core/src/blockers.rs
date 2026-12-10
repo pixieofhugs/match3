@@ -1,16 +1,19 @@
 //! Gloom clouds (grid `1` `2` `3`), frost (the `frost` grid), star seeds (grid `*`), hex ribbons
-//! (grid `&`) and mana jars (grid `r o y g b p`).
+//! (grid `&`), mana jars (grid `r o y g b p`), hex stones (`x`), hex brambles (`v`) and invader towers (2x2 `T`).
 //! Rules: design/levels.md § The elements.
-use crate::{Cell, Game, Level};
+use crate::{Cell, Game, Level, Step};
 
 /// Blocker goals core plays; the rest are skipped until they're built.
-pub const PLAYED: [&str; 5] = ["clouds", "frost", "seeds", "ribbons", "jars"];
+pub const PLAYED: [&str; 8] = ["clouds", "frost", "seeds", "ribbons", "jars", "stones", "brambles", "towers"];
 
 /// Star seeds on the board at once.
 const LIVE_SEEDS: usize = 2;
 
 /// Charges that burst a mana jar.
 const JAR_FULL: u8 = 6;
+
+/// Hits that topple an invader tower.
+const TOWER_HITS: u8 = 8;
 
 /// (cell, layers left) per blocker hit.
 type Hits = Vec<(usize, u8)>;
@@ -24,6 +27,15 @@ impl Game {
                 self.cells[i] = Cell::Ribbon(0); // the deal picks its colour
             } else if let Some(c) = "roygbp".find(*t) {
                 self.cells[i] = Cell::Jar(c as u8, 0);
+            } else if *t == 'x' {
+                self.cells[i] = Cell::Stone;
+            } else if *t == 'v' {
+                self.cells[i] = Cell::Bramble;
+            } else if *t == 'T' && self.cells[i] == Cell::Empty {
+                // an unclaimed 'T' is a tower's top-left; the parser checked its 2x2 block
+                for (k, j) in self.tower_cells(i).enumerate() {
+                    self.cells[j] = Cell::Tower(TOWER_HITS, k as u8);
+                }
             }
         }
         self.frost = if level.frost.is_empty() { vec![0; self.cells.len()] } else { level.frost.clone() };
@@ -67,7 +79,8 @@ impl Game {
         }
     }
 
-    /// Cloud and frost layers, star seeds, ribbons and jar charges still to clear for the level's blocker goals.
+    /// Cloud and frost layers, star seeds, ribbons, jar charges, stones, brambles and tower hits still to
+    /// clear for the level's blocker goals.
     pub fn blockers_left(&self) -> u32 {
         let layers = |g: &str| -> u32 {
             match g {
@@ -75,6 +88,9 @@ impl Game {
                 "seeds" => self.seed_goal.saturating_sub(self.seeds_collected),
                 "ribbons" => self.cells.iter().filter(|c| matches!(c, Cell::Ribbon(_))).count() as u32,
                 "jars" => self.cells.iter().map(|c| if let Cell::Jar(_, n) = c { (JAR_FULL - n) as u32 } else { 0 }).sum(),
+                "stones" => self.cells.iter().filter(|&&c| c == Cell::Stone).count() as u32,
+                "brambles" => self.cells.iter().filter(|&&c| c == Cell::Bramble).count() as u32,
+                "towers" => self.cells.iter().map(|c| if let Cell::Tower(n, 0) = c { *n as u32 } else { 0 }).sum(),
                 _ => self.frost.iter().map(|&f| f as u32).sum(),
             }
         };
@@ -106,6 +122,65 @@ impl Game {
             })
             .collect();
         (clouds, frost)
+    }
+
+    /// One wave's hits on stones, brambles and towers, which it takes out of `blasted` (clouds stay).
+    /// A stone breaks only in a blast; a bramble is cut by an adjacent match or a blast; a tower loses one
+    /// hit per wave however many of its cells are touched. Returns stones broken, brambles cut and
+    /// (tower's top-left, hits left) of each tower hit.
+    pub(crate) fn hit_hexes(&mut self, matched: &[usize], blasted: &mut Vec<usize>) -> (Vec<usize>, Vec<usize>, Hits) {
+        let mut hit: Vec<usize> = matched.iter().flat_map(|&i| self.near(i)).filter(|&j| matches!(self.cells[j], Cell::Bramble | Cell::Tower(..))).collect();
+        hit.extend(blasted.iter().copied().filter(|&i| !matches!(self.cells[i], Cell::Cloud(_))));
+        blasted.retain(|&i| matches!(self.cells[i], Cell::Cloud(_)));
+        for i in hit.iter_mut() {
+            if let Cell::Tower(_, k) = self.cells[*i] {
+                *i -= (k % 2) as usize + (k / 2) as usize * self.w;
+            }
+        }
+        hit.sort();
+        hit.dedup();
+        let (mut stones, mut brambles, mut towers) = (Vec::new(), Vec::new(), Vec::new());
+        for i in hit {
+            match self.cells[i] {
+                Cell::Stone => stones.push(i),
+                Cell::Bramble => brambles.push(i),
+                Cell::Tower(n, _) => {
+                    for (k, j) in self.tower_cells(i).enumerate() {
+                        self.cells[j] = if n > 1 { Cell::Tower(n - 1, k as u8) } else { Cell::Empty };
+                    }
+                    towers.push((i, n - 1));
+                    continue;
+                }
+                _ => unreachable!(),
+            }
+            self.cells[i] = Cell::Empty;
+        }
+        (stones, brambles, towers)
+    }
+
+    /// After a move that cut no bramble, one bramble grows into a random adjacent plain gem (never a
+    /// power piece, seed, ribbon or blocker). It shows on the move's last wave.
+    pub(crate) fn grow_bramble(&mut self, steps: &mut [Step]) {
+        if steps.iter().any(|s| !s.brambles.is_empty()) {
+            return;
+        }
+        let spots: Vec<(usize, usize)> = (0..self.cells.len())
+            .filter(|&i| self.cells[i] == Cell::Bramble)
+            .flat_map(|i| self.near(i).filter(|&j| matches!(self.cells[j], Cell::Gem(_))).map(move |j| (i, j)))
+            .collect();
+        let Some(last) = steps.last_mut().filter(|_| !spots.is_empty()) else { return };
+        let (from, to) = spots[self.rng.below(spots.len() as u32) as usize];
+        self.cells[to] = Cell::Bramble;
+        (last.after[to], last.grew) = (Cell::Bramble, Some((from, to)));
+        // a bramble can't make a match, but taking a gem can leave no move
+        if !self.won() && self.moves_left > 0 && self.legal_moves().is_empty() {
+            self.redeal();
+        }
+    }
+
+    /// The tower's 4 cells from its top-left `i`, in corner order.
+    fn tower_cells(&self, i: usize) -> impl Iterator<Item = usize> {
+        [i, i + 1, i + self.w, i + self.w + 1].into_iter()
     }
 
     /// Each `matched` piece of a jar's colour next to it adds one charge; a full jar bursts.
@@ -335,6 +410,86 @@ grid
         let s = g.match_wave(&[]).unwrap();
         assert_eq!((s.jars, g.blockers_left()), (vec![(24, 6)], 0));
         assert!(g.cells[24].is_piece() && g.won());
+    }
+
+    #[test]
+    fn a_stone_ignores_matches_and_a_blast_breaks_it() {
+        let level = format!("goal stones\ngrid\n{}...x...\n{}", ROWS.repeat(3), ROWS.repeat(3));
+        let mut g = board(&level, &[(16, R), (17, R), (18, R)]);
+        let s = g.match_wave(&[]).unwrap();
+        assert!(s.stones.is_empty() && g.cells[24] == Cell::Stone);
+        // a Row clearer matched down column 6 sweeps row 3
+        for (i, c) in [(27, Cell::Special(0, Power::Row)), (34, R), (41, R)] {
+            g.cells[i] = c;
+        }
+        let s = g.match_wave(&[]).unwrap();
+        assert_eq!((s.stones, g.blockers_left()), (vec![24], 0));
+        assert!(g.cells[24].is_piece());
+    }
+
+    /// A bramble at (3,6) and R R _ / _ _ R on rows 0-1: swapping (2,1) up matches far from it.
+    fn bramble_board(seed: u64, set: &[(usize, Cell)]) -> Game {
+        let mut g = board(&format!("goal brambles\ngrid\n{}...v...\n", ROWS.repeat(6)), &[(0, R), (1, R), (9, R)]);
+        set.iter().for_each(|&(i, c)| g.cells[i] = c);
+        g.rng = crate::Rng::new(seed);
+        g
+    }
+
+    #[test]
+    fn bramble_growth_is_deterministic_per_seed() {
+        let grew = |seed| bramble_board(seed, &[]).swap(9, 2).unwrap().last().unwrap().grew;
+        let spots: Vec<_> = (0..20).map(|seed| grew(seed).expect("no bramble was cut, so one grows")).collect();
+        assert!(spots.iter().all(|&(from, to)| from == 45 && [38, 44, 46].contains(&to)));
+        assert!(spots.iter().any(|s| *s != spots[0]), "the seeded RNG picks the cell");
+        assert_eq!(spots, (0..20).map(|seed| grew(seed).unwrap()).collect::<Vec<_>>());
+        let mut g = bramble_board(3, &[]);
+        g.swap(9, 2).unwrap();
+        assert_eq!((g.cells[spots[3].1], g.blockers_left()), (Cell::Bramble, 2));
+    }
+
+    #[test]
+    fn a_cut_bramble_does_not_grow_and_none_grows_over_blockers() {
+        // R R R on row 5 lands over the bramble
+        let mut g = bramble_board(1, &[(37, R), (31, R), (39, R)]);
+        let steps = g.swap(31, 38).unwrap();
+        assert_eq!((steps[0].brambles.clone(), steps.last().unwrap().grew), (vec![45], None));
+        // walled in by a seed, a stone and a jar, it has nowhere to grow
+        let mut g = bramble_board(1, &[(38, Cell::Seed), (44, Cell::Stone), (46, Cell::Jar(0, 0))]);
+        assert_eq!(g.swap(9, 2).unwrap().last().unwrap().grew, None);
+    }
+
+    #[test]
+    fn a_tower_takes_one_hit_per_wave() {
+        // a 2x2 tower on rows 2-3, columns 2-3, with a match touching it above and another below
+        let level = format!("goal towers\ngrid\n{}..TT...\n..TT...\n{}", ROWS.repeat(2), ROWS.repeat(3));
+        let mut g = board(&level, &[(8, R), (9, R), (10, R), (29, R), (30, R), (31, R)]);
+        assert_eq!((g.cells[16], g.cells[24], g.blockers_left()), (Cell::Tower(8, 0), Cell::Tower(8, 3), 8));
+        let s = g.match_wave(&[]).unwrap();
+        assert_eq!(s.towers, vec![(16, 7)]);
+        assert_eq!((g.cells[17], g.cells[23], g.blockers_left()), (Cell::Tower(7, 1), Cell::Tower(7, 2), 7));
+        // a Col clearer down column 2 blasts two of its cells and its match touches it: still one hit
+        for (i, c) in [(0, R), (1, R), (2, Cell::Special(0, Power::Col))] {
+            g.cells[i] = c;
+        }
+        assert_eq!(g.match_wave(&[]).unwrap().towers, vec![(16, 6)]);
+        // the last hit topples it and frees its cells
+        (16..18).chain(23..25).for_each(|i| if let Cell::Tower(_, k) = g.cells[i] { g.cells[i] = Cell::Tower(1, k) });
+        assert_eq!(g.pin(24).unwrap()[0].towers, vec![(16, 0)]);
+        assert!([16, 17, 23, 24].iter().all(|&i| g.cells[i].is_piece()) && g.won());
+    }
+
+    #[test]
+    fn items_hit_stones_brambles_and_towers_like_a_blast() {
+        // on the top row, so nothing falls into a cascade
+        let level = format!("goal stones\ngoal brambles\ngoal towers\ngrid\nx.v....\n{}....TT.\n....TT.\n{}", ROWS, ROWS.repeat(3));
+        let mut g = board(&level, &[]);
+        assert_eq!(g.pin(0).unwrap()[0].stones, vec![0]);
+        assert_eq!(g.pin(2).unwrap()[0].brambles, vec![2]);
+        assert_eq!(g.pin(25).unwrap()[0].towers, vec![(18, 7)]);
+        // the shooting star sweeps row 2 through the tower's top: one hit
+        let s = g.shooting_star(14).unwrap();
+        assert_eq!(s[0].towers, vec![(18, 6)]);
+        assert_eq!(g.moves_left, 20);
     }
 
     #[test]

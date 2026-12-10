@@ -1,5 +1,5 @@
 // 100: the big fight: the invaders' fortress
-moves 35
+moves 25
 colors 5
 hard
 goal towers

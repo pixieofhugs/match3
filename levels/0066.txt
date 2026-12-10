@@ -1,5 +1,5 @@
 // 66: bramble creeping over frost · medium
-moves 26
+moves 16
 colors 5
 goal brambles
 goal frost

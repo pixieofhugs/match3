@@ -1,5 +1,5 @@
 // 75: a tower standing on frost · medium
-moves 28
+moves 22
 colors 5
 goal towers
 goal frost

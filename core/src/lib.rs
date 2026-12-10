@@ -19,6 +19,12 @@ pub enum Cell {
     Ribbon(u8),
     /// A mana jar: (colour, charges 0-5). Fixed; its colour matched next to it fills it (core/src/blockers.rs).
     Jar(u8, u8),
+    /// A hex stone: fixed; only a blast breaks it (core/src/blockers.rs).
+    Stone,
+    /// A hex bramble: fixed; one hit cuts it, and it grows after a move that cuts none (core/src/blockers.rs).
+    Bramble,
+    /// One cell of a 2x2 invader tower: (hits left, corner 0-3 in reading order). Fixed (core/src/blockers.rs).
+    Tower(u8, u8),
 }
 
 /// Power pieces, after the genre standard (Candy Crush and successors):
@@ -46,7 +52,7 @@ impl Cell {
     }
     /// Never moves or gets dealt into; gravity passes it.
     pub fn is_fixed(self) -> bool {
-        matches!(self, Cell::Hole | Cell::Cloud(_) | Cell::Ribbon(_) | Cell::Jar(..))
+        matches!(self, Cell::Hole | Cell::Cloud(_) | Cell::Ribbon(_) | Cell::Jar(..) | Cell::Stone | Cell::Bramble | Cell::Tower(..))
     }
 }
 
@@ -78,8 +84,10 @@ impl Rng {
 /// `clouds` and `frost` are the blocker hits: (cell, layers left), 0 = gone.
 /// `seeds` are star seeds collected from the bottom of their column as the wave starts.
 /// `ribbons` are the ribbons (also in `cleared`) that came untied; `jars` are jar charges: (cell, charges), 6 = burst.
+/// `stones` broke and `brambles` were cut; `towers` are (top-left cell, hits left), 0 = gone.
+/// `grew` is a bramble growing (from, into), on a move's last wave.
 /// `after` is the board once the wave settles.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Step {
     pub cleared: Vec<usize>,
     pub fired: Vec<(usize, Power)>,
@@ -92,6 +100,10 @@ pub struct Step {
     pub seeds: Vec<usize>,
     pub ribbons: Vec<usize>,
     pub jars: Vec<(usize, u8)>,
+    pub stones: Vec<usize>,
+    pub brambles: Vec<usize>,
+    pub towers: Vec<(usize, u8)>,
+    pub grew: Option<(usize, usize)>,
 }
 
 /// Power pieces going off, and where.
@@ -254,9 +266,9 @@ impl Game {
         v
     }
 
-    /// Cells a blast reaches: pieces, ribbons and clouds, never seeds or jars.
+    /// Cells a blast reaches: pieces, ribbons, clouds, stones, brambles and towers, never seeds or jars.
     fn pieces(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.cells.len()).filter(|&i| matches!(self.cells[i], Cell::Gem(_) | Cell::Special(..) | Cell::Cloud(_) | Cell::Ribbon(_)))
+        (0..self.cells.len()).filter(|&i| matches!(self.cells[i], Cell::Gem(_) | Cell::Special(..) | Cell::Cloud(_) | Cell::Ribbon(_) | Cell::Stone | Cell::Bramble | Cell::Tower(..)))
     }
 
     /// Cells a power piece clears when it goes off at `i`.
@@ -295,7 +307,7 @@ impl Game {
         let mut fired = Vec::new();
         let mut todo = seed;
         while let Some(i) = todo.pop() {
-            if matches!(self.cells[i], Cell::Cloud(_)) {
+            if matches!(self.cells[i], Cell::Cloud(_) | Cell::Stone | Cell::Bramble | Cell::Tower(..)) {
                 blasted.push(i);
             }
             if hit[i] || !matches!(self.cells[i], Cell::Gem(_) | Cell::Special(..) | Cell::Ribbon(_)) {
@@ -309,6 +321,7 @@ impl Game {
             }
         }
         cleared.sort();
+        let (stones, brambles, towers) = self.hit_hexes(&matched, &mut blasted);
         let (clouds, frost) = self.hit_blockers(&matched, blasted, &cleared);
         let jars = self.fill_jars(&matched);
         let ribbons = cleared.iter().copied().filter(|&i| matches!(self.cells[i], Cell::Ribbon(_))).collect();
@@ -323,7 +336,7 @@ impl Game {
             self.cells[i] = c;
         }
         let (falls, spawned) = self.gravity();
-        Step { cleared, fired, created, falls, spawned, after: self.cells.clone(), clouds, frost, seeds, ribbons, jars }
+        Step { cleared, fired, created, falls, spawned, after: self.cells.clone(), clouds, frost, seeds, ribbons, jars, stones, brambles, towers, grew: None }
     }
 
     /// The next wave from ordinary matches, if any. Power pieces land on a `prefer` cell
@@ -450,7 +463,9 @@ impl Game {
             }
             None => self.match_wave(&[b, a]),
         };
-        Some(self.settle(first.into_iter().collect()))
+        let mut steps = self.settle(first.into_iter().collect());
+        self.grow_bramble(&mut steps);
+        Some(steps)
     }
 
     /// Deal the gems afresh; holes, clouds and star seeds keep their cells.
@@ -541,8 +556,6 @@ mod tests {
             assert_eq!(*name, format!("{:04}.txt", k + 1), "the app stops loading at the first missing number");
             let l = lvl(name);
             assert_eq!(parse(&l.to_text()).unwrap(), l, "{name}");
-            // shortcut: unbuilt blockers aren't played yet, so a level with their goals keeps a colour goal to stay winnable; drop as each is built.
-            assert!(!l.goals.is_empty() || l.blocker_goals.iter().all(|g| blockers::PLAYED.contains(&g.0)), "{name} needs a colour goal");
         }
     }
 

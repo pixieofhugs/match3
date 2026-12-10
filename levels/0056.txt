@@ -1,5 +1,5 @@
 // 56: intro: hex stones (only power pieces break them) · easy
-moves 24
+moves 40
 colors 5
 goal stones
 goal red 10

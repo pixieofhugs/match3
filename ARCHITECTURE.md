@@ -52,7 +52,7 @@ frost               // optional, same size as grid: . none  1 frost  2 deep fros
 #..11.#
 .......
 ```
-Element rules and the level-by-level plan: `design/levels.md`. `core` plays gloom clouds, frost and star seeds (`core/src/blockers.rs`; `Step` reports their hits, and `Step.seeds` the seeds collected at the lowest open cell of their column, at most 2 live); the other blockers load, show in the editor, and act as plain cells in play.
+Element rules and the level-by-level plan: `design/levels.md`. `core` plays every blocker (`core/src/blockers.rs`; `Step` reports their hits, `Step.seeds` the seeds collected at the lowest open cell of their column, at most 2 live, and `Step.grew` a bramble growing after a move that cut none).
 This is plain text, on purpose: it diffs cleanly in git and needs no extra library to read. `parse` rejects bad files and reports the line number.
 
 ## Difficulty

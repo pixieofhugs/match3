@@ -1,5 +1,5 @@
 // 65: practice: bramble in two corners · medium
-moves 25
+moves 9
 colors 5
 goal brambles
 goal green 12

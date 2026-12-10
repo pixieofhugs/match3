@@ -1,5 +1,5 @@
 // 95: seeds through a frosted heart · medium
-moves 30
+moves 40
 colors 5
 goal seeds 3
 goal stones
@@ -10,7 +10,7 @@ grid
 #...#...#
 ....*....
 .........
-...x.x...
+....x....
 #.......#
 ##.....##
 ###...###
