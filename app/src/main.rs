@@ -781,10 +781,11 @@ async fn main() {
     }
 }
 
-/// Desktop testing: SIGILS_SHOT=file.png saves a screenshot 2.5s in, then the game quits.
+/// Desktop testing: SIGILS_SHOT=file.png saves a screenshot SIGILS_SHOT_AT seconds in (default 2.5), then quits.
 fn shot() {
     let Ok(path) = std::env::var("SIGILS_SHOT") else { return };
-    if get_time() > 2.5 {
+    let at = std::env::var("SIGILS_SHOT_AT").ok().and_then(|s| s.parse().ok()).unwrap_or(2.5);
+    if get_time() > at {
         unsafe { get_internal_gl() }.flush(); // draws are batched; without this the read sees a stale buffer
         get_screen_data().export_png(&path);
         std::process::exit(0); // returning from main segfaults in macroquad's teardown
