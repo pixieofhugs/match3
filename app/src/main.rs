@@ -1435,9 +1435,10 @@ async fn main() {
     let mut pl = Play::new(&levels[0], 1, seed);
     let (store, mut save) = store::Store::open();
     let mut clock = screens::focus_run::Clock::new();
-    if clock.tick(&mut save, false) {
-        store.write(&save); // pay what the clock says since the last run
-    }
+    save.rewards.touch(clock.now); // seeds the roll, flags a return after 3+ days away
+    clock.tick(&mut save, false);
+    screens::focus_done::settle(&mut save, clock.now);
+    store.write(&save); // pay what the clock says since the last run (touch always changes the save)
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose opens on the board as it ends
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("levelstart") => Screen::LevelStart,
@@ -1457,7 +1458,7 @@ async fn main() {
         Ok("create") => Screen::Create { editing: false },
         Ok("startergift") => Screen::StarterGift,
         Ok("bankempty") => Screen::BankEmpty,
-        _ => screen::first(save.bumbleina.is_some(), save.focus.as_ref().map(|s| s.phase(clock.now))),
+        _ => screen::first(save.bumbleina.is_some(), save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()),
     };
     match std::env::var("SIGILS_END").as_deref() {
         Ok("win") => {
@@ -1515,7 +1516,7 @@ async fn main() {
                 evs.push(ev);
             }
         }
-        if clock.tick(&mut save, desktop) {
+        if clock.tick(&mut save, desktop) | screens::focus_done::settle(&mut save, clock.now) {
             store.write(&save);
         }
         if desktop && is_key_pressed(KeyCode::G) && !matches!(mode, Screen::Create { .. }) {
@@ -1555,9 +1556,9 @@ async fn main() {
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => evs.extend(draw_settings(&mut sounds, &me.name, &jw)),
-            Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save.focus, clock.now, &jw, &bee)),
+            Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, &jw, &bee)),
             Screen::FocusRun => evs.extend(screens::focus_run::draw(&mut save, clock.now, &jw, &bee)),
-            Screen::FocusDone => evs.extend(screens::focus_done::draw(save.bank.moves, save.focus.as_ref(), clock.now, &jw, &bee)),
+            Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&jw)),
             Screen::Bloom => evs.extend(screens::bloom::draw(&jw)),
             Screen::Feed => evs.extend(screens::feed::draw(&jw, &bee)),
@@ -1639,7 +1640,7 @@ async fn main() {
             }
         }
         for ev in evs {
-            let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save));
+            let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save), save.roll_due());
             for e in effects {
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();

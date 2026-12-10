@@ -1,9 +1,32 @@
-//! "FocusDone": session totals, the sealed bonus and the buds that bloomed. The totals and the break are
-//! real; the seal (#6), the first-session bonus and blooms (#10) are still shells.
+//! "FocusDone": session totals, the bonuses and the sealed roll, and the buds that bloomed. The totals, bonuses
+//! and break are real; blooms (#10) are still a shell.
 use super::*;
-use coven_meta::focus::{Phase, Session};
+use coven_meta::focus::Phase;
+use coven_meta::Save;
 
-pub fn draw(bank: u32, session: Option<&Session>, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+/// Local UTC offset in seconds, for the 6am day start.
+fn local_offset(now: u64) -> i32 {
+    #[cfg(unix)]
+    {
+        // SAFETY: localtime_r only writes into the zeroed tm we hand it.
+        let (t, mut tm) = (now as libc::time_t, unsafe { std::mem::zeroed::<libc::tm>() });
+        if !unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
+            return tm.tm_gmtoff as i32;
+        }
+    }
+    0
+}
+
+/// Pays the session's one-time bonuses once it's past its focus; true when the save changed.
+pub fn settle(save: &mut Save, now: u64) -> bool {
+    let Save { bank, focus, rewards, .. } = save;
+    focus.as_mut().is_some_and(|s| rewards.settle(s, now, local_offset(now), bank))
+}
+
+pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+    let Save { bank, focus, rewards, .. } = save;
+    let session = focus.as_ref();
+    let b = session.and_then(|s| s.bonus.clone()).unwrap_or_default();
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -21,31 +44,54 @@ pub fn draw(bank: u32, session: Option<&Session>, at: u64, jw: &Jewels, bee: &bu
     };
     text_in(BODY, &sub, cx, y(92.0), 13.0 * m, LBL);
 
-    let card = k.r(16.0, 108.0, 358.0, 186.0);
+    // the real bonuses, one line each, then the sealed roll
+    let mut lines = vec![(format!("{mins} focused minute{s_}"), mins)];
+    for (label, n) in [("first session ever, doubled", b.first_ever), ("first session today", b.first_day), ("welcome back", b.comeback)] {
+        if n > 0 {
+            lines.push((label.to_string(), n));
+        }
+    }
+    let rows = lines.len() as f32;
+    let (pitch, ry) = (26.0, 146.0 + 26.0 * (rows.max(2.0) - 1.0) + 41.0);
+    let grow_by = (ry + 58.0 + 19.0 - 294.0).max(0.0); // the card (and the buds under it) make room for extra lines
+    let card = k.r(16.0, 108.0, 358.0, 186.0 + grow_by);
     sv(card, 20.0 * m, m);
     twinkle(jw, k.p(17.0, 109.0), 22.0 * m, now, 0.0);
     let (left, right) = (k.p(34.0, 0.0).x, k.p(356.0, 0.0).x);
-    text_a(BODY, &format!("{mins} focused minute{s_}"), left, y(146.0), 16.0 * m, SV, 0.0);
-    text_a(BODY, &format!("+{mins}"), right, y(146.0), 16.0 * m, CREAM, 1.0);
-    text_a(BODY, "first session today", left, y(176.0), 16.0 * m, SV, 0.0);
-    text_a(BODY, "soon", right, y(176.0), 14.0 * m, fade(LBL, 0.6), 1.0);
-    text_a(BODY, "bonus roll", left, y(217.0), 16.0 * m, SV, 0.0);
-    let seal = k.r(186.0, 192.0, 168.0, 42.0);
-    pill_button(seal, "Break the seal", true, m * 0.8, now);
-    dim(seal, m);
-    jewel::silver_line(k.p(34.0, 245.0), k.p(356.0, 245.0), 1.5 * m);
-    text_a(BODY, "move bank", left, y(275.0), 16.0 * m, SV, 0.0);
-    text_a(DECO, &bank.to_string(), right, y(276.0), 20.0 * m, CREAM, 1.0);
+    for (i, (label, n)) in lines.iter().enumerate() {
+        let ty = y(146.0 + pitch * i as f32);
+        text_a(BODY, label, left, ty, 16.0 * m, SV, 0.0);
+        text_a(BODY, &format!("+{n}"), right, ty, 16.0 * m, CREAM, 1.0);
+    }
+    text_a(BODY, "bonus roll", left, y(ry), 16.0 * m, SV, 0.0);
+    let seal = k.r(186.0, ry - 25.0, 168.0, 42.0);
+    if let Some(n) = b.roll {
+        text_a(BODY, &format!("+{n}"), right, y(ry), 16.0 * m, CREAM, 1.0);
+    } else {
+        pill_button(seal, "Break the seal", true, m * 0.8, now);
+        if b.roll_due {
+            if tapped(seal) {
+                if let Some(s) = focus.as_mut() {
+                    rewards.reveal(s, bank); // rolls once, credits, and the amount shows in its place
+                }
+            }
+        } else {
+            dim(seal, m); // an early finish pays no roll
+        }
+    }
+    jewel::silver_line(k.p(34.0, ry + 28.0), k.p(356.0, ry + 28.0), 1.5 * m);
+    text_a(BODY, "move bank", left, y(ry + 58.0), 16.0 * m, SV, 0.0);
+    text_a(DECO, &bank.moves.to_string(), right, y(ry + 59.0), 20.0 * m, CREAM, 1.0);
 
     // buds: none bloom until #10
-    let buds = k.r(16.0, 310.0, 358.0, 80.0);
+    let buds = k.r(16.0, 310.0 + grow_by, 358.0, 80.0);
     sv(buds, 18.0 * m, m);
     outline(&rrect_points(buds, 18.0 * m), 2.0 * m, CREAM);
-    teacup(jw, k.p(60.0, 372.0), 0.75 * m, None);
-    teacup(jw, k.p(112.0, 372.0), 0.75 * m, None);
-    text_a(BODY, "no buds this time", k.p(148.0, 0.0).x, y(342.0), 16.0 * m, SV, 0.0);
-    text_a(BODY, "pour mana in a pot to grow one", k.p(148.0, 0.0).x, y(361.0), 12.0 * m, LBL, 0.0);
-    let see = k.r(298.0, 328.0, 60.0, 44.0);
+    teacup(jw, k.p(60.0, 372.0 + grow_by), 0.75 * m, None);
+    teacup(jw, k.p(112.0, 372.0 + grow_by), 0.75 * m, None);
+    text_a(BODY, "no buds this time", k.p(148.0, 0.0).x, y(342.0 + grow_by), 16.0 * m, SV, 0.0);
+    text_a(BODY, "pour mana in a pot to grow one", k.p(148.0, 0.0).x, y(361.0 + grow_by), 12.0 * m, LBL, 0.0);
+    let see = k.r(298.0, 328.0 + grow_by, 60.0, 44.0);
     pill_button(see, "See", false, m * 0.9, now);
     if tapped(see) {
         ev = Some(Event::OpenBloom);

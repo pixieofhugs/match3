@@ -1,5 +1,6 @@
 //! The meta layer: what persists between levels. Pure and deterministic like `core`: no I/O, no clock,
 //! no global RNG (time and seeds, once something needs them, are passed in). `serde` lives here, never in `core`.
+pub mod bonus;
 pub mod copy;
 
 use serde::{Deserialize, Serialize};
@@ -42,6 +43,9 @@ pub struct Save {
     /// The running focus session, if any. Added after v1 shipped: old files lack it and load as `None`, so no version bump.
     #[serde(default)]
     pub focus: Option<focus::Session>,
+    /// Bonus state (#6). Defaults for old files, so no version bump.
+    #[serde(default)]
+    pub rewards: bonus::Rewards,
     /// None until Create has been confirmed; then the game skips Create on launch.
     #[serde(default)]
     pub bumbleina: Option<copy::Bumbleina>,
@@ -56,7 +60,7 @@ fn paid() -> bool {
 
 impl Save {
     pub fn new() -> Save {
-        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false }
+        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default() }
     }
     /// Saves Create's choices and pays the starter gift if it never has been. True when it paid.
     pub fn meet(&mut self, me: copy::Bumbleina) -> bool {
@@ -67,6 +71,17 @@ impl Save {
             self.gifted = true;
         }
         pay
+    }
+    /// A finished session's seal, still unbroken.
+    pub fn roll_due(&self) -> bool {
+        self.focus.as_ref().and_then(|s| s.bonus.as_ref()).is_some_and(|b| b.roll_due)
+    }
+    /// Starts a focus session. The old session's unbroken seal is broken first, so replacing it never loses the roll.
+    pub fn begin(&mut self, now: u64, p: focus::Preset) {
+        if let Some(s) = self.focus.as_mut() {
+            self.rewards.reveal(s, &mut self.bank);
+        }
+        self.focus = Some(focus::Session::start(now, p));
     }
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).expect("plain data serialises")

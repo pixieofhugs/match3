@@ -1,9 +1,10 @@
 //! "FocusSetup": pick a session from `focus::PRESETS`; Begin starts it at `now`.
 use super::*;
-use coven_meta::focus::{Session, PRESETS};
+use coven_meta::focus::PRESETS;
+use coven_meta::Save;
 
 /// `pick` is the chosen preset, kept by the caller between visits.
-pub fn draw(pick: &mut usize, focus: &mut Option<Session>, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(pick: &mut usize, save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = header(&k, "Focus").then_some(Event::Back);
@@ -57,7 +58,7 @@ pub fn draw(pick: &mut usize, focus: &mut Option<Session>, at: u64, jw: &Jewels,
     let begin = k.r(16.0, 760.0, 358.0, 60.0);
     pill_button(begin, &format!("Begin · {} min", PRESETS[*pick].focus_min), true, m, now);
     if tapped(begin) {
-        *focus = Some(Session::start(at, PRESETS[*pick]));
+        save.begin(at, PRESETS[*pick]); // pays an unbroken seal from the last session first
         ev = Some(Event::Begin);
     }
     ev
