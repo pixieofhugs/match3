@@ -13,6 +13,6 @@ android {
     }
     sourceSets.main {
         assets.srcDirs = ['../levels']
-        jniLibs.srcDirs = ['build/rust']  // build-android.sh puts arm64-v8a/libstarshinesigils.so here
+        jniLibs.srcDirs = ['jniLibs']  // outside build/ so gradlew clean keeps it; build-android.sh puts arm64-v8a/libstarshinesigils.so here
     }
 }
