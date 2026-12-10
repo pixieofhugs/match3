@@ -8,7 +8,7 @@ macro_rules! clips {
     ($($n:literal),* $(,)?) => { [$(($n, include_bytes!(concat!("../audio/", $n, ".ogg")) as &[u8])),*] };
 }
 
-const CLIPS: [(&str, &[u8]); 41] = clips!(
+const CLIPS: [(&str, &[u8]); 44] = clips!(
     "swap-1", "swap-2", "swap-back", "pop-0", "pop-1", "pop-2", "pop-3", "pop-4", "reshuffle",
     "praise-sweet", "praise-lovely", "praise-wonderful", "praise-magical", "praise-iconic",
     "power-made-clearer", "power-made-bomb", "power-made-star", "clearer-fires", "bomb-fires", "star-fires",
@@ -16,6 +16,7 @@ const CLIPS: [(&str, &[u8]); 41] = clips!(
     "level-start", "last-moves", "bank-empty", "win-stinger", "out-of-moves",
     "focus-start", "focus-complete", "ui-tap", "ui-back", "popup-open", "popup-close",
     "create-confirm", "starter-gift", "reunion", "bloom-reveal", "land",
+    "pour-mana", "plant-not-ready", "tap-reaction",
 );
 
 thread_local! {

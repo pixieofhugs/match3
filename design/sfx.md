@@ -59,10 +59,10 @@
 ## Level flow (v1)
 | Sound | When |
 |---|---|
-| level start | popup opens, "play" |
+| level start | popup opens, "play". Marimba + harp rising G C E → G; MuseScore General render, `tools/music/levelstart.py` take 2 (#268) |
 | last 5 moves warning | soft tick, once |
 | bank empty | board pauses: a soft "go focus" chime, never alarming |
-| win stinger | level won (short jingle, 2–3 s) |
+| win stinger | level won (short jingle, 2–3 s). Real-instrument re-render, `tools/music/stinger_render.py` mix 3: harp + marimba + slow strings (#251) |
 | moves refund tally | unused moves counting into the bank (tick ×N, rising) |
 | out of moves | a gentle, neutral sigh-chime (no "fail" sound) |
 | reward reveal: seed + mana | the rewards appear |
@@ -71,7 +71,7 @@
 ## Focus / pomodoro (v1)
 | Sound | When |
 |---|---|
-| session start | the wand lights the spell circle |
+| session start | the wand lights the spell circle. Breathy flute C5 over low harp and warm pad; `tools/music/focusstart.py` take 3 (#268) |
 | star node lights | each minute (25 nodes): very soft, can be muted |
 | session complete | big shimmering bell |
 | bonus envelope open | sealed bonus roll opens; 4 versions for +5 / +10 / +20 / +40 |
@@ -84,7 +84,8 @@
 | Sound | When |
 |---|---|
 | plant seed | seed drops into a teacup pot |
-| pour mana | liquid magic pour, becomes a bud |
+| pour mana | liquid magic pour, becomes a bud. Stable Audio Open foley, `water2.json` w2-pour-open take 3; plays on "Plant & Pour" in place of the button tick (#253) |
+| plant not ready | tapping a bud that hasn't bloomed. Harp "uh-uh" G5 → E5, `tools/music/notready.py` take 2 (#264) |
 | bud ready | a bud is waiting for the next session |
 | bloom reveal | the big plant reveal |
 | shimmer bloom | the rare variant: a bigger, glassier version of the bloom |
@@ -105,7 +106,7 @@
 | answer sent / +1 seed | daily question answered |
 | want granted | a want is fulfilled |
 | reunion | coming back after 3+ days: diary/trinket reveal |
-| tap reaction ×2 | poke her in the mirror |
+| tap reaction ×2 | poke her in the mirror. One clip bundled so far: `tap-reaction` (#254) |
 
 ## UI, everywhere (v1)
 | Sound | When |
