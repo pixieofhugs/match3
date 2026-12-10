@@ -21,6 +21,27 @@ pub enum Screen {
     Stats { from_settings: bool },
     /// Play, paused because the move bank is empty. Never a loss; the board waits.
     BankEmpty,
+    /// Pick a focus session length.
+    FocusSetup,
+    /// The spell circle while a session runs.
+    FocusRun,
+    /// Session totals, the bonus roll and what bloomed.
+    FocusDone,
+    /// Plant a seed in an empty pot: seed, then mana colour.
+    PotSheet,
+    /// A bud's bloom reveal.
+    Bloom,
+    /// Bottom sheet over Bumbleina: food and energy.
+    Feed,
+    Herbarium,
+    /// Today's question and earlier answers.
+    Journal,
+    /// Shown once after 3+ days away.
+    Reunion,
+    /// First run: name, pronouns, title, outfit.
+    Create,
+    /// The 60-move starter gift.
+    StarterGift,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -55,6 +76,23 @@ pub enum Event {
     TryAgain,
     OpenSettings,
     OpenStats,
+    /// Main's focus wand, BankEmpty's "Focus together", FocusDone's "Focus again".
+    OpenFocus,
+    /// An empty pot on Main, or Win's "Plant your seed".
+    OpenPot,
+    OpenFeed,
+    OpenHerbarium,
+    OpenJournal,
+    /// Settings' "Name, pronouns, title".
+    OpenCreate,
+    /// FocusSetup's Begin.
+    Begin,
+    /// FocusRun's End early.
+    EndEarly,
+    /// FocusDone's See (the buds that bloomed).
+    OpenBloom,
+    /// Create's Meet button.
+    Meet,
     /// A close or back button.
     Back,
 }
@@ -82,7 +120,21 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, BankRanOut, _) => (BankEmpty, vec![]),
         (BankEmpty, BankRefilled, _) => (Play, vec![]),
         (BankEmpty | Pause, Garden, _) => (Main, vec![]),
-        (Main, OpenLevel, _) => (LevelStart, vec![]),
+        (Main | FocusDone | StarterGift, OpenLevel, _) => (LevelStart, vec![]),
+        (Main | BankEmpty | FocusDone, OpenFocus, _) => (FocusSetup, vec![]),
+        (Main, OpenPot, _) => (PotSheet, vec![]),
+        // the won board is done with, so planting moves on to the next level
+        (Win, OpenPot, _) => (PotSheet, vec![Effect::NewLevel]),
+        (Main, OpenFeed, _) => (Feed, vec![]),
+        (Main, OpenHerbarium, _) => (Herbarium, vec![]),
+        (Main, OpenJournal, _) => (Journal, vec![]),
+        (FocusSetup, OpenSettings, _) => (Settings, vec![]),
+        (FocusSetup, Begin, _) => (FocusRun, vec![]),
+        (FocusRun, EndEarly, _) => (FocusDone, vec![]),
+        (FocusDone, OpenBloom, _) => (Bloom, vec![]),
+        (Settings, OpenCreate, _) => (Create, vec![]),
+        (Create, Meet, _) => (StarterGift, vec![]),
+        (FocusSetup | FocusRun | FocusDone | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Garden, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),
@@ -179,6 +231,48 @@ mod tests {
         assert_eq!(next(Play, BankRefilled, true), (Play, vec![]));
         // back to garden keeps the board too
         assert_eq!(next(BankEmpty, Garden, false), (Main, vec![]));
+    }
+
+    #[test]
+    fn main_opens_every_home_and_care_screen_and_each_goes_back() {
+        for (ev, to) in [(OpenFocus, FocusSetup), (OpenPot, PotSheet), (OpenFeed, Feed), (OpenHerbarium, Herbarium), (OpenJournal, Journal)] {
+            assert_eq!(next(Main, ev, false), (to, vec![]));
+            assert_eq!(next(to, Back, false), (Main, vec![]));
+        }
+        assert_eq!(next(Bloom, Back, false), (Main, vec![]));
+        assert_eq!(next(Reunion, Garden, false), (Main, vec![]));
+    }
+
+    #[test]
+    fn focus_loop_setup_run_done_and_out() {
+        assert_eq!(next(FocusSetup, Begin, false), (FocusRun, vec![]));
+        assert_eq!(next(FocusSetup, OpenSettings, false), (Settings, vec![]));
+        assert_eq!(next(FocusRun, EndEarly, false), (FocusDone, vec![]));
+        // peek at the garden
+        assert_eq!(next(FocusRun, Back, false), (Main, vec![]));
+        assert_eq!(next(FocusDone, OpenBloom, false), (Bloom, vec![]));
+        assert_eq!(next(FocusDone, OpenLevel, false), (LevelStart, vec![]));
+        assert_eq!(next(FocusDone, Garden, false), (Main, vec![]));
+        assert_eq!(next(FocusDone, OpenFocus, false), (FocusSetup, vec![]));
+    }
+
+    #[test]
+    fn bank_empty_goes_to_focus_keeping_the_board() {
+        assert_eq!(next(BankEmpty, OpenFocus, false), (FocusSetup, vec![]));
+    }
+
+    #[test]
+    fn win_plants_a_seed_and_moves_on_a_level() {
+        assert_eq!(next(Win, OpenPot, false), (PotSheet, vec![Effect::NewLevel]));
+    }
+
+    #[test]
+    fn first_run_create_gift_then_level() {
+        assert_eq!(next(Settings, OpenCreate, false), (Create, vec![]));
+        assert_eq!(next(Create, Meet, false), (StarterGift, vec![]));
+        assert_eq!(next(StarterGift, OpenLevel, false), (LevelStart, vec![]));
+        // creation has no way out but forward
+        assert_eq!(next(Create, Back, false), (Create, vec![]));
     }
 
     #[test]

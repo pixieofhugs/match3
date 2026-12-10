@@ -12,6 +12,7 @@ pub const SPECIES: [&str; 12] = [
 #[derive(Clone, Copy)]
 pub enum Stage {
     Sprout = 0,
+    #[allow(dead_code)] // shown once pots grow (#9)
     Bud = 1,
     Bloom = 2,
 }
