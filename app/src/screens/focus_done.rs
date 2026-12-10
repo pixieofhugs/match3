@@ -21,6 +21,11 @@ pub fn settle(save: &mut Save, now: u64) -> bool {
     save.settle(now, local_offset(now))
 }
 
+/// The buds card's button: See when something bloomed, else Garden, never a road to an empty Bloom (#257).
+fn buds_button(new: usize) -> (&'static str, Event) {
+    if new > 0 { ("See", Event::OpenBloom) } else { ("Garden", Event::Garden) }
+}
+
 pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let Save { bank, focus, rewards, garden, .. } = save;
     let session = focus.as_ref();
@@ -108,12 +113,13 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
         1 => ("1 bud bloomed!".to_string(), "come and see what grew"),
         n => (format!("{n} buds bloomed!"), "come and see what grew"),
     };
-    text_fit(BODY, &head, k.r(148.0, 326.0 + grow_by, 140.0, 20.0), 16.0 * m, m, SV); // left of the See button
-    text_fit(BODY, sub, k.r(148.0, 349.0 + grow_by, 140.0, 32.0), 12.0 * m, m, LBL);
-    let see = k.r(298.0, 328.0 + grow_by, 60.0, 44.0);
-    pill_button(see, "See", false, m * 0.9, now);
+    text_fit(BODY, &head, k.r(148.0, 326.0 + grow_by, 134.0, 20.0), 16.0 * m, m, SV); // left of the button
+    text_fit(BODY, sub, k.r(148.0, 349.0 + grow_by, 134.0, 32.0), 12.0 * m, m, LBL);
+    let (word, go) = buds_button(new);
+    let see = k.r(288.0, 328.0 + grow_by, 70.0, 44.0);
+    pill_button(see, word, false, m * 0.8, now);
     if tapped(see) {
-        ev = Some(Event::OpenBloom);
+        ev = Some(go);
     }
 
     let low = (grow_by - 14.0).max(0.0); // three or four bonus lines push the buds down; the arch and note step down with them
@@ -136,4 +142,18 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
         s.stop(at); // ends the break, which cancels its bell (#106)
     }
     ev
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::screen::{next, Screen};
+
+    #[test]
+    fn no_buds_means_no_road_to_an_empty_bloom() {
+        assert_eq!(buds_button(0), ("Garden", Event::Garden));
+        assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::Main);
+        assert_eq!(buds_button(2), ("See", Event::OpenBloom));
+        assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::Bloom);
+    }
 }

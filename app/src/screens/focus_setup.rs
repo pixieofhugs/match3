@@ -114,6 +114,15 @@ pub fn draw(pick: &mut usize, save: &mut Save, at: u64, access: bool, jw: &Jewel
     if tapped(apps) {
         ev = Some(Event::OpenApps);
     }
+    if save.roll_due() {
+        // the fonts have no sparkle glyph, so it's drawn after the words
+        let (words, size, x) = ("your seal is waiting", 14.0 * m, k.p(344.0, 0.0).x);
+        let seal = link(words, x, k.p(0.0, 570.0).y, size, m, 1.0);
+        jewel::sparkle(vec2(x + 7.0 * m, seal.y + 4.0 * m), 10.0 * m, 0.0, CREAM);
+        if tapped(seal) {
+            ev = Some(Event::OpenSeal);
+        }
+    }
 
     // asked once, here, until it's granted; no popups and no reminders
     if show_card(access) {
