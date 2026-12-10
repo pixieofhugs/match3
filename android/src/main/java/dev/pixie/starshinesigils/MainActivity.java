@@ -7,6 +7,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.AppOpsManager;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
@@ -398,7 +399,8 @@ public class MainActivity extends Activity {
         return clipData.toString();
     }
     // ours, not miniquad's: keep across a re-copy
-    public void scheduleBell(long atMillis) {
+    // which: 0 the focus's end, 1 the break's end (#106); each its own alarm
+    public void scheduleBell(long atMillis, int which) {
         // POST_NOTIFICATIONS is a runtime prompt on 13+: ask once, the first time a focus starts
         SharedPreferences prefs = getPreferences(MODE_PRIVATE);
         if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("askedNotify", false)
@@ -409,14 +411,14 @@ public class MainActivity extends Activity {
         AlarmManager am = getSystemService(AlarmManager.class);
         // if exact alarms are ever revoked, ring late rather than crash
         if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, bellIntent());
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, bellIntent(which));
         } else {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, bellIntent());
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, bellIntent(which));
         }
     }
 
-    public void cancelBell() {
-        getSystemService(AlarmManager.class).cancel(bellIntent());
+    public void cancelBell(int which) {
+        getSystemService(AlarmManager.class).cancel(bellIntent(which));
     }
 
     public void vibrate(long ms, int strength) {
@@ -456,8 +458,38 @@ public class MainActivity extends Activity {
         }
     }
 
-    private PendingIntent bellIntent() {
-        return PendingIntent.getBroadcast(this, 0, new Intent(this, BellReceiver.class),
+    // ours (#113): the bell is off when notifications are denied or the prompt never showed
+    public boolean notificationsAllowed() {
+        try {
+            return getSystemService(NotificationManager.class).areNotificationsEnabled();
+        } catch (Exception e) {
+            Log.w("SAPP", "no notification state", e);
+            return true;
+        }
+    }
+
+    public void openNotificationSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        } catch (Exception e) {
+            Log.w("SAPP", "no notification settings page", e);
+        }
+    }
+
+    // ours (#126): the launcher name, or the package name. Surrogates and NULs are dropped:
+    // JNI hands Rust modified UTF-8, which would not parse with them.
+    public String appLabel(String pkg) {
+        try {
+            PackageManager pm = getPackageManager();
+            String label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().replaceAll("[\\uD800-\\uDFFF\\u0000]", "").trim();
+            return label.isEmpty() ? pkg : label;
+        } catch (Exception e) {
+            return pkg;
+        }
+    }
+
+    private PendingIntent bellIntent(int which) {
+        return PendingIntent.getBroadcast(this, which, new Intent(this, BellReceiver.class).putExtra("brk", which == 1),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
