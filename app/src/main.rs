@@ -94,6 +94,8 @@ struct Play {
     used: Option<usize>,
     /// The pre-level charms picked on LevelStart (`satchel::CHARMS` order).
     charms: [bool; 3],
+    /// A swap or an item has changed the board, so charms no longer drop onto it.
+    touched: bool,
     /// Blocker layers at the deal, so the lose screen can count blockers cleared.
     blockers: u32,
     /// The "start" log line, written when the board is first shown: boards are also dealt off-screen.
@@ -137,15 +139,16 @@ impl Play {
             armed: None,
             used: None,
             charms: [false; 3],
+            touched: false,
             start,
         }
     }
 }
 
-/// The charms to drop as Play starts: the picks, cleared so they go off once, and only on a board no move has touched.
-fn take_charms(picked: &mut [bool; 3], moves_left: u32, moves: u32) -> [bool; 3] {
+/// The charms to drop as Play starts: the picks, cleared so they go off once, and only on a board no swap or item has touched.
+fn take_charms(picked: &mut [bool; 3], touched: bool) -> [bool; 3] {
     let p = std::mem::take(picked);
-    if moves_left == moves { p } else { [false; 3] }
+    if touched { [false; 3] } else { p }
 }
 
 /// Ids after a fall: fallers keep theirs, spawned jewels get fresh ones.
@@ -636,7 +639,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
     match pl.game.swap(i, j) {
         Some(steps) => {
             log::log("swap", &format!("i={i} j={j} cascades={}", steps.len()));
-            pl.swapped = true;
+            (pl.swapped, pl.touched) = (true, true);
             pl.praise = coven_core::praise(&steps).map(|k| (PRAISE[k], 1.0));
             if pl.game.moves_left == 5 {
                 sfx::play("last-moves");
@@ -663,7 +666,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
 fn use_item(pl: &mut Play, k: usize, steps: Vec<Step>, fx: effects::Fx, at: usize) {
     log::log("item", &format!("k={k} at={at} cascades={}", steps.len()));
     pl.fx.push((fx, at, get_time() as f32));
-    (pl.armed, pl.used, pl.wave) = (None, Some(k), 0);
+    (pl.armed, pl.used, pl.wave, pl.touched) = (None, Some(k), 0, true);
     for s in steps {
         if !s.cleared.is_empty() {
             pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
@@ -1299,7 +1302,10 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, bank: u32, jw: &Jew
             if pl.charms[i] {
                 jewel::silver_ring(c, 30.0 * m, 3.0 * m);
             }
-            if satchel.uses[k] > 0 && tapped(round_hit(c, 30.0 * m)) {
+            if pl.touched {
+                // a resumed board: charms only drop onto a fresh one
+                draw_circle(c.x, c.y, 27.0 * m, Color::new(0.05, 0.02, 0.12, 0.6));
+            } else if satchel.uses[k] > 0 && tapped(round_hit(c, 30.0 * m)) {
                 pl.charms[i] = !pl.charms[i];
             }
             continue;
@@ -2130,7 +2136,7 @@ async fn main() {
     if std::env::var("SIGILS_BEE").is_ok() {
         mode = Screen::Rig;
     }
-    if let Some(n) = std::env::var("SIGILS_EDIT").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)) {
+    if let Some(n) = std::env::var("SIGILS_EDIT").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)).filter(|_| test_run) {
         (mode, idx) = (Screen::Edit, n - 1); // desktop testing: open the editor on level n
     }
     if std::env::var("SIGILS_STATS").is_ok() {
@@ -2463,7 +2469,7 @@ async fn main() {
             }
             if to == Screen::Play && mode == Screen::LevelStart {
                 // the picked charms drop onto random plain gems (comet, bomb, star)
-                let picked = take_charms(&mut pl.charms, pl.game.moves_left, levels[idx].moves);
+                let picked = take_charms(&mut pl.charms, pl.touched);
                 for (n, p) in [Power::Row, Power::Bomb, Power::Star].into_iter().enumerate() {
                     if picked[n] && save.satchel.uses[CHARMS[n]] > 0 {
                         // spend only when a gem took the charm
@@ -2604,15 +2610,15 @@ mod tests {
         let spend = |sat: &mut Satchel, picked: [bool; 3]| (0..3).filter(|&n| picked[n]).for_each(|n| assert!(sat.spend(CHARMS[n])));
         // fresh board: applied once, one use each
         let mut picks = [true, false, true];
-        let got = take_charms(&mut picks, 20, 20);
+        let got = take_charms(&mut picks, false);
         assert_eq!(got, [true, false, true]);
         spend(&mut sat, got);
         assert_eq!((sat.uses[0], sat.uses[2], sat.uses[4]), (2, 3, 2));
         // LevelStart -> Play again after Pause -> Garden: nothing left to apply
-        assert_eq!(take_charms(&mut picks, 20, 20), [false; 3]);
+        assert_eq!(take_charms(&mut picks, false), [false; 3]);
         // charms picked on a resumed half-played board: dropped, and cleared
         let mut picks = [true; 3];
-        assert_eq!(take_charms(&mut picks, 14, 20), [false; 3]);
+        assert_eq!(take_charms(&mut picks, true), [false; 3]);
         assert_eq!(picks, [false; 3]);
         assert_eq!((sat.uses[0], sat.uses[2], sat.uses[4]), (2, 3, 2));
     }

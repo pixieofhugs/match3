@@ -37,6 +37,9 @@ impl Game {
             return None;
         }
         let row = self.area(i, Power::Row);
+        if row.is_empty() {
+            return None;
+        }
         let first = self.wave(row, Vec::new(), false);
         Some(self.settle(vec![first]))
     }
@@ -80,12 +83,13 @@ impl Game {
         Some(i)
     }
 
-    /// The rest of the cascade after an item's first wave, then a dead board re-deals (as in `swap`).
-    fn settle(&mut self, mut steps: Vec<Step>) -> Vec<Step> {
+    /// The rest of the cascade after a swap's or an item's first wave, then a dead board re-deals.
+    pub(crate) fn settle(&mut self, mut steps: Vec<Step>) -> Vec<Step> {
         while let Some(step) = self.match_wave(&[]) {
             steps.push(step);
         }
         if !self.won() && self.moves_left > 0 && self.legal_moves().is_empty() {
+            // shortcut: dead board re-deals instantly with no animation step; add a shuffle Step when the renderer wants one.
             self.redeal();
         }
         steps
@@ -133,5 +137,48 @@ mod tests {
         assert_eq!((g.cells[a], g.cells[b]), (cb, ca));
         let i = g.charm(Power::Star).unwrap();
         assert_eq!(g.cells[i], Cell::Special(0, Power::Star));
+    }
+
+    #[test]
+    fn a_shooting_star_clears_its_row_past_seeds_and_hits_a_cloud_once() {
+        let mut g = game();
+        g.cells[24] = Cell::Seed;
+        let steps = g.shooting_star(22).unwrap();
+        assert_eq!(steps[0].cleared, vec![21, 22, 23, 25, 26, 27]);
+        assert_eq!(steps[0].after[24], Cell::Seed);
+        let steps = g.shooting_star(50).unwrap();
+        assert_eq!(steps[0].clouds, vec![(52, 1)]);
+        assert_eq!(steps[0].cleared, vec![49, 50, 51, 53, 54, 55]);
+        // a row of holes and a seed has nothing to clear, so no use is spent
+        (0..7).for_each(|i| g.cells[i] = Cell::Hole);
+        g.cells[3] = Cell::Seed;
+        assert!(g.shooting_star(0).is_none());
+    }
+
+    #[test]
+    fn a_twirl_keeps_the_pieces_and_leaves_a_move_but_no_match() {
+        let mut g = game();
+        (g.cells[10], g.cells[0]) = (Cell::Seed, Cell::Hole);
+        let pieces = |g: &Game| {
+            let mut v: Vec<String> = g.cells.iter().filter(|c| matches!(c, Cell::Gem(_) | Cell::Special(..))).map(|c| format!("{c:?}")).collect();
+            v.sort();
+            v
+        };
+        let before = pieces(&g);
+        let steps = g.twirl().unwrap();
+        assert_eq!(steps.len(), 1);
+        assert!(g.matches().is_empty() && !g.legal_moves().is_empty());
+        assert_eq!(pieces(&g), before);
+        assert_eq!((g.cells[10], g.cells[0], g.cells[52]), (Cell::Seed, Cell::Hole, Cell::Cloud(2)));
+    }
+
+    #[test]
+    fn a_pin_skips_seeds_and_holes_and_no_item_works_once_over() {
+        let mut g = game();
+        (g.cells[10], g.cells[0]) = (Cell::Seed, Cell::Hole);
+        assert!(g.pin(10).is_none() && g.pin(0).is_none());
+        g.moves_left = 0;
+        assert!(g.over());
+        assert!(g.pin(20).is_none() && g.fairy_swap(20, 21).is_none() && g.shooting_star(20).is_none() && g.twirl().is_none());
     }
 }
