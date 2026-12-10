@@ -1,5 +1,6 @@
 //! The save file on disk: one JSON file, written after every change as a temp file plus a rename.
 use coven_meta::Save;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub struct Store {
@@ -30,7 +31,11 @@ impl Store {
         let result = path
             .parent()
             .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|_| std::fs::write(&tmp, save.to_json()))
+            .and_then(|_| std::fs::File::create(&tmp))
+            .and_then(|mut f| {
+                f.write_all(save.to_json().as_bytes())?;
+                f.sync_all() // else a crash after the rename can leave an empty save
+            })
             .and_then(|_| std::fs::rename(&tmp, path));
         if let Err(e) = result {
             eprintln!("save failed: {}: {e}", path.display());
@@ -52,7 +57,8 @@ fn load(path: &Path) -> Option<Save> {
     match Save::from_json(&text) {
         Ok(save) => Some(save),
         Err(e) => {
-            let aside = path.with_extension("json.bad");
+            let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            let aside = path.with_extension(format!("json.bad.{stamp}"));
             if let Err(re) = std::fs::rename(path, &aside) {
                 eprintln!("save {}: {e}; could not set aside ({re}), playing without saving", path.display());
                 return None;
@@ -77,6 +83,21 @@ mod tests {
         std::fs::write(&path, [0xff, 0xfe, 0x00]).unwrap();
         assert!(load(&path).is_none());
         assert_eq!(std::fs::read(&path).unwrap(), [0xff, 0xfe, 0x00]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn corrupt_file_is_set_aside_and_a_fresh_save_starts() {
+        let dir = std::env::temp_dir().join(format!("sigils-store-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("save.json");
+        std::fs::write(&path, "{").unwrap();
+        assert!(load(&path).is_some());
+        assert!(!path.exists());
+        let aside: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
+        assert_eq!(aside.len(), 1);
+        assert!(aside[0].to_string_lossy().contains("json.bad."));
+        assert_eq!(std::fs::read_to_string(&aside[0]).unwrap(), "{");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
