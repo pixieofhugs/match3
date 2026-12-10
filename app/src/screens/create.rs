@@ -11,6 +11,19 @@ thread_local! {
 }
 const TITLES: [Title; 4] = [Title::Princess, Title::Prince, Title::Royal, Title::None];
 const BLANKS: [&str; 4] = ["Bumbleina", "they", "them", "their"];
+thread_local! {
+    /// Seconds until a held Backspace deletes again.
+    static REPEAT: Cell<f32> = const { Cell::new(0.0) };
+}
+
+/// Deletes one whole character, taking joiners, variation selectors and skin tones with it.
+fn pop_glyph(s: &mut String) {
+    while let Some(c) = s.pop() {
+        if !matches!(c, '\u{fe0f}' | '\u{200d}' | '\u{1f3fb}'..='\u{1f3ff}') && !s.ends_with('\u{200d}') {
+            break;
+        }
+    }
+}
 
 fn field(me: &mut Bumbleina, i: usize) -> &mut String {
     match i {
@@ -41,7 +54,14 @@ fn typing(me: &mut Bumbleina) {
         }
     }
     if is_key_pressed(KeyCode::Backspace) {
-        s.pop();
+        pop_glyph(s);
+        REPEAT.with(|r| r.set(0.4));
+    } else if is_key_down(KeyCode::Backspace) {
+        let t = REPEAT.with(Cell::get) - get_frame_time();
+        if t <= 0.0 {
+            pop_glyph(s);
+        }
+        REPEAT.with(|r| r.set(if t <= 0.0 { 0.05 } else { t }));
     }
     if is_key_pressed(KeyCode::Enter) {
         type_in(None);
@@ -67,9 +87,9 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
             ev = Some(Event::Back);
         }
     }
-    // step 1 of 3: full moon, half, new
+    // step 1 of 3: full moon, half, new (first run only)
     let my = y(22.0);
-    for (i, lit) in [1.0, 0.5, 0.0].into_iter().enumerate() {
+    for (i, lit) in [1.0, 0.5, 0.0].into_iter().enumerate().filter(|_| !editing) {
         let c = vec2(x(139.0 + 56.0 * i as f32), my);
         if lit == 1.0 {
             jw.glow(c, 14.0 * m, fade(LAVENDER, 0.8));
@@ -83,7 +103,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
             draw_line(c.x + 17.0 * m, my, c.x + 39.0 * m, my, 1.5 * m, fade(SV, 0.5));
         }
     }
-    heading("a star child appears", k.p(195.0, 60.0), 22.0 * m, 0.5);
+    heading(if editing { "your star child" } else { "a star child appears" }, k.p(195.0, 60.0), 22.0 * m, 0.5);
     arch(jw, k.r(133.0, 78.0, 124.0, 180.0), m);
     bee.draw(k.p(195.0, 254.0), 166.0 * m, now, false);
     twinkle(jw, k.p(132.0, 110.0), 24.0 * m, now, 0.0);
@@ -110,7 +130,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
         tapped(r)
     };
 
-    text_a(BODY, &me.fill("{their} name"), x(16.0), y(282.0), 13.0 * m, LBL, 0.0);
+    text_a(BODY, &me.cleaned().fill("{their} name"), x(16.0), y(282.0), 13.0 * m, LBL, 0.0);
     hit_field |= text_box(me, 0, k.r(16.0, 294.0, 358.0, 48.0), SCRIPT, 19.0, 14.0);
 
     // pronouns: three presets or a custom set (typed they/them/their plus a plural switch), which moves the rows below down
@@ -186,14 +206,15 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
     }
 
     let meet = k.r(16.0, 772.0, 358.0, 56.0);
-    pill_button(meet, &me.fill("Meet {title} {name}"), true, m, now);
+    pill_button(meet, "", true, m, now);
+    let label = me.cleaned().fill("Meet {title} {name}");
+    let size = (18.0 * m).min(18.0 * m * (meet.w - 48.0 * m) / text_w(DECO, &label, 18.0 * m)); // shrink to fit the pill
+    let c = meet.center();
+    text_in(DECO, &label, c.x, c.y + size * 0.4 + 2.0 * m, size, hex(0x7a1e4a));
+    text_in(DECO, &label, c.x, c.y + size * 0.4, size, WHITE);
     if tapped(meet) {
         type_in(None);
-        for (i, blank) in BLANKS.into_iter().enumerate() {
-            if field(me, i).trim().is_empty() {
-                *field(me, i) = blank.into();
-            }
-        }
+        *me = me.cleaned();
         let gift = save.meet(me.clone());
         store.write(save);
         ev = Some(Event::Meet { gift });
