@@ -3,8 +3,8 @@
 > Product rules live in `PRODUCT.md` §5; words in `GLOSSARY.md`. Settled 2026-12-09.
 
 - 5 categories × 6 species = 30 plants.
-- 6 mana colours, one per gem colour: red, orange, yellow, green, blue, purple. The colour tints the plant itself (purple corn, blue tomato).
-- Each species comes in normal or shimmer, so 30 × 6 × 2 = **360 collectibles** from about 30 drawings (two layers each, tinted in code).
+- Plants grow from **green mana** and keep their natural colours: no tinting (Molly, 2026-12-09). The other mana colours do other jobs (purple: magic crystals).
+- Each species comes in normal or shimmer, so 30 × 2 = **60 collectibles**. Shimmer is drawn in code (sparkle overlay) on the same art.
 - Every category has the same rarity split: 2 common, 2 dewy, 1 starlit, 1 moonkissed.
 - **v1 ships fruits and veggies** (12 plants). The other categories unlock with XP as their art lands.
 
@@ -19,3 +19,10 @@
 Every food plant gives the same energy when harvested; rarity is for the collection, not the meter.
 
 Only the veggie tiers were picked by Molly. The tiers in the other rows are Claude's draft and can be swapped freely.
+
+## Art (v1, 2026-12-09)
+
+`app/art/plants/<species>-{sprout,bud,bloom}.png`, loaded by `app/src/plants.rs` (wired into the garden by #9).
+Every stage rises out of its own soil mound, so it sits on the pot sprite. Natural colours are final.
+Made locally (Animagine, no LoRA): style anchor is the kale/corn sheet `r5-kc-d68_00002`. Other plants were inpainted under its kale row
+(`tools/art/stage_guide.sh`, `comfy_gen.py` with `mask`, cut by `split_stages.py`). Raw sheets: desktop `~/Projects/ComfyUI/output/r5-*`, `r6-*`.
