@@ -110,11 +110,12 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
         ev = Some(Event::OpenBloom);
     }
 
-    arch(jw, k.r(120.0, 408.0, 150.0, 280.0), m);
+    let low = (grow_by - 14.0).max(0.0); // three or four bonus lines push the buds down; the arch and note step down with them
+    arch(jw, k.r(120.0, 408.0 + low, 150.0, 280.0 - low), m);
     bee.draw(k.p(195.0, 682.0), 260.0 * m, now, true);
-    note(&k, k.r(16.0, 420.0, 118.0, 62.0), -3.0, &[(SCRIPT, "break time!", 15.0, BLUSH, 27.0), (SCRIPT, "play with me?", 15.0, BLUSH, 48.0)]);
-    twinkle(jw, k.p(332.0, 444.0), 24.0 * m, now, 0.4);
-    twinkle(jw, k.p(307.0, 517.0), 14.0 * m, now, 0.9);
+    note(&k, k.r(16.0, 420.0 + low, 118.0, 62.0), -3.0, &[(SCRIPT, "break time!", 15.0, BLUSH, 27.0), (SCRIPT, "play with me?", 15.0, BLUSH, 48.0)]);
+    twinkle(jw, k.p(332.0, 444.0 + low), 24.0 * m, now, 0.4);
+    twinkle(jw, k.p(307.0, 517.0 + low), 14.0 * m, now, 0.9);
 
     let (play, garden, again) = (k.r(16.0, 698.0, 358.0, 60.0), k.r(16.0, 772.0, 172.0, 48.0), k.r(202.0, 772.0, 172.0, 48.0));
     pill_button(play, "Play", true, m, now);
