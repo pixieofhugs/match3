@@ -1,5 +1,7 @@
 //! The meta layer: what persists between levels. Pure and deterministic like `core`: no I/O, no clock,
 //! no global RNG (time and seeds, once something needs them, are passed in). `serde` lives here, never in `core`.
+pub mod copy;
+
 use serde::{Deserialize, Serialize};
 
 /// Bump when the save layout changes in a way old files can't be read as.
