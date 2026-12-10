@@ -779,9 +779,9 @@ fn compact(c: Vec2, m: f32, jw: &Jewels, now: f32) {
         jw.draw(i as u8, c + vec2(52.0 * a.cos(), -2.0 + 44.0 * a.sin()) * m, 8.5 * m, now, 4200 + i, Pose::default());
     }
 }
-/// A teacup pot (`.cup`): bowl, handle and saucer, bottom at mockup y 514. Pots aren't built, so it's empty.
+/// A teacup pot (`.cup`): bowl, handle and saucer, bottom at mockup y 514, with `label` under it.
 /// Colours are mixed toward the night plate rather than made see-through, so overlapping parts stay clean.
-fn cup(k: &Mock, x: f32, a: f32) {
+fn cup(k: &Mock, x: f32, a: f32, label: &str) {
     let m = k.m;
     let bowl = k.r(x - 26.0, 458.0, 52.0, 30.0);
     draw_circle_lines(bowl.right() + 1.0 * m, bowl.y + 10.5 * m, 6.0 * m, 2.0 * m, mix(NIGHT, hex(0xd9d2f5), a));
@@ -790,13 +790,13 @@ fn cup(k: &Mock, x: f32, a: f32) {
     draw_rectangle(bowl.x, bowl.y, bowl.w, 10.0 * m, mix(NIGHT, top, a));
     let saucer = k.r(x - 34.0, 487.0, 68.0, 9.0);
     rrect_fill(saucer, 4.5 * m, |_| mix(NIGHT, hex(0xd9d2f5), a));
-    text_in(BODY, "empty", k.p(x, 0.0).x, k.p(0.0, 510.0).y, 12.0 * m, fade(LBL, a));
+    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 510.0).y, 12.0 * m, fade(LBL, a));
 }
 
-/// "Main" from the UI spec: the hub and start screen. Real state: the level and the move bank.
-/// Parts whose features aren't built (seeds, kingdom, wish, daily question, pots, energy) are drawn
+/// "Main" from the UI spec: the hub and start screen. Real state: the level, the move bank, seeds and pots.
+/// Parts whose features aren't built (kingdom, wish, daily question, energy) are drawn
 /// empty or "soon". The wish, the question charm and the wardrobe do nothing when tapped yet.
-fn draw_main(level: usize, bank: u32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, bank: u32, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -810,7 +810,7 @@ fn draw_main(level: usize, bank: u32, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
     draw_circle_lines(lk.x, lk.y, 21.0 * m, 1.5 * m, WHITE);
     text_in(DECO, &level.to_string(), lk.x, lk.y + 7.0 * m, 18.0 * m, hex(0x2a1a5a));
     let mut x = k.p(80.0, 0.0).x;
-    for (gem, n) in [(2u8, bank.to_string()), (3, "0".to_string())] {
+    for (gem, n) in [(2u8, bank.to_string()), (3, garden.seeds.len().to_string())] {
         jw.draw(gem, vec2(x + 11.0 * m, lk.y), 10.0 * m, now, 4100 + gem as u32, Pose::default());
         text_a(BODY, &n, x + 28.0 * m, lk.y + 6.0 * m, 17.0 * m, SV, 0.0);
         x += 28.0 * m + text_w(BODY, &n, 17.0 * m) + 26.0 * m;
@@ -848,13 +848,22 @@ fn draw_main(level: usize, bank: u32, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
     jewel::sparkle(charm, 26.0 * m, 0.0, fade(SV, 0.6));
     jw.draw(5, charm, 7.0 * m, now, 4150, Pose { alpha: 0.6, ..Default::default() });
 
-    // four teacup pots, then the energy pearls and feed
+    // four teacup pots (the ones past the garden's are locked), then the energy pearls and feed
     for i in 0..4 {
         let x = 50.0 + i as f32 * 96.67;
-        cup(&k, x, 0.55);
-        // pots aren't built, so every pot is empty and opens the pot sheet
-        if tapped(k.r(x - 36.0, 446.0, 72.0, 72.0)) {
-            ev = Some(Event::OpenPot);
+        match garden.pots.get(i) {
+            None => cup(&k, x, 0.3, "locked"),
+            Some(None) => {
+                cup(&k, x, 0.55, "empty");
+                if tapped(k.r(x - 36.0, 446.0, 72.0, 72.0)) {
+                    ev = Some(Event::OpenPot);
+                }
+            }
+            // blooming isn't built yet, so a bud just waits
+            Some(&Some(bud)) => {
+                cup(&k, x, 0.9, "bud");
+                screens::pot_sheet::draw_bud(art, bud, k.p(x, 466.0), 64.0 * m);
+            }
         }
     }
     let py = k.p(0.0, 552.0).y;
@@ -996,7 +1005,7 @@ fn draw_pause(pl: &Play, level: usize, sounds: &mut [bool; 3], jw: &Jewels) -> O
 }
 
 /// "OutOfMoves" from the UI spec. "+5 · keep going" is an open question in the spec, so it's drawn but does nothing.
-fn draw_lose(pl: &Play, bank: u32, jw: &Jewels) -> Option<Event> {
+fn draw_lose(pl: &Play, bank: u32, paid: [u32; 6], jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
@@ -1015,10 +1024,12 @@ fn draw_lose(pl: &Play, bank: u32, jw: &Jewels) -> Option<Event> {
     let more = k.r(54.0, 346.0, 282.0, 48.0);
     pill_button(more, "+5 · keep going", true, m, now);
     dim(more, m);
-    let line = "consolation mana: soon";
-    let lw = text_w(BODY, line, 13.0 * m);
-    draw_circle(cx - lw / 2.0 - 2.0 * m, y(431.0), 6.0 * m, ROSE);
-    text_in(BODY, line, cx + 8.0 * m, y(436.0), 13.0 * m, LBL);
+    let c = (0..6).find(|&c| paid[c] > 0).unwrap_or(0);
+    let line = format!("consolation mana: {} ×{}", screens::GEM_NAMES[c], paid[c]);
+    let lw = text_w(BODY, &line, 13.0 * m);
+    jw.draw(c as u8, vec2(cx - lw / 2.0 - 2.0 * m, y(431.0)), 6.0 * m, now, 4300, Pose::default());
+    text_in(BODY, &line, cx + 8.0 * m, y(436.0), 13.0 * m, LBL);
+
     let (again, garden) = (k.r(42.0, 450.0, 306.0, 48.0), k.r(42.0, 512.0, 306.0, 48.0));
     pill_button(again, "Try again", false, m, now);
     pill_button(garden, "Back to garden", false, m, now);
@@ -1031,7 +1042,7 @@ fn draw_lose(pl: &Play, bank: u32, jw: &Jewels) -> Option<Event> {
 
 /// "Win" from the UI spec: turning rays, the compact with the wishing star, the rewards card and Bumbleina's cameo.
 /// Seeds, mana and kingdom progress aren't built, so their rows say "soon".
-fn draw_win(pl: &Play, level: usize, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_win(pl: &Play, level: usize, paid: (Option<coven_meta::garden::Species>, [u32; 6]), jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now, t) = (k.m, get_time() as f32, pl.end_t);
     let (w, h) = (screen_width(), screen_height());
@@ -1060,11 +1071,23 @@ fn draw_win(pl: &Play, level: usize, jw: &Jewels, bee: &bumbleina::Rig) -> Optio
     let y = |v: f32| k.p(0.0, v).y;
     let (left, right) = (k.p(40.0, 0.0).x, k.p(350.0, 0.0).x);
     text_in(BODY, &format!("level {level} · the invaders are pushed back"), cx, y(280.0), 13.0 * m, LBL);
-    let packet = k.r(170.0, 298.0, 50.0, 62.0);
+    // the seed this win paid, then its three biggest mana colours
+    let packet = k.r(92.0, 298.0, 52.0, 62.0);
     rrect_fill(packet, 8.0 * m, |t| mix(hex(0x3c2880), hex(0x1a1040), t));
-    dotted(&rrect_points(packet, 8.0 * m), 4.0 * m, 0.9 * m, fade(SV, 0.5));
-    text_in(BODY, "?", cx, y(337.0), 22.0 * m, fade(LBL, 0.6));
-    text_in(BODY, "seed and mana rewards: soon", cx, y(380.0), 13.0 * m, LBL);
+    if let Some(s) = paid.0 {
+        let rar = s.rarity() as usize;
+        let gem = screens::pot_sheet::RARITY_GEM[rar];
+        outline(&rrect_points(packet, 8.0 * m), 2.0 * m, if rar == 0 { SV } else { GEMS[gem as usize] });
+        jw.draw(gem, packet.center(), 10.0 * m, now, 4310, Pose::default());
+        text_in(BODY, &format!("{} seed", s.name()), packet.center().x, y(380.0), 13.0 * m, LBL);
+    }
+    let mut top: Vec<usize> = (0..6).filter(|&c| paid.1[c] > 0).collect();
+    top.sort_by_key(|&c| std::cmp::Reverse(paid.1[c]));
+    for (j, &c) in top.iter().take(3).enumerate() {
+        let gx = k.p(215.0 + j as f32 * 57.0, 0.0).x;
+        jw.draw(c as u8, vec2(gx, y(329.0)), 11.0 * m, now, 4320 + c as u32, Pose::default());
+        text_in(BODY, &format!("{} ×{}", screens::GEM_NAMES[c], paid.1[c]), gx, y(380.0), 13.0 * m, LBL);
+    }
     text_a(BODY, "unused moves back to your bank", left, y(410.0), 15.0 * m, SV, 0.0);
     text_a(BODY, &format!("+{}", pl.game.moves_left), right, y(410.0), 15.0 * m, hex(0xfff6c8), 1.0);
     text_a(BODY, "Cloud Kingdom reclaimed", left, y(440.0), 13.0 * m, LBL, 0.0);
@@ -1472,6 +1495,7 @@ async fn main() {
         Ok("focusrun") => Screen::FocusRun,
         Ok("focusdone") => Screen::FocusDone,
         Ok("potsheet") => Screen::PotSheet,
+        Ok("main") => Screen::Main,
         Ok("bloom") => Screen::Bloom,
         Ok("feed") => Screen::Feed,
         Ok("herbarium") => Screen::Herbarium,
@@ -1500,6 +1524,15 @@ async fn main() {
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
     let mushrooms = plants::Plants::mushrooms();
+    // the pot sheet's (seed card, mana colour), and what the last level paid into the garden
+    let mut pot_pick = (0, coven_meta::garden::GREEN);
+    let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
+    // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
+    if let Some(n) = std::env::var("SIGILS_GARDEN").ok().and_then(|v| v.parse::<u64>().ok()) {
+        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r));
+        save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0);
+        save.garden.pour(None, coven_meta::garden::PURPLE, 0);
+    }
     // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let jw = Jewels::new();
@@ -1602,14 +1635,14 @@ async fn main() {
                 }
             }
             Screen::Main => {
-                let ev = draw_main(idx + 1, save.bank.moves, &jw, &bee);
+                let ev = draw_main(idx + 1, save.bank.moves, &save.garden, [&plants, &mushrooms, &crystals], &jw, &bee);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => evs.extend(draw_settings(&mut sounds, &me.name, &jw)),
             Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, &jw, &bee)),
             Screen::FocusRun => evs.extend(screens::focus_run::draw(&mut save, clock.now, &jw, &bee)),
             Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
-            Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&jw)),
+            Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&jw)),
             Screen::Feed => evs.extend(screens::feed::draw(&jw, &bee)),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &jw, &plants)),
@@ -1656,6 +1689,8 @@ async fn main() {
                     if pl.game.won() && pl.queue.is_empty() && !pl.credited {
                         pl.credited = true;
                         save.bank.credit(pl.game.moves_left); // the level's leftover moves come back as a bonus
+                        let (s, mana) = save.garden.win(pl.game.cleared, seed);
+                        paid = (Some(s), mana);
                         store.write(&save);
                     }
                     if save.bank.is_empty() && pl.queue.is_empty() && !pl.game.over() {
@@ -1665,6 +1700,10 @@ async fn main() {
                         let left: u32 = pl.game.goals.iter().map(|g| g.1).sum();
                         log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, pl.game.moves_left));
                         pl.end_t = 0.0;
+                        if !pl.game.won() {
+                            paid = (None, save.garden.lose(pl.game.cleared));
+                            store.write(&save);
+                        }
                         evs.push(if pl.game.won() { Event::LevelWon } else { Event::LevelLost });
                     }
                 }
@@ -1682,8 +1721,9 @@ async fn main() {
                 evs.extend(match mode {
                     Screen::LevelStart => draw_level_start(&pl, idx + 1, save.bank.moves, &jw),
                     Screen::Pause => draw_pause(&pl, idx + 1, &mut sounds, &jw),
-                    Screen::Win => draw_win(&pl, idx + 1, &jw, &bee),
-                    Screen::OutOfMoves => draw_lose(&pl, save.bank.moves, &jw),
+                    Screen::Win => draw_win(&pl, idx + 1, paid, &jw, &bee),
+                    Screen::OutOfMoves => draw_lose(&pl, save.bank.moves, paid.1, &jw),
+
                     Screen::BankEmpty => draw_bank_empty(u, &jw, &bee),
                     _ => None,
                 });

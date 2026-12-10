@@ -6,6 +6,7 @@ pub mod copy;
 use serde::{Deserialize, Serialize};
 
 pub mod focus;
+pub mod garden;
 pub mod sim;
 
 /// Bump when the save layout changes in a way old files can't be read as.
@@ -53,6 +54,9 @@ pub struct Save {
     /// The starter gift was paid. Files from before this field got it from the old `Save::new`, so a missing field reads as true.
     #[serde(default = "paid")]
     pub gifted: bool,
+    /// Pots, seeds and mana (#9). Old files load with three empty pots.
+    #[serde(default)]
+    pub garden: garden::Garden,
 }
 
 fn paid() -> bool {
@@ -61,7 +65,7 @@ fn paid() -> bool {
 
 impl Save {
     pub fn new() -> Save {
-        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default() }
+        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), garden: Default::default() }
     }
     /// Saves Create's choices and pays the starter gift if it never has been. True when it paid.
     pub fn meet(&mut self, me: copy::Bumbleina) -> bool {
@@ -127,6 +131,7 @@ mod tests {
         assert!(old.gifted);
         assert!(!old.meet(copy::Bumbleina::default()));
         assert_eq!(old.bank.moves, 12);
+        assert_eq!(old.garden, garden::Garden::default());
     }
 
     #[test]

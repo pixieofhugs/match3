@@ -301,6 +301,18 @@ mod tests {
     }
 
     #[test]
+    fn once_she_is_created_every_launch_opens_the_garden() {
+        let mut save = coven_meta::Save::new();
+        assert_eq!(first(save.bumbleina.is_some(), None, save.roll_due()), Create { editing: false });
+        let gift = save.meet(Default::default());
+        assert_eq!(next(Create { editing: false }, Meet { gift }, false), (StarterGift, vec![]));
+        assert_eq!(first(save.bumbleina.is_some(), None, save.roll_due()), Main);
+        // and planting goes back to it
+        assert_eq!(next(Main, OpenPot, false), (PotSheet, vec![]));
+        assert_eq!(next(PotSheet, Back, false), (Main, vec![]));
+    }
+
+    #[test]
     fn launch_reopens_a_running_session_but_create_comes_first() {
         use coven_meta::focus::Phase::*;
         assert_eq!(first(true, Some(Focusing), false), FocusRun);
