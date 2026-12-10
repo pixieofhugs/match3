@@ -1961,7 +1961,7 @@ async fn main() {
         if clock.tick(&mut save, desktop, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) | played {
             store.write(&save);
         }
-        clock.ran_out &= !matches!(mode, Screen::FocusDone | Screen::BreakOver); // kept until the totals or the break-over card show, so a tap-blocked transition can't drop it
+        clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
         if clock.ran_out {
             evs.push(Event::EndEarly);
         }
@@ -2200,6 +2200,9 @@ async fn main() {
                 bee.outfit = me.outfit as usize;
             }
             if to != mode {
+                if to == Screen::FocusDone && clock.ran_out {
+                    sfx::play("focus-complete"); // however it ran out, from any screen; End early stays quiet
+                }
                 screen_sound(mode, to);
             }
             if to == Screen::Play && mode != Screen::Play {
@@ -2284,7 +2287,6 @@ fn event_sound(ev: &Event) -> Option<&'static str> {
 /// Sounds for arriving on a screen, whatever led there.
 fn screen_sound(from: Screen, to: Screen) {
     match (from, to) {
-        (Screen::FocusRun, Screen::FocusDone) => sfx::play("focus-complete"),
         (_, Screen::Bloom) => sfx::play("bloom-reveal"),
         (_, Screen::StarterGift) => sfx::play("starter-gift"),
         (_, Screen::Reunion) => sfx::play("reunion"),

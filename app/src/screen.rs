@@ -206,6 +206,11 @@ pub fn card(to: Screen, due: Option<Screen>) -> Screen {
     }
 }
 
+/// The focus-ran-out flag stays set until the totals or the break-over card show, so a tap-blocked transition can't drop it (#70).
+pub fn keep_ran_out(ran_out: bool, mode: Screen) -> bool {
+    ran_out && !matches!(mode, Screen::FocusDone | Screen::BreakOver)
+}
+
 /// How a screen comes in and goes out (#90). Play is the popups' backdrop and Edit and Rig are desktop tools, so they cut.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Motion {
@@ -353,6 +358,15 @@ pub fn lose_heading(done: u32, total: u32) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{Effect::*, Event::*, Screen::*, *};
+
+    #[test]
+    fn ran_out_stays_until_the_totals_or_the_card_show() {
+        assert!(keep_ran_out(true, Main));
+        assert!(keep_ran_out(true, FocusRun));
+        assert!(!keep_ran_out(true, FocusDone));
+        assert!(!keep_ran_out(true, BreakOver));
+        assert!(!keep_ran_out(false, Main));
+    }
 
     #[test]
     fn e_toggles_editor_and_restarts_play_on_exit() {
