@@ -25,6 +25,8 @@ pub enum Screen {
     BankEmpty,
     /// Pick a focus session length.
     FocusSetup,
+    /// The distraction-app block-list, from FocusSetup or Settings; back returns there.
+    Apps { from_settings: bool },
     /// The spell circle while a session runs.
     FocusRun,
     /// Session totals, the bonus roll and what bloomed.
@@ -80,6 +82,8 @@ pub enum Event {
     TryAgain,
     OpenSettings,
     OpenStats,
+    /// FocusSetup's "distraction apps" link, or that Settings row.
+    OpenApps,
     /// Main's focus wand, BankEmpty's "Focus together", FocusDone's "Focus again".
     OpenFocus,
     /// An empty pot on Main, or Win's "Plant your seed".
@@ -147,7 +151,9 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
-        (FocusSetup, OpenSettings, _) => (Settings, vec![]),
+        (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
+        (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
+        (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
         (FocusRun, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (Bloom, vec![]),
@@ -383,7 +389,10 @@ mod tests {
     #[test]
     fn focus_loop_setup_run_done_and_out() {
         assert_eq!(next(FocusSetup, Begin, false), (FocusRun, vec![]));
-        assert_eq!(next(FocusSetup, OpenSettings, false), (Settings, vec![]));
+        assert_eq!(next(FocusSetup, OpenApps, false), (Apps { from_settings: false }, vec![]));
+        assert_eq!(next(Apps { from_settings: false }, Back, false), (FocusSetup, vec![]));
+        assert_eq!(next(Settings, OpenApps, false), (Apps { from_settings: true }, vec![]));
+        assert_eq!(next(Apps { from_settings: true }, Back, false), (Settings, vec![]));
         assert_eq!(next(FocusRun, EndEarly, false), (FocusDone, vec![]));
         // peek at the garden
         assert_eq!(next(FocusRun, Back, false), (Main, vec![]));
