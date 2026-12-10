@@ -1,0 +1,169 @@
+//! Headless month simulation: drives `Save` through its public API to see what the economy pays and costs.
+//! Pure: time is passed in and every seed is fixed. Levels are not modelled (that is `core`); a level is just
+//! `level_moves` drawn from the bank, and a win refunds the leftover quarter (PRODUCT.md section 5).
+use crate::focus::{Preset, DEFAULT_PRESET};
+use crate::{copy::Bumbleina, Save};
+use std::ops::Range;
+
+const DAY: u64 = 86_400;
+/// Day 0 starts here (00:00, local offset 0). Sessions start at 09:00.
+const T0: u64 = 19_675 * DAY;
+
+#[derive(Clone, Debug)]
+pub struct Scenario {
+    pub days: u32,
+    pub per_day: u32,
+    pub preset: Preset,
+    /// Days with no launch at all, e.g. `10..17` is a week away.
+    pub away: Range<u32>,
+    /// Moves a level costs (its move limit).
+    pub level_moves: u32,
+    pub win_pct: u32,
+    /// Most levels played in a day.
+    pub levels_per_day: u32,
+    pub seed: u64,
+}
+
+impl Default for Scenario {
+    fn default() -> Self {
+        Scenario { days: 30, per_day: 3, preset: DEFAULT_PRESET, away: 10..17, level_moves: 25, win_pct: 70, levels_per_day: 6, seed: 1 }
+    }
+}
+
+/// Moves earned by source. Everything is a credit; nothing in meta ever subtracts except a draw.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct Earned {
+    pub gift: u32,
+    pub per_minute: u32,
+    pub roll: u32,
+    pub first_day: u32,
+    pub first_ever: u32,
+    pub comeback: u32,
+    pub refunds: u32,
+}
+
+impl Earned {
+    pub fn total(&self) -> u32 {
+        self.gift + self.per_minute + self.roll + self.first_day + self.first_ever + self.comeback + self.refunds
+    }
+    fn add(&mut self, o: &Earned) {
+        self.gift += o.gift;
+        self.per_minute += o.per_minute;
+        self.roll += o.roll;
+        self.first_day += o.first_day;
+        self.first_ever += o.first_ever;
+        self.comeback += o.comeback;
+        self.refunds += o.refunds;
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Day {
+    pub day: u32,
+    pub away: bool,
+    pub bank_start: u32,
+    pub earned: Earned,
+    pub spent: u32,
+    pub bank_end: u32,
+    pub levels: u32,
+    pub wins: u32,
+}
+
+pub struct Report {
+    pub days: Vec<Day>,
+    pub totals: Earned,
+    pub spent: u32,
+}
+
+pub fn run(sc: &Scenario) -> Report {
+    let mut save = Save::new();
+    save.rewards.rng = sc.seed.wrapping_mul(2).wrapping_add(1); // `touch` only seeds from the clock when this is 0
+    let mut play = sc.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let (mut days, mut totals, mut spent_all) = (vec![], Earned::default(), 0);
+    for d in 0..sc.days {
+        let day0 = T0 + d as u64 * DAY;
+        let away = sc.away.contains(&d);
+        let mut day = Day { day: d, away, bank_start: save.bank.moves, earned: Earned::default(), spent: 0, bank_end: 0, levels: 0, wins: 0 };
+        if !away {
+            save.rewards.touch(day0 + 9 * 3600);
+            if d == 0 {
+                save.meet(Bumbleina::default());
+                day.earned.gift = crate::STARTER_GIFT;
+            }
+            let step = sc.preset.focus_min as u64 * 60 + sc.preset.break_min as u64 * 60 + 600;
+            for k in 0..sc.per_day {
+                let start = day0 + 9 * 3600 + k as u64 * step;
+                save.begin(start, sc.preset);
+                let end = start + step;
+                let mut s = save.focus.take().unwrap();
+                day.earned.per_minute += s.recalc(end, &mut save.bank);
+                save.rewards.settle(&mut s, end, 0, &mut save.bank);
+                if let Some(r) = save.rewards.reveal(&mut s, &mut save.bank) {
+                    day.earned.roll += r;
+                }
+                let b = s.bonus.clone().unwrap_or_default();
+                day.earned.first_day += b.first_day;
+                day.earned.first_ever += b.first_ever;
+                day.earned.comeback += b.comeback;
+                save.focus = Some(s);
+            }
+            for _ in 0..sc.levels_per_day {
+                if save.bank.is_empty() {
+                    break;
+                }
+                let cost = sc.level_moves.min(save.bank.moves);
+                (0..cost).for_each(|_| assert!(save.bank.draw()));
+                day.spent += cost;
+                day.levels += 1;
+                play ^= play << 13;
+                play ^= play >> 7;
+                play ^= play << 17;
+                // a level cut short by an empty bank pauses, so it can't be won
+                if cost == sc.level_moves && (play % 100) < sc.win_pct as u64 {
+                    let back = sc.level_moves / 4;
+                    save.bank.credit(back);
+                    day.earned.refunds += back;
+                    day.wins += 1;
+                }
+            }
+        }
+        day.bank_end = save.bank.moves;
+        totals.add(&day.earned);
+        spent_all += day.spent;
+        days.push(day);
+    }
+    Report { days, totals, spent: spent_all }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_economy_only_ever_adds_and_the_one_offs_pay_once() {
+        for seed in [1, 2, 3, 99, 12345] {
+            let r = run(&Scenario { seed, ..Default::default() });
+            for d in &r.days {
+                // the bank moves by exactly what was earned and spent: no penalty, no expiry
+                assert_eq!(d.bank_end, d.bank_start + d.earned.total() - d.spent, "seed {seed} day {}", d.day);
+                if d.away {
+                    assert_eq!((d.earned.total(), d.spent, d.bank_end), (0, 0, d.bank_start));
+                }
+            }
+            assert_eq!(r.totals.gift, crate::STARTER_GIFT);
+            let ever: Vec<_> = r.days.iter().filter(|d| d.earned.first_ever > 0).map(|d| d.day).collect();
+            assert_eq!(ever, [0], "first-ever pays once, on day 0");
+            let back: Vec<_> = r.days.iter().filter(|d| d.earned.comeback > 0).map(|d| d.day).collect();
+            assert_eq!(back, [17], "return pays once, on the first day back");
+            assert_eq!(r.totals.comeback, 20);
+            assert_eq!(r.days.iter().filter(|d| d.earned.first_day > 0).count(), 23, "one per played day");
+            assert_eq!(r.totals.total() - r.spent, r.days.last().unwrap().bank_end);
+        }
+    }
+
+    #[test]
+    fn a_short_gap_pays_no_return() {
+        let r = run(&Scenario { away: 10..11, ..Default::default() });
+        assert_eq!(r.totals.comeback, 0);
+    }
+}

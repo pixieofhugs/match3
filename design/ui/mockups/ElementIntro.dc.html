@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Element intro</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="vanity.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&amp;family=Fredoka:wght@500;600&amp;family=Pacifico&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.cell{position:relative;aspect-ratio:1;border-radius:8px;background:rgba(20,12,48,.75);border:1px solid rgba(232,227,255,.12);display:flex;align-items:center;justify-content:center}
+.cell.dim{opacity:.32}
+.cell.part{opacity:.8}
+.cell.hint{background:rgba(60,40,128,.9);border-color:#fff;box-shadow:0 0 0 2px #160d33,0 0 14px #ffd0e3}
+.bar{flex-grow:1;height:8px;border-radius:4px;background:rgba(20,12,48,.9);border:1px solid rgba(232,227,255,.4);overflow:hidden}
+.hand{position:absolute;left:18px;top:22px;z-index:2;filter:drop-shadow(0 2px 0 #160d33) drop-shadow(0 0 8px #ffd0e3);animation:bob 1.2s ease-in-out infinite}
+.art{position:relative;flex:none;width:96px;height:96px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 45%,#3c2880,#1a1040 75%);border:2px solid #e8e3ff;box-shadow:0 0 0 3px #160d33,0 0 0 4.5px rgba(232,227,255,.5),0 0 18px rgba(190,170,255,.55)}
+</style>
+</helmet>
+<div class="ph" style="padding: 16px 14px 18px; gap: 12px">
+  <div class="sv" style="display: flex; align-items: center; gap: 10px; height: 84px; padding: 0 10px; border-radius: 20px; opacity: .45">
+    <span class="btn icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></span>
+    <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; align-items: center; gap: 6px"><svg width="22" height="16" viewBox="0 0 34 24" aria-hidden="true"><use href="#cloud1"/></svg><div class="bar"></div><span style="font-size: 13px">0/4</span></div>
+      <div style="display: flex; align-items: center; gap: 6px"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 110 18 9 9 0 010-18z" fill="#f07fae" fill-opacity=".3" stroke="#f07fae" stroke-width="2"/></svg><div class="bar"></div><span style="font-size: 13px">0/10</span></div>
+    </div>
+    <div class="locket" style="width: 62px; height: 62px; flex-direction: column"><span style="font-size: 10px; line-height: 1">moves</span><span class="deco" style="font-size: 22px; line-height: 1">26</span></div>
+  </div>
+  <div style="display: flex; justify-content: space-between; align-items: center; padding: 0 4px; height: 22px; opacity: .45">
+    <span class="deco" style="font-size: 14px">Level 11</span>
+    <span class="lbl">bank 136</span>
+  </div>
+  <div class="sv" style="padding: 10px; border-radius: 18px; margin: 4px 4px 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px">
+    <sc-for list="{{ cells }}" as="c" hint-placeholder-count="49">
+      <div class="cell {{ c.k }}">
+        <sc-if value="{{ c.cloud }}"><svg width="40" height="30" viewBox="0 0 34 24" aria-hidden="true"><use href="#cloud1"/></svg></sc-if>
+        <sc-if value="{{ c.gem }}"><svg width="32" height="32" viewBox="0 0 24 24" style="filter: drop-shadow(0 0 4px {{ c.c }})" aria-hidden="true"><path d="{{ c.d }}" fill="{{ c.c }}" fill-opacity=".22" stroke="{{ c.c }}" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 9C12.3 11.2 12.8 11.7 15 12C12.8 12.3 12.3 12.8 12 15C11.7 12.8 11.2 12.3 9 12C11.2 11.7 11.7 11.2 12 9Z" fill="#fff"/></svg></sc-if>
+        <sc-if value="{{ c.hand }}"><svg class="hand" width="38" height="44" viewBox="0 0 38 44" aria-label="Swap this gem up"><path d="M19 1v9M14 6l5-5 5 5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 14a3 3 0 016 0v10l1-.3a3 3 0 013 2.4l.1-.2a3 3 0 015 1.7v.6a3 3 0 015 1.6V36c0 4-3 7-8 7h-5c-3 0-5-1.5-6.5-4L9 31a3 3 0 015-3l1 1.4z" fill="#fff" stroke="#160d33" stroke-width="2" stroke-linejoin="round"/></svg></sc-if>
+      </div>
+    </sc-for>
+  </div>
+  <div style="flex-grow: 1"></div>
+  <div class="sv" style="border-radius: 22px; padding: 30px 16px 16px; display: flex; flex-direction: column; gap: 12px">
+    <span class="ribbon" style="position: absolute; top: -16px; left: 50%; margin-left: -70px; width: 140px; height: 32px; font-size: 15px">New!</span>
+    <svg class="sp" style="left: -11px; top: -11px" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <svg class="sp" style="right: -10px; bottom: -10px; animation-delay: 1.2s" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg>
+    <div style="display: flex; gap: 14px; align-items: center">
+      <div class="art"><svg width="72" height="52" viewBox="0 0 34 24" aria-label="Gloom cloud art"><use href="#cloud1"/></svg>
+        <svg class="sp" style="right: -4px; top: 2px; animation-delay: .6s" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13 8 16 11 24 12C16 13 13 16 12 24C11 16 8 13 0 12C8 11 11 8 12 0Z" fill="#fff"/></svg></div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span class="deco" style="font-size: 20px; color: #f4f1ff">Gloom cloud</span>
+        <span style="font-size: 15px; line-height: 1.3">Make a match right beside it and it puffs away.</span>
+        <span class="lbl" style="display: flex; align-items: center; gap: 5px">clear them all to push back the invaders</span>
+      </div>
+    </div>
+    <div class="script" style="text-align: center; font-size: 17px; color: #ffd0e3; text-shadow: 0 0 10px #f07fae">They hid our sunshine! Let's blow it back.</div>
+    <a class="btn primary" href="Board.dc.html" style="min-height: 54px; font-size: 20px">Show me</a>
+  </div>
+</div>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs>
+  <g id="cloud1" stroke="#160d33" stroke-width="2.4" paint-order="stroke">
+    <circle cx="8" cy="15" r="6.5" fill="#bcb3e6"/><circle cx="26" cy="15" r="6.5" fill="#bcb3e6"/><circle cx="13" cy="16.5" r="7" fill="#bcb3e6"/><circle cx="21" cy="16.5" r="7" fill="#bcb3e6"/><circle cx="17" cy="10" r="8.5" fill="#bcb3e6"/>
+    <path d="M6 20h22" stroke="none"/>
+    <circle cx="14" cy="14" r="1.1" fill="#160d33" stroke="none"/><circle cx="20" cy="14" r="1.1" fill="#160d33" stroke="none"/><path d="M15.5 17.2q1.5-1.2 3 0" fill="none" stroke="#160d33" stroke-width="1" stroke-linecap="round"/>
+    <circle cx="13" cy="7.5" r="2" fill="#fff" fill-opacity=".55" stroke="none"/>
+  </g>
+</defs></svg>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+  const G = [['#f07fae','M12 3a9 9 0 110 18 9 9 0 010-18z'],['#f0a050','M4 4h16v16H4z'],['#f2d36b','M12 3l10 18H2z'],['#6fcf97','M12 2l9 5v10l-9 5-9-5V7z'],['#7ec0f0','M12 1l10 11-10 11L2 12z']];
+  // level 11 intro: four clouds; swapping the rose gem at (5,3) up makes rose at (4,1)-(4,3), right under two clouds
+  const clouds = [[3, 2], [3, 3], [2, 4], [3, 5]];
+  const set = { '4,1': 0, '4,2': 0, '4,3': 1, '5,3': 0, '5,2': 2, '5,4': 3 };
+  const cells = [];
+  for (let r = 0; r < 7; r++) for (let q = 0; q < 7; q++) {
+    const key = r + ',' + q;
+    const hint = key === '4,3' || key === '5,3';
+    if (clouds.some(([a, b]) => a === r && b === q)) { cells.push({ cloud: true, k: '' }); continue; }
+    const [c, d] = G[key in set ? set[key] : (r * 7 + q * 3 + (q >> 1)) % 5];
+    cells.push({ gem: true, c, d, k: hint ? 'hint' : key === '4,1' || key === '4,2' ? 'part' : 'dim', hand: key === '5,3' });
+  }
+  return { cells };
+}
+}
+</script>
+</body>
+</html>

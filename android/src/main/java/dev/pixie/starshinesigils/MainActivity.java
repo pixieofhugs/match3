@@ -3,7 +3,11 @@ package dev.pixie.starshinesigils;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Build;
 import android.util.Log;
@@ -21,6 +25,7 @@ import android.view.inputmethod.InputMethodManager;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -150,6 +155,10 @@ class QuadSurface
     @SuppressWarnings("deprecation")
     @Override
     public boolean onKey(View v, int keyCode, KeyEvent event) {
+        // Starshine Sigils: let Android handle the volume buttons (miniquad's glue swallowed every key)
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE) {
+            return false;
+        }
         if (event.getAction() == KeyEvent.ACTION_DOWN && keyCode != 0) {
             QuadNative.surfaceOnKeyDown(keyCode);
         }
@@ -261,6 +270,7 @@ public class MainActivity extends Activity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC); // volume buttons set game volume, not the ringer
 
         this.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
@@ -279,6 +289,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         QuadNative.activityOnResume();
+        BellReceiver.appInFront = true;
 
         //% MAIN_ACTIVITY_ON_RESUME
     }
@@ -308,6 +319,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         QuadNative.activityOnPause();
+        BellReceiver.appInFront = false;
 
         //% MAIN_ACTIVITY_ON_PAUSE
     }
@@ -379,6 +391,33 @@ public class MainActivity extends Activity {
 
         return clipData.toString();
     }
+    // ours, not miniquad's: keep across a re-copy
+    public void scheduleBell(long atMillis) {
+        // POST_NOTIFICATIONS is a runtime prompt on 13+: ask once, the first time a focus starts
+        SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("askedNotify", false)
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            prefs.edit().putBoolean("askedNotify", true).apply();
+            runOnUiThread(() -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1));
+        }
+        AlarmManager am = getSystemService(AlarmManager.class);
+        // if exact alarms are ever revoked, ring late rather than crash
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, bellIntent());
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, bellIntent());
+        }
+    }
+
+    public void cancelBell() {
+        getSystemService(AlarmManager.class).cancel(bellIntent());
+    }
+
+    private PendingIntent bellIntent() {
+        return PendingIntent.getBroadcast(this, 0, new Intent(this, BellReceiver.class),
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
     public void setClipboardText(String text) {
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         ClipData clip = ClipData.newPlainText("label", text);

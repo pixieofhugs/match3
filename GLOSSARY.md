@@ -76,7 +76,7 @@ A planted seed that has been given mana and is waiting to bloom.
 The moment a bud becomes its plant, when the next focus session finishes; also the finished plant.
 
 **Herbarium**:
-The collection book that records the first bloom of every plant and colour.
+The collection book that records the first bloom of every plant.
 _Avoid_: Collection, codex
 
 **Harvest**:
@@ -87,7 +87,7 @@ A rare variant of a plant that a bloom can turn out to be.
 _Avoid_: Shiny, rare
 
 **Mana**:
-The magical resource that levels pay out and buds grow from. It comes in colours, and the colour decides the plant's colour. A placeholder name until a fancier one is chosen.
+The magical resource that levels pay out. It comes in the gem colours, and each colour has its own job: green grows plants, purple grows crystals. A placeholder name until a fancier one is chosen.
 _Avoid_: Star energy, star power
 
 ## Bumbleina
