@@ -9,7 +9,8 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 # (x0, y0, x1, y1) in body pixels; app/src/bumbleina.rs uses the same corners
-BOXES = {"l": (262, 180, 392, 296), "r": (452, 180, 600, 296)}
+BOXES = {"l": (262, 180, 392, 306), "r": (452, 180, 600, 306)}
+CLOSE = 9  # widest highlight gap inside a curl below the chin
 FACE = (350, 150, 498, 262)  # eyes, cheeks and mouth never count as hair
 
 def hair_mask(rgba):
@@ -19,16 +20,34 @@ def hair_mask(rgba):
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     purple = (b - g > 0.08) & (b > r * 0.9) & (sat > 0.18)  # lavender to navy; skin leans red, shirt shadows are grey
     dark_line = (mx < 0.35) & (b >= r * 0.8)  # line art inside the curls, not brown outlines
+    # below the chin the clothes have purples and dark lines too: there hair is the bluer violet (the prince
+    # collar is redder) and lines count only where they outline hair
+    purple[262:] &= ((g > r * 0.7) & (b - g > 0.12))[262:]
+    near_purple = np.asarray(Image.fromarray(purple.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(3))) > 0
+    dark_line[262:] &= near_purple[262:]
     m = (purple | dark_line) & (rgba[..., 3] > 8)
-    # white highlights on the curls: pale pixels next to hair, above the collar line
-    near = np.asarray(Image.fromarray(m.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(15))) > 0
+    # white highlights on the curls: above the chin, pale pixels next to hair; below it (white collar and
+    # shirt) only pale pixels the hair closes around, so the collar edge stays in the body
+    hair = Image.fromarray(m.astype(np.uint8) * 255)
+    near = np.asarray(hair.filter(ImageFilter.MaxFilter(15))) > 0
+    near[262:] = (np.asarray(hair.filter(ImageFilter.MaxFilter(CLOSE)).filter(ImageFilter.MinFilter(CLOSE))) > 0)[262:]
     pale = (mn > 0.72) & (rgba[..., 3] > 8)
-    pale[262:] = False
     m |= near & pale
     img = Image.fromarray(m.astype(np.uint8) * 255)
     # close small gaps (highlights inside curls), then soften the edge by a pixel
     img = img.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(0.8))
-    return np.asarray(img).astype(np.float32) / 255 * in_boxes(m.shape)
+    soft = np.asarray(img).astype(np.float32) / 255 * in_boxes(m.shape)
+    return soft * hanging(soft > 0.05)
+
+def hanging(m):
+    """Below the chin, only hair that hangs from the curls above it; purple bits of the outfit stay put."""
+    seed = m & (np.arange(m.shape[0]) < 262)[:, None]
+    while True:
+        grown = np.asarray(Image.fromarray(seed.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(3))) > 0
+        grown &= m
+        if (grown == seed).all():
+            return seed
+        seed = grown
 
 def in_boxes(shape):
     """1 inside the curl boxes and outside the face. Hard edges here are invisible: the curl layer covers
@@ -40,21 +59,24 @@ def in_boxes(shape):
     keep[y0:y1, x0:x1] = 0
     return keep
 
-def fill(rgba, hole):
-    """Fill `hole` (0..1) with the alpha-weighted average of nearby pixels, several blur radii coarse to fine."""
+def fill(rgba, hole, known):
+    """Fill `hole` (0..1) from the `known` pixels nearby: the alpha-weighted average at the smallest blur radius
+    that reaches any. Where none reach, the curl hangs over empty background, so the fill is transparent."""
     src = rgba.astype(np.float32) / 255
-    w = src[..., 3] * (1 - hole)
-    out = src.copy()
-    for radius in (8, 4, 2):  # box radius; three passes make each ~1.7x wider
-        acc = np.zeros_like(src)
+    w = src[..., 3] * known
+    col, a = np.zeros_like(src[..., :3]), np.zeros_like(w)
+    done = np.zeros(w.shape, bool)
+    for radius in (2, 4):  # box radius; three passes reach ~3x it, so the fill stays near the figure
+        den = blur(known, radius)
+        new = (den > 0.05) & ~done
+        wsum = np.maximum(blur(w, radius), 1e-4)
         for c in range(3):
-            acc[..., c] = blur(src[..., c] * w, radius)
-        den = blur(w, radius)
-        col = acc[..., :3] / np.maximum(den, 1e-4)[..., None]
-        a = blur(src[..., 3] * (1 - hole), radius) / np.maximum(blur(1 - hole, radius), 1e-4)
-        h = hole[..., None]
-        out[..., :3] = out[..., :3] * (1 - h) + col * h
-        out[..., 3] = out[..., 3] * (1 - hole) + a * hole
+            col[..., c][new] = (blur(src[..., c] * w, radius) / wsum)[new]
+        a[new] = (blur(w, radius) / np.maximum(den, 1e-4))[new]
+        done |= new
+    a = np.clip((a - 0.6) / 0.3, 0, 1)  # clothes stay solid, and no faint smudge spreads into the background
+    h = hole[..., None]
+    out = src * (1 - h) + np.concatenate([col, a[..., None]], -1) * h
     return (out.clip(0, 1) * 255 + 0.5).astype(np.uint8)
 
 def blur(a, radius):
@@ -80,6 +102,10 @@ def main(folder, debug=None):
             orig.write_bytes(body.read_bytes())
         rgba = np.asarray(Image.open(orig).convert("RGBA"))
         m = hair_mask(rgba)
+        alpha = rgba[..., 3]
+        near = np.asarray(Image.fromarray((m > 0.05).astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(9))) > 0
+        # the curl's see-through rim against empty background has nothing behind it: cut it whole into the curl
+        m[near & (alpha < 250) & (in_boxes(m.shape) > 0)] = 1
         outfit = body.stem.removeprefix("body-")
         for side, (x0, y0, x1, y1) in BOXES.items():
             curl = rgba[y0:y1, x0:x1].copy()
@@ -87,10 +113,12 @@ def main(folder, debug=None):
             Image.fromarray(curl).save(folder / f"curl-{outfit}-{side}.png", optimize=True)
         # pinned edges keep the original hair for a few pixels, so edge smoothing in the game shows no seam
         inset = np.asarray(Image.fromarray((in_boxes(m.shape) * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(9))) / 255
-        # the hole reaches a few pixels past the curl so its outline leaves no ghost when it swings
-        hole = Image.fromarray((m > 0.05).astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(9))
-        hole = np.asarray(hole.filter(ImageFilter.GaussianBlur(1))).astype(np.float32) / 255 * inset
-        Image.fromarray(fill(rgba, hole)).save(body, optimize=True)
+        # the hole is only what the curl layer holds; it never reaches into collar or shirt the curl doesn't cover
+        # on the curl's soft rim over clothes, fill only as much as the curl covers, so the still curl looks exact
+        hole = np.minimum((m > 0.05) * inset, m * m)  # error m²(1-m) stays under 15%
+        out = fill(rgba, hole, (m <= 0.05).astype(np.float32))
+        out[..., 3] = (out[..., 3] * (1 - hole * (alpha < 250))).astype(np.uint8)  # empty behind the curl's edge
+        Image.fromarray(out).save(body, optimize=True)
         if debug:
             d = rgba.copy()
             d[..., 0] = np.maximum(d[..., 0], (m * 255).astype(np.uint8))

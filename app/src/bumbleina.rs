@@ -84,7 +84,7 @@ fn draw_curl(tex: &Texture2D, side: usize, t: f32, to_screen: &dyn Fn(Vec2) -> V
         for i in 0..=GRID {
             let uv = vec2(i as f32, j as f32) / GRID as f32;
             let p = CURL_AT[side] + uv * size;
-            let q = to_screen(p + vec2(sway(side, p, size.y, t), 0.0));
+            let q = to_screen(p + vec2(sway(side, p, size, t), 0.0));
             vertices.push(Vertex::new(q.x, q.y, 0.0, uv.x, uv.y, WHITE));
         }
     }
@@ -101,10 +101,10 @@ fn draw_curl(tex: &Texture2D, side: usize, t: f32, to_screen: &dyn Fn(Vec2) -> V
 
 /// Sideways offset of body point `p` on a curl: zero along the top edge and at the face, growing toward
 /// the outer tips. Both curls drift the same way, the right a beat behind, like one breeze.
-fn sway(side: usize, p: Vec2, curl_h: f32, t: f32) -> f32 {
-    let down = ((p.y - CURL_AT[side].y) / curl_h).clamp(0.0, 1.0);
+fn sway(side: usize, p: Vec2, size: Vec2, t: f32) -> f32 {
+    let down = ((p.y - CURL_AT[side].y) / size.y).clamp(0.0, 1.0);
     let face = CURL_FACE_X[side];
-    let outer = if side == 0 { CURL_AT[side].x } else { CURL_AT[side].x + 148.0 };
+    let outer = if side == 0 { CURL_AT[side].x } else { CURL_AT[side].x + size.x };
     let out = ((p.x - face) / (outer - face)).clamp(0.0, 1.0);
     let w = t * 1.7 - side as f32 * 0.5;
     SWAY * down * down * (0.35 + 0.65 * out) * (w.sin() + 0.3 * (w * 2.3).sin()) / 1.3 * pinned(side, p)
@@ -129,18 +129,19 @@ mod tests {
 
     #[test]
     fn curls_stay_pinned_where_they_meet_still_hair() {
+        let size = |side: usize| vec2(if side == 0 { 130.0 } else { 148.0 }, 126.0);
         for t in [0.0, 0.7, 1.9, 5.3] {
             for side in 0..2 {
                 let top = CURL_AT[side] + vec2(40.0, 0.0);
-                assert_eq!(sway(side, top, 116.0, t), 0.0, "top edge moved");
+                assert_eq!(sway(side, top, size(side), t), 0.0, "top edge moved");
                 let at_face = vec2(CURL_FACE_X[side], 240.0);
-                assert_eq!(sway(side, at_face, 116.0, t), 0.0, "face edge moved");
+                assert_eq!(sway(side, at_face, size(side), t), 0.0, "face edge moved");
                 let tip = vec2(if side == 0 { 280.0 } else { 580.0 }, 290.0);
-                assert!(sway(side, tip, 116.0, t).abs() <= SWAY, "tip swings too far");
+                assert!(sway(side, tip, size(side), t).abs() <= SWAY, "tip swings too far");
             }
         }
         let tip = vec2(280.0, 290.0);
-        let swing = (0..100).map(|i| sway(0, tip, 116.0, i as f32 * 0.05)).fold(0f32, |m, v| m.max(v.abs()));
+        let swing = (0..100).map(|i| sway(0, tip, size(0), i as f32 * 0.05)).fold(0f32, |m, v| m.max(v.abs()));
         assert!(swing > SWAY * 0.5, "tip barely moves: {swing}");
     }
 
