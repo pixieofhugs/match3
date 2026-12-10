@@ -3,6 +3,7 @@
 pub mod bloom;
 pub mod bonus;
 pub mod copy;
+pub mod energy;
 
 use serde::{Deserialize, Serialize};
 

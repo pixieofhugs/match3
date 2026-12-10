@@ -149,11 +149,19 @@ pub struct Garden {
     pub blooms: Vec<crate::bloom::Bloom>,
     /// Plant blooms since the last shimmer, for the hidden pity. Never shown.
     pub since_shimmer: u32,
+    /// Harvested food waiting to be fed, in the order it was harvested (#11).
+    pub food: Vec<Species>,
+    /// Shimmers kept as garden decorations (#11).
+    pub decorations: Vec<Species>,
+    /// Harvested crystals. What they do is not decided yet.
+    pub crystals: Vec<Crystal>,
+    /// Bumbleina's energy, 0 to `energy::FULL - 1`. Never drains (#11).
+    pub energy: u32,
 }
 
 impl Default for Garden {
     fn default() -> Garden {
-        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0 }
+        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0 }
     }
 }
 
