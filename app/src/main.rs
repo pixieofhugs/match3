@@ -1676,6 +1676,10 @@ async fn main() {
     clock.tick(&mut save, false);
     screens::focus_done::settle(&mut save, clock.now);
     store.write(&save); // pay what the clock says since the last run (touch always changes the save)
+    if let Some(m) = std::env::var("SIGILS_PLAYED").ok().and_then(|s| s.parse::<u64>().ok()) {
+        (0..=m * 12).for_each(|i| _ = save.today.tick(clock.now + i * 5, screens::focus_done::local_offset(clock.now), true)); // desktop testing: start m minutes into a play stretch
+    }
+    let mut nudge = false; // the stop nudge (#107) is up over Win or OutOfMoves
     let mut access = screens::focus_setup::Access::new();
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose opens on the board as it ends
@@ -1772,7 +1776,8 @@ async fn main() {
                 evs.push(ev);
             }
         }
-        if clock.tick(&mut save, desktop) | screens::focus_done::settle(&mut save, clock.now) {
+        let played = save.today.tick(clock.now, screens::focus_done::local_offset(clock.now), mode == Screen::Play);
+        if clock.tick(&mut save, desktop) | screens::focus_done::settle(&mut save, clock.now) | played {
             store.write(&save);
         }
         if desktop && is_key_pressed(KeyCode::G) && !matches!(mode, Screen::Create { .. }) {
@@ -1845,6 +1850,7 @@ async fn main() {
             }
             Screen::Main => {
                 let ev = draw_main(idx + 1, save.bank.moves, &jw, &bee);
+                screens::stop_nudge::main_line(&save.today);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
@@ -1935,7 +1941,15 @@ async fn main() {
                     pl.end_t += get_frame_time();
                 }
                 pose(shown);
+                if nudge {
+                    match screens::stop_nudge::draw(&jw, &bee) {
+                        Some(true) => evs.push(Event::Garden),
+                        Some(false) => nudge = false,
+                        None => {}
+                    }
+                }
                 evs.extend(match mode {
+                    _ if nudge => None,
                     Screen::LevelStart => draw_level_start(&pl, idx + 1, save.bank.moves, &jw),
                     Screen::Pause => draw_pause(&pl, idx + 1, &mut sounds, &jw),
                     Screen::Win => draw_win(&pl, idx + 1, &jw, &bee),
@@ -1981,6 +1995,11 @@ async fn main() {
             }
             if to == Screen::Play && mode != Screen::Play {
                 pl.wait_lift = true;
+            }
+            nudge = matches!(to, Screen::Win | Screen::OutOfMoves) && save.today.nudge_due(); // the one call site
+            if nudge {
+                save.today.mark_nudged();
+                store.write(&save);
             }
             mode = to;
         }

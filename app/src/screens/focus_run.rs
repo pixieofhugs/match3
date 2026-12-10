@@ -42,7 +42,8 @@ impl Clock {
                 0 => vec![],
                 _ => wander::blocked(&crate::platform::foreground_log(from, to), &save.apps, from, to),
             };
-            s.recalc(self.now, &mut save.bank, &blocked);
+            let due = s.recalc(self.now, &mut save.bank, &blocked);
+            save.today.focused(self.now, super::focus_done::local_offset(self.now), due);
         }
         // the phone's bell: set for the focus's end while it runs; a pause, end or finish cancels it
         let bell = save.focus.as_ref().filter(|s| s.phase(self.now) == Phase::Focusing && !s.is_paused());

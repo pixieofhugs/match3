@@ -171,6 +171,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Pause, Restart, _) | (OutOfMoves, TryAgain, _) => (LevelStart, vec![NewPlay]),
         (Play, LevelWon, _) => (Win, vec![]),
         (Play, LevelLost, _) => (OutOfMoves, vec![]),
+        // the stop nudge's Garden (#107): the won board is done with
+        (Win, Garden, _) => (Main, vec![Effect::NewLevel]),
         (Win, NextLevel, _) => (LevelStart, vec![Effect::NewLevel]),
         // the lost board is done with, so the next visit starts fresh
         (OutOfMoves, Garden, _) => (Main, vec![NewPlay]),
@@ -358,6 +360,7 @@ mod tests {
         assert_eq!(next(Play, LevelLost, false), (OutOfMoves, vec![]));
         assert_eq!(next(OutOfMoves, TryAgain, false), (LevelStart, vec![NewPlay]));
         assert_eq!(next(OutOfMoves, Garden, false), (Main, vec![NewPlay]));
+        assert_eq!(next(Win, Garden, false), (Main, vec![NewLevel]));
         // a paused board can't end
         assert_eq!(next(Pause, LevelWon, false), (Pause, vec![]));
     }

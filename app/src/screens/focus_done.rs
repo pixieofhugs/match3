@@ -5,7 +5,7 @@ use coven_meta::focus::Phase;
 use coven_meta::Save;
 
 /// Local UTC offset in seconds, for the 6am day start.
-fn local_offset(now: u64) -> i32 {
+pub fn local_offset(now: u64) -> i32 {
     #[cfg(unix)]
     {
         // SAFETY: localtime_r only writes into the zeroed tm we hand it.
@@ -87,6 +87,8 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
     jewel::silver_line(k.p(34.0, ry + 28.0), k.p(356.0, ry + 28.0), 1.5 * m);
     text_a(BODY, "move bank", left, y(ry + 58.0), 16.0 * m, SV, 0.0);
     text_a(DECO, &bank.moves.to_string(), right, y(ry + 59.0), 20.0 * m, CREAM, 1.0);
+
+    text_in(BODY, &super::stop_nudge::figures(&save.today), cx, y(104.0), 11.0 * m, LBL);
 
     // buds: none bloom until #10
     let buds = k.r(16.0, 310.0 + grow_by, 358.0, 80.0);
