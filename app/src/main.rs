@@ -1097,7 +1097,7 @@ enum Setting {
     Soon,
 }
 /// "Settings" from the UI spec, plus a "Play stats" row that opens Stats.
-fn draw_settings(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
+fn draw_settings(sounds: &mut [bool; 3], name: &str, jw: &Jewels) -> Option<Event> {
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -1112,7 +1112,7 @@ fn draw_settings(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
     let groups: [(_, _, &[(&str, Setting)]); 4] = [
         ("Sound", 0, &[("Music", Toggle(0)), ("Sound effects", Toggle(1)), ("Vibration", Toggle(2))]),
         ("Focus", 4, &[("Default session", Soon), ("Distraction apps", Soon), ("Usage access", Soon)]),
-        ("Bumbleina", 5, &[("Name, pronouns, title", Create), ("Hair and outfit", Soon)]),
+        (name, 5, &[("Name, pronouns, title", Create), ("Hair and outfit", Create)]),
         ("About", 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon)]),
     ];
     let mut y = 78.0;
@@ -1434,6 +1434,10 @@ async fn main() {
     let (mut idx, mut rate) = (0, None);
     let mut pl = Play::new(&levels[0], 1, seed);
     let (store, mut save) = store::Store::open();
+    let mut clock = screens::focus_run::Clock::new();
+    if clock.tick(&mut save, false) {
+        store.write(&save); // pay what the clock says since the last run
+    }
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose opens on the board as it ends
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("levelstart") => Screen::LevelStart,
@@ -1450,10 +1454,10 @@ async fn main() {
         Ok("journal") => Screen::Journal,
         // no game state reaches these three yet
         Ok("reunion") => Screen::Reunion,
-        Ok("create") => Screen::Create,
+        Ok("create") => Screen::Create { editing: false },
         Ok("startergift") => Screen::StarterGift,
         Ok("bankempty") => Screen::BankEmpty,
-        _ => Screen::Main,
+        _ => screen::first(save.bumbleina.is_some(), save.focus.as_ref().map(|s| s.phase(clock.now))),
     };
     match std::env::var("SIGILS_END").as_deref() {
         Ok("win") => {
@@ -1463,29 +1467,18 @@ async fn main() {
         Ok("lose") => (pl.game.moves_left, mode) = (0, Screen::Play),
         _ => {}
     }
-    let mut clock = screens::focus_run::Clock::new();
-    if clock.tick(&mut save, false) {
-        store.write(&save); // pay what the clock says since the last run
-    }
-    mode = clock.launch_screen(mode, &save);
     // music, sound, buzz toggles from Pause and Settings; buzz isn't wired yet
     let mut sounds = [true, true, false];
-    // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina as Create left her (not saved until #8)
+    // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let (mut focus_pick, mut herb) = (1, [0, 0]);
-    let mut me = coven_meta::copy::Bumbleina {
-        name: "Bumbleina".into(),
-        pronouns: coven_meta::copy::Pronouns::she_her(),
-        title: coven_meta::copy::Title::Princess,
-        hairstyle: 0,
-        outfit: 0,
-    };
+    let mut me = save.bumbleina.clone().unwrap_or_default();
     let plants = plants::Plants::new();
     let jw = Jewels::new();
     let mut bee = bumbleina::Rig::new();
     if std::env::var("SIGILS_BEE").is_ok() {
         mode = Screen::Rig;
     }
-    bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(0); // desktop testing: open on the rig preview
+    bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(me.outfit as usize); // desktop testing: open on the rig preview
     let font = |b: &[u8]| load_ttf_font_from_bytes(b).expect("bundled font");
     FONTS.with(|f| {
         *f.borrow_mut() = vec![
@@ -1515,7 +1508,7 @@ async fn main() {
         let desktop = cfg!(not(target_os = "android"));
         let three = touches().len() >= 3 && fingers < 3; // a three-finger tap, edge-triggered
         fingers = touches().len();
-        // every route goes through screen::next; drawing only reports taps
+        // every route goes through screen::route; drawing only reports taps
         let mut evs = Vec::new();
         for (key, ev) in [(KeyCode::E, Event::ToggleEdit), (KeyCode::B, Event::ToggleRig), (KeyCode::S, Event::ToggleStats)] {
             if is_key_pressed(key) || (three && ev == Event::ToggleStats) {
@@ -1525,7 +1518,7 @@ async fn main() {
         if clock.tick(&mut save, desktop) {
             store.write(&save);
         }
-        if desktop && is_key_pressed(KeyCode::G) {
+        if desktop && is_key_pressed(KeyCode::G) && !matches!(mode, Screen::Create { .. }) {
             // desktop test key: grant 10 moves
             save.bank.credit(10);
             store.write(&save);
@@ -1561,7 +1554,7 @@ async fn main() {
                 let ev = draw_main(idx + 1, save.bank.moves, &jw, &bee);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
-            Screen::Settings => evs.extend(draw_settings(&mut sounds, &jw)),
+            Screen::Settings => evs.extend(draw_settings(&mut sounds, &me.name, &jw)),
             Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save.focus, clock.now, &jw, &bee)),
             Screen::FocusRun => evs.extend(screens::focus_run::draw(&mut save, clock.now, &jw, &bee)),
             Screen::FocusDone => evs.extend(screens::focus_done::draw(save.bank.moves, save.focus.as_ref(), clock.now, &jw, &bee)),
@@ -1571,7 +1564,10 @@ async fn main() {
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &jw, &plants)),
             Screen::Journal => evs.extend(screens::journal::draw(&me, &jw)),
             Screen::Reunion => evs.extend(screens::reunion::draw(&me, &jw, &bee)),
-            Screen::Create => evs.extend(screens::create::draw(&mut me, &jw, &mut bee)),
+            Screen::Create { editing } => {
+                evs.extend(screens::create::draw(&mut me, editing, &mut save, &store, &jw, &bee));
+                bee.outfit = me.outfit as usize;
+            }
             Screen::StarterGift => evs.extend(screens::starter_gift::draw(&jw)),
             _ => {
                 // the board, under whichever popup is open; it only moves while it's the Play screen
@@ -1653,6 +1649,11 @@ async fn main() {
             }
             if matches!(to, Screen::Stats { .. }) && !matches!(mode, Screen::Stats { .. }) {
                 stats = log::summary(&std::fs::read_to_string(log::path()).unwrap_or_default(), log::now_ms());
+            }
+            if matches!(mode, Screen::Create { .. }) && !matches!(to, Screen::Create { .. }) {
+                // leaving Create drops an unsaved draft
+                me = save.bumbleina.clone().unwrap_or_default();
+                bee.outfit = me.outfit as usize;
             }
             if to == Screen::Play && mode != Screen::Play {
                 pl.wait_lift = true;

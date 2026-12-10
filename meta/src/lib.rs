@@ -8,7 +8,7 @@ pub mod focus;
 
 /// Bump when the save layout changes in a way old files can't be read as.
 pub const SAVE_VERSION: u32 = 1;
-/// A fresh save's gift, until creation (#8) exists. PRODUCT.md section 6.
+/// Paid once, when Bumbleina is first created (`Save::meet`). PRODUCT.md section 6.
 pub const STARTER_GIFT: u32 = 60;
 
 /// The saved-up moves: filled by focus, drawn down by every legal swap. No cap.
@@ -42,11 +42,31 @@ pub struct Save {
     /// The running focus session, if any. Added after v1 shipped: old files lack it and load as `None`, so no version bump.
     #[serde(default)]
     pub focus: Option<focus::Session>,
+    /// None until Create has been confirmed; then the game skips Create on launch.
+    #[serde(default)]
+    pub bumbleina: Option<copy::Bumbleina>,
+    /// The starter gift was paid. Files from before this field got it from the old `Save::new`, so a missing field reads as true.
+    #[serde(default = "paid")]
+    pub gifted: bool,
+}
+
+fn paid() -> bool {
+    true
 }
 
 impl Save {
     pub fn new() -> Save {
-        Save { version: SAVE_VERSION, bank: MoveBank { moves: STARTER_GIFT }, focus: None }
+        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false }
+    }
+    /// Saves Create's choices and pays the starter gift if it never has been. True when it paid.
+    pub fn meet(&mut self, me: copy::Bumbleina) -> bool {
+        self.bumbleina = Some(me);
+        let pay = !self.gifted;
+        if pay {
+            self.bank.credit(STARTER_GIFT);
+            self.gifted = true;
+        }
+        pay
     }
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).expect("plain data serialises")
@@ -73,8 +93,24 @@ mod tests {
     use coven_core::{parse, Game};
 
     #[test]
-    fn fresh_save_has_the_starter_gift() {
-        assert_eq!(Save::new().bank.moves, 60);
+    fn starter_gift_is_paid_once_on_meeting_her() {
+        let mut s = Save::new();
+        assert_eq!(s.bank.moves, 0);
+        assert!(s.meet(copy::Bumbleina::default()));
+        assert_eq!(s.bank.moves, 60);
+        // editing her later from Settings pays nothing
+        assert!(!s.meet(copy::Bumbleina { name: "Mina".into(), ..Default::default() }));
+        assert_eq!(s.bank.moves, 60);
+        assert_eq!(s.bumbleina.as_ref().unwrap().name, "Mina");
+    }
+
+    #[test]
+    fn a_save_from_before_creation_is_already_gifted() {
+        let mut old = Save::from_json("{\"version\":1,\"bank\":{\"moves\":12}}").unwrap();
+        assert_eq!(old.bumbleina, None);
+        assert!(old.gifted);
+        assert!(!old.meet(copy::Bumbleina::default()));
+        assert_eq!(old.bank.moves, 12);
     }
 
     #[test]
@@ -99,7 +135,7 @@ mod tests {
     fn real_swaps_cost_only_when_legal_and_a_win_credits_leftovers() {
         let level = parse("moves 20\ncolors 4\ngoal red 3\ngrid\n......\n......\n......\n......\n......\n......\n").unwrap();
         let mut g = Game::new(&level, 7);
-        let mut bank = Save::new().bank;
+        let mut bank = MoveBank { moves: STARTER_GIFT };
         let (mut legal, mut illegal) = (0, 0);
         for (a, b) in (0..g.cells.len() - 1).map(|i| (i, i + 1)) {
             if g.over() {
@@ -127,6 +163,8 @@ mod tests {
     fn save_round_trips_with_version_first() {
         let mut s = Save::new();
         s.bank.moves = 37;
+        assert_eq!(Save::from_json(&s.to_json()), Ok(s.clone()));
+        s.meet(copy::Bumbleina { pronouns: copy::Pronouns::custom("xe", "xem", "xyr", false), title: copy::Title::None, outfit: 2, ..Default::default() });
         let json = s.to_json();
         assert!(json.trim_start_matches("{\n").trim_start().starts_with("\"version\": 1"), "{json}");
         assert_eq!(Save::from_json(&json), Ok(s));

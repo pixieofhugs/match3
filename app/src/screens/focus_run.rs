@@ -42,19 +42,6 @@ impl Clock {
     pub fn play_locked(&self, save: &Save) -> bool {
         save.focus.as_ref().is_some_and(|s| s.play_locked(self.now))
     }
-
-    /// Where a launch that would open on Main opens instead: the circle mid-focus, the totals on the break.
-    /// A desktop SIGILS_SCREEN still wins.
-    pub fn launch_screen(&self, mode: Screen, save: &Save) -> Screen {
-        if std::env::var_os("SIGILS_SCREEN").is_some() {
-            return mode;
-        }
-        match (mode, save.focus.as_ref().map(|s| s.phase(self.now))) {
-            (Screen::Main, Some(Phase::Focusing)) => Screen::FocusRun,
-            (Screen::Main, Some(Phase::OnBreak)) => Screen::FocusDone,
-            _ => mode,
-        }
-    }
 }
 
 fn clock_text(secs: u64) -> String {
