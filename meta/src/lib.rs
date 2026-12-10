@@ -241,10 +241,9 @@ mod tests {
         }
         assert!(legal > 0 && illegal > 0, "seed 7 should give both kinds of swap");
         assert_eq!(bank.moves, STARTER_GIFT - legal);
-        if g.won() {
-            bank.credit(g.moves_left);
-            assert_eq!(bank.moves, STARTER_GIFT - legal + g.moves_left);
-        }
+        assert!(g.won(), "seed 7 should win, so the credit below is checked");
+        bank.credit(g.moves_left);
+        assert_eq!(bank.moves, STARTER_GIFT - legal + g.moves_left);
     }
 
     #[test]

@@ -198,6 +198,19 @@ pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, rol
     }
 }
 
+/// What Android's system back does on `screen`: the board pauses, Pause resumes, level-end popups go to the garden,
+/// Main does nothing, and every other screen takes its own back button. Screens with no back route ignore it.
+pub fn system_back(screen: Screen) -> Option<Event> {
+    use Screen::*;
+    match screen {
+        Main => None,
+        Play => Some(Event::OpenPause),
+        Pause => Some(Event::Resume),
+        Win | OutOfMoves | BankEmpty => Some(Event::Garden),
+        _ => Some(Event::Back),
+    }
+}
+
 /// End-of-level cards: BreakOver (#106), and any later card that must never interrupt a level. A due card waits
 /// for the level to end, then takes the place of the next LevelStart, or shows over Main, or in place of FocusDone's exit (FocusDone itself holds it, so a reveal stays on screen).
 pub fn card(to: Screen, due: Option<Screen>) -> Screen {
@@ -382,6 +395,18 @@ mod tests {
         assert_eq!(next(Main, ToggleEdit, true), (Edit, vec![]));
         assert_eq!(next(Edit, ToggleEdit, true), (Play, vec![NewPlay]));
         assert_eq!(next(Edit, EditorDone, true), (Play, vec![NewPlay]));
+    }
+
+    #[test]
+    fn system_back_pauses_resumes_and_leaves() {
+        let back = |s| system_back(s).map_or(s, |e| next(s, e, false).0);
+        assert_eq!(back(Play), Pause);
+        assert_eq!(back(Pause), Play);
+        assert_eq!(back(OutOfMoves), Main);
+        assert_eq!(back(Settings), Main);
+        assert_eq!(back(Apps { from_settings: true }), Settings);
+        assert_eq!(back(Main), Main);
+        assert_eq!(back(Create { editing: false }), Create { editing: false });
     }
 
     #[test]
