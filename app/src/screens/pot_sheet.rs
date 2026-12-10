@@ -199,6 +199,9 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         let r = k.r(18.0 + i as f32 * 90.5, 358.0, 82.5, 92.0);
         let Some(&(s, n)) = held.get(i) else {
             slot(r, 14.0 * m, m, if i == 0 { "no seeds" } else { "" });
+            if i == 0 {
+                blocked(r, "win a level for a seed ✨");
+            }
             continue;
         };
         let rar = s.rarity() as usize;
@@ -232,7 +235,11 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         }
         jw.draw(i as u8, c, 12.0 * m, now, 4900 + i as u32, Pose { alpha: if job { 1.0 } else { 0.45 }, ..Default::default() });
         text_in(BODY, &format!("{name} {}", g.mana[i]), c.x, y(545.0), 12.0 * m, fade(LBL, if job { 1.0 } else { 0.6 }));
-        if job && tapped(Rect::new(c.x - 28.0 * m, c.y - 26.0 * m, 56.0 * m, 64.0 * m)) {
+        let r = Rect::new(c.x - 28.0 * m, c.y - 26.0 * m, 56.0 * m, 64.0 * m);
+        if !job {
+            let wakes = coven_meta::xp::level_of(coven_meta::xp::Unlock::Colour(i as u8));
+            blocked(r, &wakes.map_or(format!("{name} magic is still asleep ✨"), |lv| format!("{name} magic wakes at lv {lv} ✨")));
+        } else if tapped(r) {
             pick.1 = i as u8;
         }
     }
@@ -269,10 +276,16 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     text_a(SCRIPT, line, x(116.0), y(617.0), 14.0 * m, BLUSH, 0.0);
     text_a(BODY, &why, x(116.0), y(638.0), 12.0 * m, LBL, 0.0);
 
+    // the first time mint mana is short, she says where it comes from (#230)
+    let short = pick.1 == GREEN && seed.is_some() && g.free_pot().is_some() && have < POUR;
+    if short && hint_once(save, "green", "mint mana comes from matching mint gems in a level ✨", k.p(195.0, 600.0)) {
+        store.write(save);
+    }
     let plant = k.r(18.0, 766.0, 354.0, 56.0);
     pill_button(plant, "Plant & Pour", true, m, now);
     if !ready {
         dim(plant, m);
+        blocked(plant, &why);
     } else if tapped(plant) && save.garden.pour(seed, pick.1, roll, level).is_some() {
         store.write(save);
         return Some(Event::Back);

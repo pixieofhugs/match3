@@ -245,9 +245,13 @@ thread_local! {
     /// The current screen transition (#90): how backdrops fade, and whether taps are held.
     static SHOWN: std::cell::Cell<(screen::Shown, bool)> = const { std::cell::Cell::new((screen::SETTLED, false)) };
 }
-/// A press that counts as a tap: none while a screen is coming in or going out.
+/// A press that counts as a tap: none while a screen is coming in or going out, or on Bumbleina's bubble.
 fn pressed() -> bool {
-    is_mouse_button_pressed(MouseButton::Left) && !SHOWN.get().1
+    tap_now() && !screens::bubble_eats()
+}
+/// A press while no screen is moving, whatever it lands on.
+fn tap_now() -> bool {
+    (is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some()) && !SHOWN.get().1
 }
 /// A full-screen dim layer, faded with the transition and never scaled by it.
 fn backdrop(c: Color) {
@@ -652,7 +656,13 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
     }
     let tray = Board::play(screen_width(), screen_height(), b.w, h).tray;
     for (s, &k) in IN_LEVEL.iter().enumerate() {
-        if satchel.uses[k] > 0 && tapped(round_hit(slot(tray, s), 30.0 * u)) {
+        let r = round_hit(slot(tray, s), 30.0 * u);
+        if satchel.uses[k] == 0 {
+            let why = if satchel.unlocked[k] { "none of this one left ✨".to_string() } else { format!("this one wakes on level {} ✨", coven_meta::satchel::UNLOCK_AT[k]) };
+            if screens::blocked(r, &why) {
+                return;
+            }
+        } else if tapped(r) {
             pl.armed = if pl.armed == Some(k) { None } else { Some(k) }; // a second tap puts it back
             return;
         }
@@ -947,7 +957,7 @@ fn fade(c: Color, a: f32) -> Color {
 }
 /// Every button goes through here, so every button ticks (#91).
 fn tapped(r: Rect) -> bool {
-    let hit = pressed() && r.contains(mouse_position().into());
+    let hit = pressed() && r.contains(pointer());
     if hit {
         sfx::play("ui-tap");
     }
@@ -1191,7 +1201,7 @@ fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, wh
 
 /// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
 /// progress (`kingdom` is levels won and levels there are), pots and the level to play. Parts whose features aren't
-/// built (the wish) are drawn empty or "soon"; the wish and the wardrobe do nothing when tapped yet.
+/// built (the wish) are drawn empty or "soon". A tap that can't act (a bud, a locked cup, the wardrobe) says why (#230).
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up.
 #[allow(clippy::too_many_arguments)]
 fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, wish: &str, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
@@ -1279,8 +1289,9 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
         let x = 50.0 + i as f32 * 96.67;
         match garden.pots.get(i) {
             None => {
-                let lv = coven_meta::xp::level_of(coven_meta::xp::Unlock::Pot).map(|lv| format!("locked · lv {lv}"));
-                cup(&k, jw, art, x, SV, Cup::Locked, lv.as_deref().unwrap_or("locked"));
+                let lv = coven_meta::xp::level_of(coven_meta::xp::Unlock::Pot);
+                cup(&k, jw, art, x, SV, Cup::Locked, &lv.map_or("locked".to_string(), |lv| format!("locked · lv {lv}")));
+                screens::blocked(k.r(x - 36.0, 446.0, 72.0, 72.0), &lv.map_or("this cup is still asleep ✨".to_string(), |lv| format!("this cup opens at lv {lv} ✨")));
             }
             Some(None) => {
                 cup(&k, jw, art, x, GEMS[coven_meta::garden::GREEN as usize], Cup::Empty, "empty");
@@ -1289,7 +1300,13 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
                 }
             }
             Some(&Some(bud)) => match garden.bloom_in(i) {
-                None => cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bud), "bud"),
+                None => {
+                    cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bud), "bud");
+                    moon(k.p(x + 30.0, 404.0), 8.0 * m); // asleep: it grows on, and blooms after a focus
+                    if pressed() && k.r(x - 36.0, 400.0, 72.0, 118.0).contains(pointer()) {
+                        screens::why_not_go("it'll bloom after your next focus ✨", Some(("Start a focus", Event::OpenFocus)));
+                    }
+                }
                 Some(b) => {
                     cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bloom), "bloomed!");
                     if b.shimmer {
@@ -1314,7 +1331,9 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     sv(feed, 15.0 * m, m);
     icons::sigil_icon(jw, Icon::Feed, vec2(feed.x + 14.0 * m, feed.center().y), 26.0 * m);
     text_in(BODY, "feed", feed.center().x + 12.0 * m, feed.center().y + 5.0 * m, 15.0 * m, SV);
-    if tapped(grow(feed, 9.0 * m)) {
+    if garden.pantry().is_empty() {
+        screens::blocked(grow(feed, 9.0 * m), "harvest a bloom first, then feed me ✨");
+    } else if tapped(grow(feed, 9.0 * m)) {
         ev = Some(Event::OpenFeed);
     }
 
@@ -1348,7 +1367,9 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
             draw_circle(c.x, c.y, 26.0 * m, Color::new(0.07, 0.04, 0.17, 0.55)); // wardrobe is "soon"
         }
         text_in(BODY, label, c.x, c.y + 41.0 * m, 13.0 * m, fade(SV, a));
-        if i < 2 && tapped(round_hit(c, 30.0 * m)) {
+        if i == 2 {
+            screens::blocked(round_hit(c, 30.0 * m), "my wardrobe is still being sewn ✨");
+        } else if tapped(round_hit(c, 30.0 * m)) {
             ev = Some([Event::OpenHerbarium, Event::OpenJournal][i]);
         }
     }
@@ -1416,7 +1437,10 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, bank: u32, jw: &Jew
             if pl.touched {
                 // a resumed board: charms only drop onto a fresh one
                 draw_circle(c.x, c.y, 27.0 * m, Color::new(0.05, 0.02, 0.12, 0.6));
-            } else if satchel.uses[k] > 0 && tapped(round_hit(c, 30.0 * m)) {
+                screens::blocked(round_hit(c, 30.0 * m), "charms only go on a fresh board ✨");
+            } else if satchel.uses[k] == 0 {
+                screens::blocked(round_hit(c, 30.0 * m), "none of this charm left ✨");
+            } else if tapped(round_hit(c, 30.0 * m)) {
                 pl.charms[i] = !pl.charms[i];
             }
             continue;
@@ -1424,6 +1448,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, bank: u32, jw: &Jew
         draw_circle(c.x, c.y, 27.0 * m, Color::new(0.08, 0.047, 0.19, 0.7));
         dotted(&circle_pts(c, 27.0 * m, 64), 4.0 * m, 0.75 * m, fade(SV, 0.6));
         icons::sigil_icon(jw, Icon::Locked, c, 34.0 * m);
+        screens::blocked(round_hit(c, 30.0 * m), &format!("this charm wakes on level {} ✨", coven_meta::satchel::UNLOCK_AT[k]));
     }
     let play = k.r(40.0, 479.0, 310.0, 58.0);
     pill_button(play, "Play", true, m, now);
@@ -1642,7 +1667,9 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: boo
                 Usage => text_a(BODY, "open >", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, LBL, 1.0),
                 Soon => text_a(BODY, "soon", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, fade(LBL, 0.6), 1.0),
             }
-            if tapped(k.r(16.0, ry, 358.0, 46.0)) {
+            if matches!(kind, Soon) {
+                screens::blocked(k.r(16.0, ry, 358.0, 46.0), "that one's still being made ✨");
+            } else if tapped(k.r(16.0, ry, 358.0, 46.0)) {
                 match kind {
                     Toggle(t) => sounds[t] = !sounds[t],
                     Stats => ev = Some(Event::OpenStats),
@@ -2209,6 +2236,8 @@ async fn main() {
         coven_meta::xp::grant_xp(&mut save, n);
     }
     save.progress.reached = env("SIGILS_WINS").unwrap_or(save.progress.reached);
+    // desktop testing (with SIGILS_BANK): SIGILS_MINT=n adds n mint mana, so a shot run can plant from a fresh save
+    save.garden.mana[coven_meta::garden::GREEN as usize] += env("SIGILS_MINT").unwrap_or(0);
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
     if let Some(n) = std::env::var("SIGILS_GARDEN").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
         (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level()));
@@ -2291,6 +2320,7 @@ async fn main() {
     // screen transitions (#90)
     let mut flow = screen::Flow::new();
     loop {
+        fake_taps();
         let u = screen_width().min(screen_height() * 0.5625) / 540.0;
         clear_background(NIGHT);
         screens::plate();
@@ -2420,6 +2450,16 @@ async fn main() {
                 });
                 let ask = save.can_answer(today);
                 let ev = draw_main(idx + 1, save.progress.level(), save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), &screens::wish(&me, &lines, &save), &jw, &bee);
+                // first-time rule hints (#230), by the pot they are about
+                let (k, g) = (Mock::new(), &save.garden);
+                let at = |i: usize| k.p(50.0 + i as f32 * 96.67, 440.0);
+                let bloom = (0..4).find(|&i| g.bloom_in(i).is_some());
+                let bud = (0..4).find(|&i| matches!(g.pots.get(i), Some(Some(_))) && g.bloom_in(i).is_none());
+                let hinted = bloom.is_some_and(|i| screens::hint_once(&mut save, "bloom", "it bloomed! harvest it to feed me ✨", at(i)))
+                    || bud.is_some_and(|i| screens::hint_once(&mut save, "bud", "buds bloom after a focus ✨", at(i)));
+                if hinted {
+                    store.write(&save);
+                }
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -2556,9 +2596,13 @@ async fn main() {
         if save.sounds != switches {
             store.write(&save);
         }
+        evs.extend(screens::bubble()); // over the screen, in its pose and under its veil
         unpose(shown);
         let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)); // after the draw, which sets one_more on its tap
         let (locked, roll_due) = (clock.play_locked(&save), save.roll_due());
+        if locked && evs.contains(&Event::OpenLevel) {
+            screens::why_not("play opens on your break ✨"); // route keeps the screen; say why
+        }
         // step calls route for each event until one routes, so only that one may sound
         let route = |ev| {
             let sound = event_sound(&ev);
@@ -2603,6 +2647,7 @@ async fn main() {
                 screens::journal::stop_typing(); // however it's left, the keyboard goes
             }
             if to != mode {
+                screens::hush();
                 if to == Screen::FocusDone && clock.ran_out {
                     sfx::play("focus-complete"); // however it ran out, from any screen; End early stays quiet
                 }
@@ -2718,16 +2763,54 @@ pub extern "C" fn quad_main() {
 }
 
 /// Desktop testing: SIGILS_SHOT=file.png saves a screenshot SIGILS_SHOT_AT seconds in (default 2.5), then quits.
+/// SIGILS_SHOT="a.png@4,b.png@9" saves each at its own time and quits after the last.
 fn shot() {
-    let Ok(path) = std::env::var("SIGILS_SHOT") else { return };
+    thread_local! {
+        static TAKEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+    let Ok(v) = std::env::var("SIGILS_SHOT") else { return };
     let at = std::env::var("SIGILS_SHOT_AT").ok().and_then(|s| s.parse().ok()).unwrap_or(2.5);
-    if get_time() > at {
+    let shots: Vec<(&str, f64)> = v.split(',').map(|s| s.split_once('@').map_or((s, at), |(p, t)| (p, t.parse().unwrap_or(at)))).collect();
+    let n = TAKEN.get();
+    let Some(&(path, t)) = shots.get(n) else { return };
+    if get_time() > t {
         unsafe { get_internal_gl() }.flush(); // draws are batched; without this the read sees a stale buffer
         let mut img = get_screen_data();
         img.bytes.chunks_mut(4).for_each(|p| p[3] = 255); // translucent scrims leave alpha < 1, which viewers show grey (#26)
-        img.export_png(&path);
-        std::process::exit(0); // returning from main segfaults in macroquad's teardown
+        img.export_png(path);
+        TAKEN.set(n + 1);
+        if n + 1 == shots.len() {
+            std::process::exit(0); // returning from main segfaults in macroquad's teardown
+        }
     }
+}
+
+thread_local! {
+    /// This frame's made-up tap, in screen px (SIGILS_TAPS).
+    static FAKE: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
+}
+/// Desktop testing (numeric SIGILS_BANK only): SIGILS_TAPS="x,y@t;..." taps mockup point (x, y) once, t seconds in,
+/// in order, so shot runs can show what a tap does. Call once a frame.
+fn fake_taps() {
+    thread_local! {
+        static DONE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+    FAKE.set(None);
+    let Some(v) = std::env::var("SIGILS_TAPS").ok().filter(|_| store::test_bank().is_some()) else { return };
+    let n = DONE.get();
+    let next = v.split(';').nth(n).and_then(|s| {
+        let (xy, t) = s.split_once('@')?;
+        let (x, y) = xy.split_once(',')?;
+        Some((x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?, t.trim().parse::<f64>().ok()?))
+    });
+    if let Some((x, y, _)) = next.filter(|n| get_time() > n.2) {
+        FAKE.set(Some(Mock::new().p(x, y)));
+        DONE.set(n + 1);
+    }
+}
+/// Where the pointer is: the mouse or finger, or a SIGILS_TAPS tap.
+fn pointer() -> Vec2 {
+    FAKE.get().unwrap_or(mouse_position().into())
 }
 
 /// SIGILS_END: Some(true) win, Some(false) lose; the payout lands in the save, so only on a test bank

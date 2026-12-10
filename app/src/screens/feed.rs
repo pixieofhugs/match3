@@ -80,6 +80,9 @@ pub fn draw(pick: &mut (usize, Option<Said>), save: &mut Save, store: &Store, me
         let r = k.r(18.0 + (i % 3) as f32 * 122.0, 470.0 + (i / 3) as f32 * 116.0, 110.0, 104.0);
         let Some(&(s, n)) = pantry.get(i) else {
             slot(r, 16.0 * m, m, if i == 1 && pantry.is_empty() { "no food yet" } else { "" });
+            if i == 1 && pantry.is_empty() {
+                blocked(r, "food comes from harvesting a bloom ✨");
+            }
             continue;
         };
         sv(r, 16.0 * m, m);
@@ -117,7 +120,10 @@ pub fn draw(pick: &mut (usize, Option<Said>), save: &mut Save, store: &Store, me
             store.write(save);
         }
         Some(_) => {}
-        None => dim(feed, m),
+        None => {
+            dim(feed, m);
+            blocked(feed, "harvest a bloom first ✨");
+        }
     }
     tapped(round_hit(close, 24.0 * m)).then(|| {
         pick.1 = None;

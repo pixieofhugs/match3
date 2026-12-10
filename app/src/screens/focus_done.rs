@@ -81,6 +81,7 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
             }
         } else {
             dim(seal, m); // an early finish pays no roll
+            blocked(seal, "a seal comes with a full session ✨");
         }
     }
     jewel::silver_line(k.p(34.0, ry + 42.0), k.p(356.0, ry + 42.0), 1.5 * m);

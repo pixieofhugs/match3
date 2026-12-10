@@ -97,6 +97,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     let can_keep = b.shimmer && species.is_some();
     if !can_keep {
         dim(keep, m);
+        blocked(keep, if species.is_some() { "only a shimmer can stay as decoration ✨" } else { "crystals go to the magic, not the shelf ✨" });
     }
     text_in(BODY, "leave it in the cup", cx, y(799.0), 16.0 * m, BLUSH);
     let took = if tapped(harvest) {
