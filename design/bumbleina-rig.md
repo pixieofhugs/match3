@@ -27,8 +27,17 @@ Then apply the mask as the alpha channel: `magick img.png \( mask.png -colorspac
 - `SIGILS_BEE=<outfit 0|1|2> cargo run` opens the rig preview. Hold T to talk, O changes outfit, B goes back. B also works in the normal game.
 - `SIGILS_SHOT=file.png` saves a screenshot `SIGILS_SHOT_AT` seconds in (default 2.5), then quits. Combine it with `SIGILS_BEE` or `SIGILS_END=win`.
 
+## Arm wave (issue #25, dress proof only, no Rust yet)
+
+`tools/art/split_arm.py` cuts her right arm (screen-left) into `arm-dress.png` (crop of box `80,370,345,560`, top-left offset `80,370`) and inpaints the body behind it. `tools/art/arm_preview.py` composites the turned arm for a look. The arm is drawn **behind** the body, so the puffed sleeve covers the shoulder end; the layer has a skin disc under the sleeve so no gap shows when it turns.
+
+- **Pivot (body px): `314,396`**, under the sleeve cuff. Wave = turn the arm clockwise on screen, 0 to -50 deg (hand rises from low to above head height; -25 is level).
+- Only the shoulder end of the arm (x >= 290) has dress behind it. The rest of the arm sits on empty background, so it is just made transparent. Inpaint mask = that end grown 4 px. Before inpainting the whole arm is blanked to the background colour, otherwise the model paints the arm back in (the LoRA loves arms).
+- Inpaint: `rig.paint`, seed **900**, tags `pink puff sleeve dress, white scalloped sleeve cuff, purple ribbon sash with a big bow, pink skirt, plain pale blue background`, extra negative `arm, hand, fingers, hands, skin, flesh, peach, bare arm, extra limbs`. Alpha by `rig.py alpha` (BiRefNet) on the pick. Seeds 901 and 902 left a skin streak under the cuff.
+- Known soft spots: the filled cuff is a squarish white frill block, and the rest pose differs a little from the old art around the cuff and the bow's left edge.
+- Other outfits: not done. Run `split_arm.py prep`, paint, `finish` per outfit once the dress is approved.
+
 ## Next
 
-- Arms as their own layers (a wave). Behind an arm is dress and body, which needs real inpainting, not a colour fill.
 - A faint 1px mark can show where a curl's pinned strip ends at her chin line (y 262), visible only zoomed in.
 - Shrink the art: the embedded PNGs (bodies and curls) are listed by `du -ch app/art/bumbleina/[bcem]*.png | grep -v orig` (the `body-*.orig.png` originals are not embedded).
