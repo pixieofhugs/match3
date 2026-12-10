@@ -859,7 +859,7 @@ fn cup(k: &Mock, x: f32, a: f32) {
 /// "Main" from the UI spec: the hub and start screen. Real state: the level and the move bank.
 /// Parts whose features aren't built (seeds, kingdom, wish, daily question, pots, energy) are drawn
 /// empty or "soon". The wish, the question charm and the wardrobe do nothing when tapped yet.
-fn draw_main(level: usize, bank: u32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, bank: u32, paused: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -885,6 +885,19 @@ fn draw_main(level: usize, bank: u32, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
     jewel::sparkle(gear, 12.0 * m, 0.0, SV);
     if tapped(round_hit(gear, 26.0 * m)) {
         ev = Some(Event::OpenSettings);
+    }
+
+    if paused {
+        // the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
+        let note = k.r(46.0, 436.0, 298.0, 19.0);
+        rrect_fill(note, 9.5 * m, |_| hex(0x1e1448)); // the secondary pill: dark fill, silver stroke
+        outline(&rrect_points(note, 9.5 * m), 1.5 * m, SV);
+        let (a, b, gap, size) = ("saving is paused", "your progress won't keep", 22.0 * m, 11.0 * m);
+        let x = note.x + (note.w - text_w(BODY, a, size) - gap - text_w(BODY, b, size)) / 2.0;
+        let y = note.y + 13.0 * m;
+        text_a(BODY, a, x, y, size, LBL, 0.0);
+        jewel::sparkle(vec2(x + text_w(BODY, a, size) + gap / 2.0, y - 4.0 * m), 11.0 * m, 0.0, SV);
+        text_a(BODY, b, x + text_w(BODY, a, size) + gap, y, size, LBL, 0.0);
     }
 
     // kingdom progress
@@ -1703,6 +1716,7 @@ async fn main() {
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose opens on the board as it ends
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
+        Ok("main") => Screen::Main,
         Ok("levelstart") => Screen::LevelStart,
         Ok("play") => Screen::Play,
         Ok("pause") => Screen::Pause,
@@ -1867,7 +1881,7 @@ async fn main() {
                 }
             }
             Screen::Main => {
-                let ev = draw_main(idx + 1, save.bank.moves, &jw, &bee);
+                let ev = draw_main(idx + 1, save.bank.moves, store.paused(), &jw, &bee);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
