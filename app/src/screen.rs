@@ -377,6 +377,12 @@ pub fn lose_heading(done: u32, total: u32) -> &'static str {
     if total > 0 && done * 5 >= total * 4 { "So close!" } else { "Let's try again" }
 }
 
+/// Goal progress for `lose_heading`: colour goals plus the blocker layers cleared since the deal.
+pub fn lose_progress(goals: &[(u8, u32)], totals: &[f32], blockers_start: u32, blockers_left: u32) -> (u32, u32) {
+    let (d, t) = goals.iter().zip(totals).fold((0, 0), |(d, t), (&(_, left), &n)| (d + n as u32 - left.min(n as u32), t + n as u32));
+    (d + blockers_start - blockers_left.min(blockers_start), t + blockers_start)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Effect::*, Event::*, Screen::*, *};
@@ -830,5 +836,10 @@ mod tests {
         assert_eq!(lose_heading(0, 0), "Let's try again");
         // Colour goals all met (12/12) but 10 of 10 blocker layers left: not close.
         assert_eq!(lose_heading(12, 22), "Let's try again");
+        let (g, t) = ([(0u8, 0u32)], [12.0]);
+        let (d, n) = lose_progress(&g, &t, 10, 10);
+        assert_eq!((d, n, lose_heading(d, n)), (12, 22, "Let's try again"));
+        let (d, n) = lose_progress(&g, &t, 10, 1);
+        assert_eq!((d, n, lose_heading(d, n)), (21, 22, "So close!"));
     }
 }
