@@ -28,7 +28,7 @@ pub const GO: &str = "To the Garden";
 #[derive(Clone, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Reunion {
-    /// A return waits to be shown. The screen clears it as it opens, so each return shows once.
+    /// A return waits to be shown. The screen clears it with `seen` as it opens, so each return shows once.
     pub due: bool,
     /// This return's line in `ENTRIES`.
     pub entry: usize,
@@ -39,6 +39,11 @@ pub struct Reunion {
 impl Reunion {
     pub fn entry(&self) -> (&'static str, &'static str) {
         ENTRIES[self.entry % ENTRIES.len()]
+    }
+
+    /// The card has shown: clear `due` so each return shows once. True when it was due, so the caller saves.
+    pub fn seen(&mut self) -> bool {
+        std::mem::take(&mut self.due)
     }
 }
 

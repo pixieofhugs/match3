@@ -121,6 +121,7 @@ impl Rewards {
             self.sessions += 1;
         }
         if full {
+            // shortcut: setting the clock back or changing time zone pays first-of-day again (#75), fix if it's ever farmed.
             let day = day(at, local_offset);
             if self.last_day != Some(day) {
                 self.last_day = Some(day);

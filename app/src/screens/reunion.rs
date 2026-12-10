@@ -6,8 +6,7 @@ use coven_meta::reunion::{self as r, GIFT};
 use coven_meta::Save;
 
 pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
-    if save.reunion.due {
-        save.reunion.due = false; // seen: each return shows once
+    if save.reunion.seen() {
         store.write(save);
     }
     let k = Mock::new();
