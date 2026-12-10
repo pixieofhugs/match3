@@ -96,7 +96,7 @@ pub fn run(sc: &Scenario) -> Report {
                 save.begin(start, sc.preset);
                 let end = start + step;
                 let mut s = save.focus.take().unwrap();
-                day.earned.per_minute += s.recalc(end, &mut save.bank);
+                day.earned.per_minute += s.recalc(end, &mut save.bank, &[]);
                 save.rewards.settle(&mut s, end, 0, &mut save.bank);
                 if let Some(r) = save.rewards.reveal(&mut s, &mut save.bank) {
                     day.earned.roll += r;

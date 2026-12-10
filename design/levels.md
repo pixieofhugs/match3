@@ -84,7 +84,7 @@ The satchel is already in the UI spec (`LevelStart`: 3 pre-level slots; `Board`:
 **Open (meta, not decided):** where items come from after the free ones. PRODUCT §3 rules out buying moves, not items. The garden fits: `plants.md` already suggests carnivorous plants as pre-level boosters. Add this to PRODUCT §10.
 
 ## Intro moments
-Every **New** level above opens with a one-card intro: the element's art, one line of copy and a pointing hand on the first useful move. The card has no mockup in `design/ui/` yet; it needs one before blockers are built.
+Every **New** level above opens with a one-card intro: the element's art, one line of copy and a pointing hand on the first useful move. Mockups: `design/ui/screens/ElementIntro.png` (element intro) and `design/ui/screens/ItemUnlock.png` (item unlock); routing in `design/ui/README.md`.
 
 ## Retuning
 - `cargo run --release --example winrate -- levels/*.txt` gives the greedy bot's win rate per level.

@@ -2,7 +2,12 @@
 //! runs and pays on every screen (peeking at the garden keeps the session going) and Main's way back.
 use super::*;
 use coven_meta::focus::{Phase, Session};
-use coven_meta::Save;
+use coven_meta::{wander, Save};
+
+/// Said plainly, never as a failure (PRODUCT §6).
+pub fn wandered(n: u32) -> String {
+    format!("{n} minute{} wandered", if n == 1 { "" } else { "s" })
+}
 
 /// The session clock and pay loop. `now` is whole seconds; desktop's F key runs it 60× faster from
 /// the moment it's pressed (press again for 1×).
@@ -31,7 +36,13 @@ impl Clock {
         }
         self.now = (self.base + (real - self.real0) * self.scale) as u64;
         if let Some(s) = save.focus.as_mut() {
-            s.recalc(self.now, &mut save.bank);
+            // the usage log only when a finished minute needs judging: once a minute, and on coming back
+            let (from, to) = (s.start * 1000, self.now * 1000);
+            let blocked = match s.unjudged(self.now) {
+                0 => vec![],
+                _ => wander::blocked(&crate::platform::foreground_log(from, to), &save.apps, from, to),
+            };
+            s.recalc(self.now, &mut save.bank, &blocked);
         }
         // the phone's bell: set for the focus's end while it runs; a pause, end or finish cancels it
         let bell = save.focus.as_ref().filter(|s| s.phase(self.now) == Phase::Focusing && !s.is_paused());
@@ -170,7 +181,7 @@ pub fn draw(save: &mut Save, now: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opt
     }
     pill_button(end, "End early", false, m, t);
     if tapped(end) {
-        s.stop(now, &mut save.bank);
+        s.stop(now);
         ev = Some(Event::EndEarly);
     }
     let (head, tail) = ("every star you've lit is yours to keep · ", "peek at the garden");
@@ -180,6 +191,9 @@ pub fn draw(save: &mut Save, now: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opt
     text_a(BODY, head, x0, y, 13.0 * m, LBL, 0.0);
     if tapped(link(tail, x0 + hw, y, 13.0 * m, m, 0.0)) {
         ev = Some(Event::Back);
+    }
+    if s.wandered_min > 0 {
+        text_in(BODY, &wandered(s.wandered_min), k.p(195.0, 0.0).x, k.p(0.0, 716.0).y, 13.0 * m, LBL);
     }
     ev
 }
