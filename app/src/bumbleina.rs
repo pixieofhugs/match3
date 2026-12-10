@@ -113,7 +113,9 @@ fn sway(side: usize, p: Vec2, size: Vec2, t: f32) -> f32 {
 /// 0 on the face-side strip above her chin, where the curl's cut edge meets hair that stays still.
 fn pinned(side: usize, p: Vec2) -> f32 {
     let into_face = if side == 0 { p.x - (CURL_FACE_X[0] - 12.0) } else { CURL_FACE_X[1] + 12.0 - p.x };
-    if p.y < 262.0 { (1.0 - into_face / 12.0).clamp(0.0, 1.0) } else { 1.0 }
+    let strip = (1.0 - into_face / 12.0).clamp(0.0, 1.0);
+    let free = ((p.y - 257.0) / 10.0).clamp(0.0, 1.0); // fades in over 10px around her chin line so no seam shows
+    strip + (1.0 - strip) * free
 }
 
 /// A short blink somewhere in every 4-second window, at a hashed spot so the rhythm never feels mechanical.
