@@ -1,8 +1,10 @@
 mod bumbleina;
 mod jewel;
+mod screen;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
 use macroquad::prelude::*;
+use screen::{Effect, Event, Screen};
 use std::collections::VecDeque;
 
 const fn hex(h: u32) -> Color {
@@ -112,12 +114,6 @@ fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
             vec2(r.x + r.h + inner * (pl.shown_fill[k] / pl.totals[k].max(1.0)).min(1.0), r.center().y)
         })
         .collect()
-}
-
-#[derive(PartialEq)]
-enum Mode {
-    Play,
-    Edit,
 }
 
 struct Board {
@@ -691,7 +687,7 @@ async fn main() {
     let mut star_rng = Rng::new(42);
     let stars: Vec<Vec2> = (0..70).map(|_| vec2(star_rng.below(1000) as f32, star_rng.below(1000) as f32) / 1000.0).collect();
     let mut seed = (miniquad::date::now() * 1000.0) as u64;
-    let (mut idx, mut mode, mut rate) = (0, Mode::Play, None);
+    let (mut idx, mut mode, mut rate) = (0, Screen::Play, None);
     let mut pl = Play::new(&levels[0], seed);
     // desktop testing: SIGILS_END=win|lose opens on the level-end screen
     match std::env::var("SIGILS_END").as_deref() {
@@ -701,7 +697,9 @@ async fn main() {
     }
     let jw = Jewels::new();
     let mut bee = bumbleina::Rig::new();
-    let mut show_bee = std::env::var("SIGILS_BEE").is_ok();
+    if std::env::var("SIGILS_BEE").is_ok() {
+        mode = Screen::Rig;
+    }
     bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(0); // desktop testing: open on the rig preview
     let font = load_ttf_font_from_bytes(include_bytes!("../fonts/Fredoka.ttf")).expect("bundled font");
     FONT.with(|f| *f.borrow_mut() = Some(font));
@@ -711,16 +709,17 @@ async fn main() {
         for s in &stars {
             draw_circle(s.x * screen_width(), s.y * screen_height(), 1.5 * u, Color::new(1.0, 1.0, 1.0, 0.35));
         }
-        if cfg!(not(target_os = "android")) && is_key_pressed(KeyCode::E) {
-            mode = if mode == Mode::Play { Mode::Edit } else { Mode::Play };
-            if mode == Mode::Play {
-                pl = Play::new(&levels[idx], seed);
+        let desktop = cfg!(not(target_os = "android"));
+        for (key, ev) in [(KeyCode::E, Event::ToggleEdit), (KeyCode::B, Event::ToggleRig)] {
+            if is_key_pressed(key) {
+                let (to, effects) = screen::next(mode, ev, desktop);
+                mode = to;
+                if effects.contains(&Effect::NewPlay) {
+                    pl = Play::new(&levels[idx], seed);
+                }
             }
         }
-        if cfg!(not(target_os = "android")) && is_key_pressed(KeyCode::B) {
-            show_bee = !show_bee;
-        }
-        if show_bee {
+        if mode == Screen::Rig {
             // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit
             let t = get_time() as f32;
             if is_key_pressed(KeyCode::O) {
@@ -732,9 +731,9 @@ async fn main() {
             next_frame().await;
             continue;
         }
-        if mode == Mode::Edit {
+        if mode == Screen::Edit {
             if editor(&mut levels, &mut idx, &mut rate, u) {
-                mode = Mode::Play;
+                mode = screen::next(mode, Event::EditorDone, desktop).0;
                 pl = Play::new(&levels[idx], seed);
             }
             next_frame().await;
