@@ -34,6 +34,9 @@ One satchel item, such as the moon pin or a comet charm.
 **Invaders**:
 The evil wizards attacking the Cloud Kingdom.
 
+**Kingdom progress**:
+How many levels the player has won, each one pushing the invaders back a step; shown as beads on Main and the Win card.
+
 ## Real life
 
 **Focus session**:
@@ -45,6 +48,10 @@ An app the player has marked as not focus; minutes with one in front don't pay m
 
 **Wandered minutes**:
 Minutes of a focus session spent in a distraction app, or in the game on any screen but the spell circle.
+
+**XP**:
+Points for real-life effort: one per focused minute (later, daily questions too). XP raises the **player level**, and each level unlocks one thing (a pot, seeds, a mana colour).
+_Avoid_: Using "level" alone for the player level; a level is a match-3 board
 
 ## Garden
 

@@ -16,7 +16,7 @@ pub fn local_offset(now: u64) -> i32 {
     0
 }
 
-/// Pays the session's one-time bonuses and blooms the buds once it's past its focus; true when the save changed.
+/// Pays the session's one-time bonuses, blooms the buds and grants its XP once it's past its focus; true when the save changed.
 pub fn settle(save: &mut Save, now: u64) -> bool {
     save.settle(now, local_offset(now))
 }

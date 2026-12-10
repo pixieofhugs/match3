@@ -8,8 +8,8 @@ use coven_meta::garden::{Bud, Category, Garden, Species};
 const TABS: [(&str, Category, f32, f32); 4] =
     [("Veggies", Category::Veggies, 18.0, 82.0), ("Fruits", Category::Fruits, 108.0, 68.0), ("Mushrooms", Category::Mushrooms, 184.0, 128.0), ("Flowers", Category::Flowers, 320.0, 76.0)];
 
-/// `sel` is [tab, row]: the category tab and the row within it. The caller keeps it between frames.
-pub fn draw(sel: &mut [usize; 2], g: &Garden, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
+/// `sel` is [tab, row]: the category tab and the row within it. The caller keeps it between frames. `level` locks tabs.
+pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
@@ -25,7 +25,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, jw: &Jewels, art: [&Plants; 3]) ->
             rrect_fill(r, r.h / 2.0, |_| Color::new(0.118, 0.078, 0.282, 0.7));
             outline(&rrect_points(r, r.h / 2.0), 1.5 * m, fade(SV, 0.5));
         }
-        if cat.unlocked() {
+        if coven_meta::xp::category_open(cat, level, g) {
             tab(r, label, on, m, 1.0);
             if tapped(r) {
                 *sel = [i, 0];
