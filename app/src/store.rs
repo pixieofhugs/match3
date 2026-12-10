@@ -8,12 +8,12 @@ pub struct Store {
 }
 
 impl Store {
-    /// Loads the save, or starts a fresh one (with the starter gift) when there is none.
-    /// SIGILS_BANK=n (desktop testing) starts with n moves and never touches the file.
+    /// Loads the save, or starts a fresh one (empty bank; Create pays the gift) when there is none.
+    /// SIGILS_BANK=n (desktop testing) starts with exactly n moves (no gift) and never touches the file.
     pub fn open() -> (Store, Save) {
         if let Some(n) = std::env::var("SIGILS_BANK").ok().and_then(|s| s.parse().ok()) {
             let mut save = Save::new();
-            save.bank.moves = n;
+            (save.bank.moves, save.gifted) = (n, true);
             return (Store { path: None }, save);
         }
         let Some(dir) = crate::platform::files_dir() else { return (Store { path: None }, Save::new()) };

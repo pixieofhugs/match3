@@ -1,5 +1,5 @@
-//! "StarterGift": the 60-move gift after Create. The bank already holds it from a fresh save
-//! (`Save::new`), so this screen only shows it; Defend the garden opens the first level.
+//! "StarterGift": the 60-move gift after Create. Create's Meet already paid it (`Save::meet`),
+//! so this screen only shows it; Defend the garden opens the first level.
 use super::*;
 use coven_meta::STARTER_GIFT;
 

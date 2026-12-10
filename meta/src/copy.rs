@@ -64,6 +64,13 @@ pub struct Bumbleina {
     pub outfit: u8,
 }
 
+/// Create's starting choices.
+impl Default for Bumbleina {
+    fn default() -> Bumbleina {
+        Bumbleina { name: "Bumbleina".into(), pronouns: Pronouns::she_her(), title: Title::Princess, hairstyle: 0, outfit: 0 }
+    }
+}
+
 fn capitalise(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
