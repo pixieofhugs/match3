@@ -1379,10 +1379,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         ev = Some(Event::OpenFeed);
     }
     if tapped(k.r(14.0, 528.0, 282.0, 48.0)) {
-        let full = coven_meta::energy::FULL;
-        let fed = if garden.food.is_empty() { "harvest a bloom first".to_string() } else { format!("{} food held", garden.food.len()) };
-        let lines = ["her energy".to_string(), "feed her harvested food to fill a pearl; a full row brings a gift".to_string(), format!("{}/{full} pearls · {fed}", garden.energy)];
-        screens::popover(vec2(k.p(155.0, 0.0).x, k.p(0.0, 534.0).y), &lines, (!garden.food.is_empty()).then_some(("Feed", Event::OpenFeed)));
+        screens::feed::energy_popover(garden, vec2(k.p(155.0, 0.0).x, k.p(0.0, 534.0).y), true);
     }
 
     // the focus wand and the Play compact
