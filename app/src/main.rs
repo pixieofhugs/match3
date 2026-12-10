@@ -1499,7 +1499,8 @@ async fn main() {
     let mut me = save.bumbleina.clone().unwrap_or_default();
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
-    // desktop testing: K (or SIGILS_PLANTS=1|2) previews every plant, then every crystal, in their three stages
+    let mushrooms = plants::Plants::mushrooms();
+    // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let jw = Jewels::new();
     let mut bee = bumbleina::Rig::new();
@@ -1552,10 +1553,14 @@ async fn main() {
             store.write(&save);
         }
         if desktop && is_key_pressed(KeyCode::K) {
-            show_plants = (show_plants + 1) % 3;
+            show_plants = (show_plants + 1) % 4;
         }
         if show_plants > 0 {
-            let (set, names) = if show_plants == 1 { (&plants, &plants::SPECIES[..]) } else { (&crystals, &plants::CRYSTALS[..]) };
+            let (set, names) = match show_plants {
+                1 => (&plants, &plants::SPECIES[..]),
+                2 => (&crystals, &plants::CRYSTALS[..]),
+                _ => (&mushrooms, &plants::MUSHROOMS[..]),
+            };
             let (cw, ch) = (screen_width() / 3.0, (screen_height() - 80.0 * u) / 4.0);
             for (i, name) in names.iter().enumerate() {
                 let o = vec2((i % 3) as f32 * cw, 80.0 * u + (i / 3) as f32 * ch);
@@ -1564,7 +1569,7 @@ async fn main() {
                 }
                 text_s(name, o.x + cw / 2.0, o.y + ch * 0.95, 22.0 * u, INK);
             }
-            text_s(if show_plants == 1 { "K: crystals" } else { "K: back" }, screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+            text_s(["K: crystals", "K: mushrooms", "K: back"][show_plants - 1], screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
             shot();
             next_frame().await;
             continue;

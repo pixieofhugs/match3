@@ -33,3 +33,14 @@ Amethyst, ruby, sapphire, diamond, opal, emerald, all with faces, each sitting o
 Art: `app/art/crystals/<crystal>-{sprout,bud,bloom}.png`, loaded by `Plants::crystals()` (desktop preview: press **K** twice).
 Made like the plants (`STAND=rock tools/art/stage_guide.sh`); raw sheets on the desktop: `g1a-d62_00004`, `g2-em_00003`.
 What crystals do in the game is not decided yet.
+
+## Mushrooms (art 2026-12-09)
+
+Six mushroom pals, characters first rather than true-to-species. Each has little arms and a face, and every stage rises out of a soil mound like the plants:
+button (cream pal), enoki (cream blob with a cluster of tiny orange caps on its head), chanterelle (wide orange spotted cap),
+morel (pink waving pal in a brown cap; reads more like a porcini), toadstool (red cap, white spots), glowcap (raver: neon purple cap, glowing dots, glow stick).
+Animagine can't draw real enoki or morel, so those slots use the pals Molly picked.
+Art: `app/art/mushrooms/<name>-{sprout,bud,bloom}.png`, loaded by `Plants::mushrooms()` (desktop preview: press **K** three times).
+Made like the plants, guided by figures cut from her concept picks; raw sheets on the desktop: `m4-button-enoki-d65_00004` (button), `_00003` (enoki),
+`m4-chanterelle-morel-d55_00004`, `m4-toadstool-glowcap-d65_00002` (toadstool), `m5-glowcap-d72_00001` (glowcap).
+Mushrooms are not in v1; no game rules use them yet.
