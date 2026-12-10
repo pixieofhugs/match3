@@ -101,6 +101,8 @@ pub enum Event {
     EndEarly,
     /// FocusDone's See (the buds that bloomed).
     OpenBloom,
+    /// The seal badge on Main's wand, or FocusSetup's "your seal is waiting" link: FocusDone, to break it (#259).
+    OpenSeal,
     /// A pot on Main that has bloomed: its index.
     OpenPotBloom(usize),
     /// Create's Meet button, once the save has her; `gift` when it also paid the starter gift.
@@ -149,7 +151,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (BankEmpty | Pause, Garden, _) => (Main, vec![]),
         (Main | FocusDone | StarterGift | BreakOver, OpenLevel, _) => (LevelStart, vec![]),
         (Main | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
-        (Main, OpenPot, _) => (PotSheet, vec![]),
+        (Main | Bloom, OpenPot, _) => (PotSheet, vec![]), // Bloom's "Plant a seed" when every cup is empty (#258)
+        (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
         // the won board is done with, so planting moves on to the next level
         (Win, OpenPot, _) => (PotSheet, vec![Effect::NewLevel]),
         (Main | Bloom, OpenFeed, _) => (Feed, vec![]),
@@ -187,13 +190,12 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
 
 /// `next` while a focus session may be running: during focus the match-3 is locked, so Play
 /// (Main's compact, FocusDone, StarterGift) stays put and the focus wand goes back to the running session.
-/// While a finished session's seal is unbroken (`roll_due`), the wand goes to FocusDone so it can be tapped.
-pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, roll_due: bool) -> (Screen, Vec<Effect>) {
+/// The wand always opens FocusSetup; an unbroken seal is reached by its own badge (`OpenSeal`, #259).
+pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool) -> (Screen, Vec<Effect>) {
     match (screen, event, play_locked) {
         (_, Event::OpenLevel, true) => (screen, vec![]),
         (Screen::Edit, Event::ToggleEdit | Event::EditorDone, true) => (Screen::Main, vec![Effect::NewPlay]), // leaving the desktop editor mustn't open Play (#70); NewPlay loads the edited level
         (Screen::Main, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
-        (Screen::Main, Event::OpenFocus, false) if roll_due => (Screen::FocusDone, vec![]),
         _ => next(screen, event, desktop),
     }
 }
@@ -587,15 +589,24 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_bloom_can_plant() {
+        assert_eq!(next(Bloom, OpenPot, false), (PotSheet, vec![]));
+        assert_eq!(next(PotSheet, Back, false), (Main, vec![]));
+    }
+
+    #[test]
     fn an_unbroken_seal_is_reachable_from_launch_and_the_wand() {
         use coven_meta::focus::Phase::*;
         assert_eq!(first(true, Some(Done), true), FocusDone);
         assert_eq!(first(true, None, true), FocusDone);
         assert_eq!(first(true, Some(Focusing), true), FocusRun);
         assert_eq!(first(false, Some(Done), true), Create { editing: false });
-        assert_eq!(route(Main, OpenFocus, false, false, true), (FocusDone, vec![]));
+        // the wand never redirects: it opens setup, and the seal has its own door (#259)
+        assert_eq!(route(Main, OpenFocus, false, false), (FocusSetup, vec![]));
+        assert_eq!(route(Main, OpenSeal, false, false), (FocusDone, vec![]));
+        assert_eq!(route(FocusSetup, OpenSeal, false, false), (FocusDone, vec![]));
         // FocusDone's "Focus again" still opens setup; Begin pays the seal in meta
-        assert_eq!(route(FocusDone, OpenFocus, false, false, true), (FocusSetup, vec![]));
+        assert_eq!(route(FocusDone, OpenFocus, false, false), (FocusSetup, vec![]));
     }
 
     #[test]
@@ -802,8 +813,8 @@ mod tests {
     #[test]
     fn the_editor_cannot_open_locked_play() {
         for e in [ToggleEdit, EditorDone] {
-            assert_eq!(route(Edit, e, true, true, false), (Main, vec![NewPlay]));
-            assert_eq!(route(Edit, e, true, false, false), (Play, vec![NewPlay]));
+            assert_eq!(route(Edit, e, true, true), (Main, vec![NewPlay]));
+            assert_eq!(route(Edit, e, true, false), (Play, vec![NewPlay]));
         }
     }
 
@@ -813,19 +824,19 @@ mod tests {
         let t0 = 1_000_000;
         let s = Session::start(t0, DEFAULT_PRESET);
         let focusing = s.play_locked(t0 + 60);
-        assert_eq!(route(Main, OpenLevel, false, focusing, false), (Main, vec![]));
-        assert_eq!(route(StarterGift, OpenLevel, false, focusing, false), (StarterGift, vec![]));
+        assert_eq!(route(Main, OpenLevel, false, focusing), (Main, vec![]));
+        assert_eq!(route(StarterGift, OpenLevel, false, focusing), (StarterGift, vec![]));
         // the wand goes back to the running session; garden, herbarium and journal stay open
-        assert_eq!(route(Main, OpenFocus, false, focusing, false), (FocusRun, vec![]));
+        assert_eq!(route(Main, OpenFocus, false, focusing), (FocusRun, vec![]));
         for (ev, to) in [(OpenPot, PotSheet), (OpenHerbarium, Herbarium), (OpenJournal, Journal)] {
-            assert_eq!(route(Main, ev, false, focusing, false), (to, vec![]));
+            assert_eq!(route(Main, ev, false, focusing), (to, vec![]));
         }
-        assert_eq!(route(FocusRun, Back, false, focusing, false), (Main, vec![]));
+        assert_eq!(route(FocusRun, Back, false, focusing), (Main, vec![]));
         // the break opens Play, from FocusDone and from Main
         let on_break = s.play_locked(t0 + 25 * 60);
-        assert_eq!(route(FocusDone, OpenLevel, false, on_break, false), (LevelStart, vec![]));
-        assert_eq!(route(Main, OpenLevel, false, on_break, false), (LevelStart, vec![]));
-        assert_eq!(route(Main, OpenFocus, false, on_break, false), (FocusSetup, vec![]));
+        assert_eq!(route(FocusDone, OpenLevel, false, on_break), (LevelStart, vec![]));
+        assert_eq!(route(Main, OpenLevel, false, on_break), (LevelStart, vec![]));
+        assert_eq!(route(Main, OpenFocus, false, on_break), (FocusSetup, vec![]));
     }
 
     #[test]

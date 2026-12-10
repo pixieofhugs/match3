@@ -1204,9 +1204,10 @@ fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, wh
 /// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
 /// progress (`kingdom` is levels won and levels there are), pots and the level to play. Parts whose features aren't
 /// built (the wardrobe) are drawn empty or "soon". A tap that can't act (a bud, a locked cup, the wardrobe) says why (#230).
-/// `ask` is today's question still waiting; `recall` is an old answer brought back up.
+/// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is unbroken,
+/// so a badge on the wand opens it (#259). `glow`: the empty cups pulse, after FocusDone's "no buds" sent her here (#257).
 #[allow(clippy::too_many_arguments)]
-fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, seal: bool, glow: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -1323,6 +1324,9 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                 screens::blocked(k.r(x - 36.0, 446.0, 72.0, 72.0), &lv.map_or("this cup is still asleep ✨".to_string(), |lv| format!("this cup opens at lv {lv} ✨")));
             }
             Some(None) => {
+                if glow {
+                    jw.glow(k.p(x, 450.0), (70.0 + 14.0 * (now * 4.0).sin()) * m, fade(GEMS[coven_meta::garden::GREEN as usize], 0.75));
+                }
                 cup(&k, jw, art, x, GEMS[coven_meta::garden::GREEN as usize], Cup::Empty, "empty");
                 if tapped(k.r(x - 36.0, 446.0, 72.0, 72.0)) {
                     ev = Some(Event::OpenPot);
@@ -1385,6 +1389,20 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     text_in(SCRIPT, "focus", focus.x, focus.y, 20.0 * m, SV);
     if tapped(k.r(10.0, 590.0, 94.0, 150.0)) {
         ev = Some(Event::OpenFocus);
+    }
+    if seal {
+        // a glowing seal on the wand's shoulder; its tap target is 48 mockup px and wins over the wand's (#259)
+        let c = k.p(88.0, 624.0) + vec2(0.0, 3.0 * m * (now * 2.5).sin());
+        let pulse = 0.5 + 0.5 * (now * 3.0).sin();
+        jw.glow(c, (34.0 + 6.0 * pulse) * m, fade(GEMS[0], 0.45 + 0.2 * pulse));
+        draw_circle(c.x, c.y, 15.0 * m, hex(0xc94b85));
+        draw_circle(c.x, c.y, 12.5 * m, hex(0xf07fae));
+        draw_circle_lines(c.x, c.y, 15.0 * m, 1.5 * m, WHITE);
+        jewel::sparkle(c, 15.0 * m, 0.0, WHITE);
+        text_in(BODY, "seal", c.x, c.y + 30.0 * m, 11.0 * m, SV);
+        if tapped(Rect::new(c.x - 24.0 * m, c.y - 24.0 * m, 48.0 * m, 48.0 * m)) {
+            ev = Some(Event::OpenSeal);
+        }
     }
     let lid = k.p(206.0, 656.0);
     compact(lid, m, jw, now);
@@ -2267,6 +2285,7 @@ async fn main() {
     if let Some(m) = std::env::var("SIGILS_PLAYED").ok().and_then(|s| s.parse::<u64>().ok()).filter(|_| test_run) {
         (0..=m * 12).for_each(|i| _ = save.today.tick(clock.now + i * 5, screens::focus_done::local_offset(clock.now), true));
     }
+    let mut cups_glow = 0.0f32; // until when Main's empty cups pulse, after FocusDone's "no buds" sent her here (#257)
     let mut nudge = false; // the stop nudge (#107) is up over Win or OutOfMoves
     let mut access = screens::focus_setup::Access::new();
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
@@ -2371,6 +2390,10 @@ async fn main() {
     // desktop testing (with SIGILS_FEED): SIGILS_WISH=1 makes the first food her wish, to shoot Give
     if test_run && std::env::var("SIGILS_WISH").is_ok() {
         save.want = save.garden.food.first().copied().or(save.want);
+    }
+    // desktop testing (with SIGILS_BANK): SIGILS_SEAL=1 starts a full session an hour ago, so its seal waits unbroken
+    if test_run && std::env::var("SIGILS_SEAL").is_ok() {
+        save.focus = Some(coven_meta::focus::Session::start(clock.now - 3600, coven_meta::focus::PRESETS[0]));
     }
     // desktop testing (with SIGILS_BANK): SIGILS_WANT=bok_choy makes that her wish, to shoot the wish card's steps
     if let Some(s) = std::env::var("SIGILS_WANT").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " "))) {
@@ -2550,7 +2573,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today);
-                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), save.roll_due(), (get_time() as f32) < cups_glow, &jw, &bee);
                 // first-time rule hints (#230), by the pot they are about
                 let (k, g) = (Mock::new(), &save.garden);
                 let at = |i: usize| k.p(50.0 + i as f32 * 96.67, 440.0);
@@ -2701,14 +2724,14 @@ async fn main() {
         evs.extend(screens::bubble()); // over the screen, in its pose and under its veil
         unpose(shown);
         let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)); // after the draw, which sets one_more on its tap
-        let (locked, roll_due) = (clock.play_locked(&save), save.roll_due());
+        let locked = clock.play_locked(&save);
         if locked && evs.contains(&Event::OpenLevel) {
             screens::why_not("play opens on your break ✨"); // route keeps the screen; say why
         }
         // step calls route for each event until one routes, so only that one may sound
         let route = |ev| {
             let sound = event_sound(&ev);
-            let (to, effects) = screen::route(mode, ev, desktop, locked, roll_due);
+            let (to, effects) = screen::route(mode, ev, desktop, locked);
             if screen::moves(mode, to, card, &effects) {
                 if matches!(sound, Some("ui-back" | "popup-open" | "popup-close")) {
                     TICK.set(false); // one click, never a double
@@ -2752,6 +2775,9 @@ async fn main() {
                 screens::journal::stop_typing(); // however it's left, the keyboard goes
             }
             if to != mode {
+                if mode == Screen::FocusDone && to == Screen::Main && save.garden.blooms.iter().all(|b| b.seen) {
+                    cups_glow = get_time() as f32 + 4.0;
+                }
                 screens::hush();
                 if to == Screen::FocusDone && clock.ran_out {
                     sfx::play("focus-complete"); // however it ran out, from any screen; End early stays quiet
@@ -2992,7 +3018,7 @@ mod tests {
 
     #[test]
     fn locked_play_is_silent_and_combos_name_one_clip() {
-        let locked = screen::route(Screen::Main, Event::OpenLevel, true, true, false);
+        let locked = screen::route(Screen::Main, Event::OpenLevel, true, true);
         assert!(!screen::moves(Screen::Main, locked.0, None, &locked.1));
         assert!(screen::moves(Screen::Main, Screen::Main, None, &[Effect::NewLevel]));
         // a due BreakOver turns "one more level" back into BreakOver: no move, so no sound
