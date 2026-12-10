@@ -710,6 +710,27 @@ mod tests {
     }
 
     #[test]
+    fn a_return_shows_the_reunion_once() {
+        const T0: u64 = 1_700_000_000;
+        let mut save = coven_meta::Save::new();
+        save.meet(Default::default());
+        save.open(T0);
+        save.open(T0 + 4 * 86_400);
+        // the launch lands on Main and the reunion comes in over it, as main.rs computes the card
+        let due = || save.reunion.due.then_some(Reunion);
+        let mut f = Flow::new();
+        f.since = 1.0;
+        assert_eq!(run(&mut f, first(true, None, false), vec![], due()), vec![(Reunion, vec![])]);
+        save.reunion.due = false; // the screen clears it as it draws
+        let mut f = Flow::new();
+        f.since = 1.0;
+        assert_eq!(run(&mut f, Reunion, vec![Garden], None), vec![(Main, vec![])]);
+        // a relaunch an hour later stays on Main
+        save.open(T0 + 4 * 86_400 + 3600);
+        assert_eq!(save.reunion.due.then_some(Reunion), None);
+    }
+
+    #[test]
     fn one_more_level_starts_on_the_first_tap() {
         // the tap sets one_more, so the due card computed after the draw is gone
         let mut f = Flow::new();

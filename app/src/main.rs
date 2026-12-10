@@ -1907,7 +1907,14 @@ async fn main() {
         (idx, pl) = (n - 1, Play::new(&levels[n - 1], n, seed));
     }
     let mut clock = screens::focus_run::Clock::new();
-    save.rewards.touch(clock.now); // seeds the roll, flags a return after 3+ days away
+    // desktop testing (with SIGILS_BANK): SIGILS_AWAY=1 makes this launch a return after 4 days; SIGILS_AWAY=seen skips its reunion, to shoot the cloud-bunny
+    if let Ok(v) = std::env::var("SIGILS_AWAY") {
+        save.meet(Default::default());
+        save.rewards.last_open = Some(clock.now - 4 * 86_400);
+        save.open(clock.now);
+        save.reunion.due = v != "seen";
+    }
+    save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
     clock.tick(&mut save, false, true);
     screens::focus_done::settle(&mut save, clock.now);
     store.write(&save); // pay what the clock says since the last run (touch always changes the save)
@@ -1935,7 +1942,7 @@ async fn main() {
         Ok("feed") => Screen::Feed,
         Ok("herbarium") => Screen::Herbarium,
         Ok("journal") => Screen::Journal,
-        // no game state reaches these three yet
+        // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
         Ok("reunion") => Screen::Reunion,
         Ok("create") => Screen::Create { editing: false },
         Ok("startergift") => Screen::StarterGift,
@@ -2143,6 +2150,7 @@ async fn main() {
                 let ask = save.page(today).is_none();
                 let ev = draw_main(idx + 1, save.progress.level(), save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
+                screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
@@ -2173,7 +2181,7 @@ async fn main() {
                 let today = today(clock.now);
                 evs.extend(screens::journal::draw(&me, &mut save, &store, &lines, today, &jw))
             }
-            Screen::Reunion => evs.extend(screens::reunion::draw(&me, &jw, &bee)),
+            Screen::Reunion => evs.extend(screens::reunion::draw(&me, &mut save, &store, &jw, &bee)),
             Screen::Create { editing } => {
                 evs.extend(screens::create::draw(&mut me, editing, &mut save, &store, &jw, &bee));
                 bee.outfit = me.outfit as usize;
@@ -2271,7 +2279,7 @@ async fn main() {
             store.write(&save);
         }
         unpose(shown);
-        let card = screens::break_over::due(&save, clock.now, one_more); // after the draw, which sets one_more on its tap
+        let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)); // after the draw, which sets one_more on its tap
         let (locked, roll_due) = (clock.play_locked(&save), save.roll_due());
         // step calls route for each event until one routes, so only that one may sound
         let route = |ev| {
