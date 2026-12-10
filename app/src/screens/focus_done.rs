@@ -5,7 +5,7 @@ use coven_meta::focus::Phase;
 use coven_meta::Save;
 
 /// Local UTC offset in seconds, for the 6am day start.
-fn local_offset(now: u64) -> i32 {
+pub(super) fn local_offset(now: u64) -> i32 {
     #[cfg(unix)]
     {
         // SAFETY: localtime_r only writes into the zeroed tm we hand it.
@@ -116,6 +116,9 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
         if tapped(r) {
             ev = Some(e);
         }
+    }
+    if let (Some(Event::OpenFocus), Some(s)) = (ev, focus.as_mut()) {
+        s.stop(at); // ends the break, which cancels its bell (#106)
     }
     ev
 }

@@ -1,10 +1,11 @@
-//! "Distraction apps": the block-list (no mockup; Settings' rows). Switch an app off, remove it,
+//! "Distraction apps" (`design/ui/screens/Apps.png`): the block-list. Switch an app off, remove it,
 //! or add one from the apps recently in front (`recent`, read from the usage log when the screen opens).
 use super::*;
 use coven_meta::wander::App;
+use std::collections::HashMap;
 
 /// True when the list changed, so the save needs writing.
-pub fn draw(apps: &mut Vec<App>, recent: &[String], jw: &Jewels) -> (Option<Event>, bool) {
+pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, String>, jw: &Jewels) -> (Option<Event>, bool) {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let ev = header(&k, "Distraction apps").then_some(Event::Back);
@@ -12,10 +13,19 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], jw: &Jewels) -> (Option<Even
     let mut changed = false;
 
     let row = |i: usize, y0: f32| (y0 + i as f32 * 46.0, k.p(0.0, y0 + i as f32 * 46.0 + 28.0).y);
-    // long package names shrink to fit beside the switch
-    let label = |s: &str, y: f32| text_a(BODY, s, k.p(30.0, 0.0).x, y, (14.0 * m).min(222.0 * m * 14.0 / text_w(BODY, s, 14.0).max(1.0)), SV, 0.0);
-    let mut y0 = 112.0;
+    // long names shrink to fit beside the switch; the package name when the phone gave no label
+    let label = |p: &str, y: f32| {
+        let s = labels.get(p).map_or(p, String::as_str);
+        text_a(BODY, s, k.p(30.0, 0.0).x, y, (14.0 * m).min(222.0 * m * 14.0 / text_w(BODY, s, 14.0).max(1.0)), SV, 0.0)
+    };
+    // a section title as in Settings: a small gem, then the words
+    let head = |gem: u8, title: &str, y: f32| {
+        jw.draw(gem, k.p(28.0, y + 8.0), 5.0 * m, now, 4800 + gem as u32, Pose::default());
+        text_a(DECO, title, k.p(38.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SV, 0.0);
+    };
+    let mut y0 = 134.0;
     if !apps.is_empty() {
+        head(4, "While you focus", y0 - 25.0);
         sv(k.r(16.0, y0, 358.0, apps.len() as f32 * 46.0), 18.0 * m, m);
         twinkle(jw, k.p(374.0, y0), 20.0 * m, now, 0.0);
     }
@@ -45,9 +55,10 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], jw: &Jewels) -> (Option<Even
     y0 += apps.len() as f32 * 46.0 + 22.0;
     let add: Vec<&String> = recent.iter().filter(|p| !apps.iter().any(|a| &a.pkg == *p)).take(((780.0 - y0 - 25.0) / 46.0).max(0.0) as usize).collect();
     if !add.is_empty() {
-        text_a(DECO, "Recently used", k.p(28.0, 0.0).x, k.p(0.0, y0 + 13.0).y, 13.0 * m, SV, 0.0);
+        head(5, "Recently used", y0);
         y0 += 25.0;
         sv(k.r(16.0, y0, 358.0, add.len() as f32 * 46.0), 18.0 * m, m);
+        twinkle(jw, k.p(16.0, y0 + add.len() as f32 * 46.0), 16.0 * m, now, 1.2);
     }
     for (i, p) in add.into_iter().enumerate() {
         let (ry, ty) = row(i, y0);
@@ -61,5 +72,6 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], jw: &Jewels) -> (Option<Even
             changed = true;
         }
     }
+    text_in(SCRIPT, "every other minute is still yours to keep", k.p(195.0, 0.0).x, k.p(0.0, 790.0).y, 15.0 * m, BLUSH);
     (ev, changed)
 }

@@ -6,6 +6,7 @@ pub mod copy;
 use serde::{Deserialize, Serialize};
 
 pub mod focus;
+pub mod garden;
 pub mod sim;
 pub mod wander;
 
@@ -54,6 +55,9 @@ pub struct Save {
     /// The starter gift was paid. Files from before this field got it from the old `Save::new`, so a missing field reads as true.
     #[serde(default = "paid")]
     pub gifted: bool,
+    /// Pots, seeds and mana (#9). Old files load with three empty pots.
+    #[serde(default)]
+    pub garden: garden::Garden,
     /// Music, sound effects, vibration switches from Pause and Settings (#59). Old files get the defaults.
     #[serde(default = "switches")]
     pub sounds: [bool; 3],
@@ -72,7 +76,7 @@ fn switches() -> [bool; 3] {
 
 impl Save {
     pub fn new() -> Save {
-        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches() }
+        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default() }
     }
     /// Saves Create's choices and pays the starter gift if it never has been. True when it paid.
     pub fn meet(&mut self, me: copy::Bumbleina) -> bool {
@@ -139,6 +143,7 @@ mod tests {
         assert!(old.gifted);
         assert!(!old.meet(copy::Bumbleina::default()));
         assert_eq!(old.bank.moves, 12);
+        assert_eq!(old.garden, garden::Garden::default());
     }
 
     #[test]

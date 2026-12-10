@@ -1,0 +1,313 @@
+//! The garden (PRODUCT.md section 5): pots, the seed and mana inventory, and what a level pays into it.
+//! The plant table is `Species`, transcribed from design/plants.md. Pure: rolls come in from the caller.
+use serde::{Deserialize, Serialize};
+
+/// Mana colours are the gem colours, in core's `COLOR_NAMES` order. Green grows plants, purple grows crystals.
+pub const GREEN: u8 = 3;
+pub const PURPLE: u8 = 5;
+/// Mana one pour costs.
+pub const POUR: u32 = 3;
+/// Mana a win pays, split across the colours by how many of each the level cleared.
+pub const WIN_MANA: u32 = 12;
+/// Mana a loss pays, all in its most-cleared colour.
+pub const LOSS_MANA: u32 = 2;
+/// A species missing from the herbarium is this many times likelier as a win's seed.
+const NEW_WEIGHT: u64 = 3;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Category {
+    Veggies,
+    Fruits,
+    Mushrooms,
+    Flowers,
+    Carnivorous,
+}
+
+impl Category {
+    /// Categories whose seeds levels pay: v1's fruits and veggies, plus mushrooms (they count as plants and
+    /// their art has landed). The rest unlock with XP as their art lands.
+    pub fn unlocked(self) -> bool {
+        matches!(self, Category::Veggies | Category::Fruits | Category::Mushrooms)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Rarity {
+    Common,
+    Dewy,
+    Starlit,
+    Moonkissed,
+}
+
+impl Rarity {
+    pub fn name(self) -> &'static str {
+        ["common", "dewy", "starlit", "moonkissed"][self as usize]
+    }
+}
+
+/// Every species, in design/plants.md table order. `info` matches on all of them, so a species without a
+/// table row doesn't compile, and the check under `ALL` fails the build if `ALL` skips or reorders one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Species {
+    Kale, Corn, Edamame, BokChoy, Pumpkin, Tomato,
+    Strawberry, Blueberry, Cherry, Peach, Watermelon, Dragonfruit,
+    Button, Enoki, Chanterelle, Morel, Toadstool, Glowcap,
+    Daisy, Tulip, Sunflower, Lavender, Rose, Moonflower,
+    Sundew, Butterwort, PitcherPlant, Bladderwort, CobraLily, VenusFlytrap,
+}
+
+impl Species {
+    #[rustfmt::skip]
+    pub const ALL: [Species; 30] = {
+        use Species::*;
+        [
+            Kale, Corn, Edamame, BokChoy, Pumpkin, Tomato,
+            Strawberry, Blueberry, Cherry, Peach, Watermelon, Dragonfruit,
+            Button, Enoki, Chanterelle, Morel, Toadstool, Glowcap,
+            Daisy, Tulip, Sunflower, Lavender, Rose, Moonflower,
+            Sundew, Butterwort, PitcherPlant, Bladderwort, CobraLily, VenusFlytrap,
+        ]
+    };
+
+    /// (name, category, rarity): the design/plants.md table.
+    #[rustfmt::skip]
+    pub fn info(self) -> (&'static str, Category, Rarity) {
+        use {Category::*, Rarity::*, Species::*};
+        match self {
+            Kale => ("kale", Veggies, Common), Corn => ("corn", Veggies, Common),
+            Edamame => ("edamame", Veggies, Dewy), BokChoy => ("bok choy", Veggies, Dewy),
+            Pumpkin => ("pumpkin", Veggies, Starlit), Tomato => ("tomato", Veggies, Moonkissed),
+            Strawberry => ("strawberry", Fruits, Common), Blueberry => ("blueberry", Fruits, Common),
+            Cherry => ("cherry", Fruits, Dewy), Peach => ("peach", Fruits, Dewy),
+            Watermelon => ("watermelon", Fruits, Starlit), Dragonfruit => ("dragonfruit", Fruits, Moonkissed),
+            Button => ("button", Mushrooms, Common), Enoki => ("enoki", Mushrooms, Common),
+            Chanterelle => ("chanterelle", Mushrooms, Dewy), Morel => ("morel", Mushrooms, Dewy),
+            Toadstool => ("toadstool", Mushrooms, Starlit), Glowcap => ("glowcap", Mushrooms, Moonkissed),
+            Daisy => ("daisy", Flowers, Common), Tulip => ("tulip", Flowers, Common),
+            Sunflower => ("sunflower", Flowers, Dewy), Lavender => ("lavender", Flowers, Dewy),
+            Rose => ("rose", Flowers, Starlit), Moonflower => ("moonflower", Flowers, Moonkissed),
+            Sundew => ("sundew", Carnivorous, Common), Butterwort => ("butterwort", Carnivorous, Common),
+            PitcherPlant => ("pitcher plant", Carnivorous, Dewy), Bladderwort => ("bladderwort", Carnivorous, Dewy),
+            CobraLily => ("cobra lily", Carnivorous, Starlit), VenusFlytrap => ("venus flytrap", Carnivorous, Moonkissed),
+        }
+    }
+    pub fn name(self) -> &'static str {
+        self.info().0
+    }
+    pub fn rarity(self) -> Rarity {
+        self.info().2
+    }
+}
+
+const _: () = {
+    let mut i = 0;
+    while i < Species::ALL.len() {
+        assert!(Species::ALL[i] as usize == i, "Species::ALL must list every species in declaration order");
+        i += 1;
+    }
+    assert!(Species::VenusFlytrap as usize + 1 == Species::ALL.len(), "Species::ALL is missing a species");
+};
+
+/// The magic crystals purple mana grows. What they do is not decided yet (design/plants.md).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Crystal {
+    Amethyst,
+    Ruby,
+    Sapphire,
+    Diamond,
+    Opal,
+    Emerald,
+}
+
+impl Crystal {
+    pub const ALL: [Crystal; 6] = [Crystal::Amethyst, Crystal::Ruby, Crystal::Sapphire, Crystal::Diamond, Crystal::Opal, Crystal::Emerald];
+}
+
+/// What a pot holds once mana is poured. It waits to bloom; it never wilts.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Bud {
+    Plant(Species),
+    Crystal(Crystal),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Garden {
+    /// None is an empty pot.
+    pub pots: Vec<Option<Bud>>,
+    /// Unplanted seeds, in the order they were won.
+    pub seeds: Vec<Species>,
+    /// Mana by gem colour. Colours with no job yet just stockpile.
+    pub mana: [u32; 6],
+    /// Species that have bloomed at least once. Blooming isn't built yet, so this stays empty until it is.
+    pub herbarium: Vec<Species>,
+}
+
+impl Default for Garden {
+    fn default() -> Garden {
+        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![] }
+    }
+}
+
+/// splitmix64 of the caller's roll, so neighbouring rolls (seed + 1) don't give neighbouring picks.
+fn mix(roll: u64) -> u64 {
+    let mut z = roll.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+fn most(cleared: [u32; 6]) -> usize {
+    (0..6).rev().max_by_key(|&c| cleared[c]).unwrap_or(0)
+}
+
+impl Garden {
+    /// A win: one seed from an unlocked species (missing ones weighted up) and `WIN_MANA` split by `cleared`
+    /// (the level's cleared gems per colour; the rounding remainder goes to the most-cleared). Returns what it paid.
+    pub fn win(&mut self, cleared: [u32; 6], roll: u64) -> (Species, [u32; 6]) {
+        let pool: Vec<(Species, u64)> = Species::ALL
+            .into_iter()
+            .filter(|s| s.info().1.unlocked())
+            .map(|s| (s, if self.herbarium.contains(&s) { 1 } else { NEW_WEIGHT }))
+            .collect();
+        let mut r = mix(roll) % pool.iter().map(|p| p.1).sum::<u64>();
+        let seed = pool.iter().find(|p| r < p.1 || { r -= p.1; false }).map_or(Species::Kale, |p| p.0);
+        self.seeds.push(seed);
+        let total: u32 = cleared.iter().sum();
+        let mut pay = [0; 6];
+        if total > 0 {
+            for c in 0..6 {
+                pay[c] = (WIN_MANA as u64 * cleared[c] as u64 / total as u64) as u32;
+            }
+        }
+        pay[most(cleared)] += WIN_MANA - pay.iter().sum::<u32>();
+        self.credit(pay);
+        (seed, pay)
+    }
+
+    /// A loss: a little consolation mana in the colour cleared most. Returns what it paid.
+    pub fn lose(&mut self, cleared: [u32; 6]) -> [u32; 6] {
+        let mut pay = [0; 6];
+        pay[most(cleared)] = LOSS_MANA;
+        self.credit(pay);
+        pay
+    }
+
+    fn credit(&mut self, pay: [u32; 6]) {
+        for (m, p) in self.mana.iter_mut().zip(pay) {
+            *m = m.saturating_add(p);
+        }
+    }
+
+    /// The first empty pot.
+    pub fn free_pot(&self) -> Option<usize> {
+        self.pots.iter().position(Option::is_none)
+    }
+
+    /// Plants and pours into the first empty pot, which becomes a bud at once. Green mana grows `seed`
+    /// (spending it); purple grows a crystal picked by `roll` (plus the pots already filled, so two pours on one roll can differ) and needs no seed. Other colours have no job yet.
+    /// Returns the bud, or None (nothing spent) without a free pot, enough mana, or the seed.
+    pub fn pour(&mut self, seed: Option<Species>, colour: u8, roll: u64) -> Option<Bud> {
+        let pot = self.free_pot()?;
+        if self.mana.get(colour as usize).is_none_or(|&m| m < POUR) {
+            return None;
+        }
+        let bud = match colour {
+            GREEN => {
+                let at = self.seeds.iter().position(|&s| Some(s) == seed)?;
+                Bud::Plant(self.seeds.remove(at))
+            }
+            PURPLE => Bud::Crystal(Crystal::ALL[(mix(roll.wrapping_add(self.pots.iter().flatten().count() as u64)) % 6) as usize]),
+            _ => return None,
+        };
+        self.mana[colour as usize] -= POUR;
+        self.pots[pot] = Some(bud);
+        Some(bud)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_violet_pours_on_one_roll_can_differ() {
+        let differs = |roll| {
+            let mut g = Garden { mana: [POUR * 2; 6], ..Garden::default() };
+            g.pour(None, PURPLE, roll) != g.pour(None, PURPLE, roll)
+        };
+        assert!((0..20).any(differs));
+    }
+
+    #[test]
+    fn a_win_pays_one_unlocked_seed_and_mana_by_colours_cleared() {
+        let mut g = Garden::default();
+        let (seed, pay) = g.win([30, 0, 10, 60, 0, 20], 7);
+        assert_eq!(g.seeds, vec![seed]);
+        assert!(seed.info().1.unlocked());
+        assert_eq!(pay.iter().sum::<u32>(), WIN_MANA);
+        // 30/120, 10/120, 60/120, 20/120 of 12 is 3, 1, 6, 2; nothing for colours not cleared
+        assert_eq!(pay, [3, 0, 1, 6, 0, 2]);
+        assert_eq!(g.mana, pay);
+        // the remainder goes to the most-cleared colour, so every win pays exactly WIN_MANA
+        assert_eq!(g.win([1, 1, 1, 1, 1, 2], 8).1, [1, 1, 1, 1, 1, 7]);
+        assert_eq!(g.mana.iter().sum::<u32>(), 2 * WIN_MANA);
+    }
+
+    #[test]
+    fn seeds_favour_species_missing_from_the_herbarium() {
+        let mut g = Garden { herbarium: Species::ALL.into_iter().filter(|s| *s != Species::Tomato).collect(), ..Default::default() };
+        let tomatoes = (0..1000).filter(|&r| g.win([1; 6], r).0 == Species::Tomato).count();
+        // 18 unlocked species, 17 of them logged at weight 1 and tomato at 3: 3/20 of draws
+        assert!((110..190).contains(&tomatoes), "{tomatoes}");
+        assert!(g.seeds.iter().all(|s| s.info().1.unlocked()));
+    }
+
+    #[test]
+    fn a_loss_pays_a_little_in_the_colour_cleared_most() {
+        let mut g = Garden::default();
+        assert_eq!(g.lose([4, 9, 0, 2, 0, 0]), [0, LOSS_MANA, 0, 0, 0, 0]);
+        assert_eq!(g.mana, [0, LOSS_MANA, 0, 0, 0, 0]);
+        assert!(g.seeds.is_empty());
+    }
+
+    #[test]
+    fn green_pour_turns_the_chosen_seed_into_its_bud_and_purple_grows_a_crystal() {
+        let mut g = Garden { seeds: vec![Species::Kale, Species::Peach], mana: [5, 0, 0, 7, 0, 3], ..Default::default() };
+        assert_eq!(g.pots.len(), 3);
+        // no job for rose yet, and green needs a seed the player holds
+        assert_eq!(g.pour(Some(Species::Kale), 0, 0), None);
+        assert_eq!(g.pour(Some(Species::Tomato), GREEN, 0), None);
+        assert_eq!(g.pour(None, GREEN, 0), None);
+        assert_eq!(g.pour(Some(Species::Peach), GREEN, 0), Some(Bud::Plant(Species::Peach)));
+        assert_eq!((g.pots[0], g.seeds.clone(), g.mana[3]), (Some(Bud::Plant(Species::Peach)), vec![Species::Kale], 4));
+        assert!(matches!(g.pour(None, PURPLE, 1), Some(Bud::Crystal(_))));
+        assert_eq!((g.mana[5], g.seeds.len()), (0, 1));
+        // out of purple; then the last pot fills and the garden is full
+        assert_eq!(g.pour(None, PURPLE, 1), None);
+        assert_eq!(g.pour(Some(Species::Kale), GREEN, 0), Some(Bud::Plant(Species::Kale)));
+        assert_eq!(g.free_pot(), None);
+        g.seeds.push(Species::Corn);
+        assert_eq!(g.pour(Some(Species::Corn), GREEN, 0), None);
+        assert_eq!(g.mana[3], 1);
+    }
+
+    #[test]
+    fn table_matches_design_plants_md() {
+        assert_eq!(Species::ALL.len(), 30);
+        for cat in [Category::Veggies, Category::Fruits, Category::Mushrooms, Category::Flowers, Category::Carnivorous] {
+            let rar: Vec<Rarity> = Species::ALL.iter().filter(|s| s.info().1 == cat).map(|s| s.rarity()).collect();
+            assert_eq!(rar, [Rarity::Common, Rarity::Common, Rarity::Dewy, Rarity::Dewy, Rarity::Starlit, Rarity::Moonkissed]);
+        }
+        assert_eq!(Species::BokChoy.name(), "bok choy");
+    }
+
+    #[test]
+    fn garden_round_trips() {
+        let g = Garden { pots: vec![Some(Bud::Plant(Species::BokChoy)), Some(Bud::Crystal(Crystal::Opal)), None], seeds: vec![Species::Kale], mana: [1, 2, 3, 4, 5, 6], herbarium: vec![] };
+        assert_eq!(serde_json::from_str::<Garden>(&serde_json::to_string(&g).unwrap()).unwrap(), g);
+    }
+}

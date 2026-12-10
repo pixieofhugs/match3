@@ -62,9 +62,6 @@ impl Rng {
 /// One cascade wave, for the renderer to animate: pop `cleared` (power pieces in `fired` go off),
 /// place `created` power pieces, slide `falls` (from, to), drop in `spawned`.
 /// `after` is the board once the wave settles.
-/// Power pieces going off, and where.
-type Fired = Vec<(usize, Power)>;
-
 #[derive(Debug, Default)]
 pub struct Step {
     pub cleared: Vec<usize>,
@@ -75,6 +72,9 @@ pub struct Step {
     pub after: Vec<Cell>,
 }
 
+/// Power pieces going off, and where.
+type Fired = Vec<(usize, Power)>;
+
 #[derive(Clone)]
 pub struct Game {
     pub w: usize,
@@ -83,6 +83,8 @@ pub struct Game {
     pub moves_left: u32,
     /// (color, still to collect)
     pub goals: Vec<(u8, u32)>,
+    /// Gems of each colour cleared so far this level (what the garden pays mana by).
+    pub cleared: [u32; 6],
     colors: u8,
     rng: Rng,
 }
@@ -95,6 +97,7 @@ impl Game {
             cells: level.cells.clone(),
             moves_left: level.moves,
             goals: level.goals.clone(),
+            cleared: [0; 6],
             colors: level.colors,
             rng: Rng::new(seed),
         };
@@ -261,6 +264,7 @@ impl Game {
         cleared.sort();
         for &i in &cleared {
             if let Some(c) = self.cells[i].color() {
+                self.cleared[c as usize] += 1;
                 self.goals.iter_mut().filter(|g| g.0 == c).for_each(|g| g.1 = g.1.saturating_sub(1));
             }
             self.cells[i] = Cell::Empty;
@@ -631,5 +635,21 @@ mod tests {
         let l = parse("moves 5\ncolors 3\ngoal red 3\ngrid\n.#.\n#.#\n").unwrap(); // no two cells adjacent
         assert!(Game::new(&l, 1).over());
         assert_eq!(win_rate(&l, 5), 0.0);
+    }
+
+    #[test]
+    fn cleared_counts_every_coloured_gem_by_colour() {
+        let l = parse("moves 30\ncolors 5\ngoal red 999\ngoal blue 999\ngrid\n.......\n.......\n.......\n.......\n.......\n.......\n.......\n").unwrap();
+        let mut g = Game::new(&l, 3);
+        let mut popped = 0;
+        for _ in 0..10 {
+            let (a, b) = g.legal_moves()[0];
+            for st in g.swap(a, b).unwrap() {
+                popped += st.cleared.len() - st.fired.iter().filter(|f| f.1 == Power::Star).count();
+            }
+        }
+        assert_eq!(g.cleared.iter().sum::<u32>() as usize, popped);
+        assert_eq!((999 - g.goals[0].1, 999 - g.goals[1].1), (g.cleared[0], g.cleared[4]));
+        assert_eq!(g.cleared[5], 0, "a 5-colour level never deals purple");
     }
 }

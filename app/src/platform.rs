@@ -8,19 +8,19 @@ pub fn files_dir() -> Option<PathBuf> {
     std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share/starshinesigils"))
 }
 
-/// `at` is Unix seconds; replaces any bell already set.
-pub fn schedule_bell(at: u64) {
+/// `at` is Unix seconds; replaces that bell (the focus's end, or the break's end when `brk`) if already set.
+pub fn schedule_bell(at: u64, brk: bool) {
     #[cfg(target_os = "android")]
-    android::schedule_bell(at as i64 * 1000);
+    android::schedule_bell(at as i64 * 1000, brk as i32);
     #[cfg(not(target_os = "android"))]
-    eprintln!("bell set for {at}");
+    eprintln!("bell (break: {brk}) set for {at}");
 }
 
-pub fn cancel_bell() {
+pub fn cancel_bell(brk: bool) {
     #[cfg(target_os = "android")]
-    android::cancel_bell();
+    android::cancel_bell(brk as i32);
     #[cfg(not(target_os = "android"))]
-    eprintln!("bell cancelled");
+    eprintln!("bell (break: {brk}) cancelled");
 }
 
 /// A buzz of `ms` at `strength` 1..=255. Desktop has no motor.
@@ -58,6 +58,29 @@ pub fn open_usage_settings() {
     eprintln!("usage settings opened");
 }
 
+/// Whether the focus bell can ring. Desktop counts as allowed.
+pub fn notifications_allowed() -> bool {
+    #[cfg(target_os = "android")]
+    return android::notifications_allowed();
+    #[cfg(not(target_os = "android"))]
+    true
+}
+
+pub fn open_notification_settings() {
+    #[cfg(target_os = "android")]
+    android::open_notification_settings();
+    #[cfg(not(target_os = "android"))]
+    eprintln!("notification settings opened");
+}
+
+/// The app's name as the launcher shows it; the package name when there isn't one.
+pub fn app_label(pkg: &str) -> String {
+    #[cfg(target_os = "android")]
+    return android::app_label(pkg);
+    #[cfg(not(target_os = "android"))]
+    pkg.to_string()
+}
+
 #[cfg(target_os = "android")]
 mod android {
     use macroquad::miniquad::native::android::{attach_jni_env, ndk_utils::*, ACTIVITY};
@@ -71,17 +94,17 @@ mod android {
         }
     }
 
-    pub fn schedule_bell(at_ms: i64) {
+    pub fn schedule_bell(at_ms: i64, which: i32) {
         unsafe {
             let env = attach_jni_env();
-            call_void_method!(env, ACTIVITY, "scheduleBell", "(J)V", at_ms);
+            call_void_method!(env, ACTIVITY, "scheduleBell", "(JI)V", at_ms, which);
         }
     }
 
-    pub fn cancel_bell() {
+    pub fn cancel_bell(which: i32) {
         unsafe {
             let env = attach_jni_env();
-            call_void_method!(env, ACTIVITY, "cancelBell", "()V");
+            call_void_method!(env, ACTIVITY, "cancelBell", "(I)V", which);
         }
     }
 
@@ -89,6 +112,10 @@ mod android {
         unsafe {
             let env = attach_jni_env();
             call_void_method!(env, ACTIVITY, "vibrate", "(JI)V", ms, strength);
+            // a pending Java exception would abort the process on the next JNI call; a missed buzz is fine
+            if ((**env).ExceptionCheck.unwrap())(env) != 0 {
+                ((**env).ExceptionClear.unwrap())(env);
+            }
         }
     }
 
@@ -111,6 +138,31 @@ mod android {
         unsafe {
             let env = attach_jni_env();
             call_void_method!(env, ACTIVITY, "openUsageSettings", "()V");
+        }
+    }
+
+    pub fn notifications_allowed() -> bool {
+        unsafe {
+            let env = attach_jni_env();
+            call_bool_method!(env, ACTIVITY, "notificationsAllowed", "()Z") != 0
+        }
+    }
+
+    pub fn open_notification_settings() {
+        unsafe {
+            let env = attach_jni_env();
+            call_void_method!(env, ACTIVITY, "openNotificationSettings", "()V");
+        }
+    }
+
+    pub fn app_label(pkg: &str) -> String {
+        unsafe {
+            let env = attach_jni_env();
+            let s = std::ffi::CString::new(pkg).unwrap_or_default();
+            let jpkg = ((**env).NewStringUTF.unwrap())(env, s.as_ptr());
+            let label = call_object_method!(env, ACTIVITY, "appLabel", "(Ljava/lang/String;)Ljava/lang/String;", jpkg);
+            ((**env).DeleteLocalRef.unwrap())(env, jpkg);
+            get_utf_str!(env, label)
         }
     }
 }
