@@ -11,11 +11,13 @@ core/               coven-core: board rules. No dependencies, no rendering, no I
   examples/winrate  prints the bot win rate for level files
 levels/NNNN.txt     one level per file, hand-edited or saved by the editor, committed to git
 app/                starshinesigils: macroquad binary, play mode + editor mode (desktop only, press E)
+  src/lib.rs        Android only: includes main.rs so the crate builds as a cdylib
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
 app/fonts/          Fredoka (SIL OFL, licence beside it), compiled into the binary
 design/             art and content notes: sigils.md (current pieces), runes-v1.md (earlier outline runes), plants.md (plant table)
 play.sh             rebuild + launch desktop (the Omarchy launcher entry runs this)
-build-apk.sh        builds the Android APK and installs it on the connected phone
+android/            Gradle project that hosts the Rust .so (miniquad's MainActivity + QuadNative, copied)
+build-android.sh    cross-compiles the .so, builds the APK with Gradle, installs it on the connected phone
 ```
 
 ## Rules that hold everywhere
@@ -44,18 +46,22 @@ Run it with `cargo run --release --example winrate -- levels/*.txt`.
 
 ## Running it
 - Desktop: `cargo run -p starshinesigils` (or `./play.sh`). Test keys: **P** sprinkles one of each power piece, **W** wins the level, **L** loses it. Press **E** to toggle the editor: click cells to make holes, and use the buttons for size, moves, colors and goals. **save** writes `levels/NNNN.txt`; **play** tests the level. The bot win rate shows at the top.
-- Phone: `./build-apk.sh` builds the APK and runs `adb install`. The levels are packed into the APK as assets, loaded `0001.txt`, `0002.txt`, … until one is missing (so don't skip numbers).
+- Phone: `./build-android.sh` builds the debug APK and runs `adb install -r` (`--no-install` skips that). The levels are packed into the APK as assets, loaded `0001.txt`, `0002.txt`, … until one is missing (so don't skip numbers).
 
-## Android build (why `build-apk.sh` looks odd)
-`cargo-quad-apk` 0.1.4 expects a 2022 toolchain. Each item below is set up once on this machine:
-- user-level `rustup` in `~/.cargo/bin` (target `aarch64-linux-android`), alongside Arch's `rust` package
-- NDK r25c, with symlinks inside its `llvm/prebuilt/.../bin`: `aarch64-linux-android-ar` → `llvm-ar`, `-readelf` → `llvm-readelf`, `-ld` → `ld.lld`. `RUSTFLAGS -L` points at the NDK's `libunwind.a`.
-- Java 8 (Temurin, in `~/.local/share/jdk8`), because it reads `rt.jar` and runs `javac -source 1.7`
-- `~/Android/quad-sdk`: a symlink view of the SDK holding only build-tools 30.0.3 (the last with `dx`), because the packager always picks the newest build-tools. Builds against platform 30 (target SDK 30), since old `aapt` can't read newer platforms.
-- `Cargo.lock` is kept at format v3, because the packager bundles Cargo 0.62.
-- The crate name must equal the last part of `package_name` (`starshinesigils`), or the app crashes on launch with `UnsatisfiedLinkError`.
+## Android build
+`build-android.sh` does two steps: `cargo build --release --target aarch64-linux-android --lib` makes `libstarshinesigils.so`, then `android/gradlew assembleDebug` packs it with the levels (assets) into a debug APK. Gradle is a plain Android application project with no Kotlin yet (ADR 0001).
+- **Why a `lib.rs`:** miniquad's Java calls a `quad_main` symbol in the `.so`. `app/src/lib.rs` includes `main.rs` on Android only, and `main.rs` exports `quad_main` there. Desktop is unchanged: `main.rs` is still the binary.
+- **Java glue:** `android/src/main/java/quad_native/QuadNative.java` and `.../dev/pixie/starshinesigils/MainActivity.java` are copied from miniquad 0.4.11 (`java/` in the crate). Only the two placeholders (`TARGET_PACKAGE_NAME`, `LIBRARY_NAME`) were filled in. After a miniquad upgrade, re-copy them.
+- **One-time setup on this machine:** user-level `rustup` in `~/.cargo/bin` with target `aarch64-linux-android`; NDK r25c at `~/Android/Sdk/ndk/25.2.9519653` (only its clang linker is used); SDK platform 35 and build-tools 36.0.0 in `~/Android/Sdk`; JDK 21 (system). The Gradle wrapper (8.10.2, AGP 8.7.3) downloads Gradle itself.
+- **16 KB pages:** the script links with `max-page-size=16384`. Without it, Android 15+ phones show a "not 16 KB compatible" dialog on every launch.
+- **Signing:** debug key only. The first install of this build replaced the old cargo-quad-apk app, which had a different key (uninstalled first).
+- **Settings:** `minSdk 26`, `compileSdk`/`targetSdk 35`, arm64 only, package `dev.pixie.starshinesigils`.
 
-If this toolchain ever breaks for good, the alternative is `cargo-apk` or a Gradle wrapper around the `.so`.
+### The phone (for the bell, issue #16)
+Pixel 47051FDAS0049C runs Android 17 (SDK 37). Checked by installing a build that declared both permissions:
+- `USE_EXACT_ALARM` is **granted at install**, no prompt. It is meant for alarm and calendar apps, which a focus timer bell plausibly is. Play review may question it; sideloading doesn't.
+- `SCHEDULE_EXACT_ALARM` is **not** granted at install (apps targeting 33+). It needs the user to switch on "Alarms & reminders" in Settings, via an `ACTION_REQUEST_SCHEDULE_EXACT_ALARM` intent.
+- So declare `USE_EXACT_ALARM` and skip the permission screen.
 
 ## Planned: the meta (decided 2026-12-09, not built yet)
 Product rules: `PRODUCT.md` §5–6. Words: `GLOSSARY.md`.

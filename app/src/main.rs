@@ -781,6 +781,13 @@ async fn main() {
     }
 }
 
+// miniquad's Android glue calls this symbol once the Activity is up.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn quad_main() {
+    main();
+}
+
 /// Desktop testing: SIGILS_SHOT=file.png saves a screenshot SIGILS_SHOT_AT seconds in (default 2.5), then quits.
 fn shot() {
     let Ok(path) = std::env::var("SIGILS_SHOT") else { return };
