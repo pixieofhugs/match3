@@ -93,7 +93,7 @@ Product rules: `PRODUCT.md` §5–6. Words: `GLOSSARY.md`.
 - **Save:** one JSON file (`serde`, allowed in `meta`, never in `core`) with a version number at the top. It's written after every change by writing a temp file then renaming it.
 - **Content:** the plant table is a Rust constant in `meta` (`design/plants.md` is its source), so a typo is a compile error. The daily questions and Bumbleina's lines live in one plain text file in the assets. Levels stay as text files.
 - **Copy:** every line uses placeholders (`{name}`, `{they}`, `{them}`, `{their}`, `{title}`, plus verb agreement). One fill-in function in `meta` handles them, unit-tested on the three pronoun presets and a custom set.
-- **Desktop dev clock:** a dev key runs time 60× faster so timers, blooms and reunions can be tested in seconds. Desktop has no usage stats, so every minute pays.
+- **Desktop dev clock:** a dev key (F) speeds up the focus session's active time 60× by moving its start back, so timers, blooms and reunions can be tested in seconds. `Clock.now` stays real, so play stretches run at 1×. Desktop has no usage stats, so every minute pays.
 - **Android: a Gradle/Kotlin wrapper** replaces cargo-quad-apk (`docs/adr/0001-gradle-wrapper-for-android.md`). Kotlin owns the phone, Rust owns the game. Rust calls a few JNI functions, each with a desktop stand-in:
   - `files_dir()`: where the save goes (desktop: `~/.local/share/starshinesigils`)
   - `schedule_bell(at, brk)` / `cancel_bell(brk)`: an exact alarm, then a notification
