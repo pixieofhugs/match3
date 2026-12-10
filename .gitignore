@@ -1,4 +1,5 @@
 target/
 android/build/
+android/jniLibs/
 android/.gradle/
 android/local.properties

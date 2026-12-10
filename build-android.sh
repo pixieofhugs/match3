@@ -9,7 +9,7 @@ export ANDROID_HOME=$HOME/Android/Sdk
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$BIN/aarch64-linux-android26-clang
 export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"  # Android 15+ phones warn about 4 KB-aligned libs
 cargo build --release --target aarch64-linux-android -p starshinesigils --lib
-mkdir -p android/build/rust/arm64-v8a
-cp target/aarch64-linux-android/release/libstarshinesigils.so android/build/rust/arm64-v8a/
+mkdir -p android/jniLibs/arm64-v8a
+cp target/aarch64-linux-android/release/libstarshinesigils.so android/jniLibs/arm64-v8a/
 (cd android && ./gradlew -q assembleDebug)
 [ "$1" = "--no-install" ] || adb install -r android/build/outputs/apk/debug/starshinesigils-debug.apk
