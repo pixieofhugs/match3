@@ -17,10 +17,9 @@ fn local_offset(now: u64) -> i32 {
     0
 }
 
-/// Pays the session's one-time bonuses once it's past its focus; true when the save changed.
+/// Pays the session's one-time bonuses and its XP once it's past its focus; true when the save changed.
 pub fn settle(save: &mut Save, now: u64) -> bool {
-    let Save { bank, focus, rewards, .. } = save;
-    focus.as_mut().is_some_and(|s| rewards.settle(s, now, local_offset(now), bank))
+    save.settle(now, local_offset(now))
 }
 
 pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {

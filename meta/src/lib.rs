@@ -9,6 +9,7 @@ pub mod focus;
 pub mod garden;
 pub mod sim;
 pub mod wander;
+pub mod xp;
 
 /// Bump when the save layout changes in a way old files can't be read as.
 pub const SAVE_VERSION: u32 = 1;
@@ -64,6 +65,9 @@ pub struct Save {
     /// The block-list of distraction apps (#17). Files from before it start with the seed.
     #[serde(default = "wander::seed")]
     pub apps: Vec<wander::App>,
+    /// XP and kingdom progress (#12). Old files start at level 1 with no wins.
+    #[serde(default)]
+    pub progress: xp::Progress,
 }
 
 fn paid() -> bool {
@@ -76,7 +80,7 @@ fn switches() -> [bool; 3] {
 
 impl Save {
     pub fn new() -> Save {
-        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default() }
+        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default() }
     }
     /// Saves Create's choices and pays the starter gift if it never has been. True when it paid.
     pub fn meet(&mut self, me: copy::Bumbleina) -> bool {
@@ -98,6 +102,18 @@ impl Save {
             self.rewards.reveal(s, &mut self.bank);
         }
         self.focus = Some(focus::Session::start(now, p));
+    }
+    /// Call every frame: pays the session's one-time bonuses once it's past its focus (`bonus::Rewards::settle`),
+    /// and its focused minutes as XP. `local_offset` is the local UTC offset in seconds. True when the save changed.
+    pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
+        let Save { bank, focus, rewards, .. } = self;
+        let Some(s) = focus.as_mut() else { return false };
+        if !rewards.settle(s, now, local_offset, bank) {
+            return false;
+        }
+        let minutes = s.paid_min;
+        xp::grant_xp(self, minutes * xp::XP_PER_MINUTE);
+        true
     }
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).expect("plain data serialises")

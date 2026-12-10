@@ -67,6 +67,10 @@ pub struct Day {
     pub bank_end: u32,
     pub levels: u32,
     pub wins: u32,
+    /// XP and player level at the end of the day, and what the day's level-ups unlocked.
+    pub xp: u32,
+    pub level: u32,
+    pub unlocked: Vec<crate::xp::Unlock>,
 }
 
 pub struct Report {
@@ -83,7 +87,8 @@ pub fn run(sc: &Scenario) -> Report {
     for d in 0..sc.days {
         let day0 = T0 + d as u64 * DAY;
         let away = sc.away.contains(&d);
-        let mut day = Day { day: d, away, bank_start: save.bank.moves, earned: Earned::default(), spent: 0, bank_end: 0, levels: 0, wins: 0 };
+        let mut day = Day { day: d, away, bank_start: save.bank.moves, earned: Earned::default(), spent: 0, bank_end: 0, levels: 0, wins: 0, xp: 0, level: 0, unlocked: vec![] };
+        let before = save.progress.level();
         if !away {
             save.rewards.touch(day0 + 9 * 3600);
             if d == 0 {
@@ -97,7 +102,9 @@ pub fn run(sc: &Scenario) -> Report {
                 let end = start + step;
                 let mut s = save.focus.take().unwrap();
                 day.earned.per_minute += s.recalc(end, &mut save.bank, &[]);
-                save.rewards.settle(&mut s, end, 0, &mut save.bank);
+                save.focus = Some(s);
+                save.settle(end, 0); // bonuses and XP
+                let mut s = save.focus.take().unwrap();
                 if let Some(r) = save.rewards.reveal(&mut s, &mut save.bank) {
                     day.earned.roll += r;
                 }
@@ -124,10 +131,13 @@ pub fn run(sc: &Scenario) -> Report {
                     save.bank.credit(back);
                     day.earned.refunds += back;
                     day.wins += 1;
+                    save.progress.wins += 1;
                 }
             }
         }
         day.bank_end = save.bank.moves;
+        (day.xp, day.level) = (save.progress.xp, save.progress.level());
+        day.unlocked = crate::xp::unlocked(day.level)[crate::xp::unlocked(before).len()..].to_vec();
         totals.add(&day.earned);
         spent_all += day.spent;
         days.push(day);
@@ -159,6 +169,16 @@ mod tests {
             assert_eq!(r.days.iter().filter(|d| d.earned.first_day > 0).count(), 23, "one per played day");
             assert_eq!(r.totals.total() - r.spent, r.days.last().unwrap().bank_end);
         }
+    }
+
+    #[test]
+    fn xp_comes_from_focused_minutes_and_unlocks_in_order() {
+        let r = run(&Scenario::default());
+        let last = r.days.last().unwrap();
+        assert_eq!(last.xp, r.totals.per_minute, "1 XP per paid minute");
+        let got: Vec<_> = r.days.iter().flat_map(|d| d.unlocked.clone()).collect();
+        assert_eq!(got, crate::xp::unlocked(last.level));
+        assert!(last.level >= 5, "a month of 3 pomodoros a day reaches level 5, got {}", last.level);
     }
 
     #[test]

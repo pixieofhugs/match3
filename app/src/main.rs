@@ -833,12 +833,16 @@ fn gem_run(jw: &Jewels, at: Vec2, head: &str, items: &[(u8, String)], face: usiz
 fn goal_items(pl: &Play) -> Vec<(u8, String)> {
     pl.game.goals.iter().zip(&pl.totals).map(|(&(c, left), &total)| (c, format!("{}/{}", total as u32 - left.min(total as u32), total as u32))).collect()
 }
-/// The kingdom chain: a silver line strung with ten beads. Kingdom progress isn't built, so they sit unlit.
-fn chain(x0: f32, x1: f32, y: f32, m: f32) {
+/// The kingdom chain: a silver line strung with ten beads, one lit (in gem order) per tenth of the levels won.
+fn chain(x0: f32, x1: f32, y: f32, m: f32, (wins, total): (u32, usize)) {
     draw_line(x0, y, x1, y, 1.5 * m, fade(SV, 0.6));
+    let lit = (wins as usize * 10 / total.max(1)).min(10);
     for i in 0..10 {
         let x = x0 + 6.0 * m + (x1 - x0 - 12.0 * m) * i as f32 / 9.0;
-        draw_circle(x, y, 6.0 * m, hex(0x1e1448));
+        if i < lit {
+            draw_circle(x, y, 9.0 * m, fade(GEMS[i % 6], 0.35));
+        }
+        draw_circle(x, y, 6.0 * m, if i < lit { GEMS[i % 6] } else { hex(0x1e1448) });
         draw_circle_lines(x, y, 6.0 * m, 1.0 * m, SV);
     }
 }
@@ -881,10 +885,11 @@ fn cup(k: &Mock, x: f32, a: f32, label: &str) {
     text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 510.0).y, 12.0 * m, fade(LBL, a));
 }
 
-/// "Main" from the UI spec: the hub and start screen. Real state: the level, the move bank, seeds and pots.
-/// Parts whose features aren't built (kingdom, wish, daily question, energy) are drawn
-/// empty or "soon". The wish, the question charm and the wardrobe do nothing when tapped yet.
-fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+/// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
+/// progress (`kingdom` is levels won and levels there are), pots and the level to play. Parts whose features aren't
+/// built (wish, daily question, energy) are drawn empty or "soon". The wish, the question charm and the wardrobe do nothing when tapped yet.
+#[allow(clippy::too_many_arguments)]
+fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -896,7 +901,7 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
     draw_circle(lk.x, lk.y, 21.0 * m, hex(0xa99fd6));
     draw_circle(lk.x - 3.0 * m, lk.y - 3.0 * m, 17.0 * m, hex(0xe6e1f8));
     draw_circle_lines(lk.x, lk.y, 21.0 * m, 1.5 * m, WHITE);
-    text_in(DECO, &level.to_string(), lk.x, lk.y + 7.0 * m, 18.0 * m, hex(0x2a1a5a));
+    text_in(DECO, &player.to_string(), lk.x, lk.y + 7.0 * m, 18.0 * m, hex(0x2a1a5a));
     let mut x = k.p(80.0, 0.0).x;
     for (gem, n) in [(2u8, bank.to_string()), (3, garden.seeds.len().to_string())] {
         jw.draw(gem, vec2(x + 11.0 * m, lk.y), 10.0 * m, now, 4100 + gem as u32, Pose::default());
@@ -928,8 +933,8 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
     // kingdom progress
     let ky = k.p(0.0, 96.0).y;
     text_a(BODY, "kingdom", k.p(18.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 0.0);
-    chain(k.p(78.0, 0.0).x, k.p(334.0, 0.0).x, ky, m);
-    text_a(BODY, "soon", k.p(372.0, 0.0).x, ky + 4.5 * m, 13.0 * m, fade(LBL, 0.6), 1.0);
+    chain(k.p(78.0, 0.0).x, k.p(326.0, 0.0).x, ky, m, kingdom);
+    text_a(BODY, &format!("{}/{}", kingdom.0, kingdom.1), k.p(376.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 1.0);
 
     // Bumbleina in her moon mirror
     let mirror = k.r(80.0, 140.0, 230.0, 290.0);
@@ -953,7 +958,12 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
     for i in 0..4 {
         let x = 50.0 + i as f32 * 96.67;
         match garden.pots.get(i) {
-            None => cup(&k, x, 0.3, "locked"),
+            None => {
+                cup(&k, x, 0.3, "locked");
+                if let Some(lv) = coven_meta::xp::level_of(coven_meta::xp::Unlock::Pot) {
+                    text_in(BODY, &format!("lv {lv}"), k.p(x, 0.0).x, k.p(0.0, 450.0).y, 12.0 * m, fade(LBL, 0.45));
+                }
+            }
             Some(None) => {
                 cup(&k, x, 0.55, "empty");
                 if tapped(k.r(x - 36.0, 446.0, 72.0, 72.0)) {
@@ -1144,8 +1154,8 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels) -> Option<Event> {
 }
 
 /// "Win" from the UI spec: turning rays, the compact with the wishing star, the rewards card and Bumbleina's cameo.
-/// Seeds, mana and kingdom progress aren't built, so their rows say "soon".
-fn draw_win(pl: &Play, level: usize, paid: (Option<coven_meta::garden::Species>, [u32; 6]), jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+/// `kingdom` is levels won and levels there are.
+fn draw_win(pl: &Play, level: usize, kingdom: (u32, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now, t) = (k.m, get_time() as f32, pl.end_t);
     let (w, h) = (screen_width(), screen_height());
@@ -1194,8 +1204,8 @@ fn draw_win(pl: &Play, level: usize, paid: (Option<coven_meta::garden::Species>,
     text_a(BODY, "unused moves back to your bank", left, y(410.0), 15.0 * m, SV, 0.0);
     text_a(BODY, &format!("+{}", pl.game.moves_left), right, y(410.0), 15.0 * m, hex(0xfff6c8), 1.0);
     text_a(BODY, "Cloud Kingdom reclaimed", left, y(440.0), 13.0 * m, LBL, 0.0);
-    text_a(BODY, "soon", right, y(440.0), 13.0 * m, fade(LBL, 0.6), 1.0);
-    chain(left, right, y(458.0), m);
+    text_a(BODY, &format!("{} / {}", kingdom.0, kingdom.1), right, y(440.0), 13.0 * m, LBL, 1.0);
+    chain(left, right, y(458.0), m, kingdom);
     let (next, plant, garden) = (k.r(40.0, 476.0, 310.0, 54.0), k.r(40.0, 544.0, 310.0, 48.0), k.r(40.0, 606.0, 310.0, 48.0));
     pill_button(next, "Next level", true, m, now);
     pill_button(plant, "Plant your seed", false, m, now);
@@ -1819,11 +1829,17 @@ async fn main() {
     // the pot sheet's (seed card, mana colour), and what the last level paid into the garden
     let mut pot_pick = (0, coven_meta::garden::GREEN);
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
+    // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the levels won
+    let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok());
+    if let Some(n) = env("SIGILS_XP") {
+        coven_meta::xp::grant_xp(&mut save, n);
+    }
+    save.progress.wins = env("SIGILS_WINS").unwrap_or(save.progress.wins);
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
     if let Some(n) = std::env::var("SIGILS_GARDEN").ok().and_then(|v| v.parse::<u64>().ok()) {
-        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r));
-        save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0);
-        save.garden.pour(None, coven_meta::garden::PURPLE, 0);
+        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level()));
+        save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
+        save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }
     // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 4;
@@ -1950,7 +1966,7 @@ async fn main() {
                 }
             }
             Screen::Main => {
-                let ev = draw_main(idx + 1, save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress.level(), (save.progress.wins, levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], &jw, &bee);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
@@ -2017,7 +2033,8 @@ async fn main() {
                     if pl.game.won() && pl.queue.is_empty() && !pl.credited {
                         pl.credited = true;
                         save.bank.credit(pl.game.moves_left); // the level's leftover moves come back as a bonus
-                        let (s, mana) = save.garden.win(pl.game.cleared, seed);
+                        let (s, mana) = save.garden.win(pl.game.cleared, seed, save.progress.level());
+                        save.progress.wins += 1; // pushes the invaders back a step
                         paid = (Some(s), mana);
                         store.write(&save);
                     }
@@ -2050,7 +2067,7 @@ async fn main() {
                 evs.extend(match mode {
                     Screen::LevelStart => draw_level_start(&pl, idx + 1, levels[idx].hard, save.bank.moves, &jw),
                     Screen::Pause => draw_pause(&pl, idx + 1, &mut save.sounds, &jw),
-                    Screen::Win => draw_win(&pl, idx + 1, paid, &jw, &bee),
+                    Screen::Win => draw_win(&pl, idx + 1, (save.progress.wins, levels.len()), paid, &jw, &bee),
                     Screen::OutOfMoves => draw_lose(&pl, paid.1, &jw),
                     Screen::BankEmpty => draw_bank_empty(u, &jw, &bee),
                     _ => None,
