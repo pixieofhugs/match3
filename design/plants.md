@@ -6,7 +6,7 @@
 - Plants grow from **green mana** and keep their natural colours: no tinting (Molly, 2026-12-09). The other mana colours do other jobs (purple: magic crystals).
 - Each species comes in normal or shimmer, so 30 × 2 = **60 collectibles**. Shimmer is drawn in code (sparkle overlay) on the same art.
 - Every category has the same rarity split: 2 common, 2 dewy, 1 starlit, 1 moonkissed.
-- **v1 ships fruits and veggies** (12 plants). The other categories unlock with XP as their art lands.
+- **v1 ships fruits, veggies and mushrooms** (18 plants; mushrooms count as plants). The other categories unlock with XP as their art lands.
 
 | Category | Job | Common | Dewy | Starlit | Moonkissed |
 |---|---|---|---|---|---|
@@ -43,4 +43,4 @@ Animagine can't draw real enoki or morel, so those slots use the pals Molly pick
 Art: `app/art/mushrooms/<name>-{sprout,bud,bloom}.png`, loaded by `Plants::mushrooms()` (desktop preview: press **K** three times).
 Made like the plants, guided by figures cut from her concept picks; raw sheets on the desktop: `m4-button-enoki-d65_00004` (button), `_00003` (enoki),
 `m4-chanterelle-morel-d55_00004`, `m4-toadstool-glowcap-d65_00002` (toadstool), `m5-glowcap-d72_00001` (glowcap).
-Mushrooms are not in v1; no game rules use them yet.
+Mushrooms count as plants in v1 (the default recorded on #9): they drop seeds like any other unlocked category.

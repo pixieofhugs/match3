@@ -689,8 +689,10 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
             sfx::play(&format!("praise-{word}")); // first frame the word shows
         }
         let (top, bottom) = (board.bottom() + 4.0 * u, tray.y - 26.0 * u);
-        let size = (42.0 * u).min((bottom - top) * 0.75);
-        let at = vec2(screen_width() / 2.0, (top + bottom) / 2.0);
+        // a board wider than 9:16 fills the height and leaves no gap, so the word sits on the satchel's label line
+        let roomy = (bottom - top) * 0.75 >= 28.0 * u;
+        let size = if roomy { (42.0 * u).min((bottom - top) * 0.75) } else { 28.0 * u };
+        let at = vec2(screen_width() / 2.0, if roomy { (top + bottom) / 2.0 } else { tray.y - 8.0 * u });
         jw.glow(at, size, fade(ROSE, 0.5 * *life));
         text_in(SCRIPT, &format!("{word}!"), at.x, at.y + size * 0.3, size, fade(BLUSH, *life));
         *life -= get_frame_time() * 0.8;
@@ -955,8 +957,8 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
     }
 
     if paused {
-        // the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
-        let note = k.r(46.0, 436.0, 298.0, 19.0);
+        // below the pot labels, so buds cannot cover it; the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
+        let note = k.r(46.0, 516.0, 298.0, 19.0);
         rrect_fill(note, 9.5 * m, |_| hex(0x1e1448)); // the secondary pill: dark fill, silver stroke
         outline(&rrect_points(note, 9.5 * m), 1.5 * m, SV);
         let (a, b, gap, size) = ("saving is paused", "your progress won't keep", 22.0 * m, 11.0 * m);
@@ -1186,7 +1188,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels) -> Option<Event> {
 }
 
 /// "Win" from the UI spec: turning rays, the compact with the wishing star, the rewards card and Bumbleina's cameo.
-/// Seeds, mana and kingdom progress aren't built, so their rows say "soon".
+/// Kingdom progress isn't built, so its row says "soon".
 fn draw_win(pl: &Play, level: usize, paid: (Option<coven_meta::garden::Species>, [u32; 6]), jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now, t) = (k.m, get_time() as f32, pl.end_t);
@@ -1823,6 +1825,10 @@ async fn main() {
     clock.tick(&mut save, false, true);
     screens::focus_done::settle(&mut save, clock.now);
     store.write(&save); // pay what the clock says since the last run (touch always changes the save)
+    if let Some(m) = std::env::var("SIGILS_PLAYED").ok().and_then(|s| s.parse::<u64>().ok()) {
+        (0..=m * 12).for_each(|i| _ = save.today.tick(clock.now + i * 5, screens::focus_done::local_offset(clock.now), true)); // desktop testing: start m minutes into a play stretch
+    }
+    let mut nudge = false; // the stop nudge (#107) is up over Win or OutOfMoves
     let mut access = screens::focus_setup::Access::new();
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
     let mut labels = std::collections::HashMap::new(); // their names, read with them
@@ -1908,8 +1914,8 @@ async fn main() {
     let mut playing = None;
     sfx::load().await;
     let over_board = |s: Screen| matches!(s, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
-    // screen transitions (#90): seconds since `mode` came in, or since its exit began while `going` holds the route it waits on
-    let (mut since, mut going) = (0.0, None::<(Screen, Vec<Effect>)>);
+    // screen transitions (#90)
+    let mut flow = screen::Flow::new();
     loop {
         let u = screen_width().min(screen_height() * 0.5625) / 540.0;
         clear_background(NIGHT);
@@ -1929,7 +1935,8 @@ async fn main() {
                 evs.push(ev);
             }
         }
-        if clock.tick(&mut save, desktop, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) {
+        let played = save.today.tick(clock.now, screens::focus_done::local_offset(clock.now), mode == Screen::Play);
+        if clock.tick(&mut save, desktop, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) | played {
             store.write(&save);
         }
         clock.ran_out &= !matches!(mode, Screen::FocusDone | Screen::BreakOver); // kept until the totals or the break-over card show, so a tap-blocked transition can't drop it
@@ -1965,8 +1972,8 @@ async fn main() {
             next_frame().await;
             continue;
         }
-        let shown = screen::shown(mode.motion(), since, going.is_some());
-        SHOWN.set((shown, screen::busy(mode, since, going.is_some())));
+        let shown = flow.shown(mode);
+        SHOWN.set((shown, flow.busy(mode)));
         if !over_board(mode) {
             pose(shown);
         }
@@ -2007,6 +2014,7 @@ async fn main() {
             }
             Screen::Main => {
                 let ev = draw_main(idx + 1, save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], &jw, &bee);
+                screens::stop_nudge::main_line(&save.today);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
@@ -2109,7 +2117,15 @@ async fn main() {
                     pl.end_t += get_frame_time();
                 }
                 pose(shown);
+                if nudge {
+                    match screens::stop_nudge::draw(&jw, &bee) {
+                        Some(true) => evs.push(Event::Garden),
+                        Some(false) => nudge = false,
+                        None => {}
+                    }
+                }
                 evs.extend(match mode {
+                    _ if nudge => None,
                     Screen::LevelStart => draw_level_start(&pl, idx + 1, levels[idx].hard, save.bank.moves, &jw),
                     Screen::Pause => draw_pause(&pl, idx + 1, &mut save.sounds, &jw),
                     Screen::Win => draw_win(&pl, idx + 1, paid, &jw, &bee),
@@ -2123,25 +2139,12 @@ async fn main() {
             store.write(&save);
         }
         unpose(shown);
-        since += get_frame_time();
-        if SHOWN.get().1 {
-            evs.clear();
-        }
-        // the first route starts the exit; the move lands once the exit has played
-        for ev in evs {
+        let (locked, roll_due) = (clock.play_locked(&save), save.roll_due());
+        let route = |ev| {
             event_sound(&ev);
-            let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save), save.roll_due());
-            let to = screen::card(to, card);
-            if to != mode || !effects.is_empty() {
-                (going, since) = (Some((to, effects)), 0.0);
-                break;
-            }
-        }
-        if going.is_none() && !SHOWN.get().1 && screen::card(mode, card) != mode {
-            (going, since) = (Some((screen::card(mode, card), vec![])), 0.0);
-        }
-        if let Some((to, effects)) = going.take_if(|_| since >= mode.motion().exit()) {
-            since = 0.0;
+            screen::route(mode, ev, desktop, locked, roll_due)
+        };
+        if let Some((to, effects)) = flow.step(mode, get_frame_time(), evs, card, route) {
             for e in effects {
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();
@@ -2170,6 +2173,11 @@ async fn main() {
             }
             if to == Screen::Play && mode != Screen::Play {
                 pl.wait_lift = true;
+            }
+            nudge = screens::stop_nudge::shows(to, card, save.today.nudge_due()); // the one call site
+            if nudge {
+                save.today.mark_nudged();
+                store.write(&save);
             }
             mode = to;
         }

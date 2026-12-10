@@ -70,9 +70,6 @@ impl Rng {
 /// place `created` power pieces, slide `falls` (from, to), drop in `spawned`.
 /// `clouds` and `frost` are the blocker hits: (cell, layers left), 0 = gone.
 /// `after` is the board once the wave settles.
-/// Power pieces going off, and where.
-type Fired = Vec<(usize, Power)>;
-
 #[derive(Debug, Default)]
 pub struct Step {
     pub cleared: Vec<usize>,
@@ -84,6 +81,9 @@ pub struct Step {
     pub clouds: Vec<(usize, u8)>,
     pub frost: Vec<(usize, u8)>,
 }
+
+/// Power pieces going off, and where.
+type Fired = Vec<(usize, Power)>;
 
 #[derive(Clone)]
 pub struct Game {

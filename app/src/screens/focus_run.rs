@@ -68,7 +68,8 @@ impl Clock {
                 0 => vec![],
                 _ => wander::blocked(&crate::platform::foreground_log(from, to), &save.apps, from, to),
             };
-            s.recalc(self.now, &mut save.bank, &blocked);
+            let due = s.recalc(self.now, &mut save.bank, &blocked);
+            save.today.focused(self.now, super::focus_done::local_offset(self.now), due);
             let phase = s.phase(self.now);
             self.ran_out |= self.phase == Some(Phase::Focusing) && phase != Phase::Focusing && s.ended.is_none();
             self.phase = Some(phase);

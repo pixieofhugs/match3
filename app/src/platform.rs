@@ -112,6 +112,10 @@ mod android {
         unsafe {
             let env = attach_jni_env();
             call_void_method!(env, ACTIVITY, "vibrate", "(JI)V", ms, strength);
+            // a pending Java exception would abort the process on the next JNI call; a missed buzz is fine
+            if ((**env).ExceptionCheck.unwrap())(env) != 0 {
+                ((**env).ExceptionClear.unwrap())(env);
+            }
         }
     }
 
