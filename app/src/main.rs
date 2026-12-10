@@ -1,3 +1,4 @@
+mod bumbleina;
 mod jewel;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
@@ -522,7 +523,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, u: f32, jw: &Jewels, b: &Board) {
 
 /// The level-end screen. Won: a burst of rainbow light, the wishing star in a pearl medallion,
 /// a silver card that pops in with a bounce, and stardust falling. Lost: the same card, quieter.
-fn draw_end(t: f32, won: bool, u: f32, jw: &Jewels) {
+fn draw_end(t: f32, won: bool, u: f32, jw: &Jewels, bee: &bumbleina::Rig) {
     let (w, h) = (screen_width(), screen_height());
     let now = get_time() as f32;
     let fade = (t / 0.35).min(1.0);
@@ -557,6 +558,9 @@ fn draw_end(t: f32, won: bool, u: f32, jw: &Jewels) {
         // a sleepy moon: same crescent sigil as the rose piece, dimmed
         jw.draw(0, c, 40.0 * u, now, 3, Pose { scale: pop, alpha: 0.85, ..Default::default() });
     }
+    // Bumbleina rises in beside the card and chatters for a moment
+    let rise = keys(((t - 0.25) / 0.5).clamp(0.0, 1.0), &[(0.0, 1.0), (0.6, 0.12), (1.0, 0.0)]);
+    bee.draw(vec2(w / 2.0 + 120.0 * u, h + 70.0 * u + rise * 420.0 * u), 470.0 * u, now, (0.5..1.7).contains(&t));
     let (title, hint) = if won { ("all done!", "tap for the next level") } else { ("out of moves", "tap to try again") };
     let ta = ((t - 0.3) / 0.3).clamp(0.0, 1.0);
     jw.glow(vec2(c.x, card.y + 72.0 * u), 150.0 * u, Color::new(1.0, 0.5, 0.8, 0.3 * ta));
@@ -696,6 +700,9 @@ async fn main() {
         _ => {}
     }
     let jw = Jewels::new();
+    let mut bee = bumbleina::Rig::new();
+    let mut show_bee = std::env::var("SIGILS_BEE").is_ok();
+    bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(0); // desktop testing: open on the rig preview
     let font = load_ttf_font_from_bytes(include_bytes!("../fonts/Fredoka.ttf")).expect("bundled font");
     FONT.with(|f| *f.borrow_mut() = Some(font));
     loop {
@@ -709,6 +716,21 @@ async fn main() {
             if mode == Mode::Play {
                 pl = Play::new(&levels[idx], seed);
             }
+        }
+        if cfg!(not(target_os = "android")) && is_key_pressed(KeyCode::B) {
+            show_bee = !show_bee;
+        }
+        if show_bee {
+            // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit
+            let t = get_time() as f32;
+            if is_key_pressed(KeyCode::O) {
+                bee.outfit += 1;
+            }
+            bee.draw(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T));
+            text_s("B: back   hold T: talk   O: outfit", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+            shot();
+            next_frame().await;
+            continue;
         }
         if mode == Mode::Edit {
             if editor(&mut levels, &mut idx, &mut rate, u) {
@@ -744,7 +766,7 @@ async fn main() {
         jewel::draw_dust(&pl.dust, u);
         if pl.queue.is_empty() && pl.dust.is_empty() && pl.game.over() {
             pl.end_t += get_frame_time();
-            draw_end(pl.end_t, pl.game.won(), u, &jw);
+            draw_end(pl.end_t, pl.game.won(), u, &jw, &bee);
             // ignore taps for a moment so the last swipe can't skip the celebration
             if pl.end_t > 0.7 && is_mouse_button_pressed(MouseButton::Left) {
                 if pl.game.won() {
@@ -754,6 +776,18 @@ async fn main() {
                 pl = Play::new(&levels[idx], seed);
             }
         }
+        shot();
         next_frame().await;
+    }
+}
+
+/// Desktop testing: SIGILS_SHOT=file.png saves a screenshot SIGILS_SHOT_AT seconds in (default 2.5), then quits.
+fn shot() {
+    let Ok(path) = std::env::var("SIGILS_SHOT") else { return };
+    let at = std::env::var("SIGILS_SHOT_AT").ok().and_then(|s| s.parse().ok()).unwrap_or(2.5);
+    if get_time() > at {
+        unsafe { get_internal_gl() }.flush(); // draws are batched; without this the read sees a stale buffer
+        get_screen_data().export_png(&path);
+        std::process::exit(0); // returning from main segfaults in macroquad's teardown
     }
 }
