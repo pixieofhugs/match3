@@ -71,7 +71,7 @@ fn text_turned(face: usize, s: &str, pivot: Vec2, local: Vec2, size: f32, col: C
     });
 }
 
-/// A `.sv` frame turned `deg` about its centre (speech bubbles and the wish card).
+/// An `.sv` panel turned `deg` about its centre (speech bubbles and the wish card).
 fn sv_turned(r: Rect, rad: f32, m: f32, deg: f32) {
     let (c, rot) = (r.center(), Vec2::from_angle(deg.to_radians()));
     let turn = |pts: Vec<Vec2>| -> Vec<Vec2> { pts.into_iter().map(|p| c + rot.rotate(p - c)).collect() };
@@ -80,11 +80,8 @@ fn sv_turned(r: Rect, rad: f32, m: f32, deg: f32) {
             draw_triangle(c, pts[i], pts[(i + 1) % pts.len()], col);
         }
     };
-    outline(&turn(rrect_points(grow(r, 3.75 * m), rad + 3.75 * m)), 1.5 * m, fade(SV, 0.55));
-    fill(&turn(rrect_points(grow(r, 3.0 * m), rad + 3.0 * m)), FRAME);
     fill(&turn(rrect_points(r, rad)), Color::new(0.118, 0.078, 0.282, 1.0));
-    outline(&turn(rrect_points(r, rad)), 2.0 * m, SV);
-    dotted(&turn(rrect_points(grow(r, -4.0 * m), (rad - 4.0 * m).max(0.0))), 4.0 * m, 0.75 * m, fade(SV, 0.55));
+    star_edge(r, rad, m, true, deg);
 }
 
 /// The wish card and Bumbleina's speech bubbles: a turned frame holding left-aligned lines.

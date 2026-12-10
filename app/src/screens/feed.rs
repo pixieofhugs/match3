@@ -62,9 +62,7 @@ pub fn draw(pick: &mut (usize, Option<Said>), save: &mut Save, store: &Store, me
     text_a(BODY, "energy", x(20.0), y(421.0), 13.0 * m, LBL, 0.0);
     text_a(BODY, &format!("{energy} / {FULL} \u{b7} a surprise gift when full"), x(370.0), y(421.0), 13.0 * m, LBL, 1.0);
     let (py, heart) = (y(441.0), x(31.0));
-    draw_circle(heart - 4.5 * m, py - 2.0 * m, 5.5 * m, ROSE);
-    draw_circle(heart + 4.5 * m, py - 2.0 * m, 5.5 * m, ROSE);
-    draw_triangle(vec2(heart - 9.8 * m, py), vec2(heart + 9.8 * m, py), vec2(heart, py + 9.0 * m), ROSE);
+    icons::sigil_icon(jw, Icon::Energy, vec2(heart, py), 28.0 * m);
     draw_line(x(52.0), py, x(370.0), py, 1.5 * m, fade(SV, 0.5));
     for i in 0..FULL {
         let px = x(60.0 + i as f32 * 33.3);

@@ -31,10 +31,15 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
 
     let top = 440.0 + 24.0 * lines.len() as f32;
     let paid = if save.rewards.return_due { r::GIFT_WAITS } else { r::GIFT_PAID };
-    for (i, (gem, big, label, small)) in [(2u8, format!("+{GIFT}"), r::GIFT_LABEL, paid), (0, "1".into(), "trinket", trinket)].into_iter().enumerate() {
+    for (i, (big, label, small)) in [(format!("+{GIFT}"), r::GIFT_LABEL, paid), ("1".into(), "trinket", trinket)].into_iter().enumerate() {
         let rc = k.r(18.0 + 183.0 * i as f32, top, 171.0, 124.0);
         sv(rc, 16.0 * m, m);
-        jw.draw(gem, vec2(rc.center().x, y(top + 28.0)), 11.0 * m, now, 5410 + i as u32, Pose::default());
+        let at = vec2(rc.center().x, y(top + 28.0));
+        if i == 0 {
+            icons::sigil_icon(jw, Icon::Gift, at, 32.0 * m);
+        } else {
+            jw.draw(0, at, 11.0 * m, now, 5411, Pose::default());
+        }
         text_in(DECO, &big, rc.center().x, y(top + 65.0), 18.0 * m, CREAM);
         text_in(BODY, label, rc.center().x, y(top + 90.0), 13.0 * m, LBL);
         text_in(BODY, small, rc.center().x, y(top + 108.0), 11.0 * m, fade(LBL, 0.7));

@@ -1,6 +1,7 @@
 mod blockers;
 mod bumbleina;
 mod effects;
+mod icons;
 mod jewel;
 mod log;
 mod platform;
@@ -11,6 +12,7 @@ mod sfx;
 mod store;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL};
+use icons::Icon;
 use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
 use macroquad::audio;
 use macroquad::prelude::*;
@@ -276,8 +278,8 @@ fn unpose(s: screen::Shown) {
 const BODY: usize = 0;
 const DECO: usize = 1;
 const SCRIPT: usize = 2;
-/// Fredoka SemiBold, for button and row labels; the variable Fredoka.ttf draws at its default, Light.
-const BOLD: usize = 3;
+/// Body text is Fredoka SemiBold throughout; BOLD stays as a name for button and row labels.
+const BOLD: usize = BODY;
 fn text_w(face: usize, s: &str, size: f32) -> f32 {
     FONTS.with(|f| measure_text(s, f.borrow().get(face), size as u16, 1.0).width)
 }
@@ -768,8 +770,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
 
     // pause: the spec's round icon button; the level moves to the line under the panel
     let pz = vec2(panel.x + 52.0 * u, panel.center().y);
-    icon_btn(pz, 34.0 * u, m);
-    glyph(Glyph::Pause, pz, 26.0 * u, SV);
+    icons::sigil_icon(jw, Icon::Pause, pz, 76.0 * u);
     let pause = tapped(round_hit(pz, 40.0 * u));
     // the level/bank line gets its own row under the panel (#154)
     let base = row.center().y + 7.0 * u;
@@ -792,7 +793,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     let right = row.right();
     let tw = text_w(BODY, &label, 20.0 * u);
     text_in(BODY, &label, right - tw / 2.0, base, 20.0 * u, hex(0xc9c0ee));
-    jw.draw(2, vec2(right - tw - 14.0 * u, row.center().y), 11.0 * u, now, 4000, Pose::default());
+    icons::sigil_icon(jw, Icon::Moves, vec2(right - tw - 16.0 * u, row.center().y), 30.0 * u);
 
     // blocker goals counted on the level/bank row: star seeds brought down (collected seeds fly
     // here), ribbons untied, jars burst, stones broken, towers toppled, and brambles left (they
@@ -997,13 +998,60 @@ fn dotted(pts: &[Vec2], gap: f32, r: f32, col: Color) {
         t -= len;
     }
 }
-/// The spec's `.sv` silver frame: a dark ring with a faint silver ring outside it, a 2px silver stroke, a dotted line 3px in.
+/// The spec's `.sv` panel: the dark fill inside the board's star border.
 fn sv(r: Rect, rad: f32, m: f32) {
-    outline(&rrect_points(grow(r, 3.75 * m), rad + 3.75 * m), 1.5 * m, fade(SV, 0.55));
-    rrect_fill(grow(r, 3.0 * m), rad + 3.0 * m, |_| FRAME);
     rrect_fill(r, rad, |_| Color::new(0.118, 0.078, 0.282, 0.95));
-    outline(&rrect_points(r, rad), 2.0 * m, SV);
-    dotted(&rrect_points(grow(r, -4.0 * m), (rad - 4.0 * m).max(0.0)), 4.0 * m, 0.75 * m, fade(SV, 0.55));
+    star_edge(r, rad, m, true, 0.0);
+}
+/// An `.sv` with no corner sparkles, for the lower groups on a screen of stacked groups.
+fn sv_calm(r: Rect, rad: f32, m: f32) {
+    rrect_fill(r, rad, |_| Color::new(0.118, 0.078, 0.282, 0.95));
+    star_edge(r, rad, m, false, 0.0);
+}
+/// The board's star border (`Jewels::frame`) along a rounded rect turned `deg` about its centre:
+/// a lavender line with a halo, twinkling star dots every 40px and, if `corners`, a sparkle in each corner.
+fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
+    let (c, rot) = (r.center(), Vec2::from_angle(deg.to_radians()));
+    let turn = |p: Vec2| c + rot.rotate(p - c);
+    let pts: Vec<Vec2> = rrect_points(r, rad).into_iter().map(turn).collect();
+    let (t, seed) = (get_time() as f32, (r.x * 7.0 + r.y) as u32);
+    let short = r.w.min(r.h) / m;
+    let s = (short / 160.0).clamp(0.4, 1.0); // sparkles shrink with the panel
+    let g = 0.5 + 0.5 * s;
+    outline(&pts, 8.0 * m, fade(LAVENDER, 0.16));
+    outline(&pts, 2.4 * m, LAVENDER);
+    outline(&pts, 1.0 * m, fade(WHITE, 0.75));
+    let seg = |i: usize| pts[i].distance(pts[(i + 1) % pts.len()]);
+    let len: f32 = (0..pts.len()).map(seg).sum();
+    let n = (len / (40.0 * m)).round().max(4.0) as usize;
+    let (mut i, mut acc) = (0usize, 0.0f32);
+    for k in 0..n {
+        let want = k as f32 * len / n as f32;
+        while acc + seg(i) < want {
+            acc += seg(i);
+            i += 1;
+        }
+        let q = pts[i].lerp(pts[(i + 1) % pts.len()], (want - acc) / seg(i).max(0.001));
+        let u = jewel::clock(t, seed, k as u32, 5.0, 6.0);
+        let tw = keys(u, &[(0.0, 0.0), (0.92, 0.0), (0.96, 1.0), (1.0, 0.0)]);
+        draw_circle(q.x, q.y, (5.0 + 3.0 * tw) * g * m, fade(LAVENDER, 0.14));
+        draw_circle(q.x, q.y, 3.0 * g * m, fade(LAVENDER, 0.3));
+        draw_circle(q.x, q.y, 1.7 * m, WHITE);
+        if tw > 0.01 {
+            jewel::sparkle(q, 8.0 * g * m * tw, 45.0 * u + deg, WHITE);
+        }
+    }
+    if !corners || short < 60.0 {
+        return;
+    }
+    let k = rad.min(r.w / 2.0).min(r.h / 2.0) * 0.29;
+    for (j, p) in [vec2(r.x + k, r.y + k), vec2(r.right() - k, r.y + k), vec2(r.right() - k, r.bottom() - k), vec2(r.x + k, r.bottom() - k)].into_iter().enumerate() {
+        let p = turn(p);
+        let tw = keys(jewel::clock(t, seed, 90 + j as u32, 4.0, 3.0), &[(0.0, 0.0), (0.9, 0.0), (0.95, 1.0), (1.0, 0.0)]);
+        draw_circle(p.x, p.y, 9.0 * s * m, fade(LAVENDER, 0.18));
+        draw_circle(p.x, p.y, 5.0 * s * m, fade(LAVENDER, 0.35));
+        jewel::sparkle(p, (11.0 + 4.0 * tw) * s * m, deg, WHITE);
+    }
 }
 /// The spec's `.icon` button: a round dark-violet button with a silver stroke and the double ring.
 fn icon_btn(c: Vec2, r: f32, m: f32) {
@@ -1031,15 +1079,13 @@ fn scrim(jw: &Jewels, k: &Mock) {
 
 #[derive(Clone, Copy)]
 enum Glyph {
-    Pause,
     Close,
     Back,
     Music,
     Sound,
     Buzz,
-    Lock,
 }
-/// The kit's line icons, drawn from their 24-unit SVG paths at `size` px.
+/// The kit's line icons, drawn from their 24-unit SVG paths at `size` px; the 13 sigil icons are in `icons`.
 fn glyph(g: Glyph, c: Vec2, size: f32, col: Color) {
     let k = size / 24.0;
     let p = |x: f32, y: f32| c + (vec2(x, y) - 12.0) * k;
@@ -1053,10 +1099,6 @@ fn glyph(g: Glyph, c: Vec2, size: f32, col: Color) {
         draw_circle(a.x, a.y, w * k / 2.0, col);
     };
     match g {
-        Glyph::Pause => {
-            path(&[(9.0, 5.0), (9.0, 19.0)], 3.0);
-            path(&[(15.0, 5.0), (15.0, 19.0)], 3.0);
-        }
         Glyph::Close => {
             path(&[(6.0, 6.0), (18.0, 18.0)], 2.6);
             path(&[(18.0, 6.0), (6.0, 18.0)], 2.6);
@@ -1077,13 +1119,6 @@ fn glyph(g: Glyph, c: Vec2, size: f32, col: Color) {
             path(&[(7.0, 3.0), (17.0, 3.0), (17.0, 21.0), (7.0, 21.0), (7.0, 3.0)], 2.0);
             path(&[(3.0, 9.0), (3.0, 15.0)], 2.0);
             path(&[(21.0, 9.0), (21.0, 15.0)], 2.0);
-        }
-        Glyph::Lock => {
-            path(&[(5.0, 11.0), (19.0, 11.0), (19.0, 21.0), (5.0, 21.0), (5.0, 11.0)], 2.0);
-            let arc: Vec<(f32, f32)> = (0..=8).map(|i| TAU / 2.0 + TAU / 2.0 * i as f32 / 8.0).map(|a| (12.0 + 4.0 * a.cos(), 7.0 + 4.0 * a.sin())).collect();
-            path(&[(8.0, 11.0), (8.0, 7.0)], 2.0);
-            path(&[(16.0, 11.0), (16.0, 7.0)], 2.0);
-            path(&arc, 2.0);
         }
     }
 }
@@ -1147,18 +1182,11 @@ fn compact(c: Vec2, m: f32, jw: &Jewels, now: f32) {
         jw.draw(i as u8, c + vec2(52.0 * a.cos(), -2.0 + 44.0 * a.sin()) * m, 8.5 * m, now, 4200 + i, Pose::default());
     }
 }
-/// A teacup pot (`.cup`): bowl, handle and saucer, bottom at mockup y 514, with `label` under it.
-/// Colours are mixed toward the night plate rather than made see-through, so overlapping parts stay clean.
-fn cup(k: &Mock, x: f32, a: f32, label: &str) {
-    let m = k.m;
-    let bowl = k.r(x - 26.0, 458.0, 52.0, 30.0);
-    draw_circle_lines(bowl.right() + 1.0 * m, bowl.y + 10.5 * m, 6.0 * m, 2.0 * m, mix(NIGHT, hex(0xd9d2f5), a));
-    let (top, bot) = (hex(0xf4f1ff), hex(0xb9b0e0));
-    rrect_fill(bowl, 15.0 * m, |t| mix(NIGHT, mix(top, bot, t), a));
-    draw_rectangle(bowl.x, bowl.y, bowl.w, 10.0 * m, mix(NIGHT, top, a));
-    let saucer = k.r(x - 34.0, 487.0, 68.0, 9.0);
-    rrect_fill(saucer, 4.5 * m, |_| mix(NIGHT, hex(0xd9d2f5), a));
-    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 510.0).y, 12.0 * m, fade(LBL, a));
+/// A garden teacup pot (`screens::pot_sheet::cup`), saucer bottom at mockup y 496, with `label` under it.
+fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, what: screens::pot_sheet::Cup, label: &str) {
+    screens::pot_sheet::cup(jw, art, k.p(x, 496.0), 0.85 * k.m, glow, what);
+    let a = if matches!(what, screens::pot_sheet::Cup::Locked) { 0.45 } else { 1.0 };
+    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 512.0).y, 12.0 * k.m, fade(LBL, a));
 }
 
 /// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
@@ -1180,16 +1208,13 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     draw_circle_lines(lk.x, lk.y, 21.0 * m, 1.5 * m, WHITE);
     text_in(DECO, &player.to_string(), lk.x, lk.y + 7.0 * m, 18.0 * m, hex(0x2a1a5a));
     let mut x = k.p(80.0, 0.0).x;
-    for (gem, n) in [(2u8, bank.to_string()), (3, garden.seeds.len().to_string())] {
-        jw.draw(gem, vec2(x + 11.0 * m, lk.y), 10.0 * m, now, 4100 + gem as u32, Pose::default());
+    for (icon, n) in [(Icon::Moves, bank.to_string()), (Icon::Seeds, garden.seeds.len().to_string())] {
+        icons::sigil_icon(jw, icon, vec2(x + 11.0 * m, lk.y), 24.0 * m);
         text_a(BODY, &n, x + 28.0 * m, lk.y + 6.0 * m, 17.0 * m, SV, 0.0);
         x += 28.0 * m + text_w(BODY, &n, 17.0 * m) + 26.0 * m;
     }
     let gear = k.p(344.0, 45.0);
-    draw_circle(gear.x, gear.y, 17.0 * m, hex(0x1e1448));
-    draw_circle_lines(gear.x, gear.y, 17.0 * m, 1.6 * m, SV);
-    dotted(&circle_pts(gear, 13.5 * m, 48), 4.0 * m, 0.6 * m, fade(SV, 0.5));
-    jewel::sparkle(gear, 12.0 * m, 0.0, SV);
+    icons::sigil_icon(jw, Icon::Settings, gear, 40.0 * m);
     if tapped(round_hit(gear, 26.0 * m)) {
         ev = Some(Event::OpenSettings);
     }
@@ -1249,29 +1274,24 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     }
 
     // four teacup pots (the ones past the garden's are locked), then the energy pearls and feed
+    use screens::pot_sheet::{bud_glow, Cup};
     for i in 0..4 {
         let x = 50.0 + i as f32 * 96.67;
         match garden.pots.get(i) {
             None => {
-                cup(&k, x, 0.3, "locked");
-                if let Some(lv) = coven_meta::xp::level_of(coven_meta::xp::Unlock::Pot) {
-                    text_in(BODY, &format!("lv {lv}"), k.p(x, 0.0).x, k.p(0.0, 450.0).y, 12.0 * m, fade(LBL, 0.45));
-                }
+                let lv = coven_meta::xp::level_of(coven_meta::xp::Unlock::Pot).map(|lv| format!("locked · lv {lv}"));
+                cup(&k, jw, art, x, SV, Cup::Locked, lv.as_deref().unwrap_or("locked"));
             }
             Some(None) => {
-                cup(&k, x, 0.55, "empty");
+                cup(&k, jw, art, x, GEMS[coven_meta::garden::GREEN as usize], Cup::Empty, "empty");
                 if tapped(k.r(x - 36.0, 446.0, 72.0, 72.0)) {
                     ev = Some(Event::OpenPot);
                 }
             }
             Some(&Some(bud)) => match garden.bloom_in(i) {
-                None => {
-                    cup(&k, x, 0.9, "bud");
-                    screens::pot_sheet::draw_bud(art, bud, k.p(x, 466.0), 64.0 * m);
-                }
+                None => cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bud), "bud"),
                 Some(b) => {
-                    cup(&k, x, 0.9, "bloom");
-                    screens::pot_sheet::draw_stage(art, bud, plants::Stage::Bloom, k.p(x, 466.0), 64.0 * m);
+                    cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bloom), "bloomed!");
                     if b.shimmer {
                         screens::bloom::shimmer(jw, k.p(x, 440.0), 30.0 * m, now);
                     }
@@ -1284,9 +1304,7 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     }
     let py = k.p(0.0, 552.0).y;
     let heart = k.p(31.0, 0.0).x;
-    draw_circle(heart - 4.5 * m, py - 2.0 * m, 5.5 * m, ROSE);
-    draw_circle(heart + 4.5 * m, py - 2.0 * m, 5.5 * m, ROSE);
-    draw_triangle(vec2(heart - 9.8 * m, py), vec2(heart + 9.8 * m, py), vec2(heart, py + 9.0 * m), ROSE);
+    icons::sigil_icon(jw, Icon::Energy, vec2(heart, py), 26.0 * m);
     for i in 0..10 {
         let x = k.p(57.5 + i as f32 * 25.6, 0.0).x;
         draw_circle(x, py, 7.5 * m, if (i as u32) < garden.energy { ROSE } else { hex(0x2c2160) });
@@ -1294,7 +1312,8 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     }
     let feed = k.r(306.0, 537.0, 62.0, 30.0);
     sv(feed, 15.0 * m, m);
-    text_in(BODY, "feed", feed.center().x, feed.center().y + 5.0 * m, 15.0 * m, SV);
+    icons::sigil_icon(jw, Icon::Feed, vec2(feed.x + 14.0 * m, feed.center().y), 26.0 * m);
+    text_in(BODY, "feed", feed.center().x + 12.0 * m, feed.center().y + 5.0 * m, 15.0 * m, SV);
     if tapped(grow(feed, 9.0 * m)) {
         ev = Some(Event::OpenFeed);
     }
@@ -1305,7 +1324,7 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     jewel::silver_line(wp(48.0, 62.0), wp(48.0, 140.0), 9.0 * m);
     jw.glow(wp(48.0, 42.0), 48.0 * m, Color::new(0.79, 0.72, 1.0, 0.5));
     jewel::sparkle(wp(48.0, 42.0), 40.0 * m, -10.0, hex(0xf4f1ff));
-    jw.draw(4, wp(48.0, 42.0), 10.0 * m, now, 4160, Pose::default());
+    icons::sigil_icon(jw, Icon::Focus, wp(48.0, 42.0), 28.0 * m);
     let focus = wp(48.0, 136.0);
     text_in(SCRIPT, "focus", focus.x + 1.5 * m, focus.y + 1.5 * m, 20.0 * m, FRAME);
     text_in(SCRIPT, "focus", focus.x, focus.y, 20.0 * m, SV);
@@ -1322,10 +1341,12 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     }
 
     // herbarium, journal, wardrobe (wardrobe stays disabled)
-    for (i, (gem, label, a)) in [(3u8, "herbarium", 1.0), (2, "journal", 1.0), (5, "wardrobe", 0.45)].into_iter().enumerate() {
+    for (i, (icon, label, a)) in [(Icon::Herbarium, "herbarium", 1.0), (Icon::Journal, "journal", 1.0), (Icon::Wardrobe, "wardrobe", 0.45)].into_iter().enumerate() {
         let c = k.p(74.0 + i as f32 * 121.0, 785.0);
-        icon_btn(c, 25.0 * m, m);
-        jw.draw(gem, c, 10.0 * m, now, 4170 + i as u32, Pose { alpha: a, ..Default::default() });
+        icons::sigil_icon(jw, icon, c, 62.0 * m);
+        if a < 1.0 {
+            draw_circle(c.x, c.y, 26.0 * m, Color::new(0.07, 0.04, 0.17, 0.55)); // wardrobe is "soon"
+        }
         text_in(BODY, label, c.x, c.y + 41.0 * m, 13.0 * m, fade(SV, a));
         if i < 2 && tapped(round_hit(c, 30.0 * m)) {
             ev = Some([Event::OpenHerbarium, Event::OpenJournal][i]);
@@ -1374,7 +1395,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, bank: u32, jw: &Jew
         let mut col = SV;
         if i == 1 {
             let nw = text_w(DECO, &s, 22.0 * m);
-            jw.draw(2, vec2(x - nw / 2.0 - 2.0 * m, y(332.0)), 7.0 * m, now, 4410, Pose::default());
+            icons::sigil_icon(jw, Icon::Moves, vec2(x - nw / 2.0 - 4.0 * m, y(332.0)), 22.0 * m);
             (x, col) = (x + 10.0 * m, hex(0xfff6c8));
         }
         text_in(DECO, &s, x, y(340.0), 22.0 * m, col);
@@ -1402,7 +1423,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, bank: u32, jw: &Jew
         }
         draw_circle(c.x, c.y, 27.0 * m, Color::new(0.08, 0.047, 0.19, 0.7));
         dotted(&circle_pts(c, 27.0 * m, 64), 4.0 * m, 0.75 * m, fade(SV, 0.6));
-        glyph(Glyph::Lock, c, 20.0 * m, LBL);
+        icons::sigil_icon(jw, Icon::Locked, c, 34.0 * m);
     }
     let play = k.r(40.0, 479.0, 310.0, 58.0);
     pill_button(play, "Play", true, m, now);
@@ -1601,9 +1622,11 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: boo
         text_a(DECO, title, k.p(38.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SV, 0.0);
         y += 25.0;
         let group = k.r(16.0, y, 358.0, rows.len() as f32 * 46.0);
-        sv(group, 18.0 * m, m);
         if gi == 0 {
+            sv(group, 18.0 * m, m);
             twinkle(jw, k.p(374.0, y), 20.0 * m, now, 0.0);
+        } else {
+            sv_calm(group, 18.0 * m, m);
         }
         for (i, &(label, kind)) in rows.iter().enumerate() {
             let ry = y + i as f32 * 46.0;
@@ -1763,13 +1786,13 @@ fn draw_bank_empty(u: f32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let ink = hex(0xe8e3ff);
     text_in(BODY, "your move bank is empty. the board is", cx, at(111.0), 16.0 * m, ink);
     text_in(BODY, "saved right where you left it.", cx, at(133.0), 16.0 * m, ink);
-    // "a 25 min session is about 36 [sun] moves"
+    // "a 25 min session is about 36 [moves sigil] moves"
     let (head, tail, lbl) = ("a 25 min session is about 36", "moves", hex(0xc9c0ee));
     let (hw, tw) = (text_w(BODY, head, 13.0 * m), text_w(BODY, tail, 13.0 * m));
-    let gap = 20.0 * m;
+    let gap = 28.0 * m;
     let x = cx - (hw + gap + tw) / 2.0;
     text_in(BODY, head, x + hw / 2.0, at(164.0), 13.0 * m, lbl);
-    jw.draw(2, vec2(x + hw + gap / 2.0, at(159.5)), 6.5 * m, now, 4001, Pose::default());
+    icons::sigil_icon(jw, Icon::Moves, vec2(x + hw + gap / 2.0, at(159.5)), 22.0 * m);
     text_in(BODY, tail, x + hw + gap + tw / 2.0, at(164.0), 13.0 * m, lbl);
 
     let focus = Rect::new(cx - 151.0 * m, at(184.0), 302.0 * m, 56.0 * m);
@@ -2192,6 +2215,15 @@ async fn main() {
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
         save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }
+    // desktop testing (with SIGILS_BANK): SIGILS_POTS=pumpkin,bok_choy plants those species in the open pots, in order
+    if let Some(v) = std::env::var("SIGILS_POTS").ok().filter(|_| test_run) {
+        let named = v.split(',').filter_map(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.trim().replace('_', " ")));
+        save.garden.pots.iter_mut().zip(named).for_each(|(p, s)| *p = Some(coven_meta::garden::Bud::Plant(s)));
+    }
+    // desktop testing (with SIGILS_BANK): SIGILS_SEED=bok_choy puts that seed first, for PotSheet's preview
+    if let Some(s) = std::env::var("SIGILS_SEED").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " "))) {
+        save.garden.seeds.insert(0, s);
+    }
     // desktop testing (with SIGILS_GARDEN): SIGILS_BLOOM=r fills the free pots and blooms them all with roll r (0 shimmers)
     if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
         while save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level()).is_some() {}
@@ -2219,8 +2251,8 @@ async fn main() {
     if test_run && std::env::var("SIGILS_WISH").is_ok() {
         save.want = save.garden.food.first().copied().or(save.want);
     }
-    // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
-    let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 4;
+    // desktop testing: K (or SIGILS_PLANTS=1|2|3|4) previews every plant, then every crystal, then every mushroom, in their three stages, then the garden teacups
+    let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 5;
     let jw = Jewels::new();
     let mut bee = bumbleina::Rig::new();
     let mut waved = -9.0;
@@ -2240,14 +2272,14 @@ async fn main() {
     }
     // desktop testing: F in the gallery (or SIGILS_GALLERY=fx) flips to the break and use effects
     let mut fx_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("fx");
+    let icon_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("icons"); // the UI's sigil icons (#218)
     bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(me.outfit as usize); // desktop testing: open on the rig preview
     let font = |b: &[u8]| load_ttf_font_from_bytes(b).expect("bundled font");
     FONTS.with(|f| {
         *f.borrow_mut() = vec![
-            font(include_bytes!("../fonts/Fredoka.ttf")),
+            font(include_bytes!("../fonts/Fredoka-SemiBold.ttf")),
             font(include_bytes!("../fonts/CinzelDecorative-Bold.ttf")),
             font(include_bytes!("../fonts/Pacifico.ttf")),
-            font(include_bytes!("../fonts/Fredoka-SemiBold.ttf")),
         ]
     });
     // placeholder tracks (ACE-Step): [0] the hub and menus, [1] the board and its popups
@@ -2295,7 +2327,30 @@ async fn main() {
             store.write(&save);
         }
         if keys && is_key_pressed(KeyCode::K) {
-            show_plants = (show_plants + 1) % 4;
+            show_plants = (show_plants + 1) % 5;
+        }
+        if show_plants == 4 {
+            use coven_meta::garden::{Bud, Crystal, Species, GREEN, PURPLE};
+            use plants::Stage::*;
+            use screens::pot_sheet::Cup;
+            let k = Mock::new();
+            let (mint, violet) = (GEMS[GREEN as usize], GEMS[PURPLE as usize]);
+            let rows = [Bud::Plant(Species::Pumpkin), Bud::Plant(Species::BokChoy), Bud::Plant(Species::Strawberry), Bud::Crystal(Crystal::Amethyst)];
+            let ends = [(mint, Cup::Empty, "empty"), (mint, Cup::Seeded, "seeded"), (SV, Cup::Locked, "locked"), (violet, Cup::Seeded, "seeded")];
+            for (r, (bud, (glow, end, word))) in rows.into_iter().zip(ends).enumerate() {
+                let y = 230.0 + r as f32 * 170.0;
+                let cups = [(Cup::Plant(bud, Sprout), "sprout"), (Cup::Plant(bud, Bud), "bud"), (Cup::Plant(bud, Bloom), "bloom"), (end, word)];
+                for (j, (what, label)) in cups.into_iter().enumerate() {
+                    let x = 50.0 + j as f32 * 96.67;
+                    let glow = if j < 3 { screens::pot_sheet::bud_glow(bud) } else { glow };
+                    screens::pot_sheet::cup(&jw, [&plants, &mushrooms, &crystals], k.p(x, y), 0.85 * k.m, glow, what);
+                    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, y + 16.0).y, 12.0 * k.m, LBL);
+                }
+            }
+            text_s("K: back", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+            shot();
+            next_frame().await;
+            continue;
         }
         if show_plants > 0 {
             let (set, names) = match show_plants {
@@ -2312,7 +2367,7 @@ async fn main() {
                 }
                 text_s(name, o.x + cw / 2.0, o.y + ch * 0.95, 22.0 * u, INK);
             }
-            text_s(["K: crystals", "K: mushrooms", "K: back"][show_plants - 1], screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+            text_s(["K: crystals", "K: mushrooms", "K: cups"][show_plants - 1], screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
             shot();
             next_frame().await;
             continue;
@@ -2349,7 +2404,9 @@ async fn main() {
             }
             Screen::Gallery => {
                 fx_page ^= is_key_pressed(KeyCode::F);
-                if fx_page {
+                if icon_page {
+                    icons::sheet(&jw, u);
+                } else if fx_page {
                     gallery_fx(&jw, u);
                 } else {
                     gallery(&jw, u);
