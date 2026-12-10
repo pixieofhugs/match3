@@ -19,12 +19,22 @@ def workflow(j):
         wf["10"] = {"class_type": "LoraLoader", "inputs": {"lora_name": j["lora"], "strength_model": s,
                     "strength_clip": s, "model": model, "clip": clip}}
         model, clip = ["10", 0], ["10", 1]
+    if j.get("init"):  # img2img: {"init": "<file in ComfyUI/input>", "denoise": 0.6}
+        latent = {"class_type": "RepeatLatentBatch", "inputs": {"amount": j.get("n", 4), "samples": ["12", 0]}}
+        wf["11"] = {"class_type": "LoadImage", "inputs": {"image": j["init"]}}
+        wf["12"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["11", 0], "vae": ["4", 2]}}
+        if j.get("mask"):  # inpaint: only white areas of this ComfyUI/input image get redrawn
+            wf["13"] = {"class_type": "LoadImageMask", "inputs": {"image": j["mask"], "channel": "red"}}
+            wf["14"] = {"class_type": "SetLatentNoiseMask", "inputs": {"samples": ["12", 0], "mask": ["13", 0]}}
+            latent["inputs"]["samples"] = ["14", 0]
+    else:
+        latent = {"class_type": "EmptyLatentImage", "inputs": {"width": j["w"], "height": j["h"], "batch_size": j.get("n", 4)}}
     return wf | {
-        "5": {"class_type": "EmptyLatentImage", "inputs": {"width": j["w"], "height": j["h"], "batch_size": j.get("n", 4)}},
+        "5": latent,
         "6": {"class_type": "CLIPTextEncode", "inputs": {"text": j["prompt"], "clip": clip}},
         "7": {"class_type": "CLIPTextEncode", "inputs": {"text": j["neg"], "clip": clip}},
         "3": {"class_type": "KSampler", "inputs": {"seed": j.get("seed", 1), "steps": 28, "cfg": 5.0,
-              "sampler_name": "euler_ancestral", "scheduler": "normal", "denoise": 1.0,
+              "sampler_name": "euler_ancestral", "scheduler": "normal", "denoise": j.get("denoise", 1.0),
               "model": model, "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["5", 0]}},
         "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["4", 2]}},
         "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": j["name"], "images": ["8", 0]}},

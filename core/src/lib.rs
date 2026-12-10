@@ -453,16 +453,30 @@ mod tests {
 
     #[test]
     fn level_files_round_trip() {
-        for name in ["0001.txt", "0002.txt"] {
+        let dir = format!("{}/../levels", env!("CARGO_MANIFEST_DIR"));
+        let mut names: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        for (k, name) in names.iter().enumerate() {
+            assert_eq!(*name, format!("{:04}.txt", k + 1), "the app stops loading at the first missing number");
             let l = lvl(name);
-            assert_eq!(parse(&l.to_text()).unwrap(), l);
+            assert_eq!(parse(&l.to_text()).unwrap(), l, "{name}");
+            // shortcut: blockers aren't played yet, so every level keeps a colour goal to stay winnable today; drop once core plays blockers.
+            assert!(!l.goals.is_empty(), "{name} needs a colour goal");
         }
     }
 
     #[test]
     fn bad_levels_are_rejected() {
         assert!(parse("moves 5\ncolors 4\ngoal red 3\ngrid\n...\n..\n").unwrap_err().contains("same width"));
-        assert!(parse("moves 5\ncolors 4\ngoal pink 3\ngrid\n...\n").unwrap_err().contains("unknown color"));
+        assert!(parse("moves 5\ncolors 4\ngoal pink 3\ngrid\n...\n").unwrap_err().contains("unknown goal"));
+        assert!(parse("moves 5\ncolors 4\ngoal clouds\ngrid\n...\n").unwrap_err().contains("has none"));
+        assert!(parse("moves 5\ncolors 4\ngoal seeds\ngrid\n...\n").unwrap_err().contains("count"));
+        assert!(parse("moves 5\ncolors 4\ngoal towers\ngrid\nTT.\nT..\n").unwrap_err().contains("2x2"));
+        assert!(parse("moves 5\ncolors 4\ngoal jars\ngrid\n.p.\n").unwrap_err().contains("jar"));
+        assert!(parse("moves 5\ncolors 4\ngoal frost\ngrid\n.#.\nfrost\n.1.\n").unwrap_err().contains("hole"));
+        let l = parse("moves 5\ncolors 4\nhard\ngoal frost\ngoal seeds 2\ngoal towers\ngrid\n*TT\n#TT\nfrost\n2..\n#1.\n").unwrap();
+        assert_eq!(parse(&l.to_text()).unwrap(), l);
+        assert!(l.hard && l.frost == [2, 0, 0, 0, 1, 0] && l.tiles[0] == '*');
         assert!(parse("moves 5\ncolors 4\ngoal purple 3\ngrid\n...\n").is_err()); // purple is color 6
         assert!(parse("moves 5\ncolors 4\ngrid\n...\n").is_err());
     }

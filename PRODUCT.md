@@ -78,7 +78,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
 ```
 - **Home screen = the garden**, Township-style: you land on Bumbleina's garden, with buttons to the **pomodoro** and the **match-3**. (Clothes and friends hang off the garden screen once they exist.)
 - **Puzzle (primary, confirmed):** swap-to-match on a grid; industry-standard specials and blockers (§3). Levels are the invader fights.
-- **Meta: the garden (replaces merge, 2026-12-09).** Levels pay out **seeds** and **mana** in several varieties. Different seed + mana combinations grow different cute plants. Plants never wilt or die (pillar 4); an untended garden just waits.
+- **Meta: the garden (replaces merge, 2026-12-09).** Levels pay out **seeds** and **mana**. **Green mana grows plants**; the other mana colours each power a different part of the game (Molly, 2026-12-09): purple grows magic crystals, and the rest are still to be decided. Plants never wilt or die (pillar 4); an untended garden just waits.
 - **Pomodoro (built in, cute).** The only way to earn moves when you run out. It's measurable, and it lives in the same app, so there's nothing to sync.
 - **Growth: "pour, then bloom on focus"** (research: `research/garden-meta.md`).
   - Plant a seed in a **pot**, then pour mana: it becomes a **bud** instantly.
@@ -86,13 +86,14 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - 3–4 pots grow at once.
   - No wall-clock timers and no garden notifications. Being away pauses growth and never reverses it.
 - **Varieties:**
-  - The **seed** decides the species and the **mana colour** decides the colour. You always get what you planted.
+  - The **seed** decides the species. You always get what you planted.
+  - Plants keep their natural colours; mana colour never tints them (Molly, 2026-12-09).
   - Each bloom rolls for a rare **shimmer** variant, which is never a worse result: about 1 in 30 normally, about 1 in 10 after a long focus session. A hidden guaranteed shimmer comes after N misses, kept hidden so it can't become a streak to protect.
-  - Art: one two-layer drawing per species, petals tinted in code.
+  - Art: one drawing per species per growth stage (sprout, bud, bloom), in natural colours (`design/plants.md`).
 - **Categories have jobs:** fruits, veggies and mushrooms are food; flowers are kept as decorations; carnivorous plants are collection and decoration now and kingdom guards later.
-- **Herbarium:** the first bloom of each species × colour is logged there forever. After that, a bloom can be **harvested** into food (freeing the pot). A shimmer can be **kept** as a garden decoration instead.
+- **Herbarium:** the first bloom of each species is logged there forever. After that, a bloom can be **harvested** into food (freeing the pot). A shimmer can be **kept** as a garden decoration instead.
 - **Level rewards:**
-  - A win pays 1 seed plus mana. The mana colours are the gem colours you cleared most in that level.
+  - A win pays 1 seed plus mana. The mana colours are the gem colours you cleared most in that level: green feeds the garden, purple the crystals.
   - Seeds are drawn from unlocked species, weighted toward ones missing from the herbarium.
 - **Seed rarity:** 4 tiers, **common · dewy · starlit · moonkissed** (placeholder names, kept separate from the praise ladder). Rarity belongs to the species.
   - Rare seeds come from effort: labelled hard levels give better odds, the full-session bonus can roll a rarer seed, and Bumbleina's full-energy gift is always starlit or better.
@@ -102,12 +103,12 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - Unused level moves are refunded to the move bank on a win.
   - Amounts are tuned together with the move economy.
 - **Progression:** levels form one linear sequence through the kingdom. Each win pushes the invaders back a step, and the garden screen shows how far you've reclaimed (kingdom progress measures the puzzle).
-- **XP measures you:** earned from focused minutes (and daily questions). Each player level unlocks something: another pot, a seed species, a mana colour, later outfits.
+- **XP measures you:** earned from focused minutes (and daily questions). Each player level unlocks something: another pot, a seed species, a mana colour's use, later outfits.
 - **The match-3 is locked during a focus session** and opens on the break. The garden, herbarium and journal stay open.
 - **Pomodoro screen:** Bumbleina studies or tends the garden beside the countdown. During the break she talks to you or asks to be fed.
 - **v1 scope:**
   - creation
-  - the garden with pots and **12 plants: fruits and veggies** (144 collectibles). The full table is 5 categories × 6 species × 6 mana colours (`design/plants.md`); the other categories unlock with XP as their art lands.
+  - the garden with pots and **12 plants: fruits and veggies** (24 collectibles with shimmers). The full table is 5 categories × 6 species (`design/plants.md`); the other categories unlock with XP as their art lands.
   - feeding and energy
   - the daily question
   - the pomodoro: default 25 min focus / 5 min break, plus a couple of presets
@@ -154,5 +155,6 @@ Card collections, adventure/expedition modes, live-ops events and timers, clans,
 - Monetization (phase 3): microtransactions aren't ruled out, within pillar 6 (moves are never sold).
 - The addiction design: near-misses, variable rewards, plant reveals. Planned as its own session.
 - Later: what habits pay.
-- The v1 level-count target (the level format is settled: plain text, see ARCHITECTURE.md).
+- The v1 level-count target (the level format is settled: plain text, see ARCHITECTURE.md). Levels 1–100 are drafted in `design/levels.md`.
+- Where satchel magic items come from after their free uses (`design/levels.md` § Satchel); garden plants are the leading idea.
 - Art: CC0 packs, commission, or AI-assisted? Probably the biggest solo cost.

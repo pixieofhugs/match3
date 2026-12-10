@@ -49,6 +49,8 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 | FocusDone | Totals, bonus roll ("Break the seal"), buds bloomed | See → Bloom · Play → LevelStart · Garden → Main · Focus again → FocusSetup |
 | LevelStart | Popup over board: level, hard tag, goals, level moves, bank, satchel picks | Play → Board · close → Main |
 | Board | HUD (pause, goals, moves medallion), level and bank line, 7×7 board, praise, satchel | pause → Pause · on goals met → Win · on level moves spent → OutOfMoves · on bank empty → BankEmpty |
+| ElementIntro | First turn of a level that brings in a new element (`design/levels.md` § Schedule): board dimmed except the first useful swap, a pointing hand on it, and a card over the satchel with the element's art, name, rule and Bumbleina's line | Show me → hides the card; the hand stays until that swap is made, then Board |
+| ItemUnlock | Popup before LevelStart on an item's unlock level (`design/levels.md` § Satchel): the item on turning rays, its effect, "never costs a move", 3 free-use tokens | Into the satchel → LevelStart |
 | Pause | Popup: level summary, music/sound/buzz toggles | Resume → Board · Restart → LevelStart · Back to garden → Main |
 | BankEmpty | The board pauses and never fails | Focus together → FocusSetup · Back to garden → Main (board kept) |
 | OutOfMoves | "So close!": goal progress, offer of +5 moves from the bank, consolation | +5 → Board · Try again → LevelStart · Garden → Main |

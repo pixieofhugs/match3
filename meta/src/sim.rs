@@ -77,7 +77,7 @@ pub struct Report {
 
 pub fn run(sc: &Scenario) -> Report {
     let mut save = Save::new();
-    save.rewards.rng = sc.seed | 1; // `touch` only seeds from the clock when this is 0
+    save.rewards.rng = sc.seed.wrapping_mul(2).wrapping_add(1); // `touch` only seeds from the clock when this is 0
     let mut play = sc.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
     let (mut days, mut totals, mut spent_all) = (vec![], Earned::default(), 0);
     for d in 0..sc.days {

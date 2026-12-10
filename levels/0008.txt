@@ -1,0 +1,14 @@
+// 8: practice: stars on a narrow waist · medium
+moves 20
+colors 5
+goal red 16
+goal blue 16
+grid
+.......
+.......
+#.....#
+##...##
+##...##
+#.....#
+.......
+.......

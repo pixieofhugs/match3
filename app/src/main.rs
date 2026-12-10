@@ -1353,8 +1353,13 @@ fn draw_bank_empty(u: f32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
 }
 
 fn resize(l: &mut Level, w: usize, h: usize) {
-    let cells = (0..w * h).map(|i| if i % w < l.w && i / w < l.h { l.cells[i / w * l.w + i % w] } else { Cell::Empty }).collect();
-    (l.w, l.h, l.cells) = (w, h, cells);
+    let inside = |i: usize| (i % w < l.w && i / w < l.h).then(|| i / w * l.w + i % w);
+    let cells = (0..w * h).map(|i| inside(i).map_or(Cell::Empty, |j| l.cells[j])).collect();
+    let tiles = (0..w * h).map(|i| inside(i).map_or('.', |j| l.tiles[j])).collect();
+    if !l.frost.is_empty() {
+        l.frost = (0..w * h).map(|i| inside(i).map_or(0, |j| l.frost[j])).collect();
+    }
+    (l.w, l.h, l.cells, l.tiles) = (w, h, cells, tiles);
 }
 
 /// Desktop-only level editor. Returns true when "play" is tapped.
@@ -1367,6 +1372,10 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
     for (i, c) in l.cells.iter().enumerate() {
         if *c == Cell::Hole {
             text_c("x", b.center(i).x, b.center(i).y + 8.0 * u, 28.0 * u, TILE);
+        } else if l.tiles[i] != '.' || l.frost.get(i).is_some_and(|&f| f > 0) {
+            // blockers aren't drawn in play yet; show their grid letter and frost layers here
+            let frost = l.frost.get(i).map_or(String::new(), |&f| "~".repeat(f as usize));
+            text_c(&format!("{}{frost}", l.tiles[i]).replace('.', ""), b.center(i).x, b.center(i).y + 8.0 * u, 24.0 * u, PINK);
         }
     }
     let r = rate.get_or_insert_with(|| win_rate(l, 100));
@@ -1427,6 +1436,8 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
     if r.btn(lw, "new") {
         let mut fresh = levels[*idx].clone();
         fresh.cells.iter_mut().for_each(|c| *c = Cell::Empty);
+        fresh.tiles.iter_mut().for_each(|c| *c = '.');
+        (fresh.frost, fresh.blocker_goals, fresh.hard) = (Vec::new(), Vec::new(), false);
         levels.push(fresh);
         *idx = levels.len() - 1;
         changed = true;
@@ -1518,6 +1529,10 @@ async fn main() {
     let (mut focus_pick, mut herb) = (1, [0, 0]);
     let mut me = save.bumbleina.clone().unwrap_or_default();
     let plants = plants::Plants::new();
+    let crystals = plants::Plants::crystals();
+    let mushrooms = plants::Plants::mushrooms();
+    // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
+    let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let jw = Jewels::new();
     let mut bee = bumbleina::Rig::new();
     if std::env::var("SIGILS_BEE").is_ok() {
@@ -1570,6 +1585,28 @@ async fn main() {
             // desktop test key: grant 10 moves
             save.bank.credit(10);
             store.write(&save);
+        }
+        if desktop && is_key_pressed(KeyCode::K) {
+            show_plants = (show_plants + 1) % 4;
+        }
+        if show_plants > 0 {
+            let (set, names) = match show_plants {
+                1 => (&plants, &plants::SPECIES[..]),
+                2 => (&crystals, &plants::CRYSTALS[..]),
+                _ => (&mushrooms, &plants::MUSHROOMS[..]),
+            };
+            let (cw, ch) = (screen_width() / 3.0, (screen_height() - 80.0 * u) / 4.0);
+            for (i, name) in names.iter().enumerate() {
+                let o = vec2((i % 3) as f32 * cw, 80.0 * u + (i / 3) as f32 * ch);
+                for (j, st) in [plants::Stage::Sprout, plants::Stage::Bud, plants::Stage::Bloom].into_iter().enumerate() {
+                    set.draw(i, st, o + vec2(cw * (0.17 + 0.33 * j as f32), ch * 0.8), ch * 0.55);
+                }
+                text_s(name, o.x + cw / 2.0, o.y + ch * 0.95, 22.0 * u, INK);
+            }
+            text_s(["K: crystals", "K: mushrooms", "K: back"][show_plants - 1], screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+            shot();
+            next_frame().await;
+            continue;
         }
         let shown = screen::shown(mode.motion(), since, going.is_some());
         SHOWN.set((shown, screen::busy(mode, since, going.is_some())));
