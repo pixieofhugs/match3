@@ -1331,6 +1331,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                     cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bud), "bud");
                     moon(k.p(x + 30.0, 404.0), 8.0 * m); // asleep: it grows on, and blooms after a focus
                     if pressed() && k.r(x - 36.0, 400.0, 72.0, 118.0).contains(pointer()) {
+                        sfx::play("plant-not-ready");
                         screens::why_not_go("it'll bloom after your next focus ✨", Some(("Start a focus", Event::OpenFocus)));
                     }
                 }
