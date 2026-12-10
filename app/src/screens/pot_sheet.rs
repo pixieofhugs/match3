@@ -93,13 +93,7 @@ pub fn cup(jw: &Jewels, art: [&Plants; 3], base: Vec2, s: f32, glow: Color, what
             draw_ellipse(rim.x, rim.y, 5.0 * s, 3.5 * s, 0.0, hex(0xf2d36b));
         }
         Cup::Locked => {
-            let c = hex(0x9a8fd0);
-            let mut shackle = vec![p(68.0, 54.0)];
-            shackle.extend((0..=16).map(|i| p(75.0, 49.0) + Vec2::from_angle(TAU / 2.0 + i as f32 / 32.0 * TAU) * 7.0 * s));
-            shackle.push(p(82.0, 54.0));
-            stroke(&shackle, 3.0 * s, c);
-            rrect_fill(Rect::new(p(65.0, 54.0).x, p(65.0, 54.0).y, 20.0 * s, 15.0 * s), 4.0 * s, |_| c);
-            draw_line(p(75.0, 58.0).x, p(75.0, 58.0).y, p(75.0, 63.0).x, p(75.0, 63.0).y, 3.0 * s, top);
+            icons::sigil_icon(jw, Icon::Locked, p(75.0, 60.0), 30.0 * s);
         }
         Cup::Plant(bud, stage) => {
             soil();

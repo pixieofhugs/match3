@@ -20,13 +20,13 @@ You are Bumbleina's animator. Before anything else, read `design/animation-resea
 ## Art
 - Local only: desktop ComfyUI (`ssh desktop`), Animagine XL 4.0 + the `bumbleina-v2` LoRA. No cloud image services.
 - Desktop GPU generation only with Molly's OK. If she hasn't said the GPU is free, stop and ask; build and test the rig with existing or placeholder drawings.
-- Inpaint in place (crop-and-stitch for small parts like hands) so pixels outside the mask stay identical. Use line-art/depth ControlNet guides for hand shape.
+- Inpaint in place (crop-and-stitch for small parts like hands) so pixels outside the mask stay identical. Use line-art/depth ControlNet guides for hand shape. Tried once, in draft PR #228 via `tools/art/wave_art.py` (its own crop-and-stitch code, plus the xinsir controlnet-union-sdxl promax model installed on the desktop). Reuse that script first; the models may need installing on the desktop. The GPL-3.0 ComfyUI-Inpaint-CropAndStitch pack is a tool only: never ship it.
 - Anime gacha look. Cute, not sexy; boyish outfits must not read girly. On-model with the existing face and outfit.
 - For any new drawing, run 16+ seeds, put a numbered contact sheet in the PR shots, and let Molly pick. Don't ship your own favourite as final without saying it's a provisional pick.
 - Prove a gesture on the dress first; other outfits wait for Molly's OK on the dress.
 
 ## Proving it
-1. Unit tests: every moving vertex is at rest at t=0 and after the gesture; the timing table is monotonic; no triangle flips (signed area stays positive); the body draws at the same position every frame.
+1. Unit tests: every gesture (arm/hand) vertex is at rest at t=0 and after the gesture, and the curls' follow-through kick is back to 0 at the end (they keep their sway baseline, which never stops); the timing table is monotonic; no triangle flips (signed area stays positive); the body draws at the same position every frame.
 2. Shots in the main checkout's `.claude/reviews/shots/<branch>/` (gitignored): a 12-frame contact sheet of the gesture at even times; 3× crops at the elbow, cuff and every drawing swap (no seams, gaps or ghosts); a GIF at real speed.
 3. Shots run on the hidden Hyprland special workspace, never on Molly's screen, with `SIGILS_BANK=50` (a number, not a path).
 4. Open a draft PR (`Closes #N` on its own line, or `Part of #N` for a dress-only proof), under 250 words, ending with "What to eyeball". Hand back with the last line of `bros check`.

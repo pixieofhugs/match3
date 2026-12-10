@@ -88,8 +88,28 @@ impl Plants {
         let mut size = px * bloom_h / set[Stage::Bloom as usize].height();
         size *= (min_w / size.x).max(1.0);
         let at = Rect::new(base.x - size.x / 2.0, base.y - size.y, size.x, size.y);
-        let Some(v) = at.intersect(keep) else { return };
-        let source = Rect::new((v.x - at.x) / size.x * px.x, (v.y - at.y) / size.y * px.y, v.w / size.x * px.x, v.h / size.y * px.y);
+        let Some((v, source)) = crop(at, keep, px) else { return };
         draw_texture_ex(t, v.x, v.y, WHITE, DrawTextureParams { dest_size: Some(v.size()), source: Some(source), ..Default::default() });
+    }
+}
+
+/// The part of a texture `px` big, drawn at `at`, that falls inside `keep`: its screen rect and its source rect in texture px.
+fn crop(at: Rect, keep: Rect, px: Vec2) -> Option<(Rect, Rect)> {
+    let v = at.intersect(keep)?;
+    Some((v, Rect::new((v.x - at.x) / at.w * px.x, (v.y - at.y) / at.h * px.y, v.w / at.w * px.x, v.h / at.h * px.y)))
+}
+
+#[cfg(test)]
+mod crop_tests {
+    use super::*;
+
+    #[test]
+    fn crop_cases() {
+        let (at, px) = (Rect::new(10.0, 20.0, 40.0, 80.0), vec2(100.0, 200.0));
+        let (v, src) = crop(at, Rect::new(-1e6, -1e6, 2e6, 2e6), px).unwrap();
+        assert_eq!((v, src), (at, Rect::new(0.0, 0.0, 100.0, 200.0)));
+        let (v, src) = crop(at, Rect::new(0.0, 0.0, 100.0, 60.0), px).unwrap();
+        assert_eq!((v, src), (Rect::new(10.0, 20.0, 40.0, 40.0), Rect::new(0.0, 0.0, 100.0, 100.0)));
+        assert!(crop(at, Rect::new(200.0, 200.0, 10.0, 10.0), px).is_none());
     }
 }
