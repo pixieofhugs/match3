@@ -1,16 +1,14 @@
 //! Play time (#107): minutes played and focused today, and the play stretch that earns one gentle stop nudge.
-//! Pure like the rest of meta: `now` and the local UTC offset come in. A stretch is the play since the last focus session began.
+//! Pure like the rest of meta: `now` and the local UTC offset come in. A stretch is the play since the last focus session, 6am rollover or 30-min break.
+pub use crate::bonus::day;
 use serde::{Deserialize, Serialize};
 
 /// Play this long in one stretch and the next level end offers a cheerful exit. Later a for-me vs commercial dial.
 pub const NUDGE_SECS: u64 = 20 * 60;
 /// A gap between ticks longer than this (app suspended, killed) isn't play.
 const MAX_GAP: u64 = 5;
-
-/// Same 6am-to-6am local day as `bonus::Rewards::settle` (which keeps the formula inline).
-pub fn day(now: u64, local_offset: i32) -> u64 {
-    (now as i64 + local_offset as i64 - 6 * 3600).max(0) as u64 / 86_400
-}
+/// A gap this long (30 min) is a real break: the stretch starts over.
+const BREAK_GAP: u64 = 30 * 60;
 
 #[derive(Clone, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Today {
@@ -24,9 +22,12 @@ pub struct Today {
     stretch_secs: u64,
     #[serde(default)]
     nudged: bool,
-    /// Not saved: after a relaunch the first tick has no past to count.
+    /// Not saved: the last tick this run.
     #[serde(skip)]
     last: Option<u64>,
+    /// Saved on the minute saves, so a relaunch after a long break still starts a new stretch.
+    #[serde(default)]
+    last_seen: Option<u64>,
 }
 
 impl Today {
@@ -34,20 +35,29 @@ impl Today {
         let d = day(now, off);
         if self.day != Some(d) {
             (self.day, self.played_secs, self.focused_min) = (Some(d), 0, 0);
+            self.new_stretch();
         }
     }
 
     /// Call every frame. Counts the time since the last call when `playing`; true when a whole minute passed (worth saving).
     pub fn tick(&mut self, now: u64, off: i32, playing: bool) -> bool {
         self.roll(now, off);
-        let gap = self.last.replace(now).map_or(0, |t| now.saturating_sub(t));
+        let past = self.last.replace(now).or(self.last_seen); // last_seen only matters on the first tick after a load
+        let gap = past.map_or(0, |t| now.saturating_sub(t));
+        if gap >= BREAK_GAP {
+            self.new_stretch();
+        }
         if !playing || gap > MAX_GAP {
             return false;
         }
         let before = self.played_secs / 60;
         self.played_secs += gap;
         self.stretch_secs += gap;
-        self.played_secs / 60 != before
+        let minute = self.played_secs / 60 != before;
+        if minute {
+            self.last_seen = Some(now);
+        }
+        minute
     }
 
     /// Focused minutes paid just now.
@@ -70,7 +80,7 @@ impl Today {
     pub fn mark_nudged(&mut self) {
         self.nudged = true;
     }
-    /// A focus session began: a fresh stretch.
+    /// A fresh stretch: a focus session began, the day rolled at 6am, or she took a 30-min break.
     pub fn new_stretch(&mut self) {
         (self.stretch_secs, self.nudged) = (0, false);
     }
@@ -123,7 +133,19 @@ mod tests {
         back.today.tick(n + 7201, 0, true);
         assert_eq!(back.today.played_min(), 10);
         play(&mut back.today, n + 7201, NUDGE_SECS - 600);
-        assert!(back.today.nudge_due(), "the stretch carried over");
+        assert!(!back.today.nudge_due(), "two hours away is a break, even across a relaunch");
+    }
+
+    #[test]
+    fn a_long_break_starts_a_new_stretch() {
+        let mut t = Today::default();
+        let n = play(&mut t, T0, NUDGE_SECS);
+        t.mark_nudged();
+        t.tick(n + BREAK_GAP, 0, false); // she put the phone down
+        assert!(!t.nudge_due());
+        let n = play(&mut t, n + BREAK_GAP, NUDGE_SECS);
+        assert!(t.nudge_due(), "a second nudge after the break");
+        let _ = n;
     }
 
     #[test]
@@ -134,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn the_figures_reset_at_6am_local_but_the_stretch_does_not() {
+    fn the_figures_and_the_stretch_reset_at_6am_local() {
         let off = -8 * 3600;
         let six_am_local = (T0 / 86_400 + 1) * 86_400 + 6 * 3600 + 8 * 3600;
         assert_eq!(day(six_am_local, off), day(six_am_local - 1, off) + 1);
@@ -144,7 +166,7 @@ mod tests {
         assert_eq!((t.played_min(), t.focused_min()), (9, 25));
         t.tick(six_am_local, off, true);
         assert_eq!((t.played_min(), t.focused_min()), (0, 0));
-        assert!(t.stretch_secs > 0);
+        assert!(t.stretch_secs < 60, "the new day starts a new stretch");
     }
 
     #[test]

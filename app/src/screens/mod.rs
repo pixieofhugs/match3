@@ -147,14 +147,92 @@ fn teacup(jw: &Jewels, base: Vec2, s: f32, tea: Option<Color>) {
     rrect_fill(Rect::new(base.x - 34.0 * s, base.y - 9.0 * s, 68.0 * s, 9.0 * s), 4.5 * s, |_| hex(0xd9d2f5));
 }
 
+/// The selected pill's fill, top to bottom; white text on the lightest stop is at least 4.5:1 (tested).
+const TAB_TOP: Color = hex(0xc24680);
+const TAB_BOT: Color = hex(0xa8356f);
+
 /// A tab or segment pill: pink when `on`, otherwise dark with a soft silver edge; `a` dims a locked one.
 fn tab(r: Rect, label: &str, on: bool, m: f32, a: f32) {
     let rad = r.h / 2.0;
     if on {
-        rrect_fill(r, rad, |t| if t < 0.45 { mix(hex(0xf7a0c6), ROSE, t / 0.45) } else { mix(ROSE, hex(0xc94b85), (t - 0.45) / 0.55) });
+        rrect_fill(r, rad, |t| mix(TAB_TOP, TAB_BOT, t));
         outline(&rrect_points(r, rad), 2.0 * m, WHITE);
+        text_in(BODY, label, r.center().x, r.center().y + 7.5 * m, 15.0 * m, hex(0x7a1e4a)); // the mockup's 0 1px 0 text shadow
         text_in(BODY, label, r.center().x, r.center().y + 6.5 * m, 15.0 * m, WHITE);
     } else {
         text_in(BODY, label, r.center().x, r.center().y + 6.5 * m, 15.0 * m, fade(LBL, a));
+    }
+}
+
+/// Word-wraps `s` to `max_w` at `size`, shrinking 8% at a time (never below `min`) until `max_lines` fit.
+/// At `min` it stops shrinking and wraps past `max_lines`; only a single over-long word can overflow. `width(s, size)` measures.
+fn fit_lines(s: &str, max_w: f32, size: f32, min: f32, max_lines: usize, width: impl Fn(&str, f32) -> f32) -> (Vec<String>, f32) {
+    let mut sz = size;
+    loop {
+        let mut lines: Vec<String> = vec![];
+        for word in s.split_whitespace() {
+            match lines.last_mut() {
+                Some(l) if width(&format!("{l} {word}"), sz) <= max_w => {
+                    l.push(' ');
+                    l.push_str(word);
+                }
+                _ => lines.push(word.to_string()),
+            }
+        }
+        let wide = lines.iter().any(|l| width(l, sz) > max_w); // a single word too long for the box
+        if (lines.len() <= max_lines && !wide) || sz <= min {
+            return (lines, sz);
+        }
+        sz = (sz * 0.92).max(min);
+    }
+}
+
+/// Left-aligned text inside `r`: wraps onto more lines, then shrinks to `max(size*0.75, 11*m)`;
+/// below that it wraps past the rect's height instead of going unreadable.
+fn text_fit(face: usize, s: &str, r: Rect, size: f32, m: f32, col: Color) {
+    let max_lines = ((r.h / (size * 1.2)) as usize).max(1);
+    let (lines, sz) = FONTS.with(|f| {
+        let f = f.borrow();
+        fit_lines(s, r.w, size, (size * 0.75).max(11.0 * m), max_lines, |t, z| measure_text(t, f.get(face), z as u16, 1.0).width)
+    });
+    for (i, l) in lines.iter().enumerate() {
+        text_a(face, l, r.x, r.y + sz + sz * 1.2 * i as f32, sz, col, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// WCAG contrast ratio of two opaque colours.
+    fn contrast(a: Color, b: Color) -> f32 {
+        let lum = |c: Color| {
+            let f = |v: f32| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+            0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+        };
+        let (x, y) = (lum(a), lum(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    #[test]
+    fn selected_pill_text_is_readable() {
+        assert!(contrast(WHITE, TAB_TOP) >= 4.5, "{}", contrast(WHITE, TAB_TOP));
+        assert!(contrast(WHITE, TAB_BOT) >= 4.5);
+    }
+
+    #[test]
+    fn fit_lines_wraps_then_shrinks() {
+        let w = |s: &str, z: f32| s.len() as f32 * z / 10.0; // 1 px per char at size 10
+        let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 7.5, 2, w);
+        assert_eq!((l.len(), z), (2, 10.0)); // wraps at full size
+        let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 5.0, 1, w);
+        assert_eq!(l.len(), 1); // one line: shrinks instead
+        assert!(z < 10.0 && w(&l[0], z) <= 20.0);
+        let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 9.0, 1, w);
+        assert_eq!(z, 9.0); // floor reached: stops shrinking
+        assert!(l.len() > 1 && l.iter().all(|t| w(t, z) <= 20.0)); // wraps past max_lines, never overflows
+        let (l, z) = fit_lines("bumbleinaaaaaaaaaaaaaaaaa sparkles", 20.0, 10.0, 9.0, 2, w);
+        assert_eq!((l.len(), z), (2, 9.0)); // a word too wide even at the floor stays on its own line
+        assert!(w(&l[0], z) > 20.0 && w(&l[1], z) <= 20.0);
     }
 }

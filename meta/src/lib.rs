@@ -3,14 +3,18 @@
 pub mod bloom;
 pub mod bonus;
 pub mod copy;
+pub mod energy;
 
 use serde::{Deserialize, Serialize};
 
 pub mod focus;
 pub mod garden;
+pub mod journal;
+pub mod reunion;
 pub mod sim;
 pub mod today;
 pub mod wander;
+pub mod xp;
 
 /// Bump when the save layout changes in a way old files can't be read as.
 pub const SAVE_VERSION: u32 = 1;
@@ -66,9 +70,18 @@ pub struct Save {
     /// The block-list of distraction apps (#17). Files from before it start with the seed.
     #[serde(default = "wander::seed")]
     pub apps: Vec<wander::App>,
+    /// XP and kingdom progress (#12). Old files start at level 1 with no wins.
+    #[serde(default)]
+    pub progress: xp::Progress,
     /// Played and focused today, and the stretch for the stop nudge (#107).
     #[serde(default)]
     pub today: today::Today,
+    /// Answered daily questions, oldest first (#13). Old files start with none.
+    #[serde(default)]
+    pub journal: Vec<journal::Page>,
+    /// The reunion waiting to show and the cloud-bunny's pot (#15). Old files have neither.
+    #[serde(default)]
+    pub reunion: reunion::Reunion,
 }
 
 fn paid() -> bool {
@@ -81,7 +94,7 @@ fn switches() -> [bool; 3] {
 
 impl Save {
     pub fn new() -> Save {
-        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), today: Default::default() }
+        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], reunion: Default::default() }
     }
     /// Saves Create's choices and pays the starter gift if it never has been. True when it paid.
     pub fn meet(&mut self, me: copy::Bumbleina) -> bool {
@@ -106,18 +119,20 @@ impl Save {
         self.focus = Some(focus::Session::start(now, p));
     }
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
-    /// settles with a focused minute, every bud blooms (#10). True when the save changed.
+    /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
         }
-        // paid minutes, so wandered and away minutes (#136) bloom nothing
+        // paid minutes, so wandered and away minutes (#136) bloom nothing and earn no XP
         let min = s.paid_min;
         if min > 0 {
             garden.bloom(min >= bloom::LONG_MIN, || rewards.next());
+            reunion.mess = None; // the cloud-bunny hops off
         }
+        xp::grant_xp(self, min * xp::XP_PER_MINUTE);
         true
     }
     pub fn to_json(&self) -> String {
@@ -125,9 +140,19 @@ impl Save {
     }
     /// Rejects bad JSON and any version this build doesn't know, rather than guessing at it.
     pub fn from_json(s: &str) -> Result<Save, String> {
-        let save: Save = serde_json::from_str(s).map_err(|e| e.to_string())?;
+        let v: serde_json::Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
+        let mut save = Save::deserialize(&v).map_err(|e| e.to_string())?;
         if save.version != SAVE_VERSION {
             return Err(format!("save version {} (this build reads {SAVE_VERSION})", save.version));
+        }
+        // files from before XP could already pour violet: keep that open
+        let g = &save.garden;
+        if v.get("progress").is_none() && (g.mana[garden::PURPLE as usize] > 0 || g.pots.iter().any(|p| matches!(p, Some(garden::Bud::Crystal(_))))) {
+            save.progress.xp = save.progress.xp.max(xp::xp_for(2));
+        }
+        // saves from #145 on hold `wins` but no `reached`: seed it once, so the kingdom keeps its beads
+        if v.get("progress").is_some_and(|p| p.get("reached").is_none()) {
+            save.progress.reached = save.progress.wins.min(xp::KINGDOM_LEVELS);
         }
         Ok(save)
     }

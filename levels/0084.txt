@@ -1,5 +1,5 @@
 // 84: hard: six colours, towers on deep frost
-moves 32
+moves 33
 colors 6
 hard
 goal towers

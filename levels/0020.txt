@@ -1,5 +1,5 @@
 // 20: first hard: frost over the lower half, clouds on top
-moves 20
+moves 21
 colors 5
 hard
 goal frost

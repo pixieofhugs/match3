@@ -31,8 +31,8 @@ enum Phase {
     /// cleared, power pieces going off, power pieces created
     Pop(Vec<usize>, Vec<(usize, Power)>, Vec<(usize, Cell)>),
     Fall(Step),
-    /// Cloud and frost hits from the wave that just popped: (cell, layers left).
-    Hit(Vec<(usize, u8)>, Vec<(usize, u8)>),
+    /// Cloud and frost hits from the wave that just popped: (cell, layers left); star seeds collected.
+    Hit(Vec<(usize, u8)>, Vec<(usize, u8)>, Vec<usize>),
 }
 impl Phase {
     fn secs(&self) -> f32 {
@@ -78,6 +78,8 @@ struct Play {
     /// Frost layers as shown, and the break effects playing: (effect, cell, start time).
     frost: Vec<u8>,
     fx: Vec<(effects::Fx, usize, f32)>,
+    /// Star seeds collected, as shown (each counts when its effect starts).
+    seeds: u32,
     /// Cascade waves popped since the last swap; each pops a tone higher.
     wave: usize,
     /// Hit-stop seconds left, and the board shake's size in px; both start when a blast goes off.
@@ -118,6 +120,7 @@ impl Play {
             credited: false,
             wait_lift: false,
             fx: Vec::new(),
+            seeds: 0,
             wave: 0,
             stop: 0.0,
             shake: 0.0,
@@ -138,15 +141,17 @@ fn fall_ids(ids: &[u32], s: &Step, next: u32) -> Vec<u32> {
     out
 }
 
-/// The 540-unit-wide column everything is laid out in (centred on wide screens).
-fn col_x(u: f32) -> f32 {
-    screen_width() / 2.0 - 270.0 * u
-}
 
-/// Goal vials, stacked between the level and moves medallions.
+/// The board screen's HUD panel (#154), from the screen width and the unit.
+fn hud_panel(sw: f32, u: f32) -> Rect {
+    let m = 540.0 / 390.0 * u;
+    Rect::new(sw / 2.0 - 270.0 * u + 14.0 * m, 16.0 * m, 362.0 * m, 156.0 * u - 16.0 * m)
+}
+/// Goal vials, stacked between the pause button and the moves locket.
 fn gauge_rects(n: usize, u: f32) -> Vec<Rect> {
-    let (x0, w, h, gap) = (col_x(u) + 140.0 * u, 260.0 * u, 26.0 * u, 12.0 * u);
-    let top = 85.0 * u - (n as f32 * h + (n as f32 - 1.0) * gap) / 2.0;
+    let p = hud_panel(screen_width(), u);
+    let (x0, w, h, gap) = (p.x + 124.0 * u, 244.0 * u, 26.0 * u, if n >= 3 { 10.0 } else { 12.0 } * u); // three vials' pearls would touch the dotted line
+    let top = p.center().y - (n as f32 * h + (n as f32 - 1.0) * gap) / 2.0;
     (0..n).map(|k| Rect::new(x0, top + k as f32 * (h + gap), w, h)).collect()
 }
 fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
@@ -165,11 +170,37 @@ struct Board {
     cs: f32,
     w: usize,
 }
+/// Where the board screen's pieces go: HUD panel, level/bank row, board, satchel tray.
+struct PlayLayout {
+    panel: Rect,
+    row: Rect,
+    board: Board,
+    tray: Rect,
+}
 impl Board {
     fn fit(w: usize, h: usize, top: f32, bottom: f32) -> Board {
         let cs = (screen_width() * 0.94 / w as f32).min((screen_height() - top - bottom) / h as f32);
         let o = vec2((screen_width() - cs * w as f32) / 2.0, top + (screen_height() - top - bottom - cs * h as f32) / 2.0);
         Board { o, cs, w }
+    }
+    /// The board screen (#153), from the screen size alone. The board sits Board.png's gap under the
+    /// level/bank row, keeps a side margin wide enough for the frame's corner sparkles, and the satchel follows
+    /// the praise gap; leftover height falls below the satchel.
+    fn play(sw: f32, sh: f32, w: usize, h: usize) -> PlayLayout {
+        let u = sw.min(sh * 0.5625) / 540.0;
+        let m = 540.0 / 390.0 * u;
+        let x0 = sw / 2.0 - 270.0 * u;
+        let panel = hud_panel(sw, u);
+        let row = Rect::new(panel.x + 4.0 * m, panel.bottom() + 12.0 * m, panel.w - 8.0 * m, 22.0 * m);
+        let pad = 6.0 * u; // the frame sits this far outside the cells
+        let top = row.bottom() + 16.0 * m + pad;
+        let below = 72.0 * m + 76.0 * u + 18.0 * m; // praise gap, the satchel, the mockup's bottom padding
+        let (wf, hf) = (w as f32, h as f32);
+        // jewel::frame's corner sparkles reach 0.45 cells past the frame's corners
+        let cs = ((540.0 * u - 2.0 * pad - 32.0 * m) / wf).min((540.0 * u - 2.0 * pad) / (wf + 0.9)).min((sh - top - pad - below) / hf);
+        let board = Board { o: vec2((sw - cs * wf) / 2.0, top), cs, w };
+        let tray = Rect::new(x0 + 80.0 * u, top + cs * hf + pad + 72.0 * m, 380.0 * u, 76.0 * u);
+        PlayLayout { panel, row, board, tray }
     }
     fn center(&self, i: usize) -> Vec2 {
         self.o + vec2((i % self.w) as f32 + 0.5, (i / self.w) as f32 + 0.5) * self.cs
@@ -246,6 +277,7 @@ fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, now: f32, id: u32, pose:
             jw.power(k, g, p, r, now, id, pose);
             jw.draw(g, p, r, now, id, pose);
         }
+        Cell::Seed => jw.star_seed(p, r * 1.3, now, id),
         _ => {}
     }
 }
@@ -497,7 +529,12 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
                     pl.shown = s.after;
                 }
                 Phase::Bounce(..) => {}
-                Phase::Hit(clouds, frost) => {
+                Phase::Hit(clouds, frost, seeds) => {
+                    for i in seeds {
+                        pl.shown[i] = Cell::Empty;
+                        pl.seeds += 1;
+                        pl.fx.push((effects::Fx::Seed { to: Board::play(screen_width(), screen_height(), b.w, pl.game.h).row.center() }, i, now));
+                    }
                     for (i, left) in clouds {
                         pl.shown[i] = if left > 0 { Cell::Cloud(left) } else { Cell::Empty };
                         pl.fx.push((effects::Fx::Cloud { left }, i, now));
@@ -555,8 +592,10 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
             }
             pl.queue.push_back(Phase::Swap(i, j));
             for s in steps {
-                pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
-                pl.queue.push_back(Phase::Hit(s.clouds.clone(), s.frost.clone()));
+                if !s.cleared.is_empty() {
+                    pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
+                }
+                pl.queue.push_back(Phase::Hit(s.clouds.clone(), s.frost.clone(), s.seeds.clone()));
                 pl.queue.push_back(Phase::Fall(s));
             }
         }
@@ -575,25 +614,26 @@ const GOLD: Color = hex(0xffd85c);
 /// Returns true on the frame the pause button is tapped.
 fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board) -> bool {
     let now = get_time() as f32;
-    let x0 = col_x(u);
-    // the spellbook panel along the top
-    let panel = Rect::new(x0 + 14.0 * u, 14.0 * u, 512.0 * u, 142.0 * u);
-    draw_rectangle(panel.x, panel.y, panel.w, panel.h, Color::new(0.1, 0.05, 0.22, 0.85));
-    jw.glow(panel.center(), panel.w * 0.45, Color::new(0.55, 0.35, 0.9, 0.18));
-    jewel::silver_frame(panel, now, 1, 42.0 * u);
+    let m = 540.0 / 390.0 * u;
+    let PlayLayout { panel, row, tray, .. } = Board::play(screen_width(), screen_height(), b.w, pl.game.h);
+    // the HUD in the shared `.sv` frame (#154), with the mockup's sparkle on its top-left corner
+    sv(panel, 20.0 * m, m);
+    twinkle(jw, panel.point() + Vec2::splat(m), 22.0 * m, now, 0.0);
 
     // pause: the spec's round icon button; the level moves to the line under the panel
-    let pz = vec2(x0 + 72.0 * u, 85.0 * u);
-    icon_btn(pz, 34.0 * u, 540.0 / 390.0 * u);
+    let pz = vec2(panel.x + 52.0 * u, panel.center().y);
+    icon_btn(pz, 34.0 * u, m);
     glyph(Glyph::Pause, pz, 26.0 * u, SV);
     let pause = tapped(round_hit(pz, 40.0 * u));
-    text_a(DECO, &format!("Level {level_no}"), x0 + 20.0 * u, 178.0 * u, 20.0 * u, SV, 0.0);
+    // the level/bank line gets its own row under the panel (#154)
+    let base = row.center().y + 7.0 * u;
+    text_a(DECO, &format!("Level {level_no}"), row.x, base, 20.0 * u, SV, 0.0);
 
     // moves: a pale silver locket with dark text (the spec's `.locket`); it throbs when level moves run low
-    let mv = vec2(x0 + 464.0 * u, 85.0 * u);
+    let mv = vec2(panel.right() - 64.0 * u, panel.center().y);
     let left = pl.game.moves_left;
     let low = if left <= 5 { 0.5 + 0.5 * (now * 6.0).sin() } else { 0.0 };
-    let mr = 46.0 * u * (1.0 + 0.05 * low);
+    let mr = 43.0 * u * (1.0 + 0.05 * low); // the mockup's locket: its pearls stay 10 mockup px inside the frame
     jw.medallion(mv, mr, GOLD, now, 3, low);
     draw_circle(mv.x, mv.y, mr * 0.78, hex(0xa99fd6));
     draw_circle(mv.x - mr * 0.08, mv.y - mr * 0.1, mr * 0.7, hex(0xe6e1f8));
@@ -603,10 +643,17 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
 
     // the move bank, right-aligned under the panel: a sun sigil (moves are always the sun) and the count
     let label = format!("bank {bank}");
-    let right = x0 + 520.0 * u;
+    let right = row.right();
     let tw = text_w(BODY, &label, 20.0 * u);
-    text_in(BODY, &label, right - tw / 2.0, 178.0 * u, 20.0 * u, hex(0xc9c0ee));
-    jw.draw(2, vec2(right - tw - 14.0 * u, 171.0 * u), 11.0 * u, now, 4000, Pose::default());
+    text_in(BODY, &label, right - tw / 2.0, base, 20.0 * u, hex(0xc9c0ee));
+    jw.draw(2, vec2(right - tw - 14.0 * u, row.center().y), 11.0 * u, now, 4000, Pose::default());
+
+    // star seeds brought down, centred on the level/bank row (collected seeds fly here)
+    if pl.game.seed_goal > 0 {
+        let at = row.center();
+        jw.star_seed(at - vec2(62.0 * u, 0.0), 14.0 * u, now, 4001);
+        text_in(BODY, &format!("seeds {} / {}", pl.seeds, pl.game.seed_goal), at.x + 10.0 * u, base, 20.0 * u, hex(0xc9c0ee));
+    }
 
     // goal vials: glass tubes that fill with stardust
     for (k, r) in gauge_rects(pl.totals.len(), u).iter().enumerate() {
@@ -678,7 +725,6 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     jw.frame(board, LAVENDER, now, b.cs, 4);
 
     // the satchel: slots for magic items (not built yet, so they sit empty)
-    let tray = Rect::new(x0 + 80.0 * u, screen_height() - 100.0 * u, 380.0 * u, 76.0 * u);
     draw_rectangle(tray.x, tray.y, tray.w, tray.h, Color::new(0.1, 0.05, 0.22, 0.85));
     jewel::silver_frame(tray, now, 5, 38.0 * u);
     text_s("satchel", tray.center().x, tray.y - 8.0 * u, 16.0 * u, Color::new(0.85, 0.8, 1.0, 0.85));
@@ -687,7 +733,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         jw.medallion(at, 24.0 * u, LAVENDER, now, 10 + k, 0.0);
         text_c("+", at.x, at.y + 8.0 * u, 26.0 * u, Color::new(0.8, 0.75, 1.0, 0.35));
     }
-    // praise waits for the chain to finish, then sits in the gap between the board and the satchel
+    // praise waits for the chain to finish, then sits in the gap between the board and the satchel, or on the satchel's label line when there is no gap
     if let Some((word, life)) = pl.praise.as_mut().filter(|_| pl.queue.is_empty()) {
         if *life >= 1.0 {
             sfx::play(&format!("praise-{word}")); // first frame the word shows
@@ -881,12 +927,16 @@ fn gem_run(jw: &Jewels, at: Vec2, head: &str, items: &[(u8, String)], face: usiz
 fn goal_items(pl: &Play) -> Vec<(u8, String)> {
     pl.game.goals.iter().zip(&pl.totals).map(|(&(c, left), &total)| (c, format!("{}/{}", total as u32 - left.min(total as u32), total as u32))).collect()
 }
-/// The kingdom chain: a silver line strung with ten beads. Kingdom progress isn't built, so they sit unlit.
-fn chain(x0: f32, x1: f32, y: f32, m: f32) {
+/// The kingdom chain: a silver line strung with ten beads, one lit (in gem order) per tenth of the levels won.
+fn chain(x0: f32, x1: f32, y: f32, m: f32, (wins, total): (u32, usize)) {
     draw_line(x0, y, x1, y, 1.5 * m, fade(SV, 0.6));
+    let lit = (wins as usize * 10 / total.max(1)).min(10);
     for i in 0..10 {
         let x = x0 + 6.0 * m + (x1 - x0 - 12.0 * m) * i as f32 / 9.0;
-        draw_circle(x, y, 6.0 * m, hex(0x1e1448));
+        if i < lit {
+            draw_circle(x, y, 9.0 * m, fade(GEMS[i % 6], 0.35));
+        }
+        draw_circle(x, y, 6.0 * m, if i < lit { GEMS[i % 6] } else { hex(0x1e1448) });
         draw_circle_lines(x, y, 6.0 * m, 1.0 * m, SV);
     }
 }
@@ -929,10 +979,12 @@ fn cup(k: &Mock, x: f32, a: f32, label: &str) {
     text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 510.0).y, 12.0 * m, fade(LBL, a));
 }
 
-/// "Main" from the UI spec: the hub and start screen. Real state: the level, the move bank, seeds and pots.
-/// Parts whose features aren't built (kingdom, wish, daily question, energy) are drawn
-/// empty or "soon". The wish, the question charm and the wardrobe do nothing when tapped yet.
-fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+/// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
+/// progress (`kingdom` is levels won and levels there are), pots and the level to play. Parts whose features aren't
+/// built (the wish) are drawn empty or "soon"; the wish and the wardrobe do nothing when tapped yet.
+/// `ask` is today's question still waiting; `recall` is an old answer brought back up.
+#[allow(clippy::too_many_arguments)]
+fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -944,7 +996,7 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
     draw_circle(lk.x, lk.y, 21.0 * m, hex(0xa99fd6));
     draw_circle(lk.x - 3.0 * m, lk.y - 3.0 * m, 17.0 * m, hex(0xe6e1f8));
     draw_circle_lines(lk.x, lk.y, 21.0 * m, 1.5 * m, WHITE);
-    text_in(DECO, &level.to_string(), lk.x, lk.y + 7.0 * m, 18.0 * m, hex(0x2a1a5a));
+    text_in(DECO, &player.to_string(), lk.x, lk.y + 7.0 * m, 18.0 * m, hex(0x2a1a5a));
     let mut x = k.p(80.0, 0.0).x;
     for (gem, n) in [(2u8, bank.to_string()), (3, garden.seeds.len().to_string())] {
         jw.draw(gem, vec2(x + 11.0 * m, lk.y), 10.0 * m, now, 4100 + gem as u32, Pose::default());
@@ -962,7 +1014,7 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
 
     if paused {
         // below the pot labels, so buds cannot cover it; the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
-        let note = k.r(46.0, 516.0, 298.0, 19.0);
+        let note = k.r(46.0, 516.0, 252.0, 19.0);
         rrect_fill(note, 9.5 * m, |_| hex(0x1e1448)); // the secondary pill: dark fill, silver stroke
         outline(&rrect_points(note, 9.5 * m), 1.5 * m, SV);
         let (a, b, gap, size) = ("saving is paused", "your progress won't keep", 22.0 * m, 11.0 * m);
@@ -976,8 +1028,8 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
     // kingdom progress
     let ky = k.p(0.0, 96.0).y;
     text_a(BODY, "kingdom", k.p(18.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 0.0);
-    chain(k.p(78.0, 0.0).x, k.p(334.0, 0.0).x, ky, m);
-    text_a(BODY, "soon", k.p(372.0, 0.0).x, ky + 4.5 * m, 13.0 * m, fade(LBL, 0.6), 1.0);
+    chain(k.p(78.0, 0.0).x, k.p(326.0, 0.0).x, ky, m, kingdom);
+    text_a(BODY, &format!("{}/{}", kingdom.0, kingdom.1), k.p(376.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 1.0);
 
     // Bumbleina in her moon mirror
     let mirror = k.r(80.0, 140.0, 230.0, 290.0);
@@ -989,19 +1041,41 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
     twinkle(jw, k.p(73.0, 281.0), 26.0 * m, now, 0.6);
     twinkle(jw, k.p(311.0, 187.0), 18.0 * m, now, 1.3);
 
-    // today's wish and the daily-question charm (not built yet: no wish, no question waiting)
+    // today's wish (not built yet), and the daily-question charm, with a pink ? while today's question waits
     screens::note(&k, k.r(14.0, 158.0, 108.0, 74.0), -3.0, &[(BODY, "a wish", 11.0, LBL, 22.0), (SCRIPT, "soon", 16.0, fade(BLUSH, 0.6), 52.0)]);
     let charm = k.p(342.0, 210.0);
+    let a = if ask { 1.0 } else { 0.6 };
     dotted(&[k.p(342.0, 154.0), k.p(342.0, 182.0)], 5.0 * m, 0.75 * m, SV);
     jw.glow(charm, 34.0 * m, Color::new(0.79, 0.72, 1.0, 0.4));
-    jewel::sparkle(charm, 26.0 * m, 0.0, fade(SV, 0.6));
-    jw.draw(5, charm, 7.0 * m, now, 4150, Pose { alpha: 0.6, ..Default::default() });
+    jewel::sparkle(charm, 26.0 * m, 0.0, fade(SV, a));
+    jw.draw(5, charm, 7.0 * m, now, 4150, Pose { alpha: a, ..Default::default() });
+    if ask {
+        let dot = k.p(361.0, 193.0);
+        draw_circle(dot.x, dot.y, 9.0 * m, ROSE);
+        text_in(BODY, "?", dot.x, dot.y + 4.5 * m, 12.0 * m, WHITE);
+    }
+    if tapped(round_hit(charm, 30.0 * m)) {
+        ev = Some(Event::OpenJournal);
+    }
+    // now and then Bumbleina brings an old answer back up, in a speech bubble by the mirror
+    if let Some(line) = recall {
+        let lines = screens::journal::wrap(SCRIPT, line, 13.0 * m, 196.0 * m);
+        let h = 30.0 + 19.0 * lines.len() as f32;
+        let mut words = vec![(BODY, "from the journal", 11.0, LBL, 20.0)];
+        words.extend(lines.iter().enumerate().map(|(i, l)| (SCRIPT, l.as_str(), 13.0, BLUSH, 40.0 + 19.0 * i as f32)));
+        screens::note(&k, k.r(20.0, 420.0 - h, 218.0, h), 2.0, &words);
+    }
 
     // four teacup pots (the ones past the garden's are locked), then the energy pearls and feed
     for i in 0..4 {
         let x = 50.0 + i as f32 * 96.67;
         match garden.pots.get(i) {
-            None => cup(&k, x, 0.3, "locked"),
+            None => {
+                cup(&k, x, 0.3, "locked");
+                if let Some(lv) = coven_meta::xp::level_of(coven_meta::xp::Unlock::Pot) {
+                    text_in(BODY, &format!("lv {lv}"), k.p(x, 0.0).x, k.p(0.0, 450.0).y, 12.0 * m, fade(LBL, 0.45));
+                }
+            }
             Some(None) => {
                 cup(&k, x, 0.55, "empty");
                 if tapped(k.r(x - 36.0, 446.0, 72.0, 72.0)) {
@@ -1033,7 +1107,7 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
     draw_triangle(vec2(heart - 9.8 * m, py), vec2(heart + 9.8 * m, py), vec2(heart, py + 9.0 * m), ROSE);
     for i in 0..10 {
         let x = k.p(57.5 + i as f32 * 25.6, 0.0).x;
-        draw_circle(x, py, 7.5 * m, hex(0x2c2160));
+        draw_circle(x, py, 7.5 * m, if (i as u32) < garden.energy { ROSE } else { hex(0x2c2160) });
         draw_circle_lines(x, py, 7.5 * m, 1.0 * m, fade(WHITE, 0.7));
     }
     let feed = k.r(306.0, 537.0, 62.0, 30.0);
@@ -1204,8 +1278,8 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels) -> Option<Event> {
 }
 
 /// "Win" from the UI spec: turning rays, the compact with the wishing star, the rewards card and Bumbleina's cameo.
-/// Kingdom progress isn't built, so its row says "soon".
-fn draw_win(pl: &Play, level: usize, paid: (Option<coven_meta::garden::Species>, [u32; 6]), jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+/// `kingdom` is levels won and levels there are.
+fn draw_win(pl: &Play, level: usize, kingdom: (u32, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now, t) = (k.m, get_time() as f32, pl.end_t);
     let (w, h) = (screen_width(), screen_height());
@@ -1254,8 +1328,8 @@ fn draw_win(pl: &Play, level: usize, paid: (Option<coven_meta::garden::Species>,
     text_a(BODY, "unused moves back to your bank", left, y(410.0), 15.0 * m, SV, 0.0);
     text_a(BODY, &format!("+{}", pl.game.moves_left), right, y(410.0), 15.0 * m, hex(0xfff6c8), 1.0);
     text_a(BODY, "Cloud Kingdom reclaimed", left, y(440.0), 13.0 * m, LBL, 0.0);
-    text_a(BODY, "soon", right, y(440.0), 13.0 * m, fade(LBL, 0.6), 1.0);
-    chain(left, right, y(458.0), m);
+    text_a(BODY, &format!("{} / {}", kingdom.0, kingdom.1), right, y(440.0), 13.0 * m, LBL, 1.0);
+    chain(left, right, y(458.0), m, kingdom);
     let (next, plant, garden) = (k.r(40.0, 476.0, 310.0, 54.0), k.r(40.0, 544.0, 310.0, 48.0), k.r(40.0, 606.0, 310.0, 48.0));
     pill_button(next, "Next level", true, m, now);
     pill_button(plant, "Plant your seed", false, m, now);
@@ -1829,15 +1903,22 @@ async fn main() {
     let mut star_rng = Rng::new(42);
     let stars: Vec<Vec2> = (0..70).map(|_| vec2(star_rng.below(1000) as f32, star_rng.below(1000) as f32) / 1000.0).collect();
     let mut seed = (miniquad::date::now() * 1000.0) as u64;
-    let (mut idx, mut rate, mut save_err) = (0, None, None);
-    let mut pl = Play::new(&levels[0], 1, seed);
+    let (store, mut save) = store::Store::open();
+    let (mut idx, mut rate, mut save_err) = (save.progress.start(levels.len()), None, None);
+    let mut pl = Play::new(&levels[idx], idx + 1, seed);
     // desktop testing: SIGILS_LEVEL=n plays level n (with SIGILS_SCREEN=play)
     if let Some(n) = std::env::var("SIGILS_LEVEL").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)) {
         (idx, pl) = (n - 1, Play::new(&levels[n - 1], n, seed));
     }
-    let (store, mut save) = store::Store::open();
     let mut clock = screens::focus_run::Clock::new();
-    save.rewards.touch(clock.now); // seeds the roll, flags a return after 3+ days away
+    // desktop testing (with SIGILS_BANK): SIGILS_AWAY=1 makes this launch a return after 4 days; SIGILS_AWAY=seen skips its reunion, to shoot the cloud-bunny
+    if let Ok(v) = std::env::var("SIGILS_AWAY") {
+        save.meet(Default::default());
+        save.rewards.last_open = Some(clock.now - 4 * 86_400);
+        save.open(clock.now);
+        save.reunion.due = v != "seen";
+    }
+    save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
     clock.tick(&mut save, false, true);
     screens::focus_done::settle(&mut save, clock.now);
     store.write(&save); // pay what the clock says since the last run (touch always changes the save)
@@ -1865,7 +1946,7 @@ async fn main() {
         Ok("feed") => Screen::Feed,
         Ok("herbarium") => Screen::Herbarium,
         Ok("journal") => Screen::Journal,
-        // no game state reaches these three yet
+        // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
         Ok("reunion") => Screen::Reunion,
         Ok("create") => Screen::Create { editing: false },
         Ok("startergift") => Screen::StarterGift,
@@ -1886,27 +1967,52 @@ async fn main() {
     let (mut focus_pick, mut herb) = (1, [0, 0]);
     // the Bloom screen's (pot tapped on Main, rare seed packet opened)
     let mut bloom_pick = (0, false);
+    // the Feed screen's (food card, last gift)
+    let mut feed_pick = (0, None);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
     let mut me = save.bumbleina.clone().unwrap_or_default();
+    // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
+    let lines = coven_meta::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap_or_else(|e| panic!("assets/bumbleina.txt {e}"));
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
     let mushrooms = plants::Plants::mushrooms();
     // the pot sheet's (seed card, mana colour), and what the last level paid into the garden
     let mut pot_pick = (0, coven_meta::garden::GREEN);
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
+    // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
+    let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok());
+    if let Some(n) = env("SIGILS_XP") {
+        coven_meta::xp::grant_xp(&mut save, n);
+    }
+    save.progress.reached = env("SIGILS_WINS").unwrap_or(save.progress.reached);
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
     if let Some(n) = std::env::var("SIGILS_GARDEN").ok().and_then(|v| v.parse::<u64>().ok()) {
-        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r));
-        save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0);
-        save.garden.pour(None, coven_meta::garden::PURPLE, 0);
+        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level()));
+        save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
+        save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }
     // desktop testing (with SIGILS_GARDEN): SIGILS_BLOOM=r fills the free pots and blooms them all with roll r (0 shimmers)
     if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()) {
-        while save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0).is_some() {}
+        while save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level()).is_some() {}
         save.garden.bloom(false, || r);
         if std::env::var("SIGILS_SEEN").is_ok() {
             save.garden.blooms.iter_mut().for_each(|b| b.seen = true); // skips the rare packet, to shoot the bloom
         }
+    }
+    // today for the daily question. Desktop testing: SIGILS_DAY=n moves it n days on (to reach a recall day),
+    // and SIGILS_JOURNAL=n (with SIGILS_BANK) writes n made-up earlier pages
+    let shift = std::env::var("SIGILS_DAY").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+    let today = |now: u64| coven_meta::today::day(now, screens::focus_done::local_offset(now)) + shift;
+    if let Some(n) = std::env::var("SIGILS_JOURNAL").ok().and_then(|v| v.parse::<u64>().ok()) {
+        let said = ["soup night with friends", "grey and drizzly, cozy though", "the bakery jingle, again", "a long walk by the river with my headphones and nowhere to be"];
+        for d in (1..=n).rev().map(|k| today(clock.now) - k) {
+            save.journal.push(coven_meta::journal::Page { day: d, question: lines.ask(d).into(), answer: said[d as usize % said.len()].into() });
+        }
+    }
+    // desktop testing (with SIGILS_BLOOM): SIGILS_FEED=n harvests every bloom and sets the energy to n
+    if let Some(n) = env("SIGILS_FEED") {
+        (0..save.garden.pots.len()).for_each(|p| _ = save.garden.harvest(p));
+        save.garden.energy = n % coven_meta::energy::FULL;
     }
     // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 4;
@@ -1961,21 +2067,22 @@ async fn main() {
                 evs.push(ev);
             }
         }
+        // the letter test keys stay off where letters are typed
+        let keys = desktop && !matches!(mode, Screen::Create { .. } | Screen::Journal);
         let played = save.today.tick(clock.now, screens::focus_done::local_offset(clock.now), mode == Screen::Play);
-        if clock.tick(&mut save, desktop, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) | played {
+        if clock.tick(&mut save, keys, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) | played {
             store.write(&save);
         }
-        clock.ran_out &= !matches!(mode, Screen::FocusDone | Screen::BreakOver); // kept until the totals or the break-over card show, so a tap-blocked transition can't drop it
+        clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
         if clock.ran_out {
             evs.push(Event::EndEarly);
         }
-        let card = screens::break_over::due(&save, clock.now, one_more);
-        if desktop && is_key_pressed(KeyCode::G) && !matches!(mode, Screen::Create { .. }) {
+        if keys && is_key_pressed(KeyCode::G) {
             // desktop test key: grant 10 moves
             save.bank.credit(10);
             store.write(&save);
         }
-        if desktop && is_key_pressed(KeyCode::K) {
+        if keys && is_key_pressed(KeyCode::K) {
             show_plants = (show_plants + 1) % 4;
         }
         if show_plants > 0 {
@@ -2039,8 +2146,15 @@ async fn main() {
                 }
             }
             Screen::Main => {
-                let ev = draw_main(idx + 1, save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], &jw, &bee);
+                let today = today(clock.now);
+                let recall = coven_meta::journal::recall(&save.journal, today).map(|p| {
+                    let short: String = if p.answer.chars().count() > 40 { p.answer.chars().take(38).chain("...".chars()).collect() } else { p.answer.clone() };
+                    me.fill(lines.recall(today)).replace("{answer}", &short)
+                });
+                let ask = save.can_answer(today);
+                let ev = draw_main(idx + 1, save.progress.level(), save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
+                screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
@@ -2065,10 +2179,13 @@ async fn main() {
             Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
-            Screen::Feed => evs.extend(screens::feed::draw(&jw, &bee)),
-            Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, &jw, [&plants, &mushrooms, &crystals])),
-            Screen::Journal => evs.extend(screens::journal::draw(&me, &jw)),
-            Screen::Reunion => evs.extend(screens::reunion::draw(&me, &jw, &bee)),
+            Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
+            Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
+            Screen::Journal => {
+                let today = today(clock.now);
+                evs.extend(screens::journal::draw(&me, &mut save, &store, &lines, today, &jw))
+            }
+            Screen::Reunion => evs.extend(screens::reunion::draw(&me, &mut save, &store, &jw, &bee)),
             Screen::Create { editing } => {
                 evs.extend(screens::create::draw(&mut me, editing, &mut save, &store, &jw, &bee));
                 bee.outfit = me.outfit as usize;
@@ -2097,7 +2214,7 @@ async fn main() {
                     }
                 }
                 let h = pl.game.h;
-                let b = Board::fit(pl.game.w, h, 196.0 * u, 125.0 * u);
+                let b = Board::play(screen_width(), screen_height(), pl.game.w, h).board;
                 pl.frozen = save.bank.is_empty();
                 pl.buzz = save.sounds[2];
                 if live {
@@ -2111,7 +2228,8 @@ async fn main() {
                     if pl.game.won() && pl.queue.is_empty() && !pl.credited {
                         pl.credited = true;
                         save.bank.credit(pl.game.moves_left); // the level's leftover moves come back as a bonus
-                        let (s, mana) = save.garden.win(pl.game.cleared, seed);
+                        let (s, mana) = save.garden.win(pl.game.cleared, seed, save.progress.level());
+                        save.progress.won(idx); // pushes the invaders back a step
                         paid = (Some(s), mana);
                         store.write(&save);
                     }
@@ -2154,7 +2272,7 @@ async fn main() {
                     _ if nudge => None,
                     Screen::LevelStart => draw_level_start(&pl, idx + 1, levels[idx].hard, save.bank.moves, &jw),
                     Screen::Pause => draw_pause(&pl, idx + 1, &mut save.sounds, &jw),
-                    Screen::Win => draw_win(&pl, idx + 1, paid, &jw, &bee),
+                    Screen::Win => draw_win(&pl, idx + 1, save.progress.kingdom(levels.len()), paid, &jw, &bee),
                     Screen::OutOfMoves => draw_lose(&pl, paid.1, &jw),
                     Screen::BankEmpty => draw_bank_empty(u, &jw, &bee),
                     _ => None,
@@ -2165,12 +2283,13 @@ async fn main() {
             store.write(&save);
         }
         unpose(shown);
+        let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)); // after the draw, which sets one_more on its tap
         let (locked, roll_due) = (clock.play_locked(&save), save.roll_due());
         // step calls route for each event until one routes, so only that one may sound
         let route = |ev| {
             let sound = event_sound(&ev);
             let (to, effects) = screen::route(mode, ev, desktop, locked, roll_due);
-            if routed(mode, to, card, &effects) {
+            if screen::moves(mode, to, card, &effects) {
                 sound.into_iter().for_each(sfx::play);
             }
             (to, effects)
@@ -2203,7 +2322,13 @@ async fn main() {
                 me = save.bumbleina.clone().unwrap_or_default();
                 bee.outfit = me.outfit as usize;
             }
+            if mode == Screen::Journal && to != mode {
+                screens::journal::stop_typing(); // however it's left, the keyboard goes
+            }
             if to != mode {
+                if to == Screen::FocusDone && clock.ran_out {
+                    sfx::play("focus-complete"); // however it ran out, from any screen; End early stays quiet
+                }
                 screen_sound(mode, to);
             }
             if to == Screen::Play && mode != Screen::Play {
@@ -2262,11 +2387,6 @@ fn fire_names(fired: &[(usize, Power)]) -> Vec<&'static str> {
     }
 }
 
-/// Whether `route` did anything once a due card is applied, as `Flow::step` decides: a locked Play tap stays silent.
-fn routed(from: Screen, to: Screen, due: Option<Screen>, effects: &[Effect]) -> bool {
-    screen::card(to, due) != from || !effects.is_empty()
-}
-
 /// Sounds for taps and board moments that lead somewhere; plain buttons already tick in `tapped`.
 fn event_sound(ev: &Event) -> Option<&'static str> {
     use Event::*;
@@ -2288,7 +2408,6 @@ fn event_sound(ev: &Event) -> Option<&'static str> {
 /// Sounds for arriving on a screen, whatever led there.
 fn screen_sound(from: Screen, to: Screen) {
     match (from, to) {
-        (Screen::FocusRun, Screen::FocusDone) => sfx::play("focus-complete"),
         (_, Screen::Bloom) => sfx::play("bloom-reveal"),
         (_, Screen::StarterGift) => sfx::play("starter-gift"),
         (_, Screen::Reunion) => sfx::play("reunion"),
@@ -2319,14 +2438,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn kingdom_levels_matches_the_level_files() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let n = (1..).take_while(|i| std::path::Path::new(&format!("{dir}/{i:04}.txt")).exists()).count();
+        assert_eq!(n as u32, coven_meta::xp::KINGDOM_LEVELS, "raise KINGDOM_LEVELS when levels are added");
+    }
+
+    #[test]
     fn locked_play_is_silent_and_combos_name_one_clip() {
         let locked = screen::route(Screen::Main, Event::OpenLevel, true, true, false);
-        assert!(!routed(Screen::Main, locked.0, None, &locked.1));
-        assert!(routed(Screen::Main, Screen::Main, None, &[Effect::NewLevel]));
+        assert!(!screen::moves(Screen::Main, locked.0, None, &locked.1));
+        assert!(screen::moves(Screen::Main, Screen::Main, None, &[Effect::NewLevel]));
         // a due BreakOver turns "one more level" back into BreakOver: no move, so no sound
-        assert!(!routed(Screen::BreakOver, Screen::LevelStart, Some(Screen::BreakOver), &[]));
+        assert!(!screen::moves(Screen::BreakOver, Screen::LevelStart, Some(Screen::BreakOver), &[]));
         assert_eq!(fire_names(&[(0, Power::Bomb), (1, Power::Bomb)]), ["combo-bomb-bomb"]);
         assert_eq!(fire_names(&[(0, Power::Star)]), ["star-fires"]);
+    }
+
+    #[test]
+    fn board_keeps_its_margin_and_gap_at_every_aspect() {
+        for (sw, sh) in [(432.0, 960.0), (540.0, 960.0), (720.0, 960.0)] {
+            let PlayLayout { panel, row, board: b, tray } = Board::play(sw, sh, 7, 7);
+            let (u, m) = (sw.min(sh * 0.5625) / 540.0, sw.min(sh * 0.5625) / 390.0);
+            let pad = 6.0 * u;
+            let frame = Rect::new(b.o.x - pad, b.o.y - pad, b.cs * 7.0 + 2.0 * pad, b.cs * 7.0 + 2.0 * pad);
+            let sparkle = 0.45 * b.cs;
+            assert!(frame.x >= 16.0 * m && frame.x - sparkle >= 0.0 && frame.right() + sparkle <= sw, "{sw}x{sh}: side margin");
+            assert!((frame.y - row.bottom() - 16.0 * m).abs() < 0.01, "{sw}x{sh}: row to board gap");
+            assert!(row.y - panel.bottom() >= 12.0 * m - 0.01, "{sw}x{sh}: row clear of the HUD frame");
+            assert!(tray.bottom() <= sh - 18.0 * m + 0.01, "{sw}x{sh}: satchel on screen");
+            // praise (#95) gets the roomy gap between the board and the satchel's label
+            assert!((tray.y - 26.0 * u - frame.bottom() - 4.0 * u) * 0.75 >= 28.0 * u, "{sw}x{sh}: praise room");
+        }
     }
 
     #[test]

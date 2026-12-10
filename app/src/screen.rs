@@ -152,7 +152,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main, OpenPot, _) => (PotSheet, vec![]),
         // the won board is done with, so planting moves on to the next level
         (Win, OpenPot, _) => (PotSheet, vec![Effect::NewLevel]),
-        (Main, OpenFeed, _) => (Feed, vec![]),
+        (Main | Bloom, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
         (Main, OpenPotBloom(_), _) => (Bloom, vec![]),
@@ -191,6 +191,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
 pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, roll_due: bool) -> (Screen, Vec<Effect>) {
     match (screen, event, play_locked) {
         (_, Event::OpenLevel, true) => (screen, vec![]),
+        (Screen::Edit, Event::ToggleEdit | Event::EditorDone, true) => (Screen::Main, vec![]), // leaving the desktop editor mustn't open Play (#70)
         (Screen::Main, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
         (Screen::Main, Event::OpenFocus, false) if roll_due => (Screen::FocusDone, vec![]),
         _ => next(screen, event, desktop),
@@ -198,12 +199,24 @@ pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, rol
 }
 
 /// End-of-level cards: BreakOver (#106), and any later card that must never interrupt a level. A due card waits
-/// for the level to end, then takes the place of the next LevelStart, or shows over Main or FocusDone.
+/// for the level to end, then takes the place of the next LevelStart, or shows over Main, or in place of FocusDone's exit (FocusDone itself holds it, so a reveal stays on screen).
 pub fn card(to: Screen, due: Option<Screen>) -> Screen {
     match (to, due) {
         (Screen::Main | Screen::FocusDone | Screen::LevelStart, Some(c)) => c,
         _ => to,
     }
+}
+
+/// Whether a route from `from` goes anywhere once a due card is applied; a locked Play tap doesn't.
+/// FocusDone holds a due card until a route leaves it, so a tap that stays on FocusDone doesn't move.
+pub fn moves(from: Screen, to: Screen, due: Option<Screen>, effects: &[Effect]) -> bool {
+    let held = from == Screen::FocusDone && to == from;
+    (!held && card(to, due) != from) || !effects.is_empty()
+}
+
+/// The focus-ran-out flag stays set until the totals or the break-over card show, so a tap-blocked transition can't drop it (#70).
+pub fn keep_ran_out(ran_out: bool, mode: Screen) -> bool {
+    ran_out && !matches!(mode, Screen::FocusDone | Screen::BreakOver)
 }
 
 /// How a screen comes in and goes out (#90). Play is the popups' backdrop and Edit and Rig are desktop tools, so they cut.
@@ -328,13 +341,13 @@ impl Flow {
         self.since += dt;
         for ev in evs.into_iter().filter(|_| !busy) {
             let (to, effects) = route(ev);
-            let to = card(to, due);
-            if to != mode || !effects.is_empty() {
+            if moves(mode, to, due, &effects) {
+                let to = card(to, due);
                 (self.going, self.since) = (Some((to, effects)), 0.0);
                 break;
             }
         }
-        if self.going.is_none() && !busy && card(mode, due) != mode {
+        if self.going.is_none() && !busy && mode != Screen::FocusDone && card(mode, due) != mode {
             (self.going, self.since) = (Some((card(mode, due), vec![])), 0.0);
         }
         let since = self.since;
@@ -353,6 +366,15 @@ pub fn lose_heading(done: u32, total: u32) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{Effect::*, Event::*, Screen::*, *};
+
+    #[test]
+    fn ran_out_stays_until_the_totals_or_the_card_show() {
+        assert!(keep_ran_out(true, Main));
+        assert!(keep_ran_out(true, FocusRun));
+        assert!(!keep_ran_out(true, FocusDone));
+        assert!(!keep_ran_out(true, BreakOver));
+        assert!(!keep_ran_out(false, Main));
+    }
 
     #[test]
     fn e_toggles_editor_and_restarts_play_on_exit() {
@@ -448,6 +470,8 @@ mod tests {
             assert_eq!(next(to, Back, false), (Main, vec![]));
         }
         assert_eq!(next(Bloom, Back, false), (Main, vec![]));
+        // harvest goes on to feed her
+        assert_eq!(next(Bloom, OpenFeed, false), (Feed, vec![]));
         assert_eq!(next(Reunion, Garden, false), (Main, vec![]));
     }
 
@@ -674,6 +698,48 @@ mod tests {
     }
 
     #[test]
+    fn a_due_card_waits_for_focus_done_to_be_left() {
+        let due = Some(BreakOver);
+        let mut f = Flow::new();
+        f.since = 1.0;
+        assert_eq!(f.step(FocusDone, 0.5, vec![], due, |e| next(FocusDone, e, false)), None);
+        assert!(f.going.is_none());
+        // a stay-put tap doesn't leave it either, so it makes no sound
+        assert!(!moves(FocusDone, FocusDone, due, &[]));
+        let landed = run(&mut f, FocusDone, vec![OpenLevel], due);
+        assert_eq!(landed, vec![(BreakOver, vec![])]);
+    }
+
+    #[test]
+    fn a_return_shows_the_reunion_once() {
+        const T0: u64 = 1_700_000_000;
+        let mut save = coven_meta::Save::new();
+        save.meet(Default::default());
+        save.open(T0);
+        save.open(T0 + 4 * 86_400);
+        // the launch lands on Main and the reunion comes in over it, as main.rs computes the card
+        let due = || save.reunion.due.then_some(Reunion);
+        let mut f = Flow::new();
+        f.since = 1.0;
+        assert_eq!(run(&mut f, first(true, None, false), vec![], due()), vec![(Reunion, vec![])]);
+        save.reunion.due = false; // the screen clears it as it draws
+        let mut f = Flow::new();
+        f.since = 1.0;
+        assert_eq!(run(&mut f, Reunion, vec![Garden], None), vec![(Main, vec![])]);
+        // a relaunch an hour later stays on Main
+        save.open(T0 + 4 * 86_400 + 3600);
+        assert_eq!(save.reunion.due.then_some(Reunion), None);
+    }
+
+    #[test]
+    fn one_more_level_starts_on_the_first_tap() {
+        // the tap sets one_more, so the due card computed after the draw is gone
+        let mut f = Flow::new();
+        f.since = 1.0;
+        assert_eq!(run(&mut f, BreakOver, vec![OpenLevel], None), vec![(LevelStart, vec![])]);
+    }
+
+    #[test]
     fn play_to_pause_lands_on_the_same_frame() {
         let mut f = Flow::new();
         assert_eq!(f.step(Play, 0.016, vec![OpenPause], None, |e| next(Play, e, false)), Some((Pause, vec![])));
@@ -687,6 +753,14 @@ mod tests {
         assert!(busy(Main, 5.0, true));
         // the board under the popups takes taps at once
         assert!(!busy(Play, 0.0, false));
+    }
+
+    #[test]
+    fn the_editor_cannot_open_locked_play() {
+        for e in [ToggleEdit, EditorDone] {
+            assert_eq!(route(Edit, e, true, true, false), (Main, vec![]));
+            assert_eq!(route(Edit, e, true, false, false), (Play, vec![NewPlay]));
+        }
     }
 
     #[test]

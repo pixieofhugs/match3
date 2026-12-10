@@ -53,7 +53,8 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - **feed her:** with food grown in the garden
   - **fill her energy:** feeding her garden food fills her **energy**. When it's full she brings back a surprise gift (a variable reward), and the meter starts again. It never drains and never resets daily. Energy never gates play: only the move bank does.
   - **talk with her:** like Finch, every day she asks one **daily question** about the (real) world.
-    - Answering is optional and pays a fixed gift of one seed (never a random roll).
+    - Answering is optional and pays a fixed gift of one seed (never a random roll) plus 10 XP (`DAILY_XP`), once a day.
+    - The seed (default, #13): of the species open at your level, one missing from the herbarium first, then the one you hold fewest seeds of; ties go to catalogue order.
     - Answers go into a journal you can scroll back through.
     - Now and then she brings an old answer back up.
   - **wants:** "I'd love a pink moonbell!" A want waits forever and pays a bonus when granted.
@@ -104,6 +105,8 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - Amounts are tuned together with the move economy.
 - **Progression:** levels form one linear sequence through the kingdom. Each win pushes the invaders back a step, and the garden screen shows how far you've reclaimed (kingdom progress measures the puzzle).
 - **XP measures you:** earned from focused minutes (and daily questions). Each player level unlocks something: another pot, a seed species, a mana colour's use, later outfits.
+  - **Builder defaults (#12, 2026-12-10; tune with the month sim):** 1 XP per paid focused minute, granted when the session settles. Going from level n to n+1 costs 75 × n XP (level 2 at 75, 3 at 225, 4 at 450, 5 at 750, 10 at 3375). Level 1 starts with 3 pots, green mana, and the common and dewy fruits and veggies. Each level then unlocks one thing (`meta/src/xp.rs` `UNLOCKS`): 2 violet mana (crystals) · 3 pumpkin · 4 the 4th pot · 5 watermelon · 6 mushrooms (common and dewy) · 7 tomato · 8 dragonfruit · 9 toadstool · 10 glowcap. Main draws four pots, so the table stops at four; flowers and carnivorous plants get rows when their art lands. Old saves start at level 1.
+  - **Kingdom progress:** one step per level won, ever, out of the levels there are (100). Main and the Win card show it as ten beads, one lit per tenth. Main's locket shows the player level; the Play ribbon shows the puzzle level.
 - **The match-3 is locked during a focus session** and opens on the break. The garden, herbarium and journal stay open.
 - **Pomodoro screen:** Bumbleina studies or tends the garden beside the countdown. During the break she talks to you or asks to be fed.
 - **v1 scope:**
@@ -149,7 +152,8 @@ Most of Molly's hands-on time goes into making levels, so the tooling comes firs
 Card collections, adventure/expedition modes, live-ops events and timers, clans, ads, real-money purchases (v1; see pillar 6), a production-chain meta, a merge meta (the garden replaced it), Habit Log integration (pomodoro first), generated character art, iOS builds.
 
 ## 10. Open decisions
-- Shimmer rates and N: starting at 1 in 30, 1 in 10 after 50+ focused minutes, N = 40 (`meta/src/bloom.rs`); tune with the month sim.
+- Shimmer rates and N: starting at 1 in 30, 1 in 10 after 50+ focused minutes, N = 40 (`meta/src/bloom.rs`); with the pity the effective rate is about 1 in 22.5, a third above §5's "about 1 in 30". Tune with the month sim.
+- Bloom threshold: any session with ≥1 paid minute, stopped early included; revisit if it is gamed.
 - Where coins come from once clothes arrive.
 - Notifications: a separate pass and research topic.
 - Monetization (phase 3): microtransactions aren't ruled out, within pillar 6 (moves are never sold).

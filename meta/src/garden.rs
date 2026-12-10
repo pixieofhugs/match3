@@ -24,10 +24,9 @@ pub enum Category {
 }
 
 impl Category {
-    /// Categories whose seeds levels pay: v1's fruits and veggies, plus mushrooms (they count as plants and
-    /// their art has landed). The rest unlock with XP as their art lands.
-    pub fn unlocked(self) -> bool {
-        matches!(self, Category::Veggies | Category::Fruits | Category::Mushrooms)
+    /// Whether wins can pay any of this category's seeds at player `level` (`xp::UNLOCKS`).
+    pub fn unlocked(self, level: u32) -> bool {
+        Species::ALL.iter().any(|&s| s.info().1 == self && crate::xp::seed_open(s, level))
     }
 }
 
@@ -150,20 +149,35 @@ pub struct Garden {
     pub blooms: Vec<crate::bloom::Bloom>,
     /// Plant blooms since the last shimmer, for the hidden pity. Never shown.
     pub since_shimmer: u32,
+    /// Harvested food waiting to be fed, in the order it was harvested (#11).
+    pub food: Vec<Species>,
+    /// Shimmers kept as garden decorations (#11).
+    pub decorations: Vec<Species>,
+    /// Harvested crystals. What they do is not decided yet.
+    pub crystals: Vec<Crystal>,
+    /// Bumbleina's energy, 0 to `energy::FULL - 1`. Never drains (#11).
+    pub energy: u32,
 }
 
 impl Default for Garden {
     fn default() -> Garden {
-        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0 }
+        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0 }
     }
 }
 
 /// splitmix64 of the caller's roll, so neighbouring rolls (seed + 1) don't give neighbouring picks.
-fn mix(roll: u64) -> u64 {
+pub(crate) fn mix(roll: u64) -> u64 {
     let mut z = roll.wrapping_add(0x9E37_79B9_7F4A_7C15);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^ (z >> 31)
+}
+
+/// A weighted draw from `pool` (species, weight). None if the pool is empty or weighs nothing.
+pub(crate) fn pick(roll: u64, pool: &[(Species, u64)]) -> Option<Species> {
+    let total = pool.iter().map(|p| p.1).sum::<u64>();
+    let mut r = mix(roll) % total.max(1);
+    pool.iter().find(|p| r < p.1 || { r -= p.1; false }).map(|p| p.0)
 }
 
 fn most(cleared: [u32; 6]) -> usize {
@@ -171,16 +185,15 @@ fn most(cleared: [u32; 6]) -> usize {
 }
 
 impl Garden {
-    /// A win: one seed from an unlocked species (missing ones weighted up) and `WIN_MANA` split by `cleared`
+    /// A win: one seed from a species open at player `level` (missing ones weighted up) and `WIN_MANA` split by `cleared`
     /// (the level's cleared gems per colour; the rounding remainder goes to the most-cleared). Returns what it paid.
-    pub fn win(&mut self, cleared: [u32; 6], roll: u64) -> (Species, [u32; 6]) {
+    pub fn win(&mut self, cleared: [u32; 6], roll: u64, level: u32) -> (Species, [u32; 6]) {
         let pool: Vec<(Species, u64)> = Species::ALL
             .into_iter()
-            .filter(|s| s.info().1.unlocked())
+            .filter(|&s| crate::xp::seed_open(s, level))
             .map(|s| (s, if self.herbarium.contains(&s) { 1 } else { NEW_WEIGHT }))
             .collect();
-        let mut r = mix(roll) % pool.iter().map(|p| p.1).sum::<u64>();
-        let seed = pool.iter().find(|p| r < p.1 || { r -= p.1; false }).map_or(Species::Kale, |p| p.0);
+        let seed = pick(roll, &pool).unwrap_or(Species::Kale);
         self.seeds.push(seed);
         let total: u32 = cleared.iter().sum();
         let mut pay = [0; 6];
@@ -215,10 +228,10 @@ impl Garden {
 
     /// Plants and pours into the first empty pot, which becomes a bud at once. Green mana grows `seed`
     /// (spending it); purple grows a crystal picked by `roll` (plus the pots already filled, so two pours on one roll can differ) and needs no seed. Other colours have no job yet.
-    /// Returns the bud, or None (nothing spent) without a free pot, enough mana, or the seed.
-    pub fn pour(&mut self, seed: Option<Species>, colour: u8, roll: u64) -> Option<Bud> {
+    /// Returns the bud, or None (nothing spent) without a free pot, enough mana, the seed, or the colour open at `level`.
+    pub fn pour(&mut self, seed: Option<Species>, colour: u8, roll: u64, level: u32) -> Option<Bud> {
         let pot = self.free_pot()?;
-        if self.mana.get(colour as usize).is_none_or(|&m| m < POUR) {
+        if !crate::xp::colour_open(colour, level) || self.mana.get(colour as usize).is_none_or(|&m| m < POUR) {
             return None;
         }
         let bud = match colour {
@@ -243,7 +256,7 @@ mod tests {
     fn two_violet_pours_on_one_roll_can_differ() {
         let differs = |roll| {
             let mut g = Garden { mana: [POUR * 2; 6], ..Garden::default() };
-            g.pour(None, PURPLE, roll) != g.pour(None, PURPLE, roll)
+            g.pour(None, PURPLE, roll, 2) != g.pour(None, PURPLE, roll, 2)
         };
         assert!((0..20).any(differs));
     }
@@ -251,25 +264,25 @@ mod tests {
     #[test]
     fn a_win_pays_one_unlocked_seed_and_mana_by_colours_cleared() {
         let mut g = Garden::default();
-        let (seed, pay) = g.win([30, 0, 10, 60, 0, 20], 7);
+        let (seed, pay) = g.win([30, 0, 10, 60, 0, 20], 7, 1);
         assert_eq!(g.seeds, vec![seed]);
-        assert!(seed.info().1.unlocked());
+        assert!(seed.info().1.unlocked(1));
         assert_eq!(pay.iter().sum::<u32>(), WIN_MANA);
         // 30/120, 10/120, 60/120, 20/120 of 12 is 3, 1, 6, 2; nothing for colours not cleared
         assert_eq!(pay, [3, 0, 1, 6, 0, 2]);
         assert_eq!(g.mana, pay);
         // the remainder goes to the most-cleared colour, so every win pays exactly WIN_MANA
-        assert_eq!(g.win([1, 1, 1, 1, 1, 2], 8).1, [1, 1, 1, 1, 1, 7]);
+        assert_eq!(g.win([1, 1, 1, 1, 1, 2], 8, 1).1, [1, 1, 1, 1, 1, 7]);
         assert_eq!(g.mana.iter().sum::<u32>(), 2 * WIN_MANA);
     }
 
     #[test]
     fn seeds_favour_species_missing_from_the_herbarium() {
         let mut g = Garden { herbarium: Species::ALL.into_iter().filter(|s| *s != Species::Tomato).collect(), ..Default::default() };
-        let tomatoes = (0..1000).filter(|&r| g.win([1; 6], r).0 == Species::Tomato).count();
+        let tomatoes = (0..1000).filter(|&r| g.win([1; 6], r, 99).0 == Species::Tomato).count();
         // 18 unlocked species, 17 of them logged at weight 1 and tomato at 3: 3/20 of draws
         assert!((110..190).contains(&tomatoes), "{tomatoes}");
-        assert!(g.seeds.iter().all(|s| s.info().1.unlocked()));
+        assert!(g.seeds.iter().all(|s| s.info().1.unlocked(99)));
     }
 
     #[test]
@@ -285,19 +298,19 @@ mod tests {
         let mut g = Garden { seeds: vec![Species::Kale, Species::Peach], mana: [5, 0, 0, 7, 0, 3], ..Default::default() };
         assert_eq!(g.pots.len(), 3);
         // no job for rose yet, and green needs a seed the player holds
-        assert_eq!(g.pour(Some(Species::Kale), 0, 0), None);
-        assert_eq!(g.pour(Some(Species::Tomato), GREEN, 0), None);
-        assert_eq!(g.pour(None, GREEN, 0), None);
-        assert_eq!(g.pour(Some(Species::Peach), GREEN, 0), Some(Bud::Plant(Species::Peach)));
+        assert_eq!(g.pour(Some(Species::Kale), 0, 0, 2), None);
+        assert_eq!(g.pour(Some(Species::Tomato), GREEN, 0, 2), None);
+        assert_eq!(g.pour(None, GREEN, 0, 2), None);
+        assert_eq!(g.pour(Some(Species::Peach), GREEN, 0, 2), Some(Bud::Plant(Species::Peach)));
         assert_eq!((g.pots[0], g.seeds.clone(), g.mana[3]), (Some(Bud::Plant(Species::Peach)), vec![Species::Kale], 4));
-        assert!(matches!(g.pour(None, PURPLE, 1), Some(Bud::Crystal(_))));
+        assert!(matches!(g.pour(None, PURPLE, 1, 2), Some(Bud::Crystal(_))));
         assert_eq!((g.mana[5], g.seeds.len()), (0, 1));
         // out of purple; then the last pot fills and the garden is full
-        assert_eq!(g.pour(None, PURPLE, 1), None);
-        assert_eq!(g.pour(Some(Species::Kale), GREEN, 0), Some(Bud::Plant(Species::Kale)));
+        assert_eq!(g.pour(None, PURPLE, 1, 2), None);
+        assert_eq!(g.pour(Some(Species::Kale), GREEN, 0, 2), Some(Bud::Plant(Species::Kale)));
         assert_eq!(g.free_pot(), None);
         g.seeds.push(Species::Corn);
-        assert_eq!(g.pour(Some(Species::Corn), GREEN, 0), None);
+        assert_eq!(g.pour(Some(Species::Corn), GREEN, 0, 2), None);
         assert_eq!(g.mana[3], 1);
     }
 

@@ -1,5 +1,5 @@
 // 90: chapter end: storm ring · medium-hard
-moves 29
+moves 45
 colors 5
 goal clouds
 goal frost
