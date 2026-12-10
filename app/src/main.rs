@@ -1267,7 +1267,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     text_a(BODY, "kingdom", k.p(18.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 0.0);
     chain(k.p(78.0, 0.0).x, k.p(326.0, 0.0).x, ky, m, kingdom);
     text_a(BODY, &format!("{}/{}", kingdom.0, kingdom.1), k.p(376.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 1.0);
-    if tapped(k.r(10.0, 82.0, 370.0, 28.0)) {
+    if tapped(k.r(10.0, 76.0, 370.0, 48.0)) {
         let lines = ["the cloud kingdom".to_string(), "each level you win reclaims a piece of it".to_string(), format!("{} of {} reclaimed", kingdom.0, kingdom.1), "more to discover".to_string()];
         screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
     }
@@ -1366,7 +1366,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     } else if tapped(grow(feed, 9.0 * m)) {
         ev = Some(Event::OpenFeed);
     }
-    if tapped(k.r(14.0, 536.0, 282.0, 32.0)) {
+    if tapped(k.r(14.0, 528.0, 282.0, 48.0)) {
         let full = coven_meta::energy::FULL;
         let fed = if garden.food.is_empty() { "harvest a bloom first".to_string() } else { format!("{} food held", garden.food.len()) };
         let lines = ["her energy".to_string(), "feed her harvested food to fill a pearl; a full row brings a gift".to_string(), format!("{}/{full} pearls · {fed}", garden.energy)];
@@ -1427,6 +1427,34 @@ fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::
         Feed => Some(("Feed her", Event::OpenFeed)),
     };
     (lines, go)
+}
+
+#[cfg(test)]
+mod wish_card_tests {
+    use super::*;
+    use coven_meta::{garden::Species, want::WishStep::*};
+
+    #[test]
+    fn every_wish_step_has_its_button_and_line() {
+        let w = Some(Species::Corn);
+        let cases = [
+            (Seed, Some(("Play", Event::OpenLevel)), Some(1)),
+            (Plant { green: false }, Some(("Play", Event::OpenLevel)), Some(2)),
+            (Plant { green: true }, Some(("Plant it", Event::OpenPot)), Some(2)),
+            (Focus, Some(("Start a focus", Event::OpenFocus)), Some(3)),
+            (Harvest(2), Some(("Harvest", Event::OpenPotBloom(2))), Some(4)),
+            (Feed, Some(("Feed her", Event::OpenFeed)), Some(5)),
+        ];
+        for (step, go, line) in cases {
+            let (lines, got) = wish_card(w, step);
+            assert_eq!(got, go, "{step:?}");
+            assert_eq!(step.line(), line, "{step:?}");
+            assert_eq!(lines.len(), 6, "title and five steps");
+        }
+        assert_eq!(wish_card(w, NoWish).1, None);
+        assert_eq!(NoWish.line(), None);
+        assert_eq!(wish_card(None, NoWish).1, None);
+    }
 }
 
 /// What an unlock is, in the locket's words.

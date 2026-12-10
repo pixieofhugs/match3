@@ -44,7 +44,8 @@ impl crate::garden::Garden {
         if self.food.contains(&w) {
             return WishStep::Feed;
         }
-        match self.pots.iter().position(|p| *p == Some(crate::garden::Bud::Plant(w))) {
+        // two pots of the species: a bloomed one wins over a bud
+        match (0..self.pots.len()).filter(|&i| self.pots[i] == Some(crate::garden::Bud::Plant(w))).max_by_key(|&i| self.bloom_in(i).is_some()) {
             Some(i) if self.bloom_in(i).is_some() => WishStep::Harvest(i),
             Some(_) => WishStep::Focus,
             None if self.seeds.contains(&w) => WishStep::Plant { green: self.mana[crate::garden::GREEN as usize] >= crate::garden::POUR },
@@ -133,6 +134,9 @@ mod tests {
         assert_eq!(g.wish_step(w), WishStep::Focus);
         g.blooms.push(Bloom { pot: 1, shimmer: false, new: false, seen: true });
         assert_eq!(g.wish_step(w), WishStep::Harvest(1));
+        g.pots[0] = Some(Bud::Plant(Species::Corn)); // a bud in the higher pot must not hide the bloom below
+        assert_eq!(g.wish_step(w), WishStep::Harvest(1));
+        g.pots[0] = None;
         g.food.push(Species::Corn);
         assert_eq!(g.wish_step(w), WishStep::Feed);
         assert_eq!(WishStep::Feed.line(), Some(5));
