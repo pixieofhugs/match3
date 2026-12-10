@@ -18,8 +18,8 @@
 
 ## Difficulty knobs
 In rough order of strength:
-- **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54). Exception: jar levels use 4 colours (at 5 the one-move bot stays under about 20%); medium jar levels 50, 51, 59, 63, 71, 80, 87, 92, 96, 99 do. See the #66 assumptions.
-- **moves:** 20–35 (jar and ribbon levels may run outside it: 39, 48 and 82 sit at 13–14 moves, 71 and 86 at 48–49; retune with play data, #202); star-seed levels up to 46 (33, 47, 83, 90, 99). The win-rate bot plays one greedy move at a time and can't set up a seed's drop, so it needs spare moves to reach the § Schedule targets. Per #65's assumption, revisit with play data. 39 and 48 at 13 moves only work because the greedy bot never runs short of colour-goal gems, so check them against a human.
+- **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54). Exception: jar levels mostly use 4 colours (at 5 the one-move bot stays under about 20%); medium jar levels 50, 51, 59, 63, 71, 80, 87, 92, 96, 99 do. Level 52 (jars, medium) stays at 5. See the #66 assumptions.
+- **moves:** 20–35 (jar and ribbon levels may run outside it: 39, 48 and 82 sit at 13–14 moves, 80 at 16, 54 at 37, 71 and 86 at 48–49; retune with play data, #202); star-seed levels up to 46 (33, 47, 83, 90, 99). The win-rate bot plays one greedy move at a time and can't set up a seed's drop, so it needs spare moves to reach the § Schedule targets. Per #65's assumption, revisit with play data. 39, 48 and 80 at 13–16 moves only work because the greedy bot never runs short of colour-goal gems, so check them against a human.
 - **goal size**
 - **blocker count and layers**
 - **board shape**
