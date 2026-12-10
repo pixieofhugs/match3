@@ -2335,8 +2335,8 @@ async fn main() {
     let (mut focus_pick, mut herb) = (coven_meta::focus::PRESETS.iter().position(|&p| p == coven_meta::focus::DEFAULT_PRESET).unwrap_or(0), [0, 0]);
     // the Bloom screen's (pot tapped on Main, rare seed packet opened)
     let mut bloom_pick = (0, false);
-    // the Feed screen's (food card, last gift)
-    let mut feed_pick = (0, None);
+    // the Feed screen's (food card, last gift, tapped this visit)
+    let mut feed_pick = (0, None, false);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
     let mut me = save.bumbleina.clone().unwrap_or_default();
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
@@ -2344,8 +2344,8 @@ async fn main() {
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
     let mushrooms = plants::Plants::mushrooms();
-    // the pot sheet's (seed card, mana colour), and what the last level paid into the garden
-    let mut pot_pick = (0, coven_meta::garden::GREEN);
+    // the pot sheet's (seed card, mana colour, tapped this visit), and what the last level paid into the garden
+    let mut pot_pick = (0, coven_meta::garden::GREEN, false);
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
     // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
     let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok()).filter(|_| test_run);
@@ -2532,6 +2532,9 @@ async fn main() {
         if !over_board(mode) {
             pose(shown);
         }
+        // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
+        pot_pick.2 &= matches!(mode, Screen::PotSheet);
+        feed_pick.2 &= matches!(mode, Screen::Feed);
         match mode {
             Screen::Rig => {
                 // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves

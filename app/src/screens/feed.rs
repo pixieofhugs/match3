@@ -26,9 +26,9 @@ pub fn energy_popover(garden: &coven_meta::garden::Garden, at: Vec2, button: boo
     popover(at, &lines, (button && !garden.food.is_empty()).then_some(("Feed", Event::OpenFeed)));
 }
 
-/// `pick` is (the food card chosen, what the last give got back), kept by the caller.
+/// `pick` is (the food card chosen, what the last give got back, tapped this visit), kept by the caller.
 #[allow(clippy::too_many_arguments)]
-pub fn draw(pick: &mut (usize, Option<Said>), save: &mut Save, store: &Store, me: &Bumbleina, lines: &Lines, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
+pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, me: &Bumbleina, lines: &Lines, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
@@ -105,7 +105,7 @@ pub fn draw(pick: &mut (usize, Option<Said>), save: &mut Save, store: &Store, me
         text_a(BODY, &format!("\u{d7}{n}"), r.right() - 10.0 * m, r.y + 18.0 * m, 12.0 * m, TITLE, 1.0);
         text_in(BODY, s.name(), r.center().x, r.y + 92.0 * m, 14.0 * m, TITLE);
         if tapped(r) {
-            *pick = (i, None);
+            *pick = (i, None, true);
         }
     }
     let ly = 601.0 + (rows - 1) as f32 * 116.0;
@@ -137,7 +137,8 @@ pub fn draw(pick: &mut (usize, Option<Said>), save: &mut Save, store: &Store, me
             blocked(feed, "harvest a bloom first ✨");
         }
     }
-    tapped(round_hit(close, 24.0 * m)).then(|| {
+    // a food tapped this visit and not yet fed is mid-edit
+    (tapped(round_hit(close, 24.0 * m)) || outside_tap(&k, 324.0, pick.2 && pick.1.is_none())).then(|| {
         pick.1 = None;
         Event::Back
     })
