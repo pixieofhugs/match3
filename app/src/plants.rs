@@ -12,6 +12,9 @@ pub const SPECIES: [&str; 12] = [
 /// The 6 magic crystals, grown with purple mana.
 pub const CRYSTALS: [&str; 6] = ["amethyst", "ruby", "sapphire", "diamond", "opal", "emerald"];
 
+/// The 6 mushroom pals (food, unlocked after v1), in design/plants.md order.
+pub const MUSHROOMS: [&str; 6] = ["button", "enoki", "chanterelle", "morel", "toadstool", "glowcap"];
+
 /// Growth stage; crystals use the same three (baby crystal, young, grown).
 #[derive(Clone, Copy)]
 pub enum Stage {
@@ -54,6 +57,14 @@ impl Plants {
         load(&[
             stages!("crystals", "amethyst"), stages!("crystals", "ruby"), stages!("crystals", "sapphire"),
             stages!("crystals", "diamond"), stages!("crystals", "opal"), stages!("crystals", "emerald"),
+        ])
+    }
+
+    /// The mushroom pals, indexed like MUSHROOMS.
+    pub fn mushrooms() -> Plants {
+        load(&[
+            stages!("mushrooms", "button"), stages!("mushrooms", "enoki"), stages!("mushrooms", "chanterelle"),
+            stages!("mushrooms", "morel"), stages!("mushrooms", "toadstool"), stages!("mushrooms", "glowcap"),
         ])
     }
 
