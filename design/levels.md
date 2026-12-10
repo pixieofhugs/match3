@@ -79,6 +79,8 @@ The satchel is already in the UI spec (`LevelStart`: 3 pre-level slots; `Board`:
 | **Shooting star** | in-level | Clear a whole row | 32 |
 | **Teacup twirl** | in-level | Shuffle the board | 42 |
 
+**Using an item never costs a move**, from the level or the move bank (genre standard; moves only come from focus). In `core`, each in-level item is its own action next to `swap`: it returns `Step`s like a swap does, runs the cascade, and leaves `moves_left` alone. Pre-level charms place their power piece on random plain cells after the deal.
+
 **Open (meta, not decided):** where items come from after the free ones. PRODUCT §3 rules out buying moves, not items. The garden fits: `plants.md` already suggests carnivorous plants as pre-level boosters. Add this to PRODUCT §10.
 
 ## Intro moments
