@@ -1,3 +1,4 @@
+mod blockers;
 mod bumbleina;
 mod jewel;
 mod log;
@@ -19,6 +20,7 @@ const fn hex(h: u32) -> Color {
 const NIGHT: Color = hex(0x1b1033);
 const TILE: Color = hex(0x2c1d52);
 const INK: Color = hex(0xfffdfa);
+const LABEL: Color = hex(0xc9c0ee);
 const PRAISE: [&str; 5] = ["sweet", "lovely", "wonderful", "magical", "iconic"];
 
 enum Phase {
@@ -1341,10 +1343,9 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
     for (i, c) in l.cells.iter().enumerate() {
         if *c == Cell::Hole {
             text_c("x", b.center(i).x, b.center(i).y + 8.0 * u, 28.0 * u, TILE);
-        } else if l.tiles[i] != '.' || l.frost.get(i).is_some_and(|&f| f > 0) {
-            // blockers aren't drawn in play yet; show their grid letter and frost layers here
-            let frost = l.frost.get(i).map_or(String::new(), |&f| "~".repeat(f as usize));
-            text_c(&format!("{}{frost}", l.tiles[i]).replace('.', ""), b.center(i).x, b.center(i).y + 8.0 * u, 24.0 * u, PINK);
+        } else {
+            // blockers aren't played yet, so they're drawn only here
+            draw_tile(jw, l, i, b.center(i), b.cs * 0.5, get_time() as f32);
         }
     }
     let r = rate.get_or_insert_with(|| win_rate(l, 100));
@@ -1423,6 +1424,111 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, u: f
         *rate = None;
     }
     play
+}
+
+/// One editor cell's blocker art: frost first (it lies under everything), then the tile itself.
+fn draw_tile(jw: &Jewels, l: &Level, i: usize, c: Vec2, h: f32, t: f32) {
+    let seed = i as u32 * 7 + 3;
+    if let Some(&f) = l.frost.get(i).filter(|&&f| f > 0) {
+        jw.frost(c, h, f, t, seed);
+    }
+    let (x, y) = (i % l.w, i / l.w);
+    let left = (1..=x).take_while(|&k| l.tiles[i - k] == 'T').count();
+    let above = (1..=y).take_while(|&k| l.tiles[i - k * l.w] == 'T').count();
+    match l.tiles[i] {
+        '1'..='3' => jw.cloud(c, h, l.tiles[i] as u8 - b'0', t, seed),
+        '*' => jw.star_seed(c, h * 0.9, t, seed),
+        '&' => {
+            jw.draw((seed % l.colors as u32) as u8, c, h * 0.68, t, seed, Pose::default());
+            jw.ribbon(c, h, t, seed);
+        }
+        'x' => jw.stone(c, h, t, seed),
+        'v' => jw.bramble(c, h, t, seed),
+        // towers are 2x2; draw each from its top-left cell (even runs of T to the left and above)
+        'T' if left % 2 == 0 && above % 2 == 0 => {
+            jw.tower(c + Vec2::splat(h), h, 8, t, seed)
+        }
+        ch => {
+            if let Some(ci) = "roygbp".find(ch) {
+                jw.jar(c, h, ci, 0, t, seed);
+            }
+        }
+    }
+}
+
+/// Desktop preview (A key or SIGILS_GALLERY=1): every board element and satchel item, in its states.
+fn gallery(jw: &Jewels, u: f32) {
+    let t = get_time() as f32;
+    let (w, cs) = (screen_width(), 80.0 * u);
+    let h = cs / 2.0;
+    text_in(DECO, "Board magic", w / 2.0, 52.0 * u, 34.0 * u, INK);
+    text_s("A: back", w / 2.0, 80.0 * u, 18.0 * u, LABEL);
+    let col = |k: f32, n: f32, gap: f32| w / 2.0 + (k - (n - 1.0) / 2.0) * gap;
+    let tile = |c: Vec2, cells: f32| {
+        let s = cs * cells * 0.96;
+        draw_rectangle(c.x - s / 2.0, c.y - s / 2.0, s, s, TILE);
+    };
+    let label = |c: Vec2, y: f32, s: &str| text_s(s, c.x, y, 15.0 * u, LABEL);
+    let gap = cs + 34.0 * u;
+    let mut y = 150.0 * u;
+    for (k, l) in [1u8, 2, 3].into_iter().enumerate() {
+        let c = vec2(col(k as f32, 4.0, gap), y);
+        tile(c, 1.0);
+        jw.cloud(c, h, l, t, k as u32);
+        label(c, y + h + 22.0 * u, ["gloom cloud", "thick cloud", "storm cloud"][k]);
+    }
+    let c = vec2(col(3.0, 4.0, gap), y);
+    tile(c, 1.0);
+    jw.star_seed(c, h * 0.9, t, 4);
+    label(c, y + h + 22.0 * u, "star seed");
+    y += cs + 50.0 * u;
+    for k in 0..4 {
+        let c = vec2(col(k as f32, 4.0, gap), y);
+        tile(c, 1.0);
+        match k {
+            3 => jw.bramble(c, h, t, 3),
+            0 | 1 => {
+                jw.frost(c, h, k as u8 + 1, t, k as u32);
+                jw.draw(4, c, h * 0.68, t, k as u32, Pose::default());
+            }
+            2 => {
+                jw.draw(1, c, h * 0.68, t, 9, Pose::default());
+                jw.ribbon(c, h, t, 9);
+            }
+            _ => {}
+        }
+        label(c, y + h + 22.0 * u, ["frost", "deep frost", "hex ribbon", "hex bramble"][k]);
+    }
+    y += cs + 50.0 * u;
+    for (k, (ci, fill)) in [(0usize, 0u8), (1, 2), (3, 4), (5, 6)].into_iter().enumerate() {
+        let c = vec2(col(k as f32, 4.0, gap), y);
+        tile(c, 1.0);
+        jw.jar(c, h, ci, fill, t, k as u32);
+        label(c, y + h + 22.0 * u, &format!("mana jar {fill}/6"));
+    }
+    y += cs + 50.0 * u;
+    let c = vec2(col(0.0, 4.0, gap), y + h * 0.75);
+    tile(c, 1.0);
+    jw.stone(c, h, t, 5);
+    label(c, c.y + h + 22.0 * u, "hex stone");
+    // towers fill a 2x2 block; shown smaller so three fit beside the stone
+    let th = h * 0.6;
+    for (k, hits) in [8u8, 4, 1].into_iter().enumerate() {
+        let c = vec2(col(k as f32 + 1.0, 4.0, gap), y + th);
+        for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            tile(c + vec2(dx, dy) * th, 0.6);
+        }
+        jw.tower(c, th, hits, t, k as u32);
+        label(c, c.y + th * 2.0 + 22.0 * u, &format!("tower {hits}/8"));
+    }
+    y += cs + 130.0 * u;
+    let names = ["comet charm", "moon pin", "bomb charm", "fairy swap", "star charm", "shooting star", "teacup twirl"];
+    for (k, name) in names.iter().enumerate() {
+        let (row, k2, n) = if k < 4 { (0.0, k as f32, 4.0) } else { (1.0, k as f32 - 4.0, 3.0) };
+        let c = vec2(col(k2, n, gap), y + row * 110.0 * u);
+        jw.item(k, c, 33.0 * u, t);
+        label(c, c.y + 52.0 * u, name);
+    }
 }
 
 fn conf() -> Conf {
@@ -1507,6 +1613,12 @@ async fn main() {
     if std::env::var("SIGILS_BEE").is_ok() {
         mode = Screen::Rig;
     }
+    if let Some(n) = std::env::var("SIGILS_EDIT").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)) {
+        (mode, idx) = (Screen::Edit, n - 1); // desktop testing: open the editor on level n
+    }
+    if std::env::var("SIGILS_GALLERY").is_ok() {
+        mode = Screen::Gallery; // desktop testing: open on the board-element gallery
+    }
     bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(me.outfit as usize); // desktop testing: open on the rig preview
     let font = |b: &[u8]| load_ttf_font_from_bytes(b).expect("bundled font");
     FONTS.with(|f| {
@@ -1539,7 +1651,7 @@ async fn main() {
         fingers = touches().len();
         // every route goes through screen::route; drawing only reports taps
         let mut evs = Vec::new();
-        for (key, ev) in [(KeyCode::E, Event::ToggleEdit), (KeyCode::B, Event::ToggleRig), (KeyCode::S, Event::ToggleStats)] {
+        for (key, ev) in [(KeyCode::E, Event::ToggleEdit), (KeyCode::B, Event::ToggleRig), (KeyCode::S, Event::ToggleStats), (KeyCode::A, Event::ToggleGallery)] {
             if is_key_pressed(key) || (three && ev == Event::ToggleStats) {
                 evs.push(ev);
             }
@@ -1596,6 +1708,7 @@ async fn main() {
                     evs.push(Event::Back);
                 }
             }
+            Screen::Gallery => gallery(&jw, u),
             Screen::Edit => {
                 if editor(&mut levels, &mut idx, &mut rate, u, &jw) {
                     evs.push(Event::EditorDone);

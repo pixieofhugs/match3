@@ -19,6 +19,8 @@ pub enum Screen {
     Rig,
     /// Play-log numbers for tuning (S key, three-finger tap, or Settings). Back returns to where it opened.
     Stats { from_settings: bool },
+    /// Desktop preview of the board elements and satchel items (A key).
+    Gallery,
     /// Play, paused because the move bank is empty. Never a loss; the board waits.
     BankEmpty,
     /// Pick a focus session length.
@@ -54,6 +56,8 @@ pub enum Event {
     EditorDone,
     /// S key or a three-finger tap.
     ToggleStats,
+    /// A key.
+    ToggleGallery,
     /// A swap was about to be drawn from an empty bank.
     BankRanOut,
     /// The bank has moves again.
@@ -127,6 +131,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main | Play | Rig, ToggleEdit, true) => (Edit, vec![]),
         (Main | Play, ToggleRig, true) => (Rig, vec![]),
         (Rig, ToggleRig, true) => (Main, vec![]),
+        (Main | Play, ToggleGallery, true) => (Gallery, vec![]),
+        (Gallery, ToggleGallery, true) => (Main, vec![]),
         (Play, ToggleStats, _) => (Stats { from_settings: false }, vec![]),
         (Settings, OpenStats, _) => (Stats { from_settings: true }, vec![]),
         (Stats { from_settings }, ToggleStats | Back, _) => (if from_settings { Settings } else { Play }, vec![]),
@@ -197,6 +203,13 @@ mod tests {
         assert_eq!(next(Rig, ToggleRig, true), (Main, vec![]));
         assert_eq!(next(Rig, ToggleEdit, true), (Edit, vec![]));
         assert_eq!(next(Edit, ToggleRig, true), (Edit, vec![]));
+    }
+
+    #[test]
+    fn a_toggles_gallery_on_desktop_only() {
+        assert_eq!(next(Play, ToggleGallery, true), (Gallery, vec![]));
+        assert_eq!(next(Gallery, ToggleGallery, true), (Main, vec![]));
+        assert_eq!(next(Play, ToggleGallery, false), (Play, vec![]));
     }
 
     #[test]
