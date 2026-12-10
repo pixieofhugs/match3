@@ -56,7 +56,8 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
     }
     let rows = lines.len() as f32;
     let (pitch, ry) = (26.0, 146.0 + 26.0 * (rows.max(2.0) - 1.0) + 41.0);
-    let grow_by = (ry + 58.0 + 19.0 - 294.0).max(0.0) + 14.0; // the card (and the buds under it) make room for extra lines, and for the played-today row above it
+    let cap = if b.roll.is_none() && !b.roll_due { 12.0 } else { 0.0 }; // the dimmed seal's caption pushes the bank line down
+    let grow_by = (ry + cap + 58.0 + 19.0 - 294.0).max(0.0) + 14.0; // the card (and the buds under it) make room for extra lines, and for the played-today row above it
     let yc = |v: f32| y(v + 14.0);
     let card = k.r(16.0, 122.0, 358.0, 172.0 + grow_by);
     sv(card, 20.0 * m, m);
@@ -82,11 +83,15 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
         } else {
             dim(seal, m); // an early finish pays no roll
             blocked(seal, "a seal comes with a full session ✨");
+            // the fonts have no ✨, so it's drawn after the words
+            let (words, size) = ("finish a full session to break the seal", 11.0 * m);
+            text_a(BODY, words, right - 14.0 * m, yc(ry + 31.0), size, LBL, 1.0);
+            jewel::sparkle(vec2(right - 6.0 * m, yc(ry + 31.0) - 4.0 * m), 9.0 * m, 0.0, CREAM);
         }
     }
-    jewel::silver_line(k.p(34.0, ry + 42.0), k.p(356.0, ry + 42.0), 1.5 * m);
-    text_a(BODY, "move bank", left, yc(ry + 58.0), 16.0 * m, SV, 0.0);
-    text_a(DECO, &bank.moves.to_string(), right, yc(ry + 59.0), 20.0 * m, CREAM, 1.0);
+    jewel::silver_line(k.p(34.0, ry + 42.0 + cap), k.p(356.0, ry + 42.0 + cap), 1.5 * m);
+    text_a(BODY, "move bank", left, yc(ry + cap + 58.0), 16.0 * m, SV, 0.0);
+    text_a(DECO, &bank.moves.to_string(), right, yc(ry + cap + 59.0), 20.0 * m, CREAM, 1.0);
 
     text_in(BODY, &super::stop_nudge::figures(&save.today), cx, y(111.0), 11.0 * m, LBL);
 

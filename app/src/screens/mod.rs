@@ -118,8 +118,15 @@ struct Bubble {
     life: f32,
     /// A button offering the way round, and the event it sends.
     go: Option<(&'static str, Event)>,
-    /// Where it drew last frame, so taps on it don't reach what's under it.
-    rect: Rect,
+    /// Where its button drew last frame (the only part of it that takes a tap).
+    btn: Rect,
+}
+
+impl Bubble {
+    /// A shown bubble takes a press only on its `go` button; any other press passes through and closes it.
+    fn eats(&self, p: Vec2) -> bool {
+        !self.fresh && self.go.is_some() && self.btn.contains(p)
+    }
 }
 
 thread_local! {
@@ -127,7 +134,7 @@ thread_local! {
 }
 
 fn say(line: &str, at: Vec2, life: f32, go: Option<(&'static str, Event)>) {
-    let b = Bubble { line: line.to_string(), at, since: get_time() as f32, fresh: true, life, go, rect: Rect::default() };
+    let b = Bubble { line: line.to_string(), at, since: get_time() as f32, fresh: true, life, go, btn: Rect::default() };
     BUBBLE.with(|w| *w.borrow_mut() = Some(b));
 }
 
@@ -164,7 +171,7 @@ pub fn hint_once(save: &mut coven_meta::Save, id: &str, line: &str, at: Vec2) ->
 /// Whether this frame's press lands on a bubble or popover shown before this frame (it takes the tap).
 pub fn bubble_eats() -> bool {
     let p = pointer();
-    BUBBLE.with(|w| w.borrow().as_ref().is_some_and(|b| !b.fresh && b.rect.contains(p)))
+    BUBBLE.with(|w| w.borrow().as_ref().is_some_and(|b| b.eats(p)))
         || POP.with(|w| w.borrow().as_ref().is_some_and(|b| !b.fresh && b.rect.contains(p)))
 }
 
@@ -272,12 +279,12 @@ fn speech() -> Option<Event> {
         let at = vec2(-r.w / 2.0 + 11.0 * m + text_w(SCRIPT, last, 15.0 * m) + 17.0 * m, -r.h / 2.0 + (24.0 + 22.0 * (lines.len() - 1) as f32) * m);
         jewel::sparkle(r.center() + Vec2::from_angle((-2f32).to_radians()).rotate(at), 12.0 * m, 0.0, CREAM);
     }
-    cell.rect = r;
     let mut ev = None;
     if let Some((label, go)) = cell.go {
         let b = Rect::new(r.x + 18.0 * m, r.bottom() - 46.0 * m, r.w - 36.0 * m, 30.0 * m);
+        cell.btn = grow(b, 8.0 * m);
         pill_button(b, label, true, m * 0.7, now);
-        if tap && grow(b, 8.0 * m).contains(pointer()) {
+        if tap && cell.btn.contains(pointer()) {
             sfx::play("ui-tap");
             ev = Some(go);
         }
@@ -394,6 +401,15 @@ fn text_fit(face: usize, s: &str, r: Rect, size: f32, m: f32, col: Color) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bubble_eats_only_its_button() {
+        let mut b = Bubble { line: String::new(), at: Vec2::ZERO, since: 0.0, fresh: false, life: 3.0, go: None, btn: Rect::new(10.0, 10.0, 50.0, 30.0) };
+        assert!(!b.eats(vec2(20.0, 20.0)), "no button: every press passes through");
+        b.go = Some(("Go", Event::Garden));
+        assert!(b.eats(vec2(20.0, 20.0)));
+        assert!(!b.eats(vec2(200.0, 20.0)), "off the button passes through");
+    }
 
     /// WCAG contrast ratio of two opaque colours.
     fn contrast(a: Color, b: Color) -> f32 {
