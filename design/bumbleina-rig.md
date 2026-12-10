@@ -31,4 +31,4 @@ Then apply the mask as the alpha channel: `magick img.png \( mask.png -colorspac
 
 - Arms as their own layers (a wave). Behind an arm is dress and body, which needs real inpainting, not a colour fill.
 - A faint 1px mark can show where a curl's pinned strip ends at her chin line (y 262), visible only zoomed in.
-- Shrink the art: the embedded PNGs (bodies and curls) are listed by `du -ch app/art/bumbleina/[bcem]*.png`.
+- Shrink the art: the embedded PNGs (bodies and curls) are listed by `du -ch app/art/bumbleina/[bcem]*.png | grep -v orig` (the `body-*.orig.png` originals are not embedded).

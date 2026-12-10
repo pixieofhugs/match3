@@ -22,9 +22,13 @@ def hair_mask(rgba):
     dark_line = (mx < 0.35) & (b >= r * 0.8)  # line art inside the curls, not brown outlines
     # below the chin the clothes have purples and dark lines too: there hair is the bluer violet (the prince
     # collar is redder) and lines count only where they outline hair
-    purple[262:] &= ((g > r * 0.7) & (b - g > 0.12))[262:]
+    purple[262:] &= ((g > r * 0.7) & (b - g > 0.16) & (mx > 0.45))[262:]  # navy collar is darker than any hair here
     near_purple = np.asarray(Image.fromarray(purple.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(3))) > 0
-    dark_line[262:] &= near_purple[262:]
+    dark_line[262:] = False  # dark lines down there are collar, strap and shoulder outlines; hair edges are purple
+    # below the chin teal (overall straps) is never hair; grow it so its dark outline goes too
+    teal = (g > b * 0.9) & (g > r + 0.06) & (mx > 0.1)
+    teal = np.asarray(Image.fromarray(teal.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(5))) > 0
+    purple[262:] &= ~teal[262:]
     m = (purple | dark_line) & (rgba[..., 3] > 8)
     # white highlights on the curls: above the chin, pale pixels next to hair; below it (white collar and
     # shirt) only pale pixels the hair closes around, so the collar edge stays in the body
@@ -32,12 +36,21 @@ def hair_mask(rgba):
     near = np.asarray(hair.filter(ImageFilter.MaxFilter(15))) > 0
     near[262:] = (np.asarray(hair.filter(ImageFilter.MaxFilter(CLOSE)).filter(ImageFilter.MinFilter(CLOSE))) > 0)[262:]
     pale = (mn > 0.72) & (rgba[..., 3] > 8)
+    # below the chin a highlight has hair under it too; pale with none beneath is the collar or shirt
+    under = np.zeros_like(purple)
+    for k in range(1, 11):
+        under[:-k] |= purple[k:]
+    pale[262:] &= under[262:]
     m |= near & pale
     img = Image.fromarray(m.astype(np.uint8) * 255)
     # close small gaps (highlights inside curls), then soften the edge by a pixel
     img = img.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(0.8))
     soft = np.asarray(img).astype(np.float32) / 255 * in_boxes(m.shape)
-    return soft * hanging(soft > 0.05)
+    soft *= hanging(soft > 0.05)
+    # an opening drops the thin clothing outlines and slivers that touch the hanging curl
+    solid = Image.fromarray((soft > 0.05).astype(np.uint8) * 255).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))
+    soft[262:] *= (np.asarray(solid) > 0)[262:]
+    return soft
 
 def hanging(m):
     """Below the chin, only hair that hangs from the curls above it; purple bits of the outfit stay put."""
