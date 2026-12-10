@@ -1,0 +1,100 @@
+//! Tapping Bumbleina in her moon mirror on Main (#234): a face swap (`bumbleina::poke`), sparkles round the mirror,
+//! a soft chime and one line in the shared bubble. Taps inside the cooldown get the sparkles and nothing else.
+use super::*;
+use coven_meta::copy::{Bumbleina, POKES};
+
+/// Seconds between lines.
+const COOLDOWN: f32 = 3.0;
+/// How long a sparkle burst lasts.
+const BURST: f32 = 1.2;
+
+#[derive(Default)]
+struct State {
+    /// Line numbers not yet said this round; refilled when empty.
+    bag: Vec<usize>,
+    /// The last line said and when.
+    last: Option<(usize, f32)>,
+    /// When the current sparkle burst began, and a count that varies its scatter.
+    burst: Option<(f32, u32)>,
+}
+
+thread_local! {
+    static POKE: std::cell::RefCell<State> = std::cell::RefCell::default();
+}
+
+/// The next line of `n`: each once per round in a shuffled order, and never the one just said at a round's seam.
+/// `roll(k)` picks 0..k.
+fn next_line(bag: &mut Vec<usize>, n: usize, last: Option<usize>, mut roll: impl FnMut(usize) -> usize) -> usize {
+    if bag.is_empty() {
+        *bag = (0..n).collect();
+    }
+    let mut i = roll(bag.len());
+    if bag.len() == n && n > 1 && Some(bag[i]) == last {
+        i = (i + 1) % n; // a fresh round never opens with the line that closed the last
+    }
+    bag.swap_remove(i)
+}
+
+/// Call once a frame on Main, after the screen is drawn. `figure` is where she stands, in screen px.
+pub fn main(me: &Bumbleina, figure: Rect) {
+    let now = get_time() as f32;
+    if pressed() && figure.contains(pointer()) {
+        POKE.with(|s| {
+            let s = &mut *s.borrow_mut();
+            s.burst = Some((now, s.burst.map_or(0, |b| b.1 + 1)));
+            if s.last.is_some_and(|l| now - l.1 < COOLDOWN) {
+                hold_bubble(); // only the sparkle: her line stays up
+                return;
+            }
+            let n = next_line(&mut s.bag, POKES.len(), s.last.map(|l| l.0), |k| rand::gen_range(0, k));
+            s.last = Some((n, now));
+            bumbleina::poke(now);
+            sfx::play("popup-open"); // soft; the planned "tap reaction" clips (design/sfx.md) aren't bundled yet
+            speak(&me.fill(POKES[n]), Mock::new().p(195.0, 318.0));
+        });
+    }
+    sparkles(now);
+}
+
+fn sparkles(now: f32) {
+    let Some((at, seed)) = POKE.with(|s| s.borrow().burst) else { return };
+    let u = (now - at) / BURST;
+    if u >= 1.0 {
+        return;
+    }
+    let k = Mock::new();
+    for i in 0..9u32 {
+        let (a, b) = (jewel::hash(seed * 31 + i, 1), jewel::hash(seed * 31 + i, 2));
+        let local = ((u - a * 0.3) / 0.7).clamp(0.0, 1.0); // staggered starts
+        let grow = (local * std::f32::consts::PI).sin(); // 0 -> 1 -> 0
+        let ang = (i as f32 + b) / 9.0 * TAU;
+        let c = k.p(195.0, 280.0) + vec2(ang.cos() * 92.0, ang.sin() * 112.0) * k.m;
+        jewel::sparkle(c - vec2(0.0, 10.0 * local * k.m), (10.0 + 10.0 * b) * grow * k.m, 45.0 * local, WHITE);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_line_once_per_round_and_no_repeat_at_the_seam() {
+        for seed in 0..40usize {
+            let (mut bag, mut said, mut x) = (vec![], Vec::<usize>::new(), seed * 7 + 1);
+            let mut roll = |k: usize| {
+                x = x.wrapping_mul(1103515245).wrapping_add(12345);
+                (x >> 8) % k
+            };
+            for _ in 0..4 * 9 {
+                let last = said.last().copied();
+                said.push(next_line(&mut bag, 9, last, &mut roll));
+            }
+            for round in said.chunks(9) {
+                let mut r = round.to_vec();
+                r.sort();
+                assert_eq!(r, (0..9).collect::<Vec<_>>(), "a round repeated a line: {said:?}");
+            }
+            assert!(said.windows(2).all(|w| w[0] != w[1]), "back-to-back repeat: {said:?}");
+        }
+    }
+}

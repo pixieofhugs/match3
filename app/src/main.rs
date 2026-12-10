@@ -2499,6 +2499,7 @@ async fn main() {
                 if hinted {
                     store.write(&save);
                 }
+                screens::poke::main(&me, Mock::new().r(120.0, 150.0, 150.0, 265.0)); // tap Bumbleina (#234)
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));

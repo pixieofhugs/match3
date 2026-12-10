@@ -13,6 +13,7 @@ pub mod focus_run;
 pub mod focus_setup;
 pub mod herbarium;
 pub mod journal;
+pub mod poke;
 pub mod pot_sheet;
 pub mod reunion;
 pub mod starter_gift;
@@ -149,6 +150,11 @@ pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>) {
     sfx::play("swap-back"); // the board's own "that swap won't go"
 }
 
+/// Bumbleina says `line` by `at` (a tap on her, #234), with no "nope" sound.
+pub fn speak(line: &str, at: Vec2) {
+    say(line, at, 3.0, None);
+}
+
 /// A tap on `r` that can't act: says `reason`. True when it was tapped.
 pub fn blocked(r: Rect, reason: &str) -> bool {
     let hit = pressed() && r.contains(pointer());
@@ -173,6 +179,11 @@ pub fn bubble_eats() -> bool {
     let p = pointer();
     BUBBLE.with(|w| w.borrow().as_ref().is_some_and(|b| b.eats(p)))
         || POP.with(|w| w.borrow().as_ref().is_some_and(|b| !b.fresh && b.rect.contains(p)))
+}
+
+/// Keeps the bubble up through this frame's press (a tap on her inside the line's cooldown, #234).
+pub fn hold_bubble() {
+    BUBBLE.with(|w| w.borrow_mut().as_mut().map(|b| b.fresh = true));
 }
 
 /// Takes the bubble and popover down (the screen changed).
@@ -409,6 +420,17 @@ mod tests {
         b.go = Some(("Go", Event::Garden));
         assert!(b.eats(vec2(20.0, 20.0)));
         assert!(!b.eats(vec2(200.0, 20.0)), "off the button passes through");
+    }
+
+    #[test]
+    fn hold_bubble_survives_the_press() {
+        let b = Bubble { line: "hi".into(), at: Vec2::ZERO, since: 0.0, fresh: false, life: 3.0, go: None, btn: Rect::default() };
+        BUBBLE.with(|w| *w.borrow_mut() = Some(b));
+        hold_bubble();
+        assert!(BUBBLE.with(|w| w.borrow().as_ref().unwrap().fresh), "a held bubble ignores this frame's tap");
+        hush();
+        hold_bubble(); // no bubble: nothing to hold
+        assert!(BUBBLE.with(|w| w.borrow().is_none()));
     }
 
     /// WCAG contrast ratio of two opaque colours.
