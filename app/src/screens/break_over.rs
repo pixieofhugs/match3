@@ -61,4 +61,13 @@ mod tests {
         save.focus = Some(s);
         assert_eq!(due(&save, 1000 + 120, false), None);
     }
+
+    #[test]
+    fn one_more_level_hides_the_finished_break() {
+        // main reads `card` after the draw, so the tap that sets one_more must clear it on the same frame
+        let mut save = Save::new();
+        save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
+        assert_eq!(due(&save, 1000 + 120, true), None);
+        assert_eq!(due(&save, 1000 + 120, false), Some(Screen::BreakOver));
+    }
 }

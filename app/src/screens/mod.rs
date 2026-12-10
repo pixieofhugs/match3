@@ -165,7 +165,7 @@ fn tab(r: Rect, label: &str, on: bool, m: f32, a: f32) {
 }
 
 /// Word-wraps `s` to `max_w` at `size`, shrinking 8% at a time (never below `min`) until `max_lines` fit.
-/// At `min` it stops shrinking and wraps past `max_lines` rather than overflow the width. `width(s, size)` measures.
+/// At `min` it stops shrinking and wraps past `max_lines`; only a single over-long word can overflow. `width(s, size)` measures.
 fn fit_lines(s: &str, max_w: f32, size: f32, min: f32, max_lines: usize, width: impl Fn(&str, f32) -> f32) -> (Vec<String>, f32) {
     let mut sz = size;
     loop {
@@ -231,5 +231,8 @@ mod tests {
         let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 9.0, 1, w);
         assert_eq!(z, 9.0); // floor reached: stops shrinking
         assert!(l.len() > 1 && l.iter().all(|t| w(t, z) <= 20.0)); // wraps past max_lines, never overflows
+        let (l, z) = fit_lines("bumbleinaaaaaaaaaaaaaaaaa sparkles", 20.0, 10.0, 9.0, 2, w);
+        assert_eq!((l.len(), z), (2, 9.0)); // a word too wide even at the floor stays on its own line
+        assert!(w(&l[0], z) > 20.0 && w(&l[1], z) <= 20.0);
     }
 }

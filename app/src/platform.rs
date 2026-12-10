@@ -165,7 +165,12 @@ mod android {
             let jpkg = ((**env).NewStringUTF.unwrap())(env, s.as_ptr());
             let label = call_object_method!(env, ACTIVITY, "appLabel", "(Ljava/lang/String;)Ljava/lang/String;", jpkg);
             ((**env).DeleteLocalRef.unwrap())(env, jpkg);
-            get_utf_str!(env, label)
+            // UTF-16, not get_utf_str!: that unwraps JNI's modified UTF-8, which panics on an emoji
+            let len = ((**env).GetStringLength.unwrap())(env, label) as usize;
+            let chars = ((**env).GetStringChars.unwrap())(env, label, std::ptr::null_mut());
+            let name = String::from_utf16_lossy(std::slice::from_raw_parts(chars, len));
+            ((**env).ReleaseStringChars.unwrap())(env, label, chars);
+            name
         })
     }
 }
