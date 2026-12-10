@@ -54,6 +54,7 @@ impl Save {
         let first = self.rewards.rng == 0; // `Save::new` picked its want before the RNG was seeded
         let back = self.rewards.touch(now);
         if first {
+            self.want = None; // else `next_want` leaves the unseeded pick out of the draw
             self.want = Some(self.next_want(self.rewards.rng));
         }
         if back && self.bumbleina.is_some() {
@@ -84,6 +85,12 @@ mod tests {
         let kept = s.want;
         s.open(T0 + 1000);
         assert_eq!(s.want, kept);
+    }
+
+    #[test]
+    fn every_start_seed_can_be_a_first_wish() {
+        let seen: Vec<_> = (0..200).map(|i| { let mut s = Save::new(); s.open(T0 + i * 1000); s.want.unwrap() }).collect();
+        assert!(crate::xp::START_SEEDS.iter().all(|k| seen.contains(k)), "{seen:?}");
     }
 
     fn met() -> Save {

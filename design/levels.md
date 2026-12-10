@@ -19,7 +19,7 @@
 ## Difficulty knobs
 In rough order of strength:
 - **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54)
-- **moves:** 20–35; star-seed levels up to 46 (33, 47, 83, 99). The win-rate bot plays one greedy move at a time and can't set up a seed's drop, so it needs spare moves to reach the § Schedule targets. Per #65's assumption, revisit with play data.
+- **moves:** 20–35; star-seed levels up to 46 (33, 47, 83, 90, 99). The win-rate bot plays one greedy move at a time and can't set up a seed's drop, so it needs spare moves to reach the § Schedule targets. Per #65's assumption, revisit with play data.
 - **goal size**
 - **blocker count and layers**
 - **board shape**

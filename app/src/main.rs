@@ -1357,8 +1357,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels) -> Option<Event> {
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
     sv(k.r(24.0, 160.0, 342.0, 304.0), 22.0 * m, m);
-    let (done, total) = pl.game.goals.iter().zip(&pl.totals).fold((0, 0), |(d, t), (&(_, left), &n)| (d + n as u32 - left.min(n as u32), t + n as u32));
-    let (done, total) = (done + pl.blockers - pl.game.blockers_left().min(pl.blockers), total + pl.blockers);
+    let (done, total) = screen::lose_progress(&pl.game.goals, &pl.totals, pl.blockers, pl.game.blockers_left());
     ribbon(k.r(85.0, 136.0, 220.0, 48.0), screen::lose_heading(done, total), 21.0 * m, m);
     twinkle(jw, k.p(24.0, 464.0), 24.0 * m, now, 0.0);
     let cx = k.p(195.0, 0.0).x;
