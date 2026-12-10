@@ -55,8 +55,8 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 | ItemUnlock | Popup before LevelStart on an item's unlock level (`design/levels.md` § Satchel): the item on turning rays, its effect, "never costs a move", 3 free-use tokens | Into the satchel → LevelStart |
 | Pause | Popup: level summary, music/sound/buzz toggles | Resume → Board · Restart → LevelStart · Back to garden → Main |
 | BankEmpty | The board pauses and never fails | Focus together → FocusSetup · Back to garden → Main (board kept) |
-| OutOfMoves | "So close!": goal progress, offer of +5 moves from the bank, consolation | +5 → Board · Try again → LevelStart · Garden → Main |
-| Win | Medallion, rewards, unused moves back to the bank, kingdom beads | Next level → LevelStart · Plant your seed → PotSheet |
+| OutOfMoves | "So close!" (only from 80% of the goals, else "Let's try again"): goal progress, consolation | Try again → LevelStart · Garden → Main |
+| Win | Medallion, rewards, unused moves back to the bank, kingdom beads | Next level → LevelStart · Plant your seed → PotSheet · Garden → Main (next visit starts the next level) |
 | Herbarium | Collection grid: category tabs × 6 gem columns | back → Main |
 | Journal | Today's question, answer (+1 seed), earlier pages | back, Answer or skip → Main |
 | Settings | Sound, focus, Bumbleina, about | back → Main · Name, pronouns, title → Create · Distraction apps → Apps · Usage access → Android settings |

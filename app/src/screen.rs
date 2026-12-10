@@ -129,7 +129,7 @@ pub fn first(created: bool, focus: Option<coven_meta::focus::Phase>, roll_due: b
 }
 
 /// Edit and Rig exist only on desktop; on mobile those events do nothing.
-/// Leaving the board for the garden keeps it; only Restart, Try again, Next level and the editor deal a new one.
+/// Leaving Pause or BankEmpty keeps the board; every level-end exit deals a new one.
 pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>) {
     use {Effect::*, Event::*, Screen::*};
     match (screen, event, desktop) {
@@ -174,6 +174,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, LevelWon, _) => (Win, vec![]),
         (Play, LevelLost, _) => (OutOfMoves, vec![]),
         (Win, NextLevel, _) => (LevelStart, vec![Effect::NewLevel]),
+        // done for now: the next visit starts the next level
+        (Win, Garden, _) => (Main, vec![Effect::NewLevel]),
         // the lost board is done with, so the next visit starts fresh
         (OutOfMoves, Garden, _) => (Main, vec![NewPlay]),
         _ => (screen, vec![]),
@@ -297,6 +299,11 @@ pub fn busy(screen: Screen, since: f32, leaving: bool) -> bool {
     leaving || since < screen.motion().enter()
 }
 
+/// OutOfMoves' ribbon: "So close!" only from 80% of the goals, otherwise a kind neutral line.
+pub fn lose_heading(done: u32, total: u32) -> &'static str {
+    if total > 0 && done * 5 >= total * 4 { "So close!" } else { "Let's try again" }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Effect::*, Event::*, Screen::*, *};
@@ -366,6 +373,7 @@ mod tests {
     fn level_end_routes_to_win_or_out_of_moves() {
         assert_eq!(next(Play, LevelWon, false), (Win, vec![]));
         assert_eq!(next(Win, NextLevel, false), (LevelStart, vec![Effect::NewLevel]));
+        assert_eq!(next(Win, Garden, false), (Main, vec![Effect::NewLevel]));
         assert_eq!(next(Play, LevelLost, false), (OutOfMoves, vec![]));
         assert_eq!(next(OutOfMoves, TryAgain, false), (LevelStart, vec![NewPlay]));
         assert_eq!(next(OutOfMoves, Garden, false), (Main, vec![NewPlay]));
@@ -451,6 +459,18 @@ mod tests {
     fn first_launch_creates_and_later_launches_open_the_garden() {
         assert_eq!(first(false, None, false), Create { editing: false });
         assert_eq!(first(true, None, false), Main);
+    }
+
+    #[test]
+    fn once_she_is_created_every_launch_opens_the_garden() {
+        let mut save = coven_meta::Save::new();
+        assert_eq!(first(save.bumbleina.is_some(), None, save.roll_due()), Create { editing: false });
+        let gift = save.meet(Default::default());
+        assert_eq!(next(Create { editing: false }, Meet { gift }, false), (StarterGift, vec![]));
+        assert_eq!(first(save.bumbleina.is_some(), None, save.roll_due()), Main);
+        // and planting goes back to it
+        assert_eq!(next(Main, OpenPot, false), (PotSheet, vec![]));
+        assert_eq!(next(PotSheet, Back, false), (Main, vec![]));
     }
 
     #[test]
@@ -554,5 +574,13 @@ mod tests {
         assert_eq!(route(FocusDone, OpenLevel, false, on_break, false), (LevelStart, vec![]));
         assert_eq!(route(Main, OpenLevel, false, on_break, false), (LevelStart, vec![]));
         assert_eq!(route(Main, OpenFocus, false, on_break, false), (FocusSetup, vec![]));
+    }
+
+    #[test]
+    fn so_close_only_from_eighty_percent() {
+        assert_eq!(lose_heading(10, 12), "So close!");
+        assert_eq!(lose_heading(9, 12), "Let's try again");
+        assert_eq!(lose_heading(0, 12), "Let's try again");
+        assert_eq!(lose_heading(0, 0), "Let's try again");
     }
 }

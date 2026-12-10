@@ -420,6 +420,11 @@ public class MainActivity extends Activity {
         getSystemService(AlarmManager.class).cancel(bellIntent(which));
     }
 
+    public void vibrate(long ms, int strength) {
+        android.os.Vibrator v = getSystemService(android.os.Vibrator.class);
+        if (v != null) v.vibrate(android.os.VibrationEffect.createOneShot(ms, strength));
+    }
+
     // ours: wandered minutes (#17), ported from Finch Bridge's BridgeService.usageEvents.
     // One line per foreground change: "<epoch_ms> <+|-> <package>/<activity>"; empty without usage access.
     public String foregroundLog(long from, long to) {

@@ -56,35 +56,82 @@ impl Fx {
             Fx::Tower => 2.2,
         }
     }
+
+    /// The peak alpha of each layer `effect` draws at `p` (0 for a layer not drawn); the draw code
+    /// reads every layer alpha from here (sparks and shards included).
+    pub fn alphas(self, p: f32) -> [f32; 4] {
+        let p = p.clamp(0.0, 1.0);
+        let after = |t: f32| if p > t { 1.0 - (p - t) / (1.0 - t) } else { 0.0 };
+        match self {
+            Fx::Cloud { .. } => [0.55 * (1.0 - p), 0.5 * (1.0 - p), 1.0 - p, 0.0],
+            Fx::Frost { .. } => [
+                1.0 - keys(p, &[(0.0, 0.0), (0.45, 0.0), (0.8, 1.0)]),
+                shard_fade(keys(p, &[(0.0, 0.0), (0.3, 0.0), (1.0, 1.0)])),
+                0.4 * env(p),
+                1.0 - p,
+            ],
+            Fx::Seed { .. } => {
+                let f = keys(p, &[(0.0, 0.0), (0.15, 0.0), (1.0, 1.0)]);
+                [1.0 - (p * 2.5).min(1.0), seed_fade(p), if f > 0.0 && f < 1.0 { 1.0 } else { 0.0 }, 0.0]
+            }
+            Fx::Ribbon => [1.0 - keys(p, &[(0.0, 0.0), (0.5, 0.0), (1.0, 1.0)]), 0.7 * (1.0 - p), 1.0 - p, 0.0],
+            Fx::Glug { .. } => [1.0 - p, 0.0, 0.0, 0.0],
+            Fx::Jar { .. } => [0.75 * (1.0 - p), shard_fade(p), 1.0 - p, 0.0],
+            Fx::Stone => [1.0 - keys(p, &[(0.0, 0.0), (0.55, 0.0), (1.0, 1.0)]), shard_fade(p), 1.0 - p, 0.0],
+            Fx::Bramble => [env((p * 3.0).min(1.0)), 1.0 - p, 0.0, 0.0],
+            Fx::Grow { .. } => [1.0 - keys(p, &[(0.0, 0.0), (0.8, 0.0), (1.0, 1.0)]), after(0.55), 0.0, 0.0],
+            Fx::Tower => {
+                let w = (p - 0.4) / 0.6;
+                [
+                    shard_fade(keys(p, &[(0.0, 0.0), (0.15, 0.0), (0.6, 1.0)])), // the last block to start falling
+                    0.5 * (1.0 - keys(p, &[(0.0, 0.0), (0.4, 0.0), (0.75, 1.0)])),
+                    if (0.0..0.85).contains(&w) { 1.0 } else { 0.0 },
+                    if w > 0.75 { 1.0 - (w - 0.75) / 0.25 } else { 0.0 },
+                ]
+            }
+            Fx::Charm { .. } => [if p < 0.55 { 1.0 } else { 0.0 }, if p >= 0.55 { 1.0 - (p - 0.55) / 0.45 } else { 0.0 }, 0.0, 0.0],
+            Fx::Pin => [1.0 - keys(p, &[(0.0, 0.0), (0.6, 0.0), (0.75, 1.0)]), after(0.35), 0.0, 0.0],
+            Fx::Fairy { .. } | Fx::Twirl { .. } => [env(p), 0.0, 0.0, 0.0],
+            Fx::Shoot { .. } => [1.0 - keys(p, &[(0.0, 0.0), (0.75, 0.0), (1.0, 1.0)]), seed_fade(p), 0.0, 0.0],
+        }
+    }
 }
 
 /// Fade in fast, hold, fade out: the default envelope.
 fn env(p: f32) -> f32 {
     keys(p, &[(0.0, 0.0), (0.08, 1.0), (0.65, 1.0), (1.0, 0.0)])
 }
+/// The seed trail's own fade: it holds, then thins to nothing by the end.
+fn seed_fade(p: f32) -> f32 {
+    1.0 - keys(p, &[(0.0, 0.0), (0.85, 0.0), (1.0, 1.0)])
+}
+/// A shard holds, then fades out over the back of its flight.
+fn shard_fade(p: f32) -> f32 {
+    1.0 - keys(p, &[(0.0, 0.0), (0.6, 0.0), (1.0, 1.0)])
+}
 fn out(p: f32) -> f32 {
     1.0 - (1.0 - p.clamp(0.0, 1.0)).powi(3)
 }
 
 impl Jewels {
-    /// `n` star sparkles thrown out from `c` to radius `r`, falling a little, fading by `p`=1.
-    fn sparks(&self, c: Vec2, r: f32, n: u32, p: f32, seed: u32, col: Color) {
+    /// `n` star sparkles thrown out from `c` to radius `r`, falling a little, drawn at alpha `a`.
+    #[allow(clippy::too_many_arguments)]
+    fn sparks(&self, c: Vec2, r: f32, n: u32, p: f32, a: f32, seed: u32, col: Color) {
         for i in 0..n {
-            let a = (i as f32 + hash(seed, i) * 0.8) * TAU / n as f32;
+            let ang = (i as f32 + hash(seed, i) * 0.8) * TAU / n as f32;
             let d = r * (0.55 + 0.45 * hash(seed, i + 50)) * out(p);
-            let q = c + Vec2::from_angle(a) * d + vec2(0.0, r * 0.35 * p * p);
+            let q = c + Vec2::from_angle(ang) * d + vec2(0.0, r * 0.35 * p * p);
             let s = r * 0.22 * (1.0 - p) * (0.7 + 0.6 * hash(seed, i + 90));
-            self.glow(q, s * 1.8, rgba(col, 0.6 * (1.0 - p)));
-            sparkle(q, s, p * 220.0 + i as f32 * 40.0, rgba(WHITE, 1.0 - p));
+            self.glow(q, s * 1.8, rgba(col, 0.6 * a));
+            sparkle(q, s, p * 220.0 + i as f32 * 40.0, rgba(WHITE, a));
         }
     }
 
-    /// A small hexagonal-ish shard tumbling along `vel` (units of h) under gravity.
+    /// A small hexagonal-ish shard tumbling along `vel` (units of h) under gravity, at alpha `a`.
     #[allow(clippy::too_many_arguments)]
-    fn shard(c: Vec2, h: f32, vel: Vec2, p: f32, size: f32, col: Color, spin: f32) {
+    fn shard(c: Vec2, h: f32, vel: Vec2, p: f32, a: f32, size: f32, col: Color, spin: f32) {
         let q = c + vel * h * p + vec2(0.0, 2.2 * h * p * p);
         let pts = ellipse(q, size * h, size * h * 0.6, spin + p * 6.0, 5);
-        let a = 1.0 - keys(p, &[(0.0, 0.0), (0.6, 0.0), (1.0, 1.0)]);
         fan(q, &pts, rgba(OUTLINE, a));
         fan(q, &ellipse(q, size * h * 0.8, size * h * 0.45, spin + p * 6.0, 5), rgba(col, a));
     }
@@ -92,6 +139,7 @@ impl Jewels {
     /// Draw `fx` at cell centre `c` (half-cell `h`), `p` = 0..1 through it.
     pub fn effect(&self, fx: Fx, c: Vec2, h: f32, p: f32, seed: u32) {
         let p = p.clamp(0.0, 1.0);
+        let al = fx.alphas(p);
         match fx {
             Fx::Cloud { left } => {
                 // puffs balloon out and thin away; a break adds star sparkles
@@ -100,19 +148,19 @@ impl Jewels {
                     let a = i as f32 * TAU / n as f32 + hash(seed, i) * 0.6;
                     let q = c + Vec2::from_angle(a) * h * (0.2 + 0.7 * out(p));
                     let r = h * (0.32 + 0.25 * p) * if left == 0 { 1.0 } else { 0.7 };
-                    draw_circle(q.x, q.y, r, rgba(CLOUD, 0.55 * (1.0 - p)));
+                    draw_circle(q.x, q.y, r, rgba(CLOUD, al[0]));
                 }
                 if left == 0 {
-                    self.glow(c, h * 1.6 * out(p), rgba(WHITE, 0.5 * (1.0 - p)));
-                    self.sparks(c, h * 1.3, 8, p, seed, LIGHT[4]);
+                    self.glow(c, h * 1.6 * out(p), rgba(WHITE, al[1]));
+                    self.sparks(c, h * 1.3, 8, p, al[2], seed, LIGHT[4]);
                 } else {
-                    self.sparks(c, h * 0.9, 3, p, seed, CLOUD);
+                    self.sparks(c, h * 0.9, 3, p, al[2], seed, CLOUD);
                 }
             }
             Fx::Frost { left } => {
                 // cracks shoot out from the centre, then (on the last layer) shards spring away
                 let crack = keys(p, &[(0.0, 0.0), (0.25, 1.0)]);
-                let fade = 1.0 - keys(p, &[(0.0, 0.0), (0.45, 0.0), (0.8, 1.0)]);
+                let fade = al[0];
                 for i in 0..5u32 {
                     let a = i as f32 * TAU / 5.0 + hash(seed, i) * 0.7;
                     let pts: Vec<Vec2> = (0..=3).map(|k| {
@@ -125,25 +173,26 @@ impl Jewels {
                     for i in 0..6u32 {
                         let a = i as f32 * TAU / 6.0 + 0.3;
                         let q = keys(p, &[(0.0, 0.0), (0.3, 0.0), (1.0, 1.0)]);
-                        Self::shard(c, h, Vec2::from_angle(a) * 1.3, q, 0.16, ICE, a);
+                        Self::shard(c, h, Vec2::from_angle(a) * 1.3, q, al[1], 0.16, ICE, a);
                     }
-                    self.sparks(c, h * 1.1, 6, p, seed, ICE);
+                    self.sparks(c, h * 1.1, 6, p, al[3], seed, ICE);
                 } else {
-                    self.glow(c, h, rgba(ICE, 0.4 * env(p)));
+                    self.glow(c, h, rgba(ICE, al[2]));
                 }
             }
             Fx::Seed { to } => {
                 // a pop where it was collected, then a gold star arcs up to the goal with a trail
-                self.sparks(c, h * 1.0, 6, (p * 2.5).min(1.0), seed, GOLD);
+                self.sparks(c, h * 1.0, 6, (p * 2.5).min(1.0), al[0], seed, GOLD);
                 let f = keys(p, &[(0.0, 0.0), (0.15, 0.0), (1.0, 1.0)]);
+                let fade = al[1];
                 let bend = vec2(-(to.y - c.y), to.x - c.x).normalize_or_zero() * c.distance(to) * 0.25;
                 let at = |f: f32| c.lerp(to, f) + bend * 4.0 * f * (1.0 - f);
                 for k in 0..6 {
                     let tf = (f - k as f32 * 0.035).max(0.0);
                     let q = at(tf);
-                    sparkle(q, h * 0.18 * (1.0 - k as f32 / 6.0), p * 300.0, rgba(GOLD, (1.0 - k as f32 / 6.0) * (1.0 - f * 0.3)));
+                    sparkle(q, h * 0.18 * (1.0 - k as f32 / 6.0), p * 300.0, rgba(GOLD, (1.0 - k as f32 / 6.0) * (1.0 - f * 0.3) * fade));
                 }
-                if f > 0.0 && f < 1.0 {
+                if al[2] > 0.0 {
                     let q = at(f);
                     self.glow(q, h * 0.9, rgba(GOLD, 0.7));
                     sparkle(q, h * 0.4, p * 200.0, WHITE);
@@ -151,7 +200,7 @@ impl Jewels {
             }
             Fx::Ribbon => {
                 // the knot pops and two ribbon tails flutter up and away
-                let a = 1.0 - keys(p, &[(0.0, 0.0), (0.5, 0.0), (1.0, 1.0)]);
+                let a = al[0];
                 for sgn in [-1.0f32, 1.0] {
                     let base = c + vec2(sgn * 0.5 * h * out(p), -1.4 * h * out(p));
                     let pts: Vec<Vec2> = (0..=8).map(|k| {
@@ -162,29 +211,29 @@ impl Jewels {
                     polyline(&pts, h * 0.13, rgba(PLUM, a));
                 }
                 let knot = c + vec2(0.55, -0.55) * h;
-                self.glow(knot, h * 0.9 * out(p), rgba(HEX, 0.7 * (1.0 - p)));
-                self.sparks(knot, h * 0.9, 5, p, seed, HEX);
+                self.glow(knot, h * 0.9 * out(p), rgba(HEX, al[1]));
+                self.sparks(knot, h * 0.9, 5, p, al[2], seed, HEX);
             }
             Fx::Glug { ci } => {
                 // a ripple ring and a bubble rising inside the jar
                 let r = h * (0.3 + 0.5 * out(p));
-                draw_circle_lines(c.x, c.y + 0.2 * h, r, h * 0.06, rgba(GEMS[ci], 1.0 - p));
+                draw_circle_lines(c.x, c.y + 0.2 * h, r, h * 0.06, rgba(GEMS[ci], al[0]));
                 let b = c + vec2(0.1 * h * (p * 9.0).sin(), 0.4 * h - 0.9 * h * p);
-                draw_circle(b.x, b.y, h * 0.1 * (1.0 - p * 0.5), rgba(LIGHT[ci], 1.0 - p));
+                draw_circle(b.x, b.y, h * 0.1 * (1.0 - p * 0.5), rgba(LIGHT[ci], al[0]));
             }
             Fx::Jar { ci } => {
                 // a flash, glass shards, and mana sparkles in the jar's colour
-                self.glow(c, h * 2.2 * out(p), rgba(GEMS[ci], 0.75 * (1.0 - p)));
+                self.glow(c, h * 2.2 * out(p), rgba(GEMS[ci], al[0]));
                 for i in 0..7u32 {
                     let a = i as f32 * TAU / 7.0 + hash(seed, i);
-                    Self::shard(c, h, Vec2::from_angle(a) * 1.6, p, 0.12, Color::new(0.9, 0.95, 1.0, 0.8), a);
+                    Self::shard(c, h, Vec2::from_angle(a) * 1.6, p, al[1], 0.12, Color::new(0.9, 0.95, 1.0, 0.8), a);
                 }
-                self.sparks(c, h * 1.6, 12, p, seed, GEMS[ci]);
+                self.sparks(c, h * 1.6, 12, p, al[2], seed, GEMS[ci]);
             }
             Fx::Stone => {
                 // splits down the middle; the halves fall apart into rubble and sparkles
                 let s = keys(p, &[(0.0, 0.0), (0.15, 0.0), (1.0, 1.0)]);
-                let a = 1.0 - keys(p, &[(0.0, 0.0), (0.55, 0.0), (1.0, 1.0)]);
+                let a = al[0];
                 for sgn in [-1.0f32, 1.0] {
                     let q = c + vec2(sgn * 0.7 * h * s, 1.8 * h * s * s);
                     let half: Vec<Vec2> = ellipse(q, 0.75 * h, 0.7 * h, 0.0, 16)
@@ -196,13 +245,13 @@ impl Jewels {
                     fan(rot(q), &inner, rgba(STONE, a));
                 }
                 for i in 0..5u32 {
-                    Self::shard(c, h, vec2(hash(seed, i) * 2.0 - 1.0, -0.8 - hash(seed, i + 9)), p, 0.1, STONE, i as f32);
+                    Self::shard(c, h, vec2(hash(seed, i) * 2.0 - 1.0, -0.8 - hash(seed, i + 9)), p, al[1], 0.1, STONE, i as f32);
                 }
-                self.sparks(c, h * 1.2, 6, p, seed, HEX);
+                self.sparks(c, h * 1.2, 6, p, al[2], seed, HEX);
             }
             Fx::Bramble => {
                 // snip: a silver flash, then leaves spin off and drift down
-                let x = env((p * 3.0).min(1.0));
+                let x = al[0];
                 for d in [vec2(1.0, 1.0), vec2(1.0, -1.0)] {
                     let (a, b) = (c - d * 0.5 * h, c + d * 0.5 * h);
                     draw_line(a.x, a.y, b.x, b.y, h * 0.08, rgba(SILVER, x));
@@ -211,13 +260,13 @@ impl Jewels {
                     let a = i as f32 * TAU / 6.0 + hash(seed, i);
                     let q = c + Vec2::from_angle(a) * h * 1.1 * out(p) + vec2((p * 8.0 + i as f32).sin() * 0.2 * h, 1.2 * h * p * p);
                     let leaf = ellipse(q, 0.2 * h, 0.09 * h, a + p * 8.0, 10);
-                    fan(q, &leaf, rgba(if i % 2 == 0 { LEAF } else { HEX }, 1.0 - p));
+                    fan(q, &leaf, rgba(if i % 2 == 0 { LEAF } else { HEX }, al[1]));
                 }
             }
             Fx::Grow { to } => {
                 // a thorny vine whips from the bramble into the next cell and sprouts there
                 let f = out(keys(p, &[(0.0, 0.0), (0.6, 1.0)]));
-                let a = 1.0 - keys(p, &[(0.0, 0.0), (0.8, 0.0), (1.0, 1.0)]);
+                let a = al[0];
                 let side = (to - c).perp().normalize_or_zero() * 0.25 * h;
                 let pts: Vec<Vec2> = (0..=12).map(|k| {
                     let s = k as f32 / 12.0 * f;
@@ -230,7 +279,7 @@ impl Jewels {
                     draw_triangle(q, q + side * 0.9 + (to - c).normalize_or_zero() * 0.08 * h, q + side * 0.3, rgba(HEX, a));
                 }
                 if p > 0.55 {
-                    self.sparks(to, h * 0.9, 5, (p - 0.55) / 0.45, seed, HEX);
+                    self.sparks(to, h * 0.9, 5, (p - 0.55) / 0.45, al[1], seed, HEX);
                 }
             }
             Fx::Tower => self.tower_fall(c, h, p, seed),
@@ -240,7 +289,7 @@ impl Jewels {
                 let f = keys(p, &[(0.0, 0.0), (0.55, 1.0)]);
                 let start = c - vec2(0.0, 6.0 * h);
                 let head = start.lerp(c, f * f);
-                if f < 1.0 {
+                if al[0] > 0.0 {
                     for (w, a) in [(0.5, 0.25), (0.25, 0.6)] {
                         let d = vec2(w * h, 0.0);
                         draw_triangle(head + d, head - d, head - vec2(0.0, 2.5 * h * f), rgba(col, a));
@@ -249,9 +298,9 @@ impl Jewels {
                     sparkle(head, h * 0.45, p * 400.0, WHITE);
                 } else {
                     let q = (p - 0.55) / 0.45;
-                    self.glow(c, h * 2.0 * out(q), rgba(col, 0.8 * (1.0 - q)));
-                    draw_circle_lines(c.x, c.y, h * 1.2 * out(q), h * 0.08, rgba(WHITE, 1.0 - q));
-                    self.sparks(c, h * 1.3, 8, q, seed, col);
+                    self.glow(c, h * 2.0 * out(q), rgba(col, 0.8 * al[1]));
+                    draw_circle_lines(c.x, c.y, h * 1.2 * out(q), h * 0.08, rgba(WHITE, al[1]));
+                    self.sparks(c, h * 1.3, 8, q, al[1], seed, col);
                 }
             }
             Fx::Pin => {
@@ -259,7 +308,7 @@ impl Jewels {
                 let f = keys(p, &[(0.0, 0.0), (0.35, 1.0), (0.5, 1.0), (0.7, 0.0)]);
                 let head = c + vec2(-1.2, -1.2) * h * (1.0 - f) + vec2(-0.5, -0.5) * h;
                 let tip = head + vec2(0.7, 0.7) * h;
-                let a = 1.0 - keys(p, &[(0.0, 0.0), (0.6, 0.0), (0.75, 1.0)]);
+                let a = al[0];
                 draw_line(head.x, head.y, tip.x, tip.y, h * 0.09, rgba(SILVER, a));
                 draw_circle(head.x, head.y, h * 0.26, rgba(OUTLINE, a));
                 draw_circle(head.x, head.y, h * 0.22, rgba(Color::new(1.0, 0.95, 0.75, 1.0), a));
@@ -267,14 +316,14 @@ impl Jewels {
                     let q = (p - 0.35) / 0.65;
                     self.glow(c, h * 1.6 * out(q), rgba(GOLD, 0.7 * (1.0 - q)));
                     sparkle(c, h * 0.9 * env(q), q * 90.0, rgba(WHITE, 1.0 - q));
-                    self.sparks(c, h * 1.2, 6, q, seed, GOLD);
+                    self.sparks(c, h * 1.2, 6, q, al[1], seed, GOLD);
                 }
             }
             Fx::Fairy { other } => {
                 // two fairy lights twirl round the pair while the pieces trade places
                 let mid = (c + other) / 2.0;
                 let r = c.distance(other) / 2.0 + 0.3 * h;
-                let a = env(p);
+                let a = al[0];
                 for (i, col) in [GEMS[0], GEMS[4]].into_iter().enumerate() {
                     for k in 0..6 {
                         let th = p * TAU * 1.5 - k as f32 * 0.18 + i as f32 * PI;
@@ -295,7 +344,7 @@ impl Jewels {
                 // the star streaks along the row, dropping sparkles that fall behind it
                 let f = out(keys(p, &[(0.0, 0.0), (0.7, 1.0)]));
                 let head = vec2(x0 + (x1 - x0) * f, c.y);
-                let fade = 1.0 - keys(p, &[(0.0, 0.0), (0.75, 0.0), (1.0, 1.0)]);
+                let fade = al[0];
                 let tail = vec2((head.x - 4.0 * h).max(x0), c.y);
                 for (w, col) in [(0.9, Color::new(1.0, 0.6, 0.8, 0.3)), (0.5, Color::new(1.0, 0.85, 0.6, 0.6)), (0.18, WHITE)] {
                     draw_triangle(head + vec2(0.0, w * h * 0.5), head - vec2(0.0, w * h * 0.5), tail, rgba(col, fade));
@@ -309,14 +358,14 @@ impl Jewels {
                     }
                     let age = ((p - born) / 0.4).min(1.0);
                     let q = vec2(x0 + (x1 - x0) * out(keys(born, &[(0.0, 0.0), (0.7, 1.0)])), c.y + h * 0.9 * age * age + (hash(seed, i) - 0.5) * 0.5 * h);
-                    sparkle(q, h * 0.2 * (1.0 - age), age * 200.0, rgba(GOLD, 1.0 - age));
+                    sparkle(q, h * 0.2 * (1.0 - age), age * 200.0, rgba(GOLD, (1.0 - age) * al[1])); // the last-dropped sparkles would still show at the end
                 }
             }
             Fx::Twirl { board } => {
                 // stirred tea: spiral arms sweep round the board, then sparkles settle
                 let ctr = board.center();
                 let rmax = board.w.min(board.h) * 0.5;
-                let a = env(p);
+                let a = al[0];
                 for arm in 0..3 {
                     let pts: Vec<Vec2> = (0..=30).map(|k| {
                         let s = k as f32 / 30.0;
@@ -341,15 +390,16 @@ impl Jewels {
     /// from design/level-art.md "Character" exists; swap in its sprites then.
     fn tower_fall(&self, c: Vec2, h: f32, p: f32, seed: u32) {
         let fall = keys(p, &[(0.0, 0.0), (0.45, 1.0)]);
+        let al = Fx::Tower.alphas(p);
         for i in 0..10u32 {
             let x = (hash(seed, i) - 0.5) * 1.6;
             let y0 = -0.5 + 2.2 * hash(seed, i + 20);
             let q = keys(p, &[(0.0, 0.0), (0.05 * (i % 4) as f32, 0.0), (0.6, 1.0)]);
-            Self::shard(c + vec2(x, y0) * h, h, vec2(x * 1.5, -0.6 - hash(seed, i + 40)), q, 0.22, Color::new(0.42, 0.38, 0.55, 1.0), i as f32);
+            Self::shard(c + vec2(x, y0) * h, h, vec2(x * 1.5, -0.6 - hash(seed, i + 40)), q, al[0], 0.22, Color::new(0.42, 0.38, 0.55, 1.0), i as f32);
         }
         for i in 0..6u32 {
             let q = c + vec2((i as f32 - 2.5) * 0.45 * h, 1.6 * h - 0.6 * h * fall);
-            draw_circle(q.x, q.y, h * (0.4 + 0.5 * fall), rgba(CLOUD, 0.5 * (1.0 - keys(p, &[(0.0, 0.0), (0.4, 0.0), (0.75, 1.0)]))));
+            draw_circle(q.x, q.y, h * (0.4 + 0.5 * fall), rgba(CLOUD, al[1]));
         }
         if p < 0.4 {
             return;
@@ -359,7 +409,7 @@ impl Jewels {
         let hop = keys(w, &[(0.0, 0.0), (0.2, 1.0), (0.3, 0.8)]);
         let run = keys(w, &[(0.0, 0.0), (0.3, 0.0), (0.85, 1.0)]);
         let pos = c + vec2(run * 4.0 * h, 0.8 * h - 1.4 * h * hop - (run * 30.0).sin().abs() * 0.2 * h * (run > 0.0) as u8 as f32);
-        if w < 0.85 {
+        if al[2] > 0.0 {
             let s = h * 0.55;
             let robe = [pos + vec2(0.0, -0.6) * s, pos + vec2(0.75, 0.9) * s, pos + vec2(-0.75, 0.9) * s];
             draw_triangle(robe[0] + vec2(0.0, -0.08 * s), robe[1] + vec2(0.1, 0.06) * s, robe[2] + vec2(-0.1, 0.06) * s, OUTLINE);
@@ -385,9 +435,9 @@ impl Jewels {
             let q = (w - 0.75) / 0.25;
             for i in 0..6 {
                 let o = pos + Vec2::from_angle(i as f32 * TAU / 6.0) * h * 0.6 * out(q);
-                draw_circle(o.x, o.y, h * 0.35 * (1.0 - q * 0.5), rgba(lerp(CLOUD, WHITE, 0.4), 0.8 * (1.0 - q)));
+                draw_circle(o.x, o.y, h * 0.35 * (1.0 - q * 0.5), rgba(lerp(CLOUD, WHITE, 0.4), 0.8 * al[3]));
             }
-            self.sparks(pos, h * 1.2, 6, q, seed, HEX);
+            self.sparks(pos, h * 1.2, 6, q, al[3], seed, HEX);
         }
     }
 }
@@ -396,14 +446,24 @@ impl Jewels {
 mod tests {
     use super::*;
 
-    #[test]
-    fn every_effect_has_a_positive_duration() {
-        let all = [
+    fn all() -> [Fx; 17] {
+        [
             Fx::Cloud { left: 0 }, Fx::Cloud { left: 2 }, Fx::Frost { left: 0 }, Fx::Frost { left: 1 },
             Fx::Seed { to: Vec2::ZERO }, Fx::Ribbon, Fx::Glug { ci: 0 }, Fx::Jar { ci: 5 }, Fx::Stone, Fx::Bramble,
             Fx::Grow { to: Vec2::ONE }, Fx::Tower, Fx::Charm { k: 2 }, Fx::Pin, Fx::Fairy { other: Vec2::ONE },
             Fx::Shoot { x0: 0.0, x1: 1.0 }, Fx::Twirl { board: Rect::new(0.0, 0.0, 1.0, 1.0) },
-        ];
-        assert!(all.iter().all(|f| f.secs() > 0.0 && f.secs() <= 2.5));
+        ]
+    }
+
+    #[test]
+    fn every_effect_is_gone_at_the_end() {
+        for fx in all() {
+            assert!(fx.alphas(1.0).iter().all(|&a| a <= 0.01), "{fx:?} still shows at p=1: {:?}", fx.alphas(1.0));
+        }
+    }
+
+    #[test]
+    fn every_effect_has_a_positive_duration() {
+        assert!(all().iter().all(|f| f.secs() > 0.0 && f.secs() <= 2.5));
     }
 }
