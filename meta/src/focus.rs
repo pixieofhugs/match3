@@ -36,6 +36,9 @@ pub struct Session {
     pub ended: Option<u64>,
     /// Minutes already credited to the bank, so a recalc pays only the difference.
     pub paid_min: u32,
+    /// The bonuses this session earned, set once when it finishes (see `bonus`).
+    #[serde(default)]
+    pub bonus: Option<crate::bonus::Bonus>,
 }
 
 impl Session {
@@ -48,6 +51,7 @@ impl Session {
             paused_since: None,
             ended: None,
             paid_min: 0,
+            bonus: None,
         }
     }
 
@@ -190,6 +194,31 @@ mod tests {
         assert_eq!(s.phase(T0 + 25 * 60), Phase::OnBreak);
         assert_eq!(s.recalc(T0 + 29 * 60, &mut b), 0);
         assert_eq!(b.moves, 25);
+    }
+
+    #[test]
+    fn pausing_the_break_freezes_it_and_keeps_play_open() {
+        let (mut s, mut b) = (Session::start(T0, P), bank());
+        s.recalc(T0 + 26 * 60, &mut b); // 25 paid, a minute into the break
+        s.pause(T0 + 26 * 60);
+        let later = T0 + 26 * 60 + 3600;
+        assert_eq!(s.recalc(later, &mut b), 0);
+        assert_eq!(s.phase(later), Phase::OnBreak); // the break clock froze
+        assert!(!s.play_locked(later));
+        s.resume(later);
+        assert_eq!(s.phase(later + 3 * 60), Phase::OnBreak);
+        assert_eq!(s.phase(later + 4 * 60), Phase::Done); // 4 break minutes were left
+        assert_eq!(b.moves, 25);
+    }
+
+    #[test]
+    fn stopping_while_paused_pays_what_was_earned() {
+        let (mut s, mut b) = (Session::start(T0, P), bank());
+        s.pause(T0 + 3 * 60);
+        assert_eq!(s.stop(T0 + 3600, &mut b), 3);
+        assert!(!s.is_paused());
+        assert_eq!(s.phase(T0 + 3600), Phase::Done);
+        assert_eq!(b.moves, 3);
     }
 
     #[test]

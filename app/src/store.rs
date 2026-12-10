@@ -8,26 +8,20 @@ pub struct Store {
 }
 
 impl Store {
-    /// Loads the save, or starts a fresh one (with the starter gift) when there is none.
-    /// SIGILS_BANK=n (desktop testing) starts with n moves and never touches the file.
+    /// Loads the save, or starts a fresh one (empty bank; Create pays the gift) when there is none.
+    /// SIGILS_BANK=n (desktop testing) starts with exactly n moves (no gift) and never touches the file.
     pub fn open() -> (Store, Save) {
         if let Some(n) = std::env::var("SIGILS_BANK").ok().and_then(|s| s.parse().ok()) {
             let mut save = Save::new();
-            save.bank.moves = n;
+            (save.bank.moves, save.gifted) = (n, true);
             return (Store { path: None }, save);
         }
-        // shortcut: no Android save until #16 adds files_dir()
-        #[cfg(target_os = "android")]
-        return (Store { path: None }, Save::new());
-        #[cfg(not(target_os = "android"))]
-        {
-            let Some(home) = std::env::var_os("HOME") else { return (Store { path: None }, Save::new()) };
-            let path = PathBuf::from(home).join(".local/share/starshinesigils/save.json");
-            let Some(save) = load(&path) else { return (Store { path: None }, Save::new()) };
-            let store = Store { path: Some(path) };
-            store.write(&save);
-            (store, save)
-        }
+        let Some(dir) = crate::platform::files_dir() else { return (Store { path: None }, Save::new()) };
+        let path = dir.join("save.json");
+        let Some(save) = load(&path) else { return (Store { path: None }, Save::new()) };
+        let store = Store { path: Some(path) };
+        store.write(&save);
+        (store, save)
     }
 
     pub fn write(&self, save: &Save) {

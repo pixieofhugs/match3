@@ -1,0 +1,157 @@
+//! The Focus, Home, Care and First-run screens, one module each (design/ui/README.md).
+//! Each `draw` paints its screen to the mockup and returns the tap it saw; routes live in `screen.rs`.
+//! Pieces only these screens share live here; the older ones stay in main.rs.
+use crate::*;
+
+pub mod bloom;
+pub mod create;
+pub mod feed;
+pub mod focus_done;
+pub mod focus_run;
+pub mod focus_setup;
+pub mod herbarium;
+pub mod journal;
+pub mod pot_sheet;
+pub mod reunion;
+pub mod starter_gift;
+
+const TITLE: Color = hex(0xf4f1ff);
+const CREAM: Color = hex(0xfff6c8);
+/// The six gems' names, in GEMS order.
+const GEM_NAMES: [&str; 6] = ["rose", "amber", "sun", "mint", "sky", "violet"];
+
+/// A filled quad whose near edge `a`–`b` is `ca` and far edge `c`–`d` is `cd` (corners in order a, b, c, d).
+fn quad(a: Vec2, b: Vec2, c: Vec2, d: Vec2, ca: Color, cd: Color) {
+    let v = |p: Vec2, col: Color| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, col);
+    draw_mesh(&Mesh { vertices: vec![v(a, ca), v(b, ca), v(c, cd), v(d, cd)], indices: vec![0, 1, 2, 0, 2, 3], texture: None });
+}
+
+/// The spec's plate: a radial gradient centred 36% down, out to the farthest corner (CSS `circle` default).
+pub fn plate() {
+    let (w, h) = (screen_width(), screen_height());
+    let c = vec2(w / 2.0, h * 0.36);
+    let far = vec2(w / 2.0, h * 0.64).length();
+    let stops = [(0.0, hex(0x33206e)), (0.42, hex(0x1e1448)), (0.75, hex(0x120b2c)), (1.0, hex(0x0b0720))];
+    let n = 48;
+    for s in stops.windows(2) {
+        let ((t0, c0), (t1, c1)) = (s[0], s[1]);
+        for i in 0..n {
+            let (a, b) = (Vec2::from_angle(i as f32 * TAU / n as f32), Vec2::from_angle((i + 1) as f32 * TAU / n as f32));
+            quad(c + a * far * t0, c + b * far * t0, c + b * far * t1, c + a * far * t1, c0, c1);
+        }
+    }
+}
+
+/// A back button and a page title, as on Settings. Returns true when back is tapped.
+fn header(k: &Mock, title: &str) -> bool {
+    let m = k.m;
+    let back = k.p(40.0, 38.0);
+    icon_btn(back, 24.0 * m, m);
+    glyph(Glyph::Back, back, 22.0 * m, SV);
+    heading(title, k.p(80.0, 47.0), 24.0 * m, 0.0);
+    tapped(round_hit(back, 24.0 * m))
+}
+
+/// A `.title`: Cinzel, with a dark drop 2px down.
+pub fn heading(s: &str, at: Vec2, size: f32, align: f32) {
+    text_a(DECO, s, at.x, at.y + size / 12.0, size, FRAME, align);
+    text_a(DECO, s, at.x, at.y, size, TITLE, align);
+}
+
+/// Text whose baseline-left sits at `local` (relative to `pivot`, before turning), turned `deg` about `pivot`.
+fn text_turned(face: usize, s: &str, pivot: Vec2, local: Vec2, size: f32, col: Color, deg: f32) {
+    let rot = deg.to_radians();
+    let at = pivot + Vec2::from_angle(rot).rotate(local);
+    FONTS.with(|f| {
+        let f = f.borrow();
+        draw_text_ex(s, at.x, at.y, TextParams { font: f.get(face), font_size: size as u16, color: col, rotation: rot, ..Default::default() });
+    });
+}
+
+/// A `.sv` frame turned `deg` about its centre (speech bubbles and the wish card).
+fn sv_turned(r: Rect, rad: f32, m: f32, deg: f32) {
+    let (c, rot) = (r.center(), Vec2::from_angle(deg.to_radians()));
+    let turn = |pts: Vec<Vec2>| -> Vec<Vec2> { pts.into_iter().map(|p| c + rot.rotate(p - c)).collect() };
+    let fill = |pts: &[Vec2], col: Color| {
+        for i in 0..pts.len() {
+            draw_triangle(c, pts[i], pts[(i + 1) % pts.len()], col);
+        }
+    };
+    outline(&turn(rrect_points(grow(r, 3.75 * m), rad + 3.75 * m)), 1.5 * m, fade(SV, 0.55));
+    fill(&turn(rrect_points(grow(r, 3.0 * m), rad + 3.0 * m)), FRAME);
+    fill(&turn(rrect_points(r, rad)), Color::new(0.118, 0.078, 0.282, 1.0));
+    outline(&turn(rrect_points(r, rad)), 2.0 * m, SV);
+    dotted(&turn(rrect_points(grow(r, -4.0 * m), (rad - 4.0 * m).max(0.0))), 4.0 * m, 0.75 * m, fade(SV, 0.55));
+}
+
+/// The wish card and Bumbleina's speech bubbles: a turned frame holding left-aligned lines.
+/// `lines` are (face, text, size, colour, baseline below the top), in mockup px.
+pub fn note(k: &Mock, r: Rect, deg: f32, lines: &[(usize, &str, f32, Color, f32)]) {
+    let m = k.m;
+    sv_turned(r, 16.0 * m, m, deg);
+    for &(face, s, size, col, dy) in lines {
+        text_turned(face, s, r.center(), vec2(-r.w / 2.0 + 11.0 * m, -r.h / 2.0 + dy * m), size * m, col, deg);
+    }
+}
+
+/// Bumbleina's arched picture frame: a `.sv` with a round top and a lavender glow inside.
+fn arch(jw: &Jewels, r: Rect, m: f32) {
+    sv(r, r.w / 2.0, m);
+    jw.glow(vec2(r.center().x, r.y + r.h * 0.35), r.w * 0.75, Color::new(0.79, 0.72, 1.0, 0.3));
+}
+
+/// Light rays turning about `at` once every 60s (Bloom, StarterGift).
+fn rays(at: Vec2, width: f32, len: f32, now: f32) {
+    for i in 0..9 {
+        let a = (i as f32 * 40.0).to_radians() + now * TAU / 60.0;
+        let (d, n) = (Vec2::from_angle(a + TAU / 4.0), Vec2::from_angle(a) * width / 2.0);
+        quad(at - n, at + n, at + n + d * len, at - n + d * len, Color::new(0.91, 0.89, 1.0, 0.22), Color::new(0.91, 0.89, 1.0, 0.0));
+    }
+}
+
+/// A bottom sheet whose top edge is at mockup y `top`; it runs past the bottom so only its top corners show.
+fn sheet(k: &Mock, top: f32) {
+    sv(k.r(0.0, top, 390.0, 900.0 - top), 28.0 * k.m, k.m);
+}
+
+/// An empty slot: a dark rounded box with a dotted silver edge and a faint word in the middle.
+fn slot(r: Rect, rad: f32, m: f32, word: &str) {
+    rrect_fill(r, rad, |_| Color::new(0.08, 0.047, 0.19, 0.7));
+    dotted(&rrect_points(r, rad), 4.0 * m, 0.8 * m, fade(SV, 0.5));
+    text_in(BODY, word, r.center().x, r.center().y + 4.5 * m, 13.0 * m, fade(LBL, 0.7));
+}
+
+/// Underlined pink link text. Returns the rect it answers taps in.
+fn link(s: &str, x: f32, y: f32, size: f32, m: f32, align: f32) -> Rect {
+    let w = text_w(BODY, s, size);
+    let x0 = x - w * align;
+    text_a(BODY, s, x0, y, size, BLUSH, 0.0);
+    draw_line(x0, y + 3.0 * m, x0 + w, y + 3.0 * m, 1.0 * m, BLUSH);
+    Rect::new(x0 - 8.0 * m, y - size - 12.0 * m, w + 16.0 * m, size + 24.0 * m)
+}
+
+/// A teacup (`.cup`) whose saucer bottom is at `base`, `s` mockup px per cup unit (1 = the spec's 52px bowl).
+/// `tea` fills it with a glowing mana colour; pots aren't built, so callers pass None.
+fn teacup(jw: &Jewels, base: Vec2, s: f32, tea: Option<Color>) {
+    let bowl = Rect::new(base.x - 26.0 * s, base.y - 38.0 * s, 52.0 * s, 30.0 * s);
+    draw_circle_lines(bowl.right() + 1.0 * s, bowl.y + 10.5 * s, 6.0 * s, 2.0 * s, hex(0xd9d2f5));
+    rrect_fill(bowl, 15.0 * s, |t| mix(hex(0xf4f1ff), hex(0xb9b0e0), t));
+    draw_rectangle(bowl.x, bowl.y, bowl.w, 10.0 * s, hex(0xf4f1ff));
+    if let Some(c) = tea {
+        jw.glow(vec2(base.x, bowl.y), 20.0 * s, fade(c, 0.6));
+        draw_ellipse(base.x, bowl.y, 20.0 * s, 6.0 * s, 0.0, c);
+    }
+    rrect_fill(Rect::new(base.x - 34.0 * s, base.y - 9.0 * s, 68.0 * s, 9.0 * s), 4.5 * s, |_| hex(0xd9d2f5));
+}
+
+/// A tab or segment pill: pink when `on`, otherwise dark with a soft silver edge; `a` dims a locked one.
+fn tab(r: Rect, label: &str, on: bool, m: f32, a: f32) {
+    let rad = r.h / 2.0;
+    if on {
+        rrect_fill(r, rad, |t| if t < 0.45 { mix(hex(0xf7a0c6), ROSE, t / 0.45) } else { mix(ROSE, hex(0xc94b85), (t - 0.45) / 0.55) });
+        outline(&rrect_points(r, rad), 2.0 * m, WHITE);
+        text_in(BODY, label, r.center().x, r.center().y + 6.5 * m, 15.0 * m, WHITE);
+    } else {
+        text_in(BODY, label, r.center().x, r.center().y + 6.5 * m, 15.0 * m, fade(LBL, a));
+    }
+}
