@@ -465,7 +465,11 @@ fn draw_blockers(pl: &Play, b: &Board, jw: &Jewels, now: f32) {
         }
         if let Cell::Jar(ci, n) = pl.shown[i] {
             jw.jar(c, h, ci as usize, n, now, seed);
-            text_s(&format!("{n}/6"), c.x, c.y + h * 0.98, h * 0.42, WHITE); // the charge, under its star ticks
+            // the charge, in a corner badge (6 bursts it)
+            let at = c + vec2(0.68, 0.68) * h;
+            draw_circle(at.x, at.y, 0.3 * h, Color::new(0.1, 0.05, 0.22, 0.9));
+            draw_circle_lines(at.x, at.y, 0.3 * h, 0.05 * h, GEMS[ci as usize]);
+            text_c(&n.to_string(), at.x, at.y + 0.17 * h, 0.48 * h, WHITE);
         }
     }
 }
