@@ -158,6 +158,37 @@ impl Board {
 
 thread_local! {
     static FONTS: std::cell::RefCell<Vec<Font>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The current screen transition (#90): how backdrops fade, and whether taps are held.
+    static SHOWN: std::cell::Cell<(screen::Shown, bool)> = const { std::cell::Cell::new((screen::SETTLED, false)) };
+}
+/// A press that counts as a tap: none while a screen is coming in or going out.
+fn pressed() -> bool {
+    is_mouse_button_pressed(MouseButton::Left) && !SHOWN.get().1
+}
+/// A full-screen dim layer, faded with the transition and never scaled by it.
+fn backdrop(c: Color) {
+    push_camera_state();
+    set_default_camera();
+    draw_rectangle(0.0, 0.0, screen_width(), screen_height(), fade(c, SHOWN.get().0.scrim));
+    pop_camera_state();
+}
+/// Draws what follows in the transition's pose; `unpose` puts the camera back and adds the veil and Win's sparkles.
+fn pose(s: screen::Shown) {
+    let (w, h) = (screen_width(), screen_height());
+    let z = 2.0 * s.scale;
+    set_camera(&Camera2D { target: vec2(w, h) / 2.0, zoom: vec2(z / w, z / h), offset: vec2(0.0, -2.0 * s.rise), ..Default::default() });
+}
+fn unpose(s: screen::Shown) {
+    set_default_camera();
+    let (w, h) = (screen_width(), screen_height());
+    draw_rectangle(0.0, 0.0, w, h, fade(NIGHT, s.veil));
+    if s.burst < 1.0 {
+        let (c, r) = (vec2(w / 2.0, h * 0.4), w.min(h * 0.5625) * (0.1 + 0.4 * s.burst));
+        for i in 0..10 {
+            let p = c + Vec2::from_angle(i as f32 * TAU / 10.0) * r;
+            jewel::sparkle(p, w.min(h) * 0.03 * (1.0 - s.burst), 0.0, fade(WHITE, 1.0 - s.burst));
+        }
+    }
 }
 /// Font faces, in the order `main` loads them.
 const BODY: usize = 0;
@@ -214,7 +245,7 @@ impl Row {
         if let Some((jw, g)) = gem {
             jw.draw(g, vec2(r.x + r.h * 0.6, r.center().y), r.h * 0.3, now, 0, Pose::default());
         }
-        is_mouse_button_pressed(MouseButton::Left) && r.contains(mouse_position().into())
+        pressed() && r.contains(mouse_position().into())
     }
     fn btn(&mut self, w: f32, label: &str) -> bool {
         self.pill(w, label, false, None)
@@ -588,7 +619,7 @@ fn fade(c: Color, a: f32) -> Color {
     Color::new(c.r, c.g, c.b, c.a * a)
 }
 fn tapped(r: Rect) -> bool {
-    is_mouse_button_pressed(MouseButton::Left) && r.contains(mouse_position().into())
+    pressed() && r.contains(mouse_position().into())
 }
 /// The square a round button answers taps in.
 fn round_hit(c: Vec2, r: f32) -> Rect {
@@ -663,7 +694,7 @@ fn twinkle(jw: &Jewels, p: Vec2, size: f32, now: f32, delay: f32) {
 }
 /// The popups' dimmed backdrop.
 fn scrim(jw: &Jewels, k: &Mock) {
-    draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.03, 0.015, 0.08, 0.8));
+    backdrop(Color::new(0.03, 0.015, 0.08, 0.8));
     jw.glow(k.p(195.0, 354.0), 300.0 * k.m, Color::new(0.27, 0.14, 0.43, 0.55));
 }
 
@@ -1038,7 +1069,7 @@ fn draw_win(pl: &Play, level: usize, jw: &Jewels, bee: &bumbleina::Rig) -> Optio
     let (m, now, t) = (k.m, get_time() as f32, pl.end_t);
     let (w, h) = (screen_width(), screen_height());
     let fade_in = (t / 0.35).min(1.0);
-    draw_rectangle(0.0, 0.0, w, h, Color::new(0.06, 0.02, 0.15, 0.85 * fade_in));
+    backdrop(Color::new(0.06, 0.02, 0.15, 0.85 * fade_in));
     let pop = keys(t / 0.6, &[(0.0, 0.0), (0.55, 1.12), (0.78, 0.96), (1.0, 1.0)]);
     let c = k.p(195.0, 124.0);
     for i in 0..15 {
@@ -1274,7 +1305,7 @@ fn draw_bank_empty(u: f32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let now = get_time() as f32;
     let cx = w / 2.0;
     let scrim = Color::new(0.03, 0.015, 0.08, 0.86);
-    draw_rectangle(0.0, 0.0, w, h, scrim);
+    backdrop(scrim);
     jw.glow(vec2(cx, h * 0.42), 360.0 * u, Color::new(0.3, 0.15, 0.45, 0.35));
 
     // the card (mockup: 342 wide, 329 tall, ribbon half over its top edge)
@@ -1634,6 +1665,9 @@ async fn main() {
         audio::load_sound_from_bytes(include_bytes!("../audio/music-board.ogg")).await.expect("bundled music"),
     ];
     let mut playing = None;
+    let over_board = |s: Screen| matches!(s, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
+    // screen transitions (#90): seconds since `mode` came in, or since its exit began while `going` holds the route it waits on
+    let (mut since, mut going) = (0.0, None::<(Screen, Vec<Effect>)>);
     // two takes of the same kerplunk (Stable Audio 3), picked at random so swaps don't sound stamped
     let swap_sfx = [
         audio::load_sound_from_bytes(include_bytes!("../audio/swap-1.ogg")).await.expect("bundled sfx"),
@@ -1685,6 +1719,11 @@ async fn main() {
             shot();
             next_frame().await;
             continue;
+        }
+        let shown = screen::shown(mode.motion(), since, going.is_some());
+        SHOWN.set((shown, screen::busy(mode, since, going.is_some())));
+        if !over_board(mode) {
+            pose(shown);
         }
         match mode {
             Screen::Rig => {
@@ -1792,6 +1831,7 @@ async fn main() {
                 if matches!(mode, Screen::Win | Screen::OutOfMoves) {
                     pl.end_t += get_frame_time();
                 }
+                pose(shown);
                 evs.extend(match mode {
                     Screen::LevelStart => draw_level_start(&pl, idx + 1, save.bank.moves, &jw),
                     Screen::Pause => draw_pause(&pl, idx + 1, &mut sounds, &jw),
@@ -1802,8 +1842,21 @@ async fn main() {
                 });
             }
         }
+        unpose(shown);
+        since += get_frame_time();
+        if SHOWN.get().1 {
+            evs.clear();
+        }
+        // the first route starts the exit; the move lands once the exit has played
         for ev in evs {
             let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save), save.roll_due());
+            if to != mode || !effects.is_empty() {
+                (going, since) = (Some((to, effects)), 0.0);
+                break;
+            }
+        }
+        if let Some((to, effects)) = going.take_if(|_| since >= mode.motion().exit()) {
+            since = 0.0;
             for e in effects {
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();
@@ -1824,7 +1877,7 @@ async fn main() {
             }
             mode = to;
         }
-        let board = matches!(mode, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
+        let board = over_board(mode);
         let want = sounds[0].then_some(board as usize);
         if want != playing {
             playing.inspect(|&p| audio::stop_sound(&music[p]));
