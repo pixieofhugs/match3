@@ -1557,6 +1557,7 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, err:
     let play = r.pill(lw * 0.8, "play", true, None);
     if changed {
         *rate = None;
+        *err = None;
     }
     play
 }
