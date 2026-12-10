@@ -241,12 +241,13 @@ mod tests {
         save.focus = Some(s);
         assert!(save.roll_due());
         let before = save.bank.moves;
-        save.begin(T0 + 3 * 3600, DEFAULT_PRESET);
+        let paid = save.begin(T0 + 3 * 3600, DEFAULT_PRESET);
+        assert_eq!(paid, Some(40)); // what FocusRun shows
         assert_eq!(save.bank.moves, before + 40);
         assert_eq!(save.rewards.since_big, 0);
         assert!(!save.roll_due());
         // nothing due, nothing paid
-        save.begin(T0 + 4 * 3600, DEFAULT_PRESET);
+        assert_eq!(save.begin(T0 + 4 * 3600, DEFAULT_PRESET), None);
         assert_eq!(save.bank.moves, before + 40);
     }
 
