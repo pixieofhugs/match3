@@ -104,6 +104,8 @@ pub struct Step {
     pub brambles: Vec<usize>,
     pub towers: Vec<(usize, u8)>,
     pub grew: Option<(usize, usize)>,
+    /// A dead board was shuffled into a playable one (`falls` is the shuffle).
+    pub reshuffled: bool,
 }
 
 /// Power pieces going off, and where.
@@ -336,7 +338,7 @@ impl Game {
             self.cells[i] = c;
         }
         let (falls, spawned) = self.gravity();
-        Step { cleared, fired, created, falls, spawned, after: self.cells.clone(), clouds, frost, seeds, ribbons, jars, stones, brambles, towers, grew: None }
+        Step { cleared, fired, created, falls, spawned, after: self.cells.clone(), clouds, frost, seeds, ribbons, jars, stones, brambles, towers, grew: None, reshuffled: false }
     }
 
     /// The next wave from ordinary matches, if any. Power pieces land on a `prefer` cell
