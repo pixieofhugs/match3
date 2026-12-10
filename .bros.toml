@@ -10,6 +10,11 @@ name = "clippy"
 paths = ["*.rs", "*Cargo.toml", "Cargo.lock"]
 run = "cargo clippy --workspace -q -- -D warnings"
 
+[[check]]
+name = "receiver test"
+paths = ["tools/receiver/*"]
+run = "python3 tools/receiver/test_receiver.py"
+
 [comments]
 skip = []
 

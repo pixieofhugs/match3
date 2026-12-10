@@ -1137,11 +1137,22 @@ enum Setting {
     Stats,
     /// Opens Create.
     Create,
+    /// Opens the block-list.
+    Apps,
+    /// Opens Android's usage access page.
+    Usage,
     /// Not built yet.
     Soon,
 }
-/// "Settings" from the UI spec, plus a "Play stats" row that opens Stats.
-fn draw_settings(sounds: &mut [bool; 3], name: &str, jw: &Jewels) -> Option<Event> {
+/// A Settings-style on/off switch.
+fn switch(r: Rect, on: bool, m: f32) {
+    rrect_fill(r, r.h / 2.0, |v| if on { mix(hex(0xf7a0c6), hex(0xc94b85), v) } else { hex(0x1e1448) });
+    outline(&rrect_points(r, r.h / 2.0), 1.5 * m, WHITE);
+    let kx = if on { r.right() - 12.5 * m } else { r.x + 12.5 * m };
+    draw_circle(kx, r.center().y, 10.5 * m, if on { hex(0xf4f1ff) } else { hex(0x9c90cc) });
+}
+/// "Settings" from the UI spec, plus a "Play stats" row that opens Stats. `apps_on`: block-listed apps switched on.
+fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: bool, jw: &Jewels) -> Option<Event> {
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -1155,7 +1166,7 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, jw: &Jewels) -> Option<Even
     text_a(DECO, "Settings", k.p(80.0, 0.0).x, k.p(0.0, 47.0).y, 24.0 * m, hex(0xf4f1ff), 0.0);
     let groups: [(_, _, &[(&str, Setting)]); 4] = [
         ("Sound", 0, &[("Music", Toggle(0)), ("Sound effects", Toggle(1)), ("Vibration", Toggle(2))]),
-        ("Focus", 4, &[("Default session", Soon), ("Distraction apps", Soon), ("Usage access", Soon)]),
+        ("Focus", 4, &[("Default session", Soon), ("Distraction apps", Apps), ("Usage access", Usage)]),
         (name, 5, &[("Name, pronouns, title", Create), ("Hair and outfit", Create)]),
         ("About", 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon)]),
     ];
@@ -1176,15 +1187,11 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, jw: &Jewels) -> Option<Even
             }
             text_a(BODY, label, k.p(30.0, 0.0).x, k.p(0.0, ry + 29.0).y, 16.0 * m, SV, 0.0);
             match kind {
-                Toggle(t) => {
-                    let r = k.r(310.0, ry + 9.0, 50.0, 28.0);
-                    let on = sounds[t];
-                    rrect_fill(r, r.h / 2.0, |v| if on { mix(hex(0xf7a0c6), hex(0xc94b85), v) } else { hex(0x1e1448) });
-                    outline(&rrect_points(r, r.h / 2.0), 1.5 * m, WHITE);
-                    let kx = if on { r.right() - 12.5 * m } else { r.x + 12.5 * m };
-                    draw_circle(kx, r.center().y, 10.5 * m, if on { hex(0xf4f1ff) } else { hex(0x9c90cc) });
-                }
+                Toggle(t) => switch(k.r(310.0, ry + 9.0, 50.0, 28.0), sounds[t], m),
                 Stats | Create => text_a(BODY, ">", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 15.0 * m, LBL, 1.0),
+                Apps => text_a(BODY, &format!("{apps_on} apps >"), k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, LBL, 1.0),
+                Usage if access => text_a(BODY, "allowed", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, hex(0x9fe6c0), 1.0),
+                Usage => text_a(BODY, "open >", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, LBL, 1.0),
                 Soon => text_a(BODY, "soon", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, fade(LBL, 0.6), 1.0),
             }
             if tapped(k.r(16.0, ry, 358.0, 46.0)) {
@@ -1192,6 +1199,8 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, jw: &Jewels) -> Option<Even
                     Toggle(t) => sounds[t] = !sounds[t],
                     Stats => ev = Some(Event::OpenStats),
                     Create => ev = Some(Event::OpenCreate),
+                    Apps => ev = Some(Event::OpenApps),
+                    Usage => platform::open_usage_settings(),
                     Soon => {}
                 }
             }
@@ -1667,6 +1676,8 @@ async fn main() {
     clock.tick(&mut save, false);
     screens::focus_done::settle(&mut save, clock.now);
     store.write(&save); // pay what the clock says since the last run (touch always changes the save)
+    let mut access = screens::focus_setup::Access::new();
+    let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose opens on the board as it ends
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("levelstart") => Screen::LevelStart,
@@ -1674,6 +1685,7 @@ async fn main() {
         Ok("pause") => Screen::Pause,
         Ok("settings") => Screen::Settings,
         Ok("focussetup") => Screen::FocusSetup,
+        Ok("apps") => Screen::Apps { from_settings: false },
         Ok("focusrun") => Screen::FocusRun,
         Ok("focusdone") => Screen::FocusDone,
         Ok("potsheet") => Screen::PotSheet,
@@ -1706,7 +1718,7 @@ async fn main() {
     let crystals = plants::Plants::crystals();
     let mushrooms = plants::Plants::mushrooms();
     // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
-    let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 4;
     let jw = Jewels::new();
     let mut bee = bumbleina::Rig::new();
     if std::env::var("SIGILS_BEE").is_ok() {
@@ -1780,8 +1792,9 @@ async fn main() {
             let (cw, ch) = (screen_width() / 3.0, (screen_height() - 80.0 * u) / 4.0);
             for (i, name) in names.iter().enumerate() {
                 let o = vec2((i % 3) as f32 * cw, 80.0 * u + (i / 3) as f32 * ch);
+                let bloom_h = (ch * 0.55).min(cw * 0.33 / set.bloom_aspect(i)); // a wide bloom must stay in its third of the cell
                 for (j, st) in [plants::Stage::Sprout, plants::Stage::Bud, plants::Stage::Bloom].into_iter().enumerate() {
-                    set.draw(i, st, o + vec2(cw * (0.17 + 0.33 * j as f32), ch * 0.8), ch * 0.55);
+                    set.draw(i, st, o + vec2(cw * (0.17 + 0.33 * j as f32), ch * 0.8), bloom_h);
                 }
                 text_s(name, o.x + cw / 2.0, o.y + ch * 0.95, 22.0 * u, INK);
             }
@@ -1834,8 +1847,21 @@ async fn main() {
                 let ev = draw_main(idx + 1, save.bank.moves, &jw, &bee);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
-            Screen::Settings => evs.extend(draw_settings(&mut sounds, &me.name, &jw)),
-            Screen::FocusSetup => evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, &jw, &bee)),
+            Screen::Settings => {
+                let on = save.apps.iter().filter(|a| a.on).count();
+                evs.extend(draw_settings(&mut sounds, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw))
+            }
+            Screen::FocusSetup => {
+                let granted = access.check(get_time(), platform::has_usage_access);
+                evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee))
+            }
+            Screen::Apps { .. } => {
+                let (ev, changed) = screens::apps::draw(&mut save.apps, &recent, &jw);
+                if changed {
+                    store.write(&save);
+                }
+                evs.extend(ev)
+            }
             Screen::FocusRun => evs.extend(screens::focus_run::draw(&mut save, clock.now, &jw, &bee)),
             Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&jw)),
@@ -1940,6 +1966,10 @@ async fn main() {
                 }
                 seed = seed.wrapping_add(1);
                 pl = Play::new(&levels[idx], idx + 1, seed);
+            }
+            if matches!(to, Screen::Apps { .. }) && !matches!(mode, Screen::Apps { .. }) {
+                let now_ms = clock.now * 1000;
+                recent = coven_meta::wander::recent(&platform::foreground_log(now_ms.saturating_sub(86_400_000), now_ms));
             }
             if matches!(to, Screen::Stats { .. }) && !matches!(mode, Screen::Stats { .. }) {
                 stats = log::summary(&std::fs::read_to_string(log::path()).unwrap_or_default(), log::now_ms());

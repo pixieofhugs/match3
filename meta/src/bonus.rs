@@ -279,7 +279,8 @@ mod tests {
         let mut r = seeded(9);
         let mut bank = MoveBank { moves: 0 };
         let mut s = Session::start(T0, DEFAULT_PRESET);
-        s.stop(T0 + 7 * 60, &mut bank);
+        s.stop(T0 + 7 * 60);
+        s.recalc(T0 + 7 * 60, &mut bank, &[]);
         r.settle(&mut s, T0 + 8 * 60, 0, &mut bank);
         let b = s.bonus.clone().unwrap();
         assert_eq!((b.first_ever, b.first_day, b.roll_due), (7, 0, false));
@@ -315,7 +316,7 @@ mod tests {
         let mut r = seeded(1);
         let mut bank = MoveBank { moves: 0 };
         let mut s = Session::start(T0, DEFAULT_PRESET);
-        s.stop(T0 + 20, &mut bank);
+        s.stop(T0 + 20);
         r.settle(&mut s, T0 + 30, 0, &mut bank);
         assert_eq!(r.sessions, 0);
         let mut s = full_session(T0 + 3600);

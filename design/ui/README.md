@@ -44,7 +44,8 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 | PotSheet | Plant a seed: pick seed, then mana colour | close → Main · Plant & pour → Main |
 | Bloom | Bloom reveal with shimmer roll | Harvest → Feed · keep → Main |
 | Feed | Bottom sheet over Bumbleina: harvested food, energy pearls | close or Feed → Main |
-| FocusSetup | Session presets (15/25/50/own), what focus pays | back → Main · Begin → FocusRun · distraction apps → Settings |
+| FocusSetup | Session presets (15/25/50/own), what focus pays, the usage-access card until it is granted | back → Main · Begin → FocusRun · distraction apps → Apps |
+| Apps | Block-list (no mockup; Settings rows): switch, remove, add from recently used | back → FocusSetup or Settings |
 | FocusRun | Spell circle: 25 stars lit by minutes, mana orb, timer, moves earned. Play is locked | End early or done → FocusDone · peek → Main (session keeps running) |
 | FocusDone | Totals, bonus roll ("Break the seal"), buds bloomed | See → Bloom · Play → LevelStart · Garden → Main · Focus again → FocusSetup |
 | LevelStart | Popup over board: level, hard tag, goals, level moves, bank, satchel picks | Play → Board · close → Main |
@@ -57,7 +58,7 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 | Win | Medallion, rewards, unused moves back to the bank, kingdom beads | Next level → LevelStart · Plant your seed → PotSheet |
 | Herbarium | Collection grid: category tabs × 6 gem columns | back → Main |
 | Journal | Today's question, answer (+1 seed), earlier pages | back, Answer or skip → Main |
-| Settings | Sound, focus, Bumbleina, about | back → Main · Name, pronouns, title → Create |
+| Settings | Sound, focus, Bumbleina, about | back → Main · Name, pronouns, title → Create · Distraction apps → Apps · Usage access → Android settings |
 | Reunion | Shown once after 3+ days away: only totals that went up, never days missed | To the garden → Main |
 | Create | First run: name, pronouns, title, outfit | Meet → StarterGift |
 | StarterGift | 60-move gift | Defend the garden → LevelStart |
