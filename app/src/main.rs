@@ -757,3 +757,10 @@ async fn main() {
         next_frame().await;
     }
 }
+
+// miniquad's Android glue calls this symbol once the Activity is up.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn quad_main() {
+    main();
+}
