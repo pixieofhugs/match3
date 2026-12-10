@@ -73,6 +73,8 @@ pub struct Day {
     pub xp: u32,
     pub level: u32,
     pub unlocked: Vec<crate::xp::Unlock>,
+    /// Focused minutes paid today.
+    pub paid_min: u32,
     /// Plant blooms, and how many of them shimmered (#10).
     pub blooms: u32,
     pub shimmers: u32,
@@ -105,7 +107,7 @@ pub fn run(sc: &Scenario) -> Report {
     for d in 0..sc.days {
         let day0 = T0 + d as u64 * DAY;
         let away = sc.away.contains(&d);
-        let mut day = Day { day: d, away, bank_start: save.bank.moves, earned: Earned::default(), spent: 0, bank_end: 0, levels: 0, wins: 0, xp: 0, level: 0, unlocked: vec![], blooms: 0, shimmers: 0 };
+        let mut day = Day { day: d, away, bank_start: save.bank.moves, earned: Earned::default(), spent: 0, bank_end: 0, levels: 0, wins: 0, xp: 0, level: 0, unlocked: vec![], paid_min: 0, blooms: 0, shimmers: 0 };
         let before = save.progress.level();
         if !away {
             save.rewards.touch(day0 + 9 * 3600);
@@ -120,6 +122,7 @@ pub fn run(sc: &Scenario) -> Report {
                 let end = start + step;
                 day.earned.per_minute += save.focus.as_mut().unwrap().recalc(end, &mut save.bank, &[]);
                 save.settle(end, 0); // bonuses, blooms and XP
+                day.paid_min += save.focus.as_ref().unwrap().paid_min;
                 harvest(&mut save, &mut day);
                 let s = save.focus.as_mut().unwrap();
                 if let Some(r) = save.rewards.reveal(s, &mut save.bank) {
@@ -193,7 +196,7 @@ mod tests {
     fn xp_comes_from_focused_minutes_and_unlocks_in_order() {
         let r = run(&Scenario::default());
         let last = r.days.last().unwrap();
-        assert_eq!(last.xp, r.totals.per_minute, "1 XP per paid minute");
+        assert_eq!(last.xp, r.days.iter().map(|d| d.paid_min).sum::<u32>(), "1 XP per paid minute");
         let got: Vec<_> = r.days.iter().flat_map(|d| d.unlocked.clone()).collect();
         assert_eq!(got, crate::xp::unlocked(last.level));
         assert!(last.level >= 5, "a month of 3 pomodoros a day reaches level 5, got {}", last.level);

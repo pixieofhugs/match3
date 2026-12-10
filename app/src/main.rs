@@ -1853,13 +1853,13 @@ async fn main() {
     let mut star_rng = Rng::new(42);
     let stars: Vec<Vec2> = (0..70).map(|_| vec2(star_rng.below(1000) as f32, star_rng.below(1000) as f32) / 1000.0).collect();
     let mut seed = (miniquad::date::now() * 1000.0) as u64;
-    let (mut idx, mut rate, mut save_err) = (0, None, None);
-    let mut pl = Play::new(&levels[0], 1, seed);
+    let (store, mut save) = store::Store::open();
+    let (mut idx, mut rate, mut save_err) = (save.progress.start(levels.len()), None, None);
+    let mut pl = Play::new(&levels[idx], idx + 1, seed);
     // desktop testing: SIGILS_LEVEL=n plays level n (with SIGILS_SCREEN=play)
     if let Some(n) = std::env::var("SIGILS_LEVEL").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)) {
         (idx, pl) = (n - 1, Play::new(&levels[n - 1], n, seed));
     }
-    let (store, mut save) = store::Store::open();
     let mut clock = screens::focus_run::Clock::new();
     save.rewards.touch(clock.now); // seeds the roll, flags a return after 3+ days away
     clock.tick(&mut save, false, true);
@@ -1920,12 +1920,12 @@ async fn main() {
     // the pot sheet's (seed card, mana colour), and what the last level paid into the garden
     let mut pot_pick = (0, coven_meta::garden::GREEN);
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
-    // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the levels won
+    // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
     let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok());
     if let Some(n) = env("SIGILS_XP") {
         coven_meta::xp::grant_xp(&mut save, n);
     }
-    save.progress.wins = env("SIGILS_WINS").unwrap_or(save.progress.wins);
+    save.progress.reached = env("SIGILS_WINS").unwrap_or(save.progress.reached);
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
     if let Some(n) = std::env::var("SIGILS_GARDEN").ok().and_then(|v| v.parse::<u64>().ok()) {
         (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level()));
@@ -2088,7 +2088,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.page(today).is_none();
-                let ev = draw_main(idx + 1, save.progress.level(), (save.progress.wins, levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress.level(), save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
@@ -2164,7 +2164,7 @@ async fn main() {
                         pl.credited = true;
                         save.bank.credit(pl.game.moves_left); // the level's leftover moves come back as a bonus
                         let (s, mana) = save.garden.win(pl.game.cleared, seed, save.progress.level());
-                        save.progress.wins += 1; // pushes the invaders back a step
+                        save.progress.won(idx); // pushes the invaders back a step
                         paid = (Some(s), mana);
                         store.write(&save);
                     }
@@ -2207,7 +2207,7 @@ async fn main() {
                     _ if nudge => None,
                     Screen::LevelStart => draw_level_start(&pl, idx + 1, levels[idx].hard, save.bank.moves, &jw),
                     Screen::Pause => draw_pause(&pl, idx + 1, &mut save.sounds, &jw),
-                    Screen::Win => draw_win(&pl, idx + 1, (save.progress.wins, levels.len()), paid, &jw, &bee),
+                    Screen::Win => draw_win(&pl, idx + 1, save.progress.kingdom(levels.len()), paid, &jw, &bee),
                     Screen::OutOfMoves => draw_lose(&pl, paid.1, &jw),
                     Screen::BankEmpty => draw_bank_empty(u, &jw, &bee),
                     _ => None,
@@ -2256,6 +2256,9 @@ async fn main() {
                 // leaving Create drops an unsaved draft
                 me = save.bumbleina.clone().unwrap_or_default();
                 bee.outfit = me.outfit as usize;
+            }
+            if mode == Screen::Journal && to != mode {
+                screens::journal::stop_typing(); // however it's left, the keyboard goes
             }
             if to != mode {
                 if to == Screen::FocusDone && clock.ran_out {
