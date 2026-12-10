@@ -1,0 +1,47 @@
+# Bumbleina's lines for the daily question and the journal (#13). Edit freely; the game reads this at start.
+# One line each: a kind, a colon, then the words. Blank lines and lines starting with # are skipped.
+#   ask:    a daily question about the real world. One a day, in this order, then round again.
+#   thanks: what Bumbleina says once today's question is answered. One is picked each day.
+#   recall: an old answer brought back up on the garden, now and then. Must hold {answer} (the old answer).
+# Any line can use {name}, {title}, {they}, {them}, {their} and verb pairs like {is|are} (meta/src/copy.rs).
+
+ask: what's something small that made you smile this week?
+ask: what are you looking forward to?
+ask: what's the weather like where you are?
+ask: what's a song stuck in your head?
+ask: what did you eat today that was yummy?
+ask: where's the coziest spot in your home?
+ask: who made your day a little brighter lately?
+ask: what's something you made or fixed recently?
+ask: if today had a colour, what colour would it be?
+ask: what's a smell that feels like home to you?
+ask: what's one thing you'd like to do just for fun this week?
+ask: what's something you learned lately, even a tiny thing?
+ask: what does your sky look like right now?
+ask: what's a snack you could eat every single day?
+ask: did you see any animals lately? tell me about them!
+ask: what's something kind you did for yourself today?
+ask: what's a place you'd love to visit someday?
+ask: what's sitting on your desk or nightstand right now?
+ask: what's a little sound you love hearing?
+ask: what made you laugh recently?
+ask: what's something you're proud of, big or small?
+ask: what's the best part of your mornings?
+ask: what are you wearing that feels comfy today?
+ask: what's a book, show or game you're enjoying?
+ask: have you noticed a plant or flower outside lately?
+ask: what would a perfect slow day look like for you?
+ask: what's one thing you're thankful for right now?
+ask: who would you love to share a cup of tea with?
+ask: what's a tiny adventure you could go on this week?
+ask: what turned out easier than you thought it would?
+ask: what's your favourite thing about this time of year?
+
+thanks: thank you for telling me! I'll keep it safe in our journal.
+thanks: ooh, I love that. it's going in the journal with a little star.
+thanks: you always have the nicest answers. see you tomorrow!
+
+recall: remember when you told me "{answer}"? I still think about it.
+recall: I was reading our journal and found "{answer}". it made me smile.
+recall: you once said "{answer}". is that still true?
+recall: I wrote "{answer}" in my heart, too.

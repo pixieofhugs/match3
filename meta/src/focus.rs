@@ -4,6 +4,16 @@
 use crate::MoveBank;
 use serde::{Deserialize, Serialize};
 
+/// The focus running out by itself between two frames: it was focusing and now isn't, and the player didn't stop it (#70).
+pub fn ran_out(prev: Option<Phase>, now: Phase, ended: bool) -> bool {
+    prev == Some(Phase::Focusing) && now != Phase::Focusing && !ended
+}
+
+/// A frame gap long enough that the app was backgrounded, not just slow (#105).
+pub fn backgrounded(last: u64, now: u64) -> bool {
+    now.saturating_sub(last) > 2
+}
+
 /// Focus/break lengths in minutes. "Own" is just a `Preset` the player typed in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Preset {
@@ -146,6 +156,13 @@ impl Session {
         }
     }
 
+    /// Closes the open away span at `at`, the last frame before the app was backgrounded (#105).
+    pub fn close_away(&mut self, at: u64) {
+        if let Some(a) = self.away_since.take() {
+            self.away.push((a, at.max(a)));
+        }
+    }
+
     /// When the phone's two bells should ring (#106): (focus end, break end). A pause, stop or finish cancels them.
     pub fn bells(&self, now: u64) -> (Option<u64>, Option<u64>) {
         let at = |secs: u64| (!self.is_paused() && self.ended.is_none() && self.active_secs(now) < secs).then(|| now + secs - self.active_secs(now));
@@ -195,6 +212,28 @@ mod tests {
 
     const T0: u64 = 1_000_000;
     const P: Preset = DEFAULT_PRESET;
+
+    #[test]
+    fn ran_out_is_the_focusing_edge_the_player_did_not_make() {
+        use Phase::*;
+        assert!(ran_out(Some(Focusing), Done, false)); // skipped OnBreak entirely
+        assert!(ran_out(Some(Focusing), OnBreak, false));
+        assert!(!ran_out(Some(Focusing), Done, true)); // End early
+        assert!(!ran_out(Some(OnBreak), Done, false));
+        assert!(!ran_out(None, Done, false));
+    }
+
+    #[test]
+    fn a_long_frame_gap_closes_the_away_span_at_the_last_frame() {
+        assert!(!backgrounded(100, 102));
+        assert!(backgrounded(100, 103));
+        let mut s = Session::start(T0, P);
+        s.look(T0 + 10, true);
+        s.close_away(T0 + 12);
+        assert_eq!((s.away.clone(), s.away_since), (vec![(T0 + 10, T0 + 12)], None));
+        s.close_away(T0 + 99); // none open: nothing to close
+        assert_eq!(s.away.len(), 1);
+    }
 
     fn bank() -> MoveBank {
         MoveBank { moves: 0 }
