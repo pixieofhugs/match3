@@ -963,7 +963,7 @@ fn cup(k: &Mock, x: f32, a: f32, label: &str) {
 /// built (the wish) are drawn empty or "soon"; the wish and the wardrobe do nothing when tapped yet.
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up.
 #[allow(clippy::too_many_arguments)]
-fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, wish: &str, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -1020,8 +1020,8 @@ fn draw_main(level: usize, player: u32, kingdom: (u32, usize), bank: u32, paused
     twinkle(jw, k.p(73.0, 281.0), 26.0 * m, now, 0.6);
     twinkle(jw, k.p(311.0, 187.0), 18.0 * m, now, 1.3);
 
-    // today's wish (not built yet), and the daily-question charm, with a pink ? while today's question waits
-    screens::note(&k, k.r(14.0, 158.0, 108.0, 74.0), -3.0, &[(BODY, "a wish", 11.0, LBL, 22.0), (SCRIPT, "soon", 16.0, fade(BLUSH, 0.6), 52.0)]);
+    // Bumbleina's wish (#14), and the daily-question charm, with a pink ? while today's question waits
+    screens::wish_note(&k, 158.0, 108.0, wish);
     let charm = k.p(342.0, 210.0);
     let a = if ask { 1.0 } else { 0.6 };
     dotted(&[k.p(342.0, 154.0), k.p(342.0, 182.0)], 5.0 * m, 0.75 * m, SV);
@@ -1985,6 +1985,10 @@ async fn main() {
         (0..save.garden.pots.len()).for_each(|p| _ = save.garden.harvest(p));
         save.garden.energy = n % coven_meta::energy::FULL;
     }
+    // desktop testing (with SIGILS_FEED): SIGILS_WISH=1 makes the first food her wish, to shoot Give
+    if std::env::var("SIGILS_WISH").is_ok() {
+        save.want = save.garden.food.first().copied().or(save.want);
+    }
     // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 4;
     let jw = Jewels::new();
@@ -2123,7 +2127,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.page(today).is_none();
-                let ev = draw_main(idx + 1, save.progress.level(), save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress.level(), save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), &screens::wish(&me, &lines, &save), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
@@ -2149,7 +2153,7 @@ async fn main() {
             Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
-            Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
+            Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
                 let today = today(clock.now);

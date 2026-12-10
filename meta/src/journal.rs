@@ -20,6 +20,9 @@ pub struct Lines {
     pub asks: Vec<String>,
     pub thanks: Vec<String>,
     pub recalls: Vec<String>,
+    /// Wants (#14), each holding `{plant}`.
+    pub wants: Vec<String>,
+    pub granted: Vec<String>,
 }
 
 impl Lines {
@@ -42,11 +45,14 @@ impl Lines {
                 "thanks" => &mut l.thanks,
                 "recall" if words.contains("{answer}") => &mut l.recalls,
                 "recall" => return Err(err("a recall line needs {answer}")),
-                _ => return Err(err("the kind must be ask, thanks or recall")),
+                "want" if words.contains("{plant}") => &mut l.wants,
+                "want" => return Err(err("a want line needs {plant}")),
+                "granted" => &mut l.granted,
+                _ => return Err(err("the kind must be ask, thanks, recall, want or granted")),
             };
             list.push(words.to_string());
         }
-        for (kind, list) in [("ask", &l.asks), ("thanks", &l.thanks), ("recall", &l.recalls)] {
+        for (kind, list) in [("ask", &l.asks), ("thanks", &l.thanks), ("recall", &l.recalls), ("want", &l.wants), ("granted", &l.granted)] {
             if list.is_empty() {
                 return Err(format!("no {kind}: lines"));
             }
@@ -62,6 +68,14 @@ impl Lines {
     }
     pub fn recall(&self, day: u64) -> &str {
         &self.recalls[(day % self.recalls.len() as u64) as usize]
+    }
+    /// How Bumbleina asks for `want`, still to be filled; each species keeps its own line.
+    pub fn want(&self, want: Species) -> String {
+        self.wants[want as usize % self.wants.len()].replace("{plant}", want.name())
+    }
+    /// What she says when `want` is granted, still to be filled.
+    pub fn granted(&self, want: Species) -> String {
+        self.granted[want as usize % self.granted.len()].replace("{plant}", want.name())
     }
 }
 
@@ -136,20 +150,25 @@ mod tests {
         assert!(!l.thanks.is_empty() && !l.recalls.is_empty());
         // every line fills cleanly for any Bumbleina: no brace left over but the recall's {answer}
         let me = crate::copy::Bumbleina::default();
-        for s in l.asks.iter().chain(&l.thanks).chain(&l.recalls) {
+        assert!(!l.wants.is_empty() && !l.granted.is_empty());
+        assert_eq!(l.want(crate::garden::Species::BokChoy).matches("bok choy").count(), 1);
+        let wants: Vec<String> = crate::garden::Species::ALL.iter().flat_map(|&s| [l.want(s), l.granted(s)]).collect();
+        for s in l.asks.iter().chain(&l.thanks).chain(&l.recalls).chain(&wants) {
             assert!(!me.fill(s).replace("{answer}", "").contains('{'), "{s}");
         }
     }
 
     #[test]
     fn a_bad_line_names_its_line_number() {
-        let ok = "ask: a\nthanks: b\nrecall: c {answer}\n";
+        let ok = "ask: a\nthanks: b\nrecall: c {answer}\nwant: d {plant}\ngranted: e\n";
         assert!(Lines::parse(ok).is_ok());
-        assert!(Lines::parse(&format!("# hi\n\n{ok}what is this\n")).unwrap_err().starts_with("line 6: expected"));
-        assert!(Lines::parse(&format!("{ok}wish: a moonbell\n")).unwrap_err().starts_with("line 4: the kind"));
-        assert!(Lines::parse(&format!("{ok}ask:   \n")).unwrap_err().starts_with("line 4: nothing"));
+        assert!(Lines::parse(&format!("# hi\n\n{ok}what is this\n")).unwrap_err().starts_with("line 8: expected"));
+        assert!(Lines::parse(&format!("{ok}wish: a moonbell\n")).unwrap_err().starts_with("line 6: the kind"));
+        assert!(Lines::parse(&format!("{ok}ask:   \n")).unwrap_err().starts_with("line 6: nothing"));
         assert!(Lines::parse(&format!("recall: no answer here\n{ok}")).unwrap_err().starts_with("line 1: a recall"));
         assert_eq!(Lines::parse("ask: a\nthanks: b\n").unwrap_err(), "no recall: lines");
+        assert!(Lines::parse(&format!("{ok}want: no plant\n")).unwrap_err().starts_with("line 6: a want"));
+        assert_eq!(Lines::parse("ask: a\nthanks: b\nrecall: {answer}\nwant: {plant}\n").unwrap_err(), "no granted: lines");
     }
 
     #[test]

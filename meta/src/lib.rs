@@ -13,6 +13,7 @@ pub mod journal;
 pub mod sim;
 pub mod today;
 pub mod wander;
+pub mod want;
 pub mod xp;
 
 /// Bump when the save layout changes in a way old files can't be read as.
@@ -78,6 +79,9 @@ pub struct Save {
     /// Answered daily questions, oldest first (#13). Old files start with none.
     #[serde(default)]
     pub journal: Vec<journal::Page>,
+    /// The plant Bumbleina wishes for (#14). Old files get one picked on load.
+    #[serde(default)]
+    pub want: Option<garden::Species>,
 }
 
 fn paid() -> bool {
@@ -90,7 +94,9 @@ fn switches() -> [bool; 3] {
 
 impl Save {
     pub fn new() -> Save {
-        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![] }
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None };
+        s.want = Some(s.next_want(s.rewards.rng));
+        s
     }
     /// Saves Create's choices and pays the starter gift if it never has been. True when it paid.
     pub fn meet(&mut self, me: copy::Bumbleina) -> bool {
@@ -144,6 +150,9 @@ impl Save {
         let g = &save.garden;
         if v.get("progress").is_none() && (g.mana[garden::PURPLE as usize] > 0 || g.pots.iter().any(|p| matches!(p, Some(garden::Bud::Crystal(_))))) {
             save.progress.xp = save.progress.xp.max(xp::xp_for(2));
+        }
+        if save.want.is_none() {
+            save.want = Some(save.next_want(save.rewards.rng)); // peeks at the RNG without drawing, so rolls stay as they were
         }
         Ok(save)
     }
