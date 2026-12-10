@@ -102,6 +102,7 @@ impl Rig {
         let body = &self.bodies[o];
         let k = height / body.height();
         let to_screen = |p: Vec2| feet + (p - FEET) * k;
+        crate::screens::speaker(feet - vec2(0.0, height * 0.72)); // her face, for bubble dots
         let put = |tex: &Texture2D, at: Vec2| {
             let p = feet + (at - FEET) * k;
             draw_texture_ex(tex, p.x, p.y, WHITE, DrawTextureParams {

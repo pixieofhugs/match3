@@ -50,7 +50,7 @@ pub fn main(me: &Bumbleina, figure: Rect) {
             s.last = Some((n, now));
             bumbleina::poke(now);
             sfx::play("popup-open"); // soft; the planned "tap reaction" clips (design/sfx.md) aren't bundled yet
-            speak(&me.fill(POKES[n]), Mock::new().p(195.0, 318.0));
+            speak(&me.fill(POKES[n]), Mock::new().p(330.0, 350.0)); // the bubble sits right of her mirror (mock SpeechBubbleB)
         });
     }
     sparkles(now);
