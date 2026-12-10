@@ -119,7 +119,7 @@ pub struct Game {
     pub goals: Vec<(u8, u32)>,
     /// Frost layers per cell.
     pub frost: Vec<u8>,
-    /// The level's blocker goals that core plays (`blockers::PLAYED`).
+    /// The level's blocker goals that core plays (`level::BLOCKER_GOALS`).
     blocker_goals: Vec<&'static str>,
     /// `goal seeds N`'s N (0 = none), and how many have been brought down so far.
     pub seed_goal: u32,

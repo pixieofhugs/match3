@@ -514,7 +514,7 @@ fn draw_fx(pl: &Play, b: &Board, jw: &Jewels) {
     let now = get_time() as f32;
     for &(fx, i, t0) in &pl.fx {
         // a tower's effect sits on the middle of its 2x2 block, from its top-left cell
-        let c = b.center(i) + if fx == effects::Fx::Tower { Vec2::splat(b.cs * 0.5) } else { Vec2::ZERO };
+        let c = b.center(i) + if matches!(fx, effects::Fx::Tower { .. }) { Vec2::splat(b.cs * 0.5) } else { Vec2::ZERO };
         jw.effect(fx, c, b.cs * 0.5, (now - t0) / fx.secs(), i as u32);
     }
 }
@@ -601,7 +601,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
                             pl.shown[j] = if left > 0 { Cell::Tower(left, k as u8) } else { Cell::Empty };
                         }
                         if left == 0 {
-                            pl.fx.push((effects::Fx::Tower, i, now));
+                            pl.fx.push((effects::Fx::Tower { dir: if ((i % b.w) * 2 + 2) as f32 > b.w as f32 { -1.0 } else { 1.0 } }, i, now));
                         }
                     }
                     if let Some((from, to)) = grew {
@@ -1945,7 +1945,7 @@ fn gallery_fx(jw: &Jewels, u: f32) {
     let mut fxs: Vec<(&str, Fx)> = vec![
         ("cloud hit", Fx::Cloud { left: 1 }), ("cloud break", Fx::Cloud { left: 0 }), ("frost crack", Fx::Frost { left: 1 }), ("frost break", Fx::Frost { left: 0 }),
         ("star seed", Fx::Seed { to: hud }), ("ribbon", Fx::Ribbon), ("jar glug", Fx::Glug { ci: 3 }), ("jar burst", Fx::Jar { ci: 3 }),
-        ("hex stone", Fx::Stone), ("bramble snip", Fx::Bramble), ("bramble grows", Fx::Grow { to: Vec2::ZERO }), ("tower", Fx::Tower),
+        ("hex stone", Fx::Stone), ("bramble snip", Fx::Bramble), ("bramble grows", Fx::Grow { to: Vec2::ZERO }), ("tower", Fx::Tower { dir: 1.0 }),
         ("comet charm", Fx::Charm { k: 0 }), ("bomb charm", Fx::Charm { k: 1 }), ("star charm", Fx::Charm { k: 2 }), ("moon pin", Fx::Pin),
     ];
     let n = fxs.len();
@@ -1973,11 +1973,11 @@ fn gallery_fx(jw: &Jewels, u: f32) {
             Fx::Glug { ci } | Fx::Jar { ci } if before || matches!(fx, Fx::Glug { .. }) => jw.jar(c, h, ci, if matches!(fx, Fx::Jar { .. }) { 6 } else { 3 }, t, seed),
             Fx::Stone if before => jw.stone(c, h, t, seed),
             Fx::Bramble | Fx::Grow { .. } if before || matches!(fx, Fx::Grow { .. }) => jw.bramble(c, h, t, seed),
-            Fx::Tower if before => jw.tower(c, h * 0.5, 1, t, seed),
+            Fx::Tower { .. } if before => jw.tower(c, h * 0.5, 1, t, seed),
             _ => {}
         }
         if !before {
-            let hh = if fx == Fx::Tower { h * 0.5 } else { h };
+            let hh = if matches!(fx, Fx::Tower { .. }) { h * 0.5 } else { h };
             jw.effect(fx, c, hh, p, seed);
         }
         text_s(name, c.x + if k >= n { cs / 2.0 } else { 0.0 }, c.y + h + 20.0 * u, 14.0 * u, LABEL);
