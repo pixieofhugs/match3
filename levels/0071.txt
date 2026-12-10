@@ -1,5 +1,5 @@
 // 71: jars on two islands · medium
-moves 46
+moves 48
 colors 4
 goal jars
 goal clouds
