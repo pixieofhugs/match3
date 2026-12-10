@@ -579,6 +579,13 @@ mod tests {
     }
 
     #[test]
+    fn a_tap_outside_a_sheet_is_back() {
+        // the sheets send Back for it (#281), the same as their ×
+        assert_eq!(next(PotSheet, Back, false), (Main, vec![]));
+        assert_eq!(next(Feed, Back, false), (Main, vec![]));
+    }
+
+    #[test]
     fn launch_reopens_a_running_session_but_create_comes_first() {
         use coven_meta::focus::Phase::*;
         assert_eq!(first(true, Some(Focusing), false), FocusRun);

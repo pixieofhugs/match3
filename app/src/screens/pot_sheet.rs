@@ -285,7 +285,9 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         store.write(save);
         return Some(Event::Back);
     }
-    tapped(round_hit(close, 24.0 * m)).then_some(Event::Back)
+    // a seed or colour picked and not yet poured is mid-edit; the default preselection isn't
+    let picked = *pick != (0, GREEN);
+    (tapped(round_hit(close, 24.0 * m)) || outside_tap(&k, 244.0, picked)).then_some(Event::Back)
 }
 
 #[cfg(test)]

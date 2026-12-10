@@ -125,7 +125,8 @@ pub fn draw(pick: &mut (usize, Option<Said>), save: &mut Save, store: &Store, me
             blocked(feed, "harvest a bloom first ✨");
         }
     }
-    tapped(round_hit(close, 24.0 * m)).then(|| {
+    // a non-default food picked and not yet fed is mid-edit
+    (tapped(round_hit(close, 24.0 * m)) || outside_tap(&k, 324.0, pick.0 != 0 && pick.1.is_none())).then(|| {
         pick.1 = None;
         Event::Back
     })
