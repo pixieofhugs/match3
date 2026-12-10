@@ -53,7 +53,8 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - **feed her:** with food grown in the garden
   - **fill her energy:** feeding her garden food fills her **energy**. When it's full she brings back a surprise gift (a variable reward), and the meter starts again. It never drains and never resets daily. Energy never gates play: only the move bank does.
   - **talk with her:** like Finch, every day she asks one **daily question** about the (real) world.
-    - Answering is optional and pays a fixed gift of one seed (never a random roll).
+    - Answering is optional and pays a fixed gift of one seed (never a random roll) plus 10 XP (`DAILY_XP`), once a day.
+    - The seed (default, #13): of the species open at your level, one missing from the herbarium first, then the one you hold fewest seeds of; ties go to catalogue order.
     - Answers go into a journal you can scroll back through.
     - Now and then she brings an old answer back up.
   - **wants:** "I'd love a pink moonbell!" A want waits forever and pays a bonus when granted.

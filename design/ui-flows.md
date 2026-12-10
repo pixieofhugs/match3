@@ -34,8 +34,8 @@ A fusion of three of the canvas's style options: a soft sticker world (Focus Fri
 
 ## Gaps in today's build
 - Main, the play row (LevelStart, Board, Pause, Win, OutOfMoves) and Settings are built (#42).
-- Every other screen in the routing table exists and is reachable by tap (#43), as an empty or "soon" shell where its feature isn't built: focus pay and the running session (#5), creation (#8), seeds and pots (#9), blooms (#10), feed and energy (#11), the journal (#13), reunion (#15). Their action buttons (Plant & Pour, Harvest, Feed, Answer, Break the seal, Pause) are dimmed and inert.
-- No game state reaches Reunion yet; on desktop, `SIGILS_SCREEN=reunion|create|startergift` (or any screen's lowercase name) opens it. The wish, the daily-question charm and the wardrobe still do nothing.
+- Every other screen in the routing table exists and is reachable by tap (#43), as an empty or "soon" shell where its feature isn't built: focus pay and the running session (#5), creation (#8), seeds and pots (#9), blooms (#10), feed and energy (#11), reunion (#15). Their action buttons (Plant & Pour, Harvest, Feed, Break the seal, Pause) are dimmed and inert.
+- No game state reaches Reunion yet; on desktop, `SIGILS_SCREEN=reunion|create|startergift` (or any screen's lowercase name) opens it. The wish and the wardrobe still do nothing. Desktop: `SIGILS_JOURNAL=n` writes n made-up journal pages and `SIGILS_DAY=n` moves the day on (to reach a day Bumbleina brings an old answer back up).
 
 ## Open questions
 - Does leaving a level mid-way keep the board? For now it does: leaving Pause or BankEmpty keeps the board; every level-end exit deals a new one.
