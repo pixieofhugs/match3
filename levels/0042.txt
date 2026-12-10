@@ -1,5 +1,5 @@
 // 42: ribbons tucked behind thick clouds · medium
-moves 26
+moves 35
 colors 5
 goal ribbons
 goal clouds

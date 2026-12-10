@@ -1,5 +1,5 @@
 // 36: hard: long drops through a frosted diamond
-moves 26
+moves 20
 colors 5
 hard
 goal seeds 4
