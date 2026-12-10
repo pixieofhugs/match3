@@ -1028,31 +1028,24 @@ fn draw_pause(pl: &Play, level: usize, sounds: &mut [bool; 3], jw: &Jewels) -> O
     [(resume, Event::Resume), (restart, Event::Restart), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
 }
 
-/// "OutOfMoves" from the UI spec. "+5 · keep going" is an open question in the spec, so it's drawn but does nothing.
-fn draw_lose(pl: &Play, bank: u32, jw: &Jewels) -> Option<Event> {
+/// "OutOfMoves" from the UI spec. No "+5 moves" offer: there is no continue in the personal mode.
+fn draw_lose(pl: &Play, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
-    sv(k.r(24.0, 160.0, 342.0, 422.0), 22.0 * m, m);
-    ribbon(k.r(85.0, 136.0, 220.0, 48.0), "So close!", 21.0 * m, m);
-    twinkle(jw, k.p(24.0, 582.0), 24.0 * m, now, 0.0);
+    sv(k.r(24.0, 160.0, 342.0, 304.0), 22.0 * m, m);
+    let (done, total) = pl.game.goals.iter().zip(&pl.totals).fold((0, 0), |(d, t), (&(_, left), &n)| (d + n as u32 - left.min(n as u32), t + n as u32));
+    ribbon(k.r(85.0, 136.0, 220.0, 48.0), screen::lose_heading(done, total), 21.0 * m, m);
+    twinkle(jw, k.p(24.0, 464.0), 24.0 * m, now, 0.0);
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     text_in(SCRIPT, "the invaders held on this time", cx, y(230.0), 18.0 * m, BLUSH);
     gem_run(jw, vec2(cx, y(264.0)), "", &goal_items(pl), DECO, 17.0 * m, SV);
-    let offer = k.r(42.0, 284.0, 306.0, 122.0);
-    rrect_fill(offer, 16.0 * m, |_| fade(ROSE, 0.08));
-    dotted(&rrect_points(offer, 16.0 * m), 5.0 * m, 0.9 * m, ROSE);
-    text_in(BODY, "keep going? +5 moves", cx, y(312.0), 16.0 * m, SV);
-    text_in(BODY, &format!("from your bank ({bank}) · soon"), cx, y(334.0), 13.0 * m, LBL);
-    let more = k.r(54.0, 346.0, 282.0, 48.0);
-    pill_button(more, "+5 · keep going", true, m, now);
-    dim(more, m);
     let line = "consolation mana: soon";
     let lw = text_w(BODY, line, 13.0 * m);
-    draw_circle(cx - lw / 2.0 - 2.0 * m, y(431.0), 6.0 * m, ROSE);
-    text_in(BODY, line, cx + 8.0 * m, y(436.0), 13.0 * m, LBL);
-    let (again, garden) = (k.r(42.0, 450.0, 306.0, 48.0), k.r(42.0, 512.0, 306.0, 48.0));
+    draw_circle(cx - lw / 2.0 - 2.0 * m, y(309.0), 6.0 * m, ROSE);
+    text_in(BODY, line, cx + 8.0 * m, y(314.0), 13.0 * m, LBL);
+    let (again, garden) = (k.r(42.0, 332.0, 306.0, 48.0), k.r(42.0, 394.0, 306.0, 48.0));
     pill_button(again, "Try again", false, m, now);
     pill_button(garden, "Back to garden", false, m, now);
     // ignore taps for a moment so the last swipe can't skip past the card
@@ -1087,7 +1080,7 @@ fn draw_win(pl: &Play, level: usize, jw: &Jewels, bee: &bumbleina::Rig) -> Optio
     }
     ribbon(k.r(70.0, 180.0, 250.0, 46.0), "all done!", 22.0 * m, m);
 
-    sv(k.r(22.0, 250.0, 346.0, 362.0), 22.0 * m, m);
+    sv(k.r(22.0, 250.0, 346.0, 414.0), 22.0 * m, m);
     twinkle(jw, k.p(22.0, 250.0), 24.0 * m, now, 0.4);
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
@@ -1103,9 +1096,10 @@ fn draw_win(pl: &Play, level: usize, jw: &Jewels, bee: &bumbleina::Rig) -> Optio
     text_a(BODY, "Cloud Kingdom reclaimed", left, y(440.0), 13.0 * m, LBL, 0.0);
     text_a(BODY, "soon", right, y(440.0), 13.0 * m, fade(LBL, 0.6), 1.0);
     chain(left, right, y(458.0), m);
-    let (next, plant) = (k.r(40.0, 476.0, 310.0, 54.0), k.r(40.0, 544.0, 310.0, 48.0));
+    let (next, plant, garden) = (k.r(40.0, 476.0, 310.0, 54.0), k.r(40.0, 544.0, 310.0, 48.0), k.r(40.0, 606.0, 310.0, 48.0));
     pill_button(next, "Next level", true, m, now);
     pill_button(plant, "Plant your seed", false, m, now);
+    pill_button(garden, "Garden", false, m, now);
 
     // Bumbleina rises in at the bottom right and chatters for a moment
     let rise = keys(((t - 0.25) / 0.5).clamp(0.0, 1.0), &[(0.0, 1.0), (0.6, 0.12), (1.0, 0.0)]);
@@ -1124,7 +1118,7 @@ fn draw_win(pl: &Play, level: usize, jw: &Jewels, bee: &bumbleina::Rig) -> Optio
     if t < 0.7 {
         return None;
     }
-    [(next, Event::NextLevel), (plant, Event::OpenPot)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
+    [(next, Event::NextLevel), (plant, Event::OpenPot), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
 }
 
 /// What a Settings row shows on its right.
@@ -1836,7 +1830,7 @@ async fn main() {
                     Screen::LevelStart => draw_level_start(&pl, idx + 1, save.bank.moves, &jw),
                     Screen::Pause => draw_pause(&pl, idx + 1, &mut sounds, &jw),
                     Screen::Win => draw_win(&pl, idx + 1, &jw, &bee),
-                    Screen::OutOfMoves => draw_lose(&pl, save.bank.moves, &jw),
+                    Screen::OutOfMoves => draw_lose(&pl, &jw),
                     Screen::BankEmpty => draw_bank_empty(u, &jw, &bee),
                     _ => None,
                 });

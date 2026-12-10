@@ -166,6 +166,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, LevelWon, _) => (Win, vec![]),
         (Play, LevelLost, _) => (OutOfMoves, vec![]),
         (Win, NextLevel, _) => (LevelStart, vec![Effect::NewLevel]),
+        // done for now: the next visit starts the next level
+        (Win, Garden, _) => (Main, vec![Effect::NewLevel]),
         // the lost board is done with, so the next visit starts fresh
         (OutOfMoves, Garden, _) => (Main, vec![NewPlay]),
         _ => (screen, vec![]),
@@ -280,6 +282,11 @@ pub fn busy(screen: Screen, since: f32, leaving: bool) -> bool {
     leaving || since < screen.motion().enter()
 }
 
+/// OutOfMoves' ribbon: "So close!" only from 80% of the goals, otherwise a kind neutral line.
+pub fn lose_heading(done: u32, total: u32) -> &'static str {
+    if total > 0 && done * 5 >= total * 4 { "So close!" } else { "Let's try again" }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Effect::*, Event::*, Screen::*, *};
@@ -349,6 +356,7 @@ mod tests {
     fn level_end_routes_to_win_or_out_of_moves() {
         assert_eq!(next(Play, LevelWon, false), (Win, vec![]));
         assert_eq!(next(Win, NextLevel, false), (LevelStart, vec![Effect::NewLevel]));
+        assert_eq!(next(Win, Garden, false), (Main, vec![Effect::NewLevel]));
         assert_eq!(next(Play, LevelLost, false), (OutOfMoves, vec![]));
         assert_eq!(next(OutOfMoves, TryAgain, false), (LevelStart, vec![NewPlay]));
         assert_eq!(next(OutOfMoves, Garden, false), (Main, vec![NewPlay]));
@@ -510,5 +518,13 @@ mod tests {
         assert_eq!(route(FocusDone, OpenLevel, false, on_break, false), (LevelStart, vec![]));
         assert_eq!(route(Main, OpenLevel, false, on_break, false), (LevelStart, vec![]));
         assert_eq!(route(Main, OpenFocus, false, on_break, false), (FocusSetup, vec![]));
+    }
+
+    #[test]
+    fn so_close_only_from_eighty_percent() {
+        assert_eq!(lose_heading(10, 12), "So close!");
+        assert_eq!(lose_heading(9, 12), "Let's try again");
+        assert_eq!(lose_heading(0, 12), "Let's try again");
+        assert_eq!(lose_heading(0, 0), "Let's try again");
     }
 }
