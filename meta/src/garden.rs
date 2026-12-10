@@ -153,7 +153,7 @@ impl Default for Garden {
 }
 
 /// splitmix64 of the caller's roll, so neighbouring rolls (seed + 1) don't give neighbouring picks.
-fn mix(roll: u64) -> u64 {
+pub(crate) fn mix(roll: u64) -> u64 {
     let mut z = roll.wrapping_add(0x9E37_79B9_7F4A_7C15);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
@@ -165,9 +165,8 @@ fn most(cleared: [u32; 6]) -> usize {
 }
 
 impl Garden {
-    /// A win: one seed from an unlocked species (missing ones weighted up) and `WIN_MANA` split by `cleared`
-    /// (the level's cleared gems per colour; the rounding remainder goes to the most-cleared). Returns what it paid.
-    pub fn win(&mut self, cleared: [u32; 6], roll: u64) -> (Species, [u32; 6]) {
+    /// One seed from an unlocked species (missing ones weighted up), added to the seeds. Wins and answers pay it.
+    pub fn gift_seed(&mut self, roll: u64) -> Species {
         let pool: Vec<(Species, u64)> = Species::ALL
             .into_iter()
             .filter(|s| s.info().1.unlocked())
@@ -176,6 +175,13 @@ impl Garden {
         let mut r = mix(roll) % pool.iter().map(|p| p.1).sum::<u64>();
         let seed = pool.iter().find(|p| r < p.1 || { r -= p.1; false }).map_or(Species::Kale, |p| p.0);
         self.seeds.push(seed);
+        seed
+    }
+
+    /// A win: one seed from an unlocked species (missing ones weighted up) and `WIN_MANA` split by `cleared`
+    /// (the level's cleared gems per colour; the rounding remainder goes to the most-cleared). Returns what it paid.
+    pub fn win(&mut self, cleared: [u32; 6], roll: u64) -> (Species, [u32; 6]) {
+        let seed = self.gift_seed(roll);
         let total: u32 = cleared.iter().sum();
         let mut pay = [0; 6];
         if total > 0 {

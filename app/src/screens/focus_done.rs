@@ -5,7 +5,7 @@ use coven_meta::focus::Phase;
 use coven_meta::Save;
 
 /// Local UTC offset in seconds, for the 6am day start.
-fn local_offset(now: u64) -> i32 {
+pub fn local_offset(now: u64) -> i32 {
     #[cfg(unix)]
     {
         // SAFETY: localtime_r only writes into the zeroed tm we hand it.

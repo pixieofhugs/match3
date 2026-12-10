@@ -882,9 +882,10 @@ fn cup(k: &Mock, x: f32, a: f32, label: &str) {
 }
 
 /// "Main" from the UI spec: the hub and start screen. Real state: the level, the move bank, seeds and pots.
-/// Parts whose features aren't built (kingdom, wish, daily question, energy) are drawn
-/// empty or "soon". The wish, the question charm and the wardrobe do nothing when tapped yet.
-fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+/// Parts whose features aren't built (kingdom, wish, energy) are drawn empty or "soon"; the wish and the
+/// wardrobe do nothing when tapped yet. `ask` is today's question still waiting; `recall` is an old answer brought back up.
+#[allow(clippy::too_many_arguments)]
+fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -941,13 +942,30 @@ fn draw_main(level: usize, bank: u32, paused: bool, garden: &coven_meta::garden:
     twinkle(jw, k.p(73.0, 281.0), 26.0 * m, now, 0.6);
     twinkle(jw, k.p(311.0, 187.0), 18.0 * m, now, 1.3);
 
-    // today's wish and the daily-question charm (not built yet: no wish, no question waiting)
+    // today's wish (not built yet), and the daily-question charm, with a pink ? while today's question waits
     screens::note(&k, k.r(14.0, 158.0, 108.0, 74.0), -3.0, &[(BODY, "a wish", 11.0, LBL, 22.0), (SCRIPT, "soon", 16.0, fade(BLUSH, 0.6), 52.0)]);
     let charm = k.p(342.0, 210.0);
+    let a = if ask { 1.0 } else { 0.6 };
     dotted(&[k.p(342.0, 154.0), k.p(342.0, 182.0)], 5.0 * m, 0.75 * m, SV);
     jw.glow(charm, 34.0 * m, Color::new(0.79, 0.72, 1.0, 0.4));
-    jewel::sparkle(charm, 26.0 * m, 0.0, fade(SV, 0.6));
-    jw.draw(5, charm, 7.0 * m, now, 4150, Pose { alpha: 0.6, ..Default::default() });
+    jewel::sparkle(charm, 26.0 * m, 0.0, fade(SV, a));
+    jw.draw(5, charm, 7.0 * m, now, 4150, Pose { alpha: a, ..Default::default() });
+    if ask {
+        let dot = k.p(361.0, 193.0);
+        draw_circle(dot.x, dot.y, 9.0 * m, ROSE);
+        text_in(BODY, "?", dot.x, dot.y + 4.5 * m, 12.0 * m, WHITE);
+    }
+    if tapped(round_hit(charm, 30.0 * m)) {
+        ev = Some(Event::OpenJournal);
+    }
+    // now and then Bumbleina brings an old answer back up, in a speech bubble by the mirror
+    if let Some(line) = recall {
+        let lines = screens::journal::wrap(SCRIPT, line, 13.0 * m, 196.0 * m);
+        let h = 30.0 + 19.0 * lines.len() as f32;
+        let mut words = vec![(BODY, "from the journal", 11.0, LBL, 20.0)];
+        words.extend(lines.iter().enumerate().map(|(i, l)| (SCRIPT, l.as_str(), 13.0, BLUSH, 40.0 + 19.0 * i as f32)));
+        screens::note(&k, k.r(20.0, 420.0 - h, 218.0, h), 2.0, &words);
+    }
 
     // four teacup pots (the ones past the garden's are locked), then the energy pearls and feed
     for i in 0..4 {
@@ -1813,6 +1831,8 @@ async fn main() {
     // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let (mut focus_pick, mut herb) = (1, [0, 0]);
     let mut me = save.bumbleina.clone().unwrap_or_default();
+    // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
+    let lines = coven_meta::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap_or_else(|e| panic!("assets/bumbleina.txt {e}"));
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
     let mushrooms = plants::Plants::mushrooms();
@@ -1824,6 +1844,16 @@ async fn main() {
         (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r));
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0);
         save.garden.pour(None, coven_meta::garden::PURPLE, 0);
+    }
+    // today for the daily question. Desktop testing: SIGILS_DAY=n moves it n days on (to reach a recall day),
+    // and SIGILS_JOURNAL=n (with SIGILS_BANK) writes n made-up earlier pages
+    let shift = std::env::var("SIGILS_DAY").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+    let today = |now: u64| coven_meta::journal::day(now, screens::focus_done::local_offset(now)) + shift;
+    if let Some(n) = std::env::var("SIGILS_JOURNAL").ok().and_then(|v| v.parse::<u64>().ok()) {
+        let said = ["soup night with friends", "grey and drizzly, cozy though", "the bakery jingle, again", "a long walk by the river with my headphones and nowhere to be"];
+        for d in (1..=n).rev().map(|k| today(clock.now) - k) {
+            save.journal.push(coven_meta::journal::Page { day: d, question: lines.ask(d).into(), answer: said[d as usize % said.len()].into() });
+        }
     }
     // desktop testing: K (or SIGILS_PLANTS=1|2|3) previews every plant, then every crystal, then every mushroom, in their three stages
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 4;
@@ -1878,15 +1908,17 @@ async fn main() {
                 evs.push(ev);
             }
         }
-        if clock.tick(&mut save, desktop) | screens::focus_done::settle(&mut save, clock.now) {
+        // the letter test keys stay off where letters are typed
+        let keys = desktop && !matches!(mode, Screen::Create { .. } | Screen::Journal);
+        if clock.tick(&mut save, keys) | screens::focus_done::settle(&mut save, clock.now) {
             store.write(&save);
         }
-        if desktop && is_key_pressed(KeyCode::G) && !matches!(mode, Screen::Create { .. }) {
+        if keys && is_key_pressed(KeyCode::G) {
             // desktop test key: grant 10 moves
             save.bank.credit(10);
             store.write(&save);
         }
-        if desktop && is_key_pressed(KeyCode::K) {
+        if keys && is_key_pressed(KeyCode::K) {
             show_plants = (show_plants + 1) % 4;
         }
         if show_plants > 0 {
@@ -1950,7 +1982,13 @@ async fn main() {
                 }
             }
             Screen::Main => {
-                let ev = draw_main(idx + 1, save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], &jw, &bee);
+                let today = today(clock.now);
+                let recall = coven_meta::journal::recall(&save.journal, today).map(|p| {
+                    let short: String = if p.answer.chars().count() > 40 { p.answer.chars().take(38).chain("...".chars()).collect() } else { p.answer.clone() };
+                    me.fill(lines.recall(today)).replace("{answer}", &short)
+                });
+                let ask = save.page(today).is_none();
+                let ev = draw_main(idx + 1, save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), &jw, &bee);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
@@ -1974,7 +2012,10 @@ async fn main() {
             Screen::Bloom => evs.extend(screens::bloom::draw(&jw)),
             Screen::Feed => evs.extend(screens::feed::draw(&jw, &bee)),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &jw, &plants)),
-            Screen::Journal => evs.extend(screens::journal::draw(&me, &jw)),
+            Screen::Journal => {
+                let today = today(clock.now);
+                evs.extend(screens::journal::draw(&me, &mut save, &store, &lines, today, !seed, &jw)) // !seed: not the next win's roll
+            }
             Screen::Reunion => evs.extend(screens::reunion::draw(&me, &jw, &bee)),
             Screen::Create { editing } => {
                 evs.extend(screens::create::draw(&mut me, editing, &mut save, &store, &jw, &bee));

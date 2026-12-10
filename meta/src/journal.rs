@@ -1,0 +1,202 @@
+//! The daily question and the journal (PRODUCT.md section 4): one question a day about the real world,
+//! answered for one seed, kept as pages, and now and then brought back up. The words live in assets/bumbleina.txt.
+use crate::garden::{mix, Species};
+use crate::Save;
+use serde::{Deserialize, Serialize};
+
+const DAY: u64 = 86_400;
+/// Bumbleina brings an old answer back up on about one day in this many.
+const RECALL_EVERY: u64 = 7;
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/// The day (6am to 6am, local) that `now` falls in, as bonus.rs counts it. `local_offset` is the UTC offset in seconds.
+pub fn day(now: u64, local_offset: i32) -> u64 {
+    (now as i64 + local_offset as i64 - 6 * 3600).max(0) as u64 / DAY
+}
+
+/// Bumbleina's lines, as templates for `copy::Bumbleina::fill`.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct Lines {
+    pub asks: Vec<String>,
+    pub thanks: Vec<String>,
+    pub recalls: Vec<String>,
+}
+
+impl Lines {
+    /// Reads the lines file (its header explains the format). An error names the line it found.
+    pub fn parse(text: &str) -> Result<Lines, String> {
+        let mut l = Lines::default();
+        for (i, raw) in text.lines().enumerate() {
+            let line = raw.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let err = |why: &str| format!("line {}: {why}: {line}", i + 1);
+            let (kind, words) = line.split_once(':').ok_or_else(|| err("expected \"kind: words\""))?;
+            let words = words.trim();
+            if words.is_empty() {
+                return Err(err("nothing after the colon"));
+            }
+            let list = match kind.trim() {
+                "ask" => &mut l.asks,
+                "thanks" => &mut l.thanks,
+                "recall" if words.contains("{answer}") => &mut l.recalls,
+                "recall" => return Err(err("a recall line needs {answer}")),
+                _ => return Err(err("the kind must be ask, thanks or recall")),
+            };
+            list.push(words.to_string());
+        }
+        for (kind, list) in [("ask", &l.asks), ("thanks", &l.thanks), ("recall", &l.recalls)] {
+            if list.is_empty() {
+                return Err(format!("no {kind}: lines"));
+            }
+        }
+        Ok(l)
+    }
+    /// `day`'s question: the asks in file order, then round again.
+    pub fn ask(&self, day: u64) -> &str {
+        &self.asks[(day % self.asks.len() as u64) as usize]
+    }
+    pub fn thanks(&self, day: u64) -> &str {
+        &self.thanks[(mix(day) % self.thanks.len() as u64) as usize]
+    }
+    pub fn recall(&self, day: u64) -> &str {
+        &self.recalls[(day % self.recalls.len() as u64) as usize]
+    }
+}
+
+/// One answered question. `question` is kept as asked, so editing the lines file never rewrites old pages.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Page {
+    pub day: u64,
+    pub question: String,
+    pub answer: String,
+}
+
+impl Page {
+    /// The page's date, like "Dec 8" (days-from-civil, Howard Hinnant's algorithm).
+    pub fn date(&self) -> String {
+        let z = self.day + 719_468;
+        let doe = z % 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let month = if mp < 10 { mp + 2 } else { mp - 10 };
+        format!("{} {}", MONTHS[month as usize], doy - (153 * mp + 2) / 5 + 1)
+    }
+}
+
+/// On about one day in `RECALL_EVERY` (picked by hashing the day), an earlier page to bring back up.
+pub fn recall(pages: &[Page], day: u64) -> Option<&Page> {
+    let old: Vec<&Page> = pages.iter().filter(|p| p.day < day).collect();
+    let h = mix(day);
+    (h.is_multiple_of(RECALL_EVERY) && !old.is_empty()).then(|| old[(h / RECALL_EVERY % old.len() as u64) as usize])
+}
+
+impl Save {
+    /// `day`'s page, once its question is answered.
+    pub fn page(&self, day: u64) -> Option<&Page> {
+        self.journal.iter().find(|p| p.day == day)
+    }
+    /// Answers `day`'s question: keeps the page and pays exactly one seed, picked by `roll` as a win's is.
+    /// None, and nothing paid, for a blank answer or a day already answered.
+    pub fn answer(&mut self, lines: &Lines, day: u64, text: &str, roll: u64) -> Option<Species> {
+        let answer = text.trim();
+        if answer.is_empty() || self.page(day).is_some() {
+            return None;
+        }
+        self.journal.push(Page { day, question: lines.ask(day).to_string(), answer: answer.to_string() });
+        // XP (#12): grant the daily question's XP here once meta has an XP grant.
+        Some(self.garden.gift_seed(roll))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lines() -> Lines {
+        Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap()
+    }
+
+    #[test]
+    fn the_shipped_lines_parse() {
+        let l = lines();
+        assert!(l.asks.len() >= 30, "{}", l.asks.len());
+        assert!(!l.thanks.is_empty() && !l.recalls.is_empty());
+        // every line fills cleanly for any Bumbleina: no brace left over but the recall's {answer}
+        let me = crate::copy::Bumbleina::default();
+        for s in l.asks.iter().chain(&l.thanks).chain(&l.recalls) {
+            assert!(!me.fill(s).replace("{answer}", "").contains('{'), "{s}");
+        }
+    }
+
+    #[test]
+    fn a_bad_line_names_its_line_number() {
+        let ok = "ask: a\nthanks: b\nrecall: c {answer}\n";
+        assert!(Lines::parse(ok).is_ok());
+        assert!(Lines::parse(&format!("# hi\n\n{ok}what is this\n")).unwrap_err().starts_with("line 6: expected"));
+        assert!(Lines::parse(&format!("{ok}wish: a moonbell\n")).unwrap_err().starts_with("line 4: the kind"));
+        assert!(Lines::parse(&format!("{ok}ask:   \n")).unwrap_err().starts_with("line 4: nothing"));
+        assert!(Lines::parse(&format!("recall: no answer here\n{ok}")).unwrap_err().starts_with("line 1: a recall"));
+        assert_eq!(Lines::parse("ask: a\nthanks: b\n").unwrap_err(), "no recall: lines");
+    }
+
+    #[test]
+    fn the_day_starts_at_6am_local() {
+        let t = 20_795 * DAY; // midnight UTC, Dec 8 2026
+        assert_eq!(day(t + 6 * 3600 - 1, 0), 20_794);
+        assert_eq!(day(t + 6 * 3600, 0), 20_795);
+        // 8am UTC is midnight in UTC-8, so still the day before there
+        assert_eq!(day(t + 8 * 3600, -8 * 3600), 20_794);
+        assert_eq!(day(t + 14 * 3600, -8 * 3600), 20_795);
+    }
+
+    #[test]
+    fn one_question_a_day_and_answering_pays_exactly_one_seed() {
+        let l = lines();
+        let mut s = Save::new();
+        assert_eq!(l.ask(20_795), l.ask(20_795));
+        assert_ne!(l.ask(20_795), l.ask(20_796));
+        assert_eq!(l.ask(20_795), l.ask(20_795 + l.asks.len() as u64), "every question before any repeats");
+        assert_eq!(s.answer(&l, 20_795, "   ", 1), None, "a blank answer pays nothing");
+        let seed = s.answer(&l, 20_795, " the cat sat on my keyboard ", 1).unwrap();
+        assert_eq!(s.garden.seeds, vec![seed]);
+        assert!(seed.info().1.unlocked());
+        assert_eq!(s.page(20_795), Some(&Page { day: 20_795, question: l.ask(20_795).into(), answer: "the cat sat on my keyboard".into() }));
+        assert_eq!(s.answer(&l, 20_795, "again", 2), None, "one answer a day");
+        assert!(s.answer(&l, 20_796, "soup night", 2).is_some());
+        assert_eq!((s.garden.seeds.len(), s.journal.len()), (2, 2));
+        assert_eq!(s.bank.moves, 0, "only a seed, never moves");
+        // same roll, same seed: the pick is the win's weighted pick, not a second roll
+        assert_eq!(Save::new().answer(&l, 9, "x", 1), Some(seed));
+        let back = Save::from_json(&s.to_json()).unwrap();
+        assert_eq!(back.journal, s.journal);
+    }
+
+    #[test]
+    fn an_old_save_loads_with_an_empty_journal() {
+        assert!(Save::from_json("{\"version\":1,\"bank\":{\"moves\":3}}").unwrap().journal.is_empty());
+    }
+
+    #[test]
+    fn old_answers_come_back_about_once_a_week() {
+        assert_eq!((0..100).find_map(|d| recall(&[], d)), None, "nothing to bring up yet");
+        let pages: Vec<Page> = (0..10).map(|d| Page { day: d, question: "q".into(), answer: format!("a{d}") }).collect();
+        let days: Vec<u64> = (10..710).filter(|&d| recall(&pages, d).is_some()).collect();
+        assert!((70..=130).contains(&days.len()), "{}", days.len());
+        assert_eq!(recall(&pages, days[0]), recall(&pages, days[0]), "the same day brings up the same page");
+        // only earlier pages, never today's
+        assert!((0..10).all(|d| recall(&pages, d).is_none_or(|p| p.day < d)));
+        let picked: std::collections::HashSet<u64> = days.iter().map(|&d| recall(&pages, d).unwrap().day).collect();
+        assert!(picked.len() >= 8, "it remembers more than one answer: {picked:?}");
+    }
+
+    #[test]
+    fn pages_know_their_date() {
+        let page = |day| Page { day, question: String::new(), answer: String::new() };
+        assert_eq!(page(20_795).date(), "Dec 8");
+        assert_eq!(page(19_782).date(), "Feb 29");
+        assert_eq!(page(0).date(), "Jan 1");
+    }
+}
