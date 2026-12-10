@@ -1749,13 +1749,13 @@ fn draw_bank_empty(u: f32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let ink = hex(0xe8e3ff);
     text_in(BODY, "your move bank is empty. the board is", cx, at(111.0), 16.0 * m, ink);
     text_in(BODY, "saved right where you left it.", cx, at(133.0), 16.0 * m, ink);
-    // "a 25 min session is about 36 [sun] moves"
+    // "a 25 min session is about 36 [moves sigil] moves"
     let (head, tail, lbl) = ("a 25 min session is about 36", "moves", hex(0xc9c0ee));
     let (hw, tw) = (text_w(BODY, head, 13.0 * m), text_w(BODY, tail, 13.0 * m));
     let gap = 20.0 * m;
     let x = cx - (hw + gap + tw) / 2.0;
     text_in(BODY, head, x + hw / 2.0, at(164.0), 13.0 * m, lbl);
-    jw.draw(2, vec2(x + hw + gap / 2.0, at(159.5)), 6.5 * m, now, 4001, Pose::default());
+    icons::sigil_icon(jw, Icon::Moves, vec2(x + hw + gap / 2.0, at(159.5)), 13.0 * m);
     text_in(BODY, tail, x + hw + gap + tw / 2.0, at(164.0), 13.0 * m, lbl);
 
     let focus = Rect::new(cx - 151.0 * m, at(184.0), 302.0 * m, 56.0 * m);
