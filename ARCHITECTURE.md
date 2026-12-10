@@ -16,7 +16,7 @@ app/                starshinesigils: macroquad binary, play mode, plus desktop-o
   src/log.rs        play log (events.log on the device), its upload, and the stats screen's numbers
   src/store.rs      the save file: save.json in platform::files_dir(), temp file + rename
   src/platform.rs   phone calls (files_dir, schedule_bell, cancel_bell) via JNI into MainActivity; desktop stand-ins
-  src/screen.rs     the `Screen` enum and `next()`, the pure route table (tested)
+  src/screen.rs     the `Screen` enum, `next()` (the pure route table) and `route()` (adds the play lock and bonus-roll checks), tested
   src/screens/      one module per Focus, Home, Care and First-run screen (FocusSetup … StarterGift)
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
 app/fonts/          Fredoka (SIL OFL, licence beside it), compiled into the binary
@@ -33,6 +33,7 @@ build-android.sh    cross-compiles the .so, builds the APK with Gradle, installs
 - **The renderer only animates.** `Game::swap` returns `Vec<Step>`, one per cascade wave (`cleared`, then `falls` as (from, to), then `spawned`). The app plays these back and then draws `game.cells`. Game logic never lives in `app`.
 - **Cells are row-major indices** (`i = y * w + x`) everywhere.
 - **Gravity passes through holes.** Gems drop to the lowest open slot in their column, ignoring holes, so every part of a shaped board refills.
+- **App screens:** the `Screen` enum in `app/src/screen.rs`: Main (the garden, the start screen), LevelStart, Play, Pause, Win, OutOfMoves, BankEmpty, Settings, Stats, Edit and Rig (desktop only), plus a module in `screens/` each for FocusSetup, FocusRun, FocusDone, PotSheet, Bloom, Feed, Herbarium, Journal, Reunion, Create and StarterGift. `main.rs` keeps the loop, the board screens and shared drawing.
 
 ## Level format
 ```
@@ -59,7 +60,7 @@ Run it with `cargo run --release --example winrate -- levels/*.txt`.
 ## Android build
 `build-android.sh` does two steps: `cargo build --release --target aarch64-linux-android --lib` makes `libstarshinesigils.so` (copied to the gitignored `android/jniLibs/arm64-v8a/`, outside `build/` so `gradlew clean` keeps it), then `android/gradlew assembleDebug` packs it with the levels (assets) into a debug APK. Gradle is a plain Android application project with no Kotlin yet (ADR 0001).
 - **Why a `lib.rs`:** miniquad's Java calls a `quad_main` symbol in the `.so`. `app/src/lib.rs` includes `main.rs` at the crate root on Android only (CI checks it with `cargo check --target aarch64-linux-android`), and `main.rs` exports `quad_main` there. Desktop is unchanged: `main.rs` is still the binary.
-- **Java glue:** `android/src/main/java/quad_native/QuadNative.java` and `.../dev/pixie/starshinesigils/MainActivity.java` are copied from miniquad 0.4.11 (`java/` in the crate). Only the two placeholders (`TARGET_PACKAGE_NAME`, `LIBRARY_NAME`) were filled in, plus our bell methods (`scheduleBell`, `cancelBell`, `bellIntent`) and the two `BellReceiver.appInFront` lines in `onResume`/`onPause`. After a miniquad upgrade, re-copy them and put those back.
+- **Java glue:** `android/src/main/java/quad_native/QuadNative.java` and `.../dev/pixie/starshinesigils/MainActivity.java` are copied from miniquad 0.4.11 (`java/` in the crate). Only the two placeholders (`TARGET_PACKAGE_NAME`, `LIBRARY_NAME`) were filled in, plus our bell methods (`scheduleBell`, `cancelBell`, `bellIntent`), the two `BellReceiver.appInFront` lines in `onResume`/`onPause`, and the volume-key pass-through (top of `onKey`, `setVolumeControlStream` in `onCreate`). After a miniquad upgrade, re-copy them and put those back.
 - **Rust to Java:** `app/src/platform.rs` uses miniquad's own JNI plumbing: `attach_jni_env()`, the `ACTIVITY` global ref, and the `ndk_utils` call macros (the same path miniquad's clipboard takes). No extra crate, no native methods to register. `files_dir()` calls `getFilesDir().getAbsolutePath()` straight on the Activity; the bell calls our `MainActivity.scheduleBell(long ms)` / `cancelBell()`.
 - **Save on the phone:** `save.json` in the app's internal files folder (`/data/user/0/dev.pixie.starshinesigils/files`, beside `events.log`). It survives app kills and reboots; `pm clear` or an uninstall wipes it.
 - **The bell:** `focus_run::Clock::tick` works out when the bell should ring (the focus's end, while focusing and not paused) and calls `schedule_bell`/`cancel_bell` only when that changes. So starting or resuming sets it; pausing, ending early or finishing cancels it; and each launch mid-focus sets it again (alarms don't survive a reboot or a force-stop). `scheduleBell` uses `setExactAndAllowWhileIdle(RTC_WAKEUP)`, not `setAlarmClock`: both need the exact-alarm permission, and `setAlarmClock` also puts an alarm icon in the status bar. The alarm fires `BellReceiver`, which creates the "Focus bell" channel and posts the notification, unless the game is on screen (it shows the finish itself).
@@ -84,7 +85,6 @@ Product rules: `PRODUCT.md` §5–6. Words: `GLOSSARY.md`.
 - **Save:** one JSON file (`serde`, allowed in `meta`, never in `core`) with a version number at the top. It's written after every change by writing a temp file then renaming it.
 - **Content:** the plant table is a Rust constant in `meta` (`design/plants.md` is its source), so a typo is a compile error. The daily questions and Bumbleina's lines live in one plain text file in the assets. Levels stay as text files.
 - **Copy:** every line uses placeholders (`{name}`, `{they}`, `{them}`, `{their}`, `{title}`, plus verb agreement). One fill-in function in `meta` handles them, unit-tested on the three pronoun presets and a custom set.
-- **App screens:** the `Screen` enum in `app/src/screen.rs`: Main (the garden, the start screen), LevelStart, Play, Pause, Win, OutOfMoves, BankEmpty, Settings, Stats, Edit and Rig (desktop only), plus a module in `screens/` each for FocusSetup, FocusRun, FocusDone, PotSheet, Bloom, Feed, Herbarium, Journal, Reunion, Create and StarterGift. `main.rs` keeps the loop, the board screens and shared drawing.
 - **Desktop dev clock:** a dev key runs time 60× faster so timers, blooms and reunions can be tested in seconds. Desktop has no usage stats, so every minute pays.
 - **Android: a Gradle/Kotlin wrapper** replaces cargo-quad-apk (`docs/adr/0001-gradle-wrapper-for-android.md`). Kotlin owns the phone, Rust owns the game. Rust calls a few JNI functions, each with a desktop stand-in:
   - `files_dir()`: where the save goes (desktop: `~/.local/share/starshinesigils`)
