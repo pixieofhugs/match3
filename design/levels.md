@@ -4,7 +4,7 @@
 > Art and asset list for these elements: `design/level-art.md`. File format: `ARCHITECTURE.md` § Level format.
 
 ## Status today
-`core` plays holes, colours, power pieces, gloom clouds, frost and star seeds. The other blockers load and show in the editor (drawn by app/src/blockers.rs), but in play they act as plain cells and their goals are skipped, so **every level with one of their goals also has a colour goal**, which keeps it winnable (a test enforces it). Once a blocker is built, its levels get harder: retune moves with the bot then.
+`core` plays holes, colours, power pieces, gloom clouds, frost, star seeds, hex ribbons and mana jars. The other blockers load and show in the editor (drawn by app/src/blockers.rs), but in play they act as plain cells and their goals are skipped, so **every level with one of their goals also has a colour goal**, which keeps it winnable (a test enforces it). Once a blocker is built, its levels get harder: retune moves with the bot then.
 
 ## Rules the plan follows (research)
 1. **Order and curve first.** Decide the order elements arrive in and the difficulty curve before building levels (Playrix, [WN 2019](https://gameworldobserver.com/2019/09/27/playrix-levels-elements-match-3)).
@@ -18,8 +18,8 @@
 
 ## Difficulty knobs
 In rough order of strength:
-- **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54)
-- **moves:** 20–35; star-seed levels up to 46 (33, 47, 83, 90, 99). The win-rate bot plays one greedy move at a time and can't set up a seed's drop, so it needs spare moves to reach the § Schedule targets. Per #65's assumption, revisit with play data.
+- **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54). Exception: jar levels use 4 colours (at 5 the one-move bot stays under about 20%); medium jar levels 50, 51, 59, 63, 71, 80, 87, 92, 96, 99 do. See the #66 assumptions.
+- **moves:** 20–35 (jar and ribbon levels may run outside it: 39, 48 and 82 sit at 13–14 moves, 71 and 86 at 48–49; retune with play data, #202); star-seed levels up to 46 (33, 47, 83, 90, 99). The win-rate bot plays one greedy move at a time and can't set up a seed's drop, so it needs spare moves to reach the § Schedule targets. Per #65's assumption, revisit with play data. 39 and 48 at 13 moves only work because the greedy bot never runs short of colour-goal gems, so check them against a human.
 - **goal size**
 - **blocker count and layers**
 - **board shape**
