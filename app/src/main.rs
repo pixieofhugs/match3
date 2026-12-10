@@ -1429,9 +1429,10 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
             draw_circle(c.x, c.y, 26.0 * m, Color::new(0.07, 0.04, 0.17, 0.55)); // wardrobe is "soon"
         }
         text_in(BODY, label, c.x, c.y + 41.0 * m, 13.0 * m, fade(SV, a));
+        let hit = Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m); // icon and its label (#280)
         if i == 2 {
-            screens::blocked(round_hit(c, 30.0 * m), "my wardrobe is still being sewn ✨");
-        } else if tapped(round_hit(c, 30.0 * m)) {
+            screens::blocked(hit, "my wardrobe is still being sewn ✨");
+        } else if tapped(hit) {
             ev = Some([Event::OpenHerbarium, Event::OpenJournal][i]);
         }
     }

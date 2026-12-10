@@ -368,7 +368,14 @@ fn link(s: &str, x: f32, y: f32, size: f32, m: f32, align: f32) -> Rect {
     let x0 = x - w * align;
     text_a(BODY, s, x0, y, size, BLUSH, 0.0);
     draw_line(x0, y + 3.0 * m, x0 + w, y + 3.0 * m, 1.0 * m, BLUSH);
-    Rect::new(x0 - 8.0 * m, y - size - 12.0 * m, w + 16.0 * m, size + 24.0 * m)
+    link_hit(x0, y, size, w, m)
+}
+
+/// A link's tap rect: text size + 24 tall, but never under 44 mockup px, centred on the text.
+fn link_hit(x0: f32, y: f32, size: f32, w: f32, m: f32) -> Rect {
+    let h = (size + 24.0 * m).max(44.0 * m);
+    let mid = y - size / 2.0;
+    Rect::new(x0 - 8.0 * m, mid - h / 2.0, w + 16.0 * m, h)
 }
 
 /// A teacup (`.cup`) whose saucer bottom is at `base`, `s` mockup px per cup unit (1 = the spec's 52px bowl).
@@ -441,6 +448,17 @@ fn text_fit(face: usize, s: &str, r: Rect, size: f32, m: f32, col: Color) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn link_hit_rects_are_44_mockup_px_tall() {
+        for m in [0.8, 1.0, 2.0] {
+            for size in [13.0, 15.0, 17.0] {
+                let r = link_hit(10.0, 100.0, size * m, 80.0, m);
+                assert!(r.h >= 44.0 * m - 1e-3, "{} < {}", r.h, 44.0 * m);
+                assert!((r.center().y - (100.0 - size * m / 2.0)).abs() < 1e-3, "centred on the text");
+            }
+        }
+    }
 
     #[test]
     fn bubble_eats_only_its_button() {
