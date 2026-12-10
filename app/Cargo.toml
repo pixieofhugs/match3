@@ -6,7 +6,7 @@ edition = "2021"
 [dependencies]
 coven-core = { path = "../core" }
 coven-meta = { path = "../meta" }
-macroquad = "0.4"
+macroquad = { version = "0.4", features = ["audio"] }
 
 [lib]
 crate-type = ["cdylib"]
