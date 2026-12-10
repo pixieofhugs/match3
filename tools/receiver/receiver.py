@@ -35,6 +35,8 @@ def store(db, install, body):
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 15  # a stalled peer must not hold a thread forever
+
     def do_POST(self):
         install = self.headers.get("X-Install", "")
         n = int(self.headers.get("Content-Length") or 0)

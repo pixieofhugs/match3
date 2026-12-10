@@ -6,7 +6,13 @@ import javax.microedition.khronos.opengles.GL10;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlarmManager;
+import android.app.AppOpsManager;
 import android.app.PendingIntent;
+import android.app.usage.UsageEvents;
+import android.app.usage.UsageStatsManager;
+import android.net.Uri;
+import android.os.Process;
+import android.provider.Settings;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Build;
@@ -155,6 +161,10 @@ class QuadSurface
     @SuppressWarnings("deprecation")
     @Override
     public boolean onKey(View v, int keyCode, KeyEvent event) {
+        // Starshine Sigils: let Android handle the volume buttons (miniquad's glue swallowed every key)
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE) {
+            return false;
+        }
         if (event.getAction() == KeyEvent.ACTION_DOWN && keyCode != 0) {
             QuadNative.surfaceOnKeyDown(keyCode);
         }
@@ -266,6 +276,7 @@ public class MainActivity extends Activity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC); // volume buttons set game volume, not the ringer
 
         this.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
@@ -411,6 +422,38 @@ public class MainActivity extends Activity {
     public void vibrate(long ms, int strength) {
         android.os.Vibrator v = getSystemService(android.os.Vibrator.class);
         if (v != null) v.vibrate(android.os.VibrationEffect.createOneShot(ms, strength));
+    }
+
+    // ours: wandered minutes (#17), ported from Finch Bridge's BridgeService.usageEvents.
+    // One line per foreground change: "<epoch_ms> <+|-> <package>/<activity>"; empty without usage access.
+    public String foregroundLog(long from, long to) {
+        if (!hasUsageAccess()) return "";
+        UsageEvents it = getSystemService(UsageStatsManager.class).queryEvents(from, to);
+        UsageEvents.Event e = new UsageEvents.Event();
+        StringBuilder out = new StringBuilder();
+        while (it.getNextEvent(e)) {
+            int t = e.getEventType();
+            // leaving via Recents can log STOPPED with no PAUSED, so STOPPED also ends a span
+            if (t != UsageEvents.Event.ACTIVITY_RESUMED && t != UsageEvents.Event.ACTIVITY_PAUSED && t != UsageEvents.Event.ACTIVITY_STOPPED) continue;
+            out.append(e.getTimeStamp()).append(t == UsageEvents.Event.ACTIVITY_RESUMED ? " + " : " - ")
+                .append(e.getPackageName()).append('/').append(e.getClassName()).append('\n');
+        }
+        return out.toString();
+    }
+
+    @SuppressWarnings("deprecation")
+    public boolean hasUsageAccess() {
+        AppOpsManager ops = getSystemService(AppOpsManager.class);
+        return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), getPackageName()) == AppOpsManager.MODE_ALLOWED;
+    }
+
+    // a pending Java exception would abort the next JNI call (#77), so a phone without the page just does nothing
+    public void openUsageSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            Log.w("SAPP", "no usage access page", e);
+        }
     }
 
     private PendingIntent bellIntent() {

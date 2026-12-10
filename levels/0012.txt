@@ -1,0 +1,13 @@
+// 12: practice: clouds in the corners · easy
+moves 22
+colors 5
+goal clouds
+goal blue 12
+grid
+11...11
+11...11
+.......
+.......
+.......
+11...11
+11...11

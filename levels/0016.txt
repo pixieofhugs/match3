@@ -1,0 +1,15 @@
+// 16: clouds on two islands · medium
+moves 24
+colors 5
+goal clouds
+goal orange 16
+goal red 12
+grid
+........
+....#...
+....#...
+.1..#.1.
+.1..#.1.
+.1..#.1.
+.1..#.1.
+.1....1.

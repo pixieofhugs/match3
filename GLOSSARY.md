@@ -14,6 +14,23 @@ The player's saved-up moves, filled by focus sessions and drawn down by every sw
 **Level**:
 One match-3 board with its own move limit and goals; in the story, one fight against the invaders.
 
+**Blocker**:
+A board element that gets in the way and is usually a goal: gloom cloud, frost, hex ribbon, mana jar, hex stone, hex bramble, invader tower. Rules in `design/levels.md`.
+_Avoid_: Obstacle
+
+**Star seed**:
+A colourless piece the player brings to the bottom of the board; not a garden **Seed**.
+
+**Hard level**:
+A level labelled hard on its start screen; it pays a better seed.
+
+**Satchel**:
+The bag of **magic items** the player can take into a level (3 pre-level slots) or use during one (4 slots). No level needs them.
+_Avoid_: Booster (fine in research notes)
+
+**Magic item**:
+One satchel item, such as the moon pin or a comet charm.
+
 **Invaders**:
 The evil wizards attacking the Cloud Kingdom.
 
@@ -59,7 +76,7 @@ A planted seed that has been given mana and is waiting to bloom.
 The moment a bud becomes its plant, when the next focus session finishes; also the finished plant.
 
 **Herbarium**:
-The collection book that records the first bloom of every plant and colour.
+The collection book that records the first bloom of every plant.
 _Avoid_: Collection, codex
 
 **Harvest**:
@@ -70,7 +87,7 @@ A rare variant of a plant that a bloom can turn out to be.
 _Avoid_: Shiny, rare
 
 **Mana**:
-The magical resource that levels pay out and buds grow from. It comes in colours, and the colour decides the plant's colour. A placeholder name until a fancier one is chosen.
+The magical resource that levels pay out. It comes in the gem colours, and each colour has its own job: green grows plants, purple grows crystals. A placeholder name until a fancier one is chosen.
 _Avoid_: Star energy, star power
 
 ## Bumbleina

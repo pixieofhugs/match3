@@ -11,7 +11,7 @@ const fn hex(h: u32) -> Color {
 pub const GEMS: [Color; 6] = [hex(0xff6f91), hex(0xffa45c), hex(0xffd85c), hex(0x6fdc8c), hex(0x6cb8ff), hex(0xb98cff)];
 pub const LIGHT: [Color; 6] = [hex(0xffe1ea), hex(0xffe9d4), hex(0xfff6cf), hex(0xdcf8e4), hex(0xdcefff), hex(0xefe4ff)];
 /// The piece's body: (sides, rotation°, size). 0 sides = circle. Shape is the first cue.
-const SHAPES: [(u8, f32, f32); 6] = [(0, 0.0, 1.0), (4, 45.0, 1.22), (3, -90.0, 1.3), (6, 0.0, 1.1), (4, 0.0, 1.25), (5, -90.0, 1.15)];
+pub const SHAPES: [(u8, f32, f32); 6] = [(0, 0.0, 1.0), (4, 45.0, 1.22), (3, -90.0, 1.3), (6, 0.0, 1.1), (4, 0.0, 1.25), (5, -90.0, 1.15)];
 
 /// How a stroke ends, after Icelandic staves (galdrastafir): the "modifiers" at line ends.
 #[derive(Clone, Copy, PartialEq)]
@@ -74,7 +74,7 @@ pub fn keys(u: f32, k: &[(f32, f32)]) -> f32 {
 }
 
 /// A clock: phase 0..1 of a period that differs per jewel.
-fn clock(t: f32, seed: u32, k: u32, base: f32, spread: f32) -> f32 {
+pub fn clock(t: f32, seed: u32, k: u32, base: f32, spread: f32) -> f32 {
     let period = base + hash(seed, k) * spread;
     ((t / period) + hash(seed, k + 100)).fract()
 }

@@ -1,0 +1,14 @@
+// 14: clouds in a checker · medium
+moves 24
+colors 5
+goal clouds
+goal green 16
+grid
+........
+........
+........
+.1.1.1..
+..1.1.1.
+.1.1.1..
+..1.1.1.
+........

@@ -1,0 +1,13 @@
+// 6: practice: bombs, plus-shaped board · easy
+moves 20
+colors 5
+goal orange 14
+goal red 14
+grid
+##...##
+##...##
+.......
+.......
+.......
+##...##
+##...##
