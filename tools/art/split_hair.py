@@ -114,7 +114,6 @@ def main(folder, debug=None):
         # pinned edges keep the original hair for a few pixels, so edge smoothing in the game shows no seam
         inset = np.asarray(Image.fromarray((in_boxes(m.shape) * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(9))) / 255
         # the hole is only what the curl layer holds; it never reaches into collar or shirt the curl doesn't cover
-        # on the curl's soft rim over clothes, fill only as much as the curl covers, so the still curl looks exact
         hole = np.minimum((m > 0.05) * inset, m * m)  # error m²(1-m) stays under 15%
         out = fill(rgba, hole, (m <= 0.05).astype(np.float32))
         out[..., 3] = (out[..., 3] * (1 - hole * (alpha < 250))).astype(np.uint8)  # empty behind the curl's edge
