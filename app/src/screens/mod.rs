@@ -53,7 +53,7 @@ fn header(k: &Mock, title: &str) -> bool {
 }
 
 /// A `.title`: Cinzel, with a dark drop 2px down.
-fn heading(s: &str, at: Vec2, size: f32, align: f32) {
+pub fn heading(s: &str, at: Vec2, size: f32, align: f32) {
     text_a(DECO, s, at.x, at.y + size / 12.0, size, FRAME, align);
     text_a(DECO, s, at.x, at.y, size, TITLE, align);
 }
