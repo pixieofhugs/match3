@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub mod focus;
 pub mod garden;
 pub mod sim;
+pub mod today;
 pub mod wander;
 
 /// Bump when the save layout changes in a way old files can't be read as.
@@ -65,6 +66,9 @@ pub struct Save {
     /// The block-list of distraction apps (#17). Files from before it start with the seed.
     #[serde(default = "wander::seed")]
     pub apps: Vec<wander::App>,
+    /// Played and focused today, and the stretch for the stop nudge (#107).
+    #[serde(default)]
+    pub today: today::Today,
 }
 
 fn paid() -> bool {
@@ -77,7 +81,7 @@ fn switches() -> [bool; 3] {
 
 impl Save {
     pub fn new() -> Save {
-        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default() }
+        Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), today: Default::default() }
     }
     /// Saves Create's choices and pays the starter gift if it never has been. True when it paid.
     pub fn meet(&mut self, me: copy::Bumbleina) -> bool {
@@ -98,6 +102,7 @@ impl Save {
         if let Some(s) = self.focus.as_mut() {
             self.rewards.reveal(s, &mut self.bank);
         }
+        self.today.new_stretch();
         self.focus = Some(focus::Session::start(now, p));
     }
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
