@@ -22,7 +22,14 @@ Only the veggie tiers were picked by Molly. The tiers in the other rows are Clau
 
 ## Art (v1, 2026-12-09)
 
-`app/art/plants/<species>-{sprout,bud,bloom}.png`, loaded by `app/src/plants.rs` (wired into the garden by #9).
+`app/art/plants/<species>-{sprout,bud,bloom}.png`, loaded by `app/src/plants.rs` (desktop preview: **K**).
 Every stage rises out of its own soil mound, so it sits on the pot sprite. Natural colours are final.
 Made locally (Animagine, no LoRA): style anchor is the kale/corn sheet `r5-kc-d68_00002`. Other plants were inpainted under its kale row
 (`tools/art/stage_guide.sh`, `comfy_gen.py` with `mask`, cut by `split_stages.py`). Raw sheets: desktop `~/Projects/ComfyUI/output/r5-*`, `r6-*`.
+
+## Crystals (purple mana, art 2026-12-09)
+
+Amethyst, ruby, sapphire, diamond, opal, emerald, all with faces, each sitting on a rock, in the same three stages.
+Art: `app/art/crystals/<crystal>-{sprout,bud,bloom}.png`, loaded by `Plants::crystals()` (desktop preview: press **K** twice).
+Made like the plants (`STAND=rock tools/art/stage_guide.sh`); raw sheets on the desktop: `g1a-d62_00004`, `g2-em_00003`.
+What crystals do in the game is not decided yet.
