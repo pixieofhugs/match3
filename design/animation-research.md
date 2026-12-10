@@ -43,7 +43,6 @@ Source tags: **[L2D]** docs.live2d.com, **[Spine]** esotericsoftware.com, **[God
 - **What works most reliably for a chibi hand:** a simple drawn **lineart guide**: an open-palm outline with five short fingers and the thumb out, scaled to the forearm. Use AnimeLineart control at strength ~0.6–0.8 that ends around 0.6–0.7 of the steps, with crop-and-stitch at 1024. Run 16+ seeds and let a person pick. I base this on the docs above rather than a test.
 - **IP-Adapter** gives one-image conditioning (`ip-adapter-plus_sdxl_vit-h`). The ComfyUI node pack is now "maintenance only" ([cubiq/ComfyUI_IPAdapter_plus](https://github.com/cubiq/ComfyUI_IPAdapter_plus)). It only helps when generating off-canvas. In-place inpainting plus our `bumbleina-v2` LoRA already keeps her on-model.
 - **LoRA:** keep `bumbleina-v2` for identity. Don't train a hand LoRA until in-place inpainting has failed.
-- **Note:** desktop generation is on hold as of 2026-12-10 (owner rule), so art for this plan waits until the owner frees the GPU.
 
 ### 6. Runtimes: off the shelf or in-house
 
@@ -86,7 +85,7 @@ Source tags: **[L2D]** docs.live2d.com, **[Spine]** esotericsoftware.com, **[God
 - Big pose changes get new drawings. Mesh bends stay small: about ≤25° per bone from the drawn pose.
 - Gestures bend at the right joint: waves at the elbow, hand lag at the wrist. Hands come from drawn variants (closed/open/tilted), never from warping.
 - Every gesture is a timing table in code (beat, start, end, easing) taken from the 12 principles: anticipation, follow-through, slow in/out, arcs, secondary action. Cite the beat names in comments.
-- Art: local ComfyUI only, Animagine XL 4.0 + `bumbleina-v2` LoRA, BiRefNet. Inpaint in place so pixels outside the mask stay identical. Cute, not sexy. Boyish outfits must not read girly. The owner picks from 16+ seeds. Respect the desktop-GPU hold.
+- Art: local ComfyUI only, Animagine XL 4.0 + `bumbleina-v2` LoRA, BiRefNet. Inpaint in place so pixels outside the mask stay identical. Cute, not sexy. Boyish outfits must not read girly. The owner picks from 16+ seeds.
 - Read `design/ui/README.md` before touching a screen. Hand back with the last line of `bros check`.
 
 **Tools**
