@@ -16,12 +16,39 @@ thread_local! {
     static REPEAT: Cell<f32> = const { Cell::new(0.0) };
 }
 
-/// Deletes one whole character, taking joiners, variation selectors and skin tones with it.
+/// Deletes one whole character: joiners, variation selectors, skin tones, keycaps, tags and combining marks go with it, and a flag takes both its letters.
+// shortcut: a flag is paired from the right, so an odd run of regional indicators splits wrongly; fine for typed names.
 fn pop_glyph(s: &mut String) {
+    let ri = |c: char| matches!(c, '\u{1f1e6}'..='\u{1f1ff}');
     while let Some(c) = s.pop() {
-        if !matches!(c, '\u{fe0f}' | '\u{200d}' | '\u{1f3fb}'..='\u{1f3ff}') && !s.ends_with('\u{200d}') {
+        if ri(c) {
+            if s.chars().rev().take_while(|&c| ri(c)).count() % 2 == 1 {
+                s.pop();
+            }
             break;
         }
+        let tail = matches!(c, '\u{fe0f}' | '\u{200d}' | '\u{1f3fb}'..='\u{1f3ff}' | '\u{20e3}' | '\u{e0020}'..='\u{e007f}' | '\u{300}'..='\u{36f}' | '\u{20d0}'..='\u{20ff}');
+        if !tail && !s.ends_with('\u{200d}') {
+            break;
+        }
+    }
+}
+
+#[test]
+fn backspace_deletes_whole_glyphs() {
+    for (src, left) in [
+        ("a👍🏽", "a"),
+        ("a❤️", "a"),
+        ("a👨‍👩‍👧", "a"),
+        ("a🇺🇸", "a"),
+        ("a1️⃣", "a"),
+        ("ae\u{301}", "a"),
+        ("a🏴\u{e0067}\u{e0062}\u{e007f}", "a"),
+        ("ab", "a"),
+    ] {
+        let mut t = src.to_string();
+        pop_glyph(&mut t);
+        assert_eq!(t, left, "{src:?}");
     }
 }
 
@@ -49,7 +76,9 @@ fn typing(me: &mut Bumbleina) {
     };
     let s = field(me, f);
     while let Some(c) = get_char_pressed() {
-        if !c.is_control() && s.chars().count() < if f == 0 { 16 } else { 8 } {
+        let m = Mock::new().m;
+        let fits = if f == 0 { text_w(SCRIPT, &format!("{s}{c}"), 19.0 * m) <= 316.0 * m } else { s.chars().count() < 8 }; // name: inside the box
+        if !c.is_control() && s.chars().count() < 16 && fits {
             s.push(c);
         }
     }
@@ -207,7 +236,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
 
     let meet = k.r(16.0, 772.0, 358.0, 56.0);
     pill_button(meet, "", true, m, now);
-    let label = me.cleaned().fill("Meet {title} {name}");
+    let label = me.cleaned().fill(if editing { "Save" } else { "Meet {title} {name}" });
     let size = (18.0 * m).min(18.0 * m * (meet.w - 48.0 * m) / text_w(DECO, &label, 18.0 * m)); // shrink to fit the pill
     let c = meet.center();
     text_in(DECO, &label, c.x, c.y + size * 0.4 + 2.0 * m, size, hex(0x7a1e4a));

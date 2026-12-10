@@ -97,9 +97,10 @@ impl Bumbleina {
             t => t.to_string(),
         };
         let p = &self.pronouns;
+        let blank = [&p.they, &p.them, &p.their].iter().all(|s| s.trim().is_empty());
         Bumbleina {
             name: f(&self.name, "Bumbleina"),
-            pronouns: Pronouns::custom(&f(&p.they, "they"), &f(&p.them, "them"), &f(&p.their, "their"), p.plural),
+            pronouns: Pronouns::custom(&f(&p.they, "they"), &f(&p.them, "them"), &f(&p.their, "their"), p.plural || blank), // all blank reads as they/them: "they are"
             ..self.clone()
         }
     }
@@ -181,6 +182,11 @@ mod tests {
         assert_eq!(c.fill("{they}/{them}/{their}"), "they/ze/their");
         b.name = "  ".into();
         assert_eq!(b.cleaned().name, "Bumbleina");
+        assert!(!c.pronouns.plural); // a typed set keeps its number
+        b.pronouns = Pronouns::custom(" ", "", "", false);
+        let c = b.cleaned();
+        assert!(c.pronouns.plural);
+        assert_eq!(c.fill("{they} {is|are}"), "they are");
     }
     const LINE: &str = "{Title} {name} says {they} {is|are} happy; {They} like{s|} {their} stars and I hug {them}.";
 
