@@ -417,6 +417,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
             let hit = 0.4 * phase.secs();
             if pl.t < hit && pl.t + dt >= hit {
                 let blast = !fired.is_empty();
+                fire_names(fired).into_iter().for_each(sfx::play); // with the shake and buzz, not after the hit-stop
                 if blast {
                     pl.stop = 0.06;
                     pl.shake = (2.0 + cleared.len() as f32 * 0.15).min(7.0) * u;
@@ -435,8 +436,8 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32) {
                     pl.shown.swap(a, bb);
                     pl.ids.swap(a, bb);
                 }
-                Phase::Pop(cleared, fired, created) => {
-                    pop_sounds(pl.wave, &fired, &created);
+                Phase::Pop(cleared, _, created) => {
+                    pop_sounds(pl.wave, &created);
                     pl.wave += 1;
                     for &i in &cleared {
                         if let Some(c) = pl.shown[i].color() {
@@ -2013,9 +2014,10 @@ async fn main() {
         }
         // the first route starts the exit; the move lands once the exit has played
         for ev in evs {
-            event_sound(&ev);
+            let sound = event_sound(&ev);
             let (to, effects) = screen::route(mode, ev, desktop, clock.play_locked(&save), save.roll_due());
-            if to != mode || !effects.is_empty() {
+            if routed(mode, to, &effects) {
+                sound.into_iter().for_each(sfx::play);
                 (going, since) = (Some((to, effects)), 0.0);
                 break;
             }
@@ -2061,38 +2063,51 @@ async fn main() {
     }
 }
 
-/// One swap's cascade wave going off: the pop climbs with the wave; power pieces fire and form.
-fn pop_sounds(wave: usize, fired: &[(usize, Power)], created: &[(usize, Cell)]) {
+/// A cascade wave's gems vanishing: the pop climbs with the wave, and new power pieces form.
+fn pop_sounds(wave: usize, created: &[(usize, Cell)]) {
     sfx::play(&format!("pop-{}", wave.min(4)));
-    let kind = |p: Power| match p {
-        Power::Row | Power::Col => 0,
-        Power::Bomb => 1,
-        Power::Star => 2,
-    };
-    let mut kinds: Vec<usize> = fired.iter().map(|f| kind(f.1)).collect();
-    kinds.sort();
-    kinds.dedup();
-    // shortcut: two power pieces in one wave count as a combo, swapped together or chained; split them if Molly hears it wrong
-    match (fired.len() >= 2, kinds.as_slice()) {
-        (true, [.., 2]) if kinds.len() == 1 => sfx::play("combo-star-star"),
-        (true, [.., 2]) => sfx::play("combo-star-any"),
-        (true, [0, 1]) => sfx::play("combo-clearer-bomb"),
-        (true, [1]) => sfx::play("combo-bomb-bomb"),
-        (true, [0]) => sfx::play("combo-clearer-clearer"),
-        _ => kinds.iter().for_each(|&k| sfx::play(["clearer-fires", "bomb-fires", "star-fires"][k])),
-    }
     for &(_, c) in created {
         if let Cell::Special(_, p) = c {
-            sfx::play(["power-made-clearer", "power-made-bomb", "power-made-star"][kind(p)]);
+            sfx::play(["power-made-clearer", "power-made-bomb", "power-made-star"][power_kind(p)]);
         }
     }
 }
 
+fn power_kind(p: Power) -> usize {
+    match p {
+        Power::Row | Power::Col => 0,
+        Power::Bomb => 1,
+        Power::Star => 2,
+    }
+}
+
+/// Clip names for the power pieces that fire at a Pop's impact.
+fn fire_names(fired: &[(usize, Power)]) -> Vec<&'static str> {
+    let mut kinds: Vec<usize> = fired.iter().map(|f| power_kind(f.1)).collect();
+    kinds.sort();
+    kinds.dedup();
+    // shortcut: two power pieces in one wave count as a combo, swapped together or chained; split them if Molly hears it wrong
+    match (fired.len() >= 2, kinds.as_slice()) {
+        (true, [.., 2]) if kinds.len() == 1 => vec!["combo-star-star"],
+        (true, [.., 2]) => vec!["combo-star-any"],
+        (true, [0, 1]) => vec!["combo-clearer-bomb"],
+        (true, [1]) => vec!["combo-bomb-bomb"],
+        (true, [0]) => vec!["combo-clearer-clearer"],
+        _ => kinds.iter().map(|&k| ["clearer-fires", "bomb-fires", "star-fires"][k]).collect(),
+    }
+}
+
+/// Whether `route` did anything: a locked Play tap goes nowhere and stays silent.
+fn routed(from: Screen, to: Screen, effects: &[Effect]) -> bool {
+    to != from || !effects.is_empty()
+}
+
 /// Sounds for taps and board moments that lead somewhere; plain buttons already tick in `tapped`.
-fn event_sound(ev: &Event) {
+fn event_sound(ev: &Event) -> Option<&'static str> {
     use Event::*;
-    let name = match ev {
-        OpenLevel | StartLevel | NextLevel | TryAgain => "level-start",
+    Some(match ev {
+        OpenLevel | StartLevel => "level-start",
+        NextLevel | TryAgain => "popup-open", // its own clip, so Play keeps level-start to itself (#91)
         Back | Garden => "ui-back",
         OpenPause | OpenSettings | OpenPot | OpenFeed | OpenHerbarium | OpenJournal => "popup-open",
         Resume => "popup-close",
@@ -2101,9 +2116,8 @@ fn event_sound(ev: &Event) {
         LevelWon => "win-stinger",
         LevelLost => "out-of-moves",
         BankRanOut => "bank-empty",
-        _ => return,
-    };
-    sfx::play(name);
+        _ => return None,
+    })
 }
 
 /// Sounds for arriving on a screen, whatever led there.
@@ -2132,5 +2146,19 @@ fn shot() {
         unsafe { get_internal_gl() }.flush(); // draws are batched; without this the read sees a stale buffer
         get_screen_data().export_png(&path);
         std::process::exit(0); // returning from main segfaults in macroquad's teardown
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn locked_play_is_silent_and_combos_name_one_clip() {
+        let locked = screen::route(Screen::Main, Event::OpenLevel, true, true, false);
+        assert!(!routed(Screen::Main, locked.0, &locked.1));
+        assert!(routed(Screen::Main, Screen::Main, &[Effect::NewLevel]));
+        assert_eq!(fire_names(&[(0, Power::Bomb), (1, Power::Bomb)]), ["combo-bomb-bomb"]);
+        assert_eq!(fire_names(&[(0, Power::Star)]), ["star-fires"]);
     }
 }
