@@ -2192,9 +2192,6 @@ async fn main() {
         if clock.ran_out {
             evs.push(Event::EndEarly);
         }
-        if is_key_pressed(KeyCode::Back) {
-            evs.extend(screen::system_back(mode)); // Android's back gesture or button
-        }
         if keys && is_key_pressed(KeyCode::G) {
             // desktop test key: grant 10 moves
             save.bank.credit(10);
@@ -2422,6 +2419,9 @@ async fn main() {
         // route is Fn, so the pot is picked here; only the Bloom screen reads it
         if let Some(pot) = evs.iter().find_map(|e| if let Event::OpenPotBloom(p) = *e { Some(p) } else { None }) {
             bloom_pick = (pot, false);
+        }
+        if is_key_pressed(KeyCode::Back) {
+            evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
         }
         if let Some((to, effects)) = flow.step(mode, get_frame_time(), evs, card, route) {
             for e in effects {

@@ -11,4 +11,5 @@ When the game goes to production (phase 3, store release), analytics move to **P
 ## Consequences
 - Plain HTTP is acceptable only because Tailscale encrypts the link. Production must use HTTPS.
 - Before the store: an opt-in toggle, and a rule that journal answers, distraction app names and health data are never uploaded.
+- A store or release build must not set `SIGILS_RECEIVER` (`build-android.sh` defaults it for Molly's sideloaded builds), and a store build path must fail if it is set.
 - The Android manifest must keep the `INTERNET` permission.
