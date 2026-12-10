@@ -25,7 +25,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
             rrect_fill(r, r.h / 2.0, |_| Color::new(0.118, 0.078, 0.282, 0.7));
             outline(&rrect_points(r, r.h / 2.0), 1.5 * m, fade(SV, 0.5));
         }
-        if cat.unlocked(level) {
+        if coven_meta::xp::category_open(cat, level, g) {
             tab(r, label, on, m, 1.0);
             if tapped(r) {
                 *sel = [i, 0];

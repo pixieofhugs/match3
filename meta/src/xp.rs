@@ -2,7 +2,7 @@
 //! (and daily questions, #13, through `grant_xp`). Each player level unlocks the next row of `UNLOCKS`.
 //! Kingdom progress measures the puzzle: one step per level win.
 use crate::garden::Species::{self, *};
-use crate::garden::PURPLE;
+use crate::garden::{Bud, Category, Garden, PURPLE};
 use crate::Save;
 use serde::{Deserialize, Serialize};
 
@@ -71,6 +71,16 @@ pub fn unlocked(level: u32) -> &'static [Unlock] {
     &UNLOCKS[..(level.saturating_sub(1) as usize).min(UNLOCKS.len())]
 }
 
+/// Whether `cat` shows at `level`: unlocked, or the garden already holds one as a seed, in a pot or in the
+/// herbarium (old saves start at level 1), so nothing the player owns hides behind a lock.
+pub fn category_open(cat: Category, level: u32, g: &Garden) -> bool {
+    let potted = g.pots.iter().filter_map(|p| match p {
+        Some(Bud::Plant(s)) => Some(*s),
+        _ => None,
+    });
+    cat.unlocked(level) || g.seeds.iter().chain(&g.herbarium).copied().chain(potted).any(|s| s.info().1 == cat)
+}
+
 /// Whether a win can pay `s` at `level`.
 pub fn seed_open(s: Species, level: u32) -> bool {
     START_SEEDS.contains(&s) || unlocked(level).iter().any(|u| matches!(u, Unlock::Seeds(_, l) if l.contains(&s)))
@@ -103,7 +113,7 @@ pub fn grant_xp(save: &mut Save, n: u32) -> &'static [Unlock] {
 mod tests {
     use super::*;
     use crate::focus::{Session, DEFAULT_PRESET};
-    use crate::garden::{Category, GREEN};
+    use crate::garden::GREEN;
 
     #[test]
     fn the_curve_starts_at_level_one() {
@@ -144,6 +154,19 @@ mod tests {
         g.mana[PURPLE as usize] = 10;
         assert_eq!(g.pour(None, PURPLE, 0, 1), None, "no crystals before level 2");
         assert!(g.pour(None, PURPLE, 0, 2).is_some());
+    }
+
+    #[test]
+    fn a_level_one_save_still_sees_mushrooms_it_holds() {
+        let mut g = Garden::default();
+        assert!(!category_open(Category::Mushrooms, 1, &g));
+        g.herbarium.push(Enoki);
+        assert!(category_open(Category::Mushrooms, 1, &g), "logged in the herbarium");
+        let g = Garden { seeds: vec![Morel], ..Default::default() };
+        assert!(category_open(Category::Mushrooms, 1, &g), "a held seed");
+        let g = Garden { pots: vec![Some(Bud::Plant(Button)), None, None], ..Default::default() };
+        assert!(category_open(Category::Mushrooms, 1, &g), "growing in a pot");
+        assert!(!category_open(Category::Flowers, 1, &g));
     }
 
     #[test]
