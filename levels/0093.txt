@@ -1,5 +1,5 @@
 // 93: hard: bramble over a frosted floor, six colours
-moves 32
+moves 30
 colors 6
 hard
 goal frost

@@ -1,14 +1,14 @@
 // 63: a star with jars at the points · medium
-moves 28
-colors 5
+moves 25
+colors 4
 goal frost
 goal jars
 goal orange 14
 grid
-####g####
+####.####
 ###...###
-g.......g
-#.......#
+.........
+#.g...g.#
 ##.....##
 ##.....##
 #...#...#

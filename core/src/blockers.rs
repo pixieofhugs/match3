@@ -1,12 +1,16 @@
-//! Gloom clouds (grid `1` `2` `3`), frost (the `frost` grid) and star seeds (grid `*`).
+//! Gloom clouds (grid `1` `2` `3`), frost (the `frost` grid), star seeds (grid `*`), hex ribbons
+//! (grid `&`) and mana jars (grid `r o y g b p`).
 //! Rules: design/levels.md § The elements.
 use crate::{Cell, Game, Level};
 
 /// Blocker goals core plays; the rest are skipped until they're built.
-pub const PLAYED: [&str; 3] = ["clouds", "frost", "seeds"];
+pub const PLAYED: [&str; 5] = ["clouds", "frost", "seeds", "ribbons", "jars"];
 
 /// Star seeds on the board at once.
 const LIVE_SEEDS: usize = 2;
+
+/// Charges that burst a mana jar.
+const JAR_FULL: u8 = 6;
 
 /// (cell, layers left) per blocker hit.
 type Hits = Vec<(usize, u8)>;
@@ -16,6 +20,10 @@ impl Game {
         for (i, t) in level.tiles.iter().enumerate() {
             if let Some(n @ 1..=3) = t.to_digit(10) {
                 self.cells[i] = Cell::Cloud(n as u8);
+            } else if *t == '&' {
+                self.cells[i] = Cell::Ribbon(0); // the deal picks its colour
+            } else if let Some(c) = "roygbp".find(*t) {
+                self.cells[i] = Cell::Jar(c as u8, 0);
             }
         }
         self.frost = if level.frost.is_empty() { vec![0; self.cells.len()] } else { level.frost.clone() };
@@ -59,12 +67,14 @@ impl Game {
         }
     }
 
-    /// Cloud and frost layers and star seeds still to clear for the level's blocker goals.
+    /// Cloud and frost layers, star seeds, ribbons and jar charges still to clear for the level's blocker goals.
     pub fn blockers_left(&self) -> u32 {
         let layers = |g: &str| -> u32 {
             match g {
                 "clouds" => self.cells.iter().map(|c| if let Cell::Cloud(n) = c { *n as u32 } else { 0 }).sum(),
                 "seeds" => self.seed_goal.saturating_sub(self.seeds_collected),
+                "ribbons" => self.cells.iter().filter(|c| matches!(c, Cell::Ribbon(_))).count() as u32,
+                "jars" => self.cells.iter().map(|c| if let Cell::Jar(_, n) = c { (JAR_FULL - n) as u32 } else { 0 }).sum(),
                 _ => self.frost.iter().map(|&f| f as u32).sum(),
             }
         };
@@ -74,11 +84,8 @@ impl Game {
     /// One wave's hits. Each cloud next to a `matched` cell or in a blast loses one layer, however
     /// often it's hit; frost under each `cleared` cell loses one. Returns (cell, layers left) of each.
     pub(crate) fn hit_blockers(&mut self, matched: &[usize], mut blasted: Vec<usize>, cleared: &[usize]) -> (Hits, Hits) {
-        let w = self.w;
         for &i in matched {
-            let (x, y) = (i % w, i / w);
-            let near = [(x > 0).then(|| i - 1), (x + 1 < w).then(|| i + 1), (y > 0).then(|| i - w), (y + 1 < self.h).then(|| i + w)];
-            blasted.extend(near.into_iter().flatten().filter(|&j| matches!(self.cells[j], Cell::Cloud(_))));
+            blasted.extend(self.near(i).filter(|&j| matches!(self.cells[j], Cell::Cloud(_))));
         }
         blasted.sort();
         blasted.dedup();
@@ -99,6 +106,28 @@ impl Game {
             })
             .collect();
         (clouds, frost)
+    }
+
+    /// Each `matched` piece of a jar's colour next to it adds one charge; a full jar bursts.
+    /// Blasts never fill jars. Returns (cell, charges) of each jar filled, `JAR_FULL` = burst.
+    pub(crate) fn fill_jars(&mut self, matched: &[usize]) -> Hits {
+        let mut out = Vec::new();
+        for j in 0..self.cells.len() {
+            let Cell::Jar(c, n) = self.cells[j] else { continue };
+            let add = self.near(j).filter(|i| matched.contains(i) && self.cells[*i].color() == Some(c)).count() as u8;
+            if add > 0 {
+                let n = (n + add).min(JAR_FULL);
+                self.cells[j] = if n == JAR_FULL { Cell::Empty } else { Cell::Jar(c, n) };
+                out.push((j, n));
+            }
+        }
+        out
+    }
+
+    /// The up to 4 orthogonal neighbours of `i`.
+    fn near(&self, i: usize) -> impl Iterator<Item = usize> {
+        let (w, x, y) = (self.w, i % self.w, i / self.w);
+        [(x > 0).then(|| i - 1), (x + 1 < w).then(|| i + 1), (y > 0).then(|| i - w), (y + 1 < self.h).then(|| i + w)].into_iter().flatten()
     }
 }
 
@@ -232,6 +261,80 @@ grid
         g.cells.iter_mut().filter(|c| **c == S).for_each(|c| *c = R);
         g.drop_seeds((0..7).collect());
         assert_eq!(live(&g), 0); // all 3 have spawned
+    }
+
+    #[test]
+    fn a_ribbon_matches_and_unties_but_never_swaps() {
+        let mut g = board(&format!("goal ribbons\ngrid\n{}...&...\n{}", ROWS.repeat(2), ROWS.repeat(4)), &[(16, R), (17, Cell::Ribbon(0)), (18, R)]);
+        assert_eq!(g.blockers_left(), 1);
+        assert!(g.swap(17, 10).is_none() && g.swap(17, 24).is_none());
+        let s = g.match_wave(&[]).unwrap();
+        assert_eq!(s.ribbons, vec![17]);
+        assert!(s.cleared.contains(&17) && g.cells[17].is_piece());
+        assert_eq!((g.blockers_left(), g.cleared[0]), (0, 3)); // the tied gem counts for its colour
+    }
+
+    #[test]
+    fn a_ribbon_holds_while_gems_fall_past_and_a_blast_unties_it() {
+        let mut g = board(&format!("goal ribbons\ngrid\n{}...&...\n{}", ROWS.repeat(3), ROWS.repeat(3)), &[(24, Cell::Ribbon(1)), (30, R), (31, R), (32, R)]);
+        let s = g.match_wave(&[]).unwrap();
+        assert!(s.falls.contains(&(17, 31)) && s.ribbons.is_empty());
+        assert_eq!(g.cells[24], Cell::Ribbon(1));
+        // a Row clearer matched down column 6 sweeps row 3
+        for (i, c) in [(27, Cell::Special(0, Power::Row)), (34, R), (41, R)] {
+            g.cells[i] = c;
+        }
+        let s = g.match_wave(&[]).unwrap();
+        assert_eq!((s.ribbons, g.blockers_left()), (vec![24], 0));
+    }
+
+    #[test]
+    fn the_moon_pin_unties_a_ribbon_but_skips_a_jar() {
+        let level = format!("goal ribbons\ngoal jars\ngrid\n{}..&r...\n{}", ROWS.repeat(3), ROWS.repeat(3));
+        let mut g = board(&level, &[]);
+        assert!(g.pin(24).is_none());
+        assert_eq!(g.pin(23).unwrap()[0].ribbons, vec![23]);
+    }
+
+    #[test]
+    fn ribbons_are_dealt_without_ready_made_matches() {
+        let level = parse(&format!("moves 20\ncolors 3\ngoal ribbons\ngrid\n&&&&&&&\n{}&&&&&&&\n", ROWS.repeat(3))).unwrap();
+        for seed in 0..30 {
+            let g = Game::new(&level, seed);
+            assert!(g.matches().is_empty());
+            assert_eq!(g.blockers_left(), 14);
+        }
+    }
+
+    #[test]
+    fn a_jar_fills_only_from_its_colour_matched_next_to_it() {
+        // a red jar above and an orange jar below the middle of R R R on row 4
+        let level = format!("goal jars\ngrid\n{}...r...\n{}...o...\n{}", ROWS.repeat(3), ROWS, ROWS);
+        let mut g = board(&level, &[(30, R), (31, R), (32, R)]);
+        assert_eq!(g.blockers_left(), 12);
+        let s = g.match_wave(&[]).unwrap();
+        assert_eq!(s.jars, vec![(24, 1)]);
+        assert_eq!((g.cells[24], g.cells[38]), (Cell::Jar(0, 1), Cell::Jar(1, 0)));
+        assert!(s.falls.contains(&(17, 31))); // gravity passes jars like a hole
+    }
+
+    #[test]
+    fn blasts_never_fill_a_jar() {
+        // a Row clearer matched down column 6 sweeps row 3, clearing the red gem beside the jar
+        let level = format!("goal jars\ngrid\n{}...r...\n{}", ROWS.repeat(3), ROWS.repeat(3));
+        let mut g = board(&level, &[(25, R), (27, Cell::Special(0, Power::Row)), (34, R), (41, R)]);
+        let s = g.match_wave(&[]).unwrap();
+        assert!(s.cleared.contains(&25) && s.jars.is_empty());
+        assert_eq!(g.cells[24], Cell::Jar(0, 0));
+    }
+
+    #[test]
+    fn a_jar_bursts_at_six() {
+        let level = format!("goal jars\ngrid\n{}...r...\n{}", ROWS.repeat(3), ROWS.repeat(3));
+        let mut g = board(&level, &[(24, Cell::Jar(0, 5)), (30, R), (31, R), (32, R)]);
+        let s = g.match_wave(&[]).unwrap();
+        assert_eq!((s.jars, g.blockers_left()), (vec![(24, 6)], 0));
+        assert!(g.cells[24].is_piece() && g.won());
     }
 
     #[test]

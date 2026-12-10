@@ -32,8 +32,9 @@ enum Phase {
     /// cleared, power pieces going off, power pieces created
     Pop(Vec<usize>, Vec<(usize, Power)>, Vec<(usize, Cell)>),
     Fall(Step),
-    /// Cloud and frost hits from the wave that just popped: (cell, layers left); star seeds collected.
-    Hit(Vec<(usize, u8)>, Vec<(usize, u8)>, Vec<usize>),
+    /// Cloud and frost hits from the wave that just popped: (cell, layers left); star seeds collected;
+    /// ribbons untied; jar charges (cell, charges, 6 = burst).
+    Hit(Vec<(usize, u8)>, Vec<(usize, u8)>, Vec<usize>, Vec<usize>, Vec<(usize, u8)>),
 }
 impl Phase {
     fn secs(&self) -> f32 {
@@ -81,6 +82,8 @@ struct Play {
     fx: Vec<(effects::Fx, usize, f32)>,
     /// Star seeds collected, as shown (each counts when its effect starts).
     seeds: u32,
+    /// Ribbons and jars on the board at the start, for the HUD's "n / N".
+    tied: [u32; 2],
     /// Cascade waves popped since the last swap; each pops a tone higher.
     wave: usize,
     /// Hit-stop seconds left, and the board shake's size in px; both start when a blast goes off.
@@ -107,8 +110,10 @@ impl Play {
         let game = Game::new(level, seed);
         let n = game.cells.len();
         let g = game.goals.len();
+        let shown = game.cells.clone();
         Play {
-            shown: game.cells.clone(),
+            tied: [0, 1].map(|k| tied(&shown, k)),
+            shown,
             frost: game.frost.clone(),
             totals: game.goals.iter().map(|x| x.1 as f32).collect(),
             blockers: game.blockers_left(),
@@ -303,8 +308,22 @@ fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, now: f32, id: u32, pose:
             jw.draw(g, p, r, now, id, pose);
         }
         Cell::Seed => jw.star_seed(p, r * 1.3, now, id),
+        Cell::Ribbon(g) => {
+            jw.draw(g, p, r, now, id, pose);
+            jw.ribbon(p, r * 1.15, now, id);
+        }
         _ => {}
     }
+}
+
+/// Ribbons (`k` 0) or jars (1) on `cells`.
+fn tied(cells: &[Cell], k: usize) -> u32 {
+    cells.iter().filter(|c| matches!((k, c), (0, Cell::Ribbon(_)) | (1, Cell::Jar(..)))).count() as u32
+}
+
+/// Drawn as a piece (so it pops with its match): pieces and tied gems.
+fn drawn(c: Cell) -> bool {
+    c.is_piece() || matches!(c, Cell::Ribbon(_))
 }
 
 /// Left-to-right button row; returns true on the frame it's tapped.
@@ -361,7 +380,7 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
     if let Some(Phase::Fall(s)) = pl.queue.front() {
         let ids = fall_ids(&pl.ids, s, pl.next_id);
         for (i, c) in s.after.iter().enumerate() {
-            if c.is_piece() {
+            if drawn(*c) {
                 let start = if let Some(&(from, _)) = s.falls.iter().find(|f| f.1 == i) {
                     b.center(from)
                 } else if s.spawned.contains(&i) {
@@ -379,7 +398,7 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
         return;
     }
     for (i, c) in pl.shown.iter().enumerate() {
-        if !c.is_piece() {
+        if !drawn(*c) {
             continue;
         }
         let mut p = b.center(i);
@@ -405,7 +424,7 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
                 };
             }
             _ => {
-                if pl.press.is_some_and(|(j, _)| j == i) {
+                if pl.press.is_some_and(|(j, _)| j == i) && c.is_piece() {
                     // picked up: squat, hop, settle into a hover, then a little wiggle
                     let h = pl.held;
                     pose.dy = keys(h / 0.5, &[(0.0, 0.0), (0.15, 0.06), (0.45, -0.3), (0.7, -0.16), (1.0, -0.2)]);
@@ -462,7 +481,7 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
     }
 }
 
-/// Frost under the pieces and clouds in their cells, as currently shown.
+/// Frost under the pieces, and clouds and jars in their cells, as currently shown.
 fn draw_blockers(pl: &Play, b: &Board, jw: &Jewels, now: f32) {
     for i in 0..pl.shown.len() {
         let (c, h, seed) = (b.center(i), b.cs * 0.5, i as u32 * 7 + 3);
@@ -471,6 +490,14 @@ fn draw_blockers(pl: &Play, b: &Board, jw: &Jewels, now: f32) {
         }
         if let Cell::Cloud(n) = pl.shown[i] {
             jw.cloud(c, h, n, now, seed);
+        }
+        if let Cell::Jar(ci, n) = pl.shown[i] {
+            jw.jar(c, h, ci as usize, n, now, seed);
+            // the charge, in a corner badge (6 bursts it)
+            let at = c + vec2(0.68, 0.68) * h;
+            draw_circle(at.x, at.y, 0.3 * h, Color::new(0.1, 0.05, 0.22, 0.9));
+            draw_circle_lines(at.x, at.y, 0.3 * h, 0.05 * h, GEMS[ci as usize]);
+            text_c(&n.to_string(), at.x, at.y + 0.17 * h, 0.48 * h, WHITE);
         }
     }
 }
@@ -554,7 +581,16 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
                     pl.shown = s.after;
                 }
                 Phase::Bounce(..) => {}
-                Phase::Hit(clouds, frost, seeds) => {
+                Phase::Hit(clouds, frost, seeds, ribbons, jars) => {
+                    for i in ribbons {
+                        pl.fx.push((effects::Fx::Ribbon, i, now));
+                    }
+                    for (i, n) in jars {
+                        let Cell::Jar(ci, _) = pl.shown[i] else { continue };
+                        pl.shown[i] = if n < 6 { Cell::Jar(ci, n) } else { Cell::Empty };
+                        let ci = ci as usize;
+                        pl.fx.push((if n < 6 { effects::Fx::Glug { ci } } else { effects::Fx::Jar { ci } }, i, now));
+                    }
                     for i in seeds {
                         pl.shown[i] = Cell::Empty;
                         pl.seeds += 1;
@@ -649,7 +685,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
                 if !s.cleared.is_empty() {
                     pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
                 }
-                pl.queue.push_back(Phase::Hit(s.clouds.clone(), s.frost.clone(), s.seeds.clone()));
+                pl.queue.push_back(Phase::Hit(s.clouds.clone(), s.frost.clone(), s.seeds.clone(), s.ribbons.clone(), s.jars.clone()));
                 pl.queue.push_back(Phase::Fall(s));
             }
         }
@@ -671,7 +707,7 @@ fn use_item(pl: &mut Play, k: usize, steps: Vec<Step>, fx: effects::Fx, at: usiz
         if !s.cleared.is_empty() {
             pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
         }
-        pl.queue.push_back(Phase::Hit(s.clouds.clone(), s.frost.clone(), s.seeds.clone()));
+        pl.queue.push_back(Phase::Hit(s.clouds.clone(), s.frost.clone(), s.seeds.clone(), s.ribbons.clone(), s.jars.clone()));
         pl.queue.push_back(Phase::Fall(s));
     }
 }
@@ -733,11 +769,32 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     text_in(BODY, &label, right - tw / 2.0, base, 20.0 * u, hex(0xc9c0ee));
     jw.draw(2, vec2(right - tw - 14.0 * u, row.center().y), 11.0 * u, now, 4000, Pose::default());
 
-    // star seeds brought down, centred on the level/bank row (collected seeds fly here)
-    if pl.game.seed_goal > 0 {
-        let at = row.center();
-        jw.star_seed(at - vec2(62.0 * u, 0.0), 14.0 * u, now, 4001);
-        text_in(BODY, &format!("seeds {} / {}", pl.seeds, pl.game.seed_goal), at.x + 10.0 * u, base, 20.0 * u, hex(0xc9c0ee));
+    // blocker goals counted on the level/bank row: star seeds brought down (collected seeds fly
+    // here), ribbons untied, jars burst; side by side, centred
+    let gone = |k: usize| pl.tied[k] - tied(&pl.shown, k);
+    let lines: Vec<(usize, String)> = [
+        (pl.game.seed_goal > 0).then(|| (0, format!("seeds {} / {}", pl.seeds, pl.game.seed_goal))),
+        (pl.tied[0] > 0).then(|| (1, format!("ribbons {} / {}", gone(0), pl.tied[0]))),
+        (pl.tied[1] > 0).then(|| (2, format!("jars {} / {}", gone(1), pl.tied[1]))),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    // two or more share the row as icon + count only
+    let short = lines.len() > 1;
+    for (n, (kind, label)) in lines.iter().enumerate() {
+        let at = row.center() + vec2((n as f32 - (lines.len() - 1) as f32 / 2.0) * 100.0 * u, 0.0);
+        let label = if short { label.split_once(' ').map_or(label.as_str(), |l| l.1) } else { label };
+        let icon = at - vec2(if short { 34.0 } else { 62.0 } * u, 0.0);
+        match kind {
+            0 => jw.star_seed(icon, 14.0 * u, now, 4001),
+            1 => {
+                jw.draw(5, icon, 9.5 * u, now, 4002, Pose::default());
+                jw.ribbon(icon, 14.0 * u, now, 4002);
+            }
+            _ => jw.jar(icon, 13.0 * u, 3, 3, now, 4003),
+        }
+        text_in(BODY, label, at.x + 10.0 * u, base, 20.0 * u, hex(0xc9c0ee));
     }
 
     // goal vials: glass tubes that fill with stardust

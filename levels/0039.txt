@@ -1,5 +1,5 @@
 // 39: ribbons on frost · medium
-moves 24
+moves 13
 colors 5
 goal ribbons
 goal frost

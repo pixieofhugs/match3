@@ -15,6 +15,10 @@ pub enum Cell {
     Cloud(u8),
     /// A star seed: swaps and falls, never matches, never blasted (core/src/blockers.rs).
     Seed,
+    /// A hex ribbon tied round a gem of this colour: matches, never swaps or falls (core/src/blockers.rs).
+    Ribbon(u8),
+    /// A mana jar: (colour, charges 0-5). Fixed; its colour matched next to it fills it (core/src/blockers.rs).
+    Jar(u8, u8),
 }
 
 /// Power pieces, after the genre standard (Candy Crush and successors):
@@ -32,7 +36,7 @@ impl Cell {
     /// Colour for matching and goals; None for holes, empties and Stars.
     pub fn color(self) -> Option<u8> {
         match self {
-            Cell::Gem(c) => Some(c),
+            Cell::Gem(c) | Cell::Ribbon(c) => Some(c),
             Cell::Special(c, p) if p != Power::Star => Some(c),
             _ => None,
         }
@@ -42,7 +46,7 @@ impl Cell {
     }
     /// Never moves or gets dealt into; gravity passes it.
     pub fn is_fixed(self) -> bool {
-        matches!(self, Cell::Hole | Cell::Cloud(_))
+        matches!(self, Cell::Hole | Cell::Cloud(_) | Cell::Ribbon(_) | Cell::Jar(..))
     }
 }
 
@@ -73,6 +77,7 @@ impl Rng {
 /// place `created` power pieces, slide `falls` (from, to), drop in `spawned`.
 /// `clouds` and `frost` are the blocker hits: (cell, layers left), 0 = gone.
 /// `seeds` are star seeds collected from the bottom of their column as the wave starts.
+/// `ribbons` are the ribbons (also in `cleared`) that came untied; `jars` are jar charges: (cell, charges), 6 = burst.
 /// `after` is the board once the wave settles.
 #[derive(Debug, Default)]
 pub struct Step {
@@ -85,6 +90,8 @@ pub struct Step {
     pub clouds: Vec<(usize, u8)>,
     pub frost: Vec<(usize, u8)>,
     pub seeds: Vec<usize>,
+    pub ribbons: Vec<usize>,
+    pub jars: Vec<(usize, u8)>,
 }
 
 /// Power pieces going off, and where.
@@ -148,17 +155,19 @@ impl Game {
     fn deal(&mut self) {
         for _ in 0..100 {
             for i in 0..self.cells.len() {
-                if self.cells[i].is_fixed() || self.cells[i] == Cell::Seed {
+                // a ribbon is fixed but its gem is dealt a colour like any other
+                let tied = matches!(self.cells[i], Cell::Ribbon(_));
+                if (self.cells[i].is_fixed() && !tied) || self.cells[i] == Cell::Seed {
                     continue;
                 }
                 let (x, y) = (i % self.w, i / self.w);
-                let gem = |c: &Cell| if let Cell::Gem(g) = c { Some(*g) } else { None };
+                let gem = |c: &Cell| c.color();
                 let left = (x >= 2 && gem(&self.cells[i - 1]) == gem(&self.cells[i - 2])).then(|| gem(&self.cells[i - 1])).flatten();
                 let up = (y >= 2 && gem(&self.cells[i - self.w]) == gem(&self.cells[i - 2 * self.w])).then(|| gem(&self.cells[i - self.w])).flatten();
                 self.cells[i] = loop {
                     let c = self.rng.below(self.colors as u32) as u8;
                     if Some(c) != left && Some(c) != up {
-                        break Cell::Gem(c);
+                        break if tied { Cell::Ribbon(c) } else { Cell::Gem(c) };
                     }
                 };
             }
@@ -245,9 +254,9 @@ impl Game {
         v
     }
 
-    /// Cells a blast reaches: pieces and clouds, never seeds.
+    /// Cells a blast reaches: pieces, ribbons and clouds, never seeds or jars.
     fn pieces(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.cells.len()).filter(|&i| matches!(self.cells[i], Cell::Gem(_) | Cell::Special(..) | Cell::Cloud(_)))
+        (0..self.cells.len()).filter(|&i| matches!(self.cells[i], Cell::Gem(_) | Cell::Special(..) | Cell::Cloud(_) | Cell::Ribbon(_)))
     }
 
     /// Cells a power piece clears when it goes off at `i`.
@@ -289,7 +298,7 @@ impl Game {
             if matches!(self.cells[i], Cell::Cloud(_)) {
                 blasted.push(i);
             }
-            if hit[i] || !self.cells[i].is_piece() || self.cells[i] == Cell::Seed {
+            if hit[i] || !matches!(self.cells[i], Cell::Gem(_) | Cell::Special(..) | Cell::Ribbon(_)) {
                 continue;
             }
             hit[i] = true;
@@ -301,6 +310,8 @@ impl Game {
         }
         cleared.sort();
         let (clouds, frost) = self.hit_blockers(&matched, blasted, &cleared);
+        let jars = self.fill_jars(&matched);
+        let ribbons = cleared.iter().copied().filter(|&i| matches!(self.cells[i], Cell::Ribbon(_))).collect();
         for &i in &cleared {
             if let Some(c) = self.cells[i].color() {
                 self.cleared[c as usize] += 1;
@@ -312,7 +323,7 @@ impl Game {
             self.cells[i] = c;
         }
         let (falls, spawned) = self.gravity();
-        Step { cleared, fired, created, falls, spawned, after: self.cells.clone(), clouds, frost, seeds }
+        Step { cleared, fired, created, falls, spawned, after: self.cells.clone(), clouds, frost, seeds, ribbons, jars }
     }
 
     /// The next wave from ordinary matches, if any. Power pieces land on a `prefer` cell

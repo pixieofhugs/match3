@@ -1,5 +1,5 @@
 // 72: three goals, no new blockers · medium
-moves 30
+moves 34
 colors 5
 goal frost
 goal ribbons
