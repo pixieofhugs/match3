@@ -1423,7 +1423,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 
     // the way home: cloud isles climb the sky and arc over her mirror to the castle
     screens::way_home(&k, jw, now, kingdom);
-    if tapped(k.r(0.0, 76.0, 60.0, 400.0)) || tapped(k.r(60.0, 70.0, 320.0, 50.0)) {
+    if tapped(k.r(ROAD_TAP[0], ROAD_TAP[1], ROAD_TAP[2], ROAD_TAP[3])) || tapped(k.r(60.0, 70.0, 320.0, 50.0)) {
         let lines = ["the way home".to_string(), "each level you win is a step closer".to_string(), format!("{} of {}", kingdom.0, kingdom.1)];
         screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
     }
@@ -1480,11 +1480,11 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
     use screens::pot_sheet::{bud_glow, Cup};
     for i in 0..4 {
-        let x = 50.0 + i as f32 * 96.67;
+        let x = cup_x(i);
         match garden.pots.get(i) {
             None => {
                 let lv = coven_meta::xp::level_of(coven_meta::xp::Unlock::Pot);
-                cup(&k, jw, art, x, SV, Cup::Locked, &lv.map_or("locked".to_string(), |lv| format!("locked · lv {lv}")));
+                cup(&k, jw, art, x, SV, Cup::Locked, ""); // the tap line below says why; a label here read as feed's lock
                 screens::blocked(k.r(x - 36.0, 446.0, 72.0, 72.0), &lv.map_or("this cup is still asleep ✨".to_string(), |lv| format!("this cup opens at lv {lv} ✨")));
             }
             Some(None) => {
@@ -1500,7 +1500,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                 None => {
                     cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bud), "bud");
                     moon(k.p(x + 30.0, 404.0), 8.0 * m); // asleep: it grows on, and blooms after a focus
-                    if pressed() && k.r(x - 36.0, 400.0, 72.0, 118.0).contains(pointer()) {
+                    if pressed() && k.r(x - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP).contains(pointer()) {
                         screens::why_not_go("it'll bloom after your next focus ✨", Some(("Start a focus", Event::OpenFocus)), "plant-not-ready");
                     }
                 }
@@ -1509,7 +1509,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                     if b.shimmer {
                         screens::bloom::shimmer(jw, k.p(x, 440.0), 30.0 * m, now);
                     }
-                    if tapped(k.r(x - 36.0, 400.0, 72.0, 118.0)) {
+                    if tapped(k.r(x - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP)) {
                         ev = Some(Event::OpenPotBloom(i));
                     }
                 }
@@ -1599,12 +1599,20 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     ev
 }
 
+/// Main's way-home tap rect (mock x, y, w, h): it ends where the cups' tap rects begin, so a thumb never lands on both.
+const ROAD_TAP: [f32; 4] = [0.0, 76.0, 60.0, 324.0];
+/// Top of a planted cup's tap rect (mock y); the rect runs down to the shelf at 518.
+const CUP_TOP: f32 = 400.0;
+fn cup_x(i: usize) -> f32 {
+    50.0 + i as f32 * 96.67
+}
+
 /// The wish card (#236): its title, the loop's five steps, and the button to the next one.
 fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::WishStep, me: &coven_meta::copy::Bumbleina) -> (Vec<String>, Option<(&'static str, Event)>) {
     use coven_meta::want::WishStep::*;
     let Some(w) = want else { return (vec!["no wish yet".into(), me.fill("{they} will make a wish when you next open the garden ✨")], None) };
     let mut lines = vec![format!("{}, step by step", w.name())];
-    lines.extend(["1. win a level for a seed", "2. plant it with 3 green mana", "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to {them} for the bonus"].map(|l| me.fill(l)));
+    lines.extend(["1. win a level for a seed", "2. plant it with 3 mint mana", "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to {them} for the bonus"].map(|l| me.fill(l)));
     let go = match step {
         NoWish => None,
         Seed | Plant { green: false } => Some(("Play", Event::OpenLevel)),
@@ -2540,7 +2548,12 @@ async fn main() {
             pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
             mode = Screen::Play;
         }
-        Some(false) => (pl.game.moves_left, mode) = (0, Screen::Play),
+        Some(false) => {
+            (pl.game.moves_left, mode) = (0, Screen::Play);
+            if std::env::var("SIGILS_HALF").is_ok() {
+                pl.game.goals.iter_mut().for_each(|g| g.1 /= 2); // SIGILS_HALF=1: the goals half done, so lose shows a half-lit spell
+            }
+        }
         None => {}
     }
     empty_bank_for_bankempty(mode, &mut save, test_run);
@@ -3431,6 +3444,16 @@ fn next_slots(mode: Screen, hard: bool, home_turn: usize, board_turn: usize) -> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn main_road_tap_clear_of_cups() {
+        use super::{cup_x, CUP_TOP, ROAD_TAP};
+        let road = macroquad::prelude::Rect::new(ROAD_TAP[0], ROAD_TAP[1], ROAD_TAP[2], ROAD_TAP[3]);
+        for i in 0..4 {
+            let cup = macroquad::prelude::Rect::new(cup_x(i) - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP);
+            assert!(road.bottom() <= cup.y || road.right() <= cup.x, "road tap overlaps cup {i}"); // touching edges are fine
+        }
+    }
+
     #[test]
     fn idle_clock_runs_while_quiet_and_resets_on_any_activity() {
         use super::{idle_tick, HINT_AFTER};
