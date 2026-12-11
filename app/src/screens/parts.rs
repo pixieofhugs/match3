@@ -239,17 +239,10 @@ pub fn cloud_road(jw: &Jewels, x0: f32, x1: f32, y: f32, m: f32, (wins, total): 
             jewel::sparkle(c + vec2(0.0, -10.0 * m), 7.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, ROAD_GOLD); // where she is
         }
     }
-    // the castle: cream with a gold glow always, stronger once the road is whole
+    // the castle is the shared `home`, with a gold glow that is stronger once the road is whole
     let c = vec2(x1 + 36.0 * m, y + 2.0 * m);
     jw.glow(c, 30.0 * m, fade(ROAD_GOLD, if lit == 10 { 0.7 } else { 0.4 }));
-    puff(c + vec2(0.0, 8.0 * m), 11.0 * m, fade(SV, 0.5));
-    for (dx, w, h) in [(-8.0, 6.0, 16.0), (8.0, 6.0, 16.0), (0.0, 9.0, 22.0)] {
-        let (x, top) = (c.x + dx * m, c.y + 6.0 * m - h * m);
-        draw_rectangle(x - w * m / 2.0, top, w * m, h * m, ROAD_CREAM);
-        draw_triangle(vec2(x - w * m * 0.7, top), vec2(x + w * m * 0.7, top), vec2(x, top - 8.0 * m), ROAD_CREAM);
-    }
-    draw_line(c.x, c.y - 24.0 * m, c.x, c.y - 30.0 * m, 1.0 * m, ROAD_CREAM);
-    draw_triangle(vec2(c.x, c.y - 30.0 * m), vec2(c.x + 6.0 * m, c.y - 28.0 * m), vec2(c.x, c.y - 26.0 * m), ROSE);
+    home(c, 26.0 * m, 1.0, now);
     text_in(BODY, &format!("{wins}/{total}"), c.x, c.y + 29.0 * m, 10.0 * m, LBL);
 }
 

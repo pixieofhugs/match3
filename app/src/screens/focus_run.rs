@@ -67,6 +67,12 @@ impl Clock {
         Clock { now: r as u64, real0: r, scale: 1.0, skip: 0.0, last: r as u64, saved: None, bells: (None, None), phase: None, ran_out: false, front: Front(true), sub }
     }
 
+    /// Re-anchors the wall-time fields to the real clock (the ghost restores a snapshot's past, which would read as a long background gap).
+    pub fn rebase(&mut self) {
+        let r = miniquad::date::now();
+        (self.real0, self.now, self.last) = (r, r as u64, r as u64);
+    }
+
     /// Once a frame, and once at launch: reads the dev key and pays what the clock says. `circle` is FocusRun on
     /// screen: while the game is in front only it pays (#105). True when the session changed, so the save needs writing.
     pub fn tick(&mut self, save: &mut Save, desktop: bool, circle: bool) -> bool {
