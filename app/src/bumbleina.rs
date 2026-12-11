@@ -164,8 +164,8 @@ impl Rig {
             include_bytes!("../art/bumbleina/mouth-open.png"),
             include_bytes!("../art/bumbleina/mouth-surprised.png"),
         ];
-        let mut images = crate::plants::decode_all(&files).into_iter(); // in the order the fields below take them
-        let mut tex = |_: &[u8]| Texture2D::from_image(&images.next().unwrap());
+        let images = crate::plants::decode_all(&files);
+        let tex = |b: &[u8]| Texture2D::from_image(&images[files.iter().position(|f| *f == b).expect("in files")]);
         let eyes = |tex| Layer { tex, at: vec2(346.0, 158.0) };
         let mouth = |tex| Layer { tex, at: vec2(393.0, 215.0) };
         Rig {

@@ -35,23 +35,30 @@ pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) -> bool {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // the card's ribbon sits just under the board (the mockup's place), slid up only as far as it takes to stay on screen
-    let dy = board_bottom + 26.0 * m - k.p(0.0, 546.0).y;
-    let dy = dy.min(screen_height() - 10.0 * m - k.p(0.0, 830.0).y).max(-40.0 * m);
+    let room = |bottom: f32| screen_height() - 10.0 * m - k.p(0.0, bottom).y;
+    let want = |gap: f32| board_bottom + gap * m - k.p(0.0, 546.0).y;
+    // on a short window (9:16) the full card would ride up over the board's last row: use the compact card, with no goal line
+    let tight = room(830.0) < want(26.0);
+    // (card bottom, medallion y and scale, line y, button y and height) in mock px
+    let (bottom, my, z, ly, by, bh) = if tight { (738.0, 628.0, 0.62, 683.0, 697.0, 36.0) } else { (830.0, 650.0, 1.0, 734.0, 754.0, 56.0) };
+    let dy = want(if tight { 4.0 } else { 26.0 }).min(room(bottom)).max(-40.0 * m);
     let (r, p) = (|x, y, w, h| { let q = k.r(x, y, w, h); Rect::new(q.x, q.y + dy, q.w, q.h) }, |x, y| k.p(x, y) + vec2(0.0, dy));
     // opaque base: `sv` is 0.95 alpha and the satchel under it must not show through
-    rrect_fill(r(14.0, 566.0, 362.0, 264.0), 22.0 * m, |_| Color::new(0.118, 0.078, 0.282, 1.0));
-    sv(r(14.0, 566.0, 362.0, 264.0), 22.0 * m, m);
+    rrect_fill(r(14.0, 566.0, 362.0, bottom - 566.0), 22.0 * m, |_| Color::new(0.118, 0.078, 0.282, 1.0));
+    sv(r(14.0, 566.0, 362.0, bottom - 566.0), 22.0 * m, m);
     ribbon(r(125.0, 546.0, 140.0, 40.0), "New!", 18.0 * m, m);
     twinkle(jw, p(14.0, 566.0), 22.0 * m, now, 0.0);
-    twinkle(jw, p(376.0, 830.0), 20.0 * m, now, 1.1);
-    let c = p(82.0, 650.0);
-    medallion(c, 48.0 * m, m);
-    art(jw, it.id, c, 30.0 * m, now);
+    twinkle(jw, p(376.0, bottom), 20.0 * m, now, 1.1);
+    let c = p(82.0, my);
+    medallion(c, 48.0 * m * z, m);
+    art(jw, it.id, c, 30.0 * m * z, now);
     text_a(DECO, it.name, p(146.0, 0.0).x, p(0.0, 618.0).y, 21.0 * m, TITLE, 0.0);
     text_fit(BODY, it.rule, r(146.0, 626.0, 214.0, 44.0), 15.0 * m, m, SV);
-    text_fit(BODY, it.goal, r(146.0, 672.0, 214.0, 34.0), 12.5 * m, m, LBL);
-    text_in(SCRIPT, it.line, p(195.0, 0.0).x, p(0.0, 734.0).y, 16.0 * m, BLUSH);
-    let go = r(32.0, 754.0, 326.0, 56.0);
+    if !tight {
+        text_fit(BODY, it.goal, r(146.0, 672.0, 214.0, 34.0), 12.5 * m, m, LBL);
+    }
+    text_in(SCRIPT, it.line, p(195.0, 0.0).x, p(0.0, ly).y, 16.0 * m, BLUSH);
+    let go = r(32.0, by, 326.0, bh);
     pill_button(go, "Show me", true, m, now);
     tapped(go)
 }
