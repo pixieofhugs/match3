@@ -3,22 +3,25 @@
 use super::*;
 
 thread_local! {
-    static ART: [Texture2D; 8] = [
+    static ART: [Texture2D; 11] = [
         include_bytes!("../../art/feed/stand.png").as_slice(),
-        include_bytes!("../../art/feed/pot.png").as_slice(),
+        include_bytes!("../../art/feed/blanket.png").as_slice(),
         include_bytes!("../../art/feed/basket.png").as_slice(),
         include_bytes!("../../art/feed/cherry.png").as_slice(),
         include_bytes!("../../art/feed/pumpkin.png").as_slice(),
         include_bytes!("../../art/feed/strawberry.png").as_slice(),
         include_bytes!("../../art/feed/blueberry.png").as_slice(),
-        include_bytes!("../../art/feed/tea.png").as_slice(),
+        include_bytes!("../../art/feed/peach.png").as_slice(),
+        include_bytes!("../../art/feed/tomato.png").as_slice(),
+        include_bytes!("../../art/feed/teapot.png").as_slice(),
+        include_bytes!("../../art/feed/cups.png").as_slice(),
     ]
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
     static PICK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static GAVE: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
 }
-/// The demo pantry: (art index, name, count). Cherry is her wish.
-const FOOD: [(usize, &str, u32); 5] = [(3, "cherry", 1), (4, "pumpkin", 2), (5, "strawberry", 1), (6, "blueberry", 3), (7, "lavender tea", 1)];
+/// The demo pantry: (art index, name, count). Cherry is her wish. Six kinds: the stand's six spots.
+const FOOD: [(usize, &str, u32); 6] = [(3, "cherry", 1), (4, "pumpkin", 2), (5, "strawberry", 1), (6, "blueberry", 3), (7, "peach", 1), (8, "tomato", 2)];
 const WISH: usize = 0;
 const ENERGY: u32 = 6;
 const GOLD: Color = hex(0xffe39a);
@@ -56,11 +59,10 @@ fn her(k: &Mock, jw: &Jewels, bee: &bumbleina::Rig, glass: Rect, say: Rect, word
     cloud(k, say, &w, say.y + (say.h - 19.0 * k.m * w.len() as f32) / 2.0 + 8.0 * k.m, her_face().unwrap_or(glass.center()), now);
 }
 
-fn back(k: &Mock) -> Option<Event> {
+/// Close as the round gem locket (#431), not the moon X.
+fn back(k: &Mock, jw: &Jewels, now: f32) -> Option<Event> {
     let c = k.p(40.0, 45.0);
-    icon_btn(c, 24.0 * k.m, k.m);
-    glyph(Glyph::Close, c, 20.0 * k.m, SV);
-    tapped(round_hit(c, 26.0 * k.m)).then_some(Event::Back)
+    action(jw, c, 20.0 * k.m, 4, "", k.m, now, &|c| glyph(Glyph::Close, c, 17.0 * k.m, SV)).then_some(Event::Back)
 }
 
 /// The heart, its next star lighting once the meal's light lands (at 2.2 s).
@@ -128,7 +130,7 @@ fn food(jw: &Jewels, i: usize, foot: Vec2, w: f32, picked: bool, gone: bool, m: 
     if !gone {
         art(FOOD[i].0, base, w, WHITE);
     }
-    if i == WISH {
+    if i == WISH && !gone {
         let hc = base + vec2(w * 0.42, -w * 0.85);
         jw.glow(hc, 14.0 * m, fade(ROSE, 0.7));
         love(hc, 6.5 * m, hex(0xff8fbb));
@@ -151,17 +153,11 @@ fn give(jw: &Jewels, c: Vec2, r: f32, pick: usize, m: f32, now: f32) -> bool {
     })
 }
 
-pub fn draw(take: &str, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(_take: &str, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let pick = PICK.get();
-    let t = moment_t();
-    let ev = match take {
-        "a" => tea(&k, jw, bee, pick, t, m, now),
-        "b" => kitchen(&k, jw, bee, pick, t, m, now),
-        _ => picnic(&k, jw, bee, pick, t, m, now),
-    };
-    ev.or_else(|| back(&k))
+    picnic_tea(&k, jw, bee, PICK.get(), moment_t(), m, now);
+    back(&k, jw, now)
 }
 
 fn choose(hits: &[Rect]) {
@@ -173,168 +169,69 @@ fn choose(hits: &[Rect]) {
     }
 }
 
-// --- A: tea for two. Her treats set out on a three-tier tea stand (1, 2, 3 plates: six spots, the pantry's cap).
-fn tea(k: &Mock, jw: &Jewels, bee: &bumbleina::Rig, pick: usize, t: Option<f32>, m: f32, now: f32) -> Option<Event> {
-    jw.glow(k.p(195.0, 200.0), 150.0 * m, Color::new(0.79, 0.72, 1.0, 0.25));
-    let glass = k.r(124.0, 86.0, 142.0, 236.0);
-    her(k, jw, bee, glass, k.r(258.0, 96.0, 126.0, 66.0), &said(pick, t), now);
-    let star = heart(jw, k.p(195.0, 392.0), 1.0 * m, t, now);
-    text_in(SCRIPT, "4 more meals, then a gift", k.p(195.0, 450.0).x, k.p(0.0, 450.0).y, 15.0 * m, BLUSH);
-    // the stand
-    let (sw, top) = (230.0, 470.0);
-    jw.glow(k.p(195.0, 650.0), 170.0 * m, Color::new(1.0, 0.85, 0.6, 0.1));
-    let sh = ART.with(|a| sw * a[0].height() / a[0].width());
-    art(0, k.p(195.0, top + sh), sw * m, WHITE);
-    let tiers = [(0.33, vec![0.0]), (0.60, vec![-34.0, 34.0]), (0.93, vec![-70.0, 0.0, 70.0])];
-    let spots: Vec<Vec2> = tiers.iter().flat_map(|(fy, xs)| xs.iter().map(move |&dx| (dx, *fy))).map(|(dx, fy)| k.p(195.0 + dx, top + sh * fy - 3.0)).collect();
-    let mut hits = vec![];
-    for (i, &s) in spots.iter().enumerate().take(FOOD.len()) {
-        let gone = i == pick && t.is_some() && FOOD[i].2 == 1;
-        hits.push(food(jw, i, s, 46.0 * m, i == pick && t.is_none(), gone, m, now));
-    }
-    choose(&hits);
-    let face = her_face().unwrap_or(glass.center());
-    fly(jw, pick, spots[pick], face, 46.0 * m, t, m);
-    light(jw, face, star, t, m);
-    let gc = k.p(330.0, 720.0);
-    if t.is_none() && give(jw, gc, 32.0 * m, pick, m, now) {
-        GAVE.set(Some(get_time()));
-    }
-    None
+fn size(i: usize, w: f32) -> f32 {
+    ART.with(|a| w * a[i].height() / a[i].width())
 }
 
-// --- B: the moon kitchen. Her heart of stars lives inside a glass moon pot; the food you pick floats over it, a tap
-// on the pot drops it in, the pot brews, a star lights inside, and its warm steam curls up to her.
-fn kitchen(k: &Mock, jw: &Jewels, bee: &bumbleina::Rig, pick: usize, t: Option<f32>, m: f32, now: f32) -> Option<Event> {
-    jw.glow(k.p(110.0, 200.0), 130.0 * m, Color::new(0.79, 0.72, 1.0, 0.25));
-    let glass = k.r(40.0, 92.0, 128.0, 214.0);
-    her(k, jw, bee, glass, k.r(190.0, 104.0, 180.0, 62.0), &said(pick, t), now);
-    // the pot
-    let pc = k.p(208.0, 520.0);
-    let brew = t.map_or(0.0, |t| (1.0 - ((t - 1.1).abs() / 0.7)).clamp(0.0, 1.0));
-    jw.glow(pc, (150.0 + 30.0 * brew + 8.0 * (now * 1.3).sin()) * m, Color::new(0.85, 0.72, 1.0, 0.25 + 0.3 * brew));
-    let pw = 270.0 * m;
-    let ph = art(1, pc + vec2(0.0, 140.0 * m), pw, WHITE);
-    let orb = pc + vec2(0.0, 140.0 * m - ph * 0.56);
-    // the brew inside: deep night, lit from below, so her heart of stars shines in it
-    draw_circle(orb.x, orb.y, 76.0 * m, fade(hex(0x241656), 0.88));
-    jw.glow(orb + vec2(0.0, 20.0 * m), 90.0 * m, Color::new(0.75, 0.55, 1.0, 0.25 + 0.4 * brew));
-    draw_circle_lines(orb.x, orb.y, 76.0 * m, 1.5 * m, fade(SILVER_PALE, 0.5));
-    let star = heart(jw, orb + vec2(0.0, -4.0 * m), 0.85 * m, t, now);
-    for j in 0..5 {
-        // bubbles rising inside the orb, quicker while it brews
-        let u = ((now * (0.35 + 0.8 * brew) + jewel::hash(8800, j)) % 1.0) as f32;
-        let b = orb + vec2((jewel::hash(8801, j) - 0.5) * 90.0 * m, (50.0 - 110.0 * u) * m);
-        draw_circle_lines(b.x, b.y, (2.0 + 2.0 * jewel::hash(8802, j)) * m, 1.0 * m, fade(WHITE, 0.4 * (1.0 - u)));
-    }
-    text_in(SCRIPT, "4 more meals, then a gift", pc.x, k.p(0.0, 690.0).y, 15.0 * m, BLUSH);
-    // the shelf of what you grew
-    let shelf = 788.0;
-    jewel::silver_line(k.p(22.0, shelf), k.p(368.0, shelf), 3.0 * m);
-    draw_rectangle(k.p(22.0, shelf).x, k.p(0.0, shelf + 2.0).y, 346.0 * m, 8.0 * m, hex(0x2a1d5e));
-    let mut hits = vec![];
-    for i in 0..FOOD.len() {
-        let s = k.p(52.0 + i as f32 * 71.0, shelf - 1.0);
-        let chosen = i == pick && t.is_none();
-        let gone = (chosen && FOOD[i].2 == 1) || (i == pick && t.is_some() && FOOD[i].2 == 1);
-        let r = food(jw, i, s, 44.0 * m, false, gone, m, now);
-        if chosen {
-            draw_circle_lines(s.x, s.y - 22.0 * m, 26.0 * m, 1.0 * m, fade(GOLD, 0.5));
-        }
-        hits.push(r);
-    }
-    choose(&hits);
-    // the picked food hovers over the pot's mouth, ready to drop in
-    let over = orb + vec2(0.0, -ph * 0.6 - 40.0 * m + (now * 2.0).sin() * 4.0 * m);
-    if t.is_none() {
-        jw.glow(over - vec2(0.0, 20.0 * m), 40.0 * m, fade(GOLD, 0.4));
-        art(FOOD[pick].0, over, 50.0 * m, WHITE);
-        dotted(&[over + vec2(0.0, 6.0 * m), orb - vec2(0.0, ph * 0.3)], 4.0 * m, 0.8 * m, fade(GOLD, 0.5));
-        if tapped(Rect::new(pc.x - pw / 2.0, over.y - 60.0 * m, pw, ph + 60.0 * m)) {
-            GAVE.set(Some(get_time()));
-        }
-    } else if let Some(t) = t {
-        if t < 0.7 {
-            let u = t / 0.7;
-            art(FOOD[pick].0, over.lerp(orb, u * u), 50.0 * m * (1.0 - 0.5 * u), WHITE);
-        } else if t < 1.0 {
-            for j in 0..8 {
-                let q = orb + Vec2::from_angle(j as f32 * TAU / 8.0) * (20.0 + 90.0 * (t - 0.7)) * m;
-                jewel::sparkle(q, 6.0 * m, 0.0, fade(WHITE, 1.0 - (t - 0.7) / 0.3));
-            }
-        }
-        // the steam: a soft ribbon of sparkles curling up from the pot to her
-        if t > 1.6 {
-            let face = her_face().unwrap_or(glass.center());
-            let u = ((t - 1.6) / 1.2).clamp(0.0, 1.0);
-            for j in 0..14 {
-                let v = (u - j as f32 * 0.05).clamp(0.0, 1.0);
-                let a = orb - vec2(0.0, ph * 0.45);
-                let q = a.lerp(face, v) + vec2((v * 9.0 + now).sin() * 14.0 * m, 0.0);
-                draw_circle(q.x, q.y, (5.0 - j as f32 * 0.25) * m, fade(hex(0xf6e8ff), 0.35 * (1.0 - v * 0.5)));
-            }
-        }
-    }
-    let _ = star;
-    None
-}
-
-// --- C: a midnight picnic. A gingham blanket on the hill, the basket open, her mirror propped up at the edge, and
-// her heart of stars is a constellation in the sky over you both.
-fn picnic(k: &Mock, jw: &Jewels, bee: &bumbleina::Rig, pick: usize, t: Option<f32>, m: f32, now: f32) -> Option<Event> {
-    // the sky constellation
-    let star = heart(jw, k.p(108.0, 190.0), 1.25 * m, t, now);
-    text_in(SCRIPT, "4 more meals, then a gift", k.p(108.0, 262.0).x, k.p(0.0, 262.0).y, 15.0 * m, BLUSH);
-    // the hill
-    let hill = |x: f32| 478.0 - 26.0 * ((x - 195.0) / 260.0).powi(2) * -1.0 - 10.0 * (x * 0.012).sin();
+/// Tea for two at a midnight picnic: her heart of stars is a constellation over the hill, her mirror stands in the
+/// grass at the blanket's edge, and what you grew is set out on the tea stand between the basket and the teapot.
+fn picnic_tea(k: &Mock, jw: &Jewels, bee: &bumbleina::Rig, pick: usize, t: Option<f32>, m: f32, now: f32) {
+    let star = heart(jw, k.p(112.0, 214.0), 1.45 * m, t, now);
+    text_in(SCRIPT, "4 more meals, then a gift", k.p(112.0, 300.0).x, k.p(0.0, 300.0).y, 15.0 * m, BLUSH);
+    // the hill, a soft rise with a moonlit rim
+    let hill = |x: f32| 440.0 + 22.0 * ((x - 195.0) / 220.0).powi(2) - 8.0 * (x * 0.013).sin();
     let pts: Vec<Vec2> = (0..=40).map(|j| k.p(j as f32 * 390.0 / 40.0, hill(j as f32 * 390.0 / 40.0))).collect();
+    let bot = k.p(0.0, 900.0).y;
     for w in pts.windows(2) {
-        let bot = k.p(0.0, 900.0).y;
-        draw_triangle(w[0], w[1], vec2(w[1].x, bot), hex(0x1d3a3a));
-        draw_triangle(w[0], vec2(w[1].x, bot), vec2(w[0].x, bot), hex(0x1d3a3a));
+        draw_triangle(w[0], w[1], vec2(w[1].x, bot), hex(0x1b2f45));
+        draw_triangle(w[0], vec2(w[1].x, bot), vec2(w[0].x, bot), hex(0x1b2f45));
+        draw_line(w[0].x, w[0].y, w[1].x, w[1].y, 2.0 * m, fade(hex(0xb9b0e0), 0.35));
     }
-    for w in pts.windows(2) {
-        draw_line(w[0].x, w[0].y, w[1].x, w[1].y, 2.0 * m, fade(hex(0x7fe0a8), 0.35));
+    for j in 0..14 {
+        // a few grass tufts and flower dots in the dark
+        let x = 14.0 + 27.0 * j as f32 + 9.0 * jewel::hash(9300, j);
+        let p = k.p(x, hill(x) + 10.0 + 30.0 * jewel::hash(9301, j));
+        draw_circle(p.x, p.y, 1.4 * m, fade(if j % 3 == 0 { hex(0xffd0e3) } else { hex(0x9fe3c0) }, 0.35));
     }
-    // her mirror stands in the grass at the blanket's edge
-    let glass = k.r(236.0, 254.0, 118.0, 196.0);
+    // her mirror stands in the grass at the edge
+    let glass = k.r(242.0, 240.0, 112.0, 188.0);
     jw.glow(glass.center(), 140.0 * m, Color::new(0.79, 0.72, 1.0, 0.22));
-    her(k, jw, bee, glass, k.r(196.0, 76.0, 186.0, 64.0), &said(pick, t), now);
-    // the blanket: a gingham trapezoid in perspective
-    let (y0, y1) = (k.p(0.0, 540.0).y, k.p(0.0, 770.0).y);
-    let (a0, a1, b0, b1) = (k.p(80.0, 0.0).x, k.p(330.0, 0.0).x, k.p(14.0, 0.0).x, k.p(376.0, 0.0).x);
-    let at = |u: f32, v: f32| vec2((a0 + (b0 - a0) * v) + ((a1 + (b1 - a1) * v) - (a0 + (b0 - a0) * v)) * u, y0 + (y1 - y0) * v);
-    draw_triangle(at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0), hex(0xfbeef5));
-    draw_triangle(at(0.0, 0.0), at(1.0, 1.0), at(0.0, 1.0), hex(0xfbeef5));
-    for j in 0..8 {
-        let (u0, u1) = (j as f32 / 8.0, (j as f32 + 0.5) / 8.0);
-        let col = fade(hex(0xf08fbd), 0.4);
-        draw_triangle(at(u0, 0.0), at(u1, 0.0), at(u1, 1.0), col);
-        draw_triangle(at(u0, 0.0), at(u1, 1.0), at(u0, 1.0), col);
-        let (v0, v1) = (j as f32 / 8.0, (j as f32 + 0.5) / 8.0);
-        draw_triangle(at(0.0, v0), at(1.0, v0), at(1.0, v1), col);
-        draw_triangle(at(0.0, v0), at(1.0, v1), at(0.0, v1), col);
+    her(k, jw, bee, glass, k.r(200.0, 74.0, 182.0, 64.0), &said(pick, t), now);
+    // the lantern-warm pool the picnic sits in
+    jw.glow(k.p(190.0, 600.0), 210.0 * m, Color::new(1.0, 0.85, 0.55, 0.13));
+    // the blanket (dimmed a touch to the night), the basket at the back, the teapot and cups at the front
+    let bw = 404.0 * m;
+    ART.with(|a| draw_texture_ex(&a[1], k.p(195.0, 0.0).x - bw / 2.0, k.p(0.0, 474.0).y, Color::new(0.86, 0.82, 0.96, 1.0), DrawTextureParams { dest_size: Some(vec2(bw, size(1, bw))), ..Default::default() }));
+    art(2, k.p(62.0, 544.0), 74.0 * m, WHITE);
+    art(9, k.p(322.0, 594.0), 92.0 * m, WHITE);
+    art(10, k.p(318.0, 666.0), 104.0 * m, WHITE);
+    // a curl of steam from the pot
+    for j in 0..6 {
+        let u = ((now * 0.4 + j as f32 / 6.0) % 1.0) as f32;
+        let q = k.p(300.0, 554.0) + vec2((u * 7.0 + now).sin() * 5.0 * m, -u * 40.0 * m);
+        draw_circle(q.x, q.y, (3.0 + 2.0 * u) * m, fade(WHITE, 0.18 * (1.0 - u)));
     }
-    // dim it to the night
-    draw_triangle(at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0), Color::new(0.16, 0.1, 0.38, 0.3));
-    draw_triangle(at(0.0, 0.0), at(1.0, 1.0), at(0.0, 1.0), Color::new(0.16, 0.1, 0.38, 0.3));
-    // a lantern's warm pool on it
-    jw.glow(k.p(195.0, 650.0), 190.0 * m, Color::new(1.0, 0.85, 0.55, 0.16));
-    art(2, k.p(88.0, 600.0), 104.0 * m, WHITE);
-    let spots = [k.p(196.0, 612.0), k.p(276.0, 616.0), k.p(130.0, 700.0), k.p(220.0, 712.0), k.p(312.0, 704.0)];
+    // the stand: one, two and three plates, six spots
+    let sw = 196.0 * m;
+    let sh = size(0, sw);
+    let foot = k.p(176.0, 682.0);
+    let top = foot.y - sh;
+    jw.glow(vec2(foot.x, top + sh * 0.5), 130.0 * m, Color::new(1.0, 0.9, 0.7, 0.12));
+    art(0, foot, sw, WHITE);
+    let rows: [(f32, &[f32]); 3] = [(0.305, &[0.0]), (0.565, &[-0.17, 0.17]), (0.875, &[-0.33, 0.0, 0.33])];
+    let spots: Vec<Vec2> = rows.iter().flat_map(|&(fy, xs)| xs.iter().map(move |&fx| vec2(foot.x + sw * fx, top + sh * fy))).collect();
     let mut hits = vec![];
     for (i, &s) in spots.iter().enumerate() {
         let gone = i == pick && t.is_some() && FOOD[i].2 == 1;
-        hits.push(food(jw, i, s, 50.0 * m, i == pick && t.is_none(), gone, m, now));
+        hits.push(food(jw, i, s, 40.0 * m, i == pick && t.is_none(), gone, m, now));
     }
     choose(&hits);
     let face = her_face().unwrap_or(glass.center());
-    fly(jw, pick, spots[pick], face, 50.0 * m, t, m);
+    fly(jw, pick, spots[pick], face, 40.0 * m, t, m);
     light(jw, face, star, t, m);
-    if t.is_none() && give(jw, k.p(195.0, 790.0), 26.0 * m, pick, m, now) {
+    if t.is_none() && give(jw, k.p(195.0, 770.0), 30.0 * m, pick, m, now) {
         GAVE.set(Some(get_time()));
     }
-    None
 }
 
 /// A round action locket: a gem-lit silver locket of radius `r` with its sigil and a ring of tiny stars turning

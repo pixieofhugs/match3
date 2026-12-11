@@ -1,10 +1,24 @@
-# Feed take props and faceless harvest
+# Feed: tea for two at a midnight picnic
 
-All generated with Animagine XL 4.0 on the desktop ComfyUI (`tools/art/comfy_gen.py`), sheets in `design/shots/feed-takes/art-sheets.jpg`.
+All generated with Animagine XL 4.0 on the desktop ComfyUI (`tools/art/comfy_gen.py`). The sheets are in `design/shots/feed-takes/`.
 
-- **stand / pot:** img2img from `tools/art/feed_guides.py` guides (denoise 0.72 / 0.75, seed 201), picks `fa-stand-s201_00001_`, `fa-pot-s201_00001_`. The pot's white rim merged into the background when cut, so it reads as a glass moon orb with its moon lid floating over it.
-- **Foods, basket and tea:** txt2img from a blank white init (denoise 1.0).
-  - Lesson: "kawaii, chibi" in the prompt adds faces and animals. Drop those words, and add "animal, cat, bear, mascot" to the negative prompt.
-  - Lesson: "game item icon" adds card frames, so leave it out.
-  - Picks: cherry `fc-cherry_00004_`, pumpkin `fb-pumpkin-s301_00004_`, strawberry `fc-strawberry_00001_`, blueberry `fc-blueberry_00002_`, lavender tea `fb-tea-s301_00004_`, basket `fc-basket_00002_`. Bok choy never came out right.
-- **Cut-out:** white flood fill from the corners (fuzz 10–14%), then trim. `mirror-frame.png` is copied from design-board (#417).
+## Why it's split this way
+Round 1 (takes A–C) mixed props generated one at a time, and Molly called the result mismatched. Two causes:
+- Each prompt had its own style.
+- Each prop was scaled down by a different amount. Outline weight on screen depends on how far a picture is shrunk: the stand shrank by about 0.5, the foods by about 0.1.
+
+The fix:
+- Every part uses one style suffix: "thick dark outline, soft cel shading, white highlights, pastel colours, storybook sticker style, cozy".
+- Every part is generated near the same source-to-screen scale (about 0.26 game px per source px).
+  - The **foods** share one 3x3 sheet (`picnic_guides.py`, guide-foods, denoise 0.72, seed 501, pick `_00002_`).
+  - The **stand** has its own canvas, big (`picnic_guides2.py`, d0.74, seed 521, pick `_00001_`).
+  - The **teapot, cups and basket** share a sheet (d0.76, pick `_00004_`).
+  - The **blanket** is generated from a plain shape (d0.8, pick `_00002_`). A gingham grid in the guide made every output a flat diagram.
+- Prompt lessons:
+  - No "kawaii/chibi" for food, or faces appear.
+  - "face, eyes, … animal, mascot" goes in the negative prompt.
+
+## Cutting out
+- **Porcelain** (stand, teapot, cups): white flood fill from the outside only, or the white porcelain goes transparent.
+- **Foods and basket:** large near-white areas are removed (connected components; area threshold 120 for foods, 900 for the basket), which clears gaps enclosed by stems and handles but keeps small white highlights. The blueberry's middle gap was greyish and needed a flood fill at full resolution.
+- **Dropped:** the lavender sprig (it read as dango) and bok choy (never generated right).
