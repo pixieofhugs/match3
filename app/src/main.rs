@@ -571,7 +571,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
         if matches!(phase, Phase::Fall(s) if s.reshuffled) && pl.t == 0.0 {
             let (width, mid) = (b.cs * b.w as f32, b.o + vec2(b.cs * b.w as f32, b.cs * pl.game.h as f32) / 2.0);
             pl.fx.push((effects::Fx::Twirl { board: Rect::new(b.o.x, b.o.y, width, b.cs * pl.game.h as f32) }, 0, get_time() as f32));
-            screens::speak("reshuffle!", mid);
+            screens::toast("reshuffle!", mid);
             sfx::play("reshuffle");
         }
         pl.t += dt;
@@ -1392,8 +1392,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                     cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bud), "bud");
                     moon(k.p(x + 30.0, 404.0), 8.0 * m); // asleep: it grows on, and blooms after a focus
                     if pressed() && k.r(x - 36.0, 400.0, 72.0, 118.0).contains(pointer()) {
-                        sfx::play("plant-not-ready");
-                        screens::why_not_go("it'll bloom after your next focus ✨", Some(("Start a focus", Event::OpenFocus)));
+                        screens::why_not_go("it'll bloom after your next focus ✨", Some(("Start a focus", Event::OpenFocus)), "plant-not-ready");
                     }
                 }
                 Some(b) => {
@@ -2028,7 +2027,7 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, err:
             draw_tile(jw, l, i, b.center(i), b.cs * 0.5, get_time() as f32);
         }
     }
-    let r = rate.get_or_insert_with(|| win_rate(l, 100));
+    let r = rate.get_or_insert_with(|| win_rate(l, 30));
     screens::heading(&format!("editing {:04}.txt", *idx + 1), vec2(screen_width() / 2.0, 32.0 * u), 22.0 * u, 0.5);
     text_c(&format!("bot wins {:.0}%", *r * 100.0), screen_width() / 2.0, 54.0 * u, 16.0 * u, LBL);
     if let Some(e) = err.as_deref() {
@@ -2485,12 +2484,16 @@ async fn main() {
             font(include_bytes!("../fonts/Pacifico.ttf")),
         ]
     });
-    // placeholder tracks (ACE-Step): [0] the hub and menus, [1] the board and its popups
+    // ACE-Step tracks: [0] home (Title B), [1] board, [2] focus timer, [3] and [4] the other home tracks
     let music = [
         audio::load_sound_from_bytes(include_bytes!("../audio/music-home.ogg")).await.expect("bundled music"),
         audio::load_sound_from_bytes(include_bytes!("../audio/music-board.ogg")).await.expect("bundled music"),
+        audio::load_sound_from_bytes(include_bytes!("../audio/music-focus.ogg")).await.expect("bundled music"),
+        audio::load_sound_from_bytes(include_bytes!("../audio/music-home-2.ogg")).await.expect("bundled music"),
+        audio::load_sound_from_bytes(include_bytes!("../audio/music-home-3.ogg")).await.expect("bundled music"),
     ];
     let mut playing = None;
+    let mut home_turn = 0;
     sfx::load().await;
     let over_board = |s: Screen| matches!(s, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
     // screen transitions (#90)
@@ -2582,8 +2585,8 @@ async fn main() {
             pose(shown);
         }
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
-        pot_pick.2 &= matches!(mode, Screen::PotSheet);
-        feed_pick.2 &= matches!(mode, Screen::Feed);
+        pot_pick.2 = screens::pot_sheet::mid_edit(&pot_pick, matches!(mode, Screen::PotSheet));
+        feed_pick.2 = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
         match mode {
             Screen::Rig => {
                 // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves
@@ -2642,7 +2645,7 @@ async fn main() {
                 if hinted {
                     store.write(&save);
                 }
-                screens::poke::main(&me, Mock::new().r(120.0, 150.0, 150.0, 265.0)); // tap Bumbleina (#234)
+                screens::poke::at(&me, Mock::new().r(120.0, 150.0, 150.0, 265.0)); // tap Bumbleina (#234)
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -2653,7 +2656,8 @@ async fn main() {
             }
             Screen::FocusSetup => {
                 let granted = access.check(get_time(), platform::has_usage_access);
-                evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee))
+                evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee));
+                screens::poke::at(&me, Mock::new().r(124.0, 100.0, 114.0, 200.0)); // tap Bumbleina (#278)
             }
             Screen::Apps { .. } => {
                 let (ev, changed) = screens::apps::draw(&mut save.apps, &recent, &labels, &jw);
@@ -2666,7 +2670,10 @@ async fn main() {
                 let bell_on = bell.check(get_time(), platform::notifications_allowed);
                 evs.extend(screens::focus_run::draw(&mut save, clock.now, bell_on, &jw, &bee))
             }
-            Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
+            Screen::FocusDone => {
+                evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee));
+                screens::poke::at(&me, Mock::new().r(150.0, 480.0, 90.0, 202.0)); // below the cloud, above the buttons; her head moves with the bonus lines
+            }
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
@@ -2678,10 +2685,14 @@ async fn main() {
             Screen::Reunion => evs.extend(screens::reunion::draw(&me, &mut save, &store, &jw, &bee)),
             Screen::Create { editing } => {
                 evs.extend(screens::create::draw(&mut me, editing, &mut save, &store, &jw, &bee));
+                screens::poke::at(&me, Mock::new().r(155.0, 88.0, 80.0, 166.0));
                 bee.outfit = me.outfit as usize;
             }
             Screen::StarterGift => evs.extend(screens::starter_gift::draw(&jw)),
-            Screen::BreakOver => evs.extend(screens::break_over::draw(&mut save, clock.now, &mut one_more, &jw, &bee)),
+            Screen::BreakOver => {
+                evs.extend(screens::break_over::draw(&mut save, clock.now, &mut one_more, &jw, &bee));
+                screens::poke::at(&me, Mock::new().r(135.0, 126.0, 120.0, 270.0));
+            }
             _ => {
                 // the board, under whichever popup is open; it only moves while it's the Play screen
                 let live = mode == Screen::Play;
@@ -2774,6 +2785,10 @@ async fn main() {
                     Screen::BankEmpty => draw_bank_empty(u, &jw, &bee),
                     _ => None,
                 });
+                if mode == Screen::BankEmpty && !nudge {
+                    let (m, cx) = (540.0 / 390.0 * u, screen_width() / 2.0); // her spot in draw_bank_empty
+                    screens::poke::at(&me, Rect::new(cx - 60.0 * m, screen_height() * 0.44 - 251.0 * m, 120.0 * m, 205.0 * m));
+                }
             }
         }
         if save.sounds != switches {
@@ -2791,7 +2806,7 @@ async fn main() {
             let sound = event_sound(&ev);
             let (to, effects) = screen::route(mode, ev, desktop, locked);
             if screen::moves(mode, to, card, &effects) {
-                if matches!(sound, Some("ui-back" | "popup-open" | "popup-close")) {
+                if !press_sounds(true, sound).contains(&"ui-tap") {
                     TICK.set(false); // one click, never a double
                 }
                 sound.into_iter().for_each(sfx::play);
@@ -2871,10 +2886,10 @@ async fn main() {
             mode = to;
         }
         let board = over_board(mode);
-        let want = (save.sounds[0] && !test_run).then_some(board as usize);
+        let want = (save.sounds[0] && !test_run).then(|| music_slot(mode == Screen::FocusRun, board, playing, &mut home_turn));
         if want != playing {
             playing.inspect(|&p| audio::stop_sound(&music[p]));
-            want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: 0.6 }));
+            want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: if w == FOCUS_SLOT { 0.45 } else { 0.6 } }));
             playing = want;
         }
         if TICK.replace(false) {
@@ -2917,6 +2932,13 @@ fn fire_names(fired: &[(usize, Power)]) -> Vec<&'static str> {
         (true, [0]) => vec!["combo-clearer-clearer"],
         _ => kinds.iter().map(|&k| ["clearer-fires", "bomb-fires", "star-fires"][k]).collect(),
     }
+}
+
+/// The sounds one press makes: the button's tick (if it ticked) and the route's own clip.
+/// Back, open and close are click-plus-whoosh already, so they drop the tick; level start keeps it.
+fn press_sounds(ticked: bool, routed: Option<&str>) -> Vec<&str> {
+    let drops = matches!(routed, Some("ui-back" | "popup-open" | "popup-close"));
+    ticked.then_some("ui-tap").filter(|_| !drops).into_iter().chain(routed).collect()
 }
 
 /// Sounds for taps and board moments that lead somewhere; plain buttons already tick in `tapped`.
@@ -3055,9 +3077,48 @@ fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run:
     }
 }
 
+const FOCUS_SLOT: usize = 2;
+const HOME_SLOTS: [usize; 3] = [0, 3, 4];
+
+/// Which music slot to play: focus timer, board, or the next home track. A home track already
+/// playing is kept; a fresh start takes the next one in turn.
+fn music_slot(focus: bool, board: bool, playing: Option<usize>, home_turn: &mut usize) -> usize {
+    if focus {
+        FOCUS_SLOT
+    } else if board {
+        1
+    } else if let Some(p) = playing.filter(|p| HOME_SLOTS.contains(p)) {
+        p
+    } else {
+        *home_turn += 1;
+        HOME_SLOTS[(*home_turn - 1) % HOME_SLOTS.len()]
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn music_slot_rotates_home_and_keeps_others_single() {
+        let mut turn = 0;
+        assert_eq!(super::music_slot(false, false, None, &mut turn), 0);
+        assert_eq!(super::music_slot(false, false, Some(0), &mut turn), 0, "keeps what plays");
+        assert_eq!(super::music_slot(false, true, Some(0), &mut turn), 1);
+        assert_eq!(super::music_slot(false, false, Some(1), &mut turn), 3);
+        assert_eq!(super::music_slot(true, false, Some(3), &mut turn), 2);
+        assert_eq!(super::music_slot(false, false, Some(2), &mut turn), 4);
+        assert_eq!(super::music_slot(false, false, None, &mut turn), 0, "wraps to Title B");
+    }
     use super::*;
+
+    #[test]
+    fn a_press_makes_one_click() {
+        assert_eq!(press_sounds(true, None), ["ui-tap"]);
+        assert_eq!(press_sounds(false, None), [] as [&str; 0]);
+        for s in ["ui-back", "popup-open", "popup-close"] {
+            assert_eq!(press_sounds(true, Some(s)), [s]);
+        }
+        assert_eq!(press_sounds(true, Some("level-start")), ["ui-tap", "level-start"]);
+    }
 
     #[test]
     fn charms_go_off_once_and_only_on_a_fresh_board() {

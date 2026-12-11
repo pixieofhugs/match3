@@ -18,10 +18,10 @@
 
 ## Difficulty knobs
 In rough order of strength:
-- **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54). Exception: jar levels mostly use 4 colours (at 5 the one-move bot stays under about 20%); medium jar levels 50, 51, 59, 63, 71, 80, 87, 92, 96, 99 do. Level 52 (jars, medium) stays at 5. See the #66 assumptions.
-- **moves:** 20–35 (jar, ribbon and blocker levels may run outside it: 39 and 48 sit at 13, 65 at 9, 74 at 11, 77 at 14, 66 at 16, 80 at 18; 54, 60, 82 and 88 at 37, 84 at 39, 56, 62, 87 and 95 at 40, 93 at 42, 71 at 48, 86 at 49); star-seed levels up to 46 (33, 47, 83, 90, 99). The win-rate bot plays one greedy move at a time and can't set up a seed's drop or build a blast on purpose, so it needs spare moves on seed and stone levels to reach the § Schedule targets. Per #65's assumption, revisit with play data (#202).
-  - **Check against a human** (too short for the bot curve; bramble and tower mediums are very easy for the bot): 39, 48 and 80 (13–18 moves only work because the greedy bot never runs short of colour-goal gems), 65 (medium, 9), 74 (medium, 11), 77 (HARD, 14).
-  - **Below target after #265:** see § Win rates. 62 (77%) and 86 (62%) now sit fine; the old 12% and 53% notes came from the bot peeking at refills.
+- **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54). Exception: jar levels mostly use 4 colours (at 5 the one-move bot did badly on them); medium jar levels 50, 51, 59, 63, 71, 80, 87, 92, 96, 99 do. Level 52 (jars, medium) stays at 5. See the #66 assumptions. #266 fixed the jar mediums with extra moves alone.
+- **moves:** 20–35 (jar, ribbon and blocker levels may run outside it: 39 and 48 sit at 13, 65 at 9, 74 at 13, 77 at 14, 66 at 16; 54, 60, 82, 88 and 92 at 37, 84 at 39, 56, 62 and 95 at 40, 93 at 42, 87 at 46, 71 at 52, 86 at 49; jar mediums 50, 51, 52, 59, 63, 80, 96 at 28–38); star-seed levels up to 46 (33, 47, 83, 90, 99). The win-rate bot plays one greedy move at a time and can't set up a seed's drop or build a blast on purpose, so it needs spare moves on seed and stone levels to reach the § Schedule targets. Per #65's assumption, revisit with play data (#202).
+  - **Check against a human** (too short for the bot curve; bramble and tower mediums are very easy for the bot): 39 and 48 (13 moves only work because the greedy bot never runs short of colour-goal gems), 65 (medium, 9), 74 (medium, 11), 77 (HARD, 14).
+  - **Stale notes:** 62 (77%) and 86 (68%) sit fine; the old 12% and 53% numbers were stale since the #210 retune, not caused by the bot peeking.
   - Stone levels are capped at 40 moves because the bot can't plan blasts; real players should do better.
 - **goal size**
 - **blocker count and layers**
@@ -90,17 +90,40 @@ The satchel is already in the UI spec (`LevelStart`: 3 pre-level slots; `Board`:
 Every **New** level above opens with a one-card intro: the element's art, one line of copy and a pointing hand on the first useful move. Mockups: `design/ui/screens/ElementIntro.png` (element intro) and `design/ui/screens/ItemUnlock.png` (item unlock); routing in `design/ui/README.md`.
 
 ## Win rates
-Rerun 2026-12-10 after #265: the bot no longer sees the refills that will really fall in (`Game::peek`, 3 peeks per move), 200 seeds per level. Before = the peeking bot. Tier comes from each level file's header.
+Fair (non-peeking) bot, `winrate`, 200 seeds per level, after the #266 retune. Before = the same bot on the old levels. Tier comes from each level file's header (1–2 count as easy, 100 as hard).
 
 | tier | levels | before | after |
 |---|---|---|---|
-| easy | 42 | 98.9% | 97.9% |
-| medium (incl. 2 medium-hard) | 45 | 82.0% | 70.6% |
-| HARD | 13 | 72.2% | 62.2% |
+| easy | 42 | 98.1% | 98.1% |
+| medium (incl. 2 medium-hard) | 45 | 71.3% | 78.5% |
+| HARD | 13 | 61.8% | 61.8% |
 
-The gap between medium and HARD is now 8 points, thin but still ordered. Per-level numbers: rerun `winrate`.
+Easy > medium > hard on average, and every hard level is followed by relief or an easy intro. No easy level is under 85% (lowest: 85 at 90%, 53 at 89%, 56 at 89.5%, 49 at 94%).
 
-**Break the schedule (easy ≫ medium > hard); retune in #266, not here:** mediums 80 (87% → 13%), 92 (80% → 16%), 96 (80% → 30%) and 99 (70% → 32%) are now harder than every HARD level except 77. Mediums that fell a lot but still sit above that line: 50 (79% → 43%), 52 (78% → 50%), 74 (80% → 55%), 51 (78% → 55%), 59 (77% → 58%). HARD 77 (78% → 36%) is the hardest level on the bot's curve. Jar levels fell most, as the issue predicted.
+Levels changed (moves; win rate before → after):
+
+| level | tier | moves | win rate |
+|---|---|---|---|
+| 49 | easy | unchanged | 94% |
+| 50 | medium | 27 → 33 | 43% → 73% |
+| 51 | medium | 26 → 30 | 55% → 71% |
+| 52 | medium | 34 → 38 | 50% → 74% |
+| 53 | easy | 30 → 32 | 87% → 89% |
+| 59 | medium | 32 → 38 | 58% → 76.5% |
+| 63 | medium | 25 → 28 | 57.5% → 76.5% |
+| 71 | medium | 48 → 52 | 66.5% → 73.5% |
+| 74 | medium | 11 → 13 | 54.5% → 77.5% |
+| 80 | medium | 18 → 28 | 13% → 75% |
+| 85 | easy | 30 → 32 | 86% → 90% |
+| 87 | medium | 40 → 46 | 68.5% → 82% (was below the next hard, 88 at 69%) |
+| 92 | medium | 24 → 37 | 15.5% → 76% (next hard 93: 68%) |
+| 96 | medium | 24 → 32 | 30.5% → 83.5% (next hard 97: 60%) |
+| 99 | medium-hard | 46 → 62 | 32.5% → 66.5% |
+
+All fixed with moves alone; no level needed 4 colours beyond what it already had.
+
+**Still low, by design or out of scope for #266:** HARD 77 sits at 35.5% (14 moves, flagged "check against a human"); HARD 45 at 53.5% and 36 at 57.5% are the next hardest. Bramble levels 86 and 100 may shift a point or two when `grow_bramble` reshuffles instead of redealing (#283).
+Per-level numbers: rerun `winrate`.
 
 ## Retuning
 - `cargo run --release --example winrate -- levels/*.txt` gives the greedy bot's win rate per level.
