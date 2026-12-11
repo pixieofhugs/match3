@@ -6,13 +6,15 @@
 
 **Bumbleina is a star child from the Cloud Kingdom.** At home they were royalty: everyone fed them every day and took care of their every need.
 
-**Now they're far from home** and have to learn to do all of that on their own: eating, dressing, keeping a little home. That's the heart of the caring side of the game. The player isn't a servant; the player helps them learn to look after themself.
+**Robo-wizards invaded the Cloud Kingdom**, and Bumbleina fled. They **fell to Earth**, where they now live in a **cozy cabin** under a big night sky that reminds them of home. Now they have to learn to do all of that on their own: eating, dressing, keeping a little home. That's the heart of the caring side of the game. The player isn't a servant; the player helps them learn to look after themself.
 
 **Focus is how their magic grows.** Bumbleina powers up their celestial magic through meditation and focus, which is the real-world focus timer. Every focused minute is a little more star magic.
 
 **The match-3 is spellcasting.** Matching runes on the board spends that power, casting spells that get them what they need: food, clothes, and eventually the spells that will take them **home**.
 
-**Second half: home has been invaded by robots.** When they finally get back, the Cloud Kingdom has been taken over by robots. (Yes: cloud computing jokes.) The second half keeps the same self-care, and adds finding the strength to **reclaim the throne**.
+**Part 1 is about learning to live here.** There are no villains on Earth. What gets in the way is the weather: clouds and blizzards keep the fruit from growing.
+
+**Part 2: back home to the robo-wizards.** The robo-wizards who drove them out still hold the Cloud Kingdom. (Yes: cloud computing jokes.) Part 2 keeps the same self-care, and adds finding the strength to **reclaim the throne**.
 
 Bumbleina's name, pronouns and title are the player's choice (GLOSSARY: Title); "she" and "Princess" are only the defaults.
 
@@ -20,8 +22,8 @@ Bumbleina's name, pronouns and title are the player's choice (GLOSSARY: Title); 
 
 | Part | Where | What the board is | What progress means | Tone |
 |---|---|---|---|---|
-| **1. Far from home** | the world below (see open questions) | casting spells to get what they need | the way home, one spell at a time | homesick but cozy; small wins of doing it yourself |
-| **2. Reclaim the throne** | the Cloud Kingdom, taken over by robots | casting spells against the robots' takeover | taking the kingdom back, cloud by cloud | brave and silly; robots are comic, never scary |
+| **1. Far from home** | Earth: a cozy cabin under a big night sky | casting spells to grow fruit through clouds and blizzards | the way home, one spell at a time | homesick but cozy; small wins of doing it yourself |
+| **2. Reclaim the throne** | the Cloud Kingdom, held by the robo-wizards | casting spells against the robo-wizards | taking the kingdom back, cloud by cloud | brave and silly; robots are comic, never scary |
 
 ## How the game carries it
 
@@ -34,9 +36,14 @@ Bumbleina's name, pronouns and title are the player's choice (GLOSSARY: Title); 
 - **Daily question.** They're new to this world, so their questions are a newcomer's: curious about how you do the things they never had to.
 - **Reunion.** Coming back after a gap, they share what they managed on their own while you were away.
 
-## Robots and the cloud (part 2 joke bank)
+## The setting (part 1)
 
-The robots took over the *Cloud* Kingdom, so the jokes write themselves. Keep them light and cute; a robot is a comic villain, like the old chibi wizard plan.
+- **Earth, a cozy cabin.** Warm wood, a lamp in the window, teacups, a little garden. The night-sky look stays: the cabin sits under a huge starry sky, and the Cloud Kingdom is a faint castle far up in it, the thing they look at and miss.
+- **Weather is the obstacle.** Clouds and blizzards get in the way of growing fruit. The board's gloom clouds and frost already fit; the other blockers need weather or nature reasons too (see below).
+
+## Robo-wizards and the cloud (part 2 joke bank)
+
+The robo-wizards took over the *Cloud* Kingdom, so the jokes write themselves. Keep them light and cute; a robo-wizard is a comic chibi villain: a wizard hat on a little robot.
 
 - Their towers are **server towers**; a broken one lets out a puff and a dial-up noise.
 - A **firewall** blocker (a wall of tiny polite flames).
@@ -49,16 +56,16 @@ These are ideas for Molly to pick from, not decisions.
 
 ## What this changes in older docs
 
-The earlier premise was *evil wizards attacking the Cloud Kingdom* and *every level fends them off* (PRODUCT §4, GLOSSARY: Invaders, design/levels.md, design/level-art.md). With this story:
+The earlier premise was *evil wizards attacking the Cloud Kingdom* and *every level fends them off*. Now:
 
-- The invaders are **robots**, and they're only in **part 2**.
-- Part 1 has no invaders, so its board obstacles (gloom, frost, hexes, stones, bramble, invader towers) need a new reason to exist. That's an open question below; until Molly picks, the level designs stand as they are.
-- The chibi invader wizard design (design/level-art.md) is on hold until Molly decides whether the wizards stay in any form.
+- The villains are **robo-wizards**: they drove Bumbleina out, and they're fought in **part 2** only.
+- Part 1's board is **weather against the garden**. Gloom clouds and frost (blizzards) stay as they are. Hex ribbons, hex stones, hex bramble and invader towers carry the old wizard story; they either move to part 2 as robo-wizard tech or get weather and nature reskins for part 1 (open question below). Until then, `design/levels.md` stands.
+- The chibi invader wizard design becomes the **robo-wizard**, for part 2.
 
 ## Open questions (Molly's to answer)
 
-1. **Where is Bumbleina in part 1?** Fallen to Earth, a cottage in the world below, a little star-island? The home screen should look like that place.
-2. **Why did they leave home?** Fell, were sent away, got lost, ran away?
-3. **What's in the way on the board in part 1?** Ideas: the world below's tangled wild magic; spells that misfire while they're still learning; weather. Or keep the wizards as the reason they fell, and the robots arrive later.
-4. **Where does the halfway point fall** in the level schedule (design/levels.md)?
-5. **Do the friends** (PRODUCT §4) come from the world below, the kingdom, or both?
+Answered 2026-12-10: she fell to Earth and lives in a cozy cabin under a big night sky; she left because robo-wizards invaded; part 1's obstacles are weather (clouds, blizzards) getting in the way of growing fruit, and the robo-wizards are part 2.
+
+1. **Hexes, stones, bramble and towers in part 1:** reskin them as weather and nature (hail, ice boulders, weeds, a storm cloud tower?), or hold them for part 2 as robo-wizard tech?
+2. **Where does the halfway point fall** in the level schedule (`design/levels.md`)?
+3. **Do the friends** (PRODUCT §4) come from Earth, the kingdom, or both?

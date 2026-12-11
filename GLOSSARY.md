@@ -32,10 +32,10 @@ _Avoid_: Booster (fine in research notes)
 One satchel item, such as the moon pin or a comet charm.
 
 **Invaders**:
-The robots that took over the Cloud Kingdom while Bumbleina was away; they appear in part 2 (`design/lore.md`). Earlier docs called them evil wizards.
+The robo-wizards: they invaded the Cloud Kingdom and drove Bumbleina out, and are fought in part 2 (`design/lore.md`). Earlier docs called them evil wizards.
 
 **Kingdom progress**:
-How many levels the player has won: in part 1 the way home, in part 2 the clouds reclaimed from the robots; shown as a road of cloud isles to the castle on Main and the Win card.
+How many levels the player has won: in part 1 the way home, in part 2 the clouds reclaimed from the robo-wizards; shown as a road of cloud isles to the castle on Main and the Win card.
 
 ## Real life
 
