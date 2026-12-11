@@ -2562,8 +2562,8 @@ async fn main() {
         None => {}
     }
     empty_bank_for_bankempty(mode, &mut save, test_run);
-    // screen-local picks: the focus preset, the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
-    let (mut focus_pick, mut herb) = (coven_meta::focus::PRESETS.iter().position(|&p| p == coven_meta::focus::DEFAULT_PRESET).unwrap_or(0), [0, 0]);
+    // screen-local picks: the focus dial (minutes, finger on it), the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
+    let (mut focus_pick, mut herb) = ((screens::focus_setup::last_length(&save), false), [0, 0]);
     // the Bloom screen's (pot tapped on Main, rare seed packet opened)
     let mut bloom_pick = (0, false);
     // the Feed screen's (food card, last gift, tapped this visit)
