@@ -77,4 +77,4 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 
 Edit `mockups/*.dc.html` or `vanity.css`, then run `node tools/ui/render.mjs [Name …]` to refresh `screens/*.png`. It needs `chromium` and network access for Google Fonts. Molly reviews the look on the design canvas, https://claude.ai/artifact/M2TTSw9Wo4TswKhrjxncrz, so push mockup changes back there too, and treat the files here as the build copy.
 
-To check a built screen, take a screenshot of the game at a phone aspect ratio and set it beside `screens/<Name>.png`.
+To check a built screen, take a screenshot of the game at a phone aspect ratio and set it beside `screens/<Name>.png`. SIGILS_BANK runs are silent (#273); never call pactl.
