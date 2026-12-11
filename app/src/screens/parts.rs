@@ -208,6 +208,45 @@ pub fn mirror(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
     jewel::sparkle(tip, 19.0 * m * (0.8 + 0.2 * (t * 2.4).sin()), 0.0, WHITE); // twinkles 0.6↔1
 }
 
+/// A Settings section heading at mock y: the section's `gem` with a glow, its title in Cinzel, and a dotted line out to the edge.
+pub fn section_head(jw: &Jewels, k: &Mock, y: f32, gem: usize, title: &str, now: f32) {
+    let m = k.m;
+    jw.glow(k.p(28.0, y + 8.0), 16.0 * m, fade(GEMS[gem], 0.6));
+    jw.draw(gem as u8, k.p(28.0, y + 8.0), 6.0 * m, now, 4500 + gem as u32, Pose::default());
+    text_a(DECO, title, k.p(42.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SV, 0.0);
+    let x = k.p(48.0, 0.0).x + text_w(DECO, title, 13.0 * m);
+    dotted(&[vec2(x, k.p(0.0, y + 9.0).y), k.p(370.0, y + 9.0)], 5.0 * m, 0.7 * m, fade(SV, 0.35));
+}
+
+/// A round sound charm of radius 25 mock px at `c`, lit in `gem`'s colour when `on` and dark and glowless when off.
+/// Returns true when tapped (anywhere within 34 mock px).
+#[allow(clippy::too_many_arguments)]
+pub fn sound_charm(jw: &Jewels, c: Vec2, g: Glyph, gem: usize, label: &str, on: bool, m: f32, t: f32, phase: f32) -> bool {
+    if on {
+        jw.glow(c, (52.0 + 4.0 * (t * 2.0 + phase).sin()) * m, fade(LIGHT_OF[gem], 0.7));
+    }
+    draw_circle(c.x, c.y, 25.0 * m, if on { mix(FRAME, GEMS[gem], 0.45) } else { hex(0x1a1240) });
+    draw_circle_lines(c.x, c.y, 25.0 * m, 2.0 * m, fade(SV, if on { 1.0 } else { 0.45 }));
+    draw_circle_lines(c.x, c.y, 20.5 * m, 0.8 * m, fade(SV, if on { 0.6 } else { 0.25 }));
+    glyph(g, c, 24.0 * m, if on { WHITE } else { fade(SV, 0.4) });
+    if on {
+        jewel::sparkle(c + vec2(18.0, -18.0) * m, 8.0 * m * (0.8 + 0.2 * (t * 3.0 + phase).sin()), 0.0, WHITE);
+    }
+    text_in(BODY, label, c.x, c.y + 44.0 * m, 13.0 * m, if on { SV } else { fade(LBL, 0.6) });
+    tapped(round_hit(c, 34.0 * m))
+}
+
+/// The start of a Settings row (46 mock px tall, top at mock `ry`): its section's `gem` in a glow, then the label.
+/// `soon` rows show the gem asleep (30%, no glow) and the label at 55%.
+pub fn gem_row(jw: &Jewels, k: &Mock, ry: f32, gem: usize, label: &str, soon: bool, now: f32) {
+    let (m, dot) = (k.m, k.p(36.0, ry + 23.0));
+    if !soon {
+        jw.glow(dot, 14.0 * m, fade(GEMS[gem], 0.45));
+    }
+    jw.draw(gem as u8, dot, 5.0 * m, now, 4600 + ry as u32, Pose { alpha: if soon { 0.3 } else { 1.0 }, ..Default::default() });
+    text_a(BOLD, label, k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y, 16.0 * m, fade(SV, if soon { 0.55 } else { 1.0 }), 0.0);
+}
+
 const WAX: Color = hex(0xd9437f);
 const WAX_DARK: Color = hex(0xa8285e);
 const MOON_DISC: Color = hex(0x241a55);

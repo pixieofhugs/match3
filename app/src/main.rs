@@ -1865,12 +1865,8 @@ fn draw_win(pl: &Play, level: usize, kingdom: (u32, usize), paid: (Option<coven_
 /// What a Settings row shows on its right.
 #[derive(Clone, Copy)]
 enum Setting {
-    /// A switch for `sounds[i]`: music, sound, buzz.
-    Toggle(usize),
     /// Opens Stats.
     Stats,
-    /// Opens Create.
-    Create,
     /// Opens the block-list.
     Apps,
     /// Opens Android's usage access page.
@@ -1880,15 +1876,16 @@ enum Setting {
     /// Not built yet.
     Soon,
 }
-/// A Settings-style on/off switch.
+/// An on/off switch (the block-list's rows).
 fn switch(r: Rect, on: bool, m: f32) {
     rrect_fill(r, r.h / 2.0, |v| if on { mix(hex(0xf7a0c6), hex(0xc94b85), v) } else { hex(0x1e1448) });
     outline(&rrect_points(r, r.h / 2.0), 1.5 * m, WHITE);
     let kx = if on { r.right() - 12.5 * m } else { r.x + 12.5 * m };
     draw_circle(kx, r.center().y, 10.5 * m, if on { hex(0xf4f1ff) } else { hex(0x9c90cc) });
 }
-/// "Settings" from the UI spec, plus a "Play stats" row that opens Stats. `apps_on`: block-listed apps switched on.
-fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels) -> Option<Event> {
+/// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with the mirror.
+/// `apps_on`: block-listed apps switched on.
+fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -1900,56 +1897,78 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_o
         ev = Some(Event::Back);
     }
     text_a(DECO, "Settings", k.p(80.0, 0.0).x, k.p(0.0, 47.0).y, 24.0 * m, hex(0xf4f1ff), 0.0);
-    let groups: [(_, _, &[(&str, Setting)]); 4] = [
-        ("Sound", 0, &[("Music", Toggle(0)), ("Sound effects", Toggle(1)), ("Vibration", Toggle(2)), ("Tutorial", Tutorial)]),
-        ("Focus", 4, &[("Default session", Soon), ("Distraction apps", Apps), ("Usage access", Usage)]),
-        (name, 5, &[("Name, pronouns, title", Create), ("Hair and outfit", Create)]),
-        ("About", 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon)]),
-    ];
-    let mut y = 78.0;
-    for (gi, (title, gem, rows)) in groups.into_iter().enumerate() {
-        jw.draw(gem, k.p(28.0, y + 8.0), 5.0 * m, now, 4500 + gi as u32, Pose::default());
-        text_a(DECO, title, k.p(38.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SV, 0.0);
-        y += 25.0;
-        let group = k.r(16.0, y, 358.0, rows.len() as f32 * 46.0);
-        if gi == 0 {
-            sv(group, 18.0 * m, m);
-            twinkle(jw, k.p(374.0, y), 20.0 * m, now, 0.0);
-        } else {
-            sv_calm(group, 18.0 * m, m);
+    twinkle(jw, k.p(352.0, 36.0), 18.0 * m, now, 0.4);
+    // a row's far end: a value, then a little star where a chevron would be
+    let tail = |ry: f32, value: &str, col: Color, go: bool| {
+        let (x, y) = (k.p(344.0, 0.0).x, k.p(0.0, ry + 28.0).y);
+        text_a(BODY, value, x, y, 14.0 * m, col, 1.0);
+        if go {
+            jewel::sparkle(k.p(356.0, ry + 23.0), 9.0 * m, 0.0, SV);
         }
-        for (i, &(label, kind)) in rows.iter().enumerate() {
-            let ry = y + i as f32 * 46.0;
+    };
+
+    screens::section_head(jw, &k, 78.0, 0, "Sound", now);
+    sv(k.r(16.0, 103.0, 358.0, 112.0), 18.0 * m, m);
+    for (i, (g, gem, label)) in [(Glyph::Music, 0, "music"), (Glyph::Sound, 4, "sounds"), (Glyph::Buzz, 5, "buzz")].into_iter().enumerate() {
+        if screens::sound_charm(jw, k.p(80.0 + i as f32 * 115.0, 146.0), g, gem, label, sounds[i], m, now, i as f32) {
+            sounds[i] = !sounds[i];
+        }
+    }
+
+    let rows = |top: f32, gem: usize, items: &[(&str, Setting)], ev: &mut Option<Event>, tutorial: &mut bool| {
+        sv_calm(k.r(16.0, top, 358.0, items.len() as f32 * 46.0), 18.0 * m, m);
+        for (i, &(label, kind)) in items.iter().enumerate() {
+            let ry = top + i as f32 * 46.0;
             if i > 0 {
-                dotted(&[k.p(20.0, ry), k.p(370.0, ry)], 4.0 * m, 0.6 * m, fade(SV, 0.3));
+                dotted(&[k.p(54.0, ry), k.p(360.0, ry)], 4.0 * m, 0.6 * m, fade(SV, 0.25));
             }
-            text_a(BOLD, label, k.p(30.0, 0.0).x, k.p(0.0, ry + 29.0).y, 16.0 * m, SV, 0.0);
+            let soon = matches!(kind, Soon);
+            screens::gem_row(jw, &k, ry, gem, label, soon, now);
             match kind {
-                Toggle(t) => switch(k.r(310.0, ry + 9.0, 50.0, 28.0), sounds[t], m),
-                Tutorial => switch(k.r(310.0, ry + 9.0, 50.0, 28.0), *tutorial, m),
-                Stats | Create => text_a(BODY, ">", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 15.0 * m, LBL, 1.0),
-                Apps => text_a(BODY, &format!("{apps_on} apps >"), k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, LBL, 1.0),
-                Usage if access => text_a(BODY, "allowed", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, hex(0x9fe6c0), 1.0),
-                Usage => text_a(BODY, "open >", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, LBL, 1.0),
-                Soon => text_a(BODY, "soon", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, fade(LBL, 0.6), 1.0),
+                Stats => tail(ry, "", LBL, true),
+                Apps => tail(ry, &format!("{apps_on} apps"), LBL, true),
+                Usage if access => tail(ry, "allowed", hex(0x9fe6c0), false),
+                Usage => tail(ry, "open", LBL, true),
+                Tutorial => tail(ry, if *tutorial { "on" } else { "off" }, LBL, false),
+                Soon => {
+                    moon(k.p(352.0, ry + 23.0), 6.0 * m);
+                    text_a(BODY, "soon", k.p(340.0, 0.0).x, k.p(0.0, ry + 28.0).y, 12.0 * m, fade(LBL, 0.55), 1.0);
+                }
             }
-            if matches!(kind, Soon) {
+            if soon {
                 screens::blocked(k.r(16.0, ry, 358.0, 46.0), "that one's still being made ✨");
             } else if tapped(k.r(16.0, ry, 358.0, 46.0)) {
                 match kind {
-                    Toggle(t) => sounds[t] = !sounds[t],
-                    Tutorial => *tutorial = !*tutorial,
-                    Stats => ev = Some(Event::OpenStats),
-                    Create => ev = Some(Event::OpenCreate),
-                    Apps => ev = Some(Event::OpenApps),
+                    Stats => *ev = Some(Event::OpenStats),
+                    Apps => *ev = Some(Event::OpenApps),
                     Usage => platform::open_usage_settings(),
+                    Tutorial => *tutorial = !*tutorial,
                     Soon => {}
                 }
             }
         }
-        y += rows.len() as f32 * 46.0 + 14.0; // the spec's 8px gap plus the heading's 6px margin
+    };
+    screens::section_head(jw, &k, 229.0, 4, "Focus", now);
+    rows(254.0, 4, &[("Default session", Soon), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev, tutorial);
+
+    screens::section_head(jw, &k, 406.0, 5, name, now);
+    sv_calm(k.r(16.0, 431.0, 358.0, 112.0), 18.0 * m, m);
+    screens::mirror(jw, bee, k.r(32.0, 454.0, 54.0, 84.0), m, now);
+    text_a(SCRIPT, name, k.p(104.0, 0.0).x, k.p(0.0, 470.0).y, 20.0 * m, BLUSH, 0.0);
+    for (i, label) in ["name, pronouns, title", "hair and outfit"].into_iter().enumerate() {
+        let ry = 480.0 + i as f32 * 30.0;
+        text_a(BODY, label, k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y, 14.0 * m, SV, 0.0);
+        jewel::sparkle(k.p(356.0, ry + 15.0), 9.0 * m, 0.0, SV);
+        if tapped(k.r(96.0, ry, 278.0, 30.0)) {
+            ev = Some(Event::OpenCreate);
+        }
     }
-    text_in(SCRIPT, &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), k.p(195.0, 0.0).x, k.p(0.0, y + 20.0).y, 14.0 * m, LBL);
+
+    screens::section_head(jw, &k, 557.0, 2, "About", now);
+    rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial)], &mut ev, tutorial);
+    let fy = k.p(0.0, 790.0).y; // the About card grew a row, so the footer drops to clear it
+    moon(vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 7.0 * m);
+    text_in(SCRIPT, &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), k.p(195.0, 0.0).x, fy, 14.0 * m, LBL);
     ev
 }
 
@@ -2838,7 +2857,7 @@ async fn main() {
             }
             Screen::Settings => {
                 let (on, mut teach) = (save.apps.iter().filter(|a| a.on).count(), save.tutorial);
-                evs.extend(draw_settings(&mut save.sounds, &mut teach, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw));
+                evs.extend(draw_settings(&mut save.sounds, &mut teach, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw, &bee));
                 if teach != save.tutorial {
                     tutorial::set(&mut save, teach);
                     store.write(&save);
