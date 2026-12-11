@@ -27,7 +27,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     let her = k.r(125.0, 112.0, 140.0, 232.0);
     mirror(jw, bee, her, m, now);
     poke::at_with(me, her, &REUNION_POKES);
-    let say = k.r(105.0, 20.0, 180.0, 72.0);
+    let say = k.r(105.0, 13.0, 180.0, 72.0); // 7 px up so the tail's pearl clears the mirror's heart gem
     cloud(&k, say, &[&r::HEADING.to_lowercase()], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 170.0)), now);
     twinkle(jw, k.p(300.0, 300.0), 18.0 * m, now, 1.0);
 
@@ -83,9 +83,11 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     tapped(go).then_some(Event::Garden)
 }
 
-/// The comic mess: a cloud-bunny napping on pot `mess`'s rim on Main (pot centres as in `draw_main`). Drawn, not art.
+/// The comic mess: a cloud-bunny napping on pot `mess`'s rim. Main has no pots until the Garden screen (#408), so this
+/// draws nothing yet; the centres below are the old cups' and need moving onto the Garden's pots. Drawn, not art.
 pub fn bunny(mess: Option<usize>) {
-    let Some(i) = mess.filter(|&i| i < 4) else { return };
+    const POTS_ON_MAIN: bool = false;
+    let Some(i) = mess.filter(|&i| POTS_ON_MAIN && i < 4) else { return };
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
     let c = k.p(50.0 + i as f32 * 96.67, 450.0 + (t * 1.6).sin() * 0.8); // slow sleepy breathing
