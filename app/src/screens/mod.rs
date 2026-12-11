@@ -453,13 +453,6 @@ fn outside(p: Vec2, sheet_y: f32, keep: Rect) -> bool {
     p.y < sheet_y && !keep.contains(p)
 }
 
-/// An empty slot: a dark rounded box with a dotted silver edge and a faint word in the middle.
-fn slot(r: Rect, rad: f32, m: f32, word: &str) {
-    rrect_fill(r, rad, |_| Color::new(0.08, 0.047, 0.19, 0.7));
-    dotted(&rrect_points(r, rad), 4.0 * m, 0.8 * m, fade(SV, 0.5));
-    text_in(BODY, word, r.center().x, r.center().y + 4.5 * m, 13.0 * m, fade(LBL, 0.7));
-}
-
 /// Underlined pink link text. Returns the rect it answers taps in.
 fn link(s: &str, x: f32, y: f32, size: f32, m: f32, align: f32) -> Rect {
     let w = text_w(BODY, s, size);
