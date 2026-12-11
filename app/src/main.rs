@@ -1412,7 +1412,10 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     // Bumbleina in her mirror (the glass at mock 118,152, 154x262); the wardrobe opens from it once it is sewn
     let glass = k.r(118.0, 152.0, 154.0, 262.0);
     screens::mirror(jw, bee, k.r(105.5, 121.5, 179.0, 304.7), m, now);
-    if !on_road {
+    // today's question page sits on the frame; a tap on it opens the journal, not the wardrobe line
+    let pc = vec2(glass.x - 2.0 * m, glass.bottom() - 26.0 * m) + vec2(0.0, (now * 1.6).sin() * 1.5 * m);
+    let page = Rect::new(pc.x - 28.0 * m, pc.y - 34.0 * m, 60.0 * m, 60.0 * m);
+    if !on_road && !(ask && page.contains(pointer())) {
         screens::blocked(glass, "my wardrobe is still being sewn ✨");
     }
 
@@ -1431,7 +1434,6 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
     // today's question: her cream page tucked into the mirror's frame, a gem dot on its corner
     if ask {
-        let pc = vec2(glass.x - 2.0 * m, glass.bottom() - 26.0 * m) + vec2(0.0, (now * 1.6).sin() * 1.5 * m);
         let pts = [pc + vec2(-16.0, 14.0) * m, pc + vec2(14.0, 18.0) * m, pc + vec2(18.0, -14.0) * m, pc + vec2(-12.0, -18.0) * m];
         draw_triangle(pts[0], pts[1], pts[2], hex(0xfffaf0));
         draw_triangle(pts[0], pts[2], pts[3], hex(0xf6e8f4));
@@ -1440,7 +1442,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
             draw_line(pc.x - 9.0 * m, pc.y + y * m, pc.x + 9.0 * m, pc.y + (y + 1.5) * m, 0.8 * m, fade(hex(0xd8b4e2), 0.8));
         }
         screens::notify_dot(jw, pc + vec2(17.0, -17.0) * m, 9.5 * m, "?", now);
-        if tapped(Rect::new(pc.x - 28.0 * m, pc.y - 34.0 * m, 60.0 * m, 60.0 * m)) {
+        if tapped(page) {
             ev = Some(Event::OpenJournal);
         }
     }
@@ -2871,17 +2873,6 @@ async fn main() {
                 });
                 let ask = save.can_answer(today);
                 let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
-                // first-time rule hints (#230), by the pot they are about
-                let (k, g) = (Mock::new(), &save.garden);
-                let at = |i: usize| k.p(50.0 + i as f32 * 96.67, 440.0);
-                let bloom = (0..4).find(|&i| g.bloom_in(i).is_some());
-                let bud = (0..4).find(|&i| matches!(g.pots.get(i), Some(Some(_))) && g.bloom_in(i).is_none());
-                let hinted = bloom.is_some_and(|i| screens::hint_once(&mut save, "bloom", "it bloomed! harvest it to feed me ✨", at(i)))
-                    || bud.is_some_and(|i| screens::hint_once(&mut save, "bud", "buds bloom after a focus ✨", at(i)));
-                if hinted {
-                    store.write(&save);
-                }
-                screens::poke::at(&me, Mock::new().r(120.0, 150.0, 150.0, 265.0)); // tap Bumbleina (#234)
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
