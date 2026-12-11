@@ -43,12 +43,12 @@ pub fn foreground_log(from: u64, to: u64) -> String {
     }
 }
 
-/// Desktop counts as granted: there's nothing to ask for.
+/// Desktop counts as granted: there's nothing to ask for (SIGILS_NO_ACCESS set says not, to shoot the card).
 pub fn has_usage_access() -> bool {
     #[cfg(target_os = "android")]
     return android::has_usage_access();
     #[cfg(not(target_os = "android"))]
-    true
+    std::env::var_os("SIGILS_NO_ACCESS").is_none()
 }
 
 pub fn open_usage_settings() {

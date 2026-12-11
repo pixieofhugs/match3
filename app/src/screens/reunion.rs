@@ -5,10 +5,12 @@ use coven_meta::copy::Bumbleina;
 use coven_meta::reunion::{self as r, GIFT};
 use coven_meta::Save;
 
-const PAPER_TOP: Color = hex(0xfffaf0);
-const PAPER_FOOT: Color = hex(0xf6e8f4);
-const DIARY_LABEL: Color = hex(0x9a6fb0);
-const DIARY_INK: Color = hex(0x7a2e62);
+// her diary's paper and ink, shared with the Journal (#395)
+pub const PAPER_TOP: Color = hex(0xfffaf0);
+pub const PAPER_FOOT: Color = hex(0xf6e8f4);
+pub const DIARY_LABEL: Color = hex(0x9a6fb0);
+pub const DIARY_INK: Color = hex(0x7a2e62);
+pub const DIARY_RULE: Color = Color::new(0.75, 0.6, 0.85, 0.35);
 
 pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     if save.reunion.seen() {
@@ -31,7 +33,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     text_a(BODY, &me.fill(r::FROM), page.x + 16.0 * m, page.y + 24.0 * m, 12.0 * m, DIARY_LABEL, 0.0);
     for (i, l) in lines.iter().enumerate() {
         let ly = page.y + (52.0 + 22.0 * i as f32) * m;
-        draw_line(page.x + 14.0 * m, ly + 5.0 * m, page.right() - 14.0 * m, ly + 5.0 * m, 0.8 * m, Color::new(0.75, 0.6, 0.85, 0.35));
+        draw_line(page.x + 14.0 * m, ly + 5.0 * m, page.right() - 14.0 * m, ly + 5.0 * m, 0.8 * m, DIARY_RULE);
         text_a(SCRIPT, l, page.x + 16.0 * m, ly, 15.0 * m, DIARY_INK, 0.0);
     }
     let st = vec2(page.right() - 8.0 * m, page.y + 6.0 * m);
