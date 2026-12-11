@@ -755,7 +755,7 @@ thread_local! {
     static FRAME_TEX: Texture2D = Texture2D::from_file_with_format(include_bytes!("../../art/sky/mirror-frame.png"), Some(ImageFormat::Png));
 }
 /// Where the glass sits inside the frame picture, as fractions of it (measured from the cut).
-const HOLE: (f32, f32, f32, f32) = (0.1136, 0.1648, 0.7765, 0.7697);
+const HOLE: (f32, f32, f32, f32) = (0.1119, 0.0932, 0.7761, 0.8682);
 
 /// Her mirror with `r` the glass: the frame is fitted round it, so `r` stays what her rig and her face hang off.
 pub fn looking_glass(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
@@ -803,10 +803,10 @@ pub fn looking_glass(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32)
         }
     }
     FRAME_TEX.with(|tx| draw_texture_ex(tx, f.x, f.y, WHITE, DrawTextureParams { dest_size: Some(vec2(f.w, f.h)), ..Default::default() }));
-    // the crest's moon twinkles, and light catches the crystals now and then
-    let tip = vec2(f.center().x, f.y + f.h * 0.05);
-    jw.glow(tip, 30.0 * m, Color::new(1.0, 0.9, 0.6, 0.35 + 0.15 * (t * 1.6).sin()));
-    for (i, (fx, fy)) in [(0.16, 0.36), (0.84, 0.36), (0.12, 0.62), (0.88, 0.62), (0.5, 0.19)].into_iter().enumerate() {
+    // the heart at the tip glows, and light catches the crystals now and then
+    let tip = vec2(f.center().x, f.y + f.h * 0.025);
+    jw.glow(tip, 24.0 * m, Color::new(1.0, 0.55, 0.75, 0.3 + 0.12 * (t * 1.6).sin()));
+    for (i, (fx, fy)) in [(0.16, 0.3), (0.84, 0.3), (0.06, 0.62), (0.94, 0.62), (0.5, 0.05)].into_iter().enumerate() {
         let a = (t * 0.9 + i as f32 * 1.37).sin().max(0.0).powi(6);
         if a > 0.05 {
             jewel::sparkle(vec2(f.x + f.w * fx, f.y + f.h * fy), 9.0 * m * a, 0.0, fade(WHITE, a));

@@ -1,7 +1,13 @@
 # Bumbleina's mirror frame
 
-Animagine XL 4.0 img2img on the desktop ComfyUI from `tools/art/mirror_guide.py` (a lancet arch band with pearls, side gems, a moon crest and a bow), the same style as the places and the isles. Round 1 (plain guide) came out bare; round 2 added pearls and gems to the guide and "very ornate … pearls … filigree" to the prompt.
+Made with Animagine XL 4.0 img2img on the desktop ComfyUI, in the same style as the places and the isles.
 
-Pick: `mf2-d76-s82_00003_.png` (stained-crystal band, heart under the moon crest, a bow at the foot). Runner-up: `mf2-d76-s82_00001_.png`.
+- **Round 1:** guide `tools/art/mirror_guide.py`. Frames came out bare.
+- **Round 2:** pearls and gems added to the guide. Molly liked it, but asked for the moon crest and bow to come off.
+- **Round 3 (current):** guide `tools/art/mirror_guide_plain.py`, the round 2 guide with no crest or bow. "moon, crescent, ribbon, bow, crest, finial" in the negative prompt, denoise 0.76, seed 82. Sheets: `round3-sheets.jpg`, laid out top to bottom as d72-s82, d76-s111, d76-s82, d80-s112.
 
-Cut with a white flood fill from the corners and from the glass centre (fuzz 8%), cropped to the frame's bounds (537x1068+147+80), 400 px wide, into `app/art/sky/mirror-frame.png`. The glass hole is at (0.1136, 0.1648) of the frame, 0.7765 x 0.7697 of its size: `looking_glass()` fits the frame round the glass rect from those numbers.
+Pick: `mf5-d76-s82_00003_.png` (stained crystals, a pink heart gem at the tip, the band runs all the way round).
+
+Cut with a white flood fill from the corners and the glass centre (fuzz 8%), trimmed, scaled to 400 px wide, into `app/art/sky/mirror-frame.png` (400x696).
+
+The glass hole sits at (0.1119, 0.0932) of the frame and is 0.7761 x 0.8682 of its size.
