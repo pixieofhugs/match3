@@ -1,0 +1,66 @@
+# Anime assets for the circle: the catalogue
+
+This is the to-do list for the **anime art** the circle epic (#433) needs: animals, produce, dishes, props and backgrounds.
+The full asset table is #442. UI chrome (buttons, recipe-book pages, the pantry shelf, odds sheets, menu animation) belongs to the UI design session, not here. Sounds go to the sound agent.
+
+It takes several sessions. **Each session:** pick the next `todo` batch, run a round, show Molly, write the picks into the batch's row and the log at the bottom, and commit on branch `design-assets` (worktree `.claude/worktrees/design-assets`).
+
+## Style rules (read before generating)
+- **One look per screen.** Every batch uses the same style suffix: "thick dark outline, soft cel shading, white highlights, pastel colours, storybook sticker style, cozy".
+- **One scale.** Generate near the same source-to-screen scale (about 0.26 game px per source px). Outline weight follows how far a picture is shrunk.
+- **Related items share one sheet.** Use a rough layout guide, then img2img on it, the way `tools/art/place_guide.py` and `picnic_guides.py` do. Recipes: `design/art/feed/README.md` (branch `design-feed`) and `design/art/places/README.md` (branch `design-board`).
+- **Faces:** animals and the existing plant, crystal and mushroom pals have faces. **Food has no faces** (produce, ingredients, dishes). Put "face, eyes, mascot, animal" in the negative prompt and leave out "kawaii/chibi" for food.
+- **Cute, not sexy.** Round, chubby, dot eyes, blush, like the plant pals (`app/art/plants/`, style anchor r5 kale).
+- **Tools:** Animagine XL 4.0 on the desktop ComfyUI via `tools/art/comfy_gen.py`. Licence-clean models only (see `research/cute-asset-generation.md`).
+- **Cutting out:** flood-fill white from the outside only; drop large near-white connected areas. Final PNGs go in `app/art/<kind>/`.
+- **Movement is not ours.** Make stills and layered parts only. Idle and "made something" animation waits for the animator agent.
+
+Status values: `todo` · `round N` (being generated) · `picked` (Molly chose, not cut yet) · `done` (cut and in `app/art/`) · `blocked`.
+
+## The list, in suggested order
+
+| # | Batch (one sheet each) | Items | Source | Status |
+|---|---|---|---|---|
+| 1 | **Barn animals, style test** | hen, cow, bee hive with 2–3 bees, cloud-sheep. Each one idle pose. Show Molly before any other animal work. | #438 | todo |
+| 2 | Barn produce | egg, milk (bottle), honey (jar), cloud-wool (skein) | #438 | todo |
+| 3 | Golden produce | golden egg, star cream, moon honey, starwool. Same sheet guide as batch 2, so they match. | #447 | todo |
+| 4 | Animal "made something" poses | hen beside an egg, cow and pail, bees at the hive door, sheep fluffed up. Stills for the animator. | #438, #442 | todo |
+| 5 | Dishes, sheet 1 of 2 | 6 plated dishes (draft list below) | #434, #442 | todo |
+| 6 | Dishes, sheet 2 of 2 | the other 6 | #434, #442 | todo |
+| 7 | Perfect-dish look | one dish redone with a sparkle and garnish, to test whether "perfect" can be an overlay instead of 12 more pictures | #447 | todo |
+| 8 | Harvest ingredient icons | each bloom cropped onto a little plate or basket, no face (~18). Try cropping existing blooms first; generate only if that looks wrong. | #442 | todo |
+| 9 | Kitchen props | cook pot (bubbling and resting), stove or burner (2–3 burners), apron on a hook | #434 | todo |
+| 10 | Barn props | stall, lantern (unlit and lit), basket (empty, some, full) | #438 | todo |
+| 11 | Caves props | moon forge, charm bench | #439, #444 | todo |
+| 12 | Later animals | duck, goat, moon-moth, star-rabbit, hen chick, shimmer chick | #448 | todo |
+| 13 | Shimmer animals | shimmer versions of hen, cow, bees and sheep (a colour or sparkle variant of batch 1) | #448 | todo |
+| 14 | Place backgrounds | Kitchen, Caves, Barn, Garden interiors | #408, #434, #438, #439 | blocked: needs each screen's layout from the UI design pass |
+| 15 | Bumbleina cooking | apron outfit layer, a stir-and-taste pose, a charm in her hands | #434, #442 | blocked: all Bumbleina art waits for her remake (#19) |
+| 16 | Coop and kitchen decor | barn paint, weathervane, lantern styles, kitchen curtains | #445, #448 | todo, low priority |
+
+Already exists, reuse it: the 12 garden plants, 6 crystals and 6 mushrooms (`app/art/plants`, `crystals`, `mushrooms`), the place thumbnails (`app/art/places`, branch `design-board`) and the mirror frame.
+
+Ask Molly or the UI session who owns these: the starshine currency icon (#444) and the satchel charm icons (#429 is ready-for-agent as glow line-art, so probably UI's).
+
+## Draft dish list (an assumption: Molly hasn't picked dishes)
+Built from what grows now plus Barn produce. Each is 2–3 ingredients. The flavour steers her gift (#436).
+
+| Dish | Ingredients | Flavour |
+|---|---|---|
+| pumpkin soup | pumpkin, milk | cozy |
+| strawberry shortcake | strawberry, egg, milk | sweet |
+| honey peach tart | peach, honey, egg | sweet |
+| corn chowder | corn, milk | hearty |
+| tomato omelette | tomato, egg | hearty |
+| mushroom stew | button, chanterelle | cozy |
+| bok choy noodle bowl | bok choy, enoki, egg | hearty |
+| kale and edamame salad | kale, edamame | bright |
+| blueberry pancakes | blueberry, egg, milk | sweet |
+| watermelon cherry punch | watermelon, cherry | bright |
+| dragonfruit smoothie bowl | dragonfruit, milk, honey | sparkly |
+| glowcap jelly | glowcap, honey | sparkly |
+
+Open: nothing is "spicy" yet; no plant gives heat. Toadstool and morel aren't in any dish.
+
+## Session log
+- 2026-12-11: catalogue written from #433–#448. No art made yet. Next: batch 1.
