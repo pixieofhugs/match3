@@ -59,11 +59,12 @@ impl Tour {
         let now = get_time();
         if let Some((screen, phase)) = self.timing.take() {
             let row = format!("{screen}\t{phase}\t{:.3}\t{:.3}\n", (now - self.last) * 1000.0, self.worked * 1000.0);
-            self.log.push_str(&row);
             if self.passive {
                 use std::io::Write;
                 // unbuffered: shot() and the tour exit with process::exit, which would drop a buffer's tail
                 let _ = std::fs::OpenOptions::new().append(true).open(&self.out).and_then(|mut f| f.write_all(row.as_bytes()));
+            } else {
+                self.log.push_str(&row);
             }
         }
         self.last = now;

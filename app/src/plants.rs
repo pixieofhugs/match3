@@ -89,6 +89,12 @@ impl Plants {
         self.draw_in(species, stage, base, bloom_h, 0.0, Rect::new(-1e6, -1e6, 2e6, 2e6));
     }
 
+    /// `bloom_h`, shrunk if needed so the species' bloom is no wider than `max_w`.
+    pub fn bloom_h_fit(&self, species: usize, bloom_h: f32, max_w: f32) -> f32 {
+        let t = &self.tex[species][Stage::Bloom as usize];
+        bloom_h.min(max_w * t.height() / t.width())
+    }
+
     /// `draw`, but at least `min_w` wide, and only the part inside `keep` (screen px).
     pub fn draw_in(&self, species: usize, stage: Stage, base: Vec2, bloom_h: f32, min_w: f32, keep: Rect) {
         let set = &self.tex[species];
