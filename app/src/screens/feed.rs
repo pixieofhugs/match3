@@ -115,7 +115,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         dotted(&[top, vec2(top.x, tag.y)], 4.0 * m, 0.8 * m, fade(SV, 0.6));
         rrect_fill(tag, 10.0 * m, |_| INK);
         outline(&rrect_points(tag, 10.0 * m), 1.5 * m, BLUSH);
-        text_in(BODY, "she's wishing for", tag.center().x, tag.y + 16.0 * m, 11.0 * m, LBL);
+        text_in(BODY, &me.fill("{they} {is|are} wishing for"), tag.center().x, tag.y + 16.0 * m, 11.0 * m, LBL);
         text_in(SCRIPT, w.name(), tag.center().x, tag.y + 34.0 * m, 15.0 * m, BLUSH);
         jewel::sparkle(vec2(tag.right() - 4.0 * m, tag.y + 3.0 * m), 9.0 * m, 0.0, BLUSH);
     }
@@ -135,12 +135,12 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     star_heart(jw, heart, m, lit, &pop, now);
     let left = FULL - lit; // counts down as the light lands
     let (l1, l2) = if fed.is_some_and(|(f, t)| f.gift && t >= TO_STAR) {
-        ("a gift!".to_string(), "she made you something")
+        ("a gift!".to_string(), "{they} made you something")
     } else {
-        (format!("{left} more meal{}", if left == 1 { "" } else { "s" }), "until she makes you a gift")
+        (format!("{left} more meal{}", if left == 1 { "" } else { "s" }), "until {they} make{s|} you a gift")
     };
     text_a(SCRIPT, &l1, x(138.0), y(432.0), 18.0 * m, BLUSH, 0.0);
-    text_a(BODY, l2, x(138.0), y(452.0), 12.0 * m, LBL, 0.0);
+    text_a(BODY, &me.fill(l2), x(138.0), y(452.0), 12.0 * m, LBL, 0.0);
     let gift = k.p(344.0, 434.0);
     jw.glow(gift, (30.0 + 4.0 * (now * 2.0).sin()) * m, fade(ROSE, 0.4));
     icons::sigil_icon(jw, Icon::Gift, gift, 34.0 * m);
