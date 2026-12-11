@@ -38,8 +38,17 @@ macro_rules! stages {
     };
 }
 
+/// Decodes every PNG at once, one thread each (CPU only; GL uploads must stay on the main thread), in `files` order.
+pub fn decode_all(files: &[&[u8]]) -> Vec<Image> {
+    std::thread::scope(|s| {
+        let jobs: Vec<_> = files.iter().map(|&b| s.spawn(move || Image::from_file_with_format(b, Some(ImageFormat::Png)).expect("bundled png"))).collect();
+        jobs.into_iter().map(|j| j.join().expect("png decode")).collect()
+    })
+}
+
 fn load(files: &[[&[u8]; 3]]) -> Plants {
-    Plants { tex: files.iter().map(|s| s.map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)))).collect() }
+    let mut images = decode_all(&files.iter().flatten().copied().collect::<Vec<_>>()).into_iter();
+    Plants { tex: files.iter().map(|_| [(); 3].map(|_| Texture2D::from_image(&images.next().unwrap()))).collect() }
 }
 
 impl Plants {
