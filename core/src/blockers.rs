@@ -76,22 +76,29 @@ impl Game {
         }
     }
 
+    /// The level's blocker goals, in level-file order.
+    pub fn blocker_goals(&self) -> &[&'static str] {
+        &self.blocker_goals
+    }
+
+    /// Layers (seeds, ribbons, jar charges, stones, brambles, tower hits) still to clear for one blocker goal.
+    pub fn blocker_left(&self, g: &str) -> u32 {
+        match g {
+            "clouds" => self.cells.iter().map(|c| if let Cell::Cloud(n) = c { *n as u32 } else { 0 }).sum(),
+            "seeds" => self.seed_goal.saturating_sub(self.seeds_collected),
+            "ribbons" => self.cells.iter().filter(|c| matches!(c, Cell::Ribbon(_))).count() as u32,
+            "jars" => self.cells.iter().map(|c| if let Cell::Jar(_, n) = c { (JAR_FULL - n) as u32 } else { 0 }).sum(),
+            "stones" => self.cells.iter().filter(|&&c| c == Cell::Stone).count() as u32,
+            "brambles" => self.cells.iter().filter(|&&c| c == Cell::Bramble).count() as u32,
+            "towers" => self.cells.iter().map(|c| if let Cell::Tower(n, 0) = c { *n as u32 } else { 0 }).sum(),
+            _ => self.frost.iter().map(|&f| f as u32).sum(),
+        }
+    }
+
     /// Cloud and frost layers, star seeds, ribbons, jar charges, stones, brambles and tower hits still to
     /// clear for the level's blocker goals.
     pub fn blockers_left(&self) -> u32 {
-        let layers = |g: &str| -> u32 {
-            match g {
-                "clouds" => self.cells.iter().map(|c| if let Cell::Cloud(n) = c { *n as u32 } else { 0 }).sum(),
-                "seeds" => self.seed_goal.saturating_sub(self.seeds_collected),
-                "ribbons" => self.cells.iter().filter(|c| matches!(c, Cell::Ribbon(_))).count() as u32,
-                "jars" => self.cells.iter().map(|c| if let Cell::Jar(_, n) = c { (JAR_FULL - n) as u32 } else { 0 }).sum(),
-                "stones" => self.cells.iter().filter(|&&c| c == Cell::Stone).count() as u32,
-                "brambles" => self.cells.iter().filter(|&&c| c == Cell::Bramble).count() as u32,
-                "towers" => self.cells.iter().map(|c| if let Cell::Tower(n, 0) = c { *n as u32 } else { 0 }).sum(),
-                _ => self.frost.iter().map(|&f| f as u32).sum(),
-            }
-        };
-        self.blocker_goals.iter().map(|g| layers(g)).sum()
+        self.blocker_goals.iter().map(|g| self.blocker_left(g)).sum()
     }
 
     /// One wave's hits. Each cloud next to a `matched` cell or in a blast loses one layer, however
