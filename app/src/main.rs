@@ -113,7 +113,7 @@ struct Play {
     deal: Vec<(&'static str, u32)>,
     /// The "start" log line, written when the board is first shown: boards are also dealt off-screen.
     start: Option<String>,
-    /// ElementIntro's card, up until "Show me" (#297).
+    /// ElementIntro's card, up until the first legal swap (#297, #427).
     intro: Option<&'static tutorial::Intro>,
     /// ElementIntro's pointed swap: the board takes only it, until it's made or an item is used.
     guide: Option<(usize, usize)>,
@@ -607,6 +607,14 @@ fn draw_fx(pl: &Play, b: &Board, jw: &Jewels) {
 }
 
 /// `teach`: the tutorial is on, so arming an item says what it does.
+/// ElementIntro (#427): a legal swap is the card's okay. Marks it seen and clears the card and its pointer.
+fn swipe_dismisses_intro(pl: &mut Play, save: &mut coven_meta::Save) -> bool {
+    let Some(it) = pl.intro.take() else { return false };
+    tutorial::seen(save, it.id);
+    pl.guide = None;
+    true
+}
+
 fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teach: bool) {
     dead_hook(pl);
     let dt = get_frame_time();
@@ -817,9 +825,6 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
             None => screens::why_not("nothing for the fairy swap there ✨"),
         }
         return;
-    }
-    if pl.guide.is_some_and(|g| g != (i.min(j), i.max(j))) {
-        return; // ElementIntro: only the pointed swap
     }
     match pl.game.swap(i, j) {
         Some(steps) => {
@@ -3015,8 +3020,9 @@ async fn main() {
                     store.write(&save); // an item's unlock level: its 3 free uses
                 }
                 if live {
-                    if pl.intro.is_none() {
-                        step_play(&mut pl, &b, h, u, &save.satchel, save.tutorial);
+                    step_play(&mut pl, &b, h, u, &save.satchel, save.tutorial);
+                    if pl.swapped && swipe_dismisses_intro(&mut pl, &mut save) {
+                        store.write(&save); // the swap is the card's okay (#427)
                     }
                     if let Some(k) = pl.used.take() {
                         save.satchel.spend(k);
@@ -3064,11 +3070,7 @@ async fn main() {
                     screens::intro::guide(&b, g);
                 }
                 if let Some(it) = pl.intro.filter(|_| live) {
-                    if screens::intro::element(it, &jw, b.o.y + pl.game.h as f32 * b.cs) {
-                        tutorial::seen(&mut save, it.id);
-                        store.write(&save);
-                        pl.intro = None;
-                    }
+                    screens::intro::element(it, &jw, b.o.y + pl.game.h as f32 * b.cs);
                 }
                 if matches!(mode, Screen::Win | Screen::OutOfMoves) {
                     pl.end_t += get_frame_time();
@@ -3507,6 +3509,23 @@ mod tests {
         let centre = c + vec2(0.0, (0.5 - 0.62) * h);
         assert!(Rect::new(cup_x(0) - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP).contains(centre));
         assert!(ROAD_TAPS.iter().any(|&r| rect(r).contains(centre)), "a tap on isle 0 opens the way home");
+    }
+
+    #[test]
+    fn a_swap_with_an_intro_up_clears_it_and_marks_it_seen() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 1, 1);
+        let mut save = coven_meta::Save::new();
+        pl.intro = coven_meta::tutorial::intro(1);
+        pl.guide = pl.game.bot_move();
+        let (i, j) = pl.game.legal_moves()[0]; // not necessarily the pointed pair: any legal swap counts
+        assert!(pl.game.swap(i, j).is_some());
+        pl.swapped = true;
+        assert!(swipe_dismisses_intro(&mut pl, &mut save));
+        assert!(pl.intro.is_none() && pl.guide.is_none());
+        assert!(!coven_meta::tutorial::due(&save, "basics:match"));
+        assert!(!swipe_dismisses_intro(&mut pl, &mut save));
     }
 
     #[test]
