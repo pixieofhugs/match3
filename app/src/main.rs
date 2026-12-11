@@ -1746,7 +1746,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         screens::blocked(round_hit(c, 30.0 * m), &format!("this charm wakes on level {} ✨", UNLOCK_AT[ch]));
     }
     let cast = k.r(36.0, 588.0, 318.0, 62.0);
-    ribbon_btn(jw, cast, "Cast!", m, now);
+    ribbon_btn(jw, cast, "Cast!", 20.0, m, now);
     if tapped(round_hit(close, 24.0 * m)) {
         Some(Event::Back)
     } else if tapped(cast) {
@@ -1782,7 +1782,7 @@ fn draw_pause(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
         }
     }
     let resume = k.r(36.0, 446.0, 318.0, 62.0);
-    ribbon_btn(jw, resume, "Resume", m, now);
+    ribbon_btn(jw, resume, "Resume", 20.0, m, now);
     let gp = screens::garland(k.p(80.0, 548.0), k.p(310.0, 548.0), 12.0 * m, 10, 5, m);
     let restart = screens::charm(jw, gp(0.27), 26.0 * m, "start over", Charm::Wand, m, now, 0.0);
     let garden = screens::charm(jw, gp(0.73), 26.0 * m, "garden", Charm::Leaf, m, now, 1.7);
@@ -1819,7 +1819,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     let gp = screens::garland(k.p(156.0, 574.0), k.p(374.0, 574.0), 12.0 * m, 10, 5, m);
     let garden = screens::charm(jw, gp(0.5), 26.0 * m, "garden", Charm::Leaf, m, now, 0.0);
     let again = k.r(36.0, 700.0, 318.0, 62.0);
-    ribbon_btn(jw, again, "Try again", m, now);
+    ribbon_btn(jw, again, "Try again", 20.0, m, now);
     // ignore taps for a moment so the last swipe can't skip past the popup
     if pl.end_t < 0.7 {
         return None;
@@ -1905,7 +1905,7 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
     }
     // 14 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the ribbon (#366)
     let next = k.r(36.0, 574.0, 318.0, 62.0);
-    ribbon_btn(jw, next, "Next level", m, now);
+    ribbon_btn(jw, next, "Next level", 20.0, m, now);
     let lockets = [(56.0, Icon::Seeds, "plant", Event::OpenPot), (140.0, Icon::Herbarium, "garden", Event::Garden)].map(|(x, icon, label, ev)| {
         let c = k.p(x, 690.0);
         screens::locket(jw, c, 27.0 * m, m, 1.0, Some(LIGHT_OF[3]), true);
@@ -2116,9 +2116,9 @@ fn ribbon(r: Rect, label: &str, size: f32, m: f32) {
 }
 /// The in-game popups' main action (#363): the house ribbon on a soft pink glow, a white sparkle drifting along it
 /// every 3.2s. No pills.
-fn ribbon_btn(jw: &Jewels, r: Rect, label: &str, m: f32, now: f32) {
+fn ribbon_btn(jw: &Jewels, r: Rect, label: &str, size: f32, m: f32, now: f32) {
     jw.glow(r.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
-    ribbon(r, label, 20.0 * m, m);
+    ribbon(r, label, size * m, m);
     let u = (now / 3.2).fract();
     let a = (u * std::f32::consts::PI).sin();
     jewel::sparkle(vec2(r.x + r.w * (0.18 + 0.64 * u), r.y + r.h * 0.28), 7.0 * m * a, 0.0, Color::new(1.0, 1.0, 1.0, 0.9 * a));
@@ -2161,7 +2161,7 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     text_in(BODY, head, x + hw / 2.0, k.p(0.0, 540.0).y, 13.0 * m, fade(LBL, 0.8));
     icons::sigil_icon(jw, Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m);
     let focus = k.r(36.0, 580.0, 318.0, 62.0);
-    ribbon_btn(jw, focus, "Focus together", m, now);
+    ribbon_btn(jw, focus, "Focus together", 20.0, m, now);
     let gp = screens::garland(k.p(120.0, 674.0), k.p(270.0, 674.0), 12.0 * m, 10, 5, m);
     let garden = screens::charm(jw, gp(0.5), 26.0 * m, "garden", screens::Charm::Leaf, m, now, 0.0);
     if cfg!(not(target_os = "android")) {
@@ -2705,7 +2705,7 @@ async fn main() {
     let mut tour = tour::Tour::from_env(test_run);
     loop {
         if let Some(t) = tour.as_mut() {
-            t.frame(mode, &mut flow);
+            t.frame(mode, &mut flow, &mut save, clock.now);
         }
         fake_taps();
         warm_fonts();
@@ -3390,14 +3390,13 @@ fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run:
     }
 }
 
-/// ACE-Step tracks by slot: [0] home (Title B), [1] board, [2] focus timer, [3] and [4] the other home tracks,
-/// [5] hard-level boss track (HARD_SLOT), [6] board Marimba 2, [7] board Dreamy Keys 1.
-const TRACKS: [&[u8]; 8] = [
+/// ACE-Step tracks by slot: [0] home (Title B), [1] board, [2] focus timer, [3] the other home track,
+/// [4] hard-level boss track (HARD_SLOT), [5] board Marimba 2, [6] board Dreamy Keys 1.
+const TRACKS: [&[u8]; 7] = [
     include_bytes!("../audio/music-home.ogg"),
     include_bytes!("../audio/music-board.ogg"),
     include_bytes!("../audio/music-focus.ogg"),
     include_bytes!("../audio/music-home-2.ogg"),
-    include_bytes!("../audio/music-home-3.ogg"),
     include_bytes!("../audio/music-hard.ogg"),
     include_bytes!("../audio/music-board-2.ogg"),
     include_bytes!("../audio/music-board-3.ogg"),
@@ -3412,9 +3411,9 @@ async fn track(cache: &mut [Option<audio::Sound>; TRACKS.len()], slot: usize) ->
 }
 
 const FOCUS_SLOT: usize = 2;
-const HARD_SLOT: usize = 5;
-const HOME_SLOTS: [usize; 3] = [0, 3, 4];
-const BOARD_SLOTS: [usize; 3] = [1, 6, 7];
+const HARD_SLOT: usize = 4;
+const HOME_SLOTS: [usize; 2] = [0, 3];
+const BOARD_SLOTS: [usize; 3] = [1, 5, 6];
 
 /// Which music slot to play: focus timer, board (boss track on a hard level), or the next home track. A home or board track
 /// already playing is kept; a fresh start takes the next one in turn.
@@ -3474,10 +3473,10 @@ mod tests {
     #[test]
     fn next_slots_are_what_comes_next() {
         use super::{next_slots as n, Screen::*};
-        assert_eq!(n(Main, false, 1, 1), [6, 3], "next board track first, then the next home track");
+        assert_eq!(n(Main, false, 1, 1), [5, 3], "next board track first, then the next home track");
         assert_eq!(n(Main, true, 1, 1), [super::HARD_SLOT, 3]);
-        assert_eq!(n(FocusSetup, false, 1, 1), [super::FOCUS_SLOT, 6, 3], "the focus track is ready before the timer starts");
-        assert_eq!(n(Win, false, 1, 1), [6, 3], "Win's next level has its track ready");
+        assert_eq!(n(FocusSetup, false, 1, 1), [super::FOCUS_SLOT, 5, 3], "the focus track is ready before the timer starts");
+        assert_eq!(n(Win, false, 1, 1), [5, 3], "Win's next level has its track ready");
     }
 
     #[test]
@@ -3485,7 +3484,7 @@ mod tests {
         let roles: Vec<usize> = [&[FOCUS_SLOT, HARD_SLOT][..], &HOME_SLOTS, &BOARD_SLOTS].concat();
         let mut sorted = roles.clone();
         sorted.sort();
-        assert_eq!(sorted, (0..TRACKS.len()).collect::<Vec<_>>(), "each of the eight tracks has exactly one role");
+        assert_eq!(sorted, (0..TRACKS.len()).collect::<Vec<_>>(), "each of the seven tracks has exactly one role");
         assert!(TRACKS.iter().all(|t| t.starts_with(b"OggS")));
     }
 
@@ -3501,21 +3500,21 @@ mod tests {
         assert_eq!(m(false, false, false, Some(0)), 0, "keeps what plays");
         assert_eq!(m(false, true, false, Some(0)), 1, "first board is the original");
         assert_eq!(m(false, true, false, Some(1)), 1, "a board track already playing is kept");
-        assert_eq!(m(false, true, true, Some(1)), 5, "hard level boards get the boss track");
-        assert_eq!(m(false, false, false, Some(5)), 3);
+        assert_eq!(m(false, true, true, Some(1)), 4, "hard level boards get the boss track");
+        assert_eq!(m(false, false, false, Some(4)), 3);
         assert_eq!(m(true, false, false, Some(3)), 2);
-        assert_eq!(m(false, true, false, Some(2)), 6, "next normal level takes Marimba 2");
-        assert_eq!(m(false, false, false, Some(6)), 4);
-        assert_eq!(m(false, true, false, Some(4)), 7, "then Dreamy Keys 1");
-        assert_eq!(m(false, true, false, Some(7)), 7);
+        assert_eq!(m(false, true, false, Some(2)), 5, "next normal level takes Marimba 2");
+        assert_eq!(m(false, false, false, Some(5)), 0, "home wraps to Title B");
+        assert_eq!(m(false, true, false, Some(4)), 6, "then Dreamy Keys 1");
+        assert_eq!(m(false, true, false, Some(6)), 6);
         assert_eq!(m(false, true, false, Some(0)), 1, "and wraps");
-        assert_eq!(m(false, false, false, None), 0, "home wraps to Title B");
+        assert_eq!(m(false, false, false, None), 3, "and on round the home pair");
         let (mut turn, mut bt) = (0, 0);
         let mut m = |p| super::music_slot(false, true, false, p, &mut turn, &mut bt);
         let mut playing = Some(m(None));
         assert_eq!(playing, Some(1));
         playing.take_if(|p| super::BOARD_SLOTS.contains(p)); // Win -> Next level, as the NewLevel effect does
-        assert_eq!(m(playing), 6, "Win then Next takes the next board track");
+        assert_eq!(m(playing), 5, "Win then Next takes the next board track");
     }
     use super::*;
 

@@ -277,7 +277,7 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
         text_in(SCRIPT, s.name(), tin.x + (44.0 + i as f32 * 80.0) * m, tin.center().y + 10.0 * m, 15.0 * m, ink);
     }
     let plant = k.r(36.0, 716.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, plant, "Water it!", m, now);
+    crate::ribbon_btn(jw, plant, "Water it!", 20.0, m, now);
     // the first time mint mana is short, she says where it comes from (#230)
     let short = pick.1 == GREEN && seed.is_some() && g.free_pot().is_some() && have < POUR;
     if short && hint_once(save, "green", &format!("{0} {MANA} comes from matching {0} gems in a level ✨", colour_name(GREEN)), k.p(195.0, 600.0)) {
