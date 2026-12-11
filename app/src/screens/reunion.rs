@@ -69,5 +69,5 @@ pub fn bunny(mess: Option<usize>) {
         draw_line(p(dx - 2.5, -4.0).x, p(0.0, -4.0).y, p(dx + 2.5, -4.0).x, p(0.0, -4.0).y, 1.4 * m, ink); // shut eyes
         draw_circle(p(dx * 1.6, 0.0).x, p(0.0, 0.0).y, 2.2 * m, fade(pink, 0.8));
     }
-    text_a(BODY, "z", p(16.0, -18.0).x, p(0.0, -18.0 - (t * 0.8).fract() * 6.0).y, 11.0 * m, fade(LBL, 1.0 - (t * 0.8).fract()), 0.0);
+    text_a(BODY, "z", p(16.0, -18.0).x, p(0.0, -18.0 - (t * 0.8).fract() * 6.0).y, 11.0 * m, fade(LBL, jewel::loop_env((t * 0.8).fract())), 0.0);
 }

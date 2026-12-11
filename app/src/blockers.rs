@@ -1,7 +1,7 @@
 //! Board elements (blockers, star seeds) and satchel item icons, drawn procedurally in the sigils'
 //! language: soft glows, star sparkles, silver and pearls. Rules: design/levels.md. Art notes: design/level-art.md.
 //! Sizes: `h` is half a board cell; everything is drawn in units of it.
-use crate::jewel::{clock, draw_circle, draw_circle_lines, hash, keys, pearl, silver_line, silver_path, silver_ring, sparkle, Jewels, GEMS, LIGHT, SHAPES};
+use crate::jewel::{clock, loop_env, draw_circle, draw_circle_lines, hash, keys, pearl, silver_line, silver_path, silver_ring, sparkle, Jewels, GEMS, LIGHT, SHAPES};
 use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
 
@@ -250,7 +250,7 @@ impl Jewels {
             for k in 0..3 {
                 let u = (t * 0.5 + hash(seed, 10 + k)).fract();
                 let q = vec2(bowl.x + (hash(seed, 20 + k) - 0.5) * br, bowl.y + br * 0.8 - u * (bowl.y + br * 0.8 - level));
-                draw_circle_lines(q.x, q.y, h * 0.04, h * 0.015, rgba(WHITE, 0.6 * (1.0 - u)));
+                draw_circle_lines(q.x, q.y, h * 0.04, h * 0.015, rgba(WHITE, bubble_alpha(u)));
             }
         }
         // glass shine
@@ -551,9 +551,30 @@ impl Jewels {
                 for k in 0..2 {
                     let u = (t * 0.6 + k as f32 * 0.5).fract();
                     let q = cup + vec2(-0.1 + 0.2 * k as f32, -0.15 - 0.4 * u) * r;
-                    sparkle(q, 0.1 * r * (1.0 - u), 45.0, rgba(WHITE, 1.0 - u));
+                    sparkle(q, 0.1 * r * steam_env(u), 45.0, rgba(WHITE, steam_env(u)));
                 }
             }
+        }
+    }
+}
+
+/// Jar bubble alpha at loop phase `u`: fades in and out so the loop wraps unseen.
+fn bubble_alpha(u: f32) -> f32 {
+    0.6 * loop_env(u)
+}
+
+/// Teacup steam size and alpha factor at loop phase `u`.
+fn steam_env(u: f32) -> f32 {
+    loop_env(u)
+}
+
+#[cfg(test)]
+mod loop_tests {
+    use super::*;
+    #[test]
+    fn no_pop_at_the_wrap() {
+        for f in [bubble_alpha, steam_env] {
+            assert!((f(0.99) - f(0.0)).abs() < 0.06 && (f(0.01) - f(0.0)).abs() < 0.06);
         }
     }
 }
