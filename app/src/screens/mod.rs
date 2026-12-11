@@ -11,7 +11,7 @@ pub mod feed;
 pub mod focus_done;
 pub mod focus_run;
 pub mod focus_setup;
-mod parts;
+pub mod parts;
 pub use parts::*;
 pub mod herbarium;
 pub mod intro;
