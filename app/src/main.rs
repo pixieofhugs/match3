@@ -14,7 +14,7 @@ use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAM
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
 use coven_meta::tutorial;
 use icons::Icon;
-use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
+use jewel::{draw_circle, draw_circle_lines, keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
 use macroquad::audio;
 use macroquad::prelude::*;
 use screen::{Effect, Event, Screen};
@@ -874,8 +874,8 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         (pl.tied[2] > 0).then(|| ("stones", format!("{} / {}", gone(2), pl.tied[2]))),
         (pl.tied[3] > 0).then(|| ("brambles", tied(&pl.shown, 3).to_string())),
         (pl.tied[4] > 0).then(|| ("towers", format!("{} / {}", gone(4), pl.tied[4]))),
-        pl.deal.iter().any(|g| g.0 == "clouds").then(|| ("clouds", pl.game.blocker_left("clouds").to_string())),
-        pl.deal.iter().any(|g| g.0 == "frost").then(|| ("frost", pl.game.blocker_left("frost").to_string())),
+        pl.deal.iter().any(|g| g.0 == "clouds").then(|| ("clouds", pl.shown.iter().map(|c| if let Cell::Cloud(n) = c { *n as u32 } else { 0 }).sum::<u32>().to_string())),
+        pl.deal.iter().any(|g| g.0 == "frost").then(|| ("frost", pl.frost.iter().map(|&f| f as u32).sum::<u32>().to_string())),
     ]
     .into_iter()
     .flatten()
@@ -1003,6 +1003,22 @@ const LBL: Color = hex(0xc9c0ee);
 const BLUSH: Color = hex(0xffd0e3);
 const FRAME: Color = hex(0x160d33);
 const ROSE: Color = hex(0xf07fae);
+/// Silver from dark to pale: an orb's rim, a mirror's rim, a charm's rim. TITLE is the brightest silver.
+const SILVER_DEEP: Color = hex(0xa99fd6);
+const SILVER_MID: Color = hex(0xb9b0e0);
+const SILVER_PALE: Color = hex(0xd9d2f5);
+/// A charm's or locket's night face.
+const NIGHT_FACE: Color = hex(0x1a1040);
+/// Focus mana (sky): the orb's glass, the mana from deep to bright, and the ink that drops behind text on it.
+const ORB_GLASS: Color = hex(0x10163a);
+const MANA_DEEP: Color = hex(0x1d3f8f);
+const MANA_MID: Color = hex(0x4f9be8);
+const MANA_INK: Color = hex(0x0f1a3d);
+/// The mirror's glass, lit at its middle and dark at its rim.
+const MIRROR_LIT: Color = hex(0x463494);
+const MIRROR_DARK: Color = hex(0x150d38);
+/// An unlit star or socket's inner ring.
+const DIM_VIOLET: Color = hex(0x6b5fa8);
 
 fn fade(c: Color, a: f32) -> Color {
     Color::new(c.r, c.g, c.b, c.a * a)
@@ -1079,10 +1095,25 @@ fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
     let (t, seed) = (get_time() as f32, (r.x * 7.0 + r.y) as u32);
     let short = r.w.min(r.h) / m;
     let s = (short / 160.0).clamp(0.4, 1.0); // sparkles shrink with the panel
-    let g = 0.5 + 0.5 * s;
-    outline(&pts, 8.0 * m, fade(LAVENDER, 0.16));
-    outline(&pts, 2.4 * m, LAVENDER);
-    outline(&pts, 1.0 * m, fade(WHITE, 0.75));
+    star_path(&pts, m, 0.5 + 0.5 * s, seed, t, deg);
+    if !corners || short < 60.0 {
+        return;
+    }
+    let k = rad.min(r.w / 2.0).min(r.h / 2.0) * 0.29;
+    for (j, p) in [vec2(r.x + k, r.y + k), vec2(r.right() - k, r.y + k), vec2(r.right() - k, r.bottom() - k), vec2(r.x + k, r.bottom() - k)].into_iter().enumerate() {
+        let p = turn(p);
+        let tw = keys(jewel::clock(t, seed, 90 + j as u32, 4.0, 3.0), &[(0.0, 0.0), (0.9, 0.0), (0.95, 1.0), (1.0, 0.0)]);
+        draw_circle(p.x, p.y, 9.0 * s * m, fade(LAVENDER, 0.18));
+        draw_circle(p.x, p.y, 5.0 * s * m, fade(LAVENDER, 0.35));
+        jewel::sparkle(p, (11.0 + 4.0 * tw) * s * m, deg, WHITE);
+    }
+}
+/// The board's star line along any closed outline `pts`: lavender halo and line, a white core, and star dots every
+/// 40px that twinkle on their own clocks (`g` scales the dots).
+fn star_path(pts: &[Vec2], m: f32, g: f32, seed: u32, t: f32, deg: f32) {
+    outline(pts, 8.0 * m, fade(LAVENDER, 0.16));
+    outline(pts, 2.4 * m, LAVENDER);
+    outline(pts, 1.0 * m, fade(WHITE, 0.75));
     let seg = |i: usize| pts[i].distance(pts[(i + 1) % pts.len()]);
     let len: f32 = (0..pts.len()).map(seg).sum();
     let n = (len / (40.0 * m)).round().max(4.0) as usize;
@@ -1102,17 +1133,6 @@ fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
         if tw > 0.01 {
             jewel::sparkle(q, 8.0 * g * m * tw, 45.0 * u + deg, WHITE);
         }
-    }
-    if !corners || short < 60.0 {
-        return;
-    }
-    let k = rad.min(r.w / 2.0).min(r.h / 2.0) * 0.29;
-    for (j, p) in [vec2(r.x + k, r.y + k), vec2(r.right() - k, r.y + k), vec2(r.right() - k, r.bottom() - k), vec2(r.x + k, r.bottom() - k)].into_iter().enumerate() {
-        let p = turn(p);
-        let tw = keys(jewel::clock(t, seed, 90 + j as u32, 4.0, 3.0), &[(0.0, 0.0), (0.9, 0.0), (0.95, 1.0), (1.0, 0.0)]);
-        draw_circle(p.x, p.y, 9.0 * s * m, fade(LAVENDER, 0.18));
-        draw_circle(p.x, p.y, 5.0 * s * m, fade(LAVENDER, 0.35));
-        jewel::sparkle(p, (11.0 + 4.0 * tw) * s * m, deg, WHITE);
     }
 }
 /// The spec's `.icon` button: a round dark-violet button with a silver stroke and the double ring.
@@ -1193,14 +1213,20 @@ fn fit_step(max: f32, n: usize, span: f32) -> f32 {
 fn shrink_to(w: f32, max: f32) -> f32 {
     (max / w).min(1.0)
 }
+/// How wide a `gem_run` line is at `size`, given how wide `tw` says a string is.
+fn run_width(tw: &dyn Fn(&str, f32) -> f32, head: &str, items: &[(GoalIcon, String)], size: f32) -> f32 {
+    let gap = size * 0.9;
+    let hw = if head.is_empty() { -gap } else { tw(head, size) };
+    hw + items.iter().map(|(_, s)| gap + size * 1.1 + size * 0.3 + tw(s, size)).sum::<f32>()
+}
+/// True when the Pause line would shrink under the 11 mock px floor at `size`, so it takes two lines.
+fn pause_two_lines(width: f32, size: f32, max_w: f32, m: f32) -> bool {
+    size * shrink_to(width, max_w) < 11.0 * m
+}
 /// A centred line no wider than `max_w`: `head`, then each goal as its gem sigil and a label.
 #[allow(clippy::too_many_arguments)]
 fn gem_run(jw: &Jewels, at: Vec2, head: &str, items: &[(GoalIcon, String)], face: usize, size: f32, max_w: f32, col: Color) {
-    let width = |size: f32| {
-        let gap = size * 0.9;
-        let hw = if head.is_empty() { -gap } else { text_w(face, head, size) };
-        hw + items.iter().map(|(_, s)| gap + size * 1.1 + size * 0.3 + text_w(face, s, size)).sum::<f32>()
-    };
+    let width = |size: f32| run_width(&|s, z| text_w(face, s, z), head, items, size);
     let size = size * shrink_to(width(size), max_w);
     let (icon, gap, total) = (size * 1.1, size * 0.9, width(size));
     let hw = if head.is_empty() { -gap } else { text_w(face, head, size) };
@@ -1228,7 +1254,14 @@ fn goal_icon(jw: &Jewels, g: GoalIcon, c: Vec2, r: f32, now: f32, seed: u32) {
     match g {
         GoalIcon::Gem(k) => jw.draw(k, c, r, now, seed, Pose::default()),
         GoalIcon::Blocker("clouds") => jw.cloud(c, h * 0.8, 1, now, seed),
-        GoalIcon::Blocker("frost") => jw.frost(c, h * 0.8, 2, now, seed),
+        GoalIcon::Blocker("frost") => {
+            jw.frost(c, h * 0.8, 2, now, seed);
+            for a in 0..3 {
+                let t = a as f32 * std::f32::consts::PI / 3.0; // three crossing strokes: a snowflake
+                let d = vec2(t.cos(), t.sin()) * h * 0.5;
+                draw_line(c.x - d.x, c.y - d.y, c.x + d.x, c.y + d.y, (r * 0.14).max(1.0), WHITE);
+            }
+        }
         GoalIcon::Blocker("seeds") => jw.star_seed(c, h, now, seed),
         GoalIcon::Blocker("ribbons") => {
             jw.draw(5, c, r * 0.7, now, seed, Pose::default());
@@ -1249,7 +1282,12 @@ fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
         (GoalIcon::Gem(c), if start { left.to_string() } else { format!("{}/{total}", total - left) })
     });
     let blockers = pl.deal.iter().map(|&(g, total)| {
-        let left = pl.game.blocker_left(g);
+        // towers and jars count objects, as the HUD chips do, not hits and charges
+        let (left, total) = match g {
+            "jars" => (tied(&pl.shown, 1), pl.tied[1]),
+            "towers" => (tied(&pl.shown, 4), pl.tied[4]),
+            _ => (pl.game.blocker_left(g), total),
+        };
         let label = match g {
             "brambles" if start => "clear all".to_string(),
             "brambles" => format!("{left} left"),
@@ -1685,8 +1723,15 @@ fn draw_pause(pl: &Play, level: usize, sounds: &mut [bool; 3], jw: &Jewels) -> O
     sv(k.r(24.0, 170.0, 342.0, 374.0), 22.0 * m, m);
     ribbon(k.r(85.0, 146.0, 220.0, 48.0), "Paused", 22.0 * m, m);
     twinkle(jw, k.p(366.0, 170.0), 26.0 * m, now, 0.0);
-    let head = format!("level {level} · {} moves ·", pl.game.moves_left);
-    gem_run(jw, k.p(195.0, 226.0), &head, &goal_items(pl, false), BODY, 13.0 * m, 300.0 * m, LBL);
+    let items = goal_items(pl, false);
+    let one = format!("level {level} · {} moves ·", pl.game.moves_left);
+    let tw = |s: &str, z: f32| text_w(BODY, s, z);
+    if pause_two_lines(run_width(&tw, &one, &items, 13.0 * m), 13.0 * m, 300.0 * m, m) {
+        gem_run(jw, k.p(195.0, 218.0), &format!("level {level} · {} moves", pl.game.moves_left), &[], BODY, 13.0 * m, 300.0 * m, LBL);
+        gem_run(jw, k.p(195.0, 236.0), "", &items, BODY, 13.0 * m, 300.0 * m, LBL);
+    } else {
+        gem_run(jw, k.p(195.0, 226.0), &one, &items, BODY, 13.0 * m, 300.0 * m, LBL);
+    }
     for (i, (g, label)) in [(Glyph::Music, "music"), (Glyph::Sound, "sound"), (Glyph::Buzz, "buzz")].into_iter().enumerate() {
         let c = k.p(119.0 + 76.0 * i as f32, 274.0);
         if sounds[i] {
@@ -2369,6 +2414,14 @@ async fn main() {
     let (mut stats, mut fingers) = (Vec::<String>::new(), 0);
     let mut star_rng = Rng::new(42);
     let stars: Vec<Vec2> = (0..70).map(|_| vec2(star_rng.below(1000) as f32, star_rng.below(1000) as f32) / 1000.0).collect();
+    // a night sky with a sparkle up before the art loads, so the window never sits blank
+    let u = screen_width().min(screen_height() * 0.5625) / 540.0;
+    clear_background(NIGHT);
+    for s in &stars {
+        draw_circle(s.x * screen_width(), s.y * screen_height(), 1.5 * u, Color::new(1.0, 1.0, 1.0, 0.35));
+    }
+    jewel::sparkle(vec2(screen_width(), screen_height()) / 2.0, 14.0 * u, 0.0, Color::new(1.0, 1.0, 1.0, 0.9));
+    next_frame().await;
     let mut seed = (miniquad::date::now() * 1000.0) as u64;
     let (store, mut save) = store::Store::open();
     // the debug blocks below change the save, so they only run on a memory-only SIGILS_BANK save
@@ -2506,6 +2559,10 @@ async fn main() {
     if test_run && std::env::var("SIGILS_SEAL").is_ok() {
         save.focus = Some(coven_meta::focus::Session::start(clock.now - 3600, coven_meta::focus::PRESETS[0]));
     }
+    // desktop testing (with SIGILS_BANK): SIGILS_FOCUS_MIN=14 starts the default session 14 minutes ago, to shoot the circle part-lit (14.9 lights a star 6s in)
+    if let Some(n) = std::env::var("SIGILS_FOCUS_MIN").ok().filter(|_| test_run).and_then(|n| n.parse::<f64>().ok()) {
+        save.focus = Some(coven_meta::focus::Session::start(clock.now - (n * 60.0) as u64, coven_meta::focus::DEFAULT_PRESET));
+    }
     // desktop testing (with SIGILS_BANK): SIGILS_WANT=bok_choy makes that her wish, to shoot the wish card's steps
     if let Some(s) = std::env::var("SIGILS_WANT").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " "))) {
         save.want = Some(s);
@@ -2548,6 +2605,7 @@ async fn main() {
         audio::load_sound_from_bytes(include_bytes!("../audio/music-focus.ogg")).await.expect("bundled music"),
         audio::load_sound_from_bytes(include_bytes!("../audio/music-home-2.ogg")).await.expect("bundled music"),
         audio::load_sound_from_bytes(include_bytes!("../audio/music-home-3.ogg")).await.expect("bundled music"),
+        audio::load_sound_from_bytes(include_bytes!("../audio/music-hard.ogg")).await.expect("bundled music"),
     ];
     let mut playing = None;
     let mut home_turn = 0;
@@ -2555,10 +2613,72 @@ async fn main() {
     let over_board = |s: Screen| matches!(s, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
     // screen transitions (#90)
     let mut flow = screen::Flow::new();
+    // ghost player: SIGILS_GHOST=out.tsv taps a grid over the opening screen, resetting after each tap
+    if test_run && (std::env::var("SIGILS_GHOST").is_ok() || std::env::var("SIGILS_SHOT").is_ok()) {
+        save.sounds = [false; 3]; // ghost runs stay silent; sfx::PLAYED still counts every request
+    }
+    let mut ghost = std::env::var("SIGILS_GHOST").ok().filter(|_| test_run).map(|out| {
+        let step = std::env::var("SIGILS_GHOST_STEP").ok().and_then(|v| v.parse().ok()).unwrap_or(30.0f32);
+        let mut pts = vec![(-1.0f32, -1.0f32)]; // a no-tap probe first: what changes on its own
+        let mut y = step / 2.0;
+        while y < 844.0 {
+            let mut x = step / 2.0;
+            while x < 390.0 {
+                pts.push((x, y));
+                x += step;
+            }
+            y += step;
+        }
+        (out, pts, 0usize, 0u8, get_time(), mode, save.clone(), 0usize, (false, None::<String>), String::new(), (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me.clone()))
+    });
     loop {
         fake_taps();
         warm_fonts();
-        let u =screen_width().min(screen_height() * 0.5625) / 540.0;
+        if let Some((out, pts, k, phase, t0, m0, s0, sfx0, seen, log_, locals)) = ghost.as_mut() {
+            let now = get_time();
+            let idle = flow.going.is_none() && !flow.busy(mode) && !SHOWN.get().1;
+            if *phase == 0 && idle && now - *t0 > if *k == 0 { 2.5 } else { 0.35 } {
+                if *k == 0 {
+                    // the opening state is whatever settled, so SIGILS_END's Win and Lose count too
+                    (*m0, *s0, *locals) = (mode, save.clone(), (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me.clone()));
+                }
+                *sfx0 = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed);
+                *seen = (false, None);
+                let (x, y) = pts[*k];
+                if x >= 0.0 {
+                    FAKE.set(Some(Mock::new().p(x, y)));
+                }
+                (*phase, *t0) = (1, now);
+            } else if *phase == 1 {
+                if mode != *m0 || flow.going.is_some() {
+                    seen.0 = true;
+                }
+                if let Some(l) = screens::bubble_line() {
+                    seen.1 = Some(l);
+                }
+                if now - *t0 > 0.6 {
+                    let sound = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed) > *sfx0;
+                    let saved = save != *s0;
+                    let picked = (pot_pick, bloom_pick, feed_pick.0, focus_pick, herb, me.clone()) != (locals.0, locals.1, locals.2.0, locals.3, locals.4, locals.5.clone());
+                    let (x, y) = pts[*k];
+                    log_.push_str(&format!("{x}\t{y}\t{}\t{}\t{}\t{}\t{}\t{:?}\n", seen.0 as u8, sound as u8, seen.1.is_some() as u8, saved as u8, picked as u8, seen.1.clone().unwrap_or_default()));
+                    // reset to the opening state
+                    mode = *m0;
+                    save = s0.clone();
+                    (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me) = locals.clone();
+                    flow = screen::Flow::new();
+                    flow.since = 10.0;
+                    screens::hush();
+                    *k += 1;
+                    (*phase, *t0) = (0, now);
+                    if *k == pts.len() {
+                        std::fs::write(&*out, &*log_).unwrap();
+                        std::process::exit(0);
+                    }
+                }
+            }
+        }
+        let u = screen_width().min(screen_height() * 0.5625) / 540.0;
         clear_background(NIGHT);
         screens::plate();
         for s in &stars {
@@ -2733,8 +2853,7 @@ async fn main() {
                 evs.extend(screens::focus_run::draw(&mut save, clock.now, bell_on, &jw, &bee))
             }
             Screen::FocusDone => {
-                evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee));
-                screens::poke::at(&me, Mock::new().r(150.0, 480.0, 90.0, 202.0)); // below the cloud, above the buttons; her head moves with the bonus lines
+                evs.extend(screens::focus_done::draw(&mut save, clock.now, &me, &jw, &bee));
             }
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
@@ -2833,7 +2952,7 @@ async fn main() {
                     screens::intro::guide(&b, g);
                 }
                 if let Some(it) = pl.intro.filter(|_| live) {
-                    if screens::intro::element(it, &jw) {
+                    if screens::intro::element(it, &jw, b.o.y + pl.game.h as f32 * b.cs) {
                         tutorial::seen(&mut save, it.id);
                         store.write(&save);
                         pl.intro = None;
@@ -2973,7 +3092,7 @@ async fn main() {
             mode = to;
         }
         let board = over_board(mode);
-        let want = (save.sounds[0] && !test_run).then(|| music_slot(mode == Screen::FocusRun, board, playing, &mut home_turn));
+        let want = (save.sounds[0] && !test_run).then(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut home_turn));
         if want != playing {
             playing.inspect(|&p| audio::stop_sound(&music[p]));
             want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: if w == FOCUS_SLOT { 0.45 } else { 0.6 } }));
@@ -3114,8 +3233,9 @@ fn shot() {
         img.bytes.chunks_mut(4).for_each(|p| p[3] = 255); // translucent scrims leave alpha < 1, which viewers show grey (#26)
         img.export_png(path);
         TAKEN.set(n + 1);
-        if n + 1 == shots.len() {
-            std::process::exit(0); // returning from main segfaults in macroquad's teardown
+        // returning from main segfaults in macroquad's teardown; a ghost run exits once its taps are done
+        if n + 1 == shots.len() && std::env::var("SIGILS_GHOST").is_err() {
+            std::process::exit(0);
         }
     }
 }
@@ -3165,15 +3285,16 @@ fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run:
 }
 
 const FOCUS_SLOT: usize = 2;
+const HARD_SLOT: usize = 5;
 const HOME_SLOTS: [usize; 3] = [0, 3, 4];
 
-/// Which music slot to play: focus timer, board, or the next home track. A home track already
+/// Which music slot to play: focus timer, board (boss track on a hard level), or the next home track. A home track already
 /// playing is kept; a fresh start takes the next one in turn.
-fn music_slot(focus: bool, board: bool, playing: Option<usize>, home_turn: &mut usize) -> usize {
+fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, home_turn: &mut usize) -> usize {
     if focus {
         FOCUS_SLOT
     } else if board {
-        1
+        if hard { HARD_SLOT } else { 1 }
     } else if let Some(p) = playing.filter(|p| HOME_SLOTS.contains(p)) {
         p
     } else {
@@ -3187,13 +3308,14 @@ mod tests {
     #[test]
     fn music_slot_rotates_home_and_keeps_others_single() {
         let mut turn = 0;
-        assert_eq!(super::music_slot(false, false, None, &mut turn), 0);
-        assert_eq!(super::music_slot(false, false, Some(0), &mut turn), 0, "keeps what plays");
-        assert_eq!(super::music_slot(false, true, Some(0), &mut turn), 1);
-        assert_eq!(super::music_slot(false, false, Some(1), &mut turn), 3);
-        assert_eq!(super::music_slot(true, false, Some(3), &mut turn), 2);
-        assert_eq!(super::music_slot(false, false, Some(2), &mut turn), 4);
-        assert_eq!(super::music_slot(false, false, None, &mut turn), 0, "wraps to Title B");
+        assert_eq!(super::music_slot(false, false, false, None, &mut turn), 0);
+        assert_eq!(super::music_slot(false, false, false, Some(0), &mut turn), 0, "keeps what plays");
+        assert_eq!(super::music_slot(false, true, false, Some(0), &mut turn), 1);
+        assert_eq!(super::music_slot(false, true, true, Some(1), &mut turn), 5, "hard level boards get the boss track");
+        assert_eq!(super::music_slot(false, false, false, Some(1), &mut turn), 3);
+        assert_eq!(super::music_slot(true, false, false, Some(3), &mut turn), 2);
+        assert_eq!(super::music_slot(false, false, false, Some(2), &mut turn), 4);
+        assert_eq!(super::music_slot(false, false, false, None, &mut turn), 0, "wraps to Title B");
     }
     use super::*;
 
@@ -3261,6 +3383,34 @@ mod tests {
                 assert_eq!(got, want, "level {i}");
             }
         }
+    }
+
+    #[test]
+    fn start_labels_name_what_is_left() {
+        let label = |i: usize, g: &str| {
+            let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+            let level = parse(&std::fs::read_to_string(format!("{dir}/{i:04}.txt")).unwrap()).unwrap();
+            let pl = Play::new(&level, i, 1);
+            goal_items(&pl, true).into_iter().find(|x| x.0 == GoalIcon::Blocker(g.to_string().leak())).unwrap().1
+        };
+        assert_eq!(label(17, "frost"), "9");
+        assert_eq!(label(64, "brambles"), "clear all");
+        assert_eq!(label(31, "seeds"), "2");
+        // towers and jars count objects, as the HUD does: level 49's jars, level 100's towers
+        assert_eq!(label(49, "jars"), "2");
+    }
+
+    #[test]
+    fn level_100_pause_line_fits_on_two_lines() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0100.txt")).unwrap()).unwrap();
+        let items = goal_items(&Play::new(&level, 100, 1), false);
+        let tw = |s: &str, z: f32| s.chars().count() as f32 * z * 0.55; // a stand-in face: 0.55 em a letter
+        let one = run_width(&tw, "level 100 · 25 moves ·", &items, 13.0);
+        assert!(pause_two_lines(one, 13.0, 300.0, 1.0));
+        let (head, goals) = (run_width(&tw, "level 100 · 25 moves", &[], 13.0), run_width(&tw, "", &items, 13.0));
+        assert!(head <= 300.0 && goals * shrink_to(goals, 300.0) <= 300.01 && 13.0 * shrink_to(goals, 300.0) >= 11.0);
+        assert!(!pause_two_lines(250.0, 13.0, 300.0, 1.0));
     }
 
     #[test]

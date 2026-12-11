@@ -4,7 +4,7 @@
 > Art and asset list for these elements: `design/level-art.md`. File format: `ARCHITECTURE.md` § Level format.
 
 ## Status today
-`core` plays holes, colours, power pieces and every blocker: gloom clouds, frost, star seeds, hex ribbons, mana jars, hex stones, hex brambles and invader towers. Their levels are retuned with the bot. The one-move bot never builds a power piece on purpose, and only a blast breaks a stone, so it under-reads stone levels; those cap at 40 moves (#67).
+`core` plays holes, colours, power pieces and every blocker: gloom clouds, frost, star seeds, hex ribbons, mana jars, hex stones, hex brambles and invader towers. Their levels are retuned with the bot. The one-move bot never builds a power piece on purpose, and only a blast breaks a stone, so it under-reads stone levels; those cap at 40 moves (#67), except stone levels 87 and 99 (see § Difficulty knobs).
 
 ## Rules the plan follows (research)
 1. **Order and curve first.** Decide the order elements arrive in and the difficulty curve before building levels (Playrix, [WN 2019](https://gameworldobserver.com/2019/09/27/playrix-levels-elements-match-3)).
@@ -19,10 +19,10 @@
 ## Difficulty knobs
 In rough order of strength:
 - **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54). Exception: jar levels mostly use 4 colours (at 5 the one-move bot did badly on them); medium jar levels 50, 51, 59, 63, 71, 80, 87, 92, 96, 99 do. Level 52 (jars, medium) stays at 5. See the #66 assumptions. #266 fixed the jar mediums with extra moves alone.
-- **moves:** 20–35 (jar, ribbon and blocker levels may run outside it: 39 and 48 sit at 13, 65 at 9, 74 at 13, 77 at 14, 66 at 16; 54, 60, 82, 88 and 92 at 37, 84 at 39, 56, 62 and 95 at 40, 93 at 42, 87 at 46, 71 at 52, 86 at 49; jar mediums 50, 51, 52, 59, 63, 80, 96 at 28–38); star-seed levels up to 46 (33, 47, 83, 90, 99). The win-rate bot plays one greedy move at a time and can't set up a seed's drop or build a blast on purpose, so it needs spare moves on seed and stone levels to reach the § Schedule targets. Per #65's assumption, revisit with play data (#202).
-  - **Check against a human** (too short for the bot curve; bramble and tower mediums are very easy for the bot): 39 and 48 (13 moves only work because the greedy bot never runs short of colour-goal gems), 65 (medium, 9), 74 (medium, 11), 77 (HARD, 14).
+- **moves:** 20–35 (jar, ribbon and blocker levels may run outside it: 39 and 48 sit at 13, 65 at 9, 74 at 13, 77 at 14, 66 at 16; 54, 60, 82, 88 and 92 at 37, 84 at 39, 56, 62 and 95 at 40, 93 at 42, 87 at 46, 71 at 52, 86 at 49; jar mediums 50, 51, 52, 59, 63, 80, 96 at 28–38); star-seed levels up to 46, and 99 at 62 (33, 47, 83, 90). The win-rate bot plays one greedy move at a time and can't set up a seed's drop or build a blast on purpose, so it needs spare moves on seed and stone levels to reach the § Schedule targets. Per #65's assumption, revisit with play data (#202).
+  - **Check against a human** (too short for the bot curve; bramble and tower mediums are very easy for the bot): 39 and 48 (13 moves only work because the greedy bot never runs short of colour-goal gems), 65 (medium, 9), 74 (medium, 13), 77 (HARD, 14).
   - **Stale notes:** 62 (77%) and 86 (68%) sit fine; the old 12% and 53% numbers were stale since the #210 retune, not caused by the bot peeking.
-  - Stone levels are capped at 40 moves because the bot can't plan blasts; real players should do better.
+  - Stone levels are capped at 40 moves because the bot can't plan blasts; real players should do better. Named exceptions: 87 (46) and 99 (62) mix goal stones with jars, and #266 retuned them with moves alone.
 - **goal size**
 - **blocker count and layers**
 - **board shape**
@@ -90,15 +90,15 @@ The satchel is already in the UI spec (`LevelStart`: 3 pre-level slots; `Board`:
 Every **New** level above opens with a one-card intro: the element's art, one line of copy and a pointing hand on the first useful move. Mockups: `design/ui/screens/ElementIntro.png` (element intro) and `design/ui/screens/ItemUnlock.png` (item unlock); routing in `design/ui/README.md`.
 
 ## Win rates
-Fair (non-peeking) bot, `winrate`, 200 seeds per level, after the #266 retune. Before = the same bot on the old levels. Tier comes from each level file's header (1–2 count as easy, 100 as hard).
+Fair (non-peeking) bot, `winrate`, 200 seeds per level, after the #266 retune. Before = the same bot on the old levels; both columns rerun in #305 (before = the levels just before #300, after = master). Tier comes from each level file's header (1–2 count as easy, 100 as hard).
 
 | tier | levels | before | after |
 |---|---|---|---|
-| easy | 42 | 98.1% | 98.1% |
-| medium (incl. 2 medium-hard) | 45 | 71.3% | 78.5% |
-| HARD | 13 | 61.8% | 61.8% |
+| easy | 42 | 97.9% | 98.1% |
+| medium (incl. 2 medium-hard) | 45 | 70.4% | 78.5% |
+| HARD | 13 | 61.7% | 61.7% |
 
-Easy > medium > hard on average, and every hard level is followed by relief or an easy intro. No easy level is under 85% (lowest: 85 at 90%, 53 at 89%, 56 at 89.5%, 49 at 94%).
+Easy > medium > hard on average, and every hard level is followed by relief or an easy intro. No easy level is under 85% (lowest: 53 at 89%, 56 at 89.5%, 85 at 90%, 30 at 90.5%).
 
 Levels changed (moves; win rate before → after):
 

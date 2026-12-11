@@ -209,7 +209,7 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
         text_in(BODY, s.name(), r.center().x, r.y + 57.0 * m, 14.0 * m, TITLE);
         text_in(BODY, &format!("{} ×{n}", s.rarity().name()), r.center().x, r.y + 76.0 * m, 11.0 * m, LBL);
         if tapped(r) {
-            *pick = (i, GREEN, true);
+            on_card(pick, i);
         }
     }
 
@@ -234,7 +234,7 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
             let wakes = coven_meta::xp::level_of(coven_meta::xp::Unlock::Colour(i as u8));
             blocked(r, &wakes.map_or(format!("{name} magic is still asleep ✨"), |lv| format!("{name} magic wakes at lv {lv} ✨")));
         } else if tapped(r) {
-            (pick.1, pick.2) = (i as u8, true);
+            on_colour(pick, i as u8);
         }
     }
 
@@ -290,6 +290,14 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
 }
 
 /// A seed or colour tapped this visit and not yet poured is mid-edit; `here` is whether the sheet is the screen now.
+pub fn on_card(pick: &mut (usize, u8, bool), i: usize) {
+    *pick = (i, GREEN, true);
+}
+
+pub fn on_colour(pick: &mut (usize, u8, bool), c: u8) {
+    (pick.1, pick.2) = (c, true);
+}
+
 pub fn mid_edit(pick: &(usize, u8, bool), here: bool) -> bool {
     pick.2 && here
 }
@@ -303,7 +311,10 @@ mod tests {
     fn a_pick_is_mid_edit_only_on_the_visit_it_was_tapped() {
         let mut pick = (0, 0, false);
         assert!(!super::mid_edit(&pick, true)); // just opened
-        pick.2 = true; // a card or colour tap
+        super::on_card(&mut pick, 1);
+        assert!(super::mid_edit(&pick, true));
+        pick.2 = false;
+        super::on_colour(&mut pick, 2);
         assert!(super::mid_edit(&pick, true));
         let left = next(Screen::PotSheet, Event::Back, false).0; // x or outside tap
         assert!(!super::mid_edit(&pick, left == Screen::PotSheet));

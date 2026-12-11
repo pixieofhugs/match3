@@ -1,7 +1,7 @@
 //! Board elements (blockers, star seeds) and satchel item icons, drawn procedurally in the sigils'
 //! language: soft glows, star sparkles, silver and pearls. Rules: design/levels.md. Art notes: design/level-art.md.
 //! Sizes: `h` is half a board cell; everything is drawn in units of it.
-use crate::jewel::{clock, hash, keys, pearl, silver_line, silver_path, silver_ring, sparkle, Jewels, GEMS, LIGHT, SHAPES};
+use crate::jewel::{clock, draw_circle, draw_circle_lines, hash, keys, pearl, silver_line, silver_path, silver_ring, sparkle, Jewels, GEMS, LIGHT, SHAPES};
 use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
 

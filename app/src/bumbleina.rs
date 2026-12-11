@@ -142,7 +142,30 @@ const GRID: usize = 8;
 
 impl Rig {
     pub fn new() -> Rig {
-        let tex = |b: &[u8]| Texture2D::from_file_with_format(b, Some(ImageFormat::Png));
+        let files: [&[u8]; 20] = [
+            include_bytes!("../art/bumbleina/body-dress.png"),
+            include_bytes!("../art/bumbleina/body-overalls.png"),
+            include_bytes!("../art/bumbleina/body-prince.png"),
+            include_bytes!("../art/bumbleina/curl-dress-l.png"),
+            include_bytes!("../art/bumbleina/curl-dress-r.png"),
+            include_bytes!("../art/bumbleina/curl-overalls-l.png"),
+            include_bytes!("../art/bumbleina/curl-overalls-r.png"),
+            include_bytes!("../art/bumbleina/curl-prince-l.png"),
+            include_bytes!("../art/bumbleina/curl-prince-r.png"),
+            include_bytes!("../art/bumbleina/arm-dress.png"),
+            include_bytes!("../art/bumbleina/cap-dress.png"),
+            include_bytes!("../art/bumbleina/armup-dress.png"),
+            include_bytes!("../art/bumbleina/hand-dress.png"),
+            include_bytes!("../art/bumbleina/handtilt-dress.png"),
+            include_bytes!("../art/bumbleina/eyes-closed.png"),
+            include_bytes!("../art/bumbleina/eyes-wink.png"),
+            include_bytes!("../art/bumbleina/eyes-sleepy.png"),
+            include_bytes!("../art/bumbleina/mouth-half.png"),
+            include_bytes!("../art/bumbleina/mouth-open.png"),
+            include_bytes!("../art/bumbleina/mouth-surprised.png"),
+        ];
+        let mut images = crate::plants::decode_all(&files).into_iter(); // in the order the fields below take them
+        let mut tex = |_: &[u8]| Texture2D::from_image(&images.next().unwrap());
         let eyes = |tex| Layer { tex, at: vec2(346.0, 158.0) };
         let mouth = |tex| Layer { tex, at: vec2(393.0, 215.0) };
         Rig {

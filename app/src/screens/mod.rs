@@ -11,6 +11,8 @@ pub mod feed;
 pub mod focus_done;
 pub mod focus_run;
 pub mod focus_setup;
+mod parts;
+pub use parts::*;
 pub mod herbarium;
 pub mod intro;
 pub mod journal;
@@ -193,6 +195,11 @@ pub fn bubble_eats() -> bool {
 /// Keeps the bubble up through this frame's press (a tap on her inside the line's cooldown, #234).
 pub fn hold_bubble() {
     BUBBLE.with(|w| w.borrow_mut().as_mut().map(|b| b.fresh = true));
+}
+
+/// The bubble's line, or "popover", if one is up (for the ghost player).
+pub fn bubble_line() -> Option<String> {
+    BUBBLE.with(|w| w.borrow().as_ref().map(|b| b.line.clone())).or_else(|| POP.with(|w| w.borrow().is_some().then(|| "popover".to_string())))
 }
 
 /// Takes the bubble and popover down (the screen changed).

@@ -169,76 +169,79 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     jw.glow(k.p(195.0, 96.0), 70.0 * m, Color::new(0.95, 0.83, 0.42, 0.25 + 0.4 * f));
     text_in(DECO, stage, k.p(195.0, 0.0).x, k.p(0.0, 105.0).y, 24.0 * m, CREAM);
 
-    // the circle: rings, one star node per minute in {n/7} order, woven as they light; the six gems; the mana orb
-    let c = k.p(195.0, 296.0);
-    jw.glow(c, (180.0 + 110.0 * f) * m, Color::new(1.0, 0.85, 0.8, 0.06 + 0.25 * f));
+    // the circle: rings, one star node per minute in {n/7} order, woven as they light; the six gems; the focus-mana orb
+    let c = k.p(195.0, 300.0);
+    let age = minute_age(lit, get_time()); // seconds since the newest star lit: each minute is a little moment
+    let pop = (age / 0.5).min(1.0);
+    let surge = (1.0 - age / 1.4).max(0.0);
+    jw.glow(c, (180.0 + 110.0 * f) * m, Color::new(0.55, 0.78, 1.0, 0.06 + 0.22 * f + 0.1 * surge));
     draw_circle_lines(c.x, c.y, 162.0 * m, 1.5 * m, fade(SV, 0.55));
-    dotted(&circle_pts(c, 157.0 * m, 160), 7.0 * m, 1.0 * m, fade(SV, 0.5));
+    let turn = t * TAU / 240.0; // the dotted ring turns once every four minutes
+    dotted(&(0..160).map(|i| c + Vec2::from_angle(i as f32 * TAU / 160.0 + turn) * 157.0 * m).collect::<Vec<_>>(), 7.0 * m, 1.0 * m, fade(SV, 0.5));
     draw_circle_lines(c.x, c.y, 150.0 * m, 10.0 * m, fade(SV, 0.12));
     let star = |i: usize| c + Vec2::from_angle((i * 7 % n) as f32 / n as f32 * TAU - TAU / 4.0) * 150.0 * m;
     for i in 1..lit {
-        draw_line(star(i - 1).x, star(i - 1).y, star(i).x, star(i).y, 1.3 * m, fade(SV, 0.8));
+        // the newest threads glow, older ones settle back so the weave stays a constellation, not a tangle
+        let a = 0.3 + 0.55 * ((i + 8) as f32 - lit as f32).clamp(0.0, 8.0) / 8.0;
+        let (p0, p1) = (star(i - 1), star(i));
+        let p1 = if i + 1 == lit { p0.lerp(p1, (age / 0.6).min(1.0)) } else { p1 }; // the new thread draws itself
+        draw_line(p0.x, p0.y, p1.x, p1.y, 1.3 * m, fade(SV, a));
+    }
+    if lit >= 2 {
+        // a comet of light runs the woven path, start to newest star, every 12s
+        let s = (t / 12.0).fract() * (lit - 1) as f32;
+        let p = star(s as usize).lerp(star(s as usize + 1), s.fract());
+        jw.glow(p, 14.0 * m, Color::new(0.75, 0.88, 1.0, 0.8));
+        jewel::sparkle(p, 5.0 * m, 45.0, WHITE);
     }
     for i in 0..n {
         let p = star(i);
         if i < lit {
-            let r = if i + 1 == lit { 13.0 } else { 8.0 } * m;
-            jw.glow(p, r * 2.2, Color::new(0.79, 0.72, 1.0, 0.7));
+            let newest = i + 1 == lit;
+            let r = if newest { 13.0 * back_out(pop) * (1.0 + 0.06 * (t * 2.4).sin()) } else { 8.0 } * m;
+            jw.glow(p, r * 2.2, Color::new(0.72, 0.82, 1.0, 0.7));
             jewel::sparkle(p, r, 0.0, WHITE);
+            if newest && age < 0.9 {
+                draw_circle_lines(p.x, p.y, (6.0 + 44.0 * age) * m, 2.0 * m, fade(LIGHT_OF[4], 1.0 - age / 0.9));
+            }
         } else {
-            draw_circle(p.x, p.y, 2.5 * m, hex(0x6b5fa8));
+            draw_circle(p.x, p.y, 2.5 * m, DIM_VIOLET);
         }
     }
-    for (i, &gem) in GEMS.iter().enumerate() {
+    for i in 0..GEMS.len() {
+        // the six runes sit in sockets inside the circle of stars, and light at every 4 minutes (all six by minute 24 of 25)
         let a = -TAU / 4.0 + TAU / 12.0 + i as f32 * TAU / 6.0;
-        let on = f * 25.0 >= (i + 1) as f32 * 4.0; // all six by minute 24 of 25
-        let p = c + Vec2::from_angle(a) * 166.0 * m;
-        if on {
-            jw.glow(p, 22.0 * m, fade(gem, 0.8));
-        }
-        jw.draw(i as u8, p, 9.0 * m, t, 4700 + i as u32, Pose { alpha: if on { 1.0 } else { 0.3 }, ..Default::default() });
+        rune_socket(jw, i, c + Vec2::from_angle(a) * 116.0 * m, f * 25.0 >= (i + 1) as f32 * 4.0, m, t);
     }
-    jw.glow(c, (90.0 + 70.0 * f) * m, Color::new(1.0, 0.96, 0.78, 0.35));
-    draw_circle(c.x, c.y, 84.5 * m, hex(0xa99fd6));
-    draw_circle_lines(c.x, c.y, 82.0 * m, 3.0 * m, hex(0xf4f1ff));
-    draw_circle(c.x, c.y, 75.5 * m, hex(0x1a1040));
-    // mana rising in the orb: rose at the bottom to gold at the top, as full as the circle is lit
-    let r = 74.0 * m;
-    let mut y = r - 2.0 * r * f;
-    while y < r {
-        let w = (r * r - y * y).max(0.0).sqrt();
-        let up = (r - y) / (2.0 * r);
-        let col = if up < 0.5 { mix(hex(0xc94b85), ROSE, up * 2.0) } else { mix(ROSE, hex(0xf2d36b), up * 2.0 - 1.0) };
-        draw_line(c.x - w, c.y + y, c.x + w, c.y + y, 1.6 * m, fade(col, 0.92));
-        y += 1.2 * m;
-    }
-    dotted(&circle_pts(c, 74.0 * m, 64), 5.0 * m, 0.6 * m, fade(SV, 0.6));
-    draw_arc(c.x - 2.0 * m, c.y + 4.0 * m, 24, 52.0 * m, 215.0, 4.0 * m, 60.0, fade(WHITE, 0.55));
+    jw.glow(c, (90.0 + 70.0 * f + 30.0 * surge) * m, Color::new(0.8, 0.92, 1.0, 0.3));
+    mana_orb(c, 74.0 * m, f, t, surge, m);
     let left = s.focus_secs.saturating_sub(s.active_secs(now));
+    text_in(DECO, &clock_text(left), c.x, c.y + 8.0 * m, 38.0 * m, MANA_INK); // a soft drop so it reads on light mana
     text_in(DECO, &clock_text(left), c.x, c.y + 6.0 * m, 38.0 * m, WHITE);
-    text_in(BODY, &format!("+{} moves", s.paid_min), c.x, c.y + 34.0 * m, 17.0 * m, CREAM);
+    text_in(BODY, &format!("+{} moves", s.paid_min), c.x, c.y + 35.5 * m, 17.0 * m, MANA_INK);
+    text_in(BODY, &format!("+{} moves", s.paid_min), c.x, c.y + 34.0 * m, 17.0 * m, WHITE);
 
-    // Bumbleina channelling, and what she says
-    let frame = k.r(16.0, 476.0, 96.0, 132.0);
-    arch(jw, frame, m);
-    bee.draw(k.p(64.0, 604.0), 120.0 * m, t, false);
+    // Bumbleina channelling in a magic mirror, and what she says in her cloud
+    mirror(jw, bee, k.r(16.0, 452.0, 116.0, 190.0), m, t);
     let says = ["ready when you are!", "ooh, a spark! keep going", "the circle is humming!", "I can feel the mana rising!", "so close, nearly a spell!"];
     let say = if s.is_paused() { "resting a moment~" } else { says[((f * 5.0) as usize).min(4)] };
-    let bubble = k.r(124.0, 522.0, 250.0, 46.0);
-    sv(bubble, 16.0 * m, m);
-    let size = (15.0 * m).min(222.0 * m * 15.0 / text_w(SCRIPT, say, 15.0).max(1.0));
-    text_a(SCRIPT, say, bubble.x + 14.0 * m, bubble.y + 30.0 * m, size, BLUSH, 0.0);
+    let w = (text_w(SCRIPT, say, 14.0 * m) / m + 44.0).clamp(110.0, 220.0);
+    let r = k.r(158.0 + (216.0 - w) / 2.0, 500.0, w, 64.0);
+    cloud(&k, r, &[say], r.y + 19.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)), t);
 
-    let (pause, end) = (k.r(16.0, 618.0, 172.0, 48.0), k.r(202.0, 618.0, 172.0, 48.0));
-    pill_button(pause, if s.is_paused() { "Resume" } else { "Pause" }, false, m, t);
+    // Pause and End early hang as charms from a beaded silver garland
+    let (g0, g1, sag) = (k.p(28.0, 652.0), k.p(362.0, 652.0), 18.0 * m);
+    let gp = garland(g0, g1, sag, 16, m);
+    let paused = s.is_paused();
+    let pause = charm(jw, gp(0.33), 30.0 * m, if paused { "resume" } else { "pause" }, Charm::Pause(paused), m, t, 0.0);
     if tapped(pause) {
-        if s.is_paused() {
+        if paused {
             s.resume(now);
         } else {
             s.pause(now);
         }
     }
-    pill_button(end, "End early", false, m, t);
+    let end = charm(jw, gp(0.67), 30.0 * m, "end early", Charm::End, m, t, 1.7);
     if tapped(end) {
         s.stop(now);
         ev = Some(Event::EndEarly);
@@ -246,18 +249,35 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     let (head, tail) = ("every star you've lit is yours to keep · ", "peek at the garden");
     let (hw, tw) = (text_w(BODY, head, 13.0 * m), text_w(BODY, tail, 13.0 * m));
     let x0 = k.p(195.0, 0.0).x - (hw + tw) / 2.0;
-    let y = k.p(0.0, 690.0).y;
+    let y = k.p(0.0, 806.0).y;
     text_a(BODY, head, x0, y, 13.0 * m, LBL, 0.0);
-    if tapped(link(tail, x0 + hw, y, 13.0 * m, m, 0.0)) && ev.is_none() { // its 44px rect overlaps End early
+    if tapped(link(tail, x0 + hw, y, 13.0 * m, m, 0.0)) && ev.is_none() { // its 44px rect sits near the End early charm
         ev = Some(Event::Back);
     }
     if s.wandered_min > 0 {
-        text_in(BODY, &wandered(s.wandered_min), k.p(195.0, 0.0).x, k.p(0.0, 716.0).y, 13.0 * m, LBL);
+        text_in(BODY, &wandered(s.wandered_min), k.p(195.0, 0.0).x, k.p(0.0, 826.0).y, 13.0 * m, LBL);
     }
-    if !bell_on && tapped(link("bell is off · turn on", k.p(195.0, 0.0).x, k.p(0.0, 744.0).y, 13.0 * m, m, 0.5)) {
+    if !bell_on && tapped(link("bell is off · turn on", k.p(195.0, 0.0).x, k.p(0.0, 842.0).y, 13.0 * m, m, 0.5)) {
         crate::platform::open_notification_settings();
     }
     ev
+}
+
+thread_local!(static LIT: std::cell::Cell<(usize, f64)> = const { std::cell::Cell::new((usize::MAX, 0.0)) });
+
+/// Seconds since `lit` last went up. Opening the screen doesn't count as a new star, so it doesn't replay the moment.
+fn minute_age(lit: usize, now: f64) -> f32 {
+    let (was, _) = LIT.get();
+    if lit != was {
+        LIT.set((lit, if was == usize::MAX || lit < was { now - 10.0 } else { now }));
+    }
+    (now - LIT.get().1) as f32
+}
+
+/// 0→1 with a small overshoot, for the new star's pop.
+fn back_out(x: f32) -> f32 {
+    let x = x - 1.0;
+    1.0 + 2.7 * x * x * x + 1.7 * x * x
 }
 
 #[cfg(test)]
@@ -269,5 +289,18 @@ mod seal_line_tests {
         assert_eq!(seal_line(Some((40, 10.0)), 14.9), "+40 from your seal");
         assert_eq!(seal_line(Some((40, 10.0)), 15.0), "Play opens on the break");
         assert_eq!(seal_line(None, 0.0), "Play opens on the break");
+    }
+}
+
+#[cfg(test)]
+mod minute_age_tests {
+    use super::minute_age;
+
+    #[test]
+    fn only_a_new_star_is_a_moment() {
+        assert!(minute_age(5, 100.0) >= 10.0); // opening the screen doesn't replay the last star
+        assert_eq!(minute_age(6, 200.0), 0.0); // a star lit just now
+        assert_eq!(minute_age(6, 201.5), 1.5);
+        assert!(minute_age(4, 300.0) >= 10.0); // a new session's fewer stars aren't a moment either
     }
 }
