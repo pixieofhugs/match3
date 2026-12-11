@@ -1759,7 +1759,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
 }
 
 /// A silver garland strung from `a` to `b`, sagging a little, beads along it (as on Focus done). Returns its curve.
-fn garland(a: Vec2, b: Vec2, m: f32) -> impl Fn(f32) -> Vec2 {
+pub(crate) fn garland(a: Vec2, b: Vec2, m: f32) -> impl Fn(f32) -> Vec2 {
     let sag = 12.0 * m;
     let gp = move |u: f32| a.lerp(b, u) + vec2(0.0, sag * 4.0 * u * (1.0 - u));
     for j in 0..30 {
@@ -1774,7 +1774,7 @@ fn garland(a: Vec2, b: Vec2, m: f32) -> impl Fn(f32) -> Vec2 {
 }
 
 /// A silver locket with an icon set in it, its label under it (Main's nav lockets). Returns its tap rect.
-fn locket(jw: &Jewels, c: Vec2, icon: Icon, label: &str, light: Color, m: f32) -> Rect {
+pub(crate) fn locket(jw: &Jewels, c: Vec2, icon: Icon, label: &str, light: Color, m: f32) -> Rect {
     jw.glow(c, 46.0 * m, fade(light, 0.35));
     draw_circle(c.x, c.y, 27.0 * m, FRAME);
     draw_circle_lines(c.x, c.y, 27.0 * m, 2.2 * m, SV);
@@ -1913,13 +1913,6 @@ enum Setting {
     Usage,
     /// Not built yet.
     Soon,
-}
-/// A Settings-style on/off switch.
-fn switch(r: Rect, on: bool, m: f32) {
-    rrect_fill(r, r.h / 2.0, |v| if on { mix(hex(0xf7a0c6), hex(0xc94b85), v) } else { hex(0x1e1448) });
-    outline(&rrect_points(r, r.h / 2.0), 1.5 * m, WHITE);
-    let kx = if on { r.right() - 12.5 * m } else { r.x + 12.5 * m };
-    draw_circle(kx, r.center().y, 10.5 * m, if on { hex(0xf4f1ff) } else { hex(0x9c90cc) });
 }
 /// "Settings" from the UI spec, plus a "Play stats" row that opens Stats. `apps_on`: block-listed apps switched on.
 fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
@@ -2109,7 +2102,7 @@ fn pill_button(r: Rect, label: &str, primary: bool, m: f32, now: f32) {
     }
 }
 /// The in-game popups' main action: the house ribbon (as on Main's Play), a sparkle drifting along it. No pills.
-fn ribbon_btn(r: Rect, label: &str, m: f32, now: f32) {
+pub(crate) fn ribbon_btn(r: Rect, label: &str, m: f32, now: f32) {
     ribbon(r, label, 20.0 * m, m);
     let u = (now / 3.2).fract();
     let a = (u * std::f32::consts::PI).sin();
@@ -2868,7 +2861,7 @@ async fn main() {
                 screens::poke::at(&me, Mock::new().r(155.0, 88.0, 80.0, 166.0));
                 bee.outfit = me.outfit as usize;
             }
-            Screen::StarterGift => evs.extend(screens::starter_gift::draw(&jw)),
+            Screen::StarterGift => evs.extend(screens::starter_gift::draw(&jw, &bee)),
             Screen::BreakOver => {
                 evs.extend(screens::break_over::draw(&mut save, clock.now, &mut one_more, &jw, &bee));
                 screens::poke::at(&me, Mock::new().r(135.0, 126.0, 120.0, 270.0));

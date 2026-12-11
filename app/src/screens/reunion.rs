@@ -13,40 +13,53 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
-    heading(r::HEADING, k.p(195.0, 74.0), 30.0 * m, 0.5);
+    let _ = x;
+    heading(r::HEADING, k.p(195.0, 60.0), 30.0 * m, 0.5);
+    super::focus_run::mirror(jw, bee, &k, now, k.r(14.0, 92.0, 126.0, 220.0));
+    twinkle(jw, k.p(150.0, 330.0), 18.0 * m, now, 1.0);
 
-    arch(jw, k.r(90.0, 98.0, 210.0, 260.0), m);
-    bee.draw_waving(k.p(195.0, 350.0), 236.0 * m, now, true, now % 6.0 - 1.0); // waves hello every 6 s
-    twinkle(jw, k.p(90.0, 152.0), 28.0 * m, now, 0.0);
-    twinkle(jw, k.p(300.0, 258.0), 20.0 * m, now, 1.0);
-
+    // her diary page: cream paper, ink in her hand, a star sticker at its corner
     let (line, trinket) = save.reunion.entry();
-    let lines = journal::wrap(SCRIPT, &me.fill(line), 16.0 * m, 316.0 * m);
-    sv(k.r(18.0, 372.0, 354.0, 56.0 + 24.0 * lines.len() as f32), 18.0 * m, m);
-    jw.draw(5, k.p(42.0, 396.0), 5.5 * m, now, 5400, Pose::default());
-    text_a(BODY, &me.fill(r::FROM), x(56.0), y(401.0), 13.0 * m, LBL, 0.0);
+    let lines = journal::wrap(SCRIPT, &me.fill(line), 15.0 * m, 190.0 * m);
+    let page = k.r(150.0, 98.0, 226.0, 52.0 + 22.0 * lines.len() as f32);
+    rrect_fill(Rect::new(page.x + 3.0 * m, page.y + 5.0 * m, page.w, page.h), 10.0 * m, |_| Color::new(0.05, 0.02, 0.12, 0.5));
+    rrect_fill(page, 10.0 * m, |t| mix(hex(0xfffaf0), hex(0xf6e8f4), t));
+    for i in 0..lines.len() {
+        let ly = page.y + 52.0 * m + 22.0 * i as f32 * m;
+        draw_line(page.x + 14.0 * m, ly + 5.0 * m, page.right() - 14.0 * m, ly + 5.0 * m, 0.8 * m, Color::new(0.75, 0.6, 0.85, 0.35)); // ruled lines
+    }
+    text_a(BODY, &me.fill(r::FROM), page.x + 16.0 * m, page.y + 24.0 * m, 12.0 * m, hex(0x9a6fb0), 0.0);
     for (i, l) in lines.iter().enumerate() {
-        text_a(SCRIPT, l, x(36.0), y(429.0 + 24.0 * i as f32), 16.0 * m, BLUSH, 0.0);
+        text_a(SCRIPT, l, page.x + 16.0 * m, page.y + 52.0 * m + 22.0 * i as f32 * m, 15.0 * m, hex(0x7a2e62), 0.0);
     }
+    let st = vec2(page.right() - 8.0 * m, page.y + 6.0 * m);
+    jw.glow(st, 22.0 * m, fade(GOLD, 0.5));
+    jewel::sparkle(st, 13.0 * m, 0.3, hex(0xffe39a));
 
-    let top = 440.0 + 24.0 * lines.len() as f32;
+    // what she kept for you hangs from a garland
+    let gy = (page.bottom() / m).max(330.0) + 34.0;
+    let gp = crate::garland(k.p(60.0, gy), k.p(330.0, gy), m);
     let paid = if save.rewards.return_due { r::GIFT_WAITS } else { r::GIFT_PAID };
-    for (i, (big, label, small)) in [(format!("+{GIFT}"), r::GIFT_LABEL, paid), ("1".into(), "trinket", trinket)].into_iter().enumerate() {
-        let rc = k.r(18.0 + 183.0 * i as f32, top, 171.0, 124.0);
-        sv(rc, 16.0 * m, m);
-        let at = vec2(rc.center().x, y(top + 28.0));
+    for (i, (u, big, small)) in [(0.22, format!("+{GIFT} moves"), paid), (0.78, trinket.to_string(), "a trinket")].into_iter().enumerate() {
+        let hook = gp(u);
+        let cc = hook + vec2((now * 1.3 + i as f32).sin() * 2.0 * m, 50.0 * m);
+        draw_line(hook.x, hook.y, cc.x, cc.y - 26.0 * m, 1.5 * m, fade(SV, 0.8));
+        jw.glow(cc, 40.0 * m, fade(if i == 0 { GOLD } else { ROSE }, 0.35));
+        draw_circle(cc.x, cc.y, 25.0 * m, FRAME);
+        draw_circle_lines(cc.x, cc.y, 25.0 * m, 2.0 * m, SV);
         if i == 0 {
-            icons::sigil_icon(jw, Icon::Gift, at, 32.0 * m);
+            icons::sigil_icon(jw, Icon::Gift, cc, 34.0 * m);
         } else {
-            jw.draw(0, at, 11.0 * m, now, 5411, Pose::default());
+            jw.draw(0, cc, 12.0 * m, now, 5411, Pose::default());
         }
-        text_in(DECO, &big, rc.center().x, y(top + 65.0), 18.0 * m, CREAM);
-        text_in(BODY, label, rc.center().x, y(top + 90.0), 13.0 * m, LBL);
-        text_in(BODY, small, rc.center().x, y(top + 108.0), 11.0 * m, fade(LBL, 0.7));
+        text_in(DECO, &big, cc.x, cc.y + 46.0 * m, 13.0 * m, CREAM);
+        text_in(BODY, small, cc.x, cc.y + 64.0 * m, 11.0 * m, fade(LBL, 0.75));
     }
 
-    let go = k.r(18.0, 730.0, 354.0, 58.0);
-    pill_button(go, r::GO, true, m, now);
+    let go = k.r(36.0, (gy + 150.0).max(560.0), 318.0, 62.0);
+    jw.glow(go.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
+    crate::ribbon_btn(go, r::GO, m, now);
+    let _ = y;
     tapped(go).then_some(Event::Garden)
 }
 
