@@ -1437,8 +1437,9 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
 
     // the way home: cloud isles climb the sky and arc over her mirror to the castle
-    screens::way_home(&k, jw, now, kingdom);
-    if tapped(k.r(ROAD_TAP[0], ROAD_TAP[1], ROAD_TAP[2], ROAD_TAP[3])) || tapped(k.r(60.0, 70.0, 320.0, 50.0)) {
+    screens::road::way_home(&k, jw, now, kingdom);
+    let on_road = ROAD_TAPS.iter().any(|r| tapped(k.r(r[0], r[1], r[2], r[3])));
+    if on_road {
         let lines = ["the way home".to_string(), "each level you win is a step closer".to_string(), format!("{} of {}", kingdom.0, kingdom.1)];
         screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
     }
@@ -1515,7 +1516,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                 None => {
                     cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bud), "bud");
                     moon(k.p(x + 30.0, 404.0), 8.0 * m); // asleep: it grows on, and blooms after a focus
-                    if pressed() && k.r(x - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP).contains(pointer()) {
+                    if !on_road && pressed() && k.r(x - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP).contains(pointer()) {
                         screens::why_not_go("it'll bloom after your next focus ✨", Some(("Start a focus", Event::OpenFocus)), "plant-not-ready");
                     }
                 }
@@ -1524,7 +1525,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                     if b.shimmer {
                         screens::bloom::shimmer(jw, k.p(x, 440.0), 30.0 * m, now);
                     }
-                    if tapped(k.r(x - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP)) {
+                    if !on_road && tapped(k.r(x - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP)) {
                         ev = Some(Event::OpenPotBloom(i));
                     }
                 }
@@ -1614,8 +1615,9 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     ev
 }
 
-/// Main's way-home tap rect (mock x, y, w, h): it ends where the cups' tap rects begin, so a thumb never lands on both.
-const ROAD_TAP: [f32; 4] = [0.0, 76.0, 60.0, 324.0];
+/// Main's way-home tap rects (mock x, y, w, h): the left climb, which ends where the cups' tap rects begin; the strip
+/// under the castle; and isle 0, which sits on cup 0's rim, so the cups ignore a tap the road took.
+const ROAD_TAPS: [[f32; 4]; 3] = [[0.0, 76.0, 60.0, 324.0], [60.0, 70.0, 320.0, 50.0], [10.0, 393.0, 48.0, 45.0]];
 /// Top of a planted cup's tap rect (mock y); the rect runs down to the shelf at 518.
 const CUP_TOP: f32 = 400.0;
 fn cup_x(i: usize) -> f32 {
@@ -3485,12 +3487,26 @@ fn next_slots(mode: Screen, hard: bool, home_turn: usize, board_turn: usize) -> 
 mod tests {
     #[test]
     fn main_road_tap_clear_of_cups() {
-        use super::{cup_x, CUP_TOP, ROAD_TAP};
-        let road = macroquad::prelude::Rect::new(ROAD_TAP[0], ROAD_TAP[1], ROAD_TAP[2], ROAD_TAP[3]);
+        use super::{cup_x, CUP_TOP, ROAD_TAPS};
+        use macroquad::prelude::{vec2, Rect};
+        let rect = |r: [f32; 4]| Rect::new(r[0], r[1], r[2], r[3]);
+        let road = rect(ROAD_TAPS[0]);
         for i in 0..4 {
-            let cup = macroquad::prelude::Rect::new(cup_x(i) - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP);
+            let cup = Rect::new(cup_x(i) - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP);
             assert!(road.bottom() <= cup.y || road.right() <= cup.x, "road tap overlaps cup {i}"); // touching edges are fine
         }
+        // isle 0 as drawn: 44 px wide, the lantern 44·139/160 tall, at c − (w/2, 0.62h), drifting ±1.5 x and ±2.5 y
+        let c = super::screens::road::road_at(|x, y| vec2(x, y))[0];
+        let (w, h) = (44.0, 44.0 * 139.0 / 160.0);
+        let isle = rect(ROAD_TAPS[2]);
+        for (dx, dy) in [(-1.5, -2.5), (1.5, 2.5)] {
+            let top_left = c + vec2(dx - w / 2.0, dy - 0.62 * h);
+            assert!(isle.contains(top_left) && isle.contains(top_left + vec2(w, h)), "isle 0 pokes out of its tap rect");
+        }
+        // its centre is on cup 0's rim too, so the road's tap must win there (the cups skip when `on_road`)
+        let centre = c + vec2(0.0, (0.5 - 0.62) * h);
+        assert!(Rect::new(cup_x(0) - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP).contains(centre));
+        assert!(ROAD_TAPS.iter().any(|&r| rect(r).contains(centre)), "a tap on isle 0 opens the way home");
     }
 
     #[test]

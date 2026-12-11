@@ -179,6 +179,15 @@ pub fn lancet_pts(r: Rect) -> Vec<Vec2> {
 thread_local! {
     /// The one stained-crystal mirror frame, decoded once for every screen.
     static FRAME_TEX: Texture2D = Texture2D::from_file_with_format(include_bytes!("../../art/mirror/frame.png"), Some(ImageFormat::Png));
+    /// The way home's art (app/art/road): the four isles in their cycle order, then the castle.
+    pub(super) static ROAD_TEX: [Texture2D; 5] = [
+        include_bytes!("../../art/road/isle-lantern.png").as_slice(),
+        include_bytes!("../../art/road/isle-flowers.png").as_slice(),
+        include_bytes!("../../art/road/isle-moon.png").as_slice(),
+        include_bytes!("../../art/road/isle-sign.png").as_slice(),
+        include_bytes!("../../art/road/castle.png").as_slice(),
+    ]
+    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
 }
 /// Where the glass sits inside the frame picture, as fractions of it (measured from the cut).
 const HOLE: (f32, f32, f32, f32) = (0.1119, 0.0932, 0.7761, 0.8682);
@@ -241,7 +250,7 @@ pub fn mirror(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
     }
 }
 
-const ROAD_GOLD: Color = hex(0xffe39a);
+pub(super) const ROAD_GOLD: Color = hex(0xffe39a);
 const ROAD_CREAM: Color = hex(0xfff6dc);
 const ROAD_NIGHT: Color = hex(0x241a55);
 
@@ -474,39 +483,6 @@ pub fn star_heart(jw: &Jewels, c: Vec2, m: f32, lit: u32, pop: &dyn Fn(usize) ->
     }
 }
 
-/// Where isle `i` (0..=10, 10 being the castle's end) sits on Main's way home: a cubic bezier up the left of the
-/// sky and over the mirror, spaced evenly by arc length so the isles don't bunch where it bends.
-fn way_home_at(k: &Mock) -> [Vec2; 11] {
-    let (p0, p1, p2, p3) = (k.p(28.0, 404.0), k.p(-2.0, 120.0), k.p(170.0, 72.0), k.p(312.0, 104.0));
-    let bez = |t: f32| {
-        let u = 1.0 - t;
-        p0 * u * u * u + p1 * 3.0 * u * u * t + p2 * 3.0 * u * t * t + p3 * t * t * t
-    };
-    let curve: Vec<Vec2> = (0..=200).map(|j| bez(j as f32 / 200.0)).collect();
-    let mut run = vec![0.0f32];
-    for w in curve.windows(2) {
-        run.push(run[run.len() - 1] + (w[1] - w[0]).length());
-    }
-    std::array::from_fn(|i| curve[run.iter().position(|&d| d >= run[200] * i as f32 / 10.0).unwrap_or(200)])
-}
-
-/// The way home on Main: ten cloud isles climbing the left of the sky and arcing over her mirror to the castle,
-/// one lit per tenth of the levels won. The castle is warm and waiting, and glows brighter once the road is whole.
-pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) {
-    let m = k.m;
-    let lit = (wins as usize * 10 / total.max(1)).min(10);
-    let at = way_home_at(k);
-    for i in 0..10 {
-        dotted(&[at[i], at[i + 1]], 4.0 * m, 0.8 * m, if i + 1 < lit { fade(ROAD_GOLD, 0.9) } else { fade(SV, 0.35) });
-    }
-    for (i, &c) in at[..10].iter().enumerate() {
-        isle(jw, c, m, i < lit, i + 1 == lit, t);
-    }
-    let castle = at[10] + vec2(38.0, 12.0) * m;
-    jw.glow(castle, if lit == 10 { 70.0 } else { 44.0 } * m, fade(ROAD_GOLD, if lit == 10 { 0.7 } else { 0.3 }));
-    home(castle, 42.0 * m, 0.95, t);
-    text_in(BODY, &format!("{wins}/{total}"), castle.x - 34.0 * m, castle.y + 24.0 * m, 10.0 * m, LBL);
-}
 
 #[cfg(test)]
 mod tests {
