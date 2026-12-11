@@ -13,7 +13,7 @@ mod store;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL};
 use icons::Icon;
-use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
+use jewel::{draw_circle, draw_circle_lines, keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
 use macroquad::audio;
 use macroquad::prelude::*;
 use screen::{Effect, Event, Screen};
@@ -2400,6 +2400,10 @@ async fn main() {
     if test_run && std::env::var("SIGILS_SEAL").is_ok() {
         save.focus = Some(coven_meta::focus::Session::start(clock.now - 3600, coven_meta::focus::PRESETS[0]));
     }
+    // desktop testing (with SIGILS_BANK): SIGILS_FOCUS_MIN=14 starts the default session 14 minutes ago, to shoot the circle part-lit (14.9 lights a star 6s in)
+    if let Some(n) = std::env::var("SIGILS_FOCUS_MIN").ok().filter(|_| test_run).and_then(|n| n.parse::<f64>().ok()) {
+        save.focus = Some(coven_meta::focus::Session::start(clock.now - (n * 60.0) as u64, coven_meta::focus::DEFAULT_PRESET));
+    }
     // desktop testing (with SIGILS_BANK): SIGILS_WANT=bok_choy makes that her wish, to shoot the wish card's steps
     if let Some(s) = std::env::var("SIGILS_WANT").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " "))) {
         save.want = Some(s);
@@ -2430,7 +2434,8 @@ async fn main() {
     let font = |b: &[u8]| load_ttf_font_from_bytes(b).expect("bundled font");
     FONTS.with(|f| {
         *f.borrow_mut() = vec![
-            font(include_bytes!("../fonts/Fredoka-SemiBold.ttf")),
+            // desktop testing (numeric SIGILS_BANK only): SIGILS_BODY_FONT=file.ttf tries another body font
+            std::env::var("SIGILS_BODY_FONT").ok().filter(|_| store::test_bank().is_some()).and_then(|p| std::fs::read(p).ok()).map_or_else(|| font(include_bytes!("../fonts/Fredoka-SemiBold.ttf")), |b| font(&b)),
             font(include_bytes!("../fonts/CinzelDecorative-Bold.ttf")),
             font(include_bytes!("../fonts/Pacifico.ttf")),
         ]

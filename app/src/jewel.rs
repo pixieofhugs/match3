@@ -5,6 +5,20 @@ use coven_core::Power;
 use macroquad::prelude::*;
 use std::f32::consts::TAU;
 
+/// Sides for a circle of radius `r` px whose flats stay under a quarter pixel: macroquad's own
+/// draw_circle is a fixed 20-gon and draw_circle_lines a 30-gon, which show as flats on big rings.
+fn sides(r: f32) -> u8 {
+    (std::f32::consts::PI * (2.0 * r.abs()).sqrt()).ceil().clamp(12.0, 255.0) as u8
+}
+/// A smooth filled circle; replaces macroquad's 20-gon everywhere (imported by name, so it shadows the prelude's).
+pub fn draw_circle(x: f32, y: f32, r: f32, color: Color) {
+    draw_poly(x, y, sides(r), r, 0.0, color);
+}
+/// A smooth circle outline; replaces macroquad's 30-gon.
+pub fn draw_circle_lines(x: f32, y: f32, r: f32, thickness: f32, color: Color) {
+    draw_poly_lines(x, y, sides(r), r, 0.0, thickness, color);
+}
+
 const fn hex(h: u32) -> Color {
     Color::new(((h >> 16) & 255) as f32 / 255.0, ((h >> 8) & 255) as f32 / 255.0, (h & 255) as f32 / 255.0, 1.0)
 }

@@ -169,22 +169,41 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     jw.glow(k.p(195.0, 96.0), 70.0 * m, Color::new(0.95, 0.83, 0.42, 0.25 + 0.4 * f));
     text_in(DECO, stage, k.p(195.0, 0.0).x, k.p(0.0, 105.0).y, 24.0 * m, CREAM);
 
-    // the circle: rings, one star node per minute in {n/7} order, woven as they light; the six gems; the mana orb
-    let c = k.p(195.0, 296.0);
-    jw.glow(c, (180.0 + 110.0 * f) * m, Color::new(1.0, 0.85, 0.8, 0.06 + 0.25 * f));
+    // the circle: rings, one star node per minute in {n/7} order, woven as they light; the six gems; the focus-mana orb
+    let c = k.p(195.0, 300.0);
+    let age = minute_age(lit, get_time()); // seconds since the newest star lit: each minute is a little moment
+    let pop = (age / 0.5).min(1.0);
+    let surge = (1.0 - age / 1.4).max(0.0);
+    jw.glow(c, (180.0 + 110.0 * f) * m, Color::new(0.55, 0.78, 1.0, 0.06 + 0.22 * f + 0.1 * surge));
     draw_circle_lines(c.x, c.y, 162.0 * m, 1.5 * m, fade(SV, 0.55));
-    dotted(&circle_pts(c, 157.0 * m, 160), 7.0 * m, 1.0 * m, fade(SV, 0.5));
+    let turn = t * TAU / 240.0; // the dotted ring turns once every four minutes
+    dotted(&(0..160).map(|i| c + Vec2::from_angle(i as f32 * TAU / 160.0 + turn) * 157.0 * m).collect::<Vec<_>>(), 7.0 * m, 1.0 * m, fade(SV, 0.5));
     draw_circle_lines(c.x, c.y, 150.0 * m, 10.0 * m, fade(SV, 0.12));
     let star = |i: usize| c + Vec2::from_angle((i * 7 % n) as f32 / n as f32 * TAU - TAU / 4.0) * 150.0 * m;
     for i in 1..lit {
-        draw_line(star(i - 1).x, star(i - 1).y, star(i).x, star(i).y, 1.3 * m, fade(SV, 0.8));
+        // the newest threads glow, older ones settle back so the weave stays a constellation, not a tangle
+        let a = 0.3 + 0.55 * ((i + 8) as f32 - lit as f32).clamp(0.0, 8.0) / 8.0;
+        let (p0, p1) = (star(i - 1), star(i));
+        let p1 = if i + 1 == lit { p0.lerp(p1, (age / 0.6).min(1.0)) } else { p1 }; // the new thread draws itself
+        draw_line(p0.x, p0.y, p1.x, p1.y, 1.3 * m, fade(SV, a));
+    }
+    if lit >= 2 {
+        // a comet of light runs the woven path, start to newest star, every 12s
+        let s = (t / 12.0).fract() * (lit - 1) as f32;
+        let p = star(s as usize).lerp(star(s as usize + 1), s.fract());
+        jw.glow(p, 14.0 * m, Color::new(0.75, 0.88, 1.0, 0.8));
+        jewel::sparkle(p, 5.0 * m, 45.0, WHITE);
     }
     for i in 0..n {
         let p = star(i);
         if i < lit {
-            let r = if i + 1 == lit { 13.0 } else { 8.0 } * m;
-            jw.glow(p, r * 2.2, Color::new(0.79, 0.72, 1.0, 0.7));
+            let newest = i + 1 == lit;
+            let r = if newest { 13.0 * back_out(pop) * (1.0 + 0.06 * (t * 2.4).sin()) } else { 8.0 } * m;
+            jw.glow(p, r * 2.2, Color::new(0.72, 0.82, 1.0, 0.7));
             jewel::sparkle(p, r, 0.0, WHITE);
+            if newest && age < 0.9 {
+                draw_circle_lines(p.x, p.y, (6.0 + 44.0 * age) * m, 2.0 * m, fade(LIGHT_OF[4], 1.0 - age / 0.9));
+            }
         } else {
             draw_circle(p.x, p.y, 2.5 * m, hex(0x6b5fa8));
         }
@@ -194,51 +213,58 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
         let on = f * 25.0 >= (i + 1) as f32 * 4.0; // all six by minute 24 of 25
         let p = c + Vec2::from_angle(a) * 166.0 * m;
         if on {
-            jw.glow(p, 22.0 * m, fade(gem, 0.8));
+            jw.glow(p, 24.0 * m, fade(gem, 0.8));
         }
-        jw.draw(i as u8, p, 9.0 * m, t, 4700 + i as u32, Pose { alpha: if on { 1.0 } else { 0.3 }, ..Default::default() });
+        jw.draw(i as u8, p, 11.0 * m, t, 4700 + i as u32, Pose { alpha: if on { 1.0 } else { 0.3 }, ..Default::default() });
     }
-    jw.glow(c, (90.0 + 70.0 * f) * m, Color::new(1.0, 0.96, 0.78, 0.35));
-    draw_circle(c.x, c.y, 84.5 * m, hex(0xa99fd6));
-    draw_circle_lines(c.x, c.y, 82.0 * m, 3.0 * m, hex(0xf4f1ff));
-    draw_circle(c.x, c.y, 75.5 * m, hex(0x1a1040));
-    // mana rising in the orb: rose at the bottom to gold at the top, as full as the circle is lit
-    let r = 74.0 * m;
-    let mut y = r - 2.0 * r * f;
-    while y < r {
-        let w = (r * r - y * y).max(0.0).sqrt();
-        let up = (r - y) / (2.0 * r);
-        let col = if up < 0.5 { mix(hex(0xc94b85), ROSE, up * 2.0) } else { mix(ROSE, hex(0xf2d36b), up * 2.0 - 1.0) };
-        draw_line(c.x - w, c.y + y, c.x + w, c.y + y, 1.6 * m, fade(col, 0.92));
-        y += 1.2 * m;
-    }
-    dotted(&circle_pts(c, 74.0 * m, 64), 5.0 * m, 0.6 * m, fade(SV, 0.6));
-    draw_arc(c.x - 2.0 * m, c.y + 4.0 * m, 24, 52.0 * m, 215.0, 4.0 * m, 60.0, fade(WHITE, 0.55));
+    jw.glow(c, (90.0 + 70.0 * f + 30.0 * surge) * m, Color::new(0.8, 0.92, 1.0, 0.3));
+    mana_orb(c, 74.0 * m, f, t, surge, m);
     let left = s.focus_secs.saturating_sub(s.active_secs(now));
+    text_in(DECO, &clock_text(left), c.x, c.y + 8.0 * m, 38.0 * m, hex(0x0f1a3d)); // a soft drop so it reads on light mana
     text_in(DECO, &clock_text(left), c.x, c.y + 6.0 * m, 38.0 * m, WHITE);
-    text_in(BODY, &format!("+{} moves", s.paid_min), c.x, c.y + 34.0 * m, 17.0 * m, CREAM);
+    text_in(BODY, &format!("+{} moves", s.paid_min), c.x, c.y + 35.5 * m, 17.0 * m, hex(0x0f1a3d));
+    text_in(BODY, &format!("+{} moves", s.paid_min), c.x, c.y + 34.0 * m, 17.0 * m, WHITE);
 
     // Bumbleina channelling, and what she says
-    let frame = k.r(16.0, 476.0, 96.0, 132.0);
+    let frame = k.r(16.0, 478.0, 112.0, 152.0);
     arch(jw, frame, m);
-    bee.draw(k.p(64.0, 604.0), 120.0 * m, t, false);
+    bee.draw(k.p(72.0, 626.0), 138.0 * m, t, false);
     let says = ["ready when you are!", "ooh, a spark! keep going", "the circle is humming!", "I can feel the mana rising!", "so close, nearly a spell!"];
     let say = if s.is_paused() { "resting a moment~" } else { says[((f * 5.0) as usize).min(4)] };
-    let bubble = k.r(124.0, 522.0, 250.0, 46.0);
+    let bubble = k.r(146.0, 518.0, 228.0, 48.0);
+    // the bubble's tail points at her; drawn first so the bubble covers its root
+    let (tip, t0, t1) = (k.p(132.0, 562.0), k.p(152.0, 542.0), k.p(160.0, 560.0));
+    draw_triangle(tip, t0, t1, Color::new(0.118, 0.078, 0.282, 0.95));
+    draw_line(tip.x, tip.y, t0.x, t0.y, 2.0 * m, fade(SV, 0.9));
+    draw_line(tip.x, tip.y, t1.x, t1.y, 2.0 * m, fade(SV, 0.9));
     sv(bubble, 16.0 * m, m);
-    let size = (15.0 * m).min(222.0 * m * 15.0 / text_w(SCRIPT, say, 15.0).max(1.0));
-    text_a(SCRIPT, say, bubble.x + 14.0 * m, bubble.y + 30.0 * m, size, BLUSH, 0.0);
+    let size = (15.0 * m).min(200.0 * m * 15.0 / text_w(SCRIPT, say, 15.0).max(1.0));
+    text_a(SCRIPT, say, bubble.x + 14.0 * m, bubble.y + 31.0 * m, size, BLUSH, 0.0);
 
-    let (pause, end) = (k.r(16.0, 618.0, 172.0, 48.0), k.r(202.0, 618.0, 172.0, 48.0));
-    pill_button(pause, if s.is_paused() { "Resume" } else { "Pause" }, false, m, t);
+    // Pause and End early hang as charms from a beaded silver garland
+    let (g0, g1, sag) = (k.p(28.0, 652.0), k.p(362.0, 652.0), 18.0 * m);
+    let gp = |u: f32| g0.lerp(g1, u) + vec2(0.0, sag * 4.0 * u * (1.0 - u));
+    for j in 0..40 {
+        let (a, b) = (gp(j as f32 / 40.0), gp((j + 1) as f32 / 40.0));
+        draw_line(a.x, a.y, b.x, b.y, 1.5 * m, fade(SV, 0.7));
+    }
+    for j in 0..=16 {
+        let q = gp(j as f32 / 16.0);
+        draw_circle(q.x, q.y, if j % 4 == 0 { 3.2 } else { 2.0 } * m, if j % 4 == 0 { LIGHT_OF[4] } else { SV });
+    }
+    for q in [g0, g1] {
+        jewel::sparkle(q, 9.0 * m, 0.0, WHITE);
+    }
+    let paused = s.is_paused();
+    let pause = charm(jw, gp(0.33), 30.0 * m, if paused { "resume" } else { "pause" }, Charm::Pause(paused), m, t, 0.0);
     if tapped(pause) {
-        if s.is_paused() {
+        if paused {
             s.resume(now);
         } else {
             s.pause(now);
         }
     }
-    pill_button(end, "End early", false, m, t);
+    let end = charm(jw, gp(0.67), 30.0 * m, "end early", Charm::End, m, t, 1.7);
     if tapped(end) {
         s.stop(now);
         ev = Some(Event::EndEarly);
@@ -246,18 +272,138 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     let (head, tail) = ("every star you've lit is yours to keep · ", "peek at the garden");
     let (hw, tw) = (text_w(BODY, head, 13.0 * m), text_w(BODY, tail, 13.0 * m));
     let x0 = k.p(195.0, 0.0).x - (hw + tw) / 2.0;
-    let y = k.p(0.0, 690.0).y;
+    let y = k.p(0.0, 806.0).y;
     text_a(BODY, head, x0, y, 13.0 * m, LBL, 0.0);
-    if tapped(link(tail, x0 + hw, y, 13.0 * m, m, 0.0)) && ev.is_none() { // its 44px rect overlaps End early
+    if tapped(link(tail, x0 + hw, y, 13.0 * m, m, 0.0)) && ev.is_none() { // its 44px rect sits near the End early charm
         ev = Some(Event::Back);
     }
     if s.wandered_min > 0 {
-        text_in(BODY, &wandered(s.wandered_min), k.p(195.0, 0.0).x, k.p(0.0, 716.0).y, 13.0 * m, LBL);
+        text_in(BODY, &wandered(s.wandered_min), k.p(195.0, 0.0).x, k.p(0.0, 826.0).y, 13.0 * m, LBL);
     }
-    if !bell_on && tapped(link("bell is off · turn on", k.p(195.0, 0.0).x, k.p(0.0, 744.0).y, 13.0 * m, m, 0.5)) {
+    if !bell_on && tapped(link("bell is off · turn on", k.p(195.0, 0.0).x, k.p(0.0, 842.0).y, 13.0 * m, m, 0.5)) {
         crate::platform::open_notification_settings();
     }
     ev
+}
+
+thread_local!(static LIT: std::cell::Cell<(usize, f64)> = const { std::cell::Cell::new((usize::MAX, 0.0)) });
+
+/// Seconds since `lit` last went up. Opening the screen doesn't count as a new star, so it doesn't replay the moment.
+fn minute_age(lit: usize, now: f64) -> f32 {
+    let (was, _) = LIT.get();
+    if lit != was {
+        LIT.set((lit, if was == usize::MAX || lit < was { now - 10.0 } else { now }));
+    }
+    (now - LIT.get().1) as f32
+}
+
+/// 0→1 with a small overshoot, for the new star's pop.
+fn back_out(x: f32) -> f32 {
+    let x = x - 1.0;
+    1.0 + 2.7 * x * x * x + 1.7 * x * x
+}
+
+/// Focus mana (sky, the focus gem's colour): liquid starlight rising in a glass orb as the circle lights, with a
+/// moving surface, motes drifting up through it and a gold crest near the end. `surge` lifts the wave as a star lands.
+fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
+    draw_circle(c.x, c.y, r + 10.5 * m, hex(0xa99fd6)); // the silver rim, light from the top
+    draw_circle_lines(c.x, c.y, r + 8.0 * m, 3.0 * m, hex(0xf4f1ff));
+    draw_circle_lines(c.x, c.y, r + 1.5 * m, 1.5 * m, hex(0x6f64a8));
+    draw_circle(c.x, c.y, r, hex(0x10163a));
+    let level = c.y + r - 2.0 * r * f;
+    let amp = (2.0 + 4.0 * surge) * m;
+    let wave = |x: f32, ph: f32| level + amp * ((x - c.x) / (11.0 * m) + t * 1.7 + ph).sin() + amp * 0.5 * ((x - c.x) / (19.0 * m) - t * 1.1 + ph).sin();
+    let crest = mix(LIGHT_OF[4], CREAM, ((f - 0.8) / 0.2).clamp(0.0, 1.0));
+    let col = |y: f32| {
+        let u = ((c.y + r - y) / (2.0 * r)).clamp(0.0, 1.0); // 0 at the bottom of the orb
+        let top = ((c.y + r - level) / (2.0 * r)).max(0.01);
+        let v = (u / top).min(1.0); // 0 at the bottom of the mana, 1 at its surface
+        if v < 0.8 { mix(hex(0x1d3f8f), hex(0x4f9be8), v / 0.8) } else { mix(hex(0x4f9be8), crest, (v - 0.8) / 0.2) }
+    };
+    if f > 0.0 {
+        let cols = 72;
+        for (ph, a) in [(2.1, 0.45), (0.0, 0.95)] {
+            // the back wave, then the front one: two layers give the surface depth
+            for i in 0..cols {
+                let (x0, x1) = (c.x - r + 2.0 * r * i as f32 / cols as f32, c.x - r + 2.0 * r * (i + 1) as f32 / cols as f32);
+                let span = |x: f32| {
+                    let h = (r * r - (x - c.x).powi(2)).max(0.0).sqrt();
+                    (wave(x, ph).clamp(c.y - h, c.y + h), c.y + h)
+                };
+                let ((ta, ba), (tb, bb)) = (span(x0), span(x1));
+                let v = |x: f32, y: f32| Vertex::new(x, y, 0.0, 0.0, 0.0, fade(col(y), a));
+                draw_mesh(&Mesh { vertices: vec![v(x0, ta), v(x1, tb), v(x1, bb), v(x0, ba)], indices: vec![0, 1, 2, 0, 2, 3], texture: None });
+            }
+        }
+        for i in 0..cols {
+            let (x0, x1) = (c.x - r + 2.0 * r * i as f32 / cols as f32, c.x - r + 2.0 * r * (i + 1) as f32 / cols as f32);
+            let (y0, y1) = (wave(x0, 0.0), wave(x1, 0.0));
+            if (vec2(x0, y0) - c).length() < r - 1.0 && (vec2(x1, y1) - c).length() < r - 1.0 {
+                draw_line(x0, y0, x1, y1, 1.6 * m, fade(WHITE, 0.75)); // the bright meniscus
+            }
+        }
+        // motes of starlight drift up through the mana and wink out at the surface
+        for i in 0..12 {
+            let h = crate::jewel::hash(9100, i);
+            let x = c.x + (h - 0.5) * 1.5 * r;
+            let y = c.y + r - ((t * (0.05 + 0.05 * crate::jewel::hash(9200, i)) + h).fract()) * (c.y + r - level);
+            let below = y > wave(x, 0.0) + 3.0 * m && (vec2(x, y) - c).length() < r - 3.0 * m;
+            if below {
+                let a = ((y - level) / (14.0 * m)).clamp(0.0, 1.0);
+                jewel::sparkle(vec2(x, y), (2.0 + 2.0 * crate::jewel::hash(9300, i)) * m, 0.0, fade(WHITE, 0.85 * a));
+            }
+        }
+    }
+    dotted(&circle_pts(c, r - 4.0 * m, 64), 5.0 * m, 0.6 * m, fade(SV, 0.35));
+    // the glass: a curved shine top-left, tapering at both ends, a small glint and a sky bounce at the bottom
+    for (w, a) in [(4.0, 0.12), (2.5, 0.25), (1.5, 0.5)] {
+        draw_arc(c.x, c.y, 48, r - 10.0 * m, 200.0 + (4.0 - w) * 6.0, w * m, 60.0 - (4.0 - w) * 12.0, fade(WHITE, a));
+    }
+    draw_circle(c.x - 0.28 * r, c.y - 0.62 * r, 3.0 * m, fade(WHITE, 0.8));
+    draw_arc(c.x, c.y, 48, r - 6.0 * m, 40.0, 2.5 * m, 100.0, fade(LIGHT_OF[4], 0.35));
+}
+
+enum Charm {
+    Pause(bool),
+    End,
+}
+
+/// A round silver charm hanging from the garland at `hook` on a short thread, swaying a little, with a caption under
+/// it. Returns its tap rect (charm plus caption).
+#[allow(clippy::too_many_arguments)]
+fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, t: f32, phase: f32) -> Rect {
+    let c = hook + vec2((t * 1.3 + phase).sin() * 2.0 * m, 14.0 * m + r);
+    draw_line(hook.x, hook.y, c.x, c.y - r - 6.0 * m, 1.5 * m, fade(SV, 0.8));
+    draw_circle_lines(c.x, c.y - r - 3.5 * m, 3.5 * m, 1.5 * m, SV); // the jump ring
+    let face = match kind {
+        Charm::Pause(_) => GEMS[4],
+        Charm::End => GEMS[5],
+    };
+    jw.glow(c, r * 1.6, fade(face, 0.35));
+    draw_circle(c.x, c.y, r + 4.5 * m, FRAME);
+    draw_circle(c.x, c.y, r + 2.5 * m, hex(0xd9d2f5));
+    draw_circle(c.x, c.y, r, hex(0x1a1040));
+    draw_circle(c.x - 0.18 * r, c.y - 0.22 * r, r * 0.7, fade(mix(hex(0x1a1040), face, 0.35), 0.9));
+    draw_circle_lines(c.x, c.y, r - 3.0 * m, 1.0 * m, fade(face, 0.6));
+    match kind {
+        Charm::Pause(false) => {
+            for dx in [-6.0, 6.0] {
+                let x = c.x + dx * m;
+                draw_line(x, c.y - 9.0 * m, x, c.y + 9.0 * m, 5.0 * m, WHITE);
+                draw_circle(x, c.y - 9.0 * m, 2.5 * m, WHITE);
+                draw_circle(x, c.y + 9.0 * m, 2.5 * m, WHITE);
+            }
+        }
+        Charm::Pause(true) => draw_triangle(c + vec2(-6.0, -10.0) * m, c + vec2(-6.0, 10.0) * m, c + vec2(11.0, 0.0) * m, WHITE),
+        Charm::End => {
+            jewel::sparkle(c, 13.0 * m, 0.0, WHITE);
+            draw_circle(c.x, c.y, 2.5 * m, face);
+        }
+    }
+    draw_arc(c.x, c.y, 32, r - 5.0 * m, 205.0, 2.5 * m, 50.0, fade(WHITE, 0.6)); // its shine
+    jewel::sparkle(c + vec2(0.72, -0.72) * r, 6.0 * m, 0.0, fade(WHITE, 0.6 + 0.4 * (t * 2.4 + phase).sin()));
+    text_in(BODY, label, c.x, c.y + r + 22.0 * m, 14.0 * m, SV);
+    Rect::new(c.x - r - 12.0 * m, c.y - r - 10.0 * m, 2.0 * r + 24.0 * m, 2.0 * r + 40.0 * m)
 }
 
 #[cfg(test)]
