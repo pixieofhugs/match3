@@ -174,7 +174,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
     text_a(BODY, "pronouns", x(16.0), y(366.0), 13.0 * m, LBL, 0.0);
     sv(k.r(16.0, 376.0, 358.0, 56.0), 28.0 * m, m);
     let on = if custom { 3 } else { presets.iter().position(|p| *p == me.pronouns).unwrap_or(3) };
-    for (i, opt) in ["she", "he", "they", "custom"].into_iter().enumerate() {
+    for (i, opt) in presets.iter().map(|p| p.they.as_str()).chain(["custom"]).enumerate() {
         let r = k.r(20.0 + i as f32 * 88.5, 384.0, 84.5, 40.0);
         tab(r, opt, i == on, m, 1.0);
         if tapped(r) {

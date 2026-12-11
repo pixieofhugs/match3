@@ -1344,7 +1344,7 @@ fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, wh
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is unbroken,
 /// so a badge on the wand opens it (#259). `glow`: the empty cups pulse, after FocusDone's "no buds" sent her here (#257).
 #[allow(clippy::too_many_arguments)]
-fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, seal: bool, glow: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, glow: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -1420,7 +1420,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
     if tapped(note) {
         let step = garden.wish_step(want);
-        let (lines, go) = wish_card(want, step);
+        let (lines, go) = wish_card(want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, step.line());
     }
     let charm = k.p(342.0, 210.0);
@@ -1524,7 +1524,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         ev = Some(Event::OpenFeed);
     }
     if tapped(k.r(14.0, 528.0, 282.0, 48.0)) {
-        screens::feed::energy_popover(garden, vec2(k.p(155.0, 0.0).x, k.p(0.0, 534.0).y), true);
+        screens::feed::energy_popover(garden, me, vec2(k.p(155.0, 0.0).x, k.p(0.0, 534.0).y), true);
     }
 
     // the focus wand and the Play compact
@@ -1592,18 +1592,18 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 }
 
 /// The wish card (#236): its title, the loop's five steps, and the button to the next one.
-fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::WishStep) -> (Vec<String>, Option<(&'static str, Event)>) {
+fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::WishStep, me: &coven_meta::copy::Bumbleina) -> (Vec<String>, Option<(&'static str, Event)>) {
     use coven_meta::want::WishStep::*;
-    let Some(w) = want else { return (vec!["no wish yet".into(), "she'll make a wish when you next open the garden ✨".into()], None) };
+    let Some(w) = want else { return (vec!["no wish yet".into(), me.fill("{they} will make a wish when you next open the garden ✨")], None) };
     let mut lines = vec![format!("{}, step by step", w.name())];
-    lines.extend(["1. win a level for a seed", "2. plant it with 3 green mana", "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to her for the bonus"].map(String::from));
+    lines.extend(["1. win a level for a seed", "2. plant it with 3 green mana", "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to {them} for the bonus"].map(|l| me.fill(l)));
     let go = match step {
         NoWish => None,
         Seed | Plant { green: false } => Some(("Play", Event::OpenLevel)),
         Plant { green: true } => Some(("Plant it", Event::OpenPot)),
         Focus => Some(("Start a focus", Event::OpenFocus)),
         Harvest(pot) => Some(("Harvest", Event::OpenPotBloom(pot))),
-        Feed => Some(("Feed her", Event::OpenFeed)),
+        Feed => Some(("Feed", Event::OpenFeed)),
     };
     (lines, go)
 }
@@ -1616,23 +1616,24 @@ mod wish_card_tests {
     #[test]
     fn every_wish_step_has_its_button_and_line() {
         let w = Some(Species::Corn);
+        let me = coven_meta::copy::Bumbleina::default();
         let cases = [
             (Seed, Some(("Play", Event::OpenLevel)), Some(1)),
             (Plant { green: false }, Some(("Play", Event::OpenLevel)), Some(2)),
             (Plant { green: true }, Some(("Plant it", Event::OpenPot)), Some(2)),
             (Focus, Some(("Start a focus", Event::OpenFocus)), Some(3)),
             (Harvest(2), Some(("Harvest", Event::OpenPotBloom(2))), Some(4)),
-            (Feed, Some(("Feed her", Event::OpenFeed)), Some(5)),
+            (Feed, Some(("Feed", Event::OpenFeed)), Some(5)),
         ];
         for (step, go, line) in cases {
-            let (lines, got) = wish_card(w, step);
+            let (lines, got) = wish_card(w, step, &me);
             assert_eq!(got, go, "{step:?}");
             assert_eq!(step.line(), line, "{step:?}");
             assert_eq!(lines.len(), 6, "title and five steps");
         }
-        assert_eq!(wish_card(w, NoWish).1, None);
+        assert_eq!(wish_card(w, NoWish, &me).1, None);
         assert_eq!(NoWish.line(), None);
-        assert_eq!(wish_card(None, NoWish).1, None);
+        assert_eq!(wish_card(None, NoWish, &me).1, None);
     }
 }
 
@@ -2538,6 +2539,11 @@ async fn main() {
     let mut feed_pick = (0, None, false);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
     let mut me = save.bumbleina.clone().unwrap_or_default();
+    // desktop testing (with SIGILS_BANK): SIGILS_THEY=1 makes Bumbleina they/them, to shoot copy that fills pronouns
+    if test_run && std::env::var("SIGILS_THEY").is_ok() {
+        me.pronouns = coven_meta::copy::Pronouns::they_them();
+        save.bumbleina = Some(me.clone());
+    }
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
     let lines = coven_meta::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap_or_else(|e| panic!("assets/bumbleina.txt {e}"));
     let plants = plants::Plants::new();
@@ -2864,7 +2870,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today);
-                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), save.roll_due(), (get_time() as f32) < cups_glow, &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), (get_time() as f32) < cups_glow, &jw, &bee);
                 // first-time rule hints (#230), by the pot they are about
                 let (k, g) = (Mock::new(), &save.garden);
                 let at = |i: usize| k.p(50.0 + i as f32 * 96.67, 440.0);
