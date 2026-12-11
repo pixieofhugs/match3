@@ -59,34 +59,51 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     let y = |v: f32| k.p(0.0, v).y;
     let mut ev = header(&k, "Journal").then_some(Event::Back);
 
-    // today's card: the question wraps, and the box, button and skip move down with it
-    let question = wrap(SCRIPT, &me.fill(lines.ask(day)), 20.0 * m, 300.0 * m);
-    let dy = 29.0 * (question.len() as f32 - 2.0).max(0.0);
-    sv(k.r(16.0, 78.0, 358.0, 296.0 + dy), 22.0 * m, m);
-    twinkle(jw, k.p(374.0, 78.0), 24.0 * m, now, 0.0);
-    let spine = k.r(22.0, 88.0, 10.0, 276.0 + dy);
-    rrect_fill(spine, 5.0 * m, |_| hex(0xd9d2f5));
-    draw_rectangle(spine.center().x - 1.5 * m, spine.y + 5.0 * m, 3.0 * m, spine.h - 10.0 * m, WHITE);
-    jw.draw(5, k.p(54.0, 102.0), 5.5 * m, now, 5300, Pose::default());
-    text_a(BODY, &me.fill("today {name} asks"), x(68.0), y(107.0), 13.0 * m, LBL, 0.0);
-    for (i, l) in question.iter().enumerate() {
-        text_a(SCRIPT, l, x(46.0), y(144.0 + 29.0 * i as f32), 20.0 * m, BLUSH, 0.0);
+    // DESIGN PROTOTYPE (journal): today's page of the diary you share. Her question in her hand, yours under it
+    let (paper0, paper1, rule, her_ink, my_ink) = (hex(0xfffaf0), hex(0xf6e8f4), Color::new(0.75, 0.6, 0.85, 0.35), hex(0x7a2e62), hex(0x2a1a5a));
+    let question = wrap(SCRIPT, &me.fill(lines.ask(day)), 20.0 * m, 290.0 * m);
+    let dy = 30.0 * (question.len() as f32 - 2.0).max(0.0);
+    let page = k.r(24.0, 84.0, 342.0, 312.0 + dy);
+    rrect_fill(Rect::new(page.x + 3.0 * m, page.y + 6.0 * m, page.w, page.h), 12.0 * m, |_| Color::new(0.05, 0.02, 0.12, 0.5));
+    rrect_fill(page, 12.0 * m, |t| mix(paper0, paper1, t));
+    draw_line(page.x + 34.0 * m, page.y + 10.0 * m, page.x + 34.0 * m, page.bottom() - 10.0 * m, 1.2 * m, Color::new(0.94, 0.5, 0.68, 0.45)); // the margin
+    let mut ry = page.y + 142.0 * m + dy * m;
+    while ry < page.bottom() - 14.0 * m {
+        draw_line(page.x + 14.0 * m, ry, page.right() - 14.0 * m, ry, 0.8 * m, rule);
+        ry += 30.0 * m;
     }
-    text_a(BODY, "your answer", x(48.0), y(201.0 + dy), 13.0 * m, LBL, 0.0);
-    let field = k.r(46.0, 214.0 + dy, 310.0, 78.0);
-    rrect_fill(field, 12.0 * m, |_| Color::new(0.043, 0.027, 0.125, 0.8));
-    outline(&rrect_points(field, 12.0 * m), 1.5 * m, if !save.can_answer(day) { fade(SV, 0.5) } else { SV });
-    let text_lines = |s: &str| wrap(BODY, s, 15.0 * m, field.w - 22.0 * m);
-    let answer = k.r(48.0, 310.0 + dy, 262.0, 46.0);
+    // the ribbon bookmark hanging over the top edge
+    let bm = page.x + page.w - 58.0 * m;
+    draw_rectangle(bm, page.y - 6.0 * m, 14.0 * m, 46.0 * m, hex(0xf07fae));
+    draw_triangle(vec2(bm, page.y + 40.0 * m), vec2(bm + 14.0 * m, page.y + 40.0 * m), vec2(bm + 7.0 * m, page.y + 33.0 * m), paper1);
+    text_a(BODY, "today", page.x + 46.0 * m, page.y + 30.0 * m, 12.0 * m, hex(0x9a6fb0), 0.0);
+    for (i, l) in question.iter().enumerate() {
+        text_a(SCRIPT, l, page.x + 46.0 * m, page.y + 62.0 * m + 30.0 * m * i as f32, 20.0 * m, her_ink, 0.0);
+    }
+    let field = Rect::new(page.x + 40.0 * m, page.y + 86.0 * m + dy * m, page.w - 56.0 * m, 92.0 * m);
+    // the seed this page pays, pressed into its corner
+    let sd = vec2(page.right() - 34.0 * m, page.bottom() - 30.0 * m);
+    let answered = !save.can_answer(day);
+    jw.glow(sd, 26.0 * m, fade(GEMS[3], if answered { 0.6 } else { 0.25 }));
+    icons::sigil_icon(jw, Icon::Seeds, sd, 28.0 * m);
+    if !answered {
+        draw_circle(sd.x, sd.y, 16.0 * m, Color::new(1.0, 0.98, 0.94, 0.45));
+    }
+    text_in(BODY, "+1", sd.x - 26.0 * m, sd.y + 5.0 * m, 13.0 * m, fade(my_ink, 0.7));
+    let answer = k.r(36.0, 420.0 + dy, 318.0, 62.0);
+    let text_lines = |s: &str| wrap(BODY, s, 16.0 * m, field.w - 10.0 * m);
+    let row_y = |i: usize| page.y + 137.0 * m + dy * m + 30.0 * m * i as f32;
+    let _ = (x, y);
 
     if !save.can_answer(day) {
         // answered (or a clock set back): the answer stays in its box, and Bumbleina's thanks sits where the button was
         let said = save.page(day).map_or("", |p| p.answer.as_str());
         for (i, l) in text_lines(said).iter().take(3).enumerate() {
-            text_a(BODY, l, field.x + 11.0 * m, field.y + 26.0 * m + 22.0 * m * i as f32, 15.0 * m, WHITE, 0.0);
+            text_a(BODY, l, field.x + 6.0 * m, row_y(i), 16.0 * m, my_ink, 0.0);
         }
-        for (i, l) in wrap(SCRIPT, &me.fill(lines.thanks(day)), 15.0 * m, 300.0 * m).iter().take(2).enumerate() {
-            text_a(SCRIPT, l, x(48.0), y(326.0 + dy + 22.0 * i as f32), 15.0 * m, BLUSH, 0.0);
+        // her thanks, written back under your answer
+        for (i, l) in wrap(SCRIPT, &me.fill(lines.thanks(day)), 16.0 * m, 250.0 * m).iter().take(2).enumerate() {
+            text_a(SCRIPT, l, field.x + 6.0 * m, row_y(3 + i), 16.0 * m, her_ink, 0.0);
         }
     } else {
         let typing = TYPING.with(Cell::get);
@@ -104,23 +121,22 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         });
         let shown = text_lines(&draft);
         for (i, l) in shown.iter().enumerate() {
-            text_a(BODY, l, field.x + 11.0 * m, field.y + 26.0 * m + 22.0 * m * i as f32, 15.0 * m, WHITE, 0.0);
+            text_a(BODY, l, field.x + 6.0 * m, row_y(i), 16.0 * m, my_ink, 0.0);
         }
         if draft.is_empty() && !typing {
-            text_a(BODY, "tap to write", field.x + 11.0 * m, field.y + 26.0 * m, 15.0 * m, fade(LBL, 0.6), 0.0);
+            text_a(BODY, "tap to write back", field.x + 6.0 * m, row_y(0), 16.0 * m, fade(my_ink, 0.35), 0.0);
         }
         if typing {
-            outline(&rrect_points(grow(field, 4.5 * m), 16.5 * m), 1.5 * m, hex(0xf2d36b));
             if (now * 2.0).fract() < 0.5 {
                 let last = shown.last().map_or("", String::as_str);
                 let space = if draft.ends_with(' ') { text_w(BODY, " ", 15.0 * m) } else { 0.0 };
-                let cx = field.x + 13.0 * m + text_w(BODY, last, 15.0 * m) + space;
-                let cy = field.y + 26.0 * m + 22.0 * m * (shown.len() as f32 - 1.0);
-                draw_line(cx, cy - 13.0 * m, cx, cy + 3.0 * m, 1.5 * m, WHITE);
+                let cx = field.x + 8.0 * m + text_w(BODY, last, 16.0 * m) + space;
+                let cy = row_y(shown.len().saturating_sub(1));
+                draw_line(cx, cy - 14.0 * m, cx, cy + 3.0 * m, 1.5 * m, my_ink);
             }
         }
         let ready = !draft.trim().is_empty();
-        pill_button(answer, "Answer · +1 seed", true, m * 0.85, now);
+        crate::ribbon_btn(jw, answer, "Write back", m, now);
         if !ready {
             dim(answer, m);
             blocked(answer, "write me a little something first ✨");
@@ -133,7 +149,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
                 DRAFT.with(|d| d.borrow_mut().clear());
             }
             ev = Some(Event::Back);
-        } else if tapped(link("skip", x(326.0), y(338.0 + dy), 15.0 * m, m, 0.0)) {
+        } else if tapped(link("not today", k.p(195.0, 0.0).x, answer.bottom() + 22.0 * m, 14.0 * m, m, 0.5)) {
             ev = Some(Event::Back);
         } else if pressed() && typing {
             type_in(false);
@@ -143,7 +159,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         type_in(false);
     }
 
-    let (cx, top) = (x(195.0), y(398.0 + dy));
+    let (cx, top) = (x(195.0), y(if save.can_answer(day) { 530.0 } else { 422.0 } + dy));
     let lw = text_w(DECO, "earlier pages", 14.0 * m);
     text_in(DECO, "earlier pages", cx, top + 5.0 * m, 14.0 * m, LBL);
     draw_line(x(16.0), top, cx - lw / 2.0 - 10.0 * m, top, 1.0 * m, fade(SV, 0.5));
@@ -187,21 +203,22 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         if a == 0.0 || r.y > area_bot {
             continue;
         }
-        rrect_fill(r, 10.0 * m, |_| Color::new(0.118, 0.078, 0.282, 0.92 * a));
+        let r = Rect::new(r.x + 8.0 * m, r.y, r.w - 16.0 * m, r.h);
+        rrect_fill(Rect::new(r.x + 2.0 * m, r.y + 4.0 * m, r.w, r.h), 10.0 * m, |_| Color::new(0.05, 0.02, 0.12, 0.45 * a));
+        rrect_fill(r, 10.0 * m, |t| fade(mix(hex(0xfffaf0), hex(0xf6e8f4), t), a));
         let mut ry = r.y + 36.0 * m;
         while ry < r.bottom() - 4.0 * m {
-            draw_line(r.x + 4.0 * m, ry, r.right() - 4.0 * m, ry, 1.0 * m, fade(SV, 0.12 * a));
+            draw_line(r.x + 6.0 * m, ry + 5.0 * m, r.right() - 6.0 * m, ry + 5.0 * m, 0.8 * m, Color::new(0.75, 0.6, 0.85, 0.35 * a));
             ry += 26.0 * m;
         }
-        outline(&rrect_points(r, 10.0 * m), 1.0 * m, fade(SV, 0.35 * a));
-        draw_line(r.x + 10.0 * m, r.y + 8.0 * m, r.x + 10.0 * m, r.bottom() - 8.0 * m, 1.5 * m, fade(ROSE, 0.5 * a));
+        draw_line(r.x + 14.0 * m, r.y + 8.0 * m, r.x + 14.0 * m, r.bottom() - 8.0 * m, 1.2 * m, Color::new(0.94, 0.5, 0.68, 0.45 * a));
         let mut ly = r.y + 28.0 * m;
         for l in &p.0 {
-            text_a(SCRIPT, l, r.x + 22.0 * m, ly, 13.0 * m, fade(BLUSH, a), 0.0);
+            text_a(SCRIPT, l, r.x + 22.0 * m, ly, 13.0 * m, fade(hex(0x7a2e62), a), 0.0);
             ly += 26.0 * m;
         }
         for l in &p.1 {
-            text_a(BODY, l, r.x + 22.0 * m, ly, 15.0 * m, fade(SV, a), 0.0);
+            text_a(BODY, l, r.x + 22.0 * m, ly, 15.0 * m, fade(hex(0x2a1a5a), a), 0.0);
             ly += 26.0 * m;
         }
     }

@@ -2588,6 +2588,10 @@ async fn main() {
             save.journal.push(coven_meta::journal::Page { day: d, question: lines.ask(d).into(), answer: said[d as usize % said.len()].into() });
         }
     }
+    if test_run && std::env::var("SIGILS_ANSWERED").is_ok() {
+        let d = today(clock.now); // DESIGN PROTOTYPE: today's page already written
+        save.journal.push(coven_meta::journal::Page { day: d, question: lines.ask(d).into(), answer: "my sister! we'd have mint tea on her porch and talk for hours".into() });
+    }
     // desktop testing (with SIGILS_BLOOM): SIGILS_FEED=n harvests every bloom and sets the energy to n
     if let Some(n) = env("SIGILS_FEED") {
         (0..save.garden.pots.len()).for_each(|p| _ = save.garden.harvest(p));

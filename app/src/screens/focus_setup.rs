@@ -51,97 +51,75 @@ pub fn draw(pick: &mut usize, save: &mut Save, at: u64, access: bool, jw: &Jewel
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = header(&k, "Focus").then_some(Event::Back);
 
-    let frame = k.r(96.0, 84.0, 170.0, 222.0);
-    arch(jw, frame, m);
-    bee.draw(k.p(181.0, 300.0), 200.0 * m, now, false);
-    twinkle(jw, k.p(93.0, 85.0), 22.0 * m, now, 0.0);
-    twinkle(jw, k.p(34.0, 236.0), 16.0 * m, now, 1.1);
-    note(&k, k.r(258.0, 108.0, 116.0, 62.0), 3.0, &[(SCRIPT, "let's focus", 15.0, BLUSH, 27.0), (SCRIPT, "together!", 15.0, BLUSH, 48.0)]);
+    // DESIGN PROTOTYPE (focus setup): choosing the size of the spell she'll cast
+    let cx = k.p(195.0, 0.0).x;
+    let y = |v: f32| k.p(0.0, v).y;
+    if let Ok(v) = std::env::var("SIGILS_PICK") { *pick = v.parse().unwrap_or(1); }
+    let p = PRESETS[*pick];
+    // Bumbleina in her mirror, her cloud beside her
+    mirror(jw, bee, k.r(20.0, 78.0, 92.0, 150.0), m, now);
+    let cloud_r = k.r(140.0, 98.0, 200.0, 78.0);
+    super::cloud(&k, cloud_r, &["let's focus", "together!"], cloud_r.y + 21.0 * m, super::her_face().unwrap_or(k.p(66.0, 130.0)), now);
 
-    // the charms: the three presets, then "own" (custom lengths: not built)
-    for i in 0..4 {
-        let r = k.r(16.0 + i as f32 * 92.0, 322.0, 82.0, 96.0);
+    // the spell to come: one star a minute, unlit, its orb empty; the orb says what it pays
+    let sc = k.p(195.0, 372.0);
+    spell(jw, sc, 104.0 * m, p.focus_min as usize, 0, now, m);
+    // the stars waiting to be lit: one a minute, so the size of the choice shows
+    let n = p.focus_min as usize;
+    for i in 0..n {
+        let q = sc + Vec2::from_angle(i as f32 / n as f32 * TAU - TAU / 4.0) * 104.0 * m;
+        let tw = 0.55 + 0.3 * (now * 1.3 + i as f32 * 2.1).sin();
+        jw.glow(q, 9.0 * m, Color::new(0.72, 0.82, 1.0, 0.25 * tw));
+        jewel::sparkle(q, 4.2 * m, 0.0, fade(hex(0xe8e3ff), tw));
+    }
+    let first = save.rewards.sessions == 0;
+    text_in(BODY, &p.focus_min.to_string(), cx, sc.y + 6.0 * m, 30.0 * m, CREAM);
+    text_in(BODY, "moves", cx, sc.y + 21.0 * m, 11.0 * m, SV);
+    // the seal she'll earn by finishing, pressed into the spell's foot, waiting
+    let seal = k.p(195.0, 486.0);
+    jw.glow(seal, 34.0 * m, Color::new(0.95, 0.45, 0.65, 0.3));
+    for i in 0..9 {
+        let q = seal + Vec2::from_angle(i as f32 * TAU / 9.0 + 0.3) * 17.0 * m;
+        draw_circle(q.x, q.y, 6.0 * m, hex(0xa8285e));
+    }
+    draw_circle(seal.x, seal.y, 20.0 * m, hex(0xd9437f));
+    draw_circle_lines(seal.x, seal.y, 14.0 * m, 1.4 * m, hex(0xa8285e));
+    jewel::sparkle(seal, 11.0 * m, 0.0, BLUSH);
+    text_in(BODY, "finish for a sealed bonus", cx, y(524.0), 12.0 * m, BLUSH);
+
+    // the length: three numbers in star ink; the chosen one lit, its break as moons under it
+    for i in 0..3 {
+        let x = k.p(105.0 + i as f32 * 90.0, 0.0).x;
         let on = i == *pick;
+        let at = vec2(x, y(574.0));
         if on {
-            jw.glow(r.center(), 70.0 * m, fade(ROSE, 0.45));
+            jw.glow(at - vec2(0.0, 8.0 * m), 46.0 * m, fade(ROSE, 0.35));
+            jewel::sparkle(at + vec2(22.0 * m, -26.0 * m), 7.0 * m, now * 40.0, WHITE);
         }
-        sv(r, 18.0 * m, m);
-        if on {
-            outline(&rrect_points(grow(r, 4.5 * m), 22.5 * m), 1.5 * m, ROSE);
-        }
-        let gem = [3u8, 0, 5, 4][i];
-        let a = if i < 3 { 1.0 } else { 0.45 };
-        jw.draw(gem, vec2(r.center().x, r.y + 27.0 * m), 9.0 * m, now, 4600 + i as u32, Pose { alpha: a, ..Default::default() });
-        let (num, sub) = match PRESETS.get(i) {
-            Some(p) => (p.focus_min.to_string(), format!("{} break", p.break_min)),
-            None => ("own".to_string(), "soon".to_string()),
-        };
-        text_in(DECO, &num, r.center().x, r.y + 62.0 * m, if i < 3 { 20.0 } else { 14.0 } * m, fade(TITLE, a));
-        text_in(BODY, &sub, r.center().x, r.y + 80.0 * m, 11.0 * m, fade(SV, a));
-        if i == 3 {
-            blocked(r, "your own length comes soon ✨");
-        } else if tapped(r) {
+        text_in(DECO, &PRESETS[i].focus_min.to_string(), x, at.y, if on { 30.0 } else { 22.0 } * m, if on { CREAM } else { fade(SV, 0.55) });
+        text_in(BODY, "min", x, at.y + 16.0 * m, 11.0 * m, if on { SV } else { fade(SV, 0.45) });
+        if tapped(Rect::new(x - 40.0 * m, at.y - 40.0 * m, 80.0 * m, 64.0 * m)) {
             *pick = i;
         }
     }
-
-    // what focus pays (the rules from PRODUCT §6)
-    let card = k.r(16.0, 432.0, 358.0, 110.0);
-    sv(card, 18.0 * m, m);
-    twinkle(jw, k.p(374.0, 432.0), 18.0 * m, now, 0.5);
+    waning_moons(jw, k.p(195.0, 624.0), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
+    text_in(BODY, &format!("then {} moons of rest", p.break_min), cx, y(648.0), 12.0 * m, LBL);
+    // one quiet line for today's extra
     let today = bonus::day(at, super::focus_done::local_offset(at));
-    for (i, (l, r, dim)) in pays(&save.rewards, today).into_iter().enumerate() {
-        let y = k.p(0.0, 465.0 + 29.0 * i as f32).y;
-        let a = if dim { 0.45 } else { 1.0 };
-        text_a(BODY, l, k.p(34.0, 0.0).x, y, 16.0 * m, fade(SV, a), 0.0);
-        let (sparkle, check) = (r.strip_suffix(" ✨"), r.strip_suffix(" ✓"));
-        let (r, x) = match sparkle.or(check) {
-            Some(r) => (r, k.p(336.0, 0.0).x),
-            None => (r, k.p(356.0, 0.0).x),
-        };
-        text_a(BODY, r, x, y, 16.0 * m, fade(CREAM, a), 1.0);
-        let c = vec2(x + 11.0 * m, y - 6.0 * m);
-        if sparkle.is_some() {
-            jewel::sparkle(c, 8.0 * m, 0.0, CREAM);
-        } else if check.is_some() {
-            let (p, q, e) = (c + vec2(-5.0, 0.0) * m, c + vec2(-1.5, 4.0) * m, c + vec2(5.5, -5.0) * m);
-            draw_line(p.x, p.y, q.x, q.y, 2.0 * m, fade(CREAM, a));
-            draw_line(q.x, q.y, e.x, e.y, 2.0 * m, fade(CREAM, a));
-        }
-    }
+    let extra = if first { "first ever: double pay" } else if save.rewards.return_due { "welcome back: +30" } else if save.rewards.last_day == Some(today) { "" } else { "first one today: +10" };
+    text_in(BODY, extra, cx, y(676.0), 13.0 * m, CREAM);
+
     let on = save.apps.iter().filter(|a| a.on).count();
-    let apps = link(&format!("distraction apps: {on} · edit"), k.p(16.0, 0.0).x, k.p(0.0, 570.0).y, 14.0 * m, m, 0.0);
+    let apps = link(&format!("distraction apps: {on} · edit"), cx, y(708.0), 13.0 * m, m, 0.5);
     if tapped(apps) {
         ev = Some(Event::OpenApps);
     }
-    if save.roll_due() {
-        // the fonts have no sparkle glyph, so it's drawn after the words
-        let (words, size, x) = ("your seal is waiting", 14.0 * m, k.p(344.0, 0.0).x);
-        let seal = link(words, x, k.p(0.0, 570.0).y, size, m, 1.0);
-        jewel::sparkle(vec2(x + 7.0 * m, seal.y + 4.0 * m), 10.0 * m, 0.0, CREAM);
-        if tapped(seal) {
-            ev = Some(Event::OpenSeal);
-        }
-    }
+    let _ = (access, pays);
 
-    // asked once, here, until it's granted; no popups and no reminders
-    if show_card(access) {
-        let card = k.r(16.0, 596.0, 358.0, 128.0);
-        sv(card, 18.0 * m, m);
-        for (i, l) in ["to notice minutes in distraction apps,", "Android needs to give me usage access.", "until then, every minute pays"].into_iter().enumerate() {
-            text_a(BODY, l, k.p(34.0, 0.0).x, k.p(0.0, 624.0 + 19.0 * i as f32).y, 14.0 * m, if i < 2 { SV } else { LBL }, 0.0);
-        }
-        let open = k.r(34.0, 672.0, 322.0, 40.0);
-        pill_button(open, "Open usage access", false, m * 0.9, now);
-        if tapped(open) {
-            crate::platform::open_usage_settings();
-        }
-    }
-
-    let begin = k.r(16.0, 760.0, 358.0, 60.0);
-    pill_button(begin, &format!("Begin · {} min", PRESETS[*pick].focus_min), true, m, now);
+    let begin = k.r(36.0, 740.0, 318.0, 62.0);
+    jw.glow(begin.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
+    ribbon(begin, "Begin", 26.0 * m, m);
     if tapped(begin) {
-        // pays an unbroken seal from the last session first; FocusRun shows the amount
         focus_run::note_seal(save.begin(at, PRESETS[*pick]));
         ev = Some(Event::Begin);
     }
