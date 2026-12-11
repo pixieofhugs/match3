@@ -2693,7 +2693,7 @@ async fn main() {
     let mut tour = tour::Tour::from_env(test_run);
     loop {
         if let Some(t) = tour.as_mut() {
-            t.frame(mode, &mut flow);
+            t.frame(mode, &mut flow, &mut save, clock.now);
         }
         fake_taps();
         warm_fonts();
