@@ -1241,6 +1241,52 @@ fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, wh
     text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 526.0).y, 12.0 * k.m, fade(LBL, a));
 }
 
+/// The way home on Main: ten cloud isles climbing the left of the sky and arcing over her mirror to the castle
+/// (Molly, 2026-12-10). Lit cream and gold as levels are won; the castle warms when the road is whole.
+fn way_home(k: &Mock, jw: &Jewels, now: f32, (wins, total): (u32, usize)) {
+    let m = k.m;
+    let lit = (wins as usize * 10 / total.max(1)).min(10);
+    let (p0, p1, p2, p3) = (k.p(32.0, 424.0), k.p(-2.0, 120.0), k.p(170.0, 72.0), k.p(312.0, 104.0));
+    let bez = |t: f32| {
+        let u = 1.0 - t;
+        p0 * u * u * u + p1 * 3.0 * u * u * t + p2 * 3.0 * u * t * t + p3 * t * t * t
+    };
+    // even spacing along the curve, so the isles don't bunch where it bends
+    let curve: Vec<Vec2> = (0..=200).map(|j| bez(j as f32 / 200.0)).collect();
+    let mut run = vec![0.0f32];
+    for w in curve.windows(2) {
+        run.push(run[run.len() - 1] + (w[1] - w[0]).length());
+    }
+    let at = |i: usize| {
+        let want = run[200] * i as f32 / 10.0;
+        curve[run.iter().position(|&d| d >= want).unwrap_or(200)]
+    };
+    let gold = hex(0xffe39a);
+    for i in 0..10 {
+        dotted(&[at(i), at(i + 1)], 4.0 * m, 0.8 * m, if i + 1 < lit { fade(gold, 0.9) } else { fade(SV, 0.35) });
+    }
+    let puff = |c: Vec2, r: f32, col: Color| {
+        for (dx, dy, k) in [(-0.55, 0.2, 0.6), (0.55, 0.2, 0.6), (0.0, -0.1, 0.8)] {
+            draw_circle(c.x + dx * r, c.y + dy * r, k * r, col);
+        }
+    };
+    for i in 0..10 {
+        let (c, on) = (at(i), i < lit);
+        if on {
+            jw.glow(c, 18.0 * m, fade(gold, 0.45));
+        }
+        puff(c, 8.0 * m, if on { WHITE } else { fade(SV, 0.55) });
+        puff(c, 6.8 * m, if on { hex(0xfff6dc) } else { hex(0x241a55) });
+        if on && i + 1 == lit {
+            jewel::sparkle(c + vec2(0.0, -10.0 * m), 7.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, gold);
+        }
+    }
+    let castle = at(10) + vec2(38.0, 12.0) * m;
+    jw.glow(castle, if lit == 10 { 70.0 } else { 44.0 } * m, fade(gold, if lit == 10 { 0.7 } else { 0.3 }));
+    screens::focus_run::home(castle, 42.0 * m, 0.95, now);
+    text_in(BODY, &format!("{wins}/{total}"), castle.x - 34.0 * m, castle.y + 24.0 * m, 10.0 * m, LBL);
+}
+
 /// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
 /// progress (`kingdom` is levels won and levels there are), pots and the level to play. Parts whose features aren't
 /// built (the wardrobe) are drawn empty or "soon". A tap that can't act (a bud, a locked cup, the wardrobe) says why (#230).
@@ -1303,8 +1349,9 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 
     // kingdom progress
     let ky = k.p(0.0, 96.0).y;
-    chain(k.p(26.0, 0.0).x, k.p(286.0, 0.0).x, ky, m, kingdom, jw, now);
-    if tapped(k.r(10.0, 76.0, 370.0, 48.0)) {
+    let _ = ky;
+    way_home(&k, jw, now, kingdom); // the isles climb the sky and arc over her mirror to the castle
+    if tapped(k.r(0.0, 76.0, 60.0, 400.0)) || tapped(k.r(60.0, 70.0, 320.0, 50.0)) {
         let lines = ["the cloud kingdom".to_string(), "each level you win reclaims a piece of it".to_string(), format!("{} of {} reclaimed", kingdom.0, kingdom.1), "more to discover".to_string()];
         screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
     }
@@ -1318,7 +1365,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     // Bumbleina's wish (#14), and the daily-question charm, with a pink ? while today's question waits
     let lines = screens::journal::wrap(SCRIPT, wish, 14.0 * m, 104.0 * m);
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
-    let note = k.r(4.0, 150.0, 128.0, 44.0 + 19.0 * lines.len() as f32);
+    let note = k.r(262.0, 292.0, 124.0, 44.0 + 19.0 * lines.len() as f32);
     if !screens::bubble_up() {
         // one line of hers at a time: a hint bubble takes the wish's place while it's up
         screens::cloud(&k, note, &words, note.y + 14.0 * m, screens::her_face().unwrap_or(k.p(195.0, 200.0)), now);
@@ -1328,14 +1375,14 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         let (lines, go) = wish_card(want, step);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, step.line());
     }
-    let charm = k.p(342.0, 210.0);
+    let charm = k.p(350.0, 206.0); // hangs from the castle's cloud
     let a = if ask { 1.0 } else { 0.6 };
-    dotted(&[k.p(342.0, 154.0), k.p(342.0, 182.0)], 5.0 * m, 0.75 * m, SV);
+    dotted(&[k.p(350.0, 150.0), k.p(350.0, 178.0)], 5.0 * m, 0.75 * m, SV);
     jw.glow(charm, 34.0 * m, Color::new(0.79, 0.72, 1.0, 0.4));
     jewel::sparkle(charm, 26.0 * m, 0.0, fade(SV, a));
     jw.draw(5, charm, 7.0 * m, now, 4150, Pose { alpha: a, ..Default::default() });
     if ask {
-        let dot = k.p(361.0, 193.0);
+        let dot = k.p(369.0, 189.0);
         draw_circle(dot.x, dot.y, 9.0 * m, ROSE);
         text_in(BODY, "?", dot.x, dot.y + 4.5 * m, 12.0 * m, WHITE);
     }
