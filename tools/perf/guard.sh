@@ -20,6 +20,9 @@ for ((i = 1; i <= runs; i++)); do
   hyprctl -q eval "hl.exec_cmd('env HOME=$home SIGILS_BANK=50 SIGILS_SCREEN=main SIGILS_FRAMES=$log $bin', { workspace = 'special:shots silent', float = true, size = '432 960' })"
   deadline=$((SECONDS + 300)) # a crash or a tour that stalls would wait forever
   until [ -s "$log" ] || [ $SECONDS -ge $deadline ]; do sleep 2; done
-  [ -s "$log" ] || { echo "guard: run $i wrote nothing in 5 min (crash, or a tour leg that never settles)" >&2; exit 2; }
+  if grep -q "$(printf '\tstall\t')" "$log" 2>/dev/null; then
+    echo "guard: run $i stalled: $(grep "$(printf '\tstall\t')" "$log")" >&2; exit 1
+  fi
+  [ -s "$log" ] || { echo "guard: run $i wrote nothing in 5 min (crashed; a stalled leg exits itself after 30 s)" >&2; exit 2; }
 done
 python3 "$here/summary.py" "${BUDGET_MS:-8}" "$out"/run-*.tsv
