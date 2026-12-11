@@ -21,7 +21,7 @@ Status values: `todo` · `round N` (being generated) · `picked` (Molly chose, n
 
 | # | Batch (one sheet each) | Items | Source | Status |
 |---|---|---|---|---|
-| 1 | **Barn animals, style test** | hen, cow, bee hive with 2–3 bees, cloud-sheep. Each one idle pose. Show Molly before any other animal work. | #438 | todo |
+| 1 | **Barn animals, style test** | hen, cow, bee hive with 2–3 bees, cloud-sheep. Each one idle pose. Show Molly before any other animal work. | #438 | round 3: picks in `design/art/barn/round1-picks.jpg`, waiting on Molly |
 | 2 | Barn produce | egg, milk (bottle), honey (jar), cloud-wool (skein) | #438 | todo |
 | 3 | Golden produce | golden egg, star cream, moon honey, starwool. Same sheet guide as batch 2, so they match. | #447 | todo |
 | 4 | Animal "made something" poses | hen beside an egg, cow and pail, bees at the hive door, sheep fluffed up. Stills for the animator. | #438, #442 | todo |
@@ -81,3 +81,7 @@ Open: nothing is "spicy" yet; no plant gives heat. Toadstool and morel aren't in
 
 ## Session log
 - 2026-12-11: catalogue written from #433–#448. No art made yet. Next: batch 1.
+- 2026-12-11: batch 1, rounds 1–3 (desktop output `a1-*`, `a2-*`, `a3-*`). Guide: `tools/art/animal_guide.py` (2x2, grass mound each, thick outline). img2img, denoise 0.68–0.82.
+  - Round 1 (house sticker suffix) came out thin-lined and pale next to the pals. Fix: reuse the pals' own prompt (read from `r5-kc-d68_00002_.png` metadata): "no humans, chibi, kawaii, … mascot, cute smiling faces, small black dot eyes, pink blush, thick black outline, flat colors, soft cel shading, sticker art, plain beige background", plus a grass mound in the guide.
+  - Round 3 added "soft cel shading, shading on the underside, white highlights", "woven straw dome beehive skep made of coiled rope", and "gold bars, stacked blocks" in the negative.
+  - Known problems: tiny bees mostly vanish (plan: the bee as its own pal beside the hive); brown coiled hives can read badly; cows sometimes grow little wings from their ears.
