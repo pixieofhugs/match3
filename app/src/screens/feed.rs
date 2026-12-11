@@ -75,7 +75,6 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
-    // shortcut: only the first six kinds of food get a bowl; add paging when players hold more kinds than that.
     let pantry = shown(save.garden.pantry(), save.want);
     pick.0 = pick.0.min(pantry.len().saturating_sub(1));
     let chosen = pantry.get(pick.0).map(|p| p.0);
@@ -150,7 +149,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
 
     // the pantry: each food in a porcelain bowl on a lace runner; the chosen one lifts and shines
     let mut chosen_bowl = k.p(195.0, 600.0);
-    let rows = pantry.len().div_ceil(3).max(1);
+    let rows = if pantry.len() > 3 { 2 } else { 1 };
     let top = if rows == 1 { 626.0 } else { 552.0 }; // one row sits low, near the ribbon; two fill the sheet
     for row in 0..rows {
         let (r0, r1) = (k.p(16.0, top + row as f32 * 118.0), k.p(374.0, top + row as f32 * 118.0));
@@ -160,9 +159,16 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
             draw_arc(lx, r0.y + 1.0 * m, 16, 6.0 * m, 0.0, 1.0 * m, 180.0, fade(SV, 0.35));
         }
     }
-    for i in 0..rows * 3 {
-        let c = x(73.0 + (i % 3) as f32 * 122.0);
-        let floor = y(top + (i / 3) as f32 * 118.0);
+    // the table turns by columns of two bowls (one when three or fewer), 3.4 in view, the next column peeking in
+    let per_col = if rows == 1 { 1 } else { 2 };
+    let shelf = parts::shelf(2, k.r(16.0, top - 70.0, 358.0, 70.0 + 118.0 * rows as f32), pantry.len().div_ceil(per_col), 104.0 * m, pick.0 / per_col);
+    shelf.clip();
+    for i in 0..pantry.len().max(if pantry.is_empty() { 3 } else { 0 }) {
+        let c = if pantry.is_empty() { x(73.0 + i as f32 * 122.0) } else { shelf.x(i / per_col) };
+        if !pantry.is_empty() && !shelf.shown(i / per_col) {
+            continue;
+        }
+        let floor = y(top + (i % per_col) as f32 * 118.0);
         let Some(&(s, n)) = pantry.get(i) else {
             if pantry.is_empty() {
                 bowl_back(vec2(c, floor - 30.0 * m), floor, m);
@@ -191,11 +197,13 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         if on {
             jewel::sparkle(b + vec2(-30.0, -48.0) * m, 9.0 * m * (0.7 + 0.3 * (now * 3.0).sin()), 0.0, WHITE);
         }
-        if tapped(Rect::new(c - 55.0 * m, floor - 100.0 * m, 110.0 * m, 130.0 * m)) {
+        if shelf.tapped(Rect::new(c - 50.0 * m, floor - 100.0 * m, 100.0 * m, 130.0 * m)) {
             on_card(pick, i);
         }
     }
+    shelf.unclip();
     let ly = top + (rows - 1) as f32 * 118.0 + 50.0;
+    shelf.dots(jw, x(195.0), y(ly - 16.0), m, now);
     text_in(BODY, "every food lights one star", x(195.0), y(ly), 12.0 * m, fade(LBL, 0.75));
 
     let feed = k.r(30.0, 754.0, 330.0, 60.0);
@@ -375,13 +383,12 @@ pub fn mid_edit(pick: &(usize, Option<Said>, bool), here: bool) -> bool {
     pick.2 && here
 }
 
-/// The pantry bowls to show: the wished-for food first, then the rest in order, at most six.
+/// The pantry bowls to show: the wished-for food first, then the rest in order.
 fn shown(mut pantry: Vec<(Species, usize)>, want: Option<Species>) -> Vec<(Species, usize)> {
     if let Some(at) = pantry.iter().position(|p| Some(p.0) == want) {
         let w = pantry.remove(at);
         pantry.insert(0, w);
     }
-    pantry.truncate(6);
     pantry
 }
 

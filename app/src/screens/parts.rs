@@ -501,3 +501,153 @@ mod tests {
         }
     }
 }
+
+// ---- The swipe shelf (#430): one row for seed packets and food bowls, past what fits on the screen ----
+
+/// The shelf's own memory between frames (one shelf is on screen at a time): who asked, the scroll in px, the press
+/// that started a drag (where, and the scroll then), the last frame it ran, and the page it is settling to.
+#[derive(Clone, Copy)]
+struct ShelfState {
+    key: u8,
+    off: f32,
+    drag: Option<(f32, f32)>,
+    seen: f64,
+    page: usize,
+}
+thread_local! {
+    static SHELF: std::cell::Cell<ShelfState> = const { std::cell::Cell::new(ShelfState { key: 0, off: 0.0, drag: None, seen: -9.0, page: 0 }) };
+}
+
+/// A row of `n` items `pitch` px apart that swipes by whole pages, so the next item peeks at the edge.
+pub struct Shelf {
+    area: Rect,
+    pitch: f32,
+    n: usize,
+    off: f32,
+    tap: Option<Vec2>,
+}
+
+/// How many whole items fit in a view `w` wide at `pitch`; the page size.
+fn shelf_per(w: f32, pitch: f32) -> usize {
+    ((w / pitch) as usize).max(1)
+}
+/// The farthest the row scrolls: its last item's edge meets the view's.
+fn shelf_max(n: usize, w: f32, pitch: f32) -> f32 {
+    (n as f32 * pitch - w).max(0.0)
+}
+/// How many pages the row has; one means it all fits and there is nothing to swipe.
+pub fn shelf_pages(n: usize, w: f32, pitch: f32) -> usize {
+    if shelf_max(n, w, pitch) == 0.0 { 1 } else { n.div_ceil(shelf_per(w, pitch)) }
+}
+/// The scroll that shows page `p` (the last page rests against the end, so no blank space trails the items).
+pub fn shelf_off(p: usize, n: usize, w: f32, pitch: f32) -> f32 {
+    ((p * shelf_per(w, pitch)) as f32 * pitch).min(shelf_max(n, w, pitch))
+}
+/// The page whose resting scroll is nearest `off`.
+pub fn shelf_page(off: f32, n: usize, w: f32, pitch: f32) -> usize {
+    let d = |p: usize| (shelf_off(p, n, w, pitch) - off).abs();
+    (0..shelf_pages(n, w, pitch)).min_by(|&a, &b| d(a).total_cmp(&d(b))).unwrap_or(0)
+}
+
+/// Runs the shelf for this frame. `key` tells shelves apart; when it changes, or the screen was away, the row opens on
+/// the page holding item `follow`. A drag inside `area` scrolls it and lets go on a page; a tap is a press and release
+/// that barely moved, so a swipe never picks what it started on.
+pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf {
+    let (w, now) = (area.w, get_time());
+    let pages = shelf_pages(n, w, pitch);
+    let mut s = SHELF.get();
+    if s.key != key || now - s.seen > 0.3 {
+        s.page = (follow / shelf_per(w, pitch)).min(pages - 1);
+        (s.key, s.off, s.drag) = (key, shelf_off(s.page, n, w, pitch), None);
+    }
+    s.seen = now;
+    let (x, mut tap) = (pointer().x, None);
+    if pages > 1 && tap_now() && area.contains(pointer()) {
+        s.drag = Some((x, s.off));
+    }
+    let down = is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty());
+    if let Some((x0, off0)) = s.drag {
+        if down {
+            s.off = (off0 + x0 - x).clamp(0.0, shelf_max(n, w, pitch));
+        } else {
+            let moved = x - x0;
+            let cur = shelf_page(off0, n, w, pitch);
+            s.page = if moved < -12.0 { (cur + 1).min(pages - 1) } else if moved > 12.0 { cur.saturating_sub(1) } else { cur };
+            if moved.abs() <= 12.0 {
+                tap = Some(vec2(x0, pointer().y));
+            }
+            s.drag = None;
+        }
+    } else if tap_now() {
+        tap = Some(pointer()); // all fits, so a press is a tap
+    }
+    if s.drag.is_none() {
+        let to = shelf_off(s.page, n, w, pitch);
+        s.off += (to - s.off) * (get_frame_time() * 14.0).min(1.0);
+    }
+    SHELF.set(s);
+    Shelf { area, pitch, n, off: s.off, tap: tap.filter(|t| area.contains(*t)) }
+}
+
+impl Shelf {
+    /// Item `i`'s centre x.
+    pub fn x(&self, i: usize) -> f32 {
+        self.area.x + (i as f32 + 0.5) * self.pitch - self.off
+    }
+    /// Whether item `i` is worth drawing: its centre is within reach of the view, so the peeking one shows.
+    pub fn shown(&self, i: usize) -> bool {
+        (self.x(i) - self.area.center().x).abs() < self.area.w / 2.0 + 0.6 * self.pitch
+    }
+    /// Cuts drawing to the view's width (full height) until `unclip`, so the peeking item is sliced at the edge.
+    pub fn clip(&self) {
+        let (d, h) = (screen_dpi_scale(), screen_height());
+        unsafe { get_internal_gl() }.quad_gl.scissor(Some(((self.area.x * d) as i32, 0, (self.area.w * d) as i32, (h * d) as i32)));
+    }
+    /// Ends `clip`.
+    pub fn unclip(&self) {
+        unsafe { get_internal_gl() }.quad_gl.scissor(None);
+    }
+    /// A tap this frame on `r`, an item's hit box, that landed in the view.
+    pub fn tapped(&self, r: Rect) -> bool {
+        let hit = self.tap.is_some_and(|t| r.contains(t));
+        if hit {
+            TICK.set(true);
+        }
+        hit
+    }
+    /// Page beads centred on `(cx, y)`: the current page a lit blush bead, the rest dim; none when all fits.
+    pub fn dots(&self, jw: &Jewels, cx: f32, y: f32, m: f32, now: f32) {
+        let pages = shelf_pages(self.n, self.area.w, self.pitch);
+        if pages < 2 {
+            return;
+        }
+        let here = shelf_page(self.off, self.n, self.area.w, self.pitch);
+        for p in 0..pages {
+            let c = vec2(cx + (p as f32 - (pages - 1) as f32 / 2.0) * 14.0 * m, y);
+            if p == here {
+                jw.glow(c, 9.0 * m, fade(BLUSH, 0.5 + 0.2 * (now * 2.0).sin()));
+                draw_circle(c.x, c.y, 4.2 * m, BLUSH);
+                draw_circle_lines(c.x, c.y, 4.2 * m, 1.0 * m, WHITE);
+            } else {
+                draw_circle(c.x, c.y, 3.2 * m, hex(0x3a2f78));
+                draw_circle_lines(c.x, c.y, 3.2 * m, 0.9 * m, fade(SV, 0.55));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod shelf_tests {
+    use super::*;
+
+    #[test]
+    fn the_ninth_item_is_reachable_and_the_next_one_peeks() {
+        let (w, pitch, n) = (330.0, 96.0, 9); // 3.4 items in view: three per page, a fourth peeking
+        assert_eq!(shelf_pages(n, w, pitch), 3);
+        assert!(shelf_off(0, n, w, pitch) + w < 3.9 * pitch && shelf_off(0, n, w, pitch) + w > 3.5 * pitch); // item 4 peeks
+        let last = shelf_off(2, n, w, pitch);
+        assert!(n as f32 * pitch - last <= w + 1e-3); // item 9's far edge is in view
+        assert_eq!(shelf_page(last, n, w, pitch), 2);
+        assert_eq!(shelf_pages(3, w, pitch), 1); // all fit: nothing to swipe
+    }
+}
