@@ -394,7 +394,8 @@ impl Jewels {
     }
 
     /// A constellation border: glowing line round `rect`, stars on corners and every `step` px.
-    pub fn frame(&self, rect: Rect, c: Color, t: f32, step: f32, seed: u32) {
+    /// `moons`: one per column that drops runes in, as its x and its glint (1 as a rune drops, fading to 0).
+    pub fn frame(&self, rect: Rect, c: Color, t: f32, step: f32, seed: u32, moons: &[(f32, f32)]) {
         let pts = [rect.point(), vec2(rect.right(), rect.y), vec2(rect.right(), rect.bottom()), vec2(rect.x, rect.bottom())];
         let mut wide = c;
         wide.a = 0.22;
@@ -422,38 +423,10 @@ impl Jewels {
                 }
             }
             if i == 0 {
-                let m = ((p2 - p1).length() / step).round().max(1.0) as usize;
-                for j in 0..m {
-                    let q = p1.lerp(p2, (j + 1) as f32 / (m + 1) as f32);
-                    moon(self, q, step * 0.18, moon_phase(j, m), j * 2 + 1 > m, c);
+                let m = moons.len();
+                for (j, &(x, glint)) in moons.iter().enumerate() {
+                    moon(self, vec2(x, p1.y), step * 0.18, moon_phase(j, m), j * 2 + 1 > m, c, glint);
                 }
-            }
-        }
-    }
-
-    /// A round medallion in polished silver: double rim, a ring of pearls (a few twinkle),
-    /// little curls at its shoulders, and a soft glow of `c` inside.
-    pub fn medallion(&self, at: Vec2, r: f32, c: Color, t: f32, seed: u32, lit: f32) {
-        let mut gl = c;
-        gl.a = 0.25 + 0.4 * lit;
-        self.glow(at, r * 1.8, gl);
-        for side in [-1.0f32, 1.0] {
-            curl(at + vec2(side * r * 0.78, r * 0.72), r * 0.34, side, r * 0.07);
-        }
-        draw_circle(at.x, at.y, r, Color::new(c.r * 0.2, c.g * 0.16, c.b * 0.3, 0.97));
-        let mut inner = c;
-        inner.a = 0.35;
-        self.glow(at, r * 1.05, inner);
-        silver_ring(at, r, r * 0.11);
-        silver_ring(at, r * 0.8, r * 0.04);
-        for i in 0..12 {
-            let ang = i as f32 * TAU / 12.0 - TAU / 4.0;
-            let q = at + vec2(ang.cos(), ang.sin()) * r * 1.0;
-            pearl(q, r * if i % 3 == 0 { 0.11 } else { 0.075 });
-            let u = clock(t, seed, 60 + i as u32, 4.0, 6.0);
-            let tw = keys(u, &[(0.0, 0.0), (0.92, 0.0), (0.96, 1.0), (1.0, 0.0)]);
-            if tw > 0.01 {
-                sparkle(q, r * 0.32 * tw, 45.0 * u, WHITE);
             }
         }
     }
@@ -467,9 +440,10 @@ fn moon_phase(i: usize, m: usize) -> u8 {
 }
 
 /// A dark disc with a white rim and a lavender glow; `phase` 4 is full, less is a crescent lit on its right (or left if `waning`).
-fn moon(jw: &Jewels, at: Vec2, r: f32, phase: u8, waning: bool, glow: Color) {
+/// `glint` (1 fading to 0) brightens the glow and grows a white sparkle over it.
+fn moon(jw: &Jewels, at: Vec2, r: f32, phase: u8, waning: bool, glow: Color, glint: f32) {
     let mut g = glow;
-    g.a = 0.45;
+    g.a = 0.45 + 0.35 * glint;
     jw.glow(at, r * 1.9, g);
     draw_circle(at.x, at.y, r, Color::new(0.14, 0.10, 0.33, 1.0));
     let lit = Color::new(1.0, 0.965, 0.784, 1.0);
@@ -488,6 +462,9 @@ fn moon(jw: &Jewels, at: Vec2, r: f32, phase: u8, waning: bool, glow: Color) {
         }
     }
     draw_circle_lines(at.x, at.y, r, (r * 0.18).max(1.0), WHITE);
+    if glint > 0.0 {
+        sparkle(at, 0.6 * r * (1.0 - glint), 0.0, Color::new(1.0, 1.0, 1.0, glint));
+    }
 }
 
 pub const SILVER: Color = Color::new(0.80, 0.80, 0.88, 1.0);
@@ -542,53 +519,6 @@ pub fn pearl(p: Vec2, r: f32) {
     draw_circle(p.x + r * 0.18, p.y + r * 0.2, r * 0.7, Color::new(0.85, 0.8, 0.95, 1.0));
     draw_circle(p.x - r * 0.12, p.y - r * 0.12, r * 0.6, Color::new(1.0, 0.97, 1.0, 1.0));
     draw_circle(p.x - r * 0.35, p.y - r * 0.35, r * 0.28, WHITE);
-}
-
-/// An ornate silver frame: bevelled double border, pearls along it (some twinkle),
-/// big pearls and curls at the corners.
-pub fn silver_frame(rect: Rect, t: f32, seed: u32, step: f32) {
-    let w = step * 0.08;
-    let corners = |inset: f32| {
-        vec![
-            vec2(rect.x + inset, rect.y + inset),
-            vec2(rect.right() - inset, rect.y + inset),
-            vec2(rect.right() - inset, rect.bottom() - inset),
-            vec2(rect.x + inset, rect.bottom() - inset),
-        ]
-    };
-    silver_path(&corners(0.0), w, true);
-    silver_path(&corners(step * 0.16), w * 0.45, true);
-    for (i, side) in [(0usize, 1usize), (3, 2)].iter().enumerate() {
-        let (a, b) = (corners(0.0)[side.0], corners(0.0)[side.1]);
-        let n = ((b - a).length() / step).round().max(2.0) as usize;
-        for k in 1..n {
-            let q = a.lerp(b, k as f32 / n as f32);
-            pearl(q, w * 0.9);
-            let u = clock(t, seed, (i * 40 + k) as u32, 5.0, 7.0);
-            let tw = keys(u, &[(0.0, 0.0), (0.93, 0.0), (0.965, 1.0), (1.0, 0.0)]);
-            if tw > 0.01 {
-                sparkle(q, step * 0.3 * tw, 45.0 * u, WHITE);
-            }
-        }
-    }
-    for (k, c) in corners(0.0).into_iter().enumerate() {
-        let inward = vec2(if k == 0 || k == 3 { 1.0 } else { -1.0 }, if k < 2 { 1.0 } else { -1.0 });
-        curl(c + inward * step * 0.42, step * 0.2, -inward.x, w * 0.6);
-        pearl(c, w * 1.9);
-    }
-}
-
-/// A silver filigree curl (a tightening spiral ending in a pearl). `dir` = 1 curls one way, -1 the other.
-pub fn curl(at: Vec2, size: f32, dir: f32, w: f32) {
-    let pts: Vec<Vec2> = (0..=22)
-        .map(|k| {
-            let th = k as f32 / 22.0 * 1.6 * TAU;
-            let rr = size * (1.0 - th / (1.9 * TAU));
-            at + vec2(dir * th.cos() * rr, th.sin() * rr) - vec2(dir * size, 0.0)
-        })
-        .collect();
-    silver_path(&pts, w, false);
-    pearl(*pts.last().unwrap(), w * 1.1);
 }
 
 /// Four-point star.
