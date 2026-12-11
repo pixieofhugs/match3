@@ -2457,6 +2457,7 @@ async fn main() {
     let mut labels = std::collections::HashMap::new(); // their names, read with them
     let mut bell = screens::focus_setup::Access::new();
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose (needs a numeric SIGILS_BANK) opens on the board as it ends
+    let mut framelog = FrameLog::new();
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("main") => Screen::Main,
         Ok("levelstart") => Screen::LevelStart,
@@ -3106,7 +3107,34 @@ async fn main() {
             sfx::play("ui-tap");
         }
         shot();
+        framelog.tick(mode);
         next_frame().await;
+        framelog.resume();
+    }
+}
+
+/// SIGILS_FRAMELOG=<path>: one line per frame (index, ms since the last frame, ms of our own work in it, screen). Off unless set.
+struct FrameLog(Option<(std::io::BufWriter<std::fs::File>, std::time::Instant, u64, std::time::Instant)>);
+
+impl FrameLog {
+    fn new() -> Self {
+        let f = std::env::var("SIGILS_FRAMELOG").ok().and_then(|p| std::fs::File::create(p).ok());
+        Self(f.map(|f| (std::io::BufWriter::new(f), std::time::Instant::now(), 0, std::time::Instant::now())))
+    }
+    fn tick(&mut self, mode: Screen) {
+        use std::io::Write;
+        if let Some((w, last, n, work)) = &mut self.0 {
+            unsafe { get_internal_gl() }.flush(); // draws are batched; count the submit in our work
+            let ms = |t: &std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+            let _ = writeln!(w, "{n} {:.2} {:.2} {mode:?}", ms(last), ms(work));
+            let _ = w.flush();
+            (*last, *n) = (std::time::Instant::now(), *n + 1);
+        }
+    }
+    fn resume(&mut self) {
+        if let Some(f) = &mut self.0 {
+            f.3 = std::time::Instant::now();
+        }
     }
 }
 
