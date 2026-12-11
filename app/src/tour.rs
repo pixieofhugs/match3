@@ -6,6 +6,7 @@
 //!   for hunting a hitch by hand, e.g. #343's Play to Win. A wall spike with no work spike is the GPU or compositor.
 
 use crate::screen::{Flow, Screen};
+use coven_meta::focus::{Session, DEFAULT_PRESET};
 use macroquad::{time::get_time, window::get_internal_gl};
 
 /// The tour from Main, in order. Each leg is a real route: the old screen's exit, then the new one's entrance.
@@ -54,7 +55,7 @@ impl Tour {
     }
 
     /// Call once a frame, before drawing: logs the frame that just ended and starts the next leg when it's time.
-    pub fn frame(&mut self, mode: Screen, flow: &mut Flow) {
+    pub fn frame(&mut self, mode: Screen, flow: &mut Flow, save: &mut coven_meta::Save, clock_now: u64) {
         let now = get_time();
         if let Some((screen, phase)) = self.timing.take() {
             let row = format!("{screen}\t{phase}\t{:.3}\t{:.3}\n", (now - self.last) * 1000.0, self.worked * 1000.0);
@@ -77,6 +78,13 @@ impl Tour {
                     std::fs::write(&self.out, &self.log).expect("SIGILS_FRAMES file");
                     std::process::exit(0); // returning from main segfaults in macroquad's teardown
                 };
+                // FocusRun and BankEmpty bounce without their state (#397): start a session as SIGILS_FOCUS_MIN does, empty the bank
+                match to {
+                    Screen::FocusRun => save.focus = Some(Session::start(clock_now, DEFAULT_PRESET)),
+                    Screen::FocusDone => save.focus = None,
+                    Screen::BankEmpty => save.bank.moves = 0, // else BankRefilled bounces it to Play at once
+                    _ => {}
+                }
                 (flow.going, flow.since, self.next, self.settled) = (Some((to, vec![])), 0.0, self.next + 1, None);
                 self.leg = Some((to, now));
             }
