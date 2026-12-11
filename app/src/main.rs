@@ -166,6 +166,11 @@ impl Play {
 }
 
 /// The charms to drop as Play starts: the picks, cleared so they go off once, and only on a board no swap or item has touched.
+/// Radius (before ui scale) of a star drifting in a goal vial at phase `ph`: grows from nothing and fades out again, so the wrap is invisible.
+fn vial_star(ph: f32) -> f32 {
+    3.5 * jewel::loop_env(ph)
+}
+
 fn take_charms(picked: &mut [bool; 3], touched: bool) -> [bool; 3] {
     let p = std::mem::take(picked);
     if touched { [false; 3] } else { p }
@@ -921,7 +926,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
                 let ph = (now * (0.07 + s as f32 * 0.013) + s as f32 * 0.37).fract();
                 let x = r.x + h * 0.5 + ph * (fw - h);
                 let y = r.center().y + (s as f32 * 1.7 + now * 1.3).sin() * h * 0.2;
-                jewel::sparkle(vec2(x, y), 3.5 * u * (1.0 - (ph - 0.5).abs()), now * 60.0 + s as f32 * 30.0, Color::new(1.0, 1.0, 1.0, 0.8));
+                jewel::sparkle(vec2(x, y), vial_star(ph) * u, now * 60.0 + s as f32 * 30.0, Color::new(1.0, 1.0, 1.0, 0.8));
             }
         }
         if pl.pulse[k] > 0.0 {
@@ -3365,6 +3370,10 @@ fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, home
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn vial_star_does_not_pop_at_the_wrap() {
+        assert!((super::vial_star(0.99) - super::vial_star(0.0)).abs() < 0.12 && (super::vial_star(0.01) - super::vial_star(0.0)).abs() < 0.12);
+    }
     #[test]
     fn music_slot_rotates_home_and_keeps_others_single() {
         let (mut turn, mut bt) = (0, 0);
