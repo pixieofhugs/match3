@@ -176,41 +176,69 @@ pub fn lancet_pts(r: Rect) -> Vec<Vec2> {
     v
 }
 
-/// Bumbleina's magic mirror filling `r` (screen px, drawn for 116×190 mock px): a chapel-window glass lit from the
-/// middle with two reflection streaks, her, then a silver rim wearing the board's star line, the six runes set round
-/// its arch like a tiara and a star on its tip.
+thread_local! {
+    /// The one stained-crystal mirror frame, decoded once for every screen.
+    static FRAME_TEX: Texture2D = Texture2D::from_file_with_format(include_bytes!("../../art/mirror/frame.png"), Some(ImageFormat::Png));
+}
+/// Where the glass sits inside the frame picture, as fractions of it (measured from the cut).
+const HOLE: (f32, f32, f32, f32) = (0.1119, 0.0932, 0.7761, 0.8682);
+
+/// The glass inside a mirror's footprint `r`, and the frame picture fitted round that glass.
+fn mirror_rects(r: Rect) -> (Rect, Rect) {
+    let g = Rect::new(r.center().x - 0.43 * r.w, r.y + 0.10 * r.h, 0.86 * r.w, 0.86 * r.h);
+    let (fw, fh) = (g.w / HOLE.2, g.h / HOLE.3);
+    (g, Rect::new(g.x - HOLE.0 * fw, g.y - HOLE.1 * fh, fw, fh))
+}
+
+/// Bumbleina's looking glass, the one mirror every screen shares: a stained-crystal frame round night glass with
+/// twinkling stars, drifting cloud wisps, her, and a glint that sweeps across now and then. `r` is its footprint.
 pub fn mirror(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
-    let pts = lancet_pts(r);
+    let (r, f) = mirror_rects(r);
+    jw.glow(r.center(), r.w, Color::new(0.79, 0.72, 1.0, 0.28));
+    // the glass: lit from the middle, a touch bigger than the hole so no edge shows
+    let pts = lancet_pts(Rect::new(r.x - 4.0 * m, r.y - 6.0 * m, r.w + 8.0 * m, r.h + 8.0 * m));
     let c = pts.iter().fold(Vec2::ZERO, |a, &p| a + p) / pts.len() as f32;
     let v = |p: Vec2, col: Color| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, col);
     let mut vertices = vec![v(c, MIRROR_LIT)];
     vertices.extend(pts.iter().map(|&p| v(p, MIRROR_DARK)));
     let indices = (0..pts.len() as u16).flat_map(|i| [0, i + 1, (i + 1) % pts.len() as u16 + 1]).collect();
     draw_mesh(&Mesh { vertices, indices, texture: None });
-    for (off, wd, a) in [(0.0, 9.0, 0.07), (0.16, 4.0, 0.1)] {
-        let (p0, p1) = (r.point() + vec2(r.w * (0.2 + off), r.h * 0.62), r.point() + vec2(r.w * (0.62 + off), r.h * 0.22));
-        draw_line(p0.x, p0.y, p1.x, p1.y, wd * m, fade(WHITE, a));
+    // cloud wisps drifting slowly across behind her, fading in and out so they never cross the frame
+    for i in 0..3 {
+        let u = (t * 0.012 * (1.0 + i as f32 * 0.4) + jewel::hash(7800, i)) % 1.0;
+        let a = (u * std::f32::consts::PI).sin().powi(2) * 0.09;
+        let p = r.point() + vec2(r.w * (0.25 + 0.5 * u), r.h * (0.3 + 0.22 * i as f32));
+        for (dx, rr) in [(-0.1, 0.07), (0.0, 0.1), (0.1, 0.07)] {
+            draw_circle(p.x + dx * r.w, p.y, rr * r.w, Color::new(0.86, 0.82, 1.0, a));
+        }
     }
-    // the glass is a window home: a few stars, and far off the Cloud Kingdom she fell from, behind her shoulder
-    for i in 0..9 {
-        let p = r.point() + vec2(r.w * (0.12 + 0.76 * jewel::hash(7700, i)), r.h * (0.12 + 0.5 * jewel::hash(7701, i)));
+    for i in 0..12 {
+        let p = r.point() + vec2(r.w * (0.1 + 0.8 * jewel::hash(7700, i)), r.h * (0.08 + 0.6 * jewel::hash(7701, i)));
         let tw = 0.5 + 0.5 * (t * 1.7 + i as f32 * 2.1).sin();
-        draw_circle(p.x, p.y, (0.8 + 0.7 * tw) * m, fade(WHITE, 0.35 + 0.4 * tw));
+        draw_circle(p.x, p.y, (0.7 + 0.8 * tw) * m, fade(WHITE, 0.3 + 0.45 * tw));
+        if i % 4 == 0 {
+            jewel::sparkle(p, 4.0 * m * tw, 0.0, fade(WHITE, 0.6 * tw));
+        }
     }
-    home(r.point() + vec2(r.w * 0.74, r.h * 0.3), r.w * 0.2, 0.55, t);
-    bee.draw(vec2(r.center().x, r.bottom() - r.h * 12.0 / 190.0), r.h * 140.0 / 190.0, t, false); // her feet just above the sill
-    outline(&pts, 8.0 * m, FRAME);
-    outline(&pts, 5.0 * m, SILVER_MID);
-    outline(&pts, 2.0 * m, TITLE);
-    star_path(&pts, m, 0.9, 7300, t, 0.0);
-    // the rune tiara: three up each side of the arch, in gem order
-    for (i, at) in [4usize, 8, 12, 20, 24, 28].into_iter().enumerate() {
-        jw.glow(pts[at], 14.0 * m, fade(GEMS[i], 0.6));
-        jw.draw(i as u8, pts[at], 7.5 * m, t, 7600 + i as u32, Pose::default());
+    bee.draw(vec2(r.center().x, r.bottom() - r.h * 10.0 / 190.0), r.h * 140.0 / 190.0, t, false);
+    // the glint: a soft diagonal band sweeping across the glass every 7 s, drawn only while it's wholly on the glass
+    let a = r.point() + vec2(r.w * ((t / 7.0).fract() * 1.6 - 0.5), 0.0);
+    for (off, wd, al) in [(0.0, 16.0, 0.08), (0.12, 6.0, 0.1)] {
+        let p0 = a + vec2(r.w * off, r.h * 0.05);
+        let p1 = p0 + vec2(r.w * 0.5, r.h * 0.6);
+        if p0.x > r.x + 8.0 * m && p1.x < r.right() - 8.0 * m {
+            draw_line(p0.x, p0.y, p1.x, p1.y, wd * m, fade(WHITE, al));
+        }
     }
-    let tip = pts[16];
-    jw.glow(tip, 26.0 * m, Color::new(0.75, 0.85, 1.0, 0.8));
-    jewel::sparkle(tip, 19.0 * m * (0.8 + 0.2 * (t * 2.4).sin()), 0.0, WHITE); // twinkles 0.6↔1
+    FRAME_TEX.with(|tx| draw_texture_ex(tx, f.x, f.y, WHITE, DrawTextureParams { dest_size: Some(vec2(f.w, f.h)), ..Default::default() }));
+    // the heart at the tip glows, and light catches the crystals in turn
+    jw.glow(vec2(f.center().x, f.y + f.h * 0.025), 24.0 * m, Color::new(1.0, 0.55, 0.75, 0.3 + 0.12 * (t * 1.6).sin()));
+    for (i, (fx, fy)) in [(0.16, 0.3), (0.84, 0.3), (0.06, 0.62), (0.94, 0.62), (0.5, 0.05)].into_iter().enumerate() {
+        let a = (t * 0.9 + i as f32 * 1.37).sin().max(0.0).powi(6);
+        if a > 0.05 {
+            jewel::sparkle(vec2(f.x + f.w * fx, f.y + f.h * fy), 9.0 * m * a, 0.0, fade(WHITE, a));
+        }
+    }
 }
 
 const ROAD_GOLD: Color = hex(0xffe39a);
@@ -478,4 +506,22 @@ pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) {
     jw.glow(castle, if lit == 10 { 70.0 } else { 44.0 } * m, fade(ROAD_GOLD, if lit == 10 { 0.7 } else { 0.3 }));
     home(castle, 42.0 * m, 0.95, t);
     text_in(BODY, &format!("{wins}/{total}"), castle.x - 34.0 * m, castle.y + 24.0 * m, 10.0 * m, LBL);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mirror_fit_round_trips() {
+        let r = Rect::new(20.0, 50.0, 116.0, 190.0);
+        let (g, f) = mirror_rects(r);
+        assert!((g.x - (r.center().x - 0.43 * r.w)).abs() < 1e-3 && (g.w - 0.86 * r.w).abs() < 1e-3);
+        assert!((g.y - (r.y + 0.10 * r.h)).abs() < 1e-3 && (g.h - 0.86 * r.h).abs() < 1e-3);
+        // the hole read back out of the fitted frame is the glass
+        let (hx, hy, hw, hh) = ((g.x - f.x) / f.w, (g.y - f.y) / f.h, g.w / f.w, g.h / f.h);
+        for (got, want) in [(hx, HOLE.0), (hy, HOLE.1), (hw, HOLE.2), (hh, HOLE.3)] {
+            assert!((got - want).abs() < 1e-4);
+        }
+    }
 }
