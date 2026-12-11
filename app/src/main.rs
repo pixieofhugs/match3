@@ -2848,7 +2848,7 @@ async fn main() {
                 screens::poke::at(&me, Mock::new().r(150.0, 480.0, 90.0, 202.0)); // below the cloud, above the buttons; her head moves with the bonus lines
             }
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
-            Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
+            Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {

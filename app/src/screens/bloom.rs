@@ -3,7 +3,6 @@
 use super::*;
 use crate::plants::{Plants, Stage, CRYSTALS};
 use crate::store::Store;
-use coven_meta::bloom::COLLECTIBLES;
 use coven_meta::garden::{Bud, Rarity};
 use coven_meta::Save;
 
@@ -20,7 +19,7 @@ pub fn shimmer(jw: &Jewels, c: Vec2, r: f32, now: f32) {
 }
 
 /// `pick` is (the pot tapped on Main, the rare packet opened), kept by the caller.
-pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
+pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let cx = k.p(195.0, 0.0).x;
@@ -38,71 +37,77 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     // a rare seed's own reveal: the packet glows in its rarity's gem, then opens on the bloom
     if !b.seen && rarity != Rarity::Common && !pick.1 {
         let gem = super::pot_sheet::RARITY_GEM[rarity as usize];
-        ribbon(k.r(60.0, 56.0, 270.0, 40.0), "A Rare Seed", 15.0 * m, m);
-        heading(rarity.name(), vec2(cx, y(146.0)), 36.0 * m, 0.5);
-        text_in(BODY, "something special is sprouting", cx, y(185.0), 13.0 * m, LBL);
-        let c = k.p(195.0, 360.0);
+        heading(&format!("a {} seed!", rarity.name().to_lowercase()), vec2(cx, y(100.0)), 32.0 * m, 0.5);
+        let c = k.p(195.0, 340.0);
         let pulse = 1.0 + 0.04 * (now * 3.0).sin();
         jw.glow(c, 190.0 * m * pulse, fade(jewel::GEMS[gem as usize], 0.45));
-        packet(jw, c, 1.6 * m * pulse, gem, now);
-        twinkle(jw, k.p(110.0, 260.0), 30.0 * m, now, 0.0);
-        twinkle(jw, k.p(290.0, 450.0), 22.0 * m, now, 0.9);
-        let open = k.r(24.0, 638.0, 342.0, 56.0);
-        pill_button(open, "Open the packet", true, m, now);
-        if tapped(open) || tapped(k.r(115.0, 240.0, 160.0, 240.0)) {
+        packet(jw, c, 1.9 * m * pulse, gem, now);
+        twinkle(jw, k.p(100.0, 240.0), 30.0 * m, now, 0.0);
+        twinkle(jw, k.p(300.0, 470.0), 22.0 * m, now, 0.9);
+        // the packet is sealed: break the seal, as on Focus done
+        if super::focus_done::wax_seal(jw, k.p(195.0, 560.0), 28.0 * m, None, now, m) || tapped(k.r(115.0, 220.0, 160.0, 240.0)) {
             pick.1 = true;
             sfx::play("bloom-reveal");
         }
         return None;
     }
 
+
     let title = match bud {
         Bud::Plant(s) => s.name().to_string(),
         Bud::Crystal(c) => CRYSTALS[c as usize].to_string(),
     };
-    let ribbon_text = if b.shimmer { "A Shimmer!" } else if b.new { "New \u{b7} Herbarium" } else { "Bloom" };
-    ribbon(k.r(60.0, 56.0, 270.0, 40.0), ribbon_text, 15.0 * m, m);
     let title: String = title.split(' ').map(|w| w[..1].to_uppercase() + &w[1..]).collect::<Vec<_>>().join(" ");
-    heading(&title, vec2(cx, y(146.0)), 36.0 * m, 0.5);
+    heading(&title, vec2(cx, y(84.0)), 34.0 * m, 0.5);
     let kind = match species {
         Some(s) => format!("{} \u{b7} {}", rarity.name(), KINDS[s.info().1 as usize]),
         None => "magic crystal".to_string(),
     };
-    text_in(BODY, &kind, cx, y(185.0), 13.0 * m, LBL);
+    text_in(BODY, &kind, cx, y(112.0), 13.0 * m, LBL);
 
-    let c = k.p(195.0, 330.0);
-    sv(k.r(79.0, 214.0, 232.0, 232.0), 116.0 * m, m);
-    jw.glow(c - vec2(0.0, 23.0 * m), 160.0 * m, Color::new(0.79, 0.72, 1.0, 0.3));
-    super::pot_sheet::draw_stage(art, bud, Stage::Bloom, k.p(195.0, 420.0), 170.0 * m);
+    // the hero: it grew on a little cloud isle of its own, a ring of light turning behind it
+    let c = k.p(195.0, 300.0);
+    jw.glow(c, 170.0 * m, Color::new(0.79, 0.72, 1.0, 0.35));
+    let turn = now * TAU / 90.0;
+    dotted(&(0..96).map(|i| c + Vec2::from_angle(i as f32 * TAU / 96.0 + turn) * 128.0 * m).collect::<Vec<_>>(), 6.0 * m, 0.9 * m, fade(SV, 0.5));
+    draw_circle_lines(c.x, c.y, 136.0 * m, 1.2 * m, fade(SV, 0.4));
+    let isle = k.p(195.0, 392.0);
+    for (dx, dy, r) in [(-62.0, 6.0, 30.0), (62.0, 6.0, 30.0), (-30.0, -4.0, 38.0), (30.0, -4.0, 38.0), (0.0, 4.0, 42.0)] {
+        draw_circle(isle.x + dx * m, isle.y + dy * m, (r + 3.0) * m, SV); // its silver rim
+    }
+    for (dx, dy, r) in [(-62.0, 6.0, 30.0), (62.0, 6.0, 30.0), (-30.0, -4.0, 38.0), (30.0, -4.0, 38.0), (0.0, 4.0, 42.0)] {
+        draw_circle(isle.x + dx * m, isle.y + dy * m, r * m, hex(0xfff6ec));
+    }
+    super::pot_sheet::draw_stage(art, bud, Stage::Bloom, isle - vec2(0.0, 10.0 * m), 190.0 * m);
     if b.shimmer {
-        shimmer(jw, k.p(195.0, 320.0), 70.0 * m, now);
+        shimmer(jw, k.p(195.0, 290.0), 80.0 * m, now);
     }
-    twinkle(jw, k.p(88.0, 250.0), 30.0 * m, now, 0.0);
-    twinkle(jw, k.p(293.0, 409.0), 22.0 * m, now, 0.9);
+    if b.new {
+        // a gold sticker: new for your herbarium
+        let st = k.p(306.0, 176.0);
+        jw.glow(st, 36.0 * m, fade(GOLD, 0.6));
+        jewel::sparkle(st, 22.0 * m * (0.92 + 0.08 * (now * 2.4).sin()), 0.2, hex(0xffe39a));
+        text_in(SCRIPT, "new!", st.x + 4.0 * m, st.y + 34.0 * m, 18.0 * m, hex(0xffe39a));
+    }
 
-    let found = format!("{} / {COLLECTIBLES} found", g.found());
-    let line = match (species, b.shimmer) {
-        (None, _) => format!("crystals grow for magic \u{b7} {found}"),
-        (Some(_), true) => format!("it shimmers! \u{b7} {found}"),
-        (Some(_), false) => format!("no shimmer this time \u{b7} {found}"),
-    };
-    let lw = text_w(BODY, &line, 13.0 * m);
-    jw.draw(4, vec2(cx - lw / 2.0 - 4.0 * m, y(473.0)), 7.0 * m, now, 4800, Pose::default());
-    text_in(BODY, &line, cx + 9.0 * m, y(478.0), 13.0 * m, LBL);
-    text_in(SCRIPT, LINES[b.pot % LINES.len()], cx, y(520.0), 17.0 * m, BLUSH);
+    // she's proud of it, in her mirror and her cloud
+    super::focus_run::mirror(jw, bee, &k, now, k.r(16.0, 470.0, 112.0, 180.0));
+    let say = k.r(140.0, 482.0, 226.0, 76.0);
+    let line = LINES[b.pot % LINES.len()].trim_matches(['\u{201c}', '\u{201d}']);
+    cloud(&k, say, &[line], say.y + 22.0 * m, her_face().unwrap_or(k.p(72.0, 510.0)), now);
 
-    let (harvest, keep) = (k.r(24.0, 638.0, 342.0, 56.0), k.r(24.0, 708.0, 342.0, 48.0));
-    pill_button(harvest, if species.is_some() { "Harvest \u{b7} +1 Food" } else { "Harvest" }, true, m, now);
-    pill_button(keep, "keep as decoration \u{b7} shimmer only", false, m, now);
+    // leave it, or (a shimmer only) keep it on the shelf, hang as charms; Harvest is the ribbon
+    use super::focus_run::{charm, Charm};
     let can_keep = b.shimmer && species.is_some();
-    if !can_keep {
-        dim(keep, m);
-        blocked(keep, if species.is_some() { "only a shimmer can stay as decoration ✨" } else { "crystals go to the magic, not the shelf ✨" });
-    }
-    text_in(BODY, "leave it in the cup", cx, y(799.0), 16.0 * m, BLUSH);
+    let gp = crate::garland(k.p(156.0, 590.0), k.p(374.0, 590.0), m);
+    let leave = charm(jw, gp(if can_keep { 0.3 } else { 0.5 }), 24.0 * m, "leave it", Charm::Leaf, m, now, 0.0);
+    let keep = can_keep.then(|| charm(jw, gp(0.72), 24.0 * m, "keep it", Charm::Wand, m, now, 1.7));
+    let harvest = k.r(36.0, 704.0, 318.0, 62.0);
+    jw.glow(harvest.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
+    crate::ribbon_btn(harvest, if species.is_some() { "Harvest \u{b7} +1 food" } else { "Harvest" }, m, now);
     let took = if tapped(harvest) {
         save.garden.harvest(b.pot).map(|_| Event::OpenFeed)
-    } else if can_keep && tapped(keep) {
+    } else if keep.is_some_and(tapped) {
         save.garden.keep(b.pot).map(|_| Event::Back)
     } else {
         None
@@ -113,7 +118,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
         // another bloom still waiting to be revealed shows next
         return save.garden.blooms.iter().all(|b| b.seen).then_some(ev);
     }
-    if !tapped(k.r(100.0, 770.0, 190.0, 44.0)) {
+    if !tapped(leave) {
         return None;
     }
     // revealed: the next one still waiting shows in its place, else back to the garden
@@ -124,7 +129,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
 }
 
 /// A seed packet centred on `c`, `s` per mockup px: a paper pouch with a folded top and its rarity's gem.
-fn packet(jw: &Jewels, c: Vec2, s: f32, gem: u8, now: f32) {
+pub(crate) fn packet(jw: &Jewels, c: Vec2, s: f32, gem: u8, now: f32) {
     let body = Rect::new(c.x - 40.0 * s, c.y - 46.0 * s, 80.0 * s, 100.0 * s);
     rrect_fill(grow(body, 3.0 * s), 12.0 * s, |_| FRAME);
     rrect_fill(body, 10.0 * s, |t| mix(hex(0xfff6e6), hex(0xf0d9c0), t));

@@ -159,25 +159,12 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
     let y = |v: f32| k.p(0.0, v).y;
     let g = &save.garden;
 
-    // the garden behind, faded: an arch outline
-    let arc: Vec<Vec2> = (0..=24).map(|i| k.p(195.0, 155.0) + Vec2::from_angle(TAU / 2.0 + i as f32 / 24.0 * TAU / 2.0) * 115.0 * m).collect();
-    let mut gate = vec![k.p(80.0, 280.0)];
-    gate.extend(arc);
-    gate.push(k.p(310.0, 280.0));
-    for s in gate.windows(2) {
-        draw_line(s[0].x, s[0].y, s[1].x, s[1].y, 2.0 * m, fade(SV, 0.45));
-    }
-    text_in(BODY, "the garden", x(195.0), y(162.0), 13.0 * m, fade(LBL, 0.45));
+    heading("plant a seed", k.p(195.0, 62.0), 28.0 * m, 0.5);
+    let close = k.p(350.0, 52.0);
+    icon_btn(close, 20.0 * m, m);
+    glyph(Glyph::Close, close, 18.0 * m, SV);
 
-    sheet(&k, 244.0);
-    twinkle(jw, k.p(34.0, 244.0), 24.0 * m, now, 0.0);
-    twinkle(jw, k.p(311.0, 244.0), 18.0 * m, now, 1.1);
-    heading("Plant a seed", k.p(20.0, 298.0), 23.0 * m, 0.0);
-    let close = k.p(346.0, 290.0);
-    icon_btn(close, 24.0 * m, m);
-    glyph(Glyph::Close, close, 20.0 * m, SV);
-
-    // i: the seeds held, one card per species
+    // the seeds held, one packet per species
     let mut held: Vec<(Species, usize)> = Vec::new();
     for &s in &g.seeds {
         match held.iter_mut().find(|h| h.0 == s) {
@@ -185,51 +172,50 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
             None => held.push((s, 1)),
         }
     }
-    // shortcut: only the first four species held get a card; add paging when players hold more kinds than that.
+    // shortcut: only the first four species held get a packet; add paging when players hold more kinds than that.
     held.truncate(4);
     pick.0 = pick.0.min(held.len().saturating_sub(1));
-    text_a(BODY, "i · the seed chooses the plant", x(20.0), y(341.0), 13.0 * m, LBL, 0.0);
-    for i in 0..4 {
-        let r = k.r(18.0 + i as f32 * 90.5, 358.0, 82.5, 92.0);
-        let Some(&(s, n)) = held.get(i) else {
-            slot(r, 14.0 * m, m, if i == 0 { "no seeds" } else { "" });
-            if i == 0 {
-                blocked(r, "win a level for a seed ✨");
-            }
-            continue;
-        };
-        let rar = s.rarity() as usize;
-        let edge = if rar == 0 { SV } else { GEMS[RARITY_GEM[rar] as usize] };
-        sv(r, 14.0 * m, m);
-        outline(&rrect_points(r, 14.0 * m), 2.0 * m, edge);
-        if i == pick.0 && pick.1 == GREEN {
-            outline(&rrect_points(grow(r, 4.0 * m), 18.0 * m), 2.0 * m, WHITE);
-        }
-        draw_ellipse(r.center().x, r.y + 26.0 * m, 4.0 * m, 7.0 * m, 0.0, edge);
-        text_in(BODY, s.name(), r.center().x, r.y + 57.0 * m, 14.0 * m, TITLE);
-        text_in(BODY, &format!("{} ×{n}", s.rarity().name()), r.center().x, r.y + 76.0 * m, 11.0 * m, LBL);
-        if tapped(r) {
-            *pick = (i, GREEN, true);
-        }
-    }
-
-    // ii: the mana, every colour with its count; mint has a job, violet from its unlock level (xp::UNLOCKS)
     let level = save.progress.level();
     if !colour_open(pick.1, level) {
         pick.1 = GREEN;
     }
-    text_a(BODY, "ii · the mana chooses what grows", x(20.0), y(477.0), 13.0 * m, LBL, 0.0);
-    for (i, name) in GEM_NAMES.iter().enumerate() {
-        let c = vec2(x(47.5 + i as f32 * 59.0), y(513.0));
-        let job = colour_open(i as u8, level);
-        if job && pick.1 == i as u8 {
-            let r = Rect::new(c.x - 27.0 * m, c.y - 22.0 * m, 54.0 * m, 44.0 * m);
-            rrect_fill(r, 10.0 * m, |_| fade(SV, 0.12));
-            outline(&rrect_points(r, 10.0 * m), 2.0 * m, WHITE);
+    let seed = held.get(pick.0).map(|h| h.0);
+    let have = g.mana[pick.1 as usize];
+    let ready = g.free_pot().is_some() && have >= POUR && (pick.1 == PURPLE || seed.is_some());
+
+    // the hero: her teacup, and the mana arcing over it in six sockets; the picked colour pours in
+    let cup_base = k.p(195.0, 392.0);
+    let (glow, what) = match (ready, pick.1, seed) {
+        (true, GREEN, Some(s)) => (GEMS[GREEN as usize], Cup::Plant(Bud::Plant(s), Stage::Bud)),
+        (true, _, _) => (GEMS[pick.1 as usize], Cup::Seeded),
+        _ => (GEMS[GREEN as usize], Cup::Empty),
+    };
+    let arc_c = k.p(195.0, 300.0);
+    let socket = |i: usize| arc_c + Vec2::from_angle((-160.0 + i as f32 * 28.0).to_radians()) * 150.0 * m;
+    let rim = k.p(195.0, 290.0);
+    if ready {
+        // the pour: a stream of motes from the picked gem down into the cup
+        let from = socket(pick.1 as usize);
+        for j in 0..14 {
+            let u = (now * 0.9 + j as f32 / 14.0).fract();
+            let p = from.lerp(rim, u) + vec2(0.0, -40.0 * m * 4.0 * u * (1.0 - u));
+            jw.glow(p, 10.0 * m, fade(LIGHT_OF[pick.1 as usize], 0.8 * (1.0 - u * 0.5)));
+            jewel::sparkle(p, 3.5 * m, 0.0, fade(WHITE, 0.9));
         }
-        jw.draw(i as u8, c, 12.0 * m, now, 4900 + i as u32, Pose { alpha: if job { 1.0 } else { 0.45 }, ..Default::default() });
-        text_in(BODY, &format!("{name} {}", g.mana[i]), c.x, y(545.0), 12.0 * m, fade(LBL, if job { 1.0 } else { 0.6 }));
-        let r = Rect::new(c.x - 28.0 * m, c.y - 26.0 * m, 56.0 * m, 64.0 * m);
+    }
+    cup(jw, art, cup_base, 1.35 * m, glow, what);
+    for (i, name) in GEM_NAMES.iter().enumerate() {
+        let c = socket(i);
+        let job = colour_open(i as u8, level);
+        let on = job && pick.1 == i as u8;
+        if on {
+            jw.glow(c, 46.0 * m, fade(LIGHT_OF[i], 0.7));
+        }
+        draw_circle(c.x, c.y, 21.0 * m, if on { mix(FRAME, GEMS[i], 0.45) } else { hex(0x1a1240) });
+        draw_circle_lines(c.x, c.y, 21.0 * m, 2.0 * m, fade(SV, if on { 1.0 } else if job { 0.6 } else { 0.25 }));
+        jw.draw(i as u8, c, 11.0 * m, now, 4900 + i as u32, Pose { alpha: if job { 1.0 } else { 0.3 }, ..Default::default() });
+        text_in(BODY, &g.mana[i].to_string(), c.x, c.y + 36.0 * m, 13.0 * m, fade(LBL, if job { 1.0 } else { 0.5 }));
+        let r = Rect::new(c.x - 26.0 * m, c.y - 26.0 * m, 52.0 * m, 64.0 * m);
         if !job {
             let wakes = coven_meta::xp::level_of(coven_meta::xp::Unlock::Colour(i as u8));
             blocked(r, &wakes.map_or(format!("{name} magic is still asleep ✨"), |lv| format!("{name} magic wakes at lv {lv} ✨")));
@@ -238,45 +224,68 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
         }
     }
 
-    // what this pour makes, and why it can't yet
-    let seed = held.get(pick.0).map(|h| h.0);
-    let have = g.mana[pick.1 as usize];
-    let (title, line) = match (pick.1, seed) {
-        (PURPLE, _) => ("A crystal".to_string(), "violet mana grows a magic crystal"),
-        (_, Some(s)) if !g.herbarium.contains(&s) => (s.name().to_string(), "new for your herbarium!"),
-        (_, Some(s)) => (s.name().to_string(), "an old friend"),
-        (_, None) => ("An empty pot".to_string(), "seeds come from winning levels"),
+    // what this pour makes, in one line; why not, only when it can't
+    let title = match (pick.1, seed) {
+        (PURPLE, _) => "a magic crystal".to_string(),
+        (_, Some(s)) if !g.herbarium.contains(&s) => format!("{} · new!", s.name()),
+        (_, Some(s)) => s.name().to_string(),
+        (_, None) => "an empty cup".to_string(),
     };
+    text_in(SCRIPT, &title, k.p(195.0, 0.0).x, k.p(0.0, 436.0).y, 20.0 * m, BLUSH);
     let why = if g.free_pot().is_none() {
-        "every pot is growing".to_string()
+        "every cup is growing".to_string()
     } else if pick.1 == GREEN && seed.is_none() {
         "win a level for a seed".to_string()
     } else if have < POUR {
         format!("needs {POUR} {} mana · you have {have}", GEM_NAMES[pick.1 as usize])
     } else {
-        "a bud at once; it blooms after your next focus".to_string()
+        String::new()
     };
-    let ready = g.free_pot().is_some() && have >= POUR && (pick.1 == PURPLE || seed.is_some());
-    let preview = k.r(18.0, 563.0, 354.0, 92.0);
-    sv(preview, 16.0 * m, m);
-    // ready, it shows what the pour makes: the seed's bud, or a crystal seed; otherwise an empty cup
-    let (glow, what) = match (ready, pick.1, seed) {
-        (true, GREEN, Some(s)) => (GEMS[GREEN as usize], Cup::Plant(Bud::Plant(s), Stage::Bud)),
-        (true, _, _) => (GEMS[pick.1 as usize], Cup::Seeded),
-        _ => (GEMS[GREEN as usize], Cup::Empty),
-    };
-    cup(jw, art, k.p(68.0, 648.0), 0.7 * m, glow, what);
-    text_a(DECO, &title, x(116.0), y(594.0), 17.0 * m, TITLE, 0.0);
-    text_a(SCRIPT, line, x(116.0), y(617.0), 14.0 * m, BLUSH, 0.0);
-    text_a(BODY, &why, x(116.0), y(638.0), 12.0 * m, LBL, 0.0);
+    text_in(BODY, &why, k.p(195.0, 0.0).x, k.p(0.0, 460.0).y, 12.0 * m, LBL);
+
+    // the seeds hang from a garland as little paper packets
+    let gp = crate::garland(k.p(36.0, 494.0), k.p(354.0, 494.0), m);
+    for i in 0..4 {
+        let hook = gp(0.14 + i as f32 * 0.24);
+        let c = hook + vec2((now * 1.3 + i as f32).sin() * 2.0 * m, 58.0 * m);
+        draw_line(hook.x, hook.y, c.x, c.y - 30.0 * m, 1.5 * m, fade(SV, 0.8));
+        let r = Rect::new(c.x - 34.0 * m, c.y - 34.0 * m, 68.0 * m, 96.0 * m);
+        let Some(&(s, n)) = held.get(i) else {
+            dotted(&rrect_points(Rect::new(c.x - 22.0 * m, c.y - 28.0 * m, 44.0 * m, 56.0 * m), 8.0 * m), 4.0 * m, 0.7 * m, fade(SV, 0.35));
+            if i == 0 {
+                text_in(BODY, "no seeds", c.x, c.y + 48.0 * m, 12.0 * m, LBL);
+                blocked(r, "win a level for a seed ✨");
+            }
+            continue;
+        };
+        let gem = RARITY_GEM[s.rarity() as usize];
+        let on = i == pick.0 && pick.1 == GREEN;
+        if on {
+            jw.glow(c, 56.0 * m, fade(LIGHT_OF[gem as usize], 0.7));
+        }
+        super::bloom::packet(jw, c, 0.55 * m, gem, now);
+        if on {
+            outline(&rrect_points(Rect::new(c.x - 26.0 * m, c.y - 30.0 * m, 52.0 * m, 64.0 * m), 9.0 * m), 2.0 * m, WHITE);
+        }
+        text_in(BODY, s.name(), c.x, c.y + 48.0 * m, 13.0 * m, TITLE);
+        if n > 1 {
+            text_in(BODY, &format!("×{n}"), c.x + 24.0 * m, c.y - 22.0 * m, 11.0 * m, CREAM);
+        }
+        if tapped(r) {
+            *pick = (i, GREEN, true);
+        }
+    }
 
     // the first time mint mana is short, she says where it comes from (#230)
     let short = pick.1 == GREEN && seed.is_some() && g.free_pot().is_some() && have < POUR;
     if short && hint_once(save, "green", "mint mana comes from matching mint gems in a level ✨", k.p(195.0, 600.0)) {
         store.write(save);
     }
-    let plant = k.r(18.0, 766.0, 354.0, 56.0);
-    pill_button(plant, "Plant & Pour", true, m, now);
+    let plant = k.r(36.0, 704.0, 318.0, 62.0);
+    if ready {
+        jw.glow(plant.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
+    }
+    crate::ribbon_btn(plant, "Pour!", m, now);
     if !ready {
         dim(plant, m);
         blocked(plant, &why);
@@ -285,8 +294,8 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
         store.write(save);
         return Some(Event::Poured); // not Back: pour-mana is the whole sound
     }
-    // a seed or colour tapped this visit and not yet poured is mid-edit; one remembered from a past visit isn't
-    (tapped(round_hit(close, 24.0 * m)) || outside_tap(&k, 244.0, pick.2, Rect::default())).then_some(Event::Back)
+    let _ = (x, y);
+    tapped(round_hit(close, 24.0 * m)).then_some(Event::Back)
 }
 
 #[cfg(test)]

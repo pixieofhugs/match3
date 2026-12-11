@@ -167,7 +167,7 @@ pub(crate) fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, t: f32
 
 /// The sealed bonus as a rose wax seal, its edge dripped, a star pressed in. Unbroken it breathes and asks to be
 /// tapped; broken, its halves part and the roll shows between them. True when tapped.
-fn wax_seal(jw: &Jewels, at: Vec2, r: f32, roll: Option<u32>, t: f32, m: f32) -> bool {
+pub(crate) fn wax_seal(jw: &Jewels, at: Vec2, r: f32, roll: Option<u32>, t: f32, m: f32) -> bool {
     let wax = hex(0xd9437f);
     match roll {
         None => {
