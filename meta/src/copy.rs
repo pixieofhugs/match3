@@ -174,6 +174,12 @@ pub const POKES: [&str; 9] = [
     "I watered the sprouts today!",
 ];
 
+/// What she says when tapped on Reunion, welcoming the player back (#470).
+pub const REUNION_POKES: [&str; 5] = ["I missed you so much! ✨", "you're back! the stars waited", "welcome home, star-friend", "I kept your spot warm ✨", "I'm so glad you came back"];
+
+/// What she says when tapped on StarterGift, over the gift (#470).
+pub const GIFT_POKES: [&str; 5] = ["it's all yours, go on! ✨", "I saved every spark for you", "one minute of focus, one move ✨", "ready when you are, star-friend", "that's a whole spell of moves!"];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -260,7 +266,7 @@ mod tests {
         for p in sets {
             for t in [Title::Princess, Title::Prince, Title::Royal, Title::None] {
                 let m = mina(p.clone(), t);
-                for line in POKES {
+                for line in POKES.iter().chain(&REUNION_POKES).chain(&GIFT_POKES) {
                     let out = m.fill(line);
                     assert!(!out.is_empty() && !out.contains(['{', '}', '|']) && !out.starts_with(' ') && !out.contains("  "), "{out:?}");
                     assert!(out.chars().count() <= 40, "too long for a bubble: {out:?}");
