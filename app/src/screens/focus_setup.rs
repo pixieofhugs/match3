@@ -43,6 +43,29 @@ pub fn dial(old: u32, turn: f32) -> u32 {
     }
 }
 
+/// 0 at the top of the dial, going clockwise, for a finger `d` from its centre (y down).
+fn turn_at(d: Vec2) -> f32 {
+    (d.x.atan2(-d.y) / TAU).rem_euclid(1.0)
+}
+
+// The column under the mirror, in mock px: dial, seal, moons, ward, then the card (or seal link) and Begin. Their tap
+// rects never overlap (tested).
+const DIAL_Y: f32 = 430.0;
+const SEAL_Y: f32 = 560.0;
+const MOONS_Y: f32 = 594.0;
+const WARD_Y: f32 = 632.0;
+/// The usage-access card (x, y, w, h); its whole face opens settings.
+const CARD: [f32; 4] = [16.0, 682.0, 358.0, 78.0];
+/// The seal link's baseline, in the card's slot when the card is gone.
+const SEAL_LINK_Y: f32 = 726.0;
+const BEGIN: [f32; 4] = [36.0, 766.0, 318.0, 62.0];
+
+/// The ward's tap rect for `n` lockets centred on (`cx`, `cy`): its ellipse and the "warded" caption under it.
+fn ward_hit(cx: f32, cy: f32, n: usize, m: f32) -> Rect {
+    let wr = vec2((n.max(1) as f32 - 1.0) * 19.0 * m + 36.0 * m, 26.0 * m);
+    Rect::new(cx - wr.x, cy - wr.y, 2.0 * wr.x, 2.0 * wr.y + 18.0 * m)
+}
+
 /// The length she opens on: the last session's, or the default the first time.
 pub fn last_length(save: &Save) -> u32 {
     save.focus.as_ref().map_or(DEFAULT_PRESET.focus_min, |s| (s.focus_secs / 60) as u32).clamp(MIN_MINS, 60)
@@ -57,7 +80,8 @@ fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], cy: f32, now: f
     let (gap, r) = (38.0 * m, 13.0 * m);
     let cx = k.p(195.0, 0.0).x;
     let half = (n.max(1) as f32 - 1.0) * gap / 2.0;
-    let wr = vec2(half + 36.0 * m, 26.0 * m);
+    let hit = ward_hit(cx, cy, n, m);
+    let wr = vec2(hit.w / 2.0, 26.0 * m);
     let breathe = 0.4 + 0.15 * (now * 1.4).sin();
     let ring: Vec<Vec2> = (0..72).map(|i| vec2(cx, cy) + Vec2::from_angle(i as f32 * TAU / 72.0 + now * 0.05) * wr).collect();
     dotted(&ring, 5.0 * m, 1.0 * m, fade(SV, breathe));
@@ -76,8 +100,8 @@ fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], cy: f32, now: f
     if n == 0 {
         jewel::sparkle(vec2(cx, cy), 9.0 * m, now * 20.0, fade(SV, 0.6)); // nothing warded yet: an empty ward
     }
-    text_in(BODY, "warded", cx, cy + wr.y + 14.0 * m, 12.0 * m, LBL);
-    Rect::new(cx - wr.x, cy - wr.y - 8.0 * m, 2.0 * wr.x, 2.0 * wr.y + 30.0 * m)
+    text_in(BODY, "warded", cx, cy + wr.y + 12.0 * m, 12.0 * m, LBL);
+    hit
 }
 
 /// `pick` is (minutes wound, finger on the dial), kept by the caller between visits. `access`: usage access is granted.
@@ -95,15 +119,14 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     super::cloud(&k, cloud_r, &["let's focus together!"], cloud_r.y + 16.0 * m, super::her_face().unwrap_or(k.p(195.0, 130.0)), now);
 
     // the spell to come, unlit: a full turn is an hour, one waiting star a minute clockwise from the top
-    let (sc, rad) = (k.p(195.0, 440.0), 104.0 * m);
-    if is_mouse_button_down(MouseButton::Left) {
-        let d = pointer() - sc;
-        if pick.1 || (0.55..1.45).contains(&(d.length() / rad)) {
-            let turn = (d.x.atan2(-d.y) / TAU).rem_euclid(1.0); // 0 at the top, clockwise
-            *pick = (dial(pick.0, turn), true);
-        }
-    } else {
-        pick.1 = false;
+    let (sc, rad) = (k.p(195.0, DIAL_Y), 104.0 * m);
+    let d = pointer() - sc;
+    // a drag starts only on a real press in the ring band (not a finger still down from the tap that opened this
+    // screen); macroquad keeps the emulated mouse down after a cancelled touch, so no touches means lifted
+    let down = is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty());
+    pick.1 = down && (pick.1 || pressed() && (0.55..1.45).contains(&(d.length() / rad)));
+    if pick.1 {
+        pick.0 = dial(pick.0, turn_at(d));
     }
     let n = pick.0;
     let p = Preset { focus_min: n, break_min: (n / 5).max(1) };
@@ -123,47 +146,53 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     let pulse = 0.8 + 0.2 * (now * 2.4).sin();
     jw.glow(h, 26.0 * m, fade(ROSE, 0.45 * pulse));
     draw_circle(h.x, h.y, 11.0 * m, FRAME);
-    draw_circle(h.x, h.y, 9.5 * m, hex(0xd9437f));
+    draw_circle(h.x, h.y, 9.5 * m, WAX);
     jewel::sparkle(h, 15.0 * m * pulse, now * 30.0, WHITE);
     text_in(DECO, &n.to_string(), cx, sc.y + 8.0 * m, 34.0 * m, CREAM);
     text_in(BODY, "min", cx, sc.y + 26.0 * m, 12.0 * m, SV);
     // the seal she'll earn by finishing, pressed into the spell's foot, waiting
-    let seal = k.p(195.0, 570.0);
+    let seal = k.p(195.0, SEAL_Y);
     jw.glow(seal, 30.0 * m, Color::new(0.95, 0.45, 0.65, 0.3));
     for i in 0..9 {
         let q = seal + Vec2::from_angle(i as f32 * TAU / 9.0 + 0.3) * 15.0 * m;
-        draw_circle(q.x, q.y, 5.0 * m, hex(0xa8285e));
+        draw_circle(q.x, q.y, 5.0 * m, WAX_DARK);
     }
-    draw_circle(seal.x, seal.y, 17.0 * m, hex(0xd9437f));
-    draw_circle_lines(seal.x, seal.y, 12.0 * m, 1.3 * m, hex(0xa8285e));
+    draw_circle(seal.x, seal.y, 17.0 * m, WAX);
+    draw_circle_lines(seal.x, seal.y, 12.0 * m, 1.3 * m, WAX_DARK);
     jewel::sparkle(seal, 9.0 * m, 0.0, BLUSH);
 
     // the break: one moon a minute, no words
-    waning_moons(jw, k.p(195.0, 618.0), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
+    waning_moons(jw, k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
 
     // the ward: the apps the spell keeps out, each sealed in a little silver locket on a chain, inside a dotted ward ring
-    if tapped(ward(jw, &k, &save.apps, k.p(0.0, 672.0).y, now)) {
+    if tapped(ward(jw, &k, &save.apps, k.p(0.0, WARD_Y).y, now)) {
         ev = Some(Event::OpenApps);
     }
-    // under the ward, one row: usage access asked once, here, until it's granted (left), and an unbroken seal (right)
-    let row = k.p(0.0, 728.0).y;
+    // between the ward and Begin: usage access, asked once, here, until it's granted; no popups and no reminders
     if show_card(access) {
-        let open = link("usage access lets me see distraction apps", k.p(16.0, 0.0).x, row, 12.0 * m, m, 0.0);
-        if tapped(open) {
+        let card = k.r(CARD[0], CARD[1], CARD[2], CARD[3]);
+        sv(card, 16.0 * m, m);
+        let x = card.x + 18.0 * m;
+        for (i, l) in ["to notice minutes in distraction apps,", "Android needs to give me usage access."].into_iter().enumerate() {
+            text_a(BODY, l, x, card.y + (22.0 + 17.0 * i as f32) * m, 13.0 * m, SV, 0.0);
+        }
+        text_a(BODY, "until then, every minute pays", x, card.y + 63.0 * m, 12.0 * m, LBL, 0.0);
+        pill_button(k.r(240.0, CARD[1] + 46.0, 116.0, 24.0), "Open settings", false, m * 0.8, now);
+        if tapped(card) {
             crate::platform::open_usage_settings();
         }
-    }
-    if save.roll_due() {
-        // the fonts have no sparkle glyph, so it's drawn after the words
-        let x = k.p(358.0, 0.0).x;
-        let seal = link("your seal is waiting", x, row, 12.0 * m, m, 1.0);
-        jewel::sparkle(vec2(x + 9.0 * m, row - 6.0 * m), 9.0 * m, 0.0, CREAM);
+    } else if save.roll_due() {
+        // the seal link takes the card's place once it's gone; until then Begin still pays the seal
+        // (the fonts have no sparkle glyph, so it's drawn after the words)
+        let (x, y) = (k.p(195.0, 0.0).x, k.p(0.0, SEAL_LINK_Y).y);
+        let seal = link("your seal is waiting", x, y, 13.0 * m, m, 0.5);
+        jewel::sparkle(vec2(seal.right() + 2.0 * m, y - 6.0 * m), 9.0 * m, 0.0, CREAM);
         if tapped(seal) {
             ev = Some(Event::OpenSeal);
         }
     }
 
-    let begin = k.r(36.0, 740.0, 318.0, 62.0);
+    let begin = k.r(BEGIN[0], BEGIN[1], BEGIN[2], BEGIN[3]);
     jw.glow(begin.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
     ribbon(begin, "Begin", 26.0 * m, m);
     if tapped(begin) {
@@ -191,6 +220,30 @@ mod tests {
         assert_eq!(dial(10, 0.01), MIN_MINS);
         assert_eq!(dial(58, 0.02), 60); // over the top from 58: held at an hour
         assert_eq!(dial(6, 0.95), MIN_MINS); // back past the top from 6: held at the least
+    }
+
+    #[test]
+    fn the_dial_turns_from_the_top_clockwise() {
+        assert_eq!(turn_at(vec2(0.0, -1.0)), 0.0);
+        assert!((turn_at(vec2(1.0, 0.0)) - 0.25).abs() < 1e-6);
+        assert!((turn_at(vec2(-1.0, 0.0)) - 0.75).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_ward_card_seal_link_and_begin_never_share_a_tap() {
+        let r = |a: [f32; 4]| Rect::new(a[0], a[1], a[2], a[3]);
+        let (card, begin) = (r(CARD), r(BEGIN));
+        // the seal link's 44px rect, as wide as the column, in the card's slot
+        let seal = link_hit(16.0, SEAL_LINK_Y, 13.0, 358.0, 1.0);
+        for n in 0..=6 {
+            let ward = ward_hit(195.0, WARD_Y, n, 1.0);
+            for (a, b) in [(ward, card), (ward, begin), (card, begin), (ward, seal), (seal, begin)] {
+                assert!(!a.overlaps(&b), "{a:?} overlaps {b:?} with {n} lockets");
+            }
+        }
+        assert!(ward_hit(195.0, WARD_Y, 0, 1.0).y > MOONS_Y + 7.0, "the ward sits under the moons");
+        assert!(SEAL_Y - 20.0 > DIAL_Y + 104.0 - 10.0 && MOONS_Y - 7.0 > SEAL_Y + 20.0, "seal and moons stack");
+        assert!(begin.bottom() <= 844.0);
     }
 
     #[test]

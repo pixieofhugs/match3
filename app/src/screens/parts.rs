@@ -312,8 +312,8 @@ pub fn gem_row(jw: &Jewels, k: &Mock, ry: f32, gem: usize, label: &str, soon: bo
     text_a(BOLD, label, k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y, 16.0 * m, fade(SV, if soon { 0.55 } else { 1.0 }), 0.0);
 }
 
-const WAX: Color = hex(0xd9437f);
-const WAX_DARK: Color = hex(0xa8285e);
+pub const WAX: Color = hex(0xd9437f);
+pub const WAX_DARK: Color = hex(0xa8285e);
 const MOON_DISC: Color = hex(0x241a55);
 
 /// The break as `n` moons `gap` apart, centred on `at`, that wane one a minute: a full minute left is a cream full

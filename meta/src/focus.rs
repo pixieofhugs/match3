@@ -21,7 +21,7 @@ pub struct Preset {
     pub break_min: u32,
 }
 
-/// The FocusSetup charms: 15 / 25 / 50 (own is the player's own `Preset`).
+/// Reference lengths 15 / 25 / 50 for the month and bloom (FocusSetup winds its own, 5 to 60).
 pub const PRESETS: [Preset; 3] =
     [Preset { focus_min: 15, break_min: 3 }, Preset { focus_min: 25, break_min: 5 }, Preset { focus_min: 50, break_min: 10 }];
 pub const DEFAULT_PRESET: Preset = PRESETS[1];
