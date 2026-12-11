@@ -43,8 +43,8 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 | Screen | Shows | Taps → target |
 |---|---|---|
 | Main | Hub. Level badge, moves bank, seeds, kingdom beads, Bumbleina mirror, today's wish, daily-question charm, 4 teacup pots, energy pearls | Play compact → LevelStart · Bumbleina → tap reaction (face, sparkles, line; 3 s cooldown) · wish → step card (popover: the five steps, current one lit, button to the next screen) · Focus wand → FocusSetup (an unbroken seal shows as a glowing badge on the wand → FocusDone) · pot → PotSheet (empty pot) or Bloom (ready) · feed → Feed · herbarium → Herbarium · journal → Journal · settings → Settings · wardrobe disabled ("soon") |
-| PotSheet | Plant a seed: pick seed, then mana colour | close → Main · Plant & pour → Main |
-| Bloom | Bloom reveal with shimmer roll. Empty: says why, "Plant a seed" (or "win a level to find seeds") | Harvest → Feed · keep → Main · Plant a seed → PotSheet · back to the garden → Main |
+| PotSheet | Plant a seed, full screen: a happy rain cloud rains the picked mana into her teacup (asleep and grey when it can't pour), six raindrop mana sockets, the seed packets standing in her seed tin | close (the only way out) → Main · Water it! → Main |
+| Bloom | A rare bud glows in its teacup until you tap to help it bloom; then the bloom in its teacup with a "new!" sticker, her mirror and cloud, shimmer roll. Empty: says why, "Plant a seed" (or "win a level to find seeds") | Harvest → Feed · "leave it in the cup" → Main · "keep it on the shelf" (shimmer only) → Main · Plant a seed → PotSheet · back to the garden → Main |
 | Feed | Bottom sheet over Bumbleina: harvested food, energy pearls | Feed stays open; close → Main |
 | FocusSetup | Session presets (15/25/50/own), what focus pays, the usage-access card until it is granted | back → Main · Begin → FocusRun · distraction apps → Apps · "your seal is waiting" (only while a seal is unbroken) → FocusDone |
 | Apps | Block-list: "While you focus" apps by name with switch and remove, "Recently used" apps to add, a closing line from Bumbleina | back → FocusSetup or Settings |
@@ -60,7 +60,7 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 | BankEmpty | The board pauses and never fails | Focus together → FocusSetup · Back to garden → Main (board kept) |
 | OutOfMoves | "So close!" (only from 80% of the goals, else "Let's try again"): goal progress, consolation | Try again → LevelStart · Garden → Main |
 | Win | Medallion, rewards, unused moves back to the bank, kingdom beads | Next level → LevelStart · Plant your seed → PotSheet · Garden → Main (next visit starts the next level) |
-| Herbarium | Collection grid: category tabs × bloom/shimmer columns | back → Main |
+| Herbarium | A cream specimen book: category bookmark ribbons, six taped specimens (pressed in colour once found, a pencilled "?" until then, a gold sparkle for a shimmer), the picked one written on the page | back → Main |
 | Journal | Today's question, answer (+1 seed), earlier pages | back, Answer or skip → Main |
 | Settings | Sound, focus, Bumbleina, about | back → Main · Name, pronouns, title → Create · Distraction apps → Apps · Usage access → Android settings |
 | Reunion | Shown once after 3+ days away: only totals that went up, never days missed | To the garden → Main |
