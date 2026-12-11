@@ -2592,7 +2592,7 @@ async fn main() {
                 if hinted {
                     store.write(&save);
                 }
-                screens::poke::main(&me, Mock::new().r(120.0, 150.0, 150.0, 265.0)); // tap Bumbleina (#234)
+                screens::poke::at(&me, Mock::new().r(120.0, 150.0, 150.0, 265.0)); // tap Bumbleina (#234)
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -2603,7 +2603,8 @@ async fn main() {
             }
             Screen::FocusSetup => {
                 let granted = access.check(get_time(), platform::has_usage_access);
-                evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee))
+                evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee));
+                screens::poke::at(&me, Mock::new().r(124.0, 100.0, 114.0, 200.0)); // tap Bumbleina (#278)
             }
             Screen::Apps { .. } => {
                 let (ev, changed) = screens::apps::draw(&mut save.apps, &recent, &labels, &jw);
@@ -2616,7 +2617,10 @@ async fn main() {
                 let bell_on = bell.check(get_time(), platform::notifications_allowed);
                 evs.extend(screens::focus_run::draw(&mut save, clock.now, bell_on, &jw, &bee))
             }
-            Screen::FocusDone => evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee)),
+            Screen::FocusDone => {
+                evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee));
+                screens::poke::at(&me, Mock::new().r(150.0, 480.0, 90.0, 202.0)); // below the cloud, above the buttons; her head moves with the bonus lines
+            }
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
@@ -2628,10 +2632,14 @@ async fn main() {
             Screen::Reunion => evs.extend(screens::reunion::draw(&me, &mut save, &store, &jw, &bee)),
             Screen::Create { editing } => {
                 evs.extend(screens::create::draw(&mut me, editing, &mut save, &store, &jw, &bee));
+                screens::poke::at(&me, Mock::new().r(155.0, 88.0, 80.0, 166.0));
                 bee.outfit = me.outfit as usize;
             }
             Screen::StarterGift => evs.extend(screens::starter_gift::draw(&jw)),
-            Screen::BreakOver => evs.extend(screens::break_over::draw(&mut save, clock.now, &mut one_more, &jw, &bee)),
+            Screen::BreakOver => {
+                evs.extend(screens::break_over::draw(&mut save, clock.now, &mut one_more, &jw, &bee));
+                screens::poke::at(&me, Mock::new().r(135.0, 126.0, 120.0, 270.0));
+            }
             _ => {
                 // the board, under whichever popup is open; it only moves while it's the Play screen
                 let live = mode == Screen::Play;
@@ -2724,6 +2732,10 @@ async fn main() {
                     Screen::BankEmpty => draw_bank_empty(u, &jw, &bee),
                     _ => None,
                 });
+                if mode == Screen::BankEmpty && !nudge {
+                    let (m, cx) = (540.0 / 390.0 * u, screen_width() / 2.0); // her spot in draw_bank_empty
+                    screens::poke::at(&me, Rect::new(cx - 60.0 * m, screen_height() * 0.44 - 251.0 * m, 120.0 * m, 205.0 * m));
+                }
             }
         }
         if save.sounds != switches {
