@@ -10,6 +10,7 @@ mod screen;
 mod screens;
 mod sfx;
 mod store;
+mod tour;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
 use coven_meta::tutorial;
@@ -2421,7 +2422,9 @@ fn gallery(jw: &Jewels, u: f32) {
 }
 
 fn conf() -> Conf {
-    Conf { window_title: "Starshine Sigils".into(), window_width: 540, window_height: 960, high_dpi: true, sample_count: 4, ..Default::default() }
+    // a SIGILS_FRAMES run turns vsync off, so a frame's time is what it costs, not the wait for the display
+    let platform = miniquad::conf::Platform { swap_interval: std::env::var("SIGILS_FRAMES").is_ok().then_some(0), ..Default::default() };
+    Conf { window_title: "Starshine Sigils".into(), window_width: 540, window_height: 960, high_dpi: true, sample_count: 4, platform, ..Default::default() }
 }
 
 #[macroquad::main(conf)]
@@ -2667,7 +2670,11 @@ async fn main() {
         }
         (out, pts, 0usize, 0u8, get_time(), mode, save.clone(), 0usize, (false, None::<String>), String::new(), (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me.clone()))
     });
+    let mut tour = tour::Tour::from_env(test_run);
     loop {
+        if let Some(t) = tour.as_mut() {
+            t.frame(mode, &mut flow);
+        }
         fake_taps();
         warm_fonts();
         if let Some((out, pts, k, phase, t0, m0, s0, sfx0, seen, log_, locals)) = ghost.as_mut() {
