@@ -14,7 +14,7 @@ use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAM
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
 use coven_meta::tutorial;
 use icons::Icon;
-use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
+use jewel::{draw_circle, draw_circle_lines, keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
 use macroquad::audio;
 use macroquad::prelude::*;
 use screen::{Effect, Event, Screen};

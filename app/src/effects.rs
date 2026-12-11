@@ -3,7 +3,7 @@
 //! progress `p` (0..1 over `Fx::secs()`), so play can fire one from a cascade `Step` and just draw
 //! it every frame until done. Sizes are in `h`, half a board cell, like blockers.rs.
 use crate::blockers::{ellipse, fan, lerp, polyline, rgba, HEX, OUTLINE};
-use crate::jewel::{hash, keys, sparkle, Jewels, GEMS, LIGHT, SILVER};
+use crate::jewel::{draw_circle, draw_circle_lines, hash, keys, sparkle, Jewels, GEMS, LIGHT, SILVER};
 use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
 
