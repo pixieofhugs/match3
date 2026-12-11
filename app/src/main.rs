@@ -1250,7 +1250,7 @@ fn cabin_wall(k: &Mock, jw: &Jewels) {
     let mut x = k.p(0.0, 0.0).x - pw * 2.0;
     let mut i = 0u32;
     while x < w {
-        draw_rectangle(x, 0.0, pw, h, if i % 2 == 0 { hex(0x2e1f38) } else { hex(0x2a1b33) });
+        draw_rectangle(x, 0.0, pw, h, if i.is_multiple_of(2) { hex(0x2e1f38) } else { hex(0x2a1b33) });
         draw_line(x, 0.0, x, h, 1.5 * m, hex(0x1c1226)); // the seam
         for g in 0..3 {
             let gx = x + pw * (0.3 + 0.2 * g as f32) + 2.0 * m * jewel::hash(8100 + g, i);
