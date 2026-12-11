@@ -9,6 +9,8 @@ The first commit that added it is the untouched crate, so `git diff` against tha
 It uploads the whole atlas only when the atlas grows.
 Upstream re-uploaded the whole atlas (1-16 MB) for each string that had a new glyph, so a pop-up's first frame could push 70 MB to the GPU.
 
-Upstream status: not yet offered; Molly's call.
+`src/lib.rs`: `#![allow(warnings)]`, so upstream's own warnings stay quiet as they did from crates.io (not for upstream).
+
+Upstream status of the atlas change: not yet offered; Molly's call.
 
 To upgrade macroquad, copy the new version over this folder and re-apply the patch above, or drop it if upstream has fixed this.

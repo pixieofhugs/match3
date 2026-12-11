@@ -36,6 +36,8 @@
 //! }
 //!```
 
+#![allow(warnings)] // vendored (#314): keep upstream's warnings out of our builds, as crates.io deps are
+
 use miniquad::*;
 
 use std::collections::{HashMap, HashSet, VecDeque};
