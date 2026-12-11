@@ -1392,9 +1392,9 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         text_a(BODY, b, x + text_w(BODY, a, size) + gap, y, size, LBL, 0.0);
     }
 
-    // the way home: a road of cloud isles to the castle
-    screens::cloud_road(jw, k.p(26.0, 0.0).x, k.p(286.0, 0.0).x, k.p(0.0, 96.0).y, m, kingdom, now);
-    if tapped(k.r(10.0, 76.0, 370.0, 48.0)) {
+    // the way home: cloud isles climb the sky and arc over her mirror to the castle
+    screens::way_home(&k, jw, now, kingdom);
+    if tapped(k.r(0.0, 76.0, 60.0, 400.0)) || tapped(k.r(60.0, 70.0, 320.0, 50.0)) {
         let lines = ["the way home".to_string(), "each level you win is a step closer".to_string(), format!("{} of {}", kingdom.0, kingdom.1)];
         screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
     }
@@ -1408,7 +1408,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     // Bumbleina's wish (#14), and the daily-question charm, with a pink ? while today's question waits
     let lines = screens::journal::wrap(SCRIPT, wish, 14.0 * m, 104.0 * m);
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
-    let note = k.r(4.0, 150.0, 128.0, 44.0 + 19.0 * lines.len() as f32);
+    let note = k.r(262.0, 292.0, 124.0, 44.0 + 19.0 * lines.len() as f32);
     if !screens::bubble_up() {
         // one voice at a time: a hint or why-not bubble takes the wish's place while it's up
         screens::cloud(&k, note, &words, note.y + 14.0 * m, screens::her_face().unwrap_or(k.p(195.0, 200.0)), now);
@@ -1418,14 +1418,14 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         let (lines, go) = wish_card(want, step);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, step.line());
     }
-    let charm = k.p(342.0, 210.0);
+    let charm = k.p(350.0, 206.0); // hangs from the castle's cloud
     let a = if ask { 1.0 } else { 0.6 };
-    dotted(&[k.p(342.0, 154.0), k.p(342.0, 182.0)], 5.0 * m, 0.75 * m, SV);
+    dotted(&[k.p(350.0, 150.0), k.p(350.0, 178.0)], 5.0 * m, 0.75 * m, SV);
     jw.glow(charm, 34.0 * m, Color::new(0.79, 0.72, 1.0, 0.4));
     jewel::sparkle(charm, 26.0 * m, 0.0, fade(SV, a));
     jw.draw(5, charm, 7.0 * m, now, 4150, Pose { alpha: a, ..Default::default() });
     if ask {
-        let dot = k.p(361.0, 193.0);
+        let dot = k.p(369.0, 189.0);
         draw_circle(dot.x, dot.y, 9.0 * m, ROSE);
         text_in(BODY, "?", dot.x, dot.y + 4.5 * m, 12.0 * m, WHITE);
     }
@@ -1441,7 +1441,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         screens::note(&k, k.r(20.0, 420.0 - h, 218.0, h), 2.0, &words);
     }
 
-    // four teacup pots (the ones past the garden's are locked), then the energy pearls and feed
+    // four teacup pots (the ones past the garden's are locked), then her energy and feed
     let (s0, s1) = (k.p(8.0, 500.0), k.p(382.0, 500.0));
     jw.glow((s0 + s1) / 2.0, 190.0 * m, Color::new(0.79, 0.72, 1.0, 0.12));
     jewel::silver_line(s0, s1, 3.0 * m);
@@ -1487,27 +1487,11 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
             },
         }
     }
-    let py = k.p(0.0, 552.0).y;
-    let heart = k.p(31.0, 0.0).x;
-    icons::sigil_icon(jw, Icon::Energy, vec2(heart, py), 26.0 * m);
-    // the pearls drape on a silver string, like a necklace laid on the vanity
-    let (n0, n1) = (k.p(46.0, 548.0), k.p(304.0, 548.0));
-    let np = |u: f32| n0.lerp(n1, u) + vec2(0.0, 10.0 * m * 4.0 * u * (1.0 - u));
-    for j in 0..30 {
-        let (a, b) = (np(j as f32 / 30.0), np((j + 1) as f32 / 30.0));
-        draw_line(a.x, a.y, b.x, b.y, 1.2 * m, fade(SV, 0.6));
-    }
-    for i in 0..10 {
-        let p = np((i as f32 + 0.5) / 10.0);
-        let on = (i as u32) < garden.energy;
-        if on {
-            jw.glow(p, 13.0 * m, fade(ROSE, 0.5));
-        }
-        draw_circle(p.x, p.y, 7.5 * m, if on { ROSE } else { hex(0x2c2160) });
-        draw_circle(p.x - 2.5 * m, p.y - 2.5 * m, 2.2 * m, fade(WHITE, if on { 0.8 } else { 0.25 })); // a pearl's shine
-        draw_circle_lines(p.x, p.y, 7.5 * m, 1.0 * m, fade(WHITE, 0.6));
-    }
-    // feed is a round locket at the necklace's clasp
+    // her energy: a heart of ten stars, one lit per meal
+    screens::star_heart(jw, k.p(56.0, 556.0), 0.7 * m, garden.energy, &|_| 0.0, now);
+    let left = coven_meta::energy::FULL.saturating_sub(garden.energy);
+    text_a(SCRIPT, &format!("{left} more meal{} · then a gift", if left == 1 { "" } else { "s" }), k.p(94.0, 0.0).x, k.p(0.0, 561.0).y, 15.0 * m, BLUSH, 0.0); // one line: the compact sits right under it
+    // feed is a round locket at the row's end
     let fc = k.p(334.0, 552.0);
     screens::locket(jw, fc, 19.0 * m, m, 1.0, None, false);
     icons::sigil_icon(jw, Icon::Feed, fc, 28.0 * m);

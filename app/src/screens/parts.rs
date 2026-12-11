@@ -413,3 +413,75 @@ pub fn home(c: Vec2, s: f32, alpha: f32, t: f32) {
     draw_line(c.x, c.y - 31.0 * u, c.x, c.y - 37.0 * u, 0.8 * u, cream);
     draw_triangle(vec2(c.x, c.y - 37.0 * u), vec2(c.x + 5.0 * u, c.y - 35.5 * u), vec2(c.x, c.y - 34.0 * u), fade(ROSE, alpha));
 }
+
+/// Star `i` of the heart of stars, placed by hand at `m` scale: from the dip, round the right lobe, the tip, the left lobe.
+pub fn star_heart_at(c: Vec2, i: usize, m: f32) -> Vec2 {
+    const AT: [(f32, f32); 10] = [(0.0, -14.0), (14.0, -29.0), (31.0, -25.0), (37.0, -7.0), (22.0, 13.0), (0.0, 32.0), (-22.0, 13.0), (-37.0, -7.0), (-31.0, -25.0), (-14.0, -29.0)];
+    let (x, y) = AT[i % 10];
+    c + vec2(x, y) * m
+}
+
+/// Her energy: a heart of ten stars about `c`, the first `lit` lit in order. `pop(i)` (0..1) swells star `i` as a meal lands.
+pub fn star_heart(jw: &Jewels, c: Vec2, m: f32, lit: u32, pop: &dyn Fn(usize) -> f32, t: f32) {
+    let on = |i: usize| (i as u32) < lit;
+    for i in 0..10 {
+        let (a, b, j) = (star_heart_at(c, i, m), star_heart_at(c, i + 1, m), (i + 1) % 10);
+        if on(i) && on(j) {
+            draw_line(a.x, a.y, b.x, b.y, 1.4 * m, fade(hex(0xffd6e6), 0.85));
+        } else {
+            dotted(&[a, b], 4.0 * m, 0.7 * m, fade(SV, 0.35));
+        }
+    }
+    for i in 0..10 {
+        let (p, pp) = (star_heart_at(c, i, m), pop(i));
+        if on(i) {
+            jw.glow(p, (16.0 + 14.0 * pp) * m, fade(ROSE, 0.7));
+            jewel::sparkle(p, (9.0 + 5.0 * pp) * m * (0.85 + 0.15 * (t * 2.0 + i as f32).sin()), 0.0, mix(hex(0xffd6e6), WHITE, pp));
+        } else {
+            draw_circle(p.x, p.y, 2.6 * m, hex(0x3a2f78));
+            draw_circle_lines(p.x, p.y, 2.6 * m, 0.8 * m, fade(SV, 0.5));
+        }
+    }
+}
+
+/// Where isle `i` (0..=10, 10 being the castle's end) sits on Main's way home: a cubic bezier up the left of the
+/// sky and over the mirror, spaced evenly by arc length so the isles don't bunch where it bends.
+fn way_home_at(k: &Mock) -> [Vec2; 11] {
+    let (p0, p1, p2, p3) = (k.p(32.0, 424.0), k.p(-2.0, 120.0), k.p(170.0, 72.0), k.p(312.0, 104.0));
+    let bez = |t: f32| {
+        let u = 1.0 - t;
+        p0 * u * u * u + p1 * 3.0 * u * u * t + p2 * 3.0 * u * t * t + p3 * t * t * t
+    };
+    let curve: Vec<Vec2> = (0..=200).map(|j| bez(j as f32 / 200.0)).collect();
+    let mut run = vec![0.0f32];
+    for w in curve.windows(2) {
+        run.push(run[run.len() - 1] + (w[1] - w[0]).length());
+    }
+    std::array::from_fn(|i| curve[run.iter().position(|&d| d >= run[200] * i as f32 / 10.0).unwrap_or(200)])
+}
+
+/// The way home on Main: ten cloud isles climbing the left of the sky and arcing over her mirror to the castle,
+/// one lit per tenth of the levels won. The castle is warm and waiting, and glows brighter once the road is whole.
+pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) {
+    let m = k.m;
+    let lit = (wins as usize * 10 / total.max(1)).min(10);
+    let at = way_home_at(k);
+    for i in 0..10 {
+        dotted(&[at[i], at[i + 1]], 4.0 * m, 0.8 * m, if i + 1 < lit { fade(ROAD_GOLD, 0.9) } else { fade(SV, 0.35) });
+    }
+    for (i, &c) in at[..10].iter().enumerate() {
+        let on = i < lit;
+        if on {
+            jw.glow(c, 18.0 * m, fade(ROAD_GOLD, 0.45));
+        }
+        puff(c, 8.0 * m, if on { WHITE } else { fade(SV, 0.55) }); // the rim
+        puff(c, 6.8 * m, if on { ROAD_CREAM } else { ROAD_NIGHT });
+        if on && i + 1 == lit {
+            jewel::sparkle(c + vec2(0.0, -10.0 * m), 7.0 * m * (0.8 + 0.2 * (t * 2.0).sin()), 0.0, ROAD_GOLD); // where she is
+        }
+    }
+    let castle = at[10] + vec2(38.0, 12.0) * m;
+    jw.glow(castle, if lit == 10 { 70.0 } else { 44.0 } * m, fade(ROAD_GOLD, if lit == 10 { 0.7 } else { 0.3 }));
+    home(castle, 42.0 * m, 0.95, t);
+    text_in(BODY, &format!("{wins}/{total}"), castle.x - 34.0 * m, castle.y + 24.0 * m, 10.0 * m, LBL);
+}
