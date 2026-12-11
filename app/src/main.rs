@@ -2536,8 +2536,8 @@ async fn main() {
             pose(shown);
         }
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
-        pot_pick.2 &= matches!(mode, Screen::PotSheet);
-        feed_pick.2 &= matches!(mode, Screen::Feed);
+        pot_pick.2 = screens::pot_sheet::mid_edit(&pot_pick, matches!(mode, Screen::PotSheet));
+        feed_pick.2 = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
         match mode {
             Screen::Rig => {
                 // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves
