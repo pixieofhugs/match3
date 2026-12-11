@@ -2,6 +2,28 @@
 
 A cozy match-3 game where focusing in real life earns moves, and the levels grow a garden that takes care of Princess Bumbleina.
 
+## Modules
+Code words for how games are built (`docs/adr/0003-game-modules.md`).
+
+**Earner**:
+A part that turns real life into earned minutes: focus, active minutes. A game can run several at once.
+
+**Puzzle**:
+The game that spends moves: match-3 today, word puzzles later.
+
+**Meta**:
+What earned minutes and won levels build: Starshine's grow, cook, feed and gifts circle.
+
+**Skin**:
+Everything seen, heard or read in one game: names, art, audio, fonts, copy, the character.
+_Avoid_: Theme (fine for the story's theme)
+
+**Kernel**:
+The shared core every game runs on: move bank, earned-minutes ledger, XP, bonuses, journal, save.
+
+**Shell**:
+The shared app around it all: navigation, UI kit, save file, phone calls, play log.
+
 ## Play
 
 **Move**:
