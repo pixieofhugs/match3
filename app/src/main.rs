@@ -1398,27 +1398,12 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
             },
         }
     }
-    let py = k.p(0.0, 552.0).y;
-    let heart = k.p(31.0, 0.0).x;
-    icons::sigil_icon(jw, Icon::Energy, vec2(heart, py), 26.0 * m);
-    // the pearls drape on a silver string, like a necklace laid on the vanity
-    let (n0, n1) = (k.p(46.0, 548.0), k.p(304.0, 548.0));
-    let np = |u: f32| n0.lerp(n1, u) + vec2(0.0, 10.0 * m * 4.0 * u * (1.0 - u));
-    for j in 0..30 {
-        let (a, b) = (np(j as f32 / 30.0), np((j + 1) as f32 / 30.0));
-        draw_line(a.x, a.y, b.x, b.y, 1.2 * m, fade(SV, 0.6));
-    }
-    for i in 0..10 {
-        let p = np((i as f32 + 0.5) / 10.0);
-        let on = (i as u32) < garden.energy;
-        if on {
-            jw.glow(p, 13.0 * m, fade(ROSE, 0.5));
-        }
-        draw_circle(p.x, p.y, 7.5 * m, if on { ROSE } else { hex(0x2c2160) });
-        draw_circle(p.x - 2.5 * m, p.y - 2.5 * m, 2.2 * m, fade(WHITE, if on { 0.8 } else { 0.25 })); // a pearl's shine
-        draw_circle_lines(p.x, p.y, 7.5 * m, 1.0 * m, fade(WHITE, 0.6));
-    }
-    // feed is a round locket at the necklace's clasp, not a pill
+    // her energy: a heart of ten stars, a little constellation of her, one star lit per meal
+    let hc = k.p(56.0, 556.0);
+    screens::feed::meter(jw, 2, hc, 0.7 * m, &|i| (i as u32) < garden.energy, &|_| 0.0, now);
+    let left = coven_meta::energy::FULL - garden.energy;
+    text_a(SCRIPT, &format!("{left} more meal{} · then a gift", if left == 1 { "" } else { "s" }), k.p(94.0, 0.0).x, k.p(0.0, 561.0).y, 15.0 * m, BLUSH, 0.0); // one line: the compact sits right under it
+    // feed is a round locket at the row's end, not a pill
     let fc = k.p(334.0, 552.0);
     draw_circle(fc.x, fc.y, 19.0 * m, FRAME);
     draw_circle_lines(fc.x, fc.y, 19.0 * m, 2.0 * m, SV);

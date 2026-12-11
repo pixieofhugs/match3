@@ -109,7 +109,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     // her energy: how full and bright she feels. Three looks to choose from (SIGILS_ENERGY=star|heart|stars)
     let energy = save.garden.energy;
     let kind = std::env::var("SIGILS_ENERGY").ok().filter(|_| crate::store::test_bank().is_some()).unwrap_or_default();
-    let kind = match kind.as_str() { "heart" => 1, "stars" => 2, _ => 0 };
+    let kind = match kind.as_str() { "star" => 0, "heart" => 1, _ => 2 }; // Molly picked the heart of stars (2026-12-10)
     let mc = k.p(78.0, 434.0);
     let lit = |i: usize| match fed {
         Some((f, t)) if f.gift => t < GIFT,
@@ -196,7 +196,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         }
     }
     let ly = top + (rows - 1) as f32 * 118.0 + 50.0;
-    text_in(BODY, "every food fills one pearl", x(195.0), y(ly), 12.0 * m, fade(LBL, 0.75));
+    text_in(BODY, "every food lights one star", x(195.0), y(ly), 12.0 * m, fade(LBL, 0.75));
 
     let feed = k.r(30.0, 754.0, 330.0, 60.0);
     let label = match chosen {
@@ -337,7 +337,7 @@ fn heart_pt(c: Vec2, w: f32, u: f32) -> Vec2 {
 }
 
 /// Star `i` of the heart constellation, placed by hand: from the dip, round the right lobe, the tip, the left lobe.
-fn star_heart(c: Vec2, i: usize, m: f32) -> Vec2 {
+pub(crate) fn star_heart(c: Vec2, i: usize, m: f32) -> Vec2 {
     const AT: [(f32, f32); 10] = [(0.0, -14.0), (14.0, -29.0), (31.0, -25.0), (37.0, -7.0), (22.0, 13.0), (0.0, 32.0), (-22.0, 13.0), (-37.0, -7.0), (-31.0, -25.0), (-14.0, -29.0)];
     let (x, y) = AT[i % 10];
     c + vec2(x, y) * m
@@ -345,7 +345,7 @@ fn star_heart(c: Vec2, i: usize, m: f32) -> Vec2 {
 
 /// Her energy meter, in one of three looks: 0 her star (ten facets light), 1 a heart locket that fills with rosy
 /// starlight, 2 a heart of ten stars, a little constellation. `lit` and `pop` are per tenth.
-fn meter(jw: &Jewels, kind: u8, c: Vec2, m: f32, lit: &dyn Fn(usize) -> bool, pop: &dyn Fn(usize) -> f32, now: f32) {
+pub(crate) fn meter(jw: &Jewels, kind: u8, c: Vec2, m: f32, lit: &dyn Fn(usize) -> bool, pop: &dyn Fn(usize) -> f32, now: f32) {
     let n = FULL as usize;
     let count = (0..n).filter(|&i| lit(i)).count();
     match kind {
