@@ -39,6 +39,7 @@ Bumbleina's name, pronouns and title are the player's choice (GLOSSARY: Title); 
 ## The setting (part 1)
 
 - **Earth, a cozy cabin.** Warm wood, a lamp in the window, teacups, a little garden. The night-sky look stays: the cabin sits under a huge starry sky, and the Cloud Kingdom is a faint castle far up in it, the thing they look at and miss.
+- **Then the sky.** Once she reaches her first cloud, it's all sky: Main is the night-sky design. The cabin is kept as a concept for the very start (`design/concepts/cabin/`).
 - **Weather is the obstacle.** Clouds and blizzards get in the way of growing fruit. The board's gloom clouds and frost already fit; the other blockers need weather or nature reasons too (see below).
 
 ## Robo-wizards and the cloud (part 2 joke bank)
