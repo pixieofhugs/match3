@@ -1,6 +1,6 @@
 """summary.py BUDGET_MS RUN.tsv...: the frame-time guard's table, and exit 1 if any screen and phase is over budget.
 
-Each RUN.tsv line is "screen<TAB>phase<TAB>ms" (phase: in, idle, out). For each screen and phase, a run's worst
+Each RUN.tsv line is "screen<TAB>phase<TAB>ms[<TAB>work ms]" (phase: in, idle, out). For each screen and phase, a run's worst
 frame counts; the reported worst is the smallest of those across runs, so a one-off spike doesn't fail the guard.
 """
 import statistics, sys
@@ -24,7 +24,7 @@ def summarise(runs):
 def read(path):
     rows = []
     for line in open(path):
-        screen, phase, ms = line.rstrip("\n").split("\t")
+        screen, phase, ms = line.rstrip("\n").split("\t")[:3]  # a 4th column is the frame's work ms
         rows.append((screen, phase, float(ms)))
     return rows
 

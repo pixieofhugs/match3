@@ -2491,7 +2491,6 @@ async fn main() {
     let mut labels = std::collections::HashMap::new(); // their names, read with them
     let mut bell = screens::focus_setup::Access::new();
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose (needs a numeric SIGILS_BANK) opens on the board as it ends
-    let mut framelog = FrameLog::new();
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("main") => Screen::Main,
         Ok("levelstart") => Screen::LevelStart,
@@ -3153,42 +3152,28 @@ async fn main() {
                 audio::play_sound(track(&mut music, w).await, audio::PlaySoundParams { looped: true, volume: if w == FOCUS_SLOT { 0.45 } else { 0.6 } });
             }
             playing = want;
-        } else if save.sounds[0] && !test_run && get_time() > 1.0 && get_time() - mode_at > 1.0 {
-            if let Some(next) = prefetch_slot(mode == Screen::FocusRun, board, levels[idx].hard, home_turn, board_turn, |s| music[s].is_some()) {
+        } else if save.sounds[0] && !test_run && get_time() - mode_at > 1.0 && (!board || mode == Screen::Win) && mode != Screen::FocusRun {
+            if let Some(&next) = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, home_turn, board_turn).iter().find(|&&s| music[s].is_none()) {
                 track(&mut music, next).await;
+            }
+        }
+        // keep only what plays or is next, so RSS stays near launch instead of climbing to every track decoded
+        let keep = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, home_turn, board_turn);
+        for (s, t) in music.iter_mut().enumerate() {
+            if playing != Some(s) && !keep.contains(&s) {
+                *t = None;
             }
         }
         if TICK.replace(false) {
             sfx::play("ui-tap");
         }
         shot();
-        framelog.tick(mode);
-        next_frame().await;
-        framelog.resume();
-    }
-}
-
-/// SIGILS_FRAMELOG=<path>: one line per frame (index, ms since the last frame, ms of our own work in it, screen). Off unless set.
-struct FrameLog(Option<(std::io::BufWriter<std::fs::File>, std::time::Instant, u64, std::time::Instant)>);
-
-impl FrameLog {
-    fn new() -> Self {
-        let f = std::env::var("SIGILS_FRAMELOG").ok().and_then(|p| std::fs::File::create(p).ok());
-        Self(f.map(|f| (std::io::BufWriter::new(f), std::time::Instant::now(), 0, std::time::Instant::now())))
-    }
-    fn tick(&mut self, mode: Screen) {
-        use std::io::Write;
-        if let Some((w, last, n, work)) = &mut self.0 {
-            unsafe { get_internal_gl() }.flush(); // draws are batched; count the submit in our work
-            let ms = |t: &std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
-            let _ = writeln!(w, "{n} {:.2} {:.2} {mode:?}", ms(last), ms(work));
-            let _ = w.flush();
-            (*last, *n) = (std::time::Instant::now(), *n + 1);
+        if let Some(t) = tour.as_mut() {
+            t.submit();
         }
-    }
-    fn resume(&mut self) {
-        if let Some(f) = &mut self.0 {
-            f.3 = std::time::Instant::now();
+        next_frame().await;
+        if let Some(t) = tour.as_mut() {
+            t.resume();
         }
     }
 }
@@ -3420,14 +3405,13 @@ fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, home
     }
 }
 
-/// The next track to decode while idle, one per frame: the next board track and the next home track, only from home
-/// screens. A board or the focus timer never decodes, since a synchronous decode would freeze play.
-fn prefetch_slot(focus: bool, board: bool, hard: bool, home_turn: usize, board_turn: usize, cached: impl Fn(usize) -> bool) -> Option<usize> {
-    if focus || board {
-        return None;
-    }
+/// The tracks worth holding decoded, in the order to decode them: the focus track on the focus screens, the next
+/// board track (`hard` is the level that opens next: the next one, on Win) and the next home track. Anything else is
+/// evicted. A board or the focus timer never decodes (a synchronous decode would freeze play), except on Win.
+fn next_slots(mode: Screen, hard: bool, home_turn: usize, board_turn: usize) -> Vec<usize> {
     let next_board = if hard { HARD_SLOT } else { BOARD_SLOTS[board_turn % BOARD_SLOTS.len()] };
-    [next_board, HOME_SLOTS[home_turn % HOME_SLOTS.len()]].into_iter().find(|&s| !cached(s))
+    let focus = matches!(mode, Screen::FocusSetup | Screen::FocusRun).then_some(FOCUS_SLOT);
+    focus.into_iter().chain([next_board, HOME_SLOTS[home_turn % HOME_SLOTS.len()]]).collect()
 }
 
 #[cfg(test)]
@@ -3443,15 +3427,12 @@ mod tests {
     }
 
     #[test]
-    fn prefetch_never_on_a_board_or_focus() {
-        use super::prefetch_slot as p;
-        for (focus, board) in [(true, false), (false, true), (true, true)] {
-            assert_eq!(p(focus, board, false, 0, 0, |_| false), None);
-        }
-        assert_eq!(p(false, false, false, 1, 1, |_| false), Some(6), "next board track first");
-        assert_eq!(p(false, false, true, 1, 1, |_| false), Some(super::HARD_SLOT));
-        assert_eq!(p(false, false, false, 1, 1, |s| s == 6), Some(3), "then the next home track");
-        assert_eq!(p(false, false, false, 1, 1, |_| true), None);
+    fn next_slots_are_what_comes_next() {
+        use super::{next_slots as n, Screen::*};
+        assert_eq!(n(Main, false, 1, 1), [6, 3], "next board track first, then the next home track");
+        assert_eq!(n(Main, true, 1, 1), [super::HARD_SLOT, 3]);
+        assert_eq!(n(FocusSetup, false, 1, 1), [super::FOCUS_SLOT, 6, 3], "the focus track is ready before the timer starts");
+        assert_eq!(n(Win, false, 1, 1), [6, 3], "Win's next level has its track ready");
     }
 
     #[test]
