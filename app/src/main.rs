@@ -118,6 +118,10 @@ struct Play {
     /// Seconds with no swap, tap or item in play, and the swap the idle hint pulses once that passes `HINT_AFTER`.
     idle: f32,
     hint: Option<(usize, usize)>,
+    /// The level's moves at the deal: the spell's orb holds moves_left of these.
+    moves: u32,
+    /// When each column last dropped a new rune in, for its moon's glint.
+    dropped: Vec<f32>,
 }
 
 /// Seconds without a swap before the board pulses a move.
@@ -133,6 +137,7 @@ impl Play {
         let game = Game::new(level, seed);
         let n = game.cells.len();
         let g = game.goals.len();
+        let game_w = game.w;
         let shown = game.cells.clone();
         Play {
             tied: [0, 1, 2, 3, 4].map(|k| tied(&shown, k)),
@@ -174,16 +179,13 @@ impl Play {
             guide: None,
             idle: 0.0,
             hint: None,
+            moves: level.moves,
+            dropped: vec![-9.0; game_w],
         }
     }
 }
 
 /// The charms to drop as Play starts: the picks, cleared so they go off once, and only on a board no swap or item has touched.
-/// Radius (before ui scale) of a star drifting in a goal vial at phase `ph`: grows from nothing and fades out again, so the wrap is invisible.
-fn vial_star(ph: f32) -> f32 {
-    3.5 * jewel::loop_env(ph)
-}
-
 fn take_charms(picked: &mut [bool; 3], touched: bool) -> [bool; 3] {
     let p = std::mem::take(picked);
     if touched { [false; 3] } else { p }
@@ -202,27 +204,32 @@ fn fall_ids(ids: &[u32], s: &Step, next: u32) -> Vec<u32> {
 }
 
 
-/// The board screen's HUD panel (#154), from the screen width and the unit.
-fn hud_panel(sw: f32, u: f32) -> Rect {
-    let m = 540.0 / 390.0 * u;
-    Rect::new(sw / 2.0 - 270.0 * u + 14.0 * m, 16.0 * m, 362.0 * m, 156.0 * u - 16.0 * m)
+/// The level's spell on the board's HUD (#393), in mockup px from the HUD band's top-left: centre and rim radius.
+const SPELL: (f32, f32, f32) = (195.0, 82.0, 56.0);
+/// Angle of goal socket `k` of `n` on the spell's rim: one at the top, two on the flanks, four on the diagonals.
+fn socket_angle(k: usize, n: usize) -> f32 {
+    let even = n.is_multiple_of(2);
+    let n = n.max(1) as f32;
+    -TAU / 4.0 + k as f32 * TAU / n + if even { TAU / (2.0 * n) } else { 0.0 }
 }
-/// Goal vials, stacked between the pause button and the moves locket.
-fn gauge_rects(n: usize, u: f32) -> Vec<Rect> {
-    let p = hud_panel(screen_width(), u);
-    let (x0, w, h, gap) = (p.x + 124.0 * u, 244.0 * u, 26.0 * u, if n >= 3 { 10.0 } else { 12.0 } * u); // three vials' pearls would touch the dotted line
-    let top = p.center().y - (n as f32 * h + (n as f32 - 1.0) * gap) / 2.0;
-    (0..n).map(|k| Rect::new(x0, top + k as f32 * (h + gap), w, h)).collect()
+/// Goal socket `k` of `n` on screen, from the layout's HUD origin.
+fn socket_at(hud: Vec2, m: f32, k: usize, n: usize) -> Vec2 {
+    hud + (vec2(SPELL.0, SPELL.1) + Vec2::from_angle(socket_angle(k, n)) * SPELL.2) * m
 }
+/// Where a collected star seed flies: the seeds goal's socket, or the spell's middle when seeds are not a goal.
+fn seed_target(pl: &Play, u: f32) -> Vec2 {
+    let (hud, m) = (Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).hud, 540.0 / 390.0 * u);
+    let n = pl.totals.len() + pl.deal.len();
+    match pl.deal.iter().position(|g| g.0 == "seeds") {
+        Some(k) => socket_at(hud, m, pl.totals.len() + k, n),
+        None => hud + vec2(SPELL.0, SPELL.1) * m,
+    }
+}
+/// Where each colour goal's stardust flies: its socket on the spell's rim.
 fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
-    gauge_rects(pl.totals.len(), u)
-        .iter()
-        .enumerate()
-        .map(|(k, r)| {
-            let inner = r.w - r.h;
-            vec2(r.x + r.h + inner * (pl.shown_fill[k] / pl.totals[k].max(1.0)).min(1.0), r.center().y)
-        })
-        .collect()
+    let hud = Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).hud;
+    let n = pl.totals.len() + pl.deal.len();
+    (0..pl.totals.len()).map(|k| socket_at(hud, 540.0 / 390.0 * u, k, n)).collect()
 }
 
 struct Board {
@@ -230,10 +237,9 @@ struct Board {
     cs: f32,
     w: usize,
 }
-/// Where the board screen's pieces go: HUD panel, level/bank row, board, satchel tray.
+/// Where the board screen's pieces go: the HUD band's top-left (mockup (0, 0)), board, satchel tray.
 struct PlayLayout {
-    panel: Rect,
-    row: Rect,
+    hud: Vec2,
     board: Board,
     tray: Rect,
 }
@@ -243,24 +249,23 @@ impl Board {
         let o = vec2((screen_width() - cs * w as f32) / 2.0, top + (screen_height() - top - bottom - cs * h as f32) / 2.0);
         Board { o, cs, w }
     }
-    /// The board screen (#153), from the screen size alone. The board sits Board.png's gap under the
-    /// level/bank row, keeps a side margin wide enough for the frame's corner sparkles, and the satchel follows
-    /// the praise gap; leftover height falls below the satchel.
+    /// The board screen (#153, #393), from the screen size alone. The board sits Board.png's gap under the HUD
+    /// band, keeps a side margin wide enough for the frame's corner sparkles, and the satchel follows the praise
+    /// gap; leftover height splits evenly above the HUD and below the satchel.
     fn play(sw: f32, sh: f32, w: usize, h: usize) -> PlayLayout {
         let u = sw.min(sh * 0.5625) / 540.0;
         let m = 540.0 / 390.0 * u;
         let x0 = sw / 2.0 - 270.0 * u;
-        let panel = hud_panel(sw, u);
-        let row = Rect::new(panel.x + 4.0 * m, panel.bottom() + 12.0 * m, panel.w - 8.0 * m, 22.0 * m);
         let pad = 6.0 * u; // the frame sits this far outside the cells
-        let top = row.bottom() + 16.0 * m + pad;
-        let below = 72.0 * m + 76.0 * u + 18.0 * m; // praise gap, the satchel, the mockup's bottom padding
+        let top = 156.0 * u + 34.0 * m + 16.0 * m + pad; // the HUD band, then the gap to the board's frame
+        let below = 56.0 * m + 76.0 * u + 18.0 * m; // praise gap, the satchel, the mockup's bottom padding
         let (wf, hf) = (w as f32, h as f32);
         // jewel::frame's corner sparkles reach 0.45 cells past the frame's corners
         let cs = ((540.0 * u - 2.0 * pad - 32.0 * m) / wf).min((540.0 * u - 2.0 * pad) / (wf + 0.9)).min((sh - top - pad - below) / hf);
-        let board = Board { o: vec2((sw - cs * wf) / 2.0, top), cs, w };
-        let tray = Rect::new(x0 + 80.0 * u, top + cs * hf + pad + 72.0 * m, 380.0 * u, 76.0 * u);
-        PlayLayout { panel, row, board, tray }
+        let tray_y = top + cs * hf + pad + 56.0 * m;
+        let dy = ((sh - tray_y - 76.0 * u - 18.0 * m) / 2.0).max(0.0);
+        let board = Board { o: vec2((sw - cs * wf) / 2.0, top + dy), cs, w };
+        PlayLayout { hud: vec2(x0, dy), board, tray: Rect::new(x0 + 80.0 * u, tray_y + dy, 380.0 * u, 76.0 * u) }
     }
     fn center(&self, i: usize) -> Vec2 {
         self.o + vec2((i % self.w) as f32 + 0.5, (i / self.w) as f32 + 0.5) * self.cs
@@ -637,6 +642,9 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
             }
         }
         // a dead board reshuffles: twirl's swirl, a word from Bumbleina and the sound, once as the shuffle begins
+        if let (Phase::Fall(s), 0.0) = (phase, pl.t) {
+            s.spawned.iter().for_each(|&i| pl.dropped[i % b.w] = now); // the column's moon glints as it drops a rune in
+        }
         if matches!(phase, Phase::Fall(s) if s.reshuffled) && pl.t == 0.0 {
             let (width, mid) = (b.cs * b.w as f32, b.o + vec2(b.cs * b.w as f32, b.cs * pl.game.h as f32) / 2.0);
             pl.fx.push((effects::Fx::Twirl { board: Rect::new(b.o.x, b.o.y, width, b.cs * pl.game.h as f32) }, 0, get_time() as f32));
@@ -707,7 +715,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     for i in seeds {
                         pl.shown[i] = Cell::Empty;
                         pl.seeds += 1;
-                        pl.fx.push((effects::Fx::Seed { to: Board::play(screen_width(), screen_height(), b.w, pl.game.h).row.center() }, i, now));
+                        pl.fx.push((effects::Fx::Seed { to: seed_target(pl, u) }, i, now));
                     }
                     for (i, left) in clouds {
                         pl.shown[i] = if left > 0 { Cell::Cloud(left) } else { Cell::Empty };
@@ -843,9 +851,10 @@ fn use_item(pl: &mut Play, k: usize, steps: Vec<Step>, fx: effects::Fx, at: usiz
     }
 }
 
-/// Centre of satchel slot `s` of the board's four.
+/// Centre of satchel pocket `s` of the board's four: the pouch hangs 8 mockup px below the tray's middle.
 fn slot(tray: Rect, s: usize) -> Vec2 {
-    vec2(tray.x + tray.w * (s as f32 + 0.5) / 4.0, tray.center().y)
+    let m = tray.w / 380.0 * 540.0 / 390.0; // the tray is 380u wide
+    vec2(tray.x + tray.w * (s as f32 + 0.5) / 4.0, tray.center().y + 8.0 * m)
 }
 
 /// A satchel item in its slot with its uses on a gold badge; dimmed when none are left.
@@ -867,152 +876,135 @@ const GOLD: Color = hex(0xffd85c);
 fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board, satchel: &Satchel) -> bool {
     let now = get_time() as f32;
     let m = 540.0 / 390.0 * u;
-    let PlayLayout { panel, row, tray, .. } = Board::play(screen_width(), screen_height(), b.w, pl.game.h);
-    // the HUD in the shared `.sv` frame (#154), with the mockup's sparkle on its top-left corner
-    sv(panel, 20.0 * m, m);
-    twinkle(jw, panel.point() + Vec2::splat(m), 22.0 * m, now, 0.0);
+    let PlayLayout { hud, tray, .. } = Board::play(screen_width(), screen_height(), b.w, pl.game.h);
+    let mk = |x: f32, y: f32| hud + vec2(x, y) * m;
 
-    // pause: the spec's round icon button; the level moves to the line under the panel
-    let pz = vec2(panel.x + 52.0 * u, panel.center().y);
-    icons::sigil_icon(jw, Icon::Pause, pz, 76.0 * u);
-    let pause = tapped(round_hit(pz, 40.0 * u));
-    // the level/bank line gets its own row under the panel (#154)
-    let base = row.center().y + 7.0 * u;
-    text_a(DECO, &format!("Level {level_no}"), row.x, base, 20.0 * u, SV, 0.0);
-
-    // moves: a pale silver locket with dark text (the spec's `.locket`); it throbs when level moves run low
-    let mv = vec2(panel.right() - 64.0 * u, panel.center().y);
+    // the level's spell (#393), its rings as on LevelStart, lighting up as she gathers its runes
+    let (sc, rad) = (mk(SPELL.0, SPELL.1), SPELL.2 * m);
+    jw.glow(sc, 95.0 * m, fade(LAVENDER, 0.18));
+    draw_circle(sc.x, sc.y, rad, fade(hex(0x120a2b), 0.85));
+    draw_circle_lines(sc.x, sc.y, 61.6 * m, 1.0 * m, fade(SV, 0.45));
+    let turn = now * TAU / 240.0;
+    for i in 0..90 {
+        let p = sc + Vec2::from_angle(i as f32 * TAU / 90.0 + turn) * 48.0 * m;
+        draw_circle(p.x, p.y, 0.8 * m, fade(SV, 0.45));
+    }
+    draw_circle_lines(sc.x, sc.y, rad, 1.4 * m, fade(SV, 0.3));
+    // every goal owns the arc from its socket clockwise to the next, lit from the socket as it fills
+    let goals = goal_counts(pl);
+    let n = goals.len();
+    let span = TAU / n.max(1) as f32;
+    let arc = |a0: f32, sweep: f32, w: f32, c: Color| draw_arc(sc.x, sc.y, 96, rad - w / 2.0, a0.to_degrees(), w, sweep.to_degrees(), c);
+    for (k, &(g, left, total)) in goals.iter().enumerate() {
+        let (col, f, left) = match g {
+            GoalIcon::Gem(c) => {
+                let f = (pl.shown_fill[k] / pl.totals[k].max(1.0)).min(1.0);
+                (GEMS[c as usize], f, (pl.totals[k] - pl.shown_fill[k].round()).max(0.0) as u32)
+            }
+            _ => (LAVENDER, 1.0 - left.min(total) as f32 / total.max(1) as f32, left),
+        };
+        let a0 = socket_angle(k, n);
+        if f > 0.0 {
+            arc(a0, span * f, 5.0 * m, fade(col, 0.35));
+            arc(a0, span * f, 2.6 * m, col);
+            arc(a0, span * f, 0.9 * m, WHITE);
+        }
+        if f > 0.0 && f < 1.0 {
+            let tip = sc + Vec2::from_angle(a0 + span * f) * rad;
+            jw.glow(tip, 14.0 * m, fade(col, 0.8));
+            jewel::sparkle(tip, 5.0 * m, now * 90.0, WHITE);
+        }
+        let p = socket_at(hud, m, k, n);
+        let done = f >= 1.0;
+        if done || pl.pulse.get(k).is_some_and(|&p| p > 0.0) {
+            jw.glow(p, 30.0 * m, fade(col, 0.8));
+        }
+        draw_circle(p.x, p.y, 17.0 * m, FRAME);
+        jewel::silver_ring(p, 17.0 * m, 1.8 * m);
+        goal_icon(jw, g, p - vec2(0.0, 2.0 * m), 9.5 * m, now, 9000 + k as u32);
+        // what is left, on a cream tag over the socket's lower edge; a tick once it is done
+        let tag = if done { "\u{2713}".to_string() } else { left.to_string() };
+        let tw = text_w(BODY, &tag, 12.0 * m).max(14.0 * m) + 10.0 * m;
+        let tr = Rect::new(p.x - tw / 2.0, p.y + 9.0 * m, tw, 15.0 * m);
+        rrect_fill(tr, 7.5 * m, |_| SV);
+        text_in(BODY, &tag, p.x, tr.y + 11.5 * m, 12.0 * m, hex(0x2a1a5a));
+    }
+    // the moves: the mana in the spell's orb, draining one cast at a time; it throbs rose when they run low
     let left = pl.game.moves_left;
     let low = if left <= 5 { 0.5 + 0.5 * (now * 6.0).sin() } else { 0.0 };
-    let mr = 43.0 * u * (1.0 + 0.05 * low); // the mockup's locket: its pearls stay 10 mockup px inside the frame
-    jw.medallion(mv, mr, GOLD, now, 3, low);
-    draw_circle(mv.x, mv.y, mr * 0.78, hex(0xa99fd6));
-    draw_circle(mv.x - mr * 0.08, mv.y - mr * 0.1, mr * 0.7, hex(0xe6e1f8));
-    let ink = hex(0x2a1a5a);
-    text_in(BODY, "moves", mv.x, mv.y - 12.0 * u, 17.0 * u, ink);
-    text_in(DECO, &left.to_string(), mv.x, mv.y + 22.0 * u, 36.0 * u, ink);
-
-    // the move bank, right-aligned under the panel: a sun sigil (moves are always the sun) and the count
-    let label = format!("bank {bank}");
-    let right = row.right();
-    let tw = text_w(BODY, &label, 20.0 * u);
-    text_in(BODY, &label, right - tw / 2.0, base, 20.0 * u, hex(0xc9c0ee));
-    icons::sigil_icon(jw, Icon::Moves, vec2(right - tw - 16.0 * u, row.center().y), 30.0 * u);
-
-    // blocker goals counted on the level/bank row: star seeds brought down (collected seeds fly
-    // here), ribbons untied, jars burst, stones broken, towers toppled, and brambles left (they
-    // grow, so they count down); side by side, centred
-    let gone = |k: usize| pl.tied[k].saturating_sub(tied(&pl.shown, k));
-    let lines: Vec<(GoalIcon, String)> = [
-        (pl.game.seed_goal > 0).then(|| ("seeds", format!("{} / {}", pl.seeds, pl.game.seed_goal))),
-        (pl.tied[0] > 0).then(|| ("ribbons", format!("{} / {}", gone(0), pl.tied[0]))),
-        (pl.tied[1] > 0).then(|| ("jars", format!("{} / {}", gone(1), pl.tied[1]))),
-        (pl.tied[2] > 0).then(|| ("stones", format!("{} / {}", gone(2), pl.tied[2]))),
-        (pl.tied[3] > 0).then(|| ("brambles", tied(&pl.shown, 3).to_string())),
-        (pl.tied[4] > 0).then(|| ("towers", format!("{} / {}", gone(4), pl.tied[4]))),
-        pl.deal.iter().any(|g| g.0 == "clouds").then(|| ("clouds", pl.shown.iter().map(|c| if let Cell::Cloud(n) = c { *n as u32 } else { 0 }).sum::<u32>().to_string())),
-        pl.deal.iter().any(|g| g.0 == "frost").then(|| ("frost", pl.frost.iter().map(|&f| f as u32).sum::<u32>().to_string())),
-    ]
-    .into_iter()
-    .flatten()
-    .map(|(k, l)| (GoalIcon::Blocker(k), l))
-    .collect();
-    // one goal is named ("seeds 2 / 5"); two or more share the row as icon + count only
-    let lines = match &lines[..] {
-        [(GoalIcon::Blocker(k), l)] => vec![(GoalIcon::Blocker(k), format!("{k} {l}"))],
-        _ => lines,
-    };
-    // the chips fill the gap between "Level N" and the bank's sun sigil, shrinking when it is crowded
-    let (l, r) = (row.x + text_w(DECO, &format!("Level {level_no}"), 20.0 * u) + 8.0 * u, right - tw - 34.0 * u);
-    gem_run(jw, vec2((l + r) / 2.0, base), "", &lines, BODY, 20.0 * u, r - l, hex(0xc9c0ee));
-
-    // goal vials: glass tubes that fill with stardust
-    for (k, r) in gauge_rects(pl.totals.len(), u).iter().enumerate() {
-        let c = pl.game.goals[k].0;
-        let col = GEMS[c as usize];
-        let h = r.h;
-        let capsule = |x: f32, w: f32, inset: f32, cc: Color| {
-            let rr = h / 2.0 - inset;
-            if w <= 0.0 {
-                return;
-            }
-            draw_circle(x + rr + inset, r.center().y, rr, cc);
-            draw_rectangle(x + rr + inset, r.y + inset, (w - 2.0 * (rr + inset)).max(0.0), h - 2.0 * inset, cc);
-            draw_circle(x + (w - rr - inset).max(rr + inset), r.center().y, rr, cc);
-        };
-        let glass = Color::new(0.07, 0.03, 0.15, 1.0);
-        capsule(r.x, r.w, 0.0, glass);
-        let f = (pl.shown_fill[k] / pl.totals[k].max(1.0)).min(1.0);
-        let fw = h + (r.w - h) * f;
-        if f > 0.0 {
-            capsule(r.x, fw, 3.0 * u, col);
-            let mut hi = LIGHT_OF[c as usize];
-            hi.a = 0.6;
-            draw_rectangle(r.x + h * 0.6, r.y + 5.0 * u, (fw - h * 1.2).max(0.0), 3.0 * u, hi);
-            // little stars drifting in the liquid
-            for s in 0..5 {
-                let ph = (now * (0.07 + s as f32 * 0.013) + s as f32 * 0.37).fract();
-                let x = r.x + h * 0.5 + ph * (fw - h);
-                let y = r.center().y + (s as f32 * 1.7 + now * 1.3).sin() * h * 0.2;
-                jewel::sparkle(vec2(x, y), vial_star(ph) * u, now * 60.0 + s as f32 * 30.0, Color::new(1.0, 1.0, 1.0, 0.8));
-            }
-        }
-        if pl.pulse[k] > 0.0 {
-            let mut g = col;
-            g.a = 0.8 * pl.pulse[k];
-            jw.glow(vec2(r.x + fw - h * 0.5, r.center().y), h * (1.0 + pl.pulse[k]), g);
-        }
-        // silver: quarter ticks with pearl studs, the bevelled rim, a pearl-and-curl finial
-        for q in 1..4 {
-            let x = r.x + h * 0.5 + (r.w - h) * q as f32 / 4.0;
-            jewel::silver_line(vec2(x, r.y + 2.0 * u), vec2(x, r.bottom() - 2.0 * u), 1.4 * u);
-            jewel::pearl(vec2(x, r.y), 2.6 * u);
-        }
-        let rr = h / 2.0;
-        let rim: Vec<Vec2> = (0..=12)
-            .map(|i| vec2(r.right() - rr, r.center().y) + Vec2::from_angle(-TAU / 4.0 + i as f32 * TAU / 24.0) * rr)
-            .chain((0..=12).map(|i| vec2(r.x + rr, r.center().y) + Vec2::from_angle(TAU / 4.0 + i as f32 * TAU / 24.0) * rr))
-            .collect();
-        jewel::silver_path(&rim, 3.0 * u, true);
-        jewel::curl(vec2(r.right() + 4.0 * u, r.y + 3.0 * u), h * 0.3, 1.0, 1.8 * u);
-        jewel::curl(vec2(r.right() + 4.0 * u, r.bottom() - 3.0 * u), h * 0.3, -1.0, 1.8 * u);
-        jewel::pearl(vec2(r.right() + 2.0 * u, r.center().y), 4.5 * u);
-        let label = if f >= 1.0 { "full!".to_string() } else { format!("{} / {}", pl.shown_fill[k].round() as u32, pl.totals[k] as u32) };
-        text_s(&label, r.x + r.w * 0.62, r.y + h * 0.74, h * 0.72, INK);
-        // the goal's sigil in a pearl-ringed silver socket at the bar's start
-        let sock = vec2(r.x - 2.0 * u, r.center().y);
-        let sr = h * 0.82;
-        draw_circle(sock.x, sock.y, sr, glass);
-        jw.draw(c, sock, h * 0.55, now, 9000 + k as u32, Pose::default());
-        jewel::silver_ring(sock, sr, 2.6 * u);
-        for p in 0..8 {
-            jewel::pearl(sock + Vec2::from_angle(p as f32 * TAU / 8.0) * sr, 2.4 * u);
-        }
+    if low > 0.0 {
+        jw.glow(sc, 40.0 * m, fade(ROSE, 0.6 * low));
     }
+    screens::mana_orb(sc, 25.0 * m, left as f32 / pl.moves.max(1) as f32, now, low, 0.55 * m);
+    text_in(BODY, &left.to_string(), sc.x, sc.y + 6.0 * m, 26.0 * m, hex(0xfff6dc)); // Fredoka: Cinzel's "11" reads as "II"
+    text_in(BODY, "moves", sc.x, sc.y + 18.0 * m, 9.5 * m, SV);
 
-    // a constellation border round the board
+    // pause: the moon the board sleeps under (the Pause popup, #363)
+    let pz = mk(40.0, 62.0);
+    draw_circle(pz.x, pz.y, 24.0 * m, FRAME);
+    jewel::silver_ring(pz, 24.0 * m, 1.8 * m);
+    moon(pz, 12.0 * m);
+    let pause = tapped(round_hit(pz, 40.0 * u));
+    text_in(DECO, &format!("Level {level_no}"), pz.x, mk(0.0, 108.0).y, 14.0 * m, SV);
+    // the bank: the sun sigil (moves are always the sun) on a soft gold glow
+    let bz = mk(350.0, 62.0);
+    jw.glow(bz, 30.0 * m, fade(GOLD, 0.25));
+    icons::sigil_icon(jw, Icon::Moves, bz, 34.0 * m);
+    text_in(DECO, &bank.to_string(), bz.x, mk(0.0, 104.0).y, 18.0 * m, SV);
+    text_in(BODY, "in the bank", bz.x, mk(0.0, 119.0).y, 11.0 * m, LBL);
+
+    // a constellation border round the board; its moons are where new runes fall from, so only columns that drop runes get one
     let pad = 6.0 * u;
     let board = Rect::new(b.o.x - pad, b.o.y - pad, b.cs * b.w as f32 + 2.0 * pad, b.cs * pl.game.h as f32 + 2.0 * pad);
-    jw.frame(board, LAVENDER, now, b.cs, 4);
+    let moons: Vec<(f32, f32)> = (0..b.w)
+        .filter(|&x| (0..pl.game.h).any(|y| pl.shown[y * b.w + x] != Cell::Hole))
+        .map(|x| (b.o.x + (x as f32 + 0.5) * b.cs, (1.0 - (now - pl.dropped[x]) / 0.35).max(0.0)))
+        .collect();
+    jw.frame(board, LAVENDER, now, b.cs, 4, &moons);
 
-    // the satchel: the in-level items unlocked so far; the rest sit empty
-    draw_rectangle(tray.x, tray.y, tray.w, tray.h, Color::new(0.1, 0.05, 0.22, 0.85));
-    jewel::silver_frame(tray, now, 5, 38.0 * u);
-    text_s("satchel", tray.center().x, tray.y - 8.0 * u, 16.0 * u, Color::new(0.85, 0.8, 1.0, 0.85));
+    // the satchel: a velvet pouch, its flap folded back, the in-level items resting in stitched pockets
+    let body = Rect::new(tray.x, tray.y + 6.0 * m, tray.w, tray.h);
+    let (velvet, nap) = (hex(0x3b1f66), mix(hex(0x3b1f66), hex(0x5a3590), 0.45));
+    rrect_fill(body, 22.0 * m, |t| if t < 0.35 { nap } else { velvet });
+    let stitch = rrect_points(grow(body, -5.0 * m), 17.0 * m);
+    let mut on = true;
+    for i in 0..stitch.len() {
+        let (a, c) = (stitch[i], stitch[(i + 1) % stitch.len()]);
+        let segs = (a.distance(c) / (3.5 * m)).ceil().max(1.0) as usize;
+        for j in 0..segs {
+            let (q0, q1) = (a.lerp(c, j as f32 / segs as f32), a.lerp(c, (j + 1) as f32 / segs as f32));
+            if on {
+                draw_line(q0.x, q0.y, q1.x, q1.y, 1.2 * m, fade(LAVENDER, 0.7));
+            }
+            on = !on;
+        }
+    }
+    let fc = vec2(body.center().x, body.y);
+    let flap = |t: f32| fc + vec2((t - 0.5) * 120.0 * m, -(1.0 - (2.0 * t - 1.0).powi(2)) * 16.0 * m);
+    for i in 0..24 {
+        let (p0, p1) = (flap(i as f32 / 24.0), flap((i + 1) as f32 / 24.0));
+        draw_triangle(fc, p0, p1, hex(0x4a2a7c));
+        draw_line(p0.x, p0.y, p1.x, p1.y, 1.6 * m, fade(SV, 0.7));
+    }
+    let clasp = fc - vec2(0.0, 6.0 * m);
+    jw.glow(clasp, 16.0 * m, fade(SV, 0.5));
+    jewel::sparkle(clasp, 9.0 * m, 0.0, WHITE);
     for (s, &k) in IN_LEVEL.iter().enumerate() {
         let at = slot(tray, s);
+        draw_circle(at.x, at.y, 25.0 * m, hex(0x26113f));
+        draw_circle_lines(at.x, at.y, 25.0 * m, 1.0 * m, fade(LAVENDER, 0.35));
         if satchel.unlocked[k] {
             if pl.armed == Some(k) {
                 jw.glow(at, 44.0 * u, fade(GOLD, 0.6 + 0.25 * (now * 5.0).sin())); // armed: it waits for the board tap
             }
-            satchel_item(jw, k, at, 26.0 * u, satchel.uses[k], now);
+            satchel_item(jw, k, at, 19.0 * m, satchel.uses[k], now);
             if pl.armed == Some(k) {
-                draw_circle_lines(at.x, at.y, 29.0 * u, 3.0 * u, fade(GOLD, 0.75 + 0.25 * (now * 5.0).sin())); // a gold ring, so armed reads at a glance
+                draw_circle_lines(at.x, at.y, 22.0 * m, 3.0 * u, fade(GOLD, 0.75 + 0.25 * (now * 5.0).sin())); // a gold ring, so armed reads at a glance
             }
             continue;
         }
-        jw.medallion(at, 24.0 * u, LAVENDER, now, 10 + s as u32, 0.0);
-        text_c(&format!("Lv {}", UNLOCK_AT[k]), at.x, at.y + 6.0 * u, 17.0 * u, Color::new(0.8, 0.75, 1.0, 0.8));
+        icons::sigil_icon(jw, Icon::Locked, at, 22.0 * m);
+        draw_circle(at.x, at.y, 25.0 * m, fade(hex(0x26113f), 0.45));
     }
     // praise waits for the chain to finish, then sits in the gap between the board and the satchel, or on the satchel's label line when there is no gap
     if let Some((word, life)) = pl.praise.as_mut().filter(|_| pl.queue.is_empty()) {
@@ -1306,29 +1298,41 @@ fn goal_icon(jw: &Jewels, g: GoalIcon, c: Vec2, r: f32, now: f32, seed: u32) {
         GoalIcon::Blocker(_) => jw.tower(c - vec2(0.0, r * 0.4), h * 0.6, 8, now, seed),
     }
 }
-/// Every goal of the level as (art, label): colours first, then blockers. `start` labels each with what is
-/// left (brambles "clear all"); otherwise with "done/total" since the deal (brambles grow, so what is left).
-fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
-    let colours = pl.game.goals.iter().zip(&pl.totals).map(|(&(c, left), &total)| {
-        let (total, left) = (total as u32, left.min(total as u32));
-        (GoalIcon::Gem(c), if start { left.to_string() } else { format!("{}/{total}", total - left) })
-    });
+/// Every goal of the level as (art, left, total): colours first, then blockers, counted on the board as shown.
+fn goal_counts(pl: &Play) -> Vec<(GoalIcon, u32, u32)> {
+    let colours = pl.game.goals.iter().zip(&pl.totals).map(|(&(c, left), &total)| (GoalIcon::Gem(c), left.min(total as u32), total as u32));
     let blockers = pl.deal.iter().map(|&(g, total)| {
-        // towers and jars count objects, as the HUD chips do, not hits and charges
+        // towers and jars count objects, not hits and charges; brambles grow, so their left can pass the deal's
         let (left, total) = match g {
+            "seeds" => (pl.game.seed_goal.saturating_sub(pl.seeds), total),
+            "ribbons" => (tied(&pl.shown, 0), total),
             "jars" => (tied(&pl.shown, 1), pl.tied[1]),
+            "stones" => (tied(&pl.shown, 2), total),
+            "brambles" => (tied(&pl.shown, 3), total),
             "towers" => (tied(&pl.shown, 4), pl.tied[4]),
+            "clouds" => (pl.shown.iter().map(|c| if let Cell::Cloud(n) = c { *n as u32 } else { 0 }).sum(), total),
+            "frost" => (pl.frost.iter().map(|&f| f as u32).sum(), total),
             _ => (pl.game.blocker_left(g), total),
         };
-        let label = match g {
-            "brambles" if start => "clear all".to_string(),
-            "brambles" => format!("{left} left"),
-            _ if start => left.to_string(),
-            _ => format!("{}/{total}", total - left.min(total)),
-        };
-        (GoalIcon::Blocker(g), label)
+        (GoalIcon::Blocker(g), left, total)
     });
     colours.chain(blockers).collect()
+}
+/// Every goal of the level as (art, label). `start` labels each with what is left (brambles "clear all");
+/// otherwise with "done/total" since the deal (brambles grow, so what is left).
+fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
+    goal_counts(pl)
+        .into_iter()
+        .map(|(g, left, total)| {
+            let label = match g {
+                GoalIcon::Blocker("brambles") if start => "clear all".to_string(),
+                GoalIcon::Blocker("brambles") => format!("{left} left"),
+                _ if start => left.to_string(),
+                _ => format!("{}/{total}", total - left.min(total)),
+            };
+            (g, label)
+        })
+        .collect()
 }
 /// The Play compact: a silver mirror with the six gems on its lid (the spec's hero object).
 fn compact(c: Vec2, m: f32, jw: &Jewels, now: f32) {
@@ -3478,10 +3482,6 @@ mod tests {
     }
 
     #[test]
-    fn vial_star_does_not_pop_at_the_wrap() {
-        assert!((super::vial_star(0.99) - super::vial_star(0.0)).abs() < 0.12 && (super::vial_star(0.01) - super::vial_star(0.0)).abs() < 0.12);
-    }
-    #[test]
     fn music_slot_rotates_home_and_keeps_others_single() {
         let (mut turn, mut bt) = (0, 0);
         let mut m = |f, b, h, p| super::music_slot(f, b, h, p, &mut turn, &mut bt);
@@ -3626,16 +3626,27 @@ mod tests {
 
     #[test]
     fn board_keeps_its_margin_and_gap_at_every_aspect() {
-        for (sw, sh) in [(432.0, 960.0), (540.0, 960.0), (720.0, 960.0)] {
-            let PlayLayout { panel, row, board: b, tray } = Board::play(sw, sh, 7, 7);
+        for (sw, sh) in [(432.0, 960.0), (540.0, 960.0), (720.0, 960.0), (390.0, 900.0)] {
+            let PlayLayout { hud, board: b, tray } = Board::play(sw, sh, 7, 7);
             let (u, m) = (sw.min(sh * 0.5625) / 540.0, sw.min(sh * 0.5625) / 390.0);
             let pad = 6.0 * u;
             let frame = Rect::new(b.o.x - pad, b.o.y - pad, b.cs * 7.0 + 2.0 * pad, b.cs * 7.0 + 2.0 * pad);
             let sparkle = 0.45 * b.cs;
             assert!(frame.x >= 16.0 * m && frame.x - sparkle >= 0.0 && frame.right() + sparkle <= sw, "{sw}x{sh}: side margin");
-            assert!((frame.y - row.bottom() - 16.0 * m).abs() < 0.01, "{sw}x{sh}: row to board gap");
-            assert!(row.y - panel.bottom() >= 12.0 * m - 0.01, "{sw}x{sh}: row clear of the HUD frame");
+            assert!((frame.y - hud.y - 162.6 * m).abs() < 0.1 * m, "{sw}x{sh}: HUD band to board gap");
             assert!(tray.bottom() <= sh - 18.0 * m + 0.01, "{sw}x{sh}: satchel on screen");
+            // spare height splits evenly above the HUD and below the satchel (#393)
+            assert!((hud.y - (sh - 18.0 * m - tray.bottom())).abs() < 0.01, "{sw}x{sh}: stack centred");
+            let deg = |k, n| (socket_angle(k, n).to_degrees() + 360.0) % 360.0;
+            assert!((deg(0, 1) - 270.0).abs() < 0.01 && (deg(0, 2) - 0.0).abs() < 0.01 && (deg(0, 4) - 315.0).abs() < 0.01, "1 goal on top, 2 on the flanks, 4 on the diagonals");
+            // the spell's goal sockets and their count tags stay clear of the board and on screen, for 1 to 6 goals
+            for n in 1..=6 {
+                for k in 0..n {
+                    let p = socket_at(hud, m, k, n);
+                    assert!(p.y + 24.0 * m <= frame.y && p.y - 17.0 * m >= 0.0, "{sw}x{sh}: socket {k} of {n} clear of the board");
+                    assert!(p.x - 17.0 * m >= hud.x && p.x + 17.0 * m <= hud.x + 390.0 * m, "{sw}x{sh}: socket {k} of {n} in the band");
+                }
+            }
             // praise (#95) gets the roomy gap between the board and the satchel's label
             assert!((tray.y - 26.0 * u - frame.bottom() - 4.0 * u) * 0.75 >= 28.0 * u, "{sw}x{sh}: praise room");
         }
