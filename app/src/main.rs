@@ -2523,6 +2523,7 @@ async fn main() {
         audio::load_sound_from_bytes(include_bytes!("../audio/music-focus.ogg")).await.expect("bundled music"),
         audio::load_sound_from_bytes(include_bytes!("../audio/music-home-2.ogg")).await.expect("bundled music"),
         audio::load_sound_from_bytes(include_bytes!("../audio/music-home-3.ogg")).await.expect("bundled music"),
+        audio::load_sound_from_bytes(include_bytes!("../audio/music-hard.ogg")).await.expect("bundled music"),
     ];
     let mut playing = None;
     let mut home_turn = 0;
@@ -2947,7 +2948,7 @@ async fn main() {
             mode = to;
         }
         let board = over_board(mode);
-        let want = (save.sounds[0] && !test_run).then(|| music_slot(mode == Screen::FocusRun, board, playing, &mut home_turn));
+        let want = (save.sounds[0] && !test_run).then(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut home_turn));
         if want != playing {
             playing.inspect(|&p| audio::stop_sound(&music[p]));
             want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: if w == FOCUS_SLOT { 0.45 } else { 0.6 } }));
@@ -3139,15 +3140,16 @@ fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run:
 }
 
 const FOCUS_SLOT: usize = 2;
+const HARD_SLOT: usize = 5;
 const HOME_SLOTS: [usize; 3] = [0, 3, 4];
 
-/// Which music slot to play: focus timer, board, or the next home track. A home track already
+/// Which music slot to play: focus timer, board (boss track on a hard level), or the next home track. A home track already
 /// playing is kept; a fresh start takes the next one in turn.
-fn music_slot(focus: bool, board: bool, playing: Option<usize>, home_turn: &mut usize) -> usize {
+fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, home_turn: &mut usize) -> usize {
     if focus {
         FOCUS_SLOT
     } else if board {
-        1
+        if hard { HARD_SLOT } else { 1 }
     } else if let Some(p) = playing.filter(|p| HOME_SLOTS.contains(p)) {
         p
     } else {
@@ -3161,13 +3163,14 @@ mod tests {
     #[test]
     fn music_slot_rotates_home_and_keeps_others_single() {
         let mut turn = 0;
-        assert_eq!(super::music_slot(false, false, None, &mut turn), 0);
-        assert_eq!(super::music_slot(false, false, Some(0), &mut turn), 0, "keeps what plays");
-        assert_eq!(super::music_slot(false, true, Some(0), &mut turn), 1);
-        assert_eq!(super::music_slot(false, false, Some(1), &mut turn), 3);
-        assert_eq!(super::music_slot(true, false, Some(3), &mut turn), 2);
-        assert_eq!(super::music_slot(false, false, Some(2), &mut turn), 4);
-        assert_eq!(super::music_slot(false, false, None, &mut turn), 0, "wraps to Title B");
+        assert_eq!(super::music_slot(false, false, false, None, &mut turn), 0);
+        assert_eq!(super::music_slot(false, false, false, Some(0), &mut turn), 0, "keeps what plays");
+        assert_eq!(super::music_slot(false, true, false, Some(0), &mut turn), 1);
+        assert_eq!(super::music_slot(false, true, true, Some(1), &mut turn), 5, "hard level boards get the boss track");
+        assert_eq!(super::music_slot(false, false, false, Some(1), &mut turn), 3);
+        assert_eq!(super::music_slot(true, false, false, Some(3), &mut turn), 2);
+        assert_eq!(super::music_slot(false, false, false, Some(2), &mut turn), 4);
+        assert_eq!(super::music_slot(false, false, false, None, &mut turn), 0, "wraps to Title B");
     }
     use super::*;
 

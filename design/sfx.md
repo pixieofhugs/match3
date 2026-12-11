@@ -136,6 +136,7 @@ Built (ACE-Step, MIT; picked by ear):
 | `music-home-2` | home rotation 2: Night Garden take 1, seed 1201 (#299) |
 | `music-home-3` | home rotation 3: Night Garden take 3, seed 1203 (#299) |
 | `music-board` | board and its popups |
+| `music-hard` | boards of `hard` levels, from their level-start screen to the end; boss track, B minor, ~1:45, `hard-levels.json` idx 0 (seed 1701), sampler seed 2014, rearranged by `rearrange.py` (#308) |
 | `music-focus` | `FocusRun` only, volume 0.45: Drift take 4, seed 1104, no drums (#298) |
 
-Home rotates in order each time the home music starts. Still needed: break, hard level, level 100 fortress, creation / first run.
+Home rotates in order each time the home music starts. Still needed: break, level 100 fortress, creation / first run.
