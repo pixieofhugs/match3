@@ -2344,6 +2344,14 @@ async fn main() {
     let (mut stats, mut fingers) = (Vec::<String>::new(), 0);
     let mut star_rng = Rng::new(42);
     let stars: Vec<Vec2> = (0..70).map(|_| vec2(star_rng.below(1000) as f32, star_rng.below(1000) as f32) / 1000.0).collect();
+    // a night sky with a sparkle up before the art loads, so the window never sits blank
+    let u = screen_width().min(screen_height() * 0.5625) / 540.0;
+    clear_background(NIGHT);
+    for s in &stars {
+        draw_circle(s.x * screen_width(), s.y * screen_height(), 1.5 * u, Color::new(1.0, 1.0, 1.0, 0.35));
+    }
+    jewel::sparkle(vec2(screen_width(), screen_height()) / 2.0, 14.0 * u, 0.0, Color::new(1.0, 1.0, 1.0, 0.9));
+    next_frame().await;
     let mut seed = (miniquad::date::now() * 1000.0) as u64;
     let (store, mut save) = store::Store::open();
     // the debug blocks below change the save, so they only run on a memory-only SIGILS_BANK save
