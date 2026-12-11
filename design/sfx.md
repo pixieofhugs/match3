@@ -134,7 +134,6 @@ Built (ACE-Step, MIT; picked by ear):
 |---|---|
 | `music-home` | home rotation 1: Title B (#261) |
 | `music-home-2` | home rotation 2: Night Garden take 1, seed 1201 (#299) |
-| `music-home-3` | home rotation 3: Night Garden take 3, seed 1203 (#299) |
 | `music-board` | board rotation 1, and its popups; E major (#339) |
 | `music-board-2` | board rotation 2: Marimba 2, seed 1402, D major, 96 BPM; -1 dB at encode (#339) |
 | `music-board-3` | board rotation 3: Dreamy Keys 1, seed 1601, E major, 92 BPM (#339) |

@@ -47,8 +47,9 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
             let h = jewel::hash(9100, i);
             let x = c.x + (h - 0.5) * 1.5 * r;
             let y = c.y + r - ((t * (0.05 + 0.05 * jewel::hash(9200, i)) + h).fract()) * (c.y + r - level);
-            if y > wave(x, 0.0) + 3.0 * m && (vec2(x, y) - c).length() < r - 3.0 * m {
-                let a = ((y - level) / (14.0 * m)).clamp(0.0, 1.0);
+            let len = (vec2(x, y) - c).length();
+            if y > wave(x, 0.0) + 3.0 * m && len < r - 3.0 * m {
+                let a = ((y - level) / (14.0 * m)).clamp(0.0, 1.0) * ((r - 3.0 * m - len) / (6.0 * m)).clamp(0.0, 1.0); // fade in over the last 6 m inside the glass edge
                 jewel::sparkle(vec2(x, y), (2.0 + 2.0 * jewel::hash(9300, i)) * m, 0.0, fade(WHITE, 0.85 * a));
             }
         }
