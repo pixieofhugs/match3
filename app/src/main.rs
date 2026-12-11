@@ -1844,6 +1844,8 @@ enum Setting {
     Apps,
     /// Opens Android's usage access page.
     Usage,
+    /// The tutorial switch (#297).
+    Tutorial,
     /// Not built yet.
     Soon,
 }
@@ -1856,7 +1858,7 @@ fn switch(r: Rect, on: bool, m: f32) {
 }
 /// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with the mirror.
 /// `apps_on`: block-listed apps switched on.
-fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -1871,7 +1873,7 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: boo
     twinkle(jw, k.p(352.0, 36.0), 18.0 * m, now, 0.4);
     // a row's far end: a value, then a little star where a chevron would be
     let tail = |ry: f32, value: &str, col: Color, go: bool| {
-        let (x, y) = (k.p(if go { 344.0 } else { 360.0 }, 0.0).x, k.p(0.0, ry + 28.0).y);
+        let (x, y) = (k.p(344.0, 0.0).x, k.p(0.0, ry + 28.0).y);
         text_a(BODY, value, x, y, 14.0 * m, col, 1.0);
         if go {
             jewel::sparkle(k.p(356.0, ry + 23.0), 9.0 * m, 0.0, SV);
@@ -1886,7 +1888,7 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: boo
         }
     }
 
-    let rows = |top: f32, gem: usize, items: &[(&str, Setting)], ev: &mut Option<Event>| {
+    let rows = |top: f32, gem: usize, items: &[(&str, Setting)], ev: &mut Option<Event>, tutorial: &mut bool| {
         sv_calm(k.r(16.0, top, 358.0, items.len() as f32 * 46.0), 18.0 * m, m);
         for (i, &(label, kind)) in items.iter().enumerate() {
             let ry = top + i as f32 * 46.0;
@@ -1900,6 +1902,7 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: boo
                 Apps => tail(ry, &format!("{apps_on} apps"), LBL, true),
                 Usage if access => tail(ry, "allowed", hex(0x9fe6c0), false),
                 Usage => tail(ry, "open", LBL, true),
+                Tutorial => tail(ry, if *tutorial { "on" } else { "off" }, LBL, false),
                 Soon => {
                     moon(k.p(352.0, ry + 23.0), 6.0 * m);
                     text_a(BODY, "soon", k.p(340.0, 0.0).x, k.p(0.0, ry + 28.0).y, 12.0 * m, fade(LBL, 0.55), 1.0);
@@ -1912,13 +1915,14 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: boo
                     Stats => *ev = Some(Event::OpenStats),
                     Apps => *ev = Some(Event::OpenApps),
                     Usage => platform::open_usage_settings(),
+                    Tutorial => *tutorial = !*tutorial,
                     Soon => {}
                 }
             }
         }
     };
     screens::section_head(jw, &k, 229.0, 4, "Focus", now);
-    rows(254.0, 4, &[("Default session", Soon), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev);
+    rows(254.0, 4, &[("Default session", Soon), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev, tutorial);
 
     screens::section_head(jw, &k, 406.0, 5, name, now);
     sv_calm(k.r(16.0, 431.0, 358.0, 112.0), 18.0 * m, m);
@@ -1934,8 +1938,8 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: boo
     }
 
     screens::section_head(jw, &k, 557.0, 2, "About", now);
-    rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon)], &mut ev);
-    let fy = k.p(0.0, 750.0).y;
+    rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial)], &mut ev, tutorial);
+    let fy = k.p(0.0, 790.0).y; // the About card grew a row, so the footer drops to clear it
     moon(vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 7.0 * m);
     text_in(SCRIPT, &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), k.p(195.0, 0.0).x, fy, 14.0 * m, LBL);
     ev
@@ -2818,8 +2822,12 @@ async fn main() {
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
-                let on = save.apps.iter().filter(|a| a.on).count();
-                evs.extend(draw_settings(&mut save.sounds, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw, &bee));
+                let (on, mut teach) = (save.apps.iter().filter(|a| a.on).count(), save.tutorial);
+                evs.extend(draw_settings(&mut save.sounds, &mut teach, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw, &bee));
+                if teach != save.tutorial {
+                    tutorial::set(&mut save, teach);
+                    store.write(&save);
+                }
             }
             Screen::FocusSetup => {
                 let granted = access.check(get_time(), platform::has_usage_access);
