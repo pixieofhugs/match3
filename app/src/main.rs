@@ -320,7 +320,7 @@ fn text_s(s: &str, x: f32, y: f32, size: f32, col: Color) {
     text_c(s, x, y, size, col);
 }
 /// The mockup sizes LevelStart, Pause, Win and OutOfMoves draw text at, by face.
-const POPUP_SIZES: [(usize, &[f32]); 3] = [(BODY, &[13.0, 15.0, 17.0]), (DECO, &[11.0, 13.0, 18.0, 21.0, 22.0]), (SCRIPT, &[16.0, 18.0])];
+const POPUP_SIZES: [(usize, &[f32]); 3] = [(BODY, &[13.0, 15.0, 17.0]), (DECO, &[11.0, 13.0, 17.0, 18.0, 21.0, 22.0]), (SCRIPT, &[16.0, 18.0])];
 /// Caches the pop-ups' glyphs before they open, so a pop-up's first frame uploads no atlas (#314).
 /// Sizes scale with the window, so call it every frame: it does the work again only when that scale changes.
 fn warm_fonts() {
