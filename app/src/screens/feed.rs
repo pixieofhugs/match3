@@ -19,10 +19,10 @@ pub enum Said {
 }
 
 /// The energy explainer popover shared by Main and Feed; `button` adds the "Feed" action (Main only).
-pub fn energy_popover(garden: &coven_meta::garden::Garden, at: Vec2, button: bool) {
+pub fn energy_popover(garden: &coven_meta::garden::Garden, me: &Bumbleina, at: Vec2, button: bool) {
     let full = FULL;
     let fed = if garden.food.is_empty() { "harvest a bloom first".to_string() } else { format!("{} food held", garden.food.len()) };
-    let lines = ["her energy".to_string(), "feed her harvested food to fill a pearl; a full row brings a gift".to_string(), format!("{}/{full} pearls \u{b7} {fed}", garden.energy)];
+    let lines = [me.fill("{their} energy"), me.fill("feed {them} harvested food to fill a pearl; a full row brings a gift"), format!("{}/{full} pearls \u{b7} {fed}", garden.energy)];
     popover(at, &lines, (button && !garden.food.is_empty()).then_some(("Feed", Event::OpenFeed)));
 }
 
@@ -84,7 +84,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     }
 
     if tapped(k.r(14.0, 417.0, 370.0, 48.0)) {
-        energy_popover(&save.garden, vec2(x(195.0), y(448.0)), false);
+        energy_popover(&save.garden, me, vec2(x(195.0), y(448.0)), false);
     }
 
     let rows = pantry.len().div_ceil(3).max(1);
