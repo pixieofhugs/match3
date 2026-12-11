@@ -109,6 +109,7 @@ pub fn draw(place: &str, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
 
 /// The picker: a row of round lockets, one per animal (its face, its ring of focus minutes, a dot when its basket is
 /// full), then sleeping slots ("lv 27"), then the open barn door that arrivals walk in through. Scrolls past 5.
+#[allow(clippy::needless_range_loop)]
 fn picker(jw: &Jewels, k: &Mock, pick: usize, busy: bool, now: f32) {
     let m = k.m;
     let y = 648.0;
@@ -750,14 +751,14 @@ fn kitchen(jw: &Jewels) -> Option<Event> {
     let back = header(jw, &k, "the kitchen", crate::icons::Icon::Moves, 4);
     let big = k.r(52.0, 100.0, 286.0, 430.0);
     arch(jw, &k, big, hex(0x3b2250), hex(0x24133a), GEMS[1], now);
-    slot_box(k.r(226.0, 150.0, 92.0, 118.0), "her mirror|(she cooks|from here)", m);
+    slot_box(k.r(226.0, 150.0, 92.0, 118.0), "Bumbleina's mirror|(cooks with you|from here)", m);
     slot_box(k.r(78.0, 170.0, 132.0, 96.0), "window +|hanging herbs", m);
     slot_box(k.r(70.0, 380.0, 250.0, 130.0), "stove top|260 x 130", m);
     let pot = k.r(130.0, 290.0, 130.0, 110.0);
     let bub = (now * 3.0).sin() * 2.0 * m;
     slot_box(Rect::new(pot.x, pot.y + bub, pot.w, pot.h), "cook pot|bubbling", m);
     for i in 0..4 {
-        let u = ((now * 0.6 + i as f32 * 0.25) % 1.0) as f32;
+        let u = (now * 0.6 + i as f32 * 0.25) % 1.0;
         let p = vec2(pot.center().x + (i as f32 - 1.5) * 18.0 * m + (u * 6.0).sin() * 5.0 * m, pot.y - u * 60.0 * m);
         draw_circle(p.x, p.y, (6.0 + 6.0 * u) * m, fade(WHITE, 0.25 * (1.0 - u)));
     }
@@ -833,7 +834,7 @@ fn caves(jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     if let Some(i) = row(jw, &k, &slots, pick, GEMS[5], now) {
         CPICK.set(i);
     }
-    let label = if pick == 0 { "use its magic" } else if pick == 3 { "pick it" } else { "feed it violet" };
+    let label = if pick == 0 { "use its magic" } else if pick == 3 { "pick it" } else { "help it grow" };
     ribbon_btn(jw, k.r(20.0, 736.0, 200.0, 52.0), label, 16.0, m, now, true);
     // the two places a grown crystal goes: the moon forge (starshine) and the charm bench
     for (x, lbl) in [(262.0, "moon forge"), (338.0, "charm bench")] {
