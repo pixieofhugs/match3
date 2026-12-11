@@ -231,7 +231,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
 
     // Pause and End early hang as charms from a beaded silver garland
     let (g0, g1, sag) = (k.p(28.0, 652.0), k.p(362.0, 652.0), 18.0 * m);
-    let gp = garland(g0, g1, sag, 16, m);
+    let gp = garland(g0, g1, sag, 16, 4, m);
     let paused = s.is_paused();
     let pause = charm(jw, gp(0.33), 30.0 * m, if paused { "resume" } else { "pause" }, Charm::Pause(paused), m, t, 0.0);
     if tapped(pause) {
