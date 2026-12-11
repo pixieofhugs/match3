@@ -1787,6 +1787,7 @@ fn draw_win(pl: &Play, level: usize, kingdom: (u32, usize), paid: (Option<coven_
 }
 
 /// What a Settings row shows on its right.
+#[allow(dead_code)] // the Settings prototype draws sound as charms and Bumbleina's card by hand
 #[derive(Clone, Copy)]
 enum Setting {
     /// A switch for `sounds[i]`: music, sound, buzz.
@@ -1810,7 +1811,7 @@ fn switch(r: Rect, on: bool, m: f32) {
     draw_circle(kx, r.center().y, 10.5 * m, if on { hex(0xf4f1ff) } else { hex(0x9c90cc) });
 }
 /// "Settings" from the UI spec, plus a "Play stats" row that opens Stats. `apps_on`: block-listed apps switched on.
-fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: bool, jw: &Jewels) -> Option<Event> {
+fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -1822,54 +1823,114 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: boo
         ev = Some(Event::Back);
     }
     text_a(DECO, "Settings", k.p(80.0, 0.0).x, k.p(0.0, 47.0).y, 24.0 * m, hex(0xf4f1ff), 0.0);
-    let groups: [(_, _, &[(&str, Setting)]); 4] = [
-        ("Sound", 0, &[("Music", Toggle(0)), ("Sound effects", Toggle(1)), ("Vibration", Toggle(2))]),
-        ("Focus", 4, &[("Default session", Soon), ("Distraction apps", Apps), ("Usage access", Usage)]),
-        (name, 5, &[("Name, pronouns, title", Create), ("Hair and outfit", Create)]),
-        ("About", 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon)]),
-    ];
-    let mut y = 78.0;
-    for (gi, (title, gem, rows)) in groups.into_iter().enumerate() {
-        jw.draw(gem, k.p(28.0, y + 8.0), 5.0 * m, now, 4500 + gi as u32, Pose::default());
-        text_a(DECO, title, k.p(38.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SV, 0.0);
-        y += 25.0;
-        let group = k.r(16.0, y, 358.0, rows.len() as f32 * 46.0);
-        if gi == 0 {
-            sv(group, 18.0 * m, m);
-            twinkle(jw, k.p(374.0, y), 20.0 * m, now, 0.0);
-        } else {
-            sv_calm(group, 18.0 * m, m);
+    twinkle(jw, k.p(352.0, 36.0), 18.0 * m, now, 0.4);
+    // a section's heading: its gem, its name, and a dotted line running out to the edge
+    let head = |y: f32, gem: u8, title: &str, i: u32| {
+        jw.glow(k.p(28.0, y + 8.0), 16.0 * m, fade(GEMS[gem as usize], 0.6));
+        jw.draw(gem, k.p(28.0, y + 8.0), 6.0 * m, now, 4500 + i, Pose::default());
+        text_a(DECO, title, k.p(42.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SV, 0.0);
+        let x = k.p(48.0, 0.0).x + text_w(DECO, title, 13.0 * m);
+        dotted(&[vec2(x, k.p(0.0, y + 9.0).y), k.p(370.0, y + 9.0)], 5.0 * m, 0.7 * m, fade(SV, 0.35));
+    };
+    // a row's far end: a value, then a little star where a chevron would be
+    let tail = |ry: f32, value: &str, col: Color, go: bool| {
+        let (x, y) = (k.p(if go { 344.0 } else { 360.0 }, 0.0).x, k.p(0.0, ry + 28.0).y);
+        text_a(BODY, value, x, y, 14.0 * m, col, 1.0);
+        if go {
+            jewel::sparkle(k.p(356.0, ry + 23.0), 9.0 * m, 0.0, SV);
         }
-        for (i, &(label, kind)) in rows.iter().enumerate() {
-            let ry = y + i as f32 * 46.0;
+    };
+
+    // Sound: three charms you light, not three switches
+    head(78.0, 0, "Sound", 0);
+    let card = k.r(16.0, 103.0, 358.0, 112.0);
+    sv(card, 18.0 * m, m);
+    for (i, (g, label)) in [(Glyph::Music, "music"), (Glyph::Sound, "sounds"), (Glyph::Buzz, "buzz")].into_iter().enumerate() {
+        let c = k.p(80.0 + i as f32 * 115.0, 146.0);
+        let on = sounds[i];
+        if on {
+            jw.glow(c, (52.0 + 4.0 * (now * 2.0 + i as f32).sin()) * m, fade(LIGHT_OF[[0, 4, 5][i]], 0.7));
+        }
+        draw_circle(c.x, c.y, 25.0 * m, if on { mix(FRAME, GEMS[[0, 4, 5][i]], 0.45) } else { hex(0x1a1240) });
+        draw_circle_lines(c.x, c.y, 25.0 * m, 2.0 * m, fade(SV, if on { 1.0 } else { 0.45 }));
+        draw_circle_lines(c.x, c.y, 20.5 * m, 0.8 * m, fade(SV, if on { 0.6 } else { 0.25 }));
+        glyph(g, c, 24.0 * m, if on { WHITE } else { fade(SV, 0.4) });
+        if on {
+            jewel::sparkle(c + vec2(18.0, -18.0) * m, 8.0 * m * (0.8 + 0.2 * (now * 3.0 + i as f32).sin()), 0.0, WHITE);
+        }
+        text_in(BODY, label, c.x, c.y + 44.0 * m, 13.0 * m, if on { SV } else { fade(LBL, 0.6) });
+        if tapped(round_hit(c, 34.0 * m)) {
+            sounds[i] = !sounds[i];
+        }
+    }
+
+    // a card of rows, each with a small gem socket at its start
+    let rows = |top: f32, gem: u8, items: &[(&str, Setting)], ev: &mut Option<Event>| {
+        let card = k.r(16.0, top, 358.0, items.len() as f32 * 46.0);
+        sv_calm(card, 18.0 * m, m);
+        for (i, &(label, kind)) in items.iter().enumerate() {
+            let ry = top + i as f32 * 46.0;
             if i > 0 {
-                dotted(&[k.p(20.0, ry), k.p(370.0, ry)], 4.0 * m, 0.6 * m, fade(SV, 0.3));
+                dotted(&[k.p(54.0, ry), k.p(360.0, ry)], 4.0 * m, 0.6 * m, fade(SV, 0.25));
             }
-            text_a(BOLD, label, k.p(30.0, 0.0).x, k.p(0.0, ry + 29.0).y, 16.0 * m, SV, 0.0);
+            let soon = matches!(kind, Soon);
+            // the section's own gem, small, set at the row's start; asleep on rows that aren't made yet
+            let dot = k.p(36.0, ry + 23.0);
+            if !soon {
+                jw.glow(dot, 14.0 * m, fade(GEMS[gem as usize], 0.45));
+            }
+            jw.draw(gem, dot, 5.0 * m, now, 4600 + (top as u32) + i as u32, Pose { alpha: if soon { 0.3 } else { 1.0 }, ..Default::default() });
+            text_a(BOLD, label, k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y, 16.0 * m, fade(SV, if soon { 0.55 } else { 1.0 }), 0.0);
             match kind {
-                Toggle(t) => switch(k.r(310.0, ry + 9.0, 50.0, 28.0), sounds[t], m),
-                Stats | Create => text_a(BODY, ">", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 15.0 * m, LBL, 1.0),
-                Apps => text_a(BODY, &format!("{apps_on} apps >"), k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, LBL, 1.0),
-                Usage if access => text_a(BODY, "allowed", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, hex(0x9fe6c0), 1.0),
-                Usage => text_a(BODY, "open >", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, LBL, 1.0),
-                Soon => text_a(BODY, "soon", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, fade(LBL, 0.6), 1.0),
+                Stats | Create => tail(ry, "", LBL, true),
+                Apps => tail(ry, &format!("{apps_on} apps"), LBL, true),
+                Usage if access => tail(ry, "allowed", hex(0x9fe6c0), false),
+                Usage => tail(ry, "open", LBL, true),
+                Soon => {
+                    moon(k.p(352.0, ry + 23.0), 6.0 * m);
+                    text_a(BODY, "soon", k.p(340.0, 0.0).x, k.p(0.0, ry + 28.0).y, 12.0 * m, fade(LBL, 0.55), 1.0);
+                }
+                Toggle(_) => {}
             }
-            if matches!(kind, Soon) {
+            if soon {
                 screens::blocked(k.r(16.0, ry, 358.0, 46.0), "that one's still being made ✨");
             } else if tapped(k.r(16.0, ry, 358.0, 46.0)) {
-                match kind {
-                    Toggle(t) => sounds[t] = !sounds[t],
-                    Stats => ev = Some(Event::OpenStats),
-                    Create => ev = Some(Event::OpenCreate),
-                    Apps => ev = Some(Event::OpenApps),
-                    Usage => platform::open_usage_settings(),
-                    Soon => {}
-                }
+                *ev = match kind {
+                    Stats => Some(Event::OpenStats),
+                    Create => Some(Event::OpenCreate),
+                    Apps => Some(Event::OpenApps),
+                    Usage => {
+                        platform::open_usage_settings();
+                        None
+                    }
+                    _ => None,
+                };
             }
         }
-        y += rows.len() as f32 * 46.0 + 14.0; // the spec's 8px gap plus the heading's 6px margin
+    };
+    head(229.0, 4, "Focus", 1);
+    rows(254.0, 4, &[("Default session", Soon), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev);
+
+    // Bumbleina: her own card, with her in a little mirror beside her name
+    head(406.0, 5, name, 2);
+    let card = k.r(16.0, 431.0, 358.0, 112.0);
+    sv_calm(card, 18.0 * m, m);
+    screens::focus_run::mirror(jw, bee, &k, now, k.r(32.0, 454.0, 54.0, 84.0));
+    text_a(SCRIPT, name, k.p(104.0, 0.0).x, k.p(0.0, 470.0).y, 20.0 * m, BLUSH, 0.0);
+    for (i, label) in ["name, pronouns, title", "hair and outfit"].into_iter().enumerate() {
+        let ry = 480.0 + i as f32 * 30.0;
+        text_a(BODY, label, k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y, 14.0 * m, SV, 0.0);
+        jewel::sparkle(k.p(356.0, ry + 15.0), 9.0 * m, 0.0, SV);
+        if tapped(k.r(96.0, ry, 278.0, 30.0)) {
+            ev = Some(Event::OpenCreate);
+        }
     }
-    text_in(SCRIPT, &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), k.p(195.0, 0.0).x, k.p(0.0, y + 20.0).y, 14.0 * m, LBL);
+
+    head(557.0, 2, "About", 3);
+    rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon)], &mut ev);
+    let fy = k.p(0.0, 750.0).y;
+    moon(vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 7.0 * m);
+    text_in(SCRIPT, &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), k.p(195.0, 0.0).x, fy, 14.0 * m, LBL);
     ev
 }
 
@@ -2676,7 +2737,7 @@ async fn main() {
             }
             Screen::Settings => {
                 let on = save.apps.iter().filter(|a| a.on).count();
-                evs.extend(draw_settings(&mut save.sounds, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw))
+                evs.extend(draw_settings(&mut save.sounds, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw, &bee))
             }
             Screen::FocusSetup => {
                 let granted = access.check(get_time(), platform::has_usage_access);
