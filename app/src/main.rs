@@ -1607,12 +1607,18 @@ fn cup_x(i: usize) -> f32 {
     50.0 + i as f32 * 96.67
 }
 
+/// Step 2 of the wish card; the colour and resource words come in from the name table (#383).
+fn plant_line(colour: &str, mana: &str) -> String {
+    format!("2. plant it with {} {colour} {mana}", coven_meta::garden::POUR)
+}
+
 /// The wish card (#236): its title, the loop's five steps, and the button to the next one.
 fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::WishStep, me: &coven_meta::copy::Bumbleina) -> (Vec<String>, Option<(&'static str, Event)>) {
     use coven_meta::want::WishStep::*;
     let Some(w) = want else { return (vec!["no wish yet".into(), me.fill("{they} will make a wish when you next open the garden ✨")], None) };
     let mut lines = vec![format!("{}, step by step", w.name())];
-    lines.extend(["1. win a level for a seed", "2. plant it with 3 mint mana", "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to {them} for the bonus"].map(|l| me.fill(l)));
+    let plant = plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA);
+    lines.extend(["1. win a level for a seed", &plant, "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to {them} for the bonus"].map(|l| me.fill(l)));
     let go = match step {
         NoWish => None,
         Seed | Plant { green: false } => Some(("Play", Event::OpenLevel)),
@@ -1628,6 +1634,12 @@ fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::
 mod wish_card_tests {
     use super::*;
     use coven_meta::{garden::Species, want::WishStep::*};
+
+    #[test]
+    fn the_plant_line_follows_the_name_table() {
+        assert_eq!(plant_line("moss", "energy"), "2. plant it with 3 moss energy");
+        assert_eq!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA), format!("2. plant it with 3 {} {}", screens::GEM_NAMES[3], screens::MANA));
+    }
 
     #[test]
     fn every_wish_step_has_its_button_and_line() {
@@ -1658,8 +1670,8 @@ fn unlock_text(u: coven_meta::xp::Unlock) -> String {
     use coven_meta::xp::Unlock;
     match u {
         Unlock::Pot => "a new pot".to_string(),
-        Unlock::Colour(c) if c == coven_meta::garden::PURPLE => "purple mana, which grows crystals".to_string(),
-        Unlock::Colour(_) => "a new mana colour".to_string(),
+        Unlock::Colour(c) if c == coven_meta::garden::PURPLE => format!("{} {}, which grows crystals", screens::colour_name(c), screens::MANA),
+        Unlock::Colour(_) => format!("a new {} colour", screens::MANA),
         Unlock::Seeds(name, _) => format!("{name} seeds"),
     }
 }
@@ -2414,7 +2426,7 @@ fn gallery(jw: &Jewels, u: f32) {
         let c = vec2(col(k as f32, 4.0, gap), y);
         tile(c, 1.0);
         jw.jar(c, h, ci, fill, t, k as u32);
-        label(c, y + h + 22.0 * u, &format!("mana jar {fill}/6"));
+        label(c, y + h + 22.0 * u, &format!("{} jar {fill}/6", screens::MANA));
     }
     y += cs + 50.0 * u;
     let c = vec2(col(0.0, 4.0, gap), y + h * 0.75);
