@@ -9,6 +9,9 @@ The first commit that added it is the untouched crate, so `git diff` against tha
 It uploads the whole atlas only when the atlas grows.
 Upstream re-uploaded the whole atlas (1-16 MB) for each string that had a new glyph, so a pop-up's first frame could push 70 MB to the GPU.
 
+`src/text/atlas.rs`: a glyph that fits the row only without its 2 px gap now starts a new row.
+Upstream grew the whole atlas instead (a 4-64 MB upload), and since regrowing re-packs glyphs in hash order, how big the atlas got changed from run to run.
+
 `src/lib.rs`: `#![allow(warnings)]`, so upstream's own warnings stay quiet as they did from crates.io (not for upstream).
 
 Upstream status of the atlas change: not yet offered; Molly's call.

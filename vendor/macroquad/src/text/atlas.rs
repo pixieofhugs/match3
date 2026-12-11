@@ -132,7 +132,8 @@ impl Atlas {
     pub fn cache_sprite(&mut self, key: SpriteKey, sprite: Image) {
         let (width, height) = (sprite.width as usize, sprite.height as usize);
 
-        let x = if self.cursor_x + (width as u16) < self.image.width {
+        // the glyph lands at cursor_x + GAP, so count the gap: upstream grew the whole atlas when a glyph overhung by 1-2 px
+        let x = if self.cursor_x + Self::GAP + (width as u16) <= self.image.width {
             if height as u16 > self.max_line_height {
                 self.max_line_height = height as u16;
             }
