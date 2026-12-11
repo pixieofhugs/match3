@@ -115,7 +115,7 @@ struct Play {
     start: Option<String>,
     /// ElementIntro's card, up until the first legal swap (#297, #427).
     intro: Option<&'static tutorial::Intro>,
-    /// ElementIntro's pointed swap: the board takes only it, until it's made or an item is used.
+    /// ElementIntro's pointed swap, drawn as the hint until any legal swap or an item use.
     guide: Option<(usize, usize)>,
     /// Seconds with no swap, tap or item in play, and the swap the idle hint pulses once that passes `HINT_AFTER`.
     idle: f32,
@@ -605,15 +605,18 @@ fn draw_fx(pl: &Play, b: &Board, jw: &Jewels) {
     }
 }
 
-/// `teach`: the tutorial is on, so arming an item says what it does.
 /// ElementIntro (#427): a legal swap is the card's okay. Marks it seen and clears the card and its pointer.
 fn swipe_dismisses_intro(pl: &mut Play, save: &mut coven_meta::Save) -> bool {
+    if !pl.swapped {
+        return false;
+    }
     let Some(it) = pl.intro.take() else { return false };
     tutorial::seen(save, it.id);
     pl.guide = None;
     true
 }
 
+/// `teach`: the tutorial is on, so arming an item says what it does.
 fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teach: bool) {
     dead_hook(pl);
     let dt = get_frame_time();
@@ -808,6 +811,11 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
         return;
     }
     pl.press = None;
+    swipe(pl, b, h, i, d);
+}
+
+/// A drag of `d` from cell `i` that cleared the tap slop: an item's swap or a plain swap (a legal one sets `swapped`).
+fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
     let (x, y, w) = (i % b.w, i / b.w, b.w);
     let j = match (d.x.abs() > d.y.abs(), d.x > 0.0, d.y > 0.0) {
         (true, true, _) if x + 1 < w => i + 1,
@@ -1389,7 +1397,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 
     if paused {
         // under the places' names, so the pictures cannot cover it; the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
-        let note = k.r(46.0, 622.0, 252.0, 19.0);
+        let note = k.r(46.0, 600.0, 252.0, 19.0);
         rrect_fill(note, 9.5 * m, |_| hex(0x1e1448)); // the secondary pill: dark fill, silver stroke
         outline(&rrect_points(note, 9.5 * m), 1.5 * m, SV);
         let (a, b, gap, size) = ("saving is paused", "your progress won't keep", 22.0 * m, 11.0 * m);
@@ -1513,6 +1521,7 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
         draw_ellipse(p.x, p.y, 5.5 * m, 2.6 * m, 0.0, if x < 100.0 { fade(hex(0xe9e2ff), 0.55) } else { fade(SV, 0.16) }); // lit as far as the garden
     }
     screens::PLACE_TEX.with(|tex| {
+        let Some(tex) = tex.get() else { return };
         for (i, (name, wakes)) in PLACES.into_iter().enumerate() {
             let open = wakes.is_none_or(|lv| player >= lv);
             let t = &tex[i];
@@ -2544,11 +2553,13 @@ async fn main() {
     }
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
     let lines = coven_meta::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap_or_else(|e| panic!("assets/bumbleina.txt {e}"));
-    let frame = std::thread::spawn(|| plants::decode_all(&[screens::FRAME_PNG]).remove(0)); // the mirror frame decodes beside the plants
+    let art = std::thread::spawn(|| plants::decode_all(&[&[screens::FRAME_PNG][..], &screens::PLACE_PNG].concat())); // the mirror frame and the places decode beside the plants
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
     let mushrooms = plants::Plants::mushrooms();
-    screens::set_frame(&frame.join().expect("frame decode"));
+    let art = art.join().expect("art decode");
+    screens::set_frame(&art[0]);
+    screens::set_places(&art[1..]);
     // the pot sheet's (seed card, mana colour), and what the last level paid into the garden
     let mut pot_pick = (0, coven_meta::garden::GREEN);
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
@@ -2953,7 +2964,7 @@ async fn main() {
                 }
                 if live {
                     step_play(&mut pl, &b, h, u, &save.satchel, save.tutorial);
-                    if pl.swapped && swipe_dismisses_intro(&mut pl, &mut save) {
+                    if swipe_dismisses_intro(&mut pl, &mut save) {
                         store.write(&save); // the swap is the card's okay (#427)
                     }
                     if let Some(k) = pl.used.take() {
@@ -3448,9 +3459,12 @@ mod tests {
         let mut save = coven_meta::Save::new();
         pl.intro = coven_meta::tutorial::intro(1);
         pl.guide = pl.game.bot_move();
+        let b = Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w };
         let (i, j) = pl.game.legal_moves()[0]; // not necessarily the pointed pair: any legal swap counts
-        assert!(pl.game.swap(i, j).is_some());
-        pl.swapped = true;
+        assert!(!swipe_dismisses_intro(&mut pl, &mut save) && pl.intro.is_some()); // no swap yet: the card stays
+        let h = pl.game.h;
+        swipe(&mut pl, &b, h, i, b.center(j) - b.center(i)); // a fake drag from i onto j
+        assert!(pl.swapped);
         assert!(swipe_dismisses_intro(&mut pl, &mut save));
         assert!(pl.intro.is_none() && pl.guide.is_none());
         assert!(!coven_meta::tutorial::due(&save, "basics:match"));

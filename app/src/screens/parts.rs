@@ -184,6 +184,19 @@ pub fn set_frame(img: &Image) {
     FRAME_TEX.with(|c| drop(c.set(Texture2D::from_image(img))));
 }
 
+/// Main's four places (app/art/places): garden, kitchen, caves, barn. Decoded with the frame at launch.
+pub const PLACE_PNG: [&[u8]; 4] = [
+    include_bytes!("../../art/places/garden.png"),
+    include_bytes!("../../art/places/kitchen.png"),
+    include_bytes!("../../art/places/caves.png"),
+    include_bytes!("../../art/places/barn.png"),
+];
+
+/// Uploads the decoded places, in `PLACE_PNG` order.
+pub fn set_places(imgs: &[Image]) {
+    PLACE_TEX.with(|c| drop(c.set(imgs.iter().map(Texture2D::from_image).collect::<Vec<_>>().try_into().expect("four places"))));
+}
+
 thread_local! {
     /// The one stained-crystal mirror frame, uploaded once at launch (`set_frame`) for every screen.
     static FRAME_TEX: std::cell::OnceCell<Texture2D> = const { std::cell::OnceCell::new() };
@@ -198,14 +211,8 @@ thread_local! {
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
 }
 thread_local! {
-    /// Main's four places (app/art/places): garden, kitchen, caves, barn.
-    pub static PLACE_TEX: [Texture2D; 4] = [
-        include_bytes!("../../art/places/garden.png").as_slice(),
-        include_bytes!("../../art/places/kitchen.png").as_slice(),
-        include_bytes!("../../art/places/caves.png").as_slice(),
-        include_bytes!("../../art/places/barn.png").as_slice(),
-    ]
-    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
+    /// The four places, uploaded once at launch (`set_places`).
+    pub static PLACE_TEX: std::cell::OnceCell<[Texture2D; 4]> = const { std::cell::OnceCell::new() };
 }
 /// Where the glass sits inside the frame picture, as fractions of it (measured from the cut).
 const HOLE: (f32, f32, f32, f32) = (0.1119, 0.0932, 0.7761, 0.8682);
@@ -613,6 +620,14 @@ pub fn shelf_pages(n: usize, w: f32, pitch: f32) -> usize {
 pub fn shelf_off(p: usize, n: usize, w: f32, pitch: f32) -> f32 {
     ((p * shelf_per(w, pitch)) as f32 * pitch).min(shelf_max(n, w, pitch))
 }
+/// When everything fits: how far right of the view's left edge the row rests so it sits centred (else 0).
+fn shelf_slack(n: usize, w: f32, pitch: f32) -> f32 {
+    if shelf_max(n, w, pitch) == 0.0 { (w - n as f32 * pitch) / 2.0 } else { 0.0 }
+}
+/// A drag's release: the page it settles on and whether it was a tap. A move past 12 px turns one page, clamped.
+fn shelf_release(moved: f32, cur: usize, pages: usize) -> (usize, bool) {
+    if moved < -12.0 { ((cur + 1).min(pages - 1), false) } else if moved > 12.0 { (cur.saturating_sub(1), false) } else { (cur, true) }
+}
 /// The page whose resting scroll is nearest `off`.
 pub fn shelf_page(off: f32, n: usize, w: f32, pitch: f32) -> usize {
     let d = |p: usize| (shelf_off(p, n, w, pitch) - off).abs();
@@ -629,10 +644,11 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
     if s.key != key || now - s.seen > 0.3 {
         s.page = (follow / shelf_per(w, pitch)).min(pages - 1);
         (s.key, s.off, s.drag) = (key, shelf_off(s.page, n, w, pitch), None);
+        s.off -= shelf_slack(n, w, pitch);
     }
     s.seen = now;
     let (x, mut tap) = (pointer().x, None);
-    if pages > 1 && tap_now() && area.contains(pointer()) {
+    if pages > 1 && crate::pressed() && area.contains(pointer()) {
         s.drag = Some((x, s.off));
     }
     let down = is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty());
@@ -640,19 +656,18 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
         if down {
             s.off = (off0 + x0 - x).clamp(0.0, shelf_max(n, w, pitch));
         } else {
-            let moved = x - x0;
-            let cur = shelf_page(off0, n, w, pitch);
-            s.page = if moved < -12.0 { (cur + 1).min(pages - 1) } else if moved > 12.0 { cur.saturating_sub(1) } else { cur };
-            if moved.abs() <= 12.0 {
+            let (page, is_tap) = shelf_release(x - x0, shelf_page(off0, n, w, pitch), pages);
+            s.page = page;
+            if is_tap {
                 tap = Some(vec2(x0, pointer().y));
             }
             s.drag = None;
         }
-    } else if tap_now() {
+    } else if crate::pressed() {
         tap = Some(pointer()); // all fits, so a press is a tap
     }
     if s.drag.is_none() {
-        let to = shelf_off(s.page, n, w, pitch);
+        let to = shelf_off(s.page, n, w, pitch) - shelf_slack(n, w, pitch);
         s.off += (to - s.off) * (get_frame_time() * 14.0).min(1.0);
     }
     SHELF.set(s);
@@ -669,7 +684,11 @@ impl Shelf {
         (self.x(i) - self.area.center().x).abs() < self.area.w / 2.0 + 0.6 * self.pitch
     }
     /// Cuts drawing to the view's width (full height) until `unclip`, so the peeking item is sliced at the edge.
+    /// A one-page row has nothing peeking, so it is not cut and the picked bowl's glow keeps its room.
     pub fn clip(&self) {
+        if shelf_pages(self.n, self.area.w, self.pitch) < 2 {
+            return;
+        }
         let (d, h) = (screen_dpi_scale(), screen_height());
         unsafe { get_internal_gl() }.quad_gl.scissor(Some(((self.area.x * d) as i32, 0, (self.area.w * d) as i32, (h * d) as i32)));
     }
@@ -719,5 +738,20 @@ mod shelf_tests {
         assert!(n as f32 * pitch - last <= w + 1e-3); // item 9's far edge is in view
         assert_eq!(shelf_page(last, n, w, pitch), 2);
         assert_eq!(shelf_pages(3, w, pitch), 1); // all fit: nothing to swipe
+    }
+
+    #[test]
+    fn a_release_taps_or_turns_one_page() {
+        assert_eq!(shelf_release(5.0, 1, 3), (1, true)); // a short move taps
+        assert_eq!(shelf_release(-40.0, 1, 3), (2, false)); // a long left goes on one page
+        assert_eq!(shelf_release(-40.0, 2, 3), (2, false)); // clamped at the last page
+        assert_eq!(shelf_release(40.0, 1, 3), (0, false));
+        assert_eq!(shelf_release(40.0, 0, 3), (0, false));
+    }
+
+    #[test]
+    fn a_row_that_fits_is_centred() {
+        assert_eq!(shelf_slack(2, 358.0, 104.0), 75.0);
+        assert_eq!(shelf_slack(9, 358.0, 104.0), 0.0); // paging rows rest on their pages
     }
 }

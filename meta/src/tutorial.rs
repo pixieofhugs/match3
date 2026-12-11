@@ -29,7 +29,7 @@ pub fn item(k: usize) -> String {
 }
 
 /// An ElementIntro card: the level that brings the element in, its step id, name, the rule (what clears it),
-/// the goal line under it and Bumbleina's line.
+/// the goal line under it and Bumbleina's line. The jar's `name` is empty; read `title()`.
 pub struct Intro {
     pub level: u32,
     pub id: &'static str,
@@ -80,6 +80,11 @@ pub fn intro(level: u32) -> Option<&'static Intro> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_jars_title_is_built_not_named() {
+        assert_eq!(INTROS.iter().find(|i| i.id == "element:jar").unwrap().title(), "Mana jar");
+    }
 
     #[test]
     fn due_follows_the_switch_and_what_was_seen() {

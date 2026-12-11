@@ -31,6 +31,8 @@ pub const BASKET_CAP: usize = 4;
 pub struct Brews {
     pub running: Vec<Brew>,
     pub basket: Vec<Output>,
+    /// Not saved: a Kitchen or Barn that changes `BASKET_CAP` reaches old saves too.
+    #[serde(skip)]
     pub basket_cap: usize,
 }
 

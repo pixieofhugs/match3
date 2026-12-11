@@ -165,10 +165,13 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     shelf.clip();
     for i in 0..pantry.len().max(if pantry.is_empty() { 3 } else { 0 }) {
         let c = if pantry.is_empty() { x(73.0 + i as f32 * 122.0) } else { shelf.x(i / per_col) };
+        let floor = y(top + (i % per_col) as f32 * 118.0);
+        if i == pick.0 && i < pantry.len() {
+            chosen_bowl = vec2(c, floor - 36.0 * m); // where the spoonful starts even when the pick is swiped out of view
+        }
         if !pantry.is_empty() && !shelf.shown(i / per_col) {
             continue;
         }
-        let floor = y(top + (i % per_col) as f32 * 118.0);
         let Some(&(s, n)) = pantry.get(i) else {
             if pantry.is_empty() {
                 bowl_back(vec2(c, floor - 30.0 * m), floor, m);
