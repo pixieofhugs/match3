@@ -275,11 +275,11 @@ thread_local!(static LIT: std::cell::Cell<(usize, f64)> = const { std::cell::Cel
 
 thread_local!(static COMET: std::cell::Cell<(i64, usize)> = const { std::cell::Cell::new((-1, 0)) });
 
-/// The star count the comet runs for: frozen at each wrap, so a new star never makes it jump mid-run.
+/// The star count the comet runs for: frozen at each wrap, so a new star never makes it jump mid-run. A shorter session (fewer stars) takes over at once, so the comet never runs over unlit stars.
 fn comet_lit(t: f32, lit: usize) -> usize {
     let run = (t / 12.0) as i64;
     let (r, l) = COMET.get();
-    if r != run || l < 2 {
+    if r != run || l < 2 || lit < l {
         COMET.set((run, lit));
     }
     COMET.get().1
@@ -338,5 +338,18 @@ mod comet_tests {
     fn comet_fades_across_the_wrap() {
         let at = |u: f64| comet(36.0 + 12.0 * u as f32, 5).1;
         assert!((at(0.99) - at(0.0)).abs() < 0.05 && (at(0.01) - at(0.0)).abs() < 0.05);
+    }
+}
+
+#[cfg(test)]
+mod comet_lit_tests {
+    use super::comet_lit;
+
+    #[test]
+    fn a_new_star_waits_for_the_wrap_but_a_shorter_session_does_not() {
+        assert_eq!(comet_lit(1.0, 5), 5);
+        assert_eq!(comet_lit(2.0, 6), 5, "a new star never makes the comet jump mid-run");
+        assert_eq!(comet_lit(13.0, 6), 6, "it takes the new star at the wrap");
+        assert_eq!(comet_lit(14.0, 3), 3, "a shorter session started mid-run drops at once");
     }
 }

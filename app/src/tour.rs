@@ -1,8 +1,12 @@
-//! Desktop testing (numeric SIGILS_BANK only): SIGILS_FRAMES=out.tsv walks every screen through its real
-//! transitions, logging how long each frame took, then quits. `tools/perf/guard.sh` runs it and checks a budget.
+//! Desktop testing (numeric SIGILS_BANK only), one frame clock and one format: a TSV row per frame,
+//! `screen<TAB>phase<TAB>wall ms<TAB>work ms` (wall: since the last frame; work: our own CPU time in it, with the GL submit).
+//! - SIGILS_FRAMES=out.tsv walks every screen through its real transitions, then quits. `tools/perf/guard.sh` runs it
+//!   and checks a budget. Vsync is off, so a frame costs what it costs.
+//! - SIGILS_FRAMELOG=out.tsv only watches: every frame of a normal run is written as it happens (vsync stays on),
+//!   for hunting a hitch by hand, e.g. #343's Play to Win. A wall spike with no work spike is the GPU or compositor.
 
 use crate::screen::{Flow, Screen};
-use macroquad::time::get_time;
+use macroquad::{time::get_time, window::get_internal_gl};
 
 /// The tour from Main, in order. Each leg is a real route: the old screen's exit, then the new one's entrance.
 pub const TOUR: [Screen; 25] = {
@@ -22,6 +26,11 @@ const LEG_DEADLINE: f64 = 30.0;
 
 pub struct Tour {
     out: String,
+    /// SIGILS_FRAMELOG: log each frame to `out` as it happens, walk nothing, never quit.
+    passive: bool,
+    /// The start of this frame's own work, and what it came to by the submit.
+    work0: f64,
+    worked: f64,
     log: String,
     next: usize,
     last: f64,
@@ -36,21 +45,31 @@ pub struct Tour {
 
 impl Tour {
     pub fn from_env(test_run: bool) -> Option<Tour> {
-        let out = std::env::var("SIGILS_FRAMES").ok().filter(|_| test_run)?;
-        Some(Tour { out, log: String::new(), next: 0, last: get_time(), start: get_time(), settled: None, leg: None, timing: None })
+        let var = |k| std::env::var(k).ok().filter(|_| test_run);
+        let (out, passive) = var("SIGILS_FRAMES").map(|o| (o, false)).or_else(|| var("SIGILS_FRAMELOG").map(|o| (o, true)))?;
+        if passive {
+            std::fs::write(&out, "").expect("SIGILS_FRAMELOG file");
+        }
+        Some(Tour { out, passive, work0: get_time(), worked: 0.0, log: String::new(), next: 0, last: get_time(), start: get_time(), settled: None, leg: None, timing: None })
     }
 
     /// Call once a frame, before drawing: logs the frame that just ended and starts the next leg when it's time.
     pub fn frame(&mut self, mode: Screen, flow: &mut Flow) {
         let now = get_time();
         if let Some((screen, phase)) = self.timing.take() {
-            self.log.push_str(&format!("{screen}\t{phase}\t{:.3}\n", (now - self.last) * 1000.0));
+            let row = format!("{screen}\t{phase}\t{:.3}\t{:.3}\n", (now - self.last) * 1000.0, self.worked * 1000.0);
+            self.log.push_str(&row);
+            if self.passive {
+                use std::io::Write;
+                // unbuffered: shot() and the tour exit with process::exit, which would drop a buffer's tail
+                let _ = std::fs::OpenOptions::new().append(true).open(&self.out).and_then(|mut f| f.write_all(row.as_bytes()));
+            }
         }
         self.last = now;
         if now - self.start < WARM {
             return;
         }
-        if phase(flow.going.is_some(), flow.busy(mode)) == "idle" {
+        if !self.passive && phase(flow.going.is_some(), flow.busy(mode)) == "idle" {
             self.leg = None;
             let since = *self.settled.get_or_insert(now);
             if now - since > DWELL {
@@ -64,13 +83,24 @@ impl Tour {
         } else {
             self.settled = None;
             if let Some((to, t0)) = self.leg.filter(|&(_, t0)| now - t0 > LEG_DEADLINE) {
-                self.log.push_str(&format!("leg {} to {to:?}\tstall\t{:.3}\n", self.next, (now - t0) * 1000.0));
+                self.log.push_str(&format!("leg {} to {to:?}\tstall\t{:.3}\t0\n", self.next, (now - t0) * 1000.0));
                 std::fs::write(&self.out, &self.log).expect("SIGILS_FRAMES file");
                 std::process::exit(1);
             }
         }
         let name = format!("{mode:?}"); // "Apps { from_settings: true }" logs as Apps
         self.timing = Some((name.split(' ').next().unwrap_or_default().to_string(), phase(flow.going.is_some(), flow.busy(mode))));
+    }
+
+    /// Call right before `next_frame`: the draws are batched, so flush them to count the submit as our work.
+    pub fn submit(&mut self) {
+        unsafe { get_internal_gl() }.flush();
+        self.worked = get_time() - self.work0;
+    }
+
+    /// Call right after `next_frame` returns.
+    pub fn resume(&mut self) {
+        self.work0 = get_time();
     }
 }
 
