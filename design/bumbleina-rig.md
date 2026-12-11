@@ -26,7 +26,7 @@ Then apply the mask as the alpha channel: `magick img.png \( mask.png -colorspac
 
 - `SIGILS_BEE=<outfit 0|1|2> cargo run` opens the rig preview. Hold T to talk, O changes outfit, W waves, B goes back. `SIGILS_WAVE=<secs>` freezes the preview that far into a wave (curls too), for frame-exact shots. B also works in the normal game.
 - `SIGILS_FACE=wink|sleepy|surprised` sets `Rig::expression` for the preview (the game doesn't set it yet). Talking cycles closed, half, open, half.
-- `SIGILS_SHOT=file.png` saves a screenshot `SIGILS_SHOT_AT` seconds in (default 2.5), then quits. Combine it with `SIGILS_BEE`, `SIGILS_END=win|lose` (with `SIGILS_BANK=n`) or `SIGILS_SCREEN=levelstart|play|pause|settings` (the default opens on Main).
+- `SIGILS_SHOT=file.png` saves a screenshot `SIGILS_SHOT_AT` seconds in (default 2.5), then quits. Combine it with `SIGILS_BEE`, `SIGILS_END=win|lose` (with `SIGILS_BANK=n`) or `SIGILS_SCREEN=levelstart|play|pause|settings` (the default opens on Main). SIGILS_BANK runs are silent (#273); never call pactl.
 
 ## Arm wave (#25, dress only so far)
 
