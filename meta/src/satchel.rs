@@ -10,6 +10,17 @@ pub const UNLOCK_AT: [u32; ITEMS] = [10, 12, 16, 21, 26, 32, 42];
 pub const CHARMS: [usize; 3] = [0, 2, 4];
 pub const IN_LEVEL: [usize; 4] = [1, 3, 5, 6];
 pub const FREE_USES: u32 = 3;
+/// Each item's name and what it does (design/levels.md § Satchel), for ItemUnlock and the arm line.
+pub const NAMES: [&str; ITEMS] = ["comet charm", "moon pin", "bomb charm", "fairy swap", "star charm", "shooting star", "teacup twirl"];
+pub const EFFECTS: [&str; ITEMS] = [
+    "start the level with a row clearer on the board",
+    "tap a piece to clear it, or one layer of a blocker",
+    "start the level with a bomb on the board",
+    "swipe any two pieces to swap them, match or not",
+    "start the level with a star on the board",
+    "tap a row to clear all of it",
+    "tap the board to shuffle it",
+];
 
 /// Uses left of each item, and which have been given their free uses. Old saves start empty.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]

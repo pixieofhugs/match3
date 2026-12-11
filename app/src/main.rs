@@ -11,7 +11,8 @@ mod screens;
 mod sfx;
 mod store;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
-use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL};
+use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
+use coven_meta::tutorial;
 use icons::Icon;
 use jewel::{keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
 use macroquad::audio;
@@ -107,6 +108,10 @@ struct Play {
     deal: Vec<(&'static str, u32)>,
     /// The "start" log line, written when the board is first shown: boards are also dealt off-screen.
     start: Option<String>,
+    /// ElementIntro's card, up until "Show me" (#297).
+    intro: Option<&'static tutorial::Intro>,
+    /// ElementIntro's pointed swap: the board takes only it, until it's made or an item is used.
+    guide: Option<(usize, usize)>,
 }
 impl Play {
     fn new(level: &Level, level_no: usize, seed: u64) -> Play {
@@ -151,6 +156,8 @@ impl Play {
             charms: [false; 3],
             touched: false,
             start,
+            intro: None,
+            guide: None,
         }
     }
 }
@@ -530,7 +537,8 @@ fn draw_fx(pl: &Play, b: &Board, jw: &Jewels) {
     }
 }
 
-fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
+/// `teach`: the tutorial is on, so arming an item says what it does.
+fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teach: bool) {
     dead_hook(pl);
     let dt = get_frame_time();
     let now = get_time() as f32;
@@ -671,12 +679,16 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
     for (s, &k) in IN_LEVEL.iter().enumerate() {
         let r = round_hit(slot(tray, s), 30.0 * u);
         if satchel.uses[k] == 0 {
-            let why = if satchel.unlocked[k] { "none of this one left ✨".to_string() } else { format!("this one wakes on level {} ✨", coven_meta::satchel::UNLOCK_AT[k]) };
+            let why = if satchel.unlocked[k] { "none of this one left ✨".to_string() } else { format!("this one wakes on level {} ✨", UNLOCK_AT[k]) };
             if screens::blocked(r, &why) {
                 return;
             }
         } else if tapped(r) {
             pl.armed = if pl.armed == Some(k) { None } else { Some(k) }; // a second tap puts it back
+            if teach {
+                let line = if pl.armed.is_some() { format!("{}: {} ✨", NAMES[k], coven_meta::satchel::EFFECTS[k]) } else { "put back ✨".to_string() };
+                screens::speak(&line, r.center());
+            }
             return;
         }
     }
@@ -691,8 +703,9 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
                 5 => (pl.game.shooting_star(i), effects::Fx::Shoot { x0: b.o.x, x1: b.o.x + width }),
                 _ => (pl.game.twirl(), effects::Fx::Twirl { board: Rect::new(b.o.x, b.o.y, width, b.cs * h as f32) }),
             };
-            if let Some(steps) = steps {
-                use_item(pl, k, steps, fx, i);
+            match steps {
+                Some(steps) => use_item(pl, k, steps, fx, i),
+                None => screens::why_not(&format!("nothing for the {} there ✨", NAMES[k])),
             }
             pl.press = None;
             return;
@@ -716,14 +729,21 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
         _ => return,
     };
     if pl.armed == Some(3) {
-        if let Some(steps) = pl.game.fairy_swap(i, j) {
-            pl.queue.push_back(Phase::Swap(i, j));
-            use_item(pl, 3, steps, effects::Fx::Fairy { other: b.center(j) }, i);
+        match pl.game.fairy_swap(i, j) {
+            Some(steps) => {
+                pl.queue.push_back(Phase::Swap(i, j));
+                use_item(pl, 3, steps, effects::Fx::Fairy { other: b.center(j) }, i);
+            }
+            None => screens::why_not("nothing for the fairy swap there ✨"),
         }
         return;
     }
+    if pl.guide.is_some_and(|g| g != (i.min(j), i.max(j))) {
+        return; // ElementIntro: only the pointed swap
+    }
     match pl.game.swap(i, j) {
         Some(steps) => {
+            pl.guide = None;
             log::log("swap", &format!("i={i} j={j} cascades={}", steps.len()));
             (pl.swapped, pl.touched) = (true, true);
             pl.praise = coven_core::praise(&steps).map(|k| (PRAISE[k], 1.0));
@@ -752,7 +772,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel) {
 fn use_item(pl: &mut Play, k: usize, steps: Vec<Step>, fx: effects::Fx, at: usize) {
     log::log("item", &format!("k={k} at={at} cascades={}", steps.len()));
     pl.fx.push((fx, at, get_time() as f32));
-    (pl.armed, pl.used, pl.wave, pl.touched) = (None, Some(k), 0, true);
+    (pl.armed, pl.used, pl.wave, pl.touched, pl.guide) = (None, Some(k), 0, true, None);
     for s in steps {
         if !s.cleared.is_empty() {
             pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
@@ -925,10 +945,13 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
                 jw.glow(at, 44.0 * u, fade(GOLD, 0.6 + 0.25 * (now * 5.0).sin())); // armed: it waits for the board tap
             }
             satchel_item(jw, k, at, 26.0 * u, satchel.uses[k], now);
+            if pl.armed == Some(k) {
+                draw_circle_lines(at.x, at.y, 29.0 * u, 3.0 * u, fade(GOLD, 0.75 + 0.25 * (now * 5.0).sin())); // a gold ring, so armed reads at a glance
+            }
             continue;
         }
         jw.medallion(at, 24.0 * u, LAVENDER, now, 10 + s as u32, 0.0);
-        text_c("+", at.x, at.y + 8.0 * u, 26.0 * u, Color::new(0.8, 0.75, 1.0, 0.35));
+        text_c(&format!("Lv {}", UNLOCK_AT[k]), at.x, at.y + 6.0 * u, 17.0 * u, Color::new(0.8, 0.75, 1.0, 0.8));
     }
     // praise waits for the chain to finish, then sits in the gap between the board and the satchel, or on the satchel's label line when there is no gap
     if let Some((word, life)) = pl.praise.as_mut().filter(|_| pl.queue.is_empty()) {
@@ -1616,7 +1639,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, bank: u32, jw: &Jew
         draw_circle(c.x, c.y, 27.0 * m, Color::new(0.08, 0.047, 0.19, 0.7));
         dotted(&circle_pts(c, 27.0 * m, 64), 4.0 * m, 0.75 * m, fade(SV, 0.6));
         icons::sigil_icon(jw, Icon::Locked, c, 34.0 * m);
-        screens::blocked(round_hit(c, 30.0 * m), &format!("this charm wakes on level {} ✨", coven_meta::satchel::UNLOCK_AT[k]));
+        screens::blocked(round_hit(c, 30.0 * m), &format!("this charm wakes on level {} ✨", UNLOCK_AT[k]));
     }
     let play = k.r(40.0, 479.0, 310.0, 58.0);
     pill_button(play, "Play", true, m, now);
@@ -1780,6 +1803,8 @@ enum Setting {
     Apps,
     /// Opens Android's usage access page.
     Usage,
+    /// The tutorial switch (#297).
+    Tutorial,
     /// Not built yet.
     Soon,
 }
@@ -1791,7 +1816,7 @@ fn switch(r: Rect, on: bool, m: f32) {
     draw_circle(kx, r.center().y, 10.5 * m, if on { hex(0xf4f1ff) } else { hex(0x9c90cc) });
 }
 /// "Settings" from the UI spec, plus a "Play stats" row that opens Stats. `apps_on`: block-listed apps switched on.
-fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: bool, jw: &Jewels) -> Option<Event> {
+fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels) -> Option<Event> {
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -1804,7 +1829,7 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: boo
     }
     text_a(DECO, "Settings", k.p(80.0, 0.0).x, k.p(0.0, 47.0).y, 24.0 * m, hex(0xf4f1ff), 0.0);
     let groups: [(_, _, &[(&str, Setting)]); 4] = [
-        ("Sound", 0, &[("Music", Toggle(0)), ("Sound effects", Toggle(1)), ("Vibration", Toggle(2))]),
+        ("Sound", 0, &[("Music", Toggle(0)), ("Sound effects", Toggle(1)), ("Vibration", Toggle(2)), ("Tutorial", Tutorial)]),
         ("Focus", 4, &[("Default session", Soon), ("Distraction apps", Apps), ("Usage access", Usage)]),
         (name, 5, &[("Name, pronouns, title", Create), ("Hair and outfit", Create)]),
         ("About", 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon)]),
@@ -1829,6 +1854,7 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: boo
             text_a(BOLD, label, k.p(30.0, 0.0).x, k.p(0.0, ry + 29.0).y, 16.0 * m, SV, 0.0);
             match kind {
                 Toggle(t) => switch(k.r(310.0, ry + 9.0, 50.0, 28.0), sounds[t], m),
+                Tutorial => switch(k.r(310.0, ry + 9.0, 50.0, 28.0), *tutorial, m),
                 Stats | Create => text_a(BODY, ">", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 15.0 * m, LBL, 1.0),
                 Apps => text_a(BODY, &format!("{apps_on} apps >"), k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, LBL, 1.0),
                 Usage if access => text_a(BODY, "allowed", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, hex(0x9fe6c0), 1.0),
@@ -1840,6 +1866,7 @@ fn draw_settings(sounds: &mut [bool; 3], name: &str, apps_on: usize, access: boo
             } else if tapped(k.r(16.0, ry, 358.0, 46.0)) {
                 match kind {
                     Toggle(t) => sounds[t] = !sounds[t],
+                    Tutorial => *tutorial = !*tutorial,
                     Stats => ev = Some(Event::OpenStats),
                     Create => ev = Some(Event::OpenCreate),
                     Apps => ev = Some(Event::OpenApps),
@@ -2405,6 +2432,7 @@ async fn main() {
         coven_meta::xp::grant_xp(&mut save, n);
     }
     save.progress.reached = env("SIGILS_WINS").unwrap_or(save.progress.reached);
+    save.tutorial &= !(test_run && std::env::var("SIGILS_TUTORIAL").as_deref() == Ok("off")); // desktop testing: the tutorial switched off
     // desktop testing (with SIGILS_BANK): SIGILS_MINT=n adds n mint mana, so a shot run can plant from a fresh save
     save.garden.mana[coven_meta::garden::GREEN as usize] += env("SIGILS_MINT").unwrap_or(0);
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
@@ -2655,8 +2683,12 @@ async fn main() {
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
-                let on = save.apps.iter().filter(|a| a.on).count();
-                evs.extend(draw_settings(&mut save.sounds, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw))
+                let (on, mut teach) = (save.apps.iter().filter(|a| a.on).count(), save.tutorial);
+                evs.extend(draw_settings(&mut save.sounds, &mut teach, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw));
+                if teach != save.tutorial {
+                    tutorial::set(&mut save, teach);
+                    store.write(&save);
+                }
             }
             Screen::FocusSetup => {
                 let granted = access.check(get_time(), platform::has_usage_access);
@@ -2726,7 +2758,9 @@ async fn main() {
                     store.write(&save); // an item's unlock level: its 3 free uses
                 }
                 if live {
-                    step_play(&mut pl, &b, h, u, &save.satchel);
+                    if pl.intro.is_none() {
+                        step_play(&mut pl, &b, h, u, &save.satchel, save.tutorial);
+                    }
                     if let Some(k) = pl.used.take() {
                         save.satchel.spend(k);
                         store.write(&save);
@@ -2769,6 +2803,16 @@ async fn main() {
                     evs.push(Event::OpenPause);
                 }
                 jewel::draw_dust(&pl.dust, u);
+                if let Some(g) = pl.guide.filter(|_| live) {
+                    screens::intro::guide(&b, g);
+                }
+                if let Some(it) = pl.intro.filter(|_| live) {
+                    if screens::intro::element(it, &jw) {
+                        tutorial::seen(&mut save, it.id);
+                        store.write(&save);
+                        pl.intro = None;
+                    }
+                }
                 if matches!(mode, Screen::Win | Screen::OutOfMoves) {
                     pl.end_t += get_frame_time();
                 }
@@ -2782,7 +2826,17 @@ async fn main() {
                 }
                 evs.extend(match mode {
                     _ if nudge => None,
-                    Screen::LevelStart => draw_level_start(&mut pl, idx + 1, levels[idx].hard, save.bank.moves, &jw, &save.satchel),
+                    // ItemUnlock comes first on an item's unlock level, while the tutorial has it due
+                    Screen::LevelStart => match (0..UNLOCK_AT.len()).find(|&k| UNLOCK_AT[k] == idx as u32 + 1).filter(|&k| tutorial::due(&save, &tutorial::item(k))) {
+                        Some(k) => {
+                            if screens::intro::item(k, &jw) {
+                                tutorial::seen(&mut save, &tutorial::item(k));
+                                store.write(&save);
+                            }
+                            None
+                        }
+                        None => draw_level_start(&mut pl, idx + 1, levels[idx].hard, save.bank.moves, &jw, &save.satchel),
+                    },
                     Screen::Pause => draw_pause(&pl, idx + 1, &mut save.sounds, &jw),
                     Screen::Win => draw_win(&pl, idx + 1, save.progress.kingdom(levels.len()), paid, &jw, &bee),
                     Screen::OutOfMoves => draw_lose(&pl, paid.1, &jw),
@@ -2880,6 +2934,9 @@ async fn main() {
                     }
                 }
                 pl.shown = pl.game.cells.clone();
+                // ElementIntro, the first time this level starts while the tutorial has it due
+                pl.intro = tutorial::intro(idx as u32 + 1).filter(|it| tutorial::due(&save, it.id));
+                pl.guide = pl.intro.and_then(|_| pl.game.bot_move());
                 store.write(&save);
             }
             nudge = screens::stop_nudge::shows(to, card, save.today.nudge_due()); // the one call site
