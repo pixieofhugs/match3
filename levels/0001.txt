@@ -1,4 +1,4 @@
-// Level 1: gentle intro, plain 7x7 board
+// 1: intro: matching (swap for 3) · easy
 moves 20
 colors 5
 goal red 12
