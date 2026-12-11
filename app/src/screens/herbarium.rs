@@ -5,8 +5,7 @@ use crate::plants::{Plants, Stage};
 use coven_meta::bloom::COLLECTIBLES;
 use coven_meta::garden::{Bud, Category, Garden, Species};
 
-const TABS: [(&str, Category, f32, f32); 4] =
-    [("Veggies", Category::Veggies, 18.0, 82.0), ("Fruits", Category::Fruits, 108.0, 68.0), ("Mushrooms", Category::Mushrooms, 184.0, 128.0), ("Flowers", Category::Flowers, 320.0, 76.0)];
+const TABS: [(&str, Category); 4] = [("Veggies", Category::Veggies), ("Fruits", Category::Fruits), ("Mushrooms", Category::Mushrooms), ("Flowers", Category::Flowers)];
 
 /// The player level whose seeds open category `cat`; None while no level does (its art hasn't landed).
 fn opens_at(cat: Category) -> Option<u32> {
@@ -18,92 +17,98 @@ fn opens_at(cat: Category) -> Option<u32> {
 pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let x = |v: f32| k.p(v, 0.0).x;
-    let y = |v: f32| k.p(0.0, v).y;
     let back = header(&k, "Herbarium");
-    text_a(BODY, &format!("{} / {COLLECTIBLES}", g.found()), x(374.0), y(36.0), 13.0 * m, LBL, 1.0);
-    text_a(BODY, &format!("{} shimmer", g.shimmers.len()), x(374.0), y(52.0), 13.0 * m, LBL, 1.0);
+    text_a(BODY, &format!("{} / {COLLECTIBLES}", g.found()), k.p(374.0, 0.0).x, k.p(0.0, 44.0).y, 14.0 * m, LBL, 1.0);
+    let (ink, faint) = (hex(0x7a2e62), hex(0x9a6fb0));
 
-    for (i, (label, cat, at, w)) in TABS.into_iter().enumerate() {
-        let r = k.r(at, 80.0, w, 44.0);
+    // the book: one cream page; the shelves are bookmark ribbons tucked into its top edge, each in its own gem
+    let page = k.r(16.0, 136.0, 358.0, 560.0);
+    for (i, (label, cat)) in TABS.into_iter().enumerate() {
         let on = i == sel[0];
-        if !on {
-            rrect_fill(r, r.h / 2.0, |_| Color::new(0.118, 0.078, 0.282, 0.7));
-            outline(&rrect_points(r, r.h / 2.0), 1.5 * m, fade(SV, 0.5));
-        }
-        if coven_meta::xp::category_open(cat, level, g) {
-            tab(r, label, on, m, 1.0);
-            if tapped(r) {
+        let open = coven_meta::xp::category_open(cat, level, g);
+        let col = GEMS[[3, 0, 5, 2][i]];
+        let r = k.r(24.0 + i as f32 * 87.0, if on { 84.0 } else { 94.0 }, 82.0, 70.0); // four bookmarks, evenly along the top edge
+        let col = if open { col } else { mix(col, hex(0x2a1f55), 0.6) }; // solid, so the row-by-row fill doesn't stripe
+        rrect_fill(r, 6.0 * m, |t| mix(mix(col, WHITE, 0.25), col, t));
+        outline(&rrect_points(r, 6.0 * m), 1.2 * m, fade(SV, if on { 1.0 } else { 0.5 }));
+        let ty = r.y + 27.0 * m;
+        if open {
+            text_in(BODY, label, r.center().x, ty, 13.0 * m, if on { WHITE } else { fade(WHITE, 0.85) });
+            if tapped(Rect::new(r.x, r.y, r.w, page.y - r.y)) {
                 *sel = [i, 0];
             }
         } else {
-            // the lock and a smaller label, centred together so both fit inside the pill
-            let x0 = r.center().x - (20.0 * m + text_w(BODY, label, 13.0 * m)) / 2.0;
-            icons::sigil_icon(jw, Icon::Locked, vec2(x0 + 7.0 * m, r.center().y), 22.0 * m);
-            text_a(BODY, label, x0 + 20.0 * m, r.center().y + 5.5 * m, 13.0 * m, fade(LBL, 0.7), 0.0);
+            let x0 = r.center().x - (18.0 * m + text_w(BODY, label, 11.0 * m)) / 2.0;
+            icons::sigil_icon(jw, Icon::Locked, vec2(x0 + 7.0 * m, ty - 5.0 * m), 20.0 * m);
+            text_a(BODY, label, x0 + 18.0 * m, ty, 11.0 * m, fade(WHITE, 0.7), 0.0);
             let name = label.to_lowercase();
-            blocked(r, &opens_at(cat).map_or(format!("{name} are still growing ✨"), |lv| format!("{name} open at lv {lv} ✨")));
+            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{name} are still growing ✨"), |lv| format!("{name} open at lv {lv} ✨")));
+        }
+    }
+    rrect_fill(Rect::new(page.x + 4.0 * m, page.y + 6.0 * m, page.w, page.h), 14.0 * m, |_| Color::new(0.03, 0.01, 0.08, 0.6));
+    rrect_fill(page, 14.0 * m, |t| mix(hex(0xfffaf0), hex(0xf3e6f2), t));
+    outline(&rrect_points(page, 14.0 * m), 1.5 * m, fade(SV, 0.8));
+
+    // six pressed specimens, taped in; found ones are pressed in colour, the rest a pencilled outline
+    for i in 0..6 {
+        let s = Species::ALL[sel[0] * 6 + i];
+        let (found, shim) = (g.herbarium.contains(&s), g.shimmers.contains(&s));
+        let card = k.r(28.0 + (i % 3) as f32 * 114.0, 156.0 + (i / 3) as f32 * 176.0, 106.0, 160.0);
+        let picked = i == sel[1];
+        if picked {
+            jw.glow(card.center(), 90.0 * m, Color::new(0.95, 0.5, 0.7, 0.35));
+        }
+        let tilt = (jewel::hash(700 + i as u32, 1) - 0.5) * 3.0 * m;
+        let frame = Rect::new(card.x + 8.0 * m, card.y + 12.0 * m + tilt, card.w - 16.0 * m, 108.0 * m);
+        rrect_fill(frame, 6.0 * m, |t| mix(hex(0xfdf3e3), hex(0xf2e2d4), t));
+        outline(&rrect_points(frame, 6.0 * m), if picked { 2.2 } else { 1.0 } * m, if picked { hex(0xe0609a) } else { Color::new(0.6, 0.45, 0.6, 0.45) });
+        tape(vec2(frame.x + 14.0 * m, frame.y + 2.0 * m), -0.5, m);
+        tape(vec2(frame.right() - 14.0 * m, frame.y + 2.0 * m), 0.5, m);
+        if found {
+            super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, vec2(frame.center().x, frame.bottom() - 6.0 * m), 78.0 * m); // 78, not 92: wide art (peach) spills the frame at 92
+        } else {
+            dotted(&circle_pts(frame.center(), 28.0 * m, 48), 4.0 * m, 0.8 * m, Color::new(0.55, 0.4, 0.6, 0.5));
+            text_in(SCRIPT, "?", frame.center().x, frame.center().y + 9.0 * m, 26.0 * m, Color::new(0.55, 0.4, 0.6, 0.5));
+        }
+        if shim {
+            jw.glow(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 22.0 * m, fade(GOLD, 0.7));
+            jewel::sparkle(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 11.0 * m * (0.85 + 0.15 * (now * 2.2 + i as f32).sin()), 0.0, hex(0xffe39a));
+        }
+        text_in(SCRIPT, s.name(), card.center().x, card.y + 146.0 * m, 16.0 * m, if found { ink } else { fade(faint, 0.7) });
+        if tapped(card) {
+            sel[1] = i;
         }
     }
 
-    let cols = [(150.0, "bloom"), (262.0, "shimmer")];
-    for (cx, label) in cols {
-        text_in(BODY, label, x(cx + 50.0), y(156.0), 13.0 * m, LBL);
-    }
-    sv(k.r(16.0, 172.0, 358.0, 294.0), 18.0 * m, m);
-    twinkle(jw, k.p(374.0, 172.0), 22.0 * m, now, 0.0);
-    for row in 0..6 {
-        let ry = 186.0 + 46.0 * row as f32;
-        let s = Species::ALL[sel[0] * 6 + row];
-        let picked = row == sel[1];
-        text_a(BODY, s.name(), x(28.0), y(ry + 17.0), 14.0 * m, if picked { WHITE } else { SV }, 0.0);
-        text_a(BODY, s.rarity().name(), x(28.0), y(ry + 31.0), 11.0 * m, LBL, 0.0);
-        for (c, (cx, _)) in cols.into_iter().enumerate() {
-            let found = if c == 0 { g.herbarium.contains(&s) } else { g.shimmers.contains(&s) };
-            let cell = k.r(cx, ry, 100.0, 38.0);
-            rrect_fill(cell, 10.0 * m, |_| Color::new(0.118, 0.078, 0.282, 0.85));
-            if found {
-                // a glowing edge: found
-                jw.glow(cell.center(), 46.0 * m, Color::new(1.0, 0.95, 0.75, 0.18));
-                outline(&rrect_points(cell, 10.0 * m), 2.0 * m, CREAM);
-                super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, vec2(cell.center().x, cell.bottom() - 2.0 * m), 34.0 * m);
-                if c == 1 {
-                    super::bloom::shimmer(jw, cell.center(), 16.0 * m, now);
-                }
-            } else {
-                // a dim shape: not yet
-                outline(&rrect_points(cell, 10.0 * m), 1.5 * m, fade(SV, 0.18));
-                let gem = super::pot_sheet::RARITY_GEM[s.rarity() as usize];
-                jw.draw(gem, cell.center(), 8.0 * m, now, 5100 + (row * 2 + c) as u32, Pose { alpha: 0.18, idle: false, ..Default::default() });
-            }
-        }
-        if tapped(k.r(16.0, ry - 4.0, 358.0, 46.0)) {
-            sel[1] = row;
-        }
-    }
-
-    // the picked plant: its bloom once found, otherwise its sprout
+    // the picked one, written on the page in her hand
     let s = Species::ALL[sel[0] * 6 + sel[1]];
     let (found, shim) = (g.herbarium.contains(&s), g.shimmers.contains(&s));
-    sv(k.r(16.0, 480.0, 358.0, 82.0), 16.0 * m, m);
-    let icon = k.r(32.0, 495.0, 52.0, 52.0);
-    rrect_fill(icon, 12.0 * m, |_| Color::new(0.118, 0.078, 0.282, 0.85));
-    dotted(&rrect_points(icon, 12.0 * m), 4.0 * m, 0.7 * m, fade(SV, 0.5));
-    let stage = if found { Stage::Bloom } else { Stage::Sprout };
-    super::pot_sheet::draw_stage(art, Bud::Plant(s), stage, vec2(icon.center().x, icon.bottom() - 2.0 * m), 46.0 * m);
-    if shim {
-        super::bloom::shimmer(jw, icon.center(), 22.0 * m, now);
-    }
-    let (head, line) = match (found, shim) {
-        (true, true) => (format!("{} \u{b7} shimmer", s.name()), "it shimmered! logged forever"),
-        (true, false) => (format!("{} \u{b7} found", s.name()), "its first bloom is logged here forever"),
-        _ => (format!("{} \u{b7} not found yet", s.name()), "grow one to log its first bloom"),
+    let line = match (found, shim) {
+        (true, true) => "it shimmered! logged forever",
+        (true, false) => "its first bloom, logged forever",
+        _ => "grow one to press it here",
     };
-    text_a(BODY, &head, x(98.0), y(514.0), 16.0 * m, SV, 0.0);
-    text_a(SCRIPT, line, x(98.0), y(537.0), 14.0 * m, BLUSH, 0.0);
-    text_in(BODY, "glowing edge = found \u{b7} sparkle = shimmer \u{b7} dim shape = not", x(195.0), y(587.0), 13.0 * m, LBL);
-    text_in(BODY, "yet", x(195.0), y(603.0), 13.0 * m, LBL);
+    let ny = k.p(0.0, 528.0).y;
+    draw_line(page.x + 24.0 * m, ny - 18.0 * m, page.right() - 24.0 * m, ny - 18.0 * m, 0.8 * m, Color::new(0.75, 0.6, 0.85, 0.4));
+    text_in(SCRIPT, &format!("{} \u{b7} {}", s.name(), s.rarity().name()), page.center().x, ny + 14.0 * m, 22.0 * m, ink);
+    text_in(BODY, line, page.center().x, ny + 40.0 * m, 13.0 * m, faint);
+    if found {
+        super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, k.p(195.0, 676.0), 96.0 * m);
+        if shim {
+            super::bloom::shimmer(jw, k.p(195.0, 636.0), 36.0 * m, now);
+        }
+    } else {
+        super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Sprout, k.p(195.0, 676.0), 70.0 * m);
+    }
     back.then_some(Event::Back)
+}
+
+/// A strip of soft-pink washi tape centred on `c`, turned `turn` radians.
+fn tape(c: Vec2, turn: f32, m: f32) {
+    let (a, b) = (Vec2::from_angle(turn) * 15.0 * m, Vec2::from_angle(turn + TAU / 4.0) * 5.5 * m);
+    let col = Color::new(1.0, 0.75, 0.86, 0.75);
+    draw_triangle(c - a - b, c + a - b, c + a + b, col);
+    draw_triangle(c - a - b, c + a + b, c - a + b, col);
 }
 
 #[cfg(test)]
