@@ -4,12 +4,32 @@
 use super::*;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
-use coven_meta::energy::{Fed, FULL};
+use coven_meta::energy::{Fed as Ate, FULL};
 use coven_meta::garden::{Bud, Species};
 use coven_meta::copy::Bumbleina;
 use coven_meta::journal::Lines;
 use coven_meta::want::WANT_MOVES;
 use coven_meta::Save;
+
+/// The feeding moment in flight: when it started, where the bowl was, which pearl it lights, the food, and what came of it.
+#[derive(Clone, Copy)]
+struct Fed {
+    at: f64,
+    bowl: Vec2,
+    pearl: usize,
+    food: Species,
+    gift: bool,
+    wish: bool,
+}
+thread_local! {
+    static FED: std::cell::Cell<Option<Fed>> = const { std::cell::Cell::new(None) };
+}
+// the moment's beats, in seconds: the spoonful flies to her, she savours it, its light flies to the pearl, the gift
+const TO_HER: f32 = 0.7;
+const SAVOUR: f32 = 1.2;
+const TO_PEARL: f32 = 1.9;
+const GIFT: f32 = 2.6;
+const DONE: f32 = 4.5;
 
 /// What the last tap on Feed got back.
 #[derive(Clone, Copy)]
@@ -42,12 +62,20 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     jw.glow(k.p(195.0, 190.0), 150.0 * m, Color::new(0.79, 0.72, 1.0, 0.3));
     super::focus_run::mirror(jw, bee, &k, now, k.r(150.0, 60.0, 150.0, 262.0));
     let wished = chosen.is_some() && chosen == save.want;
+    // desktop testing (with SIGILS_BANK): SIGILS_FED_T=s pins the feeding moment's clock, to shoot each beat
+    let pin = std::env::var("SIGILS_FED_T").ok().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse::<f32>().ok());
+    let fed = FED.get().map(|f| (f, pin.unwrap_or((get_time() - f.at) as f32))).filter(|f| f.1 < DONE + 0.5);
     let said = match (pick.1, chosen) {
-        (Some(Said::Gift(s)), _) => vec!["a gift for you!".to_string(), format!("a {} {} seed", s.rarity().name(), s.name())],
+        (Some(Said::Gift(_)), _) => vec!["I made you".to_string(), "something!".to_string()],
         (Some(Said::Wish(s)), _) => {
             let mut l = super::journal::wrap(SCRIPT, &me.fill(&lines.granted(s)), 14.0 * m, 112.0 * m);
             l.push(format!("+{WANT_MOVES} moves"));
             l
+        }
+        (None, Some(_)) if fed.is_some_and(|f| f.1 < DONE) => {
+            // she's learning to look after herself: every meal she grew is a small win, so she says so
+            let said = ["mm! I grew this|all by myself!", "I made dinner!|look at me!", "home never|tasted this good"];
+            said[fed.map_or(0, |f| (f.0.at as usize) % 3)].split('|').map(str::to_string).collect()
         }
         (None, Some(s)) if wished => vec!["my wish! is that".to_string(), format!("{}?", s.name())],
         (None, Some(s)) => vec!["ooh, is that".to_string(), format!("{}?", s.name())],
@@ -89,23 +117,40 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     }
     for i in 0..FULL {
         let p = np((i as f32 + 0.5) / FULL as f32);
-        let on = i < energy;
+        let on = match fed {
+            Some((f, t)) if f.gift => t < GIFT,
+            Some((f, t)) if i as usize == f.pearl => t >= TO_PEARL,
+            _ => i < energy,
+        };
+        let pop = fed.filter(|(f, t)| (i as usize == f.pearl && !f.gift) || (f.gift && *t >= TO_PEARL)).map_or(0.0, |(f, t)| {
+            let start = if f.gift { TO_PEARL + 0.05 * i as f32 } else { TO_PEARL }; // a full row ripples along the string
+            let u = ((t - start) / 0.45).clamp(0.0, 1.0);
+            if u > 0.0 && u < 1.0 { (u * std::f32::consts::PI).sin() } else { 0.0 }
+        });
+        if pop > 0.0 {
+            draw_circle_lines(p.x, p.y, (9.0 + 12.0 * pop) * m, 1.5 * m, fade(WHITE, 0.8 * (1.0 - pop * 0.5)));
+            jw.glow(p, (15.0 + 20.0 * pop) * m, fade(ROSE, 0.7));
+        }
+        let p = p - vec2(0.0, 4.0 * m * pop);
         if on {
             jw.glow(p, 15.0 * m, fade(ROSE, 0.5));
         }
-        draw_circle(p.x, p.y, 8.5 * m, if on { ROSE } else { hex(0x2c2160) });
+        draw_circle(p.x, p.y, (8.5 + 2.5 * pop) * m, if on { ROSE } else { hex(0x2c2160) });
         draw_circle(p.x - 2.8 * m, p.y - 2.8 * m, 2.5 * m, fade(WHITE, if on { 0.8 } else { 0.25 }));
         draw_circle_lines(p.x, p.y, 8.5 * m, 1.0 * m, fade(WHITE, 0.6));
     }
+    let pearl_at = |i: usize| np((i as f32 + 0.5) / FULL as f32);
     let gift = k.p(344.0, 426.0);
     jw.glow(gift, (30.0 + 4.0 * (now * 2.0).sin()) * m, fade(GEMS[0], 0.4));
     icons::sigil_icon(jw, Icon::Gift, gift, 34.0 * m);
-    text_a(BODY, &format!("{} more for a gift", FULL - energy), x(366.0), y(462.0), 11.0 * m, LBL, 1.0);
+    let note = if fed.is_some_and(|(f, t)| f.gift && t < DONE) { "a gift!".to_string() } else { format!("{} more for a gift", FULL - energy) };
+    text_a(BODY, &note, x(366.0), y(462.0), 11.0 * m, LBL, 1.0);
     if tapped(k.r(14.0, 404.0, 370.0, 60.0)) {
         energy_popover(&save.garden, vec2(x(195.0), y(448.0)), false);
     }
 
     // the pantry: each food in a porcelain bowl on a lace runner; the chosen one lifts and shines
+    let mut chosen_bowl = k.p(195.0, 600.0);
     let rows = pantry.len().div_ceil(3).max(1);
     let top = if rows == 1 { 626.0 } else { 552.0 }; // one row sits low, near the ribbon; two fill the sheet
     for row in 0..rows {
@@ -128,6 +173,9 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
             continue;
         };
         let on = i == pick.0;
+        if on {
+            chosen_bowl = vec2(c, floor - 30.0 * m);
+        }
         let lift = if on { 6.0 * m + 2.0 * m * (now * 2.5).sin() } else { 0.0 };
         let bowl = vec2(c, floor - 30.0 * m - lift);
         if on {
@@ -177,9 +225,10 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     }
     match chosen {
         Some(s) if tapped(feed) => {
+            let before = save.garden.energy as usize;
             pick.1 = if wished {
                 save.grant(s).map(|_| Said::Wish(s))
-            } else if let Fed::Gift(seed) = save.feed(s) {
+            } else if let Ate::Gift(seed) = save.feed(s) {
                 Some(Said::Gift(seed))
             } else {
                 None
@@ -187,6 +236,8 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
             if pick.1.is_some() {
                 sfx::play("starter-gift");
             }
+            let gift = matches!(pick.1, Some(Said::Gift(_)));
+            FED.set(Some(Fed { at: get_time(), bowl: chosen_bowl, pearl: if gift { FULL as usize - 1 } else { before }, food: s, gift, wish: wished }));
             store.write(save);
         }
         Some(_) => {}
@@ -195,6 +246,9 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
             blocked(feed, "harvest a bloom first ✨");
         }
     }
+    if let Some((f, t)) = fed {
+        moment(jw, art, &k, f, t, pearl_at(f.pearl), gift, pick.1, now);
+    }
     let her = k.r(135.0, 146.0, 120.0, 178.0); // above the sheet
     poke::at(me, her); // tap Bumbleina (#278)
     // a food tapped this visit and not yet fed is mid-edit
@@ -202,6 +256,95 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         pick.1 = None;
         Event::Back
     })
+}
+
+/// The feeding moment, drawn over everything. Her body stays still (the animator agent owns her motion); the magic moves.
+#[allow(clippy::too_many_arguments)]
+fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, pearl: Vec2, clasp: Vec2, said: Option<Said>, now: f32) {
+    let m = k.m;
+    let mouth = her_face().map_or(k.p(225.0, 150.0), |p| p + vec2(0.0, 14.0 * m));
+    let ease = |u: f32| u * u * (3.0 - 2.0 * u);
+    // 1. a spoonful of the food floats up from its bowl to her, on an arc, trailing sparkles
+    if t < TO_HER {
+        let u = ease(t / TO_HER);
+        let p = f.bowl.lerp(mouth, u) - vec2(0.0, 90.0 * m * (u * (1.0 - u)) * 4.0);
+        for j in 1..6 {
+            let q = f.bowl.lerp(mouth, (u - j as f32 * 0.04).max(0.0)) - vec2(0.0, 90.0 * m * 4.0 * (u - j as f32 * 0.04).max(0.0) * (1.0 - (u - j as f32 * 0.04).max(0.0)));
+            jewel::sparkle(q, (7.0 - j as f32) * m, 0.0, fade(WHITE, 0.8 - 0.13 * j as f32));
+        }
+        jw.glow(p, 50.0 * m, Color::new(1.0, 0.85, 0.92, 0.7));
+        super::pot_sheet::draw_stage(art, Bud::Plant(f.food), Stage::Bloom, p + vec2(0.0, 20.0 * m), (60.0 - 26.0 * u) * m);
+    }
+    // 2. she savours it: a soft warm bloom at her mouth and little hearts drifting up
+    if (TO_HER..SAVOUR + 0.6).contains(&t) {
+        let u = (t - TO_HER) / (SAVOUR + 0.6 - TO_HER);
+        jw.glow(mouth, (30.0 + 30.0 * u) * m, Color::new(1.0, 0.75, 0.85, 0.7 * (1.0 - u)));
+        for j in 0..5 {
+            let a = -TAU / 4.0 + (j as f32 - 2.0) * 0.45;
+            let p = mouth + Vec2::from_angle(a) * (16.0 + 46.0 * u) * m;
+            heart(p, (5.0 + 2.0 * (j % 2) as f32) * m, fade(if j % 2 == 0 { ROSE } else { BLUSH }, 1.0 - u));
+        }
+        text_in(SCRIPT, "mm!", mouth.x + 40.0 * m, mouth.y - 20.0 * m - 16.0 * u * m, 18.0 * m, fade(BLUSH, 1.0 - u * u));
+    }
+    // 3. the meal's light leaves her heart and flies down to its pearl on the necklace
+    if (SAVOUR..TO_PEARL).contains(&t) {
+        let u = ease((t - SAVOUR) / (TO_PEARL - SAVOUR));
+        let from = mouth + vec2(0.0, 40.0 * m);
+        let p = from.lerp(pearl, u) + vec2(60.0 * m * (u * (1.0 - u)) * 4.0, 0.0);
+        jw.glow(p, 44.0 * m, fade(ROSE, 0.9));
+        draw_circle(p.x, p.y, 5.0 * m, WHITE);
+        jewel::sparkle(p, 17.0 * m, now * 90.0, WHITE);
+        for j in 1..8 {
+            let v = (u - j as f32 * 0.035).max(0.0);
+            let q = from.lerp(pearl, v) + vec2(60.0 * m * v * (1.0 - v) * 4.0, 0.0);
+            draw_circle(q.x, q.y, (5.0 - 0.5 * j as f32) * m, fade(BLUSH, 0.85 - 0.09 * j as f32));
+        }
+    }
+    // 4. a full necklace: a parcel she made rises from the clasp and opens on the seed
+    if let (true, Some(Said::Gift(seed))) = (f.gift, said) {
+        if t >= GIFT {
+            let u = ease(((t - GIFT) / 0.6).min(1.0));
+            let c = clasp.lerp(k.p(195.0, 520.0), u);
+            jw.glow(c, (60.0 + 30.0 * u) * m, Color::new(1.0, 0.85, 0.6, 0.5));
+            for j in 0..8 {
+                let a = j as f32 * TAU / 8.0 + now * 0.6;
+                jewel::sparkle(c + Vec2::from_angle(a) * 62.0 * m * u, 6.0 * m, 0.0, fade(hex(0xffe39a), u));
+            }
+            let name = format!("a {} {} seed", seed.rarity().name(), seed.name());
+            let w = (text_w(BODY, &name, 13.0 * m) + 40.0 * m).max(220.0 * m); // long names widen the card
+            let card = Rect::new(c.x - w / 2.0, c.y - 52.0 * m, w, 104.0 * m);
+            if u >= 1.0 {
+                rrect_fill(card, 18.0 * m, |_| hex(0xfff6dc));
+                outline(&rrect_points(card, 18.0 * m), 2.0 * m, hex(0xf2c96b));
+                super::pot_sheet::draw_stage(art, Bud::Plant(seed), Stage::Bloom, vec2(c.x, c.y + 28.0 * m), 50.0 * m); // what the seed will grow into
+                text_in(BODY, &name, c.x, card.bottom() - 14.0 * m, 13.0 * m, hex(0x2a1a5a));
+                text_in(SCRIPT, "made with love", c.x, card.y + 17.0 * m, 13.0 * m, ROSE);
+            } else {
+                // the wrapped parcel: cream box, rose ribbon, a bow
+                let b = Rect::new(c.x - 26.0 * m, c.y - 22.0 * m, 52.0 * m, 44.0 * m);
+                rrect_fill(b, 6.0 * m, |_| hex(0xfff6dc));
+                draw_rectangle(c.x - 5.0 * m, b.y, 10.0 * m, b.h, ROSE);
+                draw_rectangle(b.x, c.y - 5.0 * m, b.w, 10.0 * m, ROSE);
+                draw_circle(c.x - 9.0 * m, b.y - 5.0 * m, 8.0 * m, ROSE);
+                draw_circle(c.x + 9.0 * m, b.y - 5.0 * m, 8.0 * m, ROSE);
+            }
+        }
+    }
+    // a granted wish: a gold coin of moves rises from her and fades
+    if f.wish && (SAVOUR..DONE).contains(&t) {
+        let u = (t - SAVOUR) / (DONE - SAVOUR);
+        let p = mouth + vec2(-60.0 * m, -40.0 * m - 70.0 * m * u);
+        draw_circle(p.x, p.y, 18.0 * m, fade(hex(0xf2c96b), 1.0 - u));
+        draw_circle_lines(p.x, p.y, 18.0 * m, 1.5 * m, fade(WHITE, 1.0 - u));
+        text_in(BODY, &format!("+{WANT_MOVES}"), p.x, p.y + 4.0 * m, 13.0 * m, fade(hex(0x2a1a5a), 1.0 - u));
+    }
+}
+
+/// A little heart: two circles and a point.
+fn heart(c: Vec2, r: f32, col: Color) {
+    draw_circle(c.x - r * 0.5, c.y, r * 0.6, col);
+    draw_circle(c.x + r * 0.5, c.y, r * 0.6, col);
+    draw_triangle(vec2(c.x - r * 1.05, c.y + r * 0.2), vec2(c.x + r * 1.05, c.y + r * 0.2), vec2(c.x, c.y + r * 1.25), col);
 }
 
 /// The pantry cards to show: the wished-for food first, then the rest in order, at most six.
