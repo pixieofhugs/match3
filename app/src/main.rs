@@ -1734,7 +1734,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         screens::blocked(round_hit(c, 30.0 * m), &format!("this charm wakes on level {} ✨", UNLOCK_AT[ch]));
     }
     let cast = k.r(36.0, 588.0, 318.0, 62.0);
-    ribbon_btn(jw, cast, "Cast!", m, now);
+    ribbon_btn(jw, cast, "Cast!", 20.0, m, now);
     if tapped(round_hit(close, 24.0 * m)) {
         Some(Event::Back)
     } else if tapped(cast) {
@@ -1770,7 +1770,7 @@ fn draw_pause(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
         }
     }
     let resume = k.r(36.0, 446.0, 318.0, 62.0);
-    ribbon_btn(jw, resume, "Resume", m, now);
+    ribbon_btn(jw, resume, "Resume", 20.0, m, now);
     let gp = screens::garland(k.p(80.0, 548.0), k.p(310.0, 548.0), 12.0 * m, 10, 5, m);
     let restart = screens::charm(jw, gp(0.27), 26.0 * m, "start over", Charm::Wand, m, now, 0.0);
     let garden = screens::charm(jw, gp(0.73), 26.0 * m, "garden", Charm::Leaf, m, now, 1.7);
@@ -1807,7 +1807,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     let gp = screens::garland(k.p(156.0, 574.0), k.p(374.0, 574.0), 12.0 * m, 10, 5, m);
     let garden = screens::charm(jw, gp(0.5), 26.0 * m, "garden", Charm::Leaf, m, now, 0.0);
     let again = k.r(36.0, 700.0, 318.0, 62.0);
-    ribbon_btn(jw, again, "Try again", m, now);
+    ribbon_btn(jw, again, "Try again", 20.0, m, now);
     // ignore taps for a moment so the last swipe can't skip past the popup
     if pl.end_t < 0.7 {
         return None;
@@ -1893,7 +1893,7 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
     }
     // 14 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the ribbon (#366)
     let next = k.r(36.0, 574.0, 318.0, 62.0);
-    ribbon_btn(jw, next, "Next level", m, now);
+    ribbon_btn(jw, next, "Next level", 20.0, m, now);
     let lockets = [(56.0, Icon::Seeds, "plant", Event::OpenPot), (140.0, Icon::Herbarium, "garden", Event::Garden)].map(|(x, icon, label, ev)| {
         let c = k.p(x, 690.0);
         screens::locket(jw, c, 27.0 * m, m, 1.0, Some(LIGHT_OF[3]), true);
@@ -2104,9 +2104,9 @@ fn ribbon(r: Rect, label: &str, size: f32, m: f32) {
 }
 /// The in-game popups' main action (#363): the house ribbon on a soft pink glow, a white sparkle drifting along it
 /// every 3.2s. No pills.
-fn ribbon_btn(jw: &Jewels, r: Rect, label: &str, m: f32, now: f32) {
+fn ribbon_btn(jw: &Jewels, r: Rect, label: &str, size: f32, m: f32, now: f32) {
     jw.glow(r.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
-    ribbon(r, label, 20.0 * m, m);
+    ribbon(r, label, size * m, m);
     let u = (now / 3.2).fract();
     let a = (u * std::f32::consts::PI).sin();
     jewel::sparkle(vec2(r.x + r.w * (0.18 + 0.64 * u), r.y + r.h * 0.28), 7.0 * m * a, 0.0, Color::new(1.0, 1.0, 1.0, 0.9 * a));
@@ -2149,7 +2149,7 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     text_in(BODY, head, x + hw / 2.0, k.p(0.0, 540.0).y, 13.0 * m, fade(LBL, 0.8));
     icons::sigil_icon(jw, Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m);
     let focus = k.r(36.0, 580.0, 318.0, 62.0);
-    ribbon_btn(jw, focus, "Focus together", m, now);
+    ribbon_btn(jw, focus, "Focus together", 20.0, m, now);
     let gp = screens::garland(k.p(120.0, 674.0), k.p(270.0, 674.0), 12.0 * m, 10, 5, m);
     let garden = screens::charm(jw, gp(0.5), 26.0 * m, "garden", screens::Charm::Leaf, m, now, 0.0);
     if cfg!(not(target_os = "android")) {

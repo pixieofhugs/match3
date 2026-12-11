@@ -103,16 +103,6 @@ pub fn wish(me: &coven_meta::copy::Bumbleina, lines: &coven_meta::journal::Lines
     save.want.map(|w| me.fill(&lines.want(w))).unwrap_or_default()
 }
 
-/// The "a wish" card at mockup (14, `top`), `w` wide: the wish wrapped in script, growing down to fit.
-pub fn wish_note(k: &Mock, top: f32, w: f32, wish: &str) -> Rect {
-    let lines = journal::wrap(SCRIPT, wish, 16.0 * k.m, (w - 22.0) * k.m);
-    let mut words = vec![(BODY, "a wish", 11.0, LBL, 22.0)];
-    words.extend(lines.iter().enumerate().map(|(i, l)| (SCRIPT, l.as_str(), 16.0, BLUSH, 44.0 + 20.0 * i as f32)));
-    let r = k.r(14.0, top, w, 32.0 + 20.0 * lines.len() as f32);
-    note(k, r, -3.0, &words);
-    r
-}
-
 /// Bumbleina's bubble (#230): why a tap can't act, or a first-time hint, near where it was asked for.
 struct Bubble {
     line: String,
@@ -461,13 +451,6 @@ fn outside_tap(k: &Mock, top: f32, mid_edit: bool, keep: Rect) -> bool {
 
 fn outside(p: Vec2, sheet_y: f32, keep: Rect) -> bool {
     p.y < sheet_y && !keep.contains(p)
-}
-
-/// An empty slot: a dark rounded box with a dotted silver edge and a faint word in the middle.
-fn slot(r: Rect, rad: f32, m: f32, word: &str) {
-    rrect_fill(r, rad, |_| Color::new(0.08, 0.047, 0.19, 0.7));
-    dotted(&rrect_points(r, rad), 4.0 * m, 0.8 * m, fade(SV, 0.5));
-    text_in(BODY, word, r.center().x, r.center().y + 4.5 * m, 13.0 * m, fade(LBL, 0.7));
 }
 
 /// Underlined pink link text. Returns the rect it answers taps in.

@@ -57,7 +57,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     }
 
     let go = k.r(36.0, gy + 156.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, go, r::GO, m, now);
+    crate::ribbon_btn(jw, go, r::GO, 20.0, m, now);
     tapped(go).then_some(Event::Garden)
 }
 
