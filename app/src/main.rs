@@ -115,6 +115,17 @@ struct Play {
     intro: Option<&'static tutorial::Intro>,
     /// ElementIntro's pointed swap: the board takes only it, until it's made or an item is used.
     guide: Option<(usize, usize)>,
+    /// Seconds with no swap, tap or item in play, and the swap the idle hint pulses once that passes `HINT_AFTER`.
+    idle: f32,
+    hint: Option<(usize, usize)>,
+}
+
+/// Seconds without a swap before the board pulses a move.
+const HINT_AFTER: f32 = 5.0;
+
+/// The idle clock one frame on: it runs while nothing is happening and resets the moment `busy`.
+fn idle_tick(idle: f32, dt: f32, busy: bool) -> f32 {
+    if busy { 0.0 } else { idle + dt }
 }
 impl Play {
     fn new(level: &Level, level_no: usize, seed: u64) -> Play {
@@ -161,6 +172,8 @@ impl Play {
             start,
             intro: None,
             guide: None,
+            idle: 0.0,
+            hint: None,
         }
     }
 }
@@ -493,6 +506,13 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
         }
         draw_piece(jw, *c, p, r, now, pl.ids[i], pose);
     }
+    if let Some((a, c)) = pl.hint {
+        let k = 0.5 + 0.5 * (now * 4.0).sin();
+        for i in [a, c] {
+            jw.glow(b.center(i), b.cs * (0.9 + 0.4 * k), Color::new(1.0, 0.9, 0.5, 0.55 + 0.4 * k));
+            draw_circle_lines(b.center(i).x, b.center(i).y, b.cs * (0.42 + 0.06 * k), b.cs * 0.05, Color::new(1.0, 0.95, 0.6, 0.6 + 0.4 * k));
+        }
+    }
     // power pieces going off
     if let Some(Phase::Pop(cleared, fired, _)) = pl.queue.front() {
         let fade = 1.0 - u;
@@ -579,6 +599,14 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     pl.land.iter_mut().for_each(|l| *l += dt);
     pl.pulse.iter_mut().for_each(|p| *p = (*p - dt * 3.0).max(0.0));
     pl.held = if pl.press.is_some() { pl.held + dt } else { 0.0 };
+    // the idle hint (follows the tutorial switch): any touch, swap, item or settling board resets it
+    let busy = !teach || !pl.queue.is_empty() || pl.press.is_some() || pl.armed.is_some() || pl.guide.is_some() || pl.game.over() || pl.frozen || is_mouse_button_down(MouseButton::Left);
+    pl.idle = idle_tick(pl.idle, dt, busy);
+    if pl.idle < HINT_AFTER {
+        pl.hint = None;
+    } else if pl.hint.is_none() {
+        pl.hint = pl.game.legal_moves().first().copied();
+    }
     let targets = gauge_targets(pl, u);
     for g in jewel::step_dust(&mut pl.dust, &targets, dt, u) {
         pl.filled[g] += 1.0 / 7.0; // 7 motes per jewel
@@ -1395,7 +1423,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 
     // the way home: cloud isles climb the sky and arc over her mirror to the castle
     screens::way_home(&k, jw, now, kingdom);
-    if tapped(k.r(0.0, 76.0, 60.0, 400.0)) || tapped(k.r(60.0, 70.0, 320.0, 50.0)) {
+    if tapped(k.r(ROAD_TAP[0], ROAD_TAP[1], ROAD_TAP[2], ROAD_TAP[3])) || tapped(k.r(60.0, 70.0, 320.0, 50.0)) {
         let lines = ["the way home".to_string(), "each level you win is a step closer".to_string(), format!("{} of {}", kingdom.0, kingdom.1)];
         screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
     }
@@ -1452,11 +1480,11 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
     use screens::pot_sheet::{bud_glow, Cup};
     for i in 0..4 {
-        let x = 50.0 + i as f32 * 96.67;
+        let x = cup_x(i);
         match garden.pots.get(i) {
             None => {
                 let lv = coven_meta::xp::level_of(coven_meta::xp::Unlock::Pot);
-                cup(&k, jw, art, x, SV, Cup::Locked, &lv.map_or("locked".to_string(), |lv| format!("locked · lv {lv}")));
+                cup(&k, jw, art, x, SV, Cup::Locked, ""); // the tap line below says why; a label here read as feed's lock
                 screens::blocked(k.r(x - 36.0, 446.0, 72.0, 72.0), &lv.map_or("this cup is still asleep ✨".to_string(), |lv| format!("this cup opens at lv {lv} ✨")));
             }
             Some(None) => {
@@ -1472,7 +1500,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                 None => {
                     cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bud), "bud");
                     moon(k.p(x + 30.0, 404.0), 8.0 * m); // asleep: it grows on, and blooms after a focus
-                    if pressed() && k.r(x - 36.0, 400.0, 72.0, 118.0).contains(pointer()) {
+                    if pressed() && k.r(x - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP).contains(pointer()) {
                         screens::why_not_go("it'll bloom after your next focus ✨", Some(("Start a focus", Event::OpenFocus)), "plant-not-ready");
                     }
                 }
@@ -1481,7 +1509,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                     if b.shimmer {
                         screens::bloom::shimmer(jw, k.p(x, 440.0), 30.0 * m, now);
                     }
-                    if tapped(k.r(x - 36.0, 400.0, 72.0, 118.0)) {
+                    if tapped(k.r(x - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP)) {
                         ev = Some(Event::OpenPotBloom(i));
                     }
                 }
@@ -1571,12 +1599,20 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     ev
 }
 
+/// Main's way-home tap rect (mock x, y, w, h): it ends where the cups' tap rects begin, so a thumb never lands on both.
+const ROAD_TAP: [f32; 4] = [0.0, 76.0, 60.0, 324.0];
+/// Top of a planted cup's tap rect (mock y); the rect runs down to the shelf at 518.
+const CUP_TOP: f32 = 400.0;
+fn cup_x(i: usize) -> f32 {
+    50.0 + i as f32 * 96.67
+}
+
 /// The wish card (#236): its title, the loop's five steps, and the button to the next one.
 fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::WishStep, me: &coven_meta::copy::Bumbleina) -> (Vec<String>, Option<(&'static str, Event)>) {
     use coven_meta::want::WishStep::*;
     let Some(w) = want else { return (vec!["no wish yet".into(), me.fill("{they} will make a wish when you next open the garden ✨")], None) };
     let mut lines = vec![format!("{}, step by step", w.name())];
-    lines.extend(["1. win a level for a seed", "2. plant it with 3 green mana", "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to {them} for the bonus"].map(|l| me.fill(l)));
+    lines.extend(["1. win a level for a seed", "2. plant it with 3 mint mana", "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to {them} for the bonus"].map(|l| me.fill(l)));
     let go = match step {
         NoWish => None,
         Seed | Plant { green: false } => Some(("Play", Event::OpenLevel)),
@@ -1900,13 +1936,6 @@ enum Setting {
     Tutorial,
     /// Not built yet.
     Soon,
-}
-/// An on/off switch (the block-list's rows).
-fn switch(r: Rect, on: bool, m: f32) {
-    rrect_fill(r, r.h / 2.0, |v| if on { mix(hex(0xf7a0c6), hex(0xc94b85), v) } else { hex(0x1e1448) });
-    outline(&rrect_points(r, r.h / 2.0), 1.5 * m, WHITE);
-    let kx = if on { r.right() - 12.5 * m } else { r.x + 12.5 * m };
-    draw_circle(kx, r.center().y, 10.5 * m, if on { hex(0xf4f1ff) } else { hex(0x9c90cc) });
 }
 /// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with the mirror.
 /// `apps_on`: block-listed apps switched on.
@@ -2483,7 +2512,6 @@ async fn main() {
     let mut labels = std::collections::HashMap::new(); // their names, read with them
     let mut bell = screens::focus_setup::Access::new();
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose (needs a numeric SIGILS_BANK) opens on the board as it ends
-    let mut framelog = FrameLog::new();
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("main") => Screen::Main,
         Ok("levelstart") => Screen::LevelStart,
@@ -2513,7 +2541,12 @@ async fn main() {
             pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
             mode = Screen::Play;
         }
-        Some(false) => (pl.game.moves_left, mode) = (0, Screen::Play),
+        Some(false) => {
+            (pl.game.moves_left, mode) = (0, Screen::Play);
+            if std::env::var("SIGILS_HALF").is_ok() {
+                pl.game.goals.iter_mut().for_each(|g| g.1 /= 2); // SIGILS_HALF=1: the goals half done, so lose shows a half-lit spell
+            }
+        }
         None => {}
     }
     empty_bank_for_bankempty(mode, &mut save, test_run);
@@ -2891,7 +2924,7 @@ async fn main() {
                 evs.extend(screens::focus_done::draw(&mut save, clock.now, &me, &jw, &bee));
             }
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
-            Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
+            Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
@@ -2904,7 +2937,7 @@ async fn main() {
                 screens::poke::at(&me, Mock::new().r(155.0, 88.0, 80.0, 166.0));
                 bee.outfit = me.outfit as usize;
             }
-            Screen::StarterGift => evs.extend(screens::starter_gift::draw(&jw)),
+            Screen::StarterGift => evs.extend(screens::starter_gift::draw(&jw, &bee)),
             Screen::BreakOver => {
                 evs.extend(screens::break_over::draw(&mut save, clock.now, &mut one_more, &jw, &bee));
                 screens::poke::at(&me, Mock::new().r(135.0, 126.0, 120.0, 270.0));
@@ -3140,42 +3173,28 @@ async fn main() {
                 audio::play_sound(track(&mut music, w).await, audio::PlaySoundParams { looped: true, volume: if w == FOCUS_SLOT { 0.45 } else { 0.6 } });
             }
             playing = want;
-        } else if save.sounds[0] && !test_run && get_time() > 1.0 && get_time() - mode_at > 1.0 {
-            if let Some(next) = prefetch_slot(mode == Screen::FocusRun, board, levels[idx].hard, home_turn, board_turn, |s| music[s].is_some()) {
+        } else if save.sounds[0] && !test_run && get_time() - mode_at > 1.0 && (!board || mode == Screen::Win) && mode != Screen::FocusRun {
+            if let Some(&next) = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, home_turn, board_turn).iter().find(|&&s| music[s].is_none()) {
                 track(&mut music, next).await;
+            }
+        }
+        // keep only what plays or is next, so RSS stays near launch instead of climbing to every track decoded
+        let keep = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, home_turn, board_turn);
+        for (s, t) in music.iter_mut().enumerate() {
+            if playing != Some(s) && !keep.contains(&s) {
+                *t = None;
             }
         }
         if TICK.replace(false) {
             sfx::play("ui-tap");
         }
         shot();
-        framelog.tick(mode);
-        next_frame().await;
-        framelog.resume();
-    }
-}
-
-/// SIGILS_FRAMELOG=<path>: one line per frame (index, ms since the last frame, ms of our own work in it, screen). Off unless set.
-struct FrameLog(Option<(std::io::BufWriter<std::fs::File>, std::time::Instant, u64, std::time::Instant)>);
-
-impl FrameLog {
-    fn new() -> Self {
-        let f = std::env::var("SIGILS_FRAMELOG").ok().and_then(|p| std::fs::File::create(p).ok());
-        Self(f.map(|f| (std::io::BufWriter::new(f), std::time::Instant::now(), 0, std::time::Instant::now())))
-    }
-    fn tick(&mut self, mode: Screen) {
-        use std::io::Write;
-        if let Some((w, last, n, work)) = &mut self.0 {
-            unsafe { get_internal_gl() }.flush(); // draws are batched; count the submit in our work
-            let ms = |t: &std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
-            let _ = writeln!(w, "{n} {:.2} {:.2} {mode:?}", ms(last), ms(work));
-            let _ = w.flush();
-            (*last, *n) = (std::time::Instant::now(), *n + 1);
+        if let Some(t) = tour.as_mut() {
+            t.submit();
         }
-    }
-    fn resume(&mut self) {
-        if let Some(f) = &mut self.0 {
-            f.3 = std::time::Instant::now();
+        next_frame().await;
+        if let Some(t) = tour.as_mut() {
+            t.resume();
         }
     }
 }
@@ -3407,28 +3426,46 @@ fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, home
     }
 }
 
-/// The next track to decode while idle, one per frame: the next board track and the next home track, only from home
-/// screens. A board or the focus timer never decodes, since a synchronous decode would freeze play.
-fn prefetch_slot(focus: bool, board: bool, hard: bool, home_turn: usize, board_turn: usize, cached: impl Fn(usize) -> bool) -> Option<usize> {
-    if focus || board {
-        return None;
-    }
+/// The tracks worth holding decoded, in the order to decode them: the focus track on the focus screens, the next
+/// board track (`hard` is the level that opens next: the next one, on Win) and the next home track. Anything else is
+/// evicted. A board or the focus timer never decodes (a synchronous decode would freeze play), except on Win.
+fn next_slots(mode: Screen, hard: bool, home_turn: usize, board_turn: usize) -> Vec<usize> {
     let next_board = if hard { HARD_SLOT } else { BOARD_SLOTS[board_turn % BOARD_SLOTS.len()] };
-    [next_board, HOME_SLOTS[home_turn % HOME_SLOTS.len()]].into_iter().find(|&s| !cached(s))
+    let focus = matches!(mode, Screen::FocusSetup | Screen::FocusRun).then_some(FOCUS_SLOT);
+    focus.into_iter().chain([next_board, HOME_SLOTS[home_turn % HOME_SLOTS.len()]]).collect()
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn prefetch_never_on_a_board_or_focus() {
-        use super::prefetch_slot as p;
-        for (focus, board) in [(true, false), (false, true), (true, true)] {
-            assert_eq!(p(focus, board, false, 0, 0, |_| false), None);
+    fn main_road_tap_clear_of_cups() {
+        use super::{cup_x, CUP_TOP, ROAD_TAP};
+        let road = macroquad::prelude::Rect::new(ROAD_TAP[0], ROAD_TAP[1], ROAD_TAP[2], ROAD_TAP[3]);
+        for i in 0..4 {
+            let cup = macroquad::prelude::Rect::new(cup_x(i) - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP);
+            assert!(road.bottom() <= cup.y || road.right() <= cup.x, "road tap overlaps cup {i}"); // touching edges are fine
         }
-        assert_eq!(p(false, false, false, 1, 1, |_| false), Some(6), "next board track first");
-        assert_eq!(p(false, false, true, 1, 1, |_| false), Some(super::HARD_SLOT));
-        assert_eq!(p(false, false, false, 1, 1, |s| s == 6), Some(3), "then the next home track");
-        assert_eq!(p(false, false, false, 1, 1, |_| true), None);
+    }
+
+    #[test]
+    fn idle_clock_runs_while_quiet_and_resets_on_any_activity() {
+        use super::{idle_tick, HINT_AFTER};
+        let mut t = 0.0;
+        for _ in 0..61 {
+            t = idle_tick(t, 0.1, false);
+        }
+        assert!(t >= HINT_AFTER);
+        assert_eq!(idle_tick(t, 0.1, true), 0.0);
+        assert!(idle_tick(0.0, 0.1, false) < HINT_AFTER);
+    }
+
+    #[test]
+    fn next_slots_are_what_comes_next() {
+        use super::{next_slots as n, Screen::*};
+        assert_eq!(n(Main, false, 1, 1), [6, 3], "next board track first, then the next home track");
+        assert_eq!(n(Main, true, 1, 1), [super::HARD_SLOT, 3]);
+        assert_eq!(n(FocusSetup, false, 1, 1), [super::FOCUS_SLOT, 6, 3], "the focus track is ready before the timer starts");
+        assert_eq!(n(Win, false, 1, 1), [6, 3], "Win's next level has its track ready");
     }
 
     #[test]

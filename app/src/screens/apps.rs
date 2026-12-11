@@ -15,7 +15,8 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
     let row = |i: usize, y0: f32| (y0 + i as f32 * 46.0, k.p(0.0, y0 + i as f32 * 46.0 + 28.0).y);
     // long names shrink to fit beside the switch; the package name when the phone gave no label
     let label = |p: &str, y: f32| {
-        let s = labels.get(p).map_or(p, String::as_str);
+        let nice = nice_name(p);
+        let s = labels.get(p).map_or(nice.as_str(), String::as_str);
         text_a(BODY, s, k.p(30.0, 0.0).x, y, (14.0 * m).min(222.0 * m * 14.0 / text_w(BODY, s, 14.0).max(1.0)), SV, 0.0)
     };
     // a section title as in Settings: a small gem, then the words
@@ -36,8 +37,15 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
             dotted(&[k.p(20.0, ry), k.p(370.0, ry)], 4.0 * m, 0.6 * m, fade(SV, 0.3));
         }
         label(&a.pkg, ty);
-        let sw = k.r(262.0, ry + 9.0, 50.0, 28.0);
-        switch(sw, a.on, m);
+        // a gem socket you light: a lit sky gem keeps the app out of your focus
+        let gc = k.p(290.0, ry + 23.0);
+        let sw = Rect::new(gc.x - 16.0 * m, gc.y - 16.0 * m, 32.0 * m, 32.0 * m);
+        if a.on {
+            jw.glow(gc, 30.0 * m, fade(LIGHT_OF[4], 0.7));
+        }
+        draw_circle(gc.x, gc.y, 14.0 * m, if a.on { mix(FRAME, GEMS[4], 0.4) } else { hex(0x1a1240) });
+        draw_circle_lines(gc.x, gc.y, 14.0 * m, 1.6 * m, fade(SV, if a.on { 1.0 } else { 0.45 }));
+        jw.draw(4, gc, 7.0 * m, now, 4900 + i as u32, Pose { alpha: if a.on { 1.0 } else { 0.3 }, ..Default::default() });
         text_in(BODY, "×", k.p(344.0, 0.0).x, ty, 22.0 * m, LBL);
         if tapped(grow(sw, 8.0 * m)) {
             a.on = !a.on;
@@ -75,4 +83,24 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
     }
     text_in(SCRIPT, "every other minute is still yours to keep", k.p(195.0, 0.0).x, k.p(0.0, 790.0).y, 15.0 * m, BLUSH);
     (ev, changed)
+}
+
+/// A readable name when the phone gives no label: the package's last part that isn't filler, capitalised
+/// ("com.reddit.frontpage" → "Reddit").
+fn nice_name(pkg: &str) -> String {
+    const FILLER: [&str; 8] = ["com", "org", "tv", "dev", "android", "mobile", "frontpage", "app"];
+    let part = pkg.split('.').rev().find(|p| !FILLER.contains(p)).unwrap_or(pkg);
+    let mut c = part.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn package_names_read_as_names() {
+        assert_eq!(super::nice_name("com.reddit.frontpage"), "Reddit");
+        assert_eq!(super::nice_name("com.google.android.youtube"), "Youtube");
+        assert_eq!(super::nice_name("org.jellyfin.mobile"), "Jellyfin");
+        assert_eq!(super::nice_name("com.android.app"), "Com.android.app"); // all filler: the package as it is
+    }
 }
