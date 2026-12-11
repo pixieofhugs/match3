@@ -8,6 +8,7 @@ pub mod bloom;
 pub mod break_over;
 pub mod create;
 pub mod feed;
+pub mod feed_takes;
 pub mod focus_done;
 pub mod focus_run;
 pub mod focus_setup;
