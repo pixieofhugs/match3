@@ -72,9 +72,9 @@ pub fn rune_socket(jw: &Jewels, i: usize, p: Vec2, on: bool, m: f32, t: f32) {
     jw.draw(i as u8, p, 15.0 * m, t, 4700 + i as u32, Pose { alpha: if on { 1.0 } else { 0.35 }, ..Default::default() });
 }
 
-/// A silver garland sagging `sag` between `g0` and `g1`, with `beads` beads along it (every 4th a bigger sky bead)
+/// A silver garland sagging `sag` between `g0` and `g1`, with `beads` beads along it (every `sky`th a bigger sky bead)
 /// and a sparkle at each end. Returns the curve, 0 to 1 along its length, to hang charms from.
-pub fn garland(g0: Vec2, g1: Vec2, sag: f32, beads: usize, m: f32) -> impl Fn(f32) -> Vec2 {
+pub fn garland(g0: Vec2, g1: Vec2, sag: f32, beads: usize, sky: usize, m: f32) -> impl Fn(f32) -> Vec2 {
     let gp = move |u: f32| g0.lerp(g1, u) + vec2(0.0, sag * 4.0 * u * (1.0 - u));
     for j in 0..40 {
         let (a, b) = (gp(j as f32 / 40.0), gp((j + 1) as f32 / 40.0));
@@ -82,7 +82,7 @@ pub fn garland(g0: Vec2, g1: Vec2, sag: f32, beads: usize, m: f32) -> impl Fn(f3
     }
     for j in 0..=beads {
         let q = gp(j as f32 / beads as f32);
-        draw_circle(q.x, q.y, if j % 4 == 0 { 3.2 } else { 2.0 } * m, if j % 4 == 0 { LIGHT_OF[4] } else { SV });
+        draw_circle(q.x, q.y, if j % sky == 0 { 3.2 } else { 2.0 } * m, if j % sky == 0 { LIGHT_OF[4] } else { SV });
     }
     for q in [g0, g1] {
         jewel::sparkle(q, 9.0 * m, 0.0, WHITE);
@@ -96,6 +96,10 @@ pub enum Charm {
     Pause(bool),
     /// Violet, with a sealed sparkle.
     End,
+    /// Mint, with a white leaf.
+    Leaf,
+    /// Sky, with a star wand.
+    Wand,
 }
 
 /// A round silver charm hanging from a garland at `hook` on a short thread, swaying a little, with `label` under it.
@@ -108,6 +112,8 @@ pub fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, 
     let face = match kind {
         Charm::Pause(_) => GEMS[4],
         Charm::End => GEMS[5],
+        Charm::Leaf => GEMS[3],
+        Charm::Wand => GEMS[4],
     };
     jw.glow(c, r * 1.6, fade(face, 0.35));
     draw_circle(c.x, c.y, r + 4.5 * m, FRAME);
@@ -128,6 +134,24 @@ pub fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, 
         Charm::End => {
             jewel::sparkle(c, 13.0 * m, 0.0, WHITE);
             draw_circle(c.x, c.y, 2.5 * m, face);
+        }
+        Charm::Leaf => {
+            // a leaf: two arcs from the stem to the tip, with a midrib
+            let (base, tip) = (c + vec2(-8.0, 10.0) * m, c + vec2(9.0, -11.0) * m);
+            let (mid, n) = ((base + tip) / 2.0, vec2(0.7, 0.7) * 7.0 * m);
+            let side = |sgn: f32, u: f32| base.lerp(tip, u) + n * sgn * (u * std::f32::consts::PI).sin();
+            for sgn in [-1.0, 1.0] {
+                for j in 0..8 {
+                    let (a, b) = (side(sgn, j as f32 / 8.0), side(sgn, (j + 1) as f32 / 8.0));
+                    draw_triangle(mid, a, b, WHITE);
+                }
+            }
+            draw_line(base.x - 3.0 * m, base.y + 3.0 * m, tip.x, tip.y, 1.5 * m, face);
+        }
+        Charm::Wand => {
+            let (a, b) = (c + vec2(-9.0, 10.0) * m, c + vec2(4.0, -3.0) * m);
+            draw_line(a.x, a.y, b.x, b.y, 3.0 * m, WHITE);
+            jewel::sparkle(c + vec2(6.0, -6.0) * m, 13.0 * m, 0.0, WHITE);
         }
     }
     draw_arc(c.x, c.y, 32, r - 5.0 * m, 205.0, 2.5 * m, 50.0, fade(WHITE, 0.6)); // its shine
@@ -162,6 +186,13 @@ pub fn mirror(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
         let (p0, p1) = (r.point() + vec2(r.w * (0.2 + off), r.h * 0.62), r.point() + vec2(r.w * (0.62 + off), r.h * 0.22));
         draw_line(p0.x, p0.y, p1.x, p1.y, wd * m, fade(WHITE, a));
     }
+    // the glass is a window home: a few stars, and far off the Cloud Kingdom she fell from, behind her shoulder
+    for i in 0..9 {
+        let p = r.point() + vec2(r.w * (0.12 + 0.76 * jewel::hash(7700, i)), r.h * (0.12 + 0.5 * jewel::hash(7701, i)));
+        let tw = 0.5 + 0.5 * (t * 1.7 + i as f32 * 2.1).sin();
+        draw_circle(p.x, p.y, (0.8 + 0.7 * tw) * m, fade(WHITE, 0.35 + 0.4 * tw));
+    }
+    home(r.point() + vec2(r.w * 0.74, r.h * 0.3), r.w * 0.2, 0.55, t);
     bee.draw(vec2(r.center().x, r.bottom() - r.h * 12.0 / 190.0), r.h * 140.0 / 190.0, t, false); // her feet just above the sill
     outline(&pts, 8.0 * m, FRAME);
     outline(&pts, 5.0 * m, SILVER_MID);
@@ -238,4 +269,108 @@ pub fn locket(jw: &Jewels, c: Vec2, r: f32, m: f32, a: f32, glow: Option<Color>,
             draw_circle(p.x, p.y, 2.4 * m, fade(SV, a));
         }
     }
+}
+
+const WAX: Color = hex(0xd9437f);
+const WAX_DARK: Color = hex(0xa8285e);
+const MOON_DISC: Color = hex(0x241a55);
+
+/// The break as `n` moons `gap` apart, centred on `at`, that wane one a minute: a full minute left is a cream full
+/// moon, part of a minute a crescent, spent a dark disc. `left` is the seconds of break remaining.
+pub fn waning_moons(jw: &Jewels, at: Vec2, n: usize, left: u64, gap: f32, m: f32) {
+    for i in 0..n {
+        let p = at + vec2((i as f32 - (n as f32 - 1.0) / 2.0) * gap, 0.0);
+        let full = (left as f32 / 60.0 - i as f32).clamp(0.0, 1.0);
+        draw_circle(p.x, p.y, 7.0 * m, MOON_DISC);
+        draw_circle_lines(p.x, p.y, 7.0 * m, 1.2 * m, fade(SV, 0.8));
+        if full >= 1.0 {
+            jw.glow(p, 14.0 * m, Color::new(1.0, 0.95, 0.75, 0.6));
+            draw_circle(p.x, p.y, 6.0 * m, CREAM);
+        } else if full > 0.0 {
+            moon(p, 6.0 * m);
+        }
+    }
+}
+
+/// The finished spell filling radius `rad` about `c`: its rings, the {n/7} weave of the `lit` stars (a whole spell
+/// closes its loop), the six runes in small sockets, and the focus-mana orb filled to lit/n.
+pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, t: f32, m: f32) {
+    let f = lit as f32 / n as f32;
+    jw.glow(c, rad * 1.6, Color::new(0.55, 0.78, 1.0, 0.1 + 0.25 * f));
+    draw_circle_lines(c.x, c.y, rad * 1.08, 1.2 * m, fade(SV, 0.55));
+    let turn = t * TAU / 240.0;
+    dotted(&(0..120).map(|i| c + Vec2::from_angle(i as f32 * TAU / 120.0 + turn) * rad * 1.04).collect::<Vec<_>>(), 6.0 * m, 0.9 * m, fade(SV, 0.5));
+    let star = |i: usize| c + Vec2::from_angle((i * 7 % n) as f32 / n as f32 * TAU - TAU / 4.0) * rad;
+    let link = |a: usize, b: usize| draw_line(star(a).x, star(a).y, star(b).x, star(b).y, 1.0 * m, fade(SV, 0.55));
+    for i in 1..lit {
+        link(i - 1, i);
+    }
+    if lit == n && n > 2 {
+        link(n - 1, 0);
+    }
+    for i in 0..n {
+        let p = star(i);
+        if i < lit {
+            jw.glow(p, 12.0 * m, Color::new(0.72, 0.82, 1.0, 0.6));
+            jewel::sparkle(p, 6.0 * m, 0.0, WHITE);
+        } else {
+            draw_circle(p.x, p.y, 2.0 * m, DIM_VIOLET);
+        }
+    }
+    for i in 0..GEMS.len() {
+        let a = -TAU / 4.0 + TAU / 12.0 + i as f32 * TAU / 6.0;
+        rune_socket(jw, i, c + Vec2::from_angle(a) * rad * 0.72, f * 25.0 >= (i + 1) as f32 * 4.0, m * 14.0 / 21.0, t);
+    }
+    mana_orb(c, rad * 0.36, f, t, 0.0, m * 0.6);
+}
+
+/// The sealed bonus as a rose wax seal of radius `r`, its edge dripped, a sparkle pressed in. Unbroken (`roll` None)
+/// it breathes and asks to be tapped; broken, its halves tip apart with "+N" between them. True when tapped.
+pub fn wax_seal(jw: &Jewels, at: Vec2, r: f32, roll: Option<u32>, t: f32, m: f32) -> bool {
+    match roll {
+        None => {
+            let breathe = 1.0 + 0.04 * (t * 2.2).sin();
+            let r = r * breathe;
+            jw.glow(at, r * 2.4, Color::new(0.95, 0.45, 0.65, 0.45 + 0.2 * (t * 2.2).sin()));
+            for i in 0..9 {
+                let p = at + Vec2::from_angle(i as f32 * TAU / 9.0 + 0.3) * r * 0.86;
+                draw_circle(p.x, p.y, r * 0.3, WAX_DARK);
+            }
+            draw_circle(at.x, at.y, r, WAX);
+            draw_circle_lines(at.x, at.y, r * 0.72, 1.6 * m, fade(WAX_DARK, 0.9));
+            jewel::sparkle(at, r * 0.55, 0.0, BLUSH);
+            draw_arc(at.x, at.y, 24, r * 0.82, 200.0, 2.0 * m, 60.0, fade(WHITE, 0.5));
+            text_in(BODY, "tap to break the seal", at.x, at.y + r + 15.0 * m, 12.0 * m, BLUSH);
+            tapped(Rect::new(at.x - r * 1.6, at.y - r * 1.6, r * 3.2, r * 3.2 + 20.0 * m))
+        }
+        Some(n) => {
+            for sx in [-1.0f32, 1.0] {
+                let p = at + vec2(sx * r * 1.5, 6.0 * m);
+                draw_arc(p.x, p.y, 24, r * 0.22, if sx < 0.0 { 100.0 } else { 280.0 }, r * 0.44, 160.0, WAX);
+                jewel::sparkle(p + vec2(sx * r * 0.5, -r * 0.5), 5.0 * m, 0.0, fade(WHITE, 0.8));
+            }
+            jw.glow(at, r * 2.0, Color::new(1.0, 0.92, 0.6, 0.7));
+            text_in(DECO, &format!("+{n}"), at.x, at.y + 8.0 * m, 24.0 * m, CREAM);
+            text_in(BODY, "from your seal", at.x, at.y + r + 15.0 * m, 12.0 * m, BLUSH);
+            false
+        }
+    }
+}
+
+/// The Cloud Kingdom far away: a castle of three spires on a bank of cloud, its windows lit, `s` wide, at `alpha`.
+pub fn home(c: Vec2, s: f32, alpha: f32, t: f32) {
+    let u = s / 40.0;
+    let cream = fade(SV, alpha);
+    for (dx, dy, r) in [(-14.0, 8.0, 9.0), (0.0, 6.0, 12.0), (14.0, 8.0, 9.0), (-6.0, 11.0, 8.0), (8.0, 11.0, 8.0)] {
+        draw_circle(c.x + dx * u, c.y + dy * u, r * u, fade(SILVER_MID, alpha * 0.8)); // its cloud bank
+    }
+    for (dx, wd, ht) in [(-9.0, 6.0, 16.0), (9.0, 6.0, 16.0), (0.0, 9.0, 24.0)] {
+        let (x, top) = (c.x + dx * u, c.y + 2.0 * u - ht * u);
+        draw_rectangle(x - wd * u / 2.0, top, wd * u, ht * u, cream);
+        draw_triangle(vec2(x - wd * u * 0.7, top), vec2(x + wd * u * 0.7, top), vec2(x, top - 9.0 * u), cream);
+        let glow = 0.6 + 0.4 * (t * 1.3 + dx).sin();
+        draw_circle(x, top + 5.0 * u, 1.3 * u, fade(hex(0xffe39a), alpha * glow)); // a lit window
+    }
+    draw_line(c.x, c.y - 31.0 * u, c.x, c.y - 37.0 * u, 0.8 * u, cream);
+    draw_triangle(vec2(c.x, c.y - 37.0 * u), vec2(c.x + 5.0 * u, c.y - 35.5 * u), vec2(c.x, c.y - 34.0 * u), fade(ROSE, alpha));
 }

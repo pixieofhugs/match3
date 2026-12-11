@@ -164,8 +164,8 @@ impl Rig {
             include_bytes!("../art/bumbleina/mouth-open.png"),
             include_bytes!("../art/bumbleina/mouth-surprised.png"),
         ];
-        let mut images = crate::plants::decode_all(&files).into_iter(); // in the order the fields below take them
-        let mut tex = |_: &[u8]| Texture2D::from_image(&images.next().unwrap());
+        let images = crate::plants::decode_all(&files);
+        let tex = |b: &[u8]| Texture2D::from_image(&images[files.iter().position(|f| *f == b).expect("in files")]);
         let eyes = |tex| Layer { tex, at: vec2(346.0, 158.0) };
         let mouth = |tex| Layer { tex, at: vec2(393.0, 215.0) };
         Rig {
@@ -427,7 +427,7 @@ mod tests {
         for keys in &TABLES[..4] {
             assert!(keys.iter().all(|k| k.1.abs() <= 25.0), "a bone turns past 25 deg from its drawing: {keys:?}");
         }
-        assert!(ARM_GRID * ARM_GRID * 6 < 5000, "arm mesh overflows one macroquad batch");
+        const { assert!(ARM_GRID * ARM_GRID * 6 < 5000, "arm mesh overflows one macroquad batch") };
     }
 
     #[test]

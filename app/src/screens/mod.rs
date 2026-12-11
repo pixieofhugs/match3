@@ -486,20 +486,6 @@ fn link_hit(x0: f32, y: f32, size: f32, w: f32, m: f32) -> Rect {
     Rect::new(x0 - 8.0 * m, mid - h / 2.0, w + 16.0 * m, h)
 }
 
-/// A teacup (`.cup`) whose saucer bottom is at `base`, `s` mockup px per cup unit (1 = the spec's 52px bowl).
-/// `tea` fills it with a glowing mana colour.
-fn teacup(jw: &Jewels, base: Vec2, s: f32, tea: Option<Color>) {
-    let bowl = Rect::new(base.x - 26.0 * s, base.y - 38.0 * s, 52.0 * s, 30.0 * s);
-    draw_circle_lines(bowl.right() + 1.0 * s, bowl.y + 10.5 * s, 6.0 * s, 2.0 * s, hex(0xd9d2f5));
-    rrect_fill(bowl, 15.0 * s, |t| mix(hex(0xf4f1ff), hex(0xb9b0e0), t));
-    draw_rectangle(bowl.x, bowl.y, bowl.w, 10.0 * s, hex(0xf4f1ff));
-    if let Some(c) = tea {
-        jw.glow(vec2(base.x, bowl.y), 20.0 * s, fade(c, 0.6));
-        draw_ellipse(base.x, bowl.y, 20.0 * s, 6.0 * s, 0.0, c);
-    }
-    rrect_fill(Rect::new(base.x - 34.0 * s, base.y - 9.0 * s, 68.0 * s, 9.0 * s), 4.5 * s, |_| hex(0xd9d2f5));
-}
-
 /// The selected pill's fill, top to bottom; white text on the lightest stop is at least 4.5:1 (tested).
 const TAB_TOP: Color = hex(0xc24680);
 const TAB_BOT: Color = hex(0xa8356f);
