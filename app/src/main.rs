@@ -1979,9 +1979,9 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_o
         let ry = 480.0 + i as f32 * 30.0;
         text_a(BODY, label, k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y, 14.0 * m, SV, 0.0);
         jewel::sparkle(k.p(356.0, ry + 15.0), 9.0 * m, 0.0, SV);
-        if tapped(k.r(96.0, ry, 278.0, 30.0)) {
-            ev = Some(Event::OpenCreate);
-        }
+    }
+    if tapped(k.r(96.0, 454.0, 278.0, 84.0)) {
+        ev = Some(Event::OpenCreate); // both lines open Create, so one 84-px hit rect, over the 48 minimum
     }
 
     screens::section_head(jw, &k, 557.0, 2, "About", now);
@@ -2714,6 +2714,7 @@ async fn main() {
                     (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me) = locals.clone();
                     if let Some(s) = ghost_snap.clone() {
                         (pl, idx, seed, clock, nudge, one_more, paid) = s;
+                        clock.rebase();
                     }
                     flow = screen::Flow::new();
                     flow.since = 10.0;

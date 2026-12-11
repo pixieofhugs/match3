@@ -58,6 +58,9 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     let total = mins + b.first_ever + b.first_day + b.comeback + b.roll.unwrap_or(0);
     text_in(DECO, &format!("+{total} moves"), cx, y(410.0), 30.0 * m, CREAM);
     let mut parts = vec![format!("{mins} focused")];
+    if let Some(w) = focus.as_ref().map(|s| s.wandered_min).filter(|&w| w > 0) {
+        parts.push(format!("{w} wandered"));
+    }
     for (label, n) in [("first ever", b.first_ever), ("first today", b.first_day), ("welcome back", b.comeback), ("seal", b.roll.unwrap_or(0))] {
         if n > 0 {
             parts.push(format!("+{n} {label}"));
