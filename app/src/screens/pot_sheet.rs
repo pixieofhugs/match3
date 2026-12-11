@@ -175,8 +175,6 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
             None => held.push((s, 1)),
         }
     }
-    // shortcut: only the first four species held get a packet; add paging when players hold more kinds than that.
-    held.truncate(4);
     pick.0 = pick.0.min(held.len().saturating_sub(1));
     let level = save.progress.level();
     if !colour_open(pick.1, level) {
@@ -252,9 +250,14 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     let tin = k.r(30.0, 646.0, 330.0, 52.0);
     let back = Rect::new(tin.x + 8.0 * m, tin.y - 10.0 * m, tin.w - 16.0 * m, 16.0 * m);
     rrect_fill(back, 8.0 * m, |_| hex(0x8a7fc0)); // the tin's inside back wall
-    for i in 0..4 {
-        let x = tin.x + (44.0 + i as f32 * 80.0) * m;
-        let Some(&(s, n)) = held.get(i) else { continue };
+    // one shelf for every kind held: 3.4 packets in view, the next peeking over the tin's edge
+    let shelf = parts::shelf(1, Rect::new(tin.x, tin.y - 80.0 * m, tin.w, 140.0 * m), held.len(), 96.0 * m, pick.0);
+    shelf.clip();
+    for (i, &(s, n)) in held.iter().enumerate() {
+        if !shelf.shown(i) {
+            continue;
+        }
+        let x = shelf.x(i);
         let gem = RARITY_GEM[s.rarity() as usize];
         let on = i == pick.0 && pick.1 == GREEN;
         let c = vec2(x, tin.y - if on { 44.0 } else { 28.0 } * m); // most of the packet shows above the tin's rim
@@ -265,10 +268,11 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         if n > 1 {
             text_in(BODY, &format!("×{n}"), c.x + 22.0 * m, c.y - 20.0 * m, 11.0 * m, CREAM);
         }
-        if tapped(Rect::new(x - 36.0 * m, tin.y - 76.0 * m, 72.0 * m, 136.0 * m)) {
+        if shelf.tapped(Rect::new(x - 36.0 * m, tin.y - 76.0 * m, 72.0 * m, 136.0 * m)) {
             *pick = (i, GREEN);
         }
     }
+    shelf.unclip();
     // the tin's front: lilac metal, a rolled rim, and a label for each packet in it
     rrect_fill(tin, 10.0 * m, |t| mix(hex(0xd9d2f5), hex(0x9b8fd0), t));
     draw_rectangle(tin.x, tin.y, tin.w, 6.0 * m, hex(0xf4f1ff));
@@ -278,9 +282,10 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         text_in(SCRIPT, "no seeds yet", tin.center().x, tin.center().y + 8.0 * m, 17.0 * m, ink);
         blocked(tin, "win a level for a seed ✨");
     }
-    for (i, &(s, _)) in held.iter().enumerate() {
-        text_in(SCRIPT, s.name(), tin.x + (44.0 + i as f32 * 80.0) * m, tin.center().y + 10.0 * m, 15.0 * m, ink);
+    for (i, &(s, _)) in held.iter().enumerate().filter(|&(i, _)| (shelf.x(i) - tin.center().x).abs() < tin.w / 2.0 - 34.0 * m) { // a label never spills off the tin
+        text_in(SCRIPT, s.name(), shelf.x(i), tin.center().y + 10.0 * m, 15.0 * m, ink);
     }
+    shelf.dots(jw, tin.center().x, tin.bottom() + 9.0 * m, m, now);
     let plant = k.r(36.0, 716.0, 318.0, 62.0);
     crate::ribbon_btn(jw, plant, "Water it!", 20.0, m, now, ready);
     // the first time mint mana is short, she says where it comes from (#230)
@@ -350,7 +355,6 @@ fn rain_cloud(jw: &Jewels, c: Vec2, s: f32, tint: Color, raining: bool, now: f32
 
 #[cfg(test)]
 mod tests {
-    use crate::screen::{next, Event, Screen};
     use coven_meta::garden::{Crystal, Species};
 
     #[test]
