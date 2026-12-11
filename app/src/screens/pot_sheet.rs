@@ -11,6 +11,11 @@ pub const RARITY_GEM: [u8; 4] = [3, 3, 2, 5];
 
 /// Draws a bud at `stage` with its soil (or rock) bottom centre at `base`; `h` is how tall its bloom would be.
 /// `art` is the plants, the mushrooms and the crystals. Species without art yet draw nothing.
+/// The bloom height that keeps `bud`'s bloom no wider than `max_w`, for a `h` tall one.
+pub fn bloom_h_fit(art: [&Plants; 3], bud: Bud, h: f32, max_w: f32) -> f32 {
+    art_of(art, bud).map_or(h, |(set, i)| set.bloom_h_fit(i, h, max_w))
+}
+
 pub fn draw_stage(art: [&Plants; 3], bud: Bud, stage: Stage, base: Vec2, h: f32) {
     if let Some((set, i)) = art_of(art, bud) {
         set.draw(i, stage, base, h);
@@ -151,8 +156,8 @@ fn fan(c: Vec2, pts: &[Vec2], col: impl Fn(Vec2) -> Color) {
     draw_mesh(&Mesh { vertices, indices, texture: None });
 }
 
-/// `pick` is (seed card, mana colour, tapped this visit); the caller keeps the first two between visits. `roll` picks a crystal.
-pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store::Store, roll: u64, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
+/// `pick` is (seed card, mana colour); the caller keeps it between visits. `roll` picks a crystal.
+pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store, roll: u64, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let g = &save.garden;
@@ -195,7 +200,7 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
         for j in 0..12 {
             let u = (now * 1.1 + jewel::hash(j, 7)).fract();
             let x = cl.x + (jewel::hash(j, 8) - 0.5) * 88.0 * m;
-            let p = vec2(x * 0.7 + cl.x * 0.3 * (1.0 - u) + x * 0.3 * u, cl.y + 30.0 * m + u * 140.0 * m); // down to the rim, narrowing a little into the cup
+            let p = vec2(x * 0.7 + cl.x * 0.3 * u + x * 0.3 * (1.0 - u), cl.y + 30.0 * m + u * 140.0 * m); // down to the rim, narrowing a little into the cup
             jw.glow(p, 9.0 * m, fade(tint, 0.5));
             drop(p, 5.0 * m, fade(mix(GEMS[pick.1 as usize], WHITE, 0.2), 1.0 - u * 0.3));
         }
@@ -220,7 +225,7 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
             let wakes = coven_meta::xp::level_of(coven_meta::xp::Unlock::Colour(i as u8));
             blocked(r, &wakes.map_or(format!("{name} magic is still asleep ✨"), |lv| format!("{name} magic wakes at lv {lv} ✨")));
         } else if tapped(r) {
-            on_colour(pick, i as u8);
+            pick.1 = i as u8;
         }
     }
 
@@ -261,7 +266,7 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
             text_in(BODY, &format!("×{n}"), c.x + 22.0 * m, c.y - 20.0 * m, 11.0 * m, CREAM);
         }
         if tapped(Rect::new(x - 36.0 * m, tin.y - 76.0 * m, 72.0 * m, 136.0 * m)) {
-            on_card(pick, i);
+            *pick = (i, GREEN);
         }
     }
     // the tin's front: lilac metal, a rolled rim, and a label for each packet in it
@@ -277,14 +282,13 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
         text_in(SCRIPT, s.name(), tin.x + (44.0 + i as f32 * 80.0) * m, tin.center().y + 10.0 * m, 15.0 * m, ink);
     }
     let plant = k.r(36.0, 716.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, plant, "Water it!", 20.0, m, now);
+    crate::ribbon_btn(jw, plant, "Water it!", 20.0, m, now, ready);
     // the first time mint mana is short, she says where it comes from (#230)
     let short = pick.1 == GREEN && seed.is_some() && g.free_pot().is_some() && have < POUR;
     if short && hint_once(save, "green", "mint mana comes from matching mint gems in a level ✨", k.p(195.0, 600.0)) {
         store.write(save);
     }
     if !ready {
-        dim(plant, m);
         blocked(plant, &why);
     } else if pressed() && plant.contains(pointer()) && save.garden.pour(seed, pick.1, roll, level).is_some() {
         sfx::play("pour-mana"); // in place of the button tick
@@ -344,40 +348,10 @@ fn rain_cloud(jw: &Jewels, c: Vec2, s: f32, tint: Color, raining: bool, now: f32
     }
 }
 
-/// A card tap: pick the seed (green) and mark the visit mid-edit.
-pub fn on_card(pick: &mut (usize, u8, bool), i: usize) {
-    *pick = (i, GREEN, true);
-}
-
-/// A colour tap: pick it and mark the visit mid-edit.
-pub fn on_colour(pick: &mut (usize, u8, bool), c: u8) {
-    (pick.1, pick.2) = (c, true);
-}
-
-/// A seed or colour tapped this visit and not yet poured is mid-edit; `here` is whether the sheet is the screen now.
-pub fn mid_edit(pick: &(usize, u8, bool), here: bool) -> bool {
-    pick.2 && here
-}
-
 #[cfg(test)]
 mod tests {
     use crate::screen::{next, Event, Screen};
     use coven_meta::garden::{Crystal, Species};
-
-    #[test]
-    fn a_pick_is_mid_edit_only_on_the_visit_it_was_tapped() {
-        let mut pick = (0, 0, false);
-        assert!(!super::mid_edit(&pick, true)); // just opened
-        super::on_card(&mut pick, 1);
-        assert!(super::mid_edit(&pick, true));
-        pick.2 = false;
-        super::on_colour(&mut pick, 2);
-        assert!(super::mid_edit(&pick, true));
-        let left = next(Screen::PotSheet, Event::Back, false).0; // x or outside tap
-        assert!(!super::mid_edit(&pick, left == Screen::PotSheet));
-        let poured = next(Screen::PotSheet, Event::Poured, false).0;
-        assert!(!super::mid_edit(&pick, poured == Screen::PotSheet));
-    }
 
     #[test]
     fn art_lists_match_the_plant_table() {

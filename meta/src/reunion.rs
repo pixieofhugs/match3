@@ -20,7 +20,6 @@ pub const ENTRIES: [(&str, &str); 6] = [
 /// The screen's other words, kept here so the copy test sees them.
 pub const HEADING: &str = "You're back!";
 pub const FROM: &str = "from {name}'s diary";
-pub const GIFT_LABEL: &str = "welcome-back moves";
 pub const GIFT_WAITS: &str = "comes with your next focus";
 pub const GIFT_PAID: &str = "in your bank";
 pub const GO: &str = "To the Garden";
@@ -156,7 +155,7 @@ mod tests {
 
     #[test]
     fn no_copy_counts_days_or_misses() {
-        let mut all = vec![HEADING, FROM, GIFT_LABEL, GIFT_WAITS, GIFT_PAID, GO];
+        let mut all = vec![HEADING, FROM, GIFT_WAITS, GIFT_PAID, GO];
         all.extend(ENTRIES.iter().flat_map(|&(a, b)| [a, b]));
         for line in all {
             let l = line.to_lowercase();

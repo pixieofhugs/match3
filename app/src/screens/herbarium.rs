@@ -1,5 +1,5 @@
-//! "Herbarium": every species' first bloom, logged forever, and its first shimmer. Plants keep their natural
-//! colours (PRODUCT.md), so the mockup's six colour columns are two here: the bloom and the shimmer.
+//! "Herbarium": every species' first bloom, logged forever, as six taped specimens per page; a first shimmer
+//! adds a sparkle on its card. Plants keep their natural colours (PRODUCT.md).
 use super::*;
 use crate::plants::{Plants, Stage};
 use coven_meta::bloom::COLLECTIBLES;
@@ -65,7 +65,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
         tape(vec2(frame.x + 14.0 * m, frame.y + 2.0 * m), -0.5, m);
         tape(vec2(frame.right() - 14.0 * m, frame.y + 2.0 * m), 0.5, m);
         if found {
-            super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, vec2(frame.center().x, frame.bottom() - 6.0 * m), 78.0 * m); // 78, not 92: wide art (peach) spills the frame at 92
+            super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, vec2(frame.center().x, frame.bottom() - 6.0 * m), super::pot_sheet::bloom_h_fit(art, Bud::Plant(s), 92.0 * m, frame.w - 12.0 * m)); // wide art (peach) shrinks to stay in its frame
         } else {
             dotted(&circle_pts(frame.center(), 28.0 * m, 48), 4.0 * m, 0.8 * m, Color::new(0.55, 0.4, 0.6, 0.5));
             text_in(SCRIPT, "?", frame.center().x, frame.center().y + 9.0 * m, 26.0 * m, Color::new(0.55, 0.4, 0.6, 0.5));

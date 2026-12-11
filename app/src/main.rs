@@ -81,6 +81,8 @@ struct Play {
     swapped: bool,
     /// The win's leftover level moves have gone to the bank.
     credited: bool,
+    /// The level's end (log line, loss payout, event) has run once.
+    ended: bool,
     /// Set when the board is opened; it takes no swipes until the finger that opened it lifts.
     wait_lift: bool,
     /// Frost layers as shown, and the break effects playing: (effect, cell, start time).
@@ -124,6 +126,14 @@ struct Play {
 const HINT_AFTER: f32 = 5.0;
 
 /// The idle clock one frame on: it runs while nothing is happening and resets the moment `busy`.
+/// True once, on the first frame the finished level has settled: the end (loss payout, log line) must run once
+/// even if Play's exit ever animates and `mode` stays `Play` for several more frames.
+fn end_due(pl: &mut Play) -> bool {
+    let due = pl.queue.is_empty() && pl.dust.is_empty() && pl.game.over() && !pl.ended;
+    pl.ended |= due;
+    due
+}
+
 fn idle_tick(idle: f32, dt: f32, busy: bool) -> f32 {
     if busy { 0.0 } else { idle + dt }
 }
@@ -158,6 +168,7 @@ impl Play {
             frozen: false,
             swapped: false,
             credited: false,
+            ended: false,
             wait_lift: false,
             fx: Vec::new(),
             seeds: 0,
@@ -1734,7 +1745,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         screens::blocked(round_hit(c, 30.0 * m), &format!("this charm wakes on level {} ✨", UNLOCK_AT[ch]));
     }
     let cast = k.r(36.0, 588.0, 318.0, 62.0);
-    ribbon_btn(jw, cast, "Cast!", 20.0, m, now);
+    ribbon_btn(jw, cast, "Cast!", 20.0, m, now, true);
     if tapped(round_hit(close, 24.0 * m)) {
         Some(Event::Back)
     } else if tapped(cast) {
@@ -1770,7 +1781,7 @@ fn draw_pause(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
         }
     }
     let resume = k.r(36.0, 446.0, 318.0, 62.0);
-    ribbon_btn(jw, resume, "Resume", 20.0, m, now);
+    ribbon_btn(jw, resume, "Resume", 20.0, m, now, true);
     let gp = screens::garland(k.p(80.0, 548.0), k.p(310.0, 548.0), 12.0 * m, 10, 5, m);
     let restart = screens::charm(jw, gp(0.27), 26.0 * m, "start over", Charm::Wand, m, now, 0.0);
     let garden = screens::charm(jw, gp(0.73), 26.0 * m, "garden", Charm::Leaf, m, now, 1.7);
@@ -1807,7 +1818,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     let gp = screens::garland(k.p(156.0, 574.0), k.p(374.0, 574.0), 12.0 * m, 10, 5, m);
     let garden = screens::charm(jw, gp(0.5), 26.0 * m, "garden", Charm::Leaf, m, now, 0.0);
     let again = k.r(36.0, 700.0, 318.0, 62.0);
-    ribbon_btn(jw, again, "Try again", 20.0, m, now);
+    ribbon_btn(jw, again, "Try again", 20.0, m, now, true);
     // ignore taps for a moment so the last swipe can't skip past the popup
     if pl.end_t < 0.7 {
         return None;
@@ -1893,7 +1904,7 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
     }
     // 14 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the ribbon (#366)
     let next = k.r(36.0, 574.0, 318.0, 62.0);
-    ribbon_btn(jw, next, "Next level", 20.0, m, now);
+    ribbon_btn(jw, next, "Next level", 20.0, m, now, true);
     let lockets = [(56.0, Icon::Seeds, "plant", Event::OpenPot), (140.0, Icon::Herbarium, "garden", Event::Garden)].map(|(x, icon, label, ev)| {
         let c = k.p(x, 690.0);
         screens::locket(jw, c, 27.0 * m, m, 1.0, Some(LIGHT_OF[3]), true);
@@ -2091,20 +2102,29 @@ fn pill_button(r: Rect, label: &str, primary: bool, m: f32, now: f32) {
 }
 /// A pink banner with notched ends and its title in Cinzel (the spec's `.ribbon`).
 fn ribbon(r: Rect, label: &str, size: f32, m: f32) {
+    ribbon_in(r, label, size, m, true);
+}
+/// `ribbon`, darkened (mesh and label) when `on` is false.
+fn ribbon_in(r: Rect, label: &str, size: f32, m: f32, on: bool) {
     let n = r.w * 0.07;
     let (l, y) = (r.x, r.center().y);
-    let (top, bot) = (hex(0xf07fae), hex(0xc94b85));
+    let shade = |c: Color| if on { c } else { mix(c, hex(0x1e1448), 0.6) };
+    let (top, bot) = (shade(hex(0xf07fae)), shade(hex(0xc94b85)));
     // one mesh, so the notched ends are clean triangles; colour runs top to bottom
     let v = |x: f32, vy: f32, c: Color| Vertex::new(x, vy, 0.0, 0.0, 0.0, c);
     let (rr, b, mid) = (r.right(), r.bottom(), mix(top, bot, 0.5));
     let vertices = vec![v(l, r.y, top), v(rr, r.y, top), v(rr - n, y, mid), v(rr, b, bot), v(l, b, bot), v(l + n, y, mid)];
     draw_mesh(&Mesh { vertices, indices: vec![0, 1, 2, 0, 2, 5, 5, 2, 3, 5, 3, 4], texture: None });
-    text_in(DECO, label, r.center().x, y + size * 0.36 + 2.0 * m, size, hex(0x7a1e4a));
-    text_in(DECO, label, r.center().x, y + size * 0.36, size, WHITE);
+    text_in(DECO, label, r.center().x, y + size * 0.36 + 2.0 * m, size, shade(hex(0x7a1e4a)));
+    text_in(DECO, label, r.center().x, y + size * 0.36, size, shade(WHITE));
 }
 /// The in-game popups' main action (#363): the house ribbon on a soft pink glow, a white sparkle drifting along it
 /// every 3.2s. No pills.
-fn ribbon_btn(jw: &Jewels, r: Rect, label: &str, size: f32, m: f32, now: f32) {
+fn ribbon_btn(jw: &Jewels, r: Rect, label: &str, size: f32, m: f32, now: f32, on: bool) {
+    if !on {
+        ribbon_in(r, label, size * m, m, false); // no glow or sparkle
+        return;
+    }
     jw.glow(r.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
     ribbon(r, label, size * m, m);
     let u = (now / 3.2).fract();
@@ -2149,7 +2169,7 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     text_in(BODY, head, x + hw / 2.0, k.p(0.0, 540.0).y, 13.0 * m, fade(LBL, 0.8));
     icons::sigil_icon(jw, Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m);
     let focus = k.r(36.0, 580.0, 318.0, 62.0);
-    ribbon_btn(jw, focus, "Focus together", 20.0, m, now);
+    ribbon_btn(jw, focus, "Focus together", 20.0, m, now, true);
     let gp = screens::garland(k.p(120.0, 674.0), k.p(270.0, 674.0), 12.0 * m, 10, 5, m);
     let garden = screens::charm(jw, gp(0.5), 26.0 * m, "garden", screens::Charm::Leaf, m, now, 0.0);
     if cfg!(not(target_os = "android")) {
@@ -2569,7 +2589,7 @@ async fn main() {
     let crystals = plants::Plants::crystals();
     let mushrooms = plants::Plants::mushrooms();
     // the pot sheet's (seed card, mana colour, tapped this visit), and what the last level paid into the garden
-    let mut pot_pick = (0, coven_meta::garden::GREEN, false);
+    let mut pot_pick = (0, coven_meta::garden::GREEN);
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
     // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
     let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok()).filter(|_| test_run);
@@ -2666,7 +2686,6 @@ async fn main() {
         ]
     });
     let mut music: [Option<audio::Sound>; TRACKS.len()] = Default::default(); // decoded on first need (#344)
-    let mut mode_at = get_time(); // when the screen last changed, so prefetch waits a second after each screen change
     let mut playing = None;
     let mut home_turn = 0;
     let mut board_turn = 0;
@@ -2674,6 +2693,7 @@ async fn main() {
     let over_board = |s: Screen| matches!(s, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
     // screen transitions (#90)
     let mut flow = screen::Flow::new();
+    let music_decode = test_run && std::env::var("SIGILS_MUSIC_DECODE").is_ok(); // desktop FRAMELOG runs: decode and play music at volume 0
     // ghost player: SIGILS_GHOST=out.tsv taps a grid over the opening screen, resetting after each tap
     let mut ghost_snap = None; // the board, level, clock and the rest, restored with the save after each tap
     let mut ghost = std::env::var("SIGILS_GHOST").ok().filter(|_| test_run).map(|out| {
@@ -2831,7 +2851,6 @@ async fn main() {
             pose(shown);
         }
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
-        pot_pick.2 = screens::pot_sheet::mid_edit(&pot_pick, matches!(mode, Screen::PotSheet));
         feed_pick.2 = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
         match mode {
             Screen::Rig => {
@@ -2995,7 +3014,7 @@ async fn main() {
                     if save.bank.is_empty() && pl.queue.is_empty() && !pl.game.over() {
                         evs.push(Event::BankRanOut);
                     }
-                    if pl.queue.is_empty() && pl.dust.is_empty() && pl.game.over() {
+                    if end_due(&mut pl) {
                         let left: u32 = pl.game.goals.iter().map(|g| g.1).sum::<u32>() + pl.game.blockers_left();
                         log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, pl.game.moves_left));
                         pl.end_t = 0.0;
@@ -3013,6 +3032,8 @@ async fn main() {
                 draw_play(&pl, &b, &jw);
                 draw_fx(&pl, &b, &jw);
                 if draw_hud(&mut pl, idx + 1, save.bank.moves, u, &jw, &b, &save.satchel) && live {
+                    pl.idle = 0.0; // the hint must not wait behind the pause popup or return on Resume
+                    pl.hint = None;
                     evs.push(Event::OpenPause);
                 }
                 jewel::draw_dust(&pl.dust, u);
@@ -3161,19 +3182,19 @@ async fn main() {
                 store.write(&save);
             }
             mode = to;
-            mode_at = get_time();
         }
         let board = over_board(mode);
-        let want = (save.sounds[0] && !test_run).then(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut home_turn, &mut board_turn));
+        let music_on = save.sounds[0] && (!test_run || music_decode);
+        let want = music_on.then(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut home_turn, &mut board_turn));
         if want != playing {
             if let Some(p) = playing {
                 audio::stop_sound(track(&mut music, p).await);
             }
             if let Some(w) = want {
-                audio::play_sound(track(&mut music, w).await, audio::PlaySoundParams { looped: true, volume: if w == FOCUS_SLOT { 0.45 } else { 0.6 } });
+                audio::play_sound(track(&mut music, w).await, audio::PlaySoundParams { looped: true, volume: if test_run { 0.0 } else if w == FOCUS_SLOT { 0.45 } else { 0.6 } });
             }
             playing = want;
-        } else if save.sounds[0] && !test_run && get_time() - mode_at > 1.0 && (!board || mode == Screen::Win) && mode != Screen::FocusRun {
+        } else if music_on && !flow.busy(mode) && (!board || mode == Screen::Win) && mode != Screen::FocusRun {
             if let Some(&next) = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, home_turn, board_turn).iter().find(|&&s| music[s].is_none()) {
                 track(&mut music, next).await;
             }
@@ -3444,6 +3465,18 @@ mod tests {
             let cup = macroquad::prelude::Rect::new(cup_x(i) - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP);
             assert!(road.bottom() <= cup.y || road.right() <= cup.x, "road tap overlaps cup {i}"); // touching edges are fine
         }
+    }
+
+    #[test]
+    fn the_level_end_runs_once() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 1, 1);
+        assert!(!end_due(&mut pl)); // still playing
+        pl.game.moves_left = 0;
+        assert!(pl.game.over());
+        assert!(end_due(&mut pl));
+        assert!(!end_due(&mut pl)); // later frames on the same Play pay nothing
     }
 
     #[test]

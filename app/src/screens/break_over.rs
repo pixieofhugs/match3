@@ -22,7 +22,7 @@ pub fn draw(save: &mut Save, now: u64, one_more: &mut bool, jw: &Jewels, bee: &b
     jewel::sparkle(c, 16.0 * m * (0.8 + 0.2 * (t * 2.0).sin()), 0.0, fade(WHITE, 0.8));
 
     let again = k.r(36.0, 614.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, again, "Focus again", 20.0, m, t);
+    crate::ribbon_btn(jw, again, "Focus again", 20.0, m, t, true);
     // "one more level" is a rose locket with the play sigil
     let lc = k.p(195.0, 734.0);
     locket(jw, lc, 27.0 * m, m, 1.0, Some(LIGHT_OF[0]), true);

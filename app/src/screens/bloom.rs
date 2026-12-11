@@ -1,5 +1,5 @@
 //! "Bloom": a bloomed bud's reveal. Blooms still to be revealed come first, in pot order; otherwise it shows the pot
-//! tapped on Main. A rare seed (dewy and up) is revealed first as a glowing packet. Harvest goes on to Feed; keep is for shimmers.
+//! tapped on Main. A rare seed (dewy and up) is revealed first as a glowing bud in its cup. Harvest goes on to Feed; keep is for shimmers.
 use super::*;
 use crate::plants::{Plants, Stage, CRYSTALS};
 use crate::store::Store;
@@ -96,7 +96,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     // Harvest is the ribbon; under it, the quieter choices, said plainly: leave it growing, or (a shimmer) keep it on the shelf
     let can_keep = b.shimmer && species.is_some();
     let harvest = k.r(36.0, 676.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, harvest, if species.is_some() { "Harvest \u{b7} +1 food" } else { "Harvest" }, 20.0, m, now);
+    crate::ribbon_btn(jw, harvest, if species.is_some() { "Harvest \u{b7} +1 food" } else { "Harvest" }, 20.0, m, now, true);
     let (lx, kx) = if can_keep { (k.p(110.0, 0.0).x, k.p(280.0, 0.0).x) } else { (cx, cx) };
     let ly = y(782.0);
     text_in(SCRIPT, "leave it in the cup", lx, ly, 17.0 * m, BLUSH);
