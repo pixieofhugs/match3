@@ -219,6 +219,18 @@ fn puff(c: Vec2, r: f32, col: Color) {
     }
 }
 
+/// One isle of a road at `c`: a cloud, lit gold when `on`, with a sparkle where she is when `here`.
+fn isle(jw: &Jewels, c: Vec2, m: f32, on: bool, here: bool, t: f32) {
+    if on {
+        jw.glow(c, 18.0 * m, fade(ROAD_GOLD, 0.45));
+    }
+    puff(c, 8.0 * m, if on { WHITE } else { fade(SV, 0.55) }); // the rim
+    puff(c, 6.8 * m, if on { ROAD_CREAM } else { ROAD_NIGHT });
+    if on && here {
+        jewel::sparkle(c + vec2(0.0, -10.0 * m), 7.0 * m * (0.8 + 0.2 * (t * 2.0).sin()), 0.0, ROAD_GOLD);
+    }
+}
+
 /// The way home: a road of ten cloud isles from `x0` to `x1` at height `y` (screen px), one lit per tenth of the
 /// levels won, ending 36 mock px on at a castle that is warm and waiting even before the road is whole. The count
 /// ("{wins}/{total}") sits under the castle, 29 mock px below `y`.
@@ -229,20 +241,12 @@ pub fn cloud_road(jw: &Jewels, x0: f32, x1: f32, y: f32, m: f32, (wins, total): 
         dotted(&[at(i), at(i + 1)], 4.0 * m, 0.9 * m, if i + 1 < lit { fade(ROAD_GOLD, 0.9) } else { fade(SV, 0.35) });
     }
     for i in 0..10 {
-        let (c, on) = (at(i), i < lit);
-        if on {
-            jw.glow(c, 18.0 * m, fade(ROAD_GOLD, 0.45));
-        }
-        puff(c, 8.0 * m, if on { WHITE } else { fade(SV, 0.55) }); // the rim
-        puff(c, 6.8 * m, if on { ROAD_CREAM } else { ROAD_NIGHT });
-        if on && i + 1 == lit {
-            jewel::sparkle(c + vec2(0.0, -10.0 * m), 7.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, ROAD_GOLD); // where she is
-        }
+        isle(jw, at(i), m, i < lit, i + 1 == lit, now);
     }
     // the castle is the shared `home`, with a gold glow that is stronger once the road is whole
     let c = vec2(x1 + 36.0 * m, y + 2.0 * m);
-    jw.glow(c, 30.0 * m, fade(ROAD_GOLD, if lit == 10 { 0.7 } else { 0.4 }));
-    home(c, 26.0 * m, 1.0, now);
+    jw.glow(c, 44.0 * m, fade(ROAD_GOLD, if lit == 10 { 0.8 } else { 0.55 }));
+    home(c, 32.0 * m, 1.0, now);
     text_in(BODY, &format!("{wins}/{total}"), c.x, c.y + 29.0 * m, 10.0 * m, LBL);
 }
 
@@ -440,7 +444,7 @@ pub fn star_heart(jw: &Jewels, c: Vec2, m: f32, lit: u32, pop: &dyn Fn(usize) ->
 /// Where isle `i` (0..=10, 10 being the castle's end) sits on Main's way home: a cubic bezier up the left of the
 /// sky and over the mirror, spaced evenly by arc length so the isles don't bunch where it bends.
 fn way_home_at(k: &Mock) -> [Vec2; 11] {
-    let (p0, p1, p2, p3) = (k.p(32.0, 424.0), k.p(-2.0, 120.0), k.p(170.0, 72.0), k.p(312.0, 104.0));
+    let (p0, p1, p2, p3) = (k.p(28.0, 404.0), k.p(-2.0, 120.0), k.p(170.0, 72.0), k.p(312.0, 104.0));
     let bez = |t: f32| {
         let u = 1.0 - t;
         p0 * u * u * u + p1 * 3.0 * u * u * t + p2 * 3.0 * u * t * t + p3 * t * t * t
@@ -463,15 +467,7 @@ pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) {
         dotted(&[at[i], at[i + 1]], 4.0 * m, 0.8 * m, if i + 1 < lit { fade(ROAD_GOLD, 0.9) } else { fade(SV, 0.35) });
     }
     for (i, &c) in at[..10].iter().enumerate() {
-        let on = i < lit;
-        if on {
-            jw.glow(c, 18.0 * m, fade(ROAD_GOLD, 0.45));
-        }
-        puff(c, 8.0 * m, if on { WHITE } else { fade(SV, 0.55) }); // the rim
-        puff(c, 6.8 * m, if on { ROAD_CREAM } else { ROAD_NIGHT });
-        if on && i + 1 == lit {
-            jewel::sparkle(c + vec2(0.0, -10.0 * m), 7.0 * m * (0.8 + 0.2 * (t * 2.0).sin()), 0.0, ROAD_GOLD); // where she is
-        }
+        isle(jw, c, m, i < lit, i + 1 == lit, t);
     }
     let castle = at[10] + vec2(38.0, 12.0) * m;
     jw.glow(castle, if lit == 10 { 70.0 } else { 44.0 } * m, fade(ROAD_GOLD, if lit == 10 { 0.7 } else { 0.3 }));

@@ -23,6 +23,6 @@ for ((i = 1; i <= runs; i++)); do
   if grep -q "$(printf '\tstall\t')" "$log" 2>/dev/null; then
     echo "guard: run $i stalled: $(grep "$(printf '\tstall\t')" "$log")" >&2; exit 1
   fi
-  [ -s "$log" ] || { echo "guard: run $i wrote nothing in 5 min (crashed; a stalled leg exits itself after 30 s)" >&2; exit 2; }
+  [ -s "$log" ] || { echo "guard: run $i wrote nothing in 5 min (crashed or hung; a stalled leg exits itself after 30 s)" >&2; pkill -xf "$bin" || true; exit 2; }
 done
 python3 "$here/summary.py" "${BUDGET_MS:-8}" "$out"/run-*.tsv
