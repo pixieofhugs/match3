@@ -33,6 +33,7 @@ pub fn draw(take: &str, s: &Main, jw: &Jewels, bee: &bumbleina::Rig) -> Option<E
     match take {
         "b" => chart(&k, s, jw, bee),
         "c" => homestead(&k, s, jw, bee),
+        "d" => remix(&k, s, jw, bee),
         _ => keys(&k, s, jw, bee),
     }
 }
@@ -447,6 +448,192 @@ fn homestead(k: &Mock, s: &Main, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Ev
     jw.glow(play.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
     ribbon(play, &format!("Play · {}", s.level), 24.0 * m, m);
     if tapped(play) {
+        ev = Some(Event::OpenLevel);
+    }
+    ev
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The remix (round 5): A's layout; the places as generated chibi pictures (app/art/places, Animagine, from a
+// layout guide) on a stepping-stone lane; the round rune compact for Play with Focus and Feed as round lockets;
+// and the house notification dot.
+
+thread_local! {
+    static PLACE_TEX: [Texture2D; 4] = [
+        include_bytes!("../../art/places/garden.png").as_slice(),
+        include_bytes!("../../art/places/kitchen.png").as_slice(),
+        include_bytes!("../../art/places/caves.png").as_slice(),
+        include_bytes!("../../art/places/barn.png").as_slice(),
+    ]
+    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
+}
+
+/// The house notification dot: a faceted rose gem bead with a lit facet and a glint, a ripple that rings out
+/// from it every 2.4 s like a drop landing, and one tiny star orbiting it. `mark` is drawn on it ("?", "1"…).
+pub fn notify_dot(jw: &Jewels, c: Vec2, r: f32, mark: &str, now: f32) {
+    let bob = c + vec2(0.0, (now * 2.2).sin() * r * 0.08);
+    let u = (now / 2.4).fract();
+    draw_circle_lines(bob.x, bob.y, r * (1.0 + 1.3 * u), r * 0.12 * (1.0 - u), fade(hex(0xffb3cf), 0.8 * (1.0 - u)));
+    jw.glow(bob, r * 2.6, fade(ROSE, 0.55));
+    // a brilliant cut seen from above: an octagonal girdle in a dark bezel, its crown facets, a bright table
+    let rot = 22.5 + (now * 0.5).sin() * 4.0; // it tilts a hair, so the light moves over the facets
+    draw_poly(bob.x, bob.y, 8, r * 1.16, rot, hex(0x7a1d47));
+    draw_poly(bob.x, bob.y, 8, r, rot, hex(0xc93a76));
+    let v = |i: usize, rr: f32| bob + Vec2::from_angle((rot + 45.0 * i as f32).to_radians()) * rr;
+    for i in 0..8 {
+        // each crown facet: lit from the top left, darker round the bottom right
+        let lit = (Vec2::from_angle((rot + 45.0 * i as f32 + 22.5).to_radians()).dot(vec2(-0.6, -0.8)) + 1.0) / 2.0;
+        draw_triangle(v(i, r), v(i + 1, r), v(i, r * 0.56), mix(hex(0x9e2a5c), hex(0xff8fbb), lit));
+        draw_triangle(v(i + 1, r), v(i + 1, r * 0.56), v(i, r * 0.56), mix(hex(0xb8316c), hex(0xffa9c9), lit));
+    }
+    draw_poly(bob.x, bob.y, 8, r * 0.56, rot, hex(0xf2669f)); // the table
+    draw_poly_lines(bob.x, bob.y, 8, r * 0.56, rot, r * 0.06, fade(hex(0xffd0e3), 0.7));
+    draw_poly_lines(bob.x, bob.y, 8, r, rot, r * 0.07, fade(hex(0xffd0e3), 0.55));
+    draw_circle(bob.x - r * 0.42, bob.y - r * 0.46, r * 0.13, fade(WHITE, 0.95)); // the glint
+    jewel::sparkle(bob + vec2(-r * 0.42, -r * 0.46), r * 0.7 * (0.6 + 0.4 * (now * 3.0).sin().max(0.0)), 0.0, fade(WHITE, 0.9));
+    if !mark.is_empty() {
+        text_in(BODY, mark, bob.x + r * 0.04, bob.y + r * 0.5, r * 1.35, Color::new(0.48, 0.07, 0.25, 0.6));
+        text_in(BODY, mark, bob.x, bob.y + r * 0.45, r * 1.35, WHITE);
+    }
+    let orbit = bob + Vec2::from_angle(now * 2.0) * vec2(r * 1.7, r * 1.15);
+    jewel::sparkle(orbit, r * 0.55 * (0.7 + 0.3 * (now * 5.0).sin()), now * 90.0, WHITE);
+}
+
+/// A round action locket: a gem-lit silver locket of radius `r` with its sigil and a ring of tiny stars turning
+/// round it, `label` under. Returns whether it was tapped.
+fn action(jw: &Jewels, c: Vec2, r: f32, gem: usize, label: &str, m: f32, now: f32, inside: &dyn Fn(Vec2)) -> bool {
+    let breathe = 0.9 + 0.1 * (now * 1.8 + c.x * 0.01).sin();
+    jw.glow(c, r * 2.2 * breathe, fade(LIGHT_OF[gem], 0.5));
+    for i in 0..8 {
+        let q = c + Vec2::from_angle(i as f32 * TAU / 8.0 + now * 0.35) * (r + 9.0 * m);
+        draw_circle(q.x, q.y, if i % 2 == 0 { 1.6 } else { 1.0 } * m, fade(WHITE, 0.55 + 0.35 * (now * 2.0 + i as f32).sin()));
+    }
+    draw_circle(c.x, c.y, r + 3.0 * m, FRAME);
+    draw_circle(c.x, c.y, r + 1.5 * m, SILVER_PALE);
+    draw_circle(c.x, c.y, r - 1.0 * m, mix(NIGHT_FACE, GEMS[gem], 0.28));
+    draw_circle(c.x - 0.2 * r, c.y - 0.25 * r, r * 0.66, fade(mix(NIGHT_FACE, GEMS[gem], 0.45), 0.9));
+    draw_circle_lines(c.x, c.y, r - 5.0 * m, 0.9 * m, fade(LIGHT_OF[gem], 0.6));
+    inside(c);
+    draw_arc(c.x, c.y, 32, r - 4.0 * m, 200.0, 2.2 * m, 55.0, fade(WHITE, 0.55)); // its shine
+    text_in(BODY, label, c.x, c.y + r + 24.0 * m, 14.0 * m, SV);
+    tapped(round_hit(c, r + 10.0 * m))
+}
+
+fn remix(k: &Mock, s: &Main, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+    let (m, now) = (k.m, get_time() as f32);
+    let mut ev = top_bar(k, s, jw);
+    way_home(k, jw, now, s.kingdom);
+    let mir = k.r(108.0, 128.0, 174.0, 292.0);
+    jw.glow(mir.center(), mir.w * 0.9, Color::new(0.79, 0.72, 1.0, 0.3));
+    mirror(jw, bee, mir, m, now);
+    let say = k.r(258.0, 300.0, 124.0, 72.0);
+    let lines = journal::wrap(SCRIPT, s.wish, 14.0 * m, say.w - 20.0 * m);
+    let words: Vec<&str> = lines.iter().map(String::as_str).collect();
+    cloud(k, say, &words, say.y + (say.h - 19.0 * m * words.len() as f32) / 2.0 + 8.0 * m, her_face().unwrap_or(mir.center()), now);
+    if s.ask {
+        // today's question: her cream page tucked into the mirror frame, the gem dot on its corner
+        let pc = vec2(mir.x + 8.0 * m, mir.bottom() - 30.0 * m) + vec2(0.0, (now * 1.6).sin() * 1.5 * m);
+        let pts = [pc + vec2(-16.0, 14.0) * m, pc + vec2(14.0, 18.0) * m, pc + vec2(18.0, -14.0) * m, pc + vec2(-12.0, -18.0) * m];
+        draw_triangle(pts[0], pts[1], pts[2], hex(0xfffaf0));
+        draw_triangle(pts[0], pts[2], pts[3], hex(0xf6e8f4));
+        for i in 0..3 {
+            let y = -6.0 + i as f32 * 7.0;
+            draw_line(pc.x - 9.0 * m, pc.y + y * m, pc.x + 9.0 * m, pc.y + (y + 1.5) * m, 0.8 * m, fade(hex(0xd8b4e2), 0.8));
+        }
+        notify_dot(jw, pc + vec2(17.0, -17.0) * m, 9.5 * m, "?", now);
+        if tapped(Rect::new(pc.x - 28.0 * m, pc.y - 34.0 * m, 60.0 * m, 60.0 * m)) {
+            ev = Some(Event::OpenJournal);
+        }
+    }
+    if ev.is_none() {
+        blocked(mir, "my wardrobe is still being sewn ✨");
+    }
+
+    // the lane: stepping stones winding past the four places, lit as far as the garden
+    let ground = 548.0;
+    let lane = |x: f32| k.p(x, ground + 6.0 + 4.0 * (x * 0.045).sin());
+    for j in 0..23 {
+        let x = 12.0 + j as f32 * 16.5;
+        let p = lane(x);
+        let lit = x < 100.0;
+        draw_ellipse(p.x, p.y, 5.5 * m, 2.6 * m, 0.0, if lit { fade(hex(0xe9e2ff), 0.55) } else { fade(SV, 0.16) });
+    }
+    PLACE_TEX.with(|tex| {
+        for (i, (p, name, lv)) in PLACES.into_iter().enumerate() {
+            let x = 56.0 + i as f32 * 93.0;
+            let open = lv.is_none();
+            let t = &tex[i];
+            let w = 84.0 * m;
+            let h = w * t.height() / t.width();
+            let base = k.p(x, ground);
+            let bob = if open { (now * 1.5).sin() * 1.2 * m } else { 0.0 };
+            if open {
+                jw.glow(base - vec2(0.0, h * 0.45), 70.0 * m, fade(LEAF, 0.22));
+            }
+            // asleep: drawn in the night's colours, as the place looks before anyone lives there
+            let tint = if open { WHITE } else { Color::new(0.36, 0.33, 0.62, 1.0) };
+            draw_texture_ex(t, base.x - w / 2.0, base.y - h + bob, tint, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+            if open {
+                if let Garden = p {
+                    // its lantern is lit and flickers, and fireflies drift over the bed
+                    let lamp = base + vec2(26.0, -h * 0.74 + bob / m) * vec2(m, 1.0);
+                    let fl = 0.85 + 0.15 * (now * 7.0).sin() * (now * 3.1).sin();
+                    jw.glow(lamp, 36.0 * m * fl, fade(LAMP, 0.6));
+                    for j in 0..5 {
+                        let f = base + vec2(-30.0 + 50.0 * jewel::hash(9200, j), -h * (0.5 + 0.5 * jewel::hash(9201, j))) * vec2(m, 1.0)
+                            + vec2((now * 0.7 + j as f32).sin(), (now * 0.9 + j as f32 * 2.0).cos()) * 6.0 * m;
+                        let a = 0.5 + 0.5 * (now * 2.3 + j as f32 * 1.7).sin();
+                        jw.glow(f, 7.0 * m, fade(LAMP, 0.7 * a));
+                        draw_circle(f.x, f.y, 1.3 * m, fade(WHITE, a));
+                    }
+                }
+            } else {
+                // a sleeping crescent over its roof
+                let mc = base + vec2(26.0 * m, -h - 4.0 * m) + vec2(0.0, (now * 1.1 + i as f32).sin() * 2.0 * m);
+                crate::moon(mc, 7.0 * m);
+            }
+            let ly = k.p(0.0, ground + 30.0).y;
+            text_in(DECO, name, base.x, ly, 13.0 * m, if open { CREAM } else { fade(SV, 0.45) });
+            let hit = Rect::new(base.x - 44.0 * m, base.y - h - 10.0 * m, 88.0 * m, h + 50.0 * m);
+            if let Some(lv) = lv {
+                text_in(BODY, &format!("wakes at lv {lv}"), base.x, ly + 15.0 * m, 10.0 * m, fade(LBL, 0.5));
+                blocked(hit, &format!("no one lives here yet · lv {lv} ✨"));
+            } else {
+                jewel::sparkle(vec2(base.x - text_w(DECO, name, 13.0 * m) / 2.0 - 9.0 * m, ly - 5.0 * m), 6.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, LAMP);
+                if tapped(hit) {
+                    ev = Some(Event::Garden);
+                }
+            }
+        }
+    });
+
+    // the vanity top, and on it: focus, the Play compact with its runes, feed
+    let ty = 800.0;
+    let (t0, t1) = (k.p(8.0, ty), k.p(382.0, ty));
+    jw.glow((t0 + t1) / 2.0, 200.0 * m, Color::new(0.79, 0.72, 1.0, 0.1));
+    draw_rectangle(t0.x, t0.y, t1.x - t0.x, 10.0 * m, hex(0x2a1d5e));
+    draw_rectangle(t0.x, t0.y + 10.0 * m, t1.x - t0.x, k.p(0.0, 900.0).y - t0.y, hex(0x1a1040));
+    jewel::silver_line(t0, t1, 3.0 * m);
+    jewel::silver_line(k.p(8.0, ty + 10.0), k.p(382.0, ty + 10.0), 1.0 * m);
+
+    let fc = k.p(66.0, 712.0);
+    if action(jw, fc, 34.0 * m, 4, "focus", m, now, &|c| icons::sigil_icon(jw, Icon::Focus, c, 40.0 * m)) {
+        ev = Some(Event::OpenFocus);
+    }
+    if s.seal {
+        notify_dot(jw, fc + vec2(26.0, -26.0) * m, 9.0 * m, "", now); // a finished session's seal waits
+    }
+    let hc = k.p(324.0, 712.0);
+    let energy = s.energy;
+    if action(jw, hc, 34.0 * m, 0, "feed", m, now, &|c| star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * m, energy, &|_| 0.0, now)) {
+        ev = Some(Event::OpenFeed);
+    }
+    let pc = k.p(195.0, 690.0);
+    jw.glow(pc, (140.0 + 10.0 * (now * 1.4).sin()) * m, Color::new(0.94, 0.5, 0.68, 0.18));
+    compact(pc, m * 0.86, jw, now);
+    crate::moon(k.p(195.0, 676.0), 15.0 * m);
+    ribbon(k.r(105.0, 714.0, 180.0, 40.0), &format!("Play · {}", s.level), 19.0 * m, m);
+    if tapped(k.r(110.0, 616.0, 170.0, 150.0)) {
         ev = Some(Event::OpenLevel);
     }
     ev
