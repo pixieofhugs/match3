@@ -764,7 +764,8 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
         return;
     }
     let tray = Board::play(screen_width(), screen_height(), b.w, h).tray;
-    for (s, &k) in IN_LEVEL.iter().enumerate() {
+    let covered = pl.intro.is_some(); // the ElementIntro card is drawn over the satchel, so its pockets take no taps
+    for (s, &k) in IN_LEVEL.iter().enumerate().filter(|_| !covered) {
         let r = round_hit(slot(tray, s), 30.0 * u);
         if satchel.uses[k] == 0 {
             let why = if satchel.unlocked[k] { "none of this one left ✨".to_string() } else { format!("this one wakes on level {} ✨", UNLOCK_AT[k]) };
