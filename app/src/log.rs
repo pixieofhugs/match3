@@ -22,13 +22,45 @@ pub fn now_ms() -> u64 {
 }
 
 pub fn log(event: &str, fields: &str) {
-    let p = path();
-    let res = std::fs::create_dir_all(std::path::Path::new(&p).parent().unwrap())
-        .and_then(|_| std::fs::OpenOptions::new().create(true).append(true).open(&p))
-        .and_then(|mut f| writeln!(f, "{} {event} {fields}", now_ms()));
+    if crate::store::test_bank().is_some() {
+        return; // agent runs keep out of the real play log
+    }
+    append(&path(), &format!("{} {event} {fields}\n", now_ms()));
+}
+
+/// One `write_all` on an O_APPEND file, so lines from concurrent writers never interleave.
+fn append(p: &str, line: &str) {
+    let res = std::fs::create_dir_all(std::path::Path::new(p).parent().unwrap())
+        .and_then(|_| std::fs::OpenOptions::new().create(true).append(true).open(p))
+        .and_then(|mut f| f.write_all(line.as_bytes()));
     if let Err(e) = res {
         eprintln!("log {p}: {e}"); // never let logging break play
     }
+}
+
+#[test]
+fn test_bank_runs_skip_the_log_and_concurrent_lines_stay_whole() {
+    let dir = std::env::temp_dir().join(format!("sigils-log-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let real = path();
+    let before = std::fs::metadata(&real).map(|m| m.len()).ok();
+    std::env::set_var("SIGILS_BANK", "50");
+    log("open", "");
+    std::env::remove_var("SIGILS_BANK");
+    assert_eq!(std::fs::metadata(&real).map(|m| m.len()).ok(), before);
+
+    let f = dir.join("events.log").to_string_lossy().into_owned();
+    let ts: Vec<_> = (0..2)
+        .map(|t| {
+            let f = f.clone();
+            std::thread::spawn(move || (0..1000).for_each(|i| append(&f, &format!("{} swap t={t} i={i}\n", now_ms()))))
+        })
+        .collect();
+    ts.into_iter().for_each(|t| t.join().unwrap());
+    let text = std::fs::read_to_string(&f).unwrap();
+    assert_eq!(text.lines().count(), 2000);
+    assert!(text.lines().all(|l| l.split(' ').count() == 4 && l.contains(" swap t=")), "torn line");
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// Most bytes in one POST; under the receiver's 4 MiB limit.
