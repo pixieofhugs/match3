@@ -3005,6 +3005,10 @@ async fn main() {
             for e in effects {
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();
+                    // Win and LevelStart are both board screens, so drop the board track here or music_slot keeps it
+                    if let Some(p) = playing.take_if(|p| BOARD_SLOTS.contains(p)) {
+                        audio::stop_sound(&music[p]);
+                    }
                 }
                 seed = seed.wrapping_add(1);
                 pl = Play::new(&levels[idx], idx + 1, seed);
@@ -3308,6 +3312,12 @@ mod tests {
         assert_eq!(m(false, true, false, Some(7)), 7);
         assert_eq!(m(false, true, false, Some(0)), 1, "and wraps");
         assert_eq!(m(false, false, false, None), 0, "home wraps to Title B");
+        let (mut turn, mut bt) = (0, 0);
+        let mut m = |p| super::music_slot(false, true, false, p, &mut turn, &mut bt);
+        let mut playing = Some(m(None));
+        assert_eq!(playing, Some(1));
+        playing.take_if(|p| super::BOARD_SLOTS.contains(p)); // Win -> Next level, as the NewLevel effect does
+        assert_eq!(m(playing), 6, "Win then Next takes the next board track");
     }
     use super::*;
 
