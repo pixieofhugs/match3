@@ -434,6 +434,7 @@ fn sheet(k: &Mock, top: f32) {
 
 /// A tap on the dimmed area above a sheet whose top edge is `top` (mockup px) closes it like the ×, unless something
 /// is mid-edit (a half-done pick). `pressed()` is false while the sheet slides in, so the opening tap can't close it.
+/// That leans on `tap_now()` in main.rs holding taps while `SHOWN.get().1` (a transition is busy); change one, check the other.
 fn outside_tap(k: &Mock, top: f32, mid_edit: bool) -> bool {
     !mid_edit && pressed() && above(pointer(), k.p(0.0, top).y)
 }

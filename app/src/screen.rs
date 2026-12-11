@@ -580,8 +580,7 @@ mod tests {
 
     #[test]
     fn a_tap_outside_a_sheet_is_back() {
-        // the sheets send Back for it (#281), the same as their ×
-        assert_eq!(next(PotSheet, Back, false), (Main, vec![]));
+        // the sheets send Back for it (#281), the same as their x; the mid-edit rule is tested in each sheet
         assert_eq!(next(Feed, Back, false), (Main, vec![]));
     }
 

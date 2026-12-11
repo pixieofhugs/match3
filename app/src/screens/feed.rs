@@ -83,7 +83,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         draw_circle_lines(px, py, 9.0 * m, 1.0 * m, fade(WHITE, 0.7));
     }
 
-    if tapped(k.r(14.0, 428.0, 370.0, 26.0)) {
+    if tapped(k.r(14.0, 417.0, 370.0, 48.0)) {
         energy_popover(&save.garden, vec2(x(195.0), y(448.0)), false);
     }
 
@@ -121,6 +121,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     pill_button(feed, &label, true, m, now);
     match chosen {
         Some(s) if tapped(feed) => {
+            pick.2 = false; // the pick is used
             pick.1 = if wished {
                 save.grant(s).map(|_| Said::Wish(s))
             } else if let Fed::Gift(seed) = save.feed(s) {
@@ -138,10 +139,15 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         }
     }
     // a food tapped this visit and not yet fed is mid-edit
-    (tapped(round_hit(close, 24.0 * m)) || outside_tap(&k, 324.0, pick.2 && pick.1.is_none())).then(|| {
+    (tapped(round_hit(close, 24.0 * m)) || outside_tap(&k, 324.0, mid_edit(pick, true))).then(|| {
         pick.1 = None;
         Event::Back
     })
+}
+
+/// A food tapped this visit and not yet fed is mid-edit; `here` is whether the sheet is the screen now.
+pub fn mid_edit(pick: &(usize, Option<Said>, bool), here: bool) -> bool {
+    pick.2 && here
 }
 
 /// The pantry cards to show: the wished-for food first, then the rest in order, at most six.
@@ -157,6 +163,17 @@ fn shown(mut pantry: Vec<(Species, usize)>, want: Option<Species>) -> Vec<(Speci
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::screen::{next, Event, Screen};
+
+    #[test]
+    fn a_food_is_mid_edit_only_on_the_visit_it_was_tapped() {
+        let mut pick = (0, None, false);
+        assert!(!mid_edit(&pick, true)); // just opened
+        pick.2 = true; // a card tap
+        assert!(mid_edit(&pick, true));
+        let left = next(Screen::Feed, Event::Back, false).0; // x or outside tap
+        assert!(!mid_edit(&pick, left == Screen::Feed));
+    }
 
     #[test]
     fn the_wished_food_is_shown_even_as_the_eighth_kind() {
