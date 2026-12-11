@@ -265,7 +265,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
 
 thread_local!(static LIT: std::cell::Cell<(usize, f64)> = const { std::cell::Cell::new((usize::MAX, 0.0)) });
 
-/// Seconds since `lit` last went up. Opening the screen doesn't count as a new star, so it doesn't replay the moment.
+/// Seconds since `lit` last went up. The first open of the app doesn't count as a new star (nor does a smaller `lit`), so it doesn't replay the moment; re-entering this screen later does not reset it.
 fn minute_age(lit: usize, now: f64) -> f32 {
     let (was, _) = LIT.get();
     if lit != was {

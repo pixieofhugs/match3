@@ -3399,6 +3399,7 @@ mod tests {
         assert_eq!(label(31, "seeds"), "2");
         // towers and jars count objects, as the HUD does: level 49's jars, level 100's towers
         assert_eq!(label(49, "jars"), "2");
+        assert_eq!(label(100, "towers"), "3");
     }
 
     #[test]
