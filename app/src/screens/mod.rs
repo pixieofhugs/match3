@@ -20,7 +20,7 @@ pub mod starter_gift;
 pub mod stop_nudge;
 
 const TITLE: Color = hex(0xf4f1ff);
-const CREAM: Color = hex(0xfff6c8);
+pub(crate) const CREAM: Color = hex(0xfff6c8);
 /// The six gems' names, in GEMS order.
 pub const GEM_NAMES: [&str; 6] = ["rose", "amber", "sun", "mint", "sky", "violet"];
 

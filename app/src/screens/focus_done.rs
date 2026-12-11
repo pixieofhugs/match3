@@ -129,7 +129,7 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
 
 /// The finished spell, small: its rings, the {n/7} weave of the stars she lit, the six runes in their sockets, and
 /// the orb full of the focus mana she raised.
-fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, t: f32, m: f32) {
+pub(crate) fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, t: f32, m: f32) {
     let f = lit as f32 / n as f32;
     jw.glow(c, rad * 1.6, Color::new(0.55, 0.78, 1.0, 0.1 + 0.25 * f));
     draw_circle_lines(c.x, c.y, rad * 1.08, 1.2 * m, fade(SV, 0.55));

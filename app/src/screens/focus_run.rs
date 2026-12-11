@@ -407,7 +407,7 @@ pub(crate) fn mirror(jw: &Jewels, bee: &bumbleina::Rig, k: &Mock, t: f32, at: Re
     jewel::sparkle(tip, 19.0 * m * (0.6 + 0.4 * (t * 2.4).sin()), 0.0, WHITE);
 }
 
-pub(super) enum Charm {
+pub(crate) enum Charm {
     Leaf,
     Wand,
     Pause(bool),
@@ -417,7 +417,7 @@ pub(super) enum Charm {
 /// A round silver charm hanging from the garland at `hook` on a short thread, swaying a little, with a caption under
 /// it. Returns its tap rect (charm plus caption).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, t: f32, phase: f32) -> Rect {
+pub(crate) fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, t: f32, phase: f32) -> Rect {
     let c = hook + vec2((t * 1.3 + phase).sin() * 2.0 * m, 14.0 * m + r);
     draw_line(hook.x, hook.y, c.x, c.y - r - 6.0 * m, 1.5 * m, fade(SV, 0.8));
     draw_circle_lines(c.x, c.y - r - 3.5 * m, 3.5 * m, 1.5 * m, SV); // the jump ring
