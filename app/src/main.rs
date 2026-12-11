@@ -1238,109 +1238,7 @@ fn compact(c: Vec2, m: f32, jw: &Jewels, now: f32) {
 fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, what: screens::pot_sheet::Cup, label: &str) {
     screens::pot_sheet::cup(jw, art, k.p(x, 496.0), 0.85 * k.m, glow, what);
     let a = if matches!(what, screens::pot_sheet::Cup::Locked) { 0.45 } else { 1.0 };
-    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 534.0).y, 12.0 * k.m, fade(LBL, a));
-}
-
-/// Her cabin's wall: plum wood planks, a warm lamp glow low in the room against the cold night outside.
-fn cabin_wall(k: &Mock, jw: &Jewels) {
-    let m = k.m;
-    let (w, h) = (screen_width(), screen_height());
-    draw_rectangle(0.0, 0.0, w, h, hex(0x2a1c33));
-    let pw = 39.0 * m;
-    let mut x = k.p(0.0, 0.0).x - pw * 2.0;
-    let mut i = 0u32;
-    while x < w {
-        draw_rectangle(x, 0.0, pw, h, if i % 2 == 0 { hex(0x2e1f38) } else { hex(0x2a1b33) });
-        draw_line(x, 0.0, x, h, 1.5 * m, hex(0x1c1226)); // the seam
-        for g in 0..3 {
-            let gx = x + pw * (0.3 + 0.2 * g as f32) + 2.0 * m * jewel::hash(8100 + g, i);
-            draw_line(gx, 0.0, gx, h, 0.6 * m, fade(hex(0x3b2a47), 0.6)); // grain
-        }
-        x += pw;
-        i += 1;
-    }
-    jw.glow(k.p(30.0, 700.0), 260.0 * m, Color::new(1.0, 0.72, 0.42, 0.16));
-    jw.glow(k.p(370.0, 620.0), 200.0 * m, Color::new(1.0, 0.72, 0.42, 0.1));
-}
-
-/// The arched cabin window: night sky, stars, a moon, and the way home (ten cloud isles) curving up to the castle.
-/// Returns the window's outline for the crossbars.
-fn cabin_window(k: &Mock, jw: &Jewels, now: f32, (wins, total): (u32, usize)) -> Vec<Vec2> {
-    let m = k.m;
-    let (l, r, top, sill) = (44.0, 346.0, 84.0, 496.0);
-    let rad = (r - l) / 2.0;
-    let cy = top + rad;
-    let mut pts: Vec<Vec2> = (0..=32).map(|i| k.p(195.0, cy) + Vec2::from_angle(TAU / 2.0 + i as f32 / 32.0 * TAU / 2.0) * rad * m).collect();
-    pts.push(k.p(r, sill));
-    pts.push(k.p(l, sill));
-    // sky: deep at the top, a lavender haze at the horizon
-    let shade = |p: Vec2| {
-        let f = ((p.y - k.p(0.0, top).y) / ((sill - top) * m)).clamp(0.0, 1.0);
-        mix(hex(0x0f0828), hex(0x3d2c7c), f * f)
-    };
-    let c = k.p(195.0, 300.0);
-    let v = |p: Vec2| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, shade(p));
-    let mut vertices = vec![v(c)];
-    vertices.extend(pts.iter().map(|&p| v(p)));
-    let n = pts.len() as u16;
-    let indices = (0..n).flat_map(|i| [0, i + 1, (i + 1) % n + 1]).collect();
-    draw_mesh(&Mesh { vertices, indices, texture: None });
-    for i in 0..44 {
-        let p = k.p(l + 8.0 + (r - l - 16.0) * jewel::hash(8200, i), top + 10.0 + (sill - top - 40.0) * jewel::hash(8201, i));
-        if (p - k.p(195.0, cy)).length() > (rad - 6.0) * m && p.y < k.p(0.0, cy).y {
-            continue; // outside the arch
-        }
-        let tw = 0.5 + 0.5 * (now * 1.5 + i as f32 * 1.9).sin();
-        draw_circle(p.x, p.y, (0.7 + 0.9 * tw * jewel::hash(8202, i)) * m, fade(WHITE, 0.3 + 0.5 * tw));
-    }
-    moon(k.p(296.0, 168.0), 13.0 * m);
-    // the way home: ten isles up the left of the sky, lit cream as levels are won
-    let lit = (wins as usize * 10 / total.max(1)).min(10);
-    let (p0, p1, p2) = (k.p(84.0, 318.0), k.p(40.0, 190.0), k.p(118.0, 150.0));
-    let at = |i: usize| {
-        let t = i as f32 / 10.0;
-        p0 * (1.0 - t) * (1.0 - t) + p1 * 2.0 * t * (1.0 - t) + p2 * t * t
-    };
-    let gold = hex(0xffe39a);
-    for i in 0..10 {
-        dotted(&[at(i), at(i + 1)], 4.0 * m, 0.8 * m, if i + 1 < lit { fade(gold, 0.9) } else { fade(SV, 0.35) });
-    }
-    let puff = |c: Vec2, r: f32, col: Color| {
-        for (dx, dy, k) in [(-0.55, 0.2, 0.6), (0.55, 0.2, 0.6), (0.0, -0.1, 0.8)] {
-            draw_circle(c.x + dx * r, c.y + dy * r, k * r, col);
-        }
-    };
-    for i in 0..10 {
-        let (c, on) = (at(i), i < lit);
-        if on {
-            jw.glow(c, 16.0 * m, fade(gold, 0.45));
-        }
-        puff(c, 6.5 * m, if on { WHITE } else { fade(SV, 0.5) });
-        puff(c, 5.4 * m, if on { hex(0xfff6dc) } else { hex(0x241a55) });
-        if on && i + 1 == lit {
-            jewel::sparkle(c + vec2(0.0, -9.0 * m), 6.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, gold);
-        }
-    }
-    let castle = at(10) + vec2(30.0, -6.0) * m; // in the upper-left pane, clear of the crossbars
-    jw.glow(castle, if lit == 10 { 70.0 } else { 44.0 } * m, fade(gold, if lit == 10 { 0.7 } else { 0.35 })); // home, warm when the road is whole
-    screens::focus_run::home(castle, 40.0 * m, 0.95, now);
-    text_in(BODY, &format!("{wins}/{total}"), castle.x, castle.y + 30.0 * m, 10.0 * m, LBL);
-    // the frame: warm wood, a silver inner edge, the star line of the house
-    outline(&pts, 16.0 * m, hex(0x5a3a4e));
-    outline(&pts, 11.0 * m, hex(0x7a4f66));
-    outline(&pts, 2.0 * m, fade(SV, 0.9));
-    pts
-}
-
-/// The window's wooden cross, drawn before Bumbleina so she stands in front of it.
-fn window_bars(pts: &[Vec2], m: f32) {
-    let (top, bottom) = (pts[16], pts[pts.len() - 1]);
-    let mid_y = bottom.y - (bottom.y - top.y) * 0.47;
-    let (l, r) = (pts[0].x, pts[32].x);
-    for (a, b) in [(vec2(top.x, top.y), vec2(top.x, bottom.y)), (vec2(l, mid_y), vec2(r, mid_y))] {
-        draw_line(a.x, a.y, b.x, b.y, 8.0 * m, hex(0x5a3a4e));
-        draw_line(a.x, a.y, b.x, b.y, 5.0 * m, hex(0x7a4f66));
-    }
+    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 526.0).y, 12.0 * k.m, fade(LBL, a));
 }
 
 /// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
@@ -1353,7 +1251,6 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
-    cabin_wall(&k, jw); // Main is the inside of her cabin on Earth (design/lore.md)
     // top bar: level locket, bank chip, seeds chip, settings
     // the counters float on the sky, no box (design prototype)
     let lk = k.p(45.0, 45.0);
@@ -1404,21 +1301,24 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         text_a(BODY, b, x + text_w(BODY, a, size) + gap, y, size, LBL, 0.0);
     }
 
-    // the cabin window: the night sky she fell from, the way home across it, the castle at its end
-    let win = cabin_window(&k, jw, now, kingdom);
-    if tapped(k.r(44.0, 120.0, 140.0, 200.0)) {
-        let lines = ["the way home".to_string(), "each level you win is a step closer".to_string(), format!("{} of {}", kingdom.0, kingdom.1)];
-        screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 200.0).y), &lines, None);
+    // kingdom progress
+    let ky = k.p(0.0, 96.0).y;
+    chain(k.p(26.0, 0.0).x, k.p(286.0, 0.0).x, ky, m, kingdom, jw, now);
+    if tapped(k.r(10.0, 76.0, 370.0, 48.0)) {
+        let lines = ["the cloud kingdom".to_string(), "each level you win reclaims a piece of it".to_string(), format!("{} of {} reclaimed", kingdom.0, kingdom.1), "more to discover".to_string()];
+        screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
     }
 
     // Bumbleina in her moon mirror
-    window_bars(&win, m); // the window's cross, behind her: she stands inside, in front of it
-    bee.draw(k.p(195.0, 497.0), 290.0 * m, now, false); // standing on the sill, between the middle cups
+    jw.glow(k.p(195.0, 260.0), 160.0 * m, Color::new(0.79, 0.72, 1.0, 0.3));
+    screens::focus_run::mirror(jw, bee, &k, now, k.r(108.0, 128.0, 174.0, 292.0));
+    twinkle(jw, k.p(73.0, 281.0), 26.0 * m, now, 0.6);
+    twinkle(jw, k.p(311.0, 187.0), 18.0 * m, now, 1.3);
 
     // Bumbleina's wish (#14), and the daily-question charm, with a pink ? while today's question waits
     let lines = screens::journal::wrap(SCRIPT, wish, 14.0 * m, 104.0 * m);
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
-    let note = k.r(6.0, 334.0, 124.0, 44.0 + 19.0 * lines.len() as f32);
+    let note = k.r(4.0, 150.0, 128.0, 44.0 + 19.0 * lines.len() as f32);
     if !screens::bubble_up() {
         // one line of hers at a time: a hint bubble takes the wish's place while it's up
         screens::cloud(&k, note, &words, note.y + 14.0 * m, screens::her_face().unwrap_or(k.p(195.0, 200.0)), now);
@@ -1428,14 +1328,14 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         let (lines, go) = wish_card(want, step);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, step.line());
     }
-    let charm = k.p(316.0, 352.0); // hangs from the window's crossbar
+    let charm = k.p(342.0, 210.0);
     let a = if ask { 1.0 } else { 0.6 };
-    dotted(&[k.p(316.0, 304.0), k.p(316.0, 326.0)], 5.0 * m, 0.75 * m, SV);
+    dotted(&[k.p(342.0, 154.0), k.p(342.0, 182.0)], 5.0 * m, 0.75 * m, SV);
     jw.glow(charm, 34.0 * m, Color::new(0.79, 0.72, 1.0, 0.4));
     jewel::sparkle(charm, 26.0 * m, 0.0, fade(SV, a));
     jw.draw(5, charm, 7.0 * m, now, 4150, Pose { alpha: a, ..Default::default() });
     if ask {
-        let dot = k.p(335.0, 335.0);
+        let dot = k.p(361.0, 193.0);
         draw_circle(dot.x, dot.y, 9.0 * m, ROSE);
         text_in(BODY, "?", dot.x, dot.y + 4.5 * m, 12.0 * m, WHITE);
     }
@@ -1455,13 +1355,10 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     // a silver vanity shelf the cups stand on, with a scalloped lace edge
     let (s0, s1) = (k.p(8.0, 500.0), k.p(382.0, 500.0));
     jw.glow((s0 + s1) / 2.0, 190.0 * m, Color::new(0.79, 0.72, 1.0, 0.12));
-    let sill = k.r(10.0, 496.0, 370.0, 15.0);
-    draw_rectangle(sill.x, sill.y, sill.w, sill.h, hex(0x7a4f66)); // the wooden windowsill
-    draw_rectangle(sill.x, sill.y + sill.h - 4.0 * m, sill.w, 4.0 * m, hex(0x5a3a4e));
-    jewel::silver_line(s0, s1, 2.0 * m);
+    jewel::silver_line(s0, s1, 3.0 * m);
     for i in 0..30 {
         let x = s0.x + (i as f32 + 0.5) * (s1.x - s0.x) / 30.0;
-        draw_arc(x, s0.y + 15.0 * m, 16, 6.2 * m, 0.0, 1.0 * m, 180.0, fade(SV, 0.55)); // lace under the sill, clear of the labels
+        draw_arc(x, s0.y + 1.5 * m, 16, 6.2 * m, 0.0, 1.0 * m, 180.0, fade(SV, 0.4)); // a short lace edge, clear of the labels
     }
     use screens::pot_sheet::{bud_glow, Cup};
     for i in 0..4 {
@@ -1501,18 +1398,15 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
             },
         }
     }
-    let py = k.p(0.0, 556.0).y;
+    let py = k.p(0.0, 552.0).y;
     let heart = k.p(31.0, 0.0).x;
     icons::sigil_icon(jw, Icon::Energy, vec2(heart, py), 26.0 * m);
     // the pearls drape on a silver string, like a necklace laid on the vanity
-    let (n0, n1) = (k.p(46.0, 552.0), k.p(304.0, 552.0));
+    let (n0, n1) = (k.p(46.0, 548.0), k.p(304.0, 548.0));
     let np = |u: f32| n0.lerp(n1, u) + vec2(0.0, 10.0 * m * 4.0 * u * (1.0 - u));
     for j in 0..30 {
         let (a, b) = (np(j as f32 / 30.0), np((j + 1) as f32 / 30.0));
         draw_line(a.x, a.y, b.x, b.y, 1.2 * m, fade(SV, 0.6));
-    }
-    for h in [n0, n1] {
-        draw_circle_lines(h.x, h.y - 3.0 * m, 3.5 * m, 1.6 * m, hex(0xf2c96b)); // brass hooks on the wall
     }
     for i in 0..10 {
         let p = np((i as f32 + 0.5) / 10.0);
@@ -1525,7 +1419,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         draw_circle_lines(p.x, p.y, 7.5 * m, 1.0 * m, fade(WHITE, 0.6));
     }
     // feed is a round locket at the necklace's clasp, not a pill
-    let fc = k.p(334.0, 556.0);
+    let fc = k.p(334.0, 552.0);
     draw_circle(fc.x, fc.y, 19.0 * m, FRAME);
     draw_circle_lines(fc.x, fc.y, 19.0 * m, 2.0 * m, SV);
     draw_circle_lines(fc.x, fc.y, 15.5 * m, 0.8 * m, fade(SV, 0.5));
