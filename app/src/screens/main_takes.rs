@@ -1,0 +1,453 @@
+//! DESIGN PROTOTYPE (Main, round 4): three takes on the hub, picked with SIGILS_TAKE=a|b|c. Never lands.
+//! Shared calls across the takes: the teacups and drawers go. Herbarium and seeds move into the Garden screen (#408),
+//! the wardrobe opens from her mirror, and today's question is a cream page tucked into the mirror's frame.
+//! The places are Garden (open), then Kitchen, Caves and Barn (asleep until a level).
+use super::*;
+use coven_meta::xp::Progress;
+
+pub struct Main<'a> {
+    pub level: usize,
+    pub progress: Progress,
+    pub kingdom: (u32, usize),
+    pub bank: u32,
+    pub energy: u32,
+    pub ask: bool,
+    pub seal: bool,
+    pub wish: &'a str,
+}
+
+#[derive(Clone, Copy)]
+enum Place {
+    Garden,
+    Kitchen,
+    Caves,
+    Barn,
+}
+use Place::*;
+const PLACES: [(Place, &str, Option<u32>); 4] = [(Garden, "garden", None), (Kitchen, "kitchen", Some(8)), (Caves, "caves", Some(15)), (Barn, "barn", Some(25))];
+const LEAF: Color = hex(0x7fe0a8);
+const LAMP: Color = hex(0xffd98a);
+
+pub fn draw(take: &str, s: &Main, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+    let k = Mock::new();
+    match take {
+        "b" => chart(&k, s, jw, bee),
+        "c" => homestead(&k, s, jw, bee),
+        _ => keys(&k, s, jw, bee),
+    }
+}
+
+/// The level locket, the move bank and the gear: all a hub needs up top (seeds moved to the Garden).
+fn top_bar(k: &Mock, s: &Main, jw: &Jewels) -> Option<Event> {
+    let m = k.m;
+    let lk = k.p(45.0, 45.0);
+    draw_circle(lk.x, lk.y, 21.0 * m, hex(0xa99fd6));
+    draw_circle(lk.x - 3.0 * m, lk.y - 3.0 * m, 17.0 * m, hex(0xe6e1f8));
+    draw_circle_lines(lk.x, lk.y, 21.0 * m, 1.5 * m, WHITE);
+    text_in(DECO, &s.progress.level().to_string(), lk.x, lk.y + 7.0 * m, 18.0 * m, hex(0x2a1a5a));
+    let x = k.p(80.0, 0.0).x;
+    icons::sigil_icon(jw, Icon::Moves, vec2(x + 11.0 * m, lk.y), 24.0 * m);
+    text_a(BODY, &s.bank.to_string(), x + 28.0 * m, lk.y + 6.0 * m, 17.0 * m, SV, 0.0);
+    let gear = k.p(344.0, 45.0);
+    icons::sigil_icon(jw, Icon::Settings, gear, 40.0 * m);
+    tapped(round_hit(gear, 26.0 * m)).then_some(Event::OpenSettings)
+}
+
+/// A place's little picture, `s` across, centred on `c`: a sprout, a teapot, a cave mouth, a barn.
+fn picture(p: Place, c: Vec2, s: f32, col: Color) {
+    let u = s / 24.0;
+    let q = |x: f32, y: f32| c + vec2(x, y) * u;
+    match p {
+        Garden => {
+            draw_line(q(0.0, 10.0).x, q(0.0, 10.0).y, q(0.0, -2.0).x, q(0.0, -2.0).y, 1.8 * u, col);
+            draw_ellipse(q(-5.0, -4.0).x, q(-5.0, -4.0).y, 6.0 * u, 3.2 * u, -30.0, col);
+            draw_ellipse(q(5.0, -6.0).x, q(5.0, -6.0).y, 6.0 * u, 3.2 * u, 30.0, col);
+            draw_line(q(-8.0, 10.0).x, q(-8.0, 10.0).y, q(8.0, 10.0).x, q(8.0, 10.0).y, 1.6 * u, col);
+        }
+        Kitchen => {
+            draw_ellipse(c.x, q(0.0, 3.0).y, 9.0 * u, 7.0 * u, 0.0, col);
+            draw_line(q(8.0, 2.0).x, q(8.0, 2.0).y, q(14.0, -4.0).x, q(14.0, -4.0).y, 2.0 * u, col);
+            draw_arc(q(-9.5, 3.0).x, q(-9.5, 3.0).y, 16, 4.0 * u, 90.0, 1.6 * u, 180.0, col);
+            draw_circle(c.x, q(0.0, -5.5).y, 2.2 * u, col);
+        }
+        Caves => {
+            draw_triangle(q(-12.0, 10.0), q(12.0, 10.0), q(0.0, -10.0), col);
+            draw_circle(c.x, q(0.0, 6.0).y, 4.5 * u, hex(0x120b2c));
+            draw_rectangle(q(-4.5, 6.0).x, q(0.0, 6.0).y, 9.0 * u, 4.0 * u, hex(0x120b2c));
+        }
+        Barn => {
+            draw_rectangle(q(-10.0, -2.0).x, q(0.0, -2.0).y, 20.0 * u, 12.0 * u, col);
+            draw_triangle(q(-12.0, -1.0), q(12.0, -1.0), q(0.0, -11.0), col);
+            draw_line(q(-4.0, 10.0).x, q(-4.0, 10.0).y, q(4.0, 2.0).x, q(4.0, 2.0).y, 1.2 * u, hex(0x120b2c));
+            draw_line(q(4.0, 10.0).x, q(4.0, 10.0).y, q(-4.0, 2.0).x, q(-4.0, 2.0).y, 1.2 * u, hex(0x120b2c));
+        }
+    }
+}
+
+/// Her focus wand at `pivot`, tilted `deg`, its star sigil at the top (from the vanity prototype).
+fn wand(jw: &Jewels, pivot: Vec2, deg: f32, m: f32) {
+    let tilt = Vec2::from_angle(deg.to_radians());
+    let wp = |x: f32, y: f32| pivot + tilt.rotate(vec2(x - 48.0, y - 75.0) * m);
+    let (top, foot) = (wp(48.0, 58.0), wp(48.0, 128.0));
+    let side = tilt.rotate(vec2(1.0, 0.0)) * m;
+    draw_triangle(top - side * 5.0, top + side * 5.0, foot + side * 3.2, hex(0xe6e1f8));
+    draw_triangle(top - side * 5.0, foot - side * 3.2, foot + side * 3.2, hex(0xb9b0e0));
+    draw_circle(foot.x, foot.y, 5.5 * m, hex(0xf4f1ff));
+    jw.glow(wp(48.0, 42.0), 48.0 * m, Color::new(0.79, 0.72, 1.0, 0.5));
+    jewel::sparkle(wp(48.0, 42.0), 40.0 * m, deg, hex(0xf4f1ff));
+    icons::sigil_icon(jw, Icon::Focus, wp(48.0, 42.0), 28.0 * m);
+}
+
+/// Today's question: a cream page tucked behind the mirror's frame at `c`, a rose ? on its corner.
+fn page_corner(jw: &Jewels, c: Vec2, m: f32, now: f32) -> Rect {
+    let lift = (now * 1.6).sin() * 1.5 * m;
+    let c = c + vec2(0.0, lift);
+    let pts = [c + vec2(-16.0, 14.0) * m, c + vec2(14.0, 18.0) * m, c + vec2(18.0, -14.0) * m, c + vec2(-12.0, -18.0) * m];
+    draw_triangle(pts[0], pts[1], pts[2], hex(0xfffaf0));
+    draw_triangle(pts[0], pts[2], pts[3], hex(0xf6e8f4));
+    for i in 0..3 {
+        let y = -6.0 + i as f32 * 7.0;
+        draw_line(c.x - 9.0 * m, c.y + y * m, c.x + 9.0 * m, c.y + (y + 1.5) * m, 0.8 * m, fade(hex(0xd8b4e2), 0.8));
+    }
+    let dot = c + vec2(16.0, -16.0) * m;
+    jw.glow(dot, 18.0 * m, fade(ROSE, 0.6));
+    draw_circle(dot.x, dot.y, 8.5 * m, ROSE);
+    text_in(BODY, "?", dot.x, dot.y + 4.5 * m, 12.0 * m, WHITE);
+    Rect::new(c.x - 26.0 * m, c.y - 28.0 * m, 52.0 * m, 52.0 * m)
+}
+
+/// The mirror, her wish cloud, the page and the wardrobe tap, shared by every take.
+fn her(k: &Mock, s: &Main, jw: &Jewels, bee: &bumbleina::Rig, mir: Rect, say: Rect, ev: &mut Option<Event>) {
+    let (m, now) = (k.m, get_time() as f32);
+    jw.glow(mir.center(), mir.w * 0.9, Color::new(0.79, 0.72, 1.0, 0.3));
+    mirror(jw, bee, mir, m, now);
+    let lines = journal::wrap(SCRIPT, s.wish, 14.0 * m, say.w - 20.0 * m);
+    let words: Vec<&str> = lines.iter().map(String::as_str).collect();
+    cloud(k, say, &words, say.y + (say.h - 19.0 * m * words.len() as f32) / 2.0 + 8.0 * m, her_face().unwrap_or(mir.center()), now);
+    if s.ask && tapped(page_corner(jw, vec2(mir.right() - 4.0 * m, mir.bottom() - 30.0 * m), m, now)) {
+        *ev = Some(Event::OpenJournal);
+    }
+    if ev.is_none() {
+        blocked(mir, "my wardrobe is still being sewn ✨"); // tap her: the wardrobe, once it's sewn
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Take A: keys by the door. The vanity stays but sheds its drawers; each place is a key on a hook.
+
+fn keys(k: &Mock, s: &Main, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+    let (m, now) = (k.m, get_time() as f32);
+    let mut ev = top_bar(k, s, jw);
+    way_home(k, jw, now, s.kingdom);
+    her(k, s, jw, bee, k.r(108.0, 128.0, 174.0, 292.0), k.r(258.0, 300.0, 124.0, 72.0), &mut ev);
+
+    // the key rail: a silver bar with four hooks, a key on each
+    let (r0, r1) = (k.p(40.0, 452.0), k.p(350.0, 452.0));
+    jewel::silver_line(r0, r1, 3.0 * m);
+    for x in [r0.x, r1.x] {
+        draw_circle(x, r0.y, 4.0 * m, SILVER_PALE);
+    }
+    for (i, (p, name, lv)) in PLACES.into_iter().enumerate() {
+        let x = 76.0 + i as f32 * 79.0;
+        let hook = k.p(x, 452.0);
+        let open = lv.is_none();
+        let sway = if open { (now * 1.4 + i as f32).sin() * 3.0 } else { 0.0 };
+        let dir = Vec2::from_angle((90.0 + sway).to_radians());
+        let bow = hook + dir * 36.0 * m;
+        draw_arc(hook.x, hook.y + 3.0 * m, 12, 4.0 * m, 0.0, 1.6 * m, 180.0, SV); // the hook
+        draw_line(hook.x, hook.y + 7.0 * m, bow.x, bow.y - 20.0 * m, 1.4 * m, fade(SV, if open { 0.9 } else { 0.4 }));
+        let a = if open { 1.0 } else { 0.35 };
+        // the shaft and its teeth
+        let tip = bow + dir * 62.0 * m;
+        let side = vec2(-dir.y, dir.x);
+        draw_line(bow.x, bow.y + 18.0 * m, tip.x, tip.y, 4.0 * m, fade(SILVER_PALE, a));
+        for (t, w) in [(0.0, 9.0), (10.0, 6.0)] {
+            let b = tip - dir * t * m;
+            draw_line(b.x, b.y, b.x + side.x * w * m, b.y + side.y * w * m, 4.0 * m, fade(SILVER_PALE, a));
+        }
+        // the bow: a locket with the place's picture
+        locket(jw, bow, 25.0 * m, m, a, open.then_some(LEAF), open);
+        picture(p, bow, 30.0 * m, if open { LEAF } else { fade(SV, 0.45) });
+        if open {
+            jewel::sparkle(bow + vec2(16.0, -16.0) * m, 7.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, WHITE);
+        }
+        let ly = k.p(0.0, 604.0).y;
+        text_in(BODY, name, hook.x, ly, 13.0 * m, if open { SV } else { fade(SV, 0.45) });
+        if let Some(lv) = lv {
+            text_in(BODY, &format!("lv {lv}"), hook.x, ly + 15.0 * m, 10.5 * m, fade(LBL, 0.55));
+            blocked(k.r(x - 36.0, 452.0, 72.0, 166.0), &format!("this key wakes at lv {lv} ✨"));
+        } else if tapped(k.r(x - 36.0, 452.0, 72.0, 166.0)) {
+            ev = Some(Event::Garden);
+        }
+    }
+
+    // the vanity top: her wand, the Play compact and her heart of stars side by side
+    let ty = 806.0;
+    let (t0, t1) = (k.p(8.0, ty), k.p(382.0, ty));
+    draw_rectangle(t0.x, t0.y, t1.x - t0.x, 12.0 * m, hex(0x2a1d5e));
+    draw_rectangle(t0.x, t0.y + 12.0 * m, t1.x - t0.x, k.p(0.0, 900.0).y - t0.y, hex(0x1a1040));
+    jewel::silver_line(t0, t1, 3.0 * m);
+    wand(jw, k.p(60.0, 728.0), -28.0, m);
+    text_in(BODY, "focus", k.p(56.0, 0.0).x, k.p(0.0, 794.0).y, 13.0 * m, SV);
+    if tapped(k.r(10.0, 650.0, 96.0, 150.0)) {
+        ev = Some(Event::OpenFocus);
+    }
+    compact(k.p(195.0, 712.0), m * 0.86, jw, now);
+    crate::moon(k.p(195.0, 698.0), 15.0 * m);
+    ribbon(k.r(105.0, 734.0, 180.0, 38.0), &format!("Play · {}", s.level), 18.0 * m, m);
+    if tapped(k.r(110.0, 636.0, 170.0, 150.0)) {
+        ev = Some(Event::OpenLevel);
+    }
+    let hc = k.p(330.0, 726.0);
+    star_heart(jw, hc, 1.0 * m, s.energy, &|_| 0.0, now);
+    text_in(BODY, "feed", hc.x, k.p(0.0, 794.0).y, 13.0 * m, SV);
+    if tapped(k.r(280.0, 680.0, 100.0, 120.0)) {
+        ev = Some(Event::OpenFeed);
+    }
+    ev
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Take B: the star chart. The sky she fell from, drawn as a chart: the places are constellations you light,
+// the way home is a road of stars to the castle, and Focus, Play and Feed are the three bright stars of one line.
+
+fn shape(p: Place) -> &'static [(f32, f32)] {
+    match p {
+        Garden => &[(0.0, 30.0), (0.0, 8.0), (-20.0, -6.0), (-30.0, -22.0), (0.0, 8.0), (18.0, -12.0), (32.0, -24.0)],
+        Kitchen => &[(-24.0, 18.0), (24.0, 18.0), (28.0, -4.0), (44.0, -18.0), (28.0, -4.0), (0.0, -16.0), (-28.0, -4.0), (-24.0, 18.0)],
+        Caves => &[(-36.0, 24.0), (-22.0, -8.0), (0.0, -24.0), (22.0, -8.0), (36.0, 24.0)],
+        Barn => &[(-26.0, 24.0), (-26.0, -6.0), (0.0, -26.0), (26.0, -6.0), (26.0, 24.0), (-26.0, 24.0)],
+    }
+}
+
+fn chart(k: &Mock, s: &Main, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+    let (m, now) = (k.m, get_time() as f32);
+    // the chart's faint grid: a few rings and meridians round the pole star over her mirror
+    let pole = k.p(195.0, 150.0);
+    for r in [190.0, 330.0, 470.0] {
+        dotted(&(0..120).map(|i| pole + Vec2::from_angle(i as f32 * TAU / 120.0 + now * 0.004) * r * m).collect::<Vec<_>>(), 7.0 * m, 0.7 * m, fade(SV, 0.12));
+    }
+    for i in 0..8 {
+        let d = Vec2::from_angle(i as f32 * TAU / 8.0 + 0.2);
+        dotted(&[pole + d * 120.0 * m, pole + d * 700.0 * m], 9.0 * m, 0.6 * m, fade(SV, 0.08));
+    }
+    let mut ev = top_bar(k, s, jw);
+    // the road home: ten stars from her mirror over to the castle, gold once walked
+    let lit = (s.kingdom.0 as usize * 10 / s.kingdom.1.max(1)).min(10);
+    let castle = k.p(338.0, 132.0);
+    let road: Vec<Vec2> = (0..10).map(|i| {
+        let t = i as f32 / 9.0;
+        let (a, c, b) = (k.p(204.0, 112.0), k.p(262.0, 62.0), k.p(316.0, 118.0));
+        a * (1.0 - t) * (1.0 - t) + c * 2.0 * t * (1.0 - t) + b * t * t
+    }).collect();
+    for (i, w) in road.windows(2).enumerate() {
+        if i + 1 < lit { draw_line(w[0].x, w[0].y, w[1].x, w[1].y, 1.2 * m, fade(hex(0xffe39a), 0.8)) } else { dotted(w, 4.0 * m, 0.7 * m, fade(SV, 0.35)) }
+    }
+    for (i, &p) in road.iter().enumerate() {
+        if i < lit {
+            jw.glow(p, 12.0 * m, fade(hex(0xffe39a), 0.5));
+            jewel::sparkle(p, 6.0 * m, 0.0, hex(0xfff1c4));
+        } else {
+            draw_circle(p.x, p.y, 1.8 * m, fade(SV, 0.6));
+        }
+    }
+    jw.glow(castle, 46.0 * m, fade(hex(0xffe39a), 0.3));
+    home(castle, 40.0 * m, 0.95, now);
+    text_in(BODY, &format!("{}/{}", s.kingdom.0, s.kingdom.1), castle.x, castle.y + 26.0 * m, 10.0 * m, LBL);
+
+    her(k, s, jw, bee, k.r(80.0, 96.0, 112.0, 184.0), k.r(196.0, 250.0, 170.0, 60.0), &mut ev);
+
+    // the places: four constellations; the garden's is lit and linked, the rest are faint unlinked stars
+    for (i, (p, name, lv)) in PLACES.into_iter().enumerate() {
+        let c = k.p(if i % 2 == 0 { 104.0 } else { 286.0 }, if i < 2 { 382.0 } else { 548.0 });
+        let open = lv.is_none();
+        let pts: Vec<Vec2> = shape(p).iter().map(|&(x, y)| c + vec2(x, y) * m * 1.6).collect();
+        if open {
+            jw.glow(c, 80.0 * m, fade(LEAF, 0.18));
+            for w in pts.windows(2) {
+                draw_line(w[0].x, w[0].y, w[1].x, w[1].y, 1.3 * m, fade(hex(0xc9f5dc), 0.8));
+            }
+        } else {
+            for w in pts.windows(2) {
+                dotted(w, 6.0 * m, 0.6 * m, fade(SV, 0.22));
+            }
+        }
+        for (j, &q) in pts.iter().enumerate() {
+            let tw = 0.75 + 0.25 * (now * 1.7 + j as f32 * 1.3 + i as f32).sin();
+            if open {
+                jw.glow(q, 12.0 * m, fade(LEAF, 0.5 * tw));
+                jewel::sparkle(q, (if j == 0 { 9.0 } else { 6.0 }) * m * tw, 0.0, WHITE);
+            } else {
+                draw_circle(q.x, q.y, 1.8 * m, fade(SV, 0.45));
+            }
+        }
+        let ly = c.y + 64.0 * m;
+        text_in(DECO, name, c.x, ly, if open { 17.0 } else { 14.0 } * m, if open { CREAM } else { fade(SV, 0.4) });
+        let hit = Rect::new(c.x - 70.0 * m, c.y - 50.0 * m, 140.0 * m, 110.0 * m);
+        if let Some(lv) = lv {
+            text_in(BODY, &format!("lights at lv {lv}"), c.x, ly + 15.0 * m, 10.5 * m, fade(LBL, 0.5));
+            blocked(hit, &format!("these stars wake at lv {lv} ✨"));
+        } else if tapped(hit) {
+            ev = Some(Event::Garden);
+        }
+    }
+
+    // the three bright stars of one line: focus, play, feed
+    let (fc, pc, hc) = (k.p(70.0, 726.0), k.p(195.0, 712.0), k.p(320.0, 726.0));
+    draw_line(fc.x, fc.y, pc.x, pc.y, 1.2 * m, fade(SV, 0.5));
+    draw_line(pc.x, pc.y, hc.x, hc.y, 1.2 * m, fade(SV, 0.5));
+    for (c, gem, icon, label, e) in [(fc, 4, Icon::Focus, "focus", Event::OpenFocus), (hc, 0, Icon::Feed, "feed", Event::OpenFeed)] {
+        let pulse = 0.85 + 0.15 * (now * 2.0 + c.x).sin();
+        jw.glow(c, 52.0 * m * pulse, fade(LIGHT_OF[gem], 0.55));
+        jewel::sparkle(c, 64.0 * m * pulse, 0.0, fade(WHITE, 0.35));
+        locket(jw, c, 28.0 * m, m, 1.0, None, true);
+        icons::sigil_icon(jw, icon, c, 36.0 * m);
+        text_in(BODY, label, c.x, c.y + 50.0 * m, 13.0 * m, SV);
+        if tapped(round_hit(c, 40.0 * m)) {
+            ev = Some(e);
+        }
+    }
+    if s.energy > 0 {
+        text_in(BODY, &format!("{}/10", s.energy), hc.x, hc.y + 65.0 * m, 10.5 * m, fade(LBL, 0.7));
+    }
+    let pulse = 0.85 + 0.15 * (now * 1.6).sin();
+    jw.glow(pc, 120.0 * m * pulse, Color::new(0.94, 0.5, 0.68, 0.35));
+    jewel::sparkle(pc, 120.0 * m * pulse, now * 6.0, fade(WHITE, 0.5));
+    jewel::sparkle(pc, 90.0 * m, 45.0 + now * 6.0, fade(hex(0xffd0e3), 0.35));
+    crate::moon(pc, 30.0 * m);
+    ribbon(k.r(105.0, 766.0, 180.0, 42.0), &format!("Play · {}", s.level), 19.0 * m, m);
+    if tapped(k.r(110.0, 640.0, 170.0, 170.0)) {
+        ev = Some(Event::OpenLevel);
+    }
+    ev
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Take C: the homestead at night. A horizon with her little farm on it; the garden is lantern-lit, the cottage,
+// cave and barn wait dark until their level. Her mirror stands in the grass in front, the road home in the sky.
+
+fn hill(k: &Mock, base: f32, amp: f32, ph: f32, col: Color) {
+    let m = k.m;
+    let n = 48;
+    let y = |i: usize| {
+        let x = i as f32 / n as f32;
+        base + amp * (x * 5.3 + ph).sin() + amp * 0.5 * (x * 11.0 + ph * 2.0).sin()
+    };
+    for i in 0..n {
+        let (x0, x1) = (k.p(i as f32 * 400.0 / n as f32 - 5.0, 0.0).x, k.p((i + 1) as f32 * 400.0 / n as f32 - 5.0, 0.0).x);
+        let (a, b) = (vec2(x0, k.p(0.0, y(i)).y), vec2(x1, k.p(0.0, y(i + 1)).y));
+        let bottom = k.p(0.0, 900.0).y;
+        draw_triangle(a, b, vec2(x1, bottom), col);
+        draw_triangle(a, vec2(x1, bottom), vec2(x0, bottom), col);
+    }
+    let _ = m;
+}
+
+fn homestead(k: &Mock, s: &Main, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+    let (m, now) = (k.m, get_time() as f32);
+    // the moon over the farm
+    let mc = k.p(300.0, 258.0);
+    jw.glow(mc, 110.0 * m, Color::new(0.85, 0.82, 1.0, 0.22));
+    draw_circle(mc.x, mc.y, 34.0 * m, hex(0xf4f1ff));
+    draw_circle(mc.x + 8.0 * m, mc.y - 6.0 * m, 7.0 * m, hex(0xe0daf6));
+    draw_circle(mc.x - 12.0 * m, mc.y + 10.0 * m, 4.5 * m, hex(0xe0daf6));
+    let mut ev = top_bar(k, s, jw);
+    way_home(k, jw, now, s.kingdom);
+
+    // the far hill, then the near one the farm sits on
+    hill(k, 452.0, 12.0, 0.4, hex(0x241a55));
+    hill(k, 506.0, 6.0, 2.1, hex(0x1a1242));
+    let ground = 506.0;
+    for (i, (p, name, lv)) in PLACES.into_iter().enumerate() {
+        let x = 56.0 + i as f32 * 93.0;
+        let open = lv.is_none();
+        let base = k.p(x, ground + [2.0, -3.0, 0.0, 4.0][i]);
+        let ink = hex(0x0f0a26);
+        let u = 1.5 * m;
+        match p {
+            Garden => {
+                // a little fenced patch with sprouts, a lantern on a post glowing over it
+                for j in 0..5 {
+                    let fx = base.x + (j as f32 - 2.0) * 12.0 * u;
+                    draw_line(fx, base.y, fx, base.y - 14.0 * u, 2.0 * u, ink);
+                }
+                draw_line(base.x - 26.0 * u, base.y - 9.0 * u, base.x + 26.0 * u, base.y - 9.0 * u, 1.6 * u, ink);
+                for j in 0..4 {
+                    let sx = base.x + (j as f32 - 1.5) * 12.0 * u;
+                    let sw = (now * 1.2 + j as f32).sin() * 1.5 * u;
+                    picture(Garden, vec2(sx + sw, base.y - 22.0 * u), 14.0 * u, LEAF);
+                }
+                let lamp = base + vec2(30.0, -40.0) * u;
+                draw_line(lamp.x, lamp.y, lamp.x, base.y, 2.0 * u, ink);
+                let fl = 0.85 + 0.15 * (now * 7.0).sin() * (now * 3.1).sin();
+                jw.glow(lamp, 70.0 * u * fl, fade(LAMP, 0.55));
+                draw_circle(lamp.x, lamp.y, 5.0 * u, LAMP);
+            }
+            Kitchen => {
+                // a cottage with a chimney; its window dark until the kitchen wakes
+                draw_rectangle(base.x - 24.0 * u, base.y - 30.0 * u, 48.0 * u, 30.0 * u, ink);
+                draw_triangle(base + vec2(-30.0, -29.0) * u, base + vec2(30.0, -29.0) * u, base + vec2(0.0, -52.0) * u, ink);
+                draw_rectangle(base.x + 12.0 * u, base.y - 52.0 * u, 7.0 * u, 16.0 * u, ink);
+                draw_rectangle(base.x - 7.0 * u, base.y - 22.0 * u, 14.0 * u, 11.0 * u, fade(SV, 0.12));
+            }
+            Caves => {
+                for j in 0..24 {
+                    // a mound: the top half of a disc, sitting on the ground
+                    let (a0, a1) = (std::f32::consts::PI * j as f32 / 24.0, std::f32::consts::PI * (j + 1) as f32 / 24.0);
+                    let r = vec2(32.0, 30.0) * u;
+                    draw_triangle(base, base + vec2(-a0.cos() * r.x, -a0.sin() * r.y), base + vec2(-a1.cos() * r.x, -a1.sin() * r.y), ink);
+                }
+                draw_circle(base.x, base.y - 9.0 * u, 10.0 * u, hex(0x06040f));
+                draw_rectangle(base.x - 10.0 * u, base.y - 9.0 * u, 20.0 * u, 9.0 * u, hex(0x06040f));
+            }
+            Barn => {
+                draw_rectangle(base.x - 22.0 * u, base.y - 30.0 * u, 44.0 * u, 30.0 * u, ink);
+                draw_triangle(base + vec2(-26.0, -29.0) * u, base + vec2(26.0, -29.0) * u, base + vec2(0.0, -48.0) * u, ink);
+                draw_line(base.x - 9.0 * u, base.y, base.x + 9.0 * u, base.y - 16.0 * u, 1.2 * u, fade(SV, 0.15));
+                draw_line(base.x + 9.0 * u, base.y, base.x - 9.0 * u, base.y - 16.0 * u, 1.2 * u, fade(SV, 0.15));
+            }
+        }
+        // a name sign at each place's foot; the garden's is lit
+        let ly = k.p(0.0, ground + 24.0).y;
+        text_in(BODY, name, base.x, ly, 13.0 * m, if open { CREAM } else { fade(SV, 0.4) });
+        let hit = k.r(x - 44.0, ground - 60.0, 88.0, 100.0);
+        if let Some(lv) = lv {
+            text_in(BODY, &format!("lv {lv}"), base.x, ly + 14.0 * m, 10.0 * m, fade(LBL, 0.45));
+            blocked(hit, &format!("no one's home there yet · lv {lv} ✨"));
+        } else {
+            jewel::sparkle(vec2(base.x - 30.0 * m, ly - 6.0 * m), 7.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, LAMP);
+            if tapped(hit) {
+                ev = Some(Event::Garden);
+            }
+        }
+    }
+    // fireflies drifting over the garden
+    for j in 0..6 {
+        let f = k.p(30.0 + 60.0 * jewel::hash(9100, j), 420.0 + 40.0 * jewel::hash(9101, j)) + vec2((now * 0.7 + j as f32).sin(), (now * 0.9 + j as f32 * 2.0).cos()) * 8.0 * m;
+        let a = 0.5 + 0.5 * (now * 2.3 + j as f32 * 1.7).sin();
+        jw.glow(f, 8.0 * m, fade(LAMP, 0.6 * a));
+        draw_circle(f.x, f.y, 1.4 * m, fade(WHITE, a));
+    }
+
+    // her mirror in the grass, front left, her cloud beside it
+    her(k, s, jw, bee, k.r(22.0, 562.0, 108.0, 176.0), k.r(146.0, 584.0, 216.0, 66.0), &mut ev);
+    // three ways in, along the path at the bottom: focus, play, feed
+    let fc = k.p(196.0, 704.0);
+    let _ = fc;
+    for (c, gem, icon, label, e) in [(k.p(178.0, 712.0), 4, Icon::Focus, "focus", Event::OpenFocus), (k.p(326.0, 712.0), 0, Icon::Feed, "feed", Event::OpenFeed)] {
+        jw.glow(c, 40.0 * m, fade(LIGHT_OF[gem], 0.45));
+        locket(jw, c, 24.0 * m, m, 1.0, None, true);
+        icons::sigil_icon(jw, icon, c, 30.0 * m);
+        text_in(BODY, label, c.x, c.y + 42.0 * m, 13.0 * m, SV);
+        if tapped(round_hit(c, 36.0 * m)) {
+            ev = Some(e);
+        }
+    }
+    let play = k.r(36.0, 770.0, 318.0, 58.0);
+    jw.glow(play.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
+    ribbon(play, &format!("Play · {}", s.level), 24.0 * m, m);
+    if tapped(play) {
+        ev = Some(Event::OpenLevel);
+    }
+    ev
+}

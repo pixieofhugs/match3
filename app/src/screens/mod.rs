@@ -16,6 +16,7 @@ pub use parts::*;
 pub mod herbarium;
 pub mod intro;
 pub mod journal;
+pub mod main_takes;
 pub mod poke;
 pub mod pot_sheet;
 pub mod reunion;

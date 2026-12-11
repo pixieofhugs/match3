@@ -1349,6 +1349,10 @@ fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, wh
 /// so a badge on the wand opens it (#259). `glow`: the empty cups pulse, after FocusDone's "no buds" sent her here (#257).
 #[allow(clippy::too_many_arguments)]
 fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, glow: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+    if let Ok(take) = std::env::var("SIGILS_TAKE") {
+        let s = screens::main_takes::Main { level, progress, kingdom, bank, energy: garden.energy, ask, seal, wish };
+        return screens::main_takes::draw(&take, &s, jw, bee);
+    }
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -2872,7 +2876,7 @@ async fn main() {
                     store.write(&save);
                 }
                 screens::poke::at(&me, Mock::new().r(120.0, 150.0, 150.0, 265.0)); // tap Bumbleina (#234)
-                screens::stop_nudge::main_line(&save.today);
+                if std::env::var("SIGILS_TAKE").is_err() { screens::stop_nudge::main_line(&save.today); } // DESIGN PROTOTYPE: the takes place it themselves
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
