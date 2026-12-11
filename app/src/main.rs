@@ -1727,10 +1727,10 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     let c = k.p(195.0, 214.0);
     let f = if total > 0 { done as f32 / total as f32 } else { 0.0 };
     screens::focus_done::spell(jw, c, 88.0 * m, 10, (f * 10.0).round() as usize, now, m);
-    for i in 0..4 {
-        let x = c.x + (now * 0.35 + i as f32 * 1.7).sin() * 74.0 * m;
-        let at = vec2(x, c.y + (i as f32 - 1.5) * 36.0 * m);
-        gloom_puff(at, (26.0 + 7.0 * i as f32) * m);
+    // the board's own sleepy gloom clouds, parked on the spell's rim and drifting a little
+    for (i, (dx, dy, hh, layers)) in [(-80.0, -50.0, 58.0, 2u8), (86.0, 4.0, 50.0, 1), (-34.0, 70.0, 44.0, 1)].into_iter().enumerate() {
+        let sway = (now * 0.4 + i as f32 * 2.1).sin() * 10.0;
+        jw.cloud(c + vec2(dx + sway, dy) * m, hh * m, layers, now, 900 + i as u32);
     }
     screens::heading(&screen::lose_heading(done, total).to_lowercase(), k.p(195.0, 346.0), 30.0 * m, 0.5);
     gem_run(jw, k.p(195.0, 384.0), "", &goal_items(pl), DECO, 17.0 * m, SV);
@@ -1756,13 +1756,6 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
         return Some(Event::Garden);
     }
     tapped(again).then_some(Event::TryAgain)
-}
-
-/// A grey-violet weather cloud: three puffs.
-fn gloom_puff(c: Vec2, r: f32) {
-    for (dx, dy, k, a) in [(-0.55, 0.2, 0.6, 0.5), (0.55, 0.2, 0.6, 0.5), (0.0, -0.1, 0.8, 0.55)] {
-        draw_circle(c.x + dx * r, c.y + dy * r, k * r, Color::new(0.45, 0.4, 0.66, a));
-    }
 }
 
 /// A silver garland strung from `a` to `b`, sagging a little, beads along it (as on Focus done). Returns its curve.
