@@ -110,6 +110,11 @@ fn medallion(c: Vec2, r: f32, m: f32) {
 fn art(jw: &Jewels, id: &str, c: Vec2, h: f32, t: f32) {
     let gem = |g: u8| jw.draw(g, c, h * 0.68, t, 1, Pose::default());
     match id {
+        "basics:match" => {
+            for i in [-1.0, 0.0, 1.0] {
+                jw.draw(2, c + vec2(i * h * 0.75, 0.0), h * 0.5, t, 1, Pose::default());
+            }
+        }
         "element:clearer" => draw_piece(jw, Cell::Special(4, Power::Row), c, h * 0.68, t, 1, Pose::default()),
         "element:bomb" => draw_piece(jw, Cell::Special(0, Power::Bomb), c, h * 0.68, t, 1, Pose::default()),
         "element:star" | "element:combos" => draw_piece(jw, Cell::Special(0, Power::Star), c, h * 0.68, t, 1, Pose::default()),
