@@ -1,7 +1,7 @@
 //! The UI's sigil icons (#218, the polish page's round 1): a gem shape in its colour with a white glyph.
 //! Shapes and colours come from `jewel::SHAPES`/`GEMS`/`LIGHT`; glyph paths are the page's `GLYPH` table,
 //! in a 60-unit box centred on 0,0.
-use crate::jewel::{sparkle, Jewels, GEMS, LIGHT, SHAPES};
+use crate::jewel::{draw_circle, sparkle, Jewels, GEMS, LIGHT, SHAPES};
 use macroquad::prelude::*;
 use std::f32::consts::TAU;
 
