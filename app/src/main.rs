@@ -3378,14 +3378,13 @@ fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run:
     }
 }
 
-/// ACE-Step tracks by slot: [0] home (Title B), [1] board, [2] focus timer, [3] and [4] the other home tracks,
-/// [5] hard-level boss track (HARD_SLOT), [6] board Marimba 2, [7] board Dreamy Keys 1.
-const TRACKS: [&[u8]; 8] = [
+/// ACE-Step tracks by slot: [0] home (Title B), [1] board, [2] focus timer, [3] the other home track,
+/// [4] hard-level boss track (HARD_SLOT), [5] board Marimba 2, [6] board Dreamy Keys 1.
+const TRACKS: [&[u8]; 7] = [
     include_bytes!("../audio/music-home.ogg"),
     include_bytes!("../audio/music-board.ogg"),
     include_bytes!("../audio/music-focus.ogg"),
     include_bytes!("../audio/music-home-2.ogg"),
-    include_bytes!("../audio/music-home-3.ogg"),
     include_bytes!("../audio/music-hard.ogg"),
     include_bytes!("../audio/music-board-2.ogg"),
     include_bytes!("../audio/music-board-3.ogg"),
@@ -3400,9 +3399,9 @@ async fn track(cache: &mut [Option<audio::Sound>; TRACKS.len()], slot: usize) ->
 }
 
 const FOCUS_SLOT: usize = 2;
-const HARD_SLOT: usize = 5;
-const HOME_SLOTS: [usize; 3] = [0, 3, 4];
-const BOARD_SLOTS: [usize; 3] = [1, 6, 7];
+const HARD_SLOT: usize = 4;
+const HOME_SLOTS: [usize; 2] = [0, 3];
+const BOARD_SLOTS: [usize; 3] = [1, 5, 6];
 
 /// Which music slot to play: focus timer, board (boss track on a hard level), or the next home track. A home or board track
 /// already playing is kept; a fresh start takes the next one in turn.
@@ -3462,10 +3461,10 @@ mod tests {
     #[test]
     fn next_slots_are_what_comes_next() {
         use super::{next_slots as n, Screen::*};
-        assert_eq!(n(Main, false, 1, 1), [6, 3], "next board track first, then the next home track");
+        assert_eq!(n(Main, false, 1, 1), [5, 3], "next board track first, then the next home track");
         assert_eq!(n(Main, true, 1, 1), [super::HARD_SLOT, 3]);
-        assert_eq!(n(FocusSetup, false, 1, 1), [super::FOCUS_SLOT, 6, 3], "the focus track is ready before the timer starts");
-        assert_eq!(n(Win, false, 1, 1), [6, 3], "Win's next level has its track ready");
+        assert_eq!(n(FocusSetup, false, 1, 1), [super::FOCUS_SLOT, 5, 3], "the focus track is ready before the timer starts");
+        assert_eq!(n(Win, false, 1, 1), [5, 3], "Win's next level has its track ready");
     }
 
     #[test]
@@ -3473,7 +3472,7 @@ mod tests {
         let roles: Vec<usize> = [&[FOCUS_SLOT, HARD_SLOT][..], &HOME_SLOTS, &BOARD_SLOTS].concat();
         let mut sorted = roles.clone();
         sorted.sort();
-        assert_eq!(sorted, (0..TRACKS.len()).collect::<Vec<_>>(), "each of the eight tracks has exactly one role");
+        assert_eq!(sorted, (0..TRACKS.len()).collect::<Vec<_>>(), "each of the seven tracks has exactly one role");
         assert!(TRACKS.iter().all(|t| t.starts_with(b"OggS")));
     }
 
@@ -3489,21 +3488,21 @@ mod tests {
         assert_eq!(m(false, false, false, Some(0)), 0, "keeps what plays");
         assert_eq!(m(false, true, false, Some(0)), 1, "first board is the original");
         assert_eq!(m(false, true, false, Some(1)), 1, "a board track already playing is kept");
-        assert_eq!(m(false, true, true, Some(1)), 5, "hard level boards get the boss track");
-        assert_eq!(m(false, false, false, Some(5)), 3);
+        assert_eq!(m(false, true, true, Some(1)), 4, "hard level boards get the boss track");
+        assert_eq!(m(false, false, false, Some(4)), 3);
         assert_eq!(m(true, false, false, Some(3)), 2);
-        assert_eq!(m(false, true, false, Some(2)), 6, "next normal level takes Marimba 2");
-        assert_eq!(m(false, false, false, Some(6)), 4);
-        assert_eq!(m(false, true, false, Some(4)), 7, "then Dreamy Keys 1");
-        assert_eq!(m(false, true, false, Some(7)), 7);
+        assert_eq!(m(false, true, false, Some(2)), 5, "next normal level takes Marimba 2");
+        assert_eq!(m(false, false, false, Some(5)), 0, "home wraps to Title B");
+        assert_eq!(m(false, true, false, Some(4)), 6, "then Dreamy Keys 1");
+        assert_eq!(m(false, true, false, Some(6)), 6);
         assert_eq!(m(false, true, false, Some(0)), 1, "and wraps");
-        assert_eq!(m(false, false, false, None), 0, "home wraps to Title B");
+        assert_eq!(m(false, false, false, None), 3, "and on round the home pair");
         let (mut turn, mut bt) = (0, 0);
         let mut m = |p| super::music_slot(false, true, false, p, &mut turn, &mut bt);
         let mut playing = Some(m(None));
         assert_eq!(playing, Some(1));
         playing.take_if(|p| super::BOARD_SLOTS.contains(p)); // Win -> Next level, as the NewLevel effect does
-        assert_eq!(m(playing), 6, "Win then Next takes the next board track");
+        assert_eq!(m(playing), 5, "Win then Next takes the next board track");
     }
     use super::*;
 
