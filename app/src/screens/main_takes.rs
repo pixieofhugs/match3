@@ -515,7 +515,7 @@ fn action(jw: &Jewels, c: Vec2, r: f32, gem: usize, label: &str, m: f32, now: f3
     draw_circle_lines(c.x, c.y, r - 5.0 * m, 0.9 * m, fade(LIGHT_OF[gem], 0.6));
     inside(c);
     draw_arc(c.x, c.y, 32, r - 4.0 * m, 200.0, 2.2 * m, 55.0, fade(WHITE, 0.55)); // its shine
-    text_in(BODY, label, c.x, c.y + r + 24.0 * m, 14.0 * m, SV);
+    text_in(BODY, label, c.x, c.y + r + 24.0 * m, if r > 50.0 * m { 16.0 } else { 14.0 } * m, SV);
     tapped(round_hit(c, r + 10.0 * m))
 }
 
@@ -524,16 +524,15 @@ fn remix(k: &Mock, s: &Main, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event>
     let mut ev = top_bar(k, s, jw);
     let kingdom = std::env::var("SIGILS_HOME").ok().and_then(|v| v.parse().ok()).map_or(s.kingdom, |w| (w, s.kingdom.1)); // prototype hook
     road_home(k, jw, now, kingdom);
-    let mir = k.r(108.0, 128.0, 174.0, 292.0);
-    jw.glow(mir.center(), mir.w * 0.9, Color::new(0.79, 0.72, 1.0, 0.3));
-    mirror(jw, bee, mir, m, now);
-    let say = k.r(258.0, 300.0, 124.0, 72.0);
+    let mir = k.r(118.0, 152.0, 154.0, 262.0);
+    looking_glass(jw, bee, mir, m, now);
+    let say = k.r(262.0, 300.0, 122.0, 72.0);
     let lines = journal::wrap(SCRIPT, s.wish, 14.0 * m, say.w - 20.0 * m);
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
     cloud(k, say, &words, say.y + (say.h - 19.0 * m * words.len() as f32) / 2.0 + 8.0 * m, her_face().unwrap_or(mir.center()), now);
     if s.ask {
         // today's question: her cream page tucked into the mirror frame, the gem dot on its corner
-        let pc = vec2(mir.x + 8.0 * m, mir.bottom() - 30.0 * m) + vec2(0.0, (now * 1.6).sin() * 1.5 * m);
+        let pc = vec2(mir.x - 2.0 * m, mir.bottom() - 26.0 * m) + vec2(0.0, (now * 1.6).sin() * 1.5 * m);
         let pts = [pc + vec2(-16.0, 14.0) * m, pc + vec2(14.0, 18.0) * m, pc + vec2(18.0, -14.0) * m, pc + vec2(-12.0, -18.0) * m];
         draw_triangle(pts[0], pts[1], pts[2], hex(0xfffaf0));
         draw_triangle(pts[0], pts[2], pts[3], hex(0xf6e8f4));
@@ -609,7 +608,7 @@ fn remix(k: &Mock, s: &Main, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event>
     });
 
     // the vanity top, and on it: focus, the Play compact with its runes, feed
-    let ty = 800.0;
+    let ty = 812.0;
     let (t0, t1) = (k.p(8.0, ty), k.p(382.0, ty));
     jw.glow((t0 + t1) / 2.0, 200.0 * m, Color::new(0.79, 0.72, 1.0, 0.1));
     draw_rectangle(t0.x, t0.y, t1.x - t0.x, 10.0 * m, hex(0x2a1d5e));
@@ -617,24 +616,33 @@ fn remix(k: &Mock, s: &Main, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event>
     jewel::silver_line(t0, t1, 3.0 * m);
     jewel::silver_line(k.p(8.0, ty + 10.0), k.p(382.0, ty + 10.0), 1.0 * m);
 
-    let fc = k.p(66.0, 712.0);
+    let fc = k.p(64.0, 728.0);
     if action(jw, fc, 34.0 * m, 4, "focus", m, now, &|c| icons::sigil_icon(jw, Icon::Focus, c, 40.0 * m)) {
         ev = Some(Event::OpenFocus);
     }
     if s.seal {
         notify_dot(jw, fc + vec2(26.0, -26.0) * m, 9.0 * m, "", now); // a finished session's seal waits
     }
-    let hc = k.p(324.0, 712.0);
+    let hc = k.p(326.0, 728.0);
     let energy = s.energy;
     if action(jw, hc, 34.0 * m, 0, "feed", m, now, &|c| star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * m, energy, &|_| 0.0, now)) {
         ev = Some(Event::OpenFeed);
     }
-    let pc = k.p(195.0, 690.0);
-    jw.glow(pc, (140.0 + 10.0 * (now * 1.4).sin()) * m, Color::new(0.94, 0.5, 0.68, 0.18));
-    compact(pc, m * 0.86, jw, now);
-    crate::moon(k.p(195.0, 676.0), 15.0 * m);
-    ribbon(k.r(105.0, 714.0, 180.0, 40.0), &format!("Play · {}", s.level), 19.0 * m, m);
-    if tapped(k.r(110.0, 616.0, 170.0, 150.0)) {
+    // Play: the same locket, bigger, the six runes turning round the moon inside it; a pink halo marks it the main way in
+    let pc = k.p(195.0, 702.0);
+    let pr = 62.0 * m;
+    jw.glow(pc, (150.0 + 12.0 * (now * 1.4).sin()) * m, Color::new(0.94, 0.5, 0.68, 0.22));
+    let level = s.level;
+    if action(jw, pc, pr, 5, &format!("play · {level}"), m, now, &|c| {
+        dotted(&(0..72).map(|i| c + Vec2::from_angle(i as f32 * TAU / 72.0 - now * 0.08) * (pr - 13.0 * m)).collect::<Vec<_>>(), 4.0 * m, 0.7 * m, fade(SV, 0.55));
+        for i in 0..6 {
+            let q = c + Vec2::from_angle(i as f32 * TAU / 6.0 - TAU / 4.0 + now * 0.12) * (pr - 13.0 * m);
+            jw.glow(q, 16.0 * m, fade(GEMS[i], 0.55));
+            jw.draw(i as u8, q, 9.0 * m, now, 4200 + i as u32, Pose::default());
+        }
+        jw.glow(c, 34.0 * m, Color::new(0.85, 0.82, 1.0, 0.35));
+        crate::moon(c, 19.0 * m);
+    }) {
         ev = Some(Event::OpenLevel);
     }
     ev
@@ -658,7 +666,7 @@ const GOLD: Color = hex(0xffe39a);
 
 /// The ten isles' places on the road (the same curve as `way_home`): up the left of the sky, over the mirror.
 fn road_at(k: &Mock) -> [Vec2; 11] {
-    let (p0, p1, p2, p3) = (k.p(34.0, 420.0), k.p(-4.0, 120.0), k.p(170.0, 70.0), k.p(306.0, 102.0));
+    let (p0, p1, p2, p3) = (k.p(34.0, 420.0), k.p(-8.0, 100.0), k.p(170.0, 44.0), k.p(300.0, 92.0));
     let bez = |t: f32| {
         let u = 1.0 - t;
         p0 * u * u * u + p1 * 3.0 * u * u * t + p2 * 3.0 * u * t * t + p3 * t * t * t
@@ -737,4 +745,71 @@ pub fn road_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) {
         }
         text_in(DECO, &format!("{wins} / {total}"), cc.x, cc.y + ch * 0.38, 11.0 * m, fade(CREAM, 0.85));
     });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The looking glass (round 7): her mirror as a generated stained-crystal frame (app/art/sky/mirror-frame.png) over
+// night glass with drifting cloud wisps, twinkling stars and a glint that sweeps across now and then.
+
+thread_local! {
+    static FRAME_TEX: Texture2D = Texture2D::from_file_with_format(include_bytes!("../../art/sky/mirror-frame.png"), Some(ImageFormat::Png));
+}
+/// Where the glass sits inside the frame picture, as fractions of it (measured from the cut).
+const HOLE: (f32, f32, f32, f32) = (0.1136, 0.1648, 0.7765, 0.7697);
+
+/// Her mirror with `r` the glass: the frame is fitted round it, so `r` stays what her rig and her face hang off.
+pub fn looking_glass(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
+    let fw = r.w / HOLE.2;
+    let fh = r.h / HOLE.3;
+    let f = Rect::new(r.x - HOLE.0 * fw, r.y - HOLE.1 * fh, fw, fh);
+    jw.glow(r.center(), r.w * 1.0, Color::new(0.79, 0.72, 1.0, 0.28));
+    // the glass: lit from the middle, a touch bigger than the hole so no edge shows
+    let g = Rect::new(r.x - 4.0 * m, r.y - 6.0 * m, r.w + 8.0 * m, r.h + 8.0 * m);
+    let pts = lancet_pts(g);
+    let c = pts.iter().fold(Vec2::ZERO, |a, &p| a + p) / pts.len() as f32;
+    let v = |p: Vec2, col: Color| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, col);
+    let mut vertices = vec![v(c, MIRROR_LIT)];
+    vertices.extend(pts.iter().map(|&p| v(p, MIRROR_DARK)));
+    let indices = (0..pts.len() as u16).flat_map(|i| [0, i + 1, (i + 1) % pts.len() as u16 + 1]).collect();
+    draw_mesh(&Mesh { vertices, indices, texture: None });
+    // cloud wisps drifting slowly across behind her, fading in and out so they never cross the frame
+    for i in 0..3 {
+        let u = (t * 0.012 * (1.0 + i as f32 * 0.4) + jewel::hash(7800, i)) % 1.0;
+        let a = (u * std::f32::consts::PI).sin().powi(2) * 0.09;
+        let p = r.point() + vec2(r.w * (0.25 + 0.5 * u), r.h * (0.3 + 0.22 * i as f32));
+        for (dx, rr) in [(-0.1, 0.07), (0.0, 0.1), (0.1, 0.07)] {
+            draw_circle(p.x + dx * r.w, p.y, rr * r.w, Color::new(0.86, 0.82, 1.0, a));
+        }
+    }
+    for i in 0..12 {
+        let p = r.point() + vec2(r.w * (0.1 + 0.8 * jewel::hash(7700, i)), r.h * (0.08 + 0.6 * jewel::hash(7701, i)));
+        let tw = 0.5 + 0.5 * (t * 1.7 + i as f32 * 2.1).sin();
+        draw_circle(p.x, p.y, (0.7 + 0.8 * tw) * m, fade(WHITE, 0.3 + 0.45 * tw));
+        if i % 4 == 0 {
+            jewel::sparkle(p, 4.0 * m * tw, 0.0, fade(WHITE, 0.6 * tw));
+        }
+    }
+    bee.draw(vec2(r.center().x, r.bottom() - r.h * 10.0 / 190.0), r.h * 140.0 / 190.0, t, false);
+    // the glint: a soft diagonal band sweeping across the glass every 7 s
+    let u = (t / 7.0).fract() * 1.6 - 0.5;
+    {
+        let a = r.point() + vec2(r.w * u, 0.0);
+        for (off, wd, al) in [(0.0, 16.0, 0.08), (0.12, 6.0, 0.1)] {
+            let p0 = a + vec2(r.w * off, r.h * 0.05);
+            let p1 = p0 + vec2(r.w * 0.5, r.h * 0.6);
+            if p0.x > r.x + 8.0 * m && p1.x < r.right() - 8.0 * m {
+                draw_line(p0.x, p0.y, p1.x, p1.y, wd * m, fade(WHITE, al)); // only while it's wholly on the glass
+            }
+        }
+    }
+    FRAME_TEX.with(|tx| draw_texture_ex(tx, f.x, f.y, WHITE, DrawTextureParams { dest_size: Some(vec2(f.w, f.h)), ..Default::default() }));
+    // the crest's moon twinkles, and light catches the crystals now and then
+    let tip = vec2(f.center().x, f.y + f.h * 0.05);
+    jw.glow(tip, 30.0 * m, Color::new(1.0, 0.9, 0.6, 0.35 + 0.15 * (t * 1.6).sin()));
+    for (i, (fx, fy)) in [(0.16, 0.36), (0.84, 0.36), (0.12, 0.62), (0.88, 0.62), (0.5, 0.19)].into_iter().enumerate() {
+        let a = (t * 0.9 + i as f32 * 1.37).sin().max(0.0).powi(6);
+        if a > 0.05 {
+            jewel::sparkle(vec2(f.x + f.w * fx, f.y + f.h * fy), 9.0 * m * a, 0.0, fade(WHITE, a));
+        }
+    }
 }
