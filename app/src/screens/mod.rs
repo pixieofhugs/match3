@@ -50,13 +50,12 @@ pub fn plate() {
 }
 
 /// A back button and a page title, as on Settings. Returns true when back is tapped.
-fn header(k: &Mock, title: &str) -> bool {
+fn header(k: &Mock, jw: &Jewels, title: &str) -> bool {
     let m = k.m;
     let back = k.p(40.0, 38.0);
-    icon_btn(back, 24.0 * m, m);
-    glyph(Glyph::Back, back, 22.0 * m, SV);
+    let tap = corner_btn(jw, back, 24.0 * m, Glyph::Back, m);
     heading(title, k.p(80.0, 47.0), 24.0 * m, 0.0);
-    tapped(round_hit(back, 24.0 * m))
+    tap
 }
 
 /// A `.title`: Cinzel, with a dark drop 2px down.

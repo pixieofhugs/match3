@@ -1192,13 +1192,9 @@ fn star_path(pts: &[Vec2], m: f32, g: f32, seed: u32, t: f32, deg: f32) {
         }
     }
 }
-/// The spec's `.icon` button: a round dark-violet button with a silver stroke and the double ring.
-fn icon_btn(c: Vec2, r: f32, m: f32) {
-    draw_circle(c.x, c.y, r + 4.5 * m, fade(SV, 0.5));
-    draw_circle(c.x, c.y, r + 3.0 * m, FRAME);
-    draw_circle(c.x, c.y, r, hex(0x1a1040));
-    draw_circle(c.x - 0.15 * r, c.y - 0.2 * r, r * 0.65, Color::new(0.235, 0.157, 0.5, 0.7));
-    draw_circle_lines(c.x, c.y, r, 2.0 * m, SV);
+/// A Close or Back button: the round gem locket (gem 4, no label) with `g` on its face. True when tapped.
+fn corner_btn(jw: &Jewels, c: Vec2, r: f32, g: Glyph, m: f32) -> bool {
+    screens::locket_btn(jw, c, r, 4, "", m, get_time() as f32, &|c| glyph(g, c, 0.85 * r, SV))
 }
 /// Darkens a pill button that does nothing yet.
 fn dim(r: Rect, m: f32) {
@@ -1657,8 +1653,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     scrim(jw, &k);
     backdrop(Color::new(0.03, 0.015, 0.08, 0.55)); // no card, so the board sits further back
     let close = k.p(350.0, 118.0);
-    icon_btn(close, 20.0 * m, m);
-    glyph(Glyph::Close, close, 18.0 * m, SV);
+    let close_tap = corner_btn(jw, close, 20.0 * m, Glyph::Close, m);
     screens::heading(&format!("level {level}"), k.p(195.0, 132.0), 34.0 * m, 0.5);
     if hard {
         // the spec's gold "hard" chip
@@ -1720,7 +1715,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     }
     let cast = k.r(36.0, 588.0, 318.0, 62.0);
     ribbon_btn(jw, cast, "Cast!", 20.0, m, now, true);
-    if tapped(round_hit(close, 24.0 * m)) {
+    if close_tap {
         Some(Event::Back)
     } else if tapped(cast) {
         Some(Event::StartLevel)
@@ -1945,9 +1940,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_o
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
     let back = k.p(40.0, 38.0);
-    icon_btn(back, 24.0 * m, m);
-    glyph(Glyph::Back, back, 22.0 * m, SV);
-    if tapped(round_hit(back, 24.0 * m)) {
+    if corner_btn(jw, back, 24.0 * m, Glyph::Back, m) {
         ev = Some(Event::Back);
     }
     text_a(DECO, "Settings", k.p(80.0, 0.0).x, k.p(0.0, 47.0).y, 24.0 * m, hex(0xf4f1ff), 0.0);
@@ -2875,9 +2868,7 @@ async fn main() {
                 }
                 let k = Mock::new();
                 let back = k.p(40.0, 38.0);
-                icon_btn(back, 24.0 * k.m, k.m);
-                glyph(Glyph::Back, back, 22.0 * k.m, SV);
-                if tapped(round_hit(back, 24.0 * k.m)) {
+                if corner_btn(&jw, back, 24.0 * k.m, Glyph::Back, k.m) {
                     evs.push(Event::Back);
                 }
             }

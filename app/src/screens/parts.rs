@@ -373,7 +373,7 @@ pub fn locket_btn(jw: &Jewels, c: Vec2, r: f32, gem: usize, label: &str, m: f32,
     let breathe = 0.9 + 0.1 * (now * 1.8 + c.x * 0.01).sin();
     jw.glow(c, r * 2.2 * breathe, fade(LIGHT_OF[gem], 0.5));
     for i in 0..8 {
-        let q = c + Vec2::from_angle(i as f32 * TAU / 8.0 + now * 0.35) * (r + 9.0 * m);
+        let q = c + Vec2::from_angle(i as f32 * TAU / 8.0 + now * 0.35) * (r + if r < 30.0 * m { 6.0 } else { 9.0 } * m);
         draw_circle(q.x, q.y, if i % 2 == 0 { 1.6 } else { 1.0 } * m, fade(WHITE, 0.55 + 0.35 * (now * 2.0 + i as f32).sin()));
     }
     draw_circle(c.x, c.y, r + 3.0 * m, FRAME);
@@ -383,7 +383,9 @@ pub fn locket_btn(jw: &Jewels, c: Vec2, r: f32, gem: usize, label: &str, m: f32,
     draw_circle_lines(c.x, c.y, r - 5.0 * m, 0.9 * m, fade(LIGHT_OF[gem], 0.6));
     inside(c);
     draw_arc(c.x, c.y, 32, r - 4.0 * m, 200.0, 2.2 * m, 55.0, fade(WHITE, 0.55)); // its shine
-    text_in(BODY, label, c.x, c.y + r + 24.0 * m, if r > 50.0 * m { 16.0 } else { 14.0 } * m, SV);
+    if !label.is_empty() {
+        text_in(BODY, label, c.x, c.y + r + 24.0 * m, if r > 50.0 * m { 16.0 } else { 14.0 } * m, SV);
+    }
     tapped(round_hit(c, r + 10.0 * m))
 }
 
