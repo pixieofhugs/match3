@@ -237,7 +237,7 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
     } else if pick.1 == GREEN && seed.is_none() {
         "win a level for a seed".to_string()
     } else if have < POUR {
-        format!("needs {POUR} {} mana · you have {have}", GEM_NAMES[pick.1 as usize])
+        format!("needs {POUR} {} {MANA} · you have {have}", GEM_NAMES[pick.1 as usize])
     } else {
         String::new()
     };
@@ -280,7 +280,7 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
     crate::ribbon_btn(jw, plant, "Water it!", 20.0, m, now);
     // the first time mint mana is short, she says where it comes from (#230)
     let short = pick.1 == GREEN && seed.is_some() && g.free_pot().is_some() && have < POUR;
-    if short && hint_once(save, "green", "mint mana comes from matching mint gems in a level ✨", k.p(195.0, 600.0)) {
+    if short && hint_once(save, "green", &format!("{0} {MANA} comes from matching {0} gems in a level ✨", colour_name(GREEN)), k.p(195.0, 600.0)) {
         store.write(save);
     }
     if !ready {

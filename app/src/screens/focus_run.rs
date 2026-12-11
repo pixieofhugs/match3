@@ -231,7 +231,8 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
 
     // Bumbleina channelling in a magic mirror, and what she says in her cloud
     mirror(jw, bee, k.r(16.0, 452.0, 116.0, 190.0), m, t);
-    let says = ["ready when you are!", "ooh, a spark! keep going", "the circle is humming!", "I can feel the mana rising!", "so close, nearly a spell!"];
+    let rising = format!("I can feel the {MANA} rising!");
+    let says = ["ready when you are!", "ooh, a spark! keep going", "the circle is humming!", &rising, "so close, nearly a spell!"];
     let say = if s.is_paused() { "resting a moment~" } else { says[((f * 5.0) as usize).min(4)] };
     let w = (text_w(SCRIPT, say, 14.0 * m) / m + 44.0).clamp(110.0, 220.0);
     let r = k.r(158.0 + (216.0 - w) / 2.0, 500.0, w, 64.0);

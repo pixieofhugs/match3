@@ -84,7 +84,7 @@ pub enum Event {
     TryAgain,
     OpenSettings,
     OpenStats,
-    /// FocusSetup's "distraction apps" link, or that Settings row.
+    /// FocusSetup's ward, or the Settings "Distraction apps" row.
     OpenApps,
     /// Main's focus wand, BankEmpty's "Focus together", FocusDone's "Focus again".
     OpenFocus,
