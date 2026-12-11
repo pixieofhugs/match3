@@ -316,6 +316,31 @@ fn text_s(s: &str, x: f32, y: f32, size: f32, col: Color) {
     text_c(s, x + size * 0.04, y + size * 0.06, size, Color::new(0.05, 0.0, 0.12, 0.6 * col.a));
     text_c(s, x, y, size, col);
 }
+/// The mockup sizes LevelStart, Pause, Win and OutOfMoves draw text at, by face.
+const POPUP_SIZES: [(usize, &[f32]); 3] = [(BODY, &[13.0, 15.0, 17.0]), (DECO, &[11.0, 13.0, 18.0, 21.0, 22.0]), (SCRIPT, &[16.0, 18.0])];
+/// Caches the pop-ups' glyphs before they open, so a pop-up's first frame uploads no atlas (#314).
+/// Sizes scale with the window, so call it every frame: it does the work again only when that scale changes.
+fn warm_fonts() {
+    thread_local! {
+        static AT: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
+    }
+    let (m, dpi) = (Mock::new().m, miniquad::window::dpi_scale());
+    if AT.replace((m, dpi)) == (m, dpi) {
+        return;
+    }
+    let chars: Vec<char> = (' '..='~').chain(['·', '×']).collect();
+    FONTS.with(|f| {
+        let f = f.borrow();
+        for (face, sizes) in POPUP_SIZES {
+            for s in sizes {
+                // the pixel size draw_text_ex rasterizes `s * m` at: text_in's `as u16`, then macroquad's dpi ceil
+                f[face].populate_font_cache(&chars, (((s * m) as u16) as f32 * dpi).ceil() as u16);
+            }
+            // an unseen glyph uploads the atlas now, not on the first frame that draws this face
+            draw_text_ex(".", 0.0, 0.0, TextParams { font: Some(&f[face]), font_size: (sizes[0] * m) as u16, color: BLANK, ..Default::default() });
+        }
+    });
+}
 
 fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, now: f32, id: u32, pose: Pose) {
     match cell {
@@ -2608,6 +2633,7 @@ async fn main() {
     });
     loop {
         fake_taps();
+        warm_fonts();
         if let Some((out, pts, k, phase, t0, m0, s0, sfx0, seen, log_, locals)) = ghost.as_mut() {
             let now = get_time();
             let idle = flow.going.is_none() && !flow.busy(mode) && !SHOWN.get().1;

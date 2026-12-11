@@ -1,5 +1,6 @@
 [workspace]
 members = ["core", "meta", "app"]
+exclude = ["vendor/macroquad"]
 resolver = "2"
 
 # Bot runs and image loading stay fast in debug builds.
@@ -7,3 +8,7 @@ resolver = "2"
 opt-level = 3
 [profile.dev.package.coven-core]
 opt-level = 3
+
+# Font atlas uploads only the glyphs it added (#314); see vendor/macroquad/PATCHES.md.
+[patch.crates-io]
+macroquad = { path = "vendor/macroquad" }
