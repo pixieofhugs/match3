@@ -64,11 +64,9 @@ pub fn draw(save: &mut Save, at: u64, jw: &Jewels, bee: &bumbleina::Rig) -> Opti
     spell(jw, c, 92.0 * m, n, lit, now, m);
     let seal_at = k.p(195.0, 326.0);
     let total = mins + b.first_ever + b.first_day + b.comeback + b.roll.unwrap_or(0);
-    if b.roll_due || b.roll.is_some() {
-        if wax_seal(jw, seal_at, 24.0 * m, b.roll, now, m) && b.roll.is_none() {
-            if let Some(s) = focus.as_mut() {
-                rewards.reveal(s, bank); // rolls once, credits, and the amount shows in its place
-            }
+    if (b.roll_due || b.roll.is_some()) && wax_seal(jw, seal_at, 24.0 * m, b.roll, now, m) && b.roll.is_none() {
+        if let Some(s) = focus.as_mut() {
+            rewards.reveal(s, bank); // rolls once, credits, and the amount shows in its place
         }
     }
 
