@@ -37,15 +37,20 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     // a rare seed's own reveal: the packet glows in its rarity's gem, then opens on the bloom
     if !b.seen && rarity != Rarity::Common && !pick.1 {
         let gem = super::pot_sheet::RARITY_GEM[rarity as usize];
-        heading(&format!("a {} seed!", rarity.name().to_lowercase()), vec2(cx, y(100.0)), 32.0 * m, 0.5);
-        let c = k.p(195.0, 340.0);
-        let pulse = 1.0 + 0.04 * (now * 3.0).sin();
-        jw.glow(c, 190.0 * m * pulse, fade(jewel::GEMS[gem as usize], 0.45));
-        packet(jw, c, 1.9 * m * pulse, gem, now);
-        twinkle(jw, k.p(100.0, 240.0), 30.0 * m, now, 0.0);
-        twinkle(jw, k.p(300.0, 470.0), 22.0 * m, now, 0.9);
-        // the packet is sealed: break the seal, as on Focus done
-        if super::focus_done::wax_seal(jw, k.p(195.0, 560.0), 28.0 * m, None, now, m) || tapped(k.r(115.0, 220.0, 160.0, 240.0)) {
+        // a rare bud, about to open in its cup: it glows in its rarity, and you help it bloom
+        heading(&format!("a {} bud!", rarity.name().to_lowercase()), vec2(cx, y(100.0)), 32.0 * m, 0.5);
+        let c = k.p(195.0, 360.0);
+        let pulse = 1.0 + 0.05 * (now * 3.0).sin();
+        jw.glow(c, 200.0 * m * pulse, fade(jewel::GEMS[gem as usize], 0.5));
+        for i in 0..6 {
+            let a = now * 0.6 + i as f32 * TAU / 6.0;
+            let p = c + vec2(a.cos() * 130.0, a.sin() * 70.0 - 20.0) * m;
+            jw.glow(p, 14.0 * m, fade(jewel::GEMS[gem as usize], 0.8));
+            jewel::sparkle(p, 6.0 * m, 0.0, WHITE);
+        }
+        super::pot_sheet::cup(jw, art, k.p(195.0, 470.0), 1.9 * m * pulse, jewel::GEMS[gem as usize], super::pot_sheet::Cup::Plant(bud, Stage::Bud));
+        text_in(SCRIPT, "tap to help it bloom", cx, y(540.0), 18.0 * m, BLUSH);
+        if tapped(k.r(60.0, 200.0, 270.0, 360.0)) {
             pick.1 = true;
             sfx::play("bloom-reveal");
         }
@@ -65,22 +70,15 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     };
     text_in(BODY, &kind, cx, y(112.0), 13.0 * m, LBL);
 
-    // the hero: it grew on a little cloud isle of its own, a ring of light turning behind it
-    let c = k.p(195.0, 300.0);
+    // the hero: it bloomed in her teacup, a ring of light turning behind it
+    let c = k.p(195.0, 290.0);
     jw.glow(c, 170.0 * m, Color::new(0.79, 0.72, 1.0, 0.35));
     let turn = now * TAU / 90.0;
     dotted(&(0..96).map(|i| c + Vec2::from_angle(i as f32 * TAU / 96.0 + turn) * 128.0 * m).collect::<Vec<_>>(), 6.0 * m, 0.9 * m, fade(SV, 0.5));
-    draw_circle_lines(c.x, c.y, 136.0 * m, 1.2 * m, fade(SV, 0.4));
-    let isle = k.p(195.0, 392.0);
-    for (dx, dy, r) in [(-62.0, 6.0, 30.0), (62.0, 6.0, 30.0), (-30.0, -4.0, 38.0), (30.0, -4.0, 38.0), (0.0, 4.0, 42.0)] {
-        draw_circle(isle.x + dx * m, isle.y + dy * m, (r + 3.0) * m, SV); // its silver rim
-    }
-    for (dx, dy, r) in [(-62.0, 6.0, 30.0), (62.0, 6.0, 30.0), (-30.0, -4.0, 38.0), (30.0, -4.0, 38.0), (0.0, 4.0, 42.0)] {
-        draw_circle(isle.x + dx * m, isle.y + dy * m, r * m, hex(0xfff6ec));
-    }
-    super::pot_sheet::draw_stage(art, bud, Stage::Bloom, isle - vec2(0.0, 10.0 * m), 190.0 * m);
+    let glow = super::pot_sheet::bud_glow(bud);
+    super::pot_sheet::cup(jw, art, k.p(195.0, 420.0), 2.0 * m, glow, super::pot_sheet::Cup::Plant(bud, Stage::Bloom));
     if b.shimmer {
-        shimmer(jw, k.p(195.0, 290.0), 80.0 * m, now);
+        shimmer(jw, k.p(195.0, 250.0), 80.0 * m, now);
     }
     if b.new {
         // a gold sticker: new for your herbarium
@@ -91,20 +89,24 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     }
 
     // she's proud of it, in her mirror and her cloud
-    super::focus_run::mirror(jw, bee, &k, now, k.r(16.0, 470.0, 112.0, 180.0));
-    let say = k.r(140.0, 482.0, 226.0, 76.0);
+    super::focus_run::mirror(jw, bee, &k, now, k.r(16.0, 468.0, 112.0, 180.0));
+    let say = k.r(140.0, 500.0, 226.0, 76.0);
     let line = LINES[b.pot % LINES.len()].trim_matches(['\u{201c}', '\u{201d}']);
     cloud(&k, say, &[line], say.y + 22.0 * m, her_face().unwrap_or(k.p(72.0, 510.0)), now);
 
-    // leave it, or (a shimmer only) keep it on the shelf, hang as charms; Harvest is the ribbon
-    use super::focus_run::{charm, Charm};
+    // Harvest is the ribbon; under it, the quieter choices, said plainly: leave it growing, or (a shimmer) keep it on the shelf
     let can_keep = b.shimmer && species.is_some();
-    let gp = crate::garland(k.p(156.0, 590.0), k.p(374.0, 590.0), m);
-    let leave = charm(jw, gp(if can_keep { 0.3 } else { 0.5 }), 24.0 * m, "leave it", Charm::Leaf, m, now, 0.0);
-    let keep = can_keep.then(|| charm(jw, gp(0.72), 24.0 * m, "keep it", Charm::Wand, m, now, 1.7));
-    let harvest = k.r(36.0, 704.0, 318.0, 62.0);
+    let harvest = k.r(36.0, 676.0, 318.0, 62.0);
     jw.glow(harvest.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
     crate::ribbon_btn(harvest, if species.is_some() { "Harvest \u{b7} +1 food" } else { "Harvest" }, m, now);
+    let (lx, kx) = if can_keep { (k.p(110.0, 0.0).x, k.p(280.0, 0.0).x) } else { (cx, cx) };
+    let ly = y(782.0);
+    text_in(SCRIPT, "leave it in the cup", lx, ly, 17.0 * m, BLUSH);
+    let leave = Rect::new(lx - 90.0 * m, ly - 26.0 * m, 180.0 * m, 40.0 * m);
+    let keep = can_keep.then(|| {
+        text_in(SCRIPT, "keep it on the shelf", kx, ly, 17.0 * m, hex(0xffe39a));
+        Rect::new(kx - 90.0 * m, ly - 26.0 * m, 180.0 * m, 40.0 * m)
+    });
     let took = if tapped(harvest) {
         save.garden.harvest(b.pot).map(|_| Event::OpenFeed)
     } else if keep.is_some_and(tapped) {
