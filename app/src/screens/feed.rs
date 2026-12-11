@@ -200,7 +200,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
 
     let feed = k.r(30.0, 754.0, 330.0, 60.0);
     match chosen {
-        Some(s) => ribbon_btn(jw, feed, &format!("{} {}", if wished { "Give" } else { "Feed" }, s.name()), m, now),
+        Some(s) => ribbon_btn(jw, feed, &format!("{} {}", if wished { "Give" } else { "Feed" }, s.name()), 22.0, m, now),
         None => {
             ribbon(feed, "Feed", 22.0 * m, m);
             veil(feed, 0.55); // the ribbon at about 45%: nothing to feed yet
