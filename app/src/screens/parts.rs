@@ -197,6 +197,16 @@ thread_local! {
     ]
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
 }
+thread_local! {
+    /// Main's four places (app/art/places): garden, kitchen, caves, barn.
+    pub static PLACE_TEX: [Texture2D; 4] = [
+        include_bytes!("../../art/places/garden.png").as_slice(),
+        include_bytes!("../../art/places/kitchen.png").as_slice(),
+        include_bytes!("../../art/places/caves.png").as_slice(),
+        include_bytes!("../../art/places/barn.png").as_slice(),
+    ]
+    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
+}
 /// Where the glass sits inside the frame picture, as fractions of it (measured from the cut).
 const HOLE: (f32, f32, f32, f32) = (0.1119, 0.0932, 0.7761, 0.8682);
 
@@ -316,6 +326,58 @@ pub fn locket(jw: &Jewels, c: Vec2, r: f32, m: f32, a: f32, glow: Option<Color>,
             draw_circle(p.x, p.y, 2.4 * m, fade(SV, a));
         }
     }
+}
+
+/// The house notification dot: a faceted rose gem bead with a lit facet and a glint, a ripple that rings out
+/// from it every 2.4 s like a drop landing, and one tiny star orbiting it. `mark` is drawn on it ("?", "1"...).
+pub fn notify_dot(jw: &Jewels, c: Vec2, r: f32, mark: &str, now: f32) {
+    let bob = c + vec2(0.0, (now * 2.2).sin() * r * 0.08);
+    let u = (now / 2.4).fract();
+    draw_circle_lines(bob.x, bob.y, r * (1.0 + 1.3 * u), r * 0.12 * (1.0 - u), fade(hex(0xffb3cf), 0.8 * (1.0 - u)));
+    jw.glow(bob, r * 2.6, fade(ROSE, 0.55));
+    // a brilliant cut seen from above: an octagonal girdle in a dark bezel, its crown facets, a bright table
+    let rot = 22.5 + (now * 0.5).sin() * 4.0; // it tilts a hair, so the light moves over the facets
+    draw_poly(bob.x, bob.y, 8, r * 1.16, rot, hex(0x7a1d47));
+    draw_poly(bob.x, bob.y, 8, r, rot, hex(0xc93a76));
+    let v = |i: usize, rr: f32| bob + Vec2::from_angle((rot + 45.0 * i as f32).to_radians()) * rr;
+    for i in 0..8 {
+        // each crown facet: lit from the top left, darker round the bottom right
+        let lit = (Vec2::from_angle((rot + 45.0 * i as f32 + 22.5).to_radians()).dot(vec2(-0.6, -0.8)) + 1.0) / 2.0;
+        draw_triangle(v(i, r), v(i + 1, r), v(i, r * 0.56), mix(hex(0x9e2a5c), hex(0xff8fbb), lit));
+        draw_triangle(v(i + 1, r), v(i + 1, r * 0.56), v(i, r * 0.56), mix(hex(0xb8316c), hex(0xffa9c9), lit));
+    }
+    draw_poly(bob.x, bob.y, 8, r * 0.56, rot, hex(0xf2669f)); // the table
+    draw_poly_lines(bob.x, bob.y, 8, r * 0.56, rot, r * 0.06, fade(hex(0xffd0e3), 0.7));
+    draw_poly_lines(bob.x, bob.y, 8, r, rot, r * 0.07, fade(hex(0xffd0e3), 0.55));
+    draw_circle(bob.x - r * 0.42, bob.y - r * 0.46, r * 0.13, fade(WHITE, 0.95)); // the glint
+    jewel::sparkle(bob + vec2(-r * 0.42, -r * 0.46), r * 0.7 * (0.6 + 0.4 * (now * 3.0).sin().max(0.0)), 0.0, fade(WHITE, 0.9));
+    if !mark.is_empty() {
+        text_in(BODY, mark, bob.x + r * 0.04, bob.y + r * 0.5, r * 1.35, Color::new(0.48, 0.07, 0.25, 0.6));
+        text_in(BODY, mark, bob.x, bob.y + r * 0.45, r * 1.35, WHITE);
+    }
+    let orbit = bob + Vec2::from_angle(now * 2.0) * vec2(r * 1.7, r * 1.15);
+    jewel::sparkle(orbit, r * 0.55 * (0.7 + 0.3 * (now * 5.0).sin()), now * 90.0, WHITE);
+}
+
+/// A round action locket of radius `r` at `c`, lit in `GEMS[gem]`: a breathing glow, a ring of tiny stars turning
+/// round it, a silver rim, the gem-tinted face with `inside` drawn on it, a shine, and `label` under. True when tapped.
+#[allow(clippy::too_many_arguments)]
+pub fn locket_btn(jw: &Jewels, c: Vec2, r: f32, gem: usize, label: &str, m: f32, now: f32, inside: &dyn Fn(Vec2)) -> bool {
+    let breathe = 0.9 + 0.1 * (now * 1.8 + c.x * 0.01).sin();
+    jw.glow(c, r * 2.2 * breathe, fade(LIGHT_OF[gem], 0.5));
+    for i in 0..8 {
+        let q = c + Vec2::from_angle(i as f32 * TAU / 8.0 + now * 0.35) * (r + 9.0 * m);
+        draw_circle(q.x, q.y, if i % 2 == 0 { 1.6 } else { 1.0 } * m, fade(WHITE, 0.55 + 0.35 * (now * 2.0 + i as f32).sin()));
+    }
+    draw_circle(c.x, c.y, r + 3.0 * m, FRAME);
+    draw_circle(c.x, c.y, r + 1.5 * m, SILVER_PALE);
+    draw_circle(c.x, c.y, r - 1.0 * m, mix(NIGHT_FACE, GEMS[gem], 0.28));
+    draw_circle(c.x - 0.2 * r, c.y - 0.25 * r, r * 0.66, fade(mix(NIGHT_FACE, GEMS[gem], 0.45), 0.9));
+    draw_circle_lines(c.x, c.y, r - 5.0 * m, 0.9 * m, fade(LIGHT_OF[gem], 0.6));
+    inside(c);
+    draw_arc(c.x, c.y, 32, r - 4.0 * m, 200.0, 2.2 * m, 55.0, fade(WHITE, 0.55)); // its shine
+    text_in(BODY, label, c.x, c.y + r + 24.0 * m, if r > 50.0 * m { 16.0 } else { 14.0 } * m, SV);
+    tapped(round_hit(c, r + 10.0 * m))
 }
 
 /// A Settings section heading at mock y: the section's `gem` with a glow, its title in Cinzel, and a dotted line out to the edge.

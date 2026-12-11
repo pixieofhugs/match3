@@ -91,6 +91,7 @@ pub enum Event {
     /// An empty pot on Main, or Win's "Plant your seed".
     OpenPot,
     OpenFeed,
+    #[allow(dead_code)] // Main no longer opens it; the Garden screen will (#408)
     OpenHerbarium,
     OpenJournal,
     /// Settings' "Name, pronouns, title".

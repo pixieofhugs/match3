@@ -38,10 +38,10 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<bool> {
     tapped(more).then_some(false)
 }
 
-/// Main's one small calm line, under the Play compact.
+/// Main's one small calm line, on the vanity top under the lockets.
 pub fn main_line(t: &Today) {
     let k = Mock::new();
-    text_in(BODY, &figures(t), k.p(195.0, 0.0).x, k.p(0.0, 752.0).y, 12.0 * k.m, LBL);
+    text_in(BODY, &figures(t), k.p(195.0, 0.0).x, k.p(0.0, 836.0).y, 12.0 * k.m, LBL);
 }
 
 #[cfg(test)]

@@ -1350,49 +1350,18 @@ fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
         })
         .collect()
 }
-/// The Play compact: a silver mirror with the six gems on its lid (the spec's hero object).
-fn compact(c: Vec2, m: f32, jw: &Jewels, now: f32) {
-    let r = 78.0 * m;
-    jw.glow(c, r * 1.6, Color::new(0.75, 0.67, 1.0, 0.45));
-    draw_circle(c.x, c.y + 6.0 * m, r, hex(0x5c4f94));
-    draw_circle(c.x, c.y, r + 4.5 * m, fade(SV, 0.6));
-    draw_circle(c.x, c.y, r + 3.0 * m, FRAME);
-    // the conic silver rim
-    let stops = [hex(0xf4f1ff), hex(0xa99fd6), WHITE, hex(0xb9b0e0), hex(0xf4f1ff)];
-    let n = 64;
-    for i in 0..n {
-        let t = i as f32 / n as f32;
-        let s = t * 4.0;
-        let a0 = TAU * t + TAU / 12.0 - TAU / 4.0;
-        draw_triangle(c, c + Vec2::from_angle(a0) * r, c + Vec2::from_angle(a0 + TAU / n as f32 * 1.1) * r, mix(stops[s as usize], stops[s as usize + 1], s.fract()));
-    }
-    let ir = r - 9.0 * m;
-    draw_circle(c.x, c.y, ir, hex(0x1a1040));
-    jw.glow(c + vec2(-0.2, -0.4) * ir, ir * 1.1, Color::new(0.235, 0.157, 0.5, 0.9));
-    dotted(&circle_pts(c, ir, 64), 4.0 * m, 0.75 * m, fade(SV, 0.7));
-    for i in 0..6 {
-        let a = TAU / 2.0 + i as f32 / 5.0 * TAU / 2.0;
-        jw.draw(i as u8, c + vec2(52.0 * a.cos(), -2.0 + 44.0 * a.sin()) * m, 8.5 * m, now, 4200 + i, Pose::default());
-    }
-}
-/// A garden teacup pot (`screens::pot_sheet::cup`), saucer bottom at mockup y 496, with `label` under it.
-fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, what: screens::pot_sheet::Cup, label: &str) {
-    screens::pot_sheet::cup(jw, art, k.p(x, 496.0), 0.85 * k.m, glow, what);
-    let a = if matches!(what, screens::pot_sheet::Cup::Locked) { 0.45 } else { 1.0 };
-    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 526.0).y, 12.0 * k.m, fade(LBL, a));
-}
-
-/// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
-/// progress (`kingdom` is levels won and levels there are), pots and the level to play. Parts whose features aren't
-/// built (the wardrobe) are drawn empty or "soon". A tap that can't act (a bud, a locked cup, the wardrobe) says why (#230).
-/// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is unbroken,
-/// so a badge on the wand opens it (#259). `glow`: the empty cups pulse, after FocusDone's "no buds" sent her here (#257).
+/// "Main" from the UI spec: the hub and start screen (#398). Real state: the player level, the move bank, kingdom
+/// progress (`kingdom` is levels won and levels there are) and the level to play. Her mirror (the wardrobe is not built, so
+/// a tap says so), her wish, today's question tucked into the mirror's frame, the four places (only the Garden is lived in
+/// until the others' levels), and the Focus, Play and Feed lockets on the vanity top.
+/// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
+/// unbroken, so a gem on the Focus locket opens it (#259).
 #[allow(clippy::too_many_arguments)]
-fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, glow: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
-    // top bar: level locket, bank chip, seeds chip, settings
+    // top bar: level locket, move bank, settings
     let lk = k.p(45.0, 45.0);
     draw_circle(lk.x, lk.y, 21.0 * m, hex(0xa99fd6));
     draw_circle(lk.x - 3.0 * m, lk.y - 3.0 * m, 17.0 * m, hex(0xe6e1f8));
@@ -1405,22 +1374,12 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         let next = coven_meta::xp::next_unlock(player).map_or("more to discover".to_string(), |u| format!("level {} unlocks {}", player + 1, unlock_text(u)));
         screens::popover(lk * vec2(1.0, 0.0) + below, &[format!("level {player}"), format!("{to_go} XP to go, one per focused minute"), next], None);
     }
-    let mut x = k.p(80.0, 0.0).x;
-    for (icon, n) in [(Icon::Moves, bank.to_string()), (Icon::Seeds, garden.seeds.len().to_string())] {
-        icons::sigil_icon(jw, icon, vec2(x + 11.0 * m, lk.y), 24.0 * m);
-        text_a(BODY, &n, x + 28.0 * m, lk.y + 6.0 * m, 17.0 * m, SV, 0.0);
-        let chip = Rect::new(x - 6.0 * m, k.p(0.0, 22.0).y, 28.0 * m + text_w(BODY, &n, 17.0 * m) + 12.0 * m, 46.0 * m);
-        let at = vec2(chip.center().x, below.y);
-        if icon == Icon::Moves {
-            if tapped(chip) {
-                screens::popover(at, &["your move bank".to_string(), "1 focused minute = 1 move".to_string()], Some(("Start a focus", Event::OpenFocus)));
-            }
-        } else if garden.free_pot().is_none() {
-            screens::blocked(chip, "every pot is growing ✨");
-        } else if tapped(chip) {
-            ev = Some(Event::OpenPot);
-        }
-        x += 28.0 * m + text_w(BODY, &n, 17.0 * m) + 26.0 * m;
+    let x = k.p(80.0, 0.0).x;
+    icons::sigil_icon(jw, Icon::Moves, vec2(x + 11.0 * m, lk.y), 24.0 * m);
+    text_a(BODY, &bank.to_string(), x + 28.0 * m, lk.y + 6.0 * m, 17.0 * m, SV, 0.0);
+    let chip = Rect::new(x - 6.0 * m, k.p(0.0, 22.0).y, 28.0 * m + text_w(BODY, &bank.to_string(), 17.0 * m) + 12.0 * m, 46.0 * m);
+    if tapped(chip) {
+        screens::popover(vec2(chip.center().x, below.y), &["your move bank".to_string(), "1 focused minute = 1 move".to_string()], Some(("Start a focus", Event::OpenFocus)));
     }
     let gear = k.p(344.0, 45.0);
     icons::sigil_icon(jw, Icon::Settings, gear, 40.0 * m);
@@ -1429,8 +1388,8 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
 
     if paused {
-        // below the pot labels, so buds cannot cover it; the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
-        let note = k.r(46.0, 516.0, 252.0, 19.0);
+        // under the places' names, so the pictures cannot cover it; the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
+        let note = k.r(46.0, 622.0, 252.0, 19.0);
         rrect_fill(note, 9.5 * m, |_| hex(0x1e1448)); // the secondary pill: dark fill, silver stroke
         outline(&rrect_points(note, 9.5 * m), 1.5 * m, SV);
         let (a, b, gap, size) = ("saving is paused", "your progress won't keep", 22.0 * m, 11.0 * m);
@@ -1443,44 +1402,49 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 
     // the way home: cloud isles climb the sky and arc over her mirror to the castle
     screens::road::way_home(&k, jw, now, kingdom);
-    let on_road = ROAD_TAPS.iter().any(|r| tapped(k.r(r[0], r[1], r[2], r[3])));
+    let at = screens::road::road_at(|x, y| k.p(x, y));
+    let on_road = (0..=10).any(|i| tapped(round_hit(at[i] + ROAD_TAP_AT[i / 10] * m, ROAD_TAP_R[i / 10] * m)));
     if on_road {
         let lines = ["the way home".to_string(), "each level you win is a step closer".to_string(), format!("{} of {}", kingdom.0, kingdom.1)];
         screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
     }
 
-    // Bumbleina in her chapel mirror
-    jw.glow(k.p(195.0, 260.0), 160.0 * m, Color::new(0.79, 0.72, 1.0, 0.3));
-    screens::mirror(jw, bee, k.r(108.0, 128.0, 174.0, 292.0), m, now);
-    twinkle(jw, k.p(73.0, 281.0), 26.0 * m, now, 0.6);
-    twinkle(jw, k.p(311.0, 187.0), 18.0 * m, now, 1.3);
+    // Bumbleina in her mirror (the glass at mock 118,152, 154x262); the wardrobe opens from it once it is sewn
+    let glass = k.r(118.0, 152.0, 154.0, 262.0);
+    screens::mirror(jw, bee, k.r(105.5, 121.5, 179.0, 304.7), m, now);
+    // today's question page sits on the frame; a tap on it opens the journal, not the wardrobe line
+    let pc = vec2(glass.x - 2.0 * m, glass.bottom() - 26.0 * m) + vec2(0.0, (now * 1.6).sin() * 1.5 * m);
+    let page = Rect::new(pc.x - 28.0 * m, pc.y - 34.0 * m, 60.0 * m, 60.0 * m);
+    if !on_road && !(ask && page.contains(pointer())) {
+        screens::blocked(glass, "my wardrobe is still being sewn ✨");
+    }
 
-    // Bumbleina's wish (#14), and the daily-question charm, with a pink ? while today's question waits
-    let lines = screens::journal::wrap(SCRIPT, wish, 14.0 * m, 104.0 * m);
+    // Bumbleina's wish (#14), pointing to her face
+    let lines = screens::journal::wrap(SCRIPT, wish, 14.0 * m, 102.0 * m);
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
-    let note = k.r(262.0, 292.0, 124.0, 44.0 + 19.0 * lines.len() as f32);
+    let note = k.r(262.0, 300.0, 122.0, 72.0);
     if !screens::bubble_up() {
         // one voice at a time: a hint or why-not bubble takes the wish's place while it's up
-        screens::cloud(&k, note, &words, note.y + 14.0 * m, screens::her_face().unwrap_or(k.p(195.0, 200.0)), now);
+        screens::cloud(&k, note, &words, note.y + (note.h - 19.0 * m * words.len() as f32) / 2.0 + 8.0 * m, screens::her_face().unwrap_or(glass.center()), now);
     }
     if tapped(note) {
         let step = garden.wish_step(want);
         let (lines, go) = wish_card(want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, step.line());
     }
-    let charm = k.p(350.0, 206.0); // hangs from the castle's cloud
-    let a = if ask { 1.0 } else { 0.6 };
-    dotted(&[k.p(350.0, 150.0), k.p(350.0, 178.0)], 5.0 * m, 0.75 * m, SV);
-    jw.glow(charm, 34.0 * m, Color::new(0.79, 0.72, 1.0, 0.4));
-    jewel::sparkle(charm, 26.0 * m, 0.0, fade(SV, a));
-    jw.draw(5, charm, 7.0 * m, now, 4150, Pose { alpha: a, ..Default::default() });
+    // today's question: her cream page tucked into the mirror's frame, a gem dot on its corner
     if ask {
-        let dot = k.p(369.0, 189.0);
-        draw_circle(dot.x, dot.y, 9.0 * m, ROSE);
-        text_in(BODY, "?", dot.x, dot.y + 4.5 * m, 12.0 * m, WHITE);
-    }
-    if tapped(round_hit(charm, 30.0 * m)) {
-        ev = Some(Event::OpenJournal);
+        let pts = [pc + vec2(-16.0, 14.0) * m, pc + vec2(14.0, 18.0) * m, pc + vec2(18.0, -14.0) * m, pc + vec2(-12.0, -18.0) * m];
+        draw_triangle(pts[0], pts[1], pts[2], hex(0xfffaf0));
+        draw_triangle(pts[0], pts[2], pts[3], hex(0xf6e8f4));
+        for i in 0..3 {
+            let y = -6.0 + i as f32 * 7.0;
+            draw_line(pc.x - 9.0 * m, pc.y + y * m, pc.x + 9.0 * m, pc.y + (y + 1.5) * m, 0.8 * m, fade(hex(0xd8b4e2), 0.8));
+        }
+        screens::notify_dot(jw, pc + vec2(17.0, -17.0) * m, 9.5 * m, "?", now);
+        if tapped(page) {
+            ev = Some(Event::OpenJournal);
+        }
     }
     // now and then Bumbleina brings an old answer back up, in a speech bubble by the mirror
     if let Some(line) = recall {
@@ -1491,143 +1455,116 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         screens::note(&k, k.r(20.0, 420.0 - h, 218.0, h), 2.0, &words);
     }
 
-    // four teacup pots (the ones past the garden's are locked), then her energy and feed
-    let (s0, s1) = (k.p(8.0, 500.0), k.p(382.0, 500.0));
-    jw.glow((s0 + s1) / 2.0, 190.0 * m, Color::new(0.79, 0.72, 1.0, 0.12));
-    jewel::silver_line(s0, s1, 3.0 * m);
-    for i in 0..30 {
-        let x = s0.x + (i as f32 + 0.5) * (s1.x - s0.x) / 30.0;
-        draw_arc(x, s0.y + 1.5 * m, 16, 6.2 * m, 0.0, 1.0 * m, 180.0, fade(SV, 0.4)); // lace edge, clear of the labels
-    }
-    use screens::pot_sheet::{bud_glow, Cup};
-    for i in 0..4 {
-        let x = cup_x(i);
-        match garden.pots.get(i) {
-            None => {
-                let lv = coven_meta::xp::level_of(coven_meta::xp::Unlock::Pot);
-                cup(&k, jw, art, x, SV, Cup::Locked, ""); // the tap line below says why; a label here read as feed's lock
-                screens::blocked(k.r(x - 36.0, 446.0, 72.0, 72.0), &lv.map_or("this cup is still asleep ✨".to_string(), |lv| format!("this cup opens at lv {lv} ✨")));
-            }
-            Some(None) => {
-                if glow {
-                    jw.glow(k.p(x, 450.0), (70.0 + 14.0 * (now * 4.0).sin()) * m, fade(GEMS[coven_meta::garden::GREEN as usize], 0.75));
-                }
-                cup(&k, jw, art, x, GEMS[coven_meta::garden::GREEN as usize], Cup::Empty, "");
-                if tapped(k.r(x - 36.0, 446.0, 72.0, 72.0)) {
-                    ev = Some(Event::OpenPot);
-                }
-            }
-            Some(&Some(bud)) => match garden.bloom_in(i) {
-                None => {
-                    cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bud), "bud");
-                    moon(k.p(x + 30.0, 404.0), 8.0 * m); // asleep: it grows on, and blooms after a focus
-                    if !on_road && pressed() && k.r(x - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP).contains(pointer()) {
-                        screens::why_not_go("it'll bloom after your next focus ✨", Some(("Start a focus", Event::OpenFocus)), "plant-not-ready");
-                    }
-                }
-                Some(b) => {
-                    cup(&k, jw, art, x, bud_glow(bud), Cup::Plant(bud, plants::Stage::Bloom), "bloomed!");
-                    if b.shimmer {
-                        screens::bloom::shimmer(jw, k.p(x, 440.0), 30.0 * m, now);
-                    }
-                    if !on_road && tapped(k.r(x - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP)) {
-                        ev = Some(Event::OpenPotBloom(i));
-                    }
-                }
-            },
-        }
-    }
-    // her energy: a heart of ten stars, one lit per meal
-    screens::star_heart(jw, k.p(56.0, 556.0), 0.7 * m, garden.energy, &|_| 0.0, now);
-    let left = coven_meta::energy::FULL.saturating_sub(garden.energy);
-    text_a(SCRIPT, &format!("{left} more meal{} · then a gift", if left == 1 { "" } else { "s" }), k.p(94.0, 0.0).x, k.p(0.0, 561.0).y, 15.0 * m, BLUSH, 0.0); // one line: the compact sits right under it
-    // feed is a round locket at the row's end
-    let fc = k.p(334.0, 552.0);
-    screens::locket(jw, fc, 19.0 * m, m, 1.0, None, false);
-    icons::sigil_icon(jw, Icon::Feed, fc, 28.0 * m);
-    text_in(BODY, "feed", fc.x, fc.y + 32.0 * m, 11.0 * m, SV);
-    let feed = Rect::new(fc.x - 22.0 * m, fc.y - 22.0 * m, 44.0 * m, 44.0 * m);
-    if garden.pantry().is_empty() {
-        screens::blocked(grow(feed, 9.0 * m), "harvest a bloom first, then feed me ✨");
-    } else if tapped(grow(feed, 9.0 * m)) {
-        ev = Some(Event::OpenFeed);
-    }
-    if tapped(k.r(14.0, 528.0, 282.0, 48.0)) {
-        screens::feed::energy_popover(garden, me, vec2(k.p(155.0, 0.0).x, k.p(0.0, 534.0).y), true);
-    }
+    ev = places(&k, jw, player as usize, now).or(ev);
 
-    // the focus wand and the Play compact
-    let (pivot, tilt) = (k.p(62.0, 656.0), Vec2::from_angle(-10f32.to_radians()));
-    let wp = |x: f32, y: f32| pivot + tilt.rotate(vec2(x - 48.0, y - 75.0) * m);
-    let (top, foot) = (wp(48.0, 58.0), wp(48.0, 128.0));
-    let side = tilt.rotate(vec2(1.0, 0.0)) * m;
-    draw_triangle(top - side * 5.0, top + side * 5.0, foot + side * 3.2, hex(0xe6e1f8));
-    draw_triangle(top - side * 5.0, foot - side * 3.2, foot + side * 3.2, hex(0xb9b0e0));
-    for v in [72.0, 116.0] {
-        let b = wp(48.0, v);
-        draw_line(b.x - side.x * 6.5, b.y - side.y * 6.5, b.x + side.x * 6.5, b.y + side.y * 6.5, 3.0 * m, hex(0xf4f1ff)); // silver bands
-    }
-    draw_circle(foot.x, foot.y, 5.5 * m, hex(0xf4f1ff)); // a pearl on the end
-    draw_circle(foot.x - 1.2 * m, foot.y - 1.2 * m, 1.6 * m, WHITE);
-    jw.glow(wp(48.0, 42.0), 48.0 * m, Color::new(0.79, 0.72, 1.0, 0.5));
-    jewel::sparkle(wp(48.0, 42.0), 40.0 * m, -10.0, hex(0xf4f1ff));
-    icons::sigil_icon(jw, Icon::Focus, wp(48.0, 42.0), 28.0 * m);
-    let focus = k.p(32.0, 746.0);
-    text_in(SCRIPT, "focus", focus.x + 1.5 * m, focus.y + 1.5 * m, 20.0 * m, FRAME);
-    text_in(SCRIPT, "focus", focus.x, focus.y, 20.0 * m, SV);
-    if tapped(k.r(10.0, 590.0, 94.0, 150.0)) {
+    // the vanity top, and on it: focus, the Play locket with its runes, feed
+    let ty = 812.0;
+    let (t0, t1) = (k.p(8.0, ty), k.p(382.0, ty));
+    jw.glow((t0 + t1) / 2.0, 200.0 * m, Color::new(0.79, 0.72, 1.0, 0.1));
+    draw_rectangle(t0.x, t0.y, t1.x - t0.x, 10.0 * m, hex(0x2a1d5e));
+    draw_rectangle(t0.x, t0.y + 10.0 * m, t1.x - t0.x, k.p(0.0, 900.0).y - t0.y, hex(0x1a1040));
+    jewel::silver_line(t0, t1, 3.0 * m);
+    jewel::silver_line(k.p(8.0, ty + 10.0), k.p(382.0, ty + 10.0), 1.0 * m);
+
+    let fc = k.p(64.0, 728.0);
+    if screens::locket_btn(jw, fc, 34.0 * m, 4, "focus", m, now, &|c| icons::sigil_icon(jw, Icon::Focus, c, 40.0 * m)) {
         ev = Some(Event::OpenFocus);
     }
     if seal {
-        // a glowing seal on the wand's shoulder; its tap target is 48 mockup px and wins over the wand's (#259)
-        let c = k.p(88.0, 624.0) + vec2(0.0, 3.0 * m * (now * 2.5).sin());
-        let pulse = 0.5 + 0.5 * (now * 3.0).sin();
-        jw.glow(c, (34.0 + 6.0 * pulse) * m, fade(GEMS[0], 0.45 + 0.2 * pulse));
-        draw_circle(c.x, c.y, 15.0 * m, hex(0xc94b85));
-        draw_circle(c.x, c.y, 12.5 * m, hex(0xf07fae));
-        draw_circle_lines(c.x, c.y, 15.0 * m, 1.5 * m, WHITE);
-        jewel::sparkle(c, 15.0 * m, 0.0, WHITE);
-        text_in(BODY, "seal", c.x, c.y + 30.0 * m, 11.0 * m, SV);
-        if tapped(Rect::new(c.x - 24.0 * m, c.y - 24.0 * m, 48.0 * m, 48.0 * m)) {
+        // a finished session's seal waits: its gem sits on the locket, and wins the tap (#259)
+        let c = fc + vec2(26.0, -26.0) * m;
+        screens::notify_dot(jw, c, 9.0 * m, "", now);
+        if tapped(round_hit(c, 24.0 * m)) {
             ev = Some(Event::OpenSeal);
         }
     }
-    let lid = k.p(206.0, 656.0);
-    compact(lid, m, jw, now);
-    moon(k.p(206.0, 640.0), 17.0 * m);
-    ribbon(k.r(106.0, 670.0, 200.0, 40.0), &format!("Play · {level}"), 19.0 * m, m);
-    twinkle(jw, k.p(319.0, 603.0), 30.0 * m, now, 0.3);
-    if tapped(k.r(106.0, 578.0, 200.0, 156.0)) {
-        ev = Some(Event::OpenLevel);
+    let hc = k.p(326.0, 728.0);
+    let energy = garden.energy;
+    if screens::locket_btn(jw, hc, 34.0 * m, 0, "feed", m, now, &|c| screens::star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * m, energy, &|_| 0.0, now)) {
+        ev = Some(Event::OpenFeed);
     }
-
-    // herbarium, journal, wardrobe (wardrobe stays disabled)
-    for (i, (icon, label, a)) in [(Icon::Herbarium, "herbarium", 1.0), (Icon::Journal, "journal", 1.0), (Icon::Wardrobe, "wardrobe", 0.45)].into_iter().enumerate() {
-        let c = k.p(74.0 + i as f32 * 121.0, 785.0);
-        screens::locket(jw, c, 27.0 * m, m, a, Some(LIGHT_OF[[1, 4, 5][i]]), true);
-        icons::sigil_icon(jw, icon, c, 46.0 * m);
-        if a < 1.0 {
-            draw_circle(c.x, c.y, 22.0 * m, Color::new(0.07, 0.04, 0.17, 0.55)); // wardrobe is "soon"
+    // Play: the same locket, bigger, the six runes turning round the moon inside it; a pink halo marks it the main way in
+    let pc = k.p(195.0, 702.0);
+    let pr = 62.0 * m;
+    jw.glow(pc, (150.0 + 12.0 * (now * 1.4).sin()) * m, Color::new(0.94, 0.5, 0.68, 0.22));
+    if screens::locket_btn(jw, pc, pr, 5, &format!("play · {level}"), m, now, &|c| {
+        dotted(&(0..72).map(|i| c + Vec2::from_angle(i as f32 * TAU / 72.0 - now * 0.08) * (pr - 13.0 * m)).collect::<Vec<_>>(), 4.0 * m, 0.7 * m, fade(SV, 0.55));
+        for (i, gem) in GEMS.iter().enumerate() {
+            let q = c + Vec2::from_angle(i as f32 * TAU / 6.0 - TAU / 4.0 + now * 0.12) * (pr - 13.0 * m);
+            jw.glow(q, 16.0 * m, fade(*gem, 0.55));
+            jw.draw(i as u8, q, 9.0 * m, now, 4200 + i as u32, Pose::default());
         }
-        text_in(BODY, label, c.x, c.y + 46.0 * m, 13.0 * m, fade(SV, a));
-        let hit = Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m); // icon and its label (#280)
-        if i == 2 {
-            screens::blocked(hit, "my wardrobe is still being sewn ✨");
-        } else if tapped(hit) {
-            ev = Some([Event::OpenHerbarium, Event::OpenJournal][i]);
-        }
+        jw.glow(c, 34.0 * m, Color::new(0.85, 0.82, 1.0, 0.35));
+        moon(c, 19.0 * m);
+    }) {
+        ev = Some(Event::OpenLevel);
     }
     ev
 }
 
-/// Main's way-home tap rects (mock x, y, w, h): the left climb, which ends where the cups' tap rects begin; the strip
-/// under the castle; and isle 0, which sits on cup 0's rim, so the cups ignore a tap the road took.
-const ROAD_TAPS: [[f32; 4]; 3] = [[0.0, 76.0, 60.0, 324.0], [60.0, 70.0, 320.0, 50.0], [10.0, 393.0, 48.0, 45.0]];
-/// Top of a planted cup's tap rect (mock y); the rect runs down to the shelf at 518.
-const CUP_TOP: f32 = 400.0;
-fn cup_x(i: usize) -> f32 {
-    50.0 + i as f32 * 96.67
+/// Main's four places: a lane of stepping stones past the Garden, Kitchen, Caves and Barn (`PLACES`), each on the ground
+/// line. The Garden is lived in; the others sleep until their level and say so when tapped. Only the Garden's tap acts.
+fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
+    const LAMP: Color = hex(0xffd98a);
+    let (m, ground, mut ev) = (k.m, 548.0, None);
+    for j in 0..23 {
+        let x = 12.0 + j as f32 * 16.5;
+        let p = k.p(x, ground + 6.0 + 4.0 * (x * 0.045).sin());
+        draw_ellipse(p.x, p.y, 5.5 * m, 2.6 * m, 0.0, if x < 100.0 { fade(hex(0xe9e2ff), 0.55) } else { fade(SV, 0.16) }); // lit as far as the garden
+    }
+    screens::PLACE_TEX.with(|tex| {
+        for (i, (name, wakes)) in PLACES.into_iter().enumerate() {
+            let open = wakes.is_none_or(|lv| player >= lv);
+            let t = &tex[i];
+            let w = 84.0 * m;
+            let h = w * t.height() / t.width();
+            let base = k.p(56.0 + i as f32 * 93.0, ground);
+            let bob = if open { (now * 1.5).sin() * 1.2 * m } else { 0.0 };
+            if open {
+                jw.glow(base - vec2(0.0, h * 0.45), 70.0 * m, fade(hex(0x7fe0a8), 0.22));
+            }
+            // asleep: drawn in the night's colours, as the place looks before anyone lives there
+            let tint = if open { WHITE } else { Color::new(0.36, 0.33, 0.62, 1.0) };
+            draw_texture_ex(t, base.x - w / 2.0, base.y - h + bob, tint, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+            if i == 0 {
+                // its lantern is lit and flickers, and fireflies drift over the bed
+                let lamp = base + vec2(26.0 * m, -h * 0.74 + bob);
+                jw.glow(lamp, 36.0 * m * (0.85 + 0.15 * (now * 7.0).sin() * (now * 3.1).sin()), fade(LAMP, 0.6));
+                for j in 0..5 {
+                    let f = base + vec2(-30.0 + 50.0 * jewel::hash(9200, j), -h / m * (0.5 + 0.5 * jewel::hash(9201, j))) * m + vec2((now * 0.7 + j as f32).sin(), (now * 0.9 + j as f32 * 2.0).cos()) * 6.0 * m;
+                    let a = 0.5 + 0.5 * (now * 2.3 + j as f32 * 1.7).sin();
+                    jw.glow(f, 7.0 * m, fade(LAMP, 0.7 * a));
+                    draw_circle(f.x, f.y, 1.3 * m, fade(WHITE, a));
+                }
+            } else if !open {
+                // a sleeping crescent over its roof
+                moon(base + vec2(26.0 * m, -h - 4.0 * m) + vec2(0.0, (now * 1.1 + i as f32).sin() * 2.0 * m), 7.0 * m);
+            }
+            let ly = k.p(0.0, ground + 30.0).y;
+            text_in(DECO, name, base.x, ly, 13.0 * m, if open { CREAM } else { fade(SV, 0.45) });
+            let hit = Rect::new(base.x - 44.0 * m, base.y - h - 10.0 * m, 88.0 * m, h + 50.0 * m);
+            if i == 0 {
+                jewel::sparkle(vec2(base.x - text_w(DECO, name, 13.0 * m) / 2.0 - 9.0 * m, ly - 5.0 * m), 6.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, LAMP);
+                if tapped(hit) {
+                    ev = Some(Event::Garden);
+                }
+            } else if let (Some(lv), false) = (wakes, open) {
+                text_in(BODY, &format!("wakes at lv {lv}"), base.x, ly + 15.0 * m, 10.0 * m, fade(LBL, 0.5));
+                screens::blocked(hit, &format!("no one lives here yet · lv {lv} ✨"));
+            } else {
+                screens::blocked(hit, &format!("the {name} is still being built ✨")); // awake, but there is no screen for it yet
+            }
+        }
+    });
+    ev
 }
+
+/// The places' names and the level each one wakes at (the Garden is always awake).
+const PLACES: [(&str, Option<usize>); 4] = [("garden", None), ("kitchen", Some(8)), ("caves", Some(15)), ("barn", Some(25))];
+/// Main's way-home tap circles, in mock px about each `road_at` point: the isles (0), then the castle (1), which is
+/// drawn 30,22 to its right and below. They follow the road's bend, clear of the mirror's glass.
+const ROAD_TAP_AT: [Vec2; 2] = [Vec2::ZERO, vec2(30.0, 10.0)];
+const ROAD_TAP_R: [f32; 2] = [34.0, 40.0];
 
 /// Step 2 of the wish card; the colour and resource words come in from the name table (#383).
 fn plant_line(colour: &str, mana: &str) -> String {
@@ -2548,7 +2485,6 @@ async fn main() {
     if let Some(m) = std::env::var("SIGILS_PLAYED").ok().and_then(|s| s.parse::<u64>().ok()).filter(|_| test_run) {
         (0..=m * 12).for_each(|i| _ = save.today.tick(clock.now + i * 5, screens::focus_done::local_offset(clock.now), true));
     }
-    let mut cups_glow = 0.0f32; // until when Main's empty cups pulse, after FocusDone's "no buds" sent her here (#257)
     let mut nudge = false; // the stop nudge (#107) is up over Win or OutOfMoves
     let mut access = screens::focus_setup::Access::new();
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
@@ -2936,18 +2872,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today);
-                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), (get_time() as f32) < cups_glow, &jw, &bee);
-                // first-time rule hints (#230), by the pot they are about
-                let (k, g) = (Mock::new(), &save.garden);
-                let at = |i: usize| k.p(50.0 + i as f32 * 96.67, 440.0);
-                let bloom = (0..4).find(|&i| g.bloom_in(i).is_some());
-                let bud = (0..4).find(|&i| matches!(g.pots.get(i), Some(Some(_))) && g.bloom_in(i).is_none());
-                let hinted = bloom.is_some_and(|i| screens::hint_once(&mut save, "bloom", "it bloomed! harvest it to feed me ✨", at(i)))
-                    || bud.is_some_and(|i| screens::hint_once(&mut save, "bud", "buds bloom after a focus ✨", at(i)));
-                if hinted {
-                    store.write(&save);
-                }
-                screens::poke::at(&me, Mock::new().r(120.0, 150.0, 150.0, 265.0)); // tap Bumbleina (#234)
+                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -3182,9 +3107,6 @@ async fn main() {
                 screens::journal::stop_typing(); // however it's left, the keyboard goes
             }
             if to != mode {
-                if mode == Screen::FocusDone && to == Screen::Main && save.garden.blooms.iter().all(|b| b.seen) {
-                    cups_glow = get_time() as f32 + 4.0;
-                }
                 screens::hush();
                 if to == Screen::FocusDone && clock.ran_out {
                     sfx::play("focus-complete"); // however it ran out, from any screen; End early stays quiet
@@ -3497,27 +3419,25 @@ fn next_slots(mode: Screen, hard: bool, home_turn: usize, board_turn: usize) -> 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn main_road_tap_clear_of_cups() {
-        use super::{cup_x, CUP_TOP, ROAD_TAPS};
+    fn main_road_taps_cover_every_isle_and_miss_the_mirror() {
+        use super::{ROAD_TAP_AT, ROAD_TAP_R};
         use macroquad::prelude::{vec2, Rect};
-        let rect = |r: [f32; 4]| Rect::new(r[0], r[1], r[2], r[3]);
-        let road = rect(ROAD_TAPS[0]);
-        for i in 0..4 {
-            let cup = Rect::new(cup_x(i) - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP);
-            assert!(road.bottom() <= cup.y || road.right() <= cup.x, "road tap overlaps cup {i}"); // touching edges are fine
+        let at = super::screens::road::road_at(|x, y| vec2(x, y));
+        // each isle as drawn: (44 − 1.4i) px wide, 139/160 as tall at most, from c − (w/2, 0.62h); it must sit inside its circle
+        for (i, &c) in at.iter().enumerate().take(10) {
+            let (w, h) = (44.0 - 1.4 * i as f32, (44.0 - 1.4 * i as f32) * 139.0 / 160.0);
+            for corner in [vec2(0.0, 0.0), vec2(w, 0.0), vec2(0.0, h), vec2(w, h)] {
+                assert!((corner - vec2(w / 2.0, 0.62 * h)).length() <= ROAD_TAP_R[0], "isle {i} pokes out of its tap circle");
+            }
+            let _ = c;
         }
-        // isle 0 as drawn: 44 px wide, the lantern 44·139/160 tall, at c − (w/2, 0.62h), drifting ±1.5 x and ±2.5 y
-        let c = super::screens::road::road_at(|x, y| vec2(x, y))[0];
-        let (w, h) = (44.0, 44.0 * 139.0 / 160.0);
-        let isle = rect(ROAD_TAPS[2]);
-        for (dx, dy) in [(-1.5, -2.5), (1.5, 2.5)] {
-            let top_left = c + vec2(dx - w / 2.0, dy - 0.62 * h);
-            assert!(isle.contains(top_left) && isle.contains(top_left + vec2(w, h)), "isle 0 pokes out of its tap rect");
+        // the glass (118,152, 154x262) answers the mirror line, so no road circle may reach into it
+        let glass = Rect::new(118.0, 152.0, 154.0, 262.0);
+        for (i, &c) in at.iter().enumerate() {
+            let p = c + ROAD_TAP_AT[i / 10];
+            let nearest = vec2(p.x.clamp(glass.x, glass.right()), p.y.clamp(glass.y, glass.bottom()));
+            assert!((nearest - p).length() >= ROAD_TAP_R[i / 10], "road circle {i} overlaps the mirror's glass");
         }
-        // its centre is on cup 0's rim too, so the road's tap must win there (the cups skip when `on_road`)
-        let centre = c + vec2(0.0, (0.5 - 0.62) * h);
-        assert!(Rect::new(cup_x(0) - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP).contains(centre));
-        assert!(ROAD_TAPS.iter().any(|&r| rect(r).contains(centre)), "a tap on isle 0 opens the way home");
     }
 
     #[test]
