@@ -38,7 +38,9 @@ pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) -> bool {
     let dy = board_bottom + 26.0 * m - k.p(0.0, 546.0).y;
     let dy = dy.min(screen_height() - 10.0 * m - k.p(0.0, 830.0).y).max(-40.0 * m);
     let (r, p) = (|x, y, w, h| { let q = k.r(x, y, w, h); Rect::new(q.x, q.y + dy, q.w, q.h) }, |x, y| k.p(x, y) + vec2(0.0, dy));
-    sv(r(14.0, 566.0, 362.0, 264.0), 22.0 * m, m); // opaque: the satchel under it must not show through
+    // opaque base: `sv` is 0.95 alpha and the satchel under it must not show through
+    rrect_fill(r(14.0, 566.0, 362.0, 264.0), 22.0 * m, |_| Color::new(0.118, 0.078, 0.282, 1.0));
+    sv(r(14.0, 566.0, 362.0, 264.0), 22.0 * m, m);
     ribbon(r(125.0, 546.0, 140.0, 40.0), "New!", 18.0 * m, m);
     twinkle(jw, p(14.0, 566.0), 22.0 * m, now, 0.0);
     twinkle(jw, p(376.0, 830.0), 20.0 * m, now, 1.1);
