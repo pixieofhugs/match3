@@ -42,6 +42,23 @@ Already exists, reuse it: the 12 garden plants, 6 crystals and 6 mushrooms (`app
 
 Ask Molly or the UI session who owns these: the starshine currency icon (#444) and the satchel charm icons (#429 is ready-for-agent as glow line-art, so probably UI's).
 
+## Layouts needed from the UI design pass
+Backgrounds (batch 14) can't be painted until these are settled. The props (batches 9–11) also need each prop's on-screen size, so they keep the one scale.
+
+For **every place screen**:
+- Is it one screen or does it scroll? Portrait, at the game's screen size.
+- The HUD's safe zones: top bar, back locket, anything along the bottom. The art stays quiet there.
+- The viewpoint: straight on, or looking down a little. Where the floor or horizon line sits.
+- What's painted into the background and what's a separate sprite, since sprites can change state (lit or unlit, empty or full).
+- Where the slots sit and how big they are, including the ones that are still locked. Do locked slots show in the art, or appear later as sprites?
+
+| Screen | Its slots | Issue |
+|---|---|---|
+| Garden | pots or beds: how many, and how more unlock; the seed tin; the rain cloud's spot; a way to the herbarium | #408 |
+| Kitchen | 2 burners, with a 3rd later; the pot on each; the recipe book's spot; the pantry shelf (#430); where Bumbleina stands to cook | #434 |
+| Barn | 4 stalls at first, up to about 10 with the later animals; per stall: animal, lantern, basket, fill ring; where an arriving animal walks in | #438, #448 |
+| Caves | crystal spots and mushroom spots (how many of each); the moon forge; the charm bench | #439 |
+
 ## Draft dish list (an assumption: Molly hasn't picked dishes)
 Built from what grows now plus Barn produce. Each is 2–3 ingredients. The flavour steers her gift (#436).
 
