@@ -387,7 +387,7 @@ pub(crate) fn mirror(jw: &Jewels, bee: &bumbleina::Rig, k: &Mock, t: f32, at: Re
     }
     // the glass is a window home: a few stars, and far off the Cloud Kingdom she fell from, faint on its clouds
     for i in 0..9 {
-        let p = lo + vec2(w * (0.12 + 0.76 * jewel::hash(7700, i) as f32 / u32::MAX as f32), h * (0.12 + 0.5 * jewel::hash(7701, i) as f32 / u32::MAX as f32));
+        let p = lo + vec2(w * (0.12 + 0.76 * jewel::hash(7700, i)), h * (0.12 + 0.5 * jewel::hash(7701, i)));
         let tw = 0.5 + 0.5 * (t * 1.7 + i as f32 * 2.1).sin();
         draw_circle(p.x, p.y, (0.8 + 0.7 * tw) * m, fade(WHITE, 0.35 + 0.4 * tw));
     }
@@ -468,18 +468,6 @@ pub(super) fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m
     Rect::new(c.x - r - 12.0 * m, c.y - r - 10.0 * m, 2.0 * r + 24.0 * m, 2.0 * r + 40.0 * m)
 }
 
-#[cfg(test)]
-mod seal_line_tests {
-    use super::seal_line;
-
-    #[test]
-    fn seal_shows_for_five_seconds() {
-        assert_eq!(seal_line(Some((40, 10.0)), 14.9), "+40 from your seal");
-        assert_eq!(seal_line(Some((40, 10.0)), 15.0), "Play opens on the break");
-        assert_eq!(seal_line(None, 0.0), "Play opens on the break");
-    }
-}
-
 /// The Cloud Kingdom far away: a castle of three spires on a bank of cloud, its windows lit, `s` wide, at `alpha`.
 pub(crate) fn home(c: Vec2, s: f32, alpha: f32, t: f32) {
     let u = s / 40.0;
@@ -496,4 +484,16 @@ pub(crate) fn home(c: Vec2, s: f32, alpha: f32, t: f32) {
     }
     draw_line(c.x, c.y - 31.0 * u, c.x, c.y - 37.0 * u, 0.8 * u, cream);
     draw_triangle(vec2(c.x, c.y - 37.0 * u), vec2(c.x + 5.0 * u, c.y - 35.5 * u), vec2(c.x, c.y - 34.0 * u), fade(ROSE, alpha));
+}
+
+#[cfg(test)]
+mod seal_line_tests {
+    use super::seal_line;
+
+    #[test]
+    fn seal_shows_for_five_seconds() {
+        assert_eq!(seal_line(Some((40, 10.0)), 14.9), "+40 from your seal");
+        assert_eq!(seal_line(Some((40, 10.0)), 15.0), "Play opens on the break");
+        assert_eq!(seal_line(None, 0.0), "Play opens on the break");
+    }
 }
