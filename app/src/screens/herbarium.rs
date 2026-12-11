@@ -17,7 +17,7 @@ fn opens_at(cat: Category) -> Option<u32> {
 pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let back = header(&k, "Herbarium");
+    let back = header(&k, jw, "Herbarium");
     text_a(BODY, &format!("{} / {COLLECTIBLES}", g.found()), k.p(374.0, 0.0).x, k.p(0.0, 44.0).y, 14.0 * m, LBL, 1.0);
     let (ink, faint) = (hex(0x7a2e62), hex(0x9a6fb0));
 

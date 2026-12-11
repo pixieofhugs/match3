@@ -114,9 +114,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
 
     if editing {
         let back = k.p(40.0, 38.0);
-        icon_btn(back, 24.0 * m, m);
-        glyph(Glyph::Back, back, 22.0 * m, SV);
-        if tapped(round_hit(back, 24.0 * m)) {
+        if corner_btn(jw, back, 24.0 * m, Glyph::Back, m) {
             type_in(None);
             ev = Some(Event::Back);
         }

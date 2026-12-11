@@ -124,8 +124,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     twinkle(jw, k.p(354.0, 324.0), 24.0 * m, now, 0.7);
     heading("Feed", k.p(20.0, 378.0), 24.0 * m, 0.0);
     let close = k.p(346.0, 370.0);
-    icon_btn(close, 24.0 * m, m);
-    glyph(Glyph::Close, close, 20.0 * m, SV);
+    let close_tap = corner_btn(jw, close, 24.0 * m, Glyph::Close, m);
 
     // her energy: a heart of ten stars, one lit per meal
     let energy = save.garden.energy;
@@ -249,7 +248,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     }
     poke::at(me, her); // tap Bumbleina (#278)
     // a food tapped this visit and not yet fed is mid-edit
-    (tapped(round_hit(close, 24.0 * m)) || outside_tap(&k, 324.0, mid_edit(pick, true), her)).then(|| {
+    (close_tap || outside_tap(&k, 324.0, mid_edit(pick, true), her)).then(|| {
         pick.1 = None;
         Event::Back
     })
