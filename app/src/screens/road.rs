@@ -25,6 +25,15 @@ pub(crate) fn road_at(p: impl Fn(f32, f32) -> Vec2) -> [Vec2; 11] {
     std::array::from_fn(|i| curve[run.iter().position(|&d| d >= run[N] * i as f32 / 10.0).unwrap_or(N)])
 }
 
+/// The castle at the road's end, `h` tall and centred on `c`: Win's garden locket.
+pub fn castle_icon(c: Vec2, h: f32) {
+    ROAD_TEX.with(|tex| {
+        let t = &tex[4];
+        let w = h * t.width() / t.height();
+        draw_texture_ex(t, c.x - w / 2.0, c.y - h / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+    });
+}
+
 /// The way home on Main: ten isles and the castle, one isle lit per tenth of the levels won.
 pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) {
     let m = k.m;

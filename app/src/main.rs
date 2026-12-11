@@ -1788,9 +1788,11 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
 
 /// "Win" (#363): the spell draws itself and goes off at `t` 0.85, what it made flies out into sockets, then the road
 /// home, Next level, the plant and garden lockets and Bumbleina's wave. `kingdom` is levels won and levels there are.
-fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
+    // the won seed as its sprout, ringed in its rarity's colour
+    let sprout = |s: coven_meta::garden::Species, at: Vec2, h: f32| screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, at + vec2(0.0, h * 0.12), h);
     // SIGILS_WIN_T pins the moment on a test bank, for shots
     let t = std::env::var("SIGILS_WIN_T").ok().and_then(|v| v.parse().ok()).filter(|_| store::test_bank().is_some()).unwrap_or(pl.end_t);
     let (w, h) = (screen_width(), screen_height());
@@ -1849,8 +1851,15 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
         let slot = k.p(195.0 + (j as f32 - (n - 1.0) / 2.0) * 78.0, 428.0);
         let p = c.lerp(slot, 1.0 - (1.0 - u).powi(3));
         draw_circle(p.x, p.y, 23.0 * m, FRAME);
-        draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SV);
+        match (j, paid.0, gem) {
+            (0, Some(s), Some(g)) => {
+                draw_circle_lines(p.x, p.y, 23.0 * m, 2.6 * m, GEMS[*g as usize]);
+                sprout(s, p, 100.0 * m);
+            }
+            _ => draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SV),
+        }
         match gem {
+            Some(_) if j == 0 && paid.0.is_some() => {}
             Some(g) => jw.draw(*g, p, 12.0 * m, now, 4320 + j as u32, Pose::default()),
             None => icons::sigil_icon(jw, Icon::Moves, p, 34.0 * m),
         }
@@ -1865,11 +1874,17 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
     // 14 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the ribbon (#366)
     let next = k.r(36.0, 574.0, 318.0, 62.0);
     ribbon_btn(jw, next, "Next level", 20.0, m, now, true);
-    let lockets = [(56.0, Icon::Seeds, "plant", Event::OpenPot), (140.0, Icon::Herbarium, "garden", Event::Garden)].map(|(x, icon, label, ev)| {
+    // plant: the won seed's sprout, mint; garden: the castle the way home leads to, rose
+    let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
+    let lockets = [(56.0, plant, Event::OpenPot), (140.0, "garden".to_string(), Event::Garden)].map(|(x, label, ev)| {
         let c = k.p(x, 690.0);
-        screens::locket(jw, c, 27.0 * m, m, 1.0, Some(LIGHT_OF[3]), true);
-        icons::sigil_icon(jw, icon, c, 46.0 * m);
-        text_in(BODY, label, c.x, c.y + 46.0 * m, 13.0 * m, SV);
+        screens::locket(jw, c, 27.0 * m, m, 1.0, Some(if x < 100.0 { LIGHT_OF[3] } else { ROSE }), true);
+        match (x < 100.0, paid.0) {
+            (true, Some(s)) => sprout(s, c, 95.0 * m),
+            (true, None) => icons::sigil_icon(jw, Icon::Seeds, c, 46.0 * m),
+            _ => screens::road::castle_icon(c, 42.0 * m),
+        }
+        text_in(BODY, &label, c.x, c.y + 46.0 * m, 13.0 * m, SV);
         (Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m), ev)
     });
 
@@ -3031,7 +3046,7 @@ async fn main() {
                         None => draw_level_start(&mut pl, idx + 1, levels[idx].hard, &jw, &save.satchel),
                     },
                     Screen::Pause => draw_pause(&mut save.sounds, &jw),
-                    Screen::Win => draw_win(&pl, save.progress.kingdom(levels.len()), paid, &jw, &bee),
+                    Screen::Win => draw_win(&pl, save.progress.kingdom(levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
                     Screen::OutOfMoves => draw_lose(&pl, paid.1, &jw, &bee),
                     Screen::BankEmpty => draw_bank_empty(&jw, &bee),
                     _ => None,
