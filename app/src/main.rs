@@ -1169,17 +1169,45 @@ fn goal_items(pl: &Play) -> Vec<(u8, String)> {
     pl.game.goals.iter().zip(&pl.totals).map(|(&(c, left), &total)| (c, format!("{}/{}", total as u32 - left.min(total as u32), total as u32))).collect()
 }
 /// The kingdom chain: a silver line strung with ten beads, one lit (in gem order) per tenth of the levels won.
-fn chain(x0: f32, x1: f32, y: f32, m: f32, (wins, total): (u32, usize)) {
-    draw_line(x0, y, x1, y, 1.5 * m, fade(SV, 0.6));
+/// Kingdom progress as a road of ten cloud isles that light cream as they're reclaimed, ending at the cloud castle.
+/// Clouds and gold, so it never reads like the rose energy pearls.
+fn chain(x0: f32, x1: f32, y: f32, m: f32, (wins, total): (u32, usize), jw: &Jewels, now: f32) {
     let lit = (wins as usize * 10 / total.max(1)).min(10);
-    for i in 0..10 {
-        let x = x0 + 6.0 * m + (x1 - x0 - 12.0 * m) * i as f32 / 9.0;
-        if i < lit {
-            draw_circle(x, y, 9.0 * m, fade(GEMS[i % 6], 0.35));
-        }
-        draw_circle(x, y, 6.0 * m, if i < lit { GEMS[i % 6] } else { hex(0x1e1448) });
-        draw_circle_lines(x, y, 6.0 * m, 1.0 * m, SV);
+    let at = |i: usize| vec2(x0 + (x1 - x0) * i as f32 / 9.0, y + 3.0 * m * (i as f32 * 1.3).sin());
+    let gold = hex(0xffe39a);
+    for i in 0..9 {
+        let (a, b) = (at(i), at(i + 1));
+        dotted(&[a, b], 4.0 * m, 0.9 * m, if i + 1 < lit { fade(gold, 0.9) } else { fade(SV, 0.35) });
     }
+    let puff = |c: Vec2, r: f32, col: Color| {
+        for (dx, dy, k) in [(-0.55, 0.2, 0.6), (0.55, 0.2, 0.6), (0.0, -0.1, 0.8)] {
+            draw_circle(c.x + dx * r, c.y + dy * r, k * r, col);
+        }
+    };
+    for i in 0..10 {
+        let (c, on) = (at(i), i < lit);
+        if on {
+            jw.glow(c, 18.0 * m, fade(gold, 0.45));
+        }
+        puff(c, 8.0 * m, if on { WHITE } else { fade(SV, 0.55) }); // the rim
+        puff(c, 6.8 * m, if on { hex(0xfff6dc) } else { hex(0x241a55) });
+        if on && i + 1 == lit {
+            jewel::sparkle(c + vec2(0.0, -10.0 * m), 7.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, gold); // where she is
+        }
+    }
+    // the castle: two towers and a keep, cream once the road is whole
+    let c = vec2(x1 + 36.0 * m, y + 2.0 * m);
+    let col = if lit == 10 { hex(0xfff6dc) } else { fade(SV, 0.75) };
+    jw.glow(c, 30.0 * m, fade(gold, if lit == 10 { 0.6 } else { 0.18 }));
+    puff(c + vec2(0.0, 8.0 * m), 11.0 * m, fade(SV, 0.5));
+    for (dx, w, h) in [(-8.0, 6.0, 16.0), (8.0, 6.0, 16.0), (0.0, 9.0, 22.0)] {
+        let (x, top) = (c.x + dx * m, c.y + 6.0 * m - h * m);
+        draw_rectangle(x - w * m / 2.0, top, w * m, h * m, col);
+        draw_triangle(vec2(x - w * m * 0.7, top), vec2(x + w * m * 0.7, top), vec2(x, top - 8.0 * m), col);
+    }
+    draw_line(c.x, c.y - 24.0 * m, c.x, c.y - 30.0 * m, 1.0 * m, col);
+    draw_triangle(vec2(c.x, c.y - 30.0 * m), vec2(c.x + 6.0 * m, c.y - 28.0 * m), vec2(c.x, c.y - 26.0 * m), ROSE);
+    text_in(BODY, &format!("{wins}/{total}"), c.x, c.y + 29.0 * m, 10.0 * m, LBL);
 }
 /// The Play compact: a silver mirror with the six gems on its lid (the spec's hero object).
 fn compact(c: Vec2, m: f32, jw: &Jewels, now: f32) {
@@ -1210,7 +1238,7 @@ fn compact(c: Vec2, m: f32, jw: &Jewels, now: f32) {
 fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, what: screens::pot_sheet::Cup, label: &str) {
     screens::pot_sheet::cup(jw, art, k.p(x, 496.0), 0.85 * k.m, glow, what);
     let a = if matches!(what, screens::pot_sheet::Cup::Locked) { 0.45 } else { 1.0 };
-    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 522.0).y, 12.0 * k.m, fade(LBL, a));
+    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 526.0).y, 12.0 * k.m, fade(LBL, a));
 }
 
 /// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
@@ -1275,9 +1303,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 
     // kingdom progress
     let ky = k.p(0.0, 96.0).y;
-    text_a(BODY, "kingdom", k.p(18.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 0.0);
-    chain(k.p(78.0, 0.0).x, k.p(326.0, 0.0).x, ky, m, kingdom);
-    text_a(BODY, &format!("{}/{}", kingdom.0, kingdom.1), k.p(376.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 1.0);
+    chain(k.p(26.0, 0.0).x, k.p(286.0, 0.0).x, ky, m, kingdom, jw, now);
     if tapped(k.r(10.0, 76.0, 370.0, 48.0)) {
         let lines = ["the cloud kingdom".to_string(), "each level you win reclaims a piece of it".to_string(), format!("{} of {} reclaimed", kingdom.0, kingdom.1), "more to discover".to_string()];
         screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
@@ -1330,10 +1356,9 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     let (s0, s1) = (k.p(8.0, 500.0), k.p(382.0, 500.0));
     jw.glow((s0 + s1) / 2.0, 190.0 * m, Color::new(0.79, 0.72, 1.0, 0.12));
     jewel::silver_line(s0, s1, 3.0 * m);
-    for i in 0..12 {
-        let x = s0.x + (i as f32 + 0.5) * (s1.x - s0.x) / 12.0;
-        draw_arc(x, s0.y + 1.5 * m, 20, 15.0 * m, 0.0, 1.0 * m, 180.0, fade(SV, 0.3));
-        draw_circle(x, s0.y + 17.0 * m, 1.6 * m, fade(SV, 0.6)); // a bead at each scallop's foot
+    for i in 0..30 {
+        let x = s0.x + (i as f32 + 0.5) * (s1.x - s0.x) / 30.0;
+        draw_arc(x, s0.y + 1.5 * m, 16, 6.2 * m, 0.0, 1.0 * m, 180.0, fade(SV, 0.4)); // a short lace edge, clear of the labels
     }
     use screens::pot_sheet::{bud_glow, Cup};
     for i in 0..4 {
@@ -1377,7 +1402,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     let heart = k.p(31.0, 0.0).x;
     icons::sigil_icon(jw, Icon::Energy, vec2(heart, py), 26.0 * m);
     // the pearls drape on a silver string, like a necklace laid on the vanity
-    let (n0, n1) = (k.p(44.0, 548.0), k.p(300.0, 548.0));
+    let (n0, n1) = (k.p(46.0, 548.0), k.p(304.0, 548.0));
     let np = |u: f32| n0.lerp(n1, u) + vec2(0.0, 10.0 * m * 4.0 * u * (1.0 - u));
     for j in 0..30 {
         let (a, b) = (np(j as f32 / 30.0), np((j + 1) as f32 / 30.0));
@@ -1393,10 +1418,14 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         draw_circle(p.x - 2.5 * m, p.y - 2.5 * m, 2.2 * m, fade(WHITE, if on { 0.8 } else { 0.25 })); // a pearl's shine
         draw_circle_lines(p.x, p.y, 7.5 * m, 1.0 * m, fade(WHITE, 0.6));
     }
-    let feed = k.r(306.0, 537.0, 62.0, 30.0);
-    sv(feed, 15.0 * m, m);
-    icons::sigil_icon(jw, Icon::Feed, vec2(feed.x + 14.0 * m, feed.center().y), 26.0 * m);
-    text_in(BODY, "feed", feed.center().x + 12.0 * m, feed.center().y + 5.0 * m, 15.0 * m, SV);
+    // feed is a round locket at the necklace's clasp, not a pill
+    let fc = k.p(334.0, 552.0);
+    draw_circle(fc.x, fc.y, 19.0 * m, FRAME);
+    draw_circle_lines(fc.x, fc.y, 19.0 * m, 2.0 * m, SV);
+    draw_circle_lines(fc.x, fc.y, 15.5 * m, 0.8 * m, fade(SV, 0.5));
+    icons::sigil_icon(jw, Icon::Feed, fc, 28.0 * m);
+    text_in(BODY, "feed", fc.x, fc.y + 32.0 * m, 11.0 * m, SV);
+    let feed = Rect::new(fc.x - 22.0 * m, fc.y - 22.0 * m, 44.0 * m, 44.0 * m);
     if garden.pantry().is_empty() {
         screens::blocked(grow(feed, 9.0 * m), "harvest a bloom first, then feed me ✨");
     } else if tapped(grow(feed, 9.0 * m)) {
@@ -1409,11 +1438,20 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     // the focus wand and the Play compact
     let (pivot, tilt) = (k.p(62.0, 656.0), Vec2::from_angle(-10f32.to_radians()));
     let wp = |x: f32, y: f32| pivot + tilt.rotate(vec2(x - 48.0, y - 75.0) * m);
-    jewel::silver_line(wp(48.0, 62.0), wp(48.0, 140.0), 9.0 * m);
+    let (top, foot) = (wp(48.0, 58.0), wp(48.0, 128.0));
+    let side = tilt.rotate(vec2(1.0, 0.0)) * m;
+    draw_triangle(top - side * 5.0, top + side * 5.0, foot + side * 3.2, hex(0xe6e1f8));
+    draw_triangle(top - side * 5.0, foot - side * 3.2, foot + side * 3.2, hex(0xb9b0e0));
+    for v in [72.0, 116.0] {
+        let b = wp(48.0, v);
+        draw_line(b.x - side.x * 6.5, b.y - side.y * 6.5, b.x + side.x * 6.5, b.y + side.y * 6.5, 3.0 * m, hex(0xf4f1ff)); // silver bands
+    }
+    draw_circle(foot.x, foot.y, 5.5 * m, hex(0xf4f1ff)); // a pearl on the end
+    draw_circle(foot.x - 1.2 * m, foot.y - 1.2 * m, 1.6 * m, WHITE);
     jw.glow(wp(48.0, 42.0), 48.0 * m, Color::new(0.79, 0.72, 1.0, 0.5));
     jewel::sparkle(wp(48.0, 42.0), 40.0 * m, -10.0, hex(0xf4f1ff));
     icons::sigil_icon(jw, Icon::Focus, wp(48.0, 42.0), 28.0 * m);
-    let focus = wp(48.0, 136.0);
+    let focus = k.p(32.0, 746.0);
     text_in(SCRIPT, "focus", focus.x + 1.5 * m, focus.y + 1.5 * m, 20.0 * m, FRAME);
     text_in(SCRIPT, "focus", focus.x, focus.y, 20.0 * m, SV);
     if tapped(k.r(10.0, 590.0, 94.0, 150.0)) {
@@ -1445,11 +1483,20 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     // herbarium, journal, wardrobe (wardrobe stays disabled)
     for (i, (icon, label, a)) in [(Icon::Herbarium, "herbarium", 1.0), (Icon::Journal, "journal", 1.0), (Icon::Wardrobe, "wardrobe", 0.45)].into_iter().enumerate() {
         let c = k.p(74.0 + i as f32 * 121.0, 785.0);
-        icons::sigil_icon(jw, icon, c, 62.0 * m);
-        if a < 1.0 {
-            draw_circle(c.x, c.y, 26.0 * m, Color::new(0.07, 0.04, 0.17, 0.55)); // wardrobe is "soon"
+        // one family: a silver locket each, the icon set in it like a gem
+        jw.glow(c, 46.0 * m, fade(LIGHT_OF[[1, 4, 5][i]], 0.35 * a));
+        draw_circle(c.x, c.y, 27.0 * m, FRAME);
+        draw_circle_lines(c.x, c.y, 27.0 * m, 2.2 * m, fade(SV, a));
+        draw_circle_lines(c.x, c.y, 22.5 * m, 0.9 * m, fade(SV, 0.5 * a));
+        for j in 0..4 {
+            let p = c + Vec2::from_angle(j as f32 * TAU / 4.0 - TAU / 4.0) * 27.0 * m;
+            draw_circle(p.x, p.y, 2.4 * m, fade(SV, a)); // four silver studs
         }
-        text_in(BODY, label, c.x, c.y + 41.0 * m, 13.0 * m, fade(SV, a));
+        icons::sigil_icon(jw, icon, c, 46.0 * m);
+        if a < 1.0 {
+            draw_circle(c.x, c.y, 22.0 * m, Color::new(0.07, 0.04, 0.17, 0.55)); // wardrobe is "soon"
+        }
+        text_in(BODY, label, c.x, c.y + 46.0 * m, 13.0 * m, fade(SV, a));
         let hit = Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m); // icon and its label (#280)
         if i == 2 {
             screens::blocked(hit, "my wardrobe is still being sewn ✨");
@@ -1713,7 +1760,7 @@ fn draw_win(pl: &Play, level: usize, kingdom: (u32, usize), paid: (Option<coven_
     text_a(BODY, &format!("+{}", pl.game.moves_left), right, y(410.0), 15.0 * m, hex(0xfff6c8), 1.0);
     text_a(BODY, "Cloud Kingdom reclaimed", left, y(440.0), 13.0 * m, LBL, 0.0);
     text_a(BODY, &format!("{} / {}", kingdom.0, kingdom.1), right, y(440.0), 13.0 * m, LBL, 1.0);
-    chain(left, right, y(458.0), m, kingdom);
+    chain(left, right, y(458.0), m, kingdom, jw, now);
     let (next, plant, garden) = (k.r(40.0, 476.0, 310.0, 54.0), k.r(40.0, 544.0, 310.0, 48.0), k.r(40.0, 606.0, 310.0, 48.0));
     pill_button(next, "Next level", true, m, now);
     pill_button(plant, "Plant your seed", false, m, now);
