@@ -229,7 +229,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     text_in(BODY, &format!("+{} moves", s.paid_min), c.x, c.y + 34.0 * m, 17.0 * m, WHITE);
 
     // Bumbleina channelling in a magic mirror, and what she says in her cloud
-    mirror(jw, bee, &k, t);
+    mirror(jw, bee, &k, t, k.r(16.0, 452.0, 116.0, 190.0));
     let says = ["ready when you are!", "ooh, a spark! keep going", "the circle is humming!", "I can feel the mana rising!", "so close, nearly a spell!"];
     let say = if s.is_paused() { "resting a moment~" } else { says[((f * 5.0) as usize).min(4)] };
     let w = (text_w(SCRIPT, say, 14.0 * m) / m + 44.0).clamp(110.0, 220.0);
@@ -300,7 +300,7 @@ fn back_out(x: f32) -> f32 {
 
 /// Focus mana (sky, the focus gem's colour): liquid starlight rising in a glass orb as the circle lights, with a
 /// moving surface, motes drifting up through it and a gold crest near the end. `surge` lifts the wave as a star lands.
-fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
+pub(super) fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
     draw_circle(c.x, c.y, r + 10.5 * m, hex(0xa99fd6)); // the silver rim, light from the top
     draw_circle_lines(c.x, c.y, r + 8.0 * m, 3.0 * m, hex(0xf4f1ff));
     draw_circle_lines(c.x, c.y, r + 1.5 * m, 1.5 * m, hex(0x6f64a8));
@@ -370,9 +370,9 @@ fn lancet_pts(r: Rect) -> Vec<Vec2> {
 
 /// Bumbleina's magic mirror: a chapel-window glass lit from the middle with two reflection streaks, her, then a
 /// silver rim wearing the board's star line, the six runes set round its arch like a tiara and a star on its tip.
-fn mirror(jw: &Jewels, bee: &bumbleina::Rig, k: &Mock, t: f32) {
+pub(super) fn mirror(jw: &Jewels, bee: &bumbleina::Rig, k: &Mock, t: f32, at: Rect) {
     let m = k.m;
-    let pts = lancet_pts(k.r(16.0, 452.0, 116.0, 190.0));
+    let pts = lancet_pts(at);
     let c = pts.iter().fold(Vec2::ZERO, |a, &p| a + p) / pts.len() as f32;
     let v = |p: Vec2, col: Color| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, col);
     let mut vertices = vec![v(c, hex(0x463494))];
@@ -385,7 +385,7 @@ fn mirror(jw: &Jewels, bee: &bumbleina::Rig, k: &Mock, t: f32) {
         let (p0, p1) = (lo + vec2(w * (0.2 + off), h * 0.62), lo + vec2(w * (0.62 + off), h * 0.22));
         draw_line(p0.x, p0.y, p1.x, p1.y, wd * m, fade(WHITE, a));
     }
-    bee.draw(k.p(74.0, 630.0), 140.0 * m, t, false);
+    bee.draw(vec2(at.center().x, at.bottom() - 12.0 * m), at.h * 0.74, t, false);
     super::outline(&pts, 8.0 * m, FRAME);
     super::outline(&pts, 5.0 * m, hex(0xb9b0e0));
     super::outline(&pts, 2.0 * m, hex(0xf4f1ff));
@@ -400,7 +400,9 @@ fn mirror(jw: &Jewels, bee: &bumbleina::Rig, k: &Mock, t: f32) {
     jewel::sparkle(tip, 19.0 * m * (0.6 + 0.4 * (t * 2.4).sin()), 0.0, WHITE);
 }
 
-enum Charm {
+pub(super) enum Charm {
+    Leaf,
+    Wand,
     Pause(bool),
     End,
 }
@@ -408,13 +410,15 @@ enum Charm {
 /// A round silver charm hanging from the garland at `hook` on a short thread, swaying a little, with a caption under
 /// it. Returns its tap rect (charm plus caption).
 #[allow(clippy::too_many_arguments)]
-fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, t: f32, phase: f32) -> Rect {
+pub(super) fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, t: f32, phase: f32) -> Rect {
     let c = hook + vec2((t * 1.3 + phase).sin() * 2.0 * m, 14.0 * m + r);
     draw_line(hook.x, hook.y, c.x, c.y - r - 6.0 * m, 1.5 * m, fade(SV, 0.8));
     draw_circle_lines(c.x, c.y - r - 3.5 * m, 3.5 * m, 1.5 * m, SV); // the jump ring
     let face = match kind {
         Charm::Pause(_) => GEMS[4],
         Charm::End => GEMS[5],
+        Charm::Leaf => GEMS[3],
+        Charm::Wand => GEMS[4],
     };
     jw.glow(c, r * 1.6, fade(face, 0.35));
     draw_circle(c.x, c.y, r + 4.5 * m, FRAME);
@@ -432,6 +436,20 @@ fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, t: f
             }
         }
         Charm::Pause(true) => draw_triangle(c + vec2(-6.0, -10.0) * m, c + vec2(-6.0, 10.0) * m, c + vec2(11.0, 0.0) * m, WHITE),
+        Charm::Leaf => {
+            // a leaf for the garden
+            let (a, b) = (c + vec2(-9.0, 9.0) * m, c + vec2(9.0, -9.0) * m);
+            for sgn in [-1.0f32, 1.0] {
+                let mid = (a + b) / 2.0 + vec2(5.5, 5.5) * sgn * m;
+                draw_triangle(a, mid, b, WHITE);
+            }
+            draw_line(a.x, a.y, c.x + 3.0 * m, c.y - 3.0 * m, 1.5 * m, fade(GEMS[3], 0.9));
+        }
+        Charm::Wand => {
+            // the star wand: focus again
+            draw_line(c.x - 9.0 * m, c.y + 10.0 * m, c.x + 3.0 * m, c.y - 2.0 * m, 3.0 * m, WHITE);
+            jewel::sparkle(c + vec2(5.0, -4.0) * m, 9.0 * m, 0.0, WHITE);
+        }
         Charm::End => {
             jewel::sparkle(c, 13.0 * m, 0.0, WHITE);
             draw_circle(c.x, c.y, 2.5 * m, face);

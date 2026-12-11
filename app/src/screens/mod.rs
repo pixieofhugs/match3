@@ -473,6 +473,7 @@ fn link_hit(x0: f32, y: f32, size: f32, w: f32, m: f32) -> Rect {
 
 /// A teacup (`.cup`) whose saucer bottom is at `base`, `s` mockup px per cup unit (1 = the spec's 52px bowl).
 /// `tea` fills it with a glowing mana colour.
+#[allow(dead_code)] // FocusDone's prototype dropped the buds card; Main still uses its own cups
 fn teacup(jw: &Jewels, base: Vec2, s: f32, tea: Option<Color>) {
     let bowl = Rect::new(base.x - 26.0 * s, base.y - 38.0 * s, 52.0 * s, 30.0 * s);
     draw_circle_lines(bowl.right() + 1.0 * s, bowl.y + 10.5 * s, 6.0 * s, 2.0 * s, hex(0xd9d2f5));
