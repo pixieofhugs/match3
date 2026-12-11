@@ -1422,7 +1422,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
 
     // the way home: cloud isles climb the sky and arc over her mirror to the castle
-    screens::way_home(&k, jw, now, kingdom);
+    screens::road::way_home(&k, jw, now, kingdom);
     if tapped(k.r(ROAD_TAP[0], ROAD_TAP[1], ROAD_TAP[2], ROAD_TAP[3])) || tapped(k.r(60.0, 70.0, 320.0, 50.0)) {
         let lines = ["the way home".to_string(), "each level you win is a step closer".to_string(), format!("{} of {}", kingdom.0, kingdom.1)];
         screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
