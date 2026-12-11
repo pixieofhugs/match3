@@ -1210,7 +1210,7 @@ fn compact(c: Vec2, m: f32, jw: &Jewels, now: f32) {
 fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, what: screens::pot_sheet::Cup, label: &str) {
     screens::pot_sheet::cup(jw, art, k.p(x, 496.0), 0.85 * k.m, glow, what);
     let a = if matches!(what, screens::pot_sheet::Cup::Locked) { 0.45 } else { 1.0 };
-    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 512.0).y, 12.0 * k.m, fade(LBL, a));
+    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 522.0).y, 12.0 * k.m, fade(LBL, a));
 }
 
 /// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
@@ -1224,9 +1224,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
     // top bar: level locket, bank chip, seeds chip, settings
-    let bar = k.r(14.0, 16.0, 362.0, 58.0);
-    sv(bar, 18.0 * m, m);
-    twinkle(jw, k.p(14.0, 16.0), 20.0 * m, now, 0.0);
+    // the counters float on the sky, no box (design prototype)
     let lk = k.p(45.0, 45.0);
     draw_circle(lk.x, lk.y, 21.0 * m, hex(0xa99fd6));
     draw_circle(lk.x - 3.0 * m, lk.y - 3.0 * m, 17.0 * m, hex(0xe6e1f8));
@@ -1286,17 +1284,19 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
 
     // Bumbleina in her moon mirror
-    let mirror = k.r(80.0, 140.0, 230.0, 290.0);
-    sv(mirror, 104.0 * m, m);
-    jw.glow(k.p(195.0, 230.0), 150.0 * m, Color::new(0.79, 0.72, 1.0, 0.35));
-    bee.draw(k.p(195.0, 412.0), 262.0 * m, now, false);
-    moon(k.p(195.0, 134.0), 17.0 * m);
-    jewel::silver_line(k.p(174.0, 156.0), k.p(216.0, 156.0), 2.0 * m);
+    jw.glow(k.p(195.0, 260.0), 160.0 * m, Color::new(0.79, 0.72, 1.0, 0.3));
+    screens::focus_run::mirror(jw, bee, &k, now, k.r(108.0, 128.0, 174.0, 292.0));
     twinkle(jw, k.p(73.0, 281.0), 26.0 * m, now, 0.6);
     twinkle(jw, k.p(311.0, 187.0), 18.0 * m, now, 1.3);
 
     // Bumbleina's wish (#14), and the daily-question charm, with a pink ? while today's question waits
-    let note = screens::wish_note(&k, 158.0, 108.0, wish);
+    let lines = screens::journal::wrap(SCRIPT, wish, 14.0 * m, 104.0 * m);
+    let words: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let note = k.r(4.0, 150.0, 128.0, 44.0 + 19.0 * lines.len() as f32);
+    if !screens::bubble_up() {
+        // one line of hers at a time: a hint bubble takes the wish's place while it's up
+        screens::cloud(&k, note, &words, note.y + 14.0 * m, screens::her_face().unwrap_or(k.p(195.0, 200.0)), now);
+    }
     if tapped(note) {
         let step = garden.wish_step(want);
         let (lines, go) = wish_card(want, step);
@@ -1326,6 +1326,15 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
 
     // four teacup pots (the ones past the garden's are locked), then the energy pearls and feed
+    // a silver vanity shelf the cups stand on, with a scalloped lace edge
+    let (s0, s1) = (k.p(8.0, 500.0), k.p(382.0, 500.0));
+    jw.glow((s0 + s1) / 2.0, 190.0 * m, Color::new(0.79, 0.72, 1.0, 0.12));
+    jewel::silver_line(s0, s1, 3.0 * m);
+    for i in 0..12 {
+        let x = s0.x + (i as f32 + 0.5) * (s1.x - s0.x) / 12.0;
+        draw_arc(x, s0.y + 1.5 * m, 20, 15.0 * m, 0.0, 1.0 * m, 180.0, fade(SV, 0.3));
+        draw_circle(x, s0.y + 17.0 * m, 1.6 * m, fade(SV, 0.6)); // a bead at each scallop's foot
+    }
     use screens::pot_sheet::{bud_glow, Cup};
     for i in 0..4 {
         let x = 50.0 + i as f32 * 96.67;
@@ -1339,7 +1348,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                 if glow {
                     jw.glow(k.p(x, 450.0), (70.0 + 14.0 * (now * 4.0).sin()) * m, fade(GEMS[coven_meta::garden::GREEN as usize], 0.75));
                 }
-                cup(&k, jw, art, x, GEMS[coven_meta::garden::GREEN as usize], Cup::Empty, "empty");
+                cup(&k, jw, art, x, GEMS[coven_meta::garden::GREEN as usize], Cup::Empty, "");
                 if tapped(k.r(x - 36.0, 446.0, 72.0, 72.0)) {
                     ev = Some(Event::OpenPot);
                 }
@@ -1367,10 +1376,22 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     let py = k.p(0.0, 552.0).y;
     let heart = k.p(31.0, 0.0).x;
     icons::sigil_icon(jw, Icon::Energy, vec2(heart, py), 26.0 * m);
+    // the pearls drape on a silver string, like a necklace laid on the vanity
+    let (n0, n1) = (k.p(44.0, 548.0), k.p(300.0, 548.0));
+    let np = |u: f32| n0.lerp(n1, u) + vec2(0.0, 10.0 * m * 4.0 * u * (1.0 - u));
+    for j in 0..30 {
+        let (a, b) = (np(j as f32 / 30.0), np((j + 1) as f32 / 30.0));
+        draw_line(a.x, a.y, b.x, b.y, 1.2 * m, fade(SV, 0.6));
+    }
     for i in 0..10 {
-        let x = k.p(57.5 + i as f32 * 25.6, 0.0).x;
-        draw_circle(x, py, 7.5 * m, if (i as u32) < garden.energy { ROSE } else { hex(0x2c2160) });
-        draw_circle_lines(x, py, 7.5 * m, 1.0 * m, fade(WHITE, 0.7));
+        let p = np((i as f32 + 0.5) / 10.0);
+        let on = (i as u32) < garden.energy;
+        if on {
+            jw.glow(p, 13.0 * m, fade(ROSE, 0.5));
+        }
+        draw_circle(p.x, p.y, 7.5 * m, if on { ROSE } else { hex(0x2c2160) });
+        draw_circle(p.x - 2.5 * m, p.y - 2.5 * m, 2.2 * m, fade(WHITE, if on { 0.8 } else { 0.25 })); // a pearl's shine
+        draw_circle_lines(p.x, p.y, 7.5 * m, 1.0 * m, fade(WHITE, 0.6));
     }
     let feed = k.r(306.0, 537.0, 62.0, 30.0);
     sv(feed, 15.0 * m, m);

@@ -370,7 +370,7 @@ fn lancet_pts(r: Rect) -> Vec<Vec2> {
 
 /// Bumbleina's magic mirror: a chapel-window glass lit from the middle with two reflection streaks, her, then a
 /// silver rim wearing the board's star line, the six runes set round its arch like a tiara and a star on its tip.
-pub(super) fn mirror(jw: &Jewels, bee: &bumbleina::Rig, k: &Mock, t: f32, at: Rect) {
+pub(crate) fn mirror(jw: &Jewels, bee: &bumbleina::Rig, k: &Mock, t: f32, at: Rect) {
     let m = k.m;
     let pts = lancet_pts(at);
     let c = pts.iter().fold(Vec2::ZERO, |a, &p| a + p) / pts.len() as f32;

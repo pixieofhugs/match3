@@ -349,6 +349,11 @@ thread_local! {
     static SPEAKER: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
 }
 
+/// True while one of her bubbles (a hint or a why-not) is up, so other lines of hers can wait their turn.
+pub fn bubble_up() -> bool {
+    BUBBLE.with(|w| w.borrow().is_some())
+}
+
 /// Her rig calls this as it draws: where her face is this frame, so a bubble's dots point at her (#256).
 pub fn speaker(face: Vec2) {
     SPEAKER.with(|s| s.set(Some(face)));
