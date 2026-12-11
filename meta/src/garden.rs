@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 pub const GREEN: u8 = 3;
 pub const PURPLE: u8 = 5;
 /// What the player calls each mana colour (GEMS order) and the resource itself. Every line that
-/// names one is built from these (#383); the guard test in app/src/screens/names_guard.rs enforces it.
+/// names one is built from these (#383); app/tests/no_hardcoded_colour_names.rs enforces it.
 pub const GEM_NAMES: [&str; 6] = ["rose", "amber", "sun", "mint", "sky", "violet"];
 pub const MANA: &str = "mana";
 pub fn name(colour: u8) -> &'static str {

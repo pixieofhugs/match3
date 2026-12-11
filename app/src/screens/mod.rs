@@ -25,8 +25,6 @@ pub mod stop_nudge;
 const TITLE: Color = hex(0xf4f1ff);
 const CREAM: Color = hex(0xfff6c8);
 pub use coven_meta::garden::{name as colour_name, GEM_NAMES, MANA};
-#[cfg(test)]
-mod names_guard;
 
 /// A filled quad whose near edge `a`–`b` is `ca` and far edge `c`–`d` is `cd` (corners in order a, b, c, d).
 fn quad(a: Vec2, b: Vec2, c: Vec2, d: Vec2, ca: Color, cd: Color) {
