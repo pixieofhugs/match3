@@ -21,7 +21,9 @@ for ((i = 0; i < ${#names[@]}; i += 7)); do
     hyprctl -q eval "hl.exec_cmd('env HOME=$home SIGILS_BANK=50 SIGILS_GHOST=$out/$name.tsv SIGILS_SHOT=$out/$name.png SIGILS_SHOT_AT=1.2 $envs $bin', { workspace = 'special:shots silent', float = true, size = '432 960' })"
   done
   for name in "${names[@]:i:7}"; do
-    until [ -s "$out/$name.tsv" ]; do sleep 5; done
+    deadline=$((SECONDS + 600)) # a crashed window or a ghost that never idles would wait forever
+    until [ -s "$out/$name.tsv" ] || [ $SECONDS -ge $deadline ]; do sleep 5; done
+    [ -s "$out/$name.tsv" ] || { echo "ghost: $name timed out after 10 min, skipping" >&2; continue; }
     python3 "$here/tapmap.py" "$out" "$name"
   done
 done
