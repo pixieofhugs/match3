@@ -3088,6 +3088,10 @@ async fn main() {
                         Some(k) => {
                             if screens::intro::item(k, &jw) {
                                 tutorial::seen(&mut save, &tutorial::item(k));
+                                // a new charm comes already picked, so its first Cast shows what it does (#428)
+                                if let Some(n) = CHARMS.iter().position(|&c| c == k) {
+                                    pl.charms[n] = !pl.touched;
+                                }
                                 store.write(&save);
                             }
                             None
@@ -3187,12 +3191,23 @@ async fn main() {
                 }
             }
             if to == Screen::Play && mode == Screen::LevelStart {
-                // the picked charms drop onto random plain gems (comet, bomb, star)
+                // the picked charms drop onto random plain gems (comet, bomb, star); a charm's first board
+                // (tutorial on) puts it where one swap fires it best, and the guide points at that swap (#428)
                 let picked = take_charms(&mut pl.charms, pl.touched);
+                let mut teach = None;
                 for (n, p) in [Power::Row, Power::Bomb, Power::Star].into_iter().enumerate() {
                     if picked[n] && save.satchel.uses[CHARMS[n]] > 0 {
+                        let lesson = teach.is_none() && tutorial::due(&save, &tutorial::charm(CHARMS[n]));
+                        let placed = match lesson.then(|| pl.game.teach_charm(p)).flatten() {
+                            Some((i, swap)) => {
+                                tutorial::seen(&mut save, &tutorial::charm(CHARMS[n]));
+                                teach = Some(swap);
+                                Some(i)
+                            }
+                            None => pl.game.charm(p),
+                        };
                         // spend only when a gem took the charm
-                        if let Some(i) = pl.game.charm(p) {
+                        if let Some(i) = placed {
                             save.satchel.spend(CHARMS[n]);
                             pl.fx.push((effects::Fx::Charm { k: n }, i, get_time() as f32));
                         }
@@ -3201,7 +3216,7 @@ async fn main() {
                 pl.shown = pl.game.cells.clone();
                 // ElementIntro, the first time this level starts while the tutorial has it due
                 pl.intro = tutorial::intro(idx as u32 + 1).filter(|it| tutorial::due(&save, it.id));
-                pl.guide = pl.intro.and_then(|_| pl.game.bot_move());
+                pl.guide = pl.intro.and_then(|_| pl.game.bot_move()).or(teach);
                 store.write(&save);
             }
             nudge = screens::stop_nudge::shows(to, card, save.today.nudge_due()); // the one call site
