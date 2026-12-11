@@ -87,7 +87,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         text_a(SCRIPT, l, page.x + 46.0 * m, page.y + (62.0 + 30.0 * i as f32) * m, 20.0 * m, reunion::DIARY_INK, 0.0);
     }
     // the writing area is the whole ruled part: no box, and all of it is the tap target
-    let field = Rect::new(page.x + 40.0 * m, page.y + (86.0 + dy) * m, page.w - 56.0 * m, 92.0 * m);
+    let field = Rect::new(page.x + 40.0 * m, page.y + (86.0 + dy) * m, page.w - 56.0 * m, 126.0 * m); // down past the third row's baseline (197)
     let text_lines = |s: &str| wrap(BODY, s, 16.0 * m, field.w - 10.0 * m);
     let row_y = |i: usize| page.y + (137.0 + dy + 30.0 * i as f32) * m;
 
@@ -142,7 +142,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         let answer = k.r(36.0, 420.0 + dy, 318.0, 62.0);
         // the ribbon only appears once there's ink on the page: never dim() a ribbon, its pill plate reads as a glitch
         if ready {
-            crate::ribbon_btn(jw, answer, "Write back", m, now);
+            crate::ribbon_btn(jw, answer, "Write back", 20.0, m, now);
         }
         if tapped(field) {
             type_in(true);
