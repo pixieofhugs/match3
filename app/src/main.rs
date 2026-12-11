@@ -115,6 +115,17 @@ struct Play {
     intro: Option<&'static tutorial::Intro>,
     /// ElementIntro's pointed swap: the board takes only it, until it's made or an item is used.
     guide: Option<(usize, usize)>,
+    /// Seconds with no swap, tap or item in play, and the swap the idle hint pulses once that passes `HINT_AFTER`.
+    idle: f32,
+    hint: Option<(usize, usize)>,
+}
+
+/// Seconds without a swap before the board pulses a move.
+const HINT_AFTER: f32 = 5.0;
+
+/// The idle clock one frame on: it runs while nothing is happening and resets the moment `busy`.
+fn idle_tick(idle: f32, dt: f32, busy: bool) -> f32 {
+    if busy { 0.0 } else { idle + dt }
 }
 impl Play {
     fn new(level: &Level, level_no: usize, seed: u64) -> Play {
@@ -161,6 +172,8 @@ impl Play {
             start,
             intro: None,
             guide: None,
+            idle: 0.0,
+            hint: None,
         }
     }
 }
@@ -493,6 +506,13 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
         }
         draw_piece(jw, *c, p, r, now, pl.ids[i], pose);
     }
+    if let Some((a, c)) = pl.hint {
+        let k = 0.5 + 0.5 * (now * 4.0).sin();
+        for i in [a, c] {
+            jw.glow(b.center(i), b.cs * (0.9 + 0.4 * k), Color::new(1.0, 0.9, 0.5, 0.55 + 0.4 * k));
+            draw_circle_lines(b.center(i).x, b.center(i).y, b.cs * (0.42 + 0.06 * k), b.cs * 0.05, Color::new(1.0, 0.95, 0.6, 0.6 + 0.4 * k));
+        }
+    }
     // power pieces going off
     if let Some(Phase::Pop(cleared, fired, _)) = pl.queue.front() {
         let fade = 1.0 - u;
@@ -579,6 +599,14 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     pl.land.iter_mut().for_each(|l| *l += dt);
     pl.pulse.iter_mut().for_each(|p| *p = (*p - dt * 3.0).max(0.0));
     pl.held = if pl.press.is_some() { pl.held + dt } else { 0.0 };
+    // the idle hint (follows the tutorial switch): any touch, swap, item or settling board resets it
+    let busy = !teach || !pl.queue.is_empty() || pl.press.is_some() || pl.armed.is_some() || pl.guide.is_some() || pl.game.over() || pl.frozen || is_mouse_button_down(MouseButton::Left);
+    pl.idle = idle_tick(pl.idle, dt, busy);
+    if pl.idle < HINT_AFTER {
+        pl.hint = None;
+    } else if pl.hint.is_none() {
+        pl.hint = pl.game.legal_moves().first().copied();
+    }
     let targets = gauge_targets(pl, u);
     for g in jewel::step_dust(&mut pl.dust, &targets, dt, u) {
         pl.filled[g] += 1.0 / 7.0; // 7 motes per jewel
@@ -2903,7 +2931,7 @@ async fn main() {
                 evs.extend(screens::focus_done::draw(&mut save, clock.now, &me, &jw, &bee));
             }
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
-            Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
+            Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
@@ -3424,6 +3452,18 @@ mod tests {
             let cup = macroquad::prelude::Rect::new(cup_x(i) - 36.0, CUP_TOP, 72.0, 518.0 - CUP_TOP);
             assert!(road.bottom() <= cup.y || road.right() <= cup.x, "road tap overlaps cup {i}"); // touching edges are fine
         }
+    }
+
+    #[test]
+    fn idle_clock_runs_while_quiet_and_resets_on_any_activity() {
+        use super::{idle_tick, HINT_AFTER};
+        let mut t = 0.0;
+        for _ in 0..61 {
+            t = idle_tick(t, 0.1, false);
+        }
+        assert!(t >= HINT_AFTER);
+        assert_eq!(idle_tick(t, 0.1, true), 0.0);
+        assert!(idle_tick(0.0, 0.1, false) < HINT_AFTER);
     }
 
     #[test]

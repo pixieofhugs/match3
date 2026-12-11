@@ -1,5 +1,5 @@
 //! The tutorial (#297): every teaching moment is a named step, shown once while the switch is on.
-//! Step ids: `element:<name>` (ElementIntro, one per "intro:" level), `item:<name>` (ItemUnlock),
+//! Step ids: `element:<name>` (ElementIntro, one per "intro:" level; level 1's is `basics:match`), `item:<name>` (ItemUnlock),
 //! `satchel:arm` (the arm line; never marked seen, so it shows on every arm) and #230's `bud`, `bloom`, `green`.
 use crate::Save;
 
@@ -42,7 +42,8 @@ pub struct Intro {
 const BLOCKERS: &str = "clear them all to push back the invaders";
 
 /// One per "intro:" level in `levels/` (design/levels.md § Schedule).
-pub const INTROS: [Intro; 15] = [
+pub const INTROS: [Intro; 16] = [
+    Intro { level: 1, id: "basics:match", name: "Matching", rule: "Swap two gems side by side to line up 3 of the same.", goal: "collect the gems the goal asks for", line: "Slide one over and line up three. Sparkle time!" },
     Intro { level: 3, id: "element:clearer", name: "Row clearer", rule: "Match 4 in a line to make one. It clears its whole row or column.", goal: "", line: "Four in a row? Whoosh!" },
     Intro { level: 5, id: "element:bomb", name: "Bomb", rule: "Match in an L or a T to make one. It clears everything around it.", goal: "", line: "Ooh, this one goes boom!" },
     Intro { level: 7, id: "element:star", name: "Star", rule: "Match 5 in a line to make one. Swap it with a gem to clear that colour.", goal: "", line: "Five! Make a wish on it." },
@@ -89,6 +90,14 @@ mod tests {
         v.as_object_mut().unwrap().remove("hints");
         v.as_object_mut().unwrap().remove("tutorial");
         assert!(due(&Save::from_json(&v.to_string()).unwrap(), "bud"));
+    }
+
+    #[test]
+    fn level_one_teaches_the_swap_once() {
+        let mut s = Save::new();
+        assert!(intro(1).is_some_and(|i| i.id == "basics:match" && due(&s, i.id)));
+        seen(&mut s, "basics:match");
+        assert!(!due(&s, "basics:match"));
     }
 
     #[test]
