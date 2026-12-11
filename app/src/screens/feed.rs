@@ -71,6 +71,9 @@ pub fn energy_popover(garden: &coven_meta::garden::Garden, me: &Bumbleina, at: V
 /// `pick` is (the food chosen, what the last give got back, tapped this visit), kept by the caller.
 #[allow(clippy::too_many_arguments)]
 pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, me: &Bumbleina, lines: &Lines, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
+    if let Ok(place) = std::env::var("SIGILS_PLACE") {
+        return super::places_takes::draw(&place, jw, art); // DESIGN PROTOTYPE
+    }
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
