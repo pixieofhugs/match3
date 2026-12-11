@@ -191,10 +191,10 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     }
     if lit >= 2 {
         // a comet of light runs the woven path, start to newest star, every 12s
-        let s = (t / 12.0).fract() * (lit - 1) as f32;
+        let (s, env) = comet(t, comet_lit(t, lit));
         let p = star(s as usize).lerp(star(s as usize + 1), s.fract());
-        jw.glow(p, 14.0 * m, Color::new(0.75, 0.88, 1.0, 0.8));
-        jewel::sparkle(p, 5.0 * m, 45.0, WHITE);
+        jw.glow(p, 14.0 * m, Color::new(0.75, 0.88, 1.0, 0.8 * env));
+        jewel::sparkle(p, 5.0 * m, 45.0, fade(WHITE, env));
     }
     for i in 0..n {
         let p = star(i);
@@ -267,6 +267,24 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
 
 thread_local!(static LIT: std::cell::Cell<(usize, f64)> = const { std::cell::Cell::new((usize::MAX, 0.0)) });
 
+thread_local!(static COMET: std::cell::Cell<(i64, usize)> = const { std::cell::Cell::new((-1, 0)) });
+
+/// The star count the comet runs for: frozen at each wrap, so a new star never makes it jump mid-run.
+fn comet_lit(t: f32, lit: usize) -> usize {
+    let run = (t / 12.0) as i64;
+    let (r, l) = COMET.get();
+    if r != run || l < 2 {
+        COMET.set((run, lit));
+    }
+    COMET.get().1
+}
+
+/// Comet position along the path (in stars) and its brightness at time `t`; it fades at both ends of the run.
+fn comet(t: f32, lit: usize) -> (f32, f32) {
+    let u = (t / 12.0).fract();
+    (u * (lit - 1) as f32, jewel::loop_env(u))
+}
+
 /// Seconds since `lit` last went up. The first open of the app doesn't count as a new star (nor does a smaller `lit`), so it doesn't replay the moment; re-entering this screen later does not reset it.
 fn minute_age(lit: usize, now: f64) -> f32 {
     let (was, _) = LIT.get();
@@ -304,5 +322,15 @@ mod minute_age_tests {
         assert_eq!(minute_age(6, 200.0), 0.0); // a star lit just now
         assert_eq!(minute_age(6, 201.5), 1.5);
         assert!(minute_age(4, 300.0) >= 10.0); // a new session's fewer stars aren't a moment either
+    }
+}
+
+#[cfg(test)]
+mod comet_tests {
+    use super::*;
+    #[test]
+    fn comet_fades_across_the_wrap() {
+        let at = |u: f64| comet(36.0 + 12.0 * u as f32, 5).1;
+        assert!((at(0.99) - at(0.0)).abs() < 0.05 && (at(0.01) - at(0.0)).abs() < 0.05);
     }
 }

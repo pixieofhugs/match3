@@ -208,6 +208,108 @@ pub fn mirror(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
     jewel::sparkle(tip, 19.0 * m * (0.8 + 0.2 * (t * 2.4).sin()), 0.0, WHITE); // twinkles 0.6↔1
 }
 
+const ROAD_GOLD: Color = hex(0xffe39a);
+const ROAD_CREAM: Color = hex(0xfff6dc);
+const ROAD_NIGHT: Color = hex(0x241a55);
+
+/// A little cloud: three circles about `c`, `r` the isle's radius.
+fn puff(c: Vec2, r: f32, col: Color) {
+    for (dx, dy, k) in [(-0.55, 0.2, 0.6), (0.55, 0.2, 0.6), (0.0, -0.1, 0.8)] {
+        draw_circle(c.x + dx * r, c.y + dy * r, k * r, col);
+    }
+}
+
+/// The way home: a road of ten cloud isles from `x0` to `x1` at height `y` (screen px), one lit per tenth of the
+/// levels won, ending 36 mock px on at a castle that is warm and waiting even before the road is whole. The count
+/// ("{wins}/{total}") sits under the castle, 29 mock px below `y`.
+pub fn cloud_road(jw: &Jewels, x0: f32, x1: f32, y: f32, m: f32, (wins, total): (u32, usize), now: f32) {
+    let lit = (wins as usize * 10 / total.max(1)).min(10);
+    let at = |i: usize| vec2(x0 + (x1 - x0) * i as f32 / 9.0, y + 3.0 * m * (i as f32 * 1.3).sin());
+    for i in 0..9 {
+        dotted(&[at(i), at(i + 1)], 4.0 * m, 0.9 * m, if i + 1 < lit { fade(ROAD_GOLD, 0.9) } else { fade(SV, 0.35) });
+    }
+    for i in 0..10 {
+        let (c, on) = (at(i), i < lit);
+        if on {
+            jw.glow(c, 18.0 * m, fade(ROAD_GOLD, 0.45));
+        }
+        puff(c, 8.0 * m, if on { WHITE } else { fade(SV, 0.55) }); // the rim
+        puff(c, 6.8 * m, if on { ROAD_CREAM } else { ROAD_NIGHT });
+        if on && i + 1 == lit {
+            jewel::sparkle(c + vec2(0.0, -10.0 * m), 7.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, ROAD_GOLD); // where she is
+        }
+    }
+    // the castle: cream with a gold glow always, stronger once the road is whole
+    let c = vec2(x1 + 36.0 * m, y + 2.0 * m);
+    jw.glow(c, 30.0 * m, fade(ROAD_GOLD, if lit == 10 { 0.7 } else { 0.4 }));
+    puff(c + vec2(0.0, 8.0 * m), 11.0 * m, fade(SV, 0.5));
+    for (dx, w, h) in [(-8.0, 6.0, 16.0), (8.0, 6.0, 16.0), (0.0, 9.0, 22.0)] {
+        let (x, top) = (c.x + dx * m, c.y + 6.0 * m - h * m);
+        draw_rectangle(x - w * m / 2.0, top, w * m, h * m, ROAD_CREAM);
+        draw_triangle(vec2(x - w * m * 0.7, top), vec2(x + w * m * 0.7, top), vec2(x, top - 8.0 * m), ROAD_CREAM);
+    }
+    draw_line(c.x, c.y - 24.0 * m, c.x, c.y - 30.0 * m, 1.0 * m, ROAD_CREAM);
+    draw_triangle(vec2(c.x, c.y - 30.0 * m), vec2(c.x + 6.0 * m, c.y - 28.0 * m), vec2(c.x, c.y - 26.0 * m), ROSE);
+    text_in(BODY, &format!("{wins}/{total}"), c.x, c.y + 29.0 * m, 10.0 * m, LBL);
+}
+
+/// A round silver locket centred on `c` (radius `r`): a night disc in a silver ring and a fainter inner ring, for an
+/// icon to sit in. `studs` gives the big trinket style (a gem-light `glow` behind, four studs at the compass points,
+/// a heavier ring); without it, the small clasp style. `a` dims all of it.
+pub fn locket(jw: &Jewels, c: Vec2, r: f32, m: f32, a: f32, glow: Option<Color>, studs: bool) {
+    if let Some(g) = glow {
+        jw.glow(c, r * 1.7, fade(g, 0.35 * a));
+    }
+    draw_circle(c.x, c.y, r, FRAME);
+    draw_circle_lines(c.x, c.y, r, if studs { 2.2 } else { 2.0 } * m, fade(SV, a));
+    draw_circle_lines(c.x, c.y, r - if studs { 4.5 } else { 3.5 } * m, if studs { 0.9 } else { 0.8 } * m, fade(SV, 0.5 * a));
+    if studs {
+        for j in 0..4 {
+            let p = c + Vec2::from_angle(j as f32 * TAU / 4.0) * r;
+            draw_circle(p.x, p.y, 2.4 * m, fade(SV, a));
+        }
+    }
+}
+
+/// A Settings section heading at mock y: the section's `gem` with a glow, its title in Cinzel, and a dotted line out to the edge.
+pub fn section_head(jw: &Jewels, k: &Mock, y: f32, gem: usize, title: &str, now: f32) {
+    let m = k.m;
+    jw.glow(k.p(28.0, y + 8.0), 16.0 * m, fade(GEMS[gem], 0.6));
+    jw.draw(gem as u8, k.p(28.0, y + 8.0), 6.0 * m, now, 4500 + gem as u32, Pose::default());
+    text_a(DECO, title, k.p(42.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SV, 0.0);
+    let x = k.p(48.0, 0.0).x + text_w(DECO, title, 13.0 * m);
+    dotted(&[vec2(x, k.p(0.0, y + 9.0).y), k.p(370.0, y + 9.0)], 5.0 * m, 0.7 * m, fade(SV, 0.35));
+}
+
+/// A round sound charm of radius 25 mock px at `c`, lit in `gem`'s colour when `on` and dark and glowless when off.
+/// Returns true when tapped (anywhere within 34 mock px).
+#[allow(clippy::too_many_arguments)]
+pub fn sound_charm(jw: &Jewels, c: Vec2, g: Glyph, gem: usize, label: &str, on: bool, m: f32, t: f32, phase: f32) -> bool {
+    if on {
+        jw.glow(c, (52.0 + 4.0 * (t * 2.0 + phase).sin()) * m, fade(LIGHT_OF[gem], 0.7));
+    }
+    draw_circle(c.x, c.y, 25.0 * m, if on { mix(FRAME, GEMS[gem], 0.45) } else { hex(0x1a1240) });
+    draw_circle_lines(c.x, c.y, 25.0 * m, 2.0 * m, fade(SV, if on { 1.0 } else { 0.45 }));
+    draw_circle_lines(c.x, c.y, 20.5 * m, 0.8 * m, fade(SV, if on { 0.6 } else { 0.25 }));
+    glyph(g, c, 24.0 * m, if on { WHITE } else { fade(SV, 0.4) });
+    if on {
+        jewel::sparkle(c + vec2(18.0, -18.0) * m, 8.0 * m * (0.8 + 0.2 * (t * 3.0 + phase).sin()), 0.0, WHITE);
+    }
+    text_in(BODY, label, c.x, c.y + 44.0 * m, 13.0 * m, if on { SV } else { fade(LBL, 0.6) });
+    tapped(round_hit(c, 34.0 * m))
+}
+
+/// The start of a Settings row (46 mock px tall, top at mock `ry`): its section's `gem` in a glow, then the label.
+/// `soon` rows show the gem asleep (30%, no glow) and the label at 55%.
+pub fn gem_row(jw: &Jewels, k: &Mock, ry: f32, gem: usize, label: &str, soon: bool, now: f32) {
+    let (m, dot) = (k.m, k.p(36.0, ry + 23.0));
+    if !soon {
+        jw.glow(dot, 14.0 * m, fade(GEMS[gem], 0.45));
+    }
+    jw.draw(gem as u8, dot, 5.0 * m, now, 4600 + ry as u32, Pose { alpha: if soon { 0.3 } else { 1.0 }, ..Default::default() });
+    text_a(BOLD, label, k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y, 16.0 * m, fade(SV, if soon { 0.55 } else { 1.0 }), 0.0);
+}
+
 const WAX: Color = hex(0xd9437f);
 const WAX_DARK: Color = hex(0xa8285e);
 const MOON_DISC: Color = hex(0x241a55);

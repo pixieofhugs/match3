@@ -103,6 +103,11 @@ pub fn clock(t: f32, seed: u32, k: u32, base: f32, spread: f32) -> f32 {
     ((t / period) + hash(seed, k + 100)).fract()
 }
 
+/// 0 at both ends of a looping 0..1 timer, 1 in the middle: multiply a looping size or alpha by it so the wrap can't pop.
+pub fn loop_env(u: f32) -> f32 {
+    (u * std::f32::consts::PI).sin().max(0.0)
+}
+
 /// How a jewel is posed this frame (multipliers on top of its idle motion).
 #[derive(Clone, Copy)]
 pub struct Pose {
@@ -658,6 +663,11 @@ pub fn draw_dust(dust: &[Dust], u: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn loop_env_is_zero_at_the_ends() {
+        assert!(loop_env(0.0).abs() < 1e-6 && loop_env(1.0).abs() < 1e-6);
+        assert!((loop_env(0.5) - 1.0).abs() < 1e-6);
+    }
 
     #[test]
     fn a_glow_is_one_soft_mesh_that_fades_to_nothing() {

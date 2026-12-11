@@ -10,6 +10,7 @@ mod screen;
 mod screens;
 mod sfx;
 mod store;
+mod tour;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
 use coven_meta::tutorial;
@@ -165,6 +166,11 @@ impl Play {
 }
 
 /// The charms to drop as Play starts: the picks, cleared so they go off once, and only on a board no swap or item has touched.
+/// Radius (before ui scale) of a star drifting in a goal vial at phase `ph`: grows from nothing and fades out again, so the wrap is invisible.
+fn vial_star(ph: f32) -> f32 {
+    3.5 * jewel::loop_env(ph)
+}
+
 fn take_charms(picked: &mut [bool; 3], touched: bool) -> [bool; 3] {
     let p = std::mem::take(picked);
     if touched { [false; 3] } else { p }
@@ -319,7 +325,7 @@ fn text_s(s: &str, x: f32, y: f32, size: f32, col: Color) {
     text_c(s, x, y, size, col);
 }
 /// The mockup sizes LevelStart, Pause, Win and OutOfMoves draw text at, by face.
-const POPUP_SIZES: [(usize, &[f32]); 3] = [(BODY, &[13.0, 15.0, 17.0]), (DECO, &[11.0, 13.0, 18.0, 21.0, 22.0]), (SCRIPT, &[16.0, 18.0])];
+const POPUP_SIZES: [(usize, &[f32]); 3] = [(BODY, &[13.0, 15.0, 17.0]), (DECO, &[11.0, 13.0, 17.0, 18.0, 21.0, 22.0]), (SCRIPT, &[16.0, 18.0])];
 /// Caches the pop-ups' glyphs before they open, so a pop-up's first frame uploads no atlas (#314).
 /// Sizes scale with the window, so call it every frame: it does the work again only when that scale changes.
 fn warm_fonts() {
@@ -920,7 +926,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
                 let ph = (now * (0.07 + s as f32 * 0.013) + s as f32 * 0.37).fract();
                 let x = r.x + h * 0.5 + ph * (fw - h);
                 let y = r.center().y + (s as f32 * 1.7 + now * 1.3).sin() * h * 0.2;
-                jewel::sparkle(vec2(x, y), 3.5 * u * (1.0 - (ph - 0.5).abs()), now * 60.0 + s as f32 * 30.0, Color::new(1.0, 1.0, 1.0, 0.8));
+                jewel::sparkle(vec2(x, y), vial_star(ph) * u, now * 60.0 + s as f32 * 30.0, Color::new(1.0, 1.0, 1.0, 0.8));
             }
         }
         if pl.pulse[k] > 0.0 {
@@ -1300,19 +1306,6 @@ fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
     });
     colours.chain(blockers).collect()
 }
-/// The kingdom chain: a silver line strung with ten beads, one lit (in gem order) per tenth of the levels won.
-fn chain(x0: f32, x1: f32, y: f32, m: f32, (wins, total): (u32, usize)) {
-    draw_line(x0, y, x1, y, 1.5 * m, fade(SV, 0.6));
-    let lit = (wins as usize * 10 / total.max(1)).min(10);
-    for i in 0..10 {
-        let x = x0 + 6.0 * m + (x1 - x0 - 12.0 * m) * i as f32 / 9.0;
-        if i < lit {
-            draw_circle(x, y, 9.0 * m, fade(GEMS[i % 6], 0.35));
-        }
-        draw_circle(x, y, 6.0 * m, if i < lit { GEMS[i % 6] } else { hex(0x1e1448) });
-        draw_circle_lines(x, y, 6.0 * m, 1.0 * m, SV);
-    }
-}
 /// The Play compact: a silver mirror with the six gems on its lid (the spec's hero object).
 fn compact(c: Vec2, m: f32, jw: &Jewels, now: f32) {
     let r = 78.0 * m;
@@ -1342,7 +1335,7 @@ fn compact(c: Vec2, m: f32, jw: &Jewels, now: f32) {
 fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, what: screens::pot_sheet::Cup, label: &str) {
     screens::pot_sheet::cup(jw, art, k.p(x, 496.0), 0.85 * k.m, glow, what);
     let a = if matches!(what, screens::pot_sheet::Cup::Locked) { 0.45 } else { 1.0 };
-    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 512.0).y, 12.0 * k.m, fade(LBL, a));
+    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, 526.0).y, 12.0 * k.m, fade(LBL, a));
 }
 
 /// "Main" from the UI spec: the hub and start screen. Real state: the player level, the move bank, seeds, kingdom
@@ -1351,14 +1344,11 @@ fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, wh
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is unbroken,
 /// so a badge on the wand opens it (#259). `glow`: the empty cups pulse, after FocusDone's "no buds" sent her here (#257).
 #[allow(clippy::too_many_arguments)]
-fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, seal: bool, glow: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, glow: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
     // top bar: level locket, bank chip, seeds chip, settings
-    let bar = k.r(14.0, 16.0, 362.0, 58.0);
-    sv(bar, 18.0 * m, m);
-    twinkle(jw, k.p(14.0, 16.0), 20.0 * m, now, 0.0);
     let lk = k.p(45.0, 45.0);
     draw_circle(lk.x, lk.y, 21.0 * m, hex(0xa99fd6));
     draw_circle(lk.x - 3.0 * m, lk.y - 3.0 * m, 17.0 * m, hex(0xe6e1f8));
@@ -1407,31 +1397,30 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         text_a(BODY, b, x + text_w(BODY, a, size) + gap, y, size, LBL, 0.0);
     }
 
-    // kingdom progress
-    let ky = k.p(0.0, 96.0).y;
-    text_a(BODY, "kingdom", k.p(18.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 0.0);
-    chain(k.p(78.0, 0.0).x, k.p(326.0, 0.0).x, ky, m, kingdom);
-    text_a(BODY, &format!("{}/{}", kingdom.0, kingdom.1), k.p(376.0, 0.0).x, ky + 4.5 * m, 13.0 * m, LBL, 1.0);
+    // the way home: a road of cloud isles to the castle
+    screens::cloud_road(jw, k.p(26.0, 0.0).x, k.p(286.0, 0.0).x, k.p(0.0, 96.0).y, m, kingdom, now);
     if tapped(k.r(10.0, 76.0, 370.0, 48.0)) {
-        let lines = ["the cloud kingdom".to_string(), "each level you win reclaims a piece of it".to_string(), format!("{} of {} reclaimed", kingdom.0, kingdom.1), "more to discover".to_string()];
+        let lines = ["the way home".to_string(), "each level you win is a step closer".to_string(), format!("{} of {}", kingdom.0, kingdom.1)];
         screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
     }
 
-    // Bumbleina in her moon mirror
-    let mirror = k.r(80.0, 140.0, 230.0, 290.0);
-    sv(mirror, 104.0 * m, m);
-    jw.glow(k.p(195.0, 230.0), 150.0 * m, Color::new(0.79, 0.72, 1.0, 0.35));
-    bee.draw(k.p(195.0, 412.0), 262.0 * m, now, false);
-    moon(k.p(195.0, 134.0), 17.0 * m);
-    jewel::silver_line(k.p(174.0, 156.0), k.p(216.0, 156.0), 2.0 * m);
+    // Bumbleina in her chapel mirror
+    jw.glow(k.p(195.0, 260.0), 160.0 * m, Color::new(0.79, 0.72, 1.0, 0.3));
+    screens::mirror(jw, bee, k.r(108.0, 128.0, 174.0, 292.0), m, now);
     twinkle(jw, k.p(73.0, 281.0), 26.0 * m, now, 0.6);
     twinkle(jw, k.p(311.0, 187.0), 18.0 * m, now, 1.3);
 
     // Bumbleina's wish (#14), and the daily-question charm, with a pink ? while today's question waits
-    let note = screens::wish_note(&k, 158.0, 108.0, wish);
+    let lines = screens::journal::wrap(SCRIPT, wish, 14.0 * m, 104.0 * m);
+    let words: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let note = k.r(4.0, 150.0, 128.0, 44.0 + 19.0 * lines.len() as f32);
+    if !screens::bubble_up() {
+        // one voice at a time: a hint or why-not bubble takes the wish's place while it's up
+        screens::cloud(&k, note, &words, note.y + 14.0 * m, screens::her_face().unwrap_or(k.p(195.0, 200.0)), now);
+    }
     if tapped(note) {
         let step = garden.wish_step(want);
-        let (lines, go) = wish_card(want, step);
+        let (lines, go) = wish_card(want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, step.line());
     }
     let charm = k.p(342.0, 210.0);
@@ -1458,6 +1447,13 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
 
     // four teacup pots (the ones past the garden's are locked), then the energy pearls and feed
+    let (s0, s1) = (k.p(8.0, 500.0), k.p(382.0, 500.0));
+    jw.glow((s0 + s1) / 2.0, 190.0 * m, Color::new(0.79, 0.72, 1.0, 0.12));
+    jewel::silver_line(s0, s1, 3.0 * m);
+    for i in 0..30 {
+        let x = s0.x + (i as f32 + 0.5) * (s1.x - s0.x) / 30.0;
+        draw_arc(x, s0.y + 1.5 * m, 16, 6.2 * m, 0.0, 1.0 * m, 180.0, fade(SV, 0.4)); // lace edge, clear of the labels
+    }
     use screens::pot_sheet::{bud_glow, Cup};
     for i in 0..4 {
         let x = 50.0 + i as f32 * 96.67;
@@ -1471,7 +1467,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
                 if glow {
                     jw.glow(k.p(x, 450.0), (70.0 + 14.0 * (now * 4.0).sin()) * m, fade(GEMS[coven_meta::garden::GREEN as usize], 0.75));
                 }
-                cup(&k, jw, art, x, GEMS[coven_meta::garden::GREEN as usize], Cup::Empty, "empty");
+                cup(&k, jw, art, x, GEMS[coven_meta::garden::GREEN as usize], Cup::Empty, "");
                 if tapped(k.r(x - 36.0, 446.0, 72.0, 72.0)) {
                     ev = Some(Event::OpenPot);
                 }
@@ -1499,32 +1495,55 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     let py = k.p(0.0, 552.0).y;
     let heart = k.p(31.0, 0.0).x;
     icons::sigil_icon(jw, Icon::Energy, vec2(heart, py), 26.0 * m);
-    for i in 0..10 {
-        let x = k.p(57.5 + i as f32 * 25.6, 0.0).x;
-        draw_circle(x, py, 7.5 * m, if (i as u32) < garden.energy { ROSE } else { hex(0x2c2160) });
-        draw_circle_lines(x, py, 7.5 * m, 1.0 * m, fade(WHITE, 0.7));
+    // the pearls drape on a silver string, like a necklace laid on the vanity
+    let (n0, n1) = (k.p(46.0, 548.0), k.p(304.0, 548.0));
+    let np = |u: f32| n0.lerp(n1, u) + vec2(0.0, 10.0 * m * 4.0 * u * (1.0 - u));
+    for j in 0..30 {
+        let (a, b) = (np(j as f32 / 30.0), np((j + 1) as f32 / 30.0));
+        draw_line(a.x, a.y, b.x, b.y, 1.2 * m, fade(SV, 0.6));
     }
-    let feed = k.r(306.0, 537.0, 62.0, 30.0);
-    sv(feed, 15.0 * m, m);
-    icons::sigil_icon(jw, Icon::Feed, vec2(feed.x + 14.0 * m, feed.center().y), 26.0 * m);
-    text_in(BODY, "feed", feed.center().x + 12.0 * m, feed.center().y + 5.0 * m, 15.0 * m, SV);
+    for i in 0..10 {
+        let p = np((i as f32 + 0.5) / 10.0);
+        let on = (i as u32) < garden.energy;
+        if on {
+            jw.glow(p, 13.0 * m, fade(ROSE, 0.5));
+        }
+        draw_circle(p.x, p.y, 7.5 * m, if on { ROSE } else { hex(0x2c2160) });
+        draw_circle(p.x - 2.5 * m, p.y - 2.5 * m, 2.2 * m, fade(WHITE, if on { 0.8 } else { 0.25 })); // a pearl's shine
+        draw_circle_lines(p.x, p.y, 7.5 * m, 1.0 * m, fade(WHITE, 0.6));
+    }
+    // feed is a round locket at the necklace's clasp
+    let fc = k.p(334.0, 552.0);
+    screens::locket(jw, fc, 19.0 * m, m, 1.0, None, false);
+    icons::sigil_icon(jw, Icon::Feed, fc, 28.0 * m);
+    text_in(BODY, "feed", fc.x, fc.y + 32.0 * m, 11.0 * m, SV);
+    let feed = Rect::new(fc.x - 22.0 * m, fc.y - 22.0 * m, 44.0 * m, 44.0 * m);
     if garden.pantry().is_empty() {
         screens::blocked(grow(feed, 9.0 * m), "harvest a bloom first, then feed me ✨");
     } else if tapped(grow(feed, 9.0 * m)) {
         ev = Some(Event::OpenFeed);
     }
     if tapped(k.r(14.0, 528.0, 282.0, 48.0)) {
-        screens::feed::energy_popover(garden, vec2(k.p(155.0, 0.0).x, k.p(0.0, 534.0).y), true);
+        screens::feed::energy_popover(garden, me, vec2(k.p(155.0, 0.0).x, k.p(0.0, 534.0).y), true);
     }
 
     // the focus wand and the Play compact
     let (pivot, tilt) = (k.p(62.0, 656.0), Vec2::from_angle(-10f32.to_radians()));
     let wp = |x: f32, y: f32| pivot + tilt.rotate(vec2(x - 48.0, y - 75.0) * m);
-    jewel::silver_line(wp(48.0, 62.0), wp(48.0, 140.0), 9.0 * m);
+    let (top, foot) = (wp(48.0, 58.0), wp(48.0, 128.0));
+    let side = tilt.rotate(vec2(1.0, 0.0)) * m;
+    draw_triangle(top - side * 5.0, top + side * 5.0, foot + side * 3.2, hex(0xe6e1f8));
+    draw_triangle(top - side * 5.0, foot - side * 3.2, foot + side * 3.2, hex(0xb9b0e0));
+    for v in [72.0, 116.0] {
+        let b = wp(48.0, v);
+        draw_line(b.x - side.x * 6.5, b.y - side.y * 6.5, b.x + side.x * 6.5, b.y + side.y * 6.5, 3.0 * m, hex(0xf4f1ff)); // silver bands
+    }
+    draw_circle(foot.x, foot.y, 5.5 * m, hex(0xf4f1ff)); // a pearl on the end
+    draw_circle(foot.x - 1.2 * m, foot.y - 1.2 * m, 1.6 * m, WHITE);
     jw.glow(wp(48.0, 42.0), 48.0 * m, Color::new(0.79, 0.72, 1.0, 0.5));
     jewel::sparkle(wp(48.0, 42.0), 40.0 * m, -10.0, hex(0xf4f1ff));
     icons::sigil_icon(jw, Icon::Focus, wp(48.0, 42.0), 28.0 * m);
-    let focus = wp(48.0, 136.0);
+    let focus = k.p(32.0, 746.0);
     text_in(SCRIPT, "focus", focus.x + 1.5 * m, focus.y + 1.5 * m, 20.0 * m, FRAME);
     text_in(SCRIPT, "focus", focus.x, focus.y, 20.0 * m, SV);
     if tapped(k.r(10.0, 590.0, 94.0, 150.0)) {
@@ -1556,11 +1575,12 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     // herbarium, journal, wardrobe (wardrobe stays disabled)
     for (i, (icon, label, a)) in [(Icon::Herbarium, "herbarium", 1.0), (Icon::Journal, "journal", 1.0), (Icon::Wardrobe, "wardrobe", 0.45)].into_iter().enumerate() {
         let c = k.p(74.0 + i as f32 * 121.0, 785.0);
-        icons::sigil_icon(jw, icon, c, 62.0 * m);
+        screens::locket(jw, c, 27.0 * m, m, a, Some(LIGHT_OF[[1, 4, 5][i]]), true);
+        icons::sigil_icon(jw, icon, c, 46.0 * m);
         if a < 1.0 {
-            draw_circle(c.x, c.y, 26.0 * m, Color::new(0.07, 0.04, 0.17, 0.55)); // wardrobe is "soon"
+            draw_circle(c.x, c.y, 22.0 * m, Color::new(0.07, 0.04, 0.17, 0.55)); // wardrobe is "soon"
         }
-        text_in(BODY, label, c.x, c.y + 41.0 * m, 13.0 * m, fade(SV, a));
+        text_in(BODY, label, c.x, c.y + 46.0 * m, 13.0 * m, fade(SV, a));
         let hit = Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m); // icon and its label (#280)
         if i == 2 {
             screens::blocked(hit, "my wardrobe is still being sewn ✨");
@@ -1572,18 +1592,18 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 }
 
 /// The wish card (#236): its title, the loop's five steps, and the button to the next one.
-fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::WishStep) -> (Vec<String>, Option<(&'static str, Event)>) {
+fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::WishStep, me: &coven_meta::copy::Bumbleina) -> (Vec<String>, Option<(&'static str, Event)>) {
     use coven_meta::want::WishStep::*;
-    let Some(w) = want else { return (vec!["no wish yet".into(), "she'll make a wish when you next open the garden ✨".into()], None) };
+    let Some(w) = want else { return (vec!["no wish yet".into(), me.fill("{they} will make a wish when you next open the garden ✨")], None) };
     let mut lines = vec![format!("{}, step by step", w.name())];
-    lines.extend(["1. win a level for a seed", "2. plant it with 3 green mana", "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to her for the bonus"].map(String::from));
+    lines.extend(["1. win a level for a seed", "2. plant it with 3 green mana", "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to {them} for the bonus"].map(|l| me.fill(l)));
     let go = match step {
         NoWish => None,
         Seed | Plant { green: false } => Some(("Play", Event::OpenLevel)),
         Plant { green: true } => Some(("Plant it", Event::OpenPot)),
         Focus => Some(("Start a focus", Event::OpenFocus)),
         Harvest(pot) => Some(("Harvest", Event::OpenPotBloom(pot))),
-        Feed => Some(("Feed her", Event::OpenFeed)),
+        Feed => Some(("Feed", Event::OpenFeed)),
     };
     (lines, go)
 }
@@ -1596,23 +1616,24 @@ mod wish_card_tests {
     #[test]
     fn every_wish_step_has_its_button_and_line() {
         let w = Some(Species::Corn);
+        let me = coven_meta::copy::Bumbleina::default();
         let cases = [
             (Seed, Some(("Play", Event::OpenLevel)), Some(1)),
             (Plant { green: false }, Some(("Play", Event::OpenLevel)), Some(2)),
             (Plant { green: true }, Some(("Plant it", Event::OpenPot)), Some(2)),
             (Focus, Some(("Start a focus", Event::OpenFocus)), Some(3)),
             (Harvest(2), Some(("Harvest", Event::OpenPotBloom(2))), Some(4)),
-            (Feed, Some(("Feed her", Event::OpenFeed)), Some(5)),
+            (Feed, Some(("Feed", Event::OpenFeed)), Some(5)),
         ];
         for (step, go, line) in cases {
-            let (lines, got) = wish_card(w, step);
+            let (lines, got) = wish_card(w, step, &me);
             assert_eq!(got, go, "{step:?}");
             assert_eq!(step.line(), line, "{step:?}");
             assert_eq!(lines.len(), 6, "title and five steps");
         }
-        assert_eq!(wish_card(w, NoWish).1, None);
+        assert_eq!(wish_card(w, NoWish, &me).1, None);
         assert_eq!(NoWish.line(), None);
-        assert_eq!(wish_card(None, NoWish).1, None);
+        assert_eq!(wish_card(None, NoWish, &me).1, None);
     }
 }
 
@@ -1834,10 +1855,9 @@ fn draw_win(pl: &Play, level: usize, kingdom: (u32, usize), paid: (Option<coven_
     }
     text_a(BODY, "unused moves back to your bank", left, y(410.0), 15.0 * m, SV, 0.0);
     text_a(BODY, &format!("+{}", pl.game.moves_left), right, y(410.0), 15.0 * m, hex(0xfff6c8), 1.0);
-    text_a(BODY, "Cloud Kingdom reclaimed", left, y(440.0), 13.0 * m, LBL, 0.0);
-    text_a(BODY, &format!("{} / {}", kingdom.0, kingdom.1), right, y(440.0), 13.0 * m, LBL, 1.0);
-    chain(left, right, y(458.0), m, kingdom);
-    let (next, plant, garden) = (k.r(40.0, 476.0, 310.0, 54.0), k.r(40.0, 544.0, 310.0, 48.0), k.r(40.0, 606.0, 310.0, 48.0));
+    text_a(BODY, "the way home", left, y(432.0), 13.0 * m, LBL, 0.0);
+    screens::cloud_road(jw, left + 6.0 * m, right - 42.0 * m, y(450.0), m, kingdom, now); // the castle sits 36 past the last isle
+    let (next, plant, garden) = (k.r(40.0, 482.0, 310.0, 54.0), k.r(40.0, 550.0, 310.0, 48.0), k.r(40.0, 612.0, 310.0, 48.0));
     pill_button(next, "Next level", true, m, now);
     pill_button(plant, "Plant your seed", false, m, now);
     pill_button(garden, "Garden", false, m, now);
@@ -1865,12 +1885,8 @@ fn draw_win(pl: &Play, level: usize, kingdom: (u32, usize), paid: (Option<coven_
 /// What a Settings row shows on its right.
 #[derive(Clone, Copy)]
 enum Setting {
-    /// A switch for `sounds[i]`: music, sound, buzz.
-    Toggle(usize),
     /// Opens Stats.
     Stats,
-    /// Opens Create.
-    Create,
     /// Opens the block-list.
     Apps,
     /// Opens Android's usage access page.
@@ -1880,15 +1896,16 @@ enum Setting {
     /// Not built yet.
     Soon,
 }
-/// A Settings-style on/off switch.
+/// An on/off switch (the block-list's rows).
 fn switch(r: Rect, on: bool, m: f32) {
     rrect_fill(r, r.h / 2.0, |v| if on { mix(hex(0xf7a0c6), hex(0xc94b85), v) } else { hex(0x1e1448) });
     outline(&rrect_points(r, r.h / 2.0), 1.5 * m, WHITE);
     let kx = if on { r.right() - 12.5 * m } else { r.x + 12.5 * m };
     draw_circle(kx, r.center().y, 10.5 * m, if on { hex(0xf4f1ff) } else { hex(0x9c90cc) });
 }
-/// "Settings" from the UI spec, plus a "Play stats" row that opens Stats. `apps_on`: block-listed apps switched on.
-fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels) -> Option<Event> {
+/// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with the mirror.
+/// `apps_on`: block-listed apps switched on.
+fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -1900,56 +1917,78 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_o
         ev = Some(Event::Back);
     }
     text_a(DECO, "Settings", k.p(80.0, 0.0).x, k.p(0.0, 47.0).y, 24.0 * m, hex(0xf4f1ff), 0.0);
-    let groups: [(_, _, &[(&str, Setting)]); 4] = [
-        ("Sound", 0, &[("Music", Toggle(0)), ("Sound effects", Toggle(1)), ("Vibration", Toggle(2)), ("Tutorial", Tutorial)]),
-        ("Focus", 4, &[("Default session", Soon), ("Distraction apps", Apps), ("Usage access", Usage)]),
-        (name, 5, &[("Name, pronouns, title", Create), ("Hair and outfit", Create)]),
-        ("About", 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon)]),
-    ];
-    let mut y = 78.0;
-    for (gi, (title, gem, rows)) in groups.into_iter().enumerate() {
-        jw.draw(gem, k.p(28.0, y + 8.0), 5.0 * m, now, 4500 + gi as u32, Pose::default());
-        text_a(DECO, title, k.p(38.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SV, 0.0);
-        y += 25.0;
-        let group = k.r(16.0, y, 358.0, rows.len() as f32 * 46.0);
-        if gi == 0 {
-            sv(group, 18.0 * m, m);
-            twinkle(jw, k.p(374.0, y), 20.0 * m, now, 0.0);
-        } else {
-            sv_calm(group, 18.0 * m, m);
+    twinkle(jw, k.p(352.0, 36.0), 18.0 * m, now, 0.4);
+    // a row's far end: a value, then a little star where a chevron would be
+    let tail = |ry: f32, value: &str, col: Color, go: bool| {
+        let (x, y) = (k.p(344.0, 0.0).x, k.p(0.0, ry + 28.0).y);
+        text_a(BODY, value, x, y, 14.0 * m, col, 1.0);
+        if go {
+            jewel::sparkle(k.p(356.0, ry + 23.0), 9.0 * m, 0.0, SV);
         }
-        for (i, &(label, kind)) in rows.iter().enumerate() {
-            let ry = y + i as f32 * 46.0;
+    };
+
+    screens::section_head(jw, &k, 78.0, 0, "Sound", now);
+    sv(k.r(16.0, 103.0, 358.0, 112.0), 18.0 * m, m);
+    for (i, (g, gem, label)) in [(Glyph::Music, 0, "music"), (Glyph::Sound, 4, "sounds"), (Glyph::Buzz, 5, "buzz")].into_iter().enumerate() {
+        if screens::sound_charm(jw, k.p(80.0 + i as f32 * 115.0, 146.0), g, gem, label, sounds[i], m, now, i as f32) {
+            sounds[i] = !sounds[i];
+        }
+    }
+
+    let rows = |top: f32, gem: usize, items: &[(&str, Setting)], ev: &mut Option<Event>, tutorial: &mut bool| {
+        sv_calm(k.r(16.0, top, 358.0, items.len() as f32 * 46.0), 18.0 * m, m);
+        for (i, &(label, kind)) in items.iter().enumerate() {
+            let ry = top + i as f32 * 46.0;
             if i > 0 {
-                dotted(&[k.p(20.0, ry), k.p(370.0, ry)], 4.0 * m, 0.6 * m, fade(SV, 0.3));
+                dotted(&[k.p(54.0, ry), k.p(360.0, ry)], 4.0 * m, 0.6 * m, fade(SV, 0.25));
             }
-            text_a(BOLD, label, k.p(30.0, 0.0).x, k.p(0.0, ry + 29.0).y, 16.0 * m, SV, 0.0);
+            let soon = matches!(kind, Soon);
+            screens::gem_row(jw, &k, ry, gem, label, soon, now);
             match kind {
-                Toggle(t) => switch(k.r(310.0, ry + 9.0, 50.0, 28.0), sounds[t], m),
-                Tutorial => switch(k.r(310.0, ry + 9.0, 50.0, 28.0), *tutorial, m),
-                Stats | Create => text_a(BODY, ">", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 15.0 * m, LBL, 1.0),
-                Apps => text_a(BODY, &format!("{apps_on} apps >"), k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, LBL, 1.0),
-                Usage if access => text_a(BODY, "allowed", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, hex(0x9fe6c0), 1.0),
-                Usage => text_a(BODY, "open >", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, LBL, 1.0),
-                Soon => text_a(BODY, "soon", k.p(360.0, 0.0).x, k.p(0.0, ry + 28.0).y, 13.0 * m, fade(LBL, 0.6), 1.0),
+                Stats => tail(ry, "", LBL, true),
+                Apps => tail(ry, &format!("{apps_on} apps"), LBL, true),
+                Usage if access => tail(ry, "allowed", hex(0x9fe6c0), false),
+                Usage => tail(ry, "open", LBL, true),
+                Tutorial => tail(ry, if *tutorial { "on" } else { "off" }, LBL, false),
+                Soon => {
+                    moon(k.p(352.0, ry + 23.0), 6.0 * m);
+                    text_a(BODY, "soon", k.p(340.0, 0.0).x, k.p(0.0, ry + 28.0).y, 12.0 * m, fade(LBL, 0.55), 1.0);
+                }
             }
-            if matches!(kind, Soon) {
+            if soon {
                 screens::blocked(k.r(16.0, ry, 358.0, 46.0), "that one's still being made ✨");
             } else if tapped(k.r(16.0, ry, 358.0, 46.0)) {
                 match kind {
-                    Toggle(t) => sounds[t] = !sounds[t],
-                    Tutorial => *tutorial = !*tutorial,
-                    Stats => ev = Some(Event::OpenStats),
-                    Create => ev = Some(Event::OpenCreate),
-                    Apps => ev = Some(Event::OpenApps),
+                    Stats => *ev = Some(Event::OpenStats),
+                    Apps => *ev = Some(Event::OpenApps),
                     Usage => platform::open_usage_settings(),
+                    Tutorial => *tutorial = !*tutorial,
                     Soon => {}
                 }
             }
         }
-        y += rows.len() as f32 * 46.0 + 14.0; // the spec's 8px gap plus the heading's 6px margin
+    };
+    screens::section_head(jw, &k, 229.0, 4, "Focus", now);
+    rows(254.0, 4, &[("Default session", Soon), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev, tutorial);
+
+    screens::section_head(jw, &k, 406.0, 5, name, now);
+    sv_calm(k.r(16.0, 431.0, 358.0, 112.0), 18.0 * m, m);
+    screens::mirror(jw, bee, k.r(32.0, 454.0, 54.0, 84.0), m, now);
+    text_a(SCRIPT, name, k.p(104.0, 0.0).x, k.p(0.0, 470.0).y, 20.0 * m, BLUSH, 0.0);
+    for (i, label) in ["name, pronouns, title", "hair and outfit"].into_iter().enumerate() {
+        let ry = 480.0 + i as f32 * 30.0;
+        text_a(BODY, label, k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y, 14.0 * m, SV, 0.0);
+        jewel::sparkle(k.p(356.0, ry + 15.0), 9.0 * m, 0.0, SV);
+        if tapped(k.r(96.0, ry, 278.0, 30.0)) {
+            ev = Some(Event::OpenCreate);
+        }
     }
-    text_in(SCRIPT, &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), k.p(195.0, 0.0).x, k.p(0.0, y + 20.0).y, 14.0 * m, LBL);
+
+    screens::section_head(jw, &k, 557.0, 2, "About", now);
+    rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial)], &mut ev, tutorial);
+    let fy = k.p(0.0, 790.0).y; // the About card grew a row, so the footer drops to clear it
+    moon(vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 7.0 * m);
+    text_in(SCRIPT, &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), k.p(195.0, 0.0).x, fy, 14.0 * m, LBL);
     ev
 }
 
@@ -2389,7 +2428,9 @@ fn gallery(jw: &Jewels, u: f32) {
 }
 
 fn conf() -> Conf {
-    Conf { window_title: "Starshine Sigils".into(), window_width: 540, window_height: 960, high_dpi: true, sample_count: 4, ..Default::default() }
+    // a SIGILS_FRAMES run turns vsync off, so a frame's time is what it costs, not the wait for the display
+    let platform = miniquad::conf::Platform { swap_interval: std::env::var("SIGILS_FRAMES").is_ok().then_some(0), ..Default::default() };
+    Conf { window_title: "Starshine Sigils".into(), window_width: 540, window_height: 960, high_dpi: true, sample_count: 4, platform, ..Default::default() }
 }
 
 #[macroquad::main(conf)]
@@ -2457,6 +2498,7 @@ async fn main() {
     let mut labels = std::collections::HashMap::new(); // their names, read with them
     let mut bell = screens::focus_setup::Access::new();
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose (needs a numeric SIGILS_BANK) opens on the board as it ends
+    let mut framelog = FrameLog::new();
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("main") => Screen::Main,
         Ok("levelstart") => Screen::LevelStart,
@@ -2498,6 +2540,11 @@ async fn main() {
     let mut feed_pick = (0, None, false);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
     let mut me = save.bumbleina.clone().unwrap_or_default();
+    // desktop testing (with SIGILS_BANK): SIGILS_THEY=1 makes Bumbleina they/them, to shoot copy that fills pronouns
+    if test_run && std::env::var("SIGILS_THEY").is_ok() {
+        me.pronouns = coven_meta::copy::Pronouns::they_them();
+        save.bumbleina = Some(me.clone());
+    }
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
     let lines = coven_meta::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap_or_else(|e| panic!("assets/bumbleina.txt {e}"));
     let plants = plants::Plants::new();
@@ -2625,7 +2672,11 @@ async fn main() {
         }
         (out, pts, 0usize, 0u8, get_time(), mode, save.clone(), 0usize, (false, None::<String>), String::new(), (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me.clone()))
     });
+    let mut tour = tour::Tour::from_env(test_run);
     loop {
+        if let Some(t) = tour.as_mut() {
+            t.frame(mode, &mut flow);
+        }
         fake_taps();
         warm_fonts();
         if let Some((out, pts, k, phase, t0, m0, s0, sfx0, seen, log_, locals)) = ghost.as_mut() {
@@ -2810,7 +2861,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today);
-                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), save.roll_due(), (get_time() as f32) < cups_glow, &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), (get_time() as f32) < cups_glow, &jw, &bee);
                 // first-time rule hints (#230), by the pot they are about
                 let (k, g) = (Mock::new(), &save.garden);
                 let at = |i: usize| k.p(50.0 + i as f32 * 96.67, 440.0);
@@ -2828,7 +2879,7 @@ async fn main() {
             }
             Screen::Settings => {
                 let (on, mut teach) = (save.apps.iter().filter(|a| a.on).count(), save.tutorial);
-                evs.extend(draw_settings(&mut save.sounds, &mut teach, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw));
+                evs.extend(draw_settings(&mut save.sounds, &mut teach, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw, &bee));
                 if teach != save.tutorial {
                     tutorial::set(&mut save, teach);
                     store.write(&save);
@@ -3113,7 +3164,34 @@ async fn main() {
             sfx::play("ui-tap");
         }
         shot();
+        framelog.tick(mode);
         next_frame().await;
+        framelog.resume();
+    }
+}
+
+/// SIGILS_FRAMELOG=<path>: one line per frame (index, ms since the last frame, ms of our own work in it, screen). Off unless set.
+struct FrameLog(Option<(std::io::BufWriter<std::fs::File>, std::time::Instant, u64, std::time::Instant)>);
+
+impl FrameLog {
+    fn new() -> Self {
+        let f = std::env::var("SIGILS_FRAMELOG").ok().and_then(|p| std::fs::File::create(p).ok());
+        Self(f.map(|f| (std::io::BufWriter::new(f), std::time::Instant::now(), 0, std::time::Instant::now())))
+    }
+    fn tick(&mut self, mode: Screen) {
+        use std::io::Write;
+        if let Some((w, last, n, work)) = &mut self.0 {
+            unsafe { get_internal_gl() }.flush(); // draws are batched; count the submit in our work
+            let ms = |t: &std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+            let _ = writeln!(w, "{n} {:.2} {:.2} {mode:?}", ms(last), ms(work));
+            let _ = w.flush();
+            (*last, *n) = (std::time::Instant::now(), *n + 1);
+        }
+    }
+    fn resume(&mut self) {
+        if let Some(f) = &mut self.0 {
+            f.3 = std::time::Instant::now();
+        }
     }
 }
 
@@ -3377,6 +3455,10 @@ mod tests {
         assert!(TRACKS.iter().all(|t| t.starts_with(b"OggS")));
     }
 
+    #[test]
+    fn vial_star_does_not_pop_at_the_wrap() {
+        assert!((super::vial_star(0.99) - super::vial_star(0.0)).abs() < 0.12 && (super::vial_star(0.01) - super::vial_star(0.0)).abs() < 0.12);
+    }
     #[test]
     fn music_slot_rotates_home_and_keeps_others_single() {
         let (mut turn, mut bt) = (0, 0);
