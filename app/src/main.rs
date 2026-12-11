@@ -2938,7 +2938,7 @@ async fn main() {
                 screens::poke::at(&me, Mock::new().r(155.0, 88.0, 80.0, 166.0));
                 bee.outfit = me.outfit as usize;
             }
-            Screen::StarterGift => evs.extend(screens::starter_gift::draw(&jw, &bee)),
+            Screen::StarterGift => evs.extend(screens::starter_gift::draw(&me, &jw, &bee)),
             Screen::BreakOver => {
                 evs.extend(screens::break_over::draw(&mut save, clock.now, &mut one_more, &jw, &bee));
                 screens::poke::at(&me, Mock::new().r(135.0, 126.0, 120.0, 270.0));
