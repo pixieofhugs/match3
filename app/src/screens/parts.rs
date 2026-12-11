@@ -100,6 +100,8 @@ pub enum Charm {
     Leaf,
     /// Sky, with a star wand.
     Wand,
+    /// Moon-silver, with a back arrow: a screen's way out, hung like FocusRun's charms.
+    Back,
 }
 
 /// A round silver charm hanging from a garland at `hook` on a short thread, swaying a little, with `label` under it.
@@ -114,6 +116,7 @@ pub fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, 
         Charm::End => GEMS[5],
         Charm::Leaf => GEMS[3],
         Charm::Wand => GEMS[4],
+        Charm::Back => SV,
     };
     jw.glow(c, r * 1.6, fade(face, 0.35));
     draw_circle(c.x, c.y, r + 4.5 * m, FRAME);
@@ -153,6 +156,7 @@ pub fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, 
             draw_line(a.x, a.y, b.x, b.y, 3.0 * m, WHITE);
             jewel::sparkle(c + vec2(6.0, -6.0) * m, 13.0 * m, 0.0, WHITE);
         }
+        Charm::Back => glyph(Glyph::Back, c, r * 0.9, WHITE),
     }
     draw_arc(c.x, c.y, 32, r - 5.0 * m, 205.0, 2.5 * m, 50.0, fade(WHITE, 0.6)); // its shine
     jewel::sparkle(c + vec2(0.72, -0.72) * r, 6.0 * m, 0.0, fade(WHITE, 0.6 + 0.4 * (t * 2.4 + phase).sin()));
