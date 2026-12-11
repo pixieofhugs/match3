@@ -1,8 +1,8 @@
 //! "Reunion" (#15): shown once after 3+ days away, as a card over Main (`screen::card`). The words live in
 //! `coven_meta::reunion`; this paints them, the return gift and the trinket, plus the cloud-bunny's nap on Main.
 use super::*;
-use coven_meta::copy::{reunion_gift_line, Bumbleina, REUNION_POKES};
-use coven_meta::reunion::{self as r, GIFT};
+use coven_meta::copy::{Bumbleina, REUNION_POKES};
+use coven_meta::reunion::{self as r, reunion_gift_line, GIFT};
 use coven_meta::Save;
 
 // her diary's paper and ink, shared with the Journal (#395)
@@ -57,7 +57,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
         let hit = Rect::new(cc.x - 30.0 * m, cc.y - 30.0 * m, 60.0 * m, 60.0 * m);
         if pressed() && hit.contains(pointer()) {
             TAPPED.set((i, now));
-            let line = if i == 0 { reunion_gift_line(save.rewards.return_due) } else { "it's yours to keep ✨" };
+            let line = if i == 0 { reunion_gift_line(save.rewards.return_due) } else { r::TRINKET_LINE };
             speak(line, vec2(cc.x, cc.y - 40.0 * m)); // above the locket, so its hop and sparkle show
             sfx::play("tap-reaction");
         }
