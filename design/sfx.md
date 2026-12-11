@@ -22,7 +22,7 @@
 ## Power pieces (v1)
 | Sound | When |
 |---|---|
-| power made: clearer / bomb / star | each one forms (3 sounds) |
+| power made: clearer ×3 / bomb / star | each one forms. The clearer is three single soft harp plucks, Molly's pick by ear (2026-12-10): the old "zippy charge up" was grating. Prompt: "one single soft harp pluck, one note, slow gentle ringing decay…", negative "glissando, arpeggio, many notes, fast notes"; a glissando crammed too many pitches into a second. |
 | row/col clearer fires | a streak across the board |
 | bomb fires | a soft, sparkly boom |
 | star fires | a glittering burst that sweeps one colour |
