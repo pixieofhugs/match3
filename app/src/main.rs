@@ -2601,7 +2601,7 @@ async fn main() {
         ]
     });
     let mut music: [Option<audio::Sound>; TRACKS.len()] = Default::default(); // decoded on first need (#344)
-    let mut mode_at = get_time(); // when the screen last changed, so prefetch skips a level's first second
+    let mut mode_at = get_time(); // when the screen last changed, so prefetch waits a second after each screen change
     let mut playing = None;
     let mut home_turn = 0;
     let mut board_turn = 0;
@@ -3105,9 +3105,9 @@ async fn main() {
             }
             playing = want;
         } else if save.sounds[0] && !test_run && get_time() > 1.0 && get_time() - mode_at > 1.0 {
-            // one decode per idle frame: the board track from Main, the home track from a board
-            let next = if board { HOME_SLOTS[home_turn % HOME_SLOTS.len()] } else { BOARD_SLOTS[board_turn % BOARD_SLOTS.len()] };
-            track(&mut music, next).await;
+            if let Some(next) = prefetch_slot(mode == Screen::FocusRun, board, levels[idx].hard, home_turn, board_turn, |s| music[s].is_some()) {
+                track(&mut music, next).await;
+            }
         }
         if TICK.replace(false) {
             sfx::play("ui-tap");
@@ -3344,8 +3344,30 @@ fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, home
     }
 }
 
+/// The next track to decode while idle, one per frame: the next board track and the next home track, only from home
+/// screens. A board or the focus timer never decodes, since a synchronous decode would freeze play.
+fn prefetch_slot(focus: bool, board: bool, hard: bool, home_turn: usize, board_turn: usize, cached: impl Fn(usize) -> bool) -> Option<usize> {
+    if focus || board {
+        return None;
+    }
+    let next_board = if hard { HARD_SLOT } else { BOARD_SLOTS[board_turn % BOARD_SLOTS.len()] };
+    [next_board, HOME_SLOTS[home_turn % HOME_SLOTS.len()]].into_iter().find(|&s| !cached(s))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn prefetch_never_on_a_board_or_focus() {
+        use super::prefetch_slot as p;
+        for (focus, board) in [(true, false), (false, true), (true, true)] {
+            assert_eq!(p(focus, board, false, 0, 0, |_| false), None);
+        }
+        assert_eq!(p(false, false, false, 1, 1, |_| false), Some(6), "next board track first");
+        assert_eq!(p(false, false, true, 1, 1, |_| false), Some(super::HARD_SLOT));
+        assert_eq!(p(false, false, false, 1, 1, |s| s == 6), Some(3), "then the next home track");
+        assert_eq!(p(false, false, false, 1, 1, |_| true), None);
+    }
+
     #[test]
     fn every_slot_has_a_track_and_a_role() {
         let roles: Vec<usize> = [&[FOCUS_SLOT, HARD_SLOT][..], &HOME_SLOTS, &BOARD_SLOTS].concat();
