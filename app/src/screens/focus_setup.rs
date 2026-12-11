@@ -160,6 +160,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     draw_circle(seal.x, seal.y, 17.0 * m, WAX);
     draw_circle_lines(seal.x, seal.y, 12.0 * m, 1.3 * m, WAX_DARK);
     jewel::sparkle(seal, 9.0 * m, 0.0, BLUSH);
+    screens::blocked(Rect::new(seal.x - 24.0 * m, seal.y - 24.0 * m, 48.0 * m, 48.0 * m), "finish this spell and the seal is yours ✨");
 
     // the break: one moon a minute, no words
     waning_moons(jw, k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);

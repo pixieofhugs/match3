@@ -888,8 +888,13 @@ const LAVENDER: Color = hex(0xc9b8ff);
 use std::f32::consts::TAU;
 const GOLD: Color = hex(0xffd85c);
 
+/// A HUD button's tap: dead (and silent) while a popup covers the board (#467).
+fn hud_tap(live: bool, r: Rect) -> bool {
+    live && tapped(r)
+}
 /// Returns true on the frame the pause button is tapped.
-fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board, satchel: &Satchel) -> bool {
+#[allow(clippy::too_many_arguments)]
+fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board, satchel: &Satchel, live: bool) -> bool {
     let now = get_time() as f32;
     let m = 540.0 / 390.0 * u;
     let PlayLayout { hud, tray, .. } = Board::play(screen_width(), screen_height(), b.w, pl.game.h);
@@ -960,7 +965,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     draw_circle(pz.x, pz.y, 24.0 * m, FRAME);
     jewel::silver_ring(pz, 24.0 * m, 1.8 * m);
     moon(pz, 12.0 * m);
-    let pause = tapped(round_hit(pz, 40.0 * u));
+    let pause = hud_tap(live, round_hit(pz, 40.0 * u));
     text_in(DECO, &format!("Level {level_no}"), pz.x, mk(0.0, 108.0).y, 14.0 * m, SV);
     // the bank: the sun sigil (moves are always the sun) on a soft gold glow
     let bz = mk(350.0, 62.0);
@@ -3011,7 +3016,7 @@ async fn main() {
                 }
                 draw_play(&pl, &b, &jw);
                 draw_fx(&pl, &b, &jw);
-                if draw_hud(&mut pl, idx + 1, save.bank.moves, u, &jw, &b, &save.satchel) && live {
+                if draw_hud(&mut pl, idx + 1, save.bank.moves, u, &jw, &b, &save.satchel, live) {
                     evs.push(Event::OpenPause);
                 }
                 jewel::draw_dust(&pl.dust, u);
@@ -3470,6 +3475,17 @@ mod tests {
         assert!(pl.intro.is_none() && pl.guide.is_none());
         assert!(!coven_meta::tutorial::due(&save, "basics:match"));
         assert!(!swipe_dismisses_intro(&mut pl, &mut save));
+    }
+
+    #[test]
+    fn hud_taps_are_dead_and_silent_under_a_popup() {
+        use super::{hud_tap, FAKE, TICK};
+        use macroquad::prelude::{vec2, Rect};
+        FAKE.set(Some(vec2(30.0, 165.0)));
+        let moon = Rect::new(0.0, 140.0, 60.0, 60.0);
+        assert!(!hud_tap(false, moon));
+        assert!(!TICK.get(), "a dead button must not click");
+        FAKE.set(None);
     }
 
     #[test]
