@@ -2436,12 +2436,16 @@ async fn main() {
             font(include_bytes!("../fonts/Pacifico.ttf")),
         ]
     });
-    // placeholder tracks (ACE-Step): [0] the hub and menus, [1] the board and its popups
+    // ACE-Step tracks: [0] home (Title B), [1] board, [2] focus timer, [3] and [4] the other home tracks
     let music = [
         audio::load_sound_from_bytes(include_bytes!("../audio/music-home.ogg")).await.expect("bundled music"),
         audio::load_sound_from_bytes(include_bytes!("../audio/music-board.ogg")).await.expect("bundled music"),
+        audio::load_sound_from_bytes(include_bytes!("../audio/music-focus.ogg")).await.expect("bundled music"),
+        audio::load_sound_from_bytes(include_bytes!("../audio/music-home-2.ogg")).await.expect("bundled music"),
+        audio::load_sound_from_bytes(include_bytes!("../audio/music-home-3.ogg")).await.expect("bundled music"),
     ];
     let mut playing = None;
+    let mut home_turn = 0;
     sfx::load().await;
     let over_board = |s: Screen| matches!(s, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
     // screen transitions (#90)
@@ -2822,10 +2826,10 @@ async fn main() {
             mode = to;
         }
         let board = over_board(mode);
-        let want = (save.sounds[0] && !test_run).then_some(board as usize);
+        let want = (save.sounds[0] && !test_run).then(|| music_slot(mode == Screen::FocusRun, board, playing, &mut home_turn));
         if want != playing {
             playing.inspect(|&p| audio::stop_sound(&music[p]));
-            want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: 0.6 }));
+            want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: if w == FOCUS_SLOT { 0.45 } else { 0.6 } }));
             playing = want;
         }
         if TICK.replace(false) {
@@ -3006,8 +3010,37 @@ fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run:
     }
 }
 
+const FOCUS_SLOT: usize = 2;
+const HOME_SLOTS: [usize; 3] = [0, 3, 4];
+
+/// Which music slot to play: focus timer, board, or the next home track. A home track already
+/// playing is kept; a fresh start takes the next one in turn.
+fn music_slot(focus: bool, board: bool, playing: Option<usize>, home_turn: &mut usize) -> usize {
+    if focus {
+        FOCUS_SLOT
+    } else if board {
+        1
+    } else if let Some(p) = playing.filter(|p| HOME_SLOTS.contains(p)) {
+        p
+    } else {
+        *home_turn += 1;
+        HOME_SLOTS[(*home_turn - 1) % HOME_SLOTS.len()]
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn music_slot_rotates_home_and_keeps_others_single() {
+        let mut turn = 0;
+        assert_eq!(super::music_slot(false, false, None, &mut turn), 0);
+        assert_eq!(super::music_slot(false, false, Some(0), &mut turn), 0, "keeps what plays");
+        assert_eq!(super::music_slot(false, true, Some(0), &mut turn), 1);
+        assert_eq!(super::music_slot(false, false, Some(1), &mut turn), 3);
+        assert_eq!(super::music_slot(true, false, Some(3), &mut turn), 2);
+        assert_eq!(super::music_slot(false, false, Some(2), &mut turn), 4);
+        assert_eq!(super::music_slot(false, false, None, &mut turn), 0, "wraps to Title B");
+    }
     use super::*;
 
     #[test]
