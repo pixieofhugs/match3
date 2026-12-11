@@ -101,6 +101,7 @@ pub fn wish(me: &coven_meta::copy::Bumbleina, lines: &coven_meta::journal::Lines
 }
 
 /// The "a wish" card at mockup (14, `top`), `w` wide: the wish wrapped in script, growing down to fit.
+#[allow(dead_code)] // Feed's prototype hangs the wish as a tag instead
 pub fn wish_note(k: &Mock, top: f32, w: f32, wish: &str) -> Rect {
     let lines = journal::wrap(SCRIPT, wish, 16.0 * k.m, (w - 22.0) * k.m);
     let mut words = vec![(BODY, "a wish", 11.0, LBL, 22.0)];
