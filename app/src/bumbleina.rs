@@ -1,6 +1,7 @@
-//! Bumbleina as a cut-out rig: one body image plus overlay layers drawn at fixed pixel offsets,
-//! all drawn at one scale. Her body stands still (a whole-body bounce looked wrong); the face layers swap
-//! and her two side curls sway as meshes pinned along their top and face-side edges. In the dress she can wave (#25):
+//! Bumbleina as a cut-out rig: a bald body per outfit, face layers, then a hair piece on top, all drawn
+//! at one scale. Every hair piece owns the top of her head (skull, forehead, ears), so any hair fits any
+//! outfit. Her body stands still (a whole-body bounce looked wrong); the face layers swap and the bob's
+//! two side curls sway as meshes pinned along their top and face-side edges. In the dress she can wave (#25):
 //! her right arm (screen-left) is a two-bone mesh (shoulder, elbow) with the hand in its own slot, and the big
 //! pose change is a swap to a second drawing (`armup`), not a far rotation of the first.
 //! Art comes from the art pipeline (design/bumbleina-rig.md); layers are pixel-aligned to the body images.
@@ -41,12 +42,16 @@ fn reaction(age: f32) -> Option<Expression> {
 }
 
 pub struct Rig {
-    /// One body per outfit (dress, overalls, prince). All share the same head pixels, so every face layer fits every outfit.
+    /// One body per outfit (dress, overalls, prince), bald with the top of the head left empty. All share
+    /// the same face pixels, so every face layer fits every outfit.
     bodies: [Texture2D; 3],
     pub outfit: usize,
     /// Set by whoever drives her; nothing in the game sets it yet. Dev preview: SIGILS_FACE=wink|sleepy|surprised.
     pub expression: Expression,
-    /// Side curls per outfit: [left, right]. Cut out by tools/art/split_hair.py at CURL_AT.
+    /// Hair pieces (bob, short, long, wavy), full body-sized images.
+    hairs: [Texture2D; 4],
+    pub hair: usize,
+    /// The bob's side curls per outfit: [left, right]. Cut out by tools/art/split_hair.py at CURL_AT.
     curls: [[Texture2D; 2]; 3],
     /// Wave drawings per outfit; None where the arm is still part of the body art (#25: dress only so far).
     arms: [Option<Arm>; 3],
@@ -142,10 +147,14 @@ const GRID: usize = 8;
 
 impl Rig {
     pub fn new() -> Rig {
-        let files: [&[u8]; 20] = [
+        let files: [&[u8]; 24] = [
             include_bytes!("../art/bumbleina/body-dress.png"),
             include_bytes!("../art/bumbleina/body-overalls.png"),
             include_bytes!("../art/bumbleina/body-prince.png"),
+            include_bytes!("../art/bumbleina/hair-bob.png"),
+            include_bytes!("../art/bumbleina/hair-short.png"),
+            include_bytes!("../art/bumbleina/hair-long.png"),
+            include_bytes!("../art/bumbleina/hair-wavy.png"),
             include_bytes!("../art/bumbleina/curl-dress-l.png"),
             include_bytes!("../art/bumbleina/curl-dress-r.png"),
             include_bytes!("../art/bumbleina/curl-overalls-l.png"),
@@ -181,6 +190,13 @@ impl Rig {
                 Ok("surprised") => Expression::Surprised,
                 _ => Expression::Neutral,
             },
+            hairs: [
+                tex(include_bytes!("../art/bumbleina/hair-bob.png")),
+                tex(include_bytes!("../art/bumbleina/hair-short.png")),
+                tex(include_bytes!("../art/bumbleina/hair-long.png")),
+                tex(include_bytes!("../art/bumbleina/hair-wavy.png")),
+            ],
+            hair: 0,
             curls: [
                 [tex(include_bytes!("../art/bumbleina/curl-dress-l.png")), tex(include_bytes!("../art/bumbleina/curl-dress-r.png"))],
                 [tex(include_bytes!("../art/bumbleina/curl-overalls-l.png")), tex(include_bytes!("../art/bumbleina/curl-overalls-r.png"))],
@@ -239,10 +255,6 @@ impl Rig {
             }
             put(&arm.cuff, ARM_AT);
         }
-        let kick = if waving { track(wave, CURL_KICK) } else { 0.0 };
-        for (side, curl) in self.curls[o].iter().enumerate() {
-            draw_curl(curl, side, t, kick, &to_screen);
-        }
         let face = POKED.get().and_then(|at| reaction(t - at)).unwrap_or(self.expression);
         let eyes = match face {
             Expression::Wink => Some(&self.eyes_wink),
@@ -261,6 +273,14 @@ impl Rig {
         };
         for layer in eyes.into_iter().chain(mouth) {
             put(&layer.tex, layer.at);
+        }
+        let h = self.hair % self.hairs.len();
+        put(&self.hairs[h], body_offset(wave));
+        if h == 0 {
+            let kick = if waving { track(wave, CURL_KICK) } else { 0.0 };
+            for (side, curl) in self.curls[o].iter().enumerate() {
+                draw_curl(curl, side, t, kick, &to_screen);
+            }
         }
     }
 }
@@ -529,9 +549,11 @@ mod tests {
                 }
             }
         }
-        // colour under alpha 0 never shows, so compare premultiplied
+        // colour under alpha 0 never shows, so compare premultiplied; rows above the arm are the bald head, which
+        // the hair piece owns, while noarm-orig still has the bob
         let pm = |p: &[u8]| [0, 1, 2].map(|c| p[c] as i32 * p[3] as i32 / 255).into_iter().chain([p[3] as i32]);
-        let worst = rest.bytes.chunks(4).zip(orig.bytes.chunks(4)).flat_map(|(a, b)| pm(a).zip(pm(b)).map(|(a, b)| (a - b).abs())).max();
+        let from = ARM_AT.y as usize * rest.width as usize * 4;
+        let worst = rest.bytes[from..].chunks(4).zip(orig.bytes[from..].chunks(4)).flat_map(|(a, b)| pm(a).zip(pm(b)).map(|(a, b)| (a - b).abs())).max();
         assert!(worst <= Some(2), "rest composite is off the uncut body by {worst:?}");
     }
 }
