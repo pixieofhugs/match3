@@ -22,7 +22,7 @@ Status values: `todo` · `round N` (being generated) · `picked` (Molly chose, n
 | # | Batch (one sheet each) | Items | Source | Status |
 |---|---|---|---|---|
 | 1 | **Barn animals, style test** | hen, cow, bee hive with 2–3 bees, cloud-sheep. Each one idle pose. Show Molly before any other animal work. | #438 | done: `app/art/barn/` (hen, cow, hive, sheep) |
-| 2 | Barn produce | egg, milk (bottle), honey (jar), cloud-wool (skein) | #438 | todo |
+| 2 | Barn produce | egg, milk (bottle), honey (jar), cloud-wool (skein) | #438 | round 2: picks in `design/art/barn/produce-picks.jpg`, waiting on Molly |
 | 3 | Golden produce | golden egg, star cream, moon honey, starwool. Same sheet guide as batch 2, so they match. | #447 | todo |
 | 4 | Animal "made something" poses | hen beside an egg, cow and pail, bees at the hive door, sheep fluffed up. Stills for the animator. | #438, #442 | todo |
 | 5 | Dishes, sheet 1 of 2 | 6 plated dishes (draft list below) | #434, #442 | todo |
@@ -86,3 +86,4 @@ Open: nothing is "spicy" yet; no plant gives heat. Toadstool and morel aren't in
   - Round 3 added "soft cel shading, shading on the underside, white highlights", "woven straw dome beehive skep made of coiled rope", and "gold bars, stacked blocks" in the negative.
   - Known problems: tiny bees mostly vanish (plan: the bee as its own pal beside the hive); brown coiled hives can read badly; cows sometimes grow little wings from their ears.
 - 2026-12-11: Molly: "ADORABLE". Picks from `design/art/barn/round1-picks.jpg`: H1 hen (`a3-d74-s802_00003_` top left), C4 cow, winged ears kept (`a3-d82-s802_00003_` top right), B1 golden hive with bees (`a2-d68-s701_00001_` bottom left), S2 sheep (`a3-d74-s802_00004_` bottom right). Cut by a corner flood fill (fuzz 7%) from each 512 quadrant, cropped clear of the neighbouring mound, kept at source size (~420–460 px wide, like the plant blooms). **This is now the animal style anchor:** later animals reuse the round-3 prompt and guide. Next: batch 2 (produce).
+- 2026-12-11: batch 2, produce. Guide `tools/art/produce_guide.py` (its `golden` arg recolours the same shapes for batch 3). Round `p1-*`: the animals' prompt minus chibi/kawaii/faces, with "face, eyes, mouth, mascot, animal, character" in the negative (a few still grew faces; skip those). Egg, milk and honey came out well. The wool read as a cloud with a stripe, so `p2-*` inpainted only the bottom-right quarter of `p1-d70-s901_00004_` from a ball-of-yarn guide (mask = that quarter, d0.75/0.85). Wool options W1–W4 are on the pick sheet.
