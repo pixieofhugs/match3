@@ -2,6 +2,28 @@
 
 A cozy match-3 game where focusing in real life earns moves, and the levels grow a garden that takes care of Princess Bumbleina.
 
+## Modules
+Code words for how games are built (`docs/adr/0003-game-modules.md`).
+
+**Earner**:
+A part that turns real life into earned minutes: focus, active minutes. A game can run several at once.
+
+**Puzzle**:
+The game that spends moves: match-3 today, word puzzles later.
+
+**Meta**:
+What earned minutes and won levels build: Starshine's grow, cook, feed and gifts circle.
+
+**Skin**:
+Everything seen, heard or read in one game: names, art, audio, fonts, copy, the character.
+_Avoid_: Theme (fine for the story's theme)
+
+**Kernel**:
+The shared core every game runs on: move bank, earned-minutes ledger, XP, bonuses, journal, save.
+
+**Shell**:
+The shared app around it all: navigation, UI kit, save file, phone calls, play log.
+
 ## Play
 
 **Move**:
@@ -94,8 +116,18 @@ A rare variant of a plant that a bloom can turn out to be.
 _Avoid_: Shiny, rare
 
 **Mana**:
-The magical resource that levels pay out. It comes in the gem colours, and each colour has its own job: green grows plants, purple grows crystals. A placeholder name until a fancier one is chosen.
+The magical resource that levels pay out. It comes in the gem colours, and each colour has two jobs, **fuel** and **attunement** (below). A placeholder name until a fancier one is chosen.
 _Avoid_: Star energy, star power
+
+**Fuel**:
+The first job of a mana colour: what its place runs on. Mint grows plants, violet grows crystals, amber fires the stove, sun lights an animal's lantern, rose feeds the heart, sky is rain.
+
+**Attunement**:
+The second job: pour one colour into a focus session before it starts, and that session's lucky rolls lean toward that colour's kind of item. It raises odds and speeds pity, never guarantees, and the odds sheet shows the attuned odds. One colour per session, optional.
+_Avoid_: Buff, boost
+
+**Quicken**:
+Mana speeding up what is brewing (sky rain, #450); separate from attunement.
 
 ## Bumbleina
 

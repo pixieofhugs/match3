@@ -113,7 +113,7 @@ struct Play {
     deal: Vec<(&'static str, u32)>,
     /// The "start" log line, written when the board is first shown: boards are also dealt off-screen.
     start: Option<String>,
-    /// ElementIntro's card, up until "Show me" (#297).
+    /// ElementIntro's card, up until the first legal swap (#297, #427).
     intro: Option<&'static tutorial::Intro>,
     /// ElementIntro's pointed swap: the board takes only it, until it's made or an item is used.
     guide: Option<(usize, usize)>,
@@ -129,15 +129,14 @@ struct Play {
 /// Seconds without a swap before the board pulses a move.
 const HINT_AFTER: f32 = 5.0;
 
-/// The idle clock one frame on: it runs while nothing is happening and resets the moment `busy`.
-/// True once, on the first frame the finished level has settled: the end (loss payout, log line) must run once
-/// even if Play's exit ever animates and `mode` stays `Play` for several more frames.
-fn end_due(pl: &mut Play) -> bool {
-    let due = pl.queue.is_empty() && pl.dust.is_empty() && pl.game.over() && !pl.ended;
-    pl.ended |= due;
-    due
+/// `Some(first)` on every frame the finished level has settled, `first` true only the once: the log line and the loss
+/// payout run on `first`, but the end event is sent every settled frame, since `Flow::step` drops events while busy.
+fn end_due(pl: &mut Play) -> Option<bool> {
+    let settled = pl.queue.is_empty() && pl.dust.is_empty() && pl.game.over();
+    settled.then(|| !std::mem::replace(&mut pl.ended, true))
 }
 
+/// The idle clock one frame on: it runs while nothing is happening and resets the moment `busy`.
 fn idle_tick(idle: f32, dt: f32, busy: bool) -> f32 {
     if busy { 0.0 } else { idle + dt }
 }
@@ -607,6 +606,14 @@ fn draw_fx(pl: &Play, b: &Board, jw: &Jewels) {
 }
 
 /// `teach`: the tutorial is on, so arming an item says what it does.
+/// ElementIntro (#427): a legal swap is the card's okay. Marks it seen and clears the card and its pointer.
+fn swipe_dismisses_intro(pl: &mut Play, save: &mut coven_meta::Save) -> bool {
+    let Some(it) = pl.intro.take() else { return false };
+    tutorial::seen(save, it.id);
+    pl.guide = None;
+    true
+}
+
 fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teach: bool) {
     dead_hook(pl);
     let dt = get_frame_time();
@@ -652,10 +659,10 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                 }
             }
         }
-        // a dead board reshuffles: twirl's swirl, a word from Bumbleina and the sound, once as the shuffle begins
         if let (Phase::Fall(s), 0.0) = (phase, pl.t) {
             s.spawned.iter().for_each(|&i| pl.dropped[i % b.w] = now); // the column's moon glints as it drops a rune in
         }
+        // a dead board reshuffles: twirl's swirl, a word from Bumbleina and the sound, once as the shuffle begins
         if matches!(phase, Phase::Fall(s) if s.reshuffled) && pl.t == 0.0 {
             let (width, mid) = (b.cs * b.w as f32, b.o + vec2(b.cs * b.w as f32, b.cs * pl.game.h as f32) / 2.0);
             pl.fx.push((effects::Fx::Twirl { board: Rect::new(b.o.x, b.o.y, width, b.cs * pl.game.h as f32) }, 0, get_time() as f32));
@@ -756,7 +763,8 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
         return;
     }
     let tray = Board::play(screen_width(), screen_height(), b.w, h).tray;
-    for (s, &k) in IN_LEVEL.iter().enumerate() {
+    let covered = pl.intro.is_some(); // the ElementIntro card is drawn over the satchel, so its pockets take no taps
+    for (s, &k) in IN_LEVEL.iter().enumerate().filter(|_| !covered) {
         let r = round_hit(slot(tray, s), 30.0 * u);
         if satchel.uses[k] == 0 {
             let why = if satchel.unlocked[k] { "none of this one left ✨".to_string() } else { format!("this one wakes on level {} ✨", UNLOCK_AT[k]) };
@@ -817,9 +825,6 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
             None => screens::why_not("nothing for the fairy swap there ✨"),
         }
         return;
-    }
-    if pl.guide.is_some_and(|g| g != (i.min(j), i.max(j))) {
-        return; // ElementIntro: only the pointed swap
     }
     match pl.game.swap(i, j) {
         Some(steps) => {
@@ -1017,16 +1022,16 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         icons::sigil_icon(jw, Icon::Locked, at, 22.0 * m);
         draw_circle(at.x, at.y, 25.0 * m, fade(hex(0x26113f), 0.45));
     }
-    // praise waits for the chain to finish, then sits in the gap between the board and the satchel, or on the satchel's label line when there is no gap
+    // praise waits for the chain to finish, then sits in the gap between the board and the satchel, or above the satchel's flap when there is no gap
     if let Some((word, life)) = pl.praise.as_mut().filter(|_| pl.queue.is_empty()) {
         if *life >= 1.0 {
             sfx::play(&format!("praise-{word}")); // first frame the word shows
         }
         let (top, bottom) = (board.bottom() + 4.0 * u, tray.y - 26.0 * u);
-        // a board wider than 9:16 fills the height and leaves no gap, so the word sits on the satchel's label line
+        // a board wider than 9:16 fills the height and leaves no gap, so the word sits above the satchel's flap
         let roomy = (bottom - top) * 0.75 >= 28.0 * u;
         let size = if roomy { (42.0 * u).min((bottom - top) * 0.75) } else { 28.0 * u };
-        let at = vec2(screen_width() / 2.0, if roomy { (top + bottom) / 2.0 } else { tray.y - 8.0 * u });
+        let at = vec2(screen_width() / 2.0, if roomy { (top + bottom) / 2.0 } else { tray.y - 16.0 * u - size * 0.3 });
         jw.glow(at, size, fade(ROSE, 0.5 * *life));
         text_in(SCRIPT, &format!("{word}!"), at.x, at.y + size * 0.3, size, fade(BLUSH, *life));
         *life -= get_frame_time() * 0.8;
@@ -2537,10 +2542,12 @@ async fn main() {
     }
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
     let lines = coven_meta::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap_or_else(|e| panic!("assets/bumbleina.txt {e}"));
+    let frame = std::thread::spawn(|| plants::decode_all(&[screens::FRAME_PNG]).remove(0)); // the mirror frame decodes beside the plants
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
     let mushrooms = plants::Plants::mushrooms();
-    // the pot sheet's (seed card, mana colour, tapped this visit), and what the last level paid into the garden
+    screens::set_frame(&frame.join().expect("frame decode"));
+    // the pot sheet's (seed card, mana colour), and what the last level paid into the garden
     let mut pot_pick = (0, coven_meta::garden::GREEN);
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
     // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
@@ -2566,6 +2573,11 @@ async fn main() {
     // desktop testing (with SIGILS_BANK): SIGILS_SEED=bok_choy puts that seed first, for PotSheet's preview
     if let Some(s) = std::env::var("SIGILS_SEED").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " "))) {
         save.garden.seeds.insert(0, s);
+    }
+    // desktop testing (with SIGILS_BANK): SIGILS_KINDS=n holds the first n species as seeds and as food, to shoot the swipe shelf
+    if let Some(n) = env("SIGILS_KINDS").filter(|_| test_run) {
+        let kinds = &coven_meta::garden::Species::ALL[..(n as usize).min(coven_meta::garden::Species::ALL.len())];
+        (save.garden.seeds, save.garden.food) = (kinds.to_vec(), kinds.to_vec());
     }
     // desktop testing (with SIGILS_GARDEN): SIGILS_BLOOM=r fills the free pots and blooms them all with roll r (0 shimmers)
     if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
@@ -2949,8 +2961,9 @@ async fn main() {
                     store.write(&save); // an item's unlock level: its 3 free uses
                 }
                 if live {
-                    if pl.intro.is_none() {
-                        step_play(&mut pl, &b, h, u, &save.satchel, save.tutorial);
+                    step_play(&mut pl, &b, h, u, &save.satchel, save.tutorial);
+                    if pl.swapped && swipe_dismisses_intro(&mut pl, &mut save) {
+                        store.write(&save); // the swap is the card's okay (#427)
                     }
                     if let Some(k) = pl.used.take() {
                         save.satchel.spend(k);
@@ -2973,14 +2986,16 @@ async fn main() {
                     if save.bank.is_empty() && pl.queue.is_empty() && !pl.game.over() {
                         evs.push(Event::BankRanOut);
                     }
-                    if end_due(&mut pl) {
-                        let left: u32 = pl.game.goals.iter().map(|g| g.1).sum::<u32>() + pl.game.blockers_left();
-                        log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, pl.game.moves_left));
-                        pl.end_t = 0.0;
-                        one_more = false;
-                        if !pl.game.won() {
-                            paid = (None, save.garden.lose(pl.game.cleared));
-                            store.write(&save);
+                    if let Some(first) = end_due(&mut pl) {
+                        if first {
+                            let left: u32 = pl.game.goals.iter().map(|g| g.1).sum::<u32>() + pl.game.blockers_left();
+                            log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, pl.game.moves_left));
+                            pl.end_t = 0.0;
+                            one_more = false;
+                            if !pl.game.won() {
+                                paid = (None, save.garden.lose(pl.game.cleared));
+                                store.write(&save);
+                            }
                         }
                         evs.push(if pl.game.won() { Event::LevelWon } else { Event::LevelLost });
                     }
@@ -2998,11 +3013,7 @@ async fn main() {
                     screens::intro::guide(&b, g);
                 }
                 if let Some(it) = pl.intro.filter(|_| live) {
-                    if screens::intro::element(it, &jw, b.o.y + pl.game.h as f32 * b.cs) {
-                        tutorial::seen(&mut save, it.id);
-                        store.write(&save);
-                        pl.intro = None;
-                    }
+                    screens::intro::element(it, &jw, b.o.y + pl.game.h as f32 * b.cs);
                 }
                 if matches!(mode, Screen::Win | Screen::OutOfMoves) {
                     pl.end_t += get_frame_time();
@@ -3439,15 +3450,33 @@ mod tests {
     }
 
     #[test]
+    fn a_swap_with_an_intro_up_clears_it_and_marks_it_seen() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 1, 1);
+        let mut save = coven_meta::Save::new();
+        pl.intro = coven_meta::tutorial::intro(1);
+        pl.guide = pl.game.bot_move();
+        let (i, j) = pl.game.legal_moves()[0]; // not necessarily the pointed pair: any legal swap counts
+        assert!(pl.game.swap(i, j).is_some());
+        pl.swapped = true;
+        assert!(swipe_dismisses_intro(&mut pl, &mut save));
+        assert!(pl.intro.is_none() && pl.guide.is_none());
+        assert!(!coven_meta::tutorial::due(&save, "basics:match"));
+        assert!(!swipe_dismisses_intro(&mut pl, &mut save));
+    }
+
+    #[test]
     fn the_level_end_runs_once() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
         let mut pl = Play::new(&level, 1, 1);
-        assert!(!end_due(&mut pl)); // still playing
+        assert_eq!(end_due(&mut pl), None); // still playing
         pl.game.moves_left = 0;
         assert!(pl.game.over());
-        assert!(end_due(&mut pl));
-        assert!(!end_due(&mut pl)); // later frames on the same Play pay nothing
+        assert_eq!(end_due(&mut pl), Some(true));
+        // a dropped event is re-sent: later frames still say "settled", but only the first pays
+        assert_eq!(end_due(&mut pl), Some(false));
     }
 
     #[test]

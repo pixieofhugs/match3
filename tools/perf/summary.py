@@ -32,9 +32,15 @@ def read(path):
     return rows
 
 
+def thin_screens(table, runs):
+    return sorted({s for s, _ in table} - {s for (s, ph), v in table.items() if ph == "idle" and v[2] >= MIN_IDLE * runs})
+
+
 def self_test():
     rows = summarise([[("Win", "in", 4.0), ("Win", "in", 30.0)], [("Win", "in", 5.0), ("Win", "in", 6.0)]])
     assert rows[("Win", "in")] == (6.0, 5.5, 4), rows  # run 1's 30 ms spike didn't repeat
+    settled = [("A", "idle", 1.0)] * MIN_IDLE + [("B", "in", 1.0), ("B", "out", 1.0)]
+    assert thin_screens(summarise([settled]), 1) == ["B"]  # 45 idle frames pass; in/out rows alone are thin
 
 
 if __name__ == "__main__":
@@ -49,7 +55,7 @@ if __name__ == "__main__":
         print(f"{screen:14}{phase:7}{worst:9.1f}{med:8.1f}{n:8}{'   OVER' if bad else ''}")
     print(f"frame guard: {'FAIL' if over else 'PASS'} -- {over} of {len(table)} over {budget:g} ms")
     # a leg that bounces (#397) logs a few idle frames or none: every toured screen must settle for a dwell
-    thin = sorted({s for s, _ in table} - {s for (s, ph), v in table.items() if ph == "idle" and v[2] >= MIN_IDLE * len(paths)})
+    thin = thin_screens(table, len(paths))
     for s in thin:
         print(f"{s}: fewer than {MIN_IDLE} idle frames a run (the leg bounced or never settled)")
     print(f"idle check: {'FAIL' if thin else 'PASS'}")

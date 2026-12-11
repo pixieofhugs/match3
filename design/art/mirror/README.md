@@ -11,3 +11,5 @@ Pick: `mf5-d76-s82_00003_.png` (stained crystals, a pink heart gem at the tip, t
 Cut with a white flood fill from the corners and the glass centre (fuzz 8%), trimmed, scaled to 400 px wide, into `app/art/mirror/frame.png` (400x696).
 
 The glass hole sits at (0.1119, 0.0932) of the frame and is 0.7761 x 0.8682 of its size.
+
+Licence: Animagine XL 4.0, CreativeML Open RAIL++-M.

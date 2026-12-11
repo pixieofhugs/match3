@@ -30,8 +30,8 @@ fn hand(tip: Vec2, s: f32) {
     }
 }
 
-/// ElementIntro's card over the satchel. True when "Show me" is tapped.
-pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) -> bool {
+/// ElementIntro's card over the satchel. No button: the first legal swap dismisses it (#427).
+pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // the card's ribbon sits just under the board (the mockup's place), slid up only as far as it takes to stay on screen
@@ -39,8 +39,8 @@ pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) -> bool {
     let want = |gap: f32| board_bottom + gap * m - k.p(0.0, 546.0).y;
     // on a short window (9:16) the full card would ride up over the board's last row: use the compact card, with no goal line
     let tight = room(830.0) < want(26.0);
-    // (card bottom, medallion y and scale, line y, button y and height) in mock px
-    let (bottom, my, z, ly, by, bh) = if tight { (738.0, 628.0, 0.62, 683.0, 697.0, 36.0) } else { (830.0, 650.0, 1.0, 734.0, 754.0, 56.0) };
+    // (card bottom, medallion y and scale, line y) in mock px; no button, so the card ends under Bumbleina's line
+    let (bottom, my, z, ly) = if tight { (708.0, 628.0, 0.62, 683.0) } else { (772.0, 650.0, 1.0, 734.0) };
     let dy = want(if tight { 4.0 } else { 26.0 }).min(room(bottom)).max(-40.0 * m);
     let (r, p) = (|x, y, w, h| { let q = k.r(x, y, w, h); Rect::new(q.x, q.y + dy, q.w, q.h) }, |x, y| k.p(x, y) + vec2(0.0, dy));
     // opaque base: `sv` is 0.95 alpha and the satchel under it must not show through
@@ -52,15 +52,12 @@ pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) -> bool {
     let c = p(82.0, my);
     medallion(c, 48.0 * m * z, m);
     art(jw, it.id, c, 30.0 * m * z, now);
-    text_a(DECO, it.name, p(146.0, 0.0).x, p(0.0, 618.0).y, 21.0 * m, TITLE, 0.0);
+    text_a(DECO, &it.title(), p(146.0, 0.0).x, p(0.0, 618.0).y, 21.0 * m, TITLE, 0.0);
     text_fit(BODY, it.rule, r(146.0, 626.0, 214.0, 44.0), 15.0 * m, m, SV);
     if !tight {
         text_fit(BODY, it.goal, r(146.0, 672.0, 214.0, 34.0), 12.5 * m, m, LBL);
     }
     text_in(SCRIPT, it.line, p(195.0, 0.0).x, p(0.0, ly).y, 16.0 * m, BLUSH);
-    let go = r(32.0, by, 326.0, bh);
-    pill_button(go, "Show me", true, m, now);
-    tapped(go)
 }
 
 /// ItemUnlock: item `k` on turning rays, its effect and its free uses. True when "Into the satchel" is tapped.

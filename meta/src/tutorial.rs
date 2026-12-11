@@ -39,6 +39,17 @@ pub struct Intro {
     pub line: &'static str,
 }
 
+impl Intro {
+    /// The card's title: the jar's is built from the shared resource word, so a rename of "mana" reaches it.
+    pub fn title(&self) -> String {
+        if self.id != "element:jar" {
+            return self.name.to_string();
+        }
+        let mut w = crate::garden::MANA.chars();
+        w.next().map_or(String::new(), |f| f.to_uppercase().chain(w).collect::<String>() + " jar")
+    }
+}
+
 const BLOCKERS: &str = "clear them all to push back the invaders";
 
 /// One per "intro:" level in `levels/` (design/levels.md § Schedule).
@@ -55,7 +66,7 @@ pub const INTROS: [Intro; 16] = [
     Intro { level: 30, id: "element:seeds", name: "Star seed", rule: "Bring it down to the bottom of the board to collect it.", goal: "collect them all to plant later", line: "My seeds! Help them home." },
     Intro { level: 37, id: "element:ribbon", name: "Hex ribbon", rule: "Its gem can't move, but match it where it sits to untie it.", goal: BLOCKERS, line: "Tied up in hexes! Let's untie it." },
     Intro { level: 43, id: "element:deep_frost", name: "Deep frost", rule: "Two layers: clear the gem on it twice to melt it.", goal: BLOCKERS, line: "Extra chilly! Twice as warm, then." },
-    Intro { level: 49, id: "element:jar", name: "Mana jar", rule: "Clear 6 gems of its colour beside it and it bursts.", goal: BLOCKERS, line: "Fill it up with its own colour!" },
+    Intro { level: 49, id: "element:jar", name: "", rule: "Clear 6 gems of its colour beside it and it bursts.", goal: BLOCKERS, line: "Fill it up with its own colour!" },
     Intro { level: 56, id: "element:stone", name: "Hex stone", rule: "Matches can't touch it. Only a power piece's blast breaks it.", goal: BLOCKERS, line: "Too hard to match. Make a blast!" },
     Intro { level: 64, id: "element:bramble", name: "Hex bramble", rule: "One match beside it clears it. Leave it alone and it spreads.", goal: BLOCKERS, line: "Snip it before it grows!" },
     Intro { level: 73, id: "element:tower", name: "Invader tower", rule: "Each match beside it is one hit. After 8, the invader flees.", goal: BLOCKERS, line: "Their tower! Let's chase them off." },

@@ -29,6 +29,7 @@ build-android.sh    cross-compiles the .so, builds the APK with Gradle, installs
 ```
 
 ## Rules that hold everywhere
+- **Games are built from modules** (`docs/adr/0003-game-modules.md`): one or more earners, a puzzle, a meta and a skin on a shared kernel and shell. Until the split wave (#454), new code follows its rules inside today's crates: no skin words outside content tables and `app`, no new dependency between focus, match-3 and the circle, and saves that always load.
 - Power pieces follow the genre standard: 4 in a line makes a Row/Col clearer (perpendicular to the match), an L or T makes a Bomb (3x3), 5 in a line makes a Star (swap with anything: clears that colour). Power pieces caught in any clear go off too. Swapping two power pieces combines them (line+line cross, line+bomb 3 rows+3 cols, bomb+bomb 5x5, Star+power converts that colour, Star+Star clears the board). All in `core`, tested there.
 - **`core` is pure and deterministic.** The same level, seed and swaps always give the same board. That makes the bot, the tests and future replay files all possible. Never call the system clock or a global RNG in `core`.
 - **The renderer only animates.** `Game::swap` returns `Vec<Step>`, one per cascade wave (`cleared`, then `falls` as (from, to), then `spawned`). The app plays these back and then draws `game.cells`. Game logic never lives in `app`.

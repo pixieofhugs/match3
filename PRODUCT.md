@@ -79,7 +79,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
 ```
 - **Home screen = the garden**, Township-style: you land on Bumbleina's garden, with buttons to the **pomodoro** and the **match-3**. (Clothes and friends hang off the garden screen once they exist.)
 - **Puzzle (primary, confirmed):** swap-to-match on a grid; industry-standard specials and blockers (§3). Levels are the invader fights.
-- **Meta: the garden (replaces merge, 2026-12-09).** Levels pay out **seeds** and **mana**. **Green mana grows plants**; the other mana colours each power a different part of the game (Molly, 2026-12-09): purple grows magic crystals, and the rest are still to be decided. Plants never wilt or die (pillar 4); an untended garden just waits.
+- **Meta: the garden (replaces merge, 2026-12-09).** Levels pay out **seeds** and **mana**. **Every mana colour has two jobs** (below). Plants never wilt or die (pillar 4); an untended garden just waits.
 - **Pomodoro (built in, cute).** The only way to earn moves when you run out. It's measurable, and it lives in the same app, so there's nothing to sync.
 - **Growth: "pour, then bloom on focus"** (research: `research/garden-meta.md`).
   - Plant a seed in a **pot**, then pour mana: it becomes a **bud** instantly.
@@ -93,8 +93,22 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - Art: one drawing per species per growth stage (sprout, bud, bloom), in natural colours (`design/plants.md`).
 - **Categories have jobs:** fruits, veggies and mushrooms are food; flowers are kept as decorations; carnivorous plants are collection and decoration now and kingdom guards later.
 - **Herbarium:** the first bloom of each species is logged there forever. After that, a bloom can be **harvested** into food (freeing the pot). A shimmer can be **kept** as a garden decoration instead.
+- **Mana jobs (Molly approved, 2026-12-11; #440, circle epic #433).** Colours are named by `meta/src/garden.rs` (`name()`, `MANA`), never typed by hand (#383). Each colour is **fuel** for its place and **attunes** a focus session toward its kind of item (#449). Mana can also **quicken** what is brewing (#450).
+
+  | Colour | Fuel (its place) | Attune a session toward |
+  |---|---|---|
+  | mint | grows plants in pots | shimmer blooms and rare seeds |
+  | violet | grows crystals in the Caves | shimmer crystals, which melt into triple starshine |
+  | amber | the stove's fire, a pinch per pot | perfect dishes |
+  | sun | lights an animal's lantern | golden produce |
+  | rose | her heart: a feed with rose fills a little more | heart-gift tiers (two charms, rare items, the cosmetic jackpot) |
+  | sky | rain: quickens brews (#450) | outfit charging: a charge can finish "dazzling" (a shimmer variant of the outfit) |
+
+  - Attunement raises odds and speeds that moment's pity. It never guarantees anything, and the odds sheet shows the attuned odds. Numbers (strength, quicken rate) are tracked on #453.
+  - One colour per session, picked on Focus setup; skipping is fine.
+  - A win pays the colours you cleared most, so what you match on the board is what you are building toward. Mana is earned only on the board, so this ties the board to the focus side without letting play replace focus.
 - **Level rewards:**
-  - A win pays 1 seed plus mana. The mana colours are the gem colours you cleared most in that level: green feeds the garden, purple the crystals.
+  - A win pays 1 seed plus mana. The mana colours are the gem colours you cleared most in that level: what you clear is what you build toward (see mana jobs).
   - Seeds are drawn from unlocked species, weighted toward ones missing from the herbarium.
 - **Seed rarity:** 4 tiers, **common · dewy · starlit · moonkissed** (placeholder names, kept separate from the praise ladder). Rarity belongs to the species.
   - Rare seeds come from effort: labelled hard levels give better odds, the full-session bonus can roll a rarer seed, and Bumbleina's full-energy gift is always starlit or better.

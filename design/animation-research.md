@@ -91,7 +91,7 @@ Source tags: **[L2D]** docs.live2d.com, **[Spine]** esotericsoftware.com, **[God
 **Tools**
 - macroquad 0.4.16 `draw_mesh` (u16 indices, 10k vertex batch) and an in-house 2-bone skinning helper next to `draw_curl`.
 - ComfyUI: `rig.py paint`, plus crop-and-stitch and union ControlNet (AnimeLineart/depth). Lineart mode tried once in #228; depth mode still untested (draft PR #228, `tools/art/wave_art.py` (its own crop-and-stitch code; xinsir controlnet-union-sdxl promax installed on the desktop)); the models may need installing elsewhere. The GPL-3.0 ComfyUI-Inpaint-CropAndStitch pack is a tool only, never shipped. `rig.py alpha` for cut-outs.
-- Preview: `SIGILS_BEE`, `SIGILS_SHOT`, `SIGILS_BANK=50`, run on the hidden Hyprland workspace.
+- Preview: `SIGILS_BEE`, `SIGILS_SHOT`, `SIGILS_BANK=50`, run on the hidden Hyprland workspace. SIGILS_BANK runs are silent (#273); never call pactl.
 
 **Acceptance checks**
 1. Unit tests: at t=0 and after the gesture, every arm vertex is at its rest position. The timing table is monotonic. Elbow-weight vertices bend without inverted triangles (signed area > 0).
