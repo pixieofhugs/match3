@@ -60,9 +60,9 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - **wants:** "I'd love a pink moonbell!" A want waits forever and pays a bonus when granted.
   - **reunion:** coming back after a gap, she shares a diary entry or a trinket she found, along with the one capped return gift. Absence copy is about the situation ("the garden kept your buds safe ✨") and shows only totals that go up, never "days missed". At most a little comic mess (a cloud-bunny in a pot), cleared by one session and never piling up.
   - **Later (not v1):** Sims-style, with several needs rather than one energy meter. Constraint: needs reset to happy each day or drain only during play, never while you're away.
-  - **protect her kingdom:** match-3 levels are fending off the invaders (the evil wizards)
+  - **find the way home, then reclaim it:** match-3 levels are spells; in part 1 they get her what she needs and bring her closer to home, in part 2 they push the robots out of the Cloud Kingdom (`design/lore.md`)
   - **make her friends:** new friends show up as the kingdom grows; they give one-line notes and requests
-- **Premise (Molly writes the story):** evil wizards are attacking the Cloud Kingdom. Bumbleina grows **mana** (placeholder name; a fancier one later) to stop them. Keep the story very basic: short beats and one-line notes from friends. No adventure mode.
+- **Premise (Molly writes the story; full version in `design/lore.md`, 2026-12-10):** Bumbleina was royalty in the Cloud Kingdom, where everyone fed and cared for her. Now far from home, she has to learn to do it all herself. She powers her celestial magic with focus, and spends it in the match-3 casting rune spells for food, clothes, and eventually the way home. Part 2: home has been taken over by robots (cloud computing jokes), and she finds the strength to reclaim her throne while still caring for herself. Keep the story very basic: short beats and one-line notes from friends. No adventure mode.
 - **IP caution:** moons plus magical girls sits close to Sailor Moon. Character designs and transformation imagery must be clearly original.
 
 ## 5. Core loops
@@ -70,7 +70,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
  Pomodoro (focus timer, in-app) ──► moves   (1 minute of focus = 1 move)
                                        │
                                        ▼
- Match-3 level  = fending off invaders ──► seeds + mana (several varieties)
+ Match-3 level  = casting a spell     ──► seeds + mana (several varieties)
                                                    │
                                                    ▼
                        GARDEN (home screen) ── plant, grow ──► cute plants
@@ -78,7 +78,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
                      food for Bumbleina · coins for clothes · friends arrive
 ```
 - **Home screen = the garden**, Township-style: you land on Bumbleina's garden, with buttons to the **pomodoro** and the **match-3**. (Clothes and friends hang off the garden screen once they exist.)
-- **Puzzle (primary, confirmed):** swap-to-match on a grid; industry-standard specials and blockers (§3). Levels are the invader fights.
+- **Puzzle (primary, confirmed):** swap-to-match on a grid; industry-standard specials and blockers (§3). Levels are spells (`design/lore.md`).
 - **Meta: the garden (replaces merge, 2026-12-09).** Levels pay out **seeds** and **mana**. **Green mana grows plants**; the other mana colours each power a different part of the game (Molly, 2026-12-09): purple grows magic crystals, and the rest are still to be decided. Plants never wilt or die (pillar 4); an untended garden just waits.
 - **Pomodoro (built in, cute).** The only way to earn moves when you run out. It's measurable, and it lives in the same app, so there's nothing to sync.
 - **Growth: "pour, then bloom on focus"** (research: `research/garden-meta.md`).
@@ -103,7 +103,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - A loss pays a little consolation mana.
   - Unused level moves are refunded to the move bank on a win.
   - Amounts are tuned together with the move economy.
-- **Progression:** levels form one linear sequence through the kingdom. Each win pushes the invaders back a step, and the garden screen shows how far you've reclaimed (kingdom progress measures the puzzle).
+- **Progression:** levels form one linear sequence through the kingdom. Each win is a step along the way home (part 1) or a cloud reclaimed from the robots (part 2), and the garden screen shows how far you've come (kingdom progress measures the puzzle).
 - **XP measures you:** earned from focused minutes (and daily questions). Each player level unlocks something: another pot, a seed species, a mana colour's use, later outfits.
   - **Builder defaults (#12, 2026-12-10; tune with the month sim):** 1 XP per paid focused minute, granted when the session settles. Going from level n to n+1 costs 75 × n XP (level 2 at 75, 3 at 225, 4 at 450, 5 at 750, 10 at 3375). Level 1 starts with 3 pots, green mana, and the common and dewy fruits and veggies. Each level then unlocks one thing (`meta/src/xp.rs` `UNLOCKS`): 2 violet mana (crystals) · 3 pumpkin · 4 the 4th pot · 5 watermelon · 6 mushrooms (common and dewy) · 7 tomato · 8 dragonfruit · 9 toadstool · 10 glowcap. Main draws four pots, so the table stops at four; flowers and carnivorous plants get rows when their art lands. Old saves start at level 1.
   - **Kingdom progress:** one step per level won, ever, out of the levels there are (100). Main and the Win card show it as ten beads, one lit per tenth. Main's locket shows the player level; the Play ribbon shows the puzzle level.

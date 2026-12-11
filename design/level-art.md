@@ -32,7 +32,7 @@ Everything below except the invader wizard is now **drawn in code** in `app/src/
 | 73 | **Invader tower** (2×2) | 3: whole, cracked, crumbling | collapses; a **chibi evil wizard** pops out and flees with a poof | the first time the invaders appear on screen: needs a wizard character design first (see below) |
 
 ## Character
-- **Invader wizard (chibi):** cute and comic villain, for the tower collapse and the intro cards. It needs 2–3 poses: smug, startled and fleeing. The design must be original (PRODUCT §4, IP caution). Make local concept art first, for Molly to pick from.
+- **Invader wizard (chibi):** _on hold (2026-12-10): the invaders are now robots, part 2 only; see `design/lore.md`._ cute and comic villain, for the tower collapse and the intro cards. It needs 2–3 poses: smug, startled and fleeing. The design must be original (PRODUCT §4, IP caution). Make local concept art first, for Molly to pick from.
 
 ## Satchel magic items
 Each one needs a **slot icon** (128×128, sits in a 48 pt round slot), a **use effect**, and an **unlock card** (768×768, the "new magic item!" moment).

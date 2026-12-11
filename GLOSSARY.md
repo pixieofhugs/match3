@@ -12,7 +12,7 @@ _Avoid_: Turn
 The player's saved-up moves, filled by focus sessions and drawn down by every swap.
 
 **Level**:
-One match-3 board with its own move limit and goals; in the story, one fight against the invaders.
+One match-3 board with its own move limit and goals; in the story, one spell Bumbleina casts.
 
 **Blocker**:
 A board element that gets in the way and is usually a goal: gloom cloud, frost, hex ribbon, mana jar, hex stone, hex bramble, invader tower. Rules in `design/levels.md`.
@@ -32,10 +32,10 @@ _Avoid_: Booster (fine in research notes)
 One satchel item, such as the moon pin or a comet charm.
 
 **Invaders**:
-The evil wizards attacking the Cloud Kingdom.
+The robots that took over the Cloud Kingdom while Bumbleina was away; they appear in part 2 (`design/lore.md`). Earlier docs called them evil wizards.
 
 **Kingdom progress**:
-How many levels the player has won, each one pushing the invaders back a step; shown as beads on Main and the Win card.
+How many levels the player has won: in part 1 the way home, in part 2 the clouds reclaimed from the robots; shown as a road of cloud isles to the castle on Main and the Win card.
 
 ## Real life
 
@@ -100,7 +100,7 @@ _Avoid_: Star energy, star power
 ## Bumbleina
 
 **Star child**:
-What Bumbleina is in the story: a magical royal of the Cloud Kingdom.
+What Bumbleina is in the story: a magical royal of the Cloud Kingdom, now far from home and learning to look after themself (`design/lore.md`).
 
 **Bumbleina**:
 The star child the player takes care of. The player chooses their name, pronouns, title and starter outfit at creation; "Princess Bumbleina" is only the name used in docs and code.
