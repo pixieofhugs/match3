@@ -3085,7 +3085,8 @@ fn pop_sounds(wave: usize, created: &[(usize, Cell)]) {
     sfx::play(&format!("pop-{}", wave.min(4)));
     for &(_, c) in created {
         if let Cell::Special(_, p) = c {
-            sfx::play(["power-made-clearer", "power-made-bomb", "power-made-star"][power_kind(p)]);
+            let clearer = ["power-made-clearer-1", "power-made-clearer-2", "power-made-clearer-4"][macroquad::rand::gen_range(0, 3)]; // three harp takes, Molly 2026-12-10
+            sfx::play([clearer, "power-made-bomb", "power-made-star"][power_kind(p)]);
         }
     }
 }
