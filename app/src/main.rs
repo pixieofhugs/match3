@@ -978,6 +978,22 @@ const LBL: Color = hex(0xc9c0ee);
 const BLUSH: Color = hex(0xffd0e3);
 const FRAME: Color = hex(0x160d33);
 const ROSE: Color = hex(0xf07fae);
+/// Silver from dark to pale: an orb's rim, a mirror's rim, a charm's rim. TITLE is the brightest silver.
+const SILVER_DEEP: Color = hex(0xa99fd6);
+const SILVER_MID: Color = hex(0xb9b0e0);
+const SILVER_PALE: Color = hex(0xd9d2f5);
+/// A charm's or locket's night face.
+const NIGHT_FACE: Color = hex(0x1a1040);
+/// Focus mana (sky): the orb's glass, the mana from deep to bright, and the ink that drops behind text on it.
+const ORB_GLASS: Color = hex(0x10163a);
+const MANA_DEEP: Color = hex(0x1d3f8f);
+const MANA_MID: Color = hex(0x4f9be8);
+const MANA_INK: Color = hex(0x0f1a3d);
+/// The mirror's glass, lit at its middle and dark at its rim.
+const MIRROR_LIT: Color = hex(0x463494);
+const MIRROR_DARK: Color = hex(0x150d38);
+/// An unlit star or socket's inner ring.
+const DIM_VIOLET: Color = hex(0x6b5fa8);
 
 fn fade(c: Color, a: f32) -> Color {
     Color::new(c.r, c.g, c.b, c.a * a)
@@ -1054,10 +1070,25 @@ fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
     let (t, seed) = (get_time() as f32, (r.x * 7.0 + r.y) as u32);
     let short = r.w.min(r.h) / m;
     let s = (short / 160.0).clamp(0.4, 1.0); // sparkles shrink with the panel
-    let g = 0.5 + 0.5 * s;
-    outline(&pts, 8.0 * m, fade(LAVENDER, 0.16));
-    outline(&pts, 2.4 * m, LAVENDER);
-    outline(&pts, 1.0 * m, fade(WHITE, 0.75));
+    star_path(&pts, m, 0.5 + 0.5 * s, seed, t, deg);
+    if !corners || short < 60.0 {
+        return;
+    }
+    let k = rad.min(r.w / 2.0).min(r.h / 2.0) * 0.29;
+    for (j, p) in [vec2(r.x + k, r.y + k), vec2(r.right() - k, r.y + k), vec2(r.right() - k, r.bottom() - k), vec2(r.x + k, r.bottom() - k)].into_iter().enumerate() {
+        let p = turn(p);
+        let tw = keys(jewel::clock(t, seed, 90 + j as u32, 4.0, 3.0), &[(0.0, 0.0), (0.9, 0.0), (0.95, 1.0), (1.0, 0.0)]);
+        draw_circle(p.x, p.y, 9.0 * s * m, fade(LAVENDER, 0.18));
+        draw_circle(p.x, p.y, 5.0 * s * m, fade(LAVENDER, 0.35));
+        jewel::sparkle(p, (11.0 + 4.0 * tw) * s * m, deg, WHITE);
+    }
+}
+/// The board's star line along any closed outline `pts`: lavender halo and line, a white core, and star dots every
+/// 40px that twinkle on their own clocks (`g` scales the dots).
+fn star_path(pts: &[Vec2], m: f32, g: f32, seed: u32, t: f32, deg: f32) {
+    outline(pts, 8.0 * m, fade(LAVENDER, 0.16));
+    outline(pts, 2.4 * m, LAVENDER);
+    outline(pts, 1.0 * m, fade(WHITE, 0.75));
     let seg = |i: usize| pts[i].distance(pts[(i + 1) % pts.len()]);
     let len: f32 = (0..pts.len()).map(seg).sum();
     let n = (len / (40.0 * m)).round().max(4.0) as usize;
@@ -1077,17 +1108,6 @@ fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
         if tw > 0.01 {
             jewel::sparkle(q, 8.0 * g * m * tw, 45.0 * u + deg, WHITE);
         }
-    }
-    if !corners || short < 60.0 {
-        return;
-    }
-    let k = rad.min(r.w / 2.0).min(r.h / 2.0) * 0.29;
-    for (j, p) in [vec2(r.x + k, r.y + k), vec2(r.right() - k, r.y + k), vec2(r.right() - k, r.bottom() - k), vec2(r.x + k, r.bottom() - k)].into_iter().enumerate() {
-        let p = turn(p);
-        let tw = keys(jewel::clock(t, seed, 90 + j as u32, 4.0, 3.0), &[(0.0, 0.0), (0.9, 0.0), (0.95, 1.0), (1.0, 0.0)]);
-        draw_circle(p.x, p.y, 9.0 * s * m, fade(LAVENDER, 0.18));
-        draw_circle(p.x, p.y, 5.0 * s * m, fade(LAVENDER, 0.35));
-        jewel::sparkle(p, (11.0 + 4.0 * tw) * s * m, deg, WHITE);
     }
 }
 /// The spec's `.icon` button: a round dark-violet button with a silver stroke and the double ring.
@@ -2480,6 +2500,10 @@ async fn main() {
     // desktop testing (with SIGILS_BANK): SIGILS_SEAL=1 starts a full session an hour ago, so its seal waits unbroken
     if test_run && std::env::var("SIGILS_SEAL").is_ok() {
         save.focus = Some(coven_meta::focus::Session::start(clock.now - 3600, coven_meta::focus::PRESETS[0]));
+    }
+    // desktop testing (with SIGILS_BANK): SIGILS_FOCUS_MIN=14 starts the default session 14 minutes ago, to shoot the circle part-lit (14.9 lights a star 6s in)
+    if let Some(n) = std::env::var("SIGILS_FOCUS_MIN").ok().filter(|_| test_run).and_then(|n| n.parse::<f64>().ok()) {
+        save.focus = Some(coven_meta::focus::Session::start(clock.now - (n * 60.0) as u64, coven_meta::focus::DEFAULT_PRESET));
     }
     // desktop testing (with SIGILS_BANK): SIGILS_WANT=bok_choy makes that her wish, to shoot the wish card's steps
     if let Some(s) = std::env::var("SIGILS_WANT").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " "))) {
