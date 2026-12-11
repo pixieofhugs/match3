@@ -31,21 +31,25 @@ fn hand(tip: Vec2, s: f32) {
 }
 
 /// ElementIntro's card over the satchel. True when "Show me" is tapped.
-pub fn element(it: &Intro, jw: &Jewels) -> bool {
+pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) -> bool {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    sv(k.r(14.0, 566.0, 362.0, 264.0), 22.0 * m, m);
-    ribbon(k.r(125.0, 546.0, 140.0, 40.0), "New!", 18.0 * m, m);
-    twinkle(jw, k.p(14.0, 566.0), 22.0 * m, now, 0.0);
-    twinkle(jw, k.p(376.0, 830.0), 20.0 * m, now, 1.1);
-    let c = k.p(82.0, 650.0);
+    // the card's ribbon sits just under the board (the mockup's place), slid up only as far as it takes to stay on screen
+    let dy = board_bottom + 26.0 * m - k.p(0.0, 546.0).y;
+    let dy = dy.min(screen_height() - 10.0 * m - k.p(0.0, 830.0).y).max(-40.0 * m);
+    let (r, p) = (|x, y, w, h| { let q = k.r(x, y, w, h); Rect::new(q.x, q.y + dy, q.w, q.h) }, |x, y| k.p(x, y) + vec2(0.0, dy));
+    sv(r(14.0, 566.0, 362.0, 264.0), 22.0 * m, m); // opaque: the satchel under it must not show through
+    ribbon(r(125.0, 546.0, 140.0, 40.0), "New!", 18.0 * m, m);
+    twinkle(jw, p(14.0, 566.0), 22.0 * m, now, 0.0);
+    twinkle(jw, p(376.0, 830.0), 20.0 * m, now, 1.1);
+    let c = p(82.0, 650.0);
     medallion(c, 48.0 * m, m);
     art(jw, it.id, c, 30.0 * m, now);
-    text_a(DECO, it.name, k.p(146.0, 0.0).x, k.p(0.0, 618.0).y, 21.0 * m, TITLE, 0.0);
-    text_fit(BODY, it.rule, k.r(146.0, 626.0, 214.0, 44.0), 15.0 * m, m, SV);
-    text_fit(BODY, it.goal, k.r(146.0, 672.0, 214.0, 34.0), 12.5 * m, m, LBL);
-    text_in(SCRIPT, it.line, k.p(195.0, 0.0).x, k.p(0.0, 734.0).y, 16.0 * m, BLUSH);
-    let go = k.r(32.0, 754.0, 326.0, 56.0);
+    text_a(DECO, it.name, p(146.0, 0.0).x, p(0.0, 618.0).y, 21.0 * m, TITLE, 0.0);
+    text_fit(BODY, it.rule, r(146.0, 626.0, 214.0, 44.0), 15.0 * m, m, SV);
+    text_fit(BODY, it.goal, r(146.0, 672.0, 214.0, 34.0), 12.5 * m, m, LBL);
+    text_in(SCRIPT, it.line, p(195.0, 0.0).x, p(0.0, 734.0).y, 16.0 * m, BLUSH);
+    let go = r(32.0, 754.0, 326.0, 56.0);
     pill_button(go, "Show me", true, m, now);
     tapped(go)
 }
@@ -102,6 +106,7 @@ fn art(jw: &Jewels, id: &str, c: Vec2, h: f32, t: f32) {
         "element:star" | "element:combos" => draw_piece(jw, Cell::Special(0, Power::Star), c, h * 0.68, t, 1, Pose::default()),
         "element:cloud" => jw.cloud(c, h, 1, t, 1),
         "element:thick_cloud" => jw.cloud(c, h, 2, t, 1),
+        "element:storm_cloud" => jw.cloud(c, h, 3, t, 1),
         "element:frost" | "element:deep_frost" => {
             jw.frost(c, h, 1 + (id == "element:deep_frost") as u8, t, 1);
             gem(4);

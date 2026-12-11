@@ -849,8 +849,8 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         (pl.tied[2] > 0).then(|| ("stones", format!("{} / {}", gone(2), pl.tied[2]))),
         (pl.tied[3] > 0).then(|| ("brambles", tied(&pl.shown, 3).to_string())),
         (pl.tied[4] > 0).then(|| ("towers", format!("{} / {}", gone(4), pl.tied[4]))),
-        pl.deal.iter().any(|g| g.0 == "clouds").then(|| ("clouds", pl.game.blocker_left("clouds").to_string())),
-        pl.deal.iter().any(|g| g.0 == "frost").then(|| ("frost", pl.game.blocker_left("frost").to_string())),
+        pl.deal.iter().any(|g| g.0 == "clouds").then(|| ("clouds", pl.shown.iter().map(|c| if let Cell::Cloud(n) = c { *n as u32 } else { 0 }).sum::<u32>().to_string())),
+        pl.deal.iter().any(|g| g.0 == "frost").then(|| ("frost", pl.frost.iter().map(|&f| f as u32).sum::<u32>().to_string())),
     ]
     .into_iter()
     .flatten()
@@ -1168,14 +1168,20 @@ fn fit_step(max: f32, n: usize, span: f32) -> f32 {
 fn shrink_to(w: f32, max: f32) -> f32 {
     (max / w).min(1.0)
 }
+/// How wide a `gem_run` line is at `size`, given how wide `tw` says a string is.
+fn run_width(tw: &dyn Fn(&str, f32) -> f32, head: &str, items: &[(GoalIcon, String)], size: f32) -> f32 {
+    let gap = size * 0.9;
+    let hw = if head.is_empty() { -gap } else { tw(head, size) };
+    hw + items.iter().map(|(_, s)| gap + size * 1.1 + size * 0.3 + tw(s, size)).sum::<f32>()
+}
+/// True when the Pause line would shrink under the 11 mock px floor at `size`, so it takes two lines.
+fn pause_two_lines(width: f32, size: f32, max_w: f32, m: f32) -> bool {
+    size * shrink_to(width, max_w) < 11.0 * m
+}
 /// A centred line no wider than `max_w`: `head`, then each goal as its gem sigil and a label.
 #[allow(clippy::too_many_arguments)]
 fn gem_run(jw: &Jewels, at: Vec2, head: &str, items: &[(GoalIcon, String)], face: usize, size: f32, max_w: f32, col: Color) {
-    let width = |size: f32| {
-        let gap = size * 0.9;
-        let hw = if head.is_empty() { -gap } else { text_w(face, head, size) };
-        hw + items.iter().map(|(_, s)| gap + size * 1.1 + size * 0.3 + text_w(face, s, size)).sum::<f32>()
-    };
+    let width = |size: f32| run_width(&|s, z| text_w(face, s, z), head, items, size);
     let size = size * shrink_to(width(size), max_w);
     let (icon, gap, total) = (size * 1.1, size * 0.9, width(size));
     let hw = if head.is_empty() { -gap } else { text_w(face, head, size) };
@@ -1203,7 +1209,14 @@ fn goal_icon(jw: &Jewels, g: GoalIcon, c: Vec2, r: f32, now: f32, seed: u32) {
     match g {
         GoalIcon::Gem(k) => jw.draw(k, c, r, now, seed, Pose::default()),
         GoalIcon::Blocker("clouds") => jw.cloud(c, h * 0.8, 1, now, seed),
-        GoalIcon::Blocker("frost") => jw.frost(c, h * 0.8, 2, now, seed),
+        GoalIcon::Blocker("frost") => {
+            jw.frost(c, h * 0.8, 2, now, seed);
+            for a in 0..3 {
+                let t = a as f32 * std::f32::consts::PI / 3.0; // three crossing strokes: a snowflake
+                let d = vec2(t.cos(), t.sin()) * h * 0.5;
+                draw_line(c.x - d.x, c.y - d.y, c.x + d.x, c.y + d.y, (r * 0.14).max(1.0), WHITE);
+            }
+        }
         GoalIcon::Blocker("seeds") => jw.star_seed(c, h, now, seed),
         GoalIcon::Blocker("ribbons") => {
             jw.draw(5, c, r * 0.7, now, seed, Pose::default());
@@ -1224,7 +1237,12 @@ fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
         (GoalIcon::Gem(c), if start { left.to_string() } else { format!("{}/{total}", total - left) })
     });
     let blockers = pl.deal.iter().map(|&(g, total)| {
-        let left = pl.game.blocker_left(g);
+        // towers and jars count objects, as the HUD chips do, not hits and charges
+        let (left, total) = match g {
+            "jars" => (tied(&pl.shown, 1), pl.tied[1]),
+            "towers" => (tied(&pl.shown, 4), pl.tied[4]),
+            _ => (pl.game.blocker_left(g), total),
+        };
         let label = match g {
             "brambles" if start => "clear all".to_string(),
             "brambles" => format!("{left} left"),
@@ -1660,8 +1678,15 @@ fn draw_pause(pl: &Play, level: usize, sounds: &mut [bool; 3], jw: &Jewels) -> O
     sv(k.r(24.0, 170.0, 342.0, 374.0), 22.0 * m, m);
     ribbon(k.r(85.0, 146.0, 220.0, 48.0), "Paused", 22.0 * m, m);
     twinkle(jw, k.p(366.0, 170.0), 26.0 * m, now, 0.0);
-    let head = format!("level {level} · {} moves ·", pl.game.moves_left);
-    gem_run(jw, k.p(195.0, 226.0), &head, &goal_items(pl, false), BODY, 13.0 * m, 300.0 * m, LBL);
+    let items = goal_items(pl, false);
+    let one = format!("level {level} · {} moves ·", pl.game.moves_left);
+    let tw = |s: &str, z: f32| text_w(BODY, s, z);
+    if pause_two_lines(run_width(&tw, &one, &items, 13.0 * m), 13.0 * m, 300.0 * m, m) {
+        gem_run(jw, k.p(195.0, 218.0), &format!("level {level} · {} moves", pl.game.moves_left), &[], BODY, 13.0 * m, 300.0 * m, LBL);
+        gem_run(jw, k.p(195.0, 236.0), "", &items, BODY, 13.0 * m, 300.0 * m, LBL);
+    } else {
+        gem_run(jw, k.p(195.0, 226.0), &one, &items, BODY, 13.0 * m, 300.0 * m, LBL);
+    }
     for (i, (g, label)) in [(Glyph::Music, "music"), (Glyph::Sound, "sound"), (Glyph::Buzz, "buzz")].into_iter().enumerate() {
         let c = k.p(119.0 + 76.0 * i as f32, 274.0);
         if sounds[i] {
@@ -2707,8 +2732,7 @@ async fn main() {
                 evs.extend(screens::focus_run::draw(&mut save, clock.now, bell_on, &jw, &bee))
             }
             Screen::FocusDone => {
-                evs.extend(screens::focus_done::draw(&mut save, clock.now, &jw, &bee));
-                screens::poke::at(&me, Mock::new().r(150.0, 480.0, 90.0, 202.0)); // below the cloud, above the buttons; her head moves with the bonus lines
+                evs.extend(screens::focus_done::draw(&mut save, clock.now, &me, &jw, &bee));
             }
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
@@ -2807,7 +2831,7 @@ async fn main() {
                     screens::intro::guide(&b, g);
                 }
                 if let Some(it) = pl.intro.filter(|_| live) {
-                    if screens::intro::element(it, &jw) {
+                    if screens::intro::element(it, &jw, b.o.y + pl.game.h as f32 * b.cs) {
                         tutorial::seen(&mut save, it.id);
                         store.write(&save);
                         pl.intro = None;
@@ -3235,6 +3259,34 @@ mod tests {
                 assert_eq!(got, want, "level {i}");
             }
         }
+    }
+
+    #[test]
+    fn start_labels_name_what_is_left() {
+        let label = |i: usize, g: &str| {
+            let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+            let level = parse(&std::fs::read_to_string(format!("{dir}/{i:04}.txt")).unwrap()).unwrap();
+            let pl = Play::new(&level, i, 1);
+            goal_items(&pl, true).into_iter().find(|x| x.0 == GoalIcon::Blocker(g.to_string().leak())).unwrap().1
+        };
+        assert_eq!(label(17, "frost"), "9");
+        assert_eq!(label(64, "brambles"), "clear all");
+        assert_eq!(label(31, "seeds"), "2");
+        // towers and jars count objects, as the HUD does: level 49's jars, level 100's towers
+        assert_eq!(label(49, "jars"), "2");
+    }
+
+    #[test]
+    fn level_100_pause_line_fits_on_two_lines() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0100.txt")).unwrap()).unwrap();
+        let items = goal_items(&Play::new(&level, 100, 1), false);
+        let tw = |s: &str, z: f32| s.chars().count() as f32 * z * 0.55; // a stand-in face: 0.55 em a letter
+        let one = run_width(&tw, "level 100 · 25 moves ·", &items, 13.0);
+        assert!(pause_two_lines(one, 13.0, 300.0, 1.0));
+        let (head, goals) = (run_width(&tw, "level 100 · 25 moves", &[], 13.0), run_width(&tw, "", &items, 13.0));
+        assert!(head <= 300.0 && goals * shrink_to(goals, 300.0) <= 300.01 && 13.0 * shrink_to(goals, 300.0) >= 11.0);
+        assert!(!pause_two_lines(250.0, 13.0, 300.0, 1.0));
     }
 
     #[test]

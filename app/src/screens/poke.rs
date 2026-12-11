@@ -51,7 +51,7 @@ pub fn at(me: &Bumbleina, figure: Rect) {
             s.last = Some((n, now));
             bumbleina::poke(now);
             sfx::play("tap-reaction");
-            speak(&me.fill(POKES[n]), vec2(figure.right() + 60.0 * Mock::new().m, figure.y + 0.75 * figure.h)); // the bubble sits right of her (mock SpeechBubbleB)
+            speak(&me.cleaned().fill(POKES[n]), vec2(figure.right() + 60.0 * Mock::new().m, figure.y + 0.75 * figure.h)); // the bubble sits right of her (mock SpeechBubbleB)
         });
     }
     sparkles(now, figure);

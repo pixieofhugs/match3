@@ -42,7 +42,7 @@ pub struct Intro {
 const BLOCKERS: &str = "clear them all to push back the invaders";
 
 /// One per "intro:" level in `levels/` (design/levels.md § Schedule).
-pub const INTROS: [Intro; 14] = [
+pub const INTROS: [Intro; 15] = [
     Intro { level: 3, id: "element:clearer", name: "Row clearer", rule: "Match 4 in a line to make one. It clears its whole row or column.", goal: "", line: "Four in a row? Whoosh!" },
     Intro { level: 5, id: "element:bomb", name: "Bomb", rule: "Match in an L or a T to make one. It clears everything around it.", goal: "", line: "Ooh, this one goes boom!" },
     Intro { level: 7, id: "element:star", name: "Star", rule: "Match 5 in a line to make one. Swap it with a gem to clear that colour.", goal: "", line: "Five! Make a wish on it." },
@@ -50,6 +50,7 @@ pub const INTROS: [Intro; 14] = [
     Intro { level: 11, id: "element:cloud", name: "Gloom cloud", rule: "Make a match right beside it and it puffs away.", goal: BLOCKERS, line: "They hid our sunshine! Let's blow it back." },
     Intro { level: 17, id: "element:frost", name: "Frost", rule: "Clear the gem sitting on it and the frost melts.", goal: BLOCKERS, line: "Brr! Let's warm the garden up." },
     Intro { level: 24, id: "element:thick_cloud", name: "Thick cloud", rule: "Each match beside it blows one layer away.", goal: BLOCKERS, line: "A puffier one! Keep blowing." },
+    Intro { level: 25, id: "element:storm_cloud", name: "Storm cloud", rule: "Three layers deep: each match beside it blows one away.", goal: BLOCKERS, line: "A real storm! Keep blowing." },
     Intro { level: 30, id: "element:seeds", name: "Star seed", rule: "Bring it down to the bottom of the board to collect it.", goal: "collect them all to plant later", line: "My seeds! Help them home." },
     Intro { level: 37, id: "element:ribbon", name: "Hex ribbon", rule: "Its gem can't move, but match it where it sits to untie it.", goal: BLOCKERS, line: "Tied up in hexes! Let's untie it." },
     Intro { level: 43, id: "element:deep_frost", name: "Deep frost", rule: "Two layers: clear the gem on it twice to melt it.", goal: BLOCKERS, line: "Extra chilly! Twice as warm, then." },
