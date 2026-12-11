@@ -155,6 +155,11 @@ pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>, clip: &str) {
     sfx::play(clip); // "swap-back" is the board's own "that swap won't go"
 }
 
+/// Whether a hint or why-not bubble is up this frame: Bumbleina has one voice at a time, so her wish cloud waits.
+pub fn bubble_up() -> bool {
+    BUBBLE.with(|w| w.borrow().is_some())
+}
+
 /// A short line by `at` that never takes a tap: gone in about a second (#272).
 pub fn toast(line: &str, at: Vec2) {
     say(line, at, 1.0, None);
