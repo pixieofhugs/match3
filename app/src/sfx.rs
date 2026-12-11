@@ -36,7 +36,10 @@ pub fn set_on(on: bool) {
     ON.with(|o| o.set(on));
 }
 
+/// Counts every sfx request, played or muted (for the ghost player).
+pub static PLAYED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 pub fn play(name: &str) {
+    PLAYED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     if !ON.with(Cell::get) {
         return;
     }
