@@ -106,45 +106,34 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     icon_btn(close, 24.0 * m, m);
     glyph(Glyph::Close, close, 20.0 * m, SV);
 
-    // her energy as the pearl necklace from Main, with the surprise gift tied at the clasp
+    // her energy: how full and bright she feels. Three looks to choose from (SIGILS_ENERGY=star|heart|stars)
     let energy = save.garden.energy;
-    let (n0, n1) = (k.p(46.0, 426.0), k.p(312.0, 426.0));
-    icons::sigil_icon(jw, Icon::Energy, k.p(28.0, 426.0), 26.0 * m);
-    let np = |u: f32| n0.lerp(n1, u) + vec2(0.0, 12.0 * m * 4.0 * u * (1.0 - u));
-    for j in 0..30 {
-        let (a, b) = (np(j as f32 / 30.0), np((j + 1) as f32 / 30.0));
-        draw_line(a.x, a.y, b.x, b.y, 1.2 * m, fade(SV, 0.6));
-    }
-    for i in 0..FULL {
-        let p = np((i as f32 + 0.5) / FULL as f32);
-        let on = match fed {
-            Some((f, t)) if f.gift => t < GIFT,
-            Some((f, t)) if i as usize == f.pearl => t >= TO_PEARL,
-            _ => i < energy,
-        };
-        let pop = fed.filter(|(f, t)| (i as usize == f.pearl && !f.gift) || (f.gift && *t >= TO_PEARL)).map_or(0.0, |(f, t)| {
-            let start = if f.gift { TO_PEARL + 0.05 * i as f32 } else { TO_PEARL }; // a full row ripples along the string
-            let u = ((t - start) / 0.45).clamp(0.0, 1.0);
-            if u > 0.0 && u < 1.0 { (u * std::f32::consts::PI).sin() } else { 0.0 }
-        });
-        if pop > 0.0 {
-            draw_circle_lines(p.x, p.y, (9.0 + 12.0 * pop) * m, 1.5 * m, fade(WHITE, 0.8 * (1.0 - pop * 0.5)));
-            jw.glow(p, (15.0 + 20.0 * pop) * m, fade(ROSE, 0.7));
-        }
-        let p = p - vec2(0.0, 4.0 * m * pop);
-        if on {
-            jw.glow(p, 15.0 * m, fade(ROSE, 0.5));
-        }
-        draw_circle(p.x, p.y, (8.5 + 2.5 * pop) * m, if on { ROSE } else { hex(0x2c2160) });
-        draw_circle(p.x - 2.8 * m, p.y - 2.8 * m, 2.5 * m, fade(WHITE, if on { 0.8 } else { 0.25 }));
-        draw_circle_lines(p.x, p.y, 8.5 * m, 1.0 * m, fade(WHITE, 0.6));
-    }
-    let pearl_at = |i: usize| np((i as f32 + 0.5) / FULL as f32);
-    let gift = k.p(344.0, 426.0);
+    let kind = std::env::var("SIGILS_ENERGY").ok().filter(|_| crate::store::test_bank().is_some()).unwrap_or_default();
+    let kind = match kind.as_str() { "heart" => 1, "stars" => 2, _ => 0 };
+    let mc = k.p(78.0, 434.0);
+    let lit = |i: usize| match fed {
+        Some((f, t)) if f.gift => t < GIFT,
+        Some((f, t)) if i == f.pearl => t >= TO_PEARL,
+        _ => (i as u32) < energy,
+    };
+    let pop = |i: usize| fed.filter(|(f, t)| (i == f.pearl && !f.gift) || (f.gift && *t >= TO_PEARL)).map_or(0.0, |(f, t)| {
+        let start = if f.gift { TO_PEARL + 0.05 * i as f32 } else { TO_PEARL };
+        let u = ((t - start) / 0.45).clamp(0.0, 1.0);
+        if u > 0.0 && u < 1.0 { (u * std::f32::consts::PI).sin() } else { 0.0 }
+    });
+    meter(jw, kind, mc, m, &lit, &pop, now);
+    let pearl_at = |i: usize| meter_at(kind, mc, i, m, (0..FULL as usize).filter(|&j| lit(j)).count());
+    let left = FULL - energy;
+    let (l1, l2) = if fed.is_some_and(|(f, t)| f.gift && t < DONE) {
+        ("a gift!".to_string(), "she made you something".to_string())
+    } else {
+        (format!("{left} more meal{}", if left == 1 { "" } else { "s" }), "until she makes you a gift".to_string())
+    };
+    text_a(SCRIPT, &l1, x(138.0), y(432.0), 18.0 * m, BLUSH, 0.0);
+    text_a(BODY, &l2, x(138.0), y(452.0), 12.0 * m, LBL, 0.0);
+    let gift = k.p(344.0, 434.0);
     jw.glow(gift, (30.0 + 4.0 * (now * 2.0).sin()) * m, fade(GEMS[0], 0.4));
     icons::sigil_icon(jw, Icon::Gift, gift, 34.0 * m);
-    let note = if fed.is_some_and(|(f, t)| f.gift && t < DONE) { "a gift!".to_string() } else { format!("{} more for a gift", FULL - energy) };
-    text_a(BODY, &note, x(366.0), y(462.0), 11.0 * m, LBL, 1.0);
     if tapped(k.r(14.0, 404.0, 370.0, 60.0)) {
         energy_popover(&save.garden, vec2(x(195.0), y(448.0)), false);
     }
@@ -337,6 +326,126 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, pearl: Vec2,
         draw_circle(p.x, p.y, 18.0 * m, fade(hex(0xf2c96b), 1.0 - u));
         draw_circle_lines(p.x, p.y, 18.0 * m, 1.5 * m, fade(WHITE, 1.0 - u));
         text_in(BODY, &format!("+{WANT_MOVES}"), p.x, p.y + 4.0 * m, 13.0 * m, fade(hex(0x2a1a5a), 1.0 - u));
+    }
+}
+
+/// Point `i` of a heart `w` wide centred on `c`, going round from the dip at the top (0..1 of the way).
+fn heart_pt(c: Vec2, w: f32, u: f32) -> Vec2 {
+    let t = u * TAU;
+    let (x, y) = (16.0 * t.sin().powi(3), 13.0 * t.cos() - 5.0 * (2.0 * t).cos() - 2.0 * (3.0 * t).cos() - (4.0 * t).cos());
+    c + vec2(x, -y - 2.0) * (w / 34.0)
+}
+
+/// Star `i` of the heart constellation, placed by hand: from the dip, round the right lobe, the tip, the left lobe.
+fn star_heart(c: Vec2, i: usize, m: f32) -> Vec2 {
+    const AT: [(f32, f32); 10] = [(0.0, -14.0), (14.0, -29.0), (31.0, -25.0), (37.0, -7.0), (22.0, 13.0), (0.0, 32.0), (-22.0, 13.0), (-37.0, -7.0), (-31.0, -25.0), (-14.0, -29.0)];
+    let (x, y) = AT[i % 10];
+    c + vec2(x, y) * m
+}
+
+/// Her energy meter, in one of three looks: 0 her star (ten facets light), 1 a heart locket that fills with rosy
+/// starlight, 2 a heart of ten stars, a little constellation. `lit` and `pop` are per tenth.
+fn meter(jw: &Jewels, kind: u8, c: Vec2, m: f32, lit: &dyn Fn(usize) -> bool, pop: &dyn Fn(usize) -> f32, now: f32) {
+    let n = FULL as usize;
+    let count = (0..n).filter(|&i| lit(i)).count();
+    match kind {
+        0 => {
+            // her star: five points, each split in two facets, lit one by one round from the top
+            let (ro, ri) = (32.0 * m, 14.0 * m);
+            let v: Vec<Vec2> = (0..10).map(|j| c + Vec2::from_angle(-TAU / 4.0 + j as f32 * TAU / 10.0) * if j % 2 == 0 { ro } else { ri }).collect();
+            jw.glow(c, (40.0 + 30.0 * count as f32 / n as f32) * m, Color::new(1.0, 0.75, 0.85, 0.15 + 0.5 * count as f32 / n as f32));
+            for i in 0..n {
+                let (a, b) = (v[i], v[(i + 1) % 10]);
+                let p = pop(i);
+                let col = if lit(i) { if i % 2 == 0 { hex(0xffd6e6) } else { hex(0xf59ac0) } } else if i % 2 == 0 { hex(0x2e2366) } else { hex(0x241b52) };
+                draw_triangle(c, a, b, mix(col, WHITE, p * 0.7));
+            }
+            super::outline(&v, 1.6 * m, fade(SV, 0.95));
+            if (0..n).any(|i| pop(i) > 0.0) {
+                let p = (0..n).map(pop).fold(0.0f32, f32::max);
+                draw_circle_lines(c.x, c.y, (ro + 14.0 * p) * m / m, 1.5 * m, fade(WHITE, 0.7 * (1.0 - p * 0.5)));
+            }
+            jewel::sparkle(c + vec2(18.0, -22.0) * m, 7.0 * m * (0.7 + 0.3 * (now * 2.5).sin()), 0.0, fade(WHITE, 0.4 + 0.6 * count as f32 / n as f32));
+        }
+        1 => {
+            // a heart locket: rosy starlight fills it from the bottom, a tenth a meal, with a wave and motes
+            let w = 64.0 * m;
+            let pts: Vec<Vec2> = (0..64).map(|j| heart_pt(c, w, j as f32 / 64.0)).collect();
+            let (top, bot) = pts.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p.y), hi.max(p.y)));
+            let f = count as f32 / n as f32;
+            let p = (0..n).map(pop).fold(0.0f32, f32::max);
+            jw.glow(c, (44.0 + 20.0 * f + 16.0 * p) * m, Color::new(1.0, 0.6, 0.78, 0.15 + 0.4 * f));
+            let span = |y: f32| {
+                let mut xs: Vec<f32> = Vec::new();
+                for j in 0..pts.len() {
+                    let (a, b) = (pts[j], pts[(j + 1) % pts.len()]);
+                    if (a.y <= y && b.y > y) || (b.y <= y && a.y > y) {
+                        xs.push(a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x));
+                    }
+                }
+                xs.sort_by(|a, b| a.total_cmp(b));
+                xs
+            };
+            let level = bot - (bot - top) * f;
+            let mut y = top;
+            while y < bot {
+                let xs = span(y);
+                let wave = 1.5 * m * (now * 3.0 + y * 0.0).sin();
+                for pair in xs.chunks(2) {
+                    if let [x0, x1] = pair {
+                        let col = if y > level + wave { mix(hex(0xf07fae), hex(0xffd0e3), ((bot - y) / (bot - top)).clamp(0.0, 1.0) * 0.6) } else { hex(0x241a55) };
+                        draw_line(*x0, y, *x1, y, 1.2 * m, mix(col, WHITE, if y > level { p * 0.3 } else { 0.0 }));
+                    }
+                }
+                y += 1.0 * m;
+            }
+            if f > 0.0 && f < 1.0 {
+                if let [x0, x1, ..] = span(level)[..] {
+                    draw_line(x0 + 2.0 * m, level, x1 - 2.0 * m, level, 1.5 * m, fade(WHITE, 0.8)); // the shimmering surface
+                }
+            }
+            for j in 0..5 {
+                let u = ((now * 0.3 + j as f32 * 0.2) % 1.0) * f;
+                let q = vec2(c.x + (j as f32 - 2.0) * 7.0 * m, bot - (bot - top) * u - 4.0 * m);
+                draw_circle(q.x, q.y, 1.4 * m, fade(WHITE, 0.6 * (1.0 - u))); // rising motes
+            }
+            super::outline(&pts, 2.4 * m, SV);
+            draw_circle(c.x - 12.0 * m, top + 10.0 * m, 3.0 * m, fade(WHITE, 0.6)); // the glass's shine
+        }
+        _ => {
+            // a heart of ten stars: a little constellation of her, lit one by one
+            let at = |i: usize| star_heart(c, i, m);
+            for i in 0..n {
+                let (a, b) = (at(i), at((i + 1) % n));
+                if lit(i) && lit((i + 1) % n) {
+                    draw_line(a.x, a.y, b.x, b.y, 1.4 * m, fade(hex(0xffd6e6), 0.85));
+                } else {
+                    dotted(&[a, b], 4.0 * m, 0.7 * m, fade(SV, 0.35));
+                }
+            }
+            for i in 0..n {
+                let (p, on, pp) = (at(i), lit(i), pop(i));
+                if on {
+                    jw.glow(p, (16.0 + 14.0 * pp) * m, fade(ROSE, 0.7));
+                    jewel::sparkle(p, (9.0 + 5.0 * pp) * m * (0.85 + 0.15 * (now * 2.0 + i as f32).sin()), 0.0, mix(hex(0xffd6e6), WHITE, pp));
+                } else {
+                    draw_circle(p.x, p.y, 2.6 * m, hex(0x3a2f78));
+                    draw_circle_lines(p.x, p.y, 2.6 * m, 0.8 * m, fade(SV, 0.5));
+                }
+            }
+        }
+    }
+}
+
+/// Where the meal's light lands for tenth `i`: a facet's middle, the locket's surface, or that star.
+fn meter_at(kind: u8, c: Vec2, i: usize, m: f32, count: usize) -> Vec2 {
+    match kind {
+        0 => {
+            let a = -TAU / 4.0 + (i as f32 + 0.5) * TAU / 10.0;
+            c + Vec2::from_angle(a) * 16.0 * m
+        }
+        1 => c + vec2(0.0, 20.0 * m - 40.0 * m * (count as f32 / FULL as f32)),
+        _ => star_heart(c, i, m),
     }
 }
 
