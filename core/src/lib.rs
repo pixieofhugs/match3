@@ -470,8 +470,10 @@ impl Game {
             }
             None => self.match_wave(&[b, a]),
         };
-        let mut steps = self.settle(first.into_iter().collect());
+        // growth before the dead-board check, so `grew` stays on a real wave and one move shuffles once
+        let mut steps = self.cascade(first.into_iter().collect());
         self.grow_bramble(&mut steps);
+        self.unstick(&mut steps);
         Some(steps)
     }
 
