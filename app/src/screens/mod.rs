@@ -12,6 +12,7 @@ pub mod focus_done;
 pub mod focus_run;
 pub mod focus_setup;
 pub mod herbarium;
+pub mod intro;
 pub mod journal;
 pub mod poke;
 pub mod pot_sheet;
@@ -166,12 +167,13 @@ pub fn blocked(r: Rect, reason: &str) -> bool {
     hit
 }
 
-/// A first-time rule hint at `at`: shown once ever (the save keeps it seen), never over another bubble.
+/// A first-time rule hint at `at`: a tutorial step (#297), shown once while the tutorial is on, never over another bubble.
 /// True when it showed, so the caller writes the save.
 pub fn hint_once(save: &mut coven_meta::Save, id: &str, line: &str, at: Vec2) -> bool {
-    if BUBBLE.with(|w| w.borrow().is_some()) || !save.first_time(id) {
+    if BUBBLE.with(|w| w.borrow().is_some()) || !coven_meta::tutorial::due(save, id) {
         return false;
     }
+    coven_meta::tutorial::seen(save, id);
     say(line, at, 12.0, None); // long enough to read; any tap takes it down sooner
     true
 }

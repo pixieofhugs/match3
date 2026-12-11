@@ -531,9 +531,9 @@ impl Game {
         g
     }
 
-    /// The greedy bot's move: the one that collects the most goal gems; ties go to the move that
+    /// The greedy bot's move (also the ElementIntro's pointed swap): the one that collects the most goal gems; ties go to the move that
     /// brings star seeds nearest the bottom. Judged on `PEEKS` peeks, never the real refills.
-    fn bot_move(&self) -> Option<(usize, usize)> {
+    pub fn bot_move(&self) -> Option<(usize, usize)> {
         let left = |g: &Game| g.goals.iter().map(|x| x.1).sum::<u32>() + g.blockers_left();
         // open cells under each seed
         let drop = |g: &Game| -> usize {
