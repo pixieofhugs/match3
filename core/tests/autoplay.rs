@@ -106,7 +106,7 @@ fn pick(g: &Game, who: Player, rng: &mut coven_core::Rng) -> Option<(usize, usiz
 /// Checks after one action. `cost` = moves it should have used.
 fn check(before: &Game, after: &Game, steps: &[Step], cost: u32, what: &str, out: &mut Vec<String>) {
     let mut bad = |m: String| out.push(format!("{what}: {m}"));
-    if after.cells.iter().any(|&c| c == Cell::Empty) {
+    if after.cells.contains(&Cell::Empty) {
         bad("an Empty cell after settling".into());
     }
     if has_match(after) && !after.won() {
@@ -168,7 +168,7 @@ fn play(level: &Level, seed: u64, who: Player, t: &mut Tally) {
     let mut rng = coven_core::Rng::new(seed ^ 0xB06);
     let mut log: Vec<String> = Vec::new();
     let mut v = Vec::new();
-    if g.cells.iter().any(|&c| c == Cell::Empty) || has_match(&g) {
+    if g.cells.contains(&Cell::Empty) || has_match(&g) {
         v.push("fresh deal has an Empty cell or a ready-made match".to_string());
     }
     if g.legal_moves().is_empty() {
