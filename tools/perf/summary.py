@@ -6,6 +6,9 @@ frame counts; the reported worst is the smallest of those across runs, so a one-
 import statistics, sys
 from collections import defaultdict
 
+# a 1.2 s dwell logs ~70 frames at 60 fps and far more with vsync off; a bounce logs one or two
+MIN_IDLE = 20
+
 
 def summarise(runs):
     """runs: one list of (screen, phase, ms) per run -> {(screen, phase): (worst, median, frames)}."""
@@ -45,4 +48,9 @@ if __name__ == "__main__":
         over += bad
         print(f"{screen:14}{phase:7}{worst:9.1f}{med:8.1f}{n:8}{'   OVER' if bad else ''}")
     print(f"frame guard: {'FAIL' if over else 'PASS'} -- {over} of {len(table)} over {budget:g} ms")
-    sys.exit(1 if over else 0)
+    # a leg that bounces (#397) logs a few idle frames or none: every toured screen must settle for a dwell
+    thin = sorted({s for s, _ in table} - {s for (s, ph), v in table.items() if ph == "idle" and v[2] >= MIN_IDLE * len(paths)})
+    for s in thin:
+        print(f"{s}: fewer than {MIN_IDLE} idle frames a run (the leg bounced or never settled)")
+    print(f"idle check: {'FAIL' if thin else 'PASS'}")
+    sys.exit(1 if over or thin else 0)

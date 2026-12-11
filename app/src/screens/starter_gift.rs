@@ -23,6 +23,6 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     text_in(BODY, "1 minute of focus = 1 move", c.x, k.p(0.0, 584.0).y, 14.0 * m, LBL);
 
     let go = k.r(36.0, 660.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, go, "Let's play!", m, now);
+    crate::ribbon_btn(jw, go, "Let's play!", 20.0, m, now);
     tapped(go).then_some(Event::OpenLevel)
 }
