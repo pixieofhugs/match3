@@ -61,7 +61,7 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 | OutOfMoves | The spell lit as far as the goals got, under three sleepy gloom clouds; "So close!" (only from 80% of the goals, else "Let's try again"), goal progress, moves kept, Bumbleina's "that's okay!" | Try again → LevelStart · garden charm → Main |
 | Win | The spell drawing itself and going off ("spell cast!"), what it made flying into sockets (seed, top two mana, moves back to the bank), the cloud road, Bumbleina waving | Next level → LevelStart · plant locket → PotSheet · garden locket → Main (next visit starts the next level) |
 | Herbarium | A cream specimen book: category bookmark ribbons, six taped specimens (pressed in colour once found, a pencilled "?" until then, a gold sparkle for a shimmer), the picked one written on the page | back → Main |
-| Journal | Today's question, answer (+1 seed), earlier pages | back, Answer or skip → Main |
+| Journal | Her diary page (Reunion's cream paper, #395): her question in her ink, your answer on the ruled lines (tap anywhere there to write), the +1 seed pressed into the corner, her thanks written under once answered; earlier pages on the same paper, scrolling | back, Write back (ribbon, shown only once there's a draft, never dimmed) or "not today" → Main |
 | Settings | Sound, focus, Bumbleina, about | back → Main · Name, pronouns, title → Create · Distraction apps → Apps · Usage access → Android settings |
 | Reunion | Shown once after 3+ days away: her cloud "you're back!" over her centred mirror, her diary page, the gift and trinket hanging from a garland; only totals that went up, never days missed | To the garden ribbon → Main |
 | Create | First run: name, pronouns, title, outfit | Meet → StarterGift |

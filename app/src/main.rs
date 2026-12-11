@@ -2613,6 +2613,13 @@ async fn main() {
             save.journal.push(coven_meta::journal::Page { day: d, question: lines.ask(d).into(), answer: said[d as usize % said.len()].into() });
         }
     }
+    // desktop testing (with SIGILS_BANK): SIGILS_ANSWERED=text writes back on today's page, SIGILS_DRAFT=text leaves it as a draft
+    if let Some(v) = std::env::var("SIGILS_ANSWERED").ok().filter(|_| test_run) {
+        save.answer(&lines, today(clock.now), &v);
+    }
+    if let Some(v) = std::env::var("SIGILS_DRAFT").ok().filter(|_| test_run) {
+        screens::journal::set_draft(v);
+    }
     // desktop testing (with SIGILS_BLOOM): SIGILS_FEED=n harvests every bloom and sets the energy to n
     if let Some(n) = env("SIGILS_FEED") {
         (0..save.garden.pots.len()).for_each(|p| _ = save.garden.harvest(p));
