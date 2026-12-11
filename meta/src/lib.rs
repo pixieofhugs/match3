@@ -1,6 +1,7 @@
 //! The meta layer: what persists between levels. Pure and deterministic like `core`: no I/O, no clock,
 //! no global RNG (time and seeds, once something needs them, are passed in). `serde` lives here, never in `core`.
 pub mod bloom;
+pub mod brew;
 pub mod bonus;
 pub mod copy;
 pub mod energy;
@@ -97,6 +98,9 @@ pub struct Save {
     /// The tutorial switch (#297). On for new and old files alike.
     #[serde(default = "yes")]
     pub tutorial: bool,
+    /// Focus-timed producers and their basket (#443). Old files have none.
+    #[serde(default)]
+    pub brews: brew::Brews,
 }
 
 fn yes() -> bool {
@@ -109,7 +113,7 @@ fn switches() -> [bool; 3] {
 
 impl Save {
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default() };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
@@ -138,7 +142,7 @@ impl Save {
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, reunion, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, brews, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
@@ -148,6 +152,7 @@ impl Save {
         if min > 0 {
             garden.bloom(min >= bloom::LONG_MIN, || rewards.next());
             reunion.mess = None; // the cloud-bunny hops off
+            brews.credit(min); // the same paid minutes that pay moves; an early stop credits what it earned
         }
         xp::grant_xp(self, min * xp::XP_PER_MINUTE);
         true
@@ -266,6 +271,23 @@ mod tests {
         let json = s.to_json();
         assert!(json.trim_start_matches("{\n").trim_start().starts_with("\"version\": 1"), "{json}");
         assert_eq!(Save::from_json(&json), Ok(s));
+    }
+
+    #[test]
+    fn settle_credits_paid_minutes_to_brews_not_wandered_ones_and_an_early_stop_counts() {
+        const T0: u64 = 1_000_000;
+        let mut s = Save::new();
+        s.brews.start(brew::Brew::new(20, brew::Output(7)));
+        s.focus = Some(focus::Session::start(T0, focus::DEFAULT_PRESET));
+        // YouTube covers minutes 2 and 3 of the first five: those wander
+        let log = format!("{} + com.google.android.youtube/.Home\n{} - com.google.android.youtube/.Home\n", (T0 + 120) * 1000, (T0 + 240) * 1000);
+        let blocked = wander::blocked(&log, &wander::seed(), T0 * 1000, (T0 + 300) * 1000);
+        let f = s.focus.as_mut().unwrap();
+        f.recalc(T0 + 300, &mut s.bank, &blocked);
+        f.stop(T0 + 300); // stopped early
+        assert!(s.settle(T0 + 300, 0));
+        assert_eq!(s.focus.as_ref().unwrap().paid_min, 3);
+        assert_eq!(s.brews.running[0].done_min, 3);
     }
 
     #[test]
