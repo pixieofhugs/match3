@@ -162,6 +162,13 @@ pub fn mirror(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
         let (p0, p1) = (r.point() + vec2(r.w * (0.2 + off), r.h * 0.62), r.point() + vec2(r.w * (0.62 + off), r.h * 0.22));
         draw_line(p0.x, p0.y, p1.x, p1.y, wd * m, fade(WHITE, a));
     }
+    // the glass is a window home: a few stars, and far off the Cloud Kingdom she fell from, behind her shoulder
+    for i in 0..9 {
+        let p = r.point() + vec2(r.w * (0.12 + 0.76 * jewel::hash(7700, i)), r.h * (0.12 + 0.5 * jewel::hash(7701, i)));
+        let tw = 0.5 + 0.5 * (t * 1.7 + i as f32 * 2.1).sin();
+        draw_circle(p.x, p.y, (0.8 + 0.7 * tw) * m, fade(WHITE, 0.35 + 0.4 * tw));
+    }
+    home(r.point() + vec2(r.w * 0.74, r.h * 0.3), r.w * 0.2, 0.55, t);
     bee.draw(vec2(r.center().x, r.bottom() - r.h * 12.0 / 190.0), r.h * 140.0 / 190.0, t, false); // her feet just above the sill
     outline(&pts, 8.0 * m, FRAME);
     outline(&pts, 5.0 * m, SILVER_MID);
@@ -175,4 +182,22 @@ pub fn mirror(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
     let tip = pts[16];
     jw.glow(tip, 26.0 * m, Color::new(0.75, 0.85, 1.0, 0.8));
     jewel::sparkle(tip, 19.0 * m * (0.8 + 0.2 * (t * 2.4).sin()), 0.0, WHITE); // twinkles 0.6↔1
+}
+
+/// The Cloud Kingdom far away: a castle of three spires on a bank of cloud, its windows lit, `s` wide, at `alpha`.
+pub fn home(c: Vec2, s: f32, alpha: f32, t: f32) {
+    let u = s / 40.0;
+    let cream = fade(SV, alpha);
+    for (dx, dy, r) in [(-14.0, 8.0, 9.0), (0.0, 6.0, 12.0), (14.0, 8.0, 9.0), (-6.0, 11.0, 8.0), (8.0, 11.0, 8.0)] {
+        draw_circle(c.x + dx * u, c.y + dy * u, r * u, fade(SILVER_MID, alpha * 0.8)); // its cloud bank
+    }
+    for (dx, wd, ht) in [(-9.0, 6.0, 16.0), (9.0, 6.0, 16.0), (0.0, 9.0, 24.0)] {
+        let (x, top) = (c.x + dx * u, c.y + 2.0 * u - ht * u);
+        draw_rectangle(x - wd * u / 2.0, top, wd * u, ht * u, cream);
+        draw_triangle(vec2(x - wd * u * 0.7, top), vec2(x + wd * u * 0.7, top), vec2(x, top - 9.0 * u), cream);
+        let glow = 0.6 + 0.4 * (t * 1.3 + dx).sin();
+        draw_circle(x, top + 5.0 * u, 1.3 * u, fade(hex(0xffe39a), alpha * glow)); // a lit window
+    }
+    draw_line(c.x, c.y - 31.0 * u, c.x, c.y - 37.0 * u, 0.8 * u, cream);
+    draw_triangle(vec2(c.x, c.y - 37.0 * u), vec2(c.x + 5.0 * u, c.y - 35.5 * u), vec2(c.x, c.y - 34.0 * u), fade(ROSE, alpha));
 }
