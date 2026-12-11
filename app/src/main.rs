@@ -29,6 +29,7 @@ const INK: Color = hex(0xfffdfa);
 const LABEL: Color = hex(0xc9c0ee);
 const PRAISE: [&str; 5] = ["sweet", "lovely", "wonderful", "magical", "iconic"];
 
+#[derive(Clone)]
 enum Phase {
     Swap(usize, usize),
     Bounce(usize, usize),
@@ -51,6 +52,7 @@ impl Phase {
     }
 }
 
+#[derive(Clone)]
 struct Play {
     game: Game,
     shown: Vec<Cell>,
@@ -315,6 +317,31 @@ fn text_c(s: &str, x: f32, y: f32, size: f32, col: Color) {
 fn text_s(s: &str, x: f32, y: f32, size: f32, col: Color) {
     text_c(s, x + size * 0.04, y + size * 0.06, size, Color::new(0.05, 0.0, 0.12, 0.6 * col.a));
     text_c(s, x, y, size, col);
+}
+/// The mockup sizes LevelStart, Pause, Win and OutOfMoves draw text at, by face.
+const POPUP_SIZES: [(usize, &[f32]); 3] = [(BODY, &[13.0, 15.0, 17.0]), (DECO, &[11.0, 13.0, 18.0, 21.0, 22.0]), (SCRIPT, &[16.0, 18.0])];
+/// Caches the pop-ups' glyphs before they open, so a pop-up's first frame uploads no atlas (#314).
+/// Sizes scale with the window, so call it every frame: it does the work again only when that scale changes.
+fn warm_fonts() {
+    thread_local! {
+        static AT: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
+    }
+    let (m, dpi) = (Mock::new().m, miniquad::window::dpi_scale());
+    if AT.replace((m, dpi)) == (m, dpi) {
+        return;
+    }
+    let chars: Vec<char> = (' '..='~').chain(['·', '×']).collect();
+    FONTS.with(|f| {
+        let f = f.borrow();
+        for (face, sizes) in POPUP_SIZES {
+            for s in sizes {
+                // the pixel size draw_text_ex rasterizes `s * m` at: text_in's `as u16`, then macroquad's dpi ceil
+                f[face].populate_font_cache(&chars, (((s * m) as u16) as f32 * dpi).ceil() as u16);
+            }
+            // an unseen glyph uploads the atlas now, not on the first frame that draws this face
+            draw_text_ex(".", 0.0, 0.0, TextParams { font: Some(&f[face]), font_size: (sizes[0] * m) as u16, color: BLANK, ..Default::default() });
+        }
+    });
 }
 
 fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, now: f32, id: u32, pose: Pose) {
@@ -2592,7 +2619,8 @@ async fn main() {
             font(include_bytes!("../fonts/Pacifico.ttf")),
         ]
     });
-    // ACE-Step tracks: [0] home (Title B), [1] board, [2] focus timer, [3] and [4] the other home tracks
+    // ACE-Step tracks: [0] home (Title B), [1] board, [2] focus timer, [3] and [4] the other home tracks,
+    // [5] hard-level boss track (HARD_SLOT), [6] board Marimba 2, [7] board Dreamy Keys 1
     let music = [
         audio::load_sound_from_bytes(include_bytes!("../audio/music-home.ogg")).await.expect("bundled music"),
         audio::load_sound_from_bytes(include_bytes!("../audio/music-board.ogg")).await.expect("bundled music"),
@@ -2600,17 +2628,18 @@ async fn main() {
         audio::load_sound_from_bytes(include_bytes!("../audio/music-home-2.ogg")).await.expect("bundled music"),
         audio::load_sound_from_bytes(include_bytes!("../audio/music-home-3.ogg")).await.expect("bundled music"),
         audio::load_sound_from_bytes(include_bytes!("../audio/music-hard.ogg")).await.expect("bundled music"),
+        audio::load_sound_from_bytes(include_bytes!("../audio/music-board-2.ogg")).await.expect("bundled music"),
+        audio::load_sound_from_bytes(include_bytes!("../audio/music-board-3.ogg")).await.expect("bundled music"),
     ];
     let mut playing = None;
     let mut home_turn = 0;
+    let mut board_turn = 0;
     sfx::load().await;
     let over_board = |s: Screen| matches!(s, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
     // screen transitions (#90)
     let mut flow = screen::Flow::new();
     // ghost player: SIGILS_GHOST=out.tsv taps a grid over the opening screen, resetting after each tap
-    if test_run && (std::env::var("SIGILS_GHOST").is_ok() || std::env::var("SIGILS_SHOT").is_ok()) {
-        save.sounds = [false; 3]; // ghost runs stay silent; sfx::PLAYED still counts every request
-    }
+    let mut ghost_snap = None; // the board, level, clock and the rest, restored with the save after each tap
     let mut ghost = std::env::var("SIGILS_GHOST").ok().filter(|_| test_run).map(|out| {
         let step = std::env::var("SIGILS_GHOST_STEP").ok().and_then(|v| v.parse().ok()).unwrap_or(30.0f32);
         let mut pts = vec![(-1.0f32, -1.0f32)]; // a no-tap probe first: what changes on its own
@@ -2627,6 +2656,7 @@ async fn main() {
     });
     loop {
         fake_taps();
+        warm_fonts();
         if let Some((out, pts, k, phase, t0, m0, s0, sfx0, seen, log_, locals)) = ghost.as_mut() {
             let now = get_time();
             let idle = flow.going.is_none() && !flow.busy(mode) && !SHOWN.get().1;
@@ -2634,6 +2664,7 @@ async fn main() {
                 if *k == 0 {
                     // the opening state is whatever settled, so SIGILS_END's Win and Lose count too
                     (*m0, *s0, *locals) = (mode, save.clone(), (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me.clone()));
+                    ghost_snap = Some((pl.clone(), idx, seed, clock.clone(), nudge, one_more, paid));
                 }
                 *sfx0 = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed);
                 *seen = (false, None);
@@ -2659,6 +2690,9 @@ async fn main() {
                     mode = *m0;
                     save = s0.clone();
                     (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me) = locals.clone();
+                    if let Some(s) = ghost_snap.clone() {
+                        (pl, idx, seed, clock, nudge, one_more, paid) = s;
+                    }
                     flow = screen::Flow::new();
                     flow.since = 10.0;
                     screens::hush();
@@ -3020,6 +3054,10 @@ async fn main() {
             for e in effects {
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();
+                    // Win and LevelStart are both board screens, so drop the board track here or music_slot keeps it
+                    if let Some(p) = playing.take_if(|p| BOARD_SLOTS.contains(p)) {
+                        audio::stop_sound(&music[p]);
+                    }
                 }
                 seed = seed.wrapping_add(1);
                 pl = Play::new(&levels[idx], idx + 1, seed);
@@ -3085,7 +3123,7 @@ async fn main() {
             mode = to;
         }
         let board = over_board(mode);
-        let want = (save.sounds[0] && !test_run).then(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut home_turn));
+        let want = (save.sounds[0] && !test_run).then(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut home_turn, &mut board_turn));
         if want != playing {
             playing.inspect(|&p| audio::stop_sound(&music[p]));
             want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: if w == FOCUS_SLOT { 0.45 } else { 0.6 } }));
@@ -3104,7 +3142,8 @@ fn pop_sounds(wave: usize, created: &[(usize, Cell)]) {
     sfx::play(&format!("pop-{}", wave.min(4)));
     for &(_, c) in created {
         if let Cell::Special(_, p) = c {
-            sfx::play(["power-made-clearer", "power-made-bomb", "power-made-star"][power_kind(p)]);
+            let clearer = ["power-made-clearer-1", "power-made-clearer-2", "power-made-clearer-4"][macroquad::rand::gen_range(0, 3)]; // three harp takes, Molly 2026-12-10
+            sfx::play([clearer, "power-made-bomb", "power-made-star"][power_kind(p)]);
         }
     }
 }
@@ -3280,14 +3319,22 @@ fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run:
 const FOCUS_SLOT: usize = 2;
 const HARD_SLOT: usize = 5;
 const HOME_SLOTS: [usize; 3] = [0, 3, 4];
+const BOARD_SLOTS: [usize; 3] = [1, 6, 7];
 
-/// Which music slot to play: focus timer, board (boss track on a hard level), or the next home track. A home track already
-/// playing is kept; a fresh start takes the next one in turn.
-fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, home_turn: &mut usize) -> usize {
+/// Which music slot to play: focus timer, board (boss track on a hard level), or the next home track. A home or board track
+/// already playing is kept; a fresh start takes the next one in turn.
+fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, home_turn: &mut usize, board_turn: &mut usize) -> usize {
     if focus {
         FOCUS_SLOT
     } else if board {
-        if hard { HARD_SLOT } else { 1 }
+        if hard {
+            HARD_SLOT
+        } else if let Some(p) = playing.filter(|p| BOARD_SLOTS.contains(p)) {
+            p
+        } else {
+            *board_turn += 1;
+            BOARD_SLOTS[(*board_turn - 1) % BOARD_SLOTS.len()]
+        }
     } else if let Some(p) = playing.filter(|p| HOME_SLOTS.contains(p)) {
         p
     } else {
@@ -3300,15 +3347,27 @@ fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, home
 mod tests {
     #[test]
     fn music_slot_rotates_home_and_keeps_others_single() {
-        let mut turn = 0;
-        assert_eq!(super::music_slot(false, false, false, None, &mut turn), 0);
-        assert_eq!(super::music_slot(false, false, false, Some(0), &mut turn), 0, "keeps what plays");
-        assert_eq!(super::music_slot(false, true, false, Some(0), &mut turn), 1);
-        assert_eq!(super::music_slot(false, true, true, Some(1), &mut turn), 5, "hard level boards get the boss track");
-        assert_eq!(super::music_slot(false, false, false, Some(1), &mut turn), 3);
-        assert_eq!(super::music_slot(true, false, false, Some(3), &mut turn), 2);
-        assert_eq!(super::music_slot(false, false, false, Some(2), &mut turn), 4);
-        assert_eq!(super::music_slot(false, false, false, None, &mut turn), 0, "wraps to Title B");
+        let (mut turn, mut bt) = (0, 0);
+        let mut m = |f, b, h, p| super::music_slot(f, b, h, p, &mut turn, &mut bt);
+        assert_eq!(m(false, false, false, None), 0);
+        assert_eq!(m(false, false, false, Some(0)), 0, "keeps what plays");
+        assert_eq!(m(false, true, false, Some(0)), 1, "first board is the original");
+        assert_eq!(m(false, true, false, Some(1)), 1, "a board track already playing is kept");
+        assert_eq!(m(false, true, true, Some(1)), 5, "hard level boards get the boss track");
+        assert_eq!(m(false, false, false, Some(5)), 3);
+        assert_eq!(m(true, false, false, Some(3)), 2);
+        assert_eq!(m(false, true, false, Some(2)), 6, "next normal level takes Marimba 2");
+        assert_eq!(m(false, false, false, Some(6)), 4);
+        assert_eq!(m(false, true, false, Some(4)), 7, "then Dreamy Keys 1");
+        assert_eq!(m(false, true, false, Some(7)), 7);
+        assert_eq!(m(false, true, false, Some(0)), 1, "and wraps");
+        assert_eq!(m(false, false, false, None), 0, "home wraps to Title B");
+        let (mut turn, mut bt) = (0, 0);
+        let mut m = |p| super::music_slot(false, true, false, p, &mut turn, &mut bt);
+        let mut playing = Some(m(None));
+        assert_eq!(playing, Some(1));
+        playing.take_if(|p| super::BOARD_SLOTS.contains(p)); // Win -> Next level, as the NewLevel effect does
+        assert_eq!(m(playing), 6, "Win then Next takes the next board track");
     }
     use super::*;
 
@@ -3391,6 +3450,7 @@ mod tests {
         assert_eq!(label(31, "seeds"), "2");
         // towers and jars count objects, as the HUD does: level 49's jars, level 100's towers
         assert_eq!(label(49, "jars"), "2");
+        assert_eq!(label(100, "towers"), "3");
     }
 
     #[test]

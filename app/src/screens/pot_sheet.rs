@@ -289,15 +289,17 @@ pub fn draw(pick: &mut (usize, u8, bool), save: &mut Save, store: &crate::store:
     (tapped(round_hit(close, 24.0 * m)) || outside_tap(&k, 244.0, mid_edit(pick, true), Rect::default())).then_some(Event::Back)
 }
 
-/// A seed or colour tapped this visit and not yet poured is mid-edit; `here` is whether the sheet is the screen now.
+/// A card tap: pick the seed (green) and mark the visit mid-edit.
 pub fn on_card(pick: &mut (usize, u8, bool), i: usize) {
     *pick = (i, GREEN, true);
 }
 
+/// A colour tap: pick it and mark the visit mid-edit.
 pub fn on_colour(pick: &mut (usize, u8, bool), c: u8) {
     (pick.1, pick.2) = (c, true);
 }
 
+/// A seed or colour tapped this visit and not yet poured is mid-edit; `here` is whether the sheet is the screen now.
 pub fn mid_edit(pick: &(usize, u8, bool), here: bool) -> bool {
     pick.2 && here
 }
