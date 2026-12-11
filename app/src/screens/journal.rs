@@ -109,6 +109,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         let typing = TYPING.with(Cell::get);
         let draft = DRAFT.with(|d| {
             let mut d = d.borrow_mut();
+            if let (true, Ok(v)) = (d.is_empty(), std::env::var("SIGILS_DRAFT")) { *d = v; } // DESIGN PROTOTYPE hook
             if typing {
                 // up to three lines in the box
                 if create::keys_into(&mut d, |t| text_lines(t).len() <= 3) {
@@ -136,10 +137,9 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
             }
         }
         let ready = !draft.trim().is_empty();
-        crate::ribbon_btn(jw, answer, "Write back", m, now);
-        if !ready {
-            dim(answer, m);
-            blocked(answer, "write me a little something first ✨");
+        // the ribbon only appears once there's ink on the page: no greyed-out ribbon (dim()'s pill plate reads as a glitch on it)
+        if ready {
+            crate::ribbon_btn(jw, answer, "Write back", m, now);
         }
         if tapped(field) {
             type_in(true);
@@ -166,7 +166,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     draw_line(cx + lw / 2.0 + 10.0 * m, top, x(374.0), top, 1.0 * m, fade(SV, 0.5));
     let earlier: Vec<_> = save.journal.iter().rev().filter(|p| p.day != day).collect();
     if earlier.is_empty() {
-        text_in(BODY, "no pages yet", cx, y(440.0 + dy), 13.0 * m, fade(LBL, 0.7));
+        text_in(BODY, "no pages yet", cx, top + 36.0 * m, 13.0 * m, fade(LBL, 0.7)); // under the divider, wherever it sits
         return ev;
     }
 
