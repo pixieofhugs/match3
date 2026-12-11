@@ -291,3 +291,16 @@ mod seal_line_tests {
         assert_eq!(seal_line(None, 0.0), "Play opens on the break");
     }
 }
+
+#[cfg(test)]
+mod minute_age_tests {
+    use super::minute_age;
+
+    #[test]
+    fn only_a_new_star_is_a_moment() {
+        assert!(minute_age(5, 100.0) >= 10.0); // opening the screen doesn't replay the last star
+        assert_eq!(minute_age(6, 200.0), 0.0); // a star lit just now
+        assert_eq!(minute_age(6, 201.5), 1.5);
+        assert!(minute_age(4, 300.0) >= 10.0); // a new session's fewer stars aren't a moment either
+    }
+}
