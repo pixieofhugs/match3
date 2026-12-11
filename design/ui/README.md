@@ -47,10 +47,10 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 | Bloom | A rare bud glows in its teacup until you tap to help it bloom; then the bloom in its teacup with a "new!" sticker, her mirror and cloud, shimmer roll. Empty: says why, "Plant a seed" (or "win a level to find seeds") | Harvest → Feed · "leave it in the cup" → Main · "keep it on the shelf" (shimmer only) → Main · Plant a seed → PotSheet · back to the garden → Main |
 | Feed | Bottom sheet over Bumbleina: harvested food, energy pearls | Feed stays open; close → Main |
 | FocusSetup | Session presets (15/25/50/own), what focus pays, the usage-access card until it is granted | back → Main · Begin → FocusRun · distraction apps → Apps · "your seal is waiting" (only while a seal is unbroken) → FocusDone |
-| Apps | Block-list: "While you focus" apps by name with switch and remove, "Recently used" apps to add, a closing line from Bumbleina | back → FocusSetup or Settings |
+| Apps | Block-list: "While you focus" apps by name (the package's readable part when the phone gives none) with a gem socket you light and remove, "Recently used" apps to add, a closing line from Bumbleina | back → FocusSetup or Settings |
 | FocusRun | Spell circle: 25 stars lit by minutes, mana orb, timer, moves earned. Play is locked. While the game is in front, only this screen pays | End early or done (from any screen) → FocusDone · peek → Main (session keeps running) · "bell is off · turn on" (only while notifications are off) → Android notification settings |
 | FocusDone | Finished spell with wax seal (full sessions only), one total + breakdown + bank, break moons, Bumbleina's mirror and cloud | cloud (only when buds bloomed) → Bloom · seal → reveal roll · Play ribbon → LevelStart · garden charm → Main · focus again charm → FocusSetup |
-| BreakOver | No mockup. Once the break runs out and no level is mid-play: Bumbleina in her arch, "break's done ✨ shall we focus?" | Focus again → FocusSetup · one more level → LevelStart (the card returns when that level ends) |
+| BreakOver | No mockup (#376 shot). Once the break runs out and no level is mid-play: her cloud "break's done! shall we focus?" over her centred mirror, a fresh unlit spell | Focus again ribbon → FocusSetup · one more level locket → LevelStart (the card returns when that level ends) |
 | StopNudge | Popup over Win/OutOfMoves after NUDGE_SECS of play in a stretch, never while a card (BreakOver) is due, "I'm getting sleepy, let's go look at the garden?" | Garden → Main · one more → the Win/OutOfMoves popup |
 | LevelStart | Popup over the dimmed board, no card: level heading, gold hard chip, the spell circle with the level's moves inside, each goal's art and ×n, satchel charms on a garland | Cast! → Board · close → Main |
 | Board | HUD (pause, goals, moves medallion), level and bank line, 7×7 board, praise, satchel | pause → Pause · on goals met → Win · on level moves spent → OutOfMoves · on bank empty → BankEmpty |
@@ -63,9 +63,9 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 | Herbarium | A cream specimen book: category bookmark ribbons, six taped specimens (pressed in colour once found, a pencilled "?" until then, a gold sparkle for a shimmer), the picked one written on the page | back → Main |
 | Journal | Today's question, answer (+1 seed), earlier pages | back, Answer or skip → Main |
 | Settings | Sound, focus, Bumbleina, about | back → Main · Name, pronouns, title → Create · Distraction apps → Apps · Usage access → Android settings |
-| Reunion | Shown once after 3+ days away: only totals that went up, never days missed | To the garden → Main |
+| Reunion | Shown once after 3+ days away: her cloud "you're back!" over her centred mirror, her diary page, the gift and trinket hanging from a garland; only totals that went up, never days missed | To the garden ribbon → Main |
 | Create | First run: name, pronouns, title, outfit | Meet → StarterGift |
-| StarterGift | 60-move gift | Defend the garden → LevelStart |
+| StarterGift | Her mirror and cloud, the 60-move gift as a whole lit spell, "1 minute of focus = 1 move" | Let's play! ribbon → LevelStart |
 
 ## Rules that are easy to get wrong
 

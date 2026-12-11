@@ -1937,13 +1937,6 @@ enum Setting {
     /// Not built yet.
     Soon,
 }
-/// An on/off switch (the block-list's rows).
-fn switch(r: Rect, on: bool, m: f32) {
-    rrect_fill(r, r.h / 2.0, |v| if on { mix(hex(0xf7a0c6), hex(0xc94b85), v) } else { hex(0x1e1448) });
-    outline(&rrect_points(r, r.h / 2.0), 1.5 * m, WHITE);
-    let kx = if on { r.right() - 12.5 * m } else { r.x + 12.5 * m };
-    draw_circle(kx, r.center().y, 10.5 * m, if on { hex(0xf4f1ff) } else { hex(0x9c90cc) });
-}
 /// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with the mirror.
 /// `apps_on`: block-listed apps switched on.
 fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
@@ -2944,7 +2937,7 @@ async fn main() {
                 screens::poke::at(&me, Mock::new().r(155.0, 88.0, 80.0, 166.0));
                 bee.outfit = me.outfit as usize;
             }
-            Screen::StarterGift => evs.extend(screens::starter_gift::draw(&jw)),
+            Screen::StarterGift => evs.extend(screens::starter_gift::draw(&jw, &bee)),
             Screen::BreakOver => {
                 evs.extend(screens::break_over::draw(&mut save, clock.now, &mut one_more, &jw, &bee));
                 screens::poke::at(&me, Mock::new().r(135.0, 126.0, 120.0, 270.0));

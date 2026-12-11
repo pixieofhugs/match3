@@ -11,26 +11,24 @@ pub fn due(save: &Save, now: u64, one_more: bool) -> Option<Screen> {
 pub fn draw(save: &mut Save, now: u64, one_more: &mut bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
-    let x = |v: f32| k.p(v, 0.0).x;
-    let y = |v: f32| k.p(0.0, v).y;
-    heading("Break's done", k.p(195.0, 74.0), 30.0 * m, 0.5);
+    // her mirror in the middle, her cloud floating above it
+    mirror(jw, bee, k.r(120.0, 136.0, 150.0, 250.0), m, t);
+    let say = k.r(100.0, 26.0, 190.0, 84.0);
+    cloud(&k, say, &["break's done!", "shall we focus?"], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)), t);
 
-    arch(jw, k.r(90.0, 104.0, 210.0, 300.0), m);
-    bee.draw(k.p(195.0, 396.0), 270.0 * m, t, true);
-    twinkle(jw, k.p(90.0, 160.0), 28.0 * m, t, 0.0);
-    twinkle(jw, k.p(300.0, 280.0), 20.0 * m, t, 1.0);
+    // a fresh spell, unlit, a soft sparkle breathing in its orb
+    let c = k.p(195.0, 500.0);
+    spell(jw, c, 76.0 * m, 10, 0, t, m);
+    jewel::sparkle(c, 16.0 * m * (0.8 + 0.2 * (t * 2.0).sin()), 0.0, fade(WHITE, 0.8));
 
-    // what she says; the fonts have no ✨, so the sparkle is drawn
-    sv(k.r(18.0, 424.0, 354.0, 96.0), 18.0 * m, m);
-    let (said, size) = ("break's done", 20.0 * m);
-    let w = text_w(SCRIPT, said, size);
-    text_a(SCRIPT, said, x(195.0) - w / 2.0 - 12.0 * m, y(462.0), size, BLUSH, 0.0);
-    jewel::sparkle(vec2(x(195.0) + w / 2.0 + 4.0 * m, y(455.0)), 9.0 * m * (0.85 + 0.15 * (t * 2.4).sin()), 0.0, WHITE);
-    text_in(SCRIPT, "shall we focus?", x(195.0), y(495.0), size, BLUSH);
-
-    let again = k.r(18.0, 548.0, 354.0, 58.0);
-    pill_button(again, "Focus again", true, m, t);
-    let more = link("one more level", x(195.0), y(650.0), 15.0 * m, m, 0.5);
+    let again = k.r(36.0, 614.0, 318.0, 62.0);
+    crate::ribbon_btn(jw, again, "Focus again", m, t);
+    // "one more level" is a rose locket with the play sigil
+    let lc = k.p(195.0, 734.0);
+    locket(jw, lc, 27.0 * m, m, 1.0, Some(LIGHT_OF[0]), true);
+    icons::sigil_icon(jw, Icon::Play, lc, 46.0 * m);
+    text_in(BODY, "one more level", lc.x, lc.y + 46.0 * m, 13.0 * m, SV);
+    let more = Rect::new(lc.x - 50.0 * m, lc.y - 30.0 * m, 100.0 * m, 82.0 * m);
     if tapped(again) {
         // ends the finished session for good, so the break bell and this card stay quiet
         if let Some(s) = save.focus.as_mut() {
