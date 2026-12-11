@@ -9,13 +9,13 @@ use coven_meta::Save;
 /// Each rarity's gem (common, dewy, starlit, moonkissed); common seeds wear plain silver.
 pub const RARITY_GEM: [u8; 4] = [3, 3, 2, 5];
 
-/// Draws a bud at `stage` with its soil (or rock) bottom centre at `base`; `h` is how tall its bloom would be.
-/// `art` is the plants, the mushrooms and the crystals. Species without art yet draw nothing.
 /// The bloom height that keeps `bud`'s bloom no wider than `max_w`, for a `h` tall one.
 pub fn bloom_h_fit(art: [&Plants; 3], bud: Bud, h: f32, max_w: f32) -> f32 {
     art_of(art, bud).map_or(h, |(set, i)| set.bloom_h_fit(i, h, max_w))
 }
 
+/// Draws a bud at `stage` with its soil (or rock) bottom centre at `base`; `h` is how tall its bloom would be.
+/// `art` is the plants, the mushrooms and the crystals. Species without art yet draw nothing.
 pub fn draw_stage(art: [&Plants; 3], bud: Bud, stage: Stage, base: Vec2, h: f32) {
     if let Some((set, i)) = art_of(art, bud) {
         set.draw(i, stage, base, h);

@@ -52,7 +52,7 @@ pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) -> bool {
     let c = p(82.0, my);
     medallion(c, 48.0 * m * z, m);
     art(jw, it.id, c, 30.0 * m * z, now);
-    text_a(DECO, it.name, p(146.0, 0.0).x, p(0.0, 618.0).y, 21.0 * m, TITLE, 0.0);
+    text_a(DECO, &it.title(), p(146.0, 0.0).x, p(0.0, 618.0).y, 21.0 * m, TITLE, 0.0);
     text_fit(BODY, it.rule, r(146.0, 626.0, 214.0, 44.0), 15.0 * m, m, SV);
     if !tight {
         text_fit(BODY, it.goal, r(146.0, 672.0, 214.0, 34.0), 12.5 * m, m, LBL);
