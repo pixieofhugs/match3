@@ -176,9 +176,17 @@ pub fn lancet_pts(r: Rect) -> Vec<Vec2> {
     v
 }
 
+/// The mirror frame's PNG, for the launch batch to decode on a worker thread (CPU only).
+pub const FRAME_PNG: &[u8] = include_bytes!("../../art/mirror/frame.png");
+
+/// Uploads the decoded frame (GL, so on the main thread).
+pub fn set_frame(img: &Image) {
+    FRAME_TEX.with(|c| drop(c.set(Texture2D::from_image(img))));
+}
+
 thread_local! {
-    /// The one stained-crystal mirror frame, decoded once for every screen.
-    static FRAME_TEX: Texture2D = Texture2D::from_file_with_format(include_bytes!("../../art/mirror/frame.png"), Some(ImageFormat::Png));
+    /// The one stained-crystal mirror frame, uploaded once at launch (`set_frame`) for every screen.
+    static FRAME_TEX: std::cell::OnceCell<Texture2D> = const { std::cell::OnceCell::new() };
     /// The way home's art (app/art/road): the four isles in their cycle order, then the castle.
     pub(super) static ROAD_TEX: [Texture2D; 5] = [
         include_bytes!("../../art/road/isle-lantern.png").as_slice(),
@@ -239,7 +247,7 @@ pub fn mirror(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
             draw_line(p0.x, p0.y, p1.x, p1.y, wd * m, fade(WHITE, al));
         }
     }
-    FRAME_TEX.with(|tx| draw_texture_ex(tx, f.x, f.y, WHITE, DrawTextureParams { dest_size: Some(vec2(f.w, f.h)), ..Default::default() }));
+    FRAME_TEX.with(|tx| tx.get().map(|tx| draw_texture_ex(tx, f.x, f.y, WHITE, DrawTextureParams { dest_size: Some(vec2(f.w, f.h)), ..Default::default() })));
     // the heart at the tip glows, and light catches the crystals in turn
     jw.glow(vec2(f.center().x, f.y + f.h * 0.025), 24.0 * m, Color::new(1.0, 0.55, 0.75, 0.3 + 0.12 * (t * 1.6).sin()));
     for (i, (fx, fy)) in [(0.16, 0.3), (0.84, 0.3), (0.06, 0.62), (0.94, 0.62), (0.5, 0.05)].into_iter().enumerate() {

@@ -22,10 +22,14 @@ pub fn now_ms() -> u64 {
 }
 
 pub fn log(event: &str, fields: &str) {
-    if crate::store::test_bank().is_some() {
-        return; // agent runs keep out of the real play log
+    log_to(crate::store::test_bank().is_some(), &path(), event, fields);
+}
+
+/// A test run (an agent's SIGILS_BANK run) keeps out of the real play log.
+fn log_to(test_run: bool, p: &str, event: &str, fields: &str) {
+    if !test_run {
+        append(p, &format!("{} {event} {fields}\n", now_ms()));
     }
-    append(&path(), &format!("{} {event} {fields}\n", now_ms()));
 }
 
 /// One `write_all` on an O_APPEND file, so lines from concurrent writers never interleave.
@@ -42,14 +46,12 @@ fn append(p: &str, line: &str) {
 fn test_bank_runs_skip_the_log_and_concurrent_lines_stay_whole() {
     let dir = std::env::temp_dir().join(format!("sigils-log-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let real = path();
-    let before = std::fs::metadata(&real).map(|m| m.len()).ok();
-    std::env::set_var("SIGILS_BANK", "50");
-    log("open", "");
-    std::env::remove_var("SIGILS_BANK");
-    assert_eq!(std::fs::metadata(&real).map(|m| m.len()).ok(), before);
-
     let f = dir.join("events.log").to_string_lossy().into_owned();
+    log_to(true, &f, "open", "");
+    assert!(!dir.exists(), "a test run writes nothing");
+    log_to(false, &f, "open", "");
+    assert!(std::fs::read_to_string(&f).unwrap().contains(" open "));
+    std::fs::remove_file(&f).unwrap();
     let ts: Vec<_> = (0..2)
         .map(|t| {
             let f = f.clone();
