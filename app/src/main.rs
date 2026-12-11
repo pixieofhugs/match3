@@ -2600,18 +2600,8 @@ async fn main() {
             font(include_bytes!("../fonts/Pacifico.ttf")),
         ]
     });
-    // ACE-Step tracks: [0] home (Title B), [1] board, [2] focus timer, [3] and [4] the other home tracks,
-    // [5] hard-level boss track (HARD_SLOT), [6] board Marimba 2, [7] board Dreamy Keys 1
-    let music = [
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-home.ogg")).await.expect("bundled music"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-board.ogg")).await.expect("bundled music"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-focus.ogg")).await.expect("bundled music"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-home-2.ogg")).await.expect("bundled music"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-home-3.ogg")).await.expect("bundled music"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-hard.ogg")).await.expect("bundled music"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-board-2.ogg")).await.expect("bundled music"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-board-3.ogg")).await.expect("bundled music"),
-    ];
+    let mut music: [Option<audio::Sound>; TRACKS.len()] = Default::default(); // decoded on first need (#344)
+    let mut mode_at = get_time(); // when the screen last changed, so prefetch skips a level's first second
     let mut playing = None;
     let mut home_turn = 0;
     let mut board_turn = 0;
@@ -3037,7 +3027,7 @@ async fn main() {
                     idx = (idx + 1) % levels.len();
                     // Win and LevelStart are both board screens, so drop the board track here or music_slot keeps it
                     if let Some(p) = playing.take_if(|p| BOARD_SLOTS.contains(p)) {
-                        audio::stop_sound(&music[p]);
+                        audio::stop_sound(track(&mut music, p).await);
                     }
                 }
                 seed = seed.wrapping_add(1);
@@ -3102,13 +3092,22 @@ async fn main() {
                 store.write(&save);
             }
             mode = to;
+            mode_at = get_time();
         }
         let board = over_board(mode);
         let want = (save.sounds[0] && !test_run).then(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut home_turn, &mut board_turn));
         if want != playing {
-            playing.inspect(|&p| audio::stop_sound(&music[p]));
-            want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: if w == FOCUS_SLOT { 0.45 } else { 0.6 } }));
+            if let Some(p) = playing {
+                audio::stop_sound(track(&mut music, p).await);
+            }
+            if let Some(w) = want {
+                audio::play_sound(track(&mut music, w).await, audio::PlaySoundParams { looped: true, volume: if w == FOCUS_SLOT { 0.45 } else { 0.6 } });
+            }
             playing = want;
+        } else if save.sounds[0] && !test_run && get_time() > 1.0 && get_time() - mode_at > 1.0 {
+            // one decode per idle frame: the board track from Main, the home track from a board
+            let next = if board { HOME_SLOTS[home_turn % HOME_SLOTS.len()] } else { BOARD_SLOTS[board_turn % BOARD_SLOTS.len()] };
+            track(&mut music, next).await;
         }
         if TICK.replace(false) {
             sfx::play("ui-tap");
@@ -3297,6 +3296,27 @@ fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run:
     }
 }
 
+/// ACE-Step tracks by slot: [0] home (Title B), [1] board, [2] focus timer, [3] and [4] the other home tracks,
+/// [5] hard-level boss track (HARD_SLOT), [6] board Marimba 2, [7] board Dreamy Keys 1.
+const TRACKS: [&[u8]; 8] = [
+    include_bytes!("../audio/music-home.ogg"),
+    include_bytes!("../audio/music-board.ogg"),
+    include_bytes!("../audio/music-focus.ogg"),
+    include_bytes!("../audio/music-home-2.ogg"),
+    include_bytes!("../audio/music-home-3.ogg"),
+    include_bytes!("../audio/music-hard.ogg"),
+    include_bytes!("../audio/music-board-2.ogg"),
+    include_bytes!("../audio/music-board-3.ogg"),
+];
+
+/// The decoded sound for a slot, decoding it on first use. Desktop decode is synchronous and blocks the frame.
+async fn track(cache: &mut [Option<audio::Sound>; TRACKS.len()], slot: usize) -> &audio::Sound {
+    if cache[slot].is_none() {
+        cache[slot] = Some(audio::load_sound_from_bytes(TRACKS[slot]).await.expect("bundled music"));
+    }
+    cache[slot].as_ref().unwrap()
+}
+
 const FOCUS_SLOT: usize = 2;
 const HARD_SLOT: usize = 5;
 const HOME_SLOTS: [usize; 3] = [0, 3, 4];
@@ -3326,6 +3346,15 @@ fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, home
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_slot_has_a_track_and_a_role() {
+        let roles: Vec<usize> = [&[FOCUS_SLOT, HARD_SLOT][..], &HOME_SLOTS, &BOARD_SLOTS].concat();
+        let mut sorted = roles.clone();
+        sorted.sort();
+        assert_eq!(sorted, (0..TRACKS.len()).collect::<Vec<_>>(), "each of the eight tracks has exactly one role");
+        assert!(TRACKS.iter().all(|t| t.starts_with(b"OggS")));
+    }
+
     #[test]
     fn music_slot_rotates_home_and_keeps_others_single() {
         let (mut turn, mut bt) = (0, 0);
