@@ -142,7 +142,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         let answer = k.r(36.0, 420.0 + dy, 318.0, 62.0);
         // the ribbon only appears once there's ink on the page: never dim() a ribbon, its pill plate reads as a glitch
         if ready {
-            crate::ribbon_btn(jw, answer, "Write back", 20.0, m, now);
+            crate::ribbon_btn(jw, answer, "Write back", 20.0, m, now, true);
         }
         if tapped(field) {
             type_in(true);

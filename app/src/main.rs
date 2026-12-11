@@ -3055,8 +3055,6 @@ async fn main() {
                 draw_play(&pl, &b, &jw);
                 draw_fx(&pl, &b, &jw);
                 if draw_hud(&mut pl, idx + 1, save.bank.moves, u, &jw, &b, &save.satchel) && live {
-                    pl.idle = 0.0; // the hint must not wait behind the pause popup or return on Resume
-                    pl.hint = None;
                     evs.push(Event::OpenPause);
                 }
                 jewel::draw_dust(&pl.dust, u);
@@ -3161,6 +3159,11 @@ async fn main() {
                 // leaving Create drops an unsaved draft
                 me = save.bumbleina.clone().unwrap_or_default();
                 bee.outfit = me.outfit as usize;
+            }
+            if mode == Screen::Play && to != mode {
+                // however Play is left (HUD pause, back gesture, level end), the hint must not wait behind it or return on Resume
+                pl.idle = 0.0;
+                pl.hint = None;
             }
             if mode == Screen::Journal && to != mode {
                 screens::journal::stop_typing(); // however it's left, the keyboard goes
