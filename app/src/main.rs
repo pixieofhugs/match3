@@ -284,7 +284,7 @@ fn unpose(s: screen::Shown) {
 const BODY: usize = 0;
 const DECO: usize = 1;
 const SCRIPT: usize = 2;
-/// Body text is Fredoka SemiBold throughout; BOLD stays as a name for button and row labels.
+/// Body text is Mystery Quest throughout (Molly's pick, 2026-12-10); BOLD stays as a name for button and row labels.
 const BOLD: usize = BODY;
 fn text_w(face: usize, s: &str, size: f32) -> f32 {
     FONTS.with(|f| measure_text(s, f.borrow().get(face), size as u16, 1.0).width)
@@ -2439,7 +2439,7 @@ async fn main() {
     FONTS.with(|f| {
         *f.borrow_mut() = vec![
             // desktop testing (numeric SIGILS_BANK only): SIGILS_BODY_FONT=file.ttf tries another body font
-            std::env::var("SIGILS_BODY_FONT").ok().filter(|_| store::test_bank().is_some()).and_then(|p| std::fs::read(p).ok()).map_or_else(|| font(include_bytes!("../fonts/Fredoka-SemiBold.ttf")), |b| font(&b)),
+            std::env::var("SIGILS_BODY_FONT").ok().filter(|_| store::test_bank().is_some()).and_then(|p| std::fs::read(p).ok()).map_or_else(|| font(include_bytes!("../fonts/MysteryQuest-Regular.ttf")), |b| font(&b)),
             font(include_bytes!("../fonts/CinzelDecorative-Bold.ttf")),
             font(include_bytes!("../fonts/Pacifico.ttf")),
         ]

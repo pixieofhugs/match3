@@ -19,7 +19,7 @@ app/                starshinesigils: macroquad binary, play mode, plus desktop-o
   src/screen.rs     the `Screen` enum, `next()` (the pure route table) and `route()` (adds the play lock and bonus-roll checks), tested
   src/screens/      one module per Focus, Home, Care and First-run screen (FocusSetup … StarterGift)
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
-app/fonts/          Fredoka-SemiBold (a static instance of the variable font; body text everywhere), Cinzel Decorative Bold, Pacifico; all SIL OFL with licences beside them, all compiled into the binary
+app/fonts/          Mystery Quest (body text everywhere), Cinzel Decorative Bold, Pacifico; all SIL OFL with licences beside them, all compiled into the binary
 app/audio/          music and sound effects (ACE-Step, Stable Audio 3; LICENCES.md beside them), compiled in; played by name through app/src/sfx.rs
 design/             art and content notes: sigils.md (current pieces), runes-v1.md (earlier outline runes), plants.md (plant table), ui/ (screen spec, mockups and reference PNGs; see ui/README.md)
 tools/receiver/     homeserver play-log receiver (stdlib Python + SQLite) and its systemd unit

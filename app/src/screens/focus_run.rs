@@ -229,8 +229,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     text_in(BODY, &format!("+{} moves", s.paid_min), c.x, c.y + 34.0 * m, 17.0 * m, WHITE);
 
     // Bumbleina channelling in a magic mirror, and what she says in her cloud
-    let style = MIRROR.with(|v| *v.get_or_init(|| std::env::var("SIGILS_MIRROR").ok().and_then(|v| v.parse().ok()).unwrap_or(0)));
-    mirror(jw, bee, style, &k, t);
+    mirror(jw, bee, &k, t);
     let says = ["ready when you are!", "ooh, a spark! keep going", "the circle is humming!", "I can feel the mana rising!", "so close, nearly a spell!"];
     let say = if s.is_paused() { "resting a moment~" } else { says[((f * 5.0) as usize).min(4)] };
     let w = (text_w(SCRIPT, say, 14.0 * m) / m + 44.0).clamp(110.0, 220.0);
@@ -282,7 +281,6 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     ev
 }
 
-thread_local!(static MIRROR: std::cell::OnceCell<usize> = const { std::cell::OnceCell::new() });
 thread_local!(static LIT: std::cell::Cell<(usize, f64)> = const { std::cell::Cell::new((usize::MAX, 0.0)) });
 
 /// Seconds since `lit` last went up. Opening the screen doesn't count as a new star, so it doesn't replay the moment.
@@ -360,17 +358,6 @@ fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
     draw_arc(c.x, c.y, 48, r - 6.0 * m, 40.0, 2.5 * m, 100.0, fade(LIGHT_OF[4], 0.35));
 }
 
-/// Closed outline of an arch: a round top on straight sides, small rounded feet.
-fn arch_pts(r: Rect) -> Vec<Vec2> {
-    let (rad, foot) = (r.w / 2.0, 12.0f32.min(r.w / 4.0));
-    let top = vec2(r.center().x, r.y + rad);
-    let mut v: Vec<Vec2> = (0..=32).map(|i| top + Vec2::from_angle(TAU / 2.0 + i as f32 * TAU / 64.0) * rad).collect();
-    for (cx, a0) in [(r.right() - foot, 0.0), (r.x + foot, TAU / 4.0)] {
-        v.extend((0..=8).map(|i| vec2(cx, r.bottom() - foot) + Vec2::from_angle(a0 + i as f32 * TAU / 32.0) * foot));
-    }
-    v
-}
-
 /// A pointed (lancet) arch: two curves meeting at a tip, like a little chapel window.
 fn lancet_pts(r: Rect) -> Vec<Vec2> {
     let (x0, x1, tip, sh) = (r.x, r.right(), vec2(r.center().x, r.y), r.y + r.w * 0.62);
@@ -381,32 +368,12 @@ fn lancet_pts(r: Rect) -> Vec<Vec2> {
     v
 }
 
-/// An ellipse, `n` points; with `scallop` > 0 its edge bulges into `bumps` round puffs, like a cloud.
-fn oval_pts(c: Vec2, a: f32, b: f32, scallop: f32, bumps: f32) -> Vec<Vec2> {
-    (0..120)
-        .map(|i| {
-            let th = i as f32 * TAU / 120.0;
-            let k = 1.0 + scallop * ((bumps * th / 2.0).cos().abs() - 0.6);
-            c + vec2(th.cos() * a, th.sin() * b) * k
-        })
-        .collect()
-}
-
-/// Bumbleina's magic mirror, five looks to pick from (SIGILS_MIRROR=0..4): moon arch, chapel window, hand mirror,
-/// cloud mirror, gem tiara. Glass with a soft inner light and two reflection streaks, her, then the silver rim
-/// wearing the board's star line, then the look's own ornament.
-/// shortcut: the four looks Molly doesn't pick get deleted once she picks one.
-fn mirror(jw: &Jewels, bee: &bumbleina::Rig, style: usize, k: &Mock, t: f32) {
+/// Bumbleina's magic mirror: a chapel-window glass lit from the middle with two reflection streaks, her, then a
+/// silver rim wearing the board's star line, the six runes set round its arch like a tiara and a star on its tip.
+fn mirror(jw: &Jewels, bee: &bumbleina::Rig, k: &Mock, t: f32) {
     let m = k.m;
-    let (pts, feet, tall) = match style {
-        1 => (lancet_pts(k.r(16.0, 452.0, 116.0, 190.0)), k.p(74.0, 630.0), 140.0),
-        2 => (oval_pts(k.p(74.0, 532.0), 58.0 * m, 74.0 * m, 0.0, 0.0), k.p(74.0, 598.0), 124.0),
-        3 => (oval_pts(k.p(74.0, 552.0), 60.0 * m, 84.0 * m, 0.09, 14.0), k.p(74.0, 626.0), 136.0),
-        _ => (arch_pts(k.r(16.0, 470.0, 116.0, 172.0)), k.p(74.0, 630.0), 140.0),
-    };
-    let n = pts.len() as f32;
-    let c = pts.iter().fold(Vec2::ZERO, |a, &p| a + p) / n;
-    // the glass: lit from the middle, deep at the rim
+    let pts = lancet_pts(k.r(16.0, 452.0, 116.0, 190.0));
+    let c = pts.iter().fold(Vec2::ZERO, |a, &p| a + p) / pts.len() as f32;
     let v = |p: Vec2, col: Color| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, col);
     let mut vertices = vec![v(c, hex(0x463494))];
     vertices.extend(pts.iter().map(|&p| v(p, hex(0x150d38))));
@@ -418,74 +385,19 @@ fn mirror(jw: &Jewels, bee: &bumbleina::Rig, style: usize, k: &Mock, t: f32) {
         let (p0, p1) = (lo + vec2(w * (0.2 + off), h * 0.62), lo + vec2(w * (0.62 + off), h * 0.22));
         draw_line(p0.x, p0.y, p1.x, p1.y, wd * m, fade(WHITE, a));
     }
-    bee.draw(feet, tall * m, t, false);
-    if style == 2 {
-        // the hand mirror's handle and a rose bow at its neck
-        let (top, bot) = (k.p(74.0, 604.0), k.p(74.0, 650.0));
-        draw_line(top.x, top.y, bot.x, bot.y, 13.0 * m, FRAME);
-        draw_line(top.x, top.y, bot.x, bot.y, 9.0 * m, hex(0xb9b0e0));
-        draw_line(top.x - 1.5 * m, top.y, bot.x - 1.5 * m, bot.y, 2.5 * m, hex(0xf4f1ff));
-        draw_circle(bot.x, bot.y + 4.0 * m, 8.0 * m, FRAME);
-        draw_circle(bot.x, bot.y + 4.0 * m, 6.0 * m, LIGHT_OF[4]);
-        let b = k.p(74.0, 610.0);
-        for sx in [-1.0, 1.0] {
-            draw_triangle(b, b + vec2(sx * 18.0, -9.0) * m, b + vec2(sx * 18.0, 9.0) * m, ROSE);
-            draw_line(b.x, b.y, b.x + sx * 9.0 * m, b.y + 16.0 * m, 4.0 * m, ROSE);
-        }
-        draw_circle(b.x, b.y, 5.0 * m, hex(0xf7a0c6));
-    }
-    // the silver rim, then the star line on it
+    bee.draw(k.p(74.0, 630.0), 140.0 * m, t, false);
     super::outline(&pts, 8.0 * m, FRAME);
     super::outline(&pts, 5.0 * m, hex(0xb9b0e0));
     super::outline(&pts, 2.0 * m, hex(0xf4f1ff));
-    star_path(&pts, m, 0.9, 7300 + style as u32, t, 0.0);
-    let tw = |s: f32| 0.6 + 0.4 * (t * 2.4 + s).sin();
-    match style {
-        1 => {
-            // a big star on the tip and a sky gem where the window's sill would be
-            let tip = k.p(74.0, 452.0);
-            jw.glow(tip, 26.0 * m, Color::new(0.75, 0.85, 1.0, 0.8));
-            jewel::sparkle(tip, 19.0 * m * tw(0.0), 0.0, WHITE);
-            jw.draw(4, k.p(74.0, 642.0), 10.0 * m, t, 7401, Pose::default());
-        }
-        2 => {
-            for (i, a) in [200.0f32, 270.0, 340.0].into_iter().enumerate() {
-                let p = k.p(74.0, 532.0) + Vec2::from_angle(a.to_radians()) * vec2(58.0, 74.0) * m;
-                jw.draw([0usize, 4, 5][i] as u8, p, 7.0 * m, t, 7500 + i as u32, Pose::default());
-            }
-        }
-        3 => {
-            for (dx, s) in [(-46.0, 0.0), (52.0, 1.7)] {
-                jewel::sparkle(k.p(74.0 + dx, 478.0), 10.0 * m * tw(s), 0.0, WHITE);
-            }
-        }
-        4 => {
-            // a tiara of the six runes round the arch, a tall star at its crown
-            let top = k.p(74.0, 528.0);
-            for i in 0..6 {
-                let a = TAU / 2.0 + (i as f32 + 0.5) * TAU / 12.0;
-                let p = top + Vec2::from_angle(a) * 58.0 * m;
-                jw.draw(i as u8, p, 7.0 * m, t, 7600 + i as u32, Pose::default());
-            }
-            let crown = k.p(74.0, 458.0);
-            jw.glow(crown, 24.0 * m, Color::new(0.75, 0.85, 1.0, 0.8));
-            jewel::sparkle(crown, 17.0 * m * tw(0.4), 0.0, WHITE);
-        }
-        _ => {
-            // a crescent moon crest and a plinth with three beads
-            let crest = k.p(74.0, 462.0);
-            jw.glow(crest, 22.0 * m, Color::new(1.0, 0.95, 0.75, 0.7));
-            moon(crest, 11.0 * m);
-            for (dx, s) in [(-22.0, 0.0), (22.0, 1.3)] {
-                jewel::sparkle(k.p(74.0 + dx, 466.0), 7.0 * m * tw(s), 0.0, WHITE);
-            }
-            let plinth = k.r(30.0, 640.0, 88.0, 10.0);
-            rrect_fill(plinth, 5.0 * m, |u| mix(hex(0xf4f1ff), hex(0xa99fd6), u));
-            for dx in [-20.0, 0.0, 20.0] {
-                draw_circle(plinth.center().x + dx * m, plinth.center().y, 2.5 * m, LIGHT_OF[4]);
-            }
-        }
+    star_path(&pts, m, 0.9, 7300, t, 0.0);
+    // the rune tiara: three up each side of the arch (its two curves are points 0..=16 and 16..=32), in gem order
+    for (i, at) in [4usize, 8, 12, 20, 24, 28].into_iter().enumerate() {
+        jw.glow(pts[at], 14.0 * m, fade(GEMS[i], 0.6));
+        jw.draw(i as u8, pts[at], 7.5 * m, t, 7600 + i as u32, Pose::default());
     }
+    let tip = pts[16];
+    jw.glow(tip, 26.0 * m, Color::new(0.75, 0.85, 1.0, 0.8));
+    jewel::sparkle(tip, 19.0 * m * (0.6 + 0.4 * (t * 2.4).sin()), 0.0, WHITE);
 }
 
 enum Charm {

@@ -16,7 +16,7 @@ This is the contract for every screen the game draws. A screen is **done** when 
 - **Fonts.** These are in `app/fonts/`:
   - `CinzelDecorative-Bold.ttf` for titles, primary-button words and ribbon text.
   - `Pacifico.ttf` for anything Bumbleina says and for flourishes.
-  - `Fredoka-SemiBold.ttf` for everything else (body text is SemiBold 600 everywhere, never Light).
+  - `MysteryQuest-Regular.ttf` for everything else (Molly's pick, 2026-12-10; the mockups still show Fredoka). Shortlisted alternatives: Cherry Bomb One, Kavoon, Darumadrop One, Henny Penny, Emilys Candy, Fuzzy Bubbles.
 - **Colours.**
   - **The six gems** come in a fixed order (rose, amber, sun, mint, sky, violet), each with its own shape: rose circle, amber square, sun triangle, mint hexagon, sky diamond, violet pentagon. In code, use `GEMS`, `LIGHT` and `SHAPES` from `app/src/jewel.rs`; the mockups' hex values (`#f07fae`, `#f0a050`, `#f2d36b`, `#6fcf97`, `#7ec0f0`, `#b58cf0`) only approximate them.
   - **What the gems mean:** moves are always the sun triangle, seeds the mint hexagon, energy and love rose, focus sky, and locked or "soon" violet.
