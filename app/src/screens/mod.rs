@@ -439,12 +439,13 @@ fn sheet(k: &Mock, top: f32) {
 
 /// A tap on the dimmed area above a sheet whose top edge is `top` (mockup px) closes it like the ×, unless something
 /// is mid-edit (a half-done pick). `pressed()` is false while the sheet slides in, so the opening tap can't close it.
-fn outside_tap(k: &Mock, top: f32, mid_edit: bool) -> bool {
-    !mid_edit && pressed() && above(pointer(), k.p(0.0, top).y)
+/// Taps in `keep` (screen px, e.g. Bumbleina's poke area) don't count.
+fn outside_tap(k: &Mock, top: f32, mid_edit: bool, keep: Rect) -> bool {
+    !mid_edit && pressed() && outside(pointer(), k.p(0.0, top).y, keep)
 }
 
-fn above(p: Vec2, sheet_y: f32) -> bool {
-    p.y < sheet_y
+fn outside(p: Vec2, sheet_y: f32, keep: Rect) -> bool {
+    p.y < sheet_y && !keep.contains(p)
 }
 
 /// An empty slot: a dark rounded box with a dotted silver edge and a faint word in the middle.
@@ -542,9 +543,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn above_is_only_the_dimmed_area() {
-        assert!(above(vec2(10.0, 99.0), 100.0));
-        assert!(!above(vec2(10.0, 100.0), 100.0));
+    fn outside_is_the_dimmed_area_minus_keep() {
+        let none = Rect::default();
+        assert!(outside(vec2(10.0, 99.0), 100.0, none));
+        assert!(!outside(vec2(10.0, 100.0), 100.0, none));
+        let her = Rect::new(135.0, 46.0, 120.0, 50.0); // a tap on her pokes, never closes (#278)
+        assert!(!outside(vec2(195.0, 70.0), 100.0, her));
+        assert!(outside(vec2(20.0, 70.0), 100.0, her));
     }
 
     #[test]

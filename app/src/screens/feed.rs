@@ -139,8 +139,10 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
             blocked(feed, "harvest a bloom first ✨");
         }
     }
+    let her = k.r(135.0, 146.0, 120.0, 178.0); // above the sheet
+    poke::at(me, her); // tap Bumbleina (#278)
     // a food tapped this visit and not yet fed is mid-edit
-    (tapped(round_hit(close, 24.0 * m)) || outside_tap(&k, 324.0, pick.2 && pick.1.is_none())).then(|| {
+    (tapped(round_hit(close, 24.0 * m)) || outside_tap(&k, 324.0, pick.2 && pick.1.is_none(), her)).then(|| {
         pick.1 = None;
         Event::Back
     })
