@@ -41,7 +41,7 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<bool> {
 /// Main's one small calm line, under the Play compact.
 pub fn main_line(t: &Today) {
     let k = Mock::new();
-    text_in(BODY, &figures(t), k.p(195.0, 0.0).x, k.p(0.0, 752.0).y, 12.0 * k.m, LBL);
+    text_in(BODY, &figures(t), k.p(195.0, 0.0).x, k.p(0.0, 550.0).y, 11.0 * k.m, fade(LBL, 0.8)); // DESIGN PROTOTYPE: under the cup labels
 }
 
 #[cfg(test)]

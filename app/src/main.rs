@@ -1427,20 +1427,6 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         let (lines, go) = wish_card(want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, step.line());
     }
-    let charm = k.p(350.0, 206.0); // hangs from the castle's cloud
-    let a = if ask { 1.0 } else { 0.6 };
-    dotted(&[k.p(350.0, 150.0), k.p(350.0, 178.0)], 5.0 * m, 0.75 * m, SV);
-    jw.glow(charm, 34.0 * m, Color::new(0.79, 0.72, 1.0, 0.4));
-    jewel::sparkle(charm, 26.0 * m, 0.0, fade(SV, a));
-    jw.draw(5, charm, 7.0 * m, now, 4150, Pose { alpha: a, ..Default::default() });
-    if ask {
-        let dot = k.p(369.0, 189.0);
-        draw_circle(dot.x, dot.y, 9.0 * m, ROSE);
-        text_in(BODY, "?", dot.x, dot.y + 4.5 * m, 12.0 * m, WHITE);
-    }
-    if tapped(round_hit(charm, 30.0 * m)) {
-        ev = Some(Event::OpenJournal);
-    }
     // now and then Bumbleina brings an old answer back up, in a speech bubble by the mirror
     if let Some(line) = recall {
         let lines = screens::journal::wrap(SCRIPT, line, 13.0 * m, 196.0 * m);
@@ -1496,27 +1482,33 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
             },
         }
     }
-    // her energy: a heart of ten stars, one lit per meal
-    screens::star_heart(jw, k.p(56.0, 556.0), 0.7 * m, garden.energy, &|_| 0.0, now);
+    // DESIGN PROTOTYPE (main): the vanity. Compact, wand and her heart on its top; herbarium, journal, wardrobe in its drawers
+    let ty = 716.0; // the vanity top
+    let (t0, t1) = (k.p(8.0, ty), k.p(382.0, ty));
+    jw.glow((t0 + t1) / 2.0, 200.0 * m, Color::new(0.79, 0.72, 1.0, 0.1));
+    draw_rectangle(t0.x, t0.y, t1.x - t0.x, 12.0 * m, hex(0x2a1d5e)); // the lacquered edge
+    draw_rectangle(t0.x, t0.y + 12.0 * m, t1.x - t0.x, k.p(0.0, 844.0).y - t0.y, hex(0x1a1040)); // the vanity's front
+    jewel::silver_line(t0, t1, 3.0 * m);
+    jewel::silver_line(k.p(8.0, ty + 12.0), k.p(382.0, ty + 12.0), 1.2 * m);
+
+    // her heart of stars on the right of the top: feeding fills it, so it is the way to Feed
+    let hc = k.p(330.0, 640.0);
+    jw.glow(hc, 60.0 * m, Color::new(0.94, 0.5, 0.68, 0.18));
+    screens::star_heart(jw, hc, 1.0 * m, garden.energy, &|_| 0.0, now);
     let left = coven_meta::energy::FULL.saturating_sub(garden.energy);
-    text_a(SCRIPT, &format!("{left} more meal{} · then a gift", if left == 1 { "" } else { "s" }), k.p(94.0, 0.0).x, k.p(0.0, 561.0).y, 15.0 * m, BLUSH, 0.0); // one line: the compact sits right under it
-    // feed is a round locket at the row's end
-    let fc = k.p(334.0, 552.0);
-    screens::locket(jw, fc, 19.0 * m, m, 1.0, None, false);
-    icons::sigil_icon(jw, Icon::Feed, fc, 28.0 * m);
-    text_in(BODY, "feed", fc.x, fc.y + 32.0 * m, 11.0 * m, SV);
-    let feed = Rect::new(fc.x - 22.0 * m, fc.y - 22.0 * m, 44.0 * m, 44.0 * m);
+    text_in(BODY, "feed", hc.x, k.p(0.0, 690.0).y, 13.0 * m, SV);
+    text_in(BODY, &format!("{left} to a gift"), hc.x, k.p(0.0, 705.0).y, 10.5 * m, fade(LBL, 0.8));
+    let feed = k.r(280.0, 596.0, 100.0, 116.0);
     if garden.pantry().is_empty() {
-        screens::blocked(grow(feed, 9.0 * m), "harvest a bloom first, then feed me ✨");
-    } else if tapped(grow(feed, 9.0 * m)) {
+        if tapped(feed) {
+            screens::feed::energy_popover(garden, me, vec2(hc.x, k.p(0.0, 590.0).y), true);
+        }
+    } else if tapped(feed) {
         ev = Some(Event::OpenFeed);
     }
-    if tapped(k.r(14.0, 528.0, 282.0, 48.0)) {
-        screens::feed::energy_popover(garden, me, vec2(k.p(155.0, 0.0).x, k.p(0.0, 534.0).y), true);
-    }
 
-    // the focus wand and the Play compact
-    let (pivot, tilt) = (k.p(62.0, 656.0), Vec2::from_angle(-10f32.to_radians()));
+    // the focus wand, lying on the top, its star end raised on the compact's side
+    let (pivot, tilt) = (k.p(64.0, 640.0), Vec2::from_angle(-28f32.to_radians()));
     let wp = |x: f32, y: f32| pivot + tilt.rotate(vec2(x - 48.0, y - 75.0) * m);
     let (top, foot) = (wp(48.0, 58.0), wp(48.0, 128.0));
     let side = tilt.rotate(vec2(1.0, 0.0)) * m;
@@ -1524,55 +1516,64 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     draw_triangle(top - side * 5.0, foot - side * 3.2, foot + side * 3.2, hex(0xb9b0e0));
     for v in [72.0, 116.0] {
         let b = wp(48.0, v);
-        draw_line(b.x - side.x * 6.5, b.y - side.y * 6.5, b.x + side.x * 6.5, b.y + side.y * 6.5, 3.0 * m, hex(0xf4f1ff)); // silver bands
+        draw_line(b.x - side.x * 6.5, b.y - side.y * 6.5, b.x + side.x * 6.5, b.y + side.y * 6.5, 3.0 * m, hex(0xf4f1ff));
     }
-    draw_circle(foot.x, foot.y, 5.5 * m, hex(0xf4f1ff)); // a pearl on the end
+    draw_circle(foot.x, foot.y, 5.5 * m, hex(0xf4f1ff));
     draw_circle(foot.x - 1.2 * m, foot.y - 1.2 * m, 1.6 * m, WHITE);
     jw.glow(wp(48.0, 42.0), 48.0 * m, Color::new(0.79, 0.72, 1.0, 0.5));
-    jewel::sparkle(wp(48.0, 42.0), 40.0 * m, -10.0, hex(0xf4f1ff));
+    jewel::sparkle(wp(48.0, 42.0), 40.0 * m, -28.0, hex(0xf4f1ff));
     icons::sigil_icon(jw, Icon::Focus, wp(48.0, 42.0), 28.0 * m);
-    let focus = k.p(32.0, 746.0);
-    text_in(SCRIPT, "focus", focus.x + 1.5 * m, focus.y + 1.5 * m, 20.0 * m, FRAME);
-    text_in(SCRIPT, "focus", focus.x, focus.y, 20.0 * m, SV);
-    if tapped(k.r(10.0, 590.0, 94.0, 150.0)) {
+    text_in(BODY, "focus", k.p(60.0, 0.0).x, k.p(0.0, 705.0).y, 13.0 * m, SV);
+    if tapped(k.r(10.0, 570.0, 100.0, 146.0)) {
         ev = Some(Event::OpenFocus);
     }
     if seal {
-        // a glowing seal on the wand's shoulder; its tap target is 48 mockup px and wins over the wand's (#259)
-        let c = k.p(88.0, 624.0) + vec2(0.0, 3.0 * m * (now * 2.5).sin());
+        let c = k.p(96.0, 600.0) + vec2(0.0, 3.0 * m * (now * 2.5).sin());
         let pulse = 0.5 + 0.5 * (now * 3.0).sin();
         jw.glow(c, (34.0 + 6.0 * pulse) * m, fade(GEMS[0], 0.45 + 0.2 * pulse));
         draw_circle(c.x, c.y, 15.0 * m, hex(0xc94b85));
         draw_circle(c.x, c.y, 12.5 * m, hex(0xf07fae));
         draw_circle_lines(c.x, c.y, 15.0 * m, 1.5 * m, WHITE);
         jewel::sparkle(c, 15.0 * m, 0.0, WHITE);
-        text_in(BODY, "seal", c.x, c.y + 30.0 * m, 11.0 * m, SV);
         if tapped(Rect::new(c.x - 24.0 * m, c.y - 24.0 * m, 48.0 * m, 48.0 * m)) {
             ev = Some(Event::OpenSeal);
         }
     }
-    let lid = k.p(206.0, 656.0);
-    compact(lid, m, jw, now);
-    moon(k.p(206.0, 640.0), 17.0 * m);
-    ribbon(k.r(106.0, 670.0, 200.0, 40.0), &format!("Play · {level}"), 19.0 * m, m);
-    twinkle(jw, k.p(319.0, 603.0), 30.0 * m, now, 0.3);
-    if tapped(k.r(106.0, 578.0, 200.0, 156.0)) {
+    // the Play compact stands open in the middle of the top
+    let lid = k.p(195.0, 628.0);
+    compact(lid, m * 0.86, jw, now);
+    moon(k.p(195.0, 614.0), 15.0 * m);
+    ribbon(k.r(105.0, 650.0, 180.0, 38.0), &format!("Play · {level}"), 18.0 * m, m);
+    if tapped(k.r(110.0, 556.0, 170.0, 150.0)) {
         ev = Some(Event::OpenLevel);
     }
 
-    // herbarium, journal, wardrobe (wardrobe stays disabled)
+    // the drawers: herbarium, journal, wardrobe (still being sewn)
     for (i, (icon, label, a)) in [(Icon::Herbarium, "herbarium", 1.0), (Icon::Journal, "journal", 1.0), (Icon::Wardrobe, "wardrobe", 0.45)].into_iter().enumerate() {
-        let c = k.p(74.0 + i as f32 * 121.0, 785.0);
-        screens::locket(jw, c, 27.0 * m, m, a, Some(LIGHT_OF[[1, 4, 5][i]]), true);
-        icons::sigil_icon(jw, icon, c, 46.0 * m);
-        if a < 1.0 {
-            draw_circle(c.x, c.y, 22.0 * m, Color::new(0.07, 0.04, 0.17, 0.55)); // wardrobe is "soon"
+        let d = k.r(16.0 + i as f32 * 122.0, ty + 22.0, 114.0, 88.0);
+        rrect_fill(d, 8.0 * m, |t| mix(hex(0x2c1f66), hex(0x1e1448), t));
+        outline(&rrect_points(Rect::new(d.x + 5.0 * m, d.y + 5.0 * m, d.w - 10.0 * m, d.h - 10.0 * m), 5.0 * m), 1.0 * m, fade(SV, 0.3 * a));
+        outline(&rrect_points(d, 8.0 * m), 1.6 * m, fade(SV, 0.75 * a));
+        if i == 1 && ask {
+            // today's question: a page corner sticking out of the journal drawer
+            let pc = vec2(d.center().x + 22.0 * m, d.y);
+            draw_triangle(pc + vec2(-18.0, 2.0) * m, pc + vec2(14.0, 2.0) * m, pc + vec2(8.0, -16.0) * m, hex(0xfffaf0));
+            draw_triangle(pc + vec2(-18.0, 2.0) * m, pc + vec2(8.0, -16.0) * m, pc + vec2(-12.0, -12.0) * m, hex(0xf6e8f4));
+            let dot = pc + vec2(14.0, -18.0) * m;
+            draw_circle(dot.x, dot.y, 9.0 * m, ROSE);
+            text_in(BODY, "?", dot.x, dot.y + 4.5 * m, 12.0 * m, WHITE);
         }
-        text_in(BODY, label, c.x, c.y + 46.0 * m, 13.0 * m, fade(SV, a));
-        let hit = Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m); // icon and its label (#280)
+        // the pull: its sigil on a silver plate
+        let c = vec2(d.center().x, d.y + 34.0 * m);
+        screens::locket(jw, c, 20.0 * m, m, a, Some(LIGHT_OF[[1, 4, 5][i]]), false);
+        icons::sigil_icon(jw, icon, c, 34.0 * m);
+        if a < 1.0 {
+            draw_circle(c.x, c.y, 17.0 * m, Color::new(0.07, 0.04, 0.17, 0.55));
+        }
+        text_in(BODY, label, d.center().x, d.y + 74.0 * m, 13.0 * m, fade(SV, a));
         if i == 2 {
-            screens::blocked(hit, "my wardrobe is still being sewn ✨");
-        } else if tapped(hit) {
+            screens::blocked(d, "my wardrobe is still being sewn ✨");
+        } else if tapped(d) {
             ev = Some([Event::OpenHerbarium, Event::OpenJournal][i]);
         }
     }
