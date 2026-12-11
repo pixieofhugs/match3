@@ -1619,7 +1619,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, bank: u32, jw: &Jew
         draw_triangle(t + vec2(0.0, -6.0 * m), t + vec2(-6.0 * m, 5.0 * m), t + vec2(6.0 * m, 5.0 * m), ink);
         text_in(BODY, "hard", r.x + 24.0 * m + (w - 34.0 * m) / 2.0, c.y + 1.0 * m, 13.0 * m, ink);
     }
-    text_in(BODY, "push back the invaders: clear", cx, y(198.0), 13.0 * m, LBL);
+    text_in(BODY, "cast the spell: clear", cx, y(198.0), 13.0 * m, LBL);
     let n = pl.game.goals.len() as f32;
     for (i, &(c, left)) in pl.game.goals.iter().enumerate() {
         let x = cx + (i as f32 - (n - 1.0) / 2.0) * 82.0 * m;
@@ -1669,8 +1669,8 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, bank: u32, jw: &Jew
         icons::sigil_icon(jw, Icon::Locked, c, 34.0 * m);
         screens::blocked(round_hit(c, 30.0 * m), &format!("this charm wakes on level {} ✨", coven_meta::satchel::UNLOCK_AT[k]));
     }
-    let play = k.r(40.0, 479.0, 310.0, 58.0);
-    pill_button(play, "Play", true, m, now);
+    let play = k.r(55.0, 482.0, 280.0, 54.0);
+    ribbon_btn(play, "Play", m, now);
     if tapped(round_hit(close, 24.0 * m)) {
         Some(Event::Back)
     } else if tapped(play) {
@@ -1705,39 +1705,47 @@ fn draw_pause(pl: &Play, level: usize, sounds: &mut [bool; 3], jw: &Jewels) -> O
             sounds[i] = !sounds[i];
         }
     }
-    let (resume, restart, garden) = (k.r(42.0, 344.0, 306.0, 56.0), k.r(42.0, 414.0, 306.0, 48.0), k.r(42.0, 476.0, 306.0, 48.0));
-    pill_button(resume, "Resume", true, m, now);
-    pill_button(restart, "Restart level", false, m, now);
-    pill_button(garden, "Back to garden", false, m, now);
-    [(resume, Event::Resume), (restart, Event::Restart), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
+    let resume = k.r(55.0, 346.0, 280.0, 54.0);
+    ribbon_btn(resume, "Resume", m, now);
+    match star_rows(k.r(42.0, 420.0, 306.0, 104.0), &[("Restart level", 5), ("Back to garden", 3)], jw, m, now) {
+        Some(0) => Some(Event::Restart),
+        Some(_) => Some(Event::Garden),
+        None => tapped(resume).then_some(Event::Resume),
+    }
 }
 
 /// "OutOfMoves" from the UI spec. No "+5 moves" offer: there is no continue in the personal mode.
-fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels) -> Option<Event> {
+fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
-    sv(k.r(24.0, 160.0, 342.0, 304.0), 22.0 * m, m);
+    sv(k.r(24.0, 160.0, 342.0, 326.0), 22.0 * m, m);
     let (done, total) = screen::lose_progress(&pl.game.goals, &pl.totals, pl.blockers, pl.game.blockers_left());
-    ribbon(k.r(85.0, 136.0, 220.0, 48.0), screen::lose_heading(done, total), 21.0 * m, m);
-    twinkle(jw, k.p(24.0, 464.0), 24.0 * m, now, 0.0);
-    let cx = k.p(195.0, 0.0).x;
+    ribbon(k.r(65.0, 136.0, 260.0, 48.0), screen::lose_heading(done, total), 21.0 * m, m);
+    twinkle(jw, k.p(24.0, 486.0), 24.0 * m, now, 0.0);
+    // she's right there with you: her mirror on the left, her kind words beside it
+    screens::focus_run::mirror(jw, bee, &k, now, k.r(40.0, 210.0, 94.0, 140.0));
+    let tx = k.p(240.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
-    text_in(SCRIPT, "the invaders held on this time", cx, y(230.0), 18.0 * m, BLUSH);
-    gem_run(jw, vec2(cx, y(264.0)), "", &goal_items(pl), DECO, 17.0 * m, SV);
+    text_in(SCRIPT, "that's okay!", tx, y(222.0), 19.0 * m, BLUSH);
+    text_in(BODY, "the spell needs a little more magic", tx, y(244.0), 12.0 * m, LBL);
+    gem_run(jw, vec2(tx, y(280.0)), "", &goal_items(pl), DECO, 17.0 * m, SV);
     let c = (0..6).find(|&c| paid[c] > 0).unwrap_or(0);
-    let line = format!("consolation mana: {} ×{}", screens::GEM_NAMES[c], paid[c]);
-    let lw = text_w(BODY, &line, 13.0 * m);
-    jw.draw(c as u8, vec2(cx - lw / 2.0 - 2.0 * m, y(309.0)), 6.0 * m, now, 4300, Pose::default());
-    text_in(BODY, &line, cx + 8.0 * m, y(314.0), 13.0 * m, LBL);
-    let (again, garden) = (k.r(42.0, 332.0, 306.0, 48.0), k.r(42.0, 394.0, 306.0, 48.0));
-    pill_button(again, "Try again", false, m, now);
-    pill_button(garden, "Back to garden", false, m, now);
+    let line = format!("you keep {} mana ×{}", screens::GEM_NAMES[c], paid[c]);
+    let lw = text_w(BODY, &line, 12.0 * m);
+    jw.draw(c as u8, vec2(tx - lw / 2.0 - 4.0 * m, y(314.0)), 6.0 * m, now, 4300, Pose::default());
+    text_in(BODY, &line, tx + 6.0 * m, y(318.0), 12.0 * m, LBL);
+    let again = k.r(55.0, 356.0, 280.0, 54.0);
+    ribbon_btn(again, "Try again", m, now);
+    let rows = star_rows(k.r(42.0, 424.0, 306.0, 50.0), &[("Back to garden", 3)], jw, m, now);
     // ignore taps for a moment so the last swipe can't skip past the card
     if pl.end_t < 0.7 {
         return None;
     }
-    [(again, Event::TryAgain), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
+    if rows.is_some() {
+        return Some(Event::Garden);
+    }
+    tapped(again).then_some(Event::TryAgain)
 }
 
 /// "Win" from the UI spec: turning rays, the compact with the wishing star, the rewards card and Bumbleina's cameo.
@@ -1770,7 +1778,7 @@ fn draw_win(pl: &Play, level: usize, kingdom: (u32, usize), paid: (Option<coven_
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     let (left, right) = (k.p(40.0, 0.0).x, k.p(350.0, 0.0).x);
-    text_in(BODY, &format!("level {level} · the invaders are pushed back"), cx, y(280.0), 13.0 * m, LBL);
+    text_in(BODY, &format!("level {level} · the spell is cast!"), cx, y(280.0), 13.0 * m, LBL);
     // the seed this win paid, then its three biggest mana colours
     let packet = k.r(92.0, 298.0, 52.0, 62.0);
     rrect_fill(packet, 8.0 * m, |t| mix(hex(0x3c2880), hex(0x1a1040), t));
@@ -1790,13 +1798,11 @@ fn draw_win(pl: &Play, level: usize, kingdom: (u32, usize), paid: (Option<coven_
     }
     text_a(BODY, "unused moves back to your bank", left, y(410.0), 15.0 * m, SV, 0.0);
     text_a(BODY, &format!("+{}", pl.game.moves_left), right, y(410.0), 15.0 * m, hex(0xfff6c8), 1.0);
-    text_a(BODY, "Cloud Kingdom reclaimed", left, y(440.0), 13.0 * m, LBL, 0.0);
-    text_a(BODY, &format!("{} / {}", kingdom.0, kingdom.1), right, y(440.0), 13.0 * m, LBL, 1.0);
-    chain(left, right, y(458.0), m, kingdom, jw, now);
-    let (next, plant, garden) = (k.r(40.0, 476.0, 310.0, 54.0), k.r(40.0, 544.0, 310.0, 48.0), k.r(40.0, 606.0, 310.0, 48.0));
-    pill_button(next, "Next level", true, m, now);
-    pill_button(plant, "Plant your seed", false, m, now);
-    pill_button(garden, "Garden", false, m, now);
+    text_a(BODY, "the way home", left, y(440.0), 13.0 * m, LBL, 0.0);
+    chain(left + 6.0 * m, right - 84.0 * m, y(460.0), m, kingdom, jw, now); // leaves room for the castle and its count inside the card
+    let next = k.r(55.0, 490.0, 280.0, 54.0);
+    ribbon_btn(next, "Next level", m, now);
+    let rows = star_rows(k.r(40.0, 556.0, 310.0, 96.0), &[("Plant your seed", 3), ("Garden", 4)], jw, m, now);
 
     // Bumbleina rises in at the bottom right, chatters and waves
     let rise = keys(((t - 0.25) / 0.5).clamp(0.0, 1.0), &[(0.0, 1.0), (0.6, 0.12), (1.0, 0.0)]);
@@ -1815,7 +1821,11 @@ fn draw_win(pl: &Play, level: usize, kingdom: (u32, usize), paid: (Option<coven_
     if t < 0.7 {
         return None;
     }
-    [(next, Event::NextLevel), (plant, Event::OpenPot), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
+    match rows {
+        Some(0) => Some(Event::OpenPot),
+        Some(_) => Some(Event::Garden),
+        None => tapped(next).then_some(Event::NextLevel),
+    }
 }
 
 /// What a Settings row shows on its right.
@@ -2029,6 +2039,33 @@ fn pill_button(r: Rect, label: &str, primary: bool, m: f32, now: f32) {
         text_in(BOLD, label, r.center().x, r.center().y + 6.0 * m, 17.0 * m, hex(0xe8e3ff));
     }
 }
+/// The in-game popups' main action: the house ribbon (as on Main's Play), a sparkle drifting along it. No pills.
+fn ribbon_btn(r: Rect, label: &str, m: f32, now: f32) {
+    ribbon(r, label, 20.0 * m, m);
+    let u = (now / 3.2).fract();
+    let a = (u * std::f32::consts::PI).sin();
+    jewel::sparkle(vec2(r.x + r.w * (0.18 + 0.64 * u), r.y + r.h * 0.28), 7.0 * m * a, 0.0, Color::new(1.0, 1.0, 1.0, 0.9 * a));
+}
+/// The in-game popups' other actions: a card of rows as in Settings, a small gem at each start and a star where a chevron would be.
+fn star_rows(r: Rect, items: &[(&str, u8)], jw: &Jewels, m: f32, now: f32) -> Option<usize> {
+    rrect_fill(r, 14.0 * m, |_| Color::new(0.08, 0.047, 0.19, 0.75));
+    outline(&rrect_points(r, 14.0 * m), 1.0 * m, fade(SV, 0.35));
+    let rh = r.h / items.len() as f32;
+    let mut hit = None;
+    for (i, &(label, gem)) in items.iter().enumerate() {
+        let (top, cy) = (r.y + rh * i as f32, r.y + rh * (i as f32 + 0.5));
+        if i > 0 {
+            dotted(&[vec2(r.x + 18.0 * m, top), vec2(r.right() - 18.0 * m, top)], 4.0 * m, 0.7 * m, fade(SV, 0.3));
+        }
+        jw.draw(gem, vec2(r.x + 28.0 * m, cy), 7.5 * m, now, 4500 + i as u32, Pose::default());
+        text_a(BODY, label, r.x + 50.0 * m, cy + 6.0 * m, 17.0 * m, SV, 0.0);
+        jewel::sparkle(vec2(r.right() - 26.0 * m, cy), 8.0 * m, 0.0, SV);
+        if tapped(Rect::new(r.x, top, r.w, rh)) {
+            hit = Some(i);
+        }
+    }
+    hit
+}
 /// A pink banner with notched ends and its title in Cinzel (the spec's `.ribbon`).
 fn ribbon(r: Rect, label: &str, size: f32, m: f32) {
     let n = r.w * 0.07;
@@ -2102,10 +2139,9 @@ fn draw_bank_empty(u: f32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     icons::sigil_icon(jw, Icon::Moves, vec2(x + hw + gap / 2.0, at(159.5)), 22.0 * m);
     text_in(BODY, tail, x + hw + gap + tw / 2.0, at(164.0), 13.0 * m, lbl);
 
-    let focus = Rect::new(cx - 151.0 * m, at(184.0), 302.0 * m, 56.0 * m);
-    pill_button(focus, "Focus together", true, m, now);
-    let garden = Rect::new(cx - 151.0 * m, at(254.0), 302.0 * m, 48.0 * m);
-    pill_button(garden, "Back to garden", false, m, now);
+    let focus = Rect::new(cx - 145.0 * m, at(186.0), 290.0 * m, 54.0 * m);
+    ribbon_btn(focus, "Focus together", m, now);
+    let rows = star_rows(Rect::new(cx - 151.0 * m, at(256.0), 302.0 * m, 50.0 * m), &[("Back to garden", 3)], jw, m, now);
 
     let foot = "never a fail: the level waits for you";
     let fw = text_w(BODY, foot, 13.0 * m);
@@ -2115,7 +2151,10 @@ fn draw_bank_empty(u: f32, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     if cfg!(not(target_os = "android")) {
         text_in(BODY, "dev: G gives 10 moves", cx, fy + 22.0 * m, 11.0 * m, Color::new(0.79, 0.75, 0.93, 0.5));
     }
-    [(focus, Event::OpenFocus), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
+    if rows.is_some() {
+        return Some(Event::Garden);
+    }
+    tapped(focus).then_some(Event::OpenFocus)
 }
 
 fn resize(l: &mut Level, w: usize, h: usize) {
@@ -2898,7 +2937,7 @@ async fn main() {
                     Screen::LevelStart => draw_level_start(&mut pl, idx + 1, levels[idx].hard, save.bank.moves, &jw, &save.satchel),
                     Screen::Pause => draw_pause(&pl, idx + 1, &mut save.sounds, &jw),
                     Screen::Win => draw_win(&pl, idx + 1, save.progress.kingdom(levels.len()), paid, &jw, &bee),
-                    Screen::OutOfMoves => draw_lose(&pl, paid.1, &jw),
+                    Screen::OutOfMoves => draw_lose(&pl, paid.1, &jw, &bee),
                     Screen::BankEmpty => draw_bank_empty(u, &jw, &bee),
                     _ => None,
                 });
