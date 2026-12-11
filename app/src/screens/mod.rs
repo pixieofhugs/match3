@@ -436,23 +436,6 @@ fn rays(at: Vec2, width: f32, len: f32, now: f32) {
     }
 }
 
-/// A bottom sheet whose top edge is at mockup y `top`; it runs past the bottom so only its top corners show.
-fn sheet(k: &Mock, top: f32) {
-    sv(k.r(0.0, top, 390.0, 900.0 - top), 28.0 * k.m, k.m);
-}
-
-/// A tap on the dimmed area above a sheet whose top edge is `top` (mockup px) closes it like the ×, unless something
-/// is mid-edit (a half-done pick). `pressed()` is false while the sheet slides in, so the opening tap can't close it.
-/// That leans on `tap_now()` in main.rs holding taps while `SHOWN.get().1` (a transition is busy); change one, check the other.
-/// Taps in `keep` (screen px, e.g. Bumbleina's poke area) don't count.
-fn outside_tap(k: &Mock, top: f32, mid_edit: bool, keep: Rect) -> bool {
-    !mid_edit && pressed() && outside(pointer(), k.p(0.0, top).y, keep)
-}
-
-fn outside(p: Vec2, sheet_y: f32, keep: Rect) -> bool {
-    p.y < sheet_y && !keep.contains(p)
-}
-
 /// Underlined pink link text. Returns the rect it answers taps in.
 fn link(s: &str, x: f32, y: f32, size: f32, m: f32, align: f32) -> Rect {
     let w = text_w(BODY, s, size);
@@ -525,16 +508,6 @@ fn text_fit(face: usize, s: &str, r: Rect, size: f32, m: f32, col: Color) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn outside_is_the_dimmed_area_minus_keep() {
-        let none = Rect::default();
-        assert!(outside(vec2(10.0, 99.0), 100.0, none));
-        assert!(!outside(vec2(10.0, 100.0), 100.0, none));
-        let her = Rect::new(135.0, 46.0, 120.0, 50.0); // a tap on her pokes, never closes (#278)
-        assert!(!outside(vec2(195.0, 70.0), 100.0, her));
-        assert!(outside(vec2(20.0, 70.0), 100.0, her));
-    }
 
     #[test]
     fn link_hit_rects_are_44_mockup_px_tall() {

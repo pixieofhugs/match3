@@ -2618,6 +2618,10 @@ async fn main() {
         (0..save.garden.pots.len()).for_each(|p| _ = save.garden.harvest(p));
         save.garden.energy = n % coven_meta::energy::FULL;
     }
+    // desktop testing (with SIGILS_BANK): SIGILS_FOOD=n puts the first n kinds of food in the pantry (three pots grow at most three)
+    if let Some(n) = env("SIGILS_FOOD") {
+        save.garden.food = coven_meta::garden::Species::ALL.into_iter().take(n as usize).collect();
+    }
     // desktop testing (with SIGILS_FEED): SIGILS_WISH=1 makes the first food her wish, to shoot Give
     if test_run && std::env::var("SIGILS_WISH").is_ok() {
         save.want = save.garden.food.first().copied().or(save.want);
