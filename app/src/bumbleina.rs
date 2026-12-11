@@ -1,6 +1,7 @@
-//! Bumbleina as a cut-out rig: one body image plus overlay layers drawn at fixed pixel offsets,
-//! all drawn at one scale. Her body stands still (a whole-body bounce looked wrong); the face layers swap
-//! and her two side curls sway as meshes pinned along their top and face-side edges.
+//! Bumbleina as a cut-out rig: a bald body per outfit, face layers, then a hair piece on top, all drawn
+//! at one scale. Every hair piece owns the top of her head (skull, forehead, ears), so any hair fits any
+//! outfit. Her body stands still (a whole-body bounce looked wrong); the face layers swap and the bob's
+//! two side curls sway as meshes pinned along their top and face-side edges.
 //! Art comes from the art pipeline (design/bumbleina-rig.md); layers are pixel-aligned to the body images.
 use macroquad::prelude::*;
 
@@ -11,10 +12,14 @@ struct Layer {
 }
 
 pub struct Rig {
-    /// One body per outfit (dress, overalls, prince). All share the same head pixels, so every face layer fits every outfit.
+    /// One body per outfit (dress, overalls, prince), bald with the top of the head left empty. All share
+    /// the same face pixels, so every face layer fits every outfit.
     bodies: [Texture2D; 3],
     pub outfit: usize,
-    /// Side curls per outfit: [left, right]. Cut out by tools/art/split_hair.py at CURL_AT.
+    /// Hair pieces (bob, short, long, wavy), full body-sized images.
+    hairs: [Texture2D; 4],
+    pub hair: usize,
+    /// The bob's side curls per outfit: [left, right]. Cut out by tools/art/split_hair.py at CURL_AT.
     curls: [[Texture2D; 2]; 3],
     eyes_closed: Layer,
     mouth_open: Layer,
@@ -40,6 +45,13 @@ impl Rig {
                 tex(include_bytes!("../art/bumbleina/body-prince.png")),
             ],
             outfit: 0,
+            hairs: [
+                tex(include_bytes!("../art/bumbleina/hair-bob.png")),
+                tex(include_bytes!("../art/bumbleina/hair-short.png")),
+                tex(include_bytes!("../art/bumbleina/hair-long.png")),
+                tex(include_bytes!("../art/bumbleina/hair-wavy.png")),
+            ],
+            hair: 0,
             curls: [
                 [tex(include_bytes!("../art/bumbleina/curl-dress-l.png")), tex(include_bytes!("../art/bumbleina/curl-dress-r.png"))],
                 [tex(include_bytes!("../art/bumbleina/curl-overalls-l.png")), tex(include_bytes!("../art/bumbleina/curl-overalls-r.png"))],
@@ -64,14 +76,18 @@ impl Rig {
             });
         };
         put(body, Vec2::ZERO);
-        for (side, curl) in self.curls[o].iter().enumerate() {
-            draw_curl(curl, side, t, &to_screen);
-        }
         if blinking(t) {
             put(&self.eyes_closed.tex, self.eyes_closed.at);
         }
         if talking && ((t * 7.0) as u32).is_multiple_of(2) {
             put(&self.mouth_open.tex, self.mouth_open.at);
+        }
+        let h = self.hair % self.hairs.len();
+        put(&self.hairs[h], Vec2::ZERO);
+        if h == 0 {
+            for (side, curl) in self.curls[o].iter().enumerate() {
+                draw_curl(curl, side, t, &to_screen);
+            }
         }
     }
 }

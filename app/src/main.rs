@@ -703,6 +703,7 @@ async fn main() {
     let mut bee = bumbleina::Rig::new();
     let mut show_bee = std::env::var("SIGILS_BEE").is_ok();
     bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(0); // desktop testing: open on the rig preview
+    bee.hair = std::env::var("SIGILS_HAIR").ok().and_then(|h| h.parse().ok()).unwrap_or(0);
     let font = load_ttf_font_from_bytes(include_bytes!("../fonts/Fredoka.ttf")).expect("bundled font");
     FONT.with(|f| *f.borrow_mut() = Some(font));
     loop {
@@ -721,13 +722,16 @@ async fn main() {
             show_bee = !show_bee;
         }
         if show_bee {
-            // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit
+            // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, H changes hair
             let t = get_time() as f32;
             if is_key_pressed(KeyCode::O) {
                 bee.outfit += 1;
             }
+            if is_key_pressed(KeyCode::H) {
+                bee.hair += 1;
+            }
             bee.draw(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T));
-            text_s("B: back   hold T: talk   O: outfit", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+            text_s("B: back   hold T: talk   O: outfit   H: hair", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
             shot();
             next_frame().await;
             continue;
