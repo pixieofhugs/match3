@@ -14,14 +14,16 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     let x = |v: f32| k.p(v, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     let _ = x;
-    heading(r::HEADING, k.p(195.0, 60.0), 30.0 * m, 0.5);
-    super::focus_run::mirror(jw, bee, &k, now, k.r(14.0, 92.0, 126.0, 220.0));
-    twinkle(jw, k.p(150.0, 330.0), 18.0 * m, now, 1.0);
+    // her mirror in the middle, her cloud above it saying hello, her diary below
+    super::focus_run::mirror(jw, bee, &k, now, k.r(125.0, 112.0, 140.0, 232.0));
+    let say = k.r(105.0, 20.0, 180.0, 72.0);
+    cloud(&k, say, &[&r::HEADING.to_lowercase()], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 170.0)), now);
+    twinkle(jw, k.p(300.0, 300.0), 18.0 * m, now, 1.0);
 
     // her diary page: cream paper, ink in her hand, a star sticker at its corner
     let (line, trinket) = save.reunion.entry();
-    let lines = journal::wrap(SCRIPT, &me.fill(line), 15.0 * m, 190.0 * m);
-    let page = k.r(150.0, 98.0, 226.0, 52.0 + 22.0 * lines.len() as f32);
+    let lines = journal::wrap(SCRIPT, &me.fill(line), 15.0 * m, 280.0 * m);
+    let page = k.r(40.0, 364.0, 310.0, 52.0 + 22.0 * lines.len() as f32);
     rrect_fill(Rect::new(page.x + 3.0 * m, page.y + 5.0 * m, page.w, page.h), 10.0 * m, |_| Color::new(0.05, 0.02, 0.12, 0.5));
     rrect_fill(page, 10.0 * m, |t| mix(hex(0xfffaf0), hex(0xf6e8f4), t));
     for i in 0..lines.len() {
@@ -37,7 +39,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     jewel::sparkle(st, 13.0 * m, 0.3, hex(0xffe39a));
 
     // what she kept for you hangs from a garland
-    let gy = (page.bottom() / m).max(330.0) + 34.0;
+    let gy = (page.bottom() - k.p(0.0, 0.0).y) / m + 30.0; // mockup px under the page
     let gp = crate::garland(k.p(60.0, gy), k.p(330.0, gy), m);
     let paid = if save.rewards.return_due { r::GIFT_WAITS } else { r::GIFT_PAID };
     for (i, (u, big, small)) in [(0.22, format!("+{GIFT} moves"), paid), (0.78, trinket.to_string(), "a trinket")].into_iter().enumerate() {
@@ -56,7 +58,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
         text_in(BODY, small, cc.x, cc.y + 64.0 * m, 11.0 * m, fade(LBL, 0.75));
     }
 
-    let go = k.r(36.0, (gy + 150.0).max(560.0), 318.0, 62.0);
+    let go = k.r(36.0, gy + 156.0, 318.0, 62.0);
     jw.glow(go.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
     crate::ribbon_btn(go, r::GO, m, now);
     let _ = y;

@@ -14,17 +14,17 @@ pub fn draw(save: &mut Save, now: u64, one_more: &mut bool, jw: &Jewels, bee: &b
     let x = |v: f32| k.p(v, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     let _ = (x, y);
-    super::focus_run::mirror(jw, bee, &k, t, k.r(24.0, 84.0, 150.0, 250.0));
-    let say = k.r(186.0, 112.0, 190.0, 84.0);
-    cloud(&k, say, &["break's done!", "shall we focus?"], say.y + 22.0 * m, her_face().unwrap_or(k.p(98.0, 150.0)), t);
+    super::focus_run::mirror(jw, bee, &k, t, k.r(120.0, 136.0, 150.0, 250.0));
+    let say = k.r(100.0, 26.0, 190.0, 84.0); // her cloud floats above her mirror
+    cloud(&k, say, &["break's done!", "shall we focus?"], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)), t);
     // a fresh spell, unlit, waiting for the next focus
-    let c = k.p(195.0, 456.0);
-    super::focus_done::spell(jw, c, 84.0 * m, 10, 0, t, m);
+    let c = k.p(195.0, 500.0);
+    super::focus_done::spell(jw, c, 76.0 * m, 10, 0, t, m);
     jewel::sparkle(c, 16.0 * m * (0.8 + 0.2 * (t * 2.0).sin()), 0.0, fade(WHITE, 0.8));
-    let again = k.r(36.0, 600.0, 318.0, 62.0);
+    let again = k.r(36.0, 614.0, 318.0, 62.0);
     jw.glow(again.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
     crate::ribbon_btn(again, "Focus again", m, t);
-    let more = crate::locket(jw, k.p(195.0, 720.0), Icon::Play, "one more level", LIGHT_OF[0], m);
+    let more = crate::locket(jw, k.p(195.0, 734.0), Icon::Play, "one more level", LIGHT_OF[0], m);
     if tapped(again) {
         // ends the finished session for good, so the break bell and this card stay quiet
         if let Some(s) = save.focus.as_mut() {
