@@ -29,6 +29,7 @@ const INK: Color = hex(0xfffdfa);
 const LABEL: Color = hex(0xc9c0ee);
 const PRAISE: [&str; 5] = ["sweet", "lovely", "wonderful", "magical", "iconic"];
 
+#[derive(Clone)]
 enum Phase {
     Swap(usize, usize),
     Bounce(usize, usize),
@@ -51,6 +52,7 @@ impl Phase {
     }
 }
 
+#[derive(Clone)]
 struct Play {
     game: Game,
     shown: Vec<Cell>,
@@ -2614,9 +2616,7 @@ async fn main() {
     // screen transitions (#90)
     let mut flow = screen::Flow::new();
     // ghost player: SIGILS_GHOST=out.tsv taps a grid over the opening screen, resetting after each tap
-    if test_run && (std::env::var("SIGILS_GHOST").is_ok() || std::env::var("SIGILS_SHOT").is_ok()) {
-        save.sounds = [false; 3]; // ghost runs stay silent; sfx::PLAYED still counts every request
-    }
+    let mut ghost_snap = None; // the board, level, clock and the rest, restored with the save after each tap
     let mut ghost = std::env::var("SIGILS_GHOST").ok().filter(|_| test_run).map(|out| {
         let step = std::env::var("SIGILS_GHOST_STEP").ok().and_then(|v| v.parse().ok()).unwrap_or(30.0f32);
         let mut pts = vec![(-1.0f32, -1.0f32)]; // a no-tap probe first: what changes on its own
@@ -2641,6 +2641,7 @@ async fn main() {
                 if *k == 0 {
                     // the opening state is whatever settled, so SIGILS_END's Win and Lose count too
                     (*m0, *s0, *locals) = (mode, save.clone(), (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me.clone()));
+                    ghost_snap = Some((pl.clone(), idx, seed, clock.clone(), nudge, one_more, paid));
                 }
                 *sfx0 = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed);
                 *seen = (false, None);
@@ -2666,6 +2667,9 @@ async fn main() {
                     mode = *m0;
                     save = s0.clone();
                     (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me) = locals.clone();
+                    if let Some(s) = ghost_snap.clone() {
+                        (pl, idx, seed, clock, nudge, one_more, paid) = s;
+                    }
                     flow = screen::Flow::new();
                     flow.since = 10.0;
                     screens::hush();

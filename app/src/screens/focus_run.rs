@@ -27,6 +27,7 @@ fn seal_line(seal: Option<(u32, f64)>, now: f64) -> String {
 
 /// The session clock and pay loop. `now` is whole real seconds, and is all that's stored. Desktop's F key runs the
 /// session's active time 60× faster from the moment it's pressed (press again for 1×), by moving its start back (#70).
+#[derive(Clone)]
 pub struct Clock {
     pub now: u64,
     real0: f64,
@@ -45,6 +46,7 @@ pub struct Clock {
     sub: usize,
 }
 
+#[derive(Clone)]
 struct Front(bool);
 
 impl miniquad::EventHandler for Front {

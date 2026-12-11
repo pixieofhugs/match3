@@ -427,7 +427,7 @@ mod tests {
         for keys in &TABLES[..4] {
             assert!(keys.iter().all(|k| k.1.abs() <= 25.0), "a bone turns past 25 deg from its drawing: {keys:?}");
         }
-        assert!(ARM_GRID * ARM_GRID * 6 < 5000, "arm mesh overflows one macroquad batch");
+        const { assert!(ARM_GRID * ARM_GRID * 6 < 5000, "arm mesh overflows one macroquad batch") };
     }
 
     #[test]

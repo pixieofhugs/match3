@@ -599,6 +599,7 @@ pub fn sparkle(p: Vec2, size: f32, rot_deg: f32, c: Color) {
 }
 
 /// Stardust thrown from a matched jewel. Goal colours fly into the gauge; the rest arc and fade.
+#[derive(Clone)]
 pub struct Dust {
     pub pos: Vec2,
     pub vel: Vec2,
@@ -665,6 +666,9 @@ mod tests {
             assert!(i.len() % 3 == 0 && i.iter().all(|&k| (k as usize) < v.len()), "r {r}: indices stay in the mesh");
             assert_eq!(v[0].color, [255, 127, 51, 204], "full colour at the centre");
             assert!(v[v.len() - (v.len() - 1) / 3..].iter().all(|x| x.color[3] == 0), "r {r}: clear at the rim");
+            let segs = (v.len() - 1) / 3;
+            // ring alphas 0.8*(1-0.3)² and 0.8*(1-0.62)² of 255 = 100 and 29, give or take one for the u8 conversion
+            assert!((99..=100).contains(&v[1].color[3]) && (28..=29).contains(&v[1 + segs].color[3]), "r {r}: rings fade as (1-d)² of the alpha");
             assert!(v.iter().skip(1).all(|x| vec2(x.position.x, x.position.y).distance(vec2(10.0, 20.0)) <= r + 0.01));
         }
     }
