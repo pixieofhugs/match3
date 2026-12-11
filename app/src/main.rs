@@ -1037,10 +1037,25 @@ fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
     let (t, seed) = (get_time() as f32, (r.x * 7.0 + r.y) as u32);
     let short = r.w.min(r.h) / m;
     let s = (short / 160.0).clamp(0.4, 1.0); // sparkles shrink with the panel
-    let g = 0.5 + 0.5 * s;
-    outline(&pts, 8.0 * m, fade(LAVENDER, 0.16));
-    outline(&pts, 2.4 * m, LAVENDER);
-    outline(&pts, 1.0 * m, fade(WHITE, 0.75));
+    star_path(&pts, m, 0.5 + 0.5 * s, seed, t, deg);
+    if !corners || short < 60.0 {
+        return;
+    }
+    let k = rad.min(r.w / 2.0).min(r.h / 2.0) * 0.29;
+    for (j, p) in [vec2(r.x + k, r.y + k), vec2(r.right() - k, r.y + k), vec2(r.right() - k, r.bottom() - k), vec2(r.x + k, r.bottom() - k)].into_iter().enumerate() {
+        let p = turn(p);
+        let tw = keys(jewel::clock(t, seed, 90 + j as u32, 4.0, 3.0), &[(0.0, 0.0), (0.9, 0.0), (0.95, 1.0), (1.0, 0.0)]);
+        draw_circle(p.x, p.y, 9.0 * s * m, fade(LAVENDER, 0.18));
+        draw_circle(p.x, p.y, 5.0 * s * m, fade(LAVENDER, 0.35));
+        jewel::sparkle(p, (11.0 + 4.0 * tw) * s * m, deg, WHITE);
+    }
+}
+/// The board's star line along any closed outline `pts`: lavender halo and line, a white core, and star dots every
+/// 40px that twinkle on their own clocks (`g` scales the dots).
+fn star_path(pts: &[Vec2], m: f32, g: f32, seed: u32, t: f32, deg: f32) {
+    outline(pts, 8.0 * m, fade(LAVENDER, 0.16));
+    outline(pts, 2.4 * m, LAVENDER);
+    outline(pts, 1.0 * m, fade(WHITE, 0.75));
     let seg = |i: usize| pts[i].distance(pts[(i + 1) % pts.len()]);
     let len: f32 = (0..pts.len()).map(seg).sum();
     let n = (len / (40.0 * m)).round().max(4.0) as usize;
@@ -1060,17 +1075,6 @@ fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
         if tw > 0.01 {
             jewel::sparkle(q, 8.0 * g * m * tw, 45.0 * u + deg, WHITE);
         }
-    }
-    if !corners || short < 60.0 {
-        return;
-    }
-    let k = rad.min(r.w / 2.0).min(r.h / 2.0) * 0.29;
-    for (j, p) in [vec2(r.x + k, r.y + k), vec2(r.right() - k, r.y + k), vec2(r.right() - k, r.bottom() - k), vec2(r.x + k, r.bottom() - k)].into_iter().enumerate() {
-        let p = turn(p);
-        let tw = keys(jewel::clock(t, seed, 90 + j as u32, 4.0, 3.0), &[(0.0, 0.0), (0.9, 0.0), (0.95, 1.0), (1.0, 0.0)]);
-        draw_circle(p.x, p.y, 9.0 * s * m, fade(LAVENDER, 0.18));
-        draw_circle(p.x, p.y, 5.0 * s * m, fade(LAVENDER, 0.35));
-        jewel::sparkle(p, (11.0 + 4.0 * tw) * s * m, deg, WHITE);
     }
 }
 /// The spec's `.icon` button: a round dark-violet button with a silver stroke and the double ring.
