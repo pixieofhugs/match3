@@ -103,6 +103,8 @@ struct Play {
     touched: bool,
     /// Blocker layers at the deal, so the lose screen can count blockers cleared.
     blockers: u32,
+    /// Each blocker goal's layers at the deal, for the goal row and the lose screen.
+    deal: Vec<(&'static str, u32)>,
     /// The "start" log line, written when the board is first shown: boards are also dealt off-screen.
     start: Option<String>,
 }
@@ -119,6 +121,7 @@ impl Play {
             frost: game.frost.clone(),
             totals: game.goals.iter().map(|x| x.1 as f32).collect(),
             blockers: game.blockers_left(),
+            deal: game.blocker_goals().iter().map(|&g| (g, game.blocker_left(g))).collect(),
             game,
             queue: VecDeque::new(),
             t: 0.0,
@@ -826,6 +829,8 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         (pl.tied[2] > 0).then(|| (3, format!("stones {} / {}", gone(2), pl.tied[2]))),
         (pl.tied[3] > 0).then(|| (4, format!("brambles {}", tied(&pl.shown, 3)))),
         (pl.tied[4] > 0).then(|| (5, format!("towers {} / {}", gone(4), pl.tied[4]))),
+        pl.deal.iter().any(|g| g.0 == "clouds").then(|| (6, format!("clouds {}", pl.game.blocker_left("clouds")))),
+        pl.deal.iter().any(|g| g.0 == "frost").then(|| (7, format!("frost {}", pl.game.blocker_left("frost")))),
     ]
     .into_iter()
     .flatten()
@@ -845,6 +850,8 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
             2 => jw.jar(icon, 13.0 * u, 3, 3, now, 4003),
             3 => jw.stone(icon, 13.0 * u, now, 4004),
             4 => jw.bramble(icon, 13.0 * u, now, 4005),
+            6 => jw.cloud(icon, 10.0 * u, 1, now, 4007),
+            7 => jw.frost(icon, 10.0 * u, 2, now, 4008),
             // the tower's art hangs below its centre, so lift it into the row
             _ => jw.tower(icon - vec2(0.0, 6.0 * u), 8.0 * u, 8, now, 4006),
         }
@@ -1144,7 +1151,7 @@ fn glyph(g: Glyph, c: Vec2, size: f32, col: Color) {
 }
 
 /// A centred line: `head`, then each goal as its gem sigil and a label.
-fn gem_run(jw: &Jewels, at: Vec2, head: &str, items: &[(u8, String)], face: usize, size: f32, col: Color) {
+fn gem_run(jw: &Jewels, at: Vec2, head: &str, items: &[(GoalIcon, String)], face: usize, size: f32, col: Color) {
     let (icon, gap) = (size * 1.1, size * 0.9);
     let hw = if head.is_empty() { -gap } else { text_w(face, head, size) };
     let total = hw + items.iter().map(|(_, s)| gap + icon + size * 0.3 + text_w(face, s, size)).sum::<f32>();
@@ -1154,15 +1161,55 @@ fn gem_run(jw: &Jewels, at: Vec2, head: &str, items: &[(u8, String)], face: usiz
     }
     x += hw + gap;
     for (k, (c, s)) in items.iter().enumerate() {
-        jw.draw(*c, vec2(x + icon / 2.0, at.y - size * 0.35), icon / 2.0, get_time() as f32, 4300 + k as u32, Pose::default());
+        goal_icon(jw, *c, vec2(x + icon / 2.0, at.y - size * 0.35), icon / 2.0, get_time() as f32, 4300 + k as u32);
         x += icon + size * 0.3;
         text_a(face, s, x, at.y, size, col, 0.0);
         x += text_w(face, s, size) + gap;
     }
 }
-/// Each goal as (gem, "done/total").
-fn goal_items(pl: &Play) -> Vec<(u8, String)> {
-    pl.game.goals.iter().zip(&pl.totals).map(|(&(c, left), &total)| (c, format!("{}/{}", total as u32 - left.min(total as u32), total as u32))).collect()
+/// What a goal looks like: a colour's gem, or a blocker's art.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum GoalIcon {
+    Gem(u8),
+    Blocker(&'static str),
+}
+/// A goal's art inside a circle of radius `r` (the blocker art is a little larger than its gem).
+fn goal_icon(jw: &Jewels, g: GoalIcon, c: Vec2, r: f32, now: f32, seed: u32) {
+    let h = r * 1.3;
+    match g {
+        GoalIcon::Gem(k) => jw.draw(k, c, r, now, seed, Pose::default()),
+        GoalIcon::Blocker("clouds") => jw.cloud(c, h * 0.8, 1, now, seed),
+        GoalIcon::Blocker("frost") => jw.frost(c, h * 0.8, 2, now, seed),
+        GoalIcon::Blocker("seeds") => jw.star_seed(c, h, now, seed),
+        GoalIcon::Blocker("ribbons") => {
+            jw.draw(5, c, r * 0.7, now, seed, Pose::default());
+            jw.ribbon(c, h, now, seed);
+        }
+        GoalIcon::Blocker("jars") => jw.jar(c, h * 0.95, 3, 3, now, seed),
+        GoalIcon::Blocker("stones") => jw.stone(c, h * 0.95, now, seed),
+        GoalIcon::Blocker("brambles") => jw.bramble(c, h * 0.95, now, seed),
+        // the tower's art hangs below its centre, so lift it
+        GoalIcon::Blocker(_) => jw.tower(c - vec2(0.0, r * 0.4), h * 0.6, 8, now, seed),
+    }
+}
+/// Every goal of the level as (art, label): colours first, then blockers. `start` labels each with what is
+/// left (brambles "clear all"); otherwise with "done/total" since the deal (brambles grow, so what is left).
+fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
+    let colours = pl.game.goals.iter().zip(&pl.totals).map(|(&(c, left), &total)| {
+        let (total, left) = (total as u32, left.min(total as u32));
+        (GoalIcon::Gem(c), if start { left.to_string() } else { format!("{}/{total}", total - left) })
+    });
+    let blockers = pl.deal.iter().map(|&(g, total)| {
+        let left = pl.game.blocker_left(g);
+        let label = match g {
+            "brambles" if start => "clear all".to_string(),
+            "brambles" => format!("{left} left"),
+            _ if start => left.to_string(),
+            _ => format!("{}/{total}", total - left.min(total)),
+        };
+        (GoalIcon::Blocker(g), label)
+    });
+    colours.chain(blockers).collect()
 }
 /// The kingdom chain: a silver line strung with ten beads, one lit (in gem order) per tenth of the levels won.
 fn chain(x0: f32, x1: f32, y: f32, m: f32, (wins, total): (u32, usize)) {
@@ -1516,12 +1563,14 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, bank: u32, jw: &Jew
         draw_triangle(t + vec2(0.0, -6.0 * m), t + vec2(-6.0 * m, 5.0 * m), t + vec2(6.0 * m, 5.0 * m), ink);
         text_in(BODY, "hard", r.x + 24.0 * m + (w - 34.0 * m) / 2.0, c.y + 1.0 * m, 13.0 * m, ink);
     }
-    text_in(BODY, "push back the invaders: clear", cx, y(198.0), 13.0 * m, LBL);
-    let n = pl.game.goals.len() as f32;
-    for (i, &(c, left)) in pl.game.goals.iter().enumerate() {
-        let x = cx + (i as f32 - (n - 1.0) / 2.0) * 82.0 * m;
-        jw.draw(c, vec2(x, y(240.0)), 20.0 * m, now, 4400 + i as u32, Pose::default());
-        text_in(DECO, &left.to_string(), x, y(288.0), 18.0 * m, SV);
+    text_in(BODY, "push back the invaders:", cx, y(198.0), 13.0 * m, LBL);
+    let items = goal_items(pl, true);
+    let n = items.len() as f32;
+    let step = (82.0f32).min(310.0 / n.max(1.0)) * m; // five goals still fit the card
+    for (i, (icon, label)) in items.iter().enumerate() {
+        let x = cx + (i as f32 - (n - 1.0) / 2.0) * step;
+        goal_icon(jw, *icon, vec2(x, y(240.0)), 20.0 * m, now, 4400 + i as u32);
+        text_in(DECO, label, x, y(288.0), if label.len() > 3 { 13.0 } else { 18.0 } * m, SV);
     }
     for (i, (num, label)) in [(pl.game.moves_left, "level moves"), (bank, "in your bank")].into_iter().enumerate() {
         let r = k.r(40.0 + 160.0 * i as f32, 302.0, 150.0, 65.0);
@@ -1586,7 +1635,7 @@ fn draw_pause(pl: &Play, level: usize, sounds: &mut [bool; 3], jw: &Jewels) -> O
     ribbon(k.r(85.0, 146.0, 220.0, 48.0), "Paused", 22.0 * m, m);
     twinkle(jw, k.p(366.0, 170.0), 26.0 * m, now, 0.0);
     let head = format!("level {level} · {} moves ·", pl.game.moves_left);
-    gem_run(jw, k.p(195.0, 226.0), &head, &goal_items(pl), BODY, 13.0 * m, LBL);
+    gem_run(jw, k.p(195.0, 226.0), &head, &goal_items(pl, false), BODY, 13.0 * m, LBL);
     for (i, (g, label)) in [(Glyph::Music, "music"), (Glyph::Sound, "sound"), (Glyph::Buzz, "buzz")].into_iter().enumerate() {
         let c = k.p(119.0 + 76.0 * i as f32, 274.0);
         if sounds[i] {
@@ -1621,7 +1670,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels) -> Option<Event> {
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     text_in(SCRIPT, "the invaders held on this time", cx, y(230.0), 18.0 * m, BLUSH);
-    gem_run(jw, vec2(cx, y(264.0)), "", &goal_items(pl), DECO, 17.0 * m, SV);
+    gem_run(jw, vec2(cx, y(264.0)), "", &goal_items(pl, false), DECO, 17.0 * m, SV);
     let c = (0..6).find(|&c| paid[c] > 0).unwrap_or(0);
     let line = format!("consolation mana: {} ×{}", screens::GEM_NAMES[c], paid[c]);
     let lw = text_w(BODY, &line, 13.0 * m);
@@ -3050,6 +3099,20 @@ mod tests {
         assert_eq!(end_hook(true, Some("win".into())), Some(true));
         assert_eq!(end_hook(true, Some("lose".into())), Some(false));
         assert_eq!(end_hook(true, Some("x".into())), None);
+    }
+
+    #[test]
+    fn goal_row_lists_every_goal_line_of_every_level() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        for i in 1..=coven_meta::xp::KINGDOM_LEVELS as usize {
+            let level = parse(&std::fs::read_to_string(format!("{dir}/{i:04}.txt")).unwrap()).unwrap();
+            let pl = Play::new(&level, i, 1);
+            let want: Vec<GoalIcon> = level.goals.iter().map(|g| GoalIcon::Gem(g.0)).chain(level.blocker_goals.iter().map(|g| GoalIcon::Blocker(g.0))).collect();
+            for start in [true, false] {
+                let got: Vec<GoalIcon> = goal_items(&pl, start).into_iter().map(|g| g.0).collect();
+                assert_eq!(got, want, "level {i}");
+            }
+        }
     }
 
     #[test]
