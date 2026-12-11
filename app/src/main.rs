@@ -166,6 +166,11 @@ impl Play {
 }
 
 /// The charms to drop as Play starts: the picks, cleared so they go off once, and only on a board no swap or item has touched.
+/// Radius (before ui scale) of a star drifting in a goal vial at phase `ph`: grows from nothing and fades out again, so the wrap is invisible.
+fn vial_star(ph: f32) -> f32 {
+    3.5 * jewel::loop_env(ph)
+}
+
 fn take_charms(picked: &mut [bool; 3], touched: bool) -> [bool; 3] {
     let p = std::mem::take(picked);
     if touched { [false; 3] } else { p }
@@ -921,7 +926,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
                 let ph = (now * (0.07 + s as f32 * 0.013) + s as f32 * 0.37).fract();
                 let x = r.x + h * 0.5 + ph * (fw - h);
                 let y = r.center().y + (s as f32 * 1.7 + now * 1.3).sin() * h * 0.2;
-                jewel::sparkle(vec2(x, y), 3.5 * u * (1.0 - (ph - 0.5).abs()), now * 60.0 + s as f32 * 30.0, Color::new(1.0, 1.0, 1.0, 0.8));
+                jewel::sparkle(vec2(x, y), vial_star(ph) * u, now * 60.0 + s as f32 * 30.0, Color::new(1.0, 1.0, 1.0, 0.8));
             }
         }
         if pl.pulse[k] > 0.0 {
@@ -1335,7 +1340,7 @@ fn cup(k: &Mock, jw: &Jewels, art: [&plants::Plants; 3], x: f32, glow: Color, wh
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is unbroken,
 /// so a badge on the wand opens it (#259). `glow`: the empty cups pulse, after FocusDone's "no buds" sent her here (#257).
 #[allow(clippy::too_many_arguments)]
-fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, seal: bool, glow: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, art: [&plants::Plants; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, glow: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -1411,7 +1416,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
     if tapped(note) {
         let step = garden.wish_step(want);
-        let (lines, go) = wish_card(want, step);
+        let (lines, go) = wish_card(want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, step.line());
     }
     let charm = k.p(342.0, 210.0);
@@ -1515,7 +1520,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         ev = Some(Event::OpenFeed);
     }
     if tapped(k.r(14.0, 528.0, 282.0, 48.0)) {
-        screens::feed::energy_popover(garden, vec2(k.p(155.0, 0.0).x, k.p(0.0, 534.0).y), true);
+        screens::feed::energy_popover(garden, me, vec2(k.p(155.0, 0.0).x, k.p(0.0, 534.0).y), true);
     }
 
     // the focus wand and the Play compact
@@ -1583,18 +1588,18 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 }
 
 /// The wish card (#236): its title, the loop's five steps, and the button to the next one.
-fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::WishStep) -> (Vec<String>, Option<(&'static str, Event)>) {
+fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::WishStep, me: &coven_meta::copy::Bumbleina) -> (Vec<String>, Option<(&'static str, Event)>) {
     use coven_meta::want::WishStep::*;
-    let Some(w) = want else { return (vec!["no wish yet".into(), "she'll make a wish when you next open the garden ✨".into()], None) };
+    let Some(w) = want else { return (vec!["no wish yet".into(), me.fill("{they} will make a wish when you next open the garden ✨")], None) };
     let mut lines = vec![format!("{}, step by step", w.name())];
-    lines.extend(["1. win a level for a seed", "2. plant it with 3 green mana", "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to her for the bonus"].map(String::from));
+    lines.extend(["1. win a level for a seed", "2. plant it with 3 green mana", "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to {them} for the bonus"].map(|l| me.fill(l)));
     let go = match step {
         NoWish => None,
         Seed | Plant { green: false } => Some(("Play", Event::OpenLevel)),
         Plant { green: true } => Some(("Plant it", Event::OpenPot)),
         Focus => Some(("Start a focus", Event::OpenFocus)),
         Harvest(pot) => Some(("Harvest", Event::OpenPotBloom(pot))),
-        Feed => Some(("Feed her", Event::OpenFeed)),
+        Feed => Some(("Feed", Event::OpenFeed)),
     };
     (lines, go)
 }
@@ -1607,23 +1612,24 @@ mod wish_card_tests {
     #[test]
     fn every_wish_step_has_its_button_and_line() {
         let w = Some(Species::Corn);
+        let me = coven_meta::copy::Bumbleina::default();
         let cases = [
             (Seed, Some(("Play", Event::OpenLevel)), Some(1)),
             (Plant { green: false }, Some(("Play", Event::OpenLevel)), Some(2)),
             (Plant { green: true }, Some(("Plant it", Event::OpenPot)), Some(2)),
             (Focus, Some(("Start a focus", Event::OpenFocus)), Some(3)),
             (Harvest(2), Some(("Harvest", Event::OpenPotBloom(2))), Some(4)),
-            (Feed, Some(("Feed her", Event::OpenFeed)), Some(5)),
+            (Feed, Some(("Feed", Event::OpenFeed)), Some(5)),
         ];
         for (step, go, line) in cases {
-            let (lines, got) = wish_card(w, step);
+            let (lines, got) = wish_card(w, step, &me);
             assert_eq!(got, go, "{step:?}");
             assert_eq!(step.line(), line, "{step:?}");
             assert_eq!(lines.len(), 6, "title and five steps");
         }
-        assert_eq!(wish_card(w, NoWish).1, None);
+        assert_eq!(wish_card(w, NoWish, &me).1, None);
         assert_eq!(NoWish.line(), None);
-        assert_eq!(wish_card(None, NoWish).1, None);
+        assert_eq!(wish_card(None, NoWish, &me).1, None);
     }
 }
 
@@ -2493,6 +2499,7 @@ async fn main() {
     let mut labels = std::collections::HashMap::new(); // their names, read with them
     let mut bell = screens::focus_setup::Access::new();
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose (needs a numeric SIGILS_BANK) opens on the board as it ends
+    let mut framelog = FrameLog::new();
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("main") => Screen::Main,
         Ok("levelstart") => Screen::LevelStart,
@@ -2534,6 +2541,11 @@ async fn main() {
     let mut feed_pick = (0, None, false);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
     let mut me = save.bumbleina.clone().unwrap_or_default();
+    // desktop testing (with SIGILS_BANK): SIGILS_THEY=1 makes Bumbleina they/them, to shoot copy that fills pronouns
+    if test_run && std::env::var("SIGILS_THEY").is_ok() {
+        me.pronouns = coven_meta::copy::Pronouns::they_them();
+        save.bumbleina = Some(me.clone());
+    }
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
     let lines = coven_meta::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap_or_else(|e| panic!("assets/bumbleina.txt {e}"));
     let plants = plants::Plants::new();
@@ -2636,18 +2648,8 @@ async fn main() {
             font(include_bytes!("../fonts/Pacifico.ttf")),
         ]
     });
-    // ACE-Step tracks: [0] home (Title B), [1] board, [2] focus timer, [3] and [4] the other home tracks,
-    // [5] hard-level boss track (HARD_SLOT), [6] board Marimba 2, [7] board Dreamy Keys 1
-    let music = [
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-home.ogg")).await.expect("bundled music"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-board.ogg")).await.expect("bundled music"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-focus.ogg")).await.expect("bundled music"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-home-2.ogg")).await.expect("bundled music"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-home-3.ogg")).await.expect("bundled music"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-hard.ogg")).await.expect("bundled music"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-board-2.ogg")).await.expect("bundled music"),
-        audio::load_sound_from_bytes(include_bytes!("../audio/music-board-3.ogg")).await.expect("bundled music"),
-    ];
+    let mut music: [Option<audio::Sound>; TRACKS.len()] = Default::default(); // decoded on first need (#344)
+    let mut mode_at = get_time(); // when the screen last changed, so prefetch waits a second after each screen change
     let mut playing = None;
     let mut home_turn = 0;
     let mut board_turn = 0;
@@ -2860,7 +2862,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today);
-                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), save.roll_due(), (get_time() as f32) < cups_glow, &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, [&plants, &mushrooms, &crystals], ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), (get_time() as f32) < cups_glow, &jw, &bee);
                 // first-time rule hints (#230), by the pot they are about
                 let (k, g) = (Mock::new(), &save.garden);
                 let at = |i: usize| k.p(50.0 + i as f32 * 96.67, 440.0);
@@ -3076,7 +3078,7 @@ async fn main() {
                     idx = (idx + 1) % levels.len();
                     // Win and LevelStart are both board screens, so drop the board track here or music_slot keeps it
                     if let Some(p) = playing.take_if(|p| BOARD_SLOTS.contains(p)) {
-                        audio::stop_sound(&music[p]);
+                        audio::stop_sound(track(&mut music, p).await);
                     }
                 }
                 seed = seed.wrapping_add(1);
@@ -3141,19 +3143,55 @@ async fn main() {
                 store.write(&save);
             }
             mode = to;
+            mode_at = get_time();
         }
         let board = over_board(mode);
         let want = (save.sounds[0] && !test_run).then(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut home_turn, &mut board_turn));
         if want != playing {
-            playing.inspect(|&p| audio::stop_sound(&music[p]));
-            want.inspect(|&w| audio::play_sound(&music[w], audio::PlaySoundParams { looped: true, volume: if w == FOCUS_SLOT { 0.45 } else { 0.6 } }));
+            if let Some(p) = playing {
+                audio::stop_sound(track(&mut music, p).await);
+            }
+            if let Some(w) = want {
+                audio::play_sound(track(&mut music, w).await, audio::PlaySoundParams { looped: true, volume: if w == FOCUS_SLOT { 0.45 } else { 0.6 } });
+            }
             playing = want;
+        } else if save.sounds[0] && !test_run && get_time() > 1.0 && get_time() - mode_at > 1.0 {
+            if let Some(next) = prefetch_slot(mode == Screen::FocusRun, board, levels[idx].hard, home_turn, board_turn, |s| music[s].is_some()) {
+                track(&mut music, next).await;
+            }
         }
         if TICK.replace(false) {
             sfx::play("ui-tap");
         }
         shot();
+        framelog.tick(mode);
         next_frame().await;
+        framelog.resume();
+    }
+}
+
+/// SIGILS_FRAMELOG=<path>: one line per frame (index, ms since the last frame, ms of our own work in it, screen). Off unless set.
+struct FrameLog(Option<(std::io::BufWriter<std::fs::File>, std::time::Instant, u64, std::time::Instant)>);
+
+impl FrameLog {
+    fn new() -> Self {
+        let f = std::env::var("SIGILS_FRAMELOG").ok().and_then(|p| std::fs::File::create(p).ok());
+        Self(f.map(|f| (std::io::BufWriter::new(f), std::time::Instant::now(), 0, std::time::Instant::now())))
+    }
+    fn tick(&mut self, mode: Screen) {
+        use std::io::Write;
+        if let Some((w, last, n, work)) = &mut self.0 {
+            unsafe { get_internal_gl() }.flush(); // draws are batched; count the submit in our work
+            let ms = |t: &std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+            let _ = writeln!(w, "{n} {:.2} {:.2} {mode:?}", ms(last), ms(work));
+            let _ = w.flush();
+            (*last, *n) = (std::time::Instant::now(), *n + 1);
+        }
+    }
+    fn resume(&mut self) {
+        if let Some(f) = &mut self.0 {
+            f.3 = std::time::Instant::now();
+        }
     }
 }
 
@@ -3336,6 +3374,27 @@ fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run:
     }
 }
 
+/// ACE-Step tracks by slot: [0] home (Title B), [1] board, [2] focus timer, [3] and [4] the other home tracks,
+/// [5] hard-level boss track (HARD_SLOT), [6] board Marimba 2, [7] board Dreamy Keys 1.
+const TRACKS: [&[u8]; 8] = [
+    include_bytes!("../audio/music-home.ogg"),
+    include_bytes!("../audio/music-board.ogg"),
+    include_bytes!("../audio/music-focus.ogg"),
+    include_bytes!("../audio/music-home-2.ogg"),
+    include_bytes!("../audio/music-home-3.ogg"),
+    include_bytes!("../audio/music-hard.ogg"),
+    include_bytes!("../audio/music-board-2.ogg"),
+    include_bytes!("../audio/music-board-3.ogg"),
+];
+
+/// The decoded sound for a slot, decoding it on first use. Desktop decode is synchronous and blocks the frame.
+async fn track(cache: &mut [Option<audio::Sound>; TRACKS.len()], slot: usize) -> &audio::Sound {
+    if cache[slot].is_none() {
+        cache[slot] = Some(audio::load_sound_from_bytes(TRACKS[slot]).await.expect("bundled music"));
+    }
+    cache[slot].as_ref().unwrap()
+}
+
 const FOCUS_SLOT: usize = 2;
 const HARD_SLOT: usize = 5;
 const HOME_SLOTS: [usize; 3] = [0, 3, 4];
@@ -3363,8 +3422,43 @@ fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, home
     }
 }
 
+/// The next track to decode while idle, one per frame: the next board track and the next home track, only from home
+/// screens. A board or the focus timer never decodes, since a synchronous decode would freeze play.
+fn prefetch_slot(focus: bool, board: bool, hard: bool, home_turn: usize, board_turn: usize, cached: impl Fn(usize) -> bool) -> Option<usize> {
+    if focus || board {
+        return None;
+    }
+    let next_board = if hard { HARD_SLOT } else { BOARD_SLOTS[board_turn % BOARD_SLOTS.len()] };
+    [next_board, HOME_SLOTS[home_turn % HOME_SLOTS.len()]].into_iter().find(|&s| !cached(s))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn prefetch_never_on_a_board_or_focus() {
+        use super::prefetch_slot as p;
+        for (focus, board) in [(true, false), (false, true), (true, true)] {
+            assert_eq!(p(focus, board, false, 0, 0, |_| false), None);
+        }
+        assert_eq!(p(false, false, false, 1, 1, |_| false), Some(6), "next board track first");
+        assert_eq!(p(false, false, true, 1, 1, |_| false), Some(super::HARD_SLOT));
+        assert_eq!(p(false, false, false, 1, 1, |s| s == 6), Some(3), "then the next home track");
+        assert_eq!(p(false, false, false, 1, 1, |_| true), None);
+    }
+
+    #[test]
+    fn every_slot_has_a_track_and_a_role() {
+        let roles: Vec<usize> = [&[FOCUS_SLOT, HARD_SLOT][..], &HOME_SLOTS, &BOARD_SLOTS].concat();
+        let mut sorted = roles.clone();
+        sorted.sort();
+        assert_eq!(sorted, (0..TRACKS.len()).collect::<Vec<_>>(), "each of the eight tracks has exactly one role");
+        assert!(TRACKS.iter().all(|t| t.starts_with(b"OggS")));
+    }
+
+    #[test]
+    fn vial_star_does_not_pop_at_the_wrap() {
+        assert!((super::vial_star(0.99) - super::vial_star(0.0)).abs() < 0.12 && (super::vial_star(0.01) - super::vial_star(0.0)).abs() < 0.12);
+    }
     #[test]
     fn music_slot_rotates_home_and_keeps_others_single() {
         let (mut turn, mut bt) = (0, 0);

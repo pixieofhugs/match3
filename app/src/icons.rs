@@ -130,9 +130,9 @@ fn glyph(i: Icon) -> (Vec<(Path, f32)>, Vec<Path>) {
             )
         }
         Settings => {
-            let ring: Vec<(f32, f32)> = (0..=16).map(|k| k as f32 * TAU / 16.0).map(|a| (4.0 * a.cos(), 4.0 * a.sin())).collect();
-            let mut v = vec![(ring, 2.8)];
-            v.extend((0..6).map(|k| k as f32 * TAU / 6.0).map(|a| (vec![(6.0 * a.sin(), -6.0 * a.cos()), (10.0 * a.sin(), -10.0 * a.cos())], 3.2)));
+            let ring: Vec<(f32, f32)> = (0..=24).map(|k| k as f32 * TAU / 24.0).map(|a| (6.0 * a.cos(), 6.0 * a.sin())).collect();
+            let mut v = vec![(ring, 3.4)];
+            v.extend((0..8).map(|k| (k as f32 * 45.0 + 22.5).to_radians()).map(|a| (vec![(7.5 * a.sin(), -7.5 * a.cos()), (10.5 * a.sin(), -10.5 * a.cos())], 3.6)));
             (v, vec![])
         }
         Pause => (vec![line(&[(-4.0, -8.0), (-4.0, 8.0)], 3.6), line(&[(4.0, -8.0), (4.0, 8.0)], 3.6)], vec![]),
