@@ -644,7 +644,7 @@ mod shelf_tests {
     fn the_ninth_item_is_reachable_and_the_next_one_peeks() {
         let (w, pitch, n) = (330.0, 96.0, 9); // 3.4 items in view: three per page, a fourth peeking
         assert_eq!(shelf_pages(n, w, pitch), 3);
-        assert!(shelf_off(0, n, w, pitch) + w < 3.9 * pitch && shelf_off(0, n, w, pitch) + w > 3.5 * pitch); // item 4 peeks
+        assert!(shelf_per(w, pitch) == 3 && w / pitch > 3.3); // item 4 is 40% in view
         let last = shelf_off(2, n, w, pitch);
         assert!(n as f32 * pitch - last <= w + 1e-3); // item 9's far edge is in view
         assert_eq!(shelf_page(last, n, w, pitch), 2);

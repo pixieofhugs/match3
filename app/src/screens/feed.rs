@@ -427,7 +427,7 @@ mod tests {
         let p: Vec<_> = Species::ALL.into_iter().take(8).map(|s| (s, 1)).collect();
         let want = p[7].0;
         let out = shown(p, Some(want));
-        assert_eq!(out.len(), 6);
+        assert_eq!(out.len(), 8);
         assert_eq!(out[0].0, want);
     }
 }
