@@ -1,4 +1,4 @@
-//! Tapping Bumbleina in her moon mirror on Main (#234): a face swap (`bumbleina::poke`), sparkles round the mirror,
+//! Tapping Bumbleina wherever a screen draws her (#234, #278): a face swap (`bumbleina::poke`), sparkles round her,
 //! a soft chime and one line in the shared bubble. Taps inside the cooldown get the sparkles and nothing else.
 use super::*;
 use coven_meta::copy::{Bumbleina, POKES};
@@ -35,8 +35,9 @@ fn next_line(bag: &mut Vec<usize>, n: usize, last: Option<usize>, mut roll: impl
     bag.swap_remove(i)
 }
 
-/// Call once a frame on Main, after the screen is drawn. `figure` is where she stands, in screen px.
-pub fn main(me: &Bumbleina, figure: Rect) {
+/// Call once a frame on any screen that draws her, after the screen is drawn. `figure` is the part of her a tap can
+/// reach, in screen px (keep it clear of buttons); the bubble and sparkles are placed from it.
+pub fn at(me: &Bumbleina, figure: Rect) {
     let now = get_time() as f32;
     if pressed() && figure.contains(pointer()) {
         POKE.with(|s| {
@@ -50,26 +51,26 @@ pub fn main(me: &Bumbleina, figure: Rect) {
             s.last = Some((n, now));
             bumbleina::poke(now);
             sfx::play("tap-reaction");
-            speak(&me.fill(POKES[n]), Mock::new().p(330.0, 350.0)); // the bubble sits right of her mirror (mock SpeechBubbleB)
+            speak(&me.fill(POKES[n]), vec2(figure.right() + 60.0 * Mock::new().m, figure.y + 0.75 * figure.h)); // the bubble sits right of her (mock SpeechBubbleB)
         });
     }
-    sparkles(now);
+    sparkles(now, figure);
 }
 
-fn sparkles(now: f32) {
+fn sparkles(now: f32, figure: Rect) {
     let Some((at, seed)) = POKE.with(|s| s.borrow().burst) else { return };
     let u = (now - at) / BURST;
     if u >= 1.0 {
         return;
     }
-    let k = Mock::new();
+    let size = (figure.h / (265.0 * Mock::new().m)).max(0.6); // Main's mirror figure is the reference
     for i in 0..9u32 {
         let (a, b) = (jewel::hash(seed * 31 + i, 1), jewel::hash(seed * 31 + i, 2));
         let local = ((u - a * 0.3) / 0.7).clamp(0.0, 1.0); // staggered starts
         let grow = (local * std::f32::consts::PI).sin(); // 0 -> 1 -> 0
         let ang = (i as f32 + b) / 9.0 * TAU;
-        let c = k.p(195.0, 280.0) + vec2(ang.cos() * 92.0, ang.sin() * 112.0) * k.m;
-        jewel::sparkle(c - vec2(0.0, 10.0 * local * k.m), (10.0 + 10.0 * b) * grow * k.m, 45.0 * local, WHITE);
+        let c = figure.center() + vec2(ang.cos() * 0.61 * figure.w, ang.sin() * 0.42 * figure.h);
+        jewel::sparkle(c - vec2(0.0, 10.0 * local * size * Mock::new().m), (10.0 + 10.0 * b) * grow * size * Mock::new().m, 45.0 * local, WHITE);
     }
 }
 

@@ -1,5 +1,5 @@
 // 63: a star with jars at the points · medium
-moves 25
+moves 28
 colors 4
 goal frost
 goal jars

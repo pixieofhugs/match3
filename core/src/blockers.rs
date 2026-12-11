@@ -169,10 +169,6 @@ impl Game {
         let (from, to) = spots[self.rng.below(spots.len() as u32) as usize];
         self.cells[to] = Cell::Bramble;
         (last.after[to], last.grew) = (Cell::Bramble, Some((from, to)));
-        // a bramble can't make a match, but taking a gem can leave no move
-        if !self.won() && self.moves_left > 0 && self.legal_moves().is_empty() {
-            self.redeal();
-        }
     }
 
     /// The tower's 4 cells from its top-left `i`, in corner order.
@@ -456,15 +452,52 @@ grid
     }
 
     #[test]
-    fn growth_that_leaves_no_legal_move_redeals() {
+    fn growth_that_leaves_no_legal_move_shuffles() {
         // bramble (0), stone below it, so it can only grow onto the R at 1; R _ R R on row 0 is the one move: swap 1,2
         let mut g = board(&format!("goal brambles\ngrid\nv......\nx......\n{}", ROWS.repeat(5)), &[(1, R), (3, R), (4, R)]);
         g.cells.iter_mut().enumerate().filter(|(i, c)| *i > 4 && c.is_piece()).for_each(|(i, c)| *c = Cell::Gem(1 + ((i % 7 + 2 * (i / 7)) % 3) as u8));
         assert_eq!(g.legal_moves(), vec![(1, 2)]);
-        let mut steps = [crate::Step { after: g.cells.clone(), ..Default::default() }];
+        let mut steps = vec![crate::Step { after: g.cells.clone(), ..Default::default() }];
         g.grow_bramble(&mut steps);
+        g.unstick(&mut steps);
         assert_eq!((steps[0].grew, g.cells[0], g.cells[1], g.cells[7]), (Some((0, 1)), Cell::Bramble, Cell::Bramble, Cell::Stone));
+        assert_eq!(steps.len(), 2);
+        assert!(steps[1].reshuffled && steps[1].grew.is_none());
         assert!(!g.legal_moves().is_empty());
+    }
+
+    #[test]
+    fn a_cascade_that_leaves_a_dead_board_grows_on_the_wave_then_shuffles_once() {
+        // open cells: 0..=3 on row 0 and 7 below 0; the bramble at 4 can only take 3. Swap 0,7 matches 0..=2.
+        let text = format!("goal brambles
+grid
+....v##
+.######
+{}", "#######
+".repeat(5));
+        let mut hit = false;
+        for seed in 0..500 {
+            let mut g = board(&text, &[(0, Cell::Gem(1)), (1, R), (2, R), (3, Cell::Gem(2)), (7, R)]);
+            g.rng = crate::Rng::new(seed);
+            // only seeds whose refill leaves a dead board before the bramble grows
+            let mut probe = g.clone();
+            probe.cells.swap(0, 7);
+            let first = probe.match_wave(&[7, 0]);
+            probe.cascade(first.into_iter().collect());
+            if !probe.legal_moves().is_empty() || probe.cells[3] != Cell::Gem(2) {
+                continue;
+            }
+            let steps = g.swap(0, 7).unwrap();
+            let n = steps.len();
+            if !steps[n - 1].reshuffled {
+                continue; // the shuffle couldn't make a move, so it re-dealt
+            }
+            assert_eq!(steps[n - 2].grew, Some((4, 3)));
+            assert!(steps[n - 1].grew.is_none());
+            assert_eq!(steps.iter().filter(|s| s.reshuffled).count(), 1);
+            hit = true;
+        }
+        assert!(hit);
     }
 
     #[test]

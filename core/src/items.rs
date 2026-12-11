@@ -91,11 +91,23 @@ impl Game {
         Some(i)
     }
 
-    /// The rest of the cascade after a swap's or an item's first wave, then a dead board re-deals.
-    pub(crate) fn settle(&mut self, mut steps: Vec<Step>) -> Vec<Step> {
+    /// The rest of the cascade after an item's first wave, then a dead board re-deals.
+    pub(crate) fn settle(&mut self, steps: Vec<Step>) -> Vec<Step> {
+        let mut steps = self.cascade(steps);
+        self.unstick(&mut steps);
+        steps
+    }
+
+    /// The rest of the cascade after a first wave.
+    pub(crate) fn cascade(&mut self, mut steps: Vec<Step>) -> Vec<Step> {
         while let Some(step) = self.match_wave(&[]) {
             steps.push(step);
         }
+        steps
+    }
+
+    /// A dead board shuffles as its own step, or re-deals when the shuffle can't make a move.
+    pub(crate) fn unstick(&mut self, steps: &mut Vec<Step>) {
         if !self.won() && self.moves_left > 0 && self.legal_moves().is_empty() {
             let step = self.shuffle();
             if self.matches().is_empty() && !self.legal_moves().is_empty() {
@@ -104,7 +116,6 @@ impl Game {
                 self.redeal(); // these gems have no playable order; a fresh deal snaps in
             }
         }
-        steps
     }
 }
 

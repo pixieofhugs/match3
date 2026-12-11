@@ -109,6 +109,8 @@ pub enum Event {
     Meet { gift: bool },
     /// A close or back button.
     Back,
+    /// Plant & Pour went through: routes like Back, with no click of its own.
+    Poured,
 }
 
 #[derive(PartialEq, Debug)]
@@ -170,7 +172,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Create { editing: false }, Meet { gift: true }, _) => (StarterGift, vec![]),
         // a save from before Create existed was already gifted
         (Create { editing: false }, Meet { gift: false }, _) => (Main, vec![]),
-        (FocusSetup | FocusRun | FocusDone | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Garden, _) => (Main, vec![]),
+        (FocusSetup | FocusRun | FocusDone | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Garden | Poured, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),

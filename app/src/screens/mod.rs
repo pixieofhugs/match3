@@ -143,13 +143,18 @@ fn say(line: &str, at: Vec2, life: f32, go: Option<(&'static str, Event)>) {
 
 /// Every tap that can't act calls this with the reason, in Bumbleina's words: a bubble by the tap and a soft "nope".
 pub fn why_not(reason: &str) {
-    why_not_go(reason, None);
+    why_not_go(reason, None, "swap-back");
 }
 
-/// `why_not` with a button that offers the way round, e.g. ("Start a focus", Event::OpenFocus).
-pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>) {
+/// `why_not` with a button that offers the way round, e.g. ("Start a focus", Event::OpenFocus), and the clip it plays.
+pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>, clip: &str) {
     say(reason, pointer(), if go.is_some() { 5.0 } else { 3.0 }, go);
-    sfx::play("swap-back"); // the board's own "that swap won't go"
+    sfx::play(clip); // "swap-back" is the board's own "that swap won't go"
+}
+
+/// A short line by `at` that never takes a tap: gone in about a second (#272).
+pub fn toast(line: &str, at: Vec2) {
+    say(line, at, 1.0, None);
 }
 
 /// Bumbleina says `line` by `at` (a tap on her, #234), with no "nope" sound.
@@ -435,12 +440,13 @@ fn sheet(k: &Mock, top: f32) {
 /// A tap on the dimmed area above a sheet whose top edge is `top` (mockup px) closes it like the ×, unless something
 /// is mid-edit (a half-done pick). `pressed()` is false while the sheet slides in, so the opening tap can't close it.
 /// That leans on `tap_now()` in main.rs holding taps while `SHOWN.get().1` (a transition is busy); change one, check the other.
-fn outside_tap(k: &Mock, top: f32, mid_edit: bool) -> bool {
-    !mid_edit && pressed() && above(pointer(), k.p(0.0, top).y)
+/// Taps in `keep` (screen px, e.g. Bumbleina's poke area) don't count.
+fn outside_tap(k: &Mock, top: f32, mid_edit: bool, keep: Rect) -> bool {
+    !mid_edit && pressed() && outside(pointer(), k.p(0.0, top).y, keep)
 }
 
-fn above(p: Vec2, sheet_y: f32) -> bool {
-    p.y < sheet_y
+fn outside(p: Vec2, sheet_y: f32, keep: Rect) -> bool {
+    p.y < sheet_y && !keep.contains(p)
 }
 
 /// An empty slot: a dark rounded box with a dotted silver edge and a faint word in the middle.
@@ -538,9 +544,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn above_is_only_the_dimmed_area() {
-        assert!(above(vec2(10.0, 99.0), 100.0));
-        assert!(!above(vec2(10.0, 100.0), 100.0));
+    fn outside_is_the_dimmed_area_minus_keep() {
+        let none = Rect::default();
+        assert!(outside(vec2(10.0, 99.0), 100.0, none));
+        assert!(!outside(vec2(10.0, 100.0), 100.0, none));
+        let her = Rect::new(135.0, 46.0, 120.0, 50.0); // a tap on her pokes, never closes (#278)
+        assert!(!outside(vec2(195.0, 70.0), 100.0, her));
+        assert!(outside(vec2(20.0, 70.0), 100.0, her));
     }
 
     #[test]
