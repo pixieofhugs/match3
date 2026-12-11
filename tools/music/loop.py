@@ -1,5 +1,5 @@
 """Cut each music track to a seamless loop (#355). Needs ffmpeg and numpy; originals come from the desktop.
-Usage: python loop.py [name ...]   (default: all eight; rewrites app/audio/<name>.ogg, then run seam.py)
+Usage: python loop.py [name ...]   (default: all seven; rewrites app/audio/<name>.ogg, then run seam.py)
 The generated songs have an intro and an outro, so looping them drains to silence. This keeps the body
 (median -6 dB to median -6 dB), snaps it to whole bars, and crossfades the song's own outro into the head
 with an equal-power curve, so the last sample flows straight into the first.
@@ -19,7 +19,6 @@ XFADE = 2.0  # seconds
 TRACKS = {
     "music-home":    ("music-title-a", 84, 0.0),
     "music-home-2":  ("music-garden-alt", 70, 0.0),
-    "music-home-3":  ("music-garden-alt2", 70, 0.0),
     "music-board":   ("music-board", 100, -0.7),
     "music-board-2": ("music-board-2", 96, -1.0),
     "music-board-3": ("music-board-3", 92, 0.0),
@@ -33,7 +32,7 @@ def decode(path):
     return np.frombuffer(raw, np.float32).reshape(-1, 2)
 
 def cut(x, bpm, flat=False):
-    """x: (n, 2) float. Returns the loop body: whole bars, outro crossfaded into the head."""
+    """x: (n, 2) float. Returns (loop body, passed): whole bars, outro crossfaded into the head; passed is False if no cut met the seam budget."""
     bar = 4 * 60 / bpm * SR
     xf = int(XFADE * SR)
     db = levels(x.mean(1), 0.5)
@@ -56,7 +55,7 @@ def cut(x, bpm, flat=False):
             key = (ok_, len(y) if ok_ else -score)
             if best is None or key > best[0]:
                 best = (key, y)
-    return best[1]
+    return best[1], best[0][0]
 
 def encode(y, out):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-",
@@ -71,6 +70,9 @@ if __name__ == "__main__":
             if not os.path.exists(flac):
                 subprocess.run(["scp", "-q", f"{DESK}{src}.flac", flac], check=True)
         x = decode(flac) * 10 ** (gain / 20)
-        y = cut(x, bpm, flat="focus" in name)
+        y, passed = cut(x, bpm, flat="focus" in name)
+        if not passed:
+            print(f"FAIL {name}")
+            sys.exit(1)
         encode(y, os.path.join(AUDIO, name + ".ogg"))
         print(f"{name}: {len(x) / SR:.2f}s -> {len(y) / SR:.2f}s ({len(y) / (4 * 60 / bpm * SR):.0f} bars at {bpm} BPM)")
