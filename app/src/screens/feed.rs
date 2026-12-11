@@ -105,7 +105,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         text_a(BODY, &format!("\u{d7}{n}"), r.right() - 10.0 * m, r.y + 18.0 * m, 12.0 * m, TITLE, 1.0);
         text_in(BODY, s.name(), r.center().x, r.y + 92.0 * m, 14.0 * m, TITLE);
         if tapped(r) {
-            *pick = (i, None, true);
+            on_card(pick, i);
         }
     }
     let ly = 601.0 + (rows - 1) as f32 * 116.0;
@@ -121,7 +121,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     pill_button(feed, &label, true, m, now);
     match chosen {
         Some(s) if tapped(feed) => {
-            pick.2 = false; // the pick is used
+            on_fed(pick);
             pick.1 = if wished {
                 save.grant(s).map(|_| Said::Wish(s))
             } else if let Fed::Gift(seed) = save.feed(s) {
@@ -131,6 +131,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
             };
             if pick.1.is_some() {
                 sfx::play("starter-gift");
+                TICK.set(false); // in place of the button tick
             }
             store.write(save);
         }
@@ -147,6 +148,16 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         pick.1 = None;
         Event::Back
     })
+}
+
+/// A card tap: pick it, drop the last answer, and mark the visit mid-edit.
+pub fn on_card(pick: &mut (usize, Option<Said>, bool), i: usize) {
+    *pick = (i, None, true);
+}
+
+/// The Feed press used the pick, so nothing is mid-edit.
+pub fn on_fed(pick: &mut (usize, Option<Said>, bool)) {
+    pick.2 = false;
 }
 
 /// A food tapped this visit and not yet fed is mid-edit; `here` is whether the sheet is the screen now.
@@ -173,8 +184,11 @@ mod tests {
     fn a_food_is_mid_edit_only_on_the_visit_it_was_tapped() {
         let mut pick = (0, None, false);
         assert!(!mid_edit(&pick, true)); // just opened
-        pick.2 = true; // a card tap
+        on_card(&mut pick, 2);
         assert!(mid_edit(&pick, true));
+        on_fed(&mut pick); // the Feed press
+        assert!(!mid_edit(&pick, true));
+        on_card(&mut pick, 2);
         let left = next(Screen::Feed, Event::Back, false).0; // x or outside tap
         assert!(!mid_edit(&pick, left == Screen::Feed));
     }
