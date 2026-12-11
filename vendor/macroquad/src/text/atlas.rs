@@ -21,6 +21,8 @@ pub struct Atlas {
     max_line_height: u16,
 
     pub dirty: bool,
+    // area changed since the last upload; None with `dirty` set means upload it all
+    dirty_rect: Option<Rect>,
 
     filter: miniquad::FilterMode,
 
@@ -55,6 +57,7 @@ impl Atlas {
             cursor_x: 0,
             cursor_y: 0,
             dirty: false,
+            dirty_rect: None,
             max_line_height: 0,
             sprites: HashMap::new(),
             filter,
@@ -90,6 +93,7 @@ impl Atlas {
         let ctx = get_quad_context();
         if self.dirty {
             self.dirty = false;
+            let dirty_rect = self.dirty_rect.take();
             let (texture_width, texture_height) = ctx.texture_size(self.texture);
             if texture_width != self.image.width as _ || texture_height != self.image.height as _ {
                 ctx.delete_texture(self.texture);
@@ -100,9 +104,12 @@ impl Atlas {
                     &self.image.bytes[..],
                 );
                 ctx.texture_set_filter(self.texture, self.filter, miniquad::MipmapFilterMode::None);
+            } else if let Some(r) = dirty_rect {
+                let part = self.image.sub_image(r);
+                ctx.texture_update_part(self.texture, r.x as _, r.y as _, r.w as _, r.h as _, &part.bytes);
+            } else {
+                ctx.texture_update(self.texture, &self.image.bytes);
             }
-
-            ctx.texture_update(self.texture, &self.image.bytes);
         }
 
         self.texture
@@ -170,6 +177,8 @@ impl Atlas {
             self.cache_sprite(key, sprite);
         } else {
             self.dirty = true;
+            let rect = Rect::new(x as f32, y as f32, width as f32, height as f32);
+            self.dirty_rect = Some(self.dirty_rect.map_or(rect, |d| d.combine_with(rect)));
 
             for j in 0..height {
                 for i in 0..width {
@@ -183,9 +192,7 @@ impl Atlas {
 
             self.sprites.insert(
                 key,
-                Sprite {
-                    rect: Rect::new(x as f32, y as f32, width as f32, height as f32),
-                },
+                Sprite { rect },
             );
         }
     }
