@@ -147,15 +147,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     let at_turn = |f: f32| sc + Vec2::from_angle(f * TAU - TAU / 4.0) * rad;
     let lit = sockets_lit(n);
     let pop = SOCK.with(|c| {
-        let (mut seen, mut start) = c.get();
-        let fresh = now - seen.1 > 0.5; // came back to the screen: no pops for sockets already lit
-        for i in 0..6 {
-            if i < lit && !seen.0[i] && !fresh {
-                start[i] = now;
-            }
-            seen.0[i] = i < lit;
-        }
-        seen.1 = now;
+        let (seen, start) = sock_step(c.get(), lit, now);
         c.set((seen, start));
         start.map(|s| (1.0 - (now - s) / POP_SECS).max(0.0))
     });
@@ -232,9 +224,38 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     ev
 }
 
+/// One frame of the socket pops: a socket that lights since last frame starts its pop at `now`, unless she just came
+/// back to the screen (a gap over 0.5 s), when the sockets already lit stay quiet. Returns the new state.
+fn sock_step((mut seen, mut start): Socks, lit: usize, now: f32) -> Socks {
+    let fresh = now - seen.1 > 0.5;
+    for i in 0..6 {
+        if i < lit && !seen.0[i] && !fresh {
+            start[i] = now;
+        }
+        seen.0[i] = i < lit;
+    }
+    seen.1 = now;
+    (seen, start)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_socket_pops_as_the_dial_lights_it_and_not_as_it_dims() {
+        let s = sock_step((([false; 6], 0.0), [-9.0; 6]), sockets_lit(9), 0.1);
+        let up = sock_step(sock_step(s, sockets_lit(9), 0.2), sockets_lit(10), 0.3);
+        assert_eq!(up.1[1], 0.3);
+        let down = sock_step(sock_step(up, sockets_lit(10), 0.4), sockets_lit(9), 0.5);
+        assert_eq!(down.1[1], 0.3); // winding back sets no new start
+    }
+
+    #[test]
+    fn coming_back_to_the_screen_pops_nothing() {
+        let (_, start) = sock_step((([false; 6], 0.0), [-9.0; 6]), 5, 2.0);
+        assert_eq!(start, [-9.0; 6]);
+    }
 
     #[test]
     fn a_socket_lights_every_five_minutes() {

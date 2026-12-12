@@ -134,7 +134,7 @@ pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>, clip: &str) {
     sfx::play(clip); // "swap-back" is the board's own "that swap won't go"
 }
 
-/// Whether a hint or why-not bubble is up this frame: Bumbleina has one voice at a time, so her wish cloud waits.
+/// Whether a hint or why-not bubble is up this frame: Bumbleina has one voice at a time, so her thought cloud (the wish first, then a tap or a rest moves it on, #661) waits.
 pub fn bubble_up() -> bool {
     BUBBLE.with(|w| w.borrow().is_some())
 }

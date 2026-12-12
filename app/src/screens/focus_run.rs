@@ -1,6 +1,7 @@
 //! "FocusRun": the spell circle, one star lit per focused minute. Also the session's clock, which runs on every
 //! screen (peeking at the garden keeps the session going, though only the circle pays) and Main's way back.
 use super::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use coven_meta::focus::{self, Phase, Session};
 use coven_meta::{wander, Save};
 
@@ -131,6 +132,40 @@ impl Clock {
     }
 }
 
+/// Bumbleina's real-life nudges, kind and never naggy; the cloud alternates them with the spell lines.
+const CARE: [&str; 9] = [
+    "sip some water with me?",
+    "roll your shoulders, I'll do it too~",
+    "how are your eyes? look at something far away",
+    "stand up and stretch? I'll guard the spell",
+    "is your tummy rumbly? snack time maybe",
+    "say hi to someone you love?",
+    "unclench your jaw~ there we go",
+    "deep breath in... and out",
+    "check on the kitchen? I'll keep the circle warm",
+];
+const LINE_SECS: u64 = 90;
+/// The widest a line runs inside the FocusRun cloud, and the most rows it holds before it crowds the garland.
+const CLOUD_TEXT_W: f32 = 176.0;
+const CLOUD_ROWS: usize = 3;
+
+/// What she says as the spell builds, one per fifth of the session.
+fn spell_lines() -> [String; 5] {
+    ["ready when you are!", "ooh, a spark! keep going", "the circle is humming!", &format!("I can feel the {MANA} rising!"), "so close, nearly a spell!"]
+        .map(String::from)
+}
+static LAST_CARE: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+/// The cloud's line for the session clock: spell and care alternate every 90 s. Also gives the care line's id.
+fn pick_line(active_secs: u64, spell: &str) -> (&str, Option<usize>) {
+    let slot = active_secs / LINE_SECS;
+    if slot.is_multiple_of(2) {
+        return (spell, None);
+    }
+    let id = (slot / 2) as usize % CARE.len();
+    (CARE[id], Some(id))
+}
+
 fn clock_text(secs: u64) -> String {
     format!("{:02}:{:02}", secs / 60, secs % 60)
 }
@@ -231,12 +266,26 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
 
     // Bumbleina channelling in a magic mirror, and what she says in her cloud
     mirror(jw, bee, k.r(16.0, 452.0, 116.0, 190.0), m, t);
-    let rising = format!("I can feel the {MANA} rising!");
-    let says = ["ready when you are!", "ooh, a spark! keep going", "the circle is humming!", &rising, "so close, nearly a spell!"];
-    let say = if s.is_paused() { "resting a moment~" } else { says[((f * 5.0) as usize).min(4)] };
-    let w = (measure(Style::Speech.px(14.0 * m), say) / m + 44.0).clamp(110.0, 220.0);
-    let r = k.r(158.0 + (216.0 - w) / 2.0, 500.0, w, 64.0);
-    cloud(&k, r, &[say], r.y + 19.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)), t);
+    let says = spell_lines();
+    let spell = &says[((f * 5.0) as usize).min(4)];
+    let say = if s.is_paused() {
+        "resting a moment~"
+    } else {
+        let (line, care) = pick_line(s.active_secs(now), spell);
+        if let Some(id) = care.filter(|&i| LAST_CARE.swap(i, Ordering::Relaxed) != i) {
+            crate::log::log("care", &format!("line={id}")); // once per showing; analytics can join it to pauses
+        }
+        line
+    };
+    let pen = Style::Speech.px(14.0 * m);
+    let mut lines = wrap(pen, say, CLOUD_TEXT_W * m);
+    lines.truncate(CLOUD_ROWS); // the test keeps every line inside this
+    let widest = lines.iter().map(|l| measure(pen, l) / m).fold(0.0, f32::max);
+    let w = (widest + 44.0).clamp(110.0, CLOUD_TEXT_W + 44.0);
+    let h = 45.0 + 19.0 * lines.len() as f32; // 64 for one row, as before; grows about its middle
+    let r = k.r(158.0 + (216.0 - w) / 2.0, 532.0 - h / 2.0, w, h);
+    let words: Vec<&str> = lines.iter().map(String::as_str).collect();
+    cloud(&k, r, &words, r.y + 19.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)), t);
 
     // Pause, garden and End early hang as charms from a beaded silver garland
     let (g0, g1, sag) = (k.p(28.0, 652.0), k.p(362.0, 652.0), 18.0 * m);
@@ -347,5 +396,36 @@ mod comet_lit_tests {
         assert_eq!(comet_lit(2.0, 6), 5, "a new star never makes the comet jump mid-run");
         assert_eq!(comet_lit(13.0, 6), 6, "it takes the new star at the wrap");
         assert_eq!(comet_lit(14.0, 3), 3, "a shorter session started mid-run drops at once");
+    }
+}
+
+#[cfg(test)]
+mod pick_line_tests {
+    use super::*;
+
+    #[test]
+    fn spell_and_care_alternate_every_90s() {
+        assert_eq!(pick_line(0, "s"), ("s", None));
+        assert_eq!(pick_line(89, "s"), ("s", None));
+        assert_eq!(pick_line(90, "s"), (CARE[0], Some(0)));
+        assert_eq!(pick_line(179, "s"), (CARE[0], Some(0)), "stable within a slot");
+        assert_eq!(pick_line(180, "s"), ("s", None));
+        assert_eq!(pick_line(270, "s"), (CARE[1], Some(1)));
+        assert_eq!(pick_line(90 * (2 * CARE.len() as u64 + 1), "s").1, Some(0), "the list wraps");
+    }
+}
+
+#[cfg(test)]
+mod cloud_rows_tests {
+    use super::*;
+
+    #[test]
+    fn every_line_fits_the_cloud() {
+        // shortcut: 8 px a char stands in for Pacifico at 14 px (real fonts need a GL context); measure in-game if a line grows near the limit
+        let width = |t: &str| t.chars().count() as f32 * 8.0;
+        for line in CARE.iter().map(|s| s.to_string()).chain(spell_lines()).chain(["resting a moment~".into()]) {
+            let rows = crate::ui::text::wrap_by(&line, CLOUD_TEXT_W, &width);
+            assert!(rows.len() <= CLOUD_ROWS, "{line:?} takes {} rows", rows.len());
+        }
     }
 }

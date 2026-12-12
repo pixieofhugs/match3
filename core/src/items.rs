@@ -134,6 +134,47 @@ impl Game {
         Some((a, b))
     }
 
+    /// A shape lesson's swap (#658): a legal swap whose first match creates power `p` (a Row asks for a clearer, Row or
+    /// Col). None on the board: plants the shape in plain gems nearest the middle, so one swap makes it and
+    /// nothing else matches before it.
+    pub fn teach_shape(&mut self, p: Power) -> Option<(usize, usize)> {
+        let made = |g: &Game, a, b| {
+            let steps = g.clone().swap(a, b)?;
+            steps[0].created.iter().any(|&(_, c)| matches!(c, Cell::Special(_, q) if q == p || (p == Power::Row && q == Power::Col))).then_some(())
+        };
+        if let Some(m) = self.legal_moves().into_iter().find(|&(a, b)| made(self, a, b).is_some()) {
+            return Some(m);
+        }
+        // (dx, dy, true for the shape's colour) and the swap's two cells: a clearer's 4, a bomb's T, a star's 5
+        type Plan = (&'static [(i32, i32, bool)], [(i32, i32); 2]);
+        let (cells, swap): Plan = match p {
+            Power::Bomb => (&[(1, 0, true), (1, 1, true), (0, 2, true), (1, 2, false), (2, 2, true), (1, 3, true)], [(1, 2), (1, 3)]),
+            Power::Star => (&[(0, 0, true), (1, 0, true), (2, 0, false), (3, 0, true), (4, 0, true), (2, 1, true)], [(2, 0), (2, 1)]),
+            _ => (&[(0, 0, true), (1, 0, true), (2, 0, false), (3, 0, true), (2, 1, true)], [(2, 0), (2, 1)]),
+        };
+        let (w, h) = (self.w as i32, (self.cells.len() / self.w) as i32);
+        let off = |x: i32, y: i32| (2 * x - w + 1).abs() + (2 * y - h + 1).abs();
+        let mut spots: Vec<(i32, i32)> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).collect();
+        spots.sort_by_key(|&(x, y)| off(x, y));
+        let at = |x: i32, y: i32| ((0..w).contains(&x) && (0..h).contains(&y)).then(|| (y * w + x) as usize);
+        for (x, y) in spots {
+            let (Some(a), Some(b)) = (at(x + swap[0].0, y + swap[0].1), at(x + swap[1].0, y + swap[1].1)) else { continue };
+            for &c in &self.palette {
+                for &d in self.palette.iter().filter(|&&d| d != c) {
+                    let put = cells.iter().map(|&(dx, dy, is_c)| at(x + dx, y + dy).filter(|&i| matches!(self.cells[i], Cell::Gem(_))).map(|i| (i, Cell::Gem(if is_c { c } else { d })))).collect::<Option<Vec<_>>>();
+                    let Some(put) = put else { continue };
+                    let mut g = self.clone();
+                    put.iter().for_each(|&(i, cell)| g.cells[i] = cell);
+                    if g.matches().is_empty() && made(&g, a, b).is_some() {
+                        self.cells = g.cells;
+                        return Some((a, b));
+                    }
+                }
+            }
+        }
+        None
+    }
+
     /// The rest of the cascade after an item's first wave, then a dead board re-deals.
     pub(crate) fn settle(&mut self, steps: Vec<Step>) -> Vec<Step> {
         let mut steps = self.cascade(steps);

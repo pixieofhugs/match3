@@ -281,11 +281,11 @@ impl Play {
         }
         let mut pl = Play::dealt(level, r.level + 1, r.seed, r.palette.clone());
         let n = pl.game.cells.len() as u32;
-        if r.opening.iter().any(|o| o.0 >= n || o.2 as usize >= POWERS.len()) || r.moves.iter().any(|m| m.1 >= n || m.2 >= n) {
+        if r.opening.iter().any(|o| o.0 >= n || o.2 as usize > POWERS.len()) || r.moves.iter().any(|m| m.1 >= n || m.2 >= n) {
             return None;
         }
         for &(i, c, p) in &r.opening {
-            pl.game.cells[i as usize] = Cell::Special(c, POWERS[p as usize]);
+            pl.game.cells[i as usize] = POWERS.get(p as usize).map_or(Cell::Gem(c), |&q| Cell::Special(c, q));
         }
         let g = &mut pl.game;
         let done = r.moves.iter().take_while(|&&(k, a, b)| {
@@ -373,7 +373,18 @@ fn start_intro(pl: &mut Play, save: &coven_meta::Save, level_no: u32, teach: Opt
     }
     // a blocker lesson clears one blocker, so the player can repeat it; the greedy bot would wipe several
     let blocker = pl.intro.filter(|it| it.goal == tutorial::BLOCKERS).and_then(|_| pl.game.teach_blocker());
-    pl.guide = combo.or(blocker).or_else(|| pl.intro.and_then(|_| pl.game.bot_move())).or(teach);
+    // a power lesson swaps to make that very piece (#658); the greedy bot only sometimes does
+    let shape = match pl.intro.map(|it| it.id) {
+        Some("element:clearer") => Some(Power::Row),
+        Some("element:bomb") => Some(Power::Bomb),
+        Some("element:star") => Some(Power::Star),
+        _ => None,
+    };
+    let shape = shape.and_then(|p| pl.game.teach_shape(p));
+    if shape.is_some() {
+        pl.shown = pl.game.cells.clone(); // a planted shape rewrote gems
+    }
+    pl.guide = combo.or(blocker).or(shape).or_else(|| pl.intro.and_then(|_| pl.game.bot_move())).or(teach);
 }
 
 /// Cast: each picked charm's piece is already on its cell; spend its use, start its flight and its pulse.
@@ -398,7 +409,14 @@ fn cast_charms(pl: &mut Play, sat: &mut Satchel, now: f32) -> Option<(usize, (us
 fn opening(level: &Level, pl: &Play) -> Vec<(u32, u8, u8)> {
     let fresh = Game::with_palette(level, pl.rec.seed, pl.rec.palette.clone());
     let placed = pl.game.cells.iter().zip(&fresh.cells).enumerate().filter(|(_, (now, was))| now != was);
-    placed.filter_map(|(i, (c, _))| if let Cell::Special(k, p) = *c { Some((i as u32, k, POWERS.iter().position(|&q| q == p)? as u8)) } else { None }).collect()
+    // a plain gem (a planted lesson shape, #658) is power index POWERS.len()
+    placed
+        .filter_map(|(i, (c, _))| match *c {
+            Cell::Special(k, p) => Some((i as u32, k, POWERS.iter().position(|&q| q == p)? as u8)),
+            Cell::Gem(k) => Some((i as u32, k, POWERS.len() as u8)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// A lost level hands back every pre-level charm it spent; a won one keeps them spent (#437). True when any came back.
@@ -1637,9 +1655,8 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     // Bumbleina's wish (#14), pointing to her face
     // her thoughts take turns (#661); a hint or why-not bubble takes over while it's up
     let note = k.r(262.0, 300.0, 122.0, 72.0);
-    let soon = (0..garden.pots.len()).any(|i| garden.minutes_left(i).is_some_and(|n| n <= coven_meta::garden::BLOOM_MIN / 2));
-    let next = coven_meta::xp::next_unlock(player).map(|(at, u)| (at, unlock_text(u)));
-    let thoughts = screens::thoughts::list(wish, soon, ask, next);
+    let next = screens::thoughts::next_place(player).map(|(at, name)| (at, unlock_text(coven_meta::xp::Unlock::Place(name))));
+    let thoughts = screens::thoughts::list(wish, screens::thoughts::plant_soon(garden), ask, next);
     let tapped_thought = screens::thoughts::draw(&k, note, screens::her_face().unwrap_or(glass.center()), &thoughts, now);
     if tapped_thought == Some(0) && !wish.is_empty() {
         let step = garden.wish_step(caves, want);
@@ -2163,7 +2180,7 @@ mod win_reward_tests {
 fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    // the won seed as its sprout, ringed in its rarity's colour
+    // the won seed as its sprout, for the "plant <crop>" locket
     let sprout = |s: coven_meta::garden::Species, at: Vec2, h: f32| screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, at + vec2(0.0, h * 0.12), h);
     let t = win_pin().unwrap_or(pl.end_t);
     let (w, h) = (screen_width(), screen_height());
@@ -2203,7 +2220,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     }
     stage::part(1, k.r(60.0, 340.0, 270.0, 44.0));
     text(Style::PopupTitle, "spell cast!", k.p(195.0, 372.0), 0.5);
-    // what it made: the seed as its sprout in its rarity ring, the top two mana colours, and the moves back to the bank
+    // what it made: the seed as a seed packet in its rarity ring, the top two mana colours, and the moves back to the bank
     let mut loot: Vec<(Option<u8>, String)> = Vec::new();
     if let Some(s) = paid.0 {
         loot.push((Some(screens::pot_sheet::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
@@ -2231,9 +2248,11 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
             (0, Some(s), Some(g)) => {
                 draw_circle_lines(p.x, p.y, 23.0 * m, 2.6 * m, GEMS[*g as usize]);
                 // a seed packet with the plant printed on its front, not the grown plant (#659)
-                let k = 0.4 * m;
-                screens::bloom::packet(jw, p, k, *g, now);
-                screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Bloom, p + vec2(0.0, 46.0 * k), 45.0 * k);
+                // drawn 4k up so its rounded corners stay inside the 23 px ring
+                let k = 0.36 * m;
+                let q = p - vec2(0.0, 4.0 * k);
+                screens::bloom::packet(jw, q, k, *g, now);
+                screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Bloom, q + vec2(0.0, 46.0 * k), 45.0 * k);
             }
             _ => draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SILVER),
         }
@@ -2362,13 +2381,15 @@ enum Setting {
     Tutorial,
     /// The reduced-motion page change switch (`Save::calm`).
     Calm,
+    /// The face-down focus switch (`Save::facedown`).
+    FaceDown,
     /// Not built yet.
     Soon,
 }
 /// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with the mirror.
 /// `apps_on`: block-listed apps switched on.
 #[allow(clippy::too_many_arguments)]
-fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -2396,7 +2417,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
         }
     }
 
-    let rows = |top: f32, gem: usize, items: &[(&str, Setting)], ev: &mut Option<Event>, tutorial: &mut bool, calm: &mut bool| {
+    let rows = |top: f32, gem: usize, items: &[(&str, Setting)], ev: &mut Option<Event>, tutorial: &mut bool, calm: &mut bool, facedown: &mut bool| {
         sv_calm(k.r(16.0, top, 358.0, items.len() as f32 * 46.0), 18.0 * m, m);
         for (i, &(label, kind)) in items.iter().enumerate() {
             let ry = top + i as f32 * 46.0;
@@ -2412,6 +2433,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
                 Usage => tail(ry, "open", LABEL, true),
                 Tutorial => tail(ry, if *tutorial { "on" } else { "off" }, LABEL, false),
                 Calm => tail(ry, if *calm { "on" } else { "off" }, LABEL, false),
+                FaceDown => tail(ry, if *facedown { "on" } else { "off" }, LABEL, false),
                 Soon => {
                     moon(k.p(352.0, ry + 23.0), 6.0 * m);
                     text(Style::Caption.px(12.0 * m).tint(fade(LABEL, 0.55)), "soon", vec2(k.p(340.0, 0.0).x, k.p(0.0, ry + 28.0).y), 1.0);
@@ -2426,13 +2448,14 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
                     Usage => platform::open_usage_settings(),
                     Tutorial => *tutorial = !*tutorial,
                     Calm => *calm = !*calm,
+                    FaceDown => *facedown = !*facedown,
                     Soon => {}
                 }
             }
         }
     };
     screens::section_head(jw, &k, 229.0, 4, "Focus", now);
-    rows(254.0, 4, &[("Default session", Soon), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev, tutorial, calm);
+    rows(254.0, 4, &[("Face-down focus", FaceDown), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev, tutorial, calm, facedown);
 
     screens::section_head(jw, &k, 406.0, 5, name, now);
     sv_calm(k.r(16.0, 431.0, 358.0, 112.0), 18.0 * m, m);
@@ -2448,7 +2471,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
     }
 
     screens::section_head(jw, &k, 557.0, 2, "About", now);
-    rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial), ("Calm pages", Calm)], &mut ev, tutorial, calm);
+    rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial), ("Calm pages", Calm)], &mut ev, tutorial, calm, facedown);
     let fy = k.p(0.0, 830.0).y; // the About card grew two rows, so the footer drops to clear it
     moon(vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 7.0 * m);
     text(Style::Speech.px(14.0 * m).tint(LABEL), &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), vec2(k.p(195.0, 0.0).x, fy), 0.5);
@@ -3024,6 +3047,7 @@ async fn main() {
     }
     empty_bank_for_bankempty(mode, &mut save, test_run);
     // screen-local picks: the focus dial (minutes, finger on it), the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
+    let mut face_down = platform::FaceDown::default();
     let (mut focus_pick, mut herb) = ((screens::focus_setup::last_length(&save), false), [0, 0]);
     // the Bloom screen's (pot tapped on Main, rare seed packet opened)
     let mut bloom_pick = (0, false);
@@ -3102,13 +3126,13 @@ async fn main() {
     if let Some(n) = env("SIGILS_CAVES") {
         use coven_meta::garden::{Species, POUR, PURPLE};
         let level = save.progress.level();
+        save.satchel.unlock(u32::MAX);
         for i in 0..coven_meta::caves::NOOKS {
             save.garden.mana[PURPLE as usize] += POUR;
             save.garden.seeds.push([Species::Glowcap, Species::Button, Species::Chanterelle][i % 3]);
-            save.caves.plant(i, &mut save.garden, i as u64, level);
+            save.caves.plant(i, &mut save.garden, i as u64, level, &save.satchel.unlocked);
         }
         save.caves.credit(n);
-        save.satchel.unlock(u32::MAX);
     }
     if let Some(ms) = env("SIGILS_MAGIC") {
         screens::caves::pin_moment(ms as f32 / 1000.0);
@@ -3448,8 +3472,8 @@ async fn main() {
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
-                let (on, mut teach, mut calm) = (save.apps.iter().filter(|a| a.on).count(), save.tutorial, save.calm);
-                evs.extend(draw_settings(&mut save.sounds, &mut teach, &mut calm, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw, &bee));
+                let (on, mut teach, mut calm, mut facedown) = (save.apps.iter().filter(|a| a.on).count(), save.tutorial, save.calm, save.facedown);
+                evs.extend(draw_settings(&mut save.sounds, &mut teach, &mut calm, &mut facedown, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw, &bee));
                 if teach != save.tutorial {
                     tutorial::set(&mut save, teach);
                     store.write(&save);
@@ -3458,10 +3482,23 @@ async fn main() {
                     save.calm = calm;
                     store.write(&save);
                 }
+                if facedown != save.facedown {
+                    save.facedown = facedown;
+                    store.write(&save);
+                }
             }
             Screen::FocusSetup => {
                 let granted = access.check(get_time(), platform::has_usage_access);
-                evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee));
+                let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee);
+                // face-down focus (#620): starts the picked session like Begin; never pauses or stops one
+                if ev.is_none() && face_down.update(save.facedown.then(platform::accel_z).flatten(), get_time()) {
+                    face_down = Default::default();
+                    let n = focus_pick.0;
+                    screens::focus_run::note_seal(save.begin(clock.now, coven_meta::focus::Preset { focus_min: n, break_min: (n / 5).max(1) }));
+                    platform::buzz(save.sounds[2], platform::Buzz::Fire);
+                    evs.push(Event::Begin);
+                }
+                evs.extend(ev);
                 screens::poke::at_with(&me, Mock::new().r(124.0, 100.0, 114.0, 200.0), &coven_meta::copy::FOCUS_POKES); // focus lines, not the garden's (#338)
             }
             Screen::Apps { .. } => {
@@ -4171,6 +4208,34 @@ mod tests {
         assert!(!pl.swapped && pl.game.moves_left == moves && pl.guide == guide);
         swipe(&mut pl, &b, h, c, b.center(a) - b.center(c)); // the pointed pair, reversed, still goes
         assert!(pl.swapped);
+    }
+
+    #[test]
+    fn every_intro_guides_a_swap_that_teaches_its_lesson() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        // known gaps (#658): teach_blocker and the seed lesson don't yet land on every deal for these, so they are not asserted
+        let gaps = ["element:thick_cloud", "element:storm_cloud", "element:ribbon", "element:jar", "element:stone", "element:bramble", "element:tower", "element:seeds"];
+        for it in coven_meta::tutorial::INTROS.iter().filter(|it| !gaps.contains(&it.id)) {
+            let level = parse(&std::fs::read_to_string(format!("{dir}/{:04}.txt", it.level)).unwrap()).unwrap();
+            for seed in 0..200 {
+                let mut pl = Play::new(&level, it.level as usize, seed);
+                start_intro(&mut pl, &coven_meta::Save::new(), it.level, None);
+                assert_eq!(pl.intro.map(|i| i.id), Some(it.id));
+                let (a, b) = pl.guide.unwrap_or_else(|| panic!("{} seed {seed}: no guided swap", it.id));
+                let blockers = pl.game.blockers_left();
+                let steps = pl.game.swap(a, b).unwrap_or_else(|| panic!("{} seed {seed}: the guided swap is illegal", it.id));
+                let made = |q: &[Power]| steps[0].created.iter().any(|&(_, c)| matches!(c, Cell::Special(_, p) if q.contains(&p)));
+                let ok = match it.id {
+                    "element:clearer" => made(&[Power::Row, Power::Col]),
+                    "element:bomb" => made(&[Power::Bomb]),
+                    "element:star" => made(&[Power::Star]),
+                    "element:combos" => steps[0].fired.len() >= 2,
+                    _ if it.goal == coven_meta::tutorial::BLOCKERS => blockers > pl.game.blockers_left(), // teach_blocker aims for exactly one, but the refill is unknown
+                    _ => !steps[0].cleared.is_empty(),
+                };
+                assert!(ok, "{} seed {seed}: the guided swap doesn't teach it", it.id);
+            }
+        }
     }
 
     #[test]

@@ -22,7 +22,7 @@ Research for Molly's call. Sourcing note: the big games' official help centres s
 
 ## 3. Fit for this game
 
-Rules from PRODUCT.md: the game exists to force breaks; moves come only from focus; never guilt; no streaks to protect.
+The game exists to force breaks (#662). Rules from PRODUCT.md: moves come only from focus (pillar 2); never guilt, no fragile streaks (pillar 4); lean, and moves are never sold (pillars 3 and 6).
 - **Rule out:** chain bonus moves, chain-earned lives or refills, combo streaks across levels, "chain of the day" goals, anything that makes another level more attractive. All reward playing more.
 - A chain already pays indirectly through `levelpay` (more gems cleared, more mana). The gap is *visibility*, not value.
 
@@ -30,7 +30,7 @@ Rules from PRODUCT.md: the game exists to force breaks; moves come only from foc
 
 **A. Show the pay.** Chain gems fly to their mana gauges as a "+N" burst; the level-end total matches. No new reward. Cost: a small VFX path and per-colour counts. Knobs: burst threshold (praise tier), fly time (keep under about 0.6 s, pillar 1).
 
-**B. Feel moment only.** Praise tiers 4-5 add a screen glow and a Bumbleina cheer. Cost: art, animation (waits on the animator agent), a sound issue for the sound specialist. Knobs: tier thresholds, glow strength, a cooldown so it never nags.
+**B. Feel moment only.** Praise tiers 4-5 add a light-line flash or sparkle (the `star_path` recipe, not a lantern glow: lantern means ready, `design/bible.md`, #592) and a Bumbleina cheer. Cost: art, animation (waits on the animator agent), a sound issue for the sound specialist: pitched cheer in E F# A B, last note E, A or B (design/audio-keys.md). Knobs: tier thresholds, flash strength, a cooldown so it never nags.
 
 **C. Charm meter.** A chain fills a satchel charm meter, spent on a later board. Cost: new state, save data, balance against the focus-to-move loop. Knobs: fill per tier, cap, reset per level. **Risk:** if it carries over it rewards playing more; only safe if it resets every level.
 
@@ -38,4 +38,4 @@ Not recommended: a rare star-seed drop on a big chain. It is a random roll on a 
 
 ## 5. Recommendation (Molly's call)
 
-**A plus B, no new currency.** Make the existing chain pay visible and give the top praise tiers a small glow and cheer. It rewards luck with feeling, not resources, gives no reason to play longer, and keeps pillar 4. Skip C unless it resets each level. Open taste question: should a deliberate power-piece combo get a bigger, distinct moment than a lucky cascade? I lean yes.
+**A plus B, no new currency.** Make the existing chain pay visible and give the top praise tiers a small light-line flash and cheer. It rewards luck with feeling, not resources, gives no reason to play longer, and keeps pillar 4. Skip C unless it resets each level. Open taste question: should a deliberate power-piece combo get a bigger, distinct moment than a lucky cascade? I lean yes.
