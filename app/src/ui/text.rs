@@ -1,5 +1,5 @@
 //! The font family and its text styles (#401). Every string the game draws goes through here: a guard test
-//! (`tests/text_only_here.rs`) fails on a raw font call anywhere else, so changing a face is one `FAMILY` line.
+//! (`app/tests/text_only_in_kit.rs`) fails on a raw font call anywhere else, so changing a face is one `FAMILY` line.
 //! A `Style` is a role (a title, a ribbon, a caption); it sets the face, the drop shadow, the colour and the size,
 //! and a caller may override the last two with `.px(size)` and `.tint(colour)`.
 use crate::stage::{draw_line, draw_text_ex};
@@ -11,7 +11,7 @@ use std::cell::RefCell;
 pub enum Face {
     /// Cinzel Decorative: titles, ribbons, big numbers.
     Display,
-    /// Fredoka SemiBold: everything else.
+    /// Mystery Quest: everything else.
     Body,
     /// Pacifico: anything Bumbleina says or writes.
     Voice,
@@ -20,7 +20,7 @@ pub enum Face {
 /// Each face's font file, in `Face` order. Changing a face is one line here.
 const FAMILY: [&[u8]; 3] = [
     include_bytes!("../../fonts/CinzelDecorative-Bold.ttf"),
-    include_bytes!("../../fonts/Fredoka-SemiBold.ttf"),
+    include_bytes!("../../fonts/MysteryQuest-Regular.ttf"),
     include_bytes!("../../fonts/Pacifico.ttf"),
 ];
 

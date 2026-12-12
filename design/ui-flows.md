@@ -7,7 +7,7 @@ A fusion of three of the canvas's style options: a soft sticker world (Focus Fri
 - **Plate:** night purple, with beaded silver frames (a solid line plus a dotted inner line) and a soft lavender glow.
 - **Sparkles:** the board's curved four-point sparkles sit at frame corners and twinkle.
 - **Accents:** the six gem shapes and colours, used everywhere (rose circle, amber square, sun triangle, mint hexagon, sky diamond, violet pentagon). Moves are the sun triangle and seeds are the mint hexagon.
-- **Type:** Cinzel Decorative for titles and button words, Pacifico for Bumbleina's voice, Fredoka for the body.
+- **Type:** Cinzel Decorative for titles and button words, Pacifico for Bumbleina's voice, Mystery Quest for the body.
 - **Objects with character:**
   - Play is a silver compact mirror with the six gems on its lid and a rose ribbon.
   - Focus is a silver star wand.
