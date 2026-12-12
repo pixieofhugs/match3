@@ -433,11 +433,17 @@ fn pressed() -> bool {
 fn tap_now() -> bool {
     (is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some()) && !SHOWN.get().1 && stage::live()
 }
+/// A popup's frame (#358): no card, so just the board's star border, threading out from top-centre. Part 0 of its parts.
+fn popup_frame(r: Rect, m: f32) {
+    stage::part(0, r);
+    star_edge(r, 20.0 * m, m, true, 0.0);
+}
 /// A full-screen dim layer, faded with the transition and never scaled by it.
 fn backdrop(c: Color) {
     push_camera_state();
     set_default_camera();
-    draw_rectangle(0.0, 0.0, screen_width(), screen_height(), fade(c, SHOWN.get().0.scrim));
+    // not stage's: the scrim fades by its own `scrim`, not also by the popup layer's alpha
+    macroquad::shapes::draw_rectangle(0.0, 0.0, screen_width(), screen_height(), fade(c, SHOWN.get().0.scrim));
     pop_camera_state();
 }
 /// Draws what follows in the transition's pose; `unpose` puts the camera back and adds the veil and Win's sparkles.
@@ -1845,6 +1851,9 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
     backdrop(Color::new(0.03, 0.015, 0.08, 0.55)); // no card, so the board sits further back
+    // the popup's parts arrive in turn (#358): the frame, title, spell, each goal, the garland, the button
+    let items = goal_items(pl, true);
+    let g0 = 3 + items.len();
     // each picked charm's piece glows on the dimmed board at the cell it will land on (#428)
     for &(i, _) in pl.charm_at.iter().flatten() {
         let (c, pulse) = (b.center(i), 0.5 + 0.5 * (now * 4.0).sin());
@@ -1853,6 +1862,8 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         jw.glow(c, b.cs * (1.0 + 0.3 * pulse), fade(GOLD, (0.55 + 0.25 * pulse) * if band { 0.3 } else { 1.0 }));
         draw_piece(jw, pl.game.cells[i], c, b.cs * 0.34, now, pl.ids[i], Pose { scale: 1.0 + 0.07 * pulse, halo: 1.4, ..Default::default() });
     }
+    popup_frame(k.r(14.0, 84.0, 362.0, 590.0), m);
+    stage::part(1, k.r(60.0, 96.0, 270.0, 86.0));
     let close = k.p(350.0, 118.0);
     let close_tap = corner_btn(jw, close, 20.0 * m, Glyph::Close, m);
     screens::heading(&format!("level {level}"), k.p(195.0, 132.0), 34.0 * m, 0.5);
@@ -1867,17 +1878,24 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         text_in(BODY, "hard", r.x + 24.0 * m + (w - 34.0 * m) / 2.0, c.y + 1.0 * m, 13.0 * m, ink);
     }
     let c = k.p(195.0, 290.0);
+    stage::part(2, Rect::new(c.x - 100.0 * m, c.y - 100.0 * m, 200.0 * m, 200.0 * m));
     screens::spell(jw, c, 96.0 * m, 10, 0, now, m);
     text_in(DECO, &pl.game.moves_left.to_string(), c.x, c.y + 8.0 * m, 30.0 * m, CREAM);
     text_in(BODY, "moves", c.x, c.y + 24.0 * m, 11.0 * m, LBL);
     // what the spell needs: each goal's art and "×n" (brambles say "clear all" under theirs)
-    let items = goal_items(pl, true);
     let (n, step) = (items.len() as f32, fit_step(96.0, items.len(), GOAL_SPAN));
     let size = if items.len() > 5 { 15.0 } else { 20.0 };
     for (i, (icon, label)) in items.iter().enumerate() {
         let x = k.p(195.0 + (i as f32 - (n - 1.0) / 2.0) * step, 0.0).x;
         let g = vec2(x - 12.0 * m, k.p(0.0, 420.0).y);
+        let at = vec2(x, k.p(0.0, 428.0).y);
+        stage::goal(3 + i, Rect::new(at.x - 30.0 * m, at.y - 28.0 * m, 60.0 * m, 50.0 * m));
         goal_icon(jw, *icon, g, 15.0 * m, now, 4400 + i as u32);
+        let ring = stage::ring();
+        if ring > 0.0 {
+            // the pop's ring: 6 to 28 canvas px, fading
+            macroquad::shapes::draw_poly_lines(at.x, at.y - 10.8 * m, 40, (6.0 + 22.0 * ring) * 1.8 * m, 0.0, 1.5 * m, fade(WHITE, 1.0 - ring));
+        }
         if label.parse::<u32>().is_ok() {
             text_a(DECO, &format!("×{label}"), x + 6.0 * m, k.p(0.0, 428.0).y, size * m, SV, 0.0);
         } else {
@@ -1885,6 +1903,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         }
     }
     // the satchel's charms hang from a garland: tap one to take it in (it glows gold); it is spent when Cast starts
+    stage::part(g0, k.r(60.0, 440.0, 270.0, 110.0));
     let gp = screens::garland(k.p(70.0, 462.0), k.p(320.0, 462.0), 12.0 * m, 10, 5, m);
     for (i, &ch) in CHARMS.iter().enumerate() {
         let hook = gp(0.2 + 0.3 * i as f32);
@@ -1916,6 +1935,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         screens::blocked(round_hit(c, 30.0 * m), &format!("this charm wakes on level {} ✨", UNLOCK_AT[ch]));
     }
     let cast = k.r(36.0, 588.0, 318.0, 62.0);
+    stage::part(g0 + 1, cast);
     // a card that just closed onto this leaves Cast asleep for a moment, fading up, so a double-tap can't skip it (#458)
     let lit = cast_lit(now, pl.arrived);
     if lit < 1.0 {
@@ -1923,6 +1943,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     } else {
         ribbon_btn(jw, cast, "Cast!", 20.0, m, now, true);
     }
+    stage::plain();
     draw_coins(pl, jw, now);
     if close_tap {
         Some(Event::Back)
@@ -1972,7 +1993,9 @@ fn draw_pause(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
     backdrop(Color::new(0.03, 0.015, 0.08, 0.55)); // no card, so the board sits further back
+    popup_frame(k.r(24.0, 104.0, 342.0, 520.0), m);
     let c = k.p(195.0, 196.0);
+    stage::part(1, Rect::new(c.x - 100.0 * m, c.y - 80.0 * m, 200.0 * m, 160.0 * m));
     jw.glow(c, 130.0 * m, Color::new(0.8, 0.75, 1.0, 0.3));
     moon(c, 54.0 * m);
     // three sparkles drift off up and to the right, like z's
@@ -1981,16 +2004,21 @@ fn draw_pause(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
         let p = c + vec2(46.0 + 34.0 * u, -34.0 - 56.0 * u) * m;
         jewel::sparkle(p, (5.0 + 2.0 * i as f32) * m * (1.0 - u), 0.0, Color::new(1.0, 1.0, 1.0, 1.0 - u));
     }
+    stage::part(2, k.r(95.0, 270.0, 200.0, 50.0));
     screens::heading("paused", k.p(195.0, 296.0), 32.0 * m, 0.5);
     for (i, (g, gem, label)) in [(Glyph::Music, 0, "music"), (Glyph::Sound, 4, "sounds"), (Glyph::Buzz, 5, "buzz")].into_iter().enumerate() {
+        stage::part(3 + i, Rect::new(k.p(80.0 + i as f32 * 115.0, 0.0).x - 40.0 * m, k.p(0.0, 330.0).y, 80.0 * m, 70.0 * m));
         if screens::sound_charm(jw, k.p(80.0 + i as f32 * 115.0, 360.0), g, gem, label, sounds[i], m, now, i as f32) {
             sounds[i] = !sounds[i];
         }
     }
     let resume = k.r(36.0, 446.0, 318.0, 62.0);
+    stage::part(6, resume);
     ribbon_btn(jw, resume, "Resume", 20.0, m, now, true);
     let gp = screens::garland(k.p(80.0, 548.0), k.p(310.0, 548.0), 12.0 * m, 10, 5, m);
+    stage::part(7, Rect::new(gp(0.27).x - 40.0 * m, gp(0.27).y - 10.0 * m, 80.0 * m, 80.0 * m));
     let restart = screens::charm(jw, gp(0.27), 26.0 * m, "start over", Charm::Wand, m, now, 0.0);
+    stage::part(8, Rect::new(gp(0.73).x - 40.0 * m, gp(0.73).y - 10.0 * m, 80.0 * m, 80.0 * m));
     let garden = screens::charm(jw, gp(0.73), 26.0 * m, "garden", Charm::Leaf, m, now, 1.7);
     [(resume, Event::Resume), (restart, Event::Restart), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
 }
@@ -2004,7 +2032,9 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     scrim(jw, &k);
     backdrop(Color::new(0.03, 0.015, 0.08, 0.55)); // no card, so the board sits further back
     let (done, total) = screen::lose_progress(&pl.game.goals, &pl.totals, pl.blockers, pl.game.blockers_left());
+    popup_frame(k.r(14.0, 104.0, 362.0, 682.0), m);
     let c = k.p(195.0, 214.0);
+    stage::part(1, Rect::new(c.x - 120.0 * m, c.y - 100.0 * m, 240.0 * m, 200.0 * m));
     let lit = (done as f32 / total.max(1) as f32 * 10.0).round() as usize;
     screens::spell(jw, c, 88.0 * m, 10, lit.min(10), now, m);
     // the board's own gloom clouds, parked on the spell's rim and swaying a little
@@ -2012,8 +2042,11 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
         let sway = (now * 0.4 + i as f32 * 2.1).sin() * 10.0;
         jw.cloud(c + vec2(dx + sway, dy) * m, hh * m, layers, now, 900 + i as u32);
     }
+    stage::part(2, k.r(95.0, 320.0, 200.0, 40.0));
     screens::heading(&screen::lose_heading(done, total).to_lowercase(), k.p(195.0, 346.0), 30.0 * m, 0.5);
+    stage::goal(3, k.r(45.0, 365.0, 300.0, 36.0));
     gem_run(jw, k.p(195.0, 384.0), "", &goal_items(pl, false), DECO, 17.0 * m, 300.0 * m, SV);
+    stage::part(4, k.r(45.0, 398.0, 300.0, 46.0));
     let g = (0..6).find(|&g| paid[g] > 0).unwrap_or(0);
     let kept = format!("×{} kept", paid[g]);
     let kw = text_w(BODY, &kept, 13.0 * m);
@@ -2022,12 +2055,16 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     if pl.returned {
         text_in(BODY, "your charms are back in the satchel ✨", k.p(195.0, 0.0).x, k.p(0.0, 436.0).y, 13.0 * m, LBL);
     }
+    stage::part(5, k.r(16.0, 446.0, 116.0, 190.0));
     screens::mirror(jw, bee, k.r(16.0, 446.0, 116.0, 190.0), m, now);
     let say = k.r(150.0, 458.0, 210.0, 80.0);
+    stage::part(6, say);
     screens::cloud(&k, say, &["that's okay!", "so cloudy today"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(74.0, 500.0)), now);
     let gp = screens::garland(k.p(156.0, 574.0), k.p(374.0, 574.0), 12.0 * m, 10, 5, m);
+    stage::part(7, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
     let garden = screens::charm(jw, gp(0.5), 26.0 * m, "garden", Charm::Leaf, m, now, 0.0);
     let again = k.r(36.0, 700.0, 318.0, 62.0);
+    stage::part(8, again);
     ribbon_btn(jw, again, "Try again", 20.0, m, now, true);
     // ignore taps for a moment so the last swipe can't skip past the popup
     if pl.end_t < 0.7 {
@@ -2359,6 +2396,15 @@ fn ribbon_btn(jw: &Jewels, r: Rect, label: &str, size: f32, m: f32, now: f32, on
     }
     jw.glow(r.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
     ribbon(r, label, size * m, m);
+    // the popup's arrival ends with a soft white band sweeping across the button (#358)
+    let sh = stage::shine();
+    if sh > 0.0 && sh < 1.0 {
+        let (bw, x0) = (r.w * 0.3, r.x - r.w * 0.3 + (r.w * 1.3) * sh);
+        let (a, b) = (x0.max(r.x), (x0 + bw).min(r.right()));
+        if b > a {
+            draw_rectangle(a, r.y + 2.0 * m, b - a, r.h - 4.0 * m, Color::new(1.0, 1.0, 1.0, 0.35 * (sh * std::f32::consts::PI).sin()));
+        }
+    }
     let u = (now / 3.2).fract();
     let a = (u * std::f32::consts::PI).sin();
     jewel::sparkle(vec2(r.x + r.w * (0.18 + 0.64 * u), r.y + r.h * 0.28), 7.0 * m * a, 0.0, Color::new(1.0, 1.0, 1.0, 0.9 * a));
@@ -2389,20 +2435,27 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
     backdrop(Color::new(0.03, 0.015, 0.08, 0.55)); // no card, so the board sits further back
+    popup_frame(k.r(14.0, 136.0, 362.0, 600.0), m);
+    stage::part(1, k.r(24.0, 168.0, 150.0, 250.0));
     screens::mirror(jw, bee, k.r(24.0, 168.0, 150.0, 250.0), m, now);
     let say = k.r(186.0, 196.0, 190.0, 84.0);
+    stage::part(2, say);
     screens::cloud(&k, say, &["out of moves!", "focus with me?"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)), now);
+    stage::part(3, k.r(95.0, 455.0, 200.0, 70.0));
     screens::heading("go focus", k.p(195.0, 482.0), 32.0 * m, 0.5);
     text_in(BODY, "the board waits right here", k.p(195.0, 0.0).x, k.p(0.0, 512.0).y, 14.0 * m, LBL);
     // "25 min · 36" and the moves sigil
+    stage::part(4, k.r(95.0, 522.0, 200.0, 30.0));
     let head = "25 min · 36";
     let hw = text_w(BODY, head, 13.0 * m);
     let x = k.p(195.0, 0.0).x - (hw + 26.0 * m) / 2.0;
     text_in(BODY, head, x + hw / 2.0, k.p(0.0, 540.0).y, 13.0 * m, fade(LBL, 0.8));
     icons::sigil_icon(jw, Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m);
     let focus = k.r(36.0, 580.0, 318.0, 62.0);
+    stage::part(5, focus);
     ribbon_btn(jw, focus, "Focus together", 20.0, m, now, true);
     let gp = screens::garland(k.p(120.0, 674.0), k.p(270.0, 674.0), 12.0 * m, 10, 5, m);
+    stage::part(6, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
     let garden = screens::charm(jw, gp(0.5), 26.0 * m, "garden", screens::Charm::Leaf, m, now, 0.0);
     if cfg!(not(target_os = "android")) {
         text_in(BODY, "dev: G gives 10 moves", k.p(195.0, 0.0).x, k.p(0.0, 822.0).y, 11.0 * m, Color::new(0.79, 0.75, 0.93, 0.5));
@@ -3101,6 +3154,9 @@ async fn main() {
         SHOWN.set((shown, flow.busy(mode)));
         let stars = mode.motion() == screen::Motion::Stars;
         stage::begin(stars, flow.since, flow.going.is_some(), page_pin());
+        if mode.motion() == screen::Motion::Popup {
+            stage::popup(flow.since, flow.going.is_some(), page_pin());
+        }
         if stars {
             stage::part(0, Rect::new(0.0, 0.0, screen_width(), screen_height())); // a screen that declares no parts is one
         }
@@ -3289,6 +3345,7 @@ async fn main() {
                     pl.end_t += get_frame_time();
                 }
                 pose(shown);
+                stage::layer(shown.alpha); // the popup layer fades as one, ended by stage::end
                 if nudge {
                     match screens::stop_nudge::draw(&jw, &bee) {
                         Some(true) => evs.push(Event::Garden),
@@ -3301,6 +3358,7 @@ async fn main() {
                     // ItemUnlock comes first on an item's unlock level, while the tutorial has it due
                     Screen::LevelStart => match (0..UNLOCK_AT.len()).find(|&k| UNLOCK_AT[k] == idx as u32 + 1).filter(|&k| tutorial::due(&save, &tutorial::item(k))) {
                         Some(k) => {
+                            stage::part(1, Rect::new(0.0, 0.0, screen_width(), screen_height())); // one part: it fades in and out whole
                             if screens::intro::item(k, &jw) {
                                 tutorial::seen(&mut save, &tutorial::item(k));
                                 (pl.arrived, pl.coins) = (get_time() as f32, Some((get_time() as f32, k)));
@@ -3355,7 +3413,7 @@ async fn main() {
         if is_key_pressed(KeyCode::Back) {
             evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
         }
-        if let Some((to, effects)) = flow.step(mode, get_frame_time(), evs, card, route) {
+        if let Some((to, effects)) = flow.step(mode, exit_dt(&flow, get_frame_time()), evs, card, route) {
             for e in effects {
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();
@@ -3626,6 +3684,16 @@ fn fake_taps() {
     if let Some((x, y, _)) = next.filter(|n| get_time() > n.2) {
         FAKE.set(Some(Mock::new().p(x, y)));
         DONE.set(n + 1);
+    }
+}
+/// Desktop testing (numeric SIGILS_BANK only): SIGILS_EXIT_T=s stops any exit at s seconds in, to shoot a popup mid-fade.
+/// Returns the frame time to step by, cut short so a slow hidden window can't skip past s.
+fn exit_dt(flow: &screen::Flow, dt: f32) -> f32 {
+    static PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    let pin = *PIN.get_or_init(|| std::env::var("SIGILS_EXIT_T").ok().filter(|_| store::test_bank().is_some()).and_then(|v| v.parse().ok()));
+    match pin {
+        Some(p) if flow.going.is_some() => dt.min((p - flow.since).max(0.0)),
+        _ => dt,
     }
 }
 /// Where the pointer is: the mouse or finger, or a SIGILS_TAPS tap.
