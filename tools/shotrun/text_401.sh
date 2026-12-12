@@ -10,6 +10,7 @@ if [ -z "$bin" ]; then
   cargo build -q --release --manifest-path "$root/Cargo.toml" -p starshinesigils
   bin=$root/target/release/starshinesigils
 fi
+bin=$(realpath "$bin")
 # SIGILS_BANK must be a number (a path falls back to the real save); bank runs make no sound. XP 30450 is level 29.
 base="SIGILS_BANK=50 SIGILS_STEP=0.0166666667 SIGILS_XP=30450 SIGILS_DAY=20000 SIGILS_WANT=kale ${EXTRA:-}"
 for s in "main:SIGILS_SCREEN=main" "board:SIGILS_SCREEN=play SIGILS_LEVEL=3" "levelstart:SIGILS_SCREEN=levelstart" \
