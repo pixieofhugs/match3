@@ -2753,7 +2753,7 @@ fn gallery_fx(jw: &Jewels, u: f32) {
     let hud = vec2(w / 2.0, 100.0 * u);
     let mut fxs: Vec<(&str, Fx)> = vec![
         ("cloud hit", Fx::Cloud { left: 1 }), ("cloud break", Fx::Cloud { left: 0 }), ("frost crack", Fx::Frost { left: 1 }), ("frost break", Fx::Frost { left: 0 }),
-        ("star seed", Fx::Seed { to: hud }), ("ribbon", Fx::Ribbon), ("jar glug", Fx::Glug { ci: 3 }), ("jar burst", Fx::Jar { ci: 3 }),
+        ("star seed", Fx::Seed { to: hud }), ("hex chain", Fx::Ribbon), ("jar glug", Fx::Glug { ci: 3 }), ("jar burst", Fx::Jar { ci: 3 }),
         ("hex stone", Fx::Stone), ("bramble snip", Fx::Bramble), ("bramble grows", Fx::Grow { to: Vec2::ZERO }), ("tower", Fx::Tower { dir: 1.0 }),
         ("comet charm", Fx::Charm { k: 0, from: hud }), ("bomb charm", Fx::Charm { k: 1, from: hud }), ("star charm", Fx::Charm { k: 2, from: hud }), ("moon pin", Fx::Pin),
     ];
@@ -4129,6 +4129,15 @@ fn next_slots(mode: Screen, hard: bool, home_turn: usize, board_turn: usize) -> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fall_runs_0_at_the_top_row_to_1_at_the_bottom() {
+        use super::{fall, Board};
+        use macroquad::prelude::vec2;
+        let b = Board { o: vec2(10.0, 100.0), cs: 40.0, w: 4 };
+        assert_eq!(fall(&b, vec2(0.0, 120.0), 16), 0.0);
+        assert_eq!(fall(&b, vec2(0.0, 240.0), 16), 1.0);
+        assert_eq!(fall(&b, vec2(0.0, 60.0), 16), 0.0);
+    }
     #[test]
     fn main_road_taps_cover_every_isle_and_miss_the_mirror() {
         use super::{ROAD_TAP_AT, ROAD_TAP_R};

@@ -324,11 +324,15 @@ impl Jewels {
                     let s = k as f32 / 12.0 * f;
                     c.lerp(to, s) + side * (s * PI * 2.0).sin()
                 }).collect();
-                polyline(&pts, h * 0.14, rgba(ART_OUTLINE, a));
-                polyline(&pts, h * 0.09, rgba(Color::new(0.5, 0.25, 0.6, 1.0), a));
+                // like Jewels::bramble: a plum vine lit along its back, thorns tipped with a star
+                polyline(&pts, h * 0.15, rgba(PLUM, a));
+                light_path(&pts, h * 0.04, rgba(HEX, 0.9 * a), rgba(HEX_CORE, a));
                 for k in (2..pts.len()).step_by(3) {
                     let q = pts[k];
-                    draw_triangle(q, q + side * 0.9 + (to - c).normalize_or_zero() * 0.08 * h, q + side * 0.3, rgba(HEX, a));
+                    let d = (to - c).normalize_or_zero();
+                    let tip = q + side.normalize_or_zero() * 0.17 * h;
+                    draw_triangle(q - d * 0.07 * h, q + d * 0.07 * h, tip, rgba(PLUM, a));
+                    sparkle(tip, h * 0.12, 45.0, rgba(HEX_CORE, 0.9 * a));
                 }
                 if p > 0.55 {
                     self.sparks(to, h * 0.9, 5, (p - 0.55) / 0.45, al[1], seed, HEX);
