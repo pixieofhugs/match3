@@ -364,13 +364,14 @@ pub fn warm() {
     let chars: Vec<char> = (' '..='~').chain(['·', '×']).collect();
     FONTS.with(|f| {
         let f = f.borrow();
-        for s in Style::ALL {
-            let sp = s.spec();
-            let font = &f[sp.face as usize].0;
+        // pop-ups also draw at sizes no style has: Win's road count, Lose's gem run, a 6-goal LevelStart's ×n
+        let extra = [(Face::Body, 10.0), (Face::Display, 15.0), (Face::Display, 17.0)];
+        for (face, size) in Style::ALL.iter().map(|s| (s.spec().face, s.spec().size)).chain(extra) {
+            let font = &f[face as usize].0;
             // the pixel size draw_text_ex rasterizes at: `as u16`, then macroquad's dpi ceil
-            font.populate_font_cache(&chars, (((sp.size * m) as u16) as f32 * dpi).ceil() as u16);
+            font.populate_font_cache(&chars, (((size * m) as u16) as f32 * dpi).ceil() as u16);
             // an unseen glyph uploads the atlas now, not on the first frame that draws this face
-            draw_text_ex(".", 0.0, 0.0, TextParams { font: Some(font), font_size: (sp.size * m) as u16, color: BLANK, ..Default::default() });
+            draw_text_ex(".", 0.0, 0.0, TextParams { font: Some(font), font_size: (size * m) as u16, color: BLANK, ..Default::default() });
         }
     });
 }
