@@ -18,6 +18,8 @@
 
 Every food plant gives the same energy when harvested; rarity is for the collection, not the meter.
 
+A seed grows into one thing and is used up: harvesting empties the pot (#532). Fruit trees that keep producing, Stardew-style, are a possible later mechanic; nothing is built for them.
+
 Only the veggie tiers were picked by Molly. The tiers in the other rows are Claude's draft and can be swapped freely.
 
 ## Art (v1, 2026-12-09)

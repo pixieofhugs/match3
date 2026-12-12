@@ -28,7 +28,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
         let open = coven_meta::xp::category_open(cat, level, g);
         let gem = GEMS[[3, 0, 5, 1][i]];
         // the picked ribbon hangs longer and is lit; the rest sit shorter; a locked one is short and violet
-        let top = if !open { 90.0 } else if on { 78.0 } else { 94.0 };
+        let top = if !open { 84.0 } else if on { 78.0 } else { 94.0 };
         let r = k.r(28.0 + i as f32 * 86.0, top, 72.0, 160.0 - top);
         let (hi, lo) = if !open { (DIM_VIOLET, mix(DIM_VIOLET, UNFOUND_SHADE, 0.5)) } else if on { (mix(gem, WHITE, 0.12), mix(gem, PILL_DARK, 0.1)) } else { (mix(gem, PILL_DARK, 0.2), mix(gem, PILL_DARK, 0.45)) };
         if on {
@@ -41,14 +41,17 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
         draw_mesh(&Mesh { vertices, indices: vec![0, 1, 4, 1, 3, 4, 1, 2, 3], texture: None });
         let edge = [vec2(r.center().x, r.y + n), vec2(r.x, r.y), vec2(r.x, r.bottom()), vec2(r.right(), r.bottom()), vec2(r.right(), r.y), vec2(r.center().x, r.y + n)];
         outline(&edge, 1.2 * m, fade(SILVER, if on { 1.0 } else { 0.5 }));
-        let ty = r.y + n + 22.0 * m;
+        let ty = (r.y + n + page.y) / 2.0; // the middle of the part of the ribbon you can see
         if open {
-            text(Style::Body.px(12.0 * m).tint(if on { WHITE } else { fade(WHITE, 0.85) }), &label.to_lowercase(), vec2(r.center().x, ty), 0.5);
+            text_mid(Style::Body.px(12.0 * m).tint(if on { WHITE } else { fade(WHITE, 0.85) }), &label.to_lowercase(), vec2(r.center().x, ty), 0.5);
             if tapped(Rect::new(r.x, r.y, r.w, page.y - r.y)) {
                 *sel = [i, 0];
             }
         } else {
-            icons::sigil_icon(jw, Icon::Locked, vec2(r.center().x, r.y + n + 18.0 * m), 22.0 * m); // the name waits in the tap hint
+            icons::sigil_icon(jw, Icon::Locked, vec2(r.center().x, r.y + n + 11.0 * m), 20.0 * m); // the name waits in the tap hint
+            if let Some(lv) = opens_at(cat) {
+                text_mid(Style::Body.px(12.0 * m).tint(fade(WHITE, 0.85)), &format!("lv {lv}"), vec2(r.center().x, ty + 8.0 * m), 0.5);
+            }
             let name = label.to_lowercase();
             blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{name} are still growing ✨"), |lv| format!("{name} are napping till lv {lv} ✨")));
         }

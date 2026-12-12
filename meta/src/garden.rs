@@ -14,7 +14,7 @@ pub fn name(colour: u8) -> &'static str {
 }
 /// Mana one pour costs.
 pub const POUR: u32 = 3;
-/// Focused minutes a bud needs to bloom, and again after each harvest (the default session is this long).
+/// Focused minutes a bud needs to bloom (the default session is this long).
 pub const BLOOM_MIN: u32 = 25;
 /// Green mana a watering costs, and the focused minutes it counts for (once per growth).
 pub const WATER_COST: u32 = 1;
@@ -178,13 +178,11 @@ pub struct Garden {
     pub grown: Vec<u32>,
     /// Pots watered since they last bloomed or emptied: one watering a growth.
     pub watered: Vec<bool>,
-    /// Pots regrowing after a harvest, until they are emptied or planted again.
-    pub harvested: Vec<bool>,
 }
 
 impl Default for Garden {
     fn default() -> Garden {
-        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0, grown: vec![], watered: vec![], harvested: vec![] }
+        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0, grown: vec![], watered: vec![] }
     }
 }
 
@@ -269,7 +267,6 @@ impl Garden {
         self.pots[pot] = Some(bud);
         self.grown.get_mut(pot).into_iter().for_each(|g| *g = 0);
         self.watered.get_mut(pot).into_iter().for_each(|w| *w = false);
-        self.harvested.get_mut(pot).into_iter().for_each(|h| *h = false);
         Some(bud)
     }
 }
