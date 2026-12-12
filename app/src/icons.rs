@@ -203,11 +203,11 @@ pub fn sigil_icon(jw: &Jewels, icon: Icon, c: Vec2, size: f32) {
     if sides == 0 {
         for a in 0..4 {
             let a = a as f32 * TAU / 4.0;
-            sparkle(at((r * a.cos(), r * a.sin())), 4.0 * k, 0.0, WHITE);
+            crate::jewel::sparkle_keep(at((r * a.cos(), r * a.sin())), 4.0 * k, 0.0, WHITE);
         }
     } else {
         for (i, &p) in pts.iter().enumerate() {
-            sparkle(at(p), 4.2 * k, 0.0, WHITE);
+            crate::jewel::sparkle_keep(at(p), 4.2 * k, 0.0, WHITE);
             if n <= 4 {
                 let q = pts[(i + 1) % n];
                 let m = at(((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0));

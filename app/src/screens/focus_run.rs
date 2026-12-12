@@ -202,7 +202,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
         let (s, env) = comet(t, comet_lit(t, lit));
         let p = star(s as usize).lerp(star(s as usize + 1), s.fract());
         jw.glow(p, 14.0 * m, SPARK_BLUE.with_alpha(0.8 * env));
-        jewel::sparkle(p, 5.0 * m, 45.0, fade(WHITE, env));
+        jewel::sparkle_keep(p, 5.0 * m, 45.0, fade(WHITE, env));
     }
     for i in 0..n {
         let p = star(i);
@@ -210,7 +210,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
             let newest = i + 1 == lit;
             let r = if newest { 13.0 * back_out(pop) * (1.0 + 0.06 * (t * 2.4).sin()) } else { 8.0 } * m;
             jw.glow(p, r * 2.2, STAR_BLUE.with_alpha(0.7));
-            jewel::sparkle(p, r, 0.0, WHITE);
+            jewel::sparkle_keep(p, r, 0.0, WHITE);
             if newest && age < 0.9 {
                 draw_circle_lines(p.x, p.y, (6.0 + 44.0 * age) * m, 2.0 * m, fade(LIGHT_OF[4], 1.0 - age / 0.9));
             }

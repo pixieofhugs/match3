@@ -136,7 +136,7 @@ pub fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, 
         }
         Charm::Pause(true) => draw_triangle(c + vec2(-6.0, -10.0) * m, c + vec2(-6.0, 10.0) * m, c + vec2(11.0, 0.0) * m, WHITE),
         Charm::End => {
-            jewel::sparkle(c, 13.0 * m, 0.0, WHITE);
+            jewel::sparkle_keep(c, 13.0 * m, 0.0, WHITE);
             draw_circle(c.x, c.y, 2.5 * m, face);
         }
         Charm::Leaf => {
@@ -155,7 +155,7 @@ pub fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, 
         Charm::Wand => {
             let (a, b) = (c + vec2(-9.0, 10.0) * m, c + vec2(4.0, -3.0) * m);
             draw_line(a.x, a.y, b.x, b.y, 3.0 * m, WHITE);
-            jewel::sparkle(c + vec2(6.0, -6.0) * m, 13.0 * m, 0.0, WHITE);
+            jewel::sparkle_keep(c + vec2(6.0, -6.0) * m, 13.0 * m, 0.0, WHITE);
         }
         Charm::Back => glyph(Glyph::Back, c, r * 0.9, WHITE),
     }
@@ -354,13 +354,13 @@ pub fn notify_dot(jw: &Jewels, c: Vec2, r: f32, mark: &str, now: f32) {
     draw_poly_lines(bob.x, bob.y, 8, r * 0.56, rot, r * 0.06, fade(BLUSH, 0.7));
     draw_poly_lines(bob.x, bob.y, 8, r, rot, r * 0.07, fade(BLUSH, 0.55));
     draw_circle(bob.x - r * 0.42, bob.y - r * 0.46, r * 0.13, fade(WHITE, 0.95)); // the glint
-    jewel::sparkle(bob + vec2(-r * 0.42, -r * 0.46), r * 0.7 * (0.6 + 0.4 * (now * 3.0).sin().max(0.0)), 0.0, fade(WHITE, 0.9));
+    jewel::sparkle_keep(bob + vec2(-r * 0.42, -r * 0.46), r * 0.7 * (0.6 + 0.4 * (now * 3.0).sin().max(0.0)), 0.0, fade(WHITE, 0.9));
     if !mark.is_empty() {
         text_in(BODY, mark, bob.x + r * 0.04, bob.y + r * 0.5, r * 1.35, PENDANT_MARK.with_alpha(0.6));
         text_in(BODY, mark, bob.x, bob.y + r * 0.45, r * 1.35, WHITE);
     }
     let orbit = bob + Vec2::from_angle(now * 2.0) * vec2(r * 1.7, r * 1.15);
-    jewel::sparkle(orbit, r * 0.55 * (0.7 + 0.3 * (now * 5.0).sin()), now * 90.0, WHITE);
+    jewel::sparkle_keep(orbit, r * 0.55 * (0.7 + 0.3 * (now * 5.0).sin()), now * 90.0, WHITE);
 }
 
 /// A round action locket of radius `r` at `c`, lit in `GEMS[gem]`: a breathing glow, a ring of tiny stars turning
@@ -469,7 +469,7 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, t: f32, m: f3
         let p = star(i);
         if i < lit {
             jw.glow(p, 12.0 * m, STAR_BLUE.with_alpha(0.6));
-            jewel::sparkle(p, 6.0 * m, 0.0, WHITE);
+            jewel::sparkle_keep(p, 6.0 * m, 0.0, WHITE);
         } else {
             draw_circle(p.x, p.y, 2.0 * m, DIM_VIOLET);
         }
