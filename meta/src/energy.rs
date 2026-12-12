@@ -21,13 +21,16 @@ pub enum Fed {
 }
 
 impl Garden {
-    /// Harvests the bloom in `pot`: the pot empties, a plant becomes food and a crystal joins the crystals.
-    /// None (nothing changes) if that pot hasn't bloomed.
+    /// Harvests the bloom in `pot`: a plant becomes food and drops back to a bud that grows again (#408), a crystal
+    /// joins the crystals and its pot empties. None (nothing changes) if that pot hasn't bloomed.
     pub fn harvest(&mut self, pot: usize) -> Option<Bud> {
         let bud = self.take(pot, |_, _| true)?;
         match bud {
             // shortcut: flowers and carnivorous plants also become food; they can't be grown yet, so revisit when they can
-            Bud::Plant(s) => self.food.push(s),
+            Bud::Plant(s) => {
+                self.food.push(s);
+                self.pots[pot] = Some(bud);
+            }
             Bud::Crystal(c) => self.crystals.push(c),
         }
         Some(bud)
@@ -48,6 +51,8 @@ impl Garden {
         }
         self.blooms.remove(at);
         self.pots[pot] = None;
+        self.grown.get_mut(pot).into_iter().for_each(|g| *g = 0);
+        self.watered.get_mut(pot).into_iter().for_each(|w| *w = false);
         Some(bud)
     }
 
@@ -104,7 +109,7 @@ mod tests {
 
     fn bloomed(pots: Vec<Option<Bud>>, shimmer: bool) -> Garden {
         let mut g = Garden { pots, ..Default::default() };
-        g.bloom(false, || if shimmer { 0 } else { 1 });
+        g.bloom(crate::garden::BLOOM_MIN, || if shimmer { 0 } else { 1 });
         g
     }
 
@@ -113,12 +118,13 @@ mod tests {
     }
 
     #[test]
-    fn harvest_frees_the_pot_and_adds_food() {
+    fn harvest_regrows_a_plant_and_frees_a_crystals_pot() {
         let mut g = bloomed(vec![Some(Bud::Plant(Species::Peach)), Some(Bud::Crystal(Crystal::Opal)), None], false);
         g.pots[2] = Some(Bud::Plant(Species::Kale)); // a bud, not bloomed
         assert_eq!(g.harvest(2), None);
         assert_eq!(g.harvest(0), Some(Bud::Plant(Species::Peach)));
-        assert_eq!((g.pots[0], g.food.clone(), g.free_pot()), (None, vec![Species::Peach], Some(0)));
+        // a plant drops back to a bud that grows again; the pot stays full
+        assert_eq!((g.pots[0], g.food.clone(), g.free_pot(), g.minutes_left(0)), (Some(Bud::Plant(Species::Peach)), vec![Species::Peach], None, Some(crate::garden::BLOOM_MIN)));
         assert_eq!(g.bloom_in(0), None);
         // twice does nothing; a crystal frees its pot into the crystals
         assert_eq!(g.harvest(0), None);

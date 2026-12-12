@@ -14,6 +14,11 @@ pub fn name(colour: u8) -> &'static str {
 }
 /// Mana one pour costs.
 pub const POUR: u32 = 3;
+/// Focused minutes a bud needs to bloom, and again after each harvest (the default session is this long).
+pub const BLOOM_MIN: u32 = 25;
+/// Green mana a watering costs, and the focused minutes it counts for (once per growth).
+pub const WATER_COST: u32 = 1;
+pub const WATER_MIN: u32 = 5;
 /// Mana a win pays, split across the colours by how many of each the level cleared.
 pub const WIN_MANA: u32 = 12;
 /// Mana a loss pays, all in its most-cleared colour.
@@ -164,11 +169,15 @@ pub struct Garden {
     pub crystals: Vec<Crystal>,
     /// Bumbleina's energy, 0 to `energy::FULL - 1`. Never drains (#11).
     pub energy: u32,
+    /// Focused minutes each pot has grown toward its bloom (`bloom`); a missing entry is 0.
+    pub grown: Vec<u32>,
+    /// Pots watered since they last bloomed or emptied: one watering a growth.
+    pub watered: Vec<bool>,
 }
 
 impl Default for Garden {
     fn default() -> Garden {
-        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0 }
+        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0, grown: vec![], watered: vec![] }
     }
 }
 
@@ -251,6 +260,8 @@ impl Garden {
         };
         self.mana[colour as usize] -= POUR;
         self.pots[pot] = Some(bud);
+        self.grown.get_mut(pot).into_iter().for_each(|g| *g = 0);
+        self.watered.get_mut(pot).into_iter().for_each(|w| *w = false);
         Some(bud)
     }
 }

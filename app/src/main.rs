@@ -1749,7 +1749,7 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
             if i == 0 {
                 jewel::sparkle(vec2(base.x - text_w(DECO, name, 13.0 * m) / 2.0 - 9.0 * m, ly - 5.0 * m), 6.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, LAMP);
                 if tapped(hit) {
-                    ev = Some(Event::Garden);
+                    ev = Some(Event::OpenGarden);
                 }
             } else if let (Some(lv), false) = (wakes, open) {
                 text_in(BODY, &format!("wakes at lv {lv}"), base.x, ly + 15.0 * m, 10.0 * m, fade(LBL, 0.5));
@@ -2757,6 +2757,7 @@ async fn main() {
     if let Some(m) = std::env::var("SIGILS_PLAYED").ok().and_then(|s| s.parse::<u64>().ok()).filter(|_| test_run) {
         (0..=m * 12).for_each(|i| _ = save.today.tick(clock.now + i * 5, screens::focus_done::local_offset(clock.now), true));
     }
+    let mut from_garden = false; // PotSheet or the Herbarium was opened from the Garden, so closing returns there
     let mut nudge = false; // the stop nudge (#107) is up over Win or OutOfMoves
     let mut access = screens::focus_setup::Access::new();
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
@@ -2777,6 +2778,7 @@ async fn main() {
         Ok("bloom") => Screen::Bloom,
         Ok("feed") => Screen::Feed,
         Ok("herbarium") => Screen::Herbarium,
+        Ok("garden") => Screen::GardenPlace,
         Ok("journal") => Screen::Journal,
         // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
         Ok("reunion") => Screen::Reunion,
@@ -2855,10 +2857,14 @@ async fn main() {
         let kinds = &coven_meta::garden::Species::ALL[..(n as usize).min(coven_meta::garden::Species::ALL.len())];
         (save.garden.seeds, save.garden.food) = (kinds.to_vec(), kinds.to_vec());
     }
+    // desktop testing (with SIGILS_BLOOM): SIGILS_HARVEST=ms holds the Garden's harvest moment that many ms in
+    if let Some(ms) = env("SIGILS_HARVEST") {
+        screens::garden::pin_moment(ms as f32 / 1000.0);
+    }
     // desktop testing (with SIGILS_GARDEN): SIGILS_BLOOM=r fills the free pots and blooms them all with roll r (0 shimmers)
     if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
         while save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level()).is_some() {}
-        save.garden.bloom(false, || r);
+        save.garden.bloom(coven_meta::garden::BLOOM_MIN, || r);
         if std::env::var("SIGILS_SEEN").is_ok() {
             save.garden.blooms.iter_mut().for_each(|b| b.seen = true); // skips the rare packet, to shoot the bloom
         }
@@ -3189,6 +3195,7 @@ async fn main() {
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
+            Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
                 let today = today(clock.now);
@@ -3340,6 +3347,7 @@ async fn main() {
         let route = |ev| {
             let sound = event_sound(&ev);
             let (to, effects) = screen::route(mode, ev, desktop, locked);
+            let to = screens::garden::back_to(from_garden, mode, to);
             if screen::moves(mode, to, card, &effects) {
                 if !press_sounds(true, sound).contains(&"ui-tap") {
                     TICK.set(false); // one click, never a double
@@ -3390,6 +3398,10 @@ async fn main() {
             }
             if mode == Screen::Journal && to != mode {
                 screens::journal::stop_typing(); // however it's left, the keyboard goes
+            }
+            from_garden = screens::garden::opened_from(from_garden, mode, to);
+            if to == Screen::GardenPlace && mode != to {
+                screens::garden::open();
             }
             if to != mode {
                 screens::hush();
@@ -3512,7 +3524,7 @@ fn event_sound(ev: &Event) -> Option<&'static str> {
         OpenLevel | StartLevel => "level-start",
         NextLevel | TryAgain => "popup-open", // its own clip, so Play keeps level-start to itself (#91)
         Back | Garden => "ui-back",
-        OpenPause | OpenSettings | OpenPot | OpenFeed | OpenHerbarium | OpenJournal => "popup-open",
+        OpenPause | OpenSettings | OpenPot | OpenFeed | OpenHerbarium | OpenJournal | OpenGarden => "popup-open",
         Resume => "popup-close",
         Begin => "focus-start",
         Meet { .. } => "create-confirm",

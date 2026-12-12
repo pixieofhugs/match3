@@ -370,9 +370,15 @@ pub fn notify_dot(jw: &Jewels, c: Vec2, r: f32, mark: &str, now: f32) {
 /// round it, a silver rim, the gem-tinted face with `inside` drawn on it, a shine, and `label` under. True when tapped.
 #[allow(clippy::too_many_arguments)]
 pub fn locket_btn(jw: &Jewels, c: Vec2, r: f32, gem: usize, label: &str, m: f32, now: f32, inside: &dyn Fn(Vec2)) -> bool {
+    gem_locket(jw, c, r, gem, true, label, m, now, inside)
+}
+
+/// `locket_btn` that wears its turning star ring only while `ring` (the picked one in a picker row).
+#[allow(clippy::too_many_arguments)]
+pub fn gem_locket(jw: &Jewels, c: Vec2, r: f32, gem: usize, ring: bool, label: &str, m: f32, now: f32, inside: &dyn Fn(Vec2)) -> bool {
     let breathe = 0.9 + 0.1 * (now * 1.8 + c.x * 0.01).sin();
-    jw.glow(c, r * 2.2 * breathe, fade(LIGHT_OF[gem], 0.5));
-    for i in 0..8 {
+    jw.glow(c, r * if ring { 2.2 } else { 1.8 } * breathe, fade(LIGHT_OF[gem], if ring { 0.5 } else { 0.3 }));
+    for i in 0..if ring { 8 } else { 0 } {
         let q = c + Vec2::from_angle(i as f32 * TAU / 8.0 + now * 0.35) * (r + if r < 30.0 * m { 6.0 } else { 9.0 } * m);
         draw_circle(q.x, q.y, if i % 2 == 0 { 1.6 } else { 1.0 } * m, fade(WHITE, 0.55 + 0.35 * (now * 2.0 + i as f32).sin()));
     }
