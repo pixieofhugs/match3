@@ -33,8 +33,34 @@ mod circle_tests {
 const fn hex(h: u32) -> Color {
     Color::new(((h >> 16) & 255) as f32 / 255.0, ((h >> 8) & 255) as f32 / 255.0, (h & 255) as f32 / 255.0, 1.0)
 }
-pub const GEMS: [Color; 6] = [hex(0xff6f91), hex(0xffa45c), hex(0xffd85c), hex(0x6fdc8c), hex(0x6cb8ff), hex(0xb98cff)];
-pub const LIGHT: [Color; 6] = [hex(0xffe1ea), hex(0xffe9d4), hex(0xfff6cf), hex(0xdcf8e4), hex(0xdcefff), hex(0xefe4ff)];
+pub const GEMS: [Color; 6] = [hex(0xff6f91), hex(0xff8a3d), hex(0xffe85c), hex(0x6fdc8c), hex(0x6cb8ff), hex(0xb98cff)];
+pub const LIGHT: [Color; 6] = [hex(0xffe1ea), hex(0xffe3d4), hex(0xfff8cf), hex(0xdcf8e4), hex(0xdcefff), hex(0xefe4ff)];
+#[cfg(test)]
+mod gem_colour_tests {
+    use super::{Color, GEMS};
+    fn lab(c: Color) -> [f32; 3] {
+        let lin = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        let (r, g, b) = (lin(c.r), lin(c.g), lin(c.b));
+        let xyz = [
+            (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047,
+            0.2126 * r + 0.7152 * g + 0.0722 * b,
+            (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883,
+        ];
+        let f = |t: f32| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
+        let [x, y, z] = xyz.map(f);
+        [116.0 * y - 16.0, 500.0 * (x - y), 200.0 * (y - z)]
+    }
+    #[test]
+    fn every_pair_of_gems_is_far_apart_in_colour() {
+        for i in 0..6 {
+            for j in i + 1..6 {
+                let (a, b) = (lab(GEMS[i]), lab(GEMS[j]));
+                let de = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+                assert!(de >= 44.0, "gems {i} and {j} are only dE76 {de:.1} apart");
+            }
+        }
+    }
+}
 /// The piece's body: (sides, rotation°, size). 0 sides = circle. Shape is the first cue.
 pub const SHAPES: [(u8, f32, f32); 6] = [(0, 0.0, 1.0), (4, 45.0, 1.22), (3, -90.0, 1.3), (6, 0.0, 1.1), (4, 0.0, 1.25), (5, -90.0, 1.15)];
 
