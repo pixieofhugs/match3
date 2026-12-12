@@ -3101,13 +3101,13 @@ async fn main() {
     if let Some(n) = env("SIGILS_CAVES") {
         use coven_meta::garden::{Species, POUR, PURPLE};
         let level = save.progress.level();
+        save.satchel.unlock(u32::MAX);
         for i in 0..coven_meta::caves::NOOKS {
             save.garden.mana[PURPLE as usize] += POUR;
             save.garden.seeds.push([Species::Glowcap, Species::Button, Species::Chanterelle][i % 3]);
-            save.caves.plant(i, &mut save.garden, i as u64, level);
+            save.caves.plant(i, &mut save.garden, i as u64, level, &save.satchel.unlocked);
         }
         save.caves.credit(n);
-        save.satchel.unlock(u32::MAX);
     }
     if let Some(ms) = env("SIGILS_MAGIC") {
         screens::caves::pin_moment(ms as f32 / 1000.0);
