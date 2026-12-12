@@ -17,8 +17,8 @@ const TINT: [Color; 4] = [COAT_CREAM, MILK, HONEY, MOONLIT];
 const NAMES: [&str; 4] = ["Pip", "Clover", "the Hums", "Nimbus"];
 /// Where each picture's own painted ground begins, as a fraction of its height (measured from the PNGs; measure again
 /// if the art changes), so it is trimmed off and only the animal moves while the coded straw stays put. The egg sits
-/// on a painted nest. Cow, hive and sheep have the mound cut out of the PNG (tools/art/trim_mound.py); the hen keeps a crop because her legs are as dark as the mound outline.
-const ANIMAL_GROUND: [f32; 4] = [0.878, 1.0, 1.0, 1.0];
+/// on a painted nest. Cow, hive and sheep have the mound cut out of the PNG (tools/art/trim_mound.py) and crop at their lowest opaque row; the hen keeps a crop because her legs are as dark as the mound outline.
+const ANIMAL_GROUND: [f32; 4] = [0.878, 0.931, 0.871, 0.886];
 const GOOD_GROUND: [f32; 4] = [0.84, 1.0, 1.0, 1.0];
 
 thread_local! {
