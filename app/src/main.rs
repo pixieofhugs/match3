@@ -2784,7 +2784,8 @@ fn gallery_fx(jw: &Jewels, u: f32) {
             f => f,
         };
         let period = fx.secs() + 0.6;
-        let p = ((t + k as f32 * 0.37) % period) / fx.secs();
+        // prototype: SIGILS_FX_P pins every effect at one progress, for frame strips
+        let p = std::env::var("SIGILS_FX_P").ok().and_then(|v| v.parse().ok()).unwrap_or(((t + k as f32 * 0.37) % period) / fx.secs());
         draw_rectangle(c.x - h * 0.96, c.y - h * 0.96, cs * 0.96, cs * 0.96, TILE);
         let before = p >= 1.0;
         let seed = k as u32;
@@ -2813,12 +2814,13 @@ fn gallery_fx(jw: &Jewels, u: f32) {
     let (x0, x1) = (w / 2.0 - 2.0 * gap, w / 2.0 + 2.0 * gap);
     draw_rectangle(x0, y - h, x1 - x0, cs, TILE);
     let shoot = Fx::Shoot { x0, x1 };
-    jw.effect(shoot, vec2(x0, y), h, (t % (shoot.secs() + 0.6)) / shoot.secs(), 1);
+    let fp: Option<f32> = std::env::var("SIGILS_FX_P").ok().and_then(|v| v.parse().ok());
+    jw.effect(shoot, vec2(x0, y), h, fp.unwrap_or((t % (shoot.secs() + 0.6)) / shoot.secs()), 1);
     text(Style::Gallery.px(14.0 * u).tint(LABEL), "shooting star", vec2(w / 2.0, y + h + 20.0 * u), 0.5);
     let board = Rect::new(x0 + 0.5 * cs, y + h + 36.0 * u, x1 - x0 - cs, 3.2 * cs);
     draw_rectangle(board.x, board.y, board.w, board.h, TILE);
     let tw = Fx::Twirl { board };
-    jw.effect(tw, board.center(), h, (t % (tw.secs() + 0.6)) / tw.secs(), 2);
+    jw.effect(tw, board.center(), h, fp.unwrap_or((t % (tw.secs() + 0.6)) / tw.secs()), 2);
     text(Style::Gallery.px(14.0 * u).tint(LABEL), "teacup twirl", vec2(w / 2.0, board.bottom() + 20.0 * u), 0.5);
 }
 
