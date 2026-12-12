@@ -9,8 +9,8 @@ cargo build -q --release --manifest-path "$root/Cargo.toml" -p starshinesigils
 bin=$root/target/release/starshinesigils
 # SIGILS_BANK must be a number (a path falls back to the real save); bank runs make no sound. XP 30450 is level 29.
 base="SIGILS_BANK=50"
-# SIGILS_DAY moves today onto an ask (asks cycle in file order: the ask's row mod the count); local day = date at UTC midnight / 86400.
-asks=$(grep -c '^ask:' "$root/assets/bumbleina.txt"); day=$(( $(date -u -d "$(date +%F)" +%s) / 86400 ))
+# SIGILS_DAY moves today onto an ask (asks cycle in file order: the ask's row mod the count); the game's day rolls at 6am.
+asks=$(grep -c '^ask:' "$root/assets/bumbleina.txt"); day=$(( $(date -u -d "$(date -d '6 hours ago' +%F)" +%s) / 86400 ))
 ask_on() { row=$(grep '^ask:' "$root/assets/bumbleina.txt" | grep -n -F "$1" | cut -d: -f1); echo $(( ((row - 1 - day) % asks + asks) % asks )); }
 for s in "main-want-flytrap:SIGILS_SCREEN=main SIGILS_WANT=venus_flytrap" "main-want-pitcher:SIGILS_SCREEN=main SIGILS_WANT=pitcher_plant" \
          "main-want-dragonfruit:SIGILS_SCREEN=main SIGILS_WANT=dragonfruit" "main-hint:SIGILS_SCREEN=main SIGILS_WANT=kale SIGILS_TAPS=149,520@8" \
