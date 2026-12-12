@@ -25,6 +25,8 @@ thread_local! {
     pub(super) static GATHER: RefCell<Vec<Bud>> = const { RefCell::new(Vec::new()) };
     /// The finger's sweep along the picker row, from its press to its release.
     static SWEEP: RefCell<Option<Sweep>> = const { RefCell::new(None) };
+    /// Whether the sweep running started on the seed tin (it plants) rather than on a bloomed locket (it harvests).
+    static SOWING: Cell<bool> = const { Cell::new(false) };
     /// Plots just picked by a sweep, for their little pop: (when, plot).
     static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
     /// Desktop testing: the moment held at this many seconds in, on the first plot, whatever its state.
@@ -207,20 +209,40 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     let sleeping = coven_meta::xp::next_pot_level(level);
     let ready: Vec<bool> = (0..n).map(|i| plot(&save.garden, i).bloomed).collect();
     let (row, cell) = (k.r(8.0, 606.0, 374.0, 96.0), 74.0 * m);
-    let over = |p: Vec2| {
+    let at = |p: Vec2| {
         let i = ((p.x - k.p(9.0, 0.0).x) / cell).floor();
-        (row.contains(p) && i >= 0.0).then_some(i as usize).filter(|&i| ready.get(i) == Some(&true))
+        (row.contains(p) && i >= 0.0).then_some(i as usize)
     };
+    let tin = n + sleeping.is_some() as usize;
+    let over = |p: Vec2| at(p).filter(|&i| ready.get(i) == Some(&true));
     let mut sweep = SWEEP.take();
-    if sweep.is_none() && moving.is_none() && crate::pressed() {
-        sweep = Sweep::start(pointer(), cell, over);
-        if sweep.is_some() {
-            GATHER.with_borrow_mut(Vec::clear);
-            POPS.with_borrow_mut(Vec::clear);
-        }
-    } else if let Some(sw) = sweep.as_mut() {
-        let fresh = if sweep::finger_down() { sw.feed(pointer(), over) } else { vec![] };
-        for i in fresh {
+    let press = moving.is_none() && crate::pressed();
+    if sweep.is_none() && press {
+        SOWING.set(over(pointer()).is_none() && at(pointer()) == Some(tin));
+    }
+    let sow = SOWING.get();
+    let f = if sow {
+        let empty: Vec<bool> = (0..n).map(|i| plot(&save.garden, i).bud.is_none()).collect();
+        // a sweep that starts on the seed tin plants: the empty plots it crosses count
+        let sow_over = |p: Vec2| at(p).filter(|&i| i == tin || empty.get(i) == Some(&true));
+        sweep::drive(&mut sweep, press, cell, sow_over, |i| {
+            if i >= n {
+                return true; // the tin itself, where the press began
+            }
+            let level = save.progress.level();
+            let seed = save.garden.seeds.iter().copied().find(|s| !s.grows_in_caves());
+            if seed.and_then(|s| save.garden.pour_at(i, Some(s), GREEN, 0, level)).is_none() {
+                why_not(&if seed.is_none() { "no seeds yet! win a level to find one \u{2728}".to_string() } else { format!("we need more {0} {MANA}! matching {0} gems in a level makes it \u{2728}", colour_name(GREEN)) });
+                return false;
+            }
+            crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
+            sfx::play(["pop-1", "pop-2"][POPS.with_borrow(Vec::len).min(1)]);
+            POPS.with_borrow_mut(|p| p.push((get_time(), i)));
+            store.write(save);
+            true
+        })
+    } else {
+        sweep::drive(&mut sweep, press, cell, over, |i| {
             if let Some(bud) = save.garden.harvest(i) {
                 crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
                 // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
@@ -229,16 +251,22 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
                 GATHER.with_borrow_mut(|g| g.push(bud));
                 store.write(save);
             }
-        }
-        if !sweep::finger_down() {
-            let first = GATHER.with_borrow(|g| g.first().copied());
-            if let (true, Some(bud)) = (sw.sweeping(), first) {
-                MOMENT.set(Some((get_time(), POPS.with_borrow(|p| p.first().map_or(0, |q| q.1)), bud)));
-            }
-            sweep = None;
-        }
+            true
+        })
+    };
+    if f.began {
+        GATHER.with_borrow_mut(Vec::clear);
+        POPS.with_borrow_mut(Vec::clear);
     }
-    let sweeping = sweep.is_some();
+    match (f.lifted, sow, GATHER.with_borrow(|g| g.first().copied())) {
+        (Some(false), true, _) => {
+            crate::TICK.set(true);
+            ev = Some(Event::OpenPot); // a plain tap on the tin
+        }
+        (Some(true), false, Some(bud)) => MOMENT.set(Some((get_time(), POPS.with_borrow(|p| p.first().map_or(0, |q| q.1)), bud))),
+        _ => {}
+    }
+    let sweeping = f.active && !sow;
     SWEEP.set(sweep);
     for i in 0..n + sleeping.is_some() as usize + 1 {
         let grow = pop(e, 0.55 + 0.08 * i as f32, 0.35);
@@ -251,7 +279,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         if i < n {
             let mut p = plot(&save.garden, i);
             if moving.is_some_and(|(t, pot, _)| pot == i && t < 2.9) {
-                p = Plot { bloomed: true, frac: 1.0, ..p }; // the harvest is still in the plant
+                p = Plot { bud: p.bud.or(moving.map(|m| m.2)), bloomed: true, frac: 1.0 }; // the harvest is still in the plant
             }
             let tap = gem_locket(jw, c, r, GREEN as usize, chosen, "", m, now, &|c| match p.bud {
                 Some(b) => {
@@ -275,9 +303,6 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             let seeds = save.garden.seeds.iter().filter(|s| !s.grows_in_caves()).count();
             seed_tin(jw, c, r, m, now, 3);
             place::caption(c, r, &format!("seeds \u{b7} {seeds}"), true, 1.0, m);
-            if tapped(round_hit(c, r + 10.0 * m)) {
-                ev = Some(Event::OpenPot);
-            }
         }
     }
 

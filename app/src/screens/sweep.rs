@@ -52,6 +52,36 @@ pub fn finger_down() -> bool {
     crate::drag_held() || is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty())
 }
 
+/// What one frame of `drive` did.
+pub struct Frame {
+    /// A press just started a sweep.
+    pub began: bool,
+    /// The finger lifted this frame: Some(true) if the press had become a sweep, Some(false) if it was a tap.
+    pub lifted: Option<bool>,
+    /// A sweep is running, or ended this frame (so a count that waits on it doesn't flicker on the lift).
+    pub active: bool,
+}
+
+/// One frame of the start / feed / release routine for the sweep in `slot`. `press` says a new press may begin one;
+/// `pick(i)` acts on each locket the finger newly crosses and returns false to end the sweep there.
+pub fn drive(slot: &mut Option<Sweep>, press: bool, cell: f32, over: impl Fn(Vec2) -> Option<usize>, mut pick: impl FnMut(usize) -> bool) -> Frame {
+    let mut f = Frame { began: false, lifted: None, active: false };
+    if slot.is_none() && press {
+        *slot = Sweep::start(pointer(), cell, &over);
+        f.began = slot.is_some();
+    } else if let Some(sw) = slot.as_mut() {
+        let down = finger_down();
+        let fresh = if down { sw.feed(pointer(), &over) } else { vec![] };
+        let stop = fresh.into_iter().any(|i| !pick(i));
+        f.lifted = (!down).then(|| sw.sweeping());
+        if stop || !down {
+            *slot = None;
+        }
+    }
+    f.active = slot.is_some() || f.lifted.is_some();
+    f
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

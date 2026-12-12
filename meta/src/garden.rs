@@ -251,7 +251,14 @@ impl Garden {
     /// (spending it; a mushroom seed belongs in the Caves); purple grows a crystal picked by `roll` (plus the pots already filled, so two pours on one roll can differ) and needs no seed. Other colours have no job yet.
     /// Returns the bud, or None (nothing spent) without a free pot, enough mana, the seed, or the colour open at `level`.
     pub fn pour(&mut self, seed: Option<Species>, colour: u8, roll: u64, level: u32) -> Option<Bud> {
-        let pot = self.free_pot()?;
+        self.pour_at(self.free_pot()?, seed, colour, roll, level)
+    }
+
+    /// `pour` into pot `pot` (a sweep plants the plots the finger crosses), which must be empty.
+    pub fn pour_at(&mut self, pot: usize, seed: Option<Species>, colour: u8, roll: u64, level: u32) -> Option<Bud> {
+        if self.pots.get(pot)?.is_some() {
+            return None;
+        }
         if !crate::xp::colour_open(colour, level) || self.mana.get(colour as usize).is_none_or(|&m| m < POUR) {
             return None;
         }
@@ -274,6 +281,15 @@ impl Garden {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pour_at_fills_the_named_empty_pot_only() {
+        let mut g = Garden { mana: [POUR * 2; 6], seeds: vec![Species::Daisy, Species::Daisy], ..Garden::default() };
+        g.pots = vec![None, None, None];
+        assert!(g.pour_at(2, Some(Species::Daisy), GREEN, 0, 2).is_some());
+        assert!(g.pour_at(2, Some(Species::Daisy), GREEN, 0, 2).is_none(), "already growing");
+        assert_eq!((g.pots[0], g.pots[2].is_some()), (None, true));
+    }
 
     #[test]
     fn two_violet_pours_on_one_roll_can_differ() {

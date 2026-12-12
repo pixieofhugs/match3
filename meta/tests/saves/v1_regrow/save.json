@@ -19,7 +19,7 @@
     "energy": 2,
     "grown": [],
     "watered": [],
-    "harvested": []
+    "harvested": [false, false, true]
   },
   "sounds": [true, true, false],
   "apps": [{ "pkg": "com.example.timewaster", "on": false }],
