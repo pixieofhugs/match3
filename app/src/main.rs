@@ -3416,7 +3416,12 @@ async fn main() {
                 });
                 // ElementIntro, the first time this level starts while the tutorial has it due
                 pl.intro = tutorial::intro(idx as u32 + 1).filter(|it| tutorial::due(&save, it.id));
-                pl.guide = pl.intro.and_then(|_| pl.game.bot_move()).or(teach);
+                // the combo card's board shows a clearer beside a bomb, and the hand points at swapping them
+                let combo = pl.intro.filter(|it| it.id == "element:combos").and_then(|_| pl.game.teach_combo());
+                if let Some((a, b)) = combo {
+                    (pl.shown[a], pl.shown[b]) = (pl.game.cells[a], pl.game.cells[b]);
+                }
+                pl.guide = combo.or_else(|| pl.intro.and_then(|_| pl.game.bot_move())).or(teach);
                 store.write(&save);
             }
             nudge = screens::stop_nudge::shows(to, card, save.today.nudge_due()); // the one call site

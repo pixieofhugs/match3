@@ -118,6 +118,21 @@ impl Game {
         Some((i, swap))
     }
 
+    /// Level 9's combo lesson: turns the two side-by-side plain gems nearest the middle into a Row clearer and a
+    /// Bomb, so the swap that combines them is the obvious move. Returns that swap, or None when no pair is left.
+    pub fn teach_combo(&mut self) -> Option<(usize, usize)> {
+        let (w, h) = (self.w as i32, (self.cells.len() / self.w) as i32);
+        let off = |i: usize| (2 * (i % self.w) as i32 - w + 1).abs() + (2 * (i / self.w) as i32 - h + 1).abs();
+        let plain = |i: usize| matches!(self.cells[i], Cell::Gem(_));
+        let (a, b) = (0..self.cells.len())
+            .flat_map(|a| [(a % self.w + 1 < self.w).then(|| a + 1), Some(a + self.w)].into_iter().flatten().map(move |b| (a, b)))
+            .filter(|&(a, b)| b < self.cells.len() && plain(a) && plain(b))
+            .min_by_key(|&(a, b)| off(a) + off(b))?;
+        self.cells[a] = Cell::Special(self.cells[a].color()?, Power::Row);
+        self.cells[b] = Cell::Special(self.cells[b].color()?, Power::Bomb);
+        Some((a, b))
+    }
+
     /// The rest of the cascade after an item's first wave, then a dead board re-deals.
     pub(crate) fn settle(&mut self, steps: Vec<Step>) -> Vec<Step> {
         let mut steps = self.cascade(steps);
@@ -162,6 +177,20 @@ mod tests {
                 let steps = g.swap(a, b).expect("the taught swap is legal");
                 assert!(steps.iter().any(|s| s.fired.iter().any(|&(_, f)| f == p || (p == Power::Row && f == Power::Col))));
             }
+        }
+    }
+
+    #[test]
+    fn the_combo_lesson_puts_a_clearer_beside_a_bomb_mid_board() {
+        let level = parse("moves 20\ncolors 4\ngoal red 18\ngrid\n.......\n.......\n.......\n.......\n.......\n.......\n.......\n").unwrap();
+        for seed in 0..20 {
+            let mut g = Game::new(&level, seed);
+            let (a, b) = g.teach_combo().expect("a fresh board has two plain gems side by side");
+            assert!(matches!((g.cells[a], g.cells[b]), (Cell::Special(_, Power::Row), Cell::Special(_, Power::Bomb))));
+            assert!([a, b].iter().all(|&i| (2..5).contains(&(i % 7)) && (2..5).contains(&(i / 7))), "near the middle: {a},{b}");
+            assert!(g.matches().is_empty() && g.legal_moves().contains(&(a, b)));
+            let steps = g.swap(a, b).expect("the combo swap is legal");
+            assert!(steps[0].cleared.len() >= 30, "three rows and three columns go");
         }
     }
 
