@@ -179,7 +179,7 @@ fn larder(save: &Save, sel: Picks) -> Vec<Ingredient> {
 
 /// The gem a flavour rings in.
 fn flavour_gem(d: Dish) -> usize {
-    use kitchen::Flavour::*;
+    use coven_meta::kitchen::Flavour::*;
     match d.flavour() {
         Sweet => 0,
         Spicy => 1,
