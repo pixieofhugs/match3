@@ -21,6 +21,17 @@ pub fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
+/// A panic becomes one `panic` line in the play log (so the upload carries it), then the default hook runs.
+pub fn install_panic_hook() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let msg = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_default();
+        let at = info.location().map_or(String::new(), |l| format!(" at {}:{}", l.file(), l.line()));
+        log("panic", &format!("{msg}{at}").replace('\n', " "));
+        default(info);
+    }));
+}
+
 pub fn log(event: &str, fields: &str) {
     log_to(crate::store::test_bank().is_some(), &path(), event, fields);
 }
@@ -150,7 +161,7 @@ pub fn summary(text: &str, now: u64) -> Vec<String> {
     const DAY: u64 = 24 * 3600 * 1000;
     let (mut play_ms, mut last, mut opens) = (0, 0, 0);
     let (mut starts, mut wins, mut losses, mut near) = (0, 0, 0, 0);
-    let mut best_cascade = 0;
+    let (mut best_cascade, mut panics) = (0, 0);
     let mut levels: Vec<(u64, u32, u32)> = Vec::new(); // level, attempts, wins
     for line in text.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
@@ -171,6 +182,7 @@ pub fn summary(text: &str, now: u64) -> Vec<String> {
                     None => levels.push((lvl, 1, 0)),
                 }
             }
+            "panic" => panics += 1,
             "swap" => best_cascade = best_cascade.max(field(&parts, "cascades").unwrap_or(0)),
             "end" if field(&parts, "won") == Some(1) => {
                 wins += today as u32;
@@ -194,6 +206,7 @@ pub fn summary(text: &str, now: u64) -> Vec<String> {
         "all time".to_string(),
         format!("near-miss losses (3 or fewer goals left): {near}"),
         format!("biggest cascade: {best_cascade}"),
+        format!("crashes: {panics}"),
         "level: wins / attempts".to_string(),
     ];
     out.extend(levels.iter().map(|(l, a, w)| format!("{l}: {w} / {a}  ({}%)", w * 100 / a)));
@@ -213,15 +226,17 @@ fn summary_counts() {
          {} end level=1 won=0 moves_left=0 goals_left=2\n\
          {} start level=1 seed=7 moves=20\n\
          {} end level=1 won=1 moves_left=3 goals_left=0\n\
+         {} panic boom at x.rs:1\n\
          garbage line\n",
-        t(2 * day), t(600_000), t(590_000), t(560_000), t(500_000), t(440_000), t(380_000),
+        t(2 * day), t(600_000), t(590_000), t(560_000), t(500_000), t(440_000), t(380_000), t(370_000),
     );
     let s = summary(&log, now);
     assert_eq!(s[1], "3 min played · 1 opens");
     assert_eq!(s[2], "2 levels started · 1 won · 1 lost");
     assert_eq!(s[5], "near-miss losses (3 or fewer goals left): 1");
     assert_eq!(s[6], "biggest cascade: 4");
-    assert_eq!(s[8], "1: 1 / 3  (33%)");
+    assert_eq!(s[7], "crashes: 1");
+    assert_eq!(s[9], "1: 1 / 3  (33%)");
 }
 
 #[test]

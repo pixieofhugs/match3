@@ -444,10 +444,26 @@ impl Game {
         out
     }
 
+    /// Whether cells `a` and `b` are neighbours on one row or one column.
+    fn adjacent(&self, a: usize, b: usize) -> bool {
+        a.max(b) - a.min(b) == self.w || (a.max(b) - a.min(b) == 1 && a.min(b) % self.w + 1 < self.w)
+    }
+
+    /// A swap's first wave: the combo's if `seed` is one, else the match's.
+    fn first_wave(&mut self, a: usize, b: usize, seed: Option<(Vec<usize>, Fired)>) -> Option<Step> {
+        match seed {
+            Some((seed, shown)) => {
+                let mut step = self.wave(seed, Vec::new(), false);
+                step.fired.splice(0..0, shown); // disarmed combo pieces still show their effect
+                Some(step)
+            }
+            None => self.match_wave(&[b, a]),
+        }
+    }
+
     /// Try a swap. Returns None (and costs nothing) if it isn't legal; otherwise the cascade waves.
     pub fn swap(&mut self, a: usize, b: usize) -> Option<Vec<Step>> {
-        let adjacent = a.max(b) - a.min(b) == self.w || (a.max(b) - a.min(b) == 1 && a.min(b) % self.w + 1 < self.w);
-        if self.won() || self.moves_left == 0 || a.max(b) >= self.cells.len() || !adjacent {
+        if self.won() || self.moves_left == 0 || a.max(b) >= self.cells.len() || !self.adjacent(a, b) {
             return None;
         }
         if !self.cells[a].is_piece() || !self.cells[b].is_piece() {
@@ -462,14 +478,7 @@ impl Game {
             return None;
         }
         self.moves_left -= 1;
-        let first = match seed {
-            Some((seed, shown)) => {
-                let mut step = self.wave(seed, Vec::new(), false);
-                step.fired.splice(0..0, shown); // disarmed combo pieces still show their effect
-                Some(step)
-            }
-            None => self.match_wave(&[b, a]),
-        };
+        let first = self.first_wave(a, b, seed);
         // growth before the dead-board check, so `grew` stays on a real wave and one move shuffles once
         let mut steps = self.cascade(first.into_iter().collect());
         self.grow_bramble(&mut steps);
@@ -533,7 +542,7 @@ impl Game {
         g
     }
 
-    /// The greedy bot's move (also the ElementIntro's pointed swap): the one that collects the most goal gems; ties go to the move that
+    /// The greedy bot's move (also the ElementIntro's pointed swap, except level 9's combo intro, which uses `teach_combo`): the one that collects the most goal gems; ties go to the move that
     /// brings star seeds nearest the bottom. Judged on `PEEKS` peeks, never the real refills.
     pub fn bot_move(&self) -> Option<(usize, usize)> {
         let left = |g: &Game| g.goals.iter().map(|x| x.1).sum::<u32>() + g.blockers_left();

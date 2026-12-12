@@ -177,7 +177,7 @@ impl Session {
     }
 
     /// The wall-clock second of `active` seconds of unpaused time.
-    fn wall(&self, active: u64) -> u64 {
+    pub(crate) fn wall(&self, active: u64) -> u64 {
         let mut t = self.start + active;
         for &(a, b) in &self.paused {
             if a <= t {

@@ -36,8 +36,8 @@ pub struct Clock {
     skip: f64,
     /// `now` at the previous tick, to spot a long background gap.
     last: u64,
-    /// True on a frame that follows a long background gap (#488).
-    pub resumed: bool,
+    /// The previous frame's wall time, for the return check after a long background gap (#488).
+    pub prev: u64,
     saved: Option<Session>,
     bells: (Option<u64>, Option<u64>),
     phase: Option<Phase>,
@@ -66,7 +66,7 @@ impl Clock {
     pub fn new() -> Clock {
         let r = miniquad::date::now();
         let sub = utils::register_input_subscriber();
-        Clock { now: r as u64, real0: r, scale: 1.0, skip: 0.0, last: r as u64, resumed: false, saved: None, bells: (None, None), phase: None, ran_out: false, front: Front(true), sub }
+        Clock { now: r as u64, real0: r, scale: 1.0, skip: 0.0, last: r as u64, prev: r as u64, saved: None, bells: (None, None), phase: None, ran_out: false, front: Front(true), sub }
     }
 
     /// Re-anchors the wall-time fields to the real clock (the ghost restores a snapshot's past, which would read as a long background gap).
@@ -84,7 +84,7 @@ impl Clock {
         }
         let (dt, last) = (real - self.real0, self.last);
         (self.real0, self.now, self.last) = (real, real as u64, real as u64);
-        self.resumed = focus::backgrounded(last, self.now);
+        self.prev = last;
         utils::repeat_all_miniquad_input(&mut self.front, self.sub);
         if let Some(s) = save.focus.as_mut() {
             if self.now < last {

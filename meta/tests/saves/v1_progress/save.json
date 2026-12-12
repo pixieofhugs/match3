@@ -1,0 +1,5 @@
+{"version":1,"bank":{"moves":58},"gifted":true,
+ "garden":{"pots":[null,null,null],"seeds":[],"mana":[1,0,0,0,0,0],"herbarium":[],"shimmers":[],"blooms":[],"since_shimmer":0},
+ "progress":{"xp":120,"wins":4},
+ "today":{"day":null,"played_secs":0,"focused_min":0,"stretch_secs":0,"nudged":false,"last_seen":null},
+ "journal":[]}

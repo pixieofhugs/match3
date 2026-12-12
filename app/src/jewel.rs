@@ -131,27 +131,36 @@ impl Default for Pose {
 /// A glow's rings: alpha falls off as (1 - d)², sampled at a few radii and blended linearly between them.
 /// Vertex colour on the plain white texture, so glows batch with the shapes around them: a glow texture
 /// split every gem into several draw calls (about 1,700 a frame on the board).
-fn glow_mesh(p: Vec2, r: f32, c: Color) -> (Vec<Vertex>, Vec<u16>) {
+fn fill_glow(m: &mut Mesh, p: Vec2, r: f32, c: Color) {
     const RINGS: [f32; 3] = [0.3, 0.62, 1.0];
+    thread_local! {
+        // the indices depend only on the segment count, so each is built once
+        static INDICES: std::cell::RefCell<[Vec<u16>; 25]> = std::cell::RefCell::new(std::array::from_fn(|_| Vec::new()));
+    }
     let segs = ((r / 3.0) as usize).clamp(8, 24); // a few-pixel sparkle needs no more than an octagon
-    let mut vertices = Vec::with_capacity(1 + segs * RINGS.len());
-    let mut indices = Vec::with_capacity(3 * segs * (2 * RINGS.len() - 1));
-    vertices.push(Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, c));
+    m.vertices.clear();
+    m.vertices.push(Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, c));
     for d in RINGS {
         let col = Color::new(c.r, c.g, c.b, c.a * (1.0 - d) * (1.0 - d));
         for k in 0..segs {
             let q = p + Vec2::from_angle(k as f32 * TAU / segs as f32) * (r * d);
-            vertices.push(Vertex::new(q.x, q.y, 0.0, 0.0, 0.0, col));
+            m.vertices.push(Vertex::new(q.x, q.y, 0.0, 0.0, 0.0, col));
         }
     }
-    let at = |ring: usize, k: usize| (1 + ring * segs + k % segs) as u16;
-    for k in 0..segs {
-        indices.extend([0, at(0, k), at(0, k + 1)]);
-        for ring in 1..RINGS.len() {
-            indices.extend([at(ring - 1, k), at(ring, k), at(ring, k + 1), at(ring - 1, k), at(ring, k + 1), at(ring - 1, k + 1)]);
+    INDICES.with_borrow_mut(|all| {
+        let indices = &mut all[segs];
+        if indices.is_empty() {
+            let at = |ring: usize, k: usize| (1 + ring * segs + k % segs) as u16;
+            for k in 0..segs {
+                indices.extend([0, at(0, k), at(0, k + 1)]);
+                for ring in 1..RINGS.len() {
+                    indices.extend([at(ring - 1, k), at(ring, k), at(ring, k + 1), at(ring - 1, k), at(ring, k + 1), at(ring - 1, k + 1)]);
+                }
+            }
         }
-    }
-    (vertices, indices)
+        m.indices.clear();
+        m.indices.extend_from_slice(indices);
+    });
 }
 
 pub struct Jewels {}
@@ -162,8 +171,13 @@ impl Jewels {
     }
 
     pub fn glow(&self, p: Vec2, r: f32, c: Color) {
-        let (vertices, indices) = glow_mesh(p, r, c);
-        draw_mesh(&Mesh { vertices, indices, texture: None });
+        thread_local! {
+            static SCRATCH: std::cell::RefCell<Mesh> = const { std::cell::RefCell::new(Mesh { vertices: Vec::new(), indices: Vec::new(), texture: None }) };
+        }
+        SCRATCH.with_borrow_mut(|m| {
+            fill_glow(m, p, r, c);
+            draw_mesh(m);
+        });
     }
 
     /// Draw jewel `c` centred on `p` with radius `r`. `seed` gives it its own clocks.
@@ -603,7 +617,9 @@ mod tests {
     #[test]
     fn a_glow_is_one_soft_mesh_that_fades_to_nothing() {
         for r in [2.0, 30.0, 200.0] {
-            let (v, i) = glow_mesh(vec2(10.0, 20.0), r, Color::new(1.0, 0.5, 0.2, 0.8));
+            let mut m = Mesh { vertices: Vec::new(), indices: Vec::new(), texture: None };
+            fill_glow(&mut m, vec2(10.0, 20.0), r, Color::new(1.0, 0.5, 0.2, 0.8));
+            let (v, i) = (m.vertices, m.indices);
             assert!(i.len() % 3 == 0 && i.iter().all(|&k| (k as usize) < v.len()), "r {r}: indices stay in the mesh");
             assert_eq!(v[0].color, [255, 127, 51, 204], "full colour at the centre");
             assert!(v[v.len() - (v.len() - 1) / 3..].iter().all(|x| x.color[3] == 0), "r {r}: clear at the rim");

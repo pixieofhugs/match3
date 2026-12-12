@@ -171,6 +171,11 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
     None
 }
 
+/// A frame that follows a long background gap runs the return check, as at launch (#488). True when it was a return.
+fn resume_return(save: &mut coven_meta::Save, last: u64, now: u64) -> bool {
+    coven_meta::focus::backgrounded(last, now) && save.open(now)
+}
+
 /// The idle clock one frame on: it runs while nothing is happening and resets the moment `busy`.
 fn idle_tick(idle: f32, dt: f32, busy: bool) -> f32 {
     if busy { 0.0 } else { idle + dt }
@@ -303,6 +308,17 @@ fn sync_charms(pl: &mut Play, teach: [bool; 3]) {
 
 /// Cast: each picked charm's piece is already on its cell; spend its use, start its flight and its pulse.
 /// Returns the tutorial swap to point at, if a charm's first board is due (#428).
+/// ElementIntro, the first time this level starts while the tutorial has it due; the combo card's board shows a
+/// clearer beside a bomb, and the hand points at swapping them.
+fn start_intro(pl: &mut Play, save: &coven_meta::Save, level_no: u32, teach: Option<(usize, usize)>) {
+    pl.intro = tutorial::intro(level_no).filter(|it| tutorial::due(save, it.id));
+    let combo = pl.intro.filter(|it| it.id == "element:combos").and_then(|_| pl.game.teach_combo());
+    if let Some((a, b)) = combo {
+        (pl.shown[a], pl.shown[b]) = (pl.game.cells[a], pl.game.cells[b]);
+    }
+    pl.guide = combo.or_else(|| pl.intro.and_then(|_| pl.game.bot_move())).or(teach);
+}
+
 fn cast_charms(pl: &mut Play, sat: &mut Satchel, now: f32) -> Option<(usize, (usize, usize))> {
     let picked = take_charms(&mut pl.charms, pl.touched);
     for n in 0..3 {
@@ -1310,7 +1326,7 @@ fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
     let len: f32 = (0..pts.len()).map(|i| pts[i].distance(pts[(i + 1) % pts.len()])).sum();
     for (j, p) in [vec2(r.x + k, r.y + k), vec2(r.right() - k, r.y + k), vec2(r.right() - k, r.bottom() - k), vec2(r.x + k, r.bottom() - k)].into_iter().enumerate() {
         // the loop runs top-right, bottom-right, bottom-left, top-left, 9 points each; a corner shows once the line has passed it
-        let mid = 1 + (j + 3) % 4 * 9 + 4;
+        let mid = corner_mid(j);
         let (u, p) = ((0..mid).map(|i| pts[i].distance(pts[i + 1])).sum::<f32>(), turn(p));
         if u > reach && len - u > reach {
             continue;
@@ -1322,6 +1338,11 @@ fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
     }
 }
 /// The part of a closed outline `pts` between `a` and `b` along its length.
+/// Where corner `j` (0 = top-left, 1 = top-right, 2 = bottom-right, 3 = bottom-left) has its middle point in `star_edge`'s
+/// loop: after the top-centre start, 9 points a corner in `rrect_points` order (TR, BR, BL, TL).
+fn corner_mid(j: usize) -> usize {
+    1 + (j + 3) % 4 * 9 + 4
+}
 fn arc_of(pts: &[Vec2], a: f32, b: f32) -> Vec<Vec2> {
     let (mut out, mut acc) = (vec![], 0.0);
     for i in 0..pts.len() {
@@ -2081,7 +2102,8 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
     // the won seed as its sprout, ringed in its rarity's colour
     let sprout = |s: coven_meta::garden::Species, at: Vec2, h: f32| screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, at + vec2(0.0, h * 0.12), h);
     // SIGILS_WIN_T pins the moment on a test bank, for shots
-    let t = std::env::var("SIGILS_WIN_T").ok().and_then(|v| v.parse().ok()).filter(|_| store::test_bank().is_some()).unwrap_or(pl.end_t);
+    static WIN_T: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    let t = WIN_T.get_or_init(|| std::env::var("SIGILS_WIN_T").ok().and_then(|v| v.parse().ok()).filter(|_| store::test_bank().is_some())).unwrap_or(pl.end_t);
     let (w, h) = (screen_width(), screen_height());
     let fade_in = (t / 0.35).min(1.0);
     backdrop(Color::new(0.06, 0.02, 0.15, 0.88 * fade_in));
@@ -2764,6 +2786,7 @@ async fn main() {
         }
     }
     assert!(!levels.is_empty(), "no levels found");
+    log::install_panic_hook();
     log::log("open", "");
     if let Some(addr) = log::RECEIVER.filter(|a| cfg!(target_os = "android") && !a.is_empty()) {
         std::thread::spawn(move || loop {
@@ -2801,6 +2824,10 @@ async fn main() {
         save.rewards.last_open = Some(clock.now - 4 * 86_400);
         save.open(clock.now);
         save.reunion.due = v != "seen";
+    }
+    // a clock set back while the app was killed: last_open is the last wall time seen, so shift the session back against it (#507)
+    if let (Some(s), Some(t)) = (save.focus.as_mut(), save.rewards.last_open.filter(|&t| t > clock.now)) {
+        s.shift_back(t - clock.now);
     }
     save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
     clock.tick(&mut save, false, true);
@@ -3091,7 +3118,12 @@ async fn main() {
             store.write(&save);
         }
         // coming back after days away: the return gift and Reunion, as at launch (#488); the card line below routes `reunion.due`
-        if clock.resumed && save.open(clock.now) {
+        if resume_return(&mut save, clock.prev, clock.now) {
+            store.write(&save);
+        }
+        // last_open follows the clock about once a minute, so only a real absence counts as one (#504)
+        if save.rewards.last_open.is_none_or(|t| clock.now.abs_diff(t) >= 60) {
+            save.rewards.last_open = Some(clock.now);
             store.write(&save);
         }
         clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
@@ -3182,6 +3214,7 @@ async fn main() {
                 for (k, line) in stats.iter().enumerate() {
                     text_s(line, screen_width() / 2.0, (90.0 + 34.0 * k as f32) * u, 24.0 * u, INK);
                 }
+                text_s(option_env!("SIGILS_VERSION").unwrap_or("dev build"), screen_width() / 2.0, screen_height() - 30.0 * u, 18.0 * u, INK);
                 let k = Mock::new();
                 let back = k.p(40.0, 38.0);
                 if corner_btn(&jw, back, 24.0 * k.m, Glyph::Back, k.m) {
@@ -3472,9 +3505,7 @@ async fn main() {
                     tutorial::seen(&mut save, &tutorial::charm(CHARMS[n]));
                     swap
                 });
-                // ElementIntro, the first time this level starts while the tutorial has it due
-                pl.intro = tutorial::intro(idx as u32 + 1).filter(|it| tutorial::due(&save, it.id));
-                pl.guide = pl.intro.and_then(|_| pl.game.bot_move()).or(teach);
+                start_intro(&mut pl, &save, idx as u32 + 1, teach);
                 store.write(&save);
             }
             nudge = screens::stop_nudge::shows(to, card, save.today.nudge_due()); // the one call site
@@ -3604,7 +3635,8 @@ fn dead_hook(pl: &mut Play) {
     thread_local! {
         static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
-    let Some(t) = std::env::var("SIGILS_DEAD").ok().and_then(|v| v.parse::<f64>().ok()).filter(|_| store::test_bank().is_some()) else { return };
+    static AT: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    let Some(t) = *AT.get_or_init(|| std::env::var("SIGILS_DEAD").ok().and_then(|v| v.parse::<f64>().ok()).filter(|_| store::test_bank().is_some())) else { return };
     if DONE.get() || get_time() < t || !pl.queue.is_empty() {
         return;
     }
@@ -3638,11 +3670,15 @@ fn shot() {
     thread_local! {
         static TAKEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
-    let Ok(v) = std::env::var("SIGILS_SHOT") else { return };
-    let at = std::env::var("SIGILS_SHOT_AT").ok().and_then(|s| s.parse().ok()).unwrap_or(2.5);
-    let shots: Vec<(&str, f64)> = v.split(',').map(|s| s.split_once('@').map_or((s, at), |(p, t)| (p, t.parse().unwrap_or(at)))).collect();
+    static SHOTS: std::sync::OnceLock<Vec<(String, f64)>> = std::sync::OnceLock::new();
+    let shots = SHOTS.get_or_init(|| {
+        let Ok(v) = std::env::var("SIGILS_SHOT") else { return Vec::new() };
+        let at = std::env::var("SIGILS_SHOT_AT").ok().and_then(|s| s.parse().ok()).unwrap_or(2.5);
+        v.split(',').map(|s| s.split_once('@').map_or((s.to_string(), at), |(p, t)| (p.to_string(), t.parse().unwrap_or(at)))).collect()
+    });
     let n = TAKEN.get();
-    let Some(&(path, t)) = shots.get(n) else { return };
+    let Some((path, t)) = shots.get(n) else { return };
+    let t = *t;
     if get_time() > t {
         unsafe { get_internal_gl() }.flush(); // draws are batched; without this the read sees a stale buffer
         let mut img = get_screen_data();
@@ -3674,7 +3710,8 @@ fn fake_taps() {
         static DONE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
     FAKE.set(None);
-    let Some(v) = std::env::var("SIGILS_TAPS").ok().filter(|_| store::test_bank().is_some()) else { return };
+    static TAPS: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let Some(v) = TAPS.get_or_init(|| std::env::var("SIGILS_TAPS").ok().filter(|_| store::test_bank().is_some())) else { return };
     let n = DONE.get();
     let next = v.split(';').nth(n).and_then(|s| {
         let (xy, t) = s.split_once('@')?;
@@ -3818,6 +3855,19 @@ mod tests {
     }
 
     #[test]
+    fn re_entering_level_9_without_a_swap_keeps_one_combo_pair() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0009.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 9, 1);
+        let save = coven_meta::Save::new();
+        start_intro(&mut pl, &save, 9, None);
+        let (cells, guide) = (pl.game.cells.clone(), pl.guide);
+        assert!(guide.is_some());
+        start_intro(&mut pl, &save, 9, None); // Pause -> Garden -> Main -> back in, no swap made
+        assert_eq!((pl.game.cells.clone(), pl.guide), (cells, guide));
+    }
+
+    #[test]
     fn hud_taps_are_dead_and_silent_under_a_popup() {
         use super::{hud_tap, FAKE, TICK};
         use macroquad::prelude::{vec2, Rect};
@@ -3856,8 +3906,62 @@ mod tests {
         assert!(pay_end(&mut pl, &mut save, 0, 1).is_none(), "only once");
         let mut pl = Play::new(&level, 1, 1);
         pl.game.moves_left = 0;
+        pl.placed[0] = true; // a charm was cast before the level
+        let (uses, mana) = (save.satchel.uses, save.garden.mana);
         assert!(pay_end(&mut pl, &mut save, 0, 1).is_some());
+        assert!(pl.returned && pl.placed == [false; 3], "the charm is handed back");
+        assert_eq!(save.satchel.uses.iter().sum::<u32>(), uses.iter().sum::<u32>() + 1, "and the satchel has it again");
+        assert_ne!(save.garden.mana, mana, "the loss mana is in the save");
         assert!(pay_end(&mut pl, &mut save, 0, 1).is_none(), "a loss pays once");
+    }
+
+    #[test]
+    fn a_dead_board_is_a_loss_until_it_is_playable_again() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let mut save = coven_meta::Save::new();
+        let mut pl = Play::new(&level, 1, 1);
+        let (playable, w) = (pl.game.cells.clone(), pl.game.w);
+        assert!(pl.game.moves_left > 0 && !pl.over());
+        // five colours in a diagonal stripe: no swap makes three
+        pl.game.cells.iter_mut().enumerate().filter(|(_, c)| matches!(c, Cell::Gem(_))).for_each(|(i, c)| *c = Cell::Gem(((i % w + i / w * 2) % 5) as u8));
+        assert!(pl.game.legal_moves().is_empty());
+        assert!(pl.over(), "no legal move ends it");
+        let mana = save.garden.mana;
+        assert!(pay_end(&mut pl, &mut save, 0, 1).is_some());
+        assert_ne!(save.garden.mana, mana);
+        pl.game.cells = playable;
+        assert!(!pl.over(), "the cache follows the board");
+    }
+
+    #[test]
+    fn a_long_gap_runs_the_return_check_and_a_short_one_does_not() {
+        let (t0, day) = (1_700_000_000, 86_400);
+        let mut save = coven_meta::Save::new();
+        save.meet(Default::default());
+        save.rewards.rng = 7;
+        assert!(!save.open(t0));
+        assert!(!resume_return(&mut save, t0, t0 + 1), "a slow frame");
+        assert!(!resume_return(&mut save, t0, t0 + 10), "away, but not for days");
+        assert!(!save.reunion.due);
+        assert!(resume_return(&mut save, t0 + 10, t0 + 10 + 4 * day));
+        assert!(save.reunion.due);
+    }
+
+    #[test]
+    fn star_path_pieces_follow_the_outline() {
+        let sq = [vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 1.0)];
+        assert!(super::arc_of(&sq, 0.0, 0.0).is_empty());
+        assert_eq!(super::arc_of(&sq, 0.0, 2.0), [sq[0], sq[1], sq[2]], "half the length");
+        assert_eq!(super::arc_of(&sq, 0.0, 4.0), [sq[0], sq[1], sq[2], sq[3], sq[0]], "all of it, back to the start");
+        assert_eq!(super::arc_of(&sq, 3.5, 4.0), [vec2(0.0, 0.5), vec2(0.0, 0.0)], "a tail starts mid-edge");
+        // each corner index lands on its corner's middle point: the point of that corner's arc nearest the rectangle corner
+        let r = Rect::new(0.0, 0.0, 100.0, 60.0);
+        let pts: Vec<Vec2> = std::iter::once(vec2(50.0, 0.0)).chain(super::rrect_points(r, 20.0)).collect();
+        for (j, corner) in [vec2(0.0, 0.0), vec2(100.0, 0.0), vec2(100.0, 60.0), vec2(0.0, 60.0)].into_iter().enumerate() {
+            let nearest = (0..pts.len()).min_by(|&a, &b| pts[a].distance(corner).total_cmp(&pts[b].distance(corner))).unwrap();
+            assert_eq!(super::corner_mid(j), nearest, "corner {j}");
+        }
     }
 
     #[test]

@@ -4,6 +4,7 @@
 //! it every frame until done. Sizes are in `h`, half a board cell, like blockers.rs.
 use crate::blockers::{ellipse, fan, lerp, polyline, rgba, HEX, OUTLINE};
 use crate::jewel::{draw_circle, draw_circle_lines, hash, keys, sparkle, Jewels, GEMS, LIGHT, SILVER};
+use crate::stage::{draw_line, draw_triangle};
 use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
 

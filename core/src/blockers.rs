@@ -22,7 +22,7 @@ impl Game {
                 self.cells[i] = Cell::Cloud(n as u8);
             } else if *t == '&' {
                 self.cells[i] = Cell::Ribbon(0); // the deal picks its colour
-            } else if let Some(c) = "roygbp".find(*t) {
+            } else if let Some(c) = crate::level::JARS.find(*t) {
                 self.cells[i] = Cell::Jar(c as u8, 0);
             } else if *t == 'x' {
                 self.cells[i] = Cell::Stone;

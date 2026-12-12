@@ -2,6 +2,7 @@
 //! language: soft glows, star sparkles, silver and pearls. Rules: design/levels.md. Art notes: design/level-art.md.
 //! Sizes: `h` is half a board cell; everything is drawn in units of it.
 use crate::jewel::{clock, loop_env, draw_circle, draw_circle_lines, hash, keys, pearl, silver_line, silver_path, silver_ring, sparkle, Jewels, GEMS, LIGHT, SHAPES};
+use crate::stage::{draw_line, draw_rectangle, draw_rectangle_lines, draw_triangle};
 use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
 
