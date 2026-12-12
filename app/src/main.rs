@@ -1048,15 +1048,34 @@ fn slot(tray: Rect, s: usize) -> Vec2 {
     vec2(tray.x + tray.w * (s as f32 + 0.5) / 4.0, tray.center().y + 8.0 * m)
 }
 
-/// A satchel item in its slot with its uses on a gold badge; dimmed when none are left.
+/// A satchel item in its slot; dimmed when none are left. Draw its `satchel_badge` after any ring round it.
 fn satchel_item(jw: &Jewels, k: usize, at: Vec2, r: f32, uses: u32, now: f32) {
     jw.item(k, at, r, now);
     if uses == 0 {
         draw_circle(at.x, at.y, r, SHADOW.with_alpha(0.6));
     }
-    let bc = at + vec2(0.7, 0.62) * r + vec2(0.0, (now * 2.0 + k as f32).sin() * 1.5 * r / 26.0); // badges bob 3px
-    draw_circle(bc.x, bc.y, 0.38 * r, GLOW_GOLD);
-    text(Style::Caption.px(0.5 * r).tint(INK), &uses.to_string(), vec2(bc.x, bc.y + 0.17 * r), 0.5);
+}
+
+/// The uses left as a small star-border token on the slot's ring, 45 degrees down-right: a dark gap, a silver ring, a panel fill, a cream digit.
+fn satchel_badge(k: usize, at: Vec2, r: f32, uses: u32, now: f32) {
+    let bc = at + Vec2::from_angle(0.785) * r * 1.05 + vec2(0.0, (now * 2.0 + k as f32).sin() * 1.5 * r / 26.0); // badges bob 3px
+    let t = 0.4 * r;
+    draw_circle(bc.x, bc.y, t + 0.08 * r, OUTLINE);
+    draw_circle(bc.x, bc.y, t, PANEL);
+    jewel::silver_ring(bc, t, 0.09 * r);
+    text(Style::Number.px(0.62 * r).tint(CREAM), &uses.to_string(), vec2(bc.x, bc.y + 0.02 * r), 0.5);
+}
+
+/// The first LevelStart after a charm unlocks pulses that charm and says where it lives (#666), once.
+fn charm_hint(pl: &Play, level: u32, save: &mut coven_meta::Save, store: &crate::store::Store, jw: &Jewels) {
+    const LINE: &str = "your new charm! tap it to take it into this level ✨";
+    let Some(n) = CHARMS.iter().position(|&c| UNLOCK_AT[c] == level) else { return };
+    let (m, now, c) = (Mock::new().m, get_time() as f32, pl.charm_slot[n]);
+    if screens::bubble_line().as_deref() == Some(LINE) {
+        jw.glow(c, (50.0 + 8.0 * (now * 5.0).sin()) * m, fade(GLOW_GOLD, 0.75));
+    } else if !tutorial::due(save, &tutorial::item(CHARMS[n])) && screens::hint_once(save, &format!("charmhint:{}", CHARMS[n]), LINE, c - vec2(0.0, 48.0 * m)) {
+        store.write(save);
+    }
 }
 
 use std::f32::consts::TAU;
@@ -1201,6 +1220,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
             if pl.armed == Some(k) {
                 draw_circle_lines(at.x, at.y, 22.0 * m, 3.0 * u, fade(GLOW_GOLD, 0.75 + 0.25 * (now * 5.0).sin())); // a gold ring, so armed reads at a glance
             }
+            satchel_badge(k, at, 19.0 * m, satchel.uses[k], now);
             continue;
         }
         icons::sigil_icon(jw, Icon::Locked, at, 22.0 * m);
@@ -1984,6 +2004,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
             if pl.charms[i] {
                 jewel::silver_ring(c, 30.0 * m, 3.0 * m);
             }
+            satchel_badge(ch, c, 27.0 * m, satchel.uses[ch], now);
             if pl.touched {
                 // a resumed board: charms only drop onto a fresh one
                 draw_circle(c.x, c.y, 27.0 * m, SHADOW.with_alpha(0.6));
@@ -3620,7 +3641,11 @@ async fn main() {
                             }
                             None
                         }
-                        None => draw_level_start(&mut pl, idx + 1, levels[idx].hard, &jw, &save.satchel, &b),
+                        None => {
+                            let ev = draw_level_start(&mut pl, idx + 1, levels[idx].hard, &jw, &save.satchel, &b);
+                            charm_hint(&pl, idx as u32 + 1, &mut save, &store, &jw);
+                            ev
+                        }
                     },
                     Screen::Pause => draw_pause(&mut save.sounds, &jw),
                     Screen::Win => draw_win(&pl, &b, save.progress.kingdom(levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
