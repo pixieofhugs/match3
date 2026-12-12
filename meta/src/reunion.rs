@@ -106,6 +106,14 @@ mod tests {
         s
     }
 
+    #[test]
+    fn resuming_after_four_days_is_a_return() {
+        let mut s = met();
+        assert!(crate::focus::backgrounded(T0, T0 + 4 * DAY));
+        assert!(s.open(T0 + 4 * DAY));
+        assert!(s.reunion.due);
+    }
+
     /// A full 25-minute session from `start`, settled at its end.
     fn focus(s: &mut Save, start: u64) {
         s.begin(start, DEFAULT_PRESET);

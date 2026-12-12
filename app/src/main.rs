@@ -2941,9 +2941,13 @@ async fn main() {
             }
         }
         // the letter test keys stay off where letters are typed
-        let keys = desktop && !matches!(mode, Screen::Create { .. } | Screen::Journal);
+        let keys = desktop && test_run && !matches!(mode, Screen::Create { .. } | Screen::Journal);
         let played = save.today.tick(clock.now, screens::focus_done::local_offset(clock.now), mode == Screen::Play);
         if clock.tick(&mut save, keys, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) | played {
+            store.write(&save);
+        }
+        // coming back after days away: the return gift and Reunion, as at launch (#488); the card line below routes `reunion.due`
+        if clock.resumed && save.open(clock.now) {
             store.write(&save);
         }
         clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
@@ -3107,7 +3111,7 @@ async fn main() {
             _ => {
                 // the board, under whichever popup is open; it only moves while it's the Play screen
                 let live = mode == Screen::Play;
-                if desktop && live && is_key_pressed(KeyCode::P) && pl.queue.is_empty() {
+                if keys && live && is_key_pressed(KeyCode::P) && pl.queue.is_empty() {
                     // desktop test key: turn four pieces into one of each power piece
                     let pieces: Vec<usize> = (0..pl.game.cells.len()).filter(|&i| pl.game.cells[i].is_piece()).collect();
                     for (k, p) in [Power::Row, Power::Col, Power::Bomb, Power::Star].into_iter().enumerate() {
@@ -3116,7 +3120,7 @@ async fn main() {
                     }
                     pl.shown = pl.game.cells.clone();
                 }
-                if desktop && live && pl.queue.is_empty() {
+                if keys && live && pl.queue.is_empty() {
                     // desktop test keys: W wins the level, L loses it
                     if is_key_pressed(KeyCode::W) {
                         pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
