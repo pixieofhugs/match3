@@ -40,7 +40,7 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     // the break, as a row of moons that wane one a minute
     if let Some(s) = session.filter(|s| s.phase(at) == Phase::OnBreak) {
         let left = (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(at));
-        waning_moons(jw, k.p(195.0, 82.0), (s.break_secs / 60).clamp(1, 10) as usize, left, 22.0 * m, m);
+        waning_moons(k.p(195.0, 82.0), (s.break_secs / 60).clamp(1, 10) as usize, left, 22.0 * m, m);
         text(Style::Label.px(13.0 * m).tint(LABEL), &format!("break · {}:{:02}", left / 60, left % 60), vec2(cx, y(108.0)), 0.5);
     }
 

@@ -3,7 +3,8 @@
 //! per jewel so nothing moves in step, wind up before big moves, hold poses.
 use coven_core::Power;
 use macroquad::prelude::*;
-use crate::stage::{draw_line, draw_mesh, draw_poly, draw_poly_lines, draw_rectangle, draw_triangle};
+use crate::stage::{draw_line, draw_mesh, draw_poly, draw_poly_lines, draw_triangle};
+use crate::ui::icon::{self, Icon, Phase};
 use std::f32::consts::TAU;
 
 /// Sides for a circle of radius `r` px whose flats stay under a quarter pixel: macroquad's own
@@ -440,7 +441,7 @@ impl Jewels {
             if i == 0 {
                 let m = moons.len();
                 for (j, &(x, glint)) in moons.iter().enumerate() {
-                    moon(self, vec2(x, p1.y), step * 0.18, moon_phase(j, m), j * 2 + 1 > m, c, glint);
+                    moon(vec2(x, p1.y), step * 0.18, Phase { lit: moon_phase(j, m), waning: j * 2 + 1 > m }, c, glint);
                 }
             }
         }
@@ -454,29 +455,9 @@ fn moon_phase(i: usize, m: usize) -> u8 {
     1 + (3.0 * (1.0 - from_mid)).round() as u8
 }
 
-/// A dark disc with a white rim and a lavender glow; `phase` 4 is full, less is a crescent lit on its right (or left if `waning`).
-/// `glint` (1 fading to 0) brightens the glow and grows a white sparkle over it.
-fn moon(jw: &Jewels, at: Vec2, r: f32, phase: u8, waning: bool, glow: Color, glint: f32) {
-    let mut g = glow;
-    g.a = 0.45 + 0.35 * glint;
-    jw.glow(at, r * 1.9, g);
-    draw_circle(at.x, at.y, r, Color::new(0.14, 0.10, 0.33, 1.0));
-    let lit = Color::new(1.0, 0.965, 0.784, 1.0);
-    if phase >= 4 {
-        draw_circle(at.x, at.y, r, lit);
-    } else {
-        // thin strips between the limb and the terminator ellipse (rx shrinks as the phase grows)
-        let (side, e) = (if waning { -1.0 } else { 1.0 }, 1.0 - phase as f32 / 2.2);
-        let n = 24;
-        let h = 2.0 * r / n as f32;
-        for s in 0..n {
-            let dy = -r + (s as f32 + 0.5) * h;
-            let w = (r * r - dy * dy).sqrt();
-            let (a, b) = (w * e * side, w * side);
-            draw_rectangle(at.x + a.min(b), at.y + dy - h * 0.5, (b - a).abs(), h + 0.3, lit);
-        }
-    }
-    draw_circle_lines(at.x, at.y, r, (r * 0.18).max(1.0), WHITE);
+/// The kit's moon in a `glow`; `glint` (1 fading to 0) brightens the glow and grows a white sparkle over it.
+fn moon(at: Vec2, r: f32, phase: Phase, glow: Color, glint: f32) {
+    icon::draw(Icon::Moon(phase), at, 2.0 * r, glow.with_alpha(0.45 + 0.35 * glint));
     if glint > 0.0 {
         sparkle(at, 0.6 * r * (1.0 - glint), 0.0, Color::new(1.0, 1.0, 1.0, glint));
     }

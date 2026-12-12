@@ -40,12 +40,12 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
         let gc = k.p(290.0, ry + 23.0);
         let sw = Rect::new(gc.x - 16.0 * m, gc.y - 16.0 * m, 32.0 * m, 32.0 * m);
         if a.on {
-            jw.glow(gc, 30.0 * m, fade(LIGHT_OF[4], 0.7));
+            jw.glow(gc, 30.0 * m, fade(LIGHT[4], 0.7));
         }
         draw_circle(gc.x, gc.y, 14.0 * m, if a.on { mix(OUTLINE, GEMS[4], 0.4) } else { SOCKET_OFF });
         draw_circle_lines(gc.x, gc.y, 14.0 * m, 1.6 * m, fade(SILVER, if a.on { 1.0 } else { 0.45 }));
         jw.draw(4, gc, 7.0 * m, now, 4900 + i as u32, Pose { alpha: if a.on { 1.0 } else { 0.3 }, ..Default::default() });
-        text(Style::Body.px(22.0 * m).tint(LABEL), "×", vec2(k.p(344.0, 0.0).x, ty), 0.5);
+        icon::draw(Icon::Close, k.p(344.0, ry + 23.0), 16.0 * m, LABEL);
         if tapped(grow(sw, 8.0 * m)) {
             a.on = !a.on;
             changed = true;

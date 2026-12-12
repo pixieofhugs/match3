@@ -29,10 +29,10 @@ pub fn opened(since: &Cell<f64>) -> f32 {
 /// the right. True when back is tapped.
 pub fn header(jw: &Jewels, k: &Mock, title: &str, mana: u8, n: u32, now: f32) -> bool {
     let m = k.m;
-    let back = corner_btn(jw, k.p(40.0, 45.0), 21.0 * m, Glyph::Back, m);
+    let back = corner_btn(jw, k.p(40.0, 45.0), 21.0 * m, Icon::Back, m);
     text(Style::ScreenTitle, title, k.p(195.0, 56.0), 0.5);
     let rune = k.p(326.0, 45.0);
-    jw.glow(rune, 30.0 * m, fade(LIGHT_OF[mana as usize], 0.35 + 0.1 * (now * 2.0).sin()));
+    jw.glow(rune, 30.0 * m, fade(LIGHT[mana as usize], 0.35 + 0.1 * (now * 2.0).sin()));
     jw.draw(mana, rune, 14.0 * m, now, 0, Pose::default());
     text(Style::Body.px(20.0 * m).tint(SILVER), &n.to_string(), vec2(k.p(352.0, 45.0).x, k.p(0.0, 52.0).y), 0.5);
     back
@@ -54,7 +54,7 @@ pub fn hero_frame(jw: &Jewels, pts: &[Vec2], gem: usize, m: f32, now: f32) {
     outline(pts, 9.0 * m, fade(OUTLINE, 0.9 * th));
     star_path(pts, m, 1.0, 4242, now, 0.0, th);
     let apex = pts[16]; // the lancet's tip
-    jw.glow(apex, 16.0 * m, fade(LIGHT_OF[gem], 0.7 * th));
+    jw.glow(apex, 16.0 * m, fade(LIGHT[gem], 0.7 * th));
     draw_poly(apex.x, apex.y + 2.0 * m, 3, 7.5 * m * th, -90.0, OUTLINE);
     draw_poly(apex.x, apex.y + 2.0 * m, 3, 6.0 * m * th, -90.0, GEMS[gem]);
 }
@@ -90,8 +90,7 @@ pub fn progress_ring(c: Vec2, r: f32, gem: usize, f: f32, m: f32) {
 pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, lv: u32, why: &str, m: f32) {
     locket(jw, c, r, m, 0.6, None, false);
     draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.9));
-    draw_circle(c.x - 4.0 * m, c.y - 3.0 * m, 9.0 * m, fade(SILVER_PALE, 0.55));
-    draw_circle(c.x + 1.0 * m, c.y - 6.0 * m, 8.0 * m, NIGHT_FACE);
+    icon::draw(Icon::Moon(icon::Phase::CRESCENT), c, 18.0 * m, BLANK);
     caption(c, r, &format!("lv {lv}"), false, 0.6, m);
     blocked(round_hit(c, r + 10.0 * m), why);
 }

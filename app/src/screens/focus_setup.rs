@@ -191,7 +191,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     screens::blocked(seal_rect, "finish this spell and the seal is yours ✨");
 
     // the break: one moon a minute, no words
-    waning_moons(jw, k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
+    waning_moons(k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
 
     // the ward: the apps the spell keeps out, each sealed in a little silver locket on a chain, inside a dotted ward ring
     if tapped(ward(jw, &k, &save.apps, k.p(0.0, WARD_Y).y, now)) {

@@ -25,8 +25,8 @@ pub fn draw(save: &mut Save, now: u64, one_more: &mut bool, jw: &Jewels, bee: &b
     crate::ribbon_btn(jw, again, "Focus again", Style::Ribbon, m, t, true);
     // "one more level" is a rose locket with the play sigil
     let lc = k.p(195.0, 734.0);
-    locket(jw, lc, 27.0 * m, m, 1.0, Some(LIGHT_OF[0]), true);
-    icons::sigil_icon(jw, Icon::Play, lc, 46.0 * m);
+    locket(jw, lc, 27.0 * m, m, 1.0, Some(LIGHT[0]), true);
+    icon::draw(Icon::Play, lc, 46.0 * m, WHITE);
     text(Style::Label.px(13.0 * m).tint(SILVER), "one more level", vec2(lc.x, lc.y + 46.0 * m), 0.5);
     let more = Rect::new(lc.x - 50.0 * m, lc.y - 30.0 * m, 100.0 * m, 82.0 * m);
     if tapped(again) {

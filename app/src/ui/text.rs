@@ -2,7 +2,8 @@
 //! (`app/tests/text_only_in_kit.rs`) fails on a raw font call anywhere else, so changing a face is one `FAMILY` line.
 //! A `Style` is a role (a title, a ribbon, a caption); it sets the face, the drop shadow, the colour and the size,
 //! and a caller may override the last two with `.px(size)` and `.tint(colour)`.
-use crate::stage::{draw_line, draw_text_ex};
+use crate::stage::draw_text_ex;
+use crate::ui::icon::{self, Icon};
 use crate::ui::theme::*;
 use macroquad::prelude::*;
 use std::cell::RefCell;
@@ -285,14 +286,10 @@ fn line(p: Pen, s: &str, at: Vec2, col: Color) {
 
 /// ✨ is a sparkle and ✓ a stroked tick, centred at `c.x`, sitting on the baseline `c.y`.
 fn draw_symbol(ch: char, c: Vec2, size: f32, col: Color) {
-    let k = size / 12.0;
     if ch == '\u{2713}' {
-        let c = c - vec2(0.0, 4.0 * k);
-        let (a, v, e) = (c + vec2(-3.5, 0.5) * k, c + vec2(-1.2, 3.0) * k, c + vec2(3.5, -3.0) * k);
-        draw_line(a.x, a.y, v.x, v.y, 1.8 * k, col);
-        draw_line(v.x, v.y, e.x, e.y, 1.8 * k, col);
+        icon::draw(Icon::Tick, c - vec2(0.0, size / 3.0), size, col);
     } else {
-        crate::jewel::sparkle(c - vec2(0.0, 0.3 * size), 0.55 * size, 0.0, col);
+        icon::draw(Icon::Sparkle, c - vec2(0.0, 0.3 * size), 1.1 * size, col);
     }
 }
 

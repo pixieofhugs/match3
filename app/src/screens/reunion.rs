@@ -65,7 +65,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
         draw_line(hook.x, hook.y, cc.x, cc.y - 26.0 * m, 1.5 * m, fade(SILVER, 0.8));
         locket(jw, cc, 25.0 * m, m, 1.0, Some(if i == 0 { GLOW_GOLD } else { PINK }), false);
         if i == 0 {
-            icons::sigil_icon(jw, Icon::Gift, cc, 34.0 * m);
+            icon::draw(Icon::Gift, cc, 34.0 * m, WHITE);
         } else {
             jw.draw(0, cc, 12.0 * m, now, 5411, Pose::default());
         }

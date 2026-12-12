@@ -174,7 +174,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     twinkle(jw, k.p(354.0, 324.0), 24.0 * m, now, 0.7);
     text(Style::ScreenTitle, "Feed", k.p(20.0, 378.0), 0.0);
     let close = k.p(346.0, 370.0);
-    let close_tap = corner_btn(jw, close, 24.0 * m, Glyph::Close, m);
+    let close_tap = corner_btn(jw, close, 24.0 * m, Icon::Close, m);
 
     // her energy: a heart of ten stars, one lit per meal
     let energy = save.garden.energy;
@@ -191,7 +191,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     text(Style::Caption.px(12.0 * m).tint(LABEL), &me.fill(l2), vec2(x(138.0), y(452.0)), 0.0);
     let gift = k.p(344.0, 434.0);
     jw.glow(gift, (30.0 + 4.0 * (now * 2.0).sin()) * m, fade(PINK, 0.4));
-    icons::sigil_icon(jw, Icon::Gift, gift, 34.0 * m);
+    icon::draw(Icon::Gift, gift, 34.0 * m, WHITE);
     if tapped(k.r(14.0, 404.0, 370.0, 60.0)) {
         energy_popover(&save.garden, me, vec2(x(195.0), y(448.0)), false);
     }

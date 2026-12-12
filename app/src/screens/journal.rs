@@ -78,7 +78,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     let answered = !save.can_answer(day);
     let sd = vec2(page.right() - 34.0 * m, page.bottom() - 30.0 * m);
     jw.glow(sd, 26.0 * m, fade(GEMS[3], if answered { 0.6 } else { 0.25 }));
-    icons::sigil_icon(jw, Icon::Seeds, sd, 28.0 * m);
+    icon::draw(Icon::Seeds, sd, 28.0 * m, WHITE);
     if !answered {
         draw_circle(sd.x, sd.y, 16.0 * m, SEAL_SHEEN.with_alpha(0.45));
     }

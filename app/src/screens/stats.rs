@@ -27,7 +27,7 @@ pub fn draw(s: &Stats, dev: bool, jw: &Jewels) -> Option<Event> {
     let cells = [(Icon::Focus, s.minutes.to_string(), "minutes played"), (Icon::Play, s.won.to_string(), "levels won"), (Icon::Moves, s.best_today.to_string(), "best cascade")];
     for (i, (icon, n, label)) in cells.into_iter().enumerate() {
         let cx = tiles.x + tiles.w * (i as f32 * 2.0 + 1.0) / 6.0;
-        icons::sigil_icon(jw, icon, vec2(cx, tiles.y + 62.0 * m), 40.0 * m);
+        icon::draw(icon, vec2(cx, tiles.y + 62.0 * m), 40.0 * m, WHITE);
         text(Style::BigNumber.px(30.0 * m), &n, vec2(cx, tiles.y + 114.0 * m), 0.5);
         text(Style::Small.px(12.0 * m).tint(LABEL), label, vec2(cx, tiles.y + 144.0 * m), 0.5);
     }
@@ -96,5 +96,5 @@ fn dump(s: &Stats, k: &Mock, jw: &Jewels) -> Option<Event> {
         text(Style::Gallery.px(24.0 * u).tint(GALLERY_INK), line, vec2(screen_width() / 2.0, y), 0.5);
     }
     text(Style::Gallery.px(18.0 * u).tint(GALLERY_INK), option_env!("SIGILS_VERSION").unwrap_or("dev build"), vec2(screen_width() / 2.0, foot + 20.0 * u), 0.5);
-    corner_btn(jw, k.p(40.0, 38.0), 24.0 * k.m, Glyph::Back, k.m).then_some(Event::Back)
+    corner_btn(jw, k.p(40.0, 38.0), 24.0 * k.m, Icon::Back, k.m).then_some(Event::Back)
 }
