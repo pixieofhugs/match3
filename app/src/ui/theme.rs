@@ -85,7 +85,6 @@ pub const TAB_TOP: Color = hex(0xc24680);
 pub const TAB_BOT: Color = hex(0xa8356f);
 pub const BLUSH: Color = hex(0xffd0e3);
 pub const GLOW_PINK: Color = Color::new(0.94, 0.5, 0.68, 1.0);
-pub const GLOW_SEAL: Color = Color::new(0.95, 0.45, 0.65, 1.0);
 pub const GLOW_CHARM: Color = Color::new(1.0, 0.55, 0.75, 1.0);
 pub const GLOW_PICK: Color = Color::new(0.95, 0.5, 0.7, 1.0);
 pub const PLUM: Color = hex(0x7a2a62);
@@ -101,7 +100,6 @@ pub const SUN_GOLD: Color = hex(0xf2d36b);
 pub const TOKEN_GOLD: Color = hex(0xf6dc8a);
 pub const COIN_GOLD: Color = hex(0xf2c96b);
 pub const GLOW_WARM: Color = Color::new(1.0, 0.95, 0.75, 1.0);
-pub const GLOW_CANDLE: Color = Color::new(1.0, 0.92, 0.6, 1.0);
 pub const CHARGE_RING: Color = Color::new(1.0, 0.95, 0.6, 1.0);
 pub const BOLT_GLOW: Color = Color::new(1.0, 0.95, 1.0, 1.0);
 pub const ROAD_SPARK: Color = hex(0xfff6d8);
@@ -159,8 +157,6 @@ pub const PENDANT_MARK: Color = Color::new(0.48, 0.07, 0.25, 1.0);
 pub const THREAD_PINK: Color = hex(0xffd6e6);
 pub const PEARL: Color = hex(0xead9fb);
 pub const PEARL_HI: Color = hex(0xfbf3ff);
-pub const WAX: Color = hex(0xd9437f);
-pub const WAX_DARK: Color = hex(0xa8285e);
 
 // Feed and Bumbleina's cloud
 pub const GLOW_FEED: Color = Color::new(1.0, 0.8, 0.92, 1.0);

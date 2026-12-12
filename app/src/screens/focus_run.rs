@@ -22,7 +22,7 @@ pub fn note_seal(paid: Option<u32>) {
 /// The top pill's text: the seal's payout for `SEAL_SECS` after it was noted, then the break's hint.
 fn seal_line(seal: Option<(u32, f64)>, now: f64) -> String {
     match seal.filter(|&(_, at)| now - at < SEAL_SECS) {
-        Some((n, _)) => format!("+{n} from your seal"),
+        Some((n, _)) => format!("+{n} from your last cast"),
         None => "Play opens on the break".to_string(),
     }
 }
@@ -361,7 +361,7 @@ mod seal_line_tests {
 
     #[test]
     fn seal_shows_for_five_seconds() {
-        assert_eq!(seal_line(Some((40, 10.0)), 14.9), "+40 from your seal");
+        assert_eq!(seal_line(Some((40, 10.0)), 14.9), "+40 from your last cast");
         assert_eq!(seal_line(Some((40, 10.0)), 15.0), "Play opens on the break");
         assert_eq!(seal_line(None, 0.0), "Play opens on the break");
     }

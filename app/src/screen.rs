@@ -117,7 +117,7 @@ pub enum Event {
     EndEarly,
     /// FocusDone's See (the buds that bloomed).
     OpenBloom,
-    /// The seal notify_dot on Main's Focus locket, or FocusSetup's "your seal is waiting" link: FocusDone, to break it (#259).
+    /// The seal notify_dot on Main's Focus locket, or FocusSetup's "your spell is waiting" link: FocusDone, to cast it (#259, #651).
     OpenSeal,
     /// A pot on Main that has bloomed: its index.
     OpenPotBloom(usize),

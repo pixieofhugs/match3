@@ -1,4 +1,4 @@
-//! "FocusDone": the spell she finished with its wax seal, one total, the break's moons, and Bumbleina's news of the buds.
+//! "FocusDone": the spell she finished and its last cast, one total, the break's moons, and Bumbleina's news of the buds.
 use super::*;
 use coven_meta::barn::Animal;
 use coven_meta::focus::Phase;
@@ -97,6 +97,45 @@ pub fn settle(save: &mut Save, now: u64) -> bool {
     changed
 }
 
+/// The news parts (their widths `w`, `dot` between them) laid in rows: whole parts fill a row of `avail`, then a second,
+/// never a third (it would land on the garland, #746); with the scale that fits the widest row into `avail`.
+fn news_rows(w: &[f32], dot: f32, avail: f32) -> (Vec<Vec<usize>>, f32) {
+    let width = |r: &[usize]| r.iter().map(|&i| w[i]).sum::<f32>() + dot * r.len().saturating_sub(1) as f32;
+    let mut rows: Vec<Vec<usize>> = vec![vec![]];
+    for (i, &wi) in w.iter().enumerate() {
+        let row = rows.last().unwrap();
+        if !row.is_empty() && rows.len() < 2 && width(row) + dot + wi > avail {
+            rows.push(vec![]);
+        }
+        rows.last_mut().unwrap().push(i);
+    }
+    let widest = rows.iter().map(|r| width(r)).fold(0.0, f32::max);
+    (rows, (avail / widest).min(1.0))
+}
+
+/// The news's pen size, and the least it shrinks to: 12px, the size readable on the phone.
+const NEWS_PX: f32 = 13.0;
+const NEWS_MIN_PX: f32 = 12.0;
+
+/// The news parts that fit two rows at `NEWS_MIN_PX` or more (`w` measures a part at `NEWS_PX`): all of them, else
+/// without "& more", else dropping the last part until they fit (Main's glow still shows that place).
+/// The kept parts, their rows, and the scale from `NEWS_PX`.
+fn news_fit(parts: &[&str], w: impl Fn(&str) -> f32, dot: f32, avail: f32) -> (Vec<String>, Vec<Vec<usize>>, f32) {
+    let mut keep: Vec<String> = parts.iter().map(|s| s.to_string()).collect();
+    for tries in 0.. {
+        let (rows, fit) = news_rows(&keep.iter().map(|s| w(s)).collect::<Vec<_>>(), dot, avail);
+        if fit * NEWS_PX >= NEWS_MIN_PX || keep.len() <= 1 {
+            return (keep, rows, fit);
+        }
+        if tries == 0 {
+            keep = keep.iter().map(|s| s.trim_end_matches(" & more").to_string()).collect();
+        } else {
+            keep.pop();
+        }
+    }
+    unreachable!()
+}
+
 /// The buds card's button: See when something bloomed, else Garden, never a road to an empty Bloom (#257).
 fn buds_button(new: usize) -> (&'static str, Event) {
     if new > 0 { ("See", Event::OpenBloom) } else { ("Garden", Event::Garden) }
@@ -121,24 +160,35 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
         text(Style::Label.px(13.0 * m).tint(LABEL), &format!("break · {}:{:02}", left / 60, left % 60), vec2(cx, y(108.0)), 0.5);
     }
 
-    // the hero: the spell she just cast, with the sealed bonus pressed into its foot (none after an early finish)
+    // the hero: the spell she just cast, its gathered magic waiting in the centre for the last cast (none after an early finish)
     let n = session.map_or(25, |s| (s.focus_secs / 60).max(1)) as usize;
     let mins = session.map_or(0, |s| s.paid_min);
     spell(jw, k.p(195.0, 232.0), 92.0 * m, n, (mins as usize).min(n), now, m);
-    if (b.roll_due || b.roll.is_some()) && wax_seal(jw, k.p(195.0, 326.0), 24.0 * m, b.roll, now, m) && b.roll.is_none() {
-        if let Some(s) = focus.as_mut() {
-            rewards.reveal(s, bank); // rolls once, credits, and the amount shows in its place
+    let pinned = std::env::var("SIGILS_SEALT").is_ok();
+    let mut land = 1.0;
+    if b.roll_due || b.roll.is_some() || pinned {
+        let tap = super::last_cast::hero(jw, k.p(195.0, 232.0), 92.0 * m, k.p(195.0, 400.0), b.roll, now, m);
+        if tap && b.roll.is_none() {
+            if let Some(s) = focus.as_mut() {
+                rewards.reveal(s, bank); // rolls once and credits; the cast carries the amount down
+            }
         }
+        land = super::last_cast::landed(now);
     }
 
-    // one number, then one quiet line that says where it came from
-    let total = mins + b.first_ever + b.first_day + b.comeback + b.roll.unwrap_or(0);
-    text(Style::BigNumber.px(30.0 * m).tint(CREAM), &format!("+{total} moves"), vec2(cx, y(410.0)), 0.5);
+    // one number, then one quiet line that says where it came from; the roll joins them as the cast lands
+    let roll = b.roll.unwrap_or(if pinned { 12 } else { 0 });
+    let landing = (land * std::f32::consts::PI).sin();
+    let total = mins + b.first_ever + b.first_day + b.comeback + (roll as f32 * land).round() as u32;
+    if landing > 0.01 {
+        jw.glow(vec2(cx, y(400.0)), 90.0 * m, fade(GLOW_SUN, 0.4 * landing));
+    }
+    text(Style::BigNumber.px(30.0 * m * (1.0 + 0.12 * landing)).tint(CREAM), &format!("+{total} moves"), vec2(cx, y(410.0)), 0.5);
     let mut parts = vec![format!("{mins} focused")];
     if let Some(w) = focus.as_ref().map(|s| s.wandered_min).filter(|&w| w > 0) {
         parts.push(format!("{w} wandered"));
     }
-    for (label, n) in [("first ever", b.first_ever), ("first today", b.first_day), ("welcome back", b.comeback), ("seal", b.roll.unwrap_or(0))] {
+    for (label, n) in [("first ever", b.first_ever), ("first today", b.first_day), ("welcome back", b.comeback), ("cast", if land > 0.0 { roll } else { 0 })] {
         if n > 0 {
             parts.push(format!("+{n} {label}"));
         }
@@ -164,23 +214,18 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     }
     // under it, her news from the other places: each part opens its place, and drops off once collected
     if !told.is_empty() {
-        let pen = Style::Speech.px(13.0 * m);
-        let (dot, avail) = (measure(pen, " · "), 236.0 * m);
-        // whole parts fill a row, then the next (at most three parts, so two rows)
-        let mut rows: Vec<Vec<(Place, &str, f32)>> = vec![vec![]];
-        for (p, t) in &told {
-            let w = measure(pen, t);
-            let row = rows.last_mut().unwrap();
-            if !row.is_empty() && row.iter().map(|r| r.2 + dot).sum::<f32>() + w > avail {
-                rows.push(vec![]);
-            }
-            rows.last_mut().unwrap().push((*p, t, w));
-        }
+        let pen = Style::Speech.px(NEWS_PX * m);
+        let parts: Vec<&str> = told.iter().map(|(_, t)| t.as_str()).collect();
+        let (said, rows, fit) = news_fit(&parts, |t| measure(pen, t), measure(pen, " · "), 236.0 * m);
+        let pen = Style::Speech.px(NEWS_PX * m * fit);
+        let dot = measure(pen, " · ");
+        let widths: Vec<f32> = said.iter().map(|t| measure(pen, t)).collect();
         for (j, row) in rows.iter().enumerate() {
             let ly = y(578.0 + 14.0 * j as f32);
-            let mut x = k.p(261.0, 0.0).x - (row.iter().map(|r| r.2).sum::<f32>() + dot * (row.len() - 1) as f32) / 2.0;
-            for (i, &(p, t, w)) in row.iter().enumerate() {
-                if i > 0 {
+            let mut x = k.p(261.0, 0.0).x - (row.iter().map(|&i| widths[i]).sum::<f32>() + dot * (row.len() - 1) as f32) / 2.0;
+            for (n, &i) in row.iter().enumerate() {
+                let ((p, _), t, w) = (&told[i], &said[i], widths[i]);
+                if n > 0 {
                     text(pen.tint(LABEL), " · ", vec2(x, ly), 0.0);
                     x += dot;
                 }
@@ -226,6 +271,22 @@ mod tests {
         assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::GardenPlace);
         assert_eq!(buds_button(2), ("See", Event::OpenBloom));
         assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::Bloom);
+    }
+
+    #[test]
+    fn the_news_never_takes_a_third_row() {
+        // the widest triple, at about 6.4px a character of 13px Speech
+        let w = |t: &str| t.len() as f32 * 6.4;
+        let (dot, avail) = (14.0, 236.0);
+        let (said, rows, fit) = news_fit(&["the Hums made honey & more", "the dragonfruit bowl is ready", "a chanterelle popped up"], w, dot, avail);
+        assert!(rows.len() <= 2, "{rows:?}");
+        assert!(fit * NEWS_PX >= NEWS_MIN_PX, "readable: {}px", fit * NEWS_PX);
+        assert_eq!(said[0], "the Hums made honey", "\"& more\" goes before a part does");
+        assert_eq!(rows.concat(), (0..said.len()).collect::<Vec<_>>(), "the kept parts, in order");
+        for r in &rows {
+            assert!((r.iter().map(|&i| w(&said[i])).sum::<f32>() + dot * (r.len() - 1) as f32) * fit <= avail + 0.01);
+        }
+        assert_eq!(news_rows(&[60.0, 60.0], dot, avail), (vec![vec![0, 1]], 1.0), "short news stays one row, full size");
     }
 
     #[test]

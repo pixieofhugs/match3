@@ -7,14 +7,15 @@ screens/caves.rs 18
 screens/create.rs 2
 screens/feed.rs 15
 screens/focus_run.rs 6
-screens/focus_setup.rs 6
+screens/focus_setup.rs 3
 screens/garden.rs 23
 screens/herbarium.rs 1
 screens/intro.rs 4
 screens/journal.rs 8
 screens/kitchen.rs 46
+screens/last_cast.rs 2
 screens/mod.rs 6
-screens/parts.rs 58
+screens/parts.rs 55
 screens/place.rs 3
 screens/pot_sheet.rs 10
 screens/reunion.rs 5
