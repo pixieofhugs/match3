@@ -145,6 +145,15 @@ const CARE: [&str; 9] = [
     "check on the kitchen? I'll keep the circle warm",
 ];
 const LINE_SECS: u64 = 90;
+/// The widest a line runs inside the FocusRun cloud, and the most rows it holds before it crowds the garland.
+const CLOUD_TEXT_W: f32 = 176.0;
+const CLOUD_ROWS: usize = 3;
+
+/// What she says as the spell builds, one per fifth of the session.
+fn spell_lines() -> [String; 5] {
+    ["ready when you are!", "ooh, a spark! keep going", "the circle is humming!", &format!("I can feel the {MANA} rising!"), "so close, nearly a spell!"]
+        .map(String::from)
+}
 static LAST_CARE: AtomicUsize = AtomicUsize::new(usize::MAX);
 
 /// The cloud's line for the session clock: spell and care alternate every 90 s. Also gives the care line's id.
@@ -257,9 +266,8 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
 
     // Bumbleina channelling in a magic mirror, and what she says in her cloud
     mirror(jw, bee, k.r(16.0, 452.0, 116.0, 190.0), m, t);
-    let rising = format!("I can feel the {MANA} rising!");
-    let says = ["ready when you are!", "ooh, a spark! keep going", "the circle is humming!", &rising, "so close, nearly a spell!"];
-    let spell = says[((f * 5.0) as usize).min(4)];
+    let says = spell_lines();
+    let spell = &says[((f * 5.0) as usize).min(4)];
     let say = if s.is_paused() {
         "resting a moment~"
     } else {
@@ -269,9 +277,15 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
         }
         line
     };
-    let w = (measure(Style::Speech.px(14.0 * m), say) / m + 44.0).clamp(110.0, 220.0);
-    let r = k.r(158.0 + (216.0 - w) / 2.0, 500.0, w, 64.0);
-    cloud(&k, r, &[say], r.y + 19.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)), t);
+    let pen = Style::Speech.px(14.0 * m);
+    let mut lines = wrap(pen, say, CLOUD_TEXT_W * m);
+    lines.truncate(CLOUD_ROWS); // the test keeps every line inside this
+    let widest = lines.iter().map(|l| measure(pen, l) / m).fold(0.0, f32::max);
+    let w = (widest + 44.0).clamp(110.0, CLOUD_TEXT_W + 44.0);
+    let h = 45.0 + 19.0 * lines.len() as f32; // 64 for one row, as before; grows about its middle
+    let r = k.r(158.0 + (216.0 - w) / 2.0, 532.0 - h / 2.0, w, h);
+    let words: Vec<&str> = lines.iter().map(String::as_str).collect();
+    cloud(&k, r, &words, r.y + 19.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)), t);
 
     // Pause, garden and End early hang as charms from a beaded silver garland
     let (g0, g1, sag) = (k.p(28.0, 652.0), k.p(362.0, 652.0), 18.0 * m);
@@ -398,5 +412,20 @@ mod pick_line_tests {
         assert_eq!(pick_line(180, "s"), ("s", None));
         assert_eq!(pick_line(270, "s"), (CARE[1], Some(1)));
         assert_eq!(pick_line(90 * (2 * CARE.len() as u64 + 1), "s").1, Some(0), "the list wraps");
+    }
+}
+
+#[cfg(test)]
+mod cloud_rows_tests {
+    use super::*;
+
+    #[test]
+    fn every_line_fits_the_cloud() {
+        // shortcut: 8 px a char stands in for Pacifico at 14 px (real fonts need a GL context); measure in-game if a line grows near the limit
+        let width = |t: &str| t.chars().count() as f32 * 8.0;
+        for line in CARE.iter().map(|s| s.to_string()).chain(spell_lines()).chain(["resting a moment~".into()]) {
+            let rows = crate::ui::text::wrap_by(&line, CLOUD_TEXT_W, &width);
+            assert!(rows.len() <= CLOUD_ROWS, "{line:?} takes {} rows", rows.len());
+        }
     }
 }
