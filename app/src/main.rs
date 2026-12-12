@@ -1813,6 +1813,24 @@ fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::
 }
 
 #[cfg(test)]
+mod stamp_sound_tests {
+    use super::stamps_crossed;
+
+    #[test]
+    fn each_stamp_rings_once_as_the_clock_passes_it() {
+        let mut rang = Vec::new();
+        let mut prev = 0.0;
+        for f in 1..=120 {
+            let t = f as f32 / 60.0;
+            rang.extend(stamps_crossed(prev, t, 4));
+            prev = t;
+        }
+        assert_eq!(rang, [0, 1, 2, 3]);
+        assert!(stamps_crossed(0.5, 2.0, 4).len() == 4 && stamps_crossed(2.0, 2.1, 4).is_empty());
+    }
+}
+
+#[cfg(test)]
 mod wish_card_tests {
     use super::*;
     use coven_meta::{garden::Species, want::WishStep::*};
@@ -2152,9 +2170,15 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     let n = loot.len() as f32;
     // a species without art keeps its rarity gem and the Seeds icon
     let seeded = paid.0.filter(|&s| screens::pot_sheet::has_art(coven_meta::garden::Bud::Plant(s)));
+    let rang = stamps_crossed(STAMPED.replace(t), t, loot.len());
     for (j, (gem, label)) in loot.iter().enumerate() {
         let slot = k.p(195.0 + (j as f32 - (n - 1.0) / 2.0) * 78.0, 428.0);
         let p = slot;
+        stage::plain();
+        if t >= 0.36 {
+            draw_circle(p.x, p.y, 23.0 * m, fade(FRAME, 0.35));
+            draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, fade(SV, 0.35));
+        }
         // each stamps in (part 2 + j), then a gold ring and sparks mark its landing
         stage::part(2 + j, Rect::new(p.x - 40.0 * m, p.y - 30.0 * m, 80.0 * m, 80.0 * m));
         draw_circle(p.x, p.y, 23.0 * m, FRAME);
@@ -2188,7 +2212,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
             }
         }
         // the star sound as each stamp lands
-        if !screen::reduced() && STAMPED.replace(t) < st + 0.2 && t >= st + 0.2 {
+        if !screen::reduced() && rang.contains(&j) {
             sfx::play("power-made-star");
         }
     }
@@ -2237,6 +2261,10 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
 thread_local! {
     /// Win's clock the frame before, for the stamp sounds.
     static STAMPED: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+/// The results whose stamp lands (0.92 + 0.16 s × j) between last frame's clock and this one's.
+fn stamps_crossed(prev: f32, t: f32, n: usize) -> Vec<usize> {
+    (0..n).filter(|&j| (prev < 0.72 + 0.16 * j as f32 + 0.2) && t >= 0.72 + 0.16 * j as f32 + 0.2).collect()
 }
 /// SIGILS_WIN_T pins Win's moment on a test bank, for shots.
 fn win_pin() -> Option<f32> {
