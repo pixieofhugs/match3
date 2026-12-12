@@ -1,5 +1,5 @@
 //! Play log: one line per event, `unix_ms event key=value ...`, appended to a file on the device.
-//! Pull it from the phone with `adb exec-out run-as dev.pixie.starshinesigils cat files/events.log`.
+//! Pull it from the phone with `adb exec-out run-as dev.pixie.starshinesigils cat files/events.log.1 files/events.log`.
 use std::io::{Read, Write};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -106,9 +106,10 @@ pub fn upload(log: &str, addr: &str) -> std::io::Result<()> {
     rotate_if_caught_up(log, &sent_path, sent, std::fs::metadata(log)?.len())
 }
 
-/// Everything is uploaded: keep it as `<log>.1` (one old file) and start over, so the log and the stats read stay small.
+/// Everything is uploaded and the log is big: keep it as `<log>.1` and start over, so the stats read stays small.
+/// Rotating a small log would throw away the stats history; this way `.1` plus the log hold at least MAX_POST.
 fn rotate_if_caught_up(log: &str, sent_path: &str, sent: u64, len: u64) -> std::io::Result<()> {
-    if len == 0 || sent != len {
+    if len < MAX_POST as u64 || sent != len {
         return Ok(());
     }
     std::fs::write(sent_path, "0")?; // first: a crash between the two steps re-sends, the receiver drops duplicates
@@ -116,9 +117,8 @@ fn rotate_if_caught_up(log: &str, sent_path: &str, sent: u64, len: u64) -> std::
 }
 
 /// The old log plus the current one, for the stats screen.
-pub fn read_all() -> String {
-    let p = path();
-    std::fs::read_to_string(format!("{p}.1")).unwrap_or_default() + &std::fs::read_to_string(&p).unwrap_or_default()
+pub fn read_all(p: &str) -> String {
+    std::fs::read_to_string(format!("{p}.1")).unwrap_or_default() + &std::fs::read_to_string(p).unwrap_or_default()
 }
 
 #[test]
@@ -258,11 +258,17 @@ fn caught_up_log_rotates_and_stats_read_both() {
     let log = dir.join("events.log").to_string_lossy().into_owned();
     let sent = format!("{log}.sent");
     std::fs::write(&log, "1 open \n").unwrap();
-    rotate_if_caught_up(&log, &sent, 3, 8).unwrap(); // behind: untouched
+    rotate_if_caught_up(&log, &sent, 8, 8).unwrap(); // caught up but small: untouched
+    assert!(std::path::Path::new(&log).exists() && !std::path::Path::new(&format!("{log}.1")).exists());
+    let big = "1 open \n".repeat(MAX_POST / 8);
+    std::fs::write(&log, &big).unwrap();
+    let len = big.len() as u64;
+    rotate_if_caught_up(&log, &sent, 3, len).unwrap(); // behind: untouched
     assert!(std::path::Path::new(&log).exists());
-    rotate_if_caught_up(&log, &sent, 8, 8).unwrap();
+    rotate_if_caught_up(&log, &sent, len, len).unwrap();
     assert!(!std::path::Path::new(&log).exists());
-    assert_eq!(std::fs::read_to_string(format!("{log}.1")).unwrap(), "1 open \n");
     assert_eq!(std::fs::read_to_string(&sent).unwrap(), "0");
+    std::fs::write(&log, "2 start level=1\n").unwrap();
+    assert_eq!(read_all(&log), big + "2 start level=1\n");
     std::fs::remove_dir_all(dir).unwrap();
 }
