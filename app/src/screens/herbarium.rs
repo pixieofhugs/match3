@@ -26,21 +26,29 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
     for (i, (label, cat)) in TABS.into_iter().enumerate() {
         let on = i == sel[0];
         let open = coven_meta::xp::category_open(cat, level, g);
-        let col = GEMS[[3, 0, 5, 2][i]];
-        let r = k.r(24.0 + i as f32 * 87.0, if on { 84.0 } else { 94.0 }, 82.0, 70.0); // four bookmarks, evenly along the top edge
-        let col = if open { col } else { mix(col, UNFOUND_SHADE, 0.6) }; // solid, so the row-by-row fill doesn't stripe
-        rrect_fill(r, 6.0 * m, |t| mix(mix(col, WHITE, 0.25), col, t));
-        outline(&rrect_points(r, 6.0 * m), 1.2 * m, fade(SILVER, if on { 1.0 } else { 0.5 }));
-        let ty = r.y + 27.0 * m;
+        let gem = GEMS[[3, 0, 5, 1][i]];
+        // the picked ribbon hangs longer and is lit; the rest sit shorter; a locked one is short and violet
+        let top = if !open { 90.0 } else if on { 78.0 } else { 94.0 };
+        let r = k.r(28.0 + i as f32 * 86.0, top, 72.0, 160.0 - top);
+        let (hi, lo) = if !open { (DIM_VIOLET, mix(DIM_VIOLET, UNFOUND_SHADE, 0.5)) } else if on { (mix(gem, WHITE, 0.12), mix(gem, PILL_DARK, 0.1)) } else { (mix(gem, PILL_DARK, 0.2), mix(gem, PILL_DARK, 0.45)) };
+        if on {
+            jw.glow(vec2(r.center().x, r.y + 30.0 * m), 50.0 * m, gem.with_alpha(0.4));
+        }
+        // one mesh so the notched tail is clean triangles; colour runs top to bottom
+        let (n, mid) = (r.w * 0.22, mix(hi, lo, 0.1));
+        let v = |x: f32, y: f32, c: Color| Vertex::new(x, y, 0.0, 0.0, 0.0, c);
+        let vertices = vec![v(r.x, r.y, hi), v(r.center().x, r.y + n, mid), v(r.right(), r.y, hi), v(r.right(), r.bottom(), lo), v(r.x, r.bottom(), lo)];
+        draw_mesh(&Mesh { vertices, indices: vec![0, 1, 4, 1, 3, 4, 1, 2, 3], texture: None });
+        let edge = [vec2(r.center().x, r.y + n), vec2(r.x, r.y), vec2(r.x, r.bottom()), vec2(r.right(), r.bottom()), vec2(r.right(), r.y), vec2(r.center().x, r.y + n)];
+        outline(&edge, 1.2 * m, fade(SILVER, if on { 1.0 } else { 0.5 }));
+        let ty = r.y + n + 22.0 * m;
         if open {
-            text(Style::Label.px(13.0 * m).tint(if on { WHITE } else { fade(WHITE, 0.85) }), label, vec2(r.center().x, ty), 0.5);
+            text(Style::Body.px(12.0 * m).tint(if on { WHITE } else { fade(WHITE, 0.85) }), &label.to_lowercase(), vec2(r.center().x, ty), 0.5);
             if tapped(Rect::new(r.x, r.y, r.w, page.y - r.y)) {
                 *sel = [i, 0];
             }
         } else {
-            let x0 = r.center().x - (18.0 * m + measure(Style::Small.px(11.0 * m), label)) / 2.0;
-            icons::sigil_icon(jw, Icon::Locked, vec2(x0 + 7.0 * m, ty - 5.0 * m), 20.0 * m);
-            text(Style::Small.px(11.0 * m).tint(fade(WHITE, 0.7)), label, vec2(x0 + 18.0 * m, ty), 0.0);
+            icons::sigil_icon(jw, Icon::Locked, vec2(r.center().x, r.y + n + 18.0 * m), 22.0 * m); // the name waits in the tap hint
             let name = label.to_lowercase();
             blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{name} are still growing ✨"), |lv| format!("{name} are napping till lv {lv} ✨")));
         }
