@@ -21,14 +21,14 @@ Everything below except the invader wizard is now **drawn in code** in `app/src/
 | Lvl | Element | Board sprites | Break / motion | Notes |
 |---|---|---|---|---|
 | 11 | **Gloom cloud** (1 layer) | 1: grey-lilac puff with a sleepy grumpy face | puff burst into star sparkles | must read as "blocks a cell", not as a piece |
-| 17 | **Frost** ⚙ | 1: pale ice-glitter tile drawn *under* the piece | cracks then sparkles away | tiles side by side, so the edges must join cleanly |
+| 17 | **Frost** ⚙ | drawn in light: pale rime feathers grow in from each corner of the tile, drawn *under* the piece | the feathers crack into slivers, then sparkle away | tiles side by side, so frozen neighbours' feathers must meet in a star |
 | 24 | **Thick cloud / storm cloud** | 2: thick cloud (2 layers), storm cloud (3 layers, tiny lightning) | each hit shows the next layer down | 3 sprites in all with the gloom cloud; layer count must read at a glance |
-| 30 | **Star seed** | 1: a seed with a little star sprout, gold-glow | "collected" sparkle + fly-to-HUD trail | a piece, so the same size as gems; must not look like a gem colour |
-| 37 | **Hex ribbon** ⚙ | 1: a dark-violet ribbon with a hex knot, drawn *over* a gem | ribbon unties and flutters off | sits over any of the 6 gems, so it needs to read on all of them |
+| 30 | **Star seed** | 1: a seed drawn in light with a little star sprout; it wakes and grows as it falls | the awake seed pops, then a "collected" sparkle + fly-to-HUD trail | a piece, so the same size as gems; must not look like a gem colour |
+| 37 | **Hex chain** ⚙ (the hex ribbon) | 1: a ring of orchid light links round the rune with a crest padlock at the bottom and a glint running round it, drawn *over* a gem | the padlock springs open and drops, and the links scatter outward and fade | sits over any of the 6 gems, so it needs to read on all of them |
 | 43 | **Deep frost** ⚙ | 1: thicker frost layer (2) | cracks to normal frost | pair with the frost tile |
-| 49 | **Mana jar** | 2 layers: glass jar + liquid fill (**tint**), fill drawn in 6 steps (0–6) | fills with a glug, then bursts into mana sparkles | one drawing for all 6 colours |
+| 49 | **Mana jar** | a glass jar drawn in light, a rune on its front that lights as it fills (fill 0–6, in the mana colour) | the rune lights fully and pops; a flash, slivers of glass and mana sparkles in the jar's colour | one drawing for all 6 colours |
 | 56 | **Hex stone** | 1: a dark rune-carved stone with a wizard's seal | splits and crumbles into sparkles | must look "too hard to match against"; not crystal-like, since purple mana grows magic crystals in the meta |
-| 64 | **Hex bramble** | 1: thorny violet vine tile, 1 growth sprite | snip-away leaves; sprouts into the next cell when it grows | the growth step must be easy to notice |
+| 64 | **Hex bramble** | 1: a plum thorny vine lit along its back in orchid light, thorns tipped with stars, a pulsing bud in the middle; 1 growth sprite | the plum/orchid snip: a silver flash, then leaves and thorns spin off; it grows by whipping a vine into the next cell | the growth step must be easy to notice |
 | 73 | **Invader tower** (2×2) | 3: whole, cracked, crumbling | collapses; a **chibi evil wizard** pops out and flees with a poof | the first time the invaders appear on screen: needs a wizard character design first (see below) |
 
 ## Character

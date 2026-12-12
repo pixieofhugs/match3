@@ -37,7 +37,7 @@ The player's saved-up moves, filled by focus sessions and drawn down by every sw
 One match-3 board with its own move limit and goals; in the story, one fight against the invaders.
 
 **Blocker**:
-A board element that gets in the way and is usually a goal: gloom cloud, frost, hex ribbon, mana jar, hex stone, hex bramble, invader tower. Rules in `design/levels.md`.
+A board element that gets in the way and is usually a goal: gloom cloud, frost, hex ribbon (on screen: "Hex chain"), mana jar, hex stone, hex bramble, invader tower. Rules in `design/levels.md`.
 _Avoid_: Obstacle
 
 **Star seed**:
