@@ -2,6 +2,7 @@
 //! sit on a pot, magic crystals (purple mana) sitting on a rock, and mushroom pals. Art comes from the local concept pipeline
 //! (tools/art: stage_guide.sh, split_stages.py); colours are final, never tinted (design/plants.md).
 use macroquad::prelude::*;
+use crate::stage::{draw_texture_ex};
 
 /// The 12 v1 species, in design/plants.md order (veggies, then fruits).
 pub const SPECIES: [&str; 12] = [

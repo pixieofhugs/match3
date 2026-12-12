@@ -3,6 +3,7 @@
 //! per jewel so nothing moves in step, wind up before big moves, hold poses.
 use coven_core::Power;
 use macroquad::prelude::*;
+use crate::stage::{draw_line, draw_mesh, draw_poly, draw_poly_lines, draw_rectangle, draw_triangle};
 use std::f32::consts::TAU;
 
 /// Sides for a circle of radius `r` px whose flats stay under a quarter pixel: macroquad's own

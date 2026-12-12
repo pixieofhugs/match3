@@ -3,6 +3,7 @@
 //! in a 60-unit box centred on 0,0.
 use crate::jewel::{draw_circle, sparkle, Jewels, GEMS, LIGHT, SHAPES};
 use macroquad::prelude::*;
+use crate::stage::{draw_ellipse, draw_line, draw_triangle};
 use std::f32::consts::TAU;
 
 #[derive(Clone, Copy, PartialEq, Debug)]

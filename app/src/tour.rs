@@ -71,7 +71,7 @@ impl Tour {
         if now - self.start < WARM {
             return;
         }
-        if !self.passive && phase(flow.going.is_some(), flow.busy(mode)) == "idle" {
+        if !self.passive && phase(flow.going.is_some(), flow.arriving(mode)) == "idle" {
             self.leg = None;
             let since = *self.settled.get_or_insert(now);
             if now - since > DWELL {
@@ -98,7 +98,7 @@ impl Tour {
             }
         }
         let name = format!("{mode:?}"); // "Apps { from_settings: true }" logs as Apps
-        self.timing = Some((name.split(' ').next().unwrap_or_default().to_string(), phase(flow.going.is_some(), flow.busy(mode))));
+        self.timing = Some((name.split(' ').next().unwrap_or_default().to_string(), phase(flow.going.is_some(), flow.arriving(mode))));
     }
 
     /// Call right before `next_frame`: the draws are batched, so flush them to count the submit as our work.
