@@ -197,7 +197,6 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     }
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
-    let mut ev = None;
     let n = (s.focus_secs / 60).max(1) as usize;
     let lit = (s.earned_min(now) as usize).min(n);
     let f = lit as f32 / n as f32;
@@ -207,7 +206,9 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     for (i, [x, y]) in spots.iter().take((f * spots.len() as f32).round() as usize).enumerate() {
         twinkle(jw, k.p(*x, *y), (12.0 + (i % 3) as f32 * 5.0) * m, t, i as f32 * 0.37);
     }
-    text(Style::Label.px(13.0 * m).tint(LABEL), &format!("focus · {n} min"), vec2(k.p(16.0, 0.0).x, k.p(0.0, 41.0).y), 0.0);
+    // the header's back is the peek at the garden: the session keeps running (#594)
+    let mut ev = header(jw, &k, "", true, None).then_some(Event::Back);
+    text(Style::Label.px(13.0 * m).tint(LABEL), &format!("focus · {n} min"), vec2(k.p(72.0, 0.0).x, k.p(0.0, 50.0).y), 0.0);
     let pill = k.r(196.0, 21.0, 176.0, 32.0);
     sv(pill, 16.0 * m, m);
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(pill.x + 18.0 * m, pill.center().y), 12.0 * m, MOON_GLOW);
@@ -291,30 +292,26 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
     cloud(&k, r, &words, r.y + 19.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)), t);
 
-    // Pause, garden and End early hang as charms from a beaded silver garland
+    // Pause and End early hang as charms from a beaded silver garland
     let (g0, g1, sag) = (k.p(28.0, 652.0), k.p(362.0, 652.0), 18.0 * m);
     let gp = garland(g0, g1, sag, 16, 4, m);
     let paused = s.is_paused();
-    let pause = charm(jw, gp(0.2), 30.0 * m, if paused { "resume" } else { "pause" }, Charm::Pause(paused), m, t, 0.0);
-    if tapped(pause) {
+    if Charm::new(CharmKind::Pause(paused), gp(0.33), 30.0 * m, if paused { "resume" } else { "pause" }).draw(jw).tapped {
         if paused {
             s.resume(now);
         } else {
             s.pause(now);
         }
     }
-    let peek = charm(jw, gp(0.5), 30.0 * m, "garden", Charm::Leaf, m, t, 0.85);
-    let end = charm(jw, gp(0.8), 30.0 * m, "end early", Charm::End, m, t, 1.7);
-    if tapped(end) {
+    if Charm::new(CharmKind::End, gp(0.67), 30.0 * m, "end early").phase(1.7).draw(jw).tapped {
         s.stop(now);
         ev = Some(Event::EndEarly);
-    } else if tapped(peek) {
-        ev = Some(Event::Back); // the session keeps running
     }
     if s.wandered_min > 0 {
         text(Style::Label.px(13.0 * m).tint(LABEL), &wandered(s.wandered_min), vec2(k.p(195.0, 0.0).x, k.p(0.0, 826.0).y), 0.5);
     }
-    if !bell_on && tapped(link("bell is off · turn on", k.p(195.0, 0.0).x, k.p(0.0, 842.0).y, 13.0 * m, m, 0.5)) {
+    if !bell_on && Link::new("bell is off · turn on", k.p(195.0, 842.0), 13.0 * m, 0.5).draw().tapped {
+
         crate::platform::open_notification_settings();
     }
     ev

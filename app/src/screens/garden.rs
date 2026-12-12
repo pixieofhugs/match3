@@ -286,7 +286,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     // parts (#357): the header, the hero, the picker row, the ribbon and the lockets under it
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     let green = save.garden.mana[GREEN as usize];
-    if place::header(jw, &k, "the garden", GREEN, green, now) {
+    if header(jw, &k, "the garden", true, Some((GREEN, green))) {
         ev = Some(Event::Back);
     }
 
@@ -408,7 +408,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         if grow <= 0.0 {
             continue;
         }
-        let c = k.p(46.0 + i as f32 * 74.0, 648.0);
+        let c = lockets(&k, i);
         let chosen = i == pick;
         let r = if chosen { 29.0 } else { 25.0 } * m * grow;
         if i < n {
@@ -416,13 +416,13 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             if moving.is_some_and(|(t, pot, _)| pot == i && t < 2.9) {
                 p = Plot { bud: p.bud.or(moving.map(|m| m.2)), bloomed: true, frac: 1.0 }; // the harvest is still in the plant
             }
-            let tap = gem_locket(jw, c, r, GREEN as usize, chosen, "", m, now, &|c| match p.bud {
+            let tap = Locket::new(c, r, GREEN as usize).ring(chosen).draw(jw, &|c| match p.bud {
                 Some(b) => {
                     locket_ground(c, r, matches!(b, Bud::Crystal(_)));
                     grown(art, b, p.stage(), c + vec2(0.0, r * 0.42), r * match p.stage() { Stage::Bloom => 1.2, Stage::Bud => 1.6, Stage::Sprout => 2.6 })
                 }
                 None => soil_mound(c + vec2(0.0, r * 0.35), r * 0.9, m, now),
-            });
+            }).tapped;
             place::progress_ring(c, r, GREEN as usize, p.frac, m);
             if p.bloomed {
                 notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
@@ -463,7 +463,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     // the ribbon, the herbarium and the pantry
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     let todo = act(&save.garden, pick);
-    if moving.is_none() && place::ribbon_w(jw, &k, todo.label(), e, now, 206.0) {
+    if moving.is_none() && place::ribbon_w(jw, &k, todo.label(), e, 206.0) {
         ev = perform(save, pick, todo, get_time());
         if todo == Act::Harvest {
             store.write(save);
@@ -472,7 +472,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     let pantry = k.p(338.0, 762.0);
     if e > 1.1 {
         let hc = k.p(264.0, 766.0);
-        if gem_locket(jw, hc, 21.0 * m, GREEN as usize, false, "", m, now, &|c| icon::draw(Icon::Herbarium, c, 26.0 * m, WHITE)) {
+        if Locket::new(hc, 21.0 * m, GREEN as usize).ring(false).draw(jw, &|c| icon::draw(Icon::Herbarium, c, 26.0 * m, WHITE)).tapped {
             ev = Some(Event::OpenHerbarium);
         }
         place::caption(hc, 21.0 * m, "herbarium", true, 1.0, m);
@@ -493,7 +493,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     for (at, i) in POPS.with_borrow(|p| p.clone()) {
         let u = (get_time() - at) as f32 / 0.45;
         if (0.0..1.0).contains(&u) {
-            let c = k.p(46.0 + i as f32 * 74.0, 648.0);
+            let c = lockets(&k, i);
             draw_circle_lines(c.x, c.y, (24.0 + 22.0 * ease(u)) * m, 2.5 * m * (1.0 - u), fade(WHITE, 0.9 * (1.0 - u)));
             jewel::sparkle(c + vec2(18.0, -18.0) * m * ease(u), 9.0 * m * (1.0 - u), 0.0, fade(BUTTER, 1.0 - u));
         }
@@ -501,7 +501,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     for (at, i) in WATERED.with_borrow(|w| w.clone()) {
         let u = (get_time() - at) as f32 / 0.9;
         if (0.0..1.0).contains(&u) {
-            let c = k.p(46.0 + i as f32 * 74.0, 648.0);
+            let c = lockets(&k, i);
             text(Style::Body.px(15.0 * m).tint(fade(BUTTER, 1.0 - u * u)), &format!("+{} min", coven_meta::garden::WATER_MIN), c + vec2(0.0, -(34.0 + 26.0 * ease(u)) * m), 0.5);
         }
     }

@@ -17,7 +17,7 @@ fn opens_at(cat: Category) -> Option<u32> {
 pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let back = header(&k, jw, "Herbarium");
+    let back = header(jw, &k, "Herbarium", true, None);
     text(Style::Body.px(14.0 * m).tint(LABEL), &format!("{} / {COLLECTIBLES}", g.found()), vec2(k.p(374.0, 0.0).x, k.p(0.0, 44.0).y), 1.0);
     let (ink, faint) = (DIARY_INK, DIARY_LABEL);
 
@@ -64,29 +64,27 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
     for i in 0..6 {
         let s = Species::ALL[sel[0] * 6 + i];
         let (found, shim) = (g.herbarium.contains(&s), g.shimmers.contains(&s));
-        let card = k.r(28.0 + (i % 3) as f32 * 114.0, 156.0 + (i / 3) as f32 * 176.0, 106.0, 160.0);
-        let picked = i == sel[1];
-        if picked {
-            jw.glow(card.center(), 90.0 * m, GLOW_PICK.with_alpha(0.35));
-        }
-        let tilt = (jewel::hash(700 + i as u32, 1) - 0.5) * 3.0 * m;
-        let frame = Rect::new(card.x + 8.0 * m, card.y + 12.0 * m + tilt, card.w - 16.0 * m, 108.0 * m);
-        rrect_fill(frame, 6.0 * m, |t| mix(SPECIMEN_TOP, SPECIMEN_FOOT, t));
-        outline(&rrect_points(frame, 6.0 * m), if picked { 2.2 } else { 1.0 } * m, if picked { PICKED_PINK } else { PENCIL.with_alpha(0.45) });
-        tape(vec2(frame.x + 14.0 * m, frame.y + 2.0 * m), -0.5, m);
-        tape(vec2(frame.right() - 14.0 * m, frame.y + 2.0 * m), 0.5, m);
-        if found {
-            super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, vec2(frame.center().x, frame.bottom() - 6.0 * m), super::pot_sheet::bloom_h_fit(art, Bud::Plant(s), 92.0 * m, frame.w - 12.0 * m)); // wide art (peach) shrinks to stay in its frame
-        } else {
-            dotted(&circle_pts(frame.center(), 28.0 * m, 48), 4.0 * m, 0.8 * m, PENCIL_DIM.with_alpha(0.5));
-            text(Style::SpeechLarge.px(26.0 * m).tint(PENCIL_DIM.with_alpha(0.5)), "?", vec2(frame.center().x, frame.center().y + 9.0 * m), 0.5);
-        }
-        if shim {
-            jw.glow(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 22.0 * m, fade(GLOW_GOLD, 0.7));
-            jewel::sparkle(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 11.0 * m * (0.85 + 0.15 * (now * 2.2 + i as f32).sin()), 0.0, STAR_GOLD);
-        }
-        text(Style::Speech.px(16.0 * m).tint(if found { ink } else { fade(faint, 0.7) }), s.name(), vec2(card.center().x, card.y + 146.0 * m), 0.5);
-        if tapped(card) {
+        let specimen = |card: Rect, picked: bool| {
+            let tilt = (jewel::hash(700 + i as u32, 1) - 0.5) * 3.0 * m;
+            let frame = Rect::new(card.x + 8.0 * m, card.y + 12.0 * m + tilt, card.w - 16.0 * m, 108.0 * m);
+            rrect_fill(frame, 6.0 * m, |t| mix(SPECIMEN_TOP, SPECIMEN_FOOT, t));
+            outline(&rrect_points(frame, 6.0 * m), if picked { 2.2 } else { 1.0 } * m, if picked { PICKED_PINK } else { PENCIL.with_alpha(0.45) });
+            tape(vec2(frame.x + 14.0 * m, frame.y + 2.0 * m), -0.5, m);
+            tape(vec2(frame.right() - 14.0 * m, frame.y + 2.0 * m), 0.5, m);
+            if found {
+                super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, vec2(frame.center().x, frame.bottom() - 6.0 * m), super::pot_sheet::bloom_h_fit(art, Bud::Plant(s), 92.0 * m, frame.w - 12.0 * m)); // wide art (peach) shrinks to stay in its frame
+            } else {
+                dotted(&circle_pts(frame.center(), 28.0 * m, 48), 4.0 * m, 0.8 * m, PENCIL_DIM.with_alpha(0.5));
+                text(Style::SpeechLarge.px(26.0 * m).tint(PENCIL_DIM.with_alpha(0.5)), "?", vec2(frame.center().x, frame.center().y + 9.0 * m), 0.5);
+            }
+            if shim {
+                jw.glow(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 22.0 * m, fade(GLOW_GOLD, 0.7));
+                jewel::sparkle(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 11.0 * m * (0.85 + 0.15 * (now * 2.2 + i as f32).sin()), 0.0, STAR_GOLD);
+            }
+            text(Style::Speech.px(16.0 * m).tint(if found { ink } else { fade(faint, 0.7) }), s.name(), vec2(card.center().x, card.y + 146.0 * m), 0.5);
+        };
+        if Tile::new(k.r(28.0 + (i % 3) as f32 * 114.0, 156.0 + (i / 3) as f32 * 176.0, 106.0, 160.0), i == sel[1]).draw(jw, &specimen).tapped {
+
             sel[1] = i;
         }
     }

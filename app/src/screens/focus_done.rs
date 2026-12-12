@@ -151,7 +151,7 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     let mut ev = None;
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
-    text(Style::PopupTitle, "all done!", vec2(cx, y(56.0)), 0.5);
+    header(jw, &k, "all done!", false, None);
 
     // the break, as a row of moons that wane one a minute
     if let Some(s) = session.filter(|s| s.phase(at) == Phase::OnBreak) {
@@ -240,17 +240,14 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
 
     // Garden and Focus again hang as charms; Play is a ribbon
     let gp = garland(k.p(156.0, 600.0), k.p(374.0, 600.0), 12.0 * m, 10, 5, m);
-    if tapped(charm(jw, gp(0.3), 26.0 * m, "garden", Charm::Leaf, m, now, 0.0)) {
+    if Charm::new(CharmKind::Leaf, gp(0.3), 26.0 * m, "garden").draw(jw).tapped {
         ev = Some(Event::Garden);
     }
-    if tapped(charm(jw, gp(0.72), 26.0 * m, "focus again", Charm::Wand, m, now, 1.7)) {
+    if Charm::new(CharmKind::Wand, gp(0.72), 26.0 * m, "focus again").phase(1.7).draw(jw).tapped {
         ev = Some(Event::OpenFocus);
     }
-    let play = k.r(36.0, 708.0, 318.0, 62.0);
-    jw.glow(play.center(), 150.0 * m, GLOW_PINK.with_alpha(0.25));
-    ribbon(play, "Play", Style::Ribbon);
-    jewel::sparkle(vec2(play.right() - 30.0 * m, play.y + 8.0 * m), 11.0 * m * (0.6 + 0.4 * (now * 2.4).sin()), 0.0, WHITE);
-    if tapped(play) {
+    if Ribbon::new(k.r(36.0, 708.0, 318.0, 62.0), "Play").draw(jw).tapped {
+
         ev = Some(Event::OpenLevel);
     }
     text(Style::Small.px(11.0 * m).tint(fade(LABEL, 0.8)), &super::stop_nudge::figures(&save.today), vec2(cx, y(800.0)), 0.5);

@@ -25,19 +25,6 @@ pub fn opened(since: &Cell<f64>) -> f32 {
     (get_time() - since.get()) as f32
 }
 
-/// The header: the back locket at x 40, the title centred, and the board's rune of the place's mana with its count at
-/// the right. True when back is tapped.
-pub fn header(jw: &Jewels, k: &Mock, title: &str, mana: u8, n: u32, now: f32) -> bool {
-    let m = k.m;
-    let back = corner_btn(jw, k.p(40.0, 45.0), 21.0 * m, Icon::Back, m);
-    text(Style::ScreenTitle, title, k.p(195.0, 56.0), 0.5);
-    let rune = k.p(326.0, 45.0);
-    jw.glow(rune, 30.0 * m, fade(LIGHT[mana as usize], 0.35 + 0.1 * (now * 2.0).sin()));
-    jw.draw(mana, rune, 14.0 * m, now, 0, Pose::default());
-    text(Style::Body.px(20.0 * m).tint(SILVER), &n.to_string(), vec2(k.p(352.0, 45.0).x, k.p(0.0, 52.0).y), 0.5);
-    back
-}
-
 /// Fills the lancet `pts` of hero `r` with `colour_at` (a colour for each point of the arch), as a fan from the centre.
 pub fn hero_fill(r: Rect, pts: &[Vec2], colour_at: impl Fn(Vec2) -> Color) {
     let v = |p: Vec2| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, colour_at(p));
@@ -123,20 +110,21 @@ pub fn caption(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32) {
 /// The ribbon at the bottom left, 20, 736, 252 by 52 (wide enough for "cook pumpkin soup again" at near full size),
 /// rising into place from 0.4 s after the screen opened, its label shrunk to clear the notches. Shown only when there
 /// is something to do; never dimmed. True when tapped.
-pub fn ribbon(jw: &Jewels, k: &Mock, label: &str, e: f32, now: f32) -> bool {
-    ribbon_w(jw, k, label, e, now, 252.0)
+pub fn ribbon(jw: &Jewels, k: &Mock, label: &str, e: f32) -> bool {
+    ribbon_w(jw, k, label, e, 252.0)
 }
 
 /// `ribbon` at mock width `w`, drawn and tapped alike: the Garden keeps 206 to clear its herbarium locket (x 233).
-pub fn ribbon_w(jw: &Jewels, k: &Mock, label: &str, e: f32, now: f32, w: f32) -> bool {
+pub fn ribbon_w(jw: &Jewels, k: &Mock, label: &str, e: f32, w: f32) -> bool {
     let m = k.m;
     let r = k.r(20.0, 736.0, w, 52.0);
     let rise = (1.0 - ease((e - 0.4) / 0.3)) * 40.0 * m;
     if e <= 0.4 {
         return false;
     }
-    ribbon_btn(jw, Rect::new(r.x, r.y + rise, r.w, r.h), label, Style::Ribbon.px(17.0 * m).fit(label, r.w - 52.0 * m), m, now, true); // shrunk to clear the notches
-    tapped(r)
+    let pen = Style::Ribbon.px(17.0 * m).fit(label, r.w - 52.0 * m); // shrunk to clear the notches
+    Ribbon::new(Rect::new(r.x, r.y + rise, r.w, r.h), label).pen(pen).draw(jw).tapped
+
 }
 
 /// The hero press after a tap at `since` (`get_time()`): (scale, side shift in mock px). 0.96 for 80 ms, and when the
@@ -162,7 +150,7 @@ pub fn pressed_hero(r: Rect, since: f64, nothing: bool) -> Rect {
 pub fn pantry_locket(jw: &Jewels, c: Vec2, n: u32, landings: &[(f32, bool)], m: f32, now: f32, pic: &dyn Fn(Vec2, f32)) -> bool {
     let gulp = landings.iter().map(|&(a, _)| (1.0 - (a / 0.18).abs()).max(0.0)).fold(0.0, f32::max);
     let r = (26.0 + 5.0 * gulp) * m;
-    let tap = gem_locket(jw, c, r, 1, !landings.is_empty(), "", m, now, &|_| {});
+    let tap = Locket::new(c, r, 1).ring(!landings.is_empty()).draw(jw, &|_| {}).tapped;
     pic(c + vec2(0.0, 2.0 * m), 15.0 * m * (1.0 + 0.15 * gulp));
     text(Style::Label.px(13.0 * m).tint(LABEL), &format!("pantry \u{b7} {n}"), vec2(c.x, c.y + r + 22.0 * m), 0.5);
     for (j, &(a, counts)) in landings.iter().enumerate() {

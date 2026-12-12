@@ -91,7 +91,7 @@ pub fn item(k: usize, jw: &Jewels) -> bool {
     }
     text(Style::Body.px(15.0 * m).tint(CREAM), &format!("{FREE_USES} free uses"), vec2(mk.p(232.0, 0.0).x, y(535.0)), 0.0);
     text(Style::Speech.px(16.0 * m).tint(BLUSH), "Here, this will help. It's yours!", vec2(cx, y(584.0)), 0.5);
-    pill_button(mk.r(44.0, 610.0, 302.0, 58.0), if charm { "Keep it for level starts" } else { "Into the satchel" }, true, m, now);
+    Pill::primary(mk.r(44.0, 610.0, 302.0, 58.0), if charm { "Keep it for level starts" } else { "Into the satchel" }).paint(); // the whole card is the tap
     tapped(card)
 }
 

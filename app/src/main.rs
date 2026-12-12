@@ -16,6 +16,7 @@ use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAM
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
 use coven_meta::tutorial;
 use ui::icon::{self, Gem, Icon, MOON_GLOW};
+use ui::control::{self, blocked, header, lockets, ribbon, round_hit, tapped, Charm, CharmKind, Link, Locket, Pill, Ribbon, RoundButton, Segmented, Switch, Tail, TextField, Tile, Toggle};
 use jewel::{draw_circle, draw_circle_lines, keys, Dust, Jewels, Pose, GEMS, LIGHT};
 use macroquad::audio;
 use macroquad::prelude::*;
@@ -606,7 +607,8 @@ impl Row {
         let r = Rect::new(self.x, self.y, w, self.h);
         self.x += w + self.h * 0.2;
         let (m, now) = (self.h / 44.0, get_time() as f32);
-        pill_button(r, "", primary, m, now);
+        let pill = if primary { Pill::primary(r, "") } else { Pill::secondary(r, "") };
+        pill.scale(m / Mock::new().m).paint(); // the editor sizes by its own unit
         let pen = if primary { Style::Heading.tint(WHITE) } else { Style::Body.tint(SILVER) };
         let shift = if gem.is_some() { r.h * 0.3 } else { 0.0 };
         text_mid(pen.px(r.h * 0.5), label, r.center() + vec2(shift, 0.0), 0.5);
@@ -963,7 +965,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
         let r = round_hit(slot(tray, s), 30.0 * u);
         if satchel.uses[k] == 0 {
             let why = if satchel.unlocked[k] { used_up(k).to_string() } else { format!("this one is napping till level {} ✨", UNLOCK_AT[k]) };
-            if screens::blocked(r, &why) {
+            if blocked(r, &why) {
                 return;
             }
         } else if tapped(r) {
@@ -1291,18 +1293,6 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
 }
 
 
-/// Every button goes through here, so every button ticks (#91).
-fn tapped(r: Rect) -> bool {
-    let hit = pressed() && r.contains(pointer());
-    if hit {
-        TICK.set(true);
-    }
-    hit
-}
-/// The square a round button answers taps in.
-fn round_hit(c: Vec2, r: f32) -> Rect {
-    Rect::new(c.x - r, c.y - r, 2.0 * r, 2.0 * r)
-}
 
 /// The mockups' 390×844 phone, scaled to fit the window and centred. `m` is one mockup px.
 struct Mock {
@@ -1453,14 +1443,6 @@ fn star_path(pts: &[Vec2], m: f32, g: f32, seed: u32, t: f32, deg: f32, trace: f
         }
     }
     reach
-}
-/// A Close or Back button: the round gem locket (gem 4, no label) with `g` on its face. True when tapped.
-fn corner_btn(jw: &Jewels, c: Vec2, r: f32, g: Icon, m: f32) -> bool {
-    stage::forced(|| screens::locket_btn(jw, c, r, 4, "", m, get_time() as f32, &|c| icon::draw(g, c, 0.85 * r, SILVER)))
-}
-/// Darkens a pill button that does nothing yet.
-fn dim(r: Rect, m: f32) {
-    rrect_fill(grow(r, 5.0 * m), r.h / 2.0 + 5.0 * m, |_| HALO_DARK.with_alpha(0.55));
 }
 /// The spec's corner sparkle: white with a lavender glow, twinkling .45↔1 every 2.6s.
 fn twinkle(jw: &Jewels, p: Vec2, size: f32, now: f32, delay: f32) {
@@ -1645,7 +1627,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     let pc = vec2(glass.x - 2.0 * m, glass.bottom() - 26.0 * m) + vec2(0.0, (now * 1.6).sin() * 1.5 * m);
     let page = Rect::new(pc.x - 28.0 * m, pc.y - 34.0 * m, 60.0 * m, 60.0 * m);
     if !on_road && !(ask && page.contains(pointer())) {
-        screens::blocked(glass, "my wardrobe is still being sewn ✨");
+        blocked(glass, "my wardrobe is still being sewn ✨");
     }
 
     // Bumbleina's wish (#14), pointing to her face
@@ -1696,7 +1678,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     jewel::silver_line(k.p(8.0, ty + 10.0), k.p(382.0, ty + 10.0), 1.0 * m);
 
     let fc = k.p(64.0, 728.0);
-    if screens::locket_btn(jw, fc, 34.0 * m, 4, "focus", m, now, &|c| icon::draw(Icon::Focus, c, 40.0 * m, WHITE)) {
+    if Locket::new(fc, 34.0 * m, Gem::SKY).label("focus").draw(jw, &|c| icon::draw(Icon::Focus, c, 40.0 * m, WHITE)).tapped {
         ev = Some(Event::OpenFocus);
     }
     if seal {
@@ -1709,14 +1691,14 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
     let hc = k.p(326.0, 728.0);
     let energy = garden.energy;
-    if screens::locket_btn(jw, hc, 34.0 * m, 0, "feed", m, now, &|c| screens::star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * m, energy, &|_| 0.0, now)) {
+    if Locket::new(hc, 34.0 * m, Gem::ROSE).label("feed").draw(jw, &|c| screens::star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * m, energy, &|_| 0.0, now)).tapped {
         ev = Some(Event::OpenFeed);
     }
     // Play: the same locket, bigger, the six runes turning round the moon inside it; a pink halo marks it the main way in
     let pc = k.p(195.0, 702.0);
     let pr = 62.0 * m;
     jw.glow(pc, (150.0 + 12.0 * (now * 1.4).sin()) * m, GLOW_PINK.with_alpha(0.22));
-    if screens::locket_btn(jw, pc, pr, 5, &format!("play · {level}"), m, now, &|c| {
+    if Locket::new(pc, pr, Gem::VIOLET).label(&format!("play · {level}")).draw(jw, &|c| {
         dotted(&(0..72).map(|i| c + Vec2::from_angle(i as f32 * TAU / 72.0 - now * 0.08) * (pr - 13.0 * m)).collect::<Vec<_>>(), 4.0 * m, 0.7 * m, fade(SILVER, 0.55));
         for (i, gem) in GEMS.iter().enumerate() {
             let q = c + Vec2::from_angle(i as f32 * TAU / 6.0 - TAU / 4.0 + now * 0.12) * (pr - 13.0 * m);
@@ -1725,7 +1707,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         }
         jw.glow(c, 34.0 * m, GLOW_STAR.with_alpha(0.35));
         icon::draw(Icon::Moon(icon::Phase::CRESCENT), c, 38.0 * m, MOON_GLOW);
-    }) {
+    }).tapped {
         ev = Some(Event::OpenLevel);
     }
     ev
@@ -1792,7 +1774,7 @@ fn places(k: &Mock, jw: &Jewels, player: usize, ready: [bool; 3], now: f32) -> O
                 }
             } else if let Some(lv) = wakes {
                 text(Style::Caption.px(10.0 * m).tint(fade(LABEL, 0.5)), &format!("wakes at lv {lv}"), vec2(base.x, ly + 15.0 * m), 0.5);
-                screens::blocked(hit, &format!("it's empty for now! friends come at lv {lv} ✨"));
+                blocked(hit, &format!("it's empty for now! friends come at lv {lv} ✨"));
             }
         }
     });
@@ -1967,8 +1949,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     }
     popup_frame(k.r(14.0, 84.0, 362.0, 590.0), m);
     stage::part(1, k.r(60.0, 96.0, 270.0, 86.0));
-    let close = k.p(350.0, 118.0);
-    let close_tap = corner_btn(jw, close, 20.0 * m, Icon::Close, m);
+    let close_tap = RoundButton::close(k.p(350.0, 118.0)).draw(jw).tapped;
     text(Style::PopupTitle, &format!("level {level}"), k.p(195.0, 132.0), 0.5);
     if hard {
         // the spec's gold "hard" chip
@@ -2010,49 +1991,44 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     stage::part(g0, k.r(60.0, 440.0, 270.0, 110.0));
     let gp = screens::garland(k.p(70.0, 462.0), k.p(320.0, 462.0), 12.0 * m, 10, 5, m);
     for (i, &ch) in CHARMS.iter().enumerate() {
-        let hook = gp(0.2 + 0.3 * i as f32);
-        let c = hook + vec2(0.0, 44.0 * m);
-        draw_line(hook.x, hook.y, c.x, c.y - 30.0 * m, 1.5 * m, fade(SILVER, 0.8));
-        pl.charm_slot[i] = c;
-        if satchel.unlocked[ch] {
-            if pl.charms[i] {
-                jw.glow(c, 46.0 * m, fade(GLOW_GOLD, 0.7));
-            }
-            satchel_item(jw, ch, c, 27.0 * m, satchel.uses[ch], now);
-            if pl.charms[i] {
-                jewel::silver_ring(c, 30.0 * m, 3.0 * m);
-            }
-            satchel_badge(ch, c, 27.0 * m, satchel.uses[ch], now);
-            if pl.touched {
-                // a resumed board: charms only drop onto a fresh one
-                draw_circle(c.x, c.y, 27.0 * m, SHADOW.with_alpha(0.6));
-                screens::blocked(round_hit(c, 30.0 * m), "charms join at the very start! try one on your next level ✨");
-            } else if satchel.uses[ch] == 0 {
-                screens::blocked(round_hit(c, 30.0 * m), used_up(ch));
-            } else if tapped(round_hit(c, 30.0 * m)) {
-                pl.charms[i] = !pl.charms[i];
-            }
+        let (hook, r, phase) = (gp(0.2 + 0.3 * i as f32), 27.0 * m, i as f32 * 0.85);
+        if !satchel.unlocked[ch] {
+            let why = format!("this charm is napping till level {} ✨", UNLOCK_AT[ch]);
+            let charm = Charm::new(CharmKind::Slot, hook, r, "").phase(phase).blocked(Some(&why));
+            pl.charm_slot[i] = charm.centre();
+            charm.draw(jw);
             continue;
         }
-        draw_circle(c.x, c.y, 27.0 * m, SLOT_DARK.with_alpha(0.9));
-        dotted(&circle_pts(c, 27.0 * m, 64), 4.0 * m, 0.75 * m, fade(SILVER, 0.6));
-        icon::draw(Icon::Locked, c, 34.0 * m, WHITE);
-        screens::blocked(round_hit(c, 30.0 * m), &format!("this charm is napping till level {} ✨", UNLOCK_AT[ch]));
+        // a resumed board: charms only drop onto a fresh one
+        let why = if pl.touched { Some("charms join at the very start! try one on your next level ✨") } else { (satchel.uses[ch] == 0).then(|| used_up(ch)) };
+        let charm = Charm::item(ch, hook, r).phase(phase).blocked(why);
+        let c = charm.centre();
+        pl.charm_slot[i] = c;
+        if pl.charms[i] {
+            jw.glow(c, 46.0 * m, fade(GLOW_GOLD, 0.7));
+        }
+        let tap = charm.draw(jw);
+        if satchel.uses[ch] == 0 || pl.touched {
+            draw_circle(c.x, c.y, r, SHADOW.with_alpha(0.6));
+        }
+        if pl.charms[i] {
+            jewel::silver_ring(c, 30.0 * m, 3.0 * m);
+        }
+        satchel_badge(ch, c, r, satchel.uses[ch], now);
+        if tap.tapped {
+            pl.charms[i] = !pl.charms[i];
+        }
     }
     let cast = k.r(36.0, 588.0, 318.0, 62.0);
     stage::part(g0 + 1, cast);
     // a card that just closed onto this leaves Cast asleep for a moment, fading up, so a double-tap can't skip it (#458)
     let lit = cast_lit(now, pl.arrived);
-    if lit < 1.0 {
-        ribbon_lit(cast, "Cast!", Style::Ribbon, lit);
-    } else {
-        ribbon_btn(jw, cast, "Cast!", Style::Ribbon, m, now, true);
-    }
+    let cast_tap = Ribbon::new(cast, "Cast!").lit(lit).draw(jw).tapped;
     stage::plain();
     draw_coins(pl, jw, now);
     if close_tap {
         Some(Event::Back)
-    } else if lit >= 1.0 && tapped(cast) {
+    } else if cast_tap {
         Some(Event::StartLevel)
     } else {
         None
@@ -2092,7 +2068,6 @@ const GOAL_SPAN: f32 = 290.0;
 
 /// "Pause" (#363): the board asleep under the moon, the Settings sound charms, Resume, and a garland of the rest.
 fn draw_pause(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
-    use screens::Charm;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
@@ -2112,25 +2087,25 @@ fn draw_pause(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
     text(Style::PopupTitle, "paused", k.p(195.0, 296.0), 0.5);
     for (i, (g, gem, label)) in [(Icon::Music, 0, "music"), (Icon::Sound, 4, "sounds"), (Icon::Buzz, 5, "buzz")].into_iter().enumerate() {
         stage::part(3 + i, Rect::new(k.p(80.0 + i as f32 * 115.0, 0.0).x - 40.0 * m, k.p(0.0, 330.0).y, 80.0 * m, 70.0 * m));
-        if screens::sound_charm(jw, k.p(80.0 + i as f32 * 115.0, 360.0), g, gem, label, sounds[i], m, now, i as f32) {
+        if Toggle::new(k.p(80.0 + i as f32 * 115.0, 360.0), g, gem, label, sounds[i]).phase(i as f32).draw(jw).tapped {
             sounds[i] = !sounds[i];
         }
     }
     let gp = screens::garland(k.p(60.0, 470.0), k.p(330.0, 470.0), 12.0 * m, 10, 5, m);
     // Resume is the biggest charm, in the middle (part 6, so it lands first); the others hang either side
-    for (part, at) in [(6, 0.5), (7, 0.17), (8, 0.83)] {
-        stage::part(part, Rect::new(gp(at).x - 44.0 * m, gp(at).y - 10.0 * m, 88.0 * m, 100.0 * m));
-    }
-    let resume = screens::charm(jw, gp(0.5), 36.0 * m, "resume", Charm::Pause(true), m, now, 0.0);
-    let restart = screens::charm(jw, gp(0.17), 26.0 * m, "start over", Charm::Wand, m, now, 0.0);
-    let garden = screens::charm(jw, gp(0.83), 26.0 * m, "garden", Charm::Leaf, m, now, 1.7);
-    [(resume, Event::Resume), (restart, Event::Restart), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
+    let part = |i: usize, at: f32| stage::part(i, Rect::new(gp(at).x - 44.0 * m, gp(at).y - 10.0 * m, 88.0 * m, 100.0 * m));
+    part(6, 0.5);
+    let resume = Charm::new(CharmKind::Pause(true), gp(0.5), 36.0 * m, "resume").draw(jw);
+    part(7, 0.17);
+    let restart = Charm::new(CharmKind::Wand, gp(0.17), 26.0 * m, "start over").draw(jw);
+    part(8, 0.83);
+    let garden = Charm::new(CharmKind::Leaf, gp(0.83), 26.0 * m, "garden").phase(1.7).draw(jw);
+    [(resume, Event::Resume), (restart, Event::Restart), (garden, Event::Garden)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
 }
 
 /// "OutOfMoves" (#363): the spell as far as it got under three sleepy gloom clouds, and Bumbleina saying it's okay.
 /// No "+5 moves" offer: there is no continue in the personal mode.
 fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
-    use screens::Charm;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
@@ -2166,15 +2141,13 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     screens::cloud(&k, say, &["that's okay!", "so cloudy today"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(74.0, 500.0)), now);
     let gp = screens::garland(k.p(156.0, 574.0), k.p(374.0, 574.0), 12.0 * m, 10, 5, m);
     stage::part(7, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
-    let garden = screens::charm(jw, gp(0.5), 26.0 * m, "garden", Charm::Leaf, m, now, 0.0);
+    // taps sleep for a moment so the last swipe can't skip past the popup
+    let quiet = pl.end_t < 0.7;
+    let garden = control::asleep(quiet, || Charm::new(CharmKind::Leaf, gp(0.5), 26.0 * m, "garden").draw(jw));
     let again = k.r(36.0, 700.0, 318.0, 62.0);
     stage::part(8, again);
-    ribbon_btn(jw, again, "Try again", Style::Ribbon, m, now, true);
-    // ignore taps for a moment so the last swipe can't skip past the popup
-    if pl.end_t < 0.7 {
-        return None;
-    }
-    [(again, Event::TryAgain), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
+    let again = control::asleep(quiet, || Ribbon::new(again, "Try again").draw(jw));
+    [(again, Event::TryAgain), (garden, Event::Garden)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
 }
 
 /// The moves-back reward counting up from 0 as the last stamp lands.
@@ -2304,7 +2277,8 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     stage::part(7, k.r(14.0, 560.0, 362.0, 200.0));
     // 14 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the ribbon (#366)
     let next = k.r(36.0, 574.0, 318.0, 62.0);
-    ribbon_btn(jw, next, "Next level", Style::Ribbon, m, now, true);
+    let next = Ribbon::new(next, "Next level").draw(jw);
+
     // plant: the won seed's sprout, mint; garden: the castle the way home leads to, rose
     let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
     let sow = if paid.0.is_some_and(|s| s.grows_in_caves()) { Event::OpenCaves } else { Event::OpenPot };
@@ -2338,7 +2312,10 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
         jewel::sparkle(vec2(x, y), (2.0 + 3.0 * jewel::hash(i, 5)) * m, now * 90.0 + i as f32 * 20.0, WHITE.with_alpha(0.9 * fade_in));
     }
     stage::part(7, k.r(14.0, 560.0, 362.0, 200.0)); // taps wait for the button to land
-    lockets.into_iter().chain([(next, Event::NextLevel)]).find(|(r, _)| tapped(*r)).map(|(_, e)| e)
+    if next.tapped {
+        return Some(Event::NextLevel);
+    }
+    lockets.into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
 }
 
 thread_local! {
@@ -2412,26 +2389,13 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let mut ev = None;
-    let back = k.p(40.0, 38.0);
-    if corner_btn(jw, back, 24.0 * m, Icon::Back, m) {
-        ev = Some(Event::Back);
-    }
-    text(Style::ScreenTitle, "Settings", k.p(80.0, 47.0), 0.0);
+    let mut ev = header(jw, &k, "Settings", true, None).then_some(Event::Back);
     twinkle(jw, k.p(352.0, 36.0), 18.0 * m, now, 0.4);
-    // a row's far end: a value, then a chevron when it opens something
-    let tail = |ry: f32, value: &str, col: Color, go: bool| {
-        let (x, y) = (k.p(344.0, 0.0).x, k.p(0.0, ry + 28.0).y);
-        text(Style::Body.px(14.0 * m).tint(col), value, vec2(x, y), 1.0);
-        if go {
-            icon::draw(Icon::Chevron, k.p(356.0, ry + 23.0), 18.0 * m, SILVER);
-        }
-    };
 
     screens::section_head(jw, &k, 78.0, 0, "Sound", now);
     sv(k.r(16.0, 103.0, 358.0, 112.0), 18.0 * m, m);
     for (i, (g, gem, label)) in [(Icon::Music, 0, "music"), (Icon::Sound, 4, "sounds"), (Icon::Buzz, 5, "buzz")].into_iter().enumerate() {
-        if screens::sound_charm(jw, k.p(80.0 + i as f32 * 115.0, 146.0), g, gem, label, sounds[i], m, now, i as f32) {
+        if Toggle::new(k.p(80.0 + i as f32 * 115.0, 146.0), g, gem, label, sounds[i]).phase(i as f32).draw(jw).tapped {
             sounds[i] = !sounds[i];
         }
     }
@@ -2443,24 +2407,20 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
             if i > 0 {
                 dotted(&[k.p(54.0, ry), k.p(360.0, ry)], 4.0 * m, 0.6 * m, fade(SILVER, 0.25));
             }
-            let soon = matches!(kind, Soon);
-            screens::gem_row(jw, &k, ry, gem, label, soon, now);
-            match kind {
-                Stats => tail(ry, "", LABEL, true),
-                Apps => tail(ry, &format!("{apps_on} apps"), LABEL, true),
-                Usage if access => tail(ry, "allowed", OK_GREEN, false),
-                Usage => tail(ry, "open", LABEL, true),
-                Tutorial => tail(ry, if *tutorial { "on" } else { "off" }, LABEL, false),
-                Calm => tail(ry, if *calm { "on" } else { "off" }, LABEL, false),
-                FaceDown => tail(ry, if *facedown { "on" } else { "off" }, LABEL, false),
-                Soon => {
-                    icon::draw(Icon::Moon(icon::Phase::CRESCENT), k.p(352.0, ry + 23.0), 12.0 * m, MOON_GLOW);
-                    text(Style::Caption.px(12.0 * m).tint(fade(LABEL, 0.55)), "soon", vec2(k.p(340.0, 0.0).x, k.p(0.0, ry + 28.0).y), 1.0);
-                }
-            }
-            if soon {
-                screens::blocked(k.r(16.0, ry, 358.0, 46.0), "I'm still making that one! ✨");
-            } else if tapped(k.r(16.0, ry, 358.0, 46.0)) {
+            let on_off = |on: bool| Tail::Value(if on { "on" } else { "off" }, LABEL, false);
+            let apps = format!("{apps_on} apps");
+            let tail = match kind {
+                Stats => Tail::Value("", LABEL, true),
+                Apps => Tail::Value(&apps, LABEL, true),
+                Usage if access => Tail::Value("allowed", OK_GREEN, false),
+                Usage => Tail::Value("open", LABEL, true),
+                Tutorial => on_off(*tutorial),
+                Calm => on_off(*calm),
+                FaceDown => on_off(*facedown),
+                Soon => Tail::Soon,
+            };
+            if control::Row::new(ry, gem, label, tail).draw(jw, &k).tapped {
+
                 match kind {
                     Stats => *ev = Some(Event::OpenStats),
                     Apps => *ev = Some(Event::OpenApps),
@@ -2525,80 +2485,6 @@ fn outline(pts: &[Vec2], w: f32, col: Color) {
 fn grow(r: Rect, by: f32) -> Rect {
     Rect::new(r.x - by, r.y - by, r.w + 2.0 * by, r.h + 2.0 * by)
 }
-/// The spec's pill buttons: `primary` is the pink one with a lip and a shimmer, otherwise dark with a silver stroke.
-fn pill_button(r: Rect, label: &str, primary: bool, m: f32, now: f32) {
-    let rad = r.h / 2.0;
-    let dark = OUTLINE;
-    if primary {
-        rrect_fill(Rect::new(r.x - 4.5 * m, r.y - 4.5 * m + 5.0 * m, r.w + 9.0 * m, r.h + 9.0 * m), rad + 4.5 * m, |_| dark); // the lip
-    }
-    outline(&rrect_points(grow(r, 3.75 * m), rad + 3.75 * m), 1.5 * m, SILVER_LINE.with_alpha(if primary { 0.6 } else { 0.5 }));
-    rrect_fill(grow(r, 3.0 * m), rad + 3.0 * m, |_| dark);
-    if primary {
-        let (top, mid, bot) = (PINK_HI, PINK, PINK_LO);
-        rrect_fill(r, rad, |t| if t < 0.45 { mix(top, mid, t / 0.45) } else { mix(mid, bot, (t - 0.45) / 0.55) });
-        // the shimmer sweeps across every 3.6s
-        let sweep = (now / 3.6).fract() * 1.6 - 0.3;
-        let (x0, x1) = ((r.x + r.w * sweep).max(r.x + rad), (r.x + r.w * (sweep + 0.08)).min(r.right() - rad - r.h * 0.3));
-        if x1 > x0 {
-            let (t, b, k) = (r.y + r.h * 0.1, r.y + r.h * 0.9, r.h * 0.3); // a slanted band
-            let c = WHITE.with_alpha(0.22);
-            draw_triangle(vec2(x0 + k, t), vec2(x1 + k, t), vec2(x0, b), c);
-            draw_triangle(vec2(x1 + k, t), vec2(x1, b), vec2(x0, b), c);
-        }
-    } else {
-        rrect_fill(r, rad, |_| PILL_DARK);
-    }
-    outline(&rrect_points(r, rad), 2.0 * m, if primary { WHITE } else { SILVER });
-    if primary {
-        text_mid(Style::Button.px(18.0 * m), label, r.center(), 0.5);
-    } else {
-        text_mid(Style::Body.px(17.0 * m).tint(SILVER), label, r.center(), 0.5);
-    }
-}
-/// A pink banner with notched ends and its title in Cinzel (the spec's `.ribbon`).
-fn ribbon(r: Rect, label: &str, pen: impl Into<Pen>) {
-    ribbon_in(r, label, pen, true);
-}
-/// `ribbon`, darkened (mesh and label) when `on` is false.
-fn ribbon_in(r: Rect, label: &str, pen: impl Into<Pen>, on: bool) {
-    ribbon_lit(r, label, pen, on as u8 as f32);
-}
-/// `ribbon` at `lit` 0 (darkened) to 1 (full colour), for one that fades up.
-fn ribbon_lit(r: Rect, label: &str, pen: impl Into<Pen>, lit: f32) {
-    let n = r.w * 0.07;
-    let (l, y) = (r.x, r.center().y);
-    let shade = |c: Color| mix(c, PILL_DARK, 0.6 * (1.0 - lit));
-    let (top, bot) = (shade(PINK), shade(PINK_LO));
-    // one mesh, so the notched ends are clean triangles; colour runs top to bottom
-    let v = |x: f32, vy: f32, c: Color| Vertex::new(x, vy, 0.0, 0.0, 0.0, c);
-    let (rr, b, mid) = (r.right(), r.bottom(), mix(top, bot, 0.5));
-    let vertices = vec![v(l, r.y, top), v(rr, r.y, top), v(rr - n, y, mid), v(rr, b, bot), v(l, b, bot), v(l + n, y, mid)];
-    draw_mesh(&Mesh { vertices, indices: vec![0, 1, 2, 0, 2, 5, 5, 2, 3, 5, 3, 4], texture: None });
-    text_mid(pen.into().tint(shade(WHITE)).drop_tint(shade(PINK_DROP)), label, r.center(), 0.5);
-}
-/// The in-game popups' main action (#363): the house ribbon on a soft pink glow, a white sparkle drifting along it
-/// every 3.2s. No pills.
-fn ribbon_btn(jw: &Jewels, r: Rect, label: &str, pen: impl Into<Pen>, m: f32, now: f32, on: bool) {
-    if !on {
-        ribbon_in(r, label, pen, false); // no glow or sparkle
-        return;
-    }
-    jw.glow(r.center(), 150.0 * m, GLOW_PINK.with_alpha(0.25));
-    ribbon(r, label, pen);
-    // the popup's arrival ends with a soft white band sweeping across the button (#358)
-    let sh = stage::shine();
-    if sh > 0.0 && sh < 1.0 {
-        let (bw, x0) = (r.w * 0.3, r.x - r.w * 0.3 + (r.w * 1.3) * sh);
-        let (a, b) = (x0.max(r.x), (x0 + bw).min(r.right()));
-        if b > a {
-            draw_rectangle(a, r.y + 2.0 * m, b - a, r.h - 4.0 * m, WHITE.with_alpha(0.35 * (sh * std::f32::consts::PI).sin()));
-        }
-    }
-    let u = (now / 3.2).fract();
-    let a = (u * std::f32::consts::PI).sin();
-    jewel::sparkle(vec2(r.x + r.w * (0.18 + 0.64 * u), r.y + r.h * 0.28), 7.0 * m * a, 0.0, WHITE.with_alpha(0.9 * a));
-}
 
 /// "BankEmpty" (#363): the board waits under Bumbleina's mirror while she asks you to focus with her. Never a fail.
 /// "Focus together" goes to FocusSetup and the garden charm to Main, both keeping the board.
@@ -2625,14 +2511,14 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     icon::draw(Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m, WHITE);
     let focus = k.r(36.0, 580.0, 318.0, 62.0);
     stage::part(5, focus);
-    ribbon_btn(jw, focus, "Focus together", Style::Ribbon, m, now, true);
+    let focus = Ribbon::new(focus, "Focus together").draw(jw);
     let gp = screens::garland(k.p(120.0, 674.0), k.p(270.0, 674.0), 12.0 * m, 10, 5, m);
     stage::part(6, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
-    let garden = screens::charm(jw, gp(0.5), 26.0 * m, "garden", screens::Charm::Leaf, m, now, 0.0);
+    let garden = Charm::new(CharmKind::Leaf, gp(0.5), 26.0 * m, "garden").draw(jw);
     if cfg!(not(target_os = "android")) {
         text(Style::Small.px(11.0 * m).tint(DEV_NOTE.with_alpha(0.5)), "dev: G gives 10 moves", vec2(k.p(195.0, 0.0).x, k.p(0.0, 822.0).y), 0.5);
     }
-    [(focus, Event::OpenFocus), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
+    [(focus, Event::OpenFocus), (garden, Event::Garden)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
 }
 
 fn resize(l: &mut Level, w: usize, h: usize) {
@@ -2661,7 +2547,7 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, err:
         }
     }
     let r = rate.get_or_insert_with(|| win_rate(l, 30));
-    text(Style::ScreenTitle.px(22.0 * u), &format!("editing {:04}.txt", *idx + 1), vec2(screen_width() / 2.0, 32.0 * u), 0.5);
+    text(Style::PopupTitle.px(22.0 * u), &format!("editing {:04}.txt", *idx + 1), vec2(screen_width() / 2.0, 32.0 * u), 0.5);
     text(Style::Body.px(16.0 * u).tint(LABEL), &format!("bot wins {:.0}%", *r * 100.0), vec2(screen_width() / 2.0, 54.0 * u), 0.5);
     if let Some(e) = err.as_deref() {
         text(Style::Label.px(13.0 * u).tint(LABEL), &format!("not saved: {e}"), vec2(screen_width() / 2.0, 76.0 * u), 0.5);

@@ -112,12 +112,9 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
     let mut ev = None;
     let mut hit_field = false;
 
-    if editing {
-        let back = k.p(40.0, 38.0);
-        if corner_btn(jw, back, 24.0 * m, Icon::Back, m) {
-            type_in(None);
-            ev = Some(Event::Back);
-        }
+    if header(jw, &k, if editing { "your starling" } else { "a starling appears" }, editing, None) {
+        type_in(None);
+        ev = Some(Event::Back);
     }
     // step 1 of 3: full moon, half, new (first run only)
     let my = y(22.0);
@@ -128,7 +125,6 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
             draw_line(c.x + 17.0 * m, my, c.x + 39.0 * m, my, 1.5 * m, fade(SILVER, 0.5));
         }
     }
-    text(Style::ScreenTitle, if editing { "your starling" } else { "a starling appears" }, k.p(195.0, 60.0), 0.5);
     arch(jw, k.r(133.0, 78.0, 124.0, 180.0), m);
     bee.draw(k.p(195.0, 254.0), 166.0 * m, now, false);
     twinkle(jw, k.p(132.0, 110.0), 24.0 * m, now, 0.0);
@@ -136,20 +132,15 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
 
     // a text box; empty shows its blank faded, the open one has a blinking caret
     let text_field = |me: &mut Bumbleina, i: usize, r: Rect, pen: Pen, rad: f32| {
-        sv(r, rad * m, m);
         let s = field(me, i).clone();
         let (shown, col) = if s.is_empty() { (BLANKS[i], fade(LABEL, 0.6)) } else { (s.as_str(), WHITE) };
         let (cx, align) = if i == 0 { (r.x + 18.0 * m, 0.0) } else { (r.center().x, 0.5) };
         let base = r.center().y + pen.mid();
+        let end = cx + measure(pen, &s) * (1.0 - align);
+        let field = TextField::new(r, typing_in == Some(i), vec2(end + 2.0 * m, base), pen.size).boxed(rad * m);
+        field.back();
         text(pen.tint(col), shown, vec2(cx, base), align);
-        if typing_in == Some(i) {
-            outline(&rrect_points(grow(r, 4.5 * m), (rad + 4.5) * m), 1.5 * m, SUN_GOLD);
-            if (now * 2.0).fract() < 0.5 {
-                let end = cx + measure(pen, &s) * (1.0 - align);
-                draw_line(end + 2.0 * m, base - pen.size * 0.8, end + 2.0 * m, base + 3.0 * m, 1.5 * m, WHITE);
-            }
-        }
-        let hit = tapped(r);
+        let hit = field.draw().tapped;
         if hit {
             type_in(Some(i));
         }
@@ -163,58 +154,44 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
     let presets = [Pronouns::she_her(), Pronouns::he_him(), Pronouns::they_them()];
     let custom = !presets.contains(&me.pronouns) || matches!(typing_in, Some(1..=3));
     text(Style::Label.px(13.0 * m).tint(LABEL), "pronouns", vec2(x(16.0), y(366.0)), 0.0);
-    sv(k.r(16.0, 376.0, 358.0, 56.0), 28.0 * m, m);
     let on = if custom { 3 } else { presets.iter().position(|p| *p == me.pronouns).unwrap_or(3) };
-    for (i, opt) in presets.iter().map(|p| p.they.as_str()).chain(["custom"]).enumerate() {
-        let r = k.r(20.0 + i as f32 * 88.5, 384.0, 84.5, 40.0);
-        tab(r, opt, i == on, m, 1.0);
-        if tapped(r) {
-            if i < 3 {
-                me.pronouns = presets[i].clone();
-            } else if !custom {
-                me.pronouns = Pronouns::custom("", "", "", false);
-                hit_field = true;
-                type_in(Some(1));
-            }
+    let opts: Vec<&str> = presets.iter().map(|p| p.they.as_str()).chain(["custom"]).collect();
+    match Segmented::new(k.r(16.0, 376.0, 358.0, 56.0), &opts, on).draw() {
+        Some(i) if i < 3 => me.pronouns = presets[i].clone(),
+        Some(_) if !custom => {
+            me.pronouns = Pronouns::custom("", "", "", false);
+            hit_field = true;
+            type_in(Some(1));
         }
+        _ => {}
     }
     let dy = if custom { 56.0 } else { 0.0 };
     if custom {
         for i in 1..4 {
             hit_field |= text_field(me, i, k.r(16.0 + (i - 1) as f32 * 90.5, 444.0, 84.5, 42.0), Style::Body.px(15.0 * m), 21.0);
         }
-        let r = k.r(287.5, 444.0, 86.5, 42.0);
-        sv(r, 21.0 * m, m);
-        tab(grow(r, -3.0 * m), "plural", me.pronouns.plural, m, 1.0);
-        if tapped(r) {
+        if Switch::new(k.r(287.5, 444.0, 86.5, 42.0), "plural", me.pronouns.plural).draw().tapped {
             me.pronouns.plural = !me.pronouns.plural;
         }
     }
 
     text(Style::Label.px(13.0 * m).tint(LABEL), "title", vec2(x(16.0), y(454.0 + dy)), 0.0);
-    sv(k.r(16.0, 464.0 + dy, 358.0, 56.0), 28.0 * m, m);
-    for (i, opt) in ["Princess", "Prince", "Royal", "none"].into_iter().enumerate() {
-        let r = k.r(20.0 + i as f32 * 88.5, 472.0 + dy, 84.5, 40.0);
-        tab(r, opt, me.title == TITLES[i], m, 1.0);
-        if tapped(r) {
-            me.title = TITLES[i];
-        }
+    let on = TITLES.iter().position(|t| *t == me.title).unwrap_or(usize::MAX);
+    if let Some(i) = Segmented::new(k.r(16.0, 464.0 + dy, 358.0, 56.0), &["Princess", "Prince", "Royal", "none"], on).draw() {
+        me.title = TITLES[i];
     }
 
     text(Style::Label.px(13.0 * m).tint(LABEL), "outfit", vec2(x(16.0), y(542.0 + dy)), 0.0);
     for (i, (gem, label)) in [(0u8, "star dress"), (3, "overalls"), (4, "prince coat")].into_iter().enumerate() {
-        let r = k.r(16.0 + i as f32 * 123.3, 552.0 + dy, 111.3, 70.0);
-        let on = me.outfit as usize == i;
-        if on {
-            jw.glow(r.center(), 80.0 * m, fade(SUN_GOLD, 0.35));
-        }
-        sv(r, 16.0 * m, m);
-        if on {
-            outline(&rrect_points(grow(r, 4.5 * m), 20.5 * m), 1.5 * m, SUN_GOLD);
-        }
-        jw.draw(gem, vec2(r.center().x, r.y + 24.0 * m), 9.0 * m, now, 5500 + i as u32, Pose::default());
-        text(Style::Label.px(13.0 * m).tint(SILVER), label, vec2(r.center().x, r.y + 52.0 * m), 0.5);
-        if tapped(r) {
+        let card = |r: Rect, on: bool| {
+            sv(r, 16.0 * m, m);
+            if on {
+                outline(&rrect_points(grow(r, 4.5 * m), 20.5 * m), 1.5 * m, SUN_GOLD);
+            }
+            jw.draw(gem, vec2(r.center().x, r.y + 24.0 * m), 9.0 * m, now, 5500 + i as u32, Pose::default());
+            text(Style::Label.px(13.0 * m).tint(SILVER), label, vec2(r.center().x, r.y + 52.0 * m), 0.5);
+        };
+        if Tile::new(k.r(16.0 + i as f32 * 123.3, 552.0 + dy, 111.3, 70.0), me.outfit as usize == i).draw(jw, &card).tapped {
             me.outfit = i as u8; // main.rs dresses the rig from this
         }
     }
@@ -222,20 +199,13 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
     // hair: the index is saved, but there is one hairstyle in the art so far
     text(Style::Label.px(13.0 * m).tint(LABEL), "hair", vec2(x(16.0), y(644.0 + dy)), 0.0);
     text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.6)), "art coming soon", vec2(x(374.0), y(644.0 + dy)), 1.0);
-    sv(k.r(16.0, 654.0 + dy, 358.0, 52.0), 26.0 * m, m);
-    for i in 0..3 {
-        let r = k.r(20.0 + i as f32 * 118.0, 660.0 + dy, 114.0, 40.0);
-        tab(r, &format!("style {}", i + 1), me.hairstyle as usize == i, m, 1.0);
-        if tapped(r) {
-            me.hairstyle = i as u8;
-        }
+    if let Some(i) = Segmented::new(k.r(16.0, 654.0 + dy, 358.0, 52.0), &["style 1", "style 2", "style 3"], me.hairstyle as usize).draw() {
+        me.hairstyle = i as u8;
     }
 
-    let meet = k.r(16.0, 772.0, 358.0, 56.0);
-    pill_button(meet, "", true, m, now);
     let label = me.cleaned().fill(if editing { "Save" } else { "Meet {title} {name}" });
-    text_mid(Style::Button.fit(&label, meet.w - 48.0 * m), &label, meet.center(), 0.5); // shrunk to fit the pill
-    if tapped(meet) {
+    if Pill::primary(k.r(16.0, 772.0, 358.0, 56.0), &label).draw().tapped {
+
         type_in(None);
         *me = me.cleaned();
         let gift = save.meet(me.clone());

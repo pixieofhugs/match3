@@ -74,8 +74,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     }
 
     let go = k.r(36.0, gy + 156.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, go, r::GO, Style::Ribbon, m, now, true);
-    tapped(go).then_some(Event::Garden)
+    Ribbon::new(go, r::GO).draw(jw).tapped.then_some(Event::Garden)
 }
 
 /// The comic mess: a cloud-bunny napping on pot `mess`'s rim. Main has no pots until the Garden screen (#408), so this
