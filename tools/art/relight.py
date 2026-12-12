@@ -1,5 +1,7 @@
 """Style trial: re-light existing chibi art toward the board's glow language.
 Usage: relight.py in.png GEMHEX out_prefix   -> out_prefix-{orig,line,glass,lantern}.png on the night plate.
+       relight.py --png in.png GEMHEX out.png line|lantern   -> a transparent PNG for the game (halo in the alpha,
+       300px wide plus a 24px margin, so the object draws about 86% of its old size in the same rect).
 The ink outline (dark pixels joined to the silhouette's edge) becomes a light line in the gem colour; eyes stay ink."""
 import sys
 import numpy as np
@@ -12,11 +14,12 @@ W, PAD = 300, 48
 
 def blur(m, s): return nd.gaussian_filter(m, s)
 
-def main(src, gemhex, out):
+def main(src, gemhex, out, png=None):
     gem = hexc(gemhex)
+    pad = 24 if png else PAD
     im = Image.open(src).convert('RGBA')
     im = im.resize((W, round(im.height * W / im.width)), Image.LANCZOS)
-    px = np.pad(np.asarray(im).astype(float) / 255, ((PAD, PAD), (PAD, PAD), (0, 0)))
+    px = np.pad(np.asarray(im).astype(float) / 255, ((pad, pad), (pad, pad), (0, 0)))
     rgb, a = px[..., :3], px[..., 3]
     lum = rgb @ np.array([.299, .587, .114])
     solid = a > 0.5
@@ -61,8 +64,21 @@ def main(src, gemhex, out):
     f = rgb * (0.55 + 0.6 * depth[..., None]) + gem * 0.18 * depth[..., None]
     f = f * (1 - 0.35 * (1 - depth[..., None])) + VIOLET * 0.35 * (1 - depth[..., None])
     res['lantern'] = comp(line_over(np.clip(f, 0, 1), 0.5, 1.8, 0.7), a, halo(0.85, 14))
+    if png:  # transparent: the fill over the halo, the halo's strength as alpha
+        fill = {'line': line_over(rgb * (1 - 0.45 * shade) + VIOLET * 0.45 * shade + MOON * rim[..., None] * 0.55, 0.45, 1.6, 0.6),
+                'lantern': line_over(np.clip(rgb * (0.55 + 0.6 * depth[..., None]) + gem * 0.18 * depth[..., None], 0, 1)
+                                     * (1 - 0.35 * (1 - depth[..., None])) + VIOLET * 0.35 * (1 - depth[..., None]), 0.5, 1.8, 0.7)}[png]
+        k, sig = (0.55, 9) if png == 'line' else (0.85, 14)
+        ha = np.clip(blur(solid.astype(float), sig) * k * 1.6, 0, 1) * (1 - a)
+        ao = np.clip(a + ha, 0, 1)
+        col = (np.clip(fill, 0, 1) * a[..., None] + np.minimum(gem * 1.15, 1) * ha[..., None]) / np.maximum(ao, 1e-4)[..., None]
+        Image.fromarray((np.dstack([np.clip(col, 0, 1), ao]) * 255).astype(np.uint8), 'RGBA').save(out)
+        return
     for k, v in res.items():
         Image.fromarray((v * 255).astype(np.uint8)).save(f'{out}-{k}.png')
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    if sys.argv[1] == '--png':
+        main(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
+    else:
+        main(*sys.argv[1:4])
