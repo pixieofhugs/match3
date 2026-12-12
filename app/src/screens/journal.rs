@@ -36,10 +36,10 @@ pub fn set_draft(text: String) {
 /// `day` is today (6am to 6am).
 pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: u64, jw: &Jewels) -> Option<Event> {
     let mut k = Mock::new();
-    let (m, now) = (k.m, get_time() as f32);
+    let m = k.m;
     // parts (#357): the header, today's page, the answer's button, then each earlier page
     stage::part(0, k.r(0.0, 0.0, 390.0, 80.0));
-    let mut ev = header(&k, jw, "Journal").then_some(Event::Back);
+    let mut ev = header(jw, &k, "Journal", true, None).then_some(Event::Back);
 
     // today's page of the diary you share: her question in her hand, your answer on the ruled lines under it
     let my_ink = INK;
@@ -114,29 +114,25 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         if draft.is_empty() && !typing {
             text(Style::Body.px(16.0 * m).tint(fade(my_ink, 0.35)), "tap to write back", vec2(field.x + 6.0 * m, row_y(0)), 0.0);
         }
-        if typing && (now * 2.0).fract() < 0.5 {
-            let last = shown.last().map_or("", String::as_str);
-            let space = if draft.ends_with(' ') { measure(Style::Body.px(16.0 * m), " ") } else { 0.0 };
-            let cx = field.x + 8.0 * m + measure(Style::Body.px(16.0 * m), last) + space;
-            let cy = row_y(shown.len().saturating_sub(1));
-            draw_line(cx, cy - 14.0 * m, cx, cy + 3.0 * m, 1.5 * m, my_ink);
-        }
+        let last = shown.last().map_or("", String::as_str);
+        let space = if draft.ends_with(' ') { measure(Style::Body.px(16.0 * m), " ") } else { 0.0 };
+        let caret = vec2(field.x + 8.0 * m + measure(Style::Body.px(16.0 * m), last) + space, row_y(shown.len().saturating_sub(1)));
+        let field_tap = TextField::new(field, typing, caret, 16.0 * m).ink(my_ink).draw().tapped;
         let ready = !draft.trim().is_empty();
         let answer = k.r(36.0, 420.0 + dy, 318.0, 62.0);
         stage::part(2, answer);
-        // the ribbon only appears once there's ink on the page: never dim() a ribbon, its pill plate reads as a glitch
-        if ready {
-            crate::ribbon_btn(jw, answer, "Write back", Style::Ribbon, m, now, true);
-        }
-        if tapped(field) {
+        // the ribbon only appears once there's ink on the page: never dim a ribbon, its pill plate reads as a glitch
+        let write = ready && Ribbon::new(answer, "Write back").draw(jw).tapped;
+        if field_tap {
             type_in(true);
-        } else if ready && tapped(answer) {
+        } else if write {
             if save.answer(lines, day, &draft).is_some() {
                 store.write(save);
                 DRAFT.with(|d| d.borrow_mut().clear());
             }
             ev = Some(Event::Back);
-        } else if tapped(link("not today", x(195.0), answer.bottom() + 22.0 * m, 14.0 * m, m, 0.5)) {
+        } else if Link::new("not today", vec2(x(195.0), answer.bottom() + 22.0 * m), 14.0 * m, 0.5).draw().tapped {
+
             ev = Some(Event::Back);
         } else if pressed() && typing {
             type_in(false);

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, String>, jw: &Jewels) -> (Option<Event>, bool) {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let ev = header(&k, jw, "Distraction apps").then_some(Event::Back);
+    let ev = header(jw, &k, "Distraction apps", true, None).then_some(Event::Back);
     let mut changed = false;
 
     let row = |i: usize, y0: f32| (y0 + i as f32 * 46.0, k.p(0.0, y0 + i as f32 * 46.0 + 28.0).y);
@@ -39,10 +39,9 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
         // a gem socket you light: a lit sky gem keeps the app out of your focus
         let gc = k.p(290.0, ry + 23.0);
         let sw = Rect::new(gc.x - 16.0 * m, gc.y - 16.0 * m, 32.0 * m, 32.0 * m);
-        if a.on {
-            jw.glow(gc, 30.0 * m, fade(LIGHT[4], 0.7));
-        }
-        draw_circle(gc.x, gc.y, 14.0 * m, if a.on { mix(OUTLINE, GEMS[4], 0.4) } else { SOCKET_OFF });
+        Toggle::glow(jw, gc, 14.0 * m, a.on, Gem::SKY, i as f32);
+        draw_circle(gc.x, gc.y, 14.0 * m, Toggle::face(a.on, Gem::SKY));
+
         draw_circle_lines(gc.x, gc.y, 14.0 * m, 1.6 * m, fade(SILVER, if a.on { 1.0 } else { 0.45 }));
         jw.draw(4, gc, 7.0 * m, now, 4900 + i as u32, Pose { alpha: if a.on { 1.0 } else { 0.3 }, ..Default::default() });
         icon::draw(Icon::Close, k.p(344.0, ry + 23.0), 16.0 * m, LABEL);

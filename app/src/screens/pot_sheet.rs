@@ -183,9 +183,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     let (m, now) = (k.m, get_time() as f32);
     let g = &save.garden;
 
-    text(Style::ScreenTitle, "plant a seed", k.p(195.0, 62.0), 0.5);
-    let close = k.p(350.0, 52.0);
-    let close_tap = corner_btn(jw, close, 20.0 * m, Icon::Close, m);
+    let back_tap = header(jw, &k, "plant a seed", true, None);
 
     let held = held(g);
     pick.0 = pick.0.min(held.len().saturating_sub(1));
@@ -224,10 +222,8 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         let c = k.p(60.0 + i as f32 * 54.0, 474.0);
         let job = colour_open(i as u8, level);
         let on = job && pick.1 == i as u8;
-        if on {
-            jw.glow(c, 40.0 * m, fade(LIGHT[i], 0.75));
-        }
-        drop(c + vec2(0.0, 2.0 * m), 19.0 * m, if on { mix(OUTLINE, GEMS[i], 0.45) } else { SOCKET_OFF });
+        Toggle::glow(jw, c, 19.0 * m, on, i, i as f32);
+        drop(c + vec2(0.0, 2.0 * m), 19.0 * m, Toggle::face(on, i));
         drop_line(c + vec2(0.0, 2.0 * m), 19.0 * m, 1.8 * m, fade(SILVER, if on { 1.0 } else if job { 0.6 } else { 0.25 }));
         jw.draw(i as u8, c + vec2(0.0, 6.0 * m), 9.0 * m, now, 4900 + i as u32, Pose { alpha: if job { 1.0 } else { 0.3 }, ..Default::default() });
         text(Style::Caption.px(12.0 * m).tint(fade(LABEL, if job { 1.0 } else { 0.5 })), &g.mana[i].to_string(), vec2(c.x, c.y + 36.0 * m), 0.5);
@@ -303,20 +299,20 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     }
     shelf.dots(jw, tin.center().x, tin.bottom() + 9.0 * m, m, now);
     let plant = k.r(36.0, 716.0, 318.0, 62.0);
-    if ready {
-        crate::ribbon_btn(jw, plant, "Water it!", Style::Ribbon, m, now, true); // hidden, not dimmed, when it can't act (#595 pending)
-    }
+    let water = ready && Ribbon::new(plant, "Water it!").draw(jw).tapped; // hidden, not dimmed, when it can't act (#595 pending)
     // the first time mint mana is short, she says where it comes from (#230)
     let short = pick.1 == GREEN && seed.is_some() && g.free_pot().is_some() && have < POUR;
     if short && hint_once(save, "green", &format!("we need more {0} {MANA}! matching {0} gems in a level makes it ✨", colour_name(GREEN)), k.p(195.0, 600.0)) {
         store.write(save);
     }
-    if ready && pressed() && plant.contains(pointer()) && save.garden.pour(seed, pick.1, roll, level).is_some() {
+    if water && save.garden.pour(seed, pick.1, roll, level).is_some() {
+        TICK.set(false);
         sfx::play("pour-mana"); // in place of the button tick
         store.write(save);
         return Some(Event::Poured); // not Back: pour-mana is the whole sound
     }
-    close_tap.then_some(Event::Back)
+    back_tap.then_some(Event::Back)
+
 }
 
 /// A raindrop centred a little below `c`: a round belly and a pointed top, `r` its belly radius.

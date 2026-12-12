@@ -150,7 +150,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
 
     // the picker's sweep: a drag along the lockets collects every animal with a basket it crosses, then one moment
     let full: Vec<bool> = awake.iter().map(|&b| save.barn.stall(b).basket > 0).collect();
-    let over = |p: Vec2| over_locket(&full, p, |i| k.p(46.0 + i as f32 * 74.0, 648.0), 32.0 * m);
+    let over = |p: Vec2| over_locket(&full, p, |i| lockets(&k, i), 32.0 * m);
     let mut sweep = SWEEP.take();
     let f = sweep::drive(&mut sweep, moving.is_none() && crate::pressed(), pointer(), sweep::finger_down(), 74.0 * m, over, |i| {
         if let Some(got) = sweep_collect(&mut save.barn, &awake, i) {
@@ -177,7 +177,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     let s = save.barn.stall(a);
 
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
-    if place::header(jw, &k, "the barn", SUN, save.garden.mana[SUN as usize], now) {
+    if header(jw, &k, "the barn", true, Some((SUN, save.garden.mana[SUN as usize]))) {
         ev = Some(Event::Back);
     }
 
@@ -212,17 +212,17 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
         if grow <= 0.0 {
             continue;
         }
-        let c = k.p(46.0 + i as f32 * 74.0, 648.0);
+        let c = lockets(&k, i);
         let chosen = i == pick;
         let r = if chosen { 29.0 } else { 25.0 } * m * grow;
         if let Some(&b) = awake.get(i) {
             let st = save.barn.stall(b);
-            let tap = gem_locket(jw, c, r, if st.lit > 0 { SUN as usize } else { 5 }, chosen, "", m, now, &|c| {
+            let tap = Locket::new(c, r, if st.lit > 0 { SUN as usize } else { 5 }).ring(chosen).draw(jw, &|c| {
                 let g = c + vec2(0.0, r * 0.45);
                 draw_ellipse(g.x, g.y, r * 0.66, r * 0.17, 0.0, HAY);
                 draw_ellipse(g.x - r * 0.1, g.y - r * 0.03, r * 0.4, r * 0.08, 0.0, HAY_HI);
                 beast(b, g, r * 1.2, 0.0, 0.0, 1.0)
-            });
+            }).tapped;
             place::progress_ring(c, r, SUN as usize, fill(b, st), m);
             if st.basket > 0 {
                 notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
@@ -252,7 +252,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     };
     let mut ribbon_tap = false;
     if let (None, Some(label)) = (moving, todo) {
-        ribbon_tap = place::ribbon(jw, &k, &label, e, now);
+        ribbon_tap = place::ribbon(jw, &k, &label, e);
     }
     // a dark lantern lights from the ribbon or the hero alike (#701)
     if lights_up(s, hero_tap, ribbon_tap) && moving.is_none() {

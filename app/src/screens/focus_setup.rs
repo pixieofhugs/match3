@@ -119,10 +119,7 @@ fn sockets_lit(n: u32) -> usize {
 pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    // back hangs as a charm from the top edge, like FocusRun's Pause and End early
-    let back = charm(jw, k.p(40.0, -4.0), 20.0 * m, "", Charm::Back, m, now, 0.6);
-    let mut ev = stage::forced(|| tapped(back)).then_some(Event::Back);
-    text(Style::ScreenTitle, "Focus", k.p(80.0, 47.0), 0.0);
+    let mut ev = header(jw, &k, "Focus", true, None).then_some(Event::Back);
     let cx = k.p(195.0, 0.0).x;
     // Bumbleina centred in her mirror, her cloud under it
     mirror(jw, bee, k.r(141.0, 70.0, 108.0, 176.0), m, now);
@@ -183,7 +180,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
             text(Style::Label.px(13.0 * m).tint(SILVER), l, vec2(x, card.y + (22.0 + 17.0 * i as f32) * m), 0.0);
         }
         text(Style::Caption.px(12.0 * m).tint(LABEL), "until then, every minute pays", vec2(x, card.y + 63.0 * m), 0.0);
-        pill_button(k.r(240.0, CARD[1] + 46.0, 116.0, 24.0), "Open settings", false, m * 0.8, now);
+        Pill::secondary(k.r(240.0, CARD[1] + 46.0, 116.0, 24.0), "Open settings").scale(0.8).paint(); // the whole card is the tap
         if tapped(card) {
             crate::platform::open_usage_settings();
         }
@@ -191,17 +188,15 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
         // the seal link takes the card's place once it's gone; until then Begin still pays the seal
         // (the fonts have no sparkle glyph, so it's drawn after the words)
         let (x, y) = (k.p(195.0, 0.0).x, k.p(0.0, SEAL_LINK_Y).y);
-        let seal = link("your spell is waiting", x, y, 13.0 * m, m, 0.5);
-        jewel::sparkle(vec2(seal.right() + 2.0 * m, y - 6.0 * m), 9.0 * m, 0.0, CREAM);
-        if tapped(seal) {
+        let seal = Link::new("your spell is waiting", vec2(x, y), 13.0 * m, 0.5);
+        jewel::sparkle(vec2(seal.rect().right() + 2.0 * m, y - 6.0 * m), 9.0 * m, 0.0, CREAM);
+        if seal.draw().tapped {
             ev = Some(Event::OpenSeal);
         }
     }
 
-    let begin = k.r(BEGIN[0], BEGIN[1], BEGIN[2], BEGIN[3]);
-    jw.glow(begin.center(), 150.0 * m, GLOW_PINK.with_alpha(0.25));
-    ribbon(begin, "Begin", Style::Ribbon);
-    if tapped(begin) {
+    if Ribbon::new(k.r(BEGIN[0], BEGIN[1], BEGIN[2], BEGIN[3]), "Begin").draw(jw).tapped {
+
         self::begin(save, n, at);
         ev = Some(Event::Begin);
     }
@@ -283,7 +278,7 @@ mod tests {
         let r = |a: [f32; 4]| Rect::new(a[0], a[1], a[2], a[3]);
         let (card, begin) = (r(CARD), r(BEGIN));
         // the seal link's 44px rect, as wide as the column, in the card's slot
-        let seal = link_hit(16.0, SEAL_LINK_Y, 13.0, 358.0, 1.0);
+        let seal = control::link_hit(16.0, SEAL_LINK_Y, 13.0, 358.0, 1.0);
         for n in 0..=6 {
             let ward = ward_hit(195.0, WARD_Y, n, 1.0);
             for (a, b) in [(ward, card), (ward, begin), (card, begin), (ward, seal), (seal, begin)] {

@@ -331,7 +331,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
     let mut ev = None;
 
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
-    if place::header(jw, k, "the kitchen", AMBER, save.garden.mana[AMBER_GEM], now) {
+    if header(jw, k, "the kitchen", true, Some((AMBER, save.garden.mana[AMBER_GEM]))) {
         ev = Some(Event::Back);
     }
 
@@ -356,16 +356,16 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
         if grow <= 0.0 {
             continue;
         }
-        let c = k.p(46.0 + i as f32 * 74.0, 648.0);
+        let c = lockets(k, i);
         let chosen = i == pick;
         let r = if chosen { 29.0 } else { 25.0 } * m * grow;
         if i < lit {
             let bi = save.kitchen.burners[i];
             let ready = save.kitchen.ready(i);
-            let tap = gem_locket(jw, c, r, AMBER_GEM, chosen, "", m, now, &|c| match bi.dish {
+            let tap = Locket::new(c, r, AMBER_GEM).ring(chosen).draw(jw, &|c| match bi.dish {
                 Some(d) if ready => dish(d, c + vec2(0.0, r * 0.5), r * 1.55, 1.0),
                 d => mini_pot(c, r, d.map(|d| SOUP[d as usize]), m, now),
-            });
+            }).tapped;
             let f = bi.dish.map_or(0.0, |d| if d.minutes() == 0 { 1.0 } else { bi.done_min as f32 / d.minutes() as f32 });
             place::progress_ring(c, r, AMBER_GEM, f, m);
             if ready {
@@ -395,7 +395,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
     let ready = save.kitchen.ready(pick);
     let on_ribbon = act(b.dish.is_some(), ready, again, false);
     if let (None, Some(label)) = (moving, ribbon_label(on_ribbon)) {
-        if place::ribbon(jw, k, &label, e, now) {
+        if place::ribbon(jw, k, &label, e) {
             do_act(save, store, pick, on_ribbon, level);
         }
     }
@@ -461,7 +461,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     let mana = save.garden.mana[AMBER_GEM];
     let shown_mana = if real { mana + (tin < FIRE_AT) as u32 } else { mana.saturating_sub((moving.is_some() && tin >= FIRE_AT) as u32) };
-    if place::header(jw, k, "the kitchen", AMBER, shown_mana, now) && moving.is_none() {
+    if header(jw, k, "the kitchen", true, Some((AMBER, shown_mana))) && moving.is_none() {
         MODE.set(Mode::Burners);
     }
 
@@ -549,7 +549,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
         let left = (ing.held(&save.garden, &save.barn) + if real { in_pot } else { 0 }).saturating_sub(in_pot);
         let r = if picked { 29.0 } else { 25.0 } * m * g;
         let gem = if matches!(ing, Ingredient::Plant(_)) { GREEN as usize } else { SUN_GEM };
-        gem_locket(jw, c, r, gem, picked, "", m, now, &|c| ingredient(art, ing, c, r * 1.05));
+        Locket::new(c, r, gem).ring(picked).draw(jw, &|c| ingredient(art, ing, c, r * 1.05));
         if left == 0 {
             draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.55));
         }
@@ -579,7 +579,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     // cook; the recipe book sits where the pantry was, so a known recipe is one tap away
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     if let (None, Some(d)) = (moving, found) {
-        if place::ribbon(jw, k, &format!("cook \u{b7} {}", if d.minutes() == 0 { "now".into() } else { format!("{} min", d.minutes()) }), e, now) {
+        if place::ribbon(jw, k, &format!("cook \u{b7} {}", if d.minutes() == 0 { "now".into() } else { format!("{} min", d.minutes()) }), e) {
             cook(save, store, PICK.get(), d, level, "set");
         }
     }
@@ -616,11 +616,10 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         store.write(save);
         SHOWN_FROM.set(Some(seen));
     }
-    if corner_btn(jw, k.p(40.0, 45.0), 21.0 * m, Icon::Back, m) {
+    if header(jw, k, "recipes", true, None) {
         SHOWN_FROM.set(None);
         MODE.set(BOOK_FROM.get());
     }
-    text(Style::ScreenTitle, "recipes", k.p(195.0, 56.0), 0.5);
     text(Style::Body.px(15.0 * m).tint(LABEL), &format!("{} of {}", save.kitchen.book.len(), Dish::ALL.len()), vec2(k.p(352.0, 0.0).x, k.p(0.0, 52.0).y), 0.5);
 
     stage::part(1, k.r(8.0, 84.0, 374.0, 660.0));
@@ -740,8 +739,9 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         let label = format!("cook {}", d.name());
         let rib = k.r(67.0, 760.0, 256.0, 52.0);
         let rise = (1.0 - ease((e - 0.9) / 0.35)) * 40.0 * m;
-        ribbon_btn(jw, Rect::new(rib.x, rib.y + rise, rib.w, rib.h), &label, Style::Ribbon.px(17.0 * m).fit(&label, rib.w - 52.0 * m), m, now, true);
-        if tapped(rib) {
+        let pen = Style::Ribbon.px(17.0 * m).fit(&label, rib.w - 52.0 * m); // shrunk to clear the notches
+        if Ribbon::new(Rect::new(rib.x, rib.y + rise, rib.w, rib.h), &label).pen(pen).draw(jw).tapped {
+
             match save.kitchen.free(level) {
                 Some(i) if kitchen::Kitchen::can_pay(d, &save.garden, &save.barn) => cook(save, store, i, d, level, "book"),
                 _ => why_not(&why_not_cook(save, d, level)),
@@ -1016,7 +1016,7 @@ fn mini_pot(c: Vec2, r: f32, soup: Option<Color>, m: f32, now: f32) {
 
 /// The recipe book locket: a plum book with a gold star and a rose bookmark, in an amber gem locket.
 fn recipe_book(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32) {
-    gem_locket(jw, c, r, AMBER_GEM, false, "", m, now, &|_| {});
+    Locket::new(c, r, AMBER_GEM).ring(false).draw(jw, &|_| {});
     let r = r * 0.8;
     let b = Rect::new(c.x - r * 0.62, c.y - r * 0.78, r * 1.24, r * 1.5);
     rrect_fill(Rect::new(b.x - 2.0 * m, b.y - 2.0 * m, b.w + 4.0 * m, b.h + 4.0 * m), 6.0 * m, |_| OUTLINE);

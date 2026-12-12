@@ -170,7 +170,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     }
 
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
-    if place::header(jw, &k, "the caves", PURPLE, save.garden.mana[VIOLET], now) {
+    if header(jw, &k, "the caves", true, Some((PURPLE, save.garden.mana[VIOLET]))) {
         ev = Some(Event::Back);
     }
 
@@ -217,7 +217,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         }
         let n = save.caves.nooks[i];
         let st = if moving.is_some_and(|(t, j, ..)| j == i && t < 3.0) { Stage::Bloom } else { stage(&save.caves, i) };
-        gem_locket(jw, c, r, VIOLET, chosen, "", m, now, &|c| {
+        Locket::new(c, r, VIOLET).ring(chosen).draw(jw, &|c| {
             locket_ground(c, r, i < CRYSTAL_NOOKS);
             match n.bud.or(moving.filter(|mv| mv.1 == i).map(|mv| mv.2)) {
                 Some(b) => grown(art, b, st, c + vec2(0.0, r * 0.42), r * match st { Stage::Bloom => 1.2, Stage::Bud => 1.6, Stage::Sprout => 2.6 }),
@@ -262,7 +262,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     // the ribbon and the pantry
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     if let (None, Some(label)) = (moving, todo(save, pick)) {
-        if place::ribbon(jw, &k, label, e, now) {
+        if place::ribbon(jw, &k, label, e) {
             act(save, store, pick);
         }
     }
@@ -680,7 +680,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
             continue;
         }
         let asleep = i != BENCH || !awake;
-        gem_locket(jw, p, rr, if on { 2 } else { VIOLET }, on && t > 1.4, "", m, now, &|q| {
+        Locket::new(p, rr, if on { 2 } else { VIOLET }).ring(on && t > 1.4).draw(jw, &|q| {
             use_icon(jw, i, charm, q, rr, m, now);
             if asleep {
                 draw_circle(q.x, q.y, rr - 1.0 * m, SHADOW.with_alpha(0.6));

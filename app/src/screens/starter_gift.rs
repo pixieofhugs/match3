@@ -28,6 +28,5 @@ pub fn draw(me: &Bumbleina, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> 
     text(Style::Body.px(14.0 * m).tint(LABEL), "1 minute of focus = 1 move", vec2(c.x, k.p(0.0, 584.0).y), 0.5);
 
     let go = k.r(36.0, 660.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, go, "Let's play!", Style::Ribbon, m, now, true);
-    tapped(go).then_some(Event::OpenLevel)
+    Ribbon::new(go, "Let's play!").draw(jw).tapped.then_some(Event::OpenLevel)
 }
