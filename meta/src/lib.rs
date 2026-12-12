@@ -79,7 +79,7 @@ pub struct Run {
     pub level: usize,
     pub seed: u64,
     pub palette: Vec<u8>,
-    /// (cell, colour, power as core's `Power` order: Row, Col, Bomb, Star).
+    /// (cell, colour, power as core's `Power` order: Row, Col, Bomb, Star; 4 is a plain gem from a planted lesson shape).
     pub opening: Vec<(u32, u8, u8)>,
     /// The pre-level charms cast onto this board, which a loss or restart hands back.
     pub charms: [bool; 3],

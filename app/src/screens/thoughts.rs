@@ -192,7 +192,9 @@ mod tests {
     fn only_a_growing_plant_is_almost_ready_and_the_hint_is_the_next_place() {
         use coven_meta::garden::{Bud, Crystal, Garden, Species};
         let g = |bud| Garden { pots: vec![Some(bud)], ..Default::default() };
-        assert!(!plant_soon(&g(Bud::Crystal(Crystal::Opal))) && !plant_soon(&g(Bud::Plant(Species::Kale))));
+        let mut crystal = g(Bud::Crystal(Crystal::Opal));
+        crystal.grown = vec![coven_meta::garden::BLOOM_MIN - coven_meta::garden::BLOOM_MIN / 2]; // ripe, so only the Plant filter says no
+        assert!(!plant_soon(&crystal) && !plant_soon(&g(Bud::Plant(Species::Kale))));
         let mut ripe = g(Bud::Plant(Species::Kale));
         ripe.grown = vec![coven_meta::garden::BLOOM_MIN - coven_meta::garden::BLOOM_MIN / 2];
         assert!(plant_soon(&ripe));
