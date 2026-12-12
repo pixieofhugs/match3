@@ -120,6 +120,22 @@ Levels changed (moves; win rate before → after):
 | 96 | medium | 24 → 32 | 30.5% → 83.5% (next hard 97: 60%) |
 | 99 | medium-hard | 46 → 62 | 32.5% → 66.5% |
 
+### Levels 14-29 curve (#721, #720; play data for #202)
+Source: the Fair (non-peeking) autoplayer, `RUNS=200 WHO=fair cargo test --release --test autoplay report -- --ignored --nocapture` (win % and moves left on win). Note `winrate` is a different, stronger greedy bot that judges on peeked refills; the table above and the #266 rows came from it.
+The mediums 14, 22, 23, 25, 26 played like easy levels (92-100% Fair), so their moves were trimmed into the 78-88% band; layouts and goals unchanged. 29 (HARD) was a wall at 46% and got 2 more moves. Level 28 was a byte copy of 15, so it is now a new relief (thick clouds, 2 layers, spread out, 4 colours). A test fails if two level files share a body.
+
+| level | tier | moves | Fair win (moves left) |
+|---|---|---|---|
+| 14 | medium | 24 -> 11 | 100% (15.2) -> 84% (3.2) |
+| 22 | medium | 24 -> 15 | 96% (12.3) -> 82% (4.6) |
+| 23 | medium | 35 -> 30 | 92% (15.5) -> 84% (11.6) |
+| 25 | medium | 24 -> 16 | 98% (11.6) -> 84% (4.5) |
+| 26 | medium | 25 -> 18 | 96% (11.4) -> 84% (5.3) |
+| 29 | HARD | 20 -> 22 | 46% (3.9) -> 56% (5.0) |
+| 28 | easy | 22 -> 23, new layout | 100% (17.1, a copy of 15) -> 100% (18.2) |
+
+Left easy on purpose: 15, 17, 21, 24, 28.
+
 All fixed with moves alone; no level needed 4 colours beyond what it already had.
 
 **Still low, by design or out of scope for #266:** HARD 77 sits at 35.5% (14 moves, flagged "check against a human"); HARD 45 at 53.5% and 36 at 57.5% are the next hardest. Bramble levels 86 and 100 may shift a point or two when `grow_bramble` reshuffles instead of redealing (#283).

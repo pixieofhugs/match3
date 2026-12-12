@@ -606,6 +606,19 @@ mod tests {
     }
 
     #[test]
+    fn no_two_levels_share_a_body() {
+        let dir = format!("{}/../levels", env!("CARGO_MANIFEST_DIR"));
+        let mut seen = std::collections::HashMap::new();
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            let body: String = std::fs::read_to_string(&p).unwrap().lines().skip(1).collect::<Vec<_>>().join("\n"); // line 1 is the header comment
+            if let Some(o) = seen.insert(body, p.clone()) {
+                panic!("{p:?} is a copy of {o:?}");
+            }
+        }
+    }
+
+    #[test]
     fn bad_levels_are_rejected() {
         assert!(parse("moves 5\ncolors 4\ngoal red 3\ngrid\n...\n..\n").unwrap_err().contains("same width"));
         assert!(parse("moves 5\ncolors 4\ngoal pink 3\ngrid\n...\n").unwrap_err().contains("unknown goal"));
