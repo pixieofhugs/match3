@@ -1,5 +1,5 @@
 //! "Reunion" (#15): shown once after 3+ days away, as a card over Main (`screen::card`). The words live in
-//! `coven_meta::reunion`; this paints them, the return gift and the trinket, plus the cloud-bunny's nap on Main.
+//! `coven_meta::reunion`; this paints them, the return gift and the trinket, plus the cloud-bunny's nap, drawn nothing until the Garden screen has pots (#408).
 use super::*;
 use coven_meta::copy::{Bumbleina, REUNION_POKES};
 use coven_meta::reunion::{self as r, reunion_gift_line, GIFT};

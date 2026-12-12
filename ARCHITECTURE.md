@@ -46,10 +46,13 @@ hard                // optional: labelled hard on the level start screen
 goal red 12         // one or more goals: a colour and a count (at most 3 colours)...
 goal clouds         // ...or a blocker: clouds frost ribbons jars stones brambles towers (clear them all)
 goal seeds 3        // ...or star seeds brought down (needs a count)
+// grid: . cell  # hole  1 2 3 gloom cloud layers  * star seed  & hex ribbon
+//       r o y g b p mana jar of that colour  x hex stone  v bramble  T tower (2x2)
 grid
-#..1..#             // . cell  # hole  1 2 3 gloom cloud layers  * star seed  & hex ribbon
-..*&...             // r o y g b p mana jar of that colour  x hex stone  v bramble  T tower (2x2)
-frost               // optional, same size as grid: . none  1 frost  2 deep frost  # hole
+#..1..#
+..*&...
+// frost (optional, same size as grid): . none  1 frost  2 deep frost  # hole
+frost
 #..11.#
 .......
 ```
@@ -62,7 +65,7 @@ This is plain text, on purpose: it diffs cleanly in git and needs no extra libra
 Run it with `cargo run --release --example winrate -- levels/*.txt`.
 
 ## Running it
-- Desktop: `cargo run -p starshinesigils` (or `./play.sh`). Test keys: **G** gives 10 moves, **K** previews the plants then the crystals (`SIGILS_PLANTS=1|2`), `SIGILS_BANK=n` starts with n (no save file), **P** sprinkles one of each power piece, **W** wins the level, **L** loses it. Press **E** to toggle the editor: click cells to make holes, and use the buttons for size, moves, colors and goals. **save** writes `levels/NNNN.txt`; **play** tests the level. The bot win rate shows at the top.
+- Desktop: `cargo run -p starshinesigils` (or `./play.sh`). Test keys work only in a test run (`SIGILS_BANK=n`, a memory-only save): **G** gives 10 moves, **K** previews the plants then the crystals (`SIGILS_PLANTS=1|2`), `SIGILS_BANK=n` starts with n (no save file), **P** sprinkles one of each power piece, **W** wins the level, **L** loses it. Press **E** to toggle the editor: click cells to make holes, and use the buttons for size, moves, colors and goals. **save** writes `levels/NNNN.txt`; **play** tests the level. The bot win rate shows at the top.
 - Play log: every open, level start, swap and level end is appended to `events.log` (`app/src/log.rs`). On the phone a three-finger tap shows the stats screen (S on desktop). Uploads exist only in a build made with `SIGILS_RECEIVER=host:port` set (`build-android.sh` defaults it to the homeserver; `SIGILS_RECEIVER=` turns them off; desktop and CI builds set nothing, so have none). Every 5 minutes such a phone sends new lines to the receiver on the homeserver (`tools/receiver/`, over Tailscale), which keeps them in `~/sigils-receiver/events.db` (query with `ssh homeserver sqlite3 …` or DuckDB). Production moves to PostHog (`docs/adr/0002`). Desktop logs stay in `~/.local/share/starshinesigils/events.log`.
 - Phone: `./build-android.sh` builds the debug APK and runs `adb install -r` (`--no-install` skips that). The levels are packed into the APK as assets, loaded `0001.txt`, `0002.txt`, … until one is missing (so don't skip numbers).
 

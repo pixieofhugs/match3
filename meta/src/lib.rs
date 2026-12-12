@@ -115,6 +115,14 @@ fn switches() -> [bool; 3] {
 }
 
 impl Save {
+    /// A level won: its leftover moves come back to the bank, the garden pays, the kingdom steps on. Returns the garden's pay.
+    pub fn level_won(&mut self, idx: usize, moves_left: u32, cleared: [u32; 6], roll: u64) -> (garden::Species, [u32; 6]) {
+        self.bank.credit(moves_left);
+        let paid = self.garden.win(cleared, roll, self.progress.level());
+        self.progress.won(idx); // pushes the invaders back a step
+        paid
+    }
+
     pub fn new() -> Save {
         let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false };
         s.want = Some(s.next_want(s.rewards.rng));
@@ -291,6 +299,15 @@ mod tests {
         assert!(s.settle(T0 + 300, 0));
         assert_eq!(s.focus.as_ref().unwrap().paid_min, 3);
         assert_eq!(s.brews.running[0].done_min, 3);
+    }
+
+    #[test]
+    fn level_won_pays_the_bank_the_garden_and_the_kingdom() {
+        let mut s = Save::new();
+        let before = s.bank.moves;
+        let (_, mana) = s.level_won(4, 3, [1, 1, 1, 3, 1, 1], 7);
+        assert_eq!((s.bank.moves, s.progress.wins, s.progress.reached), (before + 3, 1, 5));
+        assert!(mana.iter().sum::<u32>() > 0);
     }
 
     #[test]

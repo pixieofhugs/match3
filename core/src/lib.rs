@@ -381,7 +381,7 @@ impl Game {
                 Cell::Special(c, p) => {
                     // every piece of that colour becomes that power and goes off
                     let mut flip = false;
-                    for j in self.pieces().filter(|&j| self.cells[j].color() == Some(c)).collect::<Vec<_>>() {
+                    for j in self.pieces().filter(|&j| j != s && self.cells[j].color() == Some(c)).collect::<Vec<_>>() {
                         let p = if p == Bomb { Bomb } else { flip = !flip; if flip { Row } else { Col } };
                         self.cells[j] = Cell::Special(c, p);
                         seed.push(j);
@@ -447,7 +447,7 @@ impl Game {
     /// Try a swap. Returns None (and costs nothing) if it isn't legal; otherwise the cascade waves.
     pub fn swap(&mut self, a: usize, b: usize) -> Option<Vec<Step>> {
         let adjacent = a.max(b) - a.min(b) == self.w || (a.max(b) - a.min(b) == 1 && a.min(b) % self.w + 1 < self.w);
-        if self.over() || a.max(b) >= self.cells.len() || !adjacent {
+        if self.won() || self.moves_left == 0 || a.max(b) >= self.cells.len() || !adjacent {
             return None;
         }
         if !self.cells[a].is_piece() || !self.cells[b].is_piece() {
@@ -715,6 +715,12 @@ mod tests {
     }
 
     #[test]
+    fn star_with_a_red_row_does_not_fire_a_phantom_red_row() {
+        let mut g = board(&[(24, Cell::Special(0, Power::Star)), (25, Cell::Special(0, Power::Row))]);
+        assert_eq!(g.swap(24, 25).unwrap()[0].fired, vec![(25, Power::Star), (24, Power::Row)]);
+    }
+
+    #[test]
     fn two_line_clearers_make_a_cross() {
         let mut g = board(&[(24, Cell::Special(3, Power::Row)), (25, Cell::Special(4, Power::Row))]);
         let steps = g.swap(24, 25).unwrap();
@@ -740,6 +746,15 @@ mod tests {
         let single = &steps[..1]; // one wave alone must already be wonderful
         assert!(praise(single) >= Some(2), "{:?}", praise(single));
         assert!(praise(&[wave(3, vec![]), wave(3, vec![]), wave(3, vec![])]) < praise(single));
+    }
+
+    #[test]
+    fn parser_rejects_odd_files_with_a_line_number() {
+        let head = "moves 5\ncolors 3\ngoal red 3\n";
+        let e = |t: &str| parse(&format!("{head}{t}")).unwrap_err();
+        assert_eq!(e("grid\n...\n...\nfrost\n...\n#..\n"), "line 9: frost '#' over an open cell");
+        assert_eq!(e("grid\n##\n##\n"), "line 5: the grid is all holes");
+        assert_eq!(parse("moves 5\ncolors 3\ngoal red 3\ngoal red 4\ngrid\n..\n").unwrap_err(), "line 4: duplicate goal 'red'");
     }
 
     #[test]
