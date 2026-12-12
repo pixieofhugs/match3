@@ -270,7 +270,7 @@ impl Play {
     /// The saved run's board: dealt again, then its opening pieces and moves replayed, since core is deterministic.
     /// None for a run this build can't replay (a cell off the board, a bad palette); a move that no longer goes
     /// (the level was edited) ends the replay there.
-    fn resume(level: &Level, r: &coven_meta::Run) -> Option<Play> {
+    fn resume(level: &Level, r: &coven_meta::Run, save: &coven_meta::Save) -> Option<Play> {
         // 3+ distinct colours, as level files hold (core's deal loops forever on fewer); opening colours must be real gems
         let mut distinct = r.palette.clone();
         distinct.sort_unstable();
@@ -306,7 +306,10 @@ impl Play {
         pl.seeds = pl.game.seeds_collected;
         pl.filled = pl.totals.iter().zip(&pl.game.goals).map(|(t, g)| t - g.1 as f32).collect();
         pl.shown_fill = pl.filled.clone();
-        (pl.placed, pl.touched, pl.start) = (r.charms, true, None);
+        (pl.placed, pl.touched, pl.start) = (r.charms, done > 0, None);
+        if done == 0 {
+            start_intro(&mut pl, save, r.level as u32 + 1, None); // #730: killed before the first swap, the lesson card comes back
+        }
         log::log("resume", &format!("level={} seed={} moves={done}", r.level + 1, r.seed));
         Some(pl)
     }
@@ -349,6 +352,8 @@ fn sync_charms(pl: &mut Play, teach: [bool; 3]) {
                 pl.shown[i] = piece;
                 if let Some(swap) = swap {
                     pl.taught = Some((n, swap));
+                } else if pl.taught.is_some_and(|(_, (a, b))| a == i || b == i || pl.game.clone().swap(a, b).is_none()) {
+                    (pl.taught, pl.guide) = (None, None); // #729: a later charm broke the lesson's swap
                 }
             }
             (false, Some((i, was))) => {
@@ -1025,7 +1030,10 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
         }
         return;
     }
-    // #642: under the tutorial's pointed pair, only that swap counts
+    // #642: under the tutorial's pointed pair, only that swap counts, while it still goes (#729)
+    if pl.guide.is_some_and(|(a, c)| pl.game.clone().swap(a, c).is_none()) {
+        pl.guide = None;
+    }
     let off_guide = pl.guide.is_some_and(|(a, c)| (a, c) != (i, j) && (c, a) != (i, j));
     match if off_guide { None } else { pl.game.swap(i, j) } {
         Some(steps) => {
@@ -2931,7 +2939,7 @@ async fn main() {
         (idx, pl) = (n - 1, dealt(&levels[n - 1], n, seed, &save));
     }
     // a level left mid-play when the app was killed comes back as it was, under Pause (#633); one that can't replay is dropped
-    let resumed = match save.run.take().filter(|r| r.level < levels.len()).and_then(|r| Play::resume(&levels[r.level], &r)) {
+    let resumed = match save.run.take().filter(|r| r.level < levels.len()).and_then(|r| Play::resume(&levels[r.level], &r, &save)) {
         Some(p) => {
             (idx, seed, save.run) = (p.rec.level, p.rec.seed, Some(p.rec.clone()));
             pl = p;
@@ -4191,6 +4199,31 @@ mod tests {
     }
 
     #[test]
+    fn a_guide_a_charm_broke_lets_any_legal_swap_go() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 1, 1);
+        let (a, c) = pl.game.bot_move().unwrap();
+        pl.guide = Some((a, c));
+        // a star lands on a gem the guided match needs (#729): the pointed swap no longer goes
+        let k = (0..pl.game.cells.len())
+            .find(|&k| {
+                let mut g = pl.game.clone();
+                g.cells[k] = Cell::Special(0, Power::Star);
+                k != a && k != c && g.swap(a, c).is_none()
+            })
+            .expect("a star can break the guided swap");
+        pl.game.cells[k] = Cell::Special(0, Power::Star);
+        pl.shown = pl.game.cells.clone();
+        let (i, j) = pl.game.legal_moves().into_iter().next().expect("another legal swap");
+        let b = Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w };
+        sfx::set_on(false);
+        let h = pl.game.h;
+        swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
+        assert!(pl.swapped && pl.guide.is_none());
+    }
+
+    #[test]
     fn every_intro_guides_a_swap_that_teaches_its_lesson() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         // known gaps (#658): teach_blocker and the seed lesson don't yet land on every deal for these, so they are not asserted
@@ -4251,17 +4284,30 @@ mod tests {
         let mut save = coven_meta::Save::new();
         save.run = Some(pl.rec.clone());
         let run = coven_meta::Save::from_json(&save.to_json()).unwrap().run.unwrap();
-        let back = Play::resume(&level, &run).unwrap();
+        let back = Play::resume(&level, &run, &coven_meta::Save::new()).unwrap();
         assert_eq!((&back.game.cells, back.game.moves_left, &back.game.goals, &back.game.frost), (&pl.game.cells, pl.game.moves_left, &pl.game.goals, &pl.game.frost));
         assert_eq!((&back.shown, back.placed, back.touched, &back.rec), (&pl.game.cells, [false, true, false], true, &pl.rec));
         // a hand-edited run that would hang the deal or draw a missing gem is refused
         for bad in [coven_meta::Run { palette: vec![0, 0, 0], ..run.clone() }, coven_meta::Run { palette: vec![0, 1], ..run.clone() }, coven_meta::Run { opening: vec![(0, 9, 0)], ..run.clone() }] {
-            assert!(Play::resume(&level, &bad).is_none());
+            assert!(Play::resume(&level, &bad, &coven_meta::Save::new()).is_none());
         }
         // the level's end drops the run
         let mut back = back;
         back.game.moves_left = 0;
         assert!(pay_end(&mut back, &mut save, 8, 7).is_some() && save.run.is_none());
+    }
+
+    #[test]
+    fn a_run_resumed_before_its_first_swap_gets_its_lesson_back() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0009.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 9, 7);
+        let save = coven_meta::Save::new();
+        start_intro(&mut pl, &save, 9, None);
+        pl.rec.opening = opening(&level, &pl); // saved at Cast, then the app was killed under the combo card (#730)
+        let back = Play::resume(&level, &pl.rec, &save).unwrap();
+        assert!(back.intro.is_some() && !back.touched, "the card is back and charms may still join");
+        assert_eq!((back.guide, &back.game.cells), (pl.guide, &pl.game.cells));
     }
 
     #[test]
@@ -4286,10 +4332,10 @@ mod tests {
         let mut save = coven_meta::Save::new();
         save.run = Some(pl.rec.clone());
         let run = coven_meta::Save::from_json(&save.to_json()).unwrap().run.unwrap();
-        let back = Play::resume(&level, &run).unwrap_or_else(|| panic!("seed {seed}: the run won't resume"));
+        let back = Play::resume(&level, &run, &coven_meta::Save::new()).unwrap_or_else(|| panic!("seed {seed}: the run won't resume"));
         assert_eq!((&back.game.cells, back.game.moves_left, &back.game.goals), (&pl.game.cells, pl.game.moves_left, &pl.game.goals));
         let bad = coven_meta::Run { opening: vec![(0, 1, plain + 1)], ..run };
-        assert!(Play::resume(&level, &bad).is_none(), "power 5 is refused");
+        assert!(Play::resume(&level, &bad, &coven_meta::Save::new()).is_none(), "power 5 is refused");
     }
 
     #[test]
