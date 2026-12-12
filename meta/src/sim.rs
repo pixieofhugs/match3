@@ -72,7 +72,7 @@ pub struct Day {
     /// XP and player level at the end of the day, and what the day's level-ups unlocked.
     pub xp: u32,
     pub level: u32,
-    pub unlocked: Vec<crate::xp::Unlock>,
+    pub unlocked: Vec<crate::xp::Row>,
     /// Focused minutes paid today.
     pub paid_min: u32,
     /// Plant blooms, and how many of them shimmered (#10).
@@ -164,6 +164,16 @@ pub fn run(sc: &Scenario) -> Report {
     Report { days, totals, spent: spent_all }
 }
 
+/// The 1-based day each place and animal wakes for a player who never misses a day, at `per_day` sessions a day.
+pub fn days_to_unlock(per_day: u32) -> Vec<(crate::xp::Unlock, Option<u32>)> {
+    let r = run(&Scenario { days: 90, per_day, away: 0..0, ..Default::default() });
+    crate::xp::UNLOCKS
+        .iter()
+        .filter(|row| matches!(row.1, crate::xp::Unlock::Place(_) | crate::xp::Unlock::Animal(_)))
+        .map(|row| (row.1, r.days.iter().find(|d| d.level >= row.0).map(|d| d.day + 1)))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,6 +208,17 @@ mod tests {
         let got: Vec<_> = r.days.iter().flat_map(|d| d.unlocked.clone()).collect();
         assert_eq!(got, crate::xp::unlocked(last.level));
         assert!(last.level >= 5, "a month of 3 pomodoros a day reaches level 5, got {}", last.level);
+    }
+
+    #[test]
+    fn places_and_animals_wake_by_453s_pacing_days_at_three_sessions_a_day() {
+        use crate::{barn::Animal::*, xp::Unlock::*};
+        let want = [(Place("kitchen"), 2), (Place("barn"), 4), (Animal(Hen), 4), (Place("caves"), 7), (Animal(Cow), 9), (Animal(Bees), 14), (Animal(Sheep), 18)];
+        let got = days_to_unlock(3);
+        for (u, day) in want {
+            let at = got.iter().find(|g| g.0 == u).and_then(|g| g.1);
+            assert!(at.is_some_and(|d| d <= day), "{u:?} wakes on day {at:?}, want on or before {day}");
+        }
     }
 
     #[test]

@@ -10,7 +10,7 @@ const TABS: [(&str, Category); 4] = [("Veggies", Category::Veggies), ("Fruits", 
 /// The player level whose seeds open category `cat`; None while no level does (its art hasn't landed).
 fn opens_at(cat: Category) -> Option<u32> {
     use coven_meta::xp::{Unlock, UNLOCKS};
-    UNLOCKS.iter().position(|u| matches!(u, Unlock::Seeds(_, list) if list.iter().any(|s| s.info().1 == cat))).map(|i| i as u32 + 2)
+    UNLOCKS.iter().find(|r| matches!(r.1, Unlock::Seeds(_, list) if list.iter().any(|s| s.info().1 == cat))).map(|r| r.0)
 }
 
 /// `sel` is [tab, row]: the category tab and the row within it. The caller keeps it between frames. `level` locks tabs.

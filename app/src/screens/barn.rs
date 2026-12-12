@@ -4,7 +4,7 @@
 use super::place::{self, ease, pop};
 use super::*;
 use crate::store::Store;
-use coven_meta::barn::{Animal, Barn, Stall, BARN_WAKES, LIGHT_COST, SUN};
+use coven_meta::barn::{Animal, Barn, Stall, LIGHT_COST, SUN};
 use coven_meta::Save;
 use std::cell::Cell;
 
@@ -97,7 +97,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     let e = HELD.get().unwrap_or_else(|| OPEN.with(place::opened));
     let level = save.progress.level();
     // a desktop launch straight in below the Barn's level still shows the hen
-    let awake: Vec<Animal> = Barn::awake(level.max(BARN_WAKES)).collect();
+    let awake: Vec<Animal> = Barn::awake(level.max(Animal::Hen.arrives())).collect();
     let moving = moment();
     let pick = moving.map_or(PICK.get(), |(_, a)| a as usize).min(awake.len() - 1);
     let a = awake[pick];
