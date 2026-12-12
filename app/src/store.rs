@@ -80,7 +80,8 @@ fn load(path: &Path) -> Option<Save> {
 /// The bank a SIGILS_BANK test run starts with. Some = memory-only, so the real save is never touched;
 /// every debug write to the save must check this, not just that SIGILS_BANK is set.
 pub fn test_bank() -> Option<u32> {
-    parse_bank(std::env::var("SIGILS_BANK").ok().as_deref())
+    static BANK: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new(); // read once: draw code asks every frame
+    *BANK.get_or_init(|| parse_bank(std::env::var("SIGILS_BANK").ok().as_deref()))
 }
 
 fn parse_bank(v: Option<&str>) -> Option<u32> {

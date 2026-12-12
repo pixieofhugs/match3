@@ -3,7 +3,7 @@ use crate::Cell;
 pub const COLOR_NAMES: [&str; 6] = ["red", "orange", "yellow", "green", "blue", "purple"];
 
 /// Mana jar grid letters, one per colour in `COLOR_NAMES` order.
-const JARS: &str = "roygbp";
+pub(crate) const JARS: &str = "roygbp";
 
 /// Blocker goals and the grid characters each one counts (frost has its own grid, so none).
 /// `seeds N` counts star seeds brought down; every other blocker goal means "clear them all".

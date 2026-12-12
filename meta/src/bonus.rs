@@ -72,11 +72,9 @@ impl Rewards {
 
     /// The save's seeded RNG; blooms draw from it too.
     pub(crate) fn next(&mut self) -> u64 {
+        let out = crate::garden::mix(self.rng);
         self.rng = self.rng.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.rng;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
+        out
     }
 
     /// One roll of the table; the 15th without a +40 is a +40.
@@ -106,12 +104,7 @@ impl Rewards {
         }
         let mut b = Bonus::default();
         // when the focus finished, not when we noticed (a session can settle hours later, at launch)
-        let mut at = s.start + s.focus_secs;
-        for &(a, e) in &s.paused {
-            if a < at {
-                at += e - a;
-            }
-        }
+        let at = s.wall(s.focus_secs);
         let at = if full { at.min(now) } else { s.ended.unwrap_or(now) };
         self.last_open = Some(self.last_open.unwrap_or(0).max(at)); // a session counts as being here
         if s.paid_min > 0 {
