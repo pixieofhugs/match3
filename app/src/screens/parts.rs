@@ -54,7 +54,7 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
             }
         }
     }
-    dotted(&circle_pts(c, r - 4.0 * m, 64), 5.0 * m, 0.6 * m, fade(SV, 0.35));
+    dotted(&circle_pts(c, r - 4.0 * m, 64), 5.0 * m, 0.6 * m, fade(SILVER, 0.35));
     // the glass: a curved shine top-left, tapering at both ends, a small glint and a sky bounce at the bottom
     for (w, a) in [(4.0, 0.12), (2.5, 0.25), (1.5, 0.5)] {
         draw_arc(c.x, c.y, 48, r - 10.0 * m, 200.0 + (4.0 - w) * 6.0, w * m, 60.0 - (4.0 - w) * 12.0, fade(WHITE, a));
@@ -65,8 +65,8 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
 
 /// Gem `i`'s rune set in a dark socket at `p`, like a jewel in a web: bright and glowing when `on`, dimmed when not.
 pub fn rune_socket(jw: &Jewels, i: usize, p: Vec2, on: bool, m: f32, t: f32) {
-    draw_circle(p.x, p.y, 21.0 * m, fade(FRAME, 0.92));
-    draw_circle_lines(p.x, p.y, 21.0 * m, 1.5 * m, fade(SV, if on { 0.9 } else { 0.45 }));
+    draw_circle(p.x, p.y, 21.0 * m, fade(OUTLINE, 0.92));
+    draw_circle_lines(p.x, p.y, 21.0 * m, 1.5 * m, fade(SILVER, if on { 0.9 } else { 0.45 }));
     if on {
         jw.glow(p, 36.0 * m, fade(GEMS[i], 0.85));
     }
@@ -79,11 +79,11 @@ pub fn garland(g0: Vec2, g1: Vec2, sag: f32, beads: usize, sky: usize, m: f32) -
     let gp = move |u: f32| g0.lerp(g1, u) + vec2(0.0, sag * 4.0 * u * (1.0 - u));
     for j in 0..40 {
         let (a, b) = (gp(j as f32 / 40.0), gp((j + 1) as f32 / 40.0));
-        draw_line(a.x, a.y, b.x, b.y, 1.5 * m, fade(SV, 0.7));
+        draw_line(a.x, a.y, b.x, b.y, 1.5 * m, fade(SILVER, 0.7));
     }
     for j in 0..=beads {
         let q = gp(j as f32 / beads as f32);
-        draw_circle(q.x, q.y, if j % sky == 0 { 3.2 } else { 2.0 } * m, if j % sky == 0 { LIGHT_OF[4] } else { SV });
+        draw_circle(q.x, q.y, if j % sky == 0 { 3.2 } else { 2.0 } * m, if j % sky == 0 { LIGHT_OF[4] } else { SILVER });
     }
     for q in [g0, g1] {
         jewel::sparkle(q, 9.0 * m, 0.0, WHITE);
@@ -110,17 +110,17 @@ pub enum Charm {
 #[allow(clippy::too_many_arguments)]
 pub fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, t: f32, phase: f32) -> Rect {
     let c = hook + vec2((t * 1.3 + phase).sin() * 2.0 * m, 14.0 * m + r);
-    draw_line(hook.x, hook.y, c.x, c.y - r - 6.0 * m, 1.5 * m, fade(SV, 0.8));
-    draw_circle_lines(c.x, c.y - r - 3.5 * m, 3.5 * m, 1.5 * m, SV); // the jump ring
+    draw_line(hook.x, hook.y, c.x, c.y - r - 6.0 * m, 1.5 * m, fade(SILVER, 0.8));
+    draw_circle_lines(c.x, c.y - r - 3.5 * m, 3.5 * m, 1.5 * m, SILVER); // the jump ring
     let face = match kind {
         Charm::Pause(_) => GEMS[4],
         Charm::End => GEMS[5],
         Charm::Leaf => GEMS[3],
         Charm::Wand => GEMS[4],
-        Charm::Back => SV,
+        Charm::Back => SILVER,
     };
     jw.glow(c, r * 1.6, fade(face, 0.35));
-    draw_circle(c.x, c.y, r + 4.5 * m, FRAME);
+    draw_circle(c.x, c.y, r + 4.5 * m, OUTLINE);
     draw_circle(c.x, c.y, r + 2.5 * m, SILVER_PALE);
     draw_circle(c.x, c.y, r, NIGHT_FACE);
     draw_circle(c.x - 0.18 * r, c.y - 0.22 * r, r * 0.7, fade(mix(NIGHT_FACE, face, 0.35), 0.9));
@@ -161,7 +161,7 @@ pub fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, 
     }
     draw_arc(c.x, c.y, 32, r - 5.0 * m, 205.0, 2.5 * m, 50.0, fade(WHITE, 0.6)); // its shine
     jewel::sparkle(c + vec2(0.72, -0.72) * r, 6.0 * m, 0.0, fade(WHITE, 0.6 + 0.4 * (t * 2.4 + phase).sin()));
-    text_in(BODY, label, c.x, c.y + r + 22.0 * m, 14.0 * m, SV);
+    text_in(BODY, label, c.x, c.y + r + 22.0 * m, 14.0 * m, SILVER);
     Rect::new(c.x - r - 12.0 * m, c.y - r - 10.0 * m, 2.0 * r + 24.0 * m, 2.0 * r + 40.0 * m)
 }
 
@@ -228,7 +228,7 @@ fn mirror_rects(r: Rect) -> (Rect, Rect) {
 /// twinkling stars, drifting cloud wisps, her, and a glint that sweeps across now and then. `r` is its footprint.
 pub fn mirror(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
     let (r, f) = mirror_rects(r);
-    jw.glow(r.center(), r.w, Color::new(0.79, 0.72, 1.0, 0.28));
+    jw.glow(r.center(), r.w, GLOW_LAVENDER.with_alpha(0.28));
     // the glass: lit from the middle, a touch bigger than the hole so no edge shows
     let pts = lancet_pts(Rect::new(r.x - 4.0 * m, r.y - 6.0 * m, r.w + 8.0 * m, r.h + 8.0 * m));
     let c = pts.iter().fold(Vec2::ZERO, |a, &p| a + p) / pts.len() as f32;
@@ -243,7 +243,7 @@ pub fn mirror(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
         let a = (u * std::f32::consts::PI).sin().powi(2) * 0.09;
         let p = r.point() + vec2(r.w * (0.25 + 0.5 * u), r.h * (0.3 + 0.22 * i as f32));
         for (dx, rr) in [(-0.1, 0.07), (0.0, 0.1), (0.1, 0.07)] {
-            draw_circle(p.x + dx * r.w, p.y, rr * r.w, Color::new(0.86, 0.82, 1.0, a));
+            draw_circle(p.x + dx * r.w, p.y, rr * r.w, PUFF.with_alpha(a));
         }
     }
     for i in 0..12 {
@@ -266,7 +266,7 @@ pub fn mirror(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
     }
     FRAME_TEX.with(|tx| tx.get().map(|tx| draw_texture_ex(tx, f.x, f.y, WHITE, DrawTextureParams { dest_size: Some(vec2(f.w, f.h)), ..Default::default() })));
     // the heart at the tip glows, and light catches the crystals in turn
-    jw.glow(vec2(f.center().x, f.y + f.h * 0.025), 24.0 * m, Color::new(1.0, 0.55, 0.75, 0.3 + 0.12 * (t * 1.6).sin()));
+    jw.glow(vec2(f.center().x, f.y + f.h * 0.025), 24.0 * m, GLOW_CHARM.with_alpha(0.3 + 0.12 * (t * 1.6).sin()));
     for (i, (fx, fy)) in [(0.16, 0.3), (0.84, 0.3), (0.06, 0.62), (0.94, 0.62), (0.5, 0.05)].into_iter().enumerate() {
         let a = (t * 0.9 + i as f32 * 1.37).sin().max(0.0).powi(6);
         if a > 0.05 {
@@ -275,9 +275,6 @@ pub fn mirror(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
     }
 }
 
-pub(super) const ROAD_GOLD: Color = hex(0xffe39a);
-const ROAD_CREAM: Color = hex(0xfff6dc);
-const ROAD_NIGHT: Color = hex(0x241a55);
 
 /// A little cloud: three circles about `c`, `r` the isle's radius.
 fn puff(c: Vec2, r: f32, col: Color) {
@@ -289,12 +286,12 @@ fn puff(c: Vec2, r: f32, col: Color) {
 /// One isle of a road at `c`: a cloud, lit gold when `on`, with a sparkle where she is when `here`.
 fn isle(jw: &Jewels, c: Vec2, m: f32, on: bool, here: bool, t: f32) {
     if on {
-        jw.glow(c, 18.0 * m, fade(ROAD_GOLD, 0.45));
+        jw.glow(c, 18.0 * m, fade(STAR_GOLD, 0.45));
     }
-    puff(c, 8.0 * m, if on { WHITE } else { fade(SV, 0.55) }); // the rim
-    puff(c, 6.8 * m, if on { ROAD_CREAM } else { ROAD_NIGHT });
+    puff(c, 8.0 * m, if on { WHITE } else { fade(SILVER, 0.55) }); // the rim
+    puff(c, 6.8 * m, if on { CREAM_PALE } else { NIGHT_DISC });
     if on && here {
-        jewel::sparkle(c + vec2(0.0, -10.0 * m), 7.0 * m * (0.8 + 0.2 * (t * 2.0).sin()), 0.0, ROAD_GOLD);
+        jewel::sparkle(c + vec2(0.0, -10.0 * m), 7.0 * m * (0.8 + 0.2 * (t * 2.0).sin()), 0.0, STAR_GOLD);
     }
 }
 
@@ -305,16 +302,16 @@ pub fn cloud_road(jw: &Jewels, x0: f32, x1: f32, y: f32, m: f32, (wins, total): 
     let lit = (wins as usize * 10 / total.max(1)).min(10);
     let at = |i: usize| vec2(x0 + (x1 - x0) * i as f32 / 9.0, y + 3.0 * m * (i as f32 * 1.3).sin());
     for i in 0..9 {
-        dotted(&[at(i), at(i + 1)], 4.0 * m, 0.9 * m, if i + 1 < lit { fade(ROAD_GOLD, 0.9) } else { fade(SV, 0.35) });
+        dotted(&[at(i), at(i + 1)], 4.0 * m, 0.9 * m, if i + 1 < lit { fade(STAR_GOLD, 0.9) } else { fade(SILVER, 0.35) });
     }
     for i in 0..10 {
         isle(jw, at(i), m, i < lit, i + 1 == lit, now);
     }
     // the castle is the shared `home`, with a gold glow that is stronger once the road is whole
     let c = vec2(x1 + 36.0 * m, y + 2.0 * m);
-    jw.glow(c, 44.0 * m, fade(ROAD_GOLD, if lit == 10 { 0.8 } else { 0.55 }));
+    jw.glow(c, 44.0 * m, fade(STAR_GOLD, if lit == 10 { 0.8 } else { 0.55 }));
     home(c, 32.0 * m, 1.0, now);
-    text_in(BODY, &format!("{wins}/{total}"), c.x, c.y + 29.0 * m, 10.0 * m, LBL);
+    text_in(BODY, &format!("{wins}/{total}"), c.x, c.y + 29.0 * m, 10.0 * m, LABEL);
 }
 
 /// A round silver locket centred on `c` (radius `r`): a night disc in a silver ring and a fainter inner ring, for an
@@ -324,13 +321,13 @@ pub fn locket(jw: &Jewels, c: Vec2, r: f32, m: f32, a: f32, glow: Option<Color>,
     if let Some(g) = glow {
         jw.glow(c, r * 1.7, fade(g, 0.35 * a));
     }
-    draw_circle(c.x, c.y, r, FRAME);
-    draw_circle_lines(c.x, c.y, r, if studs { 2.2 } else { 2.0 } * m, fade(SV, a));
-    draw_circle_lines(c.x, c.y, r - if studs { 4.5 } else { 3.5 } * m, if studs { 0.9 } else { 0.8 } * m, fade(SV, 0.5 * a));
+    draw_circle(c.x, c.y, r, OUTLINE);
+    draw_circle_lines(c.x, c.y, r, if studs { 2.2 } else { 2.0 } * m, fade(SILVER, a));
+    draw_circle_lines(c.x, c.y, r - if studs { 4.5 } else { 3.5 } * m, if studs { 0.9 } else { 0.8 } * m, fade(SILVER, 0.5 * a));
     if studs {
         for j in 0..4 {
             let p = c + Vec2::from_angle(j as f32 * TAU / 4.0) * r;
-            draw_circle(p.x, p.y, 2.4 * m, fade(SV, a));
+            draw_circle(p.x, p.y, 2.4 * m, fade(SILVER, a));
         }
     }
 }
@@ -340,26 +337,26 @@ pub fn locket(jw: &Jewels, c: Vec2, r: f32, m: f32, a: f32, glow: Option<Color>,
 pub fn notify_dot(jw: &Jewels, c: Vec2, r: f32, mark: &str, now: f32) {
     let bob = c + vec2(0.0, (now * 2.2).sin() * r * 0.08);
     let u = (now / 2.4).fract();
-    draw_circle_lines(bob.x, bob.y, r * (1.0 + 1.3 * u), r * 0.12 * (1.0 - u), fade(hex(0xffb3cf), 0.8 * (1.0 - u)));
-    jw.glow(bob, r * 2.6, fade(ROSE, 0.55));
+    draw_circle_lines(bob.x, bob.y, r * (1.0 + 1.3 * u), r * 0.12 * (1.0 - u), fade(PETAL_PINK, 0.8 * (1.0 - u)));
+    jw.glow(bob, r * 2.6, fade(PINK, 0.55));
     // a brilliant cut seen from above: an octagonal girdle in a dark bezel, its crown facets, a bright table
     let rot = 22.5 + (now * 0.5).sin() * 4.0; // it tilts a hair, so the light moves over the facets
-    draw_poly(bob.x, bob.y, 8, r * 1.16, rot, hex(0x7a1d47));
-    draw_poly(bob.x, bob.y, 8, r, rot, hex(0xc93a76));
+    draw_poly(bob.x, bob.y, 8, r * 1.16, rot, PENDANT_RIM);
+    draw_poly(bob.x, bob.y, 8, r, rot, PENDANT);
     let v = |i: usize, rr: f32| bob + Vec2::from_angle((rot + 45.0 * i as f32).to_radians()) * rr;
     for i in 0..8 {
         // each crown facet: lit from the top left, darker round the bottom right
         let lit = (Vec2::from_angle((rot + 45.0 * i as f32 + 22.5).to_radians()).dot(vec2(-0.6, -0.8)) + 1.0) / 2.0;
-        draw_triangle(v(i, r), v(i + 1, r), v(i, r * 0.56), mix(hex(0x9e2a5c), hex(0xff8fbb), lit));
-        draw_triangle(v(i + 1, r), v(i + 1, r * 0.56), v(i, r * 0.56), mix(hex(0xb8316c), hex(0xffa9c9), lit));
+        draw_triangle(v(i, r), v(i + 1, r), v(i, r * 0.56), mix(PENDANT_FACET_DARK, HEART_PINK, lit));
+        draw_triangle(v(i + 1, r), v(i + 1, r * 0.56), v(i, r * 0.56), mix(PENDANT_FACET, PENDANT_FACET_LIT, lit));
     }
-    draw_poly(bob.x, bob.y, 8, r * 0.56, rot, hex(0xf2669f)); // the table
-    draw_poly_lines(bob.x, bob.y, 8, r * 0.56, rot, r * 0.06, fade(hex(0xffd0e3), 0.7));
-    draw_poly_lines(bob.x, bob.y, 8, r, rot, r * 0.07, fade(hex(0xffd0e3), 0.55));
+    draw_poly(bob.x, bob.y, 8, r * 0.56, rot, PENDANT_TABLE); // the table
+    draw_poly_lines(bob.x, bob.y, 8, r * 0.56, rot, r * 0.06, fade(BLUSH, 0.7));
+    draw_poly_lines(bob.x, bob.y, 8, r, rot, r * 0.07, fade(BLUSH, 0.55));
     draw_circle(bob.x - r * 0.42, bob.y - r * 0.46, r * 0.13, fade(WHITE, 0.95)); // the glint
     jewel::sparkle(bob + vec2(-r * 0.42, -r * 0.46), r * 0.7 * (0.6 + 0.4 * (now * 3.0).sin().max(0.0)), 0.0, fade(WHITE, 0.9));
     if !mark.is_empty() {
-        text_in(BODY, mark, bob.x + r * 0.04, bob.y + r * 0.5, r * 1.35, Color::new(0.48, 0.07, 0.25, 0.6));
+        text_in(BODY, mark, bob.x + r * 0.04, bob.y + r * 0.5, r * 1.35, PENDANT_MARK.with_alpha(0.6));
         text_in(BODY, mark, bob.x, bob.y + r * 0.45, r * 1.35, WHITE);
     }
     let orbit = bob + Vec2::from_angle(now * 2.0) * vec2(r * 1.7, r * 1.15);
@@ -382,7 +379,7 @@ pub fn gem_locket(jw: &Jewels, c: Vec2, r: f32, gem: usize, ring: bool, label: &
         let q = c + Vec2::from_angle(i as f32 * TAU / 8.0 + now * 0.35) * (r + if r < 30.0 * m { 6.0 } else { 9.0 } * m);
         draw_circle(q.x, q.y, if i % 2 == 0 { 1.6 } else { 1.0 } * m, fade(WHITE, 0.55 + 0.35 * (now * 2.0 + i as f32).sin()));
     }
-    draw_circle(c.x, c.y, r + 3.0 * m, FRAME);
+    draw_circle(c.x, c.y, r + 3.0 * m, OUTLINE);
     draw_circle(c.x, c.y, r + 1.5 * m, SILVER_PALE);
     draw_circle(c.x, c.y, r - 1.0 * m, mix(NIGHT_FACE, GEMS[gem], 0.28));
     draw_circle(c.x - 0.2 * r, c.y - 0.25 * r, r * 0.66, fade(mix(NIGHT_FACE, GEMS[gem], 0.45), 0.9));
@@ -390,7 +387,7 @@ pub fn gem_locket(jw: &Jewels, c: Vec2, r: f32, gem: usize, ring: bool, label: &
     inside(c);
     draw_arc(c.x, c.y, 32, r - 4.0 * m, 200.0, 2.2 * m, 55.0, fade(WHITE, 0.55)); // its shine
     if !label.is_empty() {
-        text_in(BODY, label, c.x, c.y + r + 24.0 * m, if r > 50.0 * m { 16.0 } else { 14.0 } * m, SV);
+        text_in(BODY, label, c.x, c.y + r + 24.0 * m, if r > 50.0 * m { 16.0 } else { 14.0 } * m, SILVER);
     }
     tapped(round_hit(c, r + 10.0 * m))
 }
@@ -400,9 +397,9 @@ pub fn section_head(jw: &Jewels, k: &Mock, y: f32, gem: usize, title: &str, now:
     let m = k.m;
     jw.glow(k.p(28.0, y + 8.0), 16.0 * m, fade(GEMS[gem], 0.6));
     jw.draw(gem as u8, k.p(28.0, y + 8.0), 6.0 * m, now, 4500 + gem as u32, Pose::default());
-    text_a(DECO, title, k.p(42.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SV, 0.0);
+    text_a(DECO, title, k.p(42.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SILVER, 0.0);
     let x = k.p(48.0, 0.0).x + text_w(DECO, title, 13.0 * m);
-    dotted(&[vec2(x, k.p(0.0, y + 9.0).y), k.p(370.0, y + 9.0)], 5.0 * m, 0.7 * m, fade(SV, 0.35));
+    dotted(&[vec2(x, k.p(0.0, y + 9.0).y), k.p(370.0, y + 9.0)], 5.0 * m, 0.7 * m, fade(SILVER, 0.35));
 }
 
 /// A round sound charm of radius 25 mock px at `c`, lit in `gem`'s colour when `on` and dark and glowless when off.
@@ -412,14 +409,14 @@ pub fn sound_charm(jw: &Jewels, c: Vec2, g: Glyph, gem: usize, label: &str, on: 
     if on {
         jw.glow(c, (52.0 + 4.0 * (t * 2.0 + phase).sin()) * m, fade(LIGHT_OF[gem], 0.7));
     }
-    draw_circle(c.x, c.y, 25.0 * m, if on { mix(FRAME, GEMS[gem], 0.45) } else { hex(0x1a1240) });
-    draw_circle_lines(c.x, c.y, 25.0 * m, 2.0 * m, fade(SV, if on { 1.0 } else { 0.45 }));
-    draw_circle_lines(c.x, c.y, 20.5 * m, 0.8 * m, fade(SV, if on { 0.6 } else { 0.25 }));
-    glyph(g, c, 24.0 * m, if on { WHITE } else { fade(SV, 0.4) });
+    draw_circle(c.x, c.y, 25.0 * m, if on { mix(OUTLINE, GEMS[gem], 0.45) } else { SOCKET_OFF });
+    draw_circle_lines(c.x, c.y, 25.0 * m, 2.0 * m, fade(SILVER, if on { 1.0 } else { 0.45 }));
+    draw_circle_lines(c.x, c.y, 20.5 * m, 0.8 * m, fade(SILVER, if on { 0.6 } else { 0.25 }));
+    glyph(g, c, 24.0 * m, if on { WHITE } else { fade(SILVER, 0.4) });
     if on {
         jewel::sparkle(c + vec2(18.0, -18.0) * m, 8.0 * m * (0.8 + 0.2 * (t * 3.0 + phase).sin()), 0.0, WHITE);
     }
-    text_in(BODY, label, c.x, c.y + 44.0 * m, 13.0 * m, if on { SV } else { fade(LBL, 0.6) });
+    text_in(BODY, label, c.x, c.y + 44.0 * m, 13.0 * m, if on { SILVER } else { fade(LABEL, 0.6) });
     tapped(round_hit(c, 34.0 * m))
 }
 
@@ -431,12 +428,9 @@ pub fn gem_row(jw: &Jewels, k: &Mock, ry: f32, gem: usize, label: &str, soon: bo
         jw.glow(dot, 14.0 * m, fade(GEMS[gem], 0.45));
     }
     jw.draw(gem as u8, dot, 5.0 * m, now, 4600 + ry as u32, Pose { alpha: if soon { 0.3 } else { 1.0 }, ..Default::default() });
-    text_a(BOLD, label, k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y, 16.0 * m, fade(SV, if soon { 0.55 } else { 1.0 }), 0.0);
+    text_a(BOLD, label, k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y, 16.0 * m, fade(SILVER, if soon { 0.55 } else { 1.0 }), 0.0);
 }
 
-pub const WAX: Color = hex(0xd9437f);
-pub const WAX_DARK: Color = hex(0xa8285e);
-const MOON_DISC: Color = hex(0x241a55);
 
 /// The break as `n` moons `gap` apart, centred on `at`, that wane one a minute: a full minute left is a cream full
 /// moon, part of a minute a crescent, spent a dark disc. `left` is the seconds of break remaining.
@@ -444,10 +438,10 @@ pub fn waning_moons(jw: &Jewels, at: Vec2, n: usize, left: u64, gap: f32, m: f32
     for i in 0..n {
         let p = at + vec2((i as f32 - (n as f32 - 1.0) / 2.0) * gap, 0.0);
         let full = (left as f32 / 60.0 - i as f32).clamp(0.0, 1.0);
-        draw_circle(p.x, p.y, 7.0 * m, MOON_DISC);
-        draw_circle_lines(p.x, p.y, 7.0 * m, 1.2 * m, fade(SV, 0.8));
+        draw_circle(p.x, p.y, 7.0 * m, NIGHT_DISC);
+        draw_circle_lines(p.x, p.y, 7.0 * m, 1.2 * m, fade(SILVER, 0.8));
         if full >= 1.0 {
-            jw.glow(p, 14.0 * m, Color::new(1.0, 0.95, 0.75, 0.6));
+            jw.glow(p, 14.0 * m, GLOW_WARM.with_alpha(0.6));
             draw_circle(p.x, p.y, 6.0 * m, CREAM);
         } else if full > 0.0 {
             moon(p, 6.0 * m);
@@ -459,12 +453,12 @@ pub fn waning_moons(jw: &Jewels, at: Vec2, n: usize, left: u64, gap: f32, m: f32
 /// closes its loop), the six runes in small sockets, and the focus-mana orb filled to lit/n.
 pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, t: f32, m: f32) {
     let f = lit as f32 / n as f32;
-    jw.glow(c, rad * 1.6, Color::new(0.55, 0.78, 1.0, 0.1 + 0.25 * f));
-    draw_circle_lines(c.x, c.y, rad * 1.08, 1.2 * m, fade(SV, 0.55));
+    jw.glow(c, rad * 1.6, GLOW_MANA.with_alpha(0.1 + 0.25 * f));
+    draw_circle_lines(c.x, c.y, rad * 1.08, 1.2 * m, fade(SILVER, 0.55));
     let turn = t * TAU / 240.0;
-    dotted(&(0..120).map(|i| c + Vec2::from_angle(i as f32 * TAU / 120.0 + turn) * rad * 1.04).collect::<Vec<_>>(), 6.0 * m, 0.9 * m, fade(SV, 0.5));
+    dotted(&(0..120).map(|i| c + Vec2::from_angle(i as f32 * TAU / 120.0 + turn) * rad * 1.04).collect::<Vec<_>>(), 6.0 * m, 0.9 * m, fade(SILVER, 0.5));
     let star = |i: usize| c + Vec2::from_angle((i * 7 % n) as f32 / n as f32 * TAU - TAU / 4.0) * rad;
-    let link = |a: usize, b: usize| draw_line(star(a).x, star(a).y, star(b).x, star(b).y, 1.0 * m, fade(SV, 0.55));
+    let link = |a: usize, b: usize| draw_line(star(a).x, star(a).y, star(b).x, star(b).y, 1.0 * m, fade(SILVER, 0.55));
     for i in 1..lit {
         link(i - 1, i);
     }
@@ -474,7 +468,7 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, t: f32, m: f3
     for i in 0..n {
         let p = star(i);
         if i < lit {
-            jw.glow(p, 12.0 * m, Color::new(0.72, 0.82, 1.0, 0.6));
+            jw.glow(p, 12.0 * m, STAR_BLUE.with_alpha(0.6));
             jewel::sparkle(p, 6.0 * m, 0.0, WHITE);
         } else {
             draw_circle(p.x, p.y, 2.0 * m, DIM_VIOLET);
@@ -494,7 +488,7 @@ pub fn wax_seal(jw: &Jewels, at: Vec2, r: f32, roll: Option<u32>, t: f32, m: f32
         None => {
             let breathe = 1.0 + 0.04 * (t * 2.2).sin();
             let r = r * breathe;
-            jw.glow(at, r * 2.4, Color::new(0.95, 0.45, 0.65, 0.45 + 0.2 * (t * 2.2).sin()));
+            jw.glow(at, r * 2.4, GLOW_SEAL.with_alpha(0.45 + 0.2 * (t * 2.2).sin()));
             for i in 0..9 {
                 let p = at + Vec2::from_angle(i as f32 * TAU / 9.0 + 0.3) * r * 0.86;
                 draw_circle(p.x, p.y, r * 0.3, WAX_DARK);
@@ -512,7 +506,7 @@ pub fn wax_seal(jw: &Jewels, at: Vec2, r: f32, roll: Option<u32>, t: f32, m: f32
                 draw_arc(p.x, p.y, 24, r * 0.22, if sx < 0.0 { 100.0 } else { 280.0 }, r * 0.44, 160.0, WAX);
                 jewel::sparkle(p + vec2(sx * r * 0.5, -r * 0.5), 5.0 * m, 0.0, fade(WHITE, 0.8));
             }
-            jw.glow(at, r * 2.0, Color::new(1.0, 0.92, 0.6, 0.7));
+            jw.glow(at, r * 2.0, GLOW_CANDLE.with_alpha(0.7));
             text_in(DECO, &format!("+{n}"), at.x, at.y + 8.0 * m, 24.0 * m, CREAM);
             text_in(BODY, "from your seal", at.x, at.y + r + 15.0 * m, 12.0 * m, BLUSH);
             false
@@ -523,7 +517,7 @@ pub fn wax_seal(jw: &Jewels, at: Vec2, r: f32, roll: Option<u32>, t: f32, m: f32
 /// The Cloud Kingdom far away: a castle of three spires on a bank of cloud, its windows lit, `s` wide, at `alpha`.
 pub fn home(c: Vec2, s: f32, alpha: f32, t: f32) {
     let u = s / 40.0;
-    let cream = fade(SV, alpha);
+    let cream = fade(SILVER, alpha);
     for (dx, dy, r) in [(-14.0, 8.0, 9.0), (0.0, 6.0, 12.0), (14.0, 8.0, 9.0), (-6.0, 11.0, 8.0), (8.0, 11.0, 8.0)] {
         draw_circle(c.x + dx * u, c.y + dy * u, r * u, fade(SILVER_MID, alpha * 0.8)); // its cloud bank
     }
@@ -532,10 +526,10 @@ pub fn home(c: Vec2, s: f32, alpha: f32, t: f32) {
         draw_rectangle(x - wd * u / 2.0, top, wd * u, ht * u, cream);
         draw_triangle(vec2(x - wd * u * 0.7, top), vec2(x + wd * u * 0.7, top), vec2(x, top - 9.0 * u), cream);
         let glow = 0.6 + 0.4 * (t * 1.3 + dx).sin();
-        draw_circle(x, top + 5.0 * u, 1.3 * u, fade(hex(0xffe39a), alpha * glow)); // a lit window
+        draw_circle(x, top + 5.0 * u, 1.3 * u, fade(STAR_GOLD, alpha * glow)); // a lit window
     }
     draw_line(c.x, c.y - 31.0 * u, c.x, c.y - 37.0 * u, 0.8 * u, cream);
-    draw_triangle(vec2(c.x, c.y - 37.0 * u), vec2(c.x + 5.0 * u, c.y - 35.5 * u), vec2(c.x, c.y - 34.0 * u), fade(ROSE, alpha));
+    draw_triangle(vec2(c.x, c.y - 37.0 * u), vec2(c.x + 5.0 * u, c.y - 35.5 * u), vec2(c.x, c.y - 34.0 * u), fade(PINK, alpha));
 }
 
 /// Star `i` of the heart of stars, placed by hand at `m` scale: from the dip, round the right lobe, the tip, the left lobe.
@@ -551,19 +545,19 @@ pub fn star_heart(jw: &Jewels, c: Vec2, m: f32, lit: u32, pop: &dyn Fn(usize) ->
     for i in 0..10 {
         let (a, b, j) = (star_heart_at(c, i, m), star_heart_at(c, i + 1, m), (i + 1) % 10);
         if on(i) && on(j) {
-            draw_line(a.x, a.y, b.x, b.y, 1.4 * m, fade(hex(0xffd6e6), 0.85));
+            draw_line(a.x, a.y, b.x, b.y, 1.4 * m, fade(THREAD_PINK, 0.85));
         } else {
-            dotted(&[a, b], 4.0 * m, 0.7 * m, fade(SV, 0.35));
+            dotted(&[a, b], 4.0 * m, 0.7 * m, fade(SILVER, 0.35));
         }
     }
     for i in 0..10 {
         let (p, pp) = (star_heart_at(c, i, m), pop(i));
         if on(i) {
-            jw.glow(p, (16.0 + 14.0 * pp) * m, fade(ROSE, 0.7));
-            jewel::sparkle(p, (9.0 + 5.0 * pp) * m * (0.85 + 0.15 * (t * 2.0 + i as f32).sin()), 0.0, mix(hex(0xffd6e6), WHITE, pp));
+            jw.glow(p, (16.0 + 14.0 * pp) * m, fade(PINK, 0.7));
+            jewel::sparkle(p, (9.0 + 5.0 * pp) * m * (0.85 + 0.15 * (t * 2.0 + i as f32).sin()), 0.0, mix(THREAD_PINK, WHITE, pp));
         } else {
-            draw_circle(p.x, p.y, 2.6 * m, hex(0x3a2f78));
-            draw_circle_lines(p.x, p.y, 2.6 * m, 0.8 * m, fade(SV, 0.5));
+            draw_circle(p.x, p.y, 2.6 * m, SOCKET);
+            draw_circle_lines(p.x, p.y, 2.6 * m, 0.8 * m, fade(SILVER, 0.5));
         }
     }
 }
@@ -726,8 +720,8 @@ impl Shelf {
                 draw_circle(c.x, c.y, 4.2 * m, BLUSH);
                 draw_circle_lines(c.x, c.y, 4.2 * m, 1.0 * m, WHITE);
             } else {
-                draw_circle(c.x, c.y, 3.2 * m, hex(0x3a2f78));
-                draw_circle_lines(c.x, c.y, 3.2 * m, 0.9 * m, fade(SV, 0.55));
+                draw_circle(c.x, c.y, 3.2 * m, SOCKET);
+                draw_circle_lines(c.x, c.y, 3.2 * m, 0.9 * m, fade(SILVER, 0.55));
             }
         }
     }

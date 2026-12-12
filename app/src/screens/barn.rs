@@ -11,10 +11,8 @@ use std::cell::Cell;
 /// Seconds the collect moment runs, and when its one item lands in the pantry.
 const MOMENT_LEN: f32 = 3.6;
 const LAND: f32 = 2.25;
-const LAMP: Color = hex(0xffd98a);
-const MILK: Color = hex(0xfffdf6);
 /// Each good's splash colour: egg, milk, honey, wool.
-const TINT: [Color; 4] = [hex(0xfff4e0), MILK, hex(0xffc94a), hex(0xe9e2ff)];
+const TINT: [Color; 4] = [COAT_CREAM, MILK, HONEY, MOONLIT];
 /// Each animal's name, on its plaque and locket.
 const NAMES: [&str; 4] = ["Pip", "Clover", "the Hums", "Nimbus"];
 /// Where each picture's own painted ground begins, as a fraction of its height (measured from the PNGs; measure again
@@ -142,8 +140,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
             let st = save.barn.stall(b);
             let tap = gem_locket(jw, c, r, if st.lit > 0 { SUN as usize } else { 5 }, chosen, "", m, now, &|c| {
                 let g = c + vec2(0.0, r * 0.45);
-                draw_ellipse(g.x, g.y, r * 0.66, r * 0.17, 0.0, hex(0xb8894a));
-                draw_ellipse(g.x - r * 0.1, g.y - r * 0.03, r * 0.4, r * 0.08, 0.0, hex(0xe5bd6c));
+                draw_ellipse(g.x, g.y, r * 0.66, r * 0.17, 0.0, HAY);
+                draw_ellipse(g.x - r * 0.1, g.y - r * 0.03, r * 0.4, r * 0.08, 0.0, HAY_HI);
                 beast(b, g, r * 1.2, 0.0, 0.0, 1.0)
             });
             place::progress_ring(c, r, SUN as usize, fill(b, st), m);
@@ -228,54 +226,54 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: O
     let shoulder = r.y + r.w * 0.62;
     let floor = r.bottom() - 84.0 * m;
     let lc = vec2(r.center().x, r.y + 92.0 * m);
-    jw.glow(r.center(), r.w * 0.95, fade(if lit { LAMP } else { ROSE }, 0.22));
+    jw.glow(r.center(), r.w * 0.95, fade(if lit { LAMP } else { PINK }, 0.22));
     // the back wall: night purple at the top to deep plum, warmed toward rose where a lit lantern reaches
     place::hero_fill(r, &pts, |p| {
         let warm = if lit { (1.0 - p.distance(lc) / (r.h * 0.8)).clamp(0.0, 1.0) } else { 0.0 };
-        mix(mix(hex(0x3a2244), hex(0x1d1030), ((p.y - r.y) / r.h).clamp(0.0, 1.0)), hex(0x7a4a4e), 0.45 * warm)
+        mix(mix(WALL_TOP, WALL_LOW, ((p.y - r.y) / r.h).clamp(0.0, 1.0)), WALL_WARM, 0.45 * warm)
     });
     for i in 1..7 {
         let x = r.x + r.w * i as f32 / 7.0;
-        draw_line(x, shoulder - 30.0 * m * (1.0 - ((i as f32 - 3.5).abs() / 3.5)), x, floor, 1.2 * m, fade(hex(0x140a22), 0.55));
+        draw_line(x, shoulder - 30.0 * m * (1.0 - ((i as f32 - 3.5).abs() / 3.5)), x, floor, 1.2 * m, fade(PLANK_LINE, 0.55));
         for j in 0..3 {
             let y = shoulder + (floor - shoulder) * (0.2 + 0.3 * j as f32) + jewel::hash(51, i * 3 + j) * 20.0 * m;
-            draw_circle(x + r.w / 14.0, y, 1.2 * m, fade(hex(0x140a22), 0.5)); // knots
+            draw_circle(x + r.w / 14.0, y, 1.2 * m, fade(PLANK_LINE, 0.5)); // knots
         }
     }
     // a round window with the night outside: a crescent moon and a few stars
     let wc = vec2(r.x + r.w * 0.24, shoulder - 6.0 * m);
     let wr = 25.0 * m;
-    draw_circle(wc.x, wc.y, wr + 4.0 * m, hex(0x2a1633));
-    draw_circle(wc.x, wc.y, wr, hex(0x2b3f86));
-    draw_circle(wc.x - 6.0 * m, wc.y - 5.0 * m, 9.0 * m, hex(0xfff6c8));
-    draw_circle(wc.x - 2.0 * m, wc.y - 8.0 * m, 8.0 * m, hex(0x2b3f86));
+    draw_circle(wc.x, wc.y, wr + 4.0 * m, WINDOW_FRAME);
+    draw_circle(wc.x, wc.y, wr, WINDOW_NIGHT);
+    draw_circle(wc.x - 6.0 * m, wc.y - 5.0 * m, 9.0 * m, CREAM);
+    draw_circle(wc.x - 2.0 * m, wc.y - 8.0 * m, 8.0 * m, WINDOW_NIGHT);
     for i in 0..4 {
         let q = wc + vec2(jewel::hash(61, i) - 0.3, jewel::hash(62, i) - 0.5) * wr * 1.2;
         let tw = 0.5 + 0.5 * (now * 2.0 + i as f32 * 1.7).sin();
         draw_circle(q.x, q.y, (0.8 + 0.6 * tw) * m, fade(WHITE, 0.5 + 0.5 * tw));
     }
-    draw_line(wc.x - wr, wc.y, wc.x + wr, wc.y, 2.5 * m, hex(0x4a2c3c));
-    draw_line(wc.x, wc.y - wr, wc.x, wc.y + wr, 2.5 * m, hex(0x4a2c3c));
-    draw_circle_lines(wc.x, wc.y, wr + 2.0 * m, 4.0 * m, hex(0x5a3446));
-    draw_circle_lines(wc.x, wc.y, wr + 4.5 * m, 1.4 * m, FRAME);
+    draw_line(wc.x - wr, wc.y, wc.x + wr, wc.y, 2.5 * m, WINDOW_BAR);
+    draw_line(wc.x, wc.y - wr, wc.x, wc.y + wr, 2.5 * m, WINDOW_BAR);
+    draw_circle_lines(wc.x, wc.y, wr + 2.0 * m, 4.0 * m, WINDOW_RIM);
+    draw_circle_lines(wc.x, wc.y, wr + 4.5 * m, 1.4 * m, OUTLINE);
     // a hay bale against the back wall, right
     let hb = Rect::new(r.right() - 96.0 * m, floor - 40.0 * m, 76.0 * m, 46.0 * m);
-    rrect_fill(hb, 8.0 * m, |u| mix(hex(0xf2cf7a), hex(0xc99a48), u));
+    rrect_fill(hb, 8.0 * m, |u| mix(BALE_TOP, BRASS, u));
     for j in 0..5 {
         let y = hb.y + hb.h * (0.2 + 0.16 * j as f32);
-        draw_line(hb.x + 6.0 * m, y, hb.right() - 6.0 * m, y + 2.0 * m, 1.0 * m, fade(hex(0xa8743e), 0.7));
+        draw_line(hb.x + 6.0 * m, y, hb.right() - 6.0 * m, y + 2.0 * m, 1.0 * m, fade(BALE_STRAW, 0.7));
     }
     for x in [0.3, 0.7] {
-        draw_line(hb.x + hb.w * x, hb.y, hb.x + hb.w * x, hb.bottom(), 2.0 * m, hex(0x8c5a3a));
+        draw_line(hb.x + hb.w * x, hb.y, hb.x + hb.w * x, hb.bottom(), 2.0 * m, BALE_BAND);
     }
     // the straw floor, with strands
     let fl = [vec2(r.x + 3.0 * m, floor), vec2(r.right() - 3.0 * m, floor), vec2(r.right() - 3.0 * m, r.bottom()), vec2(r.x + 3.0 * m, r.bottom())];
-    quad(fl[2], fl[3], fl[0], fl[1], hex(0xb8894a), hex(0xe5bd6c));
+    quad(fl[2], fl[3], fl[0], fl[1], HAY, HAY_HI);
     for j in 0..26 {
         let x = r.x + 8.0 * m + (r.w - 16.0 * m) * jewel::hash(71, j);
         let y = floor + (r.bottom() - floor) * jewel::hash(72, j);
         let d = Vec2::from_angle((jewel::hash(73, j) - 0.5) * 1.4) * 7.0 * m;
-        draw_line(x - d.x, y - d.y, x + d.x, y + d.y, 1.2 * m, fade(hex(0xfbe3a0), 0.75));
+        draw_line(x - d.x, y - d.y, x + d.x, y + d.y, 1.2 * m, fade(STRAW_GLINT, 0.75));
     }
     // the lantern on its chain from the apex, its ring of focus minutes round it
     let flare = t.map_or(0.0, |t| (1.0 - ((t - 0.35) / 0.6).abs()).max(0.0));
@@ -306,26 +304,26 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: O
     // the brass lantern: cap, glass with its flame (dark glass when unlit), cage, base
     let (bw, bh) = (24.0 * m, 30.0 * m);
     let glass = Rect::new(lc.x - bw / 2.0, lc.y - bh / 2.0, bw, bh);
-    let brass = hex(0xc99a48);
-    draw_triangle(vec2(lc.x - bw * 0.7, glass.y), vec2(lc.x + bw * 0.7, glass.y), vec2(lc.x, glass.y - 12.0 * m), FRAME);
+    let brass = BRASS;
+    draw_triangle(vec2(lc.x - bw * 0.7, glass.y), vec2(lc.x + bw * 0.7, glass.y), vec2(lc.x, glass.y - 12.0 * m), OUTLINE);
     draw_triangle(vec2(lc.x - bw * 0.6, glass.y - 1.0 * m), vec2(lc.x + bw * 0.6, glass.y - 1.0 * m), vec2(lc.x, glass.y - 10.0 * m), brass);
-    rrect_fill(glass, 5.0 * m, |_| if lit { mix(hex(0xffe9b0), WHITE, 0.4 * flare) } else { hex(0x3b2d5c) });
+    rrect_fill(glass, 5.0 * m, |_| if lit { mix(LAMP_GLASS, WHITE, 0.4 * flare) } else { LAMP_GLASS_DARK });
     if lit {
         let fc = vec2(lc.x, lc.y + 3.0 * m);
-        draw_ellipse(fc.x, fc.y, 4.0 * m * flick, 7.0 * m * flick, 0.0, hex(0xff9a3c));
-        draw_ellipse(fc.x, fc.y + 1.0 * m, 2.2 * m, 4.0 * m * flick, 0.0, hex(0xfff6c8));
+        draw_ellipse(fc.x, fc.y, 4.0 * m * flick, 7.0 * m * flick, 0.0, FLAME);
+        draw_ellipse(fc.x, fc.y + 1.0 * m, 2.2 * m, 4.0 * m * flick, 0.0, CREAM);
     }
     for x in [glass.x, lc.x, glass.right()] {
         draw_line(x, glass.y, x, glass.bottom(), 1.6 * m, brass);
     }
-    stage::draw_rectangle_lines(glass.x, glass.y, glass.w, glass.h, 1.6 * m, FRAME);
+    stage::draw_rectangle_lines(glass.x, glass.y, glass.w, glass.h, 1.6 * m, OUTLINE);
     rrect_fill(Rect::new(glass.x - 4.0 * m, glass.bottom() - 1.0 * m, glass.w + 8.0 * m, 6.0 * m), 3.0 * m, |_| brass);
     // dust drifting up through the light, inside the stall
     if lit {
         for i in 0..12 {
             let u = (now * 0.05 * (1.0 + jewel::hash(81, i)) + jewel::hash(82, i)) % 1.0;
             let p = vec2(lc.x + (jewel::hash(83, i) - 0.5) * 150.0 * m + (now * 0.7 + i as f32).sin() * 6.0 * m, floor - u * (floor - lc.y - 30.0 * m));
-            draw_circle(p.x, p.y, 1.1 * m, fade(hex(0xfff2c8), (u * std::f32::consts::PI).sin() * 0.55));
+            draw_circle(p.x, p.y, 1.1 * m, fade(EMBER, (u * std::f32::consts::PI).sin() * 0.55));
         }
     }
     // the animal: the gentlest breath; a squash and two hops in the moment; a happy hop when tapped (no stat changes);
@@ -366,21 +364,21 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: O
     let body = [vec2(bc.x - w0 / 2.0, top), vec2(bc.x + w0 / 2.0, top), vec2(bc.x + w1 / 2.0, top + bh), vec2(bc.x - w1 / 2.0, top + bh)];
     draw_ellipse(bc.x, top + bh, w1 * 0.6, 6.0 * m, 0.0, fade(BLACK, 0.25));
     let grow = |p: Vec2| p + (p - (bc + vec2(0.0, bh * 0.2))).normalize_or_zero() * 2.0 * m;
-    draw_triangle(grow(body[0]), grow(body[1]), grow(body[2]), FRAME);
-    draw_triangle(grow(body[0]), grow(body[2]), grow(body[3]), FRAME);
-    quad(body[3], body[2], body[1], body[0], hex(0xb07a42), hex(0xe2b070));
+    draw_triangle(grow(body[0]), grow(body[1]), grow(body[2]), OUTLINE);
+    draw_triangle(grow(body[0]), grow(body[2]), grow(body[3]), OUTLINE);
+    quad(body[3], body[2], body[1], body[0], PAIL_DARK, PAIL);
     for j in 1..4 {
         let u = j as f32 / 4.0;
         let (l, rr) = (body[0].lerp(body[3], u), body[1].lerp(body[2], u));
-        draw_line(l.x, l.y, rr.x, rr.y, 1.2 * m, fade(hex(0x8c5a30), 0.8));
+        draw_line(l.x, l.y, rr.x, rr.y, 1.2 * m, fade(PAIL_STAVE, 0.8));
     }
     for j in 1..6 {
         let u = j as f32 / 6.0;
         let (p, q) = (body[0].lerp(body[1], u), body[3].lerp(body[2], u));
-        draw_line(p.x, p.y, q.x, q.y, 1.0 * m, fade(hex(0x8c5a30), 0.5));
+        draw_line(p.x, p.y, q.x, q.y, 1.0 * m, fade(PAIL_STAVE, 0.5));
     }
-    draw_ellipse(bc.x, top, w0 / 2.0 + 1.5 * m, 5.5 * m, 0.0, FRAME);
-    draw_ellipse(bc.x, top, w0 / 2.0, 4.0 * m, 0.0, hex(0xd9a66a));
+    draw_ellipse(bc.x, top, w0 / 2.0 + 1.5 * m, 5.5 * m, 0.0, OUTLINE);
+    draw_ellipse(bc.x, top, w0 / 2.0, 4.0 * m, 0.0, PAIL_RIM);
     if shown > 0 && t.is_none() {
         notify_dot(jw, bc + vec2(26.0 * m, -46.0 * m), 9.0 * m, "", now);
     }
@@ -419,11 +417,11 @@ fn door(jw: &Jewels, k: &Mock, c: Vec2, r: f32, now: f32) {
     let m = k.m;
     let rect = Rect::new(c.x - r * 0.8, c.y - r * 1.1, r * 1.6, r * 2.1);
     let pts = lancet_pts(rect);
-    jw.glow(c, r * 1.6, fade(hex(0xbfd8ff), 0.35));
-    crate::blockers::fan(rect.center(), &pts, hex(0x2e4a7a));
-    draw_ellipse(c.x, rect.bottom() - 6.0 * m, r * 0.7, 7.0 * m, 0.0, hex(0x6fae7c));
-    draw_triangle(vec2(c.x - 5.0 * m, rect.bottom()), vec2(c.x + 5.0 * m, rect.bottom()), vec2(c.x, rect.bottom() - 18.0 * m), fade(hex(0xe9e0c8), 0.8));
-    draw_circle(c.x + 8.0 * m, rect.y + 16.0 * m, 5.0 * m, hex(0xfff6c8));
+    jw.glow(c, r * 1.6, fade(PICTURE_GLOW, 0.35));
+    crate::blockers::fan(rect.center(), &pts, PICTURE_SKY);
+    draw_ellipse(c.x, rect.bottom() - 6.0 * m, r * 0.7, 7.0 * m, 0.0, PICTURE_HILL);
+    draw_triangle(vec2(c.x - 5.0 * m, rect.bottom()), vec2(c.x + 5.0 * m, rect.bottom()), vec2(c.x, rect.bottom() - 18.0 * m), fade(PICTURE_PATH, 0.8));
+    draw_circle(c.x + 8.0 * m, rect.y + 16.0 * m, 5.0 * m, CREAM);
     for w in pts.windows(2) {
         draw_line(w[0].x, w[0].y, w[1].x, w[1].y, 2.0 * m, SILVER_PALE);
     }
@@ -431,10 +429,10 @@ fn door(jw: &Jewels, k: &Mock, c: Vec2, r: f32, now: f32) {
     let sw = 0.55;
     let x0 = rect.x;
     let pl = [vec2(x0, rect.y + rect.h * 0.3), vec2(x0 - rect.w * sw, rect.y + rect.h * 0.36), vec2(x0 - rect.w * sw, rect.bottom() + 4.0 * m), vec2(x0, rect.bottom())];
-    draw_triangle(pl[0], pl[1], pl[2], hex(0xb5525a));
-    draw_triangle(pl[0], pl[2], pl[3], hex(0xb5525a));
-    draw_line(pl[0].x, pl[0].y, pl[2].x, pl[2].y, 1.5 * m, FRAME);
-    draw_line(pl[1].x, pl[1].y, pl[3].x, pl[3].y, 1.5 * m, FRAME);
+    draw_triangle(pl[0], pl[1], pl[2], BARN_RED);
+    draw_triangle(pl[0], pl[2], pl[3], BARN_RED);
+    draw_line(pl[0].x, pl[0].y, pl[2].x, pl[2].y, 1.5 * m, OUTLINE);
+    draw_line(pl[1].x, pl[1].y, pl[3].x, pl[3].y, 1.5 * m, OUTLINE);
     place::caption(c, r, "meadow", false, 0.6, m);
     blocked(round_hit(c, r + 10.0 * m), "new friends will walk in from the meadow \u{2728}");
     let _ = now;
@@ -450,13 +448,13 @@ fn collect_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, who: Animal, t: 
     if (0.35..1.4).contains(&t) {
         let u = (t - 0.35) / 1.05;
         let p = vec2(r.center().x - 50.0 * m, r.y + r.h * 0.42 - 30.0 * m * u);
-        text_a(DECO, "\u{266a}", p.x, p.y, 26.0 * m, fade(hex(0xfff2b0), (1.0 - u) * ease(u * 6.0)), 0.5);
+        text_a(DECO, "\u{266a}", p.x, p.y, 26.0 * m, fade(BUTTER, (1.0 - u) * ease(u * 6.0)), 0.5);
     }
     if (0.85..1.9).contains(&t) {
         let u = (t - 0.85) / 1.05;
         for i in 0..5 {
             let q = vec2(r.center().x - 22.0 * m, r.y + r.h * 0.5) + Vec2::from_angle(-2.3 + i as f32 * 0.4) * (30.0 + 70.0 * ease(u)) * m;
-            super::feed::heart(q, (7.0 - 2.0 * u) * m, fade(hex(0xff8fbb), 1.0 - u));
+            super::feed::heart(q, (7.0 - 2.0 * u) * m, fade(HEART_PINK, 1.0 - u));
         }
     }
     let t0 = 0.7;

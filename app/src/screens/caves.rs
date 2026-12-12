@@ -15,8 +15,6 @@ use coven_meta::Save;
 use std::cell::Cell;
 
 const VIOLET: usize = PURPLE as usize;
-const STARSHINE: Color = hex(0xffe9a8);
-const MINT_GLOW: Color = hex(0xb5ffe8);
 /// The magic moment's clock: its uses have bloomed and wait for a pick by `CHOOSE`; it ends at `MAGIC_END`.
 const CHOOSE: f32 = 1.3;
 const MAGIC_END: f32 = 4.0;
@@ -60,8 +58,8 @@ pub fn pin_moment(t: f32) {
 /// The glow a nook gives off: its crystal's colour, mint for mushrooms, violet when empty.
 fn tint_of(b: Option<Bud>) -> Color {
     match b {
-        Some(Bud::Crystal(c)) => [hex(0xb98cff), hex(0xff6f91), hex(0x6cb8ff), hex(0xe8f4ff), hex(0xffc9ec), hex(0x6fdc8c)][c as usize],
-        Some(Bud::Plant(_)) => hex(0x9ff0d8),
+        Some(Bud::Crystal(c)) => [GEMS[5], GEMS[0], GEMS[4], CRYSTAL_CLEAR, CRYSTAL_PINK, GEMS[3]][c as usize],
+        Some(Bud::Plant(_)) => PLANT_GLOW,
         None => GEMS[VIOLET],
     }
 }
@@ -287,7 +285,7 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, sta
     let rock = |p: Vec2| {
         let lit = (1.0 - p.distance(heart) / (r.h * 0.62)).clamp(0.0, 1.0);
         let y = ((p.y - r.y) / r.h).clamp(0.0, 1.0);
-        mix(mix(hex(0x100b22), hex(0x1c1538), y), mix(hex(0x2e2458), tint, 0.25), 0.8 * lit * pulse.min(1.2))
+        mix(mix(CAVE_TOP, CAVE_LOW, y), mix(CAVE_LIT, tint, 0.25), 0.8 * lit * pulse.min(1.2))
     };
     let v = |p: Vec2| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, rock(p));
     let vertices = std::iter::once(v(heart)).chain(pts.iter().map(|&p| v(p))).collect();
@@ -296,7 +294,7 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, sta
     // strata: faint curved lines in the rock
     for j in 0..5 {
         let y = r.y + (190.0 + 42.0 * j as f32) * m;
-        draw_arc(r.center().x, y + 300.0 * m, 32, 300.0 * m, 250.0 + 4.0 * j as f32, 1.0 * m, 40.0 - 8.0 * j as f32, fade(hex(0x3a2f66), 0.5));
+        draw_arc(r.center().x, y + 300.0 * m, 32, 300.0 * m, 250.0 + 4.0 * j as f32, 1.0 * m, 40.0 - 8.0 * j as f32, fade(CAVE_ARC, 0.5));
     }
     // the walls: rough rock bulging in from both sides below the shoulder, lit along their inner edge
     let shoulder = r.y + r.w * 0.62;
@@ -309,9 +307,9 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, sta
         for j in 0..18 {
             let (ya, yb) = (shoulder + (r.bottom() - shoulder) * j as f32 / 18.0, shoulder + (r.bottom() - shoulder) * (j + 1) as f32 / 18.0);
             let (xa, xb) = (x0 - side * edge(ya), x0 - side * edge(yb));
-            draw_triangle(vec2(x0, ya), vec2(xa, ya), vec2(xb, yb), hex(0x2a2256));
-            draw_triangle(vec2(x0, ya), vec2(xb, yb), vec2(x0, yb), hex(0x2a2256));
-            draw_line(xa, ya, xb, yb, 1.6 * m, fade(mix(hex(0x5a4f96), tint, 0.3), 0.8));
+            draw_triangle(vec2(x0, ya), vec2(xa, ya), vec2(xb, yb), CAVE_SHELF);
+            draw_triangle(vec2(x0, ya), vec2(xb, yb), vec2(x0, yb), CAVE_SHELF);
+            draw_line(xa, ya, xb, yb, 1.6 * m, fade(mix(CAVE_EDGE, tint, 0.3), 0.8));
         }
     }
     // stalactites: each base is a chord between two of the arch's own points, so none can poke outside it
@@ -319,8 +317,8 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, sta
         let (a, b) = (pts[i - 1], pts[i + 1]);
         let p = (a + b) / 2.0;
         let tip = p + vec2((r.center().x - p.x) * 0.06, (40.0 + 40.0 * jewel::hash(330, n as u32)) * m);
-        draw_triangle(a, b, tip, hex(0x2f2660));
-        draw_triangle(p, b, tip, hex(0x3b3172));
+        draw_triangle(a, b, tip, STALACTITE);
+        draw_triangle(p, b, tip, STALACTITE_LIT);
         draw_line(p.x, p.y, tip.x, tip.y, 1.2 * m, fade(tint, 0.5));
         draw_circle(tip.x, tip.y, 1.4 * m, fade(mix(tint, WHITE, 0.5), 0.7));
     }
@@ -330,24 +328,24 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, sta
     let drip = (now / 2.6).fract();
     if drip < 0.35 {
         let p = src.lerp(vec2(src.x, pool.y), (drip / 0.35).powi(2));
-        draw_circle(p.x, p.y, 2.2 * m, fade(hex(0xd8e8ff), 0.8));
+        draw_circle(p.x, p.y, 2.2 * m, fade(DRIP, 0.8));
     }
     let fl = r.bottom() - 52.0 * m;
-    quad(vec2(r.right() - 3.0 * m, r.bottom()), vec2(r.x + 3.0 * m, r.bottom()), vec2(r.x + 3.0 * m, fl), vec2(r.right() - 3.0 * m, fl), hex(0x1a1433), hex(0x251d48));
-    draw_ellipse(pool.x, pool.y, 48.0 * m, 11.0 * m, 0.0, FRAME);
-    draw_ellipse(pool.x, pool.y, 46.0 * m, 9.0 * m, 0.0, hex(0x2c4596));
+    quad(vec2(r.right() - 3.0 * m, r.bottom()), vec2(r.x + 3.0 * m, r.bottom()), vec2(r.x + 3.0 * m, fl), vec2(r.right() - 3.0 * m, fl), FLOOR_FRONT, FLOOR_BACK);
+    draw_ellipse(pool.x, pool.y, 48.0 * m, 11.0 * m, 0.0, OUTLINE);
+    draw_ellipse(pool.x, pool.y, 46.0 * m, 9.0 * m, 0.0, POOL);
     draw_ellipse(pool.x + 6.0 * m, pool.y - 1.0 * m, 22.0 * m, 3.0 * m, 0.0, fade(tint, 0.35 * pulse));
     if drip >= 0.35 {
         let u = (drip - 0.35) / 0.65;
         for (lag, d) in [(0.0, 1.0), (0.25, 0.7)] {
             let uu = (u - lag).max(0.0);
-            draw_ellipse_lines(pool.x, pool.y, 40.0 * m * uu, 8.0 * m * uu, 0.0, 1.2 * m, fade(hex(0xd8e8ff), 0.6 * d * (1.0 - uu)));
+            draw_ellipse_lines(pool.x, pool.y, 40.0 * m * uu, 8.0 * m * uu, 0.0, 1.2 * m, fade(DRIP, 0.6 * d * (1.0 - uu)));
         }
     }
     // three stalagmites on the right floor, set in from the edge
     for (dx, h) in [(-50.0, 30.0), (-34.0, 46.0), (-19.0, 22.0)] {
         let b = vec2(r.right() + dx * m, r.bottom() - 6.0 * m);
-        draw_triangle(b - vec2(9.0 * m, 0.0), b + vec2(9.0 * m, 0.0), b - vec2(0.0, h * m), hex(0x2c2352));
+        draw_triangle(b - vec2(9.0 * m, 0.0), b + vec2(9.0 * m, 0.0), b - vec2(0.0, h * m), STALAGMITE);
         draw_line(b.x - 3.0 * m, b.y, b.x, b.y - h * m, 1.0 * m, fade(tint, 0.3));
     }
     // crystal clusters in the walls, twinkling
@@ -368,24 +366,24 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, sta
     }
     // the ledge: a rock shelf with a lit top and moss beads along its front; mushrooms get a soil patch
     let lw = 112.0 * m;
-    draw_ellipse(ledge.x, ledge.y + 20.0 * m, lw + 2.0 * m, 30.0 * m, 0.0, FRAME);
-    draw_ellipse(ledge.x, ledge.y + 18.0 * m, lw, 28.0 * m, 0.0, hex(0x3a3366));
-    draw_rectangle(ledge.x - lw, ledge.y, lw * 2.0, 18.0 * m, hex(0x3a3366));
-    draw_ellipse(ledge.x, ledge.y, lw + 2.0 * m, 22.0 * m, 0.0, FRAME);
-    draw_ellipse(ledge.x, ledge.y, lw, 20.0 * m, 0.0, hex(0x6c6596));
-    draw_ellipse(ledge.x - 10.0 * m, ledge.y - 3.0 * m, lw * 0.8, 13.0 * m, 0.0, mix(hex(0x7c75a8), tint, 0.25));
+    draw_ellipse(ledge.x, ledge.y + 20.0 * m, lw + 2.0 * m, 30.0 * m, 0.0, OUTLINE);
+    draw_ellipse(ledge.x, ledge.y + 18.0 * m, lw, 28.0 * m, 0.0, LEDGE_SIDE);
+    draw_rectangle(ledge.x - lw, ledge.y, lw * 2.0, 18.0 * m, LEDGE_SIDE);
+    draw_ellipse(ledge.x, ledge.y, lw + 2.0 * m, 22.0 * m, 0.0, OUTLINE);
+    draw_ellipse(ledge.x, ledge.y, lw, 20.0 * m, 0.0, ROCK);
+    draw_ellipse(ledge.x - 10.0 * m, ledge.y - 3.0 * m, lw * 0.8, 13.0 * m, 0.0, mix(LEDGE_HI, tint, 0.25));
     for i in 0..12 {
         let ang = i as f32 / 12.0 * TAU;
         if ang.sin() < 0.1 {
             continue;
         }
         let p = ledge + vec2(ang.cos() * (lw / m - 4.0), ang.sin() * 19.0) * m;
-        draw_circle(p.x, p.y, 4.0 * m, hex(0x3f9e86));
-        draw_circle(p.x - 1.0 * m, p.y - 1.5 * m, 2.6 * m, hex(0x6fd3b0));
+        draw_circle(p.x, p.y, 4.0 * m, MOSS);
+        draw_circle(p.x - 1.0 * m, p.y - 1.5 * m, 2.6 * m, MOSS_HI);
     }
     if matches!(bud, Some(Bud::Plant(_))) {
-        draw_ellipse(ledge.x, ledge.y - 1.0 * m, 62.0 * m, 11.0 * m, 0.0, hex(0x4a3026));
-        draw_ellipse(ledge.x, ledge.y - 2.0 * m, 56.0 * m, 8.0 * m, 0.0, hex(0x6b4636));
+        draw_ellipse(ledge.x, ledge.y - 1.0 * m, 62.0 * m, 11.0 * m, 0.0, SOIL_DEEP);
+        draw_ellipse(ledge.x, ledge.y - 2.0 * m, 56.0 * m, 8.0 * m, 0.0, SOIL);
     }
     // the nook breathes and glows; picking another pops it in with sparkles. In the magic the crystal lifts and gives
     // up its magic, then settles back as a baby; a picked mushroom tucks down and grows again
@@ -434,7 +432,7 @@ fn tunnel(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32) {
     locket(jw, c, r, m, 0.6, None, false);
     let mouth = Rect::new(c.x - r * 0.5, c.y - r * 0.55, r, r * 1.1);
     let pts = lancet_pts(mouth);
-    crate::blockers::fan(mouth.center(), &pts, hex(0x07041a));
+    crate::blockers::fan(mouth.center(), &pts, CAVE_MOUTH);
     for w in pts.windows(2) {
         draw_line(w[0].x, w[0].y, w[1].x, w[1].y, 1.6 * m, fade(SILVER_PALE, 0.6));
     }
@@ -452,17 +450,17 @@ fn tunnel(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32) {
 fn use_icon(jw: &Jewels, which: usize, charm: usize, c: Vec2, r: f32, m: f32, now: f32) {
     match which {
         0 => {
-            draw_ellipse(c.x, c.y - r * 0.12, r * 0.36, r * 0.44, 0.0, FRAME);
-            draw_ellipse(c.x, c.y - r * 0.12, r * 0.3, r * 0.38, 0.0, hex(0xe9e3ff));
+            draw_ellipse(c.x, c.y - r * 0.12, r * 0.36, r * 0.44, 0.0, OUTLINE);
+            draw_ellipse(c.x, c.y - r * 0.12, r * 0.3, r * 0.38, 0.0, CAP_PALE);
             draw_ellipse(c.x - r * 0.08, c.y - r * 0.22, r * 0.1, r * 0.18, -20.0, fade(WHITE, 0.9));
             draw_line(c.x, c.y + r * 0.3, c.x, c.y + r * 0.62, 3.0 * m, SILVER_PALE);
         }
         1 => {
-            draw_circle(c.x + r * 0.05, c.y - r * 0.3, r * 0.26, hex(0xfff3c4));
+            draw_circle(c.x + r * 0.05, c.y - r * 0.3, r * 0.26, MOON_FACE);
             draw_circle(c.x + r * 0.17, c.y - r * 0.38, r * 0.23, mix(NIGHT_FACE, GEMS[VIOLET], 0.28));
             let b = Rect::new(c.x - r * 0.38, c.y - r * 0.02, r * 0.76, r * 0.5);
-            draw_ellipse(b.center().x, b.y + b.h * 0.6, r * 0.4, r * 0.32, 0.0, FRAME);
-            draw_ellipse(b.center().x, b.y + b.h * 0.6, r * 0.36, r * 0.28, 0.0, hex(0x5a5280));
+            draw_ellipse(b.center().x, b.y + b.h * 0.6, r * 0.4, r * 0.32, 0.0, OUTLINE);
+            draw_ellipse(b.center().x, b.y + b.h * 0.6, r * 0.36, r * 0.28, 0.0, CAP_SHADOW);
             draw_ellipse(b.center().x, b.y + b.h * 0.25, r * 0.34, r * 0.09, 0.0, STARSHINE);
         }
         _ => jw.item(charm, c, r * 0.72, now),
@@ -513,7 +511,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
         gem_locket(jw, p, rr, if on { 2 } else { VIOLET }, on && t > 1.4, "", m, now, &|q| {
             use_icon(jw, i, charm, q, rr, m, now);
             if asleep {
-                draw_circle(q.x, q.y, rr - 1.0 * m, Color::new(0.05, 0.02, 0.12, 0.6));
+                draw_circle(q.x, q.y, rr - 1.0 * m, SHADOW.with_alpha(0.6));
             }
             if i == BENCH && !awake {
                 icons::sigil_icon(jw, Icon::Locked, q, rr * 1.1);
@@ -536,7 +534,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
         };
         // the bench's label steps aside for its "+1" as it bursts
         let la = (1.0 - fold) * ease((t - t0 - 0.2) / 0.3) * (1.0 - if on { ease((t - 2.7) / 0.2) } else { 0.0 });
-        text_a(BODY, &label, p.x, p.y + rr + 18.0 * m, 12.0 * m, fade(if asleep { LBL } else { SV }, la), 0.5);
+        text_a(BODY, &label, p.x, p.y + rr + 18.0 * m, 12.0 * m, fade(if asleep { LABEL } else { SILVER }, la), 0.5);
         if on && (1.3..1.7).contains(&t) {
             let u = (t - 1.3) / 0.4;
             draw_circle_lines(p.x, p.y, rr + 4.0 * m + 18.0 * m * u, 2.4 * m * (1.0 - u), fade(WHITE, 1.0 - u));

@@ -9,7 +9,7 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let ev = header(&k, jw, "Distraction apps").then_some(Event::Back);
-    text_a(BODY, "minutes with one of these in front don't pay", k.p(16.0, 0.0).x, k.p(0.0, 96.0).y, 13.0 * m, LBL, 0.0);
+    text_a(BODY, "minutes with one of these in front don't pay", k.p(16.0, 0.0).x, k.p(0.0, 96.0).y, 13.0 * m, LABEL, 0.0);
     let mut changed = false;
 
     let row = |i: usize, y0: f32| (y0 + i as f32 * 46.0, k.p(0.0, y0 + i as f32 * 46.0 + 28.0).y);
@@ -17,12 +17,12 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
     let label = |p: &str, y: f32| {
         let nice = nice_name(p);
         let s = labels.get(p).map_or(nice.as_str(), String::as_str);
-        text_a(BODY, s, k.p(30.0, 0.0).x, y, (14.0 * m).min(222.0 * m * 14.0 / text_w(BODY, s, 14.0).max(1.0)), SV, 0.0)
+        text_a(BODY, s, k.p(30.0, 0.0).x, y, (14.0 * m).min(222.0 * m * 14.0 / text_w(BODY, s, 14.0).max(1.0)), SILVER, 0.0)
     };
     // a section title as in Settings: a small gem, then the words
     let head = |gem: u8, title: &str, y: f32| {
         jw.draw(gem, k.p(28.0, y + 8.0), 5.0 * m, now, 4800 + gem as u32, Pose::default());
-        text_a(DECO, title, k.p(38.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SV, 0.0);
+        text_a(DECO, title, k.p(38.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SILVER, 0.0);
     };
     let mut y0 = 134.0;
     if !apps.is_empty() {
@@ -34,7 +34,7 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
     for (i, a) in apps.iter_mut().enumerate() {
         let (ry, ty) = row(i, y0);
         if i > 0 {
-            dotted(&[k.p(20.0, ry), k.p(370.0, ry)], 4.0 * m, 0.6 * m, fade(SV, 0.3));
+            dotted(&[k.p(20.0, ry), k.p(370.0, ry)], 4.0 * m, 0.6 * m, fade(SILVER, 0.3));
         }
         label(&a.pkg, ty);
         // a gem socket you light: a lit sky gem keeps the app out of your focus
@@ -43,10 +43,10 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
         if a.on {
             jw.glow(gc, 30.0 * m, fade(LIGHT_OF[4], 0.7));
         }
-        draw_circle(gc.x, gc.y, 14.0 * m, if a.on { mix(FRAME, GEMS[4], 0.4) } else { hex(0x1a1240) });
-        draw_circle_lines(gc.x, gc.y, 14.0 * m, 1.6 * m, fade(SV, if a.on { 1.0 } else { 0.45 }));
+        draw_circle(gc.x, gc.y, 14.0 * m, if a.on { mix(OUTLINE, GEMS[4], 0.4) } else { SOCKET_OFF });
+        draw_circle_lines(gc.x, gc.y, 14.0 * m, 1.6 * m, fade(SILVER, if a.on { 1.0 } else { 0.45 }));
         jw.draw(4, gc, 7.0 * m, now, 4900 + i as u32, Pose { alpha: if a.on { 1.0 } else { 0.3 }, ..Default::default() });
-        text_in(BODY, "×", k.p(344.0, 0.0).x, ty, 22.0 * m, LBL);
+        text_in(BODY, "×", k.p(344.0, 0.0).x, ty, 22.0 * m, LABEL);
         if tapped(grow(sw, 8.0 * m)) {
             a.on = !a.on;
             changed = true;
@@ -72,7 +72,7 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
     for (i, p) in add.into_iter().enumerate() {
         let (ry, ty) = row(i, y0);
         if i > 0 {
-            dotted(&[k.p(20.0, ry), k.p(370.0, ry)], 4.0 * m, 0.6 * m, fade(SV, 0.3));
+            dotted(&[k.p(20.0, ry), k.p(370.0, ry)], 4.0 * m, 0.6 * m, fade(SILVER, 0.3));
         }
         label(p, ty);
         text_a(BODY, "+ add", k.p(360.0, 0.0).x, ty, 14.0 * m, BLUSH, 1.0);

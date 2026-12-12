@@ -14,7 +14,7 @@ fi
 # SIGILS_STEP pins the clock to frames, so one build shoots the same pixels twice.
 base="SIGILS_BANK=50 SIGILS_STEP=0.0166666667 SIGILS_XP=30450 SIGILS_DAY=20000 SIGILS_WANT=kale"
 for s in "main:SIGILS_SCREEN=main" "board:SIGILS_SCREEN=play SIGILS_LEVEL=3" "levelstart:SIGILS_SCREEN=levelstart" \
-         "focussetup:SIGILS_SCREEN=focussetup" "focusrun:SIGILS_SCREEN=focusrun" "focusdone:SIGILS_SCREEN=focusdone" \
+         "focussetup:SIGILS_SCREEN=focussetup" "focusrun:SIGILS_SCREEN=focusrun SIGILS_FOCUS_MIN=14" "focusdone:SIGILS_SCREEN=focusdone" \
          "garden:SIGILS_SCREEN=garden SIGILS_GARDEN=3 SIGILS_MINT=4 SIGILS_BLOOM=1" "barn:SIGILS_SCREEN=barn SIGILS_BARN=50" \
          "caves:SIGILS_SCREEN=caves SIGILS_CAVES=50" "feed:SIGILS_SCREEN=feed" "settings:SIGILS_SCREEN=settings" \
          "potsheet:SIGILS_SCREEN=potsheet" "herbarium:SIGILS_SCREEN=herbarium" "journal:SIGILS_SCREEN=journal SIGILS_JOURNAL=4" \

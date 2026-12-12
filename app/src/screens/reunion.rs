@@ -6,11 +6,6 @@ use coven_meta::reunion::{self as r, reunion_gift_line, GIFT};
 use coven_meta::Save;
 
 // her diary's paper and ink, shared with the Journal (#395)
-pub const PAPER_TOP: Color = hex(0xfffaf0);
-pub const PAPER_FOOT: Color = hex(0xf6e8f4);
-pub const DIARY_LABEL: Color = hex(0x9a6fb0);
-pub const DIARY_INK: Color = hex(0x7a2e62);
-pub const DIARY_RULE: Color = Color::new(0.75, 0.6, 0.85, 0.35);
 
 thread_local! {
     /// Which gift locket was last tapped and when (#470).
@@ -35,7 +30,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     let (line, trinket) = save.reunion.entry();
     let lines = journal::wrap(SCRIPT, &me.fill(line), 15.0 * m, 280.0 * m);
     let page = k.r(40.0, 364.0, 310.0, 52.0 + 22.0 * lines.len() as f32);
-    rrect_fill(Rect::new(page.x + 3.0 * m, page.y + 5.0 * m, page.w, page.h), 10.0 * m, |_| Color::new(0.05, 0.02, 0.12, 0.5));
+    rrect_fill(Rect::new(page.x + 3.0 * m, page.y + 5.0 * m, page.w, page.h), 10.0 * m, |_| SHADOW.with_alpha(0.5));
     rrect_fill(page, 10.0 * m, |t| mix(PAPER_TOP, PAPER_FOOT, t));
     text_a(BODY, &me.fill(r::FROM), page.x + 16.0 * m, page.y + 24.0 * m, 12.0 * m, DIARY_LABEL, 0.0);
     for (i, l) in lines.iter().enumerate() {
@@ -44,8 +39,8 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
         text_a(SCRIPT, l, page.x + 16.0 * m, ly, 15.0 * m, DIARY_INK, 0.0);
     }
     let st = vec2(page.right() - 8.0 * m, page.y + 6.0 * m);
-    jw.glow(st, 22.0 * m, fade(GOLD, 0.5));
-    jewel::sparkle(st, 13.0 * m, 0.3, hex(0xffe39a));
+    jw.glow(st, 22.0 * m, fade(GLOW_GOLD, 0.5));
+    jewel::sparkle(st, 13.0 * m, 0.3, STAR_GOLD);
 
     // what she kept for you hangs from a garland 30 px under the page
     let gy = (page.bottom() - k.p(0.0, 0.0).y) / m + 30.0;
@@ -67,15 +62,15 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
             cc.y -= (u * std::f32::consts::PI).sin() * 10.0 * m; // a hop
             jewel::sparkle(cc + vec2(0.0, -26.0 * m), 14.0 * m * (u * std::f32::consts::PI).sin(), 90.0 * u, WHITE);
         }
-        draw_line(hook.x, hook.y, cc.x, cc.y - 26.0 * m, 1.5 * m, fade(SV, 0.8));
-        locket(jw, cc, 25.0 * m, m, 1.0, Some(if i == 0 { GOLD } else { ROSE }), false);
+        draw_line(hook.x, hook.y, cc.x, cc.y - 26.0 * m, 1.5 * m, fade(SILVER, 0.8));
+        locket(jw, cc, 25.0 * m, m, 1.0, Some(if i == 0 { GLOW_GOLD } else { PINK }), false);
         if i == 0 {
             icons::sigil_icon(jw, Icon::Gift, cc, 34.0 * m);
         } else {
             jw.draw(0, cc, 12.0 * m, now, 5411, Pose::default());
         }
         text_in(DECO, &big, cc.x, cc.y + 46.0 * m, 13.0 * m, CREAM);
-        text_in(BODY, small, cc.x, cc.y + 64.0 * m, 11.0 * m, fade(LBL, 0.75));
+        text_in(BODY, small, cc.x, cc.y + 64.0 * m, 11.0 * m, fade(LABEL, 0.75));
     }
 
     let go = k.r(36.0, gy + 156.0, 318.0, 62.0);
@@ -92,7 +87,7 @@ pub fn bunny(mess: Option<usize>) {
     let (m, t) = (k.m, get_time() as f32);
     let c = k.p(50.0 + i as f32 * 96.67, 450.0 + (t * 1.6).sin() * 0.8); // slow sleepy breathing
     let p = |dx: f32, dy: f32| vec2(c.x + dx * m, c.y + dy * m);
-    let (fluff, pink, ink) = (hex(0xfbf8ff), hex(0xf6b8d2), hex(0x3b2a5c));
+    let (fluff, pink, ink) = (FLUFF, FLUFF_PINK, FLUFF_INK);
     for (dx, dy, w, h) in [(-5.0, -24.0, 4.5, 11.0), (5.0, -24.0, 4.5, 11.0)] {
         draw_ellipse(p(dx, dy).x, p(dx, dy).y, w * m, h * m, dx * 2.0, fluff);
         draw_ellipse(p(dx, dy + 1.0).x, p(dx, dy + 1.0).y, w * 0.45 * m, h * 0.65 * m, dx * 2.0, pink);
@@ -104,5 +99,5 @@ pub fn bunny(mess: Option<usize>) {
         draw_line(p(dx - 2.5, -4.0).x, p(0.0, -4.0).y, p(dx + 2.5, -4.0).x, p(0.0, -4.0).y, 1.4 * m, ink); // shut eyes
         draw_circle(p(dx * 1.6, 0.0).x, p(0.0, 0.0).y, 2.2 * m, fade(pink, 0.8));
     }
-    text_a(BODY, "z", p(16.0, -18.0).x, p(0.0, -18.0 - (t * 0.8).fract() * 6.0).y, 11.0 * m, fade(LBL, jewel::loop_env((t * 0.8).fract())), 0.0);
+    text_a(BODY, "z", p(16.0, -18.0).x, p(0.0, -18.0 - (t * 0.8).fract() * 6.0).y, 11.0 * m, fade(LABEL, jewel::loop_env((t * 0.8).fract())), 0.0);
 }

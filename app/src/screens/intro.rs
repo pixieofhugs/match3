@@ -9,19 +9,19 @@ use coven_meta::tutorial::Intro;
 pub fn guide(b: &Board, (a, c): (usize, usize)) {
     let half = Vec2::splat(b.cs / 2.0);
     let (lo, hi) = (b.center(a).min(b.center(c)) - half, b.center(a).max(b.center(c)) + half);
-    let (w, h, dim) = (screen_width(), screen_height(), Color::new(0.04, 0.02, 0.1, 0.6));
+    let (w, h, dim) = (screen_width(), screen_height(), SCRIM_INTRO.with_alpha(0.6));
     draw_rectangle(0.0, 0.0, w, lo.y, dim);
     draw_rectangle(0.0, hi.y, w, h - hi.y, dim);
     draw_rectangle(0.0, lo.y, lo.x, hi.y - lo.y, dim);
     draw_rectangle(hi.x, lo.y, w - hi.x, hi.y - lo.y, dim);
-    outline(&rrect_points(Rect::new(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y), b.cs * 0.18), 2.0, fade(GOLD, 0.8));
+    outline(&rrect_points(Rect::new(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y), b.cs * 0.18), 2.0, fade(GLOW_GOLD, 0.8));
     let swipe = (b.center(c) - b.center(a)) * (0.5 + 0.5 * (get_time() as f32 * 3.0).sin()) * 0.6;
     hand(b.center(a) + swipe + vec2(0.15, 0.3) * b.cs, b.cs * 0.42);
 }
 
 /// A white pointing hand with its fingertip at `tip`, `s` px long.
 fn hand(tip: Vec2, s: f32) {
-    let ink = hex(0x2a1a5a);
+    let ink = INK;
     let (fw, palm) = (s * 0.26, Rect::new(tip.x - s * 0.2, tip.y + s * 0.45, s * 0.62, s * 0.55));
     for (grow, col) in [(s * 0.06, ink), (0.0, WHITE)] {
         draw_circle(tip.x, tip.y + fw / 2.0, fw / 2.0 + grow, col);
@@ -44,7 +44,7 @@ pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) {
     let dy = want(if tight { 4.0 } else { 26.0 }).min(room(bottom)).max(-40.0 * m);
     let (r, p) = (|x, y, w, h| { let q = k.r(x, y, w, h); Rect::new(q.x, q.y + dy, q.w, q.h) }, |x, y| k.p(x, y) + vec2(0.0, dy));
     // opaque base: `sv` is 0.95 alpha and the satchel under it must not show through
-    rrect_fill(r(14.0, 566.0, 362.0, bottom - 566.0), 22.0 * m, |_| Color::new(0.118, 0.078, 0.282, 1.0));
+    rrect_fill(r(14.0, 566.0, 362.0, bottom - 566.0), 22.0 * m, |_| PANEL);
     sv(r(14.0, 566.0, 362.0, bottom - 566.0), 22.0 * m, m);
     ribbon(r(125.0, 546.0, 140.0, 40.0), "New!", 18.0 * m, m);
     twinkle(jw, p(14.0, 566.0), 22.0 * m, now, 0.0);
@@ -53,9 +53,9 @@ pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) {
     medallion(c, 48.0 * m * z, m);
     art(jw, it.id, c, 30.0 * m * z, now);
     text_a(DECO, &it.title(), p(146.0, 0.0).x, p(0.0, 618.0).y, 21.0 * m, TITLE, 0.0);
-    text_fit(BODY, it.rule, r(146.0, 626.0, 214.0, 44.0), 15.0 * m, m, SV);
+    text_fit(BODY, it.rule, r(146.0, 626.0, 214.0, 44.0), 15.0 * m, m, SILVER);
     if !tight {
-        text_fit(BODY, it.goal, r(146.0, 672.0, 214.0, 34.0), 12.5 * m, m, LBL);
+        text_fit(BODY, it.goal, r(146.0, 672.0, 214.0, 34.0), 12.5 * m, m, LABEL);
     }
     text_in(SCRIPT, it.line, p(195.0, 0.0).x, p(0.0, ly).y, 16.0 * m, BLUSH);
 }
@@ -81,14 +81,14 @@ pub fn item(k: usize, jw: &Jewels) -> bool {
     let effect = format!("{}{}.", EFFECTS[k][..1].to_uppercase(), &EFFECTS[k][1..]);
     let (lines, sz) = FONTS.with(|f| fit_lines(&effect, 290.0 * m, 15.0 * m, 12.0 * m, 2, |t, z| measure_text(t, f.borrow().get(BODY), z as u16, 1.0).width));
     for (i, l) in lines.iter().enumerate() {
-        text_in(BODY, l, cx, y(436.0) + i as f32 * sz * 1.3, sz, SV);
+        text_in(BODY, l, cx, y(436.0) + i as f32 * sz * 1.3, sz, SILVER);
     }
     let when = if CHARMS.contains(&k) { "pre-level" } else { "in-level" };
-    text_in(BODY, &format!("{when} · never costs a move"), cx, y(492.0), 12.5 * m, LBL);
+    text_in(BODY, &format!("{when} · never costs a move"), cx, y(492.0), 12.5 * m, LABEL);
     for i in 0..FREE_USES {
         let t = mk.p(98.0 + i as f32 * 52.0, 529.0);
-        jw.glow(t, 30.0 * m, fade(GOLD, 0.35));
-        draw_circle(t.x, t.y, 22.0 * m, hex(0xf6dc8a));
+        jw.glow(t, 30.0 * m, fade(GLOW_GOLD, 0.35));
+        draw_circle(t.x, t.y, 22.0 * m, TOKEN_GOLD);
         draw_circle_lines(t.x, t.y, 22.0 * m, 2.0 * m, WHITE);
         jewel::sparkle(t, 16.0 * m, 0.0, WHITE);
     }
@@ -100,7 +100,7 @@ pub fn item(k: usize, jw: &Jewels) -> bool {
 
 /// A dark disc in a silver ring, for a card's art.
 fn medallion(c: Vec2, r: f32, m: f32) {
-    draw_circle(c.x, c.y, r, hex(0x241650));
+    draw_circle(c.x, c.y, r, HOLLOW);
     jewel::silver_ring(c, r, 3.0 * m);
 }
 

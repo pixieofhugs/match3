@@ -482,19 +482,19 @@ fn moon(jw: &Jewels, at: Vec2, r: f32, phase: u8, waning: bool, glow: Color, gli
     }
 }
 
-pub const SILVER: Color = Color::new(0.80, 0.80, 0.88, 1.0);
-const SILVER_DARK: Color = Color::new(0.24, 0.21, 0.34, 1.0);
-const SILVER_HI: Color = Color::new(1.0, 0.98, 1.0, 0.9);
+pub const METAL: Color = Color::new(0.80, 0.80, 0.88, 1.0);
+const METAL_DARK: Color = Color::new(0.24, 0.21, 0.34, 1.0);
+const METAL_HI: Color = Color::new(1.0, 0.98, 1.0, 0.9);
 
 /// A bevelled silver stroke: dark edge, bright body, a highlight along its upper side.
 pub fn silver_line(a: Vec2, b: Vec2, w: f32) {
     let d = (b - a).normalize_or_zero();
     let n = vec2(-d.y, d.x);
     let up = if n.y < 0.0 { n } else { -n };
-    draw_line(a.x, a.y, b.x, b.y, w * 1.5, SILVER_DARK);
-    draw_line(a.x, a.y, b.x, b.y, w, SILVER);
+    draw_line(a.x, a.y, b.x, b.y, w * 1.5, METAL_DARK);
+    draw_line(a.x, a.y, b.x, b.y, w, METAL);
     let o = up * w * 0.22;
-    draw_line(a.x + o.x, a.y + o.y, b.x + o.x, b.y + o.y, w * 0.3, SILVER_HI);
+    draw_line(a.x + o.x, a.y + o.y, b.x + o.x, b.y + o.y, w * 0.3, METAL_HI);
 }
 
 pub fn silver_path(pts: &[Vec2], w: f32, closed: bool) {
@@ -508,14 +508,14 @@ pub fn silver_path(pts: &[Vec2], w: f32, closed: bool) {
             let nn = vec2(-d.y, d.x);
             let up = if nn.y < 0.0 { nn } else { -nn };
             match pass {
-                0 => draw_line(a.x, a.y, b.x, b.y, w * 1.5, SILVER_DARK),
+                0 => draw_line(a.x, a.y, b.x, b.y, w * 1.5, METAL_DARK),
                 1 => {
-                    draw_line(a.x, a.y, b.x, b.y, w, SILVER);
-                    draw_circle(b.x, b.y, w * 0.5, SILVER);
+                    draw_line(a.x, a.y, b.x, b.y, w, METAL);
+                    draw_circle(b.x, b.y, w * 0.5, METAL);
                 }
                 _ => {
                     let o = up * w * 0.22;
-                    draw_line(a.x + o.x, a.y + o.y, b.x + o.x, b.y + o.y, w * 0.3, SILVER_HI);
+                    draw_line(a.x + o.x, a.y + o.y, b.x + o.x, b.y + o.y, w * 0.3, METAL_HI);
                 }
             }
         }
@@ -529,7 +529,7 @@ pub fn silver_ring(at: Vec2, r: f32, w: f32) {
 
 /// A pearl: soft white with a lilac shadow and a bright catchlight.
 pub fn pearl(p: Vec2, r: f32) {
-    draw_circle(p.x, p.y, r * 1.2, SILVER_DARK);
+    draw_circle(p.x, p.y, r * 1.2, METAL_DARK);
     draw_circle(p.x, p.y, r, Color::new(0.93, 0.9, 0.98, 1.0));
     draw_circle(p.x + r * 0.18, p.y + r * 0.2, r * 0.7, Color::new(0.85, 0.8, 0.95, 1.0));
     draw_circle(p.x - r * 0.12, p.y - r * 0.12, r * 0.6, Color::new(1.0, 0.97, 1.0, 1.0));
