@@ -14,6 +14,7 @@ pub mod focus;
 pub mod garden;
 pub mod journal;
 pub mod kitchen;
+pub mod level_pay;
 pub mod reunion;
 pub mod satchel;
 pub mod sim;

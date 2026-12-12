@@ -1,9 +1,10 @@
 //! Headless month simulation: drives `Save` through its public API to see what the economy pays and costs.
-//! Pure: time is passed in and every seed is fixed. Levels are not modelled (that is `core`); a level is just
-//! `level_moves` drawn from the bank, and a win refunds the leftover quarter (PRODUCT.md section 5).
-//! A win's seed is planted and poured at once; a bloom is harvested at once (a stand-in until #11).
+//! Pure: time is passed in and every seed is fixed. Levels are not played (that is `core`): the player works through
+//! them in order and each pays what the greedy bot got there, from the generated `level_pay` table (#568).
+//! A win's seed is planted and poured at once; a bloom is harvested at once, and its plant grows again (#408).
 use crate::focus::{Preset, DEFAULT_PRESET};
 use crate::garden::{Bud, GREEN};
+use crate::level_pay::LEVEL_PAY;
 use crate::{copy::Bumbleina, Save};
 use std::ops::Range;
 
@@ -18,9 +19,6 @@ pub struct Scenario {
     pub preset: Preset,
     /// Days with no launch at all, e.g. `10..17` is a week away.
     pub away: Range<u32>,
-    /// Moves a level costs (its move limit).
-    pub level_moves: u32,
-    pub win_pct: u32,
     /// Most levels played in a day.
     pub levels_per_day: u32,
     pub seed: u64,
@@ -28,7 +26,7 @@ pub struct Scenario {
 
 impl Default for Scenario {
     fn default() -> Self {
-        Scenario { days: 30, per_day: 3, preset: DEFAULT_PRESET, away: 10..17, level_moves: 25, win_pct: 70, levels_per_day: 6, seed: 1 }
+        Scenario { days: 30, per_day: 3, preset: DEFAULT_PRESET, away: 10..17, levels_per_day: 6, seed: 1 }
     }
 }
 
@@ -78,6 +76,8 @@ pub struct Day {
     /// Plant blooms, and how many of them shimmered (#10).
     pub blooms: u32,
     pub shimmers: u32,
+    /// Mana held at the end of the day, by colour.
+    pub mana: [u32; 6],
 }
 
 pub struct Report {
@@ -86,13 +86,10 @@ pub struct Report {
     pub spent: u32,
 }
 
-/// What a sim level clears: green most, so wins pay enough green mana to pour each seed they pay.
-const MOST_GREEN: [u32; 6] = [1, 1, 1, 3, 1, 1];
-
-/// Counts the plant blooms and empties their pots.
+/// Counts the plant blooms and harvests them: the plant stays in its pot and grows again.
 fn harvest(save: &mut Save, day: &mut Day) {
-    for b in std::mem::take(&mut save.garden.blooms) {
-        if let Some(Bud::Plant(_)) = save.garden.pots[b.pot].take() {
+    for b in save.garden.blooms.clone() {
+        if let Some(Bud::Plant(_)) = save.garden.harvest(b.pot) {
             day.blooms += 1;
             day.shimmers += b.shimmer as u32;
         }
@@ -107,7 +104,7 @@ pub fn run(sc: &Scenario) -> Report {
     for d in 0..sc.days {
         let day0 = T0 + d as u64 * DAY;
         let away = sc.away.contains(&d);
-        let mut day = Day { day: d, away, bank_start: save.bank.moves, earned: Earned::default(), spent: 0, bank_end: 0, levels: 0, wins: 0, xp: 0, level: 0, unlocked: vec![], paid_min: 0, blooms: 0, shimmers: 0 };
+        let mut day = Day { day: d, away, bank_start: save.bank.moves, earned: Earned::default(), spent: 0, bank_end: 0, levels: 0, wins: 0, xp: 0, level: 0, unlocked: vec![], paid_min: 0, blooms: 0, shimmers: 0, mana: [0; 6] };
         let before = save.progress.level();
         if !away {
             save.rewards.touch(day0 + 9 * 3600);
@@ -137,7 +134,8 @@ pub fn run(sc: &Scenario) -> Report {
                 if save.bank.is_empty() {
                     break;
                 }
-                let cost = sc.level_moves.min(save.bank.moves);
+                let pay = &LEVEL_PAY[(save.progress.reached as usize).min(LEVEL_PAY.len() - 1)];
+                let cost = pay.moves.min(save.bank.moves);
                 (0..cost).for_each(|_| assert!(save.bank.draw()));
                 day.spent += cost;
                 day.levels += 1;
@@ -145,16 +143,17 @@ pub fn run(sc: &Scenario) -> Report {
                 play ^= play >> 7;
                 play ^= play << 17;
                 // a level cut short by an empty bank pauses, so it can't be won
-                if cost == sc.level_moves && (play % 100) < sc.win_pct as u64 {
-                    let back = sc.level_moves / 4;
+                if cost == pay.moves && (play % 100) < pay.win_pct as u64 {
+                    let back = pay.left;
                     day.earned.refunds += back;
                     day.wins += 1;
-                    let (seed, _) = save.level_won(save.progress.reached as usize, back, MOST_GREEN, play);
+                    let (seed, _) = save.level_won(save.progress.reached as usize, back, pay.cleared, play);
                     save.garden.pour(Some(seed), GREEN, 0, save.progress.level());
                 }
             }
         }
         day.bank_end = save.bank.moves;
+        day.mana = save.garden.mana;
         (day.xp, day.level) = (save.progress.xp, save.progress.level());
         day.unlocked = crate::xp::unlocked(day.level)[crate::xp::unlocked(before).len()..].to_vec();
         totals.add(&day.earned);
@@ -237,6 +236,31 @@ mod tests {
         // 1 in 30 with a pity at 40 is about 1 in 22.5
         let rate = shimmers as f64 / blooms as f64;
         assert!((0.035..0.056).contains(&rate), "{rate}");
+    }
+
+    /// Violet is dealt on 3 of 100 levels, so its fuel is not earnable yet: #561 (waiting on Molly) decides the fix.
+    /// Delete this exception when #561 lands.
+    const KNOWN_DEAD_END: u8 = crate::garden::PURPLE;
+
+    #[test]
+    fn every_places_fuel_is_earnable_within_two_days_of_waking_at_three_sessions_a_day() {
+        use crate::{barn::LIGHT_COST, garden::POUR, kitchen::FIRE_COST, xp::Unlock::*};
+        let r = run(&Scenario { days: 30, away: 0..0, ..Default::default() });
+        for &(level, u) in &crate::xp::UNLOCKS {
+            let (colour, need) = match u {
+                Place("kitchen") => (crate::kitchen::AMBER, FIRE_COST),
+                Place("barn") => (crate::barn::SUN, LIGHT_COST),
+                Place("caves") | Colour(_) => (crate::garden::PURPLE, POUR),
+                _ => continue,
+            };
+            let wake = r.days.iter().find(|d| d.level >= level).unwrap_or_else(|| panic!("{u:?} never wakes")).day;
+            let held = r.days[(wake + 2) as usize].mana[colour as usize];
+            if colour == KNOWN_DEAD_END {
+                assert!(held < need, "{u:?}: violet is earnable now, so drop KNOWN_DEAD_END (#561)");
+            } else {
+                assert!(held >= need, "{u:?} wakes on day {wake} but {} mana is {held} two days on, want {need}", crate::garden::name(colour));
+            }
+        }
     }
 
     #[test]
