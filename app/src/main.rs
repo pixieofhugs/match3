@@ -3051,6 +3051,7 @@ async fn main() {
     let (mut focus_pick, mut herb) = ((screens::focus_setup::last_length(&save), false), [0, 0]);
     // the Bloom screen's (pot tapped on Main, rare seed packet opened)
     let mut bloom_pick = (0, false);
+    let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     // the Feed screen's (food card, last gift, tapped this visit)
     let mut feed_pick = (0, None, false);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
@@ -3749,10 +3750,15 @@ async fn main() {
             if mode == Screen::Journal && to != mode {
                 screens::journal::stop_typing(); // however it's left, the keyboard goes
             }
-            from_garden = screens::garden::opened_from(from_garden, mode, to);
-            if to == Screen::GardenPlace && mode == Screen::Main {
+            if to == Screen::GardenPlace && !from_garden && mode != to {
                 screens::garden::open();
+                log::log("nav", &format!("garden_reached_from={mode:?}"));
+                garden_since = clock.now;
             }
+            if to == Screen::FocusSetup && mode == Screen::GardenPlace {
+                log::log("nav", &format!("focus_from_garden_secs={}", clock.now.saturating_sub(garden_since)));
+            }
+            from_garden = screens::garden::opened_from(from_garden, mode, to);
             if to == Screen::BarnPlace && mode != to {
                 screens::barn::open(page_pin());
             }

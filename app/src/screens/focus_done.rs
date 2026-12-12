@@ -121,7 +121,7 @@ mod tests {
     #[test]
     fn no_buds_means_no_road_to_an_empty_bloom() {
         assert_eq!(buds_button(0), ("Garden", Event::Garden));
-        assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::Main);
+        assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::GardenPlace);
         assert_eq!(buds_button(2), ("See", Event::OpenBloom));
         assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::Bloom);
     }

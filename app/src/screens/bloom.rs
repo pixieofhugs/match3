@@ -113,6 +113,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
         None
     };
     if let Some(ev) = took {
+        crate::log::log("harvest", &format!("shimmer={} kept={} revealed={}", b.shimmer as u8, (ev == Event::Back) as u8, !b.seen as u8));
         store.write(save);
         pick.1 = false;
         // another bloom still waiting to be revealed shows next
