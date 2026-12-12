@@ -217,7 +217,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             place::sleeping(jw, c, r, lv, &format!("this plot is napping till lv {lv} \u{2728}"), m);
         } else {
             let seeds = save.garden.seeds.iter().filter(|s| !s.grows_in_caves()).count();
-            seed_tin(jw, c, r, m, now);
+            seed_tin(jw, c, r, m, now, 3);
             place::caption(c, r, &format!("seeds \u{b7} {seeds}"), true, 1.0, m);
             if tapped(round_hit(c, r + 10.0 * m)) {
                 ev = Some(Event::OpenPot);
@@ -444,10 +444,11 @@ fn soil_mound(c: Vec2, w: f32, m: f32, now: f32) {
     jewel::sparkle(c - vec2(0.0, w * 0.35), w * 0.4 * (0.7 + 0.3 * (now * 2.4).sin()), 0.0, fade(jewel::LIGHT[3], 0.9));
 }
 
-/// The seed tin at the end of the row: a mint tin with a gold lid, seed packets peeking out. Opens planting.
-fn seed_tin(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32) {
+/// The seed tin at the end of the row: a mint tin with a gold lid, `packets` (0 to 3) seed packets peeking out. Opens planting.
+/// With none, the tin is open and empty: a dark mouth above the lid.
+pub(super) fn seed_tin(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32, packets: usize) {
     jw.glow(c, r * 1.6, fade(GEMS[GREEN as usize], 0.3));
-    for (j, col) in [PARCHMENT, PACKET_PINK, PACKET_GREEN].iter().enumerate() {
+    for (j, col) in [PARCHMENT, PACKET_PINK, PACKET_GREEN].iter().enumerate().take(packets) {
         let x = c.x + (j as f32 - 1.0) * r * 0.42;
         let top = c.y - r * if j == 1 { 1.02 } else { 0.9 };
         let p = Rect::new(x - r * 0.2, top, r * 0.4, r * 0.7);
@@ -459,6 +460,10 @@ fn seed_tin(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32) {
     rrect_fill(Rect::new(body.x - 2.0 * m, body.y - 2.0 * m, body.w + 4.0 * m, body.h + 4.0 * m), 9.0 * m, |_| OUTLINE);
     rrect_fill(body, 8.0 * m, |u| mix(TIN_MINT, TIN_MINT_DEEP, u));
     rrect_fill(Rect::new(body.x - 2.0 * m, body.y - 1.0 * m, body.w + 4.0 * m, r * 0.22), 4.0 * m, |u| mix(TIN_LID, BRASS, u));
+    if packets == 0 {
+        draw_ellipse(c.x, body.y - 1.0 * m, r * 0.85, r * 0.17, 0.0, OUTLINE);
+        draw_ellipse(c.x, body.y - 1.0 * m, r * 0.78, r * 0.12, 0.0, TIN_BACK);
+    }
     let lc = vec2(c.x, body.y + body.h * 0.6);
     draw_ellipse(lc.x, lc.y, r * 0.5, r * 0.26, 0.0, TIN_LABEL);
     // a sprout on the label

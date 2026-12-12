@@ -257,7 +257,9 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     // the seeds stand in her seed tin; the picked packet lifts out
     let tin = k.r(30.0, 646.0, 330.0, 52.0);
     let back = Rect::new(tin.x + 8.0 * m, tin.y - 10.0 * m, tin.w - 16.0 * m, 16.0 * m);
-    rrect_fill(back, 8.0 * m, |_| TIN_BACK); // the tin's inside back wall
+    if !held.is_empty() {
+        rrect_fill(back, 8.0 * m, |_| TIN_MINT_DEEP); // the tin's inside back wall
+    }
     // one shelf for every kind held: 3.4 packets in view, the next peeking over the tin's edge
     let shelf = parts::shelf(1, Rect::new(tin.x, tin.y - 80.0 * m, tin.w, 140.0 * m), held.len(), 96.0 * m, pick.0);
     shelf.clip();
@@ -282,28 +284,29 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     }
     shelf.unclip();
     // the tin's front: lilac metal, a rolled rim, and a label for each packet in it
-    rrect_fill(tin, 10.0 * m, |t| mix(SILVER_PALE, TIN_SHADE, t));
-    draw_rectangle(tin.x, tin.y, tin.w, 6.0 * m, TITLE);
-    outline(&rrect_points(tin, 10.0 * m), 1.5 * m, SILVER);
+    if !held.is_empty() {
+        rrect_fill(tin, 10.0 * m, |t| mix(TIN_MINT, TIN_MINT_DEEP, t));
+        draw_rectangle(tin.x, tin.y, tin.w, 6.0 * m, TIN_LID);
+        outline(&rrect_points(tin, 10.0 * m), 1.5 * m, OUTLINE);
+    }
     let ink = SHEET_INK;
     if held.is_empty() {
-        text(Style::Speech.px(17.0 * m).tint(ink), "no seeds yet", vec2(tin.center().x, tin.center().y + 8.0 * m), 0.5);
-        blocked(tin, "no seeds yet! win a level to find one ✨");
+        super::garden::seed_tin(jw, tin.center() - vec2(0.0, 24.0 * m), 56.0 * m, m, now, 0);
     }
     for (i, &(s, _)) in held.iter().enumerate().filter(|&(i, _)| (shelf.x(i) - tin.center().x).abs() < tin.w / 2.0 - 34.0 * m) { // a label never spills off the tin
         text(Style::Speech.px(15.0 * m).tint(ink), s.name(), vec2(shelf.x(i), tin.center().y + 10.0 * m), 0.5);
     }
     shelf.dots(jw, tin.center().x, tin.bottom() + 9.0 * m, m, now);
     let plant = k.r(36.0, 716.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, plant, "Water it!", Style::Ribbon, m, now, ready);
+    if ready {
+        crate::ribbon_btn(jw, plant, "Water it!", Style::Ribbon, m, now, true); // hidden, not dimmed, when it can't act (#595 pending)
+    }
     // the first time mint mana is short, she says where it comes from (#230)
     let short = pick.1 == GREEN && seed.is_some() && g.free_pot().is_some() && have < POUR;
     if short && hint_once(save, "green", &format!("we need more {0} {MANA}! matching {0} gems in a level makes it ✨", colour_name(GREEN)), k.p(195.0, 600.0)) {
         store.write(save);
     }
-    if !ready {
-        blocked(plant, &why);
-    } else if pressed() && plant.contains(pointer()) && save.garden.pour(seed, pick.1, roll, level).is_some() {
+    if ready && pressed() && plant.contains(pointer()) && save.garden.pour(seed, pick.1, roll, level).is_some() {
         sfx::play("pour-mana"); // in place of the button tick
         store.write(save);
         return Some(Event::Poured); // not Back: pour-mana is the whole sound
