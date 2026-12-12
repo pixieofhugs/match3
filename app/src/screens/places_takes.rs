@@ -107,11 +107,12 @@ fn milk_t() -> Option<f32> {
         }
     }
     let slow = std::env::var("SIGILS_MILKSLOW").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0);
-    MILKED.get().map(|g| ((get_time() - g) / slow) as f32).filter(|&t| t < 5.0)
+    MILKED.get().map(|g| ((get_time() - g) / slow) as f32).filter(|&t| t < 6.0)
 }
 
-pub fn draw(place: &str, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
+pub fn draw(place: &str, jw: &Jewels, art: [&Plants; 3], bee: &bumbleina::Rig) -> Option<Event> {
     match place {
+        "feed" => return feed(jw, bee),
         "garden" => return garden(jw, art),
         "kitchen" => return kitchen(jw),
         "caves" => return caves(jw, art),
@@ -127,7 +128,7 @@ pub fn draw(place: &str, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     locket(jw, back, 20.0 * m, m, 1.0, Some(LAVENDER), true);
     glyph(Glyph::Close, back, 17.0 * m, SV);
     heading("the barn", k.p(195.0, 56.0), 26.0 * m, 0.5);
-    mana_drop(jw, k.p(326.0, 45.0), 12.0 * m, GEMS[SUN], now);
+    mana_rune(jw, k.p(326.0, 45.0), 12.0 * m, SUN, now);
     text_in(BODY, "7", k.p(352.0, 45.0).x, k.p(0.0, 52.0).y, 20.0 * m, SV);
     let e = entry();
 
@@ -269,15 +270,10 @@ pub fn notify_dot(jw: &Jewels, c: Vec2, r: f32, mark: &str, now: f32) {
     jewel::sparkle(orbit, r * 0.55 * (0.7 + 0.3 * (now * 5.0).sin()), now * 90.0, WHITE);
 }
 
-/// A drop of mana in its gem colour, with a shine: the place's own fuel in the header.
-fn mana_drop(jw: &Jewels, c: Vec2, r: f32, col: Color, now: f32) {
-    jw.glow(c, r * 2.6, fade(col, 0.35 + 0.1 * (now * 2.0).sin()));
-    let tip = c - vec2(0.0, r * 1.75);
-    draw_circle(c.x, c.y, r + 1.6, FRAME);
-    draw_triangle(tip - vec2(0.0, 2.0), c + vec2(-r - 1.6, 0.0), c + vec2(r + 1.6, 0.0), FRAME);
-    draw_circle(c.x, c.y, r, col);
-    draw_triangle(tip, c + vec2(-r * 0.97, -r * 0.25), c + vec2(r * 0.97, -r * 0.25), col);
-    draw_circle(c.x - r * 0.35, c.y - r * 0.2, r * 0.28, fade(WHITE, 0.85));
+/// The place's own mana in the header, as the board's rune of that colour (the same piece you match), glowing.
+fn mana_rune(jw: &Jewels, c: Vec2, r: f32, gem: usize, now: f32) {
+    jw.glow(c, r * 2.6, fade(GEMS[gem], 0.35 + 0.1 * (now * 2.0).sin()));
+    jw.draw(gem as u8, c, r * 1.3, now, 4600 + gem as u32, Pose::default());
 }
 
 /// The barn door at the end of the row, ajar on a moonlit meadow path: where a new animal walks in from (#448).
@@ -891,7 +887,7 @@ fn garden(jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     locket(jw, back, 20.0 * m, m, 1.0, Some(LAVENDER), true);
     glyph(Glyph::Close, back, 17.0 * m, SV);
     heading("the garden", k.p(195.0, 56.0), 26.0 * m, 0.5);
-    mana_drop(jw, k.p(326.0, 45.0), 12.0 * m, GEMS[GREEN], now);
+    mana_rune(jw, k.p(326.0, 45.0), 12.0 * m, GREEN, now);
     text_in(BODY, "5", k.p(352.0, 45.0).x, k.p(0.0, 52.0).y, 20.0 * m, SV);
     let e = entry();
     let big = k.r(52.0, 100.0, 286.0, 430.0);
@@ -1379,7 +1375,7 @@ fn caves(jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     locket(jw, back, 20.0 * m, m, 1.0, Some(LAVENDER), true);
     glyph(Glyph::Close, back, 17.0 * m, SV);
     heading("the caves", k.p(195.0, 56.0), 26.0 * m, 0.5);
-    mana_drop(jw, k.p(326.0, 45.0), 12.0 * m, GEMS[VIOLET], now);
+    mana_rune(jw, k.p(326.0, 45.0), 12.0 * m, VIOLET, now);
     text_in(BODY, "6", k.p(352.0, 45.0).x, k.p(0.0, 52.0).y, 20.0 * m, SV);
     let e = entry();
     let big = k.r(52.0, 100.0, 286.0, 430.0);
@@ -1727,5 +1723,388 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, t: f32, now: f32) {
             jewel::sparkle(q, 6.0 * m * (1.0 - bu), 0.0, fade(WHITE, 1.0 - bu));
         }
         text_a(DECO, "+12 starshine", forge.x, forge.y + (56.0 - 16.0 * bu) * m, 18.0 * m, fade(STARSHINE, (1.0 - bu) * ease(bu * 5.0)), 0.5);
+    }
+}
+
+// ---- Feed (#399, #435, #436): her tea table in front of her looking glass, at the places' polish.
+
+thread_local! {
+    static FPICK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static DISHES: [Texture2D; 4] = [
+        include_bytes!("../../art/kitchen/pumpkin-soup.png").as_slice(),
+        include_bytes!("../../art/kitchen/shortcake.png").as_slice(),
+        include_bytes!("../../art/kitchen/pancakes.png").as_slice(),
+        include_bytes!("../../art/kitchen/corn-chowder.png").as_slice(),
+    ]
+    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
+}
+/// The demo pantry's dishes: (name, flavour, stars it fills, how many, her wish, the locket's gem).
+const MENU: [(&str, &str, u32, u32, bool, usize); 4] = [
+    ("pumpkin soup", "cozy", 2, 1, true, 1),
+    ("shortcake", "sweet", 3, 1, false, 0),
+    ("pancakes", "sweet", 3, 2, false, 0),
+    ("corn chowder", "hearty", 2, 1, false, 2),
+];
+/// Her heart before the meal: 8 of 10 stars, so the wish dish fills it and she gives a gift.
+const LIT: u32 = 8;
+/// The satchel item a cozy dish steers her gift to (#436): the teacup twirl.
+const GIFT: usize = 6;
+
+/// A dish's art, bottom centre at `c`, `w` wide.
+fn dish(i: usize, c: Vec2, w: f32, a: f32) {
+    DISHES.with(|t| {
+        let t = &t[i];
+        let h = w * t.height() / t.width();
+        draw_texture_ex(t, c.x - w / 2.0, c.y - h, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+    });
+}
+
+/// Feed: her looking glass with her cloud above it, her heart of stars between her and the table, the dish you
+/// picked set out on a lace-hemmed table with a moon teapot and her cup. The row is the pantry's dishes; the
+/// store is the satchel, where her gifts go. `SIGILS_MILK`/`SIGILS_MT` play serving her wish.
+#[allow(clippy::needless_range_loop)]
+fn feed(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+    let k = Mock::new();
+    let (m, now) = (k.m, get_time() as f32);
+    let t = milk_t();
+    let fed = MILKED.get().is_some() && t.is_none();
+    let pick = FPICK.get();
+    let e = entry();
+    crate::screens::plate();
+    let back = k.p(40.0, 45.0);
+    locket(jw, back, 20.0 * m, m, 1.0, Some(LAVENDER), true);
+    glyph(Glyph::Close, back, 17.0 * m, SV);
+    heading("tea time", k.p(195.0, 56.0), 26.0 * m, 0.5);
+
+    // her looking glass, and her cloud above it
+    let arrive = pop(e, 0.1, 0.5);
+    let foot = k.r(104.0, 128.0, 182.0, 290.0);
+    let grow = |r: Rect, s: f32| Rect::new(r.center().x - r.w * s / 2.0, r.bottom() - r.h * s, r.w * s, r.h * s);
+    if arrive > 0.0 {
+        super::parts::mirror(jw, bee, grow(foot, arrive), m, now);
+    }
+    let wish = MENU.iter().position(|d| d.4).unwrap_or(0);
+    let words: [&str; 2] = match t {
+        Some(t) if (1.1..2.9).contains(&t) => ["mm!!", "it's perfect!"],
+        Some(t) if t >= 2.9 => ["I made you", "something!"],
+        Some(_) => ["my wish!", "is that pumpkin soup?"],
+        None if fed => ["so cozy...", "thank you!"],
+        None if pick == wish => ["my wish!", "is that pumpkin soup?"],
+        None => ["I'm wishing for", "pumpkin soup!"],
+    };
+    if e > 0.5 {
+        let say = k.r(92.0, 70.0, 206.0, 60.0);
+        super::cloud(&k, say, &words, say.y + 18.0 * m, super::her_face().unwrap_or(k.p(195.0, 230.0)), now);
+    }
+
+    // her heart of stars, between her and the table
+    let hc = k.p(195.0, 456.0);
+    let hm = m * 0.95;
+    let lit = match t {
+        Some(t) if t >= 4.4 => (10.0 * (1.0 - ((t - 4.4) / 0.5).min(1.0))) as u32,
+        Some(t) => LIT + (t >= 2.05) as u32 + (t >= 2.3) as u32,
+        None if fed => 0,
+        None => LIT,
+    };
+    let full = t.map_or(0.0, |t| ease((t - 2.4) / 0.3) * (1.0 - ease((t - 4.2) / 0.3)));
+    if full > 0.0 {
+        jw.glow(hc, 90.0 * m * (1.0 + 0.1 * (now * 6.0).sin()), fade(ROSE, 0.5 * full));
+    }
+    if e > 0.6 {
+        super::parts::star_heart(jw, hc, hm * pop(e, 0.6, 0.4), lit, &|i| t.map_or(0.0, |t| {
+            let at = if i == 8 { 2.05 } else if i == 9 { 2.3 } else { 2.45 };
+            (1.0 - ((t - at) / 0.25).abs()).max(0.0) + full * 0.4
+        }), now);
+    }
+
+    // the table: a lace-hemmed cloth on a round top, the moon teapot and her cup
+    let tc = k.p(195.0, 546.0);
+    let (rx, ry) = (168.0 * m, 30.0 * m);
+    draw_ellipse(tc.x, tc.y + 50.0 * m, rx * 0.9, 12.0 * m, 0.0, fade(hex(0x0d0520), 0.5));
+    draw_rectangle(tc.x - rx, tc.y, rx * 2.0, 26.0 * m, hex(0x3a2a7a));
+    draw_ellipse(tc.x, tc.y + 26.0 * m, rx, 10.0 * m, 0.0, hex(0x3a2a7a));
+    for i in 0..34 {
+        let u = i as f32 / 33.0;
+        let ang = std::f32::consts::PI * (1.0 - u);
+        let p = vec2(tc.x + ang.cos() * rx, tc.y + 26.0 * m + ang.sin() * 10.0 * m);
+        draw_circle_lines(p.x, p.y + 3.0 * m, 5.0 * m, 1.2 * m, fade(SV, 0.6));
+    }
+    draw_ellipse(tc.x, tc.y, rx + 1.6 * m, ry + 1.6 * m, 0.0, SILVER_PALE);
+    draw_ellipse(tc.x, tc.y, rx, ry, 0.0, hex(0x4a3896));
+    draw_ellipse(tc.x, tc.y - 2.0 * m, rx * 0.92, ry * 0.8, 0.0, hex(0x52409f));
+    teapot(jw, k.p(70.0, 546.0), m, now);
+    teacup(k.p(322.0, 552.0), m, now);
+    candle(jw, k.p(268.0, 544.0), m, now);
+    // a lace doily for the dish
+    let dc = tc + vec2(0.0, 6.0 * m);
+    for i in 0..20 {
+        let q = dc + Vec2::from_angle(i as f32 * TAU / 20.0) * vec2(62.0, 15.0) * m;
+        draw_circle(q.x, q.y, 6.0 * m, fade(hex(0xf6eefc), 0.85));
+    }
+    draw_ellipse(dc.x, dc.y, 62.0 * m, 15.0 * m, 0.0, hex(0xf6eefc));
+    draw_ellipse_lines(dc.x, dc.y, 50.0 * m, 11.0 * m, 0.0, 1.0 * m, fade(hex(0xc9b8ff), 0.8));
+
+    // the picked dish, set out in the middle; it lifts and floats into the glass when served
+    let glass_mid = k.p(195.0, 266.0);
+    let rest = k.p(195.0, 558.0);
+    let (dp, dw, da) = match t {
+        Some(t) if t < 0.35 => (rest - vec2(0.0, 10.0 * m * ease(t / 0.35)), 112.0 * m * (1.0 + 0.08 * pop(t, 0.0, 0.35)), 1.0),
+        Some(t) if t < 1.15 => {
+            let u = ease((t - 0.35) / 0.8);
+            let ctrl = k.p(300.0, 380.0);
+            let p0 = rest - vec2(0.0, 10.0 * m);
+            (p0 * (1.0 - u) * (1.0 - u) + ctrl * 2.0 * u * (1.0 - u) + glass_mid * u * u, 112.0 * m * (1.0 - 0.6 * u), 1.0 - ease((t - 1.0) / 0.15))
+        }
+        Some(_) => (rest, 0.0, 0.0),
+        None if fed && pick == wish => (rest, 0.0, 0.0),
+        None => (rest, 112.0 * m * pop(e, 0.7, 0.4), 1.0),
+    };
+    if da > 0.0 && dw > 0.0 {
+        if t.is_some() {
+            jw.glow(dp - vec2(0.0, dw * 0.3), dw, fade(hex(0xfff2b0), 0.5));
+        }
+        dish(pick, dp, dw, da);
+        // steam curling up off it
+        for i in 0..3 {
+            let u = (now * 0.4 + i as f32 / 3.0).fract();
+            let p = dp + vec2((i as f32 - 1.0) * 18.0 * m + (u * 8.0 + i as f32).sin() * 5.0 * m, -dw * 0.45 - u * 40.0 * m);
+            draw_circle(p.x, p.y, (4.0 + 4.0 * u) * m, fade(WHITE, 0.18 * (1.0 - u) * da));
+        }
+    }
+    let (name, _, stars, _, _, _) = MENU[pick];
+    // the stars this dish would light glow faintly in her heart, so you can see what it's worth
+    if t.is_none() && !fed && e > 1.0 {
+        for i in lit..(lit + stars).min(10) {
+            let q = super::parts::star_heart_at(hc, i as usize, hm);
+            let tw = 0.5 + 0.5 * (now * 3.0 + i as f32).sin();
+            jw.glow(q, 12.0 * m, fade(hex(0xffd6e6), 0.35 * tw));
+            jewel::sparkle(q, 7.0 * m * (0.6 + 0.4 * tw), 0.0, fade(hex(0xffd6e6), 0.35 + 0.3 * tw));
+        }
+    }
+
+    // the picker: the pantry's dishes, then the way to the kitchen
+    for i in 0..5 {
+        let g = pop(e, 0.55 + 0.08 * i as f32, 0.35);
+        if g <= 0.0 {
+            continue;
+        }
+        let c = k.p(46.0 + i as f32 * 74.0, 648.0);
+        let chosen = i == pick;
+        let r = if chosen { 29.0 } else { 25.0 } * m * g;
+        if i < MENU.len() {
+            let (name, _, _, n, w, gem) = MENU[i];
+            let n = if fed && i == wish { 0 } else { n };
+            let tap = gem_locket(jw, c, r, gem, chosen, m, now, &|c| dish(i, c + vec2(0.0, r * 0.5), r * 1.55, if n == 0 { 0.35 } else { 1.0 }));
+            let bc = c + vec2(r * 0.74, r * 0.66);
+            draw_circle(bc.x, bc.y, 9.0 * m, FRAME);
+            draw_circle(bc.x, bc.y, 8.0 * m, GOLD_BADGE);
+            text_in(BODY, &n.to_string(), bc.x, bc.y + 4.0 * m, 11.0 * m, hex(0x2a1a5a));
+            if w && n > 0 {
+                let hp = c + vec2(r * 0.72, -r * 0.72);
+                jw.glow(hp, 14.0 * m, fade(ROSE, 0.6));
+                heart(hp, 6.5 * m * (1.0 + 0.08 * (now * 3.0).sin()), hex(0xff8fbb));
+            }
+            text_a(BODY, name, c.x, c.y + r + 22.0 * m, 12.5 * m, if chosen { SV } else { LBL }, 0.5);
+            if t.is_none() && tap && i != pick {
+                FPICK.set(i);
+            }
+        } else {
+            locket(jw, c, r, m, 0.8, None, false);
+            cook_pot(c, r, m, now);
+            text_a(BODY, "kitchen", c.x, c.y + r + 22.0 * m, 12.5 * m, LBL, 0.5);
+        }
+    }
+
+    // the ribbon and the satchel, where her gifts go
+    let rib = k.r(28.0, 736.0, 236.0, 52.0);
+    let rise = (1.0 - ease((e - 1.0) / 0.35)) * 40.0 * m;
+    if t.is_none() && !(fed && pick == wish) && e > 1.0 {
+        ribbon_btn(jw, Rect::new(rib.x, rib.y + rise, rib.w, rib.h), &format!("serve {name}"), 15.0, m, now, true);
+        if tapped(rib) && pick == wish {
+            MILKED.set(Some(get_time()));
+        }
+    }
+    let sat = k.p(330.0, 762.0);
+    if e > 1.1 {
+        let landed = t.map_or(if fed { 2 } else { 0 }, |t| (t >= 4.0) as u32 + (t >= 4.2) as u32);
+        let gulp = t.map_or(0.0, |t| [4.0f32, 4.2].iter().map(|&l| (1.0 - ((t - l) / 0.18).abs()).max(0.0)).fold(0.0, f32::max));
+        let r = (26.0 + 5.0 * gulp) * m;
+        gem_locket(jw, sat, r, 0, t.is_some_and(|t| t > 3.0), m, now, &|c| satchel_pouch(c, r, m));
+        text_a(BODY, &format!("satchel · {}", 3 + landed), sat.x, sat.y + r + 22.0 * m, 13.0 * m, LBL, 0.5);
+    }
+    if let Some(t) = t {
+        serve_moment(jw, &k, glass_mid, hc, hm, sat, t, now);
+    }
+    tapped(round_hit(back, 30.0 * m)).then_some(Event::Back)
+}
+
+const GOLD_BADGE: Color = hex(0xffd85c);
+
+/// The moment after she eats: a ripple on the glass, hearts round her, two gold sparks that light her last two
+/// stars; a full heart blazes, and two teacup twirls come out of the glass, twirl, and fly into the satchel. Then
+/// the heart empties with a sweep, ready to fill again.
+#[allow(clippy::too_many_arguments)]
+fn serve_moment(jw: &Jewels, k: &Mock, glass: Vec2, hc: Vec2, hm: f32, sat: Vec2, t: f32, now: f32) {
+    let m = k.m;
+    // the ripple where the dish passes into the glass
+    let ru = (t - 1.0) / 0.6;
+    if (0.0..1.0).contains(&ru) {
+        for j in 0..2 {
+            let u = (ru - 0.25 * j as f32).max(0.0);
+            draw_ellipse_lines(glass.x, glass.y, 50.0 * m * ease(u), 36.0 * m * ease(u), 0.0, 2.0 * m * (1.0 - u), fade(WHITE, 0.7 * (1.0 - u)));
+        }
+    }
+    // hearts rising round her
+    if (1.15..2.4).contains(&t) {
+        let u = (t - 1.15) / 1.25;
+        for i in 0..6 {
+            let ang = -2.6 + i as f32 * 0.44;
+            let q = glass - vec2(0.0, 40.0 * m) + Vec2::from_angle(ang) * (40.0 + 70.0 * ease(u)) * m;
+            heart(q, (7.0 - 2.0 * u) * m, fade(hex(0xff8fbb), 1.0 - u));
+        }
+    }
+    // two gold sparks from the glass down to her last two stars
+    for (j, i) in [8usize, 9].iter().enumerate() {
+        let t0 = 1.6 + 0.25 * j as f32;
+        let u = (t - t0) / 0.45;
+        if (0.0..1.0).contains(&u) {
+            let from = glass + vec2(0.0, 120.0 * m);
+            let to = super::parts::star_heart_at(hc, *i, hm);
+            let p = from.lerp(to, ease(u)) + vec2((u * std::f32::consts::PI).sin() * 30.0 * m * if j == 0 { 1.0 } else { -1.0 }, 0.0);
+            jw.glow(p, 16.0 * m, fade(GEMS[2], 0.8));
+            jewel::sparkle(p, 10.0 * m, now * 200.0, WHITE);
+        }
+    }
+    // the full heart blazes: a ring bursts off it
+    let fu = (t - 2.4) / 0.8;
+    if (0.0..1.0).contains(&fu) {
+        draw_circle_lines(hc.x, hc.y, (40.0 + 60.0 * ease(fu)) * m, 2.5 * m * (1.0 - fu), fade(hex(0xffd6e6), 1.0 - fu));
+        for i in 0..12 {
+            let q = hc + Vec2::from_angle(i as f32 * TAU / 12.0) * (44.0 + 50.0 * ease(fu)) * m;
+            jewel::sparkle(q, 8.0 * m * (1.0 - fu), 0.0, fade(WHITE, 1.0 - fu));
+        }
+    }
+    // her gift: two teacup twirls come out of the glass, twirl, and fly into the satchel
+    for j in 0..2 {
+        let t0 = 3.1 + 0.2 * j as f32;
+        if t < t0 {
+            continue;
+        }
+        let land = 4.0 + 0.2 * j as f32;
+        let start = glass + vec2((j as f32 - 0.5) * 50.0 * m, 20.0 * m);
+        let s = pop(t, t0, 0.4);
+        let fu = ((t - (t0 + 0.45)) / (land - t0 - 0.45)).clamp(0.0, 1.0);
+        if t < land {
+            let ctrl = k.p(360.0, 420.0);
+            let e = ease(fu);
+            let p = start * (1.0 - e) * (1.0 - e) + ctrl * 2.0 * e * (1.0 - e) + sat * e * e;
+            let r = 20.0 * m * s * (1.0 - 0.4 * e);
+            jw.glow(p, r * 2.2, fade(hex(0xfff2b0), 0.6));
+            jw.item(GIFT, p, r, now);
+            for i in 0..2 {
+                let q = p + Vec2::from_angle(now * 4.0 + i as f32 * std::f32::consts::PI) * r * 1.4;
+                jewel::sparkle(q, 6.0 * m, 0.0, fade(WHITE, 0.9));
+            }
+        }
+        let lu = (t - land) / 0.7;
+        if (0.0..1.0).contains(&lu) {
+            for i in 0..10 {
+                let q = sat + Vec2::from_angle(i as f32 * TAU / 10.0 + j as f32) * (26.0 + 30.0 * ease(lu)) * m;
+                jewel::sparkle(q, 6.0 * m * (1.0 - lu), now * 120.0, fade(WHITE, 1.0 - lu));
+            }
+        }
+    }
+    let tu = (t - 4.0) / 1.0;
+    if (0.0..1.0).contains(&tu) {
+        text_a(BODY, "+2 teacup twirl", sat.x - 30.0 * m, sat.y - (40.0 + 30.0 * tu) * m, 15.0 * m, fade(hex(0xfff2b0), (1.0 - tu) * ease(tu * 5.0)), 0.5);
+    }
+    // the heart empties with a spark running round it
+    if (4.4..4.9).contains(&t) {
+        let i = (10.0 * (1.0 - (t - 4.4) / 0.5)) as usize;
+        jewel::sparkle(super::parts::star_heart_at(hc, i.min(9), hm), 12.0 * m, now * 200.0, WHITE);
+    }
+}
+
+/// The moon teapot: a round silver-lavender pot with a crescent on its belly, steam from the spout.
+fn teapot(jw: &Jewels, c: Vec2, m: f32, now: f32) {
+    jw.glow(c, 30.0 * m, fade(LAVENDER, 0.25));
+    draw_ellipse(c.x, c.y + 18.0 * m, 22.0 * m, 4.0 * m, 0.0, fade(BLACK, 0.25));
+    // spout and handle
+    draw_triangle(c + vec2(14.0, 2.0) * m, c + vec2(14.0, 10.0) * m, c + vec2(32.0, -10.0) * m, FRAME);
+    draw_triangle(c + vec2(15.0, 3.0) * m, c + vec2(15.0, 8.0) * m, c + vec2(30.0, -9.0) * m, hex(0xd9d0f4));
+    draw_circle_lines(c.x - 20.0 * m, c.y, 9.0 * m, 3.4 * m, FRAME);
+    draw_circle_lines(c.x - 20.0 * m, c.y, 9.0 * m, 2.0 * m, hex(0xd9d0f4));
+    draw_ellipse(c.x, c.y + 2.0 * m, 21.0 * m, 18.0 * m, 0.0, FRAME);
+    draw_ellipse(c.x, c.y + 2.0 * m, 19.5 * m, 16.5 * m, 0.0, hex(0xd9d0f4));
+    draw_ellipse(c.x - 6.0 * m, c.y - 4.0 * m, 7.0 * m, 5.0 * m, -20.0, fade(WHITE, 0.7));
+    draw_circle(c.x + 3.0 * m, c.y + 5.0 * m, 6.0 * m, hex(0xffe9a8));
+    draw_circle(c.x + 6.0 * m, c.y + 3.0 * m, 5.2 * m, hex(0xd9d0f4));
+    draw_ellipse(c.x, c.y - 14.0 * m, 11.0 * m, 4.0 * m, 0.0, FRAME);
+    draw_ellipse(c.x, c.y - 14.0 * m, 9.5 * m, 3.0 * m, 0.0, hex(0xb9aee6));
+    draw_circle(c.x, c.y - 19.0 * m, 3.2 * m, GEMS[5]);
+    for i in 0..2 {
+        let u = (now * 0.45 + i as f32 * 0.5).fract();
+        let p = c + vec2(32.0 * m + (u * 7.0).sin() * 3.0 * m, -12.0 * m - u * 26.0 * m);
+        draw_circle(p.x, p.y, (2.5 + 3.0 * u) * m, fade(WHITE, 0.2 * (1.0 - u)));
+    }
+}
+
+/// Her cup on its saucer, a curl of steam over it.
+fn teacup(c: Vec2, m: f32, now: f32) {
+    draw_ellipse(c.x, c.y + 8.0 * m, 20.0 * m, 5.0 * m, 0.0, FRAME);
+    draw_ellipse(c.x, c.y + 8.0 * m, 18.5 * m, 4.0 * m, 0.0, hex(0xf6eefc));
+    draw_circle_lines(c.x + 13.0 * m, c.y - 4.0 * m, 5.0 * m, 3.0 * m, FRAME);
+    draw_circle_lines(c.x + 13.0 * m, c.y - 4.0 * m, 5.0 * m, 1.6 * m, hex(0xf6eefc));
+    let cup = [vec2(c.x - 12.0 * m, c.y - 12.0 * m), vec2(c.x + 12.0 * m, c.y - 12.0 * m), vec2(c.x + 8.0 * m, c.y + 5.0 * m), vec2(c.x - 8.0 * m, c.y + 5.0 * m)];
+    let big = |p: Vec2| p + (p - c).normalize_or_zero() * 1.6 * m;
+    draw_triangle(big(cup[0]), big(cup[1]), big(cup[2]), FRAME);
+    draw_triangle(big(cup[0]), big(cup[2]), big(cup[3]), FRAME);
+    draw_triangle(cup[0], cup[1], cup[2], hex(0xf6eefc));
+    draw_triangle(cup[0], cup[2], cup[3], hex(0xf6eefc));
+    draw_ellipse(c.x, c.y - 12.0 * m, 12.0 * m, 3.0 * m, 0.0, hex(0xd99a6a));
+    heart(c + vec2(0.0, -2.0 * m), 3.4 * m, hex(0xff8fbb));
+    for i in 0..2 {
+        let u = (now * 0.4 + i as f32 * 0.5).fract();
+        let p = c + vec2((u * 7.0 + i as f32).sin() * 4.0 * m, -18.0 * m - u * 24.0 * m);
+        draw_circle(p.x, p.y, (2.5 + 3.0 * u) * m, fade(WHITE, 0.2 * (1.0 - u)));
+    }
+}
+
+/// A little candle in a star holder, its flame flickering, a warm pool on the cloth.
+fn candle(jw: &Jewels, c: Vec2, m: f32, now: f32) {
+    let flick = 0.85 + 0.1 * (now * 9.0).sin() * (now * 5.3).cos() + 0.05 * (now * 13.0).sin();
+    draw_ellipse(c.x, c.y + 4.0 * m, 34.0 * m * flick, 8.0 * m, 0.0, fade(hex(0xffd98a), 0.12));
+    jw.glow(c - vec2(0.0, 24.0 * m), 30.0 * m * flick, fade(hex(0xffd98a), 0.45));
+    draw_poly(c.x, c.y, 5, 9.0 * m, -90.0, FRAME);
+    draw_poly(c.x, c.y, 5, 7.5 * m, -90.0, hex(0xffd85c));
+    draw_rectangle(c.x - 4.5 * m, c.y - 20.0 * m, 9.0 * m, 18.0 * m, FRAME);
+    draw_rectangle(c.x - 3.5 * m, c.y - 19.0 * m, 7.0 * m, 17.0 * m, hex(0xfdf3e0));
+    draw_ellipse(c.x, c.y - 27.0 * m, 3.2 * m * flick, 6.0 * m * flick, 0.0, hex(0xff9a3c));
+    draw_ellipse(c.x, c.y - 26.0 * m, 1.8 * m, 3.5 * m * flick, 0.0, hex(0xfff6c8));
+}
+
+/// The satchel: a little velvet pouch with a gold drawstring and a star clasp.
+fn satchel_pouch(c: Vec2, r: f32, m: f32) {
+    let b = c + vec2(0.0, r * 0.12);
+    draw_ellipse(b.x, b.y, r * 0.52, r * 0.44, 0.0, FRAME);
+    draw_ellipse(b.x, b.y, r * 0.48, r * 0.4, 0.0, hex(0xc93a76));
+    draw_ellipse(b.x - r * 0.16, b.y - r * 0.1, r * 0.16, r * 0.1, -20.0, fade(hex(0xff8fbb), 0.8));
+    draw_triangle(b + vec2(-r * 0.3, -r * 0.3), b + vec2(r * 0.3, -r * 0.3), b + vec2(0.0, -r * 0.62), hex(0xc93a76));
+    draw_line(b.x - r * 0.32, b.y - r * 0.3, b.x + r * 0.32, b.y - r * 0.3, 2.0 * m, hex(0xffd85c));
+    draw_poly(b.x, b.y + r * 0.05, 5, r * 0.14, -90.0, hex(0xffd85c));
+}
+
+/// The way to the kitchen at the end of the row: a little cook pot with steam.
+fn cook_pot(c: Vec2, r: f32, m: f32, now: f32) {
+    let b = c + vec2(0.0, r * 0.15);
+    draw_rectangle(b.x - r * 0.42, b.y - r * 0.22, r * 0.84, r * 0.45, FRAME);
+    draw_rectangle(b.x - r * 0.38, b.y - r * 0.18, r * 0.76, r * 0.38, hex(0x8a84b0));
+    draw_ellipse(b.x, b.y - r * 0.2, r * 0.46, r * 0.1, 0.0, hex(0xb9b3dc));
+    draw_line(b.x - r * 0.56, b.y - r * 0.1, b.x - r * 0.42, b.y - r * 0.1, 2.0 * m, FRAME);
+    draw_line(b.x + r * 0.42, b.y - r * 0.1, b.x + r * 0.56, b.y - r * 0.1, 2.0 * m, FRAME);
+    for i in 0..2 {
+        let u = (now * 0.5 + i as f32 * 0.5).fract();
+        let p = b + vec2((i as f32 - 0.5) * r * 0.4 + (u * 6.0).sin() * 2.0 * m, -r * 0.3 - u * r * 0.5);
+        draw_circle(p.x, p.y, (1.5 + 2.0 * u) * m, fade(WHITE, 0.4 * (1.0 - u)));
     }
 }
