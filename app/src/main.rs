@@ -922,7 +922,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     for (s, &k) in IN_LEVEL.iter().enumerate().filter(|_| !covered) {
         let r = round_hit(slot(tray, s), 30.0 * u);
         if satchel.uses[k] == 0 {
-            let why = if satchel.unlocked[k] { "none of this one left ✨".to_string() } else { format!("this one wakes on level {} ✨", UNLOCK_AT[k]) };
+            let why = if satchel.unlocked[k] { "all used up! the Caves' charm bench makes more ✨".to_string() } else { format!("this one is napping till level {} ✨", UNLOCK_AT[k]) };
             if screens::blocked(r, &why) {
                 return;
             }
@@ -948,7 +948,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
             };
             match steps {
                 Some(steps) => use_item(pl, k, steps, fx, i),
-                None => screens::why_not(&format!("nothing for the {} there ✨", NAMES[k])),
+                None => screens::why_not(&format!("oops, nothing for the {} there! try another spot ✨", NAMES[k])),
             }
             pl.press = None;
             return;
@@ -982,7 +982,7 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
                 pl.queue.push_back(Phase::Swap(i, j));
                 use_item(pl, 3, steps, effects::Fx::Fairy { other: b.center(j) }, i);
             }
-            None => screens::why_not("nothing for the fairy swap there ✨"),
+            None => screens::why_not("oops, nothing for the fairy swap there! try another spot ✨"),
         }
         return;
     }
@@ -1779,7 +1779,7 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
                 }
             } else if let (Some(lv), false) = (wakes, open) {
                 text_in(BODY, &format!("wakes at lv {lv}"), base.x, ly + 15.0 * m, 10.0 * m, fade(LBL, 0.5));
-                screens::blocked(hit, &format!("no one lives here yet · lv {lv} ✨"));
+                screens::blocked(hit, &format!("it's empty for now! friends come at lv {lv} ✨"));
             } else {
                 screens::blocked(hit, &format!("the {name} is still being built ✨")); // awake, but there is no screen for it yet
             }
@@ -1810,8 +1810,8 @@ fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::
     lines.extend(["1. win a level for a seed", &plant, "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to {them} for the bonus"].map(|l| me.fill(l)));
     let go = match step {
         NoWish => None,
-        Seed | Plant { green: false } => Some(("Play", Event::OpenLevel)),
-        Plant { green: true } => Some(("Plant it", if cave { Event::OpenCaves } else { Event::OpenPot })),
+        Seed | Plant { mana: false } => Some(("Play", Event::OpenLevel)),
+        Plant { mana: true } => Some(("Plant it", if cave { Event::OpenCaves } else { Event::OpenPot })),
         Focus => Some(("Start a focus", Event::OpenFocus)),
         Harvest(_) if cave => Some(("Harvest", Event::OpenCaves)),
         Harvest(pot) => Some(("Harvest", Event::OpenPotBloom(pot))),
@@ -1855,8 +1855,8 @@ mod wish_card_tests {
         let me = coven_meta::copy::Bumbleina::default();
         let cases = [
             (Seed, Some(("Play", Event::OpenLevel)), Some(1)),
-            (Plant { green: false }, Some(("Play", Event::OpenLevel)), Some(2)),
-            (Plant { green: true }, Some(("Plant it", Event::OpenPot)), Some(2)),
+            (Plant { mana: false }, Some(("Play", Event::OpenLevel)), Some(2)),
+            (Plant { mana: true }, Some(("Plant it", Event::OpenPot)), Some(2)),
             (Focus, Some(("Start a focus", Event::OpenFocus)), Some(3)),
             (Harvest(2), Some(("Harvest", Event::OpenPotBloom(2))), Some(4)),
             (Feed, Some(("Feed", Event::OpenFeed)), Some(5)),
@@ -1867,7 +1867,7 @@ mod wish_card_tests {
             assert_eq!(step.line(), line, "{step:?}");
             assert_eq!(lines.len(), 6, "title and five steps");
         }
-        let (lines, go) = wish_card(Some(Species::Glowcap), Plant { green: true }, &me);
+        let (lines, go) = wish_card(Some(Species::Glowcap), Plant { mana: true }, &me);
         assert_eq!((go, lines[2].contains(screens::colour_name(coven_meta::garden::PURPLE))), (Some(("Plant it", Event::OpenCaves)), true));
         assert_eq!(wish_card(Some(Species::Glowcap), Harvest(3), &me).1, Some(("Harvest", Event::OpenCaves)));
         assert_eq!(wish_card(w, NoWish, &me).1, None);
@@ -1986,9 +1986,9 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
             if pl.touched {
                 // a resumed board: charms only drop onto a fresh one
                 draw_circle(c.x, c.y, 27.0 * m, Color::new(0.05, 0.02, 0.12, 0.6));
-                screens::blocked(round_hit(c, 30.0 * m), "charms only go on a fresh board ✨");
+                screens::blocked(round_hit(c, 30.0 * m), "charms join at the very start! try one on your next level ✨");
             } else if satchel.uses[ch] == 0 {
-                screens::blocked(round_hit(c, 30.0 * m), "none of this charm left ✨");
+                screens::blocked(round_hit(c, 30.0 * m), "all used up! the Caves' charm bench makes more ✨");
             } else if tapped(round_hit(c, 30.0 * m)) {
                 pl.charms[i] = !pl.charms[i];
             }
@@ -1997,7 +1997,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         draw_circle(c.x, c.y, 27.0 * m, Color::new(0.08, 0.047, 0.19, 0.9));
         dotted(&circle_pts(c, 27.0 * m, 64), 4.0 * m, 0.75 * m, fade(SV, 0.6));
         icons::sigil_icon(jw, Icon::Locked, c, 34.0 * m);
-        screens::blocked(round_hit(c, 30.0 * m), &format!("this charm wakes on level {} ✨", UNLOCK_AT[ch]));
+        screens::blocked(round_hit(c, 30.0 * m), &format!("this charm is napping till level {} ✨", UNLOCK_AT[ch]));
     }
     let cast = k.r(36.0, 588.0, 318.0, 62.0);
     stage::part(g0 + 1, cast);
@@ -2423,7 +2423,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
                 }
             }
             if soon {
-                screens::blocked(k.r(16.0, ry, 358.0, 46.0), "that one's still being made ✨");
+                screens::blocked(k.r(16.0, ry, 358.0, 46.0), "I'm still making that one! ✨");
             } else if tapped(k.r(16.0, ry, 358.0, 46.0)) {
                 match kind {
                     Stats => *ev = Some(Event::OpenStats),
@@ -3439,7 +3439,7 @@ async fn main() {
             Screen::FocusSetup => {
                 let granted = access.check(get_time(), platform::has_usage_access);
                 evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee));
-                screens::poke::at(&me, Mock::new().r(124.0, 100.0, 114.0, 200.0)); // tap Bumbleina (#278)
+                screens::poke::at_with(&me, Mock::new().r(124.0, 100.0, 114.0, 200.0), &coven_meta::copy::FOCUS_POKES); // focus lines, not the garden's (#338)
             }
             Screen::Apps { .. } => {
                 let (ev, changed) = screens::apps::draw(&mut save.apps, &recent, &labels, &jw);
@@ -3611,7 +3611,7 @@ async fn main() {
         let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)); // after the draw, which sets one_more on its tap
         let locked = clock.play_locked(&save);
         if locked && evs.contains(&Event::OpenLevel) {
-            screens::why_not("play opens on your break ✨"); // route keeps the screen; say why
+            screens::why_not("focus first, then we play on your break! ✨"); // route keeps the screen; say why
         }
         // step calls route for each event until one routes, so only that one may sound
         let route = |ev| {

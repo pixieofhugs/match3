@@ -135,7 +135,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
             draw_line(c.x + 17.0 * m, my, c.x + 39.0 * m, my, 1.5 * m, fade(SV, 0.5));
         }
     }
-    heading(if editing { "your star child" } else { "a star child appears" }, k.p(195.0, 60.0), 22.0 * m, 0.5);
+    heading(if editing { "your starling" } else { "a starling appears" }, k.p(195.0, 60.0), 22.0 * m, 0.5);
     arch(jw, k.r(133.0, 78.0, 124.0, 180.0), m);
     bee.draw(k.p(195.0, 254.0), 166.0 * m, now, false);
     twinkle(jw, k.p(132.0, 110.0), 24.0 * m, now, 0.0);

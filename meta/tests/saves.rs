@@ -62,3 +62,9 @@ fn barn_era_save_gets_empty_caves() {
     assert_eq!((s.bank.moves, s.garden.pots[2]), (77, Some(Bud::Plant(Species::Daisy))));
     assert_eq!(s.caves, Default::default(), "from before the Caves: empty nooks");
 }
+
+#[test]
+fn caves_era_save_greets_every_animal_once() {
+    let s = load("v1_caves");
+    assert_eq!((s.bank.moves, s.barn.greeted), (77, [false; 4]), "from before the Barn's hellos: none said yet");
+}

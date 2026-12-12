@@ -13,8 +13,8 @@ pub enum WishStep {
     NoWish,
     /// No seed of the species: win a level.
     Seed,
-    /// Holds the seed; `green` is whether 3 green mana is ready to pour.
-    Plant { green: bool },
+    /// Holds the seed; `mana` is whether POUR mana of the wish's colour is ready (green, or violet for a mushroom).
+    Plant { mana: bool },
     /// Planted, waiting for a focus to bloom it.
     Focus,
     /// Bloomed in this pot.
@@ -39,7 +39,7 @@ impl WishStep {
 
 impl crate::garden::Garden {
     /// The furthest step the garden has reached towards `want`.
-    /// `caves` is where a mushroom wish grows; its `green` then means violet is in hand.
+    /// `caves` is where a mushroom wish grows.
     pub fn wish_step(&self, caves: &crate::caves::Caves, want: Option<Species>) -> WishStep {
         let Some(w) = want else { return WishStep::NoWish };
         if self.food.contains(&w) {
@@ -50,7 +50,7 @@ impl crate::garden::Garden {
                 return if caves.ready(i) { WishStep::Harvest(i) } else { WishStep::Focus };
             }
             if self.seeds.contains(&w) {
-                return WishStep::Plant { green: self.mana[crate::garden::PURPLE as usize] >= crate::garden::POUR };
+                return WishStep::Plant { mana: self.mana[crate::garden::PURPLE as usize] >= crate::garden::POUR };
             }
             return WishStep::Seed;
         }
@@ -58,7 +58,7 @@ impl crate::garden::Garden {
         match (0..self.pots.len()).filter(|&i| self.pots[i] == Some(crate::garden::Bud::Plant(w))).max_by_key(|&i| self.bloom_in(i).is_some()) {
             Some(i) if self.bloom_in(i).is_some() => WishStep::Harvest(i),
             Some(_) => WishStep::Focus,
-            None if self.seeds.contains(&w) => WishStep::Plant { green: self.mana[crate::garden::GREEN as usize] >= crate::garden::POUR },
+            None if self.seeds.contains(&w) => WishStep::Plant { mana: self.mana[crate::garden::GREEN as usize] >= crate::garden::POUR },
             None => WishStep::Seed,
         }
     }
@@ -136,9 +136,9 @@ mod tests {
         assert_eq!(g.wish_step(&Default::default(), None), WishStep::NoWish);
         assert_eq!(g.wish_step(&Default::default(), w), WishStep::Seed);
         g.seeds = vec![Species::Kale, Species::Corn];
-        assert_eq!(g.wish_step(&Default::default(), w), WishStep::Plant { green: false });
+        assert_eq!(g.wish_step(&Default::default(), w), WishStep::Plant { mana: false });
         g.mana[GREEN as usize] = 3;
-        assert_eq!(g.wish_step(&Default::default(), w), WishStep::Plant { green: true });
+        assert_eq!(g.wish_step(&Default::default(), w), WishStep::Plant { mana: true });
         g.seeds.pop();
         g.pots[1] = Some(Bud::Plant(Species::Corn));
         assert_eq!(g.wish_step(&Default::default(), w), WishStep::Focus);
@@ -159,9 +159,9 @@ mod tests {
         let w = Some(Species::Glowcap);
         let (mut g, mut c) = (Garden::default(), Caves::default());
         g.seeds = vec![Species::Glowcap];
-        assert_eq!(g.wish_step(&c, w), WishStep::Plant { green: false });
+        assert_eq!(g.wish_step(&c, w), WishStep::Plant { mana: false });
         g.mana[PURPLE as usize] = 3;
-        assert_eq!(g.wish_step(&c, w), WishStep::Plant { green: true });
+        assert_eq!(g.wish_step(&c, w), WishStep::Plant { mana: true });
         g.seeds.clear();
         c.nooks[3] = Nook { bud: Some(Bud::Plant(Species::Glowcap)), ..Default::default() };
         assert_eq!(g.wish_step(&c, w), WishStep::Focus);
