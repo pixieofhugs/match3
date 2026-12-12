@@ -35,10 +35,8 @@ pub fn set_draft(text: String) {
 
 /// `day` is today (6am to 6am).
 pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: u64, jw: &Jewels) -> Option<Event> {
-    let k = Mock::new();
+    let mut k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let x = |v: f32| k.p(v, 0.0).x;
-    let y = |v: f32| k.p(0.0, v).y;
     // parts (#357): the header, today's page, the answer's button, then each earlier page
     stage::part(0, k.r(0.0, 0.0, 390.0, 80.0));
     let mut ev = header(&k, jw, "Journal").then_some(Event::Back);
@@ -47,6 +45,12 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     let my_ink = INK;
     let question = wrap(Style::SpeechLarge.px(20.0 * m), &me.fill(lines.ask(day)), 290.0 * m);
     let dy = 30.0 * (question.len() as f32 - 2.0).max(0.0);
+    // while typing, a question of 3+ lines slides the page up so Write back clears the keyboard (top about y 506) (#657)
+    if TYPING.with(Cell::get) {
+        k.o.y -= (dy - 18.0).max(0.0) * m;
+    }
+    let x = |v: f32| k.p(v, 0.0).x;
+    let y = |v: f32| k.p(0.0, v).y;
     let page = k.r(24.0, 84.0, 342.0, 312.0 + dy);
     stage::part(1, page);
     rrect_fill(Rect::new(page.x + 3.0 * m, page.y + 6.0 * m, page.w, page.h), 12.0 * m, |_| SHADOW.with_alpha(0.5));
