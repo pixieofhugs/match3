@@ -84,9 +84,8 @@ impl Clock {
         (self.real0, self.now, self.last) = (real, real as u64, real as u64);
         utils::repeat_all_miniquad_input(&mut self.front, self.sub);
         if let Some(s) = save.focus.as_mut() {
-            if s.start > real as u64 {
-                // begun on an older dev clock's fast time: a 1× relaunch isn't stuck (#70)
-                s.start = real as u64;
+            if self.now < last {
+                s.shift_back(last - self.now); // the clock was set back: keep the minutes already earned (#496)
             }
             if self.scale > 1.0 && !s.is_paused() && s.ended.is_none() {
                 self.skip += dt * (self.scale - 1.0);
