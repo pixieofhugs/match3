@@ -189,9 +189,14 @@ impl Play {
             d.1
         }
     }
+    #[cfg(test)]
     fn new(level: &Level, level_no: usize, seed: u64) -> Play {
+        Play::dealt(level, level_no, seed, (0..level.colors).collect())
+    }
+    /// A board of level number `level_no` dealing `palette`'s colours: violet joins some levels once the Caves wake (#561).
+    fn dealt(level: &Level, level_no: usize, seed: u64, palette: Vec<u8>) -> Play {
         let start = Some(format!("level={level_no} seed={seed} moves={}", level.moves));
-        let game = Game::new(level, seed);
+        let game = Game::with_palette(level, seed, palette);
         let n = game.cells.len();
         let g = game.goals.len();
         let game_w = game.w;
@@ -2942,10 +2947,11 @@ async fn main() {
     // the debug blocks below change the save, so they only run on a memory-only SIGILS_BANK save
     let test_run = store::test_bank().is_some();
     let (mut idx, mut rate, mut save_err) = (save.progress.start(levels.len()), None, None);
-    let mut pl = Play::new(&levels[idx], idx + 1, seed);
+    let dealt = |l: &Level, n: usize, seed: u64, save: &coven_meta::Save| Play::dealt(l, n, seed, coven_meta::caves::palette(n - 1, l.colors, l.needs(4), save.progress.level()));
+    let mut pl = dealt(&levels[idx], idx + 1, seed, &save);
     // desktop testing (needs a numeric SIGILS_BANK): SIGILS_LEVEL=n plays level n (with SIGILS_SCREEN=play)
     if let Some(n) = std::env::var("SIGILS_LEVEL").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)).filter(|_| test_run) {
-        (idx, pl) = (n - 1, Play::new(&levels[n - 1], n, seed));
+        (idx, pl) = (n - 1, dealt(&levels[n - 1], n, seed, &save));
     }
     let mut clock = screens::focus_run::Clock::new();
     // desktop testing (with SIGILS_BANK): SIGILS_AWAY=1 makes this launch a return after 4 days; SIGILS_AWAY=seen skips its reunion, to shoot the cloud-bunny
@@ -3672,7 +3678,7 @@ async fn main() {
                 if return_charms(&mut pl, &mut save.satchel, won) {
                     store.write(&save); // a restart is a give-up: the charms come back as on a loss (#530)
                 }
-                pl = Play::new(&levels[idx], idx + 1, seed);
+                pl = dealt(&levels[idx], idx + 1, seed, &save);
             }
             if matches!(to, Screen::Apps { .. }) && !matches!(mode, Screen::Apps { .. }) {
                 let now_ms = clock.now * 1000;

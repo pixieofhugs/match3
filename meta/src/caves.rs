@@ -21,9 +21,23 @@ pub fn charm_of(c: Crystal) -> usize {
     CHARM_OF[Crystal::ALL.iter().position(|&x| x == c).unwrap_or(0)]
 }
 
+const SKY: u8 = 4;
+
 /// The level the Caves wake at, from `xp::UNLOCKS`.
 pub fn wakes() -> u32 {
     crate::xp::level_of(crate::xp::Unlock::Place("caves")).expect("the caves have an unlock row")
+}
+
+/// Whether level `idx` (0-based) deals violet in place of sky (#561): a five-colour level, every third, once the Caves
+/// wake. By level number, so a replay deals the same colours. `needs_sky`: the level's goals or jars name sky.
+pub fn swaps_sky(idx: usize, colors: u8, needs_sky: bool, player_level: u32) -> bool {
+    player_level >= wakes() && colors == 5 && idx.is_multiple_of(3) && !needs_sky
+}
+
+/// The gem colours level `idx` deals at `player_level`, for `Game::with_palette`.
+pub fn palette(idx: usize, colors: u8, needs_sky: bool, player_level: u32) -> Vec<u8> {
+    let swap = swaps_sky(idx, colors, needs_sky, player_level);
+    (0..colors).map(|c| if swap && c == SKY { crate::garden::PURPLE } else { c }).collect()
 }
 
 /// Focus minutes `bud` takes to grow.
@@ -143,6 +157,39 @@ impl Caves {
 mod tests {
     use super::*;
     use crate::garden::Category;
+
+    /// Every board of every level, dealt over a few seeds: which gem colours show up, per level.
+    fn dealt(player_level: u32) -> Vec<(coven_core::Level, [bool; 6])> {
+        (0..).map_while(|n| std::fs::read_to_string(format!("{}/../levels/{:04}.txt", env!("CARGO_MANIFEST_DIR"), n + 1)).ok()).enumerate().map(|(idx, text)| {
+            let level = coven_core::parse(&text).unwrap();
+            let mut seen = [false; 6];
+            for seed in 0..5 {
+                let g = coven_core::Game::with_palette(&level, seed, palette(idx, level.colors, level.needs(4), player_level));
+                g.cells.iter().filter_map(|c| c.color()).for_each(|c| seen[c as usize] = true);
+            }
+            (level, seen)
+        }).collect()
+    }
+
+    #[test]
+    fn a_level_deals_violet_only_once_the_caves_wake() {
+        let before = dealt(wakes() - 1);
+        let after = dealt(wakes());
+        let (mut swapped, mut six) = (0, 0);
+        for (idx, ((lv, was), (_, now))) in before.iter().zip(&after).enumerate() {
+            assert_eq!(was[5], lv.colors == 6, "level {}: before the Caves wake only six-colour levels deal violet", idx + 1);
+            assert_eq!(was[..4], now[..4], "level {}", idx + 1);
+            if lv.colors == 6 { six += 1; assert_eq!(was, now, "level {} keeps its six colours", idx + 1); }
+            if lv.colors == 4 { assert_eq!(was, now, "level {}: four colours stay", idx + 1); }
+            if lv.colors == 5 && now[5] {
+                swapped += 1;
+                assert!(idx % 3 == 0 && !lv.needs(4) && !now[4], "level {} swapped sky out wrongly", idx + 1);
+            }
+            if lv.colors == 5 && idx % 3 != 0 { assert_eq!(was, now); }
+        }
+        assert_eq!(six, 3);
+        assert!(swapped >= 10, "{swapped} levels deal violet in place of sky");
+    }
 
     fn awake() -> (Caves, Garden) {
         (Caves::default(), Garden { mana: [0, 0, 0, 0, 0, POUR * 4], seeds: vec![Species::Kale, Species::Glowcap], ..Default::default() })

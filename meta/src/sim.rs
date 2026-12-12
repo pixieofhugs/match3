@@ -134,7 +134,13 @@ pub fn run(sc: &Scenario) -> Report {
                 if save.bank.is_empty() {
                     break;
                 }
-                let pay = &LEVEL_PAY[(save.progress.reached as usize).min(LEVEL_PAY.len() - 1)];
+                let at = (save.progress.reached as usize).min(LEVEL_PAY.len() - 1);
+                let pay = &LEVEL_PAY[at];
+                let mut cleared = pay.cleared;
+                // five colours = sky seen, violet not; sky-goal levels aren't in the table, so the sim swaps a few too many
+                if crate::caves::swaps_sky(at, if cleared[4] > 0 && cleared[5] == 0 { 5 } else { 0 }, false, save.progress.level()) {
+                    (cleared[4], cleared[5]) = (0, cleared[4]);
+                }
                 let cost = pay.moves.min(save.bank.moves);
                 (0..cost).for_each(|_| assert!(save.bank.draw()));
                 day.spent += cost;
@@ -147,7 +153,7 @@ pub fn run(sc: &Scenario) -> Report {
                     let back = pay.left;
                     day.earned.refunds += back;
                     day.wins += 1;
-                    let (seed, _) = save.level_won(save.progress.reached as usize, back, pay.cleared, play);
+                    let (seed, _) = save.level_won(save.progress.reached as usize, back, cleared, play);
                     save.garden.pour(Some(seed), GREEN, 0, save.progress.level());
                 }
             }
@@ -238,10 +244,6 @@ mod tests {
         assert!((0.035..0.056).contains(&rate), "{rate}");
     }
 
-    /// Violet is dealt on 3 of 100 levels, so its fuel is not earnable yet: #561 (waiting on Molly) decides the fix.
-    /// Delete this exception when #561 lands.
-    const KNOWN_DEAD_END: u8 = crate::garden::PURPLE;
-
     #[test]
     fn every_places_fuel_is_earnable_within_two_days_of_waking_at_three_sessions_a_day() {
         use crate::{barn::LIGHT_COST, garden::POUR, kitchen::FIRE_COST, xp::Unlock::*};
@@ -250,16 +252,12 @@ mod tests {
             let (colour, need) = match u {
                 Place("kitchen") => (crate::kitchen::AMBER, FIRE_COST),
                 Place("barn") => (crate::barn::SUN, LIGHT_COST),
-                Place("caves") | Colour(_) => (crate::garden::PURPLE, POUR),
+                Place("caves") => (crate::garden::PURPLE, POUR), // violet only drops once the Caves wake (#561)
                 _ => continue,
             };
             let wake = r.days.iter().find(|d| d.level >= level).unwrap_or_else(|| panic!("{u:?} never wakes")).day;
             let held = r.days[(wake + 2) as usize].mana[colour as usize];
-            if colour == KNOWN_DEAD_END {
-                assert!(held < need, "{u:?}: violet is earnable now, so drop KNOWN_DEAD_END (#561)");
-            } else {
-                assert!(held >= need, "{u:?} wakes on day {wake} but {} mana is {held} two days on, want {need}", crate::garden::name(colour));
-            }
+            assert!(held >= need, "{u:?} wakes on day {wake} but {} mana is {held} two days on, want {need}", crate::garden::name(colour));
         }
     }
 

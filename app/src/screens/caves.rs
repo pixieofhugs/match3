@@ -241,7 +241,7 @@ fn act(save: &mut Save, store: &Store, i: usize) {
             } else if i >= CRYSTAL_NOOKS && !save.garden.seeds.iter().any(|s| s.grows_in_caves()) {
                 why_not("no mushroom seeds yet! win a level to find one \u{2728}");
             } else {
-                why_not(&format!("this nook needs {POUR} {} {MANA} and we have {}! a level makes more \u{2728}", colour_name(PURPLE), save.garden.mana[VIOLET]));
+                why_not(&format!("this nook needs {POUR} {} {MANA} and we have {}! {} gems show up on some levels now \u{2728}", colour_name(PURPLE), save.garden.mana[VIOLET], colour_name(PURPLE)));
             }
         }
         (Some(Bud::Crystal(_)), true) => MENU.set(Some(get_time())),

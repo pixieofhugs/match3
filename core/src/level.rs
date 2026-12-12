@@ -147,6 +147,11 @@ pub fn parse(text: &str) -> Result<Level, String> {
 }
 
 impl Level {
+    /// Whether the level asks for gems of `colour`: a goal, or a mana jar of that colour.
+    pub fn needs(&self, colour: u8) -> bool {
+        self.goals.iter().any(|g| g.0 == colour) || JARS.chars().nth(colour as usize).is_some_and(|j| self.tiles.contains(&j))
+    }
+
     pub fn to_text(&self) -> String {
         let mut s = format!("moves {}\ncolors {}\n", self.moves, self.colors);
         if self.hard {
