@@ -148,7 +148,7 @@ struct Play {
     rec: coven_meta::Run,
 }
 
-/// `Power` in `Run::opening`'s numbering.
+/// `Power` in `Run::opening`'s numbering; the index `POWERS.len()` there means a plain gem.
 const POWERS: [Power; 4] = [Power::Row, Power::Col, Power::Bomb, Power::Star];
 
 /// Seconds without a swap before the board pulses a move: quick while learning (levels 1-5, 1-based), then a minute (#634).
@@ -405,7 +405,7 @@ fn cast_charms(pl: &mut Play, sat: &mut Satchel, now: f32) -> Option<(usize, (us
     pl.taught.take().filter(|&(n, _)| pl.placed[n])
 }
 
-/// The power pieces put on the dealt board before its first move (cast charms, a combo lesson), as `Run::opening`.
+/// The pieces put on the dealt board before its first move (cast charms' powers, a combo lesson's powers and planted plain gems), as `Run::opening`.
 fn opening(level: &Level, pl: &Play) -> Vec<(u32, u8, u8)> {
     let fresh = Game::with_palette(level, pl.rec.seed, pl.rec.palette.clone());
     let placed = pl.game.cells.iter().zip(&fresh.cells).enumerate().filter(|(_, (now, was))| now != was);
@@ -3505,7 +3505,7 @@ async fn main() {
                 if ev.is_none() && face_down.update(save.facedown.then(platform::accel_z).flatten(), get_time()) {
                     face_down = Default::default();
                     let n = focus_pick.0;
-                    screens::focus_run::note_seal(save.begin(clock.now, coven_meta::focus::Preset { focus_min: n, break_min: (n / 5).max(1) }));
+                    screens::focus_setup::begin(&mut save, n, clock.now);
                     platform::buzz(save.sounds[2], platform::Buzz::Fire);
                     evs.push(Event::Begin);
                 }
@@ -3760,7 +3760,7 @@ async fn main() {
             }
             from_garden = screens::garden::opened_from(from_garden, mode, to);
             if to == Screen::BarnPlace && mode != to {
-                screens::barn::open(page_pin());
+                screens::barn::open(page_pin(), save.barn.first_ready(save.progress.level().max(coven_meta::barn::Animal::Hen.arrives())));
             }
             if to == Screen::CavesPlace && mode != to {
                 screens::caves::open(page_pin());
@@ -4293,6 +4293,34 @@ mod tests {
         let mut back = back;
         back.game.moves_left = 0;
         assert!(pay_end(&mut back, &mut save, 8, 7).is_some() && save.run.is_none());
+    }
+
+    #[test]
+    fn a_planted_plain_gem_survives_a_resume_and_a_bad_power_is_refused() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0007.txt")).unwrap()).unwrap();
+        let plain = POWERS.len() as u8;
+        // the first seed where the star lesson has to plant its shape (a plain gem among the powers)
+        let (mut pl, seed) = (0..200)
+            .find_map(|seed| {
+                let mut pl = Play::new(&level, 7, seed);
+                start_intro(&mut pl, &coven_meta::Save::new(), 7, None);
+                pl.rec.opening = opening(&level, &pl);
+                pl.rec.opening.iter().any(|o| o.2 == plain).then_some((pl, seed))
+            })
+            .expect("a seed on level 7 plants the star shape");
+        let (b, h) = (Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w }, pl.game.h);
+        for _ in 0..3 {
+            let (i, j) = pl.guide.or_else(|| pl.game.bot_move()).unwrap();
+            swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
+        }
+        let mut save = coven_meta::Save::new();
+        save.run = Some(pl.rec.clone());
+        let run = coven_meta::Save::from_json(&save.to_json()).unwrap().run.unwrap();
+        let back = Play::resume(&level, &run).unwrap_or_else(|| panic!("seed {seed}: the run won't resume"));
+        assert_eq!((&back.game.cells, back.game.moves_left, &back.game.goals), (&pl.game.cells, pl.game.moves_left, &pl.game.goals));
+        let bad = coven_meta::Run { opening: vec![(0, 1, plain + 1)], ..run };
+        assert!(Play::resume(&level, &bad).is_none(), "power 5 is refused");
     }
 
     #[test]

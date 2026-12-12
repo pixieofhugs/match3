@@ -26,6 +26,7 @@ struct Fed {
 }
 thread_local! {
     static FED: std::cell::Cell<Option<Fed>> = const { std::cell::Cell::new(None) };
+    static PREV_T: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
 }
 /// A bowl held down (#617): its index, where the press began, where the finger is, and whether the food is lifted out.
 #[derive(Clone, Copy)]
@@ -138,7 +139,8 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let pin = *FED_PIN.get_or_init(|| std::env::var("SIGILS_FED_T").ok().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse::<f32>().ok()));
     let fed = FED.get().map(|f| (f, pin.unwrap_or((get_time() - f.at) as f32))).filter(|f| f.1 < DONE);
     // the frame its light lands on the star (a wish lights nothing)
-    if fed.is_some_and(|(f, t)| pin.is_none() && !f.wish && t >= TO_STAR && t - get_frame_time() < TO_STAR) {
+    let prev = PREV_T.replace(fed.map_or(0.0, |f| f.1)); // the same clock as `t`, so one frame fires it
+    if fed.is_some_and(|(f, t)| pin.is_none() && !f.wish && prev < TO_STAR && t >= TO_STAR) {
         crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Star);
     }
     let said = match (pick.1, chosen) {
@@ -362,6 +364,7 @@ fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Stor
         TICK.set(false); // in place of the button tick
     }
     let gift = matches!(pick.1, Some(Said::Gift(_)));
+    PREV_T.set(0.0);
     FED.set(Some(Fed { at: get_time(), bowl, star: if gift { FULL as usize - 1 } else { before }, food: s, gift, wish: wished }));
     store.write(save);
 }

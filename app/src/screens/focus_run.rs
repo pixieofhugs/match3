@@ -15,6 +15,7 @@ const SEAL_SECS: f64 = 5.0;
 
 /// What Begin just paid from the old session's seal; FocusRun's top pill shows it for a few seconds.
 pub fn note_seal(paid: Option<u32>) {
+    LAST_CARE.store(usize::MAX, Ordering::Relaxed); // a new session logs its first care line again
     SEAL.set(paid.map(|n| (n, get_time())));
 }
 
@@ -157,12 +158,13 @@ fn spell_lines() -> [String; 5] {
 static LAST_CARE: AtomicUsize = AtomicUsize::new(usize::MAX);
 
 /// The cloud's line for the session clock: spell and care alternate every 90 s. Also gives the care line's id.
-fn pick_line(active_secs: u64, spell: &str) -> (&str, Option<usize>) {
+/// `start` is the session's start time: it shifts which care line comes first, so every line shows across sessions.
+fn pick_line(active_secs: u64, start: u64, spell: &str) -> (&str, Option<usize>) {
     let slot = active_secs / LINE_SECS;
     if slot.is_multiple_of(2) {
         return (spell, None);
     }
-    let id = (slot / 2) as usize % CARE.len();
+    let id = (slot / 2 + start / (2 * LINE_SECS)) as usize % CARE.len();
     (CARE[id], Some(id))
 }
 
@@ -271,7 +273,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     let say = if s.is_paused() {
         "resting a moment~"
     } else {
-        let (line, care) = pick_line(s.active_secs(now), spell);
+        let (line, care) = pick_line(s.active_secs(now), s.start, spell);
         if let Some(id) = care.filter(|&i| LAST_CARE.swap(i, Ordering::Relaxed) != i) {
             crate::log::log("care", &format!("line={id}")); // once per showing; analytics can join it to pauses
         }
@@ -405,13 +407,21 @@ mod pick_line_tests {
 
     #[test]
     fn spell_and_care_alternate_every_90s() {
-        assert_eq!(pick_line(0, "s"), ("s", None));
-        assert_eq!(pick_line(89, "s"), ("s", None));
-        assert_eq!(pick_line(90, "s"), (CARE[0], Some(0)));
-        assert_eq!(pick_line(179, "s"), (CARE[0], Some(0)), "stable within a slot");
-        assert_eq!(pick_line(180, "s"), ("s", None));
-        assert_eq!(pick_line(270, "s"), (CARE[1], Some(1)));
-        assert_eq!(pick_line(90 * (2 * CARE.len() as u64 + 1), "s").1, Some(0), "the list wraps");
+        assert_eq!(pick_line(0, 0, "s"), ("s", None));
+        assert_eq!(pick_line(89, 0, "s"), ("s", None));
+        assert_eq!(pick_line(90, 0, "s"), (CARE[0], Some(0)));
+        assert_eq!(pick_line(179, 0, "s"), (CARE[0], Some(0)), "stable within a slot");
+        assert_eq!(pick_line(180, 0, "s"), ("s", None));
+        assert_eq!(pick_line(270, 0, "s"), (CARE[1], Some(1)));
+        assert_eq!(pick_line(90 * (2 * CARE.len() as u64 + 1), 0, "s").1, Some(0), "the list wraps");
+    }
+
+    #[test]
+    fn a_later_start_begins_on_another_care_line() {
+        assert_eq!(pick_line(90, 360, "s").1, Some(2), "a start 360 s later skips two lines");
+        assert_eq!(pick_line(90, 360, "s"), pick_line(90, 360, "x"), "same session, same line");
+        let first: std::collections::HashSet<_> = (0..CARE.len() as u64).map(|i| pick_line(90, i * 180, "s").1).collect();
+        assert_eq!(first.len(), CARE.len(), "every line gets a turn as the first");
     }
 }
 

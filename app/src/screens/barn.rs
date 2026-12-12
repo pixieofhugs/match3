@@ -34,11 +34,15 @@ thread_local! {
     static SWITCHED: Cell<(usize, f64)> = const { Cell::new((0, -9.0)) };
     /// When the animal was last tapped, for its happy hop.
     static HOPPED: Cell<f64> = const { Cell::new(-9.0) };
+    /// When the hero was last tapped (#701): its 80 ms press-down, and a wiggle when the tap had nothing to do.
+    static PRESSED: Cell<(f64, bool)> = const { Cell::new((-9.0, false)) };
     /// The collect moment running: (when it began, whose, how many items).
     static MOMENT: Cell<Option<(f64, Animal, u32)>> = const { Cell::new(None) };
     /// A drag along the picker (#684) and what it has collected so far.
     static SWEEP: RefCell<Option<Sweep>> = const { RefCell::new(None) };
     static GOT: RefCell<Vec<(Animal, u32)>> = const { RefCell::new(Vec::new()) };
+    /// Lockets just collected by a sweep, for their little pop: (when, locket).
+    static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
     /// Desktop testing: the moment held at this many seconds in, on the picked animal.
     static PINNED: Cell<Option<f32>> = const { Cell::new(None) };
     /// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T), so a hidden window's frame rate can't skew it.
@@ -58,7 +62,10 @@ thread_local! {
 }
 
 /// The Barn is opening: its lockets bloom in and its animal pops in from now (or held `held` seconds in, for shots).
-pub fn open(held: Option<f32>) {
+pub fn open(held: Option<f32>, ready: Option<Animal>) {
+    if let Some(a) = ready {
+        PICK.set(a as usize); // the first animal with a basket; else the last pick stays
+    }
     OPEN.set(get_time());
     HELD.set(held);
 }
@@ -98,10 +105,29 @@ fn moment() -> Option<(f32, Animal, u32)> {
     Some((t * SPEED, a, n))
 }
 
-/// Starts the moment for `n` items of `a`, and logs the collection.
+/// Starts the moment for `n` items of `a`; the caller logs the collection.
 fn begin(a: Animal, n: u32) {
     MOMENT.set(Some((get_time(), a, n)));
-    crate::log::log("barn_collect", &format!("items={n} taps=1 secs={SECS}"));
+}
+
+fn log_collect(items: u32) {
+    crate::log::log("barn_collect", &format!("items={items} taps=1 secs={SECS}"));
+}
+
+/// The picker locket under `p`, if its animal has a basket (`full`); `centre(i)` is locket i's middle.
+fn over_locket(full: &[bool], p: Vec2, centre: impl Fn(usize) -> Vec2, reach: f32) -> Option<usize> {
+    (0..full.len()).find(|&i| full[i] && p.distance(centre(i)) <= reach)
+}
+
+/// A sweep crossing animal `i`: its basket goes to the pantry. Some((animal, items)) when it had any.
+fn sweep_collect(barn: &mut Barn, awake: &[Animal], i: usize) -> Option<(Animal, u32)> {
+    let n = barn.collect(awake[i]);
+    (n > 0).then_some((awake[i], n))
+}
+
+/// Whether a tap collects: the hero (basket or animal) and the ribbon do the same thing (#701).
+fn collects(s: Stall, hero_tap: bool, ribbon_tap: bool) -> bool {
+    (hero_tap || ribbon_tap) && s.basket > 0
 }
 
 pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
@@ -118,24 +144,29 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
 
     // the picker's sweep: a drag along the lockets collects every animal with a basket it crosses, then one moment
     let full: Vec<bool> = awake.iter().map(|&b| save.barn.stall(b).basket > 0).collect();
-    let over = |p: Vec2| (0..awake.len()).find(|&i| full[i] && p.distance(k.p(46.0 + i as f32 * 74.0, 648.0)) <= 32.0 * m);
+    let over = |p: Vec2| over_locket(&full, p, |i| k.p(46.0 + i as f32 * 74.0, 648.0), 32.0 * m);
     let mut sweep = SWEEP.take();
     let f = sweep::drive(&mut sweep, moving.is_none() && crate::pressed(), pointer(), sweep::finger_down(), 74.0 * m, over, |i| {
-        let n = save.barn.collect(awake[i]);
-        if n > 0 {
-            GOT.with_borrow_mut(|g| g.push((awake[i], n)));
+        if let Some(got) = sweep_collect(&mut save.barn, &awake, i) {
+            crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
+            // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
+            sfx::play(["pop-1", "pop-2"][GOT.with_borrow(Vec::len).min(1)]);
+            POPS.with_borrow_mut(|p| p.push((get_time(), i)));
+            GOT.with_borrow_mut(|g| g.push(got));
             store.write(save);
         }
         true
     });
     if f.began {
         GOT.with_borrow_mut(Vec::clear);
+        POPS.with_borrow_mut(Vec::clear);
     }
     let swept = f.lifted == Some(true) || sweep.as_ref().is_some_and(Sweep::sweeping);
     SWEEP.set(sweep);
     if let (Some(true), Some((first, n))) = (f.lifted, GOT.with_borrow(|g| g.first().copied())) {
         PICK.set(first as usize);
         begin(first, n);
+        log_collect(GOT.with_borrow(|g| g.iter().map(|q| q.1).sum()));
     }
     let s = save.barn.stall(a);
 
@@ -153,7 +184,10 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     let items = moving.map_or(0, |(.., n)| if taken { n } else { s.basket.max(1) });
     let popped = (0..items).filter(|&j| t.is_some_and(|t| t >= 0.7 + j as f32 * GAP)).count() as u32;
     let in_basket = (s.basket + if taken { items } else { 0 }).saturating_sub(popped);
-    let basket_tap = stall(jw, &k, big, a, s, in_basket, t, e, now);
+    let hero_tap = stall(jw, &k, big, a, s, in_basket, t, e, now);
+    if hero_tap && s.basket == 0 {
+        why_not(&format!("{} \u{2728}", line(a, s))); // nothing to collect: wiggle and say why
+    }
     if moving.is_none() {
         place::plaque(big, NAMES[pick], &line(a, s), m, now);
         if !bubble_up() {
@@ -188,6 +222,9 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
                 notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
             }
             place::caption(c, r, NAMES[b as usize], chosen, 1.0, m);
+            if let Some(u) = POPS.with_borrow(|p| p.iter().find(|q| q.1 == i).map(|q| (get_time() - q.0) as f32 / 0.45)).filter(|u| (0.0..1.0).contains(u)) {
+                draw_circle_lines(c.x, c.y, (24.0 + 22.0 * ease(u)) * m, 2.5 * m * (1.0 - u), fade(WHITE, 0.9 * (1.0 - u)));
+            }
             if tap && !swept && MOMENT.get().is_none() && i != pick {
                 SWITCHED.set((pick, get_time()));
                 PICK.set(i);
@@ -207,11 +244,11 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
         (_, 0) => Some("light the lantern".to_string()),
         _ => None,
     };
-    let mut collect = basket_tap && s.basket > 0;
+    let mut ribbon_tap = false;
     if let (None, Some(label)) = (moving, todo) {
         if place::ribbon(jw, &k, &label, e, now) {
             if s.basket > 0 {
-                collect = true;
+                ribbon_tap = true;
             } else if save.barn.light(a, &mut save.garden.mana, level) {
                 crate::log::log("barn_light", &format!("animal={}", a.name()));
                 store.write(save);
@@ -220,11 +257,12 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
             }
         }
     }
-    if collect && moving.is_none() {
+    if collects(s, hero_tap, ribbon_tap) && moving.is_none() {
         let n = save.barn.collect(a);
         if n > 0 {
             store.write(save);
             begin(a, n);
+            log_collect(n);
         }
     }
     let pantry = k.p(330.0, 762.0);
@@ -266,7 +304,7 @@ fn basket_at(r: Rect, m: f32) -> Vec2 {
 
 /// The picked animal's stall in the hero arch `r`, with `shown` goods in its basket. The arch never moves: only the
 /// animal, the lantern's flame and the dust in its light do. `t` is the collect moment, if it's running. True when
-/// the basket is tapped, or the animal while it holds something.
+/// the basket or the animal is tapped.
 #[allow(clippy::too_many_arguments)]
 fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: Option<f32>, e: f32, now: f32) -> bool {
     let m = k.m;
@@ -390,14 +428,23 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: O
     let su = ((get_time() - at) / 0.32).clamp(0.0, 1.0) as f32;
     let foot = vec2(r.center().x - 22.0 * m, floor + 30.0 * m);
     let animal_tap = t.is_none() && tapped(Rect::new(foot.x - 70.0 * m, foot.y - 150.0 * m, 140.0 * m, 150.0 * m));
-    if animal_tap {
-        HOPPED.set(get_time());
+    let hero_tap = t.is_none() && (animal_tap || tapped(round_hit(basket_at(r, m) - vec2(0.0, 10.0 * m), 40.0 * m)));
+    if animal_tap && shown > 0 {
+        HOPPED.set(get_time()); // hops and collects
     }
+    if hero_tap {
+        PRESSED.set((get_time(), shown == 0));
+    }
+    // shortcut: a local press-down (0.96 for 80 ms) and a side wiggle, until a shared place helper exists
+    let (at, idle_tap) = PRESSED.get();
+    let since = (get_time() - at) as f32;
+    let press = if (0.0..0.08).contains(&since) { 0.96 } else { 1.0 };
+    let wiggle = if idle_tap && (0.0..0.4).contains(&since) { (since * 40.0).sin() * 5.0 * m * (1.0 - since / 0.4) } else { 0.0 };
     draw_ellipse(foot.x, foot.y - 4.0 * m, 82.0 * m * (1.0 - hop / 60.0), 12.0 * m, 0.0, fade(BLACK, 0.22));
     if su < 1.0 {
         beast(Animal::ALL[prev], foot, 190.0 * m * (1.0 + 0.04 * su), 0.0, 0.0, 1.0 - su);
     }
-    beast(who, foot - vec2(0.0, hop * m), 190.0 * m * (0.92 + 0.08 * ease(su)) * arrive, squash, breath, ease(su) * arrive.min(1.0));
+    beast(who, foot + vec2(wiggle, -hop * m), 190.0 * m * press * (0.92 + 0.08 * ease(su)) * arrive, squash, breath, ease(su) * arrive.min(1.0));
     if su < 1.0 {
         for i in 0..8 {
             let q = foot + vec2(0.0, -80.0 * m) + Vec2::from_angle(i as f32 * TAU / 8.0) * (40.0 + 50.0 * su) * m;
@@ -433,7 +480,7 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: O
         notify_dot(jw, bc + vec2(26.0 * m, -46.0 * m), 9.0 * m, "", now);
     }
     place::hero_frame(jw, &pts, SUN as usize, m, now);
-    t.is_none() && (tapped(round_hit(bc - vec2(0.0, 10.0 * m), 40.0 * m)) || animal_tap && shown > 0)
+    hero_tap
 }
 
 /// An animal with its painted grass trimmed off, its feet at `foot`, `w` wide. `squash` > 0 squashes, `breath`
@@ -575,5 +622,38 @@ mod tests {
         assert_eq!(line(Animal::Cow, Stall { lit: 2, done_min: 0, basket: 1 }), "milk waiting");
         assert_eq!(line(hen, Stall { lit: 0, done_min: 0, basket: 3 }), "basket full \u{2728}");
         assert_eq!(fill(hen, Stall { lit: 0, done_min: 10, basket: 0 }), 0.0, "a dark lantern shows no progress");
+    }
+
+    #[test]
+    fn the_hero_tap_collects_just_like_the_ribbon_and_does_nothing_on_an_empty_basket() {
+        let ready = Stall { lit: 3, done_min: 0, basket: 2 };
+        let empty = Stall { lit: 3, done_min: 5, basket: 0 };
+        assert!(collects(ready, true, false) && collects(ready, false, true), "hero and ribbon both collect");
+        assert!(!collects(ready, false, false));
+        assert!(!collects(empty, true, false) && !collects(empty, false, true));
+    }
+
+    #[test]
+    fn a_sweep_only_crosses_full_lockets_and_collects_each_basket_once() {
+        let centre = |i: usize| vec2(46.0 + i as f32 * 74.0, 648.0);
+        let full = [true, false, true];
+        assert_eq!(over_locket(&full, centre(0), centre, 32.0), Some(0));
+        assert_eq!(over_locket(&full, centre(1), centre, 32.0), None, "an empty locket isn't crossed");
+        assert_eq!(over_locket(&full, centre(2) + vec2(40.0, 0.0), centre, 32.0), None, "out of reach");
+        let awake = [Animal::Hen, Animal::Cow, Animal::Bees];
+        let mut barn = Barn::default();
+        barn.stalls[0].basket = 2;
+        assert_eq!(sweep_collect(&mut barn, &awake, 0), Some((Animal::Hen, 2)));
+        assert_eq!(sweep_collect(&mut barn, &awake, 0), None, "the basket is empty now");
+        assert_eq!(barn.pantry[0], 2);
+        // through the real sweep: a drag over locket 0 then 2 picks both, in order
+        let mut slot = sweep::Sweep::start(centre(0), 74.0, |p| over_locket(&full, p, centre, 32.0));
+        let mut got = vec![];
+        let f = sweep::drive(&mut slot, false, centre(2), true, 74.0, |p| over_locket(&full, p, centre, 32.0), |i| {
+            got.push(i);
+            true
+        });
+        assert_eq!(got, [0, 2]);
+        assert_eq!(f.lifted, None);
     }
 }
