@@ -69,7 +69,7 @@ Every colour has one job. Name new colours by job in `app/src/ui/theme.rs`.
 | Piece | Rule | Status |
 |---|---|---|
 | Header | Back locket left, centred Cinzel title, optional counter right: the places' header on every full screen. Close (X) only on popups over the board | decided (#594) |
-| Back button | The blue gem `locket_btn`, one everywhere | decided (#594) |
+| Back button | The blue gem `RoundButton::back`, one everywhere | decided (#594) |
 | Main action | The ribbon is the best so far. Ideas: a lit ribbon (unlit, not dimmed, when unavailable), a spell plate in the mana colour, a cast seal. Never a pill. Never a dimmed button | open (#595) |
 | Spell circle | One piece with states: Dial, Charging, Unlit, Lit/Cast, Door (Main's Play) | decided (#600) |
 | Board HUD | Keeps the goal runes; redrawn to evoke the spell circle | open, mock first (#600) |
