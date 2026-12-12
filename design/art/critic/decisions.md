@@ -32,8 +32,13 @@ Comparing its predictions with her real verdicts shows how far it can be trusted
 | barn/moth-picks.jpg | MM15 | the rest: not chosen |
 | barn/decor-picks.jpg | vane6 weathervane, curtain5 curtains | paperlantern1–6 ("regenerate cuter, more round"); starlantern1–6 ("could use a pass on being cuter") |
 | barn/lantern-picks.jpg | paper16 (lavender), star20 (lavender) | the rest: not chosen |
+| kitchen/props-picks.jpg | potlid1 + potbubble1 ("they do look so close": a matching pair), stall2, lanternoff2, forge4, bench3, benchcharms1 | every basket0/basket3/basketfull ("not correct"); lanternon and forgelit: not chosen, made instead by editing the unlit pick ("for assets in more than one condition this will often be the answer") |
+| barn/shimmer-picks.jpg | hen2, cow2, sheep2, hive2 (lavender) | the rest: not chosen |
+| kitchen/harvest-picks.jpg | none | redo as the veggie on its own, no basket (she chose option 1 of: alone / woven basket / cloth) |
 
 "Not chosen" means it lost to a better option, not that it was bad. Only the "Rejected (reason)" entries are true negatives.
+
+**Rule 10 (2026-12-11): an asset with more than one state (lit/unlit, empty/full) is one pick, edited into its other states.** Matching states beat separately generated ones.
 
 ## Critic predictions vs her verdicts
 Filled in after each blind round: see `critic-log.md`.
