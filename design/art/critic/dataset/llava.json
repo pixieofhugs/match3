@@ -1,0 +1,6820 @@
+[
+ {
+  "id": "round1-picks__H1",
+  "image": "images/round1-picks__H1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this hen for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "round1-picks__C4",
+  "image": "images/round1-picks__C4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this cow for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "round1-picks__B1",
+  "image": "images/round1-picks__B1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this hive for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "round1-picks__S2",
+  "image": "images/round1-picks__S2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this sheep for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "produce-picks__E1",
+  "image": "images/produce-picks__E1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this egg for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "produce-picks__M3",
+  "image": "images/produce-picks__M3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this milk for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "produce-picks__Y1",
+  "image": "images/produce-picks__Y1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this honey for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo honey"
+   }
+  ]
+ },
+ {
+  "id": "produce-picks__Y2",
+  "image": "images/produce-picks__Y2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this honey for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo honey"
+   }
+  ]
+ },
+ {
+  "id": "produce-picks__Y3",
+  "image": "images/produce-picks__Y3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this honey for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo honey"
+   }
+  ]
+ },
+ {
+  "id": "produce-picks__W1",
+  "image": "images/produce-picks__W1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this wool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "honey-picks__H6",
+  "image": "images/honey-picks__H6.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this honey for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "golden-picks__GE3",
+  "image": "images/golden-picks__GE3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this golden egg for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "golden-picks__SC1",
+  "image": "images/golden-picks__SC1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star cream for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: not golden enough"
+   }
+  ]
+ },
+ {
+  "id": "golden-picks__SC2",
+  "image": "images/golden-picks__SC2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star cream for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: not golden enough"
+   }
+  ]
+ },
+ {
+  "id": "golden-picks__SC3",
+  "image": "images/golden-picks__SC3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star cream for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: not golden enough"
+   }
+  ]
+ },
+ {
+  "id": "golden-picks__MH4",
+  "image": "images/golden-picks__MH4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon honey for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "golden-picks__SW1",
+  "image": "images/golden-picks__SW1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this starwool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: not golden enough"
+   }
+  ]
+ },
+ {
+  "id": "golden-picks__SW2",
+  "image": "images/golden-picks__SW2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this starwool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: not golden enough"
+   }
+  ]
+ },
+ {
+  "id": "golden-redo-picks__SC4",
+  "image": "images/golden-redo-picks__SC4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star cream for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "golden-redo-picks__SW8",
+  "image": "images/golden-redo-picks__SW8.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this starwool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__01c",
+  "image": "images/dish-picks__01c.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this pumpkin soup for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__02b",
+  "image": "images/dish-picks__02b.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this shortcake for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__03a",
+  "image": "images/dish-picks__03a.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this peach tart for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__04a",
+  "image": "images/dish-picks__04a.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this corn chowder for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__05a",
+  "image": "images/dish-picks__05a.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of the omelettes work"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__05b",
+  "image": "images/dish-picks__05b.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of the omelettes work"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__05c",
+  "image": "images/dish-picks__05c.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of the omelettes work"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__05d",
+  "image": "images/dish-picks__05d.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of the omelettes work"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__05e",
+  "image": "images/dish-picks__05e.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of the omelettes work"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__05f",
+  "image": "images/dish-picks__05f.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of the omelettes work"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__06b",
+  "image": "images/dish-picks__06b.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this mushroom stew for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__07a",
+  "image": "images/dish-picks__07a.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this noodle bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: They made a cherry on top of the only one with noodles. Think of common noodle bowl ingredients"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__07b",
+  "image": "images/dish-picks__07b.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this noodle bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: They made a cherry on top of the only one with noodles. Think of common noodle bowl ingredients"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__07c",
+  "image": "images/dish-picks__07c.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this noodle bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: They made a cherry on top of the only one with noodles. Think of common noodle bowl ingredients"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__08a",
+  "image": "images/dish-picks__08a.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this kale salad for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: kale salads all look like bowls of peas/edamame"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__08b",
+  "image": "images/dish-picks__08b.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this kale salad for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: kale salads all look like bowls of peas/edamame"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__08c",
+  "image": "images/dish-picks__08c.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this kale salad for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: kale salads all look like bowls of peas/edamame"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__09a",
+  "image": "images/dish-picks__09a.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this pancakes for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__10b",
+  "image": "images/dish-picks__10b.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this punch for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__11a",
+  "image": "images/dish-picks__11a.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this dragonfruit bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: regenerate dragonfruit bowl using the bowls I've already approved as examples for what bowls should look like"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__11b",
+  "image": "images/dish-picks__11b.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this dragonfruit bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: regenerate dragonfruit bowl using the bowls I've already approved as examples for what bowls should look like"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__11c",
+  "image": "images/dish-picks__11c.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this dragonfruit bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: regenerate dragonfruit bowl using the bowls I've already approved as examples for what bowls should look like"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__11d",
+  "image": "images/dish-picks__11d.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this dragonfruit bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: regenerate dragonfruit bowl using the bowls I've already approved as examples for what bowls should look like"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__11e",
+  "image": "images/dish-picks__11e.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this dragonfruit bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: regenerate dragonfruit bowl using the bowls I've already approved as examples for what bowls should look like"
+   }
+  ]
+ },
+ {
+  "id": "dish-picks__12c",
+  "image": "images/dish-picks__12c.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this glowcap jelly for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo-picks__05g",
+  "image": "images/dish-redo-picks__05g.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: omelettes are still all off"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo-picks__05h",
+  "image": "images/dish-redo-picks__05h.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: omelettes are still all off"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo-picks__05i",
+  "image": "images/dish-redo-picks__05i.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: omelettes are still all off"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo-picks__05j",
+  "image": "images/dish-redo-picks__05j.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: omelettes are still all off"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo-picks__05k",
+  "image": "images/dish-redo-picks__05k.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: omelettes are still all off"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo-picks__05l",
+  "image": "images/dish-redo-picks__05l.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: omelettes are still all off"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo-picks__07h",
+  "image": "images/dish-redo-picks__07h.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this noodle bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo-picks__08i",
+  "image": "images/dish-redo-picks__08i.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this kale salad for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo-picks__11f",
+  "image": "images/dish-redo-picks__11f.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this dragonfruit bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: looking much better but the things are not stacked or put together in a realistic way"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo-picks__11g",
+  "image": "images/dish-redo-picks__11g.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this dragonfruit bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: looking much better but the things are not stacked or put together in a realistic way"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo-picks__11h",
+  "image": "images/dish-redo-picks__11h.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this dragonfruit bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: looking much better but the things are not stacked or put together in a realistic way"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo-picks__11i",
+  "image": "images/dish-redo-picks__11i.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this dragonfruit bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: looking much better but the things are not stacked or put together in a realistic way"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo-picks__11j",
+  "image": "images/dish-redo-picks__11j.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this dragonfruit bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: looking much better but the things are not stacked or put together in a realistic way"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo-picks__11k",
+  "image": "images/dish-redo-picks__11k.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this dragonfruit bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: looking much better but the things are not stacked or put together in a realistic way"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo2-picks__05m",
+  "image": "images/dish-redo2-picks__05m.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: omelette is heading in the right direction. Try again with the omelette filling which matches the recipe"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo2-picks__05n",
+  "image": "images/dish-redo2-picks__05n.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: omelette is heading in the right direction. Try again with the omelette filling which matches the recipe"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo2-picks__05o",
+  "image": "images/dish-redo2-picks__05o.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: omelette is heading in the right direction. Try again with the omelette filling which matches the recipe"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo2-picks__05p",
+  "image": "images/dish-redo2-picks__05p.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: omelette is heading in the right direction. Try again with the omelette filling which matches the recipe"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo2-picks__05q",
+  "image": "images/dish-redo2-picks__05q.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: omelette is heading in the right direction. Try again with the omelette filling which matches the recipe"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo2-picks__05r",
+  "image": "images/dish-redo2-picks__05r.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: omelette is heading in the right direction. Try again with the omelette filling which matches the recipe"
+   }
+  ]
+ },
+ {
+  "id": "dish-redo2-picks__11l",
+  "image": "images/dish-redo2-picks__11l.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this dragonfruit bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "omelette-picks__05x",
+  "image": "images/omelette-picks__05x.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "later-animals-picks__D1",
+  "image": "images/later-animals-picks__D1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this duck for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: looks almost like a lemon"
+   }
+  ]
+ },
+ {
+  "id": "later-animals-picks__D2",
+  "image": "images/later-animals-picks__D2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this duck for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: looks almost like a lemon"
+   }
+  ]
+ },
+ {
+  "id": "later-animals-picks__D3",
+  "image": "images/later-animals-picks__D3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this duck for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: looks almost like a lemon"
+   }
+  ]
+ },
+ {
+  "id": "later-animals-picks__G2",
+  "image": "images/later-animals-picks__G2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this goat for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "later-animals-picks__R3",
+  "image": "images/later-animals-picks__R3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star bunny for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "later-animals-picks__K3",
+  "image": "images/later-animals-picks__K3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this chick for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "later-animals-picks__SK2",
+  "image": "images/later-animals-picks__SK2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this shimmer chick for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "later-animals-picks__MM1",
+  "image": "images/later-animals-picks__MM1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon moth for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: try moon moth again"
+   }
+  ]
+ },
+ {
+  "id": "later-animals-picks__MM2",
+  "image": "images/later-animals-picks__MM2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon moth for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: try moon moth again"
+   }
+  ]
+ },
+ {
+  "id": "later-animals-picks__MM3",
+  "image": "images/later-animals-picks__MM3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon moth for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: try moon moth again"
+   }
+  ]
+ },
+ {
+  "id": "duck-moth-picks__D6",
+  "image": "images/duck-moth-picks__D6.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this duck for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "duck-moth-picks__MM4",
+  "image": "images/duck-moth-picks__MM4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon moth for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: moth should be cuter"
+   }
+  ]
+ },
+ {
+  "id": "duck-moth-picks__MM5",
+  "image": "images/duck-moth-picks__MM5.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon moth for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: moth should be cuter"
+   }
+  ]
+ },
+ {
+  "id": "duck-moth-picks__MM6",
+  "image": "images/duck-moth-picks__MM6.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon moth for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: moth should be cuter"
+   }
+  ]
+ },
+ {
+  "id": "duck-moth-picks__MM7",
+  "image": "images/duck-moth-picks__MM7.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon moth for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: moth should be cuter"
+   }
+  ]
+ },
+ {
+  "id": "duck-moth-picks__MM8",
+  "image": "images/duck-moth-picks__MM8.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon moth for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: moth should be cuter"
+   }
+  ]
+ },
+ {
+  "id": "duck-moth-picks__MM9",
+  "image": "images/duck-moth-picks__MM9.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon moth for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: moth should be cuter"
+   }
+  ]
+ },
+ {
+  "id": "moth-picks__MM15",
+  "image": "images/moth-picks__MM15.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon moth for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "decor-picks__vane6",
+  "image": "images/decor-picks__vane6.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this weathervane for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "decor-picks__curtain5",
+  "image": "images/decor-picks__curtain5.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this curtains for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "decor-picks__paperlantern1",
+  "image": "images/decor-picks__paperlantern1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this paper lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: regenerate cuter paper, more round paper lanterns"
+   }
+  ]
+ },
+ {
+  "id": "decor-picks__paperlantern2",
+  "image": "images/decor-picks__paperlantern2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this paper lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: regenerate cuter paper, more round paper lanterns"
+   }
+  ]
+ },
+ {
+  "id": "decor-picks__paperlantern3",
+  "image": "images/decor-picks__paperlantern3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this paper lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: regenerate cuter paper, more round paper lanterns"
+   }
+  ]
+ },
+ {
+  "id": "decor-picks__paperlantern4",
+  "image": "images/decor-picks__paperlantern4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this paper lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: regenerate cuter paper, more round paper lanterns"
+   }
+  ]
+ },
+ {
+  "id": "decor-picks__paperlantern5",
+  "image": "images/decor-picks__paperlantern5.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this paper lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: regenerate cuter paper, more round paper lanterns"
+   }
+  ]
+ },
+ {
+  "id": "decor-picks__paperlantern6",
+  "image": "images/decor-picks__paperlantern6.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this paper lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: regenerate cuter paper, more round paper lanterns"
+   }
+  ]
+ },
+ {
+  "id": "decor-picks__starlantern1",
+  "image": "images/decor-picks__starlantern1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: star lanterns could also use a pass on being cuter"
+   }
+  ]
+ },
+ {
+  "id": "decor-picks__starlantern2",
+  "image": "images/decor-picks__starlantern2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: star lanterns could also use a pass on being cuter"
+   }
+  ]
+ },
+ {
+  "id": "decor-picks__starlantern3",
+  "image": "images/decor-picks__starlantern3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: star lanterns could also use a pass on being cuter"
+   }
+  ]
+ },
+ {
+  "id": "decor-picks__starlantern4",
+  "image": "images/decor-picks__starlantern4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: star lanterns could also use a pass on being cuter"
+   }
+  ]
+ },
+ {
+  "id": "decor-picks__starlantern5",
+  "image": "images/decor-picks__starlantern5.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: star lanterns could also use a pass on being cuter"
+   }
+  ]
+ },
+ {
+  "id": "decor-picks__starlantern6",
+  "image": "images/decor-picks__starlantern6.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: star lanterns could also use a pass on being cuter"
+   }
+  ]
+ },
+ {
+  "id": "lantern-picks__paper16",
+  "image": "images/lantern-picks__paper16.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this paper lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "lantern-picks__star20",
+  "image": "images/lantern-picks__star20.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__potlid1",
+  "image": "images/props-picks__potlid1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this pot for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__potbubble1",
+  "image": "images/props-picks__potbubble1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this pot bubbling for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__apron1",
+  "image": "images/props-picks__apron1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this apron for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: make the aprons cuter"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__apron2",
+  "image": "images/props-picks__apron2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this apron for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: make the aprons cuter"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__apron3",
+  "image": "images/props-picks__apron3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this apron for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: make the aprons cuter"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__apron4",
+  "image": "images/props-picks__apron4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this apron for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: make the aprons cuter"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__stall2",
+  "image": "images/props-picks__stall2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this stall for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__lanternoff2",
+  "image": "images/props-picks__lanternoff2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this barn lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__basket01",
+  "image": "images/props-picks__basket01.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: all of the baskets are not correct"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__basket02",
+  "image": "images/props-picks__basket02.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: all of the baskets are not correct"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__basket03",
+  "image": "images/props-picks__basket03.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: all of the baskets are not correct"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__basket04",
+  "image": "images/props-picks__basket04.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: all of the baskets are not correct"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__basket31",
+  "image": "images/props-picks__basket31.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket some for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: all of the baskets are not correct"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__basket32",
+  "image": "images/props-picks__basket32.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket some for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: all of the baskets are not correct"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__basket33",
+  "image": "images/props-picks__basket33.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket some for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: all of the baskets are not correct"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__basket34",
+  "image": "images/props-picks__basket34.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket some for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: all of the baskets are not correct"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__basketfull1",
+  "image": "images/props-picks__basketfull1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket full for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: all of the baskets are not correct"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__basketfull2",
+  "image": "images/props-picks__basketfull2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket full for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: all of the baskets are not correct"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__basketfull3",
+  "image": "images/props-picks__basketfull3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket full for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: all of the baskets are not correct"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__basketfull4",
+  "image": "images/props-picks__basketfull4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket full for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: all of the baskets are not correct"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__forge4",
+  "image": "images/props-picks__forge4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon forge for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__bench3",
+  "image": "images/props-picks__bench3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this charm bench for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "props-picks__benchcharms1",
+  "image": "images/props-picks__benchcharms1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this charm bench charms for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "shimmer-picks__hen2",
+  "image": "images/shimmer-picks__hen2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this shimmer hen for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "shimmer-picks__cow2",
+  "image": "images/shimmer-picks__cow2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this shimmer cow for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "shimmer-picks__sheep2",
+  "image": "images/shimmer-picks__sheep2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this shimmer sheep for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "shimmer-picks__hive2",
+  "image": "images/shimmer-picks__hive2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this shimmer hive for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "made-picks__hen5",
+  "image": "images/made-picks__hen5.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this hen made for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "made-picks__cow2",
+  "image": "images/made-picks__cow2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this cow made for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "made-picks__hive1",
+  "image": "images/made-picks__hive1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this hive made for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "made-picks__sheep6",
+  "image": "images/made-picks__sheep6.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this sheep made for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "apron-picks__apron22",
+  "image": "images/apron-picks__apron22.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this apron for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket1",
+  "image": "images/basket-picks-r2__basket1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket2",
+  "image": "images/basket-picks-r2__basket2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket3",
+  "image": "images/basket-picks-r2__basket3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket4",
+  "image": "images/basket-picks-r2__basket4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket5",
+  "image": "images/basket-picks-r2__basket5.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket6",
+  "image": "images/basket-picks-r2__basket6.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket7",
+  "image": "images/basket-picks-r2__basket7.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket8",
+  "image": "images/basket-picks-r2__basket8.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket9",
+  "image": "images/basket-picks-r2__basket9.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket10",
+  "image": "images/basket-picks-r2__basket10.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket11",
+  "image": "images/basket-picks-r2__basket11.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket12",
+  "image": "images/basket-picks-r2__basket12.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket13",
+  "image": "images/basket-picks-r2__basket13.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket14",
+  "image": "images/basket-picks-r2__basket14.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket15",
+  "image": "images/basket-picks-r2__basket15.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket16",
+  "image": "images/basket-picks-r2__basket16.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket17",
+  "image": "images/basket-picks-r2__basket17.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket18",
+  "image": "images/basket-picks-r2__basket18.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket19",
+  "image": "images/basket-picks-r2__basket19.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket20",
+  "image": "images/basket-picks-r2__basket20.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket21",
+  "image": "images/basket-picks-r2__basket21.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket22",
+  "image": "images/basket-picks-r2__basket22.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket23",
+  "image": "images/basket-picks-r2__basket23.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r2__basket24",
+  "image": "images/basket-picks-r2__basket24.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: none of those baskets have a black line on top outlining them. Make the handle longer, like an Easter basket (this will help the veggies fit inside)"
+   }
+  ]
+ },
+ {
+  "id": "basket-picks-r3__basket24",
+  "image": "images/basket-picks-r3__basket24.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__pumpkin1",
+  "image": "images/harvest-picks__pumpkin1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__pumpkin2",
+  "image": "images/harvest-picks__pumpkin2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__pumpkin3",
+  "image": "images/harvest-picks__pumpkin3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__pumpkin4",
+  "image": "images/harvest-picks__pumpkin4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__strawberry1",
+  "image": "images/harvest-picks__strawberry1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__strawberry2",
+  "image": "images/harvest-picks__strawberry2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__strawberry3",
+  "image": "images/harvest-picks__strawberry3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__strawberry4",
+  "image": "images/harvest-picks__strawberry4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__peach1",
+  "image": "images/harvest-picks__peach1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__peach2",
+  "image": "images/harvest-picks__peach2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__peach3",
+  "image": "images/harvest-picks__peach3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__peach4",
+  "image": "images/harvest-picks__peach4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__corn1",
+  "image": "images/harvest-picks__corn1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__corn2",
+  "image": "images/harvest-picks__corn2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__corn3",
+  "image": "images/harvest-picks__corn3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__corn4",
+  "image": "images/harvest-picks__corn4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__tomato1",
+  "image": "images/harvest-picks__tomato1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__tomato2",
+  "image": "images/harvest-picks__tomato2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__tomato3",
+  "image": "images/harvest-picks__tomato3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__tomato4",
+  "image": "images/harvest-picks__tomato4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__bokchoy1",
+  "image": "images/harvest-picks__bokchoy1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__bokchoy2",
+  "image": "images/harvest-picks__bokchoy2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__bokchoy3",
+  "image": "images/harvest-picks__bokchoy3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__bokchoy4",
+  "image": "images/harvest-picks__bokchoy4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__kale1",
+  "image": "images/harvest-picks__kale1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__kale2",
+  "image": "images/harvest-picks__kale2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__kale3",
+  "image": "images/harvest-picks__kale3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__kale4",
+  "image": "images/harvest-picks__kale4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__edamame1",
+  "image": "images/harvest-picks__edamame1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__edamame2",
+  "image": "images/harvest-picks__edamame2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__edamame3",
+  "image": "images/harvest-picks__edamame3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__edamame4",
+  "image": "images/harvest-picks__edamame4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__blueberry1",
+  "image": "images/harvest-picks__blueberry1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__blueberry2",
+  "image": "images/harvest-picks__blueberry2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__blueberry3",
+  "image": "images/harvest-picks__blueberry3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__blueberry4",
+  "image": "images/harvest-picks__blueberry4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__watermelon1",
+  "image": "images/harvest-picks__watermelon1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__watermelon2",
+  "image": "images/harvest-picks__watermelon2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__watermelon3",
+  "image": "images/harvest-picks__watermelon3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__watermelon4",
+  "image": "images/harvest-picks__watermelon4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__cherry1",
+  "image": "images/harvest-picks__cherry1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__cherry2",
+  "image": "images/harvest-picks__cherry2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__cherry3",
+  "image": "images/harvest-picks__cherry3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__cherry4",
+  "image": "images/harvest-picks__cherry4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__dragonfruit1",
+  "image": "images/harvest-picks__dragonfruit1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__dragonfruit2",
+  "image": "images/harvest-picks__dragonfruit2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__dragonfruit3",
+  "image": "images/harvest-picks__dragonfruit3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__dragonfruit4",
+  "image": "images/harvest-picks__dragonfruit4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__button1",
+  "image": "images/harvest-picks__button1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__button2",
+  "image": "images/harvest-picks__button2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__button3",
+  "image": "images/harvest-picks__button3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__button4",
+  "image": "images/harvest-picks__button4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__chanterelle1",
+  "image": "images/harvest-picks__chanterelle1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__chanterelle2",
+  "image": "images/harvest-picks__chanterelle2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__chanterelle3",
+  "image": "images/harvest-picks__chanterelle3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__chanterelle4",
+  "image": "images/harvest-picks__chanterelle4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__enoki1",
+  "image": "images/harvest-picks__enoki1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__enoki2",
+  "image": "images/harvest-picks__enoki2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__enoki3",
+  "image": "images/harvest-picks__enoki3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__enoki4",
+  "image": "images/harvest-picks__enoki4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__glowcap1",
+  "image": "images/harvest-picks__glowcap1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__glowcap2",
+  "image": "images/harvest-picks__glowcap2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__glowcap3",
+  "image": "images/harvest-picks__glowcap3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__glowcap4",
+  "image": "images/harvest-picks__glowcap4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__morel1",
+  "image": "images/harvest-picks__morel1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__morel2",
+  "image": "images/harvest-picks__morel2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__morel3",
+  "image": "images/harvest-picks__morel3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__morel4",
+  "image": "images/harvest-picks__morel4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__toadstool1",
+  "image": "images/harvest-picks__toadstool1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__toadstool2",
+  "image": "images/harvest-picks__toadstool2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__toadstool3",
+  "image": "images/harvest-picks__toadstool3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-picks__toadstool4",
+  "image": "images/harvest-picks__toadstool4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: redo as the veggie on its own, no basket"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__pumpkin1",
+  "image": "images/harvest-solo-picks-hi__pumpkin1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__pumpkin2",
+  "image": "images/harvest-solo-picks-hi__pumpkin2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__pumpkin3",
+  "image": "images/harvest-solo-picks-hi__pumpkin3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__pumpkin4",
+  "image": "images/harvest-solo-picks-hi__pumpkin4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__strawberry1",
+  "image": "images/harvest-solo-picks-hi__strawberry1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__strawberry2",
+  "image": "images/harvest-solo-picks-hi__strawberry2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__strawberry3",
+  "image": "images/harvest-solo-picks-hi__strawberry3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__strawberry4",
+  "image": "images/harvest-solo-picks-hi__strawberry4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__peach1",
+  "image": "images/harvest-solo-picks-hi__peach1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__peach2",
+  "image": "images/harvest-solo-picks-hi__peach2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__peach3",
+  "image": "images/harvest-solo-picks-hi__peach3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__peach4",
+  "image": "images/harvest-solo-picks-hi__peach4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__corn1",
+  "image": "images/harvest-solo-picks-hi__corn1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__corn2",
+  "image": "images/harvest-solo-picks-hi__corn2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__corn3",
+  "image": "images/harvest-solo-picks-hi__corn3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__corn4",
+  "image": "images/harvest-solo-picks-hi__corn4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__tomato1",
+  "image": "images/harvest-solo-picks-hi__tomato1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__tomato2",
+  "image": "images/harvest-solo-picks-hi__tomato2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__tomato3",
+  "image": "images/harvest-solo-picks-hi__tomato3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__tomato4",
+  "image": "images/harvest-solo-picks-hi__tomato4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__bokchoy1",
+  "image": "images/harvest-solo-picks-hi__bokchoy1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__bokchoy2",
+  "image": "images/harvest-solo-picks-hi__bokchoy2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__bokchoy3",
+  "image": "images/harvest-solo-picks-hi__bokchoy3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__bokchoy4",
+  "image": "images/harvest-solo-picks-hi__bokchoy4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__kale1",
+  "image": "images/harvest-solo-picks-hi__kale1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__kale2",
+  "image": "images/harvest-solo-picks-hi__kale2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__kale3",
+  "image": "images/harvest-solo-picks-hi__kale3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__kale4",
+  "image": "images/harvest-solo-picks-hi__kale4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__edamame1",
+  "image": "images/harvest-solo-picks-hi__edamame1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__edamame2",
+  "image": "images/harvest-solo-picks-hi__edamame2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__edamame3",
+  "image": "images/harvest-solo-picks-hi__edamame3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__edamame4",
+  "image": "images/harvest-solo-picks-hi__edamame4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__blueberry1",
+  "image": "images/harvest-solo-picks-hi__blueberry1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__blueberry2",
+  "image": "images/harvest-solo-picks-hi__blueberry2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__blueberry3",
+  "image": "images/harvest-solo-picks-hi__blueberry3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__blueberry4",
+  "image": "images/harvest-solo-picks-hi__blueberry4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__watermelon1",
+  "image": "images/harvest-solo-picks-hi__watermelon1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__watermelon2",
+  "image": "images/harvest-solo-picks-hi__watermelon2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__watermelon3",
+  "image": "images/harvest-solo-picks-hi__watermelon3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__watermelon4",
+  "image": "images/harvest-solo-picks-hi__watermelon4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__cherry1",
+  "image": "images/harvest-solo-picks-hi__cherry1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__cherry2",
+  "image": "images/harvest-solo-picks-hi__cherry2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__cherry3",
+  "image": "images/harvest-solo-picks-hi__cherry3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__cherry4",
+  "image": "images/harvest-solo-picks-hi__cherry4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__dragonfruit1",
+  "image": "images/harvest-solo-picks-hi__dragonfruit1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__dragonfruit2",
+  "image": "images/harvest-solo-picks-hi__dragonfruit2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__dragonfruit3",
+  "image": "images/harvest-solo-picks-hi__dragonfruit3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__dragonfruit4",
+  "image": "images/harvest-solo-picks-hi__dragonfruit4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__button1",
+  "image": "images/harvest-solo-picks-hi__button1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__button2",
+  "image": "images/harvest-solo-picks-hi__button2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__button3",
+  "image": "images/harvest-solo-picks-hi__button3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__button4",
+  "image": "images/harvest-solo-picks-hi__button4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__chanterelle1",
+  "image": "images/harvest-solo-picks-hi__chanterelle1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__chanterelle2",
+  "image": "images/harvest-solo-picks-hi__chanterelle2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__chanterelle3",
+  "image": "images/harvest-solo-picks-hi__chanterelle3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__chanterelle4",
+  "image": "images/harvest-solo-picks-hi__chanterelle4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__enoki1",
+  "image": "images/harvest-solo-picks-hi__enoki1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__enoki2",
+  "image": "images/harvest-solo-picks-hi__enoki2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__enoki3",
+  "image": "images/harvest-solo-picks-hi__enoki3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__enoki4",
+  "image": "images/harvest-solo-picks-hi__enoki4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__glowcap1",
+  "image": "images/harvest-solo-picks-hi__glowcap1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__glowcap2",
+  "image": "images/harvest-solo-picks-hi__glowcap2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__glowcap3",
+  "image": "images/harvest-solo-picks-hi__glowcap3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__glowcap4",
+  "image": "images/harvest-solo-picks-hi__glowcap4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__morel1",
+  "image": "images/harvest-solo-picks-hi__morel1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__morel2",
+  "image": "images/harvest-solo-picks-hi__morel2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__morel3",
+  "image": "images/harvest-solo-picks-hi__morel3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__morel4",
+  "image": "images/harvest-solo-picks-hi__morel4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__toadstool1",
+  "image": "images/harvest-solo-picks-hi__toadstool1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__toadstool2",
+  "image": "images/harvest-solo-picks-hi__toadstool2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__toadstool3",
+  "image": "images/harvest-solo-picks-hi__toadstool3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hi__toadstool4",
+  "image": "images/harvest-solo-picks-hi__toadstool4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__pumpkin1",
+  "image": "images/harvest-solo-picks-hu__pumpkin1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__pumpkin2",
+  "image": "images/harvest-solo-picks-hu__pumpkin2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__pumpkin3",
+  "image": "images/harvest-solo-picks-hu__pumpkin3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__strawberry1",
+  "image": "images/harvest-solo-picks-hu__strawberry1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__strawberry2",
+  "image": "images/harvest-solo-picks-hu__strawberry2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__strawberry3",
+  "image": "images/harvest-solo-picks-hu__strawberry3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__peach1",
+  "image": "images/harvest-solo-picks-hu__peach1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__peach2",
+  "image": "images/harvest-solo-picks-hu__peach2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__peach3",
+  "image": "images/harvest-solo-picks-hu__peach3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__corn1",
+  "image": "images/harvest-solo-picks-hu__corn1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__corn2",
+  "image": "images/harvest-solo-picks-hu__corn2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__corn3",
+  "image": "images/harvest-solo-picks-hu__corn3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__tomato1",
+  "image": "images/harvest-solo-picks-hu__tomato1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__tomato2",
+  "image": "images/harvest-solo-picks-hu__tomato2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__tomato3",
+  "image": "images/harvest-solo-picks-hu__tomato3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__bokchoy1",
+  "image": "images/harvest-solo-picks-hu__bokchoy1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__bokchoy2",
+  "image": "images/harvest-solo-picks-hu__bokchoy2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__bokchoy3",
+  "image": "images/harvest-solo-picks-hu__bokchoy3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__kale1",
+  "image": "images/harvest-solo-picks-hu__kale1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__kale2",
+  "image": "images/harvest-solo-picks-hu__kale2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__kale3",
+  "image": "images/harvest-solo-picks-hu__kale3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__edamame1",
+  "image": "images/harvest-solo-picks-hu__edamame1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__edamame2",
+  "image": "images/harvest-solo-picks-hu__edamame2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__edamame3",
+  "image": "images/harvest-solo-picks-hu__edamame3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__blueberry1",
+  "image": "images/harvest-solo-picks-hu__blueberry1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__blueberry2",
+  "image": "images/harvest-solo-picks-hu__blueberry2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__blueberry3",
+  "image": "images/harvest-solo-picks-hu__blueberry3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__watermelon1",
+  "image": "images/harvest-solo-picks-hu__watermelon1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__watermelon2",
+  "image": "images/harvest-solo-picks-hu__watermelon2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__watermelon3",
+  "image": "images/harvest-solo-picks-hu__watermelon3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__cherry1",
+  "image": "images/harvest-solo-picks-hu__cherry1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__cherry2",
+  "image": "images/harvest-solo-picks-hu__cherry2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__cherry3",
+  "image": "images/harvest-solo-picks-hu__cherry3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__dragonfruit1",
+  "image": "images/harvest-solo-picks-hu__dragonfruit1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__dragonfruit2",
+  "image": "images/harvest-solo-picks-hu__dragonfruit2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__dragonfruit3",
+  "image": "images/harvest-solo-picks-hu__dragonfruit3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__button1",
+  "image": "images/harvest-solo-picks-hu__button1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__button2",
+  "image": "images/harvest-solo-picks-hu__button2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__button3",
+  "image": "images/harvest-solo-picks-hu__button3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__chanterelle1",
+  "image": "images/harvest-solo-picks-hu__chanterelle1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__chanterelle2",
+  "image": "images/harvest-solo-picks-hu__chanterelle2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__chanterelle3",
+  "image": "images/harvest-solo-picks-hu__chanterelle3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__enoki1",
+  "image": "images/harvest-solo-picks-hu__enoki1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__enoki2",
+  "image": "images/harvest-solo-picks-hu__enoki2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__enoki3",
+  "image": "images/harvest-solo-picks-hu__enoki3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__glowcap1",
+  "image": "images/harvest-solo-picks-hu__glowcap1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__glowcap2",
+  "image": "images/harvest-solo-picks-hu__glowcap2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__glowcap3",
+  "image": "images/harvest-solo-picks-hu__glowcap3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__morel1",
+  "image": "images/harvest-solo-picks-hu__morel1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__morel2",
+  "image": "images/harvest-solo-picks-hu__morel2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__morel3",
+  "image": "images/harvest-solo-picks-hu__morel3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__toadstool1",
+  "image": "images/harvest-solo-picks-hu__toadstool1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__toadstool2",
+  "image": "images/harvest-solo-picks-hu__toadstool2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks-hu__toadstool3",
+  "image": "images/harvest-solo-picks-hu__toadstool3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__pumpkin1",
+  "image": "images/harvest-solo-picks__pumpkin1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__pumpkin2",
+  "image": "images/harvest-solo-picks__pumpkin2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__pumpkin3",
+  "image": "images/harvest-solo-picks__pumpkin3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__pumpkin4",
+  "image": "images/harvest-solo-picks__pumpkin4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest pumpkin for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__strawberry1",
+  "image": "images/harvest-solo-picks__strawberry1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__strawberry2",
+  "image": "images/harvest-solo-picks__strawberry2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__strawberry3",
+  "image": "images/harvest-solo-picks__strawberry3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__strawberry4",
+  "image": "images/harvest-solo-picks__strawberry4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest strawberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__peach1",
+  "image": "images/harvest-solo-picks__peach1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__peach2",
+  "image": "images/harvest-solo-picks__peach2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__peach3",
+  "image": "images/harvest-solo-picks__peach3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__peach4",
+  "image": "images/harvest-solo-picks__peach4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest peach for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__corn1",
+  "image": "images/harvest-solo-picks__corn1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__corn2",
+  "image": "images/harvest-solo-picks__corn2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__corn3",
+  "image": "images/harvest-solo-picks__corn3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__corn4",
+  "image": "images/harvest-solo-picks__corn4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest corn for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__tomato1",
+  "image": "images/harvest-solo-picks__tomato1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__tomato2",
+  "image": "images/harvest-solo-picks__tomato2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__tomato3",
+  "image": "images/harvest-solo-picks__tomato3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__tomato4",
+  "image": "images/harvest-solo-picks__tomato4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest tomato for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__bokchoy1",
+  "image": "images/harvest-solo-picks__bokchoy1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__bokchoy2",
+  "image": "images/harvest-solo-picks__bokchoy2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__bokchoy3",
+  "image": "images/harvest-solo-picks__bokchoy3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__bokchoy4",
+  "image": "images/harvest-solo-picks__bokchoy4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest bokchoy for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__kale1",
+  "image": "images/harvest-solo-picks__kale1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__kale2",
+  "image": "images/harvest-solo-picks__kale2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__kale3",
+  "image": "images/harvest-solo-picks__kale3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__kale4",
+  "image": "images/harvest-solo-picks__kale4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest kale for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__edamame1",
+  "image": "images/harvest-solo-picks__edamame1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__edamame2",
+  "image": "images/harvest-solo-picks__edamame2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__edamame3",
+  "image": "images/harvest-solo-picks__edamame3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__edamame4",
+  "image": "images/harvest-solo-picks__edamame4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest edamame for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__blueberry1",
+  "image": "images/harvest-solo-picks__blueberry1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__blueberry2",
+  "image": "images/harvest-solo-picks__blueberry2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__blueberry3",
+  "image": "images/harvest-solo-picks__blueberry3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__blueberry4",
+  "image": "images/harvest-solo-picks__blueberry4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest blueberry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__watermelon1",
+  "image": "images/harvest-solo-picks__watermelon1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__watermelon2",
+  "image": "images/harvest-solo-picks__watermelon2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__watermelon3",
+  "image": "images/harvest-solo-picks__watermelon3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__watermelon4",
+  "image": "images/harvest-solo-picks__watermelon4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest watermelon for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__cherry1",
+  "image": "images/harvest-solo-picks__cherry1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__cherry2",
+  "image": "images/harvest-solo-picks__cherry2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__cherry3",
+  "image": "images/harvest-solo-picks__cherry3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__cherry4",
+  "image": "images/harvest-solo-picks__cherry4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest cherry for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__dragonfruit1",
+  "image": "images/harvest-solo-picks__dragonfruit1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__dragonfruit2",
+  "image": "images/harvest-solo-picks__dragonfruit2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__dragonfruit3",
+  "image": "images/harvest-solo-picks__dragonfruit3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__dragonfruit4",
+  "image": "images/harvest-solo-picks__dragonfruit4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest dragonfruit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__button1",
+  "image": "images/harvest-solo-picks__button1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__button2",
+  "image": "images/harvest-solo-picks__button2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__button3",
+  "image": "images/harvest-solo-picks__button3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__button4",
+  "image": "images/harvest-solo-picks__button4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest button for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__chanterelle1",
+  "image": "images/harvest-solo-picks__chanterelle1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__chanterelle2",
+  "image": "images/harvest-solo-picks__chanterelle2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__chanterelle3",
+  "image": "images/harvest-solo-picks__chanterelle3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__chanterelle4",
+  "image": "images/harvest-solo-picks__chanterelle4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest chanterelle for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__enoki1",
+  "image": "images/harvest-solo-picks__enoki1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__enoki2",
+  "image": "images/harvest-solo-picks__enoki2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__enoki3",
+  "image": "images/harvest-solo-picks__enoki3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__enoki4",
+  "image": "images/harvest-solo-picks__enoki4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest enoki for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__glowcap1",
+  "image": "images/harvest-solo-picks__glowcap1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__glowcap2",
+  "image": "images/harvest-solo-picks__glowcap2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__glowcap3",
+  "image": "images/harvest-solo-picks__glowcap3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__glowcap4",
+  "image": "images/harvest-solo-picks__glowcap4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest glowcap for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__morel1",
+  "image": "images/harvest-solo-picks__morel1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__morel2",
+  "image": "images/harvest-solo-picks__morel2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__morel3",
+  "image": "images/harvest-solo-picks__morel3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__morel4",
+  "image": "images/harvest-solo-picks__morel4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest morel for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__toadstool1",
+  "image": "images/harvest-solo-picks__toadstool1.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__toadstool2",
+  "image": "images/harvest-solo-picks__toadstool2.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__toadstool3",
+  "image": "images/harvest-solo-picks__toadstool3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "harvest-solo-picks__toadstool4",
+  "image": "images/harvest-solo-picks__toadstool4.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this harvest toadstool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: a lot of art styles that are not correct; use the garden blooms we already have"
+   }
+  ]
+ },
+ {
+  "id": "basket-states__empty",
+  "image": "images/basket-states__empty.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "basket-states__some",
+  "image": "images/basket-states__some.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket some for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "basket-states__full",
+  "image": "images/basket-states__full.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket full for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "reject: full doesn't work"
+   }
+  ]
+ },
+ {
+  "id": "basket-full-picks__b",
+  "image": "images/basket-full-picks__b.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket full for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-chick",
+  "image": "images/final__barn-chick.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this chick for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-cow-made",
+  "image": "images/final__barn-cow-made.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this cow made for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-cow",
+  "image": "images/final__barn-cow.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this cow for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-duck",
+  "image": "images/final__barn-duck.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this duck for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-egg",
+  "image": "images/final__barn-egg.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this egg for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-goat",
+  "image": "images/final__barn-goat.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this goat for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-golden-egg",
+  "image": "images/final__barn-golden-egg.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this golden egg for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-hen-made",
+  "image": "images/final__barn-hen-made.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this hen made for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-hen",
+  "image": "images/final__barn-hen.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this hen for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-hive-made",
+  "image": "images/final__barn-hive-made.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this hive made for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-hive",
+  "image": "images/final__barn-hive.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this hive for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-honey",
+  "image": "images/final__barn-honey.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this honey for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-milk",
+  "image": "images/final__barn-milk.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this milk for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-moon-honey",
+  "image": "images/final__barn-moon-honey.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon honey for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-moon-moth",
+  "image": "images/final__barn-moon-moth.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon moth for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-sheep-made",
+  "image": "images/final__barn-sheep-made.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this sheep made for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-sheep",
+  "image": "images/final__barn-sheep.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this sheep for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-shimmer-chick",
+  "image": "images/final__barn-shimmer-chick.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this shimmer chick for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-shimmer-cow",
+  "image": "images/final__barn-shimmer-cow.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this shimmer cow for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-shimmer-hen",
+  "image": "images/final__barn-shimmer-hen.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this shimmer hen for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-shimmer-hive",
+  "image": "images/final__barn-shimmer-hive.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this shimmer hive for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-shimmer-sheep",
+  "image": "images/final__barn-shimmer-sheep.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this shimmer sheep for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-star-bunny",
+  "image": "images/final__barn-star-bunny.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star bunny for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-star-cream",
+  "image": "images/final__barn-star-cream.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star cream for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-starwool",
+  "image": "images/final__barn-starwool.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this starwool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-wool",
+  "image": "images/final__barn-wool.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this wool for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-props-basket-full",
+  "image": "images/final__barn-props-basket-full.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket full for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-props-basket-some",
+  "image": "images/final__barn-props-basket-some.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket some for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-props-basket",
+  "image": "images/final__barn-props-basket.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this basket for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-props-lantern-lit",
+  "image": "images/final__barn-props-lantern-lit.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this lantern lit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-props-lantern",
+  "image": "images/final__barn-props-lantern.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__barn-props-stall",
+  "image": "images/final__barn-props-stall.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this stall for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-corn-chowder",
+  "image": "images/final__kitchen-corn-chowder.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this corn chowder for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-dragonfruit-bowl",
+  "image": "images/final__kitchen-dragonfruit-bowl.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this dragonfruit bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-glowcap-jelly",
+  "image": "images/final__kitchen-glowcap-jelly.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this glowcap jelly for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-kale-salad",
+  "image": "images/final__kitchen-kale-salad.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this kale salad for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-mushroom-stew",
+  "image": "images/final__kitchen-mushroom-stew.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this mushroom stew for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-noodle-bowl",
+  "image": "images/final__kitchen-noodle-bowl.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this noodle bowl for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-omelette",
+  "image": "images/final__kitchen-omelette.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this omelette for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-pancakes",
+  "image": "images/final__kitchen-pancakes.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this pancakes for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-peach-tart",
+  "image": "images/final__kitchen-peach-tart.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this peach tart for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-pumpkin-soup",
+  "image": "images/final__kitchen-pumpkin-soup.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this pumpkin soup for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-punch",
+  "image": "images/final__kitchen-punch.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this punch for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-shortcake",
+  "image": "images/final__kitchen-shortcake.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this shortcake for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-props-apron",
+  "image": "images/final__kitchen-props-apron.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this apron for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-props-pot-bubbling",
+  "image": "images/final__kitchen-props-pot-bubbling.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this pot bubbling for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__kitchen-props-pot",
+  "image": "images/final__kitchen-props-pot.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this pot for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__decor-curtains",
+  "image": "images/final__decor-curtains.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this curtains for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__decor-paper-lantern",
+  "image": "images/final__decor-paper-lantern.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this paper lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__decor-star-lantern",
+  "image": "images/final__decor-star-lantern.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this star lantern for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__decor-weathervane",
+  "image": "images/final__decor-weathervane.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this weathervane for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__caves-charm-bench-charms",
+  "image": "images/final__caves-charm-bench-charms.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this charm bench charms for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__caves-charm-bench",
+  "image": "images/final__caves-charm-bench.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this charm bench for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__caves-moon-forge-lit",
+  "image": "images/final__caves-moon-forge-lit.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon forge lit for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "final__caves-moon-forge",
+  "image": "images/final__caves-moon-forge.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this moon forge for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ }
+]
