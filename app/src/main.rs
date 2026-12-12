@@ -1089,14 +1089,21 @@ fn satchel_badge(k: usize, at: Vec2, r: f32, uses: u32, now: f32) {
 
 /// The first LevelStart after a charm unlocks pulses that charm and says where it lives (#666), once.
 fn charm_hint(pl: &Play, level: u32, save: &mut coven_meta::Save, store: &crate::store::Store, jw: &Jewels) {
-    const LINE: &str = "your new charm! tap it to take it into this level ✨";
     let Some(n) = CHARMS.iter().position(|&c| UNLOCK_AT[c] == level) else { return };
     let (m, now, c) = (Mock::new().m, get_time() as f32, pl.charm_slot[n]);
-    if screens::bubble_line().as_deref() == Some(LINE) {
+    if screens::bubble_line().as_deref() == Some(CHARM_HINT) {
         jw.glow(c, (50.0 + 8.0 * (now * 5.0).sin()) * m, fade(GLOW_GOLD, 0.75));
-    } else if !tutorial::due(save, &tutorial::item(CHARMS[n])) && screens::hint_once(save, &format!("charmhint:{}", CHARMS[n]), LINE, c - vec2(0.0, 48.0 * m)) {
+    } else if charm_hint_say(level, save, c - vec2(0.0, 48.0 * m)) {
         store.write(save);
     }
+}
+
+const CHARM_HINT: &str = "your new charm! tap it to take it into this level ✨";
+
+/// The hint's say-once half (no drawing): not while the charm's `item:<k>` card is still due, nor once seen.
+fn charm_hint_say(level: u32, save: &mut coven_meta::Save, at: Vec2) -> bool {
+    let Some(&k) = CHARMS.iter().find(|&&c| UNLOCK_AT[c] == level) else { return false };
+    !tutorial::due(save, &tutorial::item(k)) && screens::hint_once(save, &format!("charmhint:{k}"), CHARM_HINT, at)
 }
 
 use std::f32::consts::TAU;
@@ -4467,6 +4474,23 @@ mod tests {
         assert_eq!(take_charms(&mut picks, true), [false; 3]);
         assert_eq!(picks, [false; 3]);
         assert_eq!((sat.uses[0], sat.uses[2], sat.uses[4]), (2, 3, 2));
+    }
+
+    #[test]
+    fn the_charm_hint_shows_once_after_the_item_card() {
+        std::env::set_var("SIGILS_STEP", "0.016"); // a fixed clock, so no GL context is needed
+        let mut save = coven_meta::Save::default();
+        let k = CHARMS.iter().copied().find(|&c| UNLOCK_AT[c] == 10).unwrap();
+        assert!(!charm_hint_say(10, &mut save, Vec2::ZERO), "the item card is still due");
+        assert_eq!(screens::bubble_line(), None);
+        tutorial::seen(&mut save, &tutorial::item(k)); // the card was tapped
+        assert!(charm_hint_say(10, &mut save, Vec2::ZERO));
+        assert!(save.hints.contains(&format!("charmhint:{k}")));
+        assert_eq!(screens::bubble_line().as_deref(), Some(CHARM_HINT));
+        screens::hush();
+        assert!(!charm_hint_say(10, &mut save, Vec2::ZERO), "a replay doesn't say it again");
+        assert_eq!(screens::bubble_line(), None);
+        assert!(!charm_hint_say(11, &mut save, Vec2::ZERO), "no charm unlocks at 11");
     }
 
     /// A level with a charm picked on LevelStart (#428): a fresh board, the satchel unlocked.

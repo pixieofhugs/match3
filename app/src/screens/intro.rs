@@ -60,7 +60,7 @@ pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) {
 }
 
 /// ItemUnlock: item `k` on turning rays, its effect and its free uses. True when the card is tapped anywhere
-/// (a coin, the button or the card itself): all count as "Into the satchel" (#458).
+/// (a coin, the button or the card itself): all count as the button: "Keep it for level starts" for a charm, "Into the satchel" for an in-level item (#458).
 pub fn item(k: usize, jw: &Jewels) -> bool {
     let mk = Mock::new();
     let (m, now) = (mk.m, get_time() as f32);
