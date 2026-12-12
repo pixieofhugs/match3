@@ -555,7 +555,13 @@ fn unpose(s: screen::Shown) {
     let (w, h) = (screen_width(), screen_height());
     draw_rectangle(0.0, 0.0, w, h, fade(NIGHT, s.veil));
 }
-fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, now: f32, id: u32, pose: Pose) {
+/// How far down the board `p` is: 0 on the top row, 1 on the bottom (a star seed grows as it falls).
+fn fall(b: &Board, p: Vec2, cells: usize) -> f32 {
+    let rows = (cells / b.w).max(2) as f32;
+    (((p.y - b.o.y) / b.cs - 0.5) / (rows - 1.0)).clamp(0.0, 1.0)
+}
+#[allow(clippy::too_many_arguments)]
+fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, fall: f32, now: f32, id: u32, pose: Pose) {
     match cell {
         Cell::Gem(g) => jw.draw(g, p, r, now, id, pose),
         Cell::Special(_, Power::Star) => jw.power(Power::Star, 0, p, r, now, id, pose),
@@ -563,7 +569,7 @@ fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, now: f32, id: u32, pose:
             jw.power(k, g, p, r, now, id, pose);
             jw.draw(g, p, r, now, id, pose);
         }
-        Cell::Seed => jw.star_seed(p, r * 1.3, now, id),
+        Cell::Seed => jw.star_seed(p, r * 1.3, fall, now, id),
         Cell::Ribbon(g) => {
             jw.draw(g, p, r, now, id, pose);
             jw.ribbon(p, r * 1.15, now, id);
@@ -649,7 +655,8 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
                 let moving = start != b.center(i);
                 // falls accelerate (ease-in) and stretch while moving
                 let pose = if moving { Pose { sx: 0.9, sy: 1.12, ..Default::default() } } else { Pose::default() };
-                draw_piece(jw, *c, start.lerp(b.center(i), u * u), r, now, ids[i], pose);
+                let at = start.lerp(b.center(i), u * u);
+                draw_piece(jw, *c, at, r, fall(b, at, s.after.len()), now, ids[i], pose);
             }
         }
         return;
@@ -700,7 +707,7 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
                 }
             }
         }
-        draw_piece(jw, *c, p, r, now, pl.ids[i], pose);
+        draw_piece(jw, *c, p, r, fall(b, p, pl.shown.len()), now, pl.ids[i], pose);
     }
     if let Some((a, c)) = pl.hint {
         let k = 0.5 + 0.5 * (now * 9.4).sin(); // about 1.5 pulses a second
@@ -1501,10 +1508,10 @@ fn goal_icon(jw: &Jewels, g: GoalIcon, c: Vec2, r: f32, now: f32, seed: u32) {
             for a in 0..3 {
                 let t = a as f32 * std::f32::consts::PI / 3.0; // three crossing strokes: a snowflake
                 let d = vec2(t.cos(), t.sin()) * h * 0.5;
-                draw_line(c.x - d.x, c.y - d.y, c.x + d.x, c.y + d.y, (r * 0.14).max(1.0), WHITE);
+                blockers::light_path(&[c - d, c + d], (r * 0.09).max(1.0), blockers::ICE, WHITE);
             }
         }
-        GoalIcon::Blocker("seeds") => jw.star_seed(c, h, now, seed),
+        GoalIcon::Blocker("seeds") => jw.star_seed(c, h, blockers::SEED_SHOWN, now, seed),
         GoalIcon::Blocker("ribbons") => {
             jw.draw(5, c, r * 0.7, now, seed, Pose::default());
             jw.ribbon(c, h, now, seed);
@@ -1918,7 +1925,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         // dimmer under the goal row and the garland, so a goal's "×n" stays readable
         let band = c.y + b.cs > k.p(0.0, 405.0).y && c.y - b.cs < k.p(0.0, 510.0).y;
         jw.glow(c, b.cs * (1.0 + 0.3 * pulse), fade(GLOW_GOLD, (0.55 + 0.25 * pulse) * if band { 0.3 } else { 1.0 }));
-        draw_piece(jw, pl.game.cells[i], c, b.cs * 0.34, now, pl.ids[i], Pose { scale: 1.0 + 0.07 * pulse, halo: 1.4, ..Default::default() });
+        draw_piece(jw, pl.game.cells[i], c, b.cs * 0.34, fall(b, c, pl.game.cells.len()), now, pl.ids[i], Pose { scale: 1.0 + 0.07 * pulse, halo: 1.4, ..Default::default() });
     }
     popup_frame(k.r(14.0, 84.0, 362.0, 590.0), m);
     stage::part(1, k.r(60.0, 96.0, 270.0, 86.0));
@@ -2712,7 +2719,7 @@ fn draw_tile(jw: &Jewels, l: &Level, i: usize, c: Vec2, h: f32, t: f32) {
     let above = (1..=y).take_while(|&k| l.tiles[i - k * l.w] == 'T').count();
     match l.tiles[i] {
         '1'..='3' => jw.cloud(c, h, l.tiles[i] as u8 - b'0', t, seed),
-        '*' => jw.star_seed(c, h * 0.9, t, seed),
+        '*' => jw.star_seed(c, h * 0.9, blockers::SEED_SHOWN, t, seed),
         '&' => {
             jw.draw((seed % l.colors as u32) as u8, c, h * 0.68, t, seed, Pose::default());
             jw.ribbon(c, h, t, seed);
@@ -2767,7 +2774,7 @@ fn gallery_fx(jw: &Jewels, u: f32) {
         match fx {
             Fx::Cloud { left } if before => jw.cloud(c, h, left + 1, t, seed),
             Fx::Frost { left } if before => jw.frost(c, h, left + 1, t, seed),
-            Fx::Seed { .. } if before => jw.star_seed(c, h * 0.9, t, seed),
+            Fx::Seed { .. } if before => jw.star_seed(c, h * 0.9, 1.0, t, seed),
             Fx::Ribbon if before => {
                 jw.draw(1, c, h * 0.68, t, seed, Pose::default());
                 jw.ribbon(c, h, t, seed);
@@ -2821,7 +2828,7 @@ fn gallery(jw: &Jewels, u: f32) {
     }
     let c = vec2(col(3.0, 4.0, gap), y);
     tile(c, 1.0);
-    jw.star_seed(c, h * 0.9, t, 4);
+    jw.star_seed(c, h * 0.9, blockers::SEED_SHOWN, t, 4);
     label(c, y + h + 22.0 * u, "star seed");
     y += cs + 50.0 * u;
     for k in 0..4 {
@@ -2839,7 +2846,7 @@ fn gallery(jw: &Jewels, u: f32) {
             }
             _ => {}
         }
-        label(c, y + h + 22.0 * u, ["frost", "deep frost", "hex ribbon", "hex bramble"][k]);
+        label(c, y + h + 22.0 * u, ["frost", "deep frost", "hex chain", "hex bramble"][k]);
     }
     y += cs + 50.0 * u;
     for (k, (ci, fill)) in [(0usize, 0u8), (1, 2), (3, 4), (5, 6)].into_iter().enumerate() {

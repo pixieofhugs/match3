@@ -110,9 +110,9 @@ fn art(jw: &Jewels, id: &str, c: Vec2, h: f32, t: f32) {
                 jw.draw(2, c + vec2(i * h * 0.75, 0.0), h * 0.5, t, 1, Pose::default());
             }
         }
-        "element:clearer" => draw_piece(jw, Cell::Special(4, Power::Row), c, h * 0.68, t, 1, Pose::default()),
-        "element:bomb" => draw_piece(jw, Cell::Special(0, Power::Bomb), c, h * 0.68, t, 1, Pose::default()),
-        "element:star" | "element:combos" => draw_piece(jw, Cell::Special(0, Power::Star), c, h * 0.68, t, 1, Pose::default()),
+        "element:clearer" => draw_piece(jw, Cell::Special(4, Power::Row), c, h * 0.68, crate::blockers::SEED_SHOWN, t, 1, Pose::default()),
+        "element:bomb" => draw_piece(jw, Cell::Special(0, Power::Bomb), c, h * 0.68, crate::blockers::SEED_SHOWN, t, 1, Pose::default()),
+        "element:star" | "element:combos" => draw_piece(jw, Cell::Special(0, Power::Star), c, h * 0.68, crate::blockers::SEED_SHOWN, t, 1, Pose::default()),
         "element:cloud" => jw.cloud(c, h, 1, t, 1),
         "element:thick_cloud" => jw.cloud(c, h, 2, t, 1),
         "element:storm_cloud" => jw.cloud(c, h, 3, t, 1),
@@ -120,7 +120,7 @@ fn art(jw: &Jewels, id: &str, c: Vec2, h: f32, t: f32) {
             jw.frost(c, h, 1 + (id == "element:deep_frost") as u8, t, 1);
             gem(4);
         }
-        "element:seeds" => jw.star_seed(c, h * 0.9, t, 1),
+        "element:seeds" => jw.star_seed(c, h * 0.9, crate::blockers::SEED_SHOWN, t, 1),
         "element:ribbon" => {
             gem(1);
             jw.ribbon(c, h, t, 1);

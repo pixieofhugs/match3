@@ -68,7 +68,7 @@ pub const INTROS: [Intro; 16] = [
     Intro { level: 24, id: "element:thick_cloud", name: "Thick cloud", rule: "Each match beside it blows one layer away.", goal: BLOCKERS },
     Intro { level: 25, id: "element:storm_cloud", name: "Storm cloud", rule: "Three layers deep: each match beside it blows one away.", goal: BLOCKERS },
     Intro { level: 30, id: "element:seeds", name: "Star seed", rule: "Bring it down to the bottom of the board to collect it.", goal: "collect them all to plant later" },
-    Intro { level: 37, id: "element:ribbon", name: "Hex ribbon", rule: "Its gem can't move, but match it where it sits to untie it.", goal: BLOCKERS },
+    Intro { level: 37, id: "element:ribbon", name: "Hex chain", rule: "Its gem can't move, but match it where it sits to break it free.", goal: BLOCKERS },
     Intro { level: 43, id: "element:deep_frost", name: "Deep frost", rule: "Two layers: clear the gem on it twice to melt it.", goal: BLOCKERS },
     Intro { level: 49, id: "element:jar", name: "", rule: "Clear 6 gems of its colour beside it and it bursts.", goal: BLOCKERS },
     Intro { level: 56, id: "element:stone", name: "Hex stone", rule: "Matches can't touch it. Only a power piece's blast breaks it.", goal: BLOCKERS },
