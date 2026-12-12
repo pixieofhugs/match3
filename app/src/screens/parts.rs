@@ -652,7 +652,7 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
     if pages > 1 && crate::pressed() && area.contains(pointer()) {
         s.drag = Some((x, s.off));
     }
-    let down = is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty());
+    let down = super::sweep::finger_down();
     if let Some((x0, off0)) = s.drag {
         if down {
             s.off = (off0 + x0 - x).clamp(0.0, shelf_max(n, w, pitch));

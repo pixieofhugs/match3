@@ -451,7 +451,7 @@ fn pressed() -> bool {
 }
 /// A press while no screen is moving, whatever it lands on.
 fn tap_now() -> bool {
-    (is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some()) && !SHOWN.get().1 && stage::live()
+    (is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some() || TOUCHED.get()) && !SHOWN.get().1 && stage::live()
 }
 /// A popup's frame (#358): no card, so just the board's star border, threading out from top-centre. Part 0 of its parts.
 fn popup_frame(r: Rect, m: f32) {
@@ -3902,6 +3902,7 @@ fn fake_taps() {
     thread_local! {
         static DONE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
+    fake_drag();
     FAKE.set(None);
     static TAPS: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     let Some(v) = TAPS.get_or_init(|| std::env::var("SIGILS_TAPS").ok().filter(|_| store::test_bank().is_some())) else { return };
@@ -3916,6 +3917,26 @@ fn fake_taps() {
         DONE.set(n + 1);
     }
 }
+thread_local! {
+    /// Where SIGILS_DRAG's finger is this frame (None when it isn't down), and whether this is the frame it touched down.
+    static HELD: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
+    static TOUCHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// Desktop testing (numeric SIGILS_BANK only): SIGILS_DRAG="x0,y0>x1,y1@t0,t1" presses mockup point (x0, y0) at t0 seconds
+/// in, drags it in a line to (x1, y1) and lifts it at t1. Call once a frame.
+fn fake_drag() {
+    static DRAG: std::sync::OnceLock<Option<[f32; 6]>> = std::sync::OnceLock::new();
+    let d = DRAG.get_or_init(|| {
+        let v = std::env::var("SIGILS_DRAG").ok().filter(|_| store::test_bank().is_some())?;
+        let n: Vec<f32> = v.split(|c| ",>@".contains(c)).map(|s| s.trim().parse().ok()).collect::<Option<_>>()?;
+        n.try_into().ok()
+    });
+    let was = HELD.get().is_some();
+    let now = get_time() as f32;
+    let held = d.filter(|d| (d[4]..=d[5]).contains(&now)).map(|d| Mock::new().p(d[0], d[1]).lerp(Mock::new().p(d[2], d[3]), (now - d[4]) / (d[5] - d[4]).max(1e-3)));
+    HELD.set(held);
+    TOUCHED.set(held.is_some() && !was);
+}
 /// Desktop testing (numeric SIGILS_BANK only): SIGILS_EXIT_T=s stops any exit at s seconds in, to shoot a popup mid-fade.
 /// Returns the frame time to step by, cut short so a slow hidden window can't skip past s.
 fn exit_dt(flow: &screen::Flow, dt: f32) -> f32 {
@@ -3926,9 +3947,9 @@ fn exit_dt(flow: &screen::Flow, dt: f32) -> f32 {
         _ => dt,
     }
 }
-/// Where the pointer is: the mouse or finger, or a SIGILS_TAPS tap.
+/// Where the pointer is: the mouse or finger, or a SIGILS_TAPS tap or SIGILS_DRAG finger.
 fn pointer() -> Vec2 {
-    FAKE.get().unwrap_or(mouse_position().into())
+    FAKE.get().or(HELD.get()).unwrap_or(mouse_position().into())
 }
 
 /// SIGILS_END: Some(true) win, Some(false) lose; the payout lands in the save, so only on a test bank
@@ -4469,4 +4490,9 @@ mod tests {
         l.tiles[1] = '.';
         assert!(checked_text(&l).is_err());
     }
+}
+
+/// Whether a SIGILS_DRAG finger is down this frame.
+pub(crate) fn drag_held() -> bool {
+    HELD.get().is_some()
 }

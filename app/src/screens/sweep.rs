@@ -49,7 +49,7 @@ impl Sweep {
 
 /// Whether the finger is down: a held mouse button, which on a phone also needs a touch.
 pub fn finger_down() -> bool {
-    is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty())
+    crate::drag_held() || is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty())
 }
 
 #[cfg(test)]
