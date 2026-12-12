@@ -238,11 +238,11 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     let r = k.r(158.0 + (216.0 - w) / 2.0, 500.0, w, 64.0);
     cloud(&k, r, &[say], r.y + 19.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)), t);
 
-    // Pause and End early hang as charms from a beaded silver garland
+    // Pause, garden and End early hang as charms from a beaded silver garland
     let (g0, g1, sag) = (k.p(28.0, 652.0), k.p(362.0, 652.0), 18.0 * m);
     let gp = garland(g0, g1, sag, 16, 4, m);
     let paused = s.is_paused();
-    let pause = charm(jw, gp(0.33), 30.0 * m, if paused { "resume" } else { "pause" }, Charm::Pause(paused), m, t, 0.0);
+    let pause = charm(jw, gp(0.2), 30.0 * m, if paused { "resume" } else { "pause" }, Charm::Pause(paused), m, t, 0.0);
     if tapped(pause) {
         if paused {
             s.resume(now);
@@ -250,18 +250,13 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
             s.pause(now);
         }
     }
-    let end = charm(jw, gp(0.67), 30.0 * m, "end early", Charm::End, m, t, 1.7);
+    let peek = charm(jw, gp(0.5), 30.0 * m, "garden", Charm::Leaf, m, t, 0.85);
+    let end = charm(jw, gp(0.8), 30.0 * m, "end early", Charm::End, m, t, 1.7);
     if tapped(end) {
         s.stop(now);
         ev = Some(Event::EndEarly);
-    }
-    let (head, tail) = ("every star you've lit is yours to keep · ", "peek at the garden");
-    let (hw, tw) = (measure(Style::Label.px(13.0 * m), head), measure(Style::Label.px(13.0 * m), tail));
-    let x0 = k.p(195.0, 0.0).x - (hw + tw) / 2.0;
-    let y = k.p(0.0, 806.0).y;
-    text(Style::Label.px(13.0 * m).tint(LABEL), head, vec2(x0, y), 0.0);
-    if tapped(link(tail, x0 + hw, y, 13.0 * m, m, 0.0)) && ev.is_none() { // its 44px rect sits near the End early charm
-        ev = Some(Event::Back);
+    } else if tapped(peek) {
+        ev = Some(Event::Back); // the session keeps running
     }
     if s.wandered_min > 0 {
         text(Style::Label.px(13.0 * m).tint(LABEL), &wandered(s.wandered_min), vec2(k.p(195.0, 0.0).x, k.p(0.0, 826.0).y), 0.5);
