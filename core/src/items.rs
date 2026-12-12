@@ -17,19 +17,12 @@ impl Game {
 
     /// Fairy swap: swaps two adjacent pieces even when that makes no match. Combos go off as in `swap`.
     pub fn fairy_swap(&mut self, a: usize, b: usize) -> Option<Vec<Step>> {
-        let adjacent = a.max(b) - a.min(b) == self.w || (a.max(b) - a.min(b) == 1 && a.min(b) % self.w + 1 < self.w);
-        if self.over() || a.max(b) >= self.cells.len() || !adjacent || !self.cells[a].is_piece() || !self.cells[b].is_piece() {
+        if self.over() || a.max(b) >= self.cells.len() || !self.adjacent(a, b) || !self.cells[a].is_piece() || !self.cells[b].is_piece() {
             return None;
         }
         self.cells.swap(a, b);
-        let first = match self.power_swap(a, b) {
-            Some((seed, shown)) => {
-                let mut step = self.wave(seed, Vec::new(), false);
-                step.fired.splice(0..0, shown);
-                Some(step)
-            }
-            None => self.match_wave(&[b, a]),
-        };
+        let seed = self.power_swap(a, b);
+        let first = self.first_wave(a, b, seed);
         Some(self.settle(first.into_iter().collect()))
     }
 

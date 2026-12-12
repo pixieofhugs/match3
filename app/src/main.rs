@@ -2044,7 +2044,8 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
     // the won seed as its sprout, ringed in its rarity's colour
     let sprout = |s: coven_meta::garden::Species, at: Vec2, h: f32| screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, at + vec2(0.0, h * 0.12), h);
     // SIGILS_WIN_T pins the moment on a test bank, for shots
-    let t = std::env::var("SIGILS_WIN_T").ok().and_then(|v| v.parse().ok()).filter(|_| store::test_bank().is_some()).unwrap_or(pl.end_t);
+    static WIN_T: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    let t = WIN_T.get_or_init(|| std::env::var("SIGILS_WIN_T").ok().and_then(|v| v.parse().ok()).filter(|_| store::test_bank().is_some())).unwrap_or(pl.end_t);
     let (w, h) = (screen_width(), screen_height());
     let fade_in = (t / 0.35).min(1.0);
     backdrop(Color::new(0.06, 0.02, 0.15, 0.88 * fade_in));
@@ -3546,7 +3547,8 @@ fn dead_hook(pl: &mut Play) {
     thread_local! {
         static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
-    let Some(t) = std::env::var("SIGILS_DEAD").ok().and_then(|v| v.parse::<f64>().ok()).filter(|_| store::test_bank().is_some()) else { return };
+    static AT: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    let Some(t) = *AT.get_or_init(|| std::env::var("SIGILS_DEAD").ok().and_then(|v| v.parse::<f64>().ok()).filter(|_| store::test_bank().is_some())) else { return };
     if DONE.get() || get_time() < t || !pl.queue.is_empty() {
         return;
     }
@@ -3580,11 +3582,15 @@ fn shot() {
     thread_local! {
         static TAKEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
-    let Ok(v) = std::env::var("SIGILS_SHOT") else { return };
-    let at = std::env::var("SIGILS_SHOT_AT").ok().and_then(|s| s.parse().ok()).unwrap_or(2.5);
-    let shots: Vec<(&str, f64)> = v.split(',').map(|s| s.split_once('@').map_or((s, at), |(p, t)| (p, t.parse().unwrap_or(at)))).collect();
+    static SHOTS: std::sync::OnceLock<Vec<(String, f64)>> = std::sync::OnceLock::new();
+    let shots = SHOTS.get_or_init(|| {
+        let Ok(v) = std::env::var("SIGILS_SHOT") else { return Vec::new() };
+        let at = std::env::var("SIGILS_SHOT_AT").ok().and_then(|s| s.parse().ok()).unwrap_or(2.5);
+        v.split(',').map(|s| s.split_once('@').map_or((s.to_string(), at), |(p, t)| (p.to_string(), t.parse().unwrap_or(at)))).collect()
+    });
     let n = TAKEN.get();
-    let Some(&(path, t)) = shots.get(n) else { return };
+    let Some((path, t)) = shots.get(n) else { return };
+    let t = *t;
     if get_time() > t {
         unsafe { get_internal_gl() }.flush(); // draws are batched; without this the read sees a stale buffer
         let mut img = get_screen_data();
@@ -3616,7 +3622,8 @@ fn fake_taps() {
         static DONE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
     FAKE.set(None);
-    let Some(v) = std::env::var("SIGILS_TAPS").ok().filter(|_| store::test_bank().is_some()) else { return };
+    static TAPS: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let Some(v) = TAPS.get_or_init(|| std::env::var("SIGILS_TAPS").ok().filter(|_| store::test_bank().is_some())) else { return };
     let n = DONE.get();
     let next = v.split(';').nth(n).and_then(|s| {
         let (xy, t) = s.split_once('@')?;
