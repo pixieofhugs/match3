@@ -1071,6 +1071,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     let n = goals.len();
     let span = TAU / n.max(1) as f32;
     let arc = |a0: f32, sweep: f32, w: f32, c: Color| draw_arc(sc.x, sc.y, 96, rad - w / 2.0, a0.to_degrees(), w, sweep.to_degrees(), c);
+    let mut shown = Vec::with_capacity(n);
     for (k, &(g, left, total)) in goals.iter().enumerate() {
         let (col, f, left) = match g {
             GoalIcon::Gem(c) => {
@@ -1090,6 +1091,11 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
             jw.glow(tip, 14.0 * m, fade(col, 0.8));
             jewel::sparkle(tip, 5.0 * m, now * 90.0, WHITE);
         }
+        shown.push((col, f, left));
+    }
+    // sockets after every arc, so no arc paints over a socket's rim or icon
+    for (k, &(g, ..)) in goals.iter().enumerate() {
+        let (col, f, left) = shown[k];
         let p = socket_at(hud, m, k, n);
         let done = f >= 1.0;
         if done || pl.pulse.get(k).is_some_and(|&p| p > 0.0) {
@@ -1099,11 +1105,19 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         jewel::silver_ring(p, 17.0 * m, 1.8 * m);
         goal_icon(jw, g, p - vec2(0.0, 2.0 * m), 9.5 * m, now, 9000 + k as u32);
         // what is left, on a cream tag over the socket's lower edge; a tick once it is done
-        let tag = if done { "\u{2713}".to_string() } else { left.to_string() };
+        let tag = if done { String::new() } else { left.to_string() };
         let tw = text_w(BODY, &tag, 12.0 * m).max(14.0 * m) + 10.0 * m;
         let tr = Rect::new(p.x - tw / 2.0, p.y + 9.0 * m, tw, 15.0 * m);
         rrect_fill(tr, 7.5 * m, |_| SILVER);
-        text_in(BODY, &tag, p.x, tr.y + 11.5 * m, 12.0 * m, INK);
+        if done {
+            // drawn, not a glyph: the body font has no tick
+            let c = vec2(p.x, tr.y + 7.5 * m);
+            let (a, v, e) = (c + vec2(-3.5, 0.5) * m, c + vec2(-1.2, 3.0) * m, c + vec2(3.5, -3.0) * m);
+            draw_line(a.x, a.y, v.x, v.y, 1.8 * m, INK);
+            draw_line(v.x, v.y, e.x, e.y, 1.8 * m, INK);
+        } else {
+            text_in(BODY, &tag, p.x, tr.y + 11.5 * m, 12.0 * m, INK);
+        }
     }
     // the moves: the mana in the spell's orb, draining one cast at a time; it throbs rose when they run low
     let left = pl.game.moves_left;
