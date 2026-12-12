@@ -260,8 +260,9 @@ fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool)
         }
         for i in fresh {
             if let Some(s) = save.caves.pick(i, &mut save.garden) {
-                // shortcut: no buzz yet; the pick buzz goes here when platform::buzz(on, Buzz::Pick) lands (#627)
-                sfx::play(["pop-0", "pop-1", "pop-2", "pop-3", "pop-4"][GATHER.with_borrow(Vec::len).min(4)]);
+                crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
+                // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
+                sfx::play(["pop-1", "pop-2"][GATHER.with_borrow(Vec::len).min(1)]);
                 POPS.with_borrow_mut(|p| p.push((get_time(), i)));
                 GATHER.with_borrow_mut(|g| g.push(Bud::Plant(s)));
                 store.write(save);
