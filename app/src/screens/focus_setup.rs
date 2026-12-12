@@ -104,6 +104,18 @@ fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], cy: f32, now: f
     hit
 }
 
+const POP_SECS: f32 = 0.2;
+type Socks = (([bool; 6], f32), [f32; 6]);
+thread_local! {
+    /// ((sockets lit last frame, when last drawn), when each socket last popped)
+    static SOCK: std::cell::Cell<Socks> = const { std::cell::Cell::new((([false; 6], -9.0), [-9.0; 6])) };
+}
+
+/// How many of the six rune sockets a spell of `n` minutes lights: one per five minutes.
+fn sockets_lit(n: u32) -> usize {
+    (n as usize / 5).min(6)
+}
+
 /// `pick` is (minutes wound, finger on the dial), kept by the caller between visits. `access`: usage access is granted.
 pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
@@ -131,9 +143,15 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
         pick.0 = dial(pick.0, turn_at(d));
     }
     let n = pick.0;
-    let p = Preset { focus_min: n, break_min: (n / 5).max(1) };
+    let p = preset(n);
     let at_turn = |f: f32| sc + Vec2::from_angle(f * TAU - TAU / 4.0) * rad;
-    spell(jw, sc, rad, n as usize, 0, now, m);
+    let lit = sockets_lit(n);
+    let pop = SOCK.with(|c| {
+        let (seen, start) = sock_step(c.get(), lit, now);
+        c.set((seen, start));
+        start.map(|s| (1.0 - (now - s) / POP_SECS).max(0.0))
+    });
+    parts::spell_sockets(jw, sc, rad, n as usize, 0, std::array::from_fn(|i| i < lit), pop, now, m);
     // the wound part of the dial: a soft rose track from the top round to the handle
     draw_arc(sc.x, sc.y, 96, rad - 3.0 * m, -90.0, 6.0 * m, n as f32 * 6.0, fade(PINK, 0.28));
     draw_arc(sc.x, sc.y, 96, rad - 0.8 * m, -90.0, 1.6 * m, n as f32 * 6.0, fade(BLUSH, 0.7));
@@ -199,16 +217,59 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     jw.glow(begin.center(), 150.0 * m, GLOW_PINK.with_alpha(0.25));
     ribbon(begin, "Begin", Style::Ribbon);
     if tapped(begin) {
-        // pays an unbroken seal from the last session first; FocusRun shows the amount
-        focus_run::note_seal(save.begin(at, p));
+        self::begin(save, n, at);
         ev = Some(Event::Begin);
     }
     ev
 }
 
+/// The break is a fifth of the focus.
+fn preset(n: u32) -> Preset {
+    Preset { focus_min: n, break_min: (n / 5).max(1) }
+}
+
+/// Starts the picked session (Begin, or face-down). Pays an unbroken seal from the last session first; FocusRun shows the amount.
+pub fn begin(save: &mut Save, n: u32, at: u64) {
+    focus_run::note_seal(save.begin(at, preset(n)));
+}
+
+/// One frame of the socket pops: a socket that lights since last frame starts its pop at `now`, unless she just came
+/// back to the screen (a gap over 0.5 s), when the sockets already lit stay quiet. Returns the new state.
+fn sock_step((mut seen, mut start): Socks, lit: usize, now: f32) -> Socks {
+    let fresh = now - seen.1 > 0.5;
+    for i in 0..6 {
+        if i < lit && !seen.0[i] && !fresh {
+            start[i] = now;
+        }
+        seen.0[i] = i < lit;
+    }
+    seen.1 = now;
+    (seen, start)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_socket_pops_as_the_dial_lights_it_and_not_as_it_dims() {
+        let s = sock_step((([false; 6], 0.0), [-9.0; 6]), sockets_lit(9), 0.1);
+        let up = sock_step(sock_step(s, sockets_lit(9), 0.2), sockets_lit(10), 0.3);
+        assert_eq!(up.1[1], 0.3);
+        let down = sock_step(sock_step(up, sockets_lit(10), 0.4), sockets_lit(9), 0.5);
+        assert_eq!(down.1[1], 0.3); // winding back sets no new start
+    }
+
+    #[test]
+    fn coming_back_to_the_screen_pops_nothing() {
+        let (_, start) = sock_step((([false; 6], 0.0), [-9.0; 6]), 5, 2.0);
+        assert_eq!(start, [-9.0; 6]);
+    }
+
+    #[test]
+    fn a_socket_lights_every_five_minutes() {
+        assert_eq!([4, 5, 25, 60].map(sockets_lit), [0, 1, 5, 6]);
+    }
 
     #[test]
     fn the_card_shows_until_access_is_granted() {

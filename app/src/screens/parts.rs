@@ -452,6 +452,15 @@ pub fn waning_moons(jw: &Jewels, at: Vec2, n: usize, left: u64, gap: f32, m: f32
 /// closes its loop), the six runes in small sockets, and the focus-mana orb filled to lit/n.
 pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, t: f32, m: f32) {
     let f = lit as f32 / n as f32;
+    let socks = std::array::from_fn(|i| f * 25.0 >= (i + 1) as f32 * 4.0);
+    spell_sockets(jw, c, rad, n, lit, socks, [0.0; 6], t, m);
+}
+
+/// `spell` with the six rune sockets set by hand: `socks[i]` lit, and `pop[i]` (1 down to 0) the swell and sparkle of
+/// a socket that just lit.
+#[allow(clippy::too_many_arguments)]
+pub fn spell_sockets(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, socks: [bool; 6], pop: [f32; 6], t: f32, m: f32) {
+    let f = lit as f32 / n as f32;
     jw.glow(c, rad * 1.6, GLOW_MANA.with_alpha(0.1 + 0.25 * f));
     draw_circle_lines(c.x, c.y, rad * 1.08, 1.2 * m, fade(SILVER, 0.55));
     let turn = t * TAU / 240.0;
@@ -475,7 +484,12 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, t: f32, m: f3
     }
     for i in 0..GEMS.len() {
         let a = -TAU / 4.0 + TAU / 12.0 + i as f32 * TAU / 6.0;
-        rune_socket(jw, i, c + Vec2::from_angle(a) * rad * 0.72, f * 25.0 >= (i + 1) as f32 * 4.0, m * 14.0 / 21.0, t);
+        let p = c + Vec2::from_angle(a) * rad * 0.72;
+        rune_socket(jw, i, p, socks[i], m * 14.0 / 21.0, t);
+        if pop[i] > 0.0 {
+            jw.glow(p, 54.0 * m * (0.4 + 0.6 * pop[i]), fade(GEMS[i], 0.7 * pop[i]));
+            jewel::sparkle(p, 20.0 * m * pop[i], t * 90.0, fade(WHITE, pop[i]));
+        }
     }
     mana_orb(c, rad * 0.36, f, t, 0.0, m * 0.6);
 }

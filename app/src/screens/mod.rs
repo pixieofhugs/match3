@@ -27,7 +27,9 @@ pub mod pot_sheet;
 pub mod reunion;
 pub mod starter_gift;
 pub mod stop_nudge;
+pub mod stats;
 pub mod sweep;
+pub mod thoughts;
 
 pub use coven_meta::garden::{name as colour_name, GEM_NAMES, MANA};
 
@@ -132,7 +134,7 @@ pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>, clip: &str) {
     sfx::play(clip); // "swap-back" is the board's own "that swap won't go"
 }
 
-/// Whether a hint or why-not bubble is up this frame: Bumbleina has one voice at a time, so her wish cloud waits.
+/// Whether a hint or why-not bubble is up this frame: Bumbleina has one voice at a time, so her thought cloud (the wish first, then a tap or a rest moves it on, #661) waits.
 pub fn bubble_up() -> bool {
     BUBBLE.with(|w| w.borrow().is_some())
 }
@@ -340,6 +342,16 @@ pub fn her_face() -> Option<Vec2> {
 /// from its edge toward `toward`, a pink sparkle on its corner, and `lines` centred in plum script from `text_top`.
 pub fn cloud(k: &Mock, r: Rect, lines: &[&str], text_top: f32, toward: Vec2, now: f32) {
     let m = k.m;
+    cloud_shape(k, r, Some(toward), now);
+    let c = r.center();
+    for (i, l) in lines.iter().enumerate() {
+        text(Style::Speech.px(14.0 * m).tint(PLUM), l, vec2(c.x, text_top + (14.0 + 19.0 * i as f32) * m), 0.5);
+    }
+}
+
+/// The cloud itself with its sparkle and, given `toward`, its two thought dots (the words are `cloud`'s; `thoughts` fades its own).
+fn cloud_shape(k: &Mock, r: Rect, toward: Option<Vec2>, now: f32) {
+    let m = k.m;
     let c = r.center();
     let rp = r.h * 0.28;
     let (a, b) = (r.w / 2.0 - rp, r.h / 2.0 - rp);
@@ -351,7 +363,9 @@ pub fn cloud(k: &Mock, r: Rect, lines: &[&str], text_top: f32, toward: Vec2, now
             (c + vec2(ang.cos() * a, ang.sin() * b), rp * [0.93, 0.97, 1.06, 0.93, 1.0, 0.97, 1.02, 0.93][i % 8])
         })
         .collect();
-    puffs.extend(thought_dots(c, vec2(r.w, r.h) / 2.0, toward, m));
+    if let Some(toward) = toward {
+        puffs.extend(thought_dots(c, vec2(r.w, r.h) / 2.0, toward, m));
+    }
     let core = Rect::new(c.x - a, c.y - b, 2.0 * a, 2.0 * b);
     for (grow_by, alpha) in [(6.0, 0.14), (3.0, 0.24)] {
         for &(p, rad) in &puffs {
@@ -365,9 +379,6 @@ pub fn cloud(k: &Mock, r: Rect, lines: &[&str], text_top: f32, toward: Vec2, now
         draw_rectangle(core.x, core.y - rp * lift, core.w, core.h, col);
     }
     draw_circle(c.x - a * 0.35, c.y - b * 0.7, rp * 0.7, WHITE.with_alpha(0.7)); // the pearly sheen
-    for (i, l) in lines.iter().enumerate() {
-        text(Style::Speech.px(14.0 * m).tint(PLUM), l, vec2(c.x, text_top + (14.0 + 19.0 * i as f32) * m), 0.5);
-    }
     let corner = vec2(r.right() - 8.0 * m, r.y + 6.0 * m);
     let a = 0.725 + 0.275 * (now * TAU / 2.6).sin();
     jewel::sparkle(corner, 12.5 * m, 0.0, fade(WHITE, a));

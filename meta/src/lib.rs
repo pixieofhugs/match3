@@ -79,7 +79,7 @@ pub struct Run {
     pub level: usize,
     pub seed: u64,
     pub palette: Vec<u8>,
-    /// (cell, colour, power as core's `Power` order: Row, Col, Bomb, Star).
+    /// (cell, colour, power as core's `Power` order: Row, Col, Bomb, Star; 4 is a plain gem from a planted lesson shape).
     pub opening: Vec<(u32, u8, u8)>,
     /// The pre-level charms cast onto this board, which a loss or restart hands back.
     pub charms: [bool; 3],
@@ -143,6 +143,9 @@ pub struct Save {
     /// Reduced motion (#357): pages fade in instead of folding into stars. Off by default; old files load as off.
     #[serde(default)]
     pub calm: bool,
+    /// Face-down focus (#620): FocusSetup starts the session when the phone lies face down. Off by default; old files load as off.
+    #[serde(default)]
+    pub facedown: bool,
     /// The Barn's animals, their lanterns and baskets, and the goods they made (#438). Old files have an empty barn.
     #[serde(default)]
     pub barn: barn::Barn,
@@ -155,6 +158,9 @@ pub struct Save {
     /// The level in progress (#633), so a killed app comes back to its board. Old files have none.
     #[serde(default)]
     pub run: Option<Run>,
+    /// When this save was made, in unix ms (#650): the play stats count only events since. Old files have 0, so they keep their whole log.
+    #[serde(default)]
+    pub created_ms: u64,
 }
 
 fn yes() -> bool {
@@ -175,7 +181,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false, facedown: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
@@ -204,7 +210,7 @@ impl Save {
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, progress, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
@@ -215,7 +221,7 @@ impl Save {
             garden.bloom(min, || rewards.next());
             reunion.mess = None; // the cloud-bunny hops off
             brews.credit(min); // the same paid minutes that pay moves; an early stop credits what it earned
-            barn.credit(min);
+            barn.idle_min = barn.credit(min, progress.level());
             caves.credit(min);
             kitchen.credit(min);
         }
@@ -290,6 +296,7 @@ mod tests {
         assert_eq!(old.sounds, [true, true, true], "old saves keep music and sound on");
         let short = Save::from_json("{\"version\":1,\"bank\":{\"moves\":0},\"sounds\":[false]}").unwrap();
         assert_eq!(short.sounds, [false, true, true], "a shorter switch list pads with on");
+        assert!(!old.facedown, "old saves load with face-down focus off");
         assert_eq!(old.bumbleina, None);
         assert!(old.gifted);
         assert!(!old.meet(copy::Bumbleina::default()));

@@ -8,7 +8,7 @@ use super::*;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
 use coven_meta::garden::{Bud, GREEN};
-use coven_meta::kitchen::{self, Dish, Ingredient, AMBER, FIRE_COST, MAX_BURNERS};
+use coven_meta::kitchen::{self, Dish, Ingredient, Lack, AMBER, FIRE_COST, MAX_BURNERS};
 use coven_meta::xp::{level_of, Unlock};
 use coven_meta::Save;
 use std::cell::Cell;
@@ -42,6 +42,12 @@ thread_local! {
     /// Where the book returns to.
     static BOOK_FROM: Cell<Mode> = const { Cell::new(Mode::Burners) };
     static SEL: Cell<Picks> = const { Cell::new([None; 3]) };
+    /// The dish just collected on a burner, offered again on its ribbon while the burner stays empty.
+    static AGAIN: Cell<Option<(usize, Dish)>> = const { Cell::new(None) };
+    /// Ingredient taps and mixes that matched no recipe since the last cook, for the `cook` log line.
+    static TRIES: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
+    /// The last tap on the hero pot: when, and whether it had nothing to do (it wiggles).
+    static TAP: Cell<(f64, bool)> = const { Cell::new((-9.0, false)) };
     /// The recipe tapped in the book.
     static CHOSEN: Cell<Option<Dish>> = const { Cell::new(None) };
     /// The `seen` this visit to the book draws "new!" from; None until the book opens.
@@ -74,16 +80,23 @@ thread_local! {
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
 }
 
+/// The burner to open on (#690): the first with dinner ready among the `lit` ones, else the last pick `last`.
+fn first_ready(k: &kitchen::Kitchen, lit: usize, last: usize) -> usize {
+    (0..lit).find(|&i| k.ready(i)).unwrap_or(last)
+}
+
 /// The Kitchen is opening on its burners: lockets bloom in from now (or held `held` seconds in, for shots).
-pub fn open(held: Option<f32>) {
+pub fn open(save: &Save, held: Option<f32>) {
     OPEN.set(get_time());
     HELD.set(held);
     MODE.set(Mode::Burners);
-    PICK.set(0);
+    PICK.set(first_ready(&save.kitchen, kitchen::burners(save.progress.level().max(kitchen::wakes())), PICK.get()));
+    TAP.set((-9.0, false));
     SHOWN_FROM.set(None);
     // a moment left over from leaving mid-way would eat the next tap
     COOK.set(None);
     DINNER.set(None);
+    AGAIN.set(None);
 }
 
 /// Desktop testing: holds the moment `t` seconds in, to shoot it.
@@ -96,6 +109,12 @@ pub fn pin_set(i: usize, picks: Picks) {
     PICK.set(i);
     SEL.set(picks);
     MODE.set(Mode::Set);
+}
+
+/// Desktop testing: opens on burner `i` just after collecting `d` from it.
+pub fn pin_again(i: usize, d: Dish) {
+    PICK.set(i);
+    AGAIN.set(Some((i, d)));
 }
 
 /// Desktop testing: opens on the recipe book.
@@ -142,16 +161,60 @@ fn plaque_text(k: &kitchen::Kitchen, i: usize) -> (String, String) {
     match (k.burners[i].dish, k.left(i)) {
         (Some(d), Some(0)) => (d.name().into(), "dinner's ready!".into()),
         (Some(d), Some(n)) => (d.name().into(), format!("ready in {n} min")),
-        _ => (format!("burner {}", i + 1), "set a pot".into()),
+        _ => (format!("burner {}", i + 1), if AGAIN.get().is_some_and(|a| a.0 == i) { "tap the pot to set another" } else { "set a pot" }.into()),
     }
 }
 
+/// What a tap on a burner does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Act {
+    Collect,
+    Again(Dish),
+    Set,
+    Nothing,
+}
+
+/// The dish offered again on burner `pick`: the one just collected (`again`) while the burner stays empty. Returns
+/// (offered, affordable): the pantry may not be able to pay for it.
+fn offer(again: Option<(usize, Dish)>, pick: usize, empty: bool, can_pay: impl Fn(Dish) -> bool) -> (Option<Dish>, Option<Dish>) {
+    let offered = again.filter(|&(i, _)| i == pick && empty).map(|a| a.1);
+    (offered, offered.filter(|&d| can_pay(d)))
+}
+
+/// What the ribbon does on a burner (`dish` set, `ready`, and the affordable `again`), and what the pot in the hero does
+/// (`hero`): the same, except that an empty burner's pot always opens "set a pot", since the ribbon may say "cook again".
+fn act(dish: bool, ready: bool, again: Option<Dish>, hero: bool) -> Act {
+    match (dish, ready, again) {
+        (false, _, Some(d)) if !hero => Act::Again(d),
+        (false, _, _) => Act::Set,
+        (true, true, _) => Act::Collect,
+        _ => Act::Nothing,
+    }
+}
+
+/// The ribbon's label for `act` (None: no ribbon).
+fn ribbon_label(a: Act) -> Option<String> {
+    match a {
+        Act::Collect => Some("collect dinner".into()),
+        Act::Again(d) => Some(format!("cook {} again", d.name())),
+        Act::Set => Some("set a pot".into()),
+        Act::Nothing => None,
+    }
+}
+
+/// The `cook` log counters after an ingredient tap left `mix` in the pot: one more tap, and one more wrong mix when 2+
+/// went in and nothing matches.
+fn tried((taps, wrong): (u32, u32), mix: &[Ingredient]) -> (u32, u32) {
+    (taps + 1, wrong + (mix.len() > 1 && Dish::of(mix).is_none()) as u32)
+}
+
 /// The line under the slots while a pot is being set.
-fn set_line(picks: Picks, book: &[Dish]) -> String {
+fn set_line(picks: Picks, book: &[Dish], ready: &[Dish]) -> String {
     let mix = mix_of(picks);
     match (mix.len(), Dish::of(&mix)) {
         (_, Some(d)) if book.contains(&d) => format!("{} \u{b7} {}", d.name(), when(d)),
         (_, Some(d)) => format!("a new recipe? \u{b7} {}", when(d)),
+        (0 | 1, None) if !ready.is_empty() => format!("can cook now: {}{}", ready[0].name(), if ready.len() > 1 { format!(" +{}", ready.len() - 1) } else { String::new() }),
         (0 | 1, None) => "pick 2 or 3 to cook".into(),
         _ => "that mix won't cook".into(),
     }
@@ -159,6 +222,14 @@ fn set_line(picks: Picks, book: &[Dish]) -> String {
 
 fn when(d: Dish) -> String {
     if d.minutes() == 0 { "ready now".into() } else { format!("{} min", d.minutes()) }
+}
+
+/// What a recipe still needs, as the book says it.
+fn needs(l: Lack) -> String {
+    match l {
+        Lack::Ingredient(i) => format!("needs 1 {}", i.name()),
+        Lack::Amber => format!("needs 1 {}", colour_name(AMBER)),
+    }
 }
 
 /// Why `d` can't be set at `level`, in her words.
@@ -201,10 +272,13 @@ fn flavour_gem(d: Dish) -> usize {
 }
 
 /// Sets `d` on burner `i` and starts the cooking moment, or says why it can't.
-fn cook(save: &mut Save, store: &Store, i: usize, d: Dish, level: u32) {
+fn cook(save: &mut Save, store: &Store, i: usize, d: Dish, level: u32, via: &str) {
     match save.kitchen.set(i, d, &mut save.garden, &mut save.barn, level) {
         Some(new) => {
             store.write(save);
+            let (taps, wrong) = TRIES.take();
+            crate::log::log("cook", &format!("taps={taps} wrong_mixes={wrong} via={via}"));
+            AGAIN.set(None);
             let picks = std::array::from_fn(|j| d.ingredients().get(j).copied());
             PICK.set(i);
             SEL.set(picks);
@@ -228,6 +302,25 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
     }
 }
 
+/// Does `a` on burner `pick`: collect its dinner, cook it again, or open "set a pot".
+fn do_act(save: &mut Save, store: &Store, pick: usize, a: Act, level: u32) {
+    match a {
+        Act::Again(d) => cook(save, store, pick, d, level, "again"),
+        Act::Collect => {
+            if let Some(d) = save.kitchen.collect(pick) {
+                store.write(save);
+                AGAIN.set(Some((pick, d)));
+                DINNER.set(Some((get_time(), pick, d)));
+            }
+        }
+        Act::Set => {
+            SEL.set([None; 3]);
+            MODE.set(Mode::Set);
+        }
+        Act::Nothing => {}
+    }
+}
+
 /// The burners: the picked one's pot in the hero, one locket per burner, a sleeping one, then the recipe book.
 #[allow(clippy::too_many_arguments)]
 fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k: &Mock, level: u32, e: f32) -> Option<Event> {
@@ -247,7 +340,8 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
     // through a real dinner moment the burner is already empty: it shows the lidded pot until the lid flies
     let shown = b.dish.map(|d| (d, b.done_min)).or(moving.map(|(_, d, _)| (d, d.minutes())));
     let pot = shown.map(|(d, done)| Pot { soup: SOUP[d as usize], fill: if d.minutes() == 0 { 1.0 } else { done as f32 / d.minutes() as f32 }, ready: done >= d.minutes() });
-    hearth(jw, k, big, bee, pot, if pot.is_some() { 1.0 } else { 0.25 }, moving.map(|m| m.0), now);
+    let (since, nothing) = TAP.get();
+    hearth(jw, k, place::pressed_hero(big, since, nothing), bee, pot, if pot.is_some() { 1.0 } else { 0.25 }, moving.map(|m| m.0), now);
     if moving.is_none() {
         let (name, line) = plaque_text(&save.kitchen, pick);
         place::plaque(big, &name, &line, m, now);
@@ -295,24 +389,39 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
     }
 
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
-    let todo = match (b.dish, save.kitchen.ready(pick)) {
-        (None, _) => Some("set a pot"),
-        (Some(_), true) => Some("collect dinner"),
-        _ => None,
-    };
-    if let (None, Some(label)) = (moving, todo) {
-        if place::ribbon(jw, k, label, e, now) {
-            if let Some(d) = save.kitchen.collect(pick) {
-                store.write(save);
-                DINNER.set(Some((get_time(), pick, d)));
-            } else {
-                SEL.set([None; 3]);
-                MODE.set(Mode::Set);
-            }
+    // after a collect the empty burner offers the same dish again when the pantry can pay
+    let (offered, again) = offer(AGAIN.get(), pick, b.dish.is_none(), |d| kitchen::Kitchen::can_pay(d, &save.garden, &save.barn));
+    let ready = save.kitchen.ready(pick);
+    let on_ribbon = act(b.dish.is_some(), ready, again, false);
+    if let (None, Some(label)) = (moving, ribbon_label(on_ribbon)) {
+        if place::ribbon(jw, k, &label, e, now) {
+            do_act(save, store, pick, on_ribbon, level);
+        }
+    }
+    // the pot in the hero does its main action too (#701); with "cook again" on the ribbon, it opens "set a pot"
+    if offered.is_some() && moving.is_none() {
+        // a glowing pot and a small "set a pot" tag, so a different mix is findable beside the ribbon
+        let pc = pot_at(big, m);
+        jw.glow(pc, 70.0 * m, fade(GEMS[AMBER_GEM], 0.3 + 0.12 * (now * 2.4).sin()));
+        let tag = vec2(pc.x, pc.y - 34.0 * m);
+        let tw = measure(Style::Caption.px(12.0 * m), "set a pot") + 18.0 * m;
+        rrect_fill(Rect::new(tag.x - tw / 2.0 - 1.5 * m, tag.y - 11.5 * m, tw + 3.0 * m, 23.0 * m), 10.0 * m, |_| OUTLINE);
+        rrect_fill(Rect::new(tag.x - tw / 2.0, tag.y - 10.0 * m, tw, 20.0 * m), 9.0 * m, |u| mix(GEMS[AMBER_GEM], BUTTER, u));
+        text(Style::Caption.px(12.0 * m).tint(INK), "set a pot", vec2(tag.x, tag.y + 4.5 * m), 0.5);
+    }
+    if moving.is_none() && tapped(big) {
+        let a = act(b.dish.is_some(), ready, again, true);
+        TAP.set((get_time(), a == Act::Nothing));
+        match a {
+            Act::Nothing => why_not(&match save.kitchen.left(pick) {
+                Some(n) => format!("{} needs {n} more focused min \u{2728}", b.dish.map_or("dinner", |d| d.name())),
+                None => "nothing to do here yet \u{2728}".into(),
+            }),
+            a => do_act(save, store, pick, a, level),
         }
     }
     let pantry = k.p(330.0, 762.0);
-    if e > 1.1 {
+    if e > 0.6 {
         let t = moving.map(|m| m.0);
         let landings: Vec<(f32, bool)> = t.map(|t| (t - DINNER_LAND, true)).filter(|&(a, _)| a > -0.18).into_iter().collect();
         // a real moment's dish is already in the store and counts once it lands; a pinned shot's counts as it lands
@@ -418,7 +527,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
             }
         }
         if moving.is_none() {
-            text(Style::Label.px(13.0 * m).tint(LABEL), &set_line(sel, &save.kitchen.book), vec2(k.p(195.0, 0.0).x, k.p(0.0, 604.0).y), 0.5);
+            text(Style::Label.px(13.0 * m).tint(LABEL), &set_line(sel, &save.kitchen.book, &save.kitchen.cookable(&save.garden, &save.barn)), vec2(k.p(195.0, 0.0).x, k.p(0.0, 604.0).y), 0.5);
         }
     }
 
@@ -454,6 +563,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
                 (_, Some(j)) => {
                     sel[j] = Some(ing);
                     SEL.set(sel);
+                    TRIES.set(tried(TRIES.get(), &mix_of(sel)));
                 }
                 _ => why_not("the pot's full! tap one in the pot to take it out \u{2728}"),
             }
@@ -469,11 +579,11 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     if let (None, Some(d)) = (moving, found) {
         if place::ribbon(jw, k, &format!("cook \u{b7} {}", if d.minutes() == 0 { "now".into() } else { format!("{} min", d.minutes()) }), e, now) {
-            cook(save, store, PICK.get(), d, level);
+            cook(save, store, PICK.get(), d, level, "set");
         }
     }
     let bk = k.p(330.0, 762.0);
-    if e > 1.1 {
+    if e > 0.6 {
         let gulp = (1.0 - ((tin - PAGE_IN) / 0.18).abs()).max(0.0) * new as u32 as f32;
         let br = (26.0 + 5.0 * gulp) * m;
         recipe_book(jw, bk, br, m, now);
@@ -538,9 +648,13 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
 
     let pages = Dish::ALL.len().div_ceil(RECIPES_PER_PAGE);
     let chosen = CHOSEN.get();
-    let shelf = parts::shelf(6, page, pages, page.w, chosen.map_or(0, |d| d as usize / RECIPES_PER_PAGE));
+    // recipes she can cook now come first, the rest keep the book's order
+    let ready = save.kitchen.cookable(&save.garden, &save.barn);
+    let mut order = Dish::ALL;
+    order.sort_by_key(|d| !ready.contains(d));
+    let shelf = parts::shelf(6, page, pages, page.w, chosen.and_then(|c| order.iter().position(|&d| d == c)).map_or(0, |n| n / RECIPES_PER_PAGE));
     shelf.clip();
-        for (i, d) in Dish::ALL.into_iter().enumerate() {
+    for (i, d) in order.into_iter().enumerate() {
         let (p, j) = (i / RECIPES_PER_PAGE, i % RECIPES_PER_PAGE);
         let g = pop(e, 0.3 + 0.08 * j as f32, 0.35);
         if g <= 0.0 || !shelf.shown(p) {
@@ -584,8 +698,28 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
                 text(Style::Body.px(14.0 * m).tint(fade(PLUM, 0.6)), "?", vec2(q.x, q.y + 5.0 * m), 0.5);
             }
         }
-        let line = if known { format!("{} \u{b7} {}", d.flavour().name(), when(d)) } else { "found by cooking".into() };
+        let lack = kitchen::Kitchen::lacking(d, &save.garden, &save.barn).filter(|_| known);
+        let line = match lack {
+            Some(l) => needs(l),
+            None if known => format!("{} \u{b7} {}", d.flavour().name(), when(d)),
+            None => "found by cooking".into(),
+        };
         text(Style::Caption.px(12.0 * m).tint(fade(RECIPE_NOTE, 0.9)), &line, vec2(c.x, c.y + 124.0 * m), 0.5);
+        if ready.contains(&d) {
+            // a lit pot (a glow and a flame under it, like the stove's fire) and a "ready" corner ribbon on the doily
+            let pc = c + vec2(-dr * 0.74, -dr * 0.56);
+            jw.glow(pc + vec2(0.0, 8.0 * m), 36.0 * m * g, fade(FIRE, 0.6));
+            mini_pot(pc, 34.0 * m * g, Some(SOUP[d as usize]), m, now);
+            let flick = 1.0 + 0.2 * (now * 9.0 + d as usize as f32).sin();
+            for (r, col) in [(12.0, FIRE), (7.0, GLOW_GOLD)] {
+                draw_poly(pc.x, pc.y + 31.0 * m * g, 3, r * m * g * flick, -90.0, col);
+            }
+            let tag = c + vec2(-dr * 0.7, -dr * 0.95 - 22.0 * m);
+            let tw = measure(Style::Caption.px(12.0 * m), "ready") + 14.0 * m;
+            rrect_fill(Rect::new(tag.x - tw / 2.0 - 1.5 * m, tag.y - 10.5 * m, tw + 3.0 * m, 21.0 * m), 9.0 * m, |_| OUTLINE);
+            rrect_fill(Rect::new(tag.x - tw / 2.0, tag.y - 9.0 * m, tw, 18.0 * m), 8.0 * m, |u| mix(GEMS[AMBER_GEM], BUTTER, u));
+            text(Style::Caption.px(12.0 * m).tint(INK), "ready", vec2(tag.x, tag.y + 4.5 * m), 0.5);
+        }
         if save.kitchen.is_new(d, seen) {
             let tag = c + vec2(dr * 0.7, -dr * 0.95);
             let tw = measure(Style::Caption.px(12.0 * m), "new!") + 14.0 * m;
@@ -615,7 +749,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         ribbon_btn(jw, Rect::new(rib.x, rib.y + rise, rib.w, rib.h), &label, Style::Ribbon.px(17.0 * m).fit(&label, rib.w - 52.0 * m), m, now, true);
         if tapped(rib) {
             match save.kitchen.free(level) {
-                Some(i) if kitchen::Kitchen::can_pay(d, &save.garden, &save.barn) => cook(save, store, i, d, level),
+                Some(i) if kitchen::Kitchen::can_pay(d, &save.garden, &save.barn) => cook(save, store, i, d, level, "book"),
                 _ => why_not(&why_not_cook(save, d, level)),
             }
         }
@@ -1050,11 +1184,76 @@ mod tests {
         assert_eq!(plaque_text(&k, 0).1, "ready in 6 min");
         k.burners[0].done_min = 10;
         assert_eq!(plaque_text(&k, 0), ("pumpkin soup".into(), "dinner's ready!".into()));
+        AGAIN.set(Some((1, Dish::PumpkinSoup)));
+        assert_eq!(plaque_text(&k, 1).1, "tap the pot to set another");
+        AGAIN.set(None);
         let (pumpkin, milk) = (Some(Ingredient::Plant(Pumpkin)), Some(Ingredient::Barn(coven_meta::barn::Animal::Cow)));
-        assert_eq!(set_line([None; 3], &[]), "pick 2 or 3 to cook");
-        assert_eq!(set_line([pumpkin, None, None], &[]), "pick 2 or 3 to cook");
-        assert_eq!(set_line([milk, pumpkin, None], &[]), "a new recipe? \u{b7} 10 min");
-        assert_eq!(set_line([pumpkin, milk, None], &[Dish::PumpkinSoup]), "pumpkin soup \u{b7} 10 min");
-        assert_eq!(set_line([pumpkin, milk, milk], &[]), "that mix won't cook");
+        assert_eq!(set_line([None; 3], &[], &[]), "pick 2 or 3 to cook");
+        assert_eq!(set_line([pumpkin, None, None], &[], &[]), "pick 2 or 3 to cook");
+        assert_eq!(set_line([milk, pumpkin, None], &[], &[]), "a new recipe? \u{b7} 10 min");
+        assert_eq!(set_line([pumpkin, milk, None], &[Dish::PumpkinSoup], &[]), "pumpkin soup \u{b7} 10 min");
+        assert_eq!(set_line([pumpkin, milk, milk], &[], &[]), "that mix won't cook");
+        assert_eq!(set_line([None; 3], &[], &[Dish::PumpkinSoup, Dish::Punch]), "can cook now: pumpkin soup +1");
+    }
+
+    #[test]
+    fn the_cook_log_counts_taps_and_wrong_mixes() {
+        use coven_meta::barn::Animal::Cow;
+        let (pumpkin, milk) = (Ingredient::Plant(Pumpkin), Ingredient::Barn(Cow));
+        let t = tried((0, 0), &[pumpkin]); // one ingredient is never wrong
+        assert_eq!(t, (1, 0));
+        let t = tried(t, &[pumpkin, milk]); // a real recipe
+        assert_eq!(t, (2, 0));
+        let t = tried(t, &[milk, milk, milk]); // matches nothing
+        assert_eq!(t, (3, 1));
+        TRIES.set(t);
+        assert_eq!(TRIES.take(), (3, 1)); // `cook` reads and clears it
+        assert_eq!(TRIES.get(), (0, 0));
+    }
+
+    #[test]
+    fn it_opens_on_the_first_burner_with_dinner_ready_else_the_last_pick() {
+        let mut k = kitchen::Kitchen::default();
+        assert_eq!(first_ready(&k, 3, 1), 1);
+        k.burners[1] = kitchen::Burner { dish: Some(Dish::PumpkinSoup), done_min: 4 };
+        assert_eq!(first_ready(&k, 3, 2), 2); // cooking, not ready
+        k.burners[2] = kitchen::Burner { dish: Some(Dish::PumpkinSoup), done_min: 10 };
+        assert_eq!(first_ready(&k, 3, 0), 2);
+        k.burners[1].done_min = 10;
+        assert_eq!(first_ready(&k, 3, 0), 1);
+        assert_eq!(first_ready(&k, 1, 0), 0); // a ready burner that is not lit does not count
+    }
+
+    #[test]
+    fn the_pot_does_what_the_ribbon_does_and_cook_again_is_the_ribbons_alone() {
+        let soup = Dish::PumpkinSoup;
+        // ready: both collect
+        assert_eq!(act(true, true, None, true), act(true, true, None, false));
+        assert_eq!(act(true, true, None, true), Act::Collect);
+        // empty: both set a pot
+        assert_eq!(act(false, false, None, true), Act::Set);
+        assert_eq!(act(false, false, None, false), Act::Set);
+        // empty with cook again on offer: the ribbon cooks it, the pot sets another mix
+        assert_eq!(act(false, false, Some(soup), false), Act::Again(soup));
+        assert_eq!(act(false, false, Some(soup), true), Act::Set);
+        // cooking: nothing, and no ribbon
+        assert_eq!(act(true, false, None, true), Act::Nothing);
+        assert_eq!(ribbon_label(Act::Nothing), None);
+    }
+
+    #[test]
+    fn the_ribbon_label_follows_what_was_collected_and_whether_the_pantry_can_pay() {
+        let soup = Dish::PumpkinSoup;
+        let label = |again: Option<(usize, Dish)>, pick, can: bool| {
+            let (_, a) = offer(again, pick, true, |_| can);
+            ribbon_label(act(false, false, a, false)).unwrap()
+        };
+        assert_eq!(label(None, 0, true), "set a pot");
+        assert_eq!(label(Some((0, soup)), 0, true), "cook pumpkin soup again");
+        assert_eq!(label(Some((1, soup)), 0, true), "set a pot"); // another burner's
+        // can't pay: offered (the plaque still says "tap the pot"), but the ribbon says "set a pot"
+        assert_eq!(offer(Some((0, soup)), 0, true, |_| false), (Some(soup), None));
+        assert_eq!(label(Some((0, soup)), 0, false), "set a pot");
+        assert_eq!(offer(Some((0, soup)), 0, false, |_| true), (None, None)); // the burner is cooking again
     }
 }

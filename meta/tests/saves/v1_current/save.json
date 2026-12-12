@@ -32,6 +32,7 @@
   "tutorial": true,
   "brews": { "running": [], "basket": [] },
   "calm": true,
+  "facedown": false,
   "barn": {
     "stalls": [
       { "lit": 0, "done_min": 0, "basket": 0 },
@@ -69,5 +70,6 @@
     "opening": [[24, 2, 2]],
     "charms": [false, true, false],
     "moves": [[0, 10, 11], [1, 30, 0]]
-  }
+  },
+  "created_ms": 1780000000000
 }

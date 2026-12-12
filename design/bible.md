@@ -77,6 +77,7 @@ Every colour has one job. Name new colours by job in `app/src/ui/theme.rs`.
 | Lockets, charms, garland | Lockets for picks and places; hanging charms only where something really hangs | existing |
 | Cream paper | Only for handwritten things: diary, herbarium, recipe book | existing |
 | Cloud bubble | Bumbleina speaks only in her cloud, never in a boxed bubble | existing |
+| Place hero | The thing in the window does its own main action when tapped; the ribbon labels it and is the fallback. It presses down to 0.96 for about 80 ms, and a tap with nothing to do wiggles it and says why (#701) | decided |
 | Herbarium tabs | Bookmark ribbons in gem colours | decided (#604) |
 
 ## 6. Sparkles and stars (decided, #601)

@@ -29,6 +29,11 @@ thread_local! {
     static SOWING: Cell<bool> = const { Cell::new(false) };
     /// Plots just picked by a sweep, for their little pop: (when, plot).
     static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
+    /// Plots just watered by a sweep, for their "+5 min": (when, plot).
+    static WATERED: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
+    /// When the hero was last tapped (it presses down for 80 ms) and when it last had nothing to do (it wiggles).
+    static PRESSED: Cell<f64> = const { Cell::new(-9.0) };
+    static WIGGLED: Cell<f64> = const { Cell::new(-9.0) };
     /// Desktop testing: the moment held at this many seconds in, on the first plot, whatever its state.
     static PINNED: Cell<Option<f32>> = const { Cell::new(None) };
 }
@@ -43,15 +48,16 @@ pub fn pin_moment(t: f32) {
     PINNED.set(Some(t));
 }
 
-/// Closing PotSheet or the Herbarium returns to where it was opened: the Garden, if it was opened from there.
+/// Closing PotSheet, the Herbarium, Feed or Bloom returns to where it was opened: the Garden, if it was opened from there.
 pub fn back_to(from_garden: bool, mode: Screen, to: Screen) -> Screen {
-    if from_garden && to == Screen::Main && matches!(mode, Screen::PotSheet | Screen::Herbarium) { Screen::GardenPlace } else { to }
+    if from_garden && to == Screen::Main && matches!(mode, Screen::PotSheet | Screen::Herbarium | Screen::Feed | Screen::Bloom) { Screen::GardenPlace } else { to }
 }
 
 /// Whether the screen now showing was opened from the Garden: set when the Garden opens one, kept while it shows.
 pub fn opened_from(from_garden: bool, mode: Screen, to: Screen) -> bool {
     match (mode, to) {
-        (Screen::GardenPlace, Screen::PotSheet | Screen::Herbarium) => true,
+        (Screen::GardenPlace, Screen::PotSheet | Screen::Herbarium | Screen::Feed | Screen::Bloom) => true,
+        (Screen::Bloom, Screen::Feed) => from_garden, // Bloom's harvest goes on to Feed, which still closes to the Garden
         _ => from_garden && to == mode,
     }
 }
@@ -100,6 +106,61 @@ struct Plot {
     frac: f32,
 }
 
+/// Whether a bloom needs a look before it is eaten: a shimmer (keep or eat?) or one Bloom has not revealed yet.
+fn needs_look(g: &Garden, i: usize) -> bool {
+    g.bloom_in(i).is_some_and(|b| b.shimmer || !b.seen)
+}
+
+/// Whether a sweep gathers plot `i`: a bloom that needs no look first (a shimmer or unseen one waits for Bloom, #693).
+fn sweepable(g: &Garden, i: usize) -> bool {
+    plot(g, i).bloomed && !needs_look(g, i)
+}
+
+/// What the picked plot's main action is: the hero and the ribbon both do it (#701).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Act {
+    Plant,
+    Look,
+    Harvest,
+    /// A growing plot: only focus grows it (watering is the sweep, #688).
+    Focus,
+}
+
+fn act(g: &Garden, i: usize) -> Act {
+    match (plot(g, i), needs_look(g, i)) {
+        (Plot { bud: None, .. }, _) => Act::Plant,
+        (Plot { bloomed: true, .. }, true) => Act::Look,
+        (Plot { bloomed: true, .. }, false) => Act::Harvest,
+        _ => Act::Focus,
+    }
+}
+
+impl Act {
+    fn label(self) -> &'static str {
+        match self {
+            Act::Plant => "plant a seed",
+            Act::Look | Act::Harvest => "harvest",
+            Act::Focus => "grow it with a focus", // a growing plot needs focused minutes (#692)
+        }
+    }
+}
+
+/// Does `a` to plot `pick`: the event it opens, or a harvest moment (the caller writes the save after a harvest).
+fn perform(save: &mut Save, pick: usize, a: Act, now: f64) -> Option<Event> {
+    match a {
+        Act::Plant => Some(Event::OpenPot),
+        Act::Look => Some(Event::OpenPotBloom(pick)), // the reveal, keep or eat
+        Act::Focus => Some(Event::OpenFocus),
+        Act::Harvest => {
+            let bud = save.garden.harvest(pick)?;
+            crate::log::log("harvest", "shimmer=0 kept=0 revealed=0");
+            GATHER.set(vec![bud]);
+            MOMENT.set(Some((now, pick, bud)));
+            None
+        }
+    }
+}
+
 fn plot(g: &Garden, i: usize) -> Plot {
     let bud = g.pots.get(i).copied().flatten();
     let bloomed = bud.is_some() && g.bloom_in(i).is_some();
@@ -134,7 +195,7 @@ pub(super) fn bud_name(bud: Bud) -> String {
 fn line(g: &Garden, i: usize, p: &Plot) -> String {
     match (p.bud, g.minutes_left(i)) {
         (None, _) => "plant here".into(),
-        (Some(_), Some(left)) => format!("blooms in {left} min"),
+        (Some(_), Some(left)) => format!("{left} focused min to bloom"),
         (Some(_), None) => "ready to harvest".into(),
     }
 }
@@ -199,22 +260,37 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     if moving.is_none() {
         let name = shown.bud.map_or("empty plot".to_string(), bud_name);
         place::plaque(big, &name, &line(&save.garden, pick, &shown), m, now);
-        if shown.bud.is_none() && tapped(round_hit(vec2(big.center().x, big.bottom() - 114.0 * m), 70.0 * m)) {
-            ev = Some(Event::OpenPot); // the mound is a way into the seed tin too
+        // the hero does its own main action when tapped; the ribbon labels it and is the fallback (#701)
+        let bed = vec2(big.center().x, big.bottom() - 110.0 * m);
+        if tapped(Rect::new(bed.x - 80.0 * m, bed.y - 170.0 * m, 160.0 * m, 190.0 * m)) {
+            PRESSED.set(get_time());
+            match act(&save.garden, pick) {
+                Act::Focus => {
+                    WIGGLED.set(get_time()); // nothing to do but wait: show how long
+                    why_not(&line(&save.garden, pick, &shown));
+                }
+                a => {
+                    ev = perform(save, pick, a, get_time());
+                    if a == Act::Harvest {
+                        store.write(save);
+                    }
+                }
+            }
         }
     }
 
     // the picker: one gem locket per plot, then the sleeping plot, then the seed tin
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
     let sleeping = coven_meta::xp::next_pot_level(level);
-    let ready: Vec<bool> = (0..n).map(|i| plot(&save.garden, i).bloomed).collect();
+    let ready: Vec<bool> = (0..n).map(|i| sweepable(&save.garden, i)).collect();
+    let thirsty: Vec<bool> = (0..n).map(|i| save.garden.can_water(i)).collect(); // a sweep that starts on one of these waters (#688)
     let (row, cell) = (k.r(8.0, 606.0, 374.0, 96.0), 74.0 * m);
     let at = |p: Vec2| {
         let i = ((p.x - k.p(9.0, 0.0).x) / cell).floor();
         (row.contains(p) && i >= 0.0).then_some(i as usize)
     };
     let tin = n + sleeping.is_some() as usize;
-    let over = |p: Vec2| at(p).filter(|&i| ready.get(i) == Some(&true));
+    let over = |p: Vec2| at(p).filter(|&i| ready.get(i) == Some(&true) || thirsty.get(i) == Some(&true));
     let mut sweep = SWEEP.take();
     let press = moving.is_none() && crate::pressed();
     if sweep.is_none() && press {
@@ -225,7 +301,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         let empty: Vec<bool> = (0..n).map(|i| plot(&save.garden, i).bud.is_none()).collect();
         // a sweep that starts on the seed tin plants: the empty plots it crosses count
         let sow_over = |p: Vec2| at(p).filter(|&i| i == tin || empty.get(i) == Some(&true));
-        sweep::drive(&mut sweep, press, cell, sow_over, |i| {
+        sweep::drive(&mut sweep, press, pointer(), sweep::finger_down(), cell, sow_over, |i| {
             if i >= n {
                 return true; // the tin itself, where the press began
             }
@@ -242,8 +318,13 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             true
         })
     } else {
-        sweep::drive(&mut sweep, press, cell, over, |i| {
-            if let Some(bud) = save.garden.harvest(i) {
+        sweep::drive(&mut sweep, press, pointer(), sweep::finger_down(), cell, over, |i| {
+            if save.garden.water(i) {
+                crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
+                sfx::play("pour-mana");
+                WATERED.with_borrow_mut(|w| w.push((get_time(), i)));
+                store.write(save);
+            } else if let Some(bud) = save.garden.harvest(i) {
                 crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
                 // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
                 sfx::play(["pop-1", "pop-2"][GATHER.with_borrow(Vec::len).min(1)]);
@@ -257,6 +338,13 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     if f.began {
         GATHER.with_borrow_mut(Vec::clear);
         POPS.with_borrow_mut(Vec::clear);
+        WATERED.with_borrow_mut(Vec::clear);
+    }
+    if f.lifted == Some(true) && !sow {
+        let n = WATERED.with_borrow(Vec::len);
+        if n > 0 {
+            crate::log::log("rush", &format!("n={n} via=sweep"));
+        }
     }
     match (f.lifted, sow, GATHER.with_borrow(|g| g.first().copied())) {
         (Some(false), true, _) => {
@@ -291,6 +379,25 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             place::progress_ring(c, r, GREEN as usize, p.frac, m);
             if p.bloomed {
                 notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
+                if let Some(b) = save.garden.bloom_in(i) {
+                    if b.shimmer {
+                        super::bloom::shimmer(jw, c, r * 0.9, now);
+                    }
+                    if b.new || !b.seen {
+                        // a little gold sticker top left, mirroring the notify dot (as Bloom's)
+                        let st = c + vec2(-r * 0.74, -r * 0.74);
+                        jw.glow(st, 16.0 * m, fade(GLOW_GOLD, 0.6));
+                        jewel::sparkle(st, 15.0 * m * (0.92 + 0.08 * (now * 2.4).sin()), 0.2, STAR_GOLD);
+                        // the word sits on its own night pill under the star, off the locket's rings
+                        let (pen, at) = (Style::SpeechLarge.px(13.0 * m).tint(STAR_GOLD), st + vec2(0.0, 20.0 * m));
+                        let (w, h) = (measure(pen, "new!") + 4.0 * m, 14.0 * m);
+                        let y = at.y - h * 0.75;
+                        draw_rectangle(at.x - w / 2.0, y, w, h, PILL_DARK);
+                        draw_circle(at.x - w / 2.0, y + h / 2.0, h / 2.0, PILL_DARK);
+                        draw_circle(at.x + w / 2.0, y + h / 2.0, h / 2.0, PILL_DARK);
+                        text(pen, "new!", at, 0.5);
+                    }
+                }
             }
             place::caption(c, r, &p.bud.map_or("empty plot".to_string(), bud_name).to_lowercase(), chosen, 1.0, m);
             if tap && moving.is_none() && i != pick {
@@ -308,31 +415,11 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
 
     // the ribbon, the herbarium and the pantry
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
-    let shown = plot(&save.garden, pick);
-    let g = &save.garden;
-    let todo = match (shown.bud, shown.bloomed) {
-        (None, _) => Some("plant a seed"),
-        (_, true) => Some("harvest"),
-        _ => g.can_water(pick).then_some("water it"),
-    };
-    if let (None, Some(label)) = (moving, todo) {
-        if place::ribbon(jw, &k, label, e, now) {
-            match (shown.bud, shown.bloomed) {
-                (None, _) => ev = Some(Event::OpenPot),
-                (Some(bud), true) => {
-                    if save.garden.harvest(pick).is_some() {
-                        GATHER.set(vec![bud]);
-                        store.write(save);
-                        MOMENT.set(Some((get_time(), pick, bud)));
-                    }
-                }
-                _ => {
-                    if save.garden.water(pick) {
-                        sfx::play("pour-mana");
-                        store.write(save);
-                    }
-                }
-            }
+    let todo = act(&save.garden, pick);
+    if moving.is_none() && place::ribbon_w(jw, &k, todo.label(), e, now, 206.0) {
+        ev = perform(save, pick, todo, get_time());
+        if todo == Act::Harvest {
+            store.write(save);
         }
     }
     let pantry = k.p(338.0, 762.0);
@@ -362,6 +449,13 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             let c = k.p(46.0 + i as f32 * 74.0, 648.0);
             draw_circle_lines(c.x, c.y, (24.0 + 22.0 * ease(u)) * m, 2.5 * m * (1.0 - u), fade(WHITE, 0.9 * (1.0 - u)));
             jewel::sparkle(c + vec2(18.0, -18.0) * m * ease(u), 9.0 * m * (1.0 - u), 0.0, fade(BUTTER, 1.0 - u));
+        }
+    }
+    for (at, i) in WATERED.with_borrow(|w| w.clone()) {
+        let u = (get_time() - at) as f32 / 0.9;
+        if (0.0..1.0).contains(&u) {
+            let c = k.p(46.0 + i as f32 * 74.0, 648.0);
+            text(Style::Body.px(15.0 * m).tint(fade(BUTTER, 1.0 - u * u)), &format!("+{} min", coven_meta::garden::WATER_MIN), c + vec2(0.0, -(34.0 + 26.0 * ease(u)) * m), 0.5);
         }
     }
     ev
@@ -480,8 +574,11 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, blo
     let arrive = pop(e, 0.45, 0.45).min(pop(su, 0.0, 1.0));
     // after the harvest the plant tucks away (2.9 to 3.0 s) and leaves the empty mound, with a ring of sparkles
     let tuck = t.map_or(1.0, |t| if t < 2.9 { 1.0 } else if t < 3.0 { 1.0 - (t - 2.9) / 0.1 } else { pop(t, 3.0, 0.35) });
-    let base = bed - vec2(0.0, (1.0 + hop) * m);
-    let h = 150.0 * m * (1.0 - squash + (now * 1.4).sin() * 0.008) * arrive * tuck;
+    let wu = ((get_time() - WIGGLED.get()) / 0.4) as f32;
+    let wiggle = if (0.0..1.0).contains(&wu) { (wu * TAU * 3.0).sin() * 5.0 * m * (1.0 - wu) } else { 0.0 };
+    let press = if get_time() - PRESSED.get() < 0.08 { 0.96 } else { 1.0 }; // the hero is a button (#701)
+    let base = bed - vec2(-wiggle, (1.0 + hop) * m);
+    let h = 150.0 * m * press * (1.0 - squash + (now * 1.4).sin() * 0.008) * arrive * tuck;
     match bud {
         Some(b) if h > 1.0 => grown(art, b, stage, base, super::pot_sheet::bloom_h_fit(art, b, h, 210.0 * m)),
         Some(_) => {}
@@ -674,7 +771,7 @@ mod tests {
     fn a_plot_shows_its_growth_and_names_what_is_left() {
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)), None, Some(Bud::Plant(Species::Corn))], mana: [0, 0, 0, 5, 0, 0], ..Default::default() };
         g.bloom(10, || 1);
-        assert_eq!((line(&g, 0, &plot(&g, 0)), line(&g, 1, &plot(&g, 1))), ("blooms in 15 min".into(), "plant here".into()));
+        assert_eq!((line(&g, 0, &plot(&g, 0)), line(&g, 1, &plot(&g, 1))), ("15 focused min to bloom".into(), "plant here".into()));
         assert!(matches!(plot(&g, 0).stage(), Stage::Bud) && plot(&g, 0).frac == 0.4);
         g.bloom(15, || 1);
         let p = plot(&g, 2);
@@ -694,6 +791,54 @@ mod tests {
         // opened from Main, or left some other way, they still close to Main
         assert_eq!(back_to(opened_from(false, Main, Herbarium), Herbarium, Main), Main);
         assert_eq!(back_to(opened, PotSheet, FocusDone), FocusDone);
+    }
+
+    #[test]
+    fn feed_and_bloom_close_back_to_the_garden_too() {
+        use Screen::*;
+        for to in [Feed, Bloom] {
+            let opened = opened_from(false, GardenPlace, to);
+            assert_eq!(back_to(opened, to, Main), GardenPlace);
+        }
+        // Bloom's harvest goes on to Feed, which still closes to the Garden
+        assert!(opened_from(true, Bloom, Feed));
+    }
+
+    #[test]
+    fn the_sweep_leaves_a_shimmer_and_an_unseen_bloom_in_place() {
+        let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
+        g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
+        g.blooms.iter_mut().for_each(|b| b.seen = true);
+        g.blooms[1].shimmer = true;
+        g.blooms[2].seen = false;
+        let ready: Vec<bool> = (0..3).map(|i| sweepable(&g, i)).collect();
+        assert_eq!(ready, [true, false, false]);
+        let over = |p: Vec2| (p.x >= 0.0).then(|| (p.x / 100.0) as usize).filter(|&i| ready.get(i) == Some(&true));
+        let mut s = sweep::Sweep::start(vec2(50.0, 0.0), 100.0, over).unwrap();
+        for i in s.feed(vec2(290.0, 0.0), over) {
+            g.harvest(i);
+        }
+        assert_eq!((g.pots[0], g.blooms.len()), (None, 2), "only the plain bloom was eaten");
+    }
+
+    #[test]
+    fn the_hero_tap_fires_the_same_action_as_the_ribbon() {
+        let mut save = Save::default();
+        save.garden = Garden { pots: vec![None, Some(Bud::Plant(Species::Kale)), Some(Bud::Plant(Species::Corn))], ..Default::default() };
+        save.garden.bloom(coven_meta::garden::BLOOM_MIN, || 1);
+        save.garden.pots[1] = Some(Bud::Plant(Species::Kale));
+        save.garden.blooms.retain(|b| b.pot != 1);
+        save.garden.blooms.iter_mut().for_each(|b| b.seen = true);
+        // the ribbon's label and the hero's tap both come from `act`, so an empty plot, a growing one and a bloom agree
+        assert_eq!((act(&save.garden, 0), act(&save.garden, 1), act(&save.garden, 2)), (Act::Plant, Act::Focus, Act::Harvest));
+        assert_eq!(perform(&mut save, 0, Act::Plant, 0.0), Some(Event::OpenPot));
+        assert_eq!(perform(&mut save, 1, Act::Focus, 0.0), Some(Event::OpenFocus));
+        save.garden.blooms[0].seen = false;
+        assert_eq!(act(&save.garden, 2), Act::Look);
+        assert_eq!(perform(&mut save, 2, Act::Look, 0.0), Some(Event::OpenPotBloom(2)));
+        save.garden.blooms[0].seen = true;
+        assert_eq!(perform(&mut save, 2, Act::Harvest, 0.0), None);
+        assert!(save.garden.pots[2].is_none() && MOMENT.get().is_some(), "a harvest empties the pot and starts the moment");
     }
 
     #[test]
