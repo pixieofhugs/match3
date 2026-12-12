@@ -102,8 +102,8 @@ impl Game {
     }
 
     /// A blocker lesson's swap: one that clears exactly one layer, so the rule can be repeated and copied. The refill is
-    /// unknown, so each swap is judged on 8 peeks: fewest peeks that clear other than one, then the smallest clear, then
-    /// fewest cascades, then nearest mid-board. None when no swap touches a blocker.
+    /// unknown, so each swap is judged on 8 peeks and must clear at least one layer on every peek; then fewest peeks that
+    /// clear other than one, the smallest clear, fewest cascades and nearest mid-board. None when no swap reliably clears.
     pub fn teach_blocker(&self) -> Option<(usize, usize)> {
         let (w, h) = (self.w as i32, (self.cells.len() / self.w) as i32);
         let off = |i: usize| (2 * (i % self.w) as i32 - w + 1).abs() + (2 * (i / self.w) as i32 - h + 1).abs();
@@ -120,7 +120,7 @@ impl Game {
                     .collect::<Option<_>>()?;
                 let most = hits.iter().map(|h| h.0).max()?;
                 let misses = hits.iter().filter(|h| h.0 != 1).count();
-                (most > 0).then_some(((misses, most, hits.iter().filter(|h| h.1).count(), off(a) + off(b)), (a, b)))
+                hits.iter().all(|h| h.0 >= 1).then_some(((misses, most, hits.iter().filter(|h| h.1).count(), off(a) + off(b)), (a, b)))
             })
             .min_by_key(|&(k, _)| k)
             .map(|(_, m)| m)
@@ -603,6 +603,21 @@ grid
         let mut g = board(&level, &[(30, R), (31, Cell::Ribbon(0)), (32, R)]);
         let s = g.match_wave(&[]).unwrap();
         assert_eq!((s.ribbons, s.jars), (vec![31], vec![(24, 1)]));
+    }
+
+    #[test]
+    fn a_blocker_lesson_skips_a_swap_that_clears_only_by_refill_luck() {
+        // left: R R R in row 5 clears nothing itself, but a red refill at the top can cascade into the cloud at 8;
+        // right: R R R in row 4 always clears the two clouds above it
+        let level = format!("goal clouds\ngrid\n{ROWS}.1.....\n{ROWS}....11.\n{}", ROWS.repeat(3));
+        let mut g = board(&level, &[]);
+        for (i, c) in g.cells.iter_mut().enumerate().filter(|(_, c)| c.is_piece()) {
+            *c = Cell::Gem(1 + ((i % 7 + 2 * (i / 7)) % 4) as u8); // no swap matches
+        }
+        for i in [0, 7, 36, 37, 42, 32, 33, 41] {
+            g.cells[i] = R;
+        }
+        assert_eq!(g.teach_blocker(), Some((34, 41)));
     }
 
     #[test]
