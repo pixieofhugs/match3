@@ -46,16 +46,26 @@ const CARRY_PX: f32 = 14.0;
 /// The seconds a let-go food takes to float back to its bowl.
 const FLOAT_HOME: f64 = 0.35;
 
+/// "x,y@t0,t1" as (mockup point, press second, let-go second); None when it is not that shape.
+fn parse_carry(v: &str) -> Option<(Vec2, f64, f64)> {
+    let (xy, ts) = v.split_once('@')?;
+    let (x, y) = xy.split_once(',')?;
+    let (a, b) = ts.split_once(',')?;
+    Some((vec2(x.parse().ok()?, y.parse().ok()?), a.parse().ok()?, b.parse().ok()?))
+}
+
+/// A press that moved `d` (mockup px) with CARRY_PX scaled by `m`: None undecided, Some(true) lift, Some(false) swipe.
+fn carry_step(d: Vec2, m: f32) -> Option<bool> {
+    (d.length() > CARRY_PX * m).then(|| d.y < 0.0 && d.y.abs() > d.x.abs())
+}
+
 /// The finger this frame: (just pressed, held, where, made up). Desktop testing (numeric SIGILS_BANK only):
 /// SIGILS_CARRY="x,y@t0,t1" presses the picked bowl t0 seconds in, drags to mockup point (x, y) and lets go at t1.
 fn hand(k: &Mock) -> (bool, bool, Vec2, bool) {
     static SIM: std::sync::OnceLock<Option<(Vec2, f64, f64)>> = std::sync::OnceLock::new();
     let sim = SIM.get_or_init(|| {
         let v = std::env::var("SIGILS_CARRY").ok().filter(|_| crate::store::test_bank().is_some())?;
-        let (xy, ts) = v.split_once('@')?;
-        let (x, y) = xy.split_once(',')?;
-        let (a, b) = ts.split_once(',')?;
-        Some((vec2(x.parse().ok()?, y.parse().ok()?), a.parse().ok()?, b.parse().ok()?))
+        parse_carry(&v)
     });
     let was = WAS_DOWN.get();
     let (down, pos, made_up) = match sim {
@@ -238,7 +248,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         if let Some((_, from, t0)) = home.filter(|h| h.0 == i) {
             let u = ((get_time() - t0) / FLOAT_HOME).min(1.0) as f32;
             let p = from.lerp(b, u * u * (3.0 - 2.0 * u)) - vec2(0.0, 30.0 * m * (u * std::f32::consts::PI).sin());
-            super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, p + vec2(0.0, 12.0 * m), 74.0 * m);
+            super::garden::grown(art, Bud::Plant(s), Stage::Bloom, p, 74.0 * m); // out of the bowl: no soil under it
             if u >= 1.0 {
                 HOME.set(None);
             }
@@ -289,14 +299,14 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     if let Some(mut h) = hold {
         h.at = pos;
         let d = pos - h.from;
-        if !h.lifted && down && d.length() > CARRY_PX * m {
-            if d.y < 0.0 && d.y.abs() > d.x.abs() {
+        match carry_step(d, m).filter(|_| !h.lifted && down) {
+            Some(true) => {
                 h.lifted = true;
                 parts::shelf_cancel(); // the finger carries the food; it is not swiping the table
                 on_card(pick, h.i);
-            } else {
-                hold = None; // sideways is the table's swipe
             }
+            Some(false) => hold = None, // sideways is the table's swipe
+            None => {}
         }
         if hold.is_some() && !down {
             hold = None;
@@ -319,7 +329,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         let p = h.at - vec2(0.0, 26.0 * m);
         jw.glow(p, 60.0 * m, GLOW_FEED.with_alpha(0.6));
         jewel::sparkle(p + vec2(-26.0, -34.0) * m, 9.0 * m * (0.7 + 0.3 * (now * 5.0).sin()), 0.0, WHITE);
-        super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, p + vec2(0.0, 12.0 * m), 80.0 * m);
+        super::garden::grown(art, Bud::Plant(s), Stage::Bloom, p, 80.0 * m);
     }
     if let Some((f, t)) = fed {
         moment(jw, art, &k, f, t, star_heart_at(heart, f.star, m), gift, pick.1, now);
@@ -493,6 +503,22 @@ fn shown(mut pantry: Vec<(Species, usize)>, want: Option<Species>) -> Vec<(Speci
 mod tests {
     use super::*;
     use crate::screen::{next, Event, Screen};
+
+    #[test]
+    fn a_press_lifts_when_it_goes_up_and_swipes_otherwise() {
+        assert_eq!(carry_step(vec2(0.0, -13.0), 1.0), None);
+        assert_eq!(carry_step(vec2(0.0, -15.0), 1.0), Some(true));
+        assert_eq!(carry_step(vec2(10.0, -11.0), 1.0), Some(true));
+        assert_eq!(carry_step(vec2(15.0, -5.0), 1.0), Some(false));
+        assert_eq!(carry_step(vec2(0.0, 15.0), 1.0), Some(false));
+    }
+
+    #[test]
+    fn the_carry_script_parses_or_is_none() {
+        assert_eq!(parse_carry("225,200@3,30"), Some((vec2(225.0, 200.0), 3.0, 30.0)));
+        assert_eq!(parse_carry("225@3"), None);
+        assert_eq!(parse_carry("a,b@1,2"), None);
+    }
 
     #[test]
     fn a_food_is_mid_edit_only_on_the_visit_it_was_tapped() {
