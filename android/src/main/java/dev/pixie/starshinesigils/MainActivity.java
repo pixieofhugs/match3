@@ -241,14 +241,10 @@ class ResizingLayout
         //% RESIZING_LAYOUT_ON_APPLY_WINDOW_INSETS
 
         if (Build.VERSION.SDK_INT >= 30) {
-            Insets imeInsets = insets.getInsets(WindowInsets.Type.ime());
             Insets sysInsets = insets.getInsets(WindowInsets.Type.systemBars());
 
-            // When IME is visible then we dont need bottom inset
+            // Ignore the IME (#640): resizing for the keyboard shrank the whole GL page.
             int bottomPadding = sysInsets.bottom;
-            if (imeInsets.bottom > 0) {
-                bottomPadding = imeInsets.bottom;
-            }
 
             // The sys insets change when orientation changes and sys bars
             // change position.
