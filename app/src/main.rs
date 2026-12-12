@@ -311,7 +311,9 @@ fn start_intro(pl: &mut Play, save: &coven_meta::Save, level_no: u32, teach: Opt
     if let Some((a, b)) = combo {
         (pl.shown[a], pl.shown[b]) = (pl.game.cells[a], pl.game.cells[b]);
     }
-    pl.guide = combo.or_else(|| pl.intro.and_then(|_| pl.game.bot_move())).or(teach);
+    // a blocker lesson clears one blocker, so the player can repeat it; the greedy bot would wipe several
+    let blocker = pl.intro.filter(|it| it.goal == tutorial::BLOCKERS).and_then(|_| pl.game.teach_blocker());
+    pl.guide = combo.or(blocker).or_else(|| pl.intro.and_then(|_| pl.game.bot_move())).or(teach);
 }
 
 /// Cast: each picked charm's piece is already on its cell; spend its use, start its flight and its pulse.

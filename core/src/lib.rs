@@ -542,7 +542,7 @@ impl Game {
         g
     }
 
-    /// The greedy bot's move (also the ElementIntro's pointed swap, except level 9's combo intro, which uses `teach_combo`): the one that collects the most goal gems; ties go to the move that
+    /// The greedy bot's move (also the ElementIntro's pointed swap, except level 9's combo intro, which uses `teach_combo`, and blocker intros, which use `teach_blocker`): the one that collects the most goal gems; ties go to the move that
     /// brings star seeds nearest the bottom. Judged on `PEEKS` peeks, never the real refills.
     pub fn bot_move(&self) -> Option<(usize, usize)> {
         let left = |g: &Game| g.goals.iter().map(|x| x.1).sum::<u32>() + g.blockers_left();

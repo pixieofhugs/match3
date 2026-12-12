@@ -101,6 +101,31 @@ impl Game {
         self.blocker_goals.iter().map(|g| self.blocker_left(g)).sum()
     }
 
+    /// A blocker lesson's swap: one that clears exactly one layer, so the rule can be repeated and copied. The refill is
+    /// unknown, so each swap is judged on 8 peeks and must clear at least one layer on every peek; then fewest peeks that
+    /// clear other than one, the smallest clear, fewest cascades and nearest mid-board. None when no swap reliably clears.
+    pub fn teach_blocker(&self) -> Option<(usize, usize)> {
+        let (w, h) = (self.w as i32, (self.cells.len() / self.w) as i32);
+        let off = |i: usize| (2 * (i % self.w) as i32 - w + 1).abs() + (2 * (i / self.w) as i32 - h + 1).abs();
+        let before = self.blockers_left();
+        self.legal_moves()
+            .into_iter()
+            .filter_map(|(a, b)| {
+                let hits: Vec<(u32, bool)> = (0..8)
+                    .map(|k| {
+                        let mut t = self.peek(k);
+                        let steps = t.swap(a, b)?;
+                        Some((before.saturating_sub(t.blockers_left()), steps.len() > 1))
+                    })
+                    .collect::<Option<_>>()?;
+                let most = hits.iter().map(|h| h.0).max()?;
+                let misses = hits.iter().filter(|h| h.0 != 1).count();
+                hits.iter().all(|h| h.0 >= 1).then_some(((misses, most, hits.iter().filter(|h| h.1).count(), off(a) + off(b)), (a, b)))
+            })
+            .min_by_key(|&(k, _)| k)
+            .map(|(_, m)| m)
+    }
+
     /// One wave's hits. Each cloud next to a `matched` cell or in a blast loses one layer, however
     /// often it's hit; frost under each `cleared` cell loses one. Returns (cell, layers left) of each.
     pub(crate) fn hit_blockers(&mut self, matched: &[usize], mut blasted: Vec<usize>, cleared: &[usize]) -> (Hits, Hits) {
@@ -578,5 +603,48 @@ grid
         let mut g = board(&level, &[(30, R), (31, Cell::Ribbon(0)), (32, R)]);
         let s = g.match_wave(&[]).unwrap();
         assert_eq!((s.ribbons, s.jars), (vec![31], vec![(24, 1)]));
+    }
+
+    #[test]
+    fn a_blocker_lesson_skips_a_swap_that_clears_only_by_refill_luck() {
+        // left: R R R in row 5 clears nothing itself, but a red refill at the top can cascade into the cloud at 8;
+        // right: R R R in row 4 always clears the two clouds above it
+        let level = format!("goal clouds\ngrid\n{ROWS}.1.....\n{ROWS}....11.\n{}", ROWS.repeat(3));
+        let mut g = board(&level, &[]);
+        for (i, c) in g.cells.iter_mut().enumerate().filter(|(_, c)| c.is_piece()) {
+            *c = Cell::Gem(1 + ((i % 7 + 2 * (i / 7)) % 4) as u8); // no swap matches
+        }
+        for i in [0, 7, 36, 37, 42, 32, 33, 41] {
+            g.cells[i] = R;
+        }
+        assert_eq!(g.teach_blocker(), Some((34, 41)));
+    }
+
+    #[test]
+    fn a_blocker_lesson_swap_clears_exactly_one_layer() {
+        let one = |g: &Game, (a, b): (usize, usize)| {
+            let mut t = g.clone();
+            t.swap(a, b).unwrap();
+            g.blockers_left().saturating_sub(t.blockers_left()) == 1
+        };
+        for n in [11, 17, 24, 25, 37, 43, 49, 56, 64, 73] {
+            let level = parse(&std::fs::read_to_string(format!("{}/../levels/{n:04}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap();
+            let (mut possible, mut hit) = (0, 0);
+            for seed in 0..20 {
+                let g = Game::new(&level, seed);
+                let pick = g.teach_blocker();
+                // a swap that clears exactly one on every peek; the real refill is another deal, so a hit is likely, not certain
+                let exists = g.legal_moves().into_iter().any(|(a, b)| {
+                    (0..8).all(|k| {
+                        let mut t = g.peek(k);
+                        t.swap(a, b).is_some() && g.blockers_left().saturating_sub(t.blockers_left()) == 1
+                    })
+                });
+                possible += exists as u32;
+                hit += pick.is_some_and(|p| exists && one(&g, p)) as u32;
+            }
+            eprintln!("level {n}: exactly one on {hit}/{possible} seeds");
+            assert!(hit * 5 >= possible * 4, "level {n}: {hit}/{possible}");
+        }
     }
 }
