@@ -63,6 +63,8 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
+    // parts (#357): the header, today's page, the answer's button, then each earlier page
+    stage::part(0, k.r(0.0, 0.0, 390.0, 80.0));
     let mut ev = header(&k, jw, "Journal").then_some(Event::Back);
 
     // today's page of the diary you share: her question in her hand, your answer on the ruled lines under it
@@ -70,6 +72,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     let question = wrap(SCRIPT, &me.fill(lines.ask(day)), 20.0 * m, 290.0 * m);
     let dy = 30.0 * (question.len() as f32 - 2.0).max(0.0);
     let page = k.r(24.0, 84.0, 342.0, 312.0 + dy);
+    stage::part(1, page);
     rrect_fill(Rect::new(page.x + 3.0 * m, page.y + 6.0 * m, page.w, page.h), 12.0 * m, |_| Color::new(0.05, 0.02, 0.12, 0.5));
     rrect_fill(page, 12.0 * m, |t| mix(reunion::PAPER_TOP, reunion::PAPER_FOOT, t));
     draw_line(page.x + 34.0 * m, page.y + 10.0 * m, page.x + 34.0 * m, page.bottom() - 10.0 * m, 1.2 * m, Color::new(0.94, 0.5, 0.68, 0.45)); // the margin
@@ -140,6 +143,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         }
         let ready = !draft.trim().is_empty();
         let answer = k.r(36.0, 420.0 + dy, 318.0, 62.0);
+        stage::part(2, answer);
         // the ribbon only appears once there's ink on the page: never dim() a ribbon, its pill plate reads as a glitch
         if ready {
             crate::ribbon_btn(jw, answer, "Write back", 20.0, m, now, true);
@@ -163,6 +167,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     }
 
     let (cx, top) = (x(195.0), y(if answered { 422.0 } else { 530.0 } + dy));
+    stage::part(3, Rect::new(x(16.0), top - 10.0 * m, 358.0 * m, 20.0 * m));
     let lw = text_w(DECO, "earlier pages", 14.0 * m);
     text_in(DECO, "earlier pages", cx, top + 5.0 * m, 14.0 * m, LBL);
     draw_line(x(16.0), top, cx - lw / 2.0 - 10.0 * m, top, 1.0 * m, fade(SV, 0.5));
@@ -198,8 +203,9 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     SCROLL.with(|s| s.set((scroll, drag)));
 
     let mut py = area_top + 4.0 * m - scroll * m;
-    for p in &pages {
+    for (n, p) in pages.iter().enumerate() {
         let r = Rect::new(x(16.0), py, 358.0 * m, height(p) * m);
+        stage::part(4 + n.min(3), r);
         py += r.h + 10.0 * m;
         // pages fade out as they scroll past the top of the list
         let a = ((r.y - area_top) / (20.0 * m) + 1.0).clamp(0.0, 1.0);

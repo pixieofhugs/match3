@@ -248,8 +248,10 @@ pub enum Motion {
     Burst,
     /// Slides up from the bottom.
     Sheet,
-    /// A quick fade and a slight rise.
+    /// A quick fade and a slight rise: the reduced-motion page change.
     Page,
+    /// The constellation (#357): parts fold into stars and bloom one by one (see `part`).
+    Stars,
 }
 
 impl Screen {
@@ -260,9 +262,91 @@ impl Screen {
             LevelStart | Pause | BankEmpty | OutOfMoves => Motion::Popup,
             Win => Motion::Burst,
             PotSheet | Feed => Motion::Sheet,
-            _ => Motion::Page,
+            _ if reduced() => Motion::Page,
+            _ => Motion::Stars,
         }
     }
+}
+
+thread_local! {
+    static REDUCED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static ARRIVAL: std::cell::Cell<(f32, bool)> = const { std::cell::Cell::new((f32::INFINITY, false)) };
+}
+/// The reduced-motion setting (`Save::calm`): pages fade and rise as before instead of folding into stars.
+pub fn set_reduced(on: bool) {
+    REDUCED.set(on);
+}
+fn reduced() -> bool {
+    REDUCED.get()
+}
+/// Where the current screen is in its page change: seconds since it came in (or since its exit began when leaving).
+/// Infinite means settled.
+pub fn set_arrival(since: f32, leaving: bool) {
+    ARRIVAL.set((since, leaving));
+}
+pub fn arrival() -> (f32, bool) {
+    ARRIVAL.get()
+}
+
+/// Seconds the old screen's parts take to fade out, and from the new screen's start to when its last star is gone.
+pub const PART_EXIT: f32 = 0.2;
+pub const PART_ARRIVE: f32 = 0.8;
+
+/// How a part is drawn mid page change: opaque 0..1, size about its own centre, a rise in mockup px, and how much of
+/// its star border is threaded (0..1, from top-centre both ways).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Part {
+    pub alpha: f32,
+    pub scale: f32,
+    pub dy: f32,
+    pub trace: f32,
+}
+const PART_SETTLED: Part = Part { alpha: 1.0, scale: 1.0, dy: 0.0, trace: 1.0 };
+
+fn win(s: f32, a: f32, d: f32) -> f32 {
+    ((s - a) / d).clamp(0.0, 1.0)
+}
+fn out(x: f32) -> f32 {
+    1.0 - (1.0 - x).powi(3)
+}
+fn in_out(x: f32) -> f32 {
+    if x < 0.5 { 4.0 * x * x * x } else { 1.0 - (-2.0 * x + 2.0).powi(3) / 2.0 }
+}
+/// When part `i` starts to bloom, seconds into the new screen: top to bottom, 0.04 s apart.
+fn bloom_at(i: usize) -> f32 {
+    0.16 + 0.04 * i as f32
+}
+/// Part `i`'s arrival `since` seconds in. Leaving, every part fades and shrinks to 88% together; coming in,
+/// parts bloom in order: alpha ease-out, a small overshoot in size, a 6 px rise, and the border thread.
+pub fn part_at(since: f32, leaving: bool, i: usize) -> Part {
+    if since.is_infinite() {
+        return PART_SETTLED;
+    }
+    if leaving {
+        let po = win(since, 0.0, PART_EXIT);
+        return Part { alpha: 1.0 - out(po), scale: 1.0 - 0.12 * po, ..PART_SETTLED };
+    }
+    let (st, q) = (bloom_at(i), win(since, bloom_at(i), 0.26));
+    Part { alpha: out(q), scale: 0.92 + 0.08 * back(q), dy: 6.0 * (1.0 - out(q)), trace: out(win(since, st, 0.32)) }
+}
+/// Part `i` of the current screen (see `set_arrival`).
+pub fn part(i: usize) -> Part {
+    let (since, leaving) = ARRIVAL.get();
+    part_at(since, leaving, i)
+}
+/// Part `i` takes taps once it has bloomed.
+pub fn part_live(i: usize) -> bool {
+    let (since, leaving) = ARRIVAL.get();
+    !leaving && since >= bloom_at(i) + 0.26
+}
+/// Star `i`: how far along its flight from the old part to the new one (0..1), and its opacity. `fresh` stars (no old
+/// part of their own) fade in where they start.
+pub fn star_at(since: f32, leaving: bool, i: usize, fresh: bool) -> (f32, f32) {
+    if leaving {
+        return (0.0, win(since, 0.0, 0.1));
+    }
+    let a = 1.0 - win(since, bloom_at(i) + 0.12, 0.15);
+    (in_out(win(since, 0.025 * i as f32, 0.2)), if fresh { a.min(win(since, 0.0, 0.1)) } else { a })
 }
 
 impl Motion {
@@ -271,13 +355,18 @@ impl Motion {
         match self {
             Motion::Cut => 0.0,
             Motion::Page => 0.25,
+            Motion::Stars => PART_ARRIVE,
             Motion::Burst => 0.35,
             Motion::Popup | Motion::Sheet => 0.3,
         }
     }
     /// Seconds an exit takes: shorter than the entrance.
     pub fn exit(self) -> f32 {
-        if self == Motion::Cut { 0.0 } else { 0.15 }
+        match self {
+            Motion::Cut => 0.0,
+            Motion::Stars => PART_EXIT,
+            _ => 0.15,
+        }
     }
 }
 
@@ -309,7 +398,7 @@ fn back(x: f32) -> f32 {
 pub fn shown(m: Motion, t: f32, leaving: bool, from_page: bool) -> Shown {
     use Motion::*;
     let d = if leaving { m.exit() } else { m.enter() };
-    if d == 0.0 {
+    if d == 0.0 || m == Stars {
         return SETTLED;
     }
     let x = (t / d).clamp(0.0, 1.0);
@@ -331,8 +420,9 @@ pub fn shown(m: Motion, t: f32, leaving: bool, from_page: bool) -> Shown {
 }
 
 /// Taps are ignored while a screen is leaving or still coming in, so a fast tap can't land on the wrong one.
+/// A Stars screen takes taps while it arrives, part by part (`part_live`), so only its exit holds them.
 pub fn busy(screen: Screen, since: f32, leaving: bool) -> bool {
-    leaving || since < screen.motion().enter()
+    leaving || (since < screen.motion().enter() && screen.motion() != Motion::Stars)
 }
 
 /// The screen flow between frames: seconds since the screen came in, or since its exit began while `going` holds the route it waits on.
@@ -353,6 +443,10 @@ impl Flow {
     pub fn busy(&self, mode: Screen) -> bool {
         busy(mode, self.since, self.going.is_some())
     }
+    /// The screen's entrance is still playing (parts may be taking taps already).
+    pub fn arriving(&self, mode: Screen) -> bool {
+        self.going.is_none() && self.since < mode.motion().enter()
+    }
     /// One frame of `dt` seconds on `mode`. Unless busy, the first event that `route` changes starts the exit,
     /// or else a `due` card (see `card`); once the exit has played, that route lands and is returned, exactly once.
     pub fn step(&mut self, mode: Screen, dt: f32, evs: Vec<Event>, due: Option<Screen>, route: impl Fn(Event) -> (Screen, Vec<Effect>)) -> Option<(Screen, Vec<Effect>)> {
@@ -366,13 +460,13 @@ impl Flow {
                 break;
             }
         }
-        if self.going.is_none() && !busy && mode != Screen::FocusDone && card(mode, due) != mode {
+        if self.going.is_none() && !busy && !self.arriving(mode) && mode != Screen::FocusDone && card(mode, due) != mode {
             (self.going, self.since) = (Some((card(mode, due), vec![])), 0.0);
         }
         let since = self.since;
         let landed = self.going.take_if(|_| since >= mode.motion().exit())?;
         self.since = 0.0;
-        self.from_page = matches!(mode.motion(), Motion::Page | Motion::Sheet);
+        self.from_page = matches!(mode.motion(), Motion::Page | Motion::Sheet | Motion::Stars);
         Some(landed)
     }
 }
@@ -699,6 +793,45 @@ mod tests {
         assert!(f.busy(Feed));
         assert_eq!(f.step(Feed, 0.05, vec![Back], None, |e| next(Feed, e, false)), None);
         assert!(f.going.is_none());
+    }
+
+    #[test]
+    fn parts_bloom_top_to_bottom_and_take_taps_once_landed() {
+        let at = |s: f32, i| {
+            set_arrival(s, false);
+            part(i)
+        };
+        for i in 0..6 {
+            assert_eq!(at(0.0, i).alpha, 0.0, "part {i} waits for its turn");
+            assert_eq!(at(PART_ARRIVE, i), PART_SETTLED, "part {i} is settled when the arrival ends");
+        }
+        for s in [0.2, 0.3, 0.4, 0.5] {
+            let a: Vec<f32> = (0..6).map(|i| at(s, i).alpha).collect();
+            assert!(a.windows(2).all(|w| w[0] >= w[1]), "{s}: {a:?}");
+        }
+        // a part takes taps from the end of its bloom; the next one a beat later
+        set_arrival(bloom_at(0) + 0.26, false);
+        assert!(part_live(0) && !part_live(1));
+        set_arrival(0.0, false);
+        assert!(!part_live(0));
+        // leaving, every part fades out and shrinks to 88%, and holds no taps
+        set_arrival(PART_EXIT, true);
+        assert_eq!((part(0).alpha, part(3).scale), (0.0, 0.88));
+        assert!(!part_live(0));
+        set_arrival(f32::INFINITY, false);
+    }
+
+    #[test]
+    fn a_stars_screen_takes_taps_while_it_arrives_but_not_while_it_leaves() {
+        let mut f = Flow::new();
+        assert_eq!(Main.motion(), Motion::Stars);
+        assert!(!f.busy(Main) && f.arriving(Main));
+        f.since = 1.0;
+        assert_eq!(f.step(Main, 0.05, vec![OpenFeed], None, |e| next(Main, e, false)), None);
+        assert!(f.busy(Main) && !f.arriving(Main));
+        set_reduced(true);
+        assert_eq!(Main.motion(), Motion::Page);
+        set_reduced(false);
     }
 
     #[test]

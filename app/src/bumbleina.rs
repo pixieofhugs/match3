@@ -5,6 +5,7 @@
 //! pose change is a swap to a second drawing (`armup`), not a far rotation of the first.
 //! Art comes from the art pipeline (design/bumbleina-rig.md); layers are pixel-aligned to the body images.
 use macroquad::prelude::*;
+use crate::stage::{draw_mesh, draw_texture_ex};
 
 /// An overlay layer and where its top-left sits on the body images, in body pixels.
 struct Layer {

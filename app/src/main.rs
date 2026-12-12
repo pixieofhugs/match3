@@ -9,6 +9,7 @@ mod plants;
 mod screen;
 mod screens;
 mod sfx;
+mod stage;
 mod store;
 mod tour;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
@@ -19,6 +20,8 @@ use jewel::{draw_circle, draw_circle_lines, keys, Dust, Jewels, Pose, GEMS, LIGH
 use macroquad::audio;
 use macroquad::prelude::*;
 use screen::{Effect, Event, Screen};
+// the page change's drawing: these shadow the prelude's, so a part's arrival applies to everything drawn in it (#357)
+use stage::{draw_arc, draw_ellipse, draw_ellipse_lines, draw_line, draw_mesh, draw_poly, draw_poly_lines, draw_rectangle, draw_text_ex, draw_texture_ex, draw_triangle};
 use std::collections::VecDeque;
 
 const fn hex(h: u32) -> Color {
@@ -401,7 +404,7 @@ fn pressed() -> bool {
 }
 /// A press while no screen is moving, whatever it lands on.
 fn tap_now() -> bool {
-    (is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some()) && !SHOWN.get().1
+    (is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some()) && !SHOWN.get().1 && stage::live()
 }
 /// A full-screen dim layer, faded with the transition and never scaled by it.
 fn backdrop(c: Color) {
@@ -1242,44 +1245,90 @@ fn dotted(pts: &[Vec2], gap: f32, r: f32, col: Color) {
 }
 /// The spec's `.sv` panel: the dark fill inside the board's star border.
 fn sv(r: Rect, rad: f32, m: f32) {
-    rrect_fill(r, rad, |_| Color::new(0.118, 0.078, 0.282, 0.95));
+    sv_fill(r, rad);
     star_edge(r, rad, m, true, 0.0);
 }
 /// An `.sv` with no corner sparkles, for the lower groups on a screen of stacked groups.
 fn sv_calm(r: Rect, rad: f32, m: f32) {
-    rrect_fill(r, rad, |_| Color::new(0.118, 0.078, 0.282, 0.95));
+    sv_fill(r, rad);
     star_edge(r, rad, m, false, 0.0);
+}
+/// The panel's fill; while its border is still being threaded (#357) it fades in with the thread.
+fn sv_fill(r: Rect, rad: f32) {
+    let k = (stage::trace() * 1.6).min(1.0);
+    rrect_fill(r, rad, |_| Color::new(0.118, 0.078, 0.282, 0.95 * k));
 }
 /// The board's star border (`Jewels::frame`) along a rounded rect turned `deg` about its centre:
 /// a lavender line with a halo, twinkling star dots every 40px and, if `corners`, a sparkle in each corner.
+/// While the part arrives (`stage::trace`) only that much of it is drawn, from top-centre both ways, with a sparkle at each end.
 fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
     let (c, rot) = (r.center(), Vec2::from_angle(deg.to_radians()));
     let turn = |p: Vec2| c + rot.rotate(p - c);
-    let pts: Vec<Vec2> = rrect_points(r, rad).into_iter().map(turn).collect();
+    let pts: Vec<Vec2> = std::iter::once(vec2(c.x, r.y)).chain(rrect_points(r, rad)).map(turn).collect();
     let (t, seed) = (get_time() as f32, (r.x * 7.0 + r.y) as u32);
     let short = r.w.min(r.h) / m;
     let s = (short / 160.0).clamp(0.4, 1.0); // sparkles shrink with the panel
-    star_path(&pts, m, 0.5 + 0.5 * s, seed, t, deg);
+    let trace = stage::trace();
+    let reach = star_path(&pts, m, 0.5 + 0.5 * s, seed, t, deg, trace);
     if !corners || short < 60.0 {
         return;
     }
     let k = rad.min(r.w / 2.0).min(r.h / 2.0) * 0.29;
+    let len: f32 = (0..pts.len()).map(|i| pts[i].distance(pts[(i + 1) % pts.len()])).sum();
     for (j, p) in [vec2(r.x + k, r.y + k), vec2(r.right() - k, r.y + k), vec2(r.right() - k, r.bottom() - k), vec2(r.x + k, r.bottom() - k)].into_iter().enumerate() {
-        let p = turn(p);
+        // the loop runs top-right, bottom-right, bottom-left, top-left, 9 points each; a corner shows once the line has passed it
+        let mid = 1 + (j + 3) % 4 * 9 + 4;
+        let (u, p) = ((0..mid).map(|i| pts[i].distance(pts[i + 1])).sum::<f32>(), turn(p));
+        if u > reach && len - u > reach {
+            continue;
+        }
         let tw = keys(jewel::clock(t, seed, 90 + j as u32, 4.0, 3.0), &[(0.0, 0.0), (0.9, 0.0), (0.95, 1.0), (1.0, 0.0)]);
         draw_circle(p.x, p.y, 9.0 * s * m, fade(LAVENDER, 0.18));
         draw_circle(p.x, p.y, 5.0 * s * m, fade(LAVENDER, 0.35));
         jewel::sparkle(p, (11.0 + 4.0 * tw) * s * m, deg, WHITE);
     }
 }
-/// The board's star line along any closed outline `pts`: lavender halo and line, a white core, and star dots every
-/// 40px that twinkle on their own clocks (`g` scales the dots).
-fn star_path(pts: &[Vec2], m: f32, g: f32, seed: u32, t: f32, deg: f32) {
-    outline(pts, 8.0 * m, fade(LAVENDER, 0.16));
-    outline(pts, 2.4 * m, LAVENDER);
-    outline(pts, 1.0 * m, fade(WHITE, 0.75));
+/// The part of a closed outline `pts` between `a` and `b` along its length.
+fn arc_of(pts: &[Vec2], a: f32, b: f32) -> Vec<Vec2> {
+    let (mut out, mut acc) = (vec![], 0.0);
+    for i in 0..pts.len() {
+        let (p, q) = (pts[i], pts[(i + 1) % pts.len()]);
+        let l = p.distance(q).max(0.001);
+        let (s0, s1) = ((a - acc).max(0.0), (b - acc).min(l));
+        if s0 < s1 {
+            if out.is_empty() {
+                out.push(p.lerp(q, s0 / l));
+            }
+            out.push(p.lerp(q, s1 / l));
+        }
+        acc += l;
+    }
+    out
+}
+/// The board's star line along any closed outline `pts` that starts at its top-centre: lavender halo and line, a white core,
+/// and star dots every 40px that twinkle on their own clocks (`g` scales the dots). `trace` (0..1) draws only that much,
+/// both ways from the start; returns how far along (from either end) the line reaches.
+fn star_path(pts: &[Vec2], m: f32, g: f32, seed: u32, t: f32, deg: f32, trace: f32) -> f32 {
     let seg = |i: usize| pts[i].distance(pts[(i + 1) % pts.len()]);
     let len: f32 = (0..pts.len()).map(seg).sum();
+    let reach = trace * len / 2.0;
+    let ends = [arc_of(pts, 0.0, reach), arc_of(pts, len - reach, len)];
+    let stroke = |w: f32, col: Color| {
+        if trace >= 1.0 {
+            outline(pts, w, col);
+        } else {
+            ends.iter().for_each(|e| e.windows(2).for_each(|s| draw_line(s[0].x, s[0].y, s[1].x, s[1].y, w, col)));
+        }
+    };
+    stroke(8.0 * m, fade(LAVENDER, 0.16));
+    stroke(2.4 * m, LAVENDER);
+    stroke(1.0 * m, fade(WHITE, 0.75));
+    if trace < 1.0 {
+        for head in [ends[0].last(), ends[1].first()].into_iter().flatten() {
+            draw_circle(head.x, head.y, 10.0 * m, fade(LAVENDER, 0.35));
+            jewel::sparkle(*head, 5.0 * m, t * 40.0, WHITE);
+        }
+    }
     let n = (len / (40.0 * m)).round().max(4.0) as usize;
     let (mut i, mut acc) = (0usize, 0.0f32);
     for k in 0..n {
@@ -1287,6 +1336,9 @@ fn star_path(pts: &[Vec2], m: f32, g: f32, seed: u32, t: f32, deg: f32) {
         while acc + seg(i) < want {
             acc += seg(i);
             i += 1;
+        }
+        if want > reach && len - want > reach {
+            continue;
         }
         let q = pts[i].lerp(pts[(i + 1) % pts.len()], (want - acc) / seg(i).max(0.001));
         let u = jewel::clock(t, seed, k as u32, 5.0, 6.0);
@@ -1298,10 +1350,11 @@ fn star_path(pts: &[Vec2], m: f32, g: f32, seed: u32, t: f32, deg: f32) {
             jewel::sparkle(q, 8.0 * g * m * tw, 45.0 * u + deg, WHITE);
         }
     }
+    reach
 }
 /// A Close or Back button: the round gem locket (gem 4, no label) with `g` on its face. True when tapped.
 fn corner_btn(jw: &Jewels, c: Vec2, r: f32, g: Glyph, m: f32) -> bool {
-    screens::locket_btn(jw, c, r, 4, "", m, get_time() as f32, &|c| glyph(g, c, 0.85 * r, SV))
+    stage::forced(|| screens::locket_btn(jw, c, r, 4, "", m, get_time() as f32, &|c| glyph(g, c, 0.85 * r, SV)))
 }
 /// Darkens a pill button that does nothing yet.
 fn dim(r: Rect, m: f32) {
@@ -1477,6 +1530,8 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
+    // its parts arrive top to bottom (#357): the top bar, the sky and mirror, the places, the vanity top
+    stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     // top bar: level locket, move bank, settings
     let lk = k.p(45.0, 45.0);
     draw_circle(lk.x, lk.y, 21.0 * m, hex(0xa99fd6));
@@ -1503,6 +1558,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         ev = Some(Event::OpenSettings);
     }
 
+    stage::part(2, k.r(8.0, 500.0, 374.0, 130.0));
     if paused {
         // under the places' names, so the pictures cannot cover it; the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
         let note = k.r(46.0, 600.0, 252.0, 19.0);
@@ -1517,6 +1573,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
 
     // the way home: cloud isles climb the sky and arc over her mirror to the castle
+    stage::part(1, k.r(0.0, 84.0, 390.0, 340.0));
     screens::road::way_home(&k, jw, now, kingdom);
     let at = screens::road::road_at(|x, y| k.p(x, y));
     let on_road = (0..=10).any(|i| tapped(round_hit(at[i] + ROAD_TAP_AT[i / 10] * m, ROAD_TAP_R[i / 10] * m)));
@@ -1571,7 +1628,9 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         screens::note(&k, k.r(20.0, 420.0 - h, 218.0, h), 2.0, &words);
     }
 
+    stage::part(2, k.r(8.0, 500.0, 374.0, 130.0));
     ev = places(&k, jw, player as usize, now).or(ev);
+    stage::part(3, k.r(8.0, 690.0, 374.0, 150.0));
 
     // the vanity top, and on it: focus, the Play locket with its runes, feed
     let ty = 812.0;
@@ -2187,11 +2246,12 @@ fn rrect_fill(r: Rect, rad: f32, col: impl Fn(f32) -> Color) {
     let rad = rad.min(r.w / 2.0).min(r.h / 2.0);
     let rows = (r.h / 2.0).ceil().max(1.0) as usize;
     let rh = r.h / rows as f32;
+    let overlap = if stage::translucent() { 0.0 } else { 0.5 }; // the overlap hides seams, but doubles up under alpha
     for k in 0..rows {
         let y = r.y + (k as f32 + 0.5) * rh;
         let into = (rad - (y - r.y)).max(y - (r.bottom() - rad)).max(0.0);
         let inset = rad - (rad * rad - into * into).max(0.0).sqrt();
-        draw_rectangle(r.x + inset, r.y + k as f32 * rh, r.w - 2.0 * inset, rh + 0.5, col(k as f32 / rows as f32));
+        draw_rectangle(r.x + inset, r.y + k as f32 * rh, r.w - 2.0 * inset, rh + overlap, col(k as f32 / rows as f32));
     }
 }
 fn outline(pts: &[Vec2], w: f32, col: Color) {
@@ -3003,8 +3063,14 @@ async fn main() {
             next_frame().await;
             continue;
         }
+        screen::set_reduced(save.calm);
         let shown = flow.shown(mode);
         SHOWN.set((shown, flow.busy(mode)));
+        let stars = mode.motion() == screen::Motion::Stars;
+        stage::begin(stars, flow.since, flow.going.is_some(), page_pin());
+        if stars {
+            stage::part(0, Rect::new(0.0, 0.0, screen_width(), screen_height())); // a screen that declares no parts is one
+        }
         if !over_board(mode) {
             pose(shown);
         }
@@ -3236,6 +3302,7 @@ async fn main() {
         if save.sounds != switches {
             store.write(&save);
         }
+        stage::end(&jw, flow.going.is_some());
         evs.extend(screens::bubble()); // over the screen, in its pose and under its veil
         unpose(shown);
         let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)); // after the draw, which sets one_more on its tap
@@ -3503,6 +3570,13 @@ fn shot() {
             std::process::exit(0);
         }
     }
+}
+
+/// Desktop testing (numeric SIGILS_BANK only): SIGILS_PAGE_T=s holds the screen that follows a page change at s seconds
+/// into that change (0.2 s of the old screen's exit, then its arrival), so shots can catch the stars (#357).
+fn page_pin() -> Option<f32> {
+    static PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    *PIN.get_or_init(|| std::env::var("SIGILS_PAGE_T").ok().filter(|_| store::test_bank().is_some()).and_then(|v| v.parse().ok()))
 }
 
 thread_local! {

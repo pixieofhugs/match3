@@ -101,6 +101,9 @@ pub struct Save {
     /// Focus-timed producers and their basket (#443). Old files have none.
     #[serde(default)]
     pub brews: brew::Brews,
+    /// Reduced motion (#357): pages fade in instead of folding into stars. Off by default; old files load as off.
+    #[serde(default)]
+    pub calm: bool,
 }
 
 fn yes() -> bool {
@@ -113,7 +116,7 @@ fn switches() -> [bool; 3] {
 
 impl Save {
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default() };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
