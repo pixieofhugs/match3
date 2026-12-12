@@ -109,6 +109,11 @@ impl Barn {
         Animal::ALL.into_iter().filter(move |a| level >= a.arrives())
     }
 
+    /// The first animal awake at `level` with something in its basket (#690): where the Barn opens.
+    pub fn first_ready(&self, level: u32) -> Option<Animal> {
+        Self::awake(level).find(|&a| self.stall(a).basket > 0)
+    }
+
     /// Lights `a`'s dark lantern for good, paying `LIGHT_COST` sun mana from `mana`. False (nothing
     /// spent) when it hasn't arrived at `level`, its lantern is already lit, or there isn't enough sun.
     pub fn light(&mut self, a: Animal, mana: &mut [u32; 6], level: u32) -> bool {
@@ -218,6 +223,16 @@ mod tests {
         assert_eq!(Barn::awake(Animal::Hen.arrives() - 1).count(), 0);
         assert_eq!(Barn::awake(Animal::Hen.arrives()).collect::<Vec<_>>(), [Animal::Hen]);
         assert_eq!(Barn::awake(Animal::Sheep.arrives()).count(), 4);
+    }
+
+    #[test]
+    fn the_first_animal_with_a_basket_is_the_one_to_open_on() {
+        let mut b = Barn::default();
+        assert_eq!(b.first_ready(LEVEL), None);
+        b.stalls[Animal::Bees as usize].basket = 1;
+        b.stalls[Animal::Sheep as usize].basket = 1;
+        assert_eq!(b.first_ready(LEVEL), Some(Animal::Bees));
+        assert_eq!(b.first_ready(Animal::Hen.arrives()), None, "an animal not here yet doesn't count");
     }
 
     #[test]
