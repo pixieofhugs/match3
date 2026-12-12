@@ -2824,7 +2824,7 @@ async fn main() {
     }
     if std::env::var("SIGILS_STATS").is_ok() {
         mode = Screen::Stats { from_settings: false }; // desktop testing: open on the play stats
-        stats = log::summary(&std::fs::read_to_string(log::path()).unwrap_or_default(), log::now_ms());
+        stats = log::summary(&log::read_all(), log::now_ms());
     }
     if std::env::var("SIGILS_GALLERY").is_ok() {
         mode = Screen::Gallery; // desktop testing: open on the board-element gallery
@@ -3283,7 +3283,7 @@ async fn main() {
                 (recent, labels) = (Vec::new(), Default::default()); // a day of app history needn't outlive the screen
             }
             if matches!(to, Screen::Stats { .. }) && !matches!(mode, Screen::Stats { .. }) {
-                stats = log::summary(&std::fs::read_to_string(log::path()).unwrap_or_default(), log::now_ms());
+                stats = log::summary(&log::read_all(), log::now_ms());
             }
             if matches!(mode, Screen::Create { .. }) && !matches!(to, Screen::Create { .. }) {
                 // leaving Create drops an unsaved draft
