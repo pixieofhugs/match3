@@ -256,7 +256,7 @@ fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool)
         let down = sweep::finger_down();
         let fresh = if down { sw.feed(pointer(), over) } else { vec![] };
         if sw.sweeping() {
-            parts::cancel_swipe();
+            parts::shelf_cancel();
         }
         for i in fresh {
             if let Some(s) = save.caves.pick(i, &mut save.garden) {

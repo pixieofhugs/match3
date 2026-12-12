@@ -675,8 +675,8 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
     Shelf { area, pitch, n, off: s.off, tap: tap.filter(|t| area.contains(*t)) }
 }
 
-/// A sweep along the row took the finger (#615): the swipe lets go and the row stays on its page.
-pub fn cancel_swipe() {
+/// Lets go of a swipe in progress and keeps the row on its page: a carried item (#617) or a sweep (#615) has the finger.
+pub fn shelf_cancel() {
     let mut s = SHELF.get();
     if let Some((_, off0)) = s.drag.take() {
         s.off = off0;
