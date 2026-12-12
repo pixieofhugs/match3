@@ -179,3 +179,19 @@ impl Level {
         s
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+
+    fn level(goal: &str, row: &str) -> super::Level {
+        parse(&format!("moves 10\ncolors 5\ngoal {goal}\ngrid\n{row}\n")).unwrap()
+    }
+
+    #[test]
+    fn needs_sees_a_goal_or_a_jar_of_the_colour() {
+        assert!(level("blue 3", "...").needs(4));
+        assert!(level("red 3", ".b.").needs(4));
+        assert!(!level("red 3", "...").needs(4));
+    }
+}
