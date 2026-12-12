@@ -105,8 +105,13 @@ pub fn caption(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32) {
 /// rising into place from 0.4 s after the screen opened, its label shrunk to clear the notches. Shown only when there
 /// is something to do; never dimmed. True when tapped.
 pub fn ribbon(jw: &Jewels, k: &Mock, label: &str, e: f32, now: f32) -> bool {
+    ribbon_w(jw, k, label, e, now, 252.0)
+}
+
+/// `ribbon` at mock width `w`, drawn and tapped alike: the Garden keeps 206 to clear its herbarium locket (x 233).
+pub fn ribbon_w(jw: &Jewels, k: &Mock, label: &str, e: f32, now: f32, w: f32) -> bool {
     let m = k.m;
-    let r = k.r(20.0, 736.0, 252.0, 52.0);
+    let r = k.r(20.0, 736.0, w, 52.0);
     let rise = (1.0 - ease((e - 0.4) / 0.3)) * 40.0 * m;
     if e <= 0.4 {
         return false;
