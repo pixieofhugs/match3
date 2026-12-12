@@ -180,6 +180,8 @@ pub struct Kitchen {
     pub book: Vec<Dish>,
     #[serde(deserialize_with = "crate::lenient")]
     pub dishes: [u32; 12],
+    /// How many recipes the book has shown her: those past it wear "new!".
+    pub seen: usize,
 }
 
 impl Kitchen {
@@ -355,6 +357,16 @@ mod tests {
         let back = crate::Save::from_json(&s.to_json()).unwrap();
         assert_eq!((back.kitchen.book.clone(), back.kitchen.left(0)), (vec![Dish::PumpkinSoup], Some(DISH2_MIN)));
         assert_eq!(back.kitchen, s.kitchen);
+    }
+
+    #[test]
+    fn new_clears_after_one_visit_to_the_book() {
+        let mut k = Kitchen { book: vec![Dish::Punch, Dish::NoodleBowl], seen: 1, ..Default::default() };
+        let new = |k: &Kitchen| k.book.iter().skip(k.seen).count();
+        assert_eq!(new(&k), 1);
+        k.seen = k.book.len();
+        assert_eq!(new(&k), 0);
+        assert_eq!(serde_json::from_str::<Kitchen>("{}").unwrap().seen, 0);
     }
 
     #[test]

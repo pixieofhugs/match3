@@ -60,6 +60,7 @@
       { "dish": null, "done_min": 0 }
     ],
     "book": ["pumpkin_soup"],
-    "dishes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+    "dishes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    "seen": 0
   }
 }
