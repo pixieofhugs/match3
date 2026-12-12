@@ -42,6 +42,8 @@ pub enum Screen {
     GardenPlace,
     /// The Barn's animals, lanterns and baskets (#438).
     BarnPlace,
+    /// The Caves' crystals and mushrooms, and a crystal's magic (#439).
+    CavesPlace,
     /// Today's question and earlier answers.
     Journal,
     /// Shown once after 3+ days away.
@@ -99,6 +101,8 @@ pub enum Event {
     OpenGarden,
     /// Main's Barn, once it wakes.
     OpenBarn,
+    /// Main's Caves, once they wake; Win's plant locket for a mushroom seed.
+    OpenCaves,
     OpenHerbarium,
     OpenJournal,
     /// Settings' "Name, pronouns, title".
@@ -165,9 +169,11 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
         // the won board is done with, so planting moves on to the next level
         (Win, OpenPot, _) => (PotSheet, vec![Effect::NewLevel]),
-        (Main | Bloom | GardenPlace, OpenFeed, _) => (Feed, vec![]),
+        (Win, OpenCaves, _) => (CavesPlace, vec![Effect::NewLevel]),
+        (Main | Bloom | GardenPlace | CavesPlace, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenGarden, _) => (GardenPlace, vec![]),
         (Main, OpenBarn, _) => (BarnPlace, vec![]),
+        (Main, OpenCaves, _) => (CavesPlace, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
         (Main, OpenPotBloom(_), _) => (Bloom, vec![]),
@@ -175,14 +181,14 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
-        (Main | Settings | Apps { .. } | FocusRun | GardenPlace | BarnPlace | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
+        (Main | Settings | Apps { .. } | FocusRun | GardenPlace | BarnPlace | CavesPlace | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (Bloom, vec![]),
         (Settings, OpenCreate, _) => (Create { editing: true }, vec![]),
         (Create { editing: true }, Meet { .. } | Back, _) => (Settings, vec![]),
         (Create { editing: false }, Meet { gift: true }, _) => (StarterGift, vec![]),
         // a save from before Create existed was already gifted
         (Create { editing: false }, Meet { gift: false }, _) => (Main, vec![]),
-        (FocusSetup | FocusRun | FocusDone | GardenPlace | BarnPlace | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Garden | Poured, _) => (Main, vec![]),
+        (FocusSetup | FocusRun | FocusDone | GardenPlace | BarnPlace | CavesPlace | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Garden | Poured, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),
@@ -707,7 +713,7 @@ mod tests {
 
     #[test]
     fn main_opens_every_home_and_care_screen_and_each_goes_back() {
-        for (ev, to) in [(OpenFocus, FocusSetup), (OpenPot, PotSheet), (OpenFeed, Feed), (OpenGarden, GardenPlace), (OpenJournal, Journal)] {
+        for (ev, to) in [(OpenFocus, FocusSetup), (OpenPot, PotSheet), (OpenFeed, Feed), (OpenGarden, GardenPlace), (OpenCaves, CavesPlace), (OpenJournal, Journal)] {
             assert_eq!(next(Main, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (Main, vec![]));
         }
@@ -771,6 +777,8 @@ mod tests {
     #[test]
     fn win_plants_a_seed_and_moves_on_a_level() {
         assert_eq!(next(Win, OpenPot, false), (PotSheet, vec![Effect::NewLevel]));
+        assert_eq!(next(Win, OpenCaves, false), (CavesPlace, vec![Effect::NewLevel]), "a mushroom seed is planted in the Caves");
+        assert_eq!(next(CavesPlace, OpenFeed, false), (Feed, vec![]));
     }
 
     #[test]

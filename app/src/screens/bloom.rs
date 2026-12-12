@@ -149,7 +149,8 @@ fn empty(g: &coven_meta::garden::Garden, jw: &Jewels) -> Option<Event> {
     let (m, now) = (k.m, get_time() as f32);
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
-    let (can_plant, why) = match (g.free_pot().is_some(), g.seeds.is_empty()) {
+    let no_seeds = g.seeds.iter().all(|s| s.grows_in_caves());
+    let (can_plant, why) = match (g.free_pot().is_some(), no_seeds) {
         (false, _) => (false, "buds bloom after 25 focused minutes"),
         (true, true) => (false, "your cups are empty \u{b7} win a level to find seeds"),
         (true, false) => (true, "your cups are empty: plant a seed to grow one"),
@@ -168,7 +169,7 @@ fn empty(g: &coven_meta::garden::Garden, jw: &Jewels) -> Option<Event> {
     pill_button(plant, "Plant a seed", true, m, now);
     if !can_plant {
         dim(plant, m);
-        blocked(plant, if g.seeds.is_empty() { "win a level to find seeds \u{2728}" } else { "every cup is growing \u{2728}" });
+        blocked(plant, if no_seeds { "win a level to find seeds \u{2728}" } else { "every cup is growing \u{2728}" });
     }
     text_in(BODY, "back to the garden", cx, y(799.0), 16.0 * m, BLUSH);
     if can_plant && tapped(plant) {

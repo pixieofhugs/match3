@@ -175,9 +175,9 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     let close = k.p(350.0, 52.0);
     let close_tap = corner_btn(jw, close, 20.0 * m, Glyph::Close, m);
 
-    // the seeds held, one packet per species
+    // the seeds held, one packet per species; mushroom seeds wait in the Caves (#439)
     let mut held: Vec<(Species, usize)> = Vec::new();
-    for &s in &g.seeds {
+    for &s in g.seeds.iter().filter(|s| !s.grows_in_caves()) {
         match held.iter_mut().find(|h| h.0 == s) {
             Some(h) => h.1 += 1,
             None => held.push((s, 1)),

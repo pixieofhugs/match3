@@ -1726,7 +1726,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 
 /// Main's four places: a lane of stepping stones past the Garden, Kitchen, Caves and Barn (`PLACES`), each on the ground
 /// line. The Garden is lived in; the others sleep until their level and say so when tapped. The Garden and the woken
-/// Barn open their screens.
+/// Caves and Barn open their screens.
 fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
     const LAMP: Color = hex(0xffd98a);
     let (m, ground, mut ev) = (k.m, 548.0, None);
@@ -1773,9 +1773,9 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
                 if tapped(hit) {
                     ev = Some(Event::OpenGarden);
                 }
-            } else if i == 3 && open {
+            } else if (i == 2 || i == 3) && open {
                 if tapped(hit) {
-                    ev = Some(Event::OpenBarn);
+                    ev = Some(if i == 2 { Event::OpenCaves } else { Event::OpenBarn });
                 }
             } else if let (Some(lv), false) = (wakes, open) {
                 text_in(BODY, &format!("wakes at lv {lv}"), base.x, ly + 15.0 * m, 10.0 * m, fade(LBL, 0.5));
@@ -2249,7 +2249,8 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     ribbon_btn(jw, next, "Next level", 20.0, m, now, true);
     // plant: the won seed's sprout, mint; garden: the castle the way home leads to, rose
     let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
-    let lockets = [(56.0, plant, Event::OpenPot), (140.0, "garden".to_string(), Event::Garden)].map(|(x, label, ev)| {
+    let sow = if paid.0.is_some_and(|s| s.grows_in_caves()) { Event::OpenCaves } else { Event::OpenPot };
+    let lockets = [(56.0, plant, sow), (140.0, "garden".to_string(), Event::Garden)].map(|(x, label, ev)| {
         let c = k.p(x, 690.0);
         screens::locket(jw, c, 27.0 * m, m, 1.0, Some(if x < 100.0 { LIGHT_OF[3] } else { ROSE }), true);
         match (x < 100.0, seeded) {
@@ -2970,6 +2971,7 @@ async fn main() {
         Ok("herbarium") => Screen::Herbarium,
         Ok("garden") => Screen::GardenPlace,
         Ok("barn") => Screen::BarnPlace,
+        Ok("caves") => Screen::CavesPlace,
         Ok("journal") => Screen::Journal,
         // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
         Ok("reunion") => Screen::Reunion,
@@ -3065,6 +3067,23 @@ async fn main() {
     }
     if let Some(ms) = env("SIGILS_COLLECT") {
         screens::barn::pin_moment(ms as f32 / 1000.0);
+    }
+    // desktop testing (with SIGILS_BANK): SIGILS_CAVES=n fills every nook (adding the violet and mushroom seeds it
+    // costs), credits n focus minutes and wakes the satchel so the bench has its charms; SIGILS_MAGIC=ms holds the
+    // crystal's magic moment that many ms in
+    if let Some(n) = env("SIGILS_CAVES") {
+        use coven_meta::garden::{Species, POUR, PURPLE};
+        let level = save.progress.level();
+        for i in 0..coven_meta::caves::NOOKS {
+            save.garden.mana[PURPLE as usize] += POUR;
+            save.garden.seeds.push([Species::Glowcap, Species::Button, Species::Chanterelle][i % 3]);
+            save.caves.plant(i, &mut save.garden, i as u64, level);
+        }
+        save.caves.credit(n);
+        save.satchel.unlock(u32::MAX);
+    }
+    if let Some(ms) = env("SIGILS_MAGIC") {
+        screens::caves::pin_moment(ms as f32 / 1000.0);
     }
     // desktop testing (with SIGILS_GARDEN): SIGILS_BLOOM=r fills the free pots and blooms them all with roll r (0 shimmers)
     if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
@@ -3417,6 +3436,7 @@ async fn main() {
             Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::BarnPlace => evs.extend(screens::barn::draw(&mut save, &store, &jw)),
+            Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
                 let today = today(clock.now);
@@ -3635,6 +3655,9 @@ async fn main() {
             }
             if to == Screen::BarnPlace && mode != to {
                 screens::barn::open(page_pin());
+            }
+            if to == Screen::CavesPlace && mode != to {
+                screens::caves::open(page_pin());
             }
             if to != mode {
                 screens::hush();

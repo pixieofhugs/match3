@@ -55,7 +55,7 @@ const MUSH_GROUND: [[f32; 3]; 6] = [[0.812, 0.844, 0.842], [0.740, 0.828, 0.833]
 const CRYSTAL_GROUND: [[f32; 3]; 6] = [[0.771, 0.827, 0.848], [0.783, 0.842, 0.846], [0.804, 0.829, 0.844], [0.796, 0.837, 0.848], [0.794, 0.833, 0.846], [0.804, 0.838, 0.845]];
 
 /// A bud with its own ground cut off, the cut line sitting on `seat`; `h` is how tall its bloom would be.
-fn grown(art: [&Plants; 3], bud: Bud, stage: Stage, seat: Vec2, h: f32) {
+pub(super) fn grown(art: [&Plants; 3], bud: Bud, stage: Stage, seat: Vec2, h: f32) {
     let Some((set, i)) = super::pot_sheet::art_of(art, bud) else { return };
     let frac = match bud {
         Bud::Crystal(_) => CRYSTAL_GROUND[i],
@@ -68,7 +68,7 @@ fn grown(art: [&Plants; 3], bud: Bud, stage: Stage, seat: Vec2, h: f32) {
 }
 
 /// A little ground for a locket's picture to stand on: soil, or rock for a crystal.
-fn locket_ground(c: Vec2, r: f32, rock: bool) {
+pub(super) fn locket_ground(c: Vec2, r: f32, rock: bool) {
     let g = c + vec2(0.0, r * 0.45);
     draw_ellipse(g.x, g.y, r * 0.66, r * 0.17, 0.0, if rock { hex(0x6c6596) } else { hex(0x6b4636) });
     draw_ellipse(g.x - r * 0.1, g.y - r * 0.03, r * 0.4, r * 0.08, 0.0, if rock { hex(0x8a84b0) } else { hex(0x8a5c45) });
@@ -108,7 +108,7 @@ impl Plot {
 }
 
 /// A bud's name with each word capitalised.
-fn bud_name(bud: Bud) -> String {
+pub(super) fn bud_name(bud: Bud) -> String {
     let name = match bud {
         Bud::Plant(s) => s.name(),
         Bud::Crystal(c) => crate::plants::CRYSTALS[c as usize],
@@ -127,7 +127,7 @@ fn line(g: &Garden, i: usize, p: &Plot) -> String {
 }
 
 /// The colour of a bud's harvest, for the stand-in piece until the faceless harvest art lands (circle-assets item 8).
-fn harvest_colour(bud: Bud) -> Color {
+pub(super) fn harvest_colour(bud: Bud) -> Color {
     match bud {
         Bud::Plant(s) => match s.info().1 {
             Category::Fruits => hex(0xff8f7a),
@@ -217,7 +217,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         } else if let (Some(lv), true) = (sleeping, i == n) {
             place::sleeping(jw, c, r, lv, &format!("this plot wakes at lv {lv} \u{2728}"), m);
         } else {
-            let seeds = save.garden.seeds.len();
+            let seeds = save.garden.seeds.iter().filter(|s| !s.grows_in_caves()).count();
             seed_tin(jw, c, r, m, now);
             place::caption(c, r, &format!("seeds \u{b7} {seeds}"), true, 1.0, m);
             if tapped(round_hit(c, r + 10.0 * m)) {
@@ -471,7 +471,7 @@ fn seed_tin(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32) {
 
 /// A stand-in piece of harvest (a little faceless fruit) centred on `c`, `w` wide, until the faceless harvest art lands.
 /// The plant characters stay in the garden; only their harvest goes to the pantry.
-fn produce(c: Vec2, w: f32, a: f32, tilt: f32, col: Color) {
+pub(super) fn produce(c: Vec2, w: f32, a: f32, tilt: f32, col: Color) {
     let (rx, ry) = (w * 0.5, w * 0.4);
     draw_ellipse(c.x, c.y, rx + 1.6, ry + 1.6, tilt * 57.0, fade(FRAME, a));
     draw_ellipse(c.x, c.y, rx, ry, tilt * 57.0, fade(col, a));
@@ -490,7 +490,7 @@ fn leaf(c: Vec2, l: f32, deg: f32, col: Color) {
 /// The harvest moment over the hero `r`: the rain cloud wakes for a happy shower, the plant stretches and hops, one
 /// little harvest pops out beside it with a burst of leaves, a fan of blossoms, then it sails into the pantry leaving a
 /// trail of leaves that drift down. Then the bloom tucks down to a smaller plant, ready to grow again.
-fn harvest_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, t: f32, col: Color, now: f32) {
+pub(super) fn harvest_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, t: f32, col: Color, now: f32) {
     let m = k.m;
     let src = vec2(r.center().x, r.bottom() - 170.0 * m);
     // a fan of blossoms at the hop

@@ -41,5 +41,15 @@
       { "lit": 0, "done_min": 0, "basket": 0 }
     ],
     "pantry": [0, 0, 0, 0]
+  },
+  "caves": {
+    "nooks": [
+      { "bud": null, "grown": 0, "helped": false, "regrowing": false },
+      { "bud": null, "grown": 0, "helped": false, "regrowing": false },
+      { "bud": null, "grown": 0, "helped": false, "regrowing": false },
+      { "bud": null, "grown": 0, "helped": false, "regrowing": false },
+      { "bud": null, "grown": 0, "helped": false, "regrowing": false },
+      { "bud": null, "grown": 0, "helped": false, "regrowing": false }
+    ]
   }
 }
