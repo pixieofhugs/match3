@@ -196,6 +196,17 @@ mod tests {
     }
 
     #[test]
+    fn the_combo_lesson_swap_alone_never_wins_level_9() {
+        let level = parse(include_str!("../../levels/0009.txt")).unwrap();
+        for seed in 0..500 {
+            let mut g = Game::new(&level, seed);
+            let (a, b) = g.teach_combo().unwrap();
+            g.swap(a, b).unwrap();
+            assert!(!g.won(), "seed {seed}: the lesson blast alone won the level");
+        }
+    }
+
+    #[test]
     fn a_dead_board_shuffles_its_gems_into_a_playable_one() {
         let mut g = Game::new(&parse("moves 20\ncolors 5\ngoal red 99\ngrid\n.....\n.....\n.....\n.....\n.....\n").unwrap(), 3);
         // every row and column holds five different colours and no swap makes three: dead
