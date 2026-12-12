@@ -180,7 +180,6 @@ pub const CUP_SHADE: Color = hex(0xb3a8e2);
 pub const CUP_RIM_LOCKED: Color = hex(0x4a3f78);
 pub const CUP_SOIL: Color = hex(0x6b4a3a);
 pub const TIN_BACK: Color = hex(0x8a7fc0);
-pub const TIN_SHADE: Color = hex(0x9b8fd0);
 pub const SHEET_INK: Color = hex(0x3a2a6e);
 pub const CLOUD_DRY: Color = hex(0x9c94c4);
 pub const JAR_TOP: Color = hex(0xfff6e6);
