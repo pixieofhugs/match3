@@ -102,7 +102,7 @@ A design session checks every item and fixes the fails before posting shots.
 3. **Every sparkle means something?** (section 6)
 4. **Is the layout the same centred stack as another screen?** Stage it from what's happening.
 5. **Any template patterns?** Step dots, segmented controls, settings-style cards, pills, generic sunbursts, words written inside an empty picture slot.
-6. **Small print** bigger than the `Caption` style (12), or underlined links?
+6. **Small print** in anything but the `Caption` style (12), or underlined links?
 7. **A real empty state** that names the next action in her voice or in the scene?
 8. **Copy:** would Bumbleina say it out loud? No generic app copy, no guilt, no "days missed".
 9. **AI-art tells:** halos or fringes on cutouts, melted details, extra fingers, pseudo-text, the same pose everywhere, ornament that means nothing.
