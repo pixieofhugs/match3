@@ -24,25 +24,23 @@ pub fn draw_stage(art: [&Plants; 3], bud: Bud, stage: Stage, base: Vec2, h: f32)
 
 /// Whether `bud` has art to draw (`draw_stage` draws nothing without).
 pub fn has_art(bud: Bud) -> bool {
+    art_slot(bud).is_some()
+}
+
+/// Which art set (0 plants, 1 mushrooms, 2 crystals) and index a bud draws from; None without art yet.
+fn art_slot(bud: Bud) -> Option<(usize, usize)> {
     match bud {
-        Bud::Plant(s) => matches!(s.info().1, Category::Veggies | Category::Fruits | Category::Mushrooms),
-        Bud::Crystal(_) => true,
+        Bud::Plant(s) => match s.info().1 {
+            Category::Veggies | Category::Fruits => Some((0, s as usize)),
+            Category::Mushrooms => Some((1, s as usize - Species::Button as usize)),
+            _ => None,
+        },
+        Bud::Crystal(c) => Some((2, c as usize)),
     }
 }
 
-/// The art set and index a bud draws from; None for species without art yet.
 fn art_of(art: [&Plants; 3], bud: Bud) -> Option<(&Plants, usize)> {
-    if !has_art(bud) {
-        return None;
-    }
-    match bud {
-        Bud::Plant(s) => match s.info().1 {
-            Category::Veggies | Category::Fruits => Some((art[0], s as usize)),
-            Category::Mushrooms => Some((art[1], s as usize - Species::Button as usize)),
-            _ => unreachable!("has_art gates the categories"),
-        },
-        Bud::Crystal(c) => Some((art[2], c as usize)),
-    }
+    art_slot(bud).map(|(set, i)| (art[set], i))
 }
 
 /// What a garden teacup holds.
@@ -372,9 +370,9 @@ mod tests {
     fn has_art_matches_the_categories_art_of_draws() {
         for s in Species::ALL {
             let drawn = matches!(s.info().1, Category::Veggies | Category::Fruits | Category::Mushrooms);
-            assert_eq!(has_art(Bud::Plant(s)), drawn, "{}", s.name());
+            assert_eq!(art_slot(Bud::Plant(s)).is_some(), drawn, "{}", s.name());
         }
-        assert!(Crystal::ALL.iter().all(|&c| has_art(Bud::Crystal(c))));
+        assert!(Crystal::ALL.iter().all(|&c| art_slot(Bud::Crystal(c)).is_some()));
     }
 
     #[test]
