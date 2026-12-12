@@ -105,9 +105,10 @@ fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], cy: f32, now: f
 }
 
 const POP_SECS: f32 = 0.2;
+type Socks = (([bool; 6], f32), [f32; 6]);
 thread_local! {
     /// ((sockets lit last frame, when last drawn), when each socket last popped)
-    static SOCK: std::cell::Cell<(([bool; 6], f32), [f32; 6])> = const { std::cell::Cell::new((([false; 6], -9.0), [-9.0; 6])) };
+    static SOCK: std::cell::Cell<Socks> = const { std::cell::Cell::new((([false; 6], -9.0), [-9.0; 6])) };
 }
 
 /// How many of the six rune sockets a spell of `n` minutes lights: one per five minutes.
