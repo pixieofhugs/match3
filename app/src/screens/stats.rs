@@ -19,7 +19,7 @@ pub fn draw(s: &Stats, dev: bool, jw: &Jewels) -> Option<Event> {
     if dev {
         return dump(s, &k, jw);
     }
-    let back = header(&k, jw, "your stats");
+    let back = header(jw, &k, "your stats", true, None);
 
     let tiles = k.r(16.0, 100.0, 358.0, 170.0);
     sv(tiles, 18.0 * m, m);
@@ -96,5 +96,5 @@ fn dump(s: &Stats, k: &Mock, jw: &Jewels) -> Option<Event> {
         text(Style::Gallery.px(24.0 * u).tint(GALLERY_INK), line, vec2(screen_width() / 2.0, y), 0.5);
     }
     text(Style::Gallery.px(18.0 * u).tint(GALLERY_INK), option_env!("SIGILS_VERSION").unwrap_or("dev build"), vec2(screen_width() / 2.0, foot + 20.0 * u), 0.5);
-    corner_btn(jw, k.p(40.0, 38.0), 24.0 * k.m, Icon::Back, k.m).then_some(Event::Back)
+    header(jw, k, "", true, None).then_some(Event::Back)
 }

@@ -7,8 +7,8 @@ use scan::rs_files;
 use std::{collections::BTreeMap, fs, path::Path};
 
 const SHAPES: [&str; 3] = ["draw_circle(", "draw_circle_lines(", "draw_line("];
-/// The kit, the art modules, and `stage.rs` (it defines the layer's `draw_line`).
-const EXEMPT: [&str; 7] = ["ui/icon.rs", "jewel.rs", "blockers.rs", "plants.rs", "bumbleina.rs", "effects.rs", "stage.rs"];
+/// The kits (`ui/icon.rs`, and `ui/control.rs` for the controls' own shapes), the art modules, and `stage.rs` (it defines the layer's `draw_line`).
+const EXEMPT: [&str; 8] = ["ui/icon.rs", "ui/control.rs", "jewel.rs", "blockers.rs", "plants.rs", "bumbleina.rs", "effects.rs", "stage.rs"];
 
 #[test]
 fn icon_shapes_stay_in_the_kit() {

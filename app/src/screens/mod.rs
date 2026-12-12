@@ -56,15 +56,6 @@ pub fn plate() {
     }
 }
 
-/// A back button and a page title, as on Settings. Returns true when back is tapped.
-fn header(k: &Mock, jw: &Jewels, title: &str) -> bool {
-    let m = k.m;
-    let back = k.p(40.0, 38.0);
-    let tap = corner_btn(jw, back, 24.0 * m, Icon::Back, m);
-    text(Style::ScreenTitle, title, k.p(80.0, 47.0), 0.0);
-    tap
-}
-
 /// An `.sv` panel turned `deg` about its centre (speech bubbles and the wish card).
 fn sv_turned(r: Rect, rad: f32, m: f32, deg: f32) {
     let (c, rot) = (r.center(), Vec2::from_angle(deg.to_radians()));
@@ -155,15 +146,6 @@ pub fn tell(line: &str, at: Vec2) {
     say(line, at, 12.0, None);
 }
 
-/// A tap on `r` that can't act: says `reason`. True when it was tapped.
-pub fn blocked(r: Rect, reason: &str) -> bool {
-    let hit = pressed() && r.contains(pointer());
-    if hit {
-        why_not(reason);
-    }
-    hit
-}
-
 /// A first-time rule hint at `at`: a tutorial step (#297), shown once while the tutorial is on, never over another bubble.
 /// True when it showed, so the caller writes the save.
 pub fn hint_once(save: &mut coven_meta::Save, id: &str, line: &str, at: Vec2) -> bool {
@@ -240,7 +222,7 @@ pub fn popover_marked(at: Vec2, lines: &[String], go: Option<(&'static str, Even
 /// Draws the popover; returns its button's event when tapped.
 fn draw_popover() -> Option<Event> {
     let k = Mock::new();
-    let (m, now) = (k.m, get_time() as f32);
+    let m = k.m;
     let mut cell = POP.with(|w| w.borrow_mut().take())?;
     let tap = !cell.fresh && tap_now();
     cell.fresh = false;
@@ -274,7 +256,7 @@ fn draw_popover() -> Option<Event> {
     cell.rect = r;
     if let Some((label, go)) = cell.go {
         let b = Rect::new(r.x + 18.0 * m, r.bottom() - 44.0 * m, r.w - 36.0 * m, 30.0 * m);
-        pill_button(b, label, true, m * 0.7, now);
+        Pill::primary(b, label).scale(0.7).paint();
         if tap && grow(b, 8.0 * m).contains(pointer()) {
             TICK.set(true);
             MARKED_GO.set(cell.mark.is_some());
@@ -305,7 +287,7 @@ fn speech() -> Option<Event> {
     }
     let lines = wrap(Style::Speech, &cell.line, 124.0 * m); // narrow, so it stays a puff (mock SpeechBubbleB)
     let widest = lines.iter().map(|l| measure(Style::Speech, l) / m).fold(0.0, f32::max);
-    let pill = cell.go.map_or(0.0, |(label, _)| measure(Style::ButtonSmall, label) / m + 36.0);
+    let pill = cell.go.map_or(0.0, |(label, _)| measure(Style::Button.px(12.6 * m), label) / m + 46.0);
     let w = (widest.max(pill) + 44.0).clamp(110.0, 230.0);
     let h = 58.0 + 19.0 * lines.len() as f32 + if cell.go.is_some() { 38.0 } else { 0.0 };
     // above the tap, or below it near the top; always inside the phone
@@ -319,7 +301,7 @@ fn speech() -> Option<Event> {
     if let Some((label, go)) = cell.go {
         let b = Rect::new(r.center().x - pill * m / 2.0, text_top + (19.0 * lines.len() as f32 + 6.0) * m, pill * m, 32.0 * m);
         cell.btn = grow(b, 8.0 * m); // 48 mockup px tall
-        go_pill(b, label, m);
+        Pill::primary(b, label).scale(0.7).paint(); // the bubble takes its own tap
         if tap && cell.btn.contains(pointer()) {
             TICK.set(true);
             ev = Some(go);
@@ -402,15 +384,6 @@ fn thought_dots(c: Vec2, half: Vec2, toward: Vec2, m: f32) -> [(Vec2, f32); 2] {
     [(edge + dir * 12.0 * m * room, 7.0 * m), (edge + dir * 28.0 * m * room, 4.5 * m)]
 }
 
-/// The pink pill inside a bubble (mock SpeechBubbleB): white rim, a pink lip, Mystery Quest.
-fn go_pill(b: Rect, label: &str, m: f32) {
-    let rad = b.h / 2.0;
-    rrect_fill(Rect::new(b.x, b.y + 2.0 * m, b.w, b.h), rad, |_| PINK_LO);
-    rrect_fill(b, rad, |t| if t < 0.45 { mix(PINK_HI, PINK, t / 0.45) } else { mix(PINK, PINK_LO, (t - 0.45) / 0.55) });
-    outline(&rrect_points(b, rad), 2.0 * m, WHITE);
-    text_mid(Style::ButtonSmall, label, b.center(), 0.5);
-}
-
 /// Bumbleina's arched picture frame: a `.sv` with a round top and a lavender glow inside.
 fn arch(jw: &Jewels, r: Rect, m: f32) {
     sv(r, r.w / 2.0, m);
@@ -443,35 +416,6 @@ fn outside(p: Vec2, sheet_y: f32, keep: Rect) -> bool {
     p.y < sheet_y && !keep.contains(p)
 }
 
-/// Underlined pink link text. Returns the rect it answers taps in.
-fn link(s: &str, x: f32, y: f32, size: f32, m: f32, align: f32) -> Rect {
-    let w = measure(Style::Body.px(size), s);
-    let x0 = x - w * align;
-    text(Style::Body.px(size).tint(BLUSH), s, vec2(x0, y), 0.0);
-    draw_line(x0, y + 3.0 * m, x0 + w, y + 3.0 * m, 1.0 * m, BLUSH);
-    link_hit(x0, y, size, w, m)
-}
-
-/// A link's tap rect: text size + 24 tall, but never under 44 mockup px, centred on the text.
-fn link_hit(x0: f32, y: f32, size: f32, w: f32, m: f32) -> Rect {
-    let h = (size + 24.0 * m).max(44.0 * m);
-    let mid = y - size / 2.0;
-    Rect::new(x0 - 8.0 * m, mid - h / 2.0, w + 16.0 * m, h)
-}
-
-
-/// A tab or segment pill: pink when `on`, otherwise dark with a soft silver edge; `a` dims a locked one.
-fn tab(r: Rect, label: &str, on: bool, m: f32, a: f32) {
-    let rad = r.h / 2.0;
-    if on {
-        rrect_fill(r, rad, |t| mix(TAB_TOP, TAB_BOT, t));
-        outline(&rrect_points(r, rad), 2.0 * m, WHITE);
-        text_mid(Style::Tab, label, r.center(), 0.5);
-    } else {
-        text_mid(Style::Tab.tint(fade(LABEL, a)).drop(Drop::None), label, r.center(), 0.5);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -484,17 +428,6 @@ mod tests {
         let her = Rect::new(135.0, 46.0, 120.0, 50.0); // a tap on her pokes, never closes (#278)
         assert!(!outside(vec2(195.0, 70.0), 100.0, her));
         assert!(outside(vec2(20.0, 70.0), 100.0, her));
-    }
-
-    #[test]
-    fn link_hit_rects_are_44_mockup_px_tall() {
-        for m in [0.8, 1.0, 2.0] {
-            for size in [13.0, 15.0, 17.0] {
-                let r = link_hit(10.0, 100.0, size * m, 80.0, m);
-                assert!(r.h >= 44.0 * m - 1e-3, "{} < {}", r.h, 44.0 * m);
-                assert!((r.center().y - (100.0 - size * m / 2.0)).abs() < 1e-3, "centred on the text");
-            }
-        }
     }
 
     #[test]

@@ -91,80 +91,6 @@ pub fn garland(g0: Vec2, g1: Vec2, sag: f32, beads: usize, sky: usize, m: f32) -
     gp
 }
 
-/// What a charm's face shows. Add a kind here for a new charm; its gem tint and glyph live in `charm`.
-pub enum Charm {
-    /// Sky, with pause bars, or a play triangle while paused.
-    Pause(bool),
-    /// Violet, with a sealed sparkle.
-    End,
-    /// Mint, with a white leaf.
-    Leaf,
-    /// Sky, with a star wand.
-    Wand,
-    /// Moon-silver, with a back arrow: a screen's way out, hung like FocusRun's charms.
-    Back,
-}
-
-/// A round silver charm hanging from a garland at `hook` on a short thread, swaying a little, with `label` under it.
-/// Returns its tap rect (charm plus caption).
-#[allow(clippy::too_many_arguments)]
-pub fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, t: f32, phase: f32) -> Rect {
-    let c = hook + vec2((t * 1.3 + phase).sin() * 2.0 * m, 14.0 * m + r);
-    draw_line(hook.x, hook.y, c.x, c.y - r - 6.0 * m, 1.5 * m, fade(SILVER, 0.8));
-    draw_circle_lines(c.x, c.y - r - 3.5 * m, 3.5 * m, 1.5 * m, SILVER); // the jump ring
-    let face = match kind {
-        Charm::Pause(_) => GEMS[4],
-        Charm::End => GEMS[5],
-        Charm::Leaf => GEMS[3],
-        Charm::Wand => GEMS[4],
-        Charm::Back => SILVER,
-    };
-    jw.glow(c, r * 1.6, fade(face, 0.35));
-    draw_circle(c.x, c.y, r + 4.5 * m, OUTLINE);
-    draw_circle(c.x, c.y, r + 2.5 * m, SILVER_PALE);
-    draw_circle(c.x, c.y, r, NIGHT_FACE);
-    draw_circle(c.x - 0.18 * r, c.y - 0.22 * r, r * 0.7, fade(mix(NIGHT_FACE, face, 0.35), 0.9));
-    draw_circle_lines(c.x, c.y, r - 3.0 * m, 1.0 * m, fade(face, 0.6));
-    match kind {
-        Charm::Pause(false) => {
-            for dx in [-6.0, 6.0] {
-                let x = c.x + dx * m;
-                draw_line(x, c.y - 9.0 * m, x, c.y + 9.0 * m, 5.0 * m, WHITE);
-                draw_circle(x, c.y - 9.0 * m, 2.5 * m, WHITE);
-                draw_circle(x, c.y + 9.0 * m, 2.5 * m, WHITE);
-            }
-        }
-        Charm::Pause(true) => draw_triangle(c + vec2(-6.0, -10.0) * m, c + vec2(-6.0, 10.0) * m, c + vec2(11.0, 0.0) * m, WHITE),
-        Charm::End => {
-            jewel::sparkle(c, 13.0 * m, 0.0, WHITE);
-            draw_circle(c.x, c.y, 2.5 * m, face);
-        }
-        Charm::Leaf => {
-            // a leaf: two arcs from the stem to the tip, with a midrib
-            let (base, tip) = (c + vec2(-8.0, 10.0) * m, c + vec2(9.0, -11.0) * m);
-            let (mid, n) = ((base + tip) / 2.0, vec2(0.7, 0.7) * 7.0 * m);
-            let side = |sgn: f32, u: f32| base.lerp(tip, u) + n * sgn * (u * std::f32::consts::PI).sin();
-            for sgn in [-1.0, 1.0] {
-                for j in 0..8 {
-                    let (a, b) = (side(sgn, j as f32 / 8.0), side(sgn, (j + 1) as f32 / 8.0));
-                    draw_triangle(mid, a, b, WHITE);
-                }
-            }
-            draw_line(base.x - 3.0 * m, base.y + 3.0 * m, tip.x, tip.y, 1.5 * m, face);
-        }
-        Charm::Wand => {
-            let (a, b) = (c + vec2(-9.0, 10.0) * m, c + vec2(4.0, -3.0) * m);
-            draw_line(a.x, a.y, b.x, b.y, 3.0 * m, WHITE);
-            jewel::sparkle(c + vec2(6.0, -6.0) * m, 13.0 * m, 0.0, WHITE);
-        }
-        Charm::Back => icon::draw(Icon::Back, c, r * 0.9, WHITE),
-    }
-    draw_arc(c.x, c.y, 32, r - 5.0 * m, 205.0, 2.5 * m, 50.0, fade(WHITE, 0.6)); // its shine
-    jewel::sparkle(c + vec2(0.72, -0.72) * r, 6.0 * m, 0.0, fade(WHITE, 0.6 + 0.4 * (t * 2.4 + phase).sin()));
-    text(Style::CharmLabel.px(14.0 * m).tint(SILVER), label, vec2(c.x, c.y + r + 22.0 * m), 0.5);
-    Rect::new(c.x - r - 12.0 * m, c.y - r - 10.0 * m, 2.0 * r + 24.0 * m, 2.0 * r + 40.0 * m)
-}
-
 /// A pointed (lancet) arch filling `r`: two curves meeting at a tip at the top centre, like a little chapel window.
 /// Points 0..=16 run up the left curve to the tip (16), 16..=32 down the right, then the two bottom corners.
 pub fn lancet_pts(r: Rect) -> Vec<Vec2> {
@@ -362,35 +288,6 @@ pub fn notify_dot(jw: &Jewels, c: Vec2, r: f32, mark: &str, now: f32) {
     jewel::sparkle(orbit, r * 0.55 * (0.7 + 0.3 * (now * 5.0).sin()), now * 90.0, WHITE);
 }
 
-/// A round action locket of radius `r` at `c`, lit in `GEMS[gem]`: a breathing glow, a ring of tiny stars turning
-/// round it, a silver rim, the gem-tinted face with `inside` drawn on it, a shine, and `label` under. True when tapped.
-#[allow(clippy::too_many_arguments)]
-pub fn locket_btn(jw: &Jewels, c: Vec2, r: f32, gem: usize, label: &str, m: f32, now: f32, inside: &dyn Fn(Vec2)) -> bool {
-    gem_locket(jw, c, r, gem, true, label, m, now, inside)
-}
-
-/// `locket_btn` that wears its turning star ring only while `ring` (the picked one in a picker row).
-#[allow(clippy::too_many_arguments)]
-pub fn gem_locket(jw: &Jewels, c: Vec2, r: f32, gem: usize, ring: bool, label: &str, m: f32, now: f32, inside: &dyn Fn(Vec2)) -> bool {
-    let breathe = 0.9 + 0.1 * (now * 1.8 + c.x * 0.01).sin();
-    jw.glow(c, r * if ring { 2.2 } else { 1.8 } * breathe, fade(LIGHT[gem], if ring { 0.5 } else { 0.3 }));
-    for i in 0..if ring { 8 } else { 0 } {
-        let q = c + Vec2::from_angle(i as f32 * TAU / 8.0 + now * 0.35) * (r + if r < 30.0 * m { 6.0 } else { 9.0 } * m);
-        draw_circle(q.x, q.y, if i % 2 == 0 { 1.6 } else { 1.0 } * m, fade(WHITE, 0.55 + 0.35 * (now * 2.0 + i as f32).sin()));
-    }
-    draw_circle(c.x, c.y, r + 3.0 * m, OUTLINE);
-    draw_circle(c.x, c.y, r + 1.5 * m, SILVER_PALE);
-    draw_circle(c.x, c.y, r - 1.0 * m, mix(NIGHT_FACE, GEMS[gem], 0.28));
-    draw_circle(c.x - 0.2 * r, c.y - 0.25 * r, r * 0.66, fade(mix(NIGHT_FACE, GEMS[gem], 0.45), 0.9));
-    draw_circle_lines(c.x, c.y, r - 5.0 * m, 0.9 * m, fade(LIGHT[gem], 0.6));
-    inside(c);
-    draw_arc(c.x, c.y, 32, r - 4.0 * m, 200.0, 2.2 * m, 55.0, fade(WHITE, 0.55)); // its shine
-    if !label.is_empty() {
-        text(Style::CharmLabel.px(if r > 50.0 * m { 16.0 } else { 14.0 } * m).tint(SILVER), label, vec2(c.x, c.y + r + 24.0 * m), 0.5);
-    }
-    tapped(round_hit(c, r + 10.0 * m))
-}
-
 /// A Settings section heading at mock y: the section's `gem` with a glow, its title in Cinzel, and a dotted line out to the edge.
 pub fn section_head(jw: &Jewels, k: &Mock, y: f32, gem: usize, title: &str, now: f32) {
     let m = k.m;
@@ -399,35 +296,6 @@ pub fn section_head(jw: &Jewels, k: &Mock, y: f32, gem: usize, title: &str, now:
     text(Style::SectionLabel.px(13.0 * m).tint(SILVER), title, vec2(k.p(42.0, 0.0).x, k.p(0.0, y + 13.0).y), 0.0);
     let x = k.p(48.0, 0.0).x + measure(Style::SectionLabel.px(13.0 * m), title);
     dotted(&[vec2(x, k.p(0.0, y + 9.0).y), k.p(370.0, y + 9.0)], 5.0 * m, 0.7 * m, fade(SILVER, 0.35));
-}
-
-/// A round sound charm of radius 25 mock px at `c`, lit in `gem`'s colour when `on` and dark and glowless when off.
-/// Returns true when tapped (anywhere within 34 mock px).
-#[allow(clippy::too_many_arguments)]
-pub fn sound_charm(jw: &Jewels, c: Vec2, g: Icon, gem: usize, label: &str, on: bool, m: f32, t: f32, phase: f32) -> bool {
-    if on {
-        jw.glow(c, (52.0 + 4.0 * (t * 2.0 + phase).sin()) * m, fade(LIGHT[gem], 0.7));
-    }
-    draw_circle(c.x, c.y, 25.0 * m, if on { mix(OUTLINE, GEMS[gem], 0.45) } else { SOCKET_OFF });
-    draw_circle_lines(c.x, c.y, 25.0 * m, 2.0 * m, fade(SILVER, if on { 1.0 } else { 0.45 }));
-    draw_circle_lines(c.x, c.y, 20.5 * m, 0.8 * m, fade(SILVER, if on { 0.6 } else { 0.25 }));
-    icon::draw(g, c, 24.0 * m, if on { WHITE } else { fade(SILVER, 0.4) });
-    if on {
-        jewel::sparkle(c + vec2(18.0, -18.0) * m, 8.0 * m * (0.8 + 0.2 * (t * 3.0 + phase).sin()), 0.0, WHITE);
-    }
-    text(Style::CharmLabel.px(14.0 * m).tint(if on { SILVER } else { fade(LABEL, 0.6) }), label, vec2(c.x, c.y + 44.0 * m), 0.5);
-    tapped(round_hit(c, 34.0 * m))
-}
-
-/// The start of a Settings row (46 mock px tall, top at mock `ry`): its section's `gem` in a glow, then the label.
-/// `soon` rows show the gem asleep (30%, no glow) and the label at 55%.
-pub fn gem_row(jw: &Jewels, k: &Mock, ry: f32, gem: usize, label: &str, soon: bool, now: f32) {
-    let (m, dot) = (k.m, k.p(36.0, ry + 23.0));
-    if !soon {
-        jw.glow(dot, 14.0 * m, fade(GEMS[gem], 0.45));
-    }
-    jw.draw(gem as u8, dot, 5.0 * m, now, 4600 + ry as u32, Pose { alpha: if soon { 0.3 } else { 1.0 }, ..Default::default() });
-    text(Style::Body.px(16.0 * m).tint(fade(SILVER, if soon { 0.55 } else { 1.0 })), label, vec2(k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y), 0.0);
 }
 
 
