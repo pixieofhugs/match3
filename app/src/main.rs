@@ -3437,6 +3437,7 @@ async fn main() {
         stage::end(&jw, flow.going.is_some());
         stage::layer(shown.alpha); // end reset it; the bubble fades with the popup it sits over
         evs.extend(screens::bubble()); // over the screen, in its pose and under its veil
+        stage::layer(1.0); // unpose's veil must not fade with the popup, or the board flashes
         unpose(shown);
         let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)); // after the draw, which sets one_more on its tap
         let locked = clock.play_locked(&save);
