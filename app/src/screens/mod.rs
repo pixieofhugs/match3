@@ -59,7 +59,7 @@ pub fn plate() {
 fn header(k: &Mock, jw: &Jewels, title: &str) -> bool {
     let m = k.m;
     let back = k.p(40.0, 38.0);
-    let tap = corner_btn(jw, back, 24.0 * m, Glyph::Back, m);
+    let tap = corner_btn(jw, back, 24.0 * m, Icon::Back, m);
     text(Style::ScreenTitle, title, k.p(80.0, 47.0), 0.0);
     tap
 }

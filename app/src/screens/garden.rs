@@ -425,7 +425,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     let pantry = k.p(338.0, 762.0);
     if e > 1.1 {
         let hc = k.p(264.0, 766.0);
-        if gem_locket(jw, hc, 21.0 * m, GREEN as usize, false, "", m, now, &|c| icons::sigil_icon(jw, Icon::Herbarium, c, 26.0 * m)) {
+        if gem_locket(jw, hc, 21.0 * m, GREEN as usize, false, "", m, now, &|c| icon::draw(Icon::Herbarium, c, 26.0 * m, WHITE)) {
             ev = Some(Event::OpenHerbarium);
         }
         place::caption(hc, 21.0 * m, "herbarium", true, 1.0, m);

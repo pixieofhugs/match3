@@ -181,7 +181,7 @@ pub fn on_main(save: &Save, now: u64) -> Option<Event> {
     draw_circle(c.x, c.y, 84.0 * m, HALO_DARK.with_alpha(0.55));
     let pill = k.r(106.0, 718.0, 200.0, 30.0);
     sv(pill, 15.0 * m, m);
-    moon(vec2(pill.x + 18.0 * m, pill.center().y), 6.0 * m);
+    icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(pill.x + 18.0 * m, pill.center().y), 12.0 * m, MOON_GLOW);
     let left = s.focus_secs.saturating_sub(s.active_secs(now));
     let say = if s.is_paused() { "focus paused · back >".to_string() } else { format!("focusing · {} >", clock_text(left)) };
     text(Style::Label.px(13.0 * m).tint(SILVER), &say, vec2(pill.x + 30.0 * m, pill.center().y + 4.5 * m), 0.0);
@@ -208,7 +208,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     text(Style::Label.px(13.0 * m).tint(LABEL), &format!("focus · {n} min"), vec2(k.p(16.0, 0.0).x, k.p(0.0, 41.0).y), 0.0);
     let pill = k.r(196.0, 21.0, 176.0, 32.0);
     sv(pill, 16.0 * m, m);
-    moon(vec2(pill.x + 18.0 * m, pill.center().y), 6.0 * m);
+    icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(pill.x + 18.0 * m, pill.center().y), 12.0 * m, MOON_GLOW);
     let line = seal_line(SEAL.get(), get_time());
     text(Style::Label.px(13.0 * m).tint(SILVER), &line, vec2(pill.x + 28.0 * m, pill.center().y + 4.5 * m), 0.0);
     text(Style::Small.px(11.0 * m).tint(LABEL), "T H E   M A G I C   I S", vec2(k.p(195.0, 0.0).x, k.p(0.0, 77.0).y), 0.5);
@@ -249,7 +249,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
             jw.glow(p, r * 2.2, STAR_BLUE.with_alpha(0.7));
             jewel::sparkle(p, r, 0.0, WHITE);
             if newest && age < 0.9 {
-                draw_circle_lines(p.x, p.y, (6.0 + 44.0 * age) * m, 2.0 * m, fade(LIGHT_OF[4], 1.0 - age / 0.9));
+                draw_circle_lines(p.x, p.y, (6.0 + 44.0 * age) * m, 2.0 * m, fade(LIGHT[4], 1.0 - age / 0.9));
             }
         } else {
             draw_circle(p.x, p.y, 2.5 * m, DIM_VIOLET);

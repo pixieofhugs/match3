@@ -677,14 +677,13 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
                 draw_circle(q.x, q.y, rr - 1.0 * m, SHADOW.with_alpha(0.6));
             }
             if i == BENCH && !awake {
-                icons::sigil_icon(jw, Icon::Locked, q, rr * 1.1);
+                icon::draw(Icon::Locked, q, rr * 1.1, WHITE);
             }
         });
         if i != BENCH {
             // the house's "soon": a sleeping crescent on the locket's shoulder
             let mc = p + vec2(rr * 0.62, -rr * 0.62);
-            draw_circle(mc.x, mc.y, rr * 0.3, fade(SILVER_PALE, 0.8));
-            draw_circle(mc.x + rr * 0.1, mc.y - rr * 0.08, rr * 0.27, NIGHT_FACE);
+            icon::draw(Icon::Moon(icon::Phase::CRESCENT), mc, rr * 0.6, BLANK);
         }
         if brim > 0.0 {
             jw.glow(p, rr * 2.2, fade(STARSHINE, 0.5 * brim));

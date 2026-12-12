@@ -1,7 +1,6 @@
 mod blockers;
 mod bumbleina;
 mod effects;
-mod icons;
 mod jewel;
 mod log;
 mod platform;
@@ -16,8 +15,8 @@ mod ui;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
 use coven_meta::tutorial;
-use icons::Icon;
-use jewel::{draw_circle, draw_circle_lines, keys, Dust, Jewels, Pose, GEMS, LIGHT as LIGHT_OF};
+use ui::icon::{self, Gem, Icon, MOON_GLOW};
+use jewel::{draw_circle, draw_circle_lines, keys, Dust, Jewels, Pose, GEMS, LIGHT};
 use macroquad::audio;
 use macroquad::prelude::*;
 use screen::{Effect, Event, Screen};
@@ -1184,13 +1183,13 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     let pz = mk(40.0, 62.0);
     draw_circle(pz.x, pz.y, 24.0 * m, OUTLINE);
     jewel::silver_ring(pz, 24.0 * m, 1.8 * m);
-    moon(pz, 12.0 * m);
+    icon::draw(Icon::Moon(icon::Phase::CRESCENT), pz, 24.0 * m, MOON_GLOW);
     let pause = hud_tap(live, round_hit(pz, 40.0 * u));
     text(Style::SectionLabel.px(14.0 * m).tint(SILVER), &format!("Level {level_no}"), vec2(pz.x, mk(0.0, 108.0).y), 0.5);
     // the bank: the sun sigil (moves are always the sun) on a soft gold glow
     let bz = mk(350.0, 62.0);
     jw.glow(bz, 30.0 * m, fade(GLOW_GOLD, 0.25));
-    icons::sigil_icon(jw, Icon::Moves, bz, 34.0 * m);
+    icon::draw(Icon::Moves, bz, 34.0 * m, WHITE);
     text(Style::Number.px(18.0 * m).tint(SILVER), &bank.to_string(), vec2(bz.x, mk(0.0, 104.0).y), 0.5);
     text(Style::Small.px(11.0 * m).tint(LABEL), "in the bank", vec2(bz.x, mk(0.0, 119.0).y), 0.5);
 
@@ -1245,7 +1244,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
             satchel_badge(k, at, 19.0 * m, satchel.uses[k], now);
             continue;
         }
-        icons::sigil_icon(jw, Icon::Locked, at, 22.0 * m);
+        icon::draw(Icon::Locked, at, 22.0 * m, WHITE);
         draw_circle(at.x, at.y, 25.0 * m, fade(VELVET_HOLLOW, 0.45));
     }
     // praise waits for the chain to finish, then sits in the gap between the board and the satchel, or above the satchel's flap when there is no gap
@@ -1433,8 +1432,8 @@ fn star_path(pts: &[Vec2], m: f32, g: f32, seed: u32, t: f32, deg: f32, trace: f
     reach
 }
 /// A Close or Back button: the round gem locket (gem 4, no label) with `g` on its face. True when tapped.
-fn corner_btn(jw: &Jewels, c: Vec2, r: f32, g: Glyph, m: f32) -> bool {
-    stage::forced(|| screens::locket_btn(jw, c, r, 4, "", m, get_time() as f32, &|c| glyph(g, c, 0.85 * r, SILVER)))
+fn corner_btn(jw: &Jewels, c: Vec2, r: f32, g: Icon, m: f32) -> bool {
+    stage::forced(|| screens::locket_btn(jw, c, r, 4, "", m, get_time() as f32, &|c| icon::draw(g, c, 0.85 * r, SILVER)))
 }
 /// Darkens a pill button that does nothing yet.
 fn dim(r: Rect, m: f32) {
@@ -1450,52 +1449,6 @@ fn twinkle(jw: &Jewels, p: Vec2, size: f32, now: f32, delay: f32) {
 fn scrim(jw: &Jewels, k: &Mock) {
     backdrop(SCRIM.with_alpha(0.8));
     jw.glow(k.p(195.0, 354.0), 300.0 * k.m, GLOW_POPUP.with_alpha(0.55));
-}
-
-#[derive(Clone, Copy)]
-enum Glyph {
-    Close,
-    Back,
-    Music,
-    Sound,
-    Buzz,
-}
-/// The kit's line icons, drawn from their 24-unit SVG paths at `size` px; the 13 sigil icons are in `icons`.
-fn glyph(g: Glyph, c: Vec2, size: f32, col: Color) {
-    let k = size / 24.0;
-    let p = |x: f32, y: f32| c + (vec2(x, y) - 12.0) * k;
-    let path = |pts: &[(f32, f32)], w: f32| {
-        for s in pts.windows(2) {
-            let (a, b) = (p(s[0].0, s[0].1), p(s[1].0, s[1].1));
-            draw_line(a.x, a.y, b.x, b.y, w * k, col);
-            draw_circle(b.x, b.y, w * k / 2.0, col);
-        }
-        let a = p(pts[0].0, pts[0].1);
-        draw_circle(a.x, a.y, w * k / 2.0, col);
-    };
-    match g {
-        Glyph::Close => {
-            path(&[(6.0, 6.0), (18.0, 18.0)], 2.6);
-            path(&[(18.0, 6.0), (6.0, 18.0)], 2.6);
-        }
-        Glyph::Back => path(&[(15.0, 5.0), (8.0, 12.0), (15.0, 19.0)], 2.4),
-        Glyph::Music => {
-            path(&[(9.0, 18.0), (9.0, 5.0), (20.0, 3.0), (20.0, 16.0)], 2.0);
-            for (x, y) in [(6.0, 18.0), (17.0, 16.0)] {
-                draw_circle_lines(p(x, y).x, p(x, y).y, 3.0 * k, 2.0 * k, col);
-            }
-        }
-        Glyph::Sound => {
-            path(&[(4.0, 9.0), (8.0, 9.0), (13.0, 5.0), (13.0, 19.0), (8.0, 15.0), (4.0, 15.0), (4.0, 9.0)], 2.0);
-            let arc: Vec<(f32, f32)> = (0..=6).map(|i| -0.9 + 1.8 * i as f32 / 6.0).map(|a| (14.0 + 4.0 * a.cos(), 12.0 + 4.0 * a.sin())).collect();
-            path(&arc, 2.0);
-        }
-        Glyph::Buzz => {
-            path(&[(7.0, 3.0), (17.0, 3.0), (17.0, 21.0), (7.0, 21.0), (7.0, 3.0)], 2.0);
-            path(&[(3.0, 9.0), (3.0, 15.0)], 2.0);
-            path(&[(21.0, 9.0), (21.0, 15.0)], 2.0);
-        }
-    }
 }
 
 /// The pitch for `n` items whose centres span at most `span`, never wider than `max`.
@@ -1626,14 +1579,14 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         screens::popover(lk * vec2(1.0, 0.0) + below, &[format!("level {player}"), format!("{to_go} XP to go, one per focused minute"), next], None);
     }
     let x = k.p(80.0, 0.0).x;
-    icons::sigil_icon(jw, Icon::Moves, vec2(x + 11.0 * m, lk.y), 24.0 * m);
+    icon::draw(Icon::Moves, vec2(x + 11.0 * m, lk.y), 24.0 * m, WHITE);
     text(Style::Body.px(17.0 * m).tint(SILVER), &bank.to_string(), vec2(x + 28.0 * m, lk.y + 6.0 * m), 0.0);
     let chip = Rect::new(x - 6.0 * m, k.p(0.0, 22.0).y, 28.0 * m + measure(Style::Body.px(17.0 * m), &bank.to_string()) + 12.0 * m, 46.0 * m);
     if tapped(chip) {
         screens::popover(vec2(chip.center().x, below.y), &["your move bank".to_string(), "1 focused minute = 1 move".to_string()], Some(("Start a focus", Event::OpenFocus)));
     }
     let gear = k.p(344.0, 45.0);
-    icons::sigil_icon(jw, Icon::Settings, gear, 40.0 * m);
+    icon::draw(Icon::Settings, gear, 40.0 * m, WHITE);
     if tapped(round_hit(gear, 26.0 * m)) {
         ev = Some(Event::OpenSettings);
     }
@@ -1720,7 +1673,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     jewel::silver_line(k.p(8.0, ty + 10.0), k.p(382.0, ty + 10.0), 1.0 * m);
 
     let fc = k.p(64.0, 728.0);
-    if screens::locket_btn(jw, fc, 34.0 * m, 4, "focus", m, now, &|c| icons::sigil_icon(jw, Icon::Focus, c, 40.0 * m)) {
+    if screens::locket_btn(jw, fc, 34.0 * m, 4, "focus", m, now, &|c| icon::draw(Icon::Focus, c, 40.0 * m, WHITE)) {
         ev = Some(Event::OpenFocus);
     }
     if seal {
@@ -1748,7 +1701,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
             jw.draw(i as u8, q, 9.0 * m, now, 4200 + i as u32, Pose::default());
         }
         jw.glow(c, 34.0 * m, GLOW_STAR.with_alpha(0.35));
-        moon(c, 19.0 * m);
+        icon::draw(Icon::Moon(icon::Phase::CRESCENT), c, 38.0 * m, MOON_GLOW);
     }) {
         ev = Some(Event::OpenLevel);
     }
@@ -1793,7 +1746,7 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
                 }
             } else if !open {
                 // a sleeping crescent over its roof
-                moon(base + vec2(26.0 * m, -h - 4.0 * m) + vec2(0.0, (now * 1.1 + i as f32).sin() * 2.0 * m), 7.0 * m);
+                icon::draw(Icon::Moon(icon::Phase::CRESCENT), base + vec2(26.0 * m, -h - 4.0 * m) + vec2(0.0, (now * 1.1 + i as f32).sin() * 2.0 * m), 14.0 * m, MOON_GLOW);
             }
             let ly = k.p(0.0, ground + 30.0).y;
             text(Style::SectionLabel.px(13.0 * m).tint(if open { CREAM } else { fade(SILVER, 0.45) }), name, vec2(base.x, ly), 0.5);
@@ -1970,7 +1923,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     popup_frame(k.r(14.0, 84.0, 362.0, 590.0), m);
     stage::part(1, k.r(60.0, 96.0, 270.0, 86.0));
     let close = k.p(350.0, 118.0);
-    let close_tap = corner_btn(jw, close, 20.0 * m, Glyph::Close, m);
+    let close_tap = corner_btn(jw, close, 20.0 * m, Icon::Close, m);
     text(Style::PopupTitle, &format!("level {level}"), k.p(195.0, 132.0), 0.5);
     if hard {
         // the spec's gold "hard" chip
@@ -2038,7 +1991,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         }
         draw_circle(c.x, c.y, 27.0 * m, SLOT_DARK.with_alpha(0.9));
         dotted(&circle_pts(c, 27.0 * m, 64), 4.0 * m, 0.75 * m, fade(SILVER, 0.6));
-        icons::sigil_icon(jw, Icon::Locked, c, 34.0 * m);
+        icon::draw(Icon::Locked, c, 34.0 * m, WHITE);
         screens::blocked(round_hit(c, 30.0 * m), &format!("this charm is napping till level {} ✨", UNLOCK_AT[ch]));
     }
     let cast = k.r(36.0, 588.0, 318.0, 62.0);
@@ -2103,7 +2056,7 @@ fn draw_pause(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
     let c = k.p(195.0, 196.0);
     stage::part(1, Rect::new(c.x - 100.0 * m, c.y - 80.0 * m, 200.0 * m, 160.0 * m));
     jw.glow(c, 130.0 * m, GLOW_WIN.with_alpha(0.3));
-    moon(c, 54.0 * m);
+    icon::draw(Icon::Moon(icon::Phase::CRESCENT), c, 108.0 * m, MOON_GLOW);
     // three sparkles drift off up and to the right, like z's
     for i in 0..3 {
         let u = (now * 0.35 + i as f32 / 3.0).fract();
@@ -2112,7 +2065,7 @@ fn draw_pause(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
     }
     stage::part(2, k.r(95.0, 270.0, 200.0, 50.0));
     text(Style::PopupTitle, "paused", k.p(195.0, 296.0), 0.5);
-    for (i, (g, gem, label)) in [(Glyph::Music, 0, "music"), (Glyph::Sound, 4, "sounds"), (Glyph::Buzz, 5, "buzz")].into_iter().enumerate() {
+    for (i, (g, gem, label)) in [(Icon::Music, 0, "music"), (Icon::Sound, 4, "sounds"), (Icon::Buzz, 5, "buzz")].into_iter().enumerate() {
         stage::part(3 + i, Rect::new(k.p(80.0 + i as f32 * 115.0, 0.0).x - 40.0 * m, k.p(0.0, 330.0).y, 80.0 * m, 70.0 * m));
         if screens::sound_charm(jw, k.p(80.0 + i as f32 * 115.0, 360.0), g, gem, label, sounds[i], m, now, i as f32) {
             sounds[i] = !sounds[i];
@@ -2280,7 +2233,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
         match gem {
             Some(_) if j == 0 && seeded.is_some() => {}
             Some(g) => jw.draw(*g, p, 12.0 * m, now, 4320 + j as u32, Pose::default()),
-            None => icons::sigil_icon(jw, Icon::Moves, p, 34.0 * m),
+            None => icon::draw(Icon::Moves, p, 34.0 * m, WHITE),
         }
         // the reward counts up from 0 as the last stamp lands
         let shown = if gem.is_none() { format!("+{}", win_reward(pl.game.moves_left, t)) } else { label.clone() };
@@ -2312,10 +2265,10 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     let sow = if paid.0.is_some_and(|s| s.grows_in_caves()) { Event::OpenCaves } else { Event::OpenPot };
     let lockets = [(56.0, plant, sow), (140.0, "garden".to_string(), Event::Garden)].map(|(x, label, ev)| {
         let c = k.p(x, 690.0);
-        screens::locket(jw, c, 27.0 * m, m, 1.0, Some(if x < 100.0 { LIGHT_OF[3] } else { PINK }), true);
+        screens::locket(jw, c, 27.0 * m, m, 1.0, Some(if x < 100.0 { LIGHT[3] } else { PINK }), true);
         match (x < 100.0, seeded) {
             (true, Some(s)) => sprout(s, c, 95.0 * m),
-            (true, None) => icons::sigil_icon(jw, Icon::Seeds, c, 46.0 * m),
+            (true, None) => icon::draw(Icon::Seeds, c, 46.0 * m, WHITE),
             _ => screens::road::castle_icon(c, 42.0 * m),
         }
         // a long name shrinks to fit about 100 mock px
@@ -2416,23 +2369,23 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
     let back = k.p(40.0, 38.0);
-    if corner_btn(jw, back, 24.0 * m, Glyph::Back, m) {
+    if corner_btn(jw, back, 24.0 * m, Icon::Back, m) {
         ev = Some(Event::Back);
     }
     text(Style::ScreenTitle, "Settings", k.p(80.0, 47.0), 0.0);
     twinkle(jw, k.p(352.0, 36.0), 18.0 * m, now, 0.4);
-    // a row's far end: a value, then a little star where a chevron would be
+    // a row's far end: a value, then a chevron when it opens something
     let tail = |ry: f32, value: &str, col: Color, go: bool| {
         let (x, y) = (k.p(344.0, 0.0).x, k.p(0.0, ry + 28.0).y);
         text(Style::Body.px(14.0 * m).tint(col), value, vec2(x, y), 1.0);
         if go {
-            jewel::sparkle(k.p(356.0, ry + 23.0), 9.0 * m, 0.0, SILVER);
+            icon::draw(Icon::Chevron, k.p(356.0, ry + 23.0), 18.0 * m, SILVER);
         }
     };
 
     screens::section_head(jw, &k, 78.0, 0, "Sound", now);
     sv(k.r(16.0, 103.0, 358.0, 112.0), 18.0 * m, m);
-    for (i, (g, gem, label)) in [(Glyph::Music, 0, "music"), (Glyph::Sound, 4, "sounds"), (Glyph::Buzz, 5, "buzz")].into_iter().enumerate() {
+    for (i, (g, gem, label)) in [(Icon::Music, 0, "music"), (Icon::Sound, 4, "sounds"), (Icon::Buzz, 5, "buzz")].into_iter().enumerate() {
         if screens::sound_charm(jw, k.p(80.0 + i as f32 * 115.0, 146.0), g, gem, label, sounds[i], m, now, i as f32) {
             sounds[i] = !sounds[i];
         }
@@ -2456,7 +2409,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
                 Calm => tail(ry, if *calm { "on" } else { "off" }, LABEL, false),
                 FaceDown => tail(ry, if *facedown { "on" } else { "off" }, LABEL, false),
                 Soon => {
-                    moon(k.p(352.0, ry + 23.0), 6.0 * m);
+                    icon::draw(Icon::Moon(icon::Phase::CRESCENT), k.p(352.0, ry + 23.0), 12.0 * m, MOON_GLOW);
                     text(Style::Caption.px(12.0 * m).tint(fade(LABEL, 0.55)), "soon", vec2(k.p(340.0, 0.0).x, k.p(0.0, ry + 28.0).y), 1.0);
                 }
             }
@@ -2485,7 +2438,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
     for (i, label) in ["name, pronouns, title", "hair and outfit"].into_iter().enumerate() {
         let ry = 480.0 + i as f32 * 30.0;
         text(Style::Body.px(14.0 * m).tint(SILVER), label, vec2(k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y), 0.0);
-        jewel::sparkle(k.p(356.0, ry + 15.0), 9.0 * m, 0.0, SILVER);
+        icon::draw(Icon::Chevron, k.p(356.0, ry + 15.0), 18.0 * m, SILVER);
     }
     if tapped(k.r(96.0, 454.0, 278.0, 84.0)) {
         ev = Some(Event::OpenCreate); // both lines open Create, so one 84-px hit rect, over the 48 minimum
@@ -2494,7 +2447,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
     screens::section_head(jw, &k, 557.0, 2, "About", now);
     rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial), ("Calm pages", Calm)], &mut ev, tutorial, calm, facedown);
     let fy = k.p(0.0, 830.0).y; // the About card grew two rows, so the footer drops to clear it
-    moon(vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 7.0 * m);
+    icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 14.0 * m, MOON_GLOW);
     text(Style::Speech.px(14.0 * m).tint(LABEL), &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), vec2(k.p(195.0, 0.0).x, fy), 0.5);
     ev
 }
@@ -2601,24 +2554,6 @@ fn ribbon_btn(jw: &Jewels, r: Rect, label: &str, pen: impl Into<Pen>, m: f32, no
     let a = (u * std::f32::consts::PI).sin();
     jewel::sparkle(vec2(r.x + r.w * (0.18 + 0.64 * u), r.y + r.h * 0.28), 7.0 * m * a, 0.0, WHITE.with_alpha(0.9 * a));
 }
-/// A crescent: the disc of radius `r` minus a smaller disc offset toward the upper right, drawn as strips.
-fn moon(at: Vec2, r: f32) {
-    draw_circle(at.x, at.y, r * 1.25, GLOW_LAVENDER.with_alpha(0.25));
-    let (d, rb) = (vec2(0.45, -0.3) * r, 0.82 * r);
-    let edge = |a: f32| {
-        let dir = Vec2::from_angle(a);
-        let dd = d.dot(dir);
-        let t2 = dd + (rb * rb - d.length_squared() + dd * dd).sqrt(); // where the ray leaves the bite
-        (at + dir * t2.min(r), at + dir * r)
-    };
-    let n = 48;
-    for k in 0..n {
-        let ((i0, o0), (i1, o1)) = (edge(k as f32 * TAU / n as f32), edge((k + 1) as f32 * TAU / n as f32));
-        let c = TITLE;
-        draw_triangle(i0, o0, o1, c);
-        draw_triangle(i0, o1, i1, c);
-    }
-}
 
 /// "BankEmpty" (#363): the board waits under Bumbleina's mirror while she asks you to focus with her. Never a fail.
 /// "Focus together" goes to FocusSetup and the garden charm to Main, both keeping the board.
@@ -2642,7 +2577,7 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let hw = measure(Style::Label.px(13.0 * m), head);
     let x = k.p(195.0, 0.0).x - (hw + 26.0 * m) / 2.0;
     text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.8)), head, vec2(x + hw / 2.0, k.p(0.0, 540.0).y), 0.5);
-    icons::sigil_icon(jw, Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m);
+    icon::draw(Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m, WHITE);
     let focus = k.r(36.0, 580.0, 318.0, 62.0);
     stage::part(5, focus);
     ribbon_btn(jw, focus, "Focus together", Style::Ribbon, m, now, true);
@@ -3481,7 +3416,7 @@ async fn main() {
             Screen::Gallery => {
                 fx_page ^= is_key_pressed(KeyCode::F);
                 if icon_page {
-                    icons::sheet(&jw, u);
+                    icon::sheet(u);
                 } else if fx_page {
                     gallery_fx(&jw, u);
                 } else {

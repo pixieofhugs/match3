@@ -26,7 +26,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
     for (i, (label, cat)) in TABS.into_iter().enumerate() {
         let on = i == sel[0];
         let open = coven_meta::xp::category_open(cat, level, g);
-        let gem = GEMS[[3, 0, 5, 1][i]];
+        let gem = GEMS[[Gem::MINT, Gem::ROSE, Gem::VIOLET, Gem::AMBER][i]];
         // the picked ribbon hangs longer and is lit; the rest sit shorter; a locked one is short and violet
         let top = if !open { 84.0 } else if on { 78.0 } else { 94.0 };
         let r = k.r(28.0 + i as f32 * 86.0, top, 72.0, 160.0 - top);
@@ -48,7 +48,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
                 *sel = [i, 0];
             }
         } else {
-            icons::sigil_icon(jw, Icon::Locked, vec2(r.center().x, r.y + n + 11.0 * m), 20.0 * m); // the name waits in the tap hint
+            icon::draw(Icon::Locked, vec2(r.center().x, r.y + n + 11.0 * m), 20.0 * m, WHITE); // the name waits in the tap hint
             if let Some(lv) = opens_at(cat) {
                 text_mid(Style::Body.px(12.0 * m).tint(fade(WHITE, 0.85)), &format!("lv {lv}"), vec2(r.center().x, ty + 8.0 * m), 0.5);
             }

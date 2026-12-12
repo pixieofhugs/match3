@@ -12,7 +12,7 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
     let level = c.y + r - 2.0 * r * f;
     let amp = (2.0 + 4.0 * surge) * m;
     let wave = |x: f32, ph: f32| level + amp * ((x - c.x) / (11.0 * m) + t * 1.7 + ph).sin() + amp * 0.5 * ((x - c.x) / (19.0 * m) - t * 1.1 + ph).sin();
-    let crest = mix(LIGHT_OF[4], CREAM, ((f - 0.8) / 0.2).clamp(0.0, 1.0));
+    let crest = mix(LIGHT[4], CREAM, ((f - 0.8) / 0.2).clamp(0.0, 1.0));
     let col = |y: f32| {
         let u = ((c.y + r - y) / (2.0 * r)).clamp(0.0, 1.0); // 0 at the bottom of the orb
         let top = ((c.y + r - level) / (2.0 * r)).max(0.01);
@@ -60,7 +60,7 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
         draw_arc(c.x, c.y, 48, r - 10.0 * m, 200.0 + (4.0 - w) * 6.0, w * m, 60.0 - (4.0 - w) * 12.0, fade(WHITE, a));
     }
     draw_circle(c.x - 0.28 * r, c.y - 0.62 * r, 3.0 * m, fade(WHITE, 0.8));
-    draw_arc(c.x, c.y, 48, r - 6.0 * m, 40.0, 2.5 * m, 100.0, fade(LIGHT_OF[4], 0.35));
+    draw_arc(c.x, c.y, 48, r - 6.0 * m, 40.0, 2.5 * m, 100.0, fade(LIGHT[4], 0.35));
 }
 
 /// Gem `i`'s rune set in a dark socket at `p`, like a jewel in a web: bright and glowing when `on`, dimmed when not.
@@ -83,7 +83,7 @@ pub fn garland(g0: Vec2, g1: Vec2, sag: f32, beads: usize, sky: usize, m: f32) -
     }
     for j in 0..=beads {
         let q = gp(j as f32 / beads as f32);
-        draw_circle(q.x, q.y, if j % sky == 0 { 3.2 } else { 2.0 } * m, if j % sky == 0 { LIGHT_OF[4] } else { SILVER });
+        draw_circle(q.x, q.y, if j % sky == 0 { 3.2 } else { 2.0 } * m, if j % sky == 0 { LIGHT[4] } else { SILVER });
     }
     for q in [g0, g1] {
         jewel::sparkle(q, 9.0 * m, 0.0, WHITE);
@@ -157,7 +157,7 @@ pub fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, 
             draw_line(a.x, a.y, b.x, b.y, 3.0 * m, WHITE);
             jewel::sparkle(c + vec2(6.0, -6.0) * m, 13.0 * m, 0.0, WHITE);
         }
-        Charm::Back => glyph(Glyph::Back, c, r * 0.9, WHITE),
+        Charm::Back => icon::draw(Icon::Back, c, r * 0.9, WHITE),
     }
     draw_arc(c.x, c.y, 32, r - 5.0 * m, 205.0, 2.5 * m, 50.0, fade(WHITE, 0.6)); // its shine
     jewel::sparkle(c + vec2(0.72, -0.72) * r, 6.0 * m, 0.0, fade(WHITE, 0.6 + 0.4 * (t * 2.4 + phase).sin()));
@@ -373,7 +373,7 @@ pub fn locket_btn(jw: &Jewels, c: Vec2, r: f32, gem: usize, label: &str, m: f32,
 #[allow(clippy::too_many_arguments)]
 pub fn gem_locket(jw: &Jewels, c: Vec2, r: f32, gem: usize, ring: bool, label: &str, m: f32, now: f32, inside: &dyn Fn(Vec2)) -> bool {
     let breathe = 0.9 + 0.1 * (now * 1.8 + c.x * 0.01).sin();
-    jw.glow(c, r * if ring { 2.2 } else { 1.8 } * breathe, fade(LIGHT_OF[gem], if ring { 0.5 } else { 0.3 }));
+    jw.glow(c, r * if ring { 2.2 } else { 1.8 } * breathe, fade(LIGHT[gem], if ring { 0.5 } else { 0.3 }));
     for i in 0..if ring { 8 } else { 0 } {
         let q = c + Vec2::from_angle(i as f32 * TAU / 8.0 + now * 0.35) * (r + if r < 30.0 * m { 6.0 } else { 9.0 } * m);
         draw_circle(q.x, q.y, if i % 2 == 0 { 1.6 } else { 1.0 } * m, fade(WHITE, 0.55 + 0.35 * (now * 2.0 + i as f32).sin()));
@@ -382,7 +382,7 @@ pub fn gem_locket(jw: &Jewels, c: Vec2, r: f32, gem: usize, ring: bool, label: &
     draw_circle(c.x, c.y, r + 1.5 * m, SILVER_PALE);
     draw_circle(c.x, c.y, r - 1.0 * m, mix(NIGHT_FACE, GEMS[gem], 0.28));
     draw_circle(c.x - 0.2 * r, c.y - 0.25 * r, r * 0.66, fade(mix(NIGHT_FACE, GEMS[gem], 0.45), 0.9));
-    draw_circle_lines(c.x, c.y, r - 5.0 * m, 0.9 * m, fade(LIGHT_OF[gem], 0.6));
+    draw_circle_lines(c.x, c.y, r - 5.0 * m, 0.9 * m, fade(LIGHT[gem], 0.6));
     inside(c);
     draw_arc(c.x, c.y, 32, r - 4.0 * m, 200.0, 2.2 * m, 55.0, fade(WHITE, 0.55)); // its shine
     if !label.is_empty() {
@@ -404,14 +404,14 @@ pub fn section_head(jw: &Jewels, k: &Mock, y: f32, gem: usize, title: &str, now:
 /// A round sound charm of radius 25 mock px at `c`, lit in `gem`'s colour when `on` and dark and glowless when off.
 /// Returns true when tapped (anywhere within 34 mock px).
 #[allow(clippy::too_many_arguments)]
-pub fn sound_charm(jw: &Jewels, c: Vec2, g: Glyph, gem: usize, label: &str, on: bool, m: f32, t: f32, phase: f32) -> bool {
+pub fn sound_charm(jw: &Jewels, c: Vec2, g: Icon, gem: usize, label: &str, on: bool, m: f32, t: f32, phase: f32) -> bool {
     if on {
-        jw.glow(c, (52.0 + 4.0 * (t * 2.0 + phase).sin()) * m, fade(LIGHT_OF[gem], 0.7));
+        jw.glow(c, (52.0 + 4.0 * (t * 2.0 + phase).sin()) * m, fade(LIGHT[gem], 0.7));
     }
     draw_circle(c.x, c.y, 25.0 * m, if on { mix(OUTLINE, GEMS[gem], 0.45) } else { SOCKET_OFF });
     draw_circle_lines(c.x, c.y, 25.0 * m, 2.0 * m, fade(SILVER, if on { 1.0 } else { 0.45 }));
     draw_circle_lines(c.x, c.y, 20.5 * m, 0.8 * m, fade(SILVER, if on { 0.6 } else { 0.25 }));
-    glyph(g, c, 24.0 * m, if on { WHITE } else { fade(SILVER, 0.4) });
+    icon::draw(g, c, 24.0 * m, if on { WHITE } else { fade(SILVER, 0.4) });
     if on {
         jewel::sparkle(c + vec2(18.0, -18.0) * m, 8.0 * m * (0.8 + 0.2 * (t * 3.0 + phase).sin()), 0.0, WHITE);
     }
@@ -433,18 +433,12 @@ pub fn gem_row(jw: &Jewels, k: &Mock, ry: f32, gem: usize, label: &str, soon: bo
 
 /// The break as `n` moons `gap` apart, centred on `at`, that wane one a minute: a full minute left is a cream full
 /// moon, part of a minute a crescent, spent a dark disc. `left` is the seconds of break remaining.
-pub fn waning_moons(jw: &Jewels, at: Vec2, n: usize, left: u64, gap: f32, m: f32) {
+pub fn waning_moons(at: Vec2, n: usize, left: u64, gap: f32, m: f32) {
     for i in 0..n {
         let p = at + vec2((i as f32 - (n as f32 - 1.0) / 2.0) * gap, 0.0);
         let full = (left as f32 / 60.0 - i as f32).clamp(0.0, 1.0);
-        draw_circle(p.x, p.y, 7.0 * m, NIGHT_DISC);
-        draw_circle_lines(p.x, p.y, 7.0 * m, 1.2 * m, fade(SILVER, 0.8));
-        if full >= 1.0 {
-            jw.glow(p, 14.0 * m, GLOW_WARM.with_alpha(0.6));
-            draw_circle(p.x, p.y, 6.0 * m, CREAM);
-        } else if full > 0.0 {
-            moon(p, 6.0 * m);
-        }
+        let (phase, glow) = if full >= 1.0 { (icon::Phase::FULL, GLOW_WARM.with_alpha(0.6)) } else if full > 0.0 { (icon::Phase::CRESCENT, MOON_GLOW) } else { (icon::Phase::NEW, BLANK) };
+        icon::draw(Icon::Moon(phase), p, 14.0 * m, glow);
     }
 }
 

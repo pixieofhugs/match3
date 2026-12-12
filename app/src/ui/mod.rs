@@ -1,2 +1,3 @@
 pub mod theme;
 pub mod text;
+pub mod icon;

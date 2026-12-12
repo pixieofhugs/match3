@@ -615,7 +615,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         store.write(save);
         SHOWN_FROM.set(Some(seen));
     }
-    if corner_btn(jw, k.p(40.0, 45.0), 21.0 * m, Glyph::Back, m) {
+    if corner_btn(jw, k.p(40.0, 45.0), 21.0 * m, Icon::Back, m) {
         SHOWN_FROM.set(None);
         MODE.set(BOOK_FROM.get());
     }
@@ -1133,7 +1133,7 @@ fn cook_moment(jw: &Jewels, k: &Mock, big: Rect, art: [&Plants; 3], picks: Picks
     if (0.0..1.0).contains(&u) {
         let (from, ctrl) = (k.p(326.0, 45.0), k.p(372.0, 260.0));
         let at = |v: f32| from.lerp(ctrl, v).lerp(ctrl.lerp(oven, v), v);
-        jw.glow(at(ease(u)), 22.0 * m, fade(LIGHT_OF[AMBER_GEM], 0.5));
+        jw.glow(at(ease(u)), 22.0 * m, fade(LIGHT[AMBER_GEM], 0.5));
         jw.draw(AMBER, at(ease(u)), 11.0 * m, now, 0, Pose::default());
         for i in 1..6 {
             let a = 1.0 - i as f32 / 6.0;

@@ -114,23 +114,16 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
 
     if editing {
         let back = k.p(40.0, 38.0);
-        if corner_btn(jw, back, 24.0 * m, Glyph::Back, m) {
+        if corner_btn(jw, back, 24.0 * m, Icon::Back, m) {
             type_in(None);
             ev = Some(Event::Back);
         }
     }
     // step 1 of 3: full moon, half, new (first run only)
     let my = y(22.0);
-    for (i, lit) in [1.0, 0.5, 0.0].into_iter().enumerate().filter(|_| !editing) {
+    for (i, phase) in [icon::Phase::FULL, icon::Phase::HALF, icon::Phase::NEW].into_iter().enumerate().filter(|_| !editing) {
         let c = vec2(x(139.0 + 56.0 * i as f32), my);
-        if lit == 1.0 {
-            jw.glow(c, 14.0 * m, fade(LAVENDER, 0.8));
-            draw_circle(c.x, c.y, 7.0 * m, TITLE);
-        } else if lit == 0.5 {
-            draw_rectangle(c.x - 6.0 * m, c.y - 4.0 * m, 6.0 * m, 8.0 * m, TITLE);
-            draw_circle(c.x - 2.0 * m, c.y, 5.0 * m, TITLE);
-        }
-        draw_circle_lines(c.x, c.y, 6.25 * m, 1.5 * m, SILVER);
+        icon::draw(Icon::Moon(phase), c, 12.5 * m, fade(LAVENDER, if i == 0 { 0.8 } else { 0.0 }));
         if i < 2 {
             draw_line(c.x + 17.0 * m, my, c.x + 39.0 * m, my, 1.5 * m, fade(SILVER, 0.5));
         }

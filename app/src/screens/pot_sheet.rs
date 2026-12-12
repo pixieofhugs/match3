@@ -107,7 +107,7 @@ pub fn cup(jw: &Jewels, art: [&Plants; 3], base: Vec2, s: f32, glow: Color, what
             draw_ellipse(rim.x, rim.y, 5.0 * s, 3.5 * s, 0.0, SUN_GOLD);
         }
         Cup::Locked => {
-            icons::sigil_icon(jw, Icon::Locked, p(75.0, 60.0), 30.0 * s);
+            icon::draw(Icon::Locked, p(75.0, 60.0), 30.0 * s, WHITE);
         }
         Cup::Plant(bud, stage) => {
             soil();
@@ -173,7 +173,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
 
     text(Style::ScreenTitle, "plant a seed", k.p(195.0, 62.0), 0.5);
     let close = k.p(350.0, 52.0);
-    let close_tap = corner_btn(jw, close, 20.0 * m, Glyph::Close, m);
+    let close_tap = corner_btn(jw, close, 20.0 * m, Icon::Close, m);
 
     // the seeds held, one packet per species; mushroom seeds wait in the Caves (#439)
     let mut held: Vec<(Species, usize)> = Vec::new();
@@ -199,7 +199,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         (true, _, _) => (GEMS[pick.1 as usize], Cup::Seeded),
         _ => (GEMS[GREEN as usize], Cup::Empty),
     };
-    let tint = LIGHT_OF[pick.1 as usize];
+    let tint = LIGHT[pick.1 as usize];
     let cl = k.p(195.0, 168.0);
     if ready {
         // rain: drops of the picked colour falling from the cloud into the cup
@@ -220,7 +220,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         let job = colour_open(i as u8, level);
         let on = job && pick.1 == i as u8;
         if on {
-            jw.glow(c, 40.0 * m, fade(LIGHT_OF[i], 0.75));
+            jw.glow(c, 40.0 * m, fade(LIGHT[i], 0.75));
         }
         drop(c + vec2(0.0, 2.0 * m), 19.0 * m, if on { mix(OUTLINE, GEMS[i], 0.45) } else { SOCKET_OFF });
         drop_line(c + vec2(0.0, 2.0 * m), 19.0 * m, 1.8 * m, fade(SILVER, if on { 1.0 } else if job { 0.6 } else { 0.25 }));
@@ -272,7 +272,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         let on = i == pick.0 && pick.1 == GREEN;
         let c = vec2(x, tin.y - if on { 44.0 } else { 28.0 } * m); // most of the packet shows above the tin's rim
         if on {
-            jw.glow(c, 50.0 * m, fade(LIGHT_OF[gem as usize], 0.7));
+            jw.glow(c, 50.0 * m, fade(LIGHT[gem as usize], 0.7));
         }
         super::bloom::packet(jw, c, 0.5 * m, gem, now);
         if n > 1 {

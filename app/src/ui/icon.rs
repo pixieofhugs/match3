@@ -1,12 +1,49 @@
-//! The UI's sigil icons (#218, the polish page's round 1): a gem shape in its colour with a white glyph.
-//! Shapes and colours come from `jewel::SHAPES`/`GEMS`/`LIGHT`; glyph paths are the page's `GLYPH` table,
-//! in a 60-unit box centred on 0,0.
-use crate::jewel::{draw_circle, sparkle, Jewels, GEMS, LIGHT, SHAPES};
+//! The game's one icon set (#402): every sigil, close, back, tick, chevron and moon is drawn by `draw`, so changing an
+//! icon here changes every screen it is on. A sigil (#218) is a gem shape in its colour with a white glyph from the
+//! polish page's `GLYPH` table (a 60-unit box centred on 0,0); the line icons are 24-unit SVG paths; the moon is the
+//! board border's. A guard test (`app/tests/icons_only_in_kit.rs`) keeps hand-drawn shapes from growing elsewhere.
+use crate::jewel::{draw_circle, draw_circle_lines, sparkle, Jewels, GEMS, LIGHT, SHAPES};
 use macroquad::prelude::*;
-use crate::stage::{draw_ellipse, draw_line, draw_triangle};
+use crate::stage::{draw_ellipse, draw_line, draw_rectangle, draw_triangle};
 use crate::ui::text::{text, Drop, Style};
-use crate::ui::theme::{mix, ART_OUTLINE};
+use crate::ui::theme::{mix, ART_OUTLINE, CREAM, GLOW_LAVENDER, NIGHT_DISC};
 use std::f32::consts::TAU;
+
+/// What each gem means, as an index into `GEMS`/`LIGHT`/`SHAPES` (design/ui/README.md, "What the gems mean").
+pub struct Gem;
+impl Gem {
+    pub const ROSE: usize = 0;
+    pub const AMBER: usize = 1;
+    pub const SUN: usize = 2;
+    pub const MINT: usize = 3;
+    pub const SKY: usize = 4;
+    pub const VIOLET: usize = 5;
+    /// Moves are always the sun triangle.
+    pub const MOVES: usize = Gem::SUN;
+    /// Seeds are always the mint hexagon.
+    pub const SEEDS: usize = Gem::MINT;
+    /// Energy and love are rose.
+    pub const ENERGY: usize = Gem::ROSE;
+    pub const FOCUS: usize = Gem::SKY;
+    /// Locked or "soon".
+    pub const LOCKED: usize = Gem::VIOLET;
+}
+
+/// How much of a moon is lit: `lit` 0 is new (a dark disc) up to 4, full; the lit side is the right, or the left if `waning`.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Phase {
+    pub lit: u8,
+    pub waning: bool,
+}
+impl Phase {
+    pub const NEW: Phase = Phase { lit: 0, waning: false };
+    /// Lit on the left, as the menus' crescent always was.
+    pub const CRESCENT: Phase = Phase { lit: 1, waning: true };
+    pub const HALF: Phase = Phase { lit: 2, waning: true };
+    pub const FULL: Phase = Phase { lit: 4, waning: false };
+}
+/// The glow the menus' moons wear (a moon's `tint`).
+pub const MOON_GLOW: Color = GLOW_LAVENDER.with_alpha(0.45);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Icon {
@@ -23,20 +60,42 @@ pub enum Icon {
     Settings,
     Pause,
     Play,
+    Close,
+    Back,
+    Tick,
+    Chevron,
+    Music,
+    Sound,
+    Buzz,
+    Sparkle,
+    Moon(Phase),
 }
 use Icon::*;
-pub const ALL: [Icon; 13] = [Moves, Seeds, Energy, Focus, Locked, Herbarium, Journal, Wardrobe, Gift, Feed, Settings, Pause, Play];
+pub const ALL: [Icon; 25] = [
+    Moves, Seeds, Energy, Focus, Locked, Herbarium, Journal, Wardrobe, Gift, Feed, Settings, Pause, Play, Close, Back, Tick, Chevron, Music, Sound, Buzz, Sparkle,
+    Moon(Phase::NEW), Moon(Phase::CRESCENT), Moon(Phase::HALF), Moon(Phase::FULL),
+];
 
+/// Draws `icon` centred on `at`, `size` px across. `tint` colours a line icon and a sigil's glyph (white in the set);
+/// on a moon it is the glow round it, alpha included.
+pub fn draw(icon: Icon, at: Vec2, size: f32, tint: Color) {
+    match icon {
+        Close | Back | Tick | Chevron | Music | Sound | Buzz => line_icon(icon, at, size, tint),
+        Sparkle => sparkle(at, size / 2.0, 0.0, tint),
+        Moon(p) => moon(at, size / 2.0, p, tint),
+        _ => sigil(icon, at, size, tint),
+    }
+}
 
-/// The gem (index into `GEMS`) each icon wears: moves sun, seeds mint, energy rose, focus sky, locked violet.
+/// The gem a sigil wears.
 fn gem(i: Icon) -> usize {
     match i {
-        Energy | Gift | Play => 0,
-        Journal | Feed => 1,
-        Moves => 2,
-        Seeds | Herbarium => 3,
-        Focus | Settings | Pause => 4,
-        Locked | Wardrobe => 5,
+        Energy | Gift | Play => Gem::ENERGY,
+        Journal | Feed => Gem::AMBER,
+        Moves => Gem::MOVES,
+        Seeds | Herbarium => Gem::SEEDS,
+        Focus | Settings | Pause => Gem::FOCUS,
+        _ => Gem::LOCKED, // locked, wardrobe
     }
 }
 
@@ -139,11 +198,13 @@ fn glyph(i: Icon) -> (Vec<(Path, f32)>, Vec<Path>) {
         }
         Pause => (vec![line(&[(-4.0, -8.0), (-4.0, 8.0)], 3.6), line(&[(4.0, -8.0), (4.0, 8.0)], 3.6)], vec![]),
         Play => (vec![], vec![vec![(-5.0, -9.0), (9.0, 0.0), (-5.0, 9.0)]]),
+        _ => (vec![], vec![]),
     }
 }
 
-/// Draws `icon` centred on `c`, `size` px across (the page's 60-unit box).
-pub fn sigil_icon(jw: &Jewels, icon: Icon, c: Vec2, size: f32) {
+/// A sigil centred on `c`, `size` px across (the page's 60-unit box), its glyph in `tint`.
+fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
+    let jw = Jewels::new();
     let k = size / 60.0;
     let at = |(x, y): (f32, f32)| c + vec2(x, y) * k;
     let g = gem(icon);
@@ -188,7 +249,7 @@ pub fn sigil_icon(jw: &Jewels, icon: Icon, c: Vec2, size: f32) {
 
     // the glyph, bold white over a faint dark drop shadow
     let (lines, fills) = glyph(icon);
-    for (dy, colr) in [(1.0, ART_OUTLINE.with_alpha(0.55)), (0.0, WHITE)] {
+    for (dy, colr) in [(1.0, ART_OUTLINE.with_alpha(0.55)), (0.0, tint)] {
         for (p, w) in &lines {
             let poly: Vec<Vec2> = p.iter().map(|&(x, y)| at((x, y + dy))).collect();
             stroke(&poly, w * k, colr, false);
@@ -222,15 +283,80 @@ pub fn sigil_icon(jw: &Jewels, icon: Icon, c: Vec2, size: f32) {
     draw_ellipse(sp.x, sp.y, 6.0 * k, 3.0 * k, -25.0, WHITE.with_alpha(0.35));
 }
 
-/// Desktop preview (SIGILS_GALLERY=icons): all 13 large, then at chip size (24 mockup px).
-pub fn sheet(jw: &Jewels, u: f32) {
+/// A line icon from its 24-unit SVG path, `size` px across, with round caps and joins.
+fn line_icon(icon: Icon, c: Vec2, size: f32, col: Color) {
+    let k = size / 24.0;
+    let p = |x: f32, y: f32| c + (vec2(x, y) - 12.0) * k;
+    let path = |pts: &[(f32, f32)], w: f32| {
+        for s in pts.windows(2) {
+            let (a, b) = (p(s[0].0, s[0].1), p(s[1].0, s[1].1));
+            draw_line(a.x, a.y, b.x, b.y, w * k, col);
+            draw_circle(b.x, b.y, w * k / 2.0, col);
+        }
+        let a = p(pts[0].0, pts[0].1);
+        draw_circle(a.x, a.y, w * k / 2.0, col);
+    };
+    match icon {
+        Close => {
+            path(&[(6.0, 6.0), (18.0, 18.0)], 2.6);
+            path(&[(18.0, 6.0), (6.0, 18.0)], 2.6);
+        }
+        Back => path(&[(15.0, 5.0), (8.0, 12.0), (15.0, 19.0)], 2.4),
+        Chevron => path(&[(9.0, 5.0), (16.0, 12.0), (9.0, 19.0)], 2.4),
+        Tick => path(&[(5.0, 13.0), (9.6, 18.0), (19.0, 6.0)], 3.6),
+        Music => {
+            path(&[(9.0, 18.0), (9.0, 5.0), (20.0, 3.0), (20.0, 16.0)], 2.0);
+            for (x, y) in [(6.0, 18.0), (17.0, 16.0)] {
+                draw_circle_lines(p(x, y).x, p(x, y).y, 3.0 * k, 2.0 * k, col);
+            }
+        }
+        Sound => {
+            path(&[(4.0, 9.0), (8.0, 9.0), (13.0, 5.0), (13.0, 19.0), (8.0, 15.0), (4.0, 15.0), (4.0, 9.0)], 2.0);
+            let arc: Vec<(f32, f32)> = (0..=6).map(|i| -0.9 + 1.8 * i as f32 / 6.0).map(|a| (14.0 + 4.0 * a.cos(), 12.0 + 4.0 * a.sin())).collect();
+            path(&arc, 2.0);
+        }
+        Buzz => {
+            path(&[(7.0, 3.0), (17.0, 3.0), (17.0, 21.0), (7.0, 21.0), (7.0, 3.0)], 2.0);
+            path(&[(3.0, 9.0), (3.0, 15.0)], 2.0);
+            path(&[(21.0, 9.0), (21.0, 15.0)], 2.0);
+        }
+        _ => {}
+    }
+}
+
+/// The board border's moon (#393): a dark disc with a white rim in a `glow`; `phase` lights a crescent up to full.
+fn moon(at: Vec2, r: f32, phase: Phase, glow: Color) {
+    Jewels::new().glow(at, r * 1.9, glow);
+    draw_circle(at.x, at.y, r, NIGHT_DISC);
+    if phase.lit >= 4 {
+        draw_circle(at.x, at.y, r, CREAM);
+    } else if phase.lit > 0 {
+        // thin strips between the limb and the terminator ellipse (rx shrinks as the phase grows)
+        let (side, e) = (if phase.waning { -1.0 } else { 1.0 }, 1.0 - phase.lit as f32 / 2.2);
+        let n = (r as usize).max(24); // 24 on the board border; more on a big moon, so its edge stays smooth
+        let h = 2.0 * r / n as f32;
+        for s in 0..n {
+            let dy = -r + (s as f32 + 0.5) * h;
+            let w = (r * r - dy * dy).sqrt();
+            let (a, b) = (w * e * side, w * side);
+            draw_rectangle(at.x + a.min(b), at.y + dy - h * 0.5, (b - a).abs(), h + 0.3, CREAM);
+        }
+    }
+    draw_circle_lines(at.x, at.y, r, (r * 0.18).clamp(1.0, 4.0), WHITE);
+}
+
+/// Desktop preview (SIGILS_GALLERY=icons): the whole set large and named, then at chip size (24 mockup px).
+pub fn sheet(u: f32) {
     let m = 540.0 / 390.0 * u;
     let w = screen_width();
     for (i, &icon) in ALL.iter().enumerate() {
         let (row, col) = (i / 5, i % 5);
         let c = vec2(w / 2.0 + (col as f32 - 2.0) * 72.0 * m, 140.0 * m + row as f32 * 90.0 * m);
-        sigil_icon(jw, icon, c, 64.0 * m);
-        text(Style::Gallery.px(14.0 * m).tint(LIGHT[5]).drop(Drop::None), &format!("{icon:?}"), c + vec2(-24.0, 46.0) * m, 0.0);
-        sigil_icon(jw, icon, vec2(w / 2.0 + (i as f32 - 6.0) * 27.0 * m, 470.0 * m), 24.0 * m);
+        let tint = if matches!(icon, Moon(_)) { MOON_GLOW } else { WHITE };
+        draw(icon, c, 64.0 * m, tint);
+        let name = if let Moon(p) = icon { format!("Moon {}", p.lit) } else { format!("{icon:?}") };
+        text(Style::Gallery.px(14.0 * m).tint(LIGHT[5]).drop(Drop::None), &name, c + vec2(-24.0, 46.0) * m, 0.0);
+        let (row, col) = (i / 13, i % 13);
+        draw(icon, vec2(w / 2.0 + (col as f32 - 6.0) * 27.0 * m, 600.0 * m + row as f32 * 30.0 * m), 24.0 * m, tint);
     }
 }
