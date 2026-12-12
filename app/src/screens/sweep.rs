@@ -1,0 +1,85 @@
+//! A drag along a row of lockets (#615): which ones the finger crossed, and when a press turns from a tap into a sweep.
+//! Pure, so sweep-to-plant (#616) reuses it: the caller says which lockets count (`over` returns None for the rest).
+use super::*;
+
+/// How far (in cells) a press moves before it is a sweep, as on the board.
+const THRESHOLD: f32 = 0.3;
+
+pub struct Sweep {
+    from: Vec2,
+    last: Vec2,
+    cell: f32,
+    sweeping: bool,
+    crossed: Vec<usize>,
+}
+
+impl Sweep {
+    /// A press at `at` on a locket that counts (`over` is Some there); None if it isn't on one. `cell` is one locket's pitch.
+    pub fn start(at: Vec2, cell: f32, over: impl Fn(Vec2) -> Option<usize>) -> Option<Sweep> {
+        over(at).map(|_| Sweep { from: at, last: at, cell, sweeping: false, crossed: vec![] })
+    }
+
+    /// Whether the press has become a sweep (and stays one until release).
+    pub fn sweeping(&self) -> bool {
+        self.sweeping
+    }
+
+    /// The finger is now at `at`: the lockets newly crossed, in order. Nothing until the press has moved past the
+    /// threshold, then the one it started on first. Samples along the way so a fast flick skips none.
+    pub fn feed(&mut self, at: Vec2, over: impl Fn(Vec2) -> Option<usize>) -> Vec<usize> {
+        if !self.sweeping {
+            if at.distance(self.from) <= THRESHOLD * self.cell {
+                return vec![];
+            }
+            self.sweeping = true;
+            self.last = self.from;
+        }
+        let steps = (self.last.distance(at) / (self.cell * 0.25)).ceil().max(1.0) as usize;
+        let mut fresh = vec![];
+        for s in 0..=steps {
+            if let Some(i) = over(self.last.lerp(at, s as f32 / steps as f32)).filter(|i| !self.crossed.contains(i)) {
+                self.crossed.push(i);
+                fresh.push(i);
+            }
+        }
+        self.last = at;
+        fresh
+    }
+}
+
+/// Whether the finger is down: a held mouse button, which on a phone also needs a touch.
+pub fn finger_down() -> bool {
+    crate::drag_held() || is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // lockets 0..5 on a row, 100 px apart; 2 is not ready
+    fn over(p: Vec2) -> Option<usize> {
+        let i = (p.x / 100.0).floor();
+        (0.0..5.0).contains(&i).then_some(i as usize).filter(|&i| i != 2)
+    }
+
+    #[test]
+    fn a_press_must_start_on_a_counting_locket() {
+        assert!(Sweep::start(vec2(250.0, 0.0), 100.0, over).is_none());
+        assert!(Sweep::start(vec2(50.0, 0.0), 100.0, over).is_some());
+    }
+
+    #[test]
+    fn a_small_move_stays_a_tap_and_a_big_one_sweeps_from_the_start() {
+        let mut s = Sweep::start(vec2(50.0, 0.0), 100.0, over).unwrap();
+        assert!(s.feed(vec2(70.0, 0.0), over).is_empty() && !s.sweeping());
+        assert_eq!(s.feed(vec2(90.0, 0.0), over), vec![0]);
+        assert!(s.sweeping());
+    }
+
+    #[test]
+    fn a_sweep_collects_each_counting_locket_once_skipping_the_rest_even_in_a_flick() {
+        let mut s = Sweep::start(vec2(50.0, 0.0), 100.0, over).unwrap();
+        assert_eq!(s.feed(vec2(480.0, 0.0), over), vec![0, 1, 3, 4]);
+        assert!(s.feed(vec2(60.0, 0.0), over).is_empty(), "back over them gathers nothing twice");
+    }
+}

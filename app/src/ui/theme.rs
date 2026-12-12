@@ -102,7 +102,6 @@ pub const TOKEN_GOLD: Color = hex(0xf6dc8a);
 pub const COIN_GOLD: Color = hex(0xf2c96b);
 pub const GLOW_WARM: Color = Color::new(1.0, 0.95, 0.75, 1.0);
 pub const GLOW_CANDLE: Color = Color::new(1.0, 0.92, 0.6, 1.0);
-pub const GLOW_CHARGE: Color = Color::new(1.0, 0.9, 0.5, 1.0);
 pub const CHARGE_RING: Color = Color::new(1.0, 0.95, 0.6, 1.0);
 pub const BOLT_GLOW: Color = Color::new(1.0, 0.95, 1.0, 1.0);
 pub const ROAD_SPARK: Color = hex(0xfff6d8);
