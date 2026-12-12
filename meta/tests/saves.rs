@@ -42,6 +42,8 @@ fn current_save_loads_and_round_trips() {
     let s = load("v1_current");
     assert_eq!((s.bank.moves, s.progress.level(), s.garden.pots[2]), (77, 3, Some(Bud::Plant(Species::Daisy))));
     assert!(s.calm && xp::xp_for(3) <= 400);
+    let run = s.run.as_ref().unwrap();
+    assert_eq!((run.level, run.seed, run.charms, run.moves.len()), (13, 4242, [false, true, false], 2));
     assert_eq!((s.kitchen.book.clone(), s.kitchen.left(0), s.kitchen.dishes[Dish::Punch as usize]), (vec![Dish::PumpkinSoup], Some(6), 1));
     assert_eq!(Save::from_json(&s.to_json()), Ok(s.clone()));
     // serde fills a missing field with its default, so the round trip alone can't tell a stale fixture: compare the JSON itself
@@ -87,4 +89,10 @@ fn kitchen_era_save_has_seen_no_recipes_yet() {
 fn regrow_era_save_still_loads_without_its_regrow_flags() {
     let s = load("v1_regrow");
     assert_eq!((s.bank.moves, s.garden.pots[2]), (77, Some(Bud::Plant(Species::Daisy))), "the old `harvested` list is just ignored (#532)");
+}
+
+#[test]
+fn no_run_era_save_has_no_level_in_progress() {
+    let s = load("v1_no_run");
+    assert_eq!((s.bank.moves, s.run), (77, None), "from before #633: no board to resume");
 }
