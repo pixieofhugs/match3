@@ -31,6 +31,7 @@ Comparing its predictions with her real verdicts shows how far it can be trusted
 | barn/duck-moth-picks.jpg | D6 duck | MM4–9 moths ("should be cuter") |
 | barn/moth-picks.jpg | MM15 | the rest: not chosen |
 | barn/decor-picks.jpg | vane6 weathervane, curtain5 curtains | paperlantern1–6 ("regenerate cuter, more round"); starlantern1–6 ("could use a pass on being cuter") |
+| barn/lantern-picks.jpg | paper16 (lavender), star20 (lavender) | the rest: not chosen |
 
 "Not chosen" means it lost to a better option, not that it was bad. Only the "Rejected (reason)" entries are true negatives.
 
