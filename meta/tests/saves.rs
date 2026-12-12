@@ -55,3 +55,10 @@ fn harvest_era_save_gets_an_empty_barn() {
     assert_eq!((s.bank.moves, s.progress.level()), (77, 3));
     assert_eq!(s.barn, Default::default(), "from before the Barn: an empty one");
 }
+
+#[test]
+fn barn_era_save_gets_empty_caves() {
+    let s = load("v1_barn");
+    assert_eq!((s.bank.moves, s.garden.pots[2]), (77, Some(Bud::Plant(Species::Daisy))));
+    assert_eq!(s.caves, Default::default(), "from before the Caves: empty nooks");
+}

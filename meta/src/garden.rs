@@ -109,6 +109,10 @@ impl Species {
     pub fn rarity(self) -> Rarity {
         self.info().2
     }
+    /// Mushrooms grow in the Caves' nooks, never in garden pots (Molly, #439).
+    pub fn grows_in_caves(self) -> bool {
+        self.info().1 == Category::Mushrooms
+    }
 }
 
 const _: () = {
@@ -120,7 +124,7 @@ const _: () = {
     assert!(Species::VenusFlytrap as usize + 1 == Species::ALL.len(), "Species::ALL is missing a species");
 };
 
-/// The magic crystals purple mana grows. What they do is not decided yet (design/plants.md).
+/// The magic crystals purple mana grows. In the Caves their magic sets into satchel charms (`caves`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Crystal {
@@ -245,7 +249,7 @@ impl Garden {
     }
 
     /// Plants and pours into the first empty pot, which becomes a bud at once. Green mana grows `seed`
-    /// (spending it); purple grows a crystal picked by `roll` (plus the pots already filled, so two pours on one roll can differ) and needs no seed. Other colours have no job yet.
+    /// (spending it; a mushroom seed belongs in the Caves); purple grows a crystal picked by `roll` (plus the pots already filled, so two pours on one roll can differ) and needs no seed. Other colours have no job yet.
     /// Returns the bud, or None (nothing spent) without a free pot, enough mana, the seed, or the colour open at `level`.
     pub fn pour(&mut self, seed: Option<Species>, colour: u8, roll: u64, level: u32) -> Option<Bud> {
         let pot = self.free_pot()?;
@@ -254,7 +258,7 @@ impl Garden {
         }
         let bud = match colour {
             GREEN => {
-                let at = self.seeds.iter().position(|&s| Some(s) == seed)?;
+                let at = self.seeds.iter().position(|&s| Some(s) == seed && !s.grows_in_caves())?;
                 Bud::Plant(self.seeds.remove(at))
             }
             PURPLE => Bud::Crystal(Crystal::ALL[(mix(roll.wrapping_add(self.pots.iter().flatten().count() as u64)) % 6) as usize]),
@@ -333,6 +337,13 @@ mod tests {
         g.seeds.push(Species::Corn);
         assert_eq!(g.pour(Some(Species::Corn), GREEN, 0, 2), None);
         assert_eq!(g.mana[3], 1);
+    }
+
+    #[test]
+    fn mushroom_seeds_no_longer_go_to_garden_pots() {
+        let mut g = Garden { seeds: vec![Species::Button], mana: [0, 0, 0, POUR, 0, 0], ..Default::default() };
+        assert_eq!(g.pour(Some(Species::Button), GREEN, 0, 99), None);
+        assert_eq!((g.seeds.clone(), g.mana[GREEN as usize], g.free_pot()), (vec![Species::Button], POUR, Some(0)), "nothing spent");
     }
 
     #[test]

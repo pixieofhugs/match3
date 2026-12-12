@@ -10,10 +10,10 @@ use coven_meta::focus::{Session, DEFAULT_PRESET};
 use macroquad::{time::get_time, window::get_internal_gl};
 
 /// The tour from Main, in order. Each leg is a real route: the old screen's exit, then the new one's entrance.
-pub const TOUR: [Screen; 28] = {
+pub const TOUR: [Screen; 30] = {
     use Screen::*;
     [
-        Journal, Main, GardenPlace, Herbarium, Main, BarnPlace, Main, Feed, Main, PotSheet, Main, Settings, Apps { from_settings: true }, Settings,
+        Journal, Main, GardenPlace, Herbarium, Main, BarnPlace, Main, CavesPlace, Main, Feed, Main, PotSheet, Main, Settings, Apps { from_settings: true }, Settings,
         Create { editing: true }, Main, FocusSetup, FocusRun, FocusDone, BreakOver, Reunion, StarterGift, LevelStart,
         Play, Pause, Win, OutOfMoves, BankEmpty,
     ]
@@ -132,7 +132,7 @@ mod tests {
         use Screen::*;
         [Edit, Rig, Stats { from_settings: false }, Gallery, Bloom]
     };
-    const VARIANTS: usize = 27;
+    const VARIANTS: usize = 28;
 
     /// (a unique index, whether TOUR visits it). No `_` arm: a new Screen variant won't compile until it's placed here.
     fn slot(s: Screen) -> (usize, bool) {
@@ -144,7 +144,7 @@ mod tests {
             Apps { .. } => (13, true), FocusRun => (14, true), FocusDone => (15, true), PotSheet => (16, true),
             Bloom => (17, false), Feed => (18, true), Herbarium => (19, true), Journal => (20, true),
             Reunion => (21, true), Create { .. } => (22, true), StarterGift => (23, true), BreakOver => (24, true), GardenPlace => (25, true),
-            BarnPlace => (26, true),
+            BarnPlace => (26, true), CavesPlace => (27, true),
         }
     }
 

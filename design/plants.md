@@ -12,7 +12,7 @@
 |---|---|---|---|---|---|
 | Veggies (v1) | food: harvest to fill her energy | kale, corn | edamame, bok choy | pumpkin | tomato |
 | Fruits (v1) | food | strawberry, blueberry | cherry, peach | watermelon | dragonfruit |
-| Mushrooms | food | button, enoki | chanterelle, morel | toadstool | glowcap |
+| Mushrooms | food, grown in the Caves' nooks (never garden pots, #439) | button, enoki | chanterelle, morel | toadstool | glowcap |
 | Flowers | kept as garden decoration; later, gifts for friends | daisy, tulip | sunflower, lavender | rose | moonflower |
 | Carnivorous | collection and decoration in v1; later they guard the kingdom (maybe a pre-level booster) | sundew, butterwort | pitcher plant, bladderwort | cobra lily | venus flytrap |
 
@@ -32,7 +32,7 @@ Made locally (Animagine, no LoRA): style anchor is the kale/corn sheet `r5-kc-d6
 Amethyst, ruby, sapphire, diamond, opal, emerald, all with faces, each sitting on a rock, in the same three stages.
 Art: `app/art/crystals/<crystal>-{sprout,bud,bloom}.png`, loaded by `Plants::crystals()` (desktop preview: press **K** twice).
 Made like the plants (`STAND=rock tools/art/stage_guide.sh`); raw sheets on the desktop: `g1a-d62_00004`, `g2-em_00003`.
-What crystals do in the game is not decided yet.
+They grow in the Caves' crystal nooks (#439). A grown crystal's magic sets into one satchel charm at the charm bench (`meta/src/caves.rs` `CHARM_OF`: amethyst star charm, ruby bomb charm, sapphire moon pin, diamond comet charm, opal teacup twirl, emerald fairy swap), and the crystal goes back to a baby and regrows on focus minutes. Charging an outfit (#446) and melting into starshine (#444) wait for their designs.
 
 ## Mushrooms (art 2026-12-09)
 
@@ -43,4 +43,4 @@ Animagine can't draw real enoki or morel, so those slots use the pals Molly pick
 Art: `app/art/mushrooms/<name>-{sprout,bud,bloom}.png`, loaded by `Plants::mushrooms()` (desktop preview: press **K** three times).
 Made like the plants, guided by figures cut from her concept picks; raw sheets on the desktop: `m4-button-enoki-d65_00004` (button), `_00003` (enoki),
 `m4-chanterelle-morel-d55_00004`, `m4-toadstool-glowcap-d65_00002` (toadstool), `m5-glowcap-d72_00001` (glowcap).
-Mushrooms count as plants in v1 (the default recorded on #9): they drop seeds like any other unlocked category.
+Mushrooms count as plants (the default recorded on #9): they drop seeds like any other unlocked category, but only once the Caves are awake, and the seeds are planted in the Caves' mushroom nooks with violet mana (Molly, #439). A mushroom already growing in a garden pot from before stays there.
