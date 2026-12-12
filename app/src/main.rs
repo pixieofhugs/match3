@@ -301,8 +301,6 @@ fn sync_charms(pl: &mut Play, teach: [bool; 3]) {
     }
 }
 
-/// Cast: each picked charm's piece is already on its cell; spend its use, start its flight and its pulse.
-/// Returns the tutorial swap to point at, if a charm's first board is due (#428).
 /// ElementIntro, the first time this level starts while the tutorial has it due; the combo card's board shows a
 /// clearer beside a bomb, and the hand points at swapping them.
 fn start_intro(pl: &mut Play, save: &coven_meta::Save, level_no: u32, teach: Option<(usize, usize)>) {
@@ -314,6 +312,8 @@ fn start_intro(pl: &mut Play, save: &coven_meta::Save, level_no: u32, teach: Opt
     pl.guide = combo.or_else(|| pl.intro.and_then(|_| pl.game.bot_move())).or(teach);
 }
 
+/// Cast: each picked charm's piece is already on its cell; spend its use, start its flight and its pulse.
+/// Returns the tutorial swap to point at, if a charm's first board is due (#428).
 fn cast_charms(pl: &mut Play, sat: &mut Satchel, now: f32) -> Option<(usize, (usize, usize))> {
     let picked = take_charms(&mut pl.charms, pl.touched);
     for n in 0..3 {
@@ -2185,12 +2185,15 @@ enum Setting {
     Usage,
     /// The tutorial switch (#297).
     Tutorial,
+    /// The reduced-motion page change switch (`Save::calm`).
+    Calm,
     /// Not built yet.
     Soon,
 }
 /// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with the mirror.
 /// `apps_on`: block-listed apps switched on.
-fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+#[allow(clippy::too_many_arguments)]
+fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -2218,7 +2221,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_o
         }
     }
 
-    let rows = |top: f32, gem: usize, items: &[(&str, Setting)], ev: &mut Option<Event>, tutorial: &mut bool| {
+    let rows = |top: f32, gem: usize, items: &[(&str, Setting)], ev: &mut Option<Event>, tutorial: &mut bool, calm: &mut bool| {
         sv_calm(k.r(16.0, top, 358.0, items.len() as f32 * 46.0), 18.0 * m, m);
         for (i, &(label, kind)) in items.iter().enumerate() {
             let ry = top + i as f32 * 46.0;
@@ -2233,6 +2236,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_o
                 Usage if access => tail(ry, "allowed", hex(0x9fe6c0), false),
                 Usage => tail(ry, "open", LBL, true),
                 Tutorial => tail(ry, if *tutorial { "on" } else { "off" }, LBL, false),
+                Calm => tail(ry, if *calm { "on" } else { "off" }, LBL, false),
                 Soon => {
                     moon(k.p(352.0, ry + 23.0), 6.0 * m);
                     text_a(BODY, "soon", k.p(340.0, 0.0).x, k.p(0.0, ry + 28.0).y, 12.0 * m, fade(LBL, 0.55), 1.0);
@@ -2246,13 +2250,14 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_o
                     Apps => *ev = Some(Event::OpenApps),
                     Usage => platform::open_usage_settings(),
                     Tutorial => *tutorial = !*tutorial,
+                    Calm => *calm = !*calm,
                     Soon => {}
                 }
             }
         }
     };
     screens::section_head(jw, &k, 229.0, 4, "Focus", now);
-    rows(254.0, 4, &[("Default session", Soon), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev, tutorial);
+    rows(254.0, 4, &[("Default session", Soon), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev, tutorial, calm);
 
     screens::section_head(jw, &k, 406.0, 5, name, now);
     sv_calm(k.r(16.0, 431.0, 358.0, 112.0), 18.0 * m, m);
@@ -2268,8 +2273,8 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_o
     }
 
     screens::section_head(jw, &k, 557.0, 2, "About", now);
-    rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial)], &mut ev, tutorial);
-    let fy = k.p(0.0, 790.0).y; // the About card grew a row, so the footer drops to clear it
+    rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial), ("Calm pages", Calm)], &mut ev, tutorial, calm);
+    let fy = k.p(0.0, 830.0).y; // the About card grew two rows, so the footer drops to clear it
     moon(vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 7.0 * m);
     text_in(SCRIPT, &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), k.p(195.0, 0.0).x, fy, 14.0 * m, LBL);
     ev
@@ -3171,10 +3176,14 @@ async fn main() {
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
-                let (on, mut teach) = (save.apps.iter().filter(|a| a.on).count(), save.tutorial);
-                evs.extend(draw_settings(&mut save.sounds, &mut teach, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw, &bee));
+                let (on, mut teach, mut calm) = (save.apps.iter().filter(|a| a.on).count(), save.tutorial, save.calm);
+                evs.extend(draw_settings(&mut save.sounds, &mut teach, &mut calm, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw, &bee));
                 if teach != save.tutorial {
                     tutorial::set(&mut save, teach);
+                    store.write(&save);
+                }
+                if calm != save.calm {
+                    save.calm = calm;
                     store.write(&save);
                 }
             }
