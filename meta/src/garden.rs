@@ -156,6 +156,7 @@ pub struct Garden {
     /// Unplanted seeds, in the order they were won.
     pub seeds: Vec<Species>,
     /// Mana by gem colour. Colours with no job yet just stockpile.
+    #[serde(deserialize_with = "crate::lenient")]
     pub mana: [u32; 6],
     /// The herbarium: species that have bloomed at least once, in the order they first did (`bloom`).
     pub herbarium: Vec<Species>,

@@ -26,7 +26,9 @@ pub const EFFECTS: [&str; ITEMS] = [
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Satchel {
+    #[serde(deserialize_with = "crate::lenient")]
     pub uses: [u32; ITEMS],
+    #[serde(deserialize_with = "crate::lenient")]
     pub unlocked: [bool; ITEMS],
 }
 

@@ -175,8 +175,10 @@ pub struct Burner {
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Kitchen {
+    #[serde(deserialize_with = "crate::lenient")]
     pub burners: [Burner; MAX_BURNERS],
     pub book: Vec<Dish>,
+    #[serde(deserialize_with = "crate::lenient")]
     pub dishes: [u32; 12],
 }
 

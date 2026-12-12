@@ -48,6 +48,7 @@ pub struct Nook {
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Caves {
+    #[serde(deserialize_with = "crate::lenient")]
     pub nooks: [Nook; NOOKS],
 }
 
