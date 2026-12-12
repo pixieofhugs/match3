@@ -121,17 +121,18 @@ Levels changed (moves; win rate before → after):
 | 99 | medium-hard | 46 → 62 | 32.5% → 66.5% |
 
 ### Levels 14-29 curve (#721, #720; play data for #202)
-Same bot, 200 seeds, on master. The mediums 14, 22, 25, 26 played like easy levels (97-100%), so their moves were trimmed into the 78-88% band; layouts and goals unchanged. Level 28 was a byte copy of 15, so it is now a new relief (thick clouds, 2 layers, spread out, 4 colours). A test fails if two level files share a body.
+Source: the Fair (non-peeking) autoplayer, `RUNS=200 WHO=fair cargo test --release --test autoplay report -- --ignored --nocapture` (win % and moves left on win). Note `winrate` is a different, stronger greedy bot that judges on peeked refills; the table above and the #266 rows came from it.
+The mediums 14, 22, 23, 25, 26 played like easy levels (92-100% Fair), so their moves were trimmed into the 78-88% band; layouts and goals unchanged. 29 (HARD) was a wall at 46% and got 2 more moves. Level 28 was a byte copy of 15, so it is now a new relief (thick clouds, 2 layers, spread out, 4 colours). A test fails if two level files share a body.
 
-| level | tier | moves | win rate |
+| level | tier | moves | Fair win (moves left) |
 |---|---|---|---|
-| 14 | medium | 24 → 11 | 100% → 86% |
-| 22 | medium | 24 → 14 | 99% → 80.5% |
-| 25 | medium | 24 → 15 | 99.5% → 87% |
-| 26 | medium | 25 → 16 | 97% → 87% |
-| 28 | easy | 22 → 23, new layout | 100% (was a copy of 15) |
-| 23 | medium | unchanged (35) | 76%, already at the band's low edge on this bot |
-| 29 | HARD | unchanged (20) | 65.5%, already above the 55-62% target on this bot |
+| 14 | medium | 24 -> 11 | 100% (15.2) -> 84% (3.2) |
+| 22 | medium | 24 -> 15 | 96% (12.3) -> 82% (4.6) |
+| 23 | medium | 35 -> 30 | 92% (15.5) -> 84% (11.6) |
+| 25 | medium | 24 -> 16 | 98% (11.6) -> 84% (4.5) |
+| 26 | medium | 25 -> 18 | 96% (11.4) -> 84% (5.3) |
+| 29 | HARD | 20 -> 22 | 46% (3.9) -> 56% (5.0) |
+| 28 | easy | 22 -> 23, new layout | 100% (17.1, a copy of 15) -> 100% (18.2) |
 
 Left easy on purpose: 15, 17, 21, 24, 28.
 
