@@ -10,9 +10,13 @@ pub mod energy;
 
 use serde::{Deserialize, Serialize};
 
-/// Reads a saved array of any length into `[T; N]`: pads short ones with `Default`, drops extras, so a table can grow without breaking old saves.
+/// Reads a saved array into `[T; N]`, padding a short one with `Default` so a table can grow without breaking old saves. A longer
+/// one (from a newer build) is an error, so the file is left alone instead of loading cut short and being overwritten.
 pub fn lenient<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de> + Default + Copy, const N: usize>(d: D) -> Result<[T; N], D::Error> {
     let v = Vec::<T>::deserialize(d)?;
+    if v.len() > N {
+        return Err(serde::de::Error::invalid_length(v.len(), &"at most the table's length"));
+    }
     Ok(std::array::from_fn(|i| v.get(i).copied().unwrap_or_default()))
 }
 
@@ -235,9 +239,8 @@ mod tests {
         assert_eq!((s.barn.pantry, s.barn.greeted), ([5, 0, 0, 0], [true, false, false, false]));
         assert_eq!(s.garden.mana, [9, 8, 0, 0, 0, 0]);
         assert_eq!(s.satchel.uses[0], 2);
-        // a longer table from a newer build drops the extras instead of failing
-        let long = Save::from_json(r#"{"version":1,"bank":{"moves":1},"barn":{"pantry":[1,2,3,4,5,6]}}"#).unwrap();
-        assert_eq!(long.barn.pantry, [1, 2, 3, 4]);
+        // a longer table from a newer build fails to load, so its file is not overwritten
+        assert!(Save::from_json(r#"{"version":1,"bank":{"moves":1},"barn":{"pantry":[1,2,3,4,5,6]}}"#).is_err());
     }
 
     #[test]
