@@ -922,7 +922,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     for (s, &k) in IN_LEVEL.iter().enumerate().filter(|_| !covered) {
         let r = round_hit(slot(tray, s), 30.0 * u);
         if satchel.uses[k] == 0 {
-            let why = if satchel.unlocked[k] { "all used up! the Caves' charm bench makes more ✨".to_string() } else { format!("this one is napping till level {} ✨", UNLOCK_AT[k]) };
+            let why = if satchel.unlocked[k] { used_up(k).to_string() } else { format!("this one is napping till level {} ✨", UNLOCK_AT[k]) };
             if screens::blocked(r, &why) {
                 return;
             }
@@ -1789,6 +1789,18 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
 }
 
 /// The places' names (the Garden is always awake); the level each wakes at is its row in `xp::UNLOCKS`.
+/// Only items with a crystal in `CHARM_OF` may point at the bench, or the line promises what the Caves can't make.
+fn used_up(k: usize) -> &'static str {
+    if coven_meta::caves::CHARM_OF.contains(&k) { "all used up! the Caves' charm bench makes more ✨" } else { "all used up! ✨" }
+}
+
+#[test]
+fn used_up_names_the_bench_only_for_bench_made_items() {
+    let star = NAMES.iter().position(|&n| n == "shooting star").unwrap();
+    assert!(!used_up(star).contains("bench"));
+    assert!(used_up(coven_meta::caves::CHARM_OF[0]).contains("bench"));
+}
+
 const PLACES: [&str; 4] = ["garden", "kitchen", "caves", "barn"];
 /// Main's way-home tap circles, in mock px about each `road_at` point: the isles (0), then the castle (1), which is
 /// drawn 30,22 to its right and below. They follow the road's bend, clear of the mirror's glass.
@@ -1988,7 +2000,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
                 draw_circle(c.x, c.y, 27.0 * m, Color::new(0.05, 0.02, 0.12, 0.6));
                 screens::blocked(round_hit(c, 30.0 * m), "charms join at the very start! try one on your next level ✨");
             } else if satchel.uses[ch] == 0 {
-                screens::blocked(round_hit(c, 30.0 * m), "all used up! the Caves' charm bench makes more ✨");
+                screens::blocked(round_hit(c, 30.0 * m), used_up(ch));
             } else if tapped(round_hit(c, 30.0 * m)) {
                 pl.charms[i] = !pl.charms[i];
             }
