@@ -239,19 +239,15 @@ fn sync_charms(pl: &mut Play, teach: [bool; 3]) {
             (true, None) if !pl.touched => {
                 let mut g = pl.game.clone();
                 let lesson = (teach[n] && pl.taught.is_none()).then(|| g.teach_charm(p)).flatten();
-                let plain: Vec<usize> = (0..g.cells.len()).filter(|&i| matches!(g.cells[i], Cell::Gem(_))).collect();
                 let (i, piece, swap) = match lesson {
                     Some((i, swap)) => (i, g.cells[i], Some(swap)),
-                    None if plain.is_empty() => {
-                        pl.charms[n] = false; // no plain gem left to carry it
-                        continue;
-                    }
-                    None => {
-                        let i = plain[macroquad::rand::gen_range(0, plain.len())];
-                        // a comet is a row or a column clearer at random
-                        let q = if p == Power::Row && macroquad::rand::gen_range(0, 2) == 1 { Power::Col } else { p };
-                        (i, Cell::Special(if q == Power::Star { 0 } else { g.cells[i].color().unwrap_or(0) }, q), None)
-                    }
+                    None => match g.charm(p).map(|i| (i, g.cells[i], None)) {
+                        Some(r) => r,
+                        None => {
+                            pl.charms[n] = false; // no plain gem left to carry it
+                            continue;
+                        }
+                    },
                 };
                 pl.charm_at[n] = Some((i, pl.game.cells[i]));
                 pl.game.cells[i] = piece;
@@ -1762,7 +1758,9 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     // each picked charm's piece glows on the dimmed board at the cell it will land on (#428)
     for &(i, _) in pl.charm_at.iter().flatten() {
         let (c, pulse) = (b.center(i), 0.5 + 0.5 * (now * 4.0).sin());
-        jw.glow(c, b.cs * (1.0 + 0.3 * pulse), fade(GOLD, 0.55 + 0.25 * pulse));
+        // dimmer under the goal row and the garland, so a goal's "×n" stays readable
+        let band = c.y + b.cs > k.p(0.0, 405.0).y && c.y - b.cs < k.p(0.0, 510.0).y;
+        jw.glow(c, b.cs * (1.0 + 0.3 * pulse), fade(GOLD, (0.55 + 0.25 * pulse) * if band { 0.3 } else { 1.0 }));
         draw_piece(jw, pl.game.cells[i], c, b.cs * 0.34, now, pl.ids[i], Pose { scale: 1.0 + 0.07 * pulse, halo: 1.4, ..Default::default() });
     }
     let close = k.p(350.0, 118.0);
@@ -3179,7 +3177,9 @@ async fn main() {
                     evs.push(Event::BankRefilled);
                 }
                 if mode == Screen::LevelStart {
-                    sync_charms(&mut pl, CHARMS.map(|c| tutorial::due(&save, &tutorial::charm(c))));
+                    // a due ElementIntro owns the guide, so a charm lesson waits for a level without one
+                    let intro = tutorial::intro(idx as u32 + 1).is_some_and(|it| tutorial::due(&save, it.id));
+                    sync_charms(&mut pl, CHARMS.map(|c| !intro && tutorial::due(&save, &tutorial::charm(c))));
                 }
                 draw_play(&pl, &b, &jw);
                 draw_fx(&pl, &b, &jw);
