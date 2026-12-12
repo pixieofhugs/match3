@@ -7,7 +7,8 @@ use crate::plants::{Plants, Stage};
 use crate::store::Store;
 use coven_meta::garden::{Bud, Category, Garden, BLOOM_MIN, GREEN};
 use coven_meta::Save;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use super::sweep::{self, Sweep};
 
 /// Seconds the harvest moment runs.
 const MOMENT_LEN: f32 = 3.6;
@@ -20,6 +21,12 @@ thread_local! {
     static SWITCHED: Cell<f64> = const { Cell::new(-9.0) };
     /// The harvest moment running: (when it began, its plot, what it held).
     static MOMENT: Cell<Option<(f64, usize, Bud)>> = const { Cell::new(None) };
+    /// What the sweep or harvest running has gathered, in order: one piece each flies to the pantry.
+    pub(super) static GATHER: RefCell<Vec<Bud>> = const { RefCell::new(Vec::new()) };
+    /// The finger's sweep along the picker row, from its press to its release.
+    static SWEEP: RefCell<Option<Sweep>> = const { RefCell::new(None) };
+    /// Plots just picked by a sweep, for their little pop: (when, plot).
+    static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
     /// Desktop testing: the moment held at this many seconds in, on the first plot, whatever its state.
     static PINNED: Cell<Option<f32>> = const { Cell::new(None) };
 }
@@ -73,8 +80,16 @@ pub(super) fn locket_ground(c: Vec2, r: f32, rock: bool) {
     draw_ellipse(g.x - r * 0.1, g.y - r * 0.03, r * 0.4, r * 0.08, 0.0, if rock { ROCK_HI } else { SOIL_HI });
 }
 
-/// When the moment's one harvest lands in the pantry.
-const LAND: f32 = 2.25;
+/// When the moment's first harvest lands in the pantry; each next one lands `GAP` later.
+pub(super) const LAND: f32 = 2.25;
+pub(super) const GAP: f32 = 0.12;
+
+/// The pantry's side of a harvest moment `t` seconds in with `n` pieces flying: each landing (seconds since it landed,
+/// whether it counts) and how many are still in the air.
+pub(super) fn landings(t: f32, n: usize) -> (Vec<(f32, bool)>, u32) {
+    let land = |j: usize| LAND + j as f32 * GAP;
+    ((0..n).map(|j| (t - land(j), true)).filter(|&(a, _)| a > -0.18).collect(), (0..n).filter(|&j| t < land(j)).count() as u32)
+}
 
 /// What one plot is doing: its bud, whether it has bloomed, and how far it has grown (0..1).
 struct Plot {
@@ -135,6 +150,12 @@ pub(super) fn harvest_colour(bud: Bud) -> Color {
     }
 }
 
+/// One colour per piece the running harvest gathered; `bud` (the first) stands in when nothing was recorded.
+pub(super) fn gathered_colours(bud: Option<Bud>) -> Vec<Color> {
+    let g: Vec<Color> = GATHER.with_borrow(|g| g.iter().map(|&b| harvest_colour(b)).collect());
+    if g.is_empty() { bud.map(harvest_colour).into_iter().collect() } else { g }
+}
+
 /// The harvest moment running, as (seconds in, its plot, what it held). A real one began at a tap; the pinned one is a shot.
 fn moment(g: &Garden) -> Option<(f32, usize, Bud)> {
     if let Some(t) = PINNED.get() {
@@ -184,6 +205,40 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     // the picker: one gem locket per plot, then the sleeping plot, then the seed tin
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
     let sleeping = coven_meta::xp::next_pot_level(level);
+    let ready: Vec<bool> = (0..n).map(|i| plot(&save.garden, i).bloomed).collect();
+    let (row, cell) = (k.r(8.0, 606.0, 374.0, 96.0), 74.0 * m);
+    let over = |p: Vec2| {
+        let i = ((p.x - k.p(9.0, 0.0).x) / cell).floor();
+        (row.contains(p) && i >= 0.0).then_some(i as usize).filter(|&i| ready.get(i) == Some(&true))
+    };
+    let mut sweep = SWEEP.take();
+    if sweep.is_none() && moving.is_none() && crate::pressed() {
+        sweep = Sweep::start(pointer(), cell, over);
+        if sweep.is_some() {
+            GATHER.with_borrow_mut(Vec::clear);
+            POPS.with_borrow_mut(Vec::clear);
+        }
+    } else if let Some(sw) = sweep.as_mut() {
+        let fresh = if sweep::finger_down() { sw.feed(pointer(), over) } else { vec![] };
+        for i in fresh {
+            if let Some(bud) = save.garden.harvest(i) {
+                // shortcut: no buzz yet; the pick buzz goes here when platform::buzz(on, Buzz::Pick) lands (#627)
+                sfx::play(["pop-0", "pop-1", "pop-2", "pop-3", "pop-4"][GATHER.with_borrow(Vec::len).min(4)]);
+                POPS.with_borrow_mut(|p| p.push((get_time(), i)));
+                GATHER.with_borrow_mut(|g| g.push(bud));
+                store.write(save);
+            }
+        }
+        if !sweep::finger_down() {
+            let first = GATHER.with_borrow(|g| g.first().copied());
+            if let (true, Some(bud)) = (sw.sweeping(), first) {
+                MOMENT.set(Some((get_time(), POPS.with_borrow(|p| p.first().map_or(0, |q| q.1)), bud)));
+            }
+            sweep = None;
+        }
+    }
+    let sweeping = sweep.is_some();
+    SWEEP.set(sweep);
     for i in 0..n + sleeping.is_some() as usize + 1 {
         let grow = pop(e, 0.55 + 0.08 * i as f32, 0.35);
         if grow <= 0.0 {
@@ -240,6 +295,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
                 (None, _) => ev = Some(Event::OpenPot),
                 (Some(bud), true) => {
                     if save.garden.harvest(pick).is_some() {
+                        GATHER.set(vec![bud]);
                         store.write(save);
                         MOMENT.set(Some((get_time(), pick, bud)));
                     }
@@ -260,16 +316,27 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             ev = Some(Event::OpenHerbarium);
         }
         place::caption(hc, 21.0 * m, "herbarium", true, 1.0, m);
-        let landings: Vec<(f32, bool)> = held.map(|(t, _)| (t - LAND, true)).filter(|&(a, _)| a > -0.18).into_iter().collect();
-        let pending = moving.is_some_and(|(t, ..)| t < LAND && PINNED.get().is_none()) as u32;
+        let gathered = gathered_colours(moving.map(|m| m.2));
+        let (landings, flying) = held.map_or((vec![], 0), |(t, _)| landings(t, gathered.len()));
+        // a sweep's pieces are in the pantry's count already but not yet landed
+        let pending = if PINNED.get().is_some() { 0 } else if moving.is_some() { flying } else if sweeping { GATHER.with_borrow(Vec::len) as u32 } else { 0 };
         let food = (save.garden.food.len() as u32).saturating_sub(pending);
-        let colour = held.map_or(GEMS[1], |(_, b)| harvest_colour(b));
+        let colour = gathered.first().copied().unwrap_or(GEMS[1]);
         if place::pantry_locket(jw, pantry, food, &landings, m, now, &|c, w| produce(c, w * 1.1, 1.0, 0.0, colour)) {
             ev = Some(Event::OpenFeed);
         }
     }
     if let Some((t, _, bud)) = moving {
-        harvest_moment(jw, &k, big, pantry, t, harvest_colour(bud), now);
+        harvest_moment(jw, &k, big, pantry, t, &gathered_colours(Some(bud)), now);
+    }
+    // a little pop on each plot a sweep picks
+    for (at, i) in POPS.with_borrow(|p| p.clone()) {
+        let u = (get_time() - at) as f32 / 0.45;
+        if (0.0..1.0).contains(&u) {
+            let c = k.p(46.0 + i as f32 * 74.0, 648.0);
+            draw_circle_lines(c.x, c.y, (24.0 + 22.0 * ease(u)) * m, 2.5 * m * (1.0 - u), fade(WHITE, 0.9 * (1.0 - u)));
+            jewel::sparkle(c + vec2(18.0, -18.0) * m * ease(u), 9.0 * m * (1.0 - u), 0.0, fade(BUTTER, 1.0 - u));
+        }
     }
     ev
 }
@@ -495,7 +562,8 @@ fn leaf(c: Vec2, l: f32, deg: f32, col: Color) {
 /// The harvest moment over the hero `r`: the rain cloud wakes for a happy shower, the plant stretches and hops, one
 /// little harvest pops out beside it with a burst of leaves, a fan of blossoms, then it sails into the pantry leaving a
 /// trail of leaves that drift down. Then the plant tucks away and the empty mound is left.
-pub(super) fn harvest_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, t: f32, col: Color, now: f32) {
+/// `cols` is one colour per piece gathered; they fly one after another.
+pub(super) fn harvest_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, t: f32, cols: &[Color], now: f32) {
     let m = k.m;
     let src = vec2(r.center().x, r.bottom() - 170.0 * m);
     // a fan of blossoms at the hop
@@ -529,40 +597,45 @@ pub(super) fn harvest_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, t: f3
         }
         draw_circle_lines(rest.x, rest.y, 36.0 * m * ease(lu), 2.0 * m * (1.0 - lu), fade(jewel::LIGHT[3], 0.8 * (1.0 - lu)));
     }
-    // its flight into the pantry: an arc over the top
+    // each gathered piece's flight into the pantry: an arc over the top, one after another, the first with a leaf trail
     let f0 = 1.5;
-    let fu = ((t - f0) / (LAND - f0)).clamp(0.0, 1.0);
-    let path = |u: f32| {
-        let e = ease(u);
-        let ctrl = vec2(k.p(320.0, 0.0).x, k.p(0.0, 110.0).y);
-        rest * (1.0 - e) * (1.0 - e) + ctrl * 2.0 * e * (1.0 - e) + pantry * e * e
-    };
-    // the trail: leaves sprout along the path as it passes, then twirl down and fade
-    for i in 0..36 {
-        let u = i as f32 / 36.0;
-        let age = t - (f0 + u * (LAND - f0));
-        if !(0.0..1.8).contains(&age) {
+    let n = cols.len();
+    for (j, &col) in cols.iter().enumerate() {
+        let (gap, land) = (j as f32 * GAP, LAND + j as f32 * GAP);
+        let from = rest + vec2((j as f32 - (n as f32 - 1.0) / 2.0) * 30.0 * m, 0.0);
+        let fu = ((t - f0 - gap) / (LAND - f0)).clamp(0.0, 1.0);
+        let path = |u: f32| {
+            let e = ease(u);
+            let ctrl = vec2(k.p(320.0, 0.0).x, k.p(0.0, 110.0).y);
+            from * (1.0 - e) * (1.0 - e) + ctrl * 2.0 * e * (1.0 - e) + pantry * e * e
+        };
+        // the trail: leaves sprout along the path as it passes, then twirl down and fade
+        for i in (0..36).filter(|_| j == 0) {
+            let u = i as f32 / 36.0;
+            let age = t - (f0 + u * (LAND - f0));
+            if !(0.0..1.8).contains(&age) {
+                continue;
+            }
+            let a = 1.0 - age / 1.8;
+            let off = vec2(jewel::hash(180, i) - 0.5, jewel::hash(185, i) - 0.5) * 22.0 * m;
+            let q = path(u) + off + vec2((age * 3.0 + i as f32).sin() * 6.0 * m, 26.0 * m * age * age);
+            leaf(q, 10.0 * m * pop(age, 0.0, 0.25), age * 160.0 + i as f32 * 50.0, fade(if i % 2 == 0 { LEAF } else { LEAF_PALER }, a));
+            if i % 4 == 0 {
+                jewel::sparkle(q + vec2(6.0, -6.0) * m, 7.0 * m * a, 0.0, fade(WHITE, a));
+            }
+        }
+        if t >= land {
             continue;
         }
-        let a = 1.0 - age / 1.8;
-        let off = vec2(jewel::hash(180, i) - 0.5, jewel::hash(185, i) - 0.5) * 22.0 * m;
-        let q = path(u) + off + vec2((age * 3.0 + i as f32).sin() * 6.0 * m, 26.0 * m * age * age);
-        leaf(q, 10.0 * m * pop(age, 0.0, 0.25), age * 160.0 + i as f32 * 50.0, fade(if i % 2 == 0 { LEAF } else { LEAF_PALER }, a));
-        if i % 4 == 0 {
-            jewel::sparkle(q + vec2(6.0, -6.0) * m, 7.0 * m * a, 0.0, fade(WHITE, a));
+        let bob = if fu <= 0.0 { (t * 5.0 + j as f32).sin() * 3.0 * m } else { 0.0 };
+        let p = path(fu) + vec2(0.0, bob);
+        let w = 34.0 * m * s * (1.0 - 0.5 * ease(fu)) * if n > 1 { 0.8 } else { 1.0 };
+        let tilt = if fu > 0.0 { (fu * std::f32::consts::PI * 2.0).sin() * 0.3 } else { (t * 4.0 + j as f32).sin() * 0.1 };
+        jw.glow(p, w * 1.8, fade(col, 0.4));
+        produce(p, w, 1.0, tilt, col);
+        if fu <= 0.0 && s > 0.9 {
+            jewel::sparkle(p + vec2(w * 0.6, -w * 0.6), 7.0 * m * (0.6 + 0.4 * (now * 4.0 + j as f32).sin()), 0.0, WHITE);
         }
-    }
-    if t >= LAND {
-        return;
-    }
-    let bob = if fu <= 0.0 { (t * 5.0).sin() * 3.0 * m } else { 0.0 };
-    let p = path(fu) + vec2(0.0, bob);
-    let w = 34.0 * m * s * (1.0 - 0.5 * ease(fu));
-    let tilt = if fu > 0.0 { (fu * std::f32::consts::PI * 2.0).sin() * 0.3 } else { (t * 4.0).sin() * 0.1 };
-    jw.glow(p, w * 1.8, fade(col, 0.4));
-    produce(p, w, 1.0, tilt, col);
-    if fu <= 0.0 && s > 0.9 {
-        jewel::sparkle(p + vec2(w * 0.6, -w * 0.6), 7.0 * m * (0.6 + 0.4 * (now * 4.0).sin()), 0.0, WHITE);
     }
 }
 

@@ -675,7 +675,25 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
     Shelf { area, pitch, n, off: s.off, tap: tap.filter(|t| area.contains(*t)) }
 }
 
+/// A sweep along the row took the finger (#615): the swipe lets go and the row stays on its page.
+pub fn cancel_swipe() {
+    let mut s = SHELF.get();
+    if let Some((_, off0)) = s.drag.take() {
+        s.off = off0;
+        SHELF.set(s);
+    }
+}
+
 impl Shelf {
+    /// The item under screen point `p` in the view, if any.
+    pub fn index_at(&self, p: Vec2) -> Option<usize> {
+        let i = ((p.x - self.area.x + self.off) / self.pitch).floor();
+        (self.area.contains(p) && i >= 0.0 && (i as usize) < self.n).then_some(i as usize)
+    }
+    /// How far apart the items are.
+    pub fn pitch(&self) -> f32 {
+        self.pitch
+    }
     /// Item `i`'s centre x.
     pub fn x(&self, i: usize) -> f32 {
         self.area.x + (i as f32 + 0.5) * self.pitch - self.off
