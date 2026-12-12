@@ -48,20 +48,30 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     let n = session.map_or(25, |s| (s.focus_secs / 60).max(1)) as usize;
     let mins = session.map_or(0, |s| s.paid_min);
     spell(jw, k.p(195.0, 232.0), 92.0 * m, n, (mins as usize).min(n), now, m);
-    if (b.roll_due || b.roll.is_some()) && wax_seal(jw, k.p(195.0, 326.0), 24.0 * m, b.roll, now, m) && b.roll.is_none() {
-        if let Some(s) = focus.as_mut() {
-            rewards.reveal(s, bank); // rolls once, credits, and the amount shows in its place
+    let mut land = 1.0;
+    if b.roll_due || b.roll.is_some() || std::env::var("SIGILS_SEALT").is_ok() {
+        let (tap, _) = super::seal_takes::hero(jw, k.p(195.0, 326.0), 26.0 * m, b.roll, now, m);
+        if tap && b.roll.is_none() {
+            if let Some(s) = focus.as_mut() {
+                rewards.reveal(s, bank); // rolls once, credits, and the amount shows in its place
+            }
         }
+        land = super::seal_takes::landed(now);
     }
 
     // one number, then one quiet line that says where it came from
-    let total = mins + b.first_ever + b.first_day + b.comeback + b.roll.unwrap_or(0);
-    text(Style::BigNumber.px(30.0 * m).tint(CREAM), &format!("+{total} moves"), vec2(cx, y(410.0)), 0.5);
+    let roll = if std::env::var("SIGILS_SEALT").is_ok() { b.roll.unwrap_or(12) } else { b.roll.unwrap_or(0) };
+    let total = mins + b.first_ever + b.first_day + b.comeback + if land > 0.0 { roll } else { 0 };
+    let bump = 1.0 + 0.12 * (land * std::f32::consts::PI).sin();
+    if land > 0.0 && land < 1.0 {
+        jw.glow(vec2(cx, y(400.0)), 90.0 * m, fade(GLOW_SUN, 0.4 * (land * std::f32::consts::PI).sin()));
+    }
+    text(Style::BigNumber.px(30.0 * m * bump).tint(CREAM), &format!("+{total} moves"), vec2(cx, y(410.0)), 0.5);
     let mut parts = vec![format!("{mins} focused")];
     if let Some(w) = focus.as_ref().map(|s| s.wandered_min).filter(|&w| w > 0) {
         parts.push(format!("{w} wandered"));
     }
-    for (label, n) in [("first ever", b.first_ever), ("first today", b.first_day), ("welcome back", b.comeback), ("seal", b.roll.unwrap_or(0))] {
+    for (label, n) in [("first ever", b.first_ever), ("first today", b.first_day), ("welcome back", b.comeback), ("seal", if land > 0.0 { roll } else { 0 })] {
         if n > 0 {
             parts.push(format!("+{n} {label}"));
         }

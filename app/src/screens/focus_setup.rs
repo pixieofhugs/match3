@@ -180,14 +180,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     text(Style::Caption.px(12.0 * m).tint(SILVER), "min", vec2(cx, sc.y + 26.0 * m), 0.5);
     // the seal she'll earn by finishing, pressed into the spell's foot, waiting
     let seal = k.p(195.0, SEAL_Y);
-    jw.glow(seal, 30.0 * m, GLOW_SEAL.with_alpha(0.3));
-    for i in 0..9 {
-        let q = seal + Vec2::from_angle(i as f32 * TAU / 9.0 + 0.3) * 15.0 * m;
-        draw_circle(q.x, q.y, 5.0 * m, WAX_DARK);
-    }
-    draw_circle(seal.x, seal.y, 17.0 * m, WAX);
-    draw_circle_lines(seal.x, seal.y, 12.0 * m, 1.3 * m, WAX_DARK);
-    jewel::sparkle(seal, 9.0 * m, 0.0, BLUSH);
+    super::seal_takes::waiting(jw, seal, 17.0 * m, now, m);
     screens::blocked(seal_rect, "finish this spell and the seal is yours ✨");
 
     // the break: one moon a minute, no words

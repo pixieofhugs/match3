@@ -14,6 +14,7 @@ pub mod focus_done;
 pub mod focus_run;
 pub mod focus_setup;
 mod parts;
+pub mod seal_takes;
 pub mod road;
 pub use parts::*;
 pub mod garden;
