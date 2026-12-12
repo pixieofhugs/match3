@@ -9,7 +9,6 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let ev = header(&k, jw, "Distraction apps").then_some(Event::Back);
-    text(Style::Label.px(13.0 * m).tint(LABEL), "minutes with one of these in front don't pay", vec2(k.p(16.0, 0.0).x, k.p(0.0, 96.0).y), 0.0);
     let mut changed = false;
 
     let row = |i: usize, y0: f32| (y0 + i as f32 * 46.0, k.p(0.0, y0 + i as f32 * 46.0 + 28.0).y);
@@ -24,7 +23,7 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
         jw.draw(gem, k.p(28.0, y + 8.0), 5.0 * m, now, 4800 + gem as u32, Pose::default());
         text(Style::SectionLabel.px(13.0 * m).tint(SILVER), title, vec2(k.p(38.0, 0.0).x, k.p(0.0, y + 13.0).y), 0.0);
     };
-    let mut y0 = 134.0;
+    let mut y0 = 120.0;
     if !apps.is_empty() {
         head(4, "While you focus", y0 - 25.0);
         sv(k.r(16.0, y0, 358.0, apps.len() as f32 * 46.0), 18.0 * m, m);
