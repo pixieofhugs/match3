@@ -150,7 +150,7 @@ fn empty(g: &coven_meta::garden::Garden, jw: &Jewels) -> Option<Event> {
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     let (can_plant, why) = match (g.free_pot().is_some(), g.seeds.is_empty()) {
-        (false, _) => (false, "every cup is growing \u{b7} buds bloom after a focus"),
+        (false, _) => (false, "buds bloom after 25 focused minutes"),
         (true, true) => (false, "your cups are empty \u{b7} win a level to find seeds"),
         (true, false) => (true, "your cups are empty: plant a seed to grow one"),
     };

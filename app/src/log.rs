@@ -124,7 +124,14 @@ fn rotate_if_caught_up(log: &str, sent_path: &str, sent: u64, len: u64) -> std::
         return Ok(());
     }
     std::fs::write(sent_path, "0")?; // first: a crash between the two steps re-sends, the receiver drops duplicates
-    std::fs::rename(log, format!("{log}.1"))
+    let old = format!("{log}.1");
+    std::fs::rename(log, &old)?;
+    // a line appended after the `sent == len` check landed in `.1` past `sent`: carry it onto the new log so it is uploaded
+    let all = std::fs::read(&old)?;
+    match all.get(len as usize..).filter(|t| !t.is_empty()) {
+        Some(t) => std::fs::OpenOptions::new().create(true).append(true).open(log)?.write_all(t),
+        None => Ok(()),
+    }
 }
 
 /// The old log plus the current one, for the stats screen.
@@ -285,5 +292,18 @@ fn caught_up_log_rotates_and_stats_read_both() {
     assert_eq!(std::fs::read_to_string(&sent).unwrap(), "0");
     std::fs::write(&log, "2 start level=1\n").unwrap();
     assert_eq!(read_all(&log), big + "2 start level=1\n");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_line_appended_during_rotation_is_carried_to_the_new_log() {
+    let dir = std::env::temp_dir().join(format!("sigils-rotate-race-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let log = dir.join("events.log").to_string_lossy().into_owned();
+    let big = "1 open \n".repeat(MAX_POST / 8);
+    let len = big.len() as u64;
+    std::fs::write(&log, big.clone() + "3 late\n").unwrap(); // landed after the caught-up check
+    rotate_if_caught_up(&log, &format!("{log}.sent"), len, len).unwrap();
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "3 late\n");
     std::fs::remove_dir_all(dir).unwrap();
 }

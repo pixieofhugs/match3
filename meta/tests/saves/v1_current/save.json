@@ -16,7 +16,10 @@
     "food": [],
     "decorations": [],
     "crystals": [],
-    "energy": 2
+    "energy": 2,
+    "grown": [],
+    "watered": [],
+    "harvested": []
   },
   "sounds": [true, true, false],
   "apps": [{ "pkg": "com.example.timewaster", "on": false }],

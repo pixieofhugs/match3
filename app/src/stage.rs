@@ -119,7 +119,8 @@ fn part_kind(i: usize, r: Rect, goal: bool) {
 
 /// The current popup goal's expanding ring, 0 when it isn't running, and the current button's shine sweep, 0..1 (1 when settled).
 pub fn ring() -> f32 {
-    screen::pop_ring(screen::arrival().0, CUR.get())
+    let (since, leaving) = screen::arrival();
+    screen::pop_ring(since, leaving, CUR.get())
 }
 pub fn shine() -> f32 {
     let (since, leaving) = screen::arrival();
