@@ -24,7 +24,7 @@ pub fn draw(s: &Stats, dev: bool, jw: &Jewels) -> Option<Event> {
     let tiles = k.r(16.0, 100.0, 358.0, 170.0);
     sv(tiles, 18.0 * m, m);
     text(Style::SectionLabel.px(13.0 * m), "today", k.p(34.0, 124.0), 0.0);
-    let cells = [(Icon::Journal, s.minutes.to_string(), "minutes played"), (Icon::Play, s.won.to_string(), "levels won"), (Icon::Gift, s.best_today.to_string(), "best cascade")];
+    let cells = [(Icon::Journal, s.minutes.to_string(), "minutes played"), (Icon::Play, s.won.to_string(), "levels won"), (Icon::Moves, s.best_today.to_string(), "best cascade")];
     for (i, (icon, n, label)) in cells.into_iter().enumerate() {
         let cx = tiles.x + tiles.w * (i as f32 * 2.0 + 1.0) / 6.0;
         icons::sigil_icon(jw, icon, vec2(cx, tiles.y + 62.0 * m), 40.0 * m);
