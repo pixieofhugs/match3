@@ -1586,6 +1586,10 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
+    if let Some(w) = screens::housemap_takes::screen() {
+        screens::housemap_takes::draw(&k, jw, &w, now);
+        return None;
+    }
     // its parts arrive top to bottom (#357): the top bar, the sky and mirror, the places, the vanity top
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     // top bar: level locket, move bank, settings
@@ -1683,7 +1687,11 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
 
     stage::part(2, k.r(8.0, 500.0, 374.0, 130.0));
-    ev = places(&k, jw, player as usize, ready, now).or(ev);
+    ev = if screens::housemap_takes::take().is_some() {
+        screens::PLACE_TEX.with(|t| t.get().and_then(|t| screens::housemap_takes::lane(&k, jw, &t[0], ready.iter().any(|&r| r), now))).map(|i| [Event::OpenGarden, Event::OpenKitchen, Event::OpenGarden][i as usize]).or(ev)
+    } else {
+        places(&k, jw, player as usize, ready, now).or(ev)
+    };
     stage::part(3, k.r(8.0, 690.0, 374.0, 150.0));
 
     // the vanity top, and on it: focus, the Play locket with its runes, feed
