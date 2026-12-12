@@ -1,0 +1,4 @@
+{"version":1,"bank":{"moves":44},"gifted":true,
+ "garden":{"pots":[{"plant":"kale"},null,null],"seeds":[],"mana":[0,0,0,0,0,5],"herbarium":[],"shimmers":[],"blooms":[],"since_shimmer":0},
+ "sounds":[true,false,true],
+ "apps":[{"pkg":"com.example.timewaster","on":true}]}
