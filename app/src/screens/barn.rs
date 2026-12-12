@@ -401,7 +401,7 @@ fn beast(who: Animal, foot: Vec2, w: f32, squash: f32, breath: f32, a: f32) {
 }
 
 /// One of `who`'s goods centred on `c`, `w` wide, turned `tilt` radians.
-fn good(who: Animal, c: Vec2, w: f32, a: f32, tilt: f32) {
+pub(super) fn good(who: Animal, c: Vec2, w: f32, a: f32, tilt: f32) {
     let i = who as usize;
     ART.with(|t| {
         let t = &t[4 + i];

@@ -261,7 +261,7 @@ fn act(save: &mut Save, store: &Store, i: usize) {
 }
 
 /// Whether `p` is inside the arch `pts` (a convex lancet), `pad` in from its edge.
-fn inside(pts: &[Vec2], p: Vec2, pad: f32) -> bool {
+pub(super) fn inside(pts: &[Vec2], p: Vec2, pad: f32) -> bool {
     let c = pts.iter().fold(Vec2::ZERO, |a, &q| a + q) / pts.len() as f32;
     pts.iter().zip(pts.iter().cycle().skip(1)).all(|(&a, &b)| {
         let n = (b - a).perp().normalize_or_zero();

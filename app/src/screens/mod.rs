@@ -20,6 +20,7 @@ pub mod garden;
 pub mod herbarium;
 pub mod intro;
 pub mod journal;
+pub mod kitchen;
 pub mod place;
 pub mod poke;
 pub mod pot_sheet;

@@ -1713,7 +1713,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 
 /// Main's four places: a lane of stepping stones past the Garden, Kitchen, Caves and Barn (`PLACES`), each on the ground
 /// line. The Garden is lived in; the others sleep until their level and say so when tapped. The Garden and the woken
-/// Caves and Barn open their screens.
+/// Kitchen, Caves and Barn open their screens.
 fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
     let (m, ground, mut ev) = (k.m, 548.0, None);
     for j in 0..23 {
@@ -1759,15 +1759,13 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
                 if tapped(hit) {
                     ev = Some(Event::OpenGarden);
                 }
-            } else if (i == 2 || i == 3) && open {
+            } else if open {
                 if tapped(hit) {
-                    ev = Some(if i == 2 { Event::OpenCaves } else { Event::OpenBarn });
+                    ev = Some([Event::OpenKitchen, Event::OpenCaves, Event::OpenBarn][i - 1]);
                 }
-            } else if let (Some(lv), false) = (wakes, open) {
+            } else if let Some(lv) = wakes {
                 text_in(BODY, &format!("wakes at lv {lv}"), base.x, ly + 15.0 * m, 10.0 * m, fade(LABEL, 0.5));
                 screens::blocked(hit, &format!("it's empty for now! friends come at lv {lv} ✨"));
-            } else {
-                screens::blocked(hit, &format!("I'm still building the {name}! soon ✨")); // awake, but there is no screen for it yet
             }
         }
     });
@@ -1886,6 +1884,7 @@ fn unlock_text(u: coven_meta::xp::Unlock) -> String {
         Unlock::Place(name) => format!("the {name} wakes"),
         Unlock::Animal(coven_meta::barn::Animal::Bees) => "the bees come to the barn".to_string(),
         Unlock::Animal(a) => format!("the {} comes to the barn", a.name()),
+        Unlock::Burner => "a 3rd burner in the kitchen".to_string(),
     }
 }
 
@@ -2990,6 +2989,7 @@ async fn main() {
         Ok("garden") => Screen::GardenPlace,
         Ok("barn") => Screen::BarnPlace,
         Ok("caves") => Screen::CavesPlace,
+        Ok("kitchen") => Screen::KitchenPlace,
         Ok("journal") => Screen::Journal,
         // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
         Ok("reunion") => Screen::Reunion,
@@ -3102,6 +3102,36 @@ async fn main() {
     }
     if let Some(ms) = env("SIGILS_MAGIC") {
         screens::caves::pin_moment(ms as f32 / 1000.0);
+    }
+    // desktop testing (with SIGILS_BANK): SIGILS_KITCHEN=n stocks the pantry and amber, sets pumpkin soup and shortcake
+    // on the first two burners and credits n focus minutes; SIGILS_KSEL=corn,milk opens setting a pot on the third with
+    // those picks; SIGILS_KBOOK=1 opens the recipe book; SIGILS_KMOMENT=ms holds the dinner (or, setting a pot, the
+    // cooking) moment that many ms in
+    if let Some(n) = env("SIGILS_KITCHEN") {
+        use coven_meta::{garden::Species::*, kitchen::*};
+        save.garden.food.extend([Pumpkin, Strawberry, Corn, Corn, Kale, Tomato, Edamame, Peach, Blueberry, Cherry]);
+        save.barn.pantry = [4, 4, 2, 0];
+        save.garden.mana[AMBER as usize] += 4;
+        let level = save.progress.level();
+        for (i, d) in [Dish::PumpkinSoup, Dish::Shortcake].into_iter().enumerate() {
+            save.kitchen.set(i, d, &mut save.garden, &mut save.barn, level);
+        }
+        save.kitchen.credit(n);
+    }
+    if let Some(v) = std::env::var("SIGILS_KSEL").ok().filter(|_| test_run) {
+        use coven_meta::kitchen::{Dish, Ingredient};
+        let all: Vec<Ingredient> = Dish::ALL.iter().flat_map(|d| d.ingredients()).copied().collect();
+        let mut picks = [None; 3];
+        for (slot, name) in picks.iter_mut().zip(v.split(',')) {
+            *slot = all.iter().copied().find(|i| i.name() == name.trim().replace('_', " "));
+        }
+        screens::kitchen::pin_set(2, picks);
+    }
+    if env("SIGILS_KBOOK").is_some() {
+        screens::kitchen::pin_book();
+    }
+    if let Some(ms) = env("SIGILS_KMOMENT") {
+        screens::kitchen::pin_moment(ms as f32 / 1000.0);
     }
     // desktop testing (with SIGILS_GARDEN): SIGILS_BLOOM=r fills the free pots and blooms them all with roll r (0 shimmers)
     if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
@@ -3455,6 +3485,7 @@ async fn main() {
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::BarnPlace => evs.extend(screens::barn::draw(&mut save, &store, &jw)),
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
+            Screen::KitchenPlace => evs.extend(screens::kitchen::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
                 let today = today(clock.now);
@@ -3676,6 +3707,9 @@ async fn main() {
             }
             if to == Screen::CavesPlace && mode != to {
                 screens::caves::open(page_pin());
+            }
+            if to == Screen::KitchenPlace && mode != to {
+                screens::kitchen::open(page_pin());
             }
             if to != mode {
                 screens::hush();

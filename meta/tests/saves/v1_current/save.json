@@ -52,5 +52,14 @@
       { "bud": null, "grown": 0, "helped": false, "regrowing": false },
       { "bud": null, "grown": 0, "helped": false, "regrowing": false }
     ]
+  },
+  "kitchen": {
+    "burners": [
+      { "dish": "pumpkin_soup", "done_min": 4 },
+      { "dish": null, "done_min": 0 },
+      { "dish": null, "done_min": 0 }
+    ],
+    "book": ["pumpkin_soup"],
+    "dishes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
   }
 }

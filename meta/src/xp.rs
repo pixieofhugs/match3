@@ -29,6 +29,8 @@ pub enum Unlock {
     Place(&'static str),
     /// An animal arrives in the Barn.
     Animal(Animal),
+    /// The Kitchen lights another burner.
+    Burner,
 }
 
 /// One row of `UNLOCKS`: the player level and what it wakes.
@@ -36,9 +38,10 @@ pub type Row = (u32, Unlock);
 
 /// Everything that wakes, by the level it wakes at: sorted by level, rows may share one, and a playtest change is a
 /// one-line edit. Levels follow #453's pacing days at 3 sessions a day (75 min, so level n lands near day n(n-1)/2):
-/// kitchen day 2, barn and hen day 4, caves day 7, cow day 9, bees day 14, cloud-sheep day 18. Flowers and carnivorous
-/// plants get rows once their art lands (design/plants.md); past the table a level unlocks nothing yet.
-pub const UNLOCKS: [Row; 16] = [
+/// kitchen day 2, barn and hen day 4, caves day 7, cow day 9, the 3rd burner day 12 (level 5 lands day 10, 6 day 15),
+/// bees day 14, cloud-sheep day 18. Flowers and carnivorous plants get rows once their art lands (design/plants.md);
+/// past the table a level unlocks nothing yet.
+pub const UNLOCKS: [Row; 17] = [
     (2, Unlock::Colour(PURPLE)),
     (2, Unlock::Place("kitchen")),
     (3, Unlock::Seeds("pumpkin", &[Pumpkin])),
@@ -48,6 +51,7 @@ pub const UNLOCKS: [Row; 16] = [
     (4, Unlock::Place("caves")),
     (4, Unlock::Animal(Animal::Cow)),
     (5, Unlock::Seeds("watermelon", &[Watermelon])),
+    (5, Unlock::Burner),
     (5, Unlock::Animal(Animal::Bees)),
     (6, Unlock::Seeds("mushrooms", &[Button, Enoki, Chanterelle, Morel])),
     (6, Unlock::Animal(Animal::Sheep)),

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 pub mod focus;
 pub mod garden;
 pub mod journal;
+pub mod kitchen;
 pub mod reunion;
 pub mod satchel;
 pub mod sim;
@@ -112,6 +113,9 @@ pub struct Save {
     /// The Caves' nooks of crystals and mushrooms (#439). Old files have empty ones; a mushroom already in a garden pot stays there.
     #[serde(default)]
     pub caves: caves::Caves,
+    /// The Kitchen's burners, recipe book and finished dishes (#434). Old files have an empty kitchen.
+    #[serde(default)]
+    pub kitchen: kitchen::Kitchen,
 }
 
 fn yes() -> bool {
@@ -132,7 +136,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false, barn: Default::default(), caves: Default::default() };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default() };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
@@ -161,7 +165,7 @@ impl Save {
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
@@ -174,6 +178,7 @@ impl Save {
             brews.credit(min); // the same paid minutes that pay moves; an early stop credits what it earned
             barn.credit(min);
             caves.credit(min);
+            kitchen.credit(min);
         }
         xp::grant_xp(self, min * xp::XP_PER_MINUTE);
         true
@@ -301,6 +306,7 @@ mod tests {
         s.brews.start(brew::Brew::new(20, brew::Output(7)));
         s.barn.stalls[0].lit = 1; // a lit hen
         s.caves.nooks[0].bud = Some(garden::Bud::Crystal(garden::Crystal::Ruby));
+        s.kitchen.burners[0].dish = Some(kitchen::Dish::Shortcake);
         s.focus = Some(focus::Session::start(T0, focus::DEFAULT_PRESET));
         // YouTube covers minutes 2 and 3 of the first five: those wander
         let log = format!("{} + com.google.android.youtube/.Home\n{} - com.google.android.youtube/.Home\n", (T0 + 120) * 1000, (T0 + 240) * 1000);
@@ -313,6 +319,7 @@ mod tests {
         assert_eq!(s.brews.running[0].done_min, 3);
         assert_eq!(s.barn.stalls[0].done_min, 3, "the Barn runs on the same paid minutes");
         assert_eq!(s.caves.nooks[0].grown, 3, "and the Caves");
+        assert_eq!(s.kitchen.burners[0].done_min, 3, "and the Kitchen's pots");
     }
 
     #[test]

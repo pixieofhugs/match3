@@ -301,3 +301,45 @@ pub const CAP_PALE: Color = hex(0xe9e3ff);
 pub const CAP_SHADOW: Color = hex(0x5a5280);
 
 pub const DIARY_RULE: Color = DIARY_LINE.with_alpha(0.35);
+
+// Kitchen
+pub const FIRE: Color = hex(0xffa45c);
+pub const KITCHEN_TILE_TOP: Color = hex(0x2a1840);
+pub const KITCHEN_TILE_LOW: Color = hex(0x3a2048);
+pub const KITCHEN_TILE_WARM: Color = hex(0x7a3f4e);
+pub const GROUT: Color = hex(0x4c2f5e);
+pub const GROUT_STAR: Color = hex(0xc9a0d8);
+pub const HERB_SAGE: Color = hex(0x6fbf73);
+pub const HERB_LAVENDER: Color = hex(0xb98cff);
+pub const HERB_TIE: Color = hex(0xc93a76);
+pub const SHELF_WOOD: Color = hex(0x8c5a3a);
+pub const JAR_LID: Color = hex(0xe8dcc8);
+pub const STOVE_TOP: Color = hex(0x3a3366);
+pub const STOVE_LOW: Color = hex(0x241f48);
+pub const BRASS_HI: Color = hex(0xe2b070);
+pub const BRASS_LO: Color = hex(0xa8743e);
+pub const OVEN_DARK: Color = hex(0x2a1426);
+pub const COPPER_DARK: Color = hex(0x9a4f3a);
+pub const COPPER: Color = hex(0xe08a5a);
+pub const COPPER_RIM: Color = hex(0xf2a878);
+pub const COPPER_HANDLE: Color = hex(0xe2a070);
+pub const COPPER_SMALL: Color = hex(0xc9744a);
+pub const LID: Color = hex(0xd98a5a);
+pub const LID_TOP: Color = hex(0xe8a070);
+pub const POT_EMPTY: Color = hex(0x3a2a50);
+pub const LADLE: Color = hex(0xd9d0f4);
+pub const BOOK_COVER: Color = hex(0x8a3f8f);
+pub const BOOK_COVER_DEEP: Color = hex(0x5a2a6e);
+pub const BOOK_BOARD: Color = hex(0x7a347f);
+pub const BOOK_BOARD_DEEP: Color = hex(0x43205a);
+pub const BOOK_SPINE: Color = hex(0x3a1a4a);
+pub const PAGE_TOP: Color = hex(0xfbf1df);
+pub const PAGE_FOOT: Color = hex(0xf1e0c4);
+pub const PAGE_EDGE: Color = hex(0xd9c29e);
+pub const RECIPE_SHADOW: Color = hex(0x3a2850);
+pub const RECIPE_NOTE: Color = hex(0x6a4a7a);
+/// Each dish's soup in the pot, in `Dish::ALL` order.
+pub const SOUP: [Color; 12] = [
+    hex(0xffa45c), hex(0xffd85c), hex(0xffd46a), hex(0xf2c27a), hex(0xffc4d8), hex(0xffb88a),
+    hex(0x9bdc8c), hex(0xb08a6a), hex(0xf6d9a0), hex(0x9ff0b0), hex(0xd98ad8), hex(0xff8fa0),
+];
