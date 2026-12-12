@@ -1,6 +1,6 @@
 //! The Barn (#438): animals that make eggs, milk, honey and cloud-wool on paid focus minutes, the one clock (#443).
-//! Sun mana lights an animal's lantern for a basket's worth; nothing fills while it's dark. A full basket waits: the
-//! animal rests, nothing is lost, and nothing extra is credited. No hunger, no chores.
+//! Sun mana lights an animal's lantern once; a lit lantern stays lit and nothing fills while it's dark. A full basket
+//! waits: the animal rests, and its minutes carry (capped at one item) so nothing resets. No hunger, no chores.
 use serde::{Deserialize, Serialize};
 
 /// Sun mana, the colour that lights the lanterns (GEMS order: rose, amber, sun, ...).
@@ -70,7 +70,7 @@ impl Animal {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Stall {
-    /// Items the lantern still has light for; 0 is dark.
+    /// Non-zero once lit, and it stays lit (older saves counted down the items left); 0 is dark.
     pub lit: u32,
     /// Focus minutes toward the next item.
     pub done_min: u32,
@@ -89,6 +89,9 @@ pub struct Barn {
     /// Whether Bumbleina has said each animal's `hello` yet.
     #[serde(deserialize_with = "crate::lenient")]
     pub greeted: [bool; 4],
+    /// Not saved: the last settle's `credit` result, for the app's `barn_idle_minutes` log.
+    #[serde(skip)]
+    pub idle_min: u32,
 }
 
 impl Barn {
@@ -106,7 +109,7 @@ impl Barn {
         Animal::ALL.into_iter().filter(move |a| level >= a.arrives())
     }
 
-    /// Lights `a`'s dark lantern for a basket's worth, paying `LIGHT_COST` sun mana from `mana`. False (nothing
+    /// Lights `a`'s dark lantern for good, paying `LIGHT_COST` sun mana from `mana`. False (nothing
     /// spent) when it hasn't arrived at `level`, its lantern is already lit, or there isn't enough sun.
     pub fn light(&mut self, a: Animal, mana: &mut [u32; 6], level: u32) -> bool {
         let s = &mut self.stalls[a as usize];
@@ -118,37 +121,49 @@ impl Barn {
         true
     }
 
-    /// A settled session's paid minutes: every lit animal with room in its basket fills toward its next items.
-    pub fn credit(&mut self, min: u32) {
+    /// A settled session's paid minutes: every lit animal fills toward its next items. Once its basket is full the
+    /// minutes carry, capped at one item, so the next is ready right after collecting. Returns the minutes lost to
+    /// a dark lantern (on an animal that has arrived at `level`) or past the cap.
+    pub fn credit(&mut self, min: u32, level: u32) -> u32 {
+        let mut lost = 0;
         for (a, s) in Animal::ALL.into_iter().zip(&mut self.stalls) {
-            if s.lit == 0 || s.basket >= a.basket() {
-                continue; // dark or resting: the minutes go by
-            }
-            s.done_min = s.done_min.saturating_add(min);
-            while s.done_min >= a.minutes() && s.lit > 0 && s.basket < a.basket() {
-                (s.done_min, s.lit, s.basket) = (s.done_min - a.minutes(), s.lit - 1, s.basket + 1);
-            }
-            if s.lit == 0 || s.basket >= a.basket() {
-                s.done_min = 0; // nothing carries past a dark lantern or a full basket
-            }
+            let cut = s.fill(a, min);
+            lost += if level >= a.arrives() { cut } else { 0 };
         }
+        lost
     }
 
-    /// Moves one item from `a`'s basket into the pantry. False when the basket is empty.
-    pub fn collect(&mut self, a: Animal) -> bool {
+    /// Moves everything in `a`'s basket into the pantry; how many. 0 when the basket is empty.
+    pub fn collect(&mut self, a: Animal) -> u32 {
         let s = &mut self.stalls[a as usize];
-        if s.basket == 0 {
-            return false;
+        let n = std::mem::take(&mut s.basket);
+        self.pantry[a as usize] += n;
+        s.fill(a, 0); // minutes carried while it was full make the next item now
+        n
+    }
+}
+
+impl Stall {
+    /// Returns the minutes that went by unused.
+    fn fill(&mut self, a: Animal, min: u32) -> u32 {
+        if self.lit == 0 {
+            return min; // dark: the minutes go by
         }
-        s.basket -= 1;
-        self.pantry[a as usize] += 1;
-        true
+        self.done_min = self.done_min.saturating_add(min);
+        while self.done_min >= a.minutes() && self.basket < a.basket() {
+            (self.done_min, self.basket) = (self.done_min - a.minutes(), self.basket + 1);
+        }
+        let cut = self.done_min.saturating_sub(a.minutes()); // only a full basket leaves a whole item's worth over
+        self.done_min -= cut;
+        cut
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const LEVEL: u32 = 1_000; // every animal here
 
     fn lit_hen() -> (Barn, [u32; 6]) {
         let mut b = Barn::default();
@@ -160,18 +175,19 @@ mod tests {
     #[test]
     fn a_lit_hen_lays_one_egg_per_25_paid_minutes() {
         let (mut b, _) = lit_hen();
-        b.credit(24);
+        b.credit(24, LEVEL);
         assert_eq!(b.stall(Animal::Hen).basket, 0);
-        b.credit(1);
-        assert_eq!(b.stall(Animal::Hen), Stall { lit: 2, done_min: 0, basket: 1 });
-        b.credit(60); // a long session lays two and keeps the rest toward the third
-        assert_eq!(b.stall(Animal::Hen), Stall { lit: 0, done_min: 0, basket: 3 });
+        b.credit(1, LEVEL);
+        assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: 0, basket: 1 });
+        b.credit(60, LEVEL); // a long session lays two and keeps the rest toward the third
+        assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: 10, basket: 3 }, "still lit, the spare minutes kept");
     }
 
     #[test]
     fn a_dark_lantern_fills_nothing_and_lighting_costs_sun_mana() {
         let mut b = Barn::default();
-        b.credit(100);
+        assert_eq!(b.credit(100, Animal::Hen.arrives()), 100, "the hen's dark lantern loses them all");
+        assert_eq!(b.credit(100, Animal::Hen.arrives() - 1), 0, "no animal here yet, nothing lost");
         assert_eq!(b, Barn::default());
         let mut mana = [9, 9, LIGHT_COST - 1, 9, 9, 9];
         assert!(!b.light(Animal::Hen, &mut mana, Animal::Hen.arrives()), "not enough sun");
@@ -184,20 +200,17 @@ mod tests {
     }
 
     #[test]
-    fn a_full_basket_waits_with_no_loss_and_credits_nothing_extra() {
+    fn a_full_basket_carries_minutes_up_to_one_item_and_collecting_takes_it_all() {
         let (mut b, mut mana) = lit_hen();
-        b.credit(EGG_MIN * 3);
-        assert_eq!(b.stall(Animal::Hen).basket, EGG_BASKET);
-        // relit while full, it rests: minutes go by and nothing is made or lost
-        mana[SUN as usize] = LIGHT_COST;
-        assert!(b.light(Animal::Hen, &mut mana, Animal::Hen.arrives()));
-        b.credit(500);
+        b.credit(EGG_MIN * 3, LEVEL);
         assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: 0, basket: EGG_BASKET });
-        // one collect, one item
-        assert!(b.collect(Animal::Hen));
-        assert_eq!((b.stall(Animal::Hen).basket, b.pantry), (EGG_BASKET - 1, [1, 0, 0, 0]));
-        b.credit(EGG_MIN);
-        assert_eq!(b.stall(Animal::Hen).basket, EGG_BASKET, "room again, so it lays again");
+        assert!(!b.light(Animal::Hen, &mut mana, Animal::Hen.arrives()), "a lit lantern stays lit: nothing to pay");
+        // resting: nothing extra is made, the minutes carry up to one item and the rest are lost (only the hen is here)
+        assert_eq!(b.credit(500, Animal::Hen.arrives()), 500 - EGG_MIN);
+        assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: EGG_MIN, basket: EGG_BASKET });
+        assert_eq!(b.collect(Animal::Hen), EGG_BASKET);
+        assert_eq!((b.stall(Animal::Hen), b.pantry), (Stall { lit: EGG_BASKET, done_min: 0, basket: 1 }, [3, 0, 0, 0]), "the carried minutes laid the next egg");
+        assert_eq!(Barn::default().collect(Animal::Hen), 0);
     }
 
     #[test]
