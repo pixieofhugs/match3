@@ -139,7 +139,6 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let e = HELD.get().unwrap_or_else(|| OPEN.with(place::opened));
-    place::first_tap(&k, OPEN.get());
     let level = save.progress.level();
     // a desktop launch straight in below the Barn's level still shows the hen
     let awake: Vec<Animal> = Barn::awake(level.max(Animal::Hen.arrives())).collect();
@@ -207,6 +206,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     // the picker: one gem locket per awake animal, then the next arrival asleep, then the barn door
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
     let sleeping = Animal::ALL.get(awake.len()).map(|a| a.arrives());
+    place::first_tap(OPEN.get(), (0..awake.len() + sleeping.is_some() as usize + 1).map(|i| k.p(46.0 + i as f32 * 74.0, 648.0)), 25.0 * m, m);
     for i in 0..awake.len() + sleeping.is_some() as usize + 1 {
         let grow = pop(e, 0.55 + 0.08 * i as f32, 0.35);
         if grow <= 0.0 {
