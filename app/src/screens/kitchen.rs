@@ -318,8 +318,9 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
     }
 
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
-    // after a collect the empty burner offers the same dish again when the pantry can pay; tapping the pot sets another
-    let again = AGAIN.get().filter(|&(i, d)| i == pick && b.dish.is_none() && kitchen::Kitchen::can_pay(d, &save.garden, &save.barn)).map(|a| a.1);
+    // after a collect the empty burner offers the same dish again when the pantry can pay; tapping the pot sets another either way
+    let offered = AGAIN.get().filter(|&(i, _)| i == pick && b.dish.is_none()).map(|a| a.1);
+    let again = offered.filter(|&d| kitchen::Kitchen::can_pay(d, &save.garden, &save.barn));
     let todo = match (b.dish, save.kitchen.ready(pick)) {
         (None, _) => Some(again.map_or("set a pot".to_string(), |d| format!("cook {} again", d.name()))),
         (Some(_), true) => Some("collect dinner".to_string()),
@@ -339,7 +340,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
             }
         }
     }
-    if again.is_some() && moving.is_none() && tapped(big) {
+    if offered.is_some() && moving.is_none() && tapped(big) {
         SEL.set([None; 3]);
         MODE.set(Mode::Set);
     }
@@ -1102,6 +1103,9 @@ mod tests {
         assert_eq!(plaque_text(&k, 0).1, "ready in 6 min");
         k.burners[0].done_min = 10;
         assert_eq!(plaque_text(&k, 0), ("pumpkin soup".into(), "dinner's ready!".into()));
+        AGAIN.set(Some((1, Dish::PumpkinSoup)));
+        assert_eq!(plaque_text(&k, 1).1, "tap the pot to set another");
+        AGAIN.set(None);
         let (pumpkin, milk) = (Some(Ingredient::Plant(Pumpkin)), Some(Ingredient::Barn(coven_meta::barn::Animal::Cow)));
         assert_eq!(set_line([None; 3], &[], &[]), "pick 2 or 3 to cook");
         assert_eq!(set_line([pumpkin, None, None], &[], &[]), "pick 2 or 3 to cook");
