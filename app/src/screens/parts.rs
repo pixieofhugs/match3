@@ -488,39 +488,6 @@ pub fn spell_sockets(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, socks
     mana_orb(c, rad * 0.36, f, t, 0.0, m * 0.6);
 }
 
-/// The sealed bonus as a rose wax seal of radius `r`, its edge dripped, a sparkle pressed in. Unbroken (`roll` None)
-/// it breathes and asks to be tapped; broken, its halves tip apart with "+N" between them. True when tapped.
-pub fn wax_seal(jw: &Jewels, at: Vec2, r: f32, roll: Option<u32>, t: f32, m: f32) -> bool {
-    match roll {
-        None => {
-            let breathe = 1.0 + 0.04 * (t * 2.2).sin();
-            let r = r * breathe;
-            jw.glow(at, r * 2.4, GLOW_SEAL.with_alpha(0.45 + 0.2 * (t * 2.2).sin()));
-            for i in 0..9 {
-                let p = at + Vec2::from_angle(i as f32 * TAU / 9.0 + 0.3) * r * 0.86;
-                draw_circle(p.x, p.y, r * 0.3, WAX_DARK);
-            }
-            draw_circle(at.x, at.y, r, WAX);
-            draw_circle_lines(at.x, at.y, r * 0.72, 1.6 * m, fade(WAX_DARK, 0.9));
-            jewel::sparkle(at, r * 0.55, 0.0, BLUSH);
-            draw_arc(at.x, at.y, 24, r * 0.82, 200.0, 2.0 * m, 60.0, fade(WHITE, 0.5));
-            text(Style::Caption.px(12.0 * m).tint(BLUSH), "tap to break the seal", vec2(at.x, at.y + r + 15.0 * m), 0.5);
-            tapped(Rect::new(at.x - r * 1.6, at.y - r * 1.6, r * 3.2, r * 3.2 + 20.0 * m))
-        }
-        Some(n) => {
-            for sx in [-1.0f32, 1.0] {
-                let p = at + vec2(sx * r * 1.5, 6.0 * m);
-                draw_arc(p.x, p.y, 24, r * 0.22, if sx < 0.0 { 100.0 } else { 280.0 }, r * 0.44, 160.0, WAX);
-                jewel::sparkle(p + vec2(sx * r * 0.5, -r * 0.5), 5.0 * m, 0.0, fade(WHITE, 0.8));
-            }
-            jw.glow(at, r * 2.0, GLOW_CANDLE.with_alpha(0.7));
-            text(Style::BigNumber.px(24.0 * m).tint(CREAM), &format!("+{n}"), vec2(at.x, at.y + 8.0 * m), 0.5);
-            text(Style::Caption.px(12.0 * m).tint(BLUSH), "from your seal", vec2(at.x, at.y + r + 15.0 * m), 0.5);
-            false
-        }
-    }
-}
-
 /// The Cloud Kingdom far away: a castle of three spires on a bank of cloud, its windows lit, `s` wide, at `alpha`.
 pub fn home(c: Vec2, s: f32, alpha: f32, t: f32) {
     let u = s / 40.0;
