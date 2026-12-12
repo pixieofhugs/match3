@@ -137,6 +137,10 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     static FED_PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
     let pin = *FED_PIN.get_or_init(|| std::env::var("SIGILS_FED_T").ok().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse::<f32>().ok()));
     let fed = FED.get().map(|f| (f, pin.unwrap_or((get_time() - f.at) as f32))).filter(|f| f.1 < DONE);
+    // the frame its light lands on the star (a wish lights nothing)
+    if fed.is_some_and(|(f, t)| pin.is_none() && !f.wish && t >= TO_STAR && t - get_frame_time() < TO_STAR) {
+        crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Star);
+    }
     let said = match (pick.1, chosen) {
         (Some(Said::Gift(_)), _) => vec!["I made you".to_string(), "something!".to_string()],
         (Some(Said::Wish(s)), _) => {
