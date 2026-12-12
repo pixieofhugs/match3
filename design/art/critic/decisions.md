@@ -34,6 +34,8 @@ Comparing its predictions with her real verdicts shows how far it can be trusted
 | barn/lantern-picks.jpg | paper16 (lavender), star20 (lavender) | the rest: not chosen |
 | kitchen/props-picks.jpg | potlid1 + potbubble1 ("they do look so close": a matching pair), stall2, lanternoff2, forge4, bench3, benchcharms1 | every basket0/basket3/basketfull ("not correct"); lanternon and forgelit: not chosen, made instead by editing the unlit pick ("for assets in more than one condition this will often be the answer") |
 | barn/shimmer-picks.jpg | hen2, cow2, sheep2, hive2 (lavender) | the rest: not chosen |
+| barn/made-picks.jpg | hen5, cow2, hive1, sheep6 | the rest: not chosen |
+| kitchen/props-picks.jpg (apron) | none | apron1–4: "make the aprons cuter" |
 | kitchen/harvest-picks.jpg | none | redo as the veggie on its own, no basket (she chose option 1 of: alone / woven basket / cloth) |
 
 "Not chosen" means it lost to a better option, not that it was bad. Only the "Rejected (reason)" entries are true negatives.
