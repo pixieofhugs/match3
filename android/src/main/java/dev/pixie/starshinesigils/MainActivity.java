@@ -415,7 +415,6 @@ public class MainActivity extends Activity {
 
     private boolean buzzLogged;
 
-    // API 29+ plays the phone's own tuned effects: a strong buzz (a blast) is a heavy click, a light one (a wave) a tick.
     public void vibrate(long ms, int strength) {
         android.os.Vibrator v = getSystemService(android.os.Vibrator.class);
         if (!buzzLogged) {
@@ -430,10 +429,14 @@ public class MainActivity extends Activity {
             }
         }
         if (v == null) return;
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (v.hasAmplitudeControl()) {
+            // honour the Buzz table's duration and strength (hasAmplitudeControl is API 26 = minSdk)
+            v.vibrate(android.os.VibrationEffect.createOneShot(ms, Math.max(1, Math.min(255, strength))));
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            // fallback, no amplitude control: the phone's own effects (a blast is a heavy click, a wave a tick)
             v.vibrate(android.os.VibrationEffect.createPredefined(strength > 128 ? android.os.VibrationEffect.EFFECT_HEAVY_CLICK : android.os.VibrationEffect.EFFECT_TICK));
         } else {
-            v.vibrate(android.os.VibrationEffect.createOneShot(ms, strength));
+            v.vibrate(android.os.VibrationEffect.createOneShot(ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
         }
     }
 
