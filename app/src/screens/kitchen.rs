@@ -669,8 +669,15 @@ struct Pot {
 }
 
 /// Where the pot sits on the stove, and the oven window's fire, in hero `r`.
+/// Design prototype (#599): SIGILS_CHIBI=1 puts chibi Bumbleina at the stove, stirring, instead of her looking glass.
+fn chibi() -> Option<Texture2D> {
+    thread_local!(static T: Option<Texture2D> = std::env::var("SIGILS_CHIBI").is_ok()
+        .then(|| Texture2D::from_file_with_format(include_bytes!("../../art/bumbleina/chibi-cook.png"), Some(ImageFormat::Png))));
+    T.with(|t| t.clone())
+}
 fn pot_at(r: Rect, m: f32) -> Vec2 {
-    vec2(r.center().x, r.bottom() - 168.0 * m)
+    let shift = if chibi().is_some() { 46.0 * m } else { 0.0 }; // prototype: room for her beside the pot
+    vec2(r.center().x - shift, r.bottom() - 168.0 * m)
 }
 fn oven_at(r: Rect, m: f32) -> Vec2 {
     vec2(r.center().x, r.bottom() - 50.0 * m)
@@ -758,7 +765,16 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, pot: Option<Pot>
         draw_line(jar.x + 4.0 * m, jar.y + 4.0 * m, jar.x + 4.0 * m, jar.bottom() - 4.0 * m, 1.6 * m, fade(WHITE, 0.6));
     }
     let mr = glass_at(r, m);
-    super::parts::mirror(jw, bee, mr, m, now);
+    let her = chibi();
+    if let Some(tex) = &her {
+        // she stands behind the stove, her ladle's bowl in the pot (it hides under the pot drawn next)
+        let (h, cx) = (178.0 * m, pot_at(r, m).x);
+        let w = h * tex.width() / tex.height();
+        let (x, y) = (cx + 44.0 * m - 0.17 * w, r.bottom() - 104.0 * m - h);
+        draw_texture_ex(tex, x, y, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+    } else {
+        super::parts::mirror(jw, bee, mr, m, now);
+    }
     // the stove: dark iron with a brass rail, two knobs, and the oven window's fire ringed with focus minutes
     let st = Rect::new(r.x + 22.0 * m, r.bottom() - 112.0 * m, r.w - 44.0 * m, 112.0 * m);
     rrect_fill(Rect::new(st.x - 2.0 * m, st.y - 2.0 * m, st.w + 4.0 * m, st.h + 2.0 * m), 10.0 * m, |_| OUTLINE);
@@ -847,7 +863,7 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, pot: Option<Pot>
         draw_poly(lc.x, lc.y - 16.0 * m, 5, 6.0 * m, -90.0 + lid_off * 300.0, fade(GLOW_GOLD, a));
     }
     // the ladle, stirred by her magic: a rose sparkle thread from her glass to its handle
-    if pot.is_some() && !lid_on && heat > 0.9 {
+    if pot.is_some() && !lid_on && heat > 0.9 && her.is_none() {
         let ang = now * 1.6;
         let tip = pc + vec2(ang.cos() * pw * 0.22, 2.0 * m + ang.sin() * 4.0 * m);
         let handle = tip + vec2(18.0 * m + ang.cos() * 6.0 * m, -58.0 * m);

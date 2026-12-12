@@ -1307,7 +1307,7 @@ fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
     let s = (short / 160.0).clamp(0.4, 1.0); // sparkles shrink with the panel
     let trace = stage::trace();
     let reach = star_path(&pts, m, 0.5 + 0.5 * s, seed, t, deg, trace);
-    if !corners || short < 60.0 {
+    if !corners || short < 60.0 || jewel::no_spark() {
         return;
     }
     let k = rad.min(r.w / 2.0).min(r.h / 2.0) * 0.29;
@@ -1373,6 +1373,7 @@ fn star_path(pts: &[Vec2], m: f32, g: f32, seed: u32, t: f32, deg: f32, trace: f
     }
     let n = (len / (40.0 * m)).round().max(4.0) as usize;
     let (mut i, mut acc) = (0usize, 0.0f32);
+    jewel::KEEP_SPARK.store(true, std::sync::atomic::Ordering::Relaxed);
     for k in 0..n {
         let want = k as f32 * len / n as f32;
         while acc + seg(i) < want {
@@ -1392,6 +1393,7 @@ fn star_path(pts: &[Vec2], m: f32, g: f32, seed: u32, t: f32, deg: f32, trace: f
             jewel::sparkle(q, 8.0 * g * m * tw, 45.0 * u + deg, WHITE);
         }
     }
+    jewel::KEEP_SPARK.store(false, std::sync::atomic::Ordering::Relaxed);
     reach
 }
 /// A Close or Back button: the round gem locket (gem 4, no label) with `g` on its face. True when tapped.
@@ -1404,6 +1406,9 @@ fn dim(r: Rect, m: f32) {
 }
 /// The spec's corner sparkle: white with a lavender glow, twinkling .45↔1 every 2.6s.
 fn twinkle(jw: &Jewels, p: Vec2, size: f32, now: f32, delay: f32) {
+    if jewel::no_spark() {
+        return;
+    }
     let k = 0.5 - 0.5 * (TAU * (now - delay) / 2.6).cos();
     jw.glow(p, size, GLOW_LAVENDER.with_alpha(0.5 * (0.45 + 0.55 * k)));
     jewel::sparkle(p, size / 2.0 * (0.85 + 0.15 * k), 0.0, WHITE.with_alpha(0.45 + 0.55 * k));

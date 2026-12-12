@@ -1,7 +1,7 @@
 //! The UI's sigil icons (#218, the polish page's round 1): a gem shape in its colour with a white glyph.
 //! Shapes and colours come from `jewel::SHAPES`/`GEMS`/`LIGHT`; glyph paths are the page's `GLYPH` table,
 //! in a 60-unit box centred on 0,0.
-use crate::jewel::{draw_circle, sparkle, Jewels, GEMS, LIGHT, SHAPES};
+use crate::jewel::{draw_circle, Jewels, GEMS, LIGHT, SHAPES};
 use macroquad::prelude::*;
 use crate::stage::{draw_ellipse, draw_line, draw_triangle};
 use crate::ui::text::{text, Drop, Style};
@@ -204,11 +204,11 @@ pub fn sigil_icon(jw: &Jewels, icon: Icon, c: Vec2, size: f32) {
     if sides == 0 {
         for a in 0..4 {
             let a = a as f32 * TAU / 4.0;
-            sparkle(at((r * a.cos(), r * a.sin())), 4.0 * k, 0.0, WHITE);
+            crate::jewel::sparkle_keep(at((r * a.cos(), r * a.sin())), 4.0 * k, 0.0, WHITE);
         }
     } else {
         for (i, &p) in pts.iter().enumerate() {
-            sparkle(at(p), 4.2 * k, 0.0, WHITE);
+            crate::jewel::sparkle_keep(at(p), 4.2 * k, 0.0, WHITE);
             if n <= 4 {
                 let q = pts[(i + 1) % n];
                 let m = at(((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0));

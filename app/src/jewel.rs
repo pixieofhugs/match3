@@ -536,8 +536,23 @@ pub fn pearl(p: Vec2, r: f32) {
     draw_circle(p.x - r * 0.35, p.y - r * 0.35, r * 0.28, WHITE);
 }
 
+/// Design prototype (D12 mock): SIGILS_NOSPARK hides loose sparkles; frame studs set KEEP_SPARK while they draw.
+pub static KEEP_SPARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn no_spark() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("SIGILS_NOSPARK").is_ok())
+}
+/// A sparkle that means something (a lit star, a glyph): drawn even under SIGILS_NOSPARK.
+pub fn sparkle_keep(p: Vec2, size: f32, rot_deg: f32, c: Color) {
+    KEEP_SPARK.store(true, std::sync::atomic::Ordering::Relaxed);
+    sparkle(p, size, rot_deg, c);
+    KEEP_SPARK.store(false, std::sync::atomic::Ordering::Relaxed);
+}
 /// Four-point star.
 pub fn sparkle(p: Vec2, size: f32, rot_deg: f32, c: Color) {
+    if no_spark() && !KEEP_SPARK.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let rot = rot_deg.to_radians();
     for i in 0..4 {
         let a = rot + i as f32 * TAU / 4.0;
