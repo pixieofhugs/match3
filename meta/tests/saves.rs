@@ -42,5 +42,6 @@ fn current_save_loads_and_round_trips() {
     let s = load("v1_current");
     assert_eq!((s.bank.moves, s.progress.level(), s.garden.pots[2]), (77, 3, Some(Bud::Plant(Species::Daisy))));
     assert!(s.calm && xp::xp_for(3) <= 400);
+    assert_eq!(s.barn, Default::default(), "from before the Barn: an empty one");
     assert_eq!(Save::from_json(&s.to_json()), Ok(s));
 }

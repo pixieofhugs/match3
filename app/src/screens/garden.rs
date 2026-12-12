@@ -212,14 +212,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
                 SWITCHED.set(get_time());
                 PICK.set(i);
             }
-        } else if sleeping.is_some() && i == n {
-            locket(jw, c, r, m, 0.6, None, false);
-            draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.9));
-            draw_circle(c.x - 4.0 * m, c.y - 3.0 * m, 9.0 * m, fade(SILVER_PALE, 0.55));
-            draw_circle(c.x + 1.0 * m, c.y - 6.0 * m, 8.0 * m, NIGHT_FACE);
-            let lv = sleeping.unwrap_or(0);
-            place::caption(c, r, &format!("lv {lv}"), false, 0.6, m);
-            blocked(round_hit(c, r + 10.0 * m), &format!("this plot wakes at lv {lv} \u{2728}"));
+        } else if let (Some(lv), true) = (sleeping, i == n) {
+            place::sleeping(jw, c, r, lv, &format!("this plot wakes at lv {lv} \u{2728}"), m);
         } else {
             let seeds = save.garden.seeds.len();
             seed_tin(jw, c, r, m, now);

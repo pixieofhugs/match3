@@ -1,5 +1,6 @@
 //! The meta layer: what persists between levels. Pure and deterministic like `core`: no I/O, no clock,
 //! no global RNG (time and seeds, once something needs them, are passed in). `serde` lives here, never in `core`.
+pub mod barn;
 pub mod bloom;
 pub mod brew;
 pub mod bonus;
@@ -104,6 +105,9 @@ pub struct Save {
     /// Reduced motion (#357): pages fade in instead of folding into stars. Off by default; old files load as off.
     #[serde(default)]
     pub calm: bool,
+    /// The Barn's animals, their lanterns and baskets, and the goods they made (#438). Old files have an empty barn.
+    #[serde(default)]
+    pub barn: barn::Barn,
 }
 
 fn yes() -> bool {
@@ -124,7 +128,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false, barn: Default::default() };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
@@ -153,7 +157,7 @@ impl Save {
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, reunion, brews, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, brews, barn, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
@@ -164,6 +168,7 @@ impl Save {
             garden.bloom(min, || rewards.next());
             reunion.mess = None; // the cloud-bunny hops off
             brews.credit(min); // the same paid minutes that pay moves; an early stop credits what it earned
+            barn.credit(min);
         }
         xp::grant_xp(self, min * xp::XP_PER_MINUTE);
         true
@@ -289,6 +294,7 @@ mod tests {
         const T0: u64 = 1_000_000;
         let mut s = Save::new();
         s.brews.start(brew::Brew::new(20, brew::Output(7)));
+        s.barn.stalls[0].lit = 1; // a lit hen
         s.focus = Some(focus::Session::start(T0, focus::DEFAULT_PRESET));
         // YouTube covers minutes 2 and 3 of the first five: those wander
         let log = format!("{} + com.google.android.youtube/.Home\n{} - com.google.android.youtube/.Home\n", (T0 + 120) * 1000, (T0 + 240) * 1000);
@@ -299,6 +305,7 @@ mod tests {
         assert!(s.settle(T0 + 300, 0));
         assert_eq!(s.focus.as_ref().unwrap().paid_min, 3);
         assert_eq!(s.brews.running[0].done_min, 3);
+        assert_eq!(s.barn.stalls[0].done_min, 3, "the Barn runs on the same paid minutes");
     }
 
     #[test]

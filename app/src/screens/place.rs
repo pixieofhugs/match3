@@ -85,13 +85,24 @@ pub fn progress_ring(c: Vec2, r: f32, gem: usize, f: f32, m: f32) {
     }
 }
 
+/// A sleeping slot in the picker: a crescent moon in a dim locket, captioned with the level `lv` it wakes at; a tap
+/// says `why`.
+pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, lv: u32, why: &str, m: f32) {
+    locket(jw, c, r, m, 0.6, None, false);
+    draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.9));
+    draw_circle(c.x - 4.0 * m, c.y - 3.0 * m, 9.0 * m, fade(SILVER_PALE, 0.55));
+    draw_circle(c.x + 1.0 * m, c.y - 6.0 * m, 8.0 * m, NIGHT_FACE);
+    caption(c, r, &format!("lv {lv}"), false, 0.6, m);
+    blocked(round_hit(c, r + 10.0 * m), why);
+}
+
 /// A picker locket's caption under it.
 pub fn caption(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32) {
     text_a(BODY, s, c.x, c.y + r + 22.0 * m, 12.5 * m, fade(if on { SV } else { LBL }, dim), 0.5);
 }
 
-/// The ribbon at the bottom left, 20, 736, 206 by 52, rising into place `e` seconds after the screen opened. Shown only
-/// when there is something to do; never dimmed. True when tapped.
+/// The ribbon at the bottom left, 20, 736, 206 by 52, rising into place `e` seconds after the screen opened, its label
+/// shrunk to clear the notches. Shown only when there is something to do; never dimmed. True when tapped.
 pub fn ribbon(jw: &Jewels, k: &Mock, label: &str, e: f32, now: f32) -> bool {
     let m = k.m;
     let r = k.r(20.0, 736.0, 206.0, 52.0);
@@ -99,7 +110,8 @@ pub fn ribbon(jw: &Jewels, k: &Mock, label: &str, e: f32, now: f32) -> bool {
     if e <= 1.0 {
         return false;
     }
-    ribbon_btn(jw, Rect::new(r.x, r.y + rise, r.w, r.h), label, 17.0, m, now, true);
+    let size = 17.0f32.min(17.0 * (r.w - 52.0 * m) / text_w(DECO, label, 17.0 * m).max(1.0));
+    ribbon_btn(jw, Rect::new(r.x, r.y + rise, r.w, r.h), label, size, m, now, true);
     tapped(r)
 }
 
