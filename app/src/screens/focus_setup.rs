@@ -143,7 +143,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
         pick.0 = dial(pick.0, turn_at(d));
     }
     let n = pick.0;
-    let p = Preset { focus_min: n, break_min: (n / 5).max(1) };
+    let p = preset(n);
     let at_turn = |f: f32| sc + Vec2::from_angle(f * TAU - TAU / 4.0) * rad;
     let lit = sockets_lit(n);
     let pop = SOCK.with(|c| {
@@ -217,11 +217,20 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     jw.glow(begin.center(), 150.0 * m, GLOW_PINK.with_alpha(0.25));
     ribbon(begin, "Begin", Style::Ribbon);
     if tapped(begin) {
-        // pays an unbroken seal from the last session first; FocusRun shows the amount
-        focus_run::note_seal(save.begin(at, p));
+        self::begin(save, n, at);
         ev = Some(Event::Begin);
     }
     ev
+}
+
+/// The break is a fifth of the focus.
+fn preset(n: u32) -> Preset {
+    Preset { focus_min: n, break_min: (n / 5).max(1) }
+}
+
+/// Starts the picked session (Begin, or face-down). Pays an unbroken seal from the last session first; FocusRun shows the amount.
+pub fn begin(save: &mut Save, n: u32, at: u64) {
+    focus_run::note_seal(save.begin(at, preset(n)));
 }
 
 /// One frame of the socket pops: a socket that lights since last frame starts its pop at `now`, unless she just came
