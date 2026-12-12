@@ -1,5 +1,5 @@
 // 25: intro: storm cloud (3 layers) at the heart · medium
-moves 24
+moves 15
 colors 5
 goal clouds
 goal green 14

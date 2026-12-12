@@ -120,6 +120,21 @@ Levels changed (moves; win rate before → after):
 | 96 | medium | 24 → 32 | 30.5% → 83.5% (next hard 97: 60%) |
 | 99 | medium-hard | 46 → 62 | 32.5% → 66.5% |
 
+### Levels 14-29 curve (#721, #720; play data for #202)
+Same bot, 200 seeds, on master. The mediums 14, 22, 25, 26 played like easy levels (97-100%), so their moves were trimmed into the 78-88% band; layouts and goals unchanged. Level 28 was a byte copy of 15, so it is now a new relief (thick clouds, 2 layers, spread out, 4 colours). A test fails if two level files share a body.
+
+| level | tier | moves | win rate |
+|---|---|---|---|
+| 14 | medium | 24 → 11 | 100% → 86% |
+| 22 | medium | 24 → 14 | 99% → 80.5% |
+| 25 | medium | 24 → 15 | 99.5% → 87% |
+| 26 | medium | 25 → 16 | 97% → 87% |
+| 28 | easy | 22 → 23, new layout | 100% (was a copy of 15) |
+| 23 | medium | unchanged (35) | 76%, already at the band's low edge on this bot |
+| 29 | HARD | unchanged (20) | 65.5%, already above the 55-62% target on this bot |
+
+Left easy on purpose: 15, 17, 21, 24, 28.
+
 All fixed with moves alone; no level needed 4 colours beyond what it already had.
 
 **Still low, by design or out of scope for #266:** HARD 77 sits at 35.5% (14 moves, flagged "check against a human"); HARD 45 at 53.5% and 36 at 57.5% are the next hardest. Bramble levels 86 and 100 may shift a point or two when `grow_bramble` reshuffles instead of redealing (#283).

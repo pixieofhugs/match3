@@ -1,5 +1,5 @@
 // 22: frost fills a heart · medium
-moves 24
+moves 14
 colors 5
 goal frost
 goal red 14
