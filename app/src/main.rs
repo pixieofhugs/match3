@@ -143,7 +143,12 @@ struct Play {
     moves: u32,
     /// When each column last dropped a new rune in, for its moon's glint.
     dropped: Vec<f32>,
+    /// The deal and every move on it, saved as `Save::run` so a killed app resumes this board (#633).
+    rec: coven_meta::Run,
 }
+
+/// `Power` in `Run::opening`'s numbering.
+const POWERS: [Power; 4] = [Power::Row, Power::Col, Power::Bomb, Power::Star];
 
 /// Seconds without a swap before the board pulses a move.
 const HINT_AFTER: f32 = 5.0;
@@ -157,12 +162,12 @@ fn end_due(pl: &mut Play) -> Option<bool> {
 /// Pays the level's end once, on the frame core decides it, so a restart or a kill mid-cascade can't lose it (#485).
 fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) -> Option<(Option<coven_meta::garden::Species>, [u32; 6])> {
     if pl.game.won() && !pl.credited {
-        pl.credited = true;
+        (pl.credited, save.run) = (true, None);
         let (s, mana) = save.level_won(idx, pl.game.moves_left, pl.game.cleared, seed);
         return Some((Some(s), mana));
     }
     if pl.over() && !pl.game.won() && !pl.lost_paid {
-        pl.lost_paid = true;
+        (pl.lost_paid, save.run) = (true, None);
         return_charms(pl, &mut save.satchel, false); // the charms were spent for nothing: back they come (#437)
         return Some((None, save.garden.lose(pl.game.cleared)));
     }
@@ -197,6 +202,7 @@ impl Play {
     /// A board of level number `level_no` dealing `palette`'s colours: violet joins some levels once the Caves wake (#561).
     fn dealt(level: &Level, level_no: usize, seed: u64, palette: Vec<u8>) -> Play {
         let start = Some(format!("level={level_no} seed={seed} moves={}", level.moves));
+        let rec = coven_meta::Run { level: level_no - 1, seed, palette: palette.clone(), ..Default::default() };
         let game = Game::with_palette(level, seed, palette);
         let n = game.cells.len();
         let g = game.goals.len();
@@ -255,7 +261,47 @@ impl Play {
             hint: None,
             moves: level.moves,
             dropped: vec![-9.0; game_w],
+            rec,
         }
+    }
+    /// The saved run's board: dealt again, then its opening pieces and moves replayed, since core is deterministic.
+    /// None for a run this build can't replay (a cell off the board, a bad palette); a move that no longer goes
+    /// (the level was edited) ends the replay there.
+    fn resume(level: &Level, r: &coven_meta::Run) -> Option<Play> {
+        if r.palette.is_empty() || r.palette.iter().any(|&c| c as usize >= GEMS.len()) {
+            return None;
+        }
+        let mut pl = Play::dealt(level, r.level + 1, r.seed, r.palette.clone());
+        let n = pl.game.cells.len() as u32;
+        if r.opening.iter().any(|o| o.0 >= n || o.2 as usize >= POWERS.len()) || r.moves.iter().any(|m| m.1 >= n || m.2 >= n) {
+            return None;
+        }
+        for &(i, c, p) in &r.opening {
+            pl.game.cells[i as usize] = Cell::Special(c, POWERS[p as usize]);
+        }
+        let g = &mut pl.game;
+        let done = r.moves.iter().take_while(|&&(k, a, b)| {
+            let (a, b) = (a as usize, b as usize);
+            match k {
+                0 => g.swap(a, b),
+                1 => g.pin(a),
+                3 => g.fairy_swap(a, b),
+                5 => g.shooting_star(a),
+                6 => g.twirl(),
+                _ => None,
+            }
+            .is_some()
+        });
+        let done = done.count();
+        pl.rec = coven_meta::Run { moves: r.moves[..done].to_vec(), ..r.clone() };
+        pl.shown = pl.game.cells.clone();
+        pl.frost = pl.game.frost.clone();
+        pl.seeds = pl.game.seeds_collected;
+        pl.filled = pl.totals.iter().zip(&pl.game.goals).map(|(t, g)| t - g.1 as f32).collect();
+        pl.shown_fill = pl.filled.clone();
+        (pl.placed, pl.touched, pl.start) = (r.charms, true, None);
+        log::log("resume", &format!("level={} seed={} moves={done}", r.level + 1, r.seed));
+        Some(pl)
     }
 }
 
@@ -338,6 +384,13 @@ fn cast_charms(pl: &mut Play, sat: &mut Satchel, now: f32) -> Option<(usize, (us
     }
     pl.shown = pl.game.cells.clone();
     pl.taught.take().filter(|&(n, _)| pl.placed[n])
+}
+
+/// The power pieces put on the dealt board before its first move (cast charms, a combo lesson), as `Run::opening`.
+fn opening(level: &Level, pl: &Play) -> Vec<(u32, u8, u8)> {
+    let fresh = Game::with_palette(level, pl.rec.seed, pl.rec.palette.clone());
+    let placed = pl.game.cells.iter().zip(&fresh.cells).enumerate().filter(|(_, (now, was))| now != was);
+    placed.filter_map(|(i, (c, _))| if let Cell::Special(k, p) = *c { Some((i as u32, k, POWERS.iter().position(|&q| q == p)? as u8)) } else { None }).collect()
 }
 
 /// A lost level hands back every pre-level charm it spent; a won one keeps them spent (#437). True when any came back.
@@ -898,7 +951,10 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                 _ => (pl.game.twirl(), effects::Fx::Twirl { board: Rect::new(b.o.x, b.o.y, width, b.cs * h as f32) }),
             };
             match steps {
-                Some(steps) => use_item(pl, k, steps, fx, i),
+                Some(steps) => {
+                    pl.rec.moves.push((k as u8, i as u32, 0));
+                    use_item(pl, k, steps, fx, i);
+                }
                 None => screens::why_not(&format!("oops, nothing for the {} there! try another spot ✨", NAMES[k])),
             }
             pl.press = None;
@@ -930,6 +986,7 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
     if pl.armed == Some(3) {
         match pl.game.fairy_swap(i, j) {
             Some(steps) => {
+                pl.rec.moves.push((3, i as u32, j as u32));
                 pl.queue.push_back(Phase::Swap(i, j));
                 use_item(pl, 3, steps, effects::Fx::Fairy { other: b.center(j) }, i);
             }
@@ -939,6 +996,7 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
     }
     match pl.game.swap(i, j) {
         Some(steps) => {
+            pl.rec.moves.push((0, i as u32, j as u32));
             pl.guide = None;
             log::log("swap", &format!("i={i} j={j} cascades={}", steps.len()));
             (pl.swapped, pl.touched) = (true, true);
@@ -2878,6 +2936,15 @@ async fn main() {
     if let Some(n) = std::env::var("SIGILS_LEVEL").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)).filter(|_| test_run) {
         (idx, pl) = (n - 1, dealt(&levels[n - 1], n, seed, &save));
     }
+    // a level left mid-play when the app was killed comes back as it was, under Pause (#633); one that can't replay is dropped
+    let resumed = match save.run.take().filter(|r| r.level < levels.len()).and_then(|r| Play::resume(&levels[r.level], &r)) {
+        Some(p) => {
+            (idx, seed, save.run) = (p.rec.level, p.rec.seed, Some(p.rec.clone()));
+            pl = p;
+            true
+        }
+        None => false,
+    };
     let mut clock = screens::focus_run::Clock::new();
     // desktop testing (with SIGILS_BANK): SIGILS_AWAY=1 makes this launch a return after 4 days; SIGILS_AWAY=seen skips its reunion, to shoot the cloud-bunny
     if let Some(v) = std::env::var("SIGILS_AWAY").ok().filter(|_| test_run) {
@@ -2929,7 +2996,10 @@ async fn main() {
         Ok("bankempty") => Screen::BankEmpty,
         Ok("breakover") => Screen::BreakOver,
         Ok("edit") => Screen::Edit,
-        _ => screen::first(save.bumbleina.is_some(), save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()),
+        _ => match screen::first(save.bumbleina.is_some(), save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
+            Screen::Main if resumed => Screen::Pause, // a moment over the board before it plays on
+            first => first,
+        },
     };
     match end_hook(test_run, std::env::var("SIGILS_END").ok()) {
         Some(true) => {
@@ -3465,10 +3535,12 @@ async fn main() {
                     }
                     if let Some(k) = pl.used.take() {
                         save.satchel.spend(k);
+                        save.run = Some(pl.rec.clone());
                         store.write(&save);
                     }
                     if std::mem::take(&mut pl.swapped) {
                         save.bank.draw(); // every legal swap draws one move; illegal swaps never set `swapped`
+                        save.run = Some(pl.rec.clone()); // the same write, so a resumed run never draws its moves again
                         // two takes of the same kerplunk, picked at random so swaps don't sound stamped
                         sfx::play(["swap-1", "swap-2"][macroquad::rand::gen_range(0, 2)]);
                         store.write(&save);
@@ -3600,9 +3672,9 @@ async fn main() {
                 }
                 seed = seed.wrapping_add(1);
                 let won = pl.game.won();
-                if return_charms(&mut pl, &mut save.satchel, won) {
-                    store.write(&save); // a restart is a give-up: the charms come back as on a loss (#530)
-                }
+                return_charms(&mut pl, &mut save.satchel, won); // a restart is a give-up: the charms come back as on a loss (#530)
+                save.run = None;
+                store.write(&save);
                 pl = dealt(&levels[idx], idx + 1, seed, &save);
             }
             if matches!(to, Screen::Apps { .. }) && !matches!(mode, Screen::Apps { .. }) {
@@ -3666,6 +3738,11 @@ async fn main() {
                     swap
                 });
                 start_intro(&mut pl, &save, idx as u32 + 1, teach);
+                if !pl.touched {
+                    pl.rec.opening = opening(&levels[idx], &pl);
+                    pl.rec.charms = pl.placed;
+                }
+                save.run = Some(pl.rec.clone()); // the cast charms are spent: keep their board
                 store.write(&save);
             }
             nudge = screens::stop_nudge::shows(to, card, save.today.nudge_due()); // the one call site
@@ -4061,6 +4138,35 @@ mod tests {
         assert!(guide.is_some());
         start_intro(&mut pl, &save, 9, None); // Pause -> Garden -> Main -> back in, no swap made
         assert_eq!((pl.game.cells.clone(), pl.guide), (cells, guide));
+    }
+
+    #[test]
+    fn a_run_saved_mid_level_resumes_the_same_board() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0009.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 9, 7);
+        start_intro(&mut pl, &coven_meta::Save::new(), 9, None); // the combo lesson plants two pieces before the first move
+        pl.placed[1] = true; // and a bomb charm was cast
+        (pl.rec.opening, pl.rec.charms) = (opening(&level, &pl), pl.placed);
+        assert_eq!(pl.rec.opening.len(), 2);
+        let (b, h) = (Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w }, pl.game.h);
+        for _ in 0..3 {
+            let (i, j) = pl.game.bot_move().unwrap();
+            swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
+        }
+        pl.game.twirl().unwrap(); // a teacup twirl, as the tap branch records it (use_item needs a window)
+        pl.rec.moves.push((6, 0, 0));
+        assert_eq!(pl.rec.moves.len(), 4);
+        let mut save = coven_meta::Save::new();
+        save.run = Some(pl.rec.clone());
+        let run = coven_meta::Save::from_json(&save.to_json()).unwrap().run.unwrap();
+        let back = Play::resume(&level, &run).unwrap();
+        assert_eq!((&back.game.cells, back.game.moves_left, &back.game.goals, &back.game.frost), (&pl.game.cells, pl.game.moves_left, &pl.game.goals, &pl.game.frost));
+        assert_eq!((&back.shown, back.placed, back.touched, &back.rec), (&pl.game.cells, [false, true, false], true, &pl.rec));
+        // the level's end drops the run
+        let mut back = back;
+        back.game.moves_left = 0;
+        assert!(pay_end(&mut back, &mut save, 8, 7).is_some() && save.run.is_none());
     }
 
     #[test]

@@ -71,6 +71,22 @@ impl MoveBank {
     }
 }
 
+/// The level in progress (#633), kept as what core replays it from: the deal, the power pieces put on it
+/// before the first move (cast charms, a combo lesson), and every move since.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct Run {
+    /// The level's index (0-based) and the deal: seed and palette, as `Game::with_palette` takes them.
+    pub level: usize,
+    pub seed: u64,
+    pub palette: Vec<u8>,
+    /// (cell, colour, power as core's `Power` order: Row, Col, Bomb, Star).
+    pub opening: Vec<(u32, u8, u8)>,
+    /// The pre-level charms cast onto this board, which a loss or restart hands back.
+    pub charms: [bool; 3],
+    /// (0 for a swap, else the satchel item's number; its cell; the other cell for a swap or the fairy swap).
+    pub moves: Vec<(u8, u32, u32)>,
+}
+
 /// The one save file. `version` is first so it stays at the top of the JSON.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Save {
@@ -136,6 +152,9 @@ pub struct Save {
     /// The Kitchen's burners, recipe book and finished dishes (#434). Old files have an empty kitchen.
     #[serde(default)]
     pub kitchen: kitchen::Kitchen,
+    /// The level in progress (#633), so a killed app comes back to its board. Old files have none.
+    #[serde(default)]
+    pub run: Option<Run>,
 }
 
 fn yes() -> bool {
@@ -156,7 +175,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default() };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }

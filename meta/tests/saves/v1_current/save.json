@@ -61,5 +61,13 @@
     "book": ["pumpkin_soup"],
     "dishes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
     "seen": 0
+  },
+  "run": {
+    "level": 13,
+    "seed": 4242,
+    "palette": [0, 1, 2, 3, 5],
+    "opening": [[24, 2, 2]],
+    "charms": [false, true, false],
+    "moves": [[0, 10, 11], [1, 30, 0]]
   }
 }
