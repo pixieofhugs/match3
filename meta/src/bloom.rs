@@ -1,6 +1,6 @@
 //! Blooming (#10, PRODUCT.md section 5): every bud blooms when a focus session settles, never on a wall clock.
 //! Each plant bloom rolls for a shimmer; the herbarium logs each species' first bloom and its first shimmer.
-use crate::garden::{Bud, Garden};
+use crate::garden::{Bud, Garden, BLOOM_MIN, GREEN, WATER_COST, WATER_MIN};
 use serde::{Deserialize, Serialize};
 
 /// About 1 in 30 blooms shimmer.
@@ -26,13 +26,20 @@ pub struct Bloom {
 }
 
 impl Garden {
-    /// Blooms every bud not yet bloomed. Only `Save::settle` calls it, when a focus session settles.
-    /// `long` is a long session; `roll` is the save's seeded RNG. Returns the new blooms.
-    pub fn bloom(&mut self, long: bool, mut roll: impl FnMut() -> u64) -> Vec<Bloom> {
+    /// Grows every bud not yet bloomed by the session's `min` paid minutes and blooms those that reach `BLOOM_MIN`.
+    /// Only `Save::settle` calls it, when a focus session settles. A session of `LONG_MIN` or more is long;
+    /// `roll` is the save's seeded RNG. Returns the new blooms.
+    pub fn bloom(&mut self, min: u32, mut roll: impl FnMut() -> u64) -> Vec<Bloom> {
+        let long = min >= LONG_MIN;
         let mut out = vec![];
+        self.grown.resize(self.pots.len().max(self.grown.len()), 0);
         for (pot, bud) in self.pots.iter().enumerate() {
             let Some(bud) = *bud else { continue };
             if self.blooms.iter().any(|b| b.pot == pot) {
+                continue;
+            }
+            self.grown[pot] = (self.grown[pot] + min).min(BLOOM_MIN);
+            if self.grown[pot] < BLOOM_MIN {
                 continue;
             }
             let mut b = Bloom { pot, shimmer: false, new: false, seen: false };
@@ -52,6 +59,31 @@ impl Garden {
         }
         self.blooms.extend(&out);
         out
+    }
+
+    /// Focused minutes `pot` still needs to bloom: None when it is empty or has bloomed.
+    pub fn minutes_left(&self, pot: usize) -> Option<u32> {
+        let bloomed = self.bloom_in(pot).is_some();
+        self.pots.get(pot).copied().flatten().filter(|_| !bloomed).map(|_| BLOOM_MIN.saturating_sub(self.grown.get(pot).copied().unwrap_or(0)))
+    }
+
+    /// Whether `water` would work on `pot`: a growing plant (not a crystal) not yet watered this growth, with green mana to spend.
+    pub fn can_water(&self, pot: usize) -> bool {
+        self.minutes_left(pot).is_some() && matches!(self.pots[pot], Some(Bud::Plant(_))) && !self.watered.get(pot).copied().unwrap_or(false) && self.mana[GREEN as usize] >= WATER_COST
+    }
+
+    /// Waters the plant in `pot` with green mana: `WATER_MIN` minutes of growth, once a growth. False (nothing
+    /// spent) unless `can_water`.
+    pub fn water(&mut self, pot: usize) -> bool {
+        if !self.can_water(pot) {
+            return false;
+        }
+        self.mana[GREEN as usize] -= WATER_COST;
+        self.grown.resize(self.pots.len().max(self.grown.len()), 0);
+        self.watered.resize(self.pots.len().max(self.watered.len()), false);
+        self.grown[pot] = (self.grown[pot] + WATER_MIN).min(BLOOM_MIN - 1); // a watering never blooms it; focus does
+        self.watered[pot] = true;
+        true
     }
 
     /// The bloom in `pot`, if it has bloomed.
@@ -103,6 +135,7 @@ mod tests {
         assert!(!save.settle(T0 + 10 * 60, 0));
         assert!(save.garden.blooms.is_empty());
         // the focus finishes: both buds bloom, the kale is logged
+        save.focus.as_mut().unwrap().recalc(T0 + 25 * 60, &mut save.bank, &[]);
         assert!(save.settle(T0 + 25 * 60, 0));
         assert_eq!(save.garden.blooms.iter().map(|b| b.pot).collect::<Vec<_>>(), [0, 1]);
         assert_eq!(save.garden.herbarium, [Species::Kale]);
@@ -124,11 +157,37 @@ mod tests {
         save.focus.as_mut().unwrap().stop(T0 + 30);
         assert!(save.settle(T0 + 30, 0));
         assert!(save.garden.blooms.is_empty());
-        // stopped after a few minutes: it blooms
+        // stopped after a few minutes: it has grown by them, and blooms once they add up to BLOOM_MIN
         run(&mut save, DEFAULT_PRESET, T0 + 100, T0 + 100 + 4 * 60);
         save.focus.as_mut().unwrap().stop(T0 + 100 + 4 * 60);
         assert!(save.settle(T0 + 100 + 4 * 60, 0));
-        assert_eq!(save.garden.blooms.len(), 1);
+        assert_eq!((save.garden.blooms.len(), save.garden.grown[0], save.garden.minutes_left(0)), (0, 4, Some(BLOOM_MIN - 4)));
+        run(&mut save, DEFAULT_PRESET, T0 + 1000, T0 + 1000 + 21 * 60);
+        save.focus.as_mut().unwrap().stop(T0 + 1000 + 21 * 60);
+        assert!(save.settle(T0 + 1000 + 21 * 60, 0));
+        assert_eq!((save.garden.blooms.len(), save.garden.minutes_left(0)), (1, None));
+    }
+
+    #[test]
+    fn watering_spends_green_mana_once_a_growth_and_never_blooms() {
+        let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)), Some(Bud::Crystal(Crystal::Opal)), None], ..Default::default() };
+        assert!(!g.water(0), "no green mana");
+        g.mana[GREEN as usize] = 2;
+        assert!(!g.water(1) && !g.water(2), "a crystal and an empty plot take no water");
+        assert!(g.water(0));
+        assert_eq!((g.minutes_left(0), g.mana[GREEN as usize]), (Some(BLOOM_MIN - WATER_MIN), 2 - WATER_COST));
+        assert!(!g.water(0), "once a growth");
+        g.bloom(BLOOM_MIN - WATER_MIN, || 1);
+        assert!(g.bloom_in(0).is_some());
+        g.harvest(0);
+        assert_eq!((g.pots[0], g.minutes_left(0)), (Some(Bud::Plant(Species::Kale)), Some(BLOOM_MIN)));
+        assert!(g.water(0), "a new growth can be watered again");
+    }
+
+    #[test]
+    fn the_next_sleeping_plot_wakes_at_the_pot_level() {
+        assert_eq!(crate::xp::next_pot_level(1), Some(4));
+        assert_eq!(crate::xp::next_pot_level(4), None);
     }
 
     #[test]
@@ -147,7 +206,7 @@ mod tests {
         (0..n)
             .map(|_| {
                 g.pots[0] = Some(Bud::Plant(Species::Kale));
-                let b = g.bloom(long, &mut r)[0];
+                let b = g.bloom(if long { LONG_MIN } else { BLOOM_MIN }, &mut r)[0];
                 g.blooms.clear(); // stands in for harvest (#11)
                 b.shimmer
             })
@@ -174,7 +233,7 @@ mod tests {
             }
         }
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale))], since_shimmer: PITY, ..Default::default() };
-        assert!(g.bloom(false, || 1)[0].shimmer, "a roll that would miss still shimmers");
+        assert!(g.bloom(BLOOM_MIN, || 1)[0].shimmer, "a roll that would miss still shimmers");
         assert_eq!(g.since_shimmer, 0);
     }
 
@@ -202,11 +261,11 @@ mod tests {
     #[test]
     fn the_herbarium_logs_only_first_blooms_and_marks_a_later_shimmer() {
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)), Some(Bud::Plant(Species::Kale))], ..Default::default() };
-        let b = g.bloom(false, || 1); // both miss
+        let b = g.bloom(BLOOM_MIN, || 1); // both miss
         assert_eq!((b[0].new, b[1].new), (true, false));
         assert_eq!((g.herbarium.clone(), g.found()), (vec![Species::Kale], 1));
         g.blooms.clear();
-        let b = g.bloom(false, || 0); // both shimmer: logged once
+        let b = g.bloom(BLOOM_MIN, || 0); // both shimmer: logged once
         assert!(b.iter().all(|b| b.shimmer && !b.new));
         assert_eq!((g.herbarium.clone(), g.shimmers.clone(), g.found()), (vec![Species::Kale], vec![Species::Kale], 2));
         assert_eq!(g.bloom_in(1).map(|b| b.shimmer), Some(true));
@@ -218,7 +277,7 @@ mod tests {
     fn seeds_favour_species_the_herbarium_is_still_missing() {
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Tomato))], ..Default::default() };
         let before = (0..1000).filter(|&r| g.clone().win([1; 6], r, 99).0 == Species::Tomato).count();
-        g.bloom(false, || 1);
+        g.bloom(BLOOM_MIN, || 1);
         let after = (0..1000).filter(|&r| g.clone().win([1; 6], r, 99).0 == Species::Tomato).count();
         assert!(after * 2 < before, "{before} -> {after}");
     }

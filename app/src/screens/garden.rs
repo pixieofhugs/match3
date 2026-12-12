@@ -1,0 +1,605 @@
+//! "Garden" (#408): every garden activity in one place, on the shape the places share (`place`). The picked plot is a
+//! cloud isle in a night garden; the picker row holds one gem locket per plot, a sleeping plot and the seed tin; the
+//! ribbon harvests, waters or plants; the herbarium and the pantry sit bottom right. Harvesting plays a moment.
+use super::place::{self, ease, pop};
+use super::*;
+use crate::plants::{Plants, Stage};
+use crate::store::Store;
+use coven_meta::garden::{Bud, Category, Garden, BLOOM_MIN, GREEN};
+use coven_meta::Save;
+use std::cell::Cell;
+
+/// Seconds the harvest moment runs.
+const MOMENT_LEN: f32 = 3.6;
+const LEAF: Color = hex(0x7fd88f);
+
+thread_local! {
+    static PICK: Cell<usize> = const { Cell::new(0) };
+    /// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
+    static OPEN: Cell<f64> = const { Cell::new(-9.0) };
+    /// When the pick last changed, for the plant popping in with a puff.
+    static SWITCHED: Cell<f64> = const { Cell::new(-9.0) };
+    /// The harvest moment running: (when it began, its plot, what it held).
+    static MOMENT: Cell<Option<(f64, usize, Bud)>> = const { Cell::new(None) };
+    /// Desktop testing: the moment held at this many seconds in, on the first plot, whatever its state.
+    static PINNED: Cell<Option<f32>> = const { Cell::new(None) };
+}
+
+/// The Garden is opening: its lockets bloom in and its plant pops in from now.
+pub fn open() {
+    OPEN.set(get_time());
+}
+
+/// Desktop testing: holds the harvest moment `t` seconds in, to shoot it.
+pub fn pin_moment(t: f32) {
+    PINNED.set(Some(t));
+}
+
+/// Closing PotSheet or the Herbarium returns to where it was opened: the Garden, if it was opened from there.
+pub fn back_to(from_garden: bool, mode: Screen, to: Screen) -> Screen {
+    if from_garden && to == Screen::Main && matches!(mode, Screen::PotSheet | Screen::Herbarium) { Screen::GardenPlace } else { to }
+}
+
+/// Whether the screen now showing was opened from the Garden: set when the Garden opens one, kept while it shows.
+pub fn opened_from(from_garden: bool, mode: Screen, to: Screen) -> bool {
+    match (mode, to) {
+        (Screen::GardenPlace, Screen::PotSheet | Screen::Herbarium) => true,
+        _ => from_garden && to == mode,
+    }
+}
+
+/// Where each art's own ground begins, as a fraction of its height by stage (measured from the PNGs; measure again if
+/// the art changes), so it is trimmed off and only the plant hops while the coded soil stays put.
+const PLANT_GROUND: [[f32; 3]; 12] = [[0.776, 0.820, 0.839], [0.713, 0.792, 0.814], [0.798, 0.833, 0.837], [0.745, 0.815, 0.845], [0.798, 0.844, 0.854], [0.771, 0.839, 0.861], [0.771, 0.819, 0.845], [0.783, 0.832, 0.849], [0.822, 0.836, 0.846], [0.825, 0.834, 0.848], [0.745, 0.819, 0.855], [0.777, 0.833, 0.843]];
+const MUSH_GROUND: [[f32; 3]; 6] = [[0.812, 0.844, 0.842], [0.740, 0.828, 0.833], [0.781, 0.842, 0.842], [0.802, 0.833, 0.847], [0.814, 0.814, 0.793], [0.763, 0.825, 0.857]];
+const CRYSTAL_GROUND: [[f32; 3]; 6] = [[0.771, 0.827, 0.848], [0.783, 0.842, 0.846], [0.804, 0.829, 0.844], [0.796, 0.837, 0.848], [0.794, 0.833, 0.846], [0.804, 0.838, 0.845]];
+
+/// A bud with its own ground cut off, the cut line sitting on `seat`; `h` is how tall its bloom would be.
+fn grown(art: [&Plants; 3], bud: Bud, stage: Stage, seat: Vec2, h: f32) {
+    let Some((set, i)) = super::pot_sheet::art_of(art, bud) else { return };
+    let frac = match bud {
+        Bud::Crystal(_) => CRYSTAL_GROUND[i],
+        Bud::Plant(s) if matches!(s.info().1, Category::Mushrooms) => MUSH_GROUND[i],
+        _ => PLANT_GROUND[i],
+    }[stage as usize];
+    let size = set.size_of(i, stage, h);
+    let keep = Rect::new(-1e6, -1e6, 2e6, seat.y + 1e6);
+    set.draw_in(i, stage, seat + vec2(0.0, size.y * (1.0 - frac)), h, 0.0, keep);
+}
+
+/// A little ground for a locket's picture to stand on: soil, or rock for a crystal.
+fn locket_ground(c: Vec2, r: f32, rock: bool) {
+    let g = c + vec2(0.0, r * 0.45);
+    draw_ellipse(g.x, g.y, r * 0.66, r * 0.17, 0.0, if rock { hex(0x6c6596) } else { hex(0x6b4636) });
+    draw_ellipse(g.x - r * 0.1, g.y - r * 0.03, r * 0.4, r * 0.08, 0.0, if rock { hex(0x8a84b0) } else { hex(0x8a5c45) });
+}
+
+/// When the moment's one harvest lands in the pantry.
+const LAND: f32 = 2.25;
+
+/// What one plot is doing: its bud, whether it has bloomed, and how far it has grown (0..1).
+struct Plot {
+    bud: Option<Bud>,
+    bloomed: bool,
+    frac: f32,
+}
+
+fn plot(g: &Garden, i: usize) -> Plot {
+    let bud = g.pots.get(i).copied().flatten();
+    let bloomed = bud.is_some() && g.bloom_in(i).is_some();
+    let frac = match (bud, bloomed) {
+        (None, _) => 0.0,
+        (_, true) => 1.0,
+        _ => g.grown.get(i).copied().unwrap_or(0) as f32 / BLOOM_MIN as f32,
+    };
+    Plot { bud, bloomed, frac }
+}
+
+impl Plot {
+    fn stage(&self) -> Stage {
+        match (self.bloomed, self.frac < 0.34) {
+            (true, _) => Stage::Bloom,
+            (_, true) => Stage::Sprout,
+            _ => Stage::Bud,
+        }
+    }
+}
+
+/// A bud's name with each word capitalised.
+fn bud_name(bud: Bud) -> String {
+    let name = match bud {
+        Bud::Plant(s) => s.name(),
+        Bud::Crystal(c) => crate::plants::CRYSTALS[c as usize],
+    };
+    name.split(' ').map(|w| w[..1].to_uppercase() + &w[1..]).collect::<Vec<_>>().join(" ")
+}
+
+/// The plaque's line under a plot's name.
+fn line(g: &Garden, i: usize, p: &Plot) -> String {
+    match (p.bud, g.minutes_left(i)) {
+        (None, _) => "plant a seed".into(),
+        (Some(_), Some(left)) if g.harvested.get(i).copied().unwrap_or(false) => format!("blooms again in {left} min"),
+        (Some(_), Some(left)) => format!("blooms in {left} min"),
+        (Some(_), None) => "ready to harvest".into(),
+    }
+}
+
+/// The colour of a bud's harvest, for the stand-in piece until the faceless harvest art lands (circle-assets item 8).
+fn harvest_colour(bud: Bud) -> Color {
+    match bud {
+        Bud::Plant(s) => match s.info().1 {
+            Category::Fruits => hex(0xff8f7a),
+            Category::Mushrooms => hex(0xe6d8c0),
+            _ if s == coven_meta::garden::Species::Pumpkin => hex(0xffa45c),
+            _ => hex(0x9bdc8c),
+        },
+        Bud::Crystal(_) => hex(0xb9a6ff),
+    }
+}
+
+/// The harvest moment running, as (seconds in, its plot, what it held). A real one began at a tap; the pinned one is a shot.
+fn moment(g: &Garden) -> Option<(f32, usize, Bud)> {
+    if let Some(t) = PINNED.get() {
+        return Some((t, 0, g.pots.first().copied().flatten()?));
+    }
+    let (start, pot, bud) = MOMENT.get()?;
+    let t = (get_time() - start) as f32;
+    if t >= MOMENT_LEN {
+        MOMENT.set(None);
+        return None;
+    }
+    Some((t, pot, bud))
+}
+
+pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
+    let k = Mock::new();
+    let (m, now) = (k.m, get_time() as f32);
+    let e = OPEN.with(place::opened);
+    let level = save.progress.level();
+    let n = save.garden.pots.len();
+    let moving = moment(&save.garden);
+    let pick = moving.map_or(PICK.get(), |(_, pot, _)| pot).min(n.saturating_sub(1));
+    let mut ev = None;
+
+    // parts (#357): the header, the hero, the picker row, the ribbon and the lockets under it
+    stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
+    let green = save.garden.mana[GREEN as usize];
+    if place::header(jw, &k, "the garden", GREEN, green, now) {
+        ev = Some(Event::Back);
+    }
+
+    let big = k.r(52.0, 100.0, 286.0, 430.0);
+    stage::part(1, k.r(40.0, 92.0, 310.0, 520.0));
+    let shown = plot(&save.garden, pick);
+    let held = moving.map(|(t, _, bud)| (t, bud));
+    let stage_now = if held.is_some_and(|(t, _)| t < 2.9) { Stage::Bloom } else { shown.stage() };
+    let bud_now = shown.bud.or(held.map(|(_, b)| b));
+    hero(jw, &k, big, art, bud_now, shown.bloomed || held.is_some(), stage_now, held.map(|(t, _)| t), e, now);
+    if moving.is_none() {
+        let name = shown.bud.map_or("empty plot".to_string(), bud_name);
+        place::plaque(big, &name, &line(&save.garden, pick, &shown), m, now);
+    }
+
+    // the picker: one gem locket per plot, then the sleeping plot, then the seed tin
+    stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
+    let sleeping = coven_meta::xp::next_pot_level(level);
+    for i in 0..n + sleeping.is_some() as usize + 1 {
+        let grow = pop(e, 0.55 + 0.08 * i as f32, 0.35);
+        if grow <= 0.0 {
+            continue;
+        }
+        let c = k.p(46.0 + i as f32 * 74.0, 648.0);
+        let chosen = i == pick;
+        let r = if chosen { 29.0 } else { 25.0 } * m * grow;
+        if i < n {
+            let mut p = plot(&save.garden, i);
+            if moving.is_some_and(|(t, pot, _)| pot == i && t < 2.9) {
+                p = Plot { bloomed: true, frac: 1.0, ..p }; // the harvest is still in the plant
+            }
+            let tap = gem_locket(jw, c, r, GREEN as usize, chosen, "", m, now, &|c| match p.bud {
+                Some(b) => {
+                    locket_ground(c, r, matches!(b, Bud::Crystal(_)));
+                    grown(art, b, p.stage(), c + vec2(0.0, r * 0.42), r * match p.stage() { Stage::Bloom => 1.2, Stage::Bud => 1.6, Stage::Sprout => 2.6 })
+                }
+                None => soil_mound(c + vec2(0.0, r * 0.35), r * 0.9, m, now),
+            });
+            place::progress_ring(c, r, GREEN as usize, p.frac, m);
+            if p.bloomed {
+                notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
+            }
+            place::caption(c, r, &p.bud.map_or("empty plot".to_string(), bud_name).to_lowercase(), chosen, 1.0, m);
+            if tap && moving.is_none() && i != pick {
+                SWITCHED.set(get_time());
+                PICK.set(i);
+            }
+        } else if sleeping.is_some() && i == n {
+            locket(jw, c, r, m, 0.6, None, false);
+            draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.9));
+            draw_circle(c.x - 4.0 * m, c.y - 3.0 * m, 9.0 * m, fade(SILVER_PALE, 0.55));
+            draw_circle(c.x + 1.0 * m, c.y - 6.0 * m, 8.0 * m, NIGHT_FACE);
+            let lv = sleeping.unwrap_or(0);
+            place::caption(c, r, &format!("lv {lv}"), false, 0.6, m);
+            blocked(round_hit(c, r + 10.0 * m), &format!("this plot wakes at lv {lv} \u{2728}"));
+        } else {
+            let seeds = save.garden.seeds.len();
+            seed_tin(jw, c, r, m, now);
+            place::caption(c, r, &format!("seeds \u{b7} {seeds}"), true, 1.0, m);
+            if tapped(round_hit(c, r + 10.0 * m)) {
+                ev = Some(Event::OpenPot);
+            }
+        }
+    }
+
+    // the ribbon, the herbarium and the pantry
+    stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
+    let shown = plot(&save.garden, pick);
+    let g = &save.garden;
+    let todo = match (shown.bud, shown.bloomed) {
+        (None, _) => Some("plant a seed"),
+        (_, true) => Some("harvest"),
+        _ => g.can_water(pick).then_some("water it"),
+    };
+    if let (None, Some(label)) = (moving, todo) {
+        if place::ribbon(jw, &k, label, e, now) {
+            match (shown.bud, shown.bloomed) {
+                (None, _) => ev = Some(Event::OpenPot),
+                (Some(bud), true) => {
+                    if save.garden.harvest(pick).is_some() {
+                        store.write(save);
+                        MOMENT.set(Some((get_time(), pick, bud)));
+                    }
+                }
+                _ => {
+                    if save.garden.water(pick) {
+                        sfx::play("pour-mana");
+                        store.write(save);
+                    }
+                }
+            }
+        }
+    }
+    let pantry = k.p(338.0, 762.0);
+    if e > 1.1 {
+        let hc = k.p(264.0, 766.0);
+        if gem_locket(jw, hc, 21.0 * m, GREEN as usize, false, "", m, now, &|c| icons::sigil_icon(jw, Icon::Herbarium, c, 26.0 * m)) {
+            ev = Some(Event::OpenHerbarium);
+        }
+        place::caption(hc, 21.0 * m, "herbarium", true, 1.0, m);
+        let landings: Vec<(f32, bool)> = held.map(|(t, _)| (t - LAND, true)).filter(|&(a, _)| a > -0.18).into_iter().collect();
+        let pending = moving.is_some_and(|(t, ..)| t < LAND && PINNED.get().is_none()) as u32;
+        let food = (save.garden.food.len() as u32).saturating_sub(pending);
+        let colour = held.map_or(hex(0xffa45c), |(_, b)| harvest_colour(b));
+        if place::pantry_locket(jw, pantry, food, &landings, m, now, &|c, w| produce(c, w * 1.1, 1.0, 0.0, colour)) {
+            ev = Some(Event::OpenFeed);
+        }
+    }
+    if let Some((t, _, bud)) = moving {
+        harvest_moment(jw, &k, big, pantry, t, harvest_colour(bud), now);
+    }
+    ev
+}
+
+/// The hero: a night garden inside the arch. Sky, the far isles with the castle, the cloud-isle bed with its little
+/// fence, the plant, fireflies and the rain cloud. Only the plant, the cloud and the fireflies move.
+#[allow(clippy::too_many_arguments)]
+fn hero(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, bloomed: bool, stage: Stage, t: Option<f32>, e: f32, now: f32) {
+    let m = k.m;
+    let pts = lancet_pts(r);
+    let bed = vec2(r.center().x, r.bottom() - 110.0 * m);
+    jw.glow(r.center(), r.w * 0.95, fade(GEMS[GREEN as usize], 0.16));
+    // the sky: deep indigo, lighter toward the horizon, a breath of moonlight top left
+    let moon = vec2(r.x + 62.0 * m, r.y + 128.0 * m);
+    place::hero_fill(r, &pts, |p| {
+        let lit = (1.0 - p.distance(moon) / (r.h * 0.7)).clamp(0.0, 1.0);
+        let y = ((p.y - r.y) / r.h).clamp(0.0, 1.0);
+        mix(mix(hex(0x18124a), hex(0x34307e), y), hex(0x4c4aa0), 0.4 * lit)
+    });
+    for i in 0..22 {
+        let q = vec2(r.x + 20.0 * m + (r.w - 40.0 * m) * jewel::hash(140, i), r.y + 40.0 * m + 230.0 * m * jewel::hash(141, i));
+        let tw = 0.5 + 0.5 * (now * (1.2 + jewel::hash(142, i)) + i as f32).sin();
+        draw_circle(q.x, q.y, (0.7 + 0.7 * tw) * m, fade(WHITE, 0.35 + 0.5 * tw));
+    }
+    // the crescent moon
+    jw.glow(moon, 40.0 * m, fade(hex(0xfff6c8), 0.35));
+    draw_circle(moon.x, moon.y, 15.0 * m, hex(0xfff3c4));
+    draw_circle(moon.x + 7.0 * m, moon.y - 5.0 * m, 13.5 * m, mix(hex(0x221a58), hex(0x4c4aa0), 0.4));
+    // the far isles drifting on the horizon; the way home's castle on the right one, two windows lit
+    for (x, y, w, castle) in [(-0.34f32, 298.0, 60.0, false), (0.3, 282.0, 74.0, true)] {
+        let c = vec2(r.center().x + r.w * x, r.y + y * m + (now * 0.5 + x * 7.0).sin() * 2.0 * m);
+        let w = w * m;
+        for (dx, dy, rr) in [(-0.3, 0.12, 0.2), (0.0, 0.2, 0.26), (0.3, 0.12, 0.2)] {
+            draw_circle(c.x + w * dx, c.y + w * dy, w * rr, hex(0x4a4596));
+        }
+        draw_ellipse(c.x, c.y, w * 0.55, w * 0.12, 0.0, hex(0x3c6f6a));
+        if castle {
+            let b = c + vec2(0.0, -w * 0.08);
+            draw_rectangle(b.x - w * 0.18, b.y - w * 0.28, w * 0.36, w * 0.28, hex(0x5a54a8));
+            for tx in [-0.18, 0.0, 0.18] {
+                let tc = b + vec2(w * tx, -w * if tx == 0.0 { 0.42 } else { 0.32 });
+                draw_rectangle(tc.x - w * 0.05, tc.y, w * 0.1, w * 0.2, hex(0x5a54a8));
+                draw_triangle(tc + vec2(-w * 0.07, 0.0), tc + vec2(w * 0.07, 0.0), tc - vec2(0.0, w * 0.12), hex(0x8a7fd0));
+            }
+            for wx in [-0.08, 0.08] {
+                let p = b + vec2(w * wx, -w * 0.14);
+                draw_circle(p.x, p.y, 1.8 * m, hex(0xffe59a));
+                jw.glow(p, 6.0 * m, fade(hex(0xffe59a), 0.6));
+            }
+        }
+    }
+    // mist under the bed
+    for i in 0..3 {
+        let x = bed.x + ((now * 0.15 + i as f32 * 0.33).fract() - 0.5) * 260.0 * m;
+        draw_ellipse(x, bed.y + (70.0 + 10.0 * i as f32) * m, 60.0 * m, 7.0 * m, 0.0, fade(hex(0xc9c0f0), 0.12));
+    }
+    // the cloud isle: a soft cloud underside, lavender in its shadow
+    let puffs = [(-98.0, 30.0, 28.0), (-60.0, 46.0, 36.0), (-12.0, 56.0, 42.0), (40.0, 52.0, 40.0), (88.0, 34.0, 30.0), (12.0, 74.0, 28.0)];
+    for (dx, dy, rr) in puffs {
+        draw_circle(bed.x + dx * m, bed.y + dy * m, (rr + 2.5) * m, FRAME);
+    }
+    for (dx, dy, rr) in puffs {
+        draw_circle(bed.x + dx * m, bed.y + dy * m, rr * m, hex(0xb9b0ea));
+    }
+    for (dx, dy, rr) in puffs {
+        draw_circle(bed.x + (dx - 3.0) * m, bed.y + (dy - 6.0) * m, (rr - 5.0) * m, hex(0xf1eeff));
+    }
+    // a little picket fence along the back rim
+    for i in 0..9 {
+        let x = bed.x + (-104.0 + 26.0 * i as f32) * m;
+        let h = (22.0 + 4.0 * ((i as f32 - 4.0).abs() / 4.0)) * m;
+        let y = bed.y - 8.0 * m - (1.0 - ((i as f32 - 4.0) / 4.5).powi(2)) * 10.0 * m;
+        draw_rectangle(x - 3.5 * m, y - h, 7.0 * m, h, hex(0xe8dcc8));
+        draw_triangle(vec2(x - 3.5 * m, y - h), vec2(x + 3.5 * m, y - h), vec2(x, y - h - 5.0 * m), hex(0xe8dcc8));
+        draw_line(x + 2.0 * m, y - h, x + 2.0 * m, y, 1.4 * m, hex(0xb9a98e));
+    }
+    draw_line(bed.x - 110.0 * m, bed.y - 28.0 * m, bed.x + 110.0 * m, bed.y - 28.0 * m, 2.0 * m, hex(0xb9a98e));
+    // the grass rim, with tufts and little flowers
+    draw_ellipse(bed.x, bed.y + 9.0 * m, 124.0 * m, 30.0 * m, 0.0, FRAME);
+    draw_ellipse(bed.x, bed.y + 8.0 * m, 122.0 * m, 28.0 * m, 0.0, hex(0x3f8a52));
+    draw_ellipse(bed.x, bed.y + 3.0 * m, 120.0 * m, 25.0 * m, 0.0, hex(0x67bf6e));
+    draw_ellipse(bed.x, bed.y, 100.0 * m, 17.0 * m, 0.0, hex(0x4a3026));
+    draw_ellipse(bed.x, bed.y - 2.0 * m, 94.0 * m, 13.0 * m, 0.0, hex(0x6b4636));
+    for j in 0..3 * bud.is_none() as usize {
+        let y = bed.y - 8.0 * m + j as f32 * 6.0 * m;
+        let w = (70.0 - 12.0 * (j as f32 - 1.0).abs()) * m;
+        draw_arc(bed.x, y - 40.0 * m, 24, 40.0 * m + w * 0.1, 90.0 - w / m * 0.7, 1.2 * m, w / m * 1.4, fade(hex(0x3a2419), 0.6));
+    }
+    for i in 0..14 {
+        let ang = i as f32 / 14.0 * TAU;
+        let p = bed + vec2(ang.cos() * 112.0, 4.0 + ang.sin() * 22.0) * m;
+        if ang.sin() < -0.2 {
+            continue; // the back rim is behind the soil
+        }
+        for d in [-1.0, 0.0, 1.0] {
+            draw_triangle(p + vec2(d * 3.0 - 1.5, 0.0) * m, p + vec2(d * 3.0 + 1.5, 0.0) * m, p + vec2(d * 4.0, -7.0 - 2.0 * (d == 0.0) as u32 as f32) * m, hex(0x8ed98a));
+        }
+        if i % 3 == 0 {
+            let col = [hex(0xfff6fb), hex(0xffb3cf), hex(0xfff2b0)][i / 3 % 3];
+            for pk in 0..5 {
+                let q = p + vec2(5.0, -8.0) * m + Vec2::from_angle(pk as f32 * TAU / 5.0) * 2.2 * m;
+                draw_circle(q.x, q.y, 1.7 * m, col);
+            }
+            draw_circle(p.x + 5.0 * m, p.y - 8.0 * m, 1.2 * m, hex(0xffc94a));
+        }
+    }
+    // the plant: the gentlest breath; a hop in the harvest; picking another pops it in with a puff of sparkles
+    let (hop, squash) = t.map_or((0.0, 0.0), |t| {
+        let sq = (1.0 - ((t - 0.5) / 0.2).abs()).max(0.0) * 0.05;
+        let hop = ((t - 0.75) / 0.45).clamp(0.0, 1.0);
+        let hop2 = ((t - 1.25) / 0.35).clamp(0.0, 1.0);
+        ((hop * std::f32::consts::PI).sin() * 12.0 + (hop2 * std::f32::consts::PI).sin() * 5.0, sq)
+    });
+    let su = ((get_time() - SWITCHED.get()) / 0.32).clamp(0.0, 1.0) as f32;
+    let arrive = pop(e, 0.45, 0.45).min(pop(su, 0.0, 1.0));
+    // after the harvest the bloom tucks down to a smaller plant (2.9 to 3.3 s), with a ring of sparkles
+    let tuck = t.map_or(1.0, |t| if t < 2.9 { 1.0 } else if t < 3.0 { 1.0 - (t - 2.9) / 0.1 } else { pop(t, 3.0, 0.35) });
+    let base = bed - vec2(0.0, (1.0 + hop) * m);
+    let h = 150.0 * m * (1.0 - squash + (now * 1.4).sin() * 0.008) * arrive * tuck;
+    match bud {
+        Some(b) if h > 1.0 => grown(art, b, stage, base, super::pot_sheet::bloom_h_fit(art, b, h, 210.0 * m)),
+        Some(_) => {}
+        None => {
+            soil_mound(bed + vec2(0.0, -4.0 * m), 30.0 * m, m, now);
+            jewel::sparkle(bed + vec2(0.0, -30.0 * m), 14.0 * m * (0.7 + 0.3 * (now * 2.0).sin()), now * 20.0, fade(WHITE, 0.85));
+        }
+    }
+    for (u, c) in [(su, vec2(0.0, -80.0)), (t.map_or(1.0, |t| ((t - 2.95) / 0.6).clamp(0.0, 1.0)), vec2(0.0, -50.0))] {
+        if u > 0.0 && u < 1.0 {
+            for i in 0..8 {
+                let q = bed + c * m + Vec2::from_angle(i as f32 * TAU / 8.0) * (40.0 + 50.0 * u) * m;
+                jewel::sparkle(q, 7.0 * m * (1.0 - u), 0.0, fade(WHITE, 1.0 - u));
+            }
+        }
+    }
+    // fireflies: little green-gold lights wandering round the plant, blinking
+    for i in 0..10 {
+        let f = i as f32;
+        let p = vec2(
+            r.center().x + (now * (0.21 + 0.03 * f) + f * 1.3).sin() * (70.0 + 40.0 * jewel::hash(150, i)) * m,
+            bed.y - 90.0 * m + (now * (0.17 + 0.02 * f) + f * 2.1).cos() * (60.0 + 30.0 * jewel::hash(151, i)) * m,
+        );
+        let blink = ((now * 1.1 + jewel::hash(152, i) * 6.0).sin() * 0.5 + 0.5).powi(3);
+        jw.glow(p, 12.0 * m, fade(hex(0xd6ff9a), 0.5 * blink));
+        draw_circle(p.x, p.y, 1.8 * m, fade(hex(0xf4ffd0), 0.3 + 0.7 * blink));
+    }
+    // the rain cloud keeps its spot: asleep over a bloom or an empty plot, raining over a growing one, and
+    // awake for a happy shower in the harvest
+    let showering = t.is_some_and(|t| (0.3..1.4).contains(&t));
+    let raining = (bud.is_some() && !bloomed) || showering;
+    let cc = vec2(r.center().x + 22.0 * m, r.y + 150.0 * m);
+    if raining {
+        for i in 0..14 {
+            let u = (now * 0.9 + jewel::hash(160, i)) % 1.0;
+            let x = cc.x + (jewel::hash(161, i) - 0.5) * 100.0 * m;
+            let y = cc.y + 20.0 * m + u * (bed.y - cc.y - 40.0 * m);
+            draw_line(x, y, x - 1.5 * m, y + 7.0 * m, 1.6 * m, fade(hex(0xbff7d0), 0.7 * (1.0 - u)));
+            if showering && i % 3 == 0 {
+                jewel::sparkle(vec2(x, y), 5.0 * m * (1.0 - u), 0.0, fade(WHITE, 1.0 - u));
+            }
+        }
+    }
+    super::pot_sheet::rain_cloud(jw, cc, 0.85 * m, GEMS[GREEN as usize], raining, now);
+    place::hero_frame(jw, &pts, GREEN as usize, m, now);
+}
+
+/// An empty plot's mound of soil, with a seed sparkle in it.
+fn soil_mound(c: Vec2, w: f32, m: f32, now: f32) {
+    draw_ellipse(c.x, c.y, w + 1.5 * m, w * 0.42 + 1.5 * m, 0.0, FRAME);
+    draw_ellipse(c.x, c.y, w, w * 0.42, 0.0, hex(0x6b4636));
+    draw_ellipse(c.x - w * 0.15, c.y - w * 0.12, w * 0.5, w * 0.16, 0.0, hex(0x8a5c45));
+    jewel::sparkle(c - vec2(0.0, w * 0.35), w * 0.4 * (0.7 + 0.3 * (now * 2.4).sin()), 0.0, fade(hex(0xdcf8e4), 0.9));
+}
+
+/// The seed tin at the end of the row: a mint tin with a gold lid, seed packets peeking out. Opens planting.
+fn seed_tin(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32) {
+    jw.glow(c, r * 1.6, fade(GEMS[GREEN as usize], 0.3));
+    for (j, col) in [hex(0xf6e6cc), hex(0xffc4dc), hex(0xd2f0b4)].iter().enumerate() {
+        let x = c.x + (j as f32 - 1.0) * r * 0.42;
+        let top = c.y - r * if j == 1 { 1.02 } else { 0.9 };
+        let p = Rect::new(x - r * 0.2, top, r * 0.4, r * 0.7);
+        rrect_fill(Rect::new(p.x - 1.2 * m, p.y - 1.2 * m, p.w + 2.4 * m, p.h + 2.4 * m), 2.5 * m, |_| FRAME);
+        rrect_fill(p, 2.0 * m, |_| *col);
+        draw_circle(p.center().x, p.y + p.h * 0.32, r * 0.08, [hex(0xffa45c), hex(0xff6f91), hex(0x6fdc8c)][j]);
+    }
+    let body = Rect::new(c.x - r * 0.85, c.y - r * 0.3, r * 1.7, r * 1.0);
+    rrect_fill(Rect::new(body.x - 2.0 * m, body.y - 2.0 * m, body.w + 4.0 * m, body.h + 4.0 * m), 9.0 * m, |_| FRAME);
+    rrect_fill(body, 8.0 * m, |u| mix(hex(0x9fe0cc), hex(0x5fae9c), u));
+    rrect_fill(Rect::new(body.x - 2.0 * m, body.y - 1.0 * m, body.w + 4.0 * m, r * 0.22), 4.0 * m, |u| mix(hex(0xffe08a), hex(0xc99a48), u));
+    let lc = vec2(c.x, body.y + body.h * 0.6);
+    draw_ellipse(lc.x, lc.y, r * 0.5, r * 0.26, 0.0, hex(0xfdf6e6));
+    // a sprout on the label
+    draw_line(lc.x, lc.y + r * 0.14, lc.x, lc.y - r * 0.06, 1.4 * m, hex(0x3f8a52));
+    draw_ellipse(lc.x - r * 0.1, lc.y - r * 0.08, r * 0.11, r * 0.06, -30.0, hex(0x67bf6e));
+    draw_ellipse(lc.x + r * 0.1, lc.y - r * 0.1, r * 0.11, r * 0.06, 30.0, hex(0x67bf6e));
+    jewel::sparkle(vec2(body.right() - 3.0 * m, body.y + 2.0 * m), 7.0 * m * (0.6 + 0.4 * (now * 2.2).sin()), 0.0, WHITE);
+}
+
+/// A stand-in piece of harvest (a little faceless fruit) centred on `c`, `w` wide, until the faceless harvest art lands.
+/// The plant characters stay in the garden; only their harvest goes to the pantry.
+fn produce(c: Vec2, w: f32, a: f32, tilt: f32, col: Color) {
+    let (rx, ry) = (w * 0.5, w * 0.4);
+    draw_ellipse(c.x, c.y, rx + 1.6, ry + 1.6, tilt * 57.0, fade(FRAME, a));
+    draw_ellipse(c.x, c.y, rx, ry, tilt * 57.0, fade(col, a));
+    draw_ellipse(c.x, c.y, rx * 0.45, ry * 0.98, tilt * 57.0, fade(mix(col, WHITE, 0.3), a));
+    draw_ellipse(c.x - rx * 0.35, c.y - ry * 0.35, rx * 0.18, ry * 0.12, -20.0, fade(WHITE, 0.6 * a));
+    let st = c + Vec2::from_angle(tilt - std::f32::consts::FRAC_PI_2) * ry;
+    draw_line(st.x, st.y + 2.0, st.x + w * 0.05, st.y - w * 0.16, w * 0.1, fade(hex(0x3f8a52), a));
+    draw_ellipse(st.x + w * 0.14, st.y - w * 0.08, w * 0.14, w * 0.07, -25.0, fade(LEAF, a));
+}
+
+/// A leaf, `l` long, turned `deg`.
+fn leaf(c: Vec2, l: f32, deg: f32, col: Color) {
+    draw_ellipse(c.x, c.y, l * 0.5, l * 0.22, deg, col);
+}
+
+/// The harvest moment over the hero `r`: the rain cloud wakes for a happy shower, the plant stretches and hops, one
+/// little harvest pops out beside it with a burst of leaves, a fan of blossoms, then it sails into the pantry leaving a
+/// trail of leaves that drift down. Then the bloom tucks down to a smaller plant, ready to grow again.
+fn harvest_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, t: f32, col: Color, now: f32) {
+    let m = k.m;
+    let src = vec2(r.center().x, r.bottom() - 170.0 * m);
+    // a fan of blossoms at the hop
+    if (0.85..1.9).contains(&t) {
+        let u = (t - 0.85) / 1.05;
+        for i in 0..6 {
+            let ang = -2.45 + i as f32 * 0.38;
+            let q = src + vec2(0.0, -40.0 * m) + Vec2::from_angle(ang) * (40.0 + 80.0 * ease(u)) * m;
+            let c = fade([hex(0xffb3cf), hex(0xfff6fb), hex(0xfff2b0)][i % 3], 1.0 - u);
+            for pk in 0..5 {
+                let p = q + Vec2::from_angle(pk as f32 * TAU / 5.0 + now) * 3.4 * m;
+                draw_circle(p.x, p.y, 2.6 * m, c);
+            }
+            draw_circle(q.x, q.y, 1.8 * m, fade(hex(0xffc94a), 1.0 - u));
+        }
+    }
+    let t0 = 0.7;
+    if t < t0 {
+        return;
+    }
+    let rest = src + vec2(-78.0 * m, -40.0 * m);
+    let s = pop(t, t0, 0.35);
+    // the burst of leaves as it pops: they fly out, spin and flutter down
+    let lu = (t - t0) / 0.9;
+    if lu < 1.0 {
+        for i in 0..8 {
+            let ang = -std::f32::consts::PI * (0.05 + 0.9 * i as f32 / 7.0);
+            let v = Vec2::from_angle(ang) * (55.0 + 30.0 * jewel::hash(170, i)) * m;
+            let q = rest + v * ease(lu) + vec2((lu * 9.0 + i as f32).sin() * 5.0 * m, 50.0 * m * lu * lu);
+            leaf(q, 11.0 * m, lu * 400.0 + i as f32 * 40.0, fade(if i % 2 == 0 { LEAF } else { hex(0xb6eca0) }, 1.0 - lu));
+        }
+        draw_circle_lines(rest.x, rest.y, 36.0 * m * ease(lu), 2.0 * m * (1.0 - lu), fade(hex(0xdcf8e4), 0.8 * (1.0 - lu)));
+    }
+    // its flight into the pantry: an arc over the top
+    let f0 = 1.5;
+    let fu = ((t - f0) / (LAND - f0)).clamp(0.0, 1.0);
+    let path = |u: f32| {
+        let e = ease(u);
+        let ctrl = vec2(k.p(320.0, 0.0).x, k.p(0.0, 110.0).y);
+        rest * (1.0 - e) * (1.0 - e) + ctrl * 2.0 * e * (1.0 - e) + pantry * e * e
+    };
+    // the trail: leaves sprout along the path as it passes, then twirl down and fade
+    for i in 0..36 {
+        let u = i as f32 / 36.0;
+        let age = t - (f0 + u * (LAND - f0));
+        if !(0.0..1.8).contains(&age) {
+            continue;
+        }
+        let a = 1.0 - age / 1.8;
+        let off = vec2(jewel::hash(180, i) - 0.5, jewel::hash(185, i) - 0.5) * 22.0 * m;
+        let q = path(u) + off + vec2((age * 3.0 + i as f32).sin() * 6.0 * m, 26.0 * m * age * age);
+        leaf(q, 10.0 * m * pop(age, 0.0, 0.25), age * 160.0 + i as f32 * 50.0, fade(if i % 2 == 0 { LEAF } else { hex(0xc8f2a8) }, a));
+        if i % 4 == 0 {
+            jewel::sparkle(q + vec2(6.0, -6.0) * m, 7.0 * m * a, 0.0, fade(WHITE, a));
+        }
+    }
+    if t >= LAND {
+        return;
+    }
+    let bob = if fu <= 0.0 { (t * 5.0).sin() * 3.0 * m } else { 0.0 };
+    let p = path(fu) + vec2(0.0, bob);
+    let w = 34.0 * m * s * (1.0 - 0.5 * ease(fu));
+    let tilt = if fu > 0.0 { (fu * std::f32::consts::PI * 2.0).sin() * 0.3 } else { (t * 4.0).sin() * 0.1 };
+    jw.glow(p, w * 1.8, fade(col, 0.4));
+    produce(p, w, 1.0, tilt, col);
+    if fu <= 0.0 && s > 0.9 {
+        jewel::sparkle(p + vec2(w * 0.6, -w * 0.6), 7.0 * m * (0.6 + 0.4 * (now * 4.0).sin()), 0.0, WHITE);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coven_meta::garden::Species;
+
+    #[test]
+    fn a_plot_shows_its_growth_and_names_what_is_left() {
+        let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)), None, Some(Bud::Plant(Species::Corn))], mana: [0, 0, 0, 5, 0, 0], ..Default::default() };
+        g.bloom(10, || 1);
+        assert_eq!((line(&g, 0, &plot(&g, 0)), line(&g, 1, &plot(&g, 1))), ("blooms in 15 min".into(), "plant a seed".into()));
+        assert!(matches!(plot(&g, 0).stage(), Stage::Bud) && plot(&g, 0).frac == 0.4);
+        g.bloom(15, || 1);
+        let p = plot(&g, 2);
+        assert!(p.bloomed && matches!(p.stage(), Stage::Bloom) && line(&g, 2, &p) == "ready to harvest");
+        // a harvest puts it back to the start of its growth, still planted
+        g.harvest(2);
+        let p = plot(&g, 2);
+        assert!(!p.bloomed && p.bud.is_some() && matches!(p.stage(), Stage::Sprout) && line(&g, 2, &p) == "blooms again in 25 min");
+        g.bloom(10, || 1);
+        assert_eq!(line(&g, 2, &plot(&g, 2)), "blooms again in 15 min", "still regrowing after some focus");
+    }
+
+    #[test]
+    fn planting_and_the_herbarium_close_back_to_the_garden_that_opened_them() {
+        use Screen::*;
+        let opened = opened_from(false, GardenPlace, PotSheet);
+        assert_eq!(back_to(opened, PotSheet, Main), GardenPlace);
+        assert!(!opened_from(opened, PotSheet, GardenPlace), "back at the Garden, the flag is spent");
+        // opened from Main, or left some other way, they still close to Main
+        assert_eq!(back_to(opened_from(false, Main, Herbarium), Herbarium, Main), Main);
+        assert_eq!(back_to(opened, PotSheet, FocusDone), FocusDone);
+    }
+
+    #[test]
+    fn names_are_capitalised_words() {
+        assert_eq!(bud_name(Bud::Plant(Species::BokChoy)), "Bok Choy");
+    }
+}

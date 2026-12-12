@@ -120,6 +120,11 @@ pub fn pots(level: u32) -> usize {
     START_POTS + unlocked(level).iter().filter(|&&u| u == Unlock::Pot).count()
 }
 
+/// The level that wakes the next sleeping plot after `level`, if the table has one.
+pub fn next_pot_level(level: u32) -> Option<u32> {
+    UNLOCKS.iter().enumerate().skip(level.saturating_sub(1) as usize).find(|(_, &u)| u == Unlock::Pot).map(|(i, _)| i as u32 + 2)
+}
+
 /// Adds `n` XP (focused minutes, or #13's daily question) and applies any level-ups: new pots appear empty.
 /// Returns what the new levels unlocked, in order, so the caller can show it.
 pub fn grant_xp(save: &mut Save, n: u32) -> &'static [Unlock] {

@@ -1,0 +1,129 @@
+//! The shape every place screen shares (the Garden #408, then the Barn #438): a header with the place's mana, a hero
+//! arch in the house star frame, a name plaque under it, a picker row of gem lockets, a rising ribbon, and the pantry
+//! locket where the place's goods land. Only the hero's contents and the moment differ between places.
+use super::*;
+use std::cell::Cell;
+
+/// Smoothstep.
+pub fn ease(u: f32) -> f32 {
+    let u = u.clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
+/// 0 to an overshoot to 1 over `dur` from `t0`: things that pop in.
+pub fn pop(t: f32, t0: f32, dur: f32) -> f32 {
+    let u = ((t - t0) / dur).clamp(0.0, 1.0);
+    if u <= 0.0 {
+        return 0.0;
+    }
+    1.0 + 2.70158 * (u - 1.0).powi(3) + 1.70158 * (u - 1.0).powi(2)
+}
+
+/// Seconds since the screen opened (`since` is `get_time()` at that moment), for the lockets blooming in one by one and
+/// the plant popping in.
+pub fn opened(since: &Cell<f64>) -> f32 {
+    (get_time() - since.get()) as f32
+}
+
+/// The header: the back locket at x 40, the title centred, and the board's rune of the place's mana with its count at
+/// the right. True when back is tapped.
+pub fn header(jw: &Jewels, k: &Mock, title: &str, mana: u8, n: u32, now: f32) -> bool {
+    let m = k.m;
+    let back = corner_btn(jw, k.p(40.0, 45.0), 21.0 * m, Glyph::Back, m);
+    heading(title, k.p(195.0, 56.0), 26.0 * m, 0.5);
+    let rune = k.p(326.0, 45.0);
+    jw.glow(rune, 30.0 * m, fade(LIGHT_OF[mana as usize], 0.35 + 0.1 * (now * 2.0).sin()));
+    jw.draw(mana, rune, 14.0 * m, now, 0, Pose::default());
+    text_in(BODY, &n.to_string(), k.p(352.0, 45.0).x, k.p(0.0, 52.0).y, 20.0 * m, SV);
+    back
+}
+
+/// Fills the lancet `pts` of hero `r` with `colour_at` (a colour for each point of the arch), as a fan from the centre.
+pub fn hero_fill(r: Rect, pts: &[Vec2], colour_at: impl Fn(Vec2) -> Color) {
+    let v = |p: Vec2| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, colour_at(p));
+    let mut vertices = vec![v(r.center())];
+    vertices.extend(pts.iter().map(|&p| v(p)));
+    let indices = (0..pts.len() as u16).flat_map(|i| [0, i + 1, (i + 1) % pts.len() as u16 + 1]).collect();
+    draw_mesh(&Mesh { vertices, indices, texture: None });
+}
+
+/// The house star frame along a lancet's `pts`, with a little gem of the place's mana at the apex. It never moves; on
+/// a page change it threads itself round from the apex both ways (`stage::trace`).
+pub fn hero_frame(jw: &Jewels, pts: &[Vec2], gem: usize, m: f32, now: f32) {
+    let th = stage::trace();
+    outline(pts, 9.0 * m, fade(FRAME, 0.9 * th));
+    star_path(pts, m, 1.0, 4242, now, 0.0, th);
+    let apex = pts[16]; // the lancet's tip
+    jw.glow(apex, 16.0 * m, fade(LIGHT_OF[gem], 0.7 * th));
+    draw_poly(apex.x, apex.y + 2.0 * m, 3, 7.5 * m * th, -90.0, FRAME);
+    draw_poly(apex.x, apex.y + 2.0 * m, 3, 6.0 * m * th, -90.0, GEMS[gem]);
+}
+
+/// The name plaque: a little painted board hung on the arch `r`'s foot, the name in her script, one line under it.
+pub fn plaque(r: Rect, name: &str, line: &str, m: f32, now: f32) {
+    let pc = vec2(r.center().x, r.bottom() + 6.0 * m);
+    let pw = text_w(SCRIPT, name, 17.0 * m) + 34.0 * m;
+    let pr = Rect::new(pc.x - pw / 2.0, pc.y - 2.0 * m, pw, 30.0 * m);
+    for dx in [-0.32, 0.32] {
+        draw_line(pc.x + pw * dx, r.bottom() - 4.0 * m, pc.x + pw * dx, pr.y + 3.0 * m, 1.4 * m, SILVER_DEEP);
+    }
+    rrect_fill(Rect::new(pr.x - 2.0 * m, pr.y - 2.0 * m, pr.w + 4.0 * m, pr.h + 4.0 * m), 9.0 * m, |_| FRAME);
+    rrect_fill(pr, 8.0 * m, |u| mix(hex(0xf6e6cc), hex(0xe2c9a4), u));
+    draw_line(pr.x + 6.0 * m, pr.y + pr.h * 0.5, pr.x + 10.0 * m, pr.y + pr.h * 0.5, 1.0 * m, fade(hex(0xc9a06a), 0.6));
+    text_a(SCRIPT, name, pc.x, pr.y + 21.0 * m, 17.0 * m, hex(0x7a2a62), 0.5);
+    jewel::sparkle(vec2(pr.right() - 4.0 * m, pr.y + 3.0 * m), 6.0 * m * (0.6 + 0.4 * (now * 2.3).sin()), 0.0, WHITE);
+    text_a(BODY, line, r.center().x, pr.bottom() + 20.0 * m, 12.5 * m, fade(LBL, 0.9), 0.5);
+}
+
+/// A picker locket's ring of progress: a dim track, and `f` (0..1) of it lit in `GEMS[gem]` with a spark at the tip.
+pub fn progress_ring(c: Vec2, r: f32, gem: usize, f: f32, m: f32) {
+    draw_arc(c.x, c.y, 40, r + 5.0 * m, -90.0, 1.2 * m, 360.0, fade(DIM_VIOLET, 0.6));
+    if f > 0.0 {
+        draw_arc(c.x, c.y, 40, r + 5.0 * m, -90.0, 2.6 * m, 360.0 * f.min(1.0), GEMS[gem]);
+        let tip = c + Vec2::from_angle((-90.0 + 360.0 * f.min(1.0)).to_radians()) * (r + 5.0 * m);
+        jewel::sparkle(tip, 5.0 * m, 0.0, fade(WHITE, 0.9));
+    }
+}
+
+/// A picker locket's caption under it.
+pub fn caption(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32) {
+    text_a(BODY, s, c.x, c.y + r + 22.0 * m, 12.5 * m, fade(if on { SV } else { LBL }, dim), 0.5);
+}
+
+/// The ribbon at the bottom left, 20, 736, 206 by 52, rising into place `e` seconds after the screen opened. Shown only
+/// when there is something to do; never dimmed. True when tapped.
+pub fn ribbon(jw: &Jewels, k: &Mock, label: &str, e: f32, now: f32) -> bool {
+    let m = k.m;
+    let r = k.r(20.0, 736.0, 206.0, 52.0);
+    let rise = (1.0 - ease((e - 1.0) / 0.35)) * 40.0 * m;
+    if e <= 1.0 {
+        return false;
+    }
+    ribbon_btn(jw, Rect::new(r.x, r.y + rise, r.w, r.h), label, 17.0, m, now, true);
+    tapped(r)
+}
+
+/// The pantry locket at `c` (radius 26 and swelling): `pic` draws a good inside (centre, width), `n` is how many it holds.
+/// `landings` are the goods flying in, each as (seconds since it landed, whether it counts): it gulps, floats a "+1" and
+/// bursts sparkles. True when tapped.
+pub fn pantry_locket(jw: &Jewels, c: Vec2, n: u32, landings: &[(f32, bool)], m: f32, now: f32, pic: &dyn Fn(Vec2, f32)) -> bool {
+    let gulp = landings.iter().map(|&(a, _)| (1.0 - (a / 0.18).abs()).max(0.0)).fold(0.0, f32::max);
+    let r = (26.0 + 5.0 * gulp) * m;
+    let tap = gem_locket(jw, c, r, 1, !landings.is_empty(), "", m, now, &|_| {});
+    pic(c + vec2(0.0, 2.0 * m), 15.0 * m * (1.0 + 0.15 * gulp));
+    text_a(BODY, &format!("pantry \u{b7} {n}"), c.x, c.y + r + 22.0 * m, 13.0 * m, LBL, 0.5);
+    for (j, &(a, counts)) in landings.iter().enumerate() {
+        let u = a / 0.7;
+        if !(0.0..1.0).contains(&u) {
+            continue;
+        }
+        if counts {
+            text_a(BODY, "+1", c.x + 34.0 * m, c.y - (10.0 + 30.0 * u) * m, 16.0 * m, fade(hex(0xfff2b0), 1.0 - u), 0.5);
+        }
+        for i in 0..10 {
+            let q = c + Vec2::from_angle(i as f32 * TAU / 10.0 + j as f32) * (r + 30.0 * m * ease(u));
+            jewel::sparkle(q, 6.0 * m * (1.0 - u), now * 120.0, fade(WHITE, 1.0 - u));
+        }
+    }
+    tap
+}

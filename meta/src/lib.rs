@@ -161,7 +161,7 @@ impl Save {
         // paid minutes, so wandered and away minutes (#136) bloom nothing and earn no XP
         let min = s.paid_min;
         if min > 0 {
-            garden.bloom(min >= bloom::LONG_MIN, || rewards.next());
+            garden.bloom(min, || rewards.next());
             reunion.mess = None; // the cloud-bunny hops off
             brews.credit(min); // the same paid minutes that pay moves; an early stop credits what it earned
         }

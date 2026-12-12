@@ -39,7 +39,7 @@ fn art_slot(bud: Bud) -> Option<(usize, usize)> {
     }
 }
 
-fn art_of(art: [&Plants; 3], bud: Bud) -> Option<(&Plants, usize)> {
+pub fn art_of(art: [&Plants; 3], bud: Bud) -> Option<(&Plants, usize)> {
     art_slot(bud).map(|(set, i)| (art[set], i))
 }
 
@@ -328,7 +328,7 @@ fn drop_line(c: Vec2, r: f32, w: f32, col: Color) {
 }
 
 /// A happy rain cloud, tinted by the mana it rains: puffs, a smile and blushes. Sleepy and grey when there's nothing to pour.
-fn rain_cloud(jw: &Jewels, c: Vec2, s: f32, tint: Color, raining: bool, now: f32) {
+pub fn rain_cloud(jw: &Jewels, c: Vec2, s: f32, tint: Color, raining: bool, now: f32) {
     let c = c + vec2(0.0, (now * 1.6).sin() * 3.0 * s);
     let body = if raining { mix(WHITE, tint, 0.3) } else { hex(0x9c94c4) };
     jw.glow(c, 110.0 * s, fade(if raining { tint } else { SV }, 0.35));

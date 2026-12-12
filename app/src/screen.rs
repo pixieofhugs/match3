@@ -38,6 +38,8 @@ pub enum Screen {
     /// Bottom sheet over Bumbleina: food and energy.
     Feed,
     Herbarium,
+    /// Every garden activity in one place: the plots, the seed tin, watering, harvesting (#408).
+    GardenPlace,
     /// Today's question and earlier answers.
     Journal,
     /// Shown once after 3+ days away.
@@ -91,7 +93,8 @@ pub enum Event {
     /// Win's "Plant your seed".
     OpenPot,
     OpenFeed,
-    #[allow(dead_code)] // Main no longer opens it; the Garden screen will (#408)
+    /// Main's Garden place.
+    OpenGarden,
     OpenHerbarium,
     OpenJournal,
     /// Settings' "Name, pronouns, title".
@@ -154,26 +157,27 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (BankEmpty | Pause, Garden, _) => (Main, vec![]),
         (Main | FocusDone | StarterGift | BreakOver, OpenLevel, _) => (LevelStart, vec![]),
         (Main | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
-        (Main | Bloom, OpenPot, _) => (PotSheet, vec![]), // Bloom's "Plant a seed" when every cup is empty (#258)
+        (Main | Bloom | GardenPlace, OpenPot, _) => (PotSheet, vec![]), // Bloom's "Plant a seed" when every cup is empty (#258)
         (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
         // the won board is done with, so planting moves on to the next level
         (Win, OpenPot, _) => (PotSheet, vec![Effect::NewLevel]),
-        (Main | Bloom, OpenFeed, _) => (Feed, vec![]),
-        (Main, OpenHerbarium, _) => (Herbarium, vec![]),
+        (Main | Bloom | GardenPlace, OpenFeed, _) => (Feed, vec![]),
+        (Main, OpenGarden, _) => (GardenPlace, vec![]),
+        (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
         (Main, OpenPotBloom(_), _) => (Bloom, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
-        (Main | Settings | Apps { .. } | FocusRun | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
+        (Main | Settings | Apps { .. } | FocusRun | GardenPlace | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (Bloom, vec![]),
         (Settings, OpenCreate, _) => (Create { editing: true }, vec![]),
         (Create { editing: true }, Meet { .. } | Back, _) => (Settings, vec![]),
         (Create { editing: false }, Meet { gift: true }, _) => (StarterGift, vec![]),
         // a save from before Create existed was already gifted
         (Create { editing: false }, Meet { gift: false }, _) => (Main, vec![]),
-        (FocusSetup | FocusRun | FocusDone | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Garden | Poured, _) => (Main, vec![]),
+        (FocusSetup | FocusRun | FocusDone | GardenPlace | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Garden | Poured, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),
@@ -657,11 +661,16 @@ mod tests {
 
     #[test]
     fn main_opens_every_home_and_care_screen_and_each_goes_back() {
-        for (ev, to) in [(OpenFocus, FocusSetup), (OpenPot, PotSheet), (OpenFeed, Feed), (OpenHerbarium, Herbarium), (OpenJournal, Journal)] {
+        for (ev, to) in [(OpenFocus, FocusSetup), (OpenPot, PotSheet), (OpenFeed, Feed), (OpenGarden, GardenPlace), (OpenJournal, Journal)] {
             assert_eq!(next(Main, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (Main, vec![]));
         }
         assert_eq!(next(Bloom, Back, false), (Main, vec![]));
+        // the Garden opens the herbarium, the seed tin's planting and the pantry's feeding, each back to Main
+        for (ev, to) in [(OpenHerbarium, Herbarium), (OpenPot, PotSheet), (OpenFeed, Feed)] {
+            assert_eq!(next(GardenPlace, ev, false), (to, vec![]));
+            assert_eq!(next(to, Back, false), (Main, vec![]));
+        }
         // harvest goes on to feed her
         assert_eq!(next(Bloom, OpenFeed, false), (Feed, vec![]));
         assert_eq!(next(Reunion, Garden, false), (Main, vec![]));
@@ -686,7 +695,7 @@ mod tests {
 
     #[test]
     fn focus_running_out_anywhere_goes_to_its_totals() {
-        for from in [Main, Herbarium, Journal, Settings, Feed] {
+        for from in [Main, GardenPlace, Herbarium, Journal, Settings, Feed] {
             assert_eq!(next(from, EndEarly, false), (FocusDone, vec![]));
         }
         // a Create draft is never dropped
@@ -1091,7 +1100,7 @@ mod tests {
         assert_eq!(route(StarterGift, OpenLevel, false, focusing), (StarterGift, vec![]));
         // the wand goes back to the running session; garden, herbarium and journal stay open
         assert_eq!(route(Main, OpenFocus, false, focusing), (FocusRun, vec![]));
-        for (ev, to) in [(OpenPot, PotSheet), (OpenHerbarium, Herbarium), (OpenJournal, Journal)] {
+        for (ev, to) in [(OpenPot, PotSheet), (OpenGarden, GardenPlace), (OpenJournal, Journal)] {
             assert_eq!(route(Main, ev, false, focusing), (to, vec![]));
         }
         assert_eq!(route(FocusRun, Back, false, focusing), (Main, vec![]));
