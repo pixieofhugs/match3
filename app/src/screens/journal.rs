@@ -28,30 +28,6 @@ pub fn stop_typing() {
     type_in(false);
 }
 
-/// `s` broken into lines no wider than `w`, at spaces (a word too long for a line is cut where it overflows).
-pub fn wrap(face: usize, s: &str, size: f32, w: f32) -> Vec<String> {
-    let mut lines = vec![String::new()];
-    for word in s.split_whitespace() {
-        let last = lines.last_mut().unwrap();
-        let joined = if last.is_empty() { word.to_string() } else { format!("{last} {word}") };
-        if text_w(face, &joined, size) <= w {
-            *last = joined;
-            continue;
-        }
-        if !last.is_empty() {
-            lines.push(String::new());
-        }
-        for c in word.chars() {
-            let last = lines.last_mut().unwrap();
-            if !last.is_empty() && text_w(face, &format!("{last}{c}"), size) > w {
-                lines.push(String::new());
-            }
-            lines.last_mut().unwrap().push(c);
-        }
-    }
-    lines
-}
-
 /// Desktop testing: puts `text` on today's page as a draft, to shoot the Write back ribbon.
 pub fn set_draft(text: String) {
     DRAFT.with(|d| *d.borrow_mut() = text);
@@ -69,7 +45,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
 
     // today's page of the diary you share: her question in her hand, your answer on the ruled lines under it
     let my_ink = INK;
-    let question = wrap(SCRIPT, &me.fill(lines.ask(day)), 20.0 * m, 290.0 * m);
+    let question = wrap(Style::SpeechLarge.px(20.0 * m), &me.fill(lines.ask(day)), 290.0 * m);
     let dy = 30.0 * (question.len() as f32 - 2.0).max(0.0);
     let page = k.r(24.0, 84.0, 342.0, 312.0 + dy);
     stage::part(1, page);
@@ -85,13 +61,13 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     let bm = page.right() - 58.0 * m;
     draw_rectangle(bm, page.y - 6.0 * m, 14.0 * m, 46.0 * m, PINK);
     draw_triangle(vec2(bm, page.y + 40.0 * m), vec2(bm + 14.0 * m, page.y + 40.0 * m), vec2(bm + 7.0 * m, page.y + 33.0 * m), PAPER_TOP);
-    text_a(BODY, "today", page.x + 46.0 * m, page.y + 30.0 * m, 12.0 * m, DIARY_LABEL, 0.0);
+    text(Style::Caption.px(12.0 * m).tint(DIARY_LABEL), "today", vec2(page.x + 46.0 * m, page.y + 30.0 * m), 0.0);
     for (i, l) in question.iter().enumerate() {
-        text_a(SCRIPT, l, page.x + 46.0 * m, page.y + (62.0 + 30.0 * i as f32) * m, 20.0 * m, DIARY_INK, 0.0);
+        text(Style::SpeechLarge.px(20.0 * m).tint(DIARY_INK), l, vec2(page.x + 46.0 * m, page.y + (62.0 + 30.0 * i as f32) * m), 0.0);
     }
     // the writing area is the whole ruled part: no box, and all of it is the tap target
     let field = Rect::new(page.x + 40.0 * m, page.y + (86.0 + dy) * m, page.w - 56.0 * m, 126.0 * m); // down past the third row's baseline (197)
-    let text_lines = |s: &str| wrap(BODY, s, 16.0 * m, field.w - 10.0 * m);
+    let text_lines = |s: &str| wrap(Style::Body.px(16.0 * m), s, field.w - 10.0 * m);
     let row_y = |i: usize| page.y + (137.0 + dy + 30.0 * i as f32) * m;
 
     // the seed this page pays, pressed into its corner: under a paper wash until you write back
@@ -102,16 +78,16 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     if !answered {
         draw_circle(sd.x, sd.y, 16.0 * m, SEAL_SHEEN.with_alpha(0.45));
     }
-    text_in(BODY, "+1", sd.x - 26.0 * m, sd.y + 5.0 * m, 13.0 * m, fade(my_ink, 0.7));
+    text(Style::Label.px(13.0 * m).tint(fade(my_ink, 0.7)), "+1", vec2(sd.x - 26.0 * m, sd.y + 5.0 * m), 0.5);
 
     if answered {
         // answered (or a clock set back): your answer stays on the lines, and her thanks is written back under it
         let said = save.page(day).map_or("", |p| p.answer.as_str());
         for (i, l) in text_lines(said).iter().take(3).enumerate() {
-            text_a(BODY, l, field.x + 6.0 * m, row_y(i), 16.0 * m, my_ink, 0.0);
+            text(Style::Body.px(16.0 * m).tint(my_ink), l, vec2(field.x + 6.0 * m, row_y(i)), 0.0);
         }
-        for (i, l) in wrap(SCRIPT, &me.fill(lines.thanks(day)), 16.0 * m, 250.0 * m).iter().take(2).enumerate() {
-            text_a(SCRIPT, l, field.x + 6.0 * m, row_y(3 + i), 16.0 * m, DIARY_INK, 0.0);
+        for (i, l) in wrap(Style::Speech.px(16.0 * m), &me.fill(lines.thanks(day)), 250.0 * m).iter().take(2).enumerate() {
+            text(Style::Speech.px(16.0 * m).tint(DIARY_INK), l, vec2(field.x + 6.0 * m, row_y(3 + i)), 0.0);
         }
     } else {
         let typing = TYPING.with(Cell::get);
@@ -129,15 +105,15 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         });
         let shown = text_lines(&draft);
         for (i, l) in shown.iter().enumerate() {
-            text_a(BODY, l, field.x + 6.0 * m, row_y(i), 16.0 * m, my_ink, 0.0);
+            text(Style::Body.px(16.0 * m).tint(my_ink), l, vec2(field.x + 6.0 * m, row_y(i)), 0.0);
         }
         if draft.is_empty() && !typing {
-            text_a(BODY, "tap to write back", field.x + 6.0 * m, row_y(0), 16.0 * m, fade(my_ink, 0.35), 0.0);
+            text(Style::Body.px(16.0 * m).tint(fade(my_ink, 0.35)), "tap to write back", vec2(field.x + 6.0 * m, row_y(0)), 0.0);
         }
         if typing && (now * 2.0).fract() < 0.5 {
             let last = shown.last().map_or("", String::as_str);
-            let space = if draft.ends_with(' ') { text_w(BODY, " ", 16.0 * m) } else { 0.0 };
-            let cx = field.x + 8.0 * m + text_w(BODY, last, 16.0 * m) + space;
+            let space = if draft.ends_with(' ') { measure(Style::Body.px(16.0 * m), " ") } else { 0.0 };
+            let cx = field.x + 8.0 * m + measure(Style::Body.px(16.0 * m), last) + space;
             let cy = row_y(shown.len().saturating_sub(1));
             draw_line(cx, cy - 14.0 * m, cx, cy + 3.0 * m, 1.5 * m, my_ink);
         }
@@ -146,7 +122,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         stage::part(2, answer);
         // the ribbon only appears once there's ink on the page: never dim() a ribbon, its pill plate reads as a glitch
         if ready {
-            crate::ribbon_btn(jw, answer, "Write back", 20.0, m, now, true);
+            crate::ribbon_btn(jw, answer, "Write back", Style::Ribbon, m, now, true);
         }
         if tapped(field) {
             type_in(true);
@@ -168,13 +144,13 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
 
     let (cx, top) = (x(195.0), y(if answered { 422.0 } else { 530.0 } + dy));
     stage::part(3, Rect::new(x(16.0), top - 10.0 * m, 358.0 * m, 20.0 * m));
-    let lw = text_w(DECO, "earlier pages", 14.0 * m);
-    text_in(DECO, "earlier pages", cx, top + 5.0 * m, 14.0 * m, LABEL);
+    let lw = measure(Style::SectionLabel.px(14.0 * m), "earlier pages");
+    text(Style::SectionLabel.px(14.0 * m).tint(LABEL), "earlier pages", vec2(cx, top + 5.0 * m), 0.5);
     draw_line(x(16.0), top, cx - lw / 2.0 - 10.0 * m, top, 1.0 * m, fade(SILVER, 0.5));
     draw_line(cx + lw / 2.0 + 10.0 * m, top, x(374.0), top, 1.0 * m, fade(SILVER, 0.5));
     let earlier: Vec<_> = save.journal.iter().rev().filter(|p| p.day != day).collect();
     if earlier.is_empty() {
-        text_in(BODY, "no pages yet", cx, top + 36.0 * m, 13.0 * m, fade(LABEL, 0.7)); // under the divider, wherever it sits
+        text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.7)), "no pages yet", vec2(cx, top + 36.0 * m), 0.5); // under the divider, wherever it sits
         return ev;
     }
 
@@ -182,7 +158,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     let (area_top, area_bot) = (top + 16.0 * m, y(844.0).max(screen_height()));
     let pages: Vec<(Vec<String>, Vec<String>)> = earlier
         .iter()
-        .map(|p| (wrap(SCRIPT, &format!("{} · {}", p.date(), me.fill(&p.question)), 13.0 * m, 322.0 * m), wrap(BODY, &p.answer, 15.0 * m, 322.0 * m)))
+        .map(|p| (wrap(Style::Speech.px(13.0 * m), &format!("{} · {}", p.date(), me.fill(&p.question)), 322.0 * m), wrap(Style::Body.px(15.0 * m), &p.answer, 322.0 * m)))
         .collect();
     let height = |p: &(Vec<String>, Vec<String>)| 20.0 + 26.0 * (p.0.len() + p.1.len()) as f32;
     let total: f32 = pages.iter().map(|p| height(p) + 10.0).sum();
@@ -224,11 +200,11 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         draw_line(r.x + 14.0 * m, r.y + 8.0 * m, r.x + 14.0 * m, r.bottom() - 8.0 * m, 1.2 * m, GLOW_PINK.with_alpha(0.45 * a));
         let mut ly = r.y + 28.0 * m;
         for l in &p.0 {
-            text_a(SCRIPT, l, r.x + 22.0 * m, ly, 13.0 * m, fade(DIARY_INK, a), 0.0);
+            text(Style::Speech.px(13.0 * m).tint(fade(DIARY_INK, a)), l, vec2(r.x + 22.0 * m, ly), 0.0);
             ly += 26.0 * m;
         }
         for l in &p.1 {
-            text_a(BODY, l, r.x + 22.0 * m, ly, 15.0 * m, fade(my_ink, a), 0.0);
+            text(Style::Body.px(15.0 * m).tint(fade(my_ink, a)), l, vec2(r.x + 22.0 * m, ly), 0.0);
             ly += 26.0 * m;
         }
     }

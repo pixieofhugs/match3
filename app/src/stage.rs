@@ -272,9 +272,6 @@ pub fn draw_rectangle_lines(x: f32, y: f32, w: f32, h: f32, th: f32, c: Color) {
 pub fn draw_texture(tex: &Texture2D, x: f32, y: f32, c: Color) {
     draw_texture_ex(tex, x, y, c, DrawTextureParams::default());
 }
-pub fn draw_text(s: impl AsRef<str>, x: f32, y: f32, size: f32, c: Color) -> TextDimensions {
-    draw_text_ex(s, x, y, TextParams { font_size: size as u16, color: c, ..Default::default() })
-}
 pub fn draw_triangle(a: Vec2, b: Vec2, c: Vec2, col: Color) {
     let t = cur();
     if t.id {

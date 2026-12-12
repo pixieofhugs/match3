@@ -17,6 +17,7 @@ This is the contract for every screen the game draws. A screen is **done** when 
   - `CinzelDecorative-Bold.ttf` for titles, primary-button words and ribbon text.
   - `Pacifico.ttf` for anything Bumbleina says and for flourishes.
   - `Fredoka-SemiBold.ttf` for everything else (body text is SemiBold 600 everywhere, never Light).
+  - **In code, text goes through `app/src/ui/text.rs`** (#401): `FAMILY` maps each face (Display, Body, Voice) to its file, so a font swap is one line; a `Style` is a role (`ScreenTitle` 24, `PopupTitle` 32, `Ribbon` 20, `Caption` 12, `CharmLabel` 14…) that sets the face, drop shadow, colour and size, overridden with `.px()` / `.tint()`. Draw with `text`, `text_mid` (centred by the font's cap height), `text_box` (wrap, then shrink) and `measure`; ✨ and ✓ are drawn for you. A guard test bans raw font calls anywhere else. `SIGILS_PACIFICO=1` (with `SIGILS_BANK`) loads Body from Pacifico, to check a swap.
 - **Colours.**
   - **The six gems** come in a fixed order (rose, amber, sun, mint, sky, violet), each with its own shape: rose circle, amber square, sun triangle, mint hexagon, sky diamond, violet pentagon. In code, use `GEMS`, `LIGHT` and `SHAPES` from `app/src/jewel.rs`; the mockups' hex values (`#f07fae`, `#f0a050`, `#f2d36b`, `#6fcf97`, `#7ec0f0`, `#b58cf0`) only approximate them.
   - **What the gems mean:** moves are always the sun triangle, seeds the mint hexagon, energy and love rose, focus sky, and locked or "soon" violet.

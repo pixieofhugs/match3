@@ -147,7 +147,7 @@ pub fn on_main(save: &Save, now: u64) -> Option<Event> {
     moon(vec2(pill.x + 18.0 * m, pill.center().y), 6.0 * m);
     let left = s.focus_secs.saturating_sub(s.active_secs(now));
     let say = if s.is_paused() { "focus paused · back ›".to_string() } else { format!("focusing · {} ›", clock_text(left)) };
-    text_a(BODY, &say, pill.x + 30.0 * m, pill.center().y + 4.5 * m, 13.0 * m, SILVER, 0.0);
+    text(Style::Label.px(13.0 * m).tint(SILVER), &say, vec2(pill.x + 30.0 * m, pill.center().y + 4.5 * m), 0.0);
     tapped(grow(pill, 8.0 * m)).then_some(Event::OpenFocus)
 }
 
@@ -168,16 +168,16 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     for (i, [x, y]) in spots.iter().take((f * spots.len() as f32).round() as usize).enumerate() {
         twinkle(jw, k.p(*x, *y), (12.0 + (i % 3) as f32 * 5.0) * m, t, i as f32 * 0.37);
     }
-    text_a(BODY, &format!("focus · {n} min"), k.p(16.0, 0.0).x, k.p(0.0, 41.0).y, 13.0 * m, LABEL, 0.0);
+    text(Style::Label.px(13.0 * m).tint(LABEL), &format!("focus · {n} min"), vec2(k.p(16.0, 0.0).x, k.p(0.0, 41.0).y), 0.0);
     let pill = k.r(196.0, 21.0, 176.0, 32.0);
     sv(pill, 16.0 * m, m);
     moon(vec2(pill.x + 18.0 * m, pill.center().y), 6.0 * m);
     let line = seal_line(SEAL.get(), get_time());
-    text_a(BODY, &line, pill.x + 28.0 * m, pill.center().y + 4.5 * m, 13.0 * m, SILVER, 0.0);
-    text_in(BODY, "T H E   M A G I C   I S", k.p(195.0, 0.0).x, k.p(0.0, 77.0).y, 11.0 * m, LABEL);
+    text(Style::Label.px(13.0 * m).tint(SILVER), &line, vec2(pill.x + 28.0 * m, pill.center().y + 4.5 * m), 0.0);
+    text(Style::Small.px(11.0 * m).tint(LABEL), "T H E   M A G I C   I S", vec2(k.p(195.0, 0.0).x, k.p(0.0, 77.0).y), 0.5);
     let stage = ["a tiny spark", "glimmering", "glowing", "shining bright", "radiant!"][((f * 5.0) as usize).min(4)];
     jw.glow(k.p(195.0, 96.0), 70.0 * m, GLOW_SUN.with_alpha(0.25 + 0.4 * f));
-    text_in(DECO, stage, k.p(195.0, 0.0).x, k.p(0.0, 105.0).y, 24.0 * m, CREAM);
+    text(Style::Heading.px(24.0 * m).tint(CREAM), stage, vec2(k.p(195.0, 0.0).x, k.p(0.0, 105.0).y), 0.5);
 
     // the circle: rings, one star node per minute in {n/7} order, woven as they light; the six gems; the focus-mana orb
     let c = k.p(195.0, 300.0);
@@ -226,17 +226,15 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     jw.glow(c, (90.0 + 70.0 * f + 30.0 * surge) * m, ORB_HALO.with_alpha(0.3));
     mana_orb(c, 74.0 * m, f, t, surge, m);
     let left = s.focus_secs.saturating_sub(s.active_secs(now));
-    text_in(DECO, &clock_text(left), c.x, c.y + 8.0 * m, 38.0 * m, MANA_INK); // a soft drop so it reads on light mana
-    text_in(DECO, &clock_text(left), c.x, c.y + 6.0 * m, 38.0 * m, WHITE);
-    text_in(BODY, &format!("+{} moves", s.paid_min), c.x, c.y + 35.5 * m, 17.0 * m, MANA_INK);
-    text_in(BODY, &format!("+{} moves", s.paid_min), c.x, c.y + 34.0 * m, 17.0 * m, WHITE);
+    text(Style::BigNumber.px(38.0 * m).tint(WHITE).drop(Drop::Mana(2.0)), &clock_text(left), vec2(c.x, c.y + 6.0 * m), 0.5); // the drop reads on light mana
+    text(Style::Body.px(17.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), &format!("+{} moves", s.paid_min), vec2(c.x, c.y + 34.0 * m), 0.5);
 
     // Bumbleina channelling in a magic mirror, and what she says in her cloud
     mirror(jw, bee, k.r(16.0, 452.0, 116.0, 190.0), m, t);
     let rising = format!("I can feel the {MANA} rising!");
     let says = ["ready when you are!", "ooh, a spark! keep going", "the circle is humming!", &rising, "so close, nearly a spell!"];
     let say = if s.is_paused() { "resting a moment~" } else { says[((f * 5.0) as usize).min(4)] };
-    let w = (text_w(SCRIPT, say, 14.0 * m) / m + 44.0).clamp(110.0, 220.0);
+    let w = (measure(Style::Speech.px(14.0 * m), say) / m + 44.0).clamp(110.0, 220.0);
     let r = k.r(158.0 + (216.0 - w) / 2.0, 500.0, w, 64.0);
     cloud(&k, r, &[say], r.y + 19.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)), t);
 
@@ -258,15 +256,15 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
         ev = Some(Event::EndEarly);
     }
     let (head, tail) = ("every star you've lit is yours to keep · ", "peek at the garden");
-    let (hw, tw) = (text_w(BODY, head, 13.0 * m), text_w(BODY, tail, 13.0 * m));
+    let (hw, tw) = (measure(Style::Label.px(13.0 * m), head), measure(Style::Label.px(13.0 * m), tail));
     let x0 = k.p(195.0, 0.0).x - (hw + tw) / 2.0;
     let y = k.p(0.0, 806.0).y;
-    text_a(BODY, head, x0, y, 13.0 * m, LABEL, 0.0);
+    text(Style::Label.px(13.0 * m).tint(LABEL), head, vec2(x0, y), 0.0);
     if tapped(link(tail, x0 + hw, y, 13.0 * m, m, 0.0)) && ev.is_none() { // its 44px rect sits near the End early charm
         ev = Some(Event::Back);
     }
     if s.wandered_min > 0 {
-        text_in(BODY, &wandered(s.wandered_min), k.p(195.0, 0.0).x, k.p(0.0, 826.0).y, 13.0 * m, LABEL);
+        text(Style::Label.px(13.0 * m).tint(LABEL), &wandered(s.wandered_min), vec2(k.p(195.0, 0.0).x, k.p(0.0, 826.0).y), 0.5);
     }
     if !bell_on && tapped(link("bell is off · turn on", k.p(195.0, 0.0).x, k.p(0.0, 842.0).y, 13.0 * m, m, 0.5)) {
         crate::platform::open_notification_settings();

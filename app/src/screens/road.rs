@@ -98,7 +98,7 @@ pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) {
             let q = cc + vec2(a.cos() * 34.0, -ch / m * 0.35 + a.sin() * 14.0) * m;
             jewel::sparkle(q, 4.0 * m * (0.5 + 0.5 * (t * 2.0 + j as f32 * 1.6).sin()).max(0.1), 0.0, fade(STAR_GOLD, 0.9));
         }
-        text_in(DECO, &format!("{wins} / {total}"), cc.x, cc.y + ch * 0.38, 11.0 * m, fade(CREAM, 0.85));
+        text(Style::SectionLabel.px(11.0 * m).tint(fade(CREAM, 0.85)), &format!("{wins} / {total}"), vec2(cc.x, cc.y + ch * 0.38), 0.5);
     });
 }
 

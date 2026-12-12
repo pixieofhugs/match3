@@ -448,7 +448,7 @@ fn collect_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, who: Animal, t: 
     if (0.35..1.4).contains(&t) {
         let u = (t - 0.35) / 1.05;
         let p = vec2(r.center().x - 50.0 * m, r.y + r.h * 0.42 - 30.0 * m * u);
-        text_a(DECO, "\u{266a}", p.x, p.y, 26.0 * m, fade(BUTTER, (1.0 - u) * ease(u * 6.0)), 0.5);
+        text(Style::Heading.px(26.0 * m).tint(fade(BUTTER, (1.0 - u) * ease(u * 6.0))), "\u{266a}", vec2(p.x, p.y), 0.5);
     }
     if (0.85..1.9).contains(&t) {
         let u = (t - 0.85) / 1.05;

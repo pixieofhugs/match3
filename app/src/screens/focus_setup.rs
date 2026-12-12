@@ -95,12 +95,12 @@ fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], cy: f32, now: f
         } else {
             on[i].pkg.rsplit('.').next().and_then(|w| w.chars().next()).map_or(String::new(), |ch| ch.to_uppercase().to_string())
         };
-        text_in(DECO, &s, c.x, c.y + 5.0 * m, 13.0 * m, fade(SILVER, 0.85));
+        text(Style::SectionLabel.px(13.0 * m).tint(fade(SILVER, 0.85)), &s, vec2(c.x, c.y + 5.0 * m), 0.5);
     }
     if n == 0 {
         jewel::sparkle(vec2(cx, cy), 9.0 * m, now * 20.0, fade(SILVER, 0.6)); // nothing warded yet: an empty ward
     }
-    text_in(BODY, "warded", cx, cy + wr.y + 12.0 * m, 12.0 * m, LABEL);
+    text(Style::Caption.px(12.0 * m).tint(LABEL), "warded", vec2(cx, cy + wr.y + 12.0 * m), 0.5);
     hit
 }
 
@@ -111,7 +111,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     // back hangs as a charm from the top edge, like FocusRun's Pause and End early
     let back = charm(jw, k.p(40.0, -4.0), 20.0 * m, "", Charm::Back, m, now, 0.6);
     let mut ev = stage::forced(|| tapped(back)).then_some(Event::Back);
-    heading("Focus", k.p(80.0, 47.0), 24.0 * m, 0.0);
+    text(Style::ScreenTitle, "Focus", k.p(80.0, 47.0), 0.0);
     let cx = k.p(195.0, 0.0).x;
     // Bumbleina centred in her mirror, her cloud under it
     mirror(jw, bee, k.r(141.0, 70.0, 108.0, 176.0), m, now);
@@ -150,8 +150,8 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     draw_circle(h.x, h.y, 11.0 * m, OUTLINE);
     draw_circle(h.x, h.y, 9.5 * m, WAX);
     jewel::sparkle(h, 15.0 * m * pulse, now * 30.0, WHITE);
-    text_in(DECO, &n.to_string(), cx, sc.y + 8.0 * m, 34.0 * m, CREAM);
-    text_in(BODY, "min", cx, sc.y + 26.0 * m, 12.0 * m, SILVER);
+    text(Style::BigNumber.px(34.0 * m).tint(CREAM), &n.to_string(), vec2(cx, sc.y + 8.0 * m), 0.5);
+    text(Style::Caption.px(12.0 * m).tint(SILVER), "min", vec2(cx, sc.y + 26.0 * m), 0.5);
     // the seal she'll earn by finishing, pressed into the spell's foot, waiting
     let seal = k.p(195.0, SEAL_Y);
     jw.glow(seal, 30.0 * m, GLOW_SEAL.with_alpha(0.3));
@@ -177,9 +177,9 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
         sv(card, 16.0 * m, m);
         let x = card.x + 18.0 * m;
         for (i, l) in ["to notice minutes in distraction apps,", "Android needs to give me usage access."].into_iter().enumerate() {
-            text_a(BODY, l, x, card.y + (22.0 + 17.0 * i as f32) * m, 13.0 * m, SILVER, 0.0);
+            text(Style::Label.px(13.0 * m).tint(SILVER), l, vec2(x, card.y + (22.0 + 17.0 * i as f32) * m), 0.0);
         }
-        text_a(BODY, "until then, every minute pays", x, card.y + 63.0 * m, 12.0 * m, LABEL, 0.0);
+        text(Style::Caption.px(12.0 * m).tint(LABEL), "until then, every minute pays", vec2(x, card.y + 63.0 * m), 0.0);
         pill_button(k.r(240.0, CARD[1] + 46.0, 116.0, 24.0), "Open settings", false, m * 0.8, now);
         if tapped(card) {
             crate::platform::open_usage_settings();
@@ -197,7 +197,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
 
     let begin = k.r(BEGIN[0], BEGIN[1], BEGIN[2], BEGIN[3]);
     jw.glow(begin.center(), 150.0 * m, GLOW_PINK.with_alpha(0.25));
-    ribbon(begin, "Begin", 26.0 * m, m);
+    ribbon(begin, "Begin", Style::Ribbon);
     if tapped(begin) {
         // pays an unbroken seal from the last session first; FocusRun shows the amount
         focus_run::note_seal(save.begin(at, p));

@@ -171,7 +171,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     let (m, now) = (k.m, get_time() as f32);
     let g = &save.garden;
 
-    heading("plant a seed", k.p(195.0, 62.0), 28.0 * m, 0.5);
+    text(Style::ScreenTitle, "plant a seed", k.p(195.0, 62.0), 0.5);
     let close = k.p(350.0, 52.0);
     let close_tap = corner_btn(jw, close, 20.0 * m, Glyph::Close, m);
 
@@ -225,7 +225,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         drop(c + vec2(0.0, 2.0 * m), 19.0 * m, if on { mix(OUTLINE, GEMS[i], 0.45) } else { SOCKET_OFF });
         drop_line(c + vec2(0.0, 2.0 * m), 19.0 * m, 1.8 * m, fade(SILVER, if on { 1.0 } else if job { 0.6 } else { 0.25 }));
         jw.draw(i as u8, c + vec2(0.0, 6.0 * m), 9.0 * m, now, 4900 + i as u32, Pose { alpha: if job { 1.0 } else { 0.3 }, ..Default::default() });
-        text_in(BODY, &g.mana[i].to_string(), c.x, c.y + 36.0 * m, 12.0 * m, fade(LABEL, if job { 1.0 } else { 0.5 }));
+        text(Style::Caption.px(12.0 * m).tint(fade(LABEL, if job { 1.0 } else { 0.5 })), &g.mana[i].to_string(), vec2(c.x, c.y + 36.0 * m), 0.5);
         let r = Rect::new(c.x - 26.0 * m, c.y - 30.0 * m, 52.0 * m, 72.0 * m);
         if !job {
             let wakes = coven_meta::xp::level_of(coven_meta::xp::Unlock::Colour(i as u8));
@@ -242,7 +242,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         (_, Some(s)) => s.name().to_string(),
         (_, None) => "an empty cup".to_string(),
     };
-    text_in(SCRIPT, &title, k.p(195.0, 0.0).x, k.p(0.0, 548.0).y, 20.0 * m, BLUSH);
+    text(Style::SpeechLarge.px(20.0 * m).tint(BLUSH), &title, vec2(k.p(195.0, 0.0).x, k.p(0.0, 548.0).y), 0.5);
     let why = if g.free_pot().is_none() {
         "every cup is busy growing!".to_string()
     } else if pick.1 == GREEN && seed.is_none() {
@@ -252,7 +252,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     } else {
         String::new()
     };
-    text_in(BODY, &why, k.p(195.0, 0.0).x, k.p(0.0, 570.0).y, 12.0 * m, LABEL);
+    text(Style::Caption.px(12.0 * m).tint(LABEL), &why, vec2(k.p(195.0, 0.0).x, k.p(0.0, 570.0).y), 0.5);
 
     // the seeds stand in her seed tin; the picked packet lifts out
     let tin = k.r(30.0, 646.0, 330.0, 52.0);
@@ -274,7 +274,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         }
         super::bloom::packet(jw, c, 0.5 * m, gem, now);
         if n > 1 {
-            text_in(BODY, &format!("×{n}"), c.x + 22.0 * m, c.y - 20.0 * m, 11.0 * m, CREAM);
+            text(Style::Small.px(11.0 * m).tint(CREAM), &format!("×{n}"), vec2(c.x + 22.0 * m, c.y - 20.0 * m), 0.5);
         }
         if shelf.tapped(Rect::new(x - 36.0 * m, tin.y - 76.0 * m, 72.0 * m, 136.0 * m)) {
             *pick = (i, GREEN);
@@ -287,15 +287,15 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     outline(&rrect_points(tin, 10.0 * m), 1.5 * m, SILVER);
     let ink = SHEET_INK;
     if held.is_empty() {
-        text_in(SCRIPT, "no seeds yet", tin.center().x, tin.center().y + 8.0 * m, 17.0 * m, ink);
+        text(Style::Speech.px(17.0 * m).tint(ink), "no seeds yet", vec2(tin.center().x, tin.center().y + 8.0 * m), 0.5);
         blocked(tin, "no seeds yet! win a level to find one ✨");
     }
     for (i, &(s, _)) in held.iter().enumerate().filter(|&(i, _)| (shelf.x(i) - tin.center().x).abs() < tin.w / 2.0 - 34.0 * m) { // a label never spills off the tin
-        text_in(SCRIPT, s.name(), shelf.x(i), tin.center().y + 10.0 * m, 15.0 * m, ink);
+        text(Style::Speech.px(15.0 * m).tint(ink), s.name(), vec2(shelf.x(i), tin.center().y + 10.0 * m), 0.5);
     }
     shelf.dots(jw, tin.center().x, tin.bottom() + 9.0 * m, m, now);
     let plant = k.r(36.0, 716.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, plant, "Water it!", 20.0, m, now, ready);
+    crate::ribbon_btn(jw, plant, "Water it!", Style::Ribbon, m, now, ready);
     // the first time mint mana is short, she says where it comes from (#230)
     let short = pick.1 == GREEN && seed.is_some() && g.free_pot().is_some() && have < POUR;
     if short && hint_once(save, "green", &format!("we need more {0} {MANA}! matching {0} gems in a level makes it ✨", colour_name(GREEN)), k.p(195.0, 600.0)) {

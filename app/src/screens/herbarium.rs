@@ -18,7 +18,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let back = header(&k, jw, "Herbarium");
-    text_a(BODY, &format!("{} / {COLLECTIBLES}", g.found()), k.p(374.0, 0.0).x, k.p(0.0, 44.0).y, 14.0 * m, LABEL, 1.0);
+    text(Style::Body.px(14.0 * m).tint(LABEL), &format!("{} / {COLLECTIBLES}", g.found()), vec2(k.p(374.0, 0.0).x, k.p(0.0, 44.0).y), 1.0);
     let (ink, faint) = (DIARY_INK, DIARY_LABEL);
 
     // the book: one cream page; the shelves are bookmark ribbons tucked into its top edge, each in its own gem
@@ -33,14 +33,14 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
         outline(&rrect_points(r, 6.0 * m), 1.2 * m, fade(SILVER, if on { 1.0 } else { 0.5 }));
         let ty = r.y + 27.0 * m;
         if open {
-            text_in(BODY, label, r.center().x, ty, 13.0 * m, if on { WHITE } else { fade(WHITE, 0.85) });
+            text(Style::Label.px(13.0 * m).tint(if on { WHITE } else { fade(WHITE, 0.85) }), label, vec2(r.center().x, ty), 0.5);
             if tapped(Rect::new(r.x, r.y, r.w, page.y - r.y)) {
                 *sel = [i, 0];
             }
         } else {
-            let x0 = r.center().x - (18.0 * m + text_w(BODY, label, 11.0 * m)) / 2.0;
+            let x0 = r.center().x - (18.0 * m + measure(Style::Small.px(11.0 * m), label)) / 2.0;
             icons::sigil_icon(jw, Icon::Locked, vec2(x0 + 7.0 * m, ty - 5.0 * m), 20.0 * m);
-            text_a(BODY, label, x0 + 18.0 * m, ty, 11.0 * m, fade(WHITE, 0.7), 0.0);
+            text(Style::Small.px(11.0 * m).tint(fade(WHITE, 0.7)), label, vec2(x0 + 18.0 * m, ty), 0.0);
             let name = label.to_lowercase();
             blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{name} are still growing ✨"), |lv| format!("{name} are napping till lv {lv} ✨")));
         }
@@ -68,13 +68,13 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
             super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, vec2(frame.center().x, frame.bottom() - 6.0 * m), super::pot_sheet::bloom_h_fit(art, Bud::Plant(s), 92.0 * m, frame.w - 12.0 * m)); // wide art (peach) shrinks to stay in its frame
         } else {
             dotted(&circle_pts(frame.center(), 28.0 * m, 48), 4.0 * m, 0.8 * m, PENCIL_DIM.with_alpha(0.5));
-            text_in(SCRIPT, "?", frame.center().x, frame.center().y + 9.0 * m, 26.0 * m, PENCIL_DIM.with_alpha(0.5));
+            text(Style::SpeechLarge.px(26.0 * m).tint(PENCIL_DIM.with_alpha(0.5)), "?", vec2(frame.center().x, frame.center().y + 9.0 * m), 0.5);
         }
         if shim {
             jw.glow(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 22.0 * m, fade(GLOW_GOLD, 0.7));
             jewel::sparkle(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 11.0 * m * (0.85 + 0.15 * (now * 2.2 + i as f32).sin()), 0.0, STAR_GOLD);
         }
-        text_in(SCRIPT, s.name(), card.center().x, card.y + 146.0 * m, 16.0 * m, if found { ink } else { fade(faint, 0.7) });
+        text(Style::Speech.px(16.0 * m).tint(if found { ink } else { fade(faint, 0.7) }), s.name(), vec2(card.center().x, card.y + 146.0 * m), 0.5);
         if tapped(card) {
             sel[1] = i;
         }
@@ -90,8 +90,8 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
     };
     let ny = k.p(0.0, 528.0).y;
     draw_line(page.x + 24.0 * m, ny - 18.0 * m, page.right() - 24.0 * m, ny - 18.0 * m, 0.8 * m, DIARY_LINE.with_alpha(0.4));
-    text_in(SCRIPT, &format!("{} \u{b7} {}", s.name(), s.rarity().name()), page.center().x, ny + 14.0 * m, 22.0 * m, ink);
-    text_in(BODY, line, page.center().x, ny + 40.0 * m, 13.0 * m, faint);
+    text(Style::SpeechLarge.px(22.0 * m).tint(ink), &format!("{} \u{b7} {}", s.name(), s.rarity().name()), vec2(page.center().x, ny + 14.0 * m), 0.5);
+    text(Style::Label.px(13.0 * m).tint(faint), line, vec2(page.center().x, ny + 40.0 * m), 0.5);
     if found {
         super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, k.p(195.0, 676.0), 96.0 * m);
         if shim {

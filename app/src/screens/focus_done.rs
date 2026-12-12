@@ -35,13 +35,13 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     let mut ev = None;
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
-    heading("all done!", vec2(cx, y(56.0)), 30.0 * m, 0.5);
+    text(Style::PopupTitle, "all done!", vec2(cx, y(56.0)), 0.5);
 
     // the break, as a row of moons that wane one a minute
     if let Some(s) = session.filter(|s| s.phase(at) == Phase::OnBreak) {
         let left = (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(at));
         waning_moons(jw, k.p(195.0, 82.0), (s.break_secs / 60).clamp(1, 10) as usize, left, 22.0 * m, m);
-        text_in(BODY, &format!("break · {}:{:02}", left / 60, left % 60), cx, y(108.0), 13.0 * m, LABEL);
+        text(Style::Label.px(13.0 * m).tint(LABEL), &format!("break · {}:{:02}", left / 60, left % 60), vec2(cx, y(108.0)), 0.5);
     }
 
     // the hero: the spell she just cast, with the sealed bonus pressed into its foot (none after an early finish)
@@ -56,7 +56,7 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
 
     // one number, then one quiet line that says where it came from
     let total = mins + b.first_ever + b.first_day + b.comeback + b.roll.unwrap_or(0);
-    text_in(DECO, &format!("+{total} moves"), cx, y(410.0), 30.0 * m, CREAM);
+    text(Style::BigNumber.px(30.0 * m).tint(CREAM), &format!("+{total} moves"), vec2(cx, y(410.0)), 0.5);
     let mut parts = vec![format!("{mins} focused")];
     if let Some(w) = focus.as_ref().map(|s| s.wandered_min).filter(|&w| w > 0) {
         parts.push(format!("{w} wandered"));
@@ -67,11 +67,9 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
         }
     }
     let say = parts.join(" · ");
-    let (lines, sz) = FONTS.with(|f| fit_lines(&say, 358.0 * m, 13.0 * m, 11.0 * m, 1, |t, z| measure_text(t, f.borrow().get(BODY), z as u16, 1.0).width));
-    for (i, l) in lines.iter().enumerate() {
-        text_in(BODY, l, cx, y(434.0) + sz * 1.2 * i as f32, sz, LABEL); // centred; shrinks, then wraps, rather than overflow
-    }
-    text_in(BODY, &format!("bank {}", bank.moves), cx, y(454.0), 15.0 * m, SILVER);
+    let line = 13.0 * m * 1.2;
+    text_box(Style::Label, &say, Rect::new(cx - 179.0 * m, y(421.0), 358.0 * m, line), 0.5); // one line; shrinks, then wraps, rather than overflow
+    text(Style::Body.px(15.0 * m).tint(SILVER), &format!("bank {}", bank.moves), vec2(cx, y(454.0)), 0.5);
 
     // Bumbleina in her mirror; her cloud carries the buds' news, and opens Bloom when there is some
     mirror(jw, bee, k.r(16.0, 476.0, 116.0, 190.0), m, now);
@@ -98,12 +96,12 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     }
     let play = k.r(36.0, 708.0, 318.0, 62.0);
     jw.glow(play.center(), 150.0 * m, GLOW_PINK.with_alpha(0.25));
-    ribbon(play, "Play", 26.0 * m, m);
+    ribbon(play, "Play", Style::Ribbon);
     jewel::sparkle(vec2(play.right() - 30.0 * m, play.y + 8.0 * m), 11.0 * m * (0.6 + 0.4 * (now * 2.4).sin()), 0.0, WHITE);
     if tapped(play) {
         ev = Some(Event::OpenLevel);
     }
-    text_in(BODY, &super::stop_nudge::figures(&save.today), cx, y(800.0), 11.0 * m, fade(LABEL, 0.8));
+    text(Style::Small.px(11.0 * m).tint(fade(LABEL, 0.8)), &super::stop_nudge::figures(&save.today), vec2(cx, y(800.0)), 0.5);
     if let (Some(Event::OpenFocus), Some(s)) = (ev, focus.as_mut()) {
         s.stop(at); // ends the break, which cancels its bell (#106)
     }
