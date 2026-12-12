@@ -1573,7 +1573,7 @@ fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
 /// unbroken, so a gem on the Focus locket opens it (#259).
 #[allow(clippy::too_many_arguments)]
-fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -1648,7 +1648,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         screens::cloud(&k, note, &words, note.y + (note.h - 19.0 * m * words.len() as f32) / 2.0 + 8.0 * m, screens::her_face().unwrap_or(glass.center()), now);
     }
     if tapped(note) {
-        let step = garden.wish_step(want);
+        let step = garden.wish_step(caves, want);
         let (lines, go) = wish_card(want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, step.line());
     }
@@ -1805,13 +1805,15 @@ fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::
     use coven_meta::want::WishStep::*;
     let Some(w) = want else { return (vec!["no wish yet".into(), me.fill("{they} will make a wish when you next open the garden ✨")], None) };
     let mut lines = vec![format!("{}, step by step", w.name())];
-    let plant = plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA);
+    let (colour, cave) = (if w.grows_in_caves() { coven_meta::garden::PURPLE } else { coven_meta::garden::GREEN }, w.grows_in_caves());
+    let plant = plant_line(screens::colour_name(colour), screens::MANA);
     lines.extend(["1. win a level for a seed", &plant, "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to {them} for the bonus"].map(|l| me.fill(l)));
     let go = match step {
         NoWish => None,
         Seed | Plant { green: false } => Some(("Play", Event::OpenLevel)),
-        Plant { green: true } => Some(("Plant it", Event::OpenPot)),
+        Plant { green: true } => Some(("Plant it", if cave { Event::OpenCaves } else { Event::OpenPot })),
         Focus => Some(("Start a focus", Event::OpenFocus)),
+        Harvest(_) if cave => Some(("Harvest", Event::OpenCaves)),
         Harvest(pot) => Some(("Harvest", Event::OpenPotBloom(pot))),
         Feed => Some(("Feed", Event::OpenFeed)),
     };
@@ -1865,6 +1867,9 @@ mod wish_card_tests {
             assert_eq!(step.line(), line, "{step:?}");
             assert_eq!(lines.len(), 6, "title and five steps");
         }
+        let (lines, go) = wish_card(Some(Species::Glowcap), Plant { green: true }, &me);
+        assert_eq!((go, lines[2].contains(screens::colour_name(coven_meta::garden::PURPLE))), (Some(("Plant it", Event::OpenCaves)), true));
+        assert_eq!(wish_card(Some(Species::Glowcap), Harvest(3), &me).1, Some(("Harvest", Event::OpenCaves)));
         assert_eq!(wish_card(w, NoWish, &me).1, None);
         assert_eq!(NoWish.line(), None);
         assert_eq!(wish_card(None, NoWish, &me).1, None);
@@ -1899,6 +1904,7 @@ mod unlock_tests {
         assert_eq!(super::unlocks_at(3), "pumpkin seeds, the barn wakes, the hen comes to the barn");
         assert!(super::unlocks_at(5).ends_with("the bees come to the barn"));
         assert_eq!(super::unlocks_at(4), "a new pot, the caves wake, the cow comes to the barn");
+        assert!(super::unlocks_at(4).contains("the caves wake,"));
     }
 }
 
@@ -3413,7 +3419,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today);
-                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
