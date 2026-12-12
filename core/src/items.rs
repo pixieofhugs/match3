@@ -124,12 +124,20 @@ impl Game {
         let (w, h) = (self.w as i32, (self.cells.len() / self.w) as i32);
         let off = |i: usize| (2 * (i % self.w) as i32 - w + 1).abs() + (2 * (i / self.w) as i32 - h + 1).abs();
         let plain = |i: usize| matches!(self.cells[i], Cell::Gem(_));
-        let (a, b) = (0..self.cells.len())
-            .flat_map(|a| [(a % self.w + 1 < self.w).then(|| a + 1), Some(a + self.w)].into_iter().flatten().map(move |b| (a, b)))
-            .filter(|&(a, b)| b < self.cells.len() && plain(a) && plain(b))
-            .min_by_key(|&(a, b)| off(a) + off(b))?;
-        self.cells[a] = Cell::Special(self.cells[a].color()?, Power::Row);
-        self.cells[b] = Cell::Special(self.cells[b].color()?, Power::Bomb);
+        let pairs = || {
+            (0..self.cells.len())
+                .flat_map(|a| [(a % self.w + 1 < self.w).then(|| a + 1), Some(a + self.w)].into_iter().flatten().map(move |b| (a, b)))
+                .filter(|&(_, b)| b < self.cells.len())
+        };
+        // re-entering the level before a swap must reuse the planted pair, not plant another
+        let planted = pairs().find(|&(a, b)| matches!((self.cells[a], self.cells[b]), (Cell::Special(_, Power::Row), Cell::Special(_, Power::Bomb))));
+        if planted.is_some() {
+            return planted;
+        }
+        let (a, b) = pairs().filter(|&(a, b)| plain(a) && plain(b)).min_by_key(|&(a, b)| off(a) + off(b))?;
+        let (ca, cb) = (self.cells[a].color()?, self.cells[b].color()?);
+        self.cells[a] = Cell::Special(ca, Power::Row);
+        self.cells[b] = Cell::Special(cb, Power::Bomb);
         Some((a, b))
     }
 
