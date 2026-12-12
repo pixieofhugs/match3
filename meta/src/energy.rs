@@ -83,19 +83,19 @@ impl Save {
             return Fed::Ate;
         }
         g.energy -= FULL;
-        let seed = gift(self.rewards.next());
+        let seed = gift(self.rewards.next(), self.progress.level());
         self.garden.seeds.push(seed);
         Fed::Gift(seed)
     }
 }
 
-/// A starlit-or-better seed at any level; starlit is three times likelier than moonkissed. It is plantable at once,
-/// because the seed list shows the seeds the player owns.
-fn gift(roll: u64) -> Species {
+/// A starlit-or-better seed at any level; starlit is three times likelier than moonkissed. Mushrooms wait for the
+/// Caves, so every gift shows up where the player can plant it.
+fn gift(roll: u64, level: u32) -> Species {
     let pool: Vec<(Species, u64)> = Species::ALL
         .into_iter()
         // species some level pays out are the ones with art; flowers and carnivorous plants have none yet
-        .filter(|&s| crate::xp::seed_open(s, u32::MAX))
+        .filter(|&s| crate::xp::seed_open(s, u32::MAX) && (!s.grows_in_caves() || level >= crate::caves::wakes()))
         .filter_map(|s| match s.rarity() {
             Rarity::Starlit => Some((s, 3)),
             Rarity::Moonkissed => Some((s, 1)),
@@ -166,7 +166,7 @@ mod tests {
     fn every_gift_is_starlit_or_better_and_both_tiers_turn_up() {
         // every gift has art: pot_sheet::draw_stage draws veggies, fruits and mushrooms, not flowers or carnivorous plants
         let drawn = |s: Species| matches!(s.info().1, Category::Veggies | Category::Fruits | Category::Mushrooms);
-        let gifts: Vec<Species> = (0..400).map(gift).collect();
+        let gifts: Vec<Species> = (0..400).map(|r| gift(r, u32::MAX)).collect();
         assert!(gifts.iter().all(|&s| rare(s) && drawn(s)), "{gifts:?}");
         assert!(gifts.contains(&Species::Pumpkin) && gifts.contains(&Species::Glowcap));
         let starlit = gifts.iter().filter(|s| s.rarity() == Rarity::Starlit).count();
@@ -180,6 +180,12 @@ mod tests {
             let Fed::Gift(seed) = s.feed(Species::Kale) else { panic!("a full meter gifts") };
             assert!(rare(seed) && drawn(seed), "{seed:?}");
         }
+    }
+
+    #[test]
+    fn no_gift_is_a_mushroom_before_the_caves_wake() {
+        assert!((0..400).all(|r| !gift(r, crate::caves::wakes() - 1).grows_in_caves()));
+        assert!((0..400).any(|r| gift(r, crate::caves::wakes()).grows_in_caves()));
     }
 
     #[test]
