@@ -462,7 +462,7 @@ fn backdrop(c: Color) {
     stage::draw_rectangle_raw(0.0, 0.0, screen_width(), screen_height(), fade(c, SHOWN.get().0.scrim));
     pop_camera_state();
 }
-/// Draws what follows in the transition's pose; `unpose` puts the camera back and adds the veil and Win's sparkles.
+/// Draws what follows in the transition's pose; `unpose` puts the camera back and adds the veil.
 fn pose(s: screen::Shown) {
     let (w, h) = (screen_width(), screen_height());
     let z = 2.0 * s.scale;
@@ -472,13 +472,6 @@ fn unpose(s: screen::Shown) {
     set_default_camera();
     let (w, h) = (screen_width(), screen_height());
     draw_rectangle(0.0, 0.0, w, h, fade(NIGHT, s.veil));
-    if s.burst < 1.0 {
-        let (c, r) = (vec2(w / 2.0, h * 0.4), w.min(h * 0.5625) * (0.1 + 0.4 * s.burst));
-        for i in 0..10 {
-            let p = c + Vec2::from_angle(i as f32 * TAU / 10.0) * r;
-            jewel::sparkle(p, w.min(h) * 0.03 * (1.0 - s.burst), 0.0, fade(WHITE, 1.0 - s.burst));
-        }
-    }
 }
 /// Font faces, in the order `main` loads them.
 const BODY: usize = 0;
@@ -1820,6 +1813,24 @@ fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::
 }
 
 #[cfg(test)]
+mod stamp_sound_tests {
+    use super::stamps_crossed;
+
+    #[test]
+    fn each_stamp_rings_once_as_the_clock_passes_it() {
+        let mut rang = Vec::new();
+        let mut prev = 0.0;
+        for f in 1..=120 {
+            let t = f as f32 / 60.0;
+            rang.extend(stamps_crossed(prev, t, 4));
+            prev = t;
+        }
+        assert_eq!(rang, [0, 1, 2, 3]);
+        assert!(stamps_crossed(0.5, 2.0, 4).len() == 4 && stamps_crossed(2.0, 2.1, 4).is_empty());
+    }
+}
+
+#[cfg(test)]
 mod wish_card_tests {
     use super::*;
     use coven_meta::{garden::Species, want::WishStep::*};
@@ -2097,17 +2108,21 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
 
 /// "Win" (#363): the spell draws itself and goes off at `t` 0.85, what it made flies out into sockets, then the road
 /// home, Next level, the plant and garden lockets and Bumbleina's wave. `kingdom` is levels won and levels there are.
-fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // the won seed as its sprout, ringed in its rarity's colour
     let sprout = |s: coven_meta::garden::Species, at: Vec2, h: f32| screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, at + vec2(0.0, h * 0.12), h);
-    // SIGILS_WIN_T pins the moment on a test bank, for shots
-    static WIN_T: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
-    let t = WIN_T.get_or_init(|| std::env::var("SIGILS_WIN_T").ok().and_then(|v| v.parse().ok()).filter(|_| store::test_bank().is_some())).unwrap_or(pl.end_t);
+    let t = win_pin().unwrap_or(pl.end_t);
     let (w, h) = (screen_width(), screen_height());
     let fade_in = (t / 0.35).min(1.0);
-    backdrop(Color::new(0.06, 0.02, 0.15, 0.88 * fade_in));
+    backdrop(Color::new(0.06, 0.02, 0.15, 0.88 * screen::out(screen::win(t, 0.0, 0.3))));
+    let frame = k.r(14.0, 92.0, 362.0, 664.0);
+    if !screen::reduced() {
+        win_lights(jw, b, pl.game.h, frame, t, now, m);
+    }
+    popup_frame(frame, m);
+    stage::part(8, Rect::new(0.0, 0.0, w, h));
     let (c, rad, b) = (k.p(195.0, 226.0), 96.0 * m, t - 0.85); // b: time since the spell went off
     let flare = if b > 0.0 { 1.0 + 0.6 * (1.0 - b / 0.6).max(0.0) } else { 0.6 }; // short until it goes, then back to full length
     for i in 0..15 {
@@ -2133,16 +2148,16 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
         }
         let pop = keys((b / 0.5).min(1.0), &[(0.0, 0.0), (0.55, 1.25), (0.8, 0.95), (1.0, 1.0)]);
         jewel::sparkle(c, 46.0 * m * pop * (0.92 + 0.08 * (now * 3.0).sin()), 0.0, CREAM);
-        // scaled, not resized, so the pop rasterizes no new glyph sizes
-        FONTS.with(|f| {
-            let f = f.borrow();
-            let (font, size, at) = (f.get(DECO), 34.0 * m, k.p(195.0, 372.0));
-            let d = measure_text("spell cast!", font, size as u16, pop);
-            for (dy, color) in [(size / 12.0, FRAME), (0.0, hex(0xf4f1ff))] {
-                draw_text_ex("spell cast!", at.x - d.width / 2.0, at.y + dy * pop, TextParams { font, font_size: size as u16, font_scale: pop, color, ..Default::default() });
-            }
-        });
     }
+    stage::part(1, k.r(60.0, 340.0, 270.0, 44.0));
+    FONTS.with(|f| {
+        let f = f.borrow();
+        let (font, size, at) = (f.get(DECO), 34.0 * m, k.p(195.0, 372.0));
+        let d = measure_text("spell cast!", font, size as u16, 1.0);
+        for (dy, color) in [(size / 12.0, FRAME), (0.0, hex(0xf4f1ff))] {
+            draw_text_ex("spell cast!", at.x - d.width / 2.0, at.y + dy, TextParams { font, font_size: size as u16, color, ..Default::default() });
+        }
+    });
     // what it made: the seed as its sprout in its rarity ring, the top two mana colours, and the moves back to the bank
     let mut loot: Vec<(Option<u8>, String)> = Vec::new();
     if let Some(s) = paid.0 {
@@ -2155,13 +2170,17 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
     let n = loot.len() as f32;
     // a species without art keeps its rarity gem and the Seeds icon
     let seeded = paid.0.filter(|&s| screens::pot_sheet::has_art(coven_meta::garden::Bud::Plant(s)));
+    let rang = stamps_crossed(STAMPED.replace(t), t, loot.len());
     for (j, (gem, label)) in loot.iter().enumerate() {
-        let u = ((b - 0.35 - j as f32 * 0.12) / 0.45).clamp(0.0, 1.0);
-        if u <= 0.0 {
-            continue;
-        }
         let slot = k.p(195.0 + (j as f32 - (n - 1.0) / 2.0) * 78.0, 428.0);
-        let p = c.lerp(slot, 1.0 - (1.0 - u).powi(3));
+        let p = slot;
+        stage::plain();
+        if t >= 0.36 {
+            draw_circle(p.x, p.y, 23.0 * m, fade(FRAME, 0.35));
+            draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, fade(SV, 0.35));
+        }
+        // each stamps in (part 2 + j), then a gold ring and sparks mark its landing
+        stage::part(2 + j, Rect::new(p.x - 40.0 * m, p.y - 30.0 * m, 80.0 * m, 80.0 * m));
         draw_circle(p.x, p.y, 23.0 * m, FRAME);
         match (j, seeded, gem) {
             (0, Some(s), Some(g)) => {
@@ -2178,11 +2197,28 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
         if j == 0 && seeded.is_some() {
             jewel::sparkle(p + vec2(17.0, -17.0) * m, 6.0 * m, 0.0, hex(0x7fe0a8)); // a seed: it will grow
         }
-        text_in(BODY, label, slot.x, slot.y + 40.0 * m, 13.0 * m, fade(if gem.is_none() { CREAM } else { LBL }, u));
+        // the reward counts up from 0 as the last stamp lands
+        let shown = if gem.is_none() { format!("+{}", (pl.game.moves_left as f32 * screen::win(t, 1.2, 0.22)).round()) } else { label.clone() };
+        text_in(BODY, &shown, slot.x, slot.y + 40.0 * m, 13.0 * m, if gem.is_none() { CREAM } else { LBL });
+        stage::plain();
+        let st = 0.72 + 0.16 * j as f32;
+        let land = screen::win(t, st + 0.2, 0.3);
+        if !screen::reduced() && land > 0.0 && land < 1.0 {
+            let k = 1.8 * m; // the mock's canvas px
+            draw_circle_lines(p.x, p.y, (10.0 + 30.0 * land) * k, 2.0 * m, fade(GOLD, 1.0 - land));
+            for i in 0..6 {
+                let q = p + Vec2::from_angle(i as f32 * TAU / 6.0) * (8.0 + 26.0 * screen::out(land)) * k;
+                jewel::sparkle(q, 3.2 * (1.0 - land) * k, 0.0, fade(GOLD, 1.0 - land));
+            }
+        }
+        // the star sound as each stamp lands
+        if !screen::reduced() && rang.contains(&j) {
+            sfx::play("power-made-star");
+        }
     }
-    if b > 0.9 {
-        screens::cloud_road(jw, k.p(56.0, 0.0).x, k.p(286.0, 0.0).x, k.p(0.0, 512.0).y, m, kingdom, now);
-    }
+    stage::part(6, k.r(56.0, 490.0, 278.0, 50.0));
+    screens::cloud_road(jw, k.p(56.0, 0.0).x, k.p(286.0, 0.0).x, k.p(0.0, 512.0).y, m, kingdom, now);
+    stage::part(7, k.r(14.0, 560.0, 362.0, 200.0));
     // 14 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the ribbon (#366)
     let next = k.r(36.0, 574.0, 318.0, 62.0);
     ribbon_btn(jw, next, "Next level", 20.0, m, now, true);
@@ -2202,6 +2238,7 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
         (Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m), ev)
     });
 
+    stage::part(8, Rect::new(0.0, 0.0, w, h));
     // Bumbleina rises in at the bottom right, waves, and says so in her cloud
     let rise = keys(((t - 0.25) / 0.5).clamp(0.0, 1.0), &[(0.0, 1.0), (0.6, 0.12), (1.0, 0.0)]);
     bee.draw_waving(k.p(323.0, 1010.0 + rise * 260.0), 360.0 * m, now, (0.5..1.7).contains(&t), t - 0.8);
@@ -2217,10 +2254,54 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
         jw.glow(vec2(x, y), 6.5 * m, fade(GEMS[i as usize % 6], 0.6 * fade_in));
         jewel::sparkle(vec2(x, y), (2.0 + 3.0 * jewel::hash(i, 5)) * m, now * 90.0 + i as f32 * 20.0, Color::new(1.0, 1.0, 1.0, 0.9 * fade_in));
     }
-    if t < 0.7 {
-        return None;
-    }
+    stage::part(7, k.r(14.0, 560.0, 362.0, 200.0)); // taps wait for the button to land
     lockets.into_iter().chain([(next, Event::NextLevel)]).find(|(r, _)| tapped(*r)).map(|(_, e)| e)
+}
+
+thread_local! {
+    /// Win's clock the frame before, for the stamp sounds.
+    static STAMPED: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+/// The results whose stamp lands (0.92 + 0.16 s × j) between last frame's clock and this one's.
+fn stamps_crossed(prev: f32, t: f32, n: usize) -> Vec<usize> {
+    (0..n).filter(|&j| (prev < 0.72 + 0.16 * j as f32 + 0.2) && t >= 0.72 + 0.16 * j as f32 + 0.2).collect()
+}
+/// SIGILS_WIN_T pins Win's moment on a test bank, for shots.
+fn win_pin() -> Option<f32> {
+    static PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    *PIN.get_or_init(|| std::env::var("SIGILS_WIN_T").ok().and_then(|v| v.parse().ok()).filter(|_| store::test_bank().is_some()))
+}
+/// Win's lights (#359): 14 seeded board cells flash in turn, and each light rises on a curve to one of 14 evenly spaced
+/// points on the frame's outline, `t` seconds in. Glows are `Jewels::glow` meshes, which batch with the shapes around them (#313).
+fn win_lights(jw: &Jewels, b: &Board, rows: usize, frame: Rect, t: f32, now: f32, m: f32) {
+    let k = 1.8 * m; // the mock's canvas px
+    let pts: Vec<Vec2> = std::iter::once(vec2(frame.center().x, frame.y)).chain(rrect_points(frame, 20.0 * m)).collect();
+    let seg = |i: usize| pts[i].distance(pts[(i + 1) % pts.len()]);
+    let len: f32 = (0..pts.len()).map(seg).sum();
+    let on_outline = |d: f32| {
+        let (mut i, mut acc) = (0, 0.0);
+        while acc + seg(i) < d && i + 1 < pts.len() {
+            acc += seg(i);
+            i += 1;
+        }
+        pts[i].lerp(pts[(i + 1) % pts.len()], ((d - acc) / seg(i).max(0.001)).min(1.0))
+    };
+    let pale = Color::new(1.0, 0.965, 0.81, 1.0);
+    let win = screen::win;
+    for i in 0..14u32 {
+        let st = 0.04 + i as f32 * 0.022;
+        let from = b.center((jewel::hash(i, 40) * rows as f32) as usize * b.w + (jewel::hash(i, 60) * b.w as f32) as usize);
+        jw.glow(from, 14.0 * k, fade(pale, 0.7 * win(t, st - 0.05, 0.05) * (1.0 - win(t, st + 0.05, 0.2))));
+        let a = ((t - st) * 10.0).clamp(0.0, 1.0) * (1.0 - win(t, 0.62, 0.15));
+        if a <= 0.0 {
+            continue;
+        }
+        let (e, to) = (screen::in_out(win(t, st, 0.32)), on_outline(i as f32 * len / 14.0));
+        let (ctrl, u) = (from - vec2(0.0, 70.0 * k), 1.0 - e);
+        let p = from * (u * u) + ctrl * (2.0 * u * e) + to * (e * e);
+        jw.glow(p, 10.0 * k, fade(pale, 0.5 * a));
+        jewel::sparkle(p, 4.0 * k, now * 60.0 + i as f32 * 30.0, fade(WHITE, a));
+    }
 }
 
 /// What a Settings row shows on its right.
@@ -3197,6 +3278,9 @@ async fn main() {
         stage::begin(stars, flow.since, flow.going.is_some(), page_pin());
         if mode.motion() == screen::Motion::Popup {
             stage::popup(flow.since, flow.going.is_some(), page_pin());
+        } else if mode == Screen::Win {
+            stage::popup(win_pin().filter(|_| flow.going.is_none()).unwrap_or(flow.since), flow.going.is_some(), None);
+            stage::win();
         }
         if stars {
             stage::part(0, Rect::new(0.0, 0.0, screen_width(), screen_height())); // a screen that declares no parts is one
@@ -3421,7 +3505,7 @@ async fn main() {
                         None => draw_level_start(&mut pl, idx + 1, levels[idx].hard, &jw, &save.satchel, &b),
                     },
                     Screen::Pause => draw_pause(&mut save.sounds, &jw),
-                    Screen::Win => draw_win(&pl, save.progress.kingdom(levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
+                    Screen::Win => draw_win(&pl, &b, save.progress.kingdom(levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
                     Screen::OutOfMoves => draw_lose(&pl, paid.1, &jw, &bee),
                     Screen::BankEmpty => draw_bank_empty(&jw, &bee),
                     _ => None,
