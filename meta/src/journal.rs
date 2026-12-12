@@ -160,6 +160,14 @@ mod tests {
         for s in l.asks.iter().chain(&l.thanks).chain(&l.recalls).chain(&wants) {
             assert!(!me.fill(s).replace("{answer}", "").contains('{'), "{s}");
         }
+        // the voice pass (#338): no gender or age except through templating
+        for s in l.asks.iter().chain(&l.thanks).chain(&l.recalls).chain(&l.wants).chain(&l.granted) {
+            assert!(crate::copy::fixed_words(s).is_empty(), "{s}");
+        }
+        // Main's wish note wraps a want to three short lines; the shipped wants were all this long or less
+        for s in &l.wants {
+            assert!(s.replace("{plant}", "").chars().count() <= 22, "too long for the wish note: {s}");
+        }
     }
 
     #[test]

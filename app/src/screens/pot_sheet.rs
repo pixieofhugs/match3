@@ -244,9 +244,9 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     };
     text_in(SCRIPT, &title, k.p(195.0, 0.0).x, k.p(0.0, 548.0).y, 20.0 * m, BLUSH);
     let why = if g.free_pot().is_none() {
-        "every cup is growing".to_string()
+        "every cup is busy growing!".to_string()
     } else if pick.1 == GREEN && seed.is_none() {
-        "win a level for a seed".to_string()
+        "no seeds yet! a win finds one".to_string()
     } else if have < POUR {
         format!("needs {POUR} {} {MANA} · you have {have}", GEM_NAMES[pick.1 as usize])
     } else {
@@ -288,7 +288,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     let ink = hex(0x3a2a6e);
     if held.is_empty() {
         text_in(SCRIPT, "no seeds yet", tin.center().x, tin.center().y + 8.0 * m, 17.0 * m, ink);
-        blocked(tin, "win a level for a seed ✨");
+        blocked(tin, "no seeds yet! win a level to find one ✨");
     }
     for (i, &(s, _)) in held.iter().enumerate().filter(|&(i, _)| (shelf.x(i) - tin.center().x).abs() < tin.w / 2.0 - 34.0 * m) { // a label never spills off the tin
         text_in(SCRIPT, s.name(), shelf.x(i), tin.center().y + 10.0 * m, 15.0 * m, ink);
@@ -298,7 +298,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     crate::ribbon_btn(jw, plant, "Water it!", 20.0, m, now, ready);
     // the first time mint mana is short, she says where it comes from (#230)
     let short = pick.1 == GREEN && seed.is_some() && g.free_pot().is_some() && have < POUR;
-    if short && hint_once(save, "green", &format!("{0} {MANA} comes from matching {0} gems in a level ✨", colour_name(GREEN)), k.p(195.0, 600.0)) {
+    if short && hint_once(save, "green", &format!("we need more {0} {MANA}! matching {0} gems in a level makes it ✨", colour_name(GREEN)), k.p(195.0, 600.0)) {
         store.write(save);
     }
     if !ready {

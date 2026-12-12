@@ -169,7 +169,7 @@ fn empty(g: &coven_meta::garden::Garden, jw: &Jewels) -> Option<Event> {
     pill_button(plant, "Plant a seed", true, m, now);
     if !can_plant {
         dim(plant, m);
-        blocked(plant, if no_seeds { "win a level to find seeds \u{2728}" } else { "every cup is growing \u{2728}" });
+        blocked(plant, if no_seeds { "no seeds yet! win a level to find one \u{2728}" } else { "every cup is busy growing! a harvest frees one \u{2728}" });
     }
     text_in(BODY, "back to the garden", cx, y(799.0), 16.0 * m, BLUSH);
     if can_plant && tapped(plant) {

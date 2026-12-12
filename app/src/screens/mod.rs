@@ -163,6 +163,11 @@ pub fn speak(line: &str, at: Vec2) {
     say(line, at, 3.0, None);
 }
 
+/// A line to read, not a reason (a first meeting, #338): up as long as a hint, sooner gone at any tap.
+pub fn tell(line: &str, at: Vec2) {
+    say(line, at, 12.0, None);
+}
+
 /// A tap on `r` that can't act: says `reason`. True when it was tapped.
 pub fn blocked(r: Rect, reason: &str) -> bool {
     let hit = pressed() && r.contains(pointer());

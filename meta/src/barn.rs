@@ -55,6 +55,15 @@ impl Animal {
     pub fn makes(self) -> &'static str {
         ["egg", "milk", "honey", "wool"][self as usize]
     }
+    /// What Bumbleina says the first time they meet it (#338), a newcomer to Earth's animals.
+    pub fn hello(self) -> &'static str {
+        [
+            "the hen gave me a warm stone?? oh. OH. breakfast!",
+            "the cow makes milk out of grass?? Earth is so clever!",
+            "the bees turn flowers into honey! I'm learning so much",
+            "a sheep made of cloud! it's like a tiny bit of home",
+        ][self as usize]
+    }
 }
 
 /// One animal's stall. A missing field reads as 0.
@@ -75,9 +84,16 @@ pub struct Stall {
 pub struct Barn {
     pub stalls: [Stall; 4],
     pub pantry: [u32; 4],
+    /// Whether Bumbleina has said each animal's `hello` yet.
+    pub greeted: [bool; 4],
 }
 
 impl Barn {
+    /// `a`'s first-arrival line the first time it is asked for, then never again.
+    pub fn greet(&mut self, a: Animal) -> Option<&'static str> {
+        (!std::mem::replace(&mut self.greeted[a as usize], true)).then(|| a.hello())
+    }
+
     pub fn stall(&self, a: Animal) -> Stall {
         self.stalls[a as usize]
     }
@@ -191,5 +207,17 @@ mod tests {
     #[test]
     fn old_saves_load_with_an_empty_barn() {
         assert_eq!(serde_json::from_str::<Barn>("{}").unwrap(), Barn::default());
+        let old: Barn = serde_json::from_str(r#"{"stalls":[{"lit":1},{},{},{}],"pantry":[2,0,0,0]}"#).unwrap();
+        assert_eq!(old.greeted, [false; 4], "a save from before the hellos still greets each animal once");
+    }
+
+    #[test]
+    fn each_animal_says_hello_once() {
+        let mut b = Barn::default();
+        for a in Animal::ALL {
+            assert_eq!(b.greet(a), Some(a.hello()));
+            assert_eq!(b.greet(a), None);
+            assert!(crate::copy::fixed_words(a.hello()).is_empty() && a.hello().chars().count() <= 60, "{}", a.hello());
+        }
     }
 }

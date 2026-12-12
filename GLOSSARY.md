@@ -135,7 +135,7 @@ Mana speeding up what is brewing (sky rain, #450); separate from attunement.
 What Bumbleina is in the story: a magical royal of the Cloud Kingdom.
 
 **Bumbleina**:
-The star child the player takes care of. The player chooses their name, pronouns, title and starter outfit at creation; "Princess Bumbleina" is only the name used in docs and code.
+The starling the player takes care of. The player chooses their name, pronouns, title and starter outfit at creation; "Princess Bumbleina" is only the name used in docs and code.
 
 **Energy**:
 Bumbleina's meter, filled by feeding her; when full it gives a gift and starts again. It never drains.

@@ -169,7 +169,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         if i == NOOKS {
             tunnel(jw, c, r, m, now);
             if shelf.tapped(round_hit(c, r + 10.0 * m)) {
-                why_not("more nooks wait deeper in the tunnel \u{2728}");
+                why_not("ooh, the tunnel goes deeper! more nooks wait down there \u{2728}");
             }
             continue;
         }
@@ -241,9 +241,9 @@ fn act(save: &mut Save, store: &Store, i: usize) {
                 SWITCHED.set(get_time());
                 store.write(save);
             } else if i >= CRYSTAL_NOOKS && !save.garden.seeds.iter().any(|s| s.grows_in_caves()) {
-                why_not("win a level to find mushroom seeds \u{2728}");
+                why_not("no mushroom seeds yet! win a level to find one \u{2728}");
             } else {
-                why_not(&format!("needs {POUR} {} {MANA} \u{b7} you have {}", colour_name(PURPLE), save.garden.mana[VIOLET]));
+                why_not(&format!("this nook needs {POUR} {} {MANA} and we have {}! a level makes more \u{2728}", colour_name(PURPLE), save.garden.mana[VIOLET]));
             }
         }
         (Some(Bud::Crystal(_)), true) => MENU.set(Some(get_time())),
@@ -545,9 +545,9 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
             let hit = round_hit(p, rr + 10.0 * m);
             hit_any |= pressed() && hit.contains(pointer());
             let why = match i {
-                0 => "charging an outfit is still being dreamed up \u{2728}".to_string(),
-                1 => "the moon forge is still being built \u{2728}".to_string(),
-                _ => format!("the {} wakes on level {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]),
+                0 => "I'm still dreaming up outfit magic! soon \u{2728}".to_string(),
+                1 => "I'm still building the moon forge! soon \u{2728}".to_string(),
+                _ => format!("the {} is napping till level {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]),
             };
             if asleep {
                 blocked(hit, &why);

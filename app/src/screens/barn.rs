@@ -119,6 +119,12 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     let basket_tap = stall(jw, &k, big, a, s, in_basket, t, e, now);
     if moving.is_none() {
         place::plaque(big, NAMES[pick], &line(a, s), m, now);
+        if !bubble_up() {
+            if let Some(hello) = save.barn.greet(a) {
+                tell(hello, vec2(big.center().x, big.y + big.h * 0.5));
+                store.write(save);
+            }
+        }
     }
 
     // the picker: one gem locket per awake animal, then the next arrival asleep, then the barn door
@@ -150,7 +156,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
                 PICK.set(i);
             }
         } else if let (Some(lv), true) = (sleeping, i == awake.len()) {
-            place::sleeping(jw, c, r, lv, &format!("someone new arrives at lv {lv} \u{2728}"), m);
+            place::sleeping(jw, c, r, lv, &format!("someone new is coming at lv {lv}! \u{2728}"), m);
         } else {
             door(jw, &k, c, r, now);
         }
@@ -171,7 +177,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
             } else if save.barn.light(a, &mut save.garden.mana, level) {
                 store.write(save);
             } else {
-                why_not(&format!("the lantern needs {LIGHT_COST} {} {MANA}", colour_name(SUN)));
+                why_not(&format!("the lantern needs {LIGHT_COST} {} {MANA}! a level makes more \u{2728}", colour_name(SUN)));
             }
         }
     }

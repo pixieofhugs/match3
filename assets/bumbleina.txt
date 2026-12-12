@@ -1,59 +1,76 @@
 # Bumbleina's lines for the daily question and the journal (#13). Edit freely; the game reads this at start.
-# One line each: a kind, a colon, then the words. Blank lines and lines starting with # are skipped.
+#
+# VOICE GUIDE (#338): the default personality.
+#   Bumbleina is a starling, newly fallen to Earth and far from the Cloud Kingdom, and the player's friend.
+#   Three traits: cute, sweet, encouraging.
+#   Rules:
+#   - No fixed age and no gender. Name, pronouns and title come from Create: use {name}, {title}, {they}/{them}/{their}.
+#   - A newcomer: curious how you do the everyday things a starling never had to.
+#   - Celebrate doing it themself ("I made it myself!"), never being served.
+#   - Never guilt and never nag: encouraging is "you did it!", not "you should".
+#   - A hint still says why and what to do, in their voice: "the flower's still sleepy. a focus will wake it!"
+#   Do / don't:
+#   - do "how do you make tea, anyway?"              don't "who would you love to share a cup of tea with?"
+#   - do "I grew it, just like I dreamed!"           don't "thank you for feeding me"
+#   - do "no seeds yet! win a level to find one"     don't "requires 1 seed"
+#   - do "you're back! the stars waited"             don't "you missed 3 days"
+#   - do "your starling"                             don't a fixed age or gender ("the little girl")
+#
+# FORMAT: one line each: a kind, a colon, then the words. Blank lines and lines starting with # are skipped.
 #   ask:    a daily question about the real world. One a day, in this order, then round again.
 #   thanks: what Bumbleina says once today's question is answered. One is picked each day.
 #   recall: an old answer brought back up on the garden, now and then. Must hold {answer} (the old answer).
 #   want, granted: see the wants at the bottom.
 # Any line can use {name}, {title}, {they}, {them}, {their} and verb pairs like {is|are} (meta/src/copy.rs).
 
-ask: what's something small that made you smile this week?
-ask: what are you looking forward to?
-ask: what's the weather like where you are?
-ask: what's a song stuck in your head?
-ask: what did you eat today that was yummy?
-ask: where's the coziest spot in your home?
+ask: what made you smile this week? I'm collecting Earth smiles!
+ask: what are you looking forward to? I'll look forward to it too!
+ask: what's the weather doing where you are? Earth skies are so busy!
+ask: what song is stuck in your head? hum it for me!
+ask: what did you eat today that was yummy? I'm learning recipes!
+ask: where's the coziest spot in your home? I'm still finding mine
 ask: who made your day a little brighter lately?
-ask: what's something you made or fixed recently?
+ask: what did you make or fix lately? I want to learn how!
 ask: if today had a colour, what colour would it be?
-ask: what's a smell that feels like home to you?
-ask: what's one thing you'd like to do just for fun this week?
-ask: what's something you learned lately, even a tiny thing?
-ask: what does your sky look like right now?
-ask: what's a snack you could eat every single day?
-ask: did you see any animals lately? tell me about them!
-ask: what's something kind you did for yourself today?
+ask: what's a smell that feels like home to you? I'm still learning Earth smells
+ask: what would you like to do just for fun this week? fun counts too!
+ask: what did you learn lately, even a tiny thing? I learn something new here every day
+ask: what does your sky look like right now? I always look up first
+ask: what snack could you eat every single day? I'm making a list!
+ask: did you see any animals lately? Earth has so many! tell me about them
+ask: how did you look after yourself today? I'm learning that part too!
 ask: what's a place you'd love to visit someday?
-ask: what's sitting on your desk or nightstand right now?
-ask: what's a little sound you love hearing?
-ask: what made you laugh recently?
-ask: what's something you're proud of, big or small?
-ask: what's the best part of your mornings?
-ask: what are you wearing that feels comfy today?
-ask: what's a book, show or game you're enjoying?
-ask: have you noticed a plant or flower outside lately?
-ask: what would a perfect slow day look like for you?
+ask: what's on your desk or nightstand right now? what do people keep there?
+ask: what's a little sound you love hearing? Earth is full of them!
+ask: what made you laugh recently? I want to giggle too!
+ask: what's something you're proud of, big or small? I'll cheer for it!
+ask: what's the best part of your mornings? I'm still figuring mornings out
+ask: what are you wearing that feels comfy today? I'm learning to dress myself!
+ask: what book, show or game are you enjoying? tell me the best bit!
+ask: have you noticed a plant or flower outside lately? I'm growing my very first ones!
+ask: what would a perfect slow day look like for you? I want to try one!
 ask: what's one thing you're thankful for right now?
-ask: who would you love to share a cup of tea with?
-ask: what's a tiny adventure you could go on this week?
-ask: what turned out easier than you thought it would?
-ask: what's your favourite thing about this time of year?
+ask: how do you make a cup of tea? who would you share it with?
+ask: what tiny adventure would you love this week? I'll cheer you on!
+ask: what turned out easier than you thought? I love those!
+ask: what's your favourite thing about this time of year? Earth has seasons!
 
 thanks: thank you for telling me! I'll keep it safe in our journal.
 thanks: ooh, I love that. it's going in the journal with a little star.
-thanks: you always have the nicest answers. see you tomorrow!
+thanks: you always have the nicest answers. I learn so much from you!
 
 recall: remember when you told me "{answer}"? I still think about it.
 recall: I was reading our journal and found "{answer}". it made me smile.
 recall: you once said "{answer}". is that still true?
 recall: I wrote "{answer}" in my heart, too.
 
-# want:    how Bumbleina asks for the plant she wishes for (#14). Must hold {plant} (its name). Keep it short: it sits in a small note.
-# granted: what she says when you give her the plant she wished for. May hold {plant}.
-want: some {plant}, please?
-want: I'd love some {plant}!
-want: ooh, {plant} would be perfect
+# want:    how Bumbleina asks for the plant they wish for (#14). Must hold {plant} (its name). Keep it short: it sits in a small note.
+# granted: what they say when the plant they wished for is fed to them. May hold {plant}.
+want: can we grow {plant}?
+want: I want to grow {plant}!
+want: ooh, I could grow {plant}!
 want: I keep dreaming of {plant}
 
-granted: my wish came true! thank you!
-granted: {plant}, just like I dreamed!
+granted: my wish came true! we grew it together!
+granted: {plant}! I grew it, just like I dreamed!
 granted: you remembered! I'm so happy

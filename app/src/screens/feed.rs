@@ -179,7 +179,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
             }
             if i == 1 && pantry.is_empty() {
                 text_in(BODY, "no food yet", c, floor + 22.0 * m, 14.0 * m, LBL);
-                blocked(Rect::new(c - 55.0 * m, floor - 100.0 * m, 110.0 * m, 130.0 * m), "food comes from harvesting a bloom ✨");
+                blocked(Rect::new(c - 55.0 * m, floor - 100.0 * m, 110.0 * m, 130.0 * m), "this bowl fills when we harvest a bloom ✨");
             }
             continue;
         };
@@ -244,7 +244,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         }
         Some(_) => {}
         None => {
-            blocked(feed, "harvest a bloom first ✨");
+            blocked(feed, "nothing to eat yet! harvest a bloom in the garden ✨");
         }
     }
     if let Some((f, t)) = fed {

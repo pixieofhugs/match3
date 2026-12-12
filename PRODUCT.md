@@ -36,7 +36,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - cozy-casual voice ("all done!")
 - **Praise ladder** after cascades: `sweet · lovely · wonderful · magical · iconic` (replaces "Sweet! Divine!").
 - **Title:** *Starshine Sigils* (sigil = a magic symbol). **Setting:** the Cloud Kingdom.
-- **Princess Bumbleina** (working name in our docs and code) is a **star child**: a cute, anime-style magical royal of the Cloud Kingdom. The player takes care of her the way Finch has you take care of your bird.
+- **Princess Bumbleina** (working name in our docs and code) is a **starling**: a cute, anime-style magical royal of the Cloud Kingdom. The player takes care of her the way Finch has you take care of your bird.
 - **Creation:** the player picks
   - her **name**
   - her **pronouns**: she/her, he/him, they/them, or custom

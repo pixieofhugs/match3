@@ -166,13 +166,46 @@ pub const POKES: [&str; 9] = [
     "the moonflowers say hi ✨",
     "oh! hello, star-friend",
     "{Title} {name}, reporting for duty ✨",
-    "psst... the garden missed you",
+    "psst... the sprouts grew a smidge!",
     "I was counting stars!",
     "I saved you a wishing star ✨",
     "one sigil at a time, we've got this",
     "shall we grow something?",
     "I watered the sprouts today!",
 ];
+
+/// What she says when tapped on FocusSetup (#338): focus and encouragement, never the garden.
+pub const FOCUS_POKES: [&str; 8] = [
+    "let's grow some star magic ✨",
+    "I'll sit right here with you",
+    "every minute is a spark ✨",
+    "any length is a good spell!",
+    "deep breath in... and out",
+    "you've got this, star-friend",
+    "I'll keep the time safe ✨",
+    "even a short spell counts!",
+];
+
+/// Words that would give her a fixed gender or age; her lines say these only through `{they}`/`{title}` (#338).
+const FIXED_WORDS: [&str; 30] = [
+    "she", "he", "her", "him", "his", "hers", "herself", "himself", "girl", "boy", "lady", "man", "woman", "princess", "prince", "queen", "king",
+    "sister", "brother", "daughter", "son", "mother", "father", "mom", "dad", "child", "kid", "baby", "teen", "old",
+];
+
+/// The fixed-gender or fixed-age words in `line` outside its `{..}` templating.
+pub fn fixed_words(line: &str) -> Vec<String> {
+    let mut bare = String::new();
+    let mut depth = 0;
+    for c in line.chars() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            _ if depth == 0 => bare.push(c),
+            _ => {}
+        }
+    }
+    bare.split(|c: char| !c.is_alphanumeric()).map(str::to_lowercase).filter(|w| FIXED_WORDS.contains(&w.as_str())).collect()
+}
 
 /// What she says when tapped on Reunion, welcoming the player back (#470).
 pub const REUNION_POKES: [&str; 5] = ["I'm so happy you're here! ✨", "you're back! the stars waited", "welcome home, star-friend", "I kept your spot warm ✨", "I'm so glad you came back"];
@@ -273,7 +306,7 @@ mod tests {
         for p in sets {
             for t in [Title::Princess, Title::Prince, Title::Royal, Title::None] {
                 let m = mina(p.clone(), t);
-                for line in POKES.iter().chain(&REUNION_POKES).chain(&GIFT_POKES) {
+                for line in POKES.iter().chain(&FOCUS_POKES).chain(&REUNION_POKES).chain(&GIFT_POKES) {
                     let out = m.fill(line);
                     assert!(!out.is_empty() && !out.contains(['{', '}', '|']) && !out.starts_with(' ') && !out.contains("  "), "{out:?}");
                     assert!(out.chars().count() <= 40, "too long for a bubble: {out:?}");
@@ -282,5 +315,14 @@ mod tests {
         }
         assert_eq!(mina(Pronouns::she_her(), Title::Princess).fill(POKES[2]), "Princess Mina, reporting for duty ✨");
         assert_eq!(mina(Pronouns::they_them(), Title::None).fill(POKES[2]), "Mina, reporting for duty ✨");
+    }
+
+    #[test]
+    fn pokes_name_no_gender_or_age() {
+        for line in POKES.iter().chain(&FOCUS_POKES).chain(&REUNION_POKES).chain(&GIFT_POKES) {
+            assert!(fixed_words(line).is_empty(), "{line:?}");
+        }
+        assert_eq!(fixed_words("{They} said she was a star child"), ["she", "child"]);
+        assert!(fixed_words("{Title} {name} and {their} kingdom").is_empty());
     }
 }
