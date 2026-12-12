@@ -303,6 +303,17 @@ fn sync_charms(pl: &mut Play, teach: [bool; 3]) {
 
 /// Cast: each picked charm's piece is already on its cell; spend its use, start its flight and its pulse.
 /// Returns the tutorial swap to point at, if a charm's first board is due (#428).
+/// ElementIntro, the first time this level starts while the tutorial has it due; the combo card's board shows a
+/// clearer beside a bomb, and the hand points at swapping them.
+fn start_intro(pl: &mut Play, save: &coven_meta::Save, level_no: u32, teach: Option<(usize, usize)>) {
+    pl.intro = tutorial::intro(level_no).filter(|it| tutorial::due(save, it.id));
+    let combo = pl.intro.filter(|it| it.id == "element:combos").and_then(|_| pl.game.teach_combo());
+    if let Some((a, b)) = combo {
+        (pl.shown[a], pl.shown[b]) = (pl.game.cells[a], pl.game.cells[b]);
+    }
+    pl.guide = combo.or_else(|| pl.intro.and_then(|_| pl.game.bot_move())).or(teach);
+}
+
 fn cast_charms(pl: &mut Play, sat: &mut Satchel, now: f32) -> Option<(usize, (usize, usize))> {
     let picked = take_charms(&mut pl.charms, pl.touched);
     for n in 0..3 {
@@ -3414,9 +3425,7 @@ async fn main() {
                     tutorial::seen(&mut save, &tutorial::charm(CHARMS[n]));
                     swap
                 });
-                // ElementIntro, the first time this level starts while the tutorial has it due
-                pl.intro = tutorial::intro(idx as u32 + 1).filter(|it| tutorial::due(&save, it.id));
-                pl.guide = pl.intro.and_then(|_| pl.game.bot_move()).or(teach);
+                start_intro(&mut pl, &save, idx as u32 + 1, teach);
                 store.write(&save);
             }
             nudge = screens::stop_nudge::shows(to, card, save.today.nudge_due()); // the one call site
@@ -3747,6 +3756,19 @@ mod tests {
         assert!(pl.intro.is_none() && pl.guide.is_none());
         assert!(!coven_meta::tutorial::due(&save, "basics:match"));
         assert!(!swipe_dismisses_intro(&mut pl, &mut save));
+    }
+
+    #[test]
+    fn re_entering_level_9_without_a_swap_keeps_one_combo_pair() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0009.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 9, 1);
+        let save = coven_meta::Save::new();
+        start_intro(&mut pl, &save, 9, None);
+        let (cells, guide) = (pl.game.cells.clone(), pl.guide);
+        assert!(guide.is_some());
+        start_intro(&mut pl, &save, 9, None); // Pause -> Garden -> Main -> back in, no swap made
+        assert_eq!((pl.game.cells.clone(), pl.guide), (cells, guide));
     }
 
     #[test]
