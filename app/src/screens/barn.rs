@@ -29,6 +29,8 @@ thread_local! {
     static OPEN: Cell<f64> = const { Cell::new(-9.0) };
     /// The animal shown before, and when the pick changed, for the cross-fade.
     static SWITCHED: Cell<(usize, f64)> = const { Cell::new((0, -9.0)) };
+    /// When the animal was last tapped, for its happy hop.
+    static HOPPED: Cell<f64> = const { Cell::new(-9.0) };
     /// The collect moment running: (when it began, whose).
     static MOMENT: Cell<Option<(f64, Animal)>> = const { Cell::new(None) };
     /// Desktop testing: the moment held at this many seconds in, on the picked animal.
@@ -320,18 +322,23 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: O
             draw_circle(p.x, p.y, 1.1 * m, fade(hex(0xfff2c8), (u * std::f32::consts::PI).sin() * 0.55));
         }
     }
-    // the animal: the gentlest breath; a squash and two hops in the moment; picking another cross-fades them
+    // the animal: the gentlest breath; a squash and two hops in the moment; a happy hop when tapped (no stat changes);
+    // picking another cross-fades them
     let (squash, hop) = t.map_or((0.0, 0.0), |t| {
         let sq = (1.0 - ((t - 0.5) / 0.2).abs()).max(0.0) * 0.06 - (1.0 - ((t - 0.78) / 0.12).abs()).max(0.0) * 0.04;
         let hop = ((t - 0.85) / 0.45).clamp(0.0, 1.0);
         let hop2 = ((t - 1.3) / 0.3).clamp(0.0, 1.0);
         (sq, (hop * std::f32::consts::PI).sin() * 12.0 + (hop2 * std::f32::consts::PI).sin() * 5.0)
     });
+    let hop = hop + (((get_time() - HOPPED.get()) as f32 / 0.45).clamp(0.0, 1.0) * std::f32::consts::PI).sin() * 10.0;
     let breath = (now * 1.4).sin() * 0.008;
     let arrive = pop(e, 0.45, 0.45);
     let (prev, at) = SWITCHED.get();
     let su = ((get_time() - at) / 0.32).clamp(0.0, 1.0) as f32;
     let foot = vec2(r.center().x - 22.0 * m, floor + 30.0 * m);
+    if t.is_none() && tapped(Rect::new(foot.x - 70.0 * m, foot.y - 150.0 * m, 140.0 * m, 150.0 * m)) {
+        HOPPED.set(get_time());
+    }
     draw_ellipse(foot.x, foot.y - 4.0 * m, 82.0 * m * (1.0 - hop / 60.0), 12.0 * m, 0.0, fade(BLACK, 0.22));
     if su < 1.0 {
         beast(Animal::ALL[prev], foot, 190.0 * m * (1.0 + 0.04 * su), 0.0, 0.0, 1.0 - su);
