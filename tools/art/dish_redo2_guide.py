@@ -11,23 +11,27 @@ mask = Image.new("L", (1024, 1024), 0); m = ImageDraw.Draw(mask)
 def ell(cx, cy, rx, ry, c, w=6): d.ellipse((cx-rx, cy-ry, cx+rx, cy+ry), fill=c, outline=O, width=w)
 YEL = (255, 210, 70)
 
-# top left: tamagoyaki: three thick rolled-omelette slices on a plate, spiral layers showing, cherry tomatoes
-cx, cy = 256, 300
-ell(cx, cy+90, 210, 55, (255, 250, 245), 12)
-for k, x in enumerate((cx-110, cx, cx+110)):
-    d.rounded_rectangle((x-50, cy-30, x+50, cy+90), 18, fill=YEL, outline=O, width=10)
-    for r in (34, 20): d.arc((x-r, cy+30-r, x+r, cy+30+r), 200, 520, fill=(235, 170, 40), width=6)
-ell(cx+170, cy+90, 22, 22, (235, 60, 60)); ell(cx-175, cy+95, 20, 20, (235, 60, 60))
-ell(cx+140, cy+110, 14, 9, (90, 170, 70), 4)
+def tomato_slice(cx, cy, r):
+    """A tomato round seen from above: red rim, lighter flesh, seed pockets."""
+    ell(cx, cy, r, r*0.75, (225, 50, 45), 5); ell(cx, cy, r*0.72, r*0.52, (245, 110, 90), 0)
+    for ox in (-0.35, 0, 0.35): ell(cx + ox*r, cy, r*0.14, r*0.2, (250, 200, 120), 0)
+def pan(cx, cy):
+    d.rounded_rectangle((cx+150, cy-10, cx+250, cy+20), 12, fill=(110, 80, 70), outline=O, width=8)
+    ell(cx, cy, 180, 120, (80, 80, 95), 12)
+# tomato omelette (recipe: tomato + egg). Top left: folded in the pan, tomato slices spilling from the fold
+cx, cy = 256, 280; pan(cx, cy)
+ell(cx, cy-5, 150, 95, (255, 215, 90), 0)
+for ox, oy in ((-90, 20), (-30, 35), (30, 35), (90, 20)): tomato_slice(cx+ox, cy+oy, 30)
+d.chord((cx-150, cy-100, cx+150, cy+60), 180, 360, fill=YEL, outline=O, width=10)
+d.line((cx-150, cy-20, cx+150, cy-20), fill=O, width=10)
+ell(cx-40, cy-55, 9, 6, (90, 170, 70), 3)
 m.rectangle((8, 8, 504, 504), fill=255)
-
-# top right: round open omelette in a small pan, seen from above at a tilt, tomato pieces and herbs on top
-cx, cy = 768, 280
-d.rounded_rectangle((cx+150, cy-10, cx+250, cy+20), 12, fill=(110, 80, 70), outline=O, width=8)  # handle
-ell(cx, cy, 180, 120, (80, 80, 95), 12)
+# top right: open omelette in the pan, tomato slices and diced tomato on top, a little chive
+cx, cy = 768, 280; pan(cx, cy)
 ell(cx, cy-5, 150, 95, YEL, 8)
-for ox, oy in ((-70, -20), (10, -50), (60, 20), (-20, 40), (90, -30)): ell(cx+ox, cy+oy, 18, 13, (225, 55, 55), 5)
-for ox, oy in ((-40, -50), (40, 10), (-80, 30)): ell(cx+ox, cy+oy, 9, 6, (90, 170, 70), 3)
+for ox, oy in ((-60, -30), (40, -40), (-10, 25), (80, 25)): tomato_slice(cx+ox, cy+oy, 30)
+for ox, oy in ((-95, 20), (100, -10), (30, 55)): d.rectangle((cx+ox-8, cy+oy-8, cx+ox+8, cy+oy+8), fill=(225, 55, 50), outline=O, width=3)
+for ox, oy in ((-30, -55), (20, 5), (-80, -10)): ell(cx+ox, cy+oy, 8, 4, (90, 170, 70), 2)
 m.rectangle((520, 8, 1016, 504), fill=255)
 
 bowl = Image.open(f"{K}/pumpkin-soup.png").convert("RGBA")
