@@ -289,6 +289,7 @@ pub fn arrival() -> (f32, bool) {
 }
 
 /// Seconds the old screen's parts take to fade out, and from the new screen's start to when its last star is gone.
+/// The 0.6 s fits 7 parts (part 6's thread ends at 0.64 s); the Journal caps at `4 + n.min(3)`, so a screen with more would be cut off.
 pub const PART_EXIT: f32 = 0.2;
 pub const PART_ARRIVE: f32 = 0.6;
 
