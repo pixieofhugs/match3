@@ -26,7 +26,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
     for (i, (label, cat)) in TABS.into_iter().enumerate() {
         let on = i == sel[0];
         let open = coven_meta::xp::category_open(cat, level, g);
-        let gem = GEMS[[3, 0, 5, 2][i]];
+        let gem = GEMS[[3, 0, 5, 1][i]];
         // the picked ribbon hangs longer and is lit; the rest sit shorter; a locked one is short and violet
         let top = if !open { 90.0 } else if on { 78.0 } else { 94.0 };
         let r = k.r(28.0 + i as f32 * 86.0, top, 72.0, 160.0 - top);
