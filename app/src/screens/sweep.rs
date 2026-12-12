@@ -63,15 +63,15 @@ pub struct Frame {
 }
 
 /// One frame of the start / feed / release routine for the sweep in `slot`. `press` says a new press may begin one;
-/// `pick(i)` acts on each locket the finger newly crosses and returns false to end the sweep there.
-pub fn drive(slot: &mut Option<Sweep>, press: bool, cell: f32, over: impl Fn(Vec2) -> Option<usize>, mut pick: impl FnMut(usize) -> bool) -> Frame {
+/// `pick(i)` acts on each locket the finger newly crosses and returns false to end the sweep there. `at` and `down`
+/// are the pointer and `finger_down()`, passed in so tests can drive it.
+pub fn drive(slot: &mut Option<Sweep>, press: bool, at: Vec2, down: bool, cell: f32, over: impl Fn(Vec2) -> Option<usize>, mut pick: impl FnMut(usize) -> bool) -> Frame {
     let mut f = Frame { began: false, lifted: None, active: false };
     if slot.is_none() && press {
-        *slot = Sweep::start(pointer(), cell, &over);
+        *slot = Sweep::start(at, cell, &over);
         f.began = slot.is_some();
     } else if let Some(sw) = slot.as_mut() {
-        let down = finger_down();
-        let fresh = if down { sw.feed(pointer(), &over) } else { vec![] };
+        let fresh = if down { sw.feed(at, &over) } else { vec![] };
         let stop = fresh.into_iter().any(|i| !pick(i));
         f.lifted = (!down).then(|| sw.sweeping());
         if stop || !down {
@@ -111,5 +111,32 @@ mod tests {
         let mut s = Sweep::start(vec2(50.0, 0.0), 100.0, over).unwrap();
         assert_eq!(s.feed(vec2(480.0, 0.0), over), vec![0, 1, 3, 4]);
         assert!(s.feed(vec2(60.0, 0.0), over).is_empty(), "back over them gathers nothing twice");
+    }
+
+    #[test]
+    fn drive_tells_a_tap_from_a_sweep_keeps_active_on_the_lift_and_stops_when_pick_says_so() {
+        let (mut slot, mut got) = (None, vec![]);
+        let f = drive(&mut slot, true, vec2(50.0, 0.0), true, 100.0, over, |_| true);
+        assert!(f.began && f.active && f.lifted.is_none());
+        let f = drive(&mut slot, false, vec2(50.0, 0.0), false, 100.0, over, |_| true);
+        assert_eq!((f.lifted, f.active, slot.is_none()), (Some(false), true, true), "a tap");
+        drive(&mut slot, true, vec2(50.0, 0.0), true, 100.0, over, |_| true);
+        drive(&mut slot, false, vec2(480.0, 0.0), true, 100.0, over, |i| {
+            got.push(i);
+            true
+        });
+        assert_eq!(got, vec![0, 1, 3, 4]);
+        let f = drive(&mut slot, false, vec2(480.0, 0.0), false, 100.0, over, |_| true);
+        assert_eq!((f.lifted, f.active, slot.is_none()), (Some(true), true, true), "a sweep: active on the lift frame");
+        assert!(!drive(&mut slot, false, vec2(480.0, 0.0), false, 100.0, over, |_| true).active);
+        // pick refusing the first locket ends the sweep there: the slot clears, later lockets are not picked
+        drive(&mut slot, true, vec2(50.0, 0.0), true, 100.0, over, |_| true);
+        got.clear();
+        let f = drive(&mut slot, false, vec2(480.0, 0.0), true, 100.0, over, |i| {
+            got.push(i);
+            false
+        });
+        assert!(slot.is_none() && !f.active && f.lifted.is_none());
+        assert_eq!(got, vec![0], "the later lockets are not picked");
     }
 }
