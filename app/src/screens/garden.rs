@@ -27,6 +27,8 @@ thread_local! {
     static SWEEP: RefCell<Option<Sweep>> = const { RefCell::new(None) };
     /// Whether the sweep running started on the seed tin (it plants) rather than on a bloomed locket (it harvests).
     static SOWING: Cell<bool> = const { Cell::new(false) };
+    /// What the picker sweep running does, fixed by the locket it started on (#719).
+    static PICKS: Cell<Picks> = const { Cell::new(Picks::Harvest) };
     /// Plots just picked by a sweep, for their little pop: (when, plot).
     static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
     /// Plots just watered by a sweep, for their "+5 min": (when, plot).
@@ -114,6 +116,43 @@ fn needs_look(g: &Garden, i: usize) -> bool {
 /// Whether a sweep gathers plot `i`: a bloom that needs no look first (a shimmer or unseen one waits for Bloom, #693).
 fn sweepable(g: &Garden, i: usize) -> bool {
     plot(g, i).bloomed && !needs_look(g, i)
+}
+
+/// What a picker sweep does: one that starts on a thirsty plant only waters, one on a bloom only harvests (#719).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Picks {
+    Water,
+    Harvest,
+}
+
+/// The kind of sweep a press on locket `i` starts, if any (a growing plant without the green mana only selects).
+fn picks(g: &Garden, i: usize) -> Option<Picks> {
+    if sweepable(g, i) {
+        Some(Picks::Harvest)
+    } else {
+        g.can_water(i).then_some(Picks::Water)
+    }
+}
+
+/// Whether a `k` sweep counts plot `i`.
+fn sweep_counts(g: &Garden, i: usize, k: Picks) -> bool {
+    match k {
+        Picks::Water => g.can_water(i),
+        Picks::Harvest => sweepable(g, i),
+    }
+}
+
+/// What a `k` sweep crossing plot `i` did: Some(None) watered it, Some(Some(bud)) harvested it.
+fn sweep_pick(g: &mut Garden, i: usize, k: Picks) -> Option<Option<Bud>> {
+    match k {
+        Picks::Water => g.water(i).then_some(None),
+        Picks::Harvest => g.harvest(i).map(Some),
+    }
+}
+
+/// Whether the Garden is mid harvest moment or sweep, so a due card waits for it (#719).
+pub fn busy() -> bool {
+    MOMENT.get().is_some() || SWEEP.with_borrow(Option::is_some)
 }
 
 /// What the picked plot's main action is: the hero and the ribbon both do it (#701).
@@ -282,17 +321,20 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     // the picker: one gem locket per plot, then the sleeping plot, then the seed tin
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
     let sleeping = coven_meta::xp::next_pot_level(level);
-    let ready: Vec<bool> = (0..n).map(|i| sweepable(&save.garden, i)).collect();
-    let thirsty: Vec<bool> = (0..n).map(|i| save.garden.can_water(i)).collect(); // a sweep that starts on one of these waters (#688)
     let (row, cell) = (k.r(8.0, 606.0, 374.0, 96.0), 74.0 * m);
     let at = |p: Vec2| {
         let i = ((p.x - k.p(9.0, 0.0).x) / cell).floor();
         (row.contains(p) && i >= 0.0).then_some(i as usize)
     };
     let tin = n + sleeping.is_some() as usize;
-    let over = |p: Vec2| at(p).filter(|&i| ready.get(i) == Some(&true) || thirsty.get(i) == Some(&true));
     let mut sweep = SWEEP.take();
     let press = moving.is_none() && crate::pressed();
+    if sweep.is_none() && press {
+        PICKS.set(at(pointer()).filter(|&i| i < n).and_then(|i| picks(&save.garden, i)).unwrap_or(Picks::Harvest));
+    }
+    let kind = PICKS.get();
+    let counts: Vec<bool> = (0..n).map(|i| sweep_counts(&save.garden, i, kind)).collect();
+    let over = |p: Vec2| at(p).filter(|&i| counts.get(i) == Some(&true));
     if sweep.is_none() && press {
         SOWING.set(over(pointer()).is_none() && at(pointer()) == Some(tin));
     }
@@ -319,18 +361,22 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         })
     } else {
         sweep::drive(&mut sweep, press, pointer(), sweep::finger_down(), cell, over, |i| {
-            if save.garden.water(i) {
-                crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
-                sfx::play("pour-mana");
-                WATERED.with_borrow_mut(|w| w.push((get_time(), i)));
-                store.write(save);
-            } else if let Some(bud) = save.garden.harvest(i) {
-                crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
-                // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
-                sfx::play(["pop-1", "pop-2"][GATHER.with_borrow(Vec::len).min(1)]);
-                POPS.with_borrow_mut(|p| p.push((get_time(), i)));
-                GATHER.with_borrow_mut(|g| g.push(bud));
-                store.write(save);
+            match sweep_pick(&mut save.garden, i, kind) {
+                Some(None) => {
+                    crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
+                    sfx::play("pour-mana");
+                    WATERED.with_borrow_mut(|w| w.push((get_time(), i)));
+                    store.write(save);
+                }
+                Some(Some(bud)) => {
+                    crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
+                    // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
+                    sfx::play(["pop-1", "pop-2"][GATHER.with_borrow(Vec::len).min(1)]);
+                    POPS.with_borrow_mut(|p| p.push((get_time(), i)));
+                    GATHER.with_borrow_mut(|g| g.push(bud));
+                    store.write(save);
+                }
+                None => {}
             }
             true
         })
@@ -819,6 +865,32 @@ mod tests {
             g.harvest(i);
         }
         assert_eq!((g.pots[0], g.blooms.len()), (None, 2), "only the plain bloom was eaten");
+    }
+
+    #[test]
+    fn a_sweep_keeps_the_kind_of_the_locket_it_started_on() {
+        // plot 0 a bloom, 1 and 2 growing and unwatered, with mana for one watering
+        let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
+        g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
+        g.blooms.retain(|b| b.pot == 0);
+        g.blooms.iter_mut().for_each(|b| b.seen = true);
+        g.mana[GREEN as usize] = coven_meta::garden::WATER_COST;
+        let run = |g: &mut Garden, start: usize| {
+            let kind = picks(g, start).unwrap();
+            let counts: Vec<bool> = (0..3).map(|i| sweep_counts(g, i, kind)).collect();
+            let over = |p: Vec2| (p.x >= 0.0).then(|| (p.x / 100.0) as usize).filter(|&i| counts.get(i) == Some(&true));
+            let mut slot = sweep::Sweep::start(vec2(start as f32 * 100.0 + 50.0, 0.0), 100.0, over).unwrap();
+            slot.feed(vec2(if start == 0 { 290.0 } else { 10.0 }, 0.0), over).into_iter().map(|i| (i, sweep_pick(g, i, kind))).collect::<Vec<_>>()
+        };
+        // a harvest sweep from the bloom across the growing plants waters none of them and keeps the mana
+        assert_eq!(run(&mut g.clone(), 0), vec![(0, Some(Some(Bud::Plant(Species::Kale))))]);
+        // a water sweep from plot 1 back over the bloom waters only plot 1, leaving the bloom
+        let mut w = g.clone();
+        assert_eq!(picks(&w, 1), Some(Picks::Water));
+        assert_eq!(run(&mut w, 1), vec![(1, Some(None))]);
+        assert!(w.bloom_in(0).is_some() && w.mana[GREEN as usize] == 0);
+        // with no green mana left, a growing locket starts no sweep: a press only selects
+        assert_eq!(picks(&w, 2), None);
     }
 
     #[test]

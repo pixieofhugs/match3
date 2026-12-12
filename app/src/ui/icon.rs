@@ -54,6 +54,8 @@ pub enum Icon {
     Locked,
     Herbarium,
     Journal,
+    Cascade,
+    PlayTime,
     Wardrobe,
     Gift,
     Feed,
@@ -71,8 +73,8 @@ pub enum Icon {
     Moon(Phase),
 }
 use Icon::*;
-pub const ALL: [Icon; 25] = [
-    Moves, Seeds, Energy, Focus, Locked, Herbarium, Journal, Wardrobe, Gift, Feed, Settings, Pause, Play, Close, Back, Tick, Chevron, Music, Sound, Buzz, Sparkle,
+pub const ALL: [Icon; 27] = [
+    Moves, Seeds, Energy, Focus, Locked, Herbarium, Journal, Cascade, PlayTime, Wardrobe, Gift, Feed, Settings, Pause, Play, Close, Back, Tick, Chevron, Music, Sound, Buzz, Sparkle,
     Moon(Phase::NEW), Moon(Phase::CRESCENT), Moon(Phase::HALF), Moon(Phase::FULL),
 ];
 
@@ -91,10 +93,10 @@ pub fn draw(icon: Icon, at: Vec2, size: f32, tint: Color) {
 fn gem(i: Icon) -> usize {
     match i {
         Energy | Gift | Play => Gem::ENERGY,
-        Journal | Feed => Gem::AMBER,
+        Journal | Feed | Cascade => Gem::AMBER,
         Moves => Gem::MOVES,
         Seeds | Herbarium => Gem::SEEDS,
-        Focus | Settings | Pause => Gem::FOCUS,
+        Focus | Settings | Pause | PlayTime => Gem::FOCUS,
         _ => Gem::LOCKED, // locked, wardrobe
     }
 }
@@ -160,6 +162,13 @@ fn glyph(i: Icon) -> (Vec<(Path, f32)>, Vec<Path>) {
             book.extend(curves((-11.0, 7.0), &[[(-9.0, 6.0), (-4.0, 6.0), (0.0, 9.0)], [(4.0, 6.0), (9.0, 6.0), (11.0, 7.0)]]));
             book.extend(curves((11.0, -8.0), &[[(9.0, -9.0), (4.0, -9.0), (0.0, -6.0)]]));
             (vec![(book, 2.6), line(&[(0.0, -6.0), (0.0, 9.0)], 2.6)], vec![])
+        }
+        // three chevrons falling, one after another
+        Cascade => (vec![line(&[(-7.0, -10.0), (0.0, -4.0), (7.0, -10.0)], 2.8), line(&[(-7.0, -3.0), (0.0, 3.0), (7.0, -3.0)], 2.8), line(&[(-7.0, 4.0), (0.0, 10.0), (7.0, 4.0)], 2.8)], vec![]),
+        // a moon-dial: a ring with clock hands
+        PlayTime => {
+            let ring: Vec<(f32, f32)> = (0..=24).map(|k| k as f32 * TAU / 24.0).map(|a| (10.0 * a.cos(), 10.0 * a.sin())).collect();
+            (vec![(ring, 2.6), line(&[(0.0, -6.0), (0.0, 0.0), (4.5, 3.0)], 2.6)], vec![])
         }
         Wardrobe => (
             vec![line(&[(-4.0, -10.0), (-3.0, -4.0), (-10.0, 9.0), (10.0, 9.0), (3.0, -4.0), (4.0, -10.0)], 2.6), line(&[(-3.0, -4.0), (3.0, -4.0)], 2.6)],
@@ -351,12 +360,12 @@ pub fn sheet(u: f32) {
     let w = screen_width();
     for (i, &icon) in ALL.iter().enumerate() {
         let (row, col) = (i / 5, i % 5);
-        let c = vec2(w / 2.0 + (col as f32 - 2.0) * 72.0 * m, 140.0 * m + row as f32 * 90.0 * m);
+        let c = vec2(w / 2.0 + (col as f32 - 2.0) * 72.0 * m, 140.0 * m + row as f32 * 80.0 * m);
         let tint = if matches!(icon, Moon(_)) { MOON_GLOW } else { WHITE };
         draw(icon, c, 64.0 * m, tint);
         let name = if let Moon(p) = icon { format!("Moon {}", p.lit) } else { format!("{icon:?}") };
-        text(Style::Gallery.px(14.0 * m).tint(LIGHT[5]).drop(Drop::None), &name, c + vec2(-24.0, 46.0) * m, 0.0);
+        text(Style::Gallery.px(14.0 * m).tint(LIGHT[5]).drop(Drop::None), &name, c + vec2(-24.0, 42.0) * m, 0.0);
         let (row, col) = (i / 13, i % 13);
-        draw(icon, vec2(w / 2.0 + (col as f32 - 6.0) * 27.0 * m, 600.0 * m + row as f32 * 30.0 * m), 24.0 * m, tint);
+        draw(icon, vec2(w / 2.0 + (col as f32 - 6.0) * 27.0 * m, 625.0 * m + row as f32 * 30.0 * m), 24.0 * m, tint);
     }
 }

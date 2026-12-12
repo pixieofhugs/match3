@@ -76,21 +76,49 @@ pub fn accel_z() -> Option<f32> {
     None
 }
 
+/// Stops the accelerometer `accel_z` started.
+pub fn accel_stop() {
+    #[cfg(target_os = "android")]
+    android::accel_stop();
+}
+
 /// Face-down focus (#620): z below this for `HOLD` seconds counts as face down.
 const FACE_DOWN_Z: f32 = -8.0;
 const HOLD: f64 = 1.5;
 
-/// The debounce: remembers when z first went below the line.
+/// The debounce: when z first went below the line, and whether the sensor is on.
 #[derive(Default)]
-pub struct FaceDown(Option<f64>);
+pub struct FaceDown {
+    since: Option<f64>,
+    live: bool,
+}
 
 impl FaceDown {
-    /// True once `z` has stayed below the line for `HOLD` seconds. Any other reading (or none) starts it over.
-    pub fn update(&mut self, z: Option<f32>, now: f64) -> bool {
-        match z.filter(|&z| z < FACE_DOWN_Z) {
-            Some(_) => now - *self.0.get_or_insert(now) >= HOLD,
+    /// Reads the sensor while `on` (and turns it off otherwise); true once face down for `HOLD`, see `update`.
+    pub fn poll(&mut self, on: bool, still: bool, now: f64) -> bool {
+        if !on {
+            self.stop();
+            return false;
+        }
+        self.live = true;
+        self.update(accel_z(), still, now)
+    }
+
+    /// Turns the sensor off and starts the hold over; cheap to call every frame.
+    pub fn stop(&mut self) {
+        if self.live {
+            accel_stop();
+        }
+        *self = Self::default();
+    }
+
+    /// True once `z` has stayed below the line for `HOLD` seconds with the phone `still` (no finger down, no tap:
+    /// a phone held over your face in bed also reads face down, #726). Anything else, or no reading, starts it over.
+    pub fn update(&mut self, z: Option<f32>, still: bool, now: f64) -> bool {
+        match z.filter(|&z| still && z < FACE_DOWN_Z) {
+            Some(_) => now - *self.since.get_or_insert(now) >= HOLD,
             None => {
-                self.0 = None;
+                self.since = None;
                 false
             }
         }
@@ -209,6 +237,12 @@ mod android {
         (cm != i32::MIN).then(|| cm as f32 / 100.0)
     }
 
+    pub fn accel_stop() {
+        framed!(env, {
+            call_void_method!(env, ACTIVITY, "accelStop", "()V");
+        })
+    }
+
     pub fn foreground_log(from: i64, to: i64) -> String {
         framed!(env, {
             let log = call_object_method!(env, ACTIVITY, "foregroundLog", "(JJ)Ljava/lang/String;", from, to);
@@ -267,13 +301,26 @@ mod tests {
     #[test]
     fn face_down_needs_a_steady_one_and_a_half_seconds() {
         let mut f = FaceDown::default();
-        assert!(!f.update(Some(-9.5), 10.0));
-        assert!(!f.update(Some(-9.5), 11.4));
-        assert!(f.update(Some(-9.5), 11.5));
-        assert!(!f.update(Some(-3.0), 12.0), "lifting resets");
-        assert!(!f.update(Some(-9.5), 12.1), "and the clock starts over");
-        assert!(!f.update(None, 13.9));
-        assert!(!f.update(Some(-9.5), 14.0), "no reading resets too");
-        assert!(!f.update(Some(-7.9), 20.0), "face up enough is not down");
+        assert!(!f.update(Some(-9.5), true, 10.0));
+        assert!(!f.update(Some(-9.5), true, 11.4));
+        assert!(f.update(Some(-9.5), true, 11.5));
+        assert!(!f.update(Some(-3.0), true, 12.0), "lifting resets");
+        assert!(!f.update(Some(-9.5), true, 12.1), "and the clock starts over");
+        assert!(!f.update(None, true, 13.9));
+        assert!(!f.update(Some(-9.5), true, 14.0), "no reading resets too");
+        assert!(!f.update(Some(-7.9), true, 20.0), "face up enough is not down");
+        assert!(!f.update(Some(-9.5), true, 30.0));
+        assert!(!f.update(Some(-9.5), false, 30.1), "a finger down (or a tap) resets");
+        assert!(!f.update(Some(-9.5), true, 31.6), "so the hold restarts at 30.2 at the earliest");
+    }
+
+    #[test]
+    fn face_down_restarts_after_a_gap_frame() {
+        let mut f = FaceDown::default();
+        assert!(!f.update(Some(-9.5), true, 10.0));
+        assert!(!f.update(None, true, 10.5), "the gap: no reading");
+        assert!(!f.update(Some(-9.5), true, 11.6), "1.6 s after the first reading, but the gap reset it");
+        f.stop();
+        assert!(!f.update(Some(-9.5), true, 20.0), "stop (leaving FocusSetup) starts it over too");
     }
 }

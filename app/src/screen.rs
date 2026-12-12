@@ -176,9 +176,9 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Win, OpenCaves, _) => (CavesPlace, vec![Effect::NewLevel]),
         (Main | Bloom | GardenPlace | CavesPlace, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenGarden, _) => (GardenPlace, vec![]),
-        (Main, OpenBarn, _) => (BarnPlace, vec![]),
-        (Main, OpenCaves, _) => (CavesPlace, vec![]),
-        (Main, OpenKitchen, _) => (KitchenPlace, vec![]),
+        (Main | FocusDone, OpenBarn, _) => (BarnPlace, vec![]),
+        (Main | FocusDone, OpenCaves, _) => (CavesPlace, vec![]),
+        (Main | FocusDone, OpenKitchen, _) => (KitchenPlace, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
         (Main | GardenPlace, OpenPotBloom(_), _) => (Bloom, vec![]),
@@ -582,7 +582,8 @@ impl Flow {
                 break;
             }
         }
-        if self.going.is_none() && !busy && !self.arriving(mode) && mode != Screen::FocusDone && card(mode, due) != mode {
+        let held = mode == Screen::GardenPlace && crate::screens::garden::busy(); // a harvest moment or sweep plays out first (#719)
+        if self.going.is_none() && !busy && !held && !self.arriving(mode) && mode != Screen::FocusDone && card(mode, due) != mode {
             (self.going, self.since) = (Some((card(mode, due), vec![])), 0.0);
         }
         let since = self.since;

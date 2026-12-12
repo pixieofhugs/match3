@@ -11,7 +11,9 @@ const LINES: [&str; 4] = ["\u{201c}it grew! can I taste it?\u{201d}", "\u{201c}l
 
 /// The shimmer: a soft glow and four sparkles circling `c`, `r` out. Drawn over a shimmer bloom anywhere it shows.
 pub fn shimmer(jw: &Jewels, c: Vec2, r: f32, now: f32) {
-    jw.glow(c, r * 1.6, GLOW_WARM.with_alpha(0.35 + 0.1 * (now * 2.0).sin()));
+    // at locket size the soft glow vanished into the locket's own glow, so it grows wider and brighter there (#711)
+    let (gr, ga) = if r < screen_width() * 0.1 { (2.2, 0.7) } else { (1.6, 0.35) };
+    jw.glow(c, r * gr, GLOW_WARM.with_alpha(ga + 0.1 * (now * 2.0).sin()));
     for i in 0..4 {
         let a = now * 0.7 + i as f32 * TAU / 4.0;
         twinkle(jw, c + vec2(a.cos(), a.sin() * 0.8) * r, r * (0.45 + 0.15 * (i % 2) as f32), now, i as f32 * 0.65);

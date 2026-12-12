@@ -247,6 +247,14 @@ impl Save {
         if v.get("progress").is_some_and(|p| p.get("reached").is_none()) {
             save.progress.reached = save.progress.wins.min(xp::KINGDOM_LEVELS);
         }
+        // the old count-down rule left a used stall at lit 0; any trace of use means it was lit
+        for a in barn::Animal::ALL {
+            let pantry = save.barn.pantry[a as usize];
+            let s = &mut save.barn.stalls[a as usize];
+            if s.lit == 0 && (s.basket > 0 || s.done_min > 0 || pantry > 0) {
+                s.lit = a.basket();
+            }
+        }
         if save.want.is_none() {
             save.want = Some(save.next_want(save.rewards.rng)); // peeks at the RNG without drawing, so rolls stay as they were
         }
@@ -276,6 +284,14 @@ mod tests {
         assert_eq!(s.satchel.uses[0], 2);
         // a longer table from a newer build fails to load, so its file is not overwritten
         assert!(Save::from_json(r#"{"version":1,"bank":{"moves":1},"barn":{"pantry":[1,2,3,4,5,6]}}"#).is_err());
+    }
+
+    #[test]
+    fn an_old_dark_but_used_stall_loads_lit_and_a_never_lit_one_stays_dark() {
+        let json = r#"{"version":1,"bank":{"moves":1},"barn":{"stalls":[{"lit":0,"basket":3},{"lit":0,"done_min":5},{"lit":0},{}],"pantry":[0,0,2,0]}}"#;
+        let lit = Save::from_json(json).unwrap().barn.stalls.map(|s| s.lit);
+        assert_eq!(lit[..3], [barn::Animal::Hen.basket(), barn::Animal::Cow.basket(), barn::Animal::Bees.basket()]);
+        assert_eq!(lit[3], 0);
     }
 
     #[test]

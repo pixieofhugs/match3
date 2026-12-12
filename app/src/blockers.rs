@@ -1,8 +1,8 @@
 //! Board elements (blockers, star seeds) and satchel item icons, drawn procedurally in the sigils'
 //! language: soft glows, star sparkles, silver and pearls. Rules: design/levels.md. Art notes: design/level-art.md.
 //! Sizes: `h` is half a board cell; everything is drawn in units of it.
-use crate::jewel::{clock, loop_env, draw_circle, draw_circle_lines, hash, keys, pearl, silver_line, silver_path, silver_ring, sparkle, Jewels, GEMS, LIGHT, SHAPES};
-use crate::stage::{draw_line, draw_rectangle, draw_rectangle_lines, draw_triangle};
+use crate::jewel::{clock, loop_env, draw_circle, draw_circle_lines, hash, keys, pearl, silver_line, silver_path, silver_ring, sparkle, Jewels, Pose, GEMS, LIGHT};
+use crate::stage::{draw_line, draw_rectangle, draw_triangle};
 use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
 use crate::ui::theme::ART_OUTLINE;
@@ -105,174 +105,6 @@ impl Jewels {
         }
     }
 
-    /// Frost under a piece (1 or 2 layers), filling the cell tile so neighbours join up.
-    /// A six-armed stave sits in the corner (the mint sigil's cousin, drawn as ice).
-    pub fn frost(&self, c: Vec2, h: f32, layers: u8, t: f32, seed: u32) {
-        let deep = layers >= 2;
-        let s = h * 0.96;
-        let ice = if deep { Color::new(0.62, 0.80, 1.0, 0.72) } else { Color::new(0.70, 0.86, 1.0, 0.42) };
-        draw_rectangle(c.x - s, c.y - s, 2.0 * s, 2.0 * s, ice);
-        let rim = Color::new(0.92, 0.97, 1.0, if deep { 0.9 } else { 0.6 });
-        draw_rectangle_lines(c.x - s, c.y - s, 2.0 * s, 2.0 * s, h * 0.05, rim);
-        if deep {
-            let i = s * 0.8;
-            draw_rectangle_lines(c.x - i, c.y - i, 2.0 * i, 2.0 * i, h * 0.03, rgba(rim, 0.6));
-        }
-        let flake = |at: Vec2, r: f32| {
-            for k in 0..6 {
-                let d = Vec2::from_angle(k as f32 * TAU / 6.0 + PI / 6.0);
-                let tip = at + d * r;
-                draw_line(at.x, at.y, tip.x, tip.y, h * 0.035, rgba(WHITE, 0.85));
-                for sgn in [-1.0f32, 1.0] {
-                    let b = at + d * r * 0.6;
-                    let prong = b + Vec2::from_angle(k as f32 * TAU / 6.0 + PI / 6.0 + sgn * 0.7) * r * 0.32;
-                    draw_line(b.x, b.y, prong.x, prong.y, h * 0.025, rgba(WHITE, 0.7));
-                }
-            }
-            draw_circle(at.x, at.y, h * 0.04, WHITE);
-        };
-        flake(c + vec2(-0.62, -0.62) * h, 0.26 * h);
-        if deep {
-            flake(c + vec2(0.62, 0.62) * h, 0.26 * h);
-        }
-        for k in 0..5 {
-            let q = c + vec2(hash(seed, 10 + k) * 1.7 - 0.85, hash(seed, 20 + k) * 1.7 - 0.85) * h;
-            let tw = twinkle(t, seed, 30 + k);
-            draw_circle(q.x, q.y, h * 0.03, rgba(WHITE, 0.5 + 0.5 * tw));
-            if tw > 0.01 {
-                sparkle(q, h * 0.18 * tw, 45.0, rgba(WHITE, tw));
-            }
-        }
-    }
-
-    /// Star seed: a pearly seed with a sprout and a star at its tip. Colourless on purpose
-    /// (pearl and white), and seed-shaped, so it never reads as a gem.
-    pub fn star_seed(&self, c: Vec2, h: f32, t: f32, seed: u32) {
-        self.glow(c, h * 1.3, Color::new(1.0, 0.95, 0.85, 0.45));
-        let body_c = c + vec2(0.0, 0.18 * h);
-        let tilt = 0.12 * (t * 0.9 + hash(seed, 1) * TAU).sin();
-        let shape: Vec<Vec2> = (0..24).map(|i| {
-            let a = i as f32 * TAU / 24.0;
-            // an egg, longer and narrower above: a seed, not a circle gem
-            let up = (-a.sin()).max(0.0);
-            let p = vec2(a.cos() * 0.4 * (1.0 - 0.25 * up), a.sin() * if up > 0.0 { 0.56 } else { 0.4 });
-            body_c + p.rotate(Vec2::from_angle(tilt)) * h
-        }).collect();
-        let outline: Vec<Vec2> = shape.iter().map(|&p| body_c + (p - body_c) * 1.14).collect();
-        fan(body_c, &outline, ART_OUTLINE);
-        fan(body_c, &shape, Color::new(0.86, 0.82, 0.96, 1.0));
-        let inner: Vec<Vec2> = shape.iter().map(|&p| body_c + (p - body_c) * 0.78 - vec2(0.05, 0.07) * h).collect();
-        fan(body_c - vec2(0.05, 0.07) * h, &inner, Color::new(0.97, 0.95, 1.0, 1.0));
-        draw_circle(body_c.x - 0.15 * h, body_c.y - 0.12 * h, 0.08 * h, WHITE);
-        // a seam down the seed, like a real seed's ridge
-        polyline(&arc(body_c + vec2(0.35, 0.0) * h, 0.42 * h, 0.8 * PI, 1.2 * PI), h * 0.03, Color::new(0.7, 0.64, 0.86, 1.0));
-        // the sprout sways, the star at its tip twinkles
-        let sway = 0.25 * (t * 1.3 + hash(seed, 3) * TAU).sin();
-        let base = body_c - vec2(0.0, 0.48 * h);
-        let tip = base + Vec2::from_angle(-PI / 2.0 + sway * 0.6) * 0.36 * h;
-        draw_line(base.x, base.y, tip.x, tip.y, h * 0.07, Color::new(0.85, 1.0, 0.92, 1.0));
-        for sgn in [-1.0f32, 1.0] {
-            let leaf = ellipse(base.lerp(tip, 0.55) + vec2(sgn * 0.14, 0.0) * h, 0.15 * h, 0.07 * h, sgn * -0.5 + sway * 0.5, 12);
-            fan(base.lerp(tip, 0.55) + vec2(sgn * 0.14, 0.0) * h, &leaf, Color::new(0.82, 0.98, 0.9, 1.0));
-        }
-        let tw = twinkle(t, seed, 7);
-        self.glow(tip, h * (0.5 + 0.3 * tw), Color::new(1.0, 0.95, 0.7, 0.8));
-        sparkle(tip, h * (0.28 + 0.12 * tw), 45.0 * tw, WHITE);
-    }
-
-    /// Hex ribbon, drawn over a gem: two plum bands tied in a bow, the knot holding a hexed eye.
-    pub fn ribbon(&self, c: Vec2, h: f32, t: f32, seed: u32) {
-        let plum = Color::new(0.38, 0.14, 0.46, 0.95);
-        let edge = Color::new(0.66, 0.36, 0.76, 1.0);
-        let s = h * 0.9;
-        for d in [vec2(1.0, 1.0), vec2(1.0, -1.0)] {
-            let (a, b) = (c - d * s * 0.92, c + d * s * 0.92);
-            draw_line(a.x, a.y, b.x, b.y, h * 0.2, ART_OUTLINE);
-            draw_line(a.x, a.y, b.x, b.y, h * 0.14, plum);
-            let n = vec2(-d.y, d.x).normalize() * h * 0.05;
-            draw_line(a.x + n.x, a.y + n.y, b.x + n.x, b.y + n.y, h * 0.03, edge);
-            // silver stitching along the band
-            for k in 1..8 {
-                let q = a.lerp(b, k as f32 / 8.0) - n * 0.5;
-                draw_circle(q.x, q.y, h * 0.018, rgba(WHITE, 0.7));
-            }
-        }
-        // the bow: two loops and two tails, sat at the top
-        let knot = c + vec2(0.55, -0.55) * h;
-        let flutter = 0.08 * (t * 2.0 + hash(seed, 1) * TAU).sin();
-        for sgn in [-1.0f32, 1.0] {
-            let loop_c = knot + vec2(sgn * 0.22, -0.1) * h;
-            let pts = ellipse(loop_c, 0.21 * h, 0.13 * h, sgn * (0.35 + flutter), 16);
-            fan(loop_c, &pts.iter().map(|&p| loop_c + (p - loop_c) * 1.22).collect::<Vec<_>>(), ART_OUTLINE);
-            fan(loop_c, &pts, plum);
-            let hole = ellipse(loop_c + vec2(sgn * 0.03, 0.0) * h, 0.08 * h, 0.045 * h, sgn * 0.35, 12);
-            fan(loop_c + vec2(sgn * 0.04, 0.0) * h, &hole, Color::new(0.2, 0.06, 0.26, 1.0));
-            let tail = [knot, knot + vec2(sgn * 0.12, 0.32) * h, knot + vec2(sgn * 0.23, 0.27) * h];
-            draw_triangle(tail[0], tail[1], tail[2], plum);
-        }
-        draw_circle(knot.x, knot.y, 0.17 * h, ART_OUTLINE);
-        draw_circle(knot.x, knot.y, 0.13 * h, plum);
-        // the hex: a little glowing eye, half-lidded
-        let pulse = 0.6 + 0.4 * (t * 2.4 + hash(seed, 2) * TAU).sin().abs();
-        self.glow(knot, h * 0.35, rgba(HEX, 0.5 * pulse));
-        let lid_top = arc(knot + vec2(0.0, 0.07) * h, 0.12 * h, 1.15 * PI, 1.85 * PI);
-        polyline(&lid_top, h * 0.035, HEX);
-        draw_circle(knot.x, knot.y + 0.015 * h, 0.035 * h, rgba(WHITE, pulse));
-    }
-
-    /// Mana jar of gem colour `ci`, filled `fill` of 6. The gem's shape on the glass names the
-    /// colour for colour-blind players; six star ticks count the charges.
-    pub fn jar(&self, c: Vec2, h: f32, ci: usize, fill: u8, t: f32, seed: u32) {
-        let g = GEMS[ci];
-        let bowl = c + vec2(0.0, 0.18 * h);
-        let br = 0.62 * h;
-        let f = fill.min(6) as f32 / 6.0;
-        self.glow(bowl, h * 1.2, rgba(g, 0.18 + 0.35 * f));
-        // neck behind the bowl
-        draw_rectangle(c.x - 0.26 * h, c.y - 0.62 * h, 0.52 * h, 0.4 * h, ART_OUTLINE);
-        draw_rectangle(c.x - 0.2 * h, c.y - 0.58 * h, 0.4 * h, 0.36 * h, Color::new(0.75, 0.8, 0.95, 0.25));
-        draw_circle(bowl.x, bowl.y, br * 1.1, ART_OUTLINE);
-        draw_circle(bowl.x, bowl.y, br * 1.04, lerp(ART_OUTLINE, g, 0.7));
-        // empty glass still shows its colour: the gem's hue over the night plate
-        draw_circle(bowl.x, bowl.y, br, lerp(Color::new(0.14, 0.09, 0.3, 1.0), g, 0.32));
-        // liquid: the disc below the fill line, fanned from a point inside it
-        if f > 0.0 {
-            let level = bowl.y + br - 2.0 * br * f * 0.92;
-            let wob = 0.03 * h * (t * 3.0 + hash(seed, 1) * TAU).sin();
-            let pts: Vec<Vec2> = (0..32).map(|i| {
-                let q = bowl + Vec2::from_angle(i as f32 * TAU / 32.0) * br * 0.94;
-                vec2(q.x, q.y.max(level + wob * (q.x - bowl.x) / br))
-            }).collect();
-            let inside = vec2(bowl.x, (level + bowl.y + br) / 2.0);
-            fan(inside, &pts, g);
-            self.glow(inside, br * 0.9, rgba(LIGHT[ci], 0.45));
-            let w = (br * br - (level - bowl.y).powi(2)).max(0.0).sqrt() * 0.94;
-            draw_line(bowl.x - w, level - wob, bowl.x + w, level + wob, h * 0.04, rgba(LIGHT[ci], 0.9));
-            for k in 0..3 {
-                let u = (t * 0.5 + hash(seed, 10 + k)).fract();
-                let q = vec2(bowl.x + (hash(seed, 20 + k) - 0.5) * br, bowl.y + br * 0.8 - u * (bowl.y + br * 0.8 - level));
-                draw_circle_lines(q.x, q.y, h * 0.04, h * 0.015, rgba(WHITE, bubble_alpha(u)));
-            }
-        }
-        // glass shine
-        polyline(&arc(bowl, br * 0.8, 1.05 * PI, 1.35 * PI), h * 0.06, rgba(WHITE, 0.55));
-        // the gem's shape, etched on the glass
-        let (sides, rot, k) = SHAPES[ci];
-        let n = if sides == 0 { 20 } else { sides as usize };
-        let mark: Vec<Vec2> = (0..=n).map(|i| bowl + vec2(0.0, 0.08 * h) + Vec2::from_angle(rot.to_radians() + i as f32 * TAU / n as f32) * 0.2 * k * h).collect();
-        polyline(&mark, h * 0.045, rgba(LIGHT[ci], 0.95));
-        // charge ticks: six stars round the bowl's lower rim, lit as it fills
-        for i in 0..6 {
-            let a = PI * (0.15 + 0.7 * i as f32 / 5.0);
-            let q = bowl + Vec2::from_angle(PI - a) * br * 1.22 + vec2(0.0, 0.0);
-            let lit = (i as f32) < fill as f32;
-            sparkle(q, h * if lit { 0.13 } else { 0.08 }, 45.0, if lit { WHITE } else { rgba(WHITE, 0.3) });
-        }
-        // silver lid and pearl knob
-        silver_line(c + vec2(-0.3, -0.62) * h, c + vec2(0.3, -0.62) * h, h * 0.14);
-        pearl(c + vec2(0.0, -0.78) * h, 0.1 * h);
-    }
-
     /// Hex stone: a dark carved stone with a wizard's eye seal. Only power pieces crack it,
     /// so it's heavy, matte and unmatchable: no gem colour, no glassy shine.
     pub fn stone(&self, c: Vec2, h: f32, t: f32, seed: u32) {
@@ -305,48 +137,6 @@ impl Jewels {
         })).collect();
         polyline(&lids, h * 0.04, rgba(HEX, 0.6 + 0.4 * wake));
         draw_circle(s.x, s.y, 0.06 * h * open, rgba(Color::new(1.0, 0.85, 0.97, 1.0), 0.5 + 0.5 * wake));
-    }
-
-    /// Hex bramble: plum vines with thorns curling over the cell, and a sleeping hex-bud
-    /// at the heart that it grows from. It writhes a little, so it reads as alive.
-    pub fn bramble(&self, c: Vec2, h: f32, t: f32, seed: u32) {
-        let vine = Color::new(0.34, 0.16, 0.36, 1.0);
-        let lit = Color::new(0.58, 0.3, 0.56, 1.0);
-        for k in 0..4 {
-            let a0 = k as f32 * TAU / 4.0 + hash(seed, k) * 0.6;
-            let ph = t * 0.8 + hash(seed, 10 + k) * TAU;
-            let pts: Vec<Vec2> = (0..=14).map(|i| {
-                let u = i as f32 / 14.0;
-                let r = (0.95 - 0.85 * u) * h;
-                let a = a0 + u * 2.2 + 0.08 * (ph + u * 5.0).sin();
-                c + Vec2::from_angle(a) * r
-            }).collect();
-            polyline(&pts, h * 0.2, ART_OUTLINE);
-            polyline(&pts, h * 0.13, vine);
-            polyline(&pts[..10], h * 0.03, lit);
-            for i in (2..13).step_by(2) {
-                let d = (pts[i + 1] - pts[i - 1]).normalize_or_zero();
-                let side = if i % 4 == 0 { 1.0 } else { -1.0 };
-                let n = vec2(-d.y, d.x) * side;
-                let tip = pts[i] + n * h * 0.17 + d * h * 0.05;
-                draw_triangle(pts[i] - d * h * 0.06, pts[i] + d * h * 0.06, tip, vine);
-                draw_circle(tip.x, tip.y, h * 0.025, rgba(HEX, 0.8));
-            }
-        }
-        // the sleeping bud
-        let pulse = 0.5 + 0.5 * (t * 1.6 + hash(seed, 5) * TAU).sin();
-        self.glow(c, h * 0.45, rgba(HEX, 0.25 + 0.2 * pulse));
-        for k in 0..5 {
-            let q = c + Vec2::from_angle(k as f32 * TAU / 5.0 - PI / 2.0) * 0.12 * h;
-            draw_circle(q.x, q.y, 0.13 * h, ART_OUTLINE);
-        }
-        for k in 0..5 {
-            let q = c + Vec2::from_angle(k as f32 * TAU / 5.0 - PI / 2.0) * 0.12 * h;
-            draw_circle(q.x, q.y, 0.1 * h, Color::new(0.62, 0.22, 0.56, 1.0));
-        }
-        for side in [-1.0f32, 1.0] {
-            polyline(&arc(c + vec2(side * 0.07, 0.0) * h, 0.04 * h, 0.15 * PI, 0.85 * PI), h * 0.025, ART_OUTLINE);
-        }
     }
 
     /// Invader tower over a 2x2 block centred on `c` (`h` is still half a cell). `hits` left of 8:
@@ -577,5 +367,285 @@ mod loop_tests {
         for f in [bubble_alpha, steam_env] {
             assert!((f(0.99) - f(0.0)).abs() < 0.06 && (f(0.01) - f(0.0)).abs() < 0.06);
         }
+    }
+}
+
+// ---- Elements drawn in light, like the runes (#718). ----
+
+/// The rune grammar: a soft halo, a coloured line, a bright core.
+pub(crate) fn light_path(pts: &[Vec2], w: f32, col: Color, core: Color) {
+    stroke(pts, w * 2.8, rgba(col, 0.16));
+    stroke(pts, w, col);
+    stroke(pts, w * 0.38, core);
+}
+/// `polyline` that rounds only the sharp bends: a smooth curve's joins don't show, and skipping
+/// their circles keeps a board full of light paths inside the frame budget (#718).
+fn stroke(pts: &[Vec2], w: f32, col: Color) {
+    for (i, s) in pts.windows(2).enumerate() {
+        draw_line(s[0].x, s[0].y, s[1].x, s[1].y, w, col);
+        if pts.get(i + 2).is_some_and(|&n| (s[1] - s[0]).normalize_or_zero().dot((n - s[1]).normalize_or_zero()) < 0.9) {
+            draw_circle(s[1].x, s[1].y, w * 0.5, col);
+        }
+    }
+}
+pub(crate) fn closed(mut pts: Vec<Vec2>) -> Vec<Vec2> {
+    pts.push(pts[0]);
+    pts
+}
+/// The bramble's dark vine, lit along its back by `HEX`.
+pub(crate) const PLUM: Color = Color::new(0.3, 0.1, 0.34, 1.0);
+pub(crate) const ICE: Color = Color::new(0.72, 0.92, 1.0, 1.0);
+pub(crate) const HEX_CORE: Color = Color::new(1.0, 0.86, 0.97, 1.0);
+/// How far a star seed has fallen where there is no board (HUD chip, intro card, editor, gallery).
+pub const SEED_SHOWN: f32 = 0.6;
+
+impl Jewels {
+    /// The invaders' crest: a little bent wizard hat, drawn in orchid light. Every hex thing wears it.
+    pub fn crest(&self, p: Vec2, s: f32, a: f32) {
+        self.glow(p, s * 1.1, rgba(HEX, 0.35 * a));
+        let w = s * 0.11;
+        let col = rgba(HEX, a);
+        let core = rgba(HEX_CORE, a);
+        light_path(&[p + vec2(-0.5, 0.32) * s, p + vec2(0.5, 0.32) * s], w, col, core);
+        light_path(&[p + vec2(-0.3, 0.32) * s, p + vec2(-0.02, -0.42) * s, p + vec2(0.36, -0.52) * s], w, col, core);
+        light_path(&[p + vec2(0.1, -0.24) * s, p + vec2(0.3, 0.32) * s], w, col, core);
+        sparkle(p + vec2(0.36, -0.52) * s, s * 0.32, 45.0, rgba(WHITE, a));
+    }
+
+    /// Frost: rime feathers of light grow in from each corner, so frozen neighbours meet in a star.
+    /// A faint glaze marks the region; the rune underneath stays bright.
+    pub fn frost(&self, c: Vec2, h: f32, layers: u8, t: f32, seed: u32) {
+        let deep = layers >= 2;
+        let s = h * 0.98;
+        draw_rectangle(c.x - s, c.y - s, 2.0 * s, 2.0 * s, rgba(ICE, if deep { 0.2 } else { 0.08 }));
+        let w = h * if deep { 0.045 } else { 0.035 };
+        let core = rgba(WHITE, 0.95);
+        let len = h * if deep { 0.62 } else { 0.48 };
+        for (k, (sx, sy)) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].into_iter().enumerate() {
+            let corner = c + vec2(sx, sy) * s;
+            let d = -vec2(sx, sy).normalize();
+            let tip = corner + d * len;
+            light_path(&[corner, tip], w, rgba(ICE, 0.9), core);
+            for u in [0.3f32, 0.55, 0.78] {
+                let b = corner + d * len * u;
+                for sgn in [-1.0f32, 1.0] {
+                    let barb = b + d.rotate(Vec2::from_angle(sgn * 0.8)) * len * (1.0 - u) * 0.5;
+                    light_path(&[b, barb], w * 0.7, rgba(ICE, 0.75), core);
+                }
+            }
+            // short whiskers along both edges, so a frozen row reads as one sheet
+            for e in [vec2(-sx, 0.0), vec2(0.0, -sy)] {
+                light_path(&[corner, corner + e * len * 0.45], w * 0.7, rgba(ICE, 0.7), core);
+            }
+            let tw = twinkle(t, seed, 30 + k as u32);
+            draw_circle(tip.x, tip.y, w * 0.9, WHITE);
+            if tw > 0.01 {
+                sparkle(tip, h * 0.2 * tw, 45.0, rgba(WHITE, tw));
+            }
+        }
+        if deep {
+            // a second skin: ice stars on each edge's midpoint, shared with the neighbour
+            for e in [vec2(0.0, -1.0), vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(-1.0, 0.0)] {
+                let m = c + e * s;
+                for k in 0..6 {
+                    let tip = m + Vec2::from_angle(k as f32 * TAU / 6.0) * h * 0.14;
+                    light_path(&[m, tip], w * 0.6, rgba(ICE, 0.8), core);
+                }
+            }
+        }
+    }
+
+    /// Hex bramble: two thorny vines braided round the cell like a wreath, lit along their backs
+    /// with orchid light, curling in to a hex bud at the heart.
+    pub fn bramble(&self, c: Vec2, h: f32, t: f32, seed: u32) {
+        let plum = PLUM;
+        let ph = t * 0.9 + hash(seed, 1) * TAU;
+        let ring = |a: f32| {
+            let (co, si) = (a.cos(), a.sin());
+            let r = 0.74 / (co.abs().powi(4) + si.abs().powi(4)).powf(0.25);
+            vec2(co, si) * r
+        };
+        for strand in 0..2 {
+            let sgn = if strand == 0 { 1.0 } else { -1.0 };
+            let pts: Vec<Vec2> = (0..=64).map(|j| {
+                let a = j as f32 * TAU / 64.0;
+                let p = ring(a);
+                c + (p + p.normalize() * sgn * 0.07 * (a * 6.0 + ph * 0.5).sin()) * h
+            }).collect();
+            stroke(&pts, h * 0.15, plum);
+            light_path(&pts, h * 0.04, rgba(HEX, 0.9), HEX_CORE);
+            // thorns point out, tipped with a star of light
+            for j in (strand * 4..64).step_by(8) {
+                let d = (pts[j + 1] - pts[j]).normalize_or_zero();
+                let out = (pts[j] - c).normalize_or_zero();
+                let tip = pts[j] + out * h * 0.17;
+                draw_triangle(pts[j] - d * h * 0.07, pts[j] + d * h * 0.07, tip, plum);
+                sparkle(tip, h * 0.12, 45.0, rgba(HEX_CORE, 0.9));
+            }
+        }
+        // tendrils from the corners curl in to the bud
+        for k in 0..4 {
+            let a0 = PI / 4.0 + k as f32 * PI / 2.0;
+            let pts: Vec<Vec2> = (0..=10).map(|i| {
+                let u = i as f32 / 10.0;
+                let a = a0 + u * 1.2 + 0.08 * (ph + u * 4.0).sin();
+                c + Vec2::from_angle(a) * (0.9 - 0.6 * u) * h
+            }).collect();
+            stroke(&pts, h * 0.09, plum);
+            light_path(&pts, h * 0.025, rgba(HEX, 0.8), HEX_CORE);
+        }
+        let pulse = 0.6 + 0.4 * (t * 1.6 + hash(seed, 5) * TAU).sin();
+        let bud = ellipse(c, 0.2 * h, 0.27 * h, 0.0, 20);
+        fan(c, &bud, plum);
+        light_path(&closed(bud), h * 0.035, HEX, HEX_CORE);
+        self.crest(c + vec2(0.0, 0.02) * h, 0.26 * h, pulse);
+    }
+
+    /// The hex ribbon, drawn as a hex chain (Molly picked this take, 2026-12-12): a ring of orchid light links
+    /// round the rune, locked with a crest padlock at the bottom, and a glint running round it.
+    pub fn ribbon(&self, c: Vec2, h: f32, t: f32, seed: u32) {
+        let n = 14;
+        let glint = (t * 0.35 + hash(seed, 1)).fract() * n as f32;
+        for i in 0..n {
+            let a = i as f32 * TAU / n as f32 + PI / 2.0;
+            let p = c + Vec2::from_angle(a) * 0.84 * h;
+            // links alternate: face-on ovals and edge-on bars, like a real chain
+            let along = a + PI / 2.0;
+            let lit = 1.0 - ((i as f32 - glint).abs().min(n as f32 - (i as f32 - glint).abs()) / 2.0).min(1.0);
+            let col = lerp(HEX, HEX_CORE, lit * 0.7);
+            if i % 2 == 0 {
+                light_path(&closed(ellipse(p, 0.2 * h, 0.1 * h, along, 16)), h * 0.04, col, HEX_CORE);
+            } else {
+                let d = Vec2::from_angle(along) * 0.17 * h;
+                light_path(&[p - d, p + d], h * 0.06, col, HEX_CORE);
+            }
+        }
+        // the padlock hangs at the bottom
+        let lock = c + vec2(0.0, 0.84) * h;
+        light_path(&arc(lock - vec2(0.0, 0.12) * h, 0.13 * h, PI, TAU), h * 0.04, HEX, HEX_CORE);
+        let body = [vec2(-0.21, -0.12), vec2(0.21, -0.12), vec2(0.21, 0.2), vec2(-0.21, 0.2)].map(|p| lock + p * h);
+        fan(lock + vec2(0.0, 0.04) * h, &body, Color::new(0.2, 0.08, 0.26, 0.95));
+        light_path(&closed(body.to_vec()), h * 0.035, HEX, HEX_CORE);
+        let pulse = 0.75 + 0.25 * (t * 2.4 + hash(seed, 2) * TAU).sin();
+        self.crest(lock + vec2(0.0, 0.04) * h, 0.24 * h, pulse);
+    }
+
+    /// Mana jar: clear glass drawn in light, the colour's own rune floating inside. The liquid
+    /// glows as it fills and the rune wakes with it; six star nodes on the glass count the charges.
+    pub fn jar(&self, c: Vec2, h: f32, ci: usize, fill: u8, t: f32, seed: u32) {
+        let g = GEMS[ci];
+        let glass = Color::new(0.86, 0.9, 1.0, 0.9);
+        let bowl = c + vec2(0.0, 0.16 * h);
+        let br = 0.66 * h;
+        let f = fill.min(6) as f32 / 6.0;
+        let full = fill >= 6;
+        let pulse = if full { 0.5 + 0.5 * (t * 3.0 + hash(seed, 3) * TAU).sin() } else { 0.0 };
+        self.glow(bowl, h * (1.1 + 0.2 * pulse), rgba(g, 0.12 + 0.35 * f + 0.15 * pulse));
+        // neck: two short light lines up to a lip, and the silver stopper
+        let (nl, nr, top) = (c.x - 0.2 * h, c.x + 0.2 * h, c.y - 0.66 * h);
+        draw_rectangle(nl, top, nr - nl, 0.3 * h, Color::new(0.1, 0.07, 0.22, 0.85));
+        // see-through glass: the night shows through, faintly tinted
+        draw_circle(bowl.x, bowl.y, br, Color::new(0.1, 0.07, 0.22, 0.85));
+        draw_circle(bowl.x, bowl.y, br, rgba(g, 0.2));
+        if f > 0.0 {
+            let level = bowl.y + br - 2.0 * br * f * 0.92;
+            let wob = 0.03 * h * (t * 3.0 + hash(seed, 1) * TAU).sin();
+            let pts: Vec<Vec2> = (0..40).map(|i| {
+                let q = bowl + Vec2::from_angle(i as f32 * TAU / 40.0) * br * 0.95;
+                vec2(q.x, q.y.max(level + wob * (q.x - bowl.x) / br))
+            }).collect();
+            let inside = vec2(bowl.x, (level + bowl.y + br) / 2.0);
+            fan(inside, &pts, rgba(g, 0.6));
+            self.glow(inside, br * 0.9, rgba(LIGHT[ci], 0.3));
+            let w = (br * br - (level - bowl.y).powi(2)).max(0.0).sqrt() * 0.95;
+            light_path(&[vec2(bowl.x - w, level - wob), vec2(bowl.x + w, level + wob)], h * 0.03, LIGHT[ci], WHITE);
+            for k in 0..3 {
+                let u = (t * 0.5 + hash(seed, 10 + k)).fract();
+                let q = vec2(bowl.x + (hash(seed, 20 + k) - 0.5) * br, bowl.y + br * 0.8 - u * (bowl.y + br * 0.8 - level));
+                draw_circle_lines(q.x, q.y, h * 0.035, h * 0.014, rgba(WHITE, bubble_alpha(u)));
+            }
+        }
+        // the colour's rune sleeps in the jar and wakes as it fills
+        self.draw(ci as u8, bowl, 0.4 * h, t, seed, Pose { alpha: 0.5 + 0.5 * f, halo: 0.4 + 0.6 * f, idle: false, ..Default::default() });
+        // the glass itself, drawn in light
+        let mut rim: Vec<Vec2> = (0..=48).map(|i| bowl + Vec2::from_angle(-PI / 2.0 + 0.32 + (TAU - 0.64) * i as f32 / 48.0) * br).collect();
+        rim.splice(0..0, [vec2(nr, top + 0.02 * h)]);
+        rim.push(vec2(nl, top + 0.02 * h));
+        light_path(&rim, h * 0.035, glass, WHITE);
+        polyline(&arc(bowl, br * 0.8, 1.08 * PI, 1.36 * PI), h * 0.05, rgba(WHITE, 0.45));
+        // six star nodes along the lower glass: the charges
+        for i in 0..6 {
+            let a = PI * (0.18 + 0.64 * i as f32 / 5.0);
+            let q = bowl + Vec2::from_angle(PI - a) * br;
+            if (i as u8) < fill {
+                self.glow(q, h * 0.2, rgba(g, 0.8));
+                sparkle(q, h * 0.14, 45.0, WHITE);
+            } else {
+                draw_circle(q.x, q.y, h * 0.04, Color::new(0.1, 0.07, 0.22, 1.0));
+                draw_circle_lines(q.x, q.y, h * 0.04, h * 0.015, rgba(glass, 0.7));
+            }
+        }
+        silver_line(vec2(nl - 0.08 * h, top), vec2(nr + 0.08 * h, top), h * 0.12);
+        pearl(c + vec2(0.0, -0.8) * h, 0.1 * h);
+        if full {
+            sparkle(bowl + vec2(0.45, -0.5) * h, h * 0.2 * pulse, 45.0, rgba(WHITE, pulse));
+        }
+    }
+
+    /// Star seed: the pearly seed now has a sleepy face (the clouds' family) that wakes near the
+    /// bottom, and its sprout grows a leaf for each row it falls. `fall` is 0 on the top row, 1 on the
+    /// bottom row; places with no board pass `SEED_SHOWN`.
+    pub fn star_seed(&self, c: Vec2, h: f32, fall: f32, t: f32, seed: u32) {
+        let awake = ((fall - 0.7) / 0.2).clamp(0.0, 1.0);
+        self.glow(c, h * (1.2 + 0.3 * awake), Color::new(1.0, 0.95, 0.85, 0.4 + 0.2 * awake));
+        let body_c = c + vec2(0.0, 0.2 * h);
+        let tilt = 0.1 * (t * 0.9 + hash(seed, 1) * TAU).sin();
+        let shape: Vec<Vec2> = (0..28).map(|i| {
+            let a = i as f32 * TAU / 28.0;
+            let up = (-a.sin()).max(0.0);
+            let p = vec2(a.cos() * 0.44 * (1.0 - 0.22 * up), a.sin() * if up > 0.0 { 0.56 } else { 0.42 });
+            body_c + p.rotate(Vec2::from_angle(tilt)) * h
+        }).collect();
+        let outline: Vec<Vec2> = shape.iter().map(|&p| body_c + (p - body_c) * 1.12).collect();
+        fan(body_c, &outline, ART_OUTLINE);
+        fan(body_c, &shape, Color::new(0.88, 0.84, 0.97, 1.0));
+        let inner: Vec<Vec2> = shape.iter().map(|&p| body_c + (p - body_c) * 0.8 - vec2(0.04, 0.06) * h).collect();
+        fan(body_c - vec2(0.04, 0.06) * h, &inner, Color::new(0.98, 0.96, 1.0, 1.0));
+        draw_circle(body_c.x - 0.2 * h, body_c.y - 0.2 * h, 0.06 * h, WHITE);
+        // the face, in the clouds' ink: asleep up top, waking and smiling near the bottom
+        let ink = Color::new(0.32, 0.24, 0.46, 1.0);
+        let face = body_c + vec2(0.0, 0.06 * h);
+        for side in [-1.0f32, 1.0] {
+            let e = face + vec2(side * 0.16 * h, 0.0);
+            if awake < 0.5 {
+                polyline(&arc(e, 0.065 * h, 0.15 * PI, 0.85 * PI), h * 0.04, ink);
+            } else {
+                // open, with a blink now and then
+                let blink = keys(clock(t, seed, 5, 3.5, 2.0), &[(0.0, 1.0), (0.92, 1.0), (0.95, 0.15), (1.0, 1.0)]);
+                fan(e, &ellipse(e, 0.07 * h, 0.09 * h * blink, 0.0, 14), ink);
+                draw_circle(e.x - 0.022 * h, e.y - 0.03 * h * blink, 0.028 * h, WHITE);
+            }
+            draw_circle(face.x + side * 0.27 * h, face.y + 0.09 * h, 0.055 * h, Color::new(1.0, 0.6, 0.78, 0.45));
+        }
+        let smile = 0.05 * h + 0.03 * h * awake;
+        polyline(&arc(face + vec2(0.0, 0.08 * h), smile, 0.2 * PI, 0.8 * PI), h * 0.035, ink);
+        // the sprout: longer the further it has fallen, one more leaf per stretch of rows
+        let sway = 0.2 * (t * 1.3 + hash(seed, 3) * TAU).sin();
+        let base = body_c - vec2(0.0, 0.52 * h);
+        let len = (0.22 + 0.3 * fall) * h;
+        let dir = Vec2::from_angle(-PI / 2.0 + sway * 0.5);
+        let tip = base + dir * len;
+        draw_line(base.x, base.y, tip.x, tip.y, h * 0.065, Color::new(0.8, 1.0, 0.9, 1.0));
+        let leaves = 1 + (fall * 4.0).round() as usize;
+        for k in 0..leaves {
+            let sgn = if k % 2 == 0 { -1.0 } else { 1.0 };
+            let at = base + dir * len * (0.3 + 0.6 * k as f32 / leaves.max(2) as f32);
+            let lc = at + vec2(sgn * 0.12, -0.02) * h;
+            let size = 1.0 - 0.12 * k as f32;
+            fan(lc, &ellipse(lc, 0.14 * h * size, 0.065 * h * size, sgn * -0.5 + sway * 0.5, 12), Color::new(0.78, 0.98, 0.88, 1.0));
+        }
+        let tw = twinkle(t, seed, 7);
+        self.glow(tip, h * (0.45 + 0.3 * tw + 0.2 * awake), Color::new(1.0, 0.95, 0.7, 0.8));
+        sparkle(tip, h * (0.26 + 0.12 * tw + 0.08 * awake), 45.0 * tw, WHITE);
     }
 }

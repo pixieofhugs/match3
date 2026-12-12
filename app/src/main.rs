@@ -270,7 +270,7 @@ impl Play {
     /// The saved run's board: dealt again, then its opening pieces and moves replayed, since core is deterministic.
     /// None for a run this build can't replay (a cell off the board, a bad palette); a move that no longer goes
     /// (the level was edited) ends the replay there.
-    fn resume(level: &Level, r: &coven_meta::Run) -> Option<Play> {
+    fn resume(level: &Level, r: &coven_meta::Run, save: &coven_meta::Save) -> Option<Play> {
         // 3+ distinct colours, as level files hold (core's deal loops forever on fewer); opening colours must be real gems
         let mut distinct = r.palette.clone();
         distinct.sort_unstable();
@@ -306,7 +306,10 @@ impl Play {
         pl.seeds = pl.game.seeds_collected;
         pl.filled = pl.totals.iter().zip(&pl.game.goals).map(|(t, g)| t - g.1 as f32).collect();
         pl.shown_fill = pl.filled.clone();
-        (pl.placed, pl.touched, pl.start) = (r.charms, true, None);
+        (pl.placed, pl.touched, pl.start) = (r.charms, done > 0, None);
+        if done == 0 {
+            start_intro(&mut pl, save, r.level as u32 + 1, None); // #730: killed before the first swap, the lesson card comes back
+        }
         log::log("resume", &format!("level={} seed={} moves={done}", r.level + 1, r.seed));
         Some(pl)
     }
@@ -349,6 +352,8 @@ fn sync_charms(pl: &mut Play, teach: [bool; 3]) {
                 pl.shown[i] = piece;
                 if let Some(swap) = swap {
                     pl.taught = Some((n, swap));
+                } else if pl.taught.is_some_and(|(_, (a, b))| a == i || b == i || pl.game.clone().swap(a, b).is_none()) {
+                    (pl.taught, pl.guide) = (None, None); // #729: a later charm broke the lesson's swap
                 }
             }
             (false, Some((i, was))) => {
@@ -555,7 +560,13 @@ fn unpose(s: screen::Shown) {
     let (w, h) = (screen_width(), screen_height());
     draw_rectangle(0.0, 0.0, w, h, fade(NIGHT, s.veil));
 }
-fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, now: f32, id: u32, pose: Pose) {
+/// How far down the board `p` is: 0 on the top row, 1 on the bottom (a star seed grows as it falls).
+fn fall(b: &Board, p: Vec2, cells: usize) -> f32 {
+    let rows = (cells / b.w).max(2) as f32;
+    (((p.y - b.o.y) / b.cs - 0.5) / (rows - 1.0)).clamp(0.0, 1.0)
+}
+#[allow(clippy::too_many_arguments)]
+fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, fall: f32, now: f32, id: u32, pose: Pose) {
     match cell {
         Cell::Gem(g) => jw.draw(g, p, r, now, id, pose),
         Cell::Special(_, Power::Star) => jw.power(Power::Star, 0, p, r, now, id, pose),
@@ -563,7 +574,7 @@ fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, now: f32, id: u32, pose:
             jw.power(k, g, p, r, now, id, pose);
             jw.draw(g, p, r, now, id, pose);
         }
-        Cell::Seed => jw.star_seed(p, r * 1.3, now, id),
+        Cell::Seed => jw.star_seed(p, r * 1.3, fall, now, id),
         Cell::Ribbon(g) => {
             jw.draw(g, p, r, now, id, pose);
             jw.ribbon(p, r * 1.15, now, id);
@@ -649,7 +660,8 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
                 let moving = start != b.center(i);
                 // falls accelerate (ease-in) and stretch while moving
                 let pose = if moving { Pose { sx: 0.9, sy: 1.12, ..Default::default() } } else { Pose::default() };
-                draw_piece(jw, *c, start.lerp(b.center(i), u * u), r, now, ids[i], pose);
+                let at = start.lerp(b.center(i), u * u);
+                draw_piece(jw, *c, at, r, fall(b, at, s.after.len()), now, ids[i], pose);
             }
         }
         return;
@@ -700,7 +712,7 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
                 }
             }
         }
-        draw_piece(jw, *c, p, r, now, pl.ids[i], pose);
+        draw_piece(jw, *c, p, r, fall(b, p, pl.shown.len()), now, pl.ids[i], pose);
     }
     if let Some((a, c)) = pl.hint {
         let k = 0.5 + 0.5 * (now * 9.4).sin(); // about 1.5 pulses a second
@@ -1018,7 +1030,10 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
         }
         return;
     }
-    // #642: under the tutorial's pointed pair, only that swap counts
+    // #642: under the tutorial's pointed pair, only that swap counts, while it still goes (#729)
+    if pl.guide.is_some_and(|(a, c)| pl.game.clone().swap(a, c).is_none()) {
+        pl.guide = None;
+    }
     let off_guide = pl.guide.is_some_and(|(a, c)| (a, c) != (i, j) && (c, a) != (i, j));
     match if off_guide { None } else { pl.game.swap(i, j) } {
         Some(steps) => {
@@ -1501,10 +1516,10 @@ fn goal_icon(jw: &Jewels, g: GoalIcon, c: Vec2, r: f32, now: f32, seed: u32) {
             for a in 0..3 {
                 let t = a as f32 * std::f32::consts::PI / 3.0; // three crossing strokes: a snowflake
                 let d = vec2(t.cos(), t.sin()) * h * 0.5;
-                draw_line(c.x - d.x, c.y - d.y, c.x + d.x, c.y + d.y, (r * 0.14).max(1.0), WHITE);
+                blockers::light_path(&[c - d, c + d], (r * 0.09).max(1.0), blockers::ICE, WHITE);
             }
         }
-        GoalIcon::Blocker("seeds") => jw.star_seed(c, h, now, seed),
+        GoalIcon::Blocker("seeds") => jw.star_seed(c, h, blockers::SEED_SHOWN, now, seed),
         GoalIcon::Blocker("ribbons") => {
             jw.draw(5, c, r * 0.7, now, seed, Pose::default());
             jw.ribbon(c, h, now, seed);
@@ -1559,7 +1574,7 @@ fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
 /// unbroken, so a gem on the Focus locket opens it (#259).
 #[allow(clippy::too_many_arguments)]
-fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, ready: [bool; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -1660,7 +1675,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
 
     stage::part(2, k.r(8.0, 500.0, 374.0, 130.0));
-    ev = places(&k, jw, player as usize, now).or(ev);
+    ev = places(&k, jw, player as usize, ready, now).or(ev);
     stage::part(3, k.r(8.0, 690.0, 374.0, 150.0));
 
     // the vanity top, and on it: focus, the Play locket with its runes, feed
@@ -1711,7 +1726,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 /// Main's four places: a lane of stepping stones past the Garden, Kitchen, Caves and Barn (`PLACES`), each on the ground
 /// line. The Garden is lived in; the others sleep until their level and say so when tapped. The Garden and the woken
 /// Kitchen, Caves and Barn open their screens.
-fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
+fn places(k: &Mock, jw: &Jewels, player: usize, ready: [bool; 3], now: f32) -> Option<Event> {
     let (m, ground, mut ev) = (k.m, 548.0, None);
     for j in 0..23 {
         let x = 12.0 + j as f32 * 16.5;
@@ -1731,6 +1746,11 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
             if open {
                 jw.glow(base - vec2(0.0, h * 0.45), 70.0 * m, fade(SEED_GREEN, 0.22));
             }
+            // something to collect (#683): a soft lantern glow breathes behind it and a sparkle twinkles over its roof
+            let ready = open && i > 0 && ready[i - 1];
+            if ready {
+                jw.glow(base - vec2(0.0, h * 0.5), (64.0 + 6.0 * (now * 2.2).sin()) * m, fade(LAMP, 0.32));
+            }
             // asleep: drawn in the night's colours, as the place looks before anyone lives there
             let tint = if open { WHITE } else { LOCKED_TINT };
             draw_texture_ex(t, base.x - w / 2.0, base.y - h + bob, tint, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
@@ -1744,6 +1764,8 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
                     jw.glow(f, 7.0 * m, fade(LAMP, 0.7 * a));
                     draw_circle(f.x, f.y, 1.3 * m, fade(WHITE, a));
                 }
+            } else if ready {
+                jewel::sparkle(base + vec2(24.0 * m, -h - 2.0 * m + bob), 9.0 * m * (0.7 + 0.3 * (now * 2.6 + i as f32).sin()), 0.0, LAMP);
             } else if !open {
                 // a sleeping crescent over its roof
                 icon::draw(Icon::Moon(icon::Phase::CRESCENT), base + vec2(26.0 * m, -h - 4.0 * m) + vec2(0.0, (now * 1.1 + i as f32).sin() * 2.0 * m), 14.0 * m, MOON_GLOW);
@@ -1933,7 +1955,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         // dimmer under the goal row and the garland, so a goal's "×n" stays readable
         let band = c.y + b.cs > k.p(0.0, 405.0).y && c.y - b.cs < k.p(0.0, 510.0).y;
         jw.glow(c, b.cs * (1.0 + 0.3 * pulse), fade(GLOW_GOLD, (0.55 + 0.25 * pulse) * if band { 0.3 } else { 1.0 }));
-        draw_piece(jw, pl.game.cells[i], c, b.cs * 0.34, now, pl.ids[i], Pose { scale: 1.0 + 0.07 * pulse, halo: 1.4, ..Default::default() });
+        draw_piece(jw, pl.game.cells[i], c, b.cs * 0.34, fall(b, c, pl.game.cells.len()), now, pl.ids[i], Pose { scale: 1.0 + 0.07 * pulse, halo: 1.4, ..Default::default() });
     }
     popup_frame(k.r(14.0, 84.0, 362.0, 590.0), m);
     stage::part(1, k.r(60.0, 96.0, 270.0, 86.0));
@@ -2727,7 +2749,7 @@ fn draw_tile(jw: &Jewels, l: &Level, i: usize, c: Vec2, h: f32, t: f32) {
     let above = (1..=y).take_while(|&k| l.tiles[i - k * l.w] == 'T').count();
     match l.tiles[i] {
         '1'..='3' => jw.cloud(c, h, l.tiles[i] as u8 - b'0', t, seed),
-        '*' => jw.star_seed(c, h * 0.9, t, seed),
+        '*' => jw.star_seed(c, h * 0.9, blockers::SEED_SHOWN, t, seed),
         '&' => {
             jw.draw((seed % l.colors as u32) as u8, c, h * 0.68, t, seed, Pose::default());
             jw.ribbon(c, h, t, seed);
@@ -2782,7 +2804,7 @@ fn gallery_fx(jw: &Jewels, u: f32) {
         match fx {
             Fx::Cloud { left } if before => jw.cloud(c, h, left + 1, t, seed),
             Fx::Frost { left } if before => jw.frost(c, h, left + 1, t, seed),
-            Fx::Seed { .. } if before => jw.star_seed(c, h * 0.9, t, seed),
+            Fx::Seed { .. } if before => jw.star_seed(c, h * 0.9, 1.0, t, seed),
             Fx::Ribbon if before => {
                 jw.draw(1, c, h * 0.68, t, seed, Pose::default());
                 jw.ribbon(c, h, t, seed);
@@ -2836,7 +2858,7 @@ fn gallery(jw: &Jewels, u: f32) {
     }
     let c = vec2(col(3.0, 4.0, gap), y);
     tile(c, 1.0);
-    jw.star_seed(c, h * 0.9, t, 4);
+    jw.star_seed(c, h * 0.9, blockers::SEED_SHOWN, t, 4);
     label(c, y + h + 22.0 * u, "star seed");
     y += cs + 50.0 * u;
     for k in 0..4 {
@@ -2854,7 +2876,7 @@ fn gallery(jw: &Jewels, u: f32) {
             }
             _ => {}
         }
-        label(c, y + h + 22.0 * u, ["frost", "deep frost", "hex ribbon", "hex bramble"][k]);
+        label(c, y + h + 22.0 * u, ["frost", "deep frost", "hex chain", "hex bramble"][k]);
     }
     y += cs + 50.0 * u;
     for (k, (ci, fill)) in [(0usize, 0u8), (1, 2), (3, 4), (5, 6)].into_iter().enumerate() {
@@ -2939,7 +2961,7 @@ async fn main() {
         (idx, pl) = (n - 1, dealt(&levels[n - 1], n, seed, &save));
     }
     // a level left mid-play when the app was killed comes back as it was, under Pause (#633); one that can't replay is dropped
-    let resumed = match save.run.take().filter(|r| r.level < levels.len()).and_then(|r| Play::resume(&levels[r.level], &r)) {
+    let resumed = match save.run.take().filter(|r| r.level < levels.len()).and_then(|r| Play::resume(&levels[r.level], &r, &save)) {
         Some(p) => {
             (idx, seed, save.run) = (p.rec.level, p.rec.seed, Some(p.rec.clone()));
             pl = p;
@@ -3412,6 +3434,9 @@ async fn main() {
         }
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
         feed_pick.2 = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
+        if !matches!(mode, Screen::FocusSetup) {
+            face_down.stop(); // the accelerometer only runs on FocusSetup (#726)
+        }
         match mode {
             Screen::Rig => {
                 // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves
@@ -3450,7 +3475,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today);
-                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::focus_done::Place::ALL.map(|p| p.ready(&save)), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -3475,8 +3500,8 @@ async fn main() {
                 let granted = access.check(get_time(), platform::has_usage_access);
                 let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee);
                 // face-down focus (#620): starts the picked session like Begin; never pauses or stops one
-                if ev.is_none() && face_down.update(save.facedown.then(platform::accel_z).flatten(), get_time()) {
-                    face_down = Default::default();
+                if face_down.poll(save.facedown, ev.is_none() && !screens::sweep::finger_down(), get_time()) {
+                    face_down.stop();
                     let n = focus_pick.0;
                     screens::focus_setup::begin(&mut save, n, clock.now);
                     platform::buzz(save.sounds[2], platform::Buzz::Fire);
@@ -4209,6 +4234,31 @@ mod tests {
     }
 
     #[test]
+    fn a_guide_a_charm_broke_lets_any_legal_swap_go() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 1, 1);
+        let (a, c) = pl.game.bot_move().unwrap();
+        pl.guide = Some((a, c));
+        // a star lands on a gem the guided match needs (#729): the pointed swap no longer goes
+        let k = (0..pl.game.cells.len())
+            .find(|&k| {
+                let mut g = pl.game.clone();
+                g.cells[k] = Cell::Special(0, Power::Star);
+                k != a && k != c && g.swap(a, c).is_none()
+            })
+            .expect("a star can break the guided swap");
+        pl.game.cells[k] = Cell::Special(0, Power::Star);
+        pl.shown = pl.game.cells.clone();
+        let (i, j) = pl.game.legal_moves().into_iter().next().expect("another legal swap");
+        let b = Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w };
+        sfx::set_on(false);
+        let h = pl.game.h;
+        swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
+        assert!(pl.swapped && pl.guide.is_none());
+    }
+
+    #[test]
     fn every_intro_guides_a_swap_that_teaches_its_lesson() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         // known gaps (#658): teach_blocker and the seed lesson don't yet land on every deal for these, so they are not asserted
@@ -4269,17 +4319,30 @@ mod tests {
         let mut save = coven_meta::Save::new();
         save.run = Some(pl.rec.clone());
         let run = coven_meta::Save::from_json(&save.to_json()).unwrap().run.unwrap();
-        let back = Play::resume(&level, &run).unwrap();
+        let back = Play::resume(&level, &run, &coven_meta::Save::new()).unwrap();
         assert_eq!((&back.game.cells, back.game.moves_left, &back.game.goals, &back.game.frost), (&pl.game.cells, pl.game.moves_left, &pl.game.goals, &pl.game.frost));
         assert_eq!((&back.shown, back.placed, back.touched, &back.rec), (&pl.game.cells, [false, true, false], true, &pl.rec));
         // a hand-edited run that would hang the deal or draw a missing gem is refused
         for bad in [coven_meta::Run { palette: vec![0, 0, 0], ..run.clone() }, coven_meta::Run { palette: vec![0, 1], ..run.clone() }, coven_meta::Run { opening: vec![(0, 9, 0)], ..run.clone() }] {
-            assert!(Play::resume(&level, &bad).is_none());
+            assert!(Play::resume(&level, &bad, &coven_meta::Save::new()).is_none());
         }
         // the level's end drops the run
         let mut back = back;
         back.game.moves_left = 0;
         assert!(pay_end(&mut back, &mut save, 8, 7).is_some() && save.run.is_none());
+    }
+
+    #[test]
+    fn a_run_resumed_before_its_first_swap_gets_its_lesson_back() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0009.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 9, 7);
+        let save = coven_meta::Save::new();
+        start_intro(&mut pl, &save, 9, None);
+        pl.rec.opening = opening(&level, &pl); // saved at Cast, then the app was killed under the combo card (#730)
+        let back = Play::resume(&level, &pl.rec, &save).unwrap();
+        assert!(back.intro.is_some() && !back.touched, "the card is back and charms may still join");
+        assert_eq!((back.guide, &back.game.cells), (pl.guide, &pl.game.cells));
     }
 
     #[test]
@@ -4304,10 +4367,10 @@ mod tests {
         let mut save = coven_meta::Save::new();
         save.run = Some(pl.rec.clone());
         let run = coven_meta::Save::from_json(&save.to_json()).unwrap().run.unwrap();
-        let back = Play::resume(&level, &run).unwrap_or_else(|| panic!("seed {seed}: the run won't resume"));
+        let back = Play::resume(&level, &run, &coven_meta::Save::new()).unwrap_or_else(|| panic!("seed {seed}: the run won't resume"));
         assert_eq!((&back.game.cells, back.game.moves_left, &back.game.goals), (&pl.game.cells, pl.game.moves_left, &pl.game.goals));
         let bad = coven_meta::Run { opening: vec![(0, 1, plain + 1)], ..run };
-        assert!(Play::resume(&level, &bad).is_none(), "power 5 is refused");
+        assert!(Play::resume(&level, &bad, &coven_meta::Save::new()).is_none(), "power 5 is refused");
     }
 
     #[test]
