@@ -95,7 +95,7 @@ pub const CREAM: Color = hex(0xfff6c8);
 pub const CREAM_PALE: Color = hex(0xfff6dc);
 pub const CREAM_GLOW: Color = Color::new(1.0, 0.96, 0.8, 1.0);
 pub const MOON_PALE: Color = Color::new(1.0, 0.965, 0.81, 1.0);
-pub const GLOW_GOLD: Color = hex(0xffd85c);
+pub const GLOW_GOLD: Color = crate::jewel::GEMS[2];
 pub const STAR_GOLD: Color = hex(0xffe39a);
 pub const SUN_GOLD: Color = hex(0xf2d36b);
 pub const TOKEN_GOLD: Color = hex(0xf6dc8a);
@@ -300,7 +300,7 @@ pub const CAP_SHADOW: Color = hex(0x5a5280);
 pub const DIARY_RULE: Color = DIARY_LINE.with_alpha(0.35);
 
 // Kitchen
-pub const FIRE: Color = hex(0xffa45c);
+pub const FIRE: Color = crate::jewel::GEMS[1];
 pub const KITCHEN_TILE_TOP: Color = hex(0x2a1840);
 pub const KITCHEN_TILE_LOW: Color = hex(0x3a2048);
 pub const KITCHEN_TILE_WARM: Color = hex(0x7a3f4e);
@@ -337,6 +337,6 @@ pub const RECIPE_SHADOW: Color = hex(0x3a2850);
 pub const RECIPE_NOTE: Color = hex(0x6a4a7a);
 /// Each dish's soup in the pot, in `Dish::ALL` order.
 pub const SOUP: [Color; 12] = [
-    hex(0xffa45c), hex(0xffd85c), hex(0xffd46a), hex(0xf2c27a), hex(0xffc4d8), hex(0xffb88a),
+    crate::jewel::GEMS[1], crate::jewel::GEMS[2], hex(0xffd46a), hex(0xf2c27a), hex(0xffc4d8), hex(0xffb88a),
     hex(0x9bdc8c), hex(0xb08a6a), hex(0xf6d9a0), hex(0x9ff0b0), hex(0xd98ad8), hex(0xff8fa0),
 ];
