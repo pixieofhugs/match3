@@ -27,6 +27,45 @@ struct Fed {
 thread_local! {
     static FED: std::cell::Cell<Option<Fed>> = const { std::cell::Cell::new(None) };
 }
+/// A bowl held down (#617): its index, where the press began, where the finger is, and whether the food is lifted out.
+#[derive(Clone, Copy)]
+struct Hold {
+    i: usize,
+    from: Vec2,
+    at: Vec2,
+    lifted: bool,
+}
+thread_local! {
+    static HOLD: std::cell::Cell<Option<Hold>> = const { std::cell::Cell::new(None) };
+    /// A food let go off the mirror, floating home: its bowl, where it was let go, and when.
+    static HOME: std::cell::Cell<Option<(usize, Vec2, f64)>> = const { std::cell::Cell::new(None) };
+    static WAS_DOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// How far the finger must move to carry a food instead of tapping it: about 0.3 of a board cell, in mockup px.
+const CARRY_PX: f32 = 14.0;
+/// The seconds a let-go food takes to float back to its bowl.
+const FLOAT_HOME: f64 = 0.35;
+
+/// The finger this frame: (just pressed, held, where, made up). Desktop testing (numeric SIGILS_BANK only):
+/// SIGILS_CARRY="x,y@t0,t1" presses the picked bowl t0 seconds in, drags to mockup point (x, y) and lets go at t1.
+fn hand(k: &Mock) -> (bool, bool, Vec2, bool) {
+    static SIM: std::sync::OnceLock<Option<(Vec2, f64, f64)>> = std::sync::OnceLock::new();
+    let sim = SIM.get_or_init(|| {
+        let v = std::env::var("SIGILS_CARRY").ok().filter(|_| crate::store::test_bank().is_some())?;
+        let (xy, ts) = v.split_once('@')?;
+        let (x, y) = xy.split_once(',')?;
+        let (a, b) = ts.split_once(',')?;
+        Some((vec2(x.parse().ok()?, y.parse().ok()?), a.parse().ok()?, b.parse().ok()?))
+    });
+    let was = WAS_DOWN.get();
+    let (down, pos, made_up) = match sim {
+        Some((to, t0, t1)) => ((*t0..*t1).contains(&get_time()), k.p(to.x, to.y), true),
+        None => (is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty()), pointer(), false),
+    };
+    WAS_DOWN.set(down);
+    (if made_up { down && !was } else { crate::pressed() }, down, pos, made_up)
+}
+
 // its beats, in seconds since the tap: the spoonful reaches her, she savours it, its light lands, the gift rises, done
 const TO_HER: f32 = 0.7;
 const SAVOUR: f32 = 1.2;
@@ -76,6 +115,8 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let pantry = shown(save.garden.pantry(), save.want);
     pick.0 = pick.0.min(pantry.len().saturating_sub(1));
     let chosen = pantry.get(pick.0).map(|p| p.0);
+    let (press, down, pos, made_up) = hand(&k);
+    let (mut hold, home) = (HOLD.get(), HOME.get());
 
     // Bumbleina in her chapel mirror, saying one thing in her cloud; her wish hangs under it as a tag
     jw.glow(k.p(195.0, 190.0), 150.0 * m, GLOW_LAVENDER.with_alpha(0.3));
@@ -160,6 +201,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     // the table turns by columns of two bowls (one when three or fewer), 3.4 in view, the next column peeking in
     let per_col = if rows == 1 { 1 } else { 2 };
     let shelf = parts::shelf(2, k.r(16.0, top - 70.0, 358.0, 70.0 + 118.0 * rows as f32), pantry.len().div_ceil(per_col), 104.0 * m, pick.0 / per_col);
+    let shelf_area = k.r(16.0, top - 70.0, 358.0, 70.0 + 118.0 * rows as f32);
     shelf.clip();
     for i in 0..pantry.len().max(if pantry.is_empty() { 3 } else { 0 }) {
         let c = if pantry.is_empty() { x(73.0 + i as f32 * 122.0) } else { shelf.x(i / per_col) };
@@ -188,8 +230,23 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
             jw.glow(b, 90.0 * m, GLOW_FEED.with_alpha(0.6));
         }
         bowl_back(b, floor, m);
-        super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, b + vec2(0.0, 12.0 * m), 74.0 * m);
+        let away = hold.is_some_and(|h| h.i == i && h.lifted) || home.is_some_and(|h| h.0 == i);
+        if !away {
+            super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, b + vec2(0.0, 12.0 * m), 74.0 * m);
+        }
         bowl_front(b, m);
+        if let Some((_, from, t0)) = home.filter(|h| h.0 == i) {
+            let u = ((get_time() - t0) / FLOAT_HOME).min(1.0) as f32;
+            let p = from.lerp(b, u * u * (3.0 - 2.0 * u)) - vec2(0.0, 30.0 * m * (u * std::f32::consts::PI).sin());
+            super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, p + vec2(0.0, 12.0 * m), 74.0 * m);
+            if u >= 1.0 {
+                HOME.set(None);
+            }
+        }
+        let hit = Rect::new(c - 50.0 * m, floor - 100.0 * m, 100.0 * m, 130.0 * m);
+        if press && hold.is_none() && if made_up { on } else { hit.contains(pos) && shelf_area.contains(pos) } {
+            hold = Some(Hold { i, from: if made_up { b } else { pos }, at: pos, lifted: false });
+        }
         let badge = b + vec2(40.0, 16.0) * m; // how many, on the bowl's foot, clear of the food's face
         draw_circle(badge.x, badge.y, 10.0 * m, if on { BLUSH } else { TAG_INK });
         draw_circle_lines(badge.x, badge.y, 10.0 * m, 1.2 * m, SILVER);
@@ -198,7 +255,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         if on {
             jewel::sparkle(b + vec2(-30.0, -48.0) * m, 9.0 * m * (0.7 + 0.3 * (now * 3.0).sin()), 0.0, WHITE);
         }
-        if shelf.tapped(Rect::new(c - 50.0 * m, floor - 100.0 * m, 100.0 * m, 130.0 * m)) {
+        if shelf.tapped(hit) && !hold.is_some_and(|h| h.lifted) {
             on_card(pick, i);
         }
     }
@@ -222,28 +279,47 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         text(Style::Caption.px(12.0 * m).tint(TAG_INK), &format!("+{WANT_MOVES}"), vec2(coin.x, coin.y + 4.0 * m), 0.5);
     }
     match chosen {
-        Some(s) if tapped(feed) => {
-            on_fed(pick);
-            let before = save.garden.energy as usize;
-            pick.1 = if wished {
-                save.grant(s).map(|_| Said::Wish(s))
-            } else if let Ate::Gift(seed) = save.feed(s) {
-                Some(Said::Gift(seed))
-            } else {
-                None
-            };
-            if pick.1.is_some() {
-                sfx::play("starter-gift");
-                TICK.set(false); // in place of the button tick
-            }
-            let gift = matches!(pick.1, Some(Said::Gift(_)));
-            FED.set(Some(Fed { at: get_time(), bowl: chosen_bowl, star: if gift { FULL as usize - 1 } else { before }, food: s, gift, wish: wished }));
-            store.write(save);
-        }
+        Some(s) if tapped(feed) => feed_on(pick, save, store, s, wished, chosen_bowl),
         Some(_) => {}
         None => {
             blocked(feed, "nothing to eat yet! harvest a bloom in the garden ✨");
         }
+    }
+    // carrying (#617): a press on a bowl that goes up past CARRY_PX lifts the food and it follows the finger
+    if let Some(mut h) = hold {
+        h.at = pos;
+        let d = pos - h.from;
+        if !h.lifted && down && d.length() > CARRY_PX * m {
+            if d.y < 0.0 && d.y.abs() > d.x.abs() {
+                h.lifted = true;
+                parts::shelf_cancel(); // the finger carries the food; it is not swiping the table
+                on_card(pick, h.i);
+            } else {
+                hold = None; // sideways is the table's swipe
+            }
+        }
+        if hold.is_some() && !down {
+            hold = None;
+            if let (true, Some(&(s, _))) = (h.lifted, pantry.get(h.i)) {
+                if her.contains(h.at) {
+                    // shortcut: no landing buzz yet; #618 adds the shared buzz table and wires Feed's
+                    feed_on(pick, save, store, s, Some(s) == save.want, h.at);
+                } else {
+                    HOME.set(Some((h.i, h.at, get_time())));
+                }
+            }
+        } else if hold.is_some() {
+            hold = Some(h);
+        }
+    }
+    HOLD.set(hold);
+    if let Some((h, &(s, _))) = hold.filter(|h| h.lifted).and_then(|h| Some((h, pantry.get(h.i)?))) {
+        let near = her.contains(h.at);
+        jw.glow(her.center(), (200.0 + 12.0 * (now * 4.0).sin() + if near { 24.0 } else { 0.0 }) * m, GLOW_FEED.with_alpha(if near { 1.0 } else { 0.8 }));
+        let p = h.at - vec2(0.0, 26.0 * m);
+        jw.glow(p, 60.0 * m, GLOW_FEED.with_alpha(0.6));
+        jewel::sparkle(p + vec2(-26.0, -34.0) * m, 9.0 * m * (0.7 + 0.3 * (now * 5.0).sin()), 0.0, WHITE);
+        super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, p + vec2(0.0, 12.0 * m), 80.0 * m);
     }
     if let Some((f, t)) = fed {
         moment(jw, art, &k, f, t, star_heart_at(heart, f.star, m), gift, pick.1, now);
@@ -254,6 +330,26 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         pick.1 = None;
         Event::Back
     })
+}
+
+/// Feeds `s` (Give when it is her wish) from `bowl`: the ribbon's press and a bowl dropped on her mirror both come here.
+fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, s: Species, wished: bool, bowl: Vec2) {
+    on_fed(pick);
+    let before = save.garden.energy as usize;
+    pick.1 = if wished {
+        save.grant(s).map(|_| Said::Wish(s))
+    } else if let Ate::Gift(seed) = save.feed(s) {
+        Some(Said::Gift(seed))
+    } else {
+        None
+    };
+    if pick.1.is_some() {
+        sfx::play("starter-gift");
+        TICK.set(false); // in place of the button tick
+    }
+    let gift = matches!(pick.1, Some(Said::Gift(_)));
+    FED.set(Some(Fed { at: get_time(), bowl, star: if gift { FULL as usize - 1 } else { before }, food: s, gift, wish: wished }));
+    store.write(save);
 }
 
 /// The feeding moment `t` seconds in, over everything. Her figure stays still (her motion is the animator's); the
