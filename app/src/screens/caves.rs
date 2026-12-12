@@ -44,6 +44,14 @@ thread_local! {
     static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
     /// The first crystal a sweep set into the bench: (its nook, the crystal, the charm it made).
     static SET: Cell<Option<(usize, Crystal, usize)>> = const { Cell::new(None) };
+    /// Little floats a sweep leaves on the lockets it crossed ("+1" a charm set, "+5 min" a nook helped): (when, nook, text).
+    static FLOATS: RefCell<Vec<(f64, usize, &'static str)>> = const { RefCell::new(Vec::new()) };
+    /// Nooks the running sweep helped along, for the `rush` log line.
+    static RUSHED: Cell<u32> = const { Cell::new(0) };
+    /// The screen just opened: the first frame picks the first nook with something ready.
+    static FRESH: Cell<bool> = const { Cell::new(false) };
+    /// The last tap on the hero: (when, whether it had nothing to do and so wiggles).
+    static HERO: Cell<(f64, bool)> = const { Cell::new((-9.0, false)) };
     /// Desktop testing: the magic moment held at this many seconds in, on the picked nook.
     static PINNED: Cell<Option<f32>> = const { Cell::new(None) };
     /// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T).
@@ -55,6 +63,12 @@ pub fn open(held: Option<f32>) {
     OPEN.set(get_time());
     HELD.set(held);
     MENU.set(None);
+    FRESH.set(true);
+}
+
+/// The nook to open on: the first with something ready (a grown crystal or a bloomed mushroom), else `last`.
+fn first_ready(c: &Caves, last: usize) -> usize {
+    (0..NOOKS).find(|&i| c.ready(i)).unwrap_or(last)
 }
 
 /// Desktop testing: holds the magic moment `t` seconds in, to shoot it.
@@ -88,7 +102,8 @@ fn plaque_text(save: &Save, i: usize) -> (String, String) {
     let n = c.nooks[i];
     let name = n.bud.map_or(if i < CRYSTAL_NOOKS { "Crystal Nook" } else { "Mushroom Nook" }.to_string(), bud_name);
     if let Some(lv) = c.sleeps_till(i, save.progress.level(), &save.satchel.unlocked) {
-        return (name, format!("napping till level {lv} \u{2728}"));
+        // a crystal nook waits on the map level a charm wakes at, a mushroom nook on her (focus) level
+        return (name, format!("napping till {}level {lv} \u{2728}", if i < CRYSTAL_NOOKS { "map " } else { "" }));
     }
     let line = match (n.bud, c.left(i)) {
         (None, _) if i < CRYSTAL_NOOKS => format!("pour {} {MANA} to grow a crystal", colour_name(PURPLE)),
@@ -96,13 +111,13 @@ fn plaque_text(save: &Save, i: usize) -> (String, String) {
         (None, _) => "win a level for a chance at a mushroom seed \u{2728}".into(),
         (Some(Bud::Crystal(_)), Some(0)) => "grown \u{b7} full of magic".into(),
         (_, Some(0)) => "ready to pick".into(),
-        (_, Some(left)) if n.regrowing => format!("grows again in {left} min"),
-        (_, left) => format!("grows in {} min", left.unwrap_or(0)),
+        (_, Some(left)) if n.regrowing => format!("{left} focused min to grow again"),
+        (_, left) => format!("{} focused min to grow", left.unwrap_or(0)),
     };
     (name, line)
 }
 
-/// The ribbon's job on nook `i`, if it has one.
+/// The ribbon's job on nook `i`, if it has one. A tap on the hero does the same job.
 fn todo(save: &Save, i: usize) -> Option<&'static str> {
     let c = &save.caves;
     match (c.nooks[i].bud, c.left(i)) {
@@ -111,7 +126,7 @@ fn todo(save: &Save, i: usize) -> Option<&'static str> {
         (None, _) => Some("plant a mushroom"),
         (Some(Bud::Crystal(_)), Some(0)) => Some("use its magic"),
         (_, Some(0)) => Some("pick it"),
-        _ => c.can_help(i, &save.garden).then_some("help it grow"),
+        _ => None, // growing: the rush is a sweep along the picker row (#688), not a ribbon
     }
 }
 
@@ -145,6 +160,13 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     let picking = moving.filter(|m| matches!(m.2, Bud::Plant(_)));
     let mut ev = None;
     let level = save.progress.level();
+    if FRESH.take() {
+        PICK.set(first_ready(&save.caves, PICK.get()));
+        let locked = (0..NOOKS).filter(|&i| save.caves.ready(i) && matches!(save.caves.nooks[i].bud, Some(Bud::Crystal(c)) if caves::charm_for(c, &save.satchel.unlocked).is_none())).count();
+        if locked > 0 {
+            crate::log::log("crystal_ready_locked", &format!("n={locked}"));
+        }
+    }
 
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     if place::header(jw, &k, "the caves", PURPLE, save.garden.mana[VIOLET], now) {
@@ -188,7 +210,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             continue;
         }
         if let Some(lv) = save.caves.sleeps_till(i, level, &save.satchel.unlocked) {
-            let why = if i < CRYSTAL_NOOKS { format!("crystals start growing once a charm wakes at lv {lv} \u{2728}") } else { format!("mushroom seeds start at lv {lv}, so this nook naps till then \u{2728}") };
+            let why = if i < CRYSTAL_NOOKS { format!("crystals start growing once a charm wakes at map level {lv} \u{2728}") } else { format!("mushroom seeds start at lv {lv}, so this nook naps till then \u{2728}") };
             place::sleeping(jw, c, r, lv, &why, m);
             continue;
         }
@@ -208,6 +230,12 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         }
         let label = n.bud.map_or(if i < CRYSTAL_NOOKS { "crystal" } else { "mushroom" }.to_string(), |b| bud_name(b).to_lowercase());
         place::caption(c, r, &label, chosen, if n.bud.is_some() { 1.0 } else { 0.6 }, m);
+        for &(t, _, word) in FLOATS.with_borrow(|f| f.iter().filter(|q| q.1 == i).copied().collect::<Vec<_>>()).iter() {
+            let u = (get_time() - t) as f32 / 1.1;
+            if (0.0..1.0).contains(&u) {
+                text(Style::Body.px(15.0 * m).tint(fade(BUTTER, 1.0 - u * u)), word, vec2(c.x, c.y - (2.0 + 22.0 * u) * m), 0.5);
+            }
+        }
         if let Some(at) = POPS.with_borrow(|p| p.iter().find(|q| q.1 == i).map(|q| (get_time() - q.0) as f32 / 0.45)).filter(|u| (0.0..1.0).contains(u)) {
             draw_circle_lines(c.x, c.y, (24.0 + 22.0 * ease(at)) * m, 2.5 * m * (1.0 - at), fade(WHITE, 0.9 * (1.0 - at)));
         }
@@ -218,6 +246,17 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     }
     shelf.unclip();
     shelf.dots(jw, k.p(195.0, 0.0).x, k.p(0.0, 714.0).y, m, now);
+
+    // a tap on the thing in the window does the ribbon's job, or says why it can't (#701)
+    if moving.is_none() && tapped(big) {
+        let job = todo(save, pick).is_some();
+        HERO.set((get_time(), !job));
+        if job {
+            act(save, store, pick);
+        } else {
+            why_not(&plaque_text(save, pick).1);
+        }
+    }
 
     // the ribbon and the pantry
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
@@ -244,44 +283,75 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     }
     if let Some((t, i, Bud::Crystal(c), made)) = magic {
         if let Some(chose) = magic_moment(jw, &k, big, save, c, made, t, now) {
-            if chose == BENCH && MENU.get().is_some() && save.caves.bench(i, &mut save.satchel).is_some() {
+            if let (BENCH, true, Some(k)) = (chose, MENU.get().is_some(), save.caves.bench(i, &mut save.satchel)) {
                 store.write(save);
                 MENU.set(None);
-                MOMENT.set(Some((get_time(), i, Bud::Crystal(c), Some(caves::charm_of(c)))));
+                MOMENT.set(Some((get_time(), i, Bud::Crystal(c), Some(k))));
             }
         }
     }
     ev
 }
 
-/// A press on a grown mushroom or crystal, dragged along the picker row, picks every grown mushroom (#615) and sets
-/// every grown crystal into the bench (#691) the finger crosses; a swipe that starts elsewhere still turns the page.
-/// One moment runs once the finger lifts: the harvest, else the first crystal's bench.
-fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool) {
-    let grown: Vec<bool> = (0..NOOKS).map(|i| save.caves.ready(i) && match save.caves.nooks[i].bud {
+/// What a sweep did to one nook.
+enum Hit {
+    Picked(coven_meta::garden::Species),
+    Set(Crystal, usize),
+    Helped,
+}
+
+/// Whether a sweep acts on nook `i`: something grown to pick or set, or a growing nook violet can help (#688).
+fn sweeps(save: &Save, i: usize) -> bool {
+    let c = &save.caves;
+    c.can_help(i, &save.garden) || c.ready(i) && match c.nooks[i].bud {
         Some(Bud::Plant(_)) => true,
-        Some(Bud::Crystal(c)) => caves::charm_for(c, &save.satchel.unlocked).is_some(),
+        Some(Bud::Crystal(k)) => caves::charm_for(k, &save.satchel.unlocked).is_some(),
         None => false,
-    }).collect();
+    }
+}
+
+/// The sweep reaches nook `i`: picks the mushroom, sets the crystal into the bench, or helps a growing nook along.
+fn sweep_one(save: &mut Save, i: usize) -> Option<Hit> {
+    match save.caves.nooks[i].bud {
+        Some(Bud::Crystal(c)) => save.caves.bench(i, &mut save.satchel).map(|k| Hit::Set(c, k)),
+        Some(Bud::Plant(_)) => save.caves.pick(i, &mut save.garden).map(Hit::Picked),
+        None => None,
+    }
+    .or_else(|| save.caves.help(i, &mut save.garden).then_some(Hit::Helped))
+}
+
+/// A press on a grown mushroom or crystal, dragged along the picker row, picks every grown mushroom (#615), sets
+/// every grown crystal into the bench (#691) and helps every growing nook along with violet (#688) the finger
+/// crosses, each with a float on its locket; a swipe that starts elsewhere still turns the page. One moment runs once
+/// the finger lifts: the harvest, else the first crystal's bench.
+fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool) {
+    let grown: Vec<bool> = (0..NOOKS).map(|i| sweeps(save, i)).collect();
     let over = |p: Vec2| shelf.index_at(p).filter(|&i| grown.get(i) == Some(&true));
     let mut sweep = SWEEP.take();
     let f = sweep::drive(&mut sweep, idle && crate::pressed(), pointer(), sweep::finger_down(), shelf.pitch(), over, |i| {
-        let crystal = save.caves.nooks[i].bud;
-        let (gone, set) = match crystal {
-            Some(Bud::Crystal(c)) => (save.caves.bench(i, &mut save.satchel).map(|k| (c, k)), true),
-            _ => (None, false),
-        };
-        let picked = if set { None } else { save.caves.pick(i, &mut save.garden) };
-        if picked.is_some() || gone.is_some() {
+        if let Some(hit) = sweep_one(save, i) {
             crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
             // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
             sfx::play(["pop-1", "pop-2"][(GATHER.with_borrow(Vec::len) + POPS.with_borrow(Vec::len)).min(1)]);
             POPS.with_borrow_mut(|p| p.push((get_time(), i)));
-            if let Some(s) = picked {
-                GATHER.with_borrow_mut(|g| g.push(Bud::Plant(s)));
-            }
-            if let (Some((c, k)), None) = (gone, SET.get()) {
-                SET.set(Some((i, c, k)));
+            let word = match hit {
+                Hit::Picked(s) => {
+                    GATHER.with_borrow_mut(|g| g.push(Bud::Plant(s)));
+                    None
+                }
+                Hit::Set(c, k) => {
+                    if SET.get().is_none() {
+                        SET.set(Some((i, c, k)));
+                    }
+                    Some("+1")
+                }
+                Hit::Helped => {
+                    RUSHED.set(RUSHED.get() + 1);
+                    Some("+5 min")
+                }
+            };
+            if let Some(w) = word {
+                FLOATS.with_borrow_mut(|f| f.push((get_time(), i, w)));
             }
             store.write(save);
         }
@@ -291,6 +361,11 @@ fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool)
         GATHER.with_borrow_mut(Vec::clear);
         POPS.with_borrow_mut(Vec::clear);
         SET.set(None);
+        RUSHED.set(0);
+        FLOATS.with_borrow_mut(Vec::clear);
+    }
+    if f.lifted == Some(true) && RUSHED.get() > 0 {
+        crate::log::log("rush", &format!("n={} via=sweep", RUSHED.take()));
     }
     if sweep.as_ref().is_some_and(Sweep::sweeping) {
         parts::shelf_cancel();
@@ -304,7 +379,7 @@ fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool)
     SWEEP.set(sweep);
 }
 
-/// The ribbon on nook `i`: grow or plant it, set its magic into the bench, pick it, or help it grow.
+/// The ribbon (or a tap on the hero) on nook `i`: grow or plant it, set its magic into the bench, or pick it.
 fn act(save: &mut Save, store: &Store, i: usize) {
     let level = save.progress.level();
     let (bud, ready) = (save.caves.nooks[i].bud, save.caves.ready(i));
@@ -331,22 +406,15 @@ fn act(save: &mut Save, store: &Store, i: usize) {
             }
             None => {
                 crate::log::log("ribbon_refused", "reason=no_charm");
-                why_not(&format!("the charm bench is napping till level {} \u{2728}", caves::charms_wake()));
+                why_not(&format!("the charm bench is napping till map level {} \u{2728}", caves::charms_wake()));
             }
         },
-        (Some(b), true) => {
-            if save.caves.pick(i, &mut save.garden).is_some() {
-                GATHER.set(vec![b]);
-                store.write(save);
-                MOMENT.set(Some((get_time(), i, b, None)));
-            }
+        (Some(b), true) if save.caves.pick(i, &mut save.garden).is_some() => {
+            GATHER.set(vec![b]);
+            store.write(save);
+            MOMENT.set(Some((get_time(), i, b, None)));
         }
-        _ => {
-            if save.caves.help(i, &mut save.garden) {
-                sfx::play("pour-mana");
-                store.write(save);
-            }
-        }
+        _ => {} // growing: nothing to do (the sweep helps it along)
     }
 }
 
@@ -483,12 +551,17 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, sta
     let settle = |t: f32, at: f32| if t < at { 1.0 } else if t < at + 0.1 { 1.0 - (t - at) / 0.1 } else { pop(t, at + 0.1, 0.35) };
     let regrow = magic.map_or(1.0, |t| settle(t, 3.0)) * picked.map_or(1.0, |t| settle(t, 2.8));
     let hop = picked.map_or(0.0, |t| (((t - 0.75) / 0.45).clamp(0.0, 1.0) * std::f32::consts::PI).sin() * 12.0);
-    let seat = ledge - vec2(0.0, (2.0 + lift + hop) * m);
+    // a tap on the hero presses it down (0.96 for 80 ms, #701); with nothing to do it also wiggles
+    let (tap, nothing) = HERO.get();
+    let ago = (get_time() - tap) as f32;
+    let press = if ago < 0.08 { 0.96 } else { 1.0 };
+    let wiggle = if nothing && ago < 0.4 { (ago * 45.0).sin() * (1.0 - ago / 0.4) * 5.0 } else { 0.0 };
+    let seat = ledge + vec2(wiggle * m, -(2.0 + lift + hop) * m);
     jw.glow(heart - vec2(0.0, lift * m), 110.0 * m * pulse, fade(tint, if bud.is_some() { 0.45 } else { 0.2 }));
     if give > 0.0 && give < 1.0 {
         jw.glow(heart - vec2(0.0, lift * m), 60.0 * m, fade(WHITE, 0.6 * (give * std::f32::consts::PI).sin()));
     }
-    let h = 160.0 * m * (1.0 + (now * 1.4).sin() * 0.008) * arrive * regrow;
+    let h = 160.0 * m * (1.0 + (now * 1.4).sin() * 0.008) * arrive * regrow * press;
     match bud {
         Some(b) if h > 1.0 => grown(art, b, stage, seat, super::pot_sheet::bloom_h_fit(art, b, h, 220.0 * m)),
         Some(_) => {}
@@ -585,7 +658,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
         let t0 = 0.35 + 0.12 * i as f32;
         let s = pop(t, t0, 0.4);
         let fold = if i == BENCH || !after { 0.0 } else { ease((t - 1.5) / 0.3) };
-        if s <= 0.0 || fold >= 1.0 {
+        if s <= 0.0 || fold >= 1.0 || (i != BENCH && made.is_some()) {
             continue;
         }
         let p = heart.lerp(k.p(x, y), ease((t - t0) / 0.4) * (1.0 - fold));
@@ -619,7 +692,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
         }
         let label = match (i, asleep) {
             (BENCH, false) => USES[i].to_string(),
-            (BENCH, true) => format!("{} \u{b7} lv {}", USES[i], UNLOCK_AT[charm]),
+            (BENCH, true) => format!("{} \u{b7} map lv {}", USES[i], UNLOCK_AT[charm]),
             _ => format!("{} \u{b7} soon", USES[i]),
         };
         // the bench's label steps aside for its "+1" as it bursts
@@ -635,7 +708,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
             let why = match i {
                 0 => "I'm still dreaming up outfit magic! soon \u{2728}".to_string(),
                 1 => "I'm still building the moon forge! soon \u{2728}".to_string(),
-                _ => format!("the {} is napping till level {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]),
+                _ => format!("the {} is napping till map level {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]),
             };
             if asleep {
                 blocked(hit, &why);
@@ -701,10 +774,46 @@ mod tests {
         s.caves.nooks[3] = Nook { bud: Some(Bud::Plant(Species::Enoki)), grown: 5, regrowing: true, ..Default::default() };
         assert_eq!(plaque_text(&s, 0), ("Ruby".into(), "grown \u{b7} full of magic".into()));
         assert_eq!(todo(&s, 0), Some("use its magic"));
-        assert_eq!(plaque_text(&s, 3).1, format!("grows again in {} min", caves::MUSHROOM_MIN - 5));
+        assert_eq!(plaque_text(&s, 3).1, format!("{} focused min to grow again", caves::MUSHROOM_MIN - 5));
         assert_eq!(todo(&s, 3), None, "no violet to help");
         s.garden.mana[VIOLET] = 1;
-        assert_eq!(todo(&s, 3), Some("help it grow"));
+        assert_eq!(todo(&s, 3), None, "a growing nook has no ribbon, the sweep helps it (#688)");
+        assert!(sweeps(&s, 3));
         assert!(matches!(stage(&s.caves, 0), Stage::Bloom) && matches!(stage(&s.caves, 3), Stage::Sprout));
+    }
+
+    fn grown_save() -> Save {
+        let mut s = Save::new();
+        s.satchel.unlock(u32::MAX);
+        s.caves.nooks[1] = Nook { bud: Some(Bud::Crystal(Crystal::Ruby)), grown: caves::CRYSTAL_MIN, ..Default::default() };
+        s.caves.nooks[2] = Nook { bud: Some(Bud::Crystal(Crystal::Ruby)), grown: caves::CRYSTAL_MIN, ..Default::default() };
+        s.caves.nooks[3] = Nook { bud: Some(Bud::Plant(coven_meta::garden::Species::Enoki)), grown: 5, ..Default::default() };
+        s.caves.nooks[4] = Nook { bud: Some(Bud::Plant(coven_meta::garden::Species::Enoki)), grown: caves::MUSHROOM_MIN, ..Default::default() };
+        s
+    }
+
+    #[test]
+    fn it_opens_on_the_first_nook_with_something_ready() {
+        let s = grown_save();
+        assert_eq!(first_ready(&s.caves, 3), 1);
+        assert_eq!(first_ready(&Save::new().caves, 3), 3, "nothing ready keeps the last pick");
+    }
+
+    #[test]
+    fn a_hero_tap_has_the_ribbons_job_on_a_grown_crystal_or_mushroom_and_none_while_growing() {
+        let s = grown_save();
+        assert_eq!((todo(&s, 1), todo(&s, 4), todo(&s, 3)), (Some("use its magic"), Some("pick it"), None));
+    }
+
+    #[test]
+    fn a_sweep_sets_every_crystal_picks_mushrooms_and_helps_growing_nooks() {
+        let mut s = grown_save();
+        s.garden.mana[VIOLET] = 1;
+        let before: u32 = s.satchel.uses.iter().sum();
+        assert!((1..=4).all(|i| sweeps(&s, i)) && !sweeps(&s, 0));
+        assert!(matches!(sweep_one(&mut s, 1), Some(Hit::Set(..))) && matches!(sweep_one(&mut s, 2), Some(Hit::Set(..))));
+        assert!(matches!(sweep_one(&mut s, 4), Some(Hit::Picked(_))) && matches!(sweep_one(&mut s, 3), Some(Hit::Helped)));
+        assert!(sweep_one(&mut s, 3).is_none(), "once a growth");
+        assert_eq!(s.satchel.uses.iter().sum::<u32>() - before, 2, "two charms set");
     }
 }
