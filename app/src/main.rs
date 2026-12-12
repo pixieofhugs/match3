@@ -2723,6 +2723,7 @@ async fn main() {
         }
     }
     assert!(!levels.is_empty(), "no levels found");
+    log::install_panic_hook();
     log::log("open", "");
     if let Some(addr) = log::RECEIVER.filter(|a| cfg!(target_os = "android") && !a.is_empty()) {
         std::thread::spawn(move || loop {
@@ -3138,6 +3139,7 @@ async fn main() {
                 for (k, line) in stats.iter().enumerate() {
                     text_s(line, screen_width() / 2.0, (90.0 + 34.0 * k as f32) * u, 24.0 * u, INK);
                 }
+                text_s(option_env!("SIGILS_VERSION").unwrap_or("dev build"), screen_width() / 2.0, screen_height() - 30.0 * u, 18.0 * u, INK);
                 let k = Mock::new();
                 let back = k.p(40.0, 38.0);
                 if corner_btn(&jw, back, 24.0 * k.m, Glyph::Back, k.m) {
