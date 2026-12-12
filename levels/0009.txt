@@ -1,8 +1,8 @@
 // 9: intro: combos (swap two power pieces) · easy
 moves 20
 colors 4
-goal yellow 18
-goal red 18
+goal yellow 40
+goal red 40
 grid
 .......
 .......
