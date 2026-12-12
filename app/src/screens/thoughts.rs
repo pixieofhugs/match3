@@ -10,6 +10,8 @@ const WORDS: f32 = 0.59;
 const HOLD: f32 = 6.0;
 const POOF: f32 = 0.3;
 const BURST: usize = 7;
+/// Calm pages (`screen::reduced`): the whole cloud fades in over this, and out over `POOF`.
+const CALM_IN: f32 = 0.3;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Beat {
@@ -28,6 +30,15 @@ fn beat(age: f32, gap: f32) -> Beat {
         a if a < HOLD + POOF => Beat::Poof((a - HOLD) / POOF),
         a if a < HOLD + POOF + gap => Beat::Gap,
         _ => Beat::Next,
+    }
+}
+
+/// The calm cloud's opacity at `b`: no puffs, grow or burst, only a fade.
+fn calm_alpha(b: Beat) -> f32 {
+    match b {
+        Beat::Up(t) => (t / CALM_IN).clamp(0.0, 1.0),
+        Beat::Poof(u) => 1.0 - u,
+        Beat::Gap | Beat::Next => 0.0,
     }
 }
 
@@ -84,7 +95,27 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
     }
     let m = k.m;
     let mut hit = None;
-    match beat(age, gap_for(run.idx)) {
+    let words = |r: Rect, a: f32| {
+        let lines = wrap(Style::Speech.px(14.0 * m), &thoughts[run.idx], 102.0 * m);
+        let top = r.center().y - 9.5 * m * lines.len() as f32 + 8.0 * m;
+        for (i, l) in lines.iter().enumerate() {
+            text(Style::Speech.px(14.0 * m).tint(fade(PLUM, a)), l, vec2(r.center().x, top + (14.0 + 19.0 * i as f32) * m), 0.5);
+        }
+    };
+    let b = beat(age, gap_for(run.idx));
+    if screen::reduced() && matches!(b, Beat::Up(_) | Beat::Poof(_)) {
+        stage::layer(calm_alpha(b));
+        screens::cloud_shape(k, r, None, now);
+        words(r, 1.0);
+        stage::layer(1.0);
+        if matches!(b, Beat::Up(t) if t >= CALM_IN) && tapped(r) {
+            run.tapped = true;
+            hit = Some(run.idx);
+        }
+        RUN.set(Some(run));
+        return hit;
+    }
+    match b {
         Beat::Next => {
             run.idx = next_index(run.idx, thoughts.len());
             run.since = now;
@@ -93,7 +124,6 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
         Beat::Up(t) => {
             let pop = |t0: f32| place::pop(t, t0, 0.15).max(0.0);
             // trail puffs from her head toward the cloud, small to large
-            let c = r.center();
             let edge = vec2(toward.x.clamp(r.x, r.right()), toward.y.clamp(r.y, r.bottom()));
             for (i, &t0) in PUFFS.iter().enumerate() {
                 let p = toward.lerp(edge, 0.3 + 0.2 * i as f32);
@@ -106,12 +136,7 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
             if s > 0.0 {
                 let grown = Rect::new(edge.x + (r.x - edge.x) * s, edge.y + (r.y - edge.y) * s, r.w * s, r.h * s);
                 screens::cloud_shape(k, grown, None, now);
-                let a = ((t - WORDS) / 0.2).clamp(0.0, 1.0);
-                let lines = wrap(Style::Speech.px(14.0 * m), &thoughts[run.idx], 102.0 * m);
-                let top = c.y - 9.5 * m * lines.len() as f32 + 8.0 * m;
-                for (i, l) in lines.iter().enumerate() {
-                    text(Style::Speech.px(14.0 * m).tint(fade(PLUM, a)), l, vec2(c.x, top + (14.0 + 19.0 * i as f32) * m), 0.5);
-                }
+                words(r, ((t - WORDS) / 0.2).clamp(0.0, 1.0));
             }
             if t >= GROW.0 + GROW.1 && tapped(r) {
                 run.tapped = true;
@@ -156,5 +181,11 @@ mod tests {
         assert!(matches!(beat(6.1, 2.0), Beat::Poof(_)));
         assert_eq!(beat(7.0, 2.0), Beat::Gap);
         assert_eq!(beat(8.4, 2.0), Beat::Next);
+    }
+
+    #[test]
+    fn calm_pages_fade_the_cloud_in_and_out() {
+        assert_eq!([calm_alpha(beat(0.0, 2.0)), calm_alpha(beat(0.15, 2.0)), calm_alpha(beat(3.0, 2.0))], [0.0, 0.5, 1.0]);
+        assert_eq!([calm_alpha(Beat::Poof(0.25)), calm_alpha(beat(7.0, 2.0))], [0.75, 0.0]);
     }
 }
