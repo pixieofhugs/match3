@@ -42,6 +42,16 @@ fn current_save_loads_and_round_trips() {
     let s = load("v1_current");
     assert_eq!((s.bank.moves, s.progress.level(), s.garden.pots[2]), (77, 3, Some(Bud::Plant(Species::Daisy))));
     assert!(s.calm && xp::xp_for(3) <= 400);
+    assert_eq!(Save::from_json(&s.to_json()), Ok(s.clone()));
+    // serde fills a missing field with its default, so the round trip alone can't tell a stale fixture: compare the JSON itself
+    let fixture = std::fs::read_to_string(format!("{}/tests/saves/v1_current/save.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let (old, new): (serde_json::Value, serde_json::Value) = (serde_json::from_str(&fixture).unwrap(), serde_json::from_str(&s.to_json()).unwrap());
+    assert_eq!(old, new, "the Save layout changed: add a new fixture era");
+}
+
+#[test]
+fn harvest_era_save_gets_an_empty_barn() {
+    let s = load("v1_harvest");
+    assert_eq!((s.bank.moves, s.progress.level()), (77, 3));
     assert_eq!(s.barn, Default::default(), "from before the Barn: an empty one");
-    assert_eq!(Save::from_json(&s.to_json()), Ok(s));
 }

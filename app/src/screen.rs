@@ -253,7 +253,7 @@ pub enum Motion {
     Cut,
     /// Springs up with a little overshoot while its scrim fades.
     Popup,
-    /// Win: a bigger overshoot and a ring of sparkles.
+    /// Win (#359): a popup whose frame catches the lights rising off the board, then each result stamps in (see `win_part_at`).
     Burst,
     /// Slides up from the bottom.
     Sheet,
@@ -281,6 +281,14 @@ thread_local! {
     static REDUCED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static ARRIVAL: std::cell::Cell<(f32, bool)> = const { std::cell::Cell::new((f32::INFINITY, false)) };
     static POPUP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static WIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// The current popup is Win (#359): its parts follow `win_part_at`.
+pub fn set_win(on: bool) {
+    WIN.set(on);
+}
+pub fn win_on() -> bool {
+    WIN.get()
 }
 /// The current screen is a popup (#358): its parts follow `pop_part_at`, not the page change's bloom.
 pub fn set_popup(on: bool) {
@@ -321,13 +329,13 @@ pub struct Part {
 }
 const PART_SETTLED: Part = Part { alpha: 1.0, scale: 1.0, dy: 0.0, trace: 1.0 };
 
-fn win(s: f32, a: f32, d: f32) -> f32 {
+pub fn win(s: f32, a: f32, d: f32) -> f32 {
     ((s - a) / d).clamp(0.0, 1.0)
 }
-fn out(x: f32) -> f32 {
+pub fn out(x: f32) -> f32 {
     1.0 - (1.0 - x).powi(3)
 }
-fn in_out(x: f32) -> f32 {
+pub fn in_out(x: f32) -> f32 {
     if x < 0.5 { 4.0 * x * x * x } else { 1.0 - (-2.0 * x + 2.0).powi(3) / 2.0 }
 }
 /// When part `i` starts to bloom, seconds into the new screen (the change's clock less the exit): top to bottom, 0.04 s apart.
@@ -371,23 +379,60 @@ pub fn pop_part_at(since: f32, leaving: bool, i: usize, goal: bool) -> Part {
     }
     Part { alpha: out(q), dy: 8.0 * 1.8 * (1.0 - out(q)), ..PART_SETTLED }
 }
+/// Win's parts (#359): 0 the frame, 1 the title, 2..=5 the loot stamping in, 6 the road, 7 the button and lockets, 8 the rest
+/// (settled until it leaves). Starts in seconds, from the mock; lengths are mockup px (the mock's canvas is 1.8x smaller).
+fn win_start(i: usize) -> f32 {
+    match i {
+        0 => 0.36,
+        1 => 0.55,
+        2..=5 => 0.72 + 0.16 * (i - 2) as f32,
+        6 => 1.25,
+        _ => 1.3,
+    }
+}
+pub fn win_part_at(since: f32, leaving: bool, i: usize) -> Part {
+    if leaving {
+        return pop_part_at(since, true, i, false);
+    }
+    if since.is_infinite() || i > 7 {
+        return PART_SETTLED;
+    }
+    let q = win(since, win_start(i), [0.26, 0.22, 0.2, 0.2, 0.2, 0.2, 0.22, 0.22][i]);
+    match i {
+        0 => Part { trace: in_out(q), ..PART_SETTLED },
+        1 => Part { alpha: out(q), dy: -8.0 * 1.8 * (1.0 - out(q)), ..PART_SETTLED },
+        2..=5 => Part { alpha: out(q), scale: 1.0 + 0.9 * (1.0 - out(q)), ..PART_SETTLED },
+        6 => Part { alpha: out(q), dy: 6.0 * 1.8 * (1.0 - out(q)), ..PART_SETTLED },
+        _ => Part { alpha: out(q), dy: 8.0 * 1.8 * (1.0 - out(q)), ..PART_SETTLED },
+    }
+}
+fn start(i: usize) -> f32 {
+    if WIN.get() { win_start(i) } else { pop_start(i) }
+}
 /// How far a popup goal's expanding ring has gone (0..1, 0 before and after), and the button's shine sweep (0..1).
-pub fn pop_ring(since: f32, i: usize) -> f32 {
-    let q = win(since, pop_start(i), 0.22);
+pub fn pop_ring(since: f32, leaving: bool, i: usize) -> f32 {
+    if leaving {
+        return 0.0;
+    }
+    let q = win(since, start(i), 0.22);
     if q < 1.0 { q } else { 0.0 }
 }
 pub fn pop_shine(since: f32, i: usize) -> f32 {
-    win(since, pop_start(i) + 0.22, 0.28)
+    win(since, start(i) + 0.22, 0.28)
 }
 /// Part `i` of the current screen (see `set_arrival`); a popup's `goal` pops instead of rising.
 pub fn part_kind(i: usize, goal: bool) -> Part {
     let (since, leaving) = ARRIVAL.get();
-    if POPUP.get() { pop_part_at(since, leaving, i, goal) } else { part_at(since, leaving, i) }
+    match (POPUP.get(), WIN.get()) {
+        (true, true) => win_part_at(since, leaving, i),
+        (true, false) => pop_part_at(since, leaving, i, goal),
+        _ => part_at(since, leaving, i),
+    }
 }
 /// Part `i` takes taps once it has bloomed (a popup's, once it has landed).
 pub fn part_live(i: usize) -> bool {
     let (since, leaving) = ARRIVAL.get();
-    let at = if POPUP.get() { pop_start(i) + 0.22 } else { bloom_at(i) + 0.26 };
+    let at = if POPUP.get() { start(i) + 0.22 } else { bloom_at(i) + 0.26 };
     !leaving && since >= at
 }
 /// Star `i`: how far along its flight from the old part to the new one (0..1), and its opacity. `fresh` stars (no old
@@ -411,9 +456,9 @@ impl Motion {
             Motion::Cut => 0.0,
             Motion::Page => 0.25,
             Motion::Stars => PART_ARRIVE,
-            Motion::Burst => 0.35,
+            Motion::Burst if !reduced() => 1.55,
             Motion::Popup if !reduced() => 1.0,
-            Motion::Popup | Motion::Sheet => 0.3,
+            Motion::Popup | Motion::Burst | Motion::Sheet => 0.3,
         }
     }
     /// Seconds an exit takes: shorter than the entrance.
@@ -421,7 +466,7 @@ impl Motion {
         match self {
             Motion::Cut => 0.0,
             Motion::Stars => PART_EXIT,
-            Motion::Popup if !reduced() => 0.4,
+            Motion::Popup | Motion::Burst if !reduced() => 0.4,
             _ => 0.15,
         }
     }
@@ -438,13 +483,11 @@ pub struct Shown {
     pub scrim: f32,
     /// How much a dark veil covers the screen.
     pub veil: f32,
-    /// Progress of Win's sparkle ring; 1 when it's done.
-    pub burst: f32,
     /// How opaque the popup layer is (what `stage::layer` applies); 0 when an exit ends, so nothing cuts out.
     pub alpha: f32,
 }
 
-pub const SETTLED: Shown = Shown { scale: 1.0, rise: 0.0, scrim: 1.0, veil: 0.0, burst: 1.0, alpha: 1.0 };
+pub const SETTLED: Shown = Shown { scale: 1.0, rise: 0.0, scrim: 1.0, veil: 0.0, alpha: 1.0 };
 
 /// Ease-out with overshoot (CSS's easeOutBack, a little springier).
 fn back(x: f32) -> f32 {
@@ -465,20 +508,18 @@ pub fn shown(m: Motion, t: f32, leaving: bool, from_page: bool) -> Shown {
         let e = x * x;
         return match m {
             // the constellation popup's parts and thread fade themselves (see `pop_part_at`); its layer fades last as a net
-            Popup if !reduced() => Shown { scrim: 1.0 - win(t, 0.08, 0.3), alpha: 1.0 - win(t, 0.28, 0.12), ..SETTLED },
-            Popup => Shown { scrim: 1.0 - x, alpha: 1.0 - x, ..SETTLED },
-            Burst => Shown { scale: 1.0 - 0.3 * e, scrim: 1.0 - x, alpha: 1.0 - x, ..SETTLED },
+            Popup | Burst if !reduced() => Shown { scrim: 1.0 - win(t, 0.08, 0.3), alpha: 1.0 - win(t, 0.28, 0.12), ..SETTLED },
+            Popup | Burst => Shown { scrim: 1.0 - x, alpha: 1.0 - x, ..SETTLED },
             Sheet => Shown { rise: 0.5 * e, veil: x, ..SETTLED },
             _ => Shown { rise: -0.02 * e, veil: x, ..SETTLED },
         };
     }
     let out = 1.0 - (1.0 - x).powi(3);
     match m {
-        Popup => {
+        Popup | Burst => {
             let o = if reduced() { out } else { 1.0 - (1.0 - win(t, 0.0, 0.3)).powi(3) };
             Shown { scrim: o, veil: if from_page { 1.0 - o } else { 0.0 }, alpha: if reduced() { o } else { 1.0 }, ..SETTLED }
         }
-        Burst => Shown { scale: 0.4 + 0.6 * back(x), scrim: out, burst: x, ..SETTLED },
         Sheet => Shown { rise: 1.0 - out, veil: 1.0 - out, ..SETTLED },
         _ => Shown { rise: 0.04 * (1.0 - out), veil: 1.0 - out, ..SETTLED },
     }
@@ -489,7 +530,7 @@ pub fn shown(m: Motion, t: f32, leaving: bool, from_page: bool) -> Shown {
 pub fn busy(screen: Screen, since: f32, leaving: bool) -> bool {
     let parts = match screen.motion() {
         Motion::Stars => true,
-        Motion::Popup => !reduced(),
+        Motion::Popup | Motion::Burst => !reduced(),
         _ => false,
     };
     leaving || (since < screen.motion().enter() && !parts)
@@ -817,7 +858,7 @@ mod tests {
     #[test]
     fn every_entrance_settles_and_every_exit_is_shorter() {
         for m in [Motion::Popup, Motion::Burst, Motion::Sheet, Motion::Page] {
-            assert!(m.exit() < m.enter() && (m.enter() <= 0.35 || m == Motion::Popup), "{m:?}");
+            assert!(m.exit() < m.enter() && (m.enter() <= 0.35 || matches!(m, Motion::Popup | Motion::Burst)), "{m:?}");
             for from_page in [false, true] {
                 assert_ne!(shown(m, 0.0, false, from_page), SETTLED, "{m:?} starts unsettled");
                 let end = shown(m, m.enter(), false, from_page);
@@ -832,7 +873,7 @@ mod tests {
     #[test]
     fn popups_overshoot_and_exits_fade_out() {
         let peak = |m| (1..35).map(|i| shown(m, i as f32 * 0.01, false, false).scale).fold(0.0, f32::max);
-        assert!(peak(Motion::Burst) > 1.1 && peak(Motion::Popup) == 1.0, "the popup's parts move; only Win's card springs");
+        assert!(peak(Motion::Burst) == 1.0 && peak(Motion::Popup) == 1.0, "the popup's parts move; the card never springs");
         assert_eq!(shown(Motion::Popup, 0.4, true, false).scrim, 0.0);
         assert_eq!(shown(Motion::Page, 0.15, true, false).veil, 1.0);
         // a sheet starts a whole screen down
@@ -869,6 +910,7 @@ mod tests {
         assert!((1..22).any(|j| at(pop_start(3) + 0.01 * j as f32, 3, true).scale > 1.0));
         // out: the contents lift and fade by 0.1 s, the frame un-threads by 0.27 s
         assert_eq!((pop_part_at(0.1, true, 4, false).alpha, pop_part_at(0.27, true, 0, false).trace), (0.0, 0.0));
+        assert!(pop_ring(pop_start(3) + 0.1, false, 3) > 0.0 && pop_ring(pop_start(3) + 0.1, true, 3) == 0.0, "no ring while leaving");
         // taps: a button takes them once it has landed (~0.75 s for the 6th), never while leaving
         set_arrival(pop_start(6) + 0.22, false);
         assert!(part_live(6) && pop_start(6) + 0.22 < 0.8 && !part_live(7));
@@ -1062,21 +1104,39 @@ mod tests {
     }
 
     #[test]
+    fn win_lands_its_results_in_turn_and_the_button_by_1_52_s() {
+        let at = |s: f32, i| win_part_at(s, false, i);
+        assert_eq!((at(0.36, 0).trace, at(0.62, 0).trace), (0.0, 1.0));
+        assert_eq!(at(0.72, 2).scale, 1.9);
+        assert!(at(0.9, 3).alpha > 0.0 && at(0.9, 3).scale > 1.0 && at(0.9, 4).alpha == 0.0);
+        assert_eq!(at(1.6, 7), PART_SETTLED);
+        set_popup(true);
+        set_win(true);
+        set_arrival(1.4, false);
+        assert!(!part_live(7));
+        set_arrival(1.53, false);
+        assert!(part_live(7));
+        set_arrival(f32::INFINITY, false);
+        set_win(false);
+        set_popup(false);
+    }
+
+    #[test]
     fn the_stop_nudge_waits_to_land() {
         // OutOfMoves doesn't hold taps, so the nudge's buttons wait on its own part
         assert!(!busy(OutOfMoves, 0.1, false));
         set_popup(true);
         set_arrival(0.1, false);
-        assert!(!part_live(1));
+        assert!(!part_live(crate::screens::stop_nudge::PART));
         set_arrival(f32::INFINITY, false);
-        assert!(part_live(1));
+        assert!(part_live(crate::screens::stop_nudge::PART));
         set_popup(false);
     }
 
     #[test]
     fn taps_wait_out_the_transition() {
-        assert!(busy(Win, 0.1, false));
-        assert!(!busy(Win, 0.36, false));
+        // Win's parts take taps as they land too (#359)
+        assert!(!busy(Win, 0.1, false) && busy(Win, 0.1, true));
         // a popup's parts take taps one by one as they land (`part_live`), so only its calm version waits
         assert!(!busy(Pause, 0.1, false));
         set_reduced(true);

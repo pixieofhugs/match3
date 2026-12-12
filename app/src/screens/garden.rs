@@ -82,6 +82,8 @@ struct Plot {
     bud: Option<Bud>,
     bloomed: bool,
     frac: f32,
+    /// Harvested and growing back: it shows as a bud, never a fresh sprout (#408).
+    regrowing: bool,
 }
 
 fn plot(g: &Garden, i: usize) -> Plot {
@@ -92,12 +94,12 @@ fn plot(g: &Garden, i: usize) -> Plot {
         (_, true) => 1.0,
         _ => g.grown.get(i).copied().unwrap_or(0) as f32 / BLOOM_MIN as f32,
     };
-    Plot { bud, bloomed, frac }
+    Plot { bud, bloomed, frac, regrowing: bud.is_some() && g.harvested.get(i).copied().unwrap_or(false) }
 }
 
 impl Plot {
     fn stage(&self) -> Stage {
-        match (self.bloomed, self.frac < 0.34) {
+        match (self.bloomed, self.frac < 0.34 && !self.regrowing) {
             (true, _) => Stage::Bloom,
             (_, true) => Stage::Sprout,
             _ => Stage::Bud,
@@ -576,7 +578,7 @@ mod tests {
         // a harvest puts it back to the start of its growth, still planted
         g.harvest(2);
         let p = plot(&g, 2);
-        assert!(!p.bloomed && p.bud.is_some() && matches!(p.stage(), Stage::Sprout) && line(&g, 2, &p) == "blooms again in 25 min");
+        assert!(!p.bloomed && p.bud.is_some() && matches!(p.stage(), Stage::Bud) && line(&g, 2, &p) == "blooms again in 25 min");
         g.bloom(10, || 1);
         assert_eq!(line(&g, 2, &plot(&g, 2)), "blooms again in 15 min", "still regrowing after some focus");
     }

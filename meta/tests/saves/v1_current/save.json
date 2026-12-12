@@ -16,7 +16,10 @@
     "food": [],
     "decorations": [],
     "crystals": [],
-    "energy": 2
+    "energy": 2,
+    "grown": [],
+    "watered": [],
+    "harvested": []
   },
   "sounds": [true, true, false],
   "apps": [{ "pkg": "com.example.timewaster", "on": false }],
@@ -29,5 +32,14 @@
   "hints": ["welcome"],
   "tutorial": true,
   "brews": { "running": [], "basket": [] },
-  "calm": true
+  "calm": true,
+  "barn": {
+    "stalls": [
+      { "lit": 0, "done_min": 0, "basket": 0 },
+      { "lit": 0, "done_min": 0, "basket": 0 },
+      { "lit": 0, "done_min": 0, "basket": 0 },
+      { "lit": 0, "done_min": 0, "basket": 0 }
+    ],
+    "pantry": [0, 0, 0, 0]
+  }
 }

@@ -73,6 +73,7 @@ pub fn begin(stars: bool, since: f32, leaving: bool, pin: Option<f32>) {
     LAYER.set(1.0);
     PANEL.set(None);
     screen::set_popup(false);
+    screen::set_win(false);
     SEEN_LEAVE.set(SEEN_LEAVE.get() || leaving);
     let since = match pin {
         Some(p) if !leaving && SEEN_LEAVE.get() => (p - screen::PART_EXIT).max(0.0),
@@ -90,6 +91,11 @@ pub fn popup(since: f32, leaving: bool, pin: Option<f32>) {
         _ => since,
     };
     screen::set_arrival(if screen::reduced() { f32::INFINITY } else { since }, leaving);
+}
+
+/// Makes this frame's popup Win (#359), after `popup`: its parts follow `screen::win_part_at`.
+pub fn win() {
+    screen::set_win(true);
 }
 
 /// Makes `r` the part drawn next: its arrival becomes the transform, and its centre is where a star lands.
@@ -119,7 +125,8 @@ fn part_kind(i: usize, r: Rect, goal: bool) {
 
 /// The current popup goal's expanding ring, 0 when it isn't running, and the current button's shine sweep, 0..1 (1 when settled).
 pub fn ring() -> f32 {
-    screen::pop_ring(screen::arrival().0, CUR.get())
+    let (since, leaving) = screen::arrival();
+    screen::pop_ring(since, leaving, CUR.get())
 }
 pub fn shine() -> f32 {
     let (since, leaving) = screen::arrival();
@@ -158,6 +165,10 @@ pub fn end(jw: &Jewels, leaving: bool) {
         return;
     }
     if screen::popup() {
+        // Win's lights stand in for the falling star, so only its exit has one
+        if screen::win_on() && !leaving {
+            return;
+        }
         return popup_star(jw, since, leaving);
     }
     let to = DECL.with(|d| d.borrow().clone());
