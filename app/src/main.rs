@@ -3198,6 +3198,9 @@ async fn main() {
                     log_.push_str(&format!("{x}\t{y}\t{}\t{}\t{}\t{}\t{}\t{:?}\n", seen.0 as u8, sound as u8, seen.1.is_some() as u8, saved as u8, picked as u8, seen.1.clone().unwrap_or_default()));
                     // reset to the opening state
                     mode = *m0;
+                    if mode == Screen::KitchenPlace {
+                        screens::kitchen::open(None); // its mode and picks are thread-locals the reset doesn't restore
+                    }
                     save = s0.clone();
                     (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me) = locals.clone();
                     if let Some(s) = ghost_snap.clone() {
