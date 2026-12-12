@@ -7,17 +7,23 @@ use std::{collections::BTreeMap, fs, path::Path};
 
 const EXEMPT: [&str; 6] = ["ui/theme.rs", "jewel.rs", "blockers.rs", "plants.rs", "bumbleina.rs", "effects.rs"];
 
-/// Each `hex(0x…)` or `Color::new(…)` in `src`, as its text up to the closing bracket, whitespace squeezed.
+/// Each `hex(0x…)`, `Color::new(…)`, `Color::from_rgba(…)`, `color_u8!(…)` or `Color { r: … }` literal in `src`,
+/// as its text up to the closing bracket, whitespace squeezed. Brackets count `{}` too, so struct literals end at `}`.
 fn sites(src: &str) -> Vec<String> {
-    let starts = src.match_indices("hex(0x").chain(src.match_indices("Color::new("));
+    let starts = src
+        .match_indices("hex(0x")
+        .chain(src.match_indices("Color::new("))
+        .chain(src.match_indices("Color::from_rgba("))
+        .chain(src.match_indices("color_u8!("))
+        .chain(src.match_indices("Color { r:"));
     let mut out: Vec<(usize, String)> = starts
         .map(|(i, _)| {
             let mut depth = 0;
             let end = src[i..]
                 .char_indices()
                 .find(|&(_, c)| {
-                    depth += (c == '(') as i32 - (c == ')') as i32;
-                    c == ')' && depth == 0
+                    depth += matches!(c, '(' | '{') as i32 - matches!(c, ')' | '}') as i32;
+                    matches!(c, ')' | '}') && depth == 0
                 })
                 .map_or(src.len(), |(j, _)| i + j + 1);
             (i, src[i..end].split_whitespace().collect::<Vec<_>>().join(" "))
@@ -61,5 +67,8 @@ fn colour_literals_live_in_the_theme() {
 fn a_site_runs_to_its_closing_bracket() {
     let src = "a(hex(0xffffff)); b(Color::new(0.1, 0.2,\n   0.3, f(x)));";
     assert_eq!(sites(src), ["hex(0xffffff)", "Color::new(0.1, 0.2, 0.3, f(x))"]);
+    assert_eq!(sites("c(Color::from_rgba(1, 2, 3, 4));"), ["Color::from_rgba(1, 2, 3, 4)"]);
+    assert_eq!(sites("d(color_u8!(1, 2, 3));"), ["color_u8!(1, 2, 3)"]);
+    assert_eq!(sites("e(Color { r: 0.1, g: f(x), b: 0.3, a: 1.0 });"), ["Color { r: 0.1, g: f(x), b: 0.3, a: 1.0 }"]);
     assert_eq!(tally(["a".to_string(), "a".to_string()])["a"], 2);
 }
