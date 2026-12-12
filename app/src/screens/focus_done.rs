@@ -113,6 +113,29 @@ fn news_rows(w: &[f32], dot: f32, avail: f32) -> (Vec<Vec<usize>>, f32) {
     (rows, (avail / widest).min(1.0))
 }
 
+/// The news's pen size, and the least it shrinks to: 12px, the size readable on the phone.
+const NEWS_PX: f32 = 13.0;
+const NEWS_MIN_PX: f32 = 12.0;
+
+/// The news parts that fit two rows at `NEWS_MIN_PX` or more (`w` measures a part at `NEWS_PX`): all of them, else
+/// without "& more", else dropping the last part until they fit (Main's glow still shows that place).
+/// The kept parts, their rows, and the scale from `NEWS_PX`.
+fn news_fit(parts: &[&str], w: impl Fn(&str) -> f32, dot: f32, avail: f32) -> (Vec<String>, Vec<Vec<usize>>, f32) {
+    let mut keep: Vec<String> = parts.iter().map(|s| s.to_string()).collect();
+    for tries in 0.. {
+        let (rows, fit) = news_rows(&keep.iter().map(|s| w(s)).collect::<Vec<_>>(), dot, avail);
+        if fit * NEWS_PX >= NEWS_MIN_PX || keep.len() <= 1 {
+            return (keep, rows, fit);
+        }
+        if tries == 0 {
+            keep = keep.iter().map(|s| s.trim_end_matches(" & more").to_string()).collect();
+        } else {
+            keep.pop();
+        }
+    }
+    unreachable!()
+}
+
 /// The buds card's button: See when something bloomed, else Garden, never a road to an empty Bloom (#257).
 fn buds_button(new: usize) -> (&'static str, Event) {
     if new > 0 { ("See", Event::OpenBloom) } else { ("Garden", Event::Garden) }
@@ -191,16 +214,17 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     }
     // under it, her news from the other places: each part opens its place, and drops off once collected
     if !told.is_empty() {
-        let pen = Style::Speech.px(13.0 * m);
-        let widths: Vec<f32> = told.iter().map(|(_, t)| measure(pen, t)).collect();
-        let (rows, fit) = news_rows(&widths, measure(pen, " · "), 236.0 * m);
-        let pen = Style::Speech.px(13.0 * m * fit);
+        let pen = Style::Speech.px(NEWS_PX * m);
+        let parts: Vec<&str> = told.iter().map(|(_, t)| t.as_str()).collect();
+        let (said, rows, fit) = news_fit(&parts, |t| measure(pen, t), measure(pen, " · "), 236.0 * m);
+        let pen = Style::Speech.px(NEWS_PX * m * fit);
         let dot = measure(pen, " · ");
+        let widths: Vec<f32> = said.iter().map(|t| measure(pen, t)).collect();
         for (j, row) in rows.iter().enumerate() {
             let ly = y(578.0 + 14.0 * j as f32);
-            let mut x = k.p(261.0, 0.0).x - (row.iter().map(|&i| widths[i] * fit).sum::<f32>() + dot * (row.len() - 1) as f32) / 2.0;
+            let mut x = k.p(261.0, 0.0).x - (row.iter().map(|&i| widths[i]).sum::<f32>() + dot * (row.len() - 1) as f32) / 2.0;
             for (n, &i) in row.iter().enumerate() {
-                let ((p, t), w) = (&told[i], widths[i] * fit);
+                let ((p, _), t, w) = (&told[i], &said[i], widths[i]);
                 if n > 0 {
                     text(pen.tint(LABEL), " · ", vec2(x, ly), 0.0);
                     x += dot;
@@ -252,13 +276,15 @@ mod tests {
     #[test]
     fn the_news_never_takes_a_third_row() {
         // the widest triple, at about 6.4px a character of 13px Speech
-        let w: Vec<f32> = ["the Hums made honey & more", "the dragonfruit bowl is ready", "a chanterelle popped up"].iter().map(|t| t.len() as f32 * 6.4).collect();
+        let w = |t: &str| t.len() as f32 * 6.4;
         let (dot, avail) = (14.0, 236.0);
-        let (rows, fit) = news_rows(&w, dot, avail);
+        let (said, rows, fit) = news_fit(&["the Hums made honey & more", "the dragonfruit bowl is ready", "a chanterelle popped up"], w, dot, avail);
         assert!(rows.len() <= 2, "{rows:?}");
-        assert_eq!(rows.concat(), vec![0, 1, 2], "every part, in order");
+        assert!(fit * NEWS_PX >= NEWS_MIN_PX, "readable: {}px", fit * NEWS_PX);
+        assert_eq!(said[0], "the Hums made honey", "\"& more\" goes before a part does");
+        assert_eq!(rows.concat(), (0..said.len()).collect::<Vec<_>>(), "the kept parts, in order");
         for r in &rows {
-            assert!((r.iter().map(|&i| w[i]).sum::<f32>() + dot * (r.len() - 1) as f32) * fit <= avail + 0.01);
+            assert!((r.iter().map(|&i| w(&said[i])).sum::<f32>() + dot * (r.len() - 1) as f32) * fit <= avail + 0.01);
         }
         assert_eq!(news_rows(&[60.0, 60.0], dot, avail), (vec![vec![0, 1]], 1.0), "short news stays one row, full size");
     }
