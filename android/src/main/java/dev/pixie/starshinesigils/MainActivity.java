@@ -321,6 +321,11 @@ public class MainActivity extends Activity {
         super.onPause();
         QuadNative.activityOnPause();
         BellReceiver.appInFront = false;
+        if (accelOn) {
+            getSystemService(android.hardware.SensorManager.class).unregisterListener(accelListener);
+            accelOn = false;
+            accelZ = Integer.MIN_VALUE;
+        }
 
         //% MAIN_ACTIVITY_ON_PAUSE
     }
@@ -434,6 +439,25 @@ public class MainActivity extends Activity {
         } else {
             v.vibrate(android.os.VibrationEffect.createOneShot(ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
         }
+    }
+
+    // ours: face-down focus (#620). Latest accelerometer z in cm/s^2, or MIN_VALUE before the first reading.
+    // The listener starts on the first call (only while FocusSetup asks) and stops in onPause.
+    private int accelZ = Integer.MIN_VALUE;
+    private boolean accelOn;
+    private final android.hardware.SensorEventListener accelListener = new android.hardware.SensorEventListener() {
+        public void onSensorChanged(android.hardware.SensorEvent e) { accelZ = (int) (e.values[2] * 100); }
+        public void onAccuracyChanged(android.hardware.Sensor s, int a) {}
+    };
+
+    public int accelZ() {
+        if (!accelOn) {
+            android.hardware.SensorManager sm = getSystemService(android.hardware.SensorManager.class);
+            android.hardware.Sensor s = sm == null ? null : sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+            if (s == null) return Integer.MIN_VALUE;
+            accelOn = sm.registerListener(accelListener, s, android.hardware.SensorManager.SENSOR_DELAY_UI);
+        }
+        return accelZ;
     }
 
     // ours: wandered minutes (#17), ported from Finch Bridge's BridgeService.usageEvents.

@@ -143,6 +143,9 @@ pub struct Save {
     /// Reduced motion (#357): pages fade in instead of folding into stars. Off by default; old files load as off.
     #[serde(default)]
     pub calm: bool,
+    /// Face-down focus (#620): FocusSetup starts the session when the phone lies face down. Off by default; old files load as off.
+    #[serde(default)]
+    pub facedown: bool,
     /// The Barn's animals, their lanterns and baskets, and the goods they made (#438). Old files have an empty barn.
     #[serde(default)]
     pub barn: barn::Barn,
@@ -178,7 +181,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false, facedown: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
@@ -293,6 +296,7 @@ mod tests {
         assert_eq!(old.sounds, [true, true, true], "old saves keep music and sound on");
         let short = Save::from_json("{\"version\":1,\"bank\":{\"moves\":0},\"sounds\":[false]}").unwrap();
         assert_eq!(short.sounds, [false, true, true], "a shorter switch list pads with on");
+        assert!(!old.facedown, "old saves load with face-down focus off");
         assert_eq!(old.bumbleina, None);
         assert!(old.gifted);
         assert!(!old.meet(copy::Bumbleina::default()));

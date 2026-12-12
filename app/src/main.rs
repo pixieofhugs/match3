@@ -2381,13 +2381,15 @@ enum Setting {
     Tutorial,
     /// The reduced-motion page change switch (`Save::calm`).
     Calm,
+    /// The face-down focus switch (`Save::facedown`).
+    FaceDown,
     /// Not built yet.
     Soon,
 }
 /// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with the mirror.
 /// `apps_on`: block-listed apps switched on.
 #[allow(clippy::too_many_arguments)]
-fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -2415,7 +2417,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
         }
     }
 
-    let rows = |top: f32, gem: usize, items: &[(&str, Setting)], ev: &mut Option<Event>, tutorial: &mut bool, calm: &mut bool| {
+    let rows = |top: f32, gem: usize, items: &[(&str, Setting)], ev: &mut Option<Event>, tutorial: &mut bool, calm: &mut bool, facedown: &mut bool| {
         sv_calm(k.r(16.0, top, 358.0, items.len() as f32 * 46.0), 18.0 * m, m);
         for (i, &(label, kind)) in items.iter().enumerate() {
             let ry = top + i as f32 * 46.0;
@@ -2431,6 +2433,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
                 Usage => tail(ry, "open", LABEL, true),
                 Tutorial => tail(ry, if *tutorial { "on" } else { "off" }, LABEL, false),
                 Calm => tail(ry, if *calm { "on" } else { "off" }, LABEL, false),
+                FaceDown => tail(ry, if *facedown { "on" } else { "off" }, LABEL, false),
                 Soon => {
                     moon(k.p(352.0, ry + 23.0), 6.0 * m);
                     text(Style::Caption.px(12.0 * m).tint(fade(LABEL, 0.55)), "soon", vec2(k.p(340.0, 0.0).x, k.p(0.0, ry + 28.0).y), 1.0);
@@ -2445,13 +2448,14 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
                     Usage => platform::open_usage_settings(),
                     Tutorial => *tutorial = !*tutorial,
                     Calm => *calm = !*calm,
+                    FaceDown => *facedown = !*facedown,
                     Soon => {}
                 }
             }
         }
     };
     screens::section_head(jw, &k, 229.0, 4, "Focus", now);
-    rows(254.0, 4, &[("Default session", Soon), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev, tutorial, calm);
+    rows(254.0, 4, &[("Face-down focus", FaceDown), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev, tutorial, calm, facedown);
 
     screens::section_head(jw, &k, 406.0, 5, name, now);
     sv_calm(k.r(16.0, 431.0, 358.0, 112.0), 18.0 * m, m);
@@ -2467,7 +2471,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
     }
 
     screens::section_head(jw, &k, 557.0, 2, "About", now);
-    rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial), ("Calm pages", Calm)], &mut ev, tutorial, calm);
+    rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial), ("Calm pages", Calm)], &mut ev, tutorial, calm, facedown);
     let fy = k.p(0.0, 830.0).y; // the About card grew two rows, so the footer drops to clear it
     moon(vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 7.0 * m);
     text(Style::Speech.px(14.0 * m).tint(LABEL), &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), vec2(k.p(195.0, 0.0).x, fy), 0.5);
@@ -3043,6 +3047,7 @@ async fn main() {
     }
     empty_bank_for_bankempty(mode, &mut save, test_run);
     // screen-local picks: the focus dial (minutes, finger on it), the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
+    let mut face_down = platform::FaceDown::default();
     let (mut focus_pick, mut herb) = ((screens::focus_setup::last_length(&save), false), [0, 0]);
     // the Bloom screen's (pot tapped on Main, rare seed packet opened)
     let mut bloom_pick = (0, false);
@@ -3466,8 +3471,8 @@ async fn main() {
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
-                let (on, mut teach, mut calm) = (save.apps.iter().filter(|a| a.on).count(), save.tutorial, save.calm);
-                evs.extend(draw_settings(&mut save.sounds, &mut teach, &mut calm, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw, &bee));
+                let (on, mut teach, mut calm, mut facedown) = (save.apps.iter().filter(|a| a.on).count(), save.tutorial, save.calm, save.facedown);
+                evs.extend(draw_settings(&mut save.sounds, &mut teach, &mut calm, &mut facedown, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw, &bee));
                 if teach != save.tutorial {
                     tutorial::set(&mut save, teach);
                     store.write(&save);
@@ -3476,10 +3481,23 @@ async fn main() {
                     save.calm = calm;
                     store.write(&save);
                 }
+                if facedown != save.facedown {
+                    save.facedown = facedown;
+                    store.write(&save);
+                }
             }
             Screen::FocusSetup => {
                 let granted = access.check(get_time(), platform::has_usage_access);
-                evs.extend(screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee));
+                let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee);
+                // face-down focus (#620): starts the picked session like Begin; never pauses or stops one
+                if ev.is_none() && face_down.update(save.facedown.then(platform::accel_z).flatten(), get_time()) {
+                    face_down = Default::default();
+                    let n = focus_pick.0;
+                    screens::focus_run::note_seal(save.begin(clock.now, coven_meta::focus::Preset { focus_min: n, break_min: (n / 5).max(1) }));
+                    platform::buzz(save.sounds[2], platform::Buzz::Fire);
+                    evs.push(Event::Begin);
+                }
+                evs.extend(ev);
                 screens::poke::at_with(&me, Mock::new().r(124.0, 100.0, 114.0, 200.0), &coven_meta::copy::FOCUS_POKES); // focus lines, not the garden's (#338)
             }
             Screen::Apps { .. } => {
