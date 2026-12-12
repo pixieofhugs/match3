@@ -24,19 +24,19 @@ Status values: `todo` · `round N` (being generated) · `picked` (Molly chose, n
 | 1 | **Barn animals, style test** | hen, cow, bee hive with 2–3 bees, cloud-sheep. Each one idle pose. Show Molly before any other animal work. | #438 | done: `app/art/barn/` (hen, cow, hive, sheep) |
 | 2 | Barn produce | egg, milk (bottle), honey (jar), cloud-wool (skein) | #438 | done: `app/art/barn/` (egg, milk, honey, wool) |
 | 3 | Golden produce | golden egg, star cream, moon honey, starwool. Same sheet guide as batch 2, so they match. | #447 | done: `app/art/barn/` (golden-egg, star-cream, moon-honey, starwool) |
-| 4 | Animal "made something" poses | hen beside an egg, cow and pail, bees at the hive door, sheep fluffed up. Stills for the animator. | #438, #442 | round 1: picks in `design/art/barn/made-picks.jpg`, waiting on Molly |
+| 4 | Animal "made something" poses | hen beside an egg, cow and pail, bees at the hive door, sheep fluffed up. Stills for the animator. | #438, #442 | done: `app/art/barn/` (hen-made, cow-made, hive-made, sheep-made) |
 | 5 | Dishes, sheet 1 of 2 | 6 plated dishes (draft list below) | #434, #442 | done: all 12 in `app/art/kitchen/` |
 | 6 | Dishes, sheet 2 of 2 | the other 6 | #434, #442 | on batch 5's row |
-| 7 | Perfect-dish look | one dish redone with a sparkle and garnish, to test whether "perfect" can be an overlay instead of 12 more pictures | #447 | round 1: `design/art/kitchen/perfect-test.jpg` (overlay vs generated), waiting on Molly |
+| 7 | Perfect-dish look | one dish redone with a sparkle and garnish, to test whether "perfect" can be an overlay instead of 12 more pictures | #447 | round 1, **no verdict yet**: `design/art/kitchen/perfect-test.jpg` (overlay OV vs regenerated GEN; the overlay layers are in `design/art/kitchen/perfect/`) |
 | 8 | Harvest ingredient icons | each bloom cropped onto a little plate or basket, no face (~18). Try cropping existing blooms first; generate only if that looks wrong. | #442 | done: **reuse the garden bloom art as-is** (`app/art/plants/*-bloom.png`, `app/art/mushrooms/*-bloom.png`); Molly's call after four rounds where generated icons came out in the wrong art styles. No new files. |
-| 9 | Kitchen props | cook pot (bubbling and resting), stove or burner (2–3 burners), apron on a hook | #434 | round 1: picks in `design/art/kitchen/props-picks.jpg`, waiting on Molly |
-| 10 | Barn props | stall, lantern (unlit and lit), basket (empty, some, full) | #438 | round 1: on `design/art/kitchen/props-picks.jpg` |
-| 11 | Caves props | moon forge, charm bench | #439, #444 | round 1: on `design/art/kitchen/props-picks.jpg` |
+| 9 | Kitchen props | cook pot (bubbling and resting), stove or burner (2–3 burners), apron on a hook | #434 | done except the stove (**no verdict yet**, options on `design/art/kitchen/props-picks.jpg`): `app/art/kitchen/props/` (pot, pot-bubbling, apron) |
+| 10 | Barn props | stall, lantern (unlit and lit), basket (empty, some, full) | #438 | done: `app/art/barn/props/` (stall, lantern, lantern-lit, basket, basket-some, basket-full) |
+| 11 | Caves props | moon forge, charm bench | #439, #444 | done: `app/art/caves/` (moon-forge, moon-forge-lit, charm-bench, charm-bench-charms) |
 | 12 | Later animals | duck, goat, moon-moth, star-rabbit, hen chick, shimmer chick | #448 | done: `app/art/barn/` (duck, goat, star-bunny, chick, shimmer-chick, moon-moth) |
-| 13 | Shimmer animals | shimmer versions of hen, cow, bees and sheep (a colour or sparkle variant of batch 1) | #448 | round 1: picks in `design/art/barn/shimmer-picks.jpg`, waiting on Molly |
+| 13 | Shimmer animals | shimmer versions of hen, cow, bees and sheep (a colour or sparkle variant of batch 1) | #448 | done: `app/art/barn/` (shimmer-hen, shimmer-cow, shimmer-hive, shimmer-sheep) |
 | 14 | Place backgrounds | Kitchen, Caves, Barn, Garden interiors | #408, #434, #438, #439 | blocked: needs each screen's layout from the UI design pass |
 | 15 | Bumbleina cooking | apron outfit layer, a stir-and-taste pose, a charm in her hands | #434, #442 | blocked: all Bumbleina art waits for her remake (#19) |
-| 16 | Coop and kitchen decor | barn paint, weathervane, lantern styles, kitchen curtains | #445, #448 | round 1 (barn paint waits for batch 14): picks in `design/art/barn/decor-picks.jpg`, waiting on Molly |
+| 16 | Coop and kitchen decor | barn paint, weathervane, lantern styles, kitchen curtains | #445, #448 | done except barn paint (waits for batch 14): `app/art/decor/` (weathervane, curtains, paper-lantern, star-lantern) |
 
 Already exists, reuse it: the 12 garden plants, 6 crystals and 6 mushrooms (`app/art/plants`, `crystals`, `mushrooms`), the place thumbnails (`app/art/places`, branch `design-board`) and the mirror frame.
 
