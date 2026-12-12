@@ -457,7 +457,8 @@ impl Jewels {
 
     /// A satchel item icon in its round slot (`r` = slot radius). Order follows design/levels.md:
     /// comet charm, moon pin, bomb charm, fairy swap, star charm, shooting star, teacup twirl.
-    pub fn item(&self, k: usize, c: Vec2, r: f32, t: f32) {
+    #[allow(dead_code)]
+    pub fn item_old(&self, k: usize, c: Vec2, r: f32, t: f32) {
         draw_circle(c.x, c.y, r, Color::new(0.12, 0.07, 0.28, 0.95));
         silver_ring(c, r, r * 0.08);
         let charm = |inner: Color| {
@@ -1033,5 +1034,146 @@ impl Jewels {
         let tw = twinkle(t, seed, 7);
         self.glow(tip, h * (0.45 + 0.3 * tw + 0.2 * awake), Color::new(1.0, 0.95, 0.7, 0.8));
         sparkle(tip, h * (0.26 + 0.12 * tw + 0.08 * awake), 45.0 * tw, WHITE);
+    }
+}
+
+impl Jewels {
+    /// Satchel items, redrawn in light (prototype). Charms that drop a power piece (comet, bomb,
+    /// star) hang as pendants of light holding that piece's glyph; the tools are line drawings.
+    /// One accent colour each, star nodes on the line, no solid fills or dark outlines.
+    pub fn item(&self, k: usize, c: Vec2, r: f32, t: f32) {
+        draw_circle(c.x, c.y, r, Color::new(0.12, 0.07, 0.28, 0.95));
+        silver_ring(c, r, r * 0.08);
+        let w = 0.06 * r;
+        let pendant = |col: Color| {
+            let cc = c + vec2(0.0, 0.1 * r);
+            silver_ring(cc - vec2(0.0, 0.6 * r), 0.11 * r, r * 0.04);
+            self.glow(cc, 0.62 * r, rgba(col, 0.4));
+            let ring: Vec<Vec2> = (0..=40).map(|i| cc + Vec2::from_angle(i as f32 * TAU / 40.0) * 0.46 * r).collect();
+            light_path(&ring, w, col, WHITE);
+            for i in 0..4 {
+                let q = cc + Vec2::from_angle(PI / 4.0 + i as f32 * PI / 2.0) * 0.46 * r;
+                draw_circle(q.x, q.y, 0.045 * r, WHITE);
+            }
+            cc
+        };
+        match k {
+            0 => {
+                // comet charm: the row clearer's beam with two bright heads
+                let cc = pendant(GEMS[4]);
+                let (a, b) = (cc - vec2(0.3, 0.0) * r, cc + vec2(0.3, 0.0) * r);
+                light_path(&[a, b], w * 1.2, GEMS[4], LIGHT[4]);
+                for e in [a, b] {
+                    sparkle(e, 0.15 * r, t * 90.0, WHITE);
+                }
+            }
+            1 => {
+                // moon pin: a silver needle with a crescent of gold light at its head
+                let gold = Color::new(1.0, 0.86, 0.5, 1.0);
+                let head = c + vec2(-0.2, -0.2) * r;
+                let point = c + vec2(0.45, 0.45) * r;
+                silver_line(head, point, 0.07 * r);
+                sparkle(point, 0.1 * r, 45.0, WHITE);
+                self.glow(head, 0.5 * r, rgba(gold, 0.5));
+                // a lune: the outer half circle, back along a squashed inner curve, tilted
+                // its back rests on the needle, its horns open away from it
+                let tilt = Vec2::from_angle(-0.75 * PI);
+                let moon: Vec<Vec2> = (0..=24).map(|i| (i as f32 / 24.0, 1.0))
+                    .chain((0..=24).map(|i| (1.0 - i as f32 / 24.0, 0.35)))
+                    .map(|(u, k)| {
+                        let a = PI / 2.0 + u * PI;
+                        head - vec2(0.08, 0.08) * r + vec2(a.cos() * k, a.sin()).rotate(tilt) * 0.34 * r
+                    }).collect();
+                light_path(&moon, w, gold, WHITE);
+                sparkle(head + vec2(-0.3, -0.3) * r, 0.12 * r, 45.0 + t * 20.0, WHITE);
+            }
+            2 => {
+                // bomb charm: the nova, eight rays of light that turn slowly
+                let cc = pendant(GEMS[0]);
+                for i in 0..8 {
+                    let a = t * 0.6 + i as f32 * TAU / 8.0;
+                    let tip = cc + Vec2::from_angle(a) * r * if i % 2 == 0 { 0.32 } else { 0.22 };
+                    light_path(&[cc, tip], w * 0.8, GEMS[0], LIGHT[0]);
+                }
+                draw_circle(cc.x, cc.y, 0.07 * r, WHITE);
+            }
+            3 => {
+                // fairy swap: two little fairies of light, pink and blue, chasing round a loop
+                let path: Vec<Vec2> = (0..=48).map(|i| {
+                    let a = i as f32 * TAU / 48.0;
+                    c + vec2(a.sin() * 0.36, (2.0 * a).sin() * 0.2) * r
+                }).collect();
+                for (i, q) in path.iter().enumerate().step_by(3) {
+                    let _ = i;
+                    draw_circle(q.x, q.y, 0.03 * r, rgba(WHITE, 0.6));
+                }
+                for (i, col) in [GEMS[0], GEMS[4]].into_iter().enumerate() {
+                    let a = t * 1.2 + i as f32 * PI;
+                    let q = c + vec2(a.sin() * 0.36, (2.0 * a).sin() * 0.2) * r;
+                    self.glow(q, 0.4 * r, rgba(col, 0.9));
+                    let flap = 0.25 * (t * 9.0 + i as f32).sin();
+                    for sgn in [-1.0f32, 1.0] {
+                        let wc = q + vec2(sgn * 0.17, -0.12) * r;
+                        light_path(&closed(ellipse(wc, 0.2 * r, 0.12 * r, sgn * (-0.7 - flap), 14)), w * 0.6, LIGHT[if i == 0 { 0 } else { 4 }], WHITE);
+                    }
+                    draw_circle(q.x, q.y, 0.08 * r, WHITE);
+                }
+            }
+            4 => {
+                // star charm: the wishing star, every colour circling a white star
+                let cc = pendant(GEMS[5]);
+                for (i, &g) in GEMS.iter().enumerate() {
+                    let q = cc + Vec2::from_angle(t * 1.1 + i as f32 * TAU / 6.0) * 0.28 * r;
+                    self.glow(q, 0.12 * r, g);
+                    draw_circle(q.x, q.y, 0.04 * r, WHITE);
+                }
+                sparkle(cc, 0.24 * r, t * 25.0, WHITE);
+            }
+            5 => {
+                // shooting star: a five-point star outlined in gold light, three trails behind it
+                let gold = Color::new(1.0, 0.86, 0.5, 1.0);
+                let head = c + vec2(0.2, -0.2) * r;
+                let d = vec2(-1.0, 1.0).normalize();
+                for (j, off) in [-0.1f32, 0.0, 0.1].into_iter().enumerate() {
+                    let n = d.perp() * off * r;
+                    let len = [0.45, 0.65, 0.45][j];
+                    let a = head + d * 0.2 * r + n;
+                    light_path(&[a, a + d * len * r], w * 0.7, rgba(Color::new(1.0, 0.7, 0.85, 1.0), 0.8), rgba(WHITE, 0.8));
+                }
+                let spin = t * 0.8;
+                let star: Vec<Vec2> = (0..=10).map(|i| {
+                    let a = -PI / 2.0 + spin + i as f32 * PI / 5.0;
+                    head + Vec2::from_angle(a) * if i % 2 == 0 { 0.3 } else { 0.13 } * r
+                }).collect();
+                self.glow(head, 0.45 * r, rgba(gold, 0.6));
+                light_path(&star, w, gold, WHITE);
+                for q in star.iter().step_by(2) {
+                    draw_circle(q.x, q.y, 0.035 * r, WHITE);
+                }
+            }
+            _ => {
+                // teacup twirl: a teacup drawn in light, the tea swirling, steam curling up
+                let warm = Color::new(1.0, 0.78, 0.6, 1.0);
+                let cup = c + vec2(-0.04, 0.02) * r;
+                let bowl: Vec<Vec2> = (0..=20).map(|i| cup + Vec2::from_angle(i as f32 * PI / 20.0) * vec2(0.42, 0.36) * r).collect();
+                light_path(&bowl, w, warm, WHITE);
+                light_path(&closed(ellipse(cup, 0.42 * r, 0.09 * r, 0.0, 28)), w * 0.8, warm, WHITE);
+                light_path(&arc(cup + vec2(0.46, 0.1) * r, 0.12 * r, -0.5 * PI, 0.5 * PI), w * 0.8, warm, WHITE);
+                light_path(&[cup + vec2(-0.5, 0.42) * r, cup + vec2(0.55, 0.42) * r], w * 0.8, warm, WHITE);
+                let swirl: Vec<Vec2> = (0..=24).map(|i| {
+                    let u = i as f32 / 24.0;
+                    let th = u * 3.0 * PI + t * 2.5;
+                    cup + vec2(th.cos() * 0.32 * u, th.sin() * 0.07 * u) * r
+                }).collect();
+                polyline(&swirl, 0.03 * r, rgba(Color::new(1.0, 0.9, 0.75, 1.0), 0.95));
+                for k in 0..2 {
+                    let u = (t * 0.5 + k as f32 * 0.5).fract();
+                    let e = steam_env(u);
+                    let base = cup + vec2(-0.12 + 0.24 * k as f32, -0.18 - 0.3 * u) * r;
+                    let curl: Vec<Vec2> = (0..=8).map(|i| base + vec2((i as f32 * 0.8 + t * 3.0).sin() * 0.05, -0.03 * i as f32) * r).collect();
+                    light_path(&curl, w * 0.5, rgba(WHITE, 0.6 * e), rgba(WHITE, e));
+                }
+            }
+        }
     }
 }
