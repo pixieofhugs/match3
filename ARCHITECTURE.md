@@ -46,10 +46,13 @@ hard                // optional: labelled hard on the level start screen
 goal red 12         // one or more goals: a colour and a count (at most 3 colours)...
 goal clouds         // ...or a blocker: clouds frost ribbons jars stones brambles towers (clear them all)
 goal seeds 3        // ...or star seeds brought down (needs a count)
+// grid: . cell  # hole  1 2 3 gloom cloud layers  * star seed  & hex ribbon
+//       r o y g b p mana jar of that colour  x hex stone  v bramble  T tower (2x2)
 grid
-#..1..#             // . cell  # hole  1 2 3 gloom cloud layers  * star seed  & hex ribbon
-..*&...             // r o y g b p mana jar of that colour  x hex stone  v bramble  T tower (2x2)
-frost               // optional, same size as grid: . none  1 frost  2 deep frost  # hole
+#..1..#
+..*&...
+// frost (optional, same size as grid): . none  1 frost  2 deep frost  # hole
+frost
 #..11.#
 .......
 ```
