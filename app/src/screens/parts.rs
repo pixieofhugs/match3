@@ -161,7 +161,7 @@ pub fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, 
     }
     draw_arc(c.x, c.y, 32, r - 5.0 * m, 205.0, 2.5 * m, 50.0, fade(WHITE, 0.6)); // its shine
     jewel::sparkle(c + vec2(0.72, -0.72) * r, 6.0 * m, 0.0, fade(WHITE, 0.6 + 0.4 * (t * 2.4 + phase).sin()));
-    text_in(BODY, label, c.x, c.y + r + 22.0 * m, 14.0 * m, SILVER);
+    text(Style::CharmLabel.px(14.0 * m).tint(SILVER), label, vec2(c.x, c.y + r + 22.0 * m), 0.5);
     Rect::new(c.x - r - 12.0 * m, c.y - r - 10.0 * m, 2.0 * r + 24.0 * m, 2.0 * r + 40.0 * m)
 }
 
@@ -311,7 +311,7 @@ pub fn cloud_road(jw: &Jewels, x0: f32, x1: f32, y: f32, m: f32, (wins, total): 
     let c = vec2(x1 + 36.0 * m, y + 2.0 * m);
     jw.glow(c, 44.0 * m, fade(STAR_GOLD, if lit == 10 { 0.8 } else { 0.55 }));
     home(c, 32.0 * m, 1.0, now);
-    text_in(BODY, &format!("{wins}/{total}"), c.x, c.y + 29.0 * m, 10.0 * m, LABEL);
+    text(Style::Caption.px(10.0 * m).tint(LABEL), &format!("{wins}/{total}"), vec2(c.x, c.y + 29.0 * m), 0.5);
 }
 
 /// A round silver locket centred on `c` (radius `r`): a night disc in a silver ring and a fainter inner ring, for an
@@ -356,8 +356,7 @@ pub fn notify_dot(jw: &Jewels, c: Vec2, r: f32, mark: &str, now: f32) {
     draw_circle(bob.x - r * 0.42, bob.y - r * 0.46, r * 0.13, fade(WHITE, 0.95)); // the glint
     jewel::sparkle_keep(bob + vec2(-r * 0.42, -r * 0.46), r * 0.7 * (0.6 + 0.4 * (now * 3.0).sin().max(0.0)), 0.0, fade(WHITE, 0.9));
     if !mark.is_empty() {
-        text_in(BODY, mark, bob.x + r * 0.04, bob.y + r * 0.5, r * 1.35, PENDANT_MARK.with_alpha(0.6));
-        text_in(BODY, mark, bob.x, bob.y + r * 0.45, r * 1.35, WHITE);
+        text(Style::Body.px(r * 1.35).tint(WHITE).drop(Drop::Soft).drop_tint(PENDANT_MARK), mark, vec2(bob.x, bob.y + r * 0.45), 0.5);
     }
     let orbit = bob + Vec2::from_angle(now * 2.0) * vec2(r * 1.7, r * 1.15);
     jewel::sparkle_keep(orbit, r * 0.55 * (0.7 + 0.3 * (now * 5.0).sin()), now * 90.0, WHITE);
@@ -387,7 +386,7 @@ pub fn gem_locket(jw: &Jewels, c: Vec2, r: f32, gem: usize, ring: bool, label: &
     inside(c);
     draw_arc(c.x, c.y, 32, r - 4.0 * m, 200.0, 2.2 * m, 55.0, fade(WHITE, 0.55)); // its shine
     if !label.is_empty() {
-        text_in(BODY, label, c.x, c.y + r + 24.0 * m, if r > 50.0 * m { 16.0 } else { 14.0 } * m, SILVER);
+        text(Style::CharmLabel.px(if r > 50.0 * m { 16.0 } else { 14.0 } * m).tint(SILVER), label, vec2(c.x, c.y + r + 24.0 * m), 0.5);
     }
     tapped(round_hit(c, r + 10.0 * m))
 }
@@ -397,8 +396,8 @@ pub fn section_head(jw: &Jewels, k: &Mock, y: f32, gem: usize, title: &str, now:
     let m = k.m;
     jw.glow(k.p(28.0, y + 8.0), 16.0 * m, fade(GEMS[gem], 0.6));
     jw.draw(gem as u8, k.p(28.0, y + 8.0), 6.0 * m, now, 4500 + gem as u32, Pose::default());
-    text_a(DECO, title, k.p(42.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SILVER, 0.0);
-    let x = k.p(48.0, 0.0).x + text_w(DECO, title, 13.0 * m);
+    text(Style::SectionLabel.px(13.0 * m).tint(SILVER), title, vec2(k.p(42.0, 0.0).x, k.p(0.0, y + 13.0).y), 0.0);
+    let x = k.p(48.0, 0.0).x + measure(Style::SectionLabel.px(13.0 * m), title);
     dotted(&[vec2(x, k.p(0.0, y + 9.0).y), k.p(370.0, y + 9.0)], 5.0 * m, 0.7 * m, fade(SILVER, 0.35));
 }
 
@@ -416,7 +415,7 @@ pub fn sound_charm(jw: &Jewels, c: Vec2, g: Glyph, gem: usize, label: &str, on: 
     if on {
         jewel::sparkle(c + vec2(18.0, -18.0) * m, 8.0 * m * (0.8 + 0.2 * (t * 3.0 + phase).sin()), 0.0, WHITE);
     }
-    text_in(BODY, label, c.x, c.y + 44.0 * m, 13.0 * m, if on { SILVER } else { fade(LABEL, 0.6) });
+    text(Style::CharmLabel.px(14.0 * m).tint(if on { SILVER } else { fade(LABEL, 0.6) }), label, vec2(c.x, c.y + 44.0 * m), 0.5);
     tapped(round_hit(c, 34.0 * m))
 }
 
@@ -428,7 +427,7 @@ pub fn gem_row(jw: &Jewels, k: &Mock, ry: f32, gem: usize, label: &str, soon: bo
         jw.glow(dot, 14.0 * m, fade(GEMS[gem], 0.45));
     }
     jw.draw(gem as u8, dot, 5.0 * m, now, 4600 + ry as u32, Pose { alpha: if soon { 0.3 } else { 1.0 }, ..Default::default() });
-    text_a(BOLD, label, k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y, 16.0 * m, fade(SILVER, if soon { 0.55 } else { 1.0 }), 0.0);
+    text(Style::Body.px(16.0 * m).tint(fade(SILVER, if soon { 0.55 } else { 1.0 })), label, vec2(k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y), 0.0);
 }
 
 
@@ -497,7 +496,7 @@ pub fn wax_seal(jw: &Jewels, at: Vec2, r: f32, roll: Option<u32>, t: f32, m: f32
             draw_circle_lines(at.x, at.y, r * 0.72, 1.6 * m, fade(WAX_DARK, 0.9));
             jewel::sparkle(at, r * 0.55, 0.0, BLUSH);
             draw_arc(at.x, at.y, 24, r * 0.82, 200.0, 2.0 * m, 60.0, fade(WHITE, 0.5));
-            text_in(BODY, "tap to break the seal", at.x, at.y + r + 15.0 * m, 12.0 * m, BLUSH);
+            text(Style::Caption.px(12.0 * m).tint(BLUSH), "tap to break the seal", vec2(at.x, at.y + r + 15.0 * m), 0.5);
             tapped(Rect::new(at.x - r * 1.6, at.y - r * 1.6, r * 3.2, r * 3.2 + 20.0 * m))
         }
         Some(n) => {
@@ -507,8 +506,8 @@ pub fn wax_seal(jw: &Jewels, at: Vec2, r: f32, roll: Option<u32>, t: f32, m: f32
                 jewel::sparkle(p + vec2(sx * r * 0.5, -r * 0.5), 5.0 * m, 0.0, fade(WHITE, 0.8));
             }
             jw.glow(at, r * 2.0, GLOW_CANDLE.with_alpha(0.7));
-            text_in(DECO, &format!("+{n}"), at.x, at.y + 8.0 * m, 24.0 * m, CREAM);
-            text_in(BODY, "from your seal", at.x, at.y + r + 15.0 * m, 12.0 * m, BLUSH);
+            text(Style::BigNumber.px(24.0 * m).tint(CREAM), &format!("+{n}"), vec2(at.x, at.y + 8.0 * m), 0.5);
+            text(Style::Caption.px(12.0 * m).tint(BLUSH), "from your seal", vec2(at.x, at.y + r + 15.0 * m), 0.5);
             false
         }
     }
@@ -653,7 +652,7 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
     if pages > 1 && crate::pressed() && area.contains(pointer()) {
         s.drag = Some((x, s.off));
     }
-    let down = is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty());
+    let down = super::sweep::finger_down();
     if let Some((x0, off0)) = s.drag {
         if down {
             s.off = (off0 + x0 - x).clamp(0.0, shelf_max(n, w, pitch));
@@ -676,7 +675,25 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
     Shelf { area, pitch, n, off: s.off, tap: tap.filter(|t| area.contains(*t)) }
 }
 
+/// Lets go of a swipe in progress and keeps the row on its page: a carried item (#617) or a sweep (#615) has the finger.
+pub fn shelf_cancel() {
+    let mut s = SHELF.get();
+    if let Some((_, off0)) = s.drag.take() {
+        s.off = off0;
+        SHELF.set(s);
+    }
+}
+
 impl Shelf {
+    /// The item under screen point `p` in the view, if any.
+    pub fn index_at(&self, p: Vec2) -> Option<usize> {
+        let i = ((p.x - self.area.x + self.off) / self.pitch).floor();
+        (self.area.contains(p) && i >= 0.0 && (i as usize) < self.n).then_some(i as usize)
+    }
+    /// How far apart the items are.
+    pub fn pitch(&self) -> f32 {
+        self.pitch
+    }
     /// Item `i`'s centre x.
     pub fn x(&self, i: usize) -> f32 {
         self.area.x + (i as f32 + 0.5) * self.pitch - self.off

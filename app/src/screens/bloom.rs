@@ -38,7 +38,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     if !b.seen && rarity != Rarity::Common && !pick.1 {
         let gem = super::pot_sheet::RARITY_GEM[rarity as usize];
         // a rare bud, about to open in its cup: it glows in its rarity, and you help it bloom
-        heading(&format!("a {} bud!", rarity.name().to_lowercase()), vec2(cx, y(100.0)), 32.0 * m, 0.5);
+        text(Style::PopupTitle, &format!("a {} bud!", rarity.name().to_lowercase()), vec2(cx, y(100.0)), 0.5);
         let c = k.p(195.0, 360.0);
         let pulse = 1.0 + 0.05 * (now * 3.0).sin();
         jw.glow(c, 200.0 * m * pulse, fade(jewel::GEMS[gem as usize], 0.5));
@@ -49,7 +49,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
             jewel::sparkle(p, 6.0 * m, 0.0, WHITE);
         }
         super::pot_sheet::cup(jw, art, k.p(195.0, 470.0), 1.9 * m * pulse, jewel::GEMS[gem as usize], super::pot_sheet::Cup::Plant(bud, Stage::Bud));
-        text_in(SCRIPT, "tap to help it bloom", cx, y(540.0), 18.0 * m, BLUSH);
+        text(Style::SpeechLarge.px(18.0 * m).tint(BLUSH), "tap to help it bloom", vec2(cx, y(540.0)), 0.5);
         if tapped(k.r(60.0, 200.0, 270.0, 360.0)) {
             pick.1 = true;
             sfx::play("bloom-reveal");
@@ -62,12 +62,12 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
         Bud::Crystal(c) => CRYSTALS[c as usize].to_string(),
     };
     let title: String = title.split(' ').map(|w| w[..1].to_uppercase() + &w[1..]).collect::<Vec<_>>().join(" ");
-    heading(&title, vec2(cx, y(84.0)), 34.0 * m, 0.5);
+    text(Style::PopupTitle, &title, vec2(cx, y(84.0)), 0.5);
     let kind = match species {
         Some(s) => format!("{} \u{b7} {}", rarity.name(), KINDS[s.info().1 as usize]),
         None => "magic crystal".to_string(),
     };
-    text_in(BODY, &kind, cx, y(112.0), 13.0 * m, LABEL);
+    text(Style::Label.px(13.0 * m).tint(LABEL), &kind, vec2(cx, y(112.0)), 0.5);
 
     // the hero: it bloomed in her teacup, a ring of light turning behind it
     let c = k.p(195.0, 290.0);
@@ -84,7 +84,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
         let st = k.p(306.0, 176.0);
         jw.glow(st, 36.0 * m, fade(GLOW_GOLD, 0.6));
         jewel::sparkle(st, 22.0 * m * (0.92 + 0.08 * (now * 2.4).sin()), 0.2, STAR_GOLD);
-        text_in(SCRIPT, "new!", st.x + 4.0 * m, st.y + 34.0 * m, 18.0 * m, STAR_GOLD);
+        text(Style::SpeechLarge.px(18.0 * m).tint(STAR_GOLD), "new!", vec2(st.x + 4.0 * m, st.y + 34.0 * m), 0.5);
     }
 
     // she's proud of it, in her mirror and her cloud
@@ -96,13 +96,13 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     // Harvest is the ribbon; under it, the quieter choices, said plainly: leave it growing, or (a shimmer) keep it on the shelf
     let can_keep = b.shimmer && species.is_some();
     let harvest = k.r(36.0, 676.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, harvest, if species.is_some() { "Harvest \u{b7} +1 food" } else { "Harvest" }, 20.0, m, now, true);
+    crate::ribbon_btn(jw, harvest, if species.is_some() { "Harvest \u{b7} +1 food" } else { "Harvest" }, Style::Ribbon, m, now, true);
     let (lx, kx) = if can_keep { (k.p(110.0, 0.0).x, k.p(280.0, 0.0).x) } else { (cx, cx) };
     let ly = y(782.0);
-    text_in(SCRIPT, "leave it in the cup", lx, ly, 17.0 * m, BLUSH);
+    text(Style::Speech.px(17.0 * m).tint(BLUSH), "leave it in the cup", vec2(lx, ly), 0.5);
     let leave = Rect::new(lx - 90.0 * m, ly - 26.0 * m, 180.0 * m, 40.0 * m);
     let keep = can_keep.then(|| {
-        text_in(SCRIPT, "keep it on the shelf", kx, ly, 17.0 * m, STAR_GOLD);
+        text(Style::Speech.px(17.0 * m).tint(STAR_GOLD), "keep it on the shelf", vec2(kx, ly), 0.5);
         Rect::new(kx - 90.0 * m, ly - 26.0 * m, 180.0 * m, 40.0 * m)
     });
     let took = if tapped(harvest) {
@@ -156,13 +156,13 @@ fn empty(g: &coven_meta::garden::Garden, jw: &Jewels) -> Option<Event> {
         (true, false) => (true, "your cups are empty: plant a seed to grow one"),
     };
     rays(k.p(195.0, 330.0), 40.0 * m, 320.0 * m, now);
-    ribbon(k.r(60.0, 56.0, 270.0, 40.0), "Bloom", 15.0 * m, m);
-    heading("nothing yet", vec2(cx, y(146.0)), 32.0 * m, 0.5);
-    text_fit(BODY, why, k.r(40.0, 166.0, 310.0, 34.0), 13.0 * m, m, LABEL);
+    ribbon(k.r(60.0, 56.0, 270.0, 40.0), "Bloom", Style::Ribbon);
+    text(Style::PopupTitle, "nothing yet", vec2(cx, y(146.0)), 0.5);
+    text_box(Style::Label.px(13.0 * m).tint(LABEL), why, k.r(40.0, 166.0, 310.0, 34.0), 0.0);
     let c = k.p(195.0, 330.0);
     sv(k.r(79.0, 214.0, 232.0, 232.0), 116.0 * m, m);
     jw.glow(c - vec2(0.0, 23.0 * m), 160.0 * m, GLOW_LAVENDER.with_alpha(0.3));
-    text_in(BODY, "an empty cup", c.x, c.y + 5.0 * m, 13.0 * m, fade(LABEL, 0.7));
+    text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.7)), "an empty cup", vec2(c.x, c.y + 5.0 * m), 0.5);
     twinkle(jw, k.p(88.0, 250.0), 30.0 * m, now, 0.0);
     twinkle(jw, k.p(293.0, 409.0), 22.0 * m, now, 0.9);
     let plant = k.r(24.0, 638.0, 342.0, 56.0);
@@ -171,7 +171,7 @@ fn empty(g: &coven_meta::garden::Garden, jw: &Jewels) -> Option<Event> {
         dim(plant, m);
         blocked(plant, if no_seeds { "no seeds yet! win a level to find one \u{2728}" } else { "every cup is busy growing! a harvest frees one \u{2728}" });
     }
-    text_in(BODY, "back to the garden", cx, y(799.0), 16.0 * m, BLUSH);
+    text(Style::Body.px(16.0 * m).tint(BLUSH), "back to the garden", vec2(cx, y(799.0)), 0.5);
     if can_plant && tapped(plant) {
         return Some(Event::OpenPot);
     }

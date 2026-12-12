@@ -3,7 +3,8 @@
 //! in a 60-unit box centred on 0,0.
 use crate::jewel::{draw_circle, Jewels, GEMS, LIGHT, SHAPES};
 use macroquad::prelude::*;
-use crate::stage::{draw_ellipse, draw_line, draw_text, draw_triangle};
+use crate::stage::{draw_ellipse, draw_line, draw_triangle};
+use crate::ui::text::{text, Drop, Style};
 use crate::ui::theme::{mix, ART_OUTLINE};
 use std::f32::consts::TAU;
 
@@ -229,7 +230,7 @@ pub fn sheet(jw: &Jewels, u: f32) {
         let (row, col) = (i / 5, i % 5);
         let c = vec2(w / 2.0 + (col as f32 - 2.0) * 72.0 * m, 140.0 * m + row as f32 * 90.0 * m);
         sigil_icon(jw, icon, c, 64.0 * m);
-        draw_text(format!("{icon:?}"), c.x - 24.0 * m, c.y + 46.0 * m, 14.0 * m, LIGHT[5]);
+        text(Style::Gallery.px(14.0 * m).tint(LIGHT[5]).drop(Drop::None), &format!("{icon:?}"), c + vec2(-24.0, 46.0) * m, 0.0);
         sigil_icon(jw, icon, vec2(w / 2.0 + (i as f32 - 6.0) * 27.0 * m, 470.0 * m), 24.0 * m);
     }
 }

@@ -24,7 +24,7 @@ Molly, on seeing the Kitchen mock: "This is the correct art style."
 - **Eyes stay ink.** So do dark areas deeper than an outline, like a black bow or shoes.
 - **Shadows lean night violet,** never grey or black.
 - **The moon lights from the top left:** a soft rim light on every object.
-- **No painted ground** under anything. Nothing is drawn outside its frame.
+- **No painted ground** under anything. Nothing is drawn outside its frame. The one exception is a plant's soil mound, which is the pot's soil (`design/plants.md`). For pals and other art that arrive with painted ground, trim it with `tools/art/trim_mound.py`.
 - **Lantern is a state, not a style.** When something is ready (a bloom to harvest, a charged crystal, a dinner just cooked), it glows from inside. The glow carries meaning (#592).
 - **Code-drawn props follow the same rule.** Pots, stoves, jars and stalls take a light line in the place's mana colour, not the dark `OUTLINE` (#591).
 - **Small sizes:** at locket size (about 50px) the line needs double weight, or the locket relies on the lantern state (#591).
@@ -59,10 +59,10 @@ Every colour has one job. Name new colours by job in `app/src/ui/theme.rs`.
 ## 4. Type
 
 - **Titles:** Cinzel Decorative, in capitals.
-- **Body:** the body font (Mystery Quest once #319 lands).
+- **Body:** Mystery Quest.
 - **Handwriting:** Pacifico, for anything written by hand: her cloud, her diary ink, plaques, specimen labels. That pairs it with cream paper (assumed, #598).
 - **Case:** lowercase for all UI words, except proper names (pets, her name, the player's name) and Cinzel titles (#598).
-- **One line of small print at most,** at 13px or more, and never an underlined link. Today's minutes live in the scene, not a footer (#597).
+- **One line of small print at most,** in the house `Caption` style (12), and never an underlined link. Today's minutes live in the scene, not a footer (#597).
 
 ## 5. Components
 
@@ -102,7 +102,7 @@ A design session checks every item and fixes the fails before posting shots.
 3. **Every sparkle means something?** (section 6)
 4. **Is the layout the same centred stack as another screen?** Stage it from what's happening.
 5. **Any template patterns?** Step dots, segmented controls, settings-style cards, pills, generic sunbursts, words written inside an empty picture slot.
-6. **Small print** under 13px, or underlined links?
+6. **Small print** in anything but the `Caption` style (12), or underlined links?
 7. **A real empty state** that names the next action in her voice or in the scene?
 8. **Copy:** would Bumbleina say it out loud? No generic app copy, no guilt, no "days missed".
 9. **AI-art tells:** halos or fringes on cutouts, melted details, extra fingers, pseudo-text, the same pose everywhere, ornament that means nothing.

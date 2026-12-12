@@ -76,10 +76,10 @@ impl Save {
         Some(WANT_MOVES)
     }
 
-    /// A new want, drawn by `roll`: any species open at the player level, never the one just wished for while another is.
+    /// A new want, drawn by `roll`: any species open at the player level (a mushroom weighs a third of a garden species, #561), never the one just wished for while another is.
     pub(crate) fn next_want(&self, roll: u64) -> Species {
         let level = self.progress.level();
-        let pool: Vec<(Species, u64)> = Species::ALL.into_iter().filter(|&s| crate::xp::seed_open(s, level) && Some(s) != self.want).map(|s| (s, 1)).collect();
+        let pool: Vec<(Species, u64)> = Species::ALL.into_iter().filter(|&s| crate::xp::seed_open(s, level) && Some(s) != self.want).map(|s| (s, if s.grows_in_caves() { 1 } else { 3 })).collect();
         pick(roll, &pool).or(self.want).unwrap_or(Species::Kale)
     }
 }
@@ -178,6 +178,15 @@ mod tests {
         assert_eq!(s.grant(Species::Kale), None, "not her want");
         assert_eq!(s.grant(Species::Corn), None, "her want, but no corn harvested");
         assert_eq!(s, before);
+    }
+
+    #[test]
+    fn mushrooms_are_a_small_share_of_wishes() {
+        let mut s = Save::new();
+        s.progress.xp = crate::xp::xp_for(10);
+        assert_eq!(s.progress.level(), 10);
+        let mushrooms = (0..3_000).filter(|&roll| s.next_want(roll * 7_919).grows_in_caves()).count();
+        assert!(mushrooms < 600, "{mushrooms} of 3000 wishes are mushrooms");
     }
 
     #[test]

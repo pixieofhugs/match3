@@ -9,7 +9,6 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let ev = header(&k, jw, "Distraction apps").then_some(Event::Back);
-    text_a(BODY, "minutes with one of these in front don't pay", k.p(16.0, 0.0).x, k.p(0.0, 96.0).y, 13.0 * m, LABEL, 0.0);
     let mut changed = false;
 
     let row = |i: usize, y0: f32| (y0 + i as f32 * 46.0, k.p(0.0, y0 + i as f32 * 46.0 + 28.0).y);
@@ -17,14 +16,14 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
     let label = |p: &str, y: f32| {
         let nice = nice_name(p);
         let s = labels.get(p).map_or(nice.as_str(), String::as_str);
-        text_a(BODY, s, k.p(30.0, 0.0).x, y, (14.0 * m).min(222.0 * m * 14.0 / text_w(BODY, s, 14.0).max(1.0)), SILVER, 0.0)
+        text(Style::Body.fit(s, 222.0 * m), s, vec2(k.p(30.0, 0.0).x, y), 0.0)
     };
     // a section title as in Settings: a small gem, then the words
     let head = |gem: u8, title: &str, y: f32| {
         jw.draw(gem, k.p(28.0, y + 8.0), 5.0 * m, now, 4800 + gem as u32, Pose::default());
-        text_a(DECO, title, k.p(38.0, 0.0).x, k.p(0.0, y + 13.0).y, 13.0 * m, SILVER, 0.0);
+        text(Style::SectionLabel.px(13.0 * m).tint(SILVER), title, vec2(k.p(38.0, 0.0).x, k.p(0.0, y + 13.0).y), 0.0);
     };
-    let mut y0 = 134.0;
+    let mut y0 = 120.0;
     if !apps.is_empty() {
         head(4, "While you focus", y0 - 25.0);
         sv(k.r(16.0, y0, 358.0, apps.len() as f32 * 46.0), 18.0 * m, m);
@@ -46,7 +45,7 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
         draw_circle(gc.x, gc.y, 14.0 * m, if a.on { mix(OUTLINE, GEMS[4], 0.4) } else { SOCKET_OFF });
         draw_circle_lines(gc.x, gc.y, 14.0 * m, 1.6 * m, fade(SILVER, if a.on { 1.0 } else { 0.45 }));
         jw.draw(4, gc, 7.0 * m, now, 4900 + i as u32, Pose { alpha: if a.on { 1.0 } else { 0.3 }, ..Default::default() });
-        text_in(BODY, "×", k.p(344.0, 0.0).x, ty, 22.0 * m, LABEL);
+        text(Style::Body.px(22.0 * m).tint(LABEL), "×", vec2(k.p(344.0, 0.0).x, ty), 0.5);
         if tapped(grow(sw, 8.0 * m)) {
             a.on = !a.on;
             changed = true;
@@ -75,13 +74,13 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
             dotted(&[k.p(20.0, ry), k.p(370.0, ry)], 4.0 * m, 0.6 * m, fade(SILVER, 0.3));
         }
         label(p, ty);
-        text_a(BODY, "+ add", k.p(360.0, 0.0).x, ty, 14.0 * m, BLUSH, 1.0);
+        text(Style::Body.px(14.0 * m).tint(BLUSH), "+ add", vec2(k.p(360.0, 0.0).x, ty), 1.0);
         if tapped(k.r(16.0, ry, 358.0, 46.0)) && !changed {
             apps.push(App { pkg: p.clone(), on: true });
             changed = true;
         }
     }
-    text_in(SCRIPT, "every other minute is still yours to keep", k.p(195.0, 0.0).x, k.p(0.0, 790.0).y, 15.0 * m, BLUSH);
+    text(Style::Speech.px(15.0 * m).tint(BLUSH), "every other minute is still yours to keep", vec2(k.p(195.0, 0.0).x, k.p(0.0, 790.0).y), 0.5);
     (ev, changed)
 }
 

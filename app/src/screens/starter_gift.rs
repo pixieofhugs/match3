@@ -21,13 +21,13 @@ pub fn draw(me: &Bumbleina, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> 
     rays(c, 30.0 * m, 300.0 * m, now);
     spell(jw, c, 100.0 * m, 10, 10, now, m);
     jw.glow(c, 60.0 * m, GLOW_WARM.with_alpha(0.35));
-    text_in(DECO, &STARTER_GIFT.to_string(), c.x, c.y + 12.0 * m, 40.0 * m, CREAM);
-    text_in(BODY, "moves", c.x, c.y + 30.0 * m, 12.0 * m, SILVER);
+    text(Style::BigNumber.px(40.0 * m).tint(CREAM), &STARTER_GIFT.to_string(), vec2(c.x, c.y + 12.0 * m), 0.5);
+    text(Style::Caption.px(12.0 * m).tint(SILVER), "moves", vec2(c.x, c.y + 30.0 * m), 0.5);
     twinkle(jw, k.p(60.0, 360.0), 24.0 * m, now, 0.0);
     twinkle(jw, k.p(336.0, 480.0), 18.0 * m, now, 0.8);
-    text_in(BODY, "1 minute of focus = 1 move", c.x, k.p(0.0, 584.0).y, 14.0 * m, LABEL);
+    text(Style::Body.px(14.0 * m).tint(LABEL), "1 minute of focus = 1 move", vec2(c.x, k.p(0.0, 584.0).y), 0.5);
 
     let go = k.r(36.0, 660.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, go, "Let's play!", 20.0, m, now, true);
+    crate::ribbon_btn(jw, go, "Let's play!", Style::Ribbon, m, now, true);
     tapped(go).then_some(Event::OpenLevel)
 }

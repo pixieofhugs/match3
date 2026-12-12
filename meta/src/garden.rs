@@ -14,7 +14,7 @@ pub fn name(colour: u8) -> &'static str {
 }
 /// Mana one pour costs.
 pub const POUR: u32 = 3;
-/// Focused minutes a bud needs to bloom, and again after each harvest (the default session is this long).
+/// Focused minutes a bud needs to bloom (the default session is this long).
 pub const BLOOM_MIN: u32 = 25;
 /// Green mana a watering costs, and the focused minutes it counts for (once per growth).
 pub const WATER_COST: u32 = 1;
@@ -156,6 +156,7 @@ pub struct Garden {
     /// Unplanted seeds, in the order they were won.
     pub seeds: Vec<Species>,
     /// Mana by gem colour. Colours with no job yet just stockpile.
+    #[serde(deserialize_with = "crate::lenient")]
     pub mana: [u32; 6],
     /// The herbarium: species that have bloomed at least once, in the order they first did (`bloom`).
     pub herbarium: Vec<Species>,
@@ -177,13 +178,11 @@ pub struct Garden {
     pub grown: Vec<u32>,
     /// Pots watered since they last bloomed or emptied: one watering a growth.
     pub watered: Vec<bool>,
-    /// Pots regrowing after a harvest, until they are emptied or planted again.
-    pub harvested: Vec<bool>,
 }
 
 impl Default for Garden {
     fn default() -> Garden {
-        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0, grown: vec![], watered: vec![], harvested: vec![] }
+        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0, grown: vec![], watered: vec![] }
     }
 }
 
@@ -252,7 +251,14 @@ impl Garden {
     /// (spending it; a mushroom seed belongs in the Caves); purple grows a crystal picked by `roll` (plus the pots already filled, so two pours on one roll can differ) and needs no seed. Other colours have no job yet.
     /// Returns the bud, or None (nothing spent) without a free pot, enough mana, the seed, or the colour open at `level`.
     pub fn pour(&mut self, seed: Option<Species>, colour: u8, roll: u64, level: u32) -> Option<Bud> {
-        let pot = self.free_pot()?;
+        self.pour_at(self.free_pot()?, seed, colour, roll, level)
+    }
+
+    /// `pour` into pot `pot` (a sweep plants the plots the finger crosses), which must be empty.
+    pub fn pour_at(&mut self, pot: usize, seed: Option<Species>, colour: u8, roll: u64, level: u32) -> Option<Bud> {
+        if self.pots.get(pot)?.is_some() {
+            return None;
+        }
         if !crate::xp::colour_open(colour, level) || self.mana.get(colour as usize).is_none_or(|&m| m < POUR) {
             return None;
         }
@@ -268,7 +274,6 @@ impl Garden {
         self.pots[pot] = Some(bud);
         self.grown.get_mut(pot).into_iter().for_each(|g| *g = 0);
         self.watered.get_mut(pot).into_iter().for_each(|w| *w = false);
-        self.harvested.get_mut(pot).into_iter().for_each(|h| *h = false);
         Some(bud)
     }
 }
@@ -276,6 +281,15 @@ impl Garden {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pour_at_fills_the_named_empty_pot_only() {
+        let mut g = Garden { mana: [POUR * 2; 6], seeds: vec![Species::Daisy, Species::Daisy], ..Garden::default() };
+        g.pots = vec![None, None, None];
+        assert!(g.pour_at(2, Some(Species::Daisy), GREEN, 0, 2).is_some());
+        assert!(g.pour_at(2, Some(Species::Daisy), GREEN, 0, 2).is_none(), "already growing");
+        assert_eq!((g.pots[0], g.pots[2].is_some()), (None, true));
+    }
 
     #[test]
     fn two_violet_pours_on_one_roll_can_differ() {

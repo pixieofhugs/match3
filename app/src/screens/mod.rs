@@ -27,6 +27,7 @@ pub mod pot_sheet;
 pub mod reunion;
 pub mod starter_gift;
 pub mod stop_nudge;
+pub mod sweep;
 
 pub use coven_meta::garden::{name as colour_name, GEM_NAMES, MANA};
 
@@ -57,24 +58,8 @@ fn header(k: &Mock, jw: &Jewels, title: &str) -> bool {
     let m = k.m;
     let back = k.p(40.0, 38.0);
     let tap = corner_btn(jw, back, 24.0 * m, Glyph::Back, m);
-    heading(title, k.p(80.0, 47.0), 24.0 * m, 0.0);
+    text(Style::ScreenTitle, title, k.p(80.0, 47.0), 0.0);
     tap
-}
-
-/// A `.title`: Cinzel, with a dark drop 2px down.
-pub fn heading(s: &str, at: Vec2, size: f32, align: f32) {
-    text_a(DECO, s, at.x, at.y + size / 12.0, size, OUTLINE, align);
-    text_a(DECO, s, at.x, at.y, size, TITLE, align);
-}
-
-/// Text whose baseline-left sits at `local` (relative to `pivot`, before turning), turned `deg` about `pivot`.
-fn text_turned(face: usize, s: &str, pivot: Vec2, local: Vec2, size: f32, col: Color, deg: f32) {
-    let rot = deg.to_radians();
-    let at = pivot + Vec2::from_angle(rot).rotate(local);
-    FONTS.with(|f| {
-        let f = f.borrow();
-        draw_text_ex(s, at.x, at.y, TextParams { font: f.get(face), font_size: size as u16, color: col, rotation: rot, ..Default::default() });
-    });
 }
 
 /// An `.sv` panel turned `deg` about its centre (speech bubbles and the wish card).
@@ -91,12 +76,12 @@ fn sv_turned(r: Rect, rad: f32, m: f32, deg: f32) {
 }
 
 /// The wish card and Bumbleina's speech bubbles: a turned frame holding left-aligned lines.
-/// `lines` are (face, text, size, colour, baseline below the top), in mockup px.
-pub fn note(k: &Mock, r: Rect, deg: f32, lines: &[(usize, &str, f32, Color, f32)]) {
+/// `lines` are (style, text, size, colour, baseline below the top), in mockup px.
+pub fn note(k: &Mock, r: Rect, deg: f32, lines: &[(Style, &str, f32, Color, f32)]) {
     let m = k.m;
     sv_turned(r, 16.0 * m, m, deg);
-    for &(face, s, size, col, dy) in lines {
-        text_turned(face, s, r.center(), vec2(-r.w / 2.0 + 11.0 * m, -r.h / 2.0 + dy * m), size * m, col, deg);
+    for &(style, s, size, col, dy) in lines {
+        ui::text::text_turned(style.px(size * m).tint(col), s, r.center(), vec2(-r.w / 2.0 + 11.0 * m, -r.h / 2.0 + dy * m), deg);
     }
 }
 
@@ -254,9 +239,7 @@ fn draw_popover() -> Option<Event> {
         return None; // closes; the tap still reached whatever is under it
     }
     let w = 230.0;
-    // the BODY font has no sparkle glyph: a trailing " ✨" is drawn as a sparkle, as `speech` does
-    let sparkly: Vec<bool> = cell.lines.iter().map(|l| l.ends_with(" ✨")).collect();
-    let wrapped: Vec<Vec<String>> = cell.lines.iter().enumerate().map(|(i, l)| journal::wrap(BODY, l.strip_suffix(" ✨").unwrap_or(l), if i == 0 { 15.0 } else { 13.0 } * m, (w - 28.0) * m)).collect();
+    let wrapped: Vec<Vec<String>> = cell.lines.iter().enumerate().map(|(i, l)| wrap(Style::Body.px(if i == 0 { 15.0 } else { 13.0 } * m), l, (w - 28.0) * m)).collect();
     let rows: usize = wrapped.iter().map(Vec::len).sum();
     let h = 24.0 + 19.0 * rows as f32 + 6.0 * wrapped.len() as f32 + if cell.go.is_some() { 46.0 } else { 0.0 };
     let local = (cell.at - k.o) / m;
@@ -272,14 +255,9 @@ fn draw_popover() -> Option<Event> {
             if lit && n == 0 {
                 draw_circle(r.x + 8.0 * m, y - 5.0 * m, 3.0 * m, PINK);
             } else if done && n == 0 {
-                let c = vec2(r.x + 8.0 * m, y - 5.0 * m); // a tick drawn as strokes: the font has none
-                draw_line(c.x - 3.5 * m, c.y, c.x - 1.0 * m, c.y + 2.5 * m, 1.6 * m, SILVER);
-                draw_line(c.x - 1.0 * m, c.y + 2.5 * m, c.x + 3.5 * m, c.y - 3.0 * m, 1.6 * m, SILVER);
+                text(Style::Label.tint(SILVER), "\u{2713}", vec2(r.x + 8.0 * m, y), 0.5);
             }
-            text_a(BODY, l, r.x + 14.0 * m, y, size * m, col, 0.0);
-            if sparkly[i] && n + 1 == block.len() {
-                jewel::sparkle(vec2(r.x + 14.0 * m + text_w(BODY, l, size * m) + 9.0 * m, y - 4.0 * m), 7.0 * m, 0.0, col);
-            }
+            text(Style::Body.px(size * m).tint(col), l, vec2(r.x + 14.0 * m, y), 0.0);
             y += 19.0 * m;
         }
         y += 6.0 * m;
@@ -315,13 +293,9 @@ fn speech() -> Option<Event> {
     if now - cell.since > cell.life {
         return None;
     }
-    let (line, sparkly) = match cell.line.strip_suffix(" ✨") {
-        Some(l) => (l, true),
-        None => (cell.line.as_str(), false),
-    };
-    let lines = journal::wrap(SCRIPT, line, 14.0 * m, 124.0 * m); // narrow, so it stays a puff (mock SpeechBubbleB)
-    let widest = lines.iter().map(|l| text_w(SCRIPT, l, 14.0 * m) / m).fold(0.0, f32::max) + if sparkly { 18.0 } else { 0.0 };
-    let pill = cell.go.map_or(0.0, |(label, _)| text_w(BOLD, label, 14.0 * m) / m + 36.0);
+    let lines = wrap(Style::Speech, &cell.line, 124.0 * m); // narrow, so it stays a puff (mock SpeechBubbleB)
+    let widest = lines.iter().map(|l| measure(Style::Speech, l) / m).fold(0.0, f32::max);
+    let pill = cell.go.map_or(0.0, |(label, _)| measure(Style::ButtonSmall, label) / m + 36.0);
     let w = (widest.max(pill) + 44.0).clamp(110.0, 230.0);
     let h = 58.0 + 19.0 * lines.len() as f32 + if cell.go.is_some() { 38.0 } else { 0.0 };
     // above the tap, or below it near the top; always inside the phone
@@ -331,12 +305,6 @@ fn speech() -> Option<Event> {
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
     let text_top = r.y + 30.0 * m;
     cloud(&k, r, &words, text_top, her.unwrap_or(cell.at), now);
-    if sparkly {
-        // the fonts have no ✨, so it is drawn after the last line
-        let last = lines.last().map_or("", String::as_str);
-        let at = vec2(r.center().x + text_w(SCRIPT, last, 14.0 * m) / 2.0 + 10.0 * m, text_top + (9.0 + 19.0 * (lines.len() - 1) as f32) * m);
-        jewel::sparkle(at, 8.0 * m, 0.0, PINK_HI);
-    }
     let mut ev = None;
     if let Some((label, go)) = cell.go {
         let b = Rect::new(r.center().x - pill * m / 2.0, text_top + (19.0 * lines.len() as f32 + 6.0) * m, pill * m, 32.0 * m);
@@ -398,7 +366,7 @@ pub fn cloud(k: &Mock, r: Rect, lines: &[&str], text_top: f32, toward: Vec2, now
     }
     draw_circle(c.x - a * 0.35, c.y - b * 0.7, rp * 0.7, WHITE.with_alpha(0.7)); // the pearly sheen
     for (i, l) in lines.iter().enumerate() {
-        text_in(SCRIPT, l, c.x, text_top + (14.0 + 19.0 * i as f32) * m, 14.0 * m, PLUM);
+        text(Style::Speech.px(14.0 * m).tint(PLUM), l, vec2(c.x, text_top + (14.0 + 19.0 * i as f32) * m), 0.5);
     }
     let corner = vec2(r.right() - 8.0 * m, r.y + 6.0 * m);
     let a = 0.725 + 0.275 * (now * TAU / 2.6).sin();
@@ -415,15 +383,13 @@ fn thought_dots(c: Vec2, half: Vec2, toward: Vec2, m: f32) -> [(Vec2, f32); 2] {
     [(edge + dir * 12.0 * m * room, 7.0 * m), (edge + dir * 28.0 * m * room, 4.5 * m)]
 }
 
-/// The pink pill inside a bubble (mock SpeechBubbleB): white rim, a pink lip, Fredoka.
+/// The pink pill inside a bubble (mock SpeechBubbleB): white rim, a pink lip, Mystery Quest.
 fn go_pill(b: Rect, label: &str, m: f32) {
     let rad = b.h / 2.0;
     rrect_fill(Rect::new(b.x, b.y + 2.0 * m, b.w, b.h), rad, |_| PINK_LO);
     rrect_fill(b, rad, |t| if t < 0.45 { mix(PINK_HI, PINK, t / 0.45) } else { mix(PINK, PINK_LO, (t - 0.45) / 0.55) });
     outline(&rrect_points(b, rad), 2.0 * m, WHITE);
-    let c = b.center();
-    text_in(BOLD, label, c.x, c.y + 6.0 * m, 14.0 * m, PINK_DROP);
-    text_in(BOLD, label, c.x, c.y + 5.0 * m, 14.0 * m, WHITE);
+    text_mid(Style::ButtonSmall, label, b.center(), 0.5);
 }
 
 /// Bumbleina's arched picture frame: a `.sv` with a round top and a lavender glow inside.
@@ -460,9 +426,9 @@ fn outside(p: Vec2, sheet_y: f32, keep: Rect) -> bool {
 
 /// Underlined pink link text. Returns the rect it answers taps in.
 fn link(s: &str, x: f32, y: f32, size: f32, m: f32, align: f32) -> Rect {
-    let w = text_w(BODY, s, size);
+    let w = measure(Style::Body.px(size), s);
     let x0 = x - w * align;
-    text_a(BODY, s, x0, y, size, BLUSH, 0.0);
+    text(Style::Body.px(size).tint(BLUSH), s, vec2(x0, y), 0.0);
     draw_line(x0, y + 3.0 * m, x0 + w, y + 3.0 * m, 1.0 * m, BLUSH);
     link_hit(x0, y, size, w, m)
 }
@@ -481,46 +447,9 @@ fn tab(r: Rect, label: &str, on: bool, m: f32, a: f32) {
     if on {
         rrect_fill(r, rad, |t| mix(TAB_TOP, TAB_BOT, t));
         outline(&rrect_points(r, rad), 2.0 * m, WHITE);
-        text_in(BODY, label, r.center().x, r.center().y + 7.5 * m, 15.0 * m, PINK_DROP); // the mockup's 0 1px 0 text shadow
-        text_in(BODY, label, r.center().x, r.center().y + 6.5 * m, 15.0 * m, WHITE);
+        text_mid(Style::Tab, label, r.center(), 0.5);
     } else {
-        text_in(BODY, label, r.center().x, r.center().y + 6.5 * m, 15.0 * m, fade(LABEL, a));
-    }
-}
-
-/// Word-wraps `s` to `max_w` at `size`, shrinking 8% at a time (never below `min`) until `max_lines` fit.
-/// At `min` it stops shrinking and wraps past `max_lines`; only a single over-long word can overflow. `width(s, size)` measures.
-fn fit_lines(s: &str, max_w: f32, size: f32, min: f32, max_lines: usize, width: impl Fn(&str, f32) -> f32) -> (Vec<String>, f32) {
-    let mut sz = size;
-    loop {
-        let mut lines: Vec<String> = vec![];
-        for word in s.split_whitespace() {
-            match lines.last_mut() {
-                Some(l) if width(&format!("{l} {word}"), sz) <= max_w => {
-                    l.push(' ');
-                    l.push_str(word);
-                }
-                _ => lines.push(word.to_string()),
-            }
-        }
-        let wide = lines.iter().any(|l| width(l, sz) > max_w); // a single word too long for the box
-        if (lines.len() <= max_lines && !wide) || sz <= min {
-            return (lines, sz);
-        }
-        sz = (sz * 0.92).max(min);
-    }
-}
-
-/// Left-aligned text inside `r`: wraps onto more lines, then shrinks to `max(size*0.75, 11*m)`;
-/// below that it wraps past the rect's height instead of going unreadable.
-fn text_fit(face: usize, s: &str, r: Rect, size: f32, m: f32, col: Color) {
-    let max_lines = ((r.h / (size * 1.2)) as usize).max(1);
-    let (lines, sz) = FONTS.with(|f| {
-        let f = f.borrow();
-        fit_lines(s, r.w, size, (size * 0.75).max(11.0 * m), max_lines, |t, z| measure_text(t, f.get(face), z as u16, 1.0).width)
-    });
-    for (i, l) in lines.iter().enumerate() {
-        text_a(face, l, r.x, r.y + sz + sz * 1.2 * i as f32, sz, col, 0.0);
+        text_mid(Style::Tab.tint(fade(LABEL, a)).drop(Drop::None), label, r.center(), 0.5);
     }
 }
 
@@ -601,21 +530,5 @@ mod tests {
     fn selected_pill_text_is_readable() {
         assert!(contrast(WHITE, TAB_TOP) >= 4.5, "{}", contrast(WHITE, TAB_TOP));
         assert!(contrast(WHITE, TAB_BOT) >= 4.5);
-    }
-
-    #[test]
-    fn fit_lines_wraps_then_shrinks() {
-        let w = |s: &str, z: f32| s.len() as f32 * z / 10.0; // 1 px per char at size 10
-        let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 7.5, 2, w);
-        assert_eq!((l.len(), z), (2, 10.0)); // wraps at full size
-        let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 5.0, 1, w);
-        assert_eq!(l.len(), 1); // one line: shrinks instead
-        assert!(z < 10.0 && w(&l[0], z) <= 20.0);
-        let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 9.0, 1, w);
-        assert_eq!(z, 9.0); // floor reached: stops shrinking
-        assert!(l.len() > 1 && l.iter().all(|t| w(t, z) <= 20.0)); // wraps past max_lines, never overflows
-        let (l, z) = fit_lines("bumbleinaaaaaaaaaaaaaaaaa sparkles", 20.0, 10.0, 9.0, 2, w);
-        assert_eq!((l.len(), z), (2, 9.0)); // a word too wide even at the floor stays on its own line
-        assert!(w(&l[0], z) > 20.0 && w(&l[1], z) <= 20.0);
     }
 }

@@ -75,7 +75,6 @@ Each one keeps its question and gains a newcomer's aside.
 | Feed, ribbon with no food | harvest a bloom first ✨ | nothing to eat yet! harvest a bloom in the garden ✨ |
 | Bloom, no seeds | win a level to find seeds ✨ | no seeds yet! win a level to find one ✨ |
 | Bloom, every cup busy | every cup is growing ✨ | every cup is busy growing! a harvest frees one ✨ |
-| PotSheet, empty tin | win a level for a seed ✨ | no seeds yet! win a level to find one ✨ |
 | PotSheet, why line (no seed) | win a level for a seed | no seeds yet! a win finds one |
 | PotSheet, why line (no cup) | every cup is growing | every cup is busy growing! |
 | PotSheet, first short of mint | mint mana comes from matching mint gems in a level ✨ | we need more mint mana! matching mint gems in a level makes it ✨ |

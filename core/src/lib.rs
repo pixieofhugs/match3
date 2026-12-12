@@ -132,12 +132,18 @@ pub struct Game {
     pub cleared: [u32; 6],
     /// The Star a swap just used, standing as a Gem(0) placeholder until its wave clears it; earns no colour credit.
     spent_star: Option<usize>,
-    colors: u8,
+    /// The colours dealt, as gem colour numbers (`0..colors` unless the meta layer swaps one, #561).
+    palette: Vec<u8>,
     rng: Rng,
 }
 
 impl Game {
     pub fn new(level: &Level, seed: u64) -> Game {
+        Game::with_palette(level, seed, (0..level.colors).collect())
+    }
+
+    /// `new`, dealing only `palette`'s colours (its length is the colour count).
+    pub fn with_palette(level: &Level, seed: u64, palette: Vec<u8>) -> Game {
         let mut g = Game {
             w: level.w,
             h: level.h,
@@ -146,7 +152,7 @@ impl Game {
             goals: level.goals.clone(),
             cleared: [0; 6],
             spent_star: None,
-            colors: level.colors,
+            palette,
             rng: Rng::new(seed),
             frost: Vec::new(),
             blocker_goals: Vec::new(),
@@ -182,7 +188,7 @@ impl Game {
                 let left = (x >= 2 && gem(&self.cells[i - 1]) == gem(&self.cells[i - 2])).then(|| gem(&self.cells[i - 1])).flatten();
                 let up = (y >= 2 && gem(&self.cells[i - self.w]) == gem(&self.cells[i - 2 * self.w])).then(|| gem(&self.cells[i - self.w])).flatten();
                 self.cells[i] = loop {
-                    let c = self.rng.below(self.colors as u32) as u8;
+                    let c = self.palette[self.rng.below(self.palette.len() as u32) as usize];
                     if Some(c) != left && Some(c) != up {
                         break if tied { Cell::Ribbon(c) } else { Cell::Gem(c) };
                     }
@@ -508,7 +514,7 @@ impl Game {
                 }
             }
             for &i in &slots[gems.len()..] {
-                self.cells[i] = Cell::Gem(self.rng.below(self.colors as u32) as u8);
+                self.cells[i] = Cell::Gem(self.palette[self.rng.below(self.palette.len() as u32) as usize]);
                 spawned.push(i);
             }
             tops.extend(slots[gems.len()..].last());
