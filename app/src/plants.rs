@@ -89,6 +89,12 @@ impl Plants {
         self.draw_in(species, stage, base, bloom_h, 0.0, Rect::new(-1e6, -1e6, 2e6, 2e6));
     }
 
+    /// The size `draw` gives this art at `bloom_h`.
+    pub fn size_of(&self, species: usize, stage: Stage, bloom_h: f32) -> Vec2 {
+        let set = &self.tex[species];
+        vec2(set[stage as usize].width(), set[stage as usize].height()) * bloom_h / set[Stage::Bloom as usize].height()
+    }
+
     /// `bloom_h`, shrunk if needed so the species' bloom is no wider than `max_w`.
     pub fn bloom_h_fit(&self, species: usize, bloom_h: f32, max_w: f32) -> f32 {
         let t = &self.tex[species][Stage::Bloom as usize];

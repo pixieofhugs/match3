@@ -31,15 +31,55 @@ enum Beast {
 }
 /// The demo barn: (who, name, made, focus minutes toward the next, minutes per item, basket, lantern lit).
 const STALLS: [(Beast, &str, &str, u32, u32, u32, bool); 4] = [
-    (Beast::Hen, "Pip", "egg", 9, 15, 2, true),
-    (Beast::Cow, "Clover", "milk", 25, 25, 3, true),
+    (Beast::Hen, "Pip", "egg", 9, 15, 0, true),
+    (Beast::Cow, "Clover", "milk", 25, 25, 1, true),
     (Beast::Bees, "the Hums", "honey", 0, 40, 0, false),
-    (Beast::Sheep, "Nimbus", "wool", 31, 50, 1, true),
+    (Beast::Sheep, "Nimbus", "wool", 31, 50, 0, true),
 ];
 const SUN: usize = 2;
+/// One collect, one item: the moment sends exactly what lands in the pantry.
+const ITEMS: u32 = 1;
 const MILK: Color = hex(0xfffdf6);
 const CAP: Color = hex(0x8cc8ff);
 const LAMP: Color = hex(0xffd98a);
+
+/// Where each art's own ground begins, as a fraction of its height (measured from the PNGs), so the ground can be
+/// trimmed off and only the plant, crystal or animal grows, hops and pops; code draws a ground that stays put.
+const PLANT_GROUND: [[f32; 3]; 12] = [[0.776, 0.820, 0.839], [0.713, 0.792, 0.814], [0.798, 0.833, 0.837], [0.745, 0.815, 0.845], [0.798, 0.844, 0.854], [0.771, 0.839, 0.861], [0.771, 0.819, 0.845], [0.783, 0.832, 0.849], [0.822, 0.836, 0.846], [0.825, 0.834, 0.848], [0.745, 0.819, 0.855], [0.777, 0.833, 0.843]];
+const MUSH_GROUND: [[f32; 3]; 6] = [[0.812, 0.844, 0.842], [0.740, 0.828, 0.833], [0.781, 0.842, 0.842], [0.802, 0.833, 0.847], [0.814, 0.814, 0.793], [0.763, 0.825, 0.857]];
+const CRYSTAL_GROUND: [[f32; 3]; 6] = [[0.771, 0.827, 0.848], [0.783, 0.842, 0.846], [0.804, 0.829, 0.844], [0.796, 0.837, 0.848], [0.794, 0.833, 0.846], [0.804, 0.838, 0.845]];
+const ANIMAL_GROUND: [f32; 4] = [0.895, 0.866, 0.861, 0.821];
+
+/// A plant, mushroom or crystal with its own ground trimmed off, the cut line sitting on `seat`. It grows up from
+/// there, so the ground the code draws under it never scales or hops.
+fn grown(art: [&Plants; 3], bud: Bud, stage: Stage, seat: Vec2, h: f32) {
+    let Some((set, i)) = crate::screens::pot_sheet::art_of(art, bud) else { return };
+    let frac = match bud {
+        Bud::Crystal(_) => CRYSTAL_GROUND[i],
+        Bud::Plant(s) if s as usize >= Species::Button as usize => MUSH_GROUND[i],
+        _ => PLANT_GROUND[i],
+    }[stage as usize];
+    let size = set.size_of(i, stage, h);
+    let keep = Rect::new(-1e6, -1e6, 2e6, seat.y + 1e6);
+    set.draw_in(i, stage, seat + vec2(0.0, size.y * (1.0 - frac)), h, 0.0, keep);
+}
+
+/// A little ground for a locket's picture to stand on: soil, or rock for a crystal.
+fn locket_ground(c: Vec2, r: f32, rock: bool) {
+    let g = c + vec2(0.0, r * 0.45);
+    draw_ellipse(g.x, g.y, r * 0.66, r * 0.17, 0.0, if rock { hex(0x6c6596) } else { hex(0x6b4636) });
+    draw_ellipse(g.x - r * 0.1, g.y - r * 0.03, r * 0.4, r * 0.08, 0.0, if rock { hex(0x8a84b0) } else { hex(0x8a5c45) });
+}
+
+/// Whether `p` is inside the arch `pts` (a convex lancet), `pad` in from its edge.
+fn inside(pts: &[Vec2], p: Vec2, pad: f32) -> bool {
+    let c = pts.iter().fold(Vec2::ZERO, |a, &q| a + q) / pts.len() as f32;
+    pts.iter().zip(pts.iter().cycle().skip(1)).all(|(&a, &b)| {
+        let n = (b - a).perp().normalize_or_zero();
+        let side = n.dot(c - a).signum();
+        (p - a).dot(n) * side >= pad
+    })
+}
 
 fn ease(u: f32) -> f32 {
     let u = u.clamp(0.0, 1.0);
@@ -97,10 +137,10 @@ pub fn draw(place: &str, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     stall(jw, &k, big, &s, true, 1.0, t.filter(|_| pick == 1), now);
     picker(jw, &k, pick, t.is_some(), e, now);
     let pantry = k.p(330.0, 762.0);
-    let label = if s.5 > 0 { format!("collect {}", s.2) } else { format!("light {}'s lantern", s.1) };
+    let label = if s.5 > 0 { Some(format!("collect {}", s.2)) } else if !s.6 { Some(format!("light {}'s lantern", s.1)) } else { None };
     let rib = k.r(28.0, 736.0, 236.0, 52.0);
     let rise = (1.0 - ease((e - 1.0) / 0.35)) * 40.0 * m;
-    if t.is_none() && e > 1.0 {
+    if let (None, Some(label), true) = (t, label, e > 1.0) {
         ribbon_btn(jw, Rect::new(rib.x, rib.y + rise, rib.w, rib.h), &label, 17.0, m, now, true);
         if tapped(rib) && pick == 1 {
             MILKED.set(Some(get_time()));
@@ -135,7 +175,10 @@ fn picker(jw: &Jewels, k: &Mock, pick: usize, busy: bool, e: f32, now: f32) {
         if i < STALLS.len() {
             let (who, name, _, mins, need, basket, lit) = STALLS[i];
             let gem = if lit { SUN } else { 5 };
-            let tap = gem_locket(jw, c, r, gem, chosen, m, now, &|c| beast(who, c + vec2(0.0, r * 0.66), r * 1.3, 0.0, 0.0, 1.0));
+            let tap = gem_locket(jw, c, r, gem, chosen, m, now, &|c| {
+                locket_ground(c, r, false);
+                beast(who, c + vec2(0.0, r * 0.45), r * 1.2, 0.0, 0.0, 1.0)
+            });
             let f = if lit { mins as f32 / need as f32 } else { 0.0 };
             draw_arc(c.x, c.y, 40, r + 5.0 * m, -90.0, 1.2 * m, 360.0, fade(DIM_VIOLET, 0.6));
             if f > 0.0 {
@@ -143,7 +186,7 @@ fn picker(jw: &Jewels, k: &Mock, pick: usize, busy: bool, e: f32, now: f32) {
                 let tip = c + Vec2::from_angle((-90.0 + 360.0 * f.min(1.0)).to_radians()) * (r + 5.0 * m);
                 jewel::sparkle(tip, 5.0 * m, 0.0, fade(WHITE, 0.9));
             }
-            if basket >= 3 {
+            if basket >= 1 {
                 notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
             }
             text_a(BODY, name, c.x, c.y + r + 22.0 * m, 12.5 * m, if chosen { SV } else { LBL }, 0.5);
@@ -411,7 +454,7 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, s: &(Beast, &str, &str, u32, u32, u32, 
     let arrive = pop(entry(), 0.45, 0.45);
     let (prev, at) = SWITCH.get();
     let su = ((get_time() - at) / 0.32).clamp(0.0, 1.0) as f32;
-    let foot = vec2(r.center().x - 22.0 * m, floor + 44.0 * m);
+    let foot = vec2(r.center().x - 22.0 * m, floor + 24.0 * m);
     draw_ellipse(foot.x, foot.y - 4.0 * m + hop * 0.0, 82.0 * m * (1.0 - hop / 60.0), 12.0 * m, 0.0, fade(BLACK, 0.22 * a));
     if su < 1.0 {
         beast(STALLS[prev].0, foot, 190.0 * m * (1.0 + 0.04 * su), 0.0, 0.0, a * (1.0 - su));
@@ -450,12 +493,12 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, s: &(Beast, &str, &str, u32, u32, u32, 
     }
     draw_ellipse(bc.x, top, w0 / 2.0 + 1.5 * m, 5.5 * m, 0.0, fade(FRAME, a));
     draw_ellipse(bc.x, top, w0 / 2.0, 4.0 * m, 0.0, fade(hex(0xd9a66a), a));
-    if basket >= 3 && t.is_none() {
+    if basket >= 1 && t.is_none() {
         notify_dot(jw, bc + vec2(26.0 * m, -46.0 * m), 9.0 * m, "", now);
     }
     frame(jw, &pts, SUN, m, now);
     if t.is_none() {
-        let line = if !lit { "lantern's out".to_string() } else if basket >= 3 { format!("{made} waiting") } else { format!("{made} in {} min", need - mins) };
+        let line = if !lit { "lantern's out".to_string() } else if basket >= 1 { format!("{made} waiting") } else { format!("{made} in {} min", need - mins) };
         plaque(r, name, &line, a, m, now);
     }
     t.is_none() && tapped(r)
@@ -509,7 +552,7 @@ fn plaque(r: Rect, name: &str, line: &str, a: f32, m: f32, now: f32) {
     text_a(BODY, line, r.center().x, pr.bottom() + 20.0 * m, 12.5 * m, fade(LBL, a * 0.9), 0.5);
 }
 
-/// An animal's art with the bottom centre of its grass mound at `foot`, `w` wide. `squash` > 0 squashes, `breath`
+/// An animal's art, its grass mound trimmed off, its feet at `foot`, `w` wide. `squash` > 0 squashes, `breath`
 /// stretches it a hair; both keep the feet planted.
 fn beast(who: Beast, foot: Vec2, w: f32, squash: f32, breath: f32, a: f32) {
     let i = match who {
@@ -521,8 +564,10 @@ fn beast(who: Beast, foot: Vec2, w: f32, squash: f32, breath: f32, a: f32) {
     ANIMALS.with(|t| {
         let t = &t[i];
         let (sx, sy) = (1.0 + squash - breath * 0.5, 1.0 - squash + breath);
-        let (dw, dh) = (w * sx, w * t.height() / t.width() * sy);
-        draw_texture_ex(t, foot.x - dw / 2.0, foot.y - dh, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(dw, dh)), ..Default::default() });
+        let keep = t.height() * ANIMAL_GROUND[i];
+        let (dw, dh) = (w * sx, w * keep / t.width() * sy);
+        let src = Rect::new(0.0, 0.0, t.width(), keep);
+        draw_texture_ex(t, foot.x - dw / 2.0, foot.y - dh, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(dw, dh)), source: Some(src), ..Default::default() });
     });
 }
 
@@ -578,15 +623,15 @@ fn bottle(c: Vec2, w: f32, a: f32, tilt: f32) {
 /// The pantry: a round locket at the bottom holding a milk bottle, that gulps each bottle that lands and counts it.
 fn pantry_jar(jw: &Jewels, k: &Mock, c: Vec2, t: Option<f32>, now: f32, pic: &dyn Fn(Vec2, f32, f32)) {
     let m = k.m;
-    let landed = t.map_or(0, |t| (0..3u32).filter(|&j| t >= land(j)).count());
-    let gulp = t.map_or(0.0, |t| (0..3u32).map(|j| (1.0 - ((t - land(j)) / 0.18).abs()).max(0.0) * if t >= land(j) - 0.18 { 1.0 } else { 0.0 }).fold(0.0, f32::max));
+    let landed = t.map_or(0, |t| (0..ITEMS).filter(|&j| t >= land(j)).count());
+    let gulp = t.map_or(0.0, |t| (0..ITEMS).map(|j| (1.0 - ((t - land(j)) / 0.18).abs()).max(0.0) * if t >= land(j) - 0.18 { 1.0 } else { 0.0 }).fold(0.0, f32::max));
     let r = (26.0 + 5.0 * gulp) * m;
     gem_locket(jw, c, r, 1, t.is_some(), m, now, &|_| {});
     pic(c + vec2(0.0, 2.0 * m), 15.0 * m * (1.0 + 0.15 * gulp), 1.0);
-    let n = 4 + if t.is_none() && MILKED.get().is_some() { 3 } else { landed };
+    let n = 4 + if t.is_none() && MILKED.get().is_some() { ITEMS as usize } else { landed };
     text_a(BODY, &format!("pantry · {n}"), c.x, c.y + r + 22.0 * m, 13.0 * m, LBL, 0.5);
     if let Some(t) = t {
-        for j in 0..3 {
+        for j in 0..ITEMS {
             let u = (t - land(j)) / 0.7;
             if (0.0..1.0).contains(&u) {
                 text_a(BODY, "+1", c.x + 34.0 * m, c.y - (10.0 + 30.0 * u) * m, 16.0 * m, fade(hex(0xfff2b0), 1.0 - u), 0.5);
@@ -624,12 +669,12 @@ fn moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, t: f32, now: f32) {
             heart(q, (7.0 - 2.0 * u) * m, fade(hex(0xff8fbb), 1.0 - u));
         }
     }
-    for j in 0..3 {
+    for j in 0..ITEMS {
         let t0 = 0.7 + 0.25 * j as f32;
         if t < t0 {
             continue;
         }
-        let rest = bc + vec2((j as f32 - 1.0) * 40.0 * m, -70.0 * m - 6.0 * (j == 1) as u32 as f32 * m);
+        let rest = bc + vec2(0.0, -70.0 * m);
         let s = pop(t, t0, 0.35);
         // the splash crown as it pops: milk droplets arcing out and falling
         let su = (t - t0) / 0.6;
@@ -876,7 +921,10 @@ fn garden(jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
             let (sp, _, name, mins, need) = PLOTS[i];
             let st = stage_of(i);
             let tap = gem_locket(jw, c, r, GREEN, chosen, m, now, &|c| match sp {
-                Some(s) => crate::screens::pot_sheet::draw_stage(art, Bud::Plant(s), st, c + vec2(0.0, r * 0.62), r * match st { Stage::Bloom => 1.3, Stage::Bud => 1.8, Stage::Sprout => 3.0 }),
+                Some(s) => {
+                    locket_ground(c, r, false);
+                    grown(art, Bud::Plant(s), st, c + vec2(0.0, r * 0.42), r * match st { Stage::Bloom => 1.2, Stage::Bud => 1.6, Stage::Sprout => 2.6 })
+                }
                 None => soil_mound(c + vec2(0.0, r * 0.35), r * 0.9, m, now),
             });
             let f = if i == 0 && (harvested || t.is_some_and(|t| t > 2.9)) { 0.0 } else { mins as f32 / need as f32 };
@@ -956,6 +1004,9 @@ fn night_garden(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], pick: usize, 
     draw_mesh(&Mesh { vertices, indices, texture: None });
     for i in 0..22 {
         let q = vec2(r.x + 20.0 * m + (r.w - 40.0 * m) * jewel::hash(140, i), r.y + 40.0 * m + 230.0 * m * jewel::hash(141, i));
+        if !inside(&pts, q, 8.0 * m) {
+            continue;
+        }
         let tw = 0.5 + 0.5 * (now * (1.2 + jewel::hash(142, i)) + i as f32).sin();
         draw_circle(q.x, q.y, (0.7 + 0.7 * tw) * m, fade(WHITE, 0.35 + 0.5 * tw));
     }
@@ -988,8 +1039,9 @@ fn night_garden(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], pick: usize, 
     }
     // mist under the bed
     for i in 0..3 {
-        let x = bed.x + ((now * 0.15 + i as f32 * 0.33).fract() - 0.5) * 260.0 * m;
-        draw_ellipse(x, bed.y + (70.0 + 10.0 * i as f32) * m, 60.0 * m, 7.0 * m, 0.0, fade(hex(0xc9c0f0), 0.12));
+        let u = (now * 0.15 + i as f32 * 0.33).fract();
+        let x = bed.x + (u - 0.5) * 120.0 * m;
+        draw_ellipse(x, bed.y + (70.0 + 10.0 * i as f32) * m, 50.0 * m, 7.0 * m, 0.0, fade(hex(0xc9c0f0), 0.12 * (u * std::f32::consts::PI).sin()));
     }
     // the cloud isle: a soft cloud underside, lavender in its shadow
     let puffs = [(-98.0, 30.0, 28.0), (-60.0, 46.0, 36.0), (-12.0, 56.0, 42.0), (40.0, 52.0, 40.0), (88.0, 34.0, 30.0), (12.0, 74.0, 28.0)];
@@ -1016,12 +1068,10 @@ fn night_garden(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], pick: usize, 
     draw_ellipse(bed.x, bed.y + 9.0 * m, 124.0 * m, 30.0 * m, 0.0, FRAME);
     draw_ellipse(bed.x, bed.y + 8.0 * m, 122.0 * m, 28.0 * m, 0.0, hex(0x3f8a52));
     draw_ellipse(bed.x, bed.y + 3.0 * m, 120.0 * m, 25.0 * m, 0.0, hex(0x67bf6e));
-    // the soil: the plant art brings its own, so an empty plot draws it
+    // the soil stays put; the plant's own ground is trimmed off its art (`grown`)
     let empty = PLOTS[pick].0.is_none();
-    if empty {
-        draw_ellipse(bed.x, bed.y, 100.0 * m, 17.0 * m, 0.0, hex(0x4a3026));
-        draw_ellipse(bed.x, bed.y - 2.0 * m, 94.0 * m, 13.0 * m, 0.0, hex(0x6b4636));
-    }
+    draw_ellipse(bed.x, bed.y, 100.0 * m, 17.0 * m, 0.0, hex(0x4a3026));
+    draw_ellipse(bed.x, bed.y - 2.0 * m, 94.0 * m, 13.0 * m, 0.0, hex(0x6b4636));
     for j in 0..3 * empty as usize {
         let y = bed.y - 8.0 * m + j as f32 * 6.0 * m;
         let w = (70.0 - 12.0 * (j as f32 - 1.0).abs()) * m;
@@ -1057,10 +1107,10 @@ fn night_garden(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], pick: usize, 
     let arrive = pop(entry(), 0.45, 0.45).min(pop(su, 0.0, 1.0));
     // after the harvest the bloom tucks down to a bud again (2.9–3.3 s), with a ring of sparkles
     let tuck = t.map_or(1.0, |t| if t < 2.9 { 1.0 } else if t < 3.0 { 1.0 - (t - 2.9) / 0.1 } else { pop(t, 3.0, 0.35) });
-    let base = bed + vec2(0.0, 14.0 * m - hop * m);
+    let base = bed - vec2(0.0, (1.0 + hop) * m);
     let h = 150.0 * m * (1.0 - squash + (now * 1.4).sin() * 0.008) * arrive * tuck;
     match PLOTS[pick].0 {
-        Some(s) if h > 1.0 => crate::screens::pot_sheet::draw_stage(art, Bud::Plant(s), stage, base, h),
+        Some(s) if h > 1.0 => grown(art, Bud::Plant(s), stage, base, h),
         Some(_) => {}
         None => {
             soil_mound(bed + vec2(0.0, -4.0 * m), 30.0 * m, m, now);
@@ -1083,6 +1133,9 @@ fn night_garden(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], pick: usize, 
             r.center().x + (now * (0.21 + 0.03 * f) + f * 1.3).sin() * (70.0 + 40.0 * jewel::hash(150, i)) * m,
             bed.y - 90.0 * m + (now * (0.17 + 0.02 * f) + f * 2.1).cos() * (60.0 + 30.0 * jewel::hash(151, i)) * m,
         );
+        if !inside(&pts, p, 14.0 * m) {
+            continue;
+        }
         let blink = ((now * 1.1 + jewel::hash(152, i) * 6.0).sin() * 0.5 + 0.5).powi(3);
         jw.glow(p, 12.0 * m, fade(hex(0xd6ff9a), 0.5 * blink));
         draw_circle(p.x, p.y, 1.8 * m, fade(hex(0xf4ffd0), 0.3 + 0.7 * blink));
@@ -1177,12 +1230,12 @@ fn harvest_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, t: f32, now: f32
             draw_circle(q.x, q.y, 1.8 * m, fade(hex(0xffc94a), 1.0 - u));
         }
     }
-    for j in 0..3u32 {
+    for j in 0..ITEMS {
         let t0 = 0.7 + 0.25 * j as f32;
         if t < t0 {
             continue;
         }
-        let rest = src + vec2((j as f32 - 1.0) * 52.0 * m, -78.0 * m - 10.0 * (j == 1) as u32 as f32 * m);
+        let rest = src + vec2(-78.0 * m, -40.0 * m);
         let s = pop(t, t0, 0.35);
         // the burst of leaves as it pops: they fly out, spin and flutter down
         let lu = (t - t0) / 0.9;
@@ -1357,7 +1410,8 @@ fn caves(jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
         let (b, _, name, mins, need) = NOOKS[i];
         let st = stage_of(i);
         let tap = gem_locket(jw, c, r, VIOLET, chosen, m, now, &|c| {
-            crate::screens::pot_sheet::draw_stage(art, b, st, c + vec2(0.0, r * 0.62), r * match st { Stage::Bloom => 1.3, Stage::Bud => 1.8, Stage::Sprout => 3.0 })
+            locket_ground(c, r, matches!(b, Bud::Crystal(_)));
+            grown(art, b, st, c + vec2(0.0, r * 0.42), r * match st { Stage::Bloom => 1.2, Stage::Bud => 1.6, Stage::Sprout => 2.6 })
         });
         let f = if i == 0 && (used || t.is_some_and(|t| t > 3.1)) { 0.0 } else { mins as f32 / need as f32 };
         draw_arc(c.x, c.y, 40, r + 5.0 * m, -90.0, 1.2 * m, 360.0, fade(DIM_VIOLET, 0.6));
@@ -1394,7 +1448,8 @@ fn caves(jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     if e > 1.1 {
         // the pantry, where picked mushrooms go (crystals go where you choose)
         gem_locket(jw, pantry, 26.0 * m, 1, false, m, now, &|c| {
-            crate::screens::pot_sheet::draw_stage(art, Bud::Plant(Species::Button), Stage::Bloom, c + vec2(0.0, 15.0 * m), 30.0 * m)
+            locket_ground(c, 26.0 * m, false);
+            grown(art, Bud::Plant(Species::Button), Stage::Bloom, c + vec2(0.0, 11.0 * m), 28.0 * m)
         });
         text_a(BODY, "pantry · 4", pantry.x, pantry.y + 48.0 * m, 13.0 * m, LBL, 0.5);
     }
@@ -1435,13 +1490,13 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], pick: usize, stage: S
     let shoulder = r.y + r.w * 0.62;
     for side in [-1.0f32, 1.0] {
         let edge = |y: f32| {
-            let u = (y - shoulder + 80.0 * m) / (r.bottom() - shoulder + 80.0 * m);
+            let u = (y - shoulder) / (r.bottom() - shoulder);
             (22.0 + 18.0 * (u * 7.0 + side).sin() + 10.0 * (u * 17.0).sin()) * m
         };
         let x0 = if side < 0.0 { r.x + 2.0 * m } else { r.right() - 2.0 * m };
         let steps = 18;
         for j in 0..steps {
-            let (ya, yb) = (shoulder - 80.0 * m + (r.bottom() - shoulder + 80.0 * m) * j as f32 / steps as f32, shoulder - 80.0 * m + (r.bottom() - shoulder + 80.0 * m) * (j + 1) as f32 / steps as f32);
+            let (ya, yb) = (shoulder + (r.bottom() - shoulder) * j as f32 / steps as f32, shoulder + (r.bottom() - shoulder) * (j + 1) as f32 / steps as f32);
             let (xa, xb) = (x0 - side * edge(ya), x0 - side * edge(yb));
             let (wa, wb) = (vec2(x0, ya), vec2(x0, yb));
             draw_triangle(wa, vec2(xa, ya), vec2(xb, yb), hex(0x2a2256));
@@ -1451,13 +1506,13 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], pick: usize, stage: S
     }
     // stalactites hanging from the arch, rock with a lit edge
     for (n, i) in [5usize, 8, 11, 13, 19, 21, 24, 27].iter().enumerate() {
-        let p = pts[*i];
+        let (a, b) = (pts[*i - 1], pts[*i + 1]);
+        let p = (a + b) / 2.0;
         let len = (40.0 + 40.0 * jewel::hash(330, n as u32)) * m;
-        let w = (12.0 + 7.0 * jewel::hash(331, n as u32)) * m;
         let tip = p + vec2((r.center().x - p.x) * 0.06, len);
-        draw_triangle(p - vec2(w, 6.0 * m), p + vec2(w, -6.0 * m), tip, hex(0x2f2660));
-        draw_triangle(p + vec2(w * 0.2, -6.0 * m), p + vec2(w, -6.0 * m), tip, hex(0x3b3172));
-        draw_line(p.x + w * 0.2, p.y, tip.x, tip.y, 1.2 * m, fade(tint, 0.5));
+        draw_triangle(a, b, tip, hex(0x2f2660));
+        draw_triangle(p, b, tip, hex(0x3b3172));
+        draw_line(p.x, p.y, tip.x, tip.y, 1.2 * m, fade(tint, 0.5));
         draw_circle(tip.x, tip.y, 1.4 * m, fade(mix(tint, WHITE, 0.5), 0.7));
     }
     // a slow drip from one stalactite into the pool below, with ripples
@@ -1483,7 +1538,7 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], pick: usize, stage: S
         }
     }
     // stalagmites on the right floor
-    for (dx, h) in [(-36.0, 30.0), (-18.0, 46.0), (-4.0, 22.0)] {
+    for (dx, h) in [(-50.0, 30.0), (-34.0, 46.0), (-19.0, 22.0)] {
         let b = vec2(r.right() + dx * m, r.bottom() - 6.0 * m);
         draw_triangle(b - vec2(9.0 * m, 0.0), b + vec2(9.0 * m, 0.0), b - vec2(0.0, h * m), hex(0x2c2352));
         draw_line(b.x - 3.0 * m, b.y, b.x, b.y - h * m, 1.0 * m, fade(tint, 0.3));
@@ -1521,6 +1576,10 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], pick: usize, stage: S
         draw_circle(p.x, p.y, 4.0 * m, hex(0x3f9e86));
         draw_circle(p.x - 1.0 * m, p.y - 1.5 * m, 2.6 * m, hex(0x6fd3b0));
     }
+    if !matches!(bud, Bud::Crystal(_)) {
+        draw_ellipse(ledge.x, ledge.y - 1.0 * m, 62.0 * m, 11.0 * m, 0.0, hex(0x4a3026));
+        draw_ellipse(ledge.x, ledge.y - 2.0 * m, 56.0 * m, 8.0 * m, 0.0, hex(0x6b4636));
+    }
     // the nook: breathes, glows; picking another pops it in with sparkles
     let (_, at) = SWITCH.get();
     let su = ((get_time() - at) / 0.32).clamp(0.0, 1.0) as f32;
@@ -1537,7 +1596,7 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], pick: usize, stage: S
     }
     let h = 160.0 * m * (1.0 + (now * 1.4).sin() * 0.008) * arrive * regrow;
     if h > 1.0 {
-        crate::screens::pot_sheet::draw_stage(art, bud, stage, ledge + vec2(0.0, 8.0 * m - lift * m), h);
+        grown(art, bud, stage, ledge + vec2(0.0, -2.0 * m - lift * m), h);
     }
     for (u, c) in [(su, -80.0), (t.map_or(1.0, |t| ((t - 3.05) / 0.6).clamp(0.0, 1.0)), -40.0)] {
         if u > 0.0 && u < 1.0 {
@@ -1552,6 +1611,9 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], pick: usize, stage: S
         let u = (now * 0.04 * (1.0 + jewel::hash(340, i)) + jewel::hash(341, i)) % 1.0;
         let p = vec2(r.x + r.w * (0.12 + 0.76 * jewel::hash(342, i)) + (now * 0.6 + i as f32).sin() * 8.0 * m, r.bottom() - 40.0 * m - u * 300.0 * m);
         let a = (u * std::f32::consts::PI).sin();
+        if !inside(&pts, p, 10.0 * m) {
+            continue;
+        }
         let col = if i % 3 == 0 { tint } else { hex(0x9ff0d8) };
         jw.glow(p, 7.0 * m, fade(col, 0.4 * a));
         draw_circle(p.x, p.y, 1.3 * m, fade(mix(col, WHITE, 0.5), 0.8 * a));
@@ -1664,6 +1726,6 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, t: f32, now: f32) {
             draw_poly(q.x, q.y, 5, 6.0 * m * (1.0 - bu * 0.6), -90.0 + bu * 200.0, fade(STARSHINE, 1.0 - bu));
             jewel::sparkle(q, 6.0 * m * (1.0 - bu), 0.0, fade(WHITE, 1.0 - bu));
         }
-        text_a(DECO, "+12 starshine", forge.x, forge.y - (20.0 + 40.0 * bu) * m, 18.0 * m, fade(STARSHINE, (1.0 - bu) * ease(bu * 5.0)), 0.5);
+        text_a(DECO, "+12 starshine", forge.x, forge.y + (56.0 - 16.0 * bu) * m, 18.0 * m, fade(STARSHINE, (1.0 - bu) * ease(bu * 5.0)), 0.5);
     }
 }

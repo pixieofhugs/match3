@@ -23,7 +23,7 @@ pub fn draw_stage(art: [&Plants; 3], bud: Bud, stage: Stage, base: Vec2, h: f32)
 }
 
 /// The art set and index a bud draws from; None for species without art yet.
-fn art_of(art: [&Plants; 3], bud: Bud) -> Option<(&Plants, usize)> {
+pub(crate) fn art_of(art: [&Plants; 3], bud: Bud) -> Option<(&Plants, usize)> {
     match bud {
         Bud::Plant(s) => match s.info().1 {
             Category::Veggies | Category::Fruits => Some((art[0], s as usize)),
