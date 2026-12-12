@@ -292,6 +292,7 @@ fn cook(save: &mut Save, store: &Store, i: usize, d: Dish, level: u32, via: &str
 pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let e = HELD.get().unwrap_or_else(|| OPEN.with(place::opened));
+    place::first_tap(&k, OPEN.get());
     // a desktop launch straight in below the Kitchen's level still shows its burners
     let level = save.progress.level().max(kitchen::wakes());
     PICK.set(PICK.get().min(kitchen::burners(level) - 1));
@@ -375,7 +376,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
                 PICK.set(i);
             }
         } else if let (Some(lv), true) = (sleeping, i == lit) {
-            place::sleeping(jw, c, r, lv, &format!("another burner lights at lv {lv}! \u{2728}"), m);
+            place::sleeping(jw, c, r, &format!("lv {lv}"), &format!("another burner lights at lv {lv}! \u{2728}"), m);
         } else {
             recipe_book(jw, c, r, m, now);
             place::caption(c, r, &format!("recipes \u{b7} {}", save.kitchen.book.len()), false, 1.0, m);
@@ -706,14 +707,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         };
         text(Style::Caption.px(12.0 * m).tint(fade(RECIPE_NOTE, 0.9)), &line, vec2(c.x, c.y + 124.0 * m), 0.5);
         if ready.contains(&d) {
-            // a lit pot (a glow and a flame under it, like the stove's fire) and a "ready" corner ribbon on the doily
-            let pc = c + vec2(-dr * 0.74, -dr * 0.56);
-            jw.glow(pc + vec2(0.0, 8.0 * m), 36.0 * m * g, fade(FIRE, 0.6));
-            mini_pot(pc, 34.0 * m * g, Some(SOUP[d as usize]), m, now);
-            let flick = 1.0 + 0.2 * (now * 9.0 + d as usize as f32).sin();
-            for (r, col) in [(12.0, FIRE), (7.0, GLOW_GOLD)] {
-                draw_poly(pc.x, pc.y + 31.0 * m * g, 3, r * m * g * flick, -90.0, col);
-            }
+            // the amber "ready" corner on the doily carries the mark (a lit pot here read as a block on the dish, #711)
             let tag = c + vec2(-dr * 0.7, -dr * 0.95 - 22.0 * m);
             let tw = measure(Style::Caption.px(12.0 * m), "ready") + 14.0 * m;
             rrect_fill(Rect::new(tag.x - tw / 2.0 - 1.5 * m, tag.y - 10.5 * m, tw + 3.0 * m, 21.0 * m), 9.0 * m, |_| OUTLINE);
