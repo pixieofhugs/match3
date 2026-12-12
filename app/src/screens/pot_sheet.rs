@@ -165,6 +165,18 @@ fn fan(c: Vec2, pts: &[Vec2], col: impl Fn(Vec2) -> Color) {
     draw_mesh(&Mesh { vertices, indices, texture: None });
 }
 
+/// The seed packets on the sheet, in order: one per species held, with how many; mushroom seeds wait in the Caves (#439).
+pub fn held(g: &coven_meta::garden::Garden) -> Vec<(Species, usize)> {
+    let mut held: Vec<(Species, usize)> = Vec::new();
+    for &s in g.seeds.iter().filter(|s| !s.grows_in_caves()) {
+        match held.iter_mut().find(|h| h.0 == s) {
+            Some(h) => h.1 += 1,
+            None => held.push((s, 1)),
+        }
+    }
+    held
+}
+
 /// `pick` is (seed card, mana colour); the caller keeps it between visits. `roll` picks a crystal.
 pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store, roll: u64, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
@@ -175,14 +187,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     let close = k.p(350.0, 52.0);
     let close_tap = corner_btn(jw, close, 20.0 * m, Icon::Close, m);
 
-    // the seeds held, one packet per species; mushroom seeds wait in the Caves (#439)
-    let mut held: Vec<(Species, usize)> = Vec::new();
-    for &s in g.seeds.iter().filter(|s| !s.grows_in_caves()) {
-        match held.iter_mut().find(|h| h.0 == s) {
-            Some(h) => h.1 += 1,
-            None => held.push((s, 1)),
-        }
-    }
+    let held = held(g);
     pick.0 = pick.0.min(held.len().saturating_sub(1));
     let level = save.progress.level();
     if !colour_open(pick.1, level) {

@@ -218,6 +218,12 @@ struct Pop {
 
 thread_local! {
     static POP: std::cell::RefCell<Option<Pop>> = const { std::cell::RefCell::new(None) };
+    static MARKED_GO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether this frame's popover button was a marked card's (Main's wish card, #694); reading it clears it.
+pub fn marked_go() -> bool {
+    MARKED_GO.take()
 }
 
 /// Opens a popover hanging from `at` (screen px; below it, or above it when `at` is low on screen): `lines[0]` is its title, `go` an optional button.
@@ -270,6 +276,7 @@ fn draw_popover() -> Option<Event> {
         pill_button(b, label, true, m * 0.7, now);
         if tap && grow(b, 8.0 * m).contains(pointer()) {
             TICK.set(true);
+            MARKED_GO.set(cell.mark.is_some());
             return Some(go);
         }
     }
