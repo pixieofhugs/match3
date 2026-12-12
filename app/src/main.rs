@@ -1073,7 +1073,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         jw.glow(sc, 40.0 * m, fade(PINK, 0.6 * low));
     }
     screens::mana_orb(sc, 25.0 * m, left as f32 / pl.moves.max(1) as f32, now, low, 0.55 * m);
-    text(Style::Body.px(26.0 * m).tint(CREAM_PALE), &left.to_string(), vec2(sc.x, sc.y + 6.0 * m), 0.5); // Fredoka: Cinzel's "11" reads as "II"
+    text(Style::Body.px(26.0 * m).tint(CREAM_PALE), &left.to_string(), vec2(sc.x, sc.y + 6.0 * m), 0.5); // Body face: Cinzel's "11" reads as "II"
     text(Style::Caption.px(9.5 * m).tint(SILVER), "moves", vec2(sc.x, sc.y + 18.0 * m), 0.5);
 
     // pause: the moon the board sleeps under (the Pause popup, #363)

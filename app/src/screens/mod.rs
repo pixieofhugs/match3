@@ -382,7 +382,7 @@ fn thought_dots(c: Vec2, half: Vec2, toward: Vec2, m: f32) -> [(Vec2, f32); 2] {
     [(edge + dir * 12.0 * m * room, 7.0 * m), (edge + dir * 28.0 * m * room, 4.5 * m)]
 }
 
-/// The pink pill inside a bubble (mock SpeechBubbleB): white rim, a pink lip, Fredoka.
+/// The pink pill inside a bubble (mock SpeechBubbleB): white rim, a pink lip, Mystery Quest.
 fn go_pill(b: Rect, label: &str, m: f32) {
     let rad = b.h / 2.0;
     rrect_fill(Rect::new(b.x, b.y + 2.0 * m, b.w, b.h), rad, |_| PINK_LO);

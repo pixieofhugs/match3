@@ -146,7 +146,7 @@ pub fn on_main(save: &Save, now: u64) -> Option<Event> {
     sv(pill, 15.0 * m, m);
     moon(vec2(pill.x + 18.0 * m, pill.center().y), 6.0 * m);
     let left = s.focus_secs.saturating_sub(s.active_secs(now));
-    let say = if s.is_paused() { "focus paused · back ›".to_string() } else { format!("focusing · {} ›", clock_text(left)) };
+    let say = if s.is_paused() { "focus paused · back >".to_string() } else { format!("focusing · {} >", clock_text(left)) };
     text(Style::Label.px(13.0 * m).tint(SILVER), &say, vec2(pill.x + 30.0 * m, pill.center().y + 4.5 * m), 0.0);
     tapped(grow(pill, 8.0 * m)).then_some(Event::OpenFocus)
 }
