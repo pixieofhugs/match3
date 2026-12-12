@@ -1,5 +1,5 @@
 //! `cargo run -p coven-meta --example month -- --days 30 --per-day 3 --away 10..17`
-//! Also: --preset 15|25|50  --level-moves N  --win-pct N  --levels-per-day N  --seed N
+//! Also: --preset 15|25|50  --levels-per-day N  --seed N
 use coven_meta::focus::PRESETS;
 use coven_meta::sim::{days_to_unlock, run, Earned, Scenario};
 
@@ -12,8 +12,6 @@ fn main() {
         match w[0].as_str() {
             "--days" => sc.days = n(),
             "--per-day" => sc.per_day = n(),
-            "--level-moves" => sc.level_moves = n(),
-            "--win-pct" => sc.win_pct = n(),
             "--levels-per-day" => sc.levels_per_day = n(),
             "--seed" => sc.seed = n() as u64,
             "--preset" => sc.preset = *PRESETS.iter().find(|p| p.focus_min == n()).expect("preset is 15, 25 or 50"),
