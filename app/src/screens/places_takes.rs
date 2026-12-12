@@ -2959,11 +2959,7 @@ fn recipes(jw: &Jewels) -> Option<Event> {
             }
         }
     }
-    // the bookmark tab, then the page dots
-    let bx = page.center().x;
-    let tail = page.y + 40.0 * m;
-    draw_rectangle(bx - 7.0 * m, cover.y - 8.0 * m, 14.0 * m, tail - cover.y + 8.0 * m, ROSE);
-    draw_triangle(vec2(bx - 7.0 * m, tail), vec2(bx + 7.0 * m, tail), vec2(bx, tail - 8.0 * m), hex(0xf6ead6));
+    // the page dots
     let showing = u.map_or(at, |u| usize::from(u > 0.5));
     for d in 0..2 {
         let q = vec2(page.center().x + (d as f32 - 0.5) * 16.0 * m, page.bottom() - 16.0 * m);
