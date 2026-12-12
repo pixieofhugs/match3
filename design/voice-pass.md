@@ -79,6 +79,11 @@ Each one keeps its question and gains a newcomer's aside.
 | PotSheet, why line (no seed) | win a level for a seed | no seeds yet! a win finds one |
 | PotSheet, why line (no cup) | every cup is growing | every cup is busy growing! |
 | PotSheet, first short of mint | mint mana comes from matching mint gems in a level ✨ | we need more mint mana! matching mint gems in a level makes it ✨ |
+| Main, place with no screen | the {name} is still being built ✨ | I'm still building the {name}! soon ✨ |
+| Garden, sleeping plot | this plot wakes at lv {lv} ✨ | this plot is napping till lv {lv} ✨ |
+| PotSheet, sleeping colour | {name} magic wakes at lv {lv} ✨ | {name} magic is napping till lv {lv} ✨ |
+| PotSheet, why line (short of mana) | needs {n} {colour} mana · you have {h} | we need {n} {colour} mana, we have {h}! |
+| Herbarium, locked tab | {name} open at lv {lv} ✨ | {name} are napping till lv {lv} ✨ |
 
 ## Pokes and clouds
 

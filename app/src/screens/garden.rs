@@ -215,7 +215,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
                 PICK.set(i);
             }
         } else if let (Some(lv), true) = (sleeping, i == n) {
-            place::sleeping(jw, c, r, lv, &format!("this plot wakes at lv {lv} \u{2728}"), m);
+            place::sleeping(jw, c, r, lv, &format!("this plot is napping till lv {lv} \u{2728}"), m);
         } else {
             let seeds = save.garden.seeds.iter().filter(|s| !s.grows_in_caves()).count();
             seed_tin(jw, c, r, m, now);

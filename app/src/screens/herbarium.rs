@@ -42,7 +42,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
             icons::sigil_icon(jw, Icon::Locked, vec2(x0 + 7.0 * m, ty - 5.0 * m), 20.0 * m);
             text_a(BODY, label, x0 + 18.0 * m, ty, 11.0 * m, fade(WHITE, 0.7), 0.0);
             let name = label.to_lowercase();
-            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{name} are still growing ✨"), |lv| format!("{name} open at lv {lv} ✨")));
+            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{name} are still growing ✨"), |lv| format!("{name} are napping till lv {lv} ✨")));
         }
     }
     rrect_fill(Rect::new(page.x + 4.0 * m, page.y + 6.0 * m, page.w, page.h), 14.0 * m, |_| Color::new(0.03, 0.01, 0.08, 0.6));

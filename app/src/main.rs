@@ -1781,14 +1781,13 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
                 text_in(BODY, &format!("wakes at lv {lv}"), base.x, ly + 15.0 * m, 10.0 * m, fade(LBL, 0.5));
                 screens::blocked(hit, &format!("it's empty for now! friends come at lv {lv} ✨"));
             } else {
-                screens::blocked(hit, &format!("the {name} is still being built ✨")); // awake, but there is no screen for it yet
+                screens::blocked(hit, &format!("I'm still building the {name}! soon ✨")); // awake, but there is no screen for it yet
             }
         }
     });
     ev
 }
 
-/// The places' names (the Garden is always awake); the level each wakes at is its row in `xp::UNLOCKS`.
 /// Only items with a crystal in `CHARM_OF` may point at the bench, or the line promises what the Caves can't make.
 fn used_up(k: usize) -> &'static str {
     if coven_meta::caves::CHARM_OF.contains(&k) { "all used up! the Caves' charm bench makes more ✨" } else { "all used up! ✨" }
@@ -1801,6 +1800,7 @@ fn used_up_names_the_bench_only_for_bench_made_items() {
     assert!(used_up(coven_meta::caves::CHARM_OF[0]).contains("bench"));
 }
 
+/// The places' names (the Garden is always awake); the level each wakes at is its row in `xp::UNLOCKS`.
 const PLACES: [&str; 4] = ["garden", "kitchen", "caves", "barn"];
 /// Main's way-home tap circles, in mock px about each `road_at` point: the isles (0), then the castle (1), which is
 /// drawn 30,22 to its right and below. They follow the road's bend, clear of the mirror's glass.

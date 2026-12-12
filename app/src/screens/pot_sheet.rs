@@ -229,7 +229,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         let r = Rect::new(c.x - 26.0 * m, c.y - 30.0 * m, 52.0 * m, 72.0 * m);
         if !job {
             let wakes = coven_meta::xp::level_of(coven_meta::xp::Unlock::Colour(i as u8));
-            blocked(r, &wakes.map_or(format!("{name} magic is still asleep ✨"), |lv| format!("{name} magic wakes at lv {lv} ✨")));
+            blocked(r, &wakes.map_or(format!("{name} magic is still asleep ✨"), |lv| format!("{name} magic is napping till lv {lv} ✨")));
         } else if tapped(r) {
             pick.1 = i as u8;
         }
@@ -248,7 +248,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     } else if pick.1 == GREEN && seed.is_none() {
         "no seeds yet! a win finds one".to_string()
     } else if have < POUR {
-        format!("needs {POUR} {} {MANA} · you have {have}", GEM_NAMES[pick.1 as usize])
+        format!("we need {POUR} {} {MANA}, we have {have}!", GEM_NAMES[pick.1 as usize])
     } else {
         String::new()
     };
