@@ -323,11 +323,7 @@ public class MainActivity extends Activity {
         resumed = false; // frames still run until the surface goes: accelZ() must not re-register
         QuadNative.activityOnPause();
         BellReceiver.appInFront = false;
-        if (accelOn) {
-            getSystemService(android.hardware.SensorManager.class).unregisterListener(accelListener);
-            accelOn = false;
-            accelZ = Integer.MIN_VALUE;
-        }
+        accelStop();
 
         //% MAIN_ACTIVITY_ON_PAUSE
     }
@@ -444,7 +440,7 @@ public class MainActivity extends Activity {
     }
 
     // ours: face-down focus (#620). Latest accelerometer z in cm/s^2, or MIN_VALUE before the first reading.
-    // The listener starts on the first call (only while FocusSetup asks) and stops in onPause.
+    // The listener starts on the first call (only while FocusSetup asks) and stops in accelStop() or onPause.
     private volatile int accelZ = Integer.MIN_VALUE;
     private volatile boolean accelOn;
     private volatile boolean resumed;
@@ -460,8 +456,17 @@ public class MainActivity extends Activity {
             android.hardware.Sensor s = sm == null ? null : sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
             if (s == null) return Integer.MIN_VALUE;
             accelOn = sm.registerListener(accelListener, s, android.hardware.SensorManager.SENSOR_DELAY_UI);
+            // onPause may have run mid-register and seen accelOn false (#713): with both volatile, one side unregisters
+            if (accelOn && !resumed) accelStop();
         }
         return accelZ;
+    }
+
+    public void accelStop() {
+        if (!accelOn) return;
+        getSystemService(android.hardware.SensorManager.class).unregisterListener(accelListener);
+        accelOn = false;
+        accelZ = Integer.MIN_VALUE;
     }
 
     // ours: wandered minutes (#17), ported from Finch Bridge's BridgeService.usageEvents.

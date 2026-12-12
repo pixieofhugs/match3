@@ -3412,6 +3412,9 @@ async fn main() {
         }
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
         feed_pick.2 = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
+        if !matches!(mode, Screen::FocusSetup) {
+            face_down.stop(); // the accelerometer only runs on FocusSetup (#726)
+        }
         match mode {
             Screen::Rig => {
                 // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves
@@ -3475,8 +3478,8 @@ async fn main() {
                 let granted = access.check(get_time(), platform::has_usage_access);
                 let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee);
                 // face-down focus (#620): starts the picked session like Begin; never pauses or stops one
-                if ev.is_none() && face_down.update(save.facedown.then(platform::accel_z).flatten(), get_time()) {
-                    face_down = Default::default();
+                if face_down.poll(save.facedown, ev.is_none() && !screens::sweep::finger_down(), get_time()) {
+                    face_down.stop();
                     let n = focus_pick.0;
                     screens::focus_setup::begin(&mut save, n, clock.now);
                     platform::buzz(save.sounds[2], platform::Buzz::Fire);
