@@ -3150,6 +3150,17 @@ async fn main() {
             save.kitchen.set(i, d, &mut save.garden, &mut save.barn, level);
         }
         save.kitchen.credit(n);
+        for d in [Dish::PumpkinSoup, Dish::Shortcake, Dish::CornChowder] {
+            if !save.kitchen.book.contains(&d) {
+                save.kitchen.book.push(d);
+            }
+        } // found; corn chowder is cookable from this pantry, the other two are not
+        if std::env::var("SIGILS_KNEED").is_ok() {
+            save.barn.pantry[1] = 0; // no milk: the milk recipes show "needs 1 milk"
+        }
+        if std::env::var("SIGILS_KAGAIN").is_ok() {
+            screens::kitchen::pin_again(save.kitchen.free(level).unwrap_or(0), Dish::CornChowder);
+        }
     }
     if let Some(v) = std::env::var("SIGILS_KSEL").ok().filter(|_| test_run) {
         use coven_meta::kitchen::{Dish, Ingredient};

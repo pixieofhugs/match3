@@ -49,6 +49,13 @@ impl Ingredient {
     }
 }
 
+/// What stops a recipe being set: the first ingredient the pantry has none of, else the amber for the fire.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Lack {
+    Ingredient(Ingredient),
+    Amber,
+}
+
 /// A dish's flavour; the heart gift (#436) will read it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Flavour {
@@ -211,9 +218,22 @@ impl Kitchen {
         (0..burners(level)).find(|&i| self.burners[i].dish.is_none())
     }
 
+    /// What `d` is still missing from the pantry and the amber: None when she can cook it now.
+    pub fn lacking(d: Dish, g: &Garden, b: &Barn) -> Option<Lack> {
+        match d.ingredients().iter().find(|i| i.held(g, b) == 0) {
+            Some(&i) => Some(Lack::Ingredient(i)),
+            None => (g.mana[AMBER as usize] < FIRE_COST).then_some(Lack::Amber),
+        }
+    }
+
     /// Whether the pantry and the amber can pay for `d`.
     pub fn can_pay(d: Dish, g: &Garden, b: &Barn) -> bool {
-        g.mana[AMBER as usize] >= FIRE_COST && d.ingredients().iter().all(|i| i.held(g, b) >= 1)
+        Kitchen::lacking(d, g, b).is_none()
+    }
+
+    /// The recipes in her book she can cook right now, in book order.
+    pub fn cookable(&self, g: &Garden, b: &Barn) -> Vec<Dish> {
+        Dish::ALL.into_iter().filter(|d| self.book.contains(d) && Kitchen::can_pay(*d, g, b)).collect()
     }
 
     /// Sets `d` on burner `i`, spending its ingredients and `FIRE_COST` amber. Some(true) when it is a new recipe,
@@ -299,6 +319,21 @@ mod tests {
         k.credit(30);
         assert!(k.ready(0));
         assert_eq!(k.burners[0].done_min, DISH2_MIN, "nothing carries past ready");
+    }
+
+    #[test]
+    fn lacking_names_the_first_missing_thing_and_cookable_lists_known_recipes_she_can_pay() {
+        let (mut k, mut g, b) = stocked();
+        assert_eq!(Kitchen::lacking(Dish::PumpkinSoup, &g, &b), None);
+        assert_eq!(Kitchen::lacking(Dish::Omelette, &g, &b), Some(Lack::Ingredient(Plant(Tomato))));
+        let dry = Barn::default();
+        assert_eq!(Kitchen::lacking(Dish::PumpkinSoup, &g, &dry), Some(Lack::Ingredient(MILK)));
+        g.mana[AMBER as usize] = 0;
+        assert_eq!(Kitchen::lacking(Dish::PumpkinSoup, &g, &b), Some(Lack::Amber));
+        g.mana[AMBER as usize] = 2;
+        assert!(k.cookable(&g, &b).is_empty(), "unfound recipes aren't offered");
+        k.book = vec![Dish::Omelette, Dish::Shortcake, Dish::PumpkinSoup];
+        assert_eq!(k.cookable(&g, &b), [Dish::PumpkinSoup, Dish::Shortcake], "book order, and only what she can pay");
     }
 
     #[test]
