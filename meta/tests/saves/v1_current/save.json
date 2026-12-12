@@ -18,8 +18,7 @@
     "crystals": [],
     "energy": 2,
     "grown": [],
-    "watered": [],
-    "harvested": []
+    "watered": []
   },
   "sounds": [true, true, false],
   "apps": [{ "pkg": "com.example.timewaster", "on": false }],

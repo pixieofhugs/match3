@@ -81,8 +81,6 @@ struct Plot {
     bud: Option<Bud>,
     bloomed: bool,
     frac: f32,
-    /// Harvested and growing back: it shows as a bud, never a fresh sprout (#408).
-    regrowing: bool,
 }
 
 fn plot(g: &Garden, i: usize) -> Plot {
@@ -93,12 +91,12 @@ fn plot(g: &Garden, i: usize) -> Plot {
         (_, true) => 1.0,
         _ => g.grown.get(i).copied().unwrap_or(0) as f32 / BLOOM_MIN as f32,
     };
-    Plot { bud, bloomed, frac, regrowing: bud.is_some() && g.harvested.get(i).copied().unwrap_or(false) }
+    Plot { bud, bloomed, frac }
 }
 
 impl Plot {
     fn stage(&self) -> Stage {
-        match (self.bloomed, self.frac < 0.34 && !self.regrowing) {
+        match (self.bloomed, self.frac < 0.34) {
             (true, _) => Stage::Bloom,
             (_, true) => Stage::Sprout,
             _ => Stage::Bud,
@@ -118,8 +116,7 @@ pub(super) fn bud_name(bud: Bud) -> String {
 /// The plaque's line under a plot's name.
 fn line(g: &Garden, i: usize, p: &Plot) -> String {
     match (p.bud, g.minutes_left(i)) {
-        (None, _) => "plant a seed".into(),
-        (Some(_), Some(left)) if g.harvested.get(i).copied().unwrap_or(false) => format!("blooms again in {left} min"),
+        (None, _) => "plant here".into(),
         (Some(_), Some(left)) => format!("blooms in {left} min"),
         (Some(_), None) => "ready to harvest".into(),
     }
@@ -174,11 +171,14 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     let shown = plot(&save.garden, pick);
     let held = moving.map(|(t, _, bud)| (t, bud));
     let stage_now = if held.is_some_and(|(t, _)| t < 2.9) { Stage::Bloom } else { shown.stage() };
-    let bud_now = shown.bud.or(held.map(|(_, b)| b));
+    let bud_now = shown.bud.or(held.filter(|&(t, _)| t < 3.0).map(|(_, b)| b)); // the pot is already empty: the plant tucks away, the mound stays
     hero(jw, &k, big, art, bud_now, shown.bloomed || held.is_some(), stage_now, held.map(|(t, _)| t), e, now);
     if moving.is_none() {
         let name = shown.bud.map_or("empty plot".to_string(), bud_name);
         place::plaque(big, &name, &line(&save.garden, pick, &shown), m, now);
+        if shown.bud.is_none() && tapped(round_hit(vec2(big.center().x, big.bottom() - 114.0 * m), 70.0 * m)) {
+            ev = Some(Event::OpenPot); // the mound is a way into the seed tin too
+        }
     }
 
     // the picker: one gem locket per plot, then the sleeping plot, then the seed tin
@@ -385,7 +385,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, blo
     });
     let su = ((get_time() - SWITCHED.get()) / 0.32).clamp(0.0, 1.0) as f32;
     let arrive = pop(e, 0.45, 0.45).min(pop(su, 0.0, 1.0));
-    // after the harvest the bloom tucks down to a smaller plant (2.9 to 3.3 s), with a ring of sparkles
+    // after the harvest the plant tucks away (2.9 to 3.0 s) and leaves the empty mound, with a ring of sparkles
     let tuck = t.map_or(1.0, |t| if t < 2.9 { 1.0 } else if t < 3.0 { 1.0 - (t - 2.9) / 0.1 } else { pop(t, 3.0, 0.35) });
     let base = bed - vec2(0.0, (1.0 + hop) * m);
     let h = 150.0 * m * (1.0 - squash + (now * 1.4).sin() * 0.008) * arrive * tuck;
@@ -394,6 +394,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, blo
         Some(_) => {}
         None => {
             soil_mound(bed + vec2(0.0, -4.0 * m), 30.0 * m, m, now);
+            text(Style::Caption.px(15.0 * m).tint(SILVER), "plant here", bed + vec2(0.0, -62.0 * m), 0.5);
             jewel::sparkle(bed + vec2(0.0, -30.0 * m), 14.0 * m * (0.7 + 0.3 * (now * 2.0).sin()), now * 20.0, fade(WHITE, 0.85));
         }
     }
@@ -462,7 +463,7 @@ pub(super) fn seed_tin(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32, packets: 
     rrect_fill(Rect::new(body.x - 2.0 * m, body.y - 1.0 * m, body.w + 4.0 * m, r * 0.22), 4.0 * m, |u| mix(TIN_LID, BRASS, u));
     if packets == 0 {
         draw_ellipse(c.x, body.y - 1.0 * m, r * 0.85, r * 0.17, 0.0, OUTLINE);
-        draw_ellipse(c.x, body.y - 1.0 * m, r * 0.78, r * 0.12, 0.0, TIN_BACK);
+        draw_ellipse(c.x, body.y - 1.0 * m, r * 0.78, r * 0.12, 0.0, mix(OUTLINE, TIN_MINT_DEEP, 0.5)); // a dark, hollow mouth
     }
     let lc = vec2(c.x, body.y + body.h * 0.6);
     draw_ellipse(lc.x, lc.y, r * 0.5, r * 0.26, 0.0, TIN_LABEL);
@@ -493,7 +494,7 @@ fn leaf(c: Vec2, l: f32, deg: f32, col: Color) {
 
 /// The harvest moment over the hero `r`: the rain cloud wakes for a happy shower, the plant stretches and hops, one
 /// little harvest pops out beside it with a burst of leaves, a fan of blossoms, then it sails into the pantry leaving a
-/// trail of leaves that drift down. Then the bloom tucks down to a smaller plant, ready to grow again.
+/// trail of leaves that drift down. Then the plant tucks away and the empty mound is left.
 pub(super) fn harvest_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, t: f32, col: Color, now: f32) {
     let m = k.m;
     let src = vec2(r.center().x, r.bottom() - 170.0 * m);
@@ -574,17 +575,15 @@ mod tests {
     fn a_plot_shows_its_growth_and_names_what_is_left() {
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)), None, Some(Bud::Plant(Species::Corn))], mana: [0, 0, 0, 5, 0, 0], ..Default::default() };
         g.bloom(10, || 1);
-        assert_eq!((line(&g, 0, &plot(&g, 0)), line(&g, 1, &plot(&g, 1))), ("blooms in 15 min".into(), "plant a seed".into()));
+        assert_eq!((line(&g, 0, &plot(&g, 0)), line(&g, 1, &plot(&g, 1))), ("blooms in 15 min".into(), "plant here".into()));
         assert!(matches!(plot(&g, 0).stage(), Stage::Bud) && plot(&g, 0).frac == 0.4);
         g.bloom(15, || 1);
         let p = plot(&g, 2);
         assert!(p.bloomed && matches!(p.stage(), Stage::Bloom) && line(&g, 2, &p) == "ready to harvest");
-        // a harvest puts it back to the start of its growth, still planted
+        // a harvest empties the pot: a mound that says where to plant
         g.harvest(2);
         let p = plot(&g, 2);
-        assert!(!p.bloomed && p.bud.is_some() && matches!(p.stage(), Stage::Bud) && line(&g, 2, &p) == "blooms again in 25 min");
-        g.bloom(10, || 1);
-        assert_eq!(line(&g, 2, &plot(&g, 2)), "blooms again in 15 min", "still regrowing after some focus");
+        assert!(!p.bloomed && p.bud.is_none() && line(&g, 2, &p) == "plant here");
     }
 
     #[test]

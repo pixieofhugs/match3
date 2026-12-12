@@ -82,3 +82,9 @@ fn kitchen_era_save_has_seen_no_recipes_yet() {
     let s = load("v1_kitchen");
     assert_eq!((s.kitchen.book.len(), s.kitchen.seen), (1, 0), "from before the book tags: the one recipe is new");
 }
+
+#[test]
+fn regrow_era_save_still_loads_without_its_regrow_flags() {
+    let s = load("v1_regrow");
+    assert_eq!((s.bank.moves, s.garden.pots[2]), (77, Some(Bud::Plant(Species::Daisy))), "the old `harvested` list is just ignored (#532)");
+}

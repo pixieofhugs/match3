@@ -283,7 +283,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         }
     }
     shelf.unclip();
-    // the tin's front: lilac metal, a rolled rim, and a label for each packet in it
+    // the tin's front: mint metal, a gold rim, and a label for each packet in it
     if !held.is_empty() {
         rrect_fill(tin, 10.0 * m, |t| mix(TIN_MINT, TIN_MINT_DEEP, t));
         draw_rectangle(tin.x, tin.y, tin.w, 6.0 * m, TIN_LID);

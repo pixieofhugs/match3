@@ -1,7 +1,7 @@
 //! Headless month simulation: drives `Save` through its public API to see what the economy pays and costs.
 //! Pure: time is passed in and every seed is fixed. Levels are not played (that is `core`): the player works through
 //! them in order and each pays what the greedy bot got there, from the generated `level_pay` table (#568).
-//! A win's seed is planted and poured at once; a bloom is harvested at once, and its plant grows again (#408).
+//! A win's seed is planted and poured at once; a bloom is harvested at once, which empties its pot (#532).
 use crate::focus::{Preset, DEFAULT_PRESET};
 use crate::garden::{Bud, GREEN};
 use crate::level_pay::LEVEL_PAY;
@@ -86,7 +86,7 @@ pub struct Report {
     pub spent: u32,
 }
 
-/// Counts the plant blooms and harvests them: the plant stays in its pot and grows again.
+/// Counts the plant blooms and harvests them: each pot empties for the next seed.
 fn harvest(save: &mut Save, day: &mut Day) {
     for b in save.garden.blooms.clone() {
         if let Some(Bud::Plant(_)) = save.garden.harvest(b.pot) {

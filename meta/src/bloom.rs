@@ -180,8 +180,8 @@ mod tests {
         g.bloom(BLOOM_MIN - WATER_MIN, || 1);
         assert!(g.bloom_in(0).is_some());
         g.harvest(0);
-        assert_eq!((g.pots[0], g.minutes_left(0)), (Some(Bud::Plant(Species::Kale)), Some(BLOOM_MIN)));
-        assert!(g.water(0), "a new growth can be watered again");
+        assert_eq!((g.pots[0], g.minutes_left(0)), (None, None));
+        assert!(!g.water(0), "the harvested pot is empty, nothing to water");
     }
 
     #[test]
