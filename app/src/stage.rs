@@ -244,9 +244,13 @@ pub fn draw_rectangle(x: f32, y: f32, w: f32, h: f32, c: Color) {
     let a = t.p(x, y);
     macroquad::shapes::draw_rectangle(a.0, a.1, w * t.s, h * t.s, t.col(c));
 }
+/// Ignores the part transform and the popup layer, for full-screen scrims that fade by their own alpha.
+pub fn draw_rectangle_raw(x: f32, y: f32, w: f32, h: f32, c: Color) {
+    macroquad::shapes::draw_rectangle(x, y, w, h, c);
+}
 #[allow(dead_code)] // the wrappers a Page screen will need
 pub fn draw_rectangle_lines(x: f32, y: f32, w: f32, h: f32, th: f32, c: Color) {
-    let t = XF.get();
+    let t = cur();
     if t.id {
         return macroquad::shapes::draw_rectangle_lines(x, y, w, h, th, c);
     }

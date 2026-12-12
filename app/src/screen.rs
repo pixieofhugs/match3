@@ -1048,6 +1048,18 @@ mod tests {
     }
 
     #[test]
+    fn the_stop_nudge_waits_to_land() {
+        // OutOfMoves doesn't hold taps, so the nudge's buttons wait on its own part
+        assert!(!busy(OutOfMoves, 0.1, false));
+        set_popup(true);
+        set_arrival(0.1, false);
+        assert!(!part_live(1));
+        set_arrival(f32::INFINITY, false);
+        assert!(part_live(1));
+        set_popup(false);
+    }
+
+    #[test]
     fn taps_wait_out_the_transition() {
         assert!(busy(Win, 0.1, false));
         assert!(!busy(Win, 0.36, false));

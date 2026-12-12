@@ -458,8 +458,8 @@ fn popup_frame(r: Rect, m: f32) {
 fn backdrop(c: Color) {
     push_camera_state();
     set_default_camera();
-    // not stage's: the scrim fades by its own `scrim`, not also by the popup layer's alpha
-    macroquad::shapes::draw_rectangle(0.0, 0.0, screen_width(), screen_height(), fade(c, SHOWN.get().0.scrim));
+    // raw: the scrim fades by its own `scrim`, not also by the popup layer's alpha
+    stage::draw_rectangle_raw(0.0, 0.0, screen_width(), screen_height(), fade(c, SHOWN.get().0.scrim));
     pop_camera_state();
 }
 /// Draws what follows in the transition's pose; `unpose` puts the camera back and adds the veil and Win's sparkles.
@@ -1913,14 +1913,15 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         stage::goal(3 + i, Rect::new(at.x - 30.0 * m, at.y - 28.0 * m, 60.0 * m, 50.0 * m));
         goal_icon(jw, *icon, g, 15.0 * m, now, 4400 + i as u32);
         let ring = stage::ring();
-        if ring > 0.0 {
-            // the pop's ring: 6 to 28 canvas px, fading
-            macroquad::shapes::draw_poly_lines(at.x, at.y - 10.8 * m, 40, (6.0 + 22.0 * ring) * 1.8 * m, 0.0, 1.5 * m, fade(WHITE, 1.0 - ring));
-        }
         if label.parse::<u32>().is_ok() {
             text_a(DECO, &format!("×{label}"), x + 6.0 * m, k.p(0.0, 428.0).y, size * m, SV, 0.0);
         } else {
             text_in(BODY, label, g.x, k.p(0.0, 448.0).y, 11.0 * m, SV);
+        }
+        if ring > 0.0 {
+            // the pop's ring, 6 to 28 canvas px and fading: outside the goal's pop scale, last since the next goal resets it
+            stage::plain();
+            stage::draw_poly_lines(at.x, at.y - 10.8 * m, 40, (6.0 + 22.0 * ring) * 1.8 * m, 0.0, 1.5 * m, fade(WHITE, 1.0 - ring));
         }
     }
     // the satchel's charms hang from a garland: tap one to take it in (it glows gold); it is spent when Cast starts
@@ -3380,6 +3381,7 @@ async fn main() {
                 pose(shown);
                 stage::layer(shown.alpha); // the popup layer fades as one, ended by stage::end
                 if nudge {
+                    stage::part(1, Rect::new(0.0, 0.0, screen_width(), screen_height())); // one part, so its buttons wait for it to land
                     match screens::stop_nudge::draw(&jw, &bee) {
                         Some(true) => evs.push(Event::Garden),
                         Some(false) => nudge = false,
