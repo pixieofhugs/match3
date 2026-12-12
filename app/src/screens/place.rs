@@ -101,17 +101,28 @@ pub fn caption(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32) {
     text(Style::Caption.px(12.0 * m).tint(fade(if on { SILVER } else { LABEL }, dim)), s, vec2(c.x, c.y + r + 22.0 * m), 0.5);
 }
 
-/// The ribbon at the bottom left, 20, 736, 206 by 52, rising into place `e` seconds after the screen opened, its label
-/// shrunk to clear the notches. Shown only when there is something to do; never dimmed. True when tapped.
+/// The ribbon at the bottom left, 20, 736, 252 by 52 (wide enough for "cook pumpkin soup again" at near full size),
+/// rising into place from 0.4 s after the screen opened, its label shrunk to clear the notches. Shown only when there
+/// is something to do; never dimmed. True when tapped.
 pub fn ribbon(jw: &Jewels, k: &Mock, label: &str, e: f32, now: f32) -> bool {
     let m = k.m;
-    let r = k.r(20.0, 736.0, 206.0, 52.0);
-    let rise = (1.0 - ease((e - 1.0) / 0.35)) * 40.0 * m;
-    if e <= 1.0 {
+    let r = k.r(20.0, 736.0, 252.0, 52.0);
+    let rise = (1.0 - ease((e - 0.4) / 0.3)) * 40.0 * m;
+    if e <= 0.4 {
         return false;
     }
     ribbon_btn(jw, Rect::new(r.x, r.y + rise, r.w, r.h), label, Style::Ribbon.px(17.0 * m).fit(label, r.w - 52.0 * m), m, now, true); // shrunk to clear the notches
     tapped(r)
+}
+
+/// The hero `r` as it is drawn: pressed down to 0.96 for 80 ms after a tap at `since` (`get_time()`), and, when that
+/// tap had nothing to do (`nothing`), a small wiggle for 0.4 s.
+pub fn pressed_hero(r: Rect, since: f64, nothing: bool) -> Rect {
+    let a = (get_time() - since) as f32;
+    let s = if (0.0..0.08).contains(&a) { 0.96 } else { 1.0 };
+    let dx = if nothing && (0.0..0.4).contains(&a) { (a * 45.0).sin() * 5.0 * (1.0 - a / 0.4) * r.w / 286.0 } else { 0.0 };
+    let c = r.center();
+    Rect::new(c.x - r.w * s / 2.0 + dx, c.y - r.h * s / 2.0, r.w * s, r.h * s)
 }
 
 /// The pantry locket at `c` (radius 26 and swelling): `pic` draws a good inside (centre, width), `n` is how many it holds.

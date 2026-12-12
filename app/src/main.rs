@@ -3140,7 +3140,9 @@ async fn main() {
     // desktop testing (with SIGILS_BANK): SIGILS_KITCHEN=n stocks the pantry and amber, sets pumpkin soup and shortcake
     // on the first two burners and credits n focus minutes; SIGILS_KSEL=corn,milk opens setting a pot on the third with
     // those picks; SIGILS_KBOOK=1 opens the recipe book; SIGILS_KMOMENT=ms holds the dinner (or, setting a pot, the
-    // cooking) moment that many ms in
+    // cooking) moment that many ms in; SIGILS_KNEED=1 empties the milk (the milk recipes say "needs 1 milk");
+    // SIGILS_KAGAIN=1 opens just after collecting corn chowder from the free burner (the ribbon says "cook ... again");
+    // with SIGILS_KITCHEN the book also holds soup, shortcake and chowder
     if let Some(n) = env("SIGILS_KITCHEN") {
         use coven_meta::{garden::Species::*, kitchen::*};
         save.garden.food.extend([Pumpkin, Strawberry, Corn, Corn, Kale, Tomato, Edamame, Peach, Blueberry, Cherry]);
@@ -3313,7 +3315,7 @@ async fn main() {
                     // reset to the opening state
                     mode = *m0;
                     if mode == Screen::KitchenPlace {
-                        screens::kitchen::open(Some(9.0)); // its mode and picks are thread-locals the reset doesn't restore; held past the opening so lockets take taps
+                        screens::kitchen::open(s0, Some(9.0)); // its mode and picks are thread-locals the reset doesn't restore; held past the opening so lockets take taps
                     }
                     save = s0.clone();
                     (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me) = locals.clone();
@@ -3766,7 +3768,7 @@ async fn main() {
                 screens::caves::open(page_pin());
             }
             if to == Screen::KitchenPlace && mode != to {
-                screens::kitchen::open(page_pin());
+                screens::kitchen::open(&save, page_pin());
             }
             if to != mode {
                 screens::hush();
