@@ -2181,7 +2181,7 @@ mod win_reward_tests {
 fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    // the won seed as its sprout, ringed in its rarity's colour
+    // the won seed as its sprout, for the "plant <crop>" locket
     let sprout = |s: coven_meta::garden::Species, at: Vec2, h: f32| screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, at + vec2(0.0, h * 0.12), h);
     let t = win_pin().unwrap_or(pl.end_t);
     let (w, h) = (screen_width(), screen_height());
@@ -2221,7 +2221,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     }
     stage::part(1, k.r(60.0, 340.0, 270.0, 44.0));
     text(Style::PopupTitle, "spell cast!", k.p(195.0, 372.0), 0.5);
-    // what it made: the seed as its sprout in its rarity ring, the top two mana colours, and the moves back to the bank
+    // what it made: the seed as a seed packet in its rarity ring, the top two mana colours, and the moves back to the bank
     let mut loot: Vec<(Option<u8>, String)> = Vec::new();
     if let Some(s) = paid.0 {
         loot.push((Some(screens::pot_sheet::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
@@ -2249,9 +2249,11 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
             (0, Some(s), Some(g)) => {
                 draw_circle_lines(p.x, p.y, 23.0 * m, 2.6 * m, GEMS[*g as usize]);
                 // a seed packet with the plant printed on its front, not the grown plant (#659)
-                let k = 0.4 * m;
-                screens::bloom::packet(jw, p, k, *g, now);
-                screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Bloom, p + vec2(0.0, 46.0 * k), 45.0 * k);
+                // drawn 4k up so its rounded corners stay inside the 23 px ring
+                let k = 0.36 * m;
+                let q = p - vec2(0.0, 4.0 * k);
+                screens::bloom::packet(jw, q, k, *g, now);
+                screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Bloom, q + vec2(0.0, 46.0 * k), 45.0 * k);
             }
             _ => draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SILVER),
         }
