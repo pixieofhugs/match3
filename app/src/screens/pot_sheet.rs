@@ -32,11 +32,14 @@ pub fn has_art(bud: Bud) -> bool {
 
 /// The art set and index a bud draws from; None for species without art yet.
 fn art_of(art: [&Plants; 3], bud: Bud) -> Option<(&Plants, usize)> {
+    if !has_art(bud) {
+        return None;
+    }
     match bud {
         Bud::Plant(s) => match s.info().1 {
             Category::Veggies | Category::Fruits => Some((art[0], s as usize)),
             Category::Mushrooms => Some((art[1], s as usize - Species::Button as usize)),
-            _ => None,
+            _ => unreachable!("has_art gates the categories"),
         },
         Bud::Crystal(c) => Some((art[2], c as usize)),
     }
@@ -363,6 +366,16 @@ fn rain_cloud(jw: &Jewels, c: Vec2, s: f32, tint: Color, raining: bool, now: f32
 #[cfg(test)]
 mod tests {
     use coven_meta::garden::{Crystal, Species};
+    use super::*;
+
+    #[test]
+    fn has_art_matches_the_categories_art_of_draws() {
+        for s in Species::ALL {
+            let drawn = matches!(s.info().1, Category::Veggies | Category::Fruits | Category::Mushrooms);
+            assert_eq!(has_art(Bud::Plant(s)), drawn, "{}", s.name());
+        }
+        assert!(Crystal::ALL.iter().all(|&c| has_art(Bud::Crystal(c))));
+    }
 
     #[test]
     fn art_lists_match_the_plant_table() {
