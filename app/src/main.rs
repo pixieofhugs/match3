@@ -3199,7 +3199,7 @@ async fn main() {
                     // reset to the opening state
                     mode = *m0;
                     if mode == Screen::KitchenPlace {
-                        screens::kitchen::open(None); // its mode and picks are thread-locals the reset doesn't restore
+                        screens::kitchen::open(Some(9.0)); // its mode and picks are thread-locals the reset doesn't restore; held past the opening so lockets take taps
                     }
                     save = s0.clone();
                     (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me) = locals.clone();
