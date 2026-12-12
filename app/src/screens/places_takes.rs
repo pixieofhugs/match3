@@ -114,7 +114,7 @@ pub fn draw(place: &str, jw: &Jewels, art: [&Plants; 3], bee: &bumbleina::Rig) -
     match place {
         "feed" => return feed(jw, bee),
         "garden" => return garden(jw, art),
-        "kitchen" => return kitchen(jw),
+        "kitchen" => return kitchen(jw, bee),
         "caves" => return caves(jw, art),
         _ => {}
     }
@@ -730,138 +730,6 @@ fn heart(c: Vec2, r: f32, col: Color) {
     draw_triangle(c + vec2(-r * 1.12, 0.0), c + vec2(r * 1.12, 0.0), c + vec2(0.0, r * 1.15), col);
 }
 
-// ---- the same place shape for Garden, Kitchen and Caves: header, the chosen slot big in an arch, a picker row of
-// lockets (slots, sleeping slots, then the row's end), a ribbon, and the place's store locket bottom right.
-
-/// What one picker locket shows.
-enum Slot<'a> {
-    Live(&'a str, f32, bool, &'a dyn Fn(Vec2, f32)), // name, ring fill, ready dot, its picture
-    Sleep(&'a str),                                // "lv 12"
-    End(&'a str, &'a dyn Fn(Vec2, f32)),           // the row's end: seed tin, recipe book
-}
-
-fn header(jw: &Jewels, k: &Mock, title: &str, icon: crate::icons::Icon, n: u32) -> bool {
-    let m = k.m;
-    let back = k.p(40.0, 45.0);
-    locket(jw, back, 20.0 * m, m, 1.0, Some(LAVENDER), true);
-    glyph(Glyph::Close, back, 17.0 * m, SV);
-    heading(title, k.p(195.0, 56.0), 26.0 * m, 0.5);
-    crate::icons::sigil_icon(jw, icon, k.p(322.0, 45.0), 30.0 * m);
-    text_in(BODY, &n.to_string(), k.p(352.0, 45.0).x, k.p(0.0, 52.0).y, 20.0 * m, SV);
-    tapped(round_hit(back, 30.0 * m))
-}
-
-/// The hero arch: its fill (`inside`, a vertical gradient top→bottom) and the silver-and-rose lancet frame with star dots.
-fn arch(jw: &Jewels, k: &Mock, r: Rect, top: Color, bot: Color, glow: Color, now: f32) {
-    let m = k.m;
-    let pts = lancet_pts(r);
-    jw.glow(r.center(), r.w * 0.95, fade(glow, 0.3));
-    let v = |p: Vec2| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, mix(top, bot, ((p.y - r.y) / r.h).clamp(0.0, 1.0)));
-    let c = r.center();
-    let mut vertices = vec![v(c)];
-    vertices.extend(pts.iter().map(|&p| v(p)));
-    let indices = (0..pts.len() as u16).flat_map(|i| [0, i + 1, (i + 1) % pts.len() as u16 + 1]).collect();
-    draw_mesh(&Mesh { vertices, indices, texture: None });
-    for i in 0..pts.len() {
-        let (p, q) = (pts[i], pts[(i + 1) % pts.len()]);
-        draw_line(p.x, p.y, q.x, q.y, 6.0 * m, FRAME);
-        draw_line(p.x, p.y, q.x, q.y, 2.4 * m, hex(0xffb3cf));
-    }
-    for i in (0..pts.len()).step_by(4) {
-        let tw = 0.5 + 0.5 * (now * 1.9 + i as f32 * 1.3).sin();
-        draw_circle(pts[i].x, pts[i].y, (1.4 + tw) * m, fade(WHITE, 0.5 + 0.5 * tw));
-    }
-}
-
-
-fn row(jw: &Jewels, k: &Mock, slots: &[Slot], pick: usize, ring: Color, now: f32) -> Option<usize> {
-    let m = k.m;
-    let mut hit = None;
-    for (i, s) in slots.iter().enumerate() {
-        let chosen = i == pick;
-        let c = k.p(46.0 + i as f32 * 74.0, 648.0) - vec2(0.0, if chosen { (4.0 + 1.5 * (now * 2.2).sin()) * m } else { 0.0 });
-        let r = if chosen { 31.0 } else { 27.0 } * m;
-        match s {
-            Slot::Live(name, f, ready, pic) => {
-                locket(jw, c, r, m, 1.0, Some(if chosen { ROSE } else { ring }), chosen);
-                pic(c, r);
-                for d in 0..16 {
-                    let p = c + Vec2::from_angle(-std::f32::consts::FRAC_PI_2 + d as f32 * TAU / 16.0) * (r + 7.0 * m);
-                    let on = (d as f32 + 0.5) / 16.0 <= *f;
-                    draw_circle(p.x, p.y, if on { 1.9 } else { 1.1 } * m, if on { ring } else { fade(DIM_VIOLET, 0.8) });
-                }
-                if *ready {
-                    let d = c + vec2(r * 0.78, -r * 0.78);
-                    jw.glow(d, 12.0 * m, fade(ROSE, 0.7));
-                    draw_circle(d.x, d.y, 6.5 * m, hex(0xe0609c));
-                    jewel::sparkle(d, 6.0 * m * (0.6 + 0.4 * (now * 3.0).sin()), 0.0, WHITE);
-                }
-                text_a(BODY, name, c.x, c.y + r + 24.0 * m, 12.5 * m, if chosen { SV } else { LBL }, 0.5);
-            }
-            Slot::Sleep(lv) => {
-                locket(jw, c, r, m, 0.6, None, false);
-                draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.9));
-                draw_circle(c.x - 4.0 * m, c.y - 3.0 * m, 9.0 * m, fade(SILVER_PALE, 0.55));
-                draw_circle(c.x + 1.0 * m, c.y - 6.0 * m, 8.0 * m, NIGHT_FACE);
-                text_a(BODY, lv, c.x, c.y + r + 24.0 * m, 12.5 * m, fade(LBL, 0.6), 0.5);
-            }
-            Slot::End(name, pic) => {
-                jw.glow(c, r * 1.5, fade(CREAM, 0.25));
-                pic(c, r);
-                text_a(BODY, name, c.x, c.y + r + 24.0 * m, 12.5 * m, LBL, 0.5);
-            }
-        }
-        if tapped(round_hit(c, r + 8.0 * m)) {
-            hit = Some(i);
-        }
-    }
-    hit
-}
-
-/// A labelled dashed picture slot (design/ui/README.md: "Picture slots ... mark where art goes"), for art not made yet.
-fn slot_box(r: Rect, label: &str, m: f32) {
-    let col = fade(hex(0xffd0e3), 0.75);
-    let dash = |a: Vec2, b: Vec2| {
-        let n = (a.distance(b) / (8.0 * m)) as usize;
-        for i in (0..n).step_by(2) {
-            let (p, q) = (a.lerp(b, i as f32 / n as f32), a.lerp(b, ((i + 1) as f32 / n as f32).min(1.0)));
-            draw_line(p.x, p.y, q.x, q.y, 1.6 * m, col);
-        }
-    };
-    let (a, b, c, d) = (r.point(), vec2(r.right(), r.y), vec2(r.right(), r.bottom()), vec2(r.x, r.bottom()));
-    draw_rectangle(r.x, r.y, r.w, r.h, fade(hex(0xffd0e3), 0.06));
-    dash(a, b);
-    dash(b, c);
-    dash(c, d);
-    dash(d, a);
-    for (i, line) in label.split('|').enumerate() {
-        text_a(BODY, line, r.center().x, r.center().y + (i as f32 * 15.0 + 4.0) * m, 11.5 * m, col, 0.5);
-    }
-}
-
-fn store(jw: &Jewels, k: &Mock, label: &str, pic: &dyn Fn(Vec2, f32), now: f32) -> bool {
-    let m = k.m;
-    let c = k.p(330.0, 762.0);
-    let r = 26.0 * m;
-    locket(jw, c, r, m, 1.0, Some(LAVENDER), true);
-    pic(c, r);
-    text_a(BODY, label, c.x, c.y + r + 22.0 * m, 13.0 * m, LBL, 0.5);
-    let _ = now;
-    tapped(round_hit(c, r + 8.0 * m))
-}
-
-fn wood_back(k: &Mock, a: Color, b: Color) {
-    let m = k.m;
-    for i in 0..9 {
-        let x = k.p(-10.0 + i as f32 * 46.0, 0.0).x;
-        draw_rectangle(x, k.p(0.0, 92.0).y, 44.0 * m, 760.0 * m, fade(if i % 2 == 0 { a } else { b }, 0.55));
-    }
-}
-
-thread_local! {
-    static GPICK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
 /// The demo garden: (plant, stage, name, focus minutes grown, minutes to bloom). Plots grow on focus minutes.
 const PLOTS: [(Option<Species>, Stage, &str, u32, u32); 3] = [
     (Some(Species::Pumpkin), Stage::Bloom, "Pumpkin", 30, 30),
@@ -1284,55 +1152,414 @@ fn harvest_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, t: f32, now: f32
 }
 
 thread_local! {
+    static GPICK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static KPICK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static CPICK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// The Kitchen, as a layout for the art: her mirror on the wall, the stove with the chosen burner's pot big.
-fn kitchen(jw: &Jewels) -> Option<Event> {
+/// The demo burners: (dish index into DISHES, name, focus minutes cooked, minutes it needs, soup colour).
+const BURNERS: [(usize, &str, u32, u32, Color); 2] = [(0, "pumpkin soup", 10, 10, hex(0xffa45c)), (3, "corn chowder", 4, 10, hex(0xffd85c))];
+const AMBER: usize = 1;
+const FIRE: Color = hex(0xffa45c);
+
+/// The Kitchen at the places' polish: a cozy night kitchen in the arch (tiles, a window with hanging herbs, a shelf
+/// of jars, her looking glass on the wall), the picked burner's pot bubbling on the stove, the oven window's ring
+/// counting focus minutes. She cooks by magic from her glass: a sparkle thread stirs the ladle. The row is the
+/// burners, then the recipe book; collecting plays "dinner!" into the pantry.
+#[allow(clippy::needless_range_loop)]
+fn kitchen(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    wood_back(&k, hex(0x3a2140), hex(0x2f1a38));
-    let back = header(jw, &k, "the kitchen", crate::icons::Icon::Moves, 4);
-    let big = k.r(52.0, 100.0, 286.0, 430.0);
-    arch(jw, &k, big, hex(0x3b2250), hex(0x24133a), GEMS[1], now);
-    slot_box(k.r(226.0, 150.0, 92.0, 118.0), "Bumbleina's mirror|(cooks with you|from here)", m);
-    slot_box(k.r(78.0, 170.0, 132.0, 96.0), "window +|hanging herbs", m);
-    slot_box(k.r(70.0, 380.0, 250.0, 130.0), "stove top|260 x 130", m);
-    let pot = k.r(130.0, 290.0, 130.0, 110.0);
-    let bub = (now * 3.0).sin() * 2.0 * m;
-    slot_box(Rect::new(pot.x, pot.y + bub, pot.w, pot.h), "cook pot|bubbling", m);
-    for i in 0..4 {
-        let u = (now * 0.6 + i as f32 * 0.25) % 1.0;
-        let p = vec2(pot.center().x + (i as f32 - 1.5) * 18.0 * m + (u * 6.0).sin() * 5.0 * m, pot.y - u * 60.0 * m);
-        draw_circle(p.x, p.y, (6.0 + 6.0 * u) * m, fade(WHITE, 0.25 * (1.0 - u)));
+    let t = milk_t();
+    let served = MILKED.get().is_some() && t.is_none();
+    if let Some(p) = std::env::var("SIGILS_KPICK").ok().and_then(|v| v.parse().ok()) {
+        KPICK.set(p); // shots: which burner is picked
     }
-    text_a(BODY, "pumpkin soup", big.center().x, big.bottom() + 22.0 * m, 16.0 * m, SV, 0.5);
-    text_a(BODY, "ready in 8 min", big.center().x, big.bottom() + 40.0 * m, 12.0 * m, fade(LBL, 0.85), 0.5);
-    let pot_pic = |c: Vec2, r: f32| {
-        draw_ellipse(c.x, c.y + r * 0.15, r * 0.55, r * 0.4, 0.0, hex(0x5a4a7a));
-        draw_ellipse(c.x, c.y - r * 0.2, r * 0.55, r * 0.14, 0.0, hex(0xf0a050));
-    };
-    let book = |c: Vec2, r: f32| {
-        rrect_fill(Rect::new(c.x - r * 0.62, c.y - r * 0.78, r * 1.24, r * 1.5), 4.0 * m, |_| hex(0xc9506e));
-        draw_rectangle(c.x - r * 0.5, c.y - r * 0.68, r * 1.06, r * 1.3, hex(0xfff6e4));
-        jewel::sparkle(c, r * 0.4, 0.0, hex(0xf0a050));
-    };
-    let empty = |_: Vec2, _: f32| {};
-    let slots = [
-        Slot::Live("burner 1", 0.7, false, &pot_pic),
-        Slot::Live("burner 2", 0.0, false, &empty),
-        Slot::Sleep("lv 14"),
-        Slot::End("recipes", &book),
-    ];
-    if let Some(i) = row(jw, &k, &slots, KPICK.get(), GEMS[1], now) {
-        if i < 2 {
-            KPICK.set(i);
+    let pick = KPICK.get();
+    crate::screens::plate();
+    let back = k.p(40.0, 45.0);
+    locket(jw, back, 20.0 * m, m, 1.0, Some(LAVENDER), true);
+    glyph(Glyph::Close, back, 17.0 * m, SV);
+    heading("the kitchen", k.p(195.0, 56.0), 26.0 * m, 0.5);
+    mana_rune(jw, k.p(326.0, 45.0), 12.0 * m, AMBER, now);
+    text_in(BODY, "4", k.p(352.0, 45.0).x, k.p(0.0, 52.0).y, 20.0 * m, SV);
+    let e = entry();
+    let big = k.r(52.0, 100.0, 286.0, 430.0);
+    let empty = |i: usize| i == 0 && (served || t.is_some_and(|t| t > 0.75));
+    hearth(jw, &k, big, bee, pick, empty(pick), t.filter(|_| pick == 0), now);
+    let (_, name, mins, need, _) = BURNERS[pick];
+    if t.is_none() {
+        let line = if empty(pick) {
+            "set a pot".to_string()
+        } else if mins >= need {
+            "dinner's ready!".to_string()
+        } else {
+            format!("ready in {} min", need - mins)
+        };
+        plaque(big, if empty(pick) { "burner 1" } else { name }, &line, 1.0, m, now);
+    }
+
+    // the picker: the burners, a sleeping burner, then the recipe book
+    for i in 0..4 {
+        let g = pop(e, 0.55 + 0.08 * i as f32, 0.35);
+        if g <= 0.0 {
+            continue;
+        }
+        let c = k.p(46.0 + i as f32 * 74.0, 648.0);
+        let chosen = i == pick;
+        let r = if chosen { 29.0 } else { 25.0 } * m * g;
+        if i < BURNERS.len() {
+            let (d, _, mins, need, soup) = BURNERS[i];
+            let done = mins >= need && !empty(i);
+            let tap = gem_locket(jw, c, r, AMBER, chosen, m, now, &|c| {
+                if done {
+                    dish(d, c + vec2(0.0, r * 0.5), r * 1.55, 1.0);
+                } else {
+                    mini_pot(c, r, if empty(i) { None } else { Some(soup) }, m, now);
+                }
+            });
+            let f = if empty(i) { 0.0 } else { mins as f32 / need as f32 };
+            draw_arc(c.x, c.y, 40, r + 5.0 * m, -90.0, 1.2 * m, 360.0, fade(DIM_VIOLET, 0.6));
+            if f > 0.0 {
+                draw_arc(c.x, c.y, 40, r + 5.0 * m, -90.0, 2.6 * m, 360.0 * f.min(1.0), GEMS[AMBER]);
+                let tip = c + Vec2::from_angle((-90.0 + 360.0 * f.min(1.0)).to_radians()) * (r + 5.0 * m);
+                jewel::sparkle(tip, 5.0 * m, 0.0, fade(WHITE, 0.9));
+            }
+            if done {
+                notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
+            }
+            text_a(BODY, &format!("burner {}", i + 1), c.x, c.y + r + 22.0 * m, 12.5 * m, if chosen { SV } else { LBL }, 0.5);
+            if t.is_none() && tap && i != pick {
+                SWITCH.set((pick, get_time()));
+                KPICK.set(i);
+            }
+        } else if i == 2 {
+            locket(jw, c, r, m, 0.6, None, false);
+            draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.9));
+            draw_circle(c.x - 4.0 * m, c.y - 3.0 * m, 9.0 * m, fade(SILVER_PALE, 0.55));
+            draw_circle(c.x + 1.0 * m, c.y - 6.0 * m, 8.0 * m, NIGHT_FACE);
+            text_a(BODY, "lv 14", c.x, c.y + r + 22.0 * m, 12.5 * m, fade(LBL, 0.6), 0.5);
+        } else {
+            recipe_book(jw, c, r, m, now);
+            text_a(BODY, "recipes · 5", c.x, c.y + r + 22.0 * m, 12.5 * m, LBL, 0.5);
         }
     }
-    ribbon_btn(jw, k.r(28.0, 736.0, 236.0, 52.0), "cook", 17.0, m, now, true);
-    store(jw, &k, "pantry", &|c, r| bottle(c, r * 0.55, 1.0, 0.0), now);
-    back.then_some(Event::Back)
+
+    let pantry = k.p(330.0, 762.0);
+    let label = if empty(pick) { Some("set a pot") } else if mins >= need { Some("collect dinner") } else { None };
+    let rib = k.r(28.0, 736.0, 236.0, 52.0);
+    let rise = (1.0 - ease((e - 1.0) / 0.35)) * 40.0 * m;
+    if let (None, Some(label), true) = (t, label, e > 1.0) {
+        ribbon_btn(jw, Rect::new(rib.x, rib.y + rise, rib.w, rib.h), label, 17.0, m, now, true);
+        if tapped(rib) && pick == 0 && !served {
+            MILKED.set(Some(get_time()));
+        }
+    }
+    if e > 1.1 {
+        pantry_jar(jw, &k, pantry, t, now, &|c, w, a| dish(0, c + vec2(0.0, w * 0.55), w * 1.7, a));
+    }
+    if let (Some(t), 0) = (t, pick) {
+        dinner_moment(jw, &k, big, pantry, t, now);
+    }
+    tapped(round_hit(back, 30.0 * m)).then_some(Event::Back)
+}
+
+/// Where the pot sits on the stove.
+fn pot_at(r: Rect, m: f32) -> Vec2 {
+    vec2(r.center().x, r.bottom() - 112.0 * m - 56.0 * m)
+}
+
+/// The hero: the night kitchen inside the arch. Only the fire, the soup, the steam, the ladle and her move.
+#[allow(clippy::too_many_arguments)]
+fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, pick: usize, empty: bool, t: Option<f32>, now: f32) {
+    let m = k.m;
+    let pts = lancet_pts(r);
+    let (_, _, mins, need, soup) = BURNERS[pick];
+    let flare = t.map_or(0.0, |t| (1.0 - ((t - 0.9) / 0.5).abs()).max(0.0));
+    let flick = 0.85 + 0.1 * (now * 9.0).sin() * (now * 5.3).cos() + 0.05 * (now * 13.0).sin();
+    jw.glow(r.center(), r.w * 0.95, fade(FIRE, 0.16));
+    // the wall: plum tiles, warm toward the stove's fire
+    let fire_at = vec2(r.center().x, r.bottom() - 60.0 * m);
+    let v = |p: Vec2| {
+        let warm = (1.0 - p.distance(fire_at) / (r.h * 0.75)).clamp(0.0, 1.0);
+        let y = ((p.y - r.y) / r.h).clamp(0.0, 1.0);
+        Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, mix(mix(hex(0x2a1840), hex(0x3a2048), y), hex(0x7a3f4e), 0.5 * warm * flick))
+    };
+    let mut vertices = vec![v(fire_at)];
+    vertices.extend(pts.iter().map(|&p| v(p)));
+    let indices = (0..pts.len() as u16).flat_map(|i| [0, i + 1, (i + 1) % pts.len() as u16 + 1]).collect();
+    draw_mesh(&Mesh { vertices, indices, texture: None });
+    // tile grout: a grid of faint lines, with a little star where every fourth meets, only inside the arch
+    let tile = 22.0 * m;
+    let shoulder = r.y + r.w * 0.62;
+    for j in 0..18 {
+        let y = r.y + 60.0 * m + j as f32 * tile;
+        if y > r.bottom() - 4.0 * m {
+            break;
+        }
+        for i in 0..14 {
+            let x = r.x + 6.0 * m + i as f32 * tile;
+            let p = vec2(x, y);
+            if !inside(&pts, p, 3.0 * m) || !inside(&pts, p + vec2(tile, 0.0), 3.0 * m) {
+                continue;
+            }
+            draw_line(x, y, x + tile, y, 0.8 * m, fade(hex(0x4c2f5e), 0.7));
+            if inside(&pts, p + vec2(0.0, tile), 3.0 * m) && y + tile < r.bottom() {
+                draw_line(x, y, x, y + tile, 0.8 * m, fade(hex(0x4c2f5e), 0.7));
+            }
+            if (i + j) % 4 == 0 {
+                jewel::sparkle(p, 4.0 * m, 45.0, fade(hex(0xc9a0d8), 0.35));
+            }
+        }
+    }
+    // the window with hanging herbs, top left
+    let w = Rect::new(r.x + 28.0 * m, shoulder - 70.0 * m, 92.0 * m, 86.0 * m);
+    let wp = lancet_pts(w);
+    fan(w.center(), &wp, hex(0x22306e));
+    draw_circle(w.x + w.w * 0.68, w.y + w.h * 0.42, 9.0 * m, hex(0xfff3c4));
+    draw_circle(w.x + w.w * 0.68 + 5.0 * m, w.y + w.h * 0.42 - 3.0 * m, 8.0 * m, hex(0x22306e));
+    for i in 0..5 {
+        let q = w.point() + vec2(w.w * (0.15 + 0.17 * i as f32), w.h * (0.35 + 0.4 * jewel::hash(410, i)));
+        draw_circle(q.x, q.y, 1.0 * m, fade(WHITE, 0.6 + 0.4 * (now * 2.0 + i as f32).sin()));
+    }
+    outline(&wp, 5.0 * m, hex(0x5a3446));
+    for p in wp.windows(2) {
+        draw_line(p[0].x, p[0].y, p[1].x, p[1].y, 2.0 * m, hex(0xc99a48));
+    }
+    draw_line(w.center().x, w.y + 12.0 * m, w.center().x, w.bottom(), 2.0 * m, hex(0xc99a48));
+    draw_line(w.x, w.center().y + 6.0 * m, w.right(), w.center().y + 6.0 * m, 2.0 * m, hex(0xc99a48));
+    let bar = w.y + 22.0 * m;
+    draw_line(w.x - 4.0 * m, bar, w.right() + 4.0 * m, bar, 2.4 * m, hex(0x8c5a3a));
+    for (i, col) in [hex(0x6fbf73), hex(0xb98cff), hex(0x8ed98a)].iter().enumerate() {
+        let x = w.x + w.w * (0.2 + 0.3 * i as f32);
+        let sway = (now * 0.8 + i as f32).sin() * 1.5 * m;
+        draw_line(x, bar, x + sway, bar + 10.0 * m, 1.2 * m, hex(0xe8dcc8));
+        for j in 0..5 {
+            let q = vec2(x + sway + (j as f32 - 2.0) * 3.0 * m, bar + 12.0 * m + (j % 2) as f32 * 5.0 * m + j as f32 * 2.0 * m);
+            draw_ellipse(q.x, q.y + 6.0 * m, 3.0 * m, 7.0 * m, (j as f32 - 2.0) * 12.0, *col);
+        }
+        draw_line(x + sway - 4.0 * m, bar + 11.0 * m, x + sway + 4.0 * m, bar + 11.0 * m, 1.6 * m, hex(0xc93a76));
+    }
+    // a shelf of jars under the window
+    let sy = w.bottom() + 30.0 * m;
+    draw_rectangle(r.x + 18.0 * m, sy, 112.0 * m, 6.0 * m, hex(0x8c5a3a));
+    draw_rectangle(r.x + 18.0 * m, sy + 6.0 * m, 112.0 * m, 2.0 * m, hex(0x5a3446));
+    for (i, (h, col)) in [(26.0, hex(0xffd85c)), (20.0, hex(0xff8fbb)), (30.0, hex(0x9ff0d8)), (18.0, hex(0xffa45c))].iter().enumerate() {
+        let x = r.x + 30.0 * m + i as f32 * 26.0 * m;
+        let jar = Rect::new(x - 9.0 * m, sy - h * m, 18.0 * m, h * m);
+        rrect_fill(Rect::new(jar.x - 1.4 * m, jar.y - 1.4 * m, jar.w + 2.8 * m, jar.h + 1.4 * m), 4.0 * m, |_| FRAME);
+        rrect_fill(jar, 3.5 * m, |u| mix(fade(*col, 0.95), fade(*col, 0.6), u));
+        draw_rectangle(jar.x + 2.0 * m, jar.y - 4.0 * m, jar.w - 4.0 * m, 4.0 * m, hex(0xe8dcc8));
+        draw_line(jar.x + 4.0 * m, jar.y + 4.0 * m, jar.x + 4.0 * m, jar.bottom() - 4.0 * m, 1.6 * m, fade(WHITE, 0.6));
+    }
+    // her looking glass on the wall, top right: she cooks from here
+    let mr = Rect::new(r.right() - 116.0 * m, shoulder - 76.0 * m, 92.0 * m, 150.0 * m);
+    super::parts::mirror(jw, bee, mr, m, now);
+    // the stove: dark iron with brass trim, the oven window's fire ringed with focus minutes
+    let st = Rect::new(r.x + 22.0 * m, r.bottom() - 112.0 * m, r.w - 44.0 * m, 112.0 * m);
+    rrect_fill(Rect::new(st.x - 2.0 * m, st.y - 2.0 * m, st.w + 4.0 * m, st.h + 2.0 * m), 10.0 * m, |_| FRAME);
+    rrect_fill(st, 9.0 * m, |u| mix(hex(0x3a3366), hex(0x241f48), u));
+    rrect_fill(Rect::new(st.x - 6.0 * m, st.y - 4.0 * m, st.w + 12.0 * m, 12.0 * m), 4.0 * m, |u| mix(hex(0xe2b070), hex(0xa8743e), u));
+    let oc = vec2(st.center().x, st.y + 62.0 * m);
+    let or = 22.0 * m;
+    draw_circle(oc.x, oc.y, or + 4.0 * m, hex(0xa8743e));
+    draw_circle(oc.x, oc.y, or, hex(0x2a1426));
+    jw.glow(oc, (40.0 + 30.0 * flare) * m * flick, fade(FIRE, 0.5));
+    for (dx, h, col) in [(-8.0, 14.0, FIRE), (6.0, 18.0, FIRE), (0.0, 11.0, hex(0xfff2b0))] {
+        let f = h * m * (flick + 0.3 * flare);
+        draw_triangle(oc + vec2((dx - 6.0) * m, 12.0 * m), oc + vec2((dx + 6.0) * m, 12.0 * m), oc + vec2(dx * m + (now * 7.0 + dx).sin() * 2.0 * m, 12.0 * m - f), col);
+    }
+    draw_circle_lines(oc.x, oc.y, or, 2.0 * m, hex(0xc99a48));
+    let ring_r = or + 12.0 * m;
+    let fill = if empty || t.is_some_and(|t| t > 2.9) { 0.0 } else { mins as f32 / need as f32 };
+    for i in 0..24 {
+        let p = oc + Vec2::from_angle(-std::f32::consts::FRAC_PI_2 + i as f32 * TAU / 24.0) * ring_r;
+        let on = (i as f32 + 0.5) / 24.0 <= fill;
+        if on {
+            draw_circle(p.x, p.y, 4.0 * m, fade(GEMS[AMBER], 0.25));
+        }
+        draw_circle(p.x, p.y, if on { 2.2 } else { 1.3 } * m, if on { GEMS[AMBER] } else { DIM_VIOLET });
+    }
+    if let Some(t) = t.filter(|t| (2.9..3.6).contains(t)) {
+        let u = (t - 2.9) / 0.7;
+        jewel::sparkle(oc + Vec2::from_angle(-std::f32::consts::FRAC_PI_2 + u * TAU) * ring_r, 8.0 * m * (1.0 - u * 0.5), 0.0, WHITE);
+    }
+    for x in [st.x + 30.0 * m, st.right() - 30.0 * m] {
+        draw_circle(x, oc.y, 8.0 * m, hex(0xc99a48));
+        draw_circle(x, oc.y, 5.0 * m, hex(0x8c5a3a));
+        draw_line(x, oc.y, x + 4.0 * m, oc.y - 4.0 * m, 1.6 * m, hex(0xfff2b0));
+    }
+    // the pot: a copper pot of soup, bubbling; the lid's on when dinner's ready
+    let pc = pot_at(r, m);
+    let wob = t.map_or(0.0, |t| (1.0 - ((t - 1.1) / 0.5).abs()).max(0.0) * (t * 40.0).sin() * 2.0 * m);
+    let pc = pc + vec2(wob, 0.0);
+    let (pw, ph) = (108.0 * m, 56.0 * m);
+    draw_ellipse(pc.x, pc.y + ph * 0.95, pw * 0.5, 6.0 * m, 0.0, fade(BLACK, 0.3));
+    for s in [-1.0f32, 1.0] {
+        draw_circle_lines(pc.x + s * pw * 0.55, pc.y + 10.0 * m, 8.0 * m, 3.6 * m, FRAME);
+        draw_circle_lines(pc.x + s * pw * 0.55, pc.y + 10.0 * m, 8.0 * m, 2.0 * m, hex(0xe2a070));
+    }
+    let body = [vec2(pc.x - pw / 2.0, pc.y), vec2(pc.x + pw / 2.0, pc.y), vec2(pc.x + pw * 0.42, pc.y + ph), vec2(pc.x - pw * 0.42, pc.y + ph)];
+    let grow = |p: Vec2| p + (p - (pc + vec2(0.0, ph * 0.5))).normalize_or_zero() * 2.0 * m;
+    draw_triangle(grow(body[0]), grow(body[1]), grow(body[2]), FRAME);
+    draw_triangle(grow(body[0]), grow(body[2]), grow(body[3]), FRAME);
+    quad(body[3], body[2], body[1], body[0], hex(0x9a4f3a), hex(0xe08a5a));
+    draw_ellipse(pc.x, pc.y + ph, pw * 0.42 + 2.0 * m, 7.0 * m, 0.0, FRAME);
+    draw_ellipse(pc.x, pc.y + ph, pw * 0.42, 5.5 * m, 0.0, hex(0x9a4f3a));
+    draw_line(pc.x - pw * 0.3, pc.y + 10.0 * m, pc.x - pw * 0.26, pc.y + ph - 10.0 * m, 3.0 * m, fade(WHITE, 0.35));
+    draw_ellipse(pc.x, pc.y, pw / 2.0 + 2.0 * m, 11.0 * m, 0.0, FRAME);
+    draw_ellipse(pc.x, pc.y, pw / 2.0, 9.5 * m, 0.0, hex(0xf2a878));
+    let lid_on = !empty && mins >= need;
+    let lid_off = t.map_or(0.0, |t| ease((t - 0.4) / 0.35));
+    if !empty {
+        draw_ellipse(pc.x, pc.y + 1.0 * m, pw / 2.0 - 5.0 * m, 7.0 * m, 0.0, soup);
+        // bubbles rising and popping on the soup
+        for i in 0..6 {
+            let u = (now * 0.9 + jewel::hash(420, i)) % 1.0;
+            let q = pc + vec2((jewel::hash(421, i) - 0.5) * pw * 0.7, 1.0 * m);
+            draw_circle_lines(q.x, q.y - u * 3.0 * m, (1.5 + 3.0 * u) * m, 1.0 * m, fade(WHITE, 0.6 * (1.0 - u)));
+        }
+    }
+    // steam: soft puffs curling up; a heart-shaped puff now and then when dinner's ready
+    for i in 0..5 {
+        let u = (now * 0.35 + i as f32 / 5.0).fract();
+        let q = pc + vec2((i as f32 - 2.0) * 14.0 * m + (u * 6.0 + i as f32).sin() * 8.0 * m, -10.0 * m - u * 90.0 * m);
+        let a = (u * std::f32::consts::PI).sin() * if empty { 0.0 } else { 0.22 };
+        if lid_on && i == 2 && t.is_none() {
+            heart(q, (5.0 + 6.0 * u) * m, fade(WHITE, a * 1.4));
+        } else {
+            draw_circle(q.x, q.y, (6.0 + 8.0 * u) * m, fade(WHITE, a));
+        }
+    }
+    if lid_on && lid_off < 1.0 {
+        // the lid: copper dome with a star knob; it flips up and away in the moment
+        let lc = pc + vec2(lid_off * 70.0 * m, -2.0 * m - lid_off * 60.0 * m);
+        let lw = pw / 2.0 - 2.0 * m;
+        let a = 1.0 - lid_off;
+        draw_ellipse(lc.x, lc.y, lw + 2.0 * m, 9.0 * m, lid_off * 60.0, fade(FRAME, a));
+        draw_ellipse(lc.x, lc.y, lw, 7.5 * m, lid_off * 60.0, fade(hex(0xd98a5a), a));
+        draw_ellipse(lc.x, lc.y - 5.0 * m, lw * 0.8, 10.0 * m, lid_off * 60.0, fade(hex(0xe8a070), a));
+        draw_poly(lc.x, lc.y - 16.0 * m, 5, 6.0 * m, -90.0 + lid_off * 300.0, fade(hex(0xffd85c), a));
+    }
+    // the ladle, stirred by her magic: a sparkle thread from her glass to its handle
+    if !empty && !lid_on {
+        let ang = now * 1.6;
+        let tip = pc + vec2(ang.cos() * pw * 0.22, 2.0 * m + ang.sin() * 4.0 * m);
+        let handle = tip + vec2(18.0 * m + ang.cos() * 6.0 * m, -58.0 * m);
+        draw_line(tip.x, tip.y, handle.x, handle.y, 4.4 * m, FRAME);
+        draw_line(tip.x, tip.y, handle.x, handle.y, 2.8 * m, hex(0xd9d0f4));
+        draw_circle(handle.x, handle.y, 3.4 * m, hex(0xd9d0f4));
+        let from = vec2(mr.center().x - 10.0 * m, mr.bottom() - 10.0 * m);
+        for i in 0..16 {
+            let u = i as f32 / 16.0;
+            let q = from.lerp(handle, u) + vec2(0.0, (u * std::f32::consts::PI).sin() * 16.0 * m);
+            let tw = 0.5 + 0.5 * (now * 5.0 - u * 9.0).sin();
+            jw.glow(q, 6.0 * m, fade(ROSE, 0.35 * tw));
+            draw_circle(q.x, q.y, 2.0 * m, fade(hex(0xffd6e6), 0.5 + 0.5 * tw));
+            if i % 3 == 0 {
+                jewel::sparkle(q, 8.0 * m * tw, 0.0, fade(WHITE, tw));
+            }
+        }
+    }
+    let _ = pick;
+    frame(jw, &pts, AMBER, m, now);
+}
+
+/// A burner's pot, small, for its locket: copper, with its soup if something's cooking.
+fn mini_pot(c: Vec2, r: f32, soup: Option<Color>, m: f32, now: f32) {
+    let b = c + vec2(0.0, r * 0.12);
+    let (w, h) = (r * 1.0, r * 0.5);
+    draw_rectangle(b.x - w / 2.0 - 1.5 * m, b.y - 1.5 * m, w + 3.0 * m, h + 3.0 * m, FRAME);
+    draw_rectangle(b.x - w / 2.0, b.y, w, h, hex(0xc9744a));
+    draw_ellipse(b.x, b.y, w / 2.0 + 1.5 * m, r * 0.14, 0.0, FRAME);
+    draw_ellipse(b.x, b.y, w / 2.0, r * 0.11, 0.0, soup.unwrap_or(hex(0x3a2a50)));
+    if soup.is_some() {
+        for i in 0..2 {
+            let u = (now * 0.5 + i as f32 * 0.5).fract();
+            let p = b + vec2((i as f32 - 0.5) * r * 0.4, -r * 0.15 - u * r * 0.5);
+            draw_circle(p.x, p.y, (1.5 + 2.0 * u) * m, fade(WHITE, 0.4 * (1.0 - u)));
+        }
+    }
+}
+
+/// The recipe book at the end of the row: a plum book with a gold star and a ribbon bookmark.
+fn recipe_book(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32) {
+    jw.glow(c, r * 1.6, fade(GEMS[AMBER], 0.3));
+    let b = Rect::new(c.x - r * 0.62, c.y - r * 0.78, r * 1.24, r * 1.5);
+    rrect_fill(Rect::new(b.x - 2.0 * m, b.y - 2.0 * m, b.w + 4.0 * m, b.h + 4.0 * m), 6.0 * m, |_| FRAME);
+    draw_rectangle(b.x + 4.0 * m, b.y + 3.0 * m, b.w - 4.0 * m, b.h - 3.0 * m, hex(0xf6e6cc));
+    rrect_fill(Rect::new(b.x, b.y, b.w - 5.0 * m, b.h - 3.0 * m), 5.0 * m, |u| mix(hex(0x8a3f8f), hex(0x5a2a6e), u));
+    draw_line(b.x + 5.0 * m, b.y + 2.0 * m, b.x + 5.0 * m, b.bottom() - 5.0 * m, 1.6 * m, hex(0x3a1a4a));
+    let sc = vec2(b.center().x, b.y + b.h * 0.42);
+    draw_poly(sc.x, sc.y, 5, r * 0.26, -90.0, hex(0xffd85c));
+    draw_poly(sc.x - r * 0.04, sc.y - r * 0.04, 5, r * 0.1, -90.0, fade(WHITE, 0.6));
+    let rb = vec2(b.right() - 14.0 * m, b.bottom() - 3.0 * m);
+    draw_triangle(rb, rb + vec2(6.0 * m, 0.0), rb + vec2(3.0 * m, 12.0 * m), ROSE);
+    jewel::sparkle(vec2(b.right() - 2.0 * m, b.y + 2.0 * m), 7.0 * m * (0.6 + 0.4 * (now * 2.2).sin()), 0.0, WHITE);
+}
+
+/// "Dinner!": the lid flips off, her cloud says it, the dish rises out of the pot with a swirl of steam and
+/// sparkles, the pot rattles happily and the fire flares, then the dish sails into the pantry leaving curls of
+/// steam that fade. The oven's ring then empties.
+fn dinner_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, t: f32, now: f32) {
+    let m = k.m;
+    let pc = pot_at(r, m);
+    if (0.3..2.6).contains(&t) {
+        let a = ease((t - 0.3) / 0.25) * (1.0 - ease((t - 2.3) / 0.3));
+        let say = k.r(104.0, 158.0, 124.0, 42.0);
+        if a > 0.5 {
+            super::cloud(k, say, &["I made dinner!"], say.y + 18.0 * m, vec2(r.right() - 60.0 * m, r.y + r.w * 0.62 - 30.0 * m), now);
+        }
+    }
+    // the dish rises out of the pot
+    let rest = pc - vec2(0.0, 70.0 * m);
+    let s = pop(t, 0.7, 0.4);
+    let su = (t - 0.7) / 0.9;
+    if (0.0..1.0).contains(&su) {
+        for i in 0..10 {
+            let ang = -std::f32::consts::PI * (0.05 + 0.9 * i as f32 / 9.0);
+            let q = pc + Vec2::from_angle(ang) * (30.0 + 60.0 * ease(su)) * m;
+            draw_circle(q.x, q.y, (7.0 + 6.0 * su) * m, fade(WHITE, 0.25 * (1.0 - su)));
+            if i % 2 == 0 {
+                jewel::sparkle(q, 8.0 * m * (1.0 - su), 0.0, fade(hex(0xfff2b0), 1.0 - su));
+            }
+        }
+    }
+    if s <= 0.0 {
+        return;
+    }
+    let f0 = 1.5;
+    let fu = ((t - f0) / (land(0) - f0)).clamp(0.0, 1.0);
+    let path = |u: f32| {
+        let e = ease(u);
+        let ctrl = vec2(k.p(330.0, 0.0).x, k.p(0.0, 330.0).y);
+        pc.lerp(rest, ease((t - 0.7) / 0.4).min(1.0)) * (1.0 - e) * (1.0 - e) + ctrl * 2.0 * e * (1.0 - e) + pantry * e * e
+    };
+    // curls of steam left along the way
+    for i in 0..30 {
+        let u = i as f32 / 30.0;
+        let age = t - (f0 + u * (land(0) - f0));
+        if !(0.0..1.6).contains(&age) {
+            continue;
+        }
+        let a = 1.0 - age / 1.6;
+        let q = path(u) + vec2((age * 3.0 + i as f32).sin() * 6.0 * m, -20.0 * m * age);
+        draw_circle(q.x, q.y, (4.0 + 6.0 * age) * m, fade(WHITE, 0.2 * a));
+        if i % 4 == 0 {
+            jewel::sparkle(q, 7.0 * m * a, 0.0, fade(hex(0xfff2b0), a));
+        }
+    }
+    if t >= land(0) {
+        return;
+    }
+    let bob = if fu <= 0.0 { (t * 5.0).sin() * 3.0 * m } else { 0.0 };
+    let p = path(fu) + vec2(0.0, bob);
+    let w = 96.0 * m * s * (1.0 - 0.75 * ease(fu));
+    jw.glow(p - vec2(0.0, w * 0.3), w * 1.2, fade(hex(0xfff2b0), 0.5));
+    dish(0, p + vec2(0.0, w * 0.3), w, 1.0);
+    if fu <= 0.0 && s > 0.9 {
+        jewel::sparkle(p + vec2(w * 0.5, -w * 0.4), 8.0 * m * (0.6 + 0.4 * (now * 4.0).sin()), 0.0, WHITE);
+    }
 }
 
 /// The demo caves: (what, stage, name, focus minutes grown, minutes to grow). Crystals first, then mushrooms.
