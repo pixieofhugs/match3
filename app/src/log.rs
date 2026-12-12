@@ -1,5 +1,5 @@
 //! Play log: one line per event, `unix_ms event key=value ...`, appended to a file on the device.
-//! Pull it from the phone with `adb exec-out run-as dev.pixie.starshinesigils cat files/events.log`.
+//! Pull it from the phone with `adb exec-out run-as dev.pixie.starshinesigils cat files/events.log.1 files/events.log`.
 use std::io::{Read, Write};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -86,7 +86,7 @@ pub fn upload(log: &str, addr: &str) -> std::io::Result<()> {
     f.take(MAX_POST as u64).read_to_end(&mut data)?;
     let n = complete_lines(&data, MAX_POST);
     if n == 0 {
-        return Ok(());
+        return rotate_if_caught_up(log, &sent_path, sent, len);
     }
     let mut s = std::net::TcpStream::connect_timeout(&addr.parse().map_err(std::io::Error::other)?, Duration::from_secs(5))?;
     s.set_read_timeout(Some(Duration::from_secs(15)))?;
@@ -99,7 +99,26 @@ pub fn upload(log: &str, addr: &str) -> std::io::Result<()> {
     if resp.split_whitespace().nth(1) != Some("200") {
         return Err(std::io::Error::other(format!("receiver said: {}", resp.lines().next().unwrap_or(""))));
     }
-    std::fs::write(sent_path, (sent + n as u64).to_string())
+    let sent = sent + n as u64;
+    let tmp = format!("{sent_path}.tmp"); // a kill mid-write must not leave .sent empty (it would reset to 0)
+    std::fs::write(&tmp, sent.to_string())?;
+    std::fs::rename(&tmp, &sent_path)?;
+    rotate_if_caught_up(log, &sent_path, sent, std::fs::metadata(log)?.len())
+}
+
+/// Everything is uploaded and the log is big: keep it as `<log>.1` and start over, so the stats read stays small.
+/// Rotating a small log would throw away the stats history; this way `.1` plus the log hold at least MAX_POST.
+fn rotate_if_caught_up(log: &str, sent_path: &str, sent: u64, len: u64) -> std::io::Result<()> {
+    if len < MAX_POST as u64 || sent != len {
+        return Ok(());
+    }
+    std::fs::write(sent_path, "0")?; // first: a crash between the two steps re-sends, the receiver drops duplicates
+    std::fs::rename(log, format!("{log}.1"))
+}
+
+/// The old log plus the current one, for the stats screen.
+pub fn read_all(p: &str) -> String {
+    std::fs::read_to_string(format!("{p}.1")).unwrap_or_default() + &std::fs::read_to_string(p).unwrap_or_default()
 }
 
 #[test]
@@ -229,5 +248,27 @@ fn upload_sends_only_new_lines() {
     assert!(req.ends_with("\r\n\r\n1 open \n2 start level=1\n"), "{req}");
     assert_eq!(std::fs::read_to_string(format!("{log}.sent")).unwrap(), "24");
     upload(&log, &addr).unwrap(); // nothing new: no connection, so no hang
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn caught_up_log_rotates_and_stats_read_both() {
+    let dir = std::env::temp_dir().join(format!("sigils-rotate-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let log = dir.join("events.log").to_string_lossy().into_owned();
+    let sent = format!("{log}.sent");
+    std::fs::write(&log, "1 open \n").unwrap();
+    rotate_if_caught_up(&log, &sent, 8, 8).unwrap(); // caught up but small: untouched
+    assert!(std::path::Path::new(&log).exists() && !std::path::Path::new(&format!("{log}.1")).exists());
+    let big = "1 open \n".repeat(MAX_POST / 8);
+    std::fs::write(&log, &big).unwrap();
+    let len = big.len() as u64;
+    rotate_if_caught_up(&log, &sent, 3, len).unwrap(); // behind: untouched
+    assert!(std::path::Path::new(&log).exists());
+    rotate_if_caught_up(&log, &sent, len, len).unwrap();
+    assert!(!std::path::Path::new(&log).exists());
+    assert_eq!(std::fs::read_to_string(&sent).unwrap(), "0");
+    std::fs::write(&log, "2 start level=1\n").unwrap();
+    assert_eq!(read_all(&log), big + "2 start level=1\n");
     std::fs::remove_dir_all(dir).unwrap();
 }
