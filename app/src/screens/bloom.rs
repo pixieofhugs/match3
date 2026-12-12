@@ -20,6 +20,11 @@ pub fn shimmer(jw: &Jewels, c: Vec2, r: f32, now: f32) {
     }
 }
 
+/// The bloom to show: the one in the pot asked for, else the first not yet revealed.
+fn shown(blooms: &[coven_meta::bloom::Bloom], pot: usize) -> Option<usize> {
+    blooms.iter().position(|b| b.pot == pot).or_else(|| blooms.iter().position(|b| !b.seen))
+}
+
 /// `pick` is (the pot asked for, or usize::MAX for none; the rare packet opened), kept by the caller.
 pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
@@ -27,8 +32,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     let g = &save.garden;
-    let at = g.blooms.iter().position(|b| b.pot == pick.0).or_else(|| g.blooms.iter().position(|b| !b.seen));
-    let Some((at, b, bud)) = at.and_then(|i| Some((i, g.blooms[i], g.pots[g.blooms[i].pot]?))) else { return empty(&save.garden, jw) };
+    let Some((at, b, bud)) = shown(&g.blooms, pick.0).and_then(|i| Some((i, g.blooms[i], g.pots[g.blooms[i].pot]?))) else { return empty(&save.garden, jw) };
     let species = match bud {
         Bud::Plant(s) => Some(s),
         Bud::Crystal(_) => None,
@@ -179,4 +183,34 @@ fn empty(g: &coven_meta::garden::Garden, jw: &Jewels) -> Option<Event> {
         return Some(Event::OpenPot);
     }
     tapped(k.r(100.0, 770.0, 190.0, 44.0)).then_some(Event::Back)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coven_meta::bloom::Bloom;
+
+    fn bloom(pot: usize, seen: bool) -> Bloom {
+        Bloom { pot, shimmer: false, new: false, seen }
+    }
+
+    #[test]
+    fn the_asked_for_pot_beats_an_unseen_bloom_elsewhere() {
+        assert_eq!(shown(&[bloom(0, false), bloom(1, true)], 1), Some(1));
+    }
+
+    #[test]
+    fn no_pick_shows_the_first_unseen() {
+        assert_eq!(shown(&[bloom(0, true), bloom(1, false), bloom(2, false)], usize::MAX), Some(1));
+    }
+
+    #[test]
+    fn after_leaving_the_next_unseen_shows() {
+        let mut b = [bloom(0, false), bloom(1, true)];
+        assert_eq!(shown(&b, 1), Some(1));
+        b[0].seen = true; // leave resets pick to MAX; every bloom seen now
+        assert_eq!(shown(&b, usize::MAX), None);
+        b[1].seen = false;
+        assert_eq!(shown(&b, usize::MAX), Some(1));
+    }
 }
