@@ -1,6 +1,7 @@
 //! "FocusRun": the spell circle, one star lit per focused minute. Also the session's clock, which runs on every
 //! screen (peeking at the garden keeps the session going, though only the circle pays) and Main's way back.
 use super::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use coven_meta::focus::{self, Phase, Session};
 use coven_meta::{wander, Save};
 
@@ -131,6 +132,31 @@ impl Clock {
     }
 }
 
+/// Bumbleina's real-life nudges, kind and never naggy; the cloud alternates them with the spell lines.
+const CARE: [&str; 9] = [
+    "sip some water with me?",
+    "roll your shoulders, I'll do it too~",
+    "how are your eyes? look at something far away",
+    "stand up and stretch? I'll guard the spell",
+    "is your tummy rumbly? snack time maybe",
+    "say hi to someone you love?",
+    "unclench your jaw~ there we go",
+    "deep breath in... and out",
+    "check on the kitchen? I'll keep the circle warm",
+];
+const LINE_SECS: u64 = 90;
+static LAST_CARE: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+/// The cloud's line for the session clock: spell and care alternate every 90 s. Also gives the care line's id.
+fn pick_line(active_secs: u64, spell: &str) -> (&str, Option<usize>) {
+    let slot = active_secs / LINE_SECS;
+    if slot.is_multiple_of(2) {
+        return (spell, None);
+    }
+    let id = (slot / 2) as usize % CARE.len();
+    (CARE[id], Some(id))
+}
+
 fn clock_text(secs: u64) -> String {
     format!("{:02}:{:02}", secs / 60, secs % 60)
 }
@@ -233,7 +259,16 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     mirror(jw, bee, k.r(16.0, 452.0, 116.0, 190.0), m, t);
     let rising = format!("I can feel the {MANA} rising!");
     let says = ["ready when you are!", "ooh, a spark! keep going", "the circle is humming!", &rising, "so close, nearly a spell!"];
-    let say = if s.is_paused() { "resting a moment~" } else { says[((f * 5.0) as usize).min(4)] };
+    let spell = says[((f * 5.0) as usize).min(4)];
+    let say = if s.is_paused() {
+        "resting a moment~"
+    } else {
+        let (line, care) = pick_line(s.active_secs(now), spell);
+        if let Some(id) = care.filter(|&i| LAST_CARE.swap(i, Ordering::Relaxed) != i) {
+            crate::log::log("care", &format!("line={id}")); // once per showing; analytics can join it to pauses
+        }
+        line
+    };
     let w = (measure(Style::Speech.px(14.0 * m), say) / m + 44.0).clamp(110.0, 220.0);
     let r = k.r(158.0 + (216.0 - w) / 2.0, 500.0, w, 64.0);
     cloud(&k, r, &[say], r.y + 19.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)), t);
@@ -347,5 +382,21 @@ mod comet_lit_tests {
         assert_eq!(comet_lit(2.0, 6), 5, "a new star never makes the comet jump mid-run");
         assert_eq!(comet_lit(13.0, 6), 6, "it takes the new star at the wrap");
         assert_eq!(comet_lit(14.0, 3), 3, "a shorter session started mid-run drops at once");
+    }
+}
+
+#[cfg(test)]
+mod pick_line_tests {
+    use super::*;
+
+    #[test]
+    fn spell_and_care_alternate_every_90s() {
+        assert_eq!(pick_line(0, "s"), ("s", None));
+        assert_eq!(pick_line(89, "s"), ("s", None));
+        assert_eq!(pick_line(90, "s"), (CARE[0], Some(0)));
+        assert_eq!(pick_line(179, "s"), (CARE[0], Some(0)), "stable within a slot");
+        assert_eq!(pick_line(180, "s"), ("s", None));
+        assert_eq!(pick_line(270, "s"), (CARE[1], Some(1)));
+        assert_eq!(pick_line(90 * (2 * CARE.len() as u64 + 1), "s").1, Some(0), "the list wraps");
     }
 }
