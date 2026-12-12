@@ -44,6 +44,8 @@ thread_local! {
     static SEL: Cell<Picks> = const { Cell::new([None; 3]) };
     /// The recipe tapped in the book.
     static CHOSEN: Cell<Option<Dish>> = const { Cell::new(None) };
+    /// The `seen` this visit to the book draws "new!" from; None until the book opens.
+    static SHOWN_FROM: Cell<Option<usize>> = const { Cell::new(None) };
     /// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
     static OPEN: Cell<f64> = const { Cell::new(-9.0) };
     /// The cooking moment: (when, what went in, the dish, whether it was a new recipe).
@@ -77,6 +79,10 @@ pub fn open(held: Option<f32>) {
     OPEN.set(get_time());
     HELD.set(held);
     MODE.set(Mode::Burners);
+    SHOWN_FROM.set(None);
+    // a moment left over from leaving mid-way would eat the next tap
+    COOK.set(None);
+    DINNER.set(None);
 }
 
 /// Desktop testing: holds the moment `t` seconds in, to shoot it.
@@ -157,6 +163,9 @@ fn when(d: Dish) -> String {
 /// Why `d` can't be set at `level`, in her words.
 fn why_not_cook(save: &Save, d: Dish, level: u32) -> String {
     if save.kitchen.free(level).is_none() {
+        if (0..kitchen::burners(level)).any(|i| save.kitchen.ready(i)) {
+            return "collect a dinner to free a burner \u{2728}".into();
+        }
         return "every burner's cooking! a focus will finish one \u{2728}".into();
     }
     if let Some(i) = d.ingredients().iter().find(|i| i.held(&save.garden, &save.barn) == 0) {
@@ -279,6 +288,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
                 BOOK_FROM.set(Mode::Burners);
                 MODE.set(Mode::Book);
                 CHOSEN.set(None);
+                SHOWN_FROM.set(None);
             }
         }
     }
@@ -309,8 +319,10 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
         let landed = t.is_some_and(|t| t >= DINNER_LAND);
         let n = (save.kitchen.dishes.iter().sum::<u32>() + (moving.is_some() && !real && landed) as u32).saturating_sub((real && !landed) as u32);
         let face = moving.map(|m| m.1).or(b.dish).or(save.kitchen.book.last().copied()).unwrap_or(Dish::PumpkinSoup);
-        // shortcut: Feed (#399) is on hold, so no screen takes dishes yet and the locket opens nothing; wire it then
-        place::pantry_locket(jw, pantry, n, &landings, m, now, &|c, w| dish(face, c + vec2(0.0, w * 0.6), w * 1.9, 1.0));
+        // shortcut: Feed (#399) is on hold, so no screen takes dishes yet and the locket only says so; wire it then
+        if place::pantry_locket(jw, pantry, n, &landings, m, now, &|c, w| dish(face, c + vec2(0.0, w * 0.6), w * 1.9, 1.0)) {
+            why_not("dishes are for the tea table, coming soon! \u{2728}");
+        }
     }
     if let Some((t, d, _)) = moving {
         dinner_moment(jw, k, big, pantry, d, t, now);
@@ -435,10 +447,14 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
         draw_circle(bc.x, bc.y, 8.0 * m, GLOW_GOLD);
         text(Style::Small.px(11.0 * m).tint(INK), &left.to_string(), vec2(bc.x, bc.y + 4.0 * m), 0.5);
         place::caption(c, r, ing.name(), picked, 1.0, m);
-        if shelf.tapped(round_hit(c, r + 10.0 * m)) && moving.is_none() && left > 0 {
-            if let Some(j) = sel.iter().position(|s| s.is_none()) {
-                sel[j] = Some(ing);
-                SEL.set(sel);
+        if shelf.tapped(round_hit(c, r + 10.0 * m)) && moving.is_none() {
+            match (left, sel.iter().position(|s| s.is_none())) {
+                (0, _) => why_not("none left: the garden and the barn grow more \u{2728}"),
+                (_, Some(j)) => {
+                    sel[j] = Some(ing);
+                    SEL.set(sel);
+                }
+                _ => why_not("the pot's full! tap one in the pot to take it out \u{2728}"),
             }
         }
     }
@@ -466,6 +482,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
             BOOK_FROM.set(Mode::Set);
             MODE.set(Mode::Book);
             CHOSEN.set(None);
+            SHOWN_FROM.set(None);
         }
     }
     if let Some((t, picks, d, new, _)) = moving {
@@ -474,13 +491,26 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     None
 }
 
+/// Marks the whole book seen, returning the old `seen` so this visit still tags what is new.
+fn see_book(save: &mut Save) -> usize {
+    std::mem::replace(&mut save.kitchen.seen, save.kitchen.book.len())
+}
+
 /// The recipe book: an open plum book with a cream page of six recipes, swiped a page at a time. Found ones show their
 /// dish on a doily, what goes in, the flavour and the minutes; tapping one rings it and "cook <dish>" sets it in the
 /// next free burner. Unfound ones are a shadow and "? ? ?", with their first ingredient as a hint.
 fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f32) -> Option<Event> {
     let (m, now) = (k.m, get_time() as f32);
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
+    // saved on opening, as the back gesture leaves without passing the corner button
+    let seen = SHOWN_FROM.get().unwrap_or_else(|| {
+        let old = see_book(save);
+        store.write(save);
+        SHOWN_FROM.set(Some(old));
+        old
+    });
     if corner_btn(jw, k.p(40.0, 45.0), 21.0 * m, Glyph::Back, m) {
+        SHOWN_FROM.set(None);
         MODE.set(BOOK_FROM.get());
     }
     text(Style::ScreenTitle, "recipes", k.p(195.0, 56.0), 0.5);
@@ -514,8 +544,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
     let chosen = CHOSEN.get();
     let shelf = parts::shelf(6, page, pages, page.w, chosen.map_or(0, |d| d as usize / RECIPES_PER_PAGE));
     shelf.clip();
-    let newest = save.kitchen.book.last().copied();
-    for (i, d) in Dish::ALL.into_iter().enumerate() {
+        for (i, d) in Dish::ALL.into_iter().enumerate() {
         let (p, j) = (i / RECIPES_PER_PAGE, i % RECIPES_PER_PAGE);
         let g = pop(e, 0.3 + 0.08 * j as f32, 0.35);
         if g <= 0.0 || !shelf.shown(p) {
@@ -561,7 +590,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         }
         let line = if known { format!("{} \u{b7} {}", d.flavour().name(), when(d)) } else { "found by cooking".into() };
         text(Style::Caption.px(12.0 * m).tint(fade(RECIPE_NOTE, 0.9)), &line, vec2(c.x, c.y + 124.0 * m), 0.5);
-        if known && newest == Some(d) {
+        if save.kitchen.book.iter().position(|&b| b == d).is_some_and(|n| n >= seen) {
             let tag = c + vec2(dr * 0.7, -dr * 0.95);
             let tw = measure(Style::Caption.px(12.0 * m), "new!") + 14.0 * m;
             rrect_fill(Rect::new(tag.x - tw / 2.0 - 1.5 * m, tag.y - 10.5 * m, tw + 3.0 * m, 21.0 * m), 9.0 * m, |_| OUTLINE);
@@ -571,8 +600,12 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
                 jewel::sparkle(tag + vec2((s as f32 - 0.5) * 50.0 * m, -12.0 * m), 7.0 * m * (0.5 + 0.5 * (now * 3.0 + s as f32 * 2.0).sin()), 0.0, BUTTER);
             }
         }
-        if known && shelf.tapped(round_hit(c, dr)) {
-            CHOSEN.set(Some(d));
+        if shelf.tapped(round_hit(c, dr)) {
+            if known {
+                CHOSEN.set(Some(d));
+            } else {
+                why_not("cook it once to find it \u{2728}");
+            }
         }
     }
     shelf.unclip();
@@ -1027,5 +1060,15 @@ mod tests {
         assert_eq!(set_line([milk, pumpkin, None], &[]), "a new recipe? \u{b7} 10 min");
         assert_eq!(set_line([pumpkin, milk, None], &[Dish::PumpkinSoup]), "pumpkin soup \u{b7} 10 min");
         assert_eq!(set_line([pumpkin, milk, milk], &[]), "that mix won't cook");
+    }
+
+    #[test]
+    fn opening_the_book_saves_seen_but_this_visit_still_shows_new() {
+        let mut save = Save::new();
+        save.kitchen.book = vec![Dish::PumpkinSoup, Dish::Omelette];
+        save.kitchen.seen = 1;
+        assert_eq!(see_book(&mut save), 1);
+        assert_eq!(save.kitchen.seen, 2);
+        assert_eq!(see_book(&mut save), 2);
     }
 }

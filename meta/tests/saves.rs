@@ -76,3 +76,9 @@ fn greeted_era_save_gets_an_empty_kitchen() {
     assert_eq!((s.bank.moves, s.barn.greeted), (77, [false; 4]));
     assert_eq!(s.kitchen, Default::default(), "from before the Kitchen: no pots, no book, no dishes");
 }
+
+#[test]
+fn kitchen_era_save_has_seen_no_recipes_yet() {
+    let s = load("v1_kitchen");
+    assert_eq!((s.kitchen.book.len(), s.kitchen.seen), (1, 0), "from before the book tags: the one recipe is new");
+}
