@@ -119,12 +119,19 @@ pub fn ribbon_w(jw: &Jewels, k: &Mock, label: &str, e: f32, now: f32, w: f32) ->
     tapped(r)
 }
 
+/// The hero press after a tap at `since` (`get_time()`): (scale, side shift in mock px). 0.96 for 80 ms, and when the
+/// tap had nothing to do (`nothing`) a wiggle for 0.4 s.
+pub fn press(since: f64, nothing: bool) -> (f32, f32) {
+    let a = (get_time() - since) as f32;
+    let s = if (0.0..0.08).contains(&a) { 0.96 } else { 1.0 };
+    (s, if nothing && (0.0..0.4).contains(&a) { (a * 45.0).sin() * 5.0 * (1.0 - a / 0.4) } else { 0.0 })
+}
+
 /// The hero `r` as it is drawn: pressed down to 0.96 for 80 ms after a tap at `since` (`get_time()`), and, when that
 /// tap had nothing to do (`nothing`), a small wiggle for 0.4 s.
 pub fn pressed_hero(r: Rect, since: f64, nothing: bool) -> Rect {
-    let a = (get_time() - since) as f32;
-    let s = if (0.0..0.08).contains(&a) { 0.96 } else { 1.0 };
-    let dx = if nothing && (0.0..0.4).contains(&a) { (a * 45.0).sin() * 5.0 * (1.0 - a / 0.4) * r.w / 286.0 } else { 0.0 };
+    let (s, dx) = press(since, nothing);
+    let dx = dx * r.w / 286.0;
     let c = r.center();
     Rect::new(c.x - r.w * s / 2.0 + dx, c.y - r.h * s / 2.0, r.w * s, r.h * s)
 }

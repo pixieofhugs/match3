@@ -582,7 +582,8 @@ impl Flow {
                 break;
             }
         }
-        if self.going.is_none() && !busy && !self.arriving(mode) && mode != Screen::FocusDone && card(mode, due) != mode {
+        let held = mode == Screen::GardenPlace && crate::screens::garden::busy(); // a harvest moment or sweep plays out first (#719)
+        if self.going.is_none() && !busy && !held && !self.arriving(mode) && mode != Screen::FocusDone && card(mode, due) != mode {
             (self.going, self.since) = (Some((card(mode, due), vec![])), 0.0);
         }
         let since = self.since;

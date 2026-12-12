@@ -130,6 +130,11 @@ fn collects(s: Stall, hero_tap: bool, ribbon_tap: bool) -> bool {
     (hero_tap || ribbon_tap) && s.basket > 0
 }
 
+/// Whether a tap lights the lantern: on a dark, empty stall the hero does the ribbon's job too (#701, #719).
+fn lights_up(s: Stall, hero_tap: bool, ribbon_tap: bool) -> bool {
+    (hero_tap || ribbon_tap) && s.basket == 0 && s.lit == 0
+}
+
 pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -185,7 +190,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     let popped = (0..items).filter(|&j| t.is_some_and(|t| t >= 0.7 + j as f32 * GAP)).count() as u32;
     let in_basket = (s.basket + if taken { items } else { 0 }).saturating_sub(popped);
     let hero_tap = stall(jw, &k, big, a, s, in_basket, t, e, now);
-    if hero_tap && s.basket == 0 {
+    if hero_tap && s.basket == 0 && s.lit > 0 {
         why_not(&format!("{} \u{2728}", line(a, s))); // nothing to collect: wiggle and say why
     }
     if moving.is_none() {
@@ -246,15 +251,15 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     };
     let mut ribbon_tap = false;
     if let (None, Some(label)) = (moving, todo) {
-        if place::ribbon(jw, &k, &label, e, now) {
-            if s.basket > 0 {
-                ribbon_tap = true;
-            } else if save.barn.light(a, &mut save.garden.mana, level) {
-                crate::log::log("barn_light", &format!("animal={}", a.name()));
-                store.write(save);
-            } else {
-                why_not(&format!("the lantern needs {LIGHT_COST} {} {MANA}! a level makes more \u{2728}", colour_name(SUN)));
-            }
+        ribbon_tap = place::ribbon(jw, &k, &label, e, now);
+    }
+    // a dark lantern lights from the ribbon or the hero alike (#701)
+    if lights_up(s, hero_tap, ribbon_tap) && moving.is_none() {
+        if save.barn.light(a, &mut save.garden.mana, level) {
+            crate::log::log("barn_light", &format!("animal={}", a.name()));
+            store.write(save);
+        } else {
+            why_not(&format!("the lantern needs {LIGHT_COST} {} {MANA}! a level makes more \u{2728}", colour_name(SUN)));
         }
     }
     if collects(s, hero_tap, ribbon_tap) && moving.is_none() {
@@ -433,13 +438,11 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: O
         HOPPED.set(get_time()); // hops and collects
     }
     if hero_tap {
-        PRESSED.set((get_time(), shown == 0));
+        PRESSED.set((get_time(), shown == 0 && s.lit > 0)); // a dark lantern lights, so it doesn't wiggle
     }
-    // shortcut: a local press-down (0.96 for 80 ms) and a side wiggle, until a shared place helper exists
     let (at, idle_tap) = PRESSED.get();
-    let since = (get_time() - at) as f32;
-    let press = if (0.0..0.08).contains(&since) { 0.96 } else { 1.0 };
-    let wiggle = if idle_tap && (0.0..0.4).contains(&since) { (since * 40.0).sin() * 5.0 * m * (1.0 - since / 0.4) } else { 0.0 };
+    let (press, wiggle) = place::press(at, idle_tap);
+    let wiggle = wiggle * m;
     draw_ellipse(foot.x, foot.y - 4.0 * m, 82.0 * m * (1.0 - hop / 60.0), 12.0 * m, 0.0, fade(BLACK, 0.22));
     if su < 1.0 {
         beast(Animal::ALL[prev], foot, 190.0 * m * (1.0 + 0.04 * su), 0.0, 0.0, 1.0 - su);
@@ -631,6 +634,10 @@ mod tests {
         assert!(collects(ready, true, false) && collects(ready, false, true), "hero and ribbon both collect");
         assert!(!collects(ready, false, false));
         assert!(!collects(empty, true, false) && !collects(empty, false, true));
+        let dark = Stall::default();
+        assert!(lights_up(dark, true, false) && lights_up(dark, false, true), "hero and ribbon both light a dark lantern");
+        assert!(!lights_up(empty, true, false), "a lit lantern isn't lit again");
+        assert!(!lights_up(Stall { lit: 0, done_min: 0, basket: 1 }, true, false), "a full basket collects first");
     }
 
     #[test]
