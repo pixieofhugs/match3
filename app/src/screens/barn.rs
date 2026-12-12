@@ -438,18 +438,13 @@ fn door(jw: &Jewels, k: &Mock, c: Vec2, r: f32, now: f32) {
     let _ = now;
 }
 
-/// The collect moment over the stall `r`: the animal squashes and the lantern flares with a note, the item pops out of
+/// The collect moment over the stall `r`: the animal squashes and the lantern flares, the item pops out of
 /// the basket with a splash crown and a ring, two hops and a fan of hearts, then it sails up over the stall and down
 /// into the pantry, tilting. Milk leaves a little milky way; the others a trail of sparkles.
 fn collect_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, who: Animal, t: f32, now: f32) {
     let m = k.m;
     let bc = basket_at(r, m) - vec2(0.0, 30.0 * m);
     let tint = TINT[who as usize];
-    if (0.35..1.4).contains(&t) {
-        let u = (t - 0.35) / 1.05;
-        let p = vec2(r.center().x - 50.0 * m, r.y + r.h * 0.42 - 30.0 * m * u);
-        text(Style::Heading.px(26.0 * m).tint(fade(BUTTER, (1.0 - u) * ease(u * 6.0))), "\u{266a}", vec2(p.x, p.y), 0.5);
-    }
     if (0.85..1.9).contains(&t) {
         let u = (t - 0.85) / 1.05;
         for i in 0..5 {
