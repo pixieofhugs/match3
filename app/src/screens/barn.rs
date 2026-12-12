@@ -139,6 +139,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let e = HELD.get().unwrap_or_else(|| OPEN.with(place::opened));
+    place::first_tap(&k, OPEN.get());
     let level = save.progress.level();
     // a desktop launch straight in below the Barn's level still shows the hen
     let awake: Vec<Animal> = Barn::awake(level.max(Animal::Hen.arrives())).collect();
@@ -235,7 +236,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
                 PICK.set(i);
             }
         } else if let (Some(lv), true) = (sleeping, i == awake.len()) {
-            place::sleeping(jw, c, r, lv, &format!("someone new is coming at lv {lv}! \u{2728}"), m);
+            place::sleeping(jw, c, r, &format!("lv {lv}"), &format!("someone new is coming at lv {lv}! \u{2728}"), m);
         } else {
             door(jw, &k, c, r, now);
         }

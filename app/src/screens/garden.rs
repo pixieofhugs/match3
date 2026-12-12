@@ -276,6 +276,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let e = OPEN.with(place::opened);
+    place::first_tap(&k, OPEN.get());
     let level = save.progress.level();
     let n = save.garden.pots.len();
     let moving = moment(&save.garden);
@@ -451,7 +452,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
                 PICK.set(i);
             }
         } else if let (Some(lv), true) = (sleeping, i == n) {
-            place::sleeping(jw, c, r, lv, &format!("this plot is napping till lv {lv} \u{2728}"), m);
+            place::sleeping(jw, c, r, &format!("lv {lv}"), &format!("this plot is napping till lv {lv} \u{2728}"), m);
         } else {
             let seeds = save.garden.seeds.iter().filter(|s| !s.grows_in_caves()).count();
             seed_tin(jw, c, r, m, now, 3);

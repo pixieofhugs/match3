@@ -154,6 +154,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let e = HELD.get().unwrap_or_else(|| OPEN.with(place::opened));
+    place::first_tap(&k, OPEN.get());
     let moving = moment(save, PICK.get());
     let pick = moving.map_or(PICK.get(), |(_, i, ..)| i);
     let magic = moving.filter(|mv| matches!(mv.2, Bud::Crystal(_)));
@@ -211,7 +212,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         }
         if let Some(lv) = save.caves.sleeps_till(i, level, &save.satchel.unlocked) {
             let why = if i < CRYSTAL_NOOKS { format!("crystals start growing once a charm wakes at map level {lv} \u{2728}") } else { format!("mushroom seeds start at lv {lv}, so this nook naps till then \u{2728}") };
-            place::sleeping(jw, c, r, lv, &why, m);
+            place::sleeping(jw, c, r, &if i < CRYSTAL_NOOKS { format!("map lv {lv}") } else { format!("lv {lv}") }, &why, m);
             continue;
         }
         let n = save.caves.nooks[i];
