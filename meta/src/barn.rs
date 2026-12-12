@@ -82,9 +82,12 @@ pub struct Stall {
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Barn {
+    #[serde(deserialize_with = "crate::lenient")]
     pub stalls: [Stall; 4],
+    #[serde(deserialize_with = "crate::lenient")]
     pub pantry: [u32; 4],
     /// Whether Bumbleina has said each animal's `hello` yet.
+    #[serde(deserialize_with = "crate::lenient")]
     pub greeted: [bool; 4],
 }
 

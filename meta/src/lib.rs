@@ -10,6 +10,12 @@ pub mod energy;
 
 use serde::{Deserialize, Serialize};
 
+/// Reads a saved array of any length into `[T; N]`: pads short ones with `Default`, drops extras, so a table can grow without breaking old saves.
+pub fn lenient<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de> + Default + Copy, const N: usize>(d: D) -> Result<[T; N], D::Error> {
+    let v = Vec::<T>::deserialize(d)?;
+    Ok(std::array::from_fn(|i| v.get(i).copied().unwrap_or_default()))
+}
+
 pub mod focus;
 pub mod garden;
 pub mod journal;
@@ -219,6 +225,20 @@ impl Default for Save {
 mod tests {
     use super::*;
     use coven_core::{parse, Game};
+
+    #[test]
+    fn short_tables_in_an_old_save_load_and_keep_their_entries() {
+        let json = r#"{"version":1,"bank":{"moves":1},"kitchen":{"burners":[{"done_min":7}],"dishes":[3,4]},"barn":{"pantry":[5],"greeted":[true]},"garden":{"mana":[9,8]},"satchel":{"uses":[2]}}"#;
+        let s = Save::from_json(json).unwrap();
+        assert_eq!((s.kitchen.burners[0].done_min, s.kitchen.burners[1].done_min), (7, 0));
+        assert_eq!(&s.kitchen.dishes[..3], &[3, 4, 0]);
+        assert_eq!((s.barn.pantry, s.barn.greeted), ([5, 0, 0, 0], [true, false, false, false]));
+        assert_eq!(s.garden.mana, [9, 8, 0, 0, 0, 0]);
+        assert_eq!(s.satchel.uses[0], 2);
+        // a longer table from a newer build drops the extras instead of failing
+        let long = Save::from_json(r#"{"version":1,"bank":{"moves":1},"barn":{"pantry":[1,2,3,4,5,6]}}"#).unwrap();
+        assert_eq!(long.barn.pantry, [1, 2, 3, 4]);
+    }
 
     #[test]
     fn starter_gift_is_paid_once_on_meeting_her() {
