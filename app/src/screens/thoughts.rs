@@ -57,6 +57,20 @@ pub fn list(wish: &str, soon: bool, ask: bool, next: Option<(u32, String)>) -> V
     v
 }
 
+/// Whether a growing plant (a crystal doesn't bloom) is within half a growth of blooming.
+pub fn plant_soon(g: &coven_meta::garden::Garden) -> bool {
+    use coven_meta::garden::{Bud, BLOOM_MIN};
+    (0..g.pots.len()).any(|i| matches!(g.pots[i], Some(Bud::Plant(_))) && g.minutes_left(i).is_some_and(|n| n <= BLOOM_MIN / 2))
+}
+
+/// The next place to wake above `level`: the level and its name.
+pub fn next_place(level: u32) -> Option<(u32, &'static str)> {
+    coven_meta::xp::UNLOCKS.iter().find_map(|&(at, u)| match u {
+        coven_meta::xp::Unlock::Place(name) if at > level => Some((at, name)),
+        _ => None,
+    })
+}
+
 #[derive(Clone, Copy)]
 struct Run {
     idx: usize,
@@ -172,6 +186,17 @@ mod tests {
         let v = list("I want a bok choy", true, true, Some((4, "the caves wake".into())));
         assert_eq!(v, ["I want a bok choy", "my plant is almost ready to bloom!", "I have a question for you in the journal!", "at level 4: the caves wake!"]);
         assert_eq!(list("wish", false, false, None), ["wish"]);
+    }
+
+    #[test]
+    fn only_a_growing_plant_is_almost_ready_and_the_hint_is_the_next_place() {
+        use coven_meta::garden::{Bud, Crystal, Garden, Species};
+        let g = |bud| Garden { pots: vec![Some(bud)], ..Default::default() };
+        assert!(!plant_soon(&g(Bud::Crystal(Crystal::Opal))) && !plant_soon(&g(Bud::Plant(Species::Kale))));
+        let mut ripe = g(Bud::Plant(Species::Kale));
+        ripe.grown = vec![coven_meta::garden::BLOOM_MIN - coven_meta::garden::BLOOM_MIN / 2];
+        assert!(plant_soon(&ripe));
+        assert_eq!([next_place(1), next_place(2), next_place(4)], [Some((2, "kitchen")), Some((3, "barn")), None]);
     }
 
     #[test]
