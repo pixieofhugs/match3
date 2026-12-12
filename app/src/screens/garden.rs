@@ -43,15 +43,16 @@ pub fn pin_moment(t: f32) {
     PINNED.set(Some(t));
 }
 
-/// Closing PotSheet or the Herbarium returns to where it was opened: the Garden, if it was opened from there.
+/// Closing PotSheet, the Herbarium, Feed or Bloom returns to where it was opened: the Garden, if it was opened from there.
 pub fn back_to(from_garden: bool, mode: Screen, to: Screen) -> Screen {
-    if from_garden && to == Screen::Main && matches!(mode, Screen::PotSheet | Screen::Herbarium) { Screen::GardenPlace } else { to }
+    if from_garden && to == Screen::Main && matches!(mode, Screen::PotSheet | Screen::Herbarium | Screen::Feed | Screen::Bloom) { Screen::GardenPlace } else { to }
 }
 
 /// Whether the screen now showing was opened from the Garden: set when the Garden opens one, kept while it shows.
 pub fn opened_from(from_garden: bool, mode: Screen, to: Screen) -> bool {
     match (mode, to) {
-        (Screen::GardenPlace, Screen::PotSheet | Screen::Herbarium) => true,
+        (Screen::GardenPlace, Screen::PotSheet | Screen::Herbarium | Screen::Feed | Screen::Bloom) => true,
+        (Screen::Bloom, Screen::Feed) => from_garden, // Bloom's harvest goes on to Feed, which still closes to the Garden
         _ => from_garden && to == mode,
     }
 }
@@ -100,6 +101,11 @@ struct Plot {
     frac: f32,
 }
 
+/// Whether a bloom needs a look before it is eaten: a shimmer (keep or eat?) or one Bloom has not revealed yet.
+fn needs_look(g: &Garden, i: usize) -> bool {
+    g.bloom_in(i).is_some_and(|b| b.shimmer || !b.seen)
+}
+
 fn plot(g: &Garden, i: usize) -> Plot {
     let bud = g.pots.get(i).copied().flatten();
     let bloomed = bud.is_some() && g.bloom_in(i).is_some();
@@ -134,7 +140,7 @@ pub(super) fn bud_name(bud: Bud) -> String {
 fn line(g: &Garden, i: usize, p: &Plot) -> String {
     match (p.bud, g.minutes_left(i)) {
         (None, _) => "plant here".into(),
-        (Some(_), Some(left)) => format!("blooms in {left} min"),
+        (Some(_), Some(left)) => format!("{left} focused min to bloom"),
         (Some(_), None) => "ready to harvest".into(),
     }
 }
@@ -207,7 +213,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     // the picker: one gem locket per plot, then the sleeping plot, then the seed tin
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
     let sleeping = coven_meta::xp::next_pot_level(level);
-    let ready: Vec<bool> = (0..n).map(|i| plot(&save.garden, i).bloomed).collect();
+    let ready: Vec<bool> = (0..n).map(|i| plot(&save.garden, i).bloomed && !needs_look(&save.garden, i)).collect(); // the sweep skips shimmer and unseen blooms (#693)
     let (row, cell) = (k.r(8.0, 606.0, 374.0, 96.0), 74.0 * m);
     let at = |p: Vec2| {
         let i = ((p.x - k.p(9.0, 0.0).x) / cell).floor();
@@ -291,6 +297,14 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             place::progress_ring(c, r, GREEN as usize, p.frac, m);
             if p.bloomed {
                 notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
+                if let Some(b) = save.garden.bloom_in(i) {
+                    if b.shimmer {
+                        super::bloom::shimmer(jw, c, r * 0.9, now);
+                    }
+                    if b.new || !b.seen {
+                        text(Style::SpeechLarge.px(13.0 * m).tint(STAR_GOLD), "new!", vec2(c.x - r * 0.55, c.y - r * 0.85), 0.5);
+                    }
+                }
             }
             place::caption(c, r, &p.bud.map_or("empty plot".to_string(), bud_name).to_lowercase(), chosen, 1.0, m);
             if tap && moving.is_none() && i != pick {
@@ -313,19 +327,23 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     let todo = match (shown.bud, shown.bloomed) {
         (None, _) => Some("plant a seed"),
         (_, true) => Some("harvest"),
-        _ => g.can_water(pick).then_some("water it"),
+        _ if g.can_water(pick) => Some("water it"),
+        _ => Some("grow it with a focus"), // a growing plot needs focused minutes (#692)
     };
     if let (None, Some(label)) = (moving, todo) {
         if place::ribbon(jw, &k, label, e, now) {
             match (shown.bud, shown.bloomed) {
                 (None, _) => ev = Some(Event::OpenPot),
+                (Some(_), true) if needs_look(&save.garden, pick) => ev = Some(Event::OpenPotBloom(pick)), // the reveal, keep or eat
                 (Some(bud), true) => {
                     if save.garden.harvest(pick).is_some() {
+                        crate::log::log("harvest", "shimmer=0 kept=0 revealed=0");
                         GATHER.set(vec![bud]);
                         store.write(save);
                         MOMENT.set(Some((get_time(), pick, bud)));
                     }
                 }
+                _ if !save.garden.can_water(pick) => ev = Some(Event::OpenFocus),
                 _ => {
                     if save.garden.water(pick) {
                         sfx::play("pour-mana");
@@ -674,7 +692,7 @@ mod tests {
     fn a_plot_shows_its_growth_and_names_what_is_left() {
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)), None, Some(Bud::Plant(Species::Corn))], mana: [0, 0, 0, 5, 0, 0], ..Default::default() };
         g.bloom(10, || 1);
-        assert_eq!((line(&g, 0, &plot(&g, 0)), line(&g, 1, &plot(&g, 1))), ("blooms in 15 min".into(), "plant here".into()));
+        assert_eq!((line(&g, 0, &plot(&g, 0)), line(&g, 1, &plot(&g, 1))), ("15 focused min to bloom".into(), "plant here".into()));
         assert!(matches!(plot(&g, 0).stage(), Stage::Bud) && plot(&g, 0).frac == 0.4);
         g.bloom(15, || 1);
         let p = plot(&g, 2);
@@ -694,6 +712,34 @@ mod tests {
         // opened from Main, or left some other way, they still close to Main
         assert_eq!(back_to(opened_from(false, Main, Herbarium), Herbarium, Main), Main);
         assert_eq!(back_to(opened, PotSheet, FocusDone), FocusDone);
+    }
+
+    #[test]
+    fn feed_and_bloom_close_back_to_the_garden_too() {
+        use Screen::*;
+        for to in [Feed, Bloom] {
+            let opened = opened_from(false, GardenPlace, to);
+            assert_eq!(back_to(opened, to, Main), GardenPlace);
+        }
+        // Bloom's harvest goes on to Feed, which still closes to the Garden
+        assert!(opened_from(true, Bloom, Feed));
+    }
+
+    #[test]
+    fn the_sweep_leaves_a_shimmer_and_an_unseen_bloom_in_place() {
+        let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
+        g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
+        g.blooms.iter_mut().for_each(|b| b.seen = true);
+        g.blooms[1].shimmer = true;
+        g.blooms[2].seen = false;
+        let ready: Vec<bool> = (0..3).map(|i| plot(&g, i).bloomed && !needs_look(&g, i)).collect();
+        assert_eq!(ready, [true, false, false]);
+        let over = |p: Vec2| (p.x >= 0.0).then(|| (p.x / 100.0) as usize).filter(|&i| ready.get(i) == Some(&true));
+        let mut s = sweep::Sweep::start(vec2(50.0, 0.0), 100.0, over).unwrap();
+        for i in s.feed(vec2(290.0, 0.0), over) {
+            g.harvest(i);
+        }
+        assert_eq!((g.pots[0], g.blooms.len()), (None, 2), "only the plain bloom was eaten");
     }
 
     #[test]
