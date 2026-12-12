@@ -19,7 +19,7 @@ const GAP: f32 = 0.15 * SPEED;
 /// Each good's splash colour: egg, milk, honey, wool.
 const TINT: [Color; 4] = [COAT_CREAM, MILK, HONEY, MOONLIT];
 /// Each animal's name, on its plaque and locket.
-const NAMES: [&str; 4] = ["Pip", "Clover", "the Hums", "Nimbus"];
+pub(crate) const NAMES: [&str; 4] = ["Pip", "Clover", "the Hums", "Nimbus"];
 /// Where each picture's own painted ground begins, as a fraction of its height (measured from the PNGs; measure again
 /// if the art changes), so it is trimmed off and only the animal moves while the coded straw stays put. The egg sits
 /// on a painted nest. Cow, hive and sheep have the mound cut out of the PNG (tools/art/trim_mound.py) and crop at their lowest opaque row; the hen keeps a crop because her legs are as dark as the mound outline.

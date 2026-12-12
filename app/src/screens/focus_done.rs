@@ -1,7 +1,72 @@
 //! "FocusDone": the spell she finished with its wax seal, one total, the break's moons, and Bumbleina's news of the buds.
 use super::*;
+use coven_meta::barn::Animal;
 use coven_meta::focus::Phase;
-use coven_meta::Save;
+use coven_meta::garden::Bud;
+use coven_meta::{caves, kitchen, Save};
+use std::cell::RefCell;
+
+thread_local! {
+    /// The last settled session's news (#683), read by FocusDone.
+    static NEWS: RefCell<Vec<(Place, String)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A place a focus session fills (#683), in Main's order after the Garden.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Place {
+    Kitchen,
+    Caves,
+    Barn,
+}
+
+impl Place {
+    pub const ALL: [Place; 3] = [Place::Kitchen, Place::Caves, Place::Barn];
+
+    pub fn event(self) -> Event {
+        [Event::OpenKitchen, Event::OpenCaves, Event::OpenBarn][self as usize]
+    }
+
+    /// Something waits there to collect, among the burners, nooks and animals its screen opens on.
+    pub fn ready(self, s: &Save) -> bool {
+        let lv = s.progress.level();
+        match self {
+            Place::Kitchen => (0..kitchen::burners(lv.max(kitchen::wakes()))).any(|i| s.kitchen.ready(i)),
+            Place::Caves => (0..caves::NOOKS).any(|i| s.caves.ready(i)),
+            Place::Barn => s.barn.first_ready(lv.max(Animal::Hen.arrives())).is_some(),
+        }
+    }
+}
+
+/// What a session made ready, as Bumbleina tells it: one part per place (barn, kitchen, caves), the first new thing there.
+pub fn news(before: &Save, after: &Save) -> Vec<(Place, String)> {
+    let more = |n: usize| if n > 1 { " & more" } else { "" };
+    let mut out = vec![];
+    let laid: Vec<(Animal, u32)> = Animal::ALL.into_iter().map(|a| (a, after.barn.stall(a).basket.saturating_sub(before.barn.stall(a).basket))).filter(|&(_, n)| n > 0).collect();
+    if let Some(&(a, n)) = laid.first() {
+        let did = match a {
+            Animal::Hen => format!("laid {n} egg{}", if n > 1 { "s" } else { "" }),
+            Animal::Cow => "gave milk".into(),
+            Animal::Bees => "made honey".into(),
+            Animal::Sheep => "grew wool".into(),
+        };
+        out.push((Place::Barn, format!("{} {did}{}", super::barn::NAMES[a as usize], more(laid.len()))));
+    }
+    let cooked: Vec<kitchen::Dish> = (0..kitchen::MAX_BURNERS).filter(|&i| after.kitchen.ready(i) && !before.kitchen.ready(i)).filter_map(|i| after.kitchen.burners[i].dish).collect();
+    if let Some(d) = cooked.first() {
+        let are = if d.name().ends_with('s') { "are" } else { "is" };
+        out.push((Place::Kitchen, format!("the {} {are} ready{}", d.name(), more(cooked.len()))));
+    }
+    let grew: Vec<Bud> = (0..caves::NOOKS).filter(|&i| after.caves.ready(i) && !before.caves.ready(i)).filter_map(|i| after.caves.nooks[i].bud).collect();
+    if let Some(b) = grew.first() {
+        let (name, did) = match *b {
+            Bud::Crystal(c) => (crate::plants::CRYSTALS[c as usize], "grew"),
+            Bud::Plant(p) => (p.name(), "popped up"),
+        };
+        let a = if name.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+        out.push((Place::Caves, format!("{a} {name} {did}{}", more(grew.len()))));
+    }
+    out
+}
 
 /// Local UTC offset in seconds, for the 6am day start.
 pub fn local_offset(now: u64) -> i32 {
@@ -18,7 +83,13 @@ pub fn local_offset(now: u64) -> i32 {
 
 /// Pays the session's one-time bonuses, blooms the buds and grants its XP once it's past its focus; true when the save changed.
 pub fn settle(save: &mut Save, now: u64) -> bool {
+    // clone only on the frame it settles: the same test `Rewards::settle` makes
+    let due = save.focus.as_ref().is_some_and(|s| s.bonus.is_none() && (s.ended.is_some() || s.active_secs(now) >= s.focus_secs));
+    let before = due.then(|| save.clone());
     let changed = save.settle(now, local_offset(now));
+    if let Some(b) = before.filter(|_| changed) {
+        NEWS.set(news(&b, save));
+    }
     let idle = std::mem::take(&mut save.barn.idle_min);
     if idle > 0 {
         crate::log::log("barn_idle_minutes", &format!("min={idle}"));
@@ -32,6 +103,7 @@ fn buds_button(new: usize) -> (&'static str, Event) {
 }
 
 pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+    let told: Vec<(Place, String)> = NEWS.with_borrow(|n| n.iter().filter(|(p, _)| p.ready(save)).cloned().collect());
     let Save { bank, focus, rewards, garden, .. } = save;
     let session = focus.as_ref();
     let b = session.and_then(|s| s.bonus.clone()).unwrap_or_default();
@@ -90,6 +162,36 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     if new > 0 && tapped(cloud_r) {
         ev = Some(buds_button(new).1);
     }
+    // under it, her news from the other places: each part opens its place, and drops off once collected
+    if !told.is_empty() {
+        let pen = Style::Speech.px(13.0 * m);
+        let (dot, avail) = (measure(pen, " · "), 236.0 * m);
+        // whole parts fill a row, then the next (at most three parts, so two rows)
+        let mut rows: Vec<Vec<(Place, &str, f32)>> = vec![vec![]];
+        for (p, t) in &told {
+            let w = measure(pen, t);
+            let row = rows.last_mut().unwrap();
+            if !row.is_empty() && row.iter().map(|r| r.2 + dot).sum::<f32>() + w > avail {
+                rows.push(vec![]);
+            }
+            rows.last_mut().unwrap().push((*p, t, w));
+        }
+        for (j, row) in rows.iter().enumerate() {
+            let ly = y(578.0 + 14.0 * j as f32);
+            let mut x = k.p(261.0, 0.0).x - (row.iter().map(|r| r.2).sum::<f32>() + dot * (row.len() - 1) as f32) / 2.0;
+            for (i, &(p, t, w)) in row.iter().enumerate() {
+                if i > 0 {
+                    text(pen.tint(LABEL), " · ", vec2(x, ly), 0.0);
+                    x += dot;
+                }
+                text(pen, t, vec2(x, ly), 0.0);
+                if tapped(Rect::new(x - 4.0 * m, ly - 14.0 * m, w + 8.0 * m, 18.0 * m)) {
+                    ev = Some(p.event());
+                }
+                x += w;
+            }
+        }
+    }
 
     // Garden and Focus again hang as charms; Play is a ribbon
     let gp = garland(k.p(156.0, 600.0), k.p(374.0, 600.0), 12.0 * m, 10, 5, m);
@@ -124,5 +226,31 @@ mod tests {
         assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::GardenPlace);
         assert_eq!(buds_button(2), ("See", Event::OpenBloom));
         assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::Bloom);
+    }
+
+    #[test]
+    fn news_tells_what_the_session_made_ready_and_each_part_opens_its_place() {
+        use coven_meta::garden::Crystal;
+        let mut before = Save::new();
+        before.progress.xp = coven_meta::xp::xp_for(29);
+        before.barn.stalls[0].lit = 1;
+        before.barn.stalls[1] = coven_meta::barn::Stall { lit: 0, done_min: 0, basket: 3 }; // milk already waiting: not news
+        before.kitchen.burners[0].dish = Some(kitchen::Dish::Pancakes);
+        before.caves.nooks[0].bud = Some(Bud::Crystal(Crystal::Amethyst));
+        before.caves.nooks[1].bud = Some(Bud::Crystal(Crystal::Ruby));
+        assert!(news(&before, &before).is_empty());
+        let mut after = before.clone();
+        after.barn.credit(50, 29);
+        after.kitchen.credit(50);
+        after.caves.credit(50);
+        let told = news(&before, &after);
+        assert_eq!(told, vec![(Place::Barn, "Pip laid 2 eggs".into()), (Place::Kitchen, "the pancakes are ready".into()), (Place::Caves, "an amethyst grew & more".into())]);
+        for (p, _) in &told {
+            assert!(p.ready(&after));
+            assert_eq!(next(Screen::FocusDone, p.event(), false).0, [Screen::KitchenPlace, Screen::CavesPlace, Screen::BarnPlace][*p as usize]);
+        }
+        after.barn.collect(Animal::Hen);
+        after.barn.collect(Animal::Cow);
+        assert!(!Place::Barn.ready(&after), "collected: the news drops it and Main's glow goes out");
     }
 }

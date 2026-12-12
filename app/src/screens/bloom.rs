@@ -1,5 +1,5 @@
-//! "Bloom": a bloomed bud's reveal. Blooms still to be revealed come first, in pot order; otherwise it shows the pot
-//! tapped on Main. A rare seed (dewy and up) is revealed first as a glowing bud in its cup. Harvest goes on to Feed; keep is for shimmers.
+//! "Bloom": a bloomed bud's reveal. The pot asked for (the wish card's or a tapped one) shows first; otherwise the blooms still to
+//! be revealed, in pot order. A rare seed (dewy and up) is revealed first as a glowing bud in its cup. Harvest goes on to Feed; keep is for shimmers.
 use super::*;
 use crate::plants::{Plants, Stage, CRYSTALS};
 use crate::store::Store;
@@ -20,14 +20,14 @@ pub fn shimmer(jw: &Jewels, c: Vec2, r: f32, now: f32) {
     }
 }
 
-/// `pick` is (the pot tapped on Main, the rare packet opened), kept by the caller.
+/// `pick` is (the pot asked for, or usize::MAX for none; the rare packet opened), kept by the caller.
 pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     let g = &save.garden;
-    let at = g.blooms.iter().position(|b| !b.seen).or_else(|| g.blooms.iter().position(|b| b.pot == pick.0));
+    let at = g.blooms.iter().position(|b| b.pot == pick.0).or_else(|| g.blooms.iter().position(|b| !b.seen));
     let Some((at, b, bud)) = at.and_then(|i| Some((i, g.blooms[i], g.pots[g.blooms[i].pot]?))) else { return empty(&save.garden, jw) };
     let species = match bud {
         Bud::Plant(s) => Some(s),
@@ -127,7 +127,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     // revealed: the next one still waiting shows in its place, else back to the garden
     save.garden.blooms[at].seen = true;
     store.write(save);
-    pick.1 = false;
+    *pick = (usize::MAX, false); // the left one no longer holds the screen
     save.garden.blooms.iter().all(|b| b.seen).then_some(Event::Back)
 }
 

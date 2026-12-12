@@ -1104,14 +1104,21 @@ fn satchel_badge(k: usize, at: Vec2, r: f32, uses: u32, now: f32) {
 
 /// The first LevelStart after a charm unlocks pulses that charm and says where it lives (#666), once.
 fn charm_hint(pl: &Play, level: u32, save: &mut coven_meta::Save, store: &crate::store::Store, jw: &Jewels) {
-    const LINE: &str = "your new charm! tap it to take it into this level ✨";
     let Some(n) = CHARMS.iter().position(|&c| UNLOCK_AT[c] == level) else { return };
     let (m, now, c) = (Mock::new().m, get_time() as f32, pl.charm_slot[n]);
-    if screens::bubble_line().as_deref() == Some(LINE) {
+    if screens::bubble_line().as_deref() == Some(CHARM_HINT) {
         jw.glow(c, (50.0 + 8.0 * (now * 5.0).sin()) * m, fade(GLOW_GOLD, 0.75));
-    } else if !tutorial::due(save, &tutorial::item(CHARMS[n])) && screens::hint_once(save, &format!("charmhint:{}", CHARMS[n]), LINE, c - vec2(0.0, 48.0 * m)) {
+    } else if charm_hint_say(level, save, c - vec2(0.0, 48.0 * m)) {
         store.write(save);
     }
+}
+
+const CHARM_HINT: &str = "your new charm! tap it to take it into this level ✨";
+
+/// The hint's say-once half (no drawing): not while the charm's `item:<k>` card is still due, nor once seen.
+fn charm_hint_say(level: u32, save: &mut coven_meta::Save, at: Vec2) -> bool {
+    let Some(&k) = CHARMS.iter().find(|&&c| UNLOCK_AT[c] == level) else { return false };
+    !tutorial::due(save, &tutorial::item(k)) && screens::hint_once(save, &format!("charmhint:{k}"), CHARM_HINT, at)
 }
 
 use std::f32::consts::TAU;
@@ -1574,7 +1581,7 @@ fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
 /// unbroken, so a gem on the Focus locket opens it (#259).
 #[allow(clippy::too_many_arguments)]
-fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, ready: [bool; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -1649,7 +1656,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     if tapped_thought == Some(0) && !wish.is_empty() {
         let step = garden.wish_step(caves, want);
         let (lines, go) = wish_card(want, step, me);
-        screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, step.line());
+        screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, Some(1)); // her one line, lit
     }
     // today's question: her cream page tucked into the mirror's frame, a gem dot on its corner
     if ask {
@@ -1675,7 +1682,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
 
     stage::part(2, k.r(8.0, 500.0, 374.0, 130.0));
-    ev = places(&k, jw, player as usize, now).or(ev);
+    ev = places(&k, jw, player as usize, ready, now).or(ev);
     stage::part(3, k.r(8.0, 690.0, 374.0, 150.0));
 
     // the vanity top, and on it: focus, the Play locket with its runes, feed
@@ -1726,7 +1733,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 /// Main's four places: a lane of stepping stones past the Garden, Kitchen, Caves and Barn (`PLACES`), each on the ground
 /// line. The Garden is lived in; the others sleep until their level and say so when tapped. The Garden and the woken
 /// Kitchen, Caves and Barn open their screens.
-fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
+fn places(k: &Mock, jw: &Jewels, player: usize, ready: [bool; 3], now: f32) -> Option<Event> {
     let (m, ground, mut ev) = (k.m, 548.0, None);
     for j in 0..23 {
         let x = 12.0 + j as f32 * 16.5;
@@ -1746,6 +1753,11 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
             if open {
                 jw.glow(base - vec2(0.0, h * 0.45), 70.0 * m, fade(SEED_GREEN, 0.22));
             }
+            // something to collect (#683): a soft lantern glow breathes behind it and a sparkle twinkles over its roof
+            let ready = open && i > 0 && ready[i - 1];
+            if ready {
+                jw.glow(base - vec2(0.0, h * 0.5), (64.0 + 6.0 * (now * 2.2).sin()) * m, fade(LAMP, 0.32));
+            }
             // asleep: drawn in the night's colours, as the place looks before anyone lives there
             let tint = if open { WHITE } else { LOCKED_TINT };
             draw_texture_ex(t, base.x - w / 2.0, base.y - h + bob, tint, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
@@ -1759,6 +1771,8 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
                     jw.glow(f, 7.0 * m, fade(LAMP, 0.7 * a));
                     draw_circle(f.x, f.y, 1.3 * m, fade(WHITE, a));
                 }
+            } else if ready {
+                jewel::sparkle(base + vec2(24.0 * m, -h - 2.0 * m + bob), 9.0 * m * (0.7 + 0.3 * (now * 2.6 + i as f32).sin()), 0.0, LAMP);
             } else if !open {
                 // a sleeping crescent over its roof
                 icon::draw(Icon::Moon(icon::Phase::CRESCENT), base + vec2(26.0 * m, -h - 4.0 * m) + vec2(0.0, (now * 1.1 + i as f32).sin() * 2.0 * m), 14.0 * m, MOON_GLOW);
@@ -1803,29 +1817,32 @@ const PLACES: [&str; 4] = ["garden", "kitchen", "caves", "barn"];
 const ROAD_TAP_AT: [Vec2; 2] = [Vec2::ZERO, vec2(30.0, 10.0)];
 const ROAD_TAP_R: [f32; 2] = [34.0, 40.0];
 
-/// Step 2 of the wish card; the colour and resource words come in from the name table (#383).
+/// Her ask while the wish's seed waits on mana; the colour and resource words come in from the name table (#383).
 fn plant_line(colour: &str, mana: &str) -> String {
-    format!("2. plant it with {} {colour} {mana}", coven_meta::garden::POUR)
+    format!("we need {} {colour} {mana} to plant it! a level makes more ✨", coven_meta::garden::POUR)
 }
 
-/// The wish card (#236): its title, the loop's five steps, and the button to the next one.
+/// The wish card (#236, #694): the wish, one line in her voice for the step you're on, and that step's button.
 fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::WishStep, me: &coven_meta::copy::Bumbleina) -> (Vec<String>, Option<(&'static str, Event)>) {
     use coven_meta::want::WishStep::*;
-    let Some(w) = want else { return (vec!["no wish yet".into(), me.fill("{they} will make a wish when you next open the garden ✨")], None) };
-    let mut lines = vec![format!("{}, step by step", w.name())];
-    let (colour, cave) = (if w.grows_in_caves() { coven_meta::garden::PURPLE } else { coven_meta::garden::GREEN }, w.grows_in_caves());
-    let plant = plant_line(screens::colour_name(colour), screens::MANA);
-    lines.extend(["1. win a level for a seed", &plant, "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to {them} for the bonus"].map(|l| me.fill(l)));
-    let go = match step {
-        NoWish => None,
-        Seed | Plant { mana: false } => Some(("Play", Event::OpenLevel)),
-        Plant { mana: true } => Some(("Plant it", if cave { Event::OpenCaves } else { Event::OpenPot })),
-        Focus => Some(("Start a focus", Event::OpenFocus)),
-        Harvest(_) if cave => Some(("Harvest", Event::OpenCaves)),
-        Harvest(pot) => Some(("Harvest", Event::OpenPotBloom(pot))),
-        Feed => Some(("Feed", Event::OpenFeed)),
+    let Some(w) = want.filter(|_| step != NoWish) else { return (vec!["no wish yet".into(), me.fill("{they} will make a wish when you next open the garden ✨")], None) };
+    let (n, cave) = (w.name(), w.grows_in_caves());
+    let colour = screens::colour_name(if cave { coven_meta::garden::PURPLE } else { coven_meta::garden::GREEN });
+    let (line, go) = match step {
+        NoWish | Seed => (format!("can we win a level? I'd love a {n} seed ✨"), ("Play", Event::OpenLevel)),
+        Plant { mana: false } => (plant_line(colour, screens::MANA), ("Play", Event::OpenLevel)),
+        Plant { mana: true } => (format!("can we plant the {n} seed? ✨"), ("Plant it", if cave { Event::OpenCaves } else { Event::OpenPot })),
+        Focus => ("it needs one more focus to bloom!".into(), ("Start a focus", Event::OpenFocus)),
+        Harvest(_) if cave => (format!("the {n} bloomed! can we pick it?"), ("Harvest", Event::OpenCaves)),
+        Harvest(pot) => (format!("the {n} bloomed! can we pick it?"), ("Harvest", Event::OpenPotBloom(pot))),
+        Feed => (format!("can I taste the {n}? ✨"), ("Feed", Event::OpenFeed)),
     };
-    (lines, go)
+    (vec![format!("my wish: {n}"), line], Some(go))
+}
+
+/// The pot sheet's pick when the wish card's Plant opens it (#694): the wished seed's packet, in green.
+fn wish_pot_pick(g: &coven_meta::garden::Garden, want: Option<coven_meta::garden::Species>) -> Option<(usize, u8)> {
+    Some((screens::pot_sheet::held(g).iter().position(|h| Some(h.0) == want)?, coven_meta::garden::GREEN))
 }
 
 #[cfg(test)]
@@ -1853,34 +1870,46 @@ mod wish_card_tests {
 
     #[test]
     fn the_plant_line_follows_the_name_table() {
-        assert_eq!(plant_line("moss", "energy"), "2. plant it with 3 moss energy");
-        assert_eq!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA), format!("2. plant it with 3 {} {}", screens::GEM_NAMES[3], screens::MANA));
+        assert_eq!(plant_line("moss", "energy"), "we need 3 moss energy to plant it! a level makes more ✨");
+        assert!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA).contains(&format!("3 {} {}", screens::GEM_NAMES[3], screens::MANA)));
     }
 
     #[test]
-    fn every_wish_step_has_its_button_and_line() {
+    fn every_wish_step_has_its_button_and_one_line() {
         let w = Some(Species::Corn);
         let me = coven_meta::copy::Bumbleina::default();
         let cases = [
-            (Seed, Some(("Play", Event::OpenLevel)), Some(1)),
-            (Plant { mana: false }, Some(("Play", Event::OpenLevel)), Some(2)),
-            (Plant { mana: true }, Some(("Plant it", Event::OpenPot)), Some(2)),
-            (Focus, Some(("Start a focus", Event::OpenFocus)), Some(3)),
-            (Harvest(2), Some(("Harvest", Event::OpenPotBloom(2))), Some(4)),
-            (Feed, Some(("Feed", Event::OpenFeed)), Some(5)),
+            (Seed, ("Play", Event::OpenLevel), "corn seed"),
+            (Plant { mana: false }, ("Play", Event::OpenLevel), "we need 3"),
+            (Plant { mana: true }, ("Plant it", Event::OpenPot), "can we plant the corn seed?"),
+            (Focus, ("Start a focus", Event::OpenFocus), "one more focus to bloom"),
+            (Harvest(2), ("Harvest", Event::OpenPotBloom(2)), "the corn bloomed"),
+            (Feed, ("Feed", Event::OpenFeed), "can I taste the corn?"),
         ];
-        for (step, go, line) in cases {
+        for (step, go, says) in cases {
             let (lines, got) = wish_card(w, step, &me);
-            assert_eq!(got, go, "{step:?}");
-            assert_eq!(step.line(), line, "{step:?}");
-            assert_eq!(lines.len(), 6, "title and five steps");
+            assert_eq!(got, Some(go), "{step:?}");
+            assert_eq!((lines.len(), lines[1].contains(says)), (2, true), "{step:?}: {lines:?}");
         }
-        let (lines, go) = wish_card(Some(Species::Glowcap), Plant { mana: true }, &me);
-        assert_eq!((go, lines[2].contains(screens::colour_name(coven_meta::garden::PURPLE))), (Some(("Plant it", Event::OpenCaves)), true));
+        let (lines, go) = wish_card(Some(Species::Glowcap), Plant { mana: false }, &me);
+        assert_eq!((go, lines[1].contains(screens::colour_name(coven_meta::garden::PURPLE))), (Some(("Play", Event::OpenLevel)), true));
+        assert_eq!(wish_card(Some(Species::Glowcap), Plant { mana: true }, &me).1, Some(("Plant it", Event::OpenCaves)));
         assert_eq!(wish_card(Some(Species::Glowcap), Harvest(3), &me).1, Some(("Harvest", Event::OpenCaves)));
         assert_eq!(wish_card(w, NoWish, &me).1, None);
-        assert_eq!(NoWish.line(), None);
         assert_eq!(wish_card(None, NoWish, &me).1, None);
+    }
+
+    #[test]
+    fn plant_opens_the_pot_sheet_on_the_wished_seed() {
+        use coven_meta::garden::{Garden, GREEN, POUR};
+        let mut g = Garden { seeds: vec![Species::Pumpkin, Species::Glowcap, Species::Kale, Species::Pumpkin, Species::BokChoy], ..Default::default() };
+        g.mana[GREEN as usize] = POUR;
+        let want = Some(Species::BokChoy);
+        let step = g.wish_step(&Default::default(), want);
+        assert_eq!(wish_card(want, step, &coven_meta::copy::Bumbleina::default()).1, Some(("Plant it", Event::OpenPot)));
+        let pick = wish_pot_pick(&g, want).expect("bok choy is held");
+        assert_eq!(screens::pot_sheet::held(&g)[pick.0].0, Species::BokChoy);
+        assert_eq!(pick, (2, GREEN), "pumpkin, kale, bok choy: the mushroom waits in the Caves");
     }
 }
 
@@ -2761,7 +2790,7 @@ fn gallery_fx(jw: &Jewels, u: f32) {
     let hud = vec2(w / 2.0, 100.0 * u);
     let mut fxs: Vec<(&str, Fx)> = vec![
         ("cloud hit", Fx::Cloud { left: 1 }), ("cloud break", Fx::Cloud { left: 0 }), ("frost crack", Fx::Frost { left: 1 }), ("frost break", Fx::Frost { left: 0 }),
-        ("star seed", Fx::Seed { to: hud }), ("ribbon", Fx::Ribbon), ("jar glug", Fx::Glug { ci: 3 }), ("jar burst", Fx::Jar { ci: 3 }),
+        ("star seed", Fx::Seed { to: hud }), ("hex chain", Fx::Ribbon), ("jar glug", Fx::Glug { ci: 3 }), ("jar burst", Fx::Jar { ci: 3 }),
         ("hex stone", Fx::Stone), ("bramble snip", Fx::Bramble), ("bramble grows", Fx::Grow { to: Vec2::ZERO }), ("tower", Fx::Tower { dir: 1.0 }),
         ("comet charm", Fx::Charm { k: 0, from: hud }), ("bomb charm", Fx::Charm { k: 1, from: hud }), ("star charm", Fx::Charm { k: 2, from: hud }), ("moon pin", Fx::Pin),
     ];
@@ -3453,7 +3482,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today);
-                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::focus_done::Place::ALL.map(|p| p.ready(&save)), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -3686,6 +3715,16 @@ async fn main() {
         // route is Fn, so the pot is picked here; only the Bloom screen reads it
         if let Some(pot) = evs.iter().find_map(|e| if let Event::OpenPotBloom(p) = *e { Some(p) } else { None }) {
             bloom_pick = (pot, false);
+        } else if evs.contains(&Event::OpenBloom) {
+            bloom_pick = (usize::MAX, false); // no pot asked for: the blooms still to be revealed show
+        }
+        // the wish card's button: its Plant opens the pot sheet on the wished seed (#694)
+        if screens::marked_go() {
+            let step = save.garden.wish_step(&save.caves, save.want);
+            let picked = evs.contains(&Event::OpenPot).then(|| wish_pot_pick(&save.garden, save.want)).flatten();
+            pot_pick = picked.unwrap_or(pot_pick);
+            let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
+            log::log("wish_card", &format!("go={go} planted_wish={}", picked.is_some() as u8));
         }
         if is_key_pressed(KeyCode::Back) {
             evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
@@ -4141,6 +4180,15 @@ fn next_slots(mode: Screen, hard: bool, home_turn: usize, board_turn: usize) -> 
 #[cfg(test)]
 mod tests {
     #[test]
+    fn fall_runs_0_at_the_top_row_to_1_at_the_bottom() {
+        use super::{fall, Board};
+        use macroquad::prelude::vec2;
+        let b = Board { o: vec2(10.0, 100.0), cs: 40.0, w: 4 };
+        assert_eq!(fall(&b, vec2(0.0, 120.0), 16), 0.0);
+        assert_eq!(fall(&b, vec2(0.0, 240.0), 16), 1.0);
+        assert_eq!(fall(&b, vec2(0.0, 60.0), 16), 0.0);
+    }
+    #[test]
     fn main_road_taps_cover_every_isle_and_miss_the_mirror() {
         use super::{ROAD_TAP_AT, ROAD_TAP_R};
         use macroquad::prelude::{vec2, Rect};
@@ -4523,6 +4571,23 @@ mod tests {
         assert_eq!(take_charms(&mut picks, true), [false; 3]);
         assert_eq!(picks, [false; 3]);
         assert_eq!((sat.uses[0], sat.uses[2], sat.uses[4]), (2, 3, 2));
+    }
+
+    #[test]
+    fn the_charm_hint_shows_once_after_the_item_card() {
+        std::env::set_var("SIGILS_STEP", "0.016"); // a fixed clock, so no GL context is needed
+        let mut save = coven_meta::Save::default();
+        let k = CHARMS.iter().copied().find(|&c| UNLOCK_AT[c] == 10).unwrap();
+        assert!(!charm_hint_say(10, &mut save, Vec2::ZERO), "the item card is still due");
+        assert_eq!(screens::bubble_line(), None);
+        tutorial::seen(&mut save, &tutorial::item(k)); // the card was tapped
+        assert!(charm_hint_say(10, &mut save, Vec2::ZERO));
+        assert!(save.hints.contains(&format!("charmhint:{k}")));
+        assert_eq!(screens::bubble_line().as_deref(), Some(CHARM_HINT));
+        screens::hush();
+        assert!(!charm_hint_say(10, &mut save, Vec2::ZERO), "a replay doesn't say it again");
+        assert_eq!(screens::bubble_line(), None);
+        assert!(!charm_hint_say(11, &mut save, Vec2::ZERO), "no charm unlocks at 11");
     }
 
     /// A level with a charm picked on LevelStart (#428): a fresh board, the satchel unlocked.
