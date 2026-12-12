@@ -1103,6 +1103,7 @@ fn satchel_badge(k: usize, at: Vec2, r: f32, uses: u32, now: f32) {
 }
 
 /// The first LevelStart after a charm unlocks pulses that charm and says where it lives (#666), once.
+/// The gold pulse (bubble up -> glow) is untested: it needs GL, and there is no GL-free `Jewels` stub; `charm_hint_say` is covered.
 fn charm_hint(pl: &Play, level: u32, save: &mut coven_meta::Save, store: &crate::store::Store, jw: &Jewels) {
     let Some(n) = CHARMS.iter().position(|&c| UNLOCK_AT[c] == level) else { return };
     let (m, now, c) = (Mock::new().m, get_time() as f32, pl.charm_slot[n]);
@@ -4622,6 +4623,30 @@ mod tests {
         sync_charms(&mut pl, [false; 3]);
         assert_eq!(pl.game.cells, before);
         assert_eq!(pl.charm_at, [None; 3]);
+    }
+
+    #[test]
+    fn a_later_charm_that_breaks_the_lesson_swap_drops_the_lesson() {
+        let mut broke = false;
+        for seed in 0..60 {
+            let (mut pl, mut sat) = picked_board();
+            pl.game = Play::new(&parse(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../levels/0010.txt")).unwrap()).unwrap(), 10, seed).game;
+            pl.charms[1] = true;
+            sync_charms(&mut pl, [false, true, false]);
+            if pl.taught.is_none() {
+                continue; // no bomb lesson on this deal
+            }
+            pl.guide = pl.taught.map(|t| t.1);
+            pl.charms[2] = true;
+            sync_charms(&mut pl, [false; 3]);
+            if pl.taught.is_none() {
+                assert!(pl.guide.is_none(), "the guide goes with the lesson");
+                assert_eq!(cast_charms(&mut pl, &mut sat, 0.0), None, "no lesson is taught, so the bomb's stays due");
+                broke = true;
+                break;
+            }
+        }
+        assert!(broke, "some deal has the star land on a gem the bomb's swap needs");
     }
 
     #[test]

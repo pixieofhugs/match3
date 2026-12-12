@@ -7,7 +7,7 @@ use crate::Save;
 /// Moves granting a want pays: more than the day's-first bonus (+10), less than a return (+20).
 pub const WANT_MOVES: u32 = 15;
 
-/// Where the player is on the wished-for plant's loop (#236). Steps 1 to 5 are the card's lines.
+/// Where the player is on the wished-for plant's loop (#236). The card shows one line, for the current step (#694).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum WishStep {
     NoWish,
@@ -21,20 +21,6 @@ pub enum WishStep {
     Harvest(usize),
     /// Harvested food held: feed her.
     Feed,
-}
-
-impl WishStep {
-    /// The card line this step marks (1 to 5), none without a wish.
-    pub fn line(self) -> Option<usize> {
-        match self {
-            WishStep::NoWish => None,
-            WishStep::Seed => Some(1),
-            WishStep::Plant { .. } => Some(2),
-            WishStep::Focus => Some(3),
-            WishStep::Harvest(_) => Some(4),
-            WishStep::Feed => Some(5),
-        }
-    }
 }
 
 impl crate::garden::Garden {
@@ -149,7 +135,6 @@ mod tests {
         g.pots[0] = None;
         g.food.push(Species::Corn);
         assert_eq!(g.wish_step(&Default::default(), w), WishStep::Feed);
-        assert_eq!(WishStep::Feed.line(), Some(5));
     }
 
     #[test]

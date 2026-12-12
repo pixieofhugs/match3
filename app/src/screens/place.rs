@@ -85,14 +85,34 @@ pub fn progress_ring(c: Vec2, r: f32, gem: usize, f: f32, m: f32) {
     }
 }
 
-/// A sleeping slot in the picker: a crescent moon in a dim locket, captioned with the level `lv` it wakes at; a tap
+/// A sleeping slot in the picker: a crescent moon in a dim locket, captioned with when it wakes (`when`, "lv 6"); a tap
 /// says `why`.
-pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, lv: u32, why: &str, m: f32) {
+pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, when: &str, why: &str, m: f32) {
     locket(jw, c, r, m, 0.6, None, false);
     draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.9));
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), c, 18.0 * m, BLANK);
-    caption(c, r, &format!("lv {lv}"), false, 0.6, m);
+    caption(c, r, when, false, 0.6, m);
     blocked(round_hit(c, r + 10.0 * m), why);
+}
+
+thread_local! {
+    /// The opening (`get_time()`) whose first tap is logged: one `place_first_tap` per visit.
+    static FIRST_TAP: Cell<f64> = const { Cell::new(f64::NAN) };
+}
+
+/// Logs `place_first_tap` on the first tap after the place opened at `open` (`get_time()`), once per visit (#734).
+/// shortcut: any tap in the picker row (mock y 606-702) counts as `was_locket=1`, gaps too; hit-test each locket if it matters.
+pub fn first_tap(k: &Mock, open: f64) {
+    if let Some(line) = first_tap_line(FIRST_TAP.get(), open, pressed().then(|| (get_time(), k.r(8.0, 606.0, 374.0, 96.0).contains(pointer())))) {
+        FIRST_TAP.set(open);
+        crate::log::log("place_first_tap", &line);
+    }
+}
+
+/// The `place_first_tap` fields for a `tap` (when, whether on a locket) on the visit opened at `open`, unless `logged` it.
+fn first_tap_line(logged: f64, open: f64, tap: Option<(f64, bool)>) -> Option<String> {
+    let (at, locket) = tap.filter(|_| logged != open)?;
+    Some(format!("secs={:.1} was_locket={}", at - open, locket as u8))
 }
 
 /// A picker locket's caption under it.
@@ -159,4 +179,17 @@ pub fn pantry_locket(jw: &Jewels, c: Vec2, n: u32, landings: &[(f32, bool)], m: 
         }
     }
     tap
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_tap_logs_once_a_visit() {
+        assert_eq!(first_tap_line(f64::NAN, 10.0, None), None); // no tap yet
+        assert_eq!(first_tap_line(f64::NAN, 10.0, Some((13.25, true))).as_deref(), Some("secs=3.2 was_locket=1"));
+        assert_eq!(first_tap_line(10.0, 10.0, Some((14.0, false))), None); // this visit is already logged
+        assert_eq!(first_tap_line(10.0, 20.0, Some((21.0, false))).as_deref(), Some("secs=1.0 was_locket=0")); // a new visit
+    }
 }
