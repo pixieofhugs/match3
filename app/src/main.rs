@@ -1649,7 +1649,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     if tapped_thought == Some(0) && !wish.is_empty() {
         let step = garden.wish_step(caves, want);
         let (lines, go) = wish_card(want, step, me);
-        screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, step.line());
+        screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, Some(1)); // her one line, lit
     }
     // today's question: her cream page tucked into the mirror's frame, a gem dot on its corner
     if ask {
@@ -1810,29 +1810,32 @@ const PLACES: [&str; 4] = ["garden", "kitchen", "caves", "barn"];
 const ROAD_TAP_AT: [Vec2; 2] = [Vec2::ZERO, vec2(30.0, 10.0)];
 const ROAD_TAP_R: [f32; 2] = [34.0, 40.0];
 
-/// Step 2 of the wish card; the colour and resource words come in from the name table (#383).
+/// Her ask while the wish's seed waits on mana; the colour and resource words come in from the name table (#383).
 fn plant_line(colour: &str, mana: &str) -> String {
-    format!("2. plant it with {} {colour} {mana}", coven_meta::garden::POUR)
+    format!("we need {} {colour} {mana} to plant it! a level makes more ✨", coven_meta::garden::POUR)
 }
 
-/// The wish card (#236): its title, the loop's five steps, and the button to the next one.
+/// The wish card (#236, #694): the wish, one line in her voice for the step you're on, and that step's button.
 fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::WishStep, me: &coven_meta::copy::Bumbleina) -> (Vec<String>, Option<(&'static str, Event)>) {
     use coven_meta::want::WishStep::*;
-    let Some(w) = want else { return (vec!["no wish yet".into(), me.fill("{they} will make a wish when you next open the garden ✨")], None) };
-    let mut lines = vec![format!("{}, step by step", w.name())];
-    let (colour, cave) = (if w.grows_in_caves() { coven_meta::garden::PURPLE } else { coven_meta::garden::GREEN }, w.grows_in_caves());
-    let plant = plant_line(screens::colour_name(colour), screens::MANA);
-    lines.extend(["1. win a level for a seed", &plant, "3. finish a focus, and it blooms", "4. harvest the bloom", "5. feed it to {them} for the bonus"].map(|l| me.fill(l)));
-    let go = match step {
-        NoWish => None,
-        Seed | Plant { mana: false } => Some(("Play", Event::OpenLevel)),
-        Plant { mana: true } => Some(("Plant it", if cave { Event::OpenCaves } else { Event::OpenPot })),
-        Focus => Some(("Start a focus", Event::OpenFocus)),
-        Harvest(_) if cave => Some(("Harvest", Event::OpenCaves)),
-        Harvest(pot) => Some(("Harvest", Event::OpenPotBloom(pot))),
-        Feed => Some(("Feed", Event::OpenFeed)),
+    let Some(w) = want.filter(|_| step != NoWish) else { return (vec!["no wish yet".into(), me.fill("{they} will make a wish when you next open the garden ✨")], None) };
+    let (n, cave) = (w.name(), w.grows_in_caves());
+    let colour = screens::colour_name(if cave { coven_meta::garden::PURPLE } else { coven_meta::garden::GREEN });
+    let (line, go) = match step {
+        NoWish | Seed => (format!("can we win a level? I'd love a {n} seed ✨"), ("Play", Event::OpenLevel)),
+        Plant { mana: false } => (plant_line(colour, screens::MANA), ("Play", Event::OpenLevel)),
+        Plant { mana: true } => (format!("can we plant the {n} seed? ✨"), ("Plant it", if cave { Event::OpenCaves } else { Event::OpenPot })),
+        Focus => ("it needs one more focus to bloom!".into(), ("Start a focus", Event::OpenFocus)),
+        Harvest(_) if cave => (format!("the {n} bloomed! can we pick it?"), ("Harvest", Event::OpenCaves)),
+        Harvest(pot) => (format!("the {n} bloomed! can we pick it?"), ("Harvest", Event::OpenPotBloom(pot))),
+        Feed => (format!("can I taste the {n}? ✨"), ("Feed", Event::OpenFeed)),
     };
-    (lines, go)
+    (vec![format!("my wish: {n}"), line], Some(go))
+}
+
+/// The pot sheet's pick when the wish card's Plant opens it (#694): the wished seed's packet, in green.
+fn wish_pot_pick(g: &coven_meta::garden::Garden, want: Option<coven_meta::garden::Species>) -> Option<(usize, u8)> {
+    Some((screens::pot_sheet::held(g).iter().position(|h| Some(h.0) == want)?, coven_meta::garden::GREEN))
 }
 
 #[cfg(test)]
@@ -1860,34 +1863,46 @@ mod wish_card_tests {
 
     #[test]
     fn the_plant_line_follows_the_name_table() {
-        assert_eq!(plant_line("moss", "energy"), "2. plant it with 3 moss energy");
-        assert_eq!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA), format!("2. plant it with 3 {} {}", screens::GEM_NAMES[3], screens::MANA));
+        assert_eq!(plant_line("moss", "energy"), "we need 3 moss energy to plant it! a level makes more ✨");
+        assert!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA).contains(&format!("3 {} {}", screens::GEM_NAMES[3], screens::MANA)));
     }
 
     #[test]
-    fn every_wish_step_has_its_button_and_line() {
+    fn every_wish_step_has_its_button_and_one_line() {
         let w = Some(Species::Corn);
         let me = coven_meta::copy::Bumbleina::default();
         let cases = [
-            (Seed, Some(("Play", Event::OpenLevel)), Some(1)),
-            (Plant { mana: false }, Some(("Play", Event::OpenLevel)), Some(2)),
-            (Plant { mana: true }, Some(("Plant it", Event::OpenPot)), Some(2)),
-            (Focus, Some(("Start a focus", Event::OpenFocus)), Some(3)),
-            (Harvest(2), Some(("Harvest", Event::OpenPotBloom(2))), Some(4)),
-            (Feed, Some(("Feed", Event::OpenFeed)), Some(5)),
+            (Seed, ("Play", Event::OpenLevel), "corn seed"),
+            (Plant { mana: false }, ("Play", Event::OpenLevel), "we need 3"),
+            (Plant { mana: true }, ("Plant it", Event::OpenPot), "can we plant the corn seed?"),
+            (Focus, ("Start a focus", Event::OpenFocus), "one more focus to bloom"),
+            (Harvest(2), ("Harvest", Event::OpenPotBloom(2)), "the corn bloomed"),
+            (Feed, ("Feed", Event::OpenFeed), "can I taste the corn?"),
         ];
-        for (step, go, line) in cases {
+        for (step, go, says) in cases {
             let (lines, got) = wish_card(w, step, &me);
-            assert_eq!(got, go, "{step:?}");
-            assert_eq!(step.line(), line, "{step:?}");
-            assert_eq!(lines.len(), 6, "title and five steps");
+            assert_eq!(got, Some(go), "{step:?}");
+            assert_eq!((lines.len(), lines[1].contains(says)), (2, true), "{step:?}: {lines:?}");
         }
-        let (lines, go) = wish_card(Some(Species::Glowcap), Plant { mana: true }, &me);
-        assert_eq!((go, lines[2].contains(screens::colour_name(coven_meta::garden::PURPLE))), (Some(("Plant it", Event::OpenCaves)), true));
+        let (lines, go) = wish_card(Some(Species::Glowcap), Plant { mana: false }, &me);
+        assert_eq!((go, lines[1].contains(screens::colour_name(coven_meta::garden::PURPLE))), (Some(("Play", Event::OpenLevel)), true));
+        assert_eq!(wish_card(Some(Species::Glowcap), Plant { mana: true }, &me).1, Some(("Plant it", Event::OpenCaves)));
         assert_eq!(wish_card(Some(Species::Glowcap), Harvest(3), &me).1, Some(("Harvest", Event::OpenCaves)));
         assert_eq!(wish_card(w, NoWish, &me).1, None);
-        assert_eq!(NoWish.line(), None);
         assert_eq!(wish_card(None, NoWish, &me).1, None);
+    }
+
+    #[test]
+    fn plant_opens_the_pot_sheet_on_the_wished_seed() {
+        use coven_meta::garden::{Garden, GREEN, POUR};
+        let mut g = Garden { seeds: vec![Species::Pumpkin, Species::Glowcap, Species::Kale, Species::Pumpkin, Species::BokChoy], ..Default::default() };
+        g.mana[GREEN as usize] = POUR;
+        let want = Some(Species::BokChoy);
+        let step = g.wish_step(&Default::default(), want);
+        assert_eq!(wish_card(want, step, &coven_meta::copy::Bumbleina::default()).1, Some(("Plant it", Event::OpenPot)));
+        let pick = wish_pot_pick(&g, want).expect("bok choy is held");
+        assert_eq!(screens::pot_sheet::held(&g)[pick.0].0, Species::BokChoy);
+        assert_eq!(pick, (2, GREEN), "pumpkin, kale, bok choy: the mushroom waits in the Caves");
     }
 }
 
@@ -3693,6 +3708,16 @@ async fn main() {
         // route is Fn, so the pot is picked here; only the Bloom screen reads it
         if let Some(pot) = evs.iter().find_map(|e| if let Event::OpenPotBloom(p) = *e { Some(p) } else { None }) {
             bloom_pick = (pot, false);
+        } else if evs.contains(&Event::OpenBloom) {
+            bloom_pick = (usize::MAX, false); // no pot asked for: the blooms still to be revealed show
+        }
+        // the wish card's button: its Plant opens the pot sheet on the wished seed (#694)
+        if screens::marked_go() {
+            let step = save.garden.wish_step(&save.caves, save.want);
+            let picked = evs.contains(&Event::OpenPot).then(|| wish_pot_pick(&save.garden, save.want)).flatten();
+            pot_pick = picked.unwrap_or(pot_pick);
+            let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
+            log::log("wish_card", &format!("go={go} planted_wish={}", picked.is_some() as u8));
         }
         if is_key_pressed(KeyCode::Back) {
             evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
