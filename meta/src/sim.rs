@@ -252,12 +252,25 @@ mod tests {
             let (colour, need) = match u {
                 Place("kitchen") => (crate::kitchen::AMBER, FIRE_COST),
                 Place("barn") => (crate::barn::SUN, LIGHT_COST),
-                Place("caves") => (crate::garden::PURPLE, POUR), // violet only drops once the Caves wake (#561)
+                Place("caves") => (crate::garden::PURPLE, POUR), // violet only drops once the Caves wake (#561), so its own row is skipped
+                Colour(c) if c != crate::garden::PURPLE => (c, POUR),
                 _ => continue,
             };
             let wake = r.days.iter().find(|d| d.level >= level).unwrap_or_else(|| panic!("{u:?} never wakes")).day;
             let held = r.days[(wake + 2) as usize].mana[colour as usize];
             assert!(held >= need, "{u:?} wakes on day {wake} but {} mana is {held} two days on, want {need}", crate::garden::name(colour));
+        }
+    }
+
+    #[test]
+    fn the_level_pay_table_matches_the_level_files() {
+        let regen = "cargo run --release -q -p coven-core --example levelpay > meta/src/level_pay.rs";
+        let pay = crate::level_pay::LEVEL_PAY;
+        assert_eq!(pay.len() as u32, crate::xp::KINGDOM_LEVELS, "level count changed; regenerate: {regen}");
+        for (i, p) in pay.iter().enumerate() {
+            let text = std::fs::read_to_string(format!("{}/../levels/{:04}.txt", env!("CARGO_MANIFEST_DIR"), i + 1)).unwrap();
+            let level = coven_core::parse(&text).unwrap();
+            assert_eq!(p.moves, level.moves, "level {} moves changed; regenerate: {regen}", i + 1);
         }
     }
 

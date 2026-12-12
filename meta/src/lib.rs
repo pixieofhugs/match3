@@ -20,6 +20,15 @@ pub fn lenient<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de> + De
     Ok(std::array::from_fn(|i| v.get(i).copied().unwrap_or_default()))
 }
 
+/// Like `lenient`, but pads a short array with `true`, for the on-by-default switches.
+pub fn lenient_on<'de, D: serde::Deserializer<'de>, const N: usize>(d: D) -> Result<[bool; N], D::Error> {
+    let v = Vec::<bool>::deserialize(d)?;
+    if v.len() > N {
+        return Err(serde::de::Error::invalid_length(v.len(), &"at most the table's length"));
+    }
+    Ok(std::array::from_fn(|i| v.get(i).copied().unwrap_or(true)))
+}
+
 pub mod focus;
 pub mod garden;
 pub mod journal;
@@ -83,7 +92,7 @@ pub struct Save {
     #[serde(default)]
     pub garden: garden::Garden,
     /// Music, sound effects, vibration switches from Pause and Settings (#59). Old files get the defaults.
-    #[serde(default = "switches")]
+    #[serde(default = "switches", deserialize_with = "lenient_on")]
     pub sounds: [bool; 3],
     /// The block-list of distraction apps (#17). Files from before it start with the seed.
     #[serde(default = "wander::seed")]
@@ -260,6 +269,8 @@ mod tests {
     fn a_save_from_before_creation_is_already_gifted() {
         let mut old = Save::from_json("{\"version\":1,\"bank\":{\"moves\":12}}").unwrap();
         assert_eq!(old.sounds, [true, true, true], "old saves keep music and sound on");
+        let short = Save::from_json("{\"version\":1,\"bank\":{\"moves\":0},\"sounds\":[false]}").unwrap();
+        assert_eq!(short.sounds, [false, true, true], "a shorter switch list pads with on");
         assert_eq!(old.bumbleina, None);
         assert!(old.gifted);
         assert!(!old.meet(copy::Bumbleina::default()));
