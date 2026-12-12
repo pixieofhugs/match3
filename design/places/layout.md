@@ -22,7 +22,9 @@ The art the asset bot makes sits on this night plate. **Every slot's art is draw
 - **The rain cloud** keeps its spot at the top of the arch (centre 205, 220): asleep over a bloom, raining mint over a growing plot. It's drawn in code (`pot_sheet::rain_cloud`), so it needs no art.
 - **The seed tin** is the row's end. Tapping it opens planting (today's PotSheet seed packets). **Wanted:** a seed-tin icon about 60 × 60.
 - **The way to the herbarium** is the store locket (the herbarium sigil, which exists).
-- The harvest goes to the pantry.
+- The harvest goes to the pantry. Round 2 puts two lockets bottom right: the herbarium (264, 766, r 21) and the pantry (338, 762, r 26); the ribbon narrows to 20, 736, 206 × 52.
+- **The harvest moment** (round 2, 3.6 s): the rain cloud wakes for a happy shower, the plant stretches and hops twice, three little harvests pop out with a burst of leaves and a fan of blossoms, then sail into the pantry leaving a trail of leaves that twirl down. Then the bloom tucks down to a bud ("blooms again in 30 min"): the plant character stays; only its faceless harvest leaves. **Wanted:** the faceless harvest for each food plant (asset list item 8); the pumpkin in the shots is a code stand-in.
+- The plant art brings its own soil disc, so the bed is only the cloud isle and its grass rim.
 
 ## Kitchen (#434)
 - **Slots:** 2 burners, plus a 3rd that wakes later ("lv 14").
