@@ -9,7 +9,7 @@ This is the contract for every screen the game draws. A screen is **done** when 
 1. `PRODUCT.md` §5–6 for the rules a screen must obey. When a mockup and PRODUCT disagree, PRODUCT wins.
 2. `screens/<Name>.png` for the target look. Open it before writing any drawing code.
 3. `mockups/<Name>.dc.html` for exact numbers: sizes, gaps, radii, copy and colours. `mockups/vanity.css` defines the shared classes the mockups use.
-4. `screens/Kit.png` and `mockups/Kit.dc.html` for every reusable piece, with its class name.
+4. `screens/Kit.png` and `mockups/Kit.dc.html` for every reusable piece, with its class name (stale, see design/bible.md §5).
 5. `design/ui-flows.md` for the flows between screens and the known gaps.
 
 ## Translating to macroquad
