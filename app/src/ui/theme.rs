@@ -340,3 +340,9 @@ pub const SOUP: [Color; 12] = [
     hex(0xffa45c), hex(0xffd85c), hex(0xffd46a), hex(0xf2c27a), hex(0xffc4d8), hex(0xffb88a),
     hex(0x9bdc8c), hex(0xb08a6a), hex(0xf6d9a0), hex(0x9ff0b0), hex(0xd98ad8), hex(0xff8fa0),
 ];
+
+// Stats medallions (#650)
+/// The win-rate ring around a level's number.
+pub const WIN_RING: Color = hex(0xffb38a);
+/// A level she keeps losing: its ring and the tint behind its number.
+pub const STRUGGLED: Color = hex(0x5f8f9a);

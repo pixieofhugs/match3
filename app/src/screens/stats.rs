@@ -24,7 +24,7 @@ pub fn draw(s: &Stats, dev: bool, jw: &Jewels) -> Option<Event> {
     let tiles = k.r(16.0, 100.0, 358.0, 170.0);
     sv(tiles, 18.0 * m, m);
     text(Style::SectionLabel.px(13.0 * m), "today", k.p(34.0, 124.0), 0.0);
-    let cells = [(Icon::Focus, s.minutes.to_string(), "minutes played"), (Icon::Play, s.won.to_string(), "levels won"), (Icon::Moves, s.best_today.to_string(), "best cascade")];
+    let cells = [(Icon::Journal, s.minutes.to_string(), "minutes played"), (Icon::Play, s.won.to_string(), "levels won"), (Icon::Gift, s.best_today.to_string(), "best cascade")];
     for (i, (icon, n, label)) in cells.into_iter().enumerate() {
         let cx = tiles.x + tiles.w * (i as f32 * 2.0 + 1.0) / 6.0;
         icons::sigil_icon(jw, icon, vec2(cx, tiles.y + 62.0 * m), 40.0 * m);
@@ -71,8 +71,8 @@ pub fn draw(s: &Stats, dev: bool, jw: &Jewels) -> Option<Event> {
 fn medallion(c: Vec2, r: f32, level: u64, tries: u32, wins: u32, a: f32, m: f32, now: f32) {
     let rate = wins as f32 / tries as f32;
     let hard = tries >= 3 && rate < 0.4;
-    let ring = if hard { PINK } else { GEMS[3] };
-    draw_circle(c.x, c.y, r, fade(if hard { mix(PILL_DARK, PINK_LO, 0.35) } else { PILL_DARK }, a));
+    let ring = if hard { STRUGGLED } else { WIN_RING };
+    draw_circle(c.x, c.y, r, fade(if hard { mix(PILL_DARK, STRUGGLED, 0.35) } else { PILL_DARK }, a));
     draw_circle_lines(c.x, c.y, r, 2.0 * m, fade(DIM_VIOLET, a));
     if rate > 0.0 {
         stage::draw_arc(c.x, c.y, 40, r, -90.0, 3.5 * m, rate * 360.0, fade(ring, a));
