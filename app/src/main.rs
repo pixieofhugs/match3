@@ -4200,7 +4200,7 @@ mod tests {
         assert_eq!(pl.rec.opening.len(), 2);
         let (b, h) = (Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w }, pl.game.h);
         for _ in 0..3 {
-            let (i, j) = pl.game.bot_move().unwrap();
+            let (i, j) = pl.guide.or_else(|| pl.game.bot_move()).unwrap(); // the lesson refuses off-guide swaps (#642)
             swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
         }
         pl.game.twirl().unwrap(); // a teacup twirl, as the tap branch records it (use_item needs a window)
