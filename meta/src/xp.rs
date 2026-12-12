@@ -1,6 +1,7 @@
 //! XP, player levels and kingdom progress (PRODUCT.md section 5). XP measures you: one per focused minute
-//! (and daily questions, #13, through `grant_xp`). Each player level unlocks the next row of `UNLOCKS`.
+//! (and daily questions, #13, through `grant_xp`). Reaching a player level unlocks its rows of `UNLOCKS`.
 //! Kingdom progress measures the puzzle: one step per level win.
+use crate::barn::Animal;
 use crate::garden::Species::{self, *};
 use crate::garden::{Bud, Category, Garden, PURPLE};
 use crate::Save;
@@ -24,20 +25,36 @@ pub enum Unlock {
     Colour(u8),
     /// Wins can pay these seeds; the name is what the player is told.
     Seeds(&'static str, &'static [Species]),
+    /// A place on Main wakes: "kitchen", "caves" or "barn".
+    Place(&'static str),
+    /// An animal arrives in the Barn.
+    Animal(Animal),
 }
 
-/// What reaching level `i + 2` unlocks, one thing per level. Flowers and carnivorous plants get rows once their
-/// art lands (design/plants.md); past the table a level unlocks nothing yet.
-pub const UNLOCKS: [Unlock; 9] = [
-    Unlock::Colour(PURPLE),
-    Unlock::Seeds("pumpkin", &[Pumpkin]),
-    Unlock::Pot,
-    Unlock::Seeds("watermelon", &[Watermelon]),
-    Unlock::Seeds("mushrooms", &[Button, Enoki, Chanterelle, Morel]),
-    Unlock::Seeds("tomato", &[Tomato]),
-    Unlock::Seeds("dragonfruit", &[Dragonfruit]),
-    Unlock::Seeds("toadstool", &[Toadstool]),
-    Unlock::Seeds("glowcap", &[Glowcap]),
+/// One row of `UNLOCKS`: the player level and what it wakes.
+pub type Row = (u32, Unlock);
+
+/// Everything that wakes, by the level it wakes at: sorted by level, rows may share one, and a playtest change is a
+/// one-line edit. Levels follow #453's pacing days at 3 sessions a day (75 min, so level n lands near day n(n-1)/2):
+/// kitchen day 2, barn and hen day 4, caves day 7, cow day 9, bees day 14, cloud-sheep day 18. Flowers and carnivorous
+/// plants get rows once their art lands (design/plants.md); past the table a level unlocks nothing yet.
+pub const UNLOCKS: [Row; 16] = [
+    (2, Unlock::Colour(PURPLE)),
+    (2, Unlock::Place("kitchen")),
+    (3, Unlock::Seeds("pumpkin", &[Pumpkin])),
+    (3, Unlock::Place("barn")),
+    (3, Unlock::Animal(Animal::Hen)),
+    (4, Unlock::Pot),
+    (4, Unlock::Place("caves")),
+    (4, Unlock::Animal(Animal::Cow)),
+    (5, Unlock::Seeds("watermelon", &[Watermelon])),
+    (5, Unlock::Animal(Animal::Bees)),
+    (6, Unlock::Seeds("mushrooms", &[Button, Enoki, Chanterelle, Morel])),
+    (6, Unlock::Animal(Animal::Sheep)),
+    (7, Unlock::Seeds("tomato", &[Tomato])),
+    (8, Unlock::Seeds("dragonfruit", &[Dragonfruit])),
+    (9, Unlock::Seeds("toadstool", &[Toadstool])),
+    (10, Unlock::Seeds("glowcap", &[Glowcap])),
 ];
 
 /// The player's XP and the kingdom's progress. Old saves load with both at 0 (level 1).
@@ -82,17 +99,17 @@ impl Progress {
 
 /// The level whose row in `UNLOCKS` is `u`, for "unlocks at level N".
 pub fn level_of(u: Unlock) -> Option<u32> {
-    UNLOCKS.iter().position(|&x| x == u).map(|i| i as u32 + 2)
+    UNLOCKS.iter().find(|r| r.1 == u).map(|r| r.0)
 }
 
-/// Everything unlocked at `level`, in table order.
-pub fn unlocked(level: u32) -> &'static [Unlock] {
-    &UNLOCKS[..(level.saturating_sub(1) as usize).min(UNLOCKS.len())]
+/// Every row unlocked at `level`, in table order.
+pub fn unlocked(level: u32) -> &'static [Row] {
+    &UNLOCKS[..UNLOCKS.partition_point(|r| r.0 <= level)]
 }
 
-/// What reaching level `level + 1` unlocks, if the table has a row for it.
-pub fn next_unlock(level: u32) -> Option<Unlock> {
-    unlocked(level + 1).get(unlocked(level).len()).copied()
+/// The next row past `level`, if the table has one.
+pub fn next_unlock(level: u32) -> Option<Row> {
+    UNLOCKS.get(unlocked(level).len()).copied()
 }
 
 /// Whether `cat` shows at `level`: unlocked, or the garden already holds one as a seed, in a pot or in the
@@ -107,27 +124,27 @@ pub fn category_open(cat: Category, level: u32, g: &Garden) -> bool {
 
 /// Whether a win can pay `s` at `level`.
 pub fn seed_open(s: Species, level: u32) -> bool {
-    START_SEEDS.contains(&s) || unlocked(level).iter().any(|u| matches!(u, Unlock::Seeds(_, l) if l.contains(&s)))
+    START_SEEDS.contains(&s) || unlocked(level).iter().any(|r| matches!(r.1, Unlock::Seeds(_, l) if l.contains(&s)))
 }
 
 /// Whether mana `colour` has a job yet at `level`. Green always does; the rest need an `Unlock::Colour`.
 pub fn colour_open(colour: u8, level: u32) -> bool {
-    colour == crate::garden::GREEN || unlocked(level).contains(&Unlock::Colour(colour))
+    colour == crate::garden::GREEN || unlocked(level).iter().any(|r| r.1 == Unlock::Colour(colour))
 }
 
 /// Pots the garden has at `level`.
 pub fn pots(level: u32) -> usize {
-    START_POTS + unlocked(level).iter().filter(|&&u| u == Unlock::Pot).count()
+    START_POTS + unlocked(level).iter().filter(|r| r.1 == Unlock::Pot).count()
 }
 
 /// The level that wakes the next sleeping plot after `level`, if the table has one.
 pub fn next_pot_level(level: u32) -> Option<u32> {
-    UNLOCKS.iter().enumerate().skip(level.saturating_sub(1) as usize).find(|(_, &u)| u == Unlock::Pot).map(|(i, _)| i as u32 + 2)
+    UNLOCKS.iter().find(|r| r.1 == Unlock::Pot && r.0 > level).map(|r| r.0)
 }
 
 /// Adds `n` XP (focused minutes, or #13's daily question) and applies any level-ups: new pots appear empty.
 /// Returns what the new levels unlocked, in order, so the caller can show it.
-pub fn grant_xp(save: &mut Save, n: u32) -> &'static [Unlock] {
+pub fn grant_xp(save: &mut Save, n: u32) -> &'static [Row] {
     let before = save.progress.level();
     save.progress.xp = save.progress.xp.saturating_add(n);
     let level = save.progress.level();
@@ -145,13 +162,13 @@ mod tests {
     use crate::garden::GREEN;
 
     #[test]
-    fn next_unlock_is_what_the_next_level_adds() {
-        for l in 1..=UNLOCKS.len() as u32 + 2 {
-            let added: Vec<_> = unlocked(l + 1).iter().filter(|u| !unlocked(l).contains(u)).copied().collect();
-            assert_eq!(next_unlock(l).into_iter().collect::<Vec<_>>(), added, "level {l}");
+    fn next_unlock_is_the_first_row_past_the_level() {
+        assert!(UNLOCKS.windows(2).all(|w| w[0].0 <= w[1].0), "sorted by level");
+        for l in 1..=UNLOCKS.last().unwrap().0 + 1 {
+            assert_eq!(next_unlock(l), UNLOCKS.iter().find(|r| r.0 > l).copied(), "level {l}");
         }
-        assert_eq!(next_unlock(1), Some(Unlock::Colour(PURPLE)));
-        assert_eq!(next_unlock(UNLOCKS.len() as u32 + 1), None);
+        assert_eq!(next_unlock(1), Some((2, Unlock::Colour(PURPLE))));
+        assert_eq!(next_unlock(UNLOCKS.last().unwrap().0), None);
     }
 
     #[test]
@@ -170,12 +187,15 @@ mod tests {
             got.extend_from_slice(grant_xp(&mut s, 25));
         }
         assert_eq!(got, UNLOCKS, "each unlock once, in order");
+        let got: Vec<_> = got.iter().map(|r| r.0).collect();
+        assert!(got.windows(2).all(|w| w[0] <= w[1]));
         assert_eq!(s.garden.pots.len(), 4);
-        // one level at a time: level 2 is purple, level 4 the fourth pot
+        // one level at a time: level 2 is purple and the kitchen, level 4 the fourth pot
         let mut s = Save::new();
         assert_eq!(grant_xp(&mut s, 74), []);
-        assert_eq!(grant_xp(&mut s, 1), [Unlock::Colour(PURPLE)]);
-        assert_eq!(grant_xp(&mut s, 450 - 75), [Unlock::Seeds("pumpkin", &[Pumpkin]), Unlock::Pot]);
+        assert_eq!(grant_xp(&mut s, 1), [(2, Unlock::Colour(PURPLE)), (2, Unlock::Place("kitchen"))]);
+        let got = grant_xp(&mut s, 450 - 75);
+        assert!(got.contains(&(3, Unlock::Seeds("pumpkin", &[Pumpkin]))) && got.contains(&(4, Unlock::Pot)));
         assert_eq!((s.progress.level(), s.garden.pots.len()), (4, 4));
         assert_eq!(level_of(Unlock::Pot), Some(4));
     }

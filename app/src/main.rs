@@ -1589,7 +1589,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     let below = vec2(0.0, k.p(0.0, 80.0).y); // popovers hang under the bar
     if tapped(round_hit(lk, 24.0 * m)) {
         let to_go = coven_meta::xp::xp_for(player + 1) - progress.xp;
-        let next = coven_meta::xp::next_unlock(player).map_or("more to discover".to_string(), |u| format!("level {} unlocks {}", player + 1, unlock_text(u)));
+        let next = coven_meta::xp::next_unlock(player).map_or("more to discover".to_string(), |(at, u)| format!("level {at} unlocks {}", unlock_text(u)));
         screens::popover(lk * vec2(1.0, 0.0) + below, &[format!("level {player}"), format!("{to_go} XP to go, one per focused minute"), next], None);
     }
     let x = k.p(80.0, 0.0).x;
@@ -1737,7 +1737,8 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
     }
     screens::PLACE_TEX.with(|tex| {
         let Some(tex) = tex.get() else { return };
-        for (i, (name, wakes)) in PLACES.into_iter().enumerate() {
+        for (i, name) in PLACES.into_iter().enumerate() {
+            let wakes = coven_meta::xp::level_of(coven_meta::xp::Unlock::Place(name)).map(|lv| lv as usize);
             let open = wakes.is_none_or(|lv| player >= lv);
             let t = &tex[i];
             let w = 84.0 * m;
@@ -1787,8 +1788,8 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
     ev
 }
 
-/// The places' names and the level each one wakes at (the Garden is always awake).
-const PLACES: [(&str, Option<usize>); 4] = [("garden", None), ("kitchen", Some(8)), ("caves", Some(15)), ("barn", Some(25))];
+/// The places' names (the Garden is always awake); the level each wakes at is its row in `xp::UNLOCKS`.
+const PLACES: [&str; 4] = ["garden", "kitchen", "caves", "barn"];
 /// Main's way-home tap circles, in mock px about each `road_at` point: the isles (0), then the castle (1), which is
 /// drawn 30,22 to its right and below. They follow the road's bend, clear of the mirror's glass.
 const ROAD_TAP_AT: [Vec2; 2] = [Vec2::ZERO, vec2(30.0, 10.0)];
@@ -1878,6 +1879,8 @@ fn unlock_text(u: coven_meta::xp::Unlock) -> String {
         Unlock::Colour(c) if c == coven_meta::garden::PURPLE => format!("{} {}, which grows crystals", screens::colour_name(c), screens::MANA),
         Unlock::Colour(_) => format!("a new {} colour", screens::MANA),
         Unlock::Seeds(name, _) => format!("{name} seeds"),
+        Unlock::Place(name) => format!("the {name} wakes"),
+        Unlock::Animal(a) => format!("the {} comes to the barn", a.name()),
     }
 }
 

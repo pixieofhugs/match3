@@ -1,7 +1,7 @@
 //! `cargo run -p coven-meta --example month -- --days 30 --per-day 3 --away 10..17`
 //! Also: --preset 15|25|50  --level-moves N  --win-pct N  --levels-per-day N  --seed N
 use coven_meta::focus::PRESETS;
-use coven_meta::sim::{run, Earned, Scenario};
+use coven_meta::sim::{days_to_unlock, run, Earned, Scenario};
 
 fn main() {
     let mut sc = Scenario::default();
@@ -47,6 +47,12 @@ fn main() {
     }
     for d in r.days.iter().filter(|d| !d.unlocked.is_empty()) {
         println!("day {:>2}: level {} unlocks {:?}", d.day + 1, d.level, d.unlocked);
+    }
+    println!("\nday each place and animal wakes, by sessions a day");
+    let by: Vec<_> = [1, 3, 5].map(days_to_unlock).to_vec();
+    println!("{:<22}{:>6}{:>6}{:>6}", "", 1, 3, 5);
+    for (i, (u, _)) in by[0].iter().enumerate() {
+        println!("{:<22}{:>6}{:>6}{:>6}", format!("{u:?}"), by[0][i].1.map_or("-".into(), |d| d.to_string()), by[1][i].1.map_or("-".into(), |d| d.to_string()), by[2][i].1.map_or("-".into(), |d| d.to_string()));
     }
     let t = r.totals;
     println!("\n(first = starter gift + first-ever double; away = days not launched)");

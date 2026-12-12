@@ -18,13 +18,6 @@ pub const HONEY_BASKET: u32 = 2;
 pub const WOOL_MIN: u32 = 150;
 pub const WOOL_BASKET: u32 = 2;
 
-/// The level each animal arrives at (#438): the hen when the Barn wakes, the rest 2, 4 and 6 levels later.
-/// shortcut: Main's `PLACES` still has its own copy of 25; #452 moves both into one unlock table.
-pub const BARN_WAKES: u32 = 25;
-pub const COW_ARRIVES: u32 = BARN_WAKES + 2;
-pub const BEES_ARRIVE: u32 = BARN_WAKES + 4;
-pub const SHEEP_ARRIVES: u32 = BARN_WAKES + 6;
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Animal {
     Hen,
@@ -36,13 +29,13 @@ pub enum Animal {
 impl Animal {
     pub const ALL: [Animal; 4] = [Animal::Hen, Animal::Cow, Animal::Bees, Animal::Sheep];
 
-    /// (focus minutes per item, basket, arrival level).
-    fn row(self) -> (u32, u32, u32) {
+    /// (focus minutes per item, basket).
+    fn row(self) -> (u32, u32) {
         match self {
-            Animal::Hen => (EGG_MIN, EGG_BASKET, BARN_WAKES),
-            Animal::Cow => (MILK_MIN, MILK_BASKET, COW_ARRIVES),
-            Animal::Bees => (HONEY_MIN, HONEY_BASKET, BEES_ARRIVE),
-            Animal::Sheep => (WOOL_MIN, WOOL_BASKET, SHEEP_ARRIVES),
+            Animal::Hen => (EGG_MIN, EGG_BASKET),
+            Animal::Cow => (MILK_MIN, MILK_BASKET),
+            Animal::Bees => (HONEY_MIN, HONEY_BASKET),
+            Animal::Sheep => (WOOL_MIN, WOOL_BASKET),
         }
     }
     pub fn minutes(self) -> u32 {
@@ -51,8 +44,12 @@ impl Animal {
     pub fn basket(self) -> u32 {
         self.row().1
     }
+    /// The level it arrives at, from `xp::UNLOCKS`; the hen's is when the Barn wakes.
     pub fn arrives(self) -> u32 {
-        self.row().2
+        crate::xp::level_of(crate::xp::Unlock::Animal(self)).expect("every animal has an unlock row")
+    }
+    pub fn name(self) -> &'static str {
+        ["hen", "cow", "bees", "cloud-sheep"][self as usize]
     }
     /// What it makes, as the player reads it.
     pub fn makes(self) -> &'static str {
@@ -137,7 +134,7 @@ mod tests {
     fn lit_hen() -> (Barn, [u32; 6]) {
         let mut b = Barn::default();
         let mut mana = [0, 0, LIGHT_COST, 0, 0, 0];
-        assert!(b.light(Animal::Hen, &mut mana, BARN_WAKES));
+        assert!(b.light(Animal::Hen, &mut mana, Animal::Hen.arrives()));
         (b, mana)
     }
 
@@ -158,12 +155,12 @@ mod tests {
         b.credit(100);
         assert_eq!(b, Barn::default());
         let mut mana = [9, 9, LIGHT_COST - 1, 9, 9, 9];
-        assert!(!b.light(Animal::Hen, &mut mana, BARN_WAKES), "not enough sun");
+        assert!(!b.light(Animal::Hen, &mut mana, Animal::Hen.arrives()), "not enough sun");
         mana[SUN as usize] = LIGHT_COST + 1;
-        assert!(!b.light(Animal::Cow, &mut mana, BARN_WAKES), "the cow hasn't arrived");
-        assert!(b.light(Animal::Hen, &mut mana, BARN_WAKES));
+        assert!(!b.light(Animal::Cow, &mut mana, Animal::Hen.arrives()), "the cow hasn't arrived");
+        assert!(b.light(Animal::Hen, &mut mana, Animal::Hen.arrives()));
         assert_eq!(mana, [9, 9, 1, 9, 9, 9], "only sun is spent");
-        assert!(!b.light(Animal::Hen, &mut mana, BARN_WAKES), "already lit");
+        assert!(!b.light(Animal::Hen, &mut mana, Animal::Hen.arrives()), "already lit");
         assert_eq!(b.stall(Animal::Hen).lit, EGG_BASKET);
     }
 
@@ -174,7 +171,7 @@ mod tests {
         assert_eq!(b.stall(Animal::Hen).basket, EGG_BASKET);
         // relit while full, it rests: minutes go by and nothing is made or lost
         mana[SUN as usize] = LIGHT_COST;
-        assert!(b.light(Animal::Hen, &mut mana, BARN_WAKES));
+        assert!(b.light(Animal::Hen, &mut mana, Animal::Hen.arrives()));
         b.credit(500);
         assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: 0, basket: EGG_BASKET });
         // one collect, one item
@@ -186,9 +183,9 @@ mod tests {
 
     #[test]
     fn animals_arrive_with_the_levels() {
-        assert_eq!(Barn::awake(BARN_WAKES - 1).count(), 0);
-        assert_eq!(Barn::awake(BARN_WAKES).collect::<Vec<_>>(), [Animal::Hen]);
-        assert_eq!(Barn::awake(SHEEP_ARRIVES).count(), 4);
+        assert_eq!(Barn::awake(Animal::Hen.arrives() - 1).count(), 0);
+        assert_eq!(Barn::awake(Animal::Hen.arrives()).collect::<Vec<_>>(), [Animal::Hen]);
+        assert_eq!(Barn::awake(Animal::Sheep.arrives()).count(), 4);
     }
 
     #[test]
