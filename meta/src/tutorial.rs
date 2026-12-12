@@ -55,7 +55,7 @@ impl Intro {
     }
 }
 
-const BLOCKERS: &str = "clear them all to push back the invaders";
+pub const BLOCKERS: &str = "clear them all to push back the invaders";
 
 /// One per "intro:" level in `levels/` (design/levels.md § Schedule).
 pub const INTROS: [Intro; 16] = [
