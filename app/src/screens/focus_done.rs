@@ -50,7 +50,7 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     spell(jw, k.p(195.0, 232.0), 92.0 * m, n, (mins as usize).min(n), now, m);
     let mut land = 1.0;
     if b.roll_due || b.roll.is_some() || std::env::var("SIGILS_SEALT").is_ok() {
-        let (tap, _) = super::seal_takes::hero(jw, k.p(195.0, 326.0), 26.0 * m, b.roll, now, m);
+        let tap = super::seal_takes::hero(jw, k.p(195.0, 232.0), 92.0 * m, k.p(195.0, 400.0), b.roll, now, m);
         if tap && b.roll.is_none() {
             if let Some(s) = focus.as_mut() {
                 rewards.reveal(s, bank); // rolls once, credits, and the amount shows in its place

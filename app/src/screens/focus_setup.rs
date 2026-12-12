@@ -178,10 +178,6 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     jewel::sparkle(h, 15.0 * m * pulse, now * 30.0, WHITE);
     text(Style::BigNumber.px(34.0 * m).tint(CREAM), &n.to_string(), vec2(cx, sc.y + 8.0 * m), 0.5);
     text(Style::Caption.px(12.0 * m).tint(SILVER), "min", vec2(cx, sc.y + 26.0 * m), 0.5);
-    // the seal she'll earn by finishing, pressed into the spell's foot, waiting
-    let seal = k.p(195.0, SEAL_Y);
-    super::seal_takes::waiting(jw, seal, 17.0 * m, now, m);
-    screens::blocked(seal_rect, "finish this spell and the seal is yours ✨");
 
     // the break: one moon a minute, no words
     waning_moons(jw, k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
