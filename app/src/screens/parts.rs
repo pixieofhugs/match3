@@ -675,6 +675,13 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
     Shelf { area, pitch, n, off: s.off, tap: tap.filter(|t| area.contains(*t)) }
 }
 
+/// Lets go of a swipe in progress without turning a page: a carried item, not the table, is following the finger.
+pub fn shelf_cancel() {
+    let mut s = SHELF.get();
+    s.drag = None;
+    SHELF.set(s);
+}
+
 impl Shelf {
     /// Item `i`'s centre x.
     pub fn x(&self, i: usize) -> f32 {
