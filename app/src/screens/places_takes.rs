@@ -1978,13 +1978,19 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, t: f32, now: f32) {
 
 thread_local! {
     static FPICK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    static DISHES: [Texture2D; 6] = [
+    static DISHES: [Texture2D; 12] = [
         include_bytes!("../../art/kitchen/pumpkin-soup.png").as_slice(),
         include_bytes!("../../art/kitchen/shortcake.png").as_slice(),
         include_bytes!("../../art/kitchen/pancakes.png").as_slice(),
         include_bytes!("../../art/kitchen/corn-chowder.png").as_slice(),
         include_bytes!("../../art/kitchen/peach-tart.png").as_slice(),
         include_bytes!("../../art/kitchen/omelette.png").as_slice(),
+        include_bytes!("../../art/kitchen/kale-salad.png").as_slice(),
+        include_bytes!("../../art/kitchen/noodle-bowl.png").as_slice(),
+        include_bytes!("../../art/kitchen/mushroom-stew.png").as_slice(),
+        include_bytes!("../../art/kitchen/glowcap-jelly.png").as_slice(),
+        include_bytes!("../../art/kitchen/punch.png").as_slice(),
+        include_bytes!("../../art/kitchen/dragonfruit-bowl.png").as_slice(),
     ]
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
 }
@@ -2679,9 +2685,207 @@ fn set_pot(jw: &Jewels, k: &Mock, big: Rect, bee: &bumbleina::Rig, e: f32, back:
     None
 }
 
-/// The recipe book: an open plum book with a cream page of six recipes. Found ones show their dish on a doily,
-/// what goes in, the flavour and the minutes; tap one and "cook this" sets it in a pot. Unfound ones are a
-/// shadow and "???", with one ingredient as a hint. Pages turn by swiping.
+/// The book's second page: recipes not found yet, as (name, ingredients with the first as the hint, dish art).
+const PAGE2: [(&str, [u8; 3], usize); 6] = [
+    ("kale salad", [5, 3, NONE], 6),
+    ("noodle bowl", [6, 0, 0], 7),
+    ("mushroom stew", [7, 0, NONE], 8),
+    ("glowcap jelly", [8, 1, NONE], 9),
+    ("punch", [1, 3, 8], 10),
+    ("dragonfruit bowl", [7, 8, 0], 11),
+];
+/// How long a page takes to turn.
+const TURN: f32 = 0.9;
+
+thread_local! {
+    static PAGE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static TURNING: std::cell::Cell<Option<(f64, bool)>> = const { std::cell::Cell::new(None) };
+    static PRESS: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
+    static SHEET: std::cell::RefCell<Option<RenderTarget>> = const { std::cell::RefCell::new(None) };
+}
+
+/// One recipe on a page: the dish on a lace doily, its name, what goes in, and its flavour and minutes; an unfound
+/// one is a faint shadow, "? ? ?", and its first ingredient as a hint.
+#[allow(clippy::too_many_arguments)]
+fn recipe_card(jw: &Jewels, c: Vec2, (name, ingr, art): (&str, [u8; 3], usize), flavour: &str, gem: usize, known: bool, is_new: bool, chosen: bool, g: f32, now: f32) {
+    let m = Mock::new().m;
+    if chosen {
+        jw.glow(c + vec2(0.0, 20.0 * m), 100.0 * m, fade(GEMS[gem], 0.3));
+    }
+    let dr = 44.0 * m * g;
+    for d in 0..18 {
+        let q = c + Vec2::from_angle(d as f32 * TAU / 18.0) * dr;
+        draw_circle(q.x, q.y, 7.5 * m * g, fade(WHITE, 0.95));
+    }
+    draw_circle(c.x, c.y, dr, WHITE);
+    for d in 0..18 {
+        let q = c + Vec2::from_angle((d as f32 + 0.5) * TAU / 18.0) * dr * 0.82;
+        draw_circle(q.x, q.y, 1.6 * m, fade(hex(0xe2c9a4), 0.9));
+    }
+    draw_circle_lines(c.x, c.y, dr * 0.68, 1.0 * m, fade(hex(0xe2c9a4), 0.9));
+    if chosen {
+        draw_circle_lines(c.x, c.y, dr + 10.0 * m, 2.0 * m, GEMS[gem]);
+    }
+    let col = if known { WHITE } else { hex(0x3a2850) };
+    DISHES.with(|t| {
+        let t = &t[art];
+        let w = (86.0 * m).min(76.0 * m * t.width() / t.height()) * g;
+        let h = w * t.height() / t.width();
+        draw_texture_ex(t, c.x - w / 2.0, c.y + 26.0 * m - h, fade(col, if known { 1.0 } else { 0.45 }), DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+    });
+    let ink = hex(0x7a2a62);
+    text_a(SCRIPT, if known { name } else { "? ? ?" }, c.x, c.y + 72.0 * m, 16.0 * m, ink, 0.5);
+    let k_in = ingr.iter().filter(|&&x| x != NONE).count();
+    for (j, &x) in ingr.iter().take(k_in).enumerate() {
+        let q = vec2(c.x + (j as f32 - (k_in as f32 - 1.0) / 2.0) * 28.0 * m, c.y + 96.0 * m);
+        if known || j == 0 {
+            ingredient(x, q, 22.0 * m, 1.0);
+        } else {
+            draw_circle(q.x, q.y, 10.0 * m, fade(ink, 0.15));
+            text_a(BODY, "?", q.x, q.y + 5.0 * m, 14.0 * m, fade(ink, 0.6), 0.5);
+        }
+    }
+    let line = if known { format!("{flavour} · {} min", if k_in == 3 { 20 } else { 10 }) } else { "found by cooking".to_string() };
+    text_a(BODY, &line, c.x, c.y + 124.0 * m, 12.0 * m, fade(hex(0x6a4a7a), 0.9), 0.5);
+    if is_new {
+        let tag = c + vec2(dr * 0.7, -dr * 0.95);
+        let tw = text_w(BODY, "new!", 12.0 * m) + 14.0 * m;
+        rrect_fill(Rect::new(tag.x - tw / 2.0 - 1.5 * m, tag.y - 10.5 * m, tw + 3.0 * m, 21.0 * m), 9.0 * m, |_| FRAME);
+        rrect_fill(Rect::new(tag.x - tw / 2.0, tag.y - 9.0 * m, tw, 18.0 * m), 8.0 * m, |u| mix(hex(0xff8fbb), ROSE, u));
+        text_a(BODY, "new!", tag.x, tag.y + 4.5 * m, 12.0 * m, WHITE, 0.5);
+        for s in 0..2 {
+            jewel::sparkle(tag + vec2((s as f32 - 0.5) * 50.0 * m, -12.0 * m), 7.0 * m * (0.5 + 0.5 * (now * 3.0 + s as f32 * 2.0).sin()), 0.0, hex(0xfff2b0));
+        }
+    }
+}
+
+/// One page of the book: cream paper and six recipes. Returns the found recipe tapped, if any.
+fn recipe_page(jw: &Jewels, page: Rect, which: usize, e: f32, live: bool, now: f32) -> Option<usize> {
+    let m = Mock::new().m;
+    rrect_fill(page, 10.0 * m, |u| mix(hex(0xfbf1df), hex(0xf1e0c4), u));
+    let pick = KPICK.get().min(RECIPES.len() - 1);
+    let mut hit = None;
+    for i in 0..6 {
+        let g = if live { pop(e, 0.3 + 0.08 * i as f32, 0.35) } else { 1.0 };
+        if g <= 0.0 {
+            continue;
+        }
+        let c = vec2(page.x + page.w * (0.27 + 0.46 * (i % 2) as f32), page.y + (96.0 + 184.0 * (i / 2) as f32) * m);
+        if which == 0 {
+            let (name, ingr, art, flavour, _, gem, known) = RECIPES[i];
+            let is_new = name == "shortcake";
+            let known = known || is_new;
+            recipe_card(jw, c, (name, ingr, art), flavour, gem, known, is_new, live && known && i == pick, g, now);
+            if live && known && tapped(round_hit(c, 44.0 * m)) {
+                hit = Some(i);
+            }
+        } else {
+            recipe_card(jw, c, PAGE2[i], "", 0, false, false, false, g, now);
+        }
+    }
+    hit
+}
+
+/// Cuts a convex polygon down to the side of the line through `at` that `n` points away from.
+fn keep_behind(poly: &[Vec2], at: Vec2, n: Vec2) -> Vec<Vec2> {
+    let side = |p: Vec2| (p - at).dot(n);
+    let mut out = Vec::new();
+    for (i, &a) in poly.iter().enumerate() {
+        let b = poly[(i + 1) % poly.len()];
+        let (da, db) = (side(a), side(b));
+        if da <= 0.0 {
+            out.push(a);
+        }
+        if (da <= 0.0) != (db <= 0.0) {
+            out.push(a + (b - a) * (da / (da - db)));
+        }
+    }
+    out
+}
+
+/// Fills a convex polygon, each corner coloured by `col`.
+fn fan_by(poly: &[Vec2], col: &dyn Fn(Vec2) -> Color) {
+    if poly.len() < 3 {
+        return;
+    }
+    let vertices = poly.iter().map(|&p| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, col(p))).collect();
+    let indices = (1..poly.len() as u16 - 1).flat_map(|i| [0, i, i + 1]).collect();
+    draw_mesh(&Mesh { vertices, indices, texture: None });
+}
+
+/// The page turn: the bottom-right corner lifts and peels over toward the spine along a curve. The fold is the
+/// perpendicular bisector of corner→lifted corner; what's in front of it is the old page (drawn from a render target
+/// so it cuts cleanly), what's behind shows the new page under a soft shadow, and the flap is the paper's cream back,
+/// lit along the fold, casting a shadow on the old page.
+fn turn_page(jw: &Jewels, page: Rect, u: f32, now: f32) {
+    let m = Mock::new().m;
+    let (sw, sh) = (screen_width(), screen_height());
+    let e = ease(u);
+    let corner = vec2(page.right(), page.bottom());
+    let over = vec2(2.0 * page.x - page.right(), page.bottom());
+    let lift = corner.lerp(over, e) - vec2(0.0, (e * std::f32::consts::PI).sin() * page.h * 0.32);
+    // the new page underneath
+    recipe_page(jw, page, 1, 9.0, false, now);
+    if corner.distance(lift) < 1.0 {
+        recipe_page(jw, page, 0, 9.0, false, now);
+        return;
+    }
+    let mid = (corner + lift) / 2.0;
+    let n = (corner - lift).normalize();
+    let rect = [page.point(), vec2(page.right(), page.y), corner, vec2(page.x, page.bottom())];
+    // the old page, cut along the fold: drawn once into a render target, then laid down as a textured polygon
+    SHEET.with(|leaf| {
+        let mut leaf = leaf.borrow_mut();
+        if leaf.as_ref().is_none_or(|t| t.texture.width() != sw || t.texture.height() != sh) {
+            let t = render_target(sw as u32, sh as u32);
+            t.texture.set_filter(FilterMode::Linear);
+            *leaf = Some(t);
+        }
+        let t = leaf.as_ref().unwrap();
+        push_camera_state();
+        let mut cam = Camera2D::from_display_rect(Rect::new(0.0, 0.0, sw, sh));
+        cam.render_target = Some(t.clone());
+        set_camera(&cam);
+        clear_background(BLANK);
+        recipe_page(jw, page, 0, 9.0, false, now);
+        pop_camera_state();
+        let front = keep_behind(&rect, mid, n);
+        if front.len() >= 3 {
+            let vertices = front.iter().map(|&p| Vertex::new(p.x, p.y, 0.0, p.x / sw, 1.0 - p.y / sh, WHITE)).collect();
+            let indices = (1..front.len() as u16 - 1).flat_map(|i| [0, i, i + 1]).collect();
+            draw_mesh(&Mesh { vertices, indices, texture: Some(t.texture.clone()) });
+        }
+    });
+    // a soft shadow on the new page along the fold
+    let s = 26.0 * m;
+    let along = vec2(-n.y, n.x) * 2000.0;
+    let strip = [mid - along, mid + along, mid + along + n * s, mid - along + n * s];
+    let mut shade = strip.to_vec();
+    for (a, nn) in [(page.point(), vec2(0.0, -1.0)), (page.point(), vec2(-1.0, 0.0)), (corner, vec2(0.0, 1.0)), (corner, vec2(1.0, 0.0))] {
+        shade = keep_behind(&shade, a, nn);
+    }
+    fan_by(&shade, &|p| fade(hex(0x3a2050), 0.32 * (1.0 - ((p - mid).dot(n) / s).clamp(0.0, 1.0))));
+    // the flap: the part past the fold, folded over onto the old page
+    let flap: Vec<Vec2> = keep_behind(&rect, mid, -n).iter().map(|&p| p - 2.0 * (p - mid).dot(n) * n).collect();
+    let fa = 1.0 - ease((u - 0.55) / 0.3);
+    let reach = flap.iter().map(|&p| (mid - p).dot(n)).fold(1.0, f32::max);
+    let shadow: Vec<Vec2> = flap.iter().map(|&p| p - n * 7.0 * m + vec2(0.0, 5.0 * m)).collect();
+    fan_by(&shadow, &|_| fade(hex(0x2a1640), 0.2 * fa));
+    fan_by(&flap, &|p| {
+        let d = ((mid - p).dot(n) / reach).clamp(0.0, 1.0);
+        fade(mix(hex(0xfffaf0), hex(0xe6d2b0), d), fa)
+    });
+    for (i, &a) in flap.iter().enumerate() {
+        let b = flap[(i + 1) % flap.len()];
+        draw_line(a.x, a.y, b.x, b.y, 1.2 * m, fade(hex(0xd9c29e), fa));
+    }
+    // a glint runs along the fold
+    let gl = mid + vec2(-n.y, n.x) * ((now * 2.0).sin() * 40.0 * m);
+    jewel::sparkle(gl, 10.0 * m * fa, 0.0, fade(WHITE, 0.8 * fa));
+}
+
+/// The recipe book: an open plum book with a cream page of six recipes (`recipe_page`). Swipe left, or tap the
+/// turned-up corner, and the page peels over to the next; swipe right to turn back. `SIGILS_TURN=s` turns it at s.
 fn recipes(jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -2695,8 +2899,7 @@ fn recipes(jw: &Jewels) -> Option<Event> {
     let e = entry();
     let open = ease(e / 0.5);
     let cover = k.r(20.0, 92.0, 350.0, 640.0);
-    let lift = (1.0 - open) * 30.0 * m;
-    let cover = Rect::new(cover.x, cover.y + lift, cover.w, cover.h);
+    let cover = Rect::new(cover.x, cover.y + (1.0 - open) * 30.0 * m, cover.w, cover.h);
     rrect_fill(Rect::new(cover.x - 2.0 * m, cover.y - 2.0 * m, cover.w + 4.0 * m, cover.h + 4.0 * m), 18.0 * m, |_| FRAME);
     rrect_fill(cover, 16.0 * m, |u| mix(hex(0x7a347f), hex(0x43205a), u));
     for (x, y) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
@@ -2707,89 +2910,69 @@ fn recipes(jw: &Jewels) -> Option<Event> {
     for d in [3.0, 1.5] {
         rrect_fill(Rect::new(page.x + d * m, page.y + d * m, page.w, page.h), 10.0 * m, |_| hex(0xd9c29e));
     }
-    rrect_fill(page, 10.0 * m, |u| mix(hex(0xfbf1df), hex(0xf1e0c4), u));
-    // the ribbon bookmark hangs off the page
+
+    // turning: a swipe or a tap on the corner starts it; the shot hook starts one at a set time
+    let slow = std::env::var("SIGILS_MILKSLOW").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0);
+    if let Some(s) = std::env::var("SIGILS_TURN").ok().and_then(|v| v.parse::<f64>().ok()) {
+        if get_time() >= s && TURNING.get().is_none() && PAGE.get() == 0 {
+            TURNING.set(Some((s, true)));
+        }
+    }
+    let mouse: Vec2 = mouse_position().into();
+    if is_mouse_button_pressed(MouseButton::Left) {
+        PRESS.set(Some(mouse));
+    }
+    let corner = vec2(page.right(), page.bottom());
+    if is_mouse_button_released(MouseButton::Left) && TURNING.get().is_none() {
+        if let Some(p) = PRESS.take() {
+            let dx = mouse.x - p.x;
+            let page_n = PAGE.get();
+            if (dx < -50.0 * m || mouse.distance(corner - vec2(15.0, 15.0) * m) < 30.0 * m) && page_n == 0 {
+                TURNING.set(Some((get_time(), true)));
+            } else if dx > 50.0 * m && page_n == 1 {
+                TURNING.set(Some((get_time(), false)));
+            }
+        }
+    }
+    let mut u = None;
+    if let Some((t0, fwd)) = TURNING.get() {
+        let v = ((get_time() - t0) / slow) as f32 / TURN;
+        if v >= 1.0 {
+            TURNING.set(None);
+            PAGE.set(if fwd { 1 } else { 0 });
+        } else {
+            u = Some(if fwd { v } else { 1.0 - v });
+        }
+    }
+    let at = PAGE.get();
+    match u {
+        Some(u) => turn_page(jw, page, u, now),
+        None => {
+            if let Some(i) = recipe_page(jw, page, at, e, at == 0, now) {
+                KPICK.set(i);
+            }
+            if at == 0 {
+                // the corner turned up a little, inviting a turn; it lifts now and then
+                let w = (30.0 + 6.0 * (now * 2.0).sin().max(0.0)) * m;
+                draw_triangle(corner - vec2(w, 0.0), corner - vec2(0.0, w), corner - vec2(w, w), hex(0xe2c9a4));
+                draw_triangle(corner - vec2(w, 0.0), corner - vec2(0.0, w), corner, hex(0x43205a));
+            }
+        }
+    }
+    // the bookmark tab, then the page dots
     let bx = page.center().x;
     let tail = page.y + 40.0 * m;
     draw_rectangle(bx - 7.0 * m, cover.y - 8.0 * m, 14.0 * m, tail - cover.y + 8.0 * m, ROSE);
     draw_triangle(vec2(bx - 7.0 * m, tail), vec2(bx + 7.0 * m, tail), vec2(bx, tail - 8.0 * m), hex(0xf6ead6));
-    // a turning corner, bottom right
-    let pc = vec2(page.right(), page.bottom());
-    draw_triangle(pc - vec2(30.0 * m, 0.0), pc - vec2(0.0, 30.0 * m), pc - vec2(30.0 * m, 30.0 * m), hex(0xe2c9a4));
-    draw_triangle(pc - vec2(30.0 * m, 0.0), pc - vec2(0.0, 30.0 * m), pc, hex(0x43205a));
-    let pick = KPICK.get().min(RECIPES.len() - 1);
-    for (i, r) in RECIPES.iter().enumerate() {
-        let g = pop(e, 0.3 + 0.08 * i as f32, 0.35);
-        if g <= 0.0 {
-            continue;
-        }
-        let c = vec2(page.x + page.w * (0.27 + 0.46 * (i % 2) as f32), page.y + (96.0 + 184.0 * (i / 2) as f32) * m);
-        let (name, ingr, art, flavour, _, gem, known) = *r;
-        let is_new = name == "shortcake";
-        let known = known || is_new;
-        let chosen = known && i == pick;
-        if chosen {
-            jw.glow(c + vec2(0.0, 20.0 * m), 100.0 * m, fade(GEMS[gem], 0.3));
-        }
-        // the doily
-        let dr = 44.0 * m * g;
-        for d in 0..18 {
-            let q = c + Vec2::from_angle(d as f32 * TAU / 18.0) * dr;
-            draw_circle(q.x, q.y, 7.5 * m * g, fade(WHITE, 0.95));
-        }
-        draw_circle(c.x, c.y, dr, WHITE);
-        for d in 0..18 {
-            let q = c + Vec2::from_angle((d as f32 + 0.5) * TAU / 18.0) * dr * 0.82;
-            draw_circle(q.x, q.y, 1.6 * m, fade(hex(0xe2c9a4), 0.9));
-        }
-        draw_circle_lines(c.x, c.y, dr * 0.68, 1.0 * m, fade(hex(0xe2c9a4), 0.9));
-        if chosen {
-            draw_circle_lines(c.x, c.y, dr + 10.0 * m, 2.0 * m, GEMS[gem]);
-        }
-        let col = if known { WHITE } else { hex(0x3a2850) };
-        DISHES.with(|t| {
-            let t = &t[art];
-            let w = 86.0 * m * g;
-            let h = w * t.height() / t.width();
-            draw_texture_ex(t, c.x - w / 2.0, c.y + 26.0 * m - h, fade(col, if known { 1.0 } else { 0.45 }), DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
-        });
-        let ink = hex(0x7a2a62);
-        text_a(SCRIPT, if known { name } else { "? ? ?" }, c.x, c.y + 72.0 * m, 16.0 * m, ink, 0.5);
-        let k_in = ingr.iter().filter(|&&x| x != NONE).count();
-        for (j, &x) in ingr.iter().take(k_in).enumerate() {
-            let q = vec2(c.x + (j as f32 - (k_in as f32 - 1.0) / 2.0) * 28.0 * m, c.y + 96.0 * m);
-            if known || j == 0 {
-                ingredient(x, q, 22.0 * m, 1.0);
-            } else {
-                draw_circle(q.x, q.y, 10.0 * m, fade(hex(0x7a2a62), 0.15));
-                text_a(BODY, "?", q.x, q.y + 5.0 * m, 14.0 * m, fade(ink, 0.6), 0.5);
-            }
-        }
-        let line = if known { format!("{flavour} · {} min", if k_in == 3 { 20 } else { 10 }) } else { "found by cooking".to_string() };
-        text_a(BODY, &line, c.x, c.y + 124.0 * m, 12.0 * m, fade(hex(0x6a4a7a), 0.9), 0.5);
-        if is_new {
-            let tag = c + vec2(dr * 0.7, -dr * 0.95);
-            let tw = text_w(BODY, "new!", 12.0 * m) + 14.0 * m;
-            rrect_fill(Rect::new(tag.x - tw / 2.0 - 1.5 * m, tag.y - 10.5 * m, tw + 3.0 * m, 21.0 * m), 9.0 * m, |_| FRAME);
-            rrect_fill(Rect::new(tag.x - tw / 2.0, tag.y - 9.0 * m, tw, 18.0 * m), 8.0 * m, |u| mix(hex(0xff8fbb), ROSE, u));
-            text_a(BODY, "new!", tag.x, tag.y + 4.5 * m, 12.0 * m, WHITE, 0.5);
-            for s in 0..2 {
-                jewel::sparkle(tag + vec2((s as f32 - 0.5) * 50.0 * m, -12.0 * m), 7.0 * m * (0.5 + 0.5 * (now * 3.0 + s as f32 * 2.0).sin()), 0.0, hex(0xfff2b0));
-            }
-        }
-        if known && tapped(round_hit(c, dr)) {
-            KPICK.set(i);
-        }
-    }
-    // page dots
+    let showing = u.map_or(at, |u| usize::from(u > 0.5));
     for d in 0..2 {
         let q = vec2(page.center().x + (d as f32 - 0.5) * 16.0 * m, page.bottom() - 16.0 * m);
-        draw_circle(q.x, q.y, 4.0 * m, if d == 0 { hex(0x7a2a62) } else { fade(hex(0x7a2a62), 0.25) });
+        draw_circle(q.x, q.y, 4.0 * m, if d == showing { hex(0x7a2a62) } else { fade(hex(0x7a2a62), 0.25) });
     }
-    if e > 0.9 {
+    if e > 0.9 && at == 0 && u.is_none() {
         let rib = k.r(77.0, 760.0, 236.0, 52.0);
         let rise = (1.0 - ease((e - 0.9) / 0.35)) * 40.0 * m;
-        ribbon_btn(jw, Rect::new(rib.x, rib.y + rise, rib.w, rib.h), &format!("cook {}", RECIPES[pick].0), 17.0, m, now, true);
+        ribbon_btn(jw, Rect::new(rib.x, rib.y + rise, rib.w, rib.h), &format!("cook {}", RECIPES[KPICK.get().min(5)].0), 17.0, m, now, true);
     }
     tapped(round_hit(back, 30.0 * m)).then_some(Event::Back)
 }
