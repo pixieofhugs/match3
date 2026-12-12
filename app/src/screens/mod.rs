@@ -4,6 +4,7 @@
 use crate::*;
 
 pub mod apps;
+pub mod barn;
 pub mod bloom;
 pub mod break_over;
 pub mod create;

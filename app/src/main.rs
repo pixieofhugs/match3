@@ -1725,7 +1725,8 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 }
 
 /// Main's four places: a lane of stepping stones past the Garden, Kitchen, Caves and Barn (`PLACES`), each on the ground
-/// line. The Garden is lived in; the others sleep until their level and say so when tapped. Only the Garden's tap acts.
+/// line. The Garden is lived in; the others sleep until their level and say so when tapped. The Garden and the woken
+/// Barn open their screens.
 fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
     const LAMP: Color = hex(0xffd98a);
     let (m, ground, mut ev) = (k.m, 548.0, None);
@@ -1770,6 +1771,10 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
                 jewel::sparkle(vec2(base.x - text_w(DECO, name, 13.0 * m) / 2.0 - 9.0 * m, ly - 5.0 * m), 6.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, LAMP);
                 if tapped(hit) {
                     ev = Some(Event::OpenGarden);
+                }
+            } else if i == 3 && open {
+                if tapped(hit) {
+                    ev = Some(Event::OpenBarn);
                 }
             } else if let (Some(lv), false) = (wakes, open) {
                 text_in(BODY, &format!("wakes at lv {lv}"), base.x, ly + 15.0 * m, 10.0 * m, fade(LBL, 0.5));
@@ -2944,6 +2949,7 @@ async fn main() {
         Ok("feed") => Screen::Feed,
         Ok("herbarium") => Screen::Herbarium,
         Ok("garden") => Screen::GardenPlace,
+        Ok("barn") => Screen::BarnPlace,
         Ok("journal") => Screen::Journal,
         // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
         Ok("reunion") => Screen::Reunion,
@@ -3025,6 +3031,20 @@ async fn main() {
     // desktop testing (with SIGILS_BLOOM): SIGILS_HARVEST=ms holds the Garden's harvest moment that many ms in
     if let Some(ms) = env("SIGILS_HARVEST") {
         screens::garden::pin_moment(ms as f32 / 1000.0);
+    }
+    // desktop testing (with SIGILS_BANK): SIGILS_BARN=n lights every awake animal's lantern (adding the sun it costs)
+    // and credits n focus minutes; SIGILS_COLLECT=ms holds the Barn's collect moment that many ms in
+    if let Some(n) = env("SIGILS_BARN") {
+        use coven_meta::barn::{Barn, LIGHT_COST, SUN};
+        let level = save.progress.level();
+        for a in Barn::awake(level).collect::<Vec<_>>() {
+            save.garden.mana[SUN as usize] += LIGHT_COST;
+            save.barn.light(a, &mut save.garden.mana, level);
+        }
+        save.barn.credit(n);
+    }
+    if let Some(ms) = env("SIGILS_COLLECT") {
+        screens::barn::pin_moment(ms as f32 / 1000.0);
     }
     // desktop testing (with SIGILS_GARDEN): SIGILS_BLOOM=r fills the free pots and blooms them all with roll r (0 shimmers)
     if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
@@ -3376,6 +3396,7 @@ async fn main() {
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
+            Screen::BarnPlace => evs.extend(screens::barn::draw(&mut save, &store, &jw)),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
                 let today = today(clock.now);
@@ -3591,6 +3612,9 @@ async fn main() {
             from_garden = screens::garden::opened_from(from_garden, mode, to);
             if to == Screen::GardenPlace && mode == Screen::Main {
                 screens::garden::open();
+            }
+            if to == Screen::BarnPlace && mode != to {
+                screens::barn::open(page_pin());
             }
             if to != mode {
                 screens::hush();

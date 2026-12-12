@@ -334,7 +334,7 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, star: Vec2, 
 }
 
 /// A little heart: two circles and a point.
-fn heart(c: Vec2, r: f32, col: Color) {
+pub(super) fn heart(c: Vec2, r: f32, col: Color) {
     draw_circle(c.x - r * 0.5, c.y, r * 0.6, col);
     draw_circle(c.x + r * 0.5, c.y, r * 0.6, col);
     draw_triangle(vec2(c.x - r * 1.05, c.y + r * 0.2), vec2(c.x + r * 1.05, c.y + r * 0.2), vec2(c.x, c.y + r * 1.25), col);

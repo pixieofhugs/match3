@@ -1,0 +1,526 @@
+//! "Barn" (#438): the awake animals on the shape the places share (`place`). The picked animal's stall fills the arch:
+//! plank walls, a moonlit window, straw, a hay bale, the lantern with its ring of focus minutes, the animal and its
+//! basket. The ribbon collects one item or lights the lantern; collecting plays a moment that flies it to the pantry.
+use super::place::{self, ease, pop};
+use super::*;
+use crate::store::Store;
+use coven_meta::barn::{Animal, Barn, Stall, BARN_WAKES, LIGHT_COST, SUN};
+use coven_meta::Save;
+use std::cell::Cell;
+
+/// Seconds the collect moment runs, and when its one item lands in the pantry.
+const MOMENT_LEN: f32 = 3.6;
+const LAND: f32 = 2.25;
+const LAMP: Color = hex(0xffd98a);
+const MILK: Color = hex(0xfffdf6);
+/// Each good's splash colour: egg, milk, honey, wool.
+const TINT: [Color; 4] = [hex(0xfff4e0), MILK, hex(0xffc94a), hex(0xe9e2ff)];
+/// Each animal's name, on its plaque and locket.
+const NAMES: [&str; 4] = ["Pip", "Clover", "the Hums", "Nimbus"];
+/// Where each picture's own painted ground begins, as a fraction of its height (measured from the PNGs; measure again
+/// if the art changes), so it is trimmed off and only the animal moves while the coded straw stays put. The egg sits
+/// on a painted nest.
+const ANIMAL_GROUND: [f32; 4] = [0.895, 0.866, 0.861, 0.821];
+const GOOD_GROUND: [f32; 4] = [0.84, 1.0, 1.0, 1.0];
+
+thread_local! {
+    static PICK: Cell<usize> = const { Cell::new(0) };
+    /// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
+    static OPEN: Cell<f64> = const { Cell::new(-9.0) };
+    /// The animal shown before, and when the pick changed, for the cross-fade.
+    static SWITCHED: Cell<(usize, f64)> = const { Cell::new((0, -9.0)) };
+    /// When the animal was last tapped, for its happy hop.
+    static HOPPED: Cell<f64> = const { Cell::new(-9.0) };
+    /// The collect moment running: (when it began, whose).
+    static MOMENT: Cell<Option<(f64, Animal)>> = const { Cell::new(None) };
+    /// Desktop testing: the moment held at this many seconds in, on the picked animal.
+    static PINNED: Cell<Option<f32>> = const { Cell::new(None) };
+    /// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T), so a hidden window's frame rate can't skew it.
+    static HELD: Cell<Option<f32>> = const { Cell::new(None) };
+    /// The animals (hen, cow, hive, sheep), then their goods (egg, milk, honey, wool).
+    static ART: [Texture2D; 8] = [
+        include_bytes!("../../art/barn/hen.png").as_slice(),
+        include_bytes!("../../art/barn/cow.png").as_slice(),
+        include_bytes!("../../art/barn/hive.png").as_slice(),
+        include_bytes!("../../art/barn/sheep.png").as_slice(),
+        include_bytes!("../../art/barn/egg.png").as_slice(),
+        include_bytes!("../../art/barn/milk.png").as_slice(),
+        include_bytes!("../../art/barn/honey.png").as_slice(),
+        include_bytes!("../../art/barn/wool.png").as_slice(),
+    ]
+    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
+}
+
+/// The Barn is opening: its lockets bloom in and its animal pops in from now (or held `held` seconds in, for shots).
+pub fn open(held: Option<f32>) {
+    OPEN.set(get_time());
+    HELD.set(held);
+}
+
+/// Desktop testing: holds the collect moment `t` seconds in, to shoot it.
+pub fn pin_moment(t: f32) {
+    PINNED.set(Some(t));
+}
+
+/// The plaque's line under an animal's name.
+fn line(a: Animal, s: Stall) -> String {
+    match (s.basket, s.lit) {
+        (b, _) if b >= a.basket() => "basket full \u{2728}".into(),
+        (1.., _) => format!("{} waiting", a.makes()),
+        (_, 0) => "light the lantern".into(),
+        _ => format!("{} in {} min", a.makes(), a.minutes() - s.done_min),
+    }
+}
+
+/// How far a lit animal is toward its next item (0..1); a dark lantern shows none.
+fn fill(a: Animal, s: Stall) -> f32 {
+    if s.lit == 0 { 0.0 } else { s.done_min as f32 / a.minutes() as f32 }
+}
+
+/// The collect moment running, as (seconds in, whose). A real one began at a tap; the pinned one is a shot.
+fn moment() -> Option<(f32, Animal)> {
+    if let Some(t) = PINNED.get() {
+        return Some((t, Animal::ALL[PICK.get()]));
+    }
+    let (start, a) = MOMENT.get()?;
+    let t = (get_time() - start) as f32;
+    if t >= MOMENT_LEN {
+        MOMENT.set(None);
+        return None;
+    }
+    Some((t, a))
+}
+
+pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
+    let k = Mock::new();
+    let (m, now) = (k.m, get_time() as f32);
+    let e = HELD.get().unwrap_or_else(|| OPEN.with(place::opened));
+    let level = save.progress.level();
+    // a desktop launch straight in below the Barn's level still shows the hen
+    let awake: Vec<Animal> = Barn::awake(level.max(BARN_WAKES)).collect();
+    let moving = moment();
+    let pick = moving.map_or(PICK.get(), |(_, a)| a as usize).min(awake.len() - 1);
+    let a = awake[pick];
+    let s = save.barn.stall(a);
+    let mut ev = None;
+
+    stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
+    if place::header(jw, &k, "the barn", SUN, save.garden.mana[SUN as usize], now) {
+        ev = Some(Event::Back);
+    }
+
+    let big = k.r(52.0, 100.0, 286.0, 430.0);
+    stage::part(1, k.r(8.0, 84.0, 374.0, 528.0));
+    lights(&k, now);
+    // during the moment the item still shows in the basket until it pops out (a pinned shot collected nothing)
+    let taken = moving.is_some() && PINNED.get().is_none();
+    let t = moving.map(|(t, _)| t);
+    let in_basket = (s.basket + taken as u32).saturating_sub(t.is_some_and(|t| t >= 0.7) as u32);
+    let basket_tap = stall(jw, &k, big, a, s, in_basket, t, e, now);
+    if moving.is_none() {
+        place::plaque(big, NAMES[pick], &line(a, s), m, now);
+    }
+
+    // the picker: one gem locket per awake animal, then the next arrival asleep, then the barn door
+    stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
+    let sleeping = Animal::ALL.get(awake.len()).map(|a| a.arrives());
+    for i in 0..awake.len() + sleeping.is_some() as usize + 1 {
+        let grow = pop(e, 0.55 + 0.08 * i as f32, 0.35);
+        if grow <= 0.0 {
+            continue;
+        }
+        let c = k.p(46.0 + i as f32 * 74.0, 648.0);
+        let chosen = i == pick;
+        let r = if chosen { 29.0 } else { 25.0 } * m * grow;
+        if let Some(&b) = awake.get(i) {
+            let st = save.barn.stall(b);
+            let tap = gem_locket(jw, c, r, if st.lit > 0 { SUN as usize } else { 5 }, chosen, "", m, now, &|c| {
+                let g = c + vec2(0.0, r * 0.45);
+                draw_ellipse(g.x, g.y, r * 0.66, r * 0.17, 0.0, hex(0xb8894a));
+                draw_ellipse(g.x - r * 0.1, g.y - r * 0.03, r * 0.4, r * 0.08, 0.0, hex(0xe5bd6c));
+                beast(b, g, r * 1.2, 0.0, 0.0, 1.0)
+            });
+            place::progress_ring(c, r, SUN as usize, fill(b, st), m);
+            if st.basket > 0 {
+                notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
+            }
+            place::caption(c, r, NAMES[b as usize], chosen, 1.0, m);
+            if tap && MOMENT.get().is_none() && i != pick {
+                SWITCHED.set((pick, get_time()));
+                PICK.set(i);
+            }
+        } else if let (Some(lv), true) = (sleeping, i == awake.len()) {
+            place::sleeping(jw, c, r, lv, &format!("someone new arrives at lv {lv} \u{2728}"), m);
+        } else {
+            door(jw, &k, c, r, now);
+        }
+    }
+
+    // the ribbon: collect one item, or light a dark lantern; hidden otherwise
+    stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
+    let todo = match (s.basket, s.lit) {
+        (1.., _) => Some(format!("collect {}", a.makes())),
+        (_, 0) => Some("light the lantern".to_string()),
+        _ => None,
+    };
+    let mut collect = basket_tap && s.basket > 0;
+    if let (None, Some(label)) = (moving, todo) {
+        if place::ribbon(jw, &k, &label, e, now) {
+            if s.basket > 0 {
+                collect = true;
+            } else if save.barn.light(a, &mut save.garden.mana, level) {
+                store.write(save);
+            } else {
+                why_not(&format!("the lantern needs {LIGHT_COST} {} {MANA}", colour_name(SUN)));
+            }
+        }
+    }
+    if collect && moving.is_none() && save.barn.collect(a) {
+        store.write(save);
+        MOMENT.set(Some((get_time(), a)));
+    }
+    let pantry = k.p(330.0, 762.0);
+    if e > 1.1 {
+        let landings: Vec<(f32, bool)> = t.map(|t| (t - LAND, true)).filter(|&(a, _)| a > -0.18).into_iter().collect();
+        // a real moment's item is already in the pantry and counts once it lands; a pinned shot's counts as it lands
+        let landed = t.is_some_and(|t| t >= LAND);
+        let n = (save.barn.pantry.iter().sum::<u32>() + (!taken && landed) as u32).saturating_sub((taken && !landed) as u32);
+        // shortcut: no pantry shelf holds the Barn's goods yet, so the locket opens nothing; wire it when one lands
+        place::pantry_locket(jw, pantry, n, &landings, m, now, &|c, w| good(a, c, w * 1.25, 1.0, 0.0));
+    }
+    if let Some(t) = t {
+        collect_moment(jw, &k, big, pantry, a, t, now);
+    }
+    ev
+}
+
+/// A string of tiny warm lights swagged under the header; they only twinkle.
+fn lights(k: &Mock, now: f32) {
+    let m = k.m;
+    for i in 0..13 {
+        let x = 12.0 + i as f32 * 31.0;
+        let tw = 0.6 + 0.4 * (now * 2.2 + i as f32 * 1.7).sin();
+        let p = k.p(x, 86.0 + 7.0 * ((i as f32 / 12.0) * std::f32::consts::PI).sin());
+        draw_circle(p.x, p.y, 7.0 * m, fade(LAMP, 0.12 * tw));
+        draw_circle(p.x, p.y, 2.2 * m, fade(LAMP, 0.7 + 0.3 * tw));
+    }
+}
+
+/// Where the stall's basket sits in the arch `r`.
+fn basket_at(r: Rect, m: f32) -> Vec2 {
+    vec2(r.right() - 64.0 * m, r.bottom() - 22.0 * m)
+}
+
+/// The picked animal's stall in the hero arch `r`, with `shown` goods in its basket. The arch never moves: only the
+/// animal, the lantern's flame and the dust in its light do. `t` is the collect moment, if it's running. True when
+/// the basket is tapped.
+#[allow(clippy::too_many_arguments)]
+fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: Option<f32>, e: f32, now: f32) -> bool {
+    let m = k.m;
+    let lit = s.lit > 0;
+    let pts = lancet_pts(r);
+    let shoulder = r.y + r.w * 0.62;
+    let floor = r.bottom() - 84.0 * m;
+    let lc = vec2(r.center().x, r.y + 92.0 * m);
+    jw.glow(r.center(), r.w * 0.95, fade(if lit { LAMP } else { ROSE }, 0.22));
+    // the back wall: night purple at the top to deep plum, warmed toward rose where a lit lantern reaches
+    place::hero_fill(r, &pts, |p| {
+        let warm = if lit { (1.0 - p.distance(lc) / (r.h * 0.8)).clamp(0.0, 1.0) } else { 0.0 };
+        mix(mix(hex(0x3a2244), hex(0x1d1030), ((p.y - r.y) / r.h).clamp(0.0, 1.0)), hex(0x7a4a4e), 0.45 * warm)
+    });
+    for i in 1..7 {
+        let x = r.x + r.w * i as f32 / 7.0;
+        draw_line(x, shoulder - 30.0 * m * (1.0 - ((i as f32 - 3.5).abs() / 3.5)), x, floor, 1.2 * m, fade(hex(0x140a22), 0.55));
+        for j in 0..3 {
+            let y = shoulder + (floor - shoulder) * (0.2 + 0.3 * j as f32) + jewel::hash(51, i * 3 + j) * 20.0 * m;
+            draw_circle(x + r.w / 14.0, y, 1.2 * m, fade(hex(0x140a22), 0.5)); // knots
+        }
+    }
+    // a round window with the night outside: a crescent moon and a few stars
+    let wc = vec2(r.x + r.w * 0.24, shoulder - 6.0 * m);
+    let wr = 25.0 * m;
+    draw_circle(wc.x, wc.y, wr + 4.0 * m, hex(0x2a1633));
+    draw_circle(wc.x, wc.y, wr, hex(0x2b3f86));
+    draw_circle(wc.x - 6.0 * m, wc.y - 5.0 * m, 9.0 * m, hex(0xfff6c8));
+    draw_circle(wc.x - 2.0 * m, wc.y - 8.0 * m, 8.0 * m, hex(0x2b3f86));
+    for i in 0..4 {
+        let q = wc + vec2(jewel::hash(61, i) - 0.3, jewel::hash(62, i) - 0.5) * wr * 1.2;
+        let tw = 0.5 + 0.5 * (now * 2.0 + i as f32 * 1.7).sin();
+        draw_circle(q.x, q.y, (0.8 + 0.6 * tw) * m, fade(WHITE, 0.5 + 0.5 * tw));
+    }
+    draw_line(wc.x - wr, wc.y, wc.x + wr, wc.y, 2.5 * m, hex(0x4a2c3c));
+    draw_line(wc.x, wc.y - wr, wc.x, wc.y + wr, 2.5 * m, hex(0x4a2c3c));
+    draw_circle_lines(wc.x, wc.y, wr + 2.0 * m, 4.0 * m, hex(0x5a3446));
+    draw_circle_lines(wc.x, wc.y, wr + 4.5 * m, 1.4 * m, FRAME);
+    // a hay bale against the back wall, right
+    let hb = Rect::new(r.right() - 96.0 * m, floor - 40.0 * m, 76.0 * m, 46.0 * m);
+    rrect_fill(hb, 8.0 * m, |u| mix(hex(0xf2cf7a), hex(0xc99a48), u));
+    for j in 0..5 {
+        let y = hb.y + hb.h * (0.2 + 0.16 * j as f32);
+        draw_line(hb.x + 6.0 * m, y, hb.right() - 6.0 * m, y + 2.0 * m, 1.0 * m, fade(hex(0xa8743e), 0.7));
+    }
+    for x in [0.3, 0.7] {
+        draw_line(hb.x + hb.w * x, hb.y, hb.x + hb.w * x, hb.bottom(), 2.0 * m, hex(0x8c5a3a));
+    }
+    // the straw floor, with strands
+    let fl = [vec2(r.x + 3.0 * m, floor), vec2(r.right() - 3.0 * m, floor), vec2(r.right() - 3.0 * m, r.bottom()), vec2(r.x + 3.0 * m, r.bottom())];
+    quad(fl[2], fl[3], fl[0], fl[1], hex(0xb8894a), hex(0xe5bd6c));
+    for j in 0..26 {
+        let x = r.x + 8.0 * m + (r.w - 16.0 * m) * jewel::hash(71, j);
+        let y = floor + (r.bottom() - floor) * jewel::hash(72, j);
+        let d = Vec2::from_angle((jewel::hash(73, j) - 0.5) * 1.4) * 7.0 * m;
+        draw_line(x - d.x, y - d.y, x + d.x, y + d.y, 1.2 * m, fade(hex(0xfbe3a0), 0.75));
+    }
+    // the lantern on its chain from the apex, its ring of focus minutes round it
+    let flare = t.map_or(0.0, |t| (1.0 - ((t - 0.35) / 0.6).abs()).max(0.0));
+    let flick = if lit { 0.85 + 0.1 * (now * 9.0).sin() * (now * 5.3).cos() + 0.05 * (now * 13.0).sin() } else { 0.0 };
+    for i in 0..6 {
+        draw_ellipse_lines(lc.x, r.y + 22.0 * m + i as f32 * 7.0 * m, 2.2 * m, 3.4 * m, 0.0, 1.2 * m, SILVER_DEEP);
+    }
+    if lit {
+        jw.glow(lc, (70.0 + 30.0 * flare) * m * flick, fade(LAMP, 0.45));
+        jw.glow(lc, (26.0 + 20.0 * flare) * m, fade(LAMP, 0.8));
+        draw_ellipse(lc.x, floor + 18.0 * m, 110.0 * m * flick, 16.0 * m, 0.0, fade(LAMP, 0.12)); // its pool of light
+    }
+    let ring_r = 34.0 * m;
+    let f = fill(who, s);
+    for i in 0..24 {
+        let p = lc + Vec2::from_angle(-std::f32::consts::FRAC_PI_2 + i as f32 * TAU / 24.0) * ring_r;
+        let on = (i as f32 + 0.5) / 24.0 <= f;
+        if on {
+            draw_circle(p.x, p.y, 4.0 * m, fade(GEMS[SUN as usize], 0.25));
+        }
+        draw_circle(p.x, p.y, if on { 2.2 } else { 1.3 } * m, if on { GEMS[SUN as usize] } else { fade(DIM_VIOLET, if lit { 1.0 } else { 0.5 }) });
+    }
+    // the end of the moment: a spark sweeps round the ring, ready for the next focus
+    if let Some(t) = t.filter(|t| (2.9..3.6).contains(t)) {
+        let u = (t - 2.9) / 0.7;
+        jewel::sparkle(lc + Vec2::from_angle(-std::f32::consts::FRAC_PI_2 + u * TAU) * ring_r, 8.0 * m * (1.0 - u * 0.5), 0.0, WHITE);
+    }
+    // the brass lantern: cap, glass with its flame (dark glass when unlit), cage, base
+    let (bw, bh) = (24.0 * m, 30.0 * m);
+    let glass = Rect::new(lc.x - bw / 2.0, lc.y - bh / 2.0, bw, bh);
+    let brass = hex(0xc99a48);
+    draw_triangle(vec2(lc.x - bw * 0.7, glass.y), vec2(lc.x + bw * 0.7, glass.y), vec2(lc.x, glass.y - 12.0 * m), FRAME);
+    draw_triangle(vec2(lc.x - bw * 0.6, glass.y - 1.0 * m), vec2(lc.x + bw * 0.6, glass.y - 1.0 * m), vec2(lc.x, glass.y - 10.0 * m), brass);
+    rrect_fill(glass, 5.0 * m, |_| if lit { mix(hex(0xffe9b0), WHITE, 0.4 * flare) } else { hex(0x3b2d5c) });
+    if lit {
+        let fc = vec2(lc.x, lc.y + 3.0 * m);
+        draw_ellipse(fc.x, fc.y, 4.0 * m * flick, 7.0 * m * flick, 0.0, hex(0xff9a3c));
+        draw_ellipse(fc.x, fc.y + 1.0 * m, 2.2 * m, 4.0 * m * flick, 0.0, hex(0xfff6c8));
+    }
+    for x in [glass.x, lc.x, glass.right()] {
+        draw_line(x, glass.y, x, glass.bottom(), 1.6 * m, brass);
+    }
+    stage::draw_rectangle_lines(glass.x, glass.y, glass.w, glass.h, 1.6 * m, FRAME);
+    rrect_fill(Rect::new(glass.x - 4.0 * m, glass.bottom() - 1.0 * m, glass.w + 8.0 * m, 6.0 * m), 3.0 * m, |_| brass);
+    // dust drifting up through the light, inside the stall
+    if lit {
+        for i in 0..12 {
+            let u = (now * 0.05 * (1.0 + jewel::hash(81, i)) + jewel::hash(82, i)) % 1.0;
+            let p = vec2(lc.x + (jewel::hash(83, i) - 0.5) * 150.0 * m + (now * 0.7 + i as f32).sin() * 6.0 * m, floor - u * (floor - lc.y - 30.0 * m));
+            draw_circle(p.x, p.y, 1.1 * m, fade(hex(0xfff2c8), (u * std::f32::consts::PI).sin() * 0.55));
+        }
+    }
+    // the animal: the gentlest breath; a squash and two hops in the moment; a happy hop when tapped (no stat changes);
+    // picking another cross-fades them
+    let (squash, hop) = t.map_or((0.0, 0.0), |t| {
+        let sq = (1.0 - ((t - 0.5) / 0.2).abs()).max(0.0) * 0.06 - (1.0 - ((t - 0.78) / 0.12).abs()).max(0.0) * 0.04;
+        let hop = ((t - 0.85) / 0.45).clamp(0.0, 1.0);
+        let hop2 = ((t - 1.3) / 0.3).clamp(0.0, 1.0);
+        (sq, (hop * std::f32::consts::PI).sin() * 12.0 + (hop2 * std::f32::consts::PI).sin() * 5.0)
+    });
+    let hop = hop + (((get_time() - HOPPED.get()) as f32 / 0.45).clamp(0.0, 1.0) * std::f32::consts::PI).sin() * 10.0;
+    let breath = (now * 1.4).sin() * 0.008;
+    let arrive = pop(e, 0.45, 0.45);
+    let (prev, at) = SWITCHED.get();
+    let su = ((get_time() - at) / 0.32).clamp(0.0, 1.0) as f32;
+    let foot = vec2(r.center().x - 22.0 * m, floor + 30.0 * m);
+    if t.is_none() && tapped(Rect::new(foot.x - 70.0 * m, foot.y - 150.0 * m, 140.0 * m, 150.0 * m)) {
+        HOPPED.set(get_time());
+    }
+    draw_ellipse(foot.x, foot.y - 4.0 * m, 82.0 * m * (1.0 - hop / 60.0), 12.0 * m, 0.0, fade(BLACK, 0.22));
+    if su < 1.0 {
+        beast(Animal::ALL[prev], foot, 190.0 * m * (1.0 + 0.04 * su), 0.0, 0.0, 1.0 - su);
+    }
+    beast(who, foot - vec2(0.0, hop * m), 190.0 * m * (0.92 + 0.08 * ease(su)) * arrive, squash, breath, ease(su) * arrive.min(1.0));
+    if su < 1.0 {
+        for i in 0..8 {
+            let q = foot + vec2(0.0, -80.0 * m) + Vec2::from_angle(i as f32 * TAU / 8.0) * (40.0 + 50.0 * su) * m;
+            jewel::sparkle(q, 7.0 * m * (1.0 - su), 0.0, fade(WHITE, 1.0 - su));
+        }
+    }
+    // the woven basket front right, its goods peeking out
+    let bc = basket_at(r, m);
+    for j in 0..shown {
+        good(who, bc + vec2((j as f32 - (shown as f32 - 1.0) / 2.0) * 17.0 * m, -22.0 * m), 22.0 * m, 1.0, 0.0);
+    }
+    let (w0, w1, bh) = (60.0 * m, 46.0 * m, 34.0 * m);
+    let top = bc.y - 16.0 * m;
+    let body = [vec2(bc.x - w0 / 2.0, top), vec2(bc.x + w0 / 2.0, top), vec2(bc.x + w1 / 2.0, top + bh), vec2(bc.x - w1 / 2.0, top + bh)];
+    draw_ellipse(bc.x, top + bh, w1 * 0.6, 6.0 * m, 0.0, fade(BLACK, 0.25));
+    let grow = |p: Vec2| p + (p - (bc + vec2(0.0, bh * 0.2))).normalize_or_zero() * 2.0 * m;
+    draw_triangle(grow(body[0]), grow(body[1]), grow(body[2]), FRAME);
+    draw_triangle(grow(body[0]), grow(body[2]), grow(body[3]), FRAME);
+    quad(body[3], body[2], body[1], body[0], hex(0xb07a42), hex(0xe2b070));
+    for j in 1..4 {
+        let u = j as f32 / 4.0;
+        let (l, rr) = (body[0].lerp(body[3], u), body[1].lerp(body[2], u));
+        draw_line(l.x, l.y, rr.x, rr.y, 1.2 * m, fade(hex(0x8c5a30), 0.8));
+    }
+    for j in 1..6 {
+        let u = j as f32 / 6.0;
+        let (p, q) = (body[0].lerp(body[1], u), body[3].lerp(body[2], u));
+        draw_line(p.x, p.y, q.x, q.y, 1.0 * m, fade(hex(0x8c5a30), 0.5));
+    }
+    draw_ellipse(bc.x, top, w0 / 2.0 + 1.5 * m, 5.5 * m, 0.0, FRAME);
+    draw_ellipse(bc.x, top, w0 / 2.0, 4.0 * m, 0.0, hex(0xd9a66a));
+    if shown > 0 && t.is_none() {
+        notify_dot(jw, bc + vec2(26.0 * m, -46.0 * m), 9.0 * m, "", now);
+    }
+    place::hero_frame(jw, &pts, SUN as usize, m, now);
+    t.is_none() && tapped(round_hit(bc - vec2(0.0, 10.0 * m), 40.0 * m))
+}
+
+/// An animal with its painted grass trimmed off, its feet at `foot`, `w` wide. `squash` > 0 squashes, `breath`
+/// stretches it a hair; both keep the feet planted.
+fn beast(who: Animal, foot: Vec2, w: f32, squash: f32, breath: f32, a: f32) {
+    let i = who as usize;
+    ART.with(|t| {
+        let t = &t[i];
+        let (sx, sy) = (1.0 + squash - breath * 0.5, 1.0 - squash + breath);
+        let keep = t.height() * ANIMAL_GROUND[i];
+        let (dw, dh) = (w * sx, w * keep / t.width() * sy);
+        let source = Some(Rect::new(0.0, 0.0, t.width(), keep));
+        draw_texture_ex(t, foot.x - dw / 2.0, foot.y - dh, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(dw, dh)), source, ..Default::default() });
+    });
+}
+
+/// One of `who`'s goods centred on `c`, `w` wide, turned `tilt` radians.
+fn good(who: Animal, c: Vec2, w: f32, a: f32, tilt: f32) {
+    let i = who as usize;
+    ART.with(|t| {
+        let t = &t[4 + i];
+        let keep = t.height() * GOOD_GROUND[i];
+        let h = w * keep / t.width();
+        let source = Some(Rect::new(0.0, 0.0, t.width(), keep));
+        draw_texture_ex(t, c.x - w / 2.0, c.y - h / 2.0, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(w, h)), source, rotation: tilt, ..Default::default() });
+    });
+}
+
+/// The barn door that ends the row, ajar on a moonlit meadow: where new animals will walk in (#448).
+fn door(jw: &Jewels, k: &Mock, c: Vec2, r: f32, now: f32) {
+    let m = k.m;
+    let rect = Rect::new(c.x - r * 0.8, c.y - r * 1.1, r * 1.6, r * 2.1);
+    let pts = lancet_pts(rect);
+    jw.glow(c, r * 1.6, fade(hex(0xbfd8ff), 0.35));
+    crate::blockers::fan(rect.center(), &pts, hex(0x2e4a7a));
+    draw_ellipse(c.x, rect.bottom() - 6.0 * m, r * 0.7, 7.0 * m, 0.0, hex(0x6fae7c));
+    draw_triangle(vec2(c.x - 5.0 * m, rect.bottom()), vec2(c.x + 5.0 * m, rect.bottom()), vec2(c.x, rect.bottom() - 18.0 * m), fade(hex(0xe9e0c8), 0.8));
+    draw_circle(c.x + 8.0 * m, rect.y + 16.0 * m, 5.0 * m, hex(0xfff6c8));
+    for w in pts.windows(2) {
+        draw_line(w[0].x, w[0].y, w[1].x, w[1].y, 2.0 * m, SILVER_PALE);
+    }
+    // the open leaf, in barn red
+    let sw = 0.55;
+    let x0 = rect.x;
+    let pl = [vec2(x0, rect.y + rect.h * 0.3), vec2(x0 - rect.w * sw, rect.y + rect.h * 0.36), vec2(x0 - rect.w * sw, rect.bottom() + 4.0 * m), vec2(x0, rect.bottom())];
+    draw_triangle(pl[0], pl[1], pl[2], hex(0xb5525a));
+    draw_triangle(pl[0], pl[2], pl[3], hex(0xb5525a));
+    draw_line(pl[0].x, pl[0].y, pl[2].x, pl[2].y, 1.5 * m, FRAME);
+    draw_line(pl[1].x, pl[1].y, pl[3].x, pl[3].y, 1.5 * m, FRAME);
+    place::caption(c, r, "meadow", false, 0.6, m);
+    blocked(round_hit(c, r + 10.0 * m), "new friends will walk in from the meadow \u{2728}");
+    let _ = now;
+}
+
+/// The collect moment over the stall `r`: the animal squashes and the lantern flares with a note, the item pops out of
+/// the basket with a splash crown and a ring, two hops and a fan of hearts, then it sails up over the stall and down
+/// into the pantry, tilting. Milk leaves a little milky way; the others a trail of sparkles.
+fn collect_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, who: Animal, t: f32, now: f32) {
+    let m = k.m;
+    let bc = basket_at(r, m) - vec2(0.0, 30.0 * m);
+    let tint = TINT[who as usize];
+    if (0.35..1.4).contains(&t) {
+        let u = (t - 0.35) / 1.05;
+        let p = vec2(r.center().x - 50.0 * m, r.y + r.h * 0.42 - 30.0 * m * u);
+        text_a(DECO, "\u{266a}", p.x, p.y, 26.0 * m, fade(hex(0xfff2b0), (1.0 - u) * ease(u * 6.0)), 0.5);
+    }
+    if (0.85..1.9).contains(&t) {
+        let u = (t - 0.85) / 1.05;
+        for i in 0..5 {
+            let q = vec2(r.center().x - 22.0 * m, r.y + r.h * 0.5) + Vec2::from_angle(-2.3 + i as f32 * 0.4) * (30.0 + 70.0 * ease(u)) * m;
+            super::feed::heart(q, (7.0 - 2.0 * u) * m, fade(hex(0xff8fbb), 1.0 - u));
+        }
+    }
+    let t0 = 0.7;
+    if t < t0 {
+        return;
+    }
+    let rest = bc + vec2(0.0, -70.0 * m);
+    let s = pop(t, t0, 0.35);
+    // the splash crown as it pops: droplets arcing out and falling, and a ring
+    let su = (t - t0) / 0.6;
+    if su < 1.0 {
+        for i in 0..9 {
+            let v = Vec2::from_angle(-std::f32::consts::PI * (0.1 + 0.8 * i as f32 / 8.0)) * (60.0 + 30.0 * jewel::hash(77, i)) * m;
+            let q = bc + v * su + vec2(0.0, 140.0 * m * su * su);
+            draw_circle(q.x, q.y, (3.6 - 2.4 * su) * m, fade(tint, 1.0 - su));
+        }
+        draw_circle_lines(bc.x, bc.y, 40.0 * m * ease(su), 2.0 * m * (1.0 - su), fade(tint, 0.8 * (1.0 - su)));
+    }
+    // its flight: up over the stall and down into the pantry
+    let f0 = 1.5;
+    let fu = ((t - f0) / (LAND - f0)).clamp(0.0, 1.0);
+    let path = |u: f32| {
+        let e = ease(u);
+        let ctrl = vec2(k.p(120.0, 0.0).x, k.p(0.0, -60.0).y);
+        rest * (1.0 - e) * (1.0 - e) + ctrl * 2.0 * e * (1.0 - e) + pantry * e * e
+    };
+    // the trail: stars sown along the path, each fading 2.4 s after the item passed it
+    let milky = who == Animal::Cow;
+    for i in 0..64 {
+        let u = i as f32 / 64.0;
+        let age = t - (f0 + u * (LAND - f0));
+        if !(0.0..2.4).contains(&age) || (!milky && i % 3 != 0) {
+            continue;
+        }
+        let q = path(u) + vec2(jewel::hash(90, i) - 0.5, jewel::hash(95, i) - 0.5) * 30.0 * m;
+        let al = (1.0 - age / 2.4) * (0.6 + 0.4 * (now * 6.0 + i as f32).sin());
+        if milky {
+            draw_circle(q.x, q.y, 11.0 * m, fade(MILK, 0.16 * al));
+        }
+        if i % 3 == 0 {
+            jewel::sparkle(q, 8.0 * m * al, 0.0, fade(WHITE, al));
+        } else {
+            draw_circle(q.x, q.y, 2.0 * m, fade(WHITE, al));
+        }
+    }
+    if t >= LAND {
+        return;
+    }
+    let bob = if fu <= 0.0 { (t * 5.0).sin() * 3.0 * m } else { 0.0 };
+    let p = path(fu) + vec2(0.0, bob);
+    let w = 34.0 * m * s * (1.0 - 0.45 * ease(fu));
+    let tilt = if fu > 0.0 { (fu * std::f32::consts::PI * 2.0).sin() * 0.25 } else { (t * 4.0).sin() * 0.08 };
+    jw.glow(p, w * 2.0, fade(tint, 0.45));
+    good(who, p, w, 1.0, tilt);
+    if fu <= 0.0 && s > 0.9 {
+        jewel::sparkle(p + vec2(w * 0.6, -w * 0.8), 7.0 * m * (0.6 + 0.4 * (now * 4.0).sin()), 0.0, WHITE);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_plaque_says_what_the_animal_is_doing() {
+        let hen = Animal::Hen;
+        assert_eq!(line(hen, Stall::default()), "light the lantern");
+        assert_eq!(line(hen, Stall { lit: 3, done_min: 19, basket: 0 }), "egg in 6 min");
+        assert_eq!(line(Animal::Cow, Stall { lit: 2, done_min: 0, basket: 1 }), "milk waiting");
+        assert_eq!(line(hen, Stall { lit: 0, done_min: 0, basket: 3 }), "basket full \u{2728}");
+        assert_eq!(fill(hen, Stall { lit: 0, done_min: 10, basket: 0 }), 0.0, "a dark lantern shows no progress");
+    }
+}

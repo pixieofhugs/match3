@@ -40,6 +40,8 @@ pub enum Screen {
     Herbarium,
     /// Every garden activity in one place: the plots, the seed tin, watering, harvesting (#408).
     GardenPlace,
+    /// The Barn's animals, lanterns and baskets (#438).
+    BarnPlace,
     /// Today's question and earlier answers.
     Journal,
     /// Shown once after 3+ days away.
@@ -95,6 +97,8 @@ pub enum Event {
     OpenFeed,
     /// Main's Garden place.
     OpenGarden,
+    /// Main's Barn, once it wakes.
+    OpenBarn,
     OpenHerbarium,
     OpenJournal,
     /// Settings' "Name, pronouns, title".
@@ -163,6 +167,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Win, OpenPot, _) => (PotSheet, vec![Effect::NewLevel]),
         (Main | Bloom | GardenPlace, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenGarden, _) => (GardenPlace, vec![]),
+        (Main, OpenBarn, _) => (BarnPlace, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
         (Main, OpenPotBloom(_), _) => (Bloom, vec![]),
@@ -170,14 +175,14 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
-        (Main | Settings | Apps { .. } | FocusRun | GardenPlace | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
+        (Main | Settings | Apps { .. } | FocusRun | GardenPlace | BarnPlace | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (Bloom, vec![]),
         (Settings, OpenCreate, _) => (Create { editing: true }, vec![]),
         (Create { editing: true }, Meet { .. } | Back, _) => (Settings, vec![]),
         (Create { editing: false }, Meet { gift: true }, _) => (StarterGift, vec![]),
         // a save from before Create existed was already gifted
         (Create { editing: false }, Meet { gift: false }, _) => (Main, vec![]),
-        (FocusSetup | FocusRun | FocusDone | GardenPlace | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Garden | Poured, _) => (Main, vec![]),
+        (FocusSetup | FocusRun | FocusDone | GardenPlace | BarnPlace | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Garden | Poured, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),

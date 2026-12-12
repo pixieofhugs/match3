@@ -48,3 +48,10 @@ fn current_save_loads_and_round_trips() {
     let (old, new): (serde_json::Value, serde_json::Value) = (serde_json::from_str(&fixture).unwrap(), serde_json::from_str(&s.to_json()).unwrap());
     assert_eq!(old, new, "the Save layout changed: add a new fixture era");
 }
+
+#[test]
+fn harvest_era_save_gets_an_empty_barn() {
+    let s = load("v1_harvest");
+    assert_eq!((s.bank.moves, s.progress.level()), (77, 3));
+    assert_eq!(s.barn, Default::default(), "from before the Barn: an empty one");
+}
