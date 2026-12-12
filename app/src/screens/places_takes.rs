@@ -2713,16 +2713,19 @@ fn recipe_card(jw: &Jewels, c: Vec2, (name, ingr, art): (&str, [u8; 3], usize), 
         jw.glow(c + vec2(0.0, 20.0 * m), 100.0 * m, fade(GEMS[gem], 0.3));
     }
     let dr = 44.0 * m * g;
-    for d in 0..18 {
-        let q = c + Vec2::from_angle(d as f32 * TAU / 18.0) * dr;
-        draw_circle(q.x, q.y, 7.5 * m * g, fade(WHITE, 0.95));
+    // only found recipes sit on a doily; an unfound one is its shadow alone
+    if known {
+        for d in 0..18 {
+            let q = c + Vec2::from_angle(d as f32 * TAU / 18.0) * dr;
+            draw_circle(q.x, q.y, 7.5 * m * g, fade(WHITE, 0.95));
+        }
+        draw_circle(c.x, c.y, dr, WHITE);
+        for d in 0..18 {
+            let q = c + Vec2::from_angle((d as f32 + 0.5) * TAU / 18.0) * dr * 0.82;
+            draw_circle(q.x, q.y, 1.6 * m, fade(hex(0xe2c9a4), 0.9));
+        }
+        draw_circle_lines(c.x, c.y, dr * 0.68, 1.0 * m, fade(hex(0xe2c9a4), 0.9));
     }
-    draw_circle(c.x, c.y, dr, WHITE);
-    for d in 0..18 {
-        let q = c + Vec2::from_angle((d as f32 + 0.5) * TAU / 18.0) * dr * 0.82;
-        draw_circle(q.x, q.y, 1.6 * m, fade(hex(0xe2c9a4), 0.9));
-    }
-    draw_circle_lines(c.x, c.y, dr * 0.68, 1.0 * m, fade(hex(0xe2c9a4), 0.9));
     if chosen {
         draw_circle_lines(c.x, c.y, dr + 10.0 * m, 2.0 * m, GEMS[gem]);
     }
