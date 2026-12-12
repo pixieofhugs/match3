@@ -2864,6 +2864,7 @@ async fn main() {
     let mut fx_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("fx");
     let icon_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("icons"); // the UI's sigil icons (#218)
     bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(me.outfit as usize); // desktop testing: open on the rig preview
+    bee.hair = std::env::var("SIGILS_HAIR").ok().and_then(|h| h.parse().ok()).unwrap_or(0);
     let font = |b: &[u8]| load_ttf_font_from_bytes(b).expect("bundled font");
     FONTS.with(|f| {
         *f.borrow_mut() = vec![
@@ -3045,16 +3046,19 @@ async fn main() {
         feed_pick.2 = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
         match mode {
             Screen::Rig => {
-                // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves
+                // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, H changes hair, W waves
                 let t = wave_hold.unwrap_or(get_time() as f32);
                 if is_key_pressed(KeyCode::O) {
                     bee.outfit += 1;
+                }
+                if is_key_pressed(KeyCode::H) {
+                    bee.hair += 1;
                 }
                 if is_key_pressed(KeyCode::W) {
                     waved = t;
                 }
                 bee.draw_waving(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T), wave_hold.unwrap_or(t - waved));
-                text_s("B: back   hold T: talk   O: outfit   W: wave", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+                text_s("B: back   hold T: talk   O: outfit   H: hair   W: wave", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
             }
             Screen::Stats { .. } => {
                 for (k, line) in stats.iter().enumerate() {
