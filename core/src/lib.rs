@@ -447,7 +447,7 @@ impl Game {
     /// Try a swap. Returns None (and costs nothing) if it isn't legal; otherwise the cascade waves.
     pub fn swap(&mut self, a: usize, b: usize) -> Option<Vec<Step>> {
         let adjacent = a.max(b) - a.min(b) == self.w || (a.max(b) - a.min(b) == 1 && a.min(b) % self.w + 1 < self.w);
-        if self.over() || a.max(b) >= self.cells.len() || !adjacent {
+        if self.won() || self.moves_left == 0 || a.max(b) >= self.cells.len() || !adjacent {
             return None;
         }
         if !self.cells[a].is_piece() || !self.cells[b].is_piece() {
