@@ -39,8 +39,8 @@ pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) {
     let want = |gap: f32| board_bottom + gap * m - k.p(0.0, 546.0).y;
     // on a short window (9:16) the full card would ride up over the board's last row: use the compact card, with no goal line
     let tight = room(830.0) < want(26.0);
-    // (card bottom, medallion y and scale, line y) in mock px; no button, so the card ends under Bumbleina's line
-    let (bottom, my, z, ly) = if tight { (708.0, 628.0, 0.62, 683.0) } else { (772.0, 650.0, 1.0, 734.0) };
+    // (card bottom, medallion y and scale) in mock px; no button, so the card ends under the rule and goal
+    let (bottom, my, z) = if tight { (690.0, 628.0, 0.62) } else { (730.0, 650.0, 1.0) };
     let dy = want(if tight { 4.0 } else { 26.0 }).min(room(bottom)).max(-40.0 * m);
     let (r, p) = (|x, y, w, h| { let q = k.r(x, y, w, h); Rect::new(q.x, q.y + dy, q.w, q.h) }, |x, y| k.p(x, y) + vec2(0.0, dy));
     // opaque base: `sv` is 0.95 alpha and the satchel under it must not show through
@@ -57,7 +57,6 @@ pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) {
     if !tight {
         text_box(Style::Caption.px(12.0 * m).tint(LABEL), it.goal, r(146.0, 672.0, 214.0, 34.0), 0.0);
     }
-    text(Style::Speech.px(16.0 * m).tint(BLUSH), it.line, vec2(p(195.0, 0.0).x, p(0.0, ly).y), 0.5);
 }
 
 /// ItemUnlock: item `k` on turning rays, its effect and its free uses. True when the card is tapped anywhere

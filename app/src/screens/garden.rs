@@ -225,7 +225,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         let empty: Vec<bool> = (0..n).map(|i| plot(&save.garden, i).bud.is_none()).collect();
         // a sweep that starts on the seed tin plants: the empty plots it crosses count
         let sow_over = |p: Vec2| at(p).filter(|&i| i == tin || empty.get(i) == Some(&true));
-        sweep::drive(&mut sweep, press, cell, sow_over, |i| {
+        sweep::drive(&mut sweep, press, pointer(), sweep::finger_down(), cell, sow_over, |i| {
             if i >= n {
                 return true; // the tin itself, where the press began
             }
@@ -242,7 +242,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             true
         })
     } else {
-        sweep::drive(&mut sweep, press, cell, over, |i| {
+        sweep::drive(&mut sweep, press, pointer(), sweep::finger_down(), cell, over, |i| {
             if let Some(bud) = save.garden.harvest(i) {
                 crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
                 // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it

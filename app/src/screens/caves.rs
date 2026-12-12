@@ -246,7 +246,7 @@ fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool)
     let grown: Vec<bool> = (0..NOOKS).map(|i| i >= CRYSTAL_NOOKS && save.caves.ready(i) && matches!(save.caves.nooks[i].bud, Some(Bud::Plant(_)))).collect();
     let over = |p: Vec2| shelf.index_at(p).filter(|&i| grown.get(i) == Some(&true));
     let mut sweep = SWEEP.take();
-    let f = sweep::drive(&mut sweep, idle && crate::pressed(), shelf.pitch(), over, |i| {
+    let f = sweep::drive(&mut sweep, idle && crate::pressed(), pointer(), sweep::finger_down(), shelf.pitch(), over, |i| {
         if let Some(s) = save.caves.pick(i, &mut save.garden) {
             crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
             // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
