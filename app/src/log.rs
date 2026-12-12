@@ -129,7 +129,11 @@ fn rotate_if_caught_up(log: &str, sent_path: &str, sent: u64, len: u64) -> std::
     // a line appended after the `sent == len` check landed in `.1` past `sent`: carry it onto the new log so it is uploaded
     let all = std::fs::read(&old)?;
     match all.get(len as usize..).filter(|t| !t.is_empty()) {
-        Some(t) => std::fs::OpenOptions::new().create(true).append(true).open(log)?.write_all(t),
+        Some(t) => {
+            std::fs::OpenOptions::new().create(true).append(true).open(log)?.write_all(t)?;
+            // the tail now lives in the new log; leaving it in `.1` too would make read_all count it twice
+            std::fs::OpenOptions::new().write(true).open(&old)?.set_len(len)
+        }
         None => Ok(()),
     }
 }
@@ -305,5 +309,6 @@ fn a_line_appended_during_rotation_is_carried_to_the_new_log() {
     std::fs::write(&log, big.clone() + "3 late\n").unwrap(); // landed after the caught-up check
     rotate_if_caught_up(&log, &format!("{log}.sent"), len, len).unwrap();
     assert_eq!(std::fs::read_to_string(&log).unwrap(), "3 late\n");
+    assert_eq!(std::fs::metadata(format!("{log}.1")).unwrap().len(), len);
     std::fs::remove_dir_all(dir).unwrap();
 }

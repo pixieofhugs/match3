@@ -2111,7 +2111,24 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     [(again, Event::TryAgain), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
 }
 
-/// "Win" (#363): the spell draws itself and goes off at `t` 0.85, what it made flies out into sockets, then the road
+/// The moves-back reward counting up from 0 as the last stamp lands.
+fn win_reward(moves_left: u32, t: f32) -> f32 {
+    (moves_left as f32 * screen::win(t, 1.2, 0.22)).round()
+}
+
+#[cfg(test)]
+mod win_reward_tests {
+    use super::win_reward;
+
+    #[test]
+    fn counts_up_only_after_the_last_stamp() {
+        assert_eq!(win_reward(7, 1.2), 0.0);
+        assert_eq!(win_reward(7, 1.42), 7.0);
+        assert_eq!(win_reward(7, 3.0), 7.0);
+    }
+}
+
+/// "Win" (#363): the spell draws itself and goes off at `t` 0.85, what it made stamps into its socket, then the road
 /// home, Next level, the plant and garden lockets and Bumbleina's wave. `kingdom` is levels won and levels there are.
 fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
@@ -2203,7 +2220,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
             jewel::sparkle(p + vec2(17.0, -17.0) * m, 6.0 * m, 0.0, hex(0x7fe0a8)); // a seed: it will grow
         }
         // the reward counts up from 0 as the last stamp lands
-        let shown = if gem.is_none() { format!("+{}", (pl.game.moves_left as f32 * screen::win(t, 1.2, 0.22)).round()) } else { label.clone() };
+        let shown = if gem.is_none() { format!("+{}", win_reward(pl.game.moves_left, t)) } else { label.clone() };
         text_in(BODY, &shown, slot.x, slot.y + 40.0 * m, 13.0 * m, if gem.is_none() { CREAM } else { LBL });
         stage::plain();
         let st = 0.72 + 0.16 * j as f32;
