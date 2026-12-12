@@ -7,7 +7,7 @@ use std::{collections::BTreeMap, fs, path::Path};
 
 const EXEMPT: [&str; 6] = ["ui/theme.rs", "jewel.rs", "blockers.rs", "plants.rs", "bumbleina.rs", "effects.rs"];
 
-/// Each `hex(0x…)`, `Color::new(…)`, `Color::from_rgba(…)`, `color_u8!(…)` or `Color { r: … }` literal in `src`,
+/// Each `hex(0x…)`, `Color::new(…)`, `Color::from_rgba(…)`, `color_u8!(…)` or `Color { r: … }` literal (any spacing) in `src`,
 /// as its text up to the closing bracket, whitespace squeezed. Brackets count `{}` too, so struct literals end at `}`.
 fn sites(src: &str) -> Vec<String> {
     let starts = src
@@ -15,7 +15,7 @@ fn sites(src: &str) -> Vec<String> {
         .chain(src.match_indices("Color::new("))
         .chain(src.match_indices("Color::from_rgba("))
         .chain(src.match_indices("color_u8!("))
-        .chain(src.match_indices("Color { r:"));
+        .chain(src.match_indices("Color {").chain(src.match_indices("Color{")).filter(|&(i, m)| src[i + m.len()..].trim_start().starts_with("r:")));
     let mut out: Vec<(usize, String)> = starts
         .map(|(i, _)| {
             let mut depth = 0;
@@ -70,5 +70,7 @@ fn a_site_runs_to_its_closing_bracket() {
     assert_eq!(sites("c(Color::from_rgba(1, 2, 3, 4));"), ["Color::from_rgba(1, 2, 3, 4)"]);
     assert_eq!(sites("d(color_u8!(1, 2, 3));"), ["color_u8!(1, 2, 3)"]);
     assert_eq!(sites("e(Color { r: 0.1, g: f(x), b: 0.3, a: 1.0 });"), ["Color { r: 0.1, g: f(x), b: 0.3, a: 1.0 }"]);
+    assert_eq!(sites("f(Color {\n    r: 0.1, g: 0.2, b: 0.3, a: 1.0,\n});"), ["Color { r: 0.1, g: 0.2, b: 0.3, a: 1.0, }"]);
+    assert_eq!(sites("g(Color{r: 1.0, g: 0.0, b: 0.0, a: 1.0}); fn h() -> Color { Color::BLACK }"), ["Color{r: 1.0, g: 0.0, b: 0.0, a: 1.0}"]);
     assert_eq!(tally(["a".to_string(), "a".to_string()])["a"], 2);
 }

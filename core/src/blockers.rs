@@ -622,14 +622,15 @@ grid
 
     #[test]
     fn a_blocker_lesson_swap_clears_exactly_one_layer() {
-        let one = |g: &Game, (a, b): (usize, usize)| {
+        let cleared = |g: &Game, (a, b): (usize, usize)| {
             let mut t = g.clone();
             t.swap(a, b).unwrap();
-            g.blockers_left().saturating_sub(t.blockers_left()) == 1
+            g.blockers_left().saturating_sub(t.blockers_left())
         };
+        let one = |g: &Game, p| cleared(g, p) == 1;
         for n in [11, 17, 24, 25, 37, 43, 49, 56, 64, 73] {
             let level = parse(&std::fs::read_to_string(format!("{}/../levels/{n:04}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap();
-            let (mut possible, mut hit) = (0, 0);
+            let (mut possible, mut hit, mut silent) = (0, 0, 0);
             for seed in 0..20 {
                 let g = Game::new(&level, seed);
                 let pick = g.teach_blocker();
@@ -642,6 +643,14 @@ grid
                 });
                 possible += exists as u32;
                 hit += pick.is_some_and(|p| exists && one(&g, p)) as u32;
+                // no sure swap: stay silent (bot_move fallback) or still really clear a layer
+                if !exists {
+                    assert!(pick.is_none_or(|p| cleared(&g, p) >= 1), "level {n} seed {seed}: {pick:?} clears none");
+                }
+                silent += pick.is_none() as u32;
+            }
+            if n == 56 {
+                assert!(silent * 2 > 20, "level {n}: lesson spoke on {} of 20 seeds", 20 - silent);
             }
             eprintln!("level {n}: exactly one on {hit}/{possible} seeds");
             assert!(hit * 5 >= possible * 4, "level {n}: {hit}/{possible}");
