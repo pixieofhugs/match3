@@ -387,8 +387,15 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
                         // a little gold sticker top left, mirroring the notify dot (as Bloom's)
                         let st = c + vec2(-r * 0.74, -r * 0.74);
                         jw.glow(st, 16.0 * m, fade(GLOW_GOLD, 0.6));
-                        jewel::sparkle(st, 19.0 * m * (0.92 + 0.08 * (now * 2.4).sin()), 0.2, STAR_GOLD);
-                        text(Style::SpeechLarge.px(11.0 * m).tint(PLUM), "new!", st + vec2(0.0, 4.0 * m), 0.5);
+                        jewel::sparkle(st, 15.0 * m * (0.92 + 0.08 * (now * 2.4).sin()), 0.2, STAR_GOLD);
+                        // the word sits on its own night pill under the star, off the locket's rings
+                        let (pen, at) = (Style::SpeechLarge.px(13.0 * m).tint(STAR_GOLD), st + vec2(0.0, 20.0 * m));
+                        let (w, h) = (measure(pen, "new!") + 4.0 * m, 14.0 * m);
+                        let y = at.y - h * 0.75;
+                        draw_rectangle(at.x - w / 2.0, y, w, h, PILL_DARK);
+                        draw_circle(at.x - w / 2.0, y + h / 2.0, h / 2.0, PILL_DARK);
+                        draw_circle(at.x + w / 2.0, y + h / 2.0, h / 2.0, PILL_DARK);
+                        text(pen, "new!", at, 0.5);
                     }
                 }
             }
