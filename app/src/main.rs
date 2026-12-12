@@ -1337,12 +1337,12 @@ fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
         jewel::sparkle(p, (11.0 + 4.0 * tw) * s * m, deg, WHITE);
     }
 }
-/// The part of a closed outline `pts` between `a` and `b` along its length.
 /// Where corner `j` (0 = top-left, 1 = top-right, 2 = bottom-right, 3 = bottom-left) has its middle point in `star_edge`'s
 /// loop: after the top-centre start, 9 points a corner in `rrect_points` order (TR, BR, BL, TL).
 fn corner_mid(j: usize) -> usize {
     1 + (j + 3) % 4 * 9 + 4
 }
+/// The part of a closed outline `pts` between `a` and `b` along its length.
 fn arc_of(pts: &[Vec2], a: f32, b: f32) -> Vec<Vec2> {
     let (mut out, mut acc) = (vec![], 0.0);
     for i in 0..pts.len() {
@@ -2832,9 +2832,7 @@ async fn main() {
         save.reunion.due = v != "seen";
     }
     // a clock set back while the app was killed: last_open is the last wall time seen, so shift the session back against it (#507)
-    if let (Some(s), Some(t)) = (save.focus.as_mut(), save.rewards.last_open.filter(|&t| t > clock.now)) {
-        s.shift_back(t - clock.now);
-    }
+    launch_shift(&mut save, clock.now);
     save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
     clock.tick(&mut save, false, true);
     screens::focus_done::settle(&mut save, clock.now);
@@ -3134,8 +3132,7 @@ async fn main() {
             store.write(&save);
         }
         // last_open follows the clock about once a minute, so only a real absence counts as one (#504)
-        if save.rewards.last_open.is_none_or(|t| clock.now.abs_diff(t) >= 60) {
-            save.rewards.last_open = Some(clock.now);
+        if refresh_last_open(&mut save, clock.now) {
             store.write(&save);
         }
         clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
@@ -3397,7 +3394,7 @@ async fn main() {
                 pose(shown);
                 stage::layer(shown.alpha); // the popup layer fades as one, ended by stage::end
                 if nudge {
-                    stage::part(1, Rect::new(0.0, 0.0, screen_width(), screen_height())); // one part, so its buttons wait for it to land
+                    stage::part(screens::stop_nudge::PART, Rect::new(0.0, 0.0, screen_width(), screen_height())); // one part, so its buttons wait for it to land
                     match screens::stop_nudge::draw(&jw, &bee) {
                         Some(true) => evs.push(Event::Garden),
                         Some(false) => nudge = false,
@@ -3438,7 +3435,9 @@ async fn main() {
             store.write(&save);
         }
         stage::end(&jw, flow.going.is_some());
+        stage::layer(shown.alpha); // end reset it; the bubble fades with the popup it sits over
         evs.extend(screens::bubble()); // over the screen, in its pose and under its veil
+        stage::layer(1.0); // unpose's veil must not fade with the popup, or the board flashes
         unpose(shown);
         let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)); // after the draw, which sets one_more on its tap
         let locked = clock.play_locked(&save);
@@ -3475,6 +3474,10 @@ async fn main() {
                     }
                 }
                 seed = seed.wrapping_add(1);
+                let won = pl.game.won();
+                if return_charms(&mut pl, &mut save.satchel, won) {
+                    store.write(&save); // a restart is a give-up: the charms come back as on a loss (#530)
+                }
                 pl = Play::new(&levels[idx], idx + 1, seed);
             }
             if matches!(to, Screen::Apps { .. }) && !matches!(mode, Screen::Apps { .. }) {
@@ -3502,7 +3505,7 @@ async fn main() {
                 screens::journal::stop_typing(); // however it's left, the keyboard goes
             }
             from_garden = screens::garden::opened_from(from_garden, mode, to);
-            if to == Screen::GardenPlace && mode != to {
+            if to == Screen::GardenPlace && mode == Screen::Main {
                 screens::garden::open();
             }
             if to != mode {
@@ -3713,6 +3716,22 @@ fn shot() {
             std::process::exit(0);
         }
     }
+}
+
+/// A clock set back while the app was closed: a session started after the last wall time seen moves back with it (#507, #526).
+fn launch_shift(save: &mut coven_meta::Save, now: u64) {
+    if let (Some(s), Some(t)) = (save.focus.as_mut(), save.rewards.last_open.filter(|&t| t > now)) {
+        s.shift_back(t - now);
+    }
+}
+
+/// `last_open` follows the clock about once a minute, so only a real absence counts as one (#504). True when it moved.
+fn refresh_last_open(save: &mut coven_meta::Save, now: u64) -> bool {
+    let due = save.rewards.last_open.is_none_or(|t| now.abs_diff(t) >= 60);
+    if due {
+        save.rewards.last_open = Some(now);
+    }
+    due
 }
 
 /// Desktop testing (numeric SIGILS_BANK only): SIGILS_PAGE_T=s holds the screen that follows a page change at s seconds
@@ -4120,6 +4139,52 @@ mod tests {
             assert!(!return_charms(&mut pl, &mut sat, won), "the payout runs once");
             assert_eq!(sat.uses[CHARMS[0]], left);
         }
+    }
+
+    #[test]
+    fn restarting_a_board_gives_its_charm_back_once() {
+        let (mut pl, mut sat) = picked_board();
+        pl.charms[0] = true;
+        sync_charms(&mut pl, [false; 3]);
+        cast_charms(&mut pl, &mut sat, 0.0);
+        assert_eq!(sat.uses[CHARMS[0]], 2);
+        assert!(return_charms(&mut pl, &mut sat, false), "Pause, Restart");
+        assert_eq!(sat.uses[CHARMS[0]], 3);
+        assert!(!return_charms(&mut pl, &mut sat, false), "a second restart of the same board");
+        assert_eq!(sat.uses[CHARMS[0]], 3);
+    }
+
+    #[test]
+    fn a_session_survives_a_clock_set_back_while_closed() {
+        use coven_meta::focus::{Phase, Session, DEFAULT_PRESET};
+        let t = 1_700_000_000;
+        let mut save = coven_meta::Save::new();
+        save.focus = Some(Session::start(t, DEFAULT_PRESET));
+        save.rewards.last_open = Some(t + 600); // seen 10 minutes in, then killed
+        let now = t - 3600; // the clock was set back an hour
+        super::launch_shift(&mut save, now);
+        let s = save.focus.as_ref().unwrap();
+        assert_eq!((s.phase(now), s.active_secs(now)), (Phase::Focusing, 600));
+        assert_eq!(s.phase(now + DEFAULT_PRESET.focus_min as u64 * 60 - 600), Phase::OnBreak, "play unlocks when the time is up");
+        // 300 s ahead moves start back 300 s; a past last_open leaves it alone
+        let mut save = coven_meta::Save::new();
+        save.focus = Some(Session::start(t, DEFAULT_PRESET));
+        save.rewards.last_open = Some(t + 300);
+        super::launch_shift(&mut save, t);
+        assert_eq!(save.focus.as_ref().unwrap().start, t - 300);
+        save.rewards.last_open = Some(t - 5);
+        super::launch_shift(&mut save, t);
+        assert_eq!(save.focus.as_ref().unwrap().start, t - 300);
+    }
+
+    #[test]
+    fn last_open_refreshes_at_60_seconds_not_59() {
+        let mut save = coven_meta::Save::new();
+        save.rewards.last_open = Some(1000);
+        assert!(!super::refresh_last_open(&mut save, 1059));
+        assert_eq!(save.rewards.last_open, Some(1000));
+        assert!(super::refresh_last_open(&mut save, 1060));
+        assert_eq!(save.rewards.last_open, Some(1060));
     }
 
     #[test]
