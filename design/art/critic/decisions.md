@@ -42,6 +42,8 @@ Comparing its predictions with her real verdicts shows how far it can be trusted
 | barn/basket-states.jpg | basket-some (3 eggs) | basket-full (pyramid of 9 eggs): "full doesn't work" |
 | barn/basket-full-picks.jpg | full b (7 big eggs, two rows) | a, c: not chosen |
 | kitchen/harvest-solo-picks.jpg (hi, hu, ht rounds) | none | the text-only ones are "of a lot of art styles that are not correct"; decision: use the garden blooms we already have |
+| kitchen/perfect-test.jpg | OV overlay ("good") | GEN: not chosen. Overlay flaw: "I can see the bloom cutting off in a square, which is sloppy" (glow reached the layer edge; fixed) |
+| stove (props-picks.jpg, stove1-4) | stove3 | the rest: not chosen |
 | kitchen/harvest-picks.jpg | none | redo as the veggie on its own, no basket (she chose option 1 of: alone / woven basket / cloth) |
 
 "Not chosen" means it lost to a better option, not that it was bad. Only the "Rejected (reason)" entries are true negatives.

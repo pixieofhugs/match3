@@ -3,7 +3,7 @@
 2. init: a 2x2 of four of Molly's picked dishes on white, for an img2img "garnished, sparkling" redo.
 Usage: perfect_guide.py app/art/kitchen out_prefix   -> <pre>-overlay-back.png, -overlay-front.png (512x512), -overlay-demo.png, <pre>-init.png"""
 import sys
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 K, pre = sys.argv[1:3]
 O = (20, 15, 30)
 DISHES = ("pumpkin-soup", "shortcake", "pancakes", "noodle-bowl")
@@ -16,6 +16,9 @@ def layers(size=512):
     back = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     ImageDraw.Draw(back).ellipse((60, 140, size-60, size-80), fill=(255, 220, 120, 110))
     back = back.filter(ImageFilter.GaussianBlur(40))
+    # the blur reached the layer edge (a hard square); radial_gradient is 181 at edge midpoints, so fade to 0 by 178
+    fade = Image.radial_gradient("L").resize((size, size)).point(lambda v: max(0, min(255, int((178 - v) * 255 / 55))))
+    back.putalpha(ImageChops.multiply(back.getchannel("A"), fade))
     front = Image.new("RGBA", (size, size), (0, 0, 0, 0)); d = ImageDraw.Draw(front)
     for x, y, r in SPOTS: sparkle(d, x, y, r)
     return back, front
