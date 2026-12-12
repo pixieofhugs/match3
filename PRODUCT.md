@@ -36,7 +36,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - cozy-casual voice ("all done!")
 - **Praise ladder** after cascades: `sweet · lovely · wonderful · magical · iconic` (replaces "Sweet! Divine!").
 - **Title:** *Starshine Sigils* (sigil = a magic symbol). **Setting:** the Cloud Kingdom.
-- **Princess Bumbleina** (working name in our docs and code) is a **star child**: a cute, anime-style magical royal of the Cloud Kingdom. The player takes care of her the way Finch has you take care of your bird.
+- **Princess Bumbleina** (working name in our docs and code) is a **starling**: a cute, anime-style magical royal of the Cloud Kingdom. The player takes care of her the way Finch has you take care of your bird.
 - **Creation:** the player picks
   - her **name**
   - her **pronouns**: she/her, he/him, they/them, or custom
@@ -79,7 +79,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
 ```
 - **Home screen = the garden**, Township-style: you land on Bumbleina's garden, with buttons to the **pomodoro** and the **match-3**. (Clothes and friends hang off the garden screen once they exist.)
 - **Puzzle (primary, confirmed):** swap-to-match on a grid; industry-standard specials and blockers (§3). Levels are the invader fights.
-- **Meta: the garden (replaces merge, 2026-12-09).** Levels pay out **seeds** and **mana**. **Green mana grows plants**; the other mana colours each power a different part of the game (Molly, 2026-12-09): purple grows magic crystals, and the rest are still to be decided. Plants never wilt or die (pillar 4); an untended garden just waits.
+- **Meta: the garden (replaces merge, 2026-12-09).** Levels pay out **seeds** and **mana**. **Every mana colour has two jobs** (below). Plants never wilt or die (pillar 4); an untended garden just waits.
 - **Pomodoro (built in, cute).** The only way to earn moves when you run out. It's measurable, and it lives in the same app, so there's nothing to sync.
 - **Growth: "pour, then bloom on focus"** (research: `research/garden-meta.md`).
   - Plant a seed in a **pot**, then pour mana: it becomes a **bud** instantly.
@@ -93,8 +93,22 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - Art: one drawing per species per growth stage (sprout, bud, bloom), in natural colours (`design/plants.md`).
 - **Categories have jobs:** fruits, veggies and mushrooms are food; flowers are kept as decorations; carnivorous plants are collection and decoration now and kingdom guards later.
 - **Herbarium:** the first bloom of each species is logged there forever. After that, a bloom can be **harvested** into food (freeing the pot). A shimmer can be **kept** as a garden decoration instead.
+- **Mana jobs (Molly approved, 2026-12-11; #440, circle epic #433).** Colours are named by `meta/src/garden.rs` (`name()`, `MANA`), never typed by hand (#383). Each colour is **fuel** for its place and **attunes** a focus session toward its kind of item (#449). Mana can also **quicken** what is brewing (#450).
+
+  | Colour | Fuel (its place) | Attune a session toward |
+  |---|---|---|
+  | mint | grows plants in pots | shimmer blooms and rare seeds |
+  | violet | grows crystals in the Caves | shimmer crystals, which melt into triple starshine |
+  | amber | the stove's fire, a pinch per pot | perfect dishes |
+  | sun | lights an animal's lantern | golden produce |
+  | rose | her heart: a feed with rose fills a little more | heart-gift tiers (two charms, rare items, the cosmetic jackpot) |
+  | sky | rain: quickens brews (#450) | outfit charging: a charge can finish "dazzling" (a shimmer variant of the outfit) |
+
+  - Attunement raises odds and speeds that moment's pity. It never guarantees anything, and the odds sheet shows the attuned odds. Numbers (strength, quicken rate) are tracked on #453.
+  - One colour per session, picked on Focus setup; skipping is fine.
+  - A win pays the colours you cleared most, so what you match on the board is what you are building toward. Mana is earned only on the board, so this ties the board to the focus side without letting play replace focus.
 - **Level rewards:**
-  - A win pays 1 seed plus mana. The mana colours are the gem colours you cleared most in that level: green feeds the garden, purple the crystals.
+  - A win pays 1 seed plus mana. The mana colours are the gem colours you cleared most in that level: what you clear is what you build toward (see mana jobs).
   - Seeds are drawn from unlocked species, weighted toward ones missing from the herbarium.
 - **Seed rarity:** 4 tiers, **common · dewy · starlit · moonkissed** (placeholder names, kept separate from the praise ladder). Rarity belongs to the species.
   - Rare seeds come from effort: labelled hard levels give better odds, the full-session bonus can roll a rarer seed, and Bumbleina's full-energy gift is always starlit or better.
@@ -105,7 +119,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - Amounts are tuned together with the move economy.
 - **Progression:** levels form one linear sequence through the kingdom. Each win pushes the invaders back a step, and the garden screen shows how far you've reclaimed (kingdom progress measures the puzzle).
 - **XP measures you:** earned from focused minutes (and daily questions). Each player level unlocks something: another pot, a seed species, a mana colour's use, later outfits.
-  - **Builder defaults (#12, 2026-12-10; tune with the month sim):** 1 XP per paid focused minute, granted when the session settles. Going from level n to n+1 costs 75 × n XP (level 2 at 75, 3 at 225, 4 at 450, 5 at 750, 10 at 3375). Level 1 starts with 3 pots, green mana, and the common and dewy fruits and veggies. Each level then unlocks one thing (`meta/src/xp.rs` `UNLOCKS`): 2 violet mana (crystals) · 3 pumpkin · 4 the 4th pot · 5 watermelon · 6 mushrooms (common and dewy) · 7 tomato · 8 dragonfruit · 9 toadstool · 10 glowcap. Main draws four pots, so the table stops at four; flowers and carnivorous plants get rows when their art lands. Old saves start at level 1.
+  - **Builder defaults (#12, 2026-12-10; tune with the month sim):** 1 XP per paid focused minute, granted when the session settles. Going from level n to n+1 costs 75 × n XP (level 2 at 75, 3 at 225, 4 at 450, 5 at 750, 10 at 3375). Level 1 starts with 3 pots, mint mana, and the common and dewy fruits and veggies. Each level then unlocks one thing (`meta/src/xp.rs` `UNLOCKS`): 2 violet mana (crystals) · 3 pumpkin · 4 the 4th pot · 5 watermelon · 6 mushrooms (common and dewy) · 7 tomato · 8 dragonfruit · 9 toadstool · 10 glowcap. Main draws four pots, so the table stops at four; flowers and carnivorous plants get rows when their art lands. Old saves start at level 1.
   - **Kingdom progress:** one step per level won, ever, out of the levels there are (100). Main and the Win card show it as ten beads, one lit per tenth. Main's locket shows the player level; the Play ribbon shows the puzzle level.
 - **The match-3 is locked during a focus session** and opens on the break. The garden, herbarium and journal stay open.
 - **Pomodoro screen:** Bumbleina studies or tends the garden beside the countdown. During the break she talks to you or asks to be fed.
@@ -122,7 +136,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
 - **Move bank:** has no cap, so focus is never wasted. An empty bank mid-level **pauses** the board ("go focus ✨") and never fails it. Starting numbers (from `research/move-economy.md`; tune them with level difficulty, not the pay rate):
   - 60-move starter gift, sized to run out partway through a level so the first focus session comes from a near-miss. The first-ever session pays double.
   - No free daily moves. +10 on the day's first completed session; +20 when returning after 3 or more days away (never scaled by time away).
-  - 1 move per minute, plus a sealed bonus roll on finishing a full session: +5 (40%), +10 (35%), +20 (20%), +40 (5%, guaranteed within 15 sessions). The roll is for a 25-minute session; other lengths scale it by (minutes / 25)^1.5, minutes clamped to 15-60, rounded, so longer sessions pay more per minute (about 1.4 at 15 min, 1.5 at 25, 1.7 at 50). First-of-day and return stay flat; pity counts rolls. About 36 moves per 25-minute pomodoro.
+  - 1 move per minute, plus a sealed bonus roll on finishing a full session: +5 (40%), +10 (35%), +20 (20%), +40 (5%, guaranteed within 15 sessions). The roll is for a 25-minute session; other lengths scale it by (minutes / 25)^1.5, minutes capped at 60 (short sessions scale down, so 5 minutes pays least per minute), rounded, so longer sessions pay more per minute (about 1.4 at 15 min, 1.5 at 25, 1.7 at 50). First-of-day and return stay flat; pity counts rolls. About 36 moves per 25-minute pomodoro.
   - Never: paying for focus quality, streaks, earning caps, expiring moves.
   - **Known risk:** paying moves for work you already love could make it feel less like your own choice (overjustification). A "free focus" toggle that pays nothing was considered and skipped for v1; revisit if focusing starts to feel like a job.
 - **Later: pledge sessions** (opt-in, Forest-style): pledge a pomodoro and finish it (with a short grace window for brief exits) for a bonus bloom. Quitting loses only the bonus, never anything owned. Per-minute pay is unchanged. Run it as a 2–3 week experiment.

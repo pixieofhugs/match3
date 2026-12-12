@@ -14,6 +14,11 @@ pub fn name(colour: u8) -> &'static str {
 }
 /// Mana one pour costs.
 pub const POUR: u32 = 3;
+/// Focused minutes a bud needs to bloom, and again after each harvest (the default session is this long).
+pub const BLOOM_MIN: u32 = 25;
+/// Green mana a watering costs, and the focused minutes it counts for (once per growth).
+pub const WATER_COST: u32 = 1;
+pub const WATER_MIN: u32 = 5;
 /// Mana a win pays, split across the colours by how many of each the level cleared.
 pub const WIN_MANA: u32 = 12;
 /// Mana a loss pays, all in its most-cleared colour.
@@ -104,6 +109,10 @@ impl Species {
     pub fn rarity(self) -> Rarity {
         self.info().2
     }
+    /// Mushrooms grow in the Caves' nooks, never in garden pots (Molly, #439).
+    pub fn grows_in_caves(self) -> bool {
+        self.info().1 == Category::Mushrooms
+    }
 }
 
 const _: () = {
@@ -115,7 +124,7 @@ const _: () = {
     assert!(Species::VenusFlytrap as usize + 1 == Species::ALL.len(), "Species::ALL is missing a species");
 };
 
-/// The magic crystals purple mana grows. What they do is not decided yet (design/plants.md).
+/// The magic crystals purple mana grows. In the Caves their magic sets into satchel charms (`caves`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Crystal {
@@ -147,6 +156,7 @@ pub struct Garden {
     /// Unplanted seeds, in the order they were won.
     pub seeds: Vec<Species>,
     /// Mana by gem colour. Colours with no job yet just stockpile.
+    #[serde(deserialize_with = "crate::lenient")]
     pub mana: [u32; 6],
     /// The herbarium: species that have bloomed at least once, in the order they first did (`bloom`).
     pub herbarium: Vec<Species>,
@@ -164,11 +174,17 @@ pub struct Garden {
     pub crystals: Vec<Crystal>,
     /// Bumbleina's energy, 0 to `energy::FULL - 1`. Never drains (#11).
     pub energy: u32,
+    /// Focused minutes each pot has grown toward its bloom (`bloom`); a missing entry is 0.
+    pub grown: Vec<u32>,
+    /// Pots watered since they last bloomed or emptied: one watering a growth.
+    pub watered: Vec<bool>,
+    /// Pots regrowing after a harvest, until they are emptied or planted again.
+    pub harvested: Vec<bool>,
 }
 
 impl Default for Garden {
     fn default() -> Garden {
-        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0 }
+        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0, grown: vec![], watered: vec![], harvested: vec![] }
     }
 }
 
@@ -234,7 +250,7 @@ impl Garden {
     }
 
     /// Plants and pours into the first empty pot, which becomes a bud at once. Green mana grows `seed`
-    /// (spending it); purple grows a crystal picked by `roll` (plus the pots already filled, so two pours on one roll can differ) and needs no seed. Other colours have no job yet.
+    /// (spending it; a mushroom seed belongs in the Caves); purple grows a crystal picked by `roll` (plus the pots already filled, so two pours on one roll can differ) and needs no seed. Other colours have no job yet.
     /// Returns the bud, or None (nothing spent) without a free pot, enough mana, the seed, or the colour open at `level`.
     pub fn pour(&mut self, seed: Option<Species>, colour: u8, roll: u64, level: u32) -> Option<Bud> {
         let pot = self.free_pot()?;
@@ -243,7 +259,7 @@ impl Garden {
         }
         let bud = match colour {
             GREEN => {
-                let at = self.seeds.iter().position(|&s| Some(s) == seed)?;
+                let at = self.seeds.iter().position(|&s| Some(s) == seed && !s.grows_in_caves())?;
                 Bud::Plant(self.seeds.remove(at))
             }
             PURPLE => Bud::Crystal(Crystal::ALL[(mix(roll.wrapping_add(self.pots.iter().flatten().count() as u64)) % 6) as usize]),
@@ -251,6 +267,9 @@ impl Garden {
         };
         self.mana[colour as usize] -= POUR;
         self.pots[pot] = Some(bud);
+        self.grown.get_mut(pot).into_iter().for_each(|g| *g = 0);
+        self.watered.get_mut(pot).into_iter().for_each(|w| *w = false);
+        self.harvested.get_mut(pot).into_iter().for_each(|h| *h = false);
         Some(bud)
     }
 }
@@ -319,6 +338,13 @@ mod tests {
         g.seeds.push(Species::Corn);
         assert_eq!(g.pour(Some(Species::Corn), GREEN, 0, 2), None);
         assert_eq!(g.mana[3], 1);
+    }
+
+    #[test]
+    fn mushroom_seeds_no_longer_go_to_garden_pots() {
+        let mut g = Garden { seeds: vec![Species::Button], mana: [0, 0, 0, POUR, 0, 0], ..Default::default() };
+        assert_eq!(g.pour(Some(Species::Button), GREEN, 0, 99), None);
+        assert_eq!((g.seeds.clone(), g.mana[GREEN as usize], g.free_pot()), (vec![Species::Button], POUR, Some(0)), "nothing spent");
     }
 
     #[test]

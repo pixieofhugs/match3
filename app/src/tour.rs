@@ -10,10 +10,10 @@ use coven_meta::focus::{Session, DEFAULT_PRESET};
 use macroquad::{time::get_time, window::get_internal_gl};
 
 /// The tour from Main, in order. Each leg is a real route: the old screen's exit, then the new one's entrance.
-pub const TOUR: [Screen; 25] = {
+pub const TOUR: [Screen; 32] = {
     use Screen::*;
     [
-        Journal, Main, Herbarium, Main, Feed, Main, PotSheet, Main, Settings, Apps { from_settings: true }, Settings,
+        Journal, Main, GardenPlace, Herbarium, Main, BarnPlace, Main, CavesPlace, Main, KitchenPlace, Main, Feed, Main, PotSheet, Main, Settings, Apps { from_settings: true }, Settings,
         Create { editing: true }, Main, FocusSetup, FocusRun, FocusDone, BreakOver, Reunion, StarterGift, LevelStart,
         Play, Pause, Win, OutOfMoves, BankEmpty,
     ]
@@ -71,7 +71,7 @@ impl Tour {
         if now - self.start < WARM {
             return;
         }
-        if !self.passive && phase(flow.going.is_some(), flow.busy(mode)) == "idle" {
+        if !self.passive && phase(flow.going.is_some(), flow.arriving(mode)) == "idle" {
             self.leg = None;
             let since = *self.settled.get_or_insert(now);
             if now - since > DWELL {
@@ -98,7 +98,7 @@ impl Tour {
             }
         }
         let name = format!("{mode:?}"); // "Apps { from_settings: true }" logs as Apps
-        self.timing = Some((name.split(' ').next().unwrap_or_default().to_string(), phase(flow.going.is_some(), flow.busy(mode))));
+        self.timing = Some((name.split(' ').next().unwrap_or_default().to_string(), phase(flow.going.is_some(), flow.arriving(mode))));
     }
 
     /// Call right before `next_frame`: the draws are batched, so flush them to count the submit as our work.
@@ -132,7 +132,7 @@ mod tests {
         use Screen::*;
         [Edit, Rig, Stats { from_settings: false }, Gallery, Bloom]
     };
-    const VARIANTS: usize = 25;
+    const VARIANTS: usize = 29;
 
     /// (a unique index, whether TOUR visits it). No `_` arm: a new Screen variant won't compile until it's placed here.
     fn slot(s: Screen) -> (usize, bool) {
@@ -143,7 +143,8 @@ mod tests {
             Stats { .. } => (9, false), Gallery => (10, false), BankEmpty => (11, true), FocusSetup => (12, true),
             Apps { .. } => (13, true), FocusRun => (14, true), FocusDone => (15, true), PotSheet => (16, true),
             Bloom => (17, false), Feed => (18, true), Herbarium => (19, true), Journal => (20, true),
-            Reunion => (21, true), Create { .. } => (22, true), StarterGift => (23, true), BreakOver => (24, true),
+            Reunion => (21, true), Create { .. } => (22, true), StarterGift => (23, true), BreakOver => (24, true), GardenPlace => (25, true),
+            BarnPlace => (26, true), CavesPlace => (27, true), KitchenPlace => (28, true),
         }
     }
 

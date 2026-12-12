@@ -39,7 +39,7 @@ impl Store {
 
     pub fn write(&self, save: &Save) {
         let Some(path) = &self.path else { return };
-        let tmp = path.with_extension("json.tmp");
+        let tmp = path.with_extension(format!("json.tmp.{}", std::process::id())); // per process, so two games never share a temp file
         let result = path
             .parent()
             .map_or(Ok(()), std::fs::create_dir_all)
@@ -48,7 +48,8 @@ impl Store {
                 f.write_all(save.to_json().as_bytes())?;
                 f.sync_all() // else a crash after the rename can leave an empty save
             })
-            .and_then(|_| std::fs::rename(&tmp, path));
+            .and_then(|_| std::fs::rename(&tmp, path))
+            .and_then(|_| std::fs::File::open(path.parent().unwrap_or(Path::new(".")))?.sync_all()); // else power loss can bring back the old save
         self.paused.set(result.is_err());
         if let Err(e) = result {
             eprintln!("save failed: {}: {e}", path.display());
@@ -57,7 +58,7 @@ impl Store {
 }
 
 /// The save at `path`, a fresh one if there is no file yet, or None when the file
-/// can't be read or set aside, so the caller keeps memory-only and never overwrites it.
+/// can't be read or parsed, so the caller keeps memory-only and never overwrites it.
 fn load(path: &Path) -> Option<Save> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
@@ -70,14 +71,8 @@ fn load(path: &Path) -> Option<Save> {
     match Save::from_json(&text) {
         Ok(save) => Some(save),
         Err(e) => {
-            let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-            let aside = path.with_extension(format!("json.bad.{stamp}"));
-            if let Err(re) = std::fs::rename(path, &aside) {
-                eprintln!("save {}: {e}; could not set aside ({re}), playing without saving", path.display());
-                return None;
-            }
-            eprintln!("save {}: {e}; kept as {}", path.display(), aside.display());
-            Some(Save::new())
+            eprintln!("save {}: {e}; playing without saving, file left untouched", path.display());
+            None
         }
     }
 }
@@ -85,7 +80,8 @@ fn load(path: &Path) -> Option<Save> {
 /// The bank a SIGILS_BANK test run starts with. Some = memory-only, so the real save is never touched;
 /// every debug write to the save must check this, not just that SIGILS_BANK is set.
 pub fn test_bank() -> Option<u32> {
-    parse_bank(std::env::var("SIGILS_BANK").ok().as_deref())
+    static BANK: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new(); // read once: draw code asks every frame
+    *BANK.get_or_init(|| parse_bank(std::env::var("SIGILS_BANK").ok().as_deref()))
 }
 
 fn parse_bank(v: Option<&str>) -> Option<u32> {
@@ -148,17 +144,14 @@ mod tests {
     }
 
     #[test]
-    fn corrupt_file_is_set_aside_and_a_fresh_save_starts() {
+    fn unparseable_file_goes_memory_only_and_stays_untouched() {
         let dir = std::env::temp_dir().join(format!("sigils-store-bad-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("save.json");
         std::fs::write(&path, "{").unwrap();
-        assert!(load(&path).is_some());
-        assert!(!path.exists());
-        let aside: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
-        assert_eq!(aside.len(), 1);
-        assert!(aside[0].to_string_lossy().contains("json.bad."));
-        assert_eq!(std::fs::read_to_string(&aside[0]).unwrap(), "{");
+        assert!(load(&path).is_none());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

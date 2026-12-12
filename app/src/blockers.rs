@@ -2,10 +2,11 @@
 //! language: soft glows, star sparkles, silver and pearls. Rules: design/levels.md. Art notes: design/level-art.md.
 //! Sizes: `h` is half a board cell; everything is drawn in units of it.
 use crate::jewel::{clock, loop_env, draw_circle, draw_circle_lines, hash, keys, pearl, silver_line, silver_path, silver_ring, sparkle, Jewels, GEMS, LIGHT, SHAPES};
+use crate::stage::{draw_line, draw_rectangle, draw_rectangle_lines, draw_triangle};
 use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
+use crate::ui::theme::ART_OUTLINE;
 
-pub(crate) const OUTLINE: Color = Color::new(0.086, 0.051, 0.2, 1.0); // the UI's frame outline, #160d33
 /// The invaders' magic: a hot orchid used only as small accents (knots, runes, thorn tips).
 pub(crate) const HEX: Color = Color::new(0.96, 0.42, 0.86, 1.0);
 
@@ -60,9 +61,9 @@ impl Jewels {
         let at = |(x, y, _): (f32, f32, f32)| c + vec2(x, y) * h;
         for &p in &puffs {
             let q = at(p);
-            draw_circle(q.x, q.y, (p.2 + 0.07) * h, OUTLINE);
+            draw_circle(q.x, q.y, (p.2 + 0.07) * h, ART_OUTLINE);
         }
-        let shade = lerp(body, OUTLINE, 0.35);
+        let shade = lerp(body, ART_OUTLINE, 0.35);
         for &p in &puffs {
             let q = at(p);
             draw_circle(q.x, q.y + p.2 * h * 0.12, p.2 * h, shade);
@@ -76,7 +77,7 @@ impl Jewels {
             draw_circle(q.x, q.y, p.2 * h * 0.32, rgba(WHITE, 0.35));
         }
         // a sleepy, grumpy face: closed eyes, a small pout; the storm frowns
-        let ink = lerp(OUTLINE, body, 0.15);
+        let ink = lerp(ART_OUTLINE, body, 0.15);
         let face = c + vec2(0.0, 0.12 * h);
         for side in [-1.0f32, 1.0] {
             let e = face + vec2(side * 0.24 * h, 0.0);
@@ -158,7 +159,7 @@ impl Jewels {
             body_c + p.rotate(Vec2::from_angle(tilt)) * h
         }).collect();
         let outline: Vec<Vec2> = shape.iter().map(|&p| body_c + (p - body_c) * 1.14).collect();
-        fan(body_c, &outline, OUTLINE);
+        fan(body_c, &outline, ART_OUTLINE);
         fan(body_c, &shape, Color::new(0.86, 0.82, 0.96, 1.0));
         let inner: Vec<Vec2> = shape.iter().map(|&p| body_c + (p - body_c) * 0.78 - vec2(0.05, 0.07) * h).collect();
         fan(body_c - vec2(0.05, 0.07) * h, &inner, Color::new(0.97, 0.95, 1.0, 1.0));
@@ -186,7 +187,7 @@ impl Jewels {
         let s = h * 0.9;
         for d in [vec2(1.0, 1.0), vec2(1.0, -1.0)] {
             let (a, b) = (c - d * s * 0.92, c + d * s * 0.92);
-            draw_line(a.x, a.y, b.x, b.y, h * 0.2, OUTLINE);
+            draw_line(a.x, a.y, b.x, b.y, h * 0.2, ART_OUTLINE);
             draw_line(a.x, a.y, b.x, b.y, h * 0.14, plum);
             let n = vec2(-d.y, d.x).normalize() * h * 0.05;
             draw_line(a.x + n.x, a.y + n.y, b.x + n.x, b.y + n.y, h * 0.03, edge);
@@ -202,14 +203,14 @@ impl Jewels {
         for sgn in [-1.0f32, 1.0] {
             let loop_c = knot + vec2(sgn * 0.22, -0.1) * h;
             let pts = ellipse(loop_c, 0.21 * h, 0.13 * h, sgn * (0.35 + flutter), 16);
-            fan(loop_c, &pts.iter().map(|&p| loop_c + (p - loop_c) * 1.22).collect::<Vec<_>>(), OUTLINE);
+            fan(loop_c, &pts.iter().map(|&p| loop_c + (p - loop_c) * 1.22).collect::<Vec<_>>(), ART_OUTLINE);
             fan(loop_c, &pts, plum);
             let hole = ellipse(loop_c + vec2(sgn * 0.03, 0.0) * h, 0.08 * h, 0.045 * h, sgn * 0.35, 12);
             fan(loop_c + vec2(sgn * 0.04, 0.0) * h, &hole, Color::new(0.2, 0.06, 0.26, 1.0));
             let tail = [knot, knot + vec2(sgn * 0.12, 0.32) * h, knot + vec2(sgn * 0.23, 0.27) * h];
             draw_triangle(tail[0], tail[1], tail[2], plum);
         }
-        draw_circle(knot.x, knot.y, 0.17 * h, OUTLINE);
+        draw_circle(knot.x, knot.y, 0.17 * h, ART_OUTLINE);
         draw_circle(knot.x, knot.y, 0.13 * h, plum);
         // the hex: a little glowing eye, half-lidded
         let pulse = 0.6 + 0.4 * (t * 2.4 + hash(seed, 2) * TAU).sin().abs();
@@ -228,10 +229,10 @@ impl Jewels {
         let f = fill.min(6) as f32 / 6.0;
         self.glow(bowl, h * 1.2, rgba(g, 0.18 + 0.35 * f));
         // neck behind the bowl
-        draw_rectangle(c.x - 0.26 * h, c.y - 0.62 * h, 0.52 * h, 0.4 * h, OUTLINE);
+        draw_rectangle(c.x - 0.26 * h, c.y - 0.62 * h, 0.52 * h, 0.4 * h, ART_OUTLINE);
         draw_rectangle(c.x - 0.2 * h, c.y - 0.58 * h, 0.4 * h, 0.36 * h, Color::new(0.75, 0.8, 0.95, 0.25));
-        draw_circle(bowl.x, bowl.y, br * 1.1, OUTLINE);
-        draw_circle(bowl.x, bowl.y, br * 1.04, lerp(OUTLINE, g, 0.7));
+        draw_circle(bowl.x, bowl.y, br * 1.1, ART_OUTLINE);
+        draw_circle(bowl.x, bowl.y, br * 1.04, lerp(ART_OUTLINE, g, 0.7));
         // empty glass still shows its colour: the gem's hue over the night plate
         draw_circle(bowl.x, bowl.y, br, lerp(Color::new(0.14, 0.09, 0.3, 1.0), g, 0.32));
         // liquid: the disc below the fill line, fanned from a point inside it
@@ -279,12 +280,12 @@ impl Jewels {
             let a = i as f32 * TAU / 9.0 + 0.2;
             c + vec2(a.cos(), a.sin() * 0.92) * h * (0.78 + 0.1 * hash(seed, i))
         }).collect();
-        fan(c, &pts.iter().map(|&p| c + (p - c) * 1.1).collect::<Vec<_>>(), OUTLINE);
+        fan(c, &pts.iter().map(|&p| c + (p - c) * 1.1).collect::<Vec<_>>(), ART_OUTLINE);
         fan(c, &pts, Color::new(0.24, 0.22, 0.33, 1.0));
         let top: Vec<Vec2> = pts.iter().map(|&p| c - vec2(0.04, 0.1) * h + (p - c) * 0.8).collect();
         fan(c - vec2(0.04, 0.1) * h, &top, Color::new(0.36, 0.33, 0.47, 1.0));
-        polyline(&[pts[5], pts[5].lerp(c, 0.35), pts[5].lerp(c, 0.35) + vec2(0.1, 0.12) * h], h * 0.035, OUTLINE);
-        polyline(&[pts[1], pts[1].lerp(c, 0.3) + vec2(-0.05, 0.0) * h], h * 0.03, OUTLINE);
+        polyline(&[pts[5], pts[5].lerp(c, 0.35), pts[5].lerp(c, 0.35) + vec2(0.1, 0.12) * h], h * 0.035, ART_OUTLINE);
+        polyline(&[pts[1], pts[1].lerp(c, 0.3) + vec2(-0.05, 0.0) * h], h * 0.03, ART_OUTLINE);
         // the seal: a ring with an almond eye; it wakes now and then
         let s = c - vec2(0.04, 0.08) * h;
         let wake = keys(clock(t, seed, 4, 4.5, 2.0), &[(0.0, 0.4), (0.7, 0.4), (0.78, 1.0), (0.9, 1.0), (1.0, 0.4)]);
@@ -320,7 +321,7 @@ impl Jewels {
                 let a = a0 + u * 2.2 + 0.08 * (ph + u * 5.0).sin();
                 c + Vec2::from_angle(a) * r
             }).collect();
-            polyline(&pts, h * 0.2, OUTLINE);
+            polyline(&pts, h * 0.2, ART_OUTLINE);
             polyline(&pts, h * 0.13, vine);
             polyline(&pts[..10], h * 0.03, lit);
             for i in (2..13).step_by(2) {
@@ -337,14 +338,14 @@ impl Jewels {
         self.glow(c, h * 0.45, rgba(HEX, 0.25 + 0.2 * pulse));
         for k in 0..5 {
             let q = c + Vec2::from_angle(k as f32 * TAU / 5.0 - PI / 2.0) * 0.12 * h;
-            draw_circle(q.x, q.y, 0.13 * h, OUTLINE);
+            draw_circle(q.x, q.y, 0.13 * h, ART_OUTLINE);
         }
         for k in 0..5 {
             let q = c + Vec2::from_angle(k as f32 * TAU / 5.0 - PI / 2.0) * 0.12 * h;
             draw_circle(q.x, q.y, 0.1 * h, Color::new(0.62, 0.22, 0.56, 1.0));
         }
         for side in [-1.0f32, 1.0] {
-            polyline(&arc(c + vec2(side * 0.07, 0.0) * h, 0.04 * h, 0.15 * PI, 0.85 * PI), h * 0.025, OUTLINE);
+            polyline(&arc(c + vec2(side * 0.07, 0.0) * h, 0.04 * h, 0.15 * PI, 0.85 * PI), h * 0.025, ART_OUTLINE);
         }
     }
 
@@ -358,12 +359,12 @@ impl Jewels {
         self.glow(c + vec2(0.0, 0.3 * h), h * 2.2, Color::new(0.6, 0.35, 0.85, 0.22));
         // base mound
         let mound = ellipse(vec2(c.x, y1), 1.0 * h, 0.26 * h, 0.0, 24);
-        fan(vec2(c.x, y1), &mound.iter().map(|&p| vec2(c.x, y1) + (p - vec2(c.x, y1)) * 1.08).collect::<Vec<_>>(), OUTLINE);
+        fan(vec2(c.x, y1), &mound.iter().map(|&p| vec2(c.x, y1) + (p - vec2(c.x, y1)) * 1.08).collect::<Vec<_>>(), ART_OUTLINE);
         fan(vec2(c.x, y1), &mound, stone_dk);
         // body, slightly flared at the foot
         let body = [vec2(x0 + 0.05 * h, y0), vec2(x1 - 0.05 * h, y0), vec2(x1 + 0.08 * h, y1), vec2(x0 - 0.08 * h, y1)];
         let mid = vec2(c.x, (y0 + y1) / 2.0);
-        fan(mid, &body.map(|p| mid + (p - mid) * vec2(1.1, 1.03)), OUTLINE);
+        fan(mid, &body.map(|p| mid + (p - mid) * vec2(1.1, 1.03)), ART_OUTLINE);
         fan(mid, &body, stone);
         draw_rectangle(c.x + 0.25 * h, y0, 0.32 * h, y1 - y0, rgba(stone_dk, 0.6));
         // brick courses
@@ -382,20 +383,20 @@ impl Jewels {
         let win = vec2(c.x, c.y + 0.25 * h);
         let flick = 0.8 + 0.2 * (t * 7.0 + hash(seed, 1) * TAU).sin() * (t * 3.1).sin();
         self.glow(win, h * 0.6, Color::new(1.0, 0.75, 0.5, 0.45 * flick));
-        draw_rectangle(win.x - 0.2 * h, win.y - 0.05 * h, 0.4 * h, 0.35 * h, OUTLINE);
-        draw_circle(win.x, win.y - 0.05 * h, 0.2 * h, OUTLINE);
+        draw_rectangle(win.x - 0.2 * h, win.y - 0.05 * h, 0.4 * h, 0.35 * h, ART_OUTLINE);
+        draw_circle(win.x, win.y - 0.05 * h, 0.2 * h, ART_OUTLINE);
         draw_rectangle(win.x - 0.15 * h, win.y - 0.05 * h, 0.3 * h, 0.3 * h, Color::new(1.0, 0.82, 0.55, flick));
         draw_circle(win.x, win.y - 0.05 * h, 0.15 * h, Color::new(1.0, 0.82, 0.55, flick));
         draw_circle(win.x - 0.02 * h, win.y + 0.02 * h, 0.09 * h, Color::new(0.55, 0.3, 0.6, 1.0));
         draw_circle(win.x + 0.03 * h, win.y - 0.01 * h, 0.08 * h, Color::new(1.0, 0.82, 0.55, flick));
-        draw_rectangle(c.x - 0.18 * h, y1 - 0.5 * h, 0.36 * h, 0.5 * h, OUTLINE);
-        draw_circle(c.x, y1 - 0.5 * h, 0.18 * h, OUTLINE);
+        draw_rectangle(c.x - 0.18 * h, y1 - 0.5 * h, 0.36 * h, 0.5 * h, ART_OUTLINE);
+        draw_circle(c.x, y1 - 0.5 * h, 0.18 * h, ART_OUTLINE);
         // damage: cracks, then missing stones (night shows through)
         if dmg >= 2 {
-            polyline(&[vec2(x0 + 0.1 * h, y0 + 0.5 * h), vec2(x0 + 0.3 * h, y0 + 0.75 * h), vec2(x0 + 0.22 * h, y0 + 1.0 * h), vec2(x0 + 0.38 * h, y0 + 1.2 * h)], h * 0.04, OUTLINE);
+            polyline(&[vec2(x0 + 0.1 * h, y0 + 0.5 * h), vec2(x0 + 0.3 * h, y0 + 0.75 * h), vec2(x0 + 0.22 * h, y0 + 1.0 * h), vec2(x0 + 0.38 * h, y0 + 1.2 * h)], h * 0.04, ART_OUTLINE);
         }
         if dmg >= 4 {
-            polyline(&[vec2(x1 - 0.05 * h, y0 + 1.3 * h), vec2(x1 - 0.3 * h, y0 + 1.5 * h), vec2(x1 - 0.2 * h, y0 + 1.75 * h)], h * 0.04, OUTLINE);
+            polyline(&[vec2(x1 - 0.05 * h, y0 + 1.3 * h), vec2(x1 - 0.3 * h, y0 + 1.5 * h), vec2(x1 - 0.2 * h, y0 + 1.75 * h)], h * 0.04, ART_OUTLINE);
             draw_rectangle(x1 - 0.32 * h, y0 + 0.45 * h, 0.26 * h, 0.17 * h, Color::new(0.1, 0.06, 0.2, 1.0));
             for (k, p) in [vec2(x1 + 0.25 * h, y1 - 0.05 * h), vec2(x0 - 0.3 * h, y1 + 0.05 * h)].iter().enumerate() {
                 let rock = ellipse(*p, 0.12 * h, 0.08 * h, k as f32, 7);
@@ -404,7 +405,7 @@ impl Jewels {
         }
         if dmg >= 6 {
             draw_rectangle(x0 + 0.08 * h, y0 + 1.35 * h, 0.22 * h, 0.17 * h, Color::new(0.1, 0.06, 0.2, 1.0));
-            polyline(&[vec2(c.x, y0), vec2(c.x + 0.1 * h, y0 + 0.4 * h), vec2(c.x - 0.05 * h, y0 + 0.7 * h)], h * 0.05, OUTLINE);
+            polyline(&[vec2(c.x, y0), vec2(c.x + 0.1 * h, y0 + 0.4 * h), vec2(c.x - 0.05 * h, y0 + 0.7 * h)], h * 0.05, ART_OUTLINE);
         }
         // the wizard's hat as the roof: a bent cone with a silver band and a star buckle.
         // It sways; damage tips it over.
@@ -418,8 +419,8 @@ impl Jewels {
         let hat = Color::new(0.34, 0.17, 0.55, 1.0);
         let cone = [brim_c - up.perp() * 0.55 * h, bend - up.perp() * 0.22 * h, tip, bend + up.perp() * 0.2 * h, brim_c + up.perp() * 0.55 * h];
         let cone_mid = brim_c + up * 0.4 * h;
-        fan(cone_mid, &cone.map(|p| cone_mid + (p - cone_mid) * 1.12), OUTLINE);
-        fan(brim_c, &brim.iter().map(|&p| brim_c + (p - brim_c) * 1.1).collect::<Vec<_>>(), OUTLINE);
+        fan(cone_mid, &cone.map(|p| cone_mid + (p - cone_mid) * 1.12), ART_OUTLINE);
+        fan(brim_c, &brim.iter().map(|&p| brim_c + (p - brim_c) * 1.1).collect::<Vec<_>>(), ART_OUTLINE);
         fan(brim_c, &brim, hat);
         fan(cone_mid, &cone, hat);
         draw_triangle(cone[0], cone[1], cone_mid, Color::new(0.45, 0.25, 0.68, 1.0));
@@ -456,7 +457,7 @@ impl Jewels {
             // a round charm on a little silver loop
             let cc = c + vec2(0.0, 0.08 * r);
             silver_ring(cc - vec2(0.0, 0.62 * r), 0.12 * r, r * 0.04);
-            draw_circle(cc.x, cc.y, 0.5 * r, OUTLINE);
+            draw_circle(cc.x, cc.y, 0.5 * r, ART_OUTLINE);
             draw_circle(cc.x, cc.y, 0.46 * r, Color::new(inner.r * 0.3, inner.g * 0.25, inner.b * 0.4, 1.0));
             self.glow(cc, 0.6 * r, rgba(inner, 0.55));
             silver_ring(cc, 0.47 * r, r * 0.05);
@@ -477,7 +478,7 @@ impl Jewels {
                 silver_line(head, point, 0.09 * r);
                 draw_triangle(point + vec2(0.05, 0.05) * r, point - vec2(0.05, -0.03) * r, point + vec2(-0.03, 0.05) * r, WHITE);
                 self.glow(head, 0.45 * r, Color::new(1.0, 0.95, 0.75, 0.6));
-                draw_circle(head.x, head.y, 0.27 * r, OUTLINE);
+                draw_circle(head.x, head.y, 0.27 * r, ART_OUTLINE);
                 draw_circle(head.x, head.y, 0.24 * r, Color::new(1.0, 0.95, 0.75, 1.0));
                 draw_circle(head.x + 0.11 * r, head.y - 0.07 * r, 0.21 * r, Color::new(0.12, 0.07, 0.28, 1.0));
                 pearl(head + vec2(0.24, 0.24) * r, 0.07 * r);
@@ -497,7 +498,7 @@ impl Jewels {
                 for (i, col) in [GEMS[0], GEMS[4]].into_iter().enumerate() {
                     let a0 = i as f32 * PI + t * 0.8;
                     let pts = arc(c, 0.36 * r, a0, a0 + PI * 0.75);
-                    polyline(&pts, 0.12 * r, OUTLINE);
+                    polyline(&pts, 0.12 * r, ART_OUTLINE);
                     polyline(&pts, 0.07 * r, col);
                     let end = pts[10];
                     let d = Vec2::from_angle(a0 + PI * 0.75 + PI / 2.0);
@@ -534,8 +535,8 @@ impl Jewels {
                 // the teacup: bowl, saucer, handle, and tea that swirls
                 let cup = c + vec2(0.0, 0.0 * r);
                 let saucer = ellipse(cup + vec2(0.0, 0.42) * r, 0.55 * r, 0.12 * r, 0.0, 20);
-                fan(cup + vec2(0.0, 0.42) * r, &saucer, crate::jewel::SILVER);
-                draw_circle_lines(cup.x + 0.42 * r, cup.y + 0.02 * r, 0.14 * r, 0.06 * r, crate::jewel::SILVER);
+                fan(cup + vec2(0.0, 0.42) * r, &saucer, crate::jewel::METAL);
+                draw_circle_lines(cup.x + 0.42 * r, cup.y + 0.02 * r, 0.14 * r, 0.06 * r, crate::jewel::METAL);
                 let bowl: Vec<Vec2> = (0..=16).map(|i| cup + Vec2::from_angle(i as f32 * PI / 16.0) * vec2(0.45, 0.4) * r).collect();
                 let mut b2 = bowl.clone();
                 b2.push(cup);

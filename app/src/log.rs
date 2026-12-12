@@ -1,5 +1,5 @@
 //! Play log: one line per event, `unix_ms event key=value ...`, appended to a file on the device.
-//! Pull it from the phone with `adb exec-out run-as dev.pixie.starshinesigils cat files/events.log`.
+//! Pull it from the phone with `adb exec-out run-as dev.pixie.starshinesigils cat files/events.log.1 files/events.log`.
 use std::io::{Read, Write};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -21,11 +21,26 @@ pub fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
+/// A panic becomes one `panic` line in the play log (so the upload carries it), then the default hook runs.
+pub fn install_panic_hook() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let msg = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_default();
+        let at = info.location().map_or(String::new(), |l| format!(" at {}:{}", l.file(), l.line()));
+        log("panic", &format!("{msg}{at}").replace('\n', " "));
+        default(info);
+    }));
+}
+
 pub fn log(event: &str, fields: &str) {
-    if crate::store::test_bank().is_some() {
-        return; // agent runs keep out of the real play log
+    log_to(crate::store::test_bank().is_some(), &path(), event, fields);
+}
+
+/// A test run (an agent's SIGILS_BANK run) keeps out of the real play log.
+fn log_to(test_run: bool, p: &str, event: &str, fields: &str) {
+    if !test_run {
+        append(p, &format!("{} {event} {fields}\n", now_ms()));
     }
-    append(&path(), &format!("{} {event} {fields}\n", now_ms()));
 }
 
 /// One `write_all` on an O_APPEND file, so lines from concurrent writers never interleave.
@@ -42,14 +57,12 @@ fn append(p: &str, line: &str) {
 fn test_bank_runs_skip_the_log_and_concurrent_lines_stay_whole() {
     let dir = std::env::temp_dir().join(format!("sigils-log-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let real = path();
-    let before = std::fs::metadata(&real).map(|m| m.len()).ok();
-    std::env::set_var("SIGILS_BANK", "50");
-    log("open", "");
-    std::env::remove_var("SIGILS_BANK");
-    assert_eq!(std::fs::metadata(&real).map(|m| m.len()).ok(), before);
-
     let f = dir.join("events.log").to_string_lossy().into_owned();
+    log_to(true, &f, "open", "");
+    assert!(!dir.exists(), "a test run writes nothing");
+    log_to(false, &f, "open", "");
+    assert!(std::fs::read_to_string(&f).unwrap().contains(" open "));
+    std::fs::remove_file(&f).unwrap();
     let ts: Vec<_> = (0..2)
         .map(|t| {
             let f = f.clone();
@@ -84,7 +97,7 @@ pub fn upload(log: &str, addr: &str) -> std::io::Result<()> {
     f.take(MAX_POST as u64).read_to_end(&mut data)?;
     let n = complete_lines(&data, MAX_POST);
     if n == 0 {
-        return Ok(());
+        return rotate_if_caught_up(log, &sent_path, sent, len);
     }
     let mut s = std::net::TcpStream::connect_timeout(&addr.parse().map_err(std::io::Error::other)?, Duration::from_secs(5))?;
     s.set_read_timeout(Some(Duration::from_secs(15)))?;
@@ -97,7 +110,37 @@ pub fn upload(log: &str, addr: &str) -> std::io::Result<()> {
     if resp.split_whitespace().nth(1) != Some("200") {
         return Err(std::io::Error::other(format!("receiver said: {}", resp.lines().next().unwrap_or(""))));
     }
-    std::fs::write(sent_path, (sent + n as u64).to_string())
+    let sent = sent + n as u64;
+    let tmp = format!("{sent_path}.tmp"); // a kill mid-write must not leave .sent empty (it would reset to 0)
+    std::fs::write(&tmp, sent.to_string())?;
+    std::fs::rename(&tmp, &sent_path)?;
+    rotate_if_caught_up(log, &sent_path, sent, std::fs::metadata(log)?.len())
+}
+
+/// Everything is uploaded and the log is big: keep it as `<log>.1` and start over, so the stats read stays small.
+/// Rotating a small log would throw away the stats history; this way `.1` plus the log hold at least MAX_POST.
+fn rotate_if_caught_up(log: &str, sent_path: &str, sent: u64, len: u64) -> std::io::Result<()> {
+    if len < MAX_POST as u64 || sent != len {
+        return Ok(());
+    }
+    std::fs::write(sent_path, "0")?; // first: a crash between the two steps re-sends, the receiver drops duplicates
+    let old = format!("{log}.1");
+    std::fs::rename(log, &old)?;
+    // a line appended after the `sent == len` check landed in `.1` past `sent`: carry it onto the new log so it is uploaded
+    let all = std::fs::read(&old)?;
+    match all.get(len as usize..).filter(|t| !t.is_empty()) {
+        Some(t) => {
+            std::fs::OpenOptions::new().create(true).append(true).open(log)?.write_all(t)?;
+            // the tail now lives in the new log; leaving it in `.1` too would make read_all count it twice
+            std::fs::OpenOptions::new().write(true).open(&old)?.set_len(len)
+        }
+        None => Ok(()),
+    }
+}
+
+/// The old log plus the current one, for the stats screen.
+pub fn read_all(p: &str) -> String {
+    std::fs::read_to_string(format!("{p}.1")).unwrap_or_default() + &std::fs::read_to_string(p).unwrap_or_default()
 }
 
 #[test]
@@ -129,7 +172,7 @@ pub fn summary(text: &str, now: u64) -> Vec<String> {
     const DAY: u64 = 24 * 3600 * 1000;
     let (mut play_ms, mut last, mut opens) = (0, 0, 0);
     let (mut starts, mut wins, mut losses, mut near) = (0, 0, 0, 0);
-    let mut best_cascade = 0;
+    let (mut best_cascade, mut panics) = (0, 0);
     let mut levels: Vec<(u64, u32, u32)> = Vec::new(); // level, attempts, wins
     for line in text.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
@@ -150,6 +193,7 @@ pub fn summary(text: &str, now: u64) -> Vec<String> {
                     None => levels.push((lvl, 1, 0)),
                 }
             }
+            "panic" => panics += 1,
             "swap" => best_cascade = best_cascade.max(field(&parts, "cascades").unwrap_or(0)),
             "end" if field(&parts, "won") == Some(1) => {
                 wins += today as u32;
@@ -173,6 +217,7 @@ pub fn summary(text: &str, now: u64) -> Vec<String> {
         "all time".to_string(),
         format!("near-miss losses (3 or fewer goals left): {near}"),
         format!("biggest cascade: {best_cascade}"),
+        format!("crashes: {panics}"),
         "level: wins / attempts".to_string(),
     ];
     out.extend(levels.iter().map(|(l, a, w)| format!("{l}: {w} / {a}  ({}%)", w * 100 / a)));
@@ -192,15 +237,17 @@ fn summary_counts() {
          {} end level=1 won=0 moves_left=0 goals_left=2\n\
          {} start level=1 seed=7 moves=20\n\
          {} end level=1 won=1 moves_left=3 goals_left=0\n\
+         {} panic boom at x.rs:1\n\
          garbage line\n",
-        t(2 * day), t(600_000), t(590_000), t(560_000), t(500_000), t(440_000), t(380_000),
+        t(2 * day), t(600_000), t(590_000), t(560_000), t(500_000), t(440_000), t(380_000), t(370_000),
     );
     let s = summary(&log, now);
     assert_eq!(s[1], "3 min played · 1 opens");
     assert_eq!(s[2], "2 levels started · 1 won · 1 lost");
     assert_eq!(s[5], "near-miss losses (3 or fewer goals left): 1");
     assert_eq!(s[6], "biggest cascade: 4");
-    assert_eq!(s[8], "1: 1 / 3  (33%)");
+    assert_eq!(s[7], "crashes: 1");
+    assert_eq!(s[9], "1: 1 / 3  (33%)");
 }
 
 #[test]
@@ -227,5 +274,41 @@ fn upload_sends_only_new_lines() {
     assert!(req.ends_with("\r\n\r\n1 open \n2 start level=1\n"), "{req}");
     assert_eq!(std::fs::read_to_string(format!("{log}.sent")).unwrap(), "24");
     upload(&log, &addr).unwrap(); // nothing new: no connection, so no hang
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn caught_up_log_rotates_and_stats_read_both() {
+    let dir = std::env::temp_dir().join(format!("sigils-rotate-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let log = dir.join("events.log").to_string_lossy().into_owned();
+    let sent = format!("{log}.sent");
+    std::fs::write(&log, "1 open \n").unwrap();
+    rotate_if_caught_up(&log, &sent, 8, 8).unwrap(); // caught up but small: untouched
+    assert!(std::path::Path::new(&log).exists() && !std::path::Path::new(&format!("{log}.1")).exists());
+    let big = "1 open \n".repeat(MAX_POST / 8);
+    std::fs::write(&log, &big).unwrap();
+    let len = big.len() as u64;
+    rotate_if_caught_up(&log, &sent, 3, len).unwrap(); // behind: untouched
+    assert!(std::path::Path::new(&log).exists());
+    rotate_if_caught_up(&log, &sent, len, len).unwrap();
+    assert!(!std::path::Path::new(&log).exists());
+    assert_eq!(std::fs::read_to_string(&sent).unwrap(), "0");
+    std::fs::write(&log, "2 start level=1\n").unwrap();
+    assert_eq!(read_all(&log), big + "2 start level=1\n");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_line_appended_during_rotation_is_carried_to_the_new_log() {
+    let dir = std::env::temp_dir().join(format!("sigils-rotate-race-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let log = dir.join("events.log").to_string_lossy().into_owned();
+    let big = "1 open \n".repeat(MAX_POST / 8);
+    let len = big.len() as u64;
+    std::fs::write(&log, big.clone() + "3 late\n").unwrap(); // landed after the caught-up check
+    rotate_if_caught_up(&log, &format!("{log}.sent"), len, len).unwrap();
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "3 late\n");
+    assert_eq!(std::fs::metadata(format!("{log}.1")).unwrap().len(), len);
     std::fs::remove_dir_all(dir).unwrap();
 }

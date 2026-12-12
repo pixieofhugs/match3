@@ -1,15 +1,39 @@
 //! The meta layer: what persists between levels. Pure and deterministic like `core`: no I/O, no clock,
 //! no global RNG (time and seeds, once something needs them, are passed in). `serde` lives here, never in `core`.
+pub mod barn;
 pub mod bloom;
+pub mod brew;
 pub mod bonus;
+pub mod caves;
 pub mod copy;
 pub mod energy;
 
 use serde::{Deserialize, Serialize};
 
+/// Reads a saved array into `[T; N]`, padding a short one with `Default` so a table can grow without breaking old saves. A longer
+/// one (from a newer build) is an error, so the file is left alone instead of loading cut short and being overwritten.
+pub fn lenient<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de> + Default + Copy, const N: usize>(d: D) -> Result<[T; N], D::Error> {
+    let v = Vec::<T>::deserialize(d)?;
+    if v.len() > N {
+        return Err(serde::de::Error::invalid_length(v.len(), &"at most the table's length"));
+    }
+    Ok(std::array::from_fn(|i| v.get(i).copied().unwrap_or_default()))
+}
+
+/// Like `lenient`, but pads a short array with `true`, for the on-by-default switches.
+pub fn lenient_on<'de, D: serde::Deserializer<'de>, const N: usize>(d: D) -> Result<[bool; N], D::Error> {
+    let v = Vec::<bool>::deserialize(d)?;
+    if v.len() > N {
+        return Err(serde::de::Error::invalid_length(v.len(), &"at most the table's length"));
+    }
+    Ok(std::array::from_fn(|i| v.get(i).copied().unwrap_or(true)))
+}
+
 pub mod focus;
 pub mod garden;
 pub mod journal;
+pub mod kitchen;
+pub mod level_pay;
 pub mod reunion;
 pub mod satchel;
 pub mod sim;
@@ -68,7 +92,7 @@ pub struct Save {
     #[serde(default)]
     pub garden: garden::Garden,
     /// Music, sound effects, vibration switches from Pause and Settings (#59). Old files get the defaults.
-    #[serde(default = "switches")]
+    #[serde(default = "switches", deserialize_with = "lenient_on")]
     pub sounds: [bool; 3],
     /// The block-list of distraction apps (#17). Files from before it start with the seed.
     #[serde(default = "wander::seed")]
@@ -97,6 +121,21 @@ pub struct Save {
     /// The tutorial switch (#297). On for new and old files alike.
     #[serde(default = "yes")]
     pub tutorial: bool,
+    /// Focus-timed producers and their basket (#443). Old files have none.
+    #[serde(default)]
+    pub brews: brew::Brews,
+    /// Reduced motion (#357): pages fade in instead of folding into stars. Off by default; old files load as off.
+    #[serde(default)]
+    pub calm: bool,
+    /// The Barn's animals, their lanterns and baskets, and the goods they made (#438). Old files have an empty barn.
+    #[serde(default)]
+    pub barn: barn::Barn,
+    /// The Caves' nooks of crystals and mushrooms (#439). Old files have empty ones; a mushroom already in a garden pot stays there.
+    #[serde(default)]
+    pub caves: caves::Caves,
+    /// The Kitchen's burners, recipe book and finished dishes (#434). Old files have an empty kitchen.
+    #[serde(default)]
+    pub kitchen: kitchen::Kitchen,
 }
 
 fn yes() -> bool {
@@ -108,8 +147,16 @@ fn switches() -> [bool; 3] {
 }
 
 impl Save {
+    /// A level won: its leftover moves come back to the bank, the garden pays, the kingdom steps on. Returns the garden's pay.
+    pub fn level_won(&mut self, idx: usize, moves_left: u32, cleared: [u32; 6], roll: u64) -> (garden::Species, [u32; 6]) {
+        self.bank.credit(moves_left);
+        let paid = self.garden.win(cleared, roll, self.progress.level());
+        self.progress.won(idx); // pushes the invaders back a step
+        paid
+    }
+
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default() };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
@@ -138,7 +185,7 @@ impl Save {
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, reunion, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
@@ -146,8 +193,12 @@ impl Save {
         // paid minutes, so wandered and away minutes (#136) bloom nothing and earn no XP
         let min = s.paid_min;
         if min > 0 {
-            garden.bloom(min >= bloom::LONG_MIN, || rewards.next());
+            garden.bloom(min, || rewards.next());
             reunion.mess = None; // the cloud-bunny hops off
+            brews.credit(min); // the same paid minutes that pay moves; an early stop credits what it earned
+            barn.credit(min);
+            caves.credit(min);
+            kitchen.credit(min);
         }
         xp::grant_xp(self, min * xp::XP_PER_MINUTE);
         true
@@ -190,6 +241,19 @@ mod tests {
     use coven_core::{parse, Game};
 
     #[test]
+    fn short_tables_in_an_old_save_load_and_keep_their_entries() {
+        let json = r#"{"version":1,"bank":{"moves":1},"kitchen":{"burners":[{"done_min":7}],"dishes":[3,4]},"barn":{"pantry":[5],"greeted":[true]},"garden":{"mana":[9,8]},"satchel":{"uses":[2]}}"#;
+        let s = Save::from_json(json).unwrap();
+        assert_eq!((s.kitchen.burners[0].done_min, s.kitchen.burners[1].done_min), (7, 0));
+        assert_eq!(&s.kitchen.dishes[..3], &[3, 4, 0]);
+        assert_eq!((s.barn.pantry, s.barn.greeted), ([5, 0, 0, 0], [true, false, false, false]));
+        assert_eq!(s.garden.mana, [9, 8, 0, 0, 0, 0]);
+        assert_eq!(s.satchel.uses[0], 2);
+        // a longer table from a newer build fails to load, so its file is not overwritten
+        assert!(Save::from_json(r#"{"version":1,"bank":{"moves":1},"barn":{"pantry":[1,2,3,4,5,6]}}"#).is_err());
+    }
+
+    #[test]
     fn starter_gift_is_paid_once_on_meeting_her() {
         let mut s = Save::new();
         assert_eq!(s.bank.moves, 0);
@@ -205,6 +269,8 @@ mod tests {
     fn a_save_from_before_creation_is_already_gifted() {
         let mut old = Save::from_json("{\"version\":1,\"bank\":{\"moves\":12}}").unwrap();
         assert_eq!(old.sounds, [true, true, true], "old saves keep music and sound on");
+        let short = Save::from_json("{\"version\":1,\"bank\":{\"moves\":0},\"sounds\":[false]}").unwrap();
+        assert_eq!(short.sounds, [false, true, true], "a shorter switch list pads with on");
         assert_eq!(old.bumbleina, None);
         assert!(old.gifted);
         assert!(!old.meet(copy::Bumbleina::default()));
@@ -266,6 +332,38 @@ mod tests {
         let json = s.to_json();
         assert!(json.trim_start_matches("{\n").trim_start().starts_with("\"version\": 1"), "{json}");
         assert_eq!(Save::from_json(&json), Ok(s));
+    }
+
+    #[test]
+    fn settle_credits_paid_minutes_to_brews_not_wandered_ones_and_an_early_stop_counts() {
+        const T0: u64 = 1_000_000;
+        let mut s = Save::new();
+        s.brews.start(brew::Brew::new(20, brew::Output(7)));
+        s.barn.stalls[0].lit = 1; // a lit hen
+        s.caves.nooks[0].bud = Some(garden::Bud::Crystal(garden::Crystal::Ruby));
+        s.kitchen.burners[0].dish = Some(kitchen::Dish::Shortcake);
+        s.focus = Some(focus::Session::start(T0, focus::DEFAULT_PRESET));
+        // YouTube covers minutes 2 and 3 of the first five: those wander
+        let log = format!("{} + com.google.android.youtube/.Home\n{} - com.google.android.youtube/.Home\n", (T0 + 120) * 1000, (T0 + 240) * 1000);
+        let blocked = wander::blocked(&log, &wander::seed(), T0 * 1000, (T0 + 300) * 1000);
+        let f = s.focus.as_mut().unwrap();
+        f.recalc(T0 + 300, &mut s.bank, &blocked);
+        f.stop(T0 + 300); // stopped early
+        assert!(s.settle(T0 + 300, 0));
+        assert_eq!(s.focus.as_ref().unwrap().paid_min, 3);
+        assert_eq!(s.brews.running[0].done_min, 3);
+        assert_eq!(s.barn.stalls[0].done_min, 3, "the Barn runs on the same paid minutes");
+        assert_eq!(s.caves.nooks[0].grown, 3, "and the Caves");
+        assert_eq!(s.kitchen.burners[0].done_min, 3, "and the Kitchen's pots");
+    }
+
+    #[test]
+    fn level_won_pays_the_bank_the_garden_and_the_kingdom() {
+        let mut s = Save::new();
+        let before = s.bank.moves;
+        let (_, mana) = s.level_won(4, 3, [1, 1, 1, 3, 1, 1], 7);
+        assert_eq!((s.bank.moves, s.progress.wins, s.progress.reached), (before + 3, 1, 5));
+        assert!(mana.iter().sum::<u32>() > 0);
     }
 
     #[test]

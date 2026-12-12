@@ -132,12 +132,18 @@ pub struct Game {
     pub cleared: [u32; 6],
     /// The Star a swap just used, standing as a Gem(0) placeholder until its wave clears it; earns no colour credit.
     spent_star: Option<usize>,
-    colors: u8,
+    /// The colours dealt, as gem colour numbers (`0..colors` unless the meta layer swaps one, #561).
+    palette: Vec<u8>,
     rng: Rng,
 }
 
 impl Game {
     pub fn new(level: &Level, seed: u64) -> Game {
+        Game::with_palette(level, seed, (0..level.colors).collect())
+    }
+
+    /// `new`, dealing only `palette`'s colours (its length is the colour count).
+    pub fn with_palette(level: &Level, seed: u64, palette: Vec<u8>) -> Game {
         let mut g = Game {
             w: level.w,
             h: level.h,
@@ -146,7 +152,7 @@ impl Game {
             goals: level.goals.clone(),
             cleared: [0; 6],
             spent_star: None,
-            colors: level.colors,
+            palette,
             rng: Rng::new(seed),
             frost: Vec::new(),
             blocker_goals: Vec::new(),
@@ -182,7 +188,7 @@ impl Game {
                 let left = (x >= 2 && gem(&self.cells[i - 1]) == gem(&self.cells[i - 2])).then(|| gem(&self.cells[i - 1])).flatten();
                 let up = (y >= 2 && gem(&self.cells[i - self.w]) == gem(&self.cells[i - 2 * self.w])).then(|| gem(&self.cells[i - self.w])).flatten();
                 self.cells[i] = loop {
-                    let c = self.rng.below(self.colors as u32) as u8;
+                    let c = self.palette[self.rng.below(self.palette.len() as u32) as usize];
                     if Some(c) != left && Some(c) != up {
                         break if tied { Cell::Ribbon(c) } else { Cell::Gem(c) };
                     }
@@ -381,7 +387,7 @@ impl Game {
                 Cell::Special(c, p) => {
                     // every piece of that colour becomes that power and goes off
                     let mut flip = false;
-                    for j in self.pieces().filter(|&j| self.cells[j].color() == Some(c)).collect::<Vec<_>>() {
+                    for j in self.pieces().filter(|&j| j != s && self.cells[j].color() == Some(c)).collect::<Vec<_>>() {
                         let p = if p == Bomb { Bomb } else { flip = !flip; if flip { Row } else { Col } };
                         self.cells[j] = Cell::Special(c, p);
                         seed.push(j);
@@ -444,10 +450,26 @@ impl Game {
         out
     }
 
+    /// Whether cells `a` and `b` are neighbours on one row or one column.
+    fn adjacent(&self, a: usize, b: usize) -> bool {
+        a.max(b) - a.min(b) == self.w || (a.max(b) - a.min(b) == 1 && a.min(b) % self.w + 1 < self.w)
+    }
+
+    /// A swap's first wave: the combo's if `seed` is one, else the match's.
+    fn first_wave(&mut self, a: usize, b: usize, seed: Option<(Vec<usize>, Fired)>) -> Option<Step> {
+        match seed {
+            Some((seed, shown)) => {
+                let mut step = self.wave(seed, Vec::new(), false);
+                step.fired.splice(0..0, shown); // disarmed combo pieces still show their effect
+                Some(step)
+            }
+            None => self.match_wave(&[b, a]),
+        }
+    }
+
     /// Try a swap. Returns None (and costs nothing) if it isn't legal; otherwise the cascade waves.
     pub fn swap(&mut self, a: usize, b: usize) -> Option<Vec<Step>> {
-        let adjacent = a.max(b) - a.min(b) == self.w || (a.max(b) - a.min(b) == 1 && a.min(b) % self.w + 1 < self.w);
-        if self.over() || a.max(b) >= self.cells.len() || !adjacent {
+        if self.won() || self.moves_left == 0 || a.max(b) >= self.cells.len() || !self.adjacent(a, b) {
             return None;
         }
         if !self.cells[a].is_piece() || !self.cells[b].is_piece() {
@@ -462,14 +484,7 @@ impl Game {
             return None;
         }
         self.moves_left -= 1;
-        let first = match seed {
-            Some((seed, shown)) => {
-                let mut step = self.wave(seed, Vec::new(), false);
-                step.fired.splice(0..0, shown); // disarmed combo pieces still show their effect
-                Some(step)
-            }
-            None => self.match_wave(&[b, a]),
-        };
+        let first = self.first_wave(a, b, seed);
         // growth before the dead-board check, so `grew` stays on a real wave and one move shuffles once
         let mut steps = self.cascade(first.into_iter().collect());
         self.grow_bramble(&mut steps);
@@ -499,7 +514,7 @@ impl Game {
                 }
             }
             for &i in &slots[gems.len()..] {
-                self.cells[i] = Cell::Gem(self.rng.below(self.colors as u32) as u8);
+                self.cells[i] = Cell::Gem(self.palette[self.rng.below(self.palette.len() as u32) as usize]);
                 spawned.push(i);
             }
             tops.extend(slots[gems.len()..].last());
@@ -533,7 +548,7 @@ impl Game {
         g
     }
 
-    /// The greedy bot's move (also the ElementIntro's pointed swap): the one that collects the most goal gems; ties go to the move that
+    /// The greedy bot's move (also the ElementIntro's pointed swap, except level 9's combo intro, which uses `teach_combo`, and blocker intros, which use `teach_blocker`): the one that collects the most goal gems; ties go to the move that
     /// brings star seeds nearest the bottom. Judged on `PEEKS` peeks, never the real refills.
     pub fn bot_move(&self) -> Option<(usize, usize)> {
         let left = |g: &Game| g.goals.iter().map(|x| x.1).sum::<u32>() + g.blockers_left();
@@ -715,6 +730,12 @@ mod tests {
     }
 
     #[test]
+    fn star_with_a_red_row_does_not_fire_a_phantom_red_row() {
+        let mut g = board(&[(24, Cell::Special(0, Power::Star)), (25, Cell::Special(0, Power::Row))]);
+        assert_eq!(g.swap(24, 25).unwrap()[0].fired, vec![(25, Power::Star), (24, Power::Row)]);
+    }
+
+    #[test]
     fn two_line_clearers_make_a_cross() {
         let mut g = board(&[(24, Cell::Special(3, Power::Row)), (25, Cell::Special(4, Power::Row))]);
         let steps = g.swap(24, 25).unwrap();
@@ -740,6 +761,15 @@ mod tests {
         let single = &steps[..1]; // one wave alone must already be wonderful
         assert!(praise(single) >= Some(2), "{:?}", praise(single));
         assert!(praise(&[wave(3, vec![]), wave(3, vec![]), wave(3, vec![])]) < praise(single));
+    }
+
+    #[test]
+    fn parser_rejects_odd_files_with_a_line_number() {
+        let head = "moves 5\ncolors 3\ngoal red 3\n";
+        let e = |t: &str| parse(&format!("{head}{t}")).unwrap_err();
+        assert_eq!(e("grid\n...\n...\nfrost\n...\n#..\n"), "line 9: frost '#' over an open cell");
+        assert_eq!(e("grid\n##\n##\n"), "line 5: the grid is all holes");
+        assert_eq!(parse("moves 5\ncolors 3\ngoal red 3\ngoal red 4\ngrid\n..\n").unwrap_err(), "line 4: duplicate goal 'red'");
     }
 
     #[test]

@@ -3,7 +3,7 @@ use crate::Cell;
 pub const COLOR_NAMES: [&str; 6] = ["red", "orange", "yellow", "green", "blue", "purple"];
 
 /// Mana jar grid letters, one per colour in `COLOR_NAMES` order.
-const JARS: &str = "roygbp";
+pub(crate) const JARS: &str = "roygbp";
 
 /// Blocker goals and the grid characters each one counts (frost has its own grid, so none).
 /// `seeds N` counts star seeds brought down; every other blocker goal means "clear them all".
@@ -43,7 +43,7 @@ pub struct Level {
 /// Plain-text level file; the full format is in ARCHITECTURE.md. `//` starts a comment line.
 pub fn parse(text: &str) -> Result<Level, String> {
     let (mut moves, mut colors, mut goals, mut blocker_goals, mut hard) = (None, None, Vec::new(), Vec::new(), false);
-    let (mut rows, mut frost_rows) = (Vec::<&str>::new(), Vec::<&str>::new());
+    let (mut rows, mut frost_rows) = (Vec::<(usize, &str)>::new(), Vec::<(usize, &str)>::new());
     let mut section = ""; // "", "grid" or "frost"
     for (n, raw) in text.lines().enumerate() {
         let line = raw.trim();
@@ -60,7 +60,7 @@ pub fn parse(text: &str) -> Result<Level, String> {
             if let Some(c) = line.chars().find(|c| !ok.contains(*c)) {
                 return Err(err(&format!("unknown {section} character '{c}'")));
             }
-            if section == "grid" { rows.push(line) } else { frost_rows.push(line) }
+            if section == "grid" { rows.push((n + 1, line)) } else { frost_rows.push((n + 1, line)) }
             continue;
         }
         let words: Vec<&str> = line.split_whitespace().collect();
@@ -72,6 +72,9 @@ pub fn parse(text: &str) -> Result<Level, String> {
             "goal" => {
                 let name = words.get(1).ok_or_else(|| err("goal needs a color or blocker"))?;
                 if let Some(c) = COLOR_NAMES.iter().position(|n| n == name) {
+                    if goals.iter().any(|&(g, _)| g == c as u8) {
+                        return Err(err(&format!("duplicate goal '{name}'")));
+                    }
                     goals.push((c as u8, num(words.get(2))?));
                 } else if let Some(&(g, _)) = BLOCKER_GOALS.iter().find(|(g, _)| g == name) {
                     let count = if g == "seeds" { num(words.get(2)).ok().filter(|&n| n > 0).ok_or_else(|| err("`goal seeds` needs a count > 0"))? } else { 0 };
@@ -95,20 +98,26 @@ pub fn parse(text: &str) -> Result<Level, String> {
     if let Some(&(c, _)) = goals.iter().find(|&&(c, n)| c >= colors || n == 0) {
         return Err(format!("goal '{}' must be one of the first {colors} colors with count > 0", COLOR_NAMES[c as usize]));
     }
-    let w = rows.first().ok_or("need a `grid`")?.len();
+    let w = rows.first().ok_or("need a `grid`")?.1.len();
     let h = rows.len();
-    if rows.iter().chain(&frost_rows).any(|r| r.len() != w) {
+    if rows.iter().chain(&frost_rows).any(|r| r.1.len() != w) {
         return Err("grid and frost rows must all be the same width".into());
     }
-    let grid: Vec<char> = rows.concat().chars().collect();
+    let grid: Vec<char> = rows.iter().flat_map(|r| r.1.chars()).collect();
+    if grid.iter().all(|&c| c == '#') {
+        return Err(format!("line {}: the grid is all holes", rows[0].0));
+    }
     let cells: Vec<Cell> = grid.iter().map(|&c| if c == '#' { Cell::Hole } else { Cell::Empty }).collect();
     let tiles: Vec<char> = grid.iter().map(|&c| if c == '#' { '.' } else { c }).collect();
-    let mut frost: Vec<u8> = frost_rows.concat().chars().map(|c| c.to_digit(10).unwrap_or(0) as u8).collect();
+    let mut frost: Vec<u8> = frost_rows.iter().flat_map(|r| r.1.chars()).map(|c| c.to_digit(10).unwrap_or(0) as u8).collect();
     if !frost.is_empty() && frost.len() != w * h {
         return Err(format!("frost needs {h} rows, like the grid"));
     }
     if frost.iter().zip(&cells).any(|(&f, &c)| f > 0 && c == Cell::Hole) {
         return Err("frost can't sit on a hole".into());
+    }
+    if let Some(i) = (0..frost.len()).find(|&i| frost_rows[i / w].1.as_bytes()[i % w] == b'#' && cells[i] != Cell::Hole) {
+        return Err(format!("line {}: frost '#' over an open cell", frost_rows[i / w].0));
     }
     if frost.iter().all(|&f| f == 0) {
         frost.clear();
@@ -138,6 +147,11 @@ pub fn parse(text: &str) -> Result<Level, String> {
 }
 
 impl Level {
+    /// Whether the level asks for gems of `colour`: a goal, or a mana jar of that colour.
+    pub fn needs(&self, colour: u8) -> bool {
+        self.goals.iter().any(|g| g.0 == colour) || JARS.chars().nth(colour as usize).is_some_and(|j| self.tiles.contains(&j))
+    }
+
     pub fn to_text(&self) -> String {
         let mut s = format!("moves {}\ncolors {}\n", self.moves, self.colors);
         if self.hard {
@@ -163,5 +177,21 @@ impl Level {
             }
         }
         s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+
+    fn level(goal: &str, row: &str) -> super::Level {
+        parse(&format!("moves 10\ncolors 5\ngoal {goal}\ngrid\n{row}\n")).unwrap()
+    }
+
+    #[test]
+    fn needs_sees_a_goal_or_a_jar_of_the_colour() {
+        assert!(level("blue 3", "...").needs(4));
+        assert!(level("red 3", ".b.").needs(4));
+        assert!(!level("red 3", "...").needs(4));
     }
 }

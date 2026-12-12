@@ -9,29 +9,38 @@ use coven_meta::Save;
 /// Each rarity's gem (common, dewy, starlit, moonkissed); common seeds wear plain silver.
 pub const RARITY_GEM: [u8; 4] = [3, 3, 2, 5];
 
-/// Draws a bud at `stage` with its soil (or rock) bottom centre at `base`; `h` is how tall its bloom would be.
-/// `art` is the plants, the mushrooms and the crystals. Species without art yet draw nothing.
 /// The bloom height that keeps `bud`'s bloom no wider than `max_w`, for a `h` tall one.
 pub fn bloom_h_fit(art: [&Plants; 3], bud: Bud, h: f32, max_w: f32) -> f32 {
     art_of(art, bud).map_or(h, |(set, i)| set.bloom_h_fit(i, h, max_w))
 }
 
+/// Draws a bud at `stage` with its soil (or rock) bottom centre at `base`; `h` is how tall its bloom would be.
+/// `art` is the plants, the mushrooms and the crystals. Species without art yet draw nothing.
 pub fn draw_stage(art: [&Plants; 3], bud: Bud, stage: Stage, base: Vec2, h: f32) {
     if let Some((set, i)) = art_of(art, bud) {
         set.draw(i, stage, base, h);
     }
 }
 
-/// The art set and index a bud draws from; None for species without art yet.
-fn art_of(art: [&Plants; 3], bud: Bud) -> Option<(&Plants, usize)> {
+/// Whether `bud` has art to draw (`draw_stage` draws nothing without).
+pub fn has_art(bud: Bud) -> bool {
+    art_slot(bud).is_some()
+}
+
+/// Which art set (0 plants, 1 mushrooms, 2 crystals) and index a bud draws from; None without art yet.
+fn art_slot(bud: Bud) -> Option<(usize, usize)> {
     match bud {
         Bud::Plant(s) => match s.info().1 {
-            Category::Veggies | Category::Fruits => Some((art[0], s as usize)),
-            Category::Mushrooms => Some((art[1], s as usize - Species::Button as usize)),
+            Category::Veggies | Category::Fruits => Some((0, s as usize)),
+            Category::Mushrooms => Some((1, s as usize - Species::Button as usize)),
             _ => None,
         },
-        Bud::Crystal(c) => Some((art[2], c as usize)),
+        Bud::Crystal(c) => Some((2, c as usize)),
     }
+}
+
+pub fn art_of(art: [&Plants; 3], bud: Bud) -> Option<(&Plants, usize)> {
+    art_slot(bud).map(|(set, i)| (art[set], i))
 }
 
 /// What a garden teacup holds.
@@ -62,40 +71,40 @@ pub fn cup(jw: &Jewels, art: [&Plants; 3], base: Vec2, s: f32, glow: Color, what
         jw.glow(p(75.0, 60.0), 62.0 * s, fade(glow, 0.75));
     }
     // saucer
-    draw_ellipse(p(75.0, 94.0).x, p(75.0, 94.0).y, 53.25 * s, 10.25 * s, 0.0, FRAME);
+    draw_ellipse(p(75.0, 94.0).x, p(75.0, 94.0).y, 53.25 * s, 10.25 * s, 0.0, OUTLINE);
     let saucer = ellipse_pts(p(75.0, 94.0), 52.0 * s, 9.0 * s);
     fan(p(75.0, 94.0), &saucer, |q| {
         let t = ((q.x - base.x) / s / 52.0).abs();
-        if lock { hex(0x2e2556) } else { mix(WHITE, if q.x < base.x { hex(0xc8bff0) } else { hex(0xb3a8e2) }, t) }
+        if lock { CUP_LOCKED } else { mix(WHITE, if q.x < base.x { CUP_LIT } else { CUP_SHADE }, t) }
     });
     draw_ellipse(p(75.0, 92.0).x, p(75.0, 92.0).y, 22.0 * s, 4.0 * s, 0.0, pick(0xd9d1f7, 0x241c47));
     // handle
     let handle = cubic(p(104.0, 50.0), p(122.0, 46.0), p(126.0, 68.0), p(106.0, 74.0));
-    stroke(&handle, 8.0 * s, FRAME);
+    stroke(&handle, 8.0 * s, OUTLINE);
     stroke(&handle, 4.5 * s, pick(0xe8e3ff, 0x4a3f78));
     // bowl, gold band, shine
     let mut bowl = cubic(p(42.0, 40.0), p(42.0, 72.0), p(54.0, 90.0), p(75.0, 90.0));
     bowl.extend(cubic(p(75.0, 90.0), p(96.0, 90.0), p(108.0, 72.0), p(108.0, 40.0)));
     fan(p(75.0, 60.0), &bowl, |q| body_at(q.y));
-    outline(&bowl, 3.0 * s, FRAME);
+    outline(&bowl, 3.0 * s, OUTLINE);
     stroke(&cubic(p(45.0, 52.0), p(50.0, 54.0), p(100.0, 54.0), p(105.0, 52.0)), 3.0 * s, pick(0xe9c46a, 0x5b4f8c));
     if !lock {
         stroke(&cubic(p(52.0, 50.0), p(52.0, 66.0), p(58.0, 78.0), p(66.0, 84.0)), 4.0 * s, fade(WHITE, 0.8));
     }
     // the rim you see into
     let rim = p(75.0, 40.0);
-    draw_ellipse(rim.x, rim.y, 34.5 * s, 9.5 * s, 0.0, FRAME);
+    draw_ellipse(rim.x, rim.y, 34.5 * s, 9.5 * s, 0.0, OUTLINE);
     draw_ellipse(rim.x, rim.y, 31.5 * s, 6.5 * s, 0.0, pick(0x3a2a74, 0x2e2556));
-    draw_ellipse_lines(rim.x, rim.y, 30.0 * s, 6.0 * s, 0.0, 1.5 * s, if lock { hex(0x4a3f78) } else { fade(WHITE, 0.7) });
+    draw_ellipse_lines(rim.x, rim.y, 30.0 * s, 6.0 * s, 0.0, 1.5 * s, if lock { CUP_RIM_LOCKED } else { fade(WHITE, 0.7) });
     if !lock {
         draw_ellipse(rim.x, rim.y + s, 27.0 * s, 5.0 * s, 0.0, fade(glow, 0.35));
     }
-    let soil = || draw_ellipse(rim.x, rim.y + s, 27.0 * s, 6.0 * s, 0.0, hex(0x6b4a3a));
+    let soil = || draw_ellipse(rim.x, rim.y + s, 27.0 * s, 6.0 * s, 0.0, CUP_SOIL);
     match what {
         Cup::Empty => jewel::sparkle(rim, 7.0 * s, 0.0, WHITE),
         Cup::Seeded => {
             soil();
-            draw_ellipse(rim.x, rim.y, 5.0 * s, 3.5 * s, 0.0, hex(0xf2d36b));
+            draw_ellipse(rim.x, rim.y, 5.0 * s, 3.5 * s, 0.0, SUN_GOLD);
         }
         Cup::Locked => {
             icons::sigil_icon(jw, Icon::Locked, p(75.0, 60.0), 30.0 * s);
@@ -116,7 +125,7 @@ pub fn cup(jw: &Jewels, art: [&Plants; 3], base: Vec2, s: f32, glow: Color, what
                 quad(a[0], a[1], lo1, lo0, body_at(a[0].y), body_at(lo0.y));
             }
             for (a, b) in inner.windows(2).zip(outer.windows(2)) {
-                quad(a[0], a[1], b[1], b[0], FRAME, FRAME);
+                quad(a[0], a[1], b[1], b[0], OUTLINE, OUTLINE);
             }
             if let Cup::Plant(_, Stage::Bloom) = what {
                 let hu = 58.0;
@@ -164,19 +173,16 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
 
     heading("plant a seed", k.p(195.0, 62.0), 28.0 * m, 0.5);
     let close = k.p(350.0, 52.0);
-    icon_btn(close, 20.0 * m, m);
-    glyph(Glyph::Close, close, 18.0 * m, SV);
+    let close_tap = corner_btn(jw, close, 20.0 * m, Glyph::Close, m);
 
-    // the seeds held, one packet per species
+    // the seeds held, one packet per species; mushroom seeds wait in the Caves (#439)
     let mut held: Vec<(Species, usize)> = Vec::new();
-    for &s in &g.seeds {
+    for &s in g.seeds.iter().filter(|s| !s.grows_in_caves()) {
         match held.iter_mut().find(|h| h.0 == s) {
             Some(h) => h.1 += 1,
             None => held.push((s, 1)),
         }
     }
-    // shortcut: only the first four species held get a packet; add paging when players hold more kinds than that.
-    held.truncate(4);
     pick.0 = pick.0.min(held.len().saturating_sub(1));
     let level = save.progress.level();
     if !colour_open(pick.1, level) {
@@ -216,14 +222,14 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         if on {
             jw.glow(c, 40.0 * m, fade(LIGHT_OF[i], 0.75));
         }
-        drop(c + vec2(0.0, 2.0 * m), 19.0 * m, if on { mix(FRAME, GEMS[i], 0.45) } else { hex(0x1a1240) });
-        drop_line(c + vec2(0.0, 2.0 * m), 19.0 * m, 1.8 * m, fade(SV, if on { 1.0 } else if job { 0.6 } else { 0.25 }));
+        drop(c + vec2(0.0, 2.0 * m), 19.0 * m, if on { mix(OUTLINE, GEMS[i], 0.45) } else { SOCKET_OFF });
+        drop_line(c + vec2(0.0, 2.0 * m), 19.0 * m, 1.8 * m, fade(SILVER, if on { 1.0 } else if job { 0.6 } else { 0.25 }));
         jw.draw(i as u8, c + vec2(0.0, 6.0 * m), 9.0 * m, now, 4900 + i as u32, Pose { alpha: if job { 1.0 } else { 0.3 }, ..Default::default() });
-        text_in(BODY, &g.mana[i].to_string(), c.x, c.y + 36.0 * m, 12.0 * m, fade(LBL, if job { 1.0 } else { 0.5 }));
+        text_in(BODY, &g.mana[i].to_string(), c.x, c.y + 36.0 * m, 12.0 * m, fade(LABEL, if job { 1.0 } else { 0.5 }));
         let r = Rect::new(c.x - 26.0 * m, c.y - 30.0 * m, 52.0 * m, 72.0 * m);
         if !job {
             let wakes = coven_meta::xp::level_of(coven_meta::xp::Unlock::Colour(i as u8));
-            blocked(r, &wakes.map_or(format!("{name} magic is still asleep ✨"), |lv| format!("{name} magic wakes at lv {lv} ✨")));
+            blocked(r, &wakes.map_or(format!("{name} magic is still asleep ✨"), |lv| format!("{name} magic is napping till lv {lv} ✨")));
         } else if tapped(r) {
             pick.1 = i as u8;
         }
@@ -238,23 +244,28 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     };
     text_in(SCRIPT, &title, k.p(195.0, 0.0).x, k.p(0.0, 548.0).y, 20.0 * m, BLUSH);
     let why = if g.free_pot().is_none() {
-        "every cup is growing".to_string()
+        "every cup is busy growing!".to_string()
     } else if pick.1 == GREEN && seed.is_none() {
-        "win a level for a seed".to_string()
+        "no seeds yet! a win finds one".to_string()
     } else if have < POUR {
-        format!("needs {POUR} {} {MANA} · you have {have}", GEM_NAMES[pick.1 as usize])
+        format!("we need {POUR} {} {MANA}, we have {have}!", GEM_NAMES[pick.1 as usize])
     } else {
         String::new()
     };
-    text_in(BODY, &why, k.p(195.0, 0.0).x, k.p(0.0, 570.0).y, 12.0 * m, LBL);
+    text_in(BODY, &why, k.p(195.0, 0.0).x, k.p(0.0, 570.0).y, 12.0 * m, LABEL);
 
     // the seeds stand in her seed tin; the picked packet lifts out
     let tin = k.r(30.0, 646.0, 330.0, 52.0);
     let back = Rect::new(tin.x + 8.0 * m, tin.y - 10.0 * m, tin.w - 16.0 * m, 16.0 * m);
-    rrect_fill(back, 8.0 * m, |_| hex(0x8a7fc0)); // the tin's inside back wall
-    for i in 0..4 {
-        let x = tin.x + (44.0 + i as f32 * 80.0) * m;
-        let Some(&(s, n)) = held.get(i) else { continue };
+    rrect_fill(back, 8.0 * m, |_| TIN_BACK); // the tin's inside back wall
+    // one shelf for every kind held: 3.4 packets in view, the next peeking over the tin's edge
+    let shelf = parts::shelf(1, Rect::new(tin.x, tin.y - 80.0 * m, tin.w, 140.0 * m), held.len(), 96.0 * m, pick.0);
+    shelf.clip();
+    for (i, &(s, n)) in held.iter().enumerate() {
+        if !shelf.shown(i) {
+            continue;
+        }
+        let x = shelf.x(i);
         let gem = RARITY_GEM[s.rarity() as usize];
         let on = i == pick.0 && pick.1 == GREEN;
         let c = vec2(x, tin.y - if on { 44.0 } else { 28.0 } * m); // most of the packet shows above the tin's rim
@@ -265,27 +276,29 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         if n > 1 {
             text_in(BODY, &format!("×{n}"), c.x + 22.0 * m, c.y - 20.0 * m, 11.0 * m, CREAM);
         }
-        if tapped(Rect::new(x - 36.0 * m, tin.y - 76.0 * m, 72.0 * m, 136.0 * m)) {
+        if shelf.tapped(Rect::new(x - 36.0 * m, tin.y - 76.0 * m, 72.0 * m, 136.0 * m)) {
             *pick = (i, GREEN);
         }
     }
+    shelf.unclip();
     // the tin's front: lilac metal, a rolled rim, and a label for each packet in it
-    rrect_fill(tin, 10.0 * m, |t| mix(hex(0xd9d2f5), hex(0x9b8fd0), t));
-    draw_rectangle(tin.x, tin.y, tin.w, 6.0 * m, hex(0xf4f1ff));
-    outline(&rrect_points(tin, 10.0 * m), 1.5 * m, SV);
-    let ink = hex(0x3a2a6e);
+    rrect_fill(tin, 10.0 * m, |t| mix(SILVER_PALE, TIN_SHADE, t));
+    draw_rectangle(tin.x, tin.y, tin.w, 6.0 * m, TITLE);
+    outline(&rrect_points(tin, 10.0 * m), 1.5 * m, SILVER);
+    let ink = SHEET_INK;
     if held.is_empty() {
         text_in(SCRIPT, "no seeds yet", tin.center().x, tin.center().y + 8.0 * m, 17.0 * m, ink);
-        blocked(tin, "win a level for a seed ✨");
+        blocked(tin, "no seeds yet! win a level to find one ✨");
     }
-    for (i, &(s, _)) in held.iter().enumerate() {
-        text_in(SCRIPT, s.name(), tin.x + (44.0 + i as f32 * 80.0) * m, tin.center().y + 10.0 * m, 15.0 * m, ink);
+    for (i, &(s, _)) in held.iter().enumerate().filter(|&(i, _)| (shelf.x(i) - tin.center().x).abs() < tin.w / 2.0 - 34.0 * m) { // a label never spills off the tin
+        text_in(SCRIPT, s.name(), shelf.x(i), tin.center().y + 10.0 * m, 15.0 * m, ink);
     }
+    shelf.dots(jw, tin.center().x, tin.bottom() + 9.0 * m, m, now);
     let plant = k.r(36.0, 716.0, 318.0, 62.0);
     crate::ribbon_btn(jw, plant, "Water it!", 20.0, m, now, ready);
     // the first time mint mana is short, she says where it comes from (#230)
     let short = pick.1 == GREEN && seed.is_some() && g.free_pot().is_some() && have < POUR;
-    if short && hint_once(save, "green", &format!("{0} {MANA} comes from matching {0} gems in a level ✨", colour_name(GREEN)), k.p(195.0, 600.0)) {
+    if short && hint_once(save, "green", &format!("we need more {0} {MANA}! matching {0} gems in a level makes it ✨", colour_name(GREEN)), k.p(195.0, 600.0)) {
         store.write(save);
     }
     if !ready {
@@ -295,7 +308,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         store.write(save);
         return Some(Event::Poured); // not Back: pour-mana is the whole sound
     }
-    tapped(round_hit(close, 24.0 * m)).then_some(Event::Back)
+    close_tap.then_some(Event::Back)
 }
 
 /// A raindrop centred a little below `c`: a round belly and a pointed top, `r` its belly radius.
@@ -315,18 +328,18 @@ fn drop_line(c: Vec2, r: f32, w: f32, col: Color) {
 }
 
 /// A happy rain cloud, tinted by the mana it rains: puffs, a smile and blushes. Sleepy and grey when there's nothing to pour.
-fn rain_cloud(jw: &Jewels, c: Vec2, s: f32, tint: Color, raining: bool, now: f32) {
+pub fn rain_cloud(jw: &Jewels, c: Vec2, s: f32, tint: Color, raining: bool, now: f32) {
     let c = c + vec2(0.0, (now * 1.6).sin() * 3.0 * s);
-    let body = if raining { mix(WHITE, tint, 0.3) } else { hex(0x9c94c4) };
-    jw.glow(c, 110.0 * s, fade(if raining { tint } else { SV }, 0.35));
+    let body = if raining { mix(WHITE, tint, 0.3) } else { CLOUD_DRY };
+    jw.glow(c, 110.0 * s, fade(if raining { tint } else { SILVER }, 0.35));
     let puffs = [(-48.0, 8.0, 26.0), (48.0, 8.0, 26.0), (-22.0, -6.0, 34.0), (22.0, -4.0, 32.0), (0.0, 10.0, 30.0)];
     for (dx, dy, r) in puffs {
-        draw_circle(c.x + dx * s, c.y + dy * s, (r + 2.5) * s, fade(SV, 0.9));
+        draw_circle(c.x + dx * s, c.y + dy * s, (r + 2.5) * s, fade(SILVER, 0.9));
     }
     for (dx, dy, r) in puffs {
         draw_circle(c.x + dx * s, c.y + dy * s, r * s, body);
     }
-    let ink = hex(0x3a2a6e);
+    let ink = SHEET_INK;
     for ex in [-15.0, 15.0] {
         let e = c + vec2(ex, 2.0) * s;
         if raining {
@@ -338,7 +351,7 @@ fn rain_cloud(jw: &Jewels, c: Vec2, s: f32, tint: Color, raining: bool, now: f32
         } else {
             draw_line(e.x - 5.0 * s, e.y, e.x + 5.0 * s, e.y, 1.6 * s, ink); // asleep
         }
-        draw_circle(e.x + ex * 0.5 * s, e.y + 8.0 * s, 4.5 * s, Color::new(1.0, 0.6, 0.75, 0.6));
+        draw_circle(e.x + ex * 0.5 * s, e.y + 8.0 * s, 4.5 * s, CHEEK.with_alpha(0.6));
     }
     if raining {
         let pts: Vec<Vec2> = (0..=10).map(|i| c + vec2(0.0, 6.0 * s) + Vec2::from_angle(i as f32 / 10.0 * TAU / 2.0) * 6.0 * s).collect();
@@ -350,8 +363,17 @@ fn rain_cloud(jw: &Jewels, c: Vec2, s: f32, tint: Color, raining: bool, now: f32
 
 #[cfg(test)]
 mod tests {
-    use crate::screen::{next, Event, Screen};
     use coven_meta::garden::{Crystal, Species};
+    use super::*;
+
+    #[test]
+    fn has_art_matches_the_categories_art_of_draws() {
+        for s in Species::ALL {
+            let drawn = matches!(s.info().1, Category::Veggies | Category::Fruits | Category::Mushrooms);
+            assert_eq!(art_slot(Bud::Plant(s)).is_some(), drawn, "{}", s.name());
+        }
+        assert!(Crystal::ALL.iter().all(|&c| art_slot(Bud::Crystal(c)).is_some()));
+    }
 
     #[test]
     fn art_lists_match_the_plant_table() {

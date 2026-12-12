@@ -13,7 +13,7 @@ pub fn draw(save: &mut Save, now: u64, one_more: &mut bool, jw: &Jewels, bee: &b
     let (m, t) = (k.m, get_time() as f32);
     // her mirror in the middle, her cloud floating above it
     mirror(jw, bee, k.r(120.0, 136.0, 150.0, 250.0), m, t);
-    let say = k.r(100.0, 26.0, 190.0, 84.0);
+    let say = k.r(100.0, 19.0, 190.0, 84.0); // 7 px up so the tail's pearl clears the mirror's heart gem
     cloud(&k, say, &["break's done!", "shall we focus?"], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)), t);
 
     // a fresh spell, unlit, a soft sparkle breathing in its orb
@@ -27,7 +27,7 @@ pub fn draw(save: &mut Save, now: u64, one_more: &mut bool, jw: &Jewels, bee: &b
     let lc = k.p(195.0, 734.0);
     locket(jw, lc, 27.0 * m, m, 1.0, Some(LIGHT_OF[0]), true);
     icons::sigil_icon(jw, Icon::Play, lc, 46.0 * m);
-    text_in(BODY, "one more level", lc.x, lc.y + 46.0 * m, 13.0 * m, SV);
+    text_in(BODY, "one more level", lc.x, lc.y + 46.0 * m, 13.0 * m, SILVER);
     let more = Rect::new(lc.x - 50.0 * m, lc.y - 30.0 * m, 100.0 * m, 82.0 * m);
     if tapped(again) {
         // ends the finished session for good, so the break bell and this card stay quiet

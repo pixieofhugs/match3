@@ -18,11 +18,14 @@ pub fn shows(to: Screen, card: Option<Screen>, due: bool) -> bool {
     matches!(to, Screen::Win | Screen::OutOfMoves) && card.is_none() && due
 }
 
+/// The stage part its buttons live in: one part, so they wait for it to land.
+pub const PART: usize = 1;
+
 /// Some(true) = Garden, Some(false) = one more.
 pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<bool> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    backdrop(Color::new(0.06, 0.02, 0.15, 0.85));
+    backdrop(SCRIM_DEEP.with_alpha(0.85));
     sv(k.r(22.0, 200.0, 346.0, 440.0), 22.0 * m, m);
     twinkle(jw, k.p(22.0, 200.0), 24.0 * m, now, 0.4);
     let cx = k.p(195.0, 0.0).x;
@@ -38,10 +41,10 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<bool> {
     tapped(more).then_some(false)
 }
 
-/// Main's one small calm line, under the Play compact.
+/// Main's one small calm line, on the vanity top under the lockets.
 pub fn main_line(t: &Today) {
     let k = Mock::new();
-    text_in(BODY, &figures(t), k.p(195.0, 0.0).x, k.p(0.0, 752.0).y, 12.0 * k.m, LBL);
+    text_in(BODY, &figures(t), k.p(195.0, 0.0).x, k.p(0.0, 836.0).y, 12.0 * k.m, LABEL);
 }
 
 #[cfg(test)]

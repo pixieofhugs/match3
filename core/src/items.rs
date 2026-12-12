@@ -17,19 +17,12 @@ impl Game {
 
     /// Fairy swap: swaps two adjacent pieces even when that makes no match. Combos go off as in `swap`.
     pub fn fairy_swap(&mut self, a: usize, b: usize) -> Option<Vec<Step>> {
-        let adjacent = a.max(b) - a.min(b) == self.w || (a.max(b) - a.min(b) == 1 && a.min(b) % self.w + 1 < self.w);
-        if self.over() || a.max(b) >= self.cells.len() || !adjacent || !self.cells[a].is_piece() || !self.cells[b].is_piece() {
+        if self.over() || a.max(b) >= self.cells.len() || !self.adjacent(a, b) || !self.cells[a].is_piece() || !self.cells[b].is_piece() {
             return None;
         }
         self.cells.swap(a, b);
-        let first = match self.power_swap(a, b) {
-            Some((seed, shown)) => {
-                let mut step = self.wave(seed, Vec::new(), false);
-                step.fired.splice(0..0, shown);
-                Some(step)
-            }
-            None => self.match_wave(&[b, a]),
-        };
+        let seed = self.power_swap(a, b);
+        let first = self.first_wave(a, b, seed);
         Some(self.settle(first.into_iter().collect()))
     }
 
@@ -91,6 +84,56 @@ impl Game {
         Some(i)
     }
 
+    /// The tutorial's charm (#428): puts power `p` on the plain gem where it teaches best and returns
+    /// (that cell, the swap that fires it), the swap whose cascade clears the most. None when no swap can fire it.
+    pub fn teach_charm(&mut self, p: Power) -> Option<(usize, (usize, usize))> {
+        let powers: &[Power] = if p == Power::Row { &[Power::Row, Power::Col] } else { &[p] };
+        let mut best: Option<(usize, usize, Cell, (usize, usize))> = None; // (cleared, cell, piece, swap)
+        for i in (0..self.cells.len()).filter(|&i| matches!(self.cells[i], Cell::Gem(_))) {
+            for &q in powers {
+                let mut g = self.clone();
+                let piece = Cell::Special(if q == Power::Star { 0 } else { self.cells[i].color().unwrap_or(0) }, q);
+                g.cells[i] = piece;
+                for (a, b) in g.legal_moves().into_iter().filter(|&(a, b)| a == i || b == i) {
+                    let Some(steps) = g.clone().swap(a, b) else { continue };
+                    if !steps.iter().any(|s| s.fired.iter().any(|&(_, f)| f == q)) {
+                        continue;
+                    }
+                    let cleared = steps.iter().map(|s| s.cleared.len()).sum();
+                    if best.is_none_or(|(c, ..)| cleared > c) {
+                        best = Some((cleared, i, piece, (a, b)));
+                    }
+                }
+            }
+        }
+        let (_, i, piece, swap) = best?;
+        self.cells[i] = piece;
+        Some((i, swap))
+    }
+
+    /// Level 9's combo lesson: turns the two side-by-side plain gems nearest the middle into a Row clearer and a
+    /// Bomb, so the swap that combines them is the obvious move. Returns that swap, or None when no pair is left.
+    pub fn teach_combo(&mut self) -> Option<(usize, usize)> {
+        let (w, h) = (self.w as i32, (self.cells.len() / self.w) as i32);
+        let off = |i: usize| (2 * (i % self.w) as i32 - w + 1).abs() + (2 * (i / self.w) as i32 - h + 1).abs();
+        let plain = |i: usize| matches!(self.cells[i], Cell::Gem(_));
+        let pairs = || {
+            (0..self.cells.len())
+                .flat_map(|a| [(a % self.w + 1 < self.w).then(|| a + 1), Some(a + self.w)].into_iter().flatten().map(move |b| (a, b)))
+                .filter(|&(_, b)| b < self.cells.len())
+        };
+        // re-entering the level before a swap must reuse the planted pair, not plant another
+        let planted = pairs().find(|&(a, b)| matches!((self.cells[a], self.cells[b]), (Cell::Special(_, Power::Row), Cell::Special(_, Power::Bomb))));
+        if planted.is_some() {
+            return planted;
+        }
+        let (a, b) = pairs().filter(|&(a, b)| plain(a) && plain(b)).min_by_key(|&(a, b)| off(a) + off(b))?;
+        let (ca, cb) = (self.cells[a].color()?, self.cells[b].color()?);
+        self.cells[a] = Cell::Special(ca, Power::Row);
+        self.cells[b] = Cell::Special(cb, Power::Bomb);
+        Some((a, b))
+    }
+
     /// The rest of the cascade after an item's first wave, then a dead board re-deals.
     pub(crate) fn settle(&mut self, steps: Vec<Step>) -> Vec<Step> {
         let mut steps = self.cascade(steps);
@@ -122,6 +165,46 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use crate::{parse, Cell, Game, Power};
+
+    #[test]
+    fn a_taught_charm_lands_where_one_swap_fires_it() {
+        let level = parse("moves 20\ncolors 5\ngoal red 99\ngrid\n.......\n.......\n.......\n.......\n.......\n.......\n.......\n").unwrap();
+        for seed in 0..20 {
+            for p in [Power::Row, Power::Bomb, Power::Star] {
+                let mut g = Game::new(&level, seed);
+                let (i, (a, b)) = g.teach_charm(p).expect("a fresh board has a swap that fires it");
+                assert!(matches!(g.cells[i], Cell::Special(_, q) if q == p || (p == Power::Row && q == Power::Col)));
+                assert!(a == i || b == i);
+                let steps = g.swap(a, b).expect("the taught swap is legal");
+                assert!(steps.iter().any(|s| s.fired.iter().any(|&(_, f)| f == p || (p == Power::Row && f == Power::Col))));
+            }
+        }
+    }
+
+    #[test]
+    fn the_combo_lesson_puts_a_clearer_beside_a_bomb_mid_board() {
+        let level = parse("moves 20\ncolors 4\ngoal red 18\ngrid\n.......\n.......\n.......\n.......\n.......\n.......\n.......\n").unwrap();
+        for seed in 0..20 {
+            let mut g = Game::new(&level, seed);
+            let (a, b) = g.teach_combo().expect("a fresh board has two plain gems side by side");
+            assert!(matches!((g.cells[a], g.cells[b]), (Cell::Special(_, Power::Row), Cell::Special(_, Power::Bomb))));
+            assert!([a, b].iter().all(|&i| (2..5).contains(&(i % 7)) && (2..5).contains(&(i / 7))), "near the middle: {a},{b}");
+            assert!(g.matches().is_empty() && g.legal_moves().contains(&(a, b)));
+            let steps = g.swap(a, b).expect("the combo swap is legal");
+            assert!(steps[0].cleared.len() >= 30, "three rows and three columns go");
+        }
+    }
+
+    #[test]
+    fn the_combo_lesson_swap_alone_never_wins_level_9() {
+        let level = parse(include_str!("../../levels/0009.txt")).unwrap();
+        for seed in 0..500 {
+            let mut g = Game::new(&level, seed);
+            let (a, b) = g.teach_combo().unwrap();
+            g.swap(a, b).unwrap();
+            assert!(!g.won(), "seed {seed}: the lesson blast alone won the level");
+        }
+    }
 
     #[test]
     fn a_dead_board_shuffles_its_gems_into_a_playable_one() {

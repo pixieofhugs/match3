@@ -38,6 +38,11 @@ fn next_line(bag: &mut Vec<usize>, n: usize, last: Option<usize>, mut roll: impl
 /// Call once a frame on any screen that draws her, after the screen is drawn. `figure` is the part of her a tap can
 /// reach, in screen px (keep it clear of buttons); the bubble and sparkles are placed from it.
 pub fn at(me: &Bumbleina, figure: Rect) {
+    at_with(me, figure, &POKES);
+}
+
+/// `at` with this screen's own lines (#470).
+pub fn at_with(me: &Bumbleina, figure: Rect, lines: &[&str]) {
     let now = get_time() as f32;
     if pressed() && figure.contains(pointer()) {
         POKE.with(|s| {
@@ -47,11 +52,12 @@ pub fn at(me: &Bumbleina, figure: Rect) {
                 hold_bubble(); // only the sparkle: her line stays up
                 return;
             }
-            let n = next_line(&mut s.bag, POKES.len(), s.last.map(|l| l.0), |k| rand::gen_range(0, k));
+            s.bag.retain(|&i| i < lines.len()); // a bag left by a screen with more lines
+            let n = next_line(&mut s.bag, lines.len(), s.last.map(|l| l.0), |k| rand::gen_range(0, k));
             s.last = Some((n, now));
             bumbleina::poke(now);
             sfx::play("tap-reaction");
-            speak(&me.cleaned().fill(POKES[n]), vec2(figure.right() + 60.0 * Mock::new().m, figure.y + 0.75 * figure.h)); // the bubble sits right of her (mock SpeechBubbleB)
+            speak(&me.cleaned().fill(lines[n]), vec2(figure.right() + 60.0 * Mock::new().m, figure.y + 0.75 * figure.h)); // the bubble sits right of her (mock SpeechBubbleB)
         });
     }
     sparkles(now, figure);

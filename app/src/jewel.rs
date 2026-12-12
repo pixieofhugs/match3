@@ -3,6 +3,7 @@
 //! per jewel so nothing moves in step, wind up before big moves, hold poses.
 use coven_core::Power;
 use macroquad::prelude::*;
+use crate::stage::{draw_line, draw_mesh, draw_poly, draw_poly_lines, draw_rectangle, draw_triangle};
 use std::f32::consts::TAU;
 
 /// Sides for a circle of radius `r` px whose flats stay under a quarter pixel: macroquad's own
@@ -130,27 +131,36 @@ impl Default for Pose {
 /// A glow's rings: alpha falls off as (1 - d)², sampled at a few radii and blended linearly between them.
 /// Vertex colour on the plain white texture, so glows batch with the shapes around them: a glow texture
 /// split every gem into several draw calls (about 1,700 a frame on the board).
-fn glow_mesh(p: Vec2, r: f32, c: Color) -> (Vec<Vertex>, Vec<u16>) {
+fn fill_glow(m: &mut Mesh, p: Vec2, r: f32, c: Color) {
     const RINGS: [f32; 3] = [0.3, 0.62, 1.0];
+    thread_local! {
+        // the indices depend only on the segment count, so each is built once
+        static INDICES: std::cell::RefCell<[Vec<u16>; 25]> = std::cell::RefCell::new(std::array::from_fn(|_| Vec::new()));
+    }
     let segs = ((r / 3.0) as usize).clamp(8, 24); // a few-pixel sparkle needs no more than an octagon
-    let mut vertices = Vec::with_capacity(1 + segs * RINGS.len());
-    let mut indices = Vec::with_capacity(3 * segs * (2 * RINGS.len() - 1));
-    vertices.push(Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, c));
+    m.vertices.clear();
+    m.vertices.push(Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, c));
     for d in RINGS {
         let col = Color::new(c.r, c.g, c.b, c.a * (1.0 - d) * (1.0 - d));
         for k in 0..segs {
             let q = p + Vec2::from_angle(k as f32 * TAU / segs as f32) * (r * d);
-            vertices.push(Vertex::new(q.x, q.y, 0.0, 0.0, 0.0, col));
+            m.vertices.push(Vertex::new(q.x, q.y, 0.0, 0.0, 0.0, col));
         }
     }
-    let at = |ring: usize, k: usize| (1 + ring * segs + k % segs) as u16;
-    for k in 0..segs {
-        indices.extend([0, at(0, k), at(0, k + 1)]);
-        for ring in 1..RINGS.len() {
-            indices.extend([at(ring - 1, k), at(ring, k), at(ring, k + 1), at(ring - 1, k), at(ring, k + 1), at(ring - 1, k + 1)]);
+    INDICES.with_borrow_mut(|all| {
+        let indices = &mut all[segs];
+        if indices.is_empty() {
+            let at = |ring: usize, k: usize| (1 + ring * segs + k % segs) as u16;
+            for k in 0..segs {
+                indices.extend([0, at(0, k), at(0, k + 1)]);
+                for ring in 1..RINGS.len() {
+                    indices.extend([at(ring - 1, k), at(ring, k), at(ring, k + 1), at(ring - 1, k), at(ring, k + 1), at(ring - 1, k + 1)]);
+                }
+            }
         }
-    }
-    (vertices, indices)
+        m.indices.clear();
+        m.indices.extend_from_slice(indices);
+    });
 }
 
 pub struct Jewels {}
@@ -161,8 +171,13 @@ impl Jewels {
     }
 
     pub fn glow(&self, p: Vec2, r: f32, c: Color) {
-        let (vertices, indices) = glow_mesh(p, r, c);
-        draw_mesh(&Mesh { vertices, indices, texture: None });
+        thread_local! {
+            static SCRATCH: std::cell::RefCell<Mesh> = const { std::cell::RefCell::new(Mesh { vertices: Vec::new(), indices: Vec::new(), texture: None }) };
+        }
+        SCRATCH.with_borrow_mut(|m| {
+            fill_glow(m, p, r, c);
+            draw_mesh(m);
+        });
     }
 
     /// Draw jewel `c` centred on `p` with radius `r`. `seed` gives it its own clocks.
@@ -467,19 +482,19 @@ fn moon(jw: &Jewels, at: Vec2, r: f32, phase: u8, waning: bool, glow: Color, gli
     }
 }
 
-pub const SILVER: Color = Color::new(0.80, 0.80, 0.88, 1.0);
-const SILVER_DARK: Color = Color::new(0.24, 0.21, 0.34, 1.0);
-const SILVER_HI: Color = Color::new(1.0, 0.98, 1.0, 0.9);
+pub const METAL: Color = Color::new(0.80, 0.80, 0.88, 1.0);
+const METAL_DARK: Color = Color::new(0.24, 0.21, 0.34, 1.0);
+const METAL_HI: Color = Color::new(1.0, 0.98, 1.0, 0.9);
 
 /// A bevelled silver stroke: dark edge, bright body, a highlight along its upper side.
 pub fn silver_line(a: Vec2, b: Vec2, w: f32) {
     let d = (b - a).normalize_or_zero();
     let n = vec2(-d.y, d.x);
     let up = if n.y < 0.0 { n } else { -n };
-    draw_line(a.x, a.y, b.x, b.y, w * 1.5, SILVER_DARK);
-    draw_line(a.x, a.y, b.x, b.y, w, SILVER);
+    draw_line(a.x, a.y, b.x, b.y, w * 1.5, METAL_DARK);
+    draw_line(a.x, a.y, b.x, b.y, w, METAL);
     let o = up * w * 0.22;
-    draw_line(a.x + o.x, a.y + o.y, b.x + o.x, b.y + o.y, w * 0.3, SILVER_HI);
+    draw_line(a.x + o.x, a.y + o.y, b.x + o.x, b.y + o.y, w * 0.3, METAL_HI);
 }
 
 pub fn silver_path(pts: &[Vec2], w: f32, closed: bool) {
@@ -493,14 +508,14 @@ pub fn silver_path(pts: &[Vec2], w: f32, closed: bool) {
             let nn = vec2(-d.y, d.x);
             let up = if nn.y < 0.0 { nn } else { -nn };
             match pass {
-                0 => draw_line(a.x, a.y, b.x, b.y, w * 1.5, SILVER_DARK),
+                0 => draw_line(a.x, a.y, b.x, b.y, w * 1.5, METAL_DARK),
                 1 => {
-                    draw_line(a.x, a.y, b.x, b.y, w, SILVER);
-                    draw_circle(b.x, b.y, w * 0.5, SILVER);
+                    draw_line(a.x, a.y, b.x, b.y, w, METAL);
+                    draw_circle(b.x, b.y, w * 0.5, METAL);
                 }
                 _ => {
                     let o = up * w * 0.22;
-                    draw_line(a.x + o.x, a.y + o.y, b.x + o.x, b.y + o.y, w * 0.3, SILVER_HI);
+                    draw_line(a.x + o.x, a.y + o.y, b.x + o.x, b.y + o.y, w * 0.3, METAL_HI);
                 }
             }
         }
@@ -514,7 +529,7 @@ pub fn silver_ring(at: Vec2, r: f32, w: f32) {
 
 /// A pearl: soft white with a lilac shadow and a bright catchlight.
 pub fn pearl(p: Vec2, r: f32) {
-    draw_circle(p.x, p.y, r * 1.2, SILVER_DARK);
+    draw_circle(p.x, p.y, r * 1.2, METAL_DARK);
     draw_circle(p.x, p.y, r, Color::new(0.93, 0.9, 0.98, 1.0));
     draw_circle(p.x + r * 0.18, p.y + r * 0.2, r * 0.7, Color::new(0.85, 0.8, 0.95, 1.0));
     draw_circle(p.x - r * 0.12, p.y - r * 0.12, r * 0.6, Color::new(1.0, 0.97, 1.0, 1.0));
@@ -602,7 +617,9 @@ mod tests {
     #[test]
     fn a_glow_is_one_soft_mesh_that_fades_to_nothing() {
         for r in [2.0, 30.0, 200.0] {
-            let (v, i) = glow_mesh(vec2(10.0, 20.0), r, Color::new(1.0, 0.5, 0.2, 0.8));
+            let mut m = Mesh { vertices: Vec::new(), indices: Vec::new(), texture: None };
+            fill_glow(&mut m, vec2(10.0, 20.0), r, Color::new(1.0, 0.5, 0.2, 0.8));
+            let (v, i) = (m.vertices, m.indices);
             assert!(i.len() % 3 == 0 && i.iter().all(|&k| (k as usize) < v.len()), "r {r}: indices stay in the mesh");
             assert_eq!(v[0].color, [255, 127, 51, 204], "full colour at the centre");
             assert!(v[v.len() - (v.len() - 1) / 3..].iter().all(|x| x.color[3] == 0), "r {r}: clear at the rim");

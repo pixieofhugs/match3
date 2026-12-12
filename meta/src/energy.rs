@@ -21,13 +21,18 @@ pub enum Fed {
 }
 
 impl Garden {
-    /// Harvests the bloom in `pot`: the pot empties, a plant becomes food and a crystal joins the crystals.
-    /// None (nothing changes) if that pot hasn't bloomed.
+    /// Harvests the bloom in `pot`: a plant becomes food and drops back to a bud that grows again (#408), a crystal
+    /// joins the crystals and its pot empties. None (nothing changes) if that pot hasn't bloomed.
     pub fn harvest(&mut self, pot: usize) -> Option<Bud> {
         let bud = self.take(pot, |_, _| true)?;
         match bud {
             // shortcut: flowers and carnivorous plants also become food; they can't be grown yet, so revisit when they can
-            Bud::Plant(s) => self.food.push(s),
+            Bud::Plant(s) => {
+                self.food.push(s);
+                self.pots[pot] = Some(bud);
+                self.harvested.resize(self.pots.len().max(self.harvested.len()), false);
+                self.harvested[pot] = true;
+            }
             Bud::Crystal(c) => self.crystals.push(c),
         }
         Some(bud)
@@ -48,6 +53,9 @@ impl Garden {
         }
         self.blooms.remove(at);
         self.pots[pot] = None;
+        self.grown.get_mut(pot).into_iter().for_each(|g| *g = 0);
+        self.watered.get_mut(pot).into_iter().for_each(|w| *w = false);
+        self.harvested.get_mut(pot).into_iter().for_each(|h| *h = false);
         Some(bud)
     }
 
@@ -75,19 +83,19 @@ impl Save {
             return Fed::Ate;
         }
         g.energy -= FULL;
-        let seed = gift(self.rewards.next());
+        let seed = gift(self.rewards.next(), self.progress.level());
         self.garden.seeds.push(seed);
         Fed::Gift(seed)
     }
 }
 
-/// A starlit-or-better seed at any level; starlit is three times likelier than moonkissed. It is plantable at once,
-/// because the seed list shows the seeds the player owns.
-fn gift(roll: u64) -> Species {
+/// A starlit-or-better seed at any level; starlit is three times likelier than moonkissed. Mushrooms wait for the
+/// Caves, so every gift shows up where the player can plant it.
+fn gift(roll: u64, level: u32) -> Species {
     let pool: Vec<(Species, u64)> = Species::ALL
         .into_iter()
         // species some level pays out are the ones with art; flowers and carnivorous plants have none yet
-        .filter(|&s| crate::xp::seed_open(s, u32::MAX))
+        .filter(|&s| crate::xp::seed_open(s, u32::MAX) && (!s.grows_in_caves() || level >= crate::caves::wakes()))
         .filter_map(|s| match s.rarity() {
             Rarity::Starlit => Some((s, 3)),
             Rarity::Moonkissed => Some((s, 1)),
@@ -104,7 +112,7 @@ mod tests {
 
     fn bloomed(pots: Vec<Option<Bud>>, shimmer: bool) -> Garden {
         let mut g = Garden { pots, ..Default::default() };
-        g.bloom(false, || if shimmer { 0 } else { 1 });
+        g.bloom(crate::garden::BLOOM_MIN, || if shimmer { 0 } else { 1 });
         g
     }
 
@@ -113,12 +121,13 @@ mod tests {
     }
 
     #[test]
-    fn harvest_frees_the_pot_and_adds_food() {
+    fn harvest_regrows_a_plant_and_frees_a_crystals_pot() {
         let mut g = bloomed(vec![Some(Bud::Plant(Species::Peach)), Some(Bud::Crystal(Crystal::Opal)), None], false);
         g.pots[2] = Some(Bud::Plant(Species::Kale)); // a bud, not bloomed
         assert_eq!(g.harvest(2), None);
         assert_eq!(g.harvest(0), Some(Bud::Plant(Species::Peach)));
-        assert_eq!((g.pots[0], g.food.clone(), g.free_pot()), (None, vec![Species::Peach], Some(0)));
+        // a plant drops back to a bud that grows again; the pot stays full
+        assert_eq!((g.pots[0], g.food.clone(), g.free_pot(), g.minutes_left(0)), (Some(Bud::Plant(Species::Peach)), vec![Species::Peach], None, Some(crate::garden::BLOOM_MIN)));
         assert_eq!(g.bloom_in(0), None);
         // twice does nothing; a crystal frees its pot into the crystals
         assert_eq!(g.harvest(0), None);
@@ -157,7 +166,7 @@ mod tests {
     fn every_gift_is_starlit_or_better_and_both_tiers_turn_up() {
         // every gift has art: pot_sheet::draw_stage draws veggies, fruits and mushrooms, not flowers or carnivorous plants
         let drawn = |s: Species| matches!(s.info().1, Category::Veggies | Category::Fruits | Category::Mushrooms);
-        let gifts: Vec<Species> = (0..400).map(gift).collect();
+        let gifts: Vec<Species> = (0..400).map(|r| gift(r, u32::MAX)).collect();
         assert!(gifts.iter().all(|&s| rare(s) && drawn(s)), "{gifts:?}");
         assert!(gifts.contains(&Species::Pumpkin) && gifts.contains(&Species::Glowcap));
         let starlit = gifts.iter().filter(|s| s.rarity() == Rarity::Starlit).count();
@@ -171,6 +180,12 @@ mod tests {
             let Fed::Gift(seed) = s.feed(Species::Kale) else { panic!("a full meter gifts") };
             assert!(rare(seed) && drawn(seed), "{seed:?}");
         }
+    }
+
+    #[test]
+    fn no_gift_is_a_mushroom_before_the_caves_wake() {
+        assert!((0..400).all(|r| !gift(r, crate::caves::wakes() - 1).grows_in_caves()));
+        assert!((0..400).any(|r| gift(r, crate::caves::wakes()).grows_in_caves()));
     }
 
     #[test]

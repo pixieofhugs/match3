@@ -1,0 +1,273 @@
+//! The Caves (#439): crystals and mushrooms grow in the dark on paid focus minutes, the one clock (#443). Violet mana
+//! starts a nook. A picked mushroom goes to the pantry (`Garden::food`); a grown crystal's magic sets into one satchel
+//! charm at the charm bench, and the crystal goes back to a baby and grows again. Nothing wilts and nothing is lost.
+use crate::garden::{Bud, Crystal, Garden, Species, POUR, PURPLE, WATER_COST, WATER_MIN};
+use crate::satchel::Satchel;
+use serde::{Deserialize, Serialize};
+
+/// Focus minutes a crystal takes to grow, and to grow again after its magic is used (#453 tunes it).
+pub const CRYSTAL_MIN: u32 = 40;
+/// Focus minutes a mushroom takes, the same as a garden bloom.
+pub const MUSHROOM_MIN: u32 = crate::garden::BLOOM_MIN;
+/// The first nooks grow crystals, the rest mushrooms.
+pub const CRYSTAL_NOOKS: usize = 3;
+pub const NOOKS: usize = 6;
+/// The charm bench: the satchel item (`satchel::NAMES`) each crystal's magic sets into, in `Crystal::ALL` order:
+/// amethyst star charm, ruby bomb charm, sapphire moon pin, diamond comet charm, opal teacup twirl, emerald fairy swap.
+pub const CHARM_OF: [usize; 6] = [4, 2, 1, 0, 6, 3];
+
+/// The satchel item `c`'s magic sets into.
+pub fn charm_of(c: Crystal) -> usize {
+    CHARM_OF[Crystal::ALL.iter().position(|&x| x == c).unwrap_or(0)]
+}
+
+const SKY: u8 = 4;
+
+/// The level the Caves wake at, from `xp::UNLOCKS`.
+pub fn wakes() -> u32 {
+    crate::xp::level_of(crate::xp::Unlock::Place("caves")).expect("the caves have an unlock row")
+}
+
+/// Whether level `idx` (0-based) deals violet in place of sky (#561): a five-colour level, every third, once the Caves
+/// wake. By level number, so a replay deals the same colours. `needs_sky`: the level's goals or jars name sky.
+pub fn swaps_sky(idx: usize, colors: u8, needs_sky: bool, player_level: u32) -> bool {
+    player_level >= wakes() && colors == 5 && idx.is_multiple_of(3) && !needs_sky
+}
+
+/// The gem colours level `idx` deals at `player_level`, for `Game::with_palette`.
+pub fn palette(idx: usize, colors: u8, needs_sky: bool, player_level: u32) -> Vec<u8> {
+    let swap = swaps_sky(idx, colors, needs_sky, player_level);
+    (0..colors).map(|c| if swap && c == SKY { crate::garden::PURPLE } else { c }).collect()
+}
+
+/// Focus minutes `bud` takes to grow.
+pub fn need(bud: Bud) -> u32 {
+    if matches!(bud, Bud::Crystal(_)) { CRYSTAL_MIN } else { MUSHROOM_MIN }
+}
+
+/// One nook. A missing field reads as empty.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Nook {
+    pub bud: Option<Bud>,
+    /// Focus minutes grown, up to `need`.
+    pub grown: u32,
+    /// Violet already helped this growth along (once a growth).
+    pub helped: bool,
+    /// Picked or used and growing back.
+    pub regrowing: bool,
+}
+
+/// Every nook, crystals first. Old saves have empty ones.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Caves {
+    #[serde(deserialize_with = "crate::lenient")]
+    pub nooks: [Nook; NOOKS],
+}
+
+impl Caves {
+    /// Focus minutes nook `i` still needs: None when it is empty, 0 when it has grown.
+    pub fn left(&self, i: usize) -> Option<u32> {
+        let n = self.nooks[i];
+        n.bud.map(|b| need(b).saturating_sub(n.grown))
+    }
+
+    pub fn ready(&self, i: usize) -> bool {
+        self.left(i) == Some(0)
+    }
+
+    /// Starts empty nook `i` with `POUR` violet from `g`: a crystal nook grows a crystal picked by `roll`, a mushroom
+    /// nook the first mushroom seed held. None (nothing spent) before the Caves wake at `level`, when the nook is full,
+    /// or without the violet or a mushroom seed.
+    pub fn plant(&mut self, i: usize, g: &mut Garden, roll: u64, level: u32) -> Option<Bud> {
+        if level < wakes() || self.nooks[i].bud.is_some() || g.mana[PURPLE as usize] < POUR {
+            return None;
+        }
+        let bud = if i < CRYSTAL_NOOKS {
+            Bud::Crystal(Crystal::ALL[(crate::garden::mix(roll.wrapping_add(i as u64)) % 6) as usize])
+        } else {
+            let at = g.seeds.iter().position(|s| s.grows_in_caves())?;
+            Bud::Plant(g.seeds.remove(at))
+        };
+        g.mana[PURPLE as usize] -= POUR;
+        self.nooks[i] = Nook { bud: Some(bud), ..Default::default() };
+        Some(bud)
+    }
+
+    /// A settled session's paid minutes: every nook grows toward its `need`.
+    pub fn credit(&mut self, min: u32) {
+        for n in self.nooks.iter_mut() {
+            if let Some(b) = n.bud {
+                n.grown = n.grown.saturating_add(min).min(need(b));
+            }
+        }
+    }
+
+    /// Whether `help` would work: growing, not helped this growth, with violet to spend.
+    pub fn can_help(&self, i: usize, g: &Garden) -> bool {
+        self.left(i).is_some_and(|l| l > 0) && !self.nooks[i].helped && g.mana[PURPLE as usize] >= WATER_COST
+    }
+
+    /// Helps nook `i` along with violet, as watering does in the garden: `WATER_MIN` minutes, once a growth, never the
+    /// last minute (focus does that). False (nothing spent) unless `can_help`.
+    pub fn help(&mut self, i: usize, g: &mut Garden) -> bool {
+        if !self.can_help(i, g) {
+            return false;
+        }
+        g.mana[PURPLE as usize] -= WATER_COST;
+        let n = &mut self.nooks[i];
+        n.grown = (n.grown + WATER_MIN).min(need(n.bud.expect("growing")) - 1);
+        n.helped = true;
+        true
+    }
+
+    /// Picks the grown mushroom in nook `i` into the pantry, logging its first in the herbarium; the nook grows it
+    /// again. None (nothing changes) unless it is a grown mushroom.
+    pub fn pick(&mut self, i: usize, g: &mut Garden) -> Option<Species> {
+        let Some(Bud::Plant(s)) = self.nooks[i].bud.filter(|_| self.ready(i)) else { return None };
+        g.food.push(s);
+        if !g.herbarium.contains(&s) {
+            g.herbarium.push(s);
+        }
+        self.regrow(i);
+        Some(s)
+    }
+
+    /// The charm bench: sets the magic of the grown crystal in nook `i` into one use of its charm (`charm_of`), and the
+    /// crystal goes back to a baby. Returns the satchel item, or None (nothing changes) unless it is a grown crystal
+    /// whose charm is unlocked.
+    pub fn bench(&mut self, i: usize, s: &mut Satchel) -> Option<usize> {
+        let Some(Bud::Crystal(c)) = self.nooks[i].bud.filter(|_| self.ready(i)) else { return None };
+        let k = charm_of(c);
+        if !s.unlocked[k] {
+            return None;
+        }
+        s.give_back(k);
+        self.regrow(i);
+        Some(k)
+    }
+
+    fn regrow(&mut self, i: usize) {
+        let n = &mut self.nooks[i];
+        (n.grown, n.helped, n.regrowing) = (0, false, true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::garden::Category;
+
+    /// Every board of every level, dealt over a few seeds: which gem colours show up, per level.
+    fn dealt(player_level: u32) -> Vec<(coven_core::Level, [bool; 6])> {
+        (0..).map_while(|n| std::fs::read_to_string(format!("{}/../levels/{:04}.txt", env!("CARGO_MANIFEST_DIR"), n + 1)).ok()).enumerate().map(|(idx, text)| {
+            let level = coven_core::parse(&text).unwrap();
+            let mut seen = [false; 6];
+            for seed in 0..5 {
+                let g = coven_core::Game::with_palette(&level, seed, palette(idx, level.colors, level.needs(4), player_level));
+                g.cells.iter().filter_map(|c| c.color()).for_each(|c| seen[c as usize] = true);
+            }
+            (level, seen)
+        }).collect()
+    }
+
+    #[test]
+    fn a_level_deals_violet_only_once_the_caves_wake() {
+        let before = dealt(wakes() - 1);
+        let after = dealt(wakes());
+        let (mut swapped, mut six) = (0, 0);
+        for (idx, ((lv, was), (_, now))) in before.iter().zip(&after).enumerate() {
+            assert_eq!(was[5], lv.colors == 6, "level {}: before the Caves wake only six-colour levels deal violet", idx + 1);
+            assert_eq!(was[..4], now[..4], "level {}", idx + 1);
+            if lv.colors == 6 { six += 1; assert_eq!(was, now, "level {} keeps its six colours", idx + 1); }
+            if lv.colors == 4 { assert_eq!(was, now, "level {}: four colours stay", idx + 1); }
+            if lv.colors == 5 && now[5] {
+                swapped += 1;
+                assert!(idx % 3 == 0 && !lv.needs(4) && !now[4], "level {} swapped sky out wrongly", idx + 1);
+            }
+            if lv.colors == 5 && idx % 3 != 0 { assert_eq!(was, now); }
+        }
+        assert_eq!(six, 3);
+        assert!(swapped >= 10, "{swapped} levels deal violet in place of sky");
+    }
+
+    fn awake() -> (Caves, Garden) {
+        (Caves::default(), Garden { mana: [0, 0, 0, 0, 0, POUR * 4], seeds: vec![Species::Kale, Species::Glowcap], ..Default::default() })
+    }
+
+    #[test]
+    fn violet_starts_a_crystal_and_a_mushroom_that_grow_on_paid_minutes() {
+        let (mut c, mut g) = awake();
+        assert_eq!(c.plant(0, &mut g, 7, wakes() - 1), None, "asleep");
+        assert!(matches!(c.plant(0, &mut g, 7, wakes()), Some(Bud::Crystal(_))));
+        assert_eq!(c.plant(0, &mut g, 7, wakes()), None, "already growing");
+        assert_eq!(c.plant(3, &mut g, 7, wakes()), Some(Bud::Plant(Species::Glowcap)), "the mushroom seed, not the kale");
+        assert_eq!(c.plant(4, &mut g, 7, wakes()), None, "no mushroom seed left");
+        assert_eq!((g.mana[PURPLE as usize], g.seeds.clone()), (POUR * 2, vec![Species::Kale]));
+        c.credit(MUSHROOM_MIN - 1);
+        assert_eq!((c.left(0), c.left(3), c.left(1)), (Some(CRYSTAL_MIN - MUSHROOM_MIN + 1), Some(1), None));
+        c.credit(CRYSTAL_MIN);
+        assert!(c.ready(0) && c.ready(3));
+        assert_eq!(c.nooks[0].grown, CRYSTAL_MIN, "nothing carries past grown");
+    }
+
+    #[test]
+    fn helping_spends_violet_once_a_growth_and_never_finishes_it() {
+        let (mut c, mut g) = awake();
+        c.plant(3, &mut g, 0, wakes());
+        c.credit(MUSHROOM_MIN - 2);
+        assert!(c.help(3, &mut g));
+        assert_eq!((c.left(3), g.mana[PURPLE as usize]), (Some(1), POUR * 3 - WATER_COST));
+        assert!(!c.help(3, &mut g), "once a growth");
+        assert!(!c.help(0, &mut g), "an empty nook");
+    }
+
+    #[test]
+    fn a_picked_mushroom_lands_in_the_pantry_and_regrows() {
+        let (mut c, mut g) = awake();
+        c.plant(3, &mut g, 0, wakes());
+        assert_eq!(c.pick(3, &mut g), None, "not grown yet");
+        c.credit(MUSHROOM_MIN);
+        assert_eq!(c.pick(3, &mut g), Some(Species::Glowcap));
+        assert_eq!((g.food.clone(), g.herbarium.clone()), (vec![Species::Glowcap], vec![Species::Glowcap]));
+        assert_eq!((c.left(3), c.nooks[3].regrowing), (Some(MUSHROOM_MIN), true));
+        assert_eq!(c.pick(3, &mut g), None, "once");
+    }
+
+    #[test]
+    fn the_bench_gives_one_use_of_the_unlocked_charm_and_the_crystal_returns_to_a_baby() {
+        let mut c = Caves::default();
+        c.nooks[0] = Nook { bud: Some(Bud::Crystal(Crystal::Ruby)), grown: CRYSTAL_MIN, ..Default::default() };
+        let mut s = Satchel::default();
+        assert_eq!(c.bench(0, &mut s), None, "the bomb charm is still locked");
+        assert!(c.ready(0));
+        s.unlock(16);
+        let before = s.uses;
+        assert_eq!(c.bench(0, &mut s), Some(2));
+        assert_eq!(crate::satchel::NAMES[2], "bomb charm");
+        assert_eq!(s.uses[2], before[2] + 1);
+        assert_eq!(s.uses.iter().sum::<u32>(), before.iter().sum::<u32>() + 1, "only that one");
+        assert_eq!((c.nooks[0].bud, c.left(0), c.nooks[0].regrowing), (Some(Bud::Crystal(Crystal::Ruby)), Some(CRYSTAL_MIN), true));
+        assert_eq!(c.bench(0, &mut s), None, "a baby has no magic yet");
+        c.credit(CRYSTAL_MIN);
+        assert_eq!(c.bench(0, &mut s), Some(2), "grown again");
+        assert_eq!(charm_of(Crystal::Amethyst), 4);
+        assert_eq!(crate::satchel::NAMES[4], "star charm");
+    }
+
+    #[test]
+    fn every_charm_on_the_bench_is_a_different_item() {
+        let mut v = CHARM_OF.to_vec();
+        v.sort();
+        v.dedup();
+        assert_eq!(v.len(), 6);
+        assert!(CHARM_OF.iter().all(|&k| k < crate::satchel::ITEMS));
+        assert!(Species::ALL.iter().all(|s| s.grows_in_caves() == (s.info().1 == Category::Mushrooms)));
+    }
+
+    #[test]
+    fn old_saves_load_with_empty_caves() {
+        assert_eq!(serde_json::from_str::<Caves>("{}").unwrap(), Caves::default());
+    }
+}

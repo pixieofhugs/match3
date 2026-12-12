@@ -26,7 +26,9 @@ pub const EFFECTS: [&str; ITEMS] = [
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Satchel {
+    #[serde(deserialize_with = "crate::lenient")]
     pub uses: [u32; ITEMS],
+    #[serde(deserialize_with = "crate::lenient")]
     pub unlocked: [bool; ITEMS],
 }
 
@@ -40,6 +42,10 @@ impl Satchel {
             }
         }
         changed
+    }
+    /// Hands one use of item `k` back (a lost level returns the charms it spent, #437).
+    pub fn give_back(&mut self, k: usize) {
+        self.uses[k] += 1;
     }
     /// Uses one of item `k`; false (and nothing spent) when none are left.
     pub fn spend(&mut self, k: usize) -> bool {

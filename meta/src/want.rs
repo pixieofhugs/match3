@@ -13,8 +13,8 @@ pub enum WishStep {
     NoWish,
     /// No seed of the species: win a level.
     Seed,
-    /// Holds the seed; `green` is whether 3 green mana is ready to pour.
-    Plant { green: bool },
+    /// Holds the seed; `mana` is whether POUR mana of the wish's colour is ready (green, or violet for a mushroom).
+    Plant { mana: bool },
     /// Planted, waiting for a focus to bloom it.
     Focus,
     /// Bloomed in this pot.
@@ -39,16 +39,26 @@ impl WishStep {
 
 impl crate::garden::Garden {
     /// The furthest step the garden has reached towards `want`.
-    pub fn wish_step(&self, want: Option<Species>) -> WishStep {
+    /// `caves` is where a mushroom wish grows.
+    pub fn wish_step(&self, caves: &crate::caves::Caves, want: Option<Species>) -> WishStep {
         let Some(w) = want else { return WishStep::NoWish };
         if self.food.contains(&w) {
             return WishStep::Feed;
+        }
+        if w.grows_in_caves() {
+            if let Some(i) = (0..caves.nooks.len()).find(|&i| caves.nooks[i].bud == Some(crate::garden::Bud::Plant(w))) {
+                return if caves.ready(i) { WishStep::Harvest(i) } else { WishStep::Focus };
+            }
+            if self.seeds.contains(&w) {
+                return WishStep::Plant { mana: self.mana[crate::garden::PURPLE as usize] >= crate::garden::POUR };
+            }
+            return WishStep::Seed;
         }
         // two pots of the species: a bloomed one wins over a bud
         match (0..self.pots.len()).filter(|&i| self.pots[i] == Some(crate::garden::Bud::Plant(w))).max_by_key(|&i| self.bloom_in(i).is_some()) {
             Some(i) if self.bloom_in(i).is_some() => WishStep::Harvest(i),
             Some(_) => WishStep::Focus,
-            None if self.seeds.contains(&w) => WishStep::Plant { green: self.mana[crate::garden::GREEN as usize] >= crate::garden::POUR },
+            None if self.seeds.contains(&w) => WishStep::Plant { mana: self.mana[crate::garden::GREEN as usize] >= crate::garden::POUR },
             None => WishStep::Seed,
         }
     }
@@ -66,10 +76,10 @@ impl Save {
         Some(WANT_MOVES)
     }
 
-    /// A new want, drawn by `roll`: any species open at the player level, never the one just wished for while another is.
+    /// A new want, drawn by `roll`: any species open at the player level (a mushroom weighs a third of a garden species, #561), never the one just wished for while another is.
     pub(crate) fn next_want(&self, roll: u64) -> Species {
         let level = self.progress.level();
-        let pool: Vec<(Species, u64)> = Species::ALL.into_iter().filter(|&s| crate::xp::seed_open(s, level) && Some(s) != self.want).map(|s| (s, 1)).collect();
+        let pool: Vec<(Species, u64)> = Species::ALL.into_iter().filter(|&s| crate::xp::seed_open(s, level) && Some(s) != self.want).map(|s| (s, if s.grows_in_caves() { 1 } else { 3 })).collect();
         pick(roll, &pool).or(self.want).unwrap_or(Species::Kale)
     }
 }
@@ -123,23 +133,40 @@ mod tests {
         use crate::garden::{Bud, Garden, GREEN};
         let w = Some(Species::Corn);
         let mut g = Garden::default();
-        assert_eq!(g.wish_step(None), WishStep::NoWish);
-        assert_eq!(g.wish_step(w), WishStep::Seed);
+        assert_eq!(g.wish_step(&Default::default(), None), WishStep::NoWish);
+        assert_eq!(g.wish_step(&Default::default(), w), WishStep::Seed);
         g.seeds = vec![Species::Kale, Species::Corn];
-        assert_eq!(g.wish_step(w), WishStep::Plant { green: false });
+        assert_eq!(g.wish_step(&Default::default(), w), WishStep::Plant { mana: false });
         g.mana[GREEN as usize] = 3;
-        assert_eq!(g.wish_step(w), WishStep::Plant { green: true });
+        assert_eq!(g.wish_step(&Default::default(), w), WishStep::Plant { mana: true });
         g.seeds.pop();
         g.pots[1] = Some(Bud::Plant(Species::Corn));
-        assert_eq!(g.wish_step(w), WishStep::Focus);
+        assert_eq!(g.wish_step(&Default::default(), w), WishStep::Focus);
         g.blooms.push(Bloom { pot: 1, shimmer: false, new: false, seen: true });
-        assert_eq!(g.wish_step(w), WishStep::Harvest(1));
+        assert_eq!(g.wish_step(&Default::default(), w), WishStep::Harvest(1));
         g.pots[0] = Some(Bud::Plant(Species::Corn)); // a bud in the higher pot must not hide the bloom below
-        assert_eq!(g.wish_step(w), WishStep::Harvest(1));
+        assert_eq!(g.wish_step(&Default::default(), w), WishStep::Harvest(1));
         g.pots[0] = None;
         g.food.push(Species::Corn);
-        assert_eq!(g.wish_step(w), WishStep::Feed);
+        assert_eq!(g.wish_step(&Default::default(), w), WishStep::Feed);
         assert_eq!(WishStep::Feed.line(), Some(5));
+    }
+
+    #[test]
+    fn a_mushroom_wish_follows_the_nook() {
+        use crate::caves::{Caves, Nook, MUSHROOM_MIN};
+        use crate::garden::{Bud, Garden, PURPLE};
+        let w = Some(Species::Glowcap);
+        let (mut g, mut c) = (Garden::default(), Caves::default());
+        g.seeds = vec![Species::Glowcap];
+        assert_eq!(g.wish_step(&c, w), WishStep::Plant { mana: false });
+        g.mana[PURPLE as usize] = 3;
+        assert_eq!(g.wish_step(&c, w), WishStep::Plant { mana: true });
+        g.seeds.clear();
+        c.nooks[3] = Nook { bud: Some(Bud::Plant(Species::Glowcap)), ..Default::default() };
+        assert_eq!(g.wish_step(&c, w), WishStep::Focus);
+        c.nooks[3].grown = MUSHROOM_MIN;
+        assert_eq!(g.wish_step(&c, w), WishStep::Harvest(3));
     }
 
     #[test]
@@ -151,6 +178,15 @@ mod tests {
         assert_eq!(s.grant(Species::Kale), None, "not her want");
         assert_eq!(s.grant(Species::Corn), None, "her want, but no corn harvested");
         assert_eq!(s, before);
+    }
+
+    #[test]
+    fn mushrooms_are_a_small_share_of_wishes() {
+        let mut s = Save::new();
+        s.progress.xp = crate::xp::xp_for(10);
+        assert_eq!(s.progress.level(), 10);
+        let mushrooms = (0..3_000).filter(|&roll| s.next_want(roll * 7_919).grows_in_caves()).count();
+        assert!(mushrooms < 600, "{mushrooms} of 3000 wishes are mushrooms");
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! sit on a pot, magic crystals (purple mana) sitting on a rock, and mushroom pals. Art comes from the local concept pipeline
 //! (tools/art: stage_guide.sh, split_stages.py); colours are final, never tinted (design/plants.md).
 use macroquad::prelude::*;
+use crate::stage::{draw_texture_ex};
 
 /// The 12 v1 species, in design/plants.md order (veggies, then fruits).
 pub const SPECIES: [&str; 12] = [
@@ -87,6 +88,12 @@ impl Plants {
     /// bloom would be; every stage shares that scale, so a sprout keeps its size relative to the grown plant.
     pub fn draw(&self, species: usize, stage: Stage, base: Vec2, bloom_h: f32) {
         self.draw_in(species, stage, base, bloom_h, 0.0, Rect::new(-1e6, -1e6, 2e6, 2e6));
+    }
+
+    /// How big `stage` draws when the bloom is `bloom_h` tall.
+    pub fn size_of(&self, species: usize, stage: Stage, bloom_h: f32) -> Vec2 {
+        let set = &self.tex[species];
+        vec2(set[stage as usize].width(), set[stage as usize].height()) * bloom_h / set[Stage::Bloom as usize].height()
     }
 
     /// `bloom_h`, shrunk if needed so the species' bloom is no wider than `max_w`.

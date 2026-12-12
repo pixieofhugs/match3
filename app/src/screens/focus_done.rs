@@ -41,7 +41,7 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     if let Some(s) = session.filter(|s| s.phase(at) == Phase::OnBreak) {
         let left = (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(at));
         waning_moons(jw, k.p(195.0, 82.0), (s.break_secs / 60).clamp(1, 10) as usize, left, 22.0 * m, m);
-        text_in(BODY, &format!("break · {}:{:02}", left / 60, left % 60), cx, y(108.0), 13.0 * m, LBL);
+        text_in(BODY, &format!("break · {}:{:02}", left / 60, left % 60), cx, y(108.0), 13.0 * m, LABEL);
     }
 
     // the hero: the spell she just cast, with the sealed bonus pressed into its foot (none after an early finish)
@@ -69,9 +69,9 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     let say = parts.join(" · ");
     let (lines, sz) = FONTS.with(|f| fit_lines(&say, 358.0 * m, 13.0 * m, 11.0 * m, 1, |t, z| measure_text(t, f.borrow().get(BODY), z as u16, 1.0).width));
     for (i, l) in lines.iter().enumerate() {
-        text_in(BODY, l, cx, y(434.0) + sz * 1.2 * i as f32, sz, LBL); // centred; shrinks, then wraps, rather than overflow
+        text_in(BODY, l, cx, y(434.0) + sz * 1.2 * i as f32, sz, LABEL); // centred; shrinks, then wraps, rather than overflow
     }
-    text_in(BODY, &format!("bank {}", bank.moves), cx, y(454.0), 15.0 * m, SV);
+    text_in(BODY, &format!("bank {}", bank.moves), cx, y(454.0), 15.0 * m, SILVER);
 
     // Bumbleina in her mirror; her cloud carries the buds' news, and opens Bloom when there is some
     mirror(jw, bee, k.r(16.0, 476.0, 116.0, 190.0), m, now);
@@ -97,13 +97,13 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
         ev = Some(Event::OpenFocus);
     }
     let play = k.r(36.0, 708.0, 318.0, 62.0);
-    jw.glow(play.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
+    jw.glow(play.center(), 150.0 * m, GLOW_PINK.with_alpha(0.25));
     ribbon(play, "Play", 26.0 * m, m);
     jewel::sparkle(vec2(play.right() - 30.0 * m, play.y + 8.0 * m), 11.0 * m * (0.6 + 0.4 * (now * 2.4).sin()), 0.0, WHITE);
     if tapped(play) {
         ev = Some(Event::OpenLevel);
     }
-    text_in(BODY, &super::stop_nudge::figures(&save.today), cx, y(800.0), 11.0 * m, fade(LBL, 0.8));
+    text_in(BODY, &super::stop_nudge::figures(&save.today), cx, y(800.0), 11.0 * m, fade(LABEL, 0.8));
     if let (Some(Event::OpenFocus), Some(s)) = (ev, focus.as_mut()) {
         s.stop(at); // ends the break, which cancels its bell (#106)
     }

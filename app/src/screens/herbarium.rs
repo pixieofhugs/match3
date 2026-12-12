@@ -10,16 +10,16 @@ const TABS: [(&str, Category); 4] = [("Veggies", Category::Veggies), ("Fruits", 
 /// The player level whose seeds open category `cat`; None while no level does (its art hasn't landed).
 fn opens_at(cat: Category) -> Option<u32> {
     use coven_meta::xp::{Unlock, UNLOCKS};
-    UNLOCKS.iter().position(|u| matches!(u, Unlock::Seeds(_, list) if list.iter().any(|s| s.info().1 == cat))).map(|i| i as u32 + 2)
+    UNLOCKS.iter().find(|r| matches!(r.1, Unlock::Seeds(_, list) if list.iter().any(|s| s.info().1 == cat))).map(|r| r.0)
 }
 
 /// `sel` is [tab, row]: the category tab and the row within it. The caller keeps it between frames. `level` locks tabs.
 pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let back = header(&k, "Herbarium");
-    text_a(BODY, &format!("{} / {COLLECTIBLES}", g.found()), k.p(374.0, 0.0).x, k.p(0.0, 44.0).y, 14.0 * m, LBL, 1.0);
-    let (ink, faint) = (hex(0x7a2e62), hex(0x9a6fb0));
+    let back = header(&k, jw, "Herbarium");
+    text_a(BODY, &format!("{} / {COLLECTIBLES}", g.found()), k.p(374.0, 0.0).x, k.p(0.0, 44.0).y, 14.0 * m, LABEL, 1.0);
+    let (ink, faint) = (DIARY_INK, DIARY_LABEL);
 
     // the book: one cream page; the shelves are bookmark ribbons tucked into its top edge, each in its own gem
     let page = k.r(16.0, 136.0, 358.0, 560.0);
@@ -28,9 +28,9 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
         let open = coven_meta::xp::category_open(cat, level, g);
         let col = GEMS[[3, 0, 5, 2][i]];
         let r = k.r(24.0 + i as f32 * 87.0, if on { 84.0 } else { 94.0 }, 82.0, 70.0); // four bookmarks, evenly along the top edge
-        let col = if open { col } else { mix(col, hex(0x2a1f55), 0.6) }; // solid, so the row-by-row fill doesn't stripe
+        let col = if open { col } else { mix(col, UNFOUND_SHADE, 0.6) }; // solid, so the row-by-row fill doesn't stripe
         rrect_fill(r, 6.0 * m, |t| mix(mix(col, WHITE, 0.25), col, t));
-        outline(&rrect_points(r, 6.0 * m), 1.2 * m, fade(SV, if on { 1.0 } else { 0.5 }));
+        outline(&rrect_points(r, 6.0 * m), 1.2 * m, fade(SILVER, if on { 1.0 } else { 0.5 }));
         let ty = r.y + 27.0 * m;
         if open {
             text_in(BODY, label, r.center().x, ty, 13.0 * m, if on { WHITE } else { fade(WHITE, 0.85) });
@@ -42,12 +42,12 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
             icons::sigil_icon(jw, Icon::Locked, vec2(x0 + 7.0 * m, ty - 5.0 * m), 20.0 * m);
             text_a(BODY, label, x0 + 18.0 * m, ty, 11.0 * m, fade(WHITE, 0.7), 0.0);
             let name = label.to_lowercase();
-            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{name} are still growing ✨"), |lv| format!("{name} open at lv {lv} ✨")));
+            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{name} are still growing ✨"), |lv| format!("{name} are napping till lv {lv} ✨")));
         }
     }
-    rrect_fill(Rect::new(page.x + 4.0 * m, page.y + 6.0 * m, page.w, page.h), 14.0 * m, |_| Color::new(0.03, 0.01, 0.08, 0.6));
-    rrect_fill(page, 14.0 * m, |t| mix(hex(0xfffaf0), hex(0xf3e6f2), t));
-    outline(&rrect_points(page, 14.0 * m), 1.5 * m, fade(SV, 0.8));
+    rrect_fill(Rect::new(page.x + 4.0 * m, page.y + 6.0 * m, page.w, page.h), 14.0 * m, |_| SHADOW_DEEP.with_alpha(0.6));
+    rrect_fill(page, 14.0 * m, |t| mix(PAPER_TOP, BOOK_FOOT, t));
+    outline(&rrect_points(page, 14.0 * m), 1.5 * m, fade(SILVER, 0.8));
 
     // six pressed specimens, taped in; found ones are pressed in colour, the rest a pencilled outline
     for i in 0..6 {
@@ -56,23 +56,23 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
         let card = k.r(28.0 + (i % 3) as f32 * 114.0, 156.0 + (i / 3) as f32 * 176.0, 106.0, 160.0);
         let picked = i == sel[1];
         if picked {
-            jw.glow(card.center(), 90.0 * m, Color::new(0.95, 0.5, 0.7, 0.35));
+            jw.glow(card.center(), 90.0 * m, GLOW_PICK.with_alpha(0.35));
         }
         let tilt = (jewel::hash(700 + i as u32, 1) - 0.5) * 3.0 * m;
         let frame = Rect::new(card.x + 8.0 * m, card.y + 12.0 * m + tilt, card.w - 16.0 * m, 108.0 * m);
-        rrect_fill(frame, 6.0 * m, |t| mix(hex(0xfdf3e3), hex(0xf2e2d4), t));
-        outline(&rrect_points(frame, 6.0 * m), if picked { 2.2 } else { 1.0 } * m, if picked { hex(0xe0609a) } else { Color::new(0.6, 0.45, 0.6, 0.45) });
+        rrect_fill(frame, 6.0 * m, |t| mix(SPECIMEN_TOP, SPECIMEN_FOOT, t));
+        outline(&rrect_points(frame, 6.0 * m), if picked { 2.2 } else { 1.0 } * m, if picked { PICKED_PINK } else { PENCIL.with_alpha(0.45) });
         tape(vec2(frame.x + 14.0 * m, frame.y + 2.0 * m), -0.5, m);
         tape(vec2(frame.right() - 14.0 * m, frame.y + 2.0 * m), 0.5, m);
         if found {
             super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, vec2(frame.center().x, frame.bottom() - 6.0 * m), super::pot_sheet::bloom_h_fit(art, Bud::Plant(s), 92.0 * m, frame.w - 12.0 * m)); // wide art (peach) shrinks to stay in its frame
         } else {
-            dotted(&circle_pts(frame.center(), 28.0 * m, 48), 4.0 * m, 0.8 * m, Color::new(0.55, 0.4, 0.6, 0.5));
-            text_in(SCRIPT, "?", frame.center().x, frame.center().y + 9.0 * m, 26.0 * m, Color::new(0.55, 0.4, 0.6, 0.5));
+            dotted(&circle_pts(frame.center(), 28.0 * m, 48), 4.0 * m, 0.8 * m, PENCIL_DIM.with_alpha(0.5));
+            text_in(SCRIPT, "?", frame.center().x, frame.center().y + 9.0 * m, 26.0 * m, PENCIL_DIM.with_alpha(0.5));
         }
         if shim {
-            jw.glow(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 22.0 * m, fade(GOLD, 0.7));
-            jewel::sparkle(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 11.0 * m * (0.85 + 0.15 * (now * 2.2 + i as f32).sin()), 0.0, hex(0xffe39a));
+            jw.glow(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 22.0 * m, fade(GLOW_GOLD, 0.7));
+            jewel::sparkle(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 11.0 * m * (0.85 + 0.15 * (now * 2.2 + i as f32).sin()), 0.0, STAR_GOLD);
         }
         text_in(SCRIPT, s.name(), card.center().x, card.y + 146.0 * m, 16.0 * m, if found { ink } else { fade(faint, 0.7) });
         if tapped(card) {
@@ -89,7 +89,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
         _ => "grow one to press it here",
     };
     let ny = k.p(0.0, 528.0).y;
-    draw_line(page.x + 24.0 * m, ny - 18.0 * m, page.right() - 24.0 * m, ny - 18.0 * m, 0.8 * m, Color::new(0.75, 0.6, 0.85, 0.4));
+    draw_line(page.x + 24.0 * m, ny - 18.0 * m, page.right() - 24.0 * m, ny - 18.0 * m, 0.8 * m, DIARY_LINE.with_alpha(0.4));
     text_in(SCRIPT, &format!("{} \u{b7} {}", s.name(), s.rarity().name()), page.center().x, ny + 14.0 * m, 22.0 * m, ink);
     text_in(BODY, line, page.center().x, ny + 40.0 * m, 13.0 * m, faint);
     if found {
@@ -106,7 +106,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
 /// A strip of soft-pink washi tape centred on `c`, turned `turn` radians.
 fn tape(c: Vec2, turn: f32, m: f32) {
     let (a, b) = (Vec2::from_angle(turn) * 15.0 * m, Vec2::from_angle(turn + TAU / 4.0) * 5.5 * m);
-    let col = Color::new(1.0, 0.75, 0.86, 0.75);
+    let col = TAPE.with_alpha(0.75);
     draw_triangle(c - a - b, c + a - b, c + a + b, col);
     draw_triangle(c - a - b, c + a + b, c - a + b, col);
 }

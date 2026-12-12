@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "bank": { "moves": 77 },
+  "focus": null,
+  "rewards": { "rng": 9, "since_big": 1, "sessions": 5, "last_day": null, "last_open": null, "return_due": false },
+  "bumbleina": null,
+  "gifted": true,
+  "garden": {
+    "pots": [{ "plant": "tomato" }, null, { "plant": "daisy" }],
+    "seeds": [],
+    "mana": [0, 0, 3, 0, 0, 0],
+    "herbarium": [],
+    "shimmers": [],
+    "blooms": [],
+    "since_shimmer": 0,
+    "food": [],
+    "decorations": [],
+    "crystals": [],
+    "energy": 2,
+    "grown": [],
+    "watered": [],
+    "harvested": []
+  },
+  "sounds": [true, true, false],
+  "apps": [{ "pkg": "com.example.timewaster", "on": false }],
+  "progress": { "xp": 400, "wins": 6, "reached": 6 },
+  "today": { "day": null, "played_secs": 0, "focused_min": 0, "stretch_secs": 0, "nudged": false, "last_seen": null },
+  "journal": [],
+  "want": "peach",
+  "reunion": { "due": false, "entry": 0, "mess": null },
+  "satchel": { "uses": [0, 0, 0, 0, 0, 0, 0], "unlocked": [false, false, false, false, false, false, false] },
+  "hints": ["welcome"],
+  "tutorial": true,
+  "brews": { "running": [], "basket": [] },
+  "calm": true,
+  "barn": {
+    "stalls": [
+      { "lit": 0, "done_min": 0, "basket": 0 },
+      { "lit": 0, "done_min": 0, "basket": 0 },
+      { "lit": 0, "done_min": 0, "basket": 0 },
+      { "lit": 0, "done_min": 0, "basket": 0 }
+    ],
+    "pantry": [0, 0, 0, 0]
+  }
+}

@@ -23,6 +23,12 @@ pub const FROM: &str = "from {name}'s diary";
 pub const GIFT_WAITS: &str = "comes with your next focus";
 pub const GIFT_PAID: &str = "in your bank";
 pub const GO: &str = "To the Garden";
+pub const TRINKET_LINE: &str = "it's yours to keep ✨";
+
+/// What the "+N moves" locket on Reunion says when tapped: waiting while the gift is due, else already paid (#470).
+pub fn reunion_gift_line(return_due: bool) -> &'static str {
+    if return_due { "waiting after your next focus ✨" } else { "already in your bank ✨" }
+}
 
 #[derive(Clone, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -155,7 +161,8 @@ mod tests {
 
     #[test]
     fn no_copy_counts_days_or_misses() {
-        let mut all = vec![HEADING, FROM, GIFT_WAITS, GIFT_PAID, GO];
+        let mut all = vec![HEADING, FROM, GIFT_WAITS, GIFT_PAID, GO, TRINKET_LINE, reunion_gift_line(true), reunion_gift_line(false)];
+        all.extend(crate::copy::REUNION_POKES);
         all.extend(ENTRIES.iter().flat_map(|&(a, b)| [a, b]));
         for line in all {
             let l = line.to_lowercase();

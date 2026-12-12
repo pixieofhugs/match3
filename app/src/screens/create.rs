@@ -114,9 +114,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
 
     if editing {
         let back = k.p(40.0, 38.0);
-        icon_btn(back, 24.0 * m, m);
-        glyph(Glyph::Back, back, 22.0 * m, SV);
-        if tapped(round_hit(back, 24.0 * m)) {
+        if corner_btn(jw, back, 24.0 * m, Glyph::Back, m) {
             type_in(None);
             ev = Some(Event::Back);
         }
@@ -132,12 +130,12 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
             draw_rectangle(c.x - 6.0 * m, c.y - 4.0 * m, 6.0 * m, 8.0 * m, TITLE);
             draw_circle(c.x - 2.0 * m, c.y, 5.0 * m, TITLE);
         }
-        draw_circle_lines(c.x, c.y, 6.25 * m, 1.5 * m, SV);
+        draw_circle_lines(c.x, c.y, 6.25 * m, 1.5 * m, SILVER);
         if i < 2 {
-            draw_line(c.x + 17.0 * m, my, c.x + 39.0 * m, my, 1.5 * m, fade(SV, 0.5));
+            draw_line(c.x + 17.0 * m, my, c.x + 39.0 * m, my, 1.5 * m, fade(SILVER, 0.5));
         }
     }
-    heading(if editing { "your star child" } else { "a star child appears" }, k.p(195.0, 60.0), 22.0 * m, 0.5);
+    heading(if editing { "your starling" } else { "a starling appears" }, k.p(195.0, 60.0), 22.0 * m, 0.5);
     arch(jw, k.r(133.0, 78.0, 124.0, 180.0), m);
     bee.draw(k.p(195.0, 254.0), 166.0 * m, now, false);
     twinkle(jw, k.p(132.0, 110.0), 24.0 * m, now, 0.0);
@@ -147,12 +145,12 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
     let text_box = |me: &mut Bumbleina, i: usize, r: Rect, face: usize, size: f32, rad: f32| {
         sv(r, rad * m, m);
         let s = field(me, i).clone();
-        let (shown, col) = if s.is_empty() { (BLANKS[i], fade(LBL, 0.6)) } else { (s.as_str(), WHITE) };
+        let (shown, col) = if s.is_empty() { (BLANKS[i], fade(LABEL, 0.6)) } else { (s.as_str(), WHITE) };
         let (cx, align) = if i == 0 { (r.x + 18.0 * m, 0.0) } else { (r.center().x, 0.5) };
         let base = r.center().y + size * 0.35 * m;
         text_a(face, shown, cx, base, size * m, col, align);
         if typing_in == Some(i) {
-            outline(&rrect_points(grow(r, 4.5 * m), (rad + 4.5) * m), 1.5 * m, hex(0xf2d36b));
+            outline(&rrect_points(grow(r, 4.5 * m), (rad + 4.5) * m), 1.5 * m, SUN_GOLD);
             if (now * 2.0).fract() < 0.5 {
                 let end = cx + text_w(face, &s, size * m) * (1.0 - align);
                 draw_line(end + 2.0 * m, base - size * 0.8 * m, end + 2.0 * m, base + 3.0 * m, 1.5 * m, WHITE);
@@ -165,13 +163,13 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
         hit
     };
 
-    text_a(BODY, &me.cleaned().fill("{their} name"), x(16.0), y(282.0), 13.0 * m, LBL, 0.0);
+    text_a(BODY, &me.cleaned().fill("{their} name"), x(16.0), y(282.0), 13.0 * m, LABEL, 0.0);
     hit_field |= text_box(me, 0, k.r(16.0, 294.0, 358.0, 48.0), SCRIPT, 19.0, 14.0);
 
     // pronouns: three presets or a custom set (typed they/them/their plus a plural switch), which moves the rows below down
     let presets = [Pronouns::she_her(), Pronouns::he_him(), Pronouns::they_them()];
     let custom = !presets.contains(&me.pronouns) || matches!(typing_in, Some(1..=3));
-    text_a(BODY, "pronouns", x(16.0), y(366.0), 13.0 * m, LBL, 0.0);
+    text_a(BODY, "pronouns", x(16.0), y(366.0), 13.0 * m, LABEL, 0.0);
     sv(k.r(16.0, 376.0, 358.0, 56.0), 28.0 * m, m);
     let on = if custom { 3 } else { presets.iter().position(|p| *p == me.pronouns).unwrap_or(3) };
     for (i, opt) in presets.iter().map(|p| p.they.as_str()).chain(["custom"]).enumerate() {
@@ -200,7 +198,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
         }
     }
 
-    text_a(BODY, "title", x(16.0), y(454.0 + dy), 13.0 * m, LBL, 0.0);
+    text_a(BODY, "title", x(16.0), y(454.0 + dy), 13.0 * m, LABEL, 0.0);
     sv(k.r(16.0, 464.0 + dy, 358.0, 56.0), 28.0 * m, m);
     for (i, opt) in ["Princess", "Prince", "Royal", "none"].into_iter().enumerate() {
         let r = k.r(20.0 + i as f32 * 88.5, 472.0 + dy, 84.5, 40.0);
@@ -210,27 +208,27 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
         }
     }
 
-    text_a(BODY, "outfit", x(16.0), y(542.0 + dy), 13.0 * m, LBL, 0.0);
+    text_a(BODY, "outfit", x(16.0), y(542.0 + dy), 13.0 * m, LABEL, 0.0);
     for (i, (gem, label)) in [(0u8, "star dress"), (3, "overalls"), (4, "prince coat")].into_iter().enumerate() {
         let r = k.r(16.0 + i as f32 * 123.3, 552.0 + dy, 111.3, 70.0);
         let on = me.outfit as usize == i;
         if on {
-            jw.glow(r.center(), 80.0 * m, fade(hex(0xf2d36b), 0.35));
+            jw.glow(r.center(), 80.0 * m, fade(SUN_GOLD, 0.35));
         }
         sv(r, 16.0 * m, m);
         if on {
-            outline(&rrect_points(grow(r, 4.5 * m), 20.5 * m), 1.5 * m, hex(0xf2d36b));
+            outline(&rrect_points(grow(r, 4.5 * m), 20.5 * m), 1.5 * m, SUN_GOLD);
         }
         jw.draw(gem, vec2(r.center().x, r.y + 24.0 * m), 9.0 * m, now, 5500 + i as u32, Pose::default());
-        text_in(BODY, label, r.center().x, r.y + 52.0 * m, 13.0 * m, SV);
+        text_in(BODY, label, r.center().x, r.y + 52.0 * m, 13.0 * m, SILVER);
         if tapped(r) {
             me.outfit = i as u8; // main.rs dresses the rig from this
         }
     }
 
     // hair: the index is saved, but there is one hairstyle in the art so far
-    text_a(BODY, "hair", x(16.0), y(644.0 + dy), 13.0 * m, LBL, 0.0);
-    text_a(BODY, "art coming soon", x(374.0), y(644.0 + dy), 13.0 * m, fade(LBL, 0.6), 1.0);
+    text_a(BODY, "hair", x(16.0), y(644.0 + dy), 13.0 * m, LABEL, 0.0);
+    text_a(BODY, "art coming soon", x(374.0), y(644.0 + dy), 13.0 * m, fade(LABEL, 0.6), 1.0);
     sv(k.r(16.0, 654.0 + dy, 358.0, 52.0), 26.0 * m, m);
     for i in 0..3 {
         let r = k.r(20.0 + i as f32 * 118.0, 660.0 + dy, 114.0, 40.0);
@@ -245,7 +243,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
     let label = me.cleaned().fill(if editing { "Save" } else { "Meet {title} {name}" });
     let size = (18.0 * m).min(18.0 * m * (meet.w - 48.0 * m) / text_w(DECO, &label, 18.0 * m)); // shrink to fit the pill
     let c = meet.center();
-    text_in(DECO, &label, c.x, c.y + size * 0.4 + 2.0 * m, size, hex(0x7a1e4a));
+    text_in(DECO, &label, c.x, c.y + size * 0.4 + 2.0 * m, size, PINK_DROP);
     text_in(DECO, &label, c.x, c.y + size * 0.4, size, WHITE);
     if tapped(meet) {
         type_in(None);

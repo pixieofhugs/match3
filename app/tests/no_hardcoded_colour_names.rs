@@ -5,9 +5,11 @@ use scan::{literals, rs_files};
 use std::{fs, path::Path};
 
 /// (file suffix, exact literal): ids, not words the player reads.
-const ALLOWED: [(&str, &str); 3] = [
+const ALLOWED: [(&str, &str); 5] = [
     ("pot_sheet.rs", "green"),     // saved hint id; renaming it would re-show the hint
     ("pot_sheet.rs", "pour-mana"), // sfx id
+    ("garden.rs", "pour-mana"),    // sfx id (watering)
+    ("caves.rs", "pour-mana"),     // sfx id (a nook started or helped)
     ("main.rs", "SIGILS_MINT"),    // desktop-testing env var
 ];
 
