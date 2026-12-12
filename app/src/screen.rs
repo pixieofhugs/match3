@@ -237,11 +237,11 @@ pub fn system_back(screen: Screen) -> Option<Event> {
 }
 
 /// End-of-level cards: BreakOver (#106), and any later card that must never interrupt a level. A due card waits
-/// for the level to end, then takes the place of the next LevelStart, or shows over Main, or in place of FocusDone's exit (FocusDone itself holds it, so a reveal stays on screen).
+/// for the level to end, then takes the place of the next LevelStart, or shows over Main or the Garden (where a level's end now lands, #692), or in place of FocusDone's exit (FocusDone itself holds it, so a reveal stays on screen).
 /// Only BreakOver replaces FocusDone: any other card (Reunion) must not skip a session's totals.
 pub fn card(to: Screen, due: Option<Screen>) -> Screen {
     match (to, due) {
-        (Screen::Main | Screen::LevelStart, Some(c)) | (Screen::FocusDone, Some(c @ Screen::BreakOver)) => c,
+        (Screen::Main | Screen::GardenPlace | Screen::LevelStart, Some(c)) | (Screen::FocusDone, Some(c @ Screen::BreakOver)) => c,
         _ => to,
     }
 }
@@ -769,7 +769,7 @@ mod tests {
             assert_eq!(card(mid, due), mid);
         }
         // after the level: Next level, Try again or the garden all meet the card
-        for after in [LevelStart, Main, FocusDone] {
+        for after in [LevelStart, Main, GardenPlace, FocusDone] {
             assert_eq!(card(after, due), BreakOver);
             assert_eq!(card(after, None), after);
         }
