@@ -1,0 +1,191 @@
+//! Bumbleina's thought bubble on Main (#661): one thought at a time. Trail puffs pop in, the cloud grows and its words
+//! fade up; after a few seconds it bursts into drifting puffs, rests a moment, and the next thought comes. Only the bubble moves.
+use super::*;
+use std::cell::Cell;
+
+const PUFFS: [f32; 3] = [0.0, 0.08, 0.16];
+const GROW: (f32, f32) = (0.24, 0.35);
+const WORDS: f32 = 0.59;
+/// Seconds from the first puff to the burst.
+const HOLD: f32 = 6.0;
+const POOF: f32 = 0.3;
+const BURST: usize = 7;
+/// Calm pages (`screen::reduced`): the whole cloud fades in over this, and out over `POOF`.
+const CALM_IN: f32 = 0.3;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Beat {
+    /// Seconds since the first puff.
+    Up(f32),
+    /// 0..1 through the burst.
+    Poof(f32),
+    Gap,
+    Next,
+}
+
+/// Where a thought is `age` seconds after its first puff; `gap` is the rest between thoughts.
+fn beat(age: f32, gap: f32) -> Beat {
+    match age {
+        a if a < HOLD => Beat::Up(a),
+        a if a < HOLD + POOF => Beat::Poof((a - HOLD) / POOF),
+        a if a < HOLD + POOF + gap => Beat::Gap,
+        _ => Beat::Next,
+    }
+}
+
+/// The calm cloud's opacity at `b`: no puffs, grow or burst, only a fade.
+fn calm_alpha(b: Beat) -> f32 {
+    match b {
+        Beat::Up(t) => (t / CALM_IN).clamp(0.0, 1.0),
+        Beat::Poof(u) => 1.0 - u,
+        Beat::Gap | Beat::Next => 0.0,
+    }
+}
+
+/// The thought after `cur` among `n`, wrapping; the wish is thought 0.
+fn next_index(cur: usize, n: usize) -> usize {
+    (cur + 1) % n.max(1)
+}
+
+/// What is true now, in her words: the wish first, then a plant close to blooming, today's question, and the next thing to wake.
+pub fn list(wish: &str, soon: bool, ask: bool, next: Option<(u32, String)>) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    v.extend((!wish.is_empty()).then(|| wish.to_string()));
+    v.extend(soon.then(|| "my plant is almost ready to bloom!".to_string()));
+    v.extend(ask.then(|| "I have a question for you in the journal!".to_string()));
+    v.extend(next.map(|(at, what)| format!("at level {at}: {what}!")));
+    v
+}
+
+#[derive(Clone, Copy)]
+struct Run {
+    idx: usize,
+    since: f32,
+    seen: f32,
+    tapped: bool,
+}
+thread_local! {
+    static RUN: Cell<Option<Run>> = const { Cell::new(None) };
+}
+
+/// 1.5 to 3 s of quiet before thought `idx` comes.
+fn gap_for(idx: usize) -> f32 {
+    1.5 + 1.5 * jewel::hash(661, idx as u32)
+}
+
+/// Draws the bubble in `r` (pointing at her face) and moves it on. Returns the thought's number if it was tapped (it bursts).
+/// A hint or why-not bubble holds the cycle back: afterwards the thought pops in afresh.
+pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> Option<usize> {
+    if thoughts.is_empty() {
+        return None;
+    }
+    let mut run = RUN.get().filter(|u| now - u.seen < 0.5).unwrap_or(Run { idx: 0, since: now, seen: now, tapped: false });
+    run.seen = now;
+    if screens::bubble_up() {
+        run.since = now;
+        RUN.set(Some(run));
+        return None;
+    }
+    run.idx %= thoughts.len();
+    let mut age = now - run.since;
+    if run.tapped {
+        run.tapped = false;
+        age = age.max(HOLD);
+        run.since = now - age;
+    }
+    let m = k.m;
+    let mut hit = None;
+    let words = |r: Rect, a: f32| {
+        let lines = wrap(Style::Speech.px(14.0 * m), &thoughts[run.idx], 102.0 * m);
+        let top = r.center().y - 9.5 * m * lines.len() as f32 + 8.0 * m;
+        for (i, l) in lines.iter().enumerate() {
+            text(Style::Speech.px(14.0 * m).tint(fade(PLUM, a)), l, vec2(r.center().x, top + (14.0 + 19.0 * i as f32) * m), 0.5);
+        }
+    };
+    let b = beat(age, gap_for(run.idx));
+    if screen::reduced() && matches!(b, Beat::Up(_) | Beat::Poof(_)) {
+        stage::layer(calm_alpha(b));
+        screens::cloud_shape(k, r, None, now);
+        words(r, 1.0);
+        stage::layer(1.0);
+        if matches!(b, Beat::Up(t) if t >= CALM_IN) && tapped(r) {
+            run.tapped = true;
+            hit = Some(run.idx);
+        }
+        RUN.set(Some(run));
+        return hit;
+    }
+    match b {
+        Beat::Next => {
+            run.idx = next_index(run.idx, thoughts.len());
+            run.since = now;
+        }
+        Beat::Gap => {}
+        Beat::Up(t) => {
+            let pop = |t0: f32| place::pop(t, t0, 0.15).max(0.0);
+            // trail puffs from her head toward the cloud, small to large
+            let edge = vec2(toward.x.clamp(r.x, r.right()), toward.y.clamp(r.y, r.bottom()));
+            for (i, &t0) in PUFFS.iter().enumerate() {
+                let p = toward.lerp(edge, 0.3 + 0.2 * i as f32);
+                let rad = (3.0 + 1.8 * i as f32) * m * pop(t0);
+                draw_circle(p.x, p.y, rad + 2.0 * m, GLOW_LAVENDER.with_alpha(0.3));
+                draw_circle(p.x, p.y, rad, PEARL);
+            }
+            // grows from the corner nearest her: 0 → 1.05 → 1
+            let s = if t < GROW.0 { 0.0 } else { jewel::keys((t - GROW.0) / GROW.1, &[(0.0, 0.0), (0.7, 1.05), (1.0, 1.0)]) };
+            if s > 0.0 {
+                let grown = Rect::new(edge.x + (r.x - edge.x) * s, edge.y + (r.y - edge.y) * s, r.w * s, r.h * s);
+                screens::cloud_shape(k, grown, None, now);
+                words(r, ((t - WORDS) / 0.2).clamp(0.0, 1.0));
+            }
+            if t >= GROW.0 + GROW.1 && tapped(r) {
+                run.tapped = true;
+                hit = Some(run.idx);
+            }
+        }
+        Beat::Poof(u) => {
+            let c = r.center();
+            let rp = r.h * 0.28;
+            for i in 0..BURST {
+                let ang = (i as f32 + jewel::hash(7, i as u32) * 0.6) * TAU / BURST as f32;
+                let d = vec2(ang.cos() * 1.4, ang.sin());
+                let p = c + d * (r.w * 0.28 + 26.0 * m * place::ease(u));
+                let rad = rp * (0.8 - 0.3 * u) * (0.8 + 0.4 * jewel::hash(8, i as u32));
+                draw_circle(p.x, p.y, rad + 2.0 * m, GLOW_LAVENDER.with_alpha(0.3 * (1.0 - u)));
+                draw_circle(p.x, p.y, rad, PEARL.with_alpha(1.0 - u));
+            }
+            let a = 1.0 - u;
+            jewel::sparkle(c, (10.0 + 14.0 * u) * m, 0.0, fade(WHITE, a));
+            jewel::sparkle(c, (7.0 + 10.0 * u) * m, 0.0, fade(PINK_HI, a));
+        }
+    }
+    RUN.set(Some(run));
+    hit
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wish_comes_first_then_what_is_true_now() {
+        let v = list("I want a bok choy", true, true, Some((4, "the caves wake".into())));
+        assert_eq!(v, ["I want a bok choy", "my plant is almost ready to bloom!", "I have a question for you in the journal!", "at level 4: the caves wake!"]);
+        assert_eq!(list("wish", false, false, None), ["wish"]);
+    }
+
+    #[test]
+    fn thoughts_come_round_and_a_burst_follows_the_hold() {
+        assert_eq!([next_index(0, 3), next_index(2, 3), next_index(0, 1)], [1, 0, 0]);
+        assert!(matches!(beat(5.9, 2.0), Beat::Up(_)));
+        assert!(matches!(beat(6.1, 2.0), Beat::Poof(_)));
+        assert_eq!(beat(7.0, 2.0), Beat::Gap);
+        assert_eq!(beat(8.4, 2.0), Beat::Next);
+    }
+
+    #[test]
+    fn calm_pages_fade_the_cloud_in_and_out() {
+        assert_eq!([calm_alpha(beat(0.0, 2.0)), calm_alpha(beat(0.15, 2.0)), calm_alpha(beat(3.0, 2.0))], [0.0, 0.5, 1.0]);
+        assert_eq!([calm_alpha(Beat::Poof(0.25)), calm_alpha(beat(7.0, 2.0))], [0.75, 0.0]);
+    }
+}
