@@ -8,7 +8,7 @@ android {
         applicationId 'dev.pixie.starshinesigils'
         minSdk 26
         targetSdk 35
-        versionCode (project.findProperty('versionCode') ?: '1').toInteger()
+        versionCode((project.findProperty('versionCode') ?: '1') as int)
         versionName project.findProperty('versionName') ?: '0.1.0'
     }
     sourceSets.main {
