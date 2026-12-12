@@ -274,7 +274,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         }
         super::bloom::packet(jw, c, 0.5 * m, gem, now);
         if n > 1 {
-            text(Style::Caption.px(11.0 * m).tint(CREAM), &format!("×{n}"), vec2(c.x + 22.0 * m, c.y - 20.0 * m), 0.5);
+            text(Style::Small.px(11.0 * m).tint(CREAM), &format!("×{n}"), vec2(c.x + 22.0 * m, c.y - 20.0 * m), 0.5);
         }
         if shelf.tapped(Rect::new(x - 36.0 * m, tin.y - 76.0 * m, 72.0 * m, 136.0 * m)) {
             *pick = (i, GREEN);

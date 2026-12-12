@@ -174,7 +174,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     moon(vec2(pill.x + 18.0 * m, pill.center().y), 6.0 * m);
     let line = seal_line(SEAL.get(), get_time());
     text(Style::Label.px(13.0 * m).tint(SILVER), &line, vec2(pill.x + 28.0 * m, pill.center().y + 4.5 * m), 0.0);
-    text(Style::Caption.px(11.0 * m).tint(LABEL), "T H E   M A G I C   I S", vec2(k.p(195.0, 0.0).x, k.p(0.0, 77.0).y), 0.5);
+    text(Style::Small.px(11.0 * m).tint(LABEL), "T H E   M A G I C   I S", vec2(k.p(195.0, 0.0).x, k.p(0.0, 77.0).y), 0.5);
     let stage = ["a tiny spark", "glimmering", "glowing", "shining bright", "radiant!"][((f * 5.0) as usize).min(4)];
     jw.glow(k.p(195.0, 96.0), 70.0 * m, GLOW_SUN.with_alpha(0.25 + 0.4 * f));
     text(Style::Heading.px(24.0 * m).tint(CREAM), stage, vec2(k.p(195.0, 0.0).x, k.p(0.0, 105.0).y), 0.5);

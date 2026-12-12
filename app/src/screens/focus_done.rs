@@ -101,7 +101,7 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     if tapped(play) {
         ev = Some(Event::OpenLevel);
     }
-    text(Style::Caption.px(11.0 * m).tint(fade(LABEL, 0.8)), &super::stop_nudge::figures(&save.today), vec2(cx, y(800.0)), 0.5);
+    text(Style::Small.px(11.0 * m).tint(fade(LABEL, 0.8)), &super::stop_nudge::figures(&save.today), vec2(cx, y(800.0)), 0.5);
     if let (Some(Event::OpenFocus), Some(s)) = (ev, focus.as_mut()) {
         s.stop(at); // ends the break, which cancels its bell (#106)
     }

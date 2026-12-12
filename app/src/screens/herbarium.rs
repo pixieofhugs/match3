@@ -38,9 +38,9 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
                 *sel = [i, 0];
             }
         } else {
-            let x0 = r.center().x - (18.0 * m + measure(Style::Caption.px(11.0 * m), label)) / 2.0;
+            let x0 = r.center().x - (18.0 * m + measure(Style::Small.px(11.0 * m), label)) / 2.0;
             icons::sigil_icon(jw, Icon::Locked, vec2(x0 + 7.0 * m, ty - 5.0 * m), 20.0 * m);
-            text(Style::Caption.px(11.0 * m).tint(fade(WHITE, 0.7)), label, vec2(x0 + 18.0 * m, ty), 0.0);
+            text(Style::Small.px(11.0 * m).tint(fade(WHITE, 0.7)), label, vec2(x0 + 18.0 * m, ty), 0.0);
             let name = label.to_lowercase();
             blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{name} are still growing ✨"), |lv| format!("{name} are napping till lv {lv} ✨")));
         }

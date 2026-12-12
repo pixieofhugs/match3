@@ -433,7 +433,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
         let bc = c + vec2(r * 0.74, r * 0.66);
         draw_circle(bc.x, bc.y, 9.0 * m, OUTLINE);
         draw_circle(bc.x, bc.y, 8.0 * m, GLOW_GOLD);
-        text(Style::Caption.px(11.0 * m).tint(INK), &left.to_string(), vec2(bc.x, bc.y + 4.0 * m), 0.5);
+        text(Style::Small.px(11.0 * m).tint(INK), &left.to_string(), vec2(bc.x, bc.y + 4.0 * m), 0.5);
         place::caption(c, r, ing.name(), picked, 1.0, m);
         if shelf.tapped(round_hit(c, r + 10.0 * m)) && moving.is_none() && left > 0 {
             if let Some(j) = sel.iter().position(|s| s.is_none()) {

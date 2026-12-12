@@ -1083,7 +1083,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     jw.glow(bz, 30.0 * m, fade(GLOW_GOLD, 0.25));
     icons::sigil_icon(jw, Icon::Moves, bz, 34.0 * m);
     text(Style::Number.px(18.0 * m).tint(SILVER), &bank.to_string(), vec2(bz.x, mk(0.0, 104.0).y), 0.5);
-    text(Style::Caption.px(11.0 * m).tint(LABEL), "in the bank", vec2(bz.x, mk(0.0, 119.0).y), 0.5);
+    text(Style::Small.px(11.0 * m).tint(LABEL), "in the bank", vec2(bz.x, mk(0.0, 119.0).y), 0.5);
 
     // a constellation border round the board; its moons are where new runes fall from, so only columns that drop runes get one
     let pad = 6.0 * u;
@@ -1593,7 +1593,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     if let Some(line) = recall {
         let lines = wrap(Style::Speech.px(13.0 * m), line, 196.0 * m);
         let h = 30.0 + 19.0 * lines.len() as f32;
-        let mut words = vec![(Style::Caption, "from the journal", 11.0, LABEL, 20.0)];
+        let mut words = vec![(Style::Small, "from the journal", 11.0, LABEL, 20.0)];
         words.extend(lines.iter().enumerate().map(|(i, l)| (Style::Speech, l.as_str(), 13.0, BLUSH, 40.0 + 19.0 * i as f32)));
         screens::note(&k, k.r(20.0, 420.0 - h, 218.0, h), 2.0, &words);
     }
@@ -1878,7 +1878,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     stage::part(2, Rect::new(c.x - 100.0 * m, c.y - 100.0 * m, 200.0 * m, 200.0 * m));
     screens::spell(jw, c, 96.0 * m, 10, 0, now, m);
     text(Style::BigNumber.px(30.0 * m).tint(CREAM), &pl.game.moves_left.to_string(), vec2(c.x, c.y + 8.0 * m), 0.5);
-    text(Style::Caption.px(11.0 * m).tint(LABEL), "moves", vec2(c.x, c.y + 24.0 * m), 0.5);
+    text(Style::Small.px(11.0 * m).tint(LABEL), "moves", vec2(c.x, c.y + 24.0 * m), 0.5);
     // what the spell needs: each goal's art and "×n" (brambles say "clear all" under theirs)
     let (n, step) = (items.len() as f32, fit_step(96.0, items.len(), GOAL_SPAN));
     let size = if items.len() > 5 { 15.0 } else { 20.0 };
@@ -1892,7 +1892,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         if label.parse::<u32>().is_ok() {
             text(Style::Number.px(size * m).tint(SILVER), &format!("×{label}"), vec2(x + 6.0 * m, k.p(0.0, 428.0).y), 0.0);
         } else {
-            text(Style::Caption.px(11.0 * m).tint(SILVER), label, vec2(g.x, k.p(0.0, 448.0).y), 0.5);
+            text(Style::Small.px(11.0 * m).tint(SILVER), label, vec2(g.x, k.p(0.0, 448.0).y), 0.5);
         }
         if ring > 0.0 {
             // the pop's ring, 6 to 28 canvas px and fading: outside the goal's pop scale, last since the next goal resets it
@@ -2535,7 +2535,7 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     stage::part(6, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
     let garden = screens::charm(jw, gp(0.5), 26.0 * m, "garden", screens::Charm::Leaf, m, now, 0.0);
     if cfg!(not(target_os = "android")) {
-        text(Style::Caption.px(11.0 * m).tint(DEV_NOTE.with_alpha(0.5)), "dev: G gives 10 moves", vec2(k.p(195.0, 0.0).x, k.p(0.0, 822.0).y), 0.5);
+        text(Style::Small.px(11.0 * m).tint(DEV_NOTE.with_alpha(0.5)), "dev: G gives 10 moves", vec2(k.p(195.0, 0.0).x, k.p(0.0, 822.0).y), 0.5);
     }
     [(focus, Event::OpenFocus), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
 }

@@ -70,7 +70,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
             jw.draw(0, cc, 12.0 * m, now, 5411, Pose::default());
         }
         text(Style::SectionLabel.px(13.0 * m).tint(CREAM), &big, vec2(cc.x, cc.y + 46.0 * m), 0.5);
-        text(Style::Caption.px(11.0 * m).tint(fade(LABEL, 0.75)), small, vec2(cc.x, cc.y + 64.0 * m), 0.5);
+        text(Style::Small.px(11.0 * m).tint(fade(LABEL, 0.75)), small, vec2(cc.x, cc.y + 64.0 * m), 0.5);
     }
 
     let go = k.r(36.0, gy + 156.0, 318.0, 62.0);
@@ -99,5 +99,5 @@ pub fn bunny(mess: Option<usize>) {
         draw_line(p(dx - 2.5, -4.0).x, p(0.0, -4.0).y, p(dx + 2.5, -4.0).x, p(0.0, -4.0).y, 1.4 * m, ink); // shut eyes
         draw_circle(p(dx * 1.6, 0.0).x, p(0.0, 0.0).y, 2.2 * m, fade(pink, 0.8));
     }
-    text(Style::Caption.px(11.0 * m).tint(fade(LABEL, jewel::loop_env((t * 0.8).fract()))), "z", vec2(p(16.0, -18.0).x, p(0.0, -18.0 - (t * 0.8).fract() * 6.0).y), 0.0);
+    text(Style::Small.px(11.0 * m).tint(fade(LABEL, jewel::loop_env((t * 0.8).fract()))), "z", vec2(p(16.0, -18.0).x, p(0.0, -18.0 - (t * 0.8).fract() * 6.0).y), 0.0);
 }

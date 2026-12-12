@@ -113,7 +113,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         dotted(&[top, vec2(top.x, tag.y)], 4.0 * m, 0.8 * m, fade(SILVER, 0.6));
         rrect_fill(tag, 10.0 * m, |_| TAG_INK);
         outline(&rrect_points(tag, 10.0 * m), 1.5 * m, BLUSH);
-        text(Style::Caption.px(11.0 * m).tint(LABEL), &me.fill("{they} {is|are} wishing for"), vec2(tag.center().x, tag.y + 16.0 * m), 0.5);
+        text(Style::Small.px(11.0 * m).tint(LABEL), &me.fill("{they} {is|are} wishing for"), vec2(tag.center().x, tag.y + 16.0 * m), 0.5);
         text(Style::Speech.px(15.0 * m).tint(BLUSH), w.name(), vec2(tag.center().x, tag.y + 34.0 * m), 0.5);
         jewel::sparkle(vec2(tag.right() - 4.0 * m, tag.y + 3.0 * m), 9.0 * m, 0.0, BLUSH);
     }
@@ -193,7 +193,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         let badge = b + vec2(40.0, 16.0) * m; // how many, on the bowl's foot, clear of the food's face
         draw_circle(badge.x, badge.y, 10.0 * m, if on { BLUSH } else { TAG_INK });
         draw_circle_lines(badge.x, badge.y, 10.0 * m, 1.2 * m, SILVER);
-        text(Style::Caption.px(11.0 * m).tint(if on { TAG_INK } else { SILVER }), &format!("\u{d7}{n}"), vec2(badge.x, badge.y + 4.0 * m), 0.5);
+        text(Style::Small.px(11.0 * m).tint(if on { TAG_INK } else { SILVER }), &format!("\u{d7}{n}"), vec2(badge.x, badge.y + 4.0 * m), 0.5);
         text(Style::Body.px(14.0 * m).tint(if on { WHITE } else { LABEL }), s.name(), vec2(c, floor + 22.0 * m), 0.5);
         if on {
             jewel::sparkle(b + vec2(-30.0, -48.0) * m, 9.0 * m * (0.7 + 0.3 * (now * 3.0).sin()), 0.0, WHITE);

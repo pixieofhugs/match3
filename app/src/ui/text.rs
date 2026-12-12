@@ -73,6 +73,8 @@ pub enum Style {
     SectionLabel,
     Label,
     Caption,
+    /// Badges, counts and tiny labels under things.
+    Small,
     Body,
     Button,
     ButtonSmall,
@@ -95,13 +97,14 @@ pub struct Spec {
 }
 
 impl Style {
-    pub const ALL: [Style; 17] = [
+    pub const ALL: [Style; 18] = [
         Style::ScreenTitle,
         Style::PopupTitle,
         Style::Heading,
         Style::SectionLabel,
         Style::Label,
         Style::Caption,
+        Style::Small,
         Style::Body,
         Style::Button,
         Style::ButtonSmall,
@@ -123,6 +126,7 @@ impl Style {
             Style::SectionLabel => (Display, Drop::None, SILVER, 13.0),
             Style::Label => (Body, Drop::None, LABEL, 13.0),
             Style::Caption => (Body, Drop::None, LABEL, 12.0),
+            Style::Small => (Body, Drop::None, LABEL, 11.0),
             Style::Body => (Body, Drop::None, SILVER, 14.0),
             Style::Button => (Display, Drop::Pink(2.0), WHITE, 18.0),
             Style::ButtonSmall => (Body, Drop::Pink(1.0), WHITE, 14.0),
