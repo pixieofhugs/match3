@@ -288,6 +288,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
                 BOOK_FROM.set(Mode::Burners);
                 MODE.set(Mode::Book);
                 CHOSEN.set(None);
+                SHOWN_FROM.set(None);
             }
         }
     }
@@ -481,6 +482,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
             BOOK_FROM.set(Mode::Set);
             MODE.set(Mode::Book);
             CHOSEN.set(None);
+            SHOWN_FROM.set(None);
         }
     }
     if let Some((t, picks, d, new, _)) = moving {
