@@ -637,6 +637,8 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
         }
         return;
     }
+    // prototype: the seed knows how far down the board it is
+    crate::blockers::SEED_SPAN.set(Some((b.center(0).y, b.center(pl.shown.len() - 1).y)));
     for (i, c) in pl.shown.iter().enumerate() {
         if !drawn(*c) {
             continue;
