@@ -27,8 +27,6 @@ pub mod reunion;
 pub mod starter_gift;
 pub mod stop_nudge;
 
-const TITLE: Color = hex(0xf4f1ff);
-const CREAM: Color = hex(0xfff6c8);
 pub use coven_meta::garden::{name as colour_name, GEM_NAMES, MANA};
 
 /// A filled quad whose near edge `a`–`b` is `ca` and far edge `c`–`d` is `cd` (corners in order a, b, c, d).
@@ -42,7 +40,7 @@ pub fn plate() {
     let (w, h) = (screen_width(), screen_height());
     let c = vec2(w / 2.0, h * 0.36);
     let far = vec2(w / 2.0, h * 0.64).length();
-    let stops = [(0.0, hex(0x33206e)), (0.42, hex(0x1e1448)), (0.75, hex(0x120b2c)), (1.0, hex(0x0b0720))];
+    let stops = [(0.0, PLATE_GLOW), (0.42, PILL_DARK), (0.75, PLATE_DEEP), (1.0, PLATE_EDGE)];
     let n = 48;
     for s in stops.windows(2) {
         let ((t0, c0), (t1, c1)) = (s[0], s[1]);
@@ -64,7 +62,7 @@ fn header(k: &Mock, jw: &Jewels, title: &str) -> bool {
 
 /// A `.title`: Cinzel, with a dark drop 2px down.
 pub fn heading(s: &str, at: Vec2, size: f32, align: f32) {
-    text_a(DECO, s, at.x, at.y + size / 12.0, size, FRAME, align);
+    text_a(DECO, s, at.x, at.y + size / 12.0, size, OUTLINE, align);
     text_a(DECO, s, at.x, at.y, size, TITLE, align);
 }
 
@@ -87,7 +85,7 @@ fn sv_turned(r: Rect, rad: f32, m: f32, deg: f32) {
             draw_triangle(c, pts[i], pts[(i + 1) % pts.len()], col);
         }
     };
-    fill(&turn(rrect_points(r, rad)), Color::new(0.118, 0.078, 0.282, 1.0));
+    fill(&turn(rrect_points(r, rad)), PANEL);
     star_edge(r, rad, m, true, deg);
 }
 
@@ -269,13 +267,13 @@ fn draw_popover() -> Option<Event> {
         let lit = cell.mark == Some(i);
         let (done, later) = (i > 0 && cell.mark.is_some_and(|k| i < k), i > 0 && cell.mark.is_some_and(|k| i > k));
         for (n, l) in block.iter().enumerate() {
-            let (size, col) = if i == 0 { (15.0, SV) } else if lit { (14.0, SV) } else if later { (13.0, fade(LBL, 0.5)) } else { (13.0, LBL) };
+            let (size, col) = if i == 0 { (15.0, SILVER) } else if lit { (14.0, SILVER) } else if later { (13.0, fade(LABEL, 0.5)) } else { (13.0, LABEL) };
             if lit && n == 0 {
-                draw_circle(r.x + 8.0 * m, y - 5.0 * m, 3.0 * m, hex(0xf07fae));
+                draw_circle(r.x + 8.0 * m, y - 5.0 * m, 3.0 * m, PINK);
             } else if done && n == 0 {
                 let c = vec2(r.x + 8.0 * m, y - 5.0 * m); // a tick drawn as strokes: the font has none
-                draw_line(c.x - 3.5 * m, c.y, c.x - 1.0 * m, c.y + 2.5 * m, 1.6 * m, SV);
-                draw_line(c.x - 1.0 * m, c.y + 2.5 * m, c.x + 3.5 * m, c.y - 3.0 * m, 1.6 * m, SV);
+                draw_line(c.x - 3.5 * m, c.y, c.x - 1.0 * m, c.y + 2.5 * m, 1.6 * m, SILVER);
+                draw_line(c.x - 1.0 * m, c.y + 2.5 * m, c.x + 3.5 * m, c.y - 3.0 * m, 1.6 * m, SILVER);
             }
             text_a(BODY, l, r.x + 14.0 * m, y, size * m, col, 0.0);
             if sparkly[i] && n + 1 == block.len() {
@@ -336,7 +334,7 @@ fn speech() -> Option<Event> {
         // the fonts have no ✨, so it is drawn after the last line
         let last = lines.last().map_or("", String::as_str);
         let at = vec2(r.center().x + text_w(SCRIPT, last, 14.0 * m) / 2.0 + 10.0 * m, text_top + (9.0 + 19.0 * (lines.len() - 1) as f32) * m);
-        jewel::sparkle(at, 8.0 * m, 0.0, PINK);
+        jewel::sparkle(at, 8.0 * m, 0.0, PINK_HI);
     }
     let mut ev = None;
     if let Some((label, go)) = cell.go {
@@ -354,8 +352,6 @@ fn speech() -> Option<Event> {
     ev
 }
 
-const PLUM: Color = hex(0x7a2a62);
-const PINK: Color = hex(0xf7a0c6);
 
 thread_local! {
     static SPEAKER: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
@@ -390,24 +386,24 @@ pub fn cloud(k: &Mock, r: Rect, lines: &[&str], text_top: f32, toward: Vec2, now
     let core = Rect::new(c.x - a, c.y - b, 2.0 * a, 2.0 * b);
     for (grow_by, alpha) in [(6.0, 0.14), (3.0, 0.24)] {
         for &(p, rad) in &puffs {
-            draw_circle(p.x, p.y, rad + grow_by * m, Color::new(0.79, 0.72, 1.0, alpha));
+            draw_circle(p.x, p.y, rad + grow_by * m, GLOW_LAVENDER.with_alpha(alpha));
         }
     }
-    for (shrink, lift, col) in [(1.0, 0.0, hex(0xead9fb)), (0.86, 0.1, hex(0xfbf3ff))] {
+    for (shrink, lift, col) in [(1.0, 0.0, PEARL), (0.86, 0.1, PEARL_HI)] {
         for &(p, rad) in &puffs {
             draw_circle(p.x, p.y - rad * lift, rad * shrink, col);
         }
         draw_rectangle(core.x, core.y - rp * lift, core.w, core.h, col);
     }
-    draw_circle(c.x - a * 0.35, c.y - b * 0.7, rp * 0.7, Color::new(1.0, 1.0, 1.0, 0.7)); // the pearly sheen
+    draw_circle(c.x - a * 0.35, c.y - b * 0.7, rp * 0.7, WHITE.with_alpha(0.7)); // the pearly sheen
     for (i, l) in lines.iter().enumerate() {
         text_in(SCRIPT, l, c.x, text_top + (14.0 + 19.0 * i as f32) * m, 14.0 * m, PLUM);
     }
     let corner = vec2(r.right() - 8.0 * m, r.y + 6.0 * m);
     let a = 0.725 + 0.275 * (now * TAU / 2.6).sin();
     jewel::sparkle(corner, 12.5 * m, 0.0, fade(WHITE, a));
-    jewel::sparkle(corner, 10.0 * m, 0.0, fade(PINK, a));
-    draw_circle(corner.x, corner.y, 2.4 * m, fade(PINK, a)); // `sparkle` leaves its heart open
+    jewel::sparkle(corner, 10.0 * m, 0.0, fade(PINK_HI, a));
+    draw_circle(corner.x, corner.y, 2.4 * m, fade(PINK_HI, a)); // `sparkle` leaves its heart open
 }
 
 /// The two thought dots: just off the cloud (centre `c`, half-size `half`) toward `toward`, never past it.
@@ -421,18 +417,18 @@ fn thought_dots(c: Vec2, half: Vec2, toward: Vec2, m: f32) -> [(Vec2, f32); 2] {
 /// The pink pill inside a bubble (mock SpeechBubbleB): white rim, a pink lip, Fredoka.
 fn go_pill(b: Rect, label: &str, m: f32) {
     let rad = b.h / 2.0;
-    rrect_fill(Rect::new(b.x, b.y + 2.0 * m, b.w, b.h), rad, |_| hex(0xc94b85));
-    rrect_fill(b, rad, |t| if t < 0.45 { mix(PINK, hex(0xf07fae), t / 0.45) } else { mix(hex(0xf07fae), hex(0xc94b85), (t - 0.45) / 0.55) });
+    rrect_fill(Rect::new(b.x, b.y + 2.0 * m, b.w, b.h), rad, |_| PINK_LO);
+    rrect_fill(b, rad, |t| if t < 0.45 { mix(PINK_HI, PINK, t / 0.45) } else { mix(PINK, PINK_LO, (t - 0.45) / 0.55) });
     outline(&rrect_points(b, rad), 2.0 * m, WHITE);
     let c = b.center();
-    text_in(BOLD, label, c.x, c.y + 6.0 * m, 14.0 * m, hex(0x7a1e4a));
+    text_in(BOLD, label, c.x, c.y + 6.0 * m, 14.0 * m, PINK_DROP);
     text_in(BOLD, label, c.x, c.y + 5.0 * m, 14.0 * m, WHITE);
 }
 
 /// Bumbleina's arched picture frame: a `.sv` with a round top and a lavender glow inside.
 fn arch(jw: &Jewels, r: Rect, m: f32) {
     sv(r, r.w / 2.0, m);
-    jw.glow(vec2(r.center().x, r.y + r.h * 0.35), r.w * 0.75, Color::new(0.79, 0.72, 1.0, 0.3));
+    jw.glow(vec2(r.center().x, r.y + r.h * 0.35), r.w * 0.75, GLOW_LAVENDER.with_alpha(0.3));
 }
 
 /// Light rays turning about `at` once every 60s (Bloom, StarterGift).
@@ -440,7 +436,7 @@ fn rays(at: Vec2, width: f32, len: f32, now: f32) {
     for i in 0..9 {
         let a = (i as f32 * 40.0).to_radians() + now * TAU / 60.0;
         let (d, n) = (Vec2::from_angle(a + TAU / 4.0), Vec2::from_angle(a) * width / 2.0);
-        quad(at - n, at + n, at + n + d * len, at - n + d * len, Color::new(0.91, 0.89, 1.0, 0.22), Color::new(0.91, 0.89, 1.0, 0.0));
+        quad(at - n, at + n, at + n + d * len, at - n + d * len, SILVER_LINE.with_alpha(0.22), SILVER_LINE.with_alpha(0.0));
     }
 }
 
@@ -477,9 +473,6 @@ fn link_hit(x0: f32, y: f32, size: f32, w: f32, m: f32) -> Rect {
     Rect::new(x0 - 8.0 * m, mid - h / 2.0, w + 16.0 * m, h)
 }
 
-/// The selected pill's fill, top to bottom; white text on the lightest stop is at least 4.5:1 (tested).
-const TAB_TOP: Color = hex(0xc24680);
-const TAB_BOT: Color = hex(0xa8356f);
 
 /// A tab or segment pill: pink when `on`, otherwise dark with a soft silver edge; `a` dims a locked one.
 fn tab(r: Rect, label: &str, on: bool, m: f32, a: f32) {
@@ -487,10 +480,10 @@ fn tab(r: Rect, label: &str, on: bool, m: f32, a: f32) {
     if on {
         rrect_fill(r, rad, |t| mix(TAB_TOP, TAB_BOT, t));
         outline(&rrect_points(r, rad), 2.0 * m, WHITE);
-        text_in(BODY, label, r.center().x, r.center().y + 7.5 * m, 15.0 * m, hex(0x7a1e4a)); // the mockup's 0 1px 0 text shadow
+        text_in(BODY, label, r.center().x, r.center().y + 7.5 * m, 15.0 * m, PINK_DROP); // the mockup's 0 1px 0 text shadow
         text_in(BODY, label, r.center().x, r.center().y + 6.5 * m, 15.0 * m, WHITE);
     } else {
-        text_in(BODY, label, r.center().x, r.center().y + 6.5 * m, 15.0 * m, fade(LBL, a));
+        text_in(BODY, label, r.center().x, r.center().y + 6.5 * m, 15.0 * m, fade(LABEL, a));
     }
 }
 

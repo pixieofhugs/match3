@@ -2,18 +2,19 @@
 //! (design/level-art.md, "Break / motion" and "Use effect"). Each effect is a pure function of its
 //! progress `p` (0..1 over `Fx::secs()`), so play can fire one from a cascade `Step` and just draw
 //! it every frame until done. Sizes are in `h`, half a board cell, like blockers.rs.
-use crate::blockers::{ellipse, fan, lerp, polyline, rgba, HEX, OUTLINE};
-use crate::jewel::{draw_circle, draw_circle_lines, hash, keys, sparkle, Jewels, GEMS, LIGHT, SILVER};
+use crate::blockers::{ellipse, fan, lerp, polyline, rgba, HEX};
+use crate::ui::theme::ART_OUTLINE;
+use crate::jewel::{draw_circle, draw_circle_lines, hash, keys, sparkle, Jewels, GEMS, LIGHT, METAL};
 use crate::stage::{draw_line, draw_triangle};
 use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
 
 const CLOUD: Color = Color::new(0.74, 0.70, 0.90, 1.0);
 const ICE: Color = Color::new(0.82, 0.93, 1.0, 1.0);
-const PLUM: Color = Color::new(0.38, 0.14, 0.46, 1.0);
+const HEX_PLUM: Color = Color::new(0.38, 0.14, 0.46, 1.0);
 const STONE: Color = Color::new(0.48, 0.44, 0.62, 1.0);
-const LEAF: Color = Color::new(0.45, 0.72, 0.5, 1.0);
-const GOLD: Color = Color::new(1.0, 0.9, 0.55, 1.0);
+const VINE_LEAF: Color = Color::new(0.45, 0.72, 0.5, 1.0);
+const SPARK_GOLD: Color = Color::new(1.0, 0.9, 0.55, 1.0);
 const TEA: Color = Color::new(0.85, 0.55, 0.35, 1.0);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -134,7 +135,7 @@ impl Jewels {
     fn shard(c: Vec2, h: f32, vel: Vec2, p: f32, a: f32, size: f32, col: Color, spin: f32) {
         let q = c + vel * h * p + vec2(0.0, 2.2 * h * p * p);
         let pts = ellipse(q, size * h, size * h * 0.6, spin + p * 6.0, 5);
-        fan(q, &pts, rgba(OUTLINE, a));
+        fan(q, &pts, rgba(ART_OUTLINE, a));
         fan(q, &ellipse(q, size * h * 0.8, size * h * 0.45, spin + p * 6.0, 5), rgba(col, a));
     }
 
@@ -184,7 +185,7 @@ impl Jewels {
             }
             Fx::Seed { to } => {
                 // a pop where it was collected, then a gold star arcs up to the goal with a trail
-                self.sparks(c, h * 1.0, 6, (p * 2.5).min(1.0), al[0], seed, GOLD);
+                self.sparks(c, h * 1.0, 6, (p * 2.5).min(1.0), al[0], seed, SPARK_GOLD);
                 let f = keys(p, &[(0.0, 0.0), (0.15, 0.0), (1.0, 1.0)]);
                 let fade = al[1];
                 let bend = vec2(-(to.y - c.y), to.x - c.x).normalize_or_zero() * c.distance(to) * 0.25;
@@ -192,11 +193,11 @@ impl Jewels {
                 for k in 0..6 {
                     let tf = (f - k as f32 * 0.035).max(0.0);
                     let q = at(tf);
-                    sparkle(q, h * 0.18 * (1.0 - k as f32 / 6.0), p * 300.0, rgba(GOLD, (1.0 - k as f32 / 6.0) * (1.0 - f * 0.3) * fade));
+                    sparkle(q, h * 0.18 * (1.0 - k as f32 / 6.0), p * 300.0, rgba(SPARK_GOLD, (1.0 - k as f32 / 6.0) * (1.0 - f * 0.3) * fade));
                 }
                 if al[2] > 0.0 {
                     let q = at(f);
-                    self.glow(q, h * 0.9, rgba(GOLD, 0.7));
+                    self.glow(q, h * 0.9, rgba(SPARK_GOLD, 0.7));
                     sparkle(q, h * 0.4, p * 200.0, WHITE);
                 }
             }
@@ -209,8 +210,8 @@ impl Jewels {
                         let s = k as f32 / 8.0;
                         base + vec2(sgn * s * 0.8 * h, (s * 5.0 + p * 14.0 + sgn).sin() * 0.18 * h + s * 0.2 * h)
                     }).collect();
-                    polyline(&pts, h * 0.2, rgba(OUTLINE, a));
-                    polyline(&pts, h * 0.13, rgba(PLUM, a));
+                    polyline(&pts, h * 0.2, rgba(ART_OUTLINE, a));
+                    polyline(&pts, h * 0.13, rgba(HEX_PLUM, a));
                 }
                 let knot = c + vec2(0.55, -0.55) * h;
                 self.glow(knot, h * 0.9 * out(p), rgba(HEX, al[1]));
@@ -242,7 +243,7 @@ impl Jewels {
                         .into_iter().filter(|v| (v.x - q.x) * sgn >= -0.01).collect();
                     let rot = |v: Vec2| q + Vec2::from_angle(sgn * s * 0.6).rotate(v - q);
                     let pts: Vec<Vec2> = half.iter().map(|&v| rot(v)).collect();
-                    fan(rot(q), &pts, rgba(OUTLINE, a));
+                    fan(rot(q), &pts, rgba(ART_OUTLINE, a));
                     let inner: Vec<Vec2> = pts.iter().map(|&v| rot(q) + (v - rot(q)) * 0.88).collect();
                     fan(rot(q), &inner, rgba(STONE, a));
                 }
@@ -256,13 +257,13 @@ impl Jewels {
                 let x = al[0];
                 for d in [vec2(1.0, 1.0), vec2(1.0, -1.0)] {
                     let (a, b) = (c - d * 0.5 * h, c + d * 0.5 * h);
-                    draw_line(a.x, a.y, b.x, b.y, h * 0.08, rgba(SILVER, x));
+                    draw_line(a.x, a.y, b.x, b.y, h * 0.08, rgba(METAL, x));
                 }
                 for i in 0..6u32 {
                     let a = i as f32 * TAU / 6.0 + hash(seed, i);
                     let q = c + Vec2::from_angle(a) * h * 1.1 * out(p) + vec2((p * 8.0 + i as f32).sin() * 0.2 * h, 1.2 * h * p * p);
                     let leaf = ellipse(q, 0.2 * h, 0.09 * h, a + p * 8.0, 10);
-                    fan(q, &leaf, rgba(if i % 2 == 0 { LEAF } else { HEX }, al[1]));
+                    fan(q, &leaf, rgba(if i % 2 == 0 { VINE_LEAF } else { HEX }, al[1]));
                 }
             }
             Fx::Grow { to } => {
@@ -274,7 +275,7 @@ impl Jewels {
                     let s = k as f32 / 12.0 * f;
                     c.lerp(to, s) + side * (s * PI * 2.0).sin()
                 }).collect();
-                polyline(&pts, h * 0.14, rgba(OUTLINE, a));
+                polyline(&pts, h * 0.14, rgba(ART_OUTLINE, a));
                 polyline(&pts, h * 0.09, rgba(Color::new(0.5, 0.25, 0.6, 1.0), a));
                 for k in (2..pts.len()).step_by(3) {
                     let q = pts[k];
@@ -311,14 +312,14 @@ impl Jewels {
                 let head = c + vec2(-1.2, -1.2) * h * (1.0 - f) + vec2(-0.5, -0.5) * h;
                 let tip = head + vec2(0.7, 0.7) * h;
                 let a = al[0];
-                draw_line(head.x, head.y, tip.x, tip.y, h * 0.09, rgba(SILVER, a));
-                draw_circle(head.x, head.y, h * 0.26, rgba(OUTLINE, a));
+                draw_line(head.x, head.y, tip.x, tip.y, h * 0.09, rgba(METAL, a));
+                draw_circle(head.x, head.y, h * 0.26, rgba(ART_OUTLINE, a));
                 draw_circle(head.x, head.y, h * 0.22, rgba(Color::new(1.0, 0.95, 0.75, 1.0), a));
                 if p > 0.35 {
                     let q = (p - 0.35) / 0.65;
-                    self.glow(c, h * 1.6 * out(q), rgba(GOLD, 0.7 * (1.0 - q)));
+                    self.glow(c, h * 1.6 * out(q), rgba(SPARK_GOLD, 0.7 * (1.0 - q)));
                     sparkle(c, h * 0.9 * env(q), q * 90.0, rgba(WHITE, 1.0 - q));
-                    self.sparks(c, h * 1.2, 6, q, al[1], seed, GOLD);
+                    self.sparks(c, h * 1.2, 6, q, al[1], seed, SPARK_GOLD);
                 }
             }
             Fx::Fairy { other } => {
@@ -351,7 +352,7 @@ impl Jewels {
                 for (w, col) in [(0.9, Color::new(1.0, 0.6, 0.8, 0.3)), (0.5, Color::new(1.0, 0.85, 0.6, 0.6)), (0.18, WHITE)] {
                     draw_triangle(head + vec2(0.0, w * h * 0.5), head - vec2(0.0, w * h * 0.5), tail, rgba(col, fade));
                 }
-                self.glow(head, h * 1.4, rgba(GOLD, 0.8 * fade));
+                self.glow(head, h * 1.4, rgba(SPARK_GOLD, 0.8 * fade));
                 sparkle(head, h * 0.6, p * 500.0, rgba(WHITE, fade));
                 for i in 0..10u32 {
                     let born = i as f32 / 10.0 * 0.7;
@@ -360,7 +361,7 @@ impl Jewels {
                     }
                     let age = ((p - born) / 0.4).min(1.0);
                     let q = vec2(x0 + (x1 - x0) * out(keys(born, &[(0.0, 0.0), (0.7, 1.0)])), c.y + h * 0.9 * age * age + (hash(seed, i) - 0.5) * 0.5 * h);
-                    sparkle(q, h * 0.2 * (1.0 - age), age * 200.0, rgba(GOLD, (1.0 - age) * al[1])); // the last-dropped sparkles would still show at the end
+                    sparkle(q, h * 0.2 * (1.0 - age), age * 200.0, rgba(SPARK_GOLD, (1.0 - age) * al[1])); // the last-dropped sparkles would still show at the end
                 }
             }
             Fx::Twirl { board } => {
@@ -414,19 +415,19 @@ impl Jewels {
         if al[2] > 0.0 {
             let s = h * 0.55;
             let robe = [pos + vec2(0.0, -0.6) * s, pos + vec2(0.75, 0.9) * s, pos + vec2(-0.75, 0.9) * s];
-            draw_triangle(robe[0] + vec2(0.0, -0.08 * s), robe[1] + vec2(0.1, 0.06) * s, robe[2] + vec2(-0.1, 0.06) * s, OUTLINE);
+            draw_triangle(robe[0] + vec2(0.0, -0.08 * s), robe[1] + vec2(0.1, 0.06) * s, robe[2] + vec2(-0.1, 0.06) * s, ART_OUTLINE);
             draw_triangle(robe[0], robe[1], robe[2], Color::new(0.35, 0.2, 0.5, 1.0));
             let face = pos + vec2(0.0, -0.55) * s;
-            draw_circle(face.x, face.y, 0.48 * s, OUTLINE);
+            draw_circle(face.x, face.y, 0.48 * s, ART_OUTLINE);
             draw_circle(face.x, face.y, 0.42 * s, Color::new(1.0, 0.88, 0.8, 1.0));
             for sgn in [-1.0f32, 1.0] {
-                draw_circle(face.x + sgn * 0.16 * s, face.y, 0.07 * s, OUTLINE); // wide startled eyes
+                draw_circle(face.x + sgn * 0.16 * s, face.y, 0.07 * s, ART_OUTLINE); // wide startled eyes
             }
-            draw_circle_lines(face.x, face.y + 0.2 * s, 0.07 * s, 0.03 * s, OUTLINE);
+            draw_circle_lines(face.x, face.y + 0.2 * s, 0.07 * s, 0.03 * s, ART_OUTLINE);
             let brim = face + vec2(0.0, -0.3) * s;
             let hat = [brim + vec2(-0.6, 0.0) * s, brim + vec2(0.6, 0.0) * s, brim + vec2(-0.45, -1.1) * s];
-            draw_triangle(hat[0] + vec2(-0.08, 0.05) * s, hat[1] + vec2(0.08, 0.05) * s, hat[2] + vec2(0.0, -0.1) * s, OUTLINE);
-            draw_triangle(hat[0], hat[1], hat[2], PLUM);
+            draw_triangle(hat[0] + vec2(-0.08, 0.05) * s, hat[1] + vec2(0.08, 0.05) * s, hat[2] + vec2(0.0, -0.1) * s, ART_OUTLINE);
+            draw_triangle(hat[0], hat[1], hat[2], HEX_PLUM);
             draw_circle(hat[2].x, hat[2].y, 0.1 * s, HEX);
             for k in 0..3 {
                 let q = pos + vec2(-dir * (0.9 + 0.4 * k as f32), 0.6) * s; // dust kicked up as they run

@@ -84,9 +84,9 @@ fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], cy: f32, now: f
     let wr = vec2(hit.w / 2.0, 26.0 * m);
     let breathe = 0.4 + 0.15 * (now * 1.4).sin();
     let ring: Vec<Vec2> = (0..72).map(|i| vec2(cx, cy) + Vec2::from_angle(i as f32 * TAU / 72.0 + now * 0.05) * wr).collect();
-    dotted(&ring, 5.0 * m, 1.0 * m, fade(SV, breathe));
-    jw.glow(vec2(cx, cy), wr.x, Color::new(0.6, 0.5, 1.0, 0.12));
-    draw_line(cx - half - 22.0 * m, cy, cx + half + 22.0 * m, cy, 1.4 * m, fade(SV, 0.7)); // the chain
+    dotted(&ring, 5.0 * m, 1.0 * m, fade(SILVER, breathe));
+    jw.glow(vec2(cx, cy), wr.x, GLOW_WREATH.with_alpha(0.12));
+    draw_line(cx - half - 22.0 * m, cy, cx + half + 22.0 * m, cy, 1.4 * m, fade(SILVER, 0.7)); // the chain
     for (i, x) in (0..n).map(|i| (i, cx - half + i as f32 * gap)) {
         let c = vec2(x, cy + (now * 1.2 + i as f32).sin() * 1.2 * m);
         locket(jw, c, r, m, 1.0, None, false);
@@ -95,12 +95,12 @@ fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], cy: f32, now: f
         } else {
             on[i].pkg.rsplit('.').next().and_then(|w| w.chars().next()).map_or(String::new(), |ch| ch.to_uppercase().to_string())
         };
-        text_in(DECO, &s, c.x, c.y + 5.0 * m, 13.0 * m, fade(SV, 0.85));
+        text_in(DECO, &s, c.x, c.y + 5.0 * m, 13.0 * m, fade(SILVER, 0.85));
     }
     if n == 0 {
-        jewel::sparkle(vec2(cx, cy), 9.0 * m, now * 20.0, fade(SV, 0.6)); // nothing warded yet: an empty ward
+        jewel::sparkle(vec2(cx, cy), 9.0 * m, now * 20.0, fade(SILVER, 0.6)); // nothing warded yet: an empty ward
     }
-    text_in(BODY, "warded", cx, cy + wr.y + 12.0 * m, 12.0 * m, LBL);
+    text_in(BODY, "warded", cx, cy + wr.y + 12.0 * m, 12.0 * m, LABEL);
     hit
 }
 
@@ -135,26 +135,26 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     let at_turn = |f: f32| sc + Vec2::from_angle(f * TAU - TAU / 4.0) * rad;
     spell(jw, sc, rad, n as usize, 0, now, m);
     // the wound part of the dial: a soft rose track from the top round to the handle
-    draw_arc(sc.x, sc.y, 96, rad - 3.0 * m, -90.0, 6.0 * m, n as f32 * 6.0, fade(ROSE, 0.28));
+    draw_arc(sc.x, sc.y, 96, rad - 3.0 * m, -90.0, 6.0 * m, n as f32 * 6.0, fade(PINK, 0.28));
     draw_arc(sc.x, sc.y, 96, rad - 0.8 * m, -90.0, 1.6 * m, n as f32 * 6.0, fade(BLUSH, 0.7));
     for i in 0..n {
         let q = at_turn(i as f32 / 60.0);
         let tw = 0.7 + 0.3 * (now * 1.3 + i as f32 * 2.1).sin();
-        jw.glow(q, 10.0 * m, Color::new(0.72, 0.82, 1.0, 0.35 * tw));
-        jewel::sparkle(q, if i % 5 == 0 { 7.0 } else { 5.0 } * m, 0.0, fade(hex(0xf2eeff), tw));
+        jw.glow(q, 10.0 * m, STAR_BLUE.with_alpha(0.35 * tw));
+        jewel::sparkle(q, if i % 5 == 0 { 7.0 } else { 5.0 } * m, 0.0, fade(STAR_PALE, tw));
     }
     // the wand-tip handle where the stars stop: the bit you turn
     let h = at_turn(n as f32 / 60.0);
     let pulse = 0.8 + 0.2 * (now * 2.4).sin();
-    jw.glow(h, 26.0 * m, fade(ROSE, 0.45 * pulse));
-    draw_circle(h.x, h.y, 11.0 * m, FRAME);
+    jw.glow(h, 26.0 * m, fade(PINK, 0.45 * pulse));
+    draw_circle(h.x, h.y, 11.0 * m, OUTLINE);
     draw_circle(h.x, h.y, 9.5 * m, WAX);
     jewel::sparkle(h, 15.0 * m * pulse, now * 30.0, WHITE);
     text_in(DECO, &n.to_string(), cx, sc.y + 8.0 * m, 34.0 * m, CREAM);
-    text_in(BODY, "min", cx, sc.y + 26.0 * m, 12.0 * m, SV);
+    text_in(BODY, "min", cx, sc.y + 26.0 * m, 12.0 * m, SILVER);
     // the seal she'll earn by finishing, pressed into the spell's foot, waiting
     let seal = k.p(195.0, SEAL_Y);
-    jw.glow(seal, 30.0 * m, Color::new(0.95, 0.45, 0.65, 0.3));
+    jw.glow(seal, 30.0 * m, GLOW_SEAL.with_alpha(0.3));
     for i in 0..9 {
         let q = seal + Vec2::from_angle(i as f32 * TAU / 9.0 + 0.3) * 15.0 * m;
         draw_circle(q.x, q.y, 5.0 * m, WAX_DARK);
@@ -177,9 +177,9 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
         sv(card, 16.0 * m, m);
         let x = card.x + 18.0 * m;
         for (i, l) in ["to notice minutes in distraction apps,", "Android needs to give me usage access."].into_iter().enumerate() {
-            text_a(BODY, l, x, card.y + (22.0 + 17.0 * i as f32) * m, 13.0 * m, SV, 0.0);
+            text_a(BODY, l, x, card.y + (22.0 + 17.0 * i as f32) * m, 13.0 * m, SILVER, 0.0);
         }
-        text_a(BODY, "until then, every minute pays", x, card.y + 63.0 * m, 12.0 * m, LBL, 0.0);
+        text_a(BODY, "until then, every minute pays", x, card.y + 63.0 * m, 12.0 * m, LABEL, 0.0);
         pill_button(k.r(240.0, CARD[1] + 46.0, 116.0, 24.0), "Open settings", false, m * 0.8, now);
         if tapped(card) {
             crate::platform::open_usage_settings();
@@ -196,7 +196,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     }
 
     let begin = k.r(BEGIN[0], BEGIN[1], BEGIN[2], BEGIN[3]);
-    jw.glow(begin.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
+    jw.glow(begin.center(), 150.0 * m, GLOW_PINK.with_alpha(0.25));
     ribbon(begin, "Begin", 26.0 * m, m);
     if tapped(begin) {
         // pays an unbroken seal from the last session first; FocusRun shows the amount

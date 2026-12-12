@@ -12,6 +12,7 @@ mod sfx;
 mod stage;
 mod store;
 mod tour;
+mod ui;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
 use coven_meta::tutorial;
@@ -23,14 +24,10 @@ use screen::{Effect, Event, Screen};
 // the page change's drawing: these shadow the prelude's, so a part's arrival applies to everything drawn in it (#357)
 use stage::{draw_arc, draw_ellipse, draw_ellipse_lines, draw_line, draw_mesh, draw_poly, draw_poly_lines, draw_rectangle, draw_text_ex, draw_texture_ex, draw_triangle};
 use std::collections::VecDeque;
+use ui::theme::*;
+// explicit, so it wins over the macroquad prelude's PINK
+use ui::theme::PINK;
 
-const fn hex(h: u32) -> Color {
-    Color::new(((h >> 16) & 255) as f32 / 255.0, ((h >> 8) & 255) as f32 / 255.0, (h & 255) as f32 / 255.0, 1.0)
-}
-const NIGHT: Color = hex(0x1b1033);
-const TILE: Color = hex(0x2c1d52);
-const INK: Color = hex(0xfffdfa);
-const LABEL: Color = hex(0xc9c0ee);
 const PRAISE: [&str; 5] = ["sweet", "lovely", "wonderful", "magical", "iconic"];
 
 #[derive(Clone)]
@@ -496,7 +493,7 @@ fn text_c(s: &str, x: f32, y: f32, size: f32, col: Color) {
 }
 /// Text with a soft dark shadow so it reads over glows.
 fn text_s(s: &str, x: f32, y: f32, size: f32, col: Color) {
-    text_c(s, x + size * 0.04, y + size * 0.06, size, Color::new(0.05, 0.0, 0.12, 0.6 * col.a));
+    text_c(s, x + size * 0.04, y + size * 0.06, size, TEXT_SHADOW.with_alpha(0.6 * col.a));
     text_c(s, x, y, size, col);
 }
 /// The mockup sizes LevelStart, Pause, Win and OutOfMoves draw text at, by face.
@@ -566,7 +563,7 @@ impl Row {
         self.x += w + self.h * 0.2;
         let (m, now) = (self.h / 44.0, get_time() as f32);
         pill_button(r, "", primary, m, now);
-        let (face, col, dy) = if primary { (DECO, WHITE, 0.3) } else { (BODY, SV, 0.28) };
+        let (face, col, dy) = if primary { (DECO, WHITE, 0.3) } else { (BODY, SILVER, 0.28) };
         let shift = if gem.is_some() { r.h * 0.3 } else { 0.0 };
         text_in(face, label, r.center().x + shift, r.center().y + r.h * dy, r.h * 0.5, col);
         if let Some((jw, g)) = gem {
@@ -578,7 +575,7 @@ impl Row {
         self.pill(w, label, false, None)
     }
     fn label(&mut self, w: f32, s: &str) {
-        text_c(s, self.x + w / 2.0, self.y + self.h * 0.68, self.h * 0.55, LBL);
+        text_c(s, self.x + w / 2.0, self.y + self.h * 0.68, self.h * 0.55, LABEL);
         self.x += w + self.h * 0.2;
     }
 }
@@ -666,7 +663,7 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
                 } else if pl.pulsing.contains(&pl.ids[i]) {
                     let k = 0.5 + 0.5 * (now * 4.0).sin();
                     (pose.scale, pose.halo) = (1.0 + 0.07 * k, 1.3 + 0.6 * k);
-                    jw.glow(p, b.cs * (0.8 + 0.3 * k), fade(GOLD, 0.35 + 0.25 * k));
+                    jw.glow(p, b.cs * (0.8 + 0.3 * k), fade(GLOW_GOLD, 0.35 + 0.25 * k));
                 }
             }
         }
@@ -675,8 +672,8 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
     if let Some((a, c)) = pl.hint {
         let k = 0.5 + 0.5 * (now * 4.0).sin();
         for i in [a, c] {
-            jw.glow(b.center(i), b.cs * (0.9 + 0.4 * k), Color::new(1.0, 0.9, 0.5, 0.55 + 0.4 * k));
-            draw_circle_lines(b.center(i).x, b.center(i).y, b.cs * (0.42 + 0.06 * k), b.cs * 0.05, Color::new(1.0, 0.95, 0.6, 0.6 + 0.4 * k));
+            jw.glow(b.center(i), b.cs * (0.9 + 0.4 * k), GLOW_CHARGE.with_alpha(0.55 + 0.4 * k));
+            draw_circle_lines(b.center(i).x, b.center(i).y, b.cs * (0.42 + 0.06 * k), b.cs * 0.05, CHARGE_RING.with_alpha(0.6 + 0.4 * k));
         }
     }
     // power pieces going off
@@ -688,7 +685,7 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
             let col = pl.shown[i].color().map_or(WHITE, |c| GEMS[c as usize]);
             let mut wide = col;
             wide.a = 0.45 * fade;
-            let core = Color::new(1.0, 1.0, 1.0, fade);
+            let core = WHITE.with_alpha(fade);
             let reach = (u * 2.5).min(1.0);
             match k {
                 Power::Row | Power::Col => {
@@ -710,9 +707,9 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
                 Power::Star => {
                     for &j in cleared {
                         let q = c0.lerp(b.center(j), reach);
-                        draw_line(c0.x, c0.y, q.x, q.y, b.cs * 0.06, Color::new(1.0, 1.0, 1.0, 0.7 * fade));
+                        draw_line(c0.x, c0.y, q.x, q.y, b.cs * 0.06, WHITE.with_alpha(0.7 * fade));
                     }
-                    jw.glow(c0, b.cs * 3.0 * reach, Color::new(1.0, 0.95, 1.0, 0.6 * fade));
+                    jw.glow(c0, b.cs * 3.0 * reach, BOLT_GLOW.with_alpha(0.6 * fade));
                 }
             }
         }
@@ -740,7 +737,7 @@ fn draw_blockers(pl: &Play, b: &Board, jw: &Jewels, now: f32) {
             jw.jar(c, h, ci as usize, n, now, seed);
             // the charge, in a corner badge (6 bursts it)
             let at = c + vec2(0.68, 0.68) * h;
-            draw_circle(at.x, at.y, 0.3 * h, Color::new(0.1, 0.05, 0.22, 0.9));
+            draw_circle(at.x, at.y, 0.3 * h, SOCKET_DARK.with_alpha(0.9));
             draw_circle_lines(at.x, at.y, 0.3 * h, 0.05 * h, GEMS[ci as usize]);
             text_c(&n.to_string(), at.x, at.y + 0.17 * h, 0.48 * h, WHITE);
         }
@@ -1037,16 +1034,14 @@ fn slot(tray: Rect, s: usize) -> Vec2 {
 fn satchel_item(jw: &Jewels, k: usize, at: Vec2, r: f32, uses: u32, now: f32) {
     jw.item(k, at, r, now);
     if uses == 0 {
-        draw_circle(at.x, at.y, r, Color::new(0.05, 0.02, 0.12, 0.6));
+        draw_circle(at.x, at.y, r, SHADOW.with_alpha(0.6));
     }
     let bc = at + vec2(0.7, 0.62) * r + vec2(0.0, (now * 2.0 + k as f32).sin() * 1.5 * r / 26.0); // badges bob 3px
-    draw_circle(bc.x, bc.y, 0.38 * r, GOLD);
-    text_in(BODY, &uses.to_string(), bc.x, bc.y + 0.17 * r, 0.5 * r, hex(0x2a1a5a));
+    draw_circle(bc.x, bc.y, 0.38 * r, GLOW_GOLD);
+    text_in(BODY, &uses.to_string(), bc.x, bc.y + 0.17 * r, 0.5 * r, INK);
 }
 
-const LAVENDER: Color = hex(0xc9b8ff);
 use std::f32::consts::TAU;
-const GOLD: Color = hex(0xffd85c);
 
 /// A HUD button's tap: dead (and silent) while a popup covers the board (#467).
 fn hud_tap(live: bool, r: Rect) -> bool {
@@ -1063,14 +1058,14 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     // the level's spell (#393), its rings as on LevelStart, lighting up as she gathers its runes
     let (sc, rad) = (mk(SPELL.0, SPELL.1), SPELL.2 * m);
     jw.glow(sc, 95.0 * m, fade(LAVENDER, 0.18));
-    draw_circle(sc.x, sc.y, rad, fade(hex(0x120a2b), 0.85));
-    draw_circle_lines(sc.x, sc.y, 61.6 * m, 1.0 * m, fade(SV, 0.45));
+    draw_circle(sc.x, sc.y, rad, fade(SLOT_SHADE, 0.85));
+    draw_circle_lines(sc.x, sc.y, 61.6 * m, 1.0 * m, fade(SILVER, 0.45));
     let turn = now * TAU / 240.0;
     for i in 0..90 {
         let p = sc + Vec2::from_angle(i as f32 * TAU / 90.0 + turn) * 48.0 * m;
-        draw_circle(p.x, p.y, 0.8 * m, fade(SV, 0.45));
+        draw_circle(p.x, p.y, 0.8 * m, fade(SILVER, 0.45));
     }
-    draw_circle_lines(sc.x, sc.y, rad, 1.4 * m, fade(SV, 0.3));
+    draw_circle_lines(sc.x, sc.y, rad, 1.4 * m, fade(SILVER, 0.3));
     // every goal owns the arc from its socket clockwise to the next, lit from the socket as it fills
     let goals = goal_counts(pl);
     let n = goals.len();
@@ -1100,39 +1095,39 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         if done || pl.pulse.get(k).is_some_and(|&p| p > 0.0) {
             jw.glow(p, 30.0 * m, fade(col, 0.8));
         }
-        draw_circle(p.x, p.y, 17.0 * m, FRAME);
+        draw_circle(p.x, p.y, 17.0 * m, OUTLINE);
         jewel::silver_ring(p, 17.0 * m, 1.8 * m);
         goal_icon(jw, g, p - vec2(0.0, 2.0 * m), 9.5 * m, now, 9000 + k as u32);
         // what is left, on a cream tag over the socket's lower edge; a tick once it is done
         let tag = if done { "\u{2713}".to_string() } else { left.to_string() };
         let tw = text_w(BODY, &tag, 12.0 * m).max(14.0 * m) + 10.0 * m;
         let tr = Rect::new(p.x - tw / 2.0, p.y + 9.0 * m, tw, 15.0 * m);
-        rrect_fill(tr, 7.5 * m, |_| SV);
-        text_in(BODY, &tag, p.x, tr.y + 11.5 * m, 12.0 * m, hex(0x2a1a5a));
+        rrect_fill(tr, 7.5 * m, |_| SILVER);
+        text_in(BODY, &tag, p.x, tr.y + 11.5 * m, 12.0 * m, INK);
     }
     // the moves: the mana in the spell's orb, draining one cast at a time; it throbs rose when they run low
     let left = pl.game.moves_left;
     let low = if left <= 5 { 0.5 + 0.5 * (now * 6.0).sin() } else { 0.0 };
     if low > 0.0 {
-        jw.glow(sc, 40.0 * m, fade(ROSE, 0.6 * low));
+        jw.glow(sc, 40.0 * m, fade(PINK, 0.6 * low));
     }
     screens::mana_orb(sc, 25.0 * m, left as f32 / pl.moves.max(1) as f32, now, low, 0.55 * m);
-    text_in(BODY, &left.to_string(), sc.x, sc.y + 6.0 * m, 26.0 * m, hex(0xfff6dc)); // Fredoka: Cinzel's "11" reads as "II"
-    text_in(BODY, "moves", sc.x, sc.y + 18.0 * m, 9.5 * m, SV);
+    text_in(BODY, &left.to_string(), sc.x, sc.y + 6.0 * m, 26.0 * m, CREAM_PALE); // Fredoka: Cinzel's "11" reads as "II"
+    text_in(BODY, "moves", sc.x, sc.y + 18.0 * m, 9.5 * m, SILVER);
 
     // pause: the moon the board sleeps under (the Pause popup, #363)
     let pz = mk(40.0, 62.0);
-    draw_circle(pz.x, pz.y, 24.0 * m, FRAME);
+    draw_circle(pz.x, pz.y, 24.0 * m, OUTLINE);
     jewel::silver_ring(pz, 24.0 * m, 1.8 * m);
     moon(pz, 12.0 * m);
     let pause = hud_tap(live, round_hit(pz, 40.0 * u));
-    text_in(DECO, &format!("Level {level_no}"), pz.x, mk(0.0, 108.0).y, 14.0 * m, SV);
+    text_in(DECO, &format!("Level {level_no}"), pz.x, mk(0.0, 108.0).y, 14.0 * m, SILVER);
     // the bank: the sun sigil (moves are always the sun) on a soft gold glow
     let bz = mk(350.0, 62.0);
-    jw.glow(bz, 30.0 * m, fade(GOLD, 0.25));
+    jw.glow(bz, 30.0 * m, fade(GLOW_GOLD, 0.25));
     icons::sigil_icon(jw, Icon::Moves, bz, 34.0 * m);
-    text_in(DECO, &bank.to_string(), bz.x, mk(0.0, 104.0).y, 18.0 * m, SV);
-    text_in(BODY, "in the bank", bz.x, mk(0.0, 119.0).y, 11.0 * m, LBL);
+    text_in(DECO, &bank.to_string(), bz.x, mk(0.0, 104.0).y, 18.0 * m, SILVER);
+    text_in(BODY, "in the bank", bz.x, mk(0.0, 119.0).y, 11.0 * m, LABEL);
 
     // a constellation border round the board; its moons are where new runes fall from, so only columns that drop runes get one
     let pad = 6.0 * u;
@@ -1145,7 +1140,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
 
     // the satchel: a velvet pouch, its flap folded back, the in-level items resting in stitched pockets
     let body = Rect::new(tray.x, tray.y + 6.0 * m, tray.w, tray.h);
-    let (velvet, nap) = (hex(0x3b1f66), mix(hex(0x3b1f66), hex(0x5a3590), 0.45));
+    let (velvet, nap) = (VELVET, mix(VELVET, VELVET_NAP, 0.45));
     rrect_fill(body, 22.0 * m, |t| if t < 0.35 { nap } else { velvet });
     let stitch = rrect_points(grow(body, -5.0 * m), 17.0 * m);
     let mut on = true;
@@ -1164,28 +1159,28 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     let flap = |t: f32| fc + vec2((t - 0.5) * 120.0 * m, -(1.0 - (2.0 * t - 1.0).powi(2)) * 16.0 * m);
     for i in 0..24 {
         let (p0, p1) = (flap(i as f32 / 24.0), flap((i + 1) as f32 / 24.0));
-        draw_triangle(fc, p0, p1, hex(0x4a2a7c));
-        draw_line(p0.x, p0.y, p1.x, p1.y, 1.6 * m, fade(SV, 0.7));
+        draw_triangle(fc, p0, p1, VELVET_FOLD);
+        draw_line(p0.x, p0.y, p1.x, p1.y, 1.6 * m, fade(SILVER, 0.7));
     }
     let clasp = fc - vec2(0.0, 6.0 * m);
-    jw.glow(clasp, 16.0 * m, fade(SV, 0.5));
+    jw.glow(clasp, 16.0 * m, fade(SILVER, 0.5));
     jewel::sparkle(clasp, 9.0 * m, 0.0, WHITE);
     for (s, &k) in IN_LEVEL.iter().enumerate() {
         let at = slot(tray, s);
-        draw_circle(at.x, at.y, 25.0 * m, hex(0x26113f));
+        draw_circle(at.x, at.y, 25.0 * m, VELVET_HOLLOW);
         draw_circle_lines(at.x, at.y, 25.0 * m, 1.0 * m, fade(LAVENDER, 0.35));
         if satchel.unlocked[k] {
             if pl.armed == Some(k) {
-                jw.glow(at, 44.0 * u, fade(GOLD, 0.6 + 0.25 * (now * 5.0).sin())); // armed: it waits for the board tap
+                jw.glow(at, 44.0 * u, fade(GLOW_GOLD, 0.6 + 0.25 * (now * 5.0).sin())); // armed: it waits for the board tap
             }
             satchel_item(jw, k, at, 19.0 * m, satchel.uses[k], now);
             if pl.armed == Some(k) {
-                draw_circle_lines(at.x, at.y, 22.0 * m, 3.0 * u, fade(GOLD, 0.75 + 0.25 * (now * 5.0).sin())); // a gold ring, so armed reads at a glance
+                draw_circle_lines(at.x, at.y, 22.0 * m, 3.0 * u, fade(GLOW_GOLD, 0.75 + 0.25 * (now * 5.0).sin())); // a gold ring, so armed reads at a glance
             }
             continue;
         }
         icons::sigil_icon(jw, Icon::Locked, at, 22.0 * m);
-        draw_circle(at.x, at.y, 25.0 * m, fade(hex(0x26113f), 0.45));
+        draw_circle(at.x, at.y, 25.0 * m, fade(VELVET_HOLLOW, 0.45));
     }
     // praise waits for the chain to finish, then sits in the gap between the board and the satchel, or above the satchel's flap when there is no gap
     if let Some((word, life)) = pl.praise.as_mut().filter(|_| pl.queue.is_empty()) {
@@ -1197,7 +1192,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         let roomy = (bottom - top) * 0.75 >= 28.0 * u;
         let size = if roomy { (42.0 * u).min((bottom - top) * 0.75) } else { 28.0 * u };
         let at = vec2(screen_width() / 2.0, if roomy { (top + bottom) / 2.0 } else { tray.y - 16.0 * u - size * 0.3 });
-        jw.glow(at, size, fade(ROSE, 0.5 * *life));
+        jw.glow(at, size, fade(PINK, 0.5 * *life));
         text_in(SCRIPT, &format!("{word}!"), at.x, at.y + size * 0.3, size, fade(BLUSH, *life));
         *life -= get_frame_time() * 0.8;
         if *life <= 0.0 {
@@ -1207,31 +1202,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     pause
 }
 
-const SV: Color = hex(0xe8e3ff);
-const LBL: Color = hex(0xc9c0ee);
-const BLUSH: Color = hex(0xffd0e3);
-const FRAME: Color = hex(0x160d33);
-const ROSE: Color = hex(0xf07fae);
-/// Silver from dark to pale: an orb's rim, a mirror's rim, a charm's rim. TITLE is the brightest silver.
-const SILVER_DEEP: Color = hex(0xa99fd6);
-const SILVER_MID: Color = hex(0xb9b0e0);
-const SILVER_PALE: Color = hex(0xd9d2f5);
-/// A charm's or locket's night face.
-const NIGHT_FACE: Color = hex(0x1a1040);
-/// Focus mana (sky): the orb's glass, the mana from deep to bright, and the ink that drops behind text on it.
-const ORB_GLASS: Color = hex(0x10163a);
-const MANA_DEEP: Color = hex(0x1d3f8f);
-const MANA_MID: Color = hex(0x4f9be8);
-const MANA_INK: Color = hex(0x0f1a3d);
-/// The mirror's glass, lit at its middle and dark at its rim.
-const MIRROR_LIT: Color = hex(0x463494);
-const MIRROR_DARK: Color = hex(0x150d38);
-/// An unlit star or socket's inner ring.
-const DIM_VIOLET: Color = hex(0x6b5fa8);
 
-fn fade(c: Color, a: f32) -> Color {
-    Color::new(c.r, c.g, c.b, c.a * a)
-}
 /// Every button goes through here, so every button ticks (#91).
 fn tapped(r: Rect) -> bool {
     let hit = pressed() && r.contains(pointer());
@@ -1298,7 +1269,7 @@ fn sv_calm(r: Rect, rad: f32, m: f32) {
 /// The panel's fill; while its border is still being threaded (#357) it fades in with the thread.
 fn sv_fill(r: Rect, rad: f32) {
     let k = (stage::trace() * 1.6).min(1.0);
-    rrect_fill(r, rad, |_| Color::new(0.118, 0.078, 0.282, 0.95 * k));
+    rrect_fill(r, rad, |_| PANEL.with_alpha(0.95 * k));
 }
 /// The board's star border (`Jewels::frame`) along a rounded rect turned `deg` about its centre:
 /// a lavender line with a halo, twinkling star dots every 40px and, if `corners`, a sparkle in each corner.
@@ -1401,22 +1372,22 @@ fn star_path(pts: &[Vec2], m: f32, g: f32, seed: u32, t: f32, deg: f32, trace: f
 }
 /// A Close or Back button: the round gem locket (gem 4, no label) with `g` on its face. True when tapped.
 fn corner_btn(jw: &Jewels, c: Vec2, r: f32, g: Glyph, m: f32) -> bool {
-    stage::forced(|| screens::locket_btn(jw, c, r, 4, "", m, get_time() as f32, &|c| glyph(g, c, 0.85 * r, SV)))
+    stage::forced(|| screens::locket_btn(jw, c, r, 4, "", m, get_time() as f32, &|c| glyph(g, c, 0.85 * r, SILVER)))
 }
 /// Darkens a pill button that does nothing yet.
 fn dim(r: Rect, m: f32) {
-    rrect_fill(grow(r, 5.0 * m), r.h / 2.0 + 5.0 * m, |_| Color::new(0.07, 0.04, 0.17, 0.55));
+    rrect_fill(grow(r, 5.0 * m), r.h / 2.0 + 5.0 * m, |_| HALO_DARK.with_alpha(0.55));
 }
 /// The spec's corner sparkle: white with a lavender glow, twinkling .45↔1 every 2.6s.
 fn twinkle(jw: &Jewels, p: Vec2, size: f32, now: f32, delay: f32) {
     let k = 0.5 - 0.5 * (TAU * (now - delay) / 2.6).cos();
-    jw.glow(p, size, Color::new(0.79, 0.72, 1.0, 0.5 * (0.45 + 0.55 * k)));
-    jewel::sparkle(p, size / 2.0 * (0.85 + 0.15 * k), 0.0, Color::new(1.0, 1.0, 1.0, 0.45 + 0.55 * k));
+    jw.glow(p, size, GLOW_LAVENDER.with_alpha(0.5 * (0.45 + 0.55 * k)));
+    jewel::sparkle(p, size / 2.0 * (0.85 + 0.15 * k), 0.0, WHITE.with_alpha(0.45 + 0.55 * k));
 }
 /// The popups' dimmed backdrop.
 fn scrim(jw: &Jewels, k: &Mock) {
-    backdrop(Color::new(0.03, 0.015, 0.08, 0.8));
-    jw.glow(k.p(195.0, 354.0), 300.0 * k.m, Color::new(0.27, 0.14, 0.43, 0.55));
+    backdrop(SCRIM.with_alpha(0.8));
+    jw.glow(k.p(195.0, 354.0), 300.0 * k.m, GLOW_POPUP.with_alpha(0.55));
 }
 
 #[derive(Clone, Copy)]
@@ -1581,11 +1552,11 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     // top bar: level locket, move bank, settings
     let lk = k.p(45.0, 45.0);
-    draw_circle(lk.x, lk.y, 21.0 * m, hex(0xa99fd6));
-    draw_circle(lk.x - 3.0 * m, lk.y - 3.0 * m, 17.0 * m, hex(0xe6e1f8));
+    draw_circle(lk.x, lk.y, 21.0 * m, SILVER_DEEP);
+    draw_circle(lk.x - 3.0 * m, lk.y - 3.0 * m, 17.0 * m, LOCKET_FACE);
     draw_circle_lines(lk.x, lk.y, 21.0 * m, 1.5 * m, WHITE);
     let player = progress.level();
-    text_in(DECO, &player.to_string(), lk.x, lk.y + 7.0 * m, 18.0 * m, hex(0x2a1a5a));
+    text_in(DECO, &player.to_string(), lk.x, lk.y + 7.0 * m, 18.0 * m, INK);
     let below = vec2(0.0, k.p(0.0, 80.0).y); // popovers hang under the bar
     if tapped(round_hit(lk, 24.0 * m)) {
         let to_go = coven_meta::xp::xp_for(player + 1) - progress.xp;
@@ -1594,7 +1565,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
     let x = k.p(80.0, 0.0).x;
     icons::sigil_icon(jw, Icon::Moves, vec2(x + 11.0 * m, lk.y), 24.0 * m);
-    text_a(BODY, &bank.to_string(), x + 28.0 * m, lk.y + 6.0 * m, 17.0 * m, SV, 0.0);
+    text_a(BODY, &bank.to_string(), x + 28.0 * m, lk.y + 6.0 * m, 17.0 * m, SILVER, 0.0);
     let chip = Rect::new(x - 6.0 * m, k.p(0.0, 22.0).y, 28.0 * m + text_w(BODY, &bank.to_string(), 17.0 * m) + 12.0 * m, 46.0 * m);
     if tapped(chip) {
         screens::popover(vec2(chip.center().x, below.y), &["your move bank".to_string(), "1 focused minute = 1 move".to_string()], Some(("Start a focus", Event::OpenFocus)));
@@ -1609,14 +1580,14 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     if paused {
         // under the places' names, so the pictures cannot cover it; the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
         let note = k.r(46.0, 600.0, 252.0, 19.0);
-        rrect_fill(note, 9.5 * m, |_| hex(0x1e1448)); // the secondary pill: dark fill, silver stroke
-        outline(&rrect_points(note, 9.5 * m), 1.5 * m, SV);
+        rrect_fill(note, 9.5 * m, |_| PILL_DARK); // the secondary pill: dark fill, silver stroke
+        outline(&rrect_points(note, 9.5 * m), 1.5 * m, SILVER);
         let (a, b, gap, size) = ("saving is paused", "your progress won't keep", 22.0 * m, 11.0 * m);
         let x = note.x + (note.w - text_w(BODY, a, size) - gap - text_w(BODY, b, size)) / 2.0;
         let y = note.y + 13.0 * m;
-        text_a(BODY, a, x, y, size, LBL, 0.0);
-        jewel::sparkle(vec2(x + text_w(BODY, a, size) + gap / 2.0, y - 4.0 * m), 11.0 * m, 0.0, SV);
-        text_a(BODY, b, x + text_w(BODY, a, size) + gap, y, size, LBL, 0.0);
+        text_a(BODY, a, x, y, size, LABEL, 0.0);
+        jewel::sparkle(vec2(x + text_w(BODY, a, size) + gap / 2.0, y - 4.0 * m), 11.0 * m, 0.0, SILVER);
+        text_a(BODY, b, x + text_w(BODY, a, size) + gap, y, size, LABEL, 0.0);
     }
 
     // the way home: cloud isles climb the sky and arc over her mirror to the castle
@@ -1655,11 +1626,11 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     // today's question: her cream page tucked into the mirror's frame, a gem dot on its corner
     if ask {
         let pts = [pc + vec2(-16.0, 14.0) * m, pc + vec2(14.0, 18.0) * m, pc + vec2(18.0, -14.0) * m, pc + vec2(-12.0, -18.0) * m];
-        draw_triangle(pts[0], pts[1], pts[2], hex(0xfffaf0));
-        draw_triangle(pts[0], pts[2], pts[3], hex(0xf6e8f4));
+        draw_triangle(pts[0], pts[1], pts[2], PAPER_TOP);
+        draw_triangle(pts[0], pts[2], pts[3], PAPER_FOOT);
         for i in 0..3 {
             let y = -6.0 + i as f32 * 7.0;
-            draw_line(pc.x - 9.0 * m, pc.y + y * m, pc.x + 9.0 * m, pc.y + (y + 1.5) * m, 0.8 * m, fade(hex(0xd8b4e2), 0.8));
+            draw_line(pc.x - 9.0 * m, pc.y + y * m, pc.x + 9.0 * m, pc.y + (y + 1.5) * m, 0.8 * m, fade(PAPER_RULE, 0.8));
         }
         screens::notify_dot(jw, pc + vec2(17.0, -17.0) * m, 9.5 * m, "?", now);
         if tapped(page) {
@@ -1670,7 +1641,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     if let Some(line) = recall {
         let lines = screens::journal::wrap(SCRIPT, line, 13.0 * m, 196.0 * m);
         let h = 30.0 + 19.0 * lines.len() as f32;
-        let mut words = vec![(BODY, "from the journal", 11.0, LBL, 20.0)];
+        let mut words = vec![(BODY, "from the journal", 11.0, LABEL, 20.0)];
         words.extend(lines.iter().enumerate().map(|(i, l)| (SCRIPT, l.as_str(), 13.0, BLUSH, 40.0 + 19.0 * i as f32)));
         screens::note(&k, k.r(20.0, 420.0 - h, 218.0, h), 2.0, &words);
     }
@@ -1682,9 +1653,9 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     // the vanity top, and on it: focus, the Play locket with its runes, feed
     let ty = 812.0;
     let (t0, t1) = (k.p(8.0, ty), k.p(382.0, ty));
-    jw.glow((t0 + t1) / 2.0, 200.0 * m, Color::new(0.79, 0.72, 1.0, 0.1));
-    draw_rectangle(t0.x, t0.y, t1.x - t0.x, 10.0 * m, hex(0x2a1d5e));
-    draw_rectangle(t0.x, t0.y + 10.0 * m, t1.x - t0.x, k.p(0.0, 900.0).y - t0.y, hex(0x1a1040));
+    jw.glow((t0 + t1) / 2.0, 200.0 * m, GLOW_LAVENDER.with_alpha(0.1));
+    draw_rectangle(t0.x, t0.y, t1.x - t0.x, 10.0 * m, TAG_INK);
+    draw_rectangle(t0.x, t0.y + 10.0 * m, t1.x - t0.x, k.p(0.0, 900.0).y - t0.y, NIGHT_FACE);
     jewel::silver_line(t0, t1, 3.0 * m);
     jewel::silver_line(k.p(8.0, ty + 10.0), k.p(382.0, ty + 10.0), 1.0 * m);
 
@@ -1708,15 +1679,15 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     // Play: the same locket, bigger, the six runes turning round the moon inside it; a pink halo marks it the main way in
     let pc = k.p(195.0, 702.0);
     let pr = 62.0 * m;
-    jw.glow(pc, (150.0 + 12.0 * (now * 1.4).sin()) * m, Color::new(0.94, 0.5, 0.68, 0.22));
+    jw.glow(pc, (150.0 + 12.0 * (now * 1.4).sin()) * m, GLOW_PINK.with_alpha(0.22));
     if screens::locket_btn(jw, pc, pr, 5, &format!("play · {level}"), m, now, &|c| {
-        dotted(&(0..72).map(|i| c + Vec2::from_angle(i as f32 * TAU / 72.0 - now * 0.08) * (pr - 13.0 * m)).collect::<Vec<_>>(), 4.0 * m, 0.7 * m, fade(SV, 0.55));
+        dotted(&(0..72).map(|i| c + Vec2::from_angle(i as f32 * TAU / 72.0 - now * 0.08) * (pr - 13.0 * m)).collect::<Vec<_>>(), 4.0 * m, 0.7 * m, fade(SILVER, 0.55));
         for (i, gem) in GEMS.iter().enumerate() {
             let q = c + Vec2::from_angle(i as f32 * TAU / 6.0 - TAU / 4.0 + now * 0.12) * (pr - 13.0 * m);
             jw.glow(q, 16.0 * m, fade(*gem, 0.55));
             jw.draw(i as u8, q, 9.0 * m, now, 4200 + i as u32, Pose::default());
         }
-        jw.glow(c, 34.0 * m, Color::new(0.85, 0.82, 1.0, 0.35));
+        jw.glow(c, 34.0 * m, GLOW_STAR.with_alpha(0.35));
         moon(c, 19.0 * m);
     }) {
         ev = Some(Event::OpenLevel);
@@ -1728,12 +1699,11 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 /// line. The Garden is lived in; the others sleep until their level and say so when tapped. The Garden and the woken
 /// Caves and Barn open their screens.
 fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
-    const LAMP: Color = hex(0xffd98a);
     let (m, ground, mut ev) = (k.m, 548.0, None);
     for j in 0..23 {
         let x = 12.0 + j as f32 * 16.5;
         let p = k.p(x, ground + 6.0 + 4.0 * (x * 0.045).sin());
-        draw_ellipse(p.x, p.y, 5.5 * m, 2.6 * m, 0.0, if x < 100.0 { fade(hex(0xe9e2ff), 0.55) } else { fade(SV, 0.16) }); // lit as far as the garden
+        draw_ellipse(p.x, p.y, 5.5 * m, 2.6 * m, 0.0, if x < 100.0 { fade(MOONLIT, 0.55) } else { fade(SILVER, 0.16) }); // lit as far as the garden
     }
     screens::PLACE_TEX.with(|tex| {
         let Some(tex) = tex.get() else { return };
@@ -1746,10 +1716,10 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
             let base = k.p(56.0 + i as f32 * 93.0, ground);
             let bob = if open { (now * 1.5).sin() * 1.2 * m } else { 0.0 };
             if open {
-                jw.glow(base - vec2(0.0, h * 0.45), 70.0 * m, fade(hex(0x7fe0a8), 0.22));
+                jw.glow(base - vec2(0.0, h * 0.45), 70.0 * m, fade(SEED_GREEN, 0.22));
             }
             // asleep: drawn in the night's colours, as the place looks before anyone lives there
-            let tint = if open { WHITE } else { Color::new(0.36, 0.33, 0.62, 1.0) };
+            let tint = if open { WHITE } else { LOCKED_TINT };
             draw_texture_ex(t, base.x - w / 2.0, base.y - h + bob, tint, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
             if i == 0 {
                 // its lantern is lit and flickers, and fireflies drift over the bed
@@ -1766,7 +1736,7 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
                 moon(base + vec2(26.0 * m, -h - 4.0 * m) + vec2(0.0, (now * 1.1 + i as f32).sin() * 2.0 * m), 7.0 * m);
             }
             let ly = k.p(0.0, ground + 30.0).y;
-            text_in(DECO, name, base.x, ly, 13.0 * m, if open { CREAM } else { fade(SV, 0.45) });
+            text_in(DECO, name, base.x, ly, 13.0 * m, if open { CREAM } else { fade(SILVER, 0.45) });
             let hit = Rect::new(base.x - 44.0 * m, base.y - h - 10.0 * m, 88.0 * m, h + 50.0 * m);
             if i == 0 {
                 jewel::sparkle(vec2(base.x - text_w(DECO, name, 13.0 * m) / 2.0 - 9.0 * m, ly - 5.0 * m), 6.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, LAMP);
@@ -1778,7 +1748,7 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
                     ev = Some(if i == 2 { Event::OpenCaves } else { Event::OpenBarn });
                 }
             } else if let (Some(lv), false) = (wakes, open) {
-                text_in(BODY, &format!("wakes at lv {lv}"), base.x, ly + 15.0 * m, 10.0 * m, fade(LBL, 0.5));
+                text_in(BODY, &format!("wakes at lv {lv}"), base.x, ly + 15.0 * m, 10.0 * m, fade(LABEL, 0.5));
                 screens::blocked(hit, &format!("it's empty for now! friends come at lv {lv} ✨"));
             } else {
                 screens::blocked(hit, &format!("I'm still building the {name}! soon ✨")); // awake, but there is no screen for it yet
@@ -1926,7 +1896,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
-    backdrop(Color::new(0.03, 0.015, 0.08, 0.55)); // no card, so the board sits further back
+    backdrop(SCRIM.with_alpha(0.55)); // no card, so the board sits further back
     // the popup's parts arrive in turn (#358): the frame, title, spell, each goal, the garland, the button
     let items = goal_items(pl, true);
     let g0 = 3 + items.len();
@@ -1935,7 +1905,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         let (c, pulse) = (b.center(i), 0.5 + 0.5 * (now * 4.0).sin());
         // dimmer under the goal row and the garland, so a goal's "×n" stays readable
         let band = c.y + b.cs > k.p(0.0, 405.0).y && c.y - b.cs < k.p(0.0, 510.0).y;
-        jw.glow(c, b.cs * (1.0 + 0.3 * pulse), fade(GOLD, (0.55 + 0.25 * pulse) * if band { 0.3 } else { 1.0 }));
+        jw.glow(c, b.cs * (1.0 + 0.3 * pulse), fade(GLOW_GOLD, (0.55 + 0.25 * pulse) * if band { 0.3 } else { 1.0 }));
         draw_piece(jw, pl.game.cells[i], c, b.cs * 0.34, now, pl.ids[i], Pose { scale: 1.0 + 0.07 * pulse, halo: 1.4, ..Default::default() });
     }
     popup_frame(k.r(14.0, 84.0, 362.0, 590.0), m);
@@ -1947,8 +1917,8 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         // the spec's gold "hard" chip
         let (w, c) = (text_w(BODY, "hard", 13.0 * m) + 34.0 * m, k.p(195.0, 160.0));
         let r = Rect::new(c.x - w / 2.0, c.y - 12.0 * m, w, 24.0 * m);
-        rrect_fill(r, 12.0 * m, |_| hex(0xf2d36b));
-        let ink = hex(0x2a1a5a);
+        rrect_fill(r, 12.0 * m, |_| SUN_GOLD);
+        let ink = INK;
         let t = vec2(r.x + 15.0 * m, c.y);
         draw_triangle(t + vec2(0.0, -6.0 * m), t + vec2(-6.0 * m, 5.0 * m), t + vec2(6.0 * m, 5.0 * m), ink);
         text_in(BODY, "hard", r.x + 24.0 * m + (w - 34.0 * m) / 2.0, c.y + 1.0 * m, 13.0 * m, ink);
@@ -1957,7 +1927,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     stage::part(2, Rect::new(c.x - 100.0 * m, c.y - 100.0 * m, 200.0 * m, 200.0 * m));
     screens::spell(jw, c, 96.0 * m, 10, 0, now, m);
     text_in(DECO, &pl.game.moves_left.to_string(), c.x, c.y + 8.0 * m, 30.0 * m, CREAM);
-    text_in(BODY, "moves", c.x, c.y + 24.0 * m, 11.0 * m, LBL);
+    text_in(BODY, "moves", c.x, c.y + 24.0 * m, 11.0 * m, LABEL);
     // what the spell needs: each goal's art and "×n" (brambles say "clear all" under theirs)
     let (n, step) = (items.len() as f32, fit_step(96.0, items.len(), GOAL_SPAN));
     let size = if items.len() > 5 { 15.0 } else { 20.0 };
@@ -1969,9 +1939,9 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         goal_icon(jw, *icon, g, 15.0 * m, now, 4400 + i as u32);
         let ring = stage::ring();
         if label.parse::<u32>().is_ok() {
-            text_a(DECO, &format!("×{label}"), x + 6.0 * m, k.p(0.0, 428.0).y, size * m, SV, 0.0);
+            text_a(DECO, &format!("×{label}"), x + 6.0 * m, k.p(0.0, 428.0).y, size * m, SILVER, 0.0);
         } else {
-            text_in(BODY, label, g.x, k.p(0.0, 448.0).y, 11.0 * m, SV);
+            text_in(BODY, label, g.x, k.p(0.0, 448.0).y, 11.0 * m, SILVER);
         }
         if ring > 0.0 {
             // the pop's ring, 6 to 28 canvas px and fading: outside the goal's pop scale, last since the next goal resets it
@@ -1985,11 +1955,11 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     for (i, &ch) in CHARMS.iter().enumerate() {
         let hook = gp(0.2 + 0.3 * i as f32);
         let c = hook + vec2(0.0, 44.0 * m);
-        draw_line(hook.x, hook.y, c.x, c.y - 30.0 * m, 1.5 * m, fade(SV, 0.8));
+        draw_line(hook.x, hook.y, c.x, c.y - 30.0 * m, 1.5 * m, fade(SILVER, 0.8));
         pl.charm_slot[i] = c;
         if satchel.unlocked[ch] {
             if pl.charms[i] {
-                jw.glow(c, 46.0 * m, fade(GOLD, 0.7));
+                jw.glow(c, 46.0 * m, fade(GLOW_GOLD, 0.7));
             }
             satchel_item(jw, ch, c, 27.0 * m, satchel.uses[ch], now);
             if pl.charms[i] {
@@ -1997,7 +1967,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
             }
             if pl.touched {
                 // a resumed board: charms only drop onto a fresh one
-                draw_circle(c.x, c.y, 27.0 * m, Color::new(0.05, 0.02, 0.12, 0.6));
+                draw_circle(c.x, c.y, 27.0 * m, SHADOW.with_alpha(0.6));
                 screens::blocked(round_hit(c, 30.0 * m), "charms join at the very start! try one on your next level ✨");
             } else if satchel.uses[ch] == 0 {
                 screens::blocked(round_hit(c, 30.0 * m), used_up(ch));
@@ -2006,8 +1976,8 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
             }
             continue;
         }
-        draw_circle(c.x, c.y, 27.0 * m, Color::new(0.08, 0.047, 0.19, 0.9));
-        dotted(&circle_pts(c, 27.0 * m, 64), 4.0 * m, 0.75 * m, fade(SV, 0.6));
+        draw_circle(c.x, c.y, 27.0 * m, SLOT_DARK.with_alpha(0.9));
+        dotted(&circle_pts(c, 27.0 * m, 64), 4.0 * m, 0.75 * m, fade(SILVER, 0.6));
         icons::sigil_icon(jw, Icon::Locked, c, 34.0 * m);
         screens::blocked(round_hit(c, 30.0 * m), &format!("this charm is napping till level {} ✨", UNLOCK_AT[ch]));
     }
@@ -2048,8 +2018,8 @@ fn draw_coins(pl: &mut Play, jw: &Jewels, now: f32) {
         let from = k.p(98.0 + s as f32 * 52.0, 529.0);
         let e = u * u * (3.0 - 2.0 * u);
         let at = from.lerp(to, e) - vec2(0.0, (e * std::f32::consts::PI).sin() * 40.0 * k.m);
-        jw.glow(at, 30.0 * k.m, fade(GOLD, 0.35));
-        draw_circle(at.x, at.y, 22.0 * k.m * (1.0 - 0.5 * e), hex(0xf6dc8a));
+        jw.glow(at, 30.0 * k.m, fade(GLOW_GOLD, 0.35));
+        draw_circle(at.x, at.y, 22.0 * k.m * (1.0 - 0.5 * e), TOKEN_GOLD);
         draw_circle_lines(at.x, at.y, 22.0 * k.m * (1.0 - 0.5 * e), 2.0 * k.m, WHITE);
         jewel::sparkle(at, 16.0 * k.m * (1.0 - 0.5 * e), 0.0, WHITE);
     }
@@ -2061,7 +2031,6 @@ fn draw_coins(pl: &mut Play, jw: &Jewels, now: f32) {
 const COIN_FLIGHT: f32 = 0.6;
 /// How wide LevelStart's goal row may spread, centre to centre, in mock px.
 const GOAL_SPAN: f32 = 290.0;
-const CREAM: Color = hex(0xfff6c8);
 
 /// "Pause" (#363): the board asleep under the moon, the Settings sound charms, Resume, and a garland of the rest.
 fn draw_pause(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
@@ -2069,17 +2038,17 @@ fn draw_pause(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
-    backdrop(Color::new(0.03, 0.015, 0.08, 0.55)); // no card, so the board sits further back
+    backdrop(SCRIM.with_alpha(0.55)); // no card, so the board sits further back
     popup_frame(k.r(24.0, 104.0, 342.0, 520.0), m);
     let c = k.p(195.0, 196.0);
     stage::part(1, Rect::new(c.x - 100.0 * m, c.y - 80.0 * m, 200.0 * m, 160.0 * m));
-    jw.glow(c, 130.0 * m, Color::new(0.8, 0.75, 1.0, 0.3));
+    jw.glow(c, 130.0 * m, GLOW_WIN.with_alpha(0.3));
     moon(c, 54.0 * m);
     // three sparkles drift off up and to the right, like z's
     for i in 0..3 {
         let u = (now * 0.35 + i as f32 / 3.0).fract();
         let p = c + vec2(46.0 + 34.0 * u, -34.0 - 56.0 * u) * m;
-        jewel::sparkle(p, (5.0 + 2.0 * i as f32) * m * (1.0 - u), 0.0, Color::new(1.0, 1.0, 1.0, 1.0 - u));
+        jewel::sparkle(p, (5.0 + 2.0 * i as f32) * m * (1.0 - u), 0.0, WHITE.with_alpha(1.0 - u));
     }
     stage::part(2, k.r(95.0, 270.0, 200.0, 50.0));
     screens::heading("paused", k.p(195.0, 296.0), 32.0 * m, 0.5);
@@ -2107,7 +2076,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
-    backdrop(Color::new(0.03, 0.015, 0.08, 0.55)); // no card, so the board sits further back
+    backdrop(SCRIM.with_alpha(0.55)); // no card, so the board sits further back
     let (done, total) = screen::lose_progress(&pl.game.goals, &pl.totals, pl.blockers, pl.game.blockers_left());
     popup_frame(k.r(14.0, 104.0, 362.0, 682.0), m);
     let c = k.p(195.0, 214.0);
@@ -2122,15 +2091,15 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     stage::part(2, k.r(95.0, 320.0, 200.0, 40.0));
     screens::heading(&screen::lose_heading(done, total).to_lowercase(), k.p(195.0, 346.0), 30.0 * m, 0.5);
     stage::goal(3, k.r(45.0, 365.0, 300.0, 36.0));
-    gem_run(jw, k.p(195.0, 384.0), "", &goal_items(pl, false), DECO, 17.0 * m, 300.0 * m, SV);
+    gem_run(jw, k.p(195.0, 384.0), "", &goal_items(pl, false), DECO, 17.0 * m, 300.0 * m, SILVER);
     stage::part(4, k.r(45.0, 398.0, 300.0, 46.0));
     let g = (0..6).find(|&g| paid[g] > 0).unwrap_or(0);
     let kept = format!("×{} kept", paid[g]);
     let kw = text_w(BODY, &kept, 13.0 * m);
     jw.draw(g as u8, k.p(195.0, 412.0) - vec2(kw / 2.0 + 6.0 * m, 0.0), 6.0 * m, now, 4300, Pose::default());
-    text_in(BODY, &kept, k.p(201.0, 0.0).x, k.p(0.0, 417.0).y, 13.0 * m, LBL);
+    text_in(BODY, &kept, k.p(201.0, 0.0).x, k.p(0.0, 417.0).y, 13.0 * m, LABEL);
     if pl.returned {
-        text_in(BODY, "your charms are back in the satchel ✨", k.p(195.0, 0.0).x, k.p(0.0, 436.0).y, 13.0 * m, LBL);
+        text_in(BODY, "your charms are back in the satchel ✨", k.p(195.0, 0.0).x, k.p(0.0, 436.0).y, 13.0 * m, LABEL);
     }
     stage::part(5, k.r(16.0, 446.0, 116.0, 190.0));
     screens::mirror(jw, bee, k.r(16.0, 446.0, 116.0, 190.0), m, now);
@@ -2177,7 +2146,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     let t = win_pin().unwrap_or(pl.end_t);
     let (w, h) = (screen_width(), screen_height());
     let fade_in = (t / 0.35).min(1.0);
-    backdrop(Color::new(0.06, 0.02, 0.15, 0.88 * screen::out(screen::win(t, 0.0, 0.3))));
+    backdrop(SCRIM_DEEP.with_alpha(0.88 * screen::out(screen::win(t, 0.0, 0.3))));
     let frame = k.r(14.0, 92.0, 362.0, 664.0);
     if !screen::reduced() {
         win_lights(jw, b, pl.game.h, frame, t, now, m);
@@ -2189,11 +2158,11 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     for i in 0..15 {
         let a0 = (i as f32 * 24.0).to_radians() + now * TAU / 60.0;
         let (a, a1) = (Vec2::from_angle(a0), Vec2::from_angle(a0 + 8f32.to_radians()));
-        draw_triangle(c, c + a * 260.0 * m * flare, c + a1 * 260.0 * m * flare, fade(SV, 0.14 * fade_in));
+        draw_triangle(c, c + a * 260.0 * m * flare, c + a1 * 260.0 * m * flare, fade(SILVER, 0.14 * fade_in));
     }
     screens::spell(jw, c, rad, 10, ((t / 0.075) as usize).min(10), now, m);
     if b > 0.0 {
-        let cream = |a: f32| Color::new(1.0, 0.96, 0.8, a);
+        let cream = |a: f32| CREAM_GLOW.with_alpha(a);
         jw.glow(c, rad * 2.4, cream(0.75 * (1.0 - b / 0.5).max(0.0)));
         for ring in 0..3 {
             let u = ((b - ring as f32 * 0.14) / 0.9).clamp(0.0, 1.0);
@@ -2215,7 +2184,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
         let f = f.borrow();
         let (font, size, at) = (f.get(DECO), 34.0 * m, k.p(195.0, 372.0));
         let d = measure_text("spell cast!", font, size as u16, 1.0);
-        for (dy, color) in [(size / 12.0, FRAME), (0.0, hex(0xf4f1ff))] {
+        for (dy, color) in [(size / 12.0, OUTLINE), (0.0, TITLE)] {
             draw_text_ex("spell cast!", at.x - d.width / 2.0, at.y + dy, TextParams { font, font_size: size as u16, color, ..Default::default() });
         }
     });
@@ -2237,18 +2206,18 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
         let p = slot;
         stage::plain();
         if t >= 0.36 {
-            draw_circle(p.x, p.y, 23.0 * m, fade(FRAME, 0.35));
-            draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, fade(SV, 0.35));
+            draw_circle(p.x, p.y, 23.0 * m, fade(OUTLINE, 0.35));
+            draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, fade(SILVER, 0.35));
         }
         // each stamps in (part 2 + j), then a gold ring and sparks mark its landing
         stage::part(2 + j, Rect::new(p.x - 40.0 * m, p.y - 30.0 * m, 80.0 * m, 80.0 * m));
-        draw_circle(p.x, p.y, 23.0 * m, FRAME);
+        draw_circle(p.x, p.y, 23.0 * m, OUTLINE);
         match (j, seeded, gem) {
             (0, Some(s), Some(g)) => {
                 draw_circle_lines(p.x, p.y, 23.0 * m, 2.6 * m, GEMS[*g as usize]);
                 sprout(s, p, 100.0 * m);
             }
-            _ => draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SV),
+            _ => draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SILVER),
         }
         match gem {
             Some(_) if j == 0 && seeded.is_some() => {}
@@ -2256,20 +2225,20 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
             None => icons::sigil_icon(jw, Icon::Moves, p, 34.0 * m),
         }
         if j == 0 && seeded.is_some() {
-            jewel::sparkle(p + vec2(17.0, -17.0) * m, 6.0 * m, 0.0, hex(0x7fe0a8)); // a seed: it will grow
+            jewel::sparkle(p + vec2(17.0, -17.0) * m, 6.0 * m, 0.0, SEED_GREEN); // a seed: it will grow
         }
         // the reward counts up from 0 as the last stamp lands
         let shown = if gem.is_none() { format!("+{}", win_reward(pl.game.moves_left, t)) } else { label.clone() };
-        text_in(BODY, &shown, slot.x, slot.y + 40.0 * m, 13.0 * m, if gem.is_none() { CREAM } else { LBL });
+        text_in(BODY, &shown, slot.x, slot.y + 40.0 * m, 13.0 * m, if gem.is_none() { CREAM } else { LABEL });
         stage::plain();
         let st = 0.72 + 0.16 * j as f32;
         let land = screen::win(t, st + 0.2, 0.3);
         if !screen::reduced() && land > 0.0 && land < 1.0 {
             let k = 1.8 * m; // the mock's canvas px
-            draw_circle_lines(p.x, p.y, (10.0 + 30.0 * land) * k, 2.0 * m, fade(GOLD, 1.0 - land));
+            draw_circle_lines(p.x, p.y, (10.0 + 30.0 * land) * k, 2.0 * m, fade(GLOW_GOLD, 1.0 - land));
             for i in 0..6 {
                 let q = p + Vec2::from_angle(i as f32 * TAU / 6.0) * (8.0 + 26.0 * screen::out(land)) * k;
-                jewel::sparkle(q, 3.2 * (1.0 - land) * k, 0.0, fade(GOLD, 1.0 - land));
+                jewel::sparkle(q, 3.2 * (1.0 - land) * k, 0.0, fade(GLOW_GOLD, 1.0 - land));
             }
         }
         // the star sound as each stamp lands
@@ -2288,7 +2257,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     let sow = if paid.0.is_some_and(|s| s.grows_in_caves()) { Event::OpenCaves } else { Event::OpenPot };
     let lockets = [(56.0, plant, sow), (140.0, "garden".to_string(), Event::Garden)].map(|(x, label, ev)| {
         let c = k.p(x, 690.0);
-        screens::locket(jw, c, 27.0 * m, m, 1.0, Some(if x < 100.0 { LIGHT_OF[3] } else { ROSE }), true);
+        screens::locket(jw, c, 27.0 * m, m, 1.0, Some(if x < 100.0 { LIGHT_OF[3] } else { PINK }), true);
         match (x < 100.0, seeded) {
             (true, Some(s)) => sprout(s, c, 95.0 * m),
             (true, None) => icons::sigil_icon(jw, Icon::Seeds, c, 46.0 * m),
@@ -2296,7 +2265,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
         }
         // a long name shrinks to fit about 100 mock px
         let size = 13.0 * m * (100.0 * m / text_w(BODY, &label, 13.0 * m)).min(1.0);
-        text_in(BODY, &label, c.x, c.y + 46.0 * m, size, SV);
+        text_in(BODY, &label, c.x, c.y + 46.0 * m, size, SILVER);
         (Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m), ev)
     });
 
@@ -2314,7 +2283,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
         let y = ((jewel::hash(i, 2) * h + (t * speed * m)) % (h + 40.0)) - 20.0;
         let x = jewel::hash(i, 3) * w + (now * (0.6 + jewel::hash(i, 4)) + i as f32).sin() * 13.0 * m;
         jw.glow(vec2(x, y), 6.5 * m, fade(GEMS[i as usize % 6], 0.6 * fade_in));
-        jewel::sparkle(vec2(x, y), (2.0 + 3.0 * jewel::hash(i, 5)) * m, now * 90.0 + i as f32 * 20.0, Color::new(1.0, 1.0, 1.0, 0.9 * fade_in));
+        jewel::sparkle(vec2(x, y), (2.0 + 3.0 * jewel::hash(i, 5)) * m, now * 90.0 + i as f32 * 20.0, WHITE.with_alpha(0.9 * fade_in));
     }
     stage::part(7, k.r(14.0, 560.0, 362.0, 200.0)); // taps wait for the button to land
     lockets.into_iter().chain([(next, Event::NextLevel)]).find(|(r, _)| tapped(*r)).map(|(_, e)| e)
@@ -2348,7 +2317,7 @@ fn win_lights(jw: &Jewels, b: &Board, rows: usize, frame: Rect, t: f32, now: f32
         }
         pts[i].lerp(pts[(i + 1) % pts.len()], ((d - acc) / seg(i).max(0.001)).min(1.0))
     };
-    let pale = Color::new(1.0, 0.965, 0.81, 1.0);
+    let pale = MOON_PALE;
     let win = screen::win;
     for i in 0..14u32 {
         let st = 0.04 + i as f32 * 0.022;
@@ -2394,14 +2363,14 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
     if corner_btn(jw, back, 24.0 * m, Glyph::Back, m) {
         ev = Some(Event::Back);
     }
-    text_a(DECO, "Settings", k.p(80.0, 0.0).x, k.p(0.0, 47.0).y, 24.0 * m, hex(0xf4f1ff), 0.0);
+    text_a(DECO, "Settings", k.p(80.0, 0.0).x, k.p(0.0, 47.0).y, 24.0 * m, TITLE, 0.0);
     twinkle(jw, k.p(352.0, 36.0), 18.0 * m, now, 0.4);
     // a row's far end: a value, then a little star where a chevron would be
     let tail = |ry: f32, value: &str, col: Color, go: bool| {
         let (x, y) = (k.p(344.0, 0.0).x, k.p(0.0, ry + 28.0).y);
         text_a(BODY, value, x, y, 14.0 * m, col, 1.0);
         if go {
-            jewel::sparkle(k.p(356.0, ry + 23.0), 9.0 * m, 0.0, SV);
+            jewel::sparkle(k.p(356.0, ry + 23.0), 9.0 * m, 0.0, SILVER);
         }
     };
 
@@ -2418,20 +2387,20 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
         for (i, &(label, kind)) in items.iter().enumerate() {
             let ry = top + i as f32 * 46.0;
             if i > 0 {
-                dotted(&[k.p(54.0, ry), k.p(360.0, ry)], 4.0 * m, 0.6 * m, fade(SV, 0.25));
+                dotted(&[k.p(54.0, ry), k.p(360.0, ry)], 4.0 * m, 0.6 * m, fade(SILVER, 0.25));
             }
             let soon = matches!(kind, Soon);
             screens::gem_row(jw, &k, ry, gem, label, soon, now);
             match kind {
-                Stats => tail(ry, "", LBL, true),
-                Apps => tail(ry, &format!("{apps_on} apps"), LBL, true),
-                Usage if access => tail(ry, "allowed", hex(0x9fe6c0), false),
-                Usage => tail(ry, "open", LBL, true),
-                Tutorial => tail(ry, if *tutorial { "on" } else { "off" }, LBL, false),
-                Calm => tail(ry, if *calm { "on" } else { "off" }, LBL, false),
+                Stats => tail(ry, "", LABEL, true),
+                Apps => tail(ry, &format!("{apps_on} apps"), LABEL, true),
+                Usage if access => tail(ry, "allowed", OK_GREEN, false),
+                Usage => tail(ry, "open", LABEL, true),
+                Tutorial => tail(ry, if *tutorial { "on" } else { "off" }, LABEL, false),
+                Calm => tail(ry, if *calm { "on" } else { "off" }, LABEL, false),
                 Soon => {
                     moon(k.p(352.0, ry + 23.0), 6.0 * m);
-                    text_a(BODY, "soon", k.p(340.0, 0.0).x, k.p(0.0, ry + 28.0).y, 12.0 * m, fade(LBL, 0.55), 1.0);
+                    text_a(BODY, "soon", k.p(340.0, 0.0).x, k.p(0.0, ry + 28.0).y, 12.0 * m, fade(LABEL, 0.55), 1.0);
                 }
             }
             if soon {
@@ -2457,8 +2426,8 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
     text_a(SCRIPT, name, k.p(104.0, 0.0).x, k.p(0.0, 470.0).y, 20.0 * m, BLUSH, 0.0);
     for (i, label) in ["name, pronouns, title", "hair and outfit"].into_iter().enumerate() {
         let ry = 480.0 + i as f32 * 30.0;
-        text_a(BODY, label, k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y, 14.0 * m, SV, 0.0);
-        jewel::sparkle(k.p(356.0, ry + 15.0), 9.0 * m, 0.0, SV);
+        text_a(BODY, label, k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y, 14.0 * m, SILVER, 0.0);
+        jewel::sparkle(k.p(356.0, ry + 15.0), 9.0 * m, 0.0, SILVER);
     }
     if tapped(k.r(96.0, 454.0, 278.0, 84.0)) {
         ev = Some(Event::OpenCreate); // both lines open Create, so one 84-px hit rect, over the 48 minimum
@@ -2468,7 +2437,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
     rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial), ("Calm pages", Calm)], &mut ev, tutorial, calm);
     let fy = k.p(0.0, 830.0).y; // the About card grew two rows, so the footer drops to clear it
     moon(vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 7.0 * m);
-    text_in(SCRIPT, &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), k.p(195.0, 0.0).x, fy, 14.0 * m, LBL);
+    text_in(SCRIPT, &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), k.p(195.0, 0.0).x, fy, 14.0 * m, LABEL);
     ev
 }
 
@@ -2500,40 +2469,37 @@ fn outline(pts: &[Vec2], w: f32, col: Color) {
 fn grow(r: Rect, by: f32) -> Rect {
     Rect::new(r.x - by, r.y - by, r.w + 2.0 * by, r.h + 2.0 * by)
 }
-fn mix(a: Color, b: Color, t: f32) -> Color {
-    Color::new(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1.0)
-}
 /// The spec's pill buttons: `primary` is the pink one with a lip and a shimmer, otherwise dark with a silver stroke.
 fn pill_button(r: Rect, label: &str, primary: bool, m: f32, now: f32) {
     let rad = r.h / 2.0;
-    let dark = hex(0x160d33);
+    let dark = OUTLINE;
     if primary {
         rrect_fill(Rect::new(r.x - 4.5 * m, r.y - 4.5 * m + 5.0 * m, r.w + 9.0 * m, r.h + 9.0 * m), rad + 4.5 * m, |_| dark); // the lip
     }
-    outline(&rrect_points(grow(r, 3.75 * m), rad + 3.75 * m), 1.5 * m, Color::new(0.91, 0.89, 1.0, if primary { 0.6 } else { 0.5 }));
+    outline(&rrect_points(grow(r, 3.75 * m), rad + 3.75 * m), 1.5 * m, SILVER_LINE.with_alpha(if primary { 0.6 } else { 0.5 }));
     rrect_fill(grow(r, 3.0 * m), rad + 3.0 * m, |_| dark);
     if primary {
-        let (top, mid, bot) = (hex(0xf7a0c6), hex(0xf07fae), hex(0xc94b85));
+        let (top, mid, bot) = (PINK_HI, PINK, PINK_LO);
         rrect_fill(r, rad, |t| if t < 0.45 { mix(top, mid, t / 0.45) } else { mix(mid, bot, (t - 0.45) / 0.55) });
         // the shimmer sweeps across every 3.6s
         let sweep = (now / 3.6).fract() * 1.6 - 0.3;
         let (x0, x1) = ((r.x + r.w * sweep).max(r.x + rad), (r.x + r.w * (sweep + 0.08)).min(r.right() - rad - r.h * 0.3));
         if x1 > x0 {
             let (t, b, k) = (r.y + r.h * 0.1, r.y + r.h * 0.9, r.h * 0.3); // a slanted band
-            let c = Color::new(1.0, 1.0, 1.0, 0.22);
+            let c = WHITE.with_alpha(0.22);
             draw_triangle(vec2(x0 + k, t), vec2(x1 + k, t), vec2(x0, b), c);
             draw_triangle(vec2(x1 + k, t), vec2(x1, b), vec2(x0, b), c);
         }
     } else {
-        rrect_fill(r, rad, |_| hex(0x1e1448));
+        rrect_fill(r, rad, |_| PILL_DARK);
     }
-    outline(&rrect_points(r, rad), 2.0 * m, if primary { WHITE } else { hex(0xe8e3ff) });
+    outline(&rrect_points(r, rad), 2.0 * m, if primary { WHITE } else { SILVER });
     if primary {
         let c = r.center();
-        text_in(DECO, label, c.x, c.y + 20.0 * m * 0.4 + 2.0 * m, 18.0 * m, hex(0x7a1e4a));
+        text_in(DECO, label, c.x, c.y + 20.0 * m * 0.4 + 2.0 * m, 18.0 * m, PINK_DROP);
         text_in(DECO, label, c.x, c.y + 20.0 * m * 0.4, 18.0 * m, WHITE);
     } else {
-        text_in(BOLD, label, r.center().x, r.center().y + 6.0 * m, 17.0 * m, hex(0xe8e3ff));
+        text_in(BOLD, label, r.center().x, r.center().y + 6.0 * m, 17.0 * m, SILVER);
     }
 }
 /// A pink banner with notched ends and its title in Cinzel (the spec's `.ribbon`).
@@ -2548,14 +2514,14 @@ fn ribbon_in(r: Rect, label: &str, size: f32, m: f32, on: bool) {
 fn ribbon_lit(r: Rect, label: &str, size: f32, m: f32, lit: f32) {
     let n = r.w * 0.07;
     let (l, y) = (r.x, r.center().y);
-    let shade = |c: Color| mix(c, hex(0x1e1448), 0.6 * (1.0 - lit));
-    let (top, bot) = (shade(hex(0xf07fae)), shade(hex(0xc94b85)));
+    let shade = |c: Color| mix(c, PILL_DARK, 0.6 * (1.0 - lit));
+    let (top, bot) = (shade(PINK), shade(PINK_LO));
     // one mesh, so the notched ends are clean triangles; colour runs top to bottom
     let v = |x: f32, vy: f32, c: Color| Vertex::new(x, vy, 0.0, 0.0, 0.0, c);
     let (rr, b, mid) = (r.right(), r.bottom(), mix(top, bot, 0.5));
     let vertices = vec![v(l, r.y, top), v(rr, r.y, top), v(rr - n, y, mid), v(rr, b, bot), v(l, b, bot), v(l + n, y, mid)];
     draw_mesh(&Mesh { vertices, indices: vec![0, 1, 2, 0, 2, 5, 5, 2, 3, 5, 3, 4], texture: None });
-    text_in(DECO, label, r.center().x, y + size * 0.36 + 2.0 * m, size, shade(hex(0x7a1e4a)));
+    text_in(DECO, label, r.center().x, y + size * 0.36 + 2.0 * m, size, shade(PINK_DROP));
     text_in(DECO, label, r.center().x, y + size * 0.36, size, shade(WHITE));
 }
 /// The in-game popups' main action (#363): the house ribbon on a soft pink glow, a white sparkle drifting along it
@@ -2565,7 +2531,7 @@ fn ribbon_btn(jw: &Jewels, r: Rect, label: &str, size: f32, m: f32, now: f32, on
         ribbon_in(r, label, size * m, m, false); // no glow or sparkle
         return;
     }
-    jw.glow(r.center(), 150.0 * m, Color::new(0.94, 0.5, 0.68, 0.25));
+    jw.glow(r.center(), 150.0 * m, GLOW_PINK.with_alpha(0.25));
     ribbon(r, label, size * m, m);
     // the popup's arrival ends with a soft white band sweeping across the button (#358)
     let sh = stage::shine();
@@ -2573,16 +2539,16 @@ fn ribbon_btn(jw: &Jewels, r: Rect, label: &str, size: f32, m: f32, now: f32, on
         let (bw, x0) = (r.w * 0.3, r.x - r.w * 0.3 + (r.w * 1.3) * sh);
         let (a, b) = (x0.max(r.x), (x0 + bw).min(r.right()));
         if b > a {
-            draw_rectangle(a, r.y + 2.0 * m, b - a, r.h - 4.0 * m, Color::new(1.0, 1.0, 1.0, 0.35 * (sh * std::f32::consts::PI).sin()));
+            draw_rectangle(a, r.y + 2.0 * m, b - a, r.h - 4.0 * m, WHITE.with_alpha(0.35 * (sh * std::f32::consts::PI).sin()));
         }
     }
     let u = (now / 3.2).fract();
     let a = (u * std::f32::consts::PI).sin();
-    jewel::sparkle(vec2(r.x + r.w * (0.18 + 0.64 * u), r.y + r.h * 0.28), 7.0 * m * a, 0.0, Color::new(1.0, 1.0, 1.0, 0.9 * a));
+    jewel::sparkle(vec2(r.x + r.w * (0.18 + 0.64 * u), r.y + r.h * 0.28), 7.0 * m * a, 0.0, WHITE.with_alpha(0.9 * a));
 }
 /// A crescent: the disc of radius `r` minus a smaller disc offset toward the upper right, drawn as strips.
 fn moon(at: Vec2, r: f32) {
-    draw_circle(at.x, at.y, r * 1.25, Color::new(0.79, 0.72, 1.0, 0.25));
+    draw_circle(at.x, at.y, r * 1.25, GLOW_LAVENDER.with_alpha(0.25));
     let (d, rb) = (vec2(0.45, -0.3) * r, 0.82 * r);
     let edge = |a: f32| {
         let dir = Vec2::from_angle(a);
@@ -2593,7 +2559,7 @@ fn moon(at: Vec2, r: f32) {
     let n = 48;
     for k in 0..n {
         let ((i0, o0), (i1, o1)) = (edge(k as f32 * TAU / n as f32), edge((k + 1) as f32 * TAU / n as f32));
-        let c = hex(0xf4f1ff);
+        let c = TITLE;
         draw_triangle(i0, o0, o1, c);
         draw_triangle(i0, o1, i1, c);
     }
@@ -2605,7 +2571,7 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
-    backdrop(Color::new(0.03, 0.015, 0.08, 0.55)); // no card, so the board sits further back
+    backdrop(SCRIM.with_alpha(0.55)); // no card, so the board sits further back
     popup_frame(k.r(14.0, 136.0, 362.0, 600.0), m);
     stage::part(1, k.r(24.0, 168.0, 150.0, 250.0));
     screens::mirror(jw, bee, k.r(24.0, 168.0, 150.0, 250.0), m, now);
@@ -2614,13 +2580,13 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     screens::cloud(&k, say, &["out of moves!", "focus with me?"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)), now);
     stage::part(3, k.r(95.0, 455.0, 200.0, 70.0));
     screens::heading("go focus", k.p(195.0, 482.0), 32.0 * m, 0.5);
-    text_in(BODY, "the board waits right here", k.p(195.0, 0.0).x, k.p(0.0, 512.0).y, 14.0 * m, LBL);
+    text_in(BODY, "the board waits right here", k.p(195.0, 0.0).x, k.p(0.0, 512.0).y, 14.0 * m, LABEL);
     // "25 min · 36" and the moves sigil
     stage::part(4, k.r(95.0, 522.0, 200.0, 30.0));
     let head = "25 min · 36";
     let hw = text_w(BODY, head, 13.0 * m);
     let x = k.p(195.0, 0.0).x - (hw + 26.0 * m) / 2.0;
-    text_in(BODY, head, x + hw / 2.0, k.p(0.0, 540.0).y, 13.0 * m, fade(LBL, 0.8));
+    text_in(BODY, head, x + hw / 2.0, k.p(0.0, 540.0).y, 13.0 * m, fade(LABEL, 0.8));
     icons::sigil_icon(jw, Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m);
     let focus = k.r(36.0, 580.0, 318.0, 62.0);
     stage::part(5, focus);
@@ -2629,7 +2595,7 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     stage::part(6, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
     let garden = screens::charm(jw, gp(0.5), 26.0 * m, "garden", screens::Charm::Leaf, m, now, 0.0);
     if cfg!(not(target_os = "android")) {
-        text_in(BODY, "dev: G gives 10 moves", k.p(195.0, 0.0).x, k.p(0.0, 822.0).y, 11.0 * m, Color::new(0.79, 0.75, 0.93, 0.5));
+        text_in(BODY, "dev: G gives 10 moves", k.p(195.0, 0.0).x, k.p(0.0, 822.0).y, 11.0 * m, DEV_NOTE.with_alpha(0.5));
     }
     [(focus, Event::OpenFocus), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
 }
@@ -2661,9 +2627,9 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, err:
     }
     let r = rate.get_or_insert_with(|| win_rate(l, 30));
     screens::heading(&format!("editing {:04}.txt", *idx + 1), vec2(screen_width() / 2.0, 32.0 * u), 22.0 * u, 0.5);
-    text_c(&format!("bot wins {:.0}%", *r * 100.0), screen_width() / 2.0, 54.0 * u, 16.0 * u, LBL);
+    text_c(&format!("bot wins {:.0}%", *r * 100.0), screen_width() / 2.0, 54.0 * u, 16.0 * u, LABEL);
     if let Some(e) = err.as_deref() {
-        text_c(&format!("not saved: {e}"), screen_width() / 2.0, 76.0 * u, 13.0 * u, LBL);
+        text_c(&format!("not saved: {e}"), screen_width() / 2.0, 76.0 * u, 13.0 * u, LABEL);
     }
     let mut changed = false;
     if is_mouse_button_pressed(MouseButton::Left) {
@@ -2783,7 +2749,7 @@ fn gallery_fx(jw: &Jewels, u: f32) {
     let t = std::env::var("SIGILS_FX_T").ok().and_then(|v| v.parse().ok()).unwrap_or(get_time() as f32);
     let (w, cs) = (screen_width(), 64.0 * u);
     let h = cs / 2.0;
-    text_in(DECO, "Break & use effects", w / 2.0, 52.0 * u, 30.0 * u, INK);
+    text_in(DECO, "Break & use effects", w / 2.0, 52.0 * u, 30.0 * u, GALLERY_INK);
     text_s("F: elements   A: back", w / 2.0, 80.0 * u, 18.0 * u, LABEL);
     let gap = cs + 40.0 * u;
     let at = |k: usize| vec2(w / 2.0 + (k % 4) as f32 * gap - 1.5 * gap, 140.0 * u + (k / 4) as f32 * (cs + 40.0 * u));
@@ -2847,7 +2813,7 @@ fn gallery(jw: &Jewels, u: f32) {
     let t = get_time() as f32;
     let (w, cs) = (screen_width(), 80.0 * u);
     let h = cs / 2.0;
-    text_in(DECO, "Board magic", w / 2.0, 52.0 * u, 34.0 * u, INK);
+    text_in(DECO, "Board magic", w / 2.0, 52.0 * u, 34.0 * u, GALLERY_INK);
     text_s("A: back", w / 2.0, 80.0 * u, 18.0 * u, LABEL);
     let col = |k: f32, n: f32, gap: f32| w / 2.0 + (k - (n - 1.0) / 2.0) * gap;
     let tile = |c: Vec2, cells: f32| {
@@ -2918,8 +2884,8 @@ fn gallery(jw: &Jewels, u: f32) {
 }
 
 fn conf() -> Conf {
-    // a SIGILS_FRAMES run turns vsync off, so a frame's time is what it costs, not the wait for the display
-    let platform = miniquad::conf::Platform { swap_interval: std::env::var("SIGILS_FRAMES").is_ok().then_some(0), ..Default::default() };
+    // a SIGILS_FRAMES run turns vsync off, so a frame's time is what it costs, not the wait for the display; a SIGILS_STEP run too, since a hidden window gets few vsyncs
+    let platform = miniquad::conf::Platform { swap_interval: (std::env::var("SIGILS_FRAMES").is_ok() || step().is_some()).then_some(0), ..Default::default() };
     Conf { window_title: "Starshine Sigils".into(), window_width: 540, window_height: 960, high_dpi: true, sample_count: 4, platform, ..Default::default() }
 }
 
@@ -2952,11 +2918,11 @@ async fn main() {
     let u = screen_width().min(screen_height() * 0.5625) / 540.0;
     clear_background(NIGHT);
     for s in &stars {
-        draw_circle(s.x * screen_width(), s.y * screen_height(), 1.5 * u, Color::new(1.0, 1.0, 1.0, 0.35));
+        draw_circle(s.x * screen_width(), s.y * screen_height(), 1.5 * u, WHITE.with_alpha(0.35));
     }
-    jewel::sparkle(vec2(screen_width(), screen_height()) / 2.0, 14.0 * u, 0.0, Color::new(1.0, 1.0, 1.0, 0.9));
+    jewel::sparkle(vec2(screen_width(), screen_height()) / 2.0, 14.0 * u, 0.0, WHITE.with_alpha(0.9));
     next_frame().await;
-    let mut seed = (miniquad::date::now() * 1000.0) as u64;
+    let mut seed = if step().is_some() { 1 } else { (miniquad::date::now() * 1000.0) as u64 }; // a SIGILS_STEP run deals the same board
     let (store, mut save) = store::Store::open();
     // the debug blocks below change the save, so they only run on a memory-only SIGILS_BANK save
     let test_run = store::test_bank().is_some();
@@ -3283,7 +3249,7 @@ async fn main() {
         clear_background(NIGHT);
         screens::plate();
         for s in &stars {
-            draw_circle(s.x * screen_width(), s.y * screen_height(), 1.5 * u, Color::new(1.0, 1.0, 1.0, 0.35));
+            draw_circle(s.x * screen_width(), s.y * screen_height(), 1.5 * u, WHITE.with_alpha(0.35));
         }
         let desktop = cfg!(not(target_os = "android"));
         let three = touches().len() >= 3 && fingers < 3; // a three-finger tap, edge-triggered
@@ -3330,7 +3296,7 @@ async fn main() {
             let k = Mock::new();
             let (mint, violet) = (GEMS[GREEN as usize], GEMS[PURPLE as usize]);
             let rows = [Bud::Plant(Species::Pumpkin), Bud::Plant(Species::BokChoy), Bud::Plant(Species::Strawberry), Bud::Crystal(Crystal::Amethyst)];
-            let ends = [(mint, Cup::Empty, "empty"), (mint, Cup::Seeded, "seeded"), (SV, Cup::Locked, "locked"), (violet, Cup::Seeded, "seeded")];
+            let ends = [(mint, Cup::Empty, "empty"), (mint, Cup::Seeded, "seeded"), (SILVER, Cup::Locked, "locked"), (violet, Cup::Seeded, "seeded")];
             for (r, (bud, (glow, end, word))) in rows.into_iter().zip(ends).enumerate() {
                 let y = 230.0 + r as f32 * 170.0;
                 let cups = [(Cup::Plant(bud, Sprout), "sprout"), (Cup::Plant(bud, Bud), "bud"), (Cup::Plant(bud, Bloom), "bloom"), (end, word)];
@@ -3338,10 +3304,10 @@ async fn main() {
                     let x = 50.0 + j as f32 * 96.67;
                     let glow = if j < 3 { screens::pot_sheet::bud_glow(bud) } else { glow };
                     screens::pot_sheet::cup(&jw, [&plants, &mushrooms, &crystals], k.p(x, y), 0.85 * k.m, glow, what);
-                    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, y + 16.0).y, 12.0 * k.m, LBL);
+                    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, y + 16.0).y, 12.0 * k.m, LABEL);
                 }
             }
-            text_s("K: back", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+            text_s("K: back", screen_width() / 2.0, 40.0 * u, 26.0 * u, GALLERY_INK);
             shot();
             next_frame().await;
             continue;
@@ -3359,9 +3325,9 @@ async fn main() {
                 for (j, st) in [plants::Stage::Sprout, plants::Stage::Bud, plants::Stage::Bloom].into_iter().enumerate() {
                     set.draw(i, st, o + vec2(cw * (0.17 + 0.33 * j as f32), ch * 0.8), bloom_h);
                 }
-                text_s(name, o.x + cw / 2.0, o.y + ch * 0.95, 22.0 * u, INK);
+                text_s(name, o.x + cw / 2.0, o.y + ch * 0.95, 22.0 * u, GALLERY_INK);
             }
-            text_s(["K: crystals", "K: mushrooms", "K: cups"][show_plants - 1], screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+            text_s(["K: crystals", "K: mushrooms", "K: cups"][show_plants - 1], screen_width() / 2.0, 40.0 * u, 26.0 * u, GALLERY_INK);
             shot();
             next_frame().await;
             continue;
@@ -3396,13 +3362,13 @@ async fn main() {
                     waved = t;
                 }
                 bee.draw_waving(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T), wave_hold.unwrap_or(t - waved));
-                text_s("B: back   hold T: talk   O: outfit   W: wave", screen_width() / 2.0, 40.0 * u, 26.0 * u, INK);
+                text_s("B: back   hold T: talk   O: outfit   W: wave", screen_width() / 2.0, 40.0 * u, 26.0 * u, GALLERY_INK);
             }
             Screen::Stats { .. } => {
                 for (k, line) in stats.iter().enumerate() {
-                    text_s(line, screen_width() / 2.0, (90.0 + 34.0 * k as f32) * u, 24.0 * u, INK);
+                    text_s(line, screen_width() / 2.0, (90.0 + 34.0 * k as f32) * u, 24.0 * u, GALLERY_INK);
                 }
-                text_s(option_env!("SIGILS_VERSION").unwrap_or("dev build"), screen_width() / 2.0, screen_height() - 30.0 * u, 18.0 * u, INK);
+                text_s(option_env!("SIGILS_VERSION").unwrap_or("dev build"), screen_width() / 2.0, screen_height() - 30.0 * u, 18.0 * u, GALLERY_INK);
                 let k = Mock::new();
                 let back = k.p(40.0, 38.0);
                 if corner_btn(&jw, back, 24.0 * k.m, Glyph::Back, k.m) {
@@ -3875,6 +3841,26 @@ fn dead_hook(pl: &mut Play) {
         }
         pl.game.cells = dead.clone();
     }
+}
+
+thread_local! {
+    static FRAMES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+/// Desktop testing: SIGILS_STEP=secs runs the clock a fixed step per frame, so two shot runs draw the same frames
+/// and can be pixel-diffed (#329). These shadow the prelude's for everything that draws.
+fn step() -> Option<f64> {
+    static STEP: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    *STEP.get_or_init(|| std::env::var("SIGILS_STEP").ok().and_then(|s| s.parse().ok()))
+}
+fn get_time() -> f64 {
+    step().map_or_else(macroquad::time::get_time, |s| FRAMES.get() as f64 * s)
+}
+fn get_frame_time() -> f32 {
+    step().map_or_else(macroquad::time::get_frame_time, |s| s as f32)
+}
+async fn next_frame() {
+    FRAMES.set(FRAMES.get() + 1);
+    macroquad::window::next_frame().await
 }
 
 /// Desktop testing: SIGILS_SHOT=file.png saves a screenshot SIGILS_SHOT_AT seconds in (default 2.5), then quits.

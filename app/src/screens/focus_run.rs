@@ -141,13 +141,13 @@ pub fn on_main(save: &Save, now: u64) -> Option<Event> {
     let k = Mock::new();
     let m = k.m;
     let c = k.p(206.0, 656.0);
-    draw_circle(c.x, c.y, 84.0 * m, Color::new(0.07, 0.04, 0.17, 0.55));
+    draw_circle(c.x, c.y, 84.0 * m, HALO_DARK.with_alpha(0.55));
     let pill = k.r(106.0, 718.0, 200.0, 30.0);
     sv(pill, 15.0 * m, m);
     moon(vec2(pill.x + 18.0 * m, pill.center().y), 6.0 * m);
     let left = s.focus_secs.saturating_sub(s.active_secs(now));
     let say = if s.is_paused() { "focus paused · back ›".to_string() } else { format!("focusing · {} ›", clock_text(left)) };
-    text_a(BODY, &say, pill.x + 30.0 * m, pill.center().y + 4.5 * m, 13.0 * m, SV, 0.0);
+    text_a(BODY, &say, pill.x + 30.0 * m, pill.center().y + 4.5 * m, 13.0 * m, SILVER, 0.0);
     tapped(grow(pill, 8.0 * m)).then_some(Event::OpenFocus)
 }
 
@@ -163,20 +163,20 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     let lit = (s.earned_min(now) as usize).min(n);
     let f = lit as f32 / n as f32;
 
-    jw.glow(k.p(195.0, 300.0), 280.0 * m, Color::new(0.95, 0.7, 0.55, 0.05 + 0.3 * f));
+    jw.glow(k.p(195.0, 300.0), 280.0 * m, GLOW_DAWN.with_alpha(0.05 + 0.3 * f));
     let spots = [[40., 150.], [330., 200.], [60., 440.], [320., 470.], [24., 300.], [350., 330.], [90., 96.], [290., 104.], [180., 560.], [30., 520.]];
     for (i, [x, y]) in spots.iter().take((f * spots.len() as f32).round() as usize).enumerate() {
         twinkle(jw, k.p(*x, *y), (12.0 + (i % 3) as f32 * 5.0) * m, t, i as f32 * 0.37);
     }
-    text_a(BODY, &format!("focus · {n} min"), k.p(16.0, 0.0).x, k.p(0.0, 41.0).y, 13.0 * m, LBL, 0.0);
+    text_a(BODY, &format!("focus · {n} min"), k.p(16.0, 0.0).x, k.p(0.0, 41.0).y, 13.0 * m, LABEL, 0.0);
     let pill = k.r(196.0, 21.0, 176.0, 32.0);
     sv(pill, 16.0 * m, m);
     moon(vec2(pill.x + 18.0 * m, pill.center().y), 6.0 * m);
     let line = seal_line(SEAL.get(), get_time());
-    text_a(BODY, &line, pill.x + 28.0 * m, pill.center().y + 4.5 * m, 13.0 * m, SV, 0.0);
-    text_in(BODY, "T H E   M A G I C   I S", k.p(195.0, 0.0).x, k.p(0.0, 77.0).y, 11.0 * m, LBL);
+    text_a(BODY, &line, pill.x + 28.0 * m, pill.center().y + 4.5 * m, 13.0 * m, SILVER, 0.0);
+    text_in(BODY, "T H E   M A G I C   I S", k.p(195.0, 0.0).x, k.p(0.0, 77.0).y, 11.0 * m, LABEL);
     let stage = ["a tiny spark", "glimmering", "glowing", "shining bright", "radiant!"][((f * 5.0) as usize).min(4)];
-    jw.glow(k.p(195.0, 96.0), 70.0 * m, Color::new(0.95, 0.83, 0.42, 0.25 + 0.4 * f));
+    jw.glow(k.p(195.0, 96.0), 70.0 * m, GLOW_SUN.with_alpha(0.25 + 0.4 * f));
     text_in(DECO, stage, k.p(195.0, 0.0).x, k.p(0.0, 105.0).y, 24.0 * m, CREAM);
 
     // the circle: rings, one star node per minute in {n/7} order, woven as they light; the six gems; the focus-mana orb
@@ -184,24 +184,24 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     let age = minute_age(lit, get_time()); // seconds since the newest star lit: each minute is a little moment
     let pop = (age / 0.5).min(1.0);
     let surge = (1.0 - age / 1.4).max(0.0);
-    jw.glow(c, (180.0 + 110.0 * f) * m, Color::new(0.55, 0.78, 1.0, 0.06 + 0.22 * f + 0.1 * surge));
-    draw_circle_lines(c.x, c.y, 162.0 * m, 1.5 * m, fade(SV, 0.55));
+    jw.glow(c, (180.0 + 110.0 * f) * m, GLOW_MANA.with_alpha(0.06 + 0.22 * f + 0.1 * surge));
+    draw_circle_lines(c.x, c.y, 162.0 * m, 1.5 * m, fade(SILVER, 0.55));
     let turn = t * TAU / 240.0; // the dotted ring turns once every four minutes
-    dotted(&(0..160).map(|i| c + Vec2::from_angle(i as f32 * TAU / 160.0 + turn) * 157.0 * m).collect::<Vec<_>>(), 7.0 * m, 1.0 * m, fade(SV, 0.5));
-    draw_circle_lines(c.x, c.y, 150.0 * m, 10.0 * m, fade(SV, 0.12));
+    dotted(&(0..160).map(|i| c + Vec2::from_angle(i as f32 * TAU / 160.0 + turn) * 157.0 * m).collect::<Vec<_>>(), 7.0 * m, 1.0 * m, fade(SILVER, 0.5));
+    draw_circle_lines(c.x, c.y, 150.0 * m, 10.0 * m, fade(SILVER, 0.12));
     let star = |i: usize| c + Vec2::from_angle((i * 7 % n) as f32 / n as f32 * TAU - TAU / 4.0) * 150.0 * m;
     for i in 1..lit {
         // the newest threads glow, older ones settle back so the weave stays a constellation, not a tangle
         let a = 0.3 + 0.55 * ((i + 8) as f32 - lit as f32).clamp(0.0, 8.0) / 8.0;
         let (p0, p1) = (star(i - 1), star(i));
         let p1 = if i + 1 == lit { p0.lerp(p1, (age / 0.6).min(1.0)) } else { p1 }; // the new thread draws itself
-        draw_line(p0.x, p0.y, p1.x, p1.y, 1.3 * m, fade(SV, a));
+        draw_line(p0.x, p0.y, p1.x, p1.y, 1.3 * m, fade(SILVER, a));
     }
     if lit >= 2 {
         // a comet of light runs the woven path, start to newest star, every 12s
         let (s, env) = comet(t, comet_lit(t, lit));
         let p = star(s as usize).lerp(star(s as usize + 1), s.fract());
-        jw.glow(p, 14.0 * m, Color::new(0.75, 0.88, 1.0, 0.8 * env));
+        jw.glow(p, 14.0 * m, SPARK_BLUE.with_alpha(0.8 * env));
         jewel::sparkle(p, 5.0 * m, 45.0, fade(WHITE, env));
     }
     for i in 0..n {
@@ -209,7 +209,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
         if i < lit {
             let newest = i + 1 == lit;
             let r = if newest { 13.0 * back_out(pop) * (1.0 + 0.06 * (t * 2.4).sin()) } else { 8.0 } * m;
-            jw.glow(p, r * 2.2, Color::new(0.72, 0.82, 1.0, 0.7));
+            jw.glow(p, r * 2.2, STAR_BLUE.with_alpha(0.7));
             jewel::sparkle(p, r, 0.0, WHITE);
             if newest && age < 0.9 {
                 draw_circle_lines(p.x, p.y, (6.0 + 44.0 * age) * m, 2.0 * m, fade(LIGHT_OF[4], 1.0 - age / 0.9));
@@ -223,7 +223,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
         let a = -TAU / 4.0 + TAU / 12.0 + i as f32 * TAU / 6.0;
         rune_socket(jw, i, c + Vec2::from_angle(a) * 116.0 * m, f * 25.0 >= (i + 1) as f32 * 4.0, m, t);
     }
-    jw.glow(c, (90.0 + 70.0 * f + 30.0 * surge) * m, Color::new(0.8, 0.92, 1.0, 0.3));
+    jw.glow(c, (90.0 + 70.0 * f + 30.0 * surge) * m, ORB_HALO.with_alpha(0.3));
     mana_orb(c, 74.0 * m, f, t, surge, m);
     let left = s.focus_secs.saturating_sub(s.active_secs(now));
     text_in(DECO, &clock_text(left), c.x, c.y + 8.0 * m, 38.0 * m, MANA_INK); // a soft drop so it reads on light mana
@@ -261,12 +261,12 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     let (hw, tw) = (text_w(BODY, head, 13.0 * m), text_w(BODY, tail, 13.0 * m));
     let x0 = k.p(195.0, 0.0).x - (hw + tw) / 2.0;
     let y = k.p(0.0, 806.0).y;
-    text_a(BODY, head, x0, y, 13.0 * m, LBL, 0.0);
+    text_a(BODY, head, x0, y, 13.0 * m, LABEL, 0.0);
     if tapped(link(tail, x0 + hw, y, 13.0 * m, m, 0.0)) && ev.is_none() { // its 44px rect sits near the End early charm
         ev = Some(Event::Back);
     }
     if s.wandered_min > 0 {
-        text_in(BODY, &wandered(s.wandered_min), k.p(195.0, 0.0).x, k.p(0.0, 826.0).y, 13.0 * m, LBL);
+        text_in(BODY, &wandered(s.wandered_min), k.p(195.0, 0.0).x, k.p(0.0, 826.0).y, 13.0 * m, LABEL);
     }
     if !bell_on && tapped(link("bell is off · turn on", k.p(195.0, 0.0).x, k.p(0.0, 842.0).y, 13.0 * m, m, 0.5)) {
         crate::platform::open_notification_settings();

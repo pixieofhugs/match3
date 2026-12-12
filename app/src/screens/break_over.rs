@@ -27,7 +27,7 @@ pub fn draw(save: &mut Save, now: u64, one_more: &mut bool, jw: &Jewels, bee: &b
     let lc = k.p(195.0, 734.0);
     locket(jw, lc, 27.0 * m, m, 1.0, Some(LIGHT_OF[0]), true);
     icons::sigil_icon(jw, Icon::Play, lc, 46.0 * m);
-    text_in(BODY, "one more level", lc.x, lc.y + 46.0 * m, 13.0 * m, SV);
+    text_in(BODY, "one more level", lc.x, lc.y + 46.0 * m, 13.0 * m, SILVER);
     let more = Rect::new(lc.x - 50.0 * m, lc.y - 30.0 * m, 100.0 * m, 82.0 * m);
     if tapped(again) {
         // ends the finished session for good, so the break bell and this card stay quiet

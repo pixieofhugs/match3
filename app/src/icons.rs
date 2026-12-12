@@ -4,6 +4,7 @@
 use crate::jewel::{draw_circle, sparkle, Jewels, GEMS, LIGHT, SHAPES};
 use macroquad::prelude::*;
 use crate::stage::{draw_ellipse, draw_line, draw_text, draw_triangle};
+use crate::ui::theme::{mix, ART_OUTLINE};
 use std::f32::consts::TAU;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -25,7 +26,6 @@ pub enum Icon {
 use Icon::*;
 pub const ALL: [Icon; 13] = [Moves, Seeds, Energy, Focus, Locked, Herbarium, Journal, Wardrobe, Gift, Feed, Settings, Pause, Play];
 
-const INK: Color = Color::new(0.086, 0.051, 0.2, 1.0); // the frame outline #160d33
 
 /// The gem (index into `GEMS`) each icon wears: moves sun, seeds mint, energy rose, focus sky, locked violet.
 fn gem(i: Icon) -> usize {
@@ -158,11 +158,10 @@ pub fn sigil_icon(jw: &Jewels, icon: Icon, c: Vec2, size: f32) {
     };
 
     // the soft glow, then the body: a radial gradient from a light tint at the top-left out to the full colour
-    jw.glow(c, r * 1.45 * k, Color::new(col.r, col.g, col.b, 0.7));
+    jw.glow(c, r * 1.45 * k, col.with_alpha(0.7));
     let focal = (-0.2 * r, -0.3 * r);
     let grad = |t: f32| {
-        let mixc = |a: Color, b: Color, u: f32| Color::new(a.r + (b.r - a.r) * u, a.g + (b.g - a.g) * u, a.b + (b.b - a.b) * u, 1.0);
-        if t < 0.45 { mixc(light, col, t / 0.45) } else { mixc(col, mixc(col, INK, 0.25), (t - 0.45) / 0.55) }
+        if t < 0.45 { mix(light, col, t / 0.45) } else { mix(col, mix(col, ART_OUTLINE, 0.25), (t - 0.45) / 0.55) }
     };
     const LAYERS: usize = 14;
     for j in 0..LAYERS {
@@ -183,12 +182,12 @@ pub fn sigil_icon(jw: &Jewels, icon: Icon, c: Vec2, size: f32) {
             draw_circle(p.x, p.y, w / 2.0, colr);
         }
     };
-    stroke(&ring, 4.0 * k, INK, true);
-    stroke(&ring, 1.6 * k, Color::new(1.0, 1.0, 1.0, 0.9), true);
+    stroke(&ring, 4.0 * k, ART_OUTLINE, true);
+    stroke(&ring, 1.6 * k, WHITE.with_alpha(0.9), true);
 
     // the glyph, bold white over a faint dark drop shadow
     let (lines, fills) = glyph(icon);
-    for (dy, colr) in [(1.0, Color::new(INK.r, INK.g, INK.b, 0.55)), (0.0, WHITE)] {
+    for (dy, colr) in [(1.0, ART_OUTLINE.with_alpha(0.55)), (0.0, WHITE)] {
         for (p, w) in &lines {
             let poly: Vec<Vec2> = p.iter().map(|&(x, y)| at((x, y + dy))).collect();
             stroke(&poly, w * k, colr, false);
@@ -219,7 +218,7 @@ pub fn sigil_icon(jw: &Jewels, icon: Icon, c: Vec2, size: f32) {
     // the shine, top-left
     let sh = Vec2::from_angle(-25f32.to_radians()).rotate(vec2(-6.0, -9.0));
     let sp = at((sh.x, sh.y));
-    draw_ellipse(sp.x, sp.y, 6.0 * k, 3.0 * k, -25.0, Color::new(1.0, 1.0, 1.0, 0.35));
+    draw_ellipse(sp.x, sp.y, 6.0 * k, 3.0 * k, -25.0, WHITE.with_alpha(0.35));
 }
 
 /// Desktop preview (SIGILS_GALLERY=icons): all 13 large, then at chip size (24 mockup px).

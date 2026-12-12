@@ -34,7 +34,7 @@ pub fn header(jw: &Jewels, k: &Mock, title: &str, mana: u8, n: u32, now: f32) ->
     let rune = k.p(326.0, 45.0);
     jw.glow(rune, 30.0 * m, fade(LIGHT_OF[mana as usize], 0.35 + 0.1 * (now * 2.0).sin()));
     jw.draw(mana, rune, 14.0 * m, now, 0, Pose::default());
-    text_in(BODY, &n.to_string(), k.p(352.0, 45.0).x, k.p(0.0, 52.0).y, 20.0 * m, SV);
+    text_in(BODY, &n.to_string(), k.p(352.0, 45.0).x, k.p(0.0, 52.0).y, 20.0 * m, SILVER);
     back
 }
 
@@ -51,11 +51,11 @@ pub fn hero_fill(r: Rect, pts: &[Vec2], colour_at: impl Fn(Vec2) -> Color) {
 /// a page change it threads itself round from the apex both ways (`stage::trace`).
 pub fn hero_frame(jw: &Jewels, pts: &[Vec2], gem: usize, m: f32, now: f32) {
     let th = stage::trace();
-    outline(pts, 9.0 * m, fade(FRAME, 0.9 * th));
+    outline(pts, 9.0 * m, fade(OUTLINE, 0.9 * th));
     star_path(pts, m, 1.0, 4242, now, 0.0, th);
     let apex = pts[16]; // the lancet's tip
     jw.glow(apex, 16.0 * m, fade(LIGHT_OF[gem], 0.7 * th));
-    draw_poly(apex.x, apex.y + 2.0 * m, 3, 7.5 * m * th, -90.0, FRAME);
+    draw_poly(apex.x, apex.y + 2.0 * m, 3, 7.5 * m * th, -90.0, OUTLINE);
     draw_poly(apex.x, apex.y + 2.0 * m, 3, 6.0 * m * th, -90.0, GEMS[gem]);
 }
 
@@ -67,12 +67,12 @@ pub fn plaque(r: Rect, name: &str, line: &str, m: f32, now: f32) {
     for dx in [-0.32, 0.32] {
         draw_line(pc.x + pw * dx, r.bottom() - 4.0 * m, pc.x + pw * dx, pr.y + 3.0 * m, 1.4 * m, SILVER_DEEP);
     }
-    rrect_fill(Rect::new(pr.x - 2.0 * m, pr.y - 2.0 * m, pr.w + 4.0 * m, pr.h + 4.0 * m), 9.0 * m, |_| FRAME);
-    rrect_fill(pr, 8.0 * m, |u| mix(hex(0xf6e6cc), hex(0xe2c9a4), u));
-    draw_line(pr.x + 6.0 * m, pr.y + pr.h * 0.5, pr.x + 10.0 * m, pr.y + pr.h * 0.5, 1.0 * m, fade(hex(0xc9a06a), 0.6));
-    text_a(SCRIPT, name, pc.x, pr.y + 21.0 * m, 17.0 * m, hex(0x7a2a62), 0.5);
+    rrect_fill(Rect::new(pr.x - 2.0 * m, pr.y - 2.0 * m, pr.w + 4.0 * m, pr.h + 4.0 * m), 9.0 * m, |_| OUTLINE);
+    rrect_fill(pr, 8.0 * m, |u| mix(PARCHMENT, SIGN_FOOT, u));
+    draw_line(pr.x + 6.0 * m, pr.y + pr.h * 0.5, pr.x + 10.0 * m, pr.y + pr.h * 0.5, 1.0 * m, fade(SIGN_NAIL, 0.6));
+    text_a(SCRIPT, name, pc.x, pr.y + 21.0 * m, 17.0 * m, PLUM, 0.5);
     jewel::sparkle(vec2(pr.right() - 4.0 * m, pr.y + 3.0 * m), 6.0 * m * (0.6 + 0.4 * (now * 2.3).sin()), 0.0, WHITE);
-    text_a(BODY, line, r.center().x, pr.bottom() + 20.0 * m, 12.5 * m, fade(LBL, 0.9), 0.5);
+    text_a(BODY, line, r.center().x, pr.bottom() + 20.0 * m, 12.5 * m, fade(LABEL, 0.9), 0.5);
 }
 
 /// A picker locket's ring of progress: a dim track, and `f` (0..1) of it lit in `GEMS[gem]` with a spark at the tip.
@@ -98,7 +98,7 @@ pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, lv: u32, why: &str, m: f32) {
 
 /// A picker locket's caption under it.
 pub fn caption(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32) {
-    text_a(BODY, s, c.x, c.y + r + 22.0 * m, 12.5 * m, fade(if on { SV } else { LBL }, dim), 0.5);
+    text_a(BODY, s, c.x, c.y + r + 22.0 * m, 12.5 * m, fade(if on { SILVER } else { LABEL }, dim), 0.5);
 }
 
 /// The ribbon at the bottom left, 20, 736, 206 by 52, rising into place `e` seconds after the screen opened, its label
@@ -123,14 +123,14 @@ pub fn pantry_locket(jw: &Jewels, c: Vec2, n: u32, landings: &[(f32, bool)], m: 
     let r = (26.0 + 5.0 * gulp) * m;
     let tap = gem_locket(jw, c, r, 1, !landings.is_empty(), "", m, now, &|_| {});
     pic(c + vec2(0.0, 2.0 * m), 15.0 * m * (1.0 + 0.15 * gulp));
-    text_a(BODY, &format!("pantry \u{b7} {n}"), c.x, c.y + r + 22.0 * m, 13.0 * m, LBL, 0.5);
+    text_a(BODY, &format!("pantry \u{b7} {n}"), c.x, c.y + r + 22.0 * m, 13.0 * m, LABEL, 0.5);
     for (j, &(a, counts)) in landings.iter().enumerate() {
         let u = a / 0.7;
         if !(0.0..1.0).contains(&u) {
             continue;
         }
         if counts {
-            text_a(BODY, "+1", c.x + 34.0 * m, c.y - (10.0 + 30.0 * u) * m, 16.0 * m, fade(hex(0xfff2b0), 1.0 - u), 0.5);
+            text_a(BODY, "+1", c.x + 34.0 * m, c.y - (10.0 + 30.0 * u) * m, 16.0 * m, fade(BUTTER, 1.0 - u), 0.5);
         }
         for i in 0..10 {
             let q = c + Vec2::from_angle(i as f32 * TAU / 10.0 + j as f32) * (r + 30.0 * m * ease(u));

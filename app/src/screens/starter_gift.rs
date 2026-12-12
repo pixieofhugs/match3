@@ -20,12 +20,12 @@ pub fn draw(me: &Bumbleina, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> 
     let c = k.p(195.0, 440.0);
     rays(c, 30.0 * m, 300.0 * m, now);
     spell(jw, c, 100.0 * m, 10, 10, now, m);
-    jw.glow(c, 60.0 * m, Color::new(1.0, 0.95, 0.75, 0.35));
+    jw.glow(c, 60.0 * m, GLOW_WARM.with_alpha(0.35));
     text_in(DECO, &STARTER_GIFT.to_string(), c.x, c.y + 12.0 * m, 40.0 * m, CREAM);
-    text_in(BODY, "moves", c.x, c.y + 30.0 * m, 12.0 * m, SV);
+    text_in(BODY, "moves", c.x, c.y + 30.0 * m, 12.0 * m, SILVER);
     twinkle(jw, k.p(60.0, 360.0), 24.0 * m, now, 0.0);
     twinkle(jw, k.p(336.0, 480.0), 18.0 * m, now, 0.8);
-    text_in(BODY, "1 minute of focus = 1 move", c.x, k.p(0.0, 584.0).y, 14.0 * m, LBL);
+    text_in(BODY, "1 minute of focus = 1 move", c.x, k.p(0.0, 584.0).y, 14.0 * m, LABEL);
 
     let go = k.r(36.0, 660.0, 318.0, 62.0);
     crate::ribbon_btn(jw, go, "Let's play!", 20.0, m, now, true);

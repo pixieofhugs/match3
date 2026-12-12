@@ -3,7 +3,7 @@
 //! batch, #313). Modules that draw import these by name, which shadows macroquad's prelude (as `jewel::draw_circle` does).
 #![allow(clippy::disallowed_methods)] // the one place that calls macroquad's draw_* (clippy.toml)
 use crate::screen::{self, Part};
-use crate::{fade, Jewels, Mock};
+use crate::{fade, get_time, Jewels, Mock};
 use macroquad::models::Vertex;
 use macroquad::prelude::*;
 use std::cell::{Cell, RefCell};

@@ -71,40 +71,40 @@ pub fn cup(jw: &Jewels, art: [&Plants; 3], base: Vec2, s: f32, glow: Color, what
         jw.glow(p(75.0, 60.0), 62.0 * s, fade(glow, 0.75));
     }
     // saucer
-    draw_ellipse(p(75.0, 94.0).x, p(75.0, 94.0).y, 53.25 * s, 10.25 * s, 0.0, FRAME);
+    draw_ellipse(p(75.0, 94.0).x, p(75.0, 94.0).y, 53.25 * s, 10.25 * s, 0.0, OUTLINE);
     let saucer = ellipse_pts(p(75.0, 94.0), 52.0 * s, 9.0 * s);
     fan(p(75.0, 94.0), &saucer, |q| {
         let t = ((q.x - base.x) / s / 52.0).abs();
-        if lock { hex(0x2e2556) } else { mix(WHITE, if q.x < base.x { hex(0xc8bff0) } else { hex(0xb3a8e2) }, t) }
+        if lock { CUP_LOCKED } else { mix(WHITE, if q.x < base.x { CUP_LIT } else { CUP_SHADE }, t) }
     });
     draw_ellipse(p(75.0, 92.0).x, p(75.0, 92.0).y, 22.0 * s, 4.0 * s, 0.0, pick(0xd9d1f7, 0x241c47));
     // handle
     let handle = cubic(p(104.0, 50.0), p(122.0, 46.0), p(126.0, 68.0), p(106.0, 74.0));
-    stroke(&handle, 8.0 * s, FRAME);
+    stroke(&handle, 8.0 * s, OUTLINE);
     stroke(&handle, 4.5 * s, pick(0xe8e3ff, 0x4a3f78));
     // bowl, gold band, shine
     let mut bowl = cubic(p(42.0, 40.0), p(42.0, 72.0), p(54.0, 90.0), p(75.0, 90.0));
     bowl.extend(cubic(p(75.0, 90.0), p(96.0, 90.0), p(108.0, 72.0), p(108.0, 40.0)));
     fan(p(75.0, 60.0), &bowl, |q| body_at(q.y));
-    outline(&bowl, 3.0 * s, FRAME);
+    outline(&bowl, 3.0 * s, OUTLINE);
     stroke(&cubic(p(45.0, 52.0), p(50.0, 54.0), p(100.0, 54.0), p(105.0, 52.0)), 3.0 * s, pick(0xe9c46a, 0x5b4f8c));
     if !lock {
         stroke(&cubic(p(52.0, 50.0), p(52.0, 66.0), p(58.0, 78.0), p(66.0, 84.0)), 4.0 * s, fade(WHITE, 0.8));
     }
     // the rim you see into
     let rim = p(75.0, 40.0);
-    draw_ellipse(rim.x, rim.y, 34.5 * s, 9.5 * s, 0.0, FRAME);
+    draw_ellipse(rim.x, rim.y, 34.5 * s, 9.5 * s, 0.0, OUTLINE);
     draw_ellipse(rim.x, rim.y, 31.5 * s, 6.5 * s, 0.0, pick(0x3a2a74, 0x2e2556));
-    draw_ellipse_lines(rim.x, rim.y, 30.0 * s, 6.0 * s, 0.0, 1.5 * s, if lock { hex(0x4a3f78) } else { fade(WHITE, 0.7) });
+    draw_ellipse_lines(rim.x, rim.y, 30.0 * s, 6.0 * s, 0.0, 1.5 * s, if lock { CUP_RIM_LOCKED } else { fade(WHITE, 0.7) });
     if !lock {
         draw_ellipse(rim.x, rim.y + s, 27.0 * s, 5.0 * s, 0.0, fade(glow, 0.35));
     }
-    let soil = || draw_ellipse(rim.x, rim.y + s, 27.0 * s, 6.0 * s, 0.0, hex(0x6b4a3a));
+    let soil = || draw_ellipse(rim.x, rim.y + s, 27.0 * s, 6.0 * s, 0.0, CUP_SOIL);
     match what {
         Cup::Empty => jewel::sparkle(rim, 7.0 * s, 0.0, WHITE),
         Cup::Seeded => {
             soil();
-            draw_ellipse(rim.x, rim.y, 5.0 * s, 3.5 * s, 0.0, hex(0xf2d36b));
+            draw_ellipse(rim.x, rim.y, 5.0 * s, 3.5 * s, 0.0, SUN_GOLD);
         }
         Cup::Locked => {
             icons::sigil_icon(jw, Icon::Locked, p(75.0, 60.0), 30.0 * s);
@@ -125,7 +125,7 @@ pub fn cup(jw: &Jewels, art: [&Plants; 3], base: Vec2, s: f32, glow: Color, what
                 quad(a[0], a[1], lo1, lo0, body_at(a[0].y), body_at(lo0.y));
             }
             for (a, b) in inner.windows(2).zip(outer.windows(2)) {
-                quad(a[0], a[1], b[1], b[0], FRAME, FRAME);
+                quad(a[0], a[1], b[1], b[0], OUTLINE, OUTLINE);
             }
             if let Cup::Plant(_, Stage::Bloom) = what {
                 let hu = 58.0;
@@ -222,10 +222,10 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         if on {
             jw.glow(c, 40.0 * m, fade(LIGHT_OF[i], 0.75));
         }
-        drop(c + vec2(0.0, 2.0 * m), 19.0 * m, if on { mix(FRAME, GEMS[i], 0.45) } else { hex(0x1a1240) });
-        drop_line(c + vec2(0.0, 2.0 * m), 19.0 * m, 1.8 * m, fade(SV, if on { 1.0 } else if job { 0.6 } else { 0.25 }));
+        drop(c + vec2(0.0, 2.0 * m), 19.0 * m, if on { mix(OUTLINE, GEMS[i], 0.45) } else { SOCKET_OFF });
+        drop_line(c + vec2(0.0, 2.0 * m), 19.0 * m, 1.8 * m, fade(SILVER, if on { 1.0 } else if job { 0.6 } else { 0.25 }));
         jw.draw(i as u8, c + vec2(0.0, 6.0 * m), 9.0 * m, now, 4900 + i as u32, Pose { alpha: if job { 1.0 } else { 0.3 }, ..Default::default() });
-        text_in(BODY, &g.mana[i].to_string(), c.x, c.y + 36.0 * m, 12.0 * m, fade(LBL, if job { 1.0 } else { 0.5 }));
+        text_in(BODY, &g.mana[i].to_string(), c.x, c.y + 36.0 * m, 12.0 * m, fade(LABEL, if job { 1.0 } else { 0.5 }));
         let r = Rect::new(c.x - 26.0 * m, c.y - 30.0 * m, 52.0 * m, 72.0 * m);
         if !job {
             let wakes = coven_meta::xp::level_of(coven_meta::xp::Unlock::Colour(i as u8));
@@ -252,12 +252,12 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     } else {
         String::new()
     };
-    text_in(BODY, &why, k.p(195.0, 0.0).x, k.p(0.0, 570.0).y, 12.0 * m, LBL);
+    text_in(BODY, &why, k.p(195.0, 0.0).x, k.p(0.0, 570.0).y, 12.0 * m, LABEL);
 
     // the seeds stand in her seed tin; the picked packet lifts out
     let tin = k.r(30.0, 646.0, 330.0, 52.0);
     let back = Rect::new(tin.x + 8.0 * m, tin.y - 10.0 * m, tin.w - 16.0 * m, 16.0 * m);
-    rrect_fill(back, 8.0 * m, |_| hex(0x8a7fc0)); // the tin's inside back wall
+    rrect_fill(back, 8.0 * m, |_| TIN_BACK); // the tin's inside back wall
     // one shelf for every kind held: 3.4 packets in view, the next peeking over the tin's edge
     let shelf = parts::shelf(1, Rect::new(tin.x, tin.y - 80.0 * m, tin.w, 140.0 * m), held.len(), 96.0 * m, pick.0);
     shelf.clip();
@@ -282,10 +282,10 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     }
     shelf.unclip();
     // the tin's front: lilac metal, a rolled rim, and a label for each packet in it
-    rrect_fill(tin, 10.0 * m, |t| mix(hex(0xd9d2f5), hex(0x9b8fd0), t));
-    draw_rectangle(tin.x, tin.y, tin.w, 6.0 * m, hex(0xf4f1ff));
-    outline(&rrect_points(tin, 10.0 * m), 1.5 * m, SV);
-    let ink = hex(0x3a2a6e);
+    rrect_fill(tin, 10.0 * m, |t| mix(SILVER_PALE, TIN_SHADE, t));
+    draw_rectangle(tin.x, tin.y, tin.w, 6.0 * m, TITLE);
+    outline(&rrect_points(tin, 10.0 * m), 1.5 * m, SILVER);
+    let ink = SHEET_INK;
     if held.is_empty() {
         text_in(SCRIPT, "no seeds yet", tin.center().x, tin.center().y + 8.0 * m, 17.0 * m, ink);
         blocked(tin, "no seeds yet! win a level to find one ✨");
@@ -330,16 +330,16 @@ fn drop_line(c: Vec2, r: f32, w: f32, col: Color) {
 /// A happy rain cloud, tinted by the mana it rains: puffs, a smile and blushes. Sleepy and grey when there's nothing to pour.
 pub fn rain_cloud(jw: &Jewels, c: Vec2, s: f32, tint: Color, raining: bool, now: f32) {
     let c = c + vec2(0.0, (now * 1.6).sin() * 3.0 * s);
-    let body = if raining { mix(WHITE, tint, 0.3) } else { hex(0x9c94c4) };
-    jw.glow(c, 110.0 * s, fade(if raining { tint } else { SV }, 0.35));
+    let body = if raining { mix(WHITE, tint, 0.3) } else { CLOUD_DRY };
+    jw.glow(c, 110.0 * s, fade(if raining { tint } else { SILVER }, 0.35));
     let puffs = [(-48.0, 8.0, 26.0), (48.0, 8.0, 26.0), (-22.0, -6.0, 34.0), (22.0, -4.0, 32.0), (0.0, 10.0, 30.0)];
     for (dx, dy, r) in puffs {
-        draw_circle(c.x + dx * s, c.y + dy * s, (r + 2.5) * s, fade(SV, 0.9));
+        draw_circle(c.x + dx * s, c.y + dy * s, (r + 2.5) * s, fade(SILVER, 0.9));
     }
     for (dx, dy, r) in puffs {
         draw_circle(c.x + dx * s, c.y + dy * s, r * s, body);
     }
-    let ink = hex(0x3a2a6e);
+    let ink = SHEET_INK;
     for ex in [-15.0, 15.0] {
         let e = c + vec2(ex, 2.0) * s;
         if raining {
@@ -351,7 +351,7 @@ pub fn rain_cloud(jw: &Jewels, c: Vec2, s: f32, tint: Color, raining: bool, now:
         } else {
             draw_line(e.x - 5.0 * s, e.y, e.x + 5.0 * s, e.y, 1.6 * s, ink); // asleep
         }
-        draw_circle(e.x + ex * 0.5 * s, e.y + 8.0 * s, 4.5 * s, Color::new(1.0, 0.6, 0.75, 0.6));
+        draw_circle(e.x + ex * 0.5 * s, e.y + 8.0 * s, 4.5 * s, CHEEK.with_alpha(0.6));
     }
     if raining {
         let pts: Vec<Vec2> = (0..=10).map(|i| c + vec2(0.0, 6.0 * s) + Vec2::from_angle(i as f32 / 10.0 * TAU / 2.0) * 6.0 * s).collect();

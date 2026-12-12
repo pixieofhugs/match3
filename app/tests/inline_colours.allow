@@ -1,0 +1,2 @@
+# Colour literals allowed outside app/src/ui/theme.rs and the art modules, one "file literal" per site.
+# This list may only shrink: move a site into the theme and delete its line. Empty since #329.
