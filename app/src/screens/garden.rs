@@ -67,6 +67,13 @@ fn grown(art: [&Plants; 3], bud: Bud, stage: Stage, seat: Vec2, h: f32) {
     set.draw_in(i, stage, seat + vec2(0.0, size.y * (1.0 - frac)), h, 0.0, keep);
 }
 
+/// A little ground for a locket's picture to stand on: soil, or rock for a crystal.
+fn locket_ground(c: Vec2, r: f32, rock: bool) {
+    let g = c + vec2(0.0, r * 0.45);
+    draw_ellipse(g.x, g.y, r * 0.66, r * 0.17, 0.0, if rock { hex(0x6c6596) } else { hex(0x6b4636) });
+    draw_ellipse(g.x - r * 0.1, g.y - r * 0.03, r * 0.4, r * 0.08, 0.0, if rock { hex(0x8a84b0) } else { hex(0x8a5c45) });
+}
+
 /// When the moment's one harvest lands in the pantry.
 const LAND: f32 = 2.25;
 
@@ -190,7 +197,10 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
                 p = Plot { bloomed: true, frac: 1.0, ..p }; // the harvest is still in the plant
             }
             let tap = gem_locket(jw, c, r, GREEN as usize, chosen, "", m, now, &|c| match p.bud {
-                Some(b) => super::pot_sheet::draw_stage(art, b, p.stage(), c + vec2(0.0, r * 0.62), r * match p.stage() { Stage::Bloom => 1.3, Stage::Bud => 1.8, Stage::Sprout => 3.0 }),
+                Some(b) => {
+                    locket_ground(c, r, matches!(b, Bud::Crystal(_)));
+                    grown(art, b, p.stage(), c + vec2(0.0, r * 0.42), r * match p.stage() { Stage::Bloom => 1.2, Stage::Bud => 1.6, Stage::Sprout => 2.6 })
+                }
                 None => soil_mound(c + vec2(0.0, r * 0.35), r * 0.9, m, now),
             });
             place::progress_ring(c, r, GREEN as usize, p.frac, m);
