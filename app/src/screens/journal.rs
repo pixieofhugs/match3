@@ -63,7 +63,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
-    let mut ev = header(&k, "Journal").then_some(Event::Back);
+    let mut ev = header(&k, jw, "Journal").then_some(Event::Back);
 
     // today's page of the diary you share: her question in her hand, your answer on the ruled lines under it
     let my_ink = hex(0x2a1a5a);

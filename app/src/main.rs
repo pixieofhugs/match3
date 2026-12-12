@@ -129,7 +129,7 @@ struct Play {
     start: Option<String>,
     /// ElementIntro's card, up until the first legal swap (#297, #427).
     intro: Option<&'static tutorial::Intro>,
-    /// ElementIntro's pointed swap: the board takes only it, until it's made or an item is used.
+    /// ElementIntro's pointed swap, drawn as the hint until any legal swap or an item use.
     guide: Option<(usize, usize)>,
     /// Seconds with no swap, tap or item in play, and the swap the idle hint pulses once that passes `HINT_AFTER`.
     idle: f32,
@@ -711,15 +711,18 @@ fn draw_fx(pl: &Play, b: &Board, jw: &Jewels) {
     }
 }
 
-/// `teach`: the tutorial is on, so arming an item says what it does.
 /// ElementIntro (#427): a legal swap is the card's okay. Marks it seen and clears the card and its pointer.
 fn swipe_dismisses_intro(pl: &mut Play, save: &mut coven_meta::Save) -> bool {
+    if !pl.swapped {
+        return false;
+    }
     let Some(it) = pl.intro.take() else { return false };
     tutorial::seen(save, it.id);
     pl.guide = None;
     true
 }
 
+/// `teach`: the tutorial is on, so arming an item says what it does.
 fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teach: bool) {
     dead_hook(pl);
     let dt = get_frame_time();
@@ -915,6 +918,11 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
         return;
     }
     pl.press = None;
+    swipe(pl, b, h, i, d);
+}
+
+/// A drag of `d` from cell `i` that cleared the tap slop: an item's swap or a plain swap (a legal one sets `swapped`).
+fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
     let (x, y, w) = (i % b.w, i / b.w, b.w);
     let j = match (d.x.abs() > d.y.abs(), d.x > 0.0, d.y > 0.0) {
         (true, true, _) if x + 1 < w => i + 1,
@@ -995,8 +1003,13 @@ const LAVENDER: Color = hex(0xc9b8ff);
 use std::f32::consts::TAU;
 const GOLD: Color = hex(0xffd85c);
 
+/// A HUD button's tap: dead (and silent) while a popup covers the board (#467).
+fn hud_tap(live: bool, r: Rect) -> bool {
+    live && tapped(r)
+}
 /// Returns true on the frame the pause button is tapped.
-fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board, satchel: &Satchel) -> bool {
+#[allow(clippy::too_many_arguments)]
+fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board, satchel: &Satchel, live: bool) -> bool {
     let now = get_time() as f32;
     let m = 540.0 / 390.0 * u;
     let PlayLayout { hud, tray, .. } = Board::play(screen_width(), screen_height(), b.w, pl.game.h);
@@ -1067,7 +1080,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     draw_circle(pz.x, pz.y, 24.0 * m, FRAME);
     jewel::silver_ring(pz, 24.0 * m, 1.8 * m);
     moon(pz, 12.0 * m);
-    let pause = tapped(round_hit(pz, 40.0 * u));
+    let pause = hud_tap(live, round_hit(pz, 40.0 * u));
     text_in(DECO, &format!("Level {level_no}"), pz.x, mk(0.0, 108.0).y, 14.0 * m, SV);
     // the bank: the sun sigil (moves are always the sun) on a soft gold glow
     let bz = mk(350.0, 62.0);
@@ -1286,13 +1299,9 @@ fn star_path(pts: &[Vec2], m: f32, g: f32, seed: u32, t: f32, deg: f32) {
         }
     }
 }
-/// The spec's `.icon` button: a round dark-violet button with a silver stroke and the double ring.
-fn icon_btn(c: Vec2, r: f32, m: f32) {
-    draw_circle(c.x, c.y, r + 4.5 * m, fade(SV, 0.5));
-    draw_circle(c.x, c.y, r + 3.0 * m, FRAME);
-    draw_circle(c.x, c.y, r, hex(0x1a1040));
-    draw_circle(c.x - 0.15 * r, c.y - 0.2 * r, r * 0.65, Color::new(0.235, 0.157, 0.5, 0.7));
-    draw_circle_lines(c.x, c.y, r, 2.0 * m, SV);
+/// A Close or Back button: the round gem locket (gem 4, no label) with `g` on its face. True when tapped.
+fn corner_btn(jw: &Jewels, c: Vec2, r: f32, g: Glyph, m: f32) -> bool {
+    screens::locket_btn(jw, c, r, 4, "", m, get_time() as f32, &|c| glyph(g, c, 0.85 * r, SV))
 }
 /// Darkens a pill button that does nothing yet.
 fn dim(r: Rect, m: f32) {
@@ -1496,7 +1505,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 
     if paused {
         // under the places' names, so the pictures cannot cover it; the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
-        let note = k.r(46.0, 622.0, 252.0, 19.0);
+        let note = k.r(46.0, 600.0, 252.0, 19.0);
         rrect_fill(note, 9.5 * m, |_| hex(0x1e1448)); // the secondary pill: dark fill, silver stroke
         outline(&rrect_points(note, 9.5 * m), 1.5 * m, SV);
         let (a, b, gap, size) = ("saving is paused", "your progress won't keep", 22.0 * m, 11.0 * m);
@@ -1620,6 +1629,7 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
         draw_ellipse(p.x, p.y, 5.5 * m, 2.6 * m, 0.0, if x < 100.0 { fade(hex(0xe9e2ff), 0.55) } else { fade(SV, 0.16) }); // lit as far as the garden
     }
     screens::PLACE_TEX.with(|tex| {
+        let Some(tex) = tex.get() else { return };
         for (i, (name, wakes)) in PLACES.into_iter().enumerate() {
             let open = wakes.is_none_or(|lv| player >= lv);
             let t = &tex[i];
@@ -1756,8 +1766,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         draw_piece(jw, pl.game.cells[i], c, b.cs * 0.34, now, pl.ids[i], Pose { scale: 1.0 + 0.07 * pulse, halo: 1.4, ..Default::default() });
     }
     let close = k.p(350.0, 118.0);
-    icon_btn(close, 20.0 * m, m);
-    glyph(Glyph::Close, close, 18.0 * m, SV);
+    let close_tap = corner_btn(jw, close, 20.0 * m, Glyph::Close, m);
     screens::heading(&format!("level {level}"), k.p(195.0, 132.0), 34.0 * m, 0.5);
     if hard {
         // the spec's gold "hard" chip
@@ -1827,7 +1836,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         ribbon_btn(jw, cast, "Cast!", 20.0, m, now, true);
     }
     draw_coins(pl, jw, now);
-    if tapped(round_hit(close, 24.0 * m)) {
+    if close_tap {
         Some(Event::Back)
     } else if lit >= 1.0 && tapped(cast) {
         Some(Event::StartLevel)
@@ -1941,9 +1950,11 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
 
 /// "Win" (#363): the spell draws itself and goes off at `t` 0.85, what it made flies out into sockets, then the road
 /// home, Next level, the plant and garden lockets and Bumbleina's wave. `kingdom` is levels won and levels there are.
-fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
+    // the won seed as its sprout, ringed in its rarity's colour
+    let sprout = |s: coven_meta::garden::Species, at: Vec2, h: f32| screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, at + vec2(0.0, h * 0.12), h);
     // SIGILS_WIN_T pins the moment on a test bank, for shots
     let t = std::env::var("SIGILS_WIN_T").ok().and_then(|v| v.parse().ok()).filter(|_| store::test_bank().is_some()).unwrap_or(pl.end_t);
     let (w, h) = (screen_width(), screen_height());
@@ -2002,8 +2013,15 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
         let slot = k.p(195.0 + (j as f32 - (n - 1.0) / 2.0) * 78.0, 428.0);
         let p = c.lerp(slot, 1.0 - (1.0 - u).powi(3));
         draw_circle(p.x, p.y, 23.0 * m, FRAME);
-        draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SV);
+        match (j, paid.0, gem) {
+            (0, Some(s), Some(g)) => {
+                draw_circle_lines(p.x, p.y, 23.0 * m, 2.6 * m, GEMS[*g as usize]);
+                sprout(s, p, 100.0 * m);
+            }
+            _ => draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SV),
+        }
         match gem {
+            Some(_) if j == 0 && paid.0.is_some() => {}
             Some(g) => jw.draw(*g, p, 12.0 * m, now, 4320 + j as u32, Pose::default()),
             None => icons::sigil_icon(jw, Icon::Moves, p, 34.0 * m),
         }
@@ -2018,11 +2036,17 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
     // 14 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the ribbon (#366)
     let next = k.r(36.0, 574.0, 318.0, 62.0);
     ribbon_btn(jw, next, "Next level", 20.0, m, now, true);
-    let lockets = [(56.0, Icon::Seeds, "plant", Event::OpenPot), (140.0, Icon::Herbarium, "garden", Event::Garden)].map(|(x, icon, label, ev)| {
+    // plant: the won seed's sprout, mint; garden: the castle the way home leads to, rose
+    let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
+    let lockets = [(56.0, plant, Event::OpenPot), (140.0, "garden".to_string(), Event::Garden)].map(|(x, label, ev)| {
         let c = k.p(x, 690.0);
-        screens::locket(jw, c, 27.0 * m, m, 1.0, Some(LIGHT_OF[3]), true);
-        icons::sigil_icon(jw, icon, c, 46.0 * m);
-        text_in(BODY, label, c.x, c.y + 46.0 * m, 13.0 * m, SV);
+        screens::locket(jw, c, 27.0 * m, m, 1.0, Some(if x < 100.0 { LIGHT_OF[3] } else { ROSE }), true);
+        match (x < 100.0, paid.0) {
+            (true, Some(s)) => sprout(s, c, 95.0 * m),
+            (true, None) => icons::sigil_icon(jw, Icon::Seeds, c, 46.0 * m),
+            _ => screens::road::castle_icon(c, 42.0 * m),
+        }
+        text_in(BODY, &label, c.x, c.y + 46.0 * m, 13.0 * m, SV);
         (Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m), ev)
     });
 
@@ -2069,9 +2093,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, name: &str, apps_o
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
     let back = k.p(40.0, 38.0);
-    icon_btn(back, 24.0 * m, m);
-    glyph(Glyph::Back, back, 22.0 * m, SV);
-    if tapped(round_hit(back, 24.0 * m)) {
+    if corner_btn(jw, back, 24.0 * m, Glyph::Back, m) {
         ev = Some(Event::Back);
     }
     text_a(DECO, "Settings", k.p(80.0, 0.0).x, k.p(0.0, 47.0).y, 24.0 * m, hex(0xf4f1ff), 0.0);
@@ -2701,11 +2723,13 @@ async fn main() {
     }
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
     let lines = coven_meta::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap_or_else(|e| panic!("assets/bumbleina.txt {e}"));
-    let frame = std::thread::spawn(|| plants::decode_all(&[screens::FRAME_PNG]).remove(0)); // the mirror frame decodes beside the plants
+    let art = std::thread::spawn(|| plants::decode_all(&[&[screens::FRAME_PNG][..], &screens::PLACE_PNG].concat())); // the mirror frame and the places decode beside the plants
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
     let mushrooms = plants::Plants::mushrooms();
-    screens::set_frame(&frame.join().expect("frame decode"));
+    let art = art.join().expect("art decode");
+    screens::set_frame(&art[0]);
+    screens::set_places(&art[1..]);
     // the pot sheet's (seed card, mana colour), and what the last level paid into the garden
     let mut pot_pick = (0, coven_meta::garden::GREEN);
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
@@ -3001,9 +3025,7 @@ async fn main() {
                 }
                 let k = Mock::new();
                 let back = k.p(40.0, 38.0);
-                icon_btn(back, 24.0 * k.m, k.m);
-                glyph(Glyph::Back, back, 22.0 * k.m, SV);
-                if tapped(round_hit(back, 24.0 * k.m)) {
+                if corner_btn(&jw, back, 24.0 * k.m, Glyph::Back, k.m) {
                     evs.push(Event::Back);
                 }
             }
@@ -3075,7 +3097,7 @@ async fn main() {
                 screens::poke::at(&me, Mock::new().r(155.0, 88.0, 80.0, 166.0));
                 bee.outfit = me.outfit as usize;
             }
-            Screen::StarterGift => evs.extend(screens::starter_gift::draw(&jw, &bee)),
+            Screen::StarterGift => evs.extend(screens::starter_gift::draw(&me, &jw, &bee)),
             Screen::BreakOver => {
                 evs.extend(screens::break_over::draw(&mut save, clock.now, &mut one_more, &jw, &bee));
                 screens::poke::at(&me, Mock::new().r(135.0, 126.0, 120.0, 270.0));
@@ -3110,7 +3132,7 @@ async fn main() {
                 }
                 if live {
                     step_play(&mut pl, &b, h, u, &save.satchel, save.tutorial);
-                    if pl.swapped && swipe_dismisses_intro(&mut pl, &mut save) {
+                    if swipe_dismisses_intro(&mut pl, &mut save) {
                         store.write(&save); // the swap is the card's okay (#427)
                     }
                     if let Some(k) = pl.used.take() {
@@ -3157,7 +3179,7 @@ async fn main() {
                 }
                 draw_play(&pl, &b, &jw);
                 draw_fx(&pl, &b, &jw);
-                if draw_hud(&mut pl, idx + 1, save.bank.moves, u, &jw, &b, &save.satchel) && live {
+                if draw_hud(&mut pl, idx + 1, save.bank.moves, u, &jw, &b, &save.satchel, live) {
                     evs.push(Event::OpenPause);
                 }
                 jewel::draw_dust(&pl.dust, u);
@@ -3197,7 +3219,7 @@ async fn main() {
                         None => draw_level_start(&mut pl, idx + 1, levels[idx].hard, &jw, &save.satchel, &b),
                     },
                     Screen::Pause => draw_pause(&mut save.sounds, &jw),
-                    Screen::Win => draw_win(&pl, save.progress.kingdom(levels.len()), paid, &jw, &bee),
+                    Screen::Win => draw_win(&pl, save.progress.kingdom(levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
                     Screen::OutOfMoves => draw_lose(&pl, paid.1, &jw, &bee),
                     Screen::BankEmpty => draw_bank_empty(&jw, &bee),
                     _ => None,
@@ -3611,13 +3633,27 @@ mod tests {
         let mut save = coven_meta::Save::new();
         pl.intro = coven_meta::tutorial::intro(1);
         pl.guide = pl.game.bot_move();
+        let b = Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w };
         let (i, j) = pl.game.legal_moves()[0]; // not necessarily the pointed pair: any legal swap counts
-        assert!(pl.game.swap(i, j).is_some());
-        pl.swapped = true;
+        assert!(!swipe_dismisses_intro(&mut pl, &mut save) && pl.intro.is_some()); // no swap yet: the card stays
+        let h = pl.game.h;
+        swipe(&mut pl, &b, h, i, b.center(j) - b.center(i)); // a fake drag from i onto j
+        assert!(pl.swapped);
         assert!(swipe_dismisses_intro(&mut pl, &mut save));
         assert!(pl.intro.is_none() && pl.guide.is_none());
         assert!(!coven_meta::tutorial::due(&save, "basics:match"));
         assert!(!swipe_dismisses_intro(&mut pl, &mut save));
+    }
+
+    #[test]
+    fn hud_taps_are_dead_and_silent_under_a_popup() {
+        use super::{hud_tap, FAKE, TICK};
+        use macroquad::prelude::{vec2, Rect};
+        FAKE.set(Some(vec2(30.0, 165.0)));
+        let moon = Rect::new(0.0, 140.0, 60.0, 60.0);
+        assert!(!hud_tap(false, moon));
+        assert!(!TICK.get(), "a dead button must not click");
+        FAKE.set(None);
     }
 
     #[test]

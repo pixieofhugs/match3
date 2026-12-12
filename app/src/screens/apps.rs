@@ -8,7 +8,7 @@ use std::collections::HashMap;
 pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, String>, jw: &Jewels) -> (Option<Event>, bool) {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let ev = header(&k, "Distraction apps").then_some(Event::Back);
+    let ev = header(&k, jw, "Distraction apps").then_some(Event::Back);
     text_a(BODY, "minutes with one of these in front don't pay", k.p(16.0, 0.0).x, k.p(0.0, 96.0).y, 13.0 * m, LBL, 0.0);
     let mut changed = false;
 

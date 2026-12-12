@@ -164,8 +164,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
 
     heading("plant a seed", k.p(195.0, 62.0), 28.0 * m, 0.5);
     let close = k.p(350.0, 52.0);
-    icon_btn(close, 20.0 * m, m);
-    glyph(Glyph::Close, close, 18.0 * m, SV);
+    let close_tap = corner_btn(jw, close, 20.0 * m, Glyph::Close, m);
 
     // the seeds held, one packet per species
     let mut held: Vec<(Species, usize)> = Vec::new();
@@ -300,7 +299,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         store.write(save);
         return Some(Event::Poured); // not Back: pour-mana is the whole sound
     }
-    tapped(round_hit(close, 24.0 * m)).then_some(Event::Back)
+    close_tap.then_some(Event::Back)
 }
 
 /// A raindrop centred a little below `c`: a round belly and a pointed top, `r` its belly radius.

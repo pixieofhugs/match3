@@ -124,8 +124,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     twinkle(jw, k.p(354.0, 324.0), 24.0 * m, now, 0.7);
     heading("Feed", k.p(20.0, 378.0), 24.0 * m, 0.0);
     let close = k.p(346.0, 370.0);
-    icon_btn(close, 24.0 * m, m);
-    glyph(Glyph::Close, close, 20.0 * m, SV);
+    let close_tap = corner_btn(jw, close, 24.0 * m, Glyph::Close, m);
 
     // her energy: a heart of ten stars, one lit per meal
     let energy = save.garden.energy;
@@ -165,10 +164,13 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     shelf.clip();
     for i in 0..pantry.len().max(if pantry.is_empty() { 3 } else { 0 }) {
         let c = if pantry.is_empty() { x(73.0 + i as f32 * 122.0) } else { shelf.x(i / per_col) };
+        let floor = y(top + (i % per_col) as f32 * 118.0);
+        if i == pick.0 && i < pantry.len() {
+            chosen_bowl = vec2(c, floor - 36.0 * m); // where the spoonful starts even when the pick is swiped out of view
+        }
         if !pantry.is_empty() && !shelf.shown(i / per_col) {
             continue;
         }
-        let floor = y(top + (i % per_col) as f32 * 118.0);
         let Some(&(s, n)) = pantry.get(i) else {
             if pantry.is_empty() {
                 bowl_back(vec2(c, floor - 30.0 * m), floor, m);
@@ -249,7 +251,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     }
     poke::at(me, her); // tap Bumbleina (#278)
     // a food tapped this visit and not yet fed is mid-edit
-    (tapped(round_hit(close, 24.0 * m)) || outside_tap(&k, 324.0, mid_edit(pick, true), her)).then(|| {
+    (close_tap || outside_tap(&k, 324.0, mid_edit(pick, true), her)).then(|| {
         pick.1 = None;
         Event::Back
     })

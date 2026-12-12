@@ -70,7 +70,7 @@ pub enum Event {
     LevelWon,
     /// The board settled with the level's moves spent.
     LevelLost,
-    /// Main's Play compact.
+    /// Main's Play locket.
     OpenLevel,
     /// LevelStart's Play button.
     StartLevel,
@@ -86,9 +86,9 @@ pub enum Event {
     OpenStats,
     /// FocusSetup's ward, or the Settings "Distraction apps" row.
     OpenApps,
-    /// Main's focus wand, BankEmpty's "Focus together", FocusDone's "Focus again".
+    /// Main's Focus locket, BankEmpty's "Focus together", FocusDone's "Focus again".
     OpenFocus,
-    /// An empty pot on Main, or Win's "Plant your seed".
+    /// Win's "Plant your seed".
     OpenPot,
     OpenFeed,
     #[allow(dead_code)] // Main no longer opens it; the Garden screen will (#408)
@@ -102,7 +102,7 @@ pub enum Event {
     EndEarly,
     /// FocusDone's See (the buds that bloomed).
     OpenBloom,
-    /// The seal badge on Main's wand, or FocusSetup's "your seal is waiting" link: FocusDone, to break it (#259).
+    /// The seal notify_dot on Main's Focus locket, or FocusSetup's "your seal is waiting" link: FocusDone, to break it (#259).
     OpenSeal,
     /// A pot on Main that has bloomed: its index.
     OpenPotBloom(usize),
@@ -192,8 +192,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
 }
 
 /// `next` while a focus session may be running: during focus the match-3 is locked, so Play
-/// (Main's compact, FocusDone, StarterGift) stays put and the focus wand goes back to the running session.
-/// The wand always opens FocusSetup; an unbroken seal is reached by its own badge (`OpenSeal`, #259).
+/// (Main's Play locket, FocusDone, StarterGift) stays put and the Focus locket goes back to the running session.
+/// The locket always opens FocusSetup; an unbroken seal is reached by its own dot (`OpenSeal`, #259).
 pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool) -> (Screen, Vec<Effect>) {
     match (screen, event, play_locked) {
         (_, Event::OpenLevel, true) => (screen, vec![]),

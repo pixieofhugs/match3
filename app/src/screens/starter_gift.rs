@@ -1,15 +1,20 @@
 //! "StarterGift": the 60-move gift after Create. Create's Meet already paid it (`Save::meet`),
 //! so this screen only shows it; Let's play opens the first level.
 use super::*;
+use coven_meta::copy::{Bumbleina, GIFT_POKES};
 use coven_meta::STARTER_GIFT;
 
-pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(me: &Bumbleina, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // she tells you herself: her mirror, her cloud
     mirror(jw, bee, k.r(16.0, 92.0, 130.0, 214.0), m, now);
+    poke::at_with(me, k.r(16.0, 92.0, 130.0, 214.0), &GIFT_POKES);
     let say = k.r(156.0, 112.0, 220.0, 92.0);
-    cloud(&k, say, &["I saved up some", "magic for you!"], say.y + 22.0 * m, her_face().unwrap_or(k.p(80.0, 150.0)), now);
+    if !bubble_up() {
+        // her poke bubble takes the cloud's place
+        cloud(&k, say, &["I saved up some", "magic for you!"], say.y + 22.0 * m, her_face().unwrap_or(k.p(80.0, 150.0)), now);
+    }
 
     // the gift is a whole spell, already lit, its orb full of moves
     let c = k.p(195.0, 440.0);

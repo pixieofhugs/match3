@@ -1,7 +1,7 @@
 //! "Reunion" (#15): shown once after 3+ days away, as a card over Main (`screen::card`). The words live in
 //! `coven_meta::reunion`; this paints them, the return gift and the trinket, plus the cloud-bunny's nap on Main.
 use super::*;
-use coven_meta::copy::Bumbleina;
+use coven_meta::copy::{reunion_gift_line, Bumbleina, REUNION_POKES};
 use coven_meta::reunion::{self as r, GIFT};
 use coven_meta::Save;
 
@@ -12,6 +12,11 @@ pub const DIARY_LABEL: Color = hex(0x9a6fb0);
 pub const DIARY_INK: Color = hex(0x7a2e62);
 pub const DIARY_RULE: Color = Color::new(0.75, 0.6, 0.85, 0.35);
 
+thread_local! {
+    /// Which gift locket was last tapped and when (#470).
+    static TAPPED: std::cell::Cell<(usize, f32)> = const { std::cell::Cell::new((0, -9.0)) };
+}
+
 pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     if save.reunion.seen() {
         store.write(save);
@@ -19,8 +24,10 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // her mirror in the middle, her cloud above it saying hello, her diary below
-    mirror(jw, bee, k.r(125.0, 112.0, 140.0, 232.0), m, now);
-    let say = k.r(105.0, 20.0, 180.0, 72.0);
+    let her = k.r(125.0, 112.0, 140.0, 232.0);
+    mirror(jw, bee, her, m, now);
+    poke::at_with(me, her, &REUNION_POKES);
+    let say = k.r(105.0, 13.0, 180.0, 72.0); // 7 px up so the tail's pearl clears the mirror's heart gem
     cloud(&k, say, &[&r::HEADING.to_lowercase()], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 170.0)), now);
     twinkle(jw, k.p(300.0, 300.0), 18.0 * m, now, 1.0);
 
@@ -46,7 +53,20 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     let paid = if save.rewards.return_due { r::GIFT_WAITS } else { r::GIFT_PAID };
     for (i, (u, big, small)) in [(0.22, format!("+{GIFT} moves"), paid), (0.78, trinket.to_string(), "a trinket")].into_iter().enumerate() {
         let hook = gp(u);
-        let cc = hook + vec2((now * 1.3 + i as f32).sin() * 2.0 * m, 50.0 * m);
+        let mut cc = hook + vec2((now * 1.3 + i as f32).sin() * 2.0 * m, 50.0 * m);
+        let hit = Rect::new(cc.x - 30.0 * m, cc.y - 30.0 * m, 60.0 * m, 60.0 * m);
+        if pressed() && hit.contains(pointer()) {
+            TAPPED.set((i, now));
+            let line = if i == 0 { reunion_gift_line(save.rewards.return_due) } else { "it's yours to keep ✨" };
+            speak(line, vec2(cc.x, cc.y - 40.0 * m)); // above the locket, so its hop and sparkle show
+            sfx::play("tap-reaction");
+        }
+        let (ti, t0) = TAPPED.get();
+        let u = (now - t0) / 0.8;
+        if ti == i && (0.0..1.0).contains(&u) {
+            cc.y -= (u * std::f32::consts::PI).sin() * 10.0 * m; // a hop
+            jewel::sparkle(cc + vec2(0.0, -26.0 * m), 14.0 * m * (u * std::f32::consts::PI).sin(), 90.0 * u, WHITE);
+        }
         draw_line(hook.x, hook.y, cc.x, cc.y - 26.0 * m, 1.5 * m, fade(SV, 0.8));
         locket(jw, cc, 25.0 * m, m, 1.0, Some(if i == 0 { GOLD } else { ROSE }), false);
         if i == 0 {
@@ -63,9 +83,11 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     tapped(go).then_some(Event::Garden)
 }
 
-/// The comic mess: a cloud-bunny napping on pot `mess`'s rim on Main (pot centres as in `draw_main`). Drawn, not art.
+/// The comic mess: a cloud-bunny napping on pot `mess`'s rim. Main has no pots until the Garden screen (#408), so this
+/// draws nothing yet; the centres below are the old cups' and need moving onto the Garden's pots. Drawn, not art.
 pub fn bunny(mess: Option<usize>) {
-    let Some(i) = mess.filter(|&i| i < 4) else { return };
+    const POTS_ON_MAIN: bool = false;
+    let Some(i) = mess.filter(|&i| POTS_ON_MAIN && i < 4) else { return };
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
     let c = k.p(50.0 + i as f32 * 96.67, 450.0 + (t * 1.6).sin() * 0.8); // slow sleepy breathing
