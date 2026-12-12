@@ -54,5 +54,7 @@ fn the_scanner_survives_raw_strings_and_braceless_cfg_test() {
     assert_eq!(found, [(5, "she".to_string())]);
     // and a test module is still skipped whole
     assert!(literals("#[cfg(test)]\nmod t { fn f() { let s = \"she\"; } }").is_empty());
+    // a bare `#[test]` fn is skipped too
+    assert!(literals("#[test]\nfn t() { let s = \"she\"; }\nfn f() {}").is_empty());
     assert_eq!(script_lines("# she\n\nask: hi\n").len(), 1);
 }

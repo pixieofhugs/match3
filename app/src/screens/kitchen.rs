@@ -79,6 +79,7 @@ pub fn open(held: Option<f32>) {
     OPEN.set(get_time());
     HELD.set(held);
     MODE.set(Mode::Burners);
+    PICK.set(0);
     SHOWN_FROM.set(None);
     // a moment left over from leaving mid-way would eat the next tap
     COOK.set(None);
