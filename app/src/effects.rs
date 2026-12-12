@@ -2,18 +2,17 @@
 //! (design/level-art.md, "Break / motion" and "Use effect"). Each effect is a pure function of its
 //! progress `p` (0..1 over `Fx::secs()`), so play can fire one from a cascade `Step` and just draw
 //! it every frame until done. Sizes are in `h`, half a board cell, like blockers.rs.
-use crate::blockers::{ellipse, fan, lerp, polyline, rgba, HEX};
+use crate::blockers::{closed, ellipse, fan, lerp, light_path, polyline, rgba, HEX, HEX_CORE, ICE, PLUM};
 use crate::ui::theme::ART_OUTLINE;
-use crate::jewel::{draw_circle, draw_circle_lines, hash, keys, sparkle, Jewels, GEMS, LIGHT, METAL};
+use crate::jewel::{draw_circle, draw_circle_lines, hash, keys, sparkle, Jewels, Pose, GEMS, LIGHT, METAL};
 use crate::stage::{draw_line, draw_triangle};
 use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
 
 const CLOUD: Color = Color::new(0.74, 0.70, 0.90, 1.0);
-const ICE: Color = Color::new(0.82, 0.93, 1.0, 1.0);
 const HEX_PLUM: Color = Color::new(0.38, 0.14, 0.46, 1.0);
 const STONE: Color = Color::new(0.48, 0.44, 0.62, 1.0);
-const VINE_LEAF: Color = Color::new(0.45, 0.72, 0.5, 1.0);
+const GLASS: Color = Color::new(0.86, 0.9, 1.0, 0.9);
 const SPARK_GOLD: Color = Color::new(1.0, 0.9, 0.55, 1.0);
 const TEA: Color = Color::new(0.85, 0.55, 0.35, 1.0);
 
@@ -66,6 +65,8 @@ impl Fx {
         let after = |t: f32| if p > t { 1.0 - (p - t) / (1.0 - t) } else { 0.0 };
         match self {
             Fx::Cloud { .. } => [0.55 * (1.0 - p), 0.5 * (1.0 - p), 1.0 - p, 0.0],
+            // the feathers hold, then shatter into slivers at 0.3
+            Fx::Frost { left: 0 } => [1.0 - keys(p, &[(0.0, 0.0), (0.28, 0.0), (0.36, 1.0)]), shard_fade(keys(p, &[(0.0, 0.0), (0.3, 0.0), (1.0, 1.0)])), 0.0, 1.0 - p],
             Fx::Frost { .. } => [
                 1.0 - keys(p, &[(0.0, 0.0), (0.45, 0.0), (0.8, 1.0)]),
                 shard_fade(keys(p, &[(0.0, 0.0), (0.3, 0.0), (1.0, 1.0)])),
@@ -74,11 +75,13 @@ impl Fx {
             ],
             Fx::Seed { .. } => {
                 let f = keys(p, &[(0.0, 0.0), (0.15, 0.0), (1.0, 1.0)]);
-                [1.0 - (p * 2.5).min(1.0), seed_fade(p), if f > 0.0 && f < 1.0 { 1.0 } else { 0.0 }, 0.0]
+                // al[3]: the awake seed's size as it pops
+                [1.0 - (p * 2.5).min(1.0), seed_fade(p), if f > 0.0 && f < 1.0 { 1.0 } else { 0.0 }, keys(p, &[(0.0, 1.0), (0.06, 1.15), (0.16, 0.0)])]
             }
             Fx::Ribbon => [1.0 - keys(p, &[(0.0, 0.0), (0.5, 0.0), (1.0, 1.0)]), 0.7 * (1.0 - p), 1.0 - p, 0.0],
             Fx::Glug { .. } => [1.0 - p, 0.0, 0.0, 0.0],
-            Fx::Jar { .. } => [0.75 * (1.0 - p), shard_fade(p), 1.0 - p, 0.0],
+            // al[3]: the rune, lit fully, then popped at 0.3
+            Fx::Jar { .. } => [0.75 * (1.0 - p), shard_fade(p), 1.0 - p, 1.0 - keys(p, &[(0.0, 0.0), (0.25, 0.0), (0.32, 1.0)])],
             Fx::Stone => [1.0 - keys(p, &[(0.0, 0.0), (0.55, 0.0), (1.0, 1.0)]), shard_fade(p), 1.0 - p, 0.0],
             Fx::Bramble => [env((p * 3.0).min(1.0)), 1.0 - p, 0.0, 0.0],
             Fx::Grow { .. } => [1.0 - keys(p, &[(0.0, 0.0), (0.8, 0.0), (1.0, 1.0)]), after(0.55), 0.0, 0.0],
@@ -139,6 +142,14 @@ impl Jewels {
         fan(q, &ellipse(q, size * h * 0.8, size * h * 0.45, spin + p * 6.0, 5), rgba(col, a));
     }
 
+    /// A sliver of light `len` long tumbling along `vel` (units of h) under gravity, at alpha `a`.
+    #[allow(clippy::too_many_arguments)]
+    fn sliver(c: Vec2, h: f32, vel: Vec2, p: f32, a: f32, len: f32, col: Color, spin: f32) {
+        let q = c + vel * h * p + vec2(0.0, 2.2 * h * p * p);
+        let d = Vec2::from_angle(spin + p * 6.0) * len * h * 0.5;
+        light_path(&[q - d, q + d], h * 0.035, rgba(col, a), rgba(WHITE, a));
+    }
+
     /// Draw `fx` at cell centre `c` (half-cell `h`), `p` = 0..1 through it.
     pub fn effect(&self, fx: Fx, c: Vec2, h: f32, p: f32, seed: u32) {
         let p = p.clamp(0.0, 1.0);
@@ -161,30 +172,40 @@ impl Jewels {
                 }
             }
             Fx::Frost { left } => {
-                // cracks shoot out from the centre, then (on the last layer) shards spring away
+                // a crack runs down each corner feather; on the last layer the feathers shatter into rime slivers
                 let crack = keys(p, &[(0.0, 0.0), (0.25, 1.0)]);
-                let fade = al[0];
-                for i in 0..5u32 {
-                    let a = i as f32 * TAU / 5.0 + hash(seed, i) * 0.7;
-                    let pts: Vec<Vec2> = (0..=3).map(|k| {
-                        let f = k as f32 / 3.0 * crack;
-                        c + Vec2::from_angle(a + (hash(seed, i * 7 + k) - 0.5) * 0.6 * f) * h * 0.85 * f
+                let len = 0.55 * h;
+                for (k, (sx, sy)) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].into_iter().enumerate() {
+                    let corner = c + vec2(sx, sy) * 0.98 * h;
+                    let d = -vec2(sx, sy).normalize();
+                    let k = k as u32;
+                    if left == 0 {
+                        light_path(&[corner, corner + d * len], h * 0.04, rgba(ICE, 0.9 * al[0]), rgba(WHITE, al[0]));
+                        let q = keys(p, &[(0.0, 0.0), (0.3, 0.0), (1.0, 1.0)]);
+                        for i in 0..3u32 {
+                            let at = corner + d * len * (0.2 + 0.3 * i as f32);
+                            let vel = (-d + d.perp() * (hash(seed, k * 3 + i) - 0.5) * 1.6) * 1.2;
+                            Self::sliver(at, h, vel, q, al[1], 0.24, ICE, hash(seed, k * 3 + i + 40) * TAU);
+                        }
+                    }
+                    let pts: Vec<Vec2> = (0..=4u32).map(|i| {
+                        let f = i as f32 / 4.0 * crack;
+                        let jag = if i % 4 == 0 { 0.0 } else { hash(seed, k * 5 + i) - 0.5 };
+                        corner + d * len * (1.0 - f) + d.perp() * jag * 0.16 * h
                     }).collect();
-                    polyline(&pts, h * 0.05, rgba(WHITE, fade));
+                    polyline(&pts, h * 0.035, rgba(WHITE, al[0]));
                 }
                 if left == 0 {
-                    for i in 0..6u32 {
-                        let a = i as f32 * TAU / 6.0 + 0.3;
-                        let q = keys(p, &[(0.0, 0.0), (0.3, 0.0), (1.0, 1.0)]);
-                        Self::shard(c, h, Vec2::from_angle(a) * 1.3, q, al[1], 0.16, ICE, a);
-                    }
                     self.sparks(c, h * 1.1, 6, p, al[3], seed, ICE);
                 } else {
                     self.glow(c, h, rgba(ICE, al[2]));
                 }
             }
             Fx::Seed { to } => {
-                // a pop where it was collected, then a gold star arcs up to the goal with a trail
+                // the awake seed pops where it was collected, then a gold star arcs up to the goal with a trail
+                if al[3] > 0.01 {
+                    self.star_seed(c, h * 0.9 * al[3], 1.0, p, seed);
+                }
                 self.sparks(c, h * 1.0, 6, (p * 2.5).min(1.0), al[0], seed, SPARK_GOLD);
                 let f = keys(p, &[(0.0, 0.0), (0.15, 0.0), (1.0, 1.0)]);
                 let fade = al[1];
@@ -202,34 +223,51 @@ impl Jewels {
                 }
             }
             Fx::Ribbon => {
-                // the knot pops and two ribbon tails flutter up and away
+                // the padlock springs open and drops; the chain's links scatter outward and fade
                 let a = al[0];
-                for sgn in [-1.0f32, 1.0] {
-                    let base = c + vec2(sgn * 0.5 * h * out(p), -1.4 * h * out(p));
-                    let pts: Vec<Vec2> = (0..=8).map(|k| {
-                        let s = k as f32 / 8.0;
-                        base + vec2(sgn * s * 0.8 * h, (s * 5.0 + p * 14.0 + sgn).sin() * 0.18 * h + s * 0.2 * h)
-                    }).collect();
-                    polyline(&pts, h * 0.2, rgba(ART_OUTLINE, a));
-                    polyline(&pts, h * 0.13, rgba(HEX_PLUM, a));
+                let (col, core) = (rgba(HEX, a), rgba(HEX_CORE, a));
+                for i in 0..14u32 {
+                    let ang = i as f32 * TAU / 14.0 + PI / 2.0;
+                    let q = c + Vec2::from_angle(ang) * (0.84 + 0.9 * out(p) * (0.5 + 0.5 * hash(seed, i))) * h + vec2(0.0, 1.2 * h * p * p);
+                    let along = ang + PI / 2.0 + p * 5.0 * (hash(seed, i + 20) - 0.5);
+                    if i % 2 == 0 {
+                        light_path(&closed(ellipse(q, 0.2 * h, 0.1 * h, along, 16)), h * 0.04, col, core);
+                    } else {
+                        let d = Vec2::from_angle(along) * 0.17 * h;
+                        light_path(&[q - d, q + d], h * 0.06, col, core);
+                    }
                 }
-                let knot = c + vec2(0.55, -0.55) * h;
-                self.glow(knot, h * 0.9 * out(p), rgba(HEX, al[1]));
-                self.sparks(knot, h * 0.9, 5, p, al[2], seed, HEX);
+                let lock = c + vec2(0.0, 0.84 * h + 1.0 * h * p * p);
+                let open = out(keys(p, &[(0.0, 0.0), (0.2, 1.0)]));
+                let hinge = lock + vec2(0.13, -0.12) * h;
+                let shackle: Vec<Vec2> = (0..=10).map(|k| {
+                    let v = lock - vec2(0.0, 0.12 * h + 0.1 * h * open) + Vec2::from_angle(PI + PI * k as f32 / 10.0) * 0.13 * h;
+                    hinge + Vec2::from_angle(-1.1 * open).rotate(v - hinge)
+                }).collect();
+                light_path(&shackle, h * 0.04, col, core);
+                let body = [vec2(-0.21, -0.12), vec2(0.21, -0.12), vec2(0.21, 0.2), vec2(-0.21, 0.2)].map(|v| lock + v * h);
+                light_path(&closed(body.to_vec()), h * 0.035, col, core);
+                self.crest(lock + vec2(0.0, 0.04) * h, 0.24 * h, a);
+                self.glow(lock, h * 0.9 * out(p), rgba(HEX, al[1]));
+                self.sparks(lock, h * 0.9, 5, p, al[2], seed, HEX);
             }
             Fx::Glug { ci } => {
                 // a ripple ring and a bubble rising inside the jar
                 let r = h * (0.3 + 0.5 * out(p));
-                draw_circle_lines(c.x, c.y + 0.2 * h, r, h * 0.06, rgba(GEMS[ci], al[0]));
+                draw_circle_lines(c.x, c.y + 0.16 * h, r, h * 0.06, rgba(GEMS[ci], al[0]));
                 let b = c + vec2(0.1 * h * (p * 9.0).sin(), 0.4 * h - 0.9 * h * p);
                 draw_circle(b.x, b.y, h * 0.1 * (1.0 - p * 0.5), rgba(LIGHT[ci], al[0]));
             }
             Fx::Jar { ci } => {
-                // a flash, glass shards, and mana sparkles in the jar's colour
+                // the rune lights fully and pops; a flash, slivers of glass, and mana sparkles in the jar's colour
                 self.glow(c, h * 2.2 * out(p), rgba(GEMS[ci], al[0]));
+                if al[3] > 0.01 {
+                    let grow = out(p / 0.32);
+                    self.draw(ci as u8, c + vec2(0.0, 0.16 * h), 0.4 * h * (1.0 + 0.35 * grow), p, seed, Pose { alpha: al[3], halo: 1.8, white: 0.3 * grow, idle: false, ..Default::default() });
+                }
                 for i in 0..7u32 {
                     let a = i as f32 * TAU / 7.0 + hash(seed, i);
-                    Self::shard(c, h, Vec2::from_angle(a) * 1.6, p, al[1], 0.12, Color::new(0.9, 0.95, 1.0, 0.8), a);
+                    Self::sliver(c, h, Vec2::from_angle(a) * 1.6, p, al[1], 0.22, GLASS, a);
                 }
                 self.sparks(c, h * 1.6, 12, p, al[2], seed, GEMS[ci]);
             }
@@ -259,11 +297,22 @@ impl Jewels {
                     let (a, b) = (c - d * 0.5 * h, c + d * 0.5 * h);
                     draw_line(a.x, a.y, b.x, b.y, h * 0.08, rgba(METAL, x));
                 }
+                // leaf and thorn bits in plum, edged in orchid light
+                let (col, core) = (rgba(HEX, al[1]), rgba(HEX_CORE, al[1]));
                 for i in 0..6u32 {
                     let a = i as f32 * TAU / 6.0 + hash(seed, i);
                     let q = c + Vec2::from_angle(a) * h * 1.1 * out(p) + vec2((p * 8.0 + i as f32).sin() * 0.2 * h, 1.2 * h * p * p);
-                    let leaf = ellipse(q, 0.2 * h, 0.09 * h, a + p * 8.0, 10);
-                    fan(q, &leaf, rgba(if i % 2 == 0 { VINE_LEAF } else { HEX }, al[1]));
+                    if i % 2 == 0 {
+                        let leaf = ellipse(q, 0.2 * h, 0.09 * h, a + p * 8.0, 12);
+                        fan(q, &leaf, rgba(PLUM, al[1]));
+                        light_path(&closed(leaf), h * 0.025, col, core);
+                    } else {
+                        let d = Vec2::from_angle(a + p * 8.0);
+                        let tip = q + d * 0.17 * h;
+                        draw_triangle(q - d.perp() * 0.07 * h, q + d.perp() * 0.07 * h, tip, rgba(PLUM, al[1]));
+                        light_path(&[q, tip], h * 0.02, col, core);
+                        sparkle(tip, h * 0.12, 45.0, core);
+                    }
                 }
             }
             Fx::Grow { to } => {
