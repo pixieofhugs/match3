@@ -1995,7 +1995,7 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
             }
         });
     }
-    // what it made: the seed's rarity gem, the top two mana colours, and the moves back to the bank
+    // what it made: the seed as its sprout in its rarity ring, the top two mana colours, and the moves back to the bank
     let mut loot: Vec<(Option<u8>, String)> = Vec::new();
     if let Some(s) = paid.0 {
         loot.push((Some(screens::pot_sheet::RARITY_GEM[s.rarity() as usize]), s.name().to_string()));
@@ -2005,6 +2005,8 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
     loot.extend(top.iter().take(2).map(|&g| (Some(g as u8), format!("×{}", paid.1[g]))));
     loot.push((None, format!("+{}", pl.game.moves_left)));
     let n = loot.len() as f32;
+    // a species without art keeps its rarity gem and the Seeds icon
+    let seeded = paid.0.filter(|&s| screens::pot_sheet::has_art(coven_meta::garden::Bud::Plant(s)));
     for (j, (gem, label)) in loot.iter().enumerate() {
         let u = ((b - 0.35 - j as f32 * 0.12) / 0.45).clamp(0.0, 1.0);
         if u <= 0.0 {
@@ -2013,7 +2015,7 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
         let slot = k.p(195.0 + (j as f32 - (n - 1.0) / 2.0) * 78.0, 428.0);
         let p = c.lerp(slot, 1.0 - (1.0 - u).powi(3));
         draw_circle(p.x, p.y, 23.0 * m, FRAME);
-        match (j, paid.0, gem) {
+        match (j, seeded, gem) {
             (0, Some(s), Some(g)) => {
                 draw_circle_lines(p.x, p.y, 23.0 * m, 2.6 * m, GEMS[*g as usize]);
                 sprout(s, p, 100.0 * m);
@@ -2021,11 +2023,11 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
             _ => draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SV),
         }
         match gem {
-            Some(_) if j == 0 && paid.0.is_some() => {}
+            Some(_) if j == 0 && seeded.is_some() => {}
             Some(g) => jw.draw(*g, p, 12.0 * m, now, 4320 + j as u32, Pose::default()),
             None => icons::sigil_icon(jw, Icon::Moves, p, 34.0 * m),
         }
-        if j == 0 && paid.0.is_some() {
+        if j == 0 && seeded.is_some() {
             jewel::sparkle(p + vec2(17.0, -17.0) * m, 6.0 * m, 0.0, hex(0x7fe0a8)); // a seed: it will grow
         }
         text_in(BODY, label, slot.x, slot.y + 40.0 * m, 13.0 * m, fade(if gem.is_none() { CREAM } else { LBL }, u));
@@ -2041,12 +2043,14 @@ fn draw_win(pl: &Play, kingdom: (u32, usize), paid: (Option<coven_meta::garden::
     let lockets = [(56.0, plant, Event::OpenPot), (140.0, "garden".to_string(), Event::Garden)].map(|(x, label, ev)| {
         let c = k.p(x, 690.0);
         screens::locket(jw, c, 27.0 * m, m, 1.0, Some(if x < 100.0 { LIGHT_OF[3] } else { ROSE }), true);
-        match (x < 100.0, paid.0) {
+        match (x < 100.0, seeded) {
             (true, Some(s)) => sprout(s, c, 95.0 * m),
             (true, None) => icons::sigil_icon(jw, Icon::Seeds, c, 46.0 * m),
             _ => screens::road::castle_icon(c, 42.0 * m),
         }
-        text_in(BODY, &label, c.x, c.y + 46.0 * m, 13.0 * m, SV);
+        // a long name shrinks to fit about 100 mock px
+        let size = 13.0 * m * (100.0 * m / text_w(BODY, &label, 13.0 * m)).min(1.0);
+        text_in(BODY, &label, c.x, c.y + 46.0 * m, size, SV);
         (Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m), ev)
     });
 

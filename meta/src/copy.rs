@@ -175,12 +175,7 @@ pub const POKES: [&str; 9] = [
 ];
 
 /// What she says when tapped on Reunion, welcoming the player back (#470).
-pub const REUNION_POKES: [&str; 5] = ["I missed you so much! ✨", "you're back! the stars waited", "welcome home, star-friend", "I kept your spot warm ✨", "I'm so glad you came back"];
-
-/// What the "+N moves" locket on Reunion says when tapped: waiting while the gift is due, else already paid (#470).
-pub fn reunion_gift_line(return_due: bool) -> &'static str {
-    if return_due { "waiting after your next focus ✨" } else { "already in your bank ✨" }
-}
+pub const REUNION_POKES: [&str; 5] = ["I'm so happy you're here! ✨", "you're back! the stars waited", "welcome home, star-friend", "I kept your spot warm ✨", "I'm so glad you came back"];
 
 /// What she says when tapped on StarterGift, over the gift (#470).
 pub const GIFT_POKES: [&str; 5] = ["it's all yours, go on! ✨", "I saved every spark for you", "one minute of focus, one move ✨", "ready when you are, star-friend", "that's a whole spell of moves!"];
@@ -201,8 +196,8 @@ mod tests {
 
     #[test]
     fn reunion_gift_line_follows_return_due() {
-        assert!(reunion_gift_line(true).contains("next focus"));
-        assert!(reunion_gift_line(false).contains(crate::reunion::GIFT_PAID));
+        assert!(crate::reunion::reunion_gift_line(true).contains("next focus"));
+        assert!(crate::reunion::reunion_gift_line(false).contains(crate::reunion::GIFT_PAID));
     }
 
     #[test]

@@ -120,11 +120,13 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
 
     // the spell to come, unlit: a full turn is an hour, one waiting star a minute clockwise from the top
     let (sc, rad) = (k.p(195.0, DIAL_Y), 104.0 * m);
+    // the seal's tap rect is in the dial's outer band; a press there is the seal's, not a wind
+    let seal_rect = k.r(195.0 - 24.0, SEAL_Y - 24.0, 48.0, 48.0);
     let d = pointer() - sc;
     // a drag starts only on a real press in the ring band (not a finger still down from the tap that opened this
     // screen); macroquad keeps the emulated mouse down after a cancelled touch, so no touches means lifted
     let down = is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty());
-    pick.1 = down && (pick.1 || pressed() && (0.55..1.45).contains(&(d.length() / rad)));
+    pick.1 = down && (pick.1 || pressed() && (0.55..1.45).contains(&(d.length() / rad)) && !seal_rect.contains(pointer()));
     if pick.1 {
         pick.0 = dial(pick.0, turn_at(d));
     }
@@ -160,7 +162,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     draw_circle(seal.x, seal.y, 17.0 * m, WAX);
     draw_circle_lines(seal.x, seal.y, 12.0 * m, 1.3 * m, WAX_DARK);
     jewel::sparkle(seal, 9.0 * m, 0.0, BLUSH);
-    screens::blocked(Rect::new(seal.x - 24.0 * m, seal.y - 24.0 * m, 48.0 * m, 48.0 * m), "finish this spell and the seal is yours ✨");
+    screens::blocked(seal_rect, "finish this spell and the seal is yours ✨");
 
     // the break: one moon a minute, no words
     waning_moons(jw, k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
@@ -236,9 +238,10 @@ mod tests {
         let (card, begin) = (r(CARD), r(BEGIN));
         // the seal link's 44px rect, as wide as the column, in the card's slot
         let seal = link_hit(16.0, SEAL_LINK_Y, 13.0, 358.0, 1.0);
+        let seal_gem = Rect::new(195.0 - 24.0, SEAL_Y - 24.0, 48.0, 48.0);
         for n in 0..=6 {
             let ward = ward_hit(195.0, WARD_Y, n, 1.0);
-            for (a, b) in [(ward, card), (ward, begin), (card, begin), (ward, seal), (seal, begin)] {
+            for (a, b) in [(ward, card), (ward, begin), (card, begin), (ward, seal), (seal, begin), (seal_gem, begin), (seal_gem, card), (seal_gem, ward)] {
                 assert!(!a.overlaps(&b), "{a:?} overlaps {b:?} with {n} lockets");
             }
         }

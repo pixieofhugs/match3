@@ -22,6 +22,14 @@ pub fn draw_stage(art: [&Plants; 3], bud: Bud, stage: Stage, base: Vec2, h: f32)
     }
 }
 
+/// Whether `bud` has art to draw (`draw_stage` draws nothing without).
+pub fn has_art(bud: Bud) -> bool {
+    match bud {
+        Bud::Plant(s) => matches!(s.info().1, Category::Veggies | Category::Fruits | Category::Mushrooms),
+        Bud::Crystal(_) => true,
+    }
+}
+
 /// The art set and index a bud draws from; None for species without art yet.
 fn art_of(art: [&Plants; 3], bud: Bud) -> Option<(&Plants, usize)> {
     match bud {
