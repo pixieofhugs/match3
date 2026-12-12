@@ -169,7 +169,7 @@ pub fn days_to_unlock(per_day: u32) -> Vec<(crate::xp::Unlock, Option<u32>)> {
     let r = run(&Scenario { days: 90, per_day, away: 0..0, ..Default::default() });
     crate::xp::UNLOCKS
         .iter()
-        .filter(|row| matches!(row.1, crate::xp::Unlock::Place(_) | crate::xp::Unlock::Animal(_)))
+        .filter(|row| matches!(row.1, crate::xp::Unlock::Place(_) | crate::xp::Unlock::Animal(_) | crate::xp::Unlock::Burner))
         .map(|row| (row.1, r.days.iter().find(|d| d.level >= row.0).map(|d| d.day + 1)))
         .collect()
 }
@@ -213,7 +213,7 @@ mod tests {
     #[test]
     fn places_and_animals_wake_by_453s_pacing_days_at_three_sessions_a_day() {
         use crate::{barn::Animal::*, xp::Unlock::*};
-        let want = [(Place("kitchen"), 2), (Place("barn"), 4), (Animal(Hen), 4), (Place("caves"), 7), (Animal(Cow), 9), (Animal(Bees), 14), (Animal(Sheep), 18)];
+        let want = [(Place("kitchen"), 2), (Place("barn"), 4), (Animal(Hen), 4), (Place("caves"), 7), (Animal(Cow), 9), (Burner, 12), (Animal(Bees), 14), (Animal(Sheep), 18)];
         let got = days_to_unlock(3);
         for (u, day) in want {
             let at = got.iter().find(|g| g.0 == u).and_then(|g| g.1);

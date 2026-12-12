@@ -44,6 +44,8 @@ pub enum Screen {
     BarnPlace,
     /// The Caves' crystals and mushrooms, and a crystal's magic (#439).
     CavesPlace,
+    /// The Kitchen's burners, setting a pot and the recipe book (#434).
+    KitchenPlace,
     /// Today's question and earlier answers.
     Journal,
     /// Shown once after 3+ days away.
@@ -103,6 +105,8 @@ pub enum Event {
     OpenBarn,
     /// Main's Caves, once they wake; Win's plant locket for a mushroom seed.
     OpenCaves,
+    /// Main's Kitchen, once it wakes.
+    OpenKitchen,
     OpenHerbarium,
     OpenJournal,
     /// Settings' "Name, pronouns, title".
@@ -174,6 +178,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main, OpenGarden, _) => (GardenPlace, vec![]),
         (Main, OpenBarn, _) => (BarnPlace, vec![]),
         (Main, OpenCaves, _) => (CavesPlace, vec![]),
+        (Main, OpenKitchen, _) => (KitchenPlace, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
         (Main, OpenPotBloom(_), _) => (Bloom, vec![]),
@@ -181,14 +186,14 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
-        (Main | Settings | Apps { .. } | FocusRun | GardenPlace | BarnPlace | CavesPlace | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
+        (Main | Settings | Apps { .. } | FocusRun | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (Bloom, vec![]),
         (Settings, OpenCreate, _) => (Create { editing: true }, vec![]),
         (Create { editing: true }, Meet { .. } | Back, _) => (Settings, vec![]),
         (Create { editing: false }, Meet { gift: true }, _) => (StarterGift, vec![]),
         // a save from before Create existed was already gifted
         (Create { editing: false }, Meet { gift: false }, _) => (Main, vec![]),
-        (FocusSetup | FocusRun | FocusDone | GardenPlace | BarnPlace | CavesPlace | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Garden | Poured, _) => (Main, vec![]),
+        (FocusSetup | FocusRun | FocusDone | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Garden | Poured, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),
@@ -713,7 +718,7 @@ mod tests {
 
     #[test]
     fn main_opens_every_home_and_care_screen_and_each_goes_back() {
-        for (ev, to) in [(OpenFocus, FocusSetup), (OpenPot, PotSheet), (OpenFeed, Feed), (OpenGarden, GardenPlace), (OpenCaves, CavesPlace), (OpenJournal, Journal)] {
+        for (ev, to) in [(OpenFocus, FocusSetup), (OpenPot, PotSheet), (OpenFeed, Feed), (OpenGarden, GardenPlace), (OpenCaves, CavesPlace), (OpenKitchen, KitchenPlace), (OpenJournal, Journal)] {
             assert_eq!(next(Main, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (Main, vec![]));
         }

@@ -1,5 +1,5 @@
 //! ADR 0003 rule 8: every save a shipped build wrote still loads. One fixture per layout era in tests/saves/.
-use coven_meta::{garden::Species, garden::Bud, xp, Save};
+use coven_meta::{garden::Species, garden::Bud, kitchen::Dish, xp, Save};
 
 fn load(name: &str) -> Save {
     let p = format!("{}/tests/saves/{name}/save.json", env!("CARGO_MANIFEST_DIR"));
@@ -42,6 +42,7 @@ fn current_save_loads_and_round_trips() {
     let s = load("v1_current");
     assert_eq!((s.bank.moves, s.progress.level(), s.garden.pots[2]), (77, 3, Some(Bud::Plant(Species::Daisy))));
     assert!(s.calm && xp::xp_for(3) <= 400);
+    assert_eq!((s.kitchen.book.clone(), s.kitchen.left(0), s.kitchen.dishes[Dish::Punch as usize]), (vec![Dish::PumpkinSoup], Some(6), 1));
     assert_eq!(Save::from_json(&s.to_json()), Ok(s.clone()));
     // serde fills a missing field with its default, so the round trip alone can't tell a stale fixture: compare the JSON itself
     let fixture = std::fs::read_to_string(format!("{}/tests/saves/v1_current/save.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
@@ -67,4 +68,11 @@ fn barn_era_save_gets_empty_caves() {
 fn caves_era_save_greets_every_animal_once() {
     let s = load("v1_caves");
     assert_eq!((s.bank.moves, s.barn.greeted), (77, [false; 4]), "from before the Barn's hellos: none said yet");
+}
+
+#[test]
+fn greeted_era_save_gets_an_empty_kitchen() {
+    let s = load("v1_greeted");
+    assert_eq!((s.bank.moves, s.barn.greeted), (77, [false; 4]));
+    assert_eq!(s.kitchen, Default::default(), "from before the Kitchen: no pots, no book, no dishes");
 }
