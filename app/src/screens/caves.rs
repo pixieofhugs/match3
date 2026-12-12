@@ -191,7 +191,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     // the picker: one gem locket per nook (crystals, then mushrooms), then the tunnel deeper in; it swipes by pages
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
     let shelf = parts::shelf(3, k.r(9.0, 604.0, 370.0, 100.0), NOOKS + 1, 74.0 * m, pick);
-    place::first_tap(OPEN.get(), (0..=NOOKS).filter(|&i| shelf.shown(i)).map(|i| vec2(shelf.x(i), k.p(0.0, 648.0).y)), 25.0 * m, m);
+    place::first_tap(OPEN.get(), (0..=NOOKS).filter(|&i| shelf.shown(i)).map(|i| (vec2(shelf.x(i), k.p(0.0, 648.0).y), if i == pick { 29.0 } else { 25.0 } * m)), m);
     sweep_nooks(save, store, &shelf, moving.is_none());
     let sweeping = SWEEPING.get();
     shelf.clip();

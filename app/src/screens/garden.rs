@@ -402,7 +402,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     }
     let sweeping = f.active && !sow;
     SWEEP.set(sweep);
-    place::first_tap(OPEN.get(), (0..n + sleeping.is_some() as usize + 1).map(|i| k.p(46.0 + i as f32 * 74.0, 648.0)), 25.0 * m, m);
+    place::first_tap(OPEN.get(), (0..n + sleeping.is_some() as usize + 1).map(|i| (lockets(&k, i), if i == pick { 29.0 } else { 25.0 } * m)), m);
     for i in 0..n + sleeping.is_some() as usize + 1 {
         let grow = pop(e, 0.55 + 0.08 * i as f32, 0.35);
         if grow <= 0.0 {

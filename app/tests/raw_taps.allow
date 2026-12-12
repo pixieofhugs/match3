@@ -16,6 +16,6 @@ screens/intro.rs 1
 screens/kitchen.rs 9
 screens/last_cast.rs 1
 screens/parts.rs 1
-screens/place.rs 2
+screens/place.rs 3
 screens/pot_sheet.rs 2
 screens/thoughts.rs 2

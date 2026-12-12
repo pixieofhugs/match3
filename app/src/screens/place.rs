@@ -88,17 +88,17 @@ thread_local! {
 }
 
 /// Logs `place_first_tap` on the first tap after the place opened at `open` (`get_time()`), once per visit (#734).
-/// `was_locket` is 1 when the tap hit one of the picker's `lockets` (centres, resting radius `r`, hit as in `sleeping`).
-pub fn first_tap(open: f64, lockets: impl IntoIterator<Item = Vec2>, r: f32, m: f32) {
-    let on = |p| on_locket(p, lockets, r, m);
+/// `was_locket` is 1 when the tap hit one of the picker's `lockets` (centre and drawn radius, hit as in `sleeping`).
+pub fn first_tap(open: f64, lockets: impl IntoIterator<Item = (Vec2, f32)>, m: f32) {
+    let on = |p| on_locket(p, lockets, m);
     if let Some(line) = first_tap_line(FIRST_TAP.get(), open, pressed().then(|| (get_time(), on(pointer())))) {
         FIRST_TAP.set(open);
         crate::log::log("place_first_tap", &line);
     }
 }
 
-fn on_locket(p: Vec2, lockets: impl IntoIterator<Item = Vec2>, r: f32, m: f32) -> bool {
-    lockets.into_iter().any(|c| round_hit(c, r + 10.0 * m).contains(p))
+fn on_locket(p: Vec2, lockets: impl IntoIterator<Item = (Vec2, f32)>, m: f32) -> bool {
+    lockets.into_iter().any(|(c, r)| round_hit(c, r + 10.0 * m).contains(p))
 }
 
 /// The `place_first_tap` fields for a `tap` (when, whether on a locket) on the visit opened at `open`, unless `logged` it.
@@ -188,8 +188,10 @@ mod tests {
 
     #[test]
     fn a_tap_in_the_gap_between_lockets_is_not_a_locket_tap() {
-        let cs = [vec2(46.0, 648.0), vec2(120.0, 648.0)];
-        assert!(on_locket(vec2(120.0, 680.0), cs, 25.0, 1.0));
-        assert!(!on_locket(vec2(83.0, 648.0), cs, 25.0, 1.0)); // midway, in the gap
+        let cs = [(vec2(46.0, 648.0), 25.0), (vec2(120.0, 648.0), 25.0)];
+        assert!(on_locket(vec2(120.0, 680.0), cs, 1.0));
+        assert!(!on_locket(vec2(83.0, 648.0), cs, 1.0)); // midway, in the gap
+        assert!(on_locket(vec2(120.0, 686.0), [(vec2(120.0, 648.0), 29.0)], 1.0)); // 38 off the chosen locket
+        assert!(!on_locket(vec2(120.0, 686.0), cs, 1.0));
     }
 }

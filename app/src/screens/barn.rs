@@ -206,7 +206,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     // the picker: one gem locket per awake animal, then the next arrival asleep, then the barn door
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
     let sleeping = Animal::ALL.get(awake.len()).map(|a| a.arrives());
-    place::first_tap(OPEN.get(), (0..awake.len() + sleeping.is_some() as usize + 1).map(|i| k.p(46.0 + i as f32 * 74.0, 648.0)), 25.0 * m, m);
+    place::first_tap(OPEN.get(), (0..awake.len() + sleeping.is_some() as usize + 1).map(|i| (lockets(&k, i), if i == pick { 29.0 } else { 25.0 } * m)), m);
     for i in 0..awake.len() + sleeping.is_some() as usize + 1 {
         let grow = pop(e, 0.55 + 0.08 * i as f32, 0.35);
         if grow <= 0.0 {
@@ -643,7 +643,8 @@ mod tests {
 
     #[test]
     fn a_sweep_only_crosses_full_lockets_and_collects_each_basket_once() {
-        let centre = |i: usize| vec2(46.0 + i as f32 * 74.0, 648.0);
+        let k = Mock { o: Vec2::ZERO, m: 1.0 };
+        let centre = |i: usize| lockets(&k, i);
         let full = [true, false, true];
         assert_eq!(over_locket(&full, centre(0), centre, 32.0), Some(0));
         assert_eq!(over_locket(&full, centre(1), centre, 32.0), None, "an empty locket isn't crossed");
