@@ -2918,8 +2918,8 @@ fn gallery(jw: &Jewels, u: f32) {
 }
 
 fn conf() -> Conf {
-    // a SIGILS_FRAMES run turns vsync off, so a frame's time is what it costs, not the wait for the display
-    let platform = miniquad::conf::Platform { swap_interval: std::env::var("SIGILS_FRAMES").is_ok().then_some(0), ..Default::default() };
+    // a SIGILS_FRAMES run turns vsync off, so a frame's time is what it costs, not the wait for the display; a SIGILS_STEP run too, since a hidden window gets few vsyncs
+    let platform = miniquad::conf::Platform { swap_interval: (std::env::var("SIGILS_FRAMES").is_ok() || step().is_some()).then_some(0), ..Default::default() };
     Conf { window_title: "Starshine Sigils".into(), window_width: 540, window_height: 960, high_dpi: true, sample_count: 4, platform, ..Default::default() }
 }
 
@@ -2956,7 +2956,7 @@ async fn main() {
     }
     jewel::sparkle(vec2(screen_width(), screen_height()) / 2.0, 14.0 * u, 0.0, Color::new(1.0, 1.0, 1.0, 0.9));
     next_frame().await;
-    let mut seed = (miniquad::date::now() * 1000.0) as u64;
+    let mut seed = if step().is_some() { 1 } else { (miniquad::date::now() * 1000.0) as u64 }; // a SIGILS_STEP run deals the same board
     let (store, mut save) = store::Store::open();
     // the debug blocks below change the save, so they only run on a memory-only SIGILS_BANK save
     let test_run = store::test_bank().is_some();
@@ -3875,6 +3875,26 @@ fn dead_hook(pl: &mut Play) {
         }
         pl.game.cells = dead.clone();
     }
+}
+
+thread_local! {
+    static FRAMES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+/// Desktop testing: SIGILS_STEP=secs runs the clock a fixed step per frame, so two shot runs draw the same frames
+/// and can be pixel-diffed (#329). These shadow the prelude's for everything that draws.
+fn step() -> Option<f64> {
+    static STEP: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    *STEP.get_or_init(|| std::env::var("SIGILS_STEP").ok().and_then(|s| s.parse().ok()))
+}
+fn get_time() -> f64 {
+    step().map_or_else(macroquad::time::get_time, |s| FRAMES.get() as f64 * s)
+}
+fn get_frame_time() -> f32 {
+    step().map_or_else(macroquad::time::get_frame_time, |s| s as f32)
+}
+async fn next_frame() {
+    FRAMES.set(FRAMES.get() + 1);
+    macroquad::window::next_frame().await
 }
 
 /// Desktop testing: SIGILS_SHOT=file.png saves a screenshot SIGILS_SHOT_AT seconds in (default 2.5), then quits.
