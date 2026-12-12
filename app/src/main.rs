@@ -81,8 +81,12 @@ struct Play {
     swapped: bool,
     /// The win's leftover level moves have gone to the bank.
     credited: bool,
-    /// The level's end (log line, loss payout, event) has run once.
+    /// The level's end (log line, event) has run once.
     ended: bool,
+    /// The loss payout ran, on the frame the board first read as lost.
+    lost_paid: bool,
+    /// The cells `over()` last searched for a legal move, and whether there was none: it only searches again once they change.
+    dead: std::cell::RefCell<(Vec<Cell>, bool)>,
     /// Set when the board is opened; it takes no swipes until the finger that opened it lifts.
     wait_lift: bool,
     /// Frost layers as shown, and the break effects playing: (effect, cell, start time).
@@ -143,11 +147,25 @@ struct Play {
 /// Seconds without a swap before the board pulses a move.
 const HINT_AFTER: f32 = 5.0;
 
-/// `Some(first)` on every frame the finished level has settled, `first` true only the once: the log line and the loss
-/// payout run on `first`, but the end event is sent every settled frame, since `Flow::step` drops events while busy.
+/// `Some(first)` on every frame the finished level has settled, `first` true only the once: the log line runs on `first`, but the end event is sent every settled frame, since `Flow::step` drops events while busy.
 fn end_due(pl: &mut Play) -> Option<bool> {
-    let settled = pl.queue.is_empty() && pl.dust.is_empty() && pl.game.over();
+    let settled = pl.queue.is_empty() && pl.dust.is_empty() && pl.over();
     settled.then(|| !std::mem::replace(&mut pl.ended, true))
+}
+
+/// Pays the level's end once, on the frame core decides it, so a restart or a kill mid-cascade can't lose it (#485).
+fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) -> Option<(Option<coven_meta::garden::Species>, [u32; 6])> {
+    if pl.game.won() && !pl.credited {
+        pl.credited = true;
+        let (s, mana) = save.level_won(idx, pl.game.moves_left, pl.game.cleared, seed);
+        return Some((Some(s), mana));
+    }
+    if pl.over() && !pl.game.won() && !pl.lost_paid {
+        pl.lost_paid = true;
+        return_charms(pl, &mut save.satchel, false); // the charms were spent for nothing: back they come (#437)
+        return Some((None, save.garden.lose(pl.game.cleared)));
+    }
+    None
 }
 
 /// The idle clock one frame on: it runs while nothing is happening and resets the moment `busy`.
@@ -155,6 +173,17 @@ fn idle_tick(idle: f32, dt: f32, busy: bool) -> f32 {
     if busy { 0.0 } else { idle + dt }
 }
 impl Play {
+    /// `Game::over`, but the legal-move search runs once per board, not once per call (#490).
+    fn over(&self) -> bool {
+        let g = &self.game;
+        g.won() || g.moves_left == 0 || {
+            let mut d = self.dead.borrow_mut();
+            if d.0 != g.cells {
+                *d = (g.cells.clone(), g.legal_moves().is_empty());
+            }
+            d.1
+        }
+    }
     fn new(level: &Level, level_no: usize, seed: u64) -> Play {
         let start = Some(format!("level={level_no} seed={seed} moves={}", level.moves));
         let game = Game::new(level, seed);
@@ -187,6 +216,8 @@ impl Play {
             swapped: false,
             credited: false,
             ended: false,
+            lost_paid: false,
+            dead: Default::default(),
             wait_lift: false,
             fx: Vec::new(),
             seeds: 0,
@@ -729,7 +760,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     pl.pulse.iter_mut().for_each(|p| *p = (*p - dt * 3.0).max(0.0));
     pl.held = if pl.press.is_some() { pl.held + dt } else { 0.0 };
     // the idle hint (follows the tutorial switch): any touch, swap, item or settling board resets it
-    let busy = !teach || !pl.queue.is_empty() || pl.press.is_some() || pl.armed.is_some() || pl.guide.is_some() || pl.game.over() || pl.frozen || is_mouse_button_down(MouseButton::Left);
+    let busy = !teach || !pl.queue.is_empty() || pl.press.is_some() || pl.armed.is_some() || pl.guide.is_some() || pl.over() || pl.frozen || is_mouse_button_down(MouseButton::Left);
     pl.idle = idle_tick(pl.idle, dt, busy);
     if pl.idle < HINT_AFTER {
         pl.hint = None;
@@ -860,7 +891,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
         }
         return;
     }
-    if pl.game.over() || pl.frozen {
+    if pl.over() || pl.frozen {
         return;
     }
     if pl.wait_lift {
@@ -3147,15 +3178,11 @@ async fn main() {
                         sfx::play(["swap-1", "swap-2"][macroquad::rand::gen_range(0, 2)]);
                         store.write(&save);
                     }
-                    if pl.game.won() && pl.queue.is_empty() && !pl.credited {
-                        pl.credited = true;
-                        save.bank.credit(pl.game.moves_left); // the level's leftover moves come back as a bonus
-                        let (s, mana) = save.garden.win(pl.game.cleared, seed, save.progress.level());
-                        save.progress.won(idx); // pushes the invaders back a step
-                        paid = (Some(s), mana);
+                    if let Some(p) = pay_end(&mut pl, &mut save, idx, seed) {
+                        paid = p;
                         store.write(&save);
                     }
-                    if save.bank.is_empty() && pl.queue.is_empty() && !pl.game.over() {
+                    if save.bank.is_empty() && pl.queue.is_empty() && !pl.over() {
                         evs.push(Event::BankRanOut);
                     }
                     if let Some(first) = end_due(&mut pl) {
@@ -3164,11 +3191,6 @@ async fn main() {
                             log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, pl.game.moves_left));
                             pl.end_t = 0.0;
                             one_more = false;
-                            if !pl.game.won() {
-                                paid = (None, save.garden.lose(pl.game.cleared));
-                                return_charms(&mut pl, &mut save.satchel, false); // the charms were spent for nothing: back they come (#437)
-                                store.write(&save);
-                            }
                         }
                         evs.push(if pl.game.won() { Event::LevelWon } else { Event::LevelLost });
                     }
@@ -3667,10 +3689,29 @@ mod tests {
         let mut pl = Play::new(&level, 1, 1);
         assert_eq!(end_due(&mut pl), None); // still playing
         pl.game.moves_left = 0;
-        assert!(pl.game.over());
+        assert!(pl.over());
         assert_eq!(end_due(&mut pl), Some(true));
         // a dropped event is re-sent: later frames still say "settled", but only the first pays
         assert_eq!(end_due(&mut pl), Some(false));
+    }
+
+    #[test]
+    fn a_win_pays_mid_cascade_and_a_loss_pays_once() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let mut save = coven_meta::Save::new();
+        let mut pl = Play::new(&level, 1, 1);
+        assert!(pay_end(&mut pl, &mut save, 0, 1).is_none());
+        pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
+        pl.queue.push_back(Phase::Swap(0, 1)); // the cascade is still animating
+        let wins = save.progress.wins;
+        assert!(pay_end(&mut pl, &mut save, 0, 1).is_some());
+        assert_eq!((save.progress.wins, save.progress.reached), (wins + 1, 1));
+        assert!(pay_end(&mut pl, &mut save, 0, 1).is_none(), "only once");
+        let mut pl = Play::new(&level, 1, 1);
+        pl.game.moves_left = 0;
+        assert!(pay_end(&mut pl, &mut save, 0, 1).is_some());
+        assert!(pay_end(&mut pl, &mut save, 0, 1).is_none(), "a loss pays once");
     }
 
     #[test]
