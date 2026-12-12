@@ -272,7 +272,11 @@ impl Play {
     /// None for a run this build can't replay (a cell off the board, a bad palette); a move that no longer goes
     /// (the level was edited) ends the replay there.
     fn resume(level: &Level, r: &coven_meta::Run) -> Option<Play> {
-        if r.palette.is_empty() || r.palette.iter().any(|&c| c as usize >= GEMS.len()) {
+        // 3+ distinct colours, as level files hold (core's deal loops forever on fewer); opening colours must be real gems
+        let mut distinct = r.palette.clone();
+        distinct.sort_unstable();
+        distinct.dedup();
+        if distinct.len() < 3 || distinct.iter().any(|&c| c as usize >= GEMS.len()) || r.opening.iter().any(|o| o.1 as usize >= GEMS.len()) {
             return None;
         }
         let mut pl = Play::dealt(level, r.level + 1, r.seed, r.palette.clone());
@@ -2203,7 +2207,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     // what it made: the seed as its sprout in its rarity ring, the top two mana colours, and the moves back to the bank
     let mut loot: Vec<(Option<u8>, String)> = Vec::new();
     if let Some(s) = paid.0 {
-        loot.push((Some(screens::pot_sheet::RARITY_GEM[s.rarity() as usize]), s.name().to_string()));
+        loot.push((Some(screens::pot_sheet::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
     }
     let mut top: Vec<usize> = (0..6).filter(|&g| paid.1[g] > 0).collect();
     top.sort_by_key(|&g| std::cmp::Reverse(paid.1[g]));
@@ -2227,7 +2231,10 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
         match (j, seeded, gem) {
             (0, Some(s), Some(g)) => {
                 draw_circle_lines(p.x, p.y, 23.0 * m, 2.6 * m, GEMS[*g as usize]);
-                sprout(s, p, 100.0 * m);
+                // a seed packet with the plant printed on its front, not the grown plant (#659)
+                let k = 0.4 * m;
+                screens::bloom::packet(jw, p, k, *g, now);
+                screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Bloom, p + vec2(0.0, 46.0 * k), 45.0 * k);
             }
             _ => draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SILVER),
         }
@@ -2236,12 +2243,9 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
             Some(g) => jw.draw(*g, p, 12.0 * m, now, 4320 + j as u32, Pose::default()),
             None => icons::sigil_icon(jw, Icon::Moves, p, 34.0 * m),
         }
-        if j == 0 && seeded.is_some() {
-            jewel::sparkle(p + vec2(17.0, -17.0) * m, 6.0 * m, 0.0, SEED_GREEN); // a seed: it will grow
-        }
         // the reward counts up from 0 as the last stamp lands
         let shown = if gem.is_none() { format!("+{}", win_reward(pl.game.moves_left, t)) } else { label.clone() };
-        text(Style::Label.px(13.0 * m).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
+        text(Style::Label.px(13.0 * m).fit(&shown, 74.0 * m).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
         stage::plain();
         let st = 0.72 + 0.16 * j as f32;
         let land = screen::win(t, st + 0.2, 0.3);
@@ -2919,7 +2923,7 @@ async fn main() {
             std::thread::sleep(std::time::Duration::from_secs(300));
         });
     }
-    let (mut stats, mut fingers) = (Vec::<String>::new(), 0);
+    let (mut stats, mut fingers) = (log::Stats::default(), 0);
     let mut star_rng = Rng::new(42);
     let stars: Vec<Vec2> = (0..70).map(|_| vec2(star_rng.below(1000) as f32, star_rng.below(1000) as f32) / 1000.0).collect();
     // a night sky with a sparkle up before the art loads, so the window never sits blank
@@ -3199,7 +3203,7 @@ async fn main() {
     }
     if std::env::var("SIGILS_STATS").is_ok() {
         mode = Screen::Stats { from_settings: false }; // desktop testing: open on the play stats
-        stats = log::summary(&log::read_all(&log::path()), log::now_ms());
+        stats = log::summary(&log::read_all(&log::path()), log::now_ms(), save.created_ms);
     }
     if std::env::var("SIGILS_GALLERY").is_ok() {
         mode = Screen::Gallery; // desktop testing: open on the board-element gallery
@@ -3414,15 +3418,7 @@ async fn main() {
                 text(Style::Gallery.px(26.0 * u).tint(GALLERY_INK), "B: back   hold T: talk   O: outfit   W: wave", vec2(screen_width() / 2.0, 40.0 * u), 0.5);
             }
             Screen::Stats { .. } => {
-                for (k, line) in stats.iter().enumerate() {
-                    text(Style::Gallery.px(24.0 * u).tint(GALLERY_INK), line, vec2(screen_width() / 2.0, (90.0 + 34.0 * k as f32) * u), 0.5);
-                }
-                text(Style::Gallery.px(18.0 * u).tint(GALLERY_INK), option_env!("SIGILS_VERSION").unwrap_or("dev build"), vec2(screen_width() / 2.0, screen_height() - 30.0 * u), 0.5);
-                let k = Mock::new();
-                let back = k.p(40.0, 38.0);
-                if corner_btn(&jw, back, 24.0 * k.m, Glyph::Back, k.m) {
-                    evs.push(Event::Back);
-                }
+                evs.extend(screens::stats::draw(&stats, std::env::var("SIGILS_STATS").is_ok_and(|v| v == "dev"), &jw));
             }
             Screen::Gallery => {
                 fx_page ^= is_key_pressed(KeyCode::F);
@@ -3691,7 +3687,7 @@ async fn main() {
                 (recent, labels) = (Vec::new(), Default::default()); // a day of app history needn't outlive the screen
             }
             if matches!(to, Screen::Stats { .. }) && !matches!(mode, Screen::Stats { .. }) {
-                stats = log::summary(&log::read_all(&log::path()), log::now_ms());
+                stats = log::summary(&log::read_all(&log::path()), log::now_ms(), save.created_ms);
             }
             if matches!(mode, Screen::Create { .. }) && !matches!(to, Screen::Create { .. }) {
                 // leaving Create drops an unsaved draft
@@ -4196,7 +4192,7 @@ mod tests {
         assert_eq!(pl.rec.opening.len(), 2);
         let (b, h) = (Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w }, pl.game.h);
         for _ in 0..3 {
-            let (i, j) = pl.game.bot_move().unwrap();
+            let (i, j) = pl.guide.or_else(|| pl.game.bot_move()).unwrap(); // the lesson refuses off-guide swaps (#642)
             swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
         }
         pl.game.twirl().unwrap(); // a teacup twirl, as the tap branch records it (use_item needs a window)
@@ -4208,6 +4204,10 @@ mod tests {
         let back = Play::resume(&level, &run).unwrap();
         assert_eq!((&back.game.cells, back.game.moves_left, &back.game.goals, &back.game.frost), (&pl.game.cells, pl.game.moves_left, &pl.game.goals, &pl.game.frost));
         assert_eq!((&back.shown, back.placed, back.touched, &back.rec), (&pl.game.cells, [false, true, false], true, &pl.rec));
+        // a hand-edited run that would hang the deal or draw a missing gem is refused
+        for bad in [coven_meta::Run { palette: vec![0, 0, 0], ..run.clone() }, coven_meta::Run { palette: vec![0, 1], ..run.clone() }, coven_meta::Run { opening: vec![(0, 9, 0)], ..run.clone() }] {
+            assert!(Play::resume(&level, &bad).is_none());
+        }
         // the level's end drops the run
         let mut back = back;
         back.game.moves_left = 0;

@@ -104,6 +104,18 @@ fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], cy: f32, now: f
     hit
 }
 
+const POP_SECS: f32 = 0.2;
+type Socks = (([bool; 6], f32), [f32; 6]);
+thread_local! {
+    /// ((sockets lit last frame, when last drawn), when each socket last popped)
+    static SOCK: std::cell::Cell<Socks> = const { std::cell::Cell::new((([false; 6], -9.0), [-9.0; 6])) };
+}
+
+/// How many of the six rune sockets a spell of `n` minutes lights: one per five minutes.
+fn sockets_lit(n: u32) -> usize {
+    (n as usize / 5).min(6)
+}
+
 /// `pick` is (minutes wound, finger on the dial), kept by the caller between visits. `access`: usage access is granted.
 pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
@@ -133,7 +145,21 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     let n = pick.0;
     let p = Preset { focus_min: n, break_min: (n / 5).max(1) };
     let at_turn = |f: f32| sc + Vec2::from_angle(f * TAU - TAU / 4.0) * rad;
-    spell(jw, sc, rad, n as usize, 0, now, m);
+    let lit = sockets_lit(n);
+    let pop = SOCK.with(|c| {
+        let (mut seen, mut start) = c.get();
+        let fresh = now - seen.1 > 0.5; // came back to the screen: no pops for sockets already lit
+        for i in 0..6 {
+            if i < lit && !seen.0[i] && !fresh {
+                start[i] = now;
+            }
+            seen.0[i] = i < lit;
+        }
+        seen.1 = now;
+        c.set((seen, start));
+        start.map(|s| (1.0 - (now - s) / POP_SECS).max(0.0))
+    });
+    parts::spell_sockets(jw, sc, rad, n as usize, 0, std::array::from_fn(|i| i < lit), pop, now, m);
     // the wound part of the dial: a soft rose track from the top round to the handle
     draw_arc(sc.x, sc.y, 96, rad - 3.0 * m, -90.0, 6.0 * m, n as f32 * 6.0, fade(PINK, 0.28));
     draw_arc(sc.x, sc.y, 96, rad - 0.8 * m, -90.0, 1.6 * m, n as f32 * 6.0, fade(BLUSH, 0.7));
@@ -209,6 +235,11 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_socket_lights_every_five_minutes() {
+        assert_eq!([4, 5, 25, 60].map(sockets_lit), [0, 1, 5, 6]);
+    }
 
     #[test]
     fn the_card_shows_until_access_is_granted() {
