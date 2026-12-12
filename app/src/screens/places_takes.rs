@@ -2449,6 +2449,7 @@ fn ingredient(i: u8, c: Vec2, w: f32, a: f32) {
 /// Cooking drops them in one by one, a pinch of amber mana flies from the header into the oven and lights it, her
 /// thread takes up the ladle, and a new recipe pops out of the "?" and flies into the recipe book.
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::needless_range_loop)]
 fn set_pot(jw: &Jewels, k: &Mock, big: Rect, bee: &bumbleina::Rig, e: f32, back: Vec2, now: f32) -> Option<Event> {
     let m = k.m;
     if let Ok(v) = std::env::var("SIGILS_KSEL") {
