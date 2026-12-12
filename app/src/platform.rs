@@ -31,6 +31,43 @@ pub fn vibrate(ms: i64, strength: i32) {
     let _ = (ms, strength);
 }
 
+/// Named buzzes as (ms, strength); tune a feel by editing its line. Pixel motors vary: tune on the phone.
+#[derive(Clone, Copy)]
+#[allow(dead_code)] // Pick, Star, LongPress wait for #615-#617, #619
+pub enum Buzz {
+    Swap,
+    Invalid,
+    Pick,
+    Star,
+    LongPress,
+    Win,
+    Blast,
+    Fire,
+}
+
+impl Buzz {
+    fn pattern(self) -> (i64, i32) {
+        match self {
+            Buzz::Swap => (8, 40),
+            Buzz::Invalid => (6, 30), // fired twice: now, and as the bounce lands
+            Buzz::Pick => (10, 50),
+            Buzz::Star => (25, 110),
+            Buzz::LongPress => (10, 50),
+            Buzz::Win => (40, 140),
+            Buzz::Blast => (60, 255),
+            Buzz::Fire => (12, 80),
+        }
+    }
+}
+
+/// Buzz `b` when `on` (the buzz toggle, `save.sounds[2]`); call it on the frame of its visible or audible cue.
+pub fn buzz(on: bool, b: Buzz) {
+    if on {
+        let (ms, strength) = b.pattern();
+        vibrate(ms, strength);
+    }
+}
+
 /// Which apps were in front between two Unix ms, as `wander::spans` reads it. Desktop (and the phone
 /// without usage access) has no log, so every minute pays.
 pub fn foreground_log(from: u64, to: u64) -> String {

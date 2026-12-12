@@ -761,9 +761,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     pl.stop = 0.06;
                     pl.shake = (2.0 + cleared.len() as f32 * 0.15).min(7.0) * u;
                 }
-                if pl.buzz {
-                    if blast { platform::vibrate(60, 255) } else { platform::vibrate(12, 80) }
-                }
+                platform::buzz(pl.buzz, if blast { platform::Buzz::Blast } else { platform::Buzz::Fire });
             }
         }
         if let (Phase::Fall(s), 0.0) = (phase, pl.t) {
@@ -784,6 +782,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     pl.wave = 0;
                     pl.shown.swap(a, bb);
                     pl.ids.swap(a, bb);
+                    platform::buzz(pl.buzz, platform::Buzz::Swap); // as the pieces land
                 }
                 Phase::Pop(cleared, _, created) => {
                     pop_sounds(pl.wave, &created);
@@ -811,7 +810,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     s.falls.iter().map(|f| f.1).chain(s.spawned.iter().copied()).for_each(|i| pl.land[i] = 0.0);
                     pl.shown = s.after;
                 }
-                Phase::Bounce(..) => {}
+                Phase::Bounce(..) => platform::buzz(pl.buzz, platform::Buzz::Invalid), // second tick, as it lands back
                 Phase::Hit(Step { clouds, frost, seeds, ribbons, jars, stones, brambles, towers, grew, .. }) => {
                     for (i, fx) in stones.into_iter().map(|i| (i, effects::Fx::Stone)).chain(brambles.into_iter().map(|i| (i, effects::Fx::Bramble))) {
                         pl.shown[i] = Cell::Empty;
@@ -958,6 +957,7 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
         }
         None if pl.shown[i].is_piece() && pl.shown[j].is_piece() => {
             sfx::play("swap-back");
+            platform::buzz(pl.buzz, platform::Buzz::Invalid);
             pl.queue.push_back(Phase::Bounce(i, j));
         }
         None => {}
@@ -3485,6 +3485,9 @@ async fn main() {
                             let left: u32 = pl.game.goals.iter().map(|g| g.1).sum::<u32>() + pl.game.blockers_left();
                             log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, pl.game.moves_left));
                             pl.end_t = 0.0;
+                            if pl.game.won() {
+                                platform::buzz(pl.buzz, platform::Buzz::Win);
+                            }
                             one_more = false;
                         }
                         evs.push(if pl.game.won() { Event::LevelWon } else { Event::LevelLost });
