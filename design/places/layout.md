@@ -48,6 +48,11 @@ The art the asset bot makes sits on this night plate. **Every slot's art is draw
 - **Hero:** the picked nook on a rock shelf in the dark (shelf centre 195, about 470, about 240 × 50), with stalactites across the top of the arch. **Wanted:** the rock shelf as one picture, plus an optional cave back wall to fill the arch.
 - **The moon forge** (melt into starshine) and **the charm bench** (set into a charm) are two lockets at the bottom right (centres 262 and 338, y 760). A grown crystal's ribbon, "use its magic", offers them. **Wanted:** both as icons about 60 × 60. Each opens its own small sheet; those are designed in a later round.
 
+### Caves, round 2
+- The forge and bench lockets are gone from the bottom. A grown crystal's ribbon, "use its magic", makes its three uses (outfit, moon forge, charm bench) bloom out of it as lockets inside the arch. The bottom right is the pantry (mushrooms), as on the Barn; the ribbon is back to 28, 736, 236 × 52.
+- **The magic moment** (about 4 s, choosing the moon forge): the crystal hums (rings pulse out), the three uses bloom out of it, the forge is tapped and the others fold back, the crystal lifts and gives its magic as a wavy stream of liquid starlight up into the forge, the forge brims and bursts into starshine ("+12 starshine"), and the crystal pal settles back as a baby crystal. The pal isn't used up; only its magic is.
+- Code draws the cave (walls, stalactites, a dripping pool, wall crystal clusters, spores, the mossy ledge). **Wanted later, optional:** icons for the outfit, moon forge and charm bench in place of the code ones.
+
 ## The milk moment (Barn, #438): "collecting should feel deeply joyful"
 3.5 s, played when you tap "collect milk" or the full basket. Stand-in shapes are used until the cow and milk art lands. Beats:
 1. **0.35–0.7 s, anticipation:** the cow squashes down a little, the lantern flares, and a ♪ rises.

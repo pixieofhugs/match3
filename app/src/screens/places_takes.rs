@@ -1286,58 +1286,384 @@ fn kitchen(jw: &Jewels) -> Option<Event> {
     back.then_some(Event::Back)
 }
 
-/// The Caves: the chosen nook big in the dark (crystals and mushrooms share the row), the forge and bench as lockets.
+/// The demo caves: (what, stage, name, focus minutes grown, minutes to grow). Crystals first, then mushrooms.
+const NOOKS: [(Bud, Stage, &str, u32, u32); 6] = [
+    (Bud::Crystal(Crystal::Amethyst), Stage::Bloom, "Amethyst", 40, 40),
+    (Bud::Crystal(Crystal::Opal), Stage::Bud, "Opal", 18, 40),
+    (Bud::Crystal(Crystal::Ruby), Stage::Sprout, "Ruby", 4, 45),
+    (Bud::Plant(Species::Glowcap), Stage::Bloom, "Glowcap", 20, 20),
+    (Bud::Plant(Species::Button), Stage::Bud, "Button", 8, 20),
+    (Bud::Plant(Species::Chanterelle), Stage::Sprout, "Chanterelle", 5, 30),
+];
+const VIOLET: usize = 5;
+const STARSHINE: Color = hex(0xffe9a8);
+
+/// The glow a nook gives off.
+fn tint_of(b: Bud) -> Color {
+    match b {
+        Bud::Crystal(Crystal::Amethyst) => hex(0xb98cff),
+        Bud::Crystal(Crystal::Opal) => hex(0xffc9ec),
+        Bud::Crystal(Crystal::Ruby) => hex(0xff6f91),
+        Bud::Crystal(Crystal::Sapphire) => hex(0x6cb8ff),
+        Bud::Crystal(Crystal::Emerald) => hex(0x6fdc8c),
+        Bud::Crystal(Crystal::Diamond) => hex(0xe8f4ff),
+        _ => hex(0x9ff0d8),
+    }
+}
+
+/// The Caves at the Barn's polish: the picked nook on a rock ledge in a cave lit by what grows on it (stalactites,
+/// a dripping pool, crystal clusters in the walls, drifting spores), the house frame round it. A grown crystal's
+/// ribbon, "use its magic", fans out its three uses; `SIGILS_MILK`/`SIGILS_MT` play choosing the moon forge.
+#[allow(clippy::needless_range_loop)]
 fn caves(jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let back = header(jw, &k, "the caves", crate::icons::Icon::Locked, 6);
+    let t = milk_t();
+    let used = MILKED.get().is_some() && t.is_none();
     let pick = CPICK.get();
+    crate::screens::plate();
+    let back = k.p(40.0, 45.0);
+    locket(jw, back, 20.0 * m, m, 1.0, Some(LAVENDER), true);
+    glyph(Glyph::Close, back, 17.0 * m, SV);
+    heading("the caves", k.p(195.0, 56.0), 26.0 * m, 0.5);
+    mana_drop(jw, k.p(326.0, 45.0), 12.0 * m, GEMS[VIOLET], now);
+    text_in(BODY, "6", k.p(352.0, 45.0).x, k.p(0.0, 52.0).y, 20.0 * m, SV);
+    let e = entry();
     let big = k.r(52.0, 100.0, 286.0, 430.0);
-    arch(jw, &k, big, hex(0x1d1638), hex(0x0e0a1f), GEMS[5], now);
-    // the cave: a rock shelf and stalactites, little glints in the walls
-    for i in 0..7 {
-        let x = big.x + big.w * (0.12 + 0.13 * i as f32);
-        let h = (18.0 + 26.0 * jewel::hash(310, i)) * m;
-        draw_triangle(vec2(x - 9.0 * m, big.y + big.w * 0.6), vec2(x + 9.0 * m, big.y + big.w * 0.6), vec2(x, big.y + big.w * 0.6 + h), hex(0x2a2048));
+    let stage_of = |i: usize| if i == 0 && (used || t.is_some_and(|t| t > 3.1)) { Stage::Sprout } else { NOOKS[i].1 };
+    cave(jw, &k, big, art, pick, stage_of(pick), t.filter(|_| pick == 0), now);
+    let (bud, _, name, mins, need) = NOOKS[pick];
+    let crystal = matches!(bud, Bud::Crystal(_));
+    if t.is_none() {
+        let line = match pick {
+            0 if used => "grows again in 40 min".to_string(),
+            _ if mins >= need && crystal => "grown · full of magic".to_string(),
+            _ if mins >= need => "ready to pick".to_string(),
+            _ => format!("grows in {} min", need - mins),
+        };
+        plaque(big, name, &line, 1.0, m, now);
     }
-    for i in 0..10 {
-        let p = big.point() + vec2(big.w * (0.1 + 0.8 * jewel::hash(320, i)), big.h * (0.35 + 0.5 * jewel::hash(321, i)));
-        let tw = 0.5 + 0.5 * (now * 1.3 + i as f32 * 1.9).sin();
-        jewel::sparkle(p, 4.0 * m * tw, 45.0, fade(GEMS[5], 0.8 * tw));
+
+    // the picker: one gem locket per nook (crystals, then mushrooms); the row scrolls on to a sleeping nook and
+    // the tunnel deeper in
+    for i in 0..5 {
+        let grow = pop(e, 0.55 + 0.08 * i as f32, 0.35);
+        if grow <= 0.0 {
+            continue;
+        }
+        let c = k.p(46.0 + i as f32 * 74.0, 648.0);
+        let chosen = i == pick;
+        let r = if chosen { 29.0 } else { 25.0 } * m * grow;
+        let (b, _, name, mins, need) = NOOKS[i];
+        let st = stage_of(i);
+        let tap = gem_locket(jw, c, r, VIOLET, chosen, m, now, &|c| {
+            crate::screens::pot_sheet::draw_stage(art, b, st, c + vec2(0.0, r * 0.62), r * match st { Stage::Bloom => 1.3, Stage::Bud => 1.8, Stage::Sprout => 3.0 })
+        });
+        let f = if i == 0 && (used || t.is_some_and(|t| t > 3.1)) { 0.0 } else { mins as f32 / need as f32 };
+        draw_arc(c.x, c.y, 40, r + 5.0 * m, -90.0, 1.2 * m, 360.0, fade(DIM_VIOLET, 0.6));
+        if f > 0.0 {
+            draw_arc(c.x, c.y, 40, r + 5.0 * m, -90.0, 2.6 * m, 360.0 * f.min(1.0), GEMS[VIOLET]);
+            let tip = c + Vec2::from_angle((-90.0 + 360.0 * f.min(1.0)).to_radians()) * (r + 5.0 * m);
+            jewel::sparkle(tip, 5.0 * m, 0.0, fade(WHITE, 0.9));
+        }
+        if f >= 1.0 {
+            notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
+        }
+        text_a(BODY, &name.to_lowercase(), c.x, c.y + r + 22.0 * m, 12.5 * m, if chosen { SV } else { LBL }, 0.5);
+        if t.is_none() && i != pick && tap {
+            SWITCH.set((pick, get_time()));
+            CPICK.set(i);
+        }
     }
-    let shelf = vec2(big.center().x, big.bottom() - 60.0 * m);
-    draw_ellipse(shelf.x, shelf.y + 10.0 * m, 120.0 * m, 26.0 * m, 0.0, hex(0x3a2f5c));
-    draw_ellipse(shelf.x, shelf.y + 4.0 * m, 108.0 * m, 18.0 * m, 0.0, hex(0x4a3f72));
-    let nooks: [(Bud, Stage, &str, &str); 6] = [
-        (Bud::Crystal(Crystal::Amethyst), Stage::Bloom, "amethyst", "grown · choose its magic"),
-        (Bud::Crystal(Crystal::Opal), Stage::Bud, "opal", "grows in 22 min"),
-        (Bud::Crystal(Crystal::Ruby), Stage::Sprout, "ruby", "grows in 41 min"),
-        (Bud::Plant(Species::Glowcap), Stage::Bloom, "glowcap", "ready to pick"),
-        (Bud::Plant(Species::Button), Stage::Bud, "button", "grows in 12 min"),
-        (Bud::Plant(Species::Chanterelle), Stage::Sprout, "chanterelle", "grows in 30 min"),
-    ];
-    let (bud, stage, name, line) = nooks[pick];
-    jw.glow(shelf - vec2(0.0, 70.0 * m), 120.0 * m, fade(GEMS[5], 0.35));
-    crate::screens::pot_sheet::draw_stage(art, bud, stage, shelf + vec2(0.0, 6.0 * m), 170.0 * m);
-    text_a(BODY, name, big.center().x, big.bottom() + 22.0 * m, 16.0 * m, SV, 0.5);
-    text_a(BODY, line, big.center().x, big.bottom() + 40.0 * m, 12.0 * m, fade(LBL, 0.85), 0.5);
-    let pics: Vec<Box<dyn Fn(Vec2, f32)>> = nooks
-        .iter()
-        .map(|&(b, st, _, _)| Box::new(move |c: Vec2, r: f32| crate::screens::pot_sheet::draw_stage(art, b, st, c + vec2(0.0, r * 0.6), r * 1.3)) as Box<dyn Fn(Vec2, f32)>)
-        .collect();
-    let fills = [1.0, 0.6, 0.2, 1.0, 0.7, 0.3];
-    let slots: Vec<Slot> = (0..6).map(|i| Slot::Live(nooks[i].2, fills[i], fills[i] >= 1.0, &*pics[i])).collect();
-    if let Some(i) = row(jw, &k, &slots, pick, GEMS[5], now) {
-        CPICK.set(i);
+
+    let pantry = k.p(330.0, 762.0);
+    let label = match pick {
+        0 if !used => Some("use its magic"),
+        _ if mins >= need && !crystal => Some("pick it"),
+        _ if mins < need => Some("help it grow"),
+        _ => None,
+    };
+    let rib = k.r(28.0, 736.0, 236.0, 52.0);
+    let rise = (1.0 - ease((e - 1.0) / 0.35)) * 40.0 * m;
+    if let (None, Some(label), true) = (t, label, e > 1.0) {
+        ribbon_btn(jw, Rect::new(rib.x, rib.y + rise, rib.w, rib.h), label, 17.0, m, now, true);
+        if tapped(rib) && pick == 0 {
+            MILKED.set(Some(get_time()));
+        }
     }
-    let label = if pick == 0 { "use its magic" } else if pick == 3 { "pick it" } else { "help it grow" };
-    ribbon_btn(jw, k.r(20.0, 736.0, 200.0, 52.0), label, 16.0, m, now, true);
-    // the two places a grown crystal goes: the moon forge (starshine) and the charm bench
-    for (x, lbl) in [(262.0, "moon forge"), (338.0, "charm bench")] {
-        let c = k.p(x, 760.0);
-        locket(jw, c, 24.0 * m, m, 1.0, Some(GEMS[5]), true);
-        slot_box(Rect::new(c.x - 15.0 * m, c.y - 15.0 * m, 30.0 * m, 30.0 * m), "", m);
-        text_a(BODY, lbl, c.x, c.y + 44.0 * m, 12.0 * m, LBL, 0.5);
+    if e > 1.1 {
+        // the pantry, where picked mushrooms go (crystals go where you choose)
+        gem_locket(jw, pantry, 26.0 * m, 1, false, m, now, &|c| {
+            crate::screens::pot_sheet::draw_stage(art, Bud::Plant(Species::Button), Stage::Bloom, c + vec2(0.0, 15.0 * m), 30.0 * m)
+        });
+        text_a(BODY, "pantry · 4", pantry.x, pantry.y + 48.0 * m, 13.0 * m, LBL, 0.5);
     }
-    back.then_some(Event::Back)
+    if let (Some(t), 0) = (t, pick) {
+        magic_moment(jw, &k, big, t, now);
+    }
+    tapped(round_hit(back, 30.0 * m)).then_some(Event::Back)
+}
+
+/// The hero: a cave in the arch, lit by what grows on its ledge. Only the drip, the spores, the wall glints and the
+/// nook itself move.
+#[allow(clippy::too_many_arguments)]
+fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], pick: usize, stage: Stage, t: Option<f32>, now: f32) {
+    let m = k.m;
+    let pts = lancet_pts(r);
+    let bud = NOOKS[pick].0;
+    let tint = tint_of(bud);
+    let ledge = vec2(r.center().x, r.bottom() - 96.0 * m);
+    let heart = ledge - vec2(0.0, 70.0 * m);
+    let pulse = 0.85 + 0.15 * (now * 1.3).sin() + t.map_or(0.0, |t| (1.0 - ((t - 0.4) / 0.5).abs()).max(0.0) * 0.6);
+    jw.glow(r.center(), r.w * 0.95, fade(tint, 0.14));
+    // the rock: near black at the walls, lit in the crystal's colour round the ledge
+    let v = |p: Vec2| {
+        let lit = (1.0 - p.distance(heart) / (r.h * 0.62)).clamp(0.0, 1.0);
+        let y = ((p.y - r.y) / r.h).clamp(0.0, 1.0);
+        Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, mix(mix(hex(0x100b22), hex(0x1c1538), y), mix(hex(0x2e2458), tint, 0.25), 0.8 * lit * pulse.min(1.2)))
+    };
+    let mut vertices = vec![v(heart)];
+    vertices.extend(pts.iter().map(|&p| v(p)));
+    let indices = (0..pts.len() as u16).flat_map(|i| [0, i + 1, (i + 1) % pts.len() as u16 + 1]).collect();
+    draw_mesh(&Mesh { vertices, indices, texture: None });
+    // strata: faint curved lines in the rock
+    for j in 0..5 {
+        let y = r.y + (190.0 + 42.0 * j as f32) * m;
+        draw_arc(r.center().x, y + 300.0 * m, 32, 300.0 * m, 250.0 + 4.0 * j as f32, 1.0 * m, 40.0 - 8.0 * j as f32, fade(hex(0x3a2f66), 0.5));
+    }
+    // the cave walls: rough rock bulging in from both sides, lit along their inner edge
+    let shoulder = r.y + r.w * 0.62;
+    for side in [-1.0f32, 1.0] {
+        let edge = |y: f32| {
+            let u = (y - shoulder + 80.0 * m) / (r.bottom() - shoulder + 80.0 * m);
+            (22.0 + 18.0 * (u * 7.0 + side).sin() + 10.0 * (u * 17.0).sin()) * m
+        };
+        let x0 = if side < 0.0 { r.x + 2.0 * m } else { r.right() - 2.0 * m };
+        let steps = 18;
+        for j in 0..steps {
+            let (ya, yb) = (shoulder - 80.0 * m + (r.bottom() - shoulder + 80.0 * m) * j as f32 / steps as f32, shoulder - 80.0 * m + (r.bottom() - shoulder + 80.0 * m) * (j + 1) as f32 / steps as f32);
+            let (xa, xb) = (x0 - side * edge(ya), x0 - side * edge(yb));
+            let (wa, wb) = (vec2(x0, ya), vec2(x0, yb));
+            draw_triangle(wa, vec2(xa, ya), vec2(xb, yb), hex(0x2a2256));
+            draw_triangle(wa, vec2(xb, yb), wb, hex(0x2a2256));
+            draw_line(xa, ya, xb, yb, 1.6 * m, fade(mix(hex(0x5a4f96), tint, 0.3), 0.8));
+        }
+    }
+    // stalactites hanging from the arch, rock with a lit edge
+    for (n, i) in [5usize, 8, 11, 13, 19, 21, 24, 27].iter().enumerate() {
+        let p = pts[*i];
+        let len = (40.0 + 40.0 * jewel::hash(330, n as u32)) * m;
+        let w = (12.0 + 7.0 * jewel::hash(331, n as u32)) * m;
+        let tip = p + vec2((r.center().x - p.x) * 0.06, len);
+        draw_triangle(p - vec2(w, 6.0 * m), p + vec2(w, -6.0 * m), tip, hex(0x2f2660));
+        draw_triangle(p + vec2(w * 0.2, -6.0 * m), p + vec2(w, -6.0 * m), tip, hex(0x3b3172));
+        draw_line(p.x + w * 0.2, p.y, tip.x, tip.y, 1.2 * m, fade(tint, 0.5));
+        draw_circle(tip.x, tip.y, 1.4 * m, fade(mix(tint, WHITE, 0.5), 0.7));
+    }
+    // a slow drip from one stalactite into the pool below, with ripples
+    let pool = vec2(r.x + 80.0 * m, r.bottom() - 26.0 * m);
+    let src = pts[8] + vec2((r.center().x - pts[8].x) * 0.06, 40.0 * m);
+    let drip_t = (now / 2.6).fract();
+    let fall = (drip_t / 0.35).min(1.0);
+    if drip_t < 0.35 {
+        let p = src.lerp(vec2(src.x, pool.y), fall * fall);
+        draw_circle(p.x, p.y, 2.2 * m, fade(hex(0xd8e8ff), 0.8));
+    }
+    // the floor and the pool, catching the glow
+    let fl = r.bottom() - 52.0 * m;
+    quad(vec2(r.right() - 3.0 * m, r.bottom()), vec2(r.x + 3.0 * m, r.bottom()), vec2(r.x + 3.0 * m, fl), vec2(r.right() - 3.0 * m, fl), hex(0x1a1433), hex(0x251d48));
+    draw_ellipse(pool.x, pool.y, 48.0 * m, 11.0 * m, 0.0, FRAME);
+    draw_ellipse(pool.x, pool.y, 46.0 * m, 9.0 * m, 0.0, hex(0x2c4596));
+    draw_ellipse(pool.x + 6.0 * m, pool.y - 1.0 * m, 22.0 * m, 3.0 * m, 0.0, fade(tint, 0.35 * pulse));
+    if drip_t >= 0.35 {
+        let u = (drip_t - 0.35) / 0.65;
+        for (k2, d) in [(0.0, 1.0), (0.25, 0.7)] {
+            let uu = (u - k2).max(0.0);
+            draw_ellipse_lines(pool.x, pool.y, 40.0 * m * uu, 8.0 * m * uu, 0.0, 1.2 * m, fade(hex(0xd8e8ff), 0.6 * d * (1.0 - uu)));
+        }
+    }
+    // stalagmites on the right floor
+    for (dx, h) in [(-36.0, 30.0), (-18.0, 46.0), (-4.0, 22.0)] {
+        let b = vec2(r.right() + dx * m, r.bottom() - 6.0 * m);
+        draw_triangle(b - vec2(9.0 * m, 0.0), b + vec2(9.0 * m, 0.0), b - vec2(0.0, h * m), hex(0x2c2352));
+        draw_line(b.x - 3.0 * m, b.y, b.x, b.y - h * m, 1.0 * m, fade(tint, 0.3));
+    }
+    // crystal clusters in the walls, twinkling
+    for (cx, cy, s, g) in [(0.12f32, 300.0, 1.0, VIOLET), (0.86, 250.0, 0.8, 4), (0.9, 350.0, 0.6, VIOLET), (0.2, 205.0, 0.55, 4)] {
+        let c = vec2(r.x + r.w * cx, r.y + cy * m);
+        jw.glow(c, 22.0 * m * s, fade(GEMS[g], 0.4));
+        for (j, &(ang, l)) in [(-0.5f32, 20.0f32), (0.1, 26.0), (0.6, 16.0)].iter().enumerate() {
+            let dir = Vec2::from_angle(-std::f32::consts::FRAC_PI_2 + ang);
+            let (tip, side) = (c + dir * l * s * m, dir.perp() * 4.5 * s * m);
+            let mid = c + dir * l * s * m * 0.55;
+            draw_triangle(c, mid + side, tip, GEMS[g]);
+            draw_triangle(c, mid - side, tip, mix(GEMS[g], WHITE, 0.45));
+            let tw = (now * 1.4 + j as f32 * 2.0 + cx * 9.0).sin().max(0.0);
+            if tw > 0.6 {
+                jewel::sparkle(tip, 7.0 * m * (tw - 0.6) * 2.5, 0.0, WHITE);
+            }
+        }
+    }
+    // the ledge: a rock shelf with moss and its own glints
+    let lw = 112.0 * m;
+    draw_ellipse(ledge.x, ledge.y + 20.0 * m, lw + 2.0 * m, 30.0 * m, 0.0, FRAME);
+    draw_ellipse(ledge.x, ledge.y + 18.0 * m, lw, 28.0 * m, 0.0, hex(0x3a3366));
+    draw_rectangle(ledge.x - lw, ledge.y, lw * 2.0, 18.0 * m, hex(0x3a3366));
+    draw_ellipse(ledge.x, ledge.y, lw + 2.0 * m, 22.0 * m, 0.0, FRAME);
+    draw_ellipse(ledge.x, ledge.y, lw, 20.0 * m, 0.0, hex(0x6c6596));
+    draw_ellipse(ledge.x - 10.0 * m, ledge.y - 3.0 * m, lw * 0.8, 13.0 * m, 0.0, mix(hex(0x7c75a8), tint, 0.25));
+    for i in 0..12 {
+        let ang = i as f32 / 12.0 * TAU;
+        if ang.sin() < 0.1 {
+            continue;
+        }
+        let p = ledge + vec2(ang.cos() * (lw / m - 4.0), ang.sin() * 19.0) * m;
+        draw_circle(p.x, p.y, 4.0 * m, hex(0x3f9e86));
+        draw_circle(p.x - 1.0 * m, p.y - 1.5 * m, 2.6 * m, hex(0x6fd3b0));
+    }
+    // the nook: breathes, glows; picking another pops it in with sparkles
+    let (_, at) = SWITCH.get();
+    let su = ((get_time() - at) / 0.32).clamp(0.0, 1.0) as f32;
+    let arrive = pop(entry(), 0.45, 0.45).min(pop(su, 0.0, 1.0));
+    // in the moment the grown crystal lifts and gives up its magic, then settles back as a baby crystal
+    let (lift, give) = t.map_or((0.0, 0.0), |t| {
+        let up = ease((t - 1.7) / 0.4) * (1.0 - ease((t - 2.8) / 0.3));
+        (up * 26.0, ((t - 1.9) / 0.9).clamp(0.0, 1.0))
+    });
+    let regrow = t.map_or(1.0, |t| if t < 3.0 { 1.0 } else if t < 3.1 { 1.0 - (t - 3.0) / 0.1 } else { pop(t, 3.1, 0.35) });
+    jw.glow(heart - vec2(0.0, lift * m), 110.0 * m * pulse, fade(tint, 0.45));
+    if give > 0.0 && give < 1.0 {
+        jw.glow(heart - vec2(0.0, lift * m), 60.0 * m, fade(WHITE, 0.6 * (give * std::f32::consts::PI).sin()));
+    }
+    let h = 160.0 * m * (1.0 + (now * 1.4).sin() * 0.008) * arrive * regrow;
+    if h > 1.0 {
+        crate::screens::pot_sheet::draw_stage(art, bud, stage, ledge + vec2(0.0, 8.0 * m - lift * m), h);
+    }
+    for (u, c) in [(su, -80.0), (t.map_or(1.0, |t| ((t - 3.05) / 0.6).clamp(0.0, 1.0)), -40.0)] {
+        if u > 0.0 && u < 1.0 {
+            for i in 0..8 {
+                let q = ledge + vec2(0.0, c * m) + Vec2::from_angle(i as f32 * TAU / 8.0) * (40.0 + 50.0 * u) * m;
+                jewel::sparkle(q, 7.0 * m * (1.0 - u), 0.0, fade(WHITE, 1.0 - u));
+            }
+        }
+    }
+    // spores: glowing motes rising slowly from the moss
+    for i in 0..14 {
+        let u = (now * 0.04 * (1.0 + jewel::hash(340, i)) + jewel::hash(341, i)) % 1.0;
+        let p = vec2(r.x + r.w * (0.12 + 0.76 * jewel::hash(342, i)) + (now * 0.6 + i as f32).sin() * 8.0 * m, r.bottom() - 40.0 * m - u * 300.0 * m);
+        let a = (u * std::f32::consts::PI).sin();
+        let col = if i % 3 == 0 { tint } else { hex(0x9ff0d8) };
+        jw.glow(p, 7.0 * m, fade(col, 0.4 * a));
+        draw_circle(p.x, p.y, 1.3 * m, fade(mix(col, WHITE, 0.5), 0.8 * a));
+    }
+    frame(jw, &pts, VIOLET, m, now);
+}
+
+/// One of a grown crystal's three uses, drawn in a locket: her mirror (charge an outfit), the moon forge
+/// (starshine) or the charm bench (a satchel charm).
+fn use_icon(which: usize, c: Vec2, r: f32, m: f32) {
+    match which {
+        0 => {
+            // a little hand mirror with a ribbon of sparkle
+            draw_ellipse(c.x, c.y - r * 0.12, r * 0.36, r * 0.44, 0.0, FRAME);
+            draw_ellipse(c.x, c.y - r * 0.12, r * 0.3, r * 0.38, 0.0, hex(0xe9e3ff));
+            draw_ellipse(c.x - r * 0.08, c.y - r * 0.22, r * 0.1, r * 0.18, -20.0, fade(WHITE, 0.9));
+            draw_line(c.x, c.y + r * 0.3, c.x, c.y + r * 0.62, 3.0 * m, SILVER_PALE);
+        }
+        1 => {
+            // the moon forge: a crucible under a crescent moon
+            draw_circle(c.x + r * 0.05, c.y - r * 0.3, r * 0.26, hex(0xfff3c4));
+            draw_circle(c.x + r * 0.17, c.y - r * 0.38, r * 0.23, mix(NIGHT_FACE, GEMS[VIOLET], 0.28));
+            let b = Rect::new(c.x - r * 0.38, c.y - r * 0.02, r * 0.76, r * 0.5);
+            draw_ellipse(b.center().x, b.y + b.h * 0.6, r * 0.4, r * 0.32, 0.0, FRAME);
+            draw_ellipse(b.center().x, b.y + b.h * 0.6, r * 0.36, r * 0.28, 0.0, hex(0x5a5280));
+            draw_ellipse(b.center().x, b.y + b.h * 0.25, r * 0.34, r * 0.09, 0.0, STARSHINE);
+        }
+        _ => {
+            // a star charm on its jump ring
+            draw_circle_lines(c.x, c.y - r * 0.45, r * 0.12, 1.6 * m, SILVER_PALE);
+            draw_poly(c.x, c.y + r * 0.05, 5, r * 0.44, -90.0, FRAME);
+            draw_poly(c.x, c.y + r * 0.05, 5, r * 0.38, -90.0, GEMS[2]);
+            draw_poly(c.x - r * 0.05, c.y, 5, r * 0.15, -90.0, fade(WHITE, 0.7));
+        }
+    }
+}
+
+/// "Use its magic": the crystal hums, its three uses bloom out of it in lockets (her outfit, the moon forge, the
+/// charm bench); the forge is chosen, the others fold away, the crystal lifts and gives its magic as a stream of
+/// liquid starlight into the forge, which brims and bursts into starshine. The crystal pal settles back as a baby
+/// crystal: it isn't used up, only its magic.
+fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, t: f32, now: f32) {
+    let m = k.m;
+    let heart = vec2(r.center().x, r.bottom() - 166.0 * m);
+    // the hum: rings pulse out of it
+    if t < 1.2 {
+        for j in 0..3 {
+            let u = ((t - 0.15 * j as f32) / 0.8).clamp(0.0, 1.0);
+            if u > 0.0 && u < 1.0 {
+                draw_circle_lines(heart.x, heart.y, 30.0 * m + 90.0 * m * ease(u), 2.0 * m * (1.0 - u), fade(GEMS[VIOLET], 0.8 * (1.0 - u)));
+            }
+        }
+    }
+    let spots = [k.p(112.0, 230.0), k.p(195.0, 196.0), k.p(278.0, 230.0)];
+    let labels = ["outfit", "moon forge", "charm bench"];
+    let forge = spots[1];
+    for (i, spot) in spots.iter().enumerate() {
+        let t0 = 0.35 + 0.12 * i as f32;
+        let s = pop(t, t0, 0.4);
+        if s <= 0.0 {
+            continue;
+        }
+        // the chosen one stays; the others fold back into the crystal
+        let fold = if i == 1 { 0.0 } else { ease((t - 1.5) / 0.3) };
+        if fold >= 1.0 {
+            continue;
+        }
+        let p = heart.lerp(*spot, ease((t - t0) / 0.4) * (1.0 - fold));
+        let brim = if i == 1 { ease((t - 2.0) / 0.8) } else { 0.0 };
+        let burst = if i == 1 { pop(t, 2.85, 0.25) - ease((t - 3.1) / 0.3) } else { 0.0 };
+        let gone = if i == 1 { ease((t - 3.3) / 0.3) } else { 0.0 };
+        let rr = 24.0 * m * s * (1.0 - fold) * (1.0 + 0.2 * burst) * (1.0 - gone);
+        if rr <= 0.5 {
+            continue;
+        }
+        gem_locket(jw, p, rr, if i == 1 { 2 } else { VIOLET }, i == 1 && t > 1.4, m, now, &|c| use_icon(i, c, rr, m));
+        if brim > 0.0 {
+            // the forge brims with starlight
+            jw.glow(p, rr * 2.2, fade(STARSHINE, 0.5 * brim));
+            draw_arc(p.x, p.y, 40, rr + 5.0 * m, -90.0, 2.6 * m, 360.0 * brim, STARSHINE);
+        }
+        let la = (1.0 - fold) * ease((t - t0 - 0.2) / 0.3) * (1.0 - gone);
+        text_a(BODY, labels[i], p.x, p.y + rr + 18.0 * m, 12.0 * m, fade(SV, la), 0.5);
+        // the tap that chooses it
+        if i == 1 && (1.3..1.7).contains(&t) {
+            let u = (t - 1.3) / 0.4;
+            draw_circle_lines(p.x, p.y, rr + 4.0 * m + 18.0 * m * u, 2.4 * m * (1.0 - u), fade(WHITE, 1.0 - u));
+        }
+    }
+    // the stream of liquid starlight from the crystal up into the forge
+    if (1.9..3.0).contains(&t) {
+        let from = heart - vec2(0.0, 26.0 * m);
+        for i in 0..26 {
+            let u = ((t - 1.9) * 1.6 + i as f32 / 26.0).fract();
+            let fade_in = ((t - 1.9) / 0.2).min(1.0) * ((3.0 - t) / 0.2).min(1.0);
+            let wob = (u * 9.0 + now * 6.0 + i as f32).sin() * 7.0 * m * (u * std::f32::consts::PI).sin();
+            let q = from.lerp(forge, u) + vec2(wob, 0.0);
+            draw_circle(q.x, q.y, (2.8 - 1.2 * u) * m, fade(STARSHINE, 0.9 * fade_in));
+            if i % 5 == 0 {
+                jewel::sparkle(q, 6.0 * m * fade_in, 0.0, fade(WHITE, fade_in));
+            }
+        }
+    }
+    // the burst: starshine stars fly out and up, "+12 starshine"
+    let bu = (t - 2.9) / 1.1;
+    if (0.0..1.0).contains(&bu) {
+        for i in 0..12 {
+            let ang = i as f32 / 12.0 * TAU + 0.3;
+            let q = forge + Vec2::from_angle(ang) * 80.0 * m * ease(bu) - vec2(0.0, 30.0 * m * bu);
+            draw_poly(q.x, q.y, 5, 6.0 * m * (1.0 - bu * 0.6), -90.0 + bu * 200.0, fade(STARSHINE, 1.0 - bu));
+            jewel::sparkle(q, 6.0 * m * (1.0 - bu), 0.0, fade(WHITE, 1.0 - bu));
+        }
+        text_a(DECO, "+12 starshine", forge.x, forge.y - (20.0 + 40.0 * bu) * m, 18.0 * m, fade(STARSHINE, (1.0 - bu) * ease(bu * 5.0)), 0.5);
+    }
 }
