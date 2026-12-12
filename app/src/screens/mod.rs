@@ -27,6 +27,7 @@ pub mod pot_sheet;
 pub mod reunion;
 pub mod starter_gift;
 pub mod stop_nudge;
+pub mod stats;
 pub mod sweep;
 
 pub use coven_meta::garden::{name as colour_name, GEM_NAMES, MANA};
