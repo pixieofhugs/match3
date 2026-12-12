@@ -18,7 +18,12 @@ pub fn local_offset(now: u64) -> i32 {
 
 /// Pays the session's one-time bonuses, blooms the buds and grants its XP once it's past its focus; true when the save changed.
 pub fn settle(save: &mut Save, now: u64) -> bool {
-    save.settle(now, local_offset(now))
+    let changed = save.settle(now, local_offset(now));
+    let idle = std::mem::take(&mut save.barn.idle_min);
+    if idle > 0 {
+        crate::log::log("barn_idle_minutes", &format!("min={idle}"));
+    }
+    changed
 }
 
 /// The buds card's button: See when something bloomed, else Garden, never a road to an empty Bloom (#257).

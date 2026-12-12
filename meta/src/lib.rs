@@ -207,7 +207,7 @@ impl Save {
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, progress, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
@@ -218,7 +218,7 @@ impl Save {
             garden.bloom(min, || rewards.next());
             reunion.mess = None; // the cloud-bunny hops off
             brews.credit(min); // the same paid minutes that pay moves; an early stop credits what it earned
-            barn.credit(min);
+            barn.idle_min = barn.credit(min, progress.level());
             caves.credit(min);
             kitchen.credit(min);
         }

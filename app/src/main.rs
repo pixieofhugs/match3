@@ -3090,7 +3090,7 @@ async fn main() {
             save.garden.mana[SUN as usize] += LIGHT_COST;
             save.barn.light(a, &mut save.garden.mana, level);
         }
-        save.barn.credit(n);
+        save.barn.credit(n, level);
     }
     if let Some(ms) = env("SIGILS_COLLECT") {
         screens::barn::pin_moment(ms as f32 / 1000.0);

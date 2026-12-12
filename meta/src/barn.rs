@@ -89,6 +89,9 @@ pub struct Barn {
     /// Whether Bumbleina has said each animal's `hello` yet.
     #[serde(deserialize_with = "crate::lenient")]
     pub greeted: [bool; 4],
+    /// Not saved: the last settle's `credit` result, for the app's `barn_idle_minutes` log.
+    #[serde(skip)]
+    pub idle_min: u32,
 }
 
 impl Barn {
@@ -119,11 +122,15 @@ impl Barn {
     }
 
     /// A settled session's paid minutes: every lit animal fills toward its next items. Once its basket is full the
-    /// minutes carry, capped at one item, so the next is ready right after collecting.
-    pub fn credit(&mut self, min: u32) {
+    /// minutes carry, capped at one item, so the next is ready right after collecting. Returns the minutes lost to
+    /// a dark lantern (on an animal that has arrived at `level`) or past the cap.
+    pub fn credit(&mut self, min: u32, level: u32) -> u32 {
+        let mut lost = 0;
         for (a, s) in Animal::ALL.into_iter().zip(&mut self.stalls) {
-            s.fill(a, min);
+            let cut = s.fill(a, min);
+            lost += if level >= a.arrives() { cut } else { 0 };
         }
+        lost
     }
 
     /// Moves everything in `a`'s basket into the pantry; how many. 0 when the basket is empty.
@@ -137,21 +144,26 @@ impl Barn {
 }
 
 impl Stall {
-    fn fill(&mut self, a: Animal, min: u32) {
+    /// Returns the minutes that went by unused.
+    fn fill(&mut self, a: Animal, min: u32) -> u32 {
         if self.lit == 0 {
-            return; // dark: the minutes go by
+            return min; // dark: the minutes go by
         }
         self.done_min = self.done_min.saturating_add(min);
         while self.done_min >= a.minutes() && self.basket < a.basket() {
             (self.done_min, self.basket) = (self.done_min - a.minutes(), self.basket + 1);
         }
-        self.done_min = self.done_min.min(a.minutes()); // only a full basket leaves a whole item's worth over
+        let cut = self.done_min.saturating_sub(a.minutes()); // only a full basket leaves a whole item's worth over
+        self.done_min -= cut;
+        cut
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const LEVEL: u32 = 1_000; // every animal here
 
     fn lit_hen() -> (Barn, [u32; 6]) {
         let mut b = Barn::default();
@@ -163,18 +175,19 @@ mod tests {
     #[test]
     fn a_lit_hen_lays_one_egg_per_25_paid_minutes() {
         let (mut b, _) = lit_hen();
-        b.credit(24);
+        b.credit(24, LEVEL);
         assert_eq!(b.stall(Animal::Hen).basket, 0);
-        b.credit(1);
+        b.credit(1, LEVEL);
         assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: 0, basket: 1 });
-        b.credit(60); // a long session lays two and keeps the rest toward the third
+        b.credit(60, LEVEL); // a long session lays two and keeps the rest toward the third
         assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: 10, basket: 3 }, "still lit, the spare minutes kept");
     }
 
     #[test]
     fn a_dark_lantern_fills_nothing_and_lighting_costs_sun_mana() {
         let mut b = Barn::default();
-        b.credit(100);
+        assert_eq!(b.credit(100, Animal::Hen.arrives()), 100, "the hen's dark lantern loses them all");
+        assert_eq!(b.credit(100, Animal::Hen.arrives() - 1), 0, "no animal here yet, nothing lost");
         assert_eq!(b, Barn::default());
         let mut mana = [9, 9, LIGHT_COST - 1, 9, 9, 9];
         assert!(!b.light(Animal::Hen, &mut mana, Animal::Hen.arrives()), "not enough sun");
@@ -189,10 +202,11 @@ mod tests {
     #[test]
     fn a_full_basket_carries_minutes_up_to_one_item_and_collecting_takes_it_all() {
         let (mut b, mut mana) = lit_hen();
-        b.credit(EGG_MIN * 3);
+        b.credit(EGG_MIN * 3, LEVEL);
         assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: 0, basket: EGG_BASKET });
         assert!(!b.light(Animal::Hen, &mut mana, Animal::Hen.arrives()), "a lit lantern stays lit: nothing to pay");
-        b.credit(500); // resting: nothing extra is made, but the minutes carry, capped at one item
+        // resting: nothing extra is made, the minutes carry up to one item and the rest are lost (only the hen is here)
+        assert_eq!(b.credit(500, Animal::Hen.arrives()), 500 - EGG_MIN);
         assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: EGG_MIN, basket: EGG_BASKET });
         assert_eq!(b.collect(Animal::Hen), EGG_BASKET);
         assert_eq!((b.stall(Animal::Hen), b.pantry), (Stall { lit: EGG_BASKET, done_min: 0, basket: 1 }, [3, 0, 0, 0]), "the carried minutes laid the next egg");
