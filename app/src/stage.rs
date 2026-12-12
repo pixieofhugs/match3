@@ -44,6 +44,10 @@ impl Xf {
 /// page change, to shoot it.
 pub fn begin(stars: bool, since: f32, leaving: bool, pin: Option<f32>) {
     DECL.with(|d| d.borrow_mut().clear());
+    if !stars {
+        // a Stars screen arriving after this one has no old parts to fly from
+        FROM.with(|f| f.borrow_mut().clear());
+    }
     XF.set(ID);
     SEEN_LEAVE.set(SEEN_LEAVE.get() || leaving);
     let since = match pin {
@@ -200,7 +204,7 @@ pub fn draw_arc(x: f32, y: f32, sides: u8, r: f32, rot: f32, th: f32, arc: f32, 
 pub fn draw_texture_ex(tex: &Texture2D, x: f32, y: f32, c: Color, mut p: DrawTextureParams) {
     let t = XF.get();
     if !t.id {
-        p.dest_size = Some(p.dest_size.unwrap_or(tex.size()) * t.s);
+        p.dest_size = Some(p.dest_size.or(p.source.map(|s| s.size())).unwrap_or(tex.size()) * t.s);
         let a = t.p(x, y);
         return macroquad::texture::draw_texture_ex(tex, a.0, a.1, t.col(c), p);
     }
@@ -230,4 +234,20 @@ pub fn draw_text_ex(s: impl AsRef<str>, x: f32, y: f32, mut p: TextParams) -> Te
     p.font_scale *= t.s;
     p.color = t.col(p.color);
     macroquad::text::draw_text_ex(s, a.0, a.1, p)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_screen_without_stars_forgets_the_old_parts() {
+        let from = || FROM.with(|f| f.borrow().len());
+        FROM.with(|f| *f.borrow_mut() = vec![Vec2::ZERO; 3]);
+        begin(true, 0.1, false, None);
+        assert_eq!(from(), 3);
+        begin(false, 0.1, false, None);
+        assert_eq!(from(), 0);
+        screen::set_arrival(f32::INFINITY, false);
+    }
 }

@@ -290,7 +290,7 @@ pub fn arrival() -> (f32, bool) {
 
 /// Seconds the old screen's parts take to fade out, and from the new screen's start to when its last star is gone.
 pub const PART_EXIT: f32 = 0.2;
-pub const PART_ARRIVE: f32 = 0.8;
+pub const PART_ARRIVE: f32 = 0.6;
 
 /// How a part is drawn mid page change: opaque 0..1, size about its own centre, a rise in mockup px, and how much of
 /// its star border is threaded (0..1, from top-centre both ways).
@@ -312,9 +312,9 @@ fn out(x: f32) -> f32 {
 fn in_out(x: f32) -> f32 {
     if x < 0.5 { 4.0 * x * x * x } else { 1.0 - (-2.0 * x + 2.0).powi(3) / 2.0 }
 }
-/// When part `i` starts to bloom, seconds into the new screen: top to bottom, 0.04 s apart.
+/// When part `i` starts to bloom, seconds into the new screen (the change's clock less the exit): top to bottom, 0.04 s apart.
 fn bloom_at(i: usize) -> f32 {
-    0.16 + 0.04 * i as f32
+    0.28 + 0.04 * i as f32 - PART_EXIT
 }
 /// Part `i`'s arrival `since` seconds in. Leaving, every part fades and shrinks to 88% together; coming in,
 /// parts bloom in order: alpha ease-out, a small overshoot in size, a 6 px rise, and the border thread.
@@ -346,7 +346,11 @@ pub fn star_at(since: f32, leaving: bool, i: usize, fresh: bool) -> (f32, f32) {
         return (0.0, win(since, 0.0, 0.1));
     }
     let a = 1.0 - win(since, bloom_at(i) + 0.12, 0.15);
-    (in_out(win(since, 0.025 * i as f32, 0.2)), if fresh { a.min(win(since, 0.0, 0.1)) } else { a })
+    // the flight starts 0.08 s into the change, inside the exit, but its target is unknown until the new screen draws:
+    // early stars start then and still land on the change's clock
+    let land = 0.08 + 0.025 * i as f32 + 0.24 - PART_EXIT;
+    let start = (land - 0.24).max(0.0);
+    (in_out(win(since, start, land - start)), if fresh { a.min(win(since, 0.0, 0.1)) } else { a })
 }
 
 impl Motion {
@@ -808,6 +812,11 @@ mod tests {
         for s in [0.2, 0.3, 0.4, 0.5] {
             let a: Vec<f32> = (0..6).map(|i| at(s, i).alpha).collect();
             assert!(a.windows(2).all(|w| w[0] >= w[1]), "{s}: {a:?}");
+        }
+        // star i lands 0.32 + 0.025i s into the change, the exit's 0.2 s included
+        for i in 0..8 {
+            let land = 0.12 + 0.025 * i as f32;
+            assert_eq!((star_at(0.0, false, i, false).0, star_at(land, false, i, false).0), (0.0, 1.0), "star {i}");
         }
         // a part takes taps from the end of its bloom; the next one a beat later
         set_arrival(bloom_at(0) + 0.26, false);

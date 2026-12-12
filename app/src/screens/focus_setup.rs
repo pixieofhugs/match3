@@ -110,7 +110,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     let (m, now) = (k.m, get_time() as f32);
     // back hangs as a charm from the top edge, like FocusRun's Pause and End early
     let back = charm(jw, k.p(40.0, -4.0), 20.0 * m, "", Charm::Back, m, now, 0.6);
-    let mut ev = tapped(back).then_some(Event::Back);
+    let mut ev = stage::forced(|| tapped(back)).then_some(Event::Back);
     heading("Focus", k.p(80.0, 47.0), 24.0 * m, 0.0);
     let cx = k.p(195.0, 0.0).x;
     // Bumbleina centred in her mirror, her cloud under it
