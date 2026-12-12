@@ -187,6 +187,19 @@ impl Session {
         t
     }
 
+    /// The wall clock was set back by `d` seconds: move every timestamp with it, so earned time isn't lost (#496).
+    pub fn shift_back(&mut self, d: u64) {
+        let back = |t: &mut u64| *t = t.saturating_sub(d);
+        back(&mut self.start);
+        for (a, b) in self.paused.iter_mut().chain(&mut self.away) {
+            back(a);
+            back(b);
+        }
+        for t in [&mut self.paused_since, &mut self.ended, &mut self.away_since].into_iter().flatten() {
+            back(t);
+        }
+    }
+
     pub fn pause(&mut self, now: u64) {
         if self.paused_since.is_none() && self.ended.is_none() {
             self.paused_since = Some(now.max(self.start));
@@ -212,6 +225,19 @@ mod tests {
 
     const T0: u64 = 1_000_000;
     const P: Preset = DEFAULT_PRESET;
+
+    #[test]
+    fn setting_the_clock_back_keeps_the_earned_minutes() {
+        let mut s = Session::start(T0, P);
+        s.pause(T0 + 120);
+        s.resume(T0 + 180);
+        s.pause(T0 + 400);
+        s.stop(T0 + 500);
+        let before = s.active_secs(T0 + 600);
+        s.shift_back(3600);
+        assert_eq!(s.active_secs(T0 + 600 - 3600), before);
+        assert_eq!((s.start, s.paused[0], s.paused_since, s.ended), (T0 - 3600, (T0 - 3480, T0 - 3420), Some(T0 - 3200), Some(T0 - 3100)));
+    }
 
     #[test]
     fn ran_out_is_the_focusing_edge_the_player_did_not_make() {
