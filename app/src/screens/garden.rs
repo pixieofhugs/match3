@@ -416,7 +416,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     // the ribbon, the herbarium and the pantry
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     let todo = act(&save.garden, pick);
-    if moving.is_none() && place::ribbon(jw, &k, todo.label(), e, now) {
+    if moving.is_none() && place::ribbon_w(jw, &k, todo.label(), e, now, 206.0) {
         ev = perform(save, pick, todo, get_time());
         if todo == Act::Harvest {
             store.write(save);
