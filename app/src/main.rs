@@ -272,7 +272,11 @@ impl Play {
     /// None for a run this build can't replay (a cell off the board, a bad palette); a move that no longer goes
     /// (the level was edited) ends the replay there.
     fn resume(level: &Level, r: &coven_meta::Run) -> Option<Play> {
-        if r.palette.is_empty() || r.palette.iter().any(|&c| c as usize >= GEMS.len()) {
+        // 3+ distinct colours, as level files hold (core's deal loops forever on fewer); opening colours must be real gems
+        let mut distinct = r.palette.clone();
+        distinct.sort_unstable();
+        distinct.dedup();
+        if distinct.len() < 3 || distinct.iter().any(|&c| c as usize >= GEMS.len()) || r.opening.iter().any(|o| o.1 as usize >= GEMS.len()) {
             return None;
         }
         let mut pl = Play::dealt(level, r.level + 1, r.seed, r.palette.clone());
@@ -4196,7 +4200,7 @@ mod tests {
         assert_eq!(pl.rec.opening.len(), 2);
         let (b, h) = (Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w }, pl.game.h);
         for _ in 0..3 {
-            let (i, j) = pl.game.bot_move().unwrap();
+            let (i, j) = pl.guide.or_else(|| pl.game.bot_move()).unwrap(); // the lesson refuses off-guide swaps (#642)
             swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
         }
         pl.game.twirl().unwrap(); // a teacup twirl, as the tap branch records it (use_item needs a window)
@@ -4208,6 +4212,10 @@ mod tests {
         let back = Play::resume(&level, &run).unwrap();
         assert_eq!((&back.game.cells, back.game.moves_left, &back.game.goals, &back.game.frost), (&pl.game.cells, pl.game.moves_left, &pl.game.goals, &pl.game.frost));
         assert_eq!((&back.shown, back.placed, back.touched, &back.rec), (&pl.game.cells, [false, true, false], true, &pl.rec));
+        // a hand-edited run that would hang the deal or draw a missing gem is refused
+        for bad in [coven_meta::Run { palette: vec![0, 0, 0], ..run.clone() }, coven_meta::Run { palette: vec![0, 1], ..run.clone() }, coven_meta::Run { opening: vec![(0, 9, 0)], ..run.clone() }] {
+            assert!(Play::resume(&level, &bad).is_none());
+        }
         // the level's end drops the run
         let mut back = back;
         back.game.moves_left = 0;
