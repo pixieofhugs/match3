@@ -12,8 +12,8 @@ pub fn figures(t: &Today) -> String {
     format!("focused today {} · played today {}", mins(t.focused_min()), mins(t.played_min()))
 }
 
-/// Whether arriving at `to` raises the nudge. A due card (BreakOver) already asks her to stop, and its Main would
-/// turn the nudge's "Garden" into that card, so the nudge waits until no card is due.
+/// Whether arriving at `to` raises the nudge. A due card (BreakOver) already asks her to stop, and its Garden
+/// (`card` maps the GardenPlace a level end lands on) would turn the nudge's "Garden" into that card, so the nudge waits until no card is due.
 pub fn shows(to: Screen, card: Option<Screen>, due: bool) -> bool {
     matches!(to, Screen::Win | Screen::OutOfMoves) && card.is_none() && due
 }

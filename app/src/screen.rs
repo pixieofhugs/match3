@@ -166,9 +166,9 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Stats { from_settings }, ToggleStats | Back, _) => (if from_settings { Settings } else { Play }, vec![]),
         (Play, BankRanOut, _) => (BankEmpty, vec![]),
         (BankEmpty, BankRefilled, _) => (Play, vec![]),
-        (BankEmpty | Pause, Garden, _) => (Main, vec![]),
+        (BankEmpty | Pause | FocusDone | Reunion, Garden, _) => (GardenPlace, vec![]),
         (Main | FocusDone | StarterGift | BreakOver, OpenLevel, _) => (LevelStart, vec![]),
-        (Main | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
+        (Main | GardenPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
         (Main | Bloom | GardenPlace, OpenPot, _) => (PotSheet, vec![]), // Bloom's "Plant a seed" when every cup is empty (#258)
         (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
         // the won board is done with, so planting moves on to the next level
@@ -181,7 +181,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main, OpenKitchen, _) => (KitchenPlace, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
-        (Main, OpenPotBloom(_), _) => (Bloom, vec![]),
+        (Main | GardenPlace, OpenPotBloom(_), _) => (Bloom, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
@@ -193,7 +193,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Create { editing: false }, Meet { gift: true }, _) => (StarterGift, vec![]),
         // a save from before Create existed was already gifted
         (Create { editing: false }, Meet { gift: false }, _) => (Main, vec![]),
-        (FocusSetup | FocusRun | FocusDone | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Garden | Poured, _) => (Main, vec![]),
+        (FocusSetup | FocusRun | FocusDone | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Poured, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),
@@ -204,9 +204,9 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, LevelLost, _) => (OutOfMoves, vec![]),
         (Win, NextLevel, _) => (LevelStart, vec![Effect::NewLevel]),
         // done for now: the next visit starts the next level
-        (Win, Garden, _) => (Main, vec![Effect::NewLevel]),
+        (Win, Garden, _) => (GardenPlace, vec![Effect::NewLevel]),
         // the lost board is done with, so the next visit starts fresh
-        (OutOfMoves, Garden, _) => (Main, vec![NewPlay]),
+        (OutOfMoves, Garden, _) => (GardenPlace, vec![NewPlay]),
         _ => (screen, vec![]),
     }
 }
@@ -218,7 +218,7 @@ pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool) -> 
     match (screen, event, play_locked) {
         (_, Event::OpenLevel, true) => (screen, vec![]),
         (Screen::Edit, Event::ToggleEdit | Event::EditorDone, true) => (Screen::Main, vec![Effect::NewPlay]), // leaving the desktop editor mustn't open Play (#70); NewPlay loads the edited level
-        (Screen::Main, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
+        (Screen::Main | Screen::GardenPlace, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
         _ => next(screen, event, desktop),
     }
 }
@@ -237,11 +237,11 @@ pub fn system_back(screen: Screen) -> Option<Event> {
 }
 
 /// End-of-level cards: BreakOver (#106), and any later card that must never interrupt a level. A due card waits
-/// for the level to end, then takes the place of the next LevelStart, or shows over Main, or in place of FocusDone's exit (FocusDone itself holds it, so a reveal stays on screen).
+/// for the level to end, then takes the place of the next LevelStart, or shows over Main or the Garden (where a level's end now lands, #692), or in place of FocusDone's exit (FocusDone itself holds it, so a reveal stays on screen).
 /// Only BreakOver replaces FocusDone: any other card (Reunion) must not skip a session's totals.
 pub fn card(to: Screen, due: Option<Screen>) -> Screen {
     match (to, due) {
-        (Screen::Main | Screen::LevelStart, Some(c)) | (Screen::FocusDone, Some(c @ Screen::BreakOver)) => c,
+        (Screen::Main | Screen::GardenPlace | Screen::LevelStart, Some(c)) | (Screen::FocusDone, Some(c @ Screen::BreakOver)) => c,
         _ => to,
     }
 }
@@ -630,7 +630,7 @@ mod tests {
         let back = |s| system_back(s).map_or(s, |e| next(s, e, false).0);
         assert_eq!(back(Play), Pause);
         assert_eq!(back(Pause), Play);
-        assert_eq!(back(OutOfMoves), Main);
+        assert_eq!(back(OutOfMoves), GardenPlace);
         assert_eq!(back(Settings), Main);
         assert_eq!(back(Apps { from_settings: true }), Settings);
         assert_eq!(back(Main), Main);
@@ -685,7 +685,7 @@ mod tests {
         assert_eq!(next(Play, OpenPause, false), (Pause, vec![]));
         assert_eq!(next(Pause, Resume, false), (Play, vec![]));
         assert_eq!(next(Pause, Restart, false), (LevelStart, vec![NewPlay]));
-        assert_eq!(next(Pause, Garden, false), (Main, vec![]));
+        assert_eq!(next(Pause, Garden, false), (GardenPlace, vec![]));
         // the pause button only works on the board itself
         assert_eq!(next(LevelStart, OpenPause, false), (LevelStart, vec![]));
     }
@@ -694,10 +694,10 @@ mod tests {
     fn level_end_routes_to_win_or_out_of_moves() {
         assert_eq!(next(Play, LevelWon, false), (Win, vec![]));
         assert_eq!(next(Win, NextLevel, false), (LevelStart, vec![Effect::NewLevel]));
-        assert_eq!(next(Win, Garden, false), (Main, vec![Effect::NewLevel]));
+        assert_eq!(next(Win, Garden, false), (GardenPlace, vec![Effect::NewLevel]));
         assert_eq!(next(Play, LevelLost, false), (OutOfMoves, vec![]));
         assert_eq!(next(OutOfMoves, TryAgain, false), (LevelStart, vec![NewPlay]));
-        assert_eq!(next(OutOfMoves, Garden, false), (Main, vec![NewPlay]));
+        assert_eq!(next(OutOfMoves, Garden, false), (GardenPlace, vec![NewPlay]));
         // a paused board can't end
         assert_eq!(next(Pause, LevelWon, false), (Pause, vec![]));
     }
@@ -713,7 +713,7 @@ mod tests {
         assert_eq!(next(BankEmpty, BankRefilled, true), (Play, vec![]));
         assert_eq!(next(Play, BankRefilled, true), (Play, vec![]));
         // back to garden keeps the board too
-        assert_eq!(next(BankEmpty, Garden, false), (Main, vec![]));
+        assert_eq!(next(BankEmpty, Garden, false), (GardenPlace, vec![]));
     }
 
     #[test]
@@ -730,7 +730,10 @@ mod tests {
         }
         // harvest goes on to feed her
         assert_eq!(next(Bloom, OpenFeed, false), (Feed, vec![]));
-        assert_eq!(next(Reunion, Garden, false), (Main, vec![]));
+        assert_eq!(next(Reunion, Garden, false), (GardenPlace, vec![]));
+        // the Garden opens Focus and a bloom's reveal
+        assert_eq!(next(GardenPlace, OpenFocus, false), (FocusSetup, vec![]));
+        assert_eq!(next(GardenPlace, OpenPotBloom(1), false), (Bloom, vec![]));
     }
 
     #[test]
@@ -746,7 +749,7 @@ mod tests {
         assert_eq!(next(FocusDone, OpenBloom, false), (Bloom, vec![]));
         assert_eq!(next(Main, OpenPotBloom(2), false), (Bloom, vec![]));
         assert_eq!(next(FocusDone, OpenLevel, false), (LevelStart, vec![]));
-        assert_eq!(next(FocusDone, Garden, false), (Main, vec![]));
+        assert_eq!(next(FocusDone, Garden, false), (GardenPlace, vec![]));
         assert_eq!(next(FocusDone, OpenFocus, false), (FocusSetup, vec![]));
     }
 
@@ -766,7 +769,7 @@ mod tests {
             assert_eq!(card(mid, due), mid);
         }
         // after the level: Next level, Try again or the garden all meet the card
-        for after in [LevelStart, Main, FocusDone] {
+        for after in [LevelStart, Main, GardenPlace, FocusDone] {
             assert_eq!(card(after, due), BreakOver);
             assert_eq!(card(after, None), after);
         }
@@ -1083,7 +1086,7 @@ mod tests {
         assert!(save.reunion.seen()); // the screen calls this as it draws
         let mut f = Flow::new();
         f.since = 1.0;
-        assert_eq!(run(&mut f, Reunion, vec![Garden], None), vec![(Main, vec![])]);
+        assert_eq!(run(&mut f, Reunion, vec![Garden], None), vec![(GardenPlace, vec![])]);
         // a relaunch an hour later stays on Main
         save.open(T0 + 4 * 86_400 + 3600);
         assert_eq!(save.reunion.due.then_some(Reunion), None);
@@ -1098,7 +1101,7 @@ mod tests {
         // leaving the totals for Main brings the reunion in
         let mut f = Flow::new();
         f.since = 1.0;
-        assert_eq!(run(&mut f, FocusDone, vec![Garden], due), vec![(Reunion, vec![])]);
+        assert_eq!(run(&mut f, FocusDone, vec![Back], due), vec![(Reunion, vec![])]);
     }
 
     #[test]

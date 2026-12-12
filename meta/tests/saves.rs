@@ -103,3 +103,9 @@ fn no_created_era_save_keeps_its_whole_log() {
     assert_eq!((s.bank.moves, s.created_ms), (77, 0), "from before #650: 0 means every logged event counts");
     assert!(Save::new().created_ms > 0, "a new save is stamped, so its stats start at zero");
 }
+
+#[test]
+fn no_facedown_era_save_has_face_down_focus_off() {
+    let s = load("v1_no_facedown");
+    assert_eq!((s.bank.moves, s.facedown), (77, false), "from before #620: off");
+}

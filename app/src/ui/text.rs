@@ -299,7 +299,7 @@ pub fn wrap(p: impl Into<Pen>, s: &str, w: f32) -> Vec<String> {
     wrap_by(s, w, &|t| measure(p, t))
 }
 
-fn wrap_by(s: &str, w: f32, width: &dyn Fn(&str) -> f32) -> Vec<String> {
+pub(crate) fn wrap_by(s: &str, w: f32, width: &dyn Fn(&str) -> f32) -> Vec<String> {
     let mut lines = vec![String::new()];
     for word in s.split_whitespace() {
         let last = lines.last_mut().unwrap();

@@ -79,7 +79,8 @@ pub fn item(k: usize, jw: &Jewels) -> bool {
     text(Style::Heading.px(26.0 * m).tint(TITLE), &name, vec2(cx, y(398.0)), 0.5);
     let effect = format!("{}{}.", EFFECTS[k][..1].to_uppercase(), &EFFECTS[k][1..]);
     text_box(Style::Body.px(15.0 * m), &effect, Rect::new(cx - 145.0 * m, y(421.0), 290.0 * m, 36.0 * m), 0.5); // two lines, then it shrinks
-    let when = if CHARMS.contains(&k) { "pre-level" } else { "in-level" };
+    let charm = CHARMS.contains(&k);
+    let when = if charm { "pre-level · tap it on the level start screen" } else { "in-level" };
     text(Style::Caption.px(12.0 * m).tint(LABEL), &format!("{when} · never costs a move"), vec2(cx, y(492.0)), 0.5);
     for i in 0..FREE_USES {
         let t = mk.p(98.0 + i as f32 * 52.0, 529.0);
@@ -90,7 +91,7 @@ pub fn item(k: usize, jw: &Jewels) -> bool {
     }
     text(Style::Body.px(15.0 * m).tint(CREAM), &format!("{FREE_USES} free uses"), vec2(mk.p(232.0, 0.0).x, y(535.0)), 0.0);
     text(Style::Speech.px(16.0 * m).tint(BLUSH), "Here, this will help. It's yours!", vec2(cx, y(584.0)), 0.5);
-    pill_button(mk.r(44.0, 610.0, 302.0, 58.0), "Into the satchel", true, m, now);
+    pill_button(mk.r(44.0, 610.0, 302.0, 58.0), if charm { "Keep it for level starts" } else { "Into the satchel" }, true, m, now);
     tapped(card)
 }
 
