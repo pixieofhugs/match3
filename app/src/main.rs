@@ -136,8 +136,9 @@ struct Play {
     intro: Option<&'static tutorial::Intro>,
     /// ElementIntro's pointed swap, drawn as the hint until any legal swap or an item use.
     guide: Option<(usize, usize)>,
-    /// Seconds with no swap, tap or item in play, and the swap the idle hint pulses once that passes `HINT_AFTER`.
+    /// Seconds with no swap, tap or item in play, and the swap the idle hint pulses once that passes `hint_after`.
     idle: f32,
+    hint_after: f32,
     hint: Option<(usize, usize)>,
     /// The level's moves at the deal: the spell's orb holds moves_left of these.
     moves: u32,
@@ -145,8 +146,10 @@ struct Play {
     dropped: Vec<f32>,
 }
 
-/// Seconds without a swap before the board pulses a move.
-const HINT_AFTER: f32 = 5.0;
+/// Seconds without a swap before the board pulses a move: quick while learning (levels 1-5, 1-based), then a minute (#634).
+fn hint_after(level_no: usize) -> f32 {
+    if level_no <= 5 { 5.0 } else { 60.0 }
+}
 
 /// `Some(first)` on every frame the finished level has settled, `first` true only the once: the log line runs on `first`, but the end event is sent every settled frame, since `Flow::step` drops events while busy.
 fn end_due(pl: &mut Play) -> Option<bool> {
@@ -203,6 +206,7 @@ impl Play {
         let game_w = game.w;
         let shown = game.cells.clone();
         Play {
+            hint_after: hint_after(level_no),
             tied: [0, 1, 2, 3, 4].map(|k| tied(&shown, k)),
             shown,
             frost: game.frost.clone(),
@@ -625,10 +629,9 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
         draw_piece(jw, *c, p, r, now, pl.ids[i], pose);
     }
     if let Some((a, c)) = pl.hint {
-        let k = 0.5 + 0.5 * (now * 4.0).sin();
+        let k = 0.5 + 0.5 * (now * 9.4).sin(); // about 1.5 pulses a second
         for i in [a, c] {
-            jw.glow(b.center(i), b.cs * (0.9 + 0.4 * k), GLOW_CHARGE.with_alpha(0.55 + 0.4 * k));
-            draw_circle_lines(b.center(i).x, b.center(i).y, b.cs * (0.42 + 0.06 * k), b.cs * 0.05, CHARGE_RING.with_alpha(0.6 + 0.4 * k));
+            draw_circle_lines(b.center(i).x, b.center(i).y, b.cs * 0.4, b.cs * 0.03, CHARGE_RING.with_alpha(0.3 + 0.3 * k));
         }
     }
     // power pieces going off
@@ -732,7 +735,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     // the idle hint (follows the tutorial switch): any touch, swap, item or settling board resets it
     let busy = !teach || !pl.queue.is_empty() || pl.press.is_some() || pl.armed.is_some() || pl.guide.is_some() || pl.over() || pl.frozen || is_mouse_button_down(MouseButton::Left);
     pl.idle = idle_tick(pl.idle, dt, busy);
-    if pl.idle < HINT_AFTER {
+    if pl.idle < pl.hint_after {
         pl.hint = None;
     } else if pl.hint.is_none() {
         pl.hint = pl.game.legal_moves().first().copied();
@@ -4162,14 +4165,15 @@ mod tests {
 
     #[test]
     fn idle_clock_runs_while_quiet_and_resets_on_any_activity() {
-        use super::{idle_tick, HINT_AFTER};
+        use super::{hint_after, idle_tick};
         let mut t = 0.0;
         for _ in 0..61 {
             t = idle_tick(t, 0.1, false);
         }
-        assert!(t >= HINT_AFTER);
+        assert!(t >= hint_after(1));
         assert_eq!(idle_tick(t, 0.1, true), 0.0);
-        assert!(idle_tick(0.0, 0.1, false) < HINT_AFTER);
+        assert!(idle_tick(0.0, 0.1, false) < hint_after(1));
+        assert_eq!((hint_after(5), hint_after(6)), (5.0, 60.0), "level numbers are 1-based; a minute from level 6");
     }
 
     #[test]
