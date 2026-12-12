@@ -1589,7 +1589,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     let below = vec2(0.0, k.p(0.0, 80.0).y); // popovers hang under the bar
     if tapped(round_hit(lk, 24.0 * m)) {
         let to_go = coven_meta::xp::xp_for(player + 1) - progress.xp;
-        let next = coven_meta::xp::next_unlock(player).map_or("more to discover".to_string(), |(at, u)| format!("level {at} unlocks {}", unlock_text(u)));
+        let next = coven_meta::xp::next_unlock(player).map_or("more to discover".to_string(), |(at, _)| format!("level {at} unlocks {}", unlocks_at(at)));
         screens::popover(lk * vec2(1.0, 0.0) + below, &[format!("level {player}"), format!("{to_go} XP to go, one per focused minute"), next], None);
     }
     let x = k.p(80.0, 0.0).x;
@@ -1880,7 +1880,23 @@ fn unlock_text(u: coven_meta::xp::Unlock) -> String {
         Unlock::Colour(_) => format!("a new {} colour", screens::MANA),
         Unlock::Seeds(name, _) => format!("{name} seeds"),
         Unlock::Place(name) => format!("the {name} wakes"),
+        Unlock::Animal(coven_meta::barn::Animal::Bees) => "the bees come to the barn".to_string(),
         Unlock::Animal(a) => format!("the {} comes to the barn", a.name()),
+    }
+}
+
+/// Every row that wakes at `level`, joined: rows share levels, so the first one alone undersells it.
+fn unlocks_at(level: u32) -> String {
+    let rows: Vec<String> = coven_meta::xp::UNLOCKS.iter().filter(|r| r.0 == level).map(|r| unlock_text(r.1)).collect();
+    rows.join(", ")
+}
+
+#[cfg(test)]
+mod unlock_tests {
+    #[test]
+    fn a_level_lists_every_row_and_bees_come() {
+        assert_eq!(super::unlocks_at(3), "pumpkin seeds, the barn wakes, the hen comes to the barn");
+        assert!(super::unlocks_at(5).ends_with("the bees come to the barn"));
     }
 }
 
