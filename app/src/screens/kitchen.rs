@@ -292,7 +292,6 @@ fn cook(save: &mut Save, store: &Store, i: usize, d: Dish, level: u32, via: &str
 pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let e = HELD.get().unwrap_or_else(|| OPEN.with(place::opened));
-    place::first_tap(&k, OPEN.get());
     // a desktop launch straight in below the Kitchen's level still shows its burners
     let level = save.progress.level().max(kitchen::wakes());
     PICK.set(PICK.get().min(kitchen::burners(level) - 1));
@@ -351,6 +350,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
     let lit = kitchen::burners(level);
     let sleeping = (lit < MAX_BURNERS).then(|| level_of(Unlock::Burner)).flatten();
+    place::first_tap(OPEN.get(), (0..lit + sleeping.is_some() as usize + 1).map(|i| k.p(46.0 + i as f32 * 74.0, 648.0)), 25.0 * m, m);
     for i in 0..lit + sleeping.is_some() as usize + 1 {
         let grow = pop(e, 0.55 + 0.08 * i as f32, 0.35);
         if grow <= 0.0 {

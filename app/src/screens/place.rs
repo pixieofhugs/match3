@@ -101,12 +101,17 @@ thread_local! {
 }
 
 /// Logs `place_first_tap` on the first tap after the place opened at `open` (`get_time()`), once per visit (#734).
-/// shortcut: any tap in the picker row (mock y 606-702) counts as `was_locket=1`, gaps too; hit-test each locket if it matters.
-pub fn first_tap(k: &Mock, open: f64) {
-    if let Some(line) = first_tap_line(FIRST_TAP.get(), open, pressed().then(|| (get_time(), k.r(8.0, 606.0, 374.0, 96.0).contains(pointer())))) {
+/// `was_locket` is 1 when the tap hit one of the picker's `lockets` (centres, resting radius `r`, hit as in `sleeping`).
+pub fn first_tap(open: f64, lockets: impl IntoIterator<Item = Vec2>, r: f32, m: f32) {
+    let on = |p| on_locket(p, lockets, r, m);
+    if let Some(line) = first_tap_line(FIRST_TAP.get(), open, pressed().then(|| (get_time(), on(pointer())))) {
         FIRST_TAP.set(open);
         crate::log::log("place_first_tap", &line);
     }
+}
+
+fn on_locket(p: Vec2, lockets: impl IntoIterator<Item = Vec2>, r: f32, m: f32) -> bool {
+    lockets.into_iter().any(|c| round_hit(c, r + 10.0 * m).contains(p))
 }
 
 /// The `place_first_tap` fields for a `tap` (when, whether on a locket) on the visit opened at `open`, unless `logged` it.
@@ -191,5 +196,12 @@ mod tests {
         assert_eq!(first_tap_line(f64::NAN, 10.0, Some((13.25, true))).as_deref(), Some("secs=3.2 was_locket=1"));
         assert_eq!(first_tap_line(10.0, 10.0, Some((14.0, false))), None); // this visit is already logged
         assert_eq!(first_tap_line(10.0, 20.0, Some((21.0, false))).as_deref(), Some("secs=1.0 was_locket=0")); // a new visit
+    }
+
+    #[test]
+    fn a_tap_in_the_gap_between_lockets_is_not_a_locket_tap() {
+        let cs = [vec2(46.0, 648.0), vec2(120.0, 648.0)];
+        assert!(on_locket(vec2(120.0, 680.0), cs, 25.0, 1.0));
+        assert!(!on_locket(vec2(83.0, 648.0), cs, 25.0, 1.0)); // midway, in the gap
     }
 }
