@@ -39,8 +39,7 @@ fn string_literals_hold_only_glyphs_the_fonts_have() {
     let mut hits = vec![];
     for f in &files {
         for (n, lit) in literals(&fs::read_to_string(f).unwrap()) {
-            let emoji_test = f.ends_with("screens/create.rs") && lit.starts_with('a'); // the backspace test feeds it emoji
-            if let Some(c) = unescape(&lit).chars().find(|c| !c.is_ascii() && !OK.contains(c)).filter(|_| !emoji_test) {
+            if let Some(c) = unescape(&lit).chars().find(|c| !c.is_ascii() && !OK.contains(c)) {
                 hits.push(format!("{}:{n} {c:?} in {lit:?}", f.strip_prefix(&src).unwrap().display()));
             }
         }

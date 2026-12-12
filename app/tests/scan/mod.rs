@@ -1,7 +1,7 @@
 //! The string-literal scanner the hard-coded-word guards share.
 use std::{fs, path::Path};
 
-/// Every string literal outside `#[cfg(test)]` items and comments, as (line, text).
+/// Every string literal outside `#[cfg(test)]` and `#[test]` items and comments, as (line, text).
 pub fn literals(src: &str) -> Vec<(usize, String)> {
     let c: Vec<char> = src.chars().collect();
     let (mut i, mut line, mut depth) = (0, 1, 0i32);
@@ -43,7 +43,7 @@ pub fn literals(src: &str) -> Vec<(usize, String)> {
                     out.push((start, s));
                 }
             }
-            '#' if c[i..].iter().take(12).collect::<String>() == "#[cfg(test)]" => armed = true,
+            '#' if matches!(c[i..].iter().take(12).collect::<String>().as_str(), "#[cfg(test)]") || c[i..].iter().take(7).collect::<String>() == "#[test]" => armed = true,
             // an attribute on an item with no braces (`use`, `const`) ends at its `;`, outside any brackets
             '(' | '[' if armed => nest += 1,
             ')' | ']' if armed => nest -= 1,

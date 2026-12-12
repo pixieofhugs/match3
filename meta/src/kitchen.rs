@@ -185,6 +185,17 @@ pub struct Kitchen {
 }
 
 impl Kitchen {
+    /// The `seen` a visit to the book draws "new!" from: `shown` if this visit already began, else the old `seen`
+    /// (and the whole book is marked seen, so the next visit shows nothing new).
+    pub fn visit_book(&mut self, shown: Option<usize>) -> usize {
+        shown.unwrap_or_else(|| std::mem::replace(&mut self.seen, self.book.len()))
+    }
+
+    /// Whether `d` was found since the `seen` of this visit.
+    pub fn is_new(&self, d: Dish, seen: usize) -> bool {
+        self.book.iter().position(|&b| b == d).is_some_and(|n| n >= seen)
+    }
+
     /// Focus minutes burner `i` still needs: None when it is empty, 0 when dinner's ready.
     pub fn left(&self, i: usize) -> Option<u32> {
         let b = self.burners[i];
@@ -361,11 +372,18 @@ mod tests {
 
     #[test]
     fn new_clears_after_one_visit_to_the_book() {
-        let mut k = Kitchen { book: vec![Dish::Punch, Dish::NoodleBowl], seen: 1, ..Default::default() };
-        let new = |k: &Kitchen| k.book.iter().skip(k.seen).count();
-        assert_eq!(new(&k), 1);
-        k.seen = k.book.len();
-        assert_eq!(new(&k), 0);
+        let mut k = Kitchen { book: vec![Dish::Punch], ..Default::default() };
+        // enter: the punch is new this visit, and stays so while the visit lasts
+        let seen = k.visit_book(None);
+        assert!(k.is_new(Dish::Punch, seen));
+        assert_eq!(k.visit_book(Some(seen)), seen);
+        // leave, cook a second recipe, re-enter: only the new one is new
+        k.book.push(Dish::NoodleBowl);
+        let seen = k.visit_book(None);
+        assert!(!k.is_new(Dish::Punch, seen) && k.is_new(Dish::NoodleBowl, seen));
+        // and one more visit clears it
+        let seen = k.visit_book(None);
+        assert!(!k.is_new(Dish::NoodleBowl, seen));
         assert_eq!(serde_json::from_str::<Kitchen>("{}").unwrap().seen, 0);
     }
 

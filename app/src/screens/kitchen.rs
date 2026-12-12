@@ -491,11 +491,6 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     None
 }
 
-/// Marks the whole book seen, returning the old `seen` so this visit still tags what is new.
-fn see_book(save: &mut Save) -> usize {
-    std::mem::replace(&mut save.kitchen.seen, save.kitchen.book.len())
-}
-
 /// The recipe book: an open plum book with a cream page of six recipes, swiped a page at a time. Found ones show their
 /// dish on a doily, what goes in, the flavour and the minutes; tapping one rings it and "cook <dish>" sets it in the
 /// next free burner. Unfound ones are a shadow and "? ? ?", with their first ingredient as a hint.
@@ -503,12 +498,12 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
     let (m, now) = (k.m, get_time() as f32);
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     // saved on opening, as the back gesture leaves without passing the corner button
-    let seen = SHOWN_FROM.get().unwrap_or_else(|| {
-        let old = see_book(save);
+    let first = SHOWN_FROM.get().is_none();
+    let seen = save.kitchen.visit_book(SHOWN_FROM.get());
+    if first {
         store.write(save);
-        SHOWN_FROM.set(Some(old));
-        old
-    });
+        SHOWN_FROM.set(Some(seen));
+    }
     if corner_btn(jw, k.p(40.0, 45.0), 21.0 * m, Glyph::Back, m) {
         SHOWN_FROM.set(None);
         MODE.set(BOOK_FROM.get());
@@ -590,7 +585,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         }
         let line = if known { format!("{} \u{b7} {}", d.flavour().name(), when(d)) } else { "found by cooking".into() };
         text(Style::Caption.px(12.0 * m).tint(fade(RECIPE_NOTE, 0.9)), &line, vec2(c.x, c.y + 124.0 * m), 0.5);
-        if save.kitchen.book.iter().position(|&b| b == d).is_some_and(|n| n >= seen) {
+        if save.kitchen.is_new(d, seen) {
             let tag = c + vec2(dr * 0.7, -dr * 0.95);
             let tw = measure(Style::Caption.px(12.0 * m), "new!") + 14.0 * m;
             rrect_fill(Rect::new(tag.x - tw / 2.0 - 1.5 * m, tag.y - 10.5 * m, tw + 3.0 * m, 21.0 * m), 9.0 * m, |_| OUTLINE);
@@ -1060,15 +1055,5 @@ mod tests {
         assert_eq!(set_line([milk, pumpkin, None], &[]), "a new recipe? \u{b7} 10 min");
         assert_eq!(set_line([pumpkin, milk, None], &[Dish::PumpkinSoup]), "pumpkin soup \u{b7} 10 min");
         assert_eq!(set_line([pumpkin, milk, milk], &[]), "that mix won't cook");
-    }
-
-    #[test]
-    fn opening_the_book_saves_seen_but_this_visit_still_shows_new() {
-        let mut save = Save::new();
-        save.kitchen.book = vec![Dish::PumpkinSoup, Dish::Omelette];
-        save.kitchen.seen = 1;
-        assert_eq!(see_book(&mut save), 1);
-        assert_eq!(save.kitchen.seen, 2);
-        assert_eq!(see_book(&mut save), 2);
     }
 }
