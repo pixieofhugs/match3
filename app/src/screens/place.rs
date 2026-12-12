@@ -25,26 +25,17 @@ pub fn opened(since: &Cell<f64>) -> f32 {
     (get_time() - since.get()) as f32
 }
 
-/// The header: the back locket at x 40, the title centred, and a drop of the place's mana with its count at the right.
-/// True when back is tapped.
-pub fn header(jw: &Jewels, k: &Mock, title: &str, mana: usize, n: u32, now: f32) -> bool {
+/// The header: the back locket at x 40, the title centred, and the board's rune of the place's mana with its count at
+/// the right. True when back is tapped.
+pub fn header(jw: &Jewels, k: &Mock, title: &str, mana: u8, n: u32, now: f32) -> bool {
     let m = k.m;
     let back = corner_btn(jw, k.p(40.0, 45.0), 21.0 * m, Glyph::Back, m);
     heading(title, k.p(195.0, 56.0), 26.0 * m, 0.5);
-    mana_drop(jw, k.p(326.0, 45.0), 12.0 * m, GEMS[mana], m, now);
+    let rune = k.p(326.0, 45.0);
+    jw.glow(rune, 30.0 * m, fade(LIGHT_OF[mana as usize], 0.35 + 0.1 * (now * 2.0).sin()));
+    jw.draw(mana, rune, 14.0 * m, now, 0, Pose::default());
     text_in(BODY, &n.to_string(), k.p(352.0, 45.0).x, k.p(0.0, 52.0).y, 20.0 * m, SV);
     back
-}
-
-/// A drop of mana in its gem colour, with a shine: the place's own fuel.
-pub fn mana_drop(jw: &Jewels, c: Vec2, r: f32, col: Color, m: f32, now: f32) {
-    jw.glow(c, r * 2.6, fade(col, 0.35 + 0.1 * (now * 2.0).sin()));
-    let tip = c - vec2(0.0, r * 1.75);
-    draw_circle(c.x, c.y, r + 1.6 * m, FRAME);
-    draw_triangle(tip - vec2(0.0, 2.0 * m), c + vec2(-r - 1.6 * m, 0.0), c + vec2(r + 1.6 * m, 0.0), FRAME);
-    draw_circle(c.x, c.y, r, col);
-    draw_triangle(tip, c + vec2(-r * 0.97, -r * 0.25), c + vec2(r * 0.97, -r * 0.25), col);
-    draw_circle(c.x - r * 0.35, c.y - r * 0.2, r * 0.28, fade(WHITE, 0.85));
 }
 
 /// Fills the lancet `pts` of hero `r` with `colour_at` (a colour for each point of the arch), as a fan from the centre.

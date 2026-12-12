@@ -173,11 +173,13 @@ pub struct Garden {
     pub grown: Vec<u32>,
     /// Pots watered since they last bloomed or emptied: one watering a growth.
     pub watered: Vec<bool>,
+    /// Pots regrowing after a harvest, until they are emptied or planted again.
+    pub harvested: Vec<bool>,
 }
 
 impl Default for Garden {
     fn default() -> Garden {
-        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0, grown: vec![], watered: vec![] }
+        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0, grown: vec![], watered: vec![], harvested: vec![] }
     }
 }
 
@@ -262,6 +264,7 @@ impl Garden {
         self.pots[pot] = Some(bud);
         self.grown.get_mut(pot).into_iter().for_each(|g| *g = 0);
         self.watered.get_mut(pot).into_iter().for_each(|w| *w = false);
+        self.harvested.get_mut(pot).into_iter().for_each(|h| *h = false);
         Some(bud)
     }
 }

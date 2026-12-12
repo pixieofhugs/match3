@@ -30,6 +30,8 @@ impl Garden {
             Bud::Plant(s) => {
                 self.food.push(s);
                 self.pots[pot] = Some(bud);
+                self.harvested.resize(self.pots.len().max(self.harvested.len()), false);
+                self.harvested[pot] = true;
             }
             Bud::Crystal(c) => self.crystals.push(c),
         }
@@ -53,6 +55,7 @@ impl Garden {
         self.pots[pot] = None;
         self.grown.get_mut(pot).into_iter().for_each(|g| *g = 0);
         self.watered.get_mut(pot).into_iter().for_each(|w| *w = false);
+        self.harvested.get_mut(pot).into_iter().for_each(|h| *h = false);
         Some(bud)
     }
 

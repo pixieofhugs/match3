@@ -39,7 +39,7 @@ fn art_slot(bud: Bud) -> Option<(usize, usize)> {
     }
 }
 
-fn art_of(art: [&Plants; 3], bud: Bud) -> Option<(&Plants, usize)> {
+pub fn art_of(art: [&Plants; 3], bud: Bud) -> Option<(&Plants, usize)> {
     art_slot(bud).map(|(set, i)| (art[set], i))
 }
 
