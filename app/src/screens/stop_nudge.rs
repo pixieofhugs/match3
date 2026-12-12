@@ -18,6 +18,9 @@ pub fn shows(to: Screen, card: Option<Screen>, due: bool) -> bool {
     matches!(to, Screen::Win | Screen::OutOfMoves) && card.is_none() && due
 }
 
+/// The stage part its buttons live in: one part, so they wait for it to land.
+pub const PART: usize = 1;
+
 /// Some(true) = Garden, Some(false) = one more.
 pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<bool> {
     let k = Mock::new();

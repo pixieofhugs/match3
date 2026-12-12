@@ -405,7 +405,10 @@ fn start(i: usize) -> f32 {
     if WIN.get() { win_start(i) } else { pop_start(i) }
 }
 /// How far a popup goal's expanding ring has gone (0..1, 0 before and after), and the button's shine sweep (0..1).
-pub fn pop_ring(since: f32, i: usize) -> f32 {
+pub fn pop_ring(since: f32, leaving: bool, i: usize) -> f32 {
+    if leaving {
+        return 0.0;
+    }
     let q = win(since, start(i), 0.22);
     if q < 1.0 { q } else { 0.0 }
 }
@@ -902,6 +905,7 @@ mod tests {
         assert!((1..22).any(|j| at(pop_start(3) + 0.01 * j as f32, 3, true).scale > 1.0));
         // out: the contents lift and fade by 0.1 s, the frame un-threads by 0.27 s
         assert_eq!((pop_part_at(0.1, true, 4, false).alpha, pop_part_at(0.27, true, 0, false).trace), (0.0, 0.0));
+        assert!(pop_ring(pop_start(3) + 0.1, false, 3) > 0.0 && pop_ring(pop_start(3) + 0.1, true, 3) == 0.0, "no ring while leaving");
         // taps: a button takes them once it has landed (~0.75 s for the 6th), never while leaving
         set_arrival(pop_start(6) + 0.22, false);
         assert!(part_live(6) && pop_start(6) + 0.22 < 0.8 && !part_live(7));
@@ -1118,9 +1122,9 @@ mod tests {
         assert!(!busy(OutOfMoves, 0.1, false));
         set_popup(true);
         set_arrival(0.1, false);
-        assert!(!part_live(1));
+        assert!(!part_live(crate::screens::stop_nudge::PART));
         set_arrival(f32::INFINITY, false);
-        assert!(part_live(1));
+        assert!(part_live(crate::screens::stop_nudge::PART));
         set_popup(false);
     }
 
