@@ -281,11 +281,11 @@ impl Play {
         }
         let mut pl = Play::dealt(level, r.level + 1, r.seed, r.palette.clone());
         let n = pl.game.cells.len() as u32;
-        if r.opening.iter().any(|o| o.0 >= n || o.2 as usize >= POWERS.len()) || r.moves.iter().any(|m| m.1 >= n || m.2 >= n) {
+        if r.opening.iter().any(|o| o.0 >= n || o.2 as usize > POWERS.len()) || r.moves.iter().any(|m| m.1 >= n || m.2 >= n) {
             return None;
         }
         for &(i, c, p) in &r.opening {
-            pl.game.cells[i as usize] = Cell::Special(c, POWERS[p as usize]);
+            pl.game.cells[i as usize] = POWERS.get(p as usize).map_or(Cell::Gem(c), |&q| Cell::Special(c, q));
         }
         let g = &mut pl.game;
         let done = r.moves.iter().take_while(|&&(k, a, b)| {
@@ -373,7 +373,18 @@ fn start_intro(pl: &mut Play, save: &coven_meta::Save, level_no: u32, teach: Opt
     }
     // a blocker lesson clears one blocker, so the player can repeat it; the greedy bot would wipe several
     let blocker = pl.intro.filter(|it| it.goal == tutorial::BLOCKERS).and_then(|_| pl.game.teach_blocker());
-    pl.guide = combo.or(blocker).or_else(|| pl.intro.and_then(|_| pl.game.bot_move())).or(teach);
+    // a power lesson swaps to make that very piece (#658); the greedy bot only sometimes does
+    let shape = match pl.intro.map(|it| it.id) {
+        Some("element:clearer") => Some(Power::Row),
+        Some("element:bomb") => Some(Power::Bomb),
+        Some("element:star") => Some(Power::Star),
+        _ => None,
+    };
+    let shape = shape.and_then(|p| pl.game.teach_shape(p));
+    if shape.is_some() {
+        pl.shown = pl.game.cells.clone(); // a planted shape rewrote gems
+    }
+    pl.guide = combo.or(blocker).or(shape).or_else(|| pl.intro.and_then(|_| pl.game.bot_move())).or(teach);
 }
 
 /// Cast: each picked charm's piece is already on its cell; spend its use, start its flight and its pulse.
@@ -398,7 +409,14 @@ fn cast_charms(pl: &mut Play, sat: &mut Satchel, now: f32) -> Option<(usize, (us
 fn opening(level: &Level, pl: &Play) -> Vec<(u32, u8, u8)> {
     let fresh = Game::with_palette(level, pl.rec.seed, pl.rec.palette.clone());
     let placed = pl.game.cells.iter().zip(&fresh.cells).enumerate().filter(|(_, (now, was))| now != was);
-    placed.filter_map(|(i, (c, _))| if let Cell::Special(k, p) = *c { Some((i as u32, k, POWERS.iter().position(|&q| q == p)? as u8)) } else { None }).collect()
+    // a plain gem (a planted lesson shape, #658) is power index POWERS.len()
+    placed
+        .filter_map(|(i, (c, _))| match *c {
+            Cell::Special(k, p) => Some((i as u32, k, POWERS.iter().position(|&q| q == p)? as u8)),
+            Cell::Gem(k) => Some((i as u32, k, POWERS.len() as u8)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// A lost level hands back every pre-level charm it spent; a won one keeps them spent (#437). True when any came back.
@@ -4165,6 +4183,34 @@ mod tests {
         assert!(!pl.swapped && pl.game.moves_left == moves && pl.guide == guide);
         swipe(&mut pl, &b, h, c, b.center(a) - b.center(c)); // the pointed pair, reversed, still goes
         assert!(pl.swapped);
+    }
+
+    #[test]
+    fn every_intro_guides_a_swap_that_teaches_its_lesson() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        // known gaps (#658): teach_blocker and the seed lesson don't yet land on every deal for these, so they are not asserted
+        let gaps = ["element:thick_cloud", "element:storm_cloud", "element:ribbon", "element:jar", "element:stone", "element:bramble", "element:tower", "element:seeds"];
+        for it in coven_meta::tutorial::INTROS.iter().filter(|it| !gaps.contains(&it.id)) {
+            let level = parse(&std::fs::read_to_string(format!("{dir}/{:04}.txt", it.level)).unwrap()).unwrap();
+            for seed in 0..200 {
+                let mut pl = Play::new(&level, it.level as usize, seed);
+                start_intro(&mut pl, &coven_meta::Save::new(), it.level, None);
+                assert_eq!(pl.intro.map(|i| i.id), Some(it.id));
+                let (a, b) = pl.guide.unwrap_or_else(|| panic!("{} seed {seed}: no guided swap", it.id));
+                let blockers = pl.game.blockers_left();
+                let steps = pl.game.swap(a, b).unwrap_or_else(|| panic!("{} seed {seed}: the guided swap is illegal", it.id));
+                let made = |q: &[Power]| steps[0].created.iter().any(|&(_, c)| matches!(c, Cell::Special(_, p) if q.contains(&p)));
+                let ok = match it.id {
+                    "element:clearer" => made(&[Power::Row, Power::Col]),
+                    "element:bomb" => made(&[Power::Bomb]),
+                    "element:star" => made(&[Power::Star]),
+                    "element:combos" => steps[0].fired.len() >= 2,
+                    _ if it.goal == coven_meta::tutorial::BLOCKERS => blockers > pl.game.blockers_left(), // teach_blocker aims for exactly one, but the refill is unknown
+                    _ => !steps[0].cleared.is_empty(),
+                };
+                assert!(ok, "{} seed {seed}: the guided swap doesn't teach it", it.id);
+            }
+        }
     }
 
     #[test]
