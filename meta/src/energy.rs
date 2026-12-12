@@ -89,7 +89,7 @@ fn gift(roll: u64, level: u32) -> Species {
     let pool: Vec<(Species, u64)> = Species::ALL
         .into_iter()
         // species some level pays out are the ones with art; flowers and carnivorous plants have none yet
-        .filter(|&s| crate::xp::seed_open(s, u32::MAX) && (!s.grows_in_caves() || level >= crate::caves::wakes()))
+        .filter(|&s| crate::xp::seed_open(s, u32::MAX) && (!s.grows_in_caves() || level >= crate::caves::mushrooms_wake()))
         .filter_map(|s| match s.rarity() {
             Rarity::Starlit => Some((s, 3)),
             Rarity::Moonkissed => Some((s, 1)),
@@ -178,8 +178,10 @@ mod tests {
 
     #[test]
     fn no_gift_is_a_mushroom_before_the_caves_wake() {
-        assert!((0..400).all(|r| !gift(r, crate::caves::wakes() - 1).grows_in_caves()));
-        assert!((0..400).any(|r| gift(r, crate::caves::wakes()).grows_in_caves()));
+        let w = crate::caves::mushrooms_wake();
+        assert!((0..400).all(|r| !gift(r, w - 1).grows_in_caves()));
+        assert!((0..400).any(|r| gift(r, w).grows_in_caves()));
+        assert!((0..400).all(|r| !gift(r, 5).grows_in_caves()), "no cave species at level 5");
     }
 
     #[test]
