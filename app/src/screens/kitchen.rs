@@ -359,7 +359,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
             jw.glow(gc, 46.0 * m, fade(if new { THREAD_PINK } else { WHITE }, 0.35 * fade_out));
             if new {
                 let s = 1.0 + 0.4 * ease((tin - 2.2) / 0.25);
-                text_a(BODY, "?", gc.x, gc.y + 11.0 * m + bob, 34.0 * m * s, fade(BUTTER, 1.0 - ease((tin - 2.3) / 0.15)), 0.5);
+                text(Style::Body.px(34.0 * m * s).tint(fade(BUTTER, 1.0 - ease((tin - 2.3) / 0.15))), "?", vec2(gc.x, gc.y + 11.0 * m + bob), 0.5);
                 for i in 0..3 {
                     let q = gc + Vec2::from_angle(now * 1.3 + i as f32 * TAU / 3.0) * 24.0 * m;
                     jewel::sparkle(q, 6.0 * m, 0.0, fade(WHITE, 0.5 + 0.5 * (now * 3.0 + i as f32).sin()));
@@ -387,7 +387,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
             let c = k.p(131.0 + 64.0 * j as f32, 562.0);
             let r = 21.0 * m;
             if j > 0 {
-                text_a(BODY, "+", c.x - 32.0 * m, c.y + 6.0 * m, 18.0 * m, LABEL, 0.5);
+                text(Style::Body.px(18.0 * m).tint(LABEL), "+", vec2(c.x - 32.0 * m, c.y + 6.0 * m), 0.5);
             }
             match sel[j].filter(|_| tin < drop(j)) {
                 Some(ing) => {
@@ -405,7 +405,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
             }
         }
         if moving.is_none() {
-            text_a(BODY, &set_line(sel, &save.kitchen.book), k.p(195.0, 0.0).x, k.p(0.0, 604.0).y, 13.0 * m, LABEL, 0.5);
+            text(Style::Label.px(13.0 * m).tint(LABEL), &set_line(sel, &save.kitchen.book), vec2(k.p(195.0, 0.0).x, k.p(0.0, 604.0).y), 0.5);
         }
     }
 
@@ -433,7 +433,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
         let bc = c + vec2(r * 0.74, r * 0.66);
         draw_circle(bc.x, bc.y, 9.0 * m, OUTLINE);
         draw_circle(bc.x, bc.y, 8.0 * m, GLOW_GOLD);
-        text_in(BODY, &left.to_string(), bc.x, bc.y + 4.0 * m, 11.0 * m, INK);
+        text(Style::Caption.px(11.0 * m).tint(INK), &left.to_string(), vec2(bc.x, bc.y + 4.0 * m), 0.5);
         place::caption(c, r, ing.name(), picked, 1.0, m);
         if shelf.tapped(round_hit(c, r + 10.0 * m)) && moving.is_none() && left > 0 {
             if let Some(j) = sel.iter().position(|s| s.is_none()) {
@@ -445,7 +445,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     shelf.unclip();
     shelf.dots(jw, k.p(195.0, 0.0).x, k.p(0.0, 714.0).y, m, now);
     if held.is_empty() && moving.is_none() {
-        text_a(BODY, "the pantry's empty! the garden and the barn fill it \u{2728}", k.p(195.0, 0.0).x, k.p(0.0, 652.0).y, 13.0 * m, LABEL, 0.5);
+        text(Style::Label.px(13.0 * m).tint(LABEL), "the pantry's empty! the garden and the barn fill it \u{2728}", vec2(k.p(195.0, 0.0).x, k.p(0.0, 652.0).y), 0.5);
     }
 
     // cook; the recipe book sits where the pantry was, so a known recipe is one tap away
@@ -461,7 +461,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
         let br = (26.0 + 5.0 * gulp) * m;
         recipe_book(jw, bk, br, m, now);
         let shown = save.kitchen.book.len() as i32 + if !new || moving.is_none() { 0 } else if real { -((tin < PAGE_IN) as i32) } else { (tin >= PAGE_IN) as i32 };
-        text_a(BODY, &format!("recipes \u{b7} {shown}"), bk.x, bk.y + br + 22.0 * m, 13.0 * m, LABEL, 0.5);
+        text(Style::Label.px(13.0 * m).tint(LABEL), &format!("recipes \u{b7} {shown}"), vec2(bk.x, bk.y + br + 22.0 * m), 0.5);
         if tapped(round_hit(bk, br + 10.0 * m)) && moving.is_none() {
             BOOK_FROM.set(Mode::Set);
             MODE.set(Mode::Book);
@@ -483,8 +483,8 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
     if corner_btn(jw, k.p(40.0, 45.0), 21.0 * m, Glyph::Back, m) {
         MODE.set(BOOK_FROM.get());
     }
-    heading("recipes", k.p(195.0, 56.0), 26.0 * m, 0.5);
-    text_a(BODY, &format!("{} of {}", save.kitchen.book.len(), Dish::ALL.len()), k.p(352.0, 0.0).x, k.p(0.0, 52.0).y, 15.0 * m, LABEL, 0.5);
+    text(Style::ScreenTitle, "recipes", k.p(195.0, 56.0), 0.5);
+    text(Style::Body.px(15.0 * m).tint(LABEL), &format!("{} of {}", save.kitchen.book.len(), Dish::ALL.len()), vec2(k.p(352.0, 0.0).x, k.p(0.0, 52.0).y), 0.5);
 
     stage::part(1, k.r(8.0, 84.0, 374.0, 660.0));
     let lift = (1.0 - ease(e / 0.5)) * 30.0 * m;
@@ -548,7 +548,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
             let tint = if known { WHITE } else { fade(RECIPE_SHADOW, 0.45) };
             draw_texture_ex(t, c.x - w / 2.0, c.y + 26.0 * m - h, tint, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
         });
-        text_a(SCRIPT, if known { d.name() } else { "? ? ?" }, c.x, c.y + 72.0 * m, 16.0 * m, PLUM, 0.5);
+        text(Style::Speech.px(16.0 * m).tint(PLUM), if known { d.name() } else { "? ? ?" }, vec2(c.x, c.y + 72.0 * m), 0.5);
         let ins = d.ingredients();
         for (n, &x) in ins.iter().enumerate() {
             let q = vec2(c.x + (n as f32 - (ins.len() as f32 - 1.0) / 2.0) * 28.0 * m, c.y + 96.0 * m);
@@ -556,17 +556,17 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
                 ingredient_icon(x, q, 22.0 * m);
             } else {
                 draw_circle(q.x, q.y, 10.0 * m, fade(PLUM, 0.15));
-                text_a(BODY, "?", q.x, q.y + 5.0 * m, 14.0 * m, fade(PLUM, 0.6), 0.5);
+                text(Style::Body.px(14.0 * m).tint(fade(PLUM, 0.6)), "?", vec2(q.x, q.y + 5.0 * m), 0.5);
             }
         }
         let line = if known { format!("{} \u{b7} {}", d.flavour().name(), when(d)) } else { "found by cooking".into() };
-        text_a(BODY, &line, c.x, c.y + 124.0 * m, 12.0 * m, fade(RECIPE_NOTE, 0.9), 0.5);
+        text(Style::Caption.px(12.0 * m).tint(fade(RECIPE_NOTE, 0.9)), &line, vec2(c.x, c.y + 124.0 * m), 0.5);
         if known && newest == Some(d) {
             let tag = c + vec2(dr * 0.7, -dr * 0.95);
-            let tw = text_w(BODY, "new!", 12.0 * m) + 14.0 * m;
+            let tw = measure(Style::Caption.px(12.0 * m), "new!") + 14.0 * m;
             rrect_fill(Rect::new(tag.x - tw / 2.0 - 1.5 * m, tag.y - 10.5 * m, tw + 3.0 * m, 21.0 * m), 9.0 * m, |_| OUTLINE);
             rrect_fill(Rect::new(tag.x - tw / 2.0, tag.y - 9.0 * m, tw, 18.0 * m), 8.0 * m, |u| mix(HEART_PINK, GEMS[0], u));
-            text_a(BODY, "new!", tag.x, tag.y + 4.5 * m, 12.0 * m, WHITE, 0.5);
+            text(Style::Caption.px(12.0 * m).tint(WHITE), "new!", vec2(tag.x, tag.y + 4.5 * m), 0.5);
             for s in 0..2 {
                 jewel::sparkle(tag + vec2((s as f32 - 0.5) * 50.0 * m, -12.0 * m), 7.0 * m * (0.5 + 0.5 * (now * 3.0 + s as f32 * 2.0).sin()), 0.0, BUTTER);
             }
@@ -583,8 +583,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         let label = format!("cook {}", d.name());
         let rib = k.r(67.0, 760.0, 256.0, 52.0);
         let rise = (1.0 - ease((e - 0.9) / 0.35)) * 40.0 * m;
-        let size = 17.0f32.min(17.0 * (rib.w - 52.0 * m) / text_w(DECO, &label, 17.0 * m).max(1.0));
-        ribbon_btn(jw, Rect::new(rib.x, rib.y + rise, rib.w, rib.h), &label, size, m, now, true);
+        ribbon_btn(jw, Rect::new(rib.x, rib.y + rise, rib.w, rib.h), &label, Style::Ribbon.px(17.0 * m).fit(&label, rib.w - 52.0 * m), m, now, true);
         if tapped(rib) {
             match save.kitchen.free(level) {
                 Some(i) if kitchen::Kitchen::can_pay(d, &save.garden, &save.barn) => cook(save, store, i, d, level),
@@ -1005,7 +1004,7 @@ fn cook_moment(jw: &Jewels, k: &Mock, big: Rect, art: [&Plants; 3], picks: Picks
     }
     let v = (t - PAGE_IN) / 0.7;
     if (0.0..1.0).contains(&v) {
-        text_a(BODY, "+1", bk.x + 34.0 * m, bk.y - (10.0 + 30.0 * v) * m, 16.0 * m, fade(BUTTER, 1.0 - v), 0.5);
+        text(Style::Body.px(16.0 * m).tint(fade(BUTTER, 1.0 - v)), "+1", vec2(bk.x + 34.0 * m, bk.y - (10.0 + 30.0 * v) * m), 0.5);
     }
 }
 

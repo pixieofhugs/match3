@@ -89,7 +89,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let said = match (pick.1, chosen) {
         (Some(Said::Gift(_)), _) => vec!["I made you".to_string(), "something!".to_string()],
         (Some(Said::Wish(s)), _) => {
-            let mut l = super::journal::wrap(SCRIPT, &me.fill(&lines.granted(s)), 14.0 * m, 112.0 * m);
+            let mut l = wrap(Style::Speech.px(14.0 * m), &me.fill(&lines.granted(s)), 112.0 * m);
             l.push(format!("+{WANT_MOVES} moves"));
             l
         }
@@ -113,15 +113,15 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         dotted(&[top, vec2(top.x, tag.y)], 4.0 * m, 0.8 * m, fade(SILVER, 0.6));
         rrect_fill(tag, 10.0 * m, |_| TAG_INK);
         outline(&rrect_points(tag, 10.0 * m), 1.5 * m, BLUSH);
-        text_in(BODY, &me.fill("{they} {is|are} wishing for"), tag.center().x, tag.y + 16.0 * m, 11.0 * m, LABEL);
-        text_in(SCRIPT, w.name(), tag.center().x, tag.y + 34.0 * m, 15.0 * m, BLUSH);
+        text(Style::Caption.px(11.0 * m).tint(LABEL), &me.fill("{they} {is|are} wishing for"), vec2(tag.center().x, tag.y + 16.0 * m), 0.5);
+        text(Style::Speech.px(15.0 * m).tint(BLUSH), w.name(), vec2(tag.center().x, tag.y + 34.0 * m), 0.5);
         jewel::sparkle(vec2(tag.right() - 4.0 * m, tag.y + 3.0 * m), 9.0 * m, 0.0, BLUSH);
     }
     twinkle(jw, k.p(334.0, 110.0), 24.0 * m, now, 0.0);
 
     sheet(&k, 324.0);
     twinkle(jw, k.p(354.0, 324.0), 24.0 * m, now, 0.7);
-    heading("Feed", k.p(20.0, 378.0), 24.0 * m, 0.0);
+    text(Style::ScreenTitle, "Feed", k.p(20.0, 378.0), 0.0);
     let close = k.p(346.0, 370.0);
     let close_tap = corner_btn(jw, close, 24.0 * m, Glyph::Close, m);
 
@@ -136,8 +136,8 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     } else {
         (format!("{left} more meal{}", if left == 1 { "" } else { "s" }), "until {they} make{s|} you a gift")
     };
-    text_a(SCRIPT, &l1, x(138.0), y(432.0), 18.0 * m, BLUSH, 0.0);
-    text_a(BODY, &me.fill(l2), x(138.0), y(452.0), 12.0 * m, LABEL, 0.0);
+    text(Style::SpeechLarge.px(18.0 * m).tint(BLUSH), &l1, vec2(x(138.0), y(432.0)), 0.0);
+    text(Style::Caption.px(12.0 * m).tint(LABEL), &me.fill(l2), vec2(x(138.0), y(452.0)), 0.0);
     let gift = k.p(344.0, 434.0);
     jw.glow(gift, (30.0 + 4.0 * (now * 2.0).sin()) * m, fade(PINK, 0.4));
     icons::sigil_icon(jw, Icon::Gift, gift, 34.0 * m);
@@ -176,7 +176,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
                 bowl_front(vec2(c, floor - 30.0 * m), m);
             }
             if i == 1 && pantry.is_empty() {
-                text_in(BODY, "no food yet", c, floor + 22.0 * m, 14.0 * m, LABEL);
+                text(Style::Body.px(14.0 * m).tint(LABEL), "no food yet", vec2(c, floor + 22.0 * m), 0.5);
                 blocked(Rect::new(c - 55.0 * m, floor - 100.0 * m, 110.0 * m, 130.0 * m), "this bowl fills when we harvest a bloom ✨");
             }
             continue;
@@ -193,8 +193,8 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         let badge = b + vec2(40.0, 16.0) * m; // how many, on the bowl's foot, clear of the food's face
         draw_circle(badge.x, badge.y, 10.0 * m, if on { BLUSH } else { TAG_INK });
         draw_circle_lines(badge.x, badge.y, 10.0 * m, 1.2 * m, SILVER);
-        text_in(BODY, &format!("\u{d7}{n}"), badge.x, badge.y + 4.0 * m, 11.0 * m, if on { TAG_INK } else { SILVER });
-        text_in(BODY, s.name(), c, floor + 22.0 * m, 14.0 * m, if on { WHITE } else { LABEL });
+        text(Style::Caption.px(11.0 * m).tint(if on { TAG_INK } else { SILVER }), &format!("\u{d7}{n}"), vec2(badge.x, badge.y + 4.0 * m), 0.5);
+        text(Style::Body.px(14.0 * m).tint(if on { WHITE } else { LABEL }), s.name(), vec2(c, floor + 22.0 * m), 0.5);
         if on {
             jewel::sparkle(b + vec2(-30.0, -48.0) * m, 9.0 * m * (0.7 + 0.3 * (now * 3.0).sin()), 0.0, WHITE);
         }
@@ -205,13 +205,13 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     shelf.unclip();
     let ly = top + (rows - 1) as f32 * 118.0 + 50.0;
     shelf.dots(jw, x(195.0), y(ly - 16.0), m, now);
-    text_in(BODY, "every food lights one star", x(195.0), y(ly), 12.0 * m, fade(LABEL, 0.75));
+    text(Style::Caption.px(12.0 * m).tint(fade(LABEL, 0.75)), "every food lights one star", vec2(x(195.0), y(ly)), 0.5);
 
     let feed = k.r(30.0, 754.0, 330.0, 60.0);
     match chosen {
-        Some(s) => ribbon_btn(jw, feed, &format!("{} {}", if wished { "Give" } else { "Feed" }, s.name()), 22.0, m, now, true),
+        Some(s) => ribbon_btn(jw, feed, &format!("{} {}", if wished { "Give" } else { "Feed" }, s.name()), Style::Ribbon, m, now, true),
         None => {
-            ribbon(feed, "Feed", 22.0 * m, m);
+            ribbon(feed, "Feed", Style::Ribbon);
             veil(feed, 0.55); // the ribbon at about 45%: nothing to feed yet
         }
     }
@@ -219,7 +219,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         let coin = vec2(feed.right() - 34.0 * m, feed.y - 4.0 * m); // the wish pays moves
         draw_circle(coin.x, coin.y, 17.0 * m, COIN_GOLD);
         draw_circle_lines(coin.x, coin.y, 17.0 * m, 1.5 * m, WHITE);
-        text_in(BODY, &format!("+{WANT_MOVES}"), coin.x, coin.y + 4.0 * m, 12.0 * m, TAG_INK);
+        text(Style::Caption.px(12.0 * m).tint(TAG_INK), &format!("+{WANT_MOVES}"), vec2(coin.x, coin.y + 4.0 * m), 0.5);
     }
     match chosen {
         Some(s) if tapped(feed) => {
@@ -282,7 +282,7 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, star: Vec2, 
             let p = mouth + Vec2::from_angle(-TAU / 4.0 + (j as f32 - 2.0) * 0.45) * (16.0 + 46.0 * u) * m;
             heart(p, (5.0 + 2.0 * (j % 2) as f32) * m, fade(if j % 2 == 0 { PINK } else { BLUSH }, 1.0 - u));
         }
-        text_in(SCRIPT, "mm!", mouth.x + 40.0 * m, mouth.y - (20.0 + 16.0 * u) * m, 18.0 * m, fade(BLUSH, 1.0 - u * u));
+        text(Style::SpeechLarge.px(18.0 * m).tint(fade(BLUSH, 1.0 - u * u)), "mm!", vec2(mouth.x + 40.0 * m, mouth.y - (20.0 + 16.0 * u) * m), 0.5);
     }
     // a wish pays moves, not energy, so its light stays with her
     if !f.wish && (SAVOUR..TO_STAR).contains(&t) {
@@ -313,13 +313,13 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, star: Vec2, 
             draw_circle(c.x + 9.0 * m, b.y - 5.0 * m, 8.0 * m, PINK);
         } else {
             let name = format!("a {} {} seed", seed.rarity().name(), seed.name());
-            let w = (text_w(BODY, &name, 13.0 * m) + 40.0 * m).max(220.0 * m); // a long name widens the card
+            let w = (measure(Style::Label.px(13.0 * m), &name) + 40.0 * m).max(220.0 * m); // a long name widens the card
             let card = Rect::new(c.x - w / 2.0, c.y - 52.0 * m, w, 104.0 * m);
             rrect_fill(card, 18.0 * m, |_| CREAM_PALE);
             outline(&rrect_points(card, 18.0 * m), 2.0 * m, COIN_GOLD);
-            text_in(SCRIPT, "made with love", c.x, card.y + 17.0 * m, 13.0 * m, PINK);
+            text(Style::Speech.px(13.0 * m).tint(PINK), "made with love", vec2(c.x, card.y + 17.0 * m), 0.5);
             super::pot_sheet::draw_stage(art, Bud::Plant(seed), Stage::Bloom, vec2(c.x, c.y + 28.0 * m), 50.0 * m);
-            text_in(BODY, &name, c.x, card.bottom() - 14.0 * m, 13.0 * m, TAG_INK);
+            text(Style::Label.px(13.0 * m).tint(TAG_INK), &name, vec2(c.x, card.bottom() - 14.0 * m), 0.5);
         }
     }
     if f.wish && (SAVOUR..DONE).contains(&t) {
@@ -327,7 +327,7 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, star: Vec2, 
         let p = mouth + vec2(-60.0, -40.0 - 70.0 * u) * m;
         draw_circle(p.x, p.y, 18.0 * m, fade(COIN_GOLD, 1.0 - u));
         draw_circle_lines(p.x, p.y, 18.0 * m, 1.5 * m, fade(WHITE, 1.0 - u));
-        text_in(BODY, &format!("+{WANT_MOVES}"), p.x, p.y + 4.0 * m, 13.0 * m, fade(TAG_INK, 1.0 - u));
+        text(Style::Label.px(13.0 * m).tint(fade(TAG_INK, 1.0 - u)), &format!("+{WANT_MOVES}"), vec2(p.x, p.y + 4.0 * m), 0.5);
     }
 }
 

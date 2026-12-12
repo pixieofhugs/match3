@@ -46,18 +46,18 @@ pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) {
     // opaque base: `sv` is 0.95 alpha and the satchel under it must not show through
     rrect_fill(r(14.0, 566.0, 362.0, bottom - 566.0), 22.0 * m, |_| PANEL);
     sv(r(14.0, 566.0, 362.0, bottom - 566.0), 22.0 * m, m);
-    ribbon(r(125.0, 546.0, 140.0, 40.0), "New!", 18.0 * m, m);
+    ribbon(r(125.0, 546.0, 140.0, 40.0), "New!", Style::Ribbon);
     twinkle(jw, p(14.0, 566.0), 22.0 * m, now, 0.0);
     twinkle(jw, p(376.0, bottom), 20.0 * m, now, 1.1);
     let c = p(82.0, my);
     medallion(c, 48.0 * m * z, m);
     art(jw, it.id, c, 30.0 * m * z, now);
-    text_a(DECO, &it.title(), p(146.0, 0.0).x, p(0.0, 618.0).y, 21.0 * m, TITLE, 0.0);
-    text_fit(BODY, it.rule, r(146.0, 626.0, 214.0, 44.0), 15.0 * m, m, SILVER);
+    text(Style::Heading.px(21.0 * m).tint(TITLE), &it.title(), vec2(p(146.0, 0.0).x, p(0.0, 618.0).y), 0.0);
+    text_box(Style::Body.px(15.0 * m).tint(SILVER), it.rule, r(146.0, 626.0, 214.0, 44.0), 0.0);
     if !tight {
-        text_fit(BODY, it.goal, r(146.0, 672.0, 214.0, 34.0), 12.5 * m, m, LABEL);
+        text_box(Style::Caption.px(12.0 * m).tint(LABEL), it.goal, r(146.0, 672.0, 214.0, 34.0), 0.0);
     }
-    text_in(SCRIPT, it.line, p(195.0, 0.0).x, p(0.0, ly).y, 16.0 * m, BLUSH);
+    text(Style::Speech.px(16.0 * m).tint(BLUSH), it.line, vec2(p(195.0, 0.0).x, p(0.0, ly).y), 0.5);
 }
 
 /// ItemUnlock: item `k` on turning rays, its effect and its free uses. True when the card is tapped anywhere
@@ -70,21 +70,18 @@ pub fn item(k: usize, jw: &Jewels) -> bool {
     scrim(jw, &mk);
     let card = mk.r(20.0, 120.0, 350.0, 570.0);
     sv(card, 22.0 * m, m);
-    ribbon(mk.r(65.0, 98.0, 260.0, 48.0), "A magic item!", 19.0 * m, m);
+    ribbon(mk.r(65.0, 98.0, 260.0, 48.0), "A magic item!", Style::Ribbon);
     twinkle(jw, mk.p(20.0, 120.0), 24.0 * m, now, 0.0);
     twinkle(jw, mk.p(370.0, 690.0), 22.0 * m, now, 1.1);
     let c = mk.p(195.0, 262.0);
     rays(c, 26.0 * m, 140.0 * m, now);
     jw.item(k, c, 66.0 * m, now);
     let name: String = NAMES[k].split(' ').map(|w| w[..1].to_uppercase() + &w[1..]).collect::<Vec<_>>().join(" ");
-    text_in(DECO, &name, cx, y(398.0), 26.0 * m, TITLE);
+    text(Style::Heading.px(26.0 * m).tint(TITLE), &name, vec2(cx, y(398.0)), 0.5);
     let effect = format!("{}{}.", EFFECTS[k][..1].to_uppercase(), &EFFECTS[k][1..]);
-    let (lines, sz) = FONTS.with(|f| fit_lines(&effect, 290.0 * m, 15.0 * m, 12.0 * m, 2, |t, z| measure_text(t, f.borrow().get(BODY), z as u16, 1.0).width));
-    for (i, l) in lines.iter().enumerate() {
-        text_in(BODY, l, cx, y(436.0) + i as f32 * sz * 1.3, sz, SILVER);
-    }
+    text_box(Style::Body.px(15.0 * m), &effect, Rect::new(cx - 145.0 * m, y(421.0), 290.0 * m, 36.0 * m), 0.5); // two lines, then it shrinks
     let when = if CHARMS.contains(&k) { "pre-level" } else { "in-level" };
-    text_in(BODY, &format!("{when} · never costs a move"), cx, y(492.0), 12.5 * m, LABEL);
+    text(Style::Caption.px(12.0 * m).tint(LABEL), &format!("{when} · never costs a move"), vec2(cx, y(492.0)), 0.5);
     for i in 0..FREE_USES {
         let t = mk.p(98.0 + i as f32 * 52.0, 529.0);
         jw.glow(t, 30.0 * m, fade(GLOW_GOLD, 0.35));
@@ -92,8 +89,8 @@ pub fn item(k: usize, jw: &Jewels) -> bool {
         draw_circle_lines(t.x, t.y, 22.0 * m, 2.0 * m, WHITE);
         jewel::sparkle(t, 16.0 * m, 0.0, WHITE);
     }
-    text_a(BOLD, &format!("{FREE_USES} free uses"), mk.p(232.0, 0.0).x, y(535.0), 15.0 * m, CREAM, 0.0);
-    text_in(SCRIPT, "Here, this will help. It's yours!", cx, y(584.0), 16.0 * m, BLUSH);
+    text(Style::Body.px(15.0 * m).tint(CREAM), &format!("{FREE_USES} free uses"), vec2(mk.p(232.0, 0.0).x, y(535.0)), 0.0);
+    text(Style::Speech.px(16.0 * m).tint(BLUSH), "Here, this will help. It's yours!", vec2(cx, y(584.0)), 0.5);
     pill_button(mk.r(44.0, 610.0, 302.0, 58.0), "Into the satchel", true, m, now);
     tapped(card)
 }

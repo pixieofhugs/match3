@@ -22,8 +22,9 @@ use macroquad::audio;
 use macroquad::prelude::*;
 use screen::{Effect, Event, Screen};
 // the page change's drawing: these shadow the prelude's, so a part's arrival applies to everything drawn in it (#357)
-use stage::{draw_arc, draw_ellipse, draw_ellipse_lines, draw_line, draw_mesh, draw_poly, draw_poly_lines, draw_rectangle, draw_text_ex, draw_texture_ex, draw_triangle};
+use stage::{draw_arc, draw_ellipse, draw_ellipse_lines, draw_line, draw_mesh, draw_poly, draw_poly_lines, draw_rectangle, draw_texture_ex, draw_triangle};
 use std::collections::VecDeque;
+use ui::text::{measure, text, text_box, text_mid, wrap, Drop, Pen, Style};
 use ui::theme::*;
 // explicit, so it wins over the macroquad prelude's PINK
 use ui::theme::PINK;
@@ -434,7 +435,6 @@ impl Board {
 }
 
 thread_local! {
-    static FONTS: std::cell::RefCell<Vec<Font>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The current screen transition (#90): how backdrops fade, and whether taps are held.
     static SHOWN: std::cell::Cell<(screen::Shown, bool)> = const { std::cell::Cell::new((screen::SETTLED, false)) };
     /// A button's tick waits for the end of the frame, so a bigger sound for the same press can replace it (#250).
@@ -472,58 +472,6 @@ fn unpose(s: screen::Shown) {
     let (w, h) = (screen_width(), screen_height());
     draw_rectangle(0.0, 0.0, w, h, fade(NIGHT, s.veil));
 }
-/// Font faces, in the order `main` loads them.
-const BODY: usize = 0;
-const DECO: usize = 1;
-const SCRIPT: usize = 2;
-/// Body text is Fredoka SemiBold throughout; BOLD stays as a name for button and row labels.
-const BOLD: usize = BODY;
-fn text_w(face: usize, s: &str, size: f32) -> f32 {
-    FONTS.with(|f| measure_text(s, f.borrow().get(face), size as u16, 1.0).width)
-}
-fn text_in(face: usize, s: &str, x: f32, y: f32, size: f32, col: Color) {
-    FONTS.with(|f| {
-        let f = f.borrow();
-        let font = f.get(face);
-        let d = measure_text(s, font, size as u16, 1.0);
-        // whole pixels: a thin "-" vanishes at some sub-pixel y (#81)
-        draw_text_ex(s, (x - d.width / 2.0).round(), y.round(), TextParams { font, font_size: size as u16, color: col, ..Default::default() });
-    });
-}
-fn text_c(s: &str, x: f32, y: f32, size: f32, col: Color) {
-    text_in(BODY, s, x, y, size, col);
-}
-/// Text with a soft dark shadow so it reads over glows.
-fn text_s(s: &str, x: f32, y: f32, size: f32, col: Color) {
-    text_c(s, x + size * 0.04, y + size * 0.06, size, TEXT_SHADOW.with_alpha(0.6 * col.a));
-    text_c(s, x, y, size, col);
-}
-/// The mockup sizes LevelStart, Pause, Win and OutOfMoves draw text at, by face.
-const POPUP_SIZES: [(usize, &[f32]); 3] = [(BODY, &[10.0, 11.0, 13.0, 14.0]), (DECO, &[15.0, 17.0, 20.0, 30.0, 32.0, 34.0]), (SCRIPT, &[14.0])];
-/// Caches the pop-ups' glyphs before they open, so a pop-up's first frame uploads no atlas (#314).
-/// Sizes scale with the window, so call it every frame: it does the work again only when that scale changes.
-fn warm_fonts() {
-    thread_local! {
-        static AT: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
-    }
-    let (m, dpi) = (Mock::new().m, miniquad::window::dpi_scale());
-    if AT.replace((m, dpi)) == (m, dpi) {
-        return;
-    }
-    let chars: Vec<char> = (' '..='~').chain(['·', '×']).collect();
-    FONTS.with(|f| {
-        let f = f.borrow();
-        for (face, sizes) in POPUP_SIZES {
-            for s in sizes {
-                // the pixel size draw_text_ex rasterizes `s * m` at: text_in's `as u16`, then macroquad's dpi ceil
-                f[face].populate_font_cache(&chars, (((s * m) as u16) as f32 * dpi).ceil() as u16);
-            }
-            // an unseen glyph uploads the atlas now, not on the first frame that draws this face
-            draw_text_ex(".", 0.0, 0.0, TextParams { font: Some(&f[face]), font_size: (sizes[0] * m) as u16, color: BLANK, ..Default::default() });
-        }
-    });
-}
-
 fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, now: f32, id: u32, pose: Pose) {
     match cell {
         Cell::Gem(g) => jw.draw(g, p, r, now, id, pose),
@@ -565,9 +513,9 @@ impl Row {
         self.x += w + self.h * 0.2;
         let (m, now) = (self.h / 44.0, get_time() as f32);
         pill_button(r, "", primary, m, now);
-        let (face, col, dy) = if primary { (DECO, WHITE, 0.3) } else { (BODY, SILVER, 0.28) };
+        let pen = if primary { Style::Heading.tint(WHITE) } else { Style::Body.tint(SILVER) };
         let shift = if gem.is_some() { r.h * 0.3 } else { 0.0 };
-        text_in(face, label, r.center().x + shift, r.center().y + r.h * dy, r.h * 0.5, col);
+        text_mid(pen.px(r.h * 0.5), label, r.center() + vec2(shift, 0.0), 0.5);
         if let Some((jw, g)) = gem {
             jw.draw(g, vec2(r.x + r.h * 0.6, r.center().y), r.h * 0.3, now, 0, Pose::default());
         }
@@ -577,7 +525,7 @@ impl Row {
         self.pill(w, label, false, None)
     }
     fn label(&mut self, w: f32, s: &str) {
-        text_c(s, self.x + w / 2.0, self.y + self.h * 0.68, self.h * 0.55, LABEL);
+        text(Style::Body.px(self.h * 0.55).tint(LABEL), s, vec2(self.x + w / 2.0, self.y + self.h * 0.68), 0.5);
         self.x += w + self.h * 0.2;
     }
 }
@@ -741,7 +689,7 @@ fn draw_blockers(pl: &Play, b: &Board, jw: &Jewels, now: f32) {
             let at = c + vec2(0.68, 0.68) * h;
             draw_circle(at.x, at.y, 0.3 * h, SOCKET_DARK.with_alpha(0.9));
             draw_circle_lines(at.x, at.y, 0.3 * h, 0.05 * h, GEMS[ci as usize]);
-            text_c(&n.to_string(), at.x, at.y + 0.17 * h, 0.48 * h, WHITE);
+            text(Style::Caption.px(0.48 * h).tint(WHITE), &n.to_string(), vec2(at.x, at.y + 0.17 * h), 0.5);
         }
     }
 }
@@ -1040,7 +988,7 @@ fn satchel_item(jw: &Jewels, k: usize, at: Vec2, r: f32, uses: u32, now: f32) {
     }
     let bc = at + vec2(0.7, 0.62) * r + vec2(0.0, (now * 2.0 + k as f32).sin() * 1.5 * r / 26.0); // badges bob 3px
     draw_circle(bc.x, bc.y, 0.38 * r, GLOW_GOLD);
-    text_in(BODY, &uses.to_string(), bc.x, bc.y + 0.17 * r, 0.5 * r, INK);
+    text(Style::Caption.px(0.5 * r).tint(INK), &uses.to_string(), vec2(bc.x, bc.y + 0.17 * r), 0.5);
 }
 
 use std::f32::consts::TAU;
@@ -1107,19 +1055,11 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         jewel::silver_ring(p, 17.0 * m, 1.8 * m);
         goal_icon(jw, g, p - vec2(0.0, 2.0 * m), 9.5 * m, now, 9000 + k as u32);
         // what is left, on a cream tag over the socket's lower edge; a tick once it is done
-        let tag = if done { String::new() } else { left.to_string() };
-        let tw = text_w(BODY, &tag, 12.0 * m).max(14.0 * m) + 10.0 * m;
+        let tag = if done { "\u{2713}".to_string() } else { left.to_string() };
+        let tw = measure(Style::Caption.px(12.0 * m), &tag).max(14.0 * m) + 10.0 * m;
         let tr = Rect::new(p.x - tw / 2.0, p.y + 9.0 * m, tw, 15.0 * m);
         rrect_fill(tr, 7.5 * m, |_| SILVER);
-        if done {
-            // drawn, not a glyph: the body font has no tick
-            let c = vec2(p.x, tr.y + 7.5 * m);
-            let (a, v, e) = (c + vec2(-3.5, 0.5) * m, c + vec2(-1.2, 3.0) * m, c + vec2(3.5, -3.0) * m);
-            draw_line(a.x, a.y, v.x, v.y, 1.8 * m, INK);
-            draw_line(v.x, v.y, e.x, e.y, 1.8 * m, INK);
-        } else {
-            text_in(BODY, &tag, p.x, tr.y + 11.5 * m, 12.0 * m, INK);
-        }
+        text(Style::Caption.px(12.0 * m).tint(INK), &tag, vec2(p.x, tr.y + 11.5 * m), 0.5);
     }
     // the moves: the mana in the spell's orb, draining one cast at a time; it throbs rose when they run low
     let left = pl.game.moves_left;
@@ -1128,8 +1068,8 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         jw.glow(sc, 40.0 * m, fade(PINK, 0.6 * low));
     }
     screens::mana_orb(sc, 25.0 * m, left as f32 / pl.moves.max(1) as f32, now, low, 0.55 * m);
-    text_in(BODY, &left.to_string(), sc.x, sc.y + 6.0 * m, 26.0 * m, CREAM_PALE); // Fredoka: Cinzel's "11" reads as "II"
-    text_in(BODY, "moves", sc.x, sc.y + 18.0 * m, 9.5 * m, SILVER);
+    text(Style::Body.px(26.0 * m).tint(CREAM_PALE), &left.to_string(), vec2(sc.x, sc.y + 6.0 * m), 0.5); // Fredoka: Cinzel's "11" reads as "II"
+    text(Style::Caption.px(9.5 * m).tint(SILVER), "moves", vec2(sc.x, sc.y + 18.0 * m), 0.5);
 
     // pause: the moon the board sleeps under (the Pause popup, #363)
     let pz = mk(40.0, 62.0);
@@ -1137,13 +1077,13 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     jewel::silver_ring(pz, 24.0 * m, 1.8 * m);
     moon(pz, 12.0 * m);
     let pause = hud_tap(live, round_hit(pz, 40.0 * u));
-    text_in(DECO, &format!("Level {level_no}"), pz.x, mk(0.0, 108.0).y, 14.0 * m, SILVER);
+    text(Style::SectionLabel.px(14.0 * m).tint(SILVER), &format!("Level {level_no}"), vec2(pz.x, mk(0.0, 108.0).y), 0.5);
     // the bank: the sun sigil (moves are always the sun) on a soft gold glow
     let bz = mk(350.0, 62.0);
     jw.glow(bz, 30.0 * m, fade(GLOW_GOLD, 0.25));
     icons::sigil_icon(jw, Icon::Moves, bz, 34.0 * m);
-    text_in(DECO, &bank.to_string(), bz.x, mk(0.0, 104.0).y, 18.0 * m, SILVER);
-    text_in(BODY, "in the bank", bz.x, mk(0.0, 119.0).y, 11.0 * m, LABEL);
+    text(Style::Number.px(18.0 * m).tint(SILVER), &bank.to_string(), vec2(bz.x, mk(0.0, 104.0).y), 0.5);
+    text(Style::Caption.px(11.0 * m).tint(LABEL), "in the bank", vec2(bz.x, mk(0.0, 119.0).y), 0.5);
 
     // a constellation border round the board; its moons are where new runes fall from, so only columns that drop runes get one
     let pad = 6.0 * u;
@@ -1209,7 +1149,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         let size = if roomy { (42.0 * u).min((bottom - top) * 0.75) } else { 28.0 * u };
         let at = vec2(screen_width() / 2.0, if roomy { (top + bottom) / 2.0 } else { tray.y - 16.0 * u - size * 0.3 });
         jw.glow(at, size, fade(PINK, 0.5 * *life));
-        text_in(SCRIPT, &format!("{word}!"), at.x, at.y + size * 0.3, size, fade(BLUSH, *life));
+        text(Style::Speech.px(size).tint(fade(BLUSH, *life)), &format!("{word}!"), vec2(at.x, at.y + size * 0.3), 0.5);
         *life -= get_frame_time() * 0.8;
         if *life <= 0.0 {
             pl.praise = None;
@@ -1230,10 +1170,6 @@ fn tapped(r: Rect) -> bool {
 /// The square a round button answers taps in.
 fn round_hit(c: Vec2, r: f32) -> Rect {
     Rect::new(c.x - r, c.y - r, 2.0 * r, 2.0 * r)
-}
-/// Text with its left edge (`align` 0), centre (0.5) or right edge (1) at `x`.
-fn text_a(face: usize, s: &str, x: f32, y: f32, size: f32, col: Color, align: f32) {
-    text_in(face, s, x + text_w(face, s, size) * (0.5 - align), y, size, col);
 }
 
 /// The mockups' 390×844 phone, scaled to fit the window and centred. `m` is one mockup px.
@@ -1467,22 +1403,22 @@ fn run_width(tw: &dyn Fn(&str, f32) -> f32, head: &str, items: &[(GoalIcon, Stri
     hw + items.iter().map(|(_, s)| gap + size * 1.1 + size * 0.3 + tw(s, size)).sum::<f32>()
 }
 /// A centred line no wider than `max_w`: `head`, then each goal as its gem sigil and a label.
-#[allow(clippy::too_many_arguments)]
-fn gem_run(jw: &Jewels, at: Vec2, head: &str, items: &[(GoalIcon, String)], face: usize, size: f32, max_w: f32, col: Color) {
-    let width = |size: f32| run_width(&|s, z| text_w(face, s, z), head, items, size);
-    let size = size * shrink_to(width(size), max_w);
+fn gem_run(jw: &Jewels, at: Vec2, head: &str, items: &[(GoalIcon, String)], pen: Pen, max_w: f32) {
+    let width = |size: f32| run_width(&|s, z| measure(pen.px(z), s), head, items, size);
+    let size = pen.size * shrink_to(width(pen.size), max_w);
+    let pen = pen.px(size);
     let (icon, gap, total) = (size * 1.1, size * 0.9, width(size));
-    let hw = if head.is_empty() { -gap } else { text_w(face, head, size) };
+    let hw = if head.is_empty() { -gap } else { measure(pen, head) };
     let mut x = at.x - total / 2.0;
     if !head.is_empty() {
-        text_a(face, head, x, at.y, size, col, 0.0);
+        text(pen, head, vec2(x, at.y), 0.0);
     }
     x += hw + gap;
     for (k, (c, s)) in items.iter().enumerate() {
         goal_icon(jw, *c, vec2(x + icon / 2.0, at.y - size * 0.35), icon / 2.0, get_time() as f32, 4300 + k as u32);
         x += icon + size * 0.3;
-        text_a(face, s, x, at.y, size, col, 0.0);
-        x += text_w(face, s, size) + gap;
+        text(pen, s, vec2(x, at.y), 0.0);
+        x += measure(pen, s) + gap;
     }
 }
 /// What a goal looks like: a colour's gem, or a blocker's art.
@@ -1572,7 +1508,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     draw_circle(lk.x - 3.0 * m, lk.y - 3.0 * m, 17.0 * m, LOCKET_FACE);
     draw_circle_lines(lk.x, lk.y, 21.0 * m, 1.5 * m, WHITE);
     let player = progress.level();
-    text_in(DECO, &player.to_string(), lk.x, lk.y + 7.0 * m, 18.0 * m, INK);
+    text(Style::Number.px(18.0 * m).tint(INK), &player.to_string(), vec2(lk.x, lk.y + 7.0 * m), 0.5);
     let below = vec2(0.0, k.p(0.0, 80.0).y); // popovers hang under the bar
     if tapped(round_hit(lk, 24.0 * m)) {
         let to_go = coven_meta::xp::xp_for(player + 1) - progress.xp;
@@ -1581,8 +1517,8 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
     let x = k.p(80.0, 0.0).x;
     icons::sigil_icon(jw, Icon::Moves, vec2(x + 11.0 * m, lk.y), 24.0 * m);
-    text_a(BODY, &bank.to_string(), x + 28.0 * m, lk.y + 6.0 * m, 17.0 * m, SILVER, 0.0);
-    let chip = Rect::new(x - 6.0 * m, k.p(0.0, 22.0).y, 28.0 * m + text_w(BODY, &bank.to_string(), 17.0 * m) + 12.0 * m, 46.0 * m);
+    text(Style::Body.px(17.0 * m).tint(SILVER), &bank.to_string(), vec2(x + 28.0 * m, lk.y + 6.0 * m), 0.0);
+    let chip = Rect::new(x - 6.0 * m, k.p(0.0, 22.0).y, 28.0 * m + measure(Style::Body.px(17.0 * m), &bank.to_string()) + 12.0 * m, 46.0 * m);
     if tapped(chip) {
         screens::popover(vec2(chip.center().x, below.y), &["your move bank".to_string(), "1 focused minute = 1 move".to_string()], Some(("Start a focus", Event::OpenFocus)));
     }
@@ -1599,11 +1535,11 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         rrect_fill(note, 9.5 * m, |_| PILL_DARK); // the secondary pill: dark fill, silver stroke
         outline(&rrect_points(note, 9.5 * m), 1.5 * m, SILVER);
         let (a, b, gap, size) = ("saving is paused", "your progress won't keep", 22.0 * m, 11.0 * m);
-        let x = note.x + (note.w - text_w(BODY, a, size) - gap - text_w(BODY, b, size)) / 2.0;
+        let x = note.x + (note.w - measure(Style::Body.px(size), a) - gap - measure(Style::Body.px(size), b)) / 2.0;
         let y = note.y + 13.0 * m;
-        text_a(BODY, a, x, y, size, LABEL, 0.0);
-        jewel::sparkle(vec2(x + text_w(BODY, a, size) + gap / 2.0, y - 4.0 * m), 11.0 * m, 0.0, SILVER);
-        text_a(BODY, b, x + text_w(BODY, a, size) + gap, y, size, LABEL, 0.0);
+        text(Style::Body.px(size).tint(LABEL), a, vec2(x, y), 0.0);
+        jewel::sparkle(vec2(x + measure(Style::Body.px(size), a) + gap / 2.0, y - 4.0 * m), 11.0 * m, 0.0, SILVER);
+        text(Style::Body.px(size).tint(LABEL), b, vec2(x + measure(Style::Body.px(size), a) + gap, y), 0.0);
     }
 
     // the way home: cloud isles climb the sky and arc over her mirror to the castle
@@ -1627,7 +1563,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
 
     // Bumbleina's wish (#14), pointing to her face
-    let lines = screens::journal::wrap(SCRIPT, wish, 14.0 * m, 102.0 * m);
+    let lines = wrap(Style::Speech.px(14.0 * m), wish, 102.0 * m);
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
     let note = k.r(262.0, 300.0, 122.0, 72.0);
     if !screens::bubble_up() {
@@ -1655,10 +1591,10 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
     // now and then Bumbleina brings an old answer back up, in a speech bubble by the mirror
     if let Some(line) = recall {
-        let lines = screens::journal::wrap(SCRIPT, line, 13.0 * m, 196.0 * m);
+        let lines = wrap(Style::Speech.px(13.0 * m), line, 196.0 * m);
         let h = 30.0 + 19.0 * lines.len() as f32;
-        let mut words = vec![(BODY, "from the journal", 11.0, LABEL, 20.0)];
-        words.extend(lines.iter().enumerate().map(|(i, l)| (SCRIPT, l.as_str(), 13.0, BLUSH, 40.0 + 19.0 * i as f32)));
+        let mut words = vec![(Style::Caption, "from the journal", 11.0, LABEL, 20.0)];
+        words.extend(lines.iter().enumerate().map(|(i, l)| (Style::Speech, l.as_str(), 13.0, BLUSH, 40.0 + 19.0 * i as f32)));
         screens::note(&k, k.r(20.0, 420.0 - h, 218.0, h), 2.0, &words);
     }
 
@@ -1752,10 +1688,10 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
                 moon(base + vec2(26.0 * m, -h - 4.0 * m) + vec2(0.0, (now * 1.1 + i as f32).sin() * 2.0 * m), 7.0 * m);
             }
             let ly = k.p(0.0, ground + 30.0).y;
-            text_in(DECO, name, base.x, ly, 13.0 * m, if open { CREAM } else { fade(SILVER, 0.45) });
+            text(Style::SectionLabel.px(13.0 * m).tint(if open { CREAM } else { fade(SILVER, 0.45) }), name, vec2(base.x, ly), 0.5);
             let hit = Rect::new(base.x - 44.0 * m, base.y - h - 10.0 * m, 88.0 * m, h + 50.0 * m);
             if i == 0 {
-                jewel::sparkle(vec2(base.x - text_w(DECO, name, 13.0 * m) / 2.0 - 9.0 * m, ly - 5.0 * m), 6.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, LAMP);
+                jewel::sparkle(vec2(base.x - measure(Style::SectionLabel.px(13.0 * m), name) / 2.0 - 9.0 * m, ly - 5.0 * m), 6.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, LAMP);
                 if tapped(hit) {
                     ev = Some(Event::OpenGarden);
                 }
@@ -1764,7 +1700,7 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
                     ev = Some([Event::OpenKitchen, Event::OpenCaves, Event::OpenBarn][i - 1]);
                 }
             } else if let Some(lv) = wakes {
-                text_in(BODY, &format!("wakes at lv {lv}"), base.x, ly + 15.0 * m, 10.0 * m, fade(LABEL, 0.5));
+                text(Style::Caption.px(10.0 * m).tint(fade(LABEL, 0.5)), &format!("wakes at lv {lv}"), vec2(base.x, ly + 15.0 * m), 0.5);
                 screens::blocked(hit, &format!("it's empty for now! friends come at lv {lv} ✨"));
             }
         }
@@ -1927,22 +1863,22 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     stage::part(1, k.r(60.0, 96.0, 270.0, 86.0));
     let close = k.p(350.0, 118.0);
     let close_tap = corner_btn(jw, close, 20.0 * m, Glyph::Close, m);
-    screens::heading(&format!("level {level}"), k.p(195.0, 132.0), 34.0 * m, 0.5);
+    text(Style::PopupTitle, &format!("level {level}"), k.p(195.0, 132.0), 0.5);
     if hard {
         // the spec's gold "hard" chip
-        let (w, c) = (text_w(BODY, "hard", 13.0 * m) + 34.0 * m, k.p(195.0, 160.0));
+        let (w, c) = (measure(Style::Label.px(13.0 * m), "hard") + 34.0 * m, k.p(195.0, 160.0));
         let r = Rect::new(c.x - w / 2.0, c.y - 12.0 * m, w, 24.0 * m);
         rrect_fill(r, 12.0 * m, |_| SUN_GOLD);
         let ink = INK;
         let t = vec2(r.x + 15.0 * m, c.y);
         draw_triangle(t + vec2(0.0, -6.0 * m), t + vec2(-6.0 * m, 5.0 * m), t + vec2(6.0 * m, 5.0 * m), ink);
-        text_in(BODY, "hard", r.x + 24.0 * m + (w - 34.0 * m) / 2.0, c.y + 1.0 * m, 13.0 * m, ink);
+        text(Style::Label.px(13.0 * m).tint(ink), "hard", vec2(r.x + 24.0 * m + (w - 34.0 * m) / 2.0, c.y + 1.0 * m), 0.5);
     }
     let c = k.p(195.0, 290.0);
     stage::part(2, Rect::new(c.x - 100.0 * m, c.y - 100.0 * m, 200.0 * m, 200.0 * m));
     screens::spell(jw, c, 96.0 * m, 10, 0, now, m);
-    text_in(DECO, &pl.game.moves_left.to_string(), c.x, c.y + 8.0 * m, 30.0 * m, CREAM);
-    text_in(BODY, "moves", c.x, c.y + 24.0 * m, 11.0 * m, LABEL);
+    text(Style::BigNumber.px(30.0 * m).tint(CREAM), &pl.game.moves_left.to_string(), vec2(c.x, c.y + 8.0 * m), 0.5);
+    text(Style::Caption.px(11.0 * m).tint(LABEL), "moves", vec2(c.x, c.y + 24.0 * m), 0.5);
     // what the spell needs: each goal's art and "×n" (brambles say "clear all" under theirs)
     let (n, step) = (items.len() as f32, fit_step(96.0, items.len(), GOAL_SPAN));
     let size = if items.len() > 5 { 15.0 } else { 20.0 };
@@ -1954,9 +1890,9 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         goal_icon(jw, *icon, g, 15.0 * m, now, 4400 + i as u32);
         let ring = stage::ring();
         if label.parse::<u32>().is_ok() {
-            text_a(DECO, &format!("×{label}"), x + 6.0 * m, k.p(0.0, 428.0).y, size * m, SILVER, 0.0);
+            text(Style::Number.px(size * m).tint(SILVER), &format!("×{label}"), vec2(x + 6.0 * m, k.p(0.0, 428.0).y), 0.0);
         } else {
-            text_in(BODY, label, g.x, k.p(0.0, 448.0).y, 11.0 * m, SILVER);
+            text(Style::Caption.px(11.0 * m).tint(SILVER), label, vec2(g.x, k.p(0.0, 448.0).y), 0.5);
         }
         if ring > 0.0 {
             // the pop's ring, 6 to 28 canvas px and fading: outside the goal's pop scale, last since the next goal resets it
@@ -2001,9 +1937,9 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     // a card that just closed onto this leaves Cast asleep for a moment, fading up, so a double-tap can't skip it (#458)
     let lit = cast_lit(now, pl.arrived);
     if lit < 1.0 {
-        ribbon_lit(cast, "Cast!", 20.0 * m, m, lit);
+        ribbon_lit(cast, "Cast!", Style::Ribbon, lit);
     } else {
-        ribbon_btn(jw, cast, "Cast!", 20.0, m, now, true);
+        ribbon_btn(jw, cast, "Cast!", Style::Ribbon, m, now, true);
     }
     stage::plain();
     draw_coins(pl, jw, now);
@@ -2066,7 +2002,7 @@ fn draw_pause(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
         jewel::sparkle(p, (5.0 + 2.0 * i as f32) * m * (1.0 - u), 0.0, WHITE.with_alpha(1.0 - u));
     }
     stage::part(2, k.r(95.0, 270.0, 200.0, 50.0));
-    screens::heading("paused", k.p(195.0, 296.0), 32.0 * m, 0.5);
+    text(Style::PopupTitle, "paused", k.p(195.0, 296.0), 0.5);
     for (i, (g, gem, label)) in [(Glyph::Music, 0, "music"), (Glyph::Sound, 4, "sounds"), (Glyph::Buzz, 5, "buzz")].into_iter().enumerate() {
         stage::part(3 + i, Rect::new(k.p(80.0 + i as f32 * 115.0, 0.0).x - 40.0 * m, k.p(0.0, 330.0).y, 80.0 * m, 70.0 * m));
         if screens::sound_charm(jw, k.p(80.0 + i as f32 * 115.0, 360.0), g, gem, label, sounds[i], m, now, i as f32) {
@@ -2075,7 +2011,7 @@ fn draw_pause(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
     }
     let resume = k.r(36.0, 446.0, 318.0, 62.0);
     stage::part(6, resume);
-    ribbon_btn(jw, resume, "Resume", 20.0, m, now, true);
+    ribbon_btn(jw, resume, "Resume", Style::Ribbon, m, now, true);
     let gp = screens::garland(k.p(80.0, 548.0), k.p(310.0, 548.0), 12.0 * m, 10, 5, m);
     stage::part(7, Rect::new(gp(0.27).x - 40.0 * m, gp(0.27).y - 10.0 * m, 80.0 * m, 80.0 * m));
     let restart = screens::charm(jw, gp(0.27), 26.0 * m, "start over", Charm::Wand, m, now, 0.0);
@@ -2104,17 +2040,17 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
         jw.cloud(c + vec2(dx + sway, dy) * m, hh * m, layers, now, 900 + i as u32);
     }
     stage::part(2, k.r(95.0, 320.0, 200.0, 40.0));
-    screens::heading(&screen::lose_heading(done, total).to_lowercase(), k.p(195.0, 346.0), 30.0 * m, 0.5);
+    text(Style::PopupTitle, &screen::lose_heading(done, total).to_lowercase(), k.p(195.0, 346.0), 0.5);
     stage::goal(3, k.r(45.0, 365.0, 300.0, 36.0));
-    gem_run(jw, k.p(195.0, 384.0), "", &goal_items(pl, false), DECO, 17.0 * m, 300.0 * m, SILVER);
+    gem_run(jw, k.p(195.0, 384.0), "", &goal_items(pl, false), Style::Number.px(17.0 * m), 300.0 * m);
     stage::part(4, k.r(45.0, 398.0, 300.0, 46.0));
     let g = (0..6).find(|&g| paid[g] > 0).unwrap_or(0);
     let kept = format!("×{} kept", paid[g]);
-    let kw = text_w(BODY, &kept, 13.0 * m);
+    let kw = measure(Style::Label.px(13.0 * m), &kept);
     jw.draw(g as u8, k.p(195.0, 412.0) - vec2(kw / 2.0 + 6.0 * m, 0.0), 6.0 * m, now, 4300, Pose::default());
-    text_in(BODY, &kept, k.p(201.0, 0.0).x, k.p(0.0, 417.0).y, 13.0 * m, LABEL);
+    text(Style::Label.px(13.0 * m).tint(LABEL), &kept, vec2(k.p(201.0, 0.0).x, k.p(0.0, 417.0).y), 0.5);
     if pl.returned {
-        text_in(BODY, "your charms are back in the satchel ✨", k.p(195.0, 0.0).x, k.p(0.0, 436.0).y, 13.0 * m, LABEL);
+        text(Style::Label.px(13.0 * m).tint(LABEL), "your charms are back in the satchel ✨", vec2(k.p(195.0, 0.0).x, k.p(0.0, 436.0).y), 0.5);
     }
     stage::part(5, k.r(16.0, 446.0, 116.0, 190.0));
     screens::mirror(jw, bee, k.r(16.0, 446.0, 116.0, 190.0), m, now);
@@ -2126,7 +2062,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     let garden = screens::charm(jw, gp(0.5), 26.0 * m, "garden", Charm::Leaf, m, now, 0.0);
     let again = k.r(36.0, 700.0, 318.0, 62.0);
     stage::part(8, again);
-    ribbon_btn(jw, again, "Try again", 20.0, m, now, true);
+    ribbon_btn(jw, again, "Try again", Style::Ribbon, m, now, true);
     // ignore taps for a moment so the last swipe can't skip past the popup
     if pl.end_t < 0.7 {
         return None;
@@ -2195,14 +2131,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
         jewel::sparkle(c, 46.0 * m * pop * (0.92 + 0.08 * (now * 3.0).sin()), 0.0, CREAM);
     }
     stage::part(1, k.r(60.0, 340.0, 270.0, 44.0));
-    FONTS.with(|f| {
-        let f = f.borrow();
-        let (font, size, at) = (f.get(DECO), 34.0 * m, k.p(195.0, 372.0));
-        let d = measure_text("spell cast!", font, size as u16, 1.0);
-        for (dy, color) in [(size / 12.0, OUTLINE), (0.0, TITLE)] {
-            draw_text_ex("spell cast!", at.x - d.width / 2.0, at.y + dy, TextParams { font, font_size: size as u16, color, ..Default::default() });
-        }
-    });
+    text(Style::PopupTitle, "spell cast!", k.p(195.0, 372.0), 0.5);
     // what it made: the seed as its sprout in its rarity ring, the top two mana colours, and the moves back to the bank
     let mut loot: Vec<(Option<u8>, String)> = Vec::new();
     if let Some(s) = paid.0 {
@@ -2244,7 +2173,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
         }
         // the reward counts up from 0 as the last stamp lands
         let shown = if gem.is_none() { format!("+{}", win_reward(pl.game.moves_left, t)) } else { label.clone() };
-        text_in(BODY, &shown, slot.x, slot.y + 40.0 * m, 13.0 * m, if gem.is_none() { CREAM } else { LABEL });
+        text(Style::Label.px(13.0 * m).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
         stage::plain();
         let st = 0.72 + 0.16 * j as f32;
         let land = screen::win(t, st + 0.2, 0.3);
@@ -2266,7 +2195,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     stage::part(7, k.r(14.0, 560.0, 362.0, 200.0));
     // 14 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the ribbon (#366)
     let next = k.r(36.0, 574.0, 318.0, 62.0);
-    ribbon_btn(jw, next, "Next level", 20.0, m, now, true);
+    ribbon_btn(jw, next, "Next level", Style::Ribbon, m, now, true);
     // plant: the won seed's sprout, mint; garden: the castle the way home leads to, rose
     let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
     let sow = if paid.0.is_some_and(|s| s.grows_in_caves()) { Event::OpenCaves } else { Event::OpenPot };
@@ -2279,8 +2208,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
             _ => screens::road::castle_icon(c, 42.0 * m),
         }
         // a long name shrinks to fit about 100 mock px
-        let size = 13.0 * m * (100.0 * m / text_w(BODY, &label, 13.0 * m)).min(1.0);
-        text_in(BODY, &label, c.x, c.y + 46.0 * m, size, SILVER);
+        text(Style::CharmLabel.px(13.0 * m).fit(&label, 100.0 * m), &label, vec2(c.x, c.y + 46.0 * m), 0.5);
         (Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m), ev)
     });
 
@@ -2378,12 +2306,12 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
     if corner_btn(jw, back, 24.0 * m, Glyph::Back, m) {
         ev = Some(Event::Back);
     }
-    text_a(DECO, "Settings", k.p(80.0, 0.0).x, k.p(0.0, 47.0).y, 24.0 * m, TITLE, 0.0);
+    text(Style::ScreenTitle, "Settings", k.p(80.0, 47.0), 0.0);
     twinkle(jw, k.p(352.0, 36.0), 18.0 * m, now, 0.4);
     // a row's far end: a value, then a little star where a chevron would be
     let tail = |ry: f32, value: &str, col: Color, go: bool| {
         let (x, y) = (k.p(344.0, 0.0).x, k.p(0.0, ry + 28.0).y);
-        text_a(BODY, value, x, y, 14.0 * m, col, 1.0);
+        text(Style::Body.px(14.0 * m).tint(col), value, vec2(x, y), 1.0);
         if go {
             jewel::sparkle(k.p(356.0, ry + 23.0), 9.0 * m, 0.0, SILVER);
         }
@@ -2415,7 +2343,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
                 Calm => tail(ry, if *calm { "on" } else { "off" }, LABEL, false),
                 Soon => {
                     moon(k.p(352.0, ry + 23.0), 6.0 * m);
-                    text_a(BODY, "soon", k.p(340.0, 0.0).x, k.p(0.0, ry + 28.0).y, 12.0 * m, fade(LABEL, 0.55), 1.0);
+                    text(Style::Caption.px(12.0 * m).tint(fade(LABEL, 0.55)), "soon", vec2(k.p(340.0, 0.0).x, k.p(0.0, ry + 28.0).y), 1.0);
                 }
             }
             if soon {
@@ -2438,10 +2366,10 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
     screens::section_head(jw, &k, 406.0, 5, name, now);
     sv_calm(k.r(16.0, 431.0, 358.0, 112.0), 18.0 * m, m);
     screens::mirror(jw, bee, k.r(32.0, 454.0, 54.0, 84.0), m, now);
-    text_a(SCRIPT, name, k.p(104.0, 0.0).x, k.p(0.0, 470.0).y, 20.0 * m, BLUSH, 0.0);
+    text(Style::SpeechLarge.px(20.0 * m).tint(BLUSH), name, vec2(k.p(104.0, 0.0).x, k.p(0.0, 470.0).y), 0.0);
     for (i, label) in ["name, pronouns, title", "hair and outfit"].into_iter().enumerate() {
         let ry = 480.0 + i as f32 * 30.0;
-        text_a(BODY, label, k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y, 14.0 * m, SILVER, 0.0);
+        text(Style::Body.px(14.0 * m).tint(SILVER), label, vec2(k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y), 0.0);
         jewel::sparkle(k.p(356.0, ry + 15.0), 9.0 * m, 0.0, SILVER);
     }
     if tapped(k.r(96.0, 454.0, 278.0, 84.0)) {
@@ -2452,7 +2380,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, n
     rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial), ("Calm pages", Calm)], &mut ev, tutorial, calm);
     let fy = k.p(0.0, 830.0).y; // the About card grew two rows, so the footer drops to clear it
     moon(vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 7.0 * m);
-    text_in(SCRIPT, &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), k.p(195.0, 0.0).x, fy, 14.0 * m, LABEL);
+    text(Style::Speech.px(14.0 * m).tint(LABEL), &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), vec2(k.p(195.0, 0.0).x, fy), 0.5);
     ev
 }
 
@@ -2510,23 +2438,21 @@ fn pill_button(r: Rect, label: &str, primary: bool, m: f32, now: f32) {
     }
     outline(&rrect_points(r, rad), 2.0 * m, if primary { WHITE } else { SILVER });
     if primary {
-        let c = r.center();
-        text_in(DECO, label, c.x, c.y + 20.0 * m * 0.4 + 2.0 * m, 18.0 * m, PINK_DROP);
-        text_in(DECO, label, c.x, c.y + 20.0 * m * 0.4, 18.0 * m, WHITE);
+        text_mid(Style::Button.px(18.0 * m), label, r.center(), 0.5);
     } else {
-        text_in(BOLD, label, r.center().x, r.center().y + 6.0 * m, 17.0 * m, SILVER);
+        text_mid(Style::Body.px(17.0 * m).tint(SILVER), label, r.center(), 0.5);
     }
 }
 /// A pink banner with notched ends and its title in Cinzel (the spec's `.ribbon`).
-fn ribbon(r: Rect, label: &str, size: f32, m: f32) {
-    ribbon_in(r, label, size, m, true);
+fn ribbon(r: Rect, label: &str, pen: impl Into<Pen>) {
+    ribbon_in(r, label, pen, true);
 }
 /// `ribbon`, darkened (mesh and label) when `on` is false.
-fn ribbon_in(r: Rect, label: &str, size: f32, m: f32, on: bool) {
-    ribbon_lit(r, label, size, m, on as u8 as f32);
+fn ribbon_in(r: Rect, label: &str, pen: impl Into<Pen>, on: bool) {
+    ribbon_lit(r, label, pen, on as u8 as f32);
 }
 /// `ribbon` at `lit` 0 (darkened) to 1 (full colour), for one that fades up.
-fn ribbon_lit(r: Rect, label: &str, size: f32, m: f32, lit: f32) {
+fn ribbon_lit(r: Rect, label: &str, pen: impl Into<Pen>, lit: f32) {
     let n = r.w * 0.07;
     let (l, y) = (r.x, r.center().y);
     let shade = |c: Color| mix(c, PILL_DARK, 0.6 * (1.0 - lit));
@@ -2536,18 +2462,17 @@ fn ribbon_lit(r: Rect, label: &str, size: f32, m: f32, lit: f32) {
     let (rr, b, mid) = (r.right(), r.bottom(), mix(top, bot, 0.5));
     let vertices = vec![v(l, r.y, top), v(rr, r.y, top), v(rr - n, y, mid), v(rr, b, bot), v(l, b, bot), v(l + n, y, mid)];
     draw_mesh(&Mesh { vertices, indices: vec![0, 1, 2, 0, 2, 5, 5, 2, 3, 5, 3, 4], texture: None });
-    text_in(DECO, label, r.center().x, y + size * 0.36 + 2.0 * m, size, shade(PINK_DROP));
-    text_in(DECO, label, r.center().x, y + size * 0.36, size, shade(WHITE));
+    text_mid(pen.into().tint(shade(WHITE)).drop_tint(shade(PINK_DROP)), label, r.center(), 0.5);
 }
 /// The in-game popups' main action (#363): the house ribbon on a soft pink glow, a white sparkle drifting along it
 /// every 3.2s. No pills.
-fn ribbon_btn(jw: &Jewels, r: Rect, label: &str, size: f32, m: f32, now: f32, on: bool) {
+fn ribbon_btn(jw: &Jewels, r: Rect, label: &str, pen: impl Into<Pen>, m: f32, now: f32, on: bool) {
     if !on {
-        ribbon_in(r, label, size * m, m, false); // no glow or sparkle
+        ribbon_in(r, label, pen, false); // no glow or sparkle
         return;
     }
     jw.glow(r.center(), 150.0 * m, GLOW_PINK.with_alpha(0.25));
-    ribbon(r, label, size * m, m);
+    ribbon(r, label, pen);
     // the popup's arrival ends with a soft white band sweeping across the button (#358)
     let sh = stage::shine();
     if sh > 0.0 && sh < 1.0 {
@@ -2594,23 +2519,23 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     stage::part(2, say);
     screens::cloud(&k, say, &["out of moves!", "focus with me?"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)), now);
     stage::part(3, k.r(95.0, 455.0, 200.0, 70.0));
-    screens::heading("go focus", k.p(195.0, 482.0), 32.0 * m, 0.5);
-    text_in(BODY, "the board waits right here", k.p(195.0, 0.0).x, k.p(0.0, 512.0).y, 14.0 * m, LABEL);
+    text(Style::PopupTitle, "go focus", k.p(195.0, 482.0), 0.5);
+    text(Style::Body.px(14.0 * m).tint(LABEL), "the board waits right here", vec2(k.p(195.0, 0.0).x, k.p(0.0, 512.0).y), 0.5);
     // "25 min · 36" and the moves sigil
     stage::part(4, k.r(95.0, 522.0, 200.0, 30.0));
     let head = "25 min · 36";
-    let hw = text_w(BODY, head, 13.0 * m);
+    let hw = measure(Style::Label.px(13.0 * m), head);
     let x = k.p(195.0, 0.0).x - (hw + 26.0 * m) / 2.0;
-    text_in(BODY, head, x + hw / 2.0, k.p(0.0, 540.0).y, 13.0 * m, fade(LABEL, 0.8));
+    text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.8)), head, vec2(x + hw / 2.0, k.p(0.0, 540.0).y), 0.5);
     icons::sigil_icon(jw, Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m);
     let focus = k.r(36.0, 580.0, 318.0, 62.0);
     stage::part(5, focus);
-    ribbon_btn(jw, focus, "Focus together", 20.0, m, now, true);
+    ribbon_btn(jw, focus, "Focus together", Style::Ribbon, m, now, true);
     let gp = screens::garland(k.p(120.0, 674.0), k.p(270.0, 674.0), 12.0 * m, 10, 5, m);
     stage::part(6, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
     let garden = screens::charm(jw, gp(0.5), 26.0 * m, "garden", screens::Charm::Leaf, m, now, 0.0);
     if cfg!(not(target_os = "android")) {
-        text_in(BODY, "dev: G gives 10 moves", k.p(195.0, 0.0).x, k.p(0.0, 822.0).y, 11.0 * m, DEV_NOTE.with_alpha(0.5));
+        text(Style::Caption.px(11.0 * m).tint(DEV_NOTE.with_alpha(0.5)), "dev: G gives 10 moves", vec2(k.p(195.0, 0.0).x, k.p(0.0, 822.0).y), 0.5);
     }
     [(focus, Event::OpenFocus), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
 }
@@ -2634,17 +2559,17 @@ fn editor(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f64>, err:
     draw_tiles(&b, &l.cells);
     for (i, c) in l.cells.iter().enumerate() {
         if *c == Cell::Hole {
-            text_c("x", b.center(i).x, b.center(i).y + 8.0 * u, 28.0 * u, TILE);
+            text(Style::Body.px(28.0 * u).tint(TILE), "x", vec2(b.center(i).x, b.center(i).y + 8.0 * u), 0.5);
         } else {
             // blockers aren't played yet, so they're drawn only here
             draw_tile(jw, l, i, b.center(i), b.cs * 0.5, get_time() as f32);
         }
     }
     let r = rate.get_or_insert_with(|| win_rate(l, 30));
-    screens::heading(&format!("editing {:04}.txt", *idx + 1), vec2(screen_width() / 2.0, 32.0 * u), 22.0 * u, 0.5);
-    text_c(&format!("bot wins {:.0}%", *r * 100.0), screen_width() / 2.0, 54.0 * u, 16.0 * u, LABEL);
+    text(Style::ScreenTitle.px(22.0 * u), &format!("editing {:04}.txt", *idx + 1), vec2(screen_width() / 2.0, 32.0 * u), 0.5);
+    text(Style::Body.px(16.0 * u).tint(LABEL), &format!("bot wins {:.0}%", *r * 100.0), vec2(screen_width() / 2.0, 54.0 * u), 0.5);
     if let Some(e) = err.as_deref() {
-        text_c(&format!("not saved: {e}"), screen_width() / 2.0, 76.0 * u, 13.0 * u, LABEL);
+        text(Style::Label.px(13.0 * u).tint(LABEL), &format!("not saved: {e}"), vec2(screen_width() / 2.0, 76.0 * u), 0.5);
     }
     let mut changed = false;
     if is_mouse_button_pressed(MouseButton::Left) {
@@ -2764,8 +2689,8 @@ fn gallery_fx(jw: &Jewels, u: f32) {
     let t = std::env::var("SIGILS_FX_T").ok().and_then(|v| v.parse().ok()).unwrap_or(get_time() as f32);
     let (w, cs) = (screen_width(), 64.0 * u);
     let h = cs / 2.0;
-    text_in(DECO, "Break & use effects", w / 2.0, 52.0 * u, 30.0 * u, GALLERY_INK);
-    text_s("F: elements   A: back", w / 2.0, 80.0 * u, 18.0 * u, LABEL);
+    text(Style::Heading.px(30.0 * u).tint(GALLERY_INK), "Break & use effects", vec2(w / 2.0, 52.0 * u), 0.5);
+    text(Style::Gallery.px(18.0 * u).tint(LABEL), "F: elements   A: back", vec2(w / 2.0, 80.0 * u), 0.5);
     let gap = cs + 40.0 * u;
     let at = |k: usize| vec2(w / 2.0 + (k % 4) as f32 * gap - 1.5 * gap, 140.0 * u + (k / 4) as f32 * (cs + 40.0 * u));
     let hud = vec2(w / 2.0, 100.0 * u);
@@ -2807,7 +2732,7 @@ fn gallery_fx(jw: &Jewels, u: f32) {
             let hh = if matches!(fx, Fx::Tower { .. }) { h * 0.5 } else { h };
             jw.effect(fx, c, hh, p, seed);
         }
-        text_s(name, c.x + if k >= n { cs / 2.0 } else { 0.0 }, c.y + h + 20.0 * u, 14.0 * u, LABEL);
+        text(Style::Gallery.px(14.0 * u).tint(LABEL), name, vec2(c.x + if k >= n { cs / 2.0 } else { 0.0 }, c.y + h + 20.0 * u), 0.5);
     }
     // the row and board-wide items get a strip of their own
     let y = at(n).y + cs + 30.0 * u;
@@ -2815,12 +2740,12 @@ fn gallery_fx(jw: &Jewels, u: f32) {
     draw_rectangle(x0, y - h, x1 - x0, cs, TILE);
     let shoot = Fx::Shoot { x0, x1 };
     jw.effect(shoot, vec2(x0, y), h, (t % (shoot.secs() + 0.6)) / shoot.secs(), 1);
-    text_s("shooting star", w / 2.0, y + h + 20.0 * u, 14.0 * u, LABEL);
+    text(Style::Gallery.px(14.0 * u).tint(LABEL), "shooting star", vec2(w / 2.0, y + h + 20.0 * u), 0.5);
     let board = Rect::new(x0 + 0.5 * cs, y + h + 36.0 * u, x1 - x0 - cs, 3.2 * cs);
     draw_rectangle(board.x, board.y, board.w, board.h, TILE);
     let tw = Fx::Twirl { board };
     jw.effect(tw, board.center(), h, (t % (tw.secs() + 0.6)) / tw.secs(), 2);
-    text_s("teacup twirl", w / 2.0, board.bottom() + 20.0 * u, 14.0 * u, LABEL);
+    text(Style::Gallery.px(14.0 * u).tint(LABEL), "teacup twirl", vec2(w / 2.0, board.bottom() + 20.0 * u), 0.5);
 }
 
 /// Desktop preview (A key or SIGILS_GALLERY=1): every board element and satchel item, in its states.
@@ -2828,14 +2753,14 @@ fn gallery(jw: &Jewels, u: f32) {
     let t = get_time() as f32;
     let (w, cs) = (screen_width(), 80.0 * u);
     let h = cs / 2.0;
-    text_in(DECO, "Board magic", w / 2.0, 52.0 * u, 34.0 * u, GALLERY_INK);
-    text_s("A: back", w / 2.0, 80.0 * u, 18.0 * u, LABEL);
+    text(Style::Heading.px(34.0 * u).tint(GALLERY_INK), "Board magic", vec2(w / 2.0, 52.0 * u), 0.5);
+    text(Style::Gallery.px(18.0 * u).tint(LABEL), "A: back", vec2(w / 2.0, 80.0 * u), 0.5);
     let col = |k: f32, n: f32, gap: f32| w / 2.0 + (k - (n - 1.0) / 2.0) * gap;
     let tile = |c: Vec2, cells: f32| {
         let s = cs * cells * 0.96;
         draw_rectangle(c.x - s / 2.0, c.y - s / 2.0, s, s, TILE);
     };
-    let label = |c: Vec2, y: f32, s: &str| text_s(s, c.x, y, 15.0 * u, LABEL);
+    let label = |c: Vec2, y: f32, s: &str| text(Style::Gallery.px(15.0 * u).tint(LABEL), s, vec2(c.x, y), 0.5);
     let gap = cs + 34.0 * u;
     let mut y = 150.0 * u;
     for (k, l) in [1u8, 2, 3].into_iter().enumerate() {
@@ -3202,14 +3127,8 @@ async fn main() {
     let mut fx_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("fx");
     let icon_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("icons"); // the UI's sigil icons (#218)
     bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(me.outfit as usize); // desktop testing: open on the rig preview
-    let font = |b: &[u8]| load_ttf_font_from_bytes(b).expect("bundled font");
-    FONTS.with(|f| {
-        *f.borrow_mut() = vec![
-            font(include_bytes!("../fonts/Fredoka-SemiBold.ttf")),
-            font(include_bytes!("../fonts/CinzelDecorative-Bold.ttf")),
-            font(include_bytes!("../fonts/Pacifico.ttf")),
-        ]
-    });
+    // desktop testing (with SIGILS_BANK): SIGILS_PACIFICO=1 loads the Body face from Pacifico, to see every Body string follow it
+    ui::text::load(test_run && std::env::var("SIGILS_PACIFICO").is_ok());
     let mut music: [Option<audio::Sound>; TRACKS.len()] = Default::default(); // decoded on first need (#344)
     let mut playing = None;
     let mut home_turn = 0;
@@ -3241,7 +3160,7 @@ async fn main() {
             t.frame(mode, &mut flow, &mut save, clock.now);
         }
         fake_taps();
-        warm_fonts();
+        ui::text::warm();
         if let Some((out, pts, k, phase, t0, m0, s0, sfx0, seen, log_, locals)) = ghost.as_mut() {
             let now = get_time();
             let idle = flow.going.is_none() && !flow.busy(mode) && !SHOWN.get().1;
@@ -3350,10 +3269,10 @@ async fn main() {
                     let x = 50.0 + j as f32 * 96.67;
                     let glow = if j < 3 { screens::pot_sheet::bud_glow(bud) } else { glow };
                     screens::pot_sheet::cup(&jw, [&plants, &mushrooms, &crystals], k.p(x, y), 0.85 * k.m, glow, what);
-                    text_in(BODY, label, k.p(x, 0.0).x, k.p(0.0, y + 16.0).y, 12.0 * k.m, LABEL);
+                    text(Style::Caption.px(12.0 * k.m).tint(LABEL), label, vec2(k.p(x, 0.0).x, k.p(0.0, y + 16.0).y), 0.5);
                 }
             }
-            text_s("K: back", screen_width() / 2.0, 40.0 * u, 26.0 * u, GALLERY_INK);
+            text(Style::Gallery.px(26.0 * u).tint(GALLERY_INK), "K: back", vec2(screen_width() / 2.0, 40.0 * u), 0.5);
             shot();
             next_frame().await;
             continue;
@@ -3371,9 +3290,9 @@ async fn main() {
                 for (j, st) in [plants::Stage::Sprout, plants::Stage::Bud, plants::Stage::Bloom].into_iter().enumerate() {
                     set.draw(i, st, o + vec2(cw * (0.17 + 0.33 * j as f32), ch * 0.8), bloom_h);
                 }
-                text_s(name, o.x + cw / 2.0, o.y + ch * 0.95, 22.0 * u, GALLERY_INK);
+                text(Style::Gallery.px(22.0 * u).tint(GALLERY_INK), name, vec2(o.x + cw / 2.0, o.y + ch * 0.95), 0.5);
             }
-            text_s(["K: crystals", "K: mushrooms", "K: cups"][show_plants - 1], screen_width() / 2.0, 40.0 * u, 26.0 * u, GALLERY_INK);
+            text(Style::Gallery.px(26.0 * u).tint(GALLERY_INK), ["K: crystals", "K: mushrooms", "K: cups"][show_plants - 1], vec2(screen_width() / 2.0, 40.0 * u), 0.5);
             shot();
             next_frame().await;
             continue;
@@ -3408,13 +3327,13 @@ async fn main() {
                     waved = t;
                 }
                 bee.draw_waving(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T), wave_hold.unwrap_or(t - waved));
-                text_s("B: back   hold T: talk   O: outfit   W: wave", screen_width() / 2.0, 40.0 * u, 26.0 * u, GALLERY_INK);
+                text(Style::Gallery.px(26.0 * u).tint(GALLERY_INK), "B: back   hold T: talk   O: outfit   W: wave", vec2(screen_width() / 2.0, 40.0 * u), 0.5);
             }
             Screen::Stats { .. } => {
                 for (k, line) in stats.iter().enumerate() {
-                    text_s(line, screen_width() / 2.0, (90.0 + 34.0 * k as f32) * u, 24.0 * u, GALLERY_INK);
+                    text(Style::Gallery.px(24.0 * u).tint(GALLERY_INK), line, vec2(screen_width() / 2.0, (90.0 + 34.0 * k as f32) * u), 0.5);
                 }
-                text_s(option_env!("SIGILS_VERSION").unwrap_or("dev build"), screen_width() / 2.0, screen_height() - 30.0 * u, 18.0 * u, GALLERY_INK);
+                text(Style::Gallery.px(18.0 * u).tint(GALLERY_INK), option_env!("SIGILS_VERSION").unwrap_or("dev build"), vec2(screen_width() / 2.0, screen_height() - 30.0 * u), 0.5);
                 let k = Mock::new();
                 let back = k.p(40.0, 38.0);
                 if corner_btn(&jw, back, 24.0 * k.m, Glyph::Back, k.m) {
@@ -4477,7 +4396,7 @@ mod tests {
         let level = parse(&std::fs::read_to_string(format!("{dir}/0100.txt")).unwrap()).unwrap();
         let n = goal_items(&Play::new(&level, 100, 1), true).len();
         assert_eq!(n, 6);
-        // LevelStart: the last "×n" (from 6 past its centre, ~28 wide at DECO 15) stays 16 inside the 390 phone,
+        // LevelStart: the last "×n" (from 6 past its centre, ~28 wide in Display 15) stays 16 inside the 390 phone,
         // and each gem (15 round, 12 left of centre) clears its neighbour's "×n"
         let step = fit_step(96.0, n, GOAL_SPAN);
         assert!(step * (n - 1) as f32 / 2.0 + 6.0 + 28.0 <= 195.0 - 16.0);

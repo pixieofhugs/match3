@@ -534,7 +534,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
         };
         // the bench's label steps aside for its "+1" as it bursts
         let la = (1.0 - fold) * ease((t - t0 - 0.2) / 0.3) * (1.0 - if on { ease((t - 2.7) / 0.2) } else { 0.0 });
-        text_a(BODY, &label, p.x, p.y + rr + 18.0 * m, 12.0 * m, fade(if asleep { LABEL } else { SILVER }, la), 0.5);
+        text(Style::Caption.px(12.0 * m).tint(fade(if asleep { LABEL } else { SILVER }, la)), &label, vec2(p.x, p.y + rr + 18.0 * m), 0.5);
         if on && (1.3..1.7).contains(&t) {
             let u = (t - 1.3) / 0.4;
             draw_circle_lines(p.x, p.y, rr + 4.0 * m + 18.0 * m * u, 2.4 * m * (1.0 - u), fade(WHITE, 1.0 - u));
@@ -586,7 +586,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
         let a = (1.0 - bu) * ease(bu * 5.0);
         jw.glow(bench, 40.0 * m, fade(STARSHINE, 0.6 * a));
         jw.item(charm, bench, 22.0 * m * pop(t, 2.9, 0.3) * (1.0 - 0.3 * bu), now);
-        text_a(DECO, &format!("+1 {}", NAMES[charm]), bench.x - 30.0 * m, bench.y + (60.0 - 16.0 * bu) * m, 17.0 * m, fade(STARSHINE, a), 0.5);
+        text(Style::Number.px(17.0 * m).tint(fade(STARSHINE, a)), &format!("+1 {}", NAMES[charm]), vec2(bench.x - 30.0 * m, bench.y + (60.0 - 16.0 * bu) * m), 0.5);
     }
     None
 }

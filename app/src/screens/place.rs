@@ -30,11 +30,11 @@ pub fn opened(since: &Cell<f64>) -> f32 {
 pub fn header(jw: &Jewels, k: &Mock, title: &str, mana: u8, n: u32, now: f32) -> bool {
     let m = k.m;
     let back = corner_btn(jw, k.p(40.0, 45.0), 21.0 * m, Glyph::Back, m);
-    heading(title, k.p(195.0, 56.0), 26.0 * m, 0.5);
+    text(Style::ScreenTitle, title, k.p(195.0, 56.0), 0.5);
     let rune = k.p(326.0, 45.0);
     jw.glow(rune, 30.0 * m, fade(LIGHT_OF[mana as usize], 0.35 + 0.1 * (now * 2.0).sin()));
     jw.draw(mana, rune, 14.0 * m, now, 0, Pose::default());
-    text_in(BODY, &n.to_string(), k.p(352.0, 45.0).x, k.p(0.0, 52.0).y, 20.0 * m, SILVER);
+    text(Style::Body.px(20.0 * m).tint(SILVER), &n.to_string(), vec2(k.p(352.0, 45.0).x, k.p(0.0, 52.0).y), 0.5);
     back
 }
 
@@ -62,7 +62,7 @@ pub fn hero_frame(jw: &Jewels, pts: &[Vec2], gem: usize, m: f32, now: f32) {
 /// The name plaque: a little painted board hung on the arch `r`'s foot, the name in her script, one line under it.
 pub fn plaque(r: Rect, name: &str, line: &str, m: f32, now: f32) {
     let pc = vec2(r.center().x, r.bottom() + 6.0 * m);
-    let pw = text_w(SCRIPT, name, 17.0 * m) + 34.0 * m;
+    let pw = measure(Style::Speech.px(17.0 * m), name) + 34.0 * m;
     let pr = Rect::new(pc.x - pw / 2.0, pc.y - 2.0 * m, pw, 30.0 * m);
     for dx in [-0.32, 0.32] {
         draw_line(pc.x + pw * dx, r.bottom() - 4.0 * m, pc.x + pw * dx, pr.y + 3.0 * m, 1.4 * m, SILVER_DEEP);
@@ -70,9 +70,9 @@ pub fn plaque(r: Rect, name: &str, line: &str, m: f32, now: f32) {
     rrect_fill(Rect::new(pr.x - 2.0 * m, pr.y - 2.0 * m, pr.w + 4.0 * m, pr.h + 4.0 * m), 9.0 * m, |_| OUTLINE);
     rrect_fill(pr, 8.0 * m, |u| mix(PARCHMENT, SIGN_FOOT, u));
     draw_line(pr.x + 6.0 * m, pr.y + pr.h * 0.5, pr.x + 10.0 * m, pr.y + pr.h * 0.5, 1.0 * m, fade(SIGN_NAIL, 0.6));
-    text_a(SCRIPT, name, pc.x, pr.y + 21.0 * m, 17.0 * m, PLUM, 0.5);
+    text(Style::Speech.px(17.0 * m).tint(PLUM), name, vec2(pc.x, pr.y + 21.0 * m), 0.5);
     jewel::sparkle(vec2(pr.right() - 4.0 * m, pr.y + 3.0 * m), 6.0 * m * (0.6 + 0.4 * (now * 2.3).sin()), 0.0, WHITE);
-    text_a(BODY, line, r.center().x, pr.bottom() + 20.0 * m, 12.5 * m, fade(LABEL, 0.9), 0.5);
+    text(Style::Caption.px(12.0 * m).tint(fade(LABEL, 0.9)), line, vec2(r.center().x, pr.bottom() + 20.0 * m), 0.5);
 }
 
 /// A picker locket's ring of progress: a dim track, and `f` (0..1) of it lit in `GEMS[gem]` with a spark at the tip.
@@ -98,7 +98,7 @@ pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, lv: u32, why: &str, m: f32) {
 
 /// A picker locket's caption under it.
 pub fn caption(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32) {
-    text_a(BODY, s, c.x, c.y + r + 22.0 * m, 12.5 * m, fade(if on { SILVER } else { LABEL }, dim), 0.5);
+    text(Style::Caption.px(12.0 * m).tint(fade(if on { SILVER } else { LABEL }, dim)), s, vec2(c.x, c.y + r + 22.0 * m), 0.5);
 }
 
 /// The ribbon at the bottom left, 20, 736, 206 by 52, rising into place `e` seconds after the screen opened, its label
@@ -110,8 +110,7 @@ pub fn ribbon(jw: &Jewels, k: &Mock, label: &str, e: f32, now: f32) -> bool {
     if e <= 1.0 {
         return false;
     }
-    let size = 17.0f32.min(17.0 * (r.w - 52.0 * m) / text_w(DECO, label, 17.0 * m).max(1.0));
-    ribbon_btn(jw, Rect::new(r.x, r.y + rise, r.w, r.h), label, size, m, now, true);
+    ribbon_btn(jw, Rect::new(r.x, r.y + rise, r.w, r.h), label, Style::Ribbon.px(17.0 * m).fit(label, r.w - 52.0 * m), m, now, true); // shrunk to clear the notches
     tapped(r)
 }
 
@@ -123,14 +122,14 @@ pub fn pantry_locket(jw: &Jewels, c: Vec2, n: u32, landings: &[(f32, bool)], m: 
     let r = (26.0 + 5.0 * gulp) * m;
     let tap = gem_locket(jw, c, r, 1, !landings.is_empty(), "", m, now, &|_| {});
     pic(c + vec2(0.0, 2.0 * m), 15.0 * m * (1.0 + 0.15 * gulp));
-    text_a(BODY, &format!("pantry \u{b7} {n}"), c.x, c.y + r + 22.0 * m, 13.0 * m, LABEL, 0.5);
+    text(Style::Label.px(13.0 * m).tint(LABEL), &format!("pantry \u{b7} {n}"), vec2(c.x, c.y + r + 22.0 * m), 0.5);
     for (j, &(a, counts)) in landings.iter().enumerate() {
         let u = a / 0.7;
         if !(0.0..1.0).contains(&u) {
             continue;
         }
         if counts {
-            text_a(BODY, "+1", c.x + 34.0 * m, c.y - (10.0 + 30.0 * u) * m, 16.0 * m, fade(BUTTER, 1.0 - u), 0.5);
+            text(Style::Body.px(16.0 * m).tint(fade(BUTTER, 1.0 - u)), "+1", vec2(c.x + 34.0 * m, c.y - (10.0 + 30.0 * u) * m), 0.5);
         }
         for i in 0..10 {
             let q = c + Vec2::from_angle(i as f32 * TAU / 10.0 + j as f32) * (r + 30.0 * m * ease(u));

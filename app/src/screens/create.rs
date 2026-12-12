@@ -76,7 +76,7 @@ fn typing(me: &mut Bumbleina) {
     };
     let m = Mock::new().m;
     // name: inside the box; a pronoun: 8 characters
-    let fits = |t: &str| t.chars().count() <= 16 && if f == 0 { text_w(SCRIPT, t, 19.0 * m) <= 316.0 * m } else { t.chars().count() <= 8 };
+    let fits = |t: &str| t.chars().count() <= 16 && if f == 0 { measure(Style::SpeechLarge.px(19.0 * m), t) <= 316.0 * m } else { t.chars().count() <= 8 };
     if keys_into(field(me, f), fits) {
         type_in(None);
     }
@@ -135,25 +135,25 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
             draw_line(c.x + 17.0 * m, my, c.x + 39.0 * m, my, 1.5 * m, fade(SILVER, 0.5));
         }
     }
-    heading(if editing { "your starling" } else { "a starling appears" }, k.p(195.0, 60.0), 22.0 * m, 0.5);
+    text(Style::ScreenTitle, if editing { "your starling" } else { "a starling appears" }, k.p(195.0, 60.0), 0.5);
     arch(jw, k.r(133.0, 78.0, 124.0, 180.0), m);
     bee.draw(k.p(195.0, 254.0), 166.0 * m, now, false);
     twinkle(jw, k.p(132.0, 110.0), 24.0 * m, now, 0.0);
     twinkle(jw, k.p(266.0, 206.0), 16.0 * m, now, 1.0);
 
     // a text box; empty shows its blank faded, the open one has a blinking caret
-    let text_box = |me: &mut Bumbleina, i: usize, r: Rect, face: usize, size: f32, rad: f32| {
+    let text_field = |me: &mut Bumbleina, i: usize, r: Rect, pen: Pen, rad: f32| {
         sv(r, rad * m, m);
         let s = field(me, i).clone();
         let (shown, col) = if s.is_empty() { (BLANKS[i], fade(LABEL, 0.6)) } else { (s.as_str(), WHITE) };
         let (cx, align) = if i == 0 { (r.x + 18.0 * m, 0.0) } else { (r.center().x, 0.5) };
-        let base = r.center().y + size * 0.35 * m;
-        text_a(face, shown, cx, base, size * m, col, align);
+        let base = r.center().y + pen.mid();
+        text(pen.tint(col), shown, vec2(cx, base), align);
         if typing_in == Some(i) {
             outline(&rrect_points(grow(r, 4.5 * m), (rad + 4.5) * m), 1.5 * m, SUN_GOLD);
             if (now * 2.0).fract() < 0.5 {
-                let end = cx + text_w(face, &s, size * m) * (1.0 - align);
-                draw_line(end + 2.0 * m, base - size * 0.8 * m, end + 2.0 * m, base + 3.0 * m, 1.5 * m, WHITE);
+                let end = cx + measure(pen, &s) * (1.0 - align);
+                draw_line(end + 2.0 * m, base - pen.size * 0.8, end + 2.0 * m, base + 3.0 * m, 1.5 * m, WHITE);
             }
         }
         let hit = tapped(r);
@@ -163,13 +163,13 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
         hit
     };
 
-    text_a(BODY, &me.cleaned().fill("{their} name"), x(16.0), y(282.0), 13.0 * m, LABEL, 0.0);
-    hit_field |= text_box(me, 0, k.r(16.0, 294.0, 358.0, 48.0), SCRIPT, 19.0, 14.0);
+    text(Style::Label.px(13.0 * m).tint(LABEL), &me.cleaned().fill("{their} name"), vec2(x(16.0), y(282.0)), 0.0);
+    hit_field |= text_field(me, 0, k.r(16.0, 294.0, 358.0, 48.0), Style::SpeechLarge.px(19.0 * m), 14.0);
 
     // pronouns: three presets or a custom set (typed they/them/their plus a plural switch), which moves the rows below down
     let presets = [Pronouns::she_her(), Pronouns::he_him(), Pronouns::they_them()];
     let custom = !presets.contains(&me.pronouns) || matches!(typing_in, Some(1..=3));
-    text_a(BODY, "pronouns", x(16.0), y(366.0), 13.0 * m, LABEL, 0.0);
+    text(Style::Label.px(13.0 * m).tint(LABEL), "pronouns", vec2(x(16.0), y(366.0)), 0.0);
     sv(k.r(16.0, 376.0, 358.0, 56.0), 28.0 * m, m);
     let on = if custom { 3 } else { presets.iter().position(|p| *p == me.pronouns).unwrap_or(3) };
     for (i, opt) in presets.iter().map(|p| p.they.as_str()).chain(["custom"]).enumerate() {
@@ -188,7 +188,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
     let dy = if custom { 56.0 } else { 0.0 };
     if custom {
         for i in 1..4 {
-            hit_field |= text_box(me, i, k.r(16.0 + (i - 1) as f32 * 90.5, 444.0, 84.5, 42.0), BODY, 15.0, 21.0);
+            hit_field |= text_field(me, i, k.r(16.0 + (i - 1) as f32 * 90.5, 444.0, 84.5, 42.0), Style::Body.px(15.0 * m), 21.0);
         }
         let r = k.r(287.5, 444.0, 86.5, 42.0);
         sv(r, 21.0 * m, m);
@@ -198,7 +198,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
         }
     }
 
-    text_a(BODY, "title", x(16.0), y(454.0 + dy), 13.0 * m, LABEL, 0.0);
+    text(Style::Label.px(13.0 * m).tint(LABEL), "title", vec2(x(16.0), y(454.0 + dy)), 0.0);
     sv(k.r(16.0, 464.0 + dy, 358.0, 56.0), 28.0 * m, m);
     for (i, opt) in ["Princess", "Prince", "Royal", "none"].into_iter().enumerate() {
         let r = k.r(20.0 + i as f32 * 88.5, 472.0 + dy, 84.5, 40.0);
@@ -208,7 +208,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
         }
     }
 
-    text_a(BODY, "outfit", x(16.0), y(542.0 + dy), 13.0 * m, LABEL, 0.0);
+    text(Style::Label.px(13.0 * m).tint(LABEL), "outfit", vec2(x(16.0), y(542.0 + dy)), 0.0);
     for (i, (gem, label)) in [(0u8, "star dress"), (3, "overalls"), (4, "prince coat")].into_iter().enumerate() {
         let r = k.r(16.0 + i as f32 * 123.3, 552.0 + dy, 111.3, 70.0);
         let on = me.outfit as usize == i;
@@ -220,15 +220,15 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
             outline(&rrect_points(grow(r, 4.5 * m), 20.5 * m), 1.5 * m, SUN_GOLD);
         }
         jw.draw(gem, vec2(r.center().x, r.y + 24.0 * m), 9.0 * m, now, 5500 + i as u32, Pose::default());
-        text_in(BODY, label, r.center().x, r.y + 52.0 * m, 13.0 * m, SILVER);
+        text(Style::Label.px(13.0 * m).tint(SILVER), label, vec2(r.center().x, r.y + 52.0 * m), 0.5);
         if tapped(r) {
             me.outfit = i as u8; // main.rs dresses the rig from this
         }
     }
 
     // hair: the index is saved, but there is one hairstyle in the art so far
-    text_a(BODY, "hair", x(16.0), y(644.0 + dy), 13.0 * m, LABEL, 0.0);
-    text_a(BODY, "art coming soon", x(374.0), y(644.0 + dy), 13.0 * m, fade(LABEL, 0.6), 1.0);
+    text(Style::Label.px(13.0 * m).tint(LABEL), "hair", vec2(x(16.0), y(644.0 + dy)), 0.0);
+    text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.6)), "art coming soon", vec2(x(374.0), y(644.0 + dy)), 1.0);
     sv(k.r(16.0, 654.0 + dy, 358.0, 52.0), 26.0 * m, m);
     for i in 0..3 {
         let r = k.r(20.0 + i as f32 * 118.0, 660.0 + dy, 114.0, 40.0);
@@ -241,10 +241,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
     let meet = k.r(16.0, 772.0, 358.0, 56.0);
     pill_button(meet, "", true, m, now);
     let label = me.cleaned().fill(if editing { "Save" } else { "Meet {title} {name}" });
-    let size = (18.0 * m).min(18.0 * m * (meet.w - 48.0 * m) / text_w(DECO, &label, 18.0 * m)); // shrink to fit the pill
-    let c = meet.center();
-    text_in(DECO, &label, c.x, c.y + size * 0.4 + 2.0 * m, size, PINK_DROP);
-    text_in(DECO, &label, c.x, c.y + size * 0.4, size, WHITE);
+    text_mid(Style::Button.fit(&label, meet.w - 48.0 * m), &label, meet.center(), 0.5); // shrunk to fit the pill
     if tapped(meet) {
         type_in(None);
         *me = me.cleaned();

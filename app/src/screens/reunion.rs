@@ -28,15 +28,15 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
 
     // her diary page: cream paper, ink in her hand on faint ruled lines, a gold star sticker at its corner
     let (line, trinket) = save.reunion.entry();
-    let lines = journal::wrap(SCRIPT, &me.fill(line), 15.0 * m, 280.0 * m);
+    let lines = wrap(Style::Speech.px(15.0 * m), &me.fill(line), 280.0 * m);
     let page = k.r(40.0, 364.0, 310.0, 52.0 + 22.0 * lines.len() as f32);
     rrect_fill(Rect::new(page.x + 3.0 * m, page.y + 5.0 * m, page.w, page.h), 10.0 * m, |_| SHADOW.with_alpha(0.5));
     rrect_fill(page, 10.0 * m, |t| mix(PAPER_TOP, PAPER_FOOT, t));
-    text_a(BODY, &me.fill(r::FROM), page.x + 16.0 * m, page.y + 24.0 * m, 12.0 * m, DIARY_LABEL, 0.0);
+    text(Style::Caption.px(12.0 * m).tint(DIARY_LABEL), &me.fill(r::FROM), vec2(page.x + 16.0 * m, page.y + 24.0 * m), 0.0);
     for (i, l) in lines.iter().enumerate() {
         let ly = page.y + (52.0 + 22.0 * i as f32) * m;
         draw_line(page.x + 14.0 * m, ly + 5.0 * m, page.right() - 14.0 * m, ly + 5.0 * m, 0.8 * m, DIARY_RULE);
-        text_a(SCRIPT, l, page.x + 16.0 * m, ly, 15.0 * m, DIARY_INK, 0.0);
+        text(Style::Speech.px(15.0 * m).tint(DIARY_INK), l, vec2(page.x + 16.0 * m, ly), 0.0);
     }
     let st = vec2(page.right() - 8.0 * m, page.y + 6.0 * m);
     jw.glow(st, 22.0 * m, fade(GLOW_GOLD, 0.5));
@@ -69,12 +69,12 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
         } else {
             jw.draw(0, cc, 12.0 * m, now, 5411, Pose::default());
         }
-        text_in(DECO, &big, cc.x, cc.y + 46.0 * m, 13.0 * m, CREAM);
-        text_in(BODY, small, cc.x, cc.y + 64.0 * m, 11.0 * m, fade(LABEL, 0.75));
+        text(Style::SectionLabel.px(13.0 * m).tint(CREAM), &big, vec2(cc.x, cc.y + 46.0 * m), 0.5);
+        text(Style::Caption.px(11.0 * m).tint(fade(LABEL, 0.75)), small, vec2(cc.x, cc.y + 64.0 * m), 0.5);
     }
 
     let go = k.r(36.0, gy + 156.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, go, r::GO, 20.0, m, now, true);
+    crate::ribbon_btn(jw, go, r::GO, Style::Ribbon, m, now, true);
     tapped(go).then_some(Event::Garden)
 }
 
@@ -99,5 +99,5 @@ pub fn bunny(mess: Option<usize>) {
         draw_line(p(dx - 2.5, -4.0).x, p(0.0, -4.0).y, p(dx + 2.5, -4.0).x, p(0.0, -4.0).y, 1.4 * m, ink); // shut eyes
         draw_circle(p(dx * 1.6, 0.0).x, p(0.0, 0.0).y, 2.2 * m, fade(pink, 0.8));
     }
-    text_a(BODY, "z", p(16.0, -18.0).x, p(0.0, -18.0 - (t * 0.8).fract() * 6.0).y, 11.0 * m, fade(LABEL, jewel::loop_env((t * 0.8).fract())), 0.0);
+    text(Style::Caption.px(11.0 * m).tint(fade(LABEL, jewel::loop_env((t * 0.8).fract()))), "z", vec2(p(16.0, -18.0).x, p(0.0, -18.0 - (t * 0.8).fract() * 6.0).y), 0.0);
 }

@@ -29,8 +29,8 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<bool> {
     sv(k.r(22.0, 200.0, 346.0, 440.0), 22.0 * m, m);
     twinkle(jw, k.p(22.0, 200.0), 24.0 * m, now, 0.4);
     let cx = k.p(195.0, 0.0).x;
-    text_in(SCRIPT, "I'm getting sleepy,", cx, k.p(0.0, 250.0).y, 22.0 * m, BLUSH);
-    text_in(SCRIPT, "let's go look at the garden?", cx, k.p(0.0, 282.0).y, 22.0 * m, BLUSH);
+    text(Style::SpeechLarge.px(22.0 * m).tint(BLUSH), "I'm getting sleepy,", vec2(cx, k.p(0.0, 250.0).y), 0.5);
+    text(Style::SpeechLarge.px(22.0 * m).tint(BLUSH), "let's go look at the garden?", vec2(cx, k.p(0.0, 282.0).y), 0.5);
     bee.draw(k.p(195.0, 520.0), 190.0 * m, now, true);
     let garden = k.r(40.0, 540.0, 310.0, 54.0);
     pill_button(garden, "Garden", true, m, now);
@@ -44,7 +44,7 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<bool> {
 /// Main's one small calm line, on the vanity top under the lockets.
 pub fn main_line(t: &Today) {
     let k = Mock::new();
-    text_in(BODY, &figures(t), k.p(195.0, 0.0).x, k.p(0.0, 836.0).y, 12.0 * k.m, LABEL);
+    text(Style::Caption.px(12.0 * k.m).tint(LABEL), &figures(t), vec2(k.p(195.0, 0.0).x, k.p(0.0, 836.0).y), 0.5);
 }
 
 #[cfg(test)]
