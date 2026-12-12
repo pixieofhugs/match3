@@ -652,7 +652,7 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
     if pages > 1 && crate::pressed() && area.contains(pointer()) {
         s.drag = Some((x, s.off));
     }
-    let down = is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty());
+    let down = super::sweep::finger_down();
     if let Some((x0, off0)) = s.drag {
         if down {
             s.off = (off0 + x0 - x).clamp(0.0, shelf_max(n, w, pitch));
@@ -675,14 +675,25 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
     Shelf { area, pitch, n, off: s.off, tap: tap.filter(|t| area.contains(*t)) }
 }
 
-/// Lets go of a swipe in progress without turning a page: a carried item, not the table, is following the finger.
+/// Lets go of a swipe in progress and keeps the row on its page: a carried item (#617) or a sweep (#615) has the finger.
 pub fn shelf_cancel() {
     let mut s = SHELF.get();
-    s.drag = None;
-    SHELF.set(s);
+    if let Some((_, off0)) = s.drag.take() {
+        s.off = off0;
+        SHELF.set(s);
+    }
 }
 
 impl Shelf {
+    /// The item under screen point `p` in the view, if any.
+    pub fn index_at(&self, p: Vec2) -> Option<usize> {
+        let i = ((p.x - self.area.x + self.off) / self.pitch).floor();
+        (self.area.contains(p) && i >= 0.0 && (i as usize) < self.n).then_some(i as usize)
+    }
+    /// How far apart the items are.
+    pub fn pitch(&self) -> f32 {
+        self.pitch
+    }
     /// Item `i`'s centre x.
     pub fn x(&self, i: usize) -> f32 {
         self.area.x + (i as f32 + 0.5) * self.pitch - self.off
