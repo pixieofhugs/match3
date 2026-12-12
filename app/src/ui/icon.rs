@@ -362,10 +362,11 @@ pub fn sheet(u: f32) {
         let (row, col) = (i / 5, i % 5);
         let c = vec2(w / 2.0 + (col as f32 - 2.0) * 72.0 * m, 140.0 * m + row as f32 * 80.0 * m);
         let tint = if matches!(icon, Moon(_)) { MOON_GLOW } else { WHITE };
-        draw(icon, c, 64.0 * m, tint);
+        // a moon's disc fills its whole size, so it takes 48 to sit in the 64 px cell like the other glyphs
+        draw(icon, c, if matches!(icon, Moon(_)) { 48.0 } else { 64.0 } * m, tint);
         let name = if let Moon(p) = icon { format!("Moon {}", p.lit) } else { format!("{icon:?}") };
         text(Style::Gallery.px(14.0 * m).tint(LIGHT[5]).drop(Drop::None), &name, c + vec2(-24.0, 42.0) * m, 0.0);
-        let (row, col) = (i / 13, i % 13);
-        draw(icon, vec2(w / 2.0 + (col as f32 - 6.0) * 27.0 * m, 625.0 * m + row as f32 * 30.0 * m), 24.0 * m, tint);
+        let (row, col) = (i / 14, i % 14);
+        draw(icon, vec2(w / 2.0 + (col as f32 - 6.5) * 27.0 * m, 600.0 * m + row as f32 * 30.0 * m), 24.0 * m, tint);
     }
 }
