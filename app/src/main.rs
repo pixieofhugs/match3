@@ -2917,7 +2917,7 @@ async fn main() {
             std::thread::sleep(std::time::Duration::from_secs(300));
         });
     }
-    let (mut stats, mut fingers) = (Vec::<String>::new(), 0);
+    let (mut stats, mut fingers) = (log::Stats::default(), 0);
     let mut star_rng = Rng::new(42);
     let stars: Vec<Vec2> = (0..70).map(|_| vec2(star_rng.below(1000) as f32, star_rng.below(1000) as f32) / 1000.0).collect();
     // a night sky with a sparkle up before the art loads, so the window never sits blank
@@ -3197,7 +3197,7 @@ async fn main() {
     }
     if std::env::var("SIGILS_STATS").is_ok() {
         mode = Screen::Stats { from_settings: false }; // desktop testing: open on the play stats
-        stats = log::summary(&log::read_all(&log::path()), log::now_ms());
+        stats = log::summary(&log::read_all(&log::path()), log::now_ms(), save.created_ms);
     }
     if std::env::var("SIGILS_GALLERY").is_ok() {
         mode = Screen::Gallery; // desktop testing: open on the board-element gallery
@@ -3412,15 +3412,7 @@ async fn main() {
                 text(Style::Gallery.px(26.0 * u).tint(GALLERY_INK), "B: back   hold T: talk   O: outfit   W: wave", vec2(screen_width() / 2.0, 40.0 * u), 0.5);
             }
             Screen::Stats { .. } => {
-                for (k, line) in stats.iter().enumerate() {
-                    text(Style::Gallery.px(24.0 * u).tint(GALLERY_INK), line, vec2(screen_width() / 2.0, (90.0 + 34.0 * k as f32) * u), 0.5);
-                }
-                text(Style::Gallery.px(18.0 * u).tint(GALLERY_INK), option_env!("SIGILS_VERSION").unwrap_or("dev build"), vec2(screen_width() / 2.0, screen_height() - 30.0 * u), 0.5);
-                let k = Mock::new();
-                let back = k.p(40.0, 38.0);
-                if corner_btn(&jw, back, 24.0 * k.m, Glyph::Back, k.m) {
-                    evs.push(Event::Back);
-                }
+                evs.extend(screens::stats::draw(&stats, std::env::var("SIGILS_STATS").is_ok_and(|v| v == "dev"), &jw));
             }
             Screen::Gallery => {
                 fx_page ^= is_key_pressed(KeyCode::F);
@@ -3689,7 +3681,7 @@ async fn main() {
                 (recent, labels) = (Vec::new(), Default::default()); // a day of app history needn't outlive the screen
             }
             if matches!(to, Screen::Stats { .. }) && !matches!(mode, Screen::Stats { .. }) {
-                stats = log::summary(&log::read_all(&log::path()), log::now_ms());
+                stats = log::summary(&log::read_all(&log::path()), log::now_ms(), save.created_ms);
             }
             if matches!(mode, Screen::Create { .. }) && !matches!(to, Screen::Create { .. }) {
                 // leaving Create drops an unsaved draft

@@ -167,16 +167,31 @@ fn field(parts: &[&str], key: &str) -> Option<u64> {
     parts.iter().find_map(|p| p.strip_prefix(key)?.strip_prefix('=')?.parse().ok())
 }
 
-/// The stats screen's lines, read from the whole log.
-pub fn summary(text: &str, now: u64) -> Vec<String> {
+/// What the stats screen shows: the player's numbers, and the dev text dump behind `SIGILS_STATS=dev`.
+#[derive(Default)]
+pub struct Stats {
+    /// Today's minutes played, levels won and best cascade.
+    pub minutes: u64,
+    pub won: u32,
+    pub best_today: u32,
+    /// (level, attempts, wins) for every level played, in level order.
+    pub levels: Vec<(u64, u32, u32)>,
+    pub dev: Vec<String>,
+}
+
+/// The stats screen's numbers, from the log lines at or after `since` (the save's `created_ms`, so a fresh save starts at zero).
+pub fn summary(text: &str, now: u64, since: u64) -> Stats {
     const DAY: u64 = 24 * 3600 * 1000;
     let (mut play_ms, mut last, mut opens) = (0, 0, 0);
     let (mut starts, mut wins, mut losses, mut near) = (0, 0, 0, 0);
-    let (mut best_cascade, mut panics) = (0, 0);
+    let (mut best_cascade, mut best_today, mut panics) = (0, 0u32, 0);
     let mut levels: Vec<(u64, u32, u32)> = Vec::new(); // level, attempts, wins
     for line in text.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
         let (Some(ms), Some(&ev)) = (parts.first().and_then(|s| s.parse::<u64>().ok()), parts.get(1)) else { continue };
+        if ms < since {
+            continue;
+        }
         let today = ms + DAY > now;
         let gap = ms.saturating_sub(last);
         if today && last > 0 && gap < 120_000 {
@@ -194,7 +209,13 @@ pub fn summary(text: &str, now: u64) -> Vec<String> {
                 }
             }
             "panic" => panics += 1,
-            "swap" => best_cascade = best_cascade.max(field(&parts, "cascades").unwrap_or(0)),
+            "swap" => {
+                let c = field(&parts, "cascades").unwrap_or(0);
+                best_cascade = best_cascade.max(c);
+                if today {
+                    best_today = best_today.max(c as u32);
+                }
+            }
             "end" if field(&parts, "won") == Some(1) => {
                 wins += today as u32;
                 if let Some(l) = levels.iter_mut().find(|l| l.0 == lvl) {
@@ -221,7 +242,7 @@ pub fn summary(text: &str, now: u64) -> Vec<String> {
         "level: wins / attempts".to_string(),
     ];
     out.extend(levels.iter().map(|(l, a, w)| format!("{l}: {w} / {a}  ({}%)", w * 100 / a)));
-    out
+    Stats { minutes: play_ms / 60_000, won: wins, best_today, levels, dev: out }
 }
 
 #[test]
@@ -241,7 +262,9 @@ fn summary_counts() {
          garbage line\n",
         t(2 * day), t(600_000), t(590_000), t(560_000), t(500_000), t(440_000), t(380_000), t(370_000),
     );
-    let s = summary(&log, now);
+    let s = summary(&log, now, 0);
+    assert_eq!((s.minutes, s.won, s.best_today), (3, 1, 4));
+    let s = s.dev;
     assert_eq!(s[1], "3 min played · 1 opens");
     assert_eq!(s[2], "2 levels started · 1 won · 1 lost");
     assert_eq!(s[5], "near-miss losses (3 or fewer goals left): 1");
@@ -311,4 +334,12 @@ fn a_line_appended_during_rotation_is_carried_to_the_new_log() {
     assert_eq!(std::fs::read_to_string(&log).unwrap(), "3 late\n");
     assert_eq!(std::fs::metadata(format!("{log}.1")).unwrap().len(), len);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn summary_ignores_lines_before_the_save_was_made() {
+    let log = "100 start level=1\n110 swap i=1 j=2 cascades=9\n120 end level=1 won=1\n5000 start level=2\n5010 end level=2 won=1\n";
+    let s = summary(log, 6000, 1000);
+    assert_eq!((s.won, s.best_today, s.levels.clone()), (1, 0, vec![(2, 1, 1)]));
+    assert!(summary(log, 6000, 6000).levels.is_empty(), "a brand-new save shows zeros");
 }
