@@ -246,37 +246,28 @@ fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool)
     let grown: Vec<bool> = (0..NOOKS).map(|i| i >= CRYSTAL_NOOKS && save.caves.ready(i) && matches!(save.caves.nooks[i].bud, Some(Bud::Plant(_)))).collect();
     let over = |p: Vec2| shelf.index_at(p).filter(|&i| grown.get(i) == Some(&true));
     let mut sweep = SWEEP.take();
-    if sweep.is_none() && idle && crate::pressed() {
-        sweep = Sweep::start(pointer(), shelf.pitch(), over);
-        if sweep.is_some() {
-            GATHER.with_borrow_mut(Vec::clear);
-            POPS.with_borrow_mut(Vec::clear);
+    let f = sweep::drive(&mut sweep, idle && crate::pressed(), shelf.pitch(), over, |i| {
+        if let Some(s) = save.caves.pick(i, &mut save.garden) {
+            crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
+            // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
+            sfx::play(["pop-1", "pop-2"][GATHER.with_borrow(Vec::len).min(1)]);
+            POPS.with_borrow_mut(|p| p.push((get_time(), i)));
+            GATHER.with_borrow_mut(|g| g.push(Bud::Plant(s)));
+            store.write(save);
         }
-    } else if let Some(sw) = sweep.as_mut() {
-        let down = sweep::finger_down();
-        let fresh = if down { sw.feed(pointer(), over) } else { vec![] };
-        if sw.sweeping() {
-            parts::shelf_cancel();
-        }
-        for i in fresh {
-            if let Some(s) = save.caves.pick(i, &mut save.garden) {
-                crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
-                // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
-                sfx::play(["pop-1", "pop-2"][GATHER.with_borrow(Vec::len).min(1)]);
-                POPS.with_borrow_mut(|p| p.push((get_time(), i)));
-                GATHER.with_borrow_mut(|g| g.push(Bud::Plant(s)));
-                store.write(save);
-            }
-        }
-        if !down {
-            let first = GATHER.with_borrow(|g| g.first().copied());
-            if let (true, Some(bud)) = (sw.sweeping(), first) {
-                MOMENT.set(Some((get_time(), POPS.with_borrow(|p| p.first().map_or(0, |q| q.1)), bud, None)));
-            }
-            sweep = None;
-        }
+        true
+    });
+    if f.began {
+        GATHER.with_borrow_mut(Vec::clear);
+        POPS.with_borrow_mut(Vec::clear);
     }
-    SWEEPING.set(sweep.is_some());
+    if sweep.as_ref().is_some_and(Sweep::sweeping) {
+        parts::shelf_cancel();
+    }
+    if let (Some(true), Some(bud)) = (f.lifted, GATHER.with_borrow(|g| g.first().copied())) {
+        MOMENT.set(Some((get_time(), POPS.with_borrow(|p| p.first().map_or(0, |q| q.1)), bud, None)));
+    }
+    SWEEPING.set(f.active);
     SWEEP.set(sweep);
 }
 
