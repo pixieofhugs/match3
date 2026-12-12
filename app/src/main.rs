@@ -1559,7 +1559,7 @@ fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
 /// unbroken, so a gem on the Focus locket opens it (#259).
 #[allow(clippy::too_many_arguments)]
-fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, ready: [bool; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -1660,7 +1660,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
 
     stage::part(2, k.r(8.0, 500.0, 374.0, 130.0));
-    ev = places(&k, jw, player as usize, now).or(ev);
+    ev = places(&k, jw, player as usize, ready, now).or(ev);
     stage::part(3, k.r(8.0, 690.0, 374.0, 150.0));
 
     // the vanity top, and on it: focus, the Play locket with its runes, feed
@@ -1711,7 +1711,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 /// Main's four places: a lane of stepping stones past the Garden, Kitchen, Caves and Barn (`PLACES`), each on the ground
 /// line. The Garden is lived in; the others sleep until their level and say so when tapped. The Garden and the woken
 /// Kitchen, Caves and Barn open their screens.
-fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
+fn places(k: &Mock, jw: &Jewels, player: usize, ready: [bool; 3], now: f32) -> Option<Event> {
     let (m, ground, mut ev) = (k.m, 548.0, None);
     for j in 0..23 {
         let x = 12.0 + j as f32 * 16.5;
@@ -1731,6 +1731,11 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
             if open {
                 jw.glow(base - vec2(0.0, h * 0.45), 70.0 * m, fade(SEED_GREEN, 0.22));
             }
+            // something to collect (#683): a soft lantern glow breathes behind it and a sparkle twinkles over its roof
+            let ready = open && i > 0 && ready[i - 1];
+            if ready {
+                jw.glow(base - vec2(0.0, h * 0.5), (64.0 + 6.0 * (now * 2.2).sin()) * m, fade(LAMP, 0.32));
+            }
             // asleep: drawn in the night's colours, as the place looks before anyone lives there
             let tint = if open { WHITE } else { LOCKED_TINT };
             draw_texture_ex(t, base.x - w / 2.0, base.y - h + bob, tint, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
@@ -1744,6 +1749,8 @@ fn places(k: &Mock, jw: &Jewels, player: usize, now: f32) -> Option<Event> {
                     jw.glow(f, 7.0 * m, fade(LAMP, 0.7 * a));
                     draw_circle(f.x, f.y, 1.3 * m, fade(WHITE, a));
                 }
+            } else if ready {
+                jewel::sparkle(base + vec2(24.0 * m, -h - 2.0 * m + bob), 9.0 * m * (0.7 + 0.3 * (now * 2.6 + i as f32).sin()), 0.0, LAMP);
             } else if !open {
                 // a sleeping crescent over its roof
                 icon::draw(Icon::Moon(icon::Phase::CRESCENT), base + vec2(26.0 * m, -h - 4.0 * m) + vec2(0.0, (now * 1.1 + i as f32).sin() * 2.0 * m), 14.0 * m, MOON_GLOW);
@@ -3435,7 +3442,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today);
-                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::focus_done::Place::ALL.map(|p| p.ready(&save)), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
