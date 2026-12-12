@@ -227,6 +227,9 @@ fn mirror_rects(r: Rect) -> (Rect, Rect) {
 /// Bumbleina's looking glass, the one mirror every screen shares: a stained-crystal frame round night glass with
 /// twinkling stars, drifting cloud wisps, her, and a glint that sweeps across now and then. `r` is its footprint.
 pub fn mirror(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
+    if std::env::var("SIGILS_NOMIRROR").is_ok() {
+        return; // design prototype (#599): her chibi is composited in where the moment needs her
+    }
     let (r, f) = mirror_rects(r);
     jw.glow(r.center(), r.w, GLOW_LAVENDER.with_alpha(0.28));
     // the glass: lit from the middle, a touch bigger than the hole so no edge shows
