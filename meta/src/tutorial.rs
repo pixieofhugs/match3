@@ -1,5 +1,5 @@
 //! The tutorial (#297): every teaching moment is a named step, shown once while the switch is on.
-//! Step ids: `element:<name>` (ElementIntro, one per "intro:" level; level 1's is `basics:match`), `item:<name>` (ItemUnlock),
+//! Step ids: `element:<name>` (ElementIntro, one per "intro:" level; level 1's is `basics:match`), `item:<name>` (ItemUnlock), `charm:<name>` (a charm's first board),
 //! `satchel:arm` (the arm line; never marked seen, so it shows on every arm) and #230's `bud`, `bloom`, `green`.
 use crate::Save;
 
@@ -26,6 +26,11 @@ pub fn set(save: &mut Save, on: bool) {
 /// The ItemUnlock step for satchel item `k`, e.g. `item:moon_pin`.
 pub fn item(k: usize) -> String {
     format!("item:{}", crate::satchel::NAMES[k].replace(' ', "_"))
+}
+
+/// The first board a pre-level charm `k` lands on, placed and pointed at (#428), e.g. `charm:comet_charm`.
+pub fn charm(k: usize) -> String {
+    format!("charm:{}", crate::satchel::NAMES[k].replace(' ', "_"))
 }
 
 /// An ElementIntro card: the level that brings the element in, its step id, name, the rule (what clears it),

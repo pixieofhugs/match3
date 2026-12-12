@@ -91,6 +91,33 @@ impl Game {
         Some(i)
     }
 
+    /// The tutorial's charm (#428): puts power `p` on the plain gem where it teaches best and returns
+    /// (that cell, the swap that fires it), the swap whose cascade clears the most. None when no swap can fire it.
+    pub fn teach_charm(&mut self, p: Power) -> Option<(usize, (usize, usize))> {
+        let powers: &[Power] = if p == Power::Row { &[Power::Row, Power::Col] } else { &[p] };
+        let mut best: Option<(usize, usize, Cell, (usize, usize))> = None; // (cleared, cell, piece, swap)
+        for i in (0..self.cells.len()).filter(|&i| matches!(self.cells[i], Cell::Gem(_))) {
+            for &q in powers {
+                let mut g = self.clone();
+                let piece = Cell::Special(if q == Power::Star { 0 } else { self.cells[i].color().unwrap_or(0) }, q);
+                g.cells[i] = piece;
+                for (a, b) in g.legal_moves().into_iter().filter(|&(a, b)| a == i || b == i) {
+                    let Some(steps) = g.clone().swap(a, b) else { continue };
+                    if !steps.iter().any(|s| s.fired.iter().any(|&(_, f)| f == q)) {
+                        continue;
+                    }
+                    let cleared = steps.iter().map(|s| s.cleared.len()).sum();
+                    if best.is_none_or(|(c, ..)| cleared > c) {
+                        best = Some((cleared, i, piece, (a, b)));
+                    }
+                }
+            }
+        }
+        let (_, i, piece, swap) = best?;
+        self.cells[i] = piece;
+        Some((i, swap))
+    }
+
     /// The rest of the cascade after an item's first wave, then a dead board re-deals.
     pub(crate) fn settle(&mut self, steps: Vec<Step>) -> Vec<Step> {
         let mut steps = self.cascade(steps);
@@ -122,6 +149,21 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use crate::{parse, Cell, Game, Power};
+
+    #[test]
+    fn a_taught_charm_lands_where_one_swap_fires_it() {
+        let level = parse("moves 20\ncolors 5\ngoal red 99\ngrid\n.......\n.......\n.......\n.......\n.......\n.......\n.......\n").unwrap();
+        for seed in 0..20 {
+            for p in [Power::Row, Power::Bomb, Power::Star] {
+                let mut g = Game::new(&level, seed);
+                let (i, (a, b)) = g.teach_charm(p).expect("a fresh board has a swap that fires it");
+                assert!(matches!(g.cells[i], Cell::Special(_, q) if q == p || (p == Power::Row && q == Power::Col)));
+                assert!(a == i || b == i);
+                let steps = g.swap(a, b).expect("the taught swap is legal");
+                assert!(steps.iter().any(|s| s.fired.iter().any(|&(_, f)| f == p || (p == Power::Row && f == Power::Col))));
+            }
+        }
+    }
 
     #[test]
     fn a_dead_board_shuffles_its_gems_into_a_playable_one() {

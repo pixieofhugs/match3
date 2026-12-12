@@ -60,14 +60,16 @@ pub fn element(it: &Intro, jw: &Jewels, board_bottom: f32) {
     text_in(SCRIPT, it.line, p(195.0, 0.0).x, p(0.0, ly).y, 16.0 * m, BLUSH);
 }
 
-/// ItemUnlock: item `k` on turning rays, its effect and its free uses. True when "Into the satchel" is tapped.
+/// ItemUnlock: item `k` on turning rays, its effect and its free uses. True when the card is tapped anywhere
+/// (a coin, the button or the card itself): all count as "Into the satchel" (#458).
 pub fn item(k: usize, jw: &Jewels) -> bool {
     let mk = Mock::new();
     let (m, now) = (mk.m, get_time() as f32);
     let cx = mk.p(195.0, 0.0).x;
     let y = |v: f32| mk.p(0.0, v).y;
     scrim(jw, &mk);
-    sv(mk.r(20.0, 120.0, 350.0, 570.0), 22.0 * m, m);
+    let card = mk.r(20.0, 120.0, 350.0, 570.0);
+    sv(card, 22.0 * m, m);
     ribbon(mk.r(65.0, 98.0, 260.0, 48.0), "A magic item!", 19.0 * m, m);
     twinkle(jw, mk.p(20.0, 120.0), 24.0 * m, now, 0.0);
     twinkle(jw, mk.p(370.0, 690.0), 22.0 * m, now, 1.1);
@@ -92,9 +94,8 @@ pub fn item(k: usize, jw: &Jewels) -> bool {
     }
     text_a(BOLD, &format!("{FREE_USES} free uses"), mk.p(232.0, 0.0).x, y(535.0), 15.0 * m, CREAM, 0.0);
     text_in(SCRIPT, "Here, this will help. It's yours!", cx, y(584.0), 16.0 * m, BLUSH);
-    let go = mk.r(44.0, 610.0, 302.0, 58.0);
-    pill_button(go, "Into the satchel", true, m, now);
-    tapped(go)
+    pill_button(mk.r(44.0, 610.0, 302.0, 58.0), "Into the satchel", true, m, now);
+    tapped(card)
 }
 
 /// A dark disc in a silver ring, for a card's art.

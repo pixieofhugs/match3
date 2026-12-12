@@ -107,6 +107,20 @@ struct Play {
     charms: [bool; 3],
     /// A swap or an item has changed the board, so charms no longer drop onto it.
     touched: bool,
+    /// Where each picked charm will land, and the gem it stands in for (#428): chosen when picked, so Cast keeps it.
+    charm_at: [Option<(usize, Cell)>; 3],
+    /// The swap the tutorial points at for a charm picked on its first board: (charm, swap).
+    taught: Option<(usize, (usize, usize))>,
+    /// Each charm's garland slot on screen, set as LevelStart draws it: Cast flies from here.
+    charm_slot: [Vec2; 3],
+    /// The charms that went onto the board this level (spent), and the loss that gave them back (#437).
+    placed: [bool; 3],
+    returned: bool,
+    /// Jewel ids of charm pieces not yet matched: they pulse.
+    pulsing: Vec<u32>,
+    /// When a card last closed onto LevelStart (Cast ignores taps for `CAST_LOCK` after), and the ItemUnlock coins in flight.
+    arrived: f32,
+    coins: Option<(f32, usize)>,
     /// Blocker layers at the deal, so the lose screen can count blockers cleared.
     blockers: u32,
     /// Each blocker goal's layers at the deal, for the goal row and the lose screen.
@@ -184,6 +198,14 @@ impl Play {
             used: None,
             charms: [false; 3],
             touched: false,
+            charm_at: [None; 3],
+            taught: None,
+            charm_slot: [Vec2::ZERO; 3],
+            placed: [false; 3],
+            returned: false,
+            pulsing: Vec::new(),
+            arrived: -9.0,
+            coins: None,
             start,
             intro: None,
             guide: None,
@@ -199,6 +221,86 @@ impl Play {
 fn take_charms(picked: &mut [bool; 3], touched: bool) -> [bool; 3] {
     let p = std::mem::take(picked);
     if touched { [false; 3] } else { p }
+}
+
+/// Seconds LevelStart ignores Cast after a card closes onto it, so a double-tap can't skip it (#458).
+const CAST_LOCK: f32 = 0.4;
+
+/// How awake Cast is, 0 to 1, `now` seconds after a card closed onto LevelStart at `arrived`: taps count at 1.
+fn cast_lit(now: f32, arrived: f32) -> f32 {
+    ((now - arrived) / CAST_LOCK).clamp(0.0, 1.0)
+}
+
+/// Puts each picked charm's power piece on its board cell, and takes an unpicked one off (#428). The cell is chosen
+/// here, once: a charm's first board with the tutorial on (`teach[n]`) takes the gem where one swap fires it best.
+fn sync_charms(pl: &mut Play, teach: [bool; 3]) {
+    for (n, p) in [Power::Row, Power::Bomb, Power::Star].into_iter().enumerate() {
+        match (pl.charms[n], pl.charm_at[n]) {
+            (true, None) if !pl.touched => {
+                let mut g = pl.game.clone();
+                let lesson = (teach[n] && pl.taught.is_none()).then(|| g.teach_charm(p)).flatten();
+                let plain: Vec<usize> = (0..g.cells.len()).filter(|&i| matches!(g.cells[i], Cell::Gem(_))).collect();
+                let (i, piece, swap) = match lesson {
+                    Some((i, swap)) => (i, g.cells[i], Some(swap)),
+                    None if plain.is_empty() => {
+                        pl.charms[n] = false; // no plain gem left to carry it
+                        continue;
+                    }
+                    None => {
+                        let i = plain[macroquad::rand::gen_range(0, plain.len())];
+                        // a comet is a row or a column clearer at random
+                        let q = if p == Power::Row && macroquad::rand::gen_range(0, 2) == 1 { Power::Col } else { p };
+                        (i, Cell::Special(if q == Power::Star { 0 } else { g.cells[i].color().unwrap_or(0) }, q), None)
+                    }
+                };
+                pl.charm_at[n] = Some((i, pl.game.cells[i]));
+                pl.game.cells[i] = piece;
+                pl.shown[i] = piece;
+                if let Some(swap) = swap {
+                    pl.taught = Some((n, swap));
+                }
+            }
+            (false, Some((i, was))) => {
+                pl.game.cells[i] = was;
+                pl.shown[i] = was;
+                pl.charm_at[n] = None;
+                pl.taught = pl.taught.filter(|t| t.0 != n);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Cast: each picked charm's piece is already on its cell; spend its use, start its flight and its pulse.
+/// Returns the tutorial swap to point at, if a charm's first board is due (#428).
+fn cast_charms(pl: &mut Play, sat: &mut Satchel, now: f32) -> Option<(usize, (usize, usize))> {
+    let picked = take_charms(&mut pl.charms, pl.touched);
+    for n in 0..3 {
+        let Some((i, was)) = pl.charm_at[n].take() else { continue };
+        if picked[n] && sat.spend(CHARMS[n]) {
+            pl.placed[n] = true;
+            pl.pulsing.push(pl.ids[i]);
+            pl.fx.push((effects::Fx::Charm { k: n, from: pl.charm_slot[n] }, i, now));
+        } else {
+            pl.game.cells[i] = was; // not cast (resumed board, or no use left): the gem stays
+        }
+    }
+    pl.shown = pl.game.cells.clone();
+    pl.taught.take().filter(|&(n, _)| pl.placed[n])
+}
+
+/// A lost level hands back every pre-level charm it spent; a won one keeps them spent (#437). True when any came back.
+fn return_charms(pl: &mut Play, sat: &mut Satchel, won: bool) -> bool {
+    if won || pl.returned {
+        return false;
+    }
+    pl.returned = std::mem::take(&mut pl.placed).iter().enumerate().fold(false, |any, (n, &p)| {
+        if p {
+            sat.give_back(CHARMS[n]);
+        }
+        any || p
+    });
+    pl.returned
 }
 
 /// Ids after a fall: fallers keep theirs, spawned jewels get fresh ones.
@@ -516,6 +618,10 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
                     let v = pl.land[i] / 0.32;
                     pose.sx = keys(v, &[(0.0, 1.2), (0.35, 0.92), (0.7, 1.03), (1.0, 1.0)]);
                     pose.sy = keys(v, &[(0.0, 0.78), (0.35, 1.1), (0.7, 0.98), (1.0, 1.0)]);
+                } else if pl.pulsing.contains(&pl.ids[i]) {
+                    let k = 0.5 + 0.5 * (now * 4.0).sin();
+                    (pose.scale, pose.halo) = (1.0 + 0.07 * k, 1.3 + 0.6 * k);
+                    jw.glow(p, b.cs * (0.8 + 0.3 * k), fade(GOLD, 0.35 + 0.25 * k));
                 }
             }
         }
@@ -622,6 +728,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     let dt = get_frame_time();
     let now = get_time() as f32;
     pl.fx.retain(|&(fx, _, t0)| now - t0 < fx.secs());
+    pl.pulsing.retain(|id| pl.ids.contains(id)); // a charm piece pulses until it is matched away
     pl.land.iter_mut().for_each(|l| *l += dt);
     pl.pulse.iter_mut().for_each(|p| *p = (*p - dt * 3.0).max(0.0));
     pl.held = if pl.press.is_some() { pl.held + dt } else { 0.0 };
@@ -1647,11 +1754,17 @@ fn unlock_text(u: coven_meta::xp::Unlock) -> String {
 
 /// "LevelStart" (#363): no card, just the spell you are about to cast, unlit, its orb holding the level's moves,
 /// what it needs, the satchel's charms hung from a garland, and the Cast ribbon.
-fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel: &Satchel) -> Option<Event> {
+fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel: &Satchel, b: &Board) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
     backdrop(Color::new(0.03, 0.015, 0.08, 0.55)); // no card, so the board sits further back
+    // each picked charm's piece glows on the dimmed board at the cell it will land on (#428)
+    for &(i, _) in pl.charm_at.iter().flatten() {
+        let (c, pulse) = (b.center(i), 0.5 + 0.5 * (now * 4.0).sin());
+        jw.glow(c, b.cs * (1.0 + 0.3 * pulse), fade(GOLD, 0.55 + 0.25 * pulse));
+        draw_piece(jw, pl.game.cells[i], c, b.cs * 0.34, now, pl.ids[i], Pose { scale: 1.0 + 0.07 * pulse, halo: 1.4, ..Default::default() });
+    }
     let close = k.p(350.0, 118.0);
     let close_tap = corner_btn(jw, close, 20.0 * m, Glyph::Close, m);
     screens::heading(&format!("level {level}"), k.p(195.0, 132.0), 34.0 * m, 0.5);
@@ -1689,6 +1802,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         let hook = gp(0.2 + 0.3 * i as f32);
         let c = hook + vec2(0.0, 44.0 * m);
         draw_line(hook.x, hook.y, c.x, c.y - 30.0 * m, 1.5 * m, fade(SV, 0.8));
+        pl.charm_slot[i] = c;
         if satchel.unlocked[ch] {
             if pl.charms[i] {
                 jw.glow(c, 46.0 * m, fade(GOLD, 0.7));
@@ -1714,15 +1828,51 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         screens::blocked(round_hit(c, 30.0 * m), &format!("this charm wakes on level {} ✨", UNLOCK_AT[ch]));
     }
     let cast = k.r(36.0, 588.0, 318.0, 62.0);
-    ribbon_btn(jw, cast, "Cast!", 20.0, m, now, true);
+    // a card that just closed onto this leaves Cast asleep for a moment, fading up, so a double-tap can't skip it (#458)
+    let lit = cast_lit(now, pl.arrived);
+    if lit < 1.0 {
+        ribbon_lit(cast, "Cast!", 20.0 * m, m, lit);
+    } else {
+        ribbon_btn(jw, cast, "Cast!", 20.0, m, now, true);
+    }
+    draw_coins(pl, jw, now);
     if close_tap {
         Some(Event::Back)
-    } else if tapped(cast) {
+    } else if lit >= 1.0 && tapped(cast) {
         Some(Event::StartLevel)
     } else {
         None
     }
 }
+
+/// The three free-use coins of the ItemUnlock card that just closed, flying into the item's slot: its garland
+/// charm, or its pocket in the board's satchel (#458).
+fn draw_coins(pl: &mut Play, jw: &Jewels, now: f32) {
+    let Some((t0, item)) = pl.coins else { return };
+    let k = Mock::new();
+    let to = match CHARMS.iter().position(|&c| c == item) {
+        Some(n) => pl.charm_slot[n],
+        None => slot(Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).tray, IN_LEVEL.iter().position(|&c| c == item).unwrap_or(0)),
+    };
+    for s in 0..coven_meta::satchel::FREE_USES as usize {
+        let u = ((now - t0 - s as f32 * 0.08) / COIN_FLIGHT).clamp(0.0, 1.0);
+        if u >= 1.0 {
+            continue;
+        }
+        let from = k.p(98.0 + s as f32 * 52.0, 529.0);
+        let e = u * u * (3.0 - 2.0 * u);
+        let at = from.lerp(to, e) - vec2(0.0, (e * std::f32::consts::PI).sin() * 40.0 * k.m);
+        jw.glow(at, 30.0 * k.m, fade(GOLD, 0.35));
+        draw_circle(at.x, at.y, 22.0 * k.m * (1.0 - 0.5 * e), hex(0xf6dc8a));
+        draw_circle_lines(at.x, at.y, 22.0 * k.m * (1.0 - 0.5 * e), 2.0 * k.m, WHITE);
+        jewel::sparkle(at, 16.0 * k.m * (1.0 - 0.5 * e), 0.0, WHITE);
+    }
+    if now - t0 > COIN_FLIGHT + 0.3 {
+        pl.coins = None;
+    }
+}
+/// Seconds a coin takes from the card to its slot.
+const COIN_FLIGHT: f32 = 0.6;
 /// How wide LevelStart's goal row may spread, centre to centre, in mock px.
 const GOAL_SPAN: f32 = 290.0;
 const CREAM: Color = hex(0xfff6c8);
@@ -1781,6 +1931,9 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     let kw = text_w(BODY, &kept, 13.0 * m);
     jw.draw(g as u8, k.p(195.0, 412.0) - vec2(kw / 2.0 + 6.0 * m, 0.0), 6.0 * m, now, 4300, Pose::default());
     text_in(BODY, &kept, k.p(201.0, 0.0).x, k.p(0.0, 417.0).y, 13.0 * m, LBL);
+    if pl.returned {
+        text_in(BODY, "your charms are back in the satchel ✨", k.p(195.0, 0.0).x, k.p(0.0, 436.0).y, 13.0 * m, LBL);
+    }
     screens::mirror(jw, bee, k.r(16.0, 446.0, 116.0, 190.0), m, now);
     let say = k.r(150.0, 458.0, 210.0, 80.0);
     screens::cloud(&k, say, &["that's okay!", "so cloudy today"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(74.0, 500.0)), now);
@@ -2088,9 +2241,13 @@ fn ribbon(r: Rect, label: &str, size: f32, m: f32) {
 }
 /// `ribbon`, darkened (mesh and label) when `on` is false.
 fn ribbon_in(r: Rect, label: &str, size: f32, m: f32, on: bool) {
+    ribbon_lit(r, label, size, m, on as u8 as f32);
+}
+/// `ribbon` at `lit` 0 (darkened) to 1 (full colour), for one that fades up.
+fn ribbon_lit(r: Rect, label: &str, size: f32, m: f32, lit: f32) {
     let n = r.w * 0.07;
     let (l, y) = (r.x, r.center().y);
-    let shade = |c: Color| if on { c } else { mix(c, hex(0x1e1448), 0.6) };
+    let shade = |c: Color| mix(c, hex(0x1e1448), 0.6 * (1.0 - lit));
     let (top, bot) = (shade(hex(0xf07fae)), shade(hex(0xc94b85)));
     // one mesh, so the notched ends are clean triangles; colour runs top to bottom
     let v = |x: f32, vy: f32, c: Color| Vertex::new(x, vy, 0.0, 0.0, 0.0, c);
@@ -2318,7 +2475,7 @@ fn gallery_fx(jw: &Jewels, u: f32) {
         ("cloud hit", Fx::Cloud { left: 1 }), ("cloud break", Fx::Cloud { left: 0 }), ("frost crack", Fx::Frost { left: 1 }), ("frost break", Fx::Frost { left: 0 }),
         ("star seed", Fx::Seed { to: hud }), ("ribbon", Fx::Ribbon), ("jar glug", Fx::Glug { ci: 3 }), ("jar burst", Fx::Jar { ci: 3 }),
         ("hex stone", Fx::Stone), ("bramble snip", Fx::Bramble), ("bramble grows", Fx::Grow { to: Vec2::ZERO }), ("tower", Fx::Tower { dir: 1.0 }),
-        ("comet charm", Fx::Charm { k: 0 }), ("bomb charm", Fx::Charm { k: 1 }), ("star charm", Fx::Charm { k: 2 }), ("moon pin", Fx::Pin),
+        ("comet charm", Fx::Charm { k: 0, from: hud }), ("bomb charm", Fx::Charm { k: 1, from: hud }), ("star charm", Fx::Charm { k: 2, from: hud }), ("moon pin", Fx::Pin),
     ];
     let n = fxs.len();
     fxs.push(("fairy swap", Fx::Fairy { other: Vec2::ZERO }));
@@ -3007,6 +3164,7 @@ async fn main() {
                             one_more = false;
                             if !pl.game.won() {
                                 paid = (None, save.garden.lose(pl.game.cleared));
+                                return_charms(&mut pl, &mut save.satchel, false); // the charms were spent for nothing: back they come (#437)
                                 store.write(&save);
                             }
                         }
@@ -3015,6 +3173,9 @@ async fn main() {
                 }
                 if mode == Screen::BankEmpty && !save.bank.is_empty() {
                     evs.push(Event::BankRefilled);
+                }
+                if mode == Screen::LevelStart {
+                    sync_charms(&mut pl, CHARMS.map(|c| tutorial::due(&save, &tutorial::charm(c))));
                 }
                 draw_play(&pl, &b, &jw);
                 draw_fx(&pl, &b, &jw);
@@ -3046,11 +3207,16 @@ async fn main() {
                         Some(k) => {
                             if screens::intro::item(k, &jw) {
                                 tutorial::seen(&mut save, &tutorial::item(k));
+                                (pl.arrived, pl.coins) = (get_time() as f32, Some((get_time() as f32, k)));
+                                // a new charm comes already picked, so its first Cast shows what it does (#428)
+                                if let Some(n) = CHARMS.iter().position(|&c| c == k) {
+                                    pl.charms[n] = !pl.touched;
+                                }
                                 store.write(&save);
                             }
                             None
                         }
-                        None => draw_level_start(&mut pl, idx + 1, levels[idx].hard, &jw, &save.satchel),
+                        None => draw_level_start(&mut pl, idx + 1, levels[idx].hard, &jw, &save.satchel, &b),
                     },
                     Screen::Pause => draw_pause(&mut save.sounds, &jw),
                     Screen::Win => draw_win(&pl, save.progress.kingdom(levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
@@ -3141,22 +3307,19 @@ async fn main() {
                     log::log("start", &start);
                 }
             }
+            if to == Screen::LevelStart && mode != Screen::LevelStart {
+                pl.arrived = get_time() as f32; // whatever closed onto it, a quick second tap must not Cast
+            }
             if to == Screen::Play && mode == Screen::LevelStart {
-                // the picked charms drop onto random plain gems (comet, bomb, star)
-                let picked = take_charms(&mut pl.charms, pl.touched);
-                for (n, p) in [Power::Row, Power::Bomb, Power::Star].into_iter().enumerate() {
-                    if picked[n] && save.satchel.uses[CHARMS[n]] > 0 {
-                        // spend only when a gem took the charm
-                        if let Some(i) = pl.game.charm(p) {
-                            save.satchel.spend(CHARMS[n]);
-                            pl.fx.push((effects::Fx::Charm { k: n }, i, get_time() as f32));
-                        }
-                    }
-                }
-                pl.shown = pl.game.cells.clone();
+                // the picked charms (already on their cells) are spent and fly in; a charm's first board
+                // (tutorial on) was placed where one swap fires it best, and the guide points at that swap (#428)
+                let teach = cast_charms(&mut pl, &mut save.satchel, get_time() as f32).map(|(n, swap)| {
+                    tutorial::seen(&mut save, &tutorial::charm(CHARMS[n]));
+                    swap
+                });
                 // ElementIntro, the first time this level starts while the tutorial has it due
                 pl.intro = tutorial::intro(idx as u32 + 1).filter(|it| tutorial::due(&save, it.id));
-                pl.guide = pl.intro.and_then(|_| pl.game.bot_move());
+                pl.guide = pl.intro.and_then(|_| pl.game.bot_move()).or(teach);
                 store.write(&save);
             }
             nudge = screens::stop_nudge::shows(to, card, save.today.nudge_due()); // the one call site
@@ -3590,6 +3753,64 @@ mod tests {
         assert_eq!(take_charms(&mut picks, true), [false; 3]);
         assert_eq!(picks, [false; 3]);
         assert_eq!((sat.uses[0], sat.uses[2], sat.uses[4]), (2, 3, 2));
+    }
+
+    /// A level with a charm picked on LevelStart (#428): a fresh board, the satchel unlocked.
+    fn picked_board() -> (Play, Satchel) {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0010.txt")).unwrap()).unwrap();
+        let mut sat = Satchel::default();
+        sat.unlock(10);
+        (Play::new(&level, 10, 7), sat)
+    }
+
+    #[test]
+    fn a_picked_charm_keeps_its_cell_from_pick_to_cast_and_unpicking_frees_it() {
+        let (mut pl, mut sat) = picked_board();
+        let before = pl.game.cells.clone();
+        pl.charms[0] = true;
+        sync_charms(&mut pl, [false; 3]);
+        let (i, was) = pl.charm_at[0].expect("picking chooses a cell");
+        assert_eq!(was, before[i]);
+        assert!(matches!(pl.shown[i], Cell::Special(..)), "the piece shows on the board at pick");
+        let picked = pl.game.cells.clone();
+        sync_charms(&mut pl, [false; 3]); // later frames change nothing
+        assert_eq!(pl.game.cells, picked);
+        cast_charms(&mut pl, &mut sat, 0.0);
+        assert_eq!(pl.game.cells, picked, "Cast puts the piece where it was shown");
+        assert!(matches!(pl.fx[0].0, effects::Fx::Charm { k: 0, .. }) && pl.fx[0].1 == i);
+        // unpick: the gem comes back
+        let (mut pl, _) = picked_board();
+        pl.charms[0] = true;
+        sync_charms(&mut pl, [false; 3]);
+        pl.charms[0] = false;
+        sync_charms(&mut pl, [false; 3]);
+        assert_eq!(pl.game.cells, before);
+        assert_eq!(pl.charm_at, [None; 3]);
+    }
+
+    #[test]
+    fn a_lost_level_returns_its_charm_and_a_won_one_keeps_it_spent() {
+        for (won, left) in [(false, 3), (true, 2)] {
+            let (mut pl, mut sat) = picked_board();
+            pl.charms[0] = true;
+            sync_charms(&mut pl, [false; 3]);
+            cast_charms(&mut pl, &mut sat, 0.0);
+            assert_eq!(sat.uses[CHARMS[0]], 2, "Cast spends it");
+            assert_eq!(return_charms(&mut pl, &mut sat, won), !won);
+            assert_eq!(sat.uses[CHARMS[0]], left);
+            assert!(!return_charms(&mut pl, &mut sat, won), "the payout runs once");
+            assert_eq!(sat.uses[CHARMS[0]], left);
+        }
+    }
+
+    #[test]
+    fn two_taps_a_moment_apart_after_a_card_closes_leave_you_on_levelstart() {
+        let closed = 12.0;
+        assert!(cast_lit(closed, closed) < 1.0, "the tap that closed the card");
+        assert!(cast_lit(closed + 0.2, closed) < 1.0, "a second tap 0.2 s later");
+        assert_eq!(cast_lit(closed + CAST_LOCK + 0.01, closed), 1.0);
+        assert_eq!(cast_lit(5.0, -9.0), 1.0, "no card, no lock");
     }
 
     #[test]
