@@ -331,7 +331,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         _ => Some("grow it with a focus"), // a growing plot needs focused minutes (#692)
     };
     if let (None, Some(label)) = (moving, todo) {
-        if place::ribbon(jw, &k, label, e, now) {
+        if place::ribbon_w(jw, &k, label, e, now, 206.0) {
             match (shown.bud, shown.bloomed) {
                 (None, _) => ev = Some(Event::OpenPot),
                 (Some(_), true) if needs_look(&save.garden, pick) => ev = Some(Event::OpenPotBloom(pick)), // the reveal, keep or eat
