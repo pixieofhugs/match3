@@ -1637,9 +1637,8 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     // Bumbleina's wish (#14), pointing to her face
     // her thoughts take turns (#661); a hint or why-not bubble takes over while it's up
     let note = k.r(262.0, 300.0, 122.0, 72.0);
-    let soon = (0..garden.pots.len()).any(|i| garden.minutes_left(i).is_some_and(|n| n <= coven_meta::garden::BLOOM_MIN / 2));
-    let next = coven_meta::xp::next_unlock(player).map(|(at, u)| (at, unlock_text(u)));
-    let thoughts = screens::thoughts::list(wish, soon, ask, next);
+    let next = screens::thoughts::next_place(player).map(|(at, name)| (at, unlock_text(coven_meta::xp::Unlock::Place(name))));
+    let thoughts = screens::thoughts::list(wish, screens::thoughts::plant_soon(garden), ask, next);
     let tapped_thought = screens::thoughts::draw(&k, note, screens::her_face().unwrap_or(glass.center()), &thoughts, now);
     if tapped_thought == Some(0) && !wish.is_empty() {
         let step = garden.wish_step(caves, want);
