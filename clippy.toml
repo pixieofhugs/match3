@@ -1,0 +1,19 @@
+# Page screens draw through stage.rs so the constellation page change (#357) can transform them.
+disallowed-methods = [
+    { path = "macroquad::shapes::draw_line", reason = "use crate::stage::draw_line" },
+    { path = "macroquad::shapes::draw_rectangle", reason = "use crate::stage::draw_rectangle" },
+    { path = "macroquad::shapes::draw_rectangle_lines", reason = "use crate::stage::draw_rectangle_lines" },
+    { path = "macroquad::shapes::draw_triangle", reason = "use crate::stage::draw_triangle" },
+    { path = "macroquad::shapes::draw_circle", reason = "use crate::jewel::draw_circle" },
+    { path = "macroquad::shapes::draw_circle_lines", reason = "use crate::jewel::draw_circle_lines" },
+    { path = "macroquad::shapes::draw_poly", reason = "use crate::stage::draw_poly" },
+    { path = "macroquad::shapes::draw_poly_lines", reason = "use crate::stage::draw_poly_lines" },
+    { path = "macroquad::shapes::draw_ellipse", reason = "use crate::stage::draw_ellipse" },
+    { path = "macroquad::shapes::draw_ellipse_lines", reason = "use crate::stage::draw_ellipse_lines" },
+    { path = "macroquad::shapes::draw_arc", reason = "use crate::stage::draw_arc" },
+    { path = "macroquad::texture::draw_texture", reason = "use crate::stage::draw_texture" },
+    { path = "macroquad::texture::draw_texture_ex", reason = "use crate::stage::draw_texture_ex" },
+    { path = "macroquad::text::draw_text", reason = "use crate::stage::draw_text" },
+    { path = "macroquad::text::draw_text_ex", reason = "use crate::stage::draw_text_ex" },
+    { path = "macroquad::models::draw_mesh", reason = "use crate::stage::draw_mesh" },
+]

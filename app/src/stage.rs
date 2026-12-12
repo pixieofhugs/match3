@@ -1,6 +1,7 @@
 //! The constellation page change's drawing side (#357). The current part's arrival (`screen::part`) is a transform
 //! these wrappers apply to every shape, so a part fades, shrinks and rises with no camera change (that flushes the
 //! batch, #313). Modules that draw import these by name, which shadows macroquad's prelude (as `jewel::draw_circle` does).
+#![allow(clippy::disallowed_methods)] // the one place that calls macroquad's draw_* (clippy.toml)
 use crate::screen::{self, Part};
 use crate::{fade, Jewels, Mock};
 use macroquad::models::Vertex;
@@ -151,6 +152,22 @@ pub fn draw_rectangle(x: f32, y: f32, w: f32, h: f32, c: Color) {
     }
     let a = t.p(x, y);
     macroquad::shapes::draw_rectangle(a.0, a.1, w * t.s, h * t.s, t.col(c));
+}
+#[allow(dead_code)] // the wrappers a Page screen will need
+pub fn draw_rectangle_lines(x: f32, y: f32, w: f32, h: f32, th: f32, c: Color) {
+    let t = XF.get();
+    if t.id {
+        return macroquad::shapes::draw_rectangle_lines(x, y, w, h, th, c);
+    }
+    let a = t.p(x, y);
+    macroquad::shapes::draw_rectangle_lines(a.0, a.1, w * t.s, h * t.s, th * t.s, t.col(c));
+}
+#[allow(dead_code)]
+pub fn draw_texture(tex: &Texture2D, x: f32, y: f32, c: Color) {
+    draw_texture_ex(tex, x, y, c, DrawTextureParams::default());
+}
+pub fn draw_text(s: impl AsRef<str>, x: f32, y: f32, size: f32, c: Color) -> TextDimensions {
+    draw_text_ex(s, x, y, TextParams { font_size: size as u16, color: c, ..Default::default() })
 }
 pub fn draw_triangle(a: Vec2, b: Vec2, c: Vec2, col: Color) {
     let t = XF.get();

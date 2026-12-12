@@ -55,7 +55,7 @@ pub fn day(t: u64, local_offset: i32) -> u64 {
 
 /// Longer sessions pay more per minute: the roll times (focus_min / 25)^1.5, with focus_min capped at 60.
 fn scale(n: u32, focus_min: u64) -> u32 {
-    (n as f64 * (focus_min.min(60) as f64 / 25.0).powf(1.5)).round() as u32
+    (n as f64 * (focus_min.min(60) as f64 / 25.0).powf(1.5)).round().max(1.0) as u32
 }
 
 impl Rewards {
@@ -349,6 +349,7 @@ mod tests {
     fn the_roll_scales_with_session_length_and_pay_per_minute_rises() {
         assert_eq!([scale(10, 25), scale(10, 15), scale(10, 50), scale(10, 180)], [10, 5, 28, 37]);
         assert!(scale(10, 5) < scale(10, 15));
+        assert!(scale(5, 5) >= 1 && scale(1, 1) >= 1, "a short session still shows a +1, never a +0 seal");
         let per_min = |m: u64| {
             let roll: f64 = TABLE.iter().map(|&(n, pct)| scale(n, m) as f64 * pct as f64 / 100.0).sum();
             (m as f64 + roll) / m as f64

@@ -171,6 +171,11 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
     None
 }
 
+/// A frame that follows a long background gap runs the return check, as at launch (#488). True when it was a return.
+fn resume_return(save: &mut coven_meta::Save, last: u64, now: u64) -> bool {
+    coven_meta::focus::backgrounded(last, now) && save.open(now)
+}
+
 /// The idle clock one frame on: it runs while nothing is happening and resets the moment `busy`.
 fn idle_tick(idle: f32, dt: f32, busy: bool) -> f32 {
     if busy { 0.0 } else { idle + dt }
@@ -1304,7 +1309,7 @@ fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
     let len: f32 = (0..pts.len()).map(|i| pts[i].distance(pts[(i + 1) % pts.len()])).sum();
     for (j, p) in [vec2(r.x + k, r.y + k), vec2(r.right() - k, r.y + k), vec2(r.right() - k, r.bottom() - k), vec2(r.x + k, r.bottom() - k)].into_iter().enumerate() {
         // the loop runs top-right, bottom-right, bottom-left, top-left, 9 points each; a corner shows once the line has passed it
-        let mid = 1 + (j + 3) % 4 * 9 + 4;
+        let mid = corner_mid(j);
         let (u, p) = ((0..mid).map(|i| pts[i].distance(pts[i + 1])).sum::<f32>(), turn(p));
         if u > reach && len - u > reach {
             continue;
@@ -1316,6 +1321,11 @@ fn star_edge(r: Rect, rad: f32, m: f32, corners: bool, deg: f32) {
     }
 }
 /// The part of a closed outline `pts` between `a` and `b` along its length.
+/// Where corner `j` (0 = top-left, 1 = top-right, 2 = bottom-right, 3 = bottom-left) has its middle point in `star_edge`'s
+/// loop: after the top-centre start, 9 points a corner in `rrect_points` order (TR, BR, BL, TL).
+fn corner_mid(j: usize) -> usize {
+    1 + (j + 3) % 4 * 9 + 4
+}
 fn arc_of(pts: &[Vec2], a: f32, b: f32) -> Vec<Vec2> {
     let (mut out, mut acc) = (vec![], 0.0);
     for i in 0..pts.len() {
@@ -2749,6 +2759,10 @@ async fn main() {
         save.open(clock.now);
         save.reunion.due = v != "seen";
     }
+    // a clock set back while the app was killed: last_open is the last wall time seen, so shift the session back against it (#507)
+    if let (Some(s), Some(t)) = (save.focus.as_mut(), save.rewards.last_open.filter(|&t| t > clock.now)) {
+        s.shift_back(t - clock.now);
+    }
     save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
     clock.tick(&mut save, false, true);
     screens::focus_done::settle(&mut save, clock.now);
@@ -3038,7 +3052,12 @@ async fn main() {
             store.write(&save);
         }
         // coming back after days away: the return gift and Reunion, as at launch (#488); the card line below routes `reunion.due`
-        if clock.resumed && save.open(clock.now) {
+        if resume_return(&mut save, clock.prev, clock.now) {
+            store.write(&save);
+        }
+        // last_open follows the clock about once a minute, so only a real absence counts as one (#504)
+        if save.rewards.last_open.is_none_or(|t| clock.now.abs_diff(t) >= 60) {
+            save.rewards.last_open = Some(clock.now);
             store.write(&save);
         }
         clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
@@ -3788,8 +3807,62 @@ mod tests {
         assert!(pay_end(&mut pl, &mut save, 0, 1).is_none(), "only once");
         let mut pl = Play::new(&level, 1, 1);
         pl.game.moves_left = 0;
+        pl.placed[0] = true; // a charm was cast before the level
+        let (uses, mana) = (save.satchel.uses, save.garden.mana);
         assert!(pay_end(&mut pl, &mut save, 0, 1).is_some());
+        assert!(pl.returned && pl.placed == [false; 3], "the charm is handed back");
+        assert_eq!(save.satchel.uses.iter().sum::<u32>(), uses.iter().sum::<u32>() + 1, "and the satchel has it again");
+        assert_ne!(save.garden.mana, mana, "the loss mana is in the save");
         assert!(pay_end(&mut pl, &mut save, 0, 1).is_none(), "a loss pays once");
+    }
+
+    #[test]
+    fn a_dead_board_is_a_loss_until_it_is_playable_again() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let mut save = coven_meta::Save::new();
+        let mut pl = Play::new(&level, 1, 1);
+        let (playable, w) = (pl.game.cells.clone(), pl.game.w);
+        assert!(pl.game.moves_left > 0 && !pl.over());
+        // five colours in a diagonal stripe: no swap makes three
+        pl.game.cells.iter_mut().enumerate().filter(|(_, c)| matches!(c, Cell::Gem(_))).for_each(|(i, c)| *c = Cell::Gem(((i % w + i / w * 2) % 5) as u8));
+        assert!(pl.game.legal_moves().is_empty());
+        assert!(pl.over(), "no legal move ends it");
+        let mana = save.garden.mana;
+        assert!(pay_end(&mut pl, &mut save, 0, 1).is_some());
+        assert_ne!(save.garden.mana, mana);
+        pl.game.cells = playable;
+        assert!(!pl.over(), "the cache follows the board");
+    }
+
+    #[test]
+    fn a_long_gap_runs_the_return_check_and_a_short_one_does_not() {
+        let (t0, day) = (1_700_000_000, 86_400);
+        let mut save = coven_meta::Save::new();
+        save.meet(Default::default());
+        save.rewards.rng = 7;
+        assert!(!save.open(t0));
+        assert!(!resume_return(&mut save, t0, t0 + 1), "a slow frame");
+        assert!(!resume_return(&mut save, t0, t0 + 10), "away, but not for days");
+        assert!(!save.reunion.due);
+        assert!(resume_return(&mut save, t0 + 10, t0 + 10 + 4 * day));
+        assert!(save.reunion.due);
+    }
+
+    #[test]
+    fn star_path_pieces_follow_the_outline() {
+        let sq = [vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 1.0)];
+        assert!(super::arc_of(&sq, 0.0, 0.0).is_empty());
+        assert_eq!(super::arc_of(&sq, 0.0, 2.0), [sq[0], sq[1], sq[2]], "half the length");
+        assert_eq!(super::arc_of(&sq, 0.0, 4.0), [sq[0], sq[1], sq[2], sq[3], sq[0]], "all of it, back to the start");
+        assert_eq!(super::arc_of(&sq, 3.5, 4.0), [vec2(0.0, 0.5), vec2(0.0, 0.0)], "a tail starts mid-edge");
+        // each corner index lands on its corner's middle point: the point of that corner's arc nearest the rectangle corner
+        let r = Rect::new(0.0, 0.0, 100.0, 60.0);
+        let pts: Vec<Vec2> = std::iter::once(vec2(50.0, 0.0)).chain(super::rrect_points(r, 20.0)).collect();
+        for (j, corner) in [vec2(0.0, 0.0), vec2(100.0, 0.0), vec2(100.0, 60.0), vec2(0.0, 60.0)].into_iter().enumerate() {
+            let nearest = (0..pts.len()).min_by(|&a, &b| pts[a].distance(corner).total_cmp(&pts[b].distance(corner))).unwrap();
+            assert_eq!(super::corner_mid(j), nearest, "corner {j}");
+        }
     }
 
     #[test]
