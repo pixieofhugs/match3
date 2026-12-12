@@ -4,6 +4,8 @@ This is the contract for every screen the game draws. A screen is **done** when 
 
 ## What to read, in order of authority
 
+**First, `design/bible.md`** (#590): the house look (art style, colour jobs, type, components, sparkles, the slop check). Where this spec, a mockup or `Kit.png` disagrees with the bible, the bible wins. `Kit.png` is stale (pearls, pills, line icons).
+
 1. `PRODUCT.md` §5–6 for the rules a screen must obey. When a mockup and PRODUCT disagree, PRODUCT wins.
 2. `screens/<Name>.png` for the target look. Open it before writing any drawing code.
 3. `mockups/<Name>.dc.html` for exact numbers: sizes, gaps, radii, copy and colours. `mockups/vanity.css` defines the shared classes the mockups use.
