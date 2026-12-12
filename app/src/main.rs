@@ -272,7 +272,11 @@ impl Play {
     /// None for a run this build can't replay (a cell off the board, a bad palette); a move that no longer goes
     /// (the level was edited) ends the replay there.
     fn resume(level: &Level, r: &coven_meta::Run) -> Option<Play> {
-        if r.palette.is_empty() || r.palette.iter().any(|&c| c as usize >= GEMS.len()) {
+        // 3+ distinct colours, as level files hold (core's deal loops forever on fewer); opening colours must be real gems
+        let mut distinct = r.palette.clone();
+        distinct.sort_unstable();
+        distinct.dedup();
+        if distinct.len() < 3 || distinct.iter().any(|&c| c as usize >= GEMS.len()) || r.opening.iter().any(|o| o.1 as usize >= GEMS.len()) {
             return None;
         }
         let mut pl = Play::dealt(level, r.level + 1, r.seed, r.palette.clone());
@@ -997,7 +1001,9 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
         }
         return;
     }
-    match pl.game.swap(i, j) {
+    // #642: under the tutorial's pointed pair, only that swap counts
+    let off_guide = pl.guide.is_some_and(|(a, c)| (a, c) != (i, j) && (c, a) != (i, j));
+    match if off_guide { None } else { pl.game.swap(i, j) } {
         Some(steps) => {
             pl.rec.moves.push((0, i as u32, j as u32));
             pl.guide = None;
@@ -2075,14 +2081,14 @@ fn draw_pause(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
             sounds[i] = !sounds[i];
         }
     }
-    let resume = k.r(36.0, 446.0, 318.0, 62.0);
-    stage::part(6, resume);
-    ribbon_btn(jw, resume, "Resume", Style::Ribbon, m, now, true);
-    let gp = screens::garland(k.p(80.0, 548.0), k.p(310.0, 548.0), 12.0 * m, 10, 5, m);
-    stage::part(7, Rect::new(gp(0.27).x - 40.0 * m, gp(0.27).y - 10.0 * m, 80.0 * m, 80.0 * m));
-    let restart = screens::charm(jw, gp(0.27), 26.0 * m, "start over", Charm::Wand, m, now, 0.0);
-    stage::part(8, Rect::new(gp(0.73).x - 40.0 * m, gp(0.73).y - 10.0 * m, 80.0 * m, 80.0 * m));
-    let garden = screens::charm(jw, gp(0.73), 26.0 * m, "garden", Charm::Leaf, m, now, 1.7);
+    let gp = screens::garland(k.p(60.0, 470.0), k.p(330.0, 470.0), 12.0 * m, 10, 5, m);
+    // Resume is the biggest charm, in the middle (part 6, so it lands first); the others hang either side
+    for (part, at) in [(6, 0.5), (7, 0.17), (8, 0.83)] {
+        stage::part(part, Rect::new(gp(at).x - 44.0 * m, gp(at).y - 10.0 * m, 88.0 * m, 100.0 * m));
+    }
+    let resume = screens::charm(jw, gp(0.5), 36.0 * m, "resume", Charm::Pause(true), m, now, 0.0);
+    let restart = screens::charm(jw, gp(0.17), 26.0 * m, "start over", Charm::Wand, m, now, 0.0);
+    let garden = screens::charm(jw, gp(0.83), 26.0 * m, "garden", Charm::Leaf, m, now, 1.7);
     [(resume, Event::Resume), (restart, Event::Restart), (garden, Event::Garden)].into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
 }
 
@@ -4140,7 +4146,7 @@ mod tests {
         pl.intro = coven_meta::tutorial::intro(1);
         pl.guide = pl.game.bot_move();
         let b = Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w };
-        let (i, j) = pl.game.legal_moves()[0]; // not necessarily the pointed pair: any legal swap counts
+        let (i, j) = pl.guide.unwrap(); // under a guide only the pointed pair counts (#642)
         assert!(!swipe_dismisses_intro(&mut pl, &mut save) && pl.intro.is_some()); // no swap yet: the card stays
         let h = pl.game.h;
         swipe(&mut pl, &b, h, i, b.center(j) - b.center(i)); // a fake drag from i onto j
@@ -4149,6 +4155,25 @@ mod tests {
         assert!(pl.intro.is_none() && pl.guide.is_none());
         assert!(!coven_meta::tutorial::due(&save, "basics:match"));
         assert!(!swipe_dismisses_intro(&mut pl, &mut save));
+    }
+
+    #[test]
+    fn a_swap_off_the_pointed_pair_is_refused_under_a_guide() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 1, 1);
+        pl.intro = coven_meta::tutorial::intro(1);
+        pl.guide = pl.game.bot_move();
+        let (a, c) = pl.guide.unwrap();
+        let other = pl.game.legal_moves().into_iter().find(|&(i, j)| (i, j) != (a, c) && (j, i) != (a, c));
+        let b = Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w };
+        sfx::set_on(false);
+        let (h, moves, guide) = (pl.game.h, pl.game.moves_left, pl.guide);
+        let (i, j) = other.expect("level 1 has a second legal swap");
+        swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
+        assert!(!pl.swapped && pl.game.moves_left == moves && pl.guide == guide);
+        swipe(&mut pl, &b, h, c, b.center(a) - b.center(c)); // the pointed pair, reversed, still goes
+        assert!(pl.swapped);
     }
 
     #[test]
@@ -4175,7 +4200,7 @@ mod tests {
         assert_eq!(pl.rec.opening.len(), 2);
         let (b, h) = (Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w }, pl.game.h);
         for _ in 0..3 {
-            let (i, j) = pl.game.bot_move().unwrap();
+            let (i, j) = pl.guide.or_else(|| pl.game.bot_move()).unwrap(); // the lesson refuses off-guide swaps (#642)
             swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
         }
         pl.game.twirl().unwrap(); // a teacup twirl, as the tap branch records it (use_item needs a window)
@@ -4187,6 +4212,10 @@ mod tests {
         let back = Play::resume(&level, &run).unwrap();
         assert_eq!((&back.game.cells, back.game.moves_left, &back.game.goals, &back.game.frost), (&pl.game.cells, pl.game.moves_left, &pl.game.goals, &pl.game.frost));
         assert_eq!((&back.shown, back.placed, back.touched, &back.rec), (&pl.game.cells, [false, true, false], true, &pl.rec));
+        // a hand-edited run that would hang the deal or draw a missing gem is refused
+        for bad in [coven_meta::Run { palette: vec![0, 0, 0], ..run.clone() }, coven_meta::Run { palette: vec![0, 1], ..run.clone() }, coven_meta::Run { opening: vec![(0, 9, 0)], ..run.clone() }] {
+            assert!(Play::resume(&level, &bad).is_none());
+        }
         // the level's end drops the run
         let mut back = back;
         back.game.moves_left = 0;
