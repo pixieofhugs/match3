@@ -41,7 +41,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - her **name**
   - her **title**, which sets her pronouns: Princess (default, she/her), Prince (he/him), or Royal or none (they/them)
   - one of **3 hairstyles**
-  - one of **3 starter outfits** (gendered styles)
+  - her outfit follows the title for now (girl / neutral / boy chibi art)
 
   The title sets her pronouns; there's no separate pronoun pick. Clothes follow the title for now.
 
