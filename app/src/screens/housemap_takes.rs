@@ -60,6 +60,7 @@ pub fn lane(k: &Mock, jw: &Jewels, garden: &Texture2D, ready: bool, now: f32) ->
 }
 
 /// A spot on a scene: a label under it, asleep (dimmed, "wakes at lv N") or lantern-lit when something's ready.
+#[allow(clippy::too_many_arguments)]
 fn spot(k: &Mock, jw: &Jewels, at: Vec2, r: f32, name: &str, wakes: Option<u32>, ready: bool, now: f32) {
     let m = k.m;
     if ready {
