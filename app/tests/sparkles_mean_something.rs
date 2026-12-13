@@ -1,5 +1,5 @@
 //! Guard (#601): a sparkle means magic is happening, something was just earned, or you are here.
-//! In `screens/`, `sparkle(`/`twinkle(` calls may not grow: `sparkles.allow` holds each file's count today,
+//! In `screens/`, `ui/` and `main.rs`, `sparkle(`/`twinkle(` calls may not grow: `sparkles.allow` holds each file's count today,
 //! as "file count" lines, and may only shrink.
 #[allow(dead_code)] // this guard needs only `rs_files`
 mod scan;
@@ -13,7 +13,10 @@ fn sparkles_mean_something() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let src = root.join("src");
     let mut files = vec![];
-    rs_files(&src.join("screens"), &mut files);
+    for dir in ["screens", "ui"] {
+        rs_files(&src.join(dir), &mut files);
+    }
+    files.push(src.join("main.rs"));
     let mut found = BTreeMap::new();
     for f in &files {
         let name = f.strip_prefix(&src).unwrap().display().to_string();
