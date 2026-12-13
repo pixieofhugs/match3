@@ -1,5 +1,5 @@
 // 69: hard: stones in a bramble patch
-moves 26
+moves 16
 colors 5
 hard
 goal brambles

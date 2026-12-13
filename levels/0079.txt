@@ -1,5 +1,5 @@
 // 79: a tower between the seeds · medium
-moves 28
+moves 36
 colors 5
 goal towers
 goal seeds 3

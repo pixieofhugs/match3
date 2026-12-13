@@ -71,17 +71,7 @@ fn pick(g: &Game, who: Player, rng: &mut coven_core::Rng) -> Option<(usize, usiz
             t.swap(a, b);
             std::cmp::Reverse((left(&t), drop(&t)))
         }),
-        Player::Fair => {
-            let goal_cols: Vec<u8> = g.goals.iter().filter(|x| x.1 > 0).map(|x| x.0).collect();
-            moves.into_iter().max_by_key(|&(a, b)| {
-                let mut t = g.clone();
-                let steps = t.swap(a, b).unwrap_or_default();
-                let Some(s) = steps.first() else { return (0, 0, 0) };
-                let goal = s.cleared.iter().filter(|&&i| g.cells[i].color().is_some_and(|c| goal_cols.contains(&c))).count();
-                let hits = s.clouds.len() + s.frost.len() + s.ribbons.len() + s.jars.len() + s.stones.len() + s.brambles.len() + s.towers.len() + s.seeds.len();
-                (goal + 2 * hits, s.created.len(), s.cleared.len())
-            })
-        }
+        Player::Fair => g.fair_move(),
         Player::Planner => {
             // one move ahead, then the best follow-up: values goal progress, then power pieces kept for later
             let score = |t: &Game| -> i64 { -(left(t) as i64) * 100 - drop(t) as i64 * 3 + powers(t) as i64 * 12 };
@@ -332,7 +322,7 @@ fn run_level(path: &str, runs: u64, who: &[Player]) -> (String, Vec<String>) {
 /// Runs every level on all cores, in level order.
 fn run_all(runs: u64, who: &[Player]) -> Vec<(String, Vec<String>)> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-    let mut paths: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path().display().to_string()).filter(|p| p.ends_with(".txt")).collect();
+    let mut paths: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path().display().to_string()).filter(|p| p.ends_with(".txt")).filter(|p| std::env::var("ONLY").map_or(true, |o| o.split(',').any(|n| p.ends_with(&format!("{:0>4}.txt", n.trim()))))).collect(); // ONLY=50,51 plays just those
     paths.sort();
     let threads = std::thread::available_parallelism().map_or(8, |n| n.get());
     let chunks: Vec<Vec<String>> = (0..threads).map(|k| paths.iter().skip(k).step_by(threads).cloned().collect()).collect();
@@ -368,4 +358,32 @@ fn report() {
             println!("    ! {m}");
         }
     }
+}
+
+/// A level's tier from its file: the `hard` line, else "medium" in the header, else easy (intro, practice, relief).
+/// The Fair win band each tier must sit in (design/levels.md § Win rates), and the slack for a small RUNS.
+fn band(text: &str) -> (&'static str, f32, f32) {
+    let hard = text.lines().any(|l| l.trim() == "hard");
+    if hard { ("HARD", 0.45, 0.65) } else if text.lines().next().unwrap_or("").contains("medium") { ("medium", 0.70, 0.88) } else { ("easy", 0.85, 1.0) }
+}
+
+#[test]
+#[ignore = "slow: RUNS=100 cargo test --release --test autoplay tier_matches_fair_band -- --ignored --nocapture"]
+fn tier_matches_fair_band() {
+    let runs: u64 = std::env::var("RUNS").ok().and_then(|r| r.parse().ok()).unwrap_or(100);
+    let slack = 2.5 * 0.5 / (runs as f32).sqrt(); // 2.5 standard errors at 50% (SE = 0.5/sqrt(n))
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+    let mut bad = Vec::new();
+    for n in 14..=100 { // 1-13 were tuned with the greedy bot and have no Fair band yet
+        let text = std::fs::read_to_string(format!("{dir}/{n:04}.txt")).unwrap();
+        let level = parse(&text).unwrap();
+        let mut t = Tally::default();
+        (0..runs).for_each(|seed| play(&level, seed, Player::Fair, &mut t));
+        let (tier, lo, hi) = band(&text);
+        let w = t.wins as f32 / runs as f32;
+        if w < lo - slack || w > hi + slack {
+            bad.push(format!("level {n} is {tier} (Fair band {:.0}-{:.0}%) but wins {:.0}%", lo * 100.0, hi * 100.0, w * 100.0));
+        }
+    }
+    assert!(bad.is_empty(), "{} levels off their tier:\n{}", bad.len(), bad.join("\n"));
 }
