@@ -82,6 +82,7 @@ Run it with `cargo run --release --example winrate -- levels/*.txt`.
 - **One-time setup on this machine:** user-level `rustup` in `~/.cargo/bin` with target `aarch64-linux-android`; NDK r25c at `~/Android/Sdk/ndk/25.2.9519653` (only its clang linker is used); SDK platform 35 and build-tools 36.0.0 in `~/Android/Sdk`; JDK 21 (system). The Gradle wrapper (8.10.2, AGP 8.7.3) downloads Gradle itself.
 - **16 KB pages:** the script links with `max-page-size=16384`. Without it, Android 15+ phones show a "not 16 KB compatible" dialog on every launch.
 - **Signing:** debug key only. The first install of this build replaced the old cargo-quad-apk app, which had a different key (uninstalled first).
+- **Keystore backups:** `~/.android/debug.keystore` is backed up in the Vital-Records vault (`Android Keys/match3-android-debug.keystore`) and on the homeserver (`~/backups/android/match3-android-debug.keystore`).
 - **Settings:** `minSdk 26`, `compileSdk`/`targetSdk 35`, arm64 only, package `dev.pixie.starshinesigils`.
 
 ### The phone (for the bell, issue #16)
