@@ -392,6 +392,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
         if i < lit {
             let bi = save.kitchen.burners[i];
             let ready = save.kitchen.ready(i);
+            crate::ui::control::lit_next(lantern_on() && ready);
             let tap = Locket::new(c, r, AMBER_GEM).ring(chosen).draw(jw, &|c| match bi.dish {
                 Some(d) if ready => dish(d, c + vec2(0.0, r * 0.5), r * 1.55, 1.0),
                 d => mini_pot(c, r, d.map(|d| SOUP[d as usize]), m, now),
@@ -399,7 +400,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
             let f = bi.dish.map_or(0.0, |d| if d.minutes() == 0 { 1.0 } else { bi.done_min as f32 / d.minutes() as f32 });
             place::progress_ring(c, r, AMBER_GEM, f, m);
             if ready {
-                notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
+                if !lantern_on() { notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now) }
             }
             place::caption(c, r, &format!("burner {}", i + 1), chosen, 1.0, m);
             if tap && moving.is_none() && i != pick {

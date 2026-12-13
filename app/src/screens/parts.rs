@@ -529,3 +529,23 @@ mod shelf_tests {
         assert_eq!(shelf_slack(9, 358.0, 104.0), 0.0); // paging rows rest on their pages
     }
 }
+
+/// #592 prototype (design-lantern only): SIGILS_LANTERN=1 lights a ready locket from inside instead of a dot.
+pub fn lantern_on() -> bool {
+    std::env::var("SIGILS_LANTERN").is_ok()
+}
+
+/// A ready locket, lit like a lantern in its mana colour `gem`: a breathing halo round it, a bright ring, warm light
+/// welling up through the art, and three motes drifting up inside.
+pub fn lantern(jw: &Jewels, c: Vec2, r: f32, gem: usize, now: f32) {
+    let col = crate::jewel::GEMS[gem];
+    let b = 0.82 + 0.18 * (now * 2.0).sin();
+    jw.glow(c, r * 2.1, fade(col, 0.42 * b));
+    jw.glow(c + vec2(0.0, r * 0.25), r * 1.0, fade(mix(col, CREAM_GLOW, 0.65), 0.5 * b));
+    draw_circle_lines(c.x, c.y, r * 1.03, 2.6 * (r / 25.0), fade(mix(col, WHITE, 0.55), 0.95));
+    for i in 0..3 {
+        let u = (now * 0.35 + i as f32 / 3.0).fract();
+        let p = c + vec2((i as f32 - 1.0) * r * 0.42 + (now * 1.3 + i as f32 * 2.0).sin() * r * 0.08, r * (0.55 - 1.1 * u));
+        draw_circle(p.x, p.y, r * 0.045, fade(mix(col, WHITE, 0.7), (1.0 - u) * (u * 4.0).min(1.0)));
+    }
+}

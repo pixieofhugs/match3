@@ -437,6 +437,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
                 p = Plot { bud: p.bud.or(moving.map(|m| m.2)), bloomed: true, frac: 1.0 }; // the harvest is still in the plant
             }
             let card = format!("{}: {} \u{2728}", p.bud.map_or("empty plot".to_string(), |b| bud_name(b).to_lowercase()), line(&save.garden, i, &p)); // a hold says what grows here (#619)
+            crate::ui::control::lit_next(lantern_on() && p.bloomed);
             let tap = Locket::new(c, r, GREEN as usize).ring(chosen).hold(&card).draw(jw, &|c| match p.bud {
                 Some(b) => {
                     locket_ground(c, r, matches!(b, Bud::Crystal(_)));
@@ -446,7 +447,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
             }).tapped;
             place::progress_ring(c, r, GREEN as usize, p.frac, m);
             if p.bloomed {
-                notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
+                if !lantern_on() { notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now) }
                 if let Some(b) = save.garden.bloom_in(i) {
                     if b.shimmer {
                         super::bloom::shimmer(jw, c, r * 0.9, now);
