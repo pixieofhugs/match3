@@ -36,7 +36,19 @@ enum Mode {
 /// The three slots of a pot being set.
 type Picks = [Option<Ingredient>; 3];
 
+/// An ingredient held down on the shelf (#756): its index, where the press began, where the finger is, lifted or not.
+#[derive(Clone, Copy)]
+struct Drag {
+    i: usize,
+    from: Vec2,
+    at: Vec2,
+    lifted: bool,
+}
+
 thread_local! {
+    static DRAG: Cell<Option<Drag>> = const { Cell::new(None) };
+    /// An ingredient let go off the pot, floating back to the shelf: its index, where it was let go, and when.
+    static HOME: Cell<Option<(usize, Vec2, f64)>> = const { Cell::new(None) };
     static PICK: Cell<usize> = const { Cell::new(0) };
     static MODE: Cell<Mode> = const { Cell::new(Mode::Burners) };
     /// Where the book returns to.
@@ -199,6 +211,24 @@ fn ribbon_label(a: Act) -> Option<String> {
         Act::Again(d) => Some(format!("cook {} again", d.name())),
         Act::Set => Some("set a pot".into()),
         Act::Nothing => None,
+    }
+}
+
+/// Whether an ingredient let go at `at` lands on the pot or one of the three slots.
+fn drop_on(at: Vec2, pot: Vec2, slots: [Vec2; 3], m: f32) -> bool {
+    at.distance(pot) < 70.0 * m || slots.iter().any(|s| at.distance(*s) < 32.0 * m)
+}
+
+/// Puts `ing` (`left` of it in the pantry) in the first empty slot: a shelf tap and a drop on the pot both come here.
+fn put(sel: &mut Picks, ing: Ingredient, left: u32) {
+    match (left, sel.iter().position(|s| s.is_none())) {
+        (0, _) => why_not("none left: the garden and the barn grow more \u{2728}"),
+        (_, Some(j)) => {
+            sel[j] = Some(ing);
+            SEL.set(*sel);
+            TRIES.set(tried(TRIES.get(), &mix_of(*sel)));
+        }
+        _ => why_not("the pot's full! tap one in the pot to take it out \u{2728}"),
     }
 }
 
@@ -537,6 +567,10 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     let held = larder(save, sel);
     let shelf = parts::shelf(5, k.r(9.0, 604.0, 370.0, 100.0), held.len(), 74.0 * m, 0);
     shelf.clip();
+    let (press, down, pos, made_up) = super::feed::hand(k);
+    let mut drag = DRAG.get();
+    let home = HOME.get();
+    let lit = drag.filter(|d| d.lifted).map(|d| d.i).or(home.map(|h| h.0));
     for (n, &ing) in held.iter().enumerate() {
         let g = pop(e, 0.55 + 0.08 * n.min(4) as f32, 0.35);
         if g <= 0.0 || !shelf.shown(n) {
@@ -550,27 +584,70 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
         let r = if picked { 29.0 } else { 25.0 } * m * g;
         let gem = if matches!(ing, Ingredient::Plant(_)) { GREEN as usize } else { SUN_GEM };
         Locket::new(c, r, gem).ring(picked).draw(jw, &|c| ingredient(art, ing, c, r * 1.05));
-        if left == 0 {
+        if left == 0 || lit == Some(n) {
             draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.55));
+        }
+        let hit = round_hit(c, r + 10.0 * m);
+        if press && drag.is_none() && moving.is_none() && left > 0 && if made_up { n == 0 } else { hit.contains(pos) && k.r(9.0, 604.0, 370.0, 100.0).contains(pos) } {
+            drag = Some(Drag { i: n, from: if made_up { c } else { pos }, at: pos, lifted: false });
         }
         let bc = c + vec2(r * 0.74, r * 0.66);
         draw_circle(bc.x, bc.y, 9.0 * m, OUTLINE);
         draw_circle(bc.x, bc.y, 8.0 * m, GLOW_GOLD);
         text(Style::Small.px(11.0 * m).tint(INK), &left.to_string(), vec2(bc.x, bc.y + 4.0 * m), 0.5);
         place::caption(c, r, ing.name(), picked, 1.0, m);
-        if shelf.tapped(round_hit(c, r + 10.0 * m)) && moving.is_none() {
-            match (left, sel.iter().position(|s| s.is_none())) {
-                (0, _) => why_not("none left: the garden and the barn grow more \u{2728}"),
-                (_, Some(j)) => {
-                    sel[j] = Some(ing);
-                    SEL.set(sel);
-                    TRIES.set(tried(TRIES.get(), &mix_of(sel)));
-                }
-                _ => why_not("the pot's full! tap one in the pot to take it out \u{2728}"),
-            }
+        if shelf.tapped(hit) && moving.is_none() {
+            put(&mut sel, ing, left);
         }
     }
     shelf.unclip();
+    if let Some((i, from, t0)) = home {
+        let u = ((get_time() - t0) / super::feed::FLOAT_HOME).min(1.0) as f32;
+        if u >= 1.0 || i >= held.len() {
+            HOME.set(None);
+        } else {
+            let p = from.lerp(vec2(shelf.x(i), k.p(0.0, 648.0).y), u * u * (3.0 - 2.0 * u)) - vec2(0.0, 30.0 * m * (u * std::f32::consts::PI).sin());
+            let ing = held[i];
+            Locket::new(p, 25.0 * m, if matches!(ing, Ingredient::Plant(_)) { GREEN as usize } else { SUN_GEM }).draw(jw, &|c| ingredient(art, ing, c, 26.0 * m));
+        }
+    }
+    // carrying (#756): a press on an ingredient that goes up past the tap distance lifts it; sideways is the shelf's swipe
+    if let Some(mut d) = drag {
+        if down {
+            d.at = pos; // the release frame keeps the last held point, so a drop lands where the finger was
+        }
+        match super::feed::carry_step(pos - d.from, m).filter(|_| !d.lifted && down) {
+            Some(true) => {
+                d.lifted = true;
+                parts::shelf_cancel();
+            }
+            Some(false) => drag = None,
+            None => {}
+        }
+        let slots = [0, 1, 2].map(|j| k.p(131.0 + 64.0 * j as f32, 562.0));
+        let over = d.lifted && drop_on(d.at, pot_at(big, m), slots, m);
+        if drag.is_some() && d.lifted {
+            if over {
+                jw.glow(pot_at(big, m), 70.0 * m, fade(BUTTER, 0.45));
+                slots.iter().zip(sel).filter(|(_, s)| s.is_none()).for_each(|(c, _)| jw.glow(*c, 34.0 * m, fade(BUTTER, 0.5)));
+            }
+            let ing = held[d.i];
+            Locket::new(d.at - vec2(0.0, 24.0 * m), 25.0 * m, if matches!(ing, Ingredient::Plant(_)) { GREEN as usize } else { SUN_GEM }).draw(jw, &|c| ingredient(art, ing, c, 26.0 * m));
+        }
+        drag = drag.map(|_| d);
+        if drag.is_some() && !down {
+            drag = None;
+            if over {
+                let ing = held[d.i];
+                let left = ing.held(&save.garden, &save.barn).saturating_sub(sel.iter().filter(|&&s| s == Some(ing)).count() as u32);
+                put(&mut sel, ing, left);
+                crate::ui::control::landed(Rect::new(pot_at(big, m).x - 70.0 * m, pot_at(big, m).y - 70.0 * m, 140.0 * m, 140.0 * m));
+            } else if d.lifted {
+                HOME.set(Some((d.i, d.at - vec2(0.0, 24.0 * m), get_time())));
+            }
+        }
+    }
+    DRAG.set(drag);
     shelf.dots(jw, k.p(195.0, 0.0).x, k.p(0.0, 714.0).y, m, now);
     if held.is_empty() && moving.is_none() {
         text(Style::Label.px(13.0 * m).tint(LABEL), "the pantry's empty! the garden and the barn fill it \u{2728}", vec2(k.p(195.0, 0.0).x, k.p(0.0, 652.0).y), 0.5);
@@ -1177,6 +1254,29 @@ mod tests {
         assert_eq!(set_line([pumpkin, milk, None], &[Dish::PumpkinSoup], &[]), "pumpkin soup \u{b7} 10 min");
         assert_eq!(set_line([pumpkin, milk, milk], &[], &[]), "that mix won't cook");
         assert_eq!(set_line([None; 3], &[], &[Dish::PumpkinSoup, Dish::Punch]), "can cook now: pumpkin soup +1");
+    }
+
+    #[test]
+    fn a_lifted_ingredient_lands_on_the_pot_or_a_slot_and_nowhere_else() {
+        let (pot, slots) = (vec2(195.0, 300.0), [vec2(131.0, 562.0), vec2(195.0, 562.0), vec2(259.0, 562.0)]);
+        assert!(drop_on(vec2(200.0, 330.0), pot, slots, 1.0));
+        assert!(drop_on(vec2(190.0, 570.0), pot, slots, 1.0));
+        assert!(!drop_on(vec2(60.0, 650.0), pot, slots, 1.0)); // back on the shelf
+        assert!(!drop_on(vec2(195.0, 440.0), pot, slots, 1.0));
+        // up lifts, sideways scrolls the shelf, a small move is still a tap
+        assert_eq!(super::super::feed::carry_step(vec2(2.0, -30.0), 1.0), Some(true));
+        assert_eq!(super::super::feed::carry_step(vec2(30.0, -4.0), 1.0), Some(false));
+        assert_eq!(super::super::feed::carry_step(vec2(2.0, -5.0), 1.0), None);
+    }
+
+    #[test]
+    fn a_drop_fills_the_first_empty_slot() {
+        let (corn, milk) = (Ingredient::Plant(Corn), Ingredient::Barn(coven_meta::barn::Animal::Cow));
+        let mut sel = [Some(corn), None, None];
+        put(&mut sel, milk, 2);
+        assert_eq!(sel, [Some(corn), Some(milk), None]);
+        SEL.set([None; 3]);
+        TRIES.set((0, 0));
     }
 
     #[test]
