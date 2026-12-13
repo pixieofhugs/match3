@@ -12,7 +12,7 @@ pub fn draw(save: &mut Save, now: u64, one_more: &mut bool, jw: &Jewels, bee: &b
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
     // she waves you back in the middle, her cloud floating above her
-    chibi::draw(bee.art, chibi::Act::BreakOver, k.r(65.0, 95.0, 260.0, 200.0), t);
+    chibi::draw(bee.art, chibi::Act::BreakOver, k.r(65.0, 95.0, 260.0, 200.0));
     let say = k.r(100.0, 19.0, 190.0, 84.0);
     cloud(&k, say, &["break's done!", "shall we focus?"], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)), t);
 

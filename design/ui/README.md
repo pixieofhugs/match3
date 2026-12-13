@@ -79,7 +79,7 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 
 ## Rules that are easy to get wrong
 
-- **Bumbleina is a chibi doing the page's activity, never in a mirror** (#599, #673). One helper, `chibi::draw` (`app/src/chibi.rs`), takes the `Act`, the art and a rect; screens never name a file. The art is chosen by her pronouns (she/her girl, he/him boy, anything else neutral), not her outfit, and follows Create's draft live. She is drawn still: motion is parts only, never the whole figure (no bob, scale or skew), so the wing flutter waits for wing layers (#758). The sprites are `app/art/bumbleina/chibi/<screen>-<outfit>.png`; the looking glass stays only as her wardrobe object. Her cloud's dots point at her face (`her_face()`).
+- **Bumbleina is a chibi doing the page's activity, never in a mirror** (#599, #673). One helper, `chibi::draw` (`app/src/chibi.rs`), takes the `Act`, the art and a rect; screens never name a file. The art is chosen by her pronouns (she/her girl, he/him boy, anything else neutral), not her outfit, and follows Create's draft live. She is drawn still: motion is parts only, never the whole figure (no bob, scale or skew), so the wing flutter waits for wing layers (#758). The sprites are `app/art/bumbleina/chibi/<screen>-<art>.png`; the looking glass stays only as her wardrobe object. Her cloud's dots point at her face (`her_face()`).
 - **Bumbleina's pronouns and title come from Create.** Never hard-code "she" or "Princess" outside the Create defaults.
 - **Never guilt.** No streaks lost, no "days missed", no failure wording when the move bank is empty.
 - **The mockups' numbers are placeholders** (142 moves, level 13 and so on). Bind each one to game state.

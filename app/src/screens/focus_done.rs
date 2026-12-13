@@ -210,7 +210,7 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     text(Style::Body.px(15.0 * m).tint(SILVER), &format!("bank {}", bank.moves), vec2(cx, y(454.0)), 0.5);
 
     // Bumbleina cheering; her cloud carries the buds' news, and opens Bloom when there is some
-    chibi::draw(bee.art, chibi::Act::FocusDone, k.r(0.0, 480.0, 150.0, 167.0), now);
+    chibi::draw(bee.art, chibi::Act::FocusDone, k.r(0.0, 480.0, 150.0, 167.0));
     super::poke::at(me, k.r(0.0, 480.0, 150.0, 167.0));
     let new = garden.blooms.iter().filter(|b| !b.seen).count();
     let say: [&str; 2] = match new {

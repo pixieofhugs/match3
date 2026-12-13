@@ -8,7 +8,7 @@ pub fn draw(me: &Bumbleina, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> 
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // she tells you herself: holding out the gift, her cloud beside her
-    let her = chibi::draw(bee.art, chibi::Act::StarterGift, k.r(6.0, 92.0, 150.0, 214.0), now);
+    let her = chibi::draw(bee.art, chibi::Act::StarterGift, k.r(6.0, 92.0, 150.0, 214.0));
     poke::at_with(me, her, &GIFT_POKES);
     let say = k.r(156.0, 112.0, 220.0, 92.0);
     if !bubble_up() {

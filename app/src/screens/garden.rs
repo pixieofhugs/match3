@@ -678,7 +678,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3],
         }
     }
     super::pot_sheet::rain_cloud(jw, cc, 0.85 * m, GEMS[GREEN as usize], raining, now);
-    chibi::draw(bee.art, chibi::Act::Garden, k.r(210.0, 173.0, 110.0, 127.0), now); // by the rain cloud, watering the plot; every art's wing tip stays inside the arch
+    chibi::draw(bee.art, chibi::Act::Garden, k.r(210.0, 173.0, 110.0, 127.0)); // by the rain cloud, watering the plot; every art's wing tip stays inside the arch
     place::hero_frame(jw, &pts, GREEN as usize, m, now);
 }
 
