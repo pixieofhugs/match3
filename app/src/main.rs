@@ -2285,19 +2285,28 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     let fade_in = (t / 0.35).min(1.0);
     backdrop(SCRIM_DEEP.with_alpha(0.88 * screen::out(screen::win(t, 0.0, 0.3))));
     let frame = k.r(14.0, 92.0, 362.0, 664.0);
-    if !screen::reduced() {
+    let cast = std::env::var("SIGILS_CAST").is_ok(); // #660 prototype
+    if !screen::reduced() && !cast {
         win_lights(jw, b, pl.game.h, frame, t, now, m);
     }
     popup_frame(frame, m);
     stage::part(8, Rect::new(0.0, 0.0, w, h));
-    let (c, rad, b) = (k.p(195.0, 226.0), 96.0 * m, t - 0.45); // b: time since the spell went off
+    let (c, rad) = (k.p(195.0, 226.0), 96.0 * m);
+    if cast {
+        // one cell of each colour, spread over the board
+        let from = std::array::from_fn(|i| b.center((jewel::hash(i as u32, 40) * pl.game.h as f32) as usize * b.w + (i * b.w / 6 + b.w / 12).min(b.w - 1)));
+        screens::cast_takes::win_hero(jw, from, c, rad, t, now, m);
+    }
+    let b = if cast { -9.0 } else { t - 0.45 }; // b: time since the spell went off
     let flare = if b > 0.0 { 1.0 + 0.6 * (1.0 - b / 0.6).max(0.0) } else { 0.6 }; // short until it goes, then back to full length
-    for i in 0..15 {
+    for i in 0..if cast { 0 } else { 15 } {
         let a0 = (i as f32 * 24.0).to_radians() + now * TAU / 60.0;
         let (a, a1) = (Vec2::from_angle(a0), Vec2::from_angle(a0 + 8f32.to_radians()));
         draw_triangle(c, c + a * 260.0 * m * flare, c + a1 * 260.0 * m * flare, fade(SILVER, 0.14 * fade_in));
     }
-    screens::spell(jw, c, rad, 10, ((t / 0.045) as usize).min(10), screens::Spell::Lit, now, m);
+    if !cast {
+        screens::spell(jw, c, rad, 10, ((t / 0.045) as usize).min(10), screens::Spell::Lit, now, m);
+    }
     if b > 0.0 {
         let cream = |a: f32| CREAM_GLOW.with_alpha(a);
         jw.glow(c, rad * 2.4, cream(0.75 * (1.0 - b / 0.5).max(0.0)));
@@ -2335,7 +2344,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
         let slot = k.p(195.0 + (j as f32 - (n - 1.0) / 2.0) * 78.0, 428.0);
         let p = slot;
         stage::plain();
-        if t >= 0.36 {
+        if t >= if cast { 2.8 } else { 0.36 } {
             draw_circle(p.x, p.y, 23.0 * m, fade(OUTLINE, 0.35));
             draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, fade(SILVER, 0.35));
         }
@@ -2363,7 +2372,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
         let shown = if gem.is_none() { format!("+{}", win_reward(pl.game.moves_left, t)) } else { label.clone() };
         text(Style::Label.px(13.0 * m).fit(&shown, 74.0 * m).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
         stage::plain();
-        let st = 0.72 + 0.16 * j as f32;
+        let st = if cast { 2.95 + 0.32 * j as f32 } else { 0.72 + 0.16 * j as f32 };
         let land = screen::win(t, st + 0.2, 0.3);
         if !screen::reduced() && land > 0.0 && land < 1.0 {
             let k = 1.8 * m; // the mock's canvas px
@@ -2403,14 +2412,15 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
 
     stage::part(8, Rect::new(0.0, 0.0, w, h));
     // Bumbleina fades in where she rests, at the bottom right (inside the card, never crossing its border), waves, and says so in her cloud
-    let appear = ((t - 0.25) / 0.4).clamp(0.0, 1.0);
+    let late = if cast { 3.4 } else { 0.0 };
+    let appear = ((t - 0.25 - late) / 0.4).clamp(0.0, 1.0);
     chibi::draw_tinted(bee.art, chibi::Act::Win, k.r(268.0, 640.0, 96.0, 108.0), fade(WHITE, appear));
-    if t > 1.2 {
+    if t > 1.2 + late {
         let say = k.r(172.0, 650.0, 100.0, 50.0);
         screens::cloud(&k, say, &["we did it!"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(318.0, 712.0)), now);
     }
     // stardust falling, each mote on its own speed and sway
-    for i in 0..48u32 {
+    for i in 0..if cast { 0 } else { 48u32 } {
         let speed = 50.0 + jewel::hash(i, 1) * 90.0;
         let y = ((jewel::hash(i, 2) * h + (t * speed * m)) % (h + 40.0)) - 20.0;
         let x = jewel::hash(i, 3) * w + (now * (0.6 + jewel::hash(i, 4)) + i as f32).sin() * 13.0 * m;
@@ -4087,9 +4097,7 @@ fn shot() {
             unsafe { get_internal_gl() }.flush();
             let img = get_screen_data();
             let n = TAKEN.get();
-            if n == 0 {
-                let _ = std::fs::write(format!("{dir}/size"), format!("{} {}", img.width, img.height));
-            }
+            let _ = std::fs::write(format!("{dir}/size"), format!("{} {}", img.width, img.height)); // the window may still resize early on
             let _ = std::fs::write(format!("{dir}/f{n:05}.rgba"), &img.bytes);
             TAKEN.set(n + 1);
             if now > start + secs {

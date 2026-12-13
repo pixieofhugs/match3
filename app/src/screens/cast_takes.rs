@@ -169,3 +169,110 @@ pub fn sky(jw: &Jewels, k: &Mock, lit_min: usize, n_min: usize, clock: &str, pai
     text(Style::BigNumber.px(34.0 * m).tint(CREAM), clock, k.p(195.0, 418.0), 0.5);
     text(Style::Label.px(13.0 * m).tint(LABEL), paid, k.p(195.0, 440.0), 0.5);
 }
+
+/// Level-end prototype (#660), `SIGILS_CAST=1`: Win's spell as one held breath, then one burst. Seconds from Win.
+pub const WIN_BURST: f32 = 2.15;
+/// When each colour's light leaves the board: uneven, so it reads as gathering, not a loader.
+const WIN_LEAVE: [f32; 6] = [0.4, 0.61, 0.77, 1.01, 1.14, 1.35];
+const WIN_FLY: f32 = 0.7;
+
+fn ease_out(x: f32) -> f32 {
+    1.0 - (1.0 - x.clamp(0.0, 1.0)).powi(4)
+}
+
+/// The hero: six lights (one per colour) rise from `from` on the board into their runes, the spell draws in, then
+/// casts once: halo, two rings, the dial turning as it opens, the sigil popping past full size and settling.
+pub fn win_hero(jw: &Jewels, from: [Vec2; 6], c: Vec2, rad: f32, t: f32, now: f32, m: f32) {
+    let landed = WIN_LEAVE.iter().filter(|&&s| t >= s + WIN_FLY).count();
+    let b = t - WIN_BURST;
+    // wind-up: the spell draws in and dims its glow; then pops past full and settles
+    let squeeze = ease((t - (WIN_BURST - 0.35)) / 0.35) * if b < 0.0 { 1.0 } else { 0.0 };
+    let pop = if b > 0.0 { jewel::keys((b / 0.7).min(1.0), &[(0.0, 0.0), (0.3, 1.0), (1.0, 0.0)]) } else { 0.0 };
+    let r = rad * (1.0 - 0.06 * squeeze + 0.07 * pop);
+
+    // the resting rays come only after the cast, dim and slow
+    let rays = ease((b - 0.7) / 1.2);
+    if rays > 0.0 {
+        for i in 0..12u32 {
+            let a0 = (i as f32 * 30.0).to_radians() + now * TAU / 120.0;
+            let (a, a1) = (Vec2::from_angle(a0), Vec2::from_angle(a0 + 7f32.to_radians()));
+            draw_triangle(c, c + a * 250.0 * m, c + a1 * 250.0 * m, fade(SILVER, 0.08 * rays));
+        }
+    }
+    if b > 0.0 {
+        let e = ease_out(b / 1.6);
+        jw.glow(c, rad * (1.3 + 1.5 * e), fade(CREAM_GLOW, 0.8 * (1.0 - ease_out(b / 1.3))));
+    }
+    // the dial: a ring of ticks that turns into place as it opens, then stays as quiet ornament
+    if b > 0.0 {
+        let e = ease_out(b / 1.6);
+        let (dr, turn) = (rad * (1.1 + 0.16 * e), (-55.0 * (1.0 - e)).to_radians() + now * TAU / 200.0);
+        let a = 0.95 * (b / 0.25).min(1.0) * (1.0 - 0.6 * ease((b - 0.6) / 1.0));
+        for i in 0..36 {
+            let d = Vec2::from_angle(i as f32 * TAU / 36.0 + turn);
+            let long = if i % 3 == 0 { 9.0 } else { 4.0 } * m;
+            let (p, q) = (c + d * dr, c + d * (dr + long));
+            draw_line(p.x, p.y, q.x, q.y, 1.4 * m, fade(SILVER_PALE, a));
+        }
+        draw_circle_lines(c.x, c.y, dr - 3.0 * m, 1.0 * m, fade(SILVER_PALE, a * 0.7));
+    }
+    super::spell(jw, c, r, 12, 2 * landed, super::Spell::Lit, now, m);
+    // each rune's arrival: a swell of its colour and one sparkle
+    for (i, &s) in WIN_LEAVE.iter().enumerate() {
+        let land = t - s - WIN_FLY;
+        if land > 0.0 && land < 0.7 {
+            let k = 1.0 - land / 0.7;
+            let p = super::spell_rune_at(c, r, i);
+            jw.glow(p, 46.0 * m * (0.5 + 0.5 * k), fade(GEMS[i], 0.75 * k));
+            jewel::sparkle(p, 16.0 * m * k, 0.0, fade(WHITE, k));
+        }
+    }
+    // the lights: one per colour, lifting off the board on a curve, trailing
+    for (i, &s) in WIN_LEAVE.iter().enumerate() {
+        let u = (t - s) / WIN_FLY;
+        let p0 = from[i];
+        if u > -0.25 && u < 0.2 {
+            jw.glow(p0, 30.0 * m, fade(GEMS[i], 0.7 * (1.0 - (u.abs() / 0.25))));
+        }
+        if !(0.0..1.0).contains(&u) {
+            continue;
+        }
+        let to = super::spell_rune_at(c, r, i);
+        let ctrl = vec2(p0.x + (to.x - p0.x) * 0.2 + if p0.x < c.x { -60.0 } else { 60.0 } * m, (p0.y + to.y) / 2.0);
+        let q = |v: f32| p0.lerp(ctrl, v).lerp(ctrl.lerp(to, v), v);
+        let v = screen::in_out(u);
+        for j in 0..7 {
+            let w = (v - j as f32 * 0.03).max(0.0);
+            let p = q(w);
+            draw_circle(p.x, p.y, (3.0 - j as f32 * 0.35) * m, fade(GEMS[i], 0.85 - j as f32 * 0.11));
+        }
+        jw.glow(q(v), 20.0 * m, fade(GEMS[i], 0.8));
+        jewel::sparkle(q(v), 8.0 * m, now * 120.0, WHITE);
+    }
+    if b > 0.0 {
+        // the flash, then two shock rings
+        jw.glow(c, rad * 0.7, fade(WHITE, 0.95 * (1.0 - b / 0.35).max(0.0)));
+        for (k, (delay, span)) in [(0.0, 1.1), (0.14, 1.35)].into_iter().enumerate() {
+            let u = ease_out((b - delay) / span);
+            if b > delay && u < 0.995 {
+                draw_circle_lines(c.x, c.y, rad * (1.05 + 1.45 * u), (3.5 - k as f32) * m * (1.0 - u), fade(CREAM_GLOW, 1.0 - u));
+            }
+        }
+        // the motes it throws: few, each its own colour, slowing as they go
+        for i in 0..12u32 {
+            let u = ease_out(b / 1.4);
+            if u >= 0.99 {
+                break;
+            }
+            let d = Vec2::from_angle(i as f32 * TAU / 12.0 + 0.26);
+            let p = c + d * rad * (0.85 + (0.9 + 0.35 * jewel::hash(i, 7)) * u);
+            jw.glow(p, 12.0 * m, fade(GEMS[i as usize % 6], 0.75 * (1.0 - u)));
+            jewel::sparkle(p, 6.0 * m * (1.0 - u), 0.0, fade(WHITE, 1.0 - u));
+        }
+        // the sigil: pops to 1.24, settles, then breathes slowly
+        let s = jewel::keys((b / 0.9).min(1.0), &[(0.0, 0.0), (0.45, 1.24), (1.0, 1.0)]);
+        let breathe = 1.0 + 0.05 * ((b - 0.9).max(0.0) * TAU / 3.2).sin();
+        jw.glow(c, 40.0 * m * s, fade(SUN_GOLD, 0.5));
+        jewel::sparkle(c, 46.0 * m * s * breathe, 0.0, CREAM);
+    }
+}

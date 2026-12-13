@@ -443,6 +443,16 @@ pub fn pop_part_at(since: f32, leaving: bool, i: usize, goal: bool) -> Part {
 /// Win's parts (#359): 0 the frame, 1 the title, 2..=5 the loot stamping in, 6 the road, 7 the button and lockets, 8 the rest
 /// (settled until it leaves). Starts in seconds, from the mock; lengths are mockup px (the mock's canvas is 1.8x smaller).
 fn win_start(i: usize) -> f32 {
+    if std::env::var("SIGILS_CAST").is_ok() {
+        // #660 prototype: everything waits for the cast, then lands one at a time
+        return match i {
+            0 => 0.36,
+            1 => 2.55,
+            2..=5 => 2.95 + 0.32 * (i - 2) as f32,
+            6 => 4.25,
+            _ => 4.6,
+        };
+    }
     match i {
         0 => 0.36,
         1 => 0.55,
@@ -517,7 +527,7 @@ impl Motion {
             Motion::Cut => 0.0,
             Motion::Page => 0.25,
             Motion::Stars => PART_ARRIVE,
-            Motion::Burst if !reduced() => 1.55,
+            Motion::Burst if !reduced() => if std::env::var("SIGILS_CAST").is_ok() { 4.9 } else { 1.55 },
             Motion::Popup if !reduced() => 1.0,
             Motion::Popup | Motion::Burst | Motion::Sheet => 0.3,
         }
