@@ -205,6 +205,25 @@ fn most(cleared: [u32; 6]) -> usize {
     (0..6).rev().max_by_key(|&c| cleared[c]).unwrap_or(0)
 }
 
+/// The mana a win pays for `cleared`: `WIN_MANA` split by colour share, the rounding remainder to the most-cleared.
+pub fn win_pay(cleared: [u32; 6]) -> [u32; 6] {
+    let total: u32 = cleared.iter().sum();
+    let mut pay = [0; 6];
+    if total > 0 {
+        for c in 0..6 {
+            pay[c] = (WIN_MANA as u64 * cleared[c] as u64 / total as u64) as u32;
+        }
+    }
+    pay[most(cleared)] += WIN_MANA - pay.iter().sum::<u32>();
+    pay
+}
+
+/// What a chain moved in the level's win pay: `win_pay` of the gems cleared after it, less before it, per colour that gained.
+pub fn chain_mana(before: [u32; 6], after: [u32; 6]) -> [u32; 6] {
+    let (a, b) = (win_pay(before), win_pay(after));
+    std::array::from_fn(|c| b[c].saturating_sub(a[c]))
+}
+
 impl Garden {
     /// A win: one seed from a species open at player `level` (missing ones weighted up) and `WIN_MANA` split by `cleared`
     /// (the level's cleared gems per colour; the rounding remainder goes to the most-cleared). Returns what it paid.
@@ -216,14 +235,7 @@ impl Garden {
             .collect();
         let seed = pick(roll, &pool).unwrap_or(Species::Kale);
         self.seeds.push(seed);
-        let total: u32 = cleared.iter().sum();
-        let mut pay = [0; 6];
-        if total > 0 {
-            for c in 0..6 {
-                pay[c] = (WIN_MANA as u64 * cleared[c] as u64 / total as u64) as u32;
-            }
-        }
-        pay[most(cleared)] += WIN_MANA - pay.iter().sum::<u32>();
+        let pay = win_pay(cleared);
         self.credit(pay);
         (seed, pay)
     }
@@ -281,6 +293,14 @@ impl Garden {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_chain_shows_the_pay_it_moved() {
+        assert_eq!(chain_mana([4, 4, 4, 0, 0, 0], [4, 4, 4, 12, 0, 0]), [0, 0, 0, 6, 0, 0]);
+        assert_eq!(chain_mana([3, 0, 0, 0, 0, 0], [3, 0, 0, 0, 0, 0]), [0; 6]);
+        let (b, a) = (win_pay([2, 7, 5, 0, 3, 0]), win_pay([9, 7, 5, 0, 3, 0]));
+        assert_eq!(chain_mana([2, 7, 5, 0, 3, 0], [9, 7, 5, 0, 3, 0])[0], a[0] - b[0]);
+    }
 
     #[test]
     fn pour_at_fills_the_named_empty_pot_only() {

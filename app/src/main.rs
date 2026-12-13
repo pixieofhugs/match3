@@ -63,6 +63,10 @@ struct Play {
     t: f32,
     press: Option<(usize, Vec2)>,
     praise: Option<(&'static str, f32)>,
+    /// What this swap's chain moved in the level's mana pay, shown as a burst once it settles (#662).
+    chain_mana: [u32; 6],
+    /// The "+N" floating over the board after a praised chain, and its life left.
+    mana_pop: Option<(u32, f32)>,
     /// Per-cell jewel id, so a jewel keeps its own clocks as it falls.
     ids: Vec<u32>,
     next_id: u32,
@@ -227,6 +231,8 @@ impl Play {
             t: 0.0,
             press: None,
             praise: None,
+            chain_mana: [0; 6],
+            mana_pop: None,
             ids: (0..n as u32).collect(),
             next_id: n as u32,
             land: vec![9.0; n],
@@ -508,6 +514,24 @@ fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
 fn break_dust(pl: &mut Play, b: &Board, goal: &str, at: Vec2, color: Color) {
     let to = pl.deal.iter().position(|g| g.0 == goal).map(|k| pl.totals.len() + k);
     jewel::burst(at, b.cs * 0.34, color, to, &mut pl.dust);
+}
+
+/// A praised chain's mana, once the board settles: a floating "+N" and each colour's motes flying to its gauge (goal colours; the rest sparkle out) (#662).
+fn mana_burst(pl: &mut Play, b: &Board) {
+    let mana = std::mem::take(&mut pl.chain_mana);
+    let total: u32 = mana.iter().sum();
+    if pl.praise.is_none() || total == 0 {
+        return;
+    }
+    let mid = b.o + vec2(b.cs * b.w as f32, b.cs * pl.game.h as f32) / 2.0;
+    pl.mana_pop = Some((total, 1.0));
+    for c in (0..6).filter(|&c| mana[c] > 0) {
+        let goal = pl.game.goals.iter().position(|g| g.0 as usize == c);
+        let at = mid + vec2((c as f32 - 2.5) * b.cs * 0.7, 0.0);
+        let first = pl.dust.len();
+        jewel::burst(at, b.cs * 0.34, GEMS[c], goal, &mut pl.dust);
+        pl.dust[first..].iter_mut().for_each(|d| d.tally = false);
+    }
 }
 
 struct Board {
@@ -926,7 +950,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                         if let Some(c) = pl.shown[i].color() {
                             // a goal colour's dust flies to its gauge (only as much as it still needs)
                             let goal = pl.game.goals.iter().position(|g| g.0 == c).filter(|&k| {
-                                let owed = pl.filled[k] + pl.dust.iter().filter(|d| d.goal == Some(k)).count() as f32 / 7.0;
+                                let owed = pl.filled[k] + pl.dust.iter().filter(|d| d.goal == Some(k) && d.tally).count() as f32 / 7.0;
                                 owed < pl.totals[k]
                             });
                             jewel::burst(b.center(i), b.cs * 0.34, GEMS[c as usize], goal, &mut pl.dust);
@@ -995,6 +1019,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                 }
             }
             if pl.queue.is_empty() {
+                mana_burst(pl, b);
                 if pl.shown != pl.game.cells {
                     sfx::play("reshuffle"); // the board settled into something new: core re-dealt a dead board
                 }
@@ -1089,6 +1114,7 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
         pl.guide = None;
     }
     let off_guide = pl.guide.is_some_and(|(a, c)| (a, c) != (i, j) && (c, a) != (i, j));
+    let before = pl.game.cleared;
     match if off_guide { None } else { pl.game.swap(i, j) } {
         Some(steps) => {
             pl.rec.moves.push((0, i as u32, j as u32));
@@ -1096,6 +1122,7 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
             log::log("swap", &format!("i={i} j={j} cascades={}", steps.len()));
             (pl.swapped, pl.touched) = (true, true);
             pl.praise = coven_core::praise(&steps).map(|k| (PRAISE[k], 1.0));
+            pl.chain_mana = coven_meta::garden::chain_mana(before, pl.game.cleared);
             if pl.game.moves_left == 5 {
                 sfx::play("last-moves");
             }
@@ -1330,11 +1357,22 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         let roomy = (bottom - top) * 0.75 >= 28.0 * u;
         let size = if roomy { (42.0 * u).min((bottom - top) * 0.75) } else { 28.0 * u };
         let at = vec2(screen_width() / 2.0, if roomy { (top + bottom) / 2.0 } else { tray.y - 16.0 * u - size * 0.3 });
+        if matches!(*word, "magical" | "iconic") {
+            jw.glow(board.center(), board.w.max(board.h), fade(PINK, 0.16 * *life)); // a soft glow over the settled board on the top two tiers (#662)
+        }
         jw.glow(at, size, fade(PINK, 0.5 * *life));
         text(Style::Speech.px(size).tint(fade(BLUSH, *life)), &format!("{word}!"), vec2(at.x, at.y + size * 0.3), 0.5);
         *life -= get_frame_time() * 0.8;
         if *life <= 0.0 {
             pl.praise = None;
+        }
+    }
+    if let Some((n, life)) = pl.mana_pop.as_mut() {
+        let at = board.center() - vec2(0.0, (36.0 + 50.0 * (1.0 - *life)) * u);
+        text(Style::Speech.px(34.0 * u).tint(fade(WHITE, life.min(0.4) / 0.4)), &format!("+{n} ✨"), at, 0.5); // fades over its last 0.4 of life
+        *life -= get_frame_time() * 0.9;
+        if *life <= 0.0 {
+            pl.mana_pop = None;
         }
     }
     pause
