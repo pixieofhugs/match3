@@ -140,7 +140,9 @@ pub fn toast(line: &str, at: Vec2) {
 
 /// A long-press card (#619): `line` in her bubble above `at`, kept up by being said again each frame, gone just after the lift.
 pub fn card(line: &str, at: Vec2) {
-    say(line, at, 0.06, None);
+    let mut cs = line.chars(); // the house voice is lowercase-first, whatever name the card was built from
+    let line: String = cs.next().into_iter().flat_map(char::to_lowercase).chain(cs).collect();
+    say(&line, at, 0.06, None);
 }
 
 /// Bumbleina says `line` by `at` (a tap on her, #234), with no "nope" sound.

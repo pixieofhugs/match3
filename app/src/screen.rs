@@ -255,13 +255,21 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
 /// `next` while a focus session may be running: during focus the match-3 is locked, so Play
 /// (Main's Play locket, FocusDone, first launch's Cast) stays put and the Focus locket goes back to the running session.
 /// The locket always opens FocusSetup; an unbroken seal is reached by its own dot (`OpenSeal`, #259).
-pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool) -> (Screen, Vec<Effect>) {
+/// `resting` is the break after the cast (#301): the board stays shut until the welcome-back spell, never a Play tap.
+pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, resting: bool) -> (Screen, Vec<Effect>) {
     match (screen, event, play_locked) {
         (_, Event::OpenLevel, true) => (screen, vec![]),
+        (Screen::Main | Screen::FocusDone, Event::OpenLevel, _) if resting => (screen, vec![]),
         (Screen::Edit, Event::ToggleEdit | Event::EditorDone, true) => (Screen::Main, vec![Effect::NewPlay]), // leaving the desktop editor mustn't open Play (#70); NewPlay loads the edited level
         (Screen::Main | Screen::GardenPlace, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
         _ => next(screen, event, desktop),
     }
+}
+
+/// Whether the welcome-back level and BreakOver's "one more level" are over: LevelStart's Back leaves the board unplayed,
+/// and a new focus session starts fresh (#798). A `touched` board left from LevelStart is still the gift, kept for Resume.
+pub fn gift_ends(from: Screen, to: Screen, touched: bool) -> bool {
+    matches!((from, to), (Screen::FocusSetup, Screen::FocusRun)) || (from, to, touched) == (Screen::LevelStart, Screen::Main, false)
 }
 
 /// What Android's system back does on `screen`: the board pauses, Pause resumes, level-end popups go to the garden,
@@ -886,11 +894,11 @@ mod tests {
         assert_eq!(first(true, Some(Focusing), true), FocusRun);
         assert_eq!(first(false, Some(Done), true), Onboard(Beat::Sky));
         // the wand never redirects: it opens setup, and the seal has its own door (#259)
-        assert_eq!(route(Main, OpenFocus, false, false), (FocusSetup, vec![]));
-        assert_eq!(route(Main, OpenSeal, false, false), (FocusDone, vec![]));
-        assert_eq!(route(FocusSetup, OpenSeal, false, false), (FocusDone, vec![]));
+        assert_eq!(route(Main, OpenFocus, false, false, false), (FocusSetup, vec![]));
+        assert_eq!(route(Main, OpenSeal, false, false, false), (FocusDone, vec![]));
+        assert_eq!(route(FocusSetup, OpenSeal, false, false, false), (FocusDone, vec![]));
         // FocusDone's "Focus again" still opens setup; Begin pays the seal in meta
-        assert_eq!(route(FocusDone, OpenFocus, false, false), (FocusSetup, vec![]));
+        assert_eq!(route(FocusDone, OpenFocus, false, false, false), (FocusSetup, vec![]));
     }
 
     #[test]
@@ -1225,8 +1233,8 @@ mod tests {
     #[test]
     fn the_editor_cannot_open_locked_play() {
         for e in [ToggleEdit, EditorDone] {
-            assert_eq!(route(Edit, e, true, true), (Main, vec![NewPlay]));
-            assert_eq!(route(Edit, e, true, false), (Play, vec![NewPlay]));
+            assert_eq!(route(Edit, e, true, true, false), (Main, vec![NewPlay]));
+            assert_eq!(route(Edit, e, true, false, false), (Play, vec![NewPlay]));
         }
     }
 
@@ -1236,20 +1244,25 @@ mod tests {
         let t0 = 1_000_000;
         let s = Session::start(t0, DEFAULT_PRESET);
         let focusing = s.play_locked(t0 + 60);
-        assert_eq!(route(Main, OpenLevel, false, focusing), (Main, vec![]));
-        assert_eq!(route(Onboard(Beat::Cast), OpenLevel, false, focusing), (Onboard(Beat::Cast), vec![]));
+        assert_eq!(route(Main, OpenLevel, false, focusing, false), (Main, vec![]));
+        assert_eq!(route(Onboard(Beat::Cast), OpenLevel, false, focusing, false), (Onboard(Beat::Cast), vec![]));
         // the wand goes back to the running session; garden, herbarium and journal stay open
-        assert_eq!(route(Main, OpenFocus, false, focusing), (FocusRun, vec![]));
+        assert_eq!(route(Main, OpenFocus, false, focusing, false), (FocusRun, vec![]));
         for (ev, to) in [(OpenPot, PotSheet), (OpenJournal, Journal)] {
-            assert_eq!(route(Main, ev, false, focusing), (to, vec![]));
+            assert_eq!(route(Main, ev, false, focusing, false), (to, vec![]));
         }
-        assert_eq!(route(Map, OpenGarden, false, focusing), (GardenPlace, vec![]));
-        assert_eq!(route(FocusRun, Back, false, focusing), (Main, vec![]));
-        // the break opens Play, from FocusDone and from Main
+        assert_eq!(route(Map, OpenGarden, false, focusing, false), (GardenPlace, vec![]));
+        assert_eq!(route(FocusRun, Back, false, focusing, false), (Main, vec![]));
+        // the break opens Play before the cast, from FocusDone and from Main; resting after it, only the welcome-back spell does (#798)
         let on_break = s.play_locked(t0 + 25 * 60);
-        assert_eq!(route(FocusDone, OpenLevel, false, on_break), (LevelStart, vec![]));
-        assert_eq!(route(Main, OpenLevel, false, on_break), (LevelStart, vec![]));
-        assert_eq!(route(Main, OpenFocus, false, on_break), (FocusSetup, vec![]));
+        assert_eq!(route(FocusDone, OpenLevel, false, on_break, false), (LevelStart, vec![]));
+        assert_eq!(route(Main, OpenLevel, false, on_break, false), (LevelStart, vec![]));
+        assert_eq!(route(FocusDone, OpenLevel, false, on_break, true), (FocusDone, vec![]));
+        assert_eq!(route(Main, OpenLevel, false, on_break, true), (Main, vec![]));
+        assert_eq!(route(BreakOver, OpenLevel, false, on_break, true), (LevelStart, vec![]));
+        assert_eq!(route(Main, OpenFocus, false, on_break, true), (FocusSetup, vec![]));
+        assert!(gift_ends(LevelStart, Main, false) && gift_ends(FocusSetup, FocusRun, true) && !gift_ends(LevelStart, Play, false));
+        assert!(!gift_ends(LevelStart, Main, true)); // a played gift board kept from Pause → Garden → Play stays free
     }
 
     #[test]

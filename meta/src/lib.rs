@@ -86,6 +86,9 @@ pub struct Run {
     pub charms: [bool; 3],
     /// (0 for a swap, else the satchel item's number; its cell; the other cell for a swap or the fairy swap).
     pub moves: Vec<(u8, u32, u32)>,
+    /// The break's welcome-back spell (#301): free, so a resume draws nothing from the bank.
+    #[serde(default)]
+    pub gift: bool,
 }
 
 /// The one save file. `version` is first so it stays at the top of the JSON.
