@@ -202,7 +202,7 @@ impl Save {
     /// Starts a focus session. The old session's unbroken seal is broken first, so replacing it never loses the roll.
     /// Returns the seal's paid amount, if there was one to break.
     pub fn begin(&mut self, now: u64, p: focus::Preset) -> Option<u32> {
-        let paid = self.focus.as_mut().and_then(|s| self.rewards.reveal(s, &mut self.bank));
+        let paid = self.focus.as_mut().and_then(|s| self.rewards.reveal(s, &mut self.bank, &mut self.garden.mana));
         self.today.new_stretch();
         self.focus = Some(focus::Session::start(now, p));
         paid

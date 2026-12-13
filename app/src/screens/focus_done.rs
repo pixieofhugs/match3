@@ -176,7 +176,7 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
         let tap = super::last_cast::hero(jw, k.p(195.0, 232.0), 92.0 * m, k.p(195.0, 400.0), b.roll, now, m);
         if tap && b.roll.is_none() {
             if let Some(s) = focus.as_mut() {
-                rewards.reveal(s, bank); // rolls once and credits; the cast carries the amount down
+                rewards.reveal(s, bank, &mut garden.mana); // rolls once and credits; the cast carries the amount down
             }
         }
         land = super::last_cast::landed(now);
@@ -198,6 +198,11 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
         if n > 0 {
             parts.push(format!("+{n} {label}"));
         }
+    }
+    let sigils = if pinned { coven_meta::bonus::sigil_mana(mins.max(30)) } else { b.sigils }; // pinned: a shot's stand-in, like the roll
+    if land > 0.0 && sigils.iter().any(|&n| n > 0) {
+        let lit = sigils.iter().filter(|&&n| n > 0).count();
+        parts.push(format!("+{} {} each in {lit} colours", coven_meta::bonus::SIGIL_MANA, coven_meta::garden::MANA));
     }
     let say = parts.join(" · ");
     let line = 13.0 * m * 1.2;
