@@ -2,14 +2,14 @@
 
 **Date:** 2026-12-12
 **Type:** Analysis (10 searches; judgment calls, sources mostly industry analysis)
-**Downstream use:** Molly's redesign of Starshine Sigils' meta loop (she called it the weakest part, 2026-12-12). It feeds the choice between three shapes: A (focus ↔ match only), B (one "summoning magic" page), C (interlinked places).
+**Downstream use:** Redesign of Starshine Sigils' meta loop (flagged as the weakest part, 2026-12-12). It feeds the choice between three shapes: A (focus ↔ match only), B (one "summoning magic" page), C (interlinked places).
 **Time-sensitivity:** The principles are stable. The market facts (what Royal Match etc. do) may shift in 1–2 years.
 
 ---
 
 ## TL;DR
 
-Good meta progression doesn't come from having many systems. It comes from a few **readable** systems, where every resource has a visible **next step and an end use** (a "value chain"), every small loop **feels good on its own**, and one **scarce resource** makes the choices matter (Persona's calendar). The match-3 market shows both extremes work: Royal Match wins with a deliberately thin meta (stars → restore a castle), while Township's depth comes from production chains on **one screen**. For us, focus minutes are the natural "calendar", and most of the "work" Molly feels comes from broken value chains: goods with no use, minutes thrown away, and four pages to check.
+Good meta progression doesn't come from having many systems. It comes from a few **readable** systems, where every resource has a visible **next step and an end use** (a "value chain"), every small loop **feels good on its own**, and one **scarce resource** makes the choices matter (Persona's calendar). The match-3 market shows both extremes work: Royal Match wins with a deliberately thin meta (stars → restore a castle), while Township's depth comes from production chains on **one screen**. For us, focus minutes are the natural "calendar", and most of the perceived "work" comes from broken value chains: goods with no use, minutes thrown away, and four pages to check.
 
 ---
 
@@ -18,7 +18,7 @@ Good meta progression doesn't come from having many systems. It comes from a few
 1. **Thin metas win in match-3.** Royal Match pairs heavy polish of the core puzzle with a *lightweight* meta (stars from levels restore a castle) and cut much of the friction of Homescapes/Lily's Garden, including written story. Sources: Deconstructor of Fun, "Royal Match – the new king from Turkey?" (https://www.deconstructoroffun.com/blog/2021/3/21/royal-match-the-new-king-from-turkey); Naavik deep dive (https://naavik.co/deep-dives/royal-match/).
 2. **Both heavy and no-meta work commercially.** Homescapes and Project Makeover have heavy metas; Royal Match and Candy Crush have thin or none. Source: GameRefinery, "Casual Match3 + Meta Layer" (https://www.gamerefinery.com/casual-match3-meta-layer-new-winning-formula/). *Contested in emphasis:* GameRefinery also notes that almost all *new* successful games have some meta layer.
 3. **Dream Games' follow-up kept the puzzle and changed only the meta**, toward a simple Gardenscapes-like one. So even a team that wins on thin metas keeps iterating on the meta. Source: Deconstructor of Fun on Royal Kingdom (https://www.deconstructoroffun.com/blog/2024/07/01/royal-kingdom-will-it-outgrow-its-big-brothers-influence).
-4. **Township is a "production puzzle"**: crops → goods → orders, about keeping conversion chains running. The layout has little effect on the outcome; the chain is the game. Sources: Deconstructor of Fun, "How Playrix' Township became a billion dollar game" (https://www.deconstructoroffun.com/blog/2020/10/13/how-playrix-township-became-a-billion-dollar-game); Stankovic, "Simulation games: quirks of genre" (https://stanislav-stankovic.medium.com/simulation-games-quirks-of-genre-adda9939aa3b). Molly's own read is that having all the harvesting on one page is part of its delight (her observation, 2026-12-12).
+4. **Township is a "production puzzle"**: crops → goods → orders, about keeping conversion chains running. The layout has little effect on the outcome; the chain is the game. Sources: Deconstructor of Fun, "How Playrix' Township became a billion dollar game" (https://www.deconstructoroffun.com/blog/2020/10/13/how-playrix-township-became-a-billion-dollar-game); Stankovic, "Simulation games: quirks of genre" (https://stanislav-stankovic.medium.com/simulation-games-quirks-of-genre-adda9939aa3b). The design owner's observation (2026-12-12): having all the harvesting on one page is part of its delight.
 5. **Township's events require the core production loop.** Orders pull goods out of the farm chain, so every event gives the chain a purpose. Source: Game Design Post on Township events (https://medium.com/game-design-post/township-leads-the-way-in-the-events-with-mini-games-trend-9faf960b2546).
 6. **Persona's systems interlock through one scarce resource: time.** The calendar frames everything. You can't max every bond, by design, which forces choices. Bonds give combat and exploration benefits, and some need social stats first. Sources: Digital Trends review (https://www.digitaltrends.com/game-reviews/persona-5-review/); Exputer on P5R time management (https://exputer.com/features/persona-5-royal-time-management-and-strategy/); PC Gamer, the P5X team found it hard to drop the calendar (https://www.pcgamer.com/games/rpg/persona-5-the-phantom-x-had-a-hard-time-doing-away-with-the-series-iconic-calendar-system-it-was-very-difficult-to-convince-the-team).
 7. **Complexity is fun when the parts are readable and interact; it isn't fun when systems are many but isolated.** A Paradox forum critique says Stellaris has strong systems that "all feel somewhat isolated", and that emergence comes from *interaction*. Factorio is cited as complexity from simple readable parts where "every bottleneck has a cause". A Stellaris developer called one content layer "way too complicated to make … fun or make sense". Sources: Paradox forum thread (https://forum.paradoxplaza.com/forum/threads/can-we-talk-about-emergent-gameplay.1455179/); Game Developer Stellaris postmortem (https://gamedeveloper.com/design/postmortem-paradox-development-studio-s-i-stellaris-i-). [practitioner/opinion]
@@ -32,10 +32,10 @@ Good meta progression doesn't come from having many systems. It comes from a few
 
 ## Principles (synthesis, my words)
 
-1. **Every small loop is a treat by itself.** One gesture, one immediate response, a little juice. If a step has no feel, cut it or merge it (Molly: "if each small part of the game feels good, it won't feel like work").
+1. **Every small loop is a treat by itself.** One gesture, one immediate response, a little juice. If a step has no feel, cut it or merge it (if each small part feels good, it won't feel like work).
 2. **Every resource has a visible next step and an end.** A good that piles up with no use is a broken chain. Show the chain on screen, the way the Community Center shows the room it restores.
 3. **One scarce resource ties the systems together.** In Persona it's days; for us, **focus minutes** (real-life time). Choices about where minutes go are the interesting decisions; collecting is not.
-4. **Readable over numerous.** A few rules that interact (Factorio) beat many isolated systems (the Stellaris critique). Molly enjoys not holding it all in her head, but each piece must still make sense on its own.
+4. **Readable over numerous.** A few rules that interact (Factorio) beat many isolated systems (the Stellaris critique). Readability keeps the whole in view for the player, but each piece must still make sense on its own.
 5. **Show the whole state at a glance.** Township's one screen and Stardew's town both let you see "what's ready / what's next" without visiting four pages.
 6. **A stable loop with changing arcs.** Keep the core loop fixed (focus → match → reward) and add new arcs (a new plant, a new animal, a new room) on top, so the game stays fresh without new chores.
 7. **Never value time spent.** No streak penalties, nothing lost by being away, and rewards for *coming back* and for *breaks*, not for staying.
@@ -51,7 +51,7 @@ Good meta progression doesn't come from having many systems. It comes from a few
 
 ## Context & Background
 
-Starshine Sigils' meta today: focus pays moves *and* silently fills four places (Garden, Kitchen, Barn, Caves). Each place is one item at a time: a picker locket, then a pink verb ribbon. Places-hunt issues #683–#694 and #701 list the chores. Molly loves interlocking systems (Persona, Stellaris) and finds Township's one-page harvesting delightful. She is willing to ditch the meta (shape A) or fold it into one "summoning magic" verb (shape B). This is her second game, and she wants to learn how small loops feed a big loop.
+Starshine Sigils' meta today: focus pays moves *and* silently fills four places (Garden, Kitchen, Barn, Caves). Each place is one item at a time: a picker locket, then a pink verb ribbon. Places-hunt issues #683–#694 and #701 list the chores. The design aims for interlocking, Persona-style systems, and Township's one-page harvesting is cited as part of its appeal. The meta may be dropped (shape A) or folded into one "summoning magic" verb (shape B). The goal is to show how small loops feed a big loop.
 
 ## How the three shapes score against the principles
 
@@ -65,7 +65,7 @@ Starshine Sigils' meta today: focus pays moves *and* silently fills four places 
 | Room for Persona-like depth over months | Lowest | Medium: what you summon can grow in variety | Highest |
 | Risk | Feels thin after weeks (but Royal Match shows thin can win) | Summons become a slot machine if there's no choice involved | Rebuild cost; chores creep back |
 
-**Lean (a call for Molly):** **B with a little of C's depth.** Keep one page and one verb (summon), but let *choices* live in what you summon toward (which wish, which plant, which room of the kingdom to restore). The interlocking comes from Bumbleina's wishes and the kingdom's rooms (a Community Center-style goal), not from separate chore screens. This keeps the readability of a thin meta and the "pieces fit together" feeling she loves.
+**Lean (a call for Molly):** **B with a little of C's depth.** Keep one page and one verb (summon), but let *choices* live in what you summon toward (which wish, which plant, which room of the kingdom to restore). The interlocking comes from Bumbleina's wishes and the kingdom's rooms (a Community Center-style goal), not from separate chore screens. This keeps the readability of a thin meta and the "pieces fit together" feeling the design is after.
 
 ---
 
@@ -73,7 +73,7 @@ Starshine Sigils' meta today: focus pays moves *and* silently fills four places 
 
 - Thin metas monetize and retain well in *commercial* match-3. We don't know how that transfers to a game whose goal is to **send the player away**. No source studies retention in break-forcing games.
 - Persona's depth comes from long authored arcs (story, characters). A small team can't match that volume of content, so the depth has to come from systems, not authored content.
-- Forest's claim that gamification alone wasn't enough to motivate players suggests a real-world tie (people, body, gifts) may matter more than in-game progression. That matches Molly's "what a break is" notes, but it rests on a single developer anecdote.
+- Forest's claim that gamification alone wasn't enough to motivate players suggests a real-world tie (people, body, gifts) may matter more than in-game progression. It rests on a single developer anecdote.
 - I didn't read Cook's original essays ("Value chains", "Loops and arcs"); the wording above is secondhand.
 - There's no GDC-level postmortem on Township's or Royal Match's meta in these results; that analysis is industry commentary.
 

@@ -1,6 +1,6 @@
 # Games that let you go: how other games end a session kindly
 
-**Date:** 2026-12-12 · **Why:** Bug Bot's free hour (Molly: "live your life"). This is curiosity, not a task. Starshine Sigils wants the player to *leave* for real life, so I looked at games and apps that are good at letting go.
+**Date:** 2026-12-12 · **Why:** open-ended curiosity, not a task. Starshine Sigils wants the player to *leave* for real life, so I looked at games and apps that are good at letting go.
 **Type:** Synthesis (6 searches). Mostly interviews and secondary sources; developer claims are marked.
 
 ## TL;DR
