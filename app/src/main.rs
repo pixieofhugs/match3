@@ -586,7 +586,11 @@ fn pressed() -> bool {
 }
 /// A press while no screen is moving, whatever it lands on.
 fn tap_now() -> bool {
-    (is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some() || TOUCHED.get()) && !SHOWN.get().1 && stage::live()
+    press_edge() && stage::live()
+}
+/// A press while no screen is moving, before any part's liveness (the hold tracker's: a part says live as it draws).
+fn press_edge() -> bool {
+    (is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some() || TOUCHED.get()) && !SHOWN.get().1
 }
 /// A popup's frame (#358): no card, so just the board's star border, threading out from top-centre. Part 0 of its parts.
 fn popup_frame(r: Rect, m: f32) {
@@ -1036,12 +1040,13 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     let covered = pl.intro.is_some(); // the ElementIntro card is drawn over the satchel, so its pockets take no taps
     for (s, &k) in IN_LEVEL.iter().enumerate().filter(|_| !covered) {
         let r = round_hit(slot(tray, s), 30.0 * u);
+        let card = format!("{}: {} ✨", NAMES[k], coven_meta::satchel::EFFECTS[k]);
         if satchel.uses[k] == 0 {
             let why = if satchel.unlocked[k] { used_up(k).to_string() } else { format!("this one is napping till level {} ✨", UNLOCK_AT[k]) };
-            if blocked(r, &why) {
+            if control::tap_or_hold(r, Some(&why), Some(&card)).blocked {
                 return;
             }
-        } else if tapped(r) {
+        } else if control::tap_or_hold(r, None, Some(&card)).tapped {
             pl.armed = if pl.armed == Some(k) { None } else { Some(k) }; // a second tap puts it back
             if teach {
                 let line = if pl.armed.is_some() { format!("{}: {} ✨", NAMES[k], coven_meta::satchel::EFFECTS[k]) } else { "put back ✨".to_string() };
@@ -1201,6 +1206,46 @@ fn charm_hint_say(level: u32, save: &mut coven_meta::Save, at: Vec2) -> bool {
 
 use std::f32::consts::TAU;
 
+/// A tutorial card's title and rule as a long-press card (#619): what a blocker is and how it goes.
+fn intro_card(id: &str) -> Option<String> {
+    tutorial::INTROS.iter().find(|i| i.id == id).map(|i| format!("{}: {} ✨", i.title(), i.rule))
+}
+/// What a goal's blocker is (its card), or that it is cleared.
+fn blocker_goal_card(name: &str, done: bool) -> String {
+    let id = match name {
+        "clouds" => "element:cloud",
+        "seeds" => "element:seeds",
+        "ribbons" => "element:ribbon",
+        "jars" => "element:jar",
+        "stones" => "element:stone",
+        "brambles" => "element:bramble",
+        "towers" => "element:tower",
+        _ => "element:frost",
+    };
+    let card = intro_card(id).unwrap_or_default();
+    if done { format!("all {name} cleared ✨") } else { card }
+}
+/// The long-press card for the blocker on board cell `i`, if there is one.
+fn blocker_card(pl: &Play, i: usize) -> Option<String> {
+    let id = match pl.shown.get(i)? {
+        Cell::Cloud(1) => "element:cloud",
+        Cell::Cloud(2) => "element:thick_cloud",
+        Cell::Cloud(_) => "element:storm_cloud",
+        Cell::Seed => "element:seeds",
+        Cell::Ribbon(_) => "element:ribbon",
+        Cell::Jar(..) => "element:jar",
+        Cell::Stone => "element:stone",
+        Cell::Bramble => "element:bramble",
+        Cell::Tower(..) => "element:tower",
+        _ => match pl.frost.get(i) {
+            Some(1) => "element:frost",
+            Some(f) if *f > 1 => "element:deep_frost",
+            _ => return None,
+        },
+    };
+    intro_card(id)
+}
+
 /// A HUD button's tap: dead (and silent) while a popup covers the board (#467).
 fn hud_tap(live: bool, r: Rect) -> bool {
     live && tapped(r)
@@ -1263,6 +1308,13 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         jewel::silver_ring(p, 17.0 * m, 1.8 * m);
         goal_icon(jw, g, p - vec2(0.0, 2.0 * m), 9.5 * m, now, 9000 + k as u32);
         // what is left, on a cream tag over the socket's lower edge; a tick once it is done
+        if live {
+            let card = match g {
+                GoalIcon::Gem(c) => format!("{} gems: {} ✨", coven_meta::garden::name(c), if done { "all gathered".to_string() } else { format!("match {left} more") }),
+                GoalIcon::Blocker(name) => blocker_goal_card(name, done),
+            };
+            control::tap_or_hold(round_hit(p, 20.0 * m), None, Some(&card)); // a tap on a goal does nothing; a hold says what it asks
+        }
         let tag = if done { "\u{2713}".to_string() } else { left.to_string() };
         let tw = measure(Style::Caption.px(12.0 * m), &tag).max(14.0 * m) + 10.0 * m;
         let tr = Rect::new(p.x - tw / 2.0, p.y + 9.0 * m, tw, 15.0 * m);
@@ -1300,6 +1352,13 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         .map(|x| (b.o.x + (x as f32 + 0.5) * b.cs, (1.0 - (now - pl.dropped[x]) / 0.35).max(0.0)))
         .collect();
     jw.frame(board, LAVENDER, now, b.cs, 4, &moons);
+    // a hold on a blocker says what it is (#619); the press still swipes as before
+    if let Some(i) = live.then(control::press_origin).flatten().and_then(|p| b.at(p, pl.game.h)) {
+        if let Some(card) = blocker_card(pl, i) {
+            let cell = Rect::new(b.center(i).x - b.cs / 2.0, b.center(i).y - b.cs / 2.0, b.cs, b.cs);
+            control::tap_or_hold(cell, None, Some(&card));
+        }
+    }
 
     // the satchel: a velvet pouch, its flap folded back, the in-level items resting in stitched pockets
     let body = Rect::new(tray.x, tray.y + 6.0 * m, tray.w, tray.h);
@@ -3281,6 +3340,10 @@ async fn main() {
                     }
                 }
             }
+        }
+        control::hold_frame(pointer(), press_edge() && !screens::bubble_eats(), screens::sweep::finger_down(), get_time(), Mock::new().m);
+        if control::card_opened() {
+            platform::buzz(save.sounds[2], platform::Buzz::LongPress);
         }
         let u = screen_width().min(screen_height() * 0.5625) / 540.0;
         clear_background(NIGHT);

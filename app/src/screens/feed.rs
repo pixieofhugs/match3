@@ -271,7 +271,12 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         if on {
             jewel::sparkle(b + vec2(-30.0, -48.0) * m, 9.0 * m * (0.7 + 0.3 * (now * 3.0).sin()), 0.0, WHITE);
         }
-        if shelf.tapped(hit) && !hold.is_some_and(|h| h.lifted) {
+        if control::press_origin().is_some_and(|p| shelf_area.contains(p)) {
+            // a hold on a bowl says what the food is (#619); the shelf's own tap lands on the lift, and a hold's lift is no tap
+            let wish = if save.want == Some(s) { me.fill(", {their} wish!") } else { String::new() };
+            control::tap_or_hold(hit, None, Some(&format!("{}: {n} here, lights one star{wish} \u{2728}", s.name())));
+        }
+        if shelf.tapped(hit) && !hold.is_some_and(|h| h.lifted) && !control::hold_ended() {
             on_card(pick, i);
         }
     }

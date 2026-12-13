@@ -138,6 +138,11 @@ pub fn toast(line: &str, at: Vec2) {
     say(line, at, 1.0, None);
 }
 
+/// A long-press card (#619): `line` in her bubble above `at`, kept up by being said again each frame, gone just after the lift.
+pub fn card(line: &str, at: Vec2) {
+    say(line, at, 0.06, None);
+}
+
 /// Bumbleina says `line` by `at` (a tap on her, #234), with no "nope" sound.
 pub fn speak(line: &str, at: Vec2) {
     say(line, at, 3.0, None);
