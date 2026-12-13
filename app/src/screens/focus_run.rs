@@ -226,7 +226,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     // the header's back is the peek at the garden: the session keeps running (#594)
     let mut ev = header(jw, &k, "", true, None).then_some(Event::Back);
     text(Style::Label.px(13.0 * m).tint(LABEL), &format!("focus · {n} min"), vec2(k.p(72.0, 0.0).x, k.p(0.0, 50.0).y), 0.0);
-    let pill = k.r(196.0, 21.0, 176.0, 32.0);
+    let pill = k.r(184.0, 21.0, 194.0, 32.0); // wide enough for "Play opens after the break" (#798)
     sv(pill, 16.0 * m, m);
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(pill.x + 18.0 * m, pill.center().y), 12.0 * m, MOON_GLOW);
     let line = seal_line(SEAL.get(), get_time());

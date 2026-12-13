@@ -183,7 +183,6 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
     None
 }
 
-/// A frame that follows a long background gap runs the return check, as at launch (#488). True when it was a return.
 /// A legal swap's cost: one move from the bank, none on the welcome-back gift (#301).
 fn draw_swap(bank: &mut coven_meta::MoveBank, gift: bool) {
     if !gift {
@@ -191,6 +190,17 @@ fn draw_swap(bank: &mut coven_meta::MoveBank, gift: bool) {
     }
 }
 
+/// The run saved at Cast: an unplayed board keeps its opening and charms, and the gift is set now, so a kill before the first swap resumes free (#798).
+fn cast_run(pl: &mut Play, level: &Level, gift: bool) -> coven_meta::Run {
+    if !pl.touched {
+        pl.rec.opening = opening(level, pl);
+        pl.rec.charms = pl.placed;
+    }
+    pl.rec.gift = gift;
+    pl.rec.clone()
+}
+
+/// A frame that follows a long background gap runs the return check, as at launch (#488). True when it was a return.
 fn resume_return(save: &mut coven_meta::Save, last: u64, now: u64) -> bool {
     coven_meta::focus::backgrounded(last, now) && save.open(now)
 }
@@ -3744,7 +3754,7 @@ async fn main() {
                 me = save.bumbleina.clone().unwrap_or_default();
                 bee.outfit = me.outfit as usize;
             }
-            if screen::gift_ends(mode, to) {
+            if screen::gift_ends(mode, to, pl.touched) {
                 (one_more, gift) = (false, false);
             }
             if mode == Screen::Play && to != mode {
@@ -3800,11 +3810,7 @@ async fn main() {
                     swap
                 });
                 start_intro(&mut pl, &save, idx as u32 + 1, teach);
-                if !pl.touched {
-                    pl.rec.opening = opening(&levels[idx], &pl);
-                    pl.rec.charms = pl.placed;
-                }
-                save.run = Some(pl.rec.clone()); // the cast charms are spent: keep their board
+                save.run = Some(cast_run(&mut pl, &levels[idx], gift)); // the cast charms are spent: keep their board
                 store.write(&save);
             }
             nudge = screens::stop_nudge::shows(to, card, save.today.nudge_due()); // the one call site
@@ -4354,6 +4360,10 @@ mod tests {
         let back = Play::resume(&level, &run, &coven_meta::Save::new()).unwrap();
         assert_eq!((&back.game.cells, back.game.moves_left, &back.game.goals, &back.game.frost), (&pl.game.cells, pl.game.moves_left, &pl.game.goals, &pl.game.frost));
         assert_eq!((&back.shown, back.placed, back.touched, &back.rec), (&pl.game.cells, [false, true, false], true, &pl.rec));
+        // the gift is saved at Cast, so a kill before the first swap resumes free (#798)
+        let mut fresh = Play::new(&level, 9, 7);
+        let cast = coven_meta::Save::from_json(&coven_meta::Save { run: Some(cast_run(&mut fresh, &level, true)), ..coven_meta::Save::new() }.to_json()).unwrap().run.unwrap();
+        assert!(Play::resume(&level, &cast, &coven_meta::Save::new()).unwrap().rec.gift);
         // the welcome-back gift survives a kill, and its swaps draw nothing
         let free = coven_meta::Run { gift: true, ..run.clone() };
         let back = Play::resume(&level, &free, &coven_meta::Save::new()).unwrap();

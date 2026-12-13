@@ -245,9 +245,9 @@ pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, res
 }
 
 /// Whether the welcome-back level and BreakOver's "one more level" are over: LevelStart's Back leaves the board unplayed,
-/// and a new focus session starts fresh (#798).
-pub fn gift_ends(from: Screen, to: Screen) -> bool {
-    matches!((from, to), (Screen::LevelStart, Screen::Main) | (Screen::FocusSetup, Screen::FocusRun))
+/// and a new focus session starts fresh (#798). A `touched` board left from LevelStart is still the gift, kept for Resume.
+pub fn gift_ends(from: Screen, to: Screen, touched: bool) -> bool {
+    matches!((from, to), (Screen::FocusSetup, Screen::FocusRun)) || (from, to, touched) == (Screen::LevelStart, Screen::Main, false)
 }
 
 /// What Android's system back does on `screen`: the board pauses, Pause resumes, level-end popups go to the garden,
@@ -1229,7 +1229,8 @@ mod tests {
         assert_eq!(route(Main, OpenLevel, false, on_break, true), (Main, vec![]));
         assert_eq!(route(BreakOver, OpenLevel, false, on_break, true), (LevelStart, vec![]));
         assert_eq!(route(Main, OpenFocus, false, on_break, true), (FocusSetup, vec![]));
-        assert!(gift_ends(LevelStart, Main) && gift_ends(FocusSetup, FocusRun) && !gift_ends(LevelStart, Play));
+        assert!(gift_ends(LevelStart, Main, false) && gift_ends(FocusSetup, FocusRun, true) && !gift_ends(LevelStart, Play, false));
+        assert!(!gift_ends(LevelStart, Main, true)); // a played gift board kept from Pause → Garden → Play stays free
     }
 
     #[test]
