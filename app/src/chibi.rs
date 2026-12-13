@@ -102,7 +102,7 @@ thread_local! {
     static TEX: RefCell<HashMap<(Act, Art), Texture2D>> = RefCell::new(HashMap::new());
 }
 
-fn tex(act: Act, art: Art) -> Texture2D {
+pub fn tex(act: Act, art: Art) -> Texture2D {
     TEX.with(|c| c.borrow_mut().entry((act, art)).or_insert_with(|| Texture2D::from_file_with_format(bytes(act, art), Some(ImageFormat::Png))).clone())
 }
 

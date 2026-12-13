@@ -3479,7 +3479,11 @@ async fn main() {
             }
             Screen::Reunion => evs.extend(screens::reunion::draw(&me, &mut save, &store, &jw, &bee)),
             Screen::Create { editing } => {
-                evs.extend(screens::create::draw(&mut me, editing, &mut save, &store, &jw, &bee));
+                if std::env::var("SIGILS_OB").is_ok() {
+                    evs.extend(screens::onboard_takes::draw(&jw));
+                } else {
+                    evs.extend(screens::create::draw(&mut me, editing, &mut save, &store, &jw, &bee));
+                }
                 screens::poke::at(&me, Mock::new().r(103.0, 88.0, 184.0, 166.0));
                 bee.outfit = me.outfit as usize;
             }

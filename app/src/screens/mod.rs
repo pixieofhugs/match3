@@ -9,6 +9,7 @@ pub mod bloom;
 pub mod break_over;
 pub mod caves;
 pub mod create;
+pub mod onboard_takes;
 pub mod feed;
 pub mod focus_done;
 pub mod focus_run;
