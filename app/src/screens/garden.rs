@@ -437,7 +437,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
                 p = Plot { bud: p.bud.or(moving.map(|m| m.2)), bloomed: true, frac: 1.0 }; // the harvest is still in the plant
             }
             let card = format!("{}: {} \u{2728}", p.bud.map_or("empty plot".to_string(), |b| bud_name(b).to_lowercase()), line(&save.garden, i, &p)); // a hold says what grows here (#619)
-            let tap = Locket::new(c, r, GREEN as usize).ring(chosen).hold(&card).draw(jw, &|c| match p.bud {
+            let tap = Locket::new(c, r, GREEN as usize).ring(chosen).lit(p.bloomed).hold(&card).draw(jw, &|c| match p.bud {
                 Some(b) => {
                     locket_ground(c, r, matches!(b, Bud::Crystal(_)));
                     grown(art, b, p.stage(), c + vec2(0.0, r * 0.42), r * match p.stage() { Stage::Bloom => 1.2, Stage::Bud => 1.6, Stage::Sprout => 2.6 })
@@ -446,24 +446,15 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
             }).tapped;
             place::progress_ring(c, r, GREEN as usize, p.frac, m);
             if p.bloomed {
-                notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
                 if let Some(b) = save.garden.bloom_in(i) {
                     if b.shimmer {
                         super::bloom::shimmer(jw, c, r * 0.9, now);
                     }
                     if b.new || !b.seen {
-                        // a little gold sticker top left, mirroring the notify dot (as Bloom's)
+                        // a little gold sticker top left, as Bloom's; no word (#592)
                         let st = c + vec2(-r * 0.74, -r * 0.74);
                         jw.glow(st, 16.0 * m, fade(GLOW_GOLD, 0.6));
                         jewel::sparkle(st, 15.0 * m * (0.92 + 0.08 * (now * 2.4).sin()), 0.2, STAR_GOLD);
-                        // the word sits on its own night pill under the star, off the locket's rings
-                        let (pen, at) = (Style::SpeechLarge.px(13.0 * m).tint(STAR_GOLD), st + vec2(0.0, 20.0 * m));
-                        let (w, h) = (measure(pen, "new!") + 4.0 * m, 14.0 * m);
-                        let y = at.y - h * 0.75;
-                        draw_rectangle(at.x - w / 2.0, y, w, h, PILL_DARK);
-                        draw_circle(at.x - w / 2.0, y + h / 2.0, h / 2.0, PILL_DARK);
-                        draw_circle(at.x + w / 2.0, y + h / 2.0, h / 2.0, PILL_DARK);
-                        text(pen, "new!", at, 0.5);
                     }
                 }
             }

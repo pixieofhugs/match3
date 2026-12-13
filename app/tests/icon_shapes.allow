@@ -7,7 +7,7 @@ screens/caves.rs 18
 screens/feed.rs 15
 screens/focus_run.rs 1
 screens/focus_setup.rs 1
-screens/garden.rs 23
+screens/garden.rs 21
 screens/herbarium.rs 1
 screens/intro.rs 3
 screens/journal.rs 7
