@@ -124,6 +124,7 @@ pub fn open(save: &Save, held: Option<f32>) {
     COOK.set(None);
     DINNER.set(None);
     AGAIN.set(None);
+    SOUNDS.with_borrow_mut(Vec::clear);
 }
 
 /// Desktop testing: holds the moment `t` seconds in, to shoot it.
