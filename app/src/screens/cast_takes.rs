@@ -1,3 +1,4 @@
+#![allow(clippy::too_many_arguments, clippy::needless_range_loop)]
 //! Design prototype for #660 (never lands), `SIGILS_CAST=1`: the focus spell as ONE thing, a starling drawn in stars.
 //! Motion rules (World Zero, and the vote's lessons): the resting sky is still; each new star is one short beat (a mote
 //! leaves her book, arcs up, the star winds in, blooms, its thread draws, then everything holds); lit stars breathe on
@@ -60,7 +61,7 @@ fn progress(lit_min: usize, n_min: usize, t: f32) -> (usize, f32) {
         return (k, if k == 0 { 99.0 } else { t - born });
     }
     let k = (lit_min * BIRD.len() / n_min.max(1)).min(BIRD.len());
-    let (was, at) = SEEN.get();
+    let (was, _) = SEEN.get();
     if k != was {
         SEEN.set((k, if was == usize::MAX { t - 99.0 } else { t }));
     }
