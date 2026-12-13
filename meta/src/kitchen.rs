@@ -112,11 +112,11 @@ impl Dish {
             Pancakes => ("pancakes", &[EGG, MILK, Plant(Cherry)], Sweet),
             Shortcake => ("shortcake", &[Plant(Strawberry), EGG, MILK], Sweet),
             PeachTart => ("peach tart", &[Plant(Peach), EGG, HONEY], Sweet),
-            KaleSalad => ("kale salad", &[Plant(Kale), Plant(Tomato), Plant(Edamame)], Bright),
+            KaleSalad => ("kale salad", &[Plant(Kale), Plant(Edamame), Plant(BokChoy)], Bright),
             MushroomStew => ("mushroom stew", &[Plant(Button), Plant(Chanterelle), MILK], Cozy),
             NoodleBowl => ("noodle bowl", &[Plant(BokChoy), Plant(Enoki), EGG], Spicy),
             GlowcapJelly => ("glowcap jelly", &[Plant(Glowcap), HONEY], Sparkly),
-            DragonfruitBowl => ("dragonfruit bowl", &[Plant(Dragonfruit), Plant(Blueberry)], Sparkly),
+            DragonfruitBowl => ("dragonfruit bowl", &[Plant(Strawberry), Plant(Blueberry)], Sparkly),
             Punch => ("punch", &[Plant(Watermelon)], Bright),
         }
     }
@@ -282,6 +282,17 @@ mod tests {
         let g = Garden { food: vec![Pumpkin, Strawberry, Kale], mana: [0, 2, 0, 0, 0, 0], ..Default::default() };
         let b = Barn { pantry: [1, 2, 0, 0], ..Default::default() };
         (Kitchen::default(), g, b)
+    }
+
+    /// #585: the Kitchen must not wake before any pot can work.
+    #[test]
+    fn a_recipe_is_cookable_the_level_the_kitchen_wakes() {
+        let level = wakes();
+        let open = |i: &Ingredient| match *i {
+            Ingredient::Plant(s) => crate::xp::seed_open(s, level),
+            Ingredient::Barn(a) => crate::xp::unlocked(level).iter().any(|r| r.1 == crate::xp::Unlock::Animal(a)),
+        };
+        assert!(Dish::ALL.iter().any(|d| d.ingredients().iter().all(open)), "no recipe is cookable at level {level}");
     }
 
     #[test]
