@@ -227,7 +227,7 @@ pub fn win_hero(jw: &Jewels, from: [Vec2; 6], c: Vec2, rad: f32, t: f32, now: f3
         }
         draw_circle_lines(c.x, c.y, dr - 3.0 * m, 1.0 * m, fade(SILVER_PALE, a * 0.7));
     }
-    super::spell(jw, c, r, 10, (landed * 10 + 5) / 6, super::Spell::Lit, now, m); // today's ten-part weave; rune i lights with light i
+    super::spell(jw, c, r, 10, (landed * 10).div_ceil(6), super::Spell::Lit, now, m); // today's ten-part weave; rune i lights with light i
     // each rune's arrival: a swell of its colour and one sparkle
     for (i, &s) in WIN_LEAVE.iter().enumerate() {
         let land = t - s - WIN_FLY;
