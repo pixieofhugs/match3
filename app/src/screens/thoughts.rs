@@ -12,6 +12,8 @@ const POOF: f32 = 0.3;
 const BURST: usize = 7;
 /// Calm pages (`screen::reduced`): the whole cloud fades in over this, and out over `POOF`.
 const CALM_IN: f32 = 0.3;
+/// The most the cycle moves in one frame: a hitch pauses it, so no beat (the burst is only 0.3 s) is ever jumped over.
+const STEP_MAX: f32 = 0.1;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Beat {
@@ -76,6 +78,7 @@ struct Run {
     idx: usize,
     since: f32,
     seen: f32,
+    frame: u64,
     tapped: bool,
 }
 thread_local! {
@@ -87,14 +90,22 @@ fn gap_for(idx: usize) -> f32 {
     1.5 + 1.5 * jewel::hash(661, idx as u32)
 }
 
+/// The run on frame `frame` at `now`. Only a skipped frame (Main was left) starts afresh; a long frame moves the cycle
+/// `STEP_MAX` at most. A frame over 0.5 s used to restart the wish, so with hitches only the wish ever burst (#817).
+fn advance(run: Option<Run>, now: f32, frame: u64) -> Run {
+    let mut run = run.filter(|u| frame <= u.frame + 1).unwrap_or(Run { idx: 0, since: now, seen: now, frame, tapped: false });
+    run.since += (now - run.seen - STEP_MAX).max(0.0);
+    (run.seen, run.frame) = (now, frame);
+    run
+}
+
 /// Draws the bubble in `r` (pointing at her face) and moves it on. Returns the thought's number if it was tapped (it bursts).
 /// A hint or why-not bubble holds the cycle back: afterwards the thought pops in afresh.
 pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> Option<usize> {
     if thoughts.is_empty() {
         return None;
     }
-    let mut run = RUN.get().filter(|u| now - u.seen < 0.5).unwrap_or(Run { idx: 0, since: now, seen: now, tapped: false });
-    run.seen = now;
+    let mut run = advance(RUN.get(), now, crate::FRAMES.get());
     if screens::bubble_up() {
         run.since = now;
         RUN.set(Some(run));
@@ -208,6 +219,25 @@ mod tests {
         assert!(matches!(beat(6.1, 2.0), Beat::Poof(_)));
         assert_eq!(beat(7.0, 2.0), Beat::Gap);
         assert_eq!(beat(8.4, 2.0), Beat::Next);
+    }
+
+    #[test]
+    fn every_thought_bursts_through_hitches_and_only_leaving_starts_afresh() {
+        // 60 fps with a 0.6 s hitch every 7 s (the old 0.5 s rule restarted the wish at each one), over three thoughts
+        let (mut run, mut now, mut burst) = (None, 0.0f32, [0; 3]);
+        for frame in 1..4000u64 {
+            now += if frame % 420 == 0 { 0.6 } else { 1.0 / 60.0 };
+            let mut r = advance(run, now, frame);
+            match beat(now - r.since, gap_for(r.idx)) {
+                Beat::Poof(_) => burst[r.idx] += 1,
+                Beat::Next => (r.idx, r.since) = (next_index(r.idx, 3), now),
+                _ => {}
+            }
+            run = Some(r);
+        }
+        assert!(burst.iter().all(|&n| n >= 2 * 15), "each thought burst on every pass, about 18 frames each: {burst:?}");
+        let back = advance(run, now + 5.0, run.unwrap().frame + 30);
+        assert_eq!((back.idx, back.since), (0, now + 5.0), "back on Main after frames away: the wish pops in afresh");
     }
 
     #[test]
