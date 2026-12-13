@@ -113,22 +113,27 @@ fn needs_look(g: &Garden, i: usize) -> bool {
     g.bloom_in(i).is_some_and(|b| b.shimmer || !b.seen)
 }
 
-/// Whether a sweep gathers plot `i`: a bloom that needs no look first (a shimmer or unseen one waits for Bloom, #693).
+/// Whether a sweep gathers plot `i`: a bloom that needs no look first (a shimmer or unseen one waits for Bloom, #693;
+/// a sweep that starts on one opens its reveal, `Picks::Look`, #768).
 fn sweepable(g: &Garden, i: usize) -> bool {
     plot(g, i).bloomed && !needs_look(g, i)
 }
 
-/// What a picker sweep does: one that starts on a thirsty plant only waters, one on a bloom only harvests (#719).
+/// What a picker sweep does: one that starts on a thirsty plant only waters, one on a bloom only harvests (#719), and
+/// one on a bloom that needs a look opens Bloom's reveal for it (#768, Molly's call).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Picks {
     Water,
     Harvest,
+    Look,
 }
 
 /// The kind of sweep a press on locket `i` starts, if any (a growing plant without the green mana only selects).
 fn picks(g: &Garden, i: usize) -> Option<Picks> {
     if sweepable(g, i) {
         Some(Picks::Harvest)
+    } else if needs_look(g, i) {
+        Some(Picks::Look)
     } else {
         g.can_water(i).then_some(Picks::Water)
     }
@@ -139,6 +144,7 @@ fn sweep_counts(g: &Garden, i: usize, k: Picks) -> bool {
     match k {
         Picks::Water => g.can_water(i),
         Picks::Harvest => sweepable(g, i),
+        Picks::Look => needs_look(g, i),
     }
 }
 
@@ -147,6 +153,7 @@ fn sweep_pick(g: &mut Garden, i: usize, k: Picks) -> Option<Option<Bud>> {
     match k {
         Picks::Water => g.water(i).then_some(None),
         Picks::Harvest => g.harvest(i).map(Some),
+        Picks::Look => None, // the sweep's callback opens Bloom instead
     }
 }
 
@@ -155,7 +162,7 @@ pub fn busy() -> bool {
     MOMENT.get().is_some() || SWEEP.with_borrow(Option::is_some)
 }
 
-/// What the picked plot's main action is: the hero and the ribbon both do it (#701).
+/// What the picked plot's main action is: the hero tap or the sweep does it, the ribbon only for a plant or a focus (#701, #768).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Act {
     Plant,
@@ -300,7 +307,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
     if moving.is_none() {
         let name = shown.bud.map_or("empty plot".to_string(), bud_name);
         place::plaque(big, &name, &line(&save.garden, pick, &shown), m, now);
-        // the hero does its own main action when tapped; the ribbon labels it and is the fallback (#701)
+        // the hero does its own main action when tapped; a bloom is also the sweep's job, the ribbon only plants or focuses (#701, #768)
         let bed = vec2(big.center().x, big.bottom() - 110.0 * m);
         if tapped(Rect::new(bed.x - 80.0 * m, bed.y - 170.0 * m, 160.0 * m, 190.0 * m)) {
             PRESSED.set(get_time());
@@ -362,6 +369,10 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
         })
     } else {
         sweep::drive(&mut sweep, press, pointer(), sweep::finger_down(), cell, over, |i| {
+            if kind == Picks::Look {
+                ev = Some(Event::OpenPotBloom(i)); // the sweep began on a bloom that needs a look: show it
+                return false;
+            }
             match sweep_pick(&mut save.garden, i, kind) {
                 Some(None) => {
                     crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
@@ -402,8 +413,9 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
         _ => {}
     }
     let sweeping = f.active && !sow;
-    if f.lifted == Some(true) {
+    if f.lifted == Some(true) && !save.swiped {
         save.swiped = true;
+        store.write(save); // the hint must not replay if she is killed before some later write
     }
     SWEEP.set(sweep);
     place::first_tap(OPEN.get(), (0..n + sleeping.is_some() as usize + 1).map(|i| (lockets(&k, i), if i == pick { 29.0 } else { 25.0 } * m)), m);
@@ -465,7 +477,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
     }
 
     if !save.swiped && moving.is_none() && !f.active {
-        let spots: Vec<Vec2> = (0..n).filter(|&i| sweepable(&save.garden, i)).map(|i| lockets(&k, i)).collect();
+        let spots: Vec<Vec2> = (0..n).filter(|&i| sweepable(&save.garden, i) || needs_look(&save.garden, i)).map(|i| lockets(&k, i)).collect();
         place::ghost(jw, &spots, e, m, now); // teaches the sweep, the only way to harvest by finger (#768)
     }
     // the ribbon, the herbarium and the pantry
@@ -874,6 +886,16 @@ mod tests {
             g.harvest(i);
         }
         assert_eq!((g.pots[0], g.blooms.len()), (None, 2), "only the plain bloom was eaten");
+    }
+
+    #[test]
+    fn a_sweep_that_starts_on_a_bloom_needing_a_look_opens_its_reveal() {
+        let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 2], ..Default::default() };
+        g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
+        g.blooms[0].seen = true;
+        g.blooms[1].seen = false;
+        assert_eq!((picks(&g, 0), picks(&g, 1)), (Some(Picks::Harvest), Some(Picks::Look)));
+        assert!(sweep_counts(&g, 1, Picks::Look) && !sweep_counts(&g, 0, Picks::Look));
     }
 
     #[test]

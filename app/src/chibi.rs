@@ -56,6 +56,9 @@ pub enum Act {
 /// `$a` is the file name before the art, `$b` after it.
 macro_rules! sprites {
     ($($act:ident => ($a:literal, $b:literal)),* $(,)?) => {
+        /// Every act the macro lists, so `decode` and `warm` can't miss one.
+        const ACTS: &[Act] = &[$(Act::$act),*];
+
         fn bytes(act: Act, art: Art) -> &'static [u8] {
             match (act, art) {
                 $(
@@ -75,19 +78,14 @@ sprites! {
     Create => ("create-", ""), StarterGift => ("starter-gift-", ""),
 }
 
-const ACTS: [Act; 16] = [
-    Act::Main, Act::FocusSetup, Act::FocusRun, Act::FocusDone, Act::BreakOver, Act::BankEmpty, Act::OutOfMoves, Act::Reunion,
-    Act::Feed, Act::Bloom, Act::Garden, Act::Kitchen, Act::Win, Act::Settings, Act::Create, Act::StarterGift,
-];
-
 /// Decodes all of `art`'s sprites in `ACTS` order (CPU only, so any thread), for `warm`.
 pub fn decode(art: Art) -> Vec<Image> {
-    crate::plants::decode_all(&ACTS.map(|a| bytes(a, art)))
+    crate::plants::decode_all(&ACTS.iter().map(|&a| bytes(a, art)).collect::<Vec<_>>())
 }
 
 /// Uploads what `decode` made, so no page decodes a sprite on the frame it first draws it (#779).
 pub fn warm(art: Art, images: Vec<Image>) {
-    TEX.with(|c| c.borrow_mut().extend(ACTS.into_iter().zip(images).map(|(a, i)| ((a, art), Texture2D::from_image(&i)))));
+    TEX.with(|c| c.borrow_mut().extend(ACTS.iter().copied().zip(images).map(|(a, i)| ((a, art), Texture2D::from_image(&i)))));
 }
 
 /// Decodes and uploads `art` now, unless it already is: for when the pronouns change.
@@ -116,9 +114,14 @@ pub fn fit(r: Rect, size: Vec2) -> Rect {
 /// Draws her doing `act` in `r`, still (parts-only motion waits for #758's wing layers), and tells the speech clouds
 /// where her face is. Returns where she is.
 pub fn draw(art: Art, act: Act, r: Rect) -> Rect {
+    draw_tinted(art, act, r, WHITE)
+}
+
+/// `draw`, with the sprite's colour multiplied by `tint` (an alpha fades her in).
+pub fn draw_tinted(art: Art, act: Act, r: Rect, tint: Color) -> Rect {
     let tx = tex(act, art);
     let at = fit(r, vec2(tx.width(), tx.height()));
-    draw_texture_ex(&tx, at.x, at.y, WHITE, DrawTextureParams { dest_size: Some(vec2(at.w, at.h)), ..Default::default() });
+    draw_texture_ex(&tx, at.x, at.y, tint, DrawTextureParams { dest_size: Some(vec2(at.w, at.h)), ..Default::default() });
     crate::screens::speaker(vec2(at.center().x, at.y + at.h * 0.28));
     at
 }

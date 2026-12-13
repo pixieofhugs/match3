@@ -167,8 +167,9 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
         POPS.with_borrow_mut(Vec::clear);
     }
     let swept = f.lifted == Some(true) || sweep.as_ref().is_some_and(Sweep::sweeping);
-    if f.lifted == Some(true) {
+    if f.lifted == Some(true) && !save.swiped {
         save.swiped = true;
+        store.write(save); // the hint must not replay if she is killed before some later write
     }
     SWEEP.set(sweep);
     if let (Some(true), Some((first, n))) = (f.lifted, GOT.with_borrow(|g| g.first().copied())) {

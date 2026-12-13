@@ -2324,9 +2324,9 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     });
 
     stage::part(8, Rect::new(0.0, 0.0, w, h));
-    // Bumbleina rises in at the bottom right, waves, and says so in her cloud
-    let rise = keys(((t - 0.25) / 0.5).clamp(0.0, 1.0), &[(0.0, 1.0), (0.6, 0.12), (1.0, 0.0)]);
-    chibi::draw(bee.art, chibi::Act::Win, k.r(268.0, 640.0 + rise * 260.0, 96.0, 108.0));
+    // Bumbleina fades in where she rests, at the bottom right (inside the card, never crossing its border), waves, and says so in her cloud
+    let appear = ((t - 0.25) / 0.4).clamp(0.0, 1.0);
+    chibi::draw_tinted(bee.art, chibi::Act::Win, k.r(268.0, 640.0, 96.0, 108.0), fade(WHITE, appear));
     if t > 1.2 {
         let say = k.r(172.0, 650.0, 100.0, 50.0);
         screens::cloud(&k, say, &["we did it!"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(318.0, 712.0)), now);

@@ -93,11 +93,13 @@ pub const GLOW_PINK: Color = Color::new(0.94, 0.5, 0.68, 1.0);
 pub const GLOW_SELECTED: Color = Color::new(0.95, 0.5, 0.7, 1.0);
 pub const PLUM: Color = hex(0x7a2a62);
 
-// Creams and golds: EARNED only (moves gained, gifts, lit stars, reward stamps). Never a title, a pick or a plain chip.
+// Warm whites: numbers and paper, free to use (a minutes dial, Win's "+n", an open place's name). Not gold.
 pub const CREAM: Color = hex(0xfff6c8);
 pub const CREAM_PALE: Color = hex(0xfff6dc);
 pub const CREAM_GLOW: Color = Color::new(1.0, 0.96, 0.8, 1.0);
 pub const MOON_PALE: Color = Color::new(1.0, 0.965, 0.81, 1.0);
+
+// Golds: EARNED only (moves gained, gifts, lit stars, reward stamps). Never a title, a pick or a plain chip.
 pub const GLOW_GOLD: Color = crate::jewel::GEMS[2];
 pub const STAR_GOLD: Color = hex(0xffe39a);
 pub const SUN_GOLD: Color = hex(0xf2d36b);
