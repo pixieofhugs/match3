@@ -195,7 +195,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
             if cast {
                 rays(c, 230.0 * m, 16, 0.7, t);
             }
-            spell(jw, c, 130.0 * m, 25, n, t, m);
+            spell(jw, c, 130.0 * m, 25, n, if cast { Spell::Lit } else { Spell::Charging { age: pop, orb: None } }, t, m);
             for i in lit(st.breaths.saturating_sub(1))..n {
                 // the stars this breath lit, popping in as FocusRun's new star does
                 if pop < 0.9 && !cast {
@@ -204,7 +204,6 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                     jewel::sparkle(p, (8.0 + 10.0 * (1.0 - pop / 0.9)) * m, pop * 90.0, WHITE);
                 }
             }
-            mana_orb(c, 64.0 * m, n as f32 / 25.0, t, if cast { 1.0 } else { (1.0 - pop / 1.4).max(0.0) }, m);
             let her = chibi::draw(bee.art, if cast { Act::StarterGift } else { Act::FocusRun }, k.r(8.0, 70.0, 140.0, 200.0));
             if cast {
                 poke::at_with(me, her, &GIFT_POKES);

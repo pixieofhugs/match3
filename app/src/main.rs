@@ -1862,18 +1862,11 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     if map_ready {
         screens::notify_dot(jw, map + vec2(26.0, -26.0) * m, 9.0 * m, "", now); // the places outside have something ready (#592)
     }
-    // Play: the same locket, bigger, the six runes turning round the moon inside it; a pink halo marks it the main way in
+    // Play: the same locket, bigger, holding the spell as its Door (#600); a pink halo marks it the main way in
     let pr = 62.0 * m;
     jw.glow(pc, (150.0 + 12.0 * (now * 1.4).sin()) * m, GLOW_PINK.with_alpha(0.22));
     if Locket::new(pc, pr, Gem::VIOLET).label(&format!("play · {level}")).draw(jw, &|c| {
-        dotted(&(0..72).map(|i| c + Vec2::from_angle(i as f32 * TAU / 72.0 - now * 0.08) * (pr - 13.0 * m)).collect::<Vec<_>>(), 4.0 * m, 0.7 * m, fade(SILVER, 0.55));
-        for (i, gem) in GEMS.iter().enumerate() {
-            let q = c + Vec2::from_angle(i as f32 * TAU / 6.0 - TAU / 4.0 + now * 0.12) * (pr - 13.0 * m);
-            jw.glow(q, 16.0 * m, fade(*gem, 0.55));
-            jw.draw(i as u8, q, 9.0 * m, now, 4200 + i as u32, Pose::default());
-        }
-        jw.glow(c, 34.0 * m, GLOW_STAR.with_alpha(0.35));
-        icon::draw(Icon::Moon(icon::Phase::CRESCENT), c, 38.0 * m, MOON_GLOW);
+        screens::spell(jw, c, pr / 1.08, 10, 0, screens::Spell::Door, now, m); // its outer ring on the locket's
     }).tapped {
         ev = Some(Event::OpenLevel);
     }
@@ -2080,9 +2073,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     }
     let c = k.p(195.0, 290.0);
     stage::part(2, Rect::new(c.x - 100.0 * m, c.y - 100.0 * m, 200.0 * m, 200.0 * m));
-    screens::spell(jw, c, 96.0 * m, 10, 0, now, m);
-    text(Style::BigNumber.px(30.0 * m).tint(CREAM), &pl.game.moves_left.to_string(), vec2(c.x, c.y + 8.0 * m), 0.5);
-    text(Style::Small.px(11.0 * m).tint(LABEL), "moves", vec2(c.x, c.y + 24.0 * m), 0.5);
+    screens::spell(jw, c, 96.0 * m, 10, 0, screens::Spell::Unlit(Some((&pl.game.moves_left.to_string(), "moves"))), now, m);
     // what the spell needs: each goal's art and "×n" (brambles say "clear all" under theirs)
     let (n, step) = (items.len() as f32, fit_step(96.0, items.len(), GOAL_SPAN));
     let size = if items.len() > 5 { 15.0 } else { 20.0 };
@@ -2229,7 +2220,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     let c = k.p(195.0, 214.0);
     stage::part(1, Rect::new(c.x - 120.0 * m, c.y - 100.0 * m, 240.0 * m, 200.0 * m));
     let lit = (done as f32 / total.max(1) as f32 * 10.0).round() as usize;
-    screens::spell(jw, c, 88.0 * m, 10, lit.min(10), now, m);
+    screens::spell(jw, c, 88.0 * m, 10, lit.min(10), screens::Spell::Lit, now, m);
     // the board's own gloom clouds, parked on the spell's rim and swaying a little
     for (i, (dx, dy, hh, layers)) in [(-80.0, -50.0, 58.0, 2u8), (86.0, 4.0, 50.0, 1), (-34.0, 70.0, 44.0, 1)].into_iter().enumerate() {
         let sway = (now * 0.4 + i as f32 * 2.1).sin() * 10.0;
@@ -2305,7 +2296,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
         let (a, a1) = (Vec2::from_angle(a0), Vec2::from_angle(a0 + 8f32.to_radians()));
         draw_triangle(c, c + a * 260.0 * m * flare, c + a1 * 260.0 * m * flare, fade(SILVER, 0.14 * fade_in));
     }
-    screens::spell(jw, c, rad, 10, ((t / 0.045) as usize).min(10), now, m);
+    screens::spell(jw, c, rad, 10, ((t / 0.045) as usize).min(10), screens::Spell::Lit, now, m);
     if b > 0.0 {
         let cream = |a: f32| CREAM_GLOW.with_alpha(a);
         jw.glow(c, rad * 2.4, cream(0.75 * (1.0 - b / 0.5).max(0.0)));
@@ -3286,6 +3277,7 @@ async fn main() {
     let mut fx_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("fx");
     let controls_page = ["controls", "controls2"].iter().position(|n| std::env::var("SIGILS_GALLERY").as_deref() == Ok(*n)); // the kit's controls in every state (#404)
     let icon_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("icons"); // the UI's sigil icons (#218)
+    let spell_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("spell"); // the spell in every state (#600)
     bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(me.outfit as usize); // desktop testing: open on the rig preview
     // desktop testing (with SIGILS_BANK): SIGILS_PACIFICO=1 loads the Body face from Pacifico, to see every Body string follow it
     ui::text::load(test_run && std::env::var("SIGILS_PACIFICO").is_ok());
@@ -3521,6 +3513,8 @@ async fn main() {
                     control::gallery(&jw, page);
                 } else if icon_page {
                     icon::sheet(u);
+                } else if spell_page {
+                    screens::spell_sheet(&jw);
                 } else if fx_page {
                     gallery_fx(&jw, u);
                 } else {

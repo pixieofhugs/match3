@@ -239,52 +239,8 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     // the circle: rings, one star node per minute in {n/7} order, woven as they light; the six gems; the focus-mana orb
     let c = k.p(195.0, 300.0);
     let age = minute_age(lit, get_time()); // seconds since the newest star lit: each minute is a little moment
-    let pop = (age / 0.5).min(1.0);
-    let surge = (1.0 - age / 1.4).max(0.0);
-    jw.glow(c, (180.0 + 110.0 * f) * m, GLOW_MANA.with_alpha(0.06 + 0.22 * f + 0.1 * surge));
-    draw_circle_lines(c.x, c.y, 162.0 * m, 1.5 * m, fade(SILVER, 0.55));
-    let turn = t * TAU / 240.0; // the dotted ring turns once every four minutes
-    dotted(&(0..160).map(|i| c + Vec2::from_angle(i as f32 * TAU / 160.0 + turn) * 157.0 * m).collect::<Vec<_>>(), 7.0 * m, 1.0 * m, fade(SILVER, 0.5));
-    draw_circle_lines(c.x, c.y, 150.0 * m, 10.0 * m, fade(SILVER, 0.12));
-    let star = |i: usize| c + Vec2::from_angle((i * 7 % n) as f32 / n as f32 * TAU - TAU / 4.0) * 150.0 * m;
-    for i in 1..lit {
-        // the newest threads glow, older ones settle back so the weave stays a constellation, not a tangle
-        let a = 0.3 + 0.55 * ((i + 8) as f32 - lit as f32).clamp(0.0, 8.0) / 8.0;
-        let (p0, p1) = (star(i - 1), star(i));
-        let p1 = if i + 1 == lit { p0.lerp(p1, (age / 0.6).min(1.0)) } else { p1 }; // the new thread draws itself
-        draw_line(p0.x, p0.y, p1.x, p1.y, 1.3 * m, fade(SILVER, a));
-    }
-    if lit >= 2 {
-        // a comet of light runs the woven path, start to newest star, every 12s
-        let (s, env) = comet(t, comet_lit(t, lit));
-        let p = star(s as usize).lerp(star(s as usize + 1), s.fract());
-        jw.glow(p, 14.0 * m, SPARK_BLUE.with_alpha(0.8 * env));
-        jewel::sparkle(p, 5.0 * m, 45.0, fade(WHITE, env));
-    }
-    for i in 0..n {
-        let p = star(i);
-        if i < lit {
-            let newest = i + 1 == lit;
-            let r = if newest { 13.0 * back_out(pop) * (1.0 + 0.06 * (t * 2.4).sin()) } else { 8.0 } * m;
-            jw.glow(p, r * 2.2, STAR_BLUE.with_alpha(0.7));
-            jewel::sparkle(p, r, 0.0, WHITE);
-            if newest && age < 0.9 {
-                draw_circle_lines(p.x, p.y, (6.0 + 44.0 * age) * m, 2.0 * m, fade(LIGHT[4], 1.0 - age / 0.9));
-            }
-        } else {
-            draw_circle(p.x, p.y, 2.5 * m, DIM_VIOLET);
-        }
-    }
-    for i in 0..GEMS.len() {
-        // the six runes sit in sockets inside the circle of stars, and light at every 4 minutes (all six by minute 24 of 25)
-        let a = -TAU / 4.0 + TAU / 12.0 + i as f32 * TAU / 6.0;
-        rune_socket(jw, i, c + Vec2::from_angle(a) * 116.0 * m, f * 25.0 >= (i + 1) as f32 * 4.0, m, t);
-    }
-    jw.glow(c, (90.0 + 70.0 * f + 30.0 * surge) * m, ORB_HALO.with_alpha(0.3));
-    mana_orb(c, 74.0 * m, f, t, surge, m);
-    let left = s.focus_secs.saturating_sub(s.active_secs(now));
-    text(Style::BigNumber.px(38.0 * m).tint(WHITE).drop(Drop::Mana(2.0)), &clock_text(left), vec2(c.x, c.y + 6.0 * m), 0.5); // the drop reads on light mana
-    text(Style::Body.px(17.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), &format!("+{} moves", s.paid_min), vec2(c.x, c.y + 34.0 * m), 0.5);
+    let (clock, paid) = (clock_text(s.focus_secs.saturating_sub(s.active_secs(now))), format!("+{} moves", s.paid_min));
+    spell(jw, c, 150.0 * m, n, lit, Spell::Charging { age, orb: Some((&clock, &paid)) }, t, m);
 
     // Bumbleina reading her glowing spell book, and what she says in her cloud: a tapped body charm's line, or the spell's and care lines
     chibi::draw(bee.art, chibi::Act::FocusRun, k.r(19.0, 470.0, 130.0, 130.0));
@@ -372,7 +328,7 @@ thread_local!(static LIT: std::cell::Cell<(usize, f64)> = const { std::cell::Cel
 thread_local!(static COMET: std::cell::Cell<(i64, usize)> = const { std::cell::Cell::new((-1, 0)) });
 
 /// The star count the comet runs for: frozen at each wrap, so a new star never makes it jump mid-run. A shorter session (fewer stars) takes over at once, so the comet never runs over unlit stars.
-fn comet_lit(t: f32, lit: usize) -> usize {
+pub(super) fn comet_lit(t: f32, lit: usize) -> usize {
     let run = (t / 12.0) as i64;
     let (r, l) = COMET.get();
     if r != run || l < 2 || lit < l {
@@ -382,7 +338,7 @@ fn comet_lit(t: f32, lit: usize) -> usize {
 }
 
 /// Comet position along the path (in stars) and its brightness at time `t`; it fades at both ends of the run.
-fn comet(t: f32, lit: usize) -> (f32, f32) {
+pub(super) fn comet(t: f32, lit: usize) -> (f32, f32) {
     let u = (t / 12.0).fract();
     (u * (lit - 1) as f32, jewel::loop_env(u))
 }
@@ -397,7 +353,7 @@ fn minute_age(lit: usize, now: f64) -> f32 {
 }
 
 /// 0→1 with a small overshoot, for the new star's pop.
-fn back_out(x: f32) -> f32 {
+pub(super) fn back_out(x: f32) -> f32 {
     let x = x - 1.0;
     1.0 + 2.7 * x * x * x + 1.7 * x * x
 }
