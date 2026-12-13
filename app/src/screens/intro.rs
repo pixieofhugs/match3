@@ -68,6 +68,13 @@ pub fn element(it: &Intro, b: &Board, g: &Game, guide: Option<(usize, usize)>, j
     }
 }
 
+/// The gift's coin radius in mock px; the coins start their flight at this size.
+pub const COIN_R: f32 = 18.0;
+/// Where the gift draws coin `i`, so the flight starts from the same spot.
+pub fn coin(mk: &Mock, i: usize) -> Vec2 {
+    mk.p(143.0 + 52.0 * i as f32, 612.0)
+}
+
 /// ItemUnlock (#192): item `k` as her gift, with its name, what it does and its three coins. True when tapped anywhere;
 /// then the coins fly to its slot.
 pub fn item(k: usize, jw: &Jewels, her: chibi::Art) -> bool {
@@ -88,10 +95,10 @@ pub fn item(k: usize, jw: &Jewels, her: chibi::Art) -> bool {
     text(Style::Heading.px(26.0 * m).tint(TITLE), NAMES[k], mk.p(195.0, 520.0), 0.5);
     text(Style::Body.px(15.0 * m).tint(SILVER), DOES[k], mk.p(195.0, 550.0), 0.5);
     for i in 0..coven_meta::satchel::FREE_USES {
-        let p = mk.p(143.0 + 52.0 * i as f32, 612.0);
+        let p = coin(&mk, i as usize);
         jw.glow(p, 26.0 * m, fade(GLOW_GOLD, 0.35));
-        draw_circle(p.x, p.y, 18.0 * m, TOKEN_GOLD);
-        draw_circle_lines(p.x, p.y, 18.0 * m, 1.8 * m, WHITE);
+        draw_circle(p.x, p.y, COIN_R * m, TOKEN_GOLD);
+        draw_circle_lines(p.x, p.y, COIN_R * m, 1.8 * m, WHITE);
         jewel::sparkle(p, 13.0 * m, 0.0, WHITE);
     }
     control::anywhere()

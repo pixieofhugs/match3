@@ -2163,12 +2163,13 @@ fn draw_coins(pl: &mut Play, jw: &Jewels, now: f32) {
         if u >= 1.0 {
             continue;
         }
-        let from = k.p(98.0 + s as f32 * 52.0, 529.0);
+        let from = screens::intro::coin(&k, s);
         let e = u * u * (3.0 - 2.0 * u);
         let at = from.lerp(to, e) - vec2(0.0, (e * std::f32::consts::PI).sin() * 40.0 * k.m);
+        let r = screens::intro::COIN_R * k.m * (1.0 - 0.5 * e);
         jw.glow(at, 30.0 * k.m, fade(GLOW_GOLD, 0.35));
-        draw_circle(at.x, at.y, 22.0 * k.m * (1.0 - 0.5 * e), TOKEN_GOLD);
-        draw_circle_lines(at.x, at.y, 22.0 * k.m * (1.0 - 0.5 * e), 2.0 * k.m, WHITE);
+        draw_circle(at.x, at.y, r, TOKEN_GOLD);
+        draw_circle_lines(at.x, at.y, r, 2.0 * k.m, WHITE);
         jewel::sparkle(at, 16.0 * k.m * (1.0 - 0.5 * e), 0.0, WHITE);
     }
     if now - t0 > COIN_FLIGHT + 0.3 {
