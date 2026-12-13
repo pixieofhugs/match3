@@ -221,16 +221,13 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
         let r = if chosen { 29.0 } else { 25.0 } * m * grow;
         if let Some(&b) = awake.get(i) {
             let st = save.barn.stall(b);
-            let tap = Locket::new(c, r, if st.lit > 0 { SUN as usize } else { 5 }).ring(chosen).draw(jw, &|c| {
+            let tap = Locket::new(c, r, if st.lit > 0 { SUN as usize } else { 5 }).ring(chosen).lit(st.basket > 0).draw(jw, &|c| {
                 let g = c + vec2(0.0, r * 0.45);
                 draw_ellipse(g.x, g.y, r * 0.66, r * 0.17, 0.0, HAY);
                 draw_ellipse(g.x - r * 0.1, g.y - r * 0.03, r * 0.4, r * 0.08, 0.0, HAY_HI);
                 beast(b, g, r * 1.2, 0.0, 0.0, 1.0)
             }).tapped;
             place::progress_ring(c, r, SUN as usize, fill(b, st), m);
-            if st.basket > 0 {
-                notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
-            }
             place::caption(c, r, NAMES[b as usize], chosen, 1.0, m);
             if let Some(u) = POPS.with_borrow(|p| p.iter().find(|q| q.1 == i).map(|q| (get_time() - q.0) as f32 / 0.45)).filter(|u| (0.0..1.0).contains(u)) {
                 draw_circle_lines(c.x, c.y, (24.0 + 22.0 * ease(u)) * m, 2.5 * m * (1.0 - u), fade(WHITE, 0.9 * (1.0 - u)));
@@ -482,9 +479,6 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: O
     }
     draw_ellipse(bc.x, top, w0 / 2.0 + 1.5 * m, 5.5 * m, 0.0, OUTLINE);
     draw_ellipse(bc.x, top, w0 / 2.0, 4.0 * m, 0.0, PAIL_RIM);
-    if shown > 0 && t.is_none() {
-        notify_dot(jw, bc + vec2(26.0 * m, -46.0 * m), 9.0 * m, "", now);
-    }
     place::hero_frame(jw, &pts, SUN as usize, m, now);
     hero_tap
 }

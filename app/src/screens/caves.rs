@@ -220,18 +220,15 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         }
         let n = save.caves.nooks[i];
         let st = if moving.is_some_and(|(t, j, ..)| j == i && t < 3.0) { Stage::Bloom } else { stage(&save.caves, i) };
-        Locket::new(c, r, VIOLET).ring(chosen).draw(jw, &|c| {
+        let f = if moving.is_some_and(|(t, j, ..)| j == i && t < 3.0) { 1.0 } else { frac(&save.caves, i) };
+        Locket::new(c, r, VIOLET).ring(chosen).lit(f >= 1.0).draw(jw, &|c| {
             locket_ground(c, r, i < CRYSTAL_NOOKS);
             match n.bud.or(moving.filter(|mv| mv.1 == i).map(|mv| mv.2)) {
                 Some(b) => grown(art, b, st, c + vec2(0.0, r * 0.42), r * match st { Stage::Bloom => 1.2, Stage::Bud => 1.6, Stage::Sprout => 2.6 }),
                 None => jewel::sparkle(c + vec2(0.0, r * 0.1), r * 0.4 * (0.7 + 0.3 * (now * 2.2 + i as f32).sin()), 0.0, fade(tint_of(None), 0.9)),
             }
         });
-        let f = if moving.is_some_and(|(t, j, ..)| j == i && t < 3.0) { 1.0 } else { frac(&save.caves, i) };
         place::progress_ring(c, r, VIOLET, f, m);
-        if f >= 1.0 {
-            notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
-        }
         let label = n.bud.map_or(if i < CRYSTAL_NOOKS { "crystal" } else { "mushroom" }.to_string(), |b| bud_name(b).to_lowercase());
         place::caption(c, r, &label, chosen, if n.bud.is_some() { 1.0 } else { 0.6 }, m);
         for &(t, _, word) in FLOATS.with_borrow(|f| f.iter().filter(|q| q.1 == i).copied().collect::<Vec<_>>()).iter() {

@@ -3201,6 +3201,12 @@ async fn main() {
     if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
         while save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level()).is_some() {}
         save.garden.bloom(coven_meta::garden::BLOOM_MIN, || r);
+        // SIGILS_UNREADY=n puts the last n pots back to growing part way, to shoot a mixed row (#592)
+        if let Some(n) = env("SIGILS_UNREADY").map(|n| (n as usize).min(save.garden.pots.len())) {
+            let pots = save.garden.pots.len();
+            save.garden.blooms.retain(|b| b.pot < pots - n);
+            (pots - n..pots).for_each(|i| if let Some(g) = save.garden.grown.get_mut(i) { *g = 10 + 6 * (i as u32 % 2) });
+        }
         if std::env::var("SIGILS_SEEN").is_ok() {
             save.garden.blooms.iter_mut().for_each(|b| b.seen = true); // skips the rare packet, to shoot the bloom
         }

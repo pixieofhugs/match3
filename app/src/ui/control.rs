@@ -498,6 +498,7 @@ pub struct Locket<'a> {
     gem: usize,
     ring: bool,
     bright: bool,
+    lit: bool,
     label: &'a str,
     state: State<'a>,
     card: Option<&'a str>,
@@ -505,7 +506,11 @@ pub struct Locket<'a> {
 
 impl<'a> Locket<'a> {
     pub fn new(c: Vec2, r: f32, gem: usize) -> Self {
-        Locket { c, r, gem, ring: true, bright: false, label: "", state: State::Normal, card: None }
+        Locket { c, r, gem, ring: true, bright: false, lit: false, label: "", state: State::Normal, card: None }
+    }
+    /// Lit from inside like a lantern: the ready state of a place's locket (#592), in place of a notify dot.
+    pub fn lit(self, lit: bool) -> Self {
+        Locket { lit, ..self }
     }
     /// A brighter face: amber mixed into the night at the usual strength reads brown (#578).
     pub fn bright(self) -> Self {
@@ -525,10 +530,13 @@ impl<'a> Locket<'a> {
         Locket { card: Some(card), ..self }
     }
     pub fn draw(&self, jw: &Jewels, inside: &dyn Fn(Vec2)) -> Response {
-        let (Locket { c, r, gem, ring, bright, label, state, card }, m, now) = (*self, Mock::new().m, get_time() as f32);
+        let (Locket { c, r, gem, ring, bright, lit, label, state, card }, m, now) = (*self, Mock::new().m, get_time() as f32);
         let hit = r;
         let r = r * state.scale(c);
         let breathe = 0.9 + 0.1 * (now * 1.8 + c.x * 0.01).sin();
+        if lit {
+            jw.glow(c, r * 2.6 * breathe, fade(GEMS[gem], 0.55));
+        }
         jw.glow(c, r * if ring { 2.2 } else { 1.8 } * breathe, fade(LIGHT[gem], if ring { 0.5 } else { 0.3 }));
         for i in 0..if ring { 8 } else { 0 } {
             let q = c + Vec2::from_angle(i as f32 * TAU / 8.0 + now * 0.35) * (r + if r < 30.0 * m { 6.0 } else { 9.0 } * m);
@@ -540,7 +548,21 @@ impl<'a> Locket<'a> {
         draw_circle(c.x, c.y, r - 1.0 * m, mix(NIGHT_FACE, GEMS[gem], face));
         draw_circle(c.x - 0.2 * r, c.y - 0.25 * r, r * 0.66, fade(mix(NIGHT_FACE, GEMS[gem], blob), 0.9));
         draw_circle_lines(c.x, c.y, r - 5.0 * m, 0.9 * m, fade(LIGHT[gem], 0.6));
+        if lit {
+            // the light goes behind the art, so the art stays crisp
+            draw_circle(c.x, c.y, r - 1.0 * m, mix(NIGHT_FACE, mix(GEMS[gem], CREAM_GLOW, 0.35), 0.62));
+            jw.glow(c + vec2(0.0, r * 0.15), r * breathe, fade(mix(GEMS[gem], CREAM_GLOW, 0.7), 0.9));
+        }
         inside(c);
+        if lit {
+            draw_circle_lines(c.x, c.y, r + 2.0 * m, 2.4 * m, fade(mix(GEMS[gem], WHITE, 0.6), 0.95));
+            for i in 0..3 {
+                // three motes drift up through the glass on a ~3 s loop, offset per locket, fading in and out
+                let u = (now * 0.35 + i as f32 / 3.0 + c.x * 0.003).fract();
+                let p = c + vec2((i as f32 - 1.0) * r * 0.45 + (now * 1.3 + i as f32 * 2.0).sin() * r * 0.08, r * (0.6 - 1.2 * u));
+                draw_circle(p.x, p.y, r * 0.05, fade(mix(GEMS[gem], WHITE, 0.75), (1.0 - u) * (u * 4.0).min(1.0)));
+            }
+        }
         draw_arc(c.x, c.y, 32, r - 4.0 * m, 200.0, 2.2 * m, 55.0, fade(WHITE, 0.55)); // its shine
         if !label.is_empty() {
             text(Style::CharmLabel.px(if r > 50.0 * m { 16.0 } else { 14.0 } * m).tint(SILVER), label, vec2(c.x, c.y + r + 24.0 * m), 0.5);
