@@ -3511,7 +3511,11 @@ async fn main() {
             }
             Screen::StarterGift => evs.extend(screens::starter_gift::draw(&me, &jw, &bee)),
             Screen::BreakOver => {
-                evs.extend(screens::break_over::draw(&mut save, clock.now, &mut one_more, &jw, &bee));
+                if std::env::var("SIGILS_BRK").is_ok() {
+                    evs.extend(screens::break_takes::draw(&jw));
+                } else {
+                    evs.extend(screens::break_over::draw(&mut save, clock.now, &mut one_more, &jw, &bee));
+                }
                 screens::poke::at(&me, Mock::new().r(135.0, 126.0, 120.0, 270.0));
             }
             _ => {
