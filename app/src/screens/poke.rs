@@ -69,7 +69,7 @@ fn sparkles(now: f32, figure: Rect) {
     if u >= 1.0 {
         return;
     }
-    let size = (figure.h / (265.0 * Mock::new().m)).max(0.6); // Main's mirror figure is the reference
+    let size = (figure.h / (265.0 * Mock::new().m)).max(0.6); // Main.s old mirror figure (265 mock px) is the reference
     for i in 0..9u32 {
         let (a, b) = (jewel::hash(seed * 31 + i, 1), jewel::hash(seed * 31 + i, 2));
         let local = ((u - a * 0.3) / 0.7).clamp(0.0, 1.0); // staggered starts

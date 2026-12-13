@@ -11,9 +11,9 @@ pub fn due(save: &Save, now: u64, one_more: bool) -> Option<Screen> {
 pub fn draw(save: &mut Save, now: u64, one_more: &mut bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
-    // her mirror in the middle, her cloud floating above it
-    mirror(jw, bee, k.r(120.0, 136.0, 150.0, 250.0), m, t);
-    let say = k.r(100.0, 19.0, 190.0, 84.0); // 7 px up so the tail's pearl clears the mirror's heart gem
+    // she waves you back in the middle, her cloud floating above her
+    chibi::draw(bee.art, chibi::Act::BreakOver, k.r(65.0, 95.0, 260.0, 200.0), t);
+    let say = k.r(100.0, 19.0, 190.0, 84.0);
     cloud(&k, say, &["break's done!", "shall we focus?"], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)), t);
 
     // a fresh spell, unlit, a soft sparkle breathing in its orb

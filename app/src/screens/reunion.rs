@@ -18,11 +18,10 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     }
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    // her mirror in the middle, her cloud above it saying hello, her diary below
-    let her = k.r(125.0, 112.0, 140.0, 232.0);
-    mirror(jw, bee, her, m, now);
+    // she flies in with the gift in the middle, her cloud above her saying hello, her diary below
+    let her = chibi::draw(bee.art, chibi::Act::Reunion, k.r(81.0, 130.0, 200.0, 193.0), now);
     poke::at_with(me, her, &REUNION_POKES);
-    let say = k.r(105.0, 13.0, 180.0, 72.0); // 7 px up so the tail's pearl clears the mirror's heart gem
+    let say = k.r(105.0, 13.0, 180.0, 72.0);
     cloud(&k, say, &[&r::HEADING.to_lowercase()], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 170.0)), now);
     twinkle(jw, k.p(300.0, 300.0), 18.0 * m, now, 1.0);
 

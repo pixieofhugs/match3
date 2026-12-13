@@ -12,10 +12,10 @@ screens/garden.rs 23
 screens/herbarium.rs 1
 screens/intro.rs 4
 screens/journal.rs 7
-screens/kitchen.rs 46
+screens/kitchen.rs 45
 screens/last_cast.rs 2
 screens/mod.rs 5
-screens/parts.rs 33
+screens/parts.rs 30
 screens/place.rs 3
 screens/pot_sheet.rs 10
 screens/reunion.rs 5

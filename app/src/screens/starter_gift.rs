@@ -7,9 +7,9 @@ use coven_meta::STARTER_GIFT;
 pub fn draw(me: &Bumbleina, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    // she tells you herself: her mirror, her cloud
-    mirror(jw, bee, k.r(16.0, 92.0, 130.0, 214.0), m, now);
-    poke::at_with(me, k.r(16.0, 92.0, 130.0, 214.0), &GIFT_POKES);
+    // she tells you herself: holding out the gift, her cloud beside her
+    let her = chibi::draw(bee.art, chibi::Act::StarterGift, k.r(6.0, 92.0, 150.0, 214.0), now);
+    poke::at_with(me, her, &GIFT_POKES);
     let say = k.r(156.0, 112.0, 220.0, 92.0);
     if !bubble_up() {
         // her poke bubble takes the cloud's place

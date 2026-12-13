@@ -94,8 +94,8 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
         text(Style::SpeechLarge.px(18.0 * m).tint(STAR_GOLD), "new!", vec2(st.x + 4.0 * m, st.y + 34.0 * m), 0.5);
     }
 
-    // she's proud of it, in her mirror and her cloud
-    super::parts::mirror(jw, bee, k.r(16.0, 468.0, 112.0, 180.0), m, now);
+    // she's proud of it, with her cloud
+    chibi::draw(bee.art, chibi::Act::Bloom, k.r(6.0, 468.0, 130.0, 180.0), now);
     let say = k.r(140.0, 500.0, 226.0, 76.0);
     let line = LINES[b.pot % LINES.len()].trim_matches(['\u{201c}', '\u{201d}']);
     cloud(&k, say, &[line], say.y + 22.0 * m, her_face().unwrap_or(k.p(72.0, 510.0)), now);

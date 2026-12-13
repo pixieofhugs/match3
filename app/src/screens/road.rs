@@ -8,7 +8,7 @@ fn lit_of(wins: u32, total: usize) -> usize {
     (wins as usize * 10 / total.max(1)).min(10)
 }
 
-/// Where point `i` (0..=9 the isles, 10 the castle) sits: a cubic bezier up the left of the sky and over the mirror,
+/// Where point `i` (0..=9 the isles, 10 the castle) sits: a cubic bezier up the left of the sky and over her,
 /// spaced evenly by arc length. `p` maps mock px to screen.
 pub(crate) fn road_at(p: impl Fn(f32, f32) -> Vec2) -> [Vec2; 11] {
     let (p0, p1, p2, p3) = (p(34.0, 420.0), p(-8.0, 100.0), p(170.0, 44.0), p(300.0, 92.0));

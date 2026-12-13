@@ -48,7 +48,7 @@ fn turn_at(d: Vec2) -> f32 {
     (d.x.atan2(-d.y) / TAU).rem_euclid(1.0)
 }
 
-// The column under the mirror, in mock px: dial, moons, ward, then the card (or seal link) and Begin. Their tap
+// The column under her, in mock px: dial, moons, ward, then the card (or seal link) and Begin. Their tap
 // rects never overlap (tested).
 const DIAL_Y: f32 = 430.0;
 const MOONS_Y: f32 = 568.0;
@@ -121,8 +121,8 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = header(jw, &k, "Focus", true, None).then_some(Event::Back);
     let cx = k.p(195.0, 0.0).x;
-    // Bumbleina centred in her mirror, her cloud under it
-    mirror(jw, bee, k.r(141.0, 70.0, 108.0, 176.0), m, now);
+    // Bumbleina hovering at the top, her cloud under her
+    chibi::draw(bee.art, chibi::Act::FocusSetup, k.r(115.0, 70.0, 160.0, 176.0), now);
     let cloud_r = k.r(105.0, 260.0, 180.0, 56.0);
     super::cloud(&k, cloud_r, &["let's focus together!"], cloud_r.y + 16.0 * m, super::her_face().unwrap_or(k.p(195.0, 130.0)), now);
 
