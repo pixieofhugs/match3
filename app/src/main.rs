@@ -2344,7 +2344,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
         let slot = k.p(195.0 + (j as f32 - (n - 1.0) / 2.0) * 78.0, 428.0);
         let p = slot;
         stage::plain();
-        if t >= if cast { 2.8 } else { 0.36 } {
+        if t >= 0.36 {
             draw_circle(p.x, p.y, 23.0 * m, fade(OUTLINE, 0.35));
             draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, fade(SILVER, 0.35));
         }
@@ -2372,7 +2372,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
         let shown = if gem.is_none() { format!("+{}", win_reward(pl.game.moves_left, t)) } else { label.clone() };
         text(Style::Label.px(13.0 * m).fit(&shown, 74.0 * m).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
         stage::plain();
-        let st = if cast { 2.95 + 0.32 * j as f32 } else { 0.72 + 0.16 * j as f32 };
+        let st = 0.72 + 0.16 * j as f32;
         let land = screen::win(t, st + 0.2, 0.3);
         if !screen::reduced() && land > 0.0 && land < 1.0 {
             let k = 1.8 * m; // the mock's canvas px
@@ -2412,15 +2412,14 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
 
     stage::part(8, Rect::new(0.0, 0.0, w, h));
     // Bumbleina fades in where she rests, at the bottom right (inside the card, never crossing its border), waves, and says so in her cloud
-    let late = if cast { 3.4 } else { 0.0 };
-    let appear = ((t - 0.25 - late) / 0.4).clamp(0.0, 1.0);
+    let appear = ((t - 0.25) / 0.4).clamp(0.0, 1.0);
     chibi::draw_tinted(bee.art, chibi::Act::Win, k.r(268.0, 640.0, 96.0, 108.0), fade(WHITE, appear));
-    if t > 1.2 + late {
+    if t > 1.2 {
         let say = k.r(172.0, 650.0, 100.0, 50.0);
         screens::cloud(&k, say, &["we did it!"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(318.0, 712.0)), now);
     }
     // stardust falling, each mote on its own speed and sway
-    for i in 0..if cast { 0 } else { 48u32 } {
+    for i in 0..48u32 {
         let speed = 50.0 + jewel::hash(i, 1) * 90.0;
         let y = ((jewel::hash(i, 2) * h + (t * speed * m)) % (h + 40.0)) - 20.0;
         let x = jewel::hash(i, 3) * w + (now * (0.6 + jewel::hash(i, 4)) + i as f32).sin() * 13.0 * m;

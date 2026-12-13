@@ -183,6 +183,8 @@ fn ease_out(x: f32) -> f32 {
 /// The hero: six lights (one per colour) rise from `from` on the board into their runes, the spell draws in, then
 /// casts once: halo, two rings, the dial turning as it opens, the sigil popping past full size and settling.
 pub fn win_hero(jw: &Jewels, from: [Vec2; 6], c: Vec2, rad: f32, t: f32, now: f32, m: f32) {
+    // today's pace: the gather fits Win's 0.45 s before the spell goes off, the burst runs 1.4x
+    let t = if t < 0.45 { t * WIN_BURST / 0.45 } else { WIN_BURST + (t - 0.45) * 1.4 };
     let landed = WIN_LEAVE.iter().filter(|&&s| t >= s + WIN_FLY).count();
     let b = t - WIN_BURST;
     // wind-up: the spell draws in and dims its glow; then pops past full and settles
@@ -190,14 +192,23 @@ pub fn win_hero(jw: &Jewels, from: [Vec2; 6], c: Vec2, rad: f32, t: f32, now: f3
     let pop = if b > 0.0 { jewel::keys((b / 0.7).min(1.0), &[(0.0, 0.0), (0.3, 1.0), (1.0, 0.0)]) } else { 0.0 };
     let r = rad * (1.0 - 0.06 * squeeze + 0.07 * pop);
 
-    // the resting rays come only after the cast, dim and slow
-    let rays = ease((b - 0.7) / 1.2);
+    // the resting rays come in as it casts: soft beams, brightest at the spell and fading to nothing, feathered sides
+    let rays = ease(b / 1.0);
     if rays > 0.0 {
-        for i in 0..12u32 {
+        let a = 0.2 * rays;
+        let mut mesh = Mesh { vertices: vec![], indices: vec![], texture: None };
+        for i in 0..12u16 {
             let a0 = (i as f32 * 30.0).to_radians() + now * TAU / 120.0;
-            let (a, a1) = (Vec2::from_angle(a0), Vec2::from_angle(a0 + 7f32.to_radians()));
-            draw_triangle(c, c + a * 250.0 * m, c + a1 * 250.0 * m, fade(SILVER, 0.08 * rays));
+            let (len, half) = (270.0 * m, 7f32.to_radians());
+            let v = |d: f32, r: f32, al: f32| {
+                let q = c + Vec2::from_angle(a0 + d) * r;
+                macroquad::models::Vertex::new(q.x, q.y, 0.0, 0.0, 0.0, fade(SILVER, al))
+            };
+            let o = mesh.vertices.len() as u16;
+            mesh.vertices.extend([v(0.0, rad * 0.6, a), v(-half, len, 0.0), v(0.0, len, a * 0.25), v(half, len, 0.0)]);
+            mesh.indices.extend([o, o + 1, o + 2, o, o + 2, o + 3]);
         }
+        draw_mesh(&mesh);
     }
     if b > 0.0 {
         let e = ease_out(b / 1.6);
