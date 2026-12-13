@@ -23,6 +23,6 @@ screens/reunion.rs 1
 screens/road.rs 5
 screens/stats.rs 1
 screens/thoughts.rs 2
-main.rs 17
+main.rs 16
 ui/control.rs 6
 ui/icon.rs 6
