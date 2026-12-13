@@ -1735,16 +1735,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 
     stage::part(2, k.r(8.0, 400.0, 374.0, 400.0));
     if paused {
-        // under the lockets' names; the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
-        let note = k.r(69.0, 786.0, 252.0, 19.0);
-        rrect_fill(note, 9.5 * m, |_| PILL_DARK); // the secondary pill: dark fill, silver stroke
-        outline(&rrect_points(note, 9.5 * m), 1.5 * m, SILVER);
-        let (a, b, gap, size) = ("saving is paused", "your progress won't keep", 22.0 * m, 11.0 * m);
-        let x = note.x + (note.w - measure(Style::Body.px(size), a) - gap - measure(Style::Body.px(size), b)) / 2.0;
-        let y = note.y + 13.0 * m;
-        text(Style::Body.px(size).tint(LABEL), a, vec2(x, y), 0.0);
-        jewel::sparkle(vec2(x + measure(Style::Body.px(size), a) + gap / 2.0, y - 4.0 * m), 11.0 * m, 0.0, SILVER);
-        text(Style::Body.px(size).tint(LABEL), b, vec2(x + measure(Style::Body.px(size), a) + gap, y), 0.0);
+        screens::notice(k.r(69.0, 786.0, 252.0, 19.0), "saving is paused \u{b7} your progress won't keep"); // under the lockets' names
     }
 
     // the way home: cloud isles climb the sky and arc over her to the castle
@@ -1804,7 +1795,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         let h = 30.0 + 19.0 * lines.len() as f32;
         let mut words = vec![(Style::Small, "from the journal", 11.0, LABEL, 20.0)];
         words.extend(lines.iter().enumerate().map(|(i, l)| (Style::Speech, l.as_str(), 13.0, BLUSH, 40.0 + 19.0 * i as f32)));
-        screens::note(&k, k.r(20.0, 420.0 - h, 218.0, h), 2.0, &words);
+        screens::written(&k, k.r(20.0, 420.0 - h, 218.0, h), 2.0, &words);
     }
 
     stage::part(3, k.r(8.0, 500.0, 374.0, 340.0));

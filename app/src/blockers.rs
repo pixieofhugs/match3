@@ -395,7 +395,7 @@ pub(crate) fn closed(mut pts: Vec<Vec2>) -> Vec<Vec2> {
     pts
 }
 /// The bramble's dark vine, lit along its back by `HEX`.
-pub(crate) const PLUM: Color = Color::new(0.3, 0.1, 0.34, 1.0);
+pub(crate) const VINE: Color = Color::new(0.3, 0.1, 0.34, 1.0);
 pub(crate) const ICE: Color = Color::new(0.72, 0.92, 1.0, 1.0);
 pub(crate) const HEX_CORE: Color = Color::new(1.0, 0.86, 0.97, 1.0);
 /// How far a star seed has fallen where there is no board (HUD chip, intro card, editor, gallery).
@@ -460,7 +460,7 @@ impl Jewels {
     /// Hex bramble: two thorny vines braided round the cell like a wreath, lit along their backs
     /// with orchid light, curling in to a hex bud at the heart.
     pub fn bramble(&self, c: Vec2, h: f32, t: f32, seed: u32) {
-        let plum = PLUM;
+        let plum = VINE;
         let ph = t * 0.9 + hash(seed, 1) * TAU;
         let ring = |a: f32| {
             let (co, si) = (a.cos(), a.sin());
