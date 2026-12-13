@@ -235,6 +235,8 @@ pub mod onboard {
     pub const HOLD: &str = "hold the orb while you breathe in";
     pub const CAST: [&str; 2] = ["we did it! when you", "focus, i gather starlight"];
     pub const MOVES: &str = "moves";
+    /// Cast on an old save whose gift was paid long ago.
+    pub const WAITING: [&str; 2] = ["your moves", "are waiting"];
     pub const RATE: &str = "1 minute of focus = 1 move";
     pub const GO: &str = "cast our first spell";
 }

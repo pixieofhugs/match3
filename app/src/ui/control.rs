@@ -950,7 +950,7 @@ impl<'a> Tag<'a> {
         let (Tag { hook, word, on, phase }, m, t) = (self, Mock::new().m, get_time() as f32);
         let (drop, paper, line) = tag_look(*on);
         let pen = Style::Speech.px(15.0 * m);
-        let w = measure(pen, word) + 30.0 * m;
+        let w = measure(pen, word) + 18.0 * m;
         let top = *hook + vec2((t * 1.1 + phase).sin() * 1.2 * m, drop * m);
         let r = Rect::new(top.x - w / 2.0, top.y, w, 30.0 * m);
         draw_line(hook.x, hook.y, top.x, top.y + 5.0 * m, m, fade(SILVER, 0.7));
