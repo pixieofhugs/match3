@@ -195,7 +195,7 @@ pub fn win_hero(jw: &Jewels, from: [Vec2; 6], c: Vec2, rad: f32, t: f32, now: f3
     // the resting rays come in as it casts: soft beams, brightest at the spell and fading to nothing, feathered sides
     let rays = ease(b / 1.0);
     if rays > 0.0 {
-        let a = 0.2 * rays;
+        let a = 0.15 * rays;
         let mut mesh = Mesh { vertices: vec![], indices: vec![], texture: None };
         for i in 0..12u16 {
             let a0 = (i as f32 * 30.0).to_radians() + now * TAU / 120.0;
