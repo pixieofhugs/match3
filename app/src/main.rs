@@ -3031,13 +3031,17 @@ async fn main() {
         Ok("journal") => Screen::Journal,
         // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
         Ok("reunion") => Screen::Reunion,
-        Ok("create") => Screen::Create { editing: false },
-        Ok("startergift") => Screen::StarterGift,
+        Ok("create") => Screen::Create,
         Ok("bankempty") => Screen::BankEmpty,
         Ok("breakover") => Screen::BreakOver,
         Ok("edit") => Screen::Edit,
+        // a first-launch beat by name (sky, fall, hatch, name, who, breathe, cast), with a fresh SIGILS_BANK save
+        Ok(b) if screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
+            Screen::Onboard(screen::Beat::ALL.into_iter().find(|x| format!("{x:?}").eq_ignore_ascii_case(b)).unwrap_or(screen::Beat::Sky))
+        }
         _ => match screen::first(save.bumbleina.is_some(), save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
             Screen::Main if resumed => Screen::Pause, // a moment over the board before it plays on
+            Screen::Main if !save.gifted => Screen::Onboard(screen::Beat::Breathe), // closed between Who and Cast: the gift is still owed
             first => first,
         },
     };
@@ -3392,7 +3396,7 @@ async fn main() {
             }
         }
         // the letter test keys stay off where letters are typed
-        let keys = desktop && test_run && !matches!(mode, Screen::Create { .. } | Screen::Journal);
+        let keys = desktop && test_run && !matches!(mode, Screen::Create | Screen::Onboard(_) | Screen::Journal);
         let played = save.today.tick(clock.now, screens::focus_done::local_offset(clock.now), mode == Screen::Play);
         if clock.tick(&mut save, keys, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) | played {
             store.write(&save);
@@ -3599,12 +3603,12 @@ async fn main() {
                 evs.extend(screens::journal::draw(&me, &mut save, &store, &lines, today, &jw))
             }
             Screen::Reunion => evs.extend(screens::reunion::draw(&me, &mut save, &store, &jw, &bee)),
-            Screen::Create { editing } => {
-                evs.extend(screens::create::draw(&mut me, editing, &mut save, &store, &jw, &bee));
+            Screen::Create => {
+                evs.extend(screens::create::draw(&mut me, &mut save, &store, &jw, &bee));
                 screens::poke::at(&me, Mock::new().r(103.0, 88.0, 184.0, 166.0));
                 bee.outfit = me.outfit as usize;
             }
-            Screen::StarterGift => evs.extend(screens::starter_gift::draw(&me, &jw, &bee)),
+            Screen::Onboard(beat) => evs.extend(screens::onboard::draw(beat, &mut me, &mut save, &store, &jw, &bee)),
             Screen::BreakOver => {
                 evs.extend(screens::break_over::draw(&mut save, &store, clock.now, &mut one_more, &mut gift, &jw, &bee));
                 screens::poke::at(&me, Mock::new().r(65.0, 95.0, 260.0, 200.0));
@@ -3823,7 +3827,7 @@ async fn main() {
             if matches!(to, Screen::Stats { .. }) && !matches!(mode, Screen::Stats { .. }) {
                 stats = log::summary(&log::read_all(&log::path()), log::now_ms(), save.created_ms);
             }
-            if matches!(mode, Screen::Create { .. }) && !matches!(to, Screen::Create { .. }) {
+            if mode == Screen::Create && to != mode {
                 // leaving Create drops an unsaved draft
                 me = save.bumbleina.clone().unwrap_or_default();
                 bee.outfit = me.outfit as usize;
@@ -3983,7 +3987,7 @@ fn event_sound(ev: &Event) -> Option<&'static str> {
         OpenPause | OpenSettings | OpenPot | OpenFeed | OpenHerbarium | OpenJournal | OpenGarden | OpenHouse | OpenMap => "popup-open",
         Resume => "popup-close",
         Begin => "focus-start",
-        Meet { .. } => "create-confirm",
+        Meet => "create-confirm",
         LevelWon => "win-stinger",
         LevelLost => "out-of-moves",
         BankRanOut => "bank-empty",
@@ -3995,7 +3999,7 @@ fn event_sound(ev: &Event) -> Option<&'static str> {
 fn screen_sound(from: Screen, to: Screen) {
     match (from, to) {
         (_, Screen::Bloom) => sfx::play("bloom-reveal"),
-        (_, Screen::StarterGift) => sfx::play("starter-gift"),
+        (_, Screen::Onboard(screen::Beat::Cast)) => sfx::play("starter-gift"),
         (_, Screen::Reunion) => sfx::play("reunion"),
         _ => {}
     }

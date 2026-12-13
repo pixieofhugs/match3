@@ -17,7 +17,7 @@ app/                starshinesigils: macroquad binary, play mode, plus desktop-o
   src/store.rs      the save file: save.json in platform::files_dir(), temp file + rename
   src/platform.rs   phone calls (files_dir, schedule_bell, cancel_bell) via JNI into MainActivity; desktop stand-ins
   src/screen.rs     the `Screen` enum, `next()` (the pure route table) and `route()` (adds the play lock and bonus-roll checks), tested
-  src/screens/      one module per Focus, Home, Care and First-run screen (FocusSetup … StarterGift)
+  src/screens/      one module per Focus, Home, Care and First-run screen (FocusSetup … Onboard)
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
 app/fonts/          Mystery Quest (body text everywhere), Cinzel Decorative Bold, Pacifico; all SIL OFL with licences beside them, all compiled into the binary
 app/audio/          music and sound effects (ACE-Step, Stable Audio 3; LICENCES.md beside them), compiled in; played by name through app/src/sfx.rs
@@ -36,7 +36,7 @@ build-android.sh    cross-compiles the .so, builds the APK with Gradle, installs
 - **The renderer only animates.** `Game::swap` returns `Vec<Step>`, one per cascade wave (`cleared`, then `falls` as (from, to), then `spawned`). The app plays these back and then draws `game.cells`. Game logic never lives in `app`.
 - **Cells are row-major indices** (`i = y * w + x`) everywhere.
 - **Gravity passes through holes.** Gems drop to the lowest open slot in their column, ignoring holes, so every part of a shaped board refills.
-- **App screens:** the `Screen` enum in `app/src/screen.rs`: Main (the garden, the start screen), LevelStart, Play, Pause, Win, OutOfMoves, BankEmpty, Settings, Stats, Edit and Rig (desktop only), plus a module in `screens/` each for FocusSetup, FocusRun, FocusDone, PotSheet, Bloom, Feed, Herbarium, Journal, Reunion, Create and StarterGift. `main.rs` keeps the loop, the board screens and shared drawing.
+- **App screens:** the `Screen` enum in `app/src/screen.rs`: Main (the garden, the start screen), LevelStart, Play, Pause, Win, OutOfMoves, BankEmpty, Settings, Stats, Edit and Rig (desktop only), plus a module in `screens/` each for FocusSetup, FocusRun, FocusDone, PotSheet, Bloom, Feed, Herbarium, Journal, Reunion, Create and Onboard (first launch). `main.rs` keeps the loop, the board screens and shared drawing.
 
 ## Level format
 ```

@@ -97,6 +97,8 @@ pub const PLUM: Color = hex(0x7a2a62);
 pub const CREAM: Color = hex(0xfff6c8);
 pub const CREAM_PALE: Color = hex(0xfff6dc);
 pub const CREAM_GLOW: Color = Color::new(1.0, 0.96, 0.8, 1.0);
+/// A just-hatched starling, still half light (#603): her sprite tinted pale before she settles to white.
+pub const HALF_LIGHT: Color = Color::new(1.0, 0.97, 1.0, 0.92);
 pub const MOON_PALE: Color = Color::new(1.0, 0.965, 0.81, 1.0);
 
 // Golds: EARNED only (moves gained, gifts, lit stars, reward stamps). Never a title, a pick or a plain chip.

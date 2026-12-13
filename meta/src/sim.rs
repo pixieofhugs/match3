@@ -110,6 +110,7 @@ pub fn run(sc: &Scenario) -> Report {
             save.rewards.touch(day0 + 9 * 3600);
             if d == 0 {
                 save.meet(Bumbleina::default());
+                save.starter_gift();
                 day.earned.gift = crate::STARTER_GIFT;
             }
             let step = sc.preset.focus_min as u64 * 60 + sc.preset.break_min as u64 * 60 + 600;
