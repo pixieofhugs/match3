@@ -20,6 +20,7 @@ pub use parts::*;
 pub mod garden;
 pub mod herbarium;
 pub mod housemap_takes;
+pub mod button_takes;
 pub mod intro;
 pub mod journal;
 pub mod kitchen;

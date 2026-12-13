@@ -1687,7 +1687,10 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     }
 
     stage::part(2, k.r(8.0, 500.0, 374.0, 130.0));
-    ev = if screens::housemap_takes::take().is_some() {
+    let take_c = screens::housemap_takes::is_c();
+    ev = if take_c {
+        screens::housemap_takes::lockets_c(&k, jw, ready.iter().any(|&r| r), now).map(|i| [Event::OpenGarden, Event::OpenKitchen, Event::OpenGarden][i as usize]).or(ev)
+    } else if screens::housemap_takes::take().is_some() {
         screens::PLACE_TEX.with(|t| t.get().and_then(|t| screens::housemap_takes::lane(&k, jw, &t[0], ready.iter().any(|&r| r), now))).map(|i| [Event::OpenGarden, Event::OpenKitchen, Event::OpenGarden][i as usize]).or(ev)
     } else {
         places(&k, jw, player as usize, ready, now).or(ev)
@@ -1703,7 +1706,8 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     jewel::silver_line(t0, t1, 3.0 * m);
     jewel::silver_line(k.p(8.0, ty + 10.0), k.p(382.0, ty + 10.0), 1.0 * m);
 
-    let fc = k.p(64.0, 728.0);
+    use screens::housemap_takes::{C_FEED, C_FOCUS, C_PLAY};
+    let fc = if take_c { k.p(C_FOCUS.x, C_FOCUS.y) } else { k.p(64.0, 728.0) };
     if screens::locket_btn(jw, fc, 34.0 * m, 4, "focus", m, now, &|c| icon::draw(Icon::Focus, c, 40.0 * m, WHITE)) {
         ev = Some(Event::OpenFocus);
     }
@@ -1715,13 +1719,13 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
             ev = Some(Event::OpenSeal);
         }
     }
-    let hc = k.p(326.0, 728.0);
+    let hc = if take_c { k.p(C_FEED.x, C_FEED.y) } else { k.p(326.0, 728.0) };
     let energy = garden.energy;
     if screens::locket_btn(jw, hc, 34.0 * m, 0, "feed", m, now, &|c| screens::star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * m, energy, &|_| 0.0, now)) {
         ev = Some(Event::OpenFeed);
     }
     // Play: the same locket, bigger, the six runes turning round the moon inside it; a pink halo marks it the main way in
-    let pc = k.p(195.0, 702.0);
+    let pc = if take_c { k.p(C_PLAY.x, C_PLAY.y) } else { k.p(195.0, 702.0) };
     let pr = 62.0 * m;
     jw.glow(pc, (150.0 + 12.0 * (now * 1.4).sin()) * m, GLOW_PINK.with_alpha(0.22));
     if screens::locket_btn(jw, pc, pr, 5, &format!("play · {level}"), m, now, &|c| {
@@ -2574,6 +2578,9 @@ fn ribbon_in(r: Rect, label: &str, pen: impl Into<Pen>, on: bool) {
 }
 /// `ribbon` at `lit` 0 (darkened) to 1 (full colour), for one that fades up.
 fn ribbon_lit(r: Rect, label: &str, pen: impl Into<Pen>, lit: f32) {
+    if screens::button_takes::take().is_some() {
+        return screens::button_takes::draw(None, r, label, lit > 0.5, get_time() as f32);
+    }
     let n = r.w * 0.07;
     let (l, y) = (r.x, r.center().y);
     let shade = |c: Color| mix(c, PILL_DARK, 0.6 * (1.0 - lit));
@@ -2588,6 +2595,9 @@ fn ribbon_lit(r: Rect, label: &str, pen: impl Into<Pen>, lit: f32) {
 /// The in-game popups' main action (#363): the house ribbon on a soft pink glow, a white sparkle drifting along it
 /// every 3.2s. No pills.
 fn ribbon_btn(jw: &Jewels, r: Rect, label: &str, pen: impl Into<Pen>, m: f32, now: f32, on: bool) {
+    if screens::button_takes::take().is_some() {
+        return screens::button_takes::draw(Some(jw), r, label, on, now);
+    }
     if !on {
         ribbon_in(r, label, pen, false); // no glow or sparkle
         return;

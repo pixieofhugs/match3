@@ -103,3 +103,34 @@ pub fn draw(k: &Mock, jw: &Jewels, which: &str, now: f32) {
     });
     place::header(jw, k, if house { "the house" } else { "the map" }, if house { 0 } else { 3 }, 9, now);
 }
+
+/// Take c (Molly's idea): no lane; House and Map are round lockets like Focus and Feed, the four round Play.
+/// Returns 1 house, 2 map when tapped. Positions in mock px: `C_FOCUS`, `C_FEED`, `C_PLAY` are used by Main.
+pub fn lockets_c(k: &Mock, jw: &Jewels, ready: bool, now: f32) -> Option<u8> {
+    let m = k.m;
+    let mut ev = None;
+    TEX.with(|tex| {
+        for (id, at, gem, name) in [(1u8, C_HOUSE, 1usize, "house"), (2, C_MAP, 3, "map")] {
+            let c = k.p(at.x, at.y);
+            let t = &tex[id as usize - 1];
+            if locket_btn(jw, c, 34.0 * m, gem, name, m, now, &|c| {
+                let w = 54.0 * m;
+                pic(t, c + vec2(0.0, w * 0.5 * t.height() / t.width()), w, WHITE);
+            }) {
+                ev = Some(id);
+            }
+            if id == 2 && (ready || std::env::var("SIGILS_HMREADY").is_ok()) {
+                notify_dot(jw, c + vec2(26.0, -26.0) * m, 9.0 * m, "", now);
+            }
+        }
+    });
+    ev
+}
+pub const C_PLAY: Vec2 = vec2(195.0, 650.0);
+pub const C_FOCUS: Vec2 = vec2(60.0, 606.0);
+pub const C_FEED: Vec2 = vec2(330.0, 606.0);
+pub const C_HOUSE: Vec2 = vec2(84.0, 722.0);
+pub const C_MAP: Vec2 = vec2(306.0, 722.0);
+pub fn is_c() -> bool {
+    take().as_deref() == Some("c")
+}
