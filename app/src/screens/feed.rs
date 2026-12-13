@@ -135,7 +135,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     // under the header's title. A food let go anywhere on her feeds her.
     jw.glow(k.p(200.0, 157.0), 130.0 * m, GLOW_LAVENDER.with_alpha(0.3));
     let her = k.r(125.0, 76.0, 150.0, 170.0);
-    chibi::draw(bee.art, chibi::Act::Feed, k.r(125.0, 83.5, 150.0, 147.0), now);
+    chibi::draw(bee.art, chibi::Act::Feed, k.r(125.0, 83.5, 150.0, 147.0));
     let wished = chosen.is_some() && chosen == save.want;
     // desktop testing (with SIGILS_BANK): SIGILS_FED_T=s pins the feeding moment's clock, to shoot each beat
     static FED_PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();

@@ -955,7 +955,7 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, pot: Option<Pot>
     }
     if !lid_on || lid_off > 0.0 {
         // she stirs from the waist up, her crop line on the rim; dinner's lid keeps her out until it flips off
-        chibi::draw(bee.art, chibi::Act::Kitchen, Rect::new(pc.x - 62.0 * m, pc.y - 150.0 * m, 124.0 * m, 150.0 * m), now);
+        chibi::draw(bee.art, chibi::Act::Kitchen, Rect::new(pc.x - 62.0 * m, pc.y - 150.0 * m, 124.0 * m, 150.0 * m));
     }
     for i in 0..5 {
         let u = (now * 0.35 + i as f32 / 5.0).fract();

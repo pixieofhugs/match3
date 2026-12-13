@@ -42,13 +42,18 @@ fn reaction(age: f32) -> Option<Expression> {
 }
 
 pub struct Rig {
-    /// One body per outfit (dress, overalls, prince). All share the same head pixels, so every face layer fits every outfit.
-    bodies: [Texture2D; 3],
     pub outfit: usize,
     /// Which chibi art the pages show (set from her pronouns, see `chibi::Art`).
     pub art: crate::chibi::Art,
     /// Set by whoever drives her; nothing in the game sets it yet. Dev preview: SIGILS_FACE=wink|sleepy|surprised.
     pub expression: Expression,
+    /// The rig's textures, decoded the first time `draw_waving` runs: only the desktop preview (SIGILS_BEE) ever does (#779).
+    parts: std::cell::OnceCell<Parts>,
+}
+
+struct Parts {
+    /// One body per outfit (dress, overalls, prince). All share the same head pixels, so every face layer fits every outfit.
+    bodies: [Texture2D; 3],
     /// Side curls per outfit: [left, right]. Cut out by tools/art/split_hair.py at CURL_AT.
     curls: [[Texture2D; 2]; 3],
     /// Wave drawings per outfit; None where the arm is still part of the body art (#25: dress only so far).
@@ -145,6 +150,18 @@ const GRID: usize = 8;
 
 impl Rig {
     pub fn new() -> Rig {
+        let expression = match std::env::var("SIGILS_FACE").as_deref() {
+            Ok("wink") => Expression::Wink,
+            Ok("sleepy") => Expression::Sleepy,
+            Ok("surprised") => Expression::Surprised,
+            _ => Expression::Neutral,
+        };
+        Rig { outfit: 0, art: Default::default(), expression, parts: Default::default() }
+    }
+}
+
+impl Parts {
+    fn load() -> Parts {
         let files: [&[u8]; 20] = [
             include_bytes!("../art/bumbleina/body-dress.png"),
             include_bytes!("../art/bumbleina/body-overalls.png"),
@@ -171,20 +188,12 @@ impl Rig {
         let tex = |b: &[u8]| Texture2D::from_image(&images[files.iter().position(|f| *f == b).expect("in files")]);
         let eyes = |tex| Layer { tex, at: vec2(346.0, 158.0) };
         let mouth = |tex| Layer { tex, at: vec2(393.0, 215.0) };
-        Rig {
+        Parts {
             bodies: [
                 tex(include_bytes!("../art/bumbleina/body-dress.png")),
                 tex(include_bytes!("../art/bumbleina/body-overalls.png")),
                 tex(include_bytes!("../art/bumbleina/body-prince.png")),
             ],
-            outfit: 0,
-            art: Default::default(),
-            expression: match std::env::var("SIGILS_FACE").as_deref() {
-                Ok("wink") => Expression::Wink,
-                Ok("sleepy") => Expression::Sleepy,
-                Ok("surprised") => Expression::Surprised,
-                _ => Expression::Neutral,
-            },
             curls: [
                 [tex(include_bytes!("../art/bumbleina/curl-dress-l.png")), tex(include_bytes!("../art/bumbleina/curl-dress-r.png"))],
                 [tex(include_bytes!("../art/bumbleina/curl-overalls-l.png")), tex(include_bytes!("../art/bumbleina/curl-overalls-r.png"))],
@@ -209,12 +218,16 @@ impl Rig {
             mouth_surprised: mouth(tex(include_bytes!("../art/bumbleina/mouth-surprised.png"))),
         }
     }
+}
+
+impl Rig {
 
     /// Draws her standing with her feet at `feet`, `height` pixels tall, a wave `wave` seconds in (outside 0..WAVE her arm rests).
     /// Only the desktop rig preview (`Screen::Rig`) draws her this way now: the pages use `chibi`. Only outfits with arm art wave.
     pub fn draw_waving(&self, feet: Vec2, height: f32, t: f32, talking: bool, wave: f32) {
-        let o = self.outfit % self.bodies.len();
-        let body = &self.bodies[o];
+        let parts = self.parts.get_or_init(Parts::load);
+        let o = self.outfit % parts.bodies.len();
+        let body = &parts.bodies[o];
         let k = height / body.height();
         let to_screen = |p: Vec2| feet + (p - FEET) * k;
         crate::screens::speaker(feet - vec2(0.0, height * 0.72)); // her face, for bubble dots
@@ -226,8 +239,8 @@ impl Rig {
             });
         };
         put(body, body_offset(wave));
-        let waving = self.arms[o].is_some() && (0.0..WAVE).contains(&wave);
-        if let Some(arm) = &self.arms[o] {
+        let waving = parts.arms[o].is_some() && (0.0..WAVE).contains(&wave);
+        if let Some(arm) = &parts.arms[o] {
             let p = pose(wave);
             if p.up {
                 draw_skinned(&arm.up, UP_AT, ARM_GRID, &|q| to_screen(bend(q, UP_BONES, p.upper, p.fore)));
@@ -240,22 +253,22 @@ impl Rig {
             put(&arm.cuff, ARM_AT);
         }
         let kick = if waving { track(wave, CURL_KICK) } else { 0.0 };
-        for (side, curl) in self.curls[o].iter().enumerate() {
+        for (side, curl) in parts.curls[o].iter().enumerate() {
             draw_curl(curl, side, t, kick, &to_screen);
         }
         let face = POKED.get().and_then(|at| reaction(t - at)).unwrap_or(self.expression);
         let eyes = match face {
-            Expression::Wink => Some(&self.eyes_wink),
-            Expression::Sleepy => Some(&self.eyes_sleepy),
-            _ if blinking(t) => Some(&self.eyes_closed),
+            Expression::Wink => Some(&parts.eyes_wink),
+            Expression::Sleepy => Some(&parts.eyes_sleepy),
+            _ if blinking(t) => Some(&parts.eyes_closed),
             _ => None,
         };
         let mouth = if talking {
-            [None, Some(&self.mouth_half), Some(&self.mouth_open), Some(&self.mouth_half)][(t * 7.0) as usize % 4]
+            [None, Some(&parts.mouth_half), Some(&parts.mouth_open), Some(&parts.mouth_half)][(t * 7.0) as usize % 4]
         } else if face == Expression::Surprised {
-            Some(&self.mouth_surprised)
+            Some(&parts.mouth_surprised)
         } else if waving && (0.04..1.75).contains(&wave) {
-            Some(&self.mouth_open) // anticipation: she smiles open-mouthed as the arm starts up
+            Some(&parts.mouth_open) // anticipation: she smiles open-mouthed as the arm starts up
         } else {
             None
         };

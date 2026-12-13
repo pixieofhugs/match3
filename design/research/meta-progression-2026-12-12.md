@@ -35,7 +35,7 @@ Good meta progression doesn't come from having many systems. It comes from a few
 1. **Every small loop is a treat by itself.** One gesture, one immediate response, a little juice. If a step has no feel, cut it or merge it (if each small part feels good, it won't feel like work).
 2. **Every resource has a visible next step and an end.** A good that piles up with no use is a broken chain. Show the chain on screen, the way the Community Center shows the room it restores.
 3. **One scarce resource ties the systems together.** In Persona it's days; for us, **focus minutes** (real-life time). Choices about where minutes go are the interesting decisions; collecting is not.
-4. **Readable over numerous.** A few rules that interact (Factorio) beat many isolated systems (the Stellaris critique). Readability keeps the whole in view for the player, but each piece must still make sense on its own.
+4. **Readable over numerous.** A few rules that interact (Factorio) beat many isolated systems (the Stellaris critique). Players can enjoy a whole too big to hold in their head, but each piece must still make sense on its own.
 5. **Show the whole state at a glance.** Township's one screen and Stardew's town both let you see "what's ready / what's next" without visiting four pages.
 6. **A stable loop with changing arcs.** Keep the core loop fixed (focus → match → reward) and add new arcs (a new plant, a new animal, a new room) on top, so the game stays fresh without new chores.
 7. **Never value time spent.** No streak penalties, nothing lost by being away, and rewards for *coming back* and for *breaks*, not for staying.

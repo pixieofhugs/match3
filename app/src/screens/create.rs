@@ -126,7 +126,7 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
         }
     }
     arch(jw, k.r(133.0, 78.0, 124.0, 180.0), m);
-    chibi::draw(bee.art, chibi::Act::Create, k.r(103.0, 88.0, 184.0, 166.0), now);
+    chibi::draw(bee.art, chibi::Act::Create, k.r(133.0, 88.0, 124.0, 166.0));
     twinkle(jw, k.p(132.0, 110.0), 24.0 * m, now, 0.0);
     twinkle(jw, k.p(266.0, 206.0), 16.0 * m, now, 1.0);
 

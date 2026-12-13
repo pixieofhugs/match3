@@ -122,7 +122,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     let mut ev = header(jw, &k, "Focus", true, None).then_some(Event::Back);
     let cx = k.p(195.0, 0.0).x;
     // Bumbleina hovering at the top, her cloud under her
-    chibi::draw(bee.art, chibi::Act::FocusSetup, k.r(115.0, 70.0, 160.0, 176.0), now);
+    chibi::draw(bee.art, chibi::Act::FocusSetup, k.r(115.0, 70.0, 160.0, 176.0));
     let cloud_r = k.r(105.0, 260.0, 180.0, 56.0);
     super::cloud(&k, cloud_r, &["let's focus together!"], cloud_r.y + 16.0 * m, super::her_face().unwrap_or(k.p(195.0, 130.0)), now);
 
