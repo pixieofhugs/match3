@@ -436,7 +436,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
             if moving.is_some_and(|(t, pot, _)| pot == i && t < 2.9) {
                 p = Plot { bud: p.bud.or(moving.map(|m| m.2)), bloomed: true, frac: 1.0 }; // the harvest is still in the plant
             }
-            let card = format!("{}: {} \u{2728}", p.bud.map_or("empty plot".to_string(), bud_name), line(&save.garden, i, &p)); // a hold says what grows here (#619)
+            let card = format!("{}: {} \u{2728}", p.bud.map_or("empty plot".to_string(), |b| bud_name(b).to_lowercase()), line(&save.garden, i, &p)); // a hold says what grows here (#619)
             let tap = Locket::new(c, r, GREEN as usize).ring(chosen).hold(&card).draw(jw, &|c| match p.bud {
                 Some(b) => {
                     locket_ground(c, r, matches!(b, Bud::Crystal(_)));
