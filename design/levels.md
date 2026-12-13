@@ -19,9 +19,9 @@
 ## Difficulty knobs
 In rough order of strength:
 - **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54). Exception: jar levels mostly use 4 colours (at 5 the one-move bot did badly on them); medium jar levels 50, 51, 59, 63, 71, 80, 87, 92, 96, 99 use 4 colours too. Level 52 (jars, medium) went to 4 colours in #773 (5 colours needed 50 moves). See the #66 assumptions.
-- **moves:** 20–35 is the usual range; jar, hex chain, seed and blocker levels run outside it (11 to 78). Current counts are in the per-level table in § Win rates. The bots play one move at a time and can't set up a seed's drop or build a blast on purpose, so seed and stone levels need spare moves to reach the § Schedule targets. Per #65's assumption, revisit with play data (#202).
+- **moves:** 20–35 is the usual range; jar, hex chain, seed and blocker levels run outside it (11 to 78). Named exceptions to any move cap: jar levels 50, 51, 59, 71 and 99 run 55-78 moves (accepted in #786; jars always start empty, so there is no knob to trim them). Current counts are in the per-level table in § Win rates. The bots play one move at a time and can't set up a seed's drop or build a blast on purpose, so seed and stone levels need spare moves to reach the § Schedule targets. Per #65's assumption, revisit with play data (#202).
   - **Check against a human** (short move counts the bots may misread): 39, 48, 65, 74, 77.
-  - Stone levels are capped at 40 moves; with the Fair bot 56-58 now sit at 21-29. Named exceptions: 87 and 99 mix goal stones with jars.
+  - Stone levels are capped at 40 moves; with the Fair bot 56-58 now sit at 21-29. Named exceptions: 59, 87 and 99 mix goal stones with jars.
 - **goal size**
 - **blocker count and layers**
 - **board shape**
