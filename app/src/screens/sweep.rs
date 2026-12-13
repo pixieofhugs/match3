@@ -47,6 +47,11 @@ impl Sweep {
     }
 }
 
+/// The locket under `p` that counts (`on[i]`: a ready dinner, a full basket); `centre(i)` is locket i's middle.
+pub fn over_locket(on: &[bool], p: Vec2, centre: impl Fn(usize) -> Vec2, reach: f32) -> Option<usize> {
+    (0..on.len()).find(|&i| on[i] && p.distance(centre(i)) <= reach)
+}
+
 /// Whether the finger is down: a held mouse button, which on a phone also needs a touch.
 pub fn finger_down() -> bool {
     crate::drag_held() || is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty())

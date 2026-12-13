@@ -6,7 +6,7 @@ use super::*;
 use crate::store::Store;
 use coven_meta::barn::{Animal, Barn, Stall, LIGHT_COST, SUN};
 use coven_meta::Save;
-use super::sweep::{self, Sweep};
+use super::sweep::{self, over_locket, Sweep};
 use std::cell::{Cell, RefCell};
 
 /// The collect moment is drawn on a 3.6 s timeline for one item (it lands at `LAND`) but runs `SECS` real seconds,
@@ -112,11 +112,6 @@ fn begin(a: Animal, n: u32) {
 
 fn log_collect(items: u32) {
     crate::log::log("barn_collect", &format!("items={items} taps=1 secs={SECS}"));
-}
-
-/// The picker locket under `p`, if its animal has a basket (`full`); `centre(i)` is locket i's middle.
-fn over_locket(full: &[bool], p: Vec2, centre: impl Fn(usize) -> Vec2, reach: f32) -> Option<usize> {
-    (0..full.len()).find(|&i| full[i] && p.distance(centre(i)) <= reach)
 }
 
 /// A sweep crossing animal `i`: its basket goes to the pantry. Some((animal, items)) when it had any.

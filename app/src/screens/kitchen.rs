@@ -11,7 +11,7 @@ use coven_meta::garden::{Bud, GREEN};
 use coven_meta::kitchen::{self, Dish, Ingredient, Lack, AMBER, FIRE_COST, MAX_BURNERS};
 use coven_meta::xp::{level_of, Unlock};
 use coven_meta::Save;
-use super::sweep::{self, Sweep};
+use super::sweep::{self, over_locket, Sweep};
 use std::cell::{Cell, RefCell};
 use std::f32::consts::{FRAC_PI_2, PI};
 
@@ -54,6 +54,8 @@ thread_local! {
     /// A drag along the burner lockets (#812), the dishes it has collected so far, and their pops: (when, locket).
     static SWEEP: RefCell<Option<Sweep>> = const { RefCell::new(None) };
     static GOT: RefCell<Vec<(usize, Dish)>> = const { RefCell::new(Vec::new()) };
+    /// Pop sounds waiting for their ring: (when, sound).
+    static SOUNDS: RefCell<Vec<(f64, &'static str)>> = const { RefCell::new(Vec::new()) };
     static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
     static MODE: Cell<Mode> = const { Cell::new(Mode::Burners) };
     /// Where the book returns to.
@@ -97,13 +99,13 @@ thread_local! {
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
 }
 
-/// The burner locket under `p` that has dinner ready (`ready`); `centre(i)` is locket i's middle.
-fn over_locket(ready: &[bool], p: Vec2, centre: impl Fn(usize) -> Vec2, reach: f32) -> Option<usize> {
-    (0..ready.len()).find(|&i| ready[i] && p.distance(centre(i)) <= reach)
-}
-
 /// How far apart a sweep's collect beats start, in seconds.
 const STAGGER: f64 = 0.12;
+
+/// When the next sweep pop starts: now, but never within STAGGER of the one before it (`last`).
+fn next_pop(now: f64, last: Option<f64>) -> f64 {
+    last.map_or(now, |l| now.max(l + STAGGER))
+}
 
 /// The burner to open on (#690): the first with dinner ready among the `lit` ones, else the last pick `last`.
 fn first_ready(k: &kitchen::Kitchen, lit: usize, last: usize) -> usize {
@@ -400,8 +402,9 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
         if let Some(d) = save.kitchen.collect(i) {
             crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
             let n = GOT.with_borrow(Vec::len);
-            sfx::play(["pop-1", "pop-2"][n.min(1)]);
-            POPS.with_borrow_mut(|p| p.push((get_time() + STAGGER * n as f64, i)));
+            let at = next_pop(get_time(), POPS.with_borrow(|p| p.last().map(|q| q.0)));
+            SOUNDS.with_borrow_mut(|s| s.push((at, ["pop-1", "pop-2"][n.min(1)])));
+            POPS.with_borrow_mut(|p| p.push((at, i)));
             GOT.with_borrow_mut(|g| g.push((i, d)));
             store.write(save);
         }
@@ -410,7 +413,15 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
     if f.began {
         GOT.with_borrow_mut(Vec::clear);
         POPS.with_borrow_mut(Vec::clear);
+        SOUNDS.with_borrow_mut(Vec::clear);
     }
+    SOUNDS.with_borrow_mut(|s| s.retain(|&(at, name)| {
+        let due = at <= get_time();
+        if due {
+            sfx::play(name);
+        }
+        !due
+    }));
     let swept = f.lifted == Some(true) || sweep.as_ref().is_some_and(Sweep::sweeping);
     if f.lifted == Some(true) && !save.swiped {
         save.swiped = true;
@@ -1342,6 +1353,13 @@ mod tests {
         TRIES.set(t);
         assert_eq!(TRIES.take(), (3, 1)); // `cook` reads and clears it
         assert_eq!(TRIES.get(), (0, 0));
+    }
+
+    #[test]
+    fn sweep_pops_trail_the_last_pop_not_the_crossing() {
+        assert_eq!(next_pop(5.0, None), 5.0);
+        assert!((next_pop(5.0, Some(5.0)) - 5.12).abs() < 1e-9, "a flick spaces out");
+        assert_eq!(next_pop(6.0, Some(5.0)), 6.0, "a slow drag pops as it crosses");
     }
 
     #[test]
