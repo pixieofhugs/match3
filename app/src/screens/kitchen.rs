@@ -399,8 +399,8 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
             }).tapped;
             let f = bi.dish.map_or(0.0, |d| if d.minutes() == 0 { 1.0 } else { bi.done_min as f32 / d.minutes() as f32 });
             place::progress_ring(c, r, AMBER_GEM, f, m);
-            if ready {
-                if !lantern_on() { notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now) }
+            if ready && !lantern_on() {
+                notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
             }
             place::caption(c, r, &format!("burner {}", i + 1), chosen, 1.0, m);
             if tap && moving.is_none() && i != pick {

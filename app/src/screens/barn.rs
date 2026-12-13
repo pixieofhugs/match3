@@ -229,8 +229,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
                 beast(b, g, r * 1.2, 0.0, 0.0, 1.0)
             }).tapped;
             place::progress_ring(c, r, SUN as usize, fill(b, st), m);
-            if st.basket > 0 {
-                if !lantern_on() { notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now) }
+            if st.basket > 0 && !lantern_on() {
+                notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
             }
             place::caption(c, r, NAMES[b as usize], chosen, 1.0, m);
             if let Some(u) = POPS.with_borrow(|p| p.iter().find(|q| q.1 == i).map(|q| (get_time() - q.0) as f32 / 0.45)).filter(|u| (0.0..1.0).contains(u)) {

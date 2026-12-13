@@ -230,8 +230,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         });
         let f = if moving.is_some_and(|(t, j, ..)| j == i && t < 3.0) { 1.0 } else { frac(&save.caves, i) };
         place::progress_ring(c, r, VIOLET, f, m);
-        if f >= 1.0 {
-            if !lantern_on() { notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now) }
+        if f >= 1.0 && !lantern_on() {
+            notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
         }
         let label = n.bud.map_or(if i < CRYSTAL_NOOKS { "crystal" } else { "mushroom" }.to_string(), |b| bud_name(b).to_lowercase());
         place::caption(c, r, &label, chosen, if n.bud.is_some() { 1.0 } else { 0.6 }, m);
