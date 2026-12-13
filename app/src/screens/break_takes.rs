@@ -2,6 +2,7 @@
 //! cue = the break begins (after the cast): a body cue, lay me face-down. rest = the phone woke mid-break: a nightlight, no board.
 //! back = break done, she picks the phone up: "what did you do?". back2 = answered; the welcome-back spell is a gift.
 use super::*;
+#![allow(clippy::too_many_arguments)] // prototype only; the spec moves the cue glyphs into ui::icon
 
 thread_local! {
     static CHIBI: [Texture2D; 3] = [
