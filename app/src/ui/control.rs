@@ -399,7 +399,7 @@ impl<'a> Charm<'a> {
     pub fn item(k: usize, hook: Vec2, r: f32) -> Self {
         Charm::new(CharmKind::Item(k), hook, r, NAMES[k])
     }
-    /// Its sway and twinkle start `phase` radians along, so a row doesn't swing in step.
+    /// Its sway starts `phase` radians along, so a row doesn't swing in step.
     pub fn phase(self, phase: f32) -> Self {
         Charm { phase, ..self }
     }

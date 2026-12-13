@@ -1,4 +1,4 @@
-# sparkle( / twinkle( calls allowed in the screens, as "file count" (#601).
+# sparkle( / twinkle( calls allowed in the screens, ui/ and main.rs, as "file count" (#601).
 # A sparkle means magic is happening, something was just earned, or you are here. Anything else goes.
 # This list may only shrink: drop a sparkle that means nothing and lower the file's count.
 screens/barn.rs 4
@@ -23,3 +23,6 @@ screens/reunion.rs 1
 screens/road.rs 5
 screens/stats.rs 1
 screens/thoughts.rs 2
+main.rs 17
+ui/control.rs 6
+ui/icon.rs 6
