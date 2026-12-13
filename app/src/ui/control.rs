@@ -663,7 +663,7 @@ impl<'a> Tile<'a> {
     }
 }
 
-/// A row of tabs in a star-border panel, one picked: Create's pronouns, title and hair. Returns the tab tapped.
+/// A row of tabs in a star-border panel, one picked: Create's title and hair. Returns the tab tapped.
 pub struct Segmented<'a> {
     panel: Rect,
     options: &'a [&'a str],
@@ -783,7 +783,7 @@ pub fn link_hit(x0: f32, y: f32, size: f32, w: f32, m: f32) -> Rect {
     Rect::new(x0 - 8.0 * m, mid - h / 2.0, w + 16.0 * m, h)
 }
 
-/// A place to type (Create's name and pronouns, the Journal's answer). The screen draws the words; this draws the box
+/// A place to type (Create's name, the Journal's answer). The screen draws the words; this draws the box
 /// (`boxed` gives a star-border box of that corner radius), the rose focus ring and blinking caret while `typing`, and
 /// takes the tap. `caret` is where the words end, on their baseline, `size` their px size.
 pub struct TextField {
@@ -1000,7 +1000,7 @@ pub fn tags(jw: &Jewels, k: &Mock, y: f32, words: &[&str], on: usize) -> Option<
     hit
 }
 
-/// A cream paper card (#603: the name tag, Who's custom pronouns): a plum line inset 6, a rose ribbon loop at its top
+/// A cream paper card (#603: the name tag): a plum line inset 6, a rose ribbon loop at its top
 /// centre, on a lavender glow.
 pub fn paper(jw: &Jewels, r: Rect, m: f32) {
     jw.glow(r.center(), r.w * 0.7, fade(GLOW_LAVENDER, 0.3));
