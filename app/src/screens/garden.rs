@@ -371,6 +371,10 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
         sweep::drive(&mut sweep, press, pointer(), sweep::finger_down(), cell, over, |i| {
             if kind == Picks::Look {
                 ev = Some(Event::OpenPotBloom(i)); // the sweep began on a bloom that needs a look: show it
+                if !save.swiped {
+                    save.swiped = true; // no lift frame follows, so the ghost hint would replay
+                    store.write(save);
+                }
                 return false;
             }
             match sweep_pick(&mut save.garden, i, kind) {
