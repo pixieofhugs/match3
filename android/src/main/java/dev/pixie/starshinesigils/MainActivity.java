@@ -269,6 +269,8 @@ public class MainActivity extends Activity {
     // #301: screen on/off times for screenLog when usage access is off; lost with the process, and then unknown
     private static final java.util.ArrayDeque<long[]> screenTimes = new java.util.ArrayDeque<>();
     private static long screenSince = Long.MAX_VALUE;
+    // Android 14+ queues and merges broadcasts to a cached (backgrounded) process, so the stamps would be late or missing
+    private static final boolean SCREEN_BROADCASTS = Build.VERSION.SDK_INT < 34;
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
@@ -298,11 +300,13 @@ public class MainActivity extends Activity {
 
         QuadNative.activityOnCreate(this);
 
-        IntentFilter screen = new IntentFilter(Intent.ACTION_SCREEN_ON);
-        screen.addAction(Intent.ACTION_SCREEN_OFF);
-        registerReceiver(screenReceiver, screen);
-        synchronized (screenTimes) {
-            screenSince = Math.min(screenSince, System.currentTimeMillis());
+        if (SCREEN_BROADCASTS) {
+            IntentFilter screen = new IntentFilter(Intent.ACTION_SCREEN_ON);
+            screen.addAction(Intent.ACTION_SCREEN_OFF);
+            registerReceiver(screenReceiver, screen);
+            synchronized (screenTimes) {
+                screenSince = Math.min(screenSince, System.currentTimeMillis());
+            }
         }
 
         //% MAIN_ACTIVITY_ON_CREATE
@@ -335,7 +339,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        unregisterReceiver(screenReceiver);
+        if (SCREEN_BROADCASTS) unregisterReceiver(screenReceiver);
 
         QuadNative.activityOnDestroy();
     }
@@ -522,6 +526,7 @@ public class MainActivity extends Activity {
             }
             return out.toString();
         }
+        if (!SCREEN_BROADCASTS) return null;
         synchronized (screenTimes) {
             if (from < screenSince) return null;
             for (long[] e : screenTimes)
