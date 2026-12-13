@@ -562,7 +562,7 @@ impl Shelf {
     pub fn tapped(&self, r: Rect) -> bool {
         let hit = self.tap.is_some_and(|t| r.contains(t));
         if hit {
-            TICK.set(true);
+            crate::ui::control::landed(r);
         }
         hit
     }

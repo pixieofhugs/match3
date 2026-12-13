@@ -44,7 +44,7 @@ pub fn at(me: &Bumbleina, figure: Rect) {
 /// `at` with this screen's own lines (#470).
 pub fn at_with(me: &Bumbleina, figure: Rect, lines: &[&str]) {
     let now = get_time() as f32;
-    if pressed() && figure.contains(pointer()) {
+    if control::hotspot(figure) {
         POKE.with(|s| {
             let s = &mut *s.borrow_mut();
             s.burst = Some((now, s.burst.map_or(0, |b| b.1 + 1)));

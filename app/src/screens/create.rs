@@ -183,11 +183,8 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
 
     text(Style::Label.px(13.0 * m).tint(LABEL), "outfit", vec2(x(16.0), y(542.0 + dy)), 0.0);
     for (i, (gem, label)) in [(0u8, "star dress"), (3, "overalls"), (4, "prince coat")].into_iter().enumerate() {
-        let card = |r: Rect, on: bool| {
+        let card = |r: Rect, _on: bool| {
             sv(r, 16.0 * m, m);
-            if on {
-                outline(&rrect_points(grow(r, 4.5 * m), 20.5 * m), 1.5 * m, SUN_GOLD);
-            }
             jw.draw(gem, vec2(r.center().x, r.y + 24.0 * m), 9.0 * m, now, 5500 + i as u32, Pose::default());
             text(Style::Label.px(13.0 * m).tint(SILVER), label, vec2(r.center().x, r.y + 52.0 * m), 0.5);
         };

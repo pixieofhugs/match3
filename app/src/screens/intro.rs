@@ -14,7 +14,7 @@ pub fn guide(b: &Board, (a, c): (usize, usize)) {
     draw_rectangle(0.0, hi.y, w, h - hi.y, dim);
     draw_rectangle(0.0, lo.y, lo.x, hi.y - lo.y, dim);
     draw_rectangle(hi.x, lo.y, w - hi.x, hi.y - lo.y, dim);
-    outline(&rrect_points(Rect::new(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y), b.cs * 0.18), 2.0, fade(GLOW_GOLD, 0.8));
+    outline(&rrect_points(Rect::new(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y), b.cs * 0.18), 2.0, fade(SELECTED, 0.8));
     let swipe = (b.center(c) - b.center(a)) * (0.5 + 0.5 * (get_time() as f32 * 3.0).sin()) * 0.6;
     hand(b.center(a) + swipe + vec2(0.15, 0.3) * b.cs, b.cs * 0.42);
 }

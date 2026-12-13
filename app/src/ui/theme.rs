@@ -2,6 +2,11 @@
 //! Gem colours stay in `jewel.rs`; the art modules keep their own art colours.
 //! A guard test (`app/tests/no_inline_colours.rs`) keeps colour literals out of the screens.
 //! Float twins of a hex (`ART_OUTLINE`, `PANEL`, `GLOW_LAVENDER`) are not the same bytes, so they keep their own names until a look change merges them.
+//!
+//! Colour jobs (#596). Silver is the default: titles, UI text, rims, idle controls. Rose (`SELECTED`) is a pick, and
+//! pink is the action. Violet is locked or soon. Gold is EARNED: moves gained, gifts, lit stars, the reward stamps on
+//! Win, Reunion's "+20 MOVES" (`SUN_GOLD`, `STAR_GOLD`, `GLOW_GOLD`, `TOKEN_GOLD`, `COIN_GOLD`, `LAMP`; `CREAM` is a warm white for numbers). A new use of gold must be a reward;
+//! anything else picks silver, rose or violet. The sun gem keeps its own colour.
 use macroquad::prelude::Color;
 
 pub const fn hex(h: u32) -> Color {
@@ -44,7 +49,7 @@ pub const SHADOW_DEEP: Color = Color::new(0.03, 0.01, 0.08, 1.0);
 pub const TEXT_SHADOW: Color = Color::new(0.05, 0.0, 0.12, 1.0);
 pub const HALO_DARK: Color = Color::new(0.07, 0.04, 0.17, 1.0);
 
-// Outline and silver
+// Outline and silver: the default for titles, UI text and rims
 pub const OUTLINE: Color = hex(0x160d33);
 pub const ART_OUTLINE: Color = Color::new(0.086, 0.051, 0.2, 1.0);
 pub const SILVER: Color = hex(0xe8e3ff);
@@ -75,7 +80,7 @@ pub const GLOW_POPUP: Color = Color::new(0.27, 0.14, 0.43, 1.0);
 pub const GLOW_WREATH: Color = Color::new(0.6, 0.5, 1.0, 1.0);
 pub const STAR_PALE: Color = hex(0xf2eeff);
 
-// Pink: the action colour
+// Pink: the action colour; rose (`SELECTED`) is the pick
 pub const PINK_HI: Color = hex(0xf7a0c6);
 pub const PINK: Color = hex(0xf07fae);
 pub const PINK_LO: Color = hex(0xc94b85);
@@ -86,10 +91,11 @@ pub const TAB_BOT: Color = hex(0xa8356f);
 pub const BLUSH: Color = hex(0xffd0e3);
 pub const GLOW_PINK: Color = Color::new(0.94, 0.5, 0.68, 1.0);
 pub const GLOW_CHARM: Color = Color::new(1.0, 0.55, 0.75, 1.0);
-pub const GLOW_PICK: Color = Color::new(0.95, 0.5, 0.7, 1.0);
+/// The glow under a Selected control (`ui/state.rs`).
+pub const GLOW_SELECTED: Color = Color::new(0.95, 0.5, 0.7, 1.0);
 pub const PLUM: Color = hex(0x7a2a62);
 
-// Creams and golds
+// Creams and golds: EARNED only (moves gained, gifts, lit stars, reward stamps). Never a title, a pick or a plain chip.
 pub const CREAM: Color = hex(0xfff6c8);
 pub const CREAM_PALE: Color = hex(0xfff6dc);
 pub const CREAM_GLOW: Color = Color::new(1.0, 0.96, 0.8, 1.0);
@@ -133,7 +139,8 @@ pub const PAPER_RULE: Color = hex(0xd8b4e2);
 pub const SEAL_SHEEN: Color = Color::new(1.0, 0.98, 0.94, 1.0);
 pub const SPECIMEN_TOP: Color = hex(0xfdf3e3);
 pub const SPECIMEN_FOOT: Color = hex(0xf2e2d4);
-pub const PICKED_PINK: Color = hex(0xe0609a);
+/// The ring round a Selected control: rose, the pick colour (`ui/state.rs`). A pick is not an earning, so never gold.
+pub const SELECTED: Color = hex(0xe0609a);
 pub const UNFOUND_SHADE: Color = hex(0x2a1f55);
 pub const PENCIL: Color = Color::new(0.6, 0.45, 0.6, 1.0);
 pub const PENCIL_DIM: Color = Color::new(0.55, 0.4, 0.6, 1.0);
