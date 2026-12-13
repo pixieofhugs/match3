@@ -58,7 +58,8 @@ fn land(r: Rect, why: Option<&str>) -> Response {
 
 /// How long a press rests before it is a hold, in seconds (#619).
 pub const HOLD_S: f64 = 0.45;
-/// How far (mock px) a press moves before it is a drag or sweep instead of a tap or a hold.
+/// How far (mock px) a press moves before it is a drag or sweep instead of a tap or a hold. (A shelf's own tap gives up
+/// at 12 screen px, so on a phone it can drop a drift while a hold here is still pending: harmless, nothing double-fires.)
 pub const HOLD_MOVE: f32 = 12.0;
 
 /// What a press is, `held` seconds in, having strayed `moved` mock px at most. A press that strays is a drag for good;
@@ -147,24 +148,31 @@ pub fn hold_ended() -> bool {
 /// whatever draws the drag. Without a card it is the plain `tap`. With `why` it can't act and says why on the tap.
 pub fn tap_or_hold(r: Rect, why: Option<&str>, card: Option<&str>) -> Response {
     let Some(card) = card else { return tap(r, why) };
+    if held(r, card) == Some(Phase::Tap) { land(r, why) } else { Response::default() }
+}
+
+/// Like `tap_or_hold` for a target that takes holds only: a quick tap does nothing (no tick, no squash).
+pub fn hold(r: Rect, card: &str) -> Response {
+    held(r, card);
+    Response::default()
+}
+
+/// The shared hold detector: shows `card` while the press that began on `r` rests; gives that press's phase.
+fn held(r: Rect, card: &str) -> Option<Phase> {
     let Some(v) = VERDICT.get().filter(|v| !ASLEEP.get() && crate::stage::live() && min_hit(r, MIN_HIT * Mock::new().m).contains(v.from)) else {
-        return Response::default();
+        return None;
     };
-    match v.phase {
-        Phase::Card => {
-            crate::screens::card(card, vec2(r.center().x, r.y));
-            if !CARD_UP.replace(true) {
-                OPENED.set(true);
-            }
-            Response::default()
+    if v.phase == Phase::Card {
+        crate::screens::card(card, vec2(r.center().x, r.y));
+        if !CARD_UP.replace(true) {
+            OPENED.set(true);
         }
-        Phase::Tap => land(r, why),
-        _ => Response::default(),
     }
+    Some(v.phase)
 }
 
 /// A tap on `r` that its caller already hit-tested (a bubble's go, a scrolled shelf's item): ticks and starts the squash.
-/// The only place a tick is set, so every tap sounds and moves alike (a hold detector hooks in here too, #619).
+/// The only place a tick is set, so every tap sounds and moves alike (a hold-aware target reaches it from `tap_or_hold`, on the lift).
 pub fn landed(r: Rect) {
     TICK.set(true);
     state::press(r.center());

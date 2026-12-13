@@ -41,6 +41,7 @@ This is the contract for every screen the game draws. A screen is **done** when 
 - **Motion is part of the look:** sparkles twinkle, primary buttons shimmer, the starter-gift rays turn once every 60s, and badges bob 3px. Bumbleina is animated part by part (see `design/bumbleina-rig.md`).
 - **Picture slots** (dashed boxes labelled "Bumbleina …" or "plant art") mark where art goes. Fill them with the rig or a plant sprite, never with the label.
 - **Tap targets** are at least 48 mockup px.
+- **Long-press** (#619): holding 0.45 s opens a card in her bubble with a LongPress buzz, and release closes it. Taps on hold-aware targets (satchel charms, Garden plot lockets, unfound Herbarium tiles, Feed bowls) land on release, and a move past 12 mock px is a drag. Goal sockets and blocker cells take holds only (`control::hold`). Card lines are lowercase-first, like her other lines.
 
 ## Screens and routing
 

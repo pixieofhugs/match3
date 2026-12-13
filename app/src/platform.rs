@@ -33,7 +33,6 @@ pub fn vibrate(ms: i64, strength: i32) {
 
 /// Named buzzes as (ms, strength); tune a feel by editing its line. Pixel motors vary: tune on the phone.
 #[derive(Clone, Copy)]
-#[allow(dead_code)]
 pub enum Buzz {
     Swap,
     Invalid,
