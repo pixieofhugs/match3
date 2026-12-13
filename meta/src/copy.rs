@@ -210,7 +210,36 @@ pub fn fixed_words(line: &str) -> Vec<String> {
 /// What she says when tapped on Reunion, welcoming the player back (#470).
 pub const REUNION_POKES: [&str; 5] = ["I'm so happy you're here! ✨", "you're back! the stars waited", "welcome home, star-friend", "I kept your spot warm ✨", "I'm so glad you came back"];
 
-/// What she says when tapped on StarterGift, over the gift (#470).
+/// First launch's story (#603), beat by beat. Draft: Molly's copy pass changes it here.
+pub mod onboard {
+    pub const KINGDOM: &str = "t h e   c l o u d   k i n g d o m";
+    pub const GAME: [&str; 2] = ["starshine", "sigils"];
+    pub const SKY: [&str; 2] = ["a star is falling...", "catch it"];
+    pub const FALL: [&str; 2] = ["it's warm... something's inside", "tap to help it out"];
+    pub const HATCH: [&str; 2] = ["oh! hello...", "where am i?"];
+    pub const NAME: [&str; 2] = ["i fell from so far...", "what's my name?"];
+    pub const NAME_TAG: &str = "my name is";
+    pub const NAME_HINT: &str = "keep it, or write your own";
+    pub const NAME_OK: &str = "that's me!";
+    /// The cloud on Who, live as the tags change.
+    pub const WHO: &str = "{title} {name}!";
+    pub const PRONOUNS_ASK: &str = "how should i be called?";
+    pub const CUSTOM: &str = "custom";
+    pub const PLURAL: &str = "plural";
+    pub const TITLE_ASK: &str = "and my title?";
+    /// Princess, Prince, Royal, None, in `Title` order.
+    pub const TITLES: [&str; 4] = ["princess", "prince", "royal", "none"];
+    pub const CLOTHES: &str = "my clothes follow my pronouns for now";
+    pub const BREATHE: [&str; 2] = ["my star magic is so low...", "help me gather some?"];
+    pub const IN_OUT: [&str; 2] = ["breathe in...", "and out"];
+    pub const HOLD: &str = "hold the orb while you breathe in";
+    pub const CAST: [&str; 2] = ["we did it! when you", "focus, i gather starlight"];
+    pub const MOVES: &str = "moves";
+    pub const RATE: &str = "1 minute of focus = 1 move";
+    pub const GO: &str = "cast our first spell";
+}
+
+/// What she says when tapped on first launch's Cast, over the gift (#470).
 pub const GIFT_POKES: [&str; 5] = ["it's all yours, go on! ✨", "I saved every spark for you", "one minute of focus, one move ✨", "ready when you are, star-friend", "that's a whole spell of moves!"];
 
 #[cfg(test)]

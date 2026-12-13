@@ -14,7 +14,7 @@ pub const TOUR: [Screen; 39] = {
     use Screen::*;
     [
         Journal, Main, Map, GardenPlace, Herbarium, Main, Map, BarnPlace, Map, CavesPlace, Map, Main, House, KitchenPlace, House, Main, Feed, Main, PotSheet, Main, Settings, Apps { from_settings: true }, Settings, BodyCharms, Settings,
-        Create { editing: true }, Main, FocusSetup, FocusRun, FocusDone, BreakOver, Reunion, StarterGift, LevelStart,
+        Create, Main, FocusSetup, FocusRun, FocusDone, BreakOver, Reunion, Onboard(crate::screen::Beat::Cast), LevelStart,
         Play, Pause, Win, OutOfMoves, BankEmpty,
     ]
 };
@@ -143,7 +143,7 @@ mod tests {
             Stats { .. } => (9, false), Gallery => (10, false), BankEmpty => (11, true), FocusSetup => (12, true),
             Apps { .. } => (13, true), FocusRun => (14, true), FocusDone => (15, true), PotSheet => (16, true),
             Bloom => (17, false), Feed => (18, true), Herbarium => (19, true), Journal => (20, true),
-            Reunion => (21, true), Create { .. } => (22, true), StarterGift => (23, true), BreakOver => (24, true), GardenPlace => (25, true),
+            Reunion => (21, true), Create => (22, true), Onboard(_) => (23, true), BreakOver => (24, true), GardenPlace => (25, true),
             BarnPlace => (26, true), CavesPlace => (27, true), KitchenPlace => (28, true), House => (29, true), Map => (30, true), BodyCharms => (31, true),
         }
     }

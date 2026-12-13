@@ -888,6 +888,111 @@ impl<'a> BodyLocket<'a> {
     }
 }
 
+/// "Tap here" (#603): two soft rings breathing out from `c` every 1.6 s. Taps on its circle.
+pub struct Beckon {
+    c: Vec2,
+    r: f32,
+}
+
+impl Beckon {
+    pub fn new(c: Vec2, r: f32) -> Self {
+        Beckon { c, r }
+    }
+    pub fn draw(&self) -> Response {
+        let (Beckon { c, r }, t) = (self, get_time() as f32);
+        for k in 0..2 {
+            let u = (t / 1.6 + k as f32 * 0.5).fract();
+            draw_circle_lines(c.x, c.y, r * (1.0 + 0.8 * u), 2.0 * (1.0 - u), fade(WHITE, 0.7 * (1.0 - u)));
+        }
+        tap(round_hit(*c, r * 1.4), None)
+    }
+}
+
+/// A tap anywhere on the screen: a story beat waiting for any tap (#603).
+pub fn anywhere() -> bool {
+    tapped(Rect::new(0.0, 0.0, screen_width(), screen_height()))
+}
+
+/// A paper tag on a garland (#603): cream paper with an eyelet, hung on a silver string from `hook`, its word in
+/// Speech 15 plum. Picked, it lifts to 14 below the hook with a rose outline, glow and a corner sparkle; unpicked, the
+/// paper dims toward violet and its outline fades.
+pub struct Tag<'a> {
+    hook: Vec2,
+    word: &'a str,
+    on: bool,
+    phase: f32,
+}
+
+/// A tag's look: (drop below the hook in mock px, paper, outline).
+fn tag_look(on: bool) -> (f32, Color, Color) {
+    if on {
+        (14.0, CREAM_PALE, SELECTED)
+    } else {
+        (22.0, mix(CREAM_PALE, DIM_VIOLET, 0.35), fade(PLUM, 0.5))
+    }
+}
+
+impl<'a> Tag<'a> {
+    pub fn new(hook: Vec2, word: &'a str, on: bool) -> Self {
+        Tag { hook, word, on, phase: 0.0 }
+    }
+    /// Its own sway clock, so a row doesn't swing in step.
+    pub fn phase(self, phase: f32) -> Self {
+        Tag { phase, ..self }
+    }
+    pub fn draw(&self, jw: &Jewels) -> Response {
+        let (Tag { hook, word, on, phase }, m, t) = (self, Mock::new().m, get_time() as f32);
+        let (drop, paper, line) = tag_look(*on);
+        let pen = Style::Speech.px(15.0 * m);
+        let w = measure(pen, word) + 30.0 * m;
+        let top = *hook + vec2((t * 1.1 + phase).sin() * 1.2 * m, drop * m);
+        let r = Rect::new(top.x - w / 2.0, top.y, w, 30.0 * m);
+        draw_line(hook.x, hook.y, top.x, top.y + 5.0 * m, m, fade(SILVER, 0.7));
+        if *on {
+            jw.glow(r.center(), w * 0.9, fade(GLOW_SELECTED, 0.55));
+        }
+        rrect_fill(r, 8.0 * m, |_| paper);
+        outline(&rrect_points(r, 8.0 * m), 1.6 * m, line);
+        draw_circle(top.x, top.y + 6.0 * m, 2.4 * m, line); // the eyelet
+        text(pen.tint(if *on { PLUM } else { fade(PLUM, 0.75) }), word, vec2(r.center().x, r.y + 22.0 * m), 0.5);
+        if *on {
+            jewel::sparkle(vec2(r.right() - 2.0 * m, r.y + 2.0 * m), 7.0 * m * (0.8 + 0.2 * (t * 3.0).sin()), 0.0, WHITE);
+        }
+        tap(r, None)
+    }
+}
+
+/// A garland across the screen at mock `y` holding `words` as tags, `on` the picked one. The tag tapped, if any.
+pub fn tags(jw: &Jewels, k: &Mock, y: f32, words: &[&str], on: usize) -> Option<usize> {
+    let gp = crate::screens::garland(k.p(22.0, y), k.p(368.0, y), 16.0 * k.m, 20, 4, k.m);
+    let mut hit = None;
+    for (j, w) in words.iter().enumerate() {
+        if Tag::new(gp((j as f32 + 0.5) / words.len() as f32), w, j == on).phase(j as f32).draw(jw).tapped {
+            hit = Some(j);
+        }
+    }
+    hit
+}
+
+/// A cream paper card (#603: the name tag, Who's custom pronouns): a plum line inset 6, a rose ribbon loop at its top
+/// centre, on a lavender glow.
+pub fn paper(jw: &Jewels, r: Rect, m: f32) {
+    jw.glow(r.center(), r.w * 0.7, fade(GLOW_LAVENDER, 0.3));
+    rrect_fill(r, 14.0 * m, |_| CREAM_PALE);
+    outline(&rrect_points(Rect::new(r.x + 6.0 * m, r.y + 6.0 * m, r.w - 12.0 * m, r.h - 12.0 * m), 10.0 * m), m, fade(PLUM, 0.35));
+    draw_circle_lines(r.center().x, r.y - 2.0 * m, 9.0 * m, 3.0 * m, PINK);
+}
+
+/// The tutorial's white pointing hand, its fingertip at `tip`, `s` px long (the board's guide, the first spell's orb).
+pub fn hand(tip: Vec2, s: f32) {
+    let (fw, palm) = (s * 0.26, Rect::new(tip.x - s * 0.2, tip.y + s * 0.45, s * 0.62, s * 0.55));
+    for (grow, col) in [(s * 0.06, INK), (0.0, WHITE)] {
+        draw_circle(tip.x, tip.y + fw / 2.0, fw / 2.0 + grow, col);
+        draw_rectangle(tip.x - fw / 2.0 - grow, tip.y + fw / 2.0, fw + 2.0 * grow, s * 0.6, col);
+        rrect_fill(Rect::new(palm.x - grow, palm.y - grow, palm.w + 2.0 * grow, palm.h + 2.0 * grow), s * 0.18, |_| col);
+    }
+}
+
 /// Desktop preview (SIGILS_GALLERY=controls, or controls2): every kit control in every state, one band per state.
 /// Page 0 has the pills, the ribbon and the settings row; page 1 the lockets, toggle, charm and tile.
 pub fn gallery(jw: &Jewels, page: usize) {
@@ -939,6 +1044,15 @@ mod tests {
                 assert!((r.center().y - (100.0 - size * m / 2.0)).abs() < 1e-3, "centred on the text");
             }
         }
+    }
+
+    #[test]
+    fn a_picked_tag_lifts_in_rose_and_an_unpicked_one_dims() {
+        let ((up, paper_on, line_on), (down, paper_off, line_off)) = (tag_look(true), tag_look(false));
+        assert_eq!((up, down), (14.0, 22.0), "picked hangs 14 below its hook, unpicked 22");
+        assert_eq!((paper_on, line_on), (CREAM_PALE, SELECTED));
+        assert_eq!(paper_off, mix(CREAM_PALE, DIM_VIOLET, 0.35));
+        assert_eq!(line_off, fade(PLUM, 0.5));
     }
 
     #[test]

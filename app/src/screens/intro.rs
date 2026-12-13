@@ -16,18 +16,7 @@ pub fn guide(b: &Board, (a, c): (usize, usize)) {
     draw_rectangle(hi.x, lo.y, w - hi.x, hi.y - lo.y, dim);
     outline(&rrect_points(Rect::new(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y), b.cs * 0.18), 2.0, fade(SELECTED, 0.8));
     let swipe = (b.center(c) - b.center(a)) * (0.5 + 0.5 * (get_time() as f32 * 3.0).sin()) * 0.6;
-    hand(b.center(a) + swipe + vec2(0.15, 0.3) * b.cs, b.cs * 0.42);
-}
-
-/// A white pointing hand with its fingertip at `tip`, `s` px long.
-fn hand(tip: Vec2, s: f32) {
-    let ink = INK;
-    let (fw, palm) = (s * 0.26, Rect::new(tip.x - s * 0.2, tip.y + s * 0.45, s * 0.62, s * 0.55));
-    for (grow, col) in [(s * 0.06, ink), (0.0, WHITE)] {
-        draw_circle(tip.x, tip.y + fw / 2.0, fw / 2.0 + grow, col);
-        draw_rectangle(tip.x - fw / 2.0 - grow, tip.y + fw / 2.0, fw + 2.0 * grow, s * 0.6, col);
-        rrect_fill(Rect::new(palm.x - grow, palm.y - grow, palm.w + 2.0 * grow, palm.h + 2.0 * grow), s * 0.18, |_| col);
-    }
+    control::hand(b.center(a) + swipe + vec2(0.15, 0.3) * b.cs, b.cs * 0.42);
 }
 
 /// ElementIntro's card over the satchel. No button: the first legal swap dismisses it (#427).

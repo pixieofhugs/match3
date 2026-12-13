@@ -1,5 +1,5 @@
-//! "Create": name, pronouns, title, hair and outfit, on first run or from Settings (`editing`).
-//! `me` is the draft; Meet saves it to `save`, paying the starter gift the first time only.
+//! "Create": name, pronouns, title, hair and outfit, from Settings. First launch meets her in the story (onboard.rs),
+//! which types with the helpers here. `me` is the draft; Save meets her (`Save::meet`).
 use super::*;
 use coven_meta::copy::{Bumbleina, Pronouns, Title};
 use coven_meta::Save;
@@ -7,10 +7,10 @@ use std::cell::Cell;
 
 thread_local! {
     /// The field being typed in: 0 name, 1-3 custom they/them/their.
-    static TYPING: Cell<Option<usize>> = const { Cell::new(None) };
+    pub(super) static TYPING: Cell<Option<usize>> = const { Cell::new(None) };
 }
-const TITLES: [Title; 4] = [Title::Princess, Title::Prince, Title::Royal, Title::None];
-const BLANKS: [&str; 4] = ["Bumbleina", "they", "them", "their"];
+pub(super) const TITLES: [Title; 4] = [Title::Princess, Title::Prince, Title::Royal, Title::None];
+pub(super) const BLANKS: [&str; 4] = ["Bumbleina", "they", "them", "their"];
 thread_local! {
     /// Seconds until a held Backspace deletes again.
     static REPEAT: Cell<f32> = const { Cell::new(0.0) };
@@ -52,7 +52,7 @@ fn backspace_deletes_whole_glyphs() {
     }
 }
 
-fn field(me: &mut Bumbleina, i: usize) -> &mut String {
+pub(super) fn field(me: &mut Bumbleina, i: usize) -> &mut String {
     match i {
         0 => &mut me.name,
         1 => &mut me.pronouns.they,
@@ -62,14 +62,14 @@ fn field(me: &mut Bumbleina, i: usize) -> &mut String {
 }
 
 /// Starts or stops typing; on Android that shows or hides the soft keyboard.
-fn type_in(f: Option<usize>) {
+pub(super) fn type_in(f: Option<usize>) {
     TYPING.with(|t| t.set(f));
     #[cfg(target_os = "android")]
     macroquad::miniquad::window::show_keyboard(f.is_some());
 }
 
 /// Types the keys pressed this frame into the open field, or drops them when none is open.
-fn typing(me: &mut Bumbleina) {
+pub(super) fn typing(me: &mut Bumbleina) {
     let Some(f) = TYPING.with(Cell::get) else {
         while get_char_pressed().is_some() {}
         return;
@@ -102,7 +102,7 @@ pub(super) fn keys_into(s: &mut String, fits: impl Fn(&str) -> bool) -> bool {
     is_key_pressed(KeyCode::Enter)
 }
 
-pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
@@ -112,18 +112,9 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
     let mut ev = None;
     let mut hit_field = false;
 
-    if header(jw, &k, if editing { "your starling" } else { "a starling appears" }, editing, None) {
+    if header(jw, &k, "your starling", true, None) {
         type_in(None);
         ev = Some(Event::Back);
-    }
-    // step 1 of 3: full moon, half, new (first run only)
-    let my = y(22.0);
-    for (i, phase) in [icon::Phase::FULL, icon::Phase::HALF, icon::Phase::NEW].into_iter().enumerate().filter(|_| !editing) {
-        let c = vec2(x(139.0 + 56.0 * i as f32), my);
-        icon::draw(Icon::Moon(phase), c, 12.5 * m, fade(LAVENDER, if i == 0 { 0.8 } else { 0.0 }));
-        if i < 2 {
-            draw_line(c.x + 17.0 * m, my, c.x + 39.0 * m, my, 1.5 * m, fade(SILVER, 0.5));
-        }
     }
     arch(jw, k.r(133.0, 78.0, 124.0, 180.0), m);
     chibi::draw(bee.art, chibi::Act::Create, k.r(133.0, 88.0, 124.0, 166.0));
@@ -200,14 +191,12 @@ pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::s
         me.hairstyle = i as u8;
     }
 
-    let label = me.cleaned().fill(if editing { "Save" } else { "Meet {title} {name}" });
-    if Pill::primary(k.r(16.0, 772.0, 358.0, 56.0), &label).draw().tapped {
-
+    if Pill::primary(k.r(16.0, 772.0, 358.0, 56.0), "Save").draw().tapped {
         type_in(None);
         *me = me.cleaned();
-        let gift = save.meet(me.clone());
+        save.meet(me.clone());
         store.write(save);
-        ev = Some(Event::Meet { gift });
+        ev = Some(Event::Meet);
     } else if is_mouse_button_pressed(MouseButton::Left) && !hit_field && typing_in.is_some() {
         type_in(None);
     }

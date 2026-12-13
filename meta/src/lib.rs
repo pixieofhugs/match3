@@ -192,9 +192,12 @@ impl Save {
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
-    /// Saves Create's choices and pays the starter gift if it never has been. True when it paid.
-    pub fn meet(&mut self, me: copy::Bumbleina) -> bool {
+    /// Saves who she is (first launch's Who, or Create from Settings).
+    pub fn meet(&mut self, me: copy::Bumbleina) {
         self.bumbleina = Some(me);
+    }
+    /// Pays the starter gift if it never has been (first launch's Cast, #603). True when it paid.
+    pub fn starter_gift(&mut self) -> bool {
         let pay = !self.gifted;
         if pay {
             self.bank.credit(STARTER_GIFT);
@@ -302,14 +305,16 @@ mod tests {
     }
 
     #[test]
-    fn starter_gift_is_paid_once_on_meeting_her() {
+    fn starter_gift_is_paid_once_after_meeting_her() {
         let mut s = Save::new();
-        assert_eq!(s.bank.moves, 0);
-        assert!(s.meet(copy::Bumbleina::default()));
-        assert_eq!(s.bank.moves, 60);
+        s.meet(copy::Bumbleina::default());
+        assert_eq!(s.bank.moves, 0, "meeting her pays nothing: the gift waits for Cast");
+        assert!(s.starter_gift());
+        assert_eq!(s.bank.moves, STARTER_GIFT);
+        assert!(!s.starter_gift(), "paid once");
         // editing her later from Settings pays nothing
-        assert!(!s.meet(copy::Bumbleina { name: "Mina".into(), ..Default::default() }));
-        assert_eq!(s.bank.moves, 60);
+        s.meet(copy::Bumbleina { name: "Mina".into(), ..Default::default() });
+        assert_eq!(s.bank.moves, STARTER_GIFT);
         assert_eq!(s.bumbleina.as_ref().unwrap().name, "Mina");
     }
 
@@ -322,7 +327,7 @@ mod tests {
         assert!(!old.facedown, "old saves load with face-down focus off");
         assert_eq!(old.bumbleina, None);
         assert!(old.gifted);
-        assert!(!old.meet(copy::Bumbleina::default()));
+        assert!(!old.starter_gift());
         assert_eq!(old.bank.moves, 12);
         assert_eq!(old.garden, garden::Garden::default());
     }

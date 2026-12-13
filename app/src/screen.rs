@@ -56,12 +56,33 @@ pub enum Screen {
     Journal,
     /// Shown once after 3+ days away.
     Reunion,
-    /// Name, pronouns, title, hair and outfit: on first run, or `editing` from Settings.
-    Create { editing: bool },
-    /// The 60-move starter gift.
-    StarterGift,
+    /// Name, pronouns, title, hair and outfit, from Settings.
+    Create,
+    /// First launch's story (#603), one beat at a time, while the save has no Bumbleina.
+    Onboard(Beat),
     /// The break ran out: Bumbleina asks whether to focus again (#106). An end-of-level card (see `card`).
     BreakOver,
+}
+
+/// First launch's beats, in order (#603): a star falls, hatches a starling, who is named, says who they are, and
+/// breathes a first spell that pays the starter gift.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Beat {
+    Sky,
+    Fall,
+    Hatch,
+    Name,
+    Who,
+    Breathe,
+    Cast,
+}
+
+impl Beat {
+    pub const ALL: [Beat; 7] = [Beat::Sky, Beat::Fall, Beat::Hatch, Beat::Name, Beat::Who, Beat::Breathe, Beat::Cast];
+    /// The beat after this one; Cast is the last.
+    pub fn next(self) -> Beat {
+        Beat::ALL[(self as usize + 1).min(Beat::ALL.len() - 1)]
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -133,8 +154,10 @@ pub enum Event {
     OpenSeal,
     /// A pot on Main that has bloomed: its index.
     OpenPotBloom(usize),
-    /// Create's Meet button, once the save has her; `gift` when it also paid the starter gift.
-    Meet { gift: bool },
+    /// Create's Save, or first launch's Who tick, once the save has her.
+    Meet,
+    /// A first-launch beat is done: on to the next (#603).
+    Onward,
     /// A close or back button.
     Back,
     /// Plant & Pour went through: routes like Back, with no click of its own.
@@ -149,12 +172,12 @@ pub enum Effect {
     NewLevel,
 }
 
-/// Where the game opens: Create until she has been made, then the focus session's circle mid-focus,
-/// its totals on the break or while its seal is unbroken, or the garden. Create is checked first; a session can't start without her.
+/// Where the game opens: first launch's story until she has been made, then the focus session's circle mid-focus,
+/// its totals on the break or while its seal is unbroken, or the garden. She is checked first; a session can't start without her.
 pub fn first(created: bool, focus: Option<coven_meta::focus::Phase>, roll_due: bool) -> Screen {
     use coven_meta::focus::Phase;
     match (created, focus) {
-        (false, _) => Screen::Create { editing: false },
+        (false, _) => Screen::Onboard(Beat::Sky),
         (true, Some(Phase::Focusing)) => Screen::FocusRun,
         (true, Some(Phase::OnBreak)) => Screen::FocusDone,
         (true, _) if roll_due => Screen::FocusDone,
@@ -179,7 +202,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, BankRanOut, _) => (BankEmpty, vec![]),
         (BankEmpty, BankRefilled, _) => (Play, vec![]),
         (BankEmpty | Pause | FocusDone | Reunion, Garden, _) => (GardenPlace, vec![]),
-        (Main | FocusDone | StarterGift | BreakOver, OpenLevel, _) => (LevelStart, vec![]),
+        (Main | FocusDone | Onboard(Beat::Cast) | BreakOver, OpenLevel, _) => (LevelStart, vec![]),
         (Main | GardenPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
         (Main | Bloom | GardenPlace, OpenPot, _) => (PotSheet, vec![]), // Bloom's "Plant a seed" when every cup is empty (#258)
         (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
@@ -204,11 +227,10 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
         (Main | Settings | BodyCharms | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (Bloom, vec![]),
-        (Settings, OpenCreate, _) => (Create { editing: true }, vec![]),
-        (Create { editing: true }, Meet { .. } | Back, _) => (Settings, vec![]),
-        (Create { editing: false }, Meet { gift: true }, _) => (StarterGift, vec![]),
-        // a save from before Create existed was already gifted
-        (Create { editing: false }, Meet { gift: false }, _) => (Main, vec![]),
+        (Settings, OpenCreate, _) => (Create, vec![]),
+        (Create, Meet | Back, _) => (Settings, vec![]),
+        // the story only goes forward; Who's tick is the Meet
+        (Onboard(b), Onward | Meet, _) => (Onboard(b.next()), vec![]),
         // a place goes back to the House or the Map that holds it (#578)
         (GardenPlace | BarnPlace | CavesPlace, Back, _) => (Map, vec![]),
         (KitchenPlace, Back, _) => (House, vec![]),
@@ -231,7 +253,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
 }
 
 /// `next` while a focus session may be running: during focus the match-3 is locked, so Play
-/// (Main's Play locket, FocusDone, StarterGift) stays put and the Focus locket goes back to the running session.
+/// (Main's Play locket, FocusDone, first launch's Cast) stays put and the Focus locket goes back to the running session.
 /// The locket always opens FocusSetup; an unbroken seal is reached by its own dot (`OpenSeal`, #259).
 pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool) -> (Screen, Vec<Effect>) {
     match (screen, event, play_locked) {
@@ -654,7 +676,7 @@ mod tests {
         assert_eq!(back(Settings), Main);
         assert_eq!(back(Apps { from_settings: true }), Settings);
         assert_eq!(back(Main), Main);
-        assert_eq!(back(Create { editing: false }), Create { editing: false });
+        assert_eq!(back(Onboard(Beat::Name)), Onboard(Beat::Name));
     }
 
     #[test]
@@ -786,7 +808,7 @@ mod tests {
             assert_eq!(next(from, EndEarly, false), (FocusDone, vec![]));
         }
         // a Create draft is never dropped
-        assert_eq!(next(Create { editing: true }, EndEarly, false), (Create { editing: true }, vec![]));
+        assert_eq!(next(Create, EndEarly, false), (Create, vec![]));
     }
 
     #[test]
@@ -818,16 +840,16 @@ mod tests {
 
     #[test]
     fn first_launch_creates_and_later_launches_open_the_garden() {
-        assert_eq!(first(false, None, false), Create { editing: false });
+        assert_eq!(first(false, None, false), Onboard(Beat::Sky));
         assert_eq!(first(true, None, false), Main);
     }
 
     #[test]
     fn once_she_is_created_every_launch_opens_the_garden() {
         let mut save = coven_meta::Save::new();
-        assert_eq!(first(save.bumbleina.is_some(), None, save.roll_due()), Create { editing: false });
-        let gift = save.meet(Default::default());
-        assert_eq!(next(Create { editing: false }, Meet { gift }, false), (StarterGift, vec![]));
+        assert_eq!(first(save.bumbleina.is_some(), None, save.roll_due()), Onboard(Beat::Sky));
+        save.meet(Default::default());
+        assert_eq!(next(Onboard(Beat::Who), Meet, false), (Onboard(Beat::Breathe), vec![]));
         assert_eq!(first(save.bumbleina.is_some(), None, save.roll_due()), Main);
         // and planting goes back to it
         assert_eq!(next(Main, OpenPot, false), (PotSheet, vec![]));
@@ -847,7 +869,7 @@ mod tests {
         assert_eq!(first(true, Some(OnBreak), false), FocusDone);
         assert_eq!(first(true, Some(Done), false), Main);
         // a save with a session but no Bumbleina (shouldn't exist) still makes her first
-        assert_eq!(first(false, Some(Focusing), false), Create { editing: false });
+        assert_eq!(first(false, Some(Focusing), false), Onboard(Beat::Sky));
     }
 
     #[test]
@@ -862,7 +884,7 @@ mod tests {
         assert_eq!(first(true, Some(Done), true), FocusDone);
         assert_eq!(first(true, None, true), FocusDone);
         assert_eq!(first(true, Some(Focusing), true), FocusRun);
-        assert_eq!(first(false, Some(Done), true), Create { editing: false });
+        assert_eq!(first(false, Some(Done), true), Onboard(Beat::Sky));
         // the wand never redirects: it opens setup, and the seal has its own door (#259)
         assert_eq!(route(Main, OpenFocus, false, false), (FocusSetup, vec![]));
         assert_eq!(route(Main, OpenSeal, false, false), (FocusDone, vec![]));
@@ -872,21 +894,31 @@ mod tests {
     }
 
     #[test]
-    fn first_run_create_gift_then_level() {
+    fn first_run_story_then_level() {
         let create = first(false, None, false);
-        assert_eq!(next(create, Meet { gift: true }, false), (StarterGift, vec![]));
-        assert_eq!(next(StarterGift, OpenLevel, false), (LevelStart, vec![]));
-        // creation has no way out but forward
-        assert_eq!(next(create, Back, false), (create, vec![]));
-        // an old save meets her without a second gift
-        assert_eq!(next(create, Meet { gift: false }, false), (Main, vec![]));
+        // the beats in order, Sky to Cast: each beat's tap moves on one, and Who's tick is the Meet
+        let mut beats = vec![create];
+        while let Onboard(b) = *beats.last().unwrap() {
+            if b == Beat::Cast {
+                break;
+            }
+            beats.push(next(Onboard(b), if b == Beat::Who { Meet } else { Onward }, false).0);
+        }
+        assert_eq!(beats, Beat::ALL.map(Onboard));
+        assert_eq!(next(Onboard(Beat::Cast), Onward, false), (Onboard(Beat::Cast), vec![]), "Cast is the last beat");
+        assert_eq!(next(Onboard(Beat::Cast), OpenLevel, false), (LevelStart, vec![]));
+        assert_eq!(next(Onboard(Beat::Breathe), OpenLevel, false), (Onboard(Beat::Breathe), vec![]), "only Cast opens the level");
+        // the story has no way out but forward
+        for b in Beat::ALL {
+            assert_eq!(next(Onboard(b), Back, false), (Onboard(b), vec![]));
+        }
     }
 
     #[test]
     fn settings_edits_her_and_returns_without_a_gift() {
-        assert_eq!(next(Settings, OpenCreate, false), (Create { editing: true }, vec![]));
-        assert_eq!(next(Create { editing: true }, Meet { gift: false }, false), (Settings, vec![]));
-        assert_eq!(next(Create { editing: true }, Back, false), (Settings, vec![]));
+        assert_eq!(next(Settings, OpenCreate, false), (Create, vec![]));
+        assert_eq!(next(Create, Meet, false), (Settings, vec![]));
+        assert_eq!(next(Create, Back, false), (Settings, vec![]));
     }
 
     #[test]
@@ -1205,7 +1237,7 @@ mod tests {
         let s = Session::start(t0, DEFAULT_PRESET);
         let focusing = s.play_locked(t0 + 60);
         assert_eq!(route(Main, OpenLevel, false, focusing), (Main, vec![]));
-        assert_eq!(route(StarterGift, OpenLevel, false, focusing), (StarterGift, vec![]));
+        assert_eq!(route(Onboard(Beat::Cast), OpenLevel, false, focusing), (Onboard(Beat::Cast), vec![]));
         // the wand goes back to the running session; garden, herbarium and journal stay open
         assert_eq!(route(Main, OpenFocus, false, focusing), (FocusRun, vec![]));
         for (ev, to) in [(OpenPot, PotSheet), (OpenJournal, Journal)] {

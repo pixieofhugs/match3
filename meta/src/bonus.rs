@@ -283,11 +283,12 @@ mod tests {
     #[test]
     fn the_starter_gift_and_the_first_ever_double_pay_apart() {
         let mut save = Save::new();
-        assert_eq!(save.bank.moves, 0); // the gift waits for Create
+        assert_eq!(save.bank.moves, 0); // the gift waits for first launch's Cast
         let mut s = full_session(T0);
         save.rewards.settle(&mut s, T0 + 40 * 60, 0, &mut save.bank);
         assert_eq!(save.bank.moves, 25 + 10); // doubled minutes and first-of-day, no gift
-        assert!(save.meet(crate::copy::Bumbleina::default()));
+        save.meet(crate::copy::Bumbleina::default());
+        assert!(save.starter_gift());
         assert_eq!(save.bank.moves, 35 + crate::STARTER_GIFT);
         assert_eq!(save.rewards.sessions, 1); // meeting doesn't touch the bonus count
     }
