@@ -47,6 +47,8 @@ struct Drag {
 
 thread_local! {
     static DRAG: Cell<Option<Drag>> = const { Cell::new(None) };
+    /// An ingredient let go off the pot, floating back to the shelf: its index, where it was let go, and when.
+    static HOME: Cell<Option<(usize, Vec2, f64)>> = const { Cell::new(None) };
     static PICK: Cell<usize> = const { Cell::new(0) };
     static MODE: Cell<Mode> = const { Cell::new(Mode::Burners) };
     /// Where the book returns to.
@@ -212,8 +214,6 @@ fn ribbon_label(a: Act) -> Option<String> {
     }
 }
 
-/// The `cook` log counters after an ingredient tap left `mix` in the pot: one more tap, and one more wrong mix when 2+
-/// went in and nothing matches.
 /// Whether an ingredient let go at `at` lands on the pot or one of the three slots.
 fn drop_on(at: Vec2, pot: Vec2, slots: [Vec2; 3], m: f32) -> bool {
     at.distance(pot) < 70.0 * m || slots.iter().any(|s| at.distance(*s) < 32.0 * m)
@@ -232,6 +232,8 @@ fn put(sel: &mut Picks, ing: Ingredient, left: u32) {
     }
 }
 
+/// The `cook` log counters after an ingredient tap left `mix` in the pot: one more tap, and one more wrong mix when 2+
+/// went in and nothing matches.
 fn tried((taps, wrong): (u32, u32), mix: &[Ingredient]) -> (u32, u32) {
     (taps + 1, wrong + (mix.len() > 1 && Dish::of(mix).is_none()) as u32)
 }
@@ -567,7 +569,8 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     shelf.clip();
     let (press, down, pos, made_up) = super::feed::hand(k);
     let mut drag = DRAG.get();
-    let lit = drag.filter(|d| d.lifted).map(|d| d.i);
+    let home = HOME.get();
+    let lit = drag.filter(|d| d.lifted).map(|d| d.i).or(home.map(|h| h.0));
     for (n, &ing) in held.iter().enumerate() {
         let g = pop(e, 0.55 + 0.08 * n.min(4) as f32, 0.35);
         if g <= 0.0 || !shelf.shown(n) {
@@ -598,9 +601,21 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
         }
     }
     shelf.unclip();
+    if let Some((i, from, t0)) = home {
+        let u = ((get_time() - t0) / super::feed::FLOAT_HOME).min(1.0) as f32;
+        if u >= 1.0 || i >= held.len() {
+            HOME.set(None);
+        } else {
+            let p = from.lerp(vec2(shelf.x(i), k.p(0.0, 648.0).y), u * u * (3.0 - 2.0 * u)) - vec2(0.0, 30.0 * m * (u * std::f32::consts::PI).sin());
+            let ing = held[i];
+            Locket::new(p, 25.0 * m, if matches!(ing, Ingredient::Plant(_)) { GREEN as usize } else { SUN_GEM }).draw(jw, &|c| ingredient(art, ing, c, 26.0 * m));
+        }
+    }
     // carrying (#756): a press on an ingredient that goes up past the tap distance lifts it; sideways is the shelf's swipe
     if let Some(mut d) = drag {
-        d.at = pos;
+        if down {
+            d.at = pos; // the release frame keeps the last held point, so a drop lands where the finger was
+        }
         match super::feed::carry_step(pos - d.from, m).filter(|_| !d.lifted && down) {
             Some(true) => {
                 d.lifted = true;
@@ -627,6 +642,8 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
                 let left = ing.held(&save.garden, &save.barn).saturating_sub(sel.iter().filter(|&&s| s == Some(ing)).count() as u32);
                 put(&mut sel, ing, left);
                 crate::ui::control::landed(Rect::new(pot_at(big, m).x - 70.0 * m, pot_at(big, m).y - 70.0 * m, 140.0 * m, 140.0 * m));
+            } else if d.lifted {
+                HOME.set(Some((d.i, d.at - vec2(0.0, 24.0 * m), get_time())));
             }
         }
     }

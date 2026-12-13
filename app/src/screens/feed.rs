@@ -46,7 +46,7 @@ thread_local! {
 /// How far the finger must move to carry a food instead of tapping it: about 0.3 of a board cell, in mockup px.
 const CARRY_PX: f32 = 14.0;
 /// The seconds a let-go food takes to float back to its bowl.
-const FLOAT_HOME: f64 = 0.35;
+pub(super) const FLOAT_HOME: f64 = 0.35;
 
 /// "x,y@t0,t1" as (mockup point, press second, let-go second); None when it is not that shape.
 fn parse_carry(v: &str) -> Option<(Vec2, f64, f64)> {
@@ -62,7 +62,7 @@ pub(super) fn carry_step(d: Vec2, m: f32) -> Option<bool> {
 }
 
 /// The finger this frame: (just pressed, held, where, made up). Desktop testing (numeric SIGILS_BANK only):
-/// SIGILS_CARRY="x,y@t0,t1" presses the picked bowl t0 seconds in, drags to mockup point (x, y) and lets go at t1.
+/// SIGILS_CARRY="x,y@t0,t1" presses the picked bowl (on Kitchen, shelf item 0) t0 seconds in, drags to mockup point (x, y) and lets go at t1.
 pub(super) fn hand(k: &Mock) -> (bool, bool, Vec2, bool) {
     static SIM: std::sync::OnceLock<Option<(Vec2, f64, f64)>> = std::sync::OnceLock::new();
     let sim = SIM.get_or_init(|| {
@@ -72,7 +72,7 @@ pub(super) fn hand(k: &Mock) -> (bool, bool, Vec2, bool) {
     let was = WAS_DOWN.get();
     let (down, pos, made_up) = match sim {
         Some((to, t0, t1)) => ((*t0..*t1).contains(&get_time()), k.p(to.x, to.y), true),
-        None => (is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty()), pointer(), false),
+        None => (super::sweep::finger_down(), pointer(), false), // SIGILS_DRAG holds it down too
     };
     WAS_DOWN.set(down);
     (if made_up { down && !was } else { crate::pressed() }, down, pos, made_up)
