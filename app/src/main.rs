@@ -1631,7 +1631,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     let glass = k.r(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3);
     chibi::draw(bee.art, chibi::Act::Main, glass, now);
     // today's question page has its own place beside her, as big as a place button; a tap on it opens the journal, not the wardrobe line
-    let pc = k.p(60.0, 462.0) + vec2(0.0, (now * 1.6).sin() * 1.5 * m);
+    let pc = k.p(MAIN_PAGE.0, MAIN_PAGE.1) + vec2(0.0, (now * 1.6).sin() * 1.5 * m);
     let page = Rect::new(pc.x - 42.0 * m, pc.y - 48.0 * m, 84.0 * m, 84.0 * m);
     if !on_road && !(ask && page.contains(pointer())) {
         blocked(glass, "my wardrobe is still being sewn ✨");
@@ -1808,6 +1808,8 @@ const PLACES: [&str; 4] = ["garden", "kitchen", "caves", "barn"];
 const ROAD_TAP_AT: [Vec2; 2] = [Vec2::ZERO, vec2(30.0, 10.0)];
 const ROAD_TAP_R: [f32; 2] = [34.0, 40.0];
 /// Where she floats on Main (mock px x, y, w, h): her sprite is fitted into it, feet on its bottom.
+/// Today's question page's centre on Main, mock px: right of her under her thoughts, clear of the road and the places.
+const MAIN_PAGE: (f32, f32) = (312.0, 424.0);
 const MAIN_HER: (f32, f32, f32, f32) = (108.0, 157.0, 150.0, 213.0);
 
 /// Her ask while the wish's seed waits on mana; the colour and resource words come in from the name table (#383).
@@ -4109,6 +4111,27 @@ mod tests {
             let p = c + ROAD_TAP_AT[i / 10];
             let nearest = vec2(p.x.clamp(her.x, her.right()), p.y.clamp(her.y, her.bottom()));
             assert!((nearest - p).length() >= ROAD_TAP_R[i / 10], "road circle {i} overlaps her");
+        }
+    }
+
+    #[test]
+    fn main_question_page_misses_the_road_and_the_places() {
+        use super::{MAIN_PAGE, ROAD_TAP_AT, ROAD_TAP_R};
+        use macroquad::prelude::{vec2, Rect};
+        // the page's tap rect as drawn, grown by its 1.5 px bob
+        let page = Rect::new(MAIN_PAGE.0 - 42.0, MAIN_PAGE.1 - 49.5, 84.0, 87.0);
+        assert!(page.y >= 372.0, "the page reaches up into her thoughts' note (262, 300, 122, 72)");
+        for (i, &c) in super::screens::road::road_at(|x, y| vec2(x, y)).iter().enumerate() {
+            let p = c + ROAD_TAP_AT[i / 10];
+            let nearest = vec2(p.x.clamp(page.x, page.right()), p.y.clamp(page.y, page.bottom()));
+            assert!((nearest - p).length() >= ROAD_TAP_R[i / 10], "road circle {i} overlaps the page");
+        }
+        // each place's hit as `places` makes it, its height from the PNG header
+        for (i, png) in super::screens::PLACE_PNG.iter().enumerate() {
+            let px = |o: usize| u32::from_be_bytes(png[o..o + 4].try_into().unwrap()) as f32;
+            let h = 84.0 * px(20) / px(16);
+            let hit = Rect::new(56.0 + i as f32 * 93.0 - 44.0, 548.0 - h - 10.0, 88.0, h + 50.0);
+            assert!(!page.overlaps(&hit), "the page overlaps place {i}");
         }
     }
 

@@ -91,13 +91,11 @@ pub fn fit(r: Rect, size: Vec2) -> Rect {
     Rect::new(r.center().x - d.x / 2.0, r.bottom() - d.y, d.x, d.y)
 }
 
-/// Draws her doing `act` in `r`, and tells the speech clouds where her face is. `t` is seconds. Returns where she is.
-pub fn draw(art: Art, act: Act, r: Rect, t: f32) -> Rect {
+/// Draws her doing `act` in `r`, still (parts-only motion waits for #758's wing layers), and tells the speech clouds
+/// where her face is. `_t` is seconds, for that flutter. Returns where she is.
+pub fn draw(art: Art, act: Act, r: Rect, _t: f32) -> Rect {
     let tx = tex(act, art);
-    let mut at = fit(r, vec2(tx.width(), tx.height()));
-    if act != Act::Kitchen {
-        at.y += (t * 1.7).sin() * 0.012 * at.h; // the hover bob (not at the pot: her crop line sits on its rim)
-    }
+    let at = fit(r, vec2(tx.width(), tx.height()));
     draw_texture_ex(&tx, at.x, at.y, WHITE, DrawTextureParams { dest_size: Some(vec2(at.w, at.h)), ..Default::default() });
     crate::screens::speaker(vec2(at.center().x, at.y + at.h * 0.28));
     at
