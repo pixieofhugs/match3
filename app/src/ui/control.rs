@@ -360,7 +360,7 @@ fn plate(jw: &Jewels, r: Rect, label: &str, gem: usize, on: f32, now: f32) {
         draw_circle(rune.x, rune.y, 15.0 * m, fade(NIGHT_FACE, 0.6 * (1.0 - on))); // the night veil
     }
     let label = label.to_lowercase(); // #598
-    let pen = Style::Ribbon.px(17.0 * m).fit(&label, r.w - 52.0 * m).tint(mix(fade(SILVER, 0.45), SILVER_PALE, on));
+    let pen = Style::Ribbon.px(17.0 * m).fit(&label, r.w - 52.0 * m).tint(fade(mix(SILVER, SILVER_PALE, on), 0.45 + 0.55 * on));
     text_mid(pen, &label, r.center() + vec2(10.0 * m, 0.0), 0.5);
 }
 
