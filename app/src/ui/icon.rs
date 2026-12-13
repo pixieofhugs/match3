@@ -85,6 +85,7 @@ pub fn draw(icon: Icon, at: Vec2, size: f32, tint: Color) {
         Close | Back | Tick | Chevron | Music | Sound | Buzz => line_icon(icon, at, size, tint),
         Sparkle => sparkle(at, size / 2.0, 0.0, tint),
         Moon(p) => moon(at, size / 2.0, p, tint),
+        Moves if std::env::var("SIGILS_BANKICON").is_ok() => bank_take(at, size),
         _ => sigil(icon, at, size, tint),
     }
 }
@@ -440,6 +441,55 @@ pub fn stars(which: Stars, c: Vec2, m: f32) {
             for (i, (q, s)) in [(trail[0], 4.5), (trail[1], 4.5), (trail[2], 9.5)].into_iter().enumerate() {
                 star(q, s, gem, i);
             }
+        }
+    }
+}
+
+/// Design prototype for #648 (never lands): the move bank's icon, `SIGILS_BANKICON=a|b|c`.
+/// a: a little moves orb (the board's own "22 moves" orb, small). b: a starlight jar focus fills. c: a sun on a silver coin.
+fn bank_take(c: Vec2, size: f32) {
+    use crate::*;
+    let jw = Jewels::new();
+    let (t, k) = (get_time() as f32, size / 34.0);
+    match std::env::var("SIGILS_BANKICON").as_deref() {
+        Ok("a") => {
+            // the same orb as the board's moves: moon-blue mana in a silver ring
+            jw.glow(c, 16.0 * k, fade(LIGHT[4], 0.45));
+            crate::screens::mana_orb(c, 14.0 * k, 0.62, t, 0.0, 0.42 * k);
+        }
+        Ok("b") => {
+            // a little glass jar of starlight with a cork: focus pours stars in
+            let (w, h) = (20.0 * k, 22.0 * k);
+            let body = Rect::new(c.x - w / 2.0, c.y - h / 2.0 + 3.0 * k, w, h);
+            jw.glow(c, 18.0 * k, fade(STAR_GOLD, 0.35));
+            crate::rrect_fill(body, 6.0 * k, |_| fade(NIGHT_DISC, 0.9));
+            let fill = Rect::new(body.x + 2.0 * k, body.y + h * 0.38, w - 4.0 * k, h * 0.62 - 2.0 * k);
+            crate::rrect_fill(fill, 4.5 * k, |_| fade(STAR_GOLD, 0.85));
+            for (i, (fx, fy)) in [(0.3, 0.62), (0.68, 0.72), (0.5, 0.85), (0.42, 0.25)].into_iter().enumerate() {
+                let p = vec2(body.x + w * fx, body.y + h * fy);
+                sparkle(p, (2.2 + 0.8 * (t * 2.5 + i as f32).sin()) * k, 0.0, if fy < 0.35 { fade(STAR_GOLD, 0.9) } else { WHITE });
+            }
+            crate::outline(&crate::rrect_points(body, 6.0 * k), 1.6 * k, SILVER);
+            draw_rectangle(c.x - 6.0 * k, body.y - 3.5 * k, 12.0 * k, 4.0 * k, SILVER_DEEP); // the neck
+            draw_rectangle(c.x - 4.5 * k, body.y - 8.0 * k, 9.0 * k, 5.0 * k, hex(0xc08a5a)); // the cork
+            draw_line(body.x + 4.0 * k, body.y + 4.0 * k, body.x + 4.0 * k, body.y + 10.0 * k, 1.4 * k, fade(WHITE, 0.6)); // glint
+        }
+        _ => {
+            // a round silver coin, rim and inner ring, a gold sun struck into it (rays, no gem facets)
+            let r = 14.5 * k;
+            jw.glow(c, 18.0 * k, fade(GLOW_GOLD, 0.3));
+            draw_circle(c.x, c.y, r + 1.2 * k, OUTLINE);
+            draw_circle(c.x, c.y, r, SILVER_DEEP);
+            draw_circle(c.x - 1.2 * k, c.y - 1.2 * k, r - 1.6 * k, SILVER_PALE);
+            draw_circle_lines(c.x, c.y, r - 3.2 * k, 0.9 * k, fade(SILVER_DEEP, 0.9));
+            draw_circle(c.x, c.y, 4.2 * k, STAR_GOLD);
+            draw_circle_lines(c.x, c.y, 4.2 * k, 0.9 * k, hex(0xc9952f));
+            for j in 0..8 {
+                let d = Vec2::from_angle(j as f32 * TAU / 8.0);
+                let (a, b) = (c + d * 6.0 * k, c + d * if j % 2 == 0 { 9.5 } else { 8.0 } * k);
+                draw_line(a.x, a.y, b.x, b.y, 1.6 * k, hex(0xd9a83a));
+            }
+            draw_arc(c.x, c.y, 24, r - 1.5 * k, 200.0, 1.2 * k, 60.0, fade(WHITE, 0.8)); // its shine
         }
     }
 }
