@@ -1286,9 +1286,8 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), pz, 24.0 * m, MOON_GLOW);
     let pause = hud_tap(live, round_hit(pz, 40.0 * u));
     text(Style::SectionLabel.px(14.0 * m).tint(SILVER), &format!("Level {level_no}"), vec2(pz.x, mk(0.0, 108.0).y), 0.5);
-    // the bank: the sun sigil (moves are always the sun) on a soft gold glow
+    // the bank: the little moves orb (its own sky glow is in the icon)
     let bz = mk(350.0, 62.0);
-    jw.glow(bz, 30.0 * m, fade(GLOW_GOLD, 0.25));
     icon::draw(Icon::Moves, bz, 34.0 * m, WHITE);
     text(Style::Number.px(18.0 * m).tint(SILVER), &bank.to_string(), vec2(bz.x, mk(0.0, 104.0).y), 0.5);
     text(Style::Small.px(11.0 * m).tint(LABEL), "in the bank", vec2(bz.x, mk(0.0, 119.0).y), 0.5);

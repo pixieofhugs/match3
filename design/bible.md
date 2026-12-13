@@ -50,7 +50,7 @@ Every colour has one job. Name new colours by job in `app/src/ui/theme.rs`.
 | Colour | Job |
 |---|---|
 | Night plate, violet | The world: the ground every screen sits on |
-| The six gems | Their fixed meanings: moves = sun, seeds/plants = mint, love = rose, focus = sky, locked/soon and stones = violet, amber = Kitchen |
+| The six gems | Their fixed meanings: moves = the little sky mana orb, seeds/plants = mint, love = rose, focus = sky, locked/soon and stones = violet, amber = Kitchen |
 | Silver | **The default** for titles, UI text and frames (decided) |
 | Gold | **Earned only:** moves gained, gifts, lit stars, reward stamps (decided, #596) |
 | Rose ring | Selected (decided, #596) |
