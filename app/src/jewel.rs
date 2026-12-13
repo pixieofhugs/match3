@@ -565,13 +565,15 @@ pub struct Dust {
     /// Index of the goal this mote counts toward; None = it just sparkles out.
     pub goal: Option<usize>,
     pub spin: f32,
+    /// False for a mote that only shows mana (#662): it flies to its gauge but fills nothing.
+    pub tally: bool,
 }
 
 pub fn burst(p: Vec2, r: f32, color: Color, goal: Option<usize>, out: &mut Vec<Dust>) {
     for _ in 0..7 {
         let a = rand::gen_range(0.0, TAU);
         let speed = rand::gen_range(3.0, 7.5) * r;
-        out.push(Dust { pos: p, vel: vec2(a.cos(), a.sin() - 0.5) * speed, color, age: 0.0, goal, spin: rand::gen_range(0.0, 90.0) });
+        out.push(Dust { pos: p, vel: vec2(a.cos(), a.sin() - 0.5) * speed, color, age: 0.0, goal, spin: rand::gen_range(0.0, 90.0), tally: true });
     }
 }
 
@@ -588,7 +590,9 @@ pub fn step_dust(dust: &mut Vec<Dust>, targets: &[Vec2], dt: f32, u: f32) -> Vec
             let want = (target - d.pos).normalize_or_zero() * pull;
             d.vel = d.vel.lerp(want, (dt * 7.0).min(1.0));
             if d.pos.distance(target) < 14.0 * u {
-                arrived.push(g);
+                if d.tally {
+                    arrived.push(g);
+                }
                 return false;
             }
         } else {
@@ -615,6 +619,14 @@ pub fn draw_dust(dust: &[Dust], u: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_display_mote_lands_without_filling_its_goal() {
+        let mote = |tally| Dust { pos: vec2(0.0, 0.0), vel: Vec2::ZERO, color: WHITE, age: 1.0, goal: Some(0), spin: 0.0, tally };
+        let mut dust = vec![mote(false)];
+        assert!(step_dust(&mut dust, &[vec2(1.0, 0.0)], 0.01, 1.0).is_empty() && dust.is_empty());
+        let mut dust = vec![mote(true)];
+        assert_eq!(step_dust(&mut dust, &[vec2(1.0, 0.0)], 0.01, 1.0), [0]);
+    }
     #[test]
     fn keys_hold_the_first_value_before_the_first_key() {
         let k = [(0.3, 0.5), (1.0, 1.0)];
