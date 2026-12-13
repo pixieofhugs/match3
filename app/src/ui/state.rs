@@ -96,16 +96,20 @@ impl<'a> State<'a> {
 }
 
 /// Locked and Soon: the face dimmed violet, the glyph, and the word (a level, or "soon"). A wide shape (a pill, a row)
-/// keeps its own label and takes the glyph and word at its right end; a round one takes the glyph in its middle.
+/// is veiled almost solid so its own label and value don't show through, and the glyph and word stand in the middle in
+/// their place; a round one takes the glyph in its middle.
 fn lock(shape: Shape, glyph: icon::Icon, tint: Color, word: Option<String>, m: f32) {
-    shape.grown(1.0 * m).fill(LOCKED_TINT.with_alpha(0.62));
     let r = shape.rect();
+    let wide = r.w > 1.6 * r.h;
+    shape.grown(1.0 * m).fill(LOCKED_TINT.with_alpha(if wide { 0.94 } else { 0.62 }));
     let size = 12.0f32.max(12.0 * m); // no text under 12 px
-    if r.w > 1.6 * r.h {
-        let c = vec2(r.right() - r.h * 0.5, r.center().y);
-        icon::draw(glyph, c, (r.h * 0.45).max(18.0 * m), tint);
+    if wide {
+        let g = (r.h * 0.45).max(18.0 * m);
+        let w = word.as_ref().map_or(0.0, |w| crate::ui::text::measure(Style::Caption.px(size), w) + 6.0 * m);
+        let x = r.center().x - (g + w) * 0.5;
+        icon::draw(glyph, vec2(x + g * 0.5, r.center().y), g, tint);
         if let Some(w) = word {
-            text(Style::Caption.px(size).tint(WHITE), &w, vec2(c.x - r.h * 0.4, c.y + size * 0.35), 1.0);
+            text(Style::Caption.px(size).tint(WHITE), &w, vec2(x + g + 6.0 * m, r.center().y + size * 0.35), 0.0);
         }
     } else {
         let tall = r.h > 56.0 * m; // a small round face (a locket) keeps the glyph alone

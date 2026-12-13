@@ -117,6 +117,9 @@ fn plaque_text(save: &Save, i: usize) -> (String, String) {
     (name, line)
 }
 
+/// `todo`'s word for a grown mushroom: it has no ribbon, so the ribbon filters on this one name.
+const PICK_IT: &str = "pick it";
+
 /// The ribbon's job on nook `i`, if it has one. A tap on the hero does the same job.
 fn todo(save: &Save, i: usize) -> Option<&'static str> {
     let c = &save.caves;
@@ -125,7 +128,7 @@ fn todo(save: &Save, i: usize) -> Option<&'static str> {
         (None, _) if i < CRYSTAL_NOOKS => Some("grow a crystal"),
         (None, _) => Some("plant a mushroom"),
         (Some(Bud::Crystal(_)), Some(0)) => Some("use its magic"),
-        (_, Some(0)) => Some("pick it"),
+        (_, Some(0)) => Some(PICK_IT),
         _ => None, // growing: the rush is a sweep along the picker row (#688), not a ribbon
     }
 }
@@ -266,7 +269,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         place::ghost(jw, &spots, e, m, now); // teaches the sweep, the way to pick by finger (#768)
     }
     // "pick it" is the hero tap and the sweep, never a ribbon (#768)
-    if let (None, Some(label)) = (moving, todo(save, pick).filter(|&l| l != "pick it")) {
+    if let (None, Some(label)) = (moving, todo(save, pick).filter(|&l| l != PICK_IT)) {
         if place::ribbon(jw, &k, label, e) {
             act(save, store, pick);
         }
@@ -380,8 +383,9 @@ fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool)
         RUSHED.set(0);
         FLOATS.with_borrow_mut(Vec::clear);
     }
-    if f.lifted == Some(true) {
+    if f.lifted == Some(true) && !save.swiped {
         save.swiped = true;
+        store.write(save); // the hint must not replay if she is killed before some later write
     }
     if f.lifted == Some(true) && RUSHED.get() > 0 {
         crate::log::log("rush", &format!("n={} via=sweep", RUSHED.take()));

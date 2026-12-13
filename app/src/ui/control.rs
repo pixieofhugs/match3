@@ -195,7 +195,8 @@ impl<'a> Ribbon<'a> {
     pub fn new(r: Rect, label: &'a str) -> Self {
         Ribbon { r, label, pen: Style::Ribbon.into(), lit: 1.0, state: State::Normal }
     }
-    /// Disabled darkens the ribbon's own notched shape (no pill veil) and a tap says why.
+    /// A ribbon takes Normal, Disabled and Selected only. Disabled darkens its own notched shape (no pill veil) and a
+    /// tap says why; Locked and Soon fall to that same look with no padlock or moon, and Selected's ring is a rounded rect.
     pub fn state(self, state: State<'a>) -> Self {
         Ribbon { state, ..self }
     }

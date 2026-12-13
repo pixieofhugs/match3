@@ -125,12 +125,13 @@ pub fn ghost(jw: &Jewels, spots: &[Vec2], e: f32, m: f32, now: f32) {
     let (a, b) = spots.iter().fold((spots[0], spots[0]), |(a, b), &p| (if p.x < a.x { p } else { a }, if p.x > b.x { p } else { b }));
     let (a, b) = if a.x == b.x { (a - vec2(30.0 * m, 0.0), b + vec2(30.0 * m, 0.0)) } else { (a, b) }; // one locket: glide across it
     let env = (u * std::f32::consts::PI).sin();
-    for i in 0..7 {
-        let t = (u - i as f32 * 0.035).max(0.0);
-        let q = a.lerp(b, ease(t)) + vec2(0.0, 4.0 * m * (now * 9.0 + i as f32).sin());
-        let a = env * (1.0 - i as f32 / 8.0);
-        jw.glow(q, (16.0 - i as f32) * m, fade(LAMP, 0.3 * a));
-        jewel::sparkle(q, (18.0 - i as f32 * 1.8) * m, now * 90.0, fade(LAMP, a));
+    // one bright head (a warm glow round a white core) and two sparkles trailing it, so it reads as light, not a smear
+    let at = |t: f32, i: f32| a.lerp(b, ease(t.max(0.0))) + vec2(0.0, 4.0 * m * (now * 9.0 + i).sin());
+    let q = at(u, 0.0);
+    jw.glow(q, 30.0 * m, fade(LAMP, 0.85 * env));
+    jw.glow(q, 9.0 * m, fade(WHITE, 0.95 * env));
+    for i in 1..=2 {
+        jewel::sparkle(at(u - i as f32 * 0.08, i as f32), (18.0 - i as f32 * 5.0) * m, now * 90.0, fade(WHITE, 0.8 * env));
     }
 }
 

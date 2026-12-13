@@ -117,15 +117,18 @@ fn env(p: f32) -> f32 {
 fn seed_fade(p: f32) -> f32 {
     1.0 - keys(p, &[(0.0, 0.0), (0.85, 0.0), (1.0, 1.0)])
 }
-/// A shard holds, then fades out over the back of its flight.
+/// The jar's pop and the tower's boom, as fractions of the effect: the draw code and the fades below share them.
+const JAR_POP: f32 = 0.3;
+const TOWER_BOOM: f32 = 0.3;
 // The fades the draw code computes itself, named so the end-of-effect test can check them at p=1.
 fn glug_slosh(p: f32) -> f32 { keys(p, &[(0.0, 0.0), (0.3, 0.0), (0.45, 1.0), (1.0, 0.0)]) }
 fn glug_pulse(p: f32) -> f32 { keys(p, &[(0.0, 0.0), (0.35, 0.0), (0.5, 1.0), (0.75, 0.0)]) }
-fn jar_tail(p: f32) -> f32 { 1.0 - ((p - 0.3) / 0.7).clamp(0.0, 1.0) }
+fn jar_tail(p: f32) -> f32 { 1.0 - ((p - JAR_POP) / (1.0 - JAR_POP)).clamp(0.0, 1.0) }
 fn stone_crest(p: f32) -> f32 { 1.0 - keys(p, &[(0.0, 0.0), (0.3, 0.0), (0.5, 1.0)]) }
 fn charm_pendant(p: f32) -> f32 { 1.0 - keys(p, &[(0.0, 0.0), (0.58, 0.0), (0.7, 1.0)]) }
-fn hat_fade(p: f32) -> f32 { 1.0 - keys(((p - 0.3) / 0.5).clamp(0.0, 1.0), &[(0.0, 0.0), (0.7, 0.0), (1.0, 1.0)]) }
+fn hat_fade(p: f32) -> f32 { 1.0 - keys(((p - TOWER_BOOM) / 0.5).clamp(0.0, 1.0), &[(0.0, 0.0), (0.7, 0.0), (1.0, 1.0)]) }
 
+/// A shard holds, then fades out over the back of its flight.
 fn shard_fade(p: f32) -> f32 {
     1.0 - keys(p, &[(0.0, 0.0), (0.6, 0.0), (1.0, 1.0)])
 }
@@ -357,7 +360,7 @@ impl Jewels {
             }
             Fx::Jar { ci } => {
                 // the rune lights fully inside the glass, then the glass pops into slivers and mana sparkles
-                let pop = 0.3;
+                let pop = JAR_POP;
                 let lit = keys(p, &[(0.0, 0.0), (pop, 1.0)]);
                 if p < pop {
                     self.jar(c, h, ci, 6, p * 0.8 + 0.5, seed);
@@ -637,7 +640,7 @@ impl Jewels {
         let al = Fx::Tower { dir }.alphas(p);
         let (x0, x1, y0, y1) = (c.x - 0.62 * h, c.x + 0.62 * h, c.y - 0.55 * h, c.y + 1.75 * h);
         let warm = Color::new(1.0, 0.8, 0.5, 1.0);
-        let boom = 0.3;
+        let boom = TOWER_BOOM;
         let blaze = keys(p, &[(0.0, 0.0), (boom - 0.02, 1.0)]);
         if p < boom {
             // the standing tower, its leak-lines blazing brighter and wider

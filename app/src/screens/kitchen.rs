@@ -47,8 +47,8 @@ struct Drag {
 
 thread_local! {
     static DRAG: Cell<Option<Drag>> = const { Cell::new(None) };
-    /// An ingredient let go off the pot, floating back to the shelf: its index, where it was let go, and when.
-    static HOME: Cell<Option<(usize, Vec2, f64)>> = const { Cell::new(None) };
+    /// An ingredient let go off the pot, floating back to the shelf: which one, where it was let go, and when.
+    static HOME: Cell<Option<(Ingredient, Vec2, f64)>> = const { Cell::new(None) };
     static PICK: Cell<usize> = const { Cell::new(0) };
     static MODE: Cell<Mode> = const { Cell::new(Mode::Burners) };
     /// Where the book returns to.
@@ -570,7 +570,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     let (press, down, pos, made_up) = super::feed::hand(k);
     let mut drag = DRAG.get();
     let home = HOME.get();
-    let lit = drag.filter(|d| d.lifted).map(|d| d.i).or(home.map(|h| h.0));
+    let lit = drag.filter(|d| d.lifted).and_then(|d| held.get(d.i).copied()).or(home.map(|h| h.0));
     for (n, &ing) in held.iter().enumerate() {
         let g = pop(e, 0.55 + 0.08 * n.min(4) as f32, 0.35);
         if g <= 0.0 || !shelf.shown(n) {
@@ -584,7 +584,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
         let r = if picked { 29.0 } else { 25.0 } * m * g;
         let gem = if matches!(ing, Ingredient::Plant(_)) { GREEN as usize } else { SUN_GEM };
         Locket::new(c, r, gem).ring(picked).draw(jw, &|c| ingredient(art, ing, c, r * 1.05));
-        if left == 0 || lit == Some(n) {
+        if left == 0 || lit == Some(ing) {
             draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.55));
         }
         let hit = round_hit(c, r + 10.0 * m);
@@ -593,7 +593,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
         }
         let bc = c + vec2(r * 0.74, r * 0.66);
         draw_circle(bc.x, bc.y, 9.0 * m, OUTLINE);
-        draw_circle(bc.x, bc.y, 8.0 * m, GLOW_GOLD);
+        draw_circle(bc.x, bc.y, 8.0 * m, SILVER);
         text(Style::Small.px(11.0 * m).tint(INK), &left.to_string(), vec2(bc.x, bc.y + 4.0 * m), 0.5);
         place::caption(c, r, ing.name(), picked, 1.0, m);
         if shelf.tapped(hit) && moving.is_none() {
@@ -601,14 +601,15 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
         }
     }
     shelf.unclip();
-    if let Some((i, from, t0)) = home {
+    if let Some((ing, from, t0)) = home {
         let u = ((get_time() - t0) / super::feed::FLOAT_HOME).min(1.0) as f32;
-        if u >= 1.0 || i >= held.len() {
-            HOME.set(None);
-        } else {
-            let p = from.lerp(vec2(shelf.x(i), k.p(0.0, 648.0).y), u * u * (3.0 - 2.0 * u)) - vec2(0.0, 30.0 * m * (u * std::f32::consts::PI).sin());
-            let ing = held[i];
-            Locket::new(p, 25.0 * m, if matches!(ing, Ingredient::Plant(_)) { GREEN as usize } else { SUN_GEM }).draw(jw, &|c| ingredient(art, ing, c, 26.0 * m));
+        // looked up each frame: the shelf may have shrunk or reordered since the let-go
+        match held.iter().position(|&h| h == ing).filter(|_| u < 1.0) {
+            None => HOME.set(None),
+            Some(i) => {
+                let p = from.lerp(vec2(shelf.x(i), k.p(0.0, 648.0).y), u * u * (3.0 - 2.0 * u)) - vec2(0.0, 30.0 * m * (u * std::f32::consts::PI).sin());
+                Locket::new(p, 25.0 * m, if matches!(ing, Ingredient::Plant(_)) { GREEN as usize } else { SUN_GEM }).draw(jw, &|c| ingredient(art, ing, c, 26.0 * m));
+            }
         }
     }
     // carrying (#756): a press on an ingredient that goes up past the tap distance lifts it; sideways is the shelf's swipe
@@ -643,7 +644,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
                 put(&mut sel, ing, left);
                 crate::ui::control::landed(Rect::new(pot_at(big, m).x - 70.0 * m, pot_at(big, m).y - 70.0 * m, 140.0 * m, 140.0 * m));
             } else if d.lifted {
-                HOME.set(Some((d.i, d.at - vec2(0.0, 24.0 * m), get_time())));
+                HOME.set(Some((held[d.i], d.at - vec2(0.0, 24.0 * m), get_time())));
             }
         }
     }

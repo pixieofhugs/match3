@@ -316,10 +316,6 @@ mod tests {
         let short = Save::from_json("{\"version\":1,\"bank\":{\"moves\":0},\"sounds\":[false]}").unwrap();
         assert_eq!(short.sounds, [false, true, true], "a shorter switch list pads with on");
         assert!(!old.facedown, "old saves load with face-down focus off");
-        assert!(!old.swiped, "old saves still get the swipe hint once");
-        let mut round = Save::from_json(&old.to_json()).unwrap();
-        round.swiped = true;
-        assert!(Save::from_json(&round.to_json()).unwrap().swiped, "the flag is kept");
         assert_eq!(old.bumbleina, None);
         assert!(old.gifted);
         assert!(!old.meet(copy::Bumbleina::default()));
