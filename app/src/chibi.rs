@@ -1,7 +1,7 @@
 //! Chibi Bumbleina (#599, #673): one sprite per page activity and art, hovering where the page's action is.
 //! The player's pronouns pick the art (girl / neutral / boy), never the outfit. Screens never name a file:
 //! they call `draw` with an `Act` and a rect, and the shared `Rig::art` says which of the three she wears.
-//! Motion is parts only (design/bumbleina-rig.md): a gentle hover bob. The wings are baked into each sprite and no clean wing layer can be cut by machine, so no flutter yet (#758).
+//! Motion is parts only (design/bumbleina-rig.md), so she is drawn still. The wings are baked into each sprite and no clean wing layer can be cut by machine, so no flutter yet (#758).
 use coven_meta::copy::Pronouns;
 use macroquad::prelude::*;
 use std::{cell::RefCell, collections::HashMap};
