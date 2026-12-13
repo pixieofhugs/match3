@@ -33,7 +33,6 @@ pub const PANEL: Color = Color::new(0.118, 0.078, 0.282, 1.0);
 pub const NIGHT_FACE: Color = hex(0x1a1040);
 pub const TAG_INK: Color = hex(0x2a1d5e);
 pub const NIGHT_DISC: Color = hex(0x241a55);
-pub const HOLLOW: Color = hex(0x241650);
 pub const SLOT_SHADE: Color = hex(0x120a2b);
 pub const SOCKET_OFF: Color = hex(0x1a1240);
 pub const SOCKET: Color = hex(0x3a2f78);
