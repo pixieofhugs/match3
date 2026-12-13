@@ -39,7 +39,8 @@ pub fn rest(save: &mut Save, now: u64, bee: &bumbleina::Rig) {
     waning_moons(k.p(195.0, 520.0), (s.break_secs / 60).clamp(1, 10) as usize, left, 30.0 * m, m);
     text(Style::Label.px(13.0 * m).tint(LABEL), "the moons wait while i'm awake", k.p(195.0, 556.0), 0.5);
     icon::lay_down(k.p(195.0, 650.0), m, t);
-    if Link::new("i'm back early", k.p(195.0, 790.0), 12.0 * m, 0.5).draw().tapped {
+    text(Style::Small.px(12.0 * m).tint(DIM_VIOLET), "i'm back early", k.p(195.0, 790.0), 0.5);
+    if control::tap(Link::new("i'm back early", k.p(195.0, 790.0), 12.0 * m, 0.5).rect(), None).tapped {
         s.end_break(now); // the break is done: FocusDone or Main hands on to the welcome back
     }
     draw_rectangle(0.0, 0.0, screen_width(), screen_height(), fade(SCRIM, 0.28));

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "bank": { "moves": 77 },
-  "focus": null,
+  "focus": { "start": 1780000000, "focus_secs": 1500, "break_secs": 300, "paused": [], "paused_since": null, "ended": null, "paid_min": 25, "wandered_min": 0, "bonus": null, "away": [], "awake": [[1781600, 1781660]], "welcomed": true },
   "rewards": { "rng": 9, "since_big": 1, "sessions": 5, "last_day": null, "last_open": null, "return_due": false },
   "bumbleina": null,
   "gifted": true,
@@ -70,7 +70,8 @@
     "palette": [0, 1, 2, 3, 5],
     "opening": [[24, 2, 2]],
     "charms": [false, true, false],
-    "moves": [[0, 10, 11], [1, 30, 0]]
+    "moves": [[0, 10, 11], [1, 30, 0]],
+    "gift": true
   },
   "created_ms": 1780000000000,
   "body_charms": {
