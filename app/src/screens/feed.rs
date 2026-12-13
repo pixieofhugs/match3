@@ -1,5 +1,5 @@
 //! "Feed": a tea table with Bumbleina snacking over it. Her harvested food sits in porcelain bowls on lace runners; tap one,
-//! then the ribbon: each food lights one star of her heart, and a full heart brings a seed she made and starts again.
+//! then the plate: each food lights one star of her heart, and a full heart brings a seed she made and starts again.
 //! The sheet stays open to feed more. Her wish (#14) hangs under her cloud as a tag; picking that food turns Feed
 //! into Give, which grants it.
 use super::*;
@@ -205,7 +205,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     // the pantry: each food in a porcelain bowl on a lace runner; the chosen one lifts and shines
     let mut chosen_bowl = k.p(195.0, 600.0);
     let rows = if pantry.len() > 3 { 2 } else { 1 };
-    let top = if rows == 1 { 626.0 } else { 552.0 }; // one row sits low, near the ribbon; two fill the sheet
+    let top = if rows == 1 { 626.0 } else { 552.0 }; // one row sits low, near the plate; two fill the sheet
     for row in 0..rows {
         let (r0, r1) = (k.p(16.0, top + row as f32 * 118.0), k.p(374.0, top + row as f32 * 118.0));
         jewel::silver_line(r0, r1, 2.0 * m);
@@ -289,11 +289,8 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let mut feed_tap = false;
 
     match chosen {
-        Some(s) => feed_tap = Ribbon::new(feed, &format!("{} {}", if wished { "Give" } else { "Feed" }, s.name())).draw(jw).tapped,
-        None => {
-            ribbon(feed, "Feed", Style::Ribbon);
-            veil(feed, 0.55); // the ribbon at about 45%: nothing to feed yet
-        }
+        Some(s) => feed_tap = Plate::new(feed, &format!("{} {}", if wished { "Give" } else { "Feed" }, s.name()), Gem::ENERGY).draw(jw).tapped,
+        None => _ = Plate::new(feed, "Feed", Gem::ENERGY).state(State::Disabled { why: "pick a food first \u{2728}" }).draw(jw),
     }
     if wished {
         let coin = vec2(feed.right() - 34.0 * m, feed.y - 4.0 * m); // the wish pays moves
@@ -355,7 +352,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     })
 }
 
-/// Feeds `s` (Give when it is her wish) from `bowl`: the ribbon's press and a bowl dropped on her both come here.
+/// Feeds `s` (Give when it is her wish) from `bowl`: the plate's press and a bowl dropped on her both come here.
 fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, s: Species, wished: bool, bowl: Vec2) {
     on_fed(pick);
     let before = save.garden.energy as usize;
@@ -478,15 +475,6 @@ fn bowl_front(b: Vec2, m: f32) {
     let crest = b + vec2(0.0, 15.0 * m);
     draw_circle(crest.x, crest.y, 4.0 * m, CREAM_PALE);
     jewel::sparkle(crest, 6.0 * m, 0.0, COIN_GOLD);
-}
-
-/// `ribbon`'s notched banner over `r` in the sheet's own colour at `a`: the ribbon fades without a dark box.
-fn veil(r: Rect, a: f32) {
-    let (n, y, col) = (r.w * 0.07, r.center().y, PANEL.with_alpha(a));
-    draw_triangle(vec2(r.x, r.y), vec2(r.right(), r.y), vec2(r.right() - n, y), col);
-    draw_triangle(vec2(r.x, r.y), vec2(r.right() - n, y), vec2(r.x + n, y), col);
-    draw_triangle(vec2(r.x + n, y), vec2(r.right() - n, y), vec2(r.right(), r.bottom()), col);
-    draw_triangle(vec2(r.x + n, y), vec2(r.right(), r.bottom()), vec2(r.x, r.bottom()), col);
 }
 
 /// A card tap: pick it, drop the last answer, and mark the visit mid-edit.

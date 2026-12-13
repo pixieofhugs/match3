@@ -299,7 +299,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     }
     shelf.dots(jw, tin.center().x, tin.bottom() + 9.0 * m, m, now);
     let plant = k.r(36.0, 716.0, 318.0, 62.0);
-    let water = ready && Ribbon::new(plant, "Water it!").draw(jw).tapped; // hidden, not dimmed, when it can't act (#595 pending)
+    let water = Plate::new(plant, "Water it!", pick.1 as usize).state(if ready { State::Normal } else { State::Disabled { why: if why.is_empty() { "pick a seed first \u{2728}" } else { &why } } }).draw(jw).tapped;
     // the first time mint mana is short, she says where it comes from (#230)
     let short = pick.1 == GREEN && seed.is_some() && g.free_pot().is_some() && have < POUR;
     if short && hint_once(save, "green", &format!("we need more {0} {MANA}! matching {0} gems in a level makes it ✨", colour_name(GREEN)), k.p(195.0, 600.0)) {

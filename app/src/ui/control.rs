@@ -235,7 +235,7 @@ impl RoundButton {
 }
 
 /// The spec's pill buttons: `primary` is pink with a lip and a shimmer, `secondary` dark with a silver stroke. The label
-/// shrinks to fit. A blocked pill is dimmed and says why when tapped.
+/// shrinks to fit. A blocked pill is dimmed.
 pub struct Pill<'a> {
     r: Rect,
     label: &'a str,
@@ -255,18 +255,10 @@ impl<'a> Pill<'a> {
     pub fn scale(self, s: f32) -> Self {
         Pill { scale: s, ..self }
     }
-    /// Can't act now: dimmed, and a tap says `why`.
-    pub fn blocked(self, why: Option<&'a str>) -> Self {
-        Pill { state: why.map_or(State::Normal, |why| State::Disabled { why }), ..self }
-    }
     pub fn state(self, state: State<'a>) -> Self {
         Pill { state, ..self }
     }
-    pub fn draw(&self) -> Response {
-        self.paint();
-        tap(self.r, self.state.why())
-    }
-    /// The pill without its tap, for a button whose tap is taken elsewhere (a bubble's go).
+    /// The pill without its tap, for a button whose tap is taken elsewhere (a bubble's go); a main action is a `Plate`.
     pub fn paint(&self) {
         let s = self.state.scale(self.r.center());
         let (r, m, now) = (scaled(self.r, s), Mock::new().m * self.scale * s, get_time() as f32);
@@ -298,78 +290,78 @@ impl<'a> Pill<'a> {
     }
 }
 
-/// The main action (#363): the house ribbon on a soft pink glow, a white sparkle drifting along it every 3.2s. Below
-/// full `lit` it is darkened, glowless and can't be tapped (a Cast fading up, #458).
-pub struct Ribbon<'a> {
+/// The main action, the spell plate (#595): a dark glass bar edged in the moonlit light line, lit in the mana `gem` it
+/// spends, that mana's rune at its left end and a lantern glow breathing behind it. A blocked plate (Disabled, Locked,
+/// Soon) is unavailable: barely tinted, its line faint, rune veiled, no glow, and a tap says why. Below full `lit` it
+/// fades up from that look and can't be tapped (a Cast waking, #458).
+pub struct Plate<'a> {
     r: Rect,
     label: &'a str,
-    pen: Pen,
+    gem: usize,
     lit: f32,
     state: State<'a>,
 }
 
-impl<'a> Ribbon<'a> {
-    pub fn new(r: Rect, label: &'a str) -> Self {
-        Ribbon { r, label, pen: Style::Ribbon.into(), lit: 1.0, state: State::Normal }
+impl<'a> Plate<'a> {
+    pub fn new(r: Rect, label: &'a str, gem: usize) -> Self {
+        Plate { r, label, gem, lit: 1.0, state: State::Normal }
     }
-    /// A ribbon takes Normal, Disabled and Selected only. Disabled darkens its own notched shape (no pill veil) and a
-    /// tap says why; Locked and Soon fall to that same look with no padlock or moon, and Selected's ring is a rounded rect.
+    /// Normal, Selected, or a state with a why (unavailable). Locked and Soon show no padlock or moon.
     pub fn state(self, state: State<'a>) -> Self {
-        Ribbon { state, ..self }
-    }
-    pub fn pen(self, pen: Pen) -> Self {
-        Ribbon { pen, ..self }
+        Plate { state, ..self }
     }
     pub fn lit(self, lit: f32) -> Self {
-        Ribbon { lit, ..self }
+        Plate { lit, ..self }
     }
     pub fn draw(&self, jw: &Jewels) -> Response {
-        let (m, now) = (Mock::new().m, get_time() as f32);
+        let now = get_time() as f32;
         let r = scaled(self.r, self.state.scale(self.r.center()));
-        if self.lit < 1.0 {
-            ribbon_lit(r, self.label, self.pen, self.lit);
-            return Response::default();
+        let why = self.state.why();
+        // SIGILS_BTNOFF=1: every plate drawn unavailable, for desktop shots
+        let on = if why.is_some() || std::env::var_os("SIGILS_BTNOFF").is_some() { 0.0 } else { self.lit.clamp(0.0, 1.0) };
+        plate(jw, r, self.label, self.gem, on, now);
+        if on < 1.0 {
+            return if why.is_some() { tap(self.r, why) } else { Response::default() };
         }
-        if let Some(why) = self.state.why() {
-            ribbon_lit(r, self.label, self.pen, 0.3);
-            return tap(self.r, Some(why));
-        }
-        jw.glow(r.center(), 150.0 * m, GLOW_PINK.with_alpha(0.25));
-        ribbon(r, self.label, self.pen);
-        // the popup's arrival ends with a soft white band sweeping across the button (#358)
+        // the popup's arrival ends with a soft white band sweeping across the plate (#358)
+        let (m, rad) = (r.h / 52.0, r.h / 2.0);
         let sh = stage::shine();
         if sh > 0.0 && sh < 1.0 {
             let (bw, x0) = (r.w * 0.3, r.x - r.w * 0.3 + (r.w * 1.3) * sh);
-            let (a, b) = (x0.max(r.x), (x0 + bw).min(r.right()));
+            let (a, b) = (x0.max(r.x + rad * 0.6), (x0 + bw).min(r.right() - rad * 0.6));
             if b > a {
-                draw_rectangle(a, r.y + 2.0 * m, b - a, r.h - 4.0 * m, WHITE.with_alpha(0.35 * (sh * std::f32::consts::PI).sin()));
+                draw_rectangle(a, r.y + 3.0 * m, b - a, r.h - 6.0 * m, WHITE.with_alpha(0.3 * (sh * std::f32::consts::PI).sin()));
             }
         }
         let u = (now / 3.2).fract();
         let a = (u * std::f32::consts::PI).sin();
-        jewel::sparkle(vec2(r.x + r.w * (0.18 + 0.64 * u), r.y + r.h * 0.28), 7.0 * m * a, 0.0, WHITE.with_alpha(0.9 * a));
-        self.state.paint(Some(jw), Shape::Rrect(r, r.h * 0.15), m);
+        jewel::sparkle(vec2(r.x + r.w * (0.25 + 0.6 * u), r.y + r.h * 0.28), 7.0 * m * a, 0.0, WHITE.with_alpha(0.9 * a));
+        self.state.paint(Some(jw), Shape::Rrect(r, rad), Mock::new().m);
         tap(self.r, None)
     }
 }
 
-/// A pink banner with notched ends and its title in Cinzel (the spec's `.ribbon`): a title, not a button.
-pub fn ribbon(r: Rect, label: &str, pen: impl Into<Pen>) {
-    ribbon_lit(r, label, pen, 1.0);
-}
-
-/// `ribbon` at `lit` 0 (darkened) to 1 (full colour), for one that fades up.
-pub fn ribbon_lit(r: Rect, label: &str, pen: impl Into<Pen>, lit: f32) {
-    let n = r.w * 0.07;
-    let (l, y) = (r.x, r.center().y);
-    let shade = |c: Color| mix(c, PILL_DARK, 0.6 * (1.0 - lit));
-    let (top, bot) = (shade(PINK), shade(PINK_LO));
-    // one mesh, so the notched ends are clean triangles; colour runs top to bottom
-    let v = |x: f32, vy: f32, c: Color| Vertex::new(x, vy, 0.0, 0.0, 0.0, c);
-    let (rr, b, mid) = (r.right(), r.bottom(), mix(top, bot, 0.5));
-    let vertices = vec![v(l, r.y, top), v(rr, r.y, top), v(rr - n, y, mid), v(rr, b, bot), v(l, b, bot), v(l + n, y, mid)];
-    draw_mesh(&Mesh { vertices, indices: vec![0, 1, 2, 0, 2, 5, 5, 2, 3, 5, 3, 4], texture: None });
-    text_mid(pen.into().tint(shade(WHITE)).drop_tint(shade(PINK_DROP)), label, r.center(), 0.5);
+/// The plate's look at `on`, 0 (unavailable) to 1 (lit). Sizes go by its height, 52 being the mock's.
+fn plate(jw: &Jewels, r: Rect, label: &str, gem: usize, on: f32, now: f32) {
+    let (m, rad) = (r.h / 52.0, r.h / 2.0);
+    if on > 0.0 {
+        jw.glow(r.center(), r.w * 0.55, fade(LIGHT[gem], on * (0.22 + 0.05 * (now * 2.0).sin())));
+    }
+    let tint = mix(NIGHT_FACE, GEMS[gem], 0.08 + 0.27 * on);
+    rrect_fill(r, rad, |t| mix(tint, NIGHT_FACE, t));
+    rrect_fill(Rect::new(r.x + rad * 0.6, r.y + 3.0 * m, r.w - rad * 1.2, r.h * 0.3), r.h * 0.15, |_| fade(WHITE, 0.04 + 0.06 * on)); // glass shine
+    let (edge, a) = (rrect_points(r, rad), 0.3 + 0.7 * on);
+    outline(&edge, 11.0 * m, fade(LIGHT[gem], 0.16 * a));
+    outline(&edge, 4.0 * m, fade(LIGHT[gem], 0.9 * a));
+    outline(&edge, 1.0 * m, fade(WHITE, 0.7 * a));
+    let rune = vec2(r.x + rad, r.center().y);
+    jw.draw(gem as u8, rune, 12.0 * m, now, 0, Pose::default());
+    if on < 1.0 {
+        draw_circle(rune.x, rune.y, 15.0 * m, fade(NIGHT_FACE, 0.6 * (1.0 - on))); // the night veil
+    }
+    let label = label.to_lowercase(); // #598
+    let pen = Style::Ribbon.px(17.0 * m).fit(&label, r.w - 52.0 * m).tint(mix(fade(SILVER, 0.45), SILVER_PALE, on));
+    text_mid(pen, &label, r.center() + vec2(10.0 * m, 0.0), 0.5);
 }
 
 /// What a charm's face shows. Add a kind here for a new charm; its gem tint and glyph live in `Charm::draw`.
@@ -1035,7 +1027,7 @@ pub fn hand(tip: Vec2, s: f32) {
 }
 
 /// Desktop preview (SIGILS_GALLERY=controls, or controls2): every kit control in every state, one band per state.
-/// Page 0 has the pills, the ribbon and the settings row; page 1 the lockets, toggle, charm and tile.
+/// Page 0 has the pills, the plate and the settings row; page 1 the lockets, toggle, charm and tile.
 pub fn gallery(jw: &Jewels, page: usize) {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -1045,11 +1037,11 @@ pub fn gallery(jw: &Jewels, page: usize) {
     let states = [("normal", State::Normal), ("selected", State::Selected), ("pressed", State::Pressed), ("disabled", State::Disabled { why: "" }), ("locked", lv), ("soon", soon)];
     for (i, (name, s)) in states.into_iter().enumerate() {
         let y = 30.0 + i as f32 * 134.0;
-        text(Style::Caption.px(12.0f32.max(13.0 * m)).tint(LABEL), &format!("{} · {name}", ["pills, ribbon, row", "lockets, toggle, charm, tile"][page]), k.p(16.0, y), 0.0);
+        text(Style::Caption.px(12.0f32.max(13.0 * m)).tint(LABEL), &format!("{} · {name}", ["pills, plate, row", "lockets, toggle, charm, tile"][page]), k.p(16.0, y), 0.0);
         if page == 0 {
             Pill::primary(k.r(16.0, y + 14.0, 100.0, 36.0), "Go").state(s).paint();
             Pill::secondary(k.r(130.0, y + 14.0, 100.0, 36.0), "Later").state(s).paint();
-            Ribbon::new(k.r(244.0, y + 12.0, 130.0, 40.0), "Begin").state(s).draw(jw);
+            Plate::new(k.r(244.0, y + 12.0, 130.0, 40.0), "Begin", Gem::SKY).state(s).draw(jw);
             Row::new(y + 66.0, 3, "Sound", Tail::Value("on", SILVER, false)).state(s).draw(jw, &k);
         } else {
             Locket::new(k.p(48.0, y + 46.0), 22.0 * m, Gem::SKY).label("").state(s).draw(jw, &|c| icon::draw(Icon::Back, c, 18.0 * m, SILVER));

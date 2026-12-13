@@ -644,7 +644,7 @@ impl Flow {
     }
 }
 
-/// OutOfMoves' ribbon: "So close!" only from 80% of the goals, otherwise a kind neutral line.
+/// OutOfMoves' heading: "So close!" only from 80% of the goals, otherwise a kind neutral line.
 pub fn lose_heading(done: u32, total: u32) -> &'static str {
     if total > 0 && done * 5 >= total * 4 { "So close!" } else { "Let's try again" }
 }

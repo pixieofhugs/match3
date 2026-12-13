@@ -18,7 +18,7 @@ use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
 use coven_meta::tutorial;
 use ui::icon::{self, Gem, Icon, MOON_GLOW};
 use ui::state::{Shape, State};
-use ui::control::{self, blocked, header, lockets, ribbon, round_hit, tapped, Charm, CharmKind, Link, Locket, Pill, Ribbon, RoundButton, Segmented, Tail, TextField, Tile, Toggle};
+use ui::control::{self, blocked, header, lockets, round_hit, tapped, Charm, CharmKind, Link, Locket, Pill, Plate, RoundButton, Segmented, Tail, TextField, Tile, Toggle};
 use jewel::{draw_circle, draw_circle_lines, keys, Dust, Jewels, Pose, GEMS, LIGHT};
 use macroquad::audio;
 use macroquad::prelude::*;
@@ -2025,7 +2025,7 @@ mod unlock_tests {
 }
 
 /// "LevelStart" (#363): no card, just the spell you are about to cast, unlit, its orb holding the level's moves,
-/// what it needs, the satchel's charms hung from a garland, and the Cast ribbon.
+/// what it needs, the satchel's charms hung from a garland, and the Cast plate.
 fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel: &Satchel, b: &Board) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -2113,7 +2113,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     stage::part(g0 + 1, cast);
     // a card that just closed onto this leaves Cast asleep for a moment, fading up, so a double-tap can't skip it (#458)
     let lit = cast_lit(now, pl.arrived);
-    let cast_tap = Ribbon::new(cast, "Cast!").lit(lit).draw(jw).tapped;
+    let cast_tap = Plate::new(cast, "Cast!", Gem::SKY).lit(lit).draw(jw).tapped;
     stage::plain();
     draw_coins(pl, jw, now);
     if close_tap {
@@ -2237,7 +2237,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     let garden = control::asleep(quiet, || Charm::new(CharmKind::Leaf, gp(0.5), 26.0 * m, "garden").draw(jw));
     let again = k.r(36.0, 700.0, 318.0, 62.0);
     stage::part(8, again);
-    let again = control::asleep(quiet, || Ribbon::new(again, "Try again").draw(jw));
+    let again = control::asleep(quiet, || Plate::new(again, "Try again", Gem::VIOLET).draw(jw));
     [(again, Event::TryAgain), (garden, Event::Garden)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
 }
 
@@ -2366,9 +2366,9 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     stage::part(6, k.r(56.0, 490.0, 278.0, 50.0));
     screens::cloud_road(jw, k.p(56.0, 0.0).x, k.p(286.0, 0.0).x, k.p(0.0, 512.0).y, m, kingdom, now);
     stage::part(7, k.r(14.0, 560.0, 362.0, 200.0));
-    // 14 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the ribbon (#366)
+    // 14 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the plate (#366)
     let next = k.r(36.0, 574.0, 318.0, 62.0);
-    let next = Ribbon::new(next, "Next level").draw(jw);
+    let next = Plate::new(next, "Next level", Gem::VIOLET).draw(jw);
 
     // plant: the won seed's sprout, mint; garden: the castle the way home leads to, rose
     let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
@@ -2607,7 +2607,7 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     icon::draw(Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m, WHITE);
     let focus = k.r(36.0, 580.0, 318.0, 62.0);
     stage::part(5, focus);
-    let focus = Ribbon::new(focus, "Focus together").draw(jw);
+    let focus = Plate::new(focus, "Focus together", Gem::VIOLET).draw(jw);
     let gp = screens::garland(k.p(120.0, 674.0), k.p(270.0, 674.0), 12.0 * m, 10, 5, m);
     stage::part(6, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
     let garden = Charm::new(CharmKind::Leaf, gp(0.5), 26.0 * m, "garden").draw(jw);
@@ -3138,7 +3138,7 @@ async fn main() {
     // on the first two burners and credits n focus minutes; SIGILS_KSEL=corn,milk opens setting a pot on the third with
     // those picks; SIGILS_KBOOK=1 opens the recipe book; SIGILS_KMOMENT=ms holds the dinner (or, setting a pot, the
     // cooking) moment that many ms in; SIGILS_KNEED=1 empties the milk (the milk recipes say "needs 1 milk");
-    // SIGILS_KAGAIN=1 opens just after collecting corn chowder from the free burner (the ribbon says "cook ... again");
+    // SIGILS_KAGAIN=1 opens just after collecting corn chowder from the free burner (the plate says "cook ... again");
     // with SIGILS_KITCHEN the book also holds soup, shortcake and chowder
     if let Some(n) = env("SIGILS_KITCHEN") {
         use coven_meta::{garden::Species::*, kitchen::*};

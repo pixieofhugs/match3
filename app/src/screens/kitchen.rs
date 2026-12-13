@@ -61,7 +61,7 @@ thread_local! {
     /// Where the book returns to.
     static BOOK_FROM: Cell<Mode> = const { Cell::new(Mode::Burners) };
     static SEL: Cell<Picks> = const { Cell::new([None; 3]) };
-    /// The dish just collected on a burner, offered again on its ribbon while the burner stays empty.
+    /// The dish just collected on a burner, offered again on its plate while the burner stays empty.
     static AGAIN: Cell<Option<(usize, Dish)>> = const { Cell::new(None) };
     /// Ingredient taps and mixes that matched no recipe since the last cook, for the `cook` log line.
     static TRIES: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
@@ -208,8 +208,8 @@ fn offer(again: Option<(usize, Dish)>, pick: usize, empty: bool, can_pay: impl F
     (offered, offered.filter(|&d| can_pay(d)))
 }
 
-/// What the ribbon does on a burner (`dish` set, `ready`, and the affordable `again`), and what the pot in the hero does
-/// (`hero`): the same, except that an empty burner's pot always opens "set a pot", since the ribbon may say "cook again".
+/// What the plate does on a burner (`dish` set, `ready`, and the affordable `again`), and what the pot in the hero does
+/// (`hero`): the same, except that an empty burner's pot always opens "set a pot", since the plate may say "cook again".
 fn act(dish: bool, ready: bool, again: Option<Dish>, hero: bool) -> Act {
     match (dish, ready, again) {
         (false, _, Some(d)) if !hero => Act::Again(d),
@@ -219,13 +219,22 @@ fn act(dish: bool, ready: bool, again: Option<Dish>, hero: bool) -> Act {
     }
 }
 
-/// The ribbon's label for `act` (None: no ribbon).
-fn ribbon_label(a: Act) -> Option<String> {
+/// The plate's label for `act` (None: no plate).
+fn plate_label(a: Act) -> Option<String> {
     match a {
         Act::Collect => Some("collect dinner".into()),
         Act::Again(d) => Some(format!("cook {} again", d.name())),
         Act::Set => Some("set a pot".into()),
         Act::Nothing => None,
+    }
+}
+
+/// The plate's mana for `act`: collecting is sun, cooking amber, and setting a pot spends nothing, so violet.
+fn plate_gem(a: Act) -> usize {
+    match a {
+        Act::Collect => Gem::SUN,
+        Act::Again(_) => Gem::AMBER,
+        _ => Gem::VIOLET,
     }
 }
 
@@ -483,15 +492,15 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
     // after a collect the empty burner offers the same dish again when the pantry can pay
     let (offered, again) = offer(AGAIN.get(), pick, b.dish.is_none(), |d| kitchen::Kitchen::can_pay(d, &save.garden, &save.barn));
     let ready = save.kitchen.ready(pick);
-    let on_ribbon = act(b.dish.is_some(), ready, again, false);
-    if let (None, Some(label)) = (moving, ribbon_label(on_ribbon)) {
-        if place::ribbon(jw, k, &label, e) {
-            do_act(save, store, pick, on_ribbon, level);
+    let on_plate = act(b.dish.is_some(), ready, again, false);
+    if let (None, Some(label)) = (moving, plate_label(on_plate)) {
+        if place::plate(jw, k, &label, plate_gem(on_plate), e) {
+            do_act(save, store, pick, on_plate, level);
         }
     }
-    // the pot in the hero does its main action too (#701); with "cook again" on the ribbon, it opens "set a pot"
+    // the pot in the hero does its main action too (#701); with "cook again" on the plate, it opens "set a pot"
     if offered.is_some() && moving.is_none() {
-        // a glowing pot and a small "set a pot" tag, so a different mix is findable beside the ribbon
+        // a glowing pot and a small "set a pot" tag, so a different mix is findable beside the plate
         let pc = pot_at(big, m);
         jw.glow(pc, 70.0 * m, fade(GEMS[AMBER_GEM], 0.3 + 0.12 * (now * 2.4).sin()));
         let tag = vec2(pc.x, pc.y - 34.0 * m);
@@ -717,7 +726,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     // cook; the recipe book sits where the pantry was, so a known recipe is one tap away
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     if let (None, Some(d)) = (moving, found) {
-        if place::ribbon(jw, k, &format!("cook \u{b7} {}", if d.minutes() == 0 { "now".into() } else { format!("{} min", d.minutes()) }), e) {
+        if place::plate(jw, k, &format!("cook \u{b7} {}", if d.minutes() == 0 { "now".into() } else { format!("{} min", d.minutes()) }), Gem::AMBER, e) {
             cook(save, store, PICK.get(), d, level, "set");
         }
     }
@@ -877,8 +886,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         let label = format!("cook {}", d.name());
         let rib = k.r(67.0, 760.0, 256.0, 52.0);
         let rise = (1.0 - ease((e - 0.9) / 0.35)) * 40.0 * m;
-        let pen = Style::Ribbon.px(17.0 * m).fit(&label, rib.w - 52.0 * m); // shrunk to clear the notches
-        if Ribbon::new(Rect::new(rib.x, rib.y + rise, rib.w, rib.h), &label).pen(pen).draw(jw).tapped {
+        if Plate::new(Rect::new(rib.x, rib.y + rise, rib.w, rib.h), &label, Gem::AMBER).draw(jw).tapped {
 
             match save.kitchen.free(level) {
                 Some(i) if kitchen::Kitchen::can_pay(d, &save.garden, &save.barn) => cook(save, store, i, d, level, "book"),
@@ -1398,7 +1406,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pot_does_what_the_ribbon_does_and_cook_again_is_the_ribbons_alone() {
+    fn the_pot_does_what_the_plate_does_and_cook_again_is_the_plates_alone() {
         let soup = Dish::PumpkinSoup;
         // ready: both collect
         assert_eq!(act(true, true, None, true), act(true, true, None, false));
@@ -1406,25 +1414,27 @@ mod tests {
         // empty: both set a pot
         assert_eq!(act(false, false, None, true), Act::Set);
         assert_eq!(act(false, false, None, false), Act::Set);
-        // empty with cook again on offer: the ribbon cooks it, the pot sets another mix
+        // empty with cook again on offer: the plate cooks it, the pot sets another mix
         assert_eq!(act(false, false, Some(soup), false), Act::Again(soup));
         assert_eq!(act(false, false, Some(soup), true), Act::Set);
-        // cooking: nothing, and no ribbon
+        // cooking: nothing, and no plate
         assert_eq!(act(true, false, None, true), Act::Nothing);
-        assert_eq!(ribbon_label(Act::Nothing), None);
+        assert_eq!(plate_label(Act::Nothing), None);
+        // the plate lights in the mana it spends (#595)
+        assert_eq!([Act::Collect, Act::Again(soup), Act::Set].map(plate_gem), [Gem::SUN, Gem::AMBER, Gem::VIOLET]);
     }
 
     #[test]
-    fn the_ribbon_label_follows_what_was_collected_and_whether_the_pantry_can_pay() {
+    fn the_plate_label_follows_what_was_collected_and_whether_the_pantry_can_pay() {
         let soup = Dish::PumpkinSoup;
         let label = |again: Option<(usize, Dish)>, pick, can: bool| {
             let (_, a) = offer(again, pick, true, |_| can);
-            ribbon_label(act(false, false, a, false)).unwrap()
+            plate_label(act(false, false, a, false)).unwrap()
         };
         assert_eq!(label(None, 0, true), "set a pot");
         assert_eq!(label(Some((0, soup)), 0, true), "cook pumpkin soup again");
         assert_eq!(label(Some((1, soup)), 0, true), "set a pot"); // another burner's
-        // can't pay: offered (the plaque still says "tap the pot"), but the ribbon says "set a pot"
+        // can't pay: offered (the plaque still says "tap the pot"), but the plate says "set a pot"
         assert_eq!(offer(Some((0, soup)), 0, true, |_| false), (Some(soup), None));
         assert_eq!(label(Some((0, soup)), 0, false), "set a pot");
         assert_eq!(offer(Some((0, soup)), 0, false, |_| true), (None, None)); // the burner is cooking again

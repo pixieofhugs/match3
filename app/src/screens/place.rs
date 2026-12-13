@@ -1,5 +1,5 @@
 //! The shape every place screen shares (the Garden #408, then the Barn #438): a header with the place's mana, a hero
-//! arch in the house star frame, a name plaque under it, a picker row of gem lockets, a rising ribbon, and the pantry
+//! arch in the house star frame, a name plaque under it, a picker row of gem lockets, a rising plate, and the pantry
 //! locket where the place's goods land. Only the hero's contents and the moment differ between places.
 use super::*;
 use std::cell::Cell;
@@ -135,24 +135,18 @@ pub fn ghost(jw: &Jewels, spots: &[Vec2], e: f32, m: f32, now: f32) {
     }
 }
 
-/// The ribbon at the bottom left, 20, 736, 252 by 52 (wide enough for "cook pumpkin soup again" at near full size),
-/// rising into place from 0.4 s after the screen opened, its label shrunk to clear the notches. Shown only when there
-/// is something to do; never dimmed. True when tapped.
-pub fn ribbon(jw: &Jewels, k: &Mock, label: &str, e: f32) -> bool {
-    ribbon_w(jw, k, label, e, 252.0)
+/// The plate at the bottom left, 20, 736, 252 by 52 (wide enough for "cook pumpkin soup again" at near full size), lit
+/// in `gem`, the mana it spends, and rising into place from 0.4 s after the screen opened. Shown only when there is
+/// something to do. True when tapped.
+pub fn plate(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32) -> bool {
+    plate_w(jw, k, label, gem, e, 252.0)
 }
 
-/// `ribbon` at mock width `w`, drawn and tapped alike: the Garden keeps 206 to clear its herbarium locket (x 233).
-pub fn ribbon_w(jw: &Jewels, k: &Mock, label: &str, e: f32, w: f32) -> bool {
-    let m = k.m;
+/// `plate` at mock width `w`, drawn and tapped alike: the Garden keeps 206 to clear its herbarium locket (x 233).
+pub fn plate_w(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32, w: f32) -> bool {
     let r = k.r(20.0, 736.0, w, 52.0);
-    let rise = (1.0 - ease((e - 0.4) / 0.3)) * 40.0 * m;
-    if e <= 0.4 {
-        return false;
-    }
-    let pen = Style::Ribbon.px(17.0 * m).fit(label, r.w - 52.0 * m); // shrunk to clear the notches
-    Ribbon::new(Rect::new(r.x, r.y + rise, r.w, r.h), label).pen(pen).draw(jw).tapped
-
+    let rise = (1.0 - ease((e - 0.4) / 0.3)) * 40.0 * k.m;
+    e > 0.4 && Plate::new(Rect::new(r.x, r.y + rise, r.w, r.h), label, gem).draw(jw).tapped
 }
 
 /// The hero press after a tap at `since` (`get_time()`): (scale, side shift in mock px). 0.96 for 80 ms, and when the

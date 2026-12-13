@@ -175,7 +175,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
         }
     }
 
-    if Ribbon::new(k.r(BEGIN[0], BEGIN[1], BEGIN[2], BEGIN[3]), "Begin").draw(jw).tapped {
+    if Plate::new(k.r(BEGIN[0], BEGIN[1], BEGIN[2], BEGIN[3]), "Begin", Gem::SKY).draw(jw).tapped {
 
         self::begin(save, n, at);
         ev = Some(Event::Begin);

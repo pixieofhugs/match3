@@ -1,6 +1,6 @@
 //! "Barn" (#438): the awake animals on the shape the places share (`place`). The picked animal's stall fills the arch:
 //! plank walls, a moonlit window, straw, a hay bale, the lantern with its ring of focus minutes, the animal and its
-//! basket. A sweep or a tap collects the whole basket; the ribbon lights the lantern; collecting plays a 1.5 s moment that flies the items to the pantry.
+//! basket. A sweep or a tap collects the whole basket; the plate lights the lantern; collecting plays a 1.5 s moment that flies the items to the pantry.
 use super::place::{self, ease, pop};
 use super::*;
 use crate::store::Store;
@@ -120,14 +120,14 @@ fn sweep_collect(barn: &mut Barn, awake: &[Animal], i: usize) -> Option<(Animal,
     (n > 0).then_some((awake[i], n))
 }
 
-/// Whether a tap collects: the hero (basket or animal); the other way is the sweep, there is no ribbon (#701, #768).
+/// Whether a tap collects: the hero (basket or animal); the other way is the sweep, there is no plate (#701, #768).
 fn collects(s: Stall, hero_tap: bool) -> bool {
     hero_tap && s.basket > 0
 }
 
-/// Whether a tap lights the lantern: on a dark, empty stall the hero does the ribbon's job too (#701, #719).
-fn lights_up(s: Stall, hero_tap: bool, ribbon_tap: bool) -> bool {
-    (hero_tap || ribbon_tap) && s.basket == 0 && s.lit == 0
+/// Whether a tap lights the lantern: on a dark, empty stall the hero does the plate's job too (#701, #719).
+fn lights_up(s: Stall, hero_tap: bool, plate_tap: bool) -> bool {
+    (hero_tap || plate_tap) && s.basket == 0 && s.lit == 0
 }
 
 pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
@@ -242,14 +242,14 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
         let spots: Vec<Vec2> = (0..awake.len()).filter(|&i| full[i]).map(|i| lockets(&k, i)).collect();
         place::ghost(jw, &spots, e, m, now); // teaches the sweep, the way to collect by finger (#768)
     }
-    // the ribbon: light a dark lantern; hidden otherwise (a basket is swept or tapped)
+    // the plate: light a dark lantern; hidden otherwise (a basket is swept or tapped)
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
-    let mut ribbon_tap = false;
+    let mut plate_tap = false;
     if moving.is_none() && s.basket == 0 && s.lit == 0 {
-        ribbon_tap = place::ribbon(jw, &k, "light the lantern", e);
+        plate_tap = place::plate(jw, &k, "light the lantern", Gem::SUN, e);
     }
-    // a dark lantern lights from the ribbon or the hero alike (#701)
-    if lights_up(s, hero_tap, ribbon_tap) && moving.is_none() {
+    // a dark lantern lights from the plate or the hero alike (#701)
+    if lights_up(s, hero_tap, plate_tap) && moving.is_none() {
         if save.barn.light(a, &mut save.garden.mana, level) {
             crate::log::log("barn_light", &format!("animal={}", a.name()));
             store.write(save);
@@ -627,7 +627,7 @@ mod tests {
         assert!(!collects(ready, false));
         assert!(!collects(empty, true));
         let dark = Stall::default();
-        assert!(lights_up(dark, true, false) && lights_up(dark, false, true), "hero and ribbon both light a dark lantern");
+        assert!(lights_up(dark, true, false) && lights_up(dark, false, true), "hero and plate both light a dark lantern");
         assert!(!lights_up(empty, true, false), "a lit lantern isn't lit again");
         assert!(!lights_up(Stall { lit: 0, done_min: 0, basket: 1 }, true, false), "a full basket collects first");
     }

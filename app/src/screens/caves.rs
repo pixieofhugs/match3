@@ -117,10 +117,10 @@ fn plaque_text(save: &Save, i: usize) -> (String, String) {
     (name, line)
 }
 
-/// `todo`'s word for a grown mushroom: it has no ribbon, so the ribbon filters on this one name.
+/// `todo`'s word for a grown mushroom: it has no plate, so the plate filters on this one name.
 const PICK_IT: &str = "pick it";
 
-/// The ribbon's job on nook `i`, if it has one. A tap on the hero does the same job.
+/// The plate's job on nook `i`, if it has one. A tap on the hero does the same job.
 fn todo(save: &Save, i: usize) -> Option<&'static str> {
     let c = &save.caves;
     match (c.nooks[i].bud, c.left(i)) {
@@ -129,7 +129,7 @@ fn todo(save: &Save, i: usize) -> Option<&'static str> {
         (None, _) => Some("plant a mushroom"),
         (Some(Bud::Crystal(_)), Some(0)) => Some("use its magic"),
         (_, Some(0)) => Some(PICK_IT),
-        _ => None, // growing: the rush is a sweep along the picker row (#688), not a ribbon
+        _ => None, // growing: the rush is a sweep along the picker row (#688), not a plate
     }
 }
 
@@ -248,7 +248,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     shelf.unclip();
     shelf.dots(jw, k.p(195.0, 0.0).x, k.p(0.0, 714.0).y, m, now);
 
-    // a tap on the thing in the window does the ribbon's job, or says why it can't (#701)
+    // a tap on the thing in the window does the plate's job, or says why it can't (#701)
     if moving.is_none() && tapped(big) {
         let job = todo(save, pick).is_some();
         HERO.set((get_time(), !job));
@@ -259,15 +259,15 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         }
     }
 
-    // the ribbon and the pantry
+    // the plate and the pantry
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     if !save.swiped && moving.is_none() && !SWEEPING.get() {
         let spots: Vec<Vec2> = (0..NOOKS).filter(|&i| shelf.shown(i) && starts_sweep(save, i)).map(|i| vec2(shelf.x(i), k.p(0.0, 648.0).y)).collect();
         place::ghost(jw, &spots, e, m, now); // teaches the sweep, the way to pick by finger (#768)
     }
-    // "pick it" is the hero tap and the sweep, never a ribbon (#768)
+    // "pick it" is the hero tap and the sweep, never a plate (#768)
     if let (None, Some(label)) = (moving, todo(save, pick).filter(|&l| l != PICK_IT)) {
-        if place::ribbon(jw, &k, label, e) {
+        if place::plate(jw, &k, label, VIOLET, e) {
             act(save, store, pick);
         }
     }
@@ -399,7 +399,7 @@ fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool)
     SWEEP.set(sweep);
 }
 
-/// The ribbon (or a tap on the hero) on nook `i`: grow or plant it, set its magic into the bench, or pick it.
+/// The plate (or a tap on the hero) on nook `i`: grow or plant it, set its magic into the bench, or pick it.
 fn act(save: &mut Save, store: &Store, i: usize) {
     let level = save.progress.level();
     let (bud, ready) = (save.caves.nooks[i].bud, save.caves.ready(i));
@@ -411,21 +411,21 @@ fn act(save: &mut Save, store: &Store, i: usize) {
                 SWITCHED.set(get_time());
                 store.write(save);
             } else if i >= CRYSTAL_NOOKS && !save.garden.seeds.iter().any(|s| s.grows_in_caves()) {
-                crate::log::log("ribbon_refused", "reason=no_seed");
+                crate::log::log("plate_refused", "reason=no_seed");
                 why_not("win a level for a chance at a mushroom seed \u{2728}");
             } else {
-                crate::log::log("ribbon_refused", "reason=short_on_pour");
+                crate::log::log("plate_refused", "reason=short_on_pour");
                 why_not(&format!("this nook needs {POUR} {} {MANA} and we have {}! {} gems show up on some levels now \u{2728}", colour_name(PURPLE), save.garden.mana[VIOLET], colour_name(PURPLE)));
             }
         }
-        // #691: the bench is the only use that works, so the ribbon goes straight to its moment (no menu to dismiss)
+        // #691: the bench is the only use that works, so the plate goes straight to its moment (no menu to dismiss)
         (Some(Bud::Crystal(c)), true) => match save.caves.bench(i, &mut save.satchel) {
             Some(k) => {
                 store.write(save);
                 MOMENT.set(Some((get_time(), i, Bud::Crystal(c), Some(k))));
             }
             None => {
-                crate::log::log("ribbon_refused", "reason=no_charm");
+                crate::log::log("plate_refused", "reason=no_charm");
                 why_not(&format!("the charm bench is napping till map level {} \u{2728}", caves::charms_wake()));
             }
         },
@@ -778,7 +778,7 @@ mod tests {
     use coven_meta::garden::Species;
 
     #[test]
-    fn the_plaque_and_ribbon_say_what_each_nook_is_doing() {
+    fn the_plaque_and_plate_say_what_each_nook_is_doing() {
         let mut s = Save::new();
         assert_eq!((todo(&s, 0), todo(&s, 3)), (None, None), "no charm and no mushroom seeds yet: both nooks nap");
         assert_eq!(plaque_text(&s, 3).1, format!("napping till level {} \u{2728}", caves::mushrooms_wake()));
@@ -794,7 +794,7 @@ mod tests {
         assert_eq!(plaque_text(&s, 3).1, format!("{} focused min to grow again", caves::MUSHROOM_MIN - 5));
         assert_eq!(todo(&s, 3), None, "no violet to help");
         s.garden.mana[VIOLET] = 1;
-        assert_eq!(todo(&s, 3), None, "a growing nook has no ribbon, the sweep helps it (#688)");
+        assert_eq!(todo(&s, 3), None, "a growing nook has no plate, the sweep helps it (#688)");
         assert!(sweeps(&s, 3));
         assert!(matches!(stage(&s.caves, 0), Stage::Bloom) && matches!(stage(&s.caves, 3), Stage::Sprout));
     }
@@ -817,7 +817,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hero_tap_has_the_ribbons_job_on_a_grown_crystal_or_mushroom_and_none_while_growing() {
+    fn a_hero_tap_has_the_plates_job_on_a_grown_crystal_or_mushroom_and_none_while_growing() {
         let s = grown_save();
         assert_eq!((todo(&s, 1), todo(&s, 4), todo(&s, 3)), (Some("use its magic"), Some("pick it"), None));
     }

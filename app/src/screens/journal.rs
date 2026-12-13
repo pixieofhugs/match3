@@ -28,7 +28,7 @@ pub fn stop_typing() {
     type_in(false);
 }
 
-/// Desktop testing: puts `text` on today's page as a draft, to shoot the Write back ribbon.
+/// Desktop testing: puts `text` on today's page as a draft, to shoot the Write back plate.
 pub fn set_draft(text: String) {
     DRAFT.with(|d| *d.borrow_mut() = text);
 }
@@ -121,8 +121,8 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         let ready = !draft.trim().is_empty();
         let answer = k.r(36.0, 420.0 + dy, 318.0, 62.0);
         stage::part(2, answer);
-        // the ribbon only appears once there's ink on the page: never dim a ribbon, its pill plate reads as a glitch
-        let write = ready && Ribbon::new(answer, "Write back").draw(jw).tapped;
+        // the plate only appears once there's ink on the page
+        let write = ready && Plate::new(answer, "Write back", Gem::VIOLET).draw(jw).tapped;
         if field_tap {
             type_in(true);
         } else if write {

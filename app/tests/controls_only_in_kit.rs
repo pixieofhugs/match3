@@ -8,8 +8,8 @@ use scan::rs_files;
 use std::{collections::BTreeMap, fs, path::Path};
 
 /// Hand copies the kit replaced, and the header's title and back icon: none of these outside the kit.
-const GONE: [&str; 11] =
-    ["Style::ScreenTitle", "Icon::Back", "mix(PINK_HI", "corner_btn", "pill_button", "go_pill", "ribbon_btn", "locket_btn", "gem_locket", "sound_charm", "icon_btn"];
+const GONE: [&str; 13] =
+    ["Style::ScreenTitle", "Icon::Back", "mix(PINK_HI", "corner_btn", "pill_button", "go_pill", "ribbon_btn", "Ribbon::new", "ribbon_lit", "locket_btn", "gem_locket", "sound_charm", "icon_btn"];
 /// The kit, and the icon set and text kit that define `Icon::Back` and `Style::ScreenTitle`.
 const EXEMPT: [&str; 3] = ["ui/control.rs", "ui/icon.rs", "ui/text.rs"];
 
@@ -42,7 +42,7 @@ fn controls_stay_in_the_kit() {
             found.insert(name, n);
         }
     }
-    assert!(gone.is_empty(), "use ui/control.rs (header, RoundButton, Pill, Ribbon, Locket, Toggle), not:\n{}", gone.join("\n"));
+    assert!(gone.is_empty(), "use ui/control.rs (header, RoundButton, Pill, Plate, Locket, Toggle), not:\n{}", gone.join("\n"));
     let allow: BTreeMap<String, usize> = fs::read_to_string(root.join("tests/raw_taps.allow"))
         .unwrap()
         .lines()

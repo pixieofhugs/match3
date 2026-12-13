@@ -100,10 +100,10 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     let line = LINES[b.pot % LINES.len()].trim_matches(['\u{201c}', '\u{201d}']);
     cloud(&k, say, &[line], say.y + 22.0 * m, her_face().unwrap_or(k.p(72.0, 510.0)), now);
 
-    // Harvest is the ribbon; under it, the quieter choices, said plainly: leave it growing, or (a shimmer) keep it on the shelf
+    // Harvest is the plate; under it, the quieter choices, said plainly: leave it growing, or (a shimmer) keep it on the shelf
     let can_keep = b.shimmer && species.is_some();
     let harvest = k.r(36.0, 676.0, 318.0, 62.0);
-    let harvest = Ribbon::new(harvest, if species.is_some() { "Harvest \u{b7} +1 food" } else { "Harvest" }).draw(jw);
+    let harvest = Plate::new(harvest, if species.is_some() { "Harvest \u{b7} +1 food" } else { "Harvest" }, Gem::MINT).draw(jw);
     let (lx, kx) = if can_keep { (k.p(110.0, 0.0).x, k.p(280.0, 0.0).x) } else { (cx, cx) };
     let ly = y(782.0);
     text(Style::Speech.px(17.0 * m).tint(BLUSH), "leave it in the cup", vec2(lx, ly), 0.5);
@@ -177,7 +177,7 @@ fn empty(g: &coven_meta::garden::Garden, jw: &Jewels) -> Option<Event> {
     twinkle(jw, k.p(88.0, 250.0), 30.0 * m, now, 0.0);
     twinkle(jw, k.p(293.0, 409.0), 22.0 * m, now, 0.9);
     let why = if no_seeds { "no seeds yet! win a level to find one \u{2728}" } else { "every cup is busy growing! a harvest frees one \u{2728}" };
-    if Pill::primary(k.r(24.0, 638.0, 342.0, 56.0), "Plant a seed").blocked((!can_plant).then_some(why)).draw().tapped {
+    if Plate::new(k.r(24.0, 638.0, 342.0, 56.0), "Plant a seed", Gem::MINT).state(if can_plant { State::Normal } else { State::Disabled { why } }).draw(jw).tapped {
         return Some(Event::OpenPot);
     }
     back.then_some(Event::Back)

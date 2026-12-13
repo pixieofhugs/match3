@@ -299,7 +299,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
         }
     }
 
-    // Garden and Focus again hang as charms; Play is a ribbon
+    // Garden and Focus again hang as charms; Play is a plate
     let gp = garland(k.p(156.0, 600.0), k.p(374.0, 600.0), 12.0 * m, 10, 5, m);
     if Charm::new(CharmKind::Leaf, gp(0.3), 26.0 * m, "garden").draw(jw).tapped {
         ev = Some(Event::Garden);
@@ -307,7 +307,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     if Charm::new(CharmKind::Wand, gp(0.72), 26.0 * m, "focus again").phase(1.7).draw(jw).tapped {
         ev = Some(Event::OpenFocus);
     }
-    if Ribbon::new(k.r(36.0, 708.0, 318.0, 62.0), "Play").draw(jw).tapped {
+    if Plate::new(k.r(36.0, 708.0, 318.0, 62.0), "Play", Gem::VIOLET).draw(jw).tapped {
 
         ev = Some(Event::OpenLevel);
     }
