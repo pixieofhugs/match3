@@ -282,6 +282,32 @@ pub fn win_hero(jw: &Jewels, from: [Vec2; 6], c: Vec2, rad: f32, t: f32, now: f3
         }
         // the sigil: today's star, popping past full size and breathing
         let pop = jewel::keys((b / 0.5).min(1.0), &[(0.0, 0.0), (0.55, 1.25), (0.8, 0.95), (1.0, 1.0)]);
-        jewel::sparkle(c, 46.0 * m * pop * (0.92 + 0.08 * (now * 3.0).sin()), 0.0, CREAM);
+        light_star(jw, c, 46.0 * m * pop, now);
     }
+}
+
+/// A star made of light, not facets: a white-hot core, four long rays that taper and fade to nothing, a fainter
+/// diagonal four behind them, a soft cream glow; the long rays twinkle on their own slow clock.
+fn light_star(jw: &Jewels, c: Vec2, size: f32, now: f32) {
+    if size <= 0.0 {
+        return;
+    }
+    jw.glow(c, size * 1.5, fade(CREAM_GLOW, 0.55));
+    let ray = |mesh: &mut Mesh, rot: f32, len: f32, w: f32, a: f32| {
+        let v = |q: Vec2, col: Color| macroquad::models::Vertex::new(q.x, q.y, 0.0, 0.0, 0.0, col);
+        for i in 0..4 {
+            let d = Vec2::from_angle(rot + i as f32 * TAU / 4.0);
+            let n = d.perp() * w;
+            let o = mesh.vertices.len() as u16;
+            mesh.vertices.extend([v(c, fade(WHITE, a)), v(c + d * w * 1.2 + n, fade(CREAM, 0.85 * a)), v(c + d * len, fade(CREAM, 0.0)), v(c + d * w * 1.2 - n, fade(CREAM, 0.85 * a))]);
+            mesh.indices.extend([o, o + 1, o + 2, o, o + 2, o + 3]);
+        }
+    };
+    let tw = 0.9 + 0.1 * (now * TAU / 2.7).sin();
+    let mut mesh = Mesh { vertices: vec![], indices: vec![], texture: None };
+    ray(&mut mesh, TAU / 8.0, size * 0.55, size * 0.07, 0.55);
+    ray(&mut mesh, 0.0, size * 1.15 * tw, size * 0.11, 1.0);
+    draw_mesh(&mesh);
+    jw.glow(c, size * 0.45, fade(WHITE, 0.9));
+    draw_circle(c.x, c.y, size * 0.09, WHITE);
 }
