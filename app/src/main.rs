@@ -18,7 +18,7 @@ use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
 use coven_meta::tutorial;
 use ui::icon::{self, Gem, Icon, MOON_GLOW};
 use ui::state::{Shape, State};
-use ui::control::{self, blocked, header, lockets, ribbon, round_hit, tapped, Charm, CharmKind, Link, Locket, Pill, Ribbon, RoundButton, Segmented, Switch, Tail, TextField, Tile, Toggle};
+use ui::control::{self, blocked, header, lockets, ribbon, round_hit, tapped, Charm, CharmKind, Link, Locket, Pill, Ribbon, RoundButton, Segmented, Tail, TextField, Tile, Toggle};
 use jewel::{draw_circle, draw_circle_lines, keys, Dust, Jewels, Pose, GEMS, LIGHT};
 use macroquad::audio;
 use macroquad::prelude::*;
@@ -1247,22 +1247,7 @@ fn blocker_goal_card(name: &str, done: bool) -> String {
 }
 /// The long-press card for the blocker on board cell `i`, if there is one.
 fn blocker_card(pl: &Play, i: usize) -> Option<String> {
-    let id = match pl.shown.get(i)? {
-        Cell::Cloud(1) => "element:cloud",
-        Cell::Cloud(2) => "element:thick_cloud",
-        Cell::Cloud(_) => "element:storm_cloud",
-        Cell::Seed => "element:seeds",
-        Cell::Ribbon(_) => "element:ribbon",
-        Cell::Jar(..) => "element:jar",
-        Cell::Stone => "element:stone",
-        Cell::Bramble => "element:bramble",
-        Cell::Tower(..) => "element:tower",
-        _ => match pl.frost.get(i) {
-            Some(1) => "element:frost",
-            Some(f) if *f > 1 => "element:deep_frost",
-            _ => return None,
-        },
-    };
+    let id = screens::intro::element_at(&pl.shown, &pl.frost, i)?;
     intro_card(id)
 }
 
@@ -2551,7 +2536,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
     sv_calm(k.r(16.0, 463.0, 358.0, 84.0), 18.0 * m, m);
     chibi::draw(bee.art, chibi::Act::Settings, k.r(24.0, 469.0, 60.0, 72.0));
     text(Style::SpeechLarge.px(20.0 * m).tint(BLUSH), name, vec2(k.p(104.0, 0.0).x, k.p(0.0, 488.0).y), 0.0);
-    for (i, label) in ["name, pronouns, title", "hair and outfit"].into_iter().enumerate() {
+    for (i, label) in ["name and title", "hair and outfit"].into_iter().enumerate() {
         let ry = 492.0 + i as f32 * 24.0;
         text(Style::Body.px(14.0 * m).tint(SILVER), label, vec2(k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y), 0.0);
         icon::draw(Icon::Chevron, k.p(356.0, ry + 15.0), 18.0 * m, SILVER);
@@ -3069,11 +3054,6 @@ async fn main() {
     // SIGILS_HE=1 makes her he/him, to shoot the boy art
     if test_run && std::env::var("SIGILS_HE").is_ok() {
         me.pronouns = coven_meta::copy::Pronouns::he_him();
-        save.bumbleina = Some(me.clone());
-    }
-    // SIGILS_CUSTOM=1 gives her made-up pronouns, to shoot Who's custom card
-    if test_run && std::env::var("SIGILS_CUSTOM").is_ok() {
-        me.pronouns = coven_meta::copy::Pronouns::custom("xe", "xem", "xyr", false);
         save.bumbleina = Some(me.clone());
     }
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
@@ -4352,6 +4332,16 @@ mod tests {
         assert!(!pl.swapped && pl.game.moves_left == moves && pl.guide == guide);
         swipe(&mut pl, &b, h, c, b.center(a) - b.center(c)); // the pointed pair, reversed, still goes
         assert!(pl.swapped);
+    }
+
+    #[test]
+    fn every_intro_from_level_11_has_a_cell_it_holds() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        for it in coven_meta::tutorial::INTROS.iter().filter(|it| it.level >= 11) {
+            let level = parse(&std::fs::read_to_string(format!("{dir}/{:04}.txt", it.level)).unwrap()).unwrap();
+            let pl = Play::new(&level, it.level as usize, 1);
+            assert!((0..pl.game.cells.len()).any(|i| screens::intro::holds(&pl.game, it.id, i)), "{} holds no cell on level {}", it.id, it.level);
+        }
     }
 
     #[test]

@@ -26,6 +26,14 @@ impl Title {
             Title::None => "",
         }
     }
+    /// The pronouns this title sets (#809): the title is the pronoun picker.
+    pub fn pronouns(self) -> Pronouns {
+        match self {
+            Title::Princess => Pronouns::she_her(),
+            Title::Prince => Pronouns::he_him(),
+            Title::Royal | Title::None => Pronouns::they_them(),
+        }
+    }
 }
 
 /// The subject/object/possessive forms, and whether verbs take the plural form ("they are").
@@ -223,13 +231,10 @@ pub mod onboard {
     pub const NAME_OK: &str = "that's me!";
     /// The cloud on Who, live as the tags change.
     pub const WHO: &str = "{title} {name}!";
-    pub const PRONOUNS_ASK: &str = "how should i be called?";
-    pub const CUSTOM: &str = "custom";
-    pub const PLURAL: &str = "plural";
-    pub const TITLE_ASK: &str = "and my title?";
+    pub const TITLE_ASK: &str = "what's my title?";
     /// Princess, Prince, Royal, None, in `Title` order.
     pub const TITLES: [&str; 4] = ["princess", "prince", "royal", "none"];
-    pub const CLOTHES: &str = "my clothes follow my pronouns for now";
+    pub const CLOTHES: &str = "my clothes follow my title for now";
     pub const BREATHE: [&str; 2] = ["my star magic is so low...", "help me gather some?"];
     pub const IN_OUT: [&str; 2] = ["breathe in...", "and out"];
     pub const HOLD: &str = "hold the orb while you breathe in";
@@ -247,6 +252,12 @@ pub const GIFT_POKES: [&str; 5] = ["it's all yours, go on! ✨", "I saved every 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_title_sets_its_pronouns() {
+        let got = [Title::Princess, Title::Prince, Title::Royal, Title::None].map(Title::pronouns);
+        assert_eq!(got, [Pronouns::she_her(), Pronouns::he_him(), Pronouns::they_them(), Pronouns::they_them()]);
+    }
 
     fn mina(pronouns: Pronouns, title: Title) -> Bumbleina {
         Bumbleina {

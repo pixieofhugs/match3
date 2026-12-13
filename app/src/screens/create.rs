@@ -1,16 +1,16 @@
-//! "Create": name, pronouns, title, hair and outfit, from Settings. First launch meets her in the story (onboard.rs),
+//! "Create": name, title (which sets her pronouns), hair and outfit, from Settings. First launch meets her in the story (onboard.rs),
 //! which types with the helpers here. `me` is the draft; Save meets her (`Save::meet`).
 use super::*;
-use coven_meta::copy::{Bumbleina, Pronouns, Title};
+use coven_meta::copy::{Bumbleina, Title};
 use coven_meta::Save;
 use std::cell::Cell;
 
 thread_local! {
-    /// The field being typed in: 0 name, 1-3 custom they/them/their.
+    /// The field being typed in: 0 the name.
     pub(super) static TYPING: Cell<Option<usize>> = const { Cell::new(None) };
 }
 pub(super) const TITLES: [Title; 4] = [Title::Princess, Title::Prince, Title::Royal, Title::None];
-pub(super) const BLANKS: [&str; 4] = ["Bumbleina", "they", "them", "their"];
+pub(super) const BLANK: &str = "Bumbleina";
 thread_local! {
     /// Seconds until a held Backspace deletes again.
     static REPEAT: Cell<f32> = const { Cell::new(0.0) };
@@ -52,15 +52,6 @@ fn backspace_deletes_whole_glyphs() {
     }
 }
 
-pub(super) fn field(me: &mut Bumbleina, i: usize) -> &mut String {
-    match i {
-        0 => &mut me.name,
-        1 => &mut me.pronouns.they,
-        2 => &mut me.pronouns.them,
-        _ => &mut me.pronouns.their,
-    }
-}
-
 /// Starts or stops typing; on Android that shows or hides the soft keyboard.
 pub(super) fn type_in(f: Option<usize>) {
     TYPING.with(|t| t.set(f));
@@ -70,14 +61,13 @@ pub(super) fn type_in(f: Option<usize>) {
 
 /// Types the keys pressed this frame into the open field, or drops them when none is open.
 pub(super) fn typing(me: &mut Bumbleina) {
-    let Some(f) = TYPING.with(Cell::get) else {
+    if TYPING.with(Cell::get).is_none() {
         while get_char_pressed().is_some() {}
         return;
-    };
+    }
     let m = Mock::new().m;
-    // name: inside the box; a pronoun: 8 characters
-    let fits = |t: &str| t.chars().count() <= 16 && if f == 0 { measure(Style::SpeechLarge.px(19.0 * m), t) <= 316.0 * m } else { t.chars().count() <= 8 };
-    if keys_into(field(me, f), fits) {
+    let fits = |t: &str| t.chars().count() <= 16 && measure(Style::SpeechLarge.px(19.0 * m), t) <= 316.0 * m;
+    if keys_into(&mut me.name, fits) {
         type_in(None);
     }
 }
@@ -121,73 +111,48 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
     twinkle(jw, k.p(132.0, 110.0), 24.0 * m, now, 0.0);
     twinkle(jw, k.p(266.0, 206.0), 16.0 * m, now, 1.0);
 
-    // a text box; empty shows its blank faded, the open one has a blinking caret
-    let text_field = |me: &mut Bumbleina, i: usize, r: Rect, pen: Pen, rad: f32| {
-        let s = field(me, i).clone();
-        let (shown, col) = if s.is_empty() { (BLANKS[i], fade(LABEL, 0.6)) } else { (s.as_str(), WHITE) };
-        let (cx, align) = if i == 0 { (r.x + 18.0 * m, 0.0) } else { (r.center().x, 0.5) };
+    // the name box: empty shows its blank faded, the open one has a blinking caret
+    let name_field = |me: &Bumbleina, r: Rect| {
+        let pen = Style::SpeechLarge.px(19.0 * m);
+        let (shown, col) = if me.name.is_empty() { (BLANK, fade(LABEL, 0.6)) } else { (me.name.as_str(), WHITE) };
+        let cx = r.x + 18.0 * m;
         let base = r.center().y + pen.mid();
-        let end = cx + measure(pen, &s) * (1.0 - align);
-        let field = TextField::new(r, typing_in == Some(i), vec2(end + 2.0 * m, base), pen.size).boxed(rad * m);
+        let field = TextField::new(r, typing_in == Some(0), vec2(cx + measure(pen, &me.name) + 2.0 * m, base), pen.size).boxed(14.0 * m);
         field.back();
-        text(pen.tint(col), shown, vec2(cx, base), align);
+        text(pen.tint(col), shown, vec2(cx, base), 0.0);
         let hit = field.draw().tapped;
         if hit {
-            type_in(Some(i));
+            type_in(Some(0));
         }
         hit
     };
 
     text(Style::Label.px(13.0 * m).tint(LABEL), &me.cleaned().fill("{their} name"), vec2(x(16.0), y(282.0)), 0.0);
-    hit_field |= text_field(me, 0, k.r(16.0, 294.0, 358.0, 48.0), Style::SpeechLarge.px(19.0 * m), 14.0);
+    hit_field |= name_field(me, k.r(16.0, 294.0, 358.0, 48.0));
 
-    // pronouns: three presets or a custom set (typed they/them/their plus a plural switch), which moves the rows below down
-    let presets = [Pronouns::she_her(), Pronouns::he_him(), Pronouns::they_them()];
-    let custom = !presets.contains(&me.pronouns) || matches!(typing_in, Some(1..=3));
-    text(Style::Label.px(13.0 * m).tint(LABEL), "pronouns", vec2(x(16.0), y(366.0)), 0.0);
-    let on = if custom { 3 } else { presets.iter().position(|p| *p == me.pronouns).unwrap_or(3) };
-    let opts: Vec<&str> = presets.iter().map(|p| p.they.as_str()).chain(["custom"]).collect();
-    match Segmented::new(k.r(16.0, 376.0, 358.0, 56.0), &opts, on).draw() {
-        Some(i) if i < 3 => me.pronouns = presets[i].clone(),
-        Some(_) if !custom => {
-            me.pronouns = Pronouns::custom("", "", "", false);
-            hit_field = true;
-            type_in(Some(1));
-        }
-        _ => {}
-    }
-    let dy = if custom { 56.0 } else { 0.0 };
-    if custom {
-        for i in 1..4 {
-            hit_field |= text_field(me, i, k.r(16.0 + (i - 1) as f32 * 90.5, 444.0, 84.5, 42.0), Style::Body.px(15.0 * m), 21.0);
-        }
-        if Switch::new(k.r(287.5, 444.0, 86.5, 42.0), "plural", me.pronouns.plural).draw().tapped {
-            me.pronouns.plural = !me.pronouns.plural;
-        }
-    }
-
-    text(Style::Label.px(13.0 * m).tint(LABEL), "title", vec2(x(16.0), y(454.0 + dy)), 0.0);
+    // the title is the pronoun pick (#809): her art follows it live
+    text(Style::Label.px(13.0 * m).tint(LABEL), "title", vec2(x(16.0), y(366.0)), 0.0);
     let on = TITLES.iter().position(|t| *t == me.title).unwrap_or(usize::MAX);
-    if let Some(i) = Segmented::new(k.r(16.0, 464.0 + dy, 358.0, 56.0), &["Princess", "Prince", "Royal", "none"], on).draw() {
-        me.title = TITLES[i];
+    if let Some(i) = Segmented::new(k.r(16.0, 376.0, 358.0, 56.0), &["Princess", "Prince", "Royal", "none"], on).draw() {
+        (me.title, me.pronouns) = (TITLES[i], TITLES[i].pronouns());
     }
 
-    text(Style::Label.px(13.0 * m).tint(LABEL), "outfit", vec2(x(16.0), y(542.0 + dy)), 0.0);
+    text(Style::Label.px(13.0 * m).tint(LABEL), "outfit", vec2(x(16.0), y(454.0)), 0.0);
     for (i, (gem, label)) in [(0u8, "star dress"), (3, "overalls"), (4, "prince coat")].into_iter().enumerate() {
         let card = |r: Rect, _on: bool| {
             sv(r, 16.0 * m, m);
             jw.draw(gem, vec2(r.center().x, r.y + 24.0 * m), 9.0 * m, now, 5500 + i as u32, Pose::default());
             text(Style::Label.px(13.0 * m).tint(SILVER), label, vec2(r.center().x, r.y + 52.0 * m), 0.5);
         };
-        if Tile::new(k.r(16.0 + i as f32 * 123.3, 552.0 + dy, 111.3, 70.0), me.outfit as usize == i).draw(jw, &card).tapped {
+        if Tile::new(k.r(16.0 + i as f32 * 123.3, 464.0, 111.3, 70.0), me.outfit as usize == i).draw(jw, &card).tapped {
             me.outfit = i as u8; // main.rs dresses the rig from this
         }
     }
 
     // hair: the index is saved, but there is one hairstyle in the art so far
-    text(Style::Label.px(13.0 * m).tint(LABEL), "hair", vec2(x(16.0), y(644.0 + dy)), 0.0);
-    text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.6)), "art coming soon", vec2(x(374.0), y(644.0 + dy)), 1.0);
-    if let Some(i) = Segmented::new(k.r(16.0, 654.0 + dy, 358.0, 52.0), &["style 1", "style 2", "style 3"], me.hairstyle as usize).draw() {
+    text(Style::Label.px(13.0 * m).tint(LABEL), "hair", vec2(x(16.0), y(556.0)), 0.0);
+    text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.6)), "art coming soon", vec2(x(374.0), y(556.0)), 1.0);
+    if let Some(i) = Segmented::new(k.r(16.0, 566.0, 358.0, 52.0), &["style 1", "style 2", "style 3"], me.hairstyle as usize).draw() {
         me.hairstyle = i as u8;
     }
 

@@ -56,7 +56,7 @@ pub enum Screen {
     Journal,
     /// Shown once after 3+ days away.
     Reunion,
-    /// Name, pronouns, title, hair and outfit, from Settings.
+    /// Name and title, hair and outfit, from Settings.
     Create,
     /// First launch's story (#603), one beat at a time, while the save has no Bumbleina.
     Onboard(Beat),
@@ -142,7 +142,7 @@ pub enum Event {
     OpenKitchen,
     OpenHerbarium,
     OpenJournal,
-    /// Settings' "Name, pronouns, title".
+    /// Settings' "Name and title".
     OpenCreate,
     /// FocusSetup's Begin.
     Begin,

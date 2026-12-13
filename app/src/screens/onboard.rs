@@ -1,11 +1,11 @@
 //! First launch as a story (#603): a star falls from the Cloud Kingdom, you catch it, a starling hatches, you name them
 //! and say who they are, and their first spell (three held breaths) pays the starter gift. Then level 1 opens.
 //! One beat per `Screen::Onboard`; routes live in screen.rs, the words in `coven_meta::copy::onboard`.
-use super::create::{field, type_in, typing, BLANKS, TITLES, TYPING};
+use super::create::{type_in, typing, BLANK, TITLES, TYPING};
 use super::*;
 use crate::chibi::{self, Act, Art};
 use crate::screen::Beat;
-use coven_meta::copy::{onboard as say, Bumbleina, Pronouns, GIFT_POKES};
+use coven_meta::copy::{onboard as say, Bumbleina, GIFT_POKES};
 use coven_meta::{Save, STARTER_GIFT};
 use std::cell::Cell;
 
@@ -52,15 +52,6 @@ fn star(jw: &Jewels, c: Vec2, r: f32, t: f32) {
     jewel::sparkle(c, r * 1.6 * (0.9 + 0.1 * (t * 4.0).sin()), t * 20.0, WHITE);
     jewel::sparkle(c, r * 0.9, 45.0 + t * 20.0, fade(STAR_GOLD, 0.9));
     jw.glow(c, r * 0.7, WHITE);
-}
-
-/// `n` cream rays `len` long, turning slowly about `c`.
-fn rays(c: Vec2, len: f32, n: usize, a: f32, t: f32) {
-    for i in 0..n {
-        let ang = i as f32 * TAU / n as f32 + t * 0.08;
-        let (d, side) = (Vec2::from_angle(ang), Vec2::from_angle(ang + TAU / 4.0) * len * 0.06);
-        draw_triangle(c + side, c - side, c + d * len * (0.8 + 0.2 * (t * 1.3 + i as f32).sin()), fade(CREAM_GLOW, a * 0.22));
-    }
 }
 
 /// A line of the story under the action (Label 14), and its small dim hint.
@@ -117,7 +108,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
             pic(4, k.p(306.0, 90.0), 70.0 * m, 0.4);
             let c = k.p(195.0, 450.0);
             pic(0, c + vec2(0.0, 60.0 * m), 230.0 * m, 1.0);
-            rays(c, 170.0 * m, 14, 0.8, t);
+            cream_rays(c, 170.0 * m, 14, 0.8, t);
             star(jw, c, 30.0 * m, t);
             for (a, l) in [(-0.5f32, 26.0f32), (0.9, 20.0), (2.4, 24.0), (3.8, 18.0)] {
                 let (d, w) = (Vec2::from_angle(a), Vec2::from_angle(a + TAU / 4.0) * m);
@@ -132,7 +123,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
         Beat::Hatch => {
             // a starling unfolds out of the light, still half light, settling to white
             let c = k.p(195.0, 470.0);
-            rays(c, 260.0 * m, 18, 1.0, t);
+            cream_rays(c, 260.0 * m, 18, 1.0, t);
             jw.glow(c, 220.0 * m, fade(CREAM_GLOW, 0.45));
             pic(0, k.p(195.0, 600.0), 260.0 * m, 1.0);
             let e = 1.0 - (1.0 - (age / 1.2).min(1.0)).powi(3);
@@ -160,7 +151,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
             let card = k.r(55.0, 340.0, 280.0, 120.0);
             control::paper(jw, card, m);
             text(Style::Small.px(11.0 * m).tint(fade(PLUM, 0.7)), say::NAME_TAG, k.p(195.0, 372.0), 0.5);
-            let (shown, ink) = if me.name.is_empty() { (BLANKS[0], fade(PLUM, 0.4)) } else { (me.name.as_str(), INK) };
+            let (shown, ink) = if me.name.is_empty() { (BLANK, fade(PLUM, 0.4)) } else { (me.name.as_str(), INK) };
             let pen = Style::Speech.px(30.0 * m).fit(shown, 250.0 * m);
             let at = k.p(195.0, 424.0);
             text(pen.tint(ink), shown, at, 0.5);
@@ -195,17 +186,9 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
             let pop = (now - st.breathed) as f32;
             let n = if cast { 25 } else { lit(st.breaths) };
             if cast {
-                rays(c, 230.0 * m, 16, 0.7, t);
+                cream_rays(c, 230.0 * m, 16, 0.7, t);
             }
             spell(jw, c, 130.0 * m, 25, n, if cast { Spell::Lit } else { Spell::Charging { age: pop, orb: None } }, t, m);
-            for i in lit(st.breaths.saturating_sub(1))..n {
-                // the stars this breath lit, popping in as FocusRun's new star does
-                if pop < 0.9 && !cast {
-                    let p = c + Vec2::from_angle((i * 7 % 25) as f32 / 25.0 * TAU - TAU / 4.0) * 130.0 * m;
-                    jw.glow(p, 30.0 * m * (1.0 - pop / 0.9), fade(STAR_BLUE, 0.8));
-                    jewel::sparkle(p, (8.0 + 10.0 * (1.0 - pop / 0.9)) * m, pop * 90.0, WHITE);
-                }
-            }
             let her = chibi::draw(bee.art, if cast { Act::StarterGift } else { Act::FocusRun }, k.r(8.0, 70.0, 140.0, 200.0));
             if cast {
                 poke::at_with(me, her, &GIFT_POKES);
@@ -221,7 +204,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                     text(Style::Body.px(15.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), say::MOVES, c + vec2(0.0, 30.0 * m), 0.5);
                 }
                 whisper(&k, 640.0, say::RATE);
-                if Locket::new(k.p(195.0, 730.0), 36.0 * m, Gem::ROSE).label(say::GO).draw(jw, &|c| icon::draw(Icon::Play, c, 36.0 * m, WHITE)).tapped {
+                if Locket::new(k.p(195.0, 730.0), 36.0 * m, Gem::ROSE).label(say::GO).draw(jw, &|c| icon::draw(Icon::Play, c, 46.0 * m, WHITE)).tapped {
                     ev = Some(Event::OpenLevel);
                 }
             } else {
@@ -249,12 +232,10 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
     ev
 }
 
-/// Who: the pronoun and title tags on their garlands, her art following the pronouns live; the tick meets her.
+/// Who: the title tags on their garland, her art following the title's pronouns live; the tick meets her.
 #[allow(clippy::too_many_arguments)]
 fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig, t: f32, now: f64) -> Option<Event> {
     let m = k.m;
-    typing(me);
-    let typing_in = TYPING.with(Cell::get);
     let c = k.p(195.0, 250.0);
     jw.glow(c, 180.0 * m, fade(GLOW_LAVENDER, 0.35));
     if bee.art != st.art {
@@ -271,59 +252,18 @@ fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &cr
     chibi::draw(bee.art, Act::Create, k.r(105.0, 110.0, 180.0, 260.0));
     says(k, (196.0, 46.0, 182.0, 70.0), &[&me.cleaned().fill(say::WHO)], t);
 
-    let presets = [Pronouns::she_her(), Pronouns::he_him(), Pronouns::they_them()];
-    let custom = !presets.contains(&me.pronouns) || matches!(typing_in, Some(1..=3));
-    let names: Vec<String> = presets.iter().map(|p| format!("{}/{}", p.they, p.them)).collect();
-    let words: Vec<&str> = names.iter().map(String::as_str).chain([say::CUSTOM]).collect();
-    let on = if custom { 3 } else { presets.iter().position(|p| *p == me.pronouns).unwrap_or(3) };
-    let mut hit = false;
-    match control::tags(jw, k, 446.0, &words, on) {
-        Some(i) if i < 3 => me.pronouns = presets[i].clone(),
-        Some(_) if !custom => {
-            me.pronouns = Pronouns::custom("", "", "", false);
-            hit = true;
-            type_in(Some(1));
-        }
-        _ => {}
-    }
-    if custom {
-        // the custom they/them/their on a cream card like the name tag, above the garland so the keyboard leaves it be
-        control::paper(jw, k.r(22.0, 368.0, 346.0, 64.0), m);
-        let pen = Style::Body.px(15.0 * m);
-        for (i, blank) in BLANKS.iter().enumerate().skip(1) {
-            let r = k.r(30.0 + (i - 1) as f32 * 80.0, 374.0, 74.0, 52.0);
-            let s = field(me, i).clone();
-            let (shown, ink) = if s.is_empty() { (*blank, fade(PLUM, 0.4)) } else { (s.as_str(), INK) };
-            let base = r.center().y + pen.mid();
-            text(pen.tint(ink), shown, vec2(r.center().x, base), 0.5);
-            dotted(&[vec2(r.x + 6.0 * m, base + 6.0 * m), vec2(r.right() - 6.0 * m, base + 6.0 * m)], 6.0 * m, 0.6 * m, fade(PLUM, 0.4));
-            let caret = vec2(r.center().x + measure(pen, &s) / 2.0 + 2.0 * m, base);
-            if control::TextField::new(r, typing_in == Some(i), caret, pen.size).ink(INK).draw().tapped {
-                hit = true;
-                type_in(Some(i));
-            }
-        }
-        if Switch::new(k.r(270.0, 377.0, 90.0, 46.0), say::PLURAL, me.pronouns.plural).draw().tapped {
-            me.pronouns.plural = !me.pronouns.plural;
-        }
-    } else {
-        whisper(k, 420.0, say::PRONOUNS_ASK);
-    }
-    whisper(k, 556.0, say::TITLE_ASK);
+    whisper(k, 420.0, say::TITLE_ASK);
     let on = TITLES.iter().position(|x| *x == me.title).unwrap_or(usize::MAX);
-    if let Some(i) = control::tags(jw, k, 582.0, &say::TITLES, on) {
-        me.title = TITLES[i];
+    // the title is the pronoun pick (#809): her art follows it live
+    if let Some(i) = control::tags(jw, k, 446.0, &say::TITLES, on) {
+        (me.title, me.pronouns) = (TITLES[i], TITLES[i].pronouns());
     }
     text(Style::Small.px(11.0 * m).tint(LABEL), say::CLOTHES, k.p(195.0, 700.0), 0.5);
     if Locket::new(k.p(195.0, 760.0), 30.0 * m, Gem::ROSE).ring(false).draw(jw, &|c| icon::draw(Icon::Tick, c, 24.0 * m, WHITE)).tapped {
-        type_in(None);
         *me = me.cleaned();
         save.meet(me.clone());
         store.write(save);
         return Some(Event::Meet);
-    }
-    if is_mouse_button_pressed(MouseButton::Left) && !hit && typing_in.is_some() {
-        type_in(None);
     }
     None
 }

@@ -21,18 +21,35 @@ pub fn guide(b: &Board, (a, c): (usize, usize)) {
     control::hand(b.center(a) + swipe + vec2(0.15, 0.3) * b.cs, b.cs * 0.42);
 }
 
-/// Whether board cell `i` holds intro `id`'s element (power pieces and matching hold none).
-fn holds(g: &Game, id: &str, i: usize) -> bool {
+/// The element id of the blocker on board cell `i` (its cell, else its frost), if there is one; the long-press cards use it too.
+pub fn element_at(cells: &[Cell], frost: &[u8], i: usize) -> Option<&'static str> {
+    Some(match cells.get(i)? {
+        Cell::Cloud(1) => "element:cloud",
+        Cell::Cloud(2) => "element:thick_cloud",
+        Cell::Cloud(_) => "element:storm_cloud",
+        Cell::Seed => "element:seeds",
+        Cell::Ribbon(_) => "element:ribbon",
+        Cell::Jar(..) => "element:jar",
+        Cell::Stone => "element:stone",
+        Cell::Bramble => "element:bramble",
+        Cell::Tower(..) => "element:tower",
+        _ => match frost.get(i) {
+            Some(1) => "element:frost",
+            Some(f) if *f > 1 => "element:deep_frost",
+            _ => return None,
+        },
+    })
+}
+
+/// Whether board cell `i` holds intro `id`'s element (power pieces and matching hold none). A cloud or frost intro
+/// covers every strength, and a tower, a 2x2 piece, counts at its top-left cell only.
+pub fn holds(g: &Game, id: &str, i: usize) -> bool {
+    let got = element_at(&g.cells, &g.frost, i);
     match id {
-        "element:cloud" | "element:thick_cloud" | "element:storm_cloud" => matches!(g.cells[i], Cell::Cloud(_)),
-        "element:frost" | "element:deep_frost" => g.frost.get(i).is_some_and(|&f| f > 0),
-        "element:seeds" => g.cells[i] == Cell::Seed,
-        "element:ribbon" => matches!(g.cells[i], Cell::Ribbon(_)),
-        "element:jar" => matches!(g.cells[i], Cell::Jar(..)),
-        "element:stone" => g.cells[i] == Cell::Stone,
-        "element:bramble" => g.cells[i] == Cell::Bramble,
+        "element:cloud" | "element:thick_cloud" | "element:storm_cloud" => got.is_some_and(|e| e.ends_with("cloud")),
+        "element:frost" | "element:deep_frost" => got.is_some_and(|e| e.ends_with("frost")),
         "element:tower" => matches!(g.cells[i], Cell::Tower(_, 0)),
-        _ => false,
+        _ => got == Some(id),
     }
 }
 
@@ -47,13 +64,16 @@ pub fn element(it: &Intro, b: &Board, g: &Game, guide: Option<(usize, usize)>, j
         // the element: in the pair if it is there, else its cell nearest the pair
         let d = |i: usize| b.center(i).distance(b.center(c)).min(b.center(i).distance(b.center(a)));
         let found = (0..g.cells.len()).filter(|&i| holds(g, it.id, i)).min_by(|&x, &y| d(x).total_cmp(&d(y)));
+        // a tower's cell is its top-left, so its middle is half a cell down and right
+        let tower = it.id == "element:tower";
+        let mid = |i: usize| b.center(i) + if tower { vec2(b.cs, b.cs) / 2.0 } else { Vec2::ZERO };
         let top = match found {
-            Some(i) => b.center(i) - vec2(0.0, b.cs / 2.0),
+            Some(i) => mid(i) - vec2(0.0, b.cs / 2.0),
             None => vec2((b.center(a).x + b.center(c).x) / 2.0, b.center(a).y.min(b.center(c).y) - b.cs / 2.0),
         };
-        if let Some(p) = found.filter(|&i| i != a && i != c).map(|i| b.center(i)) {
+        if let Some(p) = found.filter(|&i| i != a && i != c).map(mid) {
             jw.glow(p, b.cs * 0.9, fade(GLOW_SELECTED, 0.35));
-            draw_circle_lines(p.x, p.y, b.cs * 0.56, 2.0 * m, fade(PINK, 0.85));
+            draw_circle_lines(p.x, p.y, b.cs * if tower { 1.1 } else { 0.56 }, 2.0 * m, fade(PINK, 0.85));
         }
         control::name_tag(top, &it.title().to_lowercase());
         if let Some(s) = found.filter(|_| it.id == "element:seeds").map(|i| b.center(i)) {
@@ -85,11 +105,7 @@ pub fn item(k: usize, jw: &Jewels, her: chibi::Art) -> bool {
     let say = mk.r(170.0, 120.0, 196.0, 66.0);
     cloud(&mk, say, &["i made you something!"], say.y + 18.0 * m, vec2(me.center().x + 20.0 * m, me.y + 50.0 * m), t);
     let c = mk.p(195.0, 390.0);
-    for i in 0..12 {
-        let a = i as f32 * TAU / 12.0 + t * 0.15;
-        let (d, side) = (Vec2::from_angle(a), Vec2::from_angle(a + TAU / 4.0) * 10.0 * m);
-        draw_triangle(c + side, c - side, c + d * 150.0 * m, fade(CREAM_GLOW, 0.12));
-    }
+    cream_rays(c, 150.0 * m, 12, 0.55, t);
     jw.glow(c, 120.0 * m, fade(GLOW_LAVENDER, 0.4));
     jw.item(k, c, 66.0 * m, t);
     text(Style::Heading.px(26.0 * m).tint(TITLE), NAMES[k], mk.p(195.0, 520.0), 0.5);
