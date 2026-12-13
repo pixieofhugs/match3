@@ -322,7 +322,7 @@ fn run_level(path: &str, runs: u64, who: &[Player]) -> (String, Vec<String>) {
 /// Runs every level on all cores, in level order.
 fn run_all(runs: u64, who: &[Player]) -> Vec<(String, Vec<String>)> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-    let mut paths: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path().display().to_string()).filter(|p| p.ends_with(".txt")).filter(|p| std::env::var("ONLY").map_or(true, |o| o.split(',').any(|n| p.ends_with(&format!("{n:0>4}.txt"))))).collect(); // ONLY=50,51 plays just those
+    let mut paths: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path().display().to_string()).filter(|p| p.ends_with(".txt")).filter(|p| std::env::var("ONLY").map_or(true, |o| o.split(',').any(|n| p.ends_with(&format!("{:0>4}.txt", n.trim()))))).collect(); // ONLY=50,51 plays just those
     paths.sort();
     let threads = std::thread::available_parallelism().map_or(8, |n| n.get());
     let chunks: Vec<Vec<String>> = (0..threads).map(|k| paths.iter().skip(k).step_by(threads).cloned().collect()).collect();
@@ -371,7 +371,7 @@ fn band(text: &str) -> (&'static str, f32, f32) {
 #[ignore = "slow: RUNS=100 cargo test --release --test autoplay tier_matches_fair_band -- --ignored --nocapture"]
 fn tier_matches_fair_band() {
     let runs: u64 = std::env::var("RUNS").ok().and_then(|r| r.parse().ok()).unwrap_or(100);
-    let slack = 2.5 / (runs as f32).sqrt(); // 2.5 standard errors at 50%
+    let slack = 2.5 * 0.5 / (runs as f32).sqrt(); // 2.5 standard errors at 50% (SE = 0.5/sqrt(n))
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
     let mut bad = Vec::new();
     for n in 14..=100 { // 1-13 were tuned with the greedy bot and have no Fair band yet

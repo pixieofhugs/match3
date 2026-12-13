@@ -1,15 +1,15 @@
 // 59: stones beside jars · medium
-moves 50
+moves 59
 colors 4
 goal stones
 goal jars
 goal red 12
 grid
 ........
-........
+.y......
 #......#
 ##....##
-####x###
+###xx###
 ##....##
 #......#
 ......y.

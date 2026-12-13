@@ -4,7 +4,7 @@
 > Art and asset list for these elements: `design/level-art.md`. File format: `ARCHITECTURE.md` § Level format.
 
 ## Status today
-`core` plays holes, colours, power pieces and every blocker: gloom clouds, frost, star seeds, hex chains, mana jars, hex stones, hex brambles and invader towers. Their levels are retuned with the bot. The one-move bot never builds a power piece on purpose, and only a blast breaks a stone, so it under-reads stone levels; those cap at 40 moves (#67), except stone levels 87 and 99 (see § Difficulty knobs).
+`core` plays holes, colours, power pieces and every blocker: gloom clouds, frost, star seeds, hex chains, mana jars, hex stones, hex brambles and invader towers. Their levels are retuned with the bot. The one-move bot never builds a power piece on purpose, and only a blast breaks a stone, so it under-reads stone levels; they were capped at 40 moves (#67). The Fair bot breaks stones fine, and 56-58 now sit at 21-29 (see § Difficulty knobs).
 
 ## Rules the plan follows (research)
 1. **Order and curve first.** Decide the order elements arrive in and the difficulty curve before building levels (Playrix, [WN 2019](https://gameworldobserver.com/2019/09/27/playrix-levels-elements-match-3)).
@@ -18,8 +18,8 @@
 
 ## Difficulty knobs
 In rough order of strength:
-- **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54). Exception: jar levels mostly use 4 colours (at 5 the one-move bot did badly on them); medium jar levels 50, 51, 59, 63, 71, 80, 87, 92, 96, 99 do. Level 52 (jars, medium) went to 4 colours in #773 (5 colours needed 50 moves). See the #66 assumptions.
-- **moves:** 20–35 is the usual range; jar, hex chain, seed and blocker levels run outside it (11 to 62). Current counts are in the per-level table in § Win rates. The bots play one move at a time and can't set up a seed's drop or build a blast on purpose, so seed and stone levels need spare moves to reach the § Schedule targets. Per #65's assumption, revisit with play data (#202).
+- **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54). Exception: jar levels mostly use 4 colours (at 5 the one-move bot did badly on them); medium jar levels 50, 51, 59, 63, 71, 80, 87, 92, 96, 99 use 4 colours too. Level 52 (jars, medium) went to 4 colours in #773 (5 colours needed 50 moves). See the #66 assumptions.
+- **moves:** 20–35 is the usual range; jar, hex chain, seed and blocker levels run outside it (11 to 78). Current counts are in the per-level table in § Win rates. The bots play one move at a time and can't set up a seed's drop or build a blast on purpose, so seed and stone levels need spare moves to reach the § Schedule targets. Per #65's assumption, revisit with play data (#202).
   - **Check against a human** (short move counts the bots may misread): 39, 48, 65, 74, 77.
   - Stone levels are capped at 40 moves; with the Fair bot 56-58 now sit at 21-29. Named exceptions: 87 and 99 mix goal stones with jars.
 - **goal size**
@@ -96,11 +96,11 @@ Bands the Fair column must sit in: easy/relief at least 85%; medium 70-88%; HARD
 | tier | levels | Fair | greedy |
 |---|---|---|---|
 | easy | 42 | 98.3% | 98.6% |
-| medium (incl. 2 medium-hard) | 45 | 82.1% | 83.7% |
+| medium (incl. 2 medium-hard) | 45 | 82.2% | 83.9% |
 | HARD | 13 | 54.6% | 59.5% |
 
 ### Levels 30-100 retune (#773)
-Jar levels were walls under Fair (49-52 cost about 390 focus minutes together), stone levels 56-58 had 15-27 spare moves, and HARD 54, 60, 69, 87, 88 were easier than their mediums. Fixes are moves only, except level 52, which went to 4 colours (it would have needed 50 moves). `BURST` is unchanged. Level pay for `sim` (`meta/src/level_pay.rs`) is regenerated from the Fair bot.
+Jar levels were walls under Fair (49-52 cost about 390 focus minutes together), stone levels 56-58 had 15-27 spare moves, and HARD 54, 60, 69, 87, 88 were easier than their mediums. Fixes are moves only, except level 52, which went to 4 colours (it would have needed 50 moves). Jar levels 50, 51, 59, 71 and 99 were already at 4 colours and there is no per-level jar-charge knob, so they run 55-78 moves. `BURST` is unchanged. Level pay for `sim` (`meta/src/level_pay.rs`) is regenerated from the Fair bot.
 
 Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown as before -> after where #773 changed the level; greedy is after. Levels 1-13 have no Fair band yet (tuned with the greedy bot).
 
@@ -155,8 +155,8 @@ Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown 
 | 47 | medium | 46 | 82% (18.5) | 72.0% |
 | 48 | medium | 13 -> 19 | 54% (3.1) -> 86% (6.9) | 88.0% |
 | 49 | easy | 24 -> 36 | 57% (5.4) -> 95% (13.4) | 100.0% |
-| 50 | medium | 33 -> 46 | 14% (2.3) -> 86% (15.0) | 99.5% |
-| 51 | medium | 30 -> 45 | 10% (2.9) -> 78% (11.7) | 98.5% |
+| 50 | medium | 33 -> 55 | 14% (2.3) -> 79% (13.8) | 99.5% |
+| 51 | medium | 30 -> 55 | 10% (2.9) -> 82% (14.2) | 99.5% |
 | 52 | medium | 38 -> 23 (5 -> 4 colours) | 33% (5.7) -> 79% (5.9) | 99.5% |
 | 53 | easy | 32 -> 40 | 72% (7.1) -> 94% (12.4) | 98.5% |
 | 54 | HARD | 37 -> 30 | 72% (13.1) -> 54% (9.5) | 53.0% |
@@ -164,7 +164,7 @@ Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown 
 | 56 | easy | 40 -> 26 | 100% (26.6) -> 92% (14.1) | 81.5% |
 | 57 | medium | 32 -> 21 | 96% (17.6) -> 78% (9.2) | 63.0% |
 | 58 | medium | 35 -> 29 | 95% (14.8) -> 84% (10.3) | 66.5% |
-| 59 | medium | 38 -> 50 | 34% (6.5) -> 74% (15.7) | 99.5% |
+| 59 | medium | 38 -> 59 | 34% (6.5) -> 80% (18.0) | 99.0% |
 | 60 | HARD | 37 -> 30 | 72% (11.4) -> 53% (7.3) | 57.5% |
 | 61 | easy | 22 | 99% (13.6) | 98.0% |
 | 62 | medium | 40 -> 34 | 88% (20.6) -> 84% (15.7) | 63.5% |
@@ -176,7 +176,7 @@ Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown 
 | 68 | medium | 24 -> 36 | 46% (6.2) -> 82% (12.9) | 94.5% |
 | 69 | HARD | 26 -> 16 | 80% (10.8) -> 49% (4.4) | 36.5% |
 | 70 | easy | 26 -> 30 | 82% (6.7) -> 92% (9.6) | 99.5% |
-| 71 | medium | 52 -> 36 | 59% (11.3) -> 84% (12.5) | 89.5% |
+| 71 | medium | 52 -> 61 | 59% (11.3) -> 78% (16.4) | 81.0% |
 | 72 | medium | 34 | 72% (12.1) | 81.0% |
 | 73 | easy | 26 | 100% (17.6) | 100.0% |
 | 74 | medium | 13 -> 15 | 62% (1.7) -> 84% (2.9) | 95.0% |
@@ -204,7 +204,7 @@ Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown 
 | 96 | medium | 32 -> 44 | 44% (5.0) -> 85% (12.1) | 98.5% |
 | 97 | HARD | 34 | 62% (10.0) | 60.0% |
 | 98 | easy | 22 | 100% (12.6) | 100.0% |
-| 99 | medium | 62 | 58% (10.6) -> 73% (18.5) | 77.5% |
+| 99 | medium | 62 -> 78 | 58% (10.6) -> 82% (20.8) | 93.5% |
 | 100 | HARD | 25 | 48% (5.0) | 59.5% |
 
 ### Levels 14-29 curve (#721, #720; play data for #202)
