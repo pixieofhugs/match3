@@ -159,9 +159,7 @@ pub fn hold(r: Rect, card: &str) -> Response {
 
 /// The shared hold detector: shows `card` while the press that began on `r` rests; gives that press's phase.
 fn held(r: Rect, card: &str) -> Option<Phase> {
-    let Some(v) = VERDICT.get().filter(|v| !ASLEEP.get() && crate::stage::live() && min_hit(r, MIN_HIT * Mock::new().m).contains(v.from)) else {
-        return None;
-    };
+    let v = VERDICT.get().filter(|v| !ASLEEP.get() && crate::stage::live() && min_hit(r, MIN_HIT * Mock::new().m).contains(v.from))?;
     if v.phase == Phase::Card {
         crate::screens::card(card, vec2(r.center().x, r.y));
         if !CARD_UP.replace(true) {
