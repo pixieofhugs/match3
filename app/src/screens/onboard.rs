@@ -21,9 +21,11 @@ struct Story {
     breaths: usize,
     held: bool,
     breathed: f64,
+    /// Cast opened on a save whose gift was paid long ago (one from before Create): nothing new to show.
+    waiting: bool,
 }
 
-const FRESH: Story = Story { beat: None, since: 0.0, art: Art::Girl, swapped: -9.0, fill: 0.0, breaths: 0, held: false, breathed: -9.0 };
+const FRESH: Story = Story { beat: None, since: 0.0, art: Art::Girl, swapped: -9.0, fill: 0.0, breaths: 0, held: false, breathed: -9.0, waiting: false };
 
 thread_local! {
     static STORY: Cell<Story> = const { Cell::new(FRESH) };
@@ -80,7 +82,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
     let (m, t, now) = (k.m, get_time() as f32, get_time());
     let mut st = STORY.get();
     if st.beat != Some(beat) {
-        st = Story { beat: Some(beat), since: now, art: bee.art, ..FRESH };
+        st = Story { beat: Some(beat), since: now, art: bee.art, waiting: beat == Beat::Cast && save.gifted, ..FRESH };
     }
     let age = (now - st.since) as f32;
     let mut ev = None;
@@ -210,10 +212,16 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                 if !bubble_up() {
                     says(&k, (160.0, 80.0, 212.0, 92.0), &say::CAST, t);
                 }
-                text(Style::BigNumber.px(36.0 * m).tint(WHITE).drop(Drop::Mana(2.0)), &STARTER_GIFT.to_string(), c + vec2(0.0, 8.0 * m), 0.5);
-                text(Style::Body.px(15.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), say::MOVES, c + vec2(0.0, 30.0 * m), 0.5);
+                if st.waiting {
+                    for (i, w) in say::WAITING.iter().enumerate() {
+                        text(Style::Body.px(15.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), w, c + vec2(0.0, (-4.0 + 20.0 * i as f32) * m), 0.5);
+                    }
+                } else {
+                    text(Style::BigNumber.px(36.0 * m).tint(WHITE).drop(Drop::Mana(2.0)), &STARTER_GIFT.to_string(), c + vec2(0.0, 8.0 * m), 0.5);
+                    text(Style::Body.px(15.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), say::MOVES, c + vec2(0.0, 30.0 * m), 0.5);
+                }
                 whisper(&k, 640.0, say::RATE);
-                if Locket::new(k.p(195.0, 730.0), 36.0 * m, Gem::ROSE).label(say::GO).draw(jw, &|c| icon::draw(Icon::Play, c, 30.0 * m, WHITE)).tapped {
+                if Locket::new(k.p(195.0, 730.0), 36.0 * m, Gem::ROSE).label(say::GO).draw(jw, &|c| icon::draw(Icon::Play, c, 36.0 * m, WHITE)).tapped {
                     ev = Some(Event::OpenLevel);
                 }
             } else {

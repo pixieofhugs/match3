@@ -3030,9 +3030,8 @@ async fn main() {
         Ok(b) if screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
             Screen::Onboard(screen::Beat::ALL.into_iter().find(|x| format!("{x:?}").eq_ignore_ascii_case(b)).unwrap_or(screen::Beat::Sky))
         }
-        _ => match screen::first(save.bumbleina.is_some(), save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
+        _ => match screen::first(save.bumbleina.is_some(), save.gifted, save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
             Screen::Main if resumed => Screen::Pause, // a moment over the board before it plays on
-            Screen::Main if !save.gifted => Screen::Onboard(screen::Beat::Breathe), // closed between Who and Cast: the gift is still owed
             first => first,
         },
     };
@@ -3069,6 +3068,11 @@ async fn main() {
     // SIGILS_HE=1 makes her he/him, to shoot the boy art
     if test_run && std::env::var("SIGILS_HE").is_ok() {
         me.pronouns = coven_meta::copy::Pronouns::he_him();
+        save.bumbleina = Some(me.clone());
+    }
+    // SIGILS_CUSTOM=1 gives her made-up pronouns, to shoot Who's custom card
+    if test_run && std::env::var("SIGILS_CUSTOM").is_ok() {
+        me.pronouns = coven_meta::copy::Pronouns::custom("xe", "xem", "xyr", false);
         save.bumbleina = Some(me.clone());
     }
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line

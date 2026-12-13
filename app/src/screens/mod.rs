@@ -399,7 +399,7 @@ fn arch(jw: &Jewels, r: Rect, m: f32) {
     jw.glow(vec2(r.center().x, r.y + r.h * 0.35), r.w * 0.75, GLOW_LAVENDER.with_alpha(0.3));
 }
 
-/// Light rays turning about `at` once every 60s (Bloom, StarterGift).
+/// Light rays turning about `at` once every 60s (Bloom, ElementIntro).
 fn rays(at: Vec2, width: f32, len: f32, now: f32) {
     for i in 0..9 {
         let a = (i as f32 * 40.0).to_radians() + now * TAU / 60.0;
