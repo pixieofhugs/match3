@@ -278,6 +278,9 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     let e = OPEN.with(place::opened);
     let level = save.progress.level();
     let n = save.garden.pots.len();
+    if let Some(i) = std::env::var("SIGILS_GPICK").ok().and_then(|v| v.parse().ok()) {
+        PICK.set(i); // #656 prototype: open on that plot
+    }
     let moving = moment(&save.garden);
     let pick = moving.map_or(PICK.get(), |(_, pot, _)| pot).min(n.saturating_sub(1));
     let mut ev = None;
@@ -453,7 +456,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             }
         } else if let (Some(lv), true) = (sleeping, i == n) {
             place::sleeping(jw, c, r, &format!("lv {lv}"), &format!("this plot is napping till lv {lv} \u{2728}"), m);
-        } else {
+        } else if !super::seed_tray::on() {
+            // #656 prototype: with the tray, an empty plot opens the seeds, so the tin leaves the row
             let seeds = save.garden.seeds.iter().filter(|s| !s.grows_in_caves()).count();
             seed_tin(jw, c, r, m, now, 3);
             place::caption(c, r, &format!("seeds \u{b7} {seeds}"), true, 1.0, m);
@@ -463,14 +467,18 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     // the ribbon, the herbarium and the pantry
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     let todo = act(&save.garden, pick);
-    if moving.is_none() && place::ribbon_w(jw, &k, todo.label(), e, 206.0) {
+    let tray = super::seed_tray::on() && moving.is_none() && plot(&save.garden, pick).bud.is_none();
+    if tray {
+        super::seed_tray::draw(jw, &k, save, art, vec2(big.center().x, big.bottom() - 110.0 * m), now);
+    }
+    if !tray && moving.is_none() && place::ribbon_w(jw, &k, todo.label(), e, 206.0) {
         ev = perform(save, pick, todo, get_time());
         if todo == Act::Harvest {
             store.write(save);
         }
     }
     let pantry = k.p(338.0, 762.0);
-    if e > 1.1 {
+    if e > 1.1 && !tray {
         let hc = k.p(264.0, 766.0);
         if Locket::new(hc, 21.0 * m, GREEN as usize).ring(false).draw(jw, &|c| icon::draw(Icon::Herbarium, c, 26.0 * m, WHITE)).tapped {
             ev = Some(Event::OpenHerbarium);

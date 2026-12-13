@@ -18,6 +18,7 @@ mod parts;
 pub mod road;
 pub use parts::*;
 pub mod garden;
+pub mod seed_tray;
 pub mod herbarium;
 pub mod intro;
 pub mod journal;

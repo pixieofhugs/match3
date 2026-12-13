@@ -3034,6 +3034,15 @@ async fn main() {
         let kinds = &coven_meta::garden::Species::ALL[..(n as usize).min(coven_meta::garden::Species::ALL.len())];
         (save.garden.seeds, save.garden.food) = (kinds.to_vec(), kinds.to_vec());
     }
+    // #656 prototype (with SIGILS_BANK): SIGILS_SEEDS=pumpkin,corn,... holds exactly those seeds and no food;
+    // SIGILS_BOOK=corn chowder,... puts those recipes in the book
+    if let Some(v) = std::env::var("SIGILS_SEEDS").ok().filter(|_| test_run) {
+        save.garden.seeds = v.split(',').filter_map(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.trim().replace('_', " "))).collect();
+        save.garden.food.clear();
+    }
+    if let Some(v) = std::env::var("SIGILS_BOOK").ok().filter(|_| test_run) {
+        save.kitchen.book = v.split(',').filter_map(|n| coven_meta::kitchen::Dish::ALL.into_iter().find(|d| d.name() == n.trim().replace('_', " "))).collect();
+    }
     // desktop testing (with SIGILS_BLOOM): SIGILS_HARVEST=ms holds the Garden's harvest moment that many ms in
     if let Some(ms) = env("SIGILS_HARVEST") {
         screens::garden::pin_moment(ms as f32 / 1000.0);
