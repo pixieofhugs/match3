@@ -505,9 +505,9 @@ fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
     (0..n).map(|k| socket_at(hud, 540.0 / 390.0 * u, k, n)).collect()
 }
 /// A blocker break's own star dust: it flies to that blocker's goal chip, or just sparkles out when the level has no such goal (#761).
-fn break_dust(pl: &mut Play, b: &Board, goal: &str, at: Vec2) {
+fn break_dust(pl: &mut Play, b: &Board, goal: &str, at: Vec2, color: Color) {
     let to = pl.deal.iter().position(|g| g.0 == goal).map(|k| pl.totals.len() + k);
-    jewel::burst(at, b.cs * 0.34, blockers::HEX, to, &mut pl.dust);
+    jewel::burst(at, b.cs * 0.34, color, to, &mut pl.dust);
 }
 
 struct Board {
@@ -950,14 +950,14 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     for (i, fx) in stones.into_iter().map(|i| (i, effects::Fx::Stone)).chain(brambles.into_iter().map(|i| (i, effects::Fx::Bramble))) {
                         pl.shown[i] = Cell::Empty;
                         pl.fx.push((fx, i, now));
-                        break_dust(pl, b, if matches!(fx, effects::Fx::Stone) { "stones" } else { "brambles" }, b.center(i));
+                        break_dust(pl, b, if matches!(fx, effects::Fx::Stone) { "stones" } else { "brambles" }, b.center(i), blockers::HEX);
                     }
                     for (i, left) in towers {
                         for (k, j) in [i, i + 1, i + b.w, i + b.w + 1].into_iter().enumerate() {
                             pl.shown[j] = if left > 0 { Cell::Tower(left, k as u8) } else { Cell::Empty };
                         }
                         if left == 0 {
-                            break_dust(pl, b, "towers", (b.center(i) + b.center(i + b.w + 1)) / 2.0);
+                            break_dust(pl, b, "towers", (b.center(i) + b.center(i + b.w + 1)) / 2.0, blockers::HEX);
                             pl.fx.push((effects::Fx::Tower { dir: if ((i % b.w) * 2 + 2) as f32 > b.w as f32 { -1.0 } else { 1.0 } }, i, now));
                         }
                     }
@@ -965,7 +965,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                         pl.fx.push((effects::Fx::Grow { to: b.center(to) }, from, now));
                     }
                     for i in ribbons {
-                        break_dust(pl, b, "ribbons", b.center(i));
+                        break_dust(pl, b, "ribbons", b.center(i), blockers::HEX);
                         pl.fx.push((effects::Fx::Ribbon, i, now));
                     }
                     for (i, n) in jars {
@@ -973,7 +973,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                         pl.shown[i] = if n < 6 { Cell::Jar(ci, n) } else { Cell::Empty };
                         let ci = ci as usize;
                         if n >= 6 {
-                            break_dust(pl, b, "jars", b.center(i));
+                            break_dust(pl, b, "jars", b.center(i), GEMS[ci]);
                         }
                         pl.fx.push((if n < 6 { effects::Fx::Glug { ci } } else { effects::Fx::Jar { ci } }, i, now));
                     }
@@ -984,12 +984,12 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     }
                     for (i, left) in clouds {
                         pl.shown[i] = if left > 0 { Cell::Cloud(left) } else { Cell::Empty };
-                        break_dust(pl, b, "clouds", b.center(i));
+                        break_dust(pl, b, "clouds", b.center(i), effects::CLOUD_DUST);
                         pl.fx.push((effects::Fx::Cloud { left }, i, now));
                     }
                     for (i, left) in frost {
                         pl.frost[i] = left;
-                        break_dust(pl, b, "frost", b.center(i));
+                        break_dust(pl, b, "frost", b.center(i), blockers::ICE);
                         pl.fx.push((effects::Fx::Frost { left }, i, now));
                     }
                 }

@@ -10,6 +10,8 @@ use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
 
 const CLOUD: Color = Color::new(0.74, 0.70, 0.90, 1.0);
+/// The star dust a cloud dissolves into (its burst and its goal dust alike).
+pub(crate) const CLOUD_DUST: Color = Color::new(0.844, 0.82, 0.94, 1.0); // CLOUD 40% of the way to white
 const HEX_PLUM: Color = Color::new(0.38, 0.14, 0.46, 1.0);
 const GLASS: Color = Color::new(0.86, 0.9, 1.0, 0.9);
 const SPARK_GOLD: Color = Color::new(1.0, 0.9, 0.55, 1.0);
@@ -180,7 +182,7 @@ impl Jewels {
             Fx::Cloud { left } => {
                 // soft puffs drift apart and dissolve into star dust in the cloud's colour; a hit blinks
                 // the cloud awake, a break gives a tiny yawn
-                let dust = lerp(CLOUD, WHITE, 0.4);
+                let dust = CLOUD_DUST;
                 let n = if left == 0 { 7 } else { 4 };
                 for i in 0..n {
                     let a = i as f32 * TAU / n as f32 + hash(seed, i) * 0.6;
