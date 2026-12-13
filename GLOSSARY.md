@@ -68,6 +68,13 @@ _Avoid_: Pomodoro (fine in UI copy), timer
 **Distraction app**:
 An app the player has marked as not focus; minutes with one in front don't pay moves.
 
+**Body charm**:
+A small real-life action the player taps when they've done it: drink water, stretch, breathe, walk (the defaults), or one they added or wrote in Settings. Each tap logs it for today and pays +1 of its mana colour. Body charms hang on a garland on the focus screen and the break screens (#301).
+_Avoid_: Charm on its own, habit (fine in UI copy)
+
+**Charm**:
+Ambiguous on its own, so say which: a **body charm**, a **magic item** such as the comet charm, or the `Charm` UI control (a button that hangs from a garland).
+
 **Wandered minutes**:
 Minutes of a focus session spent in a distraction app, or in the game on any screen but the spell circle.
 
