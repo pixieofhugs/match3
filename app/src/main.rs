@@ -1208,7 +1208,10 @@ use std::f32::consts::TAU;
 
 /// A tutorial card's title and rule as a long-press card (#619): what a blocker is and how it goes.
 fn intro_card(id: &str) -> Option<String> {
-    tutorial::INTROS.iter().find(|i| i.id == id).map(|i| format!("{}: {} ✨", i.title(), i.rule))
+    tutorial::INTROS.iter().find(|i| i.id == id).map(|i| {
+        let mut r = i.rule.chars(); // the house voice is lowercase after the colon too; the ElementIntro popup keeps its capital
+        format!("{}: {}{} ✨", i.title(), r.next().into_iter().flat_map(char::to_lowercase).collect::<String>(), r.as_str())
+    })
 }
 /// What a goal's blocker is (its card), or that it is cleared.
 fn blocker_goal_card(name: &str, done: bool) -> String {
@@ -1313,7 +1316,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
                 GoalIcon::Gem(c) => format!("{} gems: {} ✨", coven_meta::garden::name(c), if done { "all gathered".to_string() } else { format!("match {left} more") }),
                 GoalIcon::Blocker(name) => blocker_goal_card(name, done),
             };
-            control::tap_or_hold(round_hit(p, 20.0 * m), None, Some(&card)); // a tap on a goal does nothing; a hold says what it asks
+            control::hold(round_hit(p, 20.0 * m), &card); // a tap on a goal does nothing; a hold says what it asks
         }
         let tag = if done { "\u{2713}".to_string() } else { left.to_string() };
         let tw = measure(Style::Caption.px(12.0 * m), &tag).max(14.0 * m) + 10.0 * m;
@@ -1356,7 +1359,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
     if let Some(i) = live.then(control::press_origin).flatten().and_then(|p| b.at(p, pl.game.h)) {
         if let Some(card) = blocker_card(pl, i) {
             let cell = Rect::new(b.center(i).x - b.cs / 2.0, b.center(i).y - b.cs / 2.0, b.cs, b.cs);
-            control::tap_or_hold(cell, None, Some(&card));
+            control::hold(cell, &card);
         }
     }
 
@@ -1915,6 +1918,14 @@ fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::
 /// The pot sheet's pick when the wish card's Plant opens it (#694): the wished seed's packet, in green.
 fn wish_pot_pick(g: &coven_meta::garden::Garden, want: Option<coven_meta::garden::Species>) -> Option<(usize, u8)> {
     Some((screens::pot_sheet::held(g).iter().position(|h| Some(h.0) == want)?, coven_meta::garden::GREEN))
+}
+
+#[cfg(test)]
+mod hold_card_tests {
+    #[test]
+    fn blocker_card_is_lowercase_after_the_colon() {
+        assert_eq!(super::intro_card("element:cloud").unwrap(), "Gloom cloud: make a match right beside it and it puffs away. ✨");
+    }
 }
 
 #[cfg(test)]
