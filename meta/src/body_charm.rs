@@ -1,0 +1,165 @@
+//! Body charms (#301): small real-life actions on a garland (water, stretch, breathe, walk...). A tap logs one for
+//! today (the day starts at 6am) and pays +1 of its mana colour into the garden's mana, the store the board pays.
+//! Plain "charm" is the satchel power-up, so this is always "body charm".
+use crate::bonus::day;
+use serde::{Deserialize, Serialize};
+
+/// The most body charms the garland holds.
+pub const MAX: usize = 6;
+
+/// A body charm's picture: a built-in glyph, or the first letter of its name for one she wrote.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Glyph {
+    Drop,
+    Stretch,
+    Heart,
+    Kettle,
+    Moon,
+    Breath,
+    Steps,
+    Sun,
+    Initial,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct BodyCharm {
+    pub name: String,
+    pub glyph: Glyph,
+    /// Its mana colour, a gem index (rose, amber, sun, mint, sky, violet).
+    pub gem: u8,
+}
+
+impl BodyCharm {
+    pub fn new(name: &str, glyph: Glyph, gem: u8) -> BodyCharm {
+        BodyCharm { name: name.into(), glyph, gem }
+    }
+    /// Its label after the break, "what did you do?": the defaults in the past tense, any other as it is.
+    pub fn past(&self) -> &str {
+        match self.name.as_str() {
+            "stretch" => "stretched",
+            "breathe" => "breathed",
+            "walk" => "walked",
+            n => n,
+        }
+    }
+}
+
+/// The garland a new save starts with: water (sky), stretch (sun), breathe (amber), walk (mint).
+pub fn defaults() -> Vec<BodyCharm> {
+    vec![BodyCharm::new("water", Glyph::Drop, 4), BodyCharm::new("stretch", Glyph::Stretch, 2), BodyCharm::new("breathe", Glyph::Breath, 1), BodyCharm::new("walk", Glyph::Steps, 3)]
+}
+
+/// The "more charms" shelf in the editor.
+pub fn shelf() -> Vec<BodyCharm> {
+    vec![
+        BodyCharm::new("say hi", Glyph::Heart, 0),
+        BodyCharm::new("kitchen", Glyph::Kettle, 1),
+        BodyCharm::new("sunshine", Glyph::Sun, 2),
+        BodyCharm::new("text a friend", Glyph::Initial, 5),
+    ]
+}
+
+/// "just rest", the break's own answer: it counts as an answer but pays nothing and is never on the garland.
+pub fn rest() -> BodyCharm {
+    BodyCharm::new("just rest", Glyph::Moon, 5)
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct BodyCharms {
+    pub garland: Vec<BodyCharm>,
+    /// The day `today` counts (`bonus::day`).
+    #[serde(default)]
+    day: Option<u64>,
+    /// Today's taps, by name.
+    #[serde(default)]
+    today: Vec<(String, u32)>,
+}
+
+impl Default for BodyCharms {
+    fn default() -> BodyCharms {
+        BodyCharms { garland: defaults(), day: None, today: vec![] }
+    }
+}
+
+impl BodyCharms {
+    /// Logs `c` for today and pays +1 of its colour into `mana`.
+    pub fn log(&mut self, c: &BodyCharm, now: u64, off: i32, mana: &mut [u32; 6]) {
+        let d = day(now, off);
+        if self.day != Some(d) {
+            (self.day, self.today) = (Some(d), vec![]);
+        }
+        match self.today.iter_mut().find(|(n, _)| *n == c.name) {
+            Some((_, k)) => *k += 1,
+            None => self.today.push((c.name.clone(), 1)),
+        }
+        mana[c.gem as usize % 6] += 1;
+    }
+
+    /// How many times `name` was logged today.
+    pub fn count(&self, name: &str, now: u64, off: i32) -> u32 {
+        if self.day != Some(day(now, off)) {
+            return 0;
+        }
+        self.today.iter().find(|(n, _)| n == name).map_or(0, |&(_, k)| k)
+    }
+
+    /// Hangs `c` on the first open hook; false when the garland is full or already has one by that name.
+    pub fn hang(&mut self, c: BodyCharm) -> bool {
+        let ok = self.garland.len() < MAX && !c.name.trim().is_empty() && self.garland.iter().all(|g| g.name != c.name);
+        if ok {
+            self.garland.push(c);
+        }
+        ok
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Save;
+
+    const T0: u64 = 1_700_000_000;
+
+    #[test]
+    fn a_tap_pays_one_of_its_colour_and_counts_for_today() {
+        let mut s = Save::new();
+        let water = s.body_charms.garland[0].clone();
+        s.body_charms.log(&water, T0, 0, &mut s.garden.mana);
+        s.body_charms.log(&water, T0 + 60, 0, &mut s.garden.mana);
+        assert_eq!(s.garden.mana, [0, 0, 0, 0, 2, 0], "water pays sky, no cap");
+        assert_eq!(s.body_charms.count("water", T0 + 60, 0), 2);
+        assert_eq!(s.body_charms.count("walk", T0 + 60, 0), 0);
+    }
+
+    #[test]
+    fn the_count_starts_over_at_6am_local() {
+        let off = -8 * 3600;
+        let six_am = (T0 / 86_400 + 1) * 86_400 + 6 * 3600 + 8 * 3600;
+        let mut c = BodyCharms::default();
+        let water = c.garland[0].clone();
+        c.log(&water, six_am - 1, off, &mut [0; 6]);
+        assert_eq!(c.count("water", six_am - 1, off), 1);
+        assert_eq!(c.count("water", six_am, off), 0, "a new day");
+        c.log(&water, six_am, off, &mut [0; 6]);
+        assert_eq!(c.count("water", six_am, off), 1);
+    }
+
+    #[test]
+    fn the_garland_holds_six_and_no_repeats() {
+        let mut c = BodyCharms::default();
+        assert!(!c.hang(defaults()[0].clone()), "water is already on it");
+        assert!(!c.hang(BodyCharm::new("  ", Glyph::Initial, 0)), "a name is needed");
+        for s in shelf().into_iter().take(2) {
+            assert!(c.hang(s));
+        }
+        assert_eq!(c.garland.len(), MAX);
+        assert!(!c.hang(shelf()[2].clone()), "full at six");
+    }
+
+    #[test]
+    fn the_defaults_and_their_past_tense() {
+        let d = defaults();
+        assert_eq!(d.iter().map(BodyCharm::past).collect::<Vec<_>>(), ["water", "stretched", "breathed", "walked"]);
+        assert_eq!(defaults().iter().map(|c| c.gem).collect::<Vec<_>>(), [4, 2, 1, 3], "sky, sun, amber, mint");
+    }
+}

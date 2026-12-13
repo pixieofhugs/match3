@@ -4,6 +4,7 @@ use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use coven_meta::focus::{self, Phase, Session};
 use coven_meta::{wander, Save};
+use ui::control::Lit;
 
 /// Said plainly, never as a failure (PRODUCT §6).
 pub fn wandered(n: u32) -> String {
@@ -48,6 +49,10 @@ pub struct Clock {
     /// Whether the app is in front, from macroquad's minimize and restore events (Android's pause and resume).
     front: Front,
     sub: usize,
+    /// The phone lies face down (#301): main.rs sets it from the accelerometer while a break runs; the break counts then.
+    pub down: bool,
+    /// The phone woke mid-break after the cast (#301): the nightlight shows instead of any screen until the break is done.
+    pub woke: bool,
 }
 
 #[derive(Clone)]
@@ -68,7 +73,7 @@ impl Clock {
     pub fn new() -> Clock {
         let r = miniquad::date::now();
         let sub = utils::register_input_subscriber();
-        Clock { now: r as u64, real0: r, scale: 1.0, skip: 0.0, last: r as u64, prev: r as u64, saved: None, bells: (None, None), phase: None, ran_out: false, front: Front(true), sub }
+        Clock { now: r as u64, real0: r, scale: 1.0, skip: 0.0, last: r as u64, prev: r as u64, saved: None, bells: (None, None), phase: None, ran_out: false, front: Front(true), sub, down: false, woke: false }
     }
 
     /// Re-anchors the wall-time fields to the real clock (the ghost restores a snapshot's past, which would read as a long background gap).
@@ -101,6 +106,10 @@ impl Clock {
                 s.close_away(last); // no frame ran while backgrounded, so close the span where the last one did (#105)
             }
             s.look(self.now, self.front.0 && !circle);
+            // the break counts only off the phone; picking it back up after the cast wakes the nightlight (#301)
+            let opened = s.rest(self.now, self.front.0 && !self.down);
+            let cast = s.bonus.as_ref().is_some_and(|b| !b.roll_due);
+            self.woke = s.phase(self.now) == Phase::OnBreak && (self.woke || opened && cast);
             // the usage log only when a finished minute needs judging: once a minute, and on coming back
             let (from, to) = (s.start * 1000, self.now * 1000);
             let blocked = match s.unjudged(self.now) {
@@ -190,8 +199,8 @@ pub fn on_main(save: &Save, now: u64) -> Option<Event> {
     tapped(grow(pill, 8.0 * m)).then_some(Event::OpenFocus)
 }
 
-pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
-    let Some(s) = save.focus.as_mut() else { return Some(Event::Back) };
+pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+    let Some(s) = save.focus.as_ref() else { return Some(Event::Back) };
     if s.phase(now) != Phase::Focusing {
         return Some(Event::EndEarly); // the focus ran out: on to the totals and the break
     }
@@ -269,41 +278,68 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     text(Style::BigNumber.px(38.0 * m).tint(WHITE).drop(Drop::Mana(2.0)), &clock_text(left), vec2(c.x, c.y + 6.0 * m), 0.5); // the drop reads on light mana
     text(Style::Body.px(17.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), &format!("+{} moves", s.paid_min), vec2(c.x, c.y + 34.0 * m), 0.5);
 
-    // Bumbleina reading her glowing spell book, and what she says in her cloud
-    chibi::draw(bee.art, chibi::Act::FocusRun, k.r(0.0, 480.0, 150.0, 160.0));
+    // Bumbleina reading her glowing spell book, and what she says in her cloud: a tapped body charm's line, or the spell's and care lines
+    chibi::draw(bee.art, chibi::Act::FocusRun, k.r(19.0, 470.0, 130.0, 130.0));
     let says = spell_lines();
     let spell = &says[((f * 5.0) as usize).min(4)];
-    let say = if s.is_paused() {
-        "resting a moment~"
+    let (paused, cheer) = (s.is_paused(), super::body_charms::said());
+    let say = if paused {
+        "resting a moment~".to_string()
+    } else if let Some([a, b]) = &cheer {
+        format!("{a} {b}")
     } else {
         let (line, care) = pick_line(s.active_secs(now), s.start, spell);
         if let Some(id) = care.filter(|&i| LAST_CARE.swap(i, Ordering::Relaxed) != i) {
             crate::log::log("care", &format!("line={id}")); // once per showing; analytics can join it to pauses
         }
-        line
+        line.to_string()
     };
     let pen = Style::Speech.px(14.0 * m);
-    let mut lines = wrap(pen, say, CLOUD_TEXT_W * m);
+    let mut lines = match &cheer {
+        Some(two) if !paused => two.to_vec(),
+        _ => wrap(pen, &say, CLOUD_TEXT_W * m),
+    };
     lines.truncate(CLOUD_ROWS); // the test keeps every line inside this
-    let widest = lines.iter().map(|l| measure(pen, l) / m).fold(0.0, f32::max);
-    let w = (widest + 44.0).clamp(110.0, CLOUD_TEXT_W + 44.0);
-    let h = 45.0 + 19.0 * lines.len() as f32; // 64 for one row, as before; grows about its middle
-    let r = k.r(158.0 + (216.0 - w) / 2.0, 532.0 - h / 2.0, w, h);
+    let r = k.r(160.0, 478.0, 208.0, 70.0_f32.max(25.0 + 19.0 * lines.len() as f32));
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
-    cloud(&k, r, &words, r.y + 19.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)), t);
+    cloud(&k, r, &words, r.y + 15.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)), t);
 
-    // Pause and End early hang as charms from a beaded silver garland
-    let (g0, g1, sag) = (k.p(28.0, 652.0), k.p(362.0, 652.0), 18.0 * m);
-    let gp = garland(g0, g1, sag, 16, 4, m);
-    let paused = s.is_paused();
-    if Charm::new(CharmKind::Pause(paused), gp(0.33), 30.0 * m, if paused { "resume" } else { "pause" }).draw(jw).tapped {
+    // her body charms on the garland (#301): a tap logs one and pays its +1; the one her care line asks for glows
+    let off = super::focus_done::local_offset(now);
+    let charms = save.body_charms.garland.clone();
+    let just = cheer.as_ref().map(|c| c[0].clone());
+    let look = |i: usize| {
+        let c = &charms[i];
+        if just.as_ref().is_some_and(|j| *j == super::body_charms::cheer(c)[0]) {
+            Lit::Done
+        } else if !paused && say.contains(&c.name.chars().take(6).collect::<String>()) {
+            Lit::Suggested
+        } else {
+            Lit::Idle
+        }
+    };
+    let count = |i: usize| save.body_charms.count(&charms[i].name, now, off);
+    let tapped = super::body_charms::row(jw, &k, 616.0, &charms, &look, &|i| charms[i].name.clone(), &count);
+    let Some(s) = save.focus.as_mut() else { return ev };
+    // pause / resume and end early: round lockets like Main's
+    let pause = Locket::new(k.p(118.0, 752.0), 30.0 * m, Gem::SKY).label(if paused { "resume" } else { "pause" });
+    let bars = |c: Vec2| {
+        if paused {
+            icon::draw(Icon::Play, c, 34.0 * m, WHITE);
+        } else {
+            for dx in [-5.5, 5.5] {
+                draw_rectangle(c.x + (dx - 3.0) * m, c.y - 10.0 * m, 6.0 * m, 20.0 * m, WHITE);
+            }
+        }
+    };
+    if pause.draw(jw, &bars).tapped {
         if paused {
             s.resume(now);
         } else {
             s.pause(now);
         }
     }
-    if Charm::new(CharmKind::End, gp(0.67), 30.0 * m, "end early").phase(1.7).draw(jw).tapped {
+    if Locket::new(k.p(272.0, 752.0), 30.0 * m, Gem::VIOLET).label("end early").draw(jw, &|c| icon::draw(Icon::Sparkle, c, 26.0 * m, WHITE)).tapped {
         s.stop(now);
         ev = Some(Event::EndEarly);
     }
@@ -314,6 +350,10 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
 
         crate::platform::open_notification_settings();
     }
+    if let Some((i, c)) = tapped {
+        super::body_charms::log(save, store, &charms[i], c, now);
+    }
+    super::body_charms::rises(jw, m);
     ev
 }
 

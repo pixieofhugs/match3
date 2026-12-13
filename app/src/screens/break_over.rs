@@ -1,14 +1,131 @@
 //! "BreakOver" (#106): the break ran out, so Bumbleina asks, gently, whether to focus again. An end-of-level card
 //! (`screen::card`): it never interrupts a level, and "one more level" always plays one. No mockup yet; it follows Reunion.
+//! Before that, once a break (#301): "welcome back!", what she did on it, and the welcome-back spell, a free level.
+//! Also the nightlight, for a phone woken mid-break.
 use super::*;
+use coven_meta::body_charm;
+use coven_meta::focus::Phase;
 use coven_meta::Save;
+use std::cell::RefCell;
+use ui::control::Lit;
+
+thread_local! {
+    /// What she answered on this welcome back, by name, and the session it was for (its start).
+    static ANSWERS: RefCell<(u64, Vec<String>)> = const { RefCell::new((0, Vec::new())) };
+}
+
+/// Whether the nightlight shows (#301): the phone woke after the cast with the break still running.
+pub fn resting(save: &Save, now: u64, woke: bool) -> bool {
+    woke && save.focus.as_ref().is_some_and(|s| s.phase(now) == Phase::OnBreak)
+}
+
+/// The nightlight (#301), drawn instead of any screen while `resting`: a moon that fills as the break does, Bumbleina
+/// asleep, the moons that wait while the phone is awake, and one quiet way out. No board.
+pub fn rest(save: &mut Save, now: u64, bee: &bumbleina::Rig) {
+    let k = Mock::new();
+    let (m, t) = (k.m, get_time() as f32);
+    let Some(s) = save.focus.as_mut() else { return };
+    let left = (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(now));
+    let f = 1.0 - left as f32 / s.break_secs.max(1) as f32;
+    icon::rest_moon(k.p(195.0, 330.0), 118.0 * m, f, m);
+    chibi::draw(bee.art, chibi::Act::BreakOver, k.r(65.0, 270.0, 170.0, 170.0));
+    for j in 0..3 {
+        let u = (t * 0.35 + j as f32 / 3.0).fract();
+        let p = k.p(232.0 + 18.0 * u + 8.0 * j as f32, 240.0 - 50.0 * u - 6.0 * j as f32);
+        text(Style::Speech.px((11.0 + 4.0 * j as f32) * m).tint(fade(SILVER, 1.0 - u)), "z", p, 0.5);
+    }
+    let say = k.r(100.0, 46.0, 190.0, 86.0);
+    cloud(&k, say, &["shh... still resting", "lay me back down"], say.y + 20.0 * m, her_face().unwrap_or(k.p(180.0, 260.0)), t);
+    waning_moons(k.p(195.0, 520.0), (s.break_secs / 60).clamp(1, 10) as usize, left, 30.0 * m, m);
+    text(Style::Label.px(13.0 * m).tint(LABEL), "the moons wait while i'm awake", k.p(195.0, 556.0), 0.5);
+    icon::lay_down(k.p(195.0, 650.0), m, t);
+    if Link::new("i'm back early", k.p(195.0, 790.0), 12.0 * m, 0.5).draw().tapped {
+        s.end_break(now); // the break is done: FocusDone or Main hands on to the welcome back
+    }
+    draw_rectangle(0.0, 0.0, screen_width(), screen_height(), fade(SCRIM, 0.28));
+}
+
+/// Her cloud once she has answered: up to two of them, "yay, water / and a walk!".
+fn yay(said: &[String]) -> [String; 2] {
+    let first = format!("yay, {}", said[0]);
+    match said.get(1) {
+        Some(b) => [first, format!("and {b}!")],
+        None => [format!("{first}!"), String::new()],
+    }
+}
+
+/// How an answer reads in her cloud: a walk, a stretch, water, a rest; a charm she wrote as it is.
+fn as_said(name: &str) -> String {
+    match name {
+        "walk" | "stretch" => format!("a {name}"),
+        "just rest" => "a rest".into(),
+        n => n.into(),
+    }
+}
+
+/// Back from the break (#301): what did you do? Her charms in the past tense and "just rest"; each tap pays as on the
+/// garland, and none is needed. The welcome-back spell opens the next level free. `gift` says that level is free.
+fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mut bool, gift: &mut bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+    let k = Mock::new();
+    let (m, t) = (k.m, get_time() as f32);
+    let start = save.focus.as_ref().map_or(0, |s| s.start);
+    ANSWERS.with_borrow_mut(|a| if a.0 != start { *a = (start, vec![]) });
+    let said: Vec<String> = ANSWERS.with_borrow(|a| a.1.clone());
+    let mut charms = save.body_charms.garland.clone();
+    let suggested = charms.get(save.rewards.sessions as usize % charms.len().max(1)).map_or("water".into(), |c| c.name.clone());
+    charms.push(body_charm::rest());
+    chibi::draw(bee.art, chibi::Act::Reunion, k.r(3.0, 100.0, 230.0, 230.0));
+    let say = k.r(190.0, 70.0, 186.0, 92.0);
+    let lines = if said.is_empty() { ["welcome back!".to_string(), format!("did you get {}?", as_said(&suggested))] } else { yay(&said) };
+    let words: Vec<&str> = lines.iter().map(String::as_str).filter(|l| !l.is_empty()).collect();
+    cloud(&k, say, &words, say.y + 20.0 * m, her_face().unwrap_or(k.p(150.0, 160.0)), t);
+    text(Style::Speech.px(15.0 * m).tint(SILVER), "what did you do?", k.p(195.0, 372.0), 0.5);
+    let done = |i: usize| said.iter().any(|n| as_said(&charms[i].name) == *n);
+    let look = |i: usize| if done(i) { Lit::Done } else { Lit::Idle };
+    let past = |i: usize| if i + 1 == charms.len() { "rested".to_string() } else { charms[i].past().to_string() };
+    if let Some((i, c)) = super::body_charms::row(jw, &k, 398.0, &charms, &look, &past, &|_| 0) {
+        if !done(i) {
+            if i + 1 < charms.len() {
+                super::body_charms::log(save, store, &charms[i], c, now); // "just rest" pays nothing
+            }
+            ANSWERS.with_borrow_mut(|a| a.1.push(as_said(&charms[i].name)));
+        }
+    }
+    super::body_charms::rises(jw, m);
+    // the welcome-back spell: a gift, not from the bank; gold once she has answered
+    let (pc, r, answered) = (k.p(195.0, 640.0), 46.0 * m, !said.is_empty());
+    let face = |c: Vec2| {
+        locket(jw, c, r, m, 1.0, Some(if answered { STAR_GOLD } else { LIGHT[0] }), true);
+        if answered {
+            let u = (t / 2.4).fract();
+            jw.glow(c, r * (1.0 + 0.4 * u) * 1.2, fade(STAR_GOLD, 0.5 * (1.0 - u))); // the gold ripple
+        }
+        icon::draw(Icon::Play, c, 64.0 * m, WHITE);
+    };
+    face(pc);
+    let tap = control::tap(Rect::new(pc.x - r, pc.y - r, 2.0 * r, 2.0 * r), None).tapped;
+    text(Style::Label.px(15.0 * m).tint(if answered { STAR_GOLD } else { SILVER }), "welcome-back spell", k.p(195.0, 716.0), 0.5);
+    text(Style::Small.px(11.5 * m).tint(LABEL), "a gift · no moves spent", k.p(195.0, 738.0), 0.5);
+    if tap {
+        if let Some(s) = save.focus.as_mut() {
+            s.welcomed = true; // one per break
+        }
+        store.write(save);
+        (*one_more, *gift) = (true, true);
+        return Some(Event::OpenLevel);
+    }
+    None
+}
 
 /// The card is due once the break has run out, unless "one more level" is still being played or the sealed bonus is waiting to be tapped.
 pub fn due(save: &Save, now: u64, one_more: bool) -> Option<Screen> {
     (!one_more && !save.roll_due() && save.focus.as_ref().is_some_and(|s| s.break_over(now))).then_some(Screen::BreakOver)
 }
 
-pub fn draw(save: &mut Save, now: u64, one_more: &mut bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mut bool, gift: &mut bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+    if save.focus.as_ref().is_some_and(|s| !s.welcomed) {
+        return welcome(save, store, now, one_more, gift, jw, bee);
+    }
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
     // she waves you back in the middle, her cloud floating above her
@@ -48,6 +165,12 @@ mod tests {
     use super::*;
     use coven_meta::bonus::Bonus;
     use coven_meta::focus::{Preset, Session};
+
+    #[test]
+    fn her_cloud_names_up_to_two_answers() {
+        assert_eq!(yay(&[as_said("water"), as_said("walk")]), ["yay, water".to_string(), "and a walk!".to_string()]);
+        assert_eq!(yay(&[as_said("just rest")]), ["yay, a rest!".to_string(), String::new()]);
+    }
 
     #[test]
     fn an_unbroken_seal_keeps_the_card_away() {

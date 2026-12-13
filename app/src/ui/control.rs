@@ -259,8 +259,6 @@ pub fn ribbon_lit(r: Rect, label: &str, pen: impl Into<Pen>, lit: f32) {
 pub enum CharmKind {
     /// Sky, with pause bars, or a play triangle while paused.
     Pause(bool),
-    /// Violet, with a sealed sparkle.
-    End,
     /// Mint, with a white leaf.
     Leaf,
     /// Sky, with a star wand.
@@ -272,7 +270,7 @@ pub enum CharmKind {
 }
 
 /// A round silver charm hanging from a garland at `hook` on a short thread, swaying a little, with a shine and its
-/// caption under it. Every charm sways the same: change it here and Pause, Lose, BankEmpty, FocusRun, FocusDone and
+/// caption under it. Every charm sways the same: change it here and Pause, Lose, BankEmpty, FocusDone and
 /// LevelStart all change.
 pub struct Charm<'a> {
     kind: CharmKind,
@@ -313,7 +311,6 @@ impl<'a> Charm<'a> {
         draw_circle_lines(c.x, c.y - r - 3.5 * m, 3.5 * m, 1.5 * m, SILVER); // the jump ring
         let face = match self.kind {
             CharmKind::Pause(_) | CharmKind::Wand => GEMS[4],
-            CharmKind::End => GEMS[5],
             CharmKind::Leaf => GEMS[3],
             CharmKind::Item(_) | CharmKind::Slot => SILVER,
         };
@@ -351,10 +348,6 @@ fn glyph(f: CharmKind, c: Vec2, face: Color, m: f32) {
             }
         }
         CharmKind::Pause(true) => draw_triangle(c + vec2(-6.0, -10.0) * m, c + vec2(-6.0, 10.0) * m, c + vec2(11.0, 0.0) * m, WHITE),
-        CharmKind::End => {
-            jewel::sparkle(c, 13.0 * m, 0.0, WHITE);
-            draw_circle(c.x, c.y, 2.5 * m, face);
-        }
         CharmKind::Leaf => {
             // a leaf: two arcs from the stem to the tip, with a midrib
             let (base, tip) = (c + vec2(-8.0, 10.0) * m, c + vec2(9.0, -11.0) * m);
@@ -701,6 +694,75 @@ impl TextField {
             }
         }
         tap(self.r, None)
+    }
+}
+
+/// How a body charm's locket is lit (#301): suggested glows in its colour, done is gold, idle is silver at 0.7.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Lit {
+    Idle,
+    Suggested,
+    Done,
+}
+
+/// A body charm (#301) on the shared `locket`, hanging on a string from `hook` when it has one: its glyph at 1.15·r,
+/// its label 17 under, and today's count as a small badge at its top right from 1 up. Every screen with body charms
+/// draws them with this, so FocusRun, the break and the editor match.
+pub struct BodyLocket<'a> {
+    c: Vec2,
+    r: f32,
+    charm: &'a coven_meta::body_charm::BodyCharm,
+    lit: Lit,
+    label: &'a str,
+    hook: Option<Vec2>,
+    count: u32,
+}
+
+impl<'a> BodyLocket<'a> {
+    pub fn new(c: Vec2, r: f32, charm: &'a coven_meta::body_charm::BodyCharm) -> Self {
+        BodyLocket { c, r, charm, lit: Lit::Idle, label: &charm.name, hook: None, count: 0 }
+    }
+    pub fn lit(self, lit: Lit) -> Self {
+        BodyLocket { lit, ..self }
+    }
+    pub fn label(self, label: &'a str) -> Self {
+        BodyLocket { label, ..self }
+    }
+    pub fn hook(self, hook: Vec2) -> Self {
+        BodyLocket { hook: Some(hook), ..self }
+    }
+    pub fn count(self, count: u32) -> Self {
+        BodyLocket { count, ..self }
+    }
+    pub fn draw(&self, jw: &Jewels) -> Response {
+        let (BodyLocket { c, r, charm, lit, label, hook, count }, m, t) = (self, Mock::new().m, get_time() as f32);
+        let (c, r) = (*c, *r * State::Normal.scale(*c));
+        if let Some(h) = hook {
+            draw_line(h.x, h.y, c.x, c.y - r, 1.0 * m, fade(SILVER, 0.6));
+        }
+        let gem = charm.gem as usize % 6;
+        let (glow, col, a) = match lit {
+            Lit::Done => (Some(STAR_GOLD), STAR_GOLD, 1.0),
+            Lit::Suggested => (Some(LIGHT[gem]), LIGHT[gem], 1.0),
+            Lit::Idle => (None, fade(SILVER, 0.75), 0.7),
+        };
+        crate::screens::locket(jw, c, r, m, a, glow, false);
+        let initial: String = charm.name.chars().take(1).collect();
+        icon::body(charm.glyph, &initial, c, r * 1.15, col, m);
+        if *lit == Lit::Done {
+            jewel::sparkle(c + vec2(r * 0.7, -r * 0.7), 8.0 * m * (0.8 + 0.2 * (t * 3.0 + c.x).sin()), 0.0, STAR_GOLD);
+        }
+        if !label.is_empty() {
+            let pen = Style::Label.px(12.5 * m).tint(if *lit == Lit::Done { STAR_GOLD } else { SILVER });
+            text(pen.fit(label, 2.0 * r + 36.0 * m), label, vec2(c.x, c.y + r + 17.0 * m), 0.5);
+        }
+        if *count > 0 {
+            let b = c + vec2(r * 0.75, -r * 0.75);
+            draw_circle(b.x, b.y, 8.0 * m, PILL_DARK);
+            draw_circle_lines(b.x, b.y, 8.0 * m, 1.2 * m, fade(SILVER, 0.8));
+            text(Style::Small.px(10.0 * m).tint(SILVER), &count.to_string(), b + vec2(0.0, 3.5 * m), 0.5);
+        }
+        tap(round_hit(c, r + 10.0 * m), None)
     }
 }
 

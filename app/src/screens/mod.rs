@@ -6,6 +6,7 @@ use crate::*;
 pub mod apps;
 pub mod barn;
 pub mod bloom;
+pub mod body_charms;
 pub mod break_over;
 pub mod caves;
 pub mod create;

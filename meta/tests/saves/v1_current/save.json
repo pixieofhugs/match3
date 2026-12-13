@@ -72,5 +72,10 @@
     "charms": [false, true, false],
     "moves": [[0, 10, 11], [1, 30, 0]]
   },
-  "created_ms": 1780000000000
+  "created_ms": 1780000000000,
+  "body_charms": {
+    "garland": [{ "name": "water", "glyph": "Drop", "gem": 4 }, { "name": "take my meds", "glyph": "Initial", "gem": 0 }],
+    "day": 20600,
+    "today": [["water", 2]]
+  }
 }

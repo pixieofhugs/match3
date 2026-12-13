@@ -58,6 +58,15 @@ pub struct Session {
     /// Start of the away span in progress. Not saved: a relaunch never picks one back up.
     #[serde(skip)]
     pub away_since: Option<u64>,
+    /// Closed break spans, (from, to), with the phone awake (#301): the break counts only off the phone, so these don't.
+    #[serde(default)]
+    pub awake: Vec<(u64, u64)>,
+    /// Start of the awake span in progress. Not saved, like `away_since`.
+    #[serde(skip)]
+    pub awake_since: Option<u64>,
+    /// The break's welcome-back spell was cast (#301): one per break.
+    #[serde(default)]
+    pub welcomed: bool,
 }
 
 impl Session {
@@ -74,6 +83,9 @@ impl Session {
             bonus: None,
             away: vec![],
             away_since: None,
+            awake: vec![],
+            awake_since: None,
+            welcomed: false,
         }
     }
 
@@ -84,6 +96,8 @@ impl Session {
         if let Some(a) = self.paused_since {
             paused += now.saturating_sub(a);
         }
+        let open = self.awake_since.map(|a| (a, now));
+        paused += self.awake.iter().chain(&open).map(|&(a, b)| b.min(now).saturating_sub(a.min(now))).sum::<u64>();
         now.saturating_sub(self.start).saturating_sub(paused)
     }
 
@@ -156,10 +170,36 @@ impl Session {
         }
     }
 
+    /// Call every frame (#301): `awake` is the phone in hand (the game in front and not face down). On the break
+    /// those spans don't count, so the break runs only off the phone; nothing resets. True when a span opened.
+    pub fn rest(&mut self, now: u64, awake: bool) -> bool {
+        match (awake && self.phase(now) == Phase::OnBreak, self.awake_since) {
+            (true, None) => {
+                self.awake_since = Some(now);
+                return true;
+            }
+            (false, Some(a)) => {
+                self.awake.push((a, now));
+                self.awake_since = None;
+            }
+            _ => {}
+        }
+        false
+    }
+
+    /// "i'm back early" (#301): the break ends where it is, as if it had run out.
+    pub fn end_break(&mut self, now: u64) {
+        self.break_secs = self.active_secs(now).saturating_sub(self.focus_secs);
+        self.rest(now, false);
+    }
+
     /// Closes the open away span at `at`, the last frame before the app was backgrounded (#105).
     pub fn close_away(&mut self, at: u64) {
         if let Some(a) = self.away_since.take() {
             self.away.push((a, at.max(a)));
+        }
+        if let Some(a) = self.awake_since.take() {
+            self.awake.push((a, at.max(a)));
         }
     }
 
@@ -191,11 +231,11 @@ impl Session {
     pub fn shift_back(&mut self, d: u64) {
         let back = |t: &mut u64| *t = t.saturating_sub(d);
         back(&mut self.start);
-        for (a, b) in self.paused.iter_mut().chain(&mut self.away) {
+        for (a, b) in self.paused.iter_mut().chain(&mut self.away).chain(&mut self.awake) {
             back(a);
             back(b);
         }
-        for t in [&mut self.paused_since, &mut self.ended, &mut self.away_since].into_iter().flatten() {
+        for t in [&mut self.paused_since, &mut self.ended, &mut self.away_since, &mut self.awake_since].into_iter().flatten() {
             back(t);
         }
     }
@@ -477,5 +517,23 @@ mod tests {
     fn old_saves_without_a_session_still_load() {
         let s = Save::from_json("{\"version\":1,\"bank\":{\"moves\":5}}").unwrap();
         assert_eq!(s.focus, None);
+    }
+
+    #[test]
+    fn the_break_counts_only_off_the_phone_and_back_early_ends_it() {
+        let mut s = Session::start(T0, P); // 25 + 5
+        let brk = T0 + 25 * 60;
+        assert!(!s.rest(brk - 10, true), "focus time is never held");
+        assert!(s.rest(brk, true), "the phone is in hand as the break begins");
+        assert_eq!(s.active_secs(brk + 600), 25 * 60, "ten minutes looking at the phone: the break waits");
+        assert_eq!(s.phase(brk + 600), Phase::OnBreak);
+        s.close_away(brk + 600); // she put it down
+        assert_eq!(s.active_secs(brk + 720), 25 * 60 + 120, "two minutes off the phone count");
+        assert!(s.rest(brk + 720, true), "woken mid-break");
+        assert_eq!(s.bells(brk + 730).1, Some(brk + 730 + 180), "the break bell still rings three minutes after she lays it down");
+        s.end_break(brk + 730);
+        assert_eq!(s.phase(brk + 730), Phase::Done);
+        assert!(s.break_over(brk + 730), "back early is a finished break");
+        assert!(!s.rest(brk + 740, true), "nothing held after the break");
     }
 }

@@ -2399,6 +2399,8 @@ enum Setting {
     Stats,
     /// Opens the block-list.
     Apps,
+    /// Opens "your charms", the body charm garland (#301).
+    Charms,
     /// Opens Android's usage access page.
     Usage,
     /// The tutorial switch (#297).
@@ -2413,7 +2415,7 @@ enum Setting {
 /// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with her bust.
 /// `apps_on`: block-listed apps switched on.
 #[allow(clippy::too_many_arguments)]
-fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, name: &str, apps_on: usize, charms: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -2421,7 +2423,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
     twinkle(jw, k.p(352.0, 36.0), 18.0 * m, now, 0.4);
 
     screens::section_head(jw, &k, 78.0, 0, "Sound", now);
-    sv(k.r(16.0, 103.0, 358.0, 112.0), 18.0 * m, m);
+    sv(k.r(16.0, 103.0, 358.0, 98.0), 18.0 * m, m); // 98, not 112: the Focus card grew a row for "your charms" (#301)
     for (i, (g, gem, label)) in [(Icon::Music, 0, "music"), (Icon::Sound, 4, "sounds"), (Icon::Buzz, 5, "buzz")].into_iter().enumerate() {
         if Toggle::new(k.p(80.0 + i as f32 * 115.0, 146.0), g, gem, label, sounds[i]).phase(i as f32).draw(jw).tapped {
             sounds[i] = !sounds[i];
@@ -2437,9 +2439,11 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
             }
             let on_off = |on: bool| Tail::Value(if on { "on" } else { "off" }, LABEL, false);
             let apps = format!("{apps_on} apps");
+            let worn = format!("{charms} on");
             let tail = match kind {
                 Stats => Tail::Value("", LABEL, true),
                 Apps => Tail::Value(&apps, LABEL, true),
+                Charms => Tail::Value(&worn, LABEL, true),
                 Usage if access => Tail::Value("allowed", OK_GREEN, false),
                 Usage => Tail::Value("open", LABEL, true),
                 Tutorial => on_off(*tutorial),
@@ -2452,6 +2456,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
                 match kind {
                     Stats => *ev = Some(Event::OpenStats),
                     Apps => *ev = Some(Event::OpenApps),
+                    Charms => *ev = Some(Event::OpenBodyCharms),
                     Usage => platform::open_usage_settings(),
                     Tutorial => *tutorial = !*tutorial,
                     Calm => *calm = !*calm,
@@ -2461,25 +2466,25 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
             }
         }
     };
-    screens::section_head(jw, &k, 229.0, 4, "Focus", now);
-    rows(254.0, 4, &[("Face-down focus", FaceDown), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev, tutorial, calm, facedown);
+    screens::section_head(jw, &k, 215.0, 4, "Focus", now);
+    rows(240.0, 4, &[("Face-down focus", FaceDown), ("your charms", Charms), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev, tutorial, calm, facedown);
 
-    screens::section_head(jw, &k, 406.0, 5, name, now);
-    sv_calm(k.r(16.0, 431.0, 358.0, 112.0), 18.0 * m, m);
-    chibi::draw(bee.art, chibi::Act::Settings, k.r(24.0, 454.0, 70.0, 84.0));
-    text(Style::SpeechLarge.px(20.0 * m).tint(BLUSH), name, vec2(k.p(104.0, 0.0).x, k.p(0.0, 470.0).y), 0.0);
+    screens::section_head(jw, &k, 438.0, 5, name, now);
+    sv_calm(k.r(16.0, 463.0, 358.0, 84.0), 18.0 * m, m);
+    chibi::draw(bee.art, chibi::Act::Settings, k.r(24.0, 469.0, 60.0, 72.0));
+    text(Style::SpeechLarge.px(20.0 * m).tint(BLUSH), name, vec2(k.p(104.0, 0.0).x, k.p(0.0, 488.0).y), 0.0);
     for (i, label) in ["name, pronouns, title", "hair and outfit"].into_iter().enumerate() {
-        let ry = 480.0 + i as f32 * 30.0;
+        let ry = 492.0 + i as f32 * 24.0;
         text(Style::Body.px(14.0 * m).tint(SILVER), label, vec2(k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y), 0.0);
         icon::draw(Icon::Chevron, k.p(356.0, ry + 15.0), 18.0 * m, SILVER);
     }
-    if tapped(k.r(96.0, 454.0, 278.0, 84.0)) {
-        ev = Some(Event::OpenCreate); // both lines open Create, so one 84-px hit rect, over the 48 minimum
+    if tapped(k.r(96.0, 469.0, 278.0, 72.0)) {
+        ev = Some(Event::OpenCreate); // both lines open Create, so one 72-px hit rect, over the 48 minimum
     }
 
-    screens::section_head(jw, &k, 557.0, 2, "About", now);
-    rows(582.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial), ("Calm pages", Calm)], &mut ev, tutorial, calm, facedown);
-    let fy = k.p(0.0, 830.0).y; // the About card grew two rows, so the footer drops to clear it
+    screens::section_head(jw, &k, 561.0, 2, "About", now);
+    rows(586.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial), ("Calm pages", Calm)], &mut ev, tutorial, calm, facedown);
+    let fy = k.p(0.0, 834.0).y; // the About card grew two rows, so the footer drops to clear it
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 14.0 * m, MOON_GLOW);
     text(Style::Speech.px(14.0 * m).tint(LABEL), &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), vec2(k.p(195.0, 0.0).x, fy), 0.5);
     ev
@@ -2922,6 +2927,7 @@ async fn main() {
         Ok("play") => Screen::Play,
         Ok("pause") => Screen::Pause,
         Ok("settings") => Screen::Settings,
+        Ok("bodycharms") => Screen::BodyCharms,
         Ok("focussetup") => Screen::FocusSetup,
         Ok("apps") => Screen::Apps { from_settings: false },
         Ok("focusrun") => Screen::FocusRun,
@@ -2972,6 +2978,7 @@ async fn main() {
     // the Feed screen's (food card, last gift, tapped this visit)
     let mut feed_pick = (0, None, false);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
+    let mut gift = false; // that level is the break's welcome-back spell: free, no move drawn from the bank (#301)
     let mut me = save.bumbleina.clone().unwrap_or_default();
     // desktop testing (with SIGILS_BANK): SIGILS_THEY=1 makes Bumbleina they/them, to shoot copy that fills pronouns
     if test_run && std::env::var("SIGILS_THEY").is_ok() {
@@ -3142,6 +3149,22 @@ async fn main() {
     if test_run && std::env::var("SIGILS_SEAL").is_ok() {
         save.focus = Some(coven_meta::focus::Session::start(clock.now - 3600, coven_meta::focus::PRESETS[0]));
     }
+    // desktop testing (with SIGILS_BANK): SIGILS_BREAK=cue starts a 15+3 session whose break just began (tap the circle to
+    // cast); rest has it cast, so the launch wakes the nightlight; back has the break run out, for the welcome back (#301).
+    // The hidden shots workspace draws in fits, which reads as the phone put down and picked up, so cue never wakes.
+    let stay_awake = test_run && std::env::var("SIGILS_BREAK").as_deref() == Ok("cue");
+    if let Some(v) = std::env::var("SIGILS_BREAK").ok().filter(|_| test_run) {
+        let ago = if v == "back" { 18 * 60 + 30 } else { 15 * 60 + 60 };
+        let mut s = coven_meta::focus::Session::start(clock.now - ago, coven_meta::focus::PRESETS[0]);
+        s.awake.push((clock.now - 20, clock.now - 10)); // ten seconds of the break spent awake
+        s.recalc(clock.now, &mut save.bank, &[]);
+        save.focus = Some(s);
+        screens::focus_done::settle(&mut save, clock.now);
+        if v != "cue" {
+            let (rewards, s) = (&mut save.rewards, save.focus.as_mut().expect("just set"));
+            rewards.reveal(s, &mut save.bank, &mut save.garden.mana);
+        }
+    }
     // desktop testing (with SIGILS_BANK): SIGILS_FOCUS_MIN=14 starts the default session 14 minutes ago, to shoot the circle part-lit (14.9 lights a star 6s in)
     if let Some(n) = std::env::var("SIGILS_FOCUS_MIN").ok().filter(|_| test_run).and_then(|n| n.parse::<f64>().ok()) {
         save.focus = Some(coven_meta::focus::Session::start(clock.now - (n * 60.0) as u64, coven_meta::focus::DEFAULT_PRESET));
@@ -3284,6 +3307,7 @@ async fn main() {
         if clock.tick(&mut save, keys, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) | played {
             store.write(&save);
         }
+        clock.woke &= !stay_awake;
         // coming back after days away: the return gift and Reunion, as at launch (#488); the card line below routes `reunion.due`
         if resume_return(&mut save, clock.prev, clock.now) {
             store.write(&save);
@@ -3366,8 +3390,12 @@ async fn main() {
         }
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
         feed_pick.2 = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
-        if !matches!(mode, Screen::FocusSetup) {
-            face_down.stop(); // the accelerometer only runs on FocusSetup (#726)
+        // the accelerometer runs on FocusSetup (#726), and on the break after the cast: face down, the break counts (#301)
+        let on_break = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) == coven_meta::focus::Phase::OnBreak && s.bonus.as_ref().is_some_and(|b| !b.roll_due));
+        if on_break && mode != Screen::FocusSetup {
+            clock.down = face_down.poll(true, !screens::sweep::finger_down(), get_time());
+        } else if mode != Screen::FocusSetup {
+            (clock.down, _) = (false, face_down.stop());
         }
         let art = chibi::Art::of(&me.pronouns); // her pronouns pick her art, Create's draft included
         if art != bee.art {
@@ -3375,6 +3403,9 @@ async fn main() {
             bee.art = art;
         }
         match mode {
+            // the phone woke mid-break: the nightlight, whatever screen is under it (#301)
+            _ if screens::break_over::resting(&save, clock.now, clock.woke) => screens::break_over::rest(&mut save, clock.now, &bee),
+            Screen::BodyCharms => evs.extend(screens::body_charms::draw(&mut save, &store, &jw)),
             Screen::Rig => {
                 // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves
                 let t = wave_hold.unwrap_or(get_time() as f32);
@@ -3421,7 +3452,7 @@ async fn main() {
             }
             Screen::Settings => {
                 let (on, mut teach, mut calm, mut facedown) = (save.apps.iter().filter(|a| a.on).count(), save.tutorial, save.calm, save.facedown);
-                evs.extend(draw_settings(&mut save.sounds, &mut teach, &mut calm, &mut facedown, &me.name, on, access.check(get_time(), platform::has_usage_access), &jw, &bee));
+                evs.extend(draw_settings(&mut save.sounds, &mut teach, &mut calm, &mut facedown, &me.name, on, save.body_charms.garland.len(), access.check(get_time(), platform::has_usage_access), &jw, &bee));
                 if teach != save.tutorial {
                     tutorial::set(&mut save, teach);
                     store.write(&save);
@@ -3458,10 +3489,10 @@ async fn main() {
             }
             Screen::FocusRun => {
                 let bell_on = bell.check(get_time(), platform::notifications_allowed);
-                evs.extend(screens::focus_run::draw(&mut save, clock.now, bell_on, &jw, &bee))
+                evs.extend(screens::focus_run::draw(&mut save, &store, clock.now, bell_on, &jw, &bee))
             }
             Screen::FocusDone => {
-                evs.extend(screens::focus_done::draw(&mut save, clock.now, &me, &jw, &bee));
+                evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, &bee));
             }
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
@@ -3485,7 +3516,7 @@ async fn main() {
             }
             Screen::StarterGift => evs.extend(screens::starter_gift::draw(&me, &jw, &bee)),
             Screen::BreakOver => {
-                evs.extend(screens::break_over::draw(&mut save, clock.now, &mut one_more, &jw, &bee));
+                evs.extend(screens::break_over::draw(&mut save, &store, clock.now, &mut one_more, &mut gift, &jw, &bee));
                 screens::poke::at(&me, Mock::new().r(65.0, 95.0, 260.0, 200.0));
             }
             _ => {
@@ -3511,7 +3542,7 @@ async fn main() {
                 }
                 let h = pl.game.h;
                 let b = Board::play(screen_width(), screen_height(), pl.game.w, h).board;
-                pl.frozen = save.bank.is_empty();
+                pl.frozen = save.bank.is_empty() && !gift;
                 pl.buzz = save.sounds[2];
                 if save.satchel.unlock(idx as u32 + 1) {
                     store.write(&save); // an item's unlock level: its 3 free uses
@@ -3532,17 +3563,22 @@ async fn main() {
                         store.write(&save);
                     }
                     if std::mem::take(&mut pl.swapped) {
-                        save.bank.draw(); // every legal swap draws one move; illegal swaps never set `swapped`
+                        if !gift {
+                            save.bank.draw(); // every legal swap draws one move; illegal swaps never set `swapped`
+                        }
                         save.run = Some(pl.rec.clone()); // the same write, so a resumed run never draws its moves again
                         // two takes of the same kerplunk, picked at random so swaps don't sound stamped
                         sfx::play(["swap-1", "swap-2"][macroquad::rand::gen_range(0, 2)]);
                         store.write(&save);
                     }
+                    if gift && pl.game.won() && !pl.credited {
+                        pl.game.moves_left = 0; // a gift level spent no moves, so it refunds none (#301)
+                    }
                     if let Some(p) = pay_end(&mut pl, &mut save, idx, seed) {
                         paid = p;
                         store.write(&save);
                     }
-                    if save.bank.is_empty() && pl.queue.is_empty() && !pl.over() {
+                    if save.bank.is_empty() && !gift && pl.queue.is_empty() && !pl.over() {
                         evs.push(Event::BankRanOut);
                     }
                     if let Some(first) = end_due(&mut pl) {
@@ -3553,7 +3589,7 @@ async fn main() {
                             if pl.game.won() {
                                 platform::buzz(pl.buzz, platform::Buzz::Win);
                             }
-                            one_more = false;
+                            (one_more, gift) = (false, false);
                         }
                         evs.push(if pl.game.won() { Event::LevelWon } else { Event::LevelLost });
                     }
@@ -3670,6 +3706,7 @@ async fn main() {
         }
         if let Some((to, effects)) = flow.step(mode, exit_dt(&flow, get_frame_time()), evs, card, route) {
             for e in effects {
+                gift = false; // a new board is never the gift
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();
                     // Win and LevelStart are both board screens, so drop the board track here or music_slot keeps it
@@ -3707,6 +3744,9 @@ async fn main() {
             }
             if mode == Screen::Journal && to != mode {
                 screens::journal::stop_typing(); // however it's left, the keyboard goes
+            }
+            if mode == Screen::BodyCharms && to != mode {
+                screens::body_charms::stop_typing();
             }
             if to == Screen::GardenPlace && !from_garden && mode != to {
                 screens::garden::open();

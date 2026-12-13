@@ -14,6 +14,8 @@ pub enum Screen {
     Win,
     OutOfMoves,
     Settings,
+    /// "your charms" (#301): the body charm garland's editor, from Settings.
+    BodyCharms,
     Edit,
     /// Desktop preview of the Bumbleina rig.
     Rig,
@@ -96,6 +98,8 @@ pub enum Event {
     TryAgain,
     OpenSettings,
     OpenStats,
+    /// Settings' "your charms" row (#301).
+    OpenBodyCharms,
     /// FocusSetup's ward, or the Settings "Distraction apps" row.
     OpenApps,
     /// Main's Focus locket, BankEmpty's "Focus together", FocusDone's "Focus again".
@@ -194,9 +198,11 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main | GardenPlace, OpenPotBloom(_), _) => (Bloom, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
+        (Settings, OpenBodyCharms, _) => (BodyCharms, vec![]),
+        (BodyCharms, Back, _) => (Settings, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
-        (Main | Settings | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
+        (Main | Settings | BodyCharms | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (Bloom, vec![]),
         (Settings, OpenCreate, _) => (Create { editing: true }, vec![]),
         (Create { editing: true }, Meet { .. } | Back, _) => (Settings, vec![]),
@@ -762,6 +768,8 @@ mod tests {
         assert_eq!(next(Apps { from_settings: false }, Back, false), (FocusSetup, vec![]));
         assert_eq!(next(Settings, OpenApps, false), (Apps { from_settings: true }, vec![]));
         assert_eq!(next(Apps { from_settings: true }, Back, false), (Settings, vec![]));
+        assert_eq!(next(Settings, OpenBodyCharms, false), (BodyCharms, vec![]));
+        assert_eq!(next(BodyCharms, Back, false), (Settings, vec![]));
         assert_eq!(next(FocusRun, EndEarly, false), (FocusDone, vec![]));
         // peek at the garden
         assert_eq!(next(FocusRun, Back, false), (Main, vec![]));
