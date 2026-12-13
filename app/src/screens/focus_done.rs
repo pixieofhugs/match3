@@ -161,7 +161,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     let say = k.r(186.0, 262.0, 188.0, 92.0);
     let words = super::body_charms::said();
     let words: Vec<&str> = words.as_ref().map_or(vec!["come back to", "your body!"], |w| w.iter().map(String::as_str).collect());
-    cloud(&k, say, &words, say.y + 20.0 * m, her_face().unwrap_or(k.p(150.0, 300.0)), t);
+    cloud(&k, say, &words, say.y + 20.0 * m, her_face().unwrap_or(k.p(150.0, 300.0)));
     text(Style::Speech.px(15.0 * m).tint(SILVER), "what sounds good?", k.p(280.0, 400.0), 0.5);
     let off = local_offset(at);
     let charms = save.body_charms.garland.clone();
@@ -264,7 +264,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
         _ => ["buds bloomed!", "come and see?"],
     };
     let cloud_r = k.r(166.0, 488.0, 190.0, 80.0);
-    super::cloud(&k, cloud_r, &say, cloud_r.y + 22.0 * m, super::her_face().unwrap_or(k.p(74.0, 520.0)), now);
+    super::cloud(&k, cloud_r, &say, cloud_r.y + 22.0 * m, super::her_face().unwrap_or(k.p(74.0, 520.0)));
     if new > 0 && tapped(cloud_r) {
         ev = Some(buds_button(new).1);
     }

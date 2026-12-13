@@ -130,7 +130,7 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
     let b = beat(age, gap_for(run.idx));
     if screen::reduced() && matches!(b, Beat::Up(_) | Beat::Poof(_)) {
         stage::layer(calm_alpha(b));
-        screens::cloud_shape(k, r, None, now);
+        screens::cloud_shape(k, r, None);
         words(r, 1.0);
         stage::layer(1.0);
         if matches!(b, Beat::Up(t) if t >= CALM_IN) && tapped(r) {
@@ -160,7 +160,7 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
             let s = if t < GROW.0 { 0.0 } else { jewel::keys((t - GROW.0) / GROW.1, &[(0.0, 0.0), (0.7, 1.05), (1.0, 1.0)]) };
             if s > 0.0 {
                 let grown = Rect::new(edge.x + (r.x - edge.x) * s, edge.y + (r.y - edge.y) * s, r.w * s, r.h * s);
-                screens::cloud_shape(k, grown, None, now);
+                screens::cloud_shape(k, grown, None);
                 words(r, ((t - WORDS) / 0.2).clamp(0.0, 1.0));
             }
             if t >= GROW.0 + GROW.1 && tapped(r) {

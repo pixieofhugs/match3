@@ -35,7 +35,7 @@ pub fn rest(save: &mut Save, now: u64, bee: &bumbleina::Rig) {
         text(Style::Speech.px((11.0 + 4.0 * j as f32) * m).tint(fade(SILVER, 1.0 - u)), "z", p, 0.5);
     }
     let say = k.r(100.0, 46.0, 190.0, 86.0);
-    cloud(&k, say, &["shh... still resting", "lay me back down"], say.y + 20.0 * m, her_face().unwrap_or(k.p(180.0, 260.0)), t);
+    cloud(&k, say, &["shh... still resting", "lay me back down"], say.y + 20.0 * m, her_face().unwrap_or(k.p(180.0, 260.0)));
     waning_moons(k.p(195.0, 520.0), (s.break_secs / 60).clamp(1, 10) as usize, left, 30.0 * m, m);
     text(Style::Label.px(13.0 * m).tint(LABEL), "the moons wait while i'm awake", k.p(195.0, 556.0), 0.5);
     icon::lay_down(k.p(195.0, 650.0), m, t);
@@ -79,7 +79,7 @@ fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mu
     let say = k.r(190.0, 70.0, 186.0, 92.0);
     let lines = if said.is_empty() { ["welcome back!".to_string(), format!("did you get {}?", as_said(&suggested))] } else { yay(&said) };
     let words: Vec<&str> = lines.iter().map(String::as_str).filter(|l| !l.is_empty()).collect();
-    cloud(&k, say, &words, say.y + 20.0 * m, her_face().unwrap_or(k.p(150.0, 160.0)), t);
+    cloud(&k, say, &words, say.y + 20.0 * m, her_face().unwrap_or(k.p(150.0, 160.0)));
     text(Style::Speech.px(15.0 * m).tint(SILVER), "what did you do?", k.p(195.0, 372.0), 0.5);
     let done = |i: usize| said.iter().any(|n| as_said(&charms[i].name) == *n);
     let look = |i: usize| if done(i) { Lit::Done } else { Lit::Idle };
@@ -132,7 +132,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &m
     // she waves you back in the middle, her cloud floating above her
     chibi::draw(bee.art, chibi::Act::BreakOver, k.r(65.0, 95.0, 260.0, 200.0));
     let say = k.r(100.0, 19.0, 190.0, 84.0);
-    cloud(&k, say, &["break's done!", "shall we focus?"], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)), t);
+    cloud(&k, say, &["break's done!", "shall we focus?"], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)));
 
     // a fresh spell, unlit, a soft sparkle breathing in its orb
     let c = k.p(195.0, 500.0);

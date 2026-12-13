@@ -108,8 +108,6 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
     }
     arch(jw, k.r(133.0, 78.0, 124.0, 180.0), m);
     chibi::draw(bee.art, chibi::Act::Create, k.r(133.0, 88.0, 124.0, 166.0));
-    twinkle(jw, k.p(132.0, 110.0), 24.0 * m, now, 0.0);
-    twinkle(jw, k.p(266.0, 206.0), 16.0 * m, now, 1.0);
 
     // the name box: empty shows its blank faded, the open one has a blinking caret
     let name_field = |me: &Bumbleina, r: Rect| {

@@ -193,7 +193,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
         why_not(&format!("{} \u{2728}", line(a, s))); // nothing to collect: wiggle and say why
     }
     if moving.is_none() {
-        place::plaque(big, NAMES[pick], &line(a, s), m, now);
+        place::plaque(big, NAMES[pick], &line(a, s), m);
         if !bubble_up() {
             if let Some(hello) = save.barn.greet(a) {
                 tell(hello, vec2(big.center().x, big.y + big.h * 0.5));

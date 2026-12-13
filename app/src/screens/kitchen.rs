@@ -399,7 +399,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
     hearth(jw, k, place::pressed_hero(big, since, nothing), bee, pot, if pot.is_some() { 1.0 } else { 0.25 }, moving.map(|m| m.0), now);
     if moving.is_none() {
         let (name, line) = plaque_text(&save.kitchen, pick);
-        place::plaque(big, &name, &line, m, now);
+        place::plaque(big, &name, &line, m);
     }
 
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
@@ -472,7 +472,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
         } else if let (Some(lv), true) = (sleeping, i == lit) {
             place::sleeping(jw, c, r, &format!("lv {lv}"), &format!("another burner lights at lv {lv}! \u{2728}"), m);
         } else {
-            recipe_book(jw, c, r, m, now);
+            recipe_book(jw, c, r, m);
             place::caption(c, r, &format!("recipes \u{b7} {}", save.kitchen.book.len()), false, 1.0, m);
             if tapped(round_hit(c, r + 10.0 * m)) && moving.is_none() {
                 BOOK_FROM.set(Mode::Burners);
@@ -603,7 +603,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     // the three slots under the arch, or the burner's plaque once it's cooking
     if moving.is_some() && tin > 3.0 {
         if let Some(d) = found {
-            place::plaque(big, d.name(), &if d.minutes() == 0 { "dinner's ready!".into() } else { format!("ready in {} min", d.minutes()) }, m, now);
+            place::plaque(big, d.name(), &if d.minutes() == 0 { "dinner's ready!".into() } else { format!("ready in {} min", d.minutes()) }, m);
         }
     } else if e > 0.9 {
         for j in 0..3 {
@@ -735,7 +735,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     if e > 0.6 {
         let gulp = (1.0 - ((tin - PAGE_IN) / 0.18).abs()).max(0.0) * new as u32 as f32;
         let br = (26.0 + 5.0 * gulp) * m;
-        recipe_book(jw, bk, br, m, now);
+        recipe_book(jw, bk, br, m);
         let shown = save.kitchen.book.len() as i32 + if !new || moving.is_none() { 0 } else if real { -((tin < PAGE_IN) as i32) } else { (tin >= PAGE_IN) as i32 };
         text(Style::Label.px(13.0 * m).tint(LABEL), &format!("recipes \u{b7} {shown}"), vec2(bk.x, bk.y + br + 22.0 * m), 0.5);
         if tapped(round_hit(bk, br + 10.0 * m)) && moving.is_none() {
@@ -971,7 +971,7 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, pot: Option<Pot>
         let y = ((p.y - r.y) / r.h).clamp(0.0, 1.0);
         mix(mix(KITCHEN_TILE_TOP, KITCHEN_TILE_LOW, y), KITCHEN_TILE_WARM, 0.5 * warm * flick * heat.max(0.5))
     });
-    // grout, with a tiny star where every fourth line meets, all inside the arch
+    // grout, all inside the arch
     let tile = 22.0 * m;
     let inside = |p: Vec2| super::caves::inside(&pts, p, 3.0 * m);
     for j in 0..18 {
@@ -984,9 +984,6 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, pot: Option<Pot>
             draw_line(p.x, y, p.x + tile, y, 0.8 * m, fade(GROUT, 0.7));
             if inside(p + vec2(0.0, tile)) && y + tile < r.bottom() {
                 draw_line(p.x, y, p.x, y + tile, 0.8 * m, fade(GROUT, 0.7));
-            }
-            if (i + j) % 4 == 0 {
-                jewel::sparkle(p, 4.0 * m, 45.0, fade(GROUT_STAR, 0.35));
             }
         }
     }
@@ -1153,7 +1150,7 @@ fn mini_pot(c: Vec2, r: f32, soup: Option<Color>, m: f32, now: f32) {
 }
 
 /// The recipe book locket: a plum book with a gold star and a rose bookmark, in an amber gem locket.
-fn recipe_book(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32) {
+fn recipe_book(jw: &Jewels, c: Vec2, r: f32, m: f32) {
     Locket::new(c, r, AMBER_GEM).ring(false).draw(jw, &|_| {});
     let r = r * 0.8;
     let b = Rect::new(c.x - r * 0.62, c.y - r * 0.78, r * 1.24, r * 1.5);
@@ -1166,7 +1163,6 @@ fn recipe_book(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32) {
     draw_poly(sc.x - r * 0.04, sc.y - r * 0.04, 5, r * 0.1, -90.0, fade(WHITE, 0.6));
     let rb = vec2(b.right() - 14.0 * m, b.bottom() - 3.0 * m);
     draw_triangle(rb, rb + vec2(6.0 * m, 0.0), rb + vec2(3.0 * m, 12.0 * m), GEMS[0]);
-    jewel::sparkle(vec2(b.right() - 2.0 * m, b.y + 2.0 * m), 7.0 * m * (0.6 + 0.4 * (now * 2.2).sin()), 0.0, WHITE);
 }
 
 /// "I made dinner!": the lid flips off, her cloud says it toward her, the dish rises out of the pot in a swirl of
@@ -1177,7 +1173,7 @@ fn dinner_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, d: Dish, t: f32, 
     let pc = pot_at(r, m);
     if (0.3..2.6).contains(&t) && ease((t - 0.3) / 0.25) * (1.0 - ease((t - 2.3) / 0.3)) > 0.5 {
         let say = k.r(104.0, 158.0, 124.0, 42.0);
-        super::cloud(k, say, &["I made dinner!"], say.y + 18.0 * m, face_at(r, m), now);
+        super::cloud(k, say, &["I made dinner!"], say.y + 18.0 * m, face_at(r, m));
     }
     let rest = pc - vec2(0.0, 70.0 * m);
     let s = pop(t, 0.7, 0.4);
@@ -1281,7 +1277,7 @@ fn cook_moment(jw: &Jewels, k: &Mock, big: Rect, art: [&Plants; 3], picks: Picks
     }
     if (2.35..3.7).contains(&t) {
         let say = k.r(96.0, 146.0, 140.0, 56.0);
-        super::cloud(k, say, &["ooh! a new", "recipe!"], say.y + 14.0 * m, face_at(big, m), now);
+        super::cloud(k, say, &["ooh! a new", "recipe!"], say.y + 14.0 * m, face_at(big, m));
     }
     // its page, a little cream card, flies into the book
     let u = (t - 3.1) / 0.8;

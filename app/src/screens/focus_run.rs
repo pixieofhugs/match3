@@ -268,7 +268,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     lines.truncate(CLOUD_ROWS); // the test keeps every line inside this
     let r = k.r(160.0, 478.0, 208.0, 70.0_f32.max(25.0 + 19.0 * lines.len() as f32));
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
-    cloud(&k, r, &words, r.y + 15.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)), t);
+    cloud(&k, r, &words, r.y + 15.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)));
 
     // her body charms on the garland (#301): a tap logs one and pays its +1; the one her care line asks for glows
     let off = super::focus_done::local_offset(now);

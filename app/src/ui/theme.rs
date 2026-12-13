@@ -304,7 +304,6 @@ pub const KITCHEN_TILE_TOP: Color = hex(0x2a1840);
 pub const KITCHEN_TILE_LOW: Color = hex(0x3a2048);
 pub const KITCHEN_TILE_WARM: Color = hex(0x7a3f4e);
 pub const GROUT: Color = hex(0x4c2f5e);
-pub const GROUT_STAR: Color = hex(0xc9a0d8);
 pub const HERB_SAGE: Color = hex(0x6fbf73);
 pub const HERB_LAVENDER: Color = hex(0xb98cff);
 pub const HERB_TIE: Color = hex(0xc93a76);

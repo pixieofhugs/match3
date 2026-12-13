@@ -68,7 +68,7 @@ fn sv_turned(r: Rect, rad: f32, m: f32, deg: f32) {
         }
     };
     fill(&turn(rrect_points(r, rad)), PANEL);
-    star_edge(r, rad, m, true, deg);
+    star_edge(r, rad, m, false, deg); // a note is never a screen's hero frame, so no corner sparkles (#601)
 }
 
 /// The wish card and Bumbleina's speech bubbles: a turned frame holding left-aligned lines.
@@ -305,7 +305,7 @@ fn speech() -> Option<Event> {
     let r = k.r((local.x - w / 2.0).clamp(10.0, 380.0 - w), top.min(834.0 - h), w, h);
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
     let text_top = r.y + 30.0 * m;
-    cloud(&k, r, &words, text_top, her.unwrap_or(cell.at), now);
+    cloud(&k, r, &words, text_top, her.unwrap_or(cell.at));
     let mut ev = None;
     if let Some((label, go)) = cell.go {
         let b = Rect::new(r.center().x - pill * m / 2.0, text_top + (19.0 * lines.len() as f32 + 6.0) * m, pill * m, 32.0 * m);
@@ -338,18 +338,18 @@ pub fn her_face() -> Option<Vec2> {
 }
 
 /// Bumbleina's speech bubble (#256, mock SpeechBubbleB): a pearly cloud puff filling `r`, two thought dots
-/// from its edge toward `toward`, a pink sparkle on its corner, and `lines` centred in plum script from `text_top`.
-pub fn cloud(k: &Mock, r: Rect, lines: &[&str], text_top: f32, toward: Vec2, now: f32) {
+/// from its edge toward `toward`, and `lines` centred in plum script from `text_top`.
+pub fn cloud(k: &Mock, r: Rect, lines: &[&str], text_top: f32, toward: Vec2) {
     let m = k.m;
-    cloud_shape(k, r, Some(toward), now);
+    cloud_shape(k, r, Some(toward));
     let c = r.center();
     for (i, l) in lines.iter().enumerate() {
         text(Style::Speech.px(14.0 * m).tint(PLUM), l, vec2(c.x, text_top + (14.0 + 19.0 * i as f32) * m), 0.5);
     }
 }
 
-/// The cloud itself with its sparkle and, given `toward`, its two thought dots (the words are `cloud`'s; `thoughts` fades its own).
-fn cloud_shape(k: &Mock, r: Rect, toward: Option<Vec2>, now: f32) {
+/// The cloud itself and, given `toward`, its two thought dots (the words are `cloud`'s; `thoughts` fades its own).
+fn cloud_shape(k: &Mock, r: Rect, toward: Option<Vec2>) {
     let m = k.m;
     let c = r.center();
     let rp = r.h * 0.28;
@@ -378,11 +378,6 @@ fn cloud_shape(k: &Mock, r: Rect, toward: Option<Vec2>, now: f32) {
         draw_rectangle(core.x, core.y - rp * lift, core.w, core.h, col);
     }
     draw_circle(c.x - a * 0.35, c.y - b * 0.7, rp * 0.7, WHITE.with_alpha(0.7)); // the pearly sheen
-    let corner = vec2(r.right() - 8.0 * m, r.y + 6.0 * m);
-    let a = 0.725 + 0.275 * (now * TAU / 2.6).sin();
-    jewel::sparkle(corner, 12.5 * m, 0.0, fade(WHITE, a));
-    jewel::sparkle(corner, 10.0 * m, 0.0, fade(PINK_HI, a));
-    draw_circle(corner.x, corner.y, 2.4 * m, fade(PINK_HI, a)); // `sparkle` leaves its heart open
 }
 
 /// The two thought dots: just off the cloud (centre `c`, half-size `half`) toward `toward`, never past it.

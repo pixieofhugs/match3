@@ -24,10 +24,9 @@ pub const PART: usize = 1;
 /// Some(true) = Garden, Some(false) = one more.
 pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<bool> {
     let k = Mock::new();
-    let (m, now) = (k.m, get_time() as f32);
+    let m = k.m;
     backdrop(SCRIM_DEEP.with_alpha(0.85));
     sv(k.r(22.0, 200.0, 346.0, 440.0), 22.0 * m, m);
-    twinkle(jw, k.p(22.0, 200.0), 24.0 * m, now, 0.4);
     let cx = k.p(195.0, 0.0).x;
     text(Style::SpeechLarge.px(22.0 * m).tint(BLUSH), "I'm getting sleepy,", vec2(cx, k.p(0.0, 250.0).y), 0.5);
     text(Style::SpeechLarge.px(22.0 * m).tint(BLUSH), "let's go look at the garden?", vec2(cx, k.p(0.0, 282.0).y), 0.5);

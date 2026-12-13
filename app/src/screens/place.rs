@@ -47,7 +47,7 @@ pub fn hero_frame(jw: &Jewels, pts: &[Vec2], gem: usize, m: f32, now: f32) {
 }
 
 /// The name plaque: a little painted board hung on the arch `r`'s foot, the name in her script, one line under it.
-pub fn plaque(r: Rect, name: &str, line: &str, m: f32, now: f32) {
+pub fn plaque(r: Rect, name: &str, line: &str, m: f32) {
     let pc = vec2(r.center().x, r.bottom() + 6.0 * m);
     let pw = measure(Style::Speech.px(17.0 * m), name) + 34.0 * m;
     let pr = Rect::new(pc.x - pw / 2.0, pc.y - 2.0 * m, pw, 30.0 * m);
@@ -58,7 +58,6 @@ pub fn plaque(r: Rect, name: &str, line: &str, m: f32, now: f32) {
     rrect_fill(pr, 8.0 * m, |u| mix(PARCHMENT, SIGN_FOOT, u));
     draw_line(pr.x + 6.0 * m, pr.y + pr.h * 0.5, pr.x + 10.0 * m, pr.y + pr.h * 0.5, 1.0 * m, fade(SIGN_NAIL, 0.6));
     text(Style::Speech.px(17.0 * m).tint(PLUM), name, vec2(pc.x, pr.y + 21.0 * m), 0.5);
-    jewel::sparkle(vec2(pr.right() - 4.0 * m, pr.y + 3.0 * m), 6.0 * m * (0.6 + 0.4 * (now * 2.3).sin()), 0.0, WHITE);
     text(Style::Caption.px(12.0 * m).tint(fade(LABEL, 0.9)), line, vec2(r.center().x, pr.bottom() + 20.0 * m), 0.5);
 }
 

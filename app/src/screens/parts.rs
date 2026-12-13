@@ -73,8 +73,8 @@ pub fn rune_socket(jw: &Jewels, i: usize, p: Vec2, on: bool, m: f32, t: f32) {
     jw.draw(i as u8, p, 15.0 * m, t, 4700 + i as u32, Pose { alpha: if on { 1.0 } else { 0.35 }, ..Default::default() });
 }
 
-/// A silver garland sagging `sag` between `g0` and `g1`, with `beads` beads along it (every `sky`th a bigger sky bead)
-/// and a sparkle at each end. Returns the curve, 0 to 1 along its length, to hang charms from.
+/// A silver garland sagging `sag` between `g0` and `g1`, with `beads` beads along it (every `sky`th a bigger sky bead).
+/// Returns the curve, 0 to 1 along its length, to hang charms from.
 pub fn garland(g0: Vec2, g1: Vec2, sag: f32, beads: usize, sky: usize, m: f32) -> impl Fn(f32) -> Vec2 {
     let gp = move |u: f32| g0.lerp(g1, u) + vec2(0.0, sag * 4.0 * u * (1.0 - u));
     for j in 0..40 {
@@ -84,9 +84,6 @@ pub fn garland(g0: Vec2, g1: Vec2, sag: f32, beads: usize, sky: usize, m: f32) -
     for j in 0..=beads {
         let q = gp(j as f32 / beads as f32);
         draw_circle(q.x, q.y, if j % sky == 0 { 3.2 } else { 2.0 } * m, if j % sky == 0 { LIGHT[4] } else { SILVER });
-    }
-    for q in [g0, g1] {
-        jewel::sparkle(q, 9.0 * m, 0.0, WHITE);
     }
     gp
 }

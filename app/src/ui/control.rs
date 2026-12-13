@@ -438,7 +438,6 @@ impl<'a> Charm<'a> {
                 draw_arc(c.x, c.y, 32, r - 5.0 * m, 205.0, 2.5 * m, 50.0, fade(WHITE, 0.6)); // its shine
             }
         }
-        jewel::sparkle(c + vec2(0.72, -0.72) * r, 6.0 * m, 0.0, fade(WHITE, 0.6 + 0.4 * (t * 2.4 + self.phase).sin()));
         let pen = Style::CharmLabel.px(14.0 * m).tint(SILVER);
         text(pen.fit(self.label, 2.0 * r + 40.0 * m), self.label, vec2(c.x, c.y + r + 22.0 * m), 0.5);
         self.state.paint(Some(jw), Shape::Round(c, r), m);
