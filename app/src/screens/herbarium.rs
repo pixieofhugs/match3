@@ -83,8 +83,9 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
             }
             text(Style::Speech.px(16.0 * m).tint(if found { ink } else { fade(faint, 0.7) }), s.name(), vec2(card.center().x, card.y + 146.0 * m), 0.5);
         };
-        if Tile::new(k.r(28.0 + (i % 3) as f32 * 114.0, 156.0 + (i / 3) as f32 * 176.0, 106.0, 160.0), i == sel[1]).draw(jw, &specimen).tapped {
-
+        let hint = format!("not found yet! {}; it's a {} one \u{2728}", if s.grows_in_caves() { "mushrooms grow in the caves" } else { "win levels for seeds, then grow it in the garden" }, s.rarity().name());
+        let tile = Tile::new(k.r(28.0 + (i % 3) as f32 * 114.0, 156.0 + (i / 3) as f32 * 176.0, 106.0, 160.0), i == sel[1]);
+        if (if found { tile } else { tile.hold(&hint) }).draw(jw, &specimen).tapped {
             sel[1] = i;
         }
     }

@@ -35,10 +35,14 @@ pub fn asleep<T>(on: bool, f: impl FnOnce() -> T) -> T {
 
 /// The one tap path: a press on `r`, grown to `MIN_HIT`. It ticks (#91); with `why` it can't act, and says why instead.
 pub fn tap(r: Rect, why: Option<&str>) -> Response {
-    if ASLEEP.get() || !(pressed() &&
- min_hit(r, MIN_HIT * Mock::new().m).contains(pointer())) {
+    if ASLEEP.get() || !(pressed() && min_hit(r, MIN_HIT * Mock::new().m).contains(pointer())) {
         return Response::default();
     }
+    land(r, why)
+}
+
+/// What a tap on `r` does once it has landed: ticks, or says `why` it can't act.
+fn land(r: Rect, why: Option<&str>) -> Response {
     match why {
         Some(why) => {
             state::press(r.center()); // it squashes but doesn't tick: why_not plays its own sound
@@ -49,6 +53,113 @@ pub fn tap(r: Rect, why: Option<&str>) -> Response {
             landed(r);
             Response { tapped: true, blocked: false }
         }
+    }
+}
+
+/// How long a press rests before it is a hold, in seconds (#619).
+pub const HOLD_S: f64 = 0.45;
+/// How far (mock px) a press moves before it is a drag or sweep instead of a tap or a hold.
+pub const HOLD_MOVE: f32 = 12.0;
+
+/// What a press is, `held` seconds in, having strayed `moved` mock px at most. A press that strays is a drag for good;
+/// one that rests `HOLD_S` is a hold, which on lifting is no tap; one lifted before that is a tap.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Phase {
+    Pending,
+    Card,
+    Tap,
+    Drag,
+    Closed,
+}
+
+pub fn phase(held: f64, moved: f32, down: bool, shown: bool) -> Phase {
+    if moved > HOLD_MOVE {
+        Phase::Drag
+    } else if down {
+        if held >= HOLD_S { Phase::Card } else { Phase::Pending }
+    } else if shown {
+        Phase::Closed
+    } else {
+        Phase::Tap
+    }
+}
+
+/// The press in flight: where it began, when, how far it strayed, and whether a card was ever up for it.
+#[derive(Clone, Copy)]
+struct Track {
+    from: Vec2,
+    t0: f64,
+    far: f32,
+    shown: bool,
+}
+
+/// This frame's verdict on the press, and whether a hold's lift is this frame (its release is no tap).
+#[derive(Clone, Copy)]
+struct Verdict {
+    from: Vec2,
+    phase: Phase,
+    ate: bool,
+}
+
+thread_local! {
+    static TRACK: std::cell::Cell<Option<Track>> = const { std::cell::Cell::new(None) };
+    static VERDICT: std::cell::Cell<Option<Verdict>> = const { std::cell::Cell::new(None) };
+    static CARD_UP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static OPENED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Called once a frame before any screen draws: follows the press (`pressed` the frame it starts, `down` while the
+/// finger is on) and settles what it is. A press and lift in one frame (a made-up tap) is a tap at once.
+pub fn hold_frame(at: Vec2, pressed: bool, down: bool, now: f64, m: f32) {
+    let mut t = TRACK.get();
+    if pressed {
+        t = Some(Track { from: at, t0: now, far: 0.0, shown: false });
+    }
+    let Some(mut t) = t else { return VERDICT.set(None) };
+    t.far = t.far.max(at.distance(t.from));
+    let p = phase(now - t.t0, t.far / m, down, t.shown);
+    let p = if pressed && !down { Phase::Tap } else { p }; // a made-up tap has no lift to wait for
+    t.shown |= p == Phase::Card;
+    if p != Phase::Card {
+        CARD_UP.set(false);
+    }
+    VERDICT.set(Some(Verdict { from: t.from, phase: p, ate: !down && t.shown }));
+    TRACK.set(down.then_some(t));
+}
+
+/// Whether a card opened this frame (the caller buzzes once for it).
+pub fn card_opened() -> bool {
+    OPENED.take()
+}
+
+/// Where the press in flight began, if one is.
+pub fn press_origin() -> Option<Vec2> {
+    VERDICT.get().map(|v| v.from)
+}
+
+/// Whether this frame's lift ends a hold: a release-driven tap (a shelf's, a sweep's) must not count it.
+pub fn hold_ended() -> bool {
+    VERDICT.get().is_some_and(|v| v.ate)
+}
+
+/// A tap on `r` that waits for the lift, so a hold on it can show `card` instead. While the press rests on `r` the
+/// card is up in Bumbleina's bubble; lifting from a hold closes it and is no tap; moving past `HOLD_MOVE` is a drag, for
+/// whatever draws the drag. Without a card it is the plain `tap`. With `why` it can't act and says why on the tap.
+pub fn tap_or_hold(r: Rect, why: Option<&str>, card: Option<&str>) -> Response {
+    let Some(card) = card else { return tap(r, why) };
+    let Some(v) = VERDICT.get().filter(|v| !ASLEEP.get() && crate::stage::live() && min_hit(r, MIN_HIT * Mock::new().m).contains(v.from)) else {
+        return Response::default();
+    };
+    match v.phase {
+        Phase::Card => {
+            crate::screens::card(card, vec2(r.center().x, r.y));
+            if !CARD_UP.replace(true) {
+                OPENED.set(true);
+            }
+            Response::default()
+        }
+        Phase::Tap => land(r, why),
+        _ => Response::default(),
     }
 }
 
@@ -390,11 +501,12 @@ pub struct Locket<'a> {
     bright: bool,
     label: &'a str,
     state: State<'a>,
+    card: Option<&'a str>,
 }
 
 impl<'a> Locket<'a> {
     pub fn new(c: Vec2, r: f32, gem: usize) -> Self {
-        Locket { c, r, gem, ring: true, bright: false, label: "", state: State::Normal }
+        Locket { c, r, gem, ring: true, bright: false, label: "", state: State::Normal, card: None }
     }
     /// A brighter face: amber mixed into the night at the usual strength reads brown (#578).
     pub fn bright(self) -> Self {
@@ -409,8 +521,12 @@ impl<'a> Locket<'a> {
     pub fn label(self, label: &'a str) -> Self {
         Locket { label, ..self }
     }
+    /// Holding it shows `card` (#619); its tap then lands on the lift.
+    pub fn hold(self, card: &'a str) -> Self {
+        Locket { card: Some(card), ..self }
+    }
     pub fn draw(&self, jw: &Jewels, inside: &dyn Fn(Vec2)) -> Response {
-        let (Locket { c, r, gem, ring, bright, label, state }, m, now) = (*self, Mock::new().m, get_time() as f32);
+        let (Locket { c, r, gem, ring, bright, label, state, card }, m, now) = (*self, Mock::new().m, get_time() as f32);
         let hit = r;
         let r = r * state.scale(c);
         let breathe = 0.9 + 0.1 * (now * 1.8 + c.x * 0.01).sin();
@@ -431,7 +547,7 @@ impl<'a> Locket<'a> {
             text(Style::CharmLabel.px(if r > 50.0 * m { 16.0 } else { 14.0 } * m).tint(SILVER), label, vec2(c.x, c.y + r + 24.0 * m), 0.5);
         }
         state.paint(Some(jw), Shape::Round(c, r), m);
-        tap(round_hit(c, hit + 10.0 * m), state.why())
+        tap_or_hold(round_hit(c, hit + 10.0 * m), state.why(), card)
     }
 }
 
@@ -501,14 +617,19 @@ impl<'a> Toggle<'a> {
 pub struct Tile<'a> {
     r: Rect,
     state: State<'a>,
+    card: Option<&'a str>,
 }
 
 impl<'a> Tile<'a> {
     pub fn new(r: Rect, picked: bool) -> Self {
-        Tile { r, state: if picked { State::Selected } else { State::Normal } }
+        Tile { r, state: if picked { State::Selected } else { State::Normal }, card: None }
     }
     pub fn state(self, state: State<'a>) -> Self {
         Tile { state, ..self }
+    }
+    /// Holding it shows `card` (#619); its tap then lands on the lift.
+    pub fn hold(self, card: &'a str) -> Self {
+        Tile { card: Some(card), ..self }
     }
     pub fn draw(&self, jw: &Jewels, inside: &dyn Fn(Rect, bool)) -> Response {
         let m = Mock::new().m;
@@ -517,7 +638,7 @@ impl<'a> Tile<'a> {
         self.state.under(Some(jw), shape, m);
         inside(r, self.state == State::Selected);
         self.state.paint(None, shape, m);
-        tap(self.r, self.state.why())
+        tap_or_hold(self.r, self.state.why(), self.card)
     }
 }
 
@@ -763,5 +884,30 @@ mod tests {
         let k = Mock { o: vec2(10.0, 20.0), m: 2.0 };
         assert_eq!(lockets(&k, 0), vec2(102.0, 1316.0));
         assert_eq!(lockets(&k, 3) - lockets(&k, 2), vec2(148.0, 0.0));
+    }
+
+    #[test]
+    fn a_press_is_a_tap_a_hold_or_a_drag_by_time_and_distance() {
+        assert_eq!(phase(0.1, 0.0, true, false), Phase::Pending);
+        assert_eq!(phase(0.2, 3.0, false, false), Phase::Tap); // lifted early, barely moved
+        assert_eq!(phase(0.45, 3.0, true, false), Phase::Card); // rested long enough
+        assert_eq!(phase(0.9, 0.0, false, true), Phase::Closed); // lifting from a hold is no tap
+        assert_eq!(phase(0.2, 30.0, true, false), Phase::Drag); // strayed first: a drag
+        assert_eq!(phase(2.0, 30.0, true, false), Phase::Drag); // and a long drag is never a hold
+        assert_eq!(phase(0.9, 30.0, false, true), Phase::Drag); // a card that was strayed from is no tap either
+    }
+
+    #[test]
+    fn a_hold_ends_without_a_tap_and_a_quick_press_taps() {
+        let at = vec2(50.0, 50.0);
+        hold_frame(at, true, true, 0.0, 1.0);
+        assert_eq!(VERDICT.get().unwrap().phase, Phase::Pending);
+        hold_frame(at, false, true, 0.5, 1.0);
+        assert_eq!(VERDICT.get().unwrap().phase, Phase::Card);
+        hold_frame(at, false, false, 0.7, 1.0);
+        assert!(hold_ended() && VERDICT.get().unwrap().phase == Phase::Closed);
+        hold_frame(at, true, true, 1.0, 1.0);
+        hold_frame(at, false, false, 1.1, 1.0);
+        assert!(!hold_ended() && VERDICT.get().unwrap().phase == Phase::Tap);
     }
 }
