@@ -46,6 +46,10 @@ pub enum Screen {
     CavesPlace,
     /// The Kitchen's burners, setting a pot and the recipe book (#434).
     KitchenPlace,
+    /// The places indoors: the Kitchen, and Research to come (#578).
+    House,
+    /// The places outside: the Garden, the Barn and the Caves (#578).
+    Map,
     /// Today's question and earlier answers.
     Journal,
     /// Shown once after 3+ days away.
@@ -99,13 +103,17 @@ pub enum Event {
     /// Win's "Plant your seed".
     OpenPot,
     OpenFeed,
-    /// Main's Garden place.
+    /// Main's House locket.
+    OpenHouse,
+    /// Main's Map locket.
+    OpenMap,
+    /// The Map's Garden spot.
     OpenGarden,
-    /// Main's Barn, once it wakes.
+    /// The Map's Barn, once it wakes.
     OpenBarn,
-    /// Main's Caves, once they wake; Win's plant locket for a mushroom seed.
+    /// The Map's Caves, once they wake; Win's plant locket for a mushroom seed.
     OpenCaves,
-    /// Main's Kitchen, once it wakes.
+    /// The House's Kitchen, once it wakes.
     OpenKitchen,
     OpenHerbarium,
     OpenJournal,
@@ -175,10 +183,12 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Win, OpenPot, _) => (PotSheet, vec![Effect::NewLevel]),
         (Win, OpenCaves, _) => (CavesPlace, vec![Effect::NewLevel]),
         (Main | Bloom | GardenPlace | CavesPlace, OpenFeed, _) => (Feed, vec![]),
-        (Main, OpenGarden, _) => (GardenPlace, vec![]),
-        (Main | FocusDone, OpenBarn, _) => (BarnPlace, vec![]),
-        (Main | FocusDone, OpenCaves, _) => (CavesPlace, vec![]),
-        (Main | FocusDone, OpenKitchen, _) => (KitchenPlace, vec![]),
+        (Main, OpenHouse, _) => (House, vec![]),
+        (Main, OpenMap, _) => (Map, vec![]),
+        (Map, OpenGarden, _) => (GardenPlace, vec![]),
+        (Main | FocusDone | Map, OpenBarn, _) => (BarnPlace, vec![]),
+        (Main | FocusDone | Map, OpenCaves, _) => (CavesPlace, vec![]),
+        (Main | FocusDone | House, OpenKitchen, _) => (KitchenPlace, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
         (Main | GardenPlace, OpenPotBloom(_), _) => (Bloom, vec![]),
@@ -186,14 +196,17 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
-        (Main | Settings | Apps { .. } | FocusRun | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
+        (Main | Settings | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (Bloom, vec![]),
         (Settings, OpenCreate, _) => (Create { editing: true }, vec![]),
         (Create { editing: true }, Meet { .. } | Back, _) => (Settings, vec![]),
         (Create { editing: false }, Meet { gift: true }, _) => (StarterGift, vec![]),
         // a save from before Create existed was already gifted
         (Create { editing: false }, Meet { gift: false }, _) => (Main, vec![]),
-        (FocusSetup | FocusRun | FocusDone | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Poured, _) => (Main, vec![]),
+        // a place goes back to the House or the Map that holds it (#578)
+        (GardenPlace | BarnPlace | CavesPlace, Back, _) => (Map, vec![]),
+        (KitchenPlace, Back, _) => (House, vec![]),
+        (FocusSetup | FocusRun | FocusDone | House | Map | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Poured, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),
@@ -719,9 +732,14 @@ mod tests {
 
     #[test]
     fn main_opens_every_home_and_care_screen_and_each_goes_back() {
-        for (ev, to) in [(OpenFocus, FocusSetup), (OpenPot, PotSheet), (OpenFeed, Feed), (OpenGarden, GardenPlace), (OpenCaves, CavesPlace), (OpenKitchen, KitchenPlace), (OpenJournal, Journal)] {
+        for (ev, to) in [(OpenFocus, FocusSetup), (OpenPot, PotSheet), (OpenFeed, Feed), (OpenHouse, House), (OpenMap, Map), (OpenJournal, Journal)] {
             assert_eq!(next(Main, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (Main, vec![]));
+        }
+        // the places live in the House and the Map (#578), and go back there
+        for (from, ev, to) in [(Map, OpenGarden, GardenPlace), (Map, OpenBarn, BarnPlace), (Map, OpenCaves, CavesPlace), (House, OpenKitchen, KitchenPlace)] {
+            assert_eq!(next(from, ev, false), (to, vec![]));
+            assert_eq!(next(to, Back, false), (from, vec![]));
         }
         assert_eq!(next(Bloom, Back, false), (Main, vec![]));
         // the Garden opens the herbarium, the seed tin's planting and the pantry's feeding, each back to Main
@@ -1182,9 +1200,10 @@ mod tests {
         assert_eq!(route(StarterGift, OpenLevel, false, focusing), (StarterGift, vec![]));
         // the wand goes back to the running session; garden, herbarium and journal stay open
         assert_eq!(route(Main, OpenFocus, false, focusing), (FocusRun, vec![]));
-        for (ev, to) in [(OpenPot, PotSheet), (OpenGarden, GardenPlace), (OpenJournal, Journal)] {
+        for (ev, to) in [(OpenPot, PotSheet), (OpenJournal, Journal)] {
             assert_eq!(route(Main, ev, false, focusing), (to, vec![]));
         }
+        assert_eq!(route(Map, OpenGarden, false, focusing), (GardenPlace, vec![]));
         assert_eq!(route(FocusRun, Back, false, focusing), (Main, vec![]));
         // the break opens Play, from FocusDone and from Main
         let on_break = s.play_locked(t0 + 25 * 60);

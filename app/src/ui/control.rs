@@ -386,13 +386,18 @@ pub struct Locket<'a> {
     r: f32,
     gem: usize,
     ring: bool,
+    bright: bool,
     label: &'a str,
     state: State<'a>,
 }
 
 impl<'a> Locket<'a> {
     pub fn new(c: Vec2, r: f32, gem: usize) -> Self {
-        Locket { c, r, gem, ring: true, label: "", state: State::Normal }
+        Locket { c, r, gem, ring: true, bright: false, label: "", state: State::Normal }
+    }
+    /// A brighter face: amber mixed into the night at the usual strength reads brown (#578).
+    pub fn bright(self) -> Self {
+        Locket { bright: true, ..self }
     }
     pub fn state(self, state: State<'a>) -> Self {
         Locket { state, ..self }
@@ -404,7 +409,7 @@ impl<'a> Locket<'a> {
         Locket { label, ..self }
     }
     pub fn draw(&self, jw: &Jewels, inside: &dyn Fn(Vec2)) -> Response {
-        let (Locket { c, r, gem, ring, label, state }, m, now) = (*self, Mock::new().m, get_time() as f32);
+        let (Locket { c, r, gem, ring, bright, label, state }, m, now) = (*self, Mock::new().m, get_time() as f32);
         let hit = r;
         let r = r * state.scale(c);
         let breathe = 0.9 + 0.1 * (now * 1.8 + c.x * 0.01).sin();
@@ -415,8 +420,9 @@ impl<'a> Locket<'a> {
         }
         draw_circle(c.x, c.y, r + 3.0 * m, OUTLINE);
         draw_circle(c.x, c.y, r + 1.5 * m, SILVER_PALE);
-        draw_circle(c.x, c.y, r - 1.0 * m, mix(NIGHT_FACE, GEMS[gem], 0.28));
-        draw_circle(c.x - 0.2 * r, c.y - 0.25 * r, r * 0.66, fade(mix(NIGHT_FACE, GEMS[gem], 0.45), 0.9));
+        let (face, blob) = if bright { (0.42, 0.6) } else { (0.28, 0.45) };
+        draw_circle(c.x, c.y, r - 1.0 * m, mix(NIGHT_FACE, GEMS[gem], face));
+        draw_circle(c.x - 0.2 * r, c.y - 0.25 * r, r * 0.66, fade(mix(NIGHT_FACE, GEMS[gem], blob), 0.9));
         draw_circle_lines(c.x, c.y, r - 5.0 * m, 0.9 * m, fade(LIGHT[gem], 0.6));
         inside(c);
         draw_arc(c.x, c.y, 32, r - 4.0 * m, 200.0, 2.2 * m, 55.0, fade(WHITE, 0.55)); // its shine
