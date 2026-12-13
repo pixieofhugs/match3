@@ -155,7 +155,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     let Some(s) = save.focus.as_ref() else { return };
     let n = (s.focus_secs / 60).max(1) as usize;
     let (brk, left) = (s.break_secs, (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(at)));
-    spell(jw, k.p(195.0, 128.0), 54.0 * m, n, n, t, m);
+    spell(jw, k.p(195.0, 128.0), 54.0 * m, n, n, Spell::Lit, t, m);
     text(Style::BigNumber.px(26.0 * m).tint(STAR_GOLD), &format!("+{total} moves"), k.p(195.0, 222.0), 0.5);
     chibi::draw(bee.art, chibi::Act::FocusDone, k.r(7.0, 260.0, 210.0, 210.0));
     let say = k.r(186.0, 262.0, 188.0, 92.0);
@@ -213,8 +213,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     // the hero: the spell she just cast, its gathered magic waiting in the centre for the last cast (none after an early finish or a mostly-wandered session, #128)
     let n = session.map_or(25, |s| (s.focus_secs / 60).max(1)) as usize;
     let mins = session.map_or(0, |s| s.paid_min);
-    spell(jw, k.p(195.0, 232.0), 92.0 * m, n, (mins as usize).min(n), now, m);
     let pinned = std::env::var("SIGILS_SEALT").is_ok();
+    let waiting = (b.roll_due && b.roll.is_none()) || pinned; // the seal not cast yet: dim runes, an empty orb
+    spell(jw, k.p(195.0, 232.0), 92.0 * m, n, (mins as usize).min(n), if waiting { Spell::Unlit(None) } else { Spell::Lit }, now, m);
     let mut land = 1.0;
     if b.roll_due || b.roll.is_some() || pinned {
         let tap = super::last_cast::hero(jw, k.p(195.0, 232.0), 92.0 * m, k.p(195.0, 400.0), b.roll, now, m);

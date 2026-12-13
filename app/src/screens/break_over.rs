@@ -136,7 +136,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &m
 
     // a fresh spell, unlit, a soft sparkle breathing in its orb
     let c = k.p(195.0, 500.0);
-    spell(jw, c, 76.0 * m, 10, 0, t, m);
+    spell(jw, c, 76.0 * m, 10, 0, Spell::Unlit(None), t, m);
     jewel::sparkle(c, 16.0 * m * (0.8 + 0.2 * (t * 2.0).sin()), 0.0, fade(WHITE, 0.8));
 
     let again = k.r(36.0, 614.0, 318.0, 62.0);

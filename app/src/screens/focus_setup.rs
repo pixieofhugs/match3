@@ -120,7 +120,6 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = header(jw, &k, "Focus", true, None).then_some(Event::Back);
-    let cx = k.p(195.0, 0.0).x;
     // Bumbleina hovering at the top, her cloud under her
     chibi::draw(bee.art, chibi::Act::FocusSetup, k.r(115.0, 70.0, 160.0, 176.0));
     let cloud_r = k.r(105.0, 260.0, 180.0, 56.0);
@@ -138,32 +137,13 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     }
     let n = pick.0;
     let p = preset(n);
-    let at_turn = |f: f32| sc + Vec2::from_angle(f * TAU - TAU / 4.0) * rad;
     let lit = sockets_lit(n);
     let pop = SOCK.with(|c| {
         let (seen, start) = sock_step(c.get(), lit, now);
         c.set((seen, start));
         start.map(|s| (1.0 - (now - s) / POP_SECS).max(0.0))
     });
-    parts::spell_sockets(jw, sc, rad, n as usize, 0, std::array::from_fn(|i| i < lit), pop, now, m);
-    // the wound part of the dial: a soft rose track from the top round to the handle
-    draw_arc(sc.x, sc.y, 96, rad - 3.0 * m, -90.0, 6.0 * m, n as f32 * 6.0, fade(PINK, 0.28));
-    draw_arc(sc.x, sc.y, 96, rad - 0.8 * m, -90.0, 1.6 * m, n as f32 * 6.0, fade(BLUSH, 0.7));
-    for i in 0..n {
-        let q = at_turn(i as f32 / 60.0);
-        let tw = 0.7 + 0.3 * (now * 1.3 + i as f32 * 2.1).sin();
-        jw.glow(q, 10.0 * m, STAR_BLUE.with_alpha(0.35 * tw));
-        jewel::sparkle(q, if i % 5 == 0 { 7.0 } else { 5.0 } * m, 0.0, fade(STAR_PALE, tw));
-    }
-    // the wand-tip handle where the stars stop: the bit you turn
-    let h = at_turn(n as f32 / 60.0);
-    let pulse = 0.8 + 0.2 * (now * 2.4).sin();
-    jw.glow(h, 26.0 * m, fade(PINK, 0.45 * pulse));
-    draw_circle(h.x, h.y, 11.0 * m, OUTLINE);
-    draw_circle(h.x, h.y, 9.5 * m, PINK_LO);
-    jewel::sparkle(h, 15.0 * m * pulse, now * 30.0, WHITE);
-    text(Style::BigNumber.px(34.0 * m).tint(CREAM), &n.to_string(), vec2(cx, sc.y + 8.0 * m), 0.5);
-    text(Style::Caption.px(12.0 * m).tint(SILVER), "min", vec2(cx, sc.y + 26.0 * m), 0.5);
+    parts::spell(jw, sc, rad, n as usize, 0, parts::Spell::Dial { socks: lit, pop }, now, m);
     // the break: one moon a minute, no words
     waning_moons(k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
 

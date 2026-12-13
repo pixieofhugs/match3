@@ -237,50 +237,158 @@ pub fn waning_moons(at: Vec2, n: usize, left: u64, gap: f32, m: f32) {
     }
 }
 
-/// The finished spell filling radius `rad` about `c`: its rings, the {n/7} weave of the `lit` stars (a whole spell
-/// closes its loop), the six runes in small sockets, and the focus-mana orb filled to lit/n.
-pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, t: f32, m: f32) {
-    let f = lit as f32 / n as f32;
-    let socks = std::array::from_fn(|i| f * 25.0 >= (i + 1) as f32 * 4.0);
-    spell_sockets(jw, c, rad, n, lit, socks, [0.0; 6], t, m);
+/// What the spell circle is doing (#600). It is one piece on every screen that shows it, drawn only by `spell`.
+#[derive(Clone, Copy)]
+pub enum Spell<'a> {
+    /// Focus setup: `n` minutes wound as a rose arc to the wand-tip handle, the first `socks` runes lit (`pop[i]`, 1
+    /// down to 0, the swell and sparkle of one that just lit), and the minutes in the orb.
+    Dial { socks: usize, pop: [f32; 6] },
+    /// FocusRun: the `lit` stars weave as minutes pay, the newest `age` seconds ago; the orb fills, `orb` written in it.
+    Charging { age: f32, orb: Option<(&'a str, &'a str)> },
+    /// A spell not cast yet: dim runes and an empty orb, or `orb`'s number and word in it (Level start's moves).
+    Unlit(Option<(&'a str, &'a str)>),
+    /// The weave as far as `lit` got, the runes and orb filling with it; a whole spell closes its loop. A screen
+    /// that casts it draws its burst over this.
+    Lit,
+    /// Main's Play: every rune lit round an empty orb holding the moon.
+    Door,
 }
 
-/// `spell` with the six rune sockets set by hand: `socks[i]` lit, and `pop[i]` (1 down to 0) the swell and sparkle of
-/// a socket that just lit.
+/// Where rune `i` sits on a spell of radius `rad` about `c`.
+pub fn spell_rune_at(c: Vec2, rad: f32, i: usize) -> Vec2 {
+    c + Vec2::from_angle(-TAU / 4.0 + TAU / 12.0 + i as f32 * TAU / 6.0) * rad * (116.0 / 150.0)
+}
+
+/// The spell filling radius `rad` about `c`, in `state`: its rings, `n` stars in {n/7} order with the first `lit`
+/// woven, the six runes in sockets and the focus-mana orb. Everything inside scales with `rad` (FocusRun's 150 is
+/// 1:1), so it is the same circle at every size; `m` only sets the hairlines.
 #[allow(clippy::too_many_arguments)]
-pub fn spell_sockets(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, socks: [bool; 6], pop: [f32; 6], t: f32, m: f32) {
-    let f = lit as f32 / n as f32;
-    jw.glow(c, rad * 1.6, GLOW_MANA.with_alpha(0.1 + 0.25 * f));
-    draw_circle_lines(c.x, c.y, rad * 1.08, 1.2 * m, fade(SILVER, 0.55));
-    let turn = t * TAU / 240.0;
-    dotted(&(0..120).map(|i| c + Vec2::from_angle(i as f32 * TAU / 120.0 + turn) * rad * 1.04).collect::<Vec<_>>(), 6.0 * m, 0.9 * m, fade(SILVER, 0.5));
+pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell, t: f32, m: f32) {
+    let u = rad / 150.0;
+    let su = u.max(0.55 * m); // stars stay visible on a small spell
+    let n = n.max(1);
+    let f = if matches!(state, Spell::Unlit(_)) { 0.0 } else { lit as f32 / n as f32 };
+    let age = if let Spell::Charging { age, .. } = state { age } else { 9.0 };
+    let surge = (1.0 - age / 1.4).max(0.0);
+    jw.glow(c, rad * (1.2 + 0.73 * f), GLOW_MANA.with_alpha(0.06 + 0.22 * f + 0.1 * surge));
+    draw_circle_lines(c.x, c.y, rad * 1.08, 1.5 * m, fade(SILVER, 0.55));
+    let turn = t * TAU / 240.0; // the dotted ring turns once every four minutes
+    dotted(&(0..160).map(|i| c + Vec2::from_angle(i as f32 * TAU / 160.0 + turn) * rad * 1.047).collect::<Vec<_>>(), 7.0 * m, 1.0 * m, fade(SILVER, 0.5));
+    draw_circle_lines(c.x, c.y, rad, 10.0 * u, fade(SILVER, 0.12));
     let star = |i: usize| c + Vec2::from_angle((i * 7 % n) as f32 / n as f32 * TAU - TAU / 4.0) * rad;
-    let link = |a: usize, b: usize| draw_line(star(a).x, star(a).y, star(b).x, star(b).y, 1.0 * m, fade(SILVER, 0.55));
+    let charging = matches!(state, Spell::Charging { .. });
     for i in 1..lit {
-        link(i - 1, i);
+        let (p0, p1) = (star(i - 1), star(i));
+        if charging {
+            // the newest threads glow, older ones settle back so the weave stays a constellation, not a tangle
+            let a = 0.3 + 0.55 * ((i + 8) as f32 - lit as f32).clamp(0.0, 8.0) / 8.0;
+            let p1 = if i + 1 == lit { p0.lerp(p1, (age / 0.6).min(1.0)) } else { p1 }; // the new thread draws itself
+            draw_line(p0.x, p0.y, p1.x, p1.y, 1.3 * m, fade(SILVER, a));
+        } else {
+            draw_line(p0.x, p0.y, p1.x, p1.y, 1.0 * m, fade(SILVER, 0.55));
+        }
     }
-    if lit == n && n > 2 {
-        link(n - 1, 0);
+    if lit == n && n > 2 && !charging {
+        draw_line(star(n - 1).x, star(n - 1).y, star(0).x, star(0).y, 1.0 * m, fade(SILVER, 0.55));
+    }
+    if charging && lit >= 2 {
+        // a comet of light runs the woven path, start to newest star, every 12s
+        let (s, env) = super::focus_run::comet(t, super::focus_run::comet_lit(t, lit));
+        let p = star(s as usize).lerp(star(s as usize + 1), s.fract());
+        jw.glow(p, 14.0 * su, SPARK_BLUE.with_alpha(0.8 * env));
+        jewel::sparkle(p, 5.0 * su, 45.0, fade(WHITE, env));
     }
     for i in 0..n {
         let p = star(i);
         if i < lit {
-            jw.glow(p, 12.0 * m, STAR_BLUE.with_alpha(0.6));
-            jewel::sparkle(p, 6.0 * m, 0.0, WHITE);
+            let newest = charging && i + 1 == lit;
+            let pop = super::focus_run::back_out((age / 0.5).min(1.0));
+            let r = if newest { 13.0 * pop * (1.0 + 0.06 * (t * 2.4).sin()) } else { 8.0 } * su;
+            jw.glow(p, r * 2.2, STAR_BLUE.with_alpha(0.7));
+            jewel::sparkle(p, r, 0.0, WHITE);
+            if newest && age < 0.9 {
+                draw_circle_lines(p.x, p.y, (6.0 + 44.0 * age) * su, 2.0 * m, fade(LIGHT[4], 1.0 - age / 0.9));
+            }
         } else {
-            draw_circle(p.x, p.y, 2.0 * m, DIM_VIOLET);
+            draw_circle(p.x, p.y, 2.5 * su, DIM_VIOLET);
         }
     }
     for i in 0..GEMS.len() {
-        let a = -TAU / 4.0 + TAU / 12.0 + i as f32 * TAU / 6.0;
-        let p = c + Vec2::from_angle(a) * rad * 0.72;
-        rune_socket(jw, i, p, socks[i], m * 14.0 / 21.0, t);
-        if pop[i] > 0.0 {
-            jw.glow(p, 54.0 * m * (0.4 + 0.6 * pop[i]), fade(GEMS[i], 0.7 * pop[i]));
-            jewel::sparkle(p, 20.0 * m * pop[i], t * 90.0, fade(WHITE, pop[i]));
+        // the runes light at every 4 minutes of a 25 (all six by minute 24), the dial's one per five minutes wound
+        let on = match state {
+            Spell::Dial { socks, .. } => i < socks,
+            Spell::Charging { .. } | Spell::Lit => f * 25.0 >= (i + 1) as f32 * 4.0,
+            Spell::Unlit(_) => false,
+            Spell::Door => true,
+        };
+        let p = spell_rune_at(c, rad, i);
+        rune_socket(jw, i, p, on, u, t);
+        let pop = if let Spell::Dial { pop, .. } = state { pop[i] } else { 0.0 };
+        if pop > 0.0 {
+            jw.glow(p, 54.0 * u * (0.4 + 0.6 * pop), fade(GEMS[i], 0.7 * pop));
+            jewel::sparkle(p, 20.0 * u * pop, t * 90.0, fade(WHITE, pop));
         }
     }
-    mana_orb(c, rad * 0.36, f, t, 0.0, m * 0.6);
+    if let Spell::Dial { .. } = state {
+        // the wound part of the dial: a soft rose track from the top round to the handle, one waiting star a minute
+        let at_turn = |f: f32| c + Vec2::from_angle(f * TAU - TAU / 4.0) * rad;
+        draw_arc(c.x, c.y, 96, rad - 3.0 * m, -90.0, 6.0 * m, n as f32 * 6.0, fade(PINK, 0.28));
+        draw_arc(c.x, c.y, 96, rad - 0.8 * m, -90.0, 1.6 * m, n as f32 * 6.0, fade(BLUSH, 0.7));
+        for i in 0..n {
+            let q = at_turn(i as f32 / 60.0);
+            let tw = 0.7 + 0.3 * (t * 1.3 + i as f32 * 2.1).sin();
+            jw.glow(q, 10.0 * m, STAR_BLUE.with_alpha(0.35 * tw));
+            jewel::sparkle(q, if i % 5 == 0 { 7.0 } else { 5.0 } * m, 0.0, fade(STAR_PALE, tw));
+        }
+        // the wand-tip handle where the stars stop: the bit you turn
+        let h = at_turn(n as f32 / 60.0);
+        let pulse = 0.8 + 0.2 * (t * 2.4).sin();
+        jw.glow(h, 26.0 * m, fade(PINK, 0.45 * pulse));
+        draw_circle(h.x, h.y, 11.0 * m, OUTLINE);
+        draw_circle(h.x, h.y, 9.5 * m, PINK_LO);
+        jewel::sparkle(h, 15.0 * m * pulse, t * 30.0, WHITE);
+    }
+    jw.glow(c, rad * (0.6 + 0.47 * f + 0.2 * surge), ORB_HALO.with_alpha(0.3));
+    mana_orb(c, 74.0 * u, f, t, surge, u);
+    // what the orb says: white with a mana drop over light mana, cream over the empty glass
+    let mins = n.to_string();
+    let dark = |big: &str, small: &str| {
+        text(Style::BigNumber.px(0.33 * rad).tint(CREAM), big, vec2(c.x, c.y + 0.08 * rad), 0.5);
+        text(Style::Caption.px(0.115 * rad).tint(SILVER), small, vec2(c.x, c.y + 0.25 * rad), 0.5);
+    };
+    match state {
+        Spell::Dial { .. } => dark(&mins, "min"),
+        Spell::Unlit(Some((big, small))) => dark(big, small),
+        Spell::Charging { orb: Some((big, small)), .. } => {
+            text(Style::BigNumber.px(0.253 * rad).tint(WHITE).drop(Drop::Mana(2.0)), big, vec2(c.x, c.y + 0.04 * rad), 0.5);
+            text(Style::Body.px(0.113 * rad).tint(WHITE).drop(Drop::Mana(1.5)), small, vec2(c.x, c.y + 0.227 * rad), 0.5);
+        }
+        Spell::Door => {
+            jw.glow(c, 46.0 * u, GLOW_STAR.with_alpha(0.35));
+            icon::draw(Icon::Moon(icon::Phase::CRESCENT), c, 70.0 * u, MOON_GLOW);
+        }
+        _ => {}
+    }
+}
+
+/// Desktop preview (SIGILS_GALLERY=spell, #600): the spell in every state, at one size.
+pub fn spell_sheet(jw: &Jewels) {
+    let (k, t) = (Mock::new(), get_time() as f32);
+    let m = k.m;
+    text(Style::Heading.px(30.0 * m).tint(GALLERY_INK), "The spell", k.p(195.0, 52.0), 0.5);
+    let states: [(&str, usize, usize, Spell); 6] = [
+        ("Dial", 25, 0, Spell::Dial { socks: 5, pop: [0.0; 6] }),
+        ("Charging", 25, 14, Spell::Charging { age: 0.3, orb: Some(("10:59", "+14 moves")) }),
+        ("Unlit", 10, 0, Spell::Unlit(Some(("20", "moves")))),
+        ("Unlit, woven", 25, 25, Spell::Unlit(None)),
+        ("Lit", 10, 10, Spell::Lit),
+        ("Door", 10, 0, Spell::Door),
+    ];
+    for (i, (name, n, lit, s)) in states.into_iter().enumerate() {
+        let c = k.p(if i % 2 == 0 { 100.0 } else { 290.0 }, 180.0 + (i / 2) as f32 * 236.0);
+        spell(jw, c, 74.0 * m, n, lit, s, t, m);
+        text(Style::Gallery.px(15.0 * m).tint(LABEL), name, c + vec2(0.0, 102.0 * m), 0.5);
+    }
 }
 
 /// The Cloud Kingdom far away: a castle of three spires on a bank of cloud, its windows lit, `s` wide, at `alpha`.

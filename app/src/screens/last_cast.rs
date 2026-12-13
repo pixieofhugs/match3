@@ -13,10 +13,7 @@ fn ease_out(x: f32) -> f32 {
     1.0 - (1.0 - x.clamp(0.0, 1.0)).powi(3)
 }
 
-/// Where rune `i` sits on a spell circle of radius `rad` (as `parts::spell_sockets` places them).
-fn rune_at(c: Vec2, rad: f32, i: usize) -> Vec2 {
-    c + Vec2::from_angle(-TAU / 4.0 + TAU / 12.0 + i as f32 * TAU / 6.0) * rad * 0.72
-}
+use super::spell_rune_at as rune_at;
 
 /// An eight-point star: the gathered spell's knot.
 fn knot(c: Vec2, s: f32, spin: f32, col: Color) {
