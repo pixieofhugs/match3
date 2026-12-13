@@ -116,6 +116,14 @@ fn seed_fade(p: f32) -> f32 {
     1.0 - keys(p, &[(0.0, 0.0), (0.85, 0.0), (1.0, 1.0)])
 }
 /// A shard holds, then fades out over the back of its flight.
+// The fades the draw code computes itself, named so the end-of-effect test can check them at p=1.
+fn glug_slosh(p: f32) -> f32 { keys(p, &[(0.0, 0.0), (0.3, 0.0), (0.45, 1.0), (1.0, 0.0)]) }
+fn glug_pulse(p: f32) -> f32 { keys(p, &[(0.0, 0.0), (0.35, 0.0), (0.5, 1.0), (0.75, 0.0)]) }
+fn jar_tail(p: f32) -> f32 { 1.0 - ((p - 0.3) / 0.7).clamp(0.0, 1.0) }
+fn stone_crest(p: f32) -> f32 { 1.0 - keys(p, &[(0.0, 0.0), (0.3, 0.0), (0.5, 1.0)]) }
+fn charm_pendant(p: f32) -> f32 { 1.0 - keys(p, &[(0.0, 0.0), (0.58, 0.0), (0.7, 1.0)]) }
+fn hat_fade(p: f32) -> f32 { 1.0 - keys(((p - 0.3) / 0.5).clamp(0.0, 1.0), &[(0.0, 0.0), (0.7, 0.0), (1.0, 1.0)]) }
+
 fn shard_fade(p: f32) -> f32 {
     1.0 - keys(p, &[(0.0, 0.0), (0.6, 0.0), (1.0, 1.0)])
 }
@@ -327,7 +335,7 @@ impl Jewels {
                     light_path(&[q - vec2(0.0, 0.2 * h), q + vec2(0.0, 0.02 * h)], h * 0.07, rgba(GEMS[ci], a), rgba(WHITE, a));
                     draw_circle(q.x, q.y + 0.04 * h, h * 0.07, rgba(WHITE, a));
                 }
-                let slosh = keys(p, &[(0.0, 0.0), (0.3, 0.0), (0.45, 1.0), (1.0, 0.0)]);
+                let slosh = glug_slosh(p);
                 if slosh > 0.0 {
                     let sw = (p * 18.0).sin();
                     let rise = out(((p - 0.3) / 0.5).clamp(0.0, 1.0));
@@ -339,7 +347,7 @@ impl Jewels {
                     light_path(&wave, h * 0.035, rgba(LIGHT[ci], slosh), rgba(WHITE, slosh));
                     light_path(&closed(ellipse(lv, (0.2 + 0.35 * rise) * h, 0.07 * h, 0.0, 20)), h * 0.025, rgba(LIGHT[ci], 0.6 * slosh), rgba(WHITE, 0.6 * slosh));
                 }
-                let pulse = keys(p, &[(0.0, 0.0), (0.35, 0.0), (0.5, 1.0), (0.75, 0.0)]);
+                let pulse = glug_pulse(p);
                 if pulse > 0.01 {
                     self.glow(bowl, h * 1.3, rgba(GEMS[ci], 0.5 * pulse));
                     self.draw(ci as u8, bowl, 0.4 * h * (1.0 + 0.2 * pulse), p, seed, Pose { alpha: pulse, halo: 1.6, white: 0.4 * pulse, idle: false, ..Default::default() });
@@ -355,8 +363,8 @@ impl Jewels {
                     self.draw(ci as u8, c + vec2(0.0, 0.16 * h), 0.4 * h * (1.0 + 0.35 * lit), p, seed, Pose { alpha: lit, halo: 1.8, white: 0.5 * lit, idle: false, ..Default::default() });
                 } else {
                     let q = (p - pop) / (1.0 - pop);
-                    self.glow(c, h * 2.4 * out(q), rgba(GEMS[ci], 0.75 * (1.0 - q)));
-                    self.glow(c, h * 1.2 * (1.0 - q), rgba(WHITE, 0.7 * (1.0 - q)));
+                    self.glow(c, h * 2.4 * out(q), rgba(GEMS[ci], 0.75 * jar_tail(p)));
+                    self.glow(c, h * 1.2 * jar_tail(p), rgba(WHITE, 0.7 * jar_tail(p)));
                     for i in 0..7u32 {
                         let a = i as f32 * TAU / 7.0 + hash(seed, i);
                         Self::sliver(c, h, Vec2::from_angle(a) * 1.6, q, shard_fade(q), 0.22, GLASS, a);
@@ -398,7 +406,7 @@ impl Jewels {
                         light_path(&[c + dir * 0.3 * h, c + dir * (0.5 + 1.3 * out(st)) * h], h * 0.05, rgba(HEX, 0.9 * al[2]), rgba(WHITE, al[2]));
                     }
                 }
-                self.crest(c - vec2(0.03, 0.06) * h, 0.5 * h * (1.0 + 0.4 * flare), 1.0 - keys(p, &[(0.0, 0.0), (0.3, 0.0), (0.5, 1.0)]));
+                self.crest(c - vec2(0.03, 0.06) * h, 0.5 * h * (1.0 + 0.4 * flare), stone_crest(p));
                 if st > 0.0 {
                     self.sparks(c, h * 1.3, 8, ps, al[2], seed, HEX);
                 }
@@ -461,7 +469,7 @@ impl Jewels {
                 // the pendant drops onto the cell, swings once, its glyph flashes, and the power piece blooms out of it
                 let k = k.min(2);
                 let (col, gem, power) = [(GEMS[4], 4u8, Power::Row), (GEMS[0], 0, Power::Bomb), (GEMS[5], 5, Power::Star)][k];
-                let pa = 1.0 - keys(p, &[(0.0, 0.0), (0.58, 0.0), (0.7, 1.0)]);
+                let pa = charm_pendant(p);
                 if pa > 0.01 {
                     let drop = keys(p, &[(0.0, 0.0), (0.3, 1.0)]);
                     let s = keys(p, &[(0.0, 0.0), (0.28, 0.0), (0.62, 1.0)]);
@@ -659,7 +667,7 @@ impl Jewels {
             }
             // the hat pops off, spins away, and dissolves
             let hq = ((p - boom) / 0.5).clamp(0.0, 1.0);
-            let ha = 1.0 - keys(hq, &[(0.0, 0.0), (0.7, 0.0), (1.0, 1.0)]);
+            let ha = hat_fade(p);
             let spin = -dir * hq * 5.0;
             let brim = vec2(c.x - dir * 1.1 * h * hq, y0 + 0.02 * h - 2.6 * h * hq + 3.2 * h * hq * hq);
             let rot = |v: Vec2| brim + Vec2::from_angle(spin).rotate(v) * h;
@@ -739,6 +747,13 @@ mod tests {
     fn every_effect_is_gone_at_the_end() {
         for fx in all() {
             assert!(fx.alphas(1.0).iter().all(|&a| a <= 0.01), "{fx:?} still shows at p=1: {:?}", fx.alphas(1.0));
+        }
+    }
+
+    #[test]
+    fn the_local_fades_are_gone_at_the_end() {
+        for a in [glug_slosh(1.0), glug_pulse(1.0), jar_tail(1.0), stone_crest(1.0), charm_pendant(1.0), hat_fade(1.0)] {
+            assert!(a <= 0.01, "a locally computed fade still shows at p=1: {a}");
         }
     }
 
