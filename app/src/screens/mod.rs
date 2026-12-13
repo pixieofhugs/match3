@@ -258,7 +258,7 @@ fn draw_popover() -> Option<Event> {
         let b = Rect::new(r.x + 18.0 * m, r.bottom() - 44.0 * m, r.w - 36.0 * m, 30.0 * m);
         Pill::primary(b, label).scale(0.7).paint();
         if tap && grow(b, 8.0 * m).contains(pointer()) {
-            TICK.set(true);
+            control::landed(b);
             MARKED_GO.set(cell.mark.is_some());
             return Some(go);
         }
@@ -303,7 +303,7 @@ fn speech() -> Option<Event> {
         cell.btn = grow(b, 8.0 * m); // 48 mockup px tall
         Pill::primary(b, label).scale(0.7).paint(); // the bubble takes its own tap
         if tap && cell.btn.contains(pointer()) {
-            TICK.set(true);
+            control::landed(b);
             ev = Some(go);
         }
     }

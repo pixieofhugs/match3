@@ -16,6 +16,7 @@ use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAM
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
 use coven_meta::tutorial;
 use ui::icon::{self, Gem, Icon, MOON_GLOW};
+use ui::state::{Shape, State};
 use ui::control::{self, blocked, header, lockets, ribbon, round_hit, tapped, Charm, CharmKind, Link, Locket, Pill, Ribbon, RoundButton, Segmented, Switch, Tail, TextField, Tile, Toggle};
 use jewel::{draw_circle, draw_circle_lines, keys, Dust, Jewels, Pose, GEMS, LIGHT};
 use macroquad::audio;
@@ -608,14 +609,14 @@ impl Row {
         self.x += w + self.h * 0.2;
         let (m, now) = (self.h / 44.0, get_time() as f32);
         let pill = if primary { Pill::primary(r, "") } else { Pill::secondary(r, "") };
-        pill.scale(m / Mock::new().m).paint(); // the editor sizes by its own unit
+        let hit = pill.scale(m / Mock::new().m).draw().tapped; // the editor sizes by its own unit
         let pen = if primary { Style::Heading.tint(WHITE) } else { Style::Body.tint(SILVER) };
         let shift = if gem.is_some() { r.h * 0.3 } else { 0.0 };
         text_mid(pen.px(r.h * 0.5), label, r.center() + vec2(shift, 0.0), 0.5);
         if let Some((jw, g)) = gem {
             jw.draw(g, vec2(r.x + r.h * 0.6, r.center().y), r.h * 0.3, now, 0, Pose::default());
         }
-        pressed() && r.contains(mouse_position().into())
+        hit
     }
     fn btn(&mut self, w: f32, label: &str) -> bool {
         self.pill(w, label, false, None)
@@ -710,7 +711,7 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
                 } else if pl.pulsing.contains(&pl.ids[i]) {
                     let k = 0.5 + 0.5 * (now * 4.0).sin();
                     (pose.scale, pose.halo) = (1.0 + 0.07 * k, 1.3 + 0.6 * k);
-                    jw.glow(p, b.cs * (0.8 + 0.3 * k), fade(GLOW_GOLD, 0.35 + 0.25 * k));
+                    jw.glow(p, b.cs * (0.8 + 0.3 * k), fade(GLOW_SELECTED, 0.35 + 0.25 * k));
                 }
             }
         }
@@ -1259,18 +1260,14 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         draw_circle(at.x, at.y, 25.0 * m, VELVET_HOLLOW);
         draw_circle_lines(at.x, at.y, 25.0 * m, 1.0 * m, fade(LAVENDER, 0.35));
         if satchel.unlocked[k] {
-            if pl.armed == Some(k) {
-                jw.glow(at, 44.0 * u, fade(GLOW_GOLD, 0.6 + 0.25 * (now * 5.0).sin())); // armed: it waits for the board tap
-            }
             satchel_item(jw, k, at, 19.0 * m, satchel.uses[k], now);
             if pl.armed == Some(k) {
-                draw_circle_lines(at.x, at.y, 22.0 * m, 3.0 * u, fade(GLOW_GOLD, 0.75 + 0.25 * (now * 5.0).sin())); // a gold ring, so armed reads at a glance
+                State::Selected.paint(Some(jw), Shape::Round(at, 22.0 * m), m); // armed: it waits for the board tap; the rose pick look
             }
             satchel_badge(k, at, 19.0 * m, satchel.uses[k], now);
             continue;
         }
-        icon::draw(Icon::Locked, at, 22.0 * m, WHITE);
-        draw_circle(at.x, at.y, 25.0 * m, fade(VELVET_HOLLOW, 0.45));
+        State::Locked { why: "", at_level: Some(UNLOCK_AT[k]) }.paint(Some(jw), Shape::Round(at, 25.0 * m), m); // the one Locked look, as on LevelStart
     }
     // praise waits for the chain to finish, then sits in the gap between the board and the satchel, or above the satchel's flap when there is no gap
     if let Some((word, life)) = pl.praise.as_mut().filter(|_| pl.queue.is_empty()) {
@@ -1952,13 +1949,13 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     let close_tap = RoundButton::close(k.p(350.0, 118.0)).draw(jw).tapped;
     text(Style::PopupTitle, &format!("level {level}"), k.p(195.0, 132.0), 0.5);
     if hard {
-        // the spec's gold "hard" chip
+        // "hard" is a warning, not a reward: a silver chip with the violet gem (gold means earned, #596)
         let (w, c) = (measure(Style::Label.px(13.0 * m), "hard") + 34.0 * m, k.p(195.0, 160.0));
         let r = Rect::new(c.x - w / 2.0, c.y - 12.0 * m, w, 24.0 * m);
-        rrect_fill(r, 12.0 * m, |_| SUN_GOLD);
+        rrect_fill(r, 12.0 * m, |_| SILVER);
         let ink = INK;
         let t = vec2(r.x + 15.0 * m, c.y);
-        draw_triangle(t + vec2(0.0, -6.0 * m), t + vec2(-6.0 * m, 5.0 * m), t + vec2(6.0 * m, 5.0 * m), ink);
+        draw_triangle(t + vec2(0.0, -6.0 * m), t + vec2(-6.0 * m, 5.0 * m), t + vec2(6.0 * m, 5.0 * m), GEMS[5]);
         text(Style::Label.px(13.0 * m).tint(ink), "hard", vec2(r.x + 24.0 * m + (w - 34.0 * m) / 2.0, c.y + 1.0 * m), 0.5);
     }
     let c = k.p(195.0, 290.0);
@@ -1994,26 +1991,23 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         let (hook, r, phase) = (gp(0.2 + 0.3 * i as f32), 27.0 * m, i as f32 * 0.85);
         if !satchel.unlocked[ch] {
             let why = format!("this charm is napping till level {} ✨", UNLOCK_AT[ch]);
-            let charm = Charm::new(CharmKind::Slot, hook, r, "").phase(phase).blocked(Some(&why));
+            let charm = Charm::new(CharmKind::Slot, hook, r, "").phase(phase).state(State::Locked { why: &why, at_level: Some(UNLOCK_AT[ch]) });
             pl.charm_slot[i] = charm.centre();
             charm.draw(jw);
             continue;
         }
         // a resumed board: charms only drop onto a fresh one
         let why = if pl.touched { Some("charms join at the very start! try one on your next level ✨") } else { (satchel.uses[ch] == 0).then(|| used_up(ch)) };
-        let charm = Charm::item(ch, hook, r).phase(phase).blocked(why);
+        // taken in: the rose pick look, the same ring and glow as every other pick (#404)
+        let state = match why {
+            Some(why) => State::Disabled { why },
+            None if pl.charms[i] => State::Selected,
+            None => State::Normal,
+        };
+        let charm = Charm::item(ch, hook, r).phase(phase).state(state);
         let c = charm.centre();
         pl.charm_slot[i] = c;
-        if pl.charms[i] {
-            jw.glow(c, 46.0 * m, fade(GLOW_GOLD, 0.7));
-        }
         let tap = charm.draw(jw);
-        if satchel.uses[ch] == 0 || pl.touched {
-            draw_circle(c.x, c.y, r, SHADOW.with_alpha(0.6));
-        }
-        if pl.charms[i] {
-            jewel::silver_ring(c, 30.0 * m, 3.0 * m);
-        }
         satchel_badge(ch, c, r, satchel.uses[ch], now);
         if tap.tapped {
             pl.charms[i] = !pl.charms[i];
@@ -3134,6 +3128,7 @@ async fn main() {
     }
     // desktop testing: F in the gallery (or SIGILS_GALLERY=fx) flips to the break and use effects
     let mut fx_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("fx");
+    let controls_page = ["controls", "controls2"].iter().position(|n| std::env::var("SIGILS_GALLERY").as_deref() == Ok(*n)); // the kit's controls in every state (#404)
     let icon_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("icons"); // the UI's sigil icons (#218)
     bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(me.outfit as usize); // desktop testing: open on the rig preview
     // desktop testing (with SIGILS_BANK): SIGILS_PACIFICO=1 loads the Body face from Pacifico, to see every Body string follow it
@@ -3349,7 +3344,9 @@ async fn main() {
             }
             Screen::Gallery => {
                 fx_page ^= is_key_pressed(KeyCode::F);
-                if icon_page {
+                if let Some(page) = controls_page {
+                    control::gallery(&jw, page);
+                } else if icon_page {
                     icon::sheet(u);
                 } else if fx_page {
                     gallery_fx(&jw, u);

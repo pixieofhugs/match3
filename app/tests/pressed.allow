@@ -1,0 +1,12 @@
+# Raw pressed() allowed outside ui/control.rs, as "file count" (#404): main.rs defines it; the rest are drags and sweeps (a press that starts a gesture, not a tap) or a field's focus.
+# This list may only shrink: tap with control::tapped or a kit control and lower the file's count.
+main.rs 1
+screens/barn.rs 1
+screens/caves.rs 3
+screens/feed.rs 1
+screens/focus_setup.rs 1
+screens/garden.rs 1
+screens/journal.rs 1
+screens/mod.rs 1
+screens/parts.rs 2
+screens/place.rs 1

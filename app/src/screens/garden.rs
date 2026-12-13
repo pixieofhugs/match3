@@ -394,7 +394,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     }
     match (f.lifted, sow, GATHER.with_borrow(|g| g.first().copied())) {
         (Some(false), true, _) => {
-            crate::TICK.set(true);
+            crate::ui::control::landed(Rect::new(k.p(9.0, 0.0).x + tin as f32 * cell, row.y, cell, row.h));
             ev = Some(Event::OpenPot); // a plain tap on the tin
         }
         (Some(true), false, Some(bud)) => MOMENT.set(Some((get_time(), POPS.with_borrow(|p| p.first().map_or(0, |q| q.1)), bud))),

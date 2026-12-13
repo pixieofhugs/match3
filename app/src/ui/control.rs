@@ -3,6 +3,7 @@
 //! screen. `header` is the one screen header (#594). A guard test (`app/tests/controls_only_in_kit.rs`) keeps hand-made
 //! buttons, titles and raw tap rects from growing in the screens.
 use crate::screens::why_not;
+use crate::ui::state::{self, scaled, Shape, State};
 use crate::*;
 
 /// What a control saw this frame: `tapped` when a tap landed and it acts, `blocked` when a tap landed but it can't (it
@@ -38,16 +39,26 @@ pub fn tap(r: Rect, why: Option<&str>) -> Response {
  min_hit(r, MIN_HIT * Mock::new().m).contains(pointer())) {
         return Response::default();
     }
+    landed(r);
     match why {
         Some(why) => {
             why_not(why);
             Response { tapped: false, blocked: true }
         }
-        None => {
-            TICK.set(true);
-            Response { tapped: true, blocked: false }
-        }
+        None => Response { tapped: true, blocked: false },
     }
+}
+
+/// A tap on `r` that its caller already hit-tested (a bubble's go, a scrolled shelf's item): ticks and starts the squash.
+/// The only place a tick is set, so every tap sounds and moves alike (a hold detector hooks in here too, #619).
+pub fn landed(r: Rect) {
+    TICK.set(true);
+    state::press(r.center());
+}
+
+/// A tap on an area with no control drawn in it (Bumbleina's figure, a gift): ticks like any tap. True when tapped.
+pub fn hotspot(r: Rect) -> bool {
+    tap(r, None).tapped
 }
 
 /// A tap on `r` that acts. True when tapped.
@@ -110,12 +121,12 @@ pub struct Pill<'a> {
     label: &'a str,
     primary: bool,
     scale: f32,
-    why: Option<&'a str>,
+    state: State<'a>,
 }
 
 impl<'a> Pill<'a> {
     pub fn primary(r: Rect, label: &'a str) -> Self {
-        Pill { r, label, primary: true, scale: 1.0, why: None }
+        Pill { r, label, primary: true, scale: 1.0, state: State::Normal }
     }
     pub fn secondary(r: Rect, label: &'a str) -> Self {
         Pill { primary: false, ..Pill::primary(r, label) }
@@ -126,15 +137,19 @@ impl<'a> Pill<'a> {
     }
     /// Can't act now: dimmed, and a tap says `why`.
     pub fn blocked(self, why: Option<&'a str>) -> Self {
-        Pill { why, ..self }
+        Pill { state: why.map_or(State::Normal, |why| State::Disabled { why }), ..self }
+    }
+    pub fn state(self, state: State<'a>) -> Self {
+        Pill { state, ..self }
     }
     pub fn draw(&self) -> Response {
         self.paint();
-        tap(self.r, self.why)
+        tap(self.r, self.state.why())
     }
     /// The pill without its tap, for a button whose tap is taken elsewhere (a bubble's go).
     pub fn paint(&self) {
-        let (r, m, now) = (self.r, Mock::new().m * self.scale, get_time() as f32);
+        let s = self.state.scale(self.r.center());
+        let (r, m, now) = (scaled(self.r, s), Mock::new().m * self.scale * s, get_time() as f32);
         let rad = r.h / 2.0;
         let dark = OUTLINE;
         if self.primary {
@@ -159,9 +174,7 @@ impl<'a> Pill<'a> {
         outline(&rrect_points(r, rad), 2.0 * m, if self.primary { WHITE } else { SILVER });
         let pen = if self.primary { Style::Button.px(18.0 * m) } else { Style::Body.px(17.0 * m).tint(SILVER) };
         text_mid(pen.fit(self.label, r.w - 48.0 * m), self.label, r.center(), 0.5);
-        if self.why.is_some() {
-            rrect_fill(grow(r, 5.0 * m), r.h / 2.0 + 5.0 * m, |_| HALO_DARK.with_alpha(0.55));
-        }
+        self.state.paint(None, Shape::Rrect(grow(r, 3.0 * m), rad + 3.0 * m), m);
     }
 }
 
@@ -172,11 +185,16 @@ pub struct Ribbon<'a> {
     label: &'a str,
     pen: Pen,
     lit: f32,
+    state: State<'a>,
 }
 
 impl<'a> Ribbon<'a> {
     pub fn new(r: Rect, label: &'a str) -> Self {
-        Ribbon { r, label, pen: Style::Ribbon.into(), lit: 1.0 }
+        Ribbon { r, label, pen: Style::Ribbon.into(), lit: 1.0, state: State::Normal }
+    }
+    /// Disabled darkens the ribbon's own notched shape (no pill veil) and a tap says why.
+    pub fn state(self, state: State<'a>) -> Self {
+        Ribbon { state, ..self }
     }
     pub fn pen(self, pen: Pen) -> Self {
         Ribbon { pen, ..self }
@@ -185,10 +203,15 @@ impl<'a> Ribbon<'a> {
         Ribbon { lit, ..self }
     }
     pub fn draw(&self, jw: &Jewels) -> Response {
-        let (r, m, now) = (self.r, Mock::new().m, get_time() as f32);
+        let (m, now) = (Mock::new().m, get_time() as f32);
+        let r = scaled(self.r, self.state.scale(self.r.center()));
         if self.lit < 1.0 {
             ribbon_lit(r, self.label, self.pen, self.lit);
             return Response::default();
+        }
+        if let Some(why) = self.state.why() {
+            ribbon_lit(r, self.label, self.pen, 0.3);
+            return tap(self.r, Some(why));
         }
         jw.glow(r.center(), 150.0 * m, GLOW_PINK.with_alpha(0.25));
         ribbon(r, self.label, self.pen);
@@ -204,7 +227,8 @@ impl<'a> Ribbon<'a> {
         let u = (now / 3.2).fract();
         let a = (u * std::f32::consts::PI).sin();
         jewel::sparkle(vec2(r.x + r.w * (0.18 + 0.64 * u), r.y + r.h * 0.28), 7.0 * m * a, 0.0, WHITE.with_alpha(0.9 * a));
-        tap(r, None)
+        self.state.paint(Some(jw), Shape::Rrect(r, r.h * 0.15), m);
+        tap(self.r, None)
     }
 }
 
@@ -253,12 +277,12 @@ pub struct Charm<'a> {
     r: f32,
     label: &'a str,
     phase: f32,
-    why: Option<&'a str>,
+    state: State<'a>,
 }
 
 impl<'a> Charm<'a> {
     pub fn new(kind: CharmKind, hook: Vec2, r: f32, label: &'a str) -> Self {
-        Charm { kind, hook, r, label, phase: 0.0, why: None }
+        Charm { kind, hook, r, label, phase: 0.0, state: State::Normal }
     }
     /// A satchel item `k` as a charm, captioned with its name.
     pub fn item(k: usize, hook: Vec2, r: f32) -> Self {
@@ -268,9 +292,9 @@ impl<'a> Charm<'a> {
     pub fn phase(self, phase: f32) -> Self {
         Charm { phase, ..self }
     }
-    /// Can't act now: a tap says `why`.
-    pub fn blocked(self, why: Option<&'a str>) -> Self {
-        Charm { why, ..self }
+    /// Its state: Disabled, Locked and Soon say why on a tap, Selected is the rose pick look.
+    pub fn state(self, state: State<'a>) -> Self {
+        Charm { state, ..self }
     }
     /// Where its face hangs this frame.
     pub fn centre(&self) -> Vec2 {
@@ -278,8 +302,10 @@ impl<'a> Charm<'a> {
         self.hook + vec2((t * 1.3 + self.phase).sin() * 2.0 * m, 14.0 * m + self.r)
     }
     pub fn draw(&self, jw: &Jewels) -> Response {
-        let (m, t, r, hook) = (Mock::new().m, get_time() as f32, self.r, self.hook);
+        let (m, t, hook) = (Mock::new().m, get_time() as f32, self.hook);
         let c = self.centre();
+        let hit = Rect::new(c.x - self.r - 8.0 * m, c.y - self.r - 10.0 * m, 2.0 * self.r + 16.0 * m, 2.0 * self.r + 40.0 * m); // narrower than the satchel's 75 px hooks
+        let r = self.r * self.state.scale(hit.center());
         draw_line(hook.x, hook.y, c.x, c.y - r - 6.0 * m, 1.5 * m, fade(SILVER, 0.8));
         draw_circle_lines(c.x, c.y - r - 3.5 * m, 3.5 * m, 1.5 * m, SILVER); // the jump ring
         let face = match self.kind {
@@ -290,11 +316,7 @@ impl<'a> Charm<'a> {
         };
         match self.kind {
             CharmKind::Item(k) => jw.item(k, c, r, t),
-            CharmKind::Slot => {
-                draw_circle(c.x, c.y, r, SLOT_DARK.with_alpha(0.9));
-                dotted(&circle_pts(c, r, 64), 4.0 * m, 0.75 * m, fade(SILVER, 0.6));
-                icon::draw(Icon::Locked, c, 1.26 * r, WHITE);
-            }
+            CharmKind::Slot => draw_circle(c.x, c.y, r, SLOT_DARK.with_alpha(0.9)),
             _ => {
                 jw.glow(c, r * 1.6, fade(face, 0.35));
                 draw_circle(c.x, c.y, r + 4.5 * m, OUTLINE);
@@ -309,7 +331,8 @@ impl<'a> Charm<'a> {
         jewel::sparkle(c + vec2(0.72, -0.72) * r, 6.0 * m, 0.0, fade(WHITE, 0.6 + 0.4 * (t * 2.4 + self.phase).sin()));
         let pen = Style::CharmLabel.px(14.0 * m).tint(SILVER);
         text(pen.fit(self.label, 2.0 * r + 40.0 * m), self.label, vec2(c.x, c.y + r + 22.0 * m), 0.5);
-        tap(Rect::new(c.x - r - 8.0 * m, c.y - r - 10.0 * m, 2.0 * r + 16.0 * m, 2.0 * r + 40.0 * m), self.why) // narrower than the satchel's 75 px hooks
+        self.state.paint(Some(jw), Shape::Round(c, r), m);
+        tap(hit, self.state.why())
     }
 }
 
@@ -361,11 +384,15 @@ pub struct Locket<'a> {
     gem: usize,
     ring: bool,
     label: &'a str,
+    state: State<'a>,
 }
 
 impl<'a> Locket<'a> {
     pub fn new(c: Vec2, r: f32, gem: usize) -> Self {
-        Locket { c, r, gem, ring: true, label: "" }
+        Locket { c, r, gem, ring: true, label: "", state: State::Normal }
+    }
+    pub fn state(self, state: State<'a>) -> Self {
+        Locket { state, ..self }
     }
     pub fn ring(self, ring: bool) -> Self {
         Locket { ring, ..self }
@@ -374,7 +401,9 @@ impl<'a> Locket<'a> {
         Locket { label, ..self }
     }
     pub fn draw(&self, jw: &Jewels, inside: &dyn Fn(Vec2)) -> Response {
-        let (Locket { c, r, gem, ring, label }, m, now) = (*self, Mock::new().m, get_time() as f32);
+        let (Locket { c, r, gem, ring, label, state }, m, now) = (*self, Mock::new().m, get_time() as f32);
+        let hit = r;
+        let r = r * state.scale(c);
         let breathe = 0.9 + 0.1 * (now * 1.8 + c.x * 0.01).sin();
         jw.glow(c, r * if ring { 2.2 } else { 1.8 } * breathe, fade(LIGHT[gem], if ring { 0.5 } else { 0.3 }));
         for i in 0..if ring { 8 } else { 0 } {
@@ -391,7 +420,8 @@ impl<'a> Locket<'a> {
         if !label.is_empty() {
             text(Style::CharmLabel.px(if r > 50.0 * m { 16.0 } else { 14.0 } * m).tint(SILVER), label, vec2(c.x, c.y + r + 24.0 * m), 0.5);
         }
-        tap(round_hit(c, r + 10.0 * m), None)
+        state.paint(Some(jw), Shape::Round(c, r), m);
+        tap(round_hit(c, hit + 10.0 * m), state.why())
     }
 }
 
@@ -411,11 +441,15 @@ pub struct Toggle<'a> {
     label: &'a str,
     on: bool,
     phase: f32,
+    state: State<'a>,
 }
 
 impl<'a> Toggle<'a> {
     pub fn new(c: Vec2, icon: Icon, gem: usize, label: &'a str, on: bool) -> Self {
-        Toggle { c, icon, gem, label, on, phase: 0.0 }
+        Toggle { c, icon, gem, label, on, phase: 0.0, state: State::Normal }
+    }
+    pub fn state(self, state: State<'a>) -> Self {
+        Toggle { state, ..self }
     }
     /// Its glow and sparkle breathe `phase` radians along.
     pub fn phase(self, phase: f32) -> Self {
@@ -436,37 +470,44 @@ impl<'a> Toggle<'a> {
         }
     }
     pub fn draw(&self, jw: &Jewels) -> Response {
-        let (Toggle { c, icon, gem, label, on, phase }, m, t) = (*self, Mock::new().m, get_time() as f32);
-        Toggle::glow(jw, c, 25.0 * m, on, gem, phase);
-        draw_circle(c.x, c.y, 25.0 * m, Toggle::face(on, gem));
-        draw_circle_lines(c.x, c.y, 25.0 * m, 2.0 * m, fade(SILVER, if on { 1.0 } else { 0.45 }));
-        draw_circle_lines(c.x, c.y, 20.5 * m, 0.8 * m, fade(SILVER, if on { 0.6 } else { 0.25 }));
-        icon::draw(icon, c, 24.0 * m, if on { WHITE } else { fade(SILVER, 0.4) });
+        let (Toggle { c, icon, gem, label, on, phase, state }, m, t) = (*self, Mock::new().m, get_time() as f32);
+        let (s, ms) = (state.scale(c), m * state.scale(c));
+        Toggle::glow(jw, c, 25.0 * ms, on, gem, phase);
+        draw_circle(c.x, c.y, 25.0 * ms, Toggle::face(on, gem));
+        draw_circle_lines(c.x, c.y, 25.0 * ms, 2.0 * m, fade(SILVER, if on { 1.0 } else { 0.45 }));
+        draw_circle_lines(c.x, c.y, 20.5 * ms, 0.8 * m, fade(SILVER, if on { 0.6 } else { 0.25 }));
+        icon::draw(icon, c, 24.0 * ms, if on { WHITE } else { fade(SILVER, 0.4) });
         if on {
             jewel::sparkle(c + vec2(18.0, -18.0) * m, 8.0 * m * (0.8 + 0.2 * (t * 3.0 + phase).sin()), 0.0, WHITE);
         }
         text(Style::CharmLabel.px(14.0 * m).tint(if on { SILVER } else { fade(LABEL, 0.6) }), label, vec2(c.x, c.y + 44.0 * m), 0.5);
-        tap(round_hit(c, 34.0 * m), None)
+        state.paint(Some(jw), Shape::Round(c, 25.0 * m * s), m);
+        tap(round_hit(c, 34.0 * m), state.why())
     }
 }
 
 /// A card you pick from a set (Create's outfits, the Herbarium's specimens): the picked one glows; `inside` draws the
 /// card's own face, told whether it is picked.
-pub struct Tile {
+pub struct Tile<'a> {
     r: Rect,
-    picked: bool,
+    state: State<'a>,
 }
 
-impl Tile {
+impl<'a> Tile<'a> {
     pub fn new(r: Rect, picked: bool) -> Self {
-        Tile { r, picked }
+        Tile { r, state: if picked { State::Selected } else { State::Normal } }
+    }
+    pub fn state(self, state: State<'a>) -> Self {
+        Tile { state, ..self }
     }
     pub fn draw(&self, jw: &Jewels, inside: &dyn Fn(Rect, bool)) -> Response {
-        if self.picked {
-            jw.glow(self.r.center(), 85.0 * Mock::new().m, GLOW_PICK.with_alpha(0.35));
-        }
-        inside(self.r, self.picked);
-        tap(self.r, None)
+        let m = Mock::new().m;
+        let r = scaled(self.r, self.state.scale(self.r.center()));
+        let shape = Shape::Rrect(r, 16.0 * m);
+        self.state.under(Some(jw), shape, m);
+        inside(r, self.state == State::Selected);
+        self.state.paint(None, shape, m);
+        tap(self.r, self.state.why())
     }
 }
 
@@ -543,21 +584,23 @@ pub struct Row<'a> {
     gem: usize,
     label: &'a str,
     tail: Tail<'a>,
+    state: State<'a>,
 }
 
 impl<'a> Row<'a> {
     pub fn new(ry: f32, gem: usize, label: &'a str, tail: Tail<'a>) -> Self {
-        Row { ry, gem, label, tail }
+        Row { ry, gem, label, tail, state: State::Normal }
+    }
+    pub fn state(self, state: State<'a>) -> Self {
+        Row { state, ..self }
     }
     pub fn draw(&self, jw: &Jewels, k: &Mock) -> Response {
         let (m, now, ry) = (k.m, get_time() as f32, self.ry);
-        let soon = matches!(self.tail, Tail::Soon);
+        let state = if matches!(self.tail, Tail::Soon) { State::Soon } else { self.state };
         let dot = k.p(36.0, ry + 23.0);
-        if !soon {
-            jw.glow(dot, 14.0 * m, fade(GEMS[self.gem], 0.45));
-        }
-        jw.draw(self.gem as u8, dot, 5.0 * m, now, 4600 + ry as u32, Pose { alpha: if soon { 0.3 } else { 1.0 }, ..Default::default() });
-        text(Style::Body.px(16.0 * m).tint(fade(SILVER, if soon { 0.55 } else { 1.0 })), self.label, vec2(k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y), 0.0);
+        jw.glow(dot, 14.0 * m, fade(GEMS[self.gem], 0.45));
+        jw.draw(self.gem as u8, dot, 5.0 * m, now, 4600 + ry as u32, Pose::default());
+        text(Style::Body.px(16.0 * m).tint(SILVER), self.label, vec2(k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y), 0.0);
         let y = k.p(0.0, ry + 28.0).y;
         match self.tail {
             Tail::Value(value, col, go) => {
@@ -566,12 +609,11 @@ impl<'a> Row<'a> {
                     icon::draw(Icon::Chevron, k.p(356.0, ry + 23.0), 18.0 * m, SILVER);
                 }
             }
-            Tail::Soon => {
-                icon::draw(Icon::Moon(icon::Phase::CRESCENT), k.p(352.0, ry + 23.0), 12.0 * m, MOON_GLOW);
-                text(Style::Caption.px(12.0 * m).tint(fade(LABEL, 0.55)), "soon", vec2(k.p(340.0, 0.0).x, y), 1.0);
-            }
+            Tail::Soon => {}
         }
-        tap(k.r(16.0, ry, 358.0, 46.0), soon.then_some("I'm still making that one! ✨"))
+        let row = k.r(16.0, ry, 358.0, 46.0);
+        state.paint(Some(jw), Shape::Rrect(row, 12.0 * m), m); // Soon is the moon and "soon": the one look
+        tap(row, state.why())
     }
 }
 
@@ -609,7 +651,7 @@ pub fn link_hit(x0: f32, y: f32, size: f32, w: f32, m: f32) -> Rect {
 }
 
 /// A place to type (Create's name and pronouns, the Journal's answer). The screen draws the words; this draws the box
-/// (`boxed` gives a star-border box of that corner radius), the gold focus ring and blinking caret while `typing`, and
+/// (`boxed` gives a star-border box of that corner radius), the rose focus ring and blinking caret while `typing`, and
 /// takes the tap. `caret` is where the words end, on their baseline, `size` their px size.
 pub struct TextField {
     r: Rect,
@@ -642,7 +684,7 @@ impl TextField {
         let m = Mock::new().m;
         if self.typing {
             if let Some(rad) = self.boxed {
-                outline(&rrect_points(grow(self.r, 4.5 * m), rad + 4.5 * m), 1.5 * m, SUN_GOLD);
+                State::Selected.paint(None, Shape::Rrect(self.r, rad), m); // the focus ring is the pick ring
             }
             if (get_time() * 2.0).fract() < 0.5 {
                 let c = self.caret;
@@ -650,6 +692,35 @@ impl TextField {
             }
         }
         tap(self.r, None)
+    }
+}
+
+/// Desktop preview (SIGILS_GALLERY=controls, or controls2): every kit control in every state, one band per state.
+/// Page 0 has the pills, the ribbon and the settings row; page 1 the lockets, toggle, charm and tile.
+pub fn gallery(jw: &Jewels, page: usize) {
+    let k = Mock::new();
+    let (m, now) = (k.m, get_time() as f32);
+    let (w, h) = (screen_width(), screen_height());
+    draw_rectangle(0.0, 0.0, w, h, NIGHT);
+    let (lv, soon) = (State::Locked { why: "", at_level: Some(5) }, State::Soon);
+    let states = [("normal", State::Normal), ("selected", State::Selected), ("pressed", State::Pressed), ("disabled", State::Disabled { why: "" }), ("locked", lv), ("soon", soon)];
+    for (i, (name, s)) in states.into_iter().enumerate() {
+        let y = 30.0 + i as f32 * 134.0;
+        text(Style::Caption.px(12.0f32.max(13.0 * m)).tint(LABEL), &format!("{} · {name}", ["pills, ribbon, row", "lockets, toggle, charm, tile"][page]), k.p(16.0, y), 0.0);
+        if page == 0 {
+            Pill::primary(k.r(16.0, y + 14.0, 100.0, 36.0), "Go").state(s).paint();
+            Pill::secondary(k.r(130.0, y + 14.0, 100.0, 36.0), "Later").state(s).paint();
+            Ribbon::new(k.r(244.0, y + 12.0, 130.0, 40.0), "Begin").state(s).draw(jw);
+            Row::new(y + 66.0, 3, "Sound", Tail::Value("on", SILVER, false)).state(s).draw(jw, &k);
+        } else {
+            Locket::new(k.p(48.0, y + 46.0), 22.0 * m, Gem::SKY).label("").state(s).draw(jw, &|c| icon::draw(Icon::Back, c, 18.0 * m, SILVER));
+            Toggle::new(k.p(120.0, y + 40.0), Icon::Sound, 3, "sound", true).state(s).draw(jw);
+            Charm::new(CharmKind::Leaf, k.p(196.0, y + 16.0), 18.0 * m, "").state(s).phase(now).draw(jw);
+            Tile::new(k.r(256.0, y + 18.0, 118.0, 84.0), false).state(s).draw(jw, &|r, _| {
+                sv(r, 16.0 * m, m);
+                jw.draw(0, r.center(), 12.0 * m, now, 0, Pose::default());
+            });
+        }
     }
 }
 

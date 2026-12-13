@@ -64,11 +64,11 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
     for i in 0..6 {
         let s = Species::ALL[sel[0] * 6 + i];
         let (found, shim) = (g.herbarium.contains(&s), g.shimmers.contains(&s));
-        let specimen = |card: Rect, picked: bool| {
+        let specimen = |card: Rect, _picked: bool| {
             let tilt = (jewel::hash(700 + i as u32, 1) - 0.5) * 3.0 * m;
             let frame = Rect::new(card.x + 8.0 * m, card.y + 12.0 * m + tilt, card.w - 16.0 * m, 108.0 * m);
             rrect_fill(frame, 6.0 * m, |t| mix(SPECIMEN_TOP, SPECIMEN_FOOT, t));
-            outline(&rrect_points(frame, 6.0 * m), if picked { 2.2 } else { 1.0 } * m, if picked { PICKED_PINK } else { PENCIL.with_alpha(0.45) });
+            outline(&rrect_points(frame, 6.0 * m), 1.0 * m, PENCIL.with_alpha(0.45)); // the pick ring is the Tile's (State::Selected)
             tape(vec2(frame.x + 14.0 * m, frame.y + 2.0 * m), -0.5, m);
             tape(vec2(frame.right() - 14.0 * m, frame.y + 2.0 * m), 0.5, m);
             if found {
