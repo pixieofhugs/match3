@@ -122,7 +122,7 @@ pub fn run(sc: &Scenario) -> Report {
                 day.paid_min += save.focus.as_ref().unwrap().paid_min;
                 harvest(&mut save, &mut day);
                 let s = save.focus.as_mut().unwrap();
-                if let Some(r) = save.rewards.reveal(s, &mut save.bank) {
+                if let Some(r) = save.rewards.reveal(s, &mut save.bank, &mut save.garden.mana) {
                     day.earned.roll += r;
                 }
                 let b = s.bonus.clone().unwrap_or_default();
