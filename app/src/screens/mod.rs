@@ -30,6 +30,7 @@ pub mod reunion;
 pub mod starter_gift;
 pub mod stop_nudge;
 pub mod stats;
+pub mod teach_takes;
 pub mod sweep;
 pub mod thoughts;
 

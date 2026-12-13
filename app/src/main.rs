@@ -3575,7 +3575,11 @@ async fn main() {
                     screens::intro::guide(&b, g);
                 }
                 if let Some(it) = pl.intro.filter(|_| live) {
-                    screens::intro::element(it, &jw, b.o.y + pl.game.h as f32 * b.cs);
+                    if std::env::var("SIGILS_TEACH").is_ok() {
+                        screens::teach_takes::element(it, b.o, b.cs, &pl.game, pl.guide, &jw, bee.art);
+                    } else {
+                        screens::intro::element(it, &jw, b.o.y + pl.game.h as f32 * b.cs);
+                    }
                 }
                 if matches!(mode, Screen::Win | Screen::OutOfMoves) {
                     pl.end_t += get_frame_time();
@@ -3596,7 +3600,7 @@ async fn main() {
                     Screen::LevelStart => match (0..UNLOCK_AT.len()).find(|&k| UNLOCK_AT[k] == idx as u32 + 1).filter(|&k| tutorial::due(&save, &tutorial::item(k))) {
                         Some(k) => {
                             stage::part(1, Rect::new(0.0, 0.0, screen_width(), screen_height())); // one part: it fades in and out whole
-                            if screens::intro::item(k, &jw) {
+                            if if std::env::var("SIGILS_TEACH").is_ok() { screens::teach_takes::item(k, &jw, bee.art) } else { screens::intro::item(k, &jw) } {
                                 tutorial::seen(&mut save, &tutorial::item(k));
                                 (pl.arrived, pl.coins) = (get_time() as f32, Some((get_time() as f32, k)));
                                 // a new charm comes already picked, so its first Cast shows what it does (#428)
