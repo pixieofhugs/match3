@@ -39,15 +39,14 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
 - **Princess Bumbleina** (working name in our docs and code) is a **starling**: a cute, anime-style magical royal of the Cloud Kingdom. The player takes care of her the way Finch has you take care of your bird.
 - **Creation:** the player picks
   - her **name**
-  - her **pronouns**: she/her, he/him, they/them, or custom
-  - her **title**: Princess (default), Prince, Royal, or none
+  - her **title**, which sets her pronouns: Princess (default, she/her), Prince (he/him), or Royal or none (they/them)
   - one of **3 hairstyles**
   - one of **3 starter outfits** (gendered styles)
 
-  Outfits and hair can go with any pronouns.
+  The title sets her pronouns; there's no separate pronoun pick. Clothes follow the title for now.
 
   All copy is templated on these ("{name} loves the moonbells you grew!").
-- **Look:** one cute, androgynous base design; outfits carry any gendered look, so the art never has to be redrawn per pronoun. No generated art of her is needed yet; she's referred to in text until there's a portrait.
+- **Look:** one cute, androgynous base design; the title picks her pronouns and, for now, her outfit, so the art never has to be redrawn per pronoun. No generated art of her is needed yet; she's referred to in text until there's a portrait.
 - **Caring for her:**
   - **dress her:** buy clothes
   - **feed her:** with food grown in the garden
