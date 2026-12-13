@@ -269,6 +269,10 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     text(Style::BigNumber.px(38.0 * m).tint(WHITE).drop(Drop::Mana(2.0)), &clock_text(left), vec2(c.x, c.y + 6.0 * m), 0.5); // the drop reads on light mana
     text(Style::Body.px(17.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), &format!("+{} moves", s.paid_min), vec2(c.x, c.y + 34.0 * m), 0.5);
 
+    if std::env::var("SIGILS_BRK").is_ok() {
+        let _ = super::break_takes::focus_bottom(jw, &k, s.is_paused());
+        return ev;
+    }
     // Bumbleina channelling in a magic mirror, and what she says in her cloud
     mirror(jw, bee, k.r(16.0, 452.0, 116.0, 190.0), m, t);
     let says = spell_lines();
