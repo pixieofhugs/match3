@@ -457,6 +457,43 @@ fn bank_take(c: Vec2, size: f32) {
             jw.glow(c, 16.0 * k, fade(LIGHT[4], 0.45));
             crate::screens::mana_orb(c, 14.0 * k, 0.62, t, 0.0, 0.42 * k);
         }
+        Ok("d") | Ok("e") => {
+            // the source she refills the level's bottle from: a glass still of the same moon-blue mana, its spout
+            // reaching left (toward the board's orb), a drop forming at the tip. d: a retort. e: an alembic (pot + domed head).
+            let alembic = std::env::var("SIGILS_BANKICON").as_deref() == Ok("e");
+            let k = k * 1.2;
+            jw.glow(c, 17.0 * k, fade(LIGHT[4], 0.4));
+            let bulb = c + vec2(4.5 * k, 4.5 * k);
+            let pts: &[(f32, f32)] = if alembic {
+                &[(4.5, -9.0), (-1.0, -9.5), (-7.0, -6.5), (-12.0, -2.0), (-14.5, 2.5)]
+            } else {
+                &[(2.0, -3.0), (-1.0, -9.0), (-6.5, -10.5), (-11.5, -7.0), (-14.0, -1.0)]
+            };
+            let neck: Vec<Vec2> = pts.iter().map(|&(x, y)| c + vec2(x, y) * k).collect();
+            // glass: silver outside, night inside, a thread of mana running down it
+            for (w, col) in [(7.0, OUTLINE), (5.8, SILVER_PALE), (3.6, NIGHT_DISC), (1.6, LIGHT[4])] {
+                for i in 0..neck.len() - 1 {
+                    let (a, b) = (neck[i], neck[i + 1]);
+                    draw_line(a.x, a.y, b.x, b.y, w * k, col);
+                    draw_circle(b.x, b.y, w * 0.5 * k, col);
+                }
+            }
+            crate::screens::mana_orb(bulb, 9.5 * k, 0.6, t, 0.0, 0.34 * k);
+            if alembic {
+                // the domed head sitting on the pot, drawn over it
+                let h = c + vec2(4.5, -7.5) * k;
+                draw_circle(h.x, h.y, 5.2 * k, OUTLINE);
+                draw_circle(h.x, h.y, 4.3 * k, SILVER_PALE);
+                draw_circle(h.x, h.y, 2.9 * k, NIGHT_DISC);
+                draw_circle(h.x - 1.0 * k, h.y - 1.0 * k, 0.9 * k, fade(WHITE, 0.8));
+            }
+            // a drop of mana gathering at the spout and falling
+            let tip = *neck.last().unwrap();
+            let u = (t / 1.8).fract();
+            let (dr, dy) = if u < 0.7 { (2.2 * k * (u / 0.7).sqrt(), 0.0) } else { (2.2 * k, (u - 0.7) / 0.3 * 8.0 * k) };
+            jw.glow(tip + vec2(0.0, 2.0 * k + dy), 5.0 * k, fade(LIGHT[4], 0.6));
+            draw_circle(tip.x, tip.y + 2.0 * k + dy, dr, fade(LIGHT[4], if u < 0.7 { 1.0 } else { 1.0 - (u - 0.7) / 0.3 }));
+        }
         Ok("b") => {
             // a little glass jar of starlight with a cork: focus pours stars in
             let (w, h) = (20.0 * k, 22.0 * k);
