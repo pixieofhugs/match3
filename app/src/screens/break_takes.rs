@@ -1,8 +1,8 @@
+#![allow(clippy::too_many_arguments)] // prototype only; the spec moves the cue glyphs into ui::icon
 //! Design prototype for #301 (never lands): the break spent off the phone. `SIGILS_SCREEN=breakover SIGILS_BRK=cue|rest|back|back2`.
 //! cue = the break begins (after the cast): a body cue, lay me face-down. rest = the phone woke mid-break: a nightlight, no board.
 //! back = break done, she picks the phone up: "what did you do?". back2 = answered; the welcome-back spell is a gift.
 use super::*;
-#![allow(clippy::too_many_arguments)] // prototype only; the spec moves the cue glyphs into ui::icon
 
 thread_local! {
     static CHIBI: [Texture2D; 3] = [
