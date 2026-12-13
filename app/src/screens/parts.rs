@@ -401,13 +401,16 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
     }
     s.seen = now;
     let (x, mut tap) = (pointer().x, None);
-    if pages > 1 && crate::pressed() && area.contains(pointer()) {
+    // a one-page row tracks the press too, so a tap is only ever a release and a press that turns into a carry (#756) never taps
+    if crate::pressed() && area.contains(pointer()) {
         s.drag = Some((x, s.off));
     }
     let down = super::sweep::finger_down();
     if let Some((x0, off0)) = s.drag {
         if down {
-            s.off = (off0 + x0 - x).clamp(0.0, shelf_max(n, w, pitch));
+            if pages > 1 {
+                s.off = (off0 + x0 - x).clamp(0.0, shelf_max(n, w, pitch));
+            }
         } else {
             let (page, is_tap) = shelf_release(x - x0, shelf_page(off0, n, w, pitch), pages);
             s.page = page;
@@ -416,8 +419,6 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
             }
             s.drag = None;
         }
-    } else if crate::pressed() {
-        tap = Some(pointer()); // all fits, so a press is a tap
     }
     if s.drag.is_none() {
         let to = shelf_off(s.page, n, w, pitch) - shelf_slack(n, w, pitch);
@@ -518,6 +519,8 @@ mod shelf_tests {
         assert_eq!(shelf_release(-40.0, 2, 3), (2, false)); // clamped at the last page
         assert_eq!(shelf_release(40.0, 1, 3), (0, false));
         assert_eq!(shelf_release(40.0, 0, 3), (0, false));
+        assert_eq!(shelf_release(5.0, 0, 1), (0, true)); // a one-page row taps on release too
+        assert_eq!(shelf_release(-40.0, 0, 1), (0, false));
     }
 
     #[test]

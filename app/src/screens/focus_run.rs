@@ -270,7 +270,7 @@ pub fn draw(save: &mut Save, now: u64, bell_on: bool, jw: &Jewels, bee: &bumblei
     text(Style::Body.px(17.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), &format!("+{} moves", s.paid_min), vec2(c.x, c.y + 34.0 * m), 0.5);
 
     // Bumbleina reading her glowing spell book, and what she says in her cloud
-    chibi::draw(bee.art, chibi::Act::FocusRun, k.r(0.0, 480.0, 150.0, 160.0), t);
+    chibi::draw(bee.art, chibi::Act::FocusRun, k.r(0.0, 480.0, 150.0, 160.0));
     let says = spell_lines();
     let spell = &says[((f * 5.0) as usize).min(4)];
     let say = if s.is_paused() {

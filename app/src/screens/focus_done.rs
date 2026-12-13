@@ -174,7 +174,7 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
         let tap = super::last_cast::hero(jw, k.p(195.0, 232.0), 92.0 * m, k.p(195.0, 400.0), b.roll, now, m);
         if tap && b.roll.is_none() {
             if let Some(s) = focus.as_mut() {
-                rewards.reveal(s, bank); // rolls once and credits; the cast carries the amount down
+                rewards.reveal(s, bank, &mut garden.mana); // rolls once and credits; the cast carries the amount down
             }
         }
         land = super::last_cast::landed(now);
@@ -197,13 +197,18 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
             parts.push(format!("+{n} {label}"));
         }
     }
+    let sigils = if pinned { coven_meta::bonus::sigil_mana(mins.max(30)) } else { b.sigils }; // pinned: a shot's stand-in, like the roll
+    if land > 0.0 && sigils.iter().any(|&n| n > 0) {
+        let lit = sigils.iter().filter(|&&n| n > 0).count();
+        parts.push(format!("+{} {} each in {lit} colours", coven_meta::bonus::SIGIL_MANA, coven_meta::garden::MANA));
+    }
     let say = parts.join(" · ");
     let line = 13.0 * m * 1.2;
     text_box(Style::Label, &say, Rect::new(cx - 179.0 * m, y(421.0), 358.0 * m, line), 0.5); // one line; shrinks, then wraps, rather than overflow
     text(Style::Body.px(15.0 * m).tint(SILVER), &format!("bank {}", bank.moves), vec2(cx, y(454.0)), 0.5);
 
     // Bumbleina cheering; her cloud carries the buds' news, and opens Bloom when there is some
-    chibi::draw(bee.art, chibi::Act::FocusDone, k.r(0.0, 480.0, 150.0, 167.0), now);
+    chibi::draw(bee.art, chibi::Act::FocusDone, k.r(0.0, 480.0, 150.0, 167.0));
     super::poke::at(me, k.r(0.0, 480.0, 150.0, 167.0));
     let new = garden.blooms.iter().filter(|b| !b.seen).count();
     let say: [&str; 2] = match new {

@@ -8,5 +8,5 @@ screens/focus_setup.rs 1
 screens/garden.rs 1
 screens/journal.rs 1
 screens/mod.rs 1
-screens/parts.rs 2
+screens/parts.rs 1
 screens/place.rs 1

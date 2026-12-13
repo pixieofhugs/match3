@@ -19,7 +19,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // she flies in with the gift in the middle, her cloud above her saying hello, her diary below
-    let her = chibi::draw(bee.art, chibi::Act::Reunion, k.r(81.0, 130.0, 200.0, 193.0), now);
+    let her = chibi::draw(bee.art, chibi::Act::Reunion, k.r(81.0, 130.0, 200.0, 193.0));
     poke::at_with(me, her, &REUNION_POKES);
     let say = k.r(105.0, 13.0, 180.0, 72.0);
     cloud(&k, say, &[&r::HEADING.to_lowercase()], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 170.0)), now);

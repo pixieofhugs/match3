@@ -1050,8 +1050,8 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
             return;
         }
     }
-    let m: Vec2 = mouse_position().into();
-    if is_mouse_button_pressed(MouseButton::Left) {
+    let m = pointer(); // SIGILS_DRAG can swipe the board too
+    if is_mouse_button_pressed(MouseButton::Left) || TOUCHED.get() {
         pl.press = b.at(m, h).map(|i| (i, m));
         // moon pin, shooting star and teacup twirl go off on the tap itself
         if let (Some(k @ (1 | 5 | 6)), Some((i, _))) = (pl.armed, pl.press) {
@@ -1072,7 +1072,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
             return;
         }
     }
-    if !is_mouse_button_down(MouseButton::Left) {
+    if !is_mouse_button_down(MouseButton::Left) && HELD.get().is_none() {
         pl.press = None;
     }
     let Some((i, p0)) = pl.press else { return };
@@ -1696,7 +1696,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 
     // Bumbleina waves hello where the way home arcs over her, on a soft moonlit glow, no ground; the wardrobe opens from her once it is sewn
     jw.glow(k.p(180.0, 312.0), 150.0 * m * (0.95 + 0.05 * (now * 1.2).sin()), fade(GLOW_PINK, 0.16));
-    let glass = chibi::draw(bee.art, chibi::Act::Main, k.r(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3), now);
+    let glass = chibi::draw(bee.art, chibi::Act::Main, k.r(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3));
     screens::speaker(k.p(174.0, 258.0)); // her face in this pose, so her thoughts point at it
     // the journal has its own place beside her; a tap on it opens the journal, not the wardrobe line
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
@@ -2163,7 +2163,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
         text(Style::Label.px(13.0 * m).tint(LABEL), "your charms are back in the satchel ✨", vec2(k.p(195.0, 0.0).x, k.p(0.0, 436.0).y), 0.5);
     }
     stage::part(5, k.r(16.0, 446.0, 116.0, 190.0));
-    chibi::draw(bee.art, chibi::Act::OutOfMoves, k.r(0.0, 450.0, 150.0, 180.0), now);
+    chibi::draw(bee.art, chibi::Act::OutOfMoves, k.r(0.0, 450.0, 150.0, 180.0));
     let say = k.r(150.0, 458.0, 210.0, 80.0);
     stage::part(6, say);
     screens::cloud(&k, say, &["that's okay!", "so cloudy today"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(74.0, 500.0)), now);
@@ -2326,9 +2326,9 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     stage::part(8, Rect::new(0.0, 0.0, w, h));
     // Bumbleina rises in at the bottom right, waves, and says so in her cloud
     let rise = keys(((t - 0.25) / 0.5).clamp(0.0, 1.0), &[(0.0, 1.0), (0.6, 0.12), (1.0, 0.0)]);
-    chibi::draw(bee.art, chibi::Act::Win, k.r(228.0, 606.0 + rise * 260.0, 156.0, 220.0), now);
+    chibi::draw(bee.art, chibi::Act::Win, k.r(268.0, 640.0 + rise * 260.0, 96.0, 108.0));
     if t > 1.2 {
-        let say = k.r(186.0, 640.0, 120.0, 60.0);
+        let say = k.r(172.0, 650.0, 100.0, 50.0);
         screens::cloud(&k, say, &["we did it!"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(318.0, 712.0)), now);
     }
     // stardust falling, each mote on its own speed and sway
@@ -2466,7 +2466,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
 
     screens::section_head(jw, &k, 406.0, 5, name, now);
     sv_calm(k.r(16.0, 431.0, 358.0, 112.0), 18.0 * m, m);
-    chibi::draw(bee.art, chibi::Act::Settings, k.r(24.0, 454.0, 70.0, 84.0), now);
+    chibi::draw(bee.art, chibi::Act::Settings, k.r(24.0, 454.0, 70.0, 84.0));
     text(Style::SpeechLarge.px(20.0 * m).tint(BLUSH), name, vec2(k.p(104.0, 0.0).x, k.p(0.0, 470.0).y), 0.0);
     for (i, label) in ["name, pronouns, title", "hair and outfit"].into_iter().enumerate() {
         let ry = 480.0 + i as f32 * 30.0;
@@ -2523,7 +2523,7 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     backdrop(SCRIM.with_alpha(0.55)); // no card, so the board sits further back
     popup_frame(k.r(14.0, 136.0, 362.0, 600.0), m);
     stage::part(1, k.r(24.0, 168.0, 150.0, 250.0));
-    chibi::draw(bee.art, chibi::Act::BankEmpty, k.r(10.0, 169.0, 166.0, 167.0), now);
+    chibi::draw(bee.art, chibi::Act::BankEmpty, k.r(10.0, 169.0, 166.0, 167.0));
     let say = k.r(186.0, 196.0, 190.0, 84.0);
     stage::part(2, say);
     screens::cloud(&k, say, &["out of moves!", "focus with me?"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)), now);
@@ -2986,11 +2986,14 @@ async fn main() {
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
     let lines = coven_meta::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap_or_else(|e| panic!("assets/bumbleina.txt {e}"));
     let art = std::thread::spawn(|| plants::decode_all(&screens::SCENE_PNG)); // the scenes decode beside the plants
+    let her = chibi::Art::of(&me.pronouns);
+    let sprites = std::thread::spawn(move || chibi::decode(her)); // and her sprites (#779)
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
     let mushrooms = plants::Plants::mushrooms();
     let art = art.join().expect("art decode");
     screens::set_scenes(&art);
+    chibi::warm(her, sprites.join().expect("sprite decode"));
     // the pot sheet's (seed card, mana colour), and what the last level paid into the garden
     let mut pot_pick = (0, coven_meta::garden::GREEN);
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
@@ -3366,7 +3369,11 @@ async fn main() {
         if !matches!(mode, Screen::FocusSetup) {
             face_down.stop(); // the accelerometer only runs on FocusSetup (#726)
         }
-        bee.art = chibi::Art::of(&me.pronouns); // her pronouns pick her art, Create's draft included
+        let art = chibi::Art::of(&me.pronouns); // her pronouns pick her art, Create's draft included
+        if art != bee.art {
+            chibi::preload(art);
+            bee.art = art;
+        }
         match mode {
             Screen::Rig => {
                 // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves
@@ -4402,6 +4409,14 @@ mod tests {
         assert_eq!(end_due(&mut pl), Some(true));
         // a dropped event is re-sent: later frames still say "settled", but only the first pays
         assert_eq!(end_due(&mut pl), Some(false));
+        // a display mote (tally false) doesn't hold the end; one that still counts does
+        let mote = |tally| jewel::Dust { pos: Vec2::ZERO, vel: Vec2::ZERO, color: WHITE, age: 0.0, goal: Some(0), spin: 0.0, tally };
+        for (tally, due) in [(false, Some(true)), (true, None)] {
+            let mut pl = Play::new(&level, 1, 1);
+            pl.game.moves_left = 0;
+            pl.dust = vec![mote(tally)];
+            assert_eq!(end_due(&mut pl), due);
+        }
     }
 
     #[test]
