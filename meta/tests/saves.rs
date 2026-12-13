@@ -117,3 +117,12 @@ fn no_swiped_era_save_gets_the_swipe_hint_and_keeps_the_flag_once_set() {
     s.swiped = true;
     assert!(Save::from_json(&s.to_json()).unwrap().swiped, "once swept, never again");
 }
+
+#[test]
+fn no_body_charms_era_save_starts_with_the_four_defaults() {
+    let s = load("v1_no_body_charms");
+    assert_eq!(s.bank.moves, 77);
+    assert_eq!(s.body_charms, Default::default(), "from before #301: water, stretch, breathe, walk");
+    let names: Vec<_> = load("v1_current").body_charms.garland.into_iter().map(|c| c.name).collect();
+    assert_eq!(names, ["water", "take my meds"], "her own garland is kept");
+}

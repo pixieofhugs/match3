@@ -5,6 +5,7 @@ use coven_meta::focus::Phase;
 use coven_meta::garden::Bud;
 use coven_meta::{caves, kitchen, Save};
 use std::cell::RefCell;
+use ui::control::Lit;
 
 thread_local! {
     /// The last settled session's news (#683), read by FocusDone.
@@ -145,7 +146,52 @@ fn buds_button(new: usize) -> (&'static str, Event) {
     if new > 0 { ("See", Event::OpenBloom) } else { ("Garden", Event::Garden) }
 }
 
-pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+/// The break begins (#301), once the cast has landed: the spell small with its moves, Bumbleina sending her off the
+/// phone, her body charms (one suggested, a new one each break), "lay me face-down" and the break's moons. No Play,
+/// Garden or Focus again here: the break is off the phone.
+fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &Jewels, bee: &bumbleina::Rig) {
+    let k = Mock::new();
+    let (m, t) = (k.m, get_time() as f32);
+    let Some(s) = save.focus.as_ref() else { return };
+    let n = (s.focus_secs / 60).max(1) as usize;
+    let (brk, left) = (s.break_secs, (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(at)));
+    spell(jw, k.p(195.0, 128.0), 54.0 * m, n, n, t, m);
+    text(Style::BigNumber.px(26.0 * m).tint(STAR_GOLD), &format!("+{total} moves"), k.p(195.0, 222.0), 0.5);
+    chibi::draw(bee.art, chibi::Act::FocusDone, k.r(7.0, 260.0, 210.0, 210.0));
+    let say = k.r(186.0, 262.0, 188.0, 92.0);
+    let words = super::body_charms::said();
+    let words: Vec<&str> = words.as_ref().map_or(vec!["come back to", "your body!"], |w| w.iter().map(String::as_str).collect());
+    cloud(&k, say, &words, say.y + 20.0 * m, her_face().unwrap_or(k.p(150.0, 300.0)), t);
+    text(Style::Speech.px(15.0 * m).tint(SILVER), "what sounds good?", k.p(280.0, 400.0), 0.5);
+    let off = local_offset(at);
+    let charms = save.body_charms.garland.clone();
+    let suggest = save.rewards.sessions as usize % charms.len().max(1); // a new one each break
+    let done = |i: usize| save.body_charms.count(&charms[i].name, at, off);
+    let look = |i: usize| if done(i) > 0 { Lit::Done } else if i == suggest { Lit::Suggested } else { Lit::Idle };
+    if let Some((i, c)) = super::body_charms::row(jw, &k, 486.0, &charms, &look, &|i| charms[i].name.clone(), &done) {
+        super::body_charms::log(save, store, &charms[i], c, at);
+    }
+    super::body_charms::rises(jw, m);
+    icon::lay_down(k.p(195.0, 672.0), m, t);
+    text(Style::Label.px(14.0 * m).tint(SILVER), "lay me face-down", k.p(195.0, 736.0), 0.5);
+    waning_moons(k.p(195.0, 770.0), (brk / 60).clamp(1, 10) as usize, left, 26.0 * m, m);
+    text(Style::Small.px(11.0 * m).tint(LABEL), &format!("your break · {} min", (brk / 60).max(1)), k.p(195.0, 800.0), 0.5);
+}
+
+pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+    // after the cast (#301): the break begins with the cue, and once it has run out, the welcome back
+    let s = save.focus.as_ref().filter(|s| s.bonus.as_ref().is_some_and(|b| !b.roll_due)); // cast, or no seal to cast
+    let b = s.and_then(|s| s.bonus.clone()).unwrap_or_default();
+    if let Some(s) = s.filter(|_| b.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0) {
+        if s.phase(at) == Phase::OnBreak {
+            let total = s.paid_min + b.first_ever + b.first_day + b.comeback + b.roll.unwrap_or(0);
+            cue(save, store, at, total, jw, bee);
+            return None;
+        }
+        if s.break_over(at) && !s.welcomed {
+            return Some(Event::Back); // FocusDone holds a due card; Back lands on it (screen::card)
+        }
+    }
     let told: Vec<(Place, String)> = NEWS.with_borrow(|n| n.iter().filter(|(p, _)| p.ready(save)).cloned().collect());
     let Save { bank, focus, rewards, garden, .. } = save;
     let session = focus.as_ref();
@@ -164,7 +210,7 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
         text(Style::Label.px(13.0 * m).tint(LABEL), &format!("break · {}:{:02}", left / 60, left % 60), vec2(cx, y(108.0)), 0.5);
     }
 
-    // the hero: the spell she just cast, its gathered magic waiting in the centre for the last cast (none after an early finish)
+    // the hero: the spell she just cast, its gathered magic waiting in the centre for the last cast (none after an early finish or a mostly-wandered session, #128)
     let n = session.map_or(25, |s| (s.focus_secs / 60).max(1)) as usize;
     let mins = session.map_or(0, |s| s.paid_min);
     spell(jw, k.p(195.0, 232.0), 92.0 * m, n, (mins as usize).min(n), now, m);
@@ -197,10 +243,10 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
             parts.push(format!("+{n} {label}"));
         }
     }
-    let sigils = if pinned { coven_meta::bonus::sigil_mana(mins.max(30)) } else { b.sigils }; // pinned: a shot's stand-in, like the roll
+    let sigils = if pinned { coven_meta::bonus::sigil_mana(30) } else { b.sigils }; // pinned: a shot's stand-in, like the roll
     if land > 0.0 && sigils.iter().any(|&n| n > 0) {
         let lit = sigils.iter().filter(|&&n| n > 0).count();
-        parts.push(format!("+{} {} each in {lit} colours", coven_meta::bonus::SIGIL_MANA, coven_meta::garden::MANA));
+        parts.push(format!("+{} {} each in {lit} colour{}", coven_meta::bonus::SIGIL_MANA, coven_meta::garden::MANA, if lit == 1 { "" } else { "s" }));
     }
     let say = parts.join(" · ");
     let line = 13.0 * m * 1.2;

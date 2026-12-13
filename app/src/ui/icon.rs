@@ -6,7 +6,8 @@ use crate::jewel::{draw_circle, draw_circle_lines, sparkle, Jewels, GEMS, LIGHT,
 use macroquad::prelude::*;
 use crate::stage::{draw_ellipse, draw_line, draw_rectangle, draw_triangle};
 use crate::ui::text::{text, Drop, Style};
-use crate::ui::theme::{fade, mix, ART_OUTLINE, CREAM, GLOW_LAVENDER, LAMP, NIGHT_DISC};
+use crate::ui::theme::{fade, mix, ART_OUTLINE, CREAM, CREAM_GLOW, CREAM_PALE, GLOW_LAVENDER, LAMP, NIGHT_DISC, SILVER};
+pub use coven_meta::body_charm::Glyph;
 use std::f32::consts::TAU;
 
 /// What each gem means, as an index into `GEMS`/`LIGHT`/`SHAPES` (design/ui/README.md, "What the gems mean").
@@ -353,6 +354,124 @@ fn moon(at: Vec2, r: f32, phase: Phase, glow: Color) {
         }
     }
     draw_circle_lines(at.x, at.y, r, (r * 0.18).clamp(1.0, 4.0), WHITE);
+}
+
+/// A body charm's glyph (#301) in light line, `s` px across about `c`; `Initial` writes `initial` in Heading.
+pub fn body(g: Glyph, initial: &str, c: Vec2, s: f32, col: Color, m: f32) {
+    let w = 2.2 * m;
+    let line = |a: Vec2, b: Vec2, w: f32, col: Color| draw_line(a.x, a.y, b.x, b.y, w, col);
+    match g {
+        Glyph::Drop => {
+            let b = c + vec2(0.0, 0.14 * s);
+            draw_circle(b.x, b.y, 0.3 * s, fade(col, 0.25));
+            draw_circle_lines(b.x, b.y, 0.3 * s, w, col);
+            for sx in [-1.0, 1.0] {
+                line(c - vec2(0.0, 0.42 * s), b + vec2(sx * 0.29 * s, -0.08 * s), w, col);
+            }
+            line(b + vec2(0.12, 0.02) * s, b + vec2(0.06, 0.16) * s, w * 0.8, fade(WHITE, 0.8));
+        }
+        Glyph::Stretch => {
+            let head = c - vec2(0.0, 0.26 * s);
+            draw_circle_lines(head.x, head.y, 0.1 * s, w, col);
+            let (neck, hip) = (c - vec2(0.0, 0.14 * s), c + vec2(0.0, 0.14 * s));
+            line(neck, hip, w, col);
+            for sx in [-1.0, 1.0] {
+                line(neck + vec2(0.0, 0.03 * s), c + vec2(sx * 0.22, -0.44) * s, w, col);
+                line(hip, c + vec2(sx * 0.14, 0.44) * s, w, col);
+            }
+        }
+        Glyph::Heart => {
+            let r = 0.17 * s;
+            for sx in [-1.0, 1.0] {
+                draw_circle(c.x + sx * r * 0.95, c.y - 0.08 * s, r, col);
+            }
+            draw_triangle(c + vec2(-0.33, -0.02) * s, c + vec2(0.33, -0.02) * s, c + vec2(0.0, 0.36) * s, col);
+        }
+        Glyph::Kettle => {
+            let b = c + vec2(0.0, 0.12 * s);
+            draw_circle_lines(b.x, b.y, 0.24 * s, w, col);
+            line(b + vec2(-0.3, 0.24) * s, b + vec2(0.3, 0.24) * s, w, col);
+            line(b + vec2(0.2, -0.06) * s, b + vec2(0.4, -0.2) * s, w, col);
+            draw_circle(b.x, b.y - 0.27 * s, 0.04 * s, col);
+            for (k, dx) in [-0.08f32, 0.1].into_iter().enumerate() {
+                let at = |j: usize| {
+                    let y = b.y - 0.34 * s - j as f32 * 0.04 * s;
+                    vec2(c.x + dx * s + ((y - b.y) / s * 18.0 + k as f32).sin() * 0.04 * s, y)
+                };
+                for j in 0..6 {
+                    line(at(j), at(j + 1), w * 0.7, fade(col, 0.7)); // the steam
+                }
+            }
+        }
+        Glyph::Moon => draw(Moon(Phase::CRESCENT), c, s * 0.8, col),
+        Glyph::Breath => {
+            for j in 0..3 {
+                let (y, x0) = (c.y + (j as f32 - 1.0) * 0.16 * s, c.x - 0.32 * s + j as f32 * 0.04 * s);
+                let wave = |q: usize| vec2(x0 + q as f32 / 10.0 * 0.56 * s, y + (q as f32 / 10.0 * TAU).sin() * 0.05 * s);
+                for q in 0..10 {
+                    line(wave(q), wave(q + 1), w, fade(col, 1.0 - 0.25 * j as f32));
+                }
+            }
+        }
+        Glyph::Steps => {
+            for (dx, dy) in [(-0.13f32, 0.12f32), (0.13, -0.12)] {
+                let f = c + vec2(dx, dy) * s;
+                draw_ellipse(f.x, f.y + 0.04 * s, 0.08 * s, 0.13 * s, 0.0, col);
+                for t in 0..3 {
+                    draw_circle(f.x - 0.06 * s + t as f32 * 0.06 * s, f.y - 0.15 * s - if t == 1 { 0.02 * s } else { 0.0 }, 0.025 * s, col);
+                }
+            }
+        }
+        Glyph::Sun => {
+            draw_circle(c.x, c.y, 0.16 * s, col);
+            for j in 0..8 {
+                let d = Vec2::from_angle(j as f32 * TAU / 8.0);
+                line(c + d * 0.24 * s, c + d * 0.36 * s, w, col);
+            }
+        }
+        Glyph::Initial => crate::ui::text::text_mid(Style::Heading.px(0.62 * s / 1.15).tint(col), initial, c, 0.5),
+    }
+}
+
+/// "lay me face-down" (#301): a phone outline tipping onto a crescent cushion at `c` on a 2 s loop, a dotted arc above.
+pub fn lay_down(c: Vec2, m: f32, t: f32) {
+    let e = 1.0 - (1.0 - ((t * 0.5).fract() * 1.4).min(1.0)).powi(3); // tips over with an ease-out, rests, again
+    let (w, h) = (26.0 * m, 44.0 * m);
+    let (rot, pivot) = (Vec2::from_angle(-e * TAU / 4.0), c + vec2(w * 0.5 + 2.0 * m, 12.0 * m));
+    let pts = [vec2(-w, -h), vec2(0.0, -h), vec2(0.0, 0.0), vec2(-w, 0.0)].map(|p| pivot + rot.rotate(p));
+    for i in 0..4 {
+        let (a, b) = (pts[i], pts[(i + 1) % 4]);
+        draw_line(a.x, a.y, b.x, b.y, 2.2 * m, SILVER);
+    }
+    let cu = c + vec2(0.0, 22.0 * m);
+    let arc = |j: usize| cu + Vec2::from_angle(j as f32 / 24.0 * TAU / 2.0) * vec2(40.0, 9.0) * m;
+    for j in 0..24 {
+        draw_line(arc(j).x, arc(j).y, arc(j + 1).x, arc(j + 1).y, 3.0 * m, fade(CREAM, 0.85));
+    }
+    let dots: Vec<Vec2> = (0..7).map(|j| pivot + Vec2::from_angle(-TAU / 2.0 * (0.15 + 0.1 * j as f32)) * 52.0 * m).collect();
+    for p in dots {
+        draw_circle(p.x, p.y, 1.3 * m, fade(SILVER, 0.6));
+    }
+}
+
+/// The nightlight's moon (#301): a cream disc of radius `r` minus a shadow disc that slides off as the break fills
+/// (`f`, 0..1), drawn as scanlines.
+pub fn rest_moon(c: Vec2, r: f32, f: f32, m: f32) {
+    Jewels::new().glow(c, r * 2.0, fade(CREAM_GLOW, 0.18 + 0.2 * f));
+    let off = r * (0.35 + 1.5 * f);
+    let sc = c + vec2(off, -off * 0.25);
+    let mut y = c.y - r;
+    while y < c.y + r {
+        let w = (r * r - (y - c.y).powi(2)).max(0.0).sqrt();
+        let ws = (r * r - (y - sc.y).powi(2)).max(0.0).sqrt();
+        for (a, b) in [(c.x - w, (c.x + w).min(sc.x - ws)), ((c.x - w).max(sc.x + ws), c.x + w)] {
+            if b > a {
+                draw_rectangle(a, y, b - a, 1.0, fade(CREAM_PALE, 0.95));
+            }
+        }
+        y += 1.0;
+    }
+    draw_circle_lines(c.x, c.y, r + 6.0 * m, 1.0 * m, fade(SILVER, 0.35));
 }
 
 /// Desktop preview (SIGILS_GALLERY=icons): the whole set large and named, then at chip size (24 mockup px).

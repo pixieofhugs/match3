@@ -28,7 +28,9 @@ import android.view.MotionEvent;
 import android.view.KeyEvent;
 import android.view.inputmethod.InputMethodManager;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
@@ -264,6 +266,21 @@ public class MainActivity extends Activity {
 
     private QuadSurface view;
 
+    // #301: screen on/off times for screenLog when usage access is off; lost with the process, and then unknown
+    private static final java.util.ArrayDeque<long[]> screenTimes = new java.util.ArrayDeque<>();
+    private static long screenSince = Long.MAX_VALUE;
+    // Android 14+ queues and merges broadcasts to a cached (backgrounded) process, so the stamps would be late or missing
+    private static final boolean SCREEN_BROADCASTS = Build.VERSION.SDK_INT < 34;
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            synchronized (screenTimes) {
+                screenTimes.add(new long[] { System.currentTimeMillis(), Intent.ACTION_SCREEN_ON.equals(i.getAction()) ? 1 : 0 });
+                if (screenTimes.size() > 256) screenSince = screenTimes.poll()[0];
+            }
+        }
+    };
+
     static {
         System.loadLibrary("starshinesigils");
     }
@@ -282,6 +299,15 @@ public class MainActivity extends Activity {
         setContentView(layout);
 
         QuadNative.activityOnCreate(this);
+
+        if (SCREEN_BROADCASTS) {
+            IntentFilter screen = new IntentFilter(Intent.ACTION_SCREEN_ON);
+            screen.addAction(Intent.ACTION_SCREEN_OFF);
+            registerReceiver(screenReceiver, screen);
+            synchronized (screenTimes) {
+                screenSince = Math.min(screenSince, System.currentTimeMillis());
+            }
+        }
 
         //% MAIN_ACTIVITY_ON_CREATE
     }
@@ -313,6 +339,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (SCREEN_BROADCASTS) unregisterReceiver(screenReceiver);
 
         QuadNative.activityOnDestroy();
     }
@@ -482,6 +509,28 @@ public class MainActivity extends Activity {
             if (t != UsageEvents.Event.ACTIVITY_RESUMED && t != UsageEvents.Event.ACTIVITY_PAUSED && t != UsageEvents.Event.ACTIVITY_STOPPED) continue;
             out.append(e.getTimeStamp()).append(t == UsageEvents.Event.ACTIVITY_RESUMED ? " + " : " - ")
                 .append(e.getPackageName()).append('/').append(e.getClassName()).append('\n');
+        }
+        return out.toString();
+    }
+
+    // #301: when the screen went on (" +") and off (" -") between two Unix ms; null when that isn't known
+    public String screenLog(long from, long to) {
+        StringBuilder out = new StringBuilder();
+        if (Build.VERSION.SDK_INT >= 28 && hasUsageAccess()) {
+            UsageEvents it = getSystemService(UsageStatsManager.class).queryEvents(from, to);
+            UsageEvents.Event e = new UsageEvents.Event();
+            while (it.getNextEvent(e)) {
+                int t = e.getEventType();
+                if (t == UsageEvents.Event.SCREEN_INTERACTIVE || t == UsageEvents.Event.SCREEN_NON_INTERACTIVE)
+                    out.append(e.getTimeStamp()).append(t == UsageEvents.Event.SCREEN_INTERACTIVE ? " +\n" : " -\n");
+            }
+            return out.toString();
+        }
+        if (!SCREEN_BROADCASTS) return null;
+        synchronized (screenTimes) {
+            if (from < screenSince) return null;
+            for (long[] e : screenTimes)
+                if (e[0] >= from && e[0] <= to) out.append(e[0]).append(e[1] == 1 ? " +\n" : " -\n");
         }
         return out.toString();
     }
