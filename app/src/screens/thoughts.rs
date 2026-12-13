@@ -224,18 +224,21 @@ mod tests {
     #[test]
     fn every_thought_bursts_through_hitches_and_only_leaving_starts_afresh() {
         // 60 fps with a 0.6 s hitch every 7 s (the old 0.5 s rule restarted the wish at each one), over three thoughts
-        let (mut run, mut now, mut burst) = (None, 0.0f32, [0; 3]);
+        let (mut run, mut now, mut ended, mut burst, mut poofed) = (None, 0.0f32, [0; 3], [0; 3], false);
         for frame in 1..4000u64 {
             now += if frame % 420 == 0 { 0.6 } else { 1.0 / 60.0 };
             let mut r = advance(run, now, frame);
             match beat(now - r.since, gap_for(r.idx)) {
-                Beat::Poof(_) => burst[r.idx] += 1,
-                Beat::Next => (r.idx, r.since) = (next_index(r.idx, 3), now),
+                Beat::Poof(_) => poofed = true,
+                Beat::Next => {
+                    (ended[r.idx], burst[r.idx], poofed) = (ended[r.idx] + 1, burst[r.idx] + poofed as u32, false);
+                    (r.idx, r.since) = (next_index(r.idx, 3), now);
+                }
                 _ => {}
             }
             run = Some(r);
         }
-        assert!(burst.iter().all(|&n| n >= 2 * 15), "each thought burst on every pass, about 18 frames each: {burst:?}");
+        assert!(ended.iter().all(|&n| n >= 2) && ended == burst, "every pass burst: passes {ended:?}, with a Poof {burst:?}");
         let back = advance(run, now + 5.0, run.unwrap().frame + 30);
         assert_eq!((back.idx, back.since), (0, now + 5.0), "back on Main after frames away: the wish pops in afresh");
     }
