@@ -1698,7 +1698,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 
     use screens::housemap_takes::{C_FEED, C_FOCUS, C_PLAY};
     let fc = if take_c { k.p(C_FOCUS.x, C_FOCUS.y) } else { k.p(64.0, 728.0) };
-    if Locket::new(fc, if take_c { screens::housemap_takes::C_R } else { 34.0 } * m, Gem::SKY).label("focus").draw(jw, &|c| icon::draw(Icon::Focus, c, 40.0 * m, WHITE)).tapped {
+    if Locket::new(fc, if take_c { screens::housemap_takes::C_R } else { 34.0 } * m, Gem::SKY).label("focus").draw(jw, &|c| if take_c { screens::housemap_takes::focus_stars(jw, c, now) } else { icon::draw(Icon::Focus, c, 40.0 * m, WHITE) }).tapped {
         ev = Some(Event::OpenFocus);
     }
     if seal {

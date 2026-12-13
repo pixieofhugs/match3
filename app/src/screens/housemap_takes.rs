@@ -123,10 +123,15 @@ pub fn lockets_c(k: &Mock, jw: &Jewels, ready: bool, now: f32) -> Option<u8> {
     let orbit: Vec<Vec2> = (0..=120).map(|i| pc + Vec2::from_angle(i as f32 * TAU / 120.0 + now * 0.02) * C_ORBIT * m).collect();
     dotted(&orbit, 5.0 * m, 0.8 * m, fade(SILVER, 0.28));
     let mut ev = None;
-    let house_gem = match std::env::var("SIGILS_HOUSEGEM").as_deref() { Ok("rose") => Gem::ROSE, Ok("violet") => Gem::VIOLET, Ok("sun") => Gem::SUN, _ => Gem::VIOLET }; // violet: amber read brown, gold means earned, rose is Feed
+    let house_gem = match std::env::var("SIGILS_HOUSEGEM").as_deref() { Ok("rose") => Gem::ROSE, Ok("violet") => Gem::VIOLET, Ok("sun") => Gem::SUN, _ => Gem::AMBER }; // warm, not Play's violet
     for (id, at, gem, name) in [(1u8, C_HOUSE, house_gem, "house"), (2, C_MAP, Gem::MINT, "map")] {
         let c = k.p(at.x, at.y);
-        if Locket::new(c, C_R * m, gem).label(name).draw(jw, &|c| if id == 1 { house_stars(jw, c, gem, m, now) } else { map_stars(jw, c, gem, m, now) }).tapped {
+        if Locket::new(c, C_R * m, gem).label(name).draw(jw, &|c| if id == 1 {
+            warm_face(c, C_R * m, gem, m);
+            house_stars(jw, c, gem, m, now)
+        } else {
+            map_stars(jw, c, gem, m, now)
+        }).tapped {
             ev = Some(id);
         }
         if id == 2 && (ready || std::env::var("SIGILS_HMREADY").is_ok()) {
@@ -134,6 +139,32 @@ pub fn lockets_c(k: &Mock, jw: &Jewels, ready: bool, now: f32) -> Option<u8> {
         }
     }
     ev
+}
+
+/// The locket face again, lit brighter: amber or sun mixed into the night at the usual 0.28 reads brown or olive.
+fn warm_face(c: Vec2, r: f32, gem: usize, m: f32) {
+    draw_circle(c.x, c.y, r - 1.0 * m, mix(NIGHT_FACE, GEMS[gem], 0.42));
+    draw_circle(c.x - 0.2 * r, c.y - 0.25 * r, r * 0.66, fade(mix(NIGHT_FACE, GEMS[gem], 0.6), 0.9));
+    draw_circle_lines(c.x, c.y, r - 5.0 * m, 0.9 * m, fade(LIGHT[gem], 0.6));
+}
+
+/// The Focus glyph: an hourglass as a constellation (as the House), a lamp star of sand falling at its waist.
+pub fn focus_stars(jw: &Jewels, c: Vec2, now: f32) {
+    let (m, gem) = (Mock::new().m, Gem::SKY);
+    let p = |x: f32, y: f32| c + vec2(x, y) * m;
+    let (tl, tr, bl, br, waist) = (p(-13.0, -18.0), p(13.0, -18.0), p(-13.0, 18.0), p(13.0, 18.0), p(0.0, 0.0));
+    for (a, b) in [(tl, tr), (bl, br), (tl, waist), (tr, waist), (waist, bl), (waist, br)] {
+        thread(a, b, gem, m);
+    }
+    let fall = (now / 1.6).fract(); // a grain of sand drops from the waist
+    let grain = p(0.0, 2.0 + 11.0 * fall);
+    jw.glow(grain, 9.0 * m, fade(LAMP, 0.5 * (1.0 - fall)));
+    draw_circle(grain.x, grain.y, 1.3 * m, fade(LAMP, 1.0 - fall));
+    jw.glow(p(0.0, 13.0), 12.0 * m, fade(LAMP, 0.45)); // the sand gathered below
+    jewel::sparkle(p(0.0, 13.0), 6.0 * m, 0.0, LAMP);
+    for (i, (q, s)) in [(tl, 7.0), (tr, 7.0), (bl, 7.0), (br, 7.0), (waist, 5.0)].into_iter().enumerate() {
+        star(jw, q, s, gem, m, now, i);
+    }
 }
 
 /// A star of a constellation glyph: a soft glow in the gem, a twinkling sparkle (as Feed's heart of stars).
