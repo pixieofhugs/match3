@@ -2398,7 +2398,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
     let sow = if paid.0.is_some_and(|s| s.grows_in_caves()) { Event::OpenCaves } else { Event::OpenPot };
     // #660 prototype: the circles either side of Bumbleina
-    let (lx, ly) = if cast { ([82.0, 310.0], 700.0) } else { ([56.0, 140.0], 690.0) };
+    let (lx, ly) = if cast { ([66.0, 326.0], 700.0) } else { ([56.0, 140.0], 690.0) };
     let lockets = [(lx[0], plant, sow), (lx[1], "garden".to_string(), Event::Garden)].map(|(x, label, ev)| {
         let c = k.p(x, ly);
         screens::locket(jw, c, 27.0 * m, m, 1.0, Some(if x < 100.0 { LIGHT[3] } else { PINK }), true);
@@ -2415,9 +2415,9 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     stage::part(8, Rect::new(0.0, 0.0, w, h));
     // Bumbleina fades in where she rests, at the bottom right (inside the card, never crossing its border), waves, and says so in her cloud
     let appear = ((t - 0.25) / 0.4).clamp(0.0, 1.0);
-    chibi::draw_tinted(bee.art, chibi::Act::Win, if cast { k.r(127.0, 630.0, 136.0, 124.0) } else { k.r(268.0, 640.0, 96.0, 108.0) }, fade(WHITE, appear));
+    chibi::draw_tinted(bee.art, chibi::Act::Win, if cast { k.r(78.0, 630.0, 136.0, 124.0) } else { k.r(268.0, 640.0, 96.0, 108.0) }, fade(WHITE, appear));
     if t > 1.2 {
-        let say = if cast { k.r(236.0, 628.0, 104.0, 46.0) } else { k.r(172.0, 650.0, 100.0, 50.0) };
+        let say = if cast { k.r(186.0, 628.0, 104.0, 46.0) } else { k.r(172.0, 650.0, 100.0, 50.0) };
         screens::cloud(&k, say, &["we did it!"], say.y + say.h / 2.0 - 11.0 * m, // one line, centred in the cloud
             screens::her_face().unwrap_or(k.p(318.0, 712.0)), now);
     }
