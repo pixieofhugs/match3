@@ -957,15 +957,32 @@ impl<'a> Tag<'a> {
         if *on {
             jw.glow(r.center(), w * 0.9, fade(GLOW_SELECTED, 0.55));
         }
-        rrect_fill(r, 8.0 * m, |_| paper);
-        outline(&rrect_points(r, 8.0 * m), 1.6 * m, line);
+        tag_paper(r, word, (paper, line, 1.6), if *on { PLUM } else { fade(PLUM, 0.75) }, *on, m, t);
         draw_circle(top.x, top.y + 6.0 * m, 2.4 * m, line); // the eyelet
-        text(pen.tint(if *on { PLUM } else { fade(PLUM, 0.75) }), word, vec2(r.center().x, r.y + 22.0 * m), 0.5);
-        if *on {
-            jewel::sparkle(vec2(r.right() - 2.0 * m, r.y + 2.0 * m), 7.0 * m * (0.8 + 0.2 * (t * 3.0).sin()), 0.0, WHITE);
-        }
         tap(r, None)
     }
+}
+
+/// A tag's paper: `(fill, outline, outline width)`, its word in Speech 15 `ink` on its baseline 8 above the bottom,
+/// and a corner sparkle when `lit`.
+fn tag_paper(r: Rect, word: &str, (paper, line, lw): (Color, Color, f32), ink: Color, lit: bool, m: f32, t: f32) {
+    rrect_fill(r, 8.0 * m, |_| paper);
+    outline(&rrect_points(r, 8.0 * m), lw * m, line);
+    text(Style::Speech.px(15.0 * m).tint(ink), word, vec2(r.center().x, r.bottom() - 8.0 * m), 0.5);
+    if lit {
+        jewel::sparkle(vec2(r.right() - 2.0 * m, r.y + 2.0 * m), 7.0 * m * (0.8 + 0.2 * (t * 3.0).sin()), 0.0, WHITE);
+    }
+}
+
+/// A name tag over `at`, a cell's top centre (#192: a new board element's name): the paper tag 28 tall with a pink
+/// outline, its top 40 above `at`, bobbing 2 px, a pointer under it toward the cell.
+pub fn name_tag(at: Vec2, word: &str) {
+    let (m, t) = (Mock::new().m, get_time() as f32);
+    let w = measure(Style::Speech.px(15.0 * m), word) + 26.0 * m;
+    let bob = 2.0 * m * (t * 2.0).sin().abs();
+    let r = Rect::new(at.x - w / 2.0, at.y - 40.0 * m - bob, w, 28.0 * m);
+    draw_triangle(vec2(at.x - 6.0 * m, r.bottom() - 1.0), vec2(at.x + 6.0 * m, r.bottom() - 1.0), vec2(at.x, r.bottom() + 7.0 * m), CREAM_PALE);
+    tag_paper(r, word, (CREAM_PALE, PINK, 1.4), PLUM, true, m, t);
 }
 
 /// A garland across the screen at mock `y` holding `words` as tags, `on` the picked one. The tag tapped, if any.
@@ -987,6 +1004,21 @@ pub fn paper(jw: &Jewels, r: Rect, m: f32) {
     rrect_fill(r, 14.0 * m, |_| CREAM_PALE);
     outline(&rrect_points(Rect::new(r.x + 6.0 * m, r.y + 6.0 * m, r.w - 12.0 * m, r.h - 12.0 * m), 10.0 * m), m, fade(PLUM, 0.35));
     draw_circle_lines(r.center().x, r.y - 2.0 * m, 9.0 * m, 3.0 * m, PINK);
+}
+
+/// A way down from `from` to screen y `floor` (#192: the star seed's path): gold dots every 9, a sparkle running them
+/// every 1.6 s, and a chevron at the floor.
+pub fn way_down(from: Vec2, floor: f32) {
+    let (m, t) = (Mock::new().m, get_time() as f32);
+    let mut y = from.y;
+    while y < floor {
+        draw_circle(from.x, y, 1.6 * m, fade(STAR_GOLD, 0.8));
+        y += 9.0 * m;
+    }
+    jewel::sparkle(vec2(from.x, from.y + (floor - from.y) * (t / 1.6).fract()), 8.0 * m, 0.0, STAR_GOLD);
+    for side in [-8.0, 8.0] {
+        draw_line(from.x + side * m, floor - 8.0 * m, from.x, floor, 2.0 * m, STAR_GOLD);
+    }
 }
 
 /// The tutorial's white pointing hand, its fingertip at `tip`, `s` px long (the board's guide, the first spell's orb).

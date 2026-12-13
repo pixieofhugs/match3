@@ -424,7 +424,7 @@ fn start_intro(pl: &mut Play, save: &coven_meta::Save, level_no: u32, teach: Opt
         (pl.shown[a], pl.shown[b]) = (pl.game.cells[a], pl.game.cells[b]);
     }
     // a blocker lesson clears one blocker, so the player can repeat it; the greedy bot would wipe several
-    let blocker = pl.intro.filter(|it| it.goal == tutorial::BLOCKERS).and_then(|_| pl.game.teach_blocker());
+    let blocker = pl.intro.filter(|it| it.blocker()).and_then(|_| pl.game.teach_blocker());
     // a power lesson swaps to make that very piece (#658); the greedy bot only sometimes does
     let shape = match pl.intro.map(|it| it.id) {
         Some("element:clearer") => Some(Power::Row),
@@ -1226,7 +1226,7 @@ use std::f32::consts::TAU;
 /// A tutorial card's title and rule as a long-press card (#619): what a blocker is and how it goes.
 fn intro_card(id: &str) -> Option<String> {
     tutorial::INTROS.iter().find(|i| i.id == id).map(|i| {
-        let mut r = i.rule.chars(); // the house voice is lowercase after the colon too; the ElementIntro popup keeps its capital
+        let mut r = i.rule.chars(); // the house voice is lowercase after the colon too
         format!("{}: {}{} ✨", i.title(), r.next().into_iter().flat_map(char::to_lowercase).collect::<String>(), r.as_str())
     })
 }
@@ -3705,7 +3705,7 @@ async fn main() {
                     screens::intro::guide(&b, g);
                 }
                 if let Some(it) = pl.intro.filter(|_| live) {
-                    screens::intro::element(it, &jw, b.o.y + pl.game.h as f32 * b.cs);
+                    screens::intro::element(it, &b, &pl.game, pl.guide, &jw, bee.art);
                 }
                 if matches!(mode, Screen::Win | Screen::OutOfMoves) {
                     pl.end_t += get_frame_time();
@@ -3726,7 +3726,7 @@ async fn main() {
                     Screen::LevelStart => match (0..UNLOCK_AT.len()).find(|&k| UNLOCK_AT[k] == idx as u32 + 1).filter(|&k| tutorial::due(&save, &tutorial::item(k))) {
                         Some(k) => {
                             stage::part(1, Rect::new(0.0, 0.0, screen_width(), screen_height())); // one part: it fades in and out whole
-                            if screens::intro::item(k, &jw) {
+                            if screens::intro::item(k, &jw, bee.art) {
                                 tutorial::seen(&mut save, &tutorial::item(k));
                                 (pl.arrived, pl.coins) = (get_time() as f32, Some((get_time() as f32, k)));
                                 // a new charm comes already picked, so its first Cast shows what it does (#428)
@@ -4394,7 +4394,7 @@ mod tests {
                     "element:bomb" => made(&[Power::Bomb]),
                     "element:star" => made(&[Power::Star]),
                     "element:combos" => steps[0].fired.len() >= 2,
-                    _ if it.goal == coven_meta::tutorial::BLOCKERS => blockers > pl.game.blockers_left(), // teach_blocker aims for exactly one, but the refill is unknown
+                    _ if it.blocker() => blockers > pl.game.blockers_left(), // teach_blocker aims for exactly one, but the refill is unknown
                     _ => !steps[0].cleared.is_empty(),
                 };
                 assert!(ok, "{} seed {seed}: the guided swap doesn't teach it", it.id);

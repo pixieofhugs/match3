@@ -21,6 +21,16 @@ pub const EFFECTS: [&str; ITEMS] = [
     "tap a row to clear all of it",
     "tap the board to shuffle it",
 ];
+/// What each item does in Bumbleina's short words, under its name on ItemUnlock (#192).
+pub const DOES: [&str; ITEMS] = [
+    "starts a level with a row clearer",
+    "tap a piece to clear it, or a layer",
+    "starts a level with a bomb",
+    "swap any two pieces, match or not",
+    "starts a level with a star",
+    "tap a row to clear it",
+    "tap the board to shuffle it",
+];
 
 /// Uses left of each item, and which have been given their free uses. Old saves start empty.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
