@@ -44,6 +44,9 @@ fn current_save_loads_and_round_trips() {
     assert!(s.calm && xp::xp_for(3) <= 400);
     let run = s.run.as_ref().unwrap();
     assert_eq!((run.level, run.seed, run.charms, run.moves.len()), (13, 4242, [false, true, false], 2));
+    assert!(run.gift, "the welcome-back level survives a kill");
+    let f = s.focus.as_ref().unwrap();
+    assert_eq!((f.awake.clone(), f.welcomed), (vec![(1781600, 1781660)], true));
     assert_eq!((s.kitchen.book.clone(), s.kitchen.left(0), s.kitchen.dishes[Dish::Punch as usize]), (vec![Dish::PumpkinSoup], Some(6), 1));
     assert_eq!(Save::from_json(&s.to_json()), Ok(s.clone()));
     // serde fills a missing field with its default, so the round trip alone can't tell a stale fixture: compare the JSON itself
@@ -125,4 +128,11 @@ fn no_body_charms_era_save_starts_with_the_four_defaults() {
     assert_eq!(s.body_charms, Default::default(), "from before #301: water, stretch, breathe, walk");
     let names: Vec<_> = load("v1_current").body_charms.garland.into_iter().map(|c| c.name).collect();
     assert_eq!(names, ["water", "take my meds"], "her own garland is kept");
+}
+
+#[test]
+fn no_gift_era_run_is_not_a_gift() {
+    let s = load("v1_no_gift");
+    assert!(!s.run.unwrap().gift, "from before the welcome-back level was saved");
+    assert!(s.focus.is_none());
 }

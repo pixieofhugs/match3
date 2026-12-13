@@ -24,7 +24,7 @@ pub fn note_seal(paid: Option<u32>) {
 fn seal_line(seal: Option<(u32, f64)>, now: f64) -> String {
     match seal.filter(|&(_, at)| now - at < SEAL_SECS) {
         Some((n, _)) => format!("+{n} from your last cast"),
-        None => "Play opens on the break".to_string(),
+        None => "Play opens after the break".to_string(),
     }
 }
 
@@ -129,14 +129,9 @@ impl Clock {
         }
         // the phone's bells at the focus's end and the break's end (#106)
         let bells = save.focus.as_ref().map_or((None, None), |s| s.bells(self.now));
-        // while she's awake on the break its end moves every second: re-arm then only once it has moved 30 s
-        let held = save.focus.as_ref().is_some_and(|s| s.awake_since.is_some());
-        let moved = |was: Option<u64>, is: Option<u64>| match (was, is) {
-            (Some(a), Some(b)) => a != b && (!held || a.abs_diff(b) >= 30),
-            _ => was != is,
-        };
+        // awake on the break the end moves every second, and a lock stops the frames: re-arm on every move so a stale bell is at most a second early
         for (brk, was, is) in [(false, &mut self.bells.0, bells.0), (true, &mut self.bells.1, bells.1)] {
-            if moved(*was, is) {
+            if *was != is {
                 is.map_or_else(|| crate::platform::cancel_bell(brk), |at| crate::platform::schedule_bell(at, brk));
                 *was = is;
             }
@@ -165,6 +160,8 @@ const CARE: [&str; 9] = [
     "deep breath in... and out",
     "check on the kitchen? I'll keep the circle warm",
 ];
+/// The body charm each `CARE` line asks for ("" for none), by its name.
+const CARE_CHARM: [&str; 9] = ["water", "stretch", "", "stretch", "kitchen", "say hi", "breathe", "breathe", "kitchen"];
 const LINE_SECS: u64 = 90;
 /// The widest a line runs inside the FocusRun cloud, and the most rows it holds before it crowds the garland.
 const CLOUD_TEXT_W: f32 = 176.0;
@@ -229,7 +226,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     // the header's back is the peek at the garden: the session keeps running (#594)
     let mut ev = header(jw, &k, "", true, None).then_some(Event::Back);
     text(Style::Label.px(13.0 * m).tint(LABEL), &format!("focus · {n} min"), vec2(k.p(72.0, 0.0).x, k.p(0.0, 50.0).y), 0.0);
-    let pill = k.r(196.0, 21.0, 176.0, 32.0);
+    let pill = k.r(184.0, 21.0, 194.0, 32.0); // wide enough for "Play opens after the break" (#798)
     sv(pill, 16.0 * m, m);
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(pill.x + 18.0 * m, pill.center().y), 12.0 * m, MOON_GLOW);
     let line = seal_line(SEAL.get(), get_time());
@@ -294,12 +291,14 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     let says = spell_lines();
     let spell = &says[((f * 5.0) as usize).min(4)];
     let (paused, cheer) = (s.is_paused(), super::body_charms::said());
+    let mut asked = None; // the care line showing, if one is
     let say = if paused {
         "resting a moment~".to_string()
     } else if let Some([a, b]) = &cheer {
         format!("{a} {b}")
     } else {
         let (line, care) = pick_line(s.active_secs(now), s.start, spell);
+        asked = care;
         if let Some(id) = care.filter(|&i| LAST_CARE.swap(i, Ordering::Relaxed) != i) {
             crate::log::log("care", &format!("line={id}")); // once per showing; analytics can join it to pauses
         }
@@ -323,7 +322,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
         let c = &charms[i];
         if just.as_ref().is_some_and(|j| *j == super::body_charms::cheer(c)[0]) {
             Lit::Done
-        } else if !paused && say.contains(&c.name.chars().take(6).collect::<String>()) {
+        } else if !paused && asked.is_some_and(|id| CARE_CHARM[id] == c.name) {
             Lit::Suggested
         } else {
             Lit::Idle
@@ -405,13 +404,19 @@ fn back_out(x: f32) -> f32 {
 
 #[cfg(test)]
 mod seal_line_tests {
-    use super::seal_line;
+    use super::{seal_line, CARE_CHARM};
+
+    #[test]
+    fn every_care_charm_is_a_real_body_charm() {
+        let known: Vec<String> = coven_meta::body_charm::defaults().into_iter().chain(coven_meta::body_charm::shelf()).map(|c| c.name).collect();
+        assert!(CARE_CHARM.iter().all(|n| n.is_empty() || known.iter().any(|k| k == n)));
+    }
 
     #[test]
     fn seal_shows_for_five_seconds() {
         assert_eq!(seal_line(Some((40, 10.0)), 14.9), "+40 from your last cast");
-        assert_eq!(seal_line(Some((40, 10.0)), 15.0), "Play opens on the break");
-        assert_eq!(seal_line(None, 0.0), "Play opens on the break");
+        assert_eq!(seal_line(Some((40, 10.0)), 15.0), "Play opens after the break");
+        assert_eq!(seal_line(None, 0.0), "Play opens after the break");
     }
 }
 

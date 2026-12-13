@@ -183,6 +183,23 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
     None
 }
 
+/// A legal swap's cost: one move from the bank, none on the welcome-back gift (#301).
+fn draw_swap(bank: &mut coven_meta::MoveBank, gift: bool) {
+    if !gift {
+        bank.draw();
+    }
+}
+
+/// The run saved at Cast: an unplayed board keeps its opening and charms, and the gift is set now, so a kill before the first swap resumes free (#798).
+fn cast_run(pl: &mut Play, level: &Level, gift: bool) -> coven_meta::Run {
+    if !pl.touched {
+        pl.rec.opening = opening(level, pl);
+        pl.rec.charms = pl.placed;
+    }
+    pl.rec.gift = gift;
+    pl.rec.clone()
+}
+
 /// A frame that follows a long background gap runs the return check, as at launch (#488). True when it was a return.
 fn resume_return(save: &mut coven_meta::Save, last: u64, now: u64) -> bool {
     coven_meta::focus::backgrounded(last, now) && save.open(now)
@@ -3047,7 +3064,7 @@ async fn main() {
     // the Feed screen's (food card, last gift, tapped this visit)
     let mut feed_pick = (0, None, false);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
-    let mut gift = false; // that level is the break's welcome-back spell: free, no move drawn from the bank (#301)
+    let mut gift = pl.rec.gift; // (a resumed run keeps it) that level is the break's welcome-back spell: free, no move drawn from the bank (#301)
     let mut me = save.bumbleina.clone().unwrap_or_default();
     // desktop testing (with SIGILS_BANK): SIGILS_THEY=1 makes Bumbleina they/them, to shoot copy that fills pronouns
     if test_run && std::env::var("SIGILS_THEY").is_ok() {
@@ -3616,6 +3633,7 @@ async fn main() {
                 let h = pl.game.h;
                 let b = Board::play(screen_width(), screen_height(), pl.game.w, h).board;
                 pl.frozen = save.bank.is_empty() && !gift;
+                pl.rec.gift = gift; // saved with the run, so a kill mid-gift resumes free
                 pl.buzz = save.sounds[2];
                 if save.satchel.unlock(idx as u32 + 1) {
                     store.write(&save); // an item's unlock level: its 3 free uses
@@ -3636,9 +3654,7 @@ async fn main() {
                         store.write(&save);
                     }
                     if std::mem::take(&mut pl.swapped) {
-                        if !gift {
-                            save.bank.draw(); // every legal swap draws one move; illegal swaps never set `swapped`
-                        }
+                        draw_swap(&mut save.bank, gift); // every legal swap draws one move; illegal swaps never set `swapped`
                         save.run = Some(pl.rec.clone()); // the same write, so a resumed run never draws its moves again
                         // two takes of the same kerplunk, picked at random so swaps don't sound stamped
                         sfx::play(["swap-1", "swap-2"][macroquad::rand::gen_range(0, 2)]);
@@ -3744,13 +3760,15 @@ async fn main() {
         unpose(shown);
         let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)); // after the draw, which sets one_more on its tap
         let locked = clock.play_locked(&save);
-        if locked && evs.contains(&Event::OpenLevel) {
-            screens::why_not("focus first, then we play on your break! ✨"); // route keeps the screen; say why
+        let resting = on_break && matches!(mode, Screen::Main | Screen::FocusDone);
+        if evs.contains(&Event::OpenLevel) && (locked || resting) {
+            // route keeps the screen; say why
+            screens::why_not(if locked { "focus first, then we play on your break! ✨" } else { "rest first, then we play! ✨" });
         }
         // step calls route for each event until one routes, so only that one may sound
         let route = |ev| {
             let sound = event_sound(&ev);
-            let (to, effects) = screen::route(mode, ev, desktop, locked);
+            let (to, effects) = screen::route(mode, ev, desktop, locked, resting);
             let to = screens::garden::back_to(from_garden, mode, to);
             if screen::moves(mode, to, card, &effects) {
                 if !press_sounds(true, sound).contains(&"ui-tap") {
@@ -3810,6 +3828,9 @@ async fn main() {
                 me = save.bumbleina.clone().unwrap_or_default();
                 bee.outfit = me.outfit as usize;
             }
+            if screen::gift_ends(mode, to, pl.touched) {
+                (one_more, gift) = (false, false);
+            }
             if mode == Screen::Play && to != mode {
                 // however Play is left (HUD pause, back gesture, level end), the hint must not wait behind it or return on Resume
                 pl.idle = 0.0;
@@ -3863,11 +3884,7 @@ async fn main() {
                     swap
                 });
                 start_intro(&mut pl, &save, idx as u32 + 1, teach);
-                if !pl.touched {
-                    pl.rec.opening = opening(&levels[idx], &pl);
-                    pl.rec.charms = pl.placed;
-                }
-                save.run = Some(pl.rec.clone()); // the cast charms are spent: keep their board
+                save.run = Some(cast_run(&mut pl, &levels[idx], gift)); // the cast charms are spent: keep their board
                 store.write(&save);
             }
             nudge = screens::stop_nudge::shows(to, card, save.today.nudge_due()); // the one call site
@@ -4417,6 +4434,19 @@ mod tests {
         let back = Play::resume(&level, &run, &coven_meta::Save::new()).unwrap();
         assert_eq!((&back.game.cells, back.game.moves_left, &back.game.goals, &back.game.frost), (&pl.game.cells, pl.game.moves_left, &pl.game.goals, &pl.game.frost));
         assert_eq!((&back.shown, back.placed, back.touched, &back.rec), (&pl.game.cells, [false, true, false], true, &pl.rec));
+        // the gift is saved at Cast, so a kill before the first swap resumes free (#798)
+        let mut fresh = Play::new(&level, 9, 7);
+        let cast = coven_meta::Save::from_json(&coven_meta::Save { run: Some(cast_run(&mut fresh, &level, true)), ..coven_meta::Save::new() }.to_json()).unwrap().run.unwrap();
+        assert!(Play::resume(&level, &cast, &coven_meta::Save::new()).unwrap().rec.gift);
+        // the welcome-back gift survives a kill, and its swaps draw nothing
+        let free = coven_meta::Run { gift: true, ..run.clone() };
+        let back = Play::resume(&level, &free, &coven_meta::Save::new()).unwrap();
+        assert!(back.rec.gift && !run.gift);
+        let mut bank = coven_meta::MoveBank { moves: 5 };
+        draw_swap(&mut bank, back.rec.gift);
+        assert_eq!(bank.moves, 5);
+        draw_swap(&mut bank, run.gift);
+        assert_eq!(bank.moves, 4);
         // a hand-edited run that would hang the deal or draw a missing gem is refused
         for bad in [coven_meta::Run { palette: vec![0, 0, 0], ..run.clone() }, coven_meta::Run { palette: vec![0, 1], ..run.clone() }, coven_meta::Run { opening: vec![(0, 9, 0)], ..run.clone() }] {
             assert!(Play::resume(&level, &bad, &coven_meta::Save::new()).is_none());
@@ -4915,7 +4945,7 @@ mod tests {
 
     #[test]
     fn locked_play_is_silent_and_combos_name_one_clip() {
-        let locked = screen::route(Screen::Main, Event::OpenLevel, true, true);
+        let locked = screen::route(Screen::Main, Event::OpenLevel, true, true, false);
         assert!(!screen::moves(Screen::Main, locked.0, None, &locked.1));
         assert!(screen::moves(Screen::Main, Screen::Main, None, &[Effect::NewLevel]));
         // a due BreakOver turns "one more level" back into BreakOver: no move, so no sound
