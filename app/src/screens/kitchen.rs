@@ -593,7 +593,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
         draw_circle(bc.x, bc.y, 8.0 * m, GLOW_GOLD);
         text(Style::Small.px(11.0 * m).tint(INK), &left.to_string(), vec2(bc.x, bc.y + 4.0 * m), 0.5);
         place::caption(c, r, ing.name(), picked, 1.0, m);
-        if shelf.tapped(round_hit(c, r + 10.0 * m)) && moving.is_none() {
+        if shelf.tapped(hit) && moving.is_none() {
             put(&mut sel, ing, left);
         }
     }
@@ -626,7 +626,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
                 let ing = held[d.i];
                 let left = ing.held(&save.garden, &save.barn).saturating_sub(sel.iter().filter(|&&s| s == Some(ing)).count() as u32);
                 put(&mut sel, ing, left);
-                crate::ui::control::landed(round_hit(pot_at(big, m), 70.0 * m));
+                crate::ui::control::landed(Rect::new(pot_at(big, m).x - 70.0 * m, pot_at(big, m).y - 70.0 * m, 140.0 * m, 140.0 * m));
             }
         }
     }
