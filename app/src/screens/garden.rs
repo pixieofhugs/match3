@@ -424,8 +424,18 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
                 None => soil_mound(c + vec2(0.0, r * 0.35), r * 0.9, m, now),
             });
             place::progress_ring(c, r, GREEN as usize, p.frac, m);
+            if p.bloomed && std::env::var("SIGILS_LANTERN").is_ok() {
+                // #592 prototype: lit from inside, a warm lantern breath instead of the dot
+                let b = 0.85 + 0.15 * (now * 2.0 + i as f32 * 0.7).sin();
+                jw.glow(c, r * 2.6 * b, fade(LAMP, 0.6));
+                draw_circle(c.x, c.y, r - 2.0 * m, fade(LAMP, 0.16 * b)); // warm from inside
+                draw_circle_lines(c.x, c.y, r + 1.5 * m, 2.5 * m, fade(LAMP, 0.85 * b));
+                draw_circle_lines(c.x, c.y, r + 1.5 * m, 1.0 * m, fade(WHITE, 0.8));
+            }
             if p.bloomed {
-                notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
+                if std::env::var("SIGILS_LANTERN").is_err() {
+                    notify_dot(jw, c + vec2(r * 0.74, -r * 0.74), 7.5 * m, "", now);
+                }
                 if let Some(b) = save.garden.bloom_in(i) {
                     if b.shimmer {
                         super::bloom::shimmer(jw, c, r * 0.9, now);
@@ -463,7 +473,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     // the ribbon, the herbarium and the pantry
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     let todo = act(&save.garden, pick);
-    if moving.is_none() && place::ribbon_w(jw, &k, todo.label(), e, now, 206.0) {
+    if moving.is_none() && place::ribbon_w(jw, &k, if std::env::var("SIGILS_HARVESTALL").is_ok() { "harvest all" } else { todo.label() }, e, now, 206.0) {
         ev = perform(save, pick, todo, get_time());
         if todo == Act::Harvest {
             store.write(save);
