@@ -2525,12 +2525,12 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
         }
     };
     screens::section_head(jw, &k, 215.0, 4, "Focus", now);
-    rows(240.0, 4, &[("Face-down focus", FaceDown), ("your charms", Charms), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev, tutorial, calm, facedown);
+    rows(240.0, 4, &[("face-down focus", FaceDown), ("your charms", Charms), ("distraction apps", Apps), ("usage access", Usage)], &mut ev, tutorial, calm, facedown);
 
     screens::section_head(jw, &k, 438.0, 5, name, now);
     sv_calm(k.r(16.0, 463.0, 358.0, 84.0), 18.0 * m, m);
     chibi::draw(bee.art, chibi::Act::Settings, k.r(24.0, 469.0, 60.0, 72.0));
-    text(Style::SpeechLarge.px(20.0 * m).tint(BLUSH), name, vec2(k.p(104.0, 0.0).x, k.p(0.0, 488.0).y), 0.0);
+    text(Style::Body.px(17.0 * m).tint(CREAM), name, vec2(k.p(104.0, 0.0).x, k.p(0.0, 488.0).y), 0.0);
     for (i, label) in ["name, pronouns, title", "hair and outfit"].into_iter().enumerate() {
         let ry = 492.0 + i as f32 * 24.0;
         text(Style::Body.px(14.0 * m).tint(SILVER), label, vec2(k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y), 0.0);
@@ -2541,10 +2541,10 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
     }
 
     screens::section_head(jw, &k, 561.0, 2, "About", now);
-    rows(586.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial), ("Calm pages", Calm)], &mut ev, tutorial, calm, facedown);
+    rows(586.0, 2, &[("play stats", Stats), ("credits and licences", Soon), ("back up save", Soon), ("tutorial", Tutorial), ("calm pages", Calm)], &mut ev, tutorial, calm, facedown);
     let fy = k.p(0.0, 834.0).y; // the About card grew two rows, so the footer drops to clear it
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 14.0 * m, MOON_GLOW);
-    text(Style::Speech.px(14.0 * m).tint(LABEL), &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), vec2(k.p(195.0, 0.0).x, fy), 0.5);
+    text(Style::Caption.px(13.0 * m).tint(LABEL), &format!("starshine sigils · v{}", env!("CARGO_PKG_VERSION")), vec2(k.p(195.0, 0.0).x, fy), 0.5);
     ev
 }
 

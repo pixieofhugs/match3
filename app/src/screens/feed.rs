@@ -174,7 +174,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         rrect_fill(tag, 10.0 * m, |_| TAG_INK);
         outline(&rrect_points(tag, 10.0 * m), 1.5 * m, BLUSH);
         text(Style::Small.px(11.0 * m).tint(LABEL), &me.fill("{they} {is|are} wishing for"), vec2(tag.center().x, tag.y + 16.0 * m), 0.5);
-        text(Style::Speech.px(15.0 * m).tint(BLUSH), w.name(), vec2(tag.center().x, tag.y + 34.0 * m), 0.5);
+        text(Style::Body.px(17.0 * m).tint(CREAM), w.name(), vec2(tag.center().x, tag.y + 34.0 * m), 0.5);
         jewel::sparkle(vec2(tag.right() - 4.0 * m, tag.y + 3.0 * m), 9.0 * m, 0.0, BLUSH);
     }
     twinkle(jw, k.p(334.0, 110.0), 24.0 * m, now, 0.0);
@@ -193,7 +193,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     } else {
         (format!("{left} more meal{}", if left == 1 { "" } else { "s" }), "until {they} make{s|} you a gift")
     };
-    text(Style::SpeechLarge.px(18.0 * m).tint(BLUSH), &l1, vec2(x(138.0), y(432.0)), 0.0);
+    text(Style::Body.px(17.0 * m).tint(CREAM), &l1, vec2(x(138.0), y(432.0)), 0.0);
     text(Style::Caption.px(12.0 * m).tint(LABEL), &me.fill(l2), vec2(x(138.0), y(452.0)), 0.0);
     let gift = k.p(344.0, 434.0);
     jw.glow(gift, (30.0 + 4.0 * (now * 2.0).sin()) * m, fade(PINK, 0.4));

@@ -165,18 +165,46 @@ pub struct Pen {
     drop: Drop,
     /// The drop's colour, when not the drop's own.
     drop_col: Option<Color>,
+    /// Drawn lowercase (a Display pen moved to Body by the #647 rules).
+    lower: bool,
+}
+
+/// #647 prototype (design-type only): the type rules. One ladder per face (mock px); Cinzel 13 (short caps labels) or 18+,
+/// never under 13 (it becomes Mystery Quest), Mystery Quest never under 13, Pacifico 15 or 20. `down` snaps to the step at or below.
+fn rule(face: Face, px: f32, down: bool) -> (Face, f32, bool) {
+    let m = crate::Mock::new().m;
+    let s = px / m;
+    let snap = |steps: &[f32]| -> f32 {
+        let f = if down { steps.iter().rev().find(|&&x| x <= s + 0.01).copied().unwrap_or(steps[0]) } else { *steps.iter().min_by(|a, b| (*a - s).abs().total_cmp(&(*b - s).abs())).unwrap() };
+        f * m
+    };
+    match face {
+        Face::Display if s < 12.5 => (Face::Body, snap(&[13.0, 15.0, 17.0]), true),
+        Face::Display if s > 34.0 => (face, px, false),
+        Face::Display => (face, snap(&[13.0, 18.0, 24.0, 32.0]), false),
+        Face::Body if s > 19.0 => (face, px, false),
+        Face::Body => (face, snap(&[13.0, 15.0, 17.0]), false),
+        Face::Voice if s > 22.0 => (face, px, false),
+        Face::Voice => (face, snap(&[15.0, 20.0]), false),
+    }
 }
 
 impl From<Style> for Pen {
     fn from(s: Style) -> Pen {
         let sp = s.spec();
-        Pen { face: sp.face, size: sp.size * crate::Mock::new().m, col: sp.col, drop: sp.drop, drop_col: None }
+        let (face, size, lower) = rule(sp.face, sp.size * crate::Mock::new().m, false);
+        Pen { face, size, col: sp.col, drop: sp.drop, drop_col: None, lower }
     }
 }
 
 impl Pen {
     pub fn px(self, size: f32) -> Pen {
-        Pen { size, ..self }
+        self.sized(size, false)
+    }
+    fn sized(self, size: f32, down: bool) -> Pen {
+        let face = if self.lower { Face::Display } else { self.face };
+        let (face, size, lower) = rule(face, size, down);
+        Pen { face, size, lower, ..self }
     }
     pub fn tint(self, col: Color) -> Pen {
         Pen { col, ..self }
@@ -190,7 +218,7 @@ impl Pen {
     }
     /// Shrunk, never grown, so `s` fits `w` on one line.
     pub fn fit(self, s: &str, w: f32) -> Pen {
-        self.px(self.size.min(self.size * w / measure(self, s).max(1.0)))
+        self.sized(self.size.min(self.size * w / measure(self, s).max(1.0)), true)
     }
     /// How far the baseline sits below the line's middle, from the face's cap height.
     pub fn mid(self) -> f32 {
@@ -226,12 +254,16 @@ fn raw_width(p: Pen, s: &str) -> f32 {
 /// The width of `s` in `p`.
 pub fn measure(p: impl Into<Pen>, s: &str) -> f32 {
     let p = p.into();
+    let low = if p.lower { s.to_lowercase() } else { String::new() };
+    let s = if p.lower { low.as_str() } else { s };
     runs(s).iter().map(|&(t, c)| raw_width(p, t) + c.and_then(symbol).map_or(0.0, |a| a * p.size)).sum()
 }
 
 /// One line with its baseline at `at.y`, and its left edge (`align` 0), centre (0.5) or right edge (1) at `at.x`.
 pub fn text(p: impl Into<Pen>, s: &str, at: Vec2, align: f32) {
     let p = p.into();
+    let low = if p.lower { s.to_lowercase() } else { String::new() };
+    let s = if p.lower { low.as_str() } else { s };
     let m = crate::Mock::new().m;
     let w = measure(p, s);
     let x = at.x + w * (0.5 - align) - w / 2.0;
