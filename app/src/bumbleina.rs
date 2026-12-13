@@ -45,6 +45,8 @@ pub struct Rig {
     /// One body per outfit (dress, overalls, prince). All share the same head pixels, so every face layer fits every outfit.
     bodies: [Texture2D; 3],
     pub outfit: usize,
+    /// Which chibi art the pages show (set from her pronouns, see `chibi::Art`).
+    pub art: crate::chibi::Art,
     /// Set by whoever drives her; nothing in the game sets it yet. Dev preview: SIGILS_FACE=wink|sleepy|surprised.
     pub expression: Expression,
     /// Side curls per outfit: [left, right]. Cut out by tools/art/split_hair.py at CURL_AT.
@@ -176,6 +178,7 @@ impl Rig {
                 tex(include_bytes!("../art/bumbleina/body-prince.png")),
             ],
             outfit: 0,
+            art: Default::default(),
             expression: match std::env::var("SIGILS_FACE").as_deref() {
                 Ok("wink") => Expression::Wink,
                 Ok("sleepy") => Expression::Sleepy,
@@ -207,12 +210,8 @@ impl Rig {
         }
     }
 
-    /// Draws her standing with her feet at `feet`, `height` pixels tall. `t` is seconds.
-    pub fn draw(&self, feet: Vec2, height: f32, t: f32, talking: bool) {
-        self.draw_waving(feet, height, t, talking, -1.0);
-    }
-
-    /// `draw`, plus a wave `wave` seconds in (outside 0..WAVE her arm rests). Only outfits with arm art wave.
+    /// Draws her standing with her feet at `feet`, `height` pixels tall, a wave `wave` seconds in (outside 0..WAVE her arm rests).
+    /// Only the desktop rig preview (`Screen::Rig`) draws her this way now: the pages use `chibi`. Only outfits with arm art wave.
     pub fn draw_waving(&self, feet: Vec2, height: f32, t: f32, talking: bool, wave: f32) {
         let o = self.outfit % self.bodies.len();
         let body = &self.bodies[o];

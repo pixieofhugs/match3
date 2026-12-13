@@ -1,4 +1,5 @@
 mod blockers;
+mod chibi;
 mod bumbleina;
 mod effects;
 mod jewel;
@@ -1564,8 +1565,8 @@ fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
         .collect()
 }
 /// "Main" from the UI spec: the hub and start screen (#398). Real state: the player level, the move bank, kingdom
-/// progress (`kingdom` is levels won and levels there are) and the level to play. Her mirror (the wardrobe is not built, so
-/// a tap says so), her wish, today's question tucked into the mirror's frame, the four places (only the Garden is lived in
+/// progress (`kingdom` is levels won and levels there are) and the level to play. Her chibi (the wardrobe is not built, so
+/// a tap says so), her wish, today's question on its own place, the four places (only the Garden is lived in
 /// until the others' levels), and the Focus, Play and Feed lockets on the vanity top.
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
 /// unbroken, so a gem on the Focus locket opens it (#259).
@@ -1574,7 +1575,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
-    // its parts arrive top to bottom (#357): the top bar, the sky and mirror, the places, the vanity top
+    // its parts arrive top to bottom (#357): the top bar, the sky and her, the places, the vanity top
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     // top bar: level locket, move bank, settings
     let lk = k.p(45.0, 45.0);
@@ -1616,7 +1617,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         text(Style::Body.px(size).tint(LABEL), b, vec2(x + measure(Style::Body.px(size), a) + gap, y), 0.0);
     }
 
-    // the way home: cloud isles climb the sky and arc over her mirror to the castle
+    // the way home: cloud isles climb the sky and arc over her to the castle
     stage::part(1, k.r(0.0, 84.0, 390.0, 340.0));
     screens::road::way_home(&k, jw, now, kingdom);
     let at = screens::road::road_at(|x, y| k.p(x, y));
@@ -1626,12 +1627,12 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
     }
 
-    // Bumbleina in her mirror (the glass at mock 118,152, 154x262); the wardrobe opens from it once it is sewn
-    let glass = k.r(118.0, 152.0, 154.0, 262.0);
-    screens::mirror(jw, bee, k.r(105.5, 121.5, 179.0, 304.7), m, now);
-    // today's question page sits on the frame; a tap on it opens the journal, not the wardrobe line
-    let pc = vec2(glass.x - 2.0 * m, glass.bottom() - 26.0 * m) + vec2(0.0, (now * 1.6).sin() * 1.5 * m);
-    let page = Rect::new(pc.x - 28.0 * m, pc.y - 34.0 * m, 60.0 * m, 60.0 * m);
+    // Bumbleina waves hello where the way home arcs over her; the wardrobe opens from her once it is sewn
+    let glass = k.r(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3);
+    chibi::draw(bee.art, chibi::Act::Main, glass, now);
+    // today's question page has its own place beside her, as big as a place button; a tap on it opens the journal, not the wardrobe line
+    let pc = k.p(60.0, 462.0) + vec2(0.0, (now * 1.6).sin() * 1.5 * m);
+    let page = Rect::new(pc.x - 42.0 * m, pc.y - 48.0 * m, 84.0 * m, 84.0 * m);
     if !on_road && !(ask && page.contains(pointer())) {
         blocked(glass, "my wardrobe is still being sewn ✨");
     }
@@ -1647,21 +1648,22 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         let (lines, go) = wish_card(want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, Some(1)); // her one line, lit
     }
-    // today's question: her cream page tucked into the mirror's frame, a gem dot on its corner
+    // today's question: her cream page on its own place, a gem dot on its corner
     if ask {
-        let pts = [pc + vec2(-16.0, 14.0) * m, pc + vec2(14.0, 18.0) * m, pc + vec2(18.0, -14.0) * m, pc + vec2(-12.0, -18.0) * m];
+        let s = 1.4 * m;
+        let pts = [pc + vec2(-16.0, 14.0) * s, pc + vec2(14.0, 18.0) * s, pc + vec2(18.0, -14.0) * s, pc + vec2(-12.0, -18.0) * s];
         draw_triangle(pts[0], pts[1], pts[2], PAPER_TOP);
         draw_triangle(pts[0], pts[2], pts[3], PAPER_FOOT);
         for i in 0..3 {
             let y = -6.0 + i as f32 * 7.0;
-            draw_line(pc.x - 9.0 * m, pc.y + y * m, pc.x + 9.0 * m, pc.y + (y + 1.5) * m, 0.8 * m, fade(PAPER_RULE, 0.8));
+            draw_line(pc.x - 9.0 * s, pc.y + y * s, pc.x + 9.0 * s, pc.y + (y + 1.5) * s, 0.8 * m, fade(PAPER_RULE, 0.8));
         }
-        screens::notify_dot(jw, pc + vec2(17.0, -17.0) * m, 9.5 * m, "?", now);
+        screens::notify_dot(jw, pc + vec2(17.0, -17.0) * s, 9.5 * m, "?", now);
         if tapped(page) {
             ev = Some(Event::OpenJournal);
         }
     }
-    // now and then Bumbleina brings an old answer back up, in a speech bubble by the mirror
+    // now and then Bumbleina brings an old answer back up, in a speech bubble by her
     if let Some(line) = recall {
         let lines = wrap(Style::Speech.px(13.0 * m), line, 196.0 * m);
         let h = 30.0 + 19.0 * lines.len() as f32;
@@ -1802,9 +1804,11 @@ fn used_up_names_the_bench_only_for_bench_made_items() {
 /// The places' names (the Garden is always awake); the level each wakes at is its row in `xp::UNLOCKS`.
 const PLACES: [&str; 4] = ["garden", "kitchen", "caves", "barn"];
 /// Main's way-home tap circles, in mock px about each `road_at` point: the isles (0), then the castle (1), which is
-/// drawn 30,22 to its right and below. They follow the road's bend, clear of the mirror's glass.
+/// drawn 30,22 to its right and below. They follow the road's bend, clear of her.
 const ROAD_TAP_AT: [Vec2; 2] = [Vec2::ZERO, vec2(30.0, 10.0)];
 const ROAD_TAP_R: [f32; 2] = [34.0, 40.0];
+/// Where she floats on Main (mock px x, y, w, h): her sprite is fitted into it, feet on its bottom.
+const MAIN_HER: (f32, f32, f32, f32) = (108.0, 157.0, 150.0, 213.0);
 
 /// Her ask while the wish's seed waits on mana; the colour and resource words come in from the name table (#383).
 fn plant_line(colour: &str, mana: &str) -> String {
@@ -2138,7 +2142,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
         text(Style::Label.px(13.0 * m).tint(LABEL), "your charms are back in the satchel ✨", vec2(k.p(195.0, 0.0).x, k.p(0.0, 436.0).y), 0.5);
     }
     stage::part(5, k.r(16.0, 446.0, 116.0, 190.0));
-    screens::mirror(jw, bee, k.r(16.0, 446.0, 116.0, 190.0), m, now);
+    chibi::draw(bee.art, chibi::Act::OutOfMoves, k.r(0.0, 450.0, 150.0, 180.0), now);
     let say = k.r(150.0, 458.0, 210.0, 80.0);
     stage::part(6, say);
     screens::cloud(&k, say, &["that's okay!", "so cloudy today"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(74.0, 500.0)), now);
@@ -2301,7 +2305,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     stage::part(8, Rect::new(0.0, 0.0, w, h));
     // Bumbleina rises in at the bottom right, waves, and says so in her cloud
     let rise = keys(((t - 0.25) / 0.5).clamp(0.0, 1.0), &[(0.0, 1.0), (0.6, 0.12), (1.0, 0.0)]);
-    bee.draw_waving(k.p(323.0, 1010.0 + rise * 260.0), 360.0 * m, now, (0.5..1.7).contains(&t), t - 0.8);
+    chibi::draw(bee.art, chibi::Act::Win, k.r(228.0, 606.0 + rise * 260.0, 156.0, 220.0), now);
     if t > 1.2 {
         let say = k.r(186.0, 640.0, 120.0, 60.0);
         screens::cloud(&k, say, &["we did it!"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(318.0, 712.0)), now);
@@ -2385,7 +2389,7 @@ enum Setting {
     /// Not built yet.
     Soon,
 }
-/// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with the mirror.
+/// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with her bust.
 /// `apps_on`: block-listed apps switched on.
 #[allow(clippy::too_many_arguments)]
 fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, name: &str, apps_on: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
@@ -2441,7 +2445,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
 
     screens::section_head(jw, &k, 406.0, 5, name, now);
     sv_calm(k.r(16.0, 431.0, 358.0, 112.0), 18.0 * m, m);
-    screens::mirror(jw, bee, k.r(32.0, 454.0, 54.0, 84.0), m, now);
+    chibi::draw(bee.art, chibi::Act::Settings, k.r(24.0, 454.0, 70.0, 84.0), now);
     text(Style::SpeechLarge.px(20.0 * m).tint(BLUSH), name, vec2(k.p(104.0, 0.0).x, k.p(0.0, 470.0).y), 0.0);
     for (i, label) in ["name, pronouns, title", "hair and outfit"].into_iter().enumerate() {
         let ry = 480.0 + i as f32 * 30.0;
@@ -2489,7 +2493,7 @@ fn grow(r: Rect, by: f32) -> Rect {
     Rect::new(r.x - by, r.y - by, r.w + 2.0 * by, r.h + 2.0 * by)
 }
 
-/// "BankEmpty" (#363): the board waits under Bumbleina's mirror while she asks you to focus with her. Never a fail.
+/// "BankEmpty" (#363): the board waits under chibi Bumbleina while she asks you to focus with her. Never a fail.
 /// "Focus together" goes to FocusSetup and the garden charm to Main, both keeping the board.
 fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
@@ -2498,7 +2502,7 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     backdrop(SCRIM.with_alpha(0.55)); // no card, so the board sits further back
     popup_frame(k.r(14.0, 136.0, 362.0, 600.0), m);
     stage::part(1, k.r(24.0, 168.0, 150.0, 250.0));
-    screens::mirror(jw, bee, k.r(24.0, 168.0, 150.0, 250.0), m, now);
+    chibi::draw(bee.art, chibi::Act::BankEmpty, k.r(10.0, 169.0, 166.0, 167.0), now);
     let say = k.r(186.0, 196.0, 190.0, 84.0);
     stage::part(2, say);
     screens::cloud(&k, say, &["out of moves!", "focus with me?"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)), now);
@@ -2951,15 +2955,19 @@ async fn main() {
         me.pronouns = coven_meta::copy::Pronouns::they_them();
         save.bumbleina = Some(me.clone());
     }
+    // SIGILS_HE=1 makes her he/him, to shoot the boy art
+    if test_run && std::env::var("SIGILS_HE").is_ok() {
+        me.pronouns = coven_meta::copy::Pronouns::he_him();
+        save.bumbleina = Some(me.clone());
+    }
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
     let lines = coven_meta::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap_or_else(|e| panic!("assets/bumbleina.txt {e}"));
-    let art = std::thread::spawn(|| plants::decode_all(&[&[screens::FRAME_PNG][..], &screens::PLACE_PNG].concat())); // the mirror frame and the places decode beside the plants
+    let art = std::thread::spawn(|| plants::decode_all(&screens::PLACE_PNG)); // the places decode beside the plants
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
     let mushrooms = plants::Plants::mushrooms();
     let art = art.join().expect("art decode");
-    screens::set_frame(&art[0]);
-    screens::set_places(&art[1..]);
+    screens::set_places(&art);
     // the pot sheet's (seed card, mana colour), and what the last level paid into the garden
     let mut pot_pick = (0, coven_meta::garden::GREEN);
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
@@ -3335,6 +3343,7 @@ async fn main() {
         if !matches!(mode, Screen::FocusSetup) {
             face_down.stop(); // the accelerometer only runs on FocusSetup (#726)
         }
+        bee.art = chibi::Art::of(&me.pronouns); // her pronouns pick her art, Create's draft included
         match mode {
             Screen::Rig => {
                 // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves
@@ -3408,7 +3417,7 @@ async fn main() {
                     evs.push(Event::Begin);
                 }
                 evs.extend(ev);
-                screens::poke::at_with(&me, Mock::new().r(124.0, 100.0, 114.0, 200.0), &coven_meta::copy::FOCUS_POKES); // focus lines, not the garden's (#338)
+                screens::poke::at_with(&me, Mock::new().r(115.0, 70.0, 160.0, 176.0), &coven_meta::copy::FOCUS_POKES); // focus lines, not the garden's (#338)
             }
             Screen::Apps { .. } => {
                 let (ev, changed) = screens::apps::draw(&mut save.apps, &recent, &labels, &jw);
@@ -3427,7 +3436,7 @@ async fn main() {
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
-            Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
+            Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::BarnPlace => evs.extend(screens::barn::draw(&mut save, &store, &jw)),
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::KitchenPlace => evs.extend(screens::kitchen::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
@@ -3439,13 +3448,13 @@ async fn main() {
             Screen::Reunion => evs.extend(screens::reunion::draw(&me, &mut save, &store, &jw, &bee)),
             Screen::Create { editing } => {
                 evs.extend(screens::create::draw(&mut me, editing, &mut save, &store, &jw, &bee));
-                screens::poke::at(&me, Mock::new().r(155.0, 88.0, 80.0, 166.0));
+                screens::poke::at(&me, Mock::new().r(103.0, 88.0, 184.0, 166.0));
                 bee.outfit = me.outfit as usize;
             }
             Screen::StarterGift => evs.extend(screens::starter_gift::draw(&me, &jw, &bee)),
             Screen::BreakOver => {
                 evs.extend(screens::break_over::draw(&mut save, clock.now, &mut one_more, &jw, &bee));
-                screens::poke::at(&me, Mock::new().r(135.0, 126.0, 120.0, 270.0));
+                screens::poke::at(&me, Mock::new().r(65.0, 95.0, 260.0, 200.0));
             }
             _ => {
                 // the board, under whichever popup is open; it only moves while it's the Play screen
@@ -3575,7 +3584,7 @@ async fn main() {
                     _ => None,
                 });
                 if mode == Screen::BankEmpty && !nudge {
-                    screens::poke::at(&me, Mock::new().r(24.0, 168.0, 150.0, 250.0)); // her mirror in draw_bank_empty
+                    screens::poke::at(&me, Mock::new().r(10.0, 169.0, 166.0, 167.0)); // her in draw_bank_empty
                 }
             }
         }
@@ -4082,7 +4091,7 @@ mod tests {
         assert_eq!(fall(&b, vec2(0.0, 60.0), 16), 0.0);
     }
     #[test]
-    fn main_road_taps_cover_every_isle_and_miss_the_mirror() {
+    fn main_road_taps_cover_every_isle_and_miss_her() {
         use super::{ROAD_TAP_AT, ROAD_TAP_R};
         use macroquad::prelude::{vec2, Rect};
         let at = super::screens::road::road_at(|x, y| vec2(x, y));
@@ -4094,12 +4103,12 @@ mod tests {
             }
             let _ = c;
         }
-        // the glass (118,152, 154x262) answers the mirror line, so no road circle may reach into it
-        let glass = Rect::new(118.0, 152.0, 154.0, 262.0);
+        // she (her box on Main, mock px) answers the poke line, so no road circle may reach into it
+        let her = Rect::new(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3);
         for (i, &c) in at.iter().enumerate() {
             let p = c + ROAD_TAP_AT[i / 10];
-            let nearest = vec2(p.x.clamp(glass.x, glass.right()), p.y.clamp(glass.y, glass.bottom()));
-            assert!((nearest - p).length() >= ROAD_TAP_R[i / 10], "road circle {i} overlaps the mirror's glass");
+            let nearest = vec2(p.x.clamp(her.x, her.right()), p.y.clamp(her.y, her.bottom()));
+            assert!((nearest - p).length() >= ROAD_TAP_R[i / 10], "road circle {i} overlaps her");
         }
     }
 

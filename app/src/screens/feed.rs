@@ -1,4 +1,4 @@
-//! "Feed": a tea table under Bumbleina's mirror. Her harvested food sits in porcelain bowls on lace runners; tap one,
+//! "Feed": a tea table with Bumbleina snacking over it. Her harvested food sits in porcelain bowls on lace runners; tap one,
 //! then the ribbon: each food lights one star of her heart, and a full heart brings a seed she made and starts again.
 //! The sheet stays open to feed more. Her wish (#14) hangs under her cloud as a tag; picking that food turns Feed
 //! into Give, which grants it.
@@ -39,7 +39,7 @@ struct Hold {
 }
 thread_local! {
     static HOLD: std::cell::Cell<Option<Hold>> = const { std::cell::Cell::new(None) };
-    /// A food let go off the mirror, floating home: its bowl, where it was let go, and when.
+    /// A food let go off her, floating home: its bowl, where it was let go, and when.
     static HOME: std::cell::Cell<Option<(usize, Vec2, f64)>> = const { std::cell::Cell::new(None) };
     static WAS_DOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -131,11 +131,11 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let (mut hold, home) = (HOLD.get(), HOME.get());
 
     let back = header(jw, &k, "Feed", true, None);
-    // Bumbleina in her chapel mirror, saying one thing in her cloud; her wish hangs under it as a tag. It starts
-    // under the header's title.
-    jw.glow(k.p(195.0, 190.0), 150.0 * m, GLOW_LAVENDER.with_alpha(0.3));
-    let her = k.r(150.0, 76.0, 150.0, 246.0);
-    mirror(jw, bee, her, m, now);
+    // Bumbleina snacking over the tea table, saying one thing in her cloud; her wish hangs under it as a tag. It starts
+    // under the header's title. A food let go anywhere on her feeds her.
+    jw.glow(k.p(200.0, 157.0), 130.0 * m, GLOW_LAVENDER.with_alpha(0.3));
+    let her = k.r(125.0, 76.0, 150.0, 170.0);
+    chibi::draw(bee.art, chibi::Act::Feed, k.r(125.0, 83.5, 150.0, 147.0), now);
     let wished = chosen.is_some() && chosen == save.want;
     // desktop testing (with SIGILS_BANK): SIGILS_FED_T=s pins the feeding moment's clock, to shoot each beat
     static FED_PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
@@ -350,7 +350,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     })
 }
 
-/// Feeds `s` (Give when it is her wish) from `bowl`: the ribbon's press and a bowl dropped on her mirror both come here.
+/// Feeds `s` (Give when it is her wish) from `bowl`: the ribbon's press and a bowl dropped on her both come here.
 fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, s: Species, wished: bool, bowl: Vec2) {
     on_fed(pick);
     let before = save.garden.energy as usize;

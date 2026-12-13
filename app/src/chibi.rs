@@ -1,0 +1,125 @@
+//! Chibi Bumbleina (#599, #673): one sprite per page activity and art, hovering where the page's action is.
+//! The player's pronouns pick the art (girl / neutral / boy), never the outfit. Screens never name a file:
+//! they call `draw` with an `Act` and a rect, and the shared `Rig::art` says which of the three she wears.
+//! Motion is parts only (design/bumbleina-rig.md): a gentle hover bob. The wings are baked into each sprite and no clean wing layer can be cut by machine, so no flutter yet (#758).
+use coven_meta::copy::Pronouns;
+use macroquad::prelude::*;
+use std::{cell::RefCell, collections::HashMap};
+
+use crate::stage::draw_texture_ex;
+
+/// Which of the three arts she wears.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub enum Art {
+    #[default]
+    Girl,
+    Neutral,
+    Boy,
+}
+
+impl Art {
+    /// she/her is girl, he/him is boy; they/them or any custom set is neutral (Molly, 2026-12-12).
+    pub fn of(p: &Pronouns) -> Art {
+        if *p == Pronouns::she_her() {
+            Art::Girl
+        } else if *p == Pronouns::he_him() {
+            Art::Boy
+        } else {
+            Art::Neutral
+        }
+    }
+}
+
+/// What she is doing: the page she is on.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Act {
+    Main,
+    FocusSetup,
+    FocusRun,
+    FocusDone,
+    BreakOver,
+    BankEmpty,
+    OutOfMoves,
+    Reunion,
+    Feed,
+    Bloom,
+    Garden,
+    /// Cut at the waist, to sink into the pot.
+    Kitchen,
+    Win,
+    /// Head and shoulders.
+    Settings,
+    Create,
+    StarterGift,
+}
+
+/// `$a` is the file name before the art, `$b` after it.
+macro_rules! sprites {
+    ($($act:ident => ($a:literal, $b:literal)),* $(,)?) => {
+        fn bytes(act: Act, art: Art) -> &'static [u8] {
+            match (act, art) {
+                $(
+                    (Act::$act, Art::Girl) => include_bytes!(concat!("../art/bumbleina/chibi/", $a, "girl", $b, ".png")).as_slice(),
+                    (Act::$act, Art::Neutral) => include_bytes!(concat!("../art/bumbleina/chibi/", $a, "neutral", $b, ".png")).as_slice(),
+                    (Act::$act, Art::Boy) => include_bytes!(concat!("../art/bumbleina/chibi/", $a, "boy", $b, ".png")).as_slice(),
+                )*
+            }
+        }
+    };
+}
+sprites! {
+    Main => ("main-", ""), FocusSetup => ("focus-setup-", ""), FocusRun => ("focus-run-", ""),
+    FocusDone => ("focus-done-", ""), BreakOver => ("break-over-", ""), BankEmpty => ("bank-empty-", ""),
+    OutOfMoves => ("out-of-moves-", ""), Reunion => ("reunion-", ""), Feed => ("feed-", ""), Bloom => ("bloom-", ""),
+    Garden => ("garden-", ""), Kitchen => ("kitchen-", "-waist"), Win => ("win-", ""), Settings => ("settings-", ""),
+    Create => ("create-", ""), StarterGift => ("starter-gift-", ""),
+}
+
+thread_local! {
+    /// Each sprite, decoded on first use.
+    static TEX: RefCell<HashMap<(Act, Art), Texture2D>> = RefCell::new(HashMap::new());
+}
+
+fn tex(act: Act, art: Art) -> Texture2D {
+    TEX.with(|c| c.borrow_mut().entry((act, art)).or_insert_with(|| Texture2D::from_file_with_format(bytes(act, art), Some(ImageFormat::Png))).clone())
+}
+
+/// Where `draw` puts the sprite: as big as fits in `r` without changing its shape, centred, feet on `r`'s bottom.
+pub fn fit(r: Rect, size: Vec2) -> Rect {
+    let s = (r.w / size.x).min(r.h / size.y);
+    let d = size * s;
+    Rect::new(r.center().x - d.x / 2.0, r.bottom() - d.y, d.x, d.y)
+}
+
+/// Draws her doing `act` in `r`, and tells the speech clouds where her face is. `t` is seconds. Returns where she is.
+pub fn draw(art: Art, act: Act, r: Rect, t: f32) -> Rect {
+    let tx = tex(act, art);
+    let mut at = fit(r, vec2(tx.width(), tx.height()));
+    if act != Act::Kitchen {
+        at.y += (t * 1.7).sin() * 0.012 * at.h; // the hover bob (not at the pot: her crop line sits on its rim)
+    }
+    draw_texture_ex(&tx, at.x, at.y, WHITE, DrawTextureParams { dest_size: Some(vec2(at.w, at.h)), ..Default::default() });
+    crate::screens::speaker(vec2(at.center().x, at.y + at.h * 0.28));
+    at
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pronouns_pick_the_art() {
+        assert_eq!(Art::of(&Pronouns::she_her()), Art::Girl);
+        assert_eq!(Art::of(&Pronouns::he_him()), Art::Boy);
+        assert_eq!(Art::of(&Pronouns::they_them()), Art::Neutral);
+        assert_eq!(Art::of(&Pronouns::custom("xe", "xem", "xyr", false)), Art::Neutral);
+    }
+
+    #[test]
+    fn fit_keeps_the_shape_and_centres() {
+        let f = fit(Rect::new(0.0, 0.0, 100.0, 100.0), vec2(300.0, 400.0));
+        assert_eq!((f.w, f.h, f.x, f.y), (75.0, 100.0, 12.5, 0.0));
+        let wide = fit(Rect::new(0.0, 0.0, 100.0, 100.0), vec2(400.0, 200.0));
+        assert_eq!((wide.w, wide.h, wide.y), (100.0, 50.0, 50.0), "feet stay on the bottom");
+    }
+}

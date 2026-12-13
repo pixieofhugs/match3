@@ -204,9 +204,9 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     text_box(Style::Label, &say, Rect::new(cx - 179.0 * m, y(421.0), 358.0 * m, line), 0.5); // one line; shrinks, then wraps, rather than overflow
     text(Style::Body.px(15.0 * m).tint(SILVER), &format!("bank {}", bank.moves), vec2(cx, y(454.0)), 0.5);
 
-    // Bumbleina in her mirror; her cloud carries the buds' news, and opens Bloom when there is some
-    mirror(jw, bee, k.r(16.0, 476.0, 116.0, 190.0), m, now);
-    super::poke::at(me, k.r(40.0, 490.0, 70.0, 160.0));
+    // Bumbleina cheering; her cloud carries the buds' news, and opens Bloom when there is some
+    chibi::draw(bee.art, chibi::Act::FocusDone, k.r(0.0, 480.0, 150.0, 167.0), now);
+    super::poke::at(me, k.r(0.0, 480.0, 150.0, 167.0));
     let new = garden.blooms.iter().filter(|b| !b.seen).count();
     let say: [&str; 2] = match new {
         0 => ["break time!", "play with me?"],

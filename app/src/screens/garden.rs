@@ -272,7 +272,7 @@ fn moment(g: &Garden) -> Option<(f32, usize, Bud)> {
     Some((t, pot, bud))
 }
 
-pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
+pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let e = OPEN.with(place::opened);
@@ -295,7 +295,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     let held = moving.map(|(t, _, bud)| (t, bud));
     let stage_now = if held.is_some_and(|(t, _)| t < 2.9) { Stage::Bloom } else { shown.stage() };
     let bud_now = shown.bud.or(held.filter(|&(t, _)| t < 3.0).map(|(_, b)| b)); // the pot is already empty: the plant tucks away, the mound stays
-    hero(jw, &k, big, art, bud_now, shown.bloomed || held.is_some(), stage_now, held.map(|(t, _)| t), e, now);
+    hero(jw, &k, big, bee, art, bud_now, shown.bloomed || held.is_some(), stage_now, held.map(|(t, _)| t), e, now);
     if moving.is_none() {
         let name = shown.bud.map_or("empty plot".to_string(), bud_name);
         place::plaque(big, &name, &line(&save.garden, pick, &shown), m, now);
@@ -511,7 +511,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
 /// The hero: a night garden inside the arch. Sky, the far isles with the castle, the cloud-isle bed with its little
 /// fence, the plant, fireflies and the rain cloud. Only the plant, the cloud and the fireflies move.
 #[allow(clippy::too_many_arguments)]
-fn hero(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, bloomed: bool, stage: Stage, t: Option<f32>, e: f32, now: f32) {
+fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3], bud: Option<Bud>, bloomed: bool, stage: Stage, t: Option<f32>, e: f32, now: f32) {
     let m = k.m;
     let pts = lancet_pts(r);
     let bed = vec2(r.center().x, r.bottom() - 110.0 * m);
@@ -671,6 +671,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, blo
         }
     }
     super::pot_sheet::rain_cloud(jw, cc, 0.85 * m, GEMS[GREEN as usize], raining, now);
+    chibi::draw(bee.art, chibi::Act::Garden, k.r(228.0, 173.0, 122.0, 127.0), now); // by the rain cloud, watering the plot
     place::hero_frame(jw, &pts, GREEN as usize, m, now);
 }
 

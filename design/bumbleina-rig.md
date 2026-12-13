@@ -1,6 +1,8 @@
 # Bumbleina rig
 
-Bumbleina is a cut-out rig: one full-body image per outfit, plus small face overlays drawn at fixed pixel offsets. Code: `app/src/bumbleina.rs`. Art: `app/art/bumbleina/`.
+On the pages she is a chibi sprite (`app/src/chibi.rs`, `app/art/bumbleina/chibi/`, chosen by her pronouns, #599/#673); the layered rig below only drives the desktop preview (`SIGILS_BEE`).
+
+The layered rig is a cut-out rig: one full-body image per outfit, plus small face overlays drawn at fixed pixel offsets. Code: `app/src/bumbleina.rs`. Art: `app/art/bumbleina/`.
 
 ## Rules
 

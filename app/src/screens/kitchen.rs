@@ -1,5 +1,5 @@
 //! "Kitchen" (#434): the burners on the shape the places share (`place`). The picked burner's pot sits on the stove of
-//! a night kitchen in the arch; she cooks from her looking glass, a sparkle thread stirring the ladle, and the oven
+//! a night kitchen in the arch; she stirs the pot from the waist up, and the oven
 //! window's ring of 24 dots fills with focus minutes. "Set a pot" turns the row into the pantry's ingredients; "collect
 //! dinner" plays "I made dinner!" into the pantry. The recipe book opens from the row: found recipes set in one tap.
 use super::garden::grown;
@@ -803,9 +803,9 @@ fn pot_at(r: Rect, m: f32) -> Vec2 {
 fn oven_at(r: Rect, m: f32) -> Vec2 {
     vec2(r.center().x, r.bottom() - 50.0 * m)
 }
-/// Her looking glass on the wall, top right of hero `r`.
-fn glass_at(r: Rect, m: f32) -> Rect {
-    Rect::new(r.right() - 116.0 * m, r.y + r.w * 0.62 - 76.0 * m, 92.0 * m, 150.0 * m)
+/// Where her face is over the pot of hero `r`, for her cloud's dots.
+fn face_at(r: Rect, m: f32) -> Vec2 {
+    super::her_face().unwrap_or(pot_at(r, m) - vec2(0.0, 100.0 * m))
 }
 
 /// The hero: the night kitchen inside the arch `r`. Only the fire, the soup, the steam, the ladle and she move. `heat`
@@ -885,8 +885,6 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, pot: Option<Pot>
         draw_rectangle(jar.x + 2.0 * m, jar.y - 4.0 * m, jar.w - 4.0 * m, 4.0 * m, JAR_LID);
         draw_line(jar.x + 4.0 * m, jar.y + 4.0 * m, jar.x + 4.0 * m, jar.bottom() - 4.0 * m, 1.6 * m, fade(WHITE, 0.6));
     }
-    let mr = glass_at(r, m);
-    super::parts::mirror(jw, bee, mr, m, now);
     // the stove: dark iron with a brass rail, two knobs, and the oven window's fire ringed with focus minutes
     let st = Rect::new(r.x + 22.0 * m, r.bottom() - 112.0 * m, r.w - 44.0 * m, 112.0 * m);
     rrect_fill(Rect::new(st.x - 2.0 * m, st.y - 2.0 * m, st.w + 4.0 * m, st.h + 2.0 * m), 10.0 * m, |_| OUTLINE);
@@ -955,6 +953,10 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, pot: Option<Pot>
             draw_circle_lines(q.x, q.y - u * 3.0 * m, (1.5 + 3.0 * u) * m, 1.0 * m, fade(WHITE, 0.6 * (1.0 - u)));
         }
     }
+    if !lid_on || lid_off > 0.0 {
+        // she stirs from the waist up, her crop line on the rim; dinner's lid keeps her out until it flips off
+        chibi::draw(bee.art, chibi::Act::Kitchen, Rect::new(pc.x - 62.0 * m, pc.y - 150.0 * m, 124.0 * m, 150.0 * m), now);
+    }
     for i in 0..5 {
         let u = (now * 0.35 + i as f32 / 5.0).fract();
         let q = pc + vec2((i as f32 - 2.0) * 14.0 * m + (u * 6.0 + i as f32).sin() * 8.0 * m, -10.0 * m - u * 90.0 * m);
@@ -974,7 +976,7 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, pot: Option<Pot>
         draw_ellipse(lc.x, lc.y - 5.0 * m, lw * 0.8, 10.0 * m, turn, fade(LID_TOP, a));
         draw_poly(lc.x, lc.y - 16.0 * m, 5, 6.0 * m, -90.0 + lid_off * 300.0, fade(GLOW_GOLD, a));
     }
-    // the ladle, stirred by her magic: a rose sparkle thread from her glass to its handle
+    // the ladle she stirs with
     if pot.is_some() && !lid_on && heat > 0.9 {
         let ang = now * 1.6;
         let tip = pc + vec2(ang.cos() * pw * 0.22, 2.0 * m + ang.sin() * 4.0 * m);
@@ -982,17 +984,6 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, pot: Option<Pot>
         draw_line(tip.x, tip.y, handle.x, handle.y, 4.4 * m, OUTLINE);
         draw_line(tip.x, tip.y, handle.x, handle.y, 2.8 * m, LADLE);
         draw_circle(handle.x, handle.y, 3.4 * m, LADLE);
-        let from = vec2(mr.center().x - 10.0 * m, mr.bottom() - 10.0 * m);
-        for i in 0..16 {
-            let u = i as f32 / 16.0;
-            let q = from.lerp(handle, u) + vec2(0.0, (u * PI).sin() * 16.0 * m);
-            let tw = 0.5 + 0.5 * (now * 5.0 - u * 9.0).sin();
-            jw.glow(q, 6.0 * m, fade(GEMS[0], 0.35 * tw));
-            draw_circle(q.x, q.y, 2.0 * m, fade(THREAD_PINK, 0.5 + 0.5 * tw));
-            if i % 3 == 0 {
-                jewel::sparkle(q, 8.0 * m * tw, 0.0, fade(WHITE, tw));
-            }
-        }
     }
     place::hero_frame(jw, &pts, AMBER_GEM, m, now);
 }
@@ -1031,7 +1022,7 @@ fn recipe_book(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32) {
     jewel::sparkle(vec2(b.right() - 2.0 * m, b.y + 2.0 * m), 7.0 * m * (0.6 + 0.4 * (now * 2.2).sin()), 0.0, WHITE);
 }
 
-/// "I made dinner!": the lid flips off, her cloud says it toward her glass, the dish rises out of the pot in a swirl of
+/// "I made dinner!": the lid flips off, her cloud says it toward her, the dish rises out of the pot in a swirl of
 /// steam and sparkles while the pot rattles and the fire flares, then it sails into the pantry leaving curls of steam.
 /// The oven ring then empties with a spark running round it (in `hearth`).
 fn dinner_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, d: Dish, t: f32, now: f32) {
@@ -1039,8 +1030,7 @@ fn dinner_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, d: Dish, t: f32, 
     let pc = pot_at(r, m);
     if (0.3..2.6).contains(&t) && ease((t - 0.3) / 0.25) * (1.0 - ease((t - 2.3) / 0.3)) > 0.5 {
         let say = k.r(104.0, 158.0, 124.0, 42.0);
-        let glass = glass_at(r, m);
-        super::cloud(k, say, &["I made dinner!"], say.y + 18.0 * m, vec2(glass.x + 10.0 * m, glass.center().y), now);
+        super::cloud(k, say, &["I made dinner!"], say.y + 18.0 * m, face_at(r, m), now);
     }
     let rest = pc - vec2(0.0, 70.0 * m);
     let s = pop(t, 0.7, 0.4);
@@ -1144,8 +1134,7 @@ fn cook_moment(jw: &Jewels, k: &Mock, big: Rect, art: [&Plants; 3], picks: Picks
     }
     if (2.35..3.7).contains(&t) {
         let say = k.r(96.0, 146.0, 140.0, 56.0);
-        let glass = glass_at(big, m);
-        super::cloud(k, say, &["ooh! a new", "recipe!"], say.y + 14.0 * m, vec2(glass.x + 10.0 * m, glass.center().y), now);
+        super::cloud(k, say, &["ooh! a new", "recipe!"], say.y + 14.0 * m, face_at(big, m), now);
     }
     // its page, a little cream card, flies into the book
     let u = (t - 3.1) / 0.8;

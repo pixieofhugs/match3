@@ -75,7 +75,6 @@ pub const LAVENDER: Color = hex(0xc9b8ff);
 pub const GLOW_LAVENDER: Color = Color::new(0.79, 0.72, 1.0, 1.0);
 pub const GLOW_WIN: Color = Color::new(0.8, 0.75, 1.0, 1.0);
 pub const GLOW_STAR: Color = Color::new(0.85, 0.82, 1.0, 1.0);
-pub const PUFF: Color = Color::new(0.86, 0.82, 1.0, 1.0);
 pub const GLOW_POPUP: Color = Color::new(0.27, 0.14, 0.43, 1.0);
 pub const GLOW_WREATH: Color = Color::new(0.6, 0.5, 1.0, 1.0);
 pub const STAR_PALE: Color = hex(0xf2eeff);
@@ -90,7 +89,6 @@ pub const TAB_TOP: Color = hex(0xc24680);
 pub const TAB_BOT: Color = hex(0xa8356f);
 pub const BLUSH: Color = hex(0xffd0e3);
 pub const GLOW_PINK: Color = Color::new(0.94, 0.5, 0.68, 1.0);
-pub const GLOW_CHARM: Color = Color::new(1.0, 0.55, 0.75, 1.0);
 /// The glow under a Selected control (`ui/state.rs`).
 pub const GLOW_SELECTED: Color = Color::new(0.95, 0.5, 0.7, 1.0);
 pub const PLUM: Color = hex(0x7a2a62);
@@ -112,7 +110,7 @@ pub const ROAD_SPARK: Color = hex(0xfff6d8);
 pub const ROAD_NEXT: Color = Color::new(0.62, 0.58, 0.88, 1.0);
 pub const ROAD_AHEAD: Color = Color::new(0.4, 0.37, 0.7, 1.0);
 
-// Mana, the orb and the mirror
+// Mana and the orb
 /// Focus mana (sky): the orb's glass, the mana from deep to bright, and the ink that drops behind text on it.
 pub const ORB_GLASS: Color = hex(0x10163a);
 pub const MANA_DEEP: Color = hex(0x1d3f8f);
@@ -124,9 +122,6 @@ pub const STAR_BLUE: Color = Color::new(0.72, 0.82, 1.0, 1.0);
 pub const ORB_HALO: Color = Color::new(0.8, 0.92, 1.0, 1.0);
 pub const GLOW_DAWN: Color = Color::new(0.95, 0.7, 0.55, 1.0);
 pub const GLOW_SUN: Color = Color::new(0.95, 0.83, 0.42, 1.0);
-/// The mirror's glass, lit at its middle and dark at its rim.
-pub const MIRROR_LIT: Color = hex(0x463494);
-pub const MIRROR_DARK: Color = hex(0x150d38);
 
 // Paper: diary, herbarium, journal
 pub const PAPER_TOP: Color = hex(0xfffaf0);
