@@ -271,7 +271,10 @@ fn edit(jw: &Jewels, k: &Mock, t: f32) {
     // writing her own: a cream card, the name in her hand, its mana, and a preview of the charm
     let card = k.r(28.0, 410.0, 334.0, 300.0);
     draw_rectangle(card.x, card.y, card.w, card.h, fade(CREAM_PALE, 0.96));
-    draw_rectangle_lines(card.x + 5.0 * m, card.y + 5.0 * m, card.w - 10.0 * m, card.h - 10.0 * m, 1.0 * m, fade(PLUM, 0.35));
+    let (a, b) = (card.point() + vec2(5.0, 5.0) * m, card.point() + vec2(card.w, card.h) - vec2(5.0, 5.0) * m);
+    for (p, q) in [(a, vec2(b.x, a.y)), (vec2(b.x, a.y), b), (b, vec2(a.x, b.y)), (vec2(a.x, b.y), a)] {
+        draw_line(p.x, p.y, q.x, q.y, 1.0 * m, fade(PLUM, 0.35));
+    }
     text(Style::Heading.px(17.0 * m).tint(PLUM), "a new charm", k.p(195.0, 446.0), 0.5);
     text(Style::Small.px(11.0 * m).tint(fade(PLUM, 0.75)), "name it", k.p(52.0, 480.0), 0.0);
     for x in (52..340).step_by(6) {
