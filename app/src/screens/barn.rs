@@ -1,6 +1,6 @@
 //! "Barn" (#438): the awake animals on the shape the places share (`place`). The picked animal's stall fills the arch:
 //! plank walls, a moonlit window, straw, a hay bale, the lantern with its ring of focus minutes, the animal and its
-//! basket. The ribbon collects the whole basket or lights the lantern; collecting plays a 1.5 s moment that flies the items to the pantry.
+//! basket. A sweep or a tap collects the whole basket; the ribbon lights the lantern; collecting plays a 1.5 s moment that flies the items to the pantry.
 use super::place::{self, ease, pop};
 use super::*;
 use crate::store::Store;
@@ -125,9 +125,9 @@ fn sweep_collect(barn: &mut Barn, awake: &[Animal], i: usize) -> Option<(Animal,
     (n > 0).then_some((awake[i], n))
 }
 
-/// Whether a tap collects: the hero (basket or animal) and the ribbon do the same thing (#701).
-fn collects(s: Stall, hero_tap: bool, ribbon_tap: bool) -> bool {
-    (hero_tap || ribbon_tap) && s.basket > 0
+/// Whether a tap collects: the hero (basket or animal); the other way is the sweep, there is no ribbon (#701, #768).
+fn collects(s: Stall, hero_tap: bool) -> bool {
+    hero_tap && s.basket > 0
 }
 
 /// Whether a tap lights the lantern: on a dark, empty stall the hero does the ribbon's job too (#701, #719).
@@ -167,6 +167,9 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
         POPS.with_borrow_mut(Vec::clear);
     }
     let swept = f.lifted == Some(true) || sweep.as_ref().is_some_and(Sweep::sweeping);
+    if f.lifted == Some(true) {
+        save.swiped = true;
+    }
     SWEEP.set(sweep);
     if let (Some(true), Some((first, n))) = (f.lifted, GOT.with_borrow(|g| g.first().copied())) {
         PICK.set(first as usize);
@@ -242,17 +245,15 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
         }
     }
 
-    // the ribbon: collect the whole basket, or light a dark lantern; hidden otherwise
+    if !save.swiped && moving.is_none() && !swept {
+        let spots: Vec<Vec2> = (0..awake.len()).filter(|&i| full[i]).map(|i| lockets(&k, i)).collect();
+        place::ghost(jw, &spots, e, m, now); // teaches the sweep, the way to collect by finger (#768)
+    }
+    // the ribbon: light a dark lantern; hidden otherwise (a basket is swept or tapped)
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
-    let todo = match (s.basket, s.lit) {
-        (2.., _) => Some("collect all".to_string()),
-        (1, _) => Some(format!("collect {}", a.makes())),
-        (_, 0) => Some("light the lantern".to_string()),
-        _ => None,
-    };
     let mut ribbon_tap = false;
-    if let (None, Some(label)) = (moving, todo) {
-        ribbon_tap = place::ribbon(jw, &k, &label, e);
+    if moving.is_none() && s.basket == 0 && s.lit == 0 {
+        ribbon_tap = place::ribbon(jw, &k, "light the lantern", e);
     }
     // a dark lantern lights from the ribbon or the hero alike (#701)
     if lights_up(s, hero_tap, ribbon_tap) && moving.is_none() {
@@ -263,7 +264,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
             why_not(&format!("the lantern needs {LIGHT_COST} {} {MANA}! a level makes more \u{2728}", colour_name(SUN)));
         }
     }
-    if collects(s, hero_tap, ribbon_tap) && moving.is_none() {
+    if collects(s, hero_tap) && moving.is_none() {
         let n = save.barn.collect(a);
         if n > 0 {
             store.write(save);
@@ -629,12 +630,12 @@ mod tests {
     }
 
     #[test]
-    fn the_hero_tap_collects_just_like_the_ribbon_and_does_nothing_on_an_empty_basket() {
+    fn the_hero_tap_collects_and_does_nothing_on_an_empty_basket() {
         let ready = Stall { lit: 3, done_min: 0, basket: 2 };
         let empty = Stall { lit: 3, done_min: 5, basket: 0 };
-        assert!(collects(ready, true, false) && collects(ready, false, true), "hero and ribbon both collect");
-        assert!(!collects(ready, false, false));
-        assert!(!collects(empty, true, false) && !collects(empty, false, true));
+        assert!(collects(ready, true));
+        assert!(!collects(ready, false));
+        assert!(!collects(empty, true));
         let dark = Stall::default();
         assert!(lights_up(dark, true, false) && lights_up(dark, false, true), "hero and ribbon both light a dark lantern");
         assert!(!lights_up(empty, true, false), "a lit lantern isn't lit again");
