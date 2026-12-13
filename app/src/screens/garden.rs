@@ -310,7 +310,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
     hero(jw, &k, big, bee, art, bud_now, shown.bloomed || held.is_some(), stage_now, held.map(|(t, _)| t), e, now);
     if moving.is_none() {
         let name = shown.bud.map_or("empty plot".to_string(), bud_name);
-        place::plaque(big, &name, &line(&save.garden, pick, &shown), m, now);
+        place::plaque(big, &name, &line(&save.garden, pick, &shown), m);
         // the hero does its own main action when tapped; a bloom is also the sweep's job, the plate only plants or focuses (#701, #768)
         let bed = vec2(big.center().x, big.bottom() - 110.0 * m);
         if tapped(Rect::new(bed.x - 80.0 * m, bed.y - 170.0 * m, 160.0 * m, 190.0 * m)) {
@@ -471,7 +471,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
             place::sleeping(jw, c, r, &format!("lv {lv}"), &format!("this plot is napping till lv {lv} \u{2728}"), m);
         } else {
             let seeds = save.garden.seeds.iter().filter(|s| !s.grows_in_caves()).count();
-            seed_tin(jw, c, r, m, now, 3);
+            seed_tin(jw, c, r, m, 3);
             place::caption(c, r, &format!("seeds \u{b7} {seeds}"), true, 1.0, m);
         }
     }
@@ -704,7 +704,7 @@ fn soil_mound(c: Vec2, w: f32, m: f32, now: f32) {
 
 /// The seed tin at the end of the row: a mint tin with a gold lid, `packets` (0 to 3) seed packets peeking out. Opens planting.
 /// With none, the tin is open and empty: a dark mouth above the lid.
-pub(super) fn seed_tin(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32, packets: usize) {
+pub(super) fn seed_tin(jw: &Jewels, c: Vec2, r: f32, m: f32, packets: usize) {
     jw.glow(c, r * 1.6, fade(GEMS[GREEN as usize], 0.3));
     for (j, col) in [PARCHMENT, PACKET_PINK, PACKET_GREEN].iter().enumerate().take(packets) {
         let x = c.x + (j as f32 - 1.0) * r * 0.42;
@@ -728,7 +728,6 @@ pub(super) fn seed_tin(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32, packets: 
     draw_line(lc.x, lc.y + r * 0.14, lc.x, lc.y - r * 0.06, 1.4 * m, GRASS_DEEP);
     draw_ellipse(lc.x - r * 0.1, lc.y - r * 0.08, r * 0.11, r * 0.06, -30.0, GRASS);
     draw_ellipse(lc.x + r * 0.1, lc.y - r * 0.1, r * 0.11, r * 0.06, 30.0, GRASS);
-    jewel::sparkle(vec2(body.right() - 3.0 * m, body.y + 2.0 * m), 7.0 * m * (0.6 + 0.4 * (now * 2.2).sin()), 0.0, WHITE);
 }
 
 /// A stand-in piece of harvest (a little faceless fruit) centred on `c`, `w` wide, until the faceless harvest art lands.

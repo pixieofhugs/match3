@@ -1,0 +1,25 @@
+# sparkle( / twinkle( calls allowed in the screens, as "file count" (#601).
+# A sparkle means magic is happening, something was just earned, or you are here. Anything else goes.
+# This list may only shrink: drop a sparkle that means nothing and lower the file's count.
+screens/barn.rs 4
+screens/bloom.rs 3
+screens/break_over.rs 1
+screens/caves.rs 6
+screens/feed.rs 6
+screens/focus_run.rs 1
+screens/focus_setup.rs 2
+screens/garden.rs 8
+screens/herbarium.rs 1
+screens/house_map.rs 1
+screens/intro.rs 1
+screens/kitchen.rs 10
+screens/last_cast.rs 5
+screens/onboard.rs 6
+screens/parts.rs 10
+screens/place.rs 3
+screens/poke.rs 1
+screens/pot_sheet.rs 3
+screens/reunion.rs 1
+screens/road.rs 5
+screens/stats.rs 1
+screens/thoughts.rs 2

@@ -58,7 +58,7 @@ pub fn holds(g: &Game, id: &str, i: usize) -> bool {
 /// The first legal swap dismisses it (#427).
 pub fn element(it: &Intro, b: &Board, g: &Game, guide: Option<(usize, usize)>, jw: &Jewels, her: chibi::Art) {
     let k = Mock::new();
-    let (m, t) = (k.m, get_time() as f32);
+    let m = k.m;
     let floor = b.o.y + g.h as f32 * b.cs;
     if let Some((a, c)) = guide.filter(|_| it.id != "basics:match") {
         // the element: in the pair if it is there, else its cell nearest the pair
@@ -84,7 +84,7 @@ pub fn element(it: &Intro, b: &Board, g: &Game, guide: Option<(usize, usize)>, j
         // she peeks in under the board, her line in a cloud over the dimmed satchel
         let me = chibi::draw(her, Act::Main, Rect::new(k.p(8.0, 0.0).x, floor + 10.0 * m, 96.0 * m, 120.0 * m));
         let say = Rect::new(me.right() + 4.0 * m, floor + 26.0 * m, 236.0 * m, 64.0 * m);
-        cloud(&k, say, &[l], say.y + 18.0 * m, vec2(me.center().x + 10.0 * m, me.y + 30.0 * m), t);
+        cloud(&k, say, &[l], say.y + 18.0 * m, vec2(me.center().x + 10.0 * m, me.y + 30.0 * m));
     }
 }
 
@@ -103,7 +103,7 @@ pub fn item(k: usize, jw: &Jewels, her: chibi::Art) -> bool {
     draw_rectangle(0.0, 0.0, screen_width(), screen_height(), fade(SCRIM, 0.82));
     let me = chibi::draw(her, Act::StarterGift, mk.r(14.0, 96.0, 150.0, 200.0));
     let say = mk.r(170.0, 120.0, 196.0, 66.0);
-    cloud(&mk, say, &["i made you something!"], say.y + 18.0 * m, vec2(me.center().x + 20.0 * m, me.y + 50.0 * m), t);
+    cloud(&mk, say, &["i made you something!"], say.y + 18.0 * m, vec2(me.center().x + 20.0 * m, me.y + 50.0 * m));
     let c = mk.p(195.0, 390.0);
     cream_rays(c, 150.0 * m, 12, 0.55, t);
     jw.glow(c, 120.0 * m, fade(GLOW_LAVENDER, 0.4));

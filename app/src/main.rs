@@ -2229,7 +2229,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     chibi::draw(bee.art, chibi::Act::OutOfMoves, k.r(0.0, 450.0, 150.0, 180.0));
     let say = k.r(150.0, 458.0, 210.0, 80.0);
     stage::part(6, say);
-    screens::cloud(&k, say, &["that's okay!", "so cloudy today"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(74.0, 500.0)), now);
+    screens::cloud(&k, say, &["that's okay!", "so cloudy today"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(74.0, 500.0)));
     let gp = screens::garland(k.p(156.0, 574.0), k.p(374.0, 574.0), 12.0 * m, 10, 5, m);
     stage::part(7, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
     // taps sleep for a moment so the last swipe can't skip past the popup
@@ -2392,7 +2392,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     chibi::draw_tinted(bee.art, chibi::Act::Win, k.r(268.0, 640.0, 96.0, 108.0), fade(WHITE, appear));
     if t > 1.2 {
         let say = k.r(172.0, 650.0, 100.0, 50.0);
-        screens::cloud(&k, say, &["we did it!"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(318.0, 712.0)), now);
+        screens::cloud(&k, say, &["we did it!"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(318.0, 712.0)));
     }
     // stardust falling, each mote on its own speed and sway
     for i in 0..48u32 {
@@ -2483,7 +2483,6 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = header(jw, &k, "Settings", true, None).then_some(Event::Back);
-    twinkle(jw, k.p(352.0, 36.0), 18.0 * m, now, 0.4);
 
     screens::section_head(jw, &k, 78.0, 0, "Sound", now);
     sv(k.r(16.0, 103.0, 358.0, 98.0), 18.0 * m, m); // 98, not 112: the Focus card grew a row for "your charms" (#301)
@@ -2586,7 +2585,7 @@ fn grow(r: Rect, by: f32) -> Rect {
 /// "Focus together" goes to FocusSetup and the garden charm to Main, both keeping the board.
 fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
-    let (m, now) = (k.m, get_time() as f32);
+    let m = k.m;
     scrim(jw, &k);
     backdrop(SCRIM.with_alpha(0.55)); // no card, so the board sits further back
     popup_frame(k.r(14.0, 136.0, 362.0, 600.0), m);
@@ -2594,7 +2593,7 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     chibi::draw(bee.art, chibi::Act::BankEmpty, k.r(10.0, 169.0, 166.0, 167.0));
     let say = k.r(186.0, 196.0, 190.0, 84.0);
     stage::part(2, say);
-    screens::cloud(&k, say, &["out of moves!", "focus with me?"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)), now);
+    screens::cloud(&k, say, &["out of moves!", "focus with me?"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)));
     stage::part(3, k.r(95.0, 455.0, 200.0, 70.0));
     text(Style::PopupTitle, "go focus", k.p(195.0, 482.0), 0.5);
     text(Style::Body.px(14.0 * m).tint(LABEL), "the board waits right here", vec2(k.p(195.0, 0.0).x, k.p(0.0, 512.0).y), 0.5);

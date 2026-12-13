@@ -123,7 +123,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     // Bumbleina hovering at the top, her cloud under her
     chibi::draw(bee.art, chibi::Act::FocusSetup, k.r(115.0, 70.0, 160.0, 176.0));
     let cloud_r = k.r(105.0, 260.0, 180.0, 56.0);
-    super::cloud(&k, cloud_r, &["let's focus together!"], cloud_r.y + 16.0 * m, super::her_face().unwrap_or(k.p(195.0, 130.0)), now);
+    super::cloud(&k, cloud_r, &["let's focus together!"], cloud_r.y + 16.0 * m, super::her_face().unwrap_or(k.p(195.0, 130.0)));
 
     // the spell to come, unlit: a full turn is an hour, one waiting star a minute clockwise from the top
     let (sc, rad) = (k.p(195.0, DIAL_Y), 104.0 * m);

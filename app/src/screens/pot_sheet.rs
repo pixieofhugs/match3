@@ -292,7 +292,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
     }
     let ink = SHEET_INK;
     if held.is_empty() {
-        super::garden::seed_tin(jw, tin.center() - vec2(0.0, 24.0 * m), 56.0 * m, m, now, 0);
+        super::garden::seed_tin(jw, tin.center() - vec2(0.0, 24.0 * m), 56.0 * m, m, 0);
     }
     for (i, &(s, _)) in held.iter().enumerate().filter(|&(i, _)| (shelf.x(i) - tin.center().x).abs() < tin.w / 2.0 - 34.0 * m) { // a label never spills off the tin
         text(Style::Speech.px(15.0 * m).tint(ink), s.name(), vec2(shelf.x(i), tin.center().y + 10.0 * m), 0.5);

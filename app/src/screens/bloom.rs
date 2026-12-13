@@ -98,7 +98,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     chibi::draw(bee.art, chibi::Act::Bloom, k.r(6.0, 468.0, 130.0, 180.0));
     let say = k.r(140.0, 500.0, 226.0, 76.0);
     let line = LINES[b.pot % LINES.len()].trim_matches(['\u{201c}', '\u{201d}']);
-    cloud(&k, say, &[line], say.y + 22.0 * m, her_face().unwrap_or(k.p(72.0, 510.0)), now);
+    cloud(&k, say, &[line], say.y + 22.0 * m, her_face().unwrap_or(k.p(72.0, 510.0)));
 
     // Harvest is the plate; under it, the quieter choices, said plainly: leave it growing, or (a shimmer) keep it on the shelf
     let can_keep = b.shimmer && species.is_some();
@@ -174,8 +174,6 @@ fn empty(g: &coven_meta::garden::Garden, jw: &Jewels) -> Option<Event> {
     sv(k.r(79.0, 214.0, 232.0, 232.0), 116.0 * m, m);
     jw.glow(c - vec2(0.0, 23.0 * m), 160.0 * m, GLOW_LAVENDER.with_alpha(0.3));
     text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.7)), "an empty cup", vec2(c.x, c.y + 5.0 * m), 0.5);
-    twinkle(jw, k.p(88.0, 250.0), 30.0 * m, now, 0.0);
-    twinkle(jw, k.p(293.0, 409.0), 22.0 * m, now, 0.9);
     let why = if no_seeds { "no seeds yet! win a level to find one \u{2728}" } else { "every cup is busy growing! a harvest frees one \u{2728}" };
     if Plate::new(k.r(24.0, 638.0, 342.0, 56.0), "Plant a seed", Gem::MINT).state(if can_plant { State::Normal } else { State::Disabled { why } }).draw(jw).tapped {
         return Some(Event::OpenPot);

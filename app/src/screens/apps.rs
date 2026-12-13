@@ -27,7 +27,6 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
     if !apps.is_empty() {
         head(4, "While you focus", y0 - 25.0);
         sv(k.r(16.0, y0, 358.0, apps.len() as f32 * 46.0), 18.0 * m, m);
-        twinkle(jw, k.p(374.0, y0), 20.0 * m, now, 0.0);
     }
     let mut gone = None;
     for (i, a) in apps.iter_mut().enumerate() {
@@ -65,7 +64,6 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
         y0 += 25.0;
         let panel = (k.r(16.0, y0, 358.0, add.len() as f32 * 46.0), 18.0 * m, m);
         if apps.is_empty() { sv(panel.0, panel.1, panel.2) } else { sv_calm(panel.0, panel.1, panel.2) }
-        twinkle(jw, k.p(16.0, y0 + add.len() as f32 * 46.0), 16.0 * m, now, 1.2);
     }
     for (i, p) in add.into_iter().enumerate() {
         let (ry, ty) = row(i, y0);

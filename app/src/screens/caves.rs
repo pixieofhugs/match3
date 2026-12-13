@@ -188,7 +188,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     cave(jw, &k, big, art, bud, shown, magic.map(|m| m.0), picking.map(|m| m.0), e, now);
     if moving.is_none() {
         let (name, line) = plaque_text(save, pick);
-        place::plaque(big, &name, &line, m, now);
+        place::plaque(big, &name, &line, m);
     }
 
     // the picker: one gem locket per nook (crystals, then mushrooms), then the tunnel deeper in; it swipes by pages

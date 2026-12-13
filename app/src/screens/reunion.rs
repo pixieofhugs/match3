@@ -22,10 +22,9 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     let her = chibi::draw(bee.art, chibi::Act::Reunion, k.r(81.0, 130.0, 200.0, 193.0));
     poke::at_with(me, her, &REUNION_POKES);
     let say = k.r(105.0, 13.0, 180.0, 72.0);
-    cloud(&k, say, &[&r::HEADING.to_lowercase()], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 170.0)), now);
-    twinkle(jw, k.p(300.0, 300.0), 18.0 * m, now, 1.0);
+    cloud(&k, say, &[&r::HEADING.to_lowercase()], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 170.0)));
 
-    // her diary page: cream paper, ink in her hand on faint ruled lines, a gold star sticker at its corner
+    // her diary page: cream paper, ink in her hand on faint ruled lines
     let (line, trinket) = save.reunion.entry();
     let lines = wrap(Style::Speech.px(15.0 * m), &me.fill(line), 280.0 * m);
     let page = k.r(40.0, 364.0, 310.0, 52.0 + 22.0 * lines.len() as f32);
@@ -37,9 +36,6 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
         draw_line(page.x + 14.0 * m, ly + 5.0 * m, page.right() - 14.0 * m, ly + 5.0 * m, 0.8 * m, DIARY_RULE);
         text(Style::Speech.px(15.0 * m).tint(DIARY_INK), l, vec2(page.x + 16.0 * m, ly), 0.0);
     }
-    let st = vec2(page.right() - 8.0 * m, page.y + 6.0 * m);
-    jw.glow(st, 22.0 * m, fade(GLOW_GOLD, 0.5));
-    jewel::sparkle(st, 13.0 * m, 0.3, STAR_GOLD);
 
     // what she kept for you hangs from a garland 30 px under the page
     let gy = (page.bottom() - k.p(0.0, 0.0).y) / m + 30.0;

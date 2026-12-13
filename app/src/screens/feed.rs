@@ -165,7 +165,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let words: Vec<&str> = said.iter().map(String::as_str).collect();
     let bubble = k.r(6.0, 96.0, 140.0, 46.0 + 19.0 * said.len() as f32);
     if !bubble_up() {
-        cloud(&k, bubble, &words, bubble.y + 14.0 * m, her_face().unwrap_or(k.p(225.0, 130.0)), now);
+        cloud(&k, bubble, &words, bubble.y + 14.0 * m, her_face().unwrap_or(k.p(225.0, 130.0)));
     }
     if let Some(w) = save.want.filter(|_| pick.1.is_none()) {
         let top = vec2(x(76.0), bubble.bottom() + 2.0 * m);
@@ -175,12 +175,9 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         outline(&rrect_points(tag, 10.0 * m), 1.5 * m, BLUSH);
         text(Style::Small.px(11.0 * m).tint(LABEL), &me.fill("{they} {is|are} wishing for"), vec2(tag.center().x, tag.y + 16.0 * m), 0.5);
         text(Style::Speech.px(15.0 * m).tint(BLUSH), w.name(), vec2(tag.center().x, tag.y + 34.0 * m), 0.5);
-        jewel::sparkle(vec2(tag.right() - 4.0 * m, tag.y + 3.0 * m), 9.0 * m, 0.0, BLUSH);
     }
-    twinkle(jw, k.p(334.0, 110.0), 24.0 * m, now, 0.0);
 
     sheet(&k, 324.0);
-    twinkle(jw, k.p(354.0, 324.0), 24.0 * m, now, 0.7);
 
     // her energy: a heart of ten stars, one lit per meal
     let energy = save.garden.energy;

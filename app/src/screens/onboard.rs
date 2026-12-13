@@ -63,9 +63,9 @@ fn hint(k: &Mock, y: f32, s: &str) {
 }
 
 /// Her cloud in `r` (mock px), its dots toward her face.
-fn says(k: &Mock, r: (f32, f32, f32, f32), lines: &[&str], t: f32) {
+fn says(k: &Mock, r: (f32, f32, f32, f32), lines: &[&str]) {
     let say = k.r(r.0, r.1, r.2, r.3);
-    cloud(k, say, lines, say.y + 20.0 * k.m, her_face().unwrap_or(say.center()), t);
+    cloud(k, say, lines, say.y + 20.0 * k.m, her_face().unwrap_or(say.center()));
 }
 
 pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
@@ -136,7 +136,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                 jewel::sparkle(p, 6.0 * m, 0.0, fade(WHITE, 0.8 * e));
             }
             if e > 0.6 {
-                says(&k, (110.0, 120.0, 190.0, 88.0), &say::HATCH, t);
+                says(&k, (110.0, 120.0, 190.0, 88.0), &say::HATCH);
             }
             if age > 1.2 && control::anywhere() {
                 ev = Some(Event::Onward);
@@ -146,7 +146,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
             typing(me);
             let typing_in = TYPING.with(Cell::get);
             chibi::draw(bee.art, Act::Create, k.r(20.0, 70.0, 160.0, 230.0));
-            says(&k, (180.0, 96.0, 190.0, 92.0), &say::NAME, t);
+            says(&k, (180.0, 96.0, 190.0, 92.0), &say::NAME);
             // her name tag, in the top half so the keyboard never covers it
             let card = k.r(55.0, 340.0, 280.0, 120.0);
             control::paper(jw, card, m);
@@ -169,7 +169,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                 type_in(None);
             }
         }
-        Beat::Who => ev = who(&k, &mut st, me, save, store, jw, bee, t, now),
+        Beat::Who => ev = who(&k, &mut st, me, save, store, jw, bee, now),
         Beat::Breathe | Beat::Cast => {
             let c = k.p(195.0, 470.0);
             let cast = beat == Beat::Cast;
@@ -193,7 +193,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
             if cast {
                 poke::at_with(me, her, &GIFT_POKES);
                 if !bubble_up() {
-                    says(&k, (160.0, 80.0, 212.0, 92.0), &say::CAST, t);
+                    says(&k, (160.0, 80.0, 212.0, 92.0), &say::CAST);
                 }
                 if st.waiting {
                     for (i, w) in say::WAITING.iter().enumerate() {
@@ -208,7 +208,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                     ev = Some(Event::OpenLevel);
                 }
             } else {
-                says(&k, (160.0, 80.0, 212.0, 92.0), &say::BREATHE, t);
+                says(&k, (160.0, 80.0, 212.0, 92.0), &say::BREATHE);
                 // the held breath: a gold ring filling round the orb, a sun glow, and three breath beads
                 draw_arc(c.x, c.y, 64, 74.0 * m, -90.0, 4.0 * m, 360.0 * st.fill, fade(STAR_GOLD, 0.9));
                 jw.glow(c, (90.0 + 40.0 * st.fill) * m, fade(GLOW_SUN, 0.25 * st.fill));
@@ -234,7 +234,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
 
 /// Who: the title tags on their garland, her art following the title's pronouns live; the tick meets her.
 #[allow(clippy::too_many_arguments)]
-fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig, t: f32, now: f64) -> Option<Event> {
+fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig, now: f64) -> Option<Event> {
     let m = k.m;
     let c = k.p(195.0, 250.0);
     jw.glow(c, 180.0 * m, fade(GLOW_LAVENDER, 0.35));
@@ -250,7 +250,7 @@ fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &cr
         }
     }
     chibi::draw(bee.art, Act::Create, k.r(105.0, 110.0, 180.0, 260.0));
-    says(k, (196.0, 46.0, 182.0, 70.0), &[&me.cleaned().fill(say::WHO)], t);
+    says(k, (196.0, 46.0, 182.0, 70.0), &[&me.cleaned().fill(say::WHO)]);
 
     whisper(k, 420.0, say::TITLE_ASK);
     let on = TITLES.iter().position(|x| *x == me.title).unwrap_or(usize::MAX);
