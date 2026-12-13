@@ -42,6 +42,7 @@ pub struct Clock {
     /// The previous frame's wall time, for the return check after a long background gap (#488).
     pub prev: u64,
     saved: Option<Session>,
+    /// The bells as armed.
     bells: (Option<u64>, Option<u64>),
     phase: Option<Phase>,
     /// Set when the focus runs out by itself, wherever the player is; main.rs routes it to FocusDone (or BreakOver) and clears it there (#70).
@@ -104,6 +105,10 @@ impl Clock {
             }
             if focus::backgrounded(last, self.now) {
                 s.close_away(last); // no frame ran while backgrounded, so close the span where the last one did (#105)
+                // a break spent with the screen on in another app isn't rest (#301)
+                if let Some(log) = crate::platform::screen_log(last * 1000, self.now * 1000) {
+                    s.awake_away(&focus::screen_on(&log, last, self.now));
+                }
             }
             s.look(self.now, self.front.0 && !circle);
             // the break counts only off the phone; picking it back up after the cast wakes the nightlight (#301)
@@ -124,12 +129,18 @@ impl Clock {
         }
         // the phone's bells at the focus's end and the break's end (#106)
         let bells = save.focus.as_ref().map_or((None, None), |s| s.bells(self.now));
-        for (brk, was, is) in [(false, self.bells.0, bells.0), (true, self.bells.1, bells.1)] {
-            if was != is {
+        // while she's awake on the break its end moves every second: re-arm then only once it has moved 30 s
+        let held = save.focus.as_ref().is_some_and(|s| s.awake_since.is_some());
+        let moved = |was: Option<u64>, is: Option<u64>| match (was, is) {
+            (Some(a), Some(b)) => a != b && (!held || a.abs_diff(b) >= 30),
+            _ => was != is,
+        };
+        for (brk, was, is) in [(false, &mut self.bells.0, bells.0), (true, &mut self.bells.1, bells.1)] {
+            if moved(*was, is) {
                 is.map_or_else(|| crate::platform::cancel_bell(brk), |at| crate::platform::schedule_bell(at, brk));
+                *was = is;
             }
         }
-        self.bells = bells;
         let dirty = save.focus != self.saved;
         if dirty {
             self.saved = save.focus.clone();

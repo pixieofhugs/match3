@@ -137,6 +137,18 @@ pub fn foreground_log(from: u64, to: u64) -> String {
     }
 }
 
+/// When the phone's screen went on and off between two Unix ms, as `focus::screen_on` reads it; None when unknown.
+/// Desktop has no screen signal, so a minimized window's break counts as rest.
+pub fn screen_log(from: u64, to: u64) -> Option<String> {
+    #[cfg(target_os = "android")]
+    return android::screen_log(from as i64, to as i64);
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (from, to);
+        None
+    }
+}
+
 /// Desktop counts as granted: there's nothing to ask for (SIGILS_NO_ACCESS set says not, to shoot the card).
 pub fn has_usage_access() -> bool {
     #[cfg(target_os = "android")]
@@ -251,6 +263,13 @@ mod android {
             } else {
                 get_utf_str!(env, log)
             }
+        })
+    }
+
+    pub fn screen_log(from: i64, to: i64) -> Option<String> {
+        framed!(env, {
+            let log = call_object_method!(env, ACTIVITY, "screenLog", "(JJ)Ljava/lang/String;", from, to);
+            (!threw(env) && !log.is_null()).then(|| get_utf_str!(env, log))
         })
     }
 

@@ -14,6 +14,28 @@ pub fn backgrounded(last: u64, now: u64) -> bool {
     now.saturating_sub(last) > 2
 }
 
+/// The screen-on spans, in seconds, within a background gap [from, to] (#301). `log` is the phone's screen log, one
+/// "<unix ms> +" (on) or "<unix ms> -" (off) per line (`platform::screen_log`). The game drew a frame at `from` and
+/// draws again at `to`, so the screen starts on, and a gap with no lines was screen-on throughout.
+pub fn screen_on(log: &str, from: u64, to: u64) -> Vec<(u64, u64)> {
+    let (mut on, mut out) = (Some(from), vec![]);
+    for (ms, sign) in log.lines().filter_map(|l| l.split_once(' ')) {
+        let Ok(ms) = ms.parse::<u64>() else { continue };
+        let t = ((ms + 500) / 1000).clamp(from, to);
+        match (sign.trim(), on) {
+            ("+", None) => on = Some(t),
+            ("-", Some(a)) => {
+                out.push((a, t));
+                on = None;
+            }
+            _ => {}
+        }
+    }
+    out.extend(on.map(|a| (a, to)));
+    out.retain(|&(a, b)| b > a);
+    out
+}
+
 /// Focus/break lengths in minutes. "Own" is just a `Preset` the player typed in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Preset {
@@ -185,6 +207,18 @@ impl Session {
             _ => {}
         }
         false
+    }
+
+    /// The screen was on in another app while the game was backgrounded (#301): those spans of the break don't
+    /// count either. `on` is chronological and after every span already held (`screen_on` of the gap).
+    pub fn awake_away(&mut self, on: &[(u64, u64)]) {
+        for &(a, b) in on {
+            let act = self.active_secs(a);
+            let from = a + self.focus_secs.saturating_sub(act); // focus time in the gap still counts
+            if from < b && self.phase(from) == Phase::OnBreak {
+                self.awake.push((from, b));
+            }
+        }
     }
 
     /// "i'm back early" (#301): the break ends where it is, as if it had run out.
@@ -535,5 +569,23 @@ mod tests {
         assert_eq!(s.phase(brk + 730), Phase::Done);
         assert!(s.break_over(brk + 730), "back early is a finished break");
         assert!(!s.rest(brk + 740, true), "nothing held after the break");
+    }
+
+    #[test]
+    fn a_background_break_counts_only_with_the_screen_off() {
+        let brk = T0 + 25 * 60;
+        let (from, to) = (brk - 60, brk + 300);
+        let log = format!("{} -\n{} +\n{} -\n", (brk - 30) * 1000, (brk + 60) * 1000, (brk + 180) * 1000);
+        let on = screen_on(&log, from, to);
+        assert_eq!(on, vec![(from, brk - 30), (brk + 60, brk + 180)]);
+        let mut s = Session::start(T0, P);
+        s.awake_away(&on);
+        assert_eq!(s.active_secs(to), 25 * 60 + 300 - 120, "two minutes of Shorts on the break don't count; the screen-off ones do");
+        let mut s = Session::start(T0, P);
+        s.awake_away(&screen_on("", brk + 10, brk + 100));
+        assert_eq!(s.active_secs(brk + 100), 25 * 60 + 10, "a gap with no screen-off was screen-on throughout");
+        let mut s = Session::start(T0, P);
+        s.awake_away(&screen_on("", brk - 100, brk - 10));
+        assert_eq!(s.active_secs(brk - 10), 25 * 60 - 10, "screen-on focus time in the background still counts (#105)");
     }
 }
