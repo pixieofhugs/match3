@@ -199,7 +199,7 @@ pub fn win_hero(jw: &Jewels, from: [Vec2; 6], c: Vec2, rad: f32, t: f32, now: f3
         let mut mesh = Mesh { vertices: vec![], indices: vec![], texture: None };
         for i in 0..12u16 {
             let a0 = (i as f32 * 30.0).to_radians() + now * TAU / 120.0;
-            let (len, half) = (270.0 * m, 7f32.to_radians());
+            let (len, half) = (1100.0 * m, 7f32.to_radians()); // past the screen's edge, so no beam shows its end
             let v = |d: f32, r: f32, al: f32| {
                 let q = c + Vec2::from_angle(a0 + d) * r;
                 macroquad::models::Vertex::new(q.x, q.y, 0.0, 0.0, 0.0, fade(SILVER, al))
@@ -227,7 +227,7 @@ pub fn win_hero(jw: &Jewels, from: [Vec2; 6], c: Vec2, rad: f32, t: f32, now: f3
         }
         draw_circle_lines(c.x, c.y, dr - 3.0 * m, 1.0 * m, fade(SILVER_PALE, a * 0.7));
     }
-    super::spell(jw, c, r, 12, 2 * landed, super::Spell::Lit, now, m);
+    super::spell(jw, c, r, 10, (landed * 10 + 5) / 6, super::Spell::Lit, now, m); // today's ten-part weave; rune i lights with light i
     // each rune's arrival: a swell of its colour and one sparkle
     for (i, &s) in WIN_LEAVE.iter().enumerate() {
         let land = t - s - WIN_FLY;
@@ -280,10 +280,8 @@ pub fn win_hero(jw: &Jewels, from: [Vec2; 6], c: Vec2, rad: f32, t: f32, now: f3
             jw.glow(p, 12.0 * m, fade(GEMS[i as usize % 6], 0.75 * (1.0 - u)));
             jewel::sparkle(p, 6.0 * m * (1.0 - u), 0.0, fade(WHITE, 1.0 - u));
         }
-        // the sigil: pops to 1.24, settles, then breathes slowly
-        let s = jewel::keys((b / 0.9).min(1.0), &[(0.0, 0.0), (0.45, 1.24), (1.0, 1.0)]);
-        let breathe = 1.0 + 0.05 * ((b - 0.9).max(0.0) * TAU / 3.2).sin();
-        jw.glow(c, 40.0 * m * s, fade(SUN_GOLD, 0.5));
-        jewel::sparkle(c, 46.0 * m * s * breathe, 0.0, CREAM);
+        // the sigil: today's star, popping past full size and breathing
+        let pop = jewel::keys((b / 0.5).min(1.0), &[(0.0, 0.0), (0.55, 1.25), (0.8, 0.95), (1.0, 1.0)]);
+        jewel::sparkle(c, 46.0 * m * pop * (0.92 + 0.08 * (now * 3.0).sin()), 0.0, CREAM);
     }
 }
