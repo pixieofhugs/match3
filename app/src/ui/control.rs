@@ -668,25 +668,6 @@ impl<'a> Segmented<'a> {
     }
 }
 
-/// One on/off pill in a star-border well (Create's "plural"): pink when on.
-pub struct Switch<'a> {
-    r: Rect,
-    label: &'a str,
-    on: bool,
-}
-
-impl<'a> Switch<'a> {
-    pub fn new(r: Rect, label: &'a str, on: bool) -> Self {
-        Switch { r, label, on }
-    }
-    pub fn draw(&self) -> Response {
-        let m = Mock::new().m;
-        sv(self.r, self.r.h / 2.0, m);
-        tab(grow(self.r, -3.0 * m), self.label, self.on, m, 1.0);
-        tap(self.r, None)
-    }
-}
-
 /// A tab or segment pill: pink when `on`, otherwise dark with a soft silver edge; `a` dims a locked one.
 fn tab(r: Rect, label: &str, on: bool, m: f32, a: f32) {
     let rad = r.h / 2.0;

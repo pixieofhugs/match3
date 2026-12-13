@@ -493,3 +493,12 @@ mod tests {
         assert!(contrast(WHITE, TAB_BOT) >= 4.5);
     }
 }
+
+/// `n` cream rays `len` long, turning slowly about `c`.
+pub fn cream_rays(c: Vec2, len: f32, n: usize, a: f32, t: f32) {
+    for i in 0..n {
+        let ang = i as f32 * TAU / n as f32 + t * 0.08;
+        let (d, side) = (Vec2::from_angle(ang), Vec2::from_angle(ang + TAU / 4.0) * len * 0.06);
+        draw_triangle(c + side, c - side, c + d * len * (0.8 + 0.2 * (t * 1.3 + i as f32).sin()), fade(CREAM_GLOW, a * 0.22));
+    }
+}
