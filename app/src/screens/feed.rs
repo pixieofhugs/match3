@@ -57,13 +57,13 @@ fn parse_carry(v: &str) -> Option<(Vec2, f64, f64)> {
 }
 
 /// A press that moved `d` (mockup px) with CARRY_PX scaled by `m`: None undecided, Some(true) lift, Some(false) swipe.
-fn carry_step(d: Vec2, m: f32) -> Option<bool> {
+pub(super) fn carry_step(d: Vec2, m: f32) -> Option<bool> {
     (d.length() > CARRY_PX * m).then(|| d.y < 0.0 && d.y.abs() > d.x.abs())
 }
 
 /// The finger this frame: (just pressed, held, where, made up). Desktop testing (numeric SIGILS_BANK only):
 /// SIGILS_CARRY="x,y@t0,t1" presses the picked bowl t0 seconds in, drags to mockup point (x, y) and lets go at t1.
-fn hand(k: &Mock) -> (bool, bool, Vec2, bool) {
+pub(super) fn hand(k: &Mock) -> (bool, bool, Vec2, bool) {
     static SIM: std::sync::OnceLock<Option<(Vec2, f64, f64)>> = std::sync::OnceLock::new();
     let sim = SIM.get_or_init(|| {
         let v = std::env::var("SIGILS_CARRY").ok().filter(|_| crate::store::test_bank().is_some())?;
