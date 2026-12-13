@@ -20,8 +20,6 @@ pub enum Place {
 }
 
 impl Place {
-    pub const ALL: [Place; 3] = [Place::Kitchen, Place::Caves, Place::Barn];
-
     pub fn event(self) -> Event {
         [Event::OpenKitchen, Event::OpenCaves, Event::OpenBarn][self as usize]
     }

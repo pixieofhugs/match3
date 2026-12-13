@@ -19,6 +19,7 @@ pub mod road;
 pub use parts::*;
 pub mod garden;
 pub mod herbarium;
+pub mod house_map;
 pub mod intro;
 pub mod journal;
 pub mod kitchen;

@@ -6,7 +6,7 @@ use crate::jewel::{draw_circle, draw_circle_lines, sparkle, Jewels, GEMS, LIGHT,
 use macroquad::prelude::*;
 use crate::stage::{draw_ellipse, draw_line, draw_rectangle, draw_triangle};
 use crate::ui::text::{text, Drop, Style};
-use crate::ui::theme::{mix, ART_OUTLINE, CREAM, GLOW_LAVENDER, NIGHT_DISC};
+use crate::ui::theme::{fade, mix, ART_OUTLINE, CREAM, GLOW_LAVENDER, LAMP, NIGHT_DISC};
 use std::f32::consts::TAU;
 
 /// What each gem means, as an index into `GEMS`/`LIGHT`/`SHAPES` (design/ui/README.md, "What the gems mean").
@@ -368,5 +368,78 @@ pub fn sheet(u: f32) {
         text(Style::Gallery.px(14.0 * m).tint(LIGHT[5]).drop(Drop::None), &name, c + vec2(-24.0, 42.0) * m, 0.0);
         let (row, col) = (i / 14, i % 14);
         draw(icon, vec2(w / 2.0 + (col as f32 - 6.5) * 27.0 * m, 600.0 * m + row as f32 * 30.0 * m), 24.0 * m, tint);
+    }
+}
+
+/// The small Main lockets' faces (#578): constellations of stars and threads, as Feed's heart of stars.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Stars {
+    /// An hourglass, a lamp grain of sand falling at its waist.
+    Focus,
+    /// A little house: roof peak, eaves, straight walls, the hearth's lamp star in its window.
+    House,
+    /// A folded map in light line, a dotted trail of stars to a bright one.
+    Map,
+}
+
+/// Draws `which` about `c`, `m` px to a mock px (the offsets are mock px from the locket centre).
+pub fn stars(which: Stars, c: Vec2, m: f32) {
+    let (jw, now) = (Jewels::new(), get_time() as f32);
+    let p = |x: f32, y: f32| c + vec2(x, y) * m;
+    let star = |q: Vec2, size: f32, gem: usize, i: usize| {
+        jw.glow(q, size * 1.8 * m, fade(GEMS[gem], 0.7));
+        sparkle(q, size * m * (0.85 + 0.15 * (now * 2.0 + i as f32 * 1.3).sin()), 0.0, mix(LIGHT[gem], WHITE, 0.4));
+    };
+    let thread = |a: Vec2, b: Vec2, gem: usize| draw_line(a.x, a.y, b.x, b.y, 1.4 * m, fade(LIGHT[gem], 0.8));
+    match which {
+        Stars::Focus => {
+            let gem = Gem::SKY;
+            let (tl, tr, bl, br, waist) = (p(-13.0, -18.0), p(13.0, -18.0), p(-13.0, 18.0), p(13.0, 18.0), p(0.0, 0.0));
+            for (a, b) in [(tl, tr), (bl, br), (tl, waist), (tr, waist), (waist, bl), (waist, br)] {
+                thread(a, b, gem);
+            }
+            let fall = (now / 1.6).fract();
+            let grain = p(0.0, 2.0 + 11.0 * fall);
+            jw.glow(grain, 9.0 * m, fade(LAMP, 0.5 * (1.0 - fall)));
+            draw_circle(grain.x, grain.y, 1.3 * m, fade(LAMP, 1.0 - fall));
+            jw.glow(p(0.0, 13.0), 12.0 * m, fade(LAMP, 0.45)); // the sand gathered below
+            sparkle(p(0.0, 13.0), 6.0 * m, 0.0, LAMP);
+            for (i, (q, s)) in [(tl, 7.0), (tr, 7.0), (bl, 7.0), (br, 7.0), (waist, 5.0)].into_iter().enumerate() {
+                star(q, s, gem, i);
+            }
+        }
+        Stars::House => {
+            let gem = Gem::AMBER;
+            // a roof that overhangs straight walls, so it reads as a house and not a pentagon
+            let (top, el, er) = (p(0.0, -20.0), p(-21.0, -2.0), p(21.0, -2.0));
+            let (wl, wr, bl, br) = (p(-14.0, -2.0), p(14.0, -2.0), p(-14.0, 18.0), p(14.0, 18.0));
+            for (a, b) in [(top, el), (top, er), (el, er), (wl, bl), (wr, br), (bl, br)] {
+                thread(a, b, gem);
+            }
+            let win = p(0.0, 8.0);
+            jw.glow(win, 14.0 * m * (0.9 + 0.1 * (now * 1.7).sin()), fade(LAMP, 0.55)); // the hearth, lit inside
+            sparkle(win, 7.0 * m, 0.0, LAMP);
+            for (i, (q, s)) in [(top, 10.0), (el, 6.5), (er, 6.5), (bl, 6.0), (br, 6.0)].into_iter().enumerate() {
+                star(q, s, gem, i);
+            }
+        }
+        Stars::Map => {
+            let gem = Gem::MINT;
+            let edge = [p(-20.0, -13.0), p(-7.0, -17.0), p(7.0, -13.0), p(20.0, -17.0), p(20.0, 15.0), p(7.0, 19.0), p(-7.0, 15.0), p(-20.0, 19.0), p(-20.0, -13.0)];
+            for w in edge.windows(2) {
+                draw_line(w[0].x, w[0].y, w[1].x, w[1].y, 2.0 * m, fade(WHITE, 0.9));
+            }
+            for (a, b) in [(edge[1], edge[6]), (edge[2], edge[5])] {
+                draw_line(a.x, a.y, b.x, b.y, 1.2 * m, fade(WHITE, 0.55)); // the folds
+            }
+            // the trail runs between the folds: two small stars and the bright one it leads to
+            let trail = [p(-14.0, 10.0), p(0.0, 4.0), p(13.0, -7.0)];
+            for leg in trail.windows(2) {
+                crate::dotted(leg, 3.5 * m, 0.9 * m, fade(LIGHT[gem], 0.9));
+            }
+            for (i, (q, s)) in [(trail[0], 4.5), (trail[1], 4.5), (trail[2], 9.5)].into_iter().enumerate() {
+                star(q, s, gem, i);
+            }
+        }
     }
 }

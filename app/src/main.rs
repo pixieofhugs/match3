@@ -1633,16 +1633,16 @@ fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
 }
 /// "Main" from the UI spec: the hub and start screen (#398). Real state: the player level, the move bank, kingdom
 /// progress (`kingdom` is levels won and levels there are) and the level to play. Her chibi (the wardrobe is not built, so
-/// a tap says so), her wish, today's question on its own place, the four places (only the Garden is lived in
-/// until the others' levels), and the Focus, Play and Feed lockets on the vanity top.
+/// a tap says so), her wish, the journal on its own place, and Play in the middle of four lockets on one orbit: Focus,
+/// Feed, the House and the Map (#578; the places live in those two).
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
-/// unbroken, so a gem on the Focus locket opens it (#259).
+/// unbroken, so a gem on the Focus locket opens it (#259). `map_ready`: something waits at a place outside (#592).
 #[allow(clippy::too_many_arguments)]
-fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, ready: [bool; 3], ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, map_ready: bool, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
-    // its parts arrive top to bottom (#357): the top bar, the sky and her, the places, the vanity top
+    // its parts arrive top to bottom (#357): the top bar, the sky and her, the journal, the lockets on the vanity top
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     // top bar: level locket, move bank, settings
     let lk = k.p(45.0, 45.0);
@@ -1670,10 +1670,10 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         ev = Some(Event::OpenSettings);
     }
 
-    stage::part(2, k.r(8.0, 500.0, 374.0, 130.0));
+    stage::part(2, k.r(8.0, 400.0, 374.0, 400.0));
     if paused {
-        // under the places' names, so the pictures cannot cover it; the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
-        let note = k.r(46.0, 600.0, 252.0, 19.0);
+        // under the lockets' names; the font has no sparkle glyph, so the ✨ in "saving is paused ✨ your progress won't keep" is drawn
+        let note = k.r(69.0, 786.0, 252.0, 19.0);
         rrect_fill(note, 9.5 * m, |_| PILL_DARK); // the secondary pill: dark fill, silver stroke
         outline(&rrect_points(note, 9.5 * m), 1.5 * m, SILVER);
         let (a, b, gap, size) = ("saving is paused", "your progress won't keep", 22.0 * m, 11.0 * m);
@@ -1694,13 +1694,14 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
     }
 
-    // Bumbleina waves hello where the way home arcs over her; the wardrobe opens from her once it is sewn
-    let glass = k.r(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3);
-    chibi::draw(bee.art, chibi::Act::Main, glass, now);
-    // today's question page has its own place beside her, as big as a place button; a tap on it opens the journal, not the wardrobe line
-    let pc = k.p(MAIN_PAGE.0, MAIN_PAGE.1) + vec2(0.0, (now * 1.6).sin() * 1.5 * m);
-    let page = Rect::new(pc.x - 42.0 * m, pc.y - 48.0 * m, 84.0 * m, 84.0 * m);
-    if !on_road && !(ask && page.contains(pointer())) {
+    // Bumbleina waves hello where the way home arcs over her, on a soft moonlit glow, no ground; the wardrobe opens from her once it is sewn
+    jw.glow(k.p(180.0, 312.0), 150.0 * m * (0.95 + 0.05 * (now * 1.2).sin()), fade(GLOW_PINK, 0.16));
+    let glass = chibi::draw(bee.art, chibi::Act::Main, k.r(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3), now);
+    screens::speaker(k.p(174.0, 258.0)); // her face in this pose, so her thoughts point at it
+    // the journal has its own place beside her; a tap on it opens the journal, not the wardrobe line
+    let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
+    let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
+    if !on_road && !journal.contains(pointer()) {
         blocked(glass, "my wardrobe is still being sewn ✨");
     }
 
@@ -1715,20 +1716,23 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         let (lines, go) = wish_card(want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, Some(1)); // her one line, lit
     }
-    // today's question: her cream page on its own place, a gem dot on its corner
-    if ask {
-        let s = 1.4 * m;
-        let pts = [pc + vec2(-16.0, 14.0) * s, pc + vec2(14.0, 18.0) * s, pc + vec2(18.0, -14.0) * s, pc + vec2(-12.0, -18.0) * s];
-        draw_triangle(pts[0], pts[1], pts[2], PAPER_TOP);
-        draw_triangle(pts[0], pts[2], pts[3], PAPER_FOOT);
-        for i in 0..3 {
-            let y = -6.0 + i as f32 * 7.0;
-            draw_line(pc.x - 9.0 * s, pc.y + y * s, pc.x + 9.0 * s, pc.y + (y + 1.5) * s, 0.8 * m, fade(PAPER_RULE, 0.8));
+    // the journal: her diary, tilted; while today's question waits, a pink glow behind it and the "?" gem on its corner
+    stage::part(2, journal);
+    screens::SCENE_TEX.with(|tex| {
+        let Some(t) = tex.get().map(|t| &t[2]) else { return };
+        let h = 66.0 * m;
+        let w = h * t.width() / t.height();
+        if ask {
+            jw.glow(jc, 52.0 * m, fade(GLOW_PINK, 0.3 + 0.06 * (now * 2.0).sin()));
         }
-        screens::notify_dot(jw, pc + vec2(17.0, -17.0) * s, 9.5 * m, "?", now);
-        if tapped(page) {
-            ev = Some(Event::OpenJournal);
+        draw_texture_ex(t, jc.x - w / 2.0, jc.y - h / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), rotation: -0.12, ..Default::default() });
+        if ask {
+            screens::notify_dot(jw, jc + vec2(w * 0.42, -h * 0.42), 9.5 * m, "?", now);
         }
+        text(Style::CharmLabel.px(14.0 * m).tint(SILVER), "journal", vec2(jc.x, jc.y + h / 2.0 + 18.0 * m), 0.5);
+    });
+    if tapped(journal) {
+        ev = Some(Event::OpenJournal);
     }
     // now and then Bumbleina brings an old answer back up, in a speech bubble by her
     if let Some(line) = recall {
@@ -1739,11 +1743,9 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
         screens::note(&k, k.r(20.0, 420.0 - h, 218.0, h), 2.0, &words);
     }
 
-    stage::part(2, k.r(8.0, 500.0, 374.0, 130.0));
-    ev = places(&k, jw, player as usize, ready, now).or(ev);
-    stage::part(3, k.r(8.0, 690.0, 374.0, 150.0));
+    stage::part(3, k.r(8.0, 500.0, 374.0, 340.0));
 
-    // the vanity top, and on it: focus, the Play locket with its runes, feed
+    // the vanity top, and over it the Play locket with Focus, Feed, the House and the Map on one orbit round it
     let ty = 812.0;
     let (t0, t1) = (k.p(8.0, ty), k.p(382.0, ty));
     jw.glow((t0 + t1) / 2.0, 200.0 * m, GLOW_LAVENDER.with_alpha(0.1));
@@ -1752,8 +1754,12 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     jewel::silver_line(t0, t1, 3.0 * m);
     jewel::silver_line(k.p(8.0, ty + 10.0), k.p(382.0, ty + 10.0), 1.0 * m);
 
-    let fc = k.p(64.0, 728.0);
-    if Locket::new(fc, 34.0 * m, Gem::SKY).label("focus").draw(jw, &|c| icon::draw(Icon::Focus, c, 40.0 * m, WHITE)).tapped {
+    let pc = k.p(MAIN_PLAY.x, MAIN_PLAY.y);
+    let orbit: Vec<Vec2> = (0..120).map(|i| pc + Vec2::from_angle(i as f32 * TAU / 120.0 + now * 0.02) * MAIN_ORBIT * m).collect();
+    dotted(&orbit, 5.0 * m, 0.8 * m, fade(SILVER, 0.28));
+    let [fc, hc, house, map] = MAIN_LOCKETS.map(|a| pc + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT * m);
+    let lr = 35.0 * m;
+    if Locket::new(fc, lr, Gem::SKY).label("focus").draw(jw, &|c| icon::stars(icon::Stars::Focus, c, m)).tapped {
         ev = Some(Event::OpenFocus);
     }
     if seal {
@@ -1764,13 +1770,20 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
             ev = Some(Event::OpenSeal);
         }
     }
-    let hc = k.p(326.0, 728.0);
     let energy = garden.energy;
-    if Locket::new(hc, 34.0 * m, Gem::ROSE).label("feed").draw(jw, &|c| screens::star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * m, energy, &|_| 0.0, now)).tapped {
+    if Locket::new(hc, lr, Gem::ROSE).label("feed").draw(jw, &|c| screens::star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * m, energy, &|_| 0.0, now)).tapped {
         ev = Some(Event::OpenFeed);
     }
+    if Locket::new(house, lr, Gem::AMBER).bright().label("house").draw(jw, &|c| icon::stars(icon::Stars::House, c, m)).tapped {
+        ev = Some(Event::OpenHouse);
+    }
+    if Locket::new(map, lr, Gem::MINT).label("map").draw(jw, &|c| icon::stars(icon::Stars::Map, c, m)).tapped {
+        ev = Some(Event::OpenMap);
+    }
+    if map_ready {
+        screens::notify_dot(jw, map + vec2(26.0, -26.0) * m, 9.0 * m, "", now); // the places outside have something ready (#592)
+    }
     // Play: the same locket, bigger, the six runes turning round the moon inside it; a pink halo marks it the main way in
-    let pc = k.p(195.0, 702.0);
     let pr = 62.0 * m;
     jw.glow(pc, (150.0 + 12.0 * (now * 1.4).sin()) * m, GLOW_PINK.with_alpha(0.22));
     if Locket::new(pc, pr, Gem::VIOLET).label(&format!("play · {level}")).draw(jw, &|c| {
@@ -1788,74 +1801,6 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     ev
 }
 
-/// Main's four places: a lane of stepping stones past the Garden, Kitchen, Caves and Barn (`PLACES`), each on the ground
-/// line. The Garden is lived in; the others sleep until their level and say so when tapped. The Garden and the woken
-/// Kitchen, Caves and Barn open their screens.
-fn places(k: &Mock, jw: &Jewels, player: usize, ready: [bool; 3], now: f32) -> Option<Event> {
-    let (m, ground, mut ev) = (k.m, 548.0, None);
-    for j in 0..23 {
-        let x = 12.0 + j as f32 * 16.5;
-        let p = k.p(x, ground + 6.0 + 4.0 * (x * 0.045).sin());
-        draw_ellipse(p.x, p.y, 5.5 * m, 2.6 * m, 0.0, if x < 100.0 { fade(MOONLIT, 0.55) } else { fade(SILVER, 0.16) }); // lit as far as the garden
-    }
-    screens::PLACE_TEX.with(|tex| {
-        let Some(tex) = tex.get() else { return };
-        for (i, name) in PLACES.into_iter().enumerate() {
-            let wakes = coven_meta::xp::level_of(coven_meta::xp::Unlock::Place(name)).map(|lv| lv as usize);
-            let open = wakes.is_none_or(|lv| player >= lv);
-            let t = &tex[i];
-            let w = 84.0 * m;
-            let h = w * t.height() / t.width();
-            let base = k.p(56.0 + i as f32 * 93.0, ground);
-            let bob = if open { (now * 1.5).sin() * 1.2 * m } else { 0.0 };
-            if open {
-                jw.glow(base - vec2(0.0, h * 0.45), 70.0 * m, fade(SEED_GREEN, 0.22));
-            }
-            // something to collect (#683): a soft lantern glow breathes behind it and a sparkle twinkles over its roof
-            let ready = open && i > 0 && ready[i - 1];
-            if ready {
-                jw.glow(base - vec2(0.0, h * 0.5), (64.0 + 6.0 * (now * 2.2).sin()) * m, fade(LAMP, 0.32));
-            }
-            // asleep: drawn in the night's colours, as the place looks before anyone lives there
-            let tint = if open { WHITE } else { LOCKED_TINT };
-            draw_texture_ex(t, base.x - w / 2.0, base.y - h + bob, tint, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
-            if i == 0 {
-                // its lantern is lit and flickers, and fireflies drift over the bed
-                let lamp = base + vec2(26.0 * m, -h * 0.74 + bob);
-                jw.glow(lamp, 36.0 * m * (0.85 + 0.15 * (now * 7.0).sin() * (now * 3.1).sin()), fade(LAMP, 0.6));
-                for j in 0..5 {
-                    let f = base + vec2(-30.0 + 50.0 * jewel::hash(9200, j), -h / m * (0.5 + 0.5 * jewel::hash(9201, j))) * m + vec2((now * 0.7 + j as f32).sin(), (now * 0.9 + j as f32 * 2.0).cos()) * 6.0 * m;
-                    let a = 0.5 + 0.5 * (now * 2.3 + j as f32 * 1.7).sin();
-                    jw.glow(f, 7.0 * m, fade(LAMP, 0.7 * a));
-                    draw_circle(f.x, f.y, 1.3 * m, fade(WHITE, a));
-                }
-            } else if ready {
-                jewel::sparkle(base + vec2(24.0 * m, -h - 2.0 * m + bob), 9.0 * m * (0.7 + 0.3 * (now * 2.6 + i as f32).sin()), 0.0, LAMP);
-            } else if !open {
-                // a sleeping crescent over its roof
-                icon::draw(Icon::Moon(icon::Phase::CRESCENT), base + vec2(26.0 * m, -h - 4.0 * m) + vec2(0.0, (now * 1.1 + i as f32).sin() * 2.0 * m), 14.0 * m, MOON_GLOW);
-            }
-            let ly = k.p(0.0, ground + 30.0).y;
-            text(Style::SectionLabel.px(13.0 * m).tint(if open { CREAM } else { fade(SILVER, 0.45) }), name, vec2(base.x, ly), 0.5);
-            let hit = Rect::new(base.x - 44.0 * m, base.y - h - 10.0 * m, 88.0 * m, h + 50.0 * m);
-            if i == 0 {
-                jewel::sparkle(vec2(base.x - measure(Style::SectionLabel.px(13.0 * m), name) / 2.0 - 9.0 * m, ly - 5.0 * m), 6.0 * m * (0.8 + 0.2 * (now * 2.0).sin()), 0.0, LAMP);
-                if tapped(hit) {
-                    ev = Some(Event::OpenGarden);
-                }
-            } else if open {
-                if tapped(hit) {
-                    ev = Some([Event::OpenKitchen, Event::OpenCaves, Event::OpenBarn][i - 1]);
-                }
-            } else if let Some(lv) = wakes {
-                text(Style::Caption.px(10.0 * m).tint(fade(LABEL, 0.5)), &format!("wakes at lv {lv}"), vec2(base.x, ly + 15.0 * m), 0.5);
-                blocked(hit, &format!("it's empty for now! friends come at lv {lv} ✨"));
-            }
-        }
-    });
-    ev
-}
-
 /// Only items with a crystal in `CHARM_OF` may point at the bench, or the line promises what the Caves can't make.
 fn used_up(k: usize) -> &'static str {
     if coven_meta::caves::CHARM_OF.contains(&k) { "all used up! the Caves' charm bench makes more ✨" } else { "all used up! ✨" }
@@ -1868,16 +1813,20 @@ fn used_up_names_the_bench_only_for_bench_made_items() {
     assert!(used_up(coven_meta::caves::CHARM_OF[0]).contains("bench"));
 }
 
-/// The places' names (the Garden is always awake); the level each wakes at is its row in `xp::UNLOCKS`.
-const PLACES: [&str; 4] = ["garden", "kitchen", "caves", "barn"];
 /// Main's way-home tap circles, in mock px about each `road_at` point: the isles (0), then the castle (1), which is
 /// drawn 30,22 to its right and below. They follow the road's bend, clear of her.
 const ROAD_TAP_AT: [Vec2; 2] = [Vec2::ZERO, vec2(30.0, 10.0)];
 const ROAD_TAP_R: [f32; 2] = [34.0, 40.0];
-/// Where she floats on Main (mock px x, y, w, h): her sprite is fitted into it, feet on its bottom.
-/// Today's question page's centre on Main, mock px: right of her under her thoughts, clear of the road and the places.
-const MAIN_PAGE: (f32, f32) = (312.0, 424.0);
-const MAIN_HER: (f32, f32, f32, f32) = (108.0, 157.0, 150.0, 213.0);
+/// Where she floats on Main (mock px x, y, w, h): her sprite is fitted into it, feet on its bottom, so she is 268 tall
+/// about (180, 312).
+const MAIN_HER: (f32, f32, f32, f32) = (80.0, 178.0, 200.0, 268.0);
+/// The journal's centre on Main, mock px: right of her under her thoughts, clear of the road and the lockets.
+const MAIN_JOURNAL: (f32, f32) = (332.0, 448.0);
+/// Play's centre on Main, mock px, and the orbit round it that the four small lockets sit on.
+const MAIN_PLAY: Vec2 = vec2(195.0, 646.0);
+const MAIN_ORBIT: f32 = 136.0;
+/// Focus, Feed, the House and the Map on the orbit, degrees (y down): 30° above and below level, so every gap to Play is equal.
+const MAIN_LOCKETS: [f32; 4] = [210.0, 330.0, 150.0, 30.0];
 
 /// Her ask while the wish's seed waits on mana; the colour and resource words come in from the name table (#383).
 fn plant_line(colour: &str, mana: &str) -> String {
@@ -2982,6 +2931,8 @@ async fn main() {
         Ok("barn") => Screen::BarnPlace,
         Ok("caves") => Screen::CavesPlace,
         Ok("kitchen") => Screen::KitchenPlace,
+        Ok("house") => Screen::House,
+        Ok("map") => Screen::Map,
         Ok("journal") => Screen::Journal,
         // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
         Ok("reunion") => Screen::Reunion,
@@ -3031,12 +2982,12 @@ async fn main() {
     }
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
     let lines = coven_meta::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap_or_else(|e| panic!("assets/bumbleina.txt {e}"));
-    let art = std::thread::spawn(|| plants::decode_all(&screens::PLACE_PNG)); // the places decode beside the plants
+    let art = std::thread::spawn(|| plants::decode_all(&screens::SCENE_PNG)); // the scenes decode beside the plants
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
     let mushrooms = plants::Plants::mushrooms();
     let art = art.join().expect("art decode");
-    screens::set_places(&art);
+    screens::set_scenes(&art);
     // the pot sheet's (seed card, mana colour), and what the last level paid into the garden
     let mut pot_pick = (0, coven_meta::garden::GREEN);
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
@@ -3453,7 +3404,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today);
-                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::focus_done::Place::ALL.map(|p| p.ready(&save)), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
+                let ev = draw_main(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -3508,6 +3459,8 @@ async fn main() {
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::BarnPlace => evs.extend(screens::barn::draw(&mut save, &store, &jw)),
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
+            Screen::House => evs.extend(screens::house_map::draw(screens::house_map::Which::House, &save, &jw)),
+            Screen::Map => evs.extend(screens::house_map::draw(screens::house_map::Which::Map, &save, &jw)),
             Screen::KitchenPlace => evs.extend(screens::kitchen::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
@@ -3887,7 +3840,7 @@ fn event_sound(ev: &Event) -> Option<&'static str> {
         OpenLevel | StartLevel => "level-start",
         NextLevel | TryAgain => "popup-open", // its own clip, so Play keeps level-start to itself (#91)
         Back | Garden => "ui-back",
-        OpenPause | OpenSettings | OpenPot | OpenFeed | OpenHerbarium | OpenJournal | OpenGarden => "popup-open",
+        OpenPause | OpenSettings | OpenPot | OpenFeed | OpenHerbarium | OpenJournal | OpenGarden | OpenHouse | OpenMap => "popup-open",
         Resume => "popup-close",
         Begin => "focus-start",
         Meet { .. } => "create-confirm",
@@ -4177,33 +4130,35 @@ mod tests {
             }
             let _ = c;
         }
-        // she (her box on Main, mock px) answers the poke line, so no road circle may reach into it
-        let her = Rect::new(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3);
-        for (i, &c) in at.iter().enumerate() {
-            let p = c + ROAD_TAP_AT[i / 10];
-            let nearest = vec2(p.x.clamp(her.x, her.right()), p.y.clamp(her.y, her.bottom()));
-            assert!((nearest - p).length() >= ROAD_TAP_R[i / 10], "road circle {i} overlaps her");
+        // she (her box on Main, mock px) answers the poke line, so no road circle may reach into her: her head (the
+        // box's middle 70%) and, from a quarter down, her wings and body (the whole width); the top corners are empty
+        let (x, y, w, h) = MAIN_HER;
+        for her in [Rect::new(x + 0.15 * w, y, 0.7 * w, h), Rect::new(x, y + 0.25 * h, w, 0.75 * h)] {
+            for (i, &c) in at.iter().enumerate() {
+                let p = c + ROAD_TAP_AT[i / 10];
+                let nearest = vec2(p.x.clamp(her.x, her.right()), p.y.clamp(her.y, her.bottom()));
+                assert!((nearest - p).length() >= ROAD_TAP_R[i / 10], "road circle {i} overlaps her");
+            }
         }
     }
 
     #[test]
-    fn main_question_page_misses_the_road_and_the_places() {
-        use super::{MAIN_PAGE, ROAD_TAP_AT, ROAD_TAP_R};
-        use macroquad::prelude::{vec2, Rect};
-        // the page's tap rect as drawn, grown by its 1.5 px bob
-        let page = Rect::new(MAIN_PAGE.0 - 42.0, MAIN_PAGE.1 - 49.5, 84.0, 87.0);
-        assert!(page.y >= 372.0, "the page reaches up into her thoughts' note (262, 300, 122, 72)");
+    fn main_journal_misses_the_road_and_the_lockets() {
+        use super::{MAIN_JOURNAL, MAIN_LOCKETS, MAIN_ORBIT, MAIN_PLAY, ROAD_TAP_AT, ROAD_TAP_R};
+        use macroquad::prelude::{vec2, Rect, Vec2};
+        // the journal's tap rect as drawn
+        let page = Rect::new(MAIN_JOURNAL.0 - 40.0, MAIN_JOURNAL.1 - 45.0, 80.0, 100.0);
+        assert!(page.y >= 372.0, "the journal reaches up into her thoughts' note (262, 300, 122, 72)");
         for (i, &c) in super::screens::road::road_at(|x, y| vec2(x, y)).iter().enumerate() {
             let p = c + ROAD_TAP_AT[i / 10];
             let nearest = vec2(p.x.clamp(page.x, page.right()), p.y.clamp(page.y, page.bottom()));
-            assert!((nearest - p).length() >= ROAD_TAP_R[i / 10], "road circle {i} overlaps the page");
+            assert!((nearest - p).length() >= ROAD_TAP_R[i / 10], "road circle {i} overlaps the journal");
         }
-        // each place's hit as `places` makes it, its height from the PNG header
-        for (i, png) in super::screens::PLACE_PNG.iter().enumerate() {
-            let px = |o: usize| u32::from_be_bytes(png[o..o + 4].try_into().unwrap()) as f32;
-            let h = 84.0 * px(20) / px(16);
-            let hit = Rect::new(56.0 + i as f32 * 93.0 - 44.0, 548.0 - h - 10.0, 88.0, h + 50.0);
-            assert!(!page.overlaps(&hit), "the page overlaps place {i}");
+        // each small locket answers taps 10 px past its radius of 35
+        for a in MAIN_LOCKETS {
+            let c = MAIN_PLAY + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT;
+            let nearest = vec2(c.x.clamp(page.x, page.right()), c.y.clamp(page.y, page.bottom()));
+            assert!((nearest - c).length() >= 45.0, "the journal overlaps the locket at {a}°");
         }
     }
 

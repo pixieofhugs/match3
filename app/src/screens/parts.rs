@@ -102,17 +102,16 @@ pub fn lancet_pts(r: Rect) -> Vec<Vec2> {
     v
 }
 
-/// Main's four places (app/art/places): garden, kitchen, caves, barn. Decoded at launch.
-pub const PLACE_PNG: [&[u8]; 4] = [
-    include_bytes!("../../art/places/garden.png"),
-    include_bytes!("../../art/places/kitchen.png"),
-    include_bytes!("../../art/places/caves.png"),
-    include_bytes!("../../art/places/barn.png"),
+/// The Map's and the House's scenes, then Main's journal prop (app/art/places, #578). Decoded at launch.
+pub const SCENE_PNG: [&[u8]; 3] = [
+    include_bytes!("../../art/places/map-scene.png"),
+    include_bytes!("../../art/places/house-scene.png"),
+    include_bytes!("../../art/places/journal.png"),
 ];
 
-/// Uploads the decoded places, in `PLACE_PNG` order.
-pub fn set_places(imgs: &[Image]) {
-    PLACE_TEX.with(|c| drop(c.set(imgs.iter().map(Texture2D::from_image).collect::<Vec<_>>().try_into().expect("four places"))));
+/// Uploads the decoded scenes, in `SCENE_PNG` order.
+pub fn set_scenes(imgs: &[Image]) {
+    SCENE_TEX.with(|c| drop(c.set(imgs.iter().map(Texture2D::from_image).collect::<Vec<_>>().try_into().expect("three scenes"))));
 }
 
 thread_local! {
@@ -127,8 +126,8 @@ thread_local! {
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
 }
 thread_local! {
-    /// The four places, uploaded once at launch (`set_places`).
-    pub static PLACE_TEX: std::cell::OnceCell<[Texture2D; 4]> = const { std::cell::OnceCell::new() };
+    /// The scenes, uploaded once at launch (`set_scenes`).
+    pub static SCENE_TEX: std::cell::OnceCell<[Texture2D; 3]> = const { std::cell::OnceCell::new() };
 }
 /// A little cloud: three circles about `c`, `r` the isle's radius.
 fn puff(c: Vec2, r: f32, col: Color) {
