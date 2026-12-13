@@ -96,12 +96,12 @@ impl<'a> State<'a> {
 }
 
 /// Locked and Soon: the face dimmed violet, the glyph, and the word (a level, or "soon"). A wide shape (a pill, a row)
-/// is veiled almost solid so its own label and value don't show through, and the glyph and word stand in the middle in
+/// is veiled solid so its own label and value don't show through, and the glyph and word stand in the middle in
 /// their place; a round one takes the glyph in its middle.
 fn lock(shape: Shape, glyph: icon::Icon, tint: Color, word: Option<String>, m: f32) {
     let r = shape.rect();
     let wide = r.w > 1.6 * r.h;
-    shape.grown(1.0 * m).fill(LOCKED_TINT.with_alpha(if wide { 0.94 } else { 0.62 }));
+    shape.grown(1.0 * m).fill(LOCKED_TINT.with_alpha(if wide { 1.0 } else { 0.62 }));
     let size = 12.0f32.max(12.0 * m); // no text under 12 px
     if wide {
         let g = (r.h * 0.45).max(18.0 * m);

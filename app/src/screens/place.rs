@@ -128,7 +128,7 @@ pub fn ghost(jw: &Jewels, spots: &[Vec2], e: f32, m: f32, now: f32) {
     // one bright head (a warm glow round a white core) and two sparkles trailing it, so it reads as light, not a smear
     let at = |t: f32, i: f32| a.lerp(b, ease(t.max(0.0))) + vec2(0.0, 4.0 * m * (now * 9.0 + i).sin());
     let q = at(u, 0.0);
-    jw.glow(q, 30.0 * m, fade(LAMP, 0.85 * env));
+    jw.glow(q, 36.0 * m, fade(LAMP, 0.85 * env));
     jw.glow(q, 9.0 * m, fade(WHITE, 0.95 * env));
     for i in 1..=2 {
         jewel::sparkle(at(u - i as f32 * 0.08, i as f32), (18.0 - i as f32 * 5.0) * m, now * 90.0, fade(WHITE, 0.8 * env));
