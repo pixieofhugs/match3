@@ -43,10 +43,10 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - one of **3 hairstyles**
   - one of **3 starter outfits** (gendered styles)
 
-  Outfits and hair can go with any pronouns.
+  The title sets her pronouns; there's no separate pronoun pick. Clothes follow the title for now.
 
   All copy is templated on these ("{name} loves the moonbells you grew!").
-- **Look:** one cute, androgynous base design; outfits carry any gendered look, so the art never has to be redrawn per pronoun. No generated art of her is needed yet; she's referred to in text until there's a portrait.
+- **Look:** one cute, androgynous base design; the title picks her pronouns and, for now, her outfit, so the art never has to be redrawn per pronoun. No generated art of her is needed yet; she's referred to in text until there's a portrait.
 - **Caring for her:**
   - **dress her:** buy clothes
   - **feed her:** with food grown in the garden
