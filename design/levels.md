@@ -18,11 +18,10 @@
 
 ## Difficulty knobs
 In rough order of strength:
-- **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54). Exception: jar levels mostly use 4 colours (at 5 the one-move bot did badly on them); medium jar levels 50, 51, 59, 63, 71, 80, 87, 92, 96, 99 do. Level 52 (jars, medium) stays at 5. See the #66 assumptions. #266 fixed the jar mediums with extra moves alone.
-- **moves:** 20–35 (jar, hex chain and blocker levels may run outside it: 39 and 48 sit at 13, 65 at 9, 74 at 13, 77 at 14, 66 at 16; cloud/frost mediums 14, 22, 25, 26 at 11-18 (#721); 54, 60, 82, 88 and 92 at 37, 84 at 39, 56, 62 and 95 at 40, 93 at 42, 87 at 46, 71 at 52, 86 at 49; jar mediums 50, 51, 52, 59, 63, 80, 96 at 28–38); star-seed levels up to 46, and 99 at 62 (33, 47, 83, 90). The win-rate bot plays one greedy move at a time and can't set up a seed's drop or build a blast on purpose, so it needs spare moves on seed and stone levels to reach the § Schedule targets. Per #65's assumption, revisit with play data (#202).
-  - **Check against a human** (too short for the bot curve; bramble and tower mediums are very easy for the bot): 39 and 48 (13 moves only work because the greedy bot never runs short of colour-goal gems), 65 (medium, 9), 74 (medium, 13), 77 (HARD, 14).
-  - **Stale notes:** 62 (77%) and 86 (68%) sit fine; the old 12% and 53% numbers were stale since the #210 retune, not caused by the bot peeking.
-  - Stone levels are capped at 40 moves because the bot can't plan blasts; real players should do better. Named exceptions: 87 (46) and 99 (62) mix goal stones with jars, and #266 retuned them with moves alone.
+- **colours:** 4 (easy, lots of cascades) → 5 (normal) → 6 (hard levels only, from 54). Exception: jar levels mostly use 4 colours (at 5 the one-move bot did badly on them); medium jar levels 50, 51, 59, 63, 71, 80, 87, 92, 96, 99 do. Level 52 (jars, medium) went to 4 colours in #773 (5 colours needed 50 moves). See the #66 assumptions.
+- **moves:** 20–35 is the usual range; jar, hex chain, seed and blocker levels run outside it (11 to 62). Current counts are in the per-level table in § Win rates. The bots play one move at a time and can't set up a seed's drop or build a blast on purpose, so seed and stone levels need spare moves to reach the § Schedule targets. Per #65's assumption, revisit with play data (#202).
+  - **Check against a human** (short move counts the bots may misread): 39, 48, 65, 74, 77.
+  - Stone levels are capped at 40 moves; with the Fair bot 56-58 now sit at 21-29. Named exceptions: 87 and 99 mix goal stones with jars.
 - **goal size**
 - **blocker count and layers**
 - **board shape**
@@ -90,40 +89,123 @@ The satchel is already in the UI spec (`LevelStart`: 3 pre-level slots; `Board`:
 Every **New** level above opens with a one-card intro: the element's art, one line of copy and a pointing hand on the first useful move. Mockups: `design/ui/screens/ElementIntro.png` (element intro) and `design/ui/screens/ItemUnlock.png` (item unlock); routing in `design/ui/README.md`.
 
 ## Win rates
-Greedy (peeking) bot, `winrate`, 200 seeds per level, after the #266 retune. Before = the same bot on the old levels; both columns rerun in #305 (before = the levels just before #300, after = master). Tier comes from each level file's header (1–2 count as easy, 100 as hard).
+The curve tool is the **Fair** autoplayer (`Game::fair_move`): it judges a move by its first wave only and never peeks at the refill, so it plays closest to a person. The greedy bot (`winrate`) peeks at refills, which flatters jar levels by up to 60 points (#773), so it stays as a reference column only. 200 seeds per level; tier comes from the level file (`hard` line, "medium" in the header, else easy).
 
-| tier | levels | before | after |
+Bands the Fair column must sit in: easy/relief at least 85%; medium 70-88%; HARD 45-65% and below every medium in its chapter; every HARD followed by relief. An `#[ignore]` test (`tier_matches_fair_band`, `RUNS=100 cargo test --release --test autoplay tier_matches -- --ignored`) fails when a level in 14-100 sits outside its tier's band.
+
+| tier | levels | Fair | greedy |
 |---|---|---|---|
-| easy | 42 | 97.9% | 98.1% |
-| medium (incl. 2 medium-hard) | 45 | 70.4% | 78.5% |
-| HARD | 13 | 61.7% | 61.7% |
+| easy | 42 | 98.3% | 98.6% |
+| medium (incl. 2 medium-hard) | 45 | 82.1% | 83.7% |
+| HARD | 13 | 54.6% | 59.5% |
 
-Easy > medium > hard on average, and every hard level is followed by relief or an easy intro. No easy level is under 85% (lowest: 53 at 89%, 56 at 89.5%, 85 at 90%, 30 at 90.5%).
+### Levels 30-100 retune (#773)
+Jar levels were walls under Fair (49-52 cost about 390 focus minutes together), stone levels 56-58 had 15-27 spare moves, and HARD 54, 60, 69, 87, 88 were easier than their mediums. Fixes are moves only, except level 52, which went to 4 colours (it would have needed 50 moves). `BURST` is unchanged. Level pay for `sim` (`meta/src/level_pay.rs`) is regenerated from the Fair bot.
 
-Levels changed (moves; win rate before → after):
+Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown as before -> after where #773 changed the level; greedy is after. Levels 1-13 have no Fair band yet (tuned with the greedy bot).
 
-| level | tier | moves | win rate |
-|---|---|---|---|
-| 49 | easy | unchanged | 94% |
-| 50 | medium | 27 → 33 | 43% → 73% |
-| 51 | medium | 26 → 30 | 55% → 71% |
-| 52 | medium | 34 → 38 | 50% → 74% |
-| 53 | easy | 30 → 32 | 87% → 89% |
-| 59 | medium | 32 → 38 | 58% → 76.5% |
-| 63 | medium | 25 → 28 | 57.5% → 76.5% |
-| 71 | medium | 48 → 52 | 66.5% → 73.5% |
-| 74 | medium | 11 → 13 | 54.5% → 77.5% |
-| 80 | medium | 18 → 28 | 13% → 75% |
-| 85 | easy | 30 → 32 | 86% → 90% |
-| 87 | medium | 40 → 46 | 68.5% → 82% (was below the next hard, 88 at 69%) |
-| 92 | medium | 24 → 37 | 15.5% → 76% (next hard 93: 68%) |
-| 96 | medium | 24 → 32 | 30.5% → 83.5% (next hard 97: 60%) |
-| 99 | medium-hard | 46 → 62 | 32.5% → 66.5% |
-
-All fixed with moves alone; no level needed 4 colours beyond what it already had.
-
-**Still low, by design or out of scope for #266:** HARD 77 sits at 35.5% (14 moves, flagged "check against a human"); HARD 45 at 53.5% and 36 at 57.5% are the next hardest. Bramble levels 86 and 100 may shift a point or two when `grow_bramble` reshuffles instead of redealing (#283).
-Per-level numbers: rerun `winrate`.
+| level | tier | moves | Fair win (moves left) | greedy win |
+|---|---|---|---|---|
+| 1 | easy | 20 | 100% (11.8) | 100.0% |
+| 2 | easy | 18 | 98% (8.4) | 98.0% |
+| 3 | easy | 22 | 100% (14.1) | 100.0% |
+| 4 | easy | 20 | 100% (11.2) | 100.0% |
+| 5 | easy | 22 | 100% (11.7) | 100.0% |
+| 6 | easy | 20 | 98% (7.5) | 99.0% |
+| 7 | easy | 22 | 100% (10.9) | 100.0% |
+| 8 | medium | 20 | 98% (8.0) | 100.0% |
+| 9 | easy | 20 | 100% (10.6) | 100.0% |
+| 10 | medium | 22 | 100% (11.3) | 100.0% |
+| 11 | easy | 22 | 100% (16.1) | 100.0% |
+| 12 | easy | 22 | 94% (8.1) | 94.5% |
+| 13 | easy | 22 | 96% (10.8) | 99.0% |
+| 14 | medium | 11 | 84% (3.2) | 86.0% |
+| 15 | easy | 22 | 100% (17.1) | 100.0% |
+| 16 | medium | 30 | 88% (13.0) | 79.5% |
+| 17 | easy | 22 | 100% (15.4) | 100.0% |
+| 18 | easy | 22 | 98% (11.3) | 96.0% |
+| 19 | medium | 20 | 79% (7.1) | 83.5% |
+| 20 | HARD | 21 | 60% (5.1) | 68.5% |
+| 21 | easy | 22 | 100% (11.8) | 100.0% |
+| 22 | medium | 15 | 82% (4.6) | 88.5% |
+| 23 | medium | 30 | 84% (11.6) | 70.0% |
+| 24 | easy | 24 | 100% (16.0) | 100.0% |
+| 25 | medium | 16 | 84% (4.5) | 89.0% |
+| 26 | medium | 18 | 84% (5.3) | 94.5% |
+| 27 | medium | 31 | 86% (14.4) | 75.0% |
+| 28 | easy | 23 | 100% (18.2) | 100.0% |
+| 29 | HARD | 22 | 56% (5.0) | 68.5% |
+| 30 | easy | 26 | 92% (10.7) | 90.5% |
+| 31 | easy | 30 | 94% (14.2) | 94.0% |
+| 32 | medium | 25 -> 31 | 58% (7.2) -> 82% (10.2) | 85.5% |
+| 33 | medium | 44 -> 36 | 88% (20.0) -> 79% (13.8) | 63.5% |
+| 34 | easy | 22 | 100% (13.3) | 100.0% |
+| 35 | medium | 28 -> 37 | 56% (6.4) -> 77% (12.3) | 93.0% |
+| 36 | HARD | 27 | 48% (5.0) | 57.5% |
+| 37 | easy | 22 | 100% (14.9) | 100.0% |
+| 38 | easy | 22 | 98% (11.8) | 98.5% |
+| 39 | medium | 13 -> 18 | 66% (3.6) -> 86% (7.0) | 92.0% |
+| 40 | medium | 24 -> 29 | 66% (7.1) -> 82% (10.2) | 92.0% |
+| 41 | easy | 22 | 100% (16.4) | 100.0% |
+| 42 | medium | 30 | 82% (14.3) | 73.0% |
+| 43 | easy | 32 | 97% (12.3) | 93.0% |
+| 44 | medium | 28 | 86% (9.1) | 71.5% |
+| 45 | HARD | 22 -> 27 | 31% (5.0) -> 52% (6.9) | 71.5% |
+| 46 | easy | 22 | 100% (17.2) | 100.0% |
+| 47 | medium | 46 | 82% (18.5) | 72.0% |
+| 48 | medium | 13 -> 19 | 54% (3.1) -> 86% (6.9) | 88.0% |
+| 49 | easy | 24 -> 36 | 57% (5.4) -> 95% (13.4) | 100.0% |
+| 50 | medium | 33 -> 46 | 14% (2.3) -> 86% (15.0) | 99.5% |
+| 51 | medium | 30 -> 45 | 10% (2.9) -> 78% (11.7) | 98.5% |
+| 52 | medium | 38 -> 23 (5 -> 4 colours) | 33% (5.7) -> 79% (5.9) | 99.5% |
+| 53 | easy | 32 -> 40 | 72% (7.1) -> 94% (12.4) | 98.5% |
+| 54 | HARD | 37 -> 30 | 72% (13.1) -> 54% (9.5) | 53.0% |
+| 55 | easy | 22 | 100% (11.7) | 100.0% |
+| 56 | easy | 40 -> 26 | 100% (26.6) -> 92% (14.1) | 81.5% |
+| 57 | medium | 32 -> 21 | 96% (17.6) -> 78% (9.2) | 63.0% |
+| 58 | medium | 35 -> 29 | 95% (14.8) -> 84% (10.3) | 66.5% |
+| 59 | medium | 38 -> 50 | 34% (6.5) -> 74% (15.7) | 99.5% |
+| 60 | HARD | 37 -> 30 | 72% (11.4) -> 53% (7.3) | 57.5% |
+| 61 | easy | 22 | 99% (13.6) | 98.0% |
+| 62 | medium | 40 -> 34 | 88% (20.6) -> 84% (15.7) | 63.5% |
+| 63 | medium | 28 -> 36 | 60% (5.7) -> 84% (11.1) | 96.5% |
+| 64 | easy | 24 | 100% (18.3) | 99.5% |
+| 65 | medium | 9 -> 13 | 62% (2.5) -> 82% (5.3) | 85.0% |
+| 66 | medium | 16 | 74% (4.8) | 77.5% |
+| 67 | easy | 22 | 100% (17.7) | 100.0% |
+| 68 | medium | 24 -> 36 | 46% (6.2) -> 82% (12.9) | 94.5% |
+| 69 | HARD | 26 -> 16 | 80% (10.8) -> 49% (4.4) | 36.5% |
+| 70 | easy | 26 -> 30 | 82% (6.7) -> 92% (9.6) | 99.5% |
+| 71 | medium | 52 -> 36 | 59% (11.3) -> 84% (12.5) | 89.5% |
+| 72 | medium | 34 | 72% (12.1) | 81.0% |
+| 73 | easy | 26 | 100% (17.6) | 100.0% |
+| 74 | medium | 13 -> 15 | 62% (1.7) -> 84% (2.9) | 95.0% |
+| 75 | medium | 22 | 80% (7.3) | 76.5% |
+| 76 | easy | 24 | 100% (17.1) | 100.0% |
+| 77 | HARD | 14 -> 19 | 14% (1.4) -> 57% (2.6) | 81.5% |
+| 78 | easy | 22 | 100% (17.5) | 100.0% |
+| 79 | medium | 28 -> 36 | 58% (7.0) -> 80% (12.1) | 89.0% |
+| 80 | medium | 28 -> 46 | 15% (3.8) -> 86% (10.6) | 100.0% |
+| 81 | easy | 24 | 100% (18.4) | 100.0% |
+| 82 | medium | 37 -> 33 | 89% (17.3) -> 84% (14.1) | 75.5% |
+| 83 | medium | 40 | 72% (17.1) | 72.0% |
+| 84 | HARD | 39 -> 33 | 70% (10.5) -> 52% (7.1) | 62.5% |
+| 85 | easy | 32 -> 43 | 65% (7.3) -> 93% (14.9) | 100.0% |
+| 86 | medium | 49 -> 59 | 65% (21.5) -> 73% (28.5) | 62.0% |
+| 87 | medium | 46 -> 42 | 88% (16.2) -> 82% (13.5) | 75.5% |
+| 88 | HARD | 37 -> 19 | 95% (18.9) -> 58% (5.5) | 37.5% |
+| 89 | easy | 22 | 100% (13.7) | 100.0% |
+| 90 | medium | 45 -> 49 | 70% (13.5) -> 78% (16.0) | 74.0% |
+| 91 | easy | 22 | 100% (17.2) | 100.0% |
+| 92 | medium | 37 -> 49 | 34% (4.5) -> 80% (10.7) | 94.5% |
+| 93 | HARD | 42 -> 36 | 69% (14.1) -> 61% (9.5) | 60.0% |
+| 94 | easy | 24 | 100% (16.8) | 100.0% |
+| 95 | medium | 40 | 84% (13.2) | 67.0% |
+| 96 | medium | 32 -> 44 | 44% (5.0) -> 85% (12.1) | 98.5% |
+| 97 | HARD | 34 | 62% (10.0) | 60.0% |
+| 98 | easy | 22 | 100% (12.6) | 100.0% |
+| 99 | medium | 62 | 58% (10.6) -> 73% (18.5) | 77.5% |
+| 100 | HARD | 25 | 48% (5.0) | 59.5% |
 
 ### Levels 14-29 curve (#721, #720; play data for #202)
 Source: the Fair (non-peeking) autoplayer, `RUNS=200 WHO=fair cargo test --release --test autoplay report -- --ignored --nocapture` (win % and moves left on win). Note `winrate` is a different, stronger greedy bot that judges on peeked refills; the table above and the #266 rows came from it.
@@ -142,5 +224,6 @@ The mediums 14, 22, 23, 25, 26 played like easy levels (92-100% Fair), so their 
 Left easy on purpose: 15, 17, 21, 24, 28.
 
 ## Retuning
-- `cargo run --release --example winrate -- levels/*.txt` gives the greedy bot's win rate per level.
-- When an element lands, rerun the bot on that element's levels and set moves so the curve above holds: easy ≫ medium > hard, with relief after each hard level.
+- `RUNS=200 WHO=fair cargo test --release --test autoplay report -- --ignored --nocapture` gives the Fair bot's win rate and moves left per level (the curve tool; `ONLY=50,51` plays just those levels).
+- `cargo run --release --example winrate -- levels/*.txt` gives the greedy bot's win rate, for reference.
+- When an element lands, rerun the Fair bot on that element's levels and set moves so the curve above holds: easy >> medium > hard, with relief after each hard level. Then regenerate the pay table: `cargo run --release -q -p coven-core --example levelpay > meta/src/level_pay.rs`.
