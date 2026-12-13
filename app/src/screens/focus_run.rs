@@ -218,10 +218,13 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     let lit = (s.earned_min(now) as usize).min(n);
     let f = lit as f32 / n as f32;
 
+    let cast = std::env::var("SIGILS_CAST").is_ok(); // #660 prototype
+    if !cast {
     jw.glow(k.p(195.0, 300.0), 280.0 * m, GLOW_DAWN.with_alpha(0.05 + 0.3 * f));
     let spots = [[40., 150.], [330., 200.], [60., 440.], [320., 470.], [24., 300.], [350., 330.], [90., 96.], [290., 104.], [180., 560.], [30., 520.]];
     for (i, [x, y]) in spots.iter().take((f * spots.len() as f32).round() as usize).enumerate() {
         twinkle(jw, k.p(*x, *y), (12.0 + (i % 3) as f32 * 5.0) * m, t, i as f32 * 0.37);
+    }
     }
     // the header's back is the peek at the garden: the session keeps running (#594)
     let mut ev = header(jw, &k, "", true, None).then_some(Event::Back);
@@ -231,16 +234,23 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(pill.x + 18.0 * m, pill.center().y), 12.0 * m, MOON_GLOW);
     let line = seal_line(SEAL.get(), get_time());
     text(Style::Label.px(13.0 * m).tint(SILVER), &line, vec2(pill.x + 30.0 * m, pill.center().y + 4.5 * m), 0.0);
+    if !cast {
     text(Style::Small.px(11.0 * m).tint(LABEL), "T H E   M A G I C   I S", vec2(k.p(195.0, 0.0).x, k.p(0.0, 77.0).y), 0.5);
     let stage = ["a tiny spark", "glimmering", "glowing", "shining bright", "radiant!"][((f * 5.0) as usize).min(4)];
     jw.glow(k.p(195.0, 96.0), 70.0 * m, GLOW_SUN.with_alpha(0.25 + 0.4 * f));
     text(Style::Heading.px(24.0 * m).tint(SILVER), stage, vec2(k.p(195.0, 0.0).x, k.p(0.0, 105.0).y), 0.5);
+    }
 
     // the circle: rings, one star node per minute in {n/7} order, woven as they light; the six gems; the focus-mana orb
     let c = k.p(195.0, 300.0);
     let age = minute_age(lit, get_time()); // seconds since the newest star lit: each minute is a little moment
     let (clock, paid) = (clock_text(s.focus_secs.saturating_sub(s.active_secs(now))), format!("+{} moves", s.paid_min));
-    spell(jw, c, 150.0 * m, n, lit, Spell::Charging { age, orb: Some((&clock, &paid)) }, t, m);
+    if cast {
+        let _ = (c, age);
+        super::cast_takes::sky(jw, &k, lit, n, &clock, &paid, k.p(80.0, 535.0), t);
+    } else {
+        spell(jw, c, 150.0 * m, n, lit, Spell::Charging { age, orb: Some((&clock, &paid)) }, t, m);
+    }
 
     // Bumbleina reading her glowing spell book, and what she says in her cloud: a tapped body charm's line, or the spell's and care lines
     chibi::draw(bee.art, chibi::Act::FocusRun, k.r(19.0, 470.0, 130.0, 130.0));

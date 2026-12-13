@@ -31,6 +31,7 @@ pub mod pot_sheet;
 pub mod reunion;
 pub mod stop_nudge;
 pub mod stats;
+pub mod cast_takes;
 pub mod sweep;
 pub mod thoughts;
 

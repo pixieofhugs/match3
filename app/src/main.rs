@@ -4078,6 +4078,27 @@ fn shot() {
         let at = std::env::var("SIGILS_SHOT_AT").ok().and_then(|s| s.parse().ok()).unwrap_or(2.5);
         v.split(',').map(|s| s.split_once('@').map_or((s.to_string(), at), |(p, t)| (p.to_string(), t.parse().unwrap_or(at)))).collect()
     });
+    // #660 prototype: SIGILS_FILM=dir,start,secs dumps every frame in that window as raw RGBA (dir/size holds w h), then quits
+    if let Ok(v) = std::env::var("SIGILS_FILM") {
+        let f: Vec<&str> = v.split(',').collect();
+        let (dir, start, secs) = (f[0], f[1].parse::<f64>().unwrap_or(3.0), f[2].parse::<f64>().unwrap_or(5.0));
+        let now = get_time();
+        if now >= start {
+            unsafe { get_internal_gl() }.flush();
+            let img = get_screen_data();
+            let n = TAKEN.get();
+            if n == 0 {
+                let _ = std::fs::write(format!("{dir}/size"), format!("{} {}", img.width, img.height));
+            }
+            let _ = std::fs::write(format!("{dir}/f{n:05}.rgba"), &img.bytes);
+            TAKEN.set(n + 1);
+            if now > start + secs {
+                let _ = std::fs::write(format!("{dir}/fps"), format!("{}", n as f64 / (now - start)));
+                std::process::exit(0);
+            }
+        }
+        return;
+    }
     let n = TAKEN.get();
     let Some((path, t)) = shots.get(n) else { return };
     let t = *t;
