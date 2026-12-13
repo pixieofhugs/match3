@@ -175,11 +175,12 @@ fn act(g: &Garden, i: usize) -> Act {
 }
 
 impl Act {
-    fn label(self) -> &'static str {
+    /// The ribbon's words; none for a harvest or a look, which are a sweep or a tap on the plant (#768).
+    fn label(self) -> Option<&'static str> {
         match self {
-            Act::Plant => "plant a seed",
-            Act::Look | Act::Harvest => "harvest",
-            Act::Focus => "grow it with a focus", // a growing plot needs focused minutes (#692)
+            Act::Plant => Some("plant a seed"),
+            Act::Look | Act::Harvest => None,
+            Act::Focus => Some("grow it with a focus"), // a growing plot needs focused minutes (#692)
         }
     }
 }
@@ -401,6 +402,9 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
         _ => {}
     }
     let sweeping = f.active && !sow;
+    if f.lifted == Some(true) {
+        save.swiped = true;
+    }
     SWEEP.set(sweep);
     place::first_tap(OPEN.get(), (0..n + sleeping.is_some() as usize + 1).map(|i| (lockets(&k, i), if i == pick { 29.0 } else { 25.0 } * m)), m);
     for i in 0..n + sleeping.is_some() as usize + 1 {
@@ -460,13 +464,16 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
         }
     }
 
+    if !save.swiped && moving.is_none() && !f.active {
+        let spots: Vec<Vec2> = (0..n).filter(|&i| sweepable(&save.garden, i)).map(|i| lockets(&k, i)).collect();
+        place::ghost(jw, &spots, e, m, now); // teaches the sweep, the only way to harvest by finger (#768)
+    }
     // the ribbon, the herbarium and the pantry
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     let todo = act(&save.garden, pick);
-    if moving.is_none() && place::ribbon_w(jw, &k, todo.label(), e, 206.0) {
-        ev = perform(save, pick, todo, get_time());
-        if todo == Act::Harvest {
-            store.write(save);
+    if let (None, Some(label)) = (moving, todo.label()) {
+        if place::ribbon_w(jw, &k, label, e, 206.0) {
+            ev = perform(save, pick, todo, get_time());
         }
     }
     let pantry = k.p(338.0, 762.0);
@@ -867,6 +874,28 @@ mod tests {
             g.harvest(i);
         }
         assert_eq!((g.pots[0], g.blooms.len()), (None, 2), "only the plain bloom was eaten");
+    }
+
+    #[test]
+    fn a_sweep_harvests_one_bloom_or_many_and_no_ribbon_offers_it() {
+        let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
+        g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
+        g.blooms.iter_mut().for_each(|b| b.seen = true);
+        let run = |g: &mut Garden, from: f32, to: f32| {
+            let over = |p: Vec2| (p.x >= 0.0).then(|| (p.x / 100.0) as usize).filter(|&i| i < 3 && sweepable(g, i));
+            let mut s = sweep::Sweep::start(vec2(from, 0.0), 100.0, over).unwrap();
+            s.feed(vec2(to, 0.0), over)
+        };
+        // a press on one ready locket that only moves past the threshold harvests it
+        let (mut one, mut all) = (g.clone(), g.clone());
+        let hit = run(&mut one, 50.0, 90.0);
+        assert_eq!(hit, vec![0]);
+        assert!(one.harvest(0).is_some() && one.bloom_in(0).is_none());
+        // a long drag harvests each ready locket it crosses
+        assert_eq!(run(&mut all, 50.0, 290.0), vec![0, 1, 2]);
+        // harvest and look have no ribbon words: only the sweep or a tap on the plant does them
+        assert_eq!((Act::Harvest.label(), Act::Look.label()), (None, None));
+        assert_eq!((Act::Plant.label(), Act::Focus.label().is_some()), (Some("plant a seed"), true));
     }
 
     #[test]

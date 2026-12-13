@@ -261,7 +261,12 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
 
     // the ribbon and the pantry
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
-    if let (None, Some(label)) = (moving, todo(save, pick)) {
+    if !save.swiped && moving.is_none() && !SWEEPING.get() {
+        let spots: Vec<Vec2> = (0..NOOKS).filter(|&i| shelf.shown(i) && starts_sweep(save, i)).map(|i| vec2(shelf.x(i), k.p(0.0, 648.0).y)).collect();
+        place::ghost(jw, &spots, e, m, now); // teaches the sweep, the way to pick by finger (#768)
+    }
+    // "pick it" is the hero tap and the sweep, never a ribbon (#768)
+    if let (None, Some(label)) = (moving, todo(save, pick).filter(|&l| l != "pick it")) {
         if place::ribbon(jw, &k, label, e) {
             act(save, store, pick);
         }
@@ -374,6 +379,9 @@ fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool)
         SET.set(None);
         RUSHED.set(0);
         FLOATS.with_borrow_mut(Vec::clear);
+    }
+    if f.lifted == Some(true) {
+        save.swiped = true;
     }
     if f.lifted == Some(true) && RUSHED.get() > 0 {
         crate::log::log("rush", &format!("n={} via=sweep", RUSHED.take()));
