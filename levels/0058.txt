@@ -1,5 +1,5 @@
 // 58: stones over frost · medium
-moves 35
+moves 29
 colors 5
 goal stones
 goal frost

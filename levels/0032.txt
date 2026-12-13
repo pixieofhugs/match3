@@ -1,5 +1,5 @@
 // 32: seeds stuck above clouds · medium
-moves 25
+moves 31
 colors 5
 goal seeds 3
 goal clouds

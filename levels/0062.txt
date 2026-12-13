@@ -1,5 +1,5 @@
 // 62: stones behind ribbons · medium
-moves 40
+moves 34
 colors 5
 goal stones
 goal ribbons

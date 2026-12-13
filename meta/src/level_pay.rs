@@ -37,73 +37,73 @@ pub const LEVEL_PAY: &[Pay] = &[
     Pay { moves: 22, win_pct: 83, left: 9, cleared: [44, 43, 42, 42, 46, 0] }, // 29
     Pay { moves: 26, win_pct: 91, left: 15, cleared: [18, 19, 18, 17, 19, 0] }, // 30
     Pay { moves: 30, win_pct: 91, left: 21, cleared: [21, 20, 18, 20, 20, 0] }, // 31
-    Pay { moves: 25, win_pct: 66, left: 7, cleared: [35, 35, 31, 34, 39, 0] }, // 32
-    Pay { moves: 44, win_pct: 83, left: 20, cleared: [31, 30, 30, 30, 32, 0] }, // 33
+    Pay { moves: 31, win_pct: 75, left: 13, cleared: [37, 33, 33, 32, 36, 0] }, // 32
+    Pay { moves: 36, win_pct: 50, left: 6, cleared: [40, 35, 43, 42, 38, 0] }, // 33
     Pay { moves: 22, win_pct: 100, left: 17, cleared: [25, 22, 23, 25, 0, 0] }, // 34
-    Pay { moves: 28, win_pct: 66, left: 10, cleared: [44, 42, 44, 39, 47, 0] }, // 35
+    Pay { moves: 37, win_pct: 91, left: 18, cleared: [52, 49, 49, 46, 51, 0] }, // 35
     Pay { moves: 27, win_pct: 25, left: 4, cleared: [46, 37, 36, 38, 43, 0] }, // 36
     Pay { moves: 22, win_pct: 100, left: 17, cleared: [11, 13, 13, 13, 13, 0] }, // 37
     Pay { moves: 22, win_pct: 100, left: 15, cleared: [17, 15, 16, 18, 20, 0] }, // 38
-    Pay { moves: 13, win_pct: 58, left: 4, cleared: [30, 24, 29, 24, 31, 0] }, // 39
-    Pay { moves: 24, win_pct: 91, left: 11, cleared: [28, 26, 28, 27, 29, 0] }, // 40
+    Pay { moves: 18, win_pct: 91, left: 9, cleared: [24, 23, 25, 24, 26, 0] }, // 39
+    Pay { moves: 29, win_pct: 91, left: 12, cleared: [31, 31, 30, 31, 34, 0] }, // 40
     Pay { moves: 22, win_pct: 100, left: 17, cleared: [16, 14, 14, 15, 0, 0] }, // 41
     Pay { moves: 30, win_pct: 83, left: 13, cleared: [19, 21, 20, 18, 20, 0] }, // 42
     Pay { moves: 32, win_pct: 100, left: 12, cleared: [38, 37, 37, 37, 38, 0] }, // 43
     Pay { moves: 28, win_pct: 75, left: 9, cleared: [50, 45, 42, 44, 47, 0] }, // 44
-    Pay { moves: 22, win_pct: 41, left: 10, cleared: [64, 61, 65, 63, 68, 0] }, // 45
+    Pay { moves: 27, win_pct: 75, left: 7, cleared: [71, 67, 72, 73, 74, 0] }, // 45
     Pay { moves: 22, win_pct: 100, left: 19, cleared: [24, 22, 22, 23, 0, 0] }, // 46
     Pay { moves: 46, win_pct: 83, left: 20, cleared: [36, 31, 34, 31, 38, 0] }, // 47
-    Pay { moves: 13, win_pct: 58, left: 2, cleared: [23, 22, 23, 24, 26, 0] }, // 48
-    Pay { moves: 24, win_pct: 91, left: 8, cleared: [69, 67, 66, 72, 0, 0] }, // 49
-    Pay { moves: 33, win_pct: 75, left: 7, cleared: [192, 196, 195, 206, 0, 0] }, // 50
-    Pay { moves: 30, win_pct: 66, left: 8, cleared: [155, 157, 158, 165, 0, 0] }, // 51
-    Pay { moves: 38, win_pct: 75, left: 8, cleared: [92, 88, 91, 89, 93, 0] }, // 52
-    Pay { moves: 32, win_pct: 83, left: 9, cleared: [66, 63, 64, 73, 0, 0] }, // 53
-    Pay { moves: 37, win_pct: 66, left: 16, cleared: [23, 20, 17, 22, 21, 19] }, // 54
+    Pay { moves: 19, win_pct: 83, left: 9, cleared: [22, 18, 20, 19, 21, 0] }, // 48
+    Pay { moves: 36, win_pct: 100, left: 19, cleared: [81, 81, 84, 89, 0, 0] }, // 49
+    Pay { moves: 46, win_pct: 100, left: 22, cleared: [140, 137, 140, 147, 0, 0] }, // 50
+    Pay { moves: 45, win_pct: 100, left: 25, cleared: [136, 138, 138, 149, 0, 0] }, // 51
+    Pay { moves: 50, win_pct: 91, left: 17, cleared: [87, 89, 85, 89, 93, 0] }, // 52
+    Pay { moves: 40, win_pct: 100, left: 15, cleared: [65, 60, 63, 70, 0, 0] }, // 53
+    Pay { moves: 30, win_pct: 58, left: 13, cleared: [21, 21, 19, 17, 21, 20] }, // 54
     Pay { moves: 22, win_pct: 100, left: 13, cleared: [18, 18, 18, 21, 21, 0] }, // 55
-    Pay { moves: 40, win_pct: 100, left: 28, cleared: [21, 21, 23, 23, 23, 0] }, // 56
-    Pay { moves: 32, win_pct: 91, left: 18, cleared: [37, 38, 32, 36, 39, 0] }, // 57
-    Pay { moves: 35, win_pct: 58, left: 12, cleared: [48, 46, 42, 42, 43, 0] }, // 58
-    Pay { moves: 38, win_pct: 66, left: 9, cleared: [144, 148, 145, 155, 0, 0] }, // 59
-    Pay { moves: 37, win_pct: 50, left: 15, cleared: [59, 60, 52, 56, 68, 0] }, // 60
+    Pay { moves: 26, win_pct: 91, left: 15, cleared: [20, 20, 19, 17, 19, 0] }, // 56
+    Pay { moves: 21, win_pct: 75, left: 8, cleared: [26, 28, 28, 26, 28, 0] }, // 57
+    Pay { moves: 29, win_pct: 66, left: 14, cleared: [41, 37, 34, 36, 36, 0] }, // 58
+    Pay { moves: 50, win_pct: 100, left: 23, cleared: [118, 119, 121, 128, 0, 0] }, // 59
+    Pay { moves: 30, win_pct: 66, left: 8, cleared: [59, 55, 49, 53, 55, 0] }, // 60
     Pay { moves: 22, win_pct: 100, left: 15, cleared: [36, 34, 33, 36, 0, 0] }, // 61
-    Pay { moves: 40, win_pct: 91, left: 14, cleared: [45, 45, 46, 43, 45, 0] }, // 62
-    Pay { moves: 28, win_pct: 83, left: 8, cleared: [50, 52, 50, 55, 0, 0] }, // 63
+    Pay { moves: 34, win_pct: 83, left: 14, cleared: [39, 36, 41, 36, 38, 0] }, // 62
+    Pay { moves: 36, win_pct: 100, left: 13, cleared: [52, 53, 49, 58, 0, 0] }, // 63
     Pay { moves: 24, win_pct: 100, left: 19, cleared: [8, 8, 10, 9, 12, 0] }, // 64
-    Pay { moves: 9, win_pct: 75, left: 3, cleared: [16, 13, 15, 15, 18, 0] }, // 65
+    Pay { moves: 13, win_pct: 91, left: 7, cleared: [14, 13, 14, 16, 15, 0] }, // 65
     Pay { moves: 16, win_pct: 91, left: 4, cleared: [25, 24, 27, 25, 27, 0] }, // 66
     Pay { moves: 22, win_pct: 100, left: 18, cleared: [13, 10, 10, 10, 0, 0] }, // 67
-    Pay { moves: 24, win_pct: 66, left: 12, cleared: [36, 33, 35, 34, 41, 0] }, // 68
-    Pay { moves: 26, win_pct: 50, left: 15, cleared: [42, 38, 39, 39, 41, 0] }, // 69
-    Pay { moves: 26, win_pct: 100, left: 9, cleared: [105, 98, 101, 106, 0, 0] }, // 70
-    Pay { moves: 52, win_pct: 75, left: 18, cleared: [88, 84, 83, 95, 0, 0] }, // 71
+    Pay { moves: 36, win_pct: 100, left: 17, cleared: [50, 49, 48, 48, 50, 0] }, // 68
+    Pay { moves: 16, win_pct: 41, left: 6, cleared: [31, 30, 33, 30, 31, 0] }, // 69
+    Pay { moves: 30, win_pct: 100, left: 13, cleared: [91, 90, 91, 95, 0, 0] }, // 70
+    Pay { moves: 36, win_pct: 75, left: 14, cleared: [59, 58, 57, 59, 0, 0] }, // 71
     Pay { moves: 34, win_pct: 83, left: 13, cleared: [46, 39, 43, 42, 45, 0] }, // 72
     Pay { moves: 26, win_pct: 100, left: 18, cleared: [13, 13, 12, 12, 13, 0] }, // 73
-    Pay { moves: 13, win_pct: 83, left: 4, cleared: [17, 18, 18, 18, 20, 0] }, // 74
+    Pay { moves: 15, win_pct: 83, left: 4, cleared: [20, 19, 19, 19, 21, 0] }, // 74
     Pay { moves: 22, win_pct: 66, left: 11, cleared: [30, 27, 32, 28, 31, 0] }, // 75
     Pay { moves: 24, win_pct: 100, left: 17, cleared: [15, 11, 13, 14, 0, 0] }, // 76
-    Pay { moves: 14, win_pct: 33, left: 2, cleared: [47, 38, 39, 39, 39, 0] }, // 77
+    Pay { moves: 19, win_pct: 83, left: 5, cleared: [38, 34, 35, 35, 37, 0] }, // 77
     Pay { moves: 22, win_pct: 100, left: 19, cleared: [19, 18, 17, 18, 0, 0] }, // 78
-    Pay { moves: 28, win_pct: 66, left: 9, cleared: [51, 48, 47, 47, 49, 0] }, // 79
-    Pay { moves: 28, win_pct: 66, left: 6, cleared: [194, 196, 200, 197, 0, 0] }, // 80
+    Pay { moves: 36, win_pct: 100, left: 16, cleared: [41, 38, 41, 39, 42, 0] }, // 79
+    Pay { moves: 46, win_pct: 100, left: 19, cleared: [197, 190, 196, 201, 0, 0] }, // 80
     Pay { moves: 24, win_pct: 100, left: 19, cleared: [27, 25, 24, 26, 0, 0] }, // 81
-    Pay { moves: 37, win_pct: 91, left: 20, cleared: [29, 28, 28, 27, 31, 0] }, // 82
+    Pay { moves: 33, win_pct: 75, left: 13, cleared: [35, 31, 32, 30, 34, 0] }, // 82
     Pay { moves: 40, win_pct: 75, left: 14, cleared: [27, 25, 25, 25, 26, 0] }, // 83
-    Pay { moves: 39, win_pct: 58, left: 13, cleared: [35, 37, 32, 36, 37, 30] }, // 84
-    Pay { moves: 32, win_pct: 91, left: 8, cleared: [57, 55, 56, 63, 0, 0] }, // 85
-    Pay { moves: 49, win_pct: 75, left: 26, cleared: [24, 27, 23, 25, 29, 0] }, // 86
-    Pay { moves: 46, win_pct: 83, left: 16, cleared: [62, 59, 61, 67, 0, 0] }, // 87
-    Pay { moves: 37, win_pct: 50, left: 17, cleared: [59, 54, 54, 54, 62, 0] }, // 88
+    Pay { moves: 33, win_pct: 50, left: 9, cleared: [36, 35, 30, 36, 37, 36] }, // 84
+    Pay { moves: 43, win_pct: 100, left: 20, cleared: [62, 61, 61, 67, 0, 0] }, // 85
+    Pay { moves: 59, win_pct: 58, left: 31, cleared: [27, 28, 29, 31, 28, 0] }, // 86
+    Pay { moves: 42, win_pct: 100, left: 14, cleared: [66, 61, 59, 67, 0, 0] }, // 87
+    Pay { moves: 19, win_pct: 16, left: 9, cleared: [37, 42, 35, 39, 48, 0] }, // 88
     Pay { moves: 22, win_pct: 100, left: 14, cleared: [40, 37, 39, 42, 0, 0] }, // 89
-    Pay { moves: 45, win_pct: 75, left: 15, cleared: [55, 50, 51, 54, 53, 0] }, // 90
+    Pay { moves: 49, win_pct: 58, left: 21, cleared: [48, 47, 43, 44, 47, 0] }, // 90
     Pay { moves: 22, win_pct: 100, left: 19, cleared: [21, 18, 19, 21, 0, 0] }, // 91
-    Pay { moves: 37, win_pct: 66, left: 7, cleared: [167, 169, 170, 169, 0, 0] }, // 92
-    Pay { moves: 42, win_pct: 66, left: 13, cleared: [43, 41, 39, 45, 41, 44] }, // 93
+    Pay { moves: 49, win_pct: 91, left: 17, cleared: [179, 182, 174, 184, 0, 0] }, // 92
+    Pay { moves: 36, win_pct: 66, left: 11, cleared: [36, 39, 35, 38, 38, 38] }, // 93
     Pay { moves: 24, win_pct: 100, left: 17, cleared: [11, 12, 12, 13, 0, 0] }, // 94
     Pay { moves: 40, win_pct: 75, left: 14, cleared: [42, 38, 39, 39, 42, 0] }, // 95
-    Pay { moves: 32, win_pct: 75, left: 6, cleared: [99, 103, 99, 104, 0, 0] }, // 96
+    Pay { moves: 44, win_pct: 100, left: 13, cleared: [113, 111, 111, 116, 0, 0] }, // 96
     Pay { moves: 34, win_pct: 50, left: 11, cleared: [36, 34, 40, 38, 44, 0] }, // 97
     Pay { moves: 22, win_pct: 100, left: 15, cleared: [46, 42, 41, 47, 0, 0] }, // 98
-    Pay { moves: 62, win_pct: 83, left: 15, cleared: [147, 144, 151, 153, 0, 0] }, // 99
+    Pay { moves: 62, win_pct: 75, left: 21, cleared: [139, 140, 142, 145, 0, 0] }, // 99
     Pay { moves: 25, win_pct: 75, left: 7, cleared: [56, 51, 54, 48, 56, 0] }, // 100
 ];
