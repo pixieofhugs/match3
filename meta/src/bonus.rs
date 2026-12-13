@@ -104,7 +104,8 @@ impl Rewards {
         }
         let mut b = Bonus::default();
         // when the focus finished, not when we noticed (a session can settle hours later, at launch)
-        let at = s.wall(s.focus_secs);
+        // the finish is the end of the last active second, so a pause starting right at it falls after (`wall` takes `a <= t`)
+        let at = s.wall(s.focus_secs.saturating_sub(1)) + 1;
         let at = if full { at.min(now) } else { s.ended.unwrap_or(now) };
         self.last_open = Some(self.last_open.unwrap_or(0).max(at)); // a session counts as being here
         if s.paid_min > 0 {
@@ -123,7 +124,7 @@ impl Rewards {
             if std::mem::take(&mut self.return_due) {
                 b.comeback = RETURN;
             }
-            b.roll_due = true;
+            b.roll_due = s.wandered_min <= s.paid_min; // mostly wandered: no sealed roll (#128)
         }
         bank.credit(b.first_ever + b.first_day + b.comeback);
         s.bonus = Some(b);
@@ -286,6 +287,33 @@ mod tests {
         assert_eq!(s.bonus, Some(Bonus::default()));
         assert!(r.return_due && r.last_day.is_none() && bank.moves == 0);
         assert_eq!(r.reveal(&mut s, &mut bank), None);
+    }
+
+    #[test]
+    fn a_mostly_wandered_session_gets_no_roll_but_keeps_the_first_of_day() {
+        let mut bank = MoveBank { moves: 0 };
+        let mut roll_due = |paid, wandered| {
+            let (mut r, mut s) = (seeded(9), Session::start(T0, DEFAULT_PRESET));
+            (s.paid_min, s.wandered_min) = (paid, wandered);
+            r.settle(&mut s, T0 + 25 * 60, 0, &mut bank);
+            s.bonus.unwrap()
+        };
+        let b = roll_due(0, 50);
+        assert!(!b.roll_due && b.first_day == 0); // 0 paid pays nothing extra at all (#484)
+        let b = roll_due(10, 20);
+        assert!(!b.roll_due && b.first_day == FIRST_OF_DAY);
+        assert!(roll_due(10, 10).roll_due); // exactly half is not more than half
+    }
+
+    #[test]
+    fn a_pause_starting_at_the_finish_second_leaves_the_finish_alone() {
+        let mut r = seeded(9);
+        let mut bank = MoveBank { moves: 0 };
+        let mut s = Session::start(T0, DEFAULT_PRESET);
+        s.paid_min = 25;
+        s.paused.push((T0 + 25 * 60, T0 + 25 * 60 + 900));
+        r.settle(&mut s, T0 + 3 * 3600, 0, &mut bank);
+        assert_eq!(r.last_open, Some(T0 + 25 * 60));
     }
 
     #[test]
