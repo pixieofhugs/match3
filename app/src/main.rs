@@ -2417,7 +2417,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     let appear = ((t - 0.25) / 0.4).clamp(0.0, 1.0);
     chibi::draw_tinted(bee.art, chibi::Act::Win, if cast { k.r(78.0, 630.0, 136.0, 124.0) } else { k.r(268.0, 640.0, 96.0, 108.0) }, fade(WHITE, appear));
     if t > 1.2 {
-        let say = if cast { k.r(186.0, 628.0, 104.0, 46.0) } else { k.r(172.0, 650.0, 100.0, 50.0) };
+        let say = if cast { k.r(190.0, 664.0, 104.0, 46.0) } else { k.r(172.0, 650.0, 100.0, 50.0) };
         screens::cloud(&k, say, &["we did it!"], say.y + say.h / 2.0 - 11.0 * m, // one line, centred in the cloud
             screens::her_face().unwrap_or(k.p(318.0, 712.0)), now);
     }
