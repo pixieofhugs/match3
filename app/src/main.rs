@@ -117,6 +117,8 @@ struct Play {
     charm_at: [Option<(usize, Cell)>; 3],
     /// The swap the tutorial points at for a charm picked on its first board: (charm, swap).
     taught: Option<(usize, (usize, usize))>,
+    /// The charm whose lesson was shown and is marked seen at the first swap, so a kill before it keeps the lesson due (#746).
+    lesson: Option<usize>,
     /// Each charm's garland slot on screen, set as LevelStart draws it: Cast flies from here.
     charm_slot: [Vec2; 3],
     /// The charms that went onto the board this level (spent), and the loss that gave them back (#437).
@@ -253,6 +255,7 @@ impl Play {
             touched: false,
             charm_at: [None; 3],
             taught: None,
+            lesson: None,
             charm_slot: [Vec2::ZERO; 3],
             placed: [false; 3],
             returned: false,
@@ -310,7 +313,15 @@ impl Play {
         pl.shown_fill = pl.filled.clone();
         (pl.placed, pl.touched, pl.start) = (r.charms, done > 0, None);
         if done == 0 {
-            start_intro(&mut pl, save, r.level as u32 + 1, None); // #730: killed before the first swap, the lesson card comes back
+            // #730, #746: killed before the first swap, the lesson card and a charm's guide come back
+            let level_no = r.level as u32 + 1;
+            let intro = tutorial::intro(level_no).is_some_and(|it| tutorial::due(save, it.id));
+            let lesson = (0..3).filter(|&n| !intro && r.charms[n] && tutorial::due(save, &tutorial::charm(CHARMS[n]))).find_map(|n| {
+                let i = (0..pl.game.cells.len()).find(|&i| matches!(pl.game.cells[i], Cell::Special(_, q) if [Power::Row, Power::Bomb, Power::Star][n] == q || (n == 0 && q == Power::Col)))?;
+                Some((n, charm_swap(&pl.game, i)?))
+            });
+            pl.lesson = lesson.map(|l| l.0);
+            start_intro(&mut pl, save, level_no, lesson.map(|l| l.1));
         }
         log::log("resume", &format!("level={} seed={} moves={done}", r.level + 1, r.seed));
         Some(pl)
@@ -367,6 +378,20 @@ fn sync_charms(pl: &mut Play, teach: [bool; 3]) {
             _ => {}
         }
     }
+}
+
+/// The swap that fires the charm piece on cell `i` and clears the most, as the guide's pointer (the swap `teach_charm` chose at Cast).
+fn charm_swap(g: &Game, i: usize) -> Option<(usize, usize)> {
+    let Cell::Special(_, p) = g.cells[i] else { return None };
+    g.legal_moves()
+        .into_iter()
+        .filter(|&(a, b)| a == i || b == i)
+        .filter_map(|(a, b)| {
+            let steps = g.clone().swap(a, b)?;
+            steps.iter().any(|s| s.fired.iter().any(|&(_, f)| f == p)).then(|| (steps.iter().map(|s| s.cleared.len()).sum::<usize>(), (a, b)))
+        })
+        .max_by_key(|&(n, _)| n)
+        .map(|(_, swap)| swap)
 }
 
 /// ElementIntro, the first time this level starts while the tutorial has it due; the combo card's board shows a
@@ -473,11 +498,16 @@ fn seed_target(pl: &Play, u: f32) -> Vec2 {
         None => hud + vec2(SPELL.0, SPELL.1) * m,
     }
 }
-/// Where each colour goal's stardust flies: its socket on the spell's rim.
+/// Where each goal's stardust flies: its socket on the spell's rim, colour goals first, then blockers.
 fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
     let hud = Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).hud;
     let n = pl.totals.len() + pl.deal.len();
-    (0..pl.totals.len()).map(|k| socket_at(hud, 540.0 / 390.0 * u, k, n)).collect()
+    (0..n).map(|k| socket_at(hud, 540.0 / 390.0 * u, k, n)).collect()
+}
+/// A blocker break's own star dust: it flies to that blocker's goal chip, or just sparkles out when the level has no such goal (#761).
+fn break_dust(pl: &mut Play, b: &Board, goal: &str, at: Vec2, color: Color) {
+    let to = pl.deal.iter().position(|g| g.0 == goal).map(|k| pl.totals.len() + k);
+    jewel::burst(at, b.cs * 0.34, color, to, &mut pl.dust);
 }
 
 struct Board {
@@ -679,7 +709,9 @@ fn draw_play(pl: &Play, b: &Board, jw: &Jewels) {
         return;
     }
     for (i, c) in pl.shown.iter().enumerate() {
-        if !drawn(*c) {
+        // a charm's pendant is still dropping onto this cell: its piece blooms out of it at 0.55 (#761)
+        let blooming = pl.fx.iter().any(|&(fx, at, t0)| at == i && matches!(fx, effects::Fx::Charm { .. }) && (now - t0) / fx.secs() < 0.55);
+        if !drawn(*c) || blooming {
             continue;
         }
         let mut p = b.center(i);
@@ -840,8 +872,10 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     }
     let targets = gauge_targets(pl, u);
     for g in jewel::step_dust(&mut pl.dust, &targets, dt, u) {
-        pl.filled[g] += 1.0 / 7.0; // 7 motes per jewel
-        pl.pulse[g] = 1.0;
+        if let Some(f) = pl.filled.get_mut(g) {
+            *f += 1.0 / 7.0; // 7 motes per jewel; a blocker's chip counts from the board, so its dust only lands
+            pl.pulse[g] = 1.0;
+        }
     }
     for k in 0..pl.filled.len() {
         pl.shown_fill[k] += (pl.filled[k] - pl.shown_fill[k]) * (dt * 10.0).min(1.0);
@@ -916,12 +950,14 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     for (i, fx) in stones.into_iter().map(|i| (i, effects::Fx::Stone)).chain(brambles.into_iter().map(|i| (i, effects::Fx::Bramble))) {
                         pl.shown[i] = Cell::Empty;
                         pl.fx.push((fx, i, now));
+                        break_dust(pl, b, if matches!(fx, effects::Fx::Stone) { "stones" } else { "brambles" }, b.center(i), blockers::HEX);
                     }
                     for (i, left) in towers {
                         for (k, j) in [i, i + 1, i + b.w, i + b.w + 1].into_iter().enumerate() {
                             pl.shown[j] = if left > 0 { Cell::Tower(left, k as u8) } else { Cell::Empty };
                         }
                         if left == 0 {
+                            break_dust(pl, b, "towers", (b.center(i) + b.center(i + b.w + 1)) / 2.0, blockers::HEX);
                             pl.fx.push((effects::Fx::Tower { dir: if ((i % b.w) * 2 + 2) as f32 > b.w as f32 { -1.0 } else { 1.0 } }, i, now));
                         }
                     }
@@ -929,12 +965,16 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                         pl.fx.push((effects::Fx::Grow { to: b.center(to) }, from, now));
                     }
                     for i in ribbons {
+                        break_dust(pl, b, "ribbons", b.center(i), blockers::HEX);
                         pl.fx.push((effects::Fx::Ribbon, i, now));
                     }
                     for (i, n) in jars {
                         let Cell::Jar(ci, _) = pl.shown[i] else { continue };
                         pl.shown[i] = if n < 6 { Cell::Jar(ci, n) } else { Cell::Empty };
                         let ci = ci as usize;
+                        if n >= 6 {
+                            break_dust(pl, b, "jars", b.center(i), GEMS[ci]);
+                        }
                         pl.fx.push((if n < 6 { effects::Fx::Glug { ci } } else { effects::Fx::Jar { ci } }, i, now));
                     }
                     for i in seeds {
@@ -944,10 +984,12 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     }
                     for (i, left) in clouds {
                         pl.shown[i] = if left > 0 { Cell::Cloud(left) } else { Cell::Empty };
+                        break_dust(pl, b, "clouds", b.center(i), effects::CLOUD_DUST);
                         pl.fx.push((effects::Fx::Cloud { left }, i, now));
                     }
                     for (i, left) in frost {
                         pl.frost[i] = left;
+                        break_dust(pl, b, "frost", b.center(i), blockers::ICE);
                         pl.fx.push((effects::Fx::Frost { left }, i, now));
                     }
                 }
@@ -2170,7 +2212,7 @@ mod win_reward_tests {
     }
 }
 
-/// "Win" (#363): the spell draws itself and goes off at `t` 0.85, what it made stamps into its socket, then the road
+/// "Win" (#363): the spell draws itself and goes off at `t` 0.45, what it made stamps into its socket, then the road
 /// home, Next level, the plant and garden lockets and Bumbleina's wave. `kingdom` is levels won and levels there are.
 fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
@@ -2187,14 +2229,14 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     }
     popup_frame(frame, m);
     stage::part(8, Rect::new(0.0, 0.0, w, h));
-    let (c, rad, b) = (k.p(195.0, 226.0), 96.0 * m, t - 0.85); // b: time since the spell went off
+    let (c, rad, b) = (k.p(195.0, 226.0), 96.0 * m, t - 0.45); // b: time since the spell went off
     let flare = if b > 0.0 { 1.0 + 0.6 * (1.0 - b / 0.6).max(0.0) } else { 0.6 }; // short until it goes, then back to full length
     for i in 0..15 {
         let a0 = (i as f32 * 24.0).to_radians() + now * TAU / 60.0;
         let (a, a1) = (Vec2::from_angle(a0), Vec2::from_angle(a0 + 8f32.to_radians()));
         draw_triangle(c, c + a * 260.0 * m * flare, c + a1 * 260.0 * m * flare, fade(SILVER, 0.14 * fade_in));
     }
-    screens::spell(jw, c, rad, 10, ((t / 0.075) as usize).min(10), now, m);
+    screens::spell(jw, c, rad, 10, ((t / 0.045) as usize).min(10), now, m);
     if b > 0.0 {
         let cream = |a: f32| CREAM_GLOW.with_alpha(a);
         jw.glow(c, rad * 2.4, cream(0.75 * (1.0 - b / 0.5).max(0.0)));
@@ -3480,6 +3522,11 @@ async fn main() {
                     if swipe_dismisses_intro(&mut pl, &mut save) {
                         store.write(&save); // the swap is the card's okay (#427)
                     }
+                    if pl.touched {
+                        if let Some(n) = pl.lesson.take() {
+                            tutorial::seen(&mut save, &tutorial::charm(CHARMS[n]));
+                        }
+                    }
                     if let Some(k) = pl.used.take() {
                         save.satchel.spend(k);
                         save.run = Some(pl.rec.clone());
@@ -3700,7 +3747,7 @@ async fn main() {
                 // the picked charms (already on their cells) are spent and fly in; a charm's first board
                 // (tutorial on) was placed where one swap fires it best, and the guide points at that swap (#428)
                 let teach = cast_charms(&mut pl, &mut save.satchel, get_time() as f32).map(|(n, swap)| {
-                    tutorial::seen(&mut save, &tutorial::charm(CHARMS[n]));
+                    pl.lesson = Some(n); // marked seen at the first swap, so a kill before it keeps the guide (#746)
                     swap
                 });
                 start_intro(&mut pl, &save, idx as u32 + 1, teach);
@@ -4252,6 +4299,28 @@ mod tests {
         let back = Play::resume(&level, &pl.rec, &save).unwrap();
         assert!(back.intro.is_some() && !back.touched, "the card is back and charms may still join");
         assert_eq!((back.guide, &back.game.cells), (pl.guide, &pl.game.cells));
+    }
+
+    #[test]
+    fn a_zero_move_resume_of_a_charm_lesson_keeps_its_guide() {
+        let level = parse(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../levels/0010.txt")).unwrap()).unwrap();
+        let (mut pl, mut sat) = (0..60)
+            .find_map(|seed| {
+                let mut pl = Play::new(&level, 10, seed);
+                pl.charms[1] = true;
+                sync_charms(&mut pl, [false, true, false]);
+                pl.taught.is_some().then(|| {
+                    let mut sat = Satchel::default();
+                    sat.unlock(26);
+                    (pl, sat)
+                })
+            })
+            .expect("some deal has a bomb lesson");
+        let teach = cast_charms(&mut pl, &mut sat, 0.0).unwrap();
+        pl.rec.opening = opening(&level, &pl);
+        pl.rec.charms = pl.placed;
+        let back = Play::resume(&level, &pl.rec, &coven_meta::Save::new()).unwrap();
+        assert_eq!((back.guide, back.lesson), (Some(teach.1), Some(1)), "the bomb lesson's guide is back, still due");
     }
 
     #[test]

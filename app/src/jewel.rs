@@ -118,7 +118,7 @@ pub fn keys(u: f32, k: &[(f32, f32)]) -> f32 {
     for w in k.windows(2) {
         let ((a, va), (b, vb)) = (w[0], w[1]);
         if u <= b {
-            let s = if b > a { (u - a) / (b - a) } else { 1.0 };
+            let s = if b > a { ((u - a) / (b - a)).clamp(0.0, 1.0) } else { 1.0 };
             return va + (vb - va) * s * s * (3.0 - 2.0 * s);
         }
     }
@@ -615,6 +615,13 @@ pub fn draw_dust(dust: &[Dust], u: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn keys_hold_the_first_value_before_the_first_key() {
+        let k = [(0.3, 0.5), (1.0, 1.0)];
+        assert_eq!(keys(0.0, &k), 0.5);
+        assert_eq!(keys(0.1, &k), 0.5);
+    }
+
     #[test]
     fn loop_env_is_zero_at_the_ends() {
         assert!(loop_env(0.0).abs() < 1e-6 && loop_env(1.0).abs() < 1e-6);
