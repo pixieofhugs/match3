@@ -596,6 +596,11 @@ fn drawn(c: Cell) -> bool {
     c.is_piece() || matches!(c, Cell::Ribbon(_))
 }
 
+/// An editor pill's tap: its exact rect. The kit's 44 px minimum would overlap the editor's tight rows and fire two pills.
+fn pill_hit(r: Rect, p: Vec2) -> bool {
+    r.contains(p)
+}
+
 /// Left-to-right button row; returns true on the frame it's tapped.
 struct Row {
     x: f32,
@@ -609,7 +614,11 @@ impl Row {
         self.x += w + self.h * 0.2;
         let (m, now) = (self.h / 44.0, get_time() as f32);
         let pill = if primary { Pill::primary(r, "") } else { Pill::secondary(r, "") };
-        let hit = pill.scale(m / Mock::new().m).draw().tapped; // the editor sizes by its own unit
+        pill.scale(m / Mock::new().m).paint(); // the editor sizes by its own unit
+        let hit = pressed() && pill_hit(r, pointer());
+        if hit {
+            control::landed(r);
+        }
         let pen = if primary { Style::Heading.tint(WHITE) } else { Style::Body.tint(SILVER) };
         let shift = if gem.is_some() { r.h * 0.3 } else { 0.0 };
         text_mid(pen.px(r.h * 0.5), label, r.center() + vec2(shift, 0.0), 0.5);
@@ -1941,7 +1950,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
         let (c, pulse) = (b.center(i), 0.5 + 0.5 * (now * 4.0).sin());
         // dimmer under the goal row and the garland, so a goal's "×n" stays readable
         let band = c.y + b.cs > k.p(0.0, 405.0).y && c.y - b.cs < k.p(0.0, 510.0).y;
-        jw.glow(c, b.cs * (1.0 + 0.3 * pulse), fade(GLOW_GOLD, (0.55 + 0.25 * pulse) * if band { 0.3 } else { 1.0 }));
+        jw.glow(c, b.cs * (1.0 + 0.3 * pulse), fade(GLOW_SELECTED, (0.55 + 0.25 * pulse) * if band { 0.3 } else { 1.0 }));
         draw_piece(jw, pl.game.cells[i], c, b.cs * 0.34, fall(b, c, pl.game.cells.len()), now, pl.ids[i], Pose { scale: 1.0 + 0.07 * pulse, halo: 1.4, ..Default::default() });
     }
     popup_frame(k.r(14.0, 84.0, 362.0, 590.0), m);
@@ -4271,6 +4280,16 @@ mod tests {
         assert_eq!((&back.game.cells, back.game.moves_left, &back.game.goals), (&pl.game.cells, pl.game.moves_left, &pl.game.goals));
         let bad = coven_meta::Run { opening: vec![(0, 1, plain + 1)], ..run };
         assert!(Play::resume(&level, &bad, &coven_meta::Save::new()).is_none(), "power 5 is refused");
+    }
+
+    #[test]
+    fn an_editor_click_fires_one_pill() {
+        use macroquad::prelude::{vec2, Rect};
+        let (h, w) = (34.0, 44.0); // the editor's pills, on Row's 0.2h gap and a 1.2h row pitch
+        let pills = [Rect::new(0.0, 0.0, w, h), Rect::new(w + 0.2 * h, 0.0, w, h), Rect::new(0.0, 1.2 * h, w, h)];
+        for p in [vec2(w + 0.1 * h, 10.0), vec2(w - 1.0, 10.0), vec2(10.0, 1.1 * h), vec2(10.0, h + 1.0)] {
+            assert!(pills.iter().filter(|&&r| super::pill_hit(r, p)).count() <= 1, "{p}");
+        }
     }
 
     #[test]

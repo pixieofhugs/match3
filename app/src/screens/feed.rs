@@ -5,6 +5,7 @@
 use super::*;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
+use crate::ui::state::{Shape, State};
 use coven_meta::energy::{Fed as Ate, FULL};
 use coven_meta::garden::{Bud, Species};
 use coven_meta::copy::Bumbleina;
@@ -242,7 +243,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         let b = vec2(c, floor - 30.0 * m - if on { 6.0 * m + 2.0 * m * (now * 2.5).sin() } else { 0.0 });
         if on {
             chosen_bowl = b;
-            jw.glow(b, 90.0 * m, GLOW_FEED.with_alpha(0.6));
+            State::Selected.paint(Some(jw), Shape::Round(b, 46.0 * m), m); // the bowl's rim, 46 each way
         }
         bowl_back(b, floor, m);
         let away = hold.is_some_and(|h| h.i == i && h.lifted) || home.is_some_and(|h| h.0 == i);

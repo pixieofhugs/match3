@@ -39,13 +39,16 @@ pub fn tap(r: Rect, why: Option<&str>) -> Response {
  min_hit(r, MIN_HIT * Mock::new().m).contains(pointer())) {
         return Response::default();
     }
-    landed(r);
     match why {
         Some(why) => {
+            state::press(r.center()); // it squashes but doesn't tick: why_not plays its own sound
             why_not(why);
             Response { tapped: false, blocked: true }
         }
-        None => Response { tapped: true, blocked: false },
+        None => {
+            landed(r);
+            Response { tapped: true, blocked: false }
+        }
     }
 }
 
