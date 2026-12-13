@@ -218,12 +218,6 @@ pub fn win_pay(cleared: [u32; 6]) -> [u32; 6] {
     pay
 }
 
-/// What a chain moved in the level's win pay: `win_pay` of the gems cleared after it, less before it, per colour that gained.
-pub fn chain_mana(before: [u32; 6], after: [u32; 6]) -> [u32; 6] {
-    let (a, b) = (win_pay(before), win_pay(after));
-    std::array::from_fn(|c| b[c].saturating_sub(a[c]))
-}
-
 impl Garden {
     /// A win: one seed from a species open at player `level` (missing ones weighted up) and `WIN_MANA` split by `cleared`
     /// (the level's cleared gems per colour; the rounding remainder goes to the most-cleared). Returns what it paid.
@@ -293,14 +287,6 @@ impl Garden {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_chain_shows_the_pay_it_moved() {
-        assert_eq!(chain_mana([4, 4, 4, 0, 0, 0], [4, 4, 4, 12, 0, 0]), [0, 0, 0, 6, 0, 0]);
-        assert_eq!(chain_mana([3, 0, 0, 0, 0, 0], [3, 0, 0, 0, 0, 0]), [0; 6]);
-        let (b, a) = (win_pay([2, 7, 5, 0, 3, 0]), win_pay([9, 7, 5, 0, 3, 0]));
-        assert_eq!(chain_mana([2, 7, 5, 0, 3, 0], [9, 7, 5, 0, 3, 0])[0], a[0] - b[0]);
-    }
 
     #[test]
     fn pour_at_fills_the_named_empty_pot_only() {
