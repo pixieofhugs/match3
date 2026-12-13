@@ -13,12 +13,13 @@ pub struct Store {
 
 impl Store {
     /// Loads the save, or starts a fresh one (empty bank; Create pays the gift) when there is none.
-    /// SIGILS_BANK=n (desktop testing) starts with exactly n moves (no gift) and never touches the file.
+    /// SIGILS_BANK=n (desktop testing) starts with exactly n moves (no gift) and never touches the file; SIGILS_PAUSED=1 marks saving paused.
     pub fn open() -> (Store, Save) {
         if let Some(n) = test_bank() {
             let mut save = Save::new();
             (save.bank.moves, save.gifted) = (n, true);
-            return (Store { path: None, paused: false.into() }, save);
+            let paused = std::env::var("SIGILS_PAUSED").is_ok(); // shoots Main's "saving is paused" notice
+            return (Store { path: None, paused: paused.into() }, save);
         }
         Store::open_in(crate::platform::files_dir())
     }

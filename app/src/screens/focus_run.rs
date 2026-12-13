@@ -227,10 +227,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     let mut ev = header(jw, &k, "", true, None).then_some(Event::Back);
     text(Style::Label.px(13.0 * m).tint(LABEL), &format!("focus · {n} min"), vec2(k.p(72.0, 0.0).x, k.p(0.0, 50.0).y), 0.0);
     let pill = k.r(184.0, 21.0, 194.0, 32.0); // wide enough for "Play opens after the break" (#798)
-    sv(pill, 16.0 * m, m);
-    icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(pill.x + 18.0 * m, pill.center().y), 12.0 * m, MOON_GLOW);
-    let line = seal_line(SEAL.get(), get_time());
-    text(Style::Label.px(13.0 * m).tint(SILVER), &line, vec2(pill.x + 30.0 * m, pill.center().y + 4.5 * m), 0.0);
+    notice(pill, &seal_line(SEAL.get(), get_time()));
     text(Style::Small.px(11.0 * m).tint(LABEL), "T H E   M A G I C   I S", vec2(k.p(195.0, 0.0).x, k.p(0.0, 77.0).y), 0.5);
     let stage = ["a tiny spark", "glimmering", "glowing", "shining bright", "radiant!"][((f * 5.0) as usize).min(4)];
     jw.glow(k.p(195.0, 96.0), 70.0 * m, GLOW_SUN.with_alpha(0.25 + 0.4 * f));

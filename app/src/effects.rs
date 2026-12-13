@@ -2,7 +2,7 @@
 //! (design/level-art.md, "Break / motion" and "Use effect"). Each effect is a pure function of its
 //! progress `p` (0..1 over `Fx::secs()`), so play can fire one from a cascade `Step` and just draw
 //! it every frame until done. Sizes are in `h`, half a board cell, like blockers.rs.
-use crate::blockers::{arc, closed, ellipse, fan, lerp, light_path, polyline, rgba, HEX, HEX_CORE, ICE, PLUM};
+use crate::blockers::{arc, closed, ellipse, fan, lerp, light_path, polyline, rgba, HEX, HEX_CORE, ICE, VINE};
 use crate::jewel::{draw_circle, draw_circle_lines, hash, keys, silver_ring, sparkle, Jewels, Pose, GEMS, LIGHT, METAL};
 use crate::stage::draw_triangle;
 use coven_core::Power;
@@ -432,11 +432,11 @@ impl Jewels {
                             let s = k as f32 / 4.0 - 0.5;
                             q + d * s * 0.5 * h + d.perp() * (s * s * 4.0 - 0.5) * 0.08 * h
                         }).collect();
-                        polyline(&piece, h * 0.08, rgba(PLUM, al[1]));
+                        polyline(&piece, h * 0.08, rgba(VINE, al[1]));
                         light_path(&piece, h * 0.025, col, core);
                     } else {
                         let tip = q + d * 0.17 * h;
-                        draw_triangle(q - d.perp() * 0.07 * h, q + d.perp() * 0.07 * h, tip, rgba(PLUM, al[1]));
+                        draw_triangle(q - d.perp() * 0.07 * h, q + d.perp() * 0.07 * h, tip, rgba(VINE, al[1]));
                         light_path(&[q, tip], h * 0.02, col, core);
                         sparkle(tip, h * 0.12, 45.0, core);
                     }
@@ -452,13 +452,13 @@ impl Jewels {
                     c.lerp(to, s) + side * (s * PI * 2.0).sin()
                 }).collect();
                 // like Jewels::bramble: a plum vine lit along its back, thorns tipped with a star
-                polyline(&pts, h * 0.15, rgba(PLUM, a));
+                polyline(&pts, h * 0.15, rgba(VINE, a));
                 light_path(&pts, h * 0.04, rgba(HEX, 0.9 * a), rgba(HEX_CORE, a));
                 for k in (2..pts.len()).step_by(3) {
                     let q = pts[k];
                     let d = (to - c).normalize_or_zero();
                     let tip = q + side.normalize_or_zero() * 0.17 * h;
-                    draw_triangle(q - d * 0.07 * h, q + d * 0.07 * h, tip, rgba(PLUM, a));
+                    draw_triangle(q - d * 0.07 * h, q + d * 0.07 * h, tip, rgba(VINE, a));
                     sparkle(tip, h * 0.12, 45.0, rgba(HEX_CORE, 0.9 * a));
                 }
                 if p > 0.55 {
