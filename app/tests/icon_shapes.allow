@@ -1,21 +1,21 @@
 # draw_circle / draw_circle_lines / draw_line calls allowed outside ui/icon.rs and the art modules, as "file count" (#402).
 # This list may only shrink: draw an icon with ui::icon::draw and lower the file's count.
-main.rs 50
+main.rs 48
 screens/apps.rs 2
 screens/barn.rs 31
 screens/caves.rs 18
-screens/create.rs 2
+screens/create.rs 1
 screens/feed.rs 15
 screens/focus_run.rs 6
 screens/focus_setup.rs 3
 screens/garden.rs 23
 screens/herbarium.rs 1
 screens/intro.rs 4
-screens/journal.rs 8
+screens/journal.rs 7
 screens/kitchen.rs 46
 screens/last_cast.rs 2
-screens/mod.rs 6
-screens/parts.rs 55
+screens/mod.rs 5
+screens/parts.rs 33
 screens/place.rs 3
 screens/pot_sheet.rs 10
 screens/reunion.rs 5

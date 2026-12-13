@@ -129,9 +129,11 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let (press, down, pos, made_up) = hand(&k);
     let (mut hold, home) = (HOLD.get(), HOME.get());
 
-    // Bumbleina in her chapel mirror, saying one thing in her cloud; her wish hangs under it as a tag
+    let back = header(jw, &k, "Feed", true, None);
+    // Bumbleina in her chapel mirror, saying one thing in her cloud; her wish hangs under it as a tag. It starts
+    // under the header's title.
     jw.glow(k.p(195.0, 190.0), 150.0 * m, GLOW_LAVENDER.with_alpha(0.3));
-    let her = k.r(150.0, 60.0, 150.0, 262.0);
+    let her = k.r(150.0, 76.0, 150.0, 246.0);
     mirror(jw, bee, her, m, now);
     let wished = chosen.is_some() && chosen == save.want;
     // desktop testing (with SIGILS_BANK): SIGILS_FED_T=s pins the feeding moment's clock, to shoot each beat
@@ -178,9 +180,6 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
 
     sheet(&k, 324.0);
     twinkle(jw, k.p(354.0, 324.0), 24.0 * m, now, 0.7);
-    text(Style::ScreenTitle, "Feed", k.p(20.0, 378.0), 0.0);
-    let close = k.p(346.0, 370.0);
-    let close_tap = corner_btn(jw, close, 24.0 * m, Icon::Close, m);
 
     // her energy: a heart of ten stars, one lit per meal
     let energy = save.garden.energy;
@@ -281,8 +280,10 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     text(Style::Caption.px(12.0 * m).tint(fade(LABEL, 0.75)), "every food lights one star", vec2(x(195.0), y(ly)), 0.5);
 
     let feed = k.r(30.0, 754.0, 330.0, 60.0);
+    let mut feed_tap = false;
+
     match chosen {
-        Some(s) => ribbon_btn(jw, feed, &format!("{} {}", if wished { "Give" } else { "Feed" }, s.name()), Style::Ribbon, m, now, true),
+        Some(s) => feed_tap = Ribbon::new(feed, &format!("{} {}", if wished { "Give" } else { "Feed" }, s.name())).draw(jw).tapped,
         None => {
             ribbon(feed, "Feed", Style::Ribbon);
             veil(feed, 0.55); // the ribbon at about 45%: nothing to feed yet
@@ -295,7 +296,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         text(Style::Caption.px(12.0 * m).tint(TAG_INK), &format!("+{WANT_MOVES}"), vec2(coin.x, coin.y + 4.0 * m), 0.5);
     }
     match chosen {
-        Some(s) if tapped(feed) => feed_on(pick, save, store, s, wished, chosen_bowl),
+        Some(s) if feed_tap => feed_on(pick, save, store, s, wished, chosen_bowl),
         Some(_) => {}
         None => {
             blocked(feed, "nothing to eat yet! harvest a bloom in the garden ✨");
@@ -342,7 +343,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     }
     poke::at(me, her); // tap Bumbleina (#278)
     // a food tapped this visit and not yet fed is mid-edit
-    (close_tap || outside_tap(&k, 324.0, mid_edit(pick, true), her)).then(|| {
+    (back || outside_tap(&k, 324.0, mid_edit(pick, true), her)).then(|| {
         pick.1 = None;
         Event::Back
     })

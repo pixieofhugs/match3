@@ -120,6 +120,12 @@ const NEWS_MIN_PX: f32 = 12.0;
 /// The news parts that fit two rows at `NEWS_MIN_PX` or more (`w` measures a part at `NEWS_PX`): all of them, else
 /// without "& more", else dropping the last part until they fit (Main's glow still shows that place).
 /// The kept parts, their rows, and the scale from `NEWS_PX`.
+/// The rect in `rs` nearest `p` (0 inside it), ties going to the nearer centre.
+fn nearest(rs: impl Iterator<Item = Rect>, p: Vec2) -> Option<usize> {
+    let off = |r: Rect| vec2((r.x - p.x).max(p.x - r.right()).max(0.0), (r.y - p.y).max(p.y - r.bottom()).max(0.0)).length();
+    rs.map(|r| (off(r), r.center().distance(p))).enumerate().min_by(|a, b| a.1.partial_cmp(&b.1).unwrap()).map(|(i, _)| i)
+}
+
 fn news_fit(parts: &[&str], w: impl Fn(&str) -> f32, dot: f32, avail: f32) -> (Vec<String>, Vec<Vec<usize>>, f32) {
     let mut keep: Vec<String> = parts.iter().map(|s| s.to_string()).collect();
     for tries in 0.. {
@@ -151,7 +157,7 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
     let mut ev = None;
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
-    text(Style::PopupTitle, "all done!", vec2(cx, y(56.0)), 0.5);
+    header(jw, &k, "all done!", false, None);
 
     // the break, as a row of moons that wane one a minute
     if let Some(s) = session.filter(|s| s.phase(at) == Phase::OnBreak) {
@@ -220,6 +226,7 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
         let pen = Style::Speech.px(NEWS_PX * m * fit);
         let dot = measure(pen, " · ");
         let widths: Vec<f32> = said.iter().map(|t| measure(pen, t)).collect();
+        let mut hits = vec![];
         for (j, row) in rows.iter().enumerate() {
             let ly = y(578.0 + 14.0 * j as f32);
             let mut x = k.p(261.0, 0.0).x - (row.iter().map(|&i| widths[i]).sum::<f32>() + dot * (row.len() - 1) as f32) / 2.0;
@@ -230,27 +237,28 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
                     x += dot;
                 }
                 text(pen, t, vec2(x, ly), 0.0);
-                if tapped(Rect::new(x - 4.0 * m, ly - 14.0 * m, w + 8.0 * m, 18.0 * m)) {
-                    ev = Some(p.event());
-                }
+                hits.push((Rect::new(x - 4.0 * m, ly - 14.0 * m, w + 8.0 * m, 18.0 * m), p.event()));
                 x += w;
+            }
+        }
+        // the 44 px minimum makes neighbouring rows' rects overlap, so a tap goes only to the nearest part
+        if let Some(i) = nearest(hits.iter().map(|h| h.0), pointer()) {
+            if tapped(hits[i].0) {
+                ev = Some(hits[i].1);
             }
         }
     }
 
     // Garden and Focus again hang as charms; Play is a ribbon
     let gp = garland(k.p(156.0, 600.0), k.p(374.0, 600.0), 12.0 * m, 10, 5, m);
-    if tapped(charm(jw, gp(0.3), 26.0 * m, "garden", Charm::Leaf, m, now, 0.0)) {
+    if Charm::new(CharmKind::Leaf, gp(0.3), 26.0 * m, "garden").draw(jw).tapped {
         ev = Some(Event::Garden);
     }
-    if tapped(charm(jw, gp(0.72), 26.0 * m, "focus again", Charm::Wand, m, now, 1.7)) {
+    if Charm::new(CharmKind::Wand, gp(0.72), 26.0 * m, "focus again").phase(1.7).draw(jw).tapped {
         ev = Some(Event::OpenFocus);
     }
-    let play = k.r(36.0, 708.0, 318.0, 62.0);
-    jw.glow(play.center(), 150.0 * m, GLOW_PINK.with_alpha(0.25));
-    ribbon(play, "Play", Style::Ribbon);
-    jewel::sparkle(vec2(play.right() - 30.0 * m, play.y + 8.0 * m), 11.0 * m * (0.6 + 0.4 * (now * 2.4).sin()), 0.0, WHITE);
-    if tapped(play) {
+    if Ribbon::new(k.r(36.0, 708.0, 318.0, 62.0), "Play").draw(jw).tapped {
+
         ev = Some(Event::OpenLevel);
     }
     text(Style::Small.px(11.0 * m).tint(fade(LABEL, 0.8)), &super::stop_nudge::figures(&save.today), vec2(cx, y(800.0)), 0.5);
@@ -263,6 +271,14 @@ pub fn draw(save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jew
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_news_tap_opens_only_the_nearest_row() {
+        let rows = [Rect::new(0.0, 564.0, 80.0, 18.0), Rect::new(0.0, 578.0, 80.0, 18.0)]; // 14 apart, as drawn
+        assert_eq!(nearest(rows.into_iter(), vec2(40.0, 570.0)), Some(0));
+        assert_eq!(nearest(rows.into_iter(), vec2(40.0, 590.0)), Some(1));
+        assert_eq!(nearest(rows.into_iter(), vec2(40.0, 560.0)), Some(0), "above both: the top row");
+    }
     use crate::screen::{next, Screen};
 
     #[test]

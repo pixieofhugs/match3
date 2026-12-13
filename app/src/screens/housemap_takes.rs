@@ -11,6 +11,14 @@ thread_local! {
         include_bytes!("../../art/places/house-scene.png").as_slice(),
     ]
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
+    /// take c: the journal prop, then chibi Bumbleina waving hello (#599) as girl, neutral, boy
+    static TEX_C: [Texture2D; 4] = [
+        include_bytes!("../../art/places/journal.png").as_slice(),
+        include_bytes!("../../art/bumbleina/chibi/main-girl.png").as_slice(),
+        include_bytes!("../../art/bumbleina/chibi/main-neutral.png").as_slice(),
+        include_bytes!("../../art/bumbleina/chibi/main-boy.png").as_slice(),
+    ]
+    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
 }
 
 pub fn take() -> Option<String> {
@@ -102,22 +110,28 @@ pub fn draw(k: &Mock, jw: &Jewels, which: &str, now: f32) {
             spot(k, jw, at(415.0, 330.0), 50.0 * m, "? ? ?", None, false, now);
         }
     });
-    place::header(jw, k, if house { "the house" } else { "the map" }, if house { 0 } else { 3 }, 9, now);
+    header(jw, k, if house { "the house" } else { "the map" }, true, Some((if house { 0 } else { 3 }, 9)));
+    let _ = now;
 }
 
-/// Take c (Molly's idea): no lane; House and Map are round lockets like Focus and Feed, the four round Play.
-/// Returns 1 house, 2 map when tapped. Positions in mock px: `C_FOCUS`, `C_FEED`, `C_PLAY` are used by Main.
+/// Take c (Molly's pick): no lane. Play in the middle; Focus, Feed, House and Map are four lockets on one circle
+/// round it (radius `C_ORBIT`, 30° above and below the level), so every gap to Play is the same. A faint dotted orbit
+/// joins them. Returns 1 house, 2 map when tapped.
 pub fn lockets_c(k: &Mock, jw: &Jewels, ready: bool, now: f32) -> Option<u8> {
     let m = k.m;
+    let pc = k.p(C_PLAY.x, C_PLAY.y);
+    let orbit: Vec<Vec2> = (0..=120).map(|i| pc + Vec2::from_angle(i as f32 * TAU / 120.0 + now * 0.02) * C_ORBIT * m).collect();
+    dotted(&orbit, 5.0 * m, 0.8 * m, fade(SILVER, 0.28));
     let mut ev = None;
     TEX.with(|tex| {
-        for (id, at, gem, name) in [(1u8, C_HOUSE, 1usize, "house"), (2, C_MAP, 3, "map")] {
+        for (id, at, gem, name) in [(1u8, C_HOUSE, Gem::AMBER, "house"), (2, C_MAP, Gem::MINT, "map")] {
             let c = k.p(at.x, at.y);
             let t = &tex[id as usize - 1];
-            if locket_btn(jw, c, 34.0 * m, gem, name, m, now, &|c| {
-                let w = 54.0 * m;
-                pic(t, c + vec2(0.0, w * 0.5 * t.height() / t.width()), w, WHITE);
-            }) {
+            if Locket::new(c, C_R * m, gem).label(name).draw(jw, &|c| {
+                let w = if id == 1 { 58.0 } else { 62.0 } * m; // both fill the face the same: the house is taller
+                let h = w * t.height() / t.width();
+                draw_texture_ex(t, c.x - w / 2.0, c.y - h / 2.0 + 1.0 * m, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+            }).tapped {
                 ev = Some(id);
             }
             if id == 2 && (ready || std::env::var("SIGILS_HMREADY").is_ok()) {
@@ -127,11 +141,57 @@ pub fn lockets_c(k: &Mock, jw: &Jewels, ready: bool, now: f32) -> Option<u8> {
     });
     ev
 }
-pub const C_PLAY: Vec2 = vec2(195.0, 650.0);
-pub const C_FOCUS: Vec2 = vec2(60.0, 606.0);
-pub const C_FEED: Vec2 = vec2(330.0, 606.0);
-pub const C_HOUSE: Vec2 = vec2(84.0, 722.0);
-pub const C_MAP: Vec2 = vec2(306.0, 722.0);
+
+/// Chibi Bumbleina waving hello where the mirror stood (#599: centre ≈ 183,260 there; here larger and lower, as the
+/// lane is gone), in the version for her pronouns. Tells the thought bubbles where her face is.
+pub fn bumbleina_c(k: &Mock, jw: &Jewels, me: &coven_meta::copy::Bumbleina, now: f32) {
+    use coven_meta::copy::Pronouns;
+    let m = k.m;
+    let pick = if me.pronouns == Pronouns::she_her() { 1 } else if me.pronouns == Pronouns::he_him() { 3 } else { 2 };
+    TEX_C.with(|tex| {
+        let t = &tex[pick];
+        let h = C_HER_H * m;
+        let w = h * t.width() / t.height();
+        let c = k.p(C_HER.x, C_HER.y);
+        jw.glow(c, 150.0 * m * (0.95 + 0.05 * (now * 1.2).sin()), fade(GLOW_PINK, 0.16)); // a soft moonlit stage, no ground
+        draw_texture_ex(t, c.x - w / 2.0, c.y - h / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+        speaker(c + vec2(-6.0, -0.2 * C_HER_H) * m);
+    });
+}
+
+/// Today's question: her diary on its own spot (#599 comment: at least a place button's size, off her frame), the
+/// rose "?" gem on its corner while a question waits. True when tapped.
+pub fn journal_c(k: &Mock, jw: &Jewels, ask: bool, now: f32) -> bool {
+    let m = k.m;
+    let c = k.p(C_JOURNAL.x, C_JOURNAL.y);
+    TEX_C.with(|tex| {
+        let t = &tex[0];
+        let h = 66.0 * m;
+        let w = h * t.width() / t.height();
+        if ask {
+            jw.glow(c, 52.0 * m, fade(GLOW_PINK, 0.3 + 0.06 * (now * 2.0).sin()));
+        }
+        let tilt = DrawTextureParams { dest_size: Some(vec2(w, h)), rotation: -0.12, ..Default::default() };
+        draw_texture_ex(t, c.x - w / 2.0, c.y - h / 2.0, WHITE, tilt);
+        if ask {
+            notify_dot(jw, c + vec2(w * 0.42, -h * 0.42), 9.5 * m, "?", now);
+        }
+        text(Style::CharmLabel.px(14.0 * m).tint(SILVER), "journal", vec2(c.x, c.y + h / 2.0 + 18.0 * m), 0.5);
+    });
+    tapped(Rect::new(c.x - 40.0 * m, c.y - 45.0 * m, 80.0 * m, 100.0 * m))
+}
+
+/// Take c's layout, mock px. The four lockets sit on a circle of radius `C_ORBIT` round Play, 30° off level.
+pub const C_PLAY: Vec2 = vec2(195.0, 646.0);
+pub const C_ORBIT: f32 = 136.0;
+pub const C_R: f32 = 35.0;
+pub const C_FOCUS: Vec2 = vec2(195.0 - 117.8, 646.0 - 68.0);
+pub const C_FEED: Vec2 = vec2(195.0 + 117.8, 646.0 - 68.0);
+pub const C_HOUSE: Vec2 = vec2(195.0 - 117.8, 646.0 + 68.0);
+pub const C_MAP: Vec2 = vec2(195.0 + 117.8, 646.0 + 68.0);
+pub const C_HER: Vec2 = vec2(180.0, 312.0);
+pub const C_HER_H: f32 = 268.0;
+pub const C_JOURNAL: Vec2 = vec2(332.0, 448.0);
 pub fn is_c() -> bool {
     take().as_deref() == Some("c")
 }
