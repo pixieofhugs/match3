@@ -15,6 +15,7 @@ pub struct Gem;
 impl Gem {
     pub const ROSE: usize = 0;
     pub const AMBER: usize = 1;
+    pub const SUN: usize = 2;
     pub const MINT: usize = 3;
     pub const SKY: usize = 4;
     pub const VIOLET: usize = 5;

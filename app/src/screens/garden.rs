@@ -1,6 +1,6 @@
 //! "Garden" (#408): every garden activity in one place, on the shape the places share (`place`). The picked plot is a
 //! cloud isle in a night garden; the picker row holds one gem locket per plot, a sleeping plot and the seed tin; the
-//! ribbon harvests, waters or plants; the herbarium and the pantry sit bottom right. Harvesting plays a moment.
+//! plate harvests, waters or plants; the herbarium and the pantry sit bottom right. Harvesting plays a moment.
 use super::place::{self, ease, pop};
 use super::*;
 use crate::plants::{Plants, Stage};
@@ -162,7 +162,7 @@ pub fn busy() -> bool {
     MOMENT.get().is_some() || SWEEP.with_borrow(Option::is_some)
 }
 
-/// What the picked plot's main action is: the hero tap or the sweep does it, the ribbon only for a plant or a focus (#701, #768).
+/// What the picked plot's main action is: the hero tap or the sweep does it, the plate only for a plant or a focus (#701, #768).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Act {
     Plant,
@@ -182,13 +182,17 @@ fn act(g: &Garden, i: usize) -> Act {
 }
 
 impl Act {
-    /// The ribbon's words; none for a harvest or a look, which are a sweep or a tap on the plant (#768).
+    /// The plate's words; none for a harvest or a look, which are a sweep or a tap on the plant (#768).
     fn label(self) -> Option<&'static str> {
         match self {
             Act::Plant => Some("plant a seed"),
             Act::Look | Act::Harvest => None,
             Act::Focus => Some("grow it with a focus"), // a growing plot needs focused minutes (#692)
         }
+    }
+    /// The plate's mana: planting spends mint; going to focus spends nothing, so violet.
+    fn gem(self) -> usize {
+        if self == Act::Plant { Gem::MINT } else { Gem::VIOLET }
     }
 }
 
@@ -290,7 +294,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
     let pick = moving.map_or(PICK.get(), |(_, pot, _)| pot).min(n.saturating_sub(1));
     let mut ev = None;
 
-    // parts (#357): the header, the hero, the picker row, the ribbon and the lockets under it
+    // parts (#357): the header, the hero, the picker row, the plate and the lockets under it
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     let green = save.garden.mana[GREEN as usize];
     if header(jw, &k, "the garden", true, Some((GREEN, green))) {
@@ -307,7 +311,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
     if moving.is_none() {
         let name = shown.bud.map_or("empty plot".to_string(), bud_name);
         place::plaque(big, &name, &line(&save.garden, pick, &shown), m, now);
-        // the hero does its own main action when tapped; a bloom is also the sweep's job, the ribbon only plants or focuses (#701, #768)
+        // the hero does its own main action when tapped; a bloom is also the sweep's job, the plate only plants or focuses (#701, #768)
         let bed = vec2(big.center().x, big.bottom() - 110.0 * m);
         if tapped(Rect::new(bed.x - 80.0 * m, bed.y - 170.0 * m, 160.0 * m, 190.0 * m)) {
             PRESSED.set(get_time());
@@ -476,11 +480,11 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
         let spots: Vec<Vec2> = (0..n).filter(|&i| sweepable(&save.garden, i) || needs_look(&save.garden, i)).map(|i| lockets(&k, i)).collect();
         place::ghost(jw, &spots, e, m, now); // teaches the sweep, the only way to harvest by finger (#768)
     }
-    // the ribbon, the herbarium and the pantry
+    // the plate, the herbarium and the pantry
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     let todo = act(&save.garden, pick);
     if let (None, Some(label)) = (moving, todo.label()) {
-        if place::ribbon_w(jw, &k, label, e, 206.0) {
+        if place::plate_w(jw, &k, label, todo.gem(), e, 206.0) {
             ev = perform(save, pick, todo, get_time());
         }
     }
@@ -895,7 +899,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sweep_harvests_one_bloom_or_many_and_no_ribbon_offers_it() {
+    fn a_sweep_harvests_one_bloom_or_many_and_no_plate_offers_it() {
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         g.blooms.iter_mut().for_each(|b| b.seen = true);
@@ -911,7 +915,7 @@ mod tests {
         assert!(one.harvest(0).is_some() && one.bloom_in(0).is_none());
         // a long drag harvests each ready locket it crosses
         assert_eq!(run(&mut all, 50.0, 290.0), vec![0, 1, 2]);
-        // harvest and look have no ribbon words: only the sweep or a tap on the plant does them
+        // harvest and look have no plate words: only the sweep or a tap on the plant does them
         assert_eq!((Act::Harvest.label(), Act::Look.label()), (None, None));
         assert_eq!((Act::Plant.label(), Act::Focus.label().is_some()), (Some("plant a seed"), true));
     }
@@ -943,14 +947,14 @@ mod tests {
     }
 
     #[test]
-    fn the_hero_tap_fires_the_same_action_as_the_ribbon() {
+    fn the_hero_tap_fires_the_same_action_as_the_plate() {
         let mut save = Save::default();
         save.garden = Garden { pots: vec![None, Some(Bud::Plant(Species::Kale)), Some(Bud::Plant(Species::Corn))], ..Default::default() };
         save.garden.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         save.garden.pots[1] = Some(Bud::Plant(Species::Kale));
         save.garden.blooms.retain(|b| b.pot != 1);
         save.garden.blooms.iter_mut().for_each(|b| b.seen = true);
-        // the ribbon's label and the hero's tap both come from `act`, so an empty plot, a growing one and a bloom agree
+        // the plate's label and the hero's tap both come from `act`, so an empty plot, a growing one and a bloom agree
         assert_eq!((act(&save.garden, 0), act(&save.garden, 1), act(&save.garden, 2)), (Act::Plant, Act::Focus, Act::Harvest));
         assert_eq!(perform(&mut save, 0, Act::Plant, 0.0), Some(Event::OpenPot));
         assert_eq!(perform(&mut save, 1, Act::Focus, 0.0), Some(Event::OpenFocus));

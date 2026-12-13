@@ -156,7 +156,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
         me.hairstyle = i as u8;
     }
 
-    if Pill::primary(k.r(16.0, 772.0, 358.0, 56.0), "Save").draw().tapped {
+    if Plate::new(k.r(16.0, 772.0, 358.0, 56.0), "Save", Gem::VIOLET).draw(jw).tapped {
         type_in(None);
         *me = me.cleaned();
         save.meet(me.clone());

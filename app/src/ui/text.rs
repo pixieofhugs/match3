@@ -1,6 +1,6 @@
 //! The font family and its text styles (#401). Every string the game draws goes through here: a guard test
 //! (`app/tests/text_only_in_kit.rs`) fails on a raw font call anywhere else, so changing a face is one `FAMILY` line.
-//! A `Style` is a role (a title, a ribbon, a caption); it sets the face, the drop shadow, the colour and the size,
+//! A `Style` is a role (a title, a plate, a caption); it sets the face, the drop shadow, the colour and the size,
 //! and a caller may override the last two with `.px(size)` and `.tint(colour)`.
 use crate::stage::draw_text_ex;
 use crate::ui::icon::{self, Icon};
@@ -10,7 +10,7 @@ use std::cell::RefCell;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Face {
-    /// Cinzel Decorative: titles, ribbons, big numbers.
+    /// Cinzel Decorative: titles, plates, big numbers.
     Display,
     /// Mystery Quest: everything else.
     Body,
@@ -184,7 +184,7 @@ impl Pen {
     pub fn drop(self, drop: Drop) -> Pen {
         Pen { drop, ..self }
     }
-    /// The drop in `col` (a ribbon darkening with its banner).
+    /// The drop in `col` (a label darkening with its banner).
     pub fn drop_tint(self, col: Color) -> Pen {
         Pen { drop_col: Some(col), ..self }
     }

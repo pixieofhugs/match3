@@ -32,7 +32,7 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<bool> {
     text(Style::SpeechLarge.px(22.0 * m).tint(BLUSH), "I'm getting sleepy,", vec2(cx, k.p(0.0, 250.0).y), 0.5);
     text(Style::SpeechLarge.px(22.0 * m).tint(BLUSH), "let's go look at the garden?", vec2(cx, k.p(0.0, 282.0).y), 0.5);
     chibi::draw(bee.art, chibi::Act::OutOfMoves, k.r(110.0, 330.0, 170.0, 190.0)); // sleepy, hand to her cheek
-    let garden = Pill::primary(k.r(40.0, 540.0, 310.0, 54.0), "Garden").draw();
+    let garden = Plate::new(k.r(40.0, 540.0, 310.0, 54.0), "Garden", Gem::VIOLET).draw(jw);
     let more = Link::new("one more", vec2(cx, k.p(0.0, 622.0).y), 15.0 * m, 0.5).draw();
     if garden.tapped {
         return Some(true);
