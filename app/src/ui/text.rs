@@ -42,7 +42,10 @@ pub fn load(body_swap: bool) {
     let fonts = (0..FAMILY.len())
         .map(|i| {
             let bytes = if body_swap && i == Face::Body as usize { FAMILY[Face::Voice as usize] } else { FAMILY[i] };
-            let font = load_ttf_font_from_bytes(bytes).expect("bundled font");
+            // #647 prototype: SIGILS_FONT_{TITLE,BODY,VOICE}=<ttf path> try another face
+            let env = ["SIGILS_FONT_TITLE", "SIGILS_FONT_BODY", "SIGILS_FONT_VOICE"][i];
+            let file = std::env::var(env).ok().and_then(|p| std::fs::read(p).ok());
+            let font = load_ttf_font_from_bytes(file.as_deref().unwrap_or(bytes)).expect("bundled font");
             let cap = measure_text("H", Some(&font), 100, 1.0).offset_y / 100.0;
             (font, Metrics { cap })
         })
