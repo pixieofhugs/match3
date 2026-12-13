@@ -231,10 +231,10 @@ pub mod onboard {
     pub const NAME_OK: &str = "that's me!";
     /// The cloud on Who, live as the tags change.
     pub const WHO: &str = "{title} {name}!";
-    pub const TITLE_ASK: &str = "and my title?";
+    pub const TITLE_ASK: &str = "what's my title?";
     /// Princess, Prince, Royal, None, in `Title` order.
     pub const TITLES: [&str; 4] = ["princess", "prince", "royal", "none"];
-    pub const CLOTHES: &str = "my clothes follow my pronouns for now";
+    pub const CLOTHES: &str = "my clothes follow my title for now";
     pub const BREATHE: [&str; 2] = ["my star magic is so low...", "help me gather some?"];
     pub const IN_OUT: [&str; 2] = ["breathe in...", "and out"];
     pub const HOLD: &str = "hold the orb while you breathe in";
