@@ -123,23 +123,62 @@ pub fn lockets_c(k: &Mock, jw: &Jewels, ready: bool, now: f32) -> Option<u8> {
     let orbit: Vec<Vec2> = (0..=120).map(|i| pc + Vec2::from_angle(i as f32 * TAU / 120.0 + now * 0.02) * C_ORBIT * m).collect();
     dotted(&orbit, 5.0 * m, 0.8 * m, fade(SILVER, 0.28));
     let mut ev = None;
-    TEX.with(|tex| {
-        for (id, at, gem, name) in [(1u8, C_HOUSE, Gem::AMBER, "house"), (2, C_MAP, Gem::MINT, "map")] {
-            let c = k.p(at.x, at.y);
-            let t = &tex[id as usize - 1];
-            if Locket::new(c, C_R * m, gem).label(name).draw(jw, &|c| {
-                let w = if id == 1 { 58.0 } else { 62.0 } * m; // both fill the face the same: the house is taller
-                let h = w * t.height() / t.width();
-                draw_texture_ex(t, c.x - w / 2.0, c.y - h / 2.0 + 1.0 * m, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
-            }).tapped {
-                ev = Some(id);
-            }
-            if id == 2 && (ready || std::env::var("SIGILS_HMREADY").is_ok()) {
-                notify_dot(jw, c + vec2(26.0, -26.0) * m, 9.0 * m, "", now);
-            }
+    let house_gem = match std::env::var("SIGILS_HOUSEGEM").as_deref() { Ok("rose") => Gem::ROSE, Ok("violet") => Gem::VIOLET, Ok("sun") => Gem::SUN, _ => Gem::VIOLET }; // violet: amber read brown, gold means earned, rose is Feed
+    for (id, at, gem, name) in [(1u8, C_HOUSE, house_gem, "house"), (2, C_MAP, Gem::MINT, "map")] {
+        let c = k.p(at.x, at.y);
+        if Locket::new(c, C_R * m, gem).label(name).draw(jw, &|c| if id == 1 { house_stars(jw, c, gem, m, now) } else { map_stars(jw, c, gem, m, now) }).tapped {
+            ev = Some(id);
         }
-    });
+        if id == 2 && (ready || std::env::var("SIGILS_HMREADY").is_ok()) {
+            notify_dot(jw, c + vec2(26.0, -26.0) * m, 9.0 * m, "", now);
+        }
+    }
     ev
+}
+
+/// A star of a constellation glyph: a soft glow in the gem, a twinkling sparkle (as Feed's heart of stars).
+fn star(jw: &Jewels, p: Vec2, size: f32, gem: usize, m: f32, now: f32, i: usize) {
+    jw.glow(p, size * 1.8 * m, fade(GEMS[gem], 0.7));
+    jewel::sparkle(p, size * m * (0.85 + 0.15 * (now * 2.0 + i as f32 * 1.3).sin()), 0.0, mix(LIGHT[gem], WHITE, 0.4));
+}
+/// A thread between stars, in the gem's light.
+fn thread(a: Vec2, b: Vec2, gem: usize, m: f32) {
+    draw_line(a.x, a.y, b.x, b.y, 1.4 * m, fade(LIGHT[gem], 0.8));
+}
+
+/// The House glyph: a constellation of a little house (roof peak, eaves, corners) with a warm star in its window.
+fn house_stars(jw: &Jewels, c: Vec2, gem: usize, m: f32, now: f32) {
+    let p = |x: f32, y: f32| c + vec2(x, y) * m;
+    // a roof that overhangs straight walls, so it reads as a house and not a pentagon
+    let (top, el, er) = (p(0.0, -20.0), p(-21.0, -2.0), p(21.0, -2.0));
+    let (wl, wr, bl, br) = (p(-14.0, -2.0), p(14.0, -2.0), p(-14.0, 18.0), p(14.0, 18.0));
+    for (a, b) in [(top, el), (top, er), (el, er), (wl, bl), (wr, br), (bl, br)] {
+        thread(a, b, gem, m);
+    }
+    let win = p(0.0, 8.0);
+    jw.glow(win, 14.0 * m * (0.9 + 0.1 * (now * 1.7).sin()), fade(LAMP, 0.55)); // the hearth, lit inside
+    jewel::sparkle(win, 7.0 * m, 0.0, LAMP);
+    for (i, (q, s)) in [(top, 10.0), (el, 6.5), (er, 6.5), (bl, 6.0), (br, 6.0)].into_iter().enumerate() {
+        star(jw, q, s, gem, m, now, i);
+    }
+}
+
+/// The Map glyph: a folded map in light line (three panels), a dotted trail of stars over it to a bright star.
+fn map_stars(jw: &Jewels, c: Vec2, gem: usize, m: f32, now: f32) {
+    let p = |x: f32, y: f32| c + vec2(x, y) * m;
+    let edge = [p(-20.0, -13.0), p(-7.0, -17.0), p(7.0, -13.0), p(20.0, -17.0), p(20.0, 15.0), p(7.0, 19.0), p(-7.0, 15.0), p(-20.0, 19.0), p(-20.0, -13.0)];
+    for w in edge.windows(2) {
+        draw_line(w[0].x, w[0].y, w[1].x, w[1].y, 2.0 * m, fade(WHITE, 0.9));
+    }
+    for (a, b) in [(edge[1], edge[6]), (edge[2], edge[5])] {
+        draw_line(a.x, a.y, b.x, b.y, 1.2 * m, fade(WHITE, 0.55)); // the folds
+    }
+    // the trail runs between the folds, not on them: two small stars and the bright one it leads to
+    let trail = [p(-14.0, 10.0), p(0.0, 4.0), p(13.0, -7.0)];
+    dotted(&trail, 3.5 * m, 0.9 * m, fade(LIGHT[gem], 0.9));
+    star(jw, trail[0], 4.5, gem, m, now, 0);
+    star(jw, trail[1], 4.5, gem, m, now, 1);
+    star(jw, trail[2], 9.5, gem, m, now, 2);
 }
 
 /// Chibi Bumbleina waving hello where the mirror stood (#599: centre ≈ 183,260 there; here larger and lower, as the
