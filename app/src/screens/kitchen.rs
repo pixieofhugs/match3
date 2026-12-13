@@ -11,7 +11,8 @@ use coven_meta::garden::{Bud, GREEN};
 use coven_meta::kitchen::{self, Dish, Ingredient, Lack, AMBER, FIRE_COST, MAX_BURNERS};
 use coven_meta::xp::{level_of, Unlock};
 use coven_meta::Save;
-use std::cell::Cell;
+use super::sweep::{self, Sweep};
+use std::cell::{Cell, RefCell};
 use std::f32::consts::{FRAC_PI_2, PI};
 
 const AMBER_GEM: usize = AMBER as usize;
@@ -50,6 +51,10 @@ thread_local! {
     /// An ingredient let go off the pot, floating back to the shelf: which one, where it was let go, and when.
     static HOME: Cell<Option<(Ingredient, Vec2, f64)>> = const { Cell::new(None) };
     static PICK: Cell<usize> = const { Cell::new(0) };
+    /// A drag along the burner lockets (#812), the dishes it has collected so far, and their pops: (when, locket).
+    static SWEEP: RefCell<Option<Sweep>> = const { RefCell::new(None) };
+    static GOT: RefCell<Vec<(usize, Dish)>> = const { RefCell::new(Vec::new()) };
+    static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
     static MODE: Cell<Mode> = const { Cell::new(Mode::Burners) };
     /// Where the book returns to.
     static BOOK_FROM: Cell<Mode> = const { Cell::new(Mode::Burners) };
@@ -91,6 +96,14 @@ thread_local! {
     ]
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
 }
+
+/// The burner locket under `p` that has dinner ready (`ready`); `centre(i)` is locket i's middle.
+fn over_locket(ready: &[bool], p: Vec2, centre: impl Fn(usize) -> Vec2, reach: f32) -> Option<usize> {
+    (0..ready.len()).find(|&i| ready[i] && p.distance(centre(i)) <= reach)
+}
+
+/// How far apart a sweep's collect beats start, in seconds.
+const STAGGER: f64 = 0.12;
 
 /// The burner to open on (#690): the first with dinner ready among the `lit` ones, else the last pick `last`.
 fn first_ready(k: &kitchen::Kitchen, lit: usize, last: usize) -> usize {
@@ -380,6 +393,36 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
     let lit = kitchen::burners(level);
     let sleeping = (lit < MAX_BURNERS).then(|| level_of(Unlock::Burner)).flatten();
+    // a drag along the lockets collects every ready dinner it crosses, each with its pop 120 ms after the last, then one moment
+    let ready_all: Vec<bool> = (0..lit).map(|i| save.kitchen.ready(i)).collect();
+    let mut sweep = SWEEP.take();
+    let f = sweep::drive(&mut sweep, moving.is_none() && crate::pressed(), pointer(), sweep::finger_down(), 74.0 * m, |p| over_locket(&ready_all, p, |i| lockets(k, i), 32.0 * m), |i| {
+        if let Some(d) = save.kitchen.collect(i) {
+            crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
+            let n = GOT.with_borrow(Vec::len);
+            sfx::play(["pop-1", "pop-2"][n.min(1)]);
+            POPS.with_borrow_mut(|p| p.push((get_time() + STAGGER * n as f64, i)));
+            GOT.with_borrow_mut(|g| g.push((i, d)));
+            store.write(save);
+        }
+        true
+    });
+    if f.began {
+        GOT.with_borrow_mut(Vec::clear);
+        POPS.with_borrow_mut(Vec::clear);
+    }
+    let swept = f.lifted == Some(true) || sweep.as_ref().is_some_and(Sweep::sweeping);
+    if f.lifted == Some(true) && !save.swiped {
+        save.swiped = true;
+        store.write(save);
+    }
+    SWEEP.set(sweep);
+    if let (Some(true), Some((first, d))) = (f.lifted, GOT.with_borrow(|g| g.first().copied())) {
+        PICK.set(first);
+        AGAIN.set(Some((first, d)));
+        DINNER.set(Some((get_time(), first, d)));
+    }
+    let pick = PICK.get();
     place::first_tap(OPEN.get(), (0..lit + sleeping.is_some() as usize + 1).map(|i| (lockets(k, i), if i == pick { 29.0 } else { 25.0 } * m)), m);
     for i in 0..lit + sleeping.is_some() as usize + 1 {
         let grow = pop(e, 0.55 + 0.08 * i as f32, 0.35);
@@ -399,7 +442,10 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
             let f = bi.dish.map_or(0.0, |d| if d.minutes() == 0 { 1.0 } else { bi.done_min as f32 / d.minutes() as f32 });
             place::progress_ring(c, r, AMBER_GEM, f, m);
             place::caption(c, r, &format!("burner {}", i + 1), chosen, 1.0, m);
-            if tap && moving.is_none() && i != pick {
+            if let Some(u) = POPS.with_borrow(|p| p.iter().find(|q| q.1 == i).map(|q| (get_time() - q.0) as f32 / 0.45)) {
+                sparkle_ring(c, 24.0, 46.0, u, 8, m);
+            }
+            if tap && !swept && moving.is_none() && i != pick {
                 PICK.set(i);
             }
         } else if let (Some(lv), true) = (sleeping, i == lit) {
@@ -416,6 +462,12 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
         }
     }
 
+    if !save.swiped && moving.is_none() && !swept {
+        let spots: Vec<Vec2> = (0..lit).filter(|&i| ready_all[i]).map(|i| lockets(k, i)).collect();
+        if spots.len() >= 2 {
+            place::ghost(jw, &spots, e, m, now); // teaches the sweep, the way to collect by finger (#812)
+        }
+    }
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     // after a collect the empty burner offers the same dish again when the pantry can pay
     let (offered, again) = offer(AGAIN.get(), pick, b.dish.is_none(), |d| kitchen::Kitchen::can_pay(d, &save.garden, &save.barn));
@@ -1290,6 +1342,28 @@ mod tests {
         TRIES.set(t);
         assert_eq!(TRIES.take(), (3, 1)); // `cook` reads and clears it
         assert_eq!(TRIES.get(), (0, 0));
+    }
+
+    #[test]
+    fn a_sweep_only_crosses_ready_lockets_and_collects_each_dinner_once() {
+        let k = Mock { o: Vec2::ZERO, m: 1.0 };
+        let centre = |i: usize| lockets(&k, i);
+        let ready = [true, false, true];
+        assert_eq!(over_locket(&ready, centre(0), centre, 32.0), Some(0));
+        assert_eq!(over_locket(&ready, centre(1), centre, 32.0), None, "a cooking burner isn't crossed");
+        assert_eq!(over_locket(&ready, centre(2) + vec2(40.0, 0.0), centre, 32.0), None, "out of reach");
+        let mut kit = kitchen::Kitchen::default();
+        kit.burners[0] = kitchen::Burner { dish: Some(Dish::PumpkinSoup), done_min: 99 };
+        kit.burners[2] = kitchen::Burner { dish: Some(Dish::Omelette), done_min: 99 };
+        let mut slot = sweep::Sweep::start(centre(0), 74.0, |p| over_locket(&ready, p, centre, 32.0));
+        let mut got = vec![];
+        let f = sweep::drive(&mut slot, false, centre(2), true, 74.0, |p| over_locket(&ready, p, centre, 32.0), |i| {
+            got.push((i, kit.collect(i)));
+            true
+        });
+        assert_eq!(got, [(0, Some(Dish::PumpkinSoup)), (2, Some(Dish::Omelette))]);
+        assert_eq!(kit.collect(0), None, "once");
+        assert_eq!(f.lifted, None);
     }
 
     #[test]
