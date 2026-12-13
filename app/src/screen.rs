@@ -185,7 +185,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main | Bloom | GardenPlace | CavesPlace, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHouse, _) => (House, vec![]),
         (Main, OpenMap, _) => (Map, vec![]),
-        (Main | Map, OpenGarden, _) => (GardenPlace, vec![]),
+        (Map, OpenGarden, _) => (GardenPlace, vec![]),
         (Main | FocusDone | Map, OpenBarn, _) => (BarnPlace, vec![]),
         (Main | FocusDone | Map, OpenCaves, _) => (CavesPlace, vec![]),
         (Main | FocusDone | House, OpenKitchen, _) => (KitchenPlace, vec![]),
@@ -1200,9 +1200,10 @@ mod tests {
         assert_eq!(route(StarterGift, OpenLevel, false, focusing), (StarterGift, vec![]));
         // the wand goes back to the running session; garden, herbarium and journal stay open
         assert_eq!(route(Main, OpenFocus, false, focusing), (FocusRun, vec![]));
-        for (ev, to) in [(OpenPot, PotSheet), (OpenGarden, GardenPlace), (OpenJournal, Journal)] {
+        for (ev, to) in [(OpenPot, PotSheet), (OpenJournal, Journal)] {
             assert_eq!(route(Main, ev, false, focusing), (to, vec![]));
         }
+        assert_eq!(route(Map, OpenGarden, false, focusing), (GardenPlace, vec![]));
         assert_eq!(route(FocusRun, Back, false, focusing), (Main, vec![]));
         // the break opens Play, from FocusDone and from Main
         let on_break = s.play_locked(t0 + 25 * 60);

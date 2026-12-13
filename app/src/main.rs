@@ -1701,13 +1701,14 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
     // the journal has its own place beside her; a tap on it opens the journal, not the wardrobe line
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
     let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
-    if !on_road && !journal.contains(pointer()) {
+    // her thoughts' note overlaps her wide sprite; a tap there opens the wish, not the wardrobe line
+    let note = k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3);
+    if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) {
         blocked(glass, "my wardrobe is still being sewn ✨");
     }
 
     // Bumbleina's wish (#14), pointing to her face
     // her thoughts take turns (#661); a hint or why-not bubble takes over while it's up
-    let note = k.r(262.0, 300.0, 122.0, 72.0);
     let next = screens::thoughts::next_place(player).map(|(at, name)| (at, unlock_text(coven_meta::xp::Unlock::Place(name))));
     let thoughts = screens::thoughts::list(wish, screens::thoughts::plant_soon(garden), ask, next);
     let tapped_thought = screens::thoughts::draw(&k, note, screens::her_face().unwrap_or(glass.center()), &thoughts, now);
@@ -1820,6 +1821,8 @@ const ROAD_TAP_R: [f32; 2] = [34.0, 40.0];
 /// Where she floats on Main (mock px x, y, w, h): her sprite is fitted into it, feet on its bottom, so she is 268 tall
 /// about (180, 312).
 const MAIN_HER: (f32, f32, f32, f32) = (80.0, 178.0, 200.0, 268.0);
+/// Her thoughts' note on Main (mock px x, y, w, h); it wins taps where it overlaps her.
+const MAIN_NOTE: (f32, f32, f32, f32) = (262.0, 300.0, 122.0, 72.0);
 /// The journal's centre on Main, mock px: right of her under her thoughts, clear of the road and the lockets.
 const MAIN_JOURNAL: (f32, f32) = (332.0, 448.0);
 /// Play's centre on Main, mock px, and the orbit round it that the four small lockets sit on.
@@ -4140,6 +4143,10 @@ mod tests {
                 assert!((nearest - p).length() >= ROAD_TAP_R[i / 10], "road circle {i} overlaps her");
             }
         }
+        // her girl art is ~200 wide, so her tap rect reaches into the note's left edge; draw_main skips her line there
+        let note = Rect::new(super::MAIN_NOTE.0, super::MAIN_NOTE.1, super::MAIN_NOTE.2, super::MAIN_NOTE.3);
+        assert!(Rect::new(x, y, w, h).overlaps(&note), "she no longer overlaps the note; drop the note skip in draw_main");
+        assert!(note.contains(vec2(270.0, 330.0)), "the overlap strip must be the note's");
     }
 
     #[test]
@@ -4148,7 +4155,7 @@ mod tests {
         use macroquad::prelude::{vec2, Rect, Vec2};
         // the journal's tap rect as drawn
         let page = Rect::new(MAIN_JOURNAL.0 - 40.0, MAIN_JOURNAL.1 - 45.0, 80.0, 100.0);
-        assert!(page.y >= 372.0, "the journal reaches up into her thoughts' note (262, 300, 122, 72)");
+        assert!(page.y >= super::MAIN_NOTE.1 + super::MAIN_NOTE.3, "the journal reaches up into her thoughts' note");
         for (i, &c) in super::screens::road::road_at(|x, y| vec2(x, y)).iter().enumerate() {
             let p = c + ROAD_TAP_AT[i / 10];
             let nearest = vec2(p.x.clamp(page.x, page.right()), p.y.clamp(page.y, page.bottom()));

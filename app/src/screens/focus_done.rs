@@ -11,7 +11,7 @@ thread_local! {
     static NEWS: RefCell<Vec<(Place, String)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// A place a focus session fills (#683), in Main's order after the Garden.
+/// The places a focus session fills (#683): Kitchen (House), Caves and Barn (Map).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Place {
     Kitchen,
