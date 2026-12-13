@@ -1,5 +1,5 @@
 // 74: practice: two towers · medium
-moves 13
+moves 15
 colors 5
 goal towers
 goal blue 12

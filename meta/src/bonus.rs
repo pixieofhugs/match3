@@ -12,6 +12,9 @@ const FIRST_OF_DAY: u32 = 10;
 pub const RETURN: u32 = 20;
 /// (moves, percent), summing to 100.
 const TABLE: [(u32, u32); 4] = [(5, 40), (10, 35), (20, 20), (40, 5)];
+/// Mana of each lit sigil's colour paid with the seal (#653): one sigil per 5 focused minutes, six at most (30 min).
+/// Colour i is the dial's socket i, so violet (5) is the 30-minute sigil.
+pub const SIGIL_MANA: u32 = 2;
 /// The 15th roll without a +40 is a +40.
 const PITY: u32 = 14;
 
@@ -46,6 +49,14 @@ pub struct Bonus {
     pub comeback: u32,
     pub roll_due: bool,
     pub roll: Option<u32>,
+    /// Mana paid per colour with the roll (#653), set when the seal breaks.
+    #[serde(default)]
+    pub sigils: [u32; 6],
+}
+
+/// The mana the sigils lit by `paid_min` focused minutes pay, per colour; nothing past 30 minutes.
+pub fn sigil_mana(paid_min: u32) -> [u32; 6] {
+    std::array::from_fn(|i| if paid_min >= 5 * (i as u32 + 1) { SIGIL_MANA } else { 0 })
 }
 
 /// The bonus day (6am to 6am, local) that Unix second `t` falls in.
@@ -131,13 +142,17 @@ impl Rewards {
         true
     }
 
-    /// Breaks the seal: rolls, credits and records the amount. None when no roll is due.
-    pub fn reveal(&mut self, s: &mut Session, bank: &mut MoveBank) -> Option<u32> {
+    /// Breaks the seal: rolls, credits the moves and the sigils' mana, and records the amounts. None when no roll is due.
+    pub fn reveal(&mut self, s: &mut Session, bank: &mut MoveBank, mana: &mut [u32; 6]) -> Option<u32> {
         let b = s.bonus.as_mut().filter(|b| b.roll_due)?;
         b.roll_due = false;
         let n = scale(self.roll(), s.paid_min as u64);
         b.roll = Some(n);
         bank.credit(n);
+        b.sigils = sigil_mana(s.paid_min);
+        for (m, p) in mana.iter_mut().zip(b.sigils) {
+            *m += p;
+        }
         Some(n)
     }
 }
@@ -198,6 +213,24 @@ mod tests {
     }
 
     #[test]
+    fn each_five_minutes_lights_a_sigil_that_pays_its_colour_up_to_30() {
+        let n = SIGIL_MANA;
+        assert_eq!(sigil_mana(4), [0; 6]);
+        assert_eq!(sigil_mana(10), [n, n, 0, 0, 0, 0]);
+        assert_eq!(sigil_mana(30), [n; 6]);
+        assert_eq!(sigil_mana(60), [n; 6]);
+        // the seal pays it with the roll, once
+        let mut s = full_session(T0);
+        s.paid_min = 30;
+        let (mut r, mut bank, mut mana) = (Rewards::default(), crate::Save::new().bank, [1; 6]);
+        r.settle(&mut s, T0 + 40 * 60, 0, &mut bank);
+        r.reveal(&mut s, &mut bank, &mut mana);
+        assert_eq!(mana, [1 + n; 6]);
+        r.reveal(&mut s, &mut bank, &mut mana);
+        assert_eq!(mana, [1 + n; 6]);
+    }
+
+    #[test]
     fn one_time_bonuses_pay_once_and_survive_a_round_trip() {
         let mut save = Save::new();
         save.rewards.touch(T0);
@@ -217,9 +250,9 @@ mod tests {
         assert!(!back.rewards.settle(&mut s, end + 5, 0, &mut back.bank));
         assert_eq!(back.bank.moves, start + 55);
         // the seal pays once and never rerolls
-        let n = back.rewards.reveal(&mut s, &mut back.bank).unwrap();
+        let n = back.rewards.reveal(&mut s, &mut back.bank, &mut back.garden.mana).unwrap();
         assert_eq!(back.bank.moves, start + 55 + n);
-        assert_eq!(back.rewards.reveal(&mut s, &mut back.bank), None);
+        assert_eq!(back.rewards.reveal(&mut s, &mut back.bank, &mut back.garden.mana), None);
         // the next full session the same day pays no first-of-day, first-ever or return
         let mut s2 = full_session(end + 3600);
         back.rewards.settle(&mut s2, end + 3600 + 40 * 60, 0, &mut back.bank);
@@ -286,7 +319,7 @@ mod tests {
         r.settle(&mut s, T0 + 25 * 60, 0, &mut bank);
         assert_eq!(s.bonus, Some(Bonus::default()));
         assert!(r.return_due && r.last_day.is_none() && bank.moves == 0);
-        assert_eq!(r.reveal(&mut s, &mut bank), None);
+        assert_eq!(r.reveal(&mut s, &mut bank, &mut [0; 6]), None);
     }
 
     #[test]
@@ -327,7 +360,7 @@ mod tests {
         let b = s.bonus.clone().unwrap();
         assert_eq!((b.first_ever, b.first_day, b.roll_due), (7, 0, false));
         assert_eq!(bank.moves, 14);
-        assert_eq!(r.reveal(&mut s, &mut bank), None);
+        assert_eq!(r.reveal(&mut s, &mut bank, &mut [0; 6]), None);
     }
 
     #[test]

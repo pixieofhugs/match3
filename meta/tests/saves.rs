@@ -109,3 +109,11 @@ fn no_facedown_era_save_has_face_down_focus_off() {
     let s = load("v1_no_facedown");
     assert_eq!((s.bank.moves, s.facedown), (77, false), "from before #620: off");
 }
+
+#[test]
+fn no_swiped_era_save_gets_the_swipe_hint_and_keeps_the_flag_once_set() {
+    let mut s = load("v1_no_swiped");
+    assert_eq!((s.bank.moves, s.swiped), (77, false), "from before #768: the hint plays");
+    s.swiped = true;
+    assert!(Save::from_json(&s.to_json()).unwrap().swiped, "once swept, never again");
+}

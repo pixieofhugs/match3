@@ -1,5 +1,5 @@
 // 54: hard: six colours, two rings of ribbons
-moves 37
+moves 30
 colors 6
 hard
 goal ribbons

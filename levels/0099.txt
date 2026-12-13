@@ -1,5 +1,5 @@
 // 99: the last climb · medium-hard
-moves 62
+moves 78
 colors 4
 goal stones
 goal jars

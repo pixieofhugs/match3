@@ -567,6 +567,20 @@ impl Game {
             std::cmp::Reverse((l, d))
         })
     }
+
+    /// The Fair bot's move: like `bot_move` but without peeking. It judges a move by its first wave only (goal gems
+    /// plus blocker hits, then power pieces made, then gems cleared), which never depends on the refill. Plays closest to a person.
+    pub fn fair_move(&self) -> Option<(usize, usize)> {
+        let goal_cols: Vec<u8> = self.goals.iter().filter(|x| x.1 > 0).map(|x| x.0).collect();
+        self.legal_moves().into_iter().max_by_key(|&(a, b)| {
+            let mut t = self.clone();
+            let steps = t.swap(a, b).unwrap_or_default();
+            let Some(s) = steps.first() else { return (0, 0, 0) };
+            let goal = s.cleared.iter().filter(|&&i| self.cells[i].color().is_some_and(|c| goal_cols.contains(&c))).count();
+            let hits = s.clouds.len() + s.frost.len() + s.ribbons.len() + s.jars.len() + s.stones.len() + s.brambles.len() + s.towers.len() + s.seeds.len();
+            (goal + 2 * hits, s.created.len(), s.cleared.len())
+        })
+    }
 }
 
 /// Greedy bot (see `Game::bot_move`).

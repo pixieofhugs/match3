@@ -33,6 +33,7 @@
   "brews": { "running": [], "basket": [] },
   "calm": true,
   "facedown": false,
+  "swiped": false,
   "barn": {
     "stalls": [
       { "lit": 0, "done_min": 0, "basket": 0 },

@@ -112,6 +112,28 @@ pub fn caption(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32) {
     text(Style::Caption.px(12.0 * m).tint(fade(if on { SILVER } else { LABEL }, dim)), s, vec2(c.x, c.y + r + 22.0 * m), 0.5);
 }
 
+/// How far the ghost finger has glided (0..1) `e` seconds after the screen opened: a 1.2 s glide from 1.2 s, again every 4 s.
+fn ghost_at(e: f32) -> Option<f32> {
+    let u = (e - 1.2).max(-1.0) % 5.2 / 1.2;
+    (0.0..1.0).contains(&u).then_some(u)
+}
+
+/// The ghost finger (#768): a soft `LAMP` trail gliding left to right across the ready lockets at `spots`, so a place
+/// with no harvest button shows its sweep. Wordless; callers stop drawing it once the player has swept (`Save::swiped`).
+pub fn ghost(jw: &Jewels, spots: &[Vec2], e: f32, m: f32, now: f32) {
+    let Some(u) = ghost_at(e).filter(|_| !spots.is_empty()) else { return };
+    let (a, b) = spots.iter().fold((spots[0], spots[0]), |(a, b), &p| (if p.x < a.x { p } else { a }, if p.x > b.x { p } else { b }));
+    let (a, b) = if a.x == b.x { (a - vec2(30.0 * m, 0.0), b + vec2(30.0 * m, 0.0)) } else { (a, b) }; // one locket: glide across it
+    let env = (u * std::f32::consts::PI).sin();
+    for i in 0..7 {
+        let t = (u - i as f32 * 0.035).max(0.0);
+        let q = a.lerp(b, ease(t)) + vec2(0.0, 4.0 * m * (now * 9.0 + i as f32).sin());
+        let a = env * (1.0 - i as f32 / 8.0);
+        jw.glow(q, (16.0 - i as f32) * m, fade(LAMP, 0.3 * a));
+        jewel::sparkle(q, (18.0 - i as f32 * 1.8) * m, now * 90.0, fade(LAMP, a));
+    }
+}
+
 /// The ribbon at the bottom left, 20, 736, 252 by 52 (wide enough for "cook pumpkin soup again" at near full size),
 /// rising into place from 0.4 s after the screen opened, its label shrunk to clear the notches. Shown only when there
 /// is something to do; never dimmed. True when tapped.
@@ -177,6 +199,15 @@ pub fn pantry_locket(jw: &Jewels, c: Vec2, n: u32, landings: &[(f32, bool)], m: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_ghost_finger_glides_for_1_2_s_then_again_every_4_s() {
+        assert_eq!(ghost_at(0.5), None);
+        assert_eq!(ghost_at(1.2), Some(0.0));
+        assert!(ghost_at(1.8).is_some_and(|u| (u - 0.5).abs() < 1e-4));
+        assert_eq!(ghost_at(3.0), None);
+        assert!(ghost_at(7.0).is_some_and(|u| (u - 0.5).abs() < 1e-3), "the second pass, 5.2 s on");
+    }
 
     #[test]
     fn the_first_tap_logs_once_a_visit() {
