@@ -14,12 +14,9 @@ pub struct Gem;
 impl Gem {
     pub const ROSE: usize = 0;
     pub const AMBER: usize = 1;
-    pub const SUN: usize = 2;
     pub const MINT: usize = 3;
     pub const SKY: usize = 4;
     pub const VIOLET: usize = 5;
-    /// Moves are always the sun triangle.
-    pub const MOVES: usize = Gem::SUN;
     /// Seeds are always the mint hexagon.
     pub const SEEDS: usize = Gem::MINT;
     /// Energy and love are rose.
@@ -83,6 +80,12 @@ pub const ALL: [Icon; 27] = [
 pub fn draw(icon: Icon, at: Vec2, size: f32, tint: Color) {
     match icon {
         Close | Back | Tick | Chevron | Music | Sound | Buzz => line_icon(icon, at, size, tint),
+        // moves are the board's own moon-blue mana orb, small; the bank has no cap, so it sits at 0.62
+        Moves => {
+            let k = size / 34.0;
+            Jewels::new().glow(at, 16.0 * k, fade(LIGHT[Gem::SKY], 0.45));
+            crate::screens::mana_orb(at, 14.0 * k, 0.62, get_time() as f32, 0.0, 0.42 * k);
+        }
         Sparkle => sparkle(at, size / 2.0, 0.0, tint),
         Moon(p) => moon(at, size / 2.0, p, tint),
         _ => sigil(icon, at, size, tint),
@@ -94,7 +97,6 @@ fn gem(i: Icon) -> usize {
     match i {
         Energy | Gift | Play => Gem::ENERGY,
         Journal | Feed | Cascade => Gem::AMBER,
-        Moves => Gem::MOVES,
         Seeds | Herbarium => Gem::SEEDS,
         Focus | Settings | Pause | PlayTime => Gem::FOCUS,
         _ => Gem::LOCKED, // locked, wardrobe
