@@ -19,14 +19,14 @@ def levels(x, win_s):
     w = x[: len(x) // n * n].reshape(-1, n)
     return 20 * np.log10(np.sqrt((w ** 2).mean(1)) + 1e-9)
 
-def measure(x):
+def measure(x, dip=6):
     """(quiet head s, quiet tail s, first 250 ms dB vs body, last 250 ms dB vs body, 500 ms windows under median-6) for a mono signal."""
     db = levels(x, 0.125)
     q = db < np.median(db) - 12
     head = 0 if not q[0] else (len(q) if q.all() else int(np.argmin(q)))
     tail = 0 if not q[-1] else (len(q) if q.all() else int(np.argmin(q[::-1])))
     body = np.median(levels(x, 0.25))
-    return head * .125, tail * .125, levels(x[: SR // 4], 0.25)[0] - body, levels(x[-(SR // 4):], 0.25)[0] - body, int((levels(x, 0.5) < np.median(levels(x, 0.5)) - 6).sum())
+    return head * .125, tail * .125, levels(x[: SR // 4], 0.25)[0] - body, levels(x[-(SR // 4):], 0.25)[0] - body, int((levels(x, 0.5) < np.median(levels(x, 0.5)) - dip).sum())
 
 def check(path):
     flat = "focus" in os.path.basename(path)
