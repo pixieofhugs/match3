@@ -169,11 +169,12 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     }
     if let Some(w) = save.want.filter(|_| pick.1.is_none()) {
         let top = vec2(x(76.0), bubble.bottom() + 2.0 * m);
-        let tag = Rect::new(x(22.0), top.y + 18.0 * m, 108.0 * m, 42.0 * m);
+        let (pen, wish) = (Style::Small.px(13.0 * m).tint(LABEL), me.fill("{they} {is|are} wishing for"));
+        let tag = Rect::new(x(22.0), top.y + 18.0 * m, (measure(pen, &wish) + 16.0 * m).max(108.0 * m), 42.0 * m); // grows to fit its line
         dotted(&[top, vec2(top.x, tag.y)], 4.0 * m, 0.8 * m, fade(SILVER, 0.6));
         rrect_fill(tag, 10.0 * m, |_| TAG_INK);
         outline(&rrect_points(tag, 10.0 * m), 1.5 * m, BLUSH);
-        text(Style::Small.px(11.0 * m).tint(LABEL), &me.fill("{they} {is|are} wishing for"), vec2(tag.center().x, tag.y + 16.0 * m), 0.5);
+        text(pen, &wish, vec2(tag.center().x, tag.y + 16.0 * m), 0.5);
         text(Style::Body.px(17.0 * m).tint(CREAM), w.name(), vec2(tag.center().x, tag.y + 34.0 * m), 0.5);
     }
 

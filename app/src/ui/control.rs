@@ -958,20 +958,20 @@ impl<'a> Tag<'a> {
         if *on {
             jw.glow(r.center(), w * 0.9, fade(GLOW_SELECTED, 0.55));
         }
-        tag_paper(r, word, pen, (paper, line, 1.6), if *on { PLUM } else { fade(PLUM, 0.75) }, *on, m, t);
+        tag_paper(r, word, pen.tint(if *on { PLUM } else { fade(PLUM, 0.75) }), (paper, line, 1.6), *on, m, t);
         draw_circle(top.x, top.y + 6.0 * m, 2.4 * m, line); // the eyelet
         tap(r, None)
     }
 }
 
-/// A tag's paper: `(fill, outline, outline width)`, its lines in `pen` `ink`, the last on its baseline 8 above the
+/// A tag's paper: `(fill, outline, outline width)`, its lines in `pen`, the last on its baseline 8 above the
 /// bottom and each one 19 above the next, and a corner sparkle when `lit`.
-fn tag_paper(r: Rect, word: &str, pen: Pen, (paper, line, lw): (Color, Color, f32), ink: Color, lit: bool, m: f32, t: f32) {
+fn tag_paper(r: Rect, word: &str, pen: Pen, (paper, line, lw): (Color, Color, f32), lit: bool, m: f32, t: f32) {
     rrect_fill(r, 8.0 * m, |_| paper);
     outline(&rrect_points(r, 8.0 * m), lw * m, line);
     let n = word.lines().count();
     for (i, l) in word.lines().enumerate() {
-        text(pen.tint(ink), l, vec2(r.center().x, r.bottom() - (8.0 + 19.0 * (n - 1 - i) as f32) * m), 0.5);
+        text(pen, l, vec2(r.center().x, r.bottom() - (8.0 + 19.0 * (n - 1 - i) as f32) * m), 0.5);
     }
     if lit {
         jewel::sparkle(vec2(r.right() - 2.0 * m, r.y + 2.0 * m), 7.0 * m * (0.8 + 0.2 * (t * 3.0).sin()), 0.0, WHITE);
@@ -986,7 +986,7 @@ pub fn name_tag(at: Vec2, word: &str) {
     let bob = 2.0 * m * (t * 2.0).sin().abs();
     let r = Rect::new(at.x - w / 2.0, at.y - 40.0 * m - bob, w, 28.0 * m);
     draw_triangle(vec2(at.x - 6.0 * m, r.bottom() - 1.0), vec2(at.x + 6.0 * m, r.bottom() - 1.0), vec2(at.x, r.bottom() + 7.0 * m), CREAM_PALE);
-    tag_paper(r, word, Style::Speech.px(15.0 * m), (CREAM_PALE, PINK, 1.4), PLUM, true, m, t);
+    tag_paper(r, word, Style::Speech.px(15.0 * m).tint(PLUM), (CREAM_PALE, PINK, 1.4), true, m, t);
 }
 
 /// A garland across the screen at mock `y` holding `words` as tags, `on` the picked one. The tag tapped, if any.

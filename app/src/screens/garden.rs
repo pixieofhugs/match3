@@ -462,7 +462,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
                     }
                 }
             }
-            place::caption(c, r, &p.bud.map_or("empty plot".to_string(), bud_name), chosen, 1.0, m);
+            place::caption(c, r, &p.bud.map_or("empty".to_string(), bud_name), chosen, 1.0, m);
             if tap && moving.is_none() && i != pick {
                 SWITCHED.set(get_time());
                 PICK.set(i);

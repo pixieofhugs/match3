@@ -121,7 +121,7 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
     let m = k.m;
     let mut hit = None;
     let words = |r: Rect, a: f32| {
-        let lines = wrap(Style::Speech.px(14.0 * m), &thoughts[run.idx], 102.0 * m);
+        let lines = wrap(Style::Speech.px(14.0 * m), &thoughts[run.idx], 112.0 * m);
         let top = r.center().y - 9.5 * m * lines.len() as f32 + 8.0 * m;
         for (i, l) in lines.iter().enumerate() {
             text(Style::Speech.px(14.0 * m).tint(fade(PLUM, a)), l, vec2(r.center().x, top + (14.0 + 19.0 * i as f32) * m), 0.5);
