@@ -39,12 +39,11 @@ pub struct Earned {
     pub first_day: u32,
     pub first_ever: u32,
     pub comeback: u32,
-    pub refunds: u32,
 }
 
 impl Earned {
     pub fn total(&self) -> u32 {
-        self.gift + self.per_minute + self.roll + self.first_day + self.first_ever + self.comeback + self.refunds
+        self.gift + self.per_minute + self.roll + self.first_day + self.first_ever + self.comeback
     }
     fn add(&mut self, o: &Earned) {
         self.gift += o.gift;
@@ -53,7 +52,6 @@ impl Earned {
         self.first_day += o.first_day;
         self.first_ever += o.first_ever;
         self.comeback += o.comeback;
-        self.refunds += o.refunds;
     }
 }
 
@@ -142,19 +140,20 @@ pub fn run(sc: &Scenario) -> Report {
                 if crate::caves::swaps_sky(at, if cleared[4] > 0 && cleared[5] == 0 { 5 } else { 0 }, false, save.progress.level()) {
                     (cleared[4], cleared[5]) = (0, cleared[4]);
                 }
-                let cost = pay.moves.min(save.bank.moves);
-                (0..cost).for_each(|_| assert!(save.bank.draw()));
-                day.spent += cost;
-                day.levels += 1;
                 play ^= play << 13;
                 play ^= play >> 7;
                 play ^= play << 17;
+                // a win spends the swaps it used (its leftovers never left the bank, #853); a loss spends them all
+                let won = (play % 100) < pay.win_pct as u64;
+                let used = if won { pay.moves - pay.left } else { pay.moves };
+                let cost = used.min(save.bank.moves);
+                (0..cost).for_each(|_| assert!(save.bank.draw()));
+                day.spent += cost;
+                day.levels += 1;
                 // a level cut short by an empty bank pauses, so it can't be won
-                if cost == pay.moves && (play % 100) < pay.win_pct as u64 {
-                    let back = pay.left;
-                    day.earned.refunds += back;
+                if cost == used && won {
                     day.wins += 1;
-                    let (seed, _) = save.level_won(save.progress.reached as usize, back, cleared, play);
+                    let (seed, _) = save.level_won(save.progress.reached as usize, cleared, play);
                     save.garden.pour(Some(seed), GREEN, 0, save.progress.level());
                 }
             }

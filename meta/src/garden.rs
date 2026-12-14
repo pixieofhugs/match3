@@ -301,7 +301,7 @@ mod tests {
     fn two_violet_pours_on_one_roll_can_differ() {
         let differs = |roll| {
             let mut g = Garden { mana: [POUR * 2; 6], ..Garden::default() };
-            g.pour(None, PURPLE, roll, 2) != g.pour(None, PURPLE, roll, 2)
+            g.pour(None, PURPLE, roll, 4) != g.pour(None, PURPLE, roll, 4)
         };
         assert!((0..20).any(differs));
     }
@@ -348,10 +348,10 @@ mod tests {
         assert_eq!(g.pour(None, GREEN, 0, 2), None);
         assert_eq!(g.pour(Some(Species::Peach), GREEN, 0, 2), Some(Bud::Plant(Species::Peach)));
         assert_eq!((g.pots[0], g.seeds.clone(), g.mana[3]), (Some(Bud::Plant(Species::Peach)), vec![Species::Kale], 4));
-        assert!(matches!(g.pour(None, PURPLE, 1, 2), Some(Bud::Crystal(_))));
+        assert!(matches!(g.pour(None, PURPLE, 1, 4), Some(Bud::Crystal(_))));
         assert_eq!((g.mana[5], g.seeds.len()), (0, 1));
         // out of purple; then the last pot fills and the garden is full
-        assert_eq!(g.pour(None, PURPLE, 1, 2), None);
+        assert_eq!(g.pour(None, PURPLE, 1, 4), None);
         assert_eq!(g.pour(Some(Species::Kale), GREEN, 0, 2), Some(Bud::Plant(Species::Kale)));
         assert_eq!(g.free_pot(), None);
         g.seeds.push(Species::Corn);

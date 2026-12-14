@@ -168,6 +168,10 @@ pub struct Save {
     /// When this save was made, in unix ms (#650): the play stats count only events since. Old files have 0, so they keep their whole log.
     #[serde(default)]
     pub created_ms: u64,
+    /// The player level the game has told her about (#856): the rows past it are `news`, kept so an app kill
+    /// can't lose a level-up. Old files start at their level on #12's old curve, so #855's faster one is news.
+    #[serde(default)]
+    pub told: u32,
     /// Body charms on her garland and today's taps (#301). Old files start with the four defaults.
     #[serde(default)]
     pub body_charms: body_charm::BodyCharms,
@@ -182,16 +186,16 @@ fn switches() -> [bool; 3] {
 }
 
 impl Save {
-    /// A level won: its leftover moves come back to the bank, the garden pays, the kingdom steps on. Returns the garden's pay.
-    pub fn level_won(&mut self, idx: usize, moves_left: u32, cleared: [u32; 6], roll: u64) -> (garden::Species, [u32; 6]) {
-        self.bank.credit(moves_left);
+    /// A level won: the garden pays and the kingdom steps on. Its leftover moves stay in the bank, since each swap drew
+    /// its own and the unused ones were never drawn (#853). Returns the garden's pay.
+    pub fn level_won(&mut self, idx: usize, cleared: [u32; 6], roll: u64) -> (garden::Species, [u32; 6]) {
         let paid = self.garden.win(cleared, roll, self.progress.level());
         self.progress.won(idx); // pushes the invaders back a step
         paid
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None, body_charms: Default::default(), created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None, body_charms: Default::default(), told: 0, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
@@ -254,7 +258,10 @@ impl Save {
         // files from before XP could already pour violet: keep that open
         let g = &save.garden;
         if v.get("progress").is_none() && (g.mana[garden::PURPLE as usize] > 0 || g.pots.iter().any(|p| matches!(p, Some(garden::Bud::Crystal(_))))) {
-            save.progress.xp = save.progress.xp.max(xp::xp_for(2));
+            save.progress.xp = save.progress.xp.max(xp::xp_for(xp::level_of(xp::Unlock::Colour(garden::PURPLE)).unwrap_or(2)));
+        }
+        if v.get("told").is_none() {
+            save.told = xp::old_level(save.progress.xp);
         }
         // saves from #145 on hold `wins` but no `reached`: seed it once, so the kingdom keeps its beads
         if v.get("progress").is_some_and(|p| p.get("reached").is_none()) {
@@ -352,9 +359,9 @@ mod tests {
         assert_eq!(b.moves, 10);
     }
 
-    /// The rule the app applies: legal swap draws one, illegal swap costs nothing, a win credits the leftovers.
+    /// The rule the app applies: legal swap draws one, illegal swap costs nothing, and the leftovers of a win were never drawn.
     #[test]
-    fn real_swaps_cost_only_when_legal_and_a_win_credits_leftovers() {
+    fn real_swaps_cost_only_when_legal_and_leftovers_never_leave_the_bank() {
         let level = parse("moves 20\ncolors 4\ngoal red 3\ngrid\n......\n......\n......\n......\n......\n......\n").unwrap();
         let mut g = Game::new(&level, 7);
         let mut bank = MoveBank { moves: STARTER_GIFT };
@@ -375,9 +382,7 @@ mod tests {
         }
         assert!(legal > 0 && illegal > 0, "seed 7 should give both kinds of swap");
         assert_eq!(bank.moves, STARTER_GIFT - legal);
-        assert!(g.won(), "seed 7 should win, so the credit below is checked");
-        bank.credit(g.moves_left);
-        assert_eq!(bank.moves, STARTER_GIFT - legal + g.moves_left);
+        assert!(g.won() && g.moves_left > 0, "seed 7 should win with moves to spare");
     }
 
     #[test]
@@ -415,11 +420,11 @@ mod tests {
     }
 
     #[test]
-    fn level_won_pays_the_bank_the_garden_and_the_kingdom() {
+    fn level_won_pays_the_garden_and_the_kingdom() {
         let mut s = Save::new();
         let before = s.bank.moves;
-        let (_, mana) = s.level_won(4, 3, [1, 1, 1, 3, 1, 1], 7);
-        assert_eq!((s.bank.moves, s.progress.wins, s.progress.reached), (before + 3, 1, 5));
+        let (_, mana) = s.level_won(4, [1, 1, 1, 3, 1, 1], 7);
+        assert_eq!((s.bank.moves, s.progress.wins, s.progress.reached), (before, 1, 5), "no second credit for the leftovers (#853)");
         assert!(mana.iter().sum::<u32>() > 0);
     }
 

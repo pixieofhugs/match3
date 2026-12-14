@@ -3,6 +3,7 @@ use super::*;
 use coven_meta::barn::Animal;
 use coven_meta::focus::Phase;
 use coven_meta::garden::Bud;
+use coven_meta::xp::{self, Row, Unlock};
 use coven_meta::{caves, kitchen, Save};
 use std::cell::RefCell;
 use ui::control::Lit;
@@ -34,6 +35,59 @@ impl Place {
             Place::Barn => s.barn.first_ready(lv.max(Animal::Hen.arrives())).is_some(),
         }
     }
+}
+
+/// An unlock as the level-up card and the progress line name it.
+pub fn unlock_name(u: Unlock) -> String {
+    match u {
+        Unlock::Pot => "a new pot".into(),
+        Unlock::Colour(c) => format!("{} {}", coven_meta::garden::name(c), coven_meta::garden::MANA),
+        Unlock::Seeds(n, _) => format!("{n} seeds"),
+        Unlock::Place(p) => format!("the {p}"),
+        Unlock::Animal(a) => format!("the {}", a.name()),
+        Unlock::Burner => "a new burner".into(),
+    }
+}
+
+/// The level-up card's words (#856): the first place that woke leads ("the kitchen woke!"), else the level; the rest of
+/// the rows follow. With the place's event for its button, if a place woke.
+pub fn level_up_words(news: &[Row]) -> (String, Vec<String>, Option<(Place, &'static str)>) {
+    let place = news.iter().find_map(|r| match r.1 {
+        Unlock::Place("kitchen") => Some((Place::Kitchen, "kitchen")),
+        Unlock::Place("barn") => Some((Place::Barn, "barn")),
+        Unlock::Place("caves") => Some((Place::Caves, "caves")),
+        _ => None,
+    });
+    let title = match place {
+        Some((_, p)) => format!("the {p} woke!"),
+        None => format!("level {}!", news.last().map_or(1, |r| r.0)),
+    };
+    let rest = news.iter().filter(|r| place.is_none_or(|(_, p)| r.1 != Unlock::Place(p))).map(|r| unlock_name(r.1)).collect();
+    (title, rest, place)
+}
+
+/// The level-up card (#856) in Bumbleina's cloud `r` (Speech, #827): what woke. Returns its button's label and event
+/// ("yay!" and none when no place woke); the caller draws the button and marks the news told.
+// shortcut: no place art yet; the places' light drawings are private to house_map.rs, which another PR owned. Upgrade by
+// drawing `house_map::strokes` beside the cloud.
+pub fn level_up(news: &[Row], k: &Mock, r: Rect, toward: Vec2) -> (String, Option<Event>) {
+    let m = k.m;
+    let (title, rest, place) = level_up_words(news);
+    let mut lines = vec![title];
+    if !rest.is_empty() {
+        lines.extend(wrap(Style::Body.px(14.0 * m), &format!("& {}", rest.join(", ")), r.w - 40.0 * m).into_iter().take(2));
+    }
+    let words: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let r = Rect::new(r.x, r.y, r.w, (40.0 + 19.0 * lines.len() as f32) * m);
+    super::cloud(k, r, &words, r.y + 8.0 * m, toward);
+    (place.map_or("yay!".to_string(), |(_, p)| format!("open the {p}")), place.map(|(p, _)| p.event()))
+}
+
+/// The thin line to the next unlock (#856): "the barn in 50 more minutes", at one XP a focused minute.
+pub fn next_line(save: &Save) -> Option<String> {
+    let (lv, n) = xp::next_unlock(save.progress.level())?;
+    let min = xp::xp_for(lv).saturating_sub(save.progress.xp).div_ceil(xp::XP_PER_MINUTE);
+    Some(format!("{} in {min} more minute{}", unlock_name(n), if min == 1 { "" } else { "s" }))
 }
 
 /// What a session made ready, as Bumbleina tells it: one part per place (barn, kitchen, caves), the first new thing there.
@@ -194,12 +248,13 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
         }
     }
     let told: Vec<(Place, String)> = NEWS.with_borrow(|n| n.iter().filter(|(p, _)| p.ready(save)).cloned().collect());
+    let (leveled, next) = (save.news(), next_line(save));
     let Save { bank, focus, rewards, garden, .. } = save;
     let session = focus.as_ref();
     let b = session.and_then(|s| s.bonus.clone()).unwrap_or_default();
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let mut ev = None;
+    let (mut ev, mut told_now) = (None, false);
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     header(jw, &k, "all done!", false, None);
@@ -236,7 +291,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
         jw.glow(vec2(cx, y(400.0)), 90.0 * m, fade(GLOW_SUN, 0.4 * landing));
     }
     text(Style::BigNumber.px(30.0 * m * (1.0 + 0.12 * landing)).tint(CREAM), &format!("+{total} moves"), vec2(cx, y(410.0)), 0.5);
-    let mut parts = vec![format!("{mins} focused")];
+    let mut parts = vec![format!("{mins} focused"), format!("+{} XP", mins * xp::XP_PER_MINUTE)];
     if let Some(w) = focus.as_ref().map(|s| s.wandered_min).filter(|&w| w > 0) {
         parts.push(format!("{w} wandered"));
     }
@@ -253,7 +308,10 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let say = parts.join(" · ");
     let line = 13.0 * m * 1.2;
     text_box(Style::Label, &say, Rect::new(cx - 179.0 * m, y(421.0), 358.0 * m, line), 0.5); // one line; shrinks, then wraps, rather than overflow
-    text(Style::Body.px(15.0 * m).tint(SILVER), &format!("bank {}", bank.moves), vec2(cx, y(454.0)), 0.5);
+    text(Style::Body.px(15.0 * m).tint(SILVER), &format!("bank {}", bank.moves), vec2(cx, y(450.0)), 0.5);
+    if let Some(next) = &next {
+        text(Style::Small.px(11.0 * m).tint(LABEL), next, vec2(cx, y(468.0)), 0.5);
+    }
 
     // Bumbleina cheering; her cloud carries the buds' news, and opens Bloom when there is some
     chibi::draw(bee.art, chibi::Act::FocusDone, k.r(0.0, 480.0, 150.0, 167.0));
@@ -265,12 +323,22 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
         _ => ["buds bloomed!", "come and see?"],
     };
     let cloud_r = k.r(166.0, 488.0, 190.0, 80.0);
-    super::cloud(&k, cloud_r, &say, cloud_r.y + 22.0 * m, super::her_face().unwrap_or(k.p(74.0, 520.0)));
-    if new > 0 && tapped(cloud_r) {
-        ev = Some(buds_button(new).1);
+    let face = super::her_face().unwrap_or(k.p(74.0, 520.0));
+    // a level-up (#856) takes her cloud and the news row: what woke and a button in (one tap rect for both)
+    let (tap_r, go) = if !leveled.is_empty() {
+        let (label, go) = level_up(leveled, &k, k.r(158.0, 478.0, 216.0, 0.0), face);
+        let btn = k.r(186.0, 568.0, 170.0, 28.0);
+        Pill::primary(btn, &label).scale(0.7).paint();
+        (Some(btn), go)
+    } else {
+        super::cloud(&k, cloud_r, &say, cloud_r.y + 22.0 * m, face);
+        ((new > 0).then_some(cloud_r), Some(buds_button(new).1))
+    };
+    if tap_r.filter(|&r| tapped(r)).is_some() {
+        (ev, told_now) = (go, !leveled.is_empty());
     }
     // under it, her news from the other places: each part opens its place, and drops off once collected
-    if !told.is_empty() {
+    if !told.is_empty() && leveled.is_empty() {
         let pen = Style::Speech.px(NEWS_PX * m);
         let parts: Vec<&str> = told.iter().map(|(_, t)| t.as_str()).collect();
         let (said, rows, _) = news_fit(&parts, |t| measure(pen, t), measure(pen, " · "), 236.0 * m);
@@ -315,6 +383,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     if let (Some(Event::OpenFocus), Some(s)) = (ev, focus.as_mut()) {
         s.stop(at); // ends the break, which cancels its bell (#106)
     }
+    if told_now || (ev.is_some() && !leveled.is_empty()) {
+        save.told_news(); // shown, and acted on or left: no longer news
+    }
     ev
 }
 
@@ -330,6 +401,20 @@ mod tests {
         assert_eq!(nearest(rows.into_iter(), vec2(40.0, 560.0)), Some(0), "above both: the top row");
     }
     use crate::screen::{next, Screen};
+
+    #[test]
+    fn a_level_up_names_the_place_first_and_every_other_row() {
+        let mut s = Save::new();
+        coven_meta::xp::grant_xp(&mut s, 60 + 25); // SIGILS_XP=60 and a 25-minute session: levels 2 and 3 at once
+        let (title, rest, place) = level_up_words(s.news());
+        assert_eq!((title.as_str(), place), ("the kitchen woke!", Some((Place::Kitchen, "kitchen"))));
+        assert_eq!(rest, ["pumpkin seeds", "tomato seeds", "the barn", "the hen"]);
+        assert_eq!(next(Screen::FocusDone, Place::Kitchen.event(), false).0, Screen::KitchenPlace);
+        assert_eq!(next(Screen::Journal, Place::Kitchen.event(), false).0, Screen::KitchenPlace, "the journal's card opens it too");
+        assert_eq!(next_line(&s).as_deref(), Some("violet mana in 65 more minutes"));
+        let s = Save { progress: coven_meta::xp::Progress { xp: coven_meta::xp::xp_for(5), ..Default::default() }, told: 4, ..Save::new() };
+        assert_eq!(level_up_words(s.news()).0, "level 5!", "no place woke");
+    }
 
     #[test]
     fn no_buds_means_no_road_to_an_empty_bloom() {

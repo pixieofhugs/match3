@@ -1,5 +1,5 @@
 //! Untracked Bug Bot tool (loop-balance 2026-12-13). Three checks, all through the real Save API and LEVEL_PAY:
-//! 1. per-level net bank change of a win under the app's rule (swaps draw, win credits moves_left) vs sim.rs's rule
+//! 1. per-level net bank change of a win under the app's rule (swaps draw; before #853 a win also credited moves_left, column 2L-M) vs sim.rs's rule
 //!    (the level's whole limit drawn, leftovers refunded);
 //! 2. how far a player gets on the starter gift alone, no focus ever;
 //! 3. days to each player level at 1/2/3 sessions a day, with puzzle level reached that day, under both rules,
@@ -23,7 +23,7 @@ impl Rng {
     }
 }
 
-/// Plays one attempt at the next level. `app_rule`: draws only swaps used, credits moves_left on a win.
+/// Plays one attempt at the next level. `app_rule`: draws only swaps used (since #853 a win credits nothing more).
 /// Returns Some(won) or None when the bank can't finish it (pauses: "go focus").
 fn attempt(s: &mut Save, rng: &mut Rng, app_rule: bool, xp_per_win: u32) -> Option<bool> {
     let at = (s.progress.reached as usize).min(LEVEL_PAY.len() - 1);
@@ -36,7 +36,7 @@ fn attempt(s: &mut Save, rng: &mut Rng, app_rule: bool, xp_per_win: u32) -> Opti
     }
     (0..need).for_each(|_| assert!(s.bank.draw()));
     if won {
-        let (seed, _) = s.level_won(at, p.left, p.cleared, rng.next());
+        let (seed, _) = s.level_won(at, p.cleared, rng.next());
         s.garden.pour(Some(seed), GREEN, 0, s.progress.level());
         if xp_per_win > 0 {
             xp::grant_xp(s, xp_per_win);

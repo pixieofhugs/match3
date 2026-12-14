@@ -34,14 +34,15 @@ fn garden_era_save_keeps_pots_and_opens_violet() {
 fn progress_era_save_seeds_reached_from_wins() {
     let s = load("v1_progress");
     assert_eq!((s.bank.moves, s.progress.xp, s.progress.wins, s.progress.reached), (58, 120, 4, 4));
-    assert_eq!(s.progress.level(), 2);
+    assert_eq!(s.progress.level(), 3, "120 XP on #855's curve");
 }
 
 #[test]
 fn current_save_loads_and_round_trips() {
     let s = load("v1_current");
-    assert_eq!((s.bank.moves, s.progress.level(), s.garden.pots[2]), (77, 3, Some(Bud::Plant(Species::Daisy))));
-    assert!(s.calm && xp::xp_for(3) <= 400);
+    assert_eq!((s.bank.moves, s.progress.level(), s.garden.pots[2]), (77, 5, Some(Bud::Plant(Species::Daisy))));
+    assert!(s.calm && xp::xp_for(5) <= 400);
+    assert!(s.news().is_empty(), "told up to her level");
     let run = s.run.as_ref().unwrap();
     assert_eq!((run.level, run.seed, run.charms, run.moves.len()), (13, 4242, [false, true, false], 2));
     assert!(run.gift, "the welcome-back level survives a kill");
@@ -58,7 +59,7 @@ fn current_save_loads_and_round_trips() {
 #[test]
 fn harvest_era_save_gets_an_empty_barn() {
     let s = load("v1_harvest");
-    assert_eq!((s.bank.moves, s.progress.level()), (77, 3));
+    assert_eq!((s.bank.moves, s.progress.level()), (77, 5));
     assert_eq!(s.barn, Default::default(), "from before the Barn: an empty one");
 }
 
@@ -135,4 +136,11 @@ fn no_gift_era_run_is_not_a_gift() {
     let s = load("v1_no_gift");
     assert!(!s.run.unwrap().gift, "from before the welcome-back level was saved");
     assert!(s.focus.is_none());
+}
+
+#[test]
+fn no_told_era_save_hears_the_levels_the_new_curve_gave() {
+    let s = load("v1_no_told");
+    assert_eq!((s.progress.level(), s.told), (5, 3), "400 XP: level 3 on #12's curve, 5 on #855's");
+    assert!(!s.news().is_empty() && s.news().iter().all(|r| r.0 == 4 || r.0 == 5), "only levels 4 and 5 are news");
 }

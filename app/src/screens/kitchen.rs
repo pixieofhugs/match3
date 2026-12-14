@@ -759,7 +759,8 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
 
 /// The recipe book: an open plum book with a cream page of six recipes, swiped a page at a time. Found ones show their
 /// dish on a doily, what goes in, the flavour and the minutes; tapping one rings it and "cook <dish>" sets it in the
-/// next free burner. Unfound ones are a shadow and "? ? ?", with their first ingredient as a hint.
+/// next free burner. Unfound ones are a shadow; once their ingredients can be had (#855) they show their name and
+/// what goes in, so she knows what to grow, and only recipes not open yet are "? ? ?" with their first ingredient as a hint.
 fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f32) -> Option<Event> {
     let (m, now) = (k.m, get_time() as f32);
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
@@ -816,6 +817,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         }
         let c = vec2(shelf.x(p) - page.w / 2.0 + page.w * (0.27 + 0.46 * (j % 2) as f32), page.y + (96.0 + 184.0 * (j / 2) as f32) * m);
         let known = save.kitchen.book.contains(&d);
+        let open = known || d.open(level);
         let gem = flavour_gem(d);
         if chosen == Some(d) {
             jw.glow(c + vec2(0.0, 20.0 * m), 100.0 * m, fade(GEMS[gem], 0.3));
@@ -841,11 +843,11 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
             let tint = if known { WHITE } else { fade(RECIPE_SHADOW, 0.45) };
             draw_texture_ex(t, c.x - w / 2.0, c.y + 26.0 * m - h, tint, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
         });
-        text(Style::Speech.px(16.0 * m).tint(PLUM), if known { d.name() } else { "? ? ?" }, vec2(c.x, c.y + 72.0 * m), 0.5);
+        text(Style::Speech.px(16.0 * m).tint(PLUM), if open { d.name() } else { "? ? ?" }, vec2(c.x, c.y + 72.0 * m), 0.5);
         let ins = d.ingredients();
         for (n, &x) in ins.iter().enumerate() {
             let q = vec2(c.x + (n as f32 - (ins.len() as f32 - 1.0) / 2.0) * 28.0 * m, c.y + 96.0 * m);
-            if known || n == 0 {
+            if open || n == 0 {
                 ingredient_icon(x, q, 22.0 * m);
             } else {
                 draw_circle(q.x, q.y, 10.0 * m, fade(PLUM, 0.15));

@@ -133,6 +133,14 @@ impl Dish {
     pub fn minutes(self) -> u32 {
         minutes_for(self.ingredients().len())
     }
+    /// Every ingredient can be had at player `level` (#855): its seed opens or its animal has arrived. The recipe
+    /// book shows such a recipe's ingredients before it is found.
+    pub fn open(self, level: u32) -> bool {
+        self.ingredients().iter().all(|&i| match i {
+            Ingredient::Plant(s) => crate::xp::seed_open(s, level),
+            Ingredient::Barn(a) => level >= a.arrives(),
+        })
+    }
     /// The recipe `mix` makes, in any order; None when it matches none.
     pub fn of(mix: &[Ingredient]) -> Option<Dish> {
         Dish::ALL.into_iter().find(|d| {
@@ -285,6 +293,14 @@ mod tests {
     }
 
     /// #585: the Kitchen must not wake before any pot can work.
+    #[test]
+    fn a_recipe_opens_once_its_inputs_can_be_had() {
+        assert!(Dish::KaleSalad.open(1) && Dish::DragonfruitBowl.open(1), "start seeds only");
+        assert!(!Dish::Omelette.open(2) && Dish::Omelette.open(3), "the hen and tomato come together (#855)");
+        assert!(!Dish::PumpkinSoup.open(3) && Dish::PumpkinSoup.open(4), "milk waits for the cow");
+        assert!(Dish::ALL.iter().all(|d| d.open(20)));
+    }
+
     #[test]
     fn a_recipe_is_cookable_the_level_the_kitchen_wakes() {
         let level = wakes();

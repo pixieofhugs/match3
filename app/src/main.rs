@@ -174,7 +174,7 @@ fn end_due(pl: &mut Play) -> Option<bool> {
 fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) -> Option<(Option<coven_meta::garden::Species>, [u32; 6])> {
     if pl.game.won() && !pl.credited {
         (pl.credited, save.run) = (true, None);
-        let (s, mana) = save.level_won(idx, pl.game.moves_left, pl.game.cleared, seed);
+        let (s, mana) = save.level_won(idx, pl.game.cleared, seed);
         return Some((Some(s), mana));
     }
     if pl.over() && !pl.game.won() && !pl.lost_paid {

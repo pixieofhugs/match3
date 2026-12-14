@@ -78,5 +78,6 @@
     "garland": [{ "name": "water", "glyph": "Drop", "gem": 4 }, { "name": "take my meds", "glyph": "Initial", "gem": 0 }],
     "day": 20600,
     "today": [["water", 2]]
-  }
+  },
+  "told": 5
 }
