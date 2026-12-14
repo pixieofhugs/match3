@@ -838,7 +838,7 @@ pub enum Lit {
     Done,
 }
 
-/// A body charm (#301) on the shared `locket`, hanging on a string from `hook` when it has one: its glyph at 1.15·r,
+/// A body charm (#301) on the shared `locket`, hanging on a string from `hook` when it has one: its glyph at 1.4·r,
 /// its label 17 under, and today's count as a small badge at its top right from 1 up. Every screen with body charms
 /// draws them with this, so FocusRun, the break and the editor match.
 pub struct BodyLocket<'a> {
@@ -881,7 +881,7 @@ impl<'a> BodyLocket<'a> {
         };
         crate::screens::locket(jw, c, r, m, a, glow, false);
         let initial: String = charm.name.chars().take(1).collect();
-        icon::body(charm.glyph, &initial, c, r * 1.15, col, m);
+        icon::body(charm.glyph, &initial, c, r * 1.4, col, *lit != Lit::Idle);
         if *lit == Lit::Done {
             jewel::sparkle(c + vec2(r * 0.7, -r * 0.7), 8.0 * m * (0.8 + 0.2 * (t * 3.0 + c.x).sin()), 0.0, STAR_GOLD);
         }
