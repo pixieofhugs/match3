@@ -830,4 +830,14 @@ mod tests {
         assert_eq!((999 - g.goals[0].1, 999 - g.goals[1].1), (g.cleared[0], g.cleared[4]));
         assert_eq!(g.cleared[5], 0, "a 5-colour level never deals purple");
     }
+
+    #[test]
+    fn fair_move_prefers_a_goal_four_match_over_a_plain_three() {
+        let l = parse("moves 5\ncolors 5\ngoal red 9\ngrid\n.........\n.........\n").unwrap();
+        let mut g = Game::new(&l, 1);
+        let r = |c: &[u8]| c.iter().map(|&c| Cell::Gem(c)).collect::<Vec<_>>();
+        g.cells = [r(&[2, 4, 3, 3, 2, 0, 1, 0, 0]), r(&[4, 3, 2, 1, 4, 2, 0, 4, 3])].concat();
+        assert!(g.legal_moves().first() == Some(&(1, 10)), "the plain 3-match comes first in scan order");
+        assert_eq!(g.fair_move(), Some((6, 15)), "the red 4-match wins");
+    }
 }
