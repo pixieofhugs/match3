@@ -1,7 +1,8 @@
 //! Chibi Bumbleina (#599, #673): one sprite per page activity and art, hovering where the page's action is.
 //! Her outfit picks the art (girl / neutral / boy): the wardrobe's pick (#851), else her title's. Screens never name a file:
 //! they call `draw` with an `Act` and a rect, and the shared `Rig::art` says which of the three she wears.
-//! Motion is parts only (design/bumbleina-rig.md), so she is drawn still. The wings are baked into each sprite and no clean wing layer can be cut by machine, so no flutter yet (#758).
+//! Feed animates the lids and cheeks locally. The wings are baked into each sprite (#758).
+pub(crate) mod feed;
 use coven_meta::copy::{Bumbleina, Pronouns};
 use macroquad::prelude::*;
 use std::{cell::RefCell, collections::HashMap};
