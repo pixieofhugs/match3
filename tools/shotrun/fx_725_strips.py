@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Cuts frame strips (7 frames, start to finish) out of fx_725.sh's raw gallery shots (#725).
-Usage: fx_725_strips.py <raw-dir> <out-prefix>. Needs ImageMagick. Mirrors gallery_fx's layout at 540x960."""
+Usage: fx_725_strips.py <raw-dir> <out-prefix>. Needs ImageMagick. Mirrors screens::gallery::fx's layout at 540x960."""
 import subprocess, sys, glob, os
 raw, prefix = sys.argv[1], sys.argv[2]
 # (name, secs, cell index) in gallery order; the twirl has its own board rect

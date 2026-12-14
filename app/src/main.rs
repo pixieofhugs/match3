@@ -1875,7 +1875,7 @@ async fn main() {
                     if let Some(first) = end_due(&mut pl) {
                         if first {
                             let left = pl.game.goal_left();
-                            log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, pl.game.moves_left));
+                            log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, if pl.game.won() { pl.spare } else { pl.game.moves_left }));
                             pl.end_t = 0.0;
                             if pl.game.won() {
                                 platform::buzz(pl.buzz, platform::Buzz::Win);
@@ -1993,10 +1993,8 @@ async fn main() {
         // the wish card's button: its Plant opens the tray with the wished seed first (#694, #656)
         if screens::marked_go() {
             let step = save.garden.wish_step(&save.caves, save.want);
-            let picked = evs.contains(&Event::OpenPot).then(|| screens::main_screen::wish_pot_pick(&save.garden, save.want)).flatten();
-            pot_pick = picked.unwrap_or(pot_pick);
             let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
-            log::log("wish_card", &format!("go={go} planted_wish={}", picked.is_some() as u8));
+            log::log("wish_card", &format!("go={go}"));
         }
         if is_key_pressed(KeyCode::Back) {
             evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
@@ -2826,6 +2824,22 @@ mod tests {
             pl.dust = vec![mote(tally)];
             assert_eq!(end_due(&mut pl), due);
         }
+    }
+
+    #[test]
+    fn the_spare_sparks_hold_the_end_until_they_have_burst() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 1, 1);
+        pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
+        (pl.credited, pl.spare) = (true, 3);
+        assert_eq!(end_due(&mut pl), None, "the finale has not run");
+        screen::set_reduced(true);
+        let b = Board::play(540.0, 960.0, pl.game.w, pl.game.h);
+        spare_sparks(&mut pl, &b.board, 1.0, 0.0, false);
+        screen::set_reduced(false);
+        assert!(pl.game.moves_left == 0 && pl.sparked);
+        assert_eq!(end_due(&mut pl), Some(true));
     }
 
     #[test]

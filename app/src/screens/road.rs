@@ -40,11 +40,11 @@ pub fn next_unlock(wins: u32) -> Option<u32> {
 }
 
 /// The sealed spell orb's radius, mock px.
-const ORB_R: f32 = 18.0;
+pub(crate) const ORB_R: f32 = 18.0;
 
 /// The wish-star over its isle, and the sealed orb off the wish-star, mock px.
 const HERE_AT: Vec2 = vec2(0.0, -30.0);
-const ORB_AT: Vec2 = vec2(45.0, -40.0);
+const ORB_AT: Vec2 = vec2(0.0, -50.0); // straight above the wish-star: clear of her and of the road's isles' tap centres (#931)
 
 /// The sealed orb's centre over `isle` at rest (no bob, no drift).
 #[cfg(test)]

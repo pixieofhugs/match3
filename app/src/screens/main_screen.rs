@@ -170,7 +170,7 @@ pub(crate) const ROAD_TAP_R: [f32; 2] = [34.0, 40.0];
 /// The road's tap circles on Main, first tapped wins: the sealed orb's first (#868), since it floats inside the isles'
 /// squares, then the isles' and the castle's.
 pub(crate) fn road_circles(at: &[Vec2; 11], orb: Option<Vec2>, m: f32) -> Vec<(Vec2, f32)> {
-    orb.map(|c| (c, 26.0 * m)).into_iter().chain((0..=10).map(|i| (at[i] + ROAD_TAP_AT[i / 10] * m, ROAD_TAP_R[i / 10] * m))).collect()
+    orb.map(|c| (c, (screens::road::ORB_R + 4.0) * m)).into_iter().chain((0..=10).map(|i| (at[i] + ROAD_TAP_AT[i / 10] * m, ROAD_TAP_R[i / 10] * m))).collect()
 }
 /// Where she floats on Main (mock px x, y, w, h): her sprite is fitted into it, feet on its bottom, so she is 268 tall
 /// about (180, 312).
@@ -206,11 +206,6 @@ pub(crate) fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_m
         Feed => (format!("can i taste the {n}? ✨"), ("feed", Event::OpenFeed)),
     };
     (vec![format!("my wish: {n}"), line], Some(go))
-}
-
-/// The pot sheet's pick when the wish card's Plant opens it (#694): the wished seed's packet, in green.
-pub(crate) fn wish_pot_pick(g: &coven_meta::garden::Garden, want: Option<coven_meta::garden::Species>) -> Option<(usize, u8)> {
-    Some((screens::pot_sheet::held(g).iter().position(|h| Some(h.0) == want)?, coven_meta::garden::GREEN))
 }
 
 #[cfg(test)]
@@ -250,16 +245,13 @@ mod wish_card_tests {
     }
 
     #[test]
-    fn plant_opens_the_pot_sheet_on_the_wished_seed() {
+    fn plant_it_opens_the_garden_on_a_plot() {
         use coven_meta::garden::{Garden, GREEN, POUR};
         let mut g = Garden { seeds: vec![Species::Pumpkin, Species::Glowcap, Species::Kale, Species::Pumpkin, Species::BokChoy], ..Default::default() };
         g.mana[GREEN as usize] = POUR;
         let want = Some(Species::BokChoy);
         let step = g.wish_step(&Default::default(), want);
         assert_eq!(wish_card(want, step, &coven_meta::copy::Bumbleina::default()).1, Some(("plant it", Event::OpenPot)));
-        let pick = wish_pot_pick(&g, want).expect("bok choy is held");
-        assert_eq!(screens::pot_sheet::held(&g)[pick.0].0, Species::BokChoy);
-        assert_eq!(pick, (2, GREEN), "pumpkin, kale, bok choy: the mushroom waits in the Caves");
     }
 }
 
@@ -323,6 +315,14 @@ mod tests {
                 assert!((nearest - p).length() >= ROAD_TAP_R[i / 10], "road circle {i} overlaps her");
             }
         }
+        // the sealed orb's drawn disc (#868) stays off her too, at every lit
+        for lit in 0..=6usize {
+            let o = super::screens::road::orb_at(at[lit.saturating_sub(1)], 1.0);
+            for her in [Rect::new(x + 0.15 * w, y, 0.7 * w, h), Rect::new(x, y + 0.25 * h, w, 0.75 * h)] {
+                let nearest = vec2(o.x.clamp(her.x, her.right()), o.y.clamp(her.y, her.bottom()));
+                assert!((nearest - o).length() >= super::screens::road::ORB_R, "the orb at lit {lit} overlaps her");
+            }
+        }
         // her girl art is ~200 wide, so her tap rect reaches into the note's left edge; draw skips her line there
         let note = Rect::new(super::MAIN_NOTE.0, super::MAIN_NOTE.1, super::MAIN_NOTE.2, super::MAIN_NOTE.3);
         assert!(Rect::new(x, y, w, h).overlaps(&note), "she no longer overlaps the note; drop the note skip in draw");
@@ -338,6 +338,10 @@ mod tests {
             let circles = road_circles(&at, Some(orb), 1.0);
             let first = circles.iter().position(|&(c, r)| (orb - c).abs().max_element() <= r); // the square each answers in
             assert_eq!(first, Some(0), "lit {lit}: the orb's centre opens the road, not the orb");
+            let (_, r) = circles[0];
+            for (i, &c) in at.iter().enumerate().take(10) {
+                assert!((orb - c).abs().max_element() > r, "lit {lit}: the orb's square covers isle {i}'s tap centre");
+            }
         }
     }
 

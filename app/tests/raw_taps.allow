@@ -5,7 +5,7 @@ screens/apps.rs 3
 screens/barn.rs 5
 screens/bloom.rs 2
 screens/break_over.rs 1
-screens/caves.rs 4
+screens/caves.rs 3
 screens/feed.rs 3
 screens/focus_done.rs 2
 screens/focus_run.rs 2
