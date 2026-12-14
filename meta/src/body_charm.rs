@@ -121,6 +121,7 @@ impl BodyCharm {
     /// Its label after the break, "what did you do?": the defaults in the past tense, any other as it is.
     pub fn past(&self) -> &str {
         match self.name.as_str() {
+            "water" => "drank water",
             "stretch" => "stretched",
             "breathe" => "breathed",
             "walk" => "walked",
@@ -206,6 +207,12 @@ mod tests {
     const T0: u64 = 1_700_000_000;
 
     #[test]
+    fn past_tense_for_defaults_only() {
+        let past = |n: &str| BodyCharm::new(n, Glyph::Drop, 0).past().to_string();
+        assert_eq!((past("water"), past("breathe"), past("laundry")), ("drank water".into(), "breathed".into(), "laundry".into()));
+    }
+
+    #[test]
     fn a_tap_pays_one_of_its_colour_and_counts_for_today() {
         let mut s = Save::new();
         let water = s.body_charms.garland[0].clone();
@@ -253,7 +260,7 @@ mod tests {
     #[test]
     fn the_defaults_and_their_past_tense() {
         let d = defaults();
-        assert_eq!(d.iter().map(BodyCharm::past).collect::<Vec<_>>(), ["water", "stretched", "breathed", "walked"]);
+        assert_eq!(d.iter().map(BodyCharm::past).collect::<Vec<_>>(), ["drank water", "stretched", "breathed", "walked"]);
         assert_eq!(defaults().iter().map(|c| c.gem).collect::<Vec<_>>(), [4, 2, 1, 3], "sky, sun, amber, mint");
     }
 }
