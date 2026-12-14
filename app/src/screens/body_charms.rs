@@ -17,8 +17,8 @@ thread_local! {
     static SAID: RefCell<Option<([String; 2], f64)>> = const { RefCell::new(None) };
     /// The editor's garland charm under a finger, and when the press began (a hold lifts it).
     static HELD: Cell<Option<(usize, f64)>> = const { Cell::new(None) };
-    /// The editor's new charm: its name, its mana and whether the name is being typed.
-    static DRAFT: RefCell<(String, usize, bool)> = const { RefCell::new((String::new(), 0, false)) };
+    /// The editor's new charm: its name, its mana, whether the name is being typed, and its icon.
+    static DRAFT: RefCell<(String, usize, bool, Glyph)> = const { RefCell::new((String::new(), 0, false, Glyph::Drop)) };
 }
 
 /// Her cloud's two lines for a tap of `c`: a cheer, then what it paid.
@@ -169,7 +169,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
     let hint = Style::Small.px(11.0 * m).tint(fade(PLUM, 0.75));
     text(hint, "name it", k.p(52.0, 480.0), 0.0);
     dotted(&[k.p(52.0, 516.0), k.p(338.0, 516.0)], 6.0 * m, 0.6 * m, fade(PLUM, 0.4));
-    let (mut name, mut gem, typing) = DRAFT.with_borrow(|d| d.clone());
+    let (mut name, mut gem, typing, mut glyph) = DRAFT.with_borrow(|d| d.clone());
     let pen = Style::Speech.px(18.0 * m).tint(INK);
     if typing && super::create::keys_into(&mut name, |t| t.chars().count() <= 18 && measure(pen, t) <= 270.0 * m) {
         type_name(false);
@@ -187,15 +187,26 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
         }
     }
     text(hint, "looks like", k.p(52.0, 632.0), 0.0);
-    let new = BodyCharm::new(name.trim(), Glyph::Initial, gem as u8);
+    let new = BodyCharm::new(name.trim(), glyph, gem as u8);
     _ = BodyLocket::new(k.p(80.0, 662.0), 22.0 * m, &new).lit(Lit::Suggested).label("").draw(jw);
     text(Style::Label.px(13.0 * m).tint(PLUM), "hang it", k.p(226.0, 666.0), 0.5);
     if Locket::new(k.p(286.0, 660.0), 26.0 * m, 0).ring(false).draw(jw, &|c| icon::draw(Icon::Tick, c, 22.0 * m, WHITE)).tapped && hang(save, store, new) {
         name.clear();
         type_name(false);
     }
-    DRAFT.with_borrow_mut(|d| (d.0, d.1) = (name, gem));
-    text(Style::Small.px(11.5 * m).tint(LABEL), "starts with water · stretch · breathe · walk", k.p(195.0, 760.0), 0.5);
+    // every icon on the tray below, a row to swipe; a tap picks one
+    let none = Rect::new(0.0, 0.0, 0.0, 0.0);
+    let pick = swish::tray(jw, &k, 23, body_charm::ALL.len(), none, &|_| false, &|i, c, a, _| {
+        if a > 0.0 {
+            let on = body_charm::ALL[i] == glyph;
+            if on {
+                jw.glow(c, 34.0 * m, fade(WHITE, 0.5));
+            }
+            _ = BodyLocket::new(c, 22.0 * m, &BodyCharm::new("", body_charm::ALL[i], gem as u8)).lit(Lit::Suggested).draw(jw);
+        }
+    });
+    glyph = pick.map_or(glyph, |i| body_charm::ALL[i]);
+    DRAFT.with_borrow_mut(|d| (d.0, d.1, d.3) = (name, gem, glyph));
     ev
 }
 

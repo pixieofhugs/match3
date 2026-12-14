@@ -357,80 +357,336 @@ fn moon(at: Vec2, r: f32, phase: Phase, glow: Color) {
     draw_circle_lines(at.x, at.y, r, (r * 0.18).clamp(1.0, 4.0), WHITE);
 }
 
-/// A body charm's glyph (#301) in light line, `s` px across about `c`; `Initial` writes `initial` in Heading.
-pub fn body(g: Glyph, initial: &str, c: Vec2, s: f32, col: Color, m: f32) {
-    let w = 2.2 * m;
-    let line = |a: Vec2, b: Vec2, w: f32, col: Color| draw_line(a.x, a.y, b.x, b.y, w, col);
-    match g {
-        Glyph::Drop => {
-            let b = c + vec2(0.0, 0.14 * s);
-            draw_circle(b.x, b.y, 0.3 * s, fade(col, 0.25));
-            draw_circle_lines(b.x, b.y, 0.3 * s, w, col);
-            for sx in [-1.0, 1.0] {
-                line(c - vec2(0.0, 0.42 * s), b + vec2(sx * 0.29 * s, -0.08 * s), w, col);
-            }
-            line(b + vec2(0.12, 0.02) * s, b + vec2(0.06, 0.16) * s, w * 0.8, fade(WHITE, 0.8));
-        }
-        Glyph::Stretch => {
-            let head = c - vec2(0.0, 0.26 * s);
-            draw_circle_lines(head.x, head.y, 0.1 * s, w, col);
-            let (neck, hip) = (c - vec2(0.0, 0.14 * s), c + vec2(0.0, 0.14 * s));
-            line(neck, hip, w, col);
-            for sx in [-1.0, 1.0] {
-                line(neck + vec2(0.0, 0.03 * s), c + vec2(sx * 0.22, -0.44) * s, w, col);
-                line(hip, c + vec2(sx * 0.14, 0.44) * s, w, col);
+/// A body charm's glyph (#301, #848) drawn in light, `s` px across about `c`: each path a soft halo, a line in `col`
+/// and a white core, the way the runes are. Idle (`lit` false) is a plain silver line with no halo. `Initial` writes
+/// `initial` in Heading.
+pub fn body(g: Glyph, initial: &str, c: Vec2, s: f32, col: Color, lit: bool) {
+    if g == Glyph::Initial {
+        return crate::ui::text::text_mid(Style::Heading.px(0.54 * s).tint(col), initial, c, 0.5);
+    }
+    let k = s / 24.0;
+    for path in charm_shapes::shapes(g) {
+        let pts: Vec<Vec2> = path.into_iter().map(|(x, y)| c + (vec2(x, y) - 12.0) * k).collect();
+        if lit {
+            crate::blockers::light_path(&pts, 1.5 * k, col, fade(WHITE, 0.95));
+        } else {
+            for w in pts.windows(2) {
+                draw_line(w[0].x, w[0].y, w[1].x, w[1].y, 1.5 * k, col);
             }
         }
-        Glyph::Heart => {
-            let r = 0.17 * s;
-            for sx in [-1.0, 1.0] {
-                draw_circle(c.x + sx * r * 0.95, c.y - 0.08 * s, r, col);
-            }
-            draw_triangle(c + vec2(-0.33, -0.02) * s, c + vec2(0.33, -0.02) * s, c + vec2(0.0, 0.36) * s, col);
+    }
+}
+
+
+/// The body charm icons (#848): every one a few paths in a 24-unit box, drawn in light by `body`.
+mod charm_shapes {
+    use super::Glyph;
+    use macroquad::prelude::*;
+    use std::f32::consts::PI;
+
+    pub type P = (f32, f32);
+
+    fn arc(c: P, r: f32, a0: f32, a1: f32) -> Vec<P> {
+        let n = ((a1 - a0).abs() * r * 1.2).ceil().max(6.0) as usize;
+        (0..=n).map(|i| a0 + (a1 - a0) * i as f32 / n as f32).map(|a| (c.0 + r * a.cos(), c.1 + r * a.sin())).collect()
+    }
+    fn ell(c: P, rx: f32, ry: f32, tilt: f32) -> Vec<P> {
+        let (ct, st) = (tilt.cos(), tilt.sin());
+        (0..=32).map(|i| i as f32 * 2.0 * PI / 32.0).map(|a| (rx * a.cos(), ry * a.sin())).map(|(x, y)| (c.0 + x * ct - y * st, c.1 + x * st + y * ct)).collect()
+    }
+    fn deg(d: f32) -> f32 {
+        d * PI / 180.0
+    }
+    fn cubic(a: P, b: P, c: P, d: P) -> Vec<P> {
+        (0..=12).map(|i| i as f32 / 12.0).map(|t| {
+            let u = 1.0 - t;
+            let f = |a: f32, b: f32, c: f32, d: f32| u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d;
+            (f(a.0, b.0, c.0, d.0), f(a.1, b.1, c.1, d.1))
+        }).collect()
+    }
+    /// A path of cubic segments from `s`: each is [c1, c2, end].
+    fn curves(s: P, segs: &[[P; 3]]) -> Vec<P> {
+        let mut out = vec![s];
+        let mut at = s;
+        for g in segs {
+            out.extend(cubic(at, g[0], g[1], g[2]).into_iter().skip(1));
+            at = g[2];
         }
-        Glyph::Kettle => {
-            let b = c + vec2(0.0, 0.12 * s);
-            draw_circle_lines(b.x, b.y, 0.24 * s, w, col);
-            line(b + vec2(-0.3, 0.24) * s, b + vec2(0.3, 0.24) * s, w, col);
-            line(b + vec2(0.2, -0.06) * s, b + vec2(0.4, -0.2) * s, w, col);
-            draw_circle(b.x, b.y - 0.27 * s, 0.04 * s, col);
-            for (k, dx) in [-0.08f32, 0.1].into_iter().enumerate() {
-                let at = |j: usize| {
-                    let y = b.y - 0.34 * s - j as f32 * 0.04 * s;
-                    vec2(c.x + dx * s + ((y - b.y) / s * 18.0 + k as f32).sin() * 0.04 * s, y)
+        out
+    }
+    fn heart(c: P, k: f32) -> Vec<P> {
+        let q = |x: f32, y: f32| (c.0 + x * k, c.1 + y * k);
+        curves(q(0.0, 5.0), &[[q(-6.0, 1.0), q(-5.5, -5.0), q(-2.5, -4.5)], [q(-1.0, -4.2), q(0.0, -3.0), q(0.0, -2.2)],
+            [q(0.0, -3.0), q(1.0, -4.2), q(2.5, -4.5)], [q(5.5, -5.0), q(6.0, 1.0), q(0.0, 5.0)]])
+    }
+
+    /// The paths of one icon in its 24-unit box, plus the centres of its little stars.
+    fn parts(g: Glyph) -> (Vec<Vec<P>>, Vec<P>) {
+        let l = |v: &[P]| v.to_vec();
+        match g {
+            // water: a drop with a shine
+            Glyph::Drop => {
+                let mut d = vec![(12.0, 3.0)];
+                d.extend(arc((12.0, 15.0), 6.0, -0.5, PI + 0.5));
+                d.push((12.0, 3.0));
+                (vec![d, arc((12.0, 15.0), 3.4, 0.15, 1.0)], vec![(18.5, 5.0)])
+            }
+            // stretch: arms up in a V
+            Glyph::Stretch => (vec![arc((12.0, 5.0), 2.5, 0.0, 2.0 * PI), l(&[(12.0, 8.2), (12.0, 15.5)]), l(&[(5.0, 2.5), (12.0, 10.0), (19.0, 2.5)]),
+                l(&[(7.0, 21.5), (12.0, 15.5), (17.0, 21.5)])], vec![]),
+            // breathe: three breezes, two curled
+            Glyph::Breath => {
+                let mut a = l(&[(3.0, 9.0), (15.0, 9.0)]);
+                a.extend(arc((15.0, 6.5), 2.5, PI / 2.0, -PI));
+                let mut c = l(&[(3.0, 17.0), (13.0, 17.0)]);
+                c.extend(arc((13.0, 19.2), 2.2, -PI / 2.0, PI));
+                (vec![a, l(&[(6.0, 13.0), (20.0, 13.0)]), c], vec![])
+            }
+            // walk: two footprints
+            Glyph::Steps => {
+                let foot = |c: P| {
+                    let mut s: Vec<Vec<P>> = vec![ell((c.0, c.1 + 1.0), 2.6, 3.9, 0.0)];
+                    s.extend([(-2.0, -4.6), (0.0, -5.5), (2.0, -4.6)].map(|(x, y)| arc((c.0 + x, c.1 + y), 0.7, 0.0, 2.0 * PI)));
+                    s
                 };
-                for j in 0..6 {
-                    line(at(j), at(j + 1), w * 0.7, fade(col, 0.7)); // the steam
+                let mut s = foot((7.5, 16.0));
+                s.extend(foot((16.5, 8.5)));
+                (s, vec![])
+            }
+            // vitamins: a capsule
+            Glyph::Vitamins => {
+                let (d, n) = (vec2(1.0, -1.0).normalize(), vec2(1.0, 1.0).normalize());
+                let c = vec2(12.0, 12.0);
+                let r = 3.6;
+                let a = c - d * 5.0;
+                let b = c + d * 5.0;
+                let ang = n.y.atan2(n.x);
+                let mut cap: Vec<P> = arc((b.x, b.y), r, ang - PI, ang);
+                cap.extend(arc((a.x, a.y), r, ang, ang + PI));
+                cap.push(cap[0]);
+                let (m1, m2) = (c + n * r, c - n * r);
+                (vec![cap, l(&[(m1.x, m1.y), (m2.x, m2.y)])], vec![(19.5, 18.0)])
+            }
+            // eat something: an apple with a leaf
+            Glyph::Apple => (vec![curves((12.0, 8.0), &[[(15.0, 5.5), (20.0, 7.0), (19.5, 13.0)], [(19.0, 18.0), (15.5, 21.0), (12.0, 20.0)],
+                    [(8.5, 21.0), (5.0, 18.0), (4.5, 13.0)], [(4.0, 7.0), (9.0, 5.5), (12.0, 8.0)]]),
+                l(&[(12.0, 8.0), (13.0, 4.0)]),
+                curves((13.0, 5.0), &[[(14.5, 2.5), (17.5, 2.8), (18.5, 3.8)], [(16.5, 6.0), (14.5, 6.0), (13.0, 5.0)]])], vec![]),
+            // tea: a cup on a saucer, steam rising
+            Glyph::Tea => {
+                let steam = |x: f32| (0..=8).map(|j| (x + (j as f32 * 0.8).sin() * 0.9, 7.5 - j as f32 * 0.6)).collect::<Vec<P>>();
+                (vec![l(&[(5.0, 10.0), (19.0, 10.0)]), curves((5.0, 10.0), &[[(5.0, 16.0), (8.0, 19.0), (12.0, 19.0)], [(16.0, 19.0), (19.0, 16.0), (19.0, 10.0)]]),
+                    arc((19.3, 13.0), 2.4, -PI / 2.0, PI / 2.0), l(&[(4.0, 21.0), (20.0, 21.0)]), steam(10.0), steam(14.0)], vec![])
+            }
+            // shower: a rose and its drops
+            Glyph::Shower => {
+                let mut head = arc((12.0, 10.0), 6.0, PI, 2.0 * PI);
+                head.push((6.0, 10.0));
+                (vec![head, l(&[(12.0, 4.0), (12.0, 2.0)]), l(&[(8.0, 13.0), (7.0, 15.5)]), l(&[(12.0, 13.0), (12.0, 15.8)]), l(&[(16.0, 13.0), (17.0, 15.5)]),
+                    l(&[(9.6, 18.0), (9.0, 20.5)]), l(&[(14.4, 18.0), (15.0, 20.5)])], vec![])
+            }
+            // teeth: a tooth with a sparkle
+            Glyph::Tooth => (vec![curves((7.0, 4.0), &[[(9.0, 3.0), (10.5, 4.5), (12.0, 4.5)], [(13.5, 4.5), (15.0, 3.0), (17.0, 4.0)], [(20.0, 5.5), (19.0, 10.0), (17.5, 12.0)],
+                [(16.5, 14.0), (16.5, 20.0), (15.0, 20.5)], [(13.5, 21.0), (13.0, 15.0), (12.0, 15.0)], [(11.0, 15.0), (10.5, 21.0), (9.0, 20.5)],
+                [(7.5, 20.0), (7.5, 14.0), (6.5, 12.0)], [(5.0, 10.0), (4.0, 5.5), (7.0, 4.0)]])], vec![(20.0, 3.0)]),
+            // rest your eyes: a closed eye, lashes down, a little z
+            Glyph::RestEyes => (vec![curves((4.0, 10.0), &[[(8.0, 15.0), (16.0, 15.0), (20.0, 10.0)]]), l(&[(7.0, 12.6), (5.5, 15.0)]), l(&[(12.0, 13.8), (12.0, 16.8)]),
+                l(&[(17.0, 12.6), (18.5, 15.0)]), l(&[(16.0, 3.0), (20.0, 3.0), (16.0, 7.0), (20.0, 7.0)])], vec![]),
+            // sunshine
+            Glyph::Sun => {
+                let mut s = vec![arc((12.0, 12.0), 4.5, 0.0, 2.0 * PI)];
+                for j in 0..8 {
+                    let a = j as f32 * PI / 4.0;
+                    s.push(l(&[(12.0 + 7.0 * a.cos(), 12.0 + 7.0 * a.sin()), (12.0 + 9.5 * a.cos(), 12.0 + 9.5 * a.sin())]));
                 }
+                (s, vec![])
             }
-        }
-        Glyph::Moon => draw(Moon(Phase::CRESCENT), c, s * 0.8, col),
-        Glyph::Breath => {
-            for j in 0..3 {
-                let (y, x0) = (c.y + (j as f32 - 1.0) * 0.16 * s, c.x - 0.32 * s + j as f32 * 0.04 * s);
-                let wave = |q: usize| vec2(x0 + q as f32 / 10.0 * 0.56 * s, y + (q as f32 / 10.0 * TAU).sin() * 0.05 * s);
-                for q in 0..10 {
-                    line(wave(q), wave(q + 1), w, fade(col, 1.0 - 0.25 * j as f32));
-                }
+            // go outside: a round tree on the ground
+            Glyph::Tree => {
+                let mut c = arc((7.5, 12.0), 4.0, deg(90.0), deg(250.0));
+                c.extend(arc((12.0, 7.5), 5.0, deg(195.0), deg(345.0)));
+                c.extend(arc((16.5, 12.0), 4.0, deg(290.0), deg(450.0)));
+                c.push((7.5, 16.0));
+                (vec![c, l(&[(12.0, 16.0), (12.0, 21.0)]), l(&[(12.0, 18.5), (14.5, 16.5)]), l(&[(5.0, 21.0), (19.0, 21.0)])], vec![(21.0, 4.0)])
             }
-        }
-        Glyph::Steps => {
-            for (dx, dy) in [(-0.13f32, 0.12f32), (0.13, -0.12)] {
-                let f = c + vec2(dx, dy) * s;
-                draw_ellipse(f.x, f.y + 0.04 * s, 0.08 * s, 0.13 * s, 0.0, col);
-                for t in 0..3 {
-                    draw_circle(f.x - 0.06 * s + t as f32 * 0.06 * s, f.y - 0.15 * s - if t == 1 { 0.02 * s } else { 0.0 }, 0.025 * s, col);
-                }
+            // text a friend: a speech bubble with a heart
+            Glyph::Bubble => {
+                let mut b = arc((7.0, 8.0), 4.0, PI, 1.5 * PI);
+                b.extend(arc((17.0, 8.0), 4.0, 1.5 * PI, 2.0 * PI));
+                b.extend(arc((17.0, 12.0), 4.0, 0.0, 0.5 * PI));
+                b.extend(l(&[(12.0, 16.0), (7.5, 20.0), (8.5, 16.0)]));
+                b.extend(arc((7.0, 12.0), 4.0, 0.5 * PI, PI));
+                b.push(b[0]);
+                (vec![b, heart((12.0, 10.3), 0.62)], vec![])
             }
-        }
-        Glyph::Sun => {
-            draw_circle(c.x, c.y, 0.16 * s, col);
-            for j in 0..8 {
-                let d = Vec2::from_angle(j as f32 * TAU / 8.0);
-                line(c + d * 0.24 * s, c + d * 0.36 * s, w, col);
+            // hug someone: two arms round a heart
+            Glyph::Hug => (vec![heart((12.0, 11.5), 0.85), arc((12.0, 11.5), 8.8, deg(205.0), deg(105.0)), arc((12.0, 11.5), 8.8, deg(-25.0), deg(75.0))], vec![]),
+            // say hi: a smile and a wave
+            Glyph::Hi => (vec![arc((10.5, 13.5), 7.0, 0.0, 2.0 * PI), arc((8.0, 12.0), 0.5, 0.0, 2.0 * PI), arc((13.0, 12.0), 0.5, 0.0, 2.0 * PI),
+                arc((10.5, 14.0), 3.0, deg(30.0), deg(150.0)), arc((15.0, 9.0), 6.5, deg(-75.0), deg(-15.0)), arc((15.0, 9.0), 9.0, deg(-70.0), deg(-20.0))], vec![]),
+            // pet a pet: a cat's face
+            Glyph::Cat => {
+                let mut h = l(&[(14.0, 6.5), (18.0, 3.0)]);
+                h.push((18.06, 9.5));
+                h.extend(arc((12.0, 13.0), 7.0, deg(-30.0), deg(210.0)).into_iter().skip(1));
+                h.extend(l(&[(6.0, 3.0), (10.0, 6.5), (14.0, 6.5)]));
+                (vec![h, arc((9.0, 12.0), 0.6, 0.0, 2.0 * PI), arc((15.0, 12.0), 0.6, 0.0, 2.0 * PI), l(&[(11.2, 14.5), (12.8, 14.5), (12.0, 15.5), (11.2, 14.5)]),
+                    l(&[(2.5, 14.0), (7.0, 14.8)]), l(&[(2.8, 17.0), (7.0, 16.0)]), l(&[(21.5, 14.0), (17.0, 14.8)]), l(&[(21.2, 17.0), (17.0, 16.0)])], vec![])
             }
+            // be kind to yourself: a heart with sparkles
+            Glyph::Heart => (vec![heart((11.0, 13.0), 1.25)], vec![(19.0, 4.5), (21.0, 9.0)]),
+            // tidy one thing: a broom and sparkles
+            Glyph::Broom => (vec![l(&[(20.5, 2.5), (12.0, 11.0)]), l(&[(9.5, 9.0), (14.0, 13.5)]), l(&[(9.5, 9.0), (3.0, 13.5), (10.5, 21.0), (14.0, 13.5)]),
+                l(&[(11.0, 11.5), (6.0, 16.5)]), l(&[(12.6, 12.8), (8.2, 18.8)])], vec![(17.0, 18.5), (20.5, 13.5)]),
+            // water the plants: a sprout
+            Glyph::Sprout => (vec![l(&[(12.0, 21.0), (12.0, 11.0)]), curves((12.0, 15.0), &[[(9.0, 15.0), (5.0, 13.0), (5.0, 9.0)], [(9.0, 9.0), (12.0, 11.0), (12.0, 15.0)]]),
+                curves((12.0, 11.0), &[[(13.5, 7.0), (16.5, 5.0), (20.0, 5.0)], [(20.0, 9.0), (16.0, 12.0), (12.0, 11.0)]]), l(&[(6.0, 21.0), (18.0, 21.0)])], vec![]),
+            // journal: an open book
+            Glyph::Journal => (vec![curves((12.0, 7.0), &[[(9.0, 5.0), (6.0, 5.0), (3.0, 6.0)]]).into_iter().chain([(3.0, 18.0)])
+                    .chain(curves((3.0, 18.0), &[[(6.0, 17.0), (9.0, 17.0), (12.0, 19.0)]]).into_iter().skip(1)).collect(),
+                curves((12.0, 7.0), &[[(15.0, 5.0), (18.0, 5.0), (21.0, 6.0)]]).into_iter().chain([(21.0, 18.0)])
+                    .chain(curves((21.0, 18.0), &[[(18.0, 17.0), (15.0, 17.0), (12.0, 19.0)]]).into_iter().skip(1)).collect(),
+                l(&[(12.0, 7.0), (12.0, 19.0)]), l(&[(5.5, 10.0), (9.5, 10.0)]), l(&[(5.5, 13.0), (9.5, 13.0)])], vec![(16.5, 11.5)]),
+            // music
+            Glyph::Music => (vec![l(&[(9.0, 18.0), (9.0, 5.0), (19.0, 3.0), (19.0, 16.0)]), arc((6.6, 18.0), 2.4, 0.0, 2.0 * PI), arc((16.6, 16.0), 2.4, 0.0, 2.0 * PI)], vec![]),
+            // dance: a twirling figure
+            Glyph::Dance => (vec![arc((14.0, 4.5), 2.4, 0.0, 2.0 * PI), l(&[(13.6, 7.2), (12.0, 14.0)]), l(&[(19.5, 4.0), (13.2, 9.0), (8.0, 7.0)]),
+                l(&[(12.0, 14.0), (16.5, 21.0)]), l(&[(12.0, 14.0), (6.5, 17.5)]), arc((12.0, 12.0), 9.0, deg(160.0), deg(205.0)), arc((12.0, 12.0), 6.8, deg(165.0), deg(200.0))], vec![(20.5, 12.5)]),
+            // just rest: a crescent moon and a star
+            Glyph::Moon => {
+                let mut m = arc((12.0, 12.0), 8.0, deg(70.0), deg(290.0));
+                m.extend(arc((17.0, 12.0), 7.85, deg(253.3), deg(106.7)).into_iter().skip(1));
+                (vec![m], vec![(18.0, 6.0)])
+            }
+            // kitchen: a cooking pot, lid on, steam curling out
+            Glyph::Kettle => {
+                let steam = |x: f32| (0..=8).map(|j| (x + (j as f32 * 0.8).sin() * 0.8, 7.2 - j as f32 * 0.55)).collect::<Vec<P>>();
+                (vec![curves((4.0, 12.0), &[[(4.0, 12.0), (4.5, 21.0), (8.0, 21.0)]]).into_iter().chain([(16.0, 21.0)])
+                        .chain(curves((16.0, 21.0), &[[(19.5, 21.0), (20.0, 12.0), (20.0, 12.0)]]).into_iter().skip(1)).collect(),
+                    l(&[(3.0, 12.0), (21.0, 12.0)]), curves((5.0, 11.0), &[[(6.0, 8.0), (18.0, 8.0), (19.0, 11.0)]]), arc((12.0, 7.3), 1.1, 0.0, 2.0 * PI),
+                    l(&[(4.3, 14.0), (1.8, 14.0), (1.8, 16.0), (4.6, 16.0)]), l(&[(19.7, 14.0), (22.2, 14.0), (22.2, 16.0), (19.4, 16.0)]), steam(7.5), steam(16.5)], vec![])
+            }
+            // meditate: sitting cross-legged, hands on knees, a soft arc of light overhead
+            Glyph::Meditate => (vec![arc((12.0, 5.2), 2.4, 0.0, 2.0 * PI), l(&[(12.0, 7.8), (12.0, 15.0)]), l(&[(12.0, 9.8), (8.0, 12.2), (6.2, 15.8)]),
+                l(&[(12.0, 9.8), (16.0, 12.2), (17.8, 15.8)]),
+                curves((3.5, 18.0), &[[(6.5, 14.5), (10.5, 15.5), (12.0, 17.5)], [(13.5, 15.5), (17.5, 14.5), (20.5, 18.0)], [(16.0, 21.5), (8.0, 21.5), (3.5, 18.0)]])],
+                vec![(19.0, 4.5)]),
+            // read: a book with a star on its cover and a ribbon bookmark
+            Glyph::Book => (vec![l(&[(6.0, 3.0), (18.0, 3.0), (18.0, 20.0), (6.0, 20.0), (6.0, 3.0)]), l(&[(8.5, 3.0), (8.5, 20.0)]), l(&[(15.0, 20.0), (15.0, 23.0), (16.2, 22.0), (17.4, 23.0), (17.4, 20.0)])],
+                vec![(13.3, 10.5)]),
+            // bedtime: a bed, pillow and blanket, a little z
+            Glyph::Bed => (vec![l(&[(3.0, 8.0), (3.0, 21.0)]), l(&[(3.0, 16.5), (21.0, 16.5), (21.0, 21.0)]), ell((6.8, 14.2), 2.4, 1.5, 0.0),
+                curves((10.0, 16.5), &[[(10.0, 12.5), (13.0, 12.0), (21.0, 12.8)]]).into_iter().chain([(21.0, 16.5)]).collect(), l(&[(15.0, 3.0), (19.0, 3.0), (15.0, 7.0), (19.0, 7.0)])], vec![]),
+            // call someone: a handset and its ring
+            Glyph::Phone => (vec![[(8.0, 9.5), (10.0, 6.8), (6.5, 3.3)].to_vec().into_iter()
+                    .chain(curves((6.5, 3.3), &[[(3.0, 5.5), (2.5, 10.0), (6.5, 14.5)], [(10.0, 18.5), (15.0, 22.0), (18.5, 20.5)]]).into_iter().skip(1))
+                    .chain([(21.0, 18.0), (17.4, 14.2), (14.5, 16.0)])
+                    .chain(curves((14.5, 16.0), &[[(11.5, 14.5), (9.5, 12.5), (8.0, 9.5)]]).into_iter().skip(1)).collect(),
+                arc((13.0, 11.0), 4.8, deg(-80.0), deg(-10.0)), arc((13.0, 11.0), 8.0, deg(-75.0), deg(-15.0))], vec![]),
+            // gratitude: a five-point star
+            Glyph::Star => {
+                let mut st: Vec<P> = (0..10).map(|j| {
+                    let (a, r) = (deg(-90.0 + j as f32 * 36.0), if j % 2 == 0 { 9.5 } else { 4.2 });
+                    (12.0 + r * a.cos(), 13.0 + r * a.sin())
+                }).collect();
+                st.push(st[0]);
+                (vec![st], vec![])
+            }
+            // skincare: a pump bottle
+            Glyph::Bottle => {
+                let mut b = arc((9.5, 13.0), 2.5, PI, 1.5 * PI);
+                b.extend(arc((14.5, 13.0), 2.5, 1.5 * PI, 2.0 * PI));
+                b.extend(arc((14.5, 18.5), 2.5, 0.0, 0.5 * PI));
+                b.extend(arc((9.5, 18.5), 2.5, 0.5 * PI, PI));
+                b.push(b[0]);
+                (vec![b, l(&[(10.0, 10.5), (10.0, 8.0), (14.0, 8.0), (14.0, 10.5)]), l(&[(12.0, 8.0), (12.0, 5.0), (17.0, 5.0)]), l(&[(9.0, 5.0), (12.0, 5.0)])], vec![(19.5, 10.0)])
+            }
+            // laundry: a washing machine
+            Glyph::Washer => {
+                let mut b = arc((7.5, 6.5), 3.0, PI, 1.5 * PI);
+                b.extend(arc((16.5, 6.5), 3.0, 1.5 * PI, 2.0 * PI));
+                b.extend(arc((16.5, 18.0), 3.0, 0.0, 0.5 * PI));
+                b.extend(arc((7.5, 18.0), 3.0, 0.5 * PI, PI));
+                b.push(b[0]);
+                (vec![b, arc((12.0, 13.5), 4.8, 0.0, 2.0 * PI), arc((12.0, 13.5), 2.6, deg(200.0), deg(340.0)), arc((7.5, 6.2), 0.6, 0.0, 2.0 * PI), arc((10.0, 6.2), 0.6, 0.0, 2.0 * PI)], vec![])
+            }
+            // dishes: a plate and soap bubbles
+            Glyph::Plate => (vec![arc((10.5, 13.5), 7.5, 0.0, 2.0 * PI), arc((10.5, 13.5), 4.5, 0.0, 2.0 * PI), arc((19.0, 6.0), 1.6, 0.0, 2.0 * PI), arc((20.5, 10.5), 1.1, 0.0, 2.0 * PI),
+                arc((15.5, 3.5), 1.0, 0.0, 2.0 * PI)], vec![]),
+            // make art: a palette with paint dabs
+            Glyph::Palette => (vec![curves((12.0, 4.0), &[[(18.0, 4.0), (21.0, 8.0), (21.0, 12.0)], [(21.0, 16.0), (17.0, 15.0), (15.5, 16.5)], [(14.0, 18.0), (15.5, 21.0), (11.0, 21.0)],
+                    [(6.0, 21.0), (3.0, 17.0), (3.0, 12.0)], [(3.0, 7.0), (7.0, 4.0), (12.0, 4.0)]]),
+                arc((8.0, 9.5), 1.3, 0.0, 2.0 * PI), arc((12.5, 8.0), 1.3, 0.0, 2.0 * PI), arc((16.8, 9.5), 1.3, 0.0, 2.0 * PI), arc((7.2, 14.5), 1.3, 0.0, 2.0 * PI)], vec![]),
+            // fresh air: an open arched window, a breeze coming in
+            Glyph::Window => {
+                let mut w = vec![(4.0, 21.0)];
+                w.extend(arc((12.0, 10.0), 8.0, PI, 2.0 * PI));
+                w.extend([(20.0, 21.0), (4.0, 21.0)]);
+                (vec![w, l(&[(12.0, 2.0), (12.0, 21.0)]), l(&[(4.0, 13.0), (20.0, 13.0)]), curves((6.0, 17.5), &[[(8.0, 15.5), (10.0, 19.5), (12.0, 17.5)], [(14.0, 15.5), (16.0, 19.5), (18.0, 17.5)]])],
+                    vec![(16.0, 7.5)])
+            }
+            // candle: a lit candle on its dish
+            Glyph::Candle => (vec![l(&[(8.5, 20.5), (8.5, 11.0), (15.5, 11.0), (15.5, 20.5)]), l(&[(5.0, 20.5), (19.0, 20.5)]), l(&[(12.0, 11.0), (12.0, 9.2)]),
+                curves((12.0, 2.5), &[[(15.0, 5.5), (14.8, 8.8), (12.0, 8.8)], [(9.2, 8.8), (9.0, 5.5), (12.0, 2.5)]]), l(&[(15.5, 11.0), (15.5, 13.5)])], vec![]),
+            // pray: hands pressed together
+            Glyph::Pray => {
+                let hand = |sx: f32| curves((12.0, 3.5), &[[(12.0 + 2.6 * sx, 4.5), (12.0 + 4.0 * sx, 9.0), (12.0 + 4.0 * sx, 13.0)]]).into_iter()
+                    .chain([(12.0 + 7.0 * sx, 17.0), (12.0 + 4.5 * sx, 20.0), (12.0, 16.0)]).collect::<Vec<P>>();
+                (vec![hand(1.0), hand(-1.0), l(&[(12.0, 3.5), (12.0, 16.0)])], vec![(19.0, 4.5)])
+            }
+            // yoga: warrior pose, arms wide, front knee bent
+            Glyph::Yoga => (vec![arc((12.0, 4.8), 2.4, 0.0, 2.0 * PI), l(&[(12.0, 7.4), (12.0, 13.5)]), l(&[(2.5, 9.5), (21.5, 9.5)]),
+                l(&[(12.0, 13.5), (17.0, 15.5), (17.5, 21.5)]), l(&[(12.0, 13.5), (5.0, 21.5)]), l(&[(3.0, 21.5), (21.0, 21.5)])], vec![]),
+            // learn: a pencil
+            Glyph::Pencil => {
+                let (n, h) = (vec2(1.0, 1.0).normalize() * 2.3, |v: Vec2| (v.x, v.y));
+                let (tip, a, e, b) = (vec2(4.5, 19.5), vec2(8.0, 16.0), vec2(15.5, 8.5), vec2(18.0, 6.0));
+                (vec![vec![h(tip), h(a + n), h(b + n), h(b - n), h(a - n), h(tip)], l(&[h(a + n), h(a - n)]), l(&[h(e + n), h(e - n)])], vec![(19.5, 17.0)])
+            }
+            // veggies: a carrot and its leaves
+            Glyph::Carrot => (vec![curves((4.5, 20.5), &[[(8.0, 16.0), (11.0, 12.0), (13.0, 9.0)], [(14.5, 7.5), (17.0, 9.0), (15.5, 11.0)], [(12.0, 14.5), (8.0, 18.0), (4.5, 20.5)]]),
+                l(&[(9.0, 15.0), (10.5, 16.0)]), l(&[(11.5, 11.8), (13.0, 12.8)]), l(&[(15.5, 8.0), (16.0, 2.5)]), l(&[(15.5, 8.0), (19.5, 4.0)]), l(&[(15.5, 8.0), (21.0, 7.5)])], vec![]),
+            // phone down: a phone asleep, a moon on its screen
+            Glyph::PhoneDown => {
+                let mut b = arc((9.5, 5.5), 2.5, PI, 1.5 * PI);
+                b.extend(arc((14.5, 5.5), 2.5, 1.5 * PI, 2.0 * PI));
+                b.extend(arc((14.5, 18.5), 2.5, 0.0, 0.5 * PI));
+                b.extend(arc((9.5, 18.5), 2.5, 0.5 * PI, PI));
+                b.push(b[0]);
+                let mut m = arc((12.0, 12.0), 3.6, deg(60.0), deg(300.0));
+                m.extend(arc((14.2, 12.0), 3.1, deg(237.0), deg(123.0)).into_iter().skip(1));
+                (vec![b, m, l(&[(10.5, 19.0), (13.5, 19.0)])], vec![(20.0, 4.0)])
+            }
+            // bath: a tub, a tap and bubbles
+            Glyph::Bath => (vec![l(&[(3.0, 12.0), (21.0, 12.0)]), curves((4.0, 12.0), &[[(4.0, 18.0), (6.0, 19.0), (9.0, 19.0)]]).into_iter().chain([(15.0, 19.0)])
+                    .chain(curves((15.0, 19.0), &[[(18.0, 19.0), (20.0, 18.0), (20.0, 12.0)]]).into_iter().skip(1)).collect(),
+                l(&[(7.0, 19.0), (6.0, 21.5)]), l(&[(17.0, 19.0), (18.0, 21.5)]), l(&[(5.0, 12.0), (5.0, 5.5), (8.5, 5.5), (8.5, 7.0)]),
+                arc((12.0, 9.0), 1.8, 0.0, 2.0 * PI), arc((15.8, 7.2), 1.3, 0.0, 2.0 * PI), arc((18.3, 9.8), 1.0, 0.0, 2.0 * PI)], vec![]),
+            // yarn: a ball of yarn, its strand trailing off
+            Glyph::Yarn => (vec![arc((11.0, 11.5), 7.5, 0.0, 2.0 * PI), curves((5.0, 7.0), &[[(9.0, 8.5), (13.0, 13.5), (13.5, 18.8)]]), curves((8.0, 4.5), &[[(12.0, 6.0), (16.5, 10.5), (17.5, 15.0)]]),
+                curves((4.0, 12.5), &[[(7.0, 13.0), (9.0, 15.5), (9.0, 18.5)]]), curves((16.5, 16.5), &[[(19.5, 18.0), (22.0, 20.0), (19.0, 22.0)]])], vec![]),
+            // laugh: happy closed eyes and a big open smile
+            Glyph::Laugh => (vec![arc((12.0, 12.5), 8.5, 0.0, 2.0 * PI), l(&[(7.5, 11.0), (9.0, 9.3), (10.5, 11.0)]), l(&[(13.5, 11.0), (15.0, 9.3), (16.5, 11.0)]),
+                l(&[(8.0, 14.0), (16.0, 14.0)]), curves((16.0, 14.0), &[[(16.0, 18.5), (8.0, 18.5), (8.0, 14.0)]])], vec![]),
+            // write a letter: an envelope with a heart seal
+            Glyph::Letter => (vec![l(&[(3.0, 6.0), (21.0, 6.0), (21.0, 19.0), (3.0, 19.0), (3.0, 6.0)]), l(&[(3.0, 6.0), (12.0, 13.0), (21.0, 6.0)]), heart((12.0, 14.2), 0.45)], vec![]),
+            Glyph::Initial => (vec![], vec![]),
         }
-        Glyph::Initial => crate::ui::text::text_mid(Style::Heading.px(0.62 * s / 1.15).tint(col), initial, c, 0.5),
+    }
+
+    /// A four-point star about `c`, drawn as a line.
+    fn star(c: P) -> Vec<P> {
+        (0..9).map(|j| {
+            let (a, r) = (j as f32 * PI / 4.0, if j % 2 == 0 { 2.4 } else { 0.8 });
+            (c.0 + r * a.sin(), c.1 - r * a.cos())
+        }).collect()
+    }
+
+    /// Every path `g` is drawn with: its lines, then its little stars.
+    pub fn shapes(g: Glyph) -> Vec<Vec<P>> {
+        let (mut paths, stars) = parts(g);
+        paths.extend(stars.into_iter().map(star));
+        paths
     }
 }
 
@@ -561,6 +817,18 @@ pub fn stars(which: Stars, c: Vec2, m: f32) {
             for (i, (q, s)) in [(trail[0], 4.5), (trail[1], 4.5), (trail[2], 9.5)].into_iter().enumerate() {
                 star(q, s, gem, i);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod body_tests {
+    use super::*;
+
+    #[test]
+    fn every_offered_glyph_draws_something() {
+        for g in coven_meta::body_charm::ALL {
+            assert!(!charm_shapes::shapes(g).is_empty(), "{g:?} has no paths");
         }
     }
 }
