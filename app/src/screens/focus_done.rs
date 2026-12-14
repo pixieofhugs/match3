@@ -295,11 +295,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     if landing > 0.01 {
         jw.glow(vec2(cx, y(400.0)), 90.0 * m, fade(GLOW_SUN, 0.4 * landing));
     }
-    text(Style::BigNumber.px(30.0 * m * (1.0 + 0.12 * landing)).tint(CREAM), &format!("+{total} moves"), vec2(cx, y(410.0)), 0.5);
-    let mut parts = vec![]; // the focused minutes are the bottom strip's (#845)
-    if mins > 0 {
-        parts.push(format!("+{} XP", mins * xp::XP_PER_MINUTE));
-    }
+    let big = if mins > 0 { format!("+{total} moves · +{} XP", mins * xp::XP_PER_MINUTE) } else { format!("+{total} moves") }; // ~290px at the landing peak: fits
+    text(Style::BigNumber.px(30.0 * m * (1.0 + 0.12 * landing)).tint(CREAM), &big, vec2(cx, y(410.0)), 0.5);
+    let mut parts = vec![]; // bonuses only; the focused minutes are the bottom strip's (#845)
     if let Some(w) = focus.as_ref().map(|s| s.wandered_min).filter(|&w| w > 0) {
         parts.push(format!("{w} wandered"));
     }
