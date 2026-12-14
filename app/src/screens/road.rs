@@ -42,6 +42,16 @@ pub fn next_unlock(wins: u32) -> Option<u32> {
 /// The sealed spell orb's radius, mock px.
 const ORB_R: f32 = 18.0;
 
+/// The wish-star over its isle, and the sealed orb off the wish-star, mock px.
+const HERE_AT: Vec2 = vec2(0.0, -30.0);
+const ORB_AT: Vec2 = vec2(45.0, -40.0);
+
+/// The sealed orb's centre over `isle` at rest (no bob, no drift).
+#[cfg(test)]
+pub(crate) fn orb_at(isle: Vec2, m: f32) -> Vec2 {
+    isle + (HERE_AT + ORB_AT) * m
+}
+
 /// A sealed spell ahead on the road (#868): a night locket holding a dashed star, tied to the wish-star `from` by a dotted thread.
 fn sealed_orb(c: Vec2, from: Vec2, level: u32, m: f32, jw: &Jewels) {
     let r = ORB_R * m;
@@ -99,12 +109,12 @@ pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) -> O
             }
         }
         // where she is: a rose wish-star over the last isle walked (or waiting at the first)
-        let here = isle(lit.saturating_sub(1)) + vec2(0.0, -30.0 * m + (t * 2.0).sin() * 2.5 * m);
+        let here = isle(lit.saturating_sub(1)) + HERE_AT * m + vec2(0.0, (t * 2.0).sin() * 2.5 * m);
         jw.glow(here, 22.0 * m, fade(PINK, 0.7));
         jewel::sparkle(here, 12.0 * m, t * 20.0, BLUSH);
         jewel::sparkle(here, 7.0 * m, 45.0 + t * 20.0, WHITE);
         if let Some(level) = next_unlock(wins) {
-            let c = here + vec2(45.0, -40.0) * m;
+            let c = here + ORB_AT * m;
             sealed_orb(c, here, level, m, jw);
             orb = Some((c, level));
         }
