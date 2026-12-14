@@ -3,7 +3,7 @@
 main.rs 43
 screens/apps.rs 2
 screens/barn.rs 31
-screens/caves.rs 18
+screens/caves.rs 17
 screens/feed.rs 15
 screens/focus_run.rs 1
 screens/focus_setup.rs 1

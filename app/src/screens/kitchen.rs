@@ -244,10 +244,12 @@ fn drop_on(at: Vec2, pot: Vec2, slots: [Vec2; 3], m: f32) -> bool {
     at.distance(pot) < 70.0 * m || slots.iter().any(|s| at.distance(*s) < 32.0 * m)
 }
 
+const NONE_LEFT: &str = "none left: the garden and the barn grow more \u{2728}";
+
 /// Puts `ing` (`left` of it in the pantry) in the first empty slot: a shelf tap and a drop on the pot both come here.
 fn put(sel: &mut Picks, ing: Ingredient, left: u32) {
     match (left, sel.iter().position(|s| s.is_none())) {
-        (0, _) => why_not("none left: the garden and the barn grow more \u{2728}"),
+        (0, _) => why_not(NONE_LEFT),
         (_, Some(j)) => {
             sel[j] = Some(ing);
             SEL.set(*sel);
@@ -654,7 +656,11 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
         let r = if picked { 29.0 } else { 25.0 } * m * g;
         let gem = if matches!(ing, Ingredient::Plant(_)) { GREEN as usize } else { SUN_GEM };
         Locket::new(c, r, gem).ring(picked).draw(jw, &|c| ingredient(art, ing, c, r * 1.05));
-        if left == 0 || lit == Some(ing) {
+        // used up: only State::Disabled's veil; the tap stays Normal so `put` says why once, on release
+        if left == 0 {
+            State::Disabled { why: NONE_LEFT }.paint(None, Shape::Round(c, r), m);
+        }
+        if left > 0 && lit == Some(ing) {
             draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.55));
         }
         let hit = round_hit(c, r + 10.0 * m);

@@ -44,13 +44,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     for (i, (u, big, small)) in [(0.22, format!("+{GIFT} moves"), paid), (0.78, trinket.to_string(), "a trinket")].into_iter().enumerate() {
         let hook = gp(u);
         let mut cc = hook + vec2((now * 1.3 + i as f32).sin() * 2.0 * m, 50.0 * m);
-        let hit = Rect::new(cc.x - 30.0 * m, cc.y - 30.0 * m, 60.0 * m, 60.0 * m);
-        if control::hotspot(hit) {
-            TAPPED.set((i, now));
-            let line = if i == 0 { reunion_gift_line(save.rewards.return_due) } else { r::TRINKET_LINE };
-            speak(line, vec2(cc.x, cc.y - 40.0 * m)); // above the locket, so its hop and sparkle show
-            sfx::play("tap-reaction");
-        }
+        let rest = cc;
         let (ti, t0) = TAPPED.get();
         let u = (now - t0) / 0.8;
         if ti == i && (0.0..1.0).contains(&u) {
@@ -58,11 +52,18 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
             jewel::sparkle(cc + vec2(0.0, -26.0 * m), 14.0 * m * (u * std::f32::consts::PI).sin(), 90.0 * u, WHITE);
         }
         draw_line(hook.x, hook.y, cc.x, cc.y - 26.0 * m, 1.5 * m, fade(SILVER, 0.8));
-        locket(jw, cc, 25.0 * m, m, 1.0, Some(if i == 0 { GLOW_GOLD } else { PINK }), false);
-        if i == 0 {
-            icon::draw(Icon::Gift, cc, 34.0 * m, WHITE);
-        } else {
-            jw.draw(0, cc, 12.0 * m, now, 5411, Pose::default());
+        let gift = Locket::new(cc, 25.0 * m, if i == 0 { Gem::AMBER } else { Gem::ROSE }).bright().ring(false).draw(jw, &|c| {
+            if i == 0 {
+                icon::draw(Icon::Gift, c, 34.0 * m, WHITE);
+            } else {
+                jw.draw(0, c, 12.0 * m, now, 5411, Pose::default());
+            }
+        });
+        if gift.tapped {
+            TAPPED.set((i, now));
+            let line = if i == 0 { reunion_gift_line(save.rewards.return_due) } else { r::TRINKET_LINE };
+            speak(line, vec2(rest.x, rest.y - 40.0 * m)); // above the locket, so its hop and sparkle show
+            sfx::play("tap-reaction");
         }
         text(Style::SectionLabel.px(13.0 * m).tint(CREAM), &big, vec2(cc.x, cc.y + 46.0 * m), 0.5);
         text(Style::Small.px(11.0 * m).tint(fade(LABEL, 0.75)), small, vec2(cc.x, cc.y + 64.0 * m), 0.5);
