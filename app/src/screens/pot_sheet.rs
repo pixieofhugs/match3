@@ -107,7 +107,7 @@ pub fn cup(jw: &Jewels, art: [&Plants; 3], base: Vec2, s: f32, glow: Color, what
             draw_ellipse(rim.x, rim.y, 5.0 * s, 3.5 * s, 0.0, SUN_GOLD);
         }
         Cup::Locked => {
-            icon::draw(Icon::Locked, p(75.0, 60.0), 30.0 * s, WHITE);
+            State::Locked { why: "", at_level: None }.paint(None, Shape::Round(p(75.0, 56.0), 24.0 * s), s);
         }
         Cup::Plant(bud, stage) => {
             soil();

@@ -966,7 +966,7 @@ mod tests {
     }
 
     #[test]
-    fn names_are_capitalised_words() {
+    fn names_are_lowercase() {
         assert_eq!(bud_name(Bud::Plant(Species::BokChoy)), "bok choy");
     }
 }

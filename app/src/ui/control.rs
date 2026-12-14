@@ -654,7 +654,7 @@ impl<'a> Tile<'a> {
     }
 }
 
-/// A row of tabs in a star-border panel, one picked: Create's title and hair. Returns the tab tapped.
+/// A row of tabs in a star-border panel, the picked one ringed in rose (`State::Selected`): Create's title and hair. Returns the tab tapped.
 pub struct Segmented<'a> {
     panel: Rect,
     options: &'a [&'a str],
@@ -672,24 +672,16 @@ impl<'a> Segmented<'a> {
         let mut hit = None;
         for (i, opt) in self.options.iter().enumerate() {
             let r = Rect::new(p.x + 4.0 * m + i as f32 * slot, p.y + (p.h - 40.0 * m) / 2.0, slot - 4.0 * m, 40.0 * m);
-            tab(r, opt, i == self.on, m, 1.0);
+            let on = i == self.on;
+            text_mid(Style::Tab.tint(if on { WHITE } else { LABEL }).drop(Drop::None), opt, r.center(), 0.5);
+            if on {
+                State::Selected.paint(None, Shape::Rrect(r, r.h / 2.0), m); // the rose ring, not a filled pill
+            }
             if tap(r, None).tapped {
                 hit = Some(i);
             }
         }
         hit
-    }
-}
-
-/// A tab or segment pill: pink when `on`, otherwise dark with a soft silver edge; `a` dims a locked one.
-fn tab(r: Rect, label: &str, on: bool, m: f32, a: f32) {
-    let rad = r.h / 2.0;
-    if on {
-        rrect_fill(r, rad, |t| mix(TAB_TOP, TAB_BOT, t));
-        outline(&rrect_points(r, rad), 2.0 * m, WHITE);
-        text_mid(Style::Tab, label, r.center(), 0.5);
-    } else {
-        text_mid(Style::Tab.tint(fade(LABEL, a)).drop(Drop::None), label, r.center(), 0.5);
     }
 }
 
@@ -721,22 +713,25 @@ impl<'a> Row<'a> {
     pub fn draw(&self, jw: &Jewels, k: &Mock) -> Response {
         let (m, now, ry) = (k.m, get_time() as f32, self.ry);
         let state = if matches!(self.tail, Tail::Soon) { State::Soon } else { self.state };
-        let dot = k.p(36.0, ry + 23.0);
-        jw.glow(dot, 14.0 * m, fade(GEMS[self.gem], 0.45));
-        jw.draw(self.gem as u8, dot, 5.0 * m, now, 4600 + ry as u32, Pose::default());
-        text(Style::Body.px(16.0 * m).tint(SILVER), self.label, vec2(k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y), 0.0);
+        let row = k.r(16.0, ry, 358.0, 46.0);
+        // a press squashes the whole row about its middle
+        let (mid, s) = (row.center(), state.scale(row.center()));
+        let at = |p: Vec2| mid + (p - mid) * s;
+        let dot = at(k.p(36.0, ry + 23.0));
+        jw.glow(dot, 14.0 * m * s, fade(GEMS[self.gem], 0.45));
+        jw.draw(self.gem as u8, dot, 5.0 * m * s, now, 4600 + ry as u32, Pose::default());
+        text(Style::Body.px(16.0 * m * s).tint(SILVER), self.label, at(vec2(k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y)), 0.0);
         let y = k.p(0.0, ry + 28.0).y;
         match self.tail {
             Tail::Value(value, col, go) => {
-                text(Style::Body.px(14.0 * m).tint(col), value, vec2(k.p(344.0, 0.0).x, y), 1.0);
+                text(Style::Body.px(14.0 * m * s).tint(col), value, at(vec2(k.p(344.0, 0.0).x, y)), 1.0);
                 if go {
-                    icon::draw(Icon::Chevron, k.p(356.0, ry + 23.0), 18.0 * m, SILVER);
+                    icon::draw(Icon::Chevron, at(k.p(356.0, ry + 23.0)), 18.0 * m * s, SILVER);
                 }
             }
             Tail::Soon => {}
         }
-        let row = k.r(16.0, ry, 358.0, 46.0);
-        state.paint(Some(jw), Shape::Rrect(row, 12.0 * m), m); // Soon is the moon and "soon": the one look
+        state.paint(Some(jw), Shape::Rrect(scaled(row, s), 12.0 * m * s), m); // Soon is the moon and "soon": the one look
         tap(row, state.why())
     }
 }
@@ -1005,7 +1000,7 @@ fn garland_tags(jw: &Jewels, k: &Mock, y: f32, words: &[&str], on: usize, hands:
     for (j, w) in words.iter().enumerate() {
         let tag = Tag::new(gp((j as f32 + 0.5) / words.len() as f32), w, j == on).phase(j as f32);
         if if hands { tag.hand(j) } else { tag }.draw(jw).tapped {
-            hit = Some(j);
+            hit = hit.or(Some(j)); // the first tag under the tap, not the last one drawn
         }
     }
     hit

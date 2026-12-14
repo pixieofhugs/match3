@@ -1,0 +1,195 @@
+//! The board itself (#406, from main.rs): its tiles, blockers, pieces in flight and their effects. The HUD round it is `hud.rs`.
+use super::*;
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, fall: f32, now: f32, id: u32, pose: Pose) {
+    match cell {
+        Cell::Gem(g) => jw.draw(g, p, r, now, id, pose),
+        Cell::Special(_, Power::Star) => jw.power(Power::Star, 0, p, r, now, id, pose),
+        Cell::Special(g, k) => {
+            jw.power(k, g, p, r, now, id, pose);
+            jw.draw(g, p, r, now, id, pose);
+        }
+        Cell::Seed => jw.star_seed(p, r * 1.3, fall, now, id),
+        Cell::Ribbon(g) => {
+            jw.draw(g, p, r, now, id, pose);
+            jw.ribbon(p, r * 1.15, now, id);
+        }
+        _ => {}
+    }
+}
+
+pub(crate) fn ease(t: f32) -> f32 {
+    1.0 - (1.0 - t) * (1.0 - t)
+}
+
+pub(crate) fn draw_tiles(b: &Board, cells: &[Cell]) {
+    for (i, c) in cells.iter().enumerate() {
+        if *c != Cell::Hole {
+            let p = b.center(i) - Vec2::splat(b.cs * 0.48);
+            draw_rectangle(p.x, p.y, b.cs * 0.96, b.cs * 0.96, TILE);
+        }
+    }
+}
+
+pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
+    let r = b.cs * 0.34;
+    let now = get_time() as f32;
+    let b = &Board { o: b.o + vec2((now * 91.0).sin(), (now * 73.0).cos()) * pl.shake, cs: b.cs, w: b.w };
+    draw_tiles(b, &pl.shown);
+    draw_blockers(pl, b, jw, now);
+    let u = (pl.t / pl.queue.front().map_or(1.0, |p| p.secs())).min(1.0);
+    let t = ease(u);
+    if let Some(Phase::Fall(s)) = pl.queue.front() {
+        let ids = fall_ids(&pl.ids, s, pl.next_id);
+        for (i, c) in s.after.iter().enumerate() {
+            if drawn(*c) {
+                let start = if let Some(&(from, _)) = s.falls.iter().find(|f| f.1 == i) {
+                    b.center(from)
+                } else if s.spawned.contains(&i) {
+                    let n = s.spawned.iter().filter(|&&j| j % b.w == i % b.w).count();
+                    b.center(i) - vec2(0.0, n as f32 * b.cs)
+                } else {
+                    b.center(i)
+                };
+                let moving = start != b.center(i);
+                // falls accelerate (ease-in) and stretch while moving
+                let pose = if moving { Pose { sx: 0.9, sy: 1.12, ..Default::default() } } else { Pose::default() };
+                let at = start.lerp(b.center(i), u * u);
+                draw_piece(jw, *c, at, r, fall(b, at, s.after.len()), now, ids[i], pose);
+            }
+        }
+        return;
+    }
+    for (i, c) in pl.shown.iter().enumerate() {
+        // a charm's pendant is still dropping onto this cell: its piece blooms out of it at 0.55 (#761)
+        let blooming = pl.fx.iter().any(|&(fx, at, t0)| at == i && matches!(fx, effects::Fx::Charm { .. }) && (now - t0) / fx.secs() < 0.55);
+        if !drawn(*c) || blooming {
+            continue;
+        }
+        let mut p = b.center(i);
+        let mut pose = Pose::default();
+        match pl.queue.front() {
+            Some(Phase::Swap(a, bb)) | Some(Phase::Bounce(a, bb)) if i == *a || i == *bb => {
+                let k = if matches!(pl.queue.front(), Some(Phase::Bounce(..))) { 0.5 - (t - 0.5).abs() } else { t };
+                let other = if i == *a { *bb } else { *a };
+                p = p.lerp(b.center(other), k);
+            }
+            Some(Phase::Pop(cleared, ..)) if cleared.contains(&i) => {
+                // squat (wind-up), stretch up, flare white, pop
+                pose = Pose {
+                    sx: keys(u, &[(0.0, 1.0), (0.35, 1.2), (0.55, 0.84), (0.7, 1.04), (1.0, 1.04)]),
+                    sy: keys(u, &[(0.0, 1.0), (0.35, 0.8), (0.55, 1.2), (0.7, 1.0), (1.0, 1.0)]),
+                    dy: keys(u, &[(0.0, 0.0), (0.35, 0.0), (0.55, -0.22), (1.0, -0.28)]),
+                    white: keys(u, &[(0.0, 0.0), (0.5, 0.0), (0.8, 0.9), (1.0, 1.0)]),
+                    scale: keys(u, &[(0.0, 1.0), (0.82, 1.25), (1.0, 0.3)]),
+                    alpha: keys(u, &[(0.0, 1.0), (0.85, 1.0), (1.0, 0.0)]),
+                    halo: keys(u, &[(0.0, 1.0), (0.8, 2.0), (1.0, 2.4)]),
+                    lean: 0.0,
+                    idle: false,
+                };
+            }
+            _ => {
+                if pl.press.is_some_and(|(j, _)| j == i) && c.is_piece() {
+                    // picked up: squat, hop, settle into a hover, then a little wiggle
+                    let h = pl.held;
+                    pose.dy = keys(h / 0.5, &[(0.0, 0.0), (0.15, 0.06), (0.45, -0.3), (0.7, -0.16), (1.0, -0.2)]);
+                    pose.sx = keys(h / 0.5, &[(0.0, 1.0), (0.15, 1.16), (0.4, 0.88), (0.65, 1.05), (1.0, 1.0)]);
+                    pose.sy = keys(h / 0.5, &[(0.0, 1.0), (0.15, 0.84), (0.4, 1.14), (0.65, 0.96), (1.0, 1.0)]);
+                    pose.lean = keys(h / 0.9, &[(0.0, 0.0), (0.6, 0.0), (0.72, -6.0), (0.84, 5.0), (0.94, -2.0), (1.0, 0.0)]);
+                    pose.halo = 1.5;
+                } else if pl.land[i] < 0.32 {
+                    let v = pl.land[i] / 0.32;
+                    pose.sx = keys(v, &[(0.0, 1.2), (0.35, 0.92), (0.7, 1.03), (1.0, 1.0)]);
+                    pose.sy = keys(v, &[(0.0, 0.78), (0.35, 1.1), (0.7, 0.98), (1.0, 1.0)]);
+                } else if pl.pulsing.contains(&pl.ids[i]) {
+                    let k = 0.5 + 0.5 * (now * 4.0).sin();
+                    (pose.scale, pose.halo) = (1.0 + 0.07 * k, 1.3 + 0.6 * k);
+                    jw.glow(p, b.cs * (0.8 + 0.3 * k), fade(GLOW_SELECTED, 0.35 + 0.25 * k));
+                }
+            }
+        }
+        draw_piece(jw, *c, p, r, fall(b, p, pl.shown.len()), now, pl.ids[i], pose);
+    }
+    if let Some((a, c)) = pl.hint {
+        let k = 0.5 + 0.5 * (now * 9.4).sin(); // about 1.5 pulses a second
+        for i in [a, c] {
+            draw_circle_lines(b.center(i).x, b.center(i).y, b.cs * 0.4, b.cs * 0.03, CHARGE_RING.with_alpha(0.3 + 0.3 * k));
+        }
+    }
+    // power pieces going off
+    if let Some(Phase::Pop(cleared, fired, _)) = pl.queue.front() {
+        let fade = 1.0 - u;
+        let (bw, bh) = (b.cs * b.w as f32, b.cs * pl.game.h as f32);
+        for &(i, k) in fired {
+            let c0 = b.center(i);
+            let col = pl.shown[i].color().map_or(WHITE, |c| GEMS[c as usize]);
+            let mut wide = col;
+            wide.a = 0.45 * fade;
+            let core = WHITE.with_alpha(fade);
+            let reach = (u * 2.5).min(1.0);
+            match k {
+                Power::Row | Power::Col => {
+                    let (a, z) = if k == Power::Row {
+                        (vec2(c0.x - (c0.x - b.o.x) * reach, c0.y), vec2(c0.x + (b.o.x + bw - c0.x) * reach, c0.y))
+                    } else {
+                        (vec2(c0.x, c0.y - (c0.y - b.o.y) * reach), vec2(c0.x, c0.y + (b.o.y + bh - c0.y) * reach))
+                    };
+                    draw_line(a.x, a.y, z.x, z.y, b.cs * 0.7, wide);
+                    draw_line(a.x, a.y, z.x, z.y, b.cs * 0.16, core);
+                    for e in [a, z] {
+                        jewel::sparkle(e, b.cs * 0.45, now * 300.0, core);
+                    }
+                }
+                Power::Bomb => {
+                    jw.glow(c0, b.cs * 2.2 * reach, wide);
+                    draw_circle_lines(c0.x, c0.y, b.cs * 1.7 * ease(u), b.cs * 0.12 * fade, core);
+                }
+                Power::Star => {
+                    for &j in cleared {
+                        let q = c0.lerp(b.center(j), reach);
+                        draw_line(c0.x, c0.y, q.x, q.y, b.cs * 0.06, WHITE.with_alpha(0.7 * fade));
+                    }
+                    jw.glow(c0, b.cs * 3.0 * reach, BOLT_GLOW.with_alpha(0.6 * fade));
+                }
+            }
+        }
+    }
+}
+
+/// Frost under the pieces, and clouds, jars, stones, brambles and towers in their cells, as currently shown.
+pub(crate) fn draw_blockers(pl: &Play, b: &Board, jw: &Jewels, now: f32) {
+    for i in 0..pl.shown.len() {
+        let (c, h, seed) = (b.center(i), b.cs * 0.5, i as u32 * 7 + 3);
+        if pl.frost[i] > 0 {
+            jw.frost(c, h, pl.frost[i], now, seed);
+        }
+        if let Cell::Cloud(n) = pl.shown[i] {
+            jw.cloud(c, h, n, now, seed);
+        }
+        match pl.shown[i] {
+            Cell::Stone => jw.stone(c, h, now, seed),
+            Cell::Bramble => jw.bramble(c, h, now, seed),
+            // a tower is drawn once, from its top-left cell, over its 2x2 block
+            Cell::Tower(n, 0) => jw.tower(c + Vec2::splat(h), h, n, now, seed),
+            _ => {}
+        }
+        if let Cell::Jar(ci, n) = pl.shown[i] {
+            jw.jar(c, h, ci as usize, n, now, seed);
+            // the charge, in a corner badge (6 bursts it)
+            let at = c + vec2(0.68, 0.68) * h;
+            draw_circle(at.x, at.y, 0.3 * h, SOCKET_DARK.with_alpha(0.9));
+            draw_circle_lines(at.x, at.y, 0.3 * h, 0.05 * h, GEMS[ci as usize]);
+            text(Style::Caption.px(0.48 * h).tint(WHITE), &n.to_string(), vec2(at.x, at.y + 0.17 * h), 0.5);
+        }
+    }
+}
+
+pub(crate) fn fx(pl: &Play, b: &Board, jw: &Jewels) {
+    let now = get_time() as f32;
+    for &(fx, i, t0) in &pl.fx {
+        // a tower's effect sits on the middle of its 2x2 block, from its top-left cell
+        let c = b.center(i) + if matches!(fx, effects::Fx::Tower { .. }) { Vec2::splat(b.cs * 0.5) } else { Vec2::ZERO };
+        jw.effect(fx, c, b.cs * 0.5, (now - t0) / fx.secs(), i as u32);
+    }
+}

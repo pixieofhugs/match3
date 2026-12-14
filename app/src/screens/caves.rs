@@ -689,20 +689,18 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
             continue;
         }
         let asleep = i != BENCH || !awake;
-        Locket::new(p, rr, if on { 2 } else { VIOLET }).ring(on && t > 1.4).draw(jw, &|q| {
-            use_icon(jw, i, charm, q, rr, m, now);
-            if asleep {
-                draw_circle(q.x, q.y, rr - 1.0 * m, SHADOW.with_alpha(0.6));
-            }
-            if i == BENCH && !awake {
-                icon::draw(Icon::Locked, q, rr * 1.1, WHITE);
-            }
-        });
-        if i != BENCH {
-            // the house's "soon": a sleeping crescent on the locket's shoulder
-            let mc = p + vec2(rr * 0.62, -rr * 0.62);
-            icon::draw(Icon::Moon(icon::Phase::CRESCENT), mc, rr * 0.6, BLANK);
-        }
+        // the lock and "soon" looks are State's; a tap says the line below
+        let why = match i {
+            0 => "I'm still dreaming up outfit magic! soon \u{2728}".to_string(),
+            1 => "I'm still building the moon forge! soon \u{2728}".to_string(),
+            _ => format!("the {} is napping till map level {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]),
+        };
+        let state = match (i, awake) {
+            (BENCH, true) => State::Normal,
+            (BENCH, false) => State::Locked { why: &why, at_level: None },
+            _ => State::Soon,
+        };
+        let tap = Locket::new(p, rr, if on { 2 } else { VIOLET }).ring(on && t > 1.4).state(state).draw(jw, &|q| use_icon(jw, i, charm, q, rr, m, now));
         if brim > 0.0 {
             jw.glow(p, rr * 2.2, fade(STARSHINE, 0.5 * brim));
             draw_arc(p.x, p.y, 40, rr + 5.0 * m, -90.0, 2.6 * m, 360.0 * brim, STARSHINE);
@@ -722,14 +720,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
         if choosing && t >= 0.9 {
             let hit = round_hit(p, rr + 10.0 * m);
             hit_any |= pressed() && hit.contains(pointer());
-            let why = match i {
-                0 => "I'm still dreaming up outfit magic! soon \u{2728}".to_string(),
-                1 => "I'm still building the moon forge! soon \u{2728}".to_string(),
-                _ => format!("the {} is napping till map level {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]),
-            };
-            if asleep {
-                blocked(hit, &why);
-            } else if tapped(hit) {
+            if tap.tapped {
                 chose = Some(i);
             }
         }

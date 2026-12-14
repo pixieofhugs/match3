@@ -135,9 +135,26 @@ Built (ACE-Step, MIT; picked by ear):
 | `music-home` | home rotation 1: Title B (#261) |
 | `music-home-2` | home rotation 2: Night Garden take 1, seed 1201 (#299) |
 | `music-board` | board rotation 1, and its popups; E major (#339) |
-| `music-board-2` | board rotation 2: Marimba 2, seed 1402, D major, 96 BPM; -1 dB at encode (#339) |
 | `music-board-3` | board rotation 3: Dreamy Keys 1, seed 1601, E major, 92 BPM (#339) |
 | `music-hard` | boards of `hard` levels, from their level-start screen to the end; boss track, B minor, ~1:45, `hard-levels.json` idx 0 (seed 1701), sampler seed 2014, rearranged by `rearrange.py` (#308) |
 | `music-focus` | `FocusRun` only, volume 0.45: Drift take 4, seed 1104, no drums (#298) |
+| `music-board-4` | board: synthcello_v1, seed 2101, G major, 100 BPM (more-bgm.json) |
+| `music-board-5` | board: synthcello_v2, seed 2102, G major, 100 BPM (more-bgm.json) |
+| `music-board-6` | board: cloudquest_v2, seed 3302, D major, 120 BPM (more-bgm-bold.json; v1 was out) |
+| `music-board-7` | board: moonfunk_v2, seed 3202, B minor, 98 BPM (more-bgm-bold.json) |
+| `music-board-8` | board: starcascade_v1, seed 3101, E major, 112 BPM (more-bgm-bold.json) |
+| `music-board-9` | board: starcascade_v2, seed 3102, E major, 112 BPM (more-bgm-bold.json) |
+| `music-hard-2` | hard rotation 2, boss: board-moonfunk_v1, seed 3201, B minor, 98 BPM; two dead stops spliced out (more-bgm-bold.json) |
+| `music-focus-2` | focus: shop-cloudkingdom_v1, seed 2801, G major, 88 BPM (more-bgm.json) |
+| `music-focus-3` | focus: focus-strings_v2, seed 2402, E major, 60 BPM (more-bgm.json) |
+| `music-home-choir` | home: focus-choir_v1, seed 2501, A major, 62 BPM (more-bgm.json) |
+| `music-home-storybook-1` | home: board-storybook_v1, seed 2201, D major, 96 BPM (more-bgm.json) |
+| `music-home-storybook-2` | home: board-storybook_v2, seed 2202, D major, 96 BPM (more-bgm.json) |
+| `music-home-cloudkingdom` | home: shop-cloudkingdom_v2, seed 2802, G major, 88 BPM (more-bgm.json) |
+| `music-home-rainyday-1` | home: shop-rainyday_v1, seed 2701, C# minor, 72 BPM (more-bgm.json) |
+| `music-home-rainyday-2` | home: shop-rainyday_v2, seed 2702, C# minor, 72 BPM (more-bgm.json) |
+| `music-home-starrynight-1` | home: shop-starrynight_v1, seed 2601, E major, 76 BPM (more-bgm.json) |
+| `music-home-starrynight-2` | home: shop-starrynight_v2, seed 2602, E major, 76 BPM (more-bgm.json) |
+| `music-home-fairyball` | home: shop-fairyball_v2, seed 3502, A major, 132 BPM (more-bgm-bold.json) |
 
-Home rotates in order each time the home music starts. Normal-level boards rotate the three board tracks the same way, one per new level. Still needed: break, level 100 fortress, creation / first run.
+Board, focus, home and hard each rotate in order (hard rotates two boss tracks): home each time the home music starts, boards one per new level. Job JSONs are in `tools/music/jobs/`; `loop.py` TRACKS carries the same job names and seeds. Still needed: break, level 100 fortress, creation / first run.

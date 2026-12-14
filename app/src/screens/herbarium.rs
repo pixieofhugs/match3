@@ -5,7 +5,7 @@ use crate::plants::{Plants, Stage};
 use coven_meta::bloom::COLLECTIBLES;
 use coven_meta::garden::{Bud, Category, Garden, Species};
 
-const TABS: [(&str, Category); 4] = [("Veggies", Category::Veggies), ("Fruits", Category::Fruits), ("Mushrooms", Category::Mushrooms), ("Flowers", Category::Flowers)];
+const TABS: [(&str, Category); 4] = [("veggies", Category::Veggies), ("fruits", Category::Fruits), ("mushrooms", Category::Mushrooms), ("flowers", Category::Flowers)];
 
 /// The player level whose seeds open category `cat`; None while no level does (its art hasn't landed).
 fn opens_at(cat: Category) -> Option<u32> {
@@ -43,17 +43,14 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
         outline(&edge, 1.2 * m, fade(SILVER, if on { 1.0 } else { 0.5 }));
         let ty = (r.y + n + page.y) / 2.0; // the middle of the part of the ribbon you can see
         if open {
-            text_mid(Style::Body.px(12.0 * m).tint(if on { WHITE } else { fade(WHITE, 0.85) }), &label.to_lowercase(), vec2(r.center().x, ty), 0.5);
+            text_mid(Style::Body.px(12.0 * m).tint(if on { WHITE } else { fade(WHITE, 0.85) }), label, vec2(r.center().x, ty), 0.5);
             if tapped(Rect::new(r.x, r.y, r.w, page.y - r.y)) {
                 *sel = [i, 0];
             }
         } else {
-            icon::draw(Icon::Locked, vec2(r.center().x, r.y + n + 11.0 * m), 20.0 * m, WHITE); // the name waits in the tap hint
-            if let Some(lv) = opens_at(cat) {
-                text_mid(Style::Body.px(12.0 * m).tint(fade(WHITE, 0.85)), &format!("lv {lv}"), vec2(r.center().x, ty + 8.0 * m), 0.5);
-            }
-            let name = label.to_lowercase();
-            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{name} are still growing ✨"), |lv| format!("{name} are napping till lv {lv} ✨")));
+            // the lock and its "lv N" are State::Locked's, on the part of the ribbon you can see; the name waits in the tap hint
+            State::Locked { why: "", at_level: opens_at(cat) }.paint(None, Shape::Rrect(Rect::new(r.x, r.y + n, r.w, page.y - r.y - n), 6.0 * m), m);
+            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{label} are still growing ✨"), |lv| format!("{label} are napping till lv {lv} ✨")));
         }
     }
     rrect_fill(Rect::new(page.x + 4.0 * m, page.y + 6.0 * m, page.w, page.h), 14.0 * m, |_| SHADOW_DEEP.with_alpha(0.6));

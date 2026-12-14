@@ -35,6 +35,18 @@ fn capitals(s: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether line `i` sits in a `&str` const or static, or a fn returning `&'static str` (a label handed to a draw call later).
+/// It is judged by the nearest `fn`, `const` or `static` line at or above it: an item's body ends before the next item.
+fn in_static_str_fn(lines: &[&str], i: usize) -> bool {
+    let item = |l: &str| {
+        let l = l.trim_start();
+        // `pub`, `pub(crate)`, `pub(super)`: drop the visibility word
+        let l = if l.starts_with("pub") { l.split_once(' ').map_or(l, |(_, r)| r) } else { l };
+        ["fn ", "const ", "static "].into_iter().find(|k| l.starts_with(k))
+    };
+    lines[..=i].iter().rev().find_map(|l| item(l).map(|k| (k, *l))).is_some_and(|(k, l)| if k == "fn " { l.contains("&'static str") } else { l.contains("&str") || l.contains("&'static str") })
+}
+
 #[test]
 fn ui_words_are_lowercase() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -52,7 +64,7 @@ fn ui_words_are_lowercase() {
         let lines: Vec<&str> = src.lines().collect();
         for (n, lit) in literals(&src) {
             let line = lines[n - 1];
-            if !SHOWN.iter().any(|s| line.contains(s)) || DISPLAY.iter().any(|d| line.contains(d)) {
+            if !(SHOWN.iter().any(|s| line.contains(s)) || (f.starts_with(root.join("src/screens")) && in_static_str_fn(&lines, n - 1))) || DISPLAY.iter().any(|d| line.contains(d)) {
                 continue;
             }
             for w in capitals(&lit).into_iter().filter(|w| !allow.contains(w)) {
@@ -67,4 +79,24 @@ fn ui_words_are_lowercase() {
 fn capitals_finds_capitalised_words() {
     assert_eq!(capitals("Play stats · v{VERSION}"), vec!["Play"]);
     assert_eq!(capitals("hi, i'm {name}! OK ×3"), Vec::<String>::new());
+}
+
+#[test]
+fn in_static_str_fn_judges_by_the_enclosing_item() {
+    let src = [
+        "fn label() -> &'static str {", // 0
+        "    \"Shown\"",                    // 1
+        "}",
+        "fn plain() -> u32 {", // 3
+        "    \"Key\".len() as u32",          // 4
+        "}",
+        "pub(super) const X: &str = \"Shown\";", // 6
+        "const CARE: [&str; 2] = [",             // 7
+        "    \"Shown\",",                          // 8
+        "];",
+    ];
+    assert!(in_static_str_fn(&src, 1));
+    assert!(!in_static_str_fn(&src, 4));
+    assert!(in_static_str_fn(&src, 6));
+    assert!(in_static_str_fn(&src, 8));
 }

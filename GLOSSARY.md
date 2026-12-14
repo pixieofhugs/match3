@@ -34,10 +34,10 @@ _Avoid_: Turn
 The player's saved-up moves, filled by focus sessions and drawn down by every swap.
 
 **Level**:
-One match-3 board with its own move limit and goals; in the story, one fight against the invaders.
+One match-3 board with its own move limit and goals; in the story, one spell Bumbleina casts (in part 1, to grow and cook).
 
 **Blocker**:
-A board element that gets in the way and is usually a goal: gloom cloud, frost, hex ribbon (on screen: "Hex chain"), mana jar, hex stone, hex bramble, invader tower. Rules in `design/levels.md`.
+A board element that gets in the way and is usually a goal: gloom cloud, frost, hex ribbon (on screen: "Hex chain"), mana jar, hex stone, hex bramble, invader tower (part 2 only, from level 101). In part 1 blockers are weather or stray wild magic, never a villain's work. Rules in `design/levels.md`.
 _Avoid_: Obstacle
 
 **Star seed**:
@@ -53,11 +53,12 @@ _Avoid_: Booster (fine in research notes)
 **Magic item**:
 One satchel item, such as the moon pin or a comet charm.
 
-**Invaders**:
-The evil wizards attacking the Cloud Kingdom.
+**Robo-wizards**:
+The comic villains who took the Cloud Kingdom and drove Bumbleina out. They appear only in part 2 (level 101 on).
+_Avoid_: Invaders, evil wizards
 
 **Kingdom progress**:
-How many levels the player has won, each one pushing the invaders back a step; shown as beads on Main and the Win card.
+How many levels the player has won, each one a step up the sky road home to the Cloud Kingdom; shown as beads on Main and the Win card.
 
 ## Real life
 

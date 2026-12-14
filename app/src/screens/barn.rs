@@ -517,14 +517,21 @@ fn door(jw: &Jewels, k: &Mock, c: Vec2, r: f32, now: f32) {
     for w in pts.windows(2) {
         draw_line(w[0].x, w[0].y, w[1].x, w[1].y, 2.0 * m, SILVER_PALE);
     }
-    // the open leaf, in barn red
-    let sw = 0.55;
+    // the open leaf: a silver-edged panel of barn red with plank lines, swung narrow so it clears the locket before it (#847)
+    let sw = 0.3;
     let x0 = rect.x;
     let pl = [vec2(x0, rect.y + rect.h * 0.3), vec2(x0 - rect.w * sw, rect.y + rect.h * 0.36), vec2(x0 - rect.w * sw, rect.bottom() + 4.0 * m), vec2(x0, rect.bottom())];
-    draw_triangle(pl[0], pl[1], pl[2], BARN_RED);
-    draw_triangle(pl[0], pl[2], pl[3], BARN_RED);
-    draw_line(pl[0].x, pl[0].y, pl[2].x, pl[2].y, 1.5 * m, OUTLINE);
-    draw_line(pl[1].x, pl[1].y, pl[3].x, pl[3].y, 1.5 * m, OUTLINE);
+    let red = fade(BARN_RED, 0.7);
+    draw_triangle(pl[0], pl[1], pl[2], red);
+    draw_triangle(pl[0], pl[2], pl[3], red);
+    for i in 0..4 {
+        let (p, q) = (pl[i], pl[(i + 1) % 4]);
+        draw_line(p.x, p.y, q.x, q.y, 1.5 * m, SILVER_PALE);
+    }
+    for f in [0.33, 0.67] {
+        let (t, b) = (pl[0].lerp(pl[1], f), pl[3].lerp(pl[2], f));
+        draw_line(t.x, t.y, b.x, b.y, 1.0 * m, fade(SILVER_PALE, 0.6));
+    }
     place::caption(c, r, "meadow", false, 0.6, m);
     blocked(round_hit(c, r + 10.0 * m), "new friends will walk in from the meadow \u{2728}");
     let _ = now;
