@@ -64,7 +64,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
 
     // Bumbleina waves hello where the way home arcs over her, on a soft moonlit glow, no ground; the wardrobe opens from her once it is sewn
     jw.glow(k.p(180.0, 312.0), 150.0 * m * (0.95 + 0.05 * (now * 1.2).sin()), fade(GLOW_PINK, 0.16));
-    let glass = chibi::draw(bee.art, chibi::Act::Main, k.r(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3));
+    let glass = chibi::reaction::draw(bee.art, chibi::reaction::Reaction::Hello, k.r(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3));
     screens::speaker(k.p(174.0, 258.0)); // her face in this pose, so her thoughts point at it
     // the journal has its own place beside her; a tap on it opens the journal, not the wardrobe line
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);

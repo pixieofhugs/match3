@@ -92,8 +92,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
                 // drawn 4k up so its rounded corners stay inside the 23 px ring
                 let k = 0.36 * m;
                 let q = p - vec2(0.0, 4.0 * k);
-                screens::bloom::packet(jw, q, k, *g, now);
-                screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Bloom, q + vec2(0.0, 46.0 * k), 45.0 * k);
+                screens::bloom::packet(jw, art, q, k, s, 0.0);
             }
             _ => draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SILVER),
         }

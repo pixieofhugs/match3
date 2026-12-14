@@ -2,7 +2,7 @@
 //! lines; writing back pays one seed and XP and goes back to the garden, and once answered her thanks is written under it.
 //! The earlier pages, the same paper, scroll below.
 use super::*;
-use crate::ui::text::wrap_greedy;
+use crate::ui::{light, text::wrap_greedy};
 use crate::store::Store;
 use coven_meta::copy::Bumbleina;
 use coven_meta::journal::Lines;
@@ -13,6 +13,8 @@ thread_local! {
     /// The answer being typed; it waits here if the player leaves and comes back.
     static DRAFT: RefCell<String> = const { RefCell::new(String::new()) };
     static TYPING: Cell<bool> = const { Cell::new(false) };
+    /// Only set for a reply made on this visit. An old entry opens with dry ink.
+    static WRITTEN_AT: Cell<Option<f64>> = const { Cell::new(None) };
     /// How far the earlier pages are scrolled, in mockup px, and the pointer's last y while dragging them.
     static SCROLL: Cell<(f32, Option<f32>)> = const { Cell::new((0.0, None)) };
 }
@@ -24,14 +26,41 @@ fn type_in(on: bool) {
     macroquad::miniquad::window::show_keyboard(on);
 }
 
-/// Stops typing (hides the soft keyboard), for any way out of the Journal.
-pub fn stop_typing() {
+/// Clear the acknowledgement and hide the soft keyboard on every route out.
+pub fn leave() {
+    WRITTEN_AT.set(None);
     type_in(false);
 }
 
 /// Desktop testing: puts `text` on today's page as a draft, to shoot the Write back plate.
 pub fn set_draft(text: String) {
     DRAFT.with(|d| *d.borrow_mut() = text);
+}
+
+/// Press the seed into a plum wax seal as the last line of ink dries.
+fn seed_seal(jw: &Jewels, sd: Vec2, m: f32, answered: bool, elapsed: f32, calm: bool) {
+    let reveal = if answered { light::ease((elapsed - 0.52) / 0.46) } else { 0.0 };
+    let stamp = if calm { 0.0 } else { jewel::loop_env(reveal) };
+    let r = (16.0 + 3.5 * stamp) * m;
+    if reveal > 0.0 {
+        let at = sd + vec2(0.0, m);
+        light::dot(at + vec2(0.8, 1.6) * m, r, fade(DIARY_INK, 0.24 * reveal));
+        light::dot(at, r, fade(DIARY_INK, reveal));
+        light::ring(at, r - 2.0 * m, 1.0 * m, fade(TOKEN_GOLD, 0.88 * reveal));
+    }
+    jw.glow(sd, (26.0 + 8.0 * stamp) * m, fade(GEMS[3], 0.25 + 0.35 * reveal));
+    icon::draw(Icon::Seeds, sd, (28.0 + 6.0 * reveal + 4.0 * stamp) * m, WHITE);
+    if reveal < 1.0 {
+        draw_circle(sd.x, sd.y, 16.0 * m, SEAL_SHEEN.with_alpha(0.45 * (1.0 - reveal)));
+    }
+    // One fine stroke from the written reply to the seal, gone when the wax sets.
+    if !calm && (0.35..0.98).contains(&elapsed) {
+        let head = light::ease((elapsed - 0.35) / 0.45);
+        let tail = light::ease((elapsed - 0.55) / 0.43);
+        let pen = |u: f32| sd + vec2(-102.0 + 87.0 * u, -3.0 + (u * std::f32::consts::TAU).sin() * 4.0) * m;
+        let points: Vec<_> = (0..=12).map(|i| pen(tail + (head - tail) * i as f32 / 12.0)).collect();
+        light::ink(&points, fade(DIARY_INK, 0.65 * (1.0 - tail)), m);
+    }
 }
 
 /// `day` is today (6am to 6am).
@@ -43,6 +72,8 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     let mut ev = header(jw, &k, "journal", true, None).then_some(Event::Back);
 
     // today's page of the diary you share: her question in her hand, your answer on the ruled lines under it
+    let elapsed = WRITTEN_AT.get().map_or(f32::INFINITY, |at| (get_time() - at) as f32);
+    let calm = screen::reduced();
     let my_ink = INK;
     let question = wrap(Style::SpeechLarge.px(20.0 * m), &me.fill(lines.ask(day)), 270.0 * m);
     let dy = 30.0 * (question.len() as f32 - 2.0).max(0.0);
@@ -79,11 +110,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     // the seed this page pays, pressed into its corner: under a paper wash until you write back
     let answered = !save.can_answer(day);
     let sd = vec2(page.right() - 34.0 * m, page.bottom() - 30.0 * m);
-    jw.glow(sd, 26.0 * m, fade(GEMS[3], if answered { 0.6 } else { 0.25 }));
-    icon::draw(Icon::Seeds, sd, 28.0 * m, WHITE);
-    if !answered {
-        draw_circle(sd.x, sd.y, 16.0 * m, SEAL_SHEEN.with_alpha(0.45));
-    }
+    seed_seal(jw, sd, m, answered, elapsed, calm);
     text(Style::Label.px(13.0 * m).tint(fade(my_ink, 0.7)), "+1", vec2(sd.x - 26.0 * m, sd.y + 5.0 * m), 0.5);
 
     if answered {
@@ -92,8 +119,20 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         for (i, l) in text_lines(said).iter().take(3).enumerate() {
             text(Style::Body.px(16.0 * m).tint(my_ink), l, vec2(field.x + 6.0 * m, row_y(i)), 0.0);
         }
-        for (i, l) in wrap(Style::Speech.px(16.0 * m), &me.fill(lines.thanks(day)), 250.0 * m).iter().take(2).enumerate() {
-            text(Style::Speech.px(16.0 * m).tint(DIARY_INK), l, vec2(field.x + 6.0 * m, row_y(3 + i)), 0.0);
+        // Wrap the complete reply first so letters never jump between ruled lines.
+        let thanks = wrap(Style::Speech.px(16.0 * m), &me.fill(lines.thanks(day)), 250.0 * m);
+        let progress = light::ease(elapsed / 0.62);
+        let count: usize = thanks.iter().take(2).map(|line| line.chars().count()).sum();
+        let mut remaining = if calm { count } else { (count as f32 * progress).round() as usize };
+        let ink = fade(DIARY_INK, if calm { progress } else { 1.0 });
+        for (i, line) in thanks.iter().take(2).enumerate() {
+            let end = line.char_indices().nth(remaining).map_or(line.len(), |(byte, _)| byte);
+            text(Style::Speech.px(16.0 * m).tint(ink), &line[..end], vec2(field.x + 6.0 * m, row_y(3 + i)), 0.0);
+            remaining = remaining.saturating_sub(line.chars().count());
+        }
+        // Keep a new unlock's card on the page. Reopening an old entry never starts an exit.
+        if WRITTEN_AT.get().is_some() && elapsed >= 2.15 && save.news().is_empty() {
+            ev = Some(Event::Back);
         }
     } else {
         let typing = TYPING.with(Cell::get);
@@ -131,9 +170,9 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
             if save.answer(lines, day, &draft).is_some() {
                 store.write(save);
                 DRAFT.with(|d| d.borrow_mut().clear());
+                type_in(false);
+                WRITTEN_AT.set(Some(get_time()));
             }
-            // a level-up (#856) keeps the page open: its card shows under her thanks
-            ev = save.news().is_empty().then_some(Event::Back);
         } else if Link::new("not today", vec2(x(195.0), answer.bottom() + 22.0 * m), 14.0 * m, 0.5).draw().tapped {
 
             ev = Some(Event::Back);

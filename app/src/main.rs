@@ -2,6 +2,7 @@ mod blockers;
 mod chibi;
 mod bumbleina;
 mod effects;
+mod gravity;
 mod jewel;
 mod log;
 mod platform;
@@ -42,21 +43,38 @@ enum Phase {
     Bounce(usize, usize),
     /// cleared, power pieces going off, power pieces created
     Pop(Vec<usize>, Vec<(usize, Power)>, Vec<(usize, Cell)>),
-    Fall(Step),
+    Fall(Step, gravity::Paths),
     /// The blocker hits of the wave that just popped (its `Step`'s clouds, frost, seeds, ribbons, jars,
     /// stones, brambles, towers and bramble growth).
     Hit(Step),
 }
 impl Phase {
+    fn fall(step: Step, width: usize) -> Self {
+        let paths = gravity::paths(&step, width);
+        Self::Fall(step, paths)
+    }
+
     fn secs(&self) -> f32 {
         match self {
             Phase::Swap(..) => 0.12,
             Phase::Bounce(..) => 0.24,
             Phase::Pop(..) => 0.42, // wind-up, stretch, flare, pop
-            Phase::Fall(_) => 0.22,
+            Phase::Fall(..) => gravity::WAVE,
             Phase::Hit(..) => 0.0,
         }
     }
+}
+
+/// Local feedback for a rune meeting a wall. A new press can interrupt the recoil.
+#[derive(Clone, Copy)]
+struct BlockedSwipe {
+    cell: usize,
+    axis: Vec2,
+    elapsed: f32,
+}
+
+impl BlockedSwipe {
+    const DURATION: f32 = 0.23;
 }
 
 #[derive(Clone)]
@@ -72,12 +90,14 @@ struct Play {
     /// Per-cell jewel id, so a jewel keeps its own clocks as it falls.
     ids: Vec<u32>,
     next_id: u32,
-    /// Seconds since each cell's jewel landed (for the landing squash).
-    land: Vec<f32>,
+    /// Contact time and fall height for the jewel in each cell.
+    land: Vec<gravity::Landing>,
     held: f32,
+    blocked_swipe: Option<BlockedSwipe>,
     dust: Vec<Dust>,
     /// Gauge per goal: motes arrived (shown fill eases toward it), total, pulse.
-    filled: Vec<f32>,
+    arrived_motes: Vec<u32>,
+    goal_finished_at: Vec<Option<f32>>,
     shown_fill: Vec<f32>,
     totals: Vec<f32>,
     pulse: Vec<f32>,
@@ -100,6 +120,7 @@ struct Play {
     /// Frost layers as shown, and the break effects playing: (effect, cell, start time).
     frost: Vec<u8>,
     fx: Vec<(effects::Fx, usize, f32)>,
+    tower_hits: Vec<(usize, blockers::TowerHit)>,
     /// Star seeds collected, as shown (each counts when its effect starts).
     seeds: u32,
     /// Ribbons, jars, stones, brambles and towers on the board at the start, for the HUD's "n / N".
@@ -262,10 +283,12 @@ impl Play {
             chain_cleared: [0; 6],
             ids: (0..n as u32).collect(),
             next_id: n as u32,
-            land: vec![9.0; n],
+            land: vec![gravity::Landing::pop(9.0); n],
             held: 0.0,
+            blocked_swipe: None,
             dust: Vec::new(),
-            filled: vec![0.0; g],
+            arrived_motes: vec![0; g],
+            goal_finished_at: Vec::new(),
             shown_fill: vec![0.0; g],
             pulse: vec![0.0; g],
             end_t: 0.0,
@@ -277,6 +300,7 @@ impl Play {
             dead: Default::default(),
             wait_lift: false,
             fx: Vec::new(),
+            tower_hits: Vec::new(),
             seeds: 0,
             wave: 0,
             stop: 0.0,
@@ -347,8 +371,8 @@ impl Play {
         pl.shown = pl.game.cells.clone();
         pl.frost = pl.game.frost.clone();
         pl.seeds = pl.game.seeds_collected;
-        pl.filled = pl.totals.iter().zip(&pl.game.goals).map(|(t, g)| t - g.1 as f32).collect();
-        pl.shown_fill = pl.filled.clone();
+        pl.shown_fill = pl.totals.iter().zip(&pl.game.goals).map(|(t, g)| t - g.1 as f32).collect();
+        pl.arrived_motes = pl.shown_fill.iter().map(|&n| n as u32 * jewel::MOTES_PER_GEM).collect();
         (pl.placed, pl.touched, pl.start) = (r.charms, done > 0, None);
         if done == 0 {
             // #730, #746: killed before the first swap, the lesson card and a charm's guide come back
@@ -768,10 +792,17 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     dead_hook(pl);
     let dt = get_frame_time();
     let now = get_time() as f32;
+    pl.tower_hits.retain(|(_, hit)| now - hit.at < blockers::TowerHit::SECS);
     pl.fx.retain(|&(fx, _, t0)| now - t0 < fx.secs());
     pl.pulsing.retain(|id| pl.ids.contains(id)); // a charm piece pulses until it is matched away
-    pl.land.iter_mut().for_each(|l| *l += dt);
+    pl.land.iter_mut().for_each(|l| l.age += dt);
     pl.pulse.iter_mut().for_each(|p| *p = (*p - dt * 3.0).max(0.0));
+    if let Some(bump) = &mut pl.blocked_swipe {
+        bump.elapsed += dt;
+        if bump.elapsed >= BlockedSwipe::DURATION {
+            pl.blocked_swipe = None;
+        }
+    }
     pl.held = if pl.press.is_some() { pl.held + dt } else { 0.0 };
     // the idle hint (follows the tutorial switch): any touch, swap, item or settling board resets it
     let busy = !teach || !pl.queue.is_empty() || pl.press.is_some() || pl.armed.is_some() || pl.guide.is_some() || pl.over() || pl.frozen || is_mouse_button_down(MouseButton::Left);
@@ -784,13 +815,14 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     }
     let targets = gauge_targets(pl, u);
     for g in jewel::step_dust(&mut pl.dust, &targets, dt, u) {
-        if let Some(f) = pl.filled.get_mut(g) {
-            *f += 1.0 / 7.0; // 7 motes per jewel; a blocker's chip counts from the board, so its dust only lands
+        if let Some(f) = pl.arrived_motes.get_mut(g) {
+            *f += 1; // 7 motes per jewel; a blocker's chip counts from the board, so its dust only lands
             pl.pulse[g] = 1.0;
         }
     }
-    for k in 0..pl.filled.len() {
-        pl.shown_fill[k] += (pl.filled[k] - pl.shown_fill[k]) * (dt * 10.0).min(1.0);
+    for (k, &motes) in pl.arrived_motes.iter().enumerate() {
+        let arrived = motes as f32 / jewel::MOTES_PER_GEM as f32;
+        pl.shown_fill[k] += (arrived - pl.shown_fill[k]) * (dt * 10.0).min(1.0);
     }
     pl.shake *= (1.0 - dt * 12.0).max(0.0);
     if pl.stop > 0.0 {
@@ -811,11 +843,11 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                 platform::buzz(pl.buzz, if blast { platform::Buzz::Blast } else { platform::Buzz::Fire });
             }
         }
-        if let (Phase::Fall(s), 0.0) = (phase, pl.t) {
+        if let (Phase::Fall(s, _), 0.0) = (phase, pl.t) {
             s.spawned.iter().for_each(|&i| pl.dropped[i % b.w] = now); // the column's moon glints as it drops a rune in
         }
         // a dead board reshuffles: twirl's swirl, a word from Bumbleina and the sound, once as the shuffle begins
-        if matches!(phase, Phase::Fall(s) if s.reshuffled) && pl.t == 0.0 {
+        if matches!(phase, Phase::Fall(s, _) if s.reshuffled) && pl.t == 0.0 {
             let (width, mid) = (b.cs * b.w as f32, b.o + vec2(b.cs * b.w as f32, b.cs * pl.game.h as f32) / 2.0);
             pl.fx.push((effects::Fx::Twirl { board: Rect::new(b.o.x, b.o.y, width, b.cs * pl.game.h as f32) }, 0, get_time() as f32));
             screens::toast("reshuffle!", mid);
@@ -829,6 +861,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     pl.wave = 0;
                     pl.shown.swap(a, bb);
                     pl.ids.swap(a, bb);
+                    pl.land.swap(a, bb);
                     platform::buzz(pl.buzz, platform::Buzz::Swap); // as the pieces land
                 }
                 Phase::Pop(cleared, _, created) => {
@@ -838,8 +871,8 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                         if let Some(c) = pl.shown[i].color() {
                             // a goal colour's dust flies to its gauge (only as much as it still needs)
                             let goal = pl.game.goals.iter().position(|g| g.0 == c).filter(|&k| {
-                                let owed = pl.filled[k] + pl.dust.iter().filter(|d| d.goal == Some(k) && d.tally).count() as f32 / 7.0;
-                                owed < pl.totals[k]
+                                let sent = pl.arrived_motes[k] + pl.dust.iter().filter(|d| d.goal == Some(k) && d.tally).count() as u32;
+                                sent < pl.totals[k] as u32 * jewel::MOTES_PER_GEM
                             });
                             jewel::burst(b.center(i), b.cs * 0.34, GEMS[c as usize], goal, &mut pl.dust);
                         }
@@ -847,18 +880,20 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     }
                     for (i, cell) in created {
                         pl.shown[i] = cell;
-                        pl.land[i] = 0.0;
+                        pl.land[i] = gravity::Landing::pop(0.0);
                     }
                 }
-                Phase::Fall(s) => {
+                Phase::Fall(s, paths) => {
                     sfx::play("land"); // encoded quiet (-14 dB): it plays every wave
                     pl.ids = fall_ids(&pl.ids, &s, pl.next_id);
                     pl.next_id += s.spawned.len() as u32;
-                    s.falls.iter().map(|f| f.1).chain(s.spawned.iter().copied()).for_each(|i| pl.land[i] = 0.0);
+                    for i in s.falls.iter().map(|f| f.1).chain(s.spawned.iter().copied()) {
+                        pl.land[i] = if paths.shuffle { gravity::Landing::pop(0.0) } else { gravity::Landing::on_contact(-paths.offsets[i].y, gravity::WAVE) };
+                    }
                     pl.shown = s.after;
                 }
                 Phase::Bounce(..) => platform::buzz(pl.buzz, platform::Buzz::Invalid), // second tick, as it lands back
-                Phase::Hit(Step { clouds, frost, seeds, ribbons, jars, stones, brambles, towers, grew, .. }) => {
+                Phase::Hit(Step { cleared, clouds, frost, seeds, ribbons, jars, stones, brambles, towers, grew, .. }) => {
                     for (i, fx) in stones.into_iter().map(|i| (i, effects::Fx::Stone)).chain(brambles.into_iter().map(|i| (i, effects::Fx::Bramble))) {
                         pl.shown[i] = Cell::Empty;
                         pl.fx.push((fx, i, now));
@@ -868,7 +903,13 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                         for (k, j) in [i, i + 1, i + b.w, i + b.w + 1].into_iter().enumerate() {
                             pl.shown[j] = if left > 0 { Cell::Tower(left, k as u8) } else { Cell::Empty };
                         }
-                        if left == 0 {
+                        pl.tower_hits.retain(|(at, _)| *at != i);
+                        if left > 0 {
+                            let center = b.center(i) + Vec2::splat(b.cs * 0.5);
+                            let source = cleared.iter().map(|&j| (b.center(j) - center) / b.cs)
+                                .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared())).unwrap_or(Vec2::ZERO);
+                            pl.tower_hits.push((i, blockers::TowerHit { at: now, source }));
+                        } else {
                             break_dust(pl, b, "towers", (b.center(i) + b.center(i + b.w + 1)) / 2.0, blockers::HEX);
                             pl.fx.push((effects::Fx::Tower { dir: if ((i % b.w) * 2 + 2) as f32 > b.w as f32 { -1.0 } else { 1.0 } }, i, now));
                         }
@@ -946,6 +987,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     }
     let m = pointer(); // SIGILS_DRAG can swipe the board too
     if is_mouse_button_pressed(MouseButton::Left) || TOUCHED.get() {
+        pl.blocked_swipe = None;
         pl.press = b.at(m, h).map(|i| (i, m));
         // moon pin, shooting star and teacup twirl go off on the tap itself
         if let (Some(k @ (1 | 5 | 6)), Some((i, _))) = (pl.armed, pl.press) {
@@ -980,14 +1022,14 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
 
 /// A drag of `d` from cell `i` that cleared the tap slop: an item's swap or a plain swap (a legal one sets `swapped`).
 fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
-    let (x, y, w) = (i % b.w, i / b.w, b.w);
-    let j = match (d.x.abs() > d.y.abs(), d.x > 0.0, d.y > 0.0) {
-        (true, true, _) if x + 1 < w => i + 1,
-        (true, false, _) if x > 0 => i - 1,
-        (false, _, true) if y + 1 < h => i + w,
-        (false, _, false) if y > 0 => i - w,
-        _ => return,
-    };
+    let axis = if d.x.abs() > d.y.abs() { ivec2(d.x.signum() as i32, 0) } else { ivec2(0, d.y.signum() as i32) };
+    let target = ivec2((i % b.w) as i32, (i / b.w) as i32) + axis;
+    let inside = target.x >= 0 && target.x < b.w as i32 && target.y >= 0 && target.y < h as i32;
+    let neighbour = inside.then(|| target.y as usize * b.w + target.x as usize);
+    if pl.shown[i].is_piece() && neighbour.is_none_or(|j| pl.shown[j].is_fixed()) {
+        pl.blocked_swipe = Some(BlockedSwipe { cell: i, axis: axis.as_vec2(), elapsed: 0.0 });
+    }
+    let Some(j) = neighbour else { return };
     if pl.armed == Some(3) {
         match pl.game.fairy_swap(i, j) {
             Some(steps) => {
@@ -1025,7 +1067,7 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
                     pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
                 }
                 pl.queue.push_back(Phase::Hit(s.clone()));
-                pl.queue.push_back(Phase::Fall(s));
+                pl.queue.push_back(Phase::fall(s, pl.game.w));
             }
         }
         None if pl.shown[i].is_piece() && pl.shown[j].is_piece() => {
@@ -1048,7 +1090,7 @@ fn use_item(pl: &mut Play, k: usize, steps: Vec<Step>, fx: effects::Fx, at: usiz
             pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
         }
         pl.queue.push_back(Phase::Hit(s.clone()));
-        pl.queue.push_back(Phase::Fall(s));
+        pl.queue.push_back(Phase::fall(s, pl.game.w));
     }
 }
 
@@ -1875,18 +1917,6 @@ async fn main() {
                     if save.bank.is_empty() && !gift && pl.queue.is_empty() && !pl.over() {
                         evs.push(Event::BankRanOut);
                     }
-                    if let Some(first) = end_due(&mut pl) {
-                        if first {
-                            let left = pl.game.goal_left();
-                            log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, if pl.game.won() { pl.spare } else { pl.game.moves_left }));
-                            pl.end_t = 0.0;
-                            if pl.game.won() {
-                                platform::buzz(pl.buzz, platform::Buzz::Win);
-                            }
-                            (one_more, gift) = (false, false);
-                        }
-                        evs.push(if pl.game.won() { Event::LevelWon } else { Event::LevelLost });
-                    }
                 }
                 if mode == Screen::BankEmpty && !save.bank.is_empty() {
                     evs.push(Event::BankRefilled);
@@ -1900,6 +1930,21 @@ async fn main() {
                 screens::board::fx(&pl, &b, &jw);
                 if screens::hud::draw(&mut pl, idx + 1, save.bank.moves, u, &jw, &b, &save.satchel, live) {
                     evs.push(Event::OpenPause);
+                }
+                // On the finishing move, give the last mark time to land before the end card covers the spell.
+                if live && !screens::hud::finishing_goal(&pl, get_time() as f32) {
+                    if let Some(first) = end_due(&mut pl) {
+                        if first {
+                            let left = pl.game.goal_left();
+                            log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, if pl.game.won() { pl.spare } else { pl.game.moves_left }));
+                            pl.end_t = 0.0;
+                            if pl.game.won() {
+                                platform::buzz(pl.buzz, platform::Buzz::Win);
+                            }
+                            (one_more, gift) = (false, false);
+                        }
+                        evs.push(if pl.game.won() { Event::LevelWon } else { Event::LevelLost });
+                    }
                 }
                 jewel::draw_dust(&pl.dust, u);
                 if let Some(g) = pl.guide.filter(|_| live) {
@@ -2044,7 +2089,7 @@ async fn main() {
                 pl.hint = None;
             }
             if mode == Screen::Journal && to != mode {
-                screens::journal::stop_typing(); // however it's left, the keyboard goes
+                screens::journal::leave();
             }
             if mode == Screen::BodyCharms && to != mode {
                 screens::body_charms::stop_typing();
@@ -2509,6 +2554,27 @@ mod tests {
         assert_eq!(fall(&b, vec2(0.0, 240.0), 16), 1.0);
         assert_eq!(fall(&b, vec2(0.0, 60.0), 16), 0.0);
     }
+    #[test]
+    fn a_swipe_into_a_stone_or_off_the_board_only_moves_the_held_rune() {
+        let level = parse(include_str!("../../levels/0056.txt")).unwrap();
+        let mut pl = Play::new(&level, 56, 1);
+        let b = Board { o: Vec2::ZERO, cs: 40.0, w: pl.game.w };
+        let h = pl.game.h;
+        let stone = pl.shown.iter().position(|&c| c == Cell::Stone).unwrap();
+        let cells = pl.game.cells.clone();
+        let moves = pl.game.moves_left;
+        for (i, axis) in [(stone - 1, Vec2::X), (0, -Vec2::X), (0, -Vec2::Y)] {
+            swipe(&mut pl, &b, h, i, axis * b.cs);
+            let bump = pl.blocked_swipe.take().unwrap();
+            assert_eq!((bump.cell, bump.axis), (i, axis));
+            assert!(pl.queue.is_empty() && !pl.swapped);
+            assert_eq!(pl.game.moves_left, moves);
+            assert_eq!(pl.game.cells, cells);
+        }
+        swipe(&mut pl, &b, h, stone, Vec2::X * b.cs);
+        assert!(pl.blocked_swipe.is_none());
+    }
+
     #[test]
     fn a_swap_with_an_intro_up_clears_it_and_marks_it_seen() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
