@@ -38,6 +38,7 @@ pub mod place;
 pub mod poke;
 pub mod pot_sheet;
 pub mod records;
+mod runes;
 pub mod reunion;
 pub mod settings;
 pub mod stop_nudge;
