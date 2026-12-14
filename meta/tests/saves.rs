@@ -134,7 +134,11 @@ fn no_body_charms_era_save_starts_with_the_four_defaults() {
 #[test]
 fn no_rooms_era_save_wears_her_titles_outfit() {
     let s = load("v1_no_rooms");
-    let me = s.bumbleina.unwrap();
+    let me = s.bumbleina.clone().unwrap();
+    let mut dressed = s.clone();
+    dressed.meet(coven_meta::copy::Bumbleina { worn: Some(1), ..me.clone() });
+    let back = Save::from_json(&dressed.to_json()).unwrap().bumbleina.unwrap();
+    assert_eq!((back.worn, back.pronouns), (Some(1), me.pronouns.clone()), "a change survives a restart, pronouns untouched");
     assert_eq!((s.bank.moves, me.title, me.worn), (77, coven_meta::copy::Title::Prince, None), "from before the wardrobe (#851): the title's outfit");
     assert_eq!(s.records, Default::default(), "from before the record player (#852): each place's old rotation");
     assert_eq!(load("v1_current").records.stack(coven_meta::records::FOCUS), [2, 8, 9, 13], "her own stacks are kept");
