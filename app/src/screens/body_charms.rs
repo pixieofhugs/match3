@@ -69,12 +69,19 @@ pub fn rises(jw: &Jewels, m: f32) {
 /// `charms` hung from a garland across the screen at mock y `y` (sag 22, evenly spaced), each 46 below its hook.
 /// `look(i)` lights charm `i`, `label(i)` captions it, `count(i)` badges it. The tapped one and its centre, if any.
 pub fn row(jw: &Jewels, k: &Mock, y: f32, charms: &[BodyCharm], look: &dyn Fn(usize) -> Lit, label: &dyn Fn(usize) -> String, count: &dyn Fn(usize) -> u32) -> Option<(usize, Vec2)> {
+    row_at(jw, k, y, false, charms, look, label, count)
+}
+
+/// `row`, and with `level` every charm (so every label) hangs at the same height, 46 under the garland's ends.
+#[allow(clippy::too_many_arguments)]
+pub fn row_at(jw: &Jewels, k: &Mock, y: f32, level: bool, charms: &[BodyCharm], look: &dyn Fn(usize) -> Lit, label: &dyn Fn(usize) -> String, count: &dyn Fn(usize) -> u32) -> Option<(usize, Vec2)> {
     let (m, t) = (k.m, get_time() as f32);
     let gp = garland(k.p(30.0, y), k.p(360.0, y), 22.0 * m, 24, 4, m);
     let mut hit = None;
     for (j, c) in charms.iter().enumerate() {
         let hook = gp((j as f32 + 0.5) / charms.len() as f32);
         let at = hook + vec2((t * 1.1 + j as f32).sin() * 1.5 * m, 46.0 * m);
+        let at = if level { vec2(at.x, k.p(0.0, y + 46.0).y) } else { at };
         let l = label(j);
         if BodyLocket::new(at, 24.0 * m, c).hook(hook).lit(look(j)).label(&l).count(count(j)).draw(jw).tapped {
             hit = Some((j, at));

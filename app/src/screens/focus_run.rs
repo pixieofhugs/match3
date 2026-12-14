@@ -13,6 +13,7 @@ pub fn wandered(n: u32) -> String {
 
 thread_local!(static SEAL: std::cell::Cell<Option<(u32, f64)>> = const { std::cell::Cell::new(None) });
 const SEAL_SECS: f64 = 5.0;
+const SEAL_FADE: f64 = 0.6; // the pill fades out over its last this-many seconds
 
 /// What Begin just paid from the old session's seal; FocusRun's top pill shows it for a few seconds.
 pub fn note_seal(paid: Option<u32>) {
@@ -20,12 +21,10 @@ pub fn note_seal(paid: Option<u32>) {
     SEAL.set(paid.map(|n| (n, get_time())));
 }
 
-/// The top pill's text: the seal's payout for `SEAL_SECS` after it was noted, then the break's hint.
-fn seal_line(seal: Option<(u32, f64)>, now: f64) -> String {
-    match seal.filter(|&(_, at)| now - at < SEAL_SECS) {
-        Some((n, _)) => format!("+{n} from your last cast"),
-        None => "Play opens after the break".to_string(),
-    }
+/// The top pill's text and alpha: the seal's payout for `SEAL_SECS` after it was noted, fading out at the end.
+fn seal_line(seal: Option<(u32, f64)>, now: f64) -> Option<(String, f32)> {
+    let a = |at: f64| ((SEAL_SECS - (now - at)) / SEAL_FADE).min(1.0) as f32;
+    seal.filter(|&(_, at)| now - at < SEAL_SECS).map(|(n, at)| (format!("+{n} from your last cast"), a(at)))
 }
 
 /// The session clock and pay loop. `now` is whole real seconds, and is all that's stored. Desktop's F key runs the
@@ -225,9 +224,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     }
     // the header's back is the peek at the garden: the session keeps running (#594)
     let mut ev = header(jw, &k, "", true, None).then_some(Event::Back);
-    text(Style::Label.px(13.0 * m).tint(LABEL), &format!("focus · {n} min"), vec2(k.p(72.0, 0.0).x, k.p(0.0, 50.0).y), 0.0);
-    let pill = k.r(184.0, 21.0, 194.0, 32.0); // wide enough for "Play opens after the break" (#798)
-    notice(pill, &seal_line(SEAL.get(), get_time()));
+    if let Some((line, a)) = seal_line(SEAL.get(), get_time()) {
+        notice(k.r(184.0, 21.0, 194.0, 32.0), &line, a);
+    }
     text(Style::Small.px(11.0 * m).tint(LABEL), "T H E   M A G I C   I S", vec2(k.p(195.0, 0.0).x, k.p(0.0, 77.0).y), 0.5);
     let stage = ["a tiny spark", "glimmering", "glowing", "shining bright", "radiant!"][((f * 5.0) as usize).min(4)];
     jw.glow(k.p(195.0, 96.0), 70.0 * m, GLOW_SUN.with_alpha(0.25 + 0.4 * f));
@@ -282,7 +281,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
         }
     };
     let count = |i: usize| save.body_charms.count(&charms[i].name, now, off);
-    let tapped = super::body_charms::row(jw, &k, 616.0, &charms, &look, &|i| charms[i].name.clone(), &count);
+    let tapped = super::body_charms::row_at(jw, &k, 616.0, true, &charms, &look, &|i| charms[i].name.clone(), &count);
     let Some(s) = save.focus.as_mut() else { return ev };
     // pause / resume and end early: round lockets like Main's
     let pause = Locket::new(k.p(118.0, 752.0), 30.0 * m, Gem::SKY).label(if paused { "resume" } else { "pause" });
@@ -366,10 +365,12 @@ mod seal_line_tests {
     }
 
     #[test]
-    fn seal_shows_for_five_seconds() {
-        assert_eq!(seal_line(Some((40, 10.0)), 14.9), "+40 from your last cast");
-        assert_eq!(seal_line(Some((40, 10.0)), 15.0), "Play opens after the break");
-        assert_eq!(seal_line(None, 0.0), "Play opens after the break");
+    fn seal_shows_for_five_seconds_then_fades() {
+        assert_eq!(seal_line(Some((40, 10.0)), 11.0), Some(("+40 from your last cast".to_string(), 1.0)));
+        let (_, a) = seal_line(Some((40, 10.0)), 14.7).unwrap();
+        assert!((a - 0.5).abs() < 1e-3);
+        assert_eq!(seal_line(Some((40, 10.0)), 15.0), None);
+        assert_eq!(seal_line(None, 0.0), None);
     }
 }
 

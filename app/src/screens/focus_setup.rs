@@ -59,10 +59,10 @@ const CARD: [f32; 4] = [16.0, 682.0, 358.0, 78.0];
 const SEAL_LINK_Y: f32 = 726.0;
 const BEGIN: [f32; 4] = [36.0, 766.0, 318.0, 62.0];
 
-/// The ward's tap rect for `n` lockets centred on (`cx`, `cy`): its ellipse and the "warded" caption under it.
+/// The ward's tap rect for `n` lockets centred on (`cx`, `cy`): its ellipse.
 fn ward_hit(cx: f32, cy: f32, n: usize, m: f32) -> Rect {
     let wr = vec2((n.max(1) as f32 - 1.0) * 19.0 * m + 36.0 * m, 26.0 * m);
-    Rect::new(cx - wr.x, cy - wr.y, 2.0 * wr.x, 2.0 * wr.y + 18.0 * m)
+    Rect::new(cx - wr.x, cy - wr.y, 2.0 * wr.x, 2.0 * wr.y)
 }
 
 /// The length she opens on: the last session's, or the default the first time.
@@ -71,7 +71,7 @@ pub fn last_length(save: &Save) -> u32 {
 }
 
 /// The ward row centred at mock y `cy`: one locket per app that's on (its initial in it), up to five and a "+n",
-/// on a silver chain inside a breathing dotted ellipse, "warded" under it. Returns its tap rect.
+/// on a silver chain inside a breathing dotted ellipse. Returns its tap rect.
 fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], cy: f32, now: f32) -> Rect {
     let m = k.m;
     let on: Vec<_> = apps.iter().filter(|a| a.on).collect();
@@ -99,7 +99,6 @@ fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], cy: f32, now: f
     if n == 0 {
         jewel::sparkle(vec2(cx, cy), 9.0 * m, now * 20.0, fade(SILVER, 0.6)); // nothing warded yet: an empty ward
     }
-    text(Style::Caption.px(12.0 * m).tint(LABEL), "warded", vec2(cx, cy + wr.y + 12.0 * m), 0.5);
     hit
 }
 

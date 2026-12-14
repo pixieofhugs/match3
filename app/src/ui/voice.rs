@@ -12,11 +12,11 @@
 use crate::*;
 
 /// A Notice (see the module doc): the game's own status line in `r`, one dark pill with silver words, no tail.
-pub fn notice(r: Rect, line: &str) {
+pub fn notice(r: Rect, line: &str, a: f32) {
     let m = Mock::new().m;
-    rrect_fill(r, r.h / 2.0, |_| PILL_DARK); // the secondary pill: dark fill, silver stroke
-    outline(&rrect_points(r, r.h / 2.0), 1.5 * m, SILVER);
-    text_mid(Style::Label.px(12.0 * m).fit(line, r.w - 20.0 * m).tint(SILVER), line, r.center(), 0.5);
+    rrect_fill(r, r.h / 2.0, |_| fade(PILL_DARK, a)); // the secondary pill: dark fill, silver stroke
+    outline(&rrect_points(r, r.h / 2.0), 1.5 * m, fade(SILVER, a));
+    text_mid(Style::Label.px(12.0 * m).fit(line, r.w - 20.0 * m).tint(fade(SILVER, a)), line, r.center(), 0.5);
 }
 
 /// Bumbleina's bubble (#230): why a tap can't act, or a first-time hint, near where it was asked for.
