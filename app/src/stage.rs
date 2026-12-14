@@ -3,10 +3,10 @@
 //! batch, #313). Modules that draw import these by name, which shadows macroquad's prelude (as `jewel::draw_circle` does).
 #![allow(clippy::disallowed_methods)] // the one place that calls macroquad's draw_* (clippy.toml)
 use crate::screen::{self, Part};
+use crate::ui::local::Local;
 use crate::{fade, get_time, Jewels, Mock};
 use macroquad::models::Vertex;
 use macroquad::prelude::*;
-use std::cell::{Cell, RefCell};
 
 #[derive(Clone, Copy)]
 struct Xf {
@@ -20,22 +20,20 @@ struct Xf {
 }
 const ID: Xf = Xf { id: true, a: 1.0, s: 1.0, c: Vec2::ZERO, dy: 0.0, trace: 1.0, live: true };
 
-thread_local! {
-    /// The popup layer's opacity (`screen::Shown::alpha`), multiplied into every shape. Stage alpha reaches everything a
-    /// popup draws (all its primitives come through these wrappers), so the layer fades with no render target and no flush (#396).
-    static LAYER: Cell<f32> = const { Cell::new(1.0) };
-    /// The popup panel's top-centre (part 0), where its star lands and leaves from, and the part being drawn.
-    static PANEL: Cell<Option<Vec2>> = const { Cell::new(None) };
-    static CUR: Cell<usize> = const { Cell::new(0) };
-    static XF: Cell<Xf> = const { Cell::new(ID) };
-    /// Back and Close answer taps whatever their part is doing.
-    static FORCE: Cell<bool> = const { Cell::new(false) };
-    /// Centres of the parts drawn this frame, and of the screen that was leaving (frozen when its exit began).
-    static DECL: RefCell<Vec<Vec2>> = const { RefCell::new(Vec::new()) };
-    static FROM: RefCell<Vec<Vec2>> = const { RefCell::new(Vec::new()) };
-    static WAS_LEAVING: Cell<bool> = const { Cell::new(false) };
-    static SEEN_LEAVE: Cell<bool> = const { Cell::new(false) };
-}
+/// The popup layer's opacity (`screen::Shown::alpha`), multiplied into every shape. Stage alpha reaches everything a
+/// popup draws (all its primitives come through these wrappers), so the layer fades with no render target and no flush (#396).
+static LAYER: Local<f32> = Local::new(1.0);
+/// The popup panel's top-centre (part 0), where its star lands and leaves from, and the part being drawn.
+static PANEL: Local<Option<Vec2>> = Local::new(None);
+static CUR: Local<usize> = Local::new(0);
+static XF: Local<Xf> = Local::new(ID);
+/// Back and Close answer taps whatever their part is doing.
+static FORCE: Local<bool> = Local::new(false);
+/// Centres of the parts drawn this frame, and of the screen that was leaving (frozen when its exit began).
+static DECL: Local<Vec<Vec2>> = Local::new(Vec::new());
+static FROM: Local<Vec<Vec2>> = Local::new(Vec::new());
+static WAS_LEAVING: Local<bool> = Local::new(false);
+static SEEN_LEAVE: Local<bool> = Local::new(false);
 
 /// The current part's transform with the popup layer's alpha folded in.
 fn cur() -> Xf {

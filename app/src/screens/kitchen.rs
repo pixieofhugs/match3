@@ -3,6 +3,7 @@
 //! window's ring of 24 dots fills with focus minutes. "Set a pot" turns the row into the pantry's ingredients; "collect
 //! dinner" plays "I made dinner!" into the pantry. The recipe book opens from the row: found recipes set in one tap.
 use super::garden::grown;
+use crate::ui::local::Local;
 use super::place::{self, ease, pop};
 use super::*;
 use crate::plants::{Plants, Stage};
@@ -12,7 +13,7 @@ use coven_meta::kitchen::{self, Dish, Ingredient, Lack, AMBER, FIRE_COST, MAX_BU
 use coven_meta::xp::{level_of, Unlock};
 use coven_meta::Save;
 use super::sweep::{self, over_locket, Sweep};
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::f32::consts::{FRAC_PI_2, PI};
 
 const AMBER_GEM: usize = AMBER as usize;
@@ -46,41 +47,41 @@ struct Drag {
     lifted: bool,
 }
 
+static DRAG: Local<Option<Drag>> = Local::new(None);
+/// An ingredient let go off the pot, floating back to the shelf: which one, where it was let go, and when.
+static HOME: Local<Option<(Ingredient, Vec2, f64)>> = Local::new(None);
+static PICK: Local<usize> = Local::new(0);
+/// A drag along the burner lockets (#812), the dishes it has collected so far, and their pops: (when, locket).
+static SWEEP: Local<Option<Sweep>> = Local::new(None);
+static GOT: Local<Vec<(usize, Dish)>> = Local::new(Vec::new());
+/// Pop sounds waiting for their ring: (when, sound).
+static SOUNDS: Local<Vec<(f64, &'static str)>> = Local::new(Vec::new());
+static POPS: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
+static MODE: Local<Mode> = Local::new(Mode::Burners);
+/// Where the book returns to.
+static BOOK_FROM: Local<Mode> = Local::new(Mode::Burners);
+static SEL: Local<Picks> = Local::new([None; 3]);
+/// The dish just collected on a burner, offered again on its plate while the burner stays empty.
+static AGAIN: Local<Option<(usize, Dish)>> = Local::new(None);
+/// Ingredient taps and mixes that matched no recipe since the last cook, for the `cook` log line.
+static TRIES: Local<(u32, u32)> = Local::new((0, 0));
+/// The last tap on the hero pot: when, and whether it had nothing to do (it wiggles).
+static TAP: Local<(f64, bool)> = Local::new((-9.0, false));
+/// The recipe tapped in the book.
+static CHOSEN: Local<Option<Dish>> = Local::new(None);
+/// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
+static OPEN: Local<f64> = Local::new(-9.0);
+/// The cooking moment: (when, what went in, the dish, whether it was a new recipe).
+static COOK: Local<Option<(f64, Picks, Dish, bool)>> = Local::new(None);
+/// The dinner moment: (when, its burner, the dish).
+static DINNER: Local<Option<(f64, usize, Dish)>> = Local::new(None);
+/// Desktop testing: the moment held this many seconds in (setting a pot: cooking; else the picked burner's dinner).
+static PINNED: Local<Option<f32>> = Local::new(None);
+/// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T).
+static HELD: Local<Option<f32>> = Local::new(None);
 thread_local! {
-    static DRAG: Cell<Option<Drag>> = const { Cell::new(None) };
-    /// An ingredient let go off the pot, floating back to the shelf: which one, where it was let go, and when.
-    static HOME: Cell<Option<(Ingredient, Vec2, f64)>> = const { Cell::new(None) };
-    static PICK: Cell<usize> = const { Cell::new(0) };
-    /// A drag along the burner lockets (#812), the dishes it has collected so far, and their pops: (when, locket).
-    static SWEEP: RefCell<Option<Sweep>> = const { RefCell::new(None) };
-    static GOT: RefCell<Vec<(usize, Dish)>> = const { RefCell::new(Vec::new()) };
-    /// Pop sounds waiting for their ring: (when, sound).
-    static SOUNDS: RefCell<Vec<(f64, &'static str)>> = const { RefCell::new(Vec::new()) };
-    static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
-    static MODE: Cell<Mode> = const { Cell::new(Mode::Burners) };
-    /// Where the book returns to.
-    static BOOK_FROM: Cell<Mode> = const { Cell::new(Mode::Burners) };
-    static SEL: Cell<Picks> = const { Cell::new([None; 3]) };
-    /// The dish just collected on a burner, offered again on its plate while the burner stays empty.
-    static AGAIN: Cell<Option<(usize, Dish)>> = const { Cell::new(None) };
-    /// Ingredient taps and mixes that matched no recipe since the last cook, for the `cook` log line.
-    static TRIES: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
-    /// The last tap on the hero pot: when, and whether it had nothing to do (it wiggles).
-    static TAP: Cell<(f64, bool)> = const { Cell::new((-9.0, false)) };
-    /// The recipe tapped in the book.
-    static CHOSEN: Cell<Option<Dish>> = const { Cell::new(None) };
     /// The `seen` this visit to the book draws "new!" from; None until the book opens.
     static SHOWN_FROM: Cell<Option<usize>> = const { Cell::new(None) };
-    /// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
-    static OPEN: Cell<f64> = const { Cell::new(-9.0) };
-    /// The cooking moment: (when, what went in, the dish, whether it was a new recipe).
-    static COOK: Cell<Option<(f64, Picks, Dish, bool)>> = const { Cell::new(None) };
-    /// The dinner moment: (when, its burner, the dish).
-    static DINNER: Cell<Option<(f64, usize, Dish)>> = const { Cell::new(None) };
-    /// Desktop testing: the moment held this many seconds in (setting a pot: cooking; else the picked burner's dinner).
-    static PINNED: Cell<Option<f32>> = const { Cell::new(None) };
-    /// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T).
-    static HELD: Cell<Option<f32>> = const { Cell::new(None) };
     /// The dishes, in `Dish::ALL` order.
     static ART: [Texture2D; 12] = [
         include_bytes!("../../art/kitchen/pumpkin-soup.png").as_slice(),
@@ -96,8 +97,7 @@ thread_local! {
         include_bytes!("../../art/kitchen/dragonfruit-bowl.png").as_slice(),
         include_bytes!("../../art/kitchen/punch.png").as_slice(),
     ]
-    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
-}
+    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));}
 
 /// How far apart a sweep's collect beats start, in seconds.
 const STAGGER: f64 = 0.12;

@@ -2,8 +2,8 @@
 //! Selected, Disabled, Locked and Soon look the same on a pill, a locket, a tile and a row. Change a look here and
 //! every screen follows. A press squashes the control (`squash`); `control::tap` starts it and ticks.
 use crate::ui::{icon::{self, MOON_GLOW}, text::Style, theme::*};
+use crate::ui::local::Local;
 use crate::*;
-use std::cell::Cell;
 
 /// What a control is doing. `Disabled` and `Locked` carry the line a tap says (#230); `Locked` may carry the level that
 /// opens it; `Soon` is not made yet.
@@ -125,7 +125,7 @@ const PRESS_TO: f32 = 0.95;
 const SQUASH_SECS: f64 = 0.06;
 const SETTLE_SECS: f64 = 0.14;
 
-thread_local!(static PRESS: Cell<Option<(Vec2, f64)>> = const { Cell::new(None) });
+static PRESS: Local<Option<(Vec2, f64)>> = Local::new(None);
 
 /// A tap landed on the control centred at `c`: its squash starts. Called by `control::tap` only.
 pub(crate) fn press(c: Vec2) {

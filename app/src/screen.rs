@@ -1,6 +1,8 @@
 //! Headless screen flow: input events in, next screen plus effects out. No macroquad, no drawing.
 //! Routes follow the "Screens and routing" table in `design/ui/README.md`.
 
+use crate::ui::local::Local;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Screen {
     /// The hub (the garden). The start screen.
@@ -351,12 +353,10 @@ impl Screen {
     }
 }
 
-thread_local! {
-    static REDUCED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static ARRIVAL: std::cell::Cell<(f32, bool)> = const { std::cell::Cell::new((f32::INFINITY, false)) };
-    static POPUP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static WIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+static REDUCED: Local<bool> = Local::new(false);
+static ARRIVAL: Local<(f32, bool)> = Local::new((f32::INFINITY, false));
+static POPUP: Local<bool> = Local::new(false);
+static WIN: Local<bool> = Local::new(false);
 /// The current popup is Win (#359): its parts follow `win_part_at`.
 pub fn set_win(on: bool) {
     WIN.set(on);

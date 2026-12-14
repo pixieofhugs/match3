@@ -1,5 +1,6 @@
 //! "FocusSetup": wind the spell dial to the minutes to focus (5 to 60); Begin starts it at `now`.
 use super::*;
+use crate::ui::local::Local;
 use coven_meta::focus::{Preset, DEFAULT_PRESET};
 use coven_meta::Save;
 use std::collections::HashMap;
@@ -111,10 +112,8 @@ fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], labels: &HashMa
 
 const POP_SECS: f32 = 0.2;
 type Socks = (([bool; 6], f32), [f32; 6]);
-thread_local! {
-    /// ((sockets lit last frame, when last drawn), when each socket last popped)
-    static SOCK: std::cell::Cell<Socks> = const { std::cell::Cell::new((([false; 6], -9.0), [-9.0; 6])) };
-}
+/// ((sockets lit last frame, when last drawn), when each socket last popped)
+static SOCK: Local<Socks> = Local::new((([false; 6], -9.0), [-9.0; 6]));
 
 /// How many of the six rune sockets a spell of `n` minutes lights: one per five minutes.
 fn sockets_lit(n: u32) -> usize {

@@ -2,7 +2,7 @@
 //! arch in the house star frame, a name plaque under it, a picker row of gem lockets, a rising plate, and the pantry
 //! locket where the place's goods land. Only the hero's contents and the moment differ between places.
 use super::*;
-use std::cell::Cell;
+use crate::ui::local::Local;
 
 /// Smoothstep.
 pub fn ease(u: f32) -> f32 {
@@ -21,7 +21,7 @@ pub fn pop(t: f32, t0: f32, dur: f32) -> f32 {
 
 /// Seconds since the screen opened (`since` is `get_time()` at that moment), for the lockets blooming in one by one and
 /// the plant popping in.
-pub fn opened(since: &Cell<f64>) -> f32 {
+pub fn opened(since: &Local<f64>) -> f32 {
     (get_time() - since.get()) as f32
 }
 
@@ -81,10 +81,8 @@ pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, when: &str, why: &str, m: f32) {
     blocked(round_hit(c, r + 10.0 * m), why);
 }
 
-thread_local! {
-    /// The opening (`get_time()`) whose first tap is logged: one `place_first_tap` per visit.
-    static FIRST_TAP: Cell<f64> = const { Cell::new(f64::NAN) };
-}
+/// The opening (`get_time()`) whose first tap is logged: one `place_first_tap` per visit.
+static FIRST_TAP: Local<f64> = Local::new(f64::NAN);
 
 /// Logs `place_first_tap` on the first tap after the place opened at `open` (`get_time()`), once per visit (#734).
 /// `was_locket` is 1 when the tap hit one of the picker's `lockets` (centre and drawn radius, hit as in `sleeping`).

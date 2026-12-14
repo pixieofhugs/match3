@@ -4,10 +4,10 @@
 //! the record drops and a gold ring flashes out, the arm settles back. Tap a disc in the stack to take it off; one
 //! always stays. Picking a place plays its record on the platter.
 use super::*;
+use crate::ui::local::Local;
 use crate::ui::light::{arc, dot, ease, light, ring};
 use coven_meta::records::{Records, PLACES};
 use coven_meta::Save;
-use std::cell::Cell;
 use std::f32::consts::{PI, TAU};
 
 // a sleeve's cover picture, drawn in light
@@ -48,11 +48,9 @@ const RECORDS: [(usize, &str, usize, usize); 22] = [
     (23, "dreamy keys", KEYS, Gem::SUN),
 ];
 
-thread_local! {
-    /// The picked place, and when the last record landed on the platter.
-    static PLACE: Cell<usize> = const { Cell::new(0) };
-    static DROPPED: Cell<f64> = const { Cell::new(f64::NEG_INFINITY) };
-}
+/// The picked place, and when the last record landed on the platter.
+static PLACE: Local<usize> = Local::new(0);
+static DROPPED: Local<f64> = Local::new(f64::NEG_INFINITY);
 
 /// The record for music track `slot`.
 fn record(slot: usize) -> (usize, &'static str, usize, usize) {

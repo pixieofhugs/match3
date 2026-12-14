@@ -1,5 +1,6 @@
 //! "Win" (#363, #406, from main.rs): the spell cast, its stamps, the road home and Next level.
 use super::*;
+use crate::ui::local::Local;
 
 /// The spare sparks (one bonus mana per leftover move, #853) counting up from 0 as the last stamp lands.
 pub(crate) fn win_reward(moves_left: u32, t: f32) -> f32 {
@@ -233,10 +234,8 @@ mod loot_tests {
     }
 }
 
-thread_local! {
-    /// Win's clock the frame before, for the stamp sounds.
-    static STAMPED: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
-}
+/// Win's clock the frame before, for the stamp sounds.
+static STAMPED: Local<f32> = Local::new(0.0);
 /// The results whose stamp lands (0.92 + 0.16 s × j) between last frame's clock and this one's.
 pub(crate) fn stamps_crossed(prev: f32, t: f32, n: usize) -> Vec<usize> {
     (0..n).filter(|&j| (prev < 0.72 + 0.16 * j as f32 + 0.2) && t >= 0.72 + 0.16 * j as f32 + 0.2).collect()

@@ -3,6 +3,7 @@
 //! A `Style` is a role (a title, a plate, a caption); it sets the face, the drop shadow, the colour and the size,
 //! and a caller may override the last two with `.px(size)` and `.tint(colour)`.
 use crate::stage::draw_text_ex;
+use crate::ui::local::Local;
 use crate::ui::icon::{self, Icon};
 use crate::ui::theme::*;
 use macroquad::prelude::*;
@@ -41,10 +42,10 @@ struct Metrics {
     scale: f32,
 }
 
+/// The hand `Face::Voice` writes in.
+static HAND: Local<usize> = Local::new(0);
 thread_local! {
     static FONTS: RefCell<Vec<(Font, Metrics)>> = const { RefCell::new(Vec::new()) };
-    /// The hand `Face::Voice` writes in.
-    static HAND: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Loads the family. `body_swap` (desktop testing) loads the Body face from the first hand's file, to see that every
@@ -513,9 +514,7 @@ pub fn text_box(p: impl Into<Pen>, s: &str, r: Rect, align: f32) {
 /// uploads no atlas (#314). Sizes scale with the window and the hand can change, so call it every frame: it does the
 /// work again only when one does.
 pub fn warm() {
-    thread_local! {
-        static AT: std::cell::Cell<(f32, f32, usize)> = const { std::cell::Cell::new((0.0, 0.0, 0)) };
-    }
+    static AT: Local<(f32, f32, usize)> = Local::new((0.0, 0.0, 0));
     let (m, dpi) = (crate::Mock::new().m, miniquad::window::dpi_scale());
     let at = (m, dpi, HAND.get());
     if AT.replace(at) == at {

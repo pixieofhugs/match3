@@ -3,46 +3,44 @@
 //! growing plot to focus, and an empty one shows the seed tray instead (#656); the herbarium and the pantry sit bottom
 //! right. Harvesting plays a moment.
 use super::place::{self, ease, pop};
+use crate::ui::local::Local;
 use super::*;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
 use crate::ui::plant_fx::{watering_drop, IMPACT, WATER_END};
 use coven_meta::garden::{Bud, Category, Garden, Species, BLOOM_MIN, GREEN};
 use coven_meta::Save;
-use std::cell::{Cell, RefCell};
 use super::sweep::{self, Sweep};
 
 /// Seconds the harvest moment runs.
 const MOMENT_LEN: f32 = 3.6;
 
-thread_local! {
-    static PICK: Cell<usize> = const { Cell::new(0) };
-    /// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
-    static OPEN: Cell<f64> = const { Cell::new(-9.0) };
-    /// When the pick last changed, for the plant popping in with a puff.
-    static SWITCHED: Cell<f64> = const { Cell::new(-9.0) };
-    /// The harvest moment running: (when it began, its plot, what it held).
-    static MOMENT: Cell<Option<(f64, usize, Bud)>> = const { Cell::new(None) };
-    /// What the sweep or harvest running has gathered, in order: one piece each flies to the pantry.
-    pub(super) static GATHER: RefCell<Vec<Bud>> = const { RefCell::new(Vec::new()) };
-    /// The finger's sweep along the picker row, from its press to its release.
-    static SWEEP: RefCell<Option<Sweep>> = const { RefCell::new(None) };
-    /// What the picker sweep running does, fixed by the locket it started on (#719).
-    static PICKS: Cell<Picks> = const { Cell::new(Picks::Harvest) };
-    /// Plots just picked by a sweep, for their little pop: (when, plot).
-    static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
-    /// Plots just watered by a sweep, for their "+5 min": (when, plot).
-    static WATERED: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
-    /// When the hero was last tapped (it presses down for 80 ms) and when it last had nothing to do (it wiggles).
-    static PRESSED: Cell<f64> = const { Cell::new(-9.0) };
-    static WIGGLED: Cell<f64> = const { Cell::new(-9.0) };
-    /// Desktop testing: the moment held at this many seconds in, on the first plot, whatever its state.
-    static PINNED: Cell<Option<f32>> = const { Cell::new(None) };
-    /// Seeds just planted, flying into the soil and then puffing.
-    static PLANTED: RefCell<Vec<Planted>> = const { RefCell::new(Vec::new()) };
-    /// The seed another screen asked to plant, first in the tray until one is planted.
-    static LEAD: Cell<Option<Species>> = const { Cell::new(None) };
-}
+static PICK: Local<usize> = Local::new(0);
+/// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
+static OPEN: Local<f64> = Local::new(-9.0);
+/// When the pick last changed, for the plant popping in with a puff.
+static SWITCHED: Local<f64> = Local::new(-9.0);
+/// The harvest moment running: (when it began, its plot, what it held).
+static MOMENT: Local<Option<(f64, usize, Bud)>> = Local::new(None);
+/// What the sweep or harvest running has gathered, in order: one piece each flies to the pantry.
+pub(super) static GATHER: Local<Vec<Bud>> = Local::new(Vec::new());
+/// The finger's sweep along the picker row, from its press to its release.
+static SWEEP: Local<Option<Sweep>> = Local::new(None);
+/// What the picker sweep running does, fixed by the locket it started on (#719).
+static PICKS: Local<Picks> = Local::new(Picks::Harvest);
+/// Plots just picked by a sweep, for their little pop: (when, plot).
+static POPS: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
+/// Plots just watered by a sweep, for their "+5 min": (when, plot).
+static WATERED: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
+/// When the hero was last tapped (it presses down for 80 ms) and when it last had nothing to do (it wiggles).
+static PRESSED: Local<f64> = Local::new(-9.0);
+static WIGGLED: Local<f64> = Local::new(-9.0);
+/// Desktop testing: the moment held at this many seconds in, on the first plot, whatever its state.
+static PINNED: Local<Option<f32>> = Local::new(None);
+/// Seeds just planted, flying into the soil and then puffing.
+static PLANTED: Local<Vec<Planted>> = Local::new(Vec::new());
+/// The seed another screen asked to plant, first in the tray until one is planted.
+static LEAD: Local<Option<Species>> = Local::new(None);
 
 /// Planting asked for from another screen (Win's "plant <crop>", the wish card, an empty Bloom): the Garden opens on
 /// an empty plot, so the tray shows, with `seed` first in it.

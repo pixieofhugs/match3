@@ -10,6 +10,7 @@
 //! payout), it is a Notice pill, never a cloud. The praise word is a board effect, not a message. A guard test
 //! (`app/tests/speech_only_in_voice.rs`) keeps `Style::Speech` text from growing outside this file.
 use crate::*;
+use crate::ui::local::Local;
 
 /// A Notice (see the module doc): the game's own status line in `r`, one dark pill with silver words, no tail.
 pub fn notice(r: Rect, line: &str, a: f32) {
@@ -41,9 +42,7 @@ impl Bubble {
     }
 }
 
-thread_local! {
-    static BUBBLE: std::cell::RefCell<Option<Bubble>> = const { std::cell::RefCell::new(None) };
-}
+static BUBBLE: Local<Option<Bubble>> = Local::new(None);
 
 fn say(line: &str, at: Vec2, life: f32, go: Option<(&'static str, Event)>) {
     let b = Bubble { line: line.to_string(), at, since: get_time() as f32, fresh: true, life, go, btn: Rect::default() };
@@ -141,10 +140,8 @@ struct Pop {
     mark: Option<usize>,
 }
 
-thread_local! {
-    static POP: std::cell::RefCell<Option<Pop>> = const { std::cell::RefCell::new(None) };
-    static MARKED_GO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+static POP: Local<Option<Pop>> = Local::new(None);
+static MARKED_GO: Local<bool> = Local::new(false);
 
 /// Whether this frame's popover button was a marked card's (Main's wish card, #694); reading it clears it.
 pub fn marked_go() -> bool {
@@ -256,9 +253,7 @@ fn speech() -> Option<Event> {
 }
 
 
-thread_local! {
-    static SPEAKER: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
-}
+static SPEAKER: Local<Option<Vec2>> = Local::new(None);
 
 /// Her rig calls this as it draws: where her face is this frame, so a bubble's dots point at her (#256).
 pub fn speaker(face: Vec2) {

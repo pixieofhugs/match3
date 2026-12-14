@@ -1,6 +1,7 @@
 //! Shared drawn pieces that more than one screen places: the mana orb, rune sockets, the beaded garland and its
 //! charms. Change one here and every screen that uses it follows.
 use super::*;
+use crate::ui::local::Local;
 
 /// Focus mana (sky, the focus gem's colour): liquid starlight rising to `f` in a glass orb of radius `r`, with a
 /// moving surface, motes drifting up through it and a gold crest near full. `surge` lifts the wave as a star lands.
@@ -447,9 +448,7 @@ struct ShelfState {
     seen: f64,
     page: usize,
 }
-thread_local! {
-    static SHELF: std::cell::Cell<ShelfState> = const { std::cell::Cell::new(ShelfState { key: 0, off: 0.0, drag: None, seen: -9.0, page: 0 }) };
-}
+static SHELF: Local<ShelfState> = Local::new(ShelfState { key: 0, off: 0.0, drag: None, seen: -9.0, page: 0 });
 
 /// A row of `n` items `pitch` px apart that swipes by whole pages, so the next item peeks at the edge.
 pub struct Shelf {

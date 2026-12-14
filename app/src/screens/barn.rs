@@ -2,12 +2,12 @@
 //! plank walls, a moonlit window, straw, a hay bale, the lantern with its ring of focus minutes, the animal and its
 //! basket. A sweep or a tap collects the whole basket; the plate lights the lantern; collecting plays a 1.5 s moment that flies the items to the pantry.
 use super::place::{self, ease, pop};
+use crate::ui::local::Local;
 use super::*;
 use crate::store::Store;
 use coven_meta::barn::{Animal, Barn, Stall, LIGHT_COST, SUN};
 use coven_meta::Save;
 use super::sweep::{self, over_locket, Sweep};
-use std::cell::{Cell, RefCell};
 
 /// The collect moment is drawn on a 3.6 s timeline for one item (it lands at `LAND`) but runs `SECS` real seconds,
 /// the basket's items leaving `GAP` timeline seconds apart (0.15 s real).
@@ -26,27 +26,27 @@ pub(crate) const NAMES: [&str; 4] = ["Pip", "Clover", "the Hums", "Nimbus"];
 const ANIMAL_GROUND: [f32; 4] = [0.878, 0.931, 0.871, 0.886];
 const GOOD_GROUND: [f32; 4] = [0.84, 1.0, 1.0, 1.0];
 
+static PICK: Local<usize> = Local::new(0);
+/// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
+static OPEN: Local<f64> = Local::new(-9.0);
+/// The animal shown before, and when the pick changed, for the cross-fade.
+static SWITCHED: Local<(usize, f64)> = Local::new((0, -9.0));
+/// When the animal was last tapped, for its happy hop.
+static HOPPED: Local<f64> = Local::new(-9.0);
+/// When the hero was last tapped (#701): its 80 ms press-down, and a wiggle when the tap had nothing to do.
+static PRESSED: Local<(f64, bool)> = Local::new((-9.0, false));
+/// The collect moment running: (when it began, whose, how many items).
+static MOMENT: Local<Option<(f64, Animal, u32)>> = Local::new(None);
+/// A drag along the picker (#684) and what it has collected so far.
+static SWEEP: Local<Option<Sweep>> = Local::new(None);
+static GOT: Local<Vec<(Animal, u32)>> = Local::new(Vec::new());
+/// Lockets just collected by a sweep, for their little pop: (when, locket).
+static POPS: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
+/// Desktop testing: the moment held at this many seconds in, on the picked animal.
+static PINNED: Local<Option<f32>> = Local::new(None);
+/// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T), so a hidden window's frame rate can't skew it.
+static HELD: Local<Option<f32>> = Local::new(None);
 thread_local! {
-    static PICK: Cell<usize> = const { Cell::new(0) };
-    /// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
-    static OPEN: Cell<f64> = const { Cell::new(-9.0) };
-    /// The animal shown before, and when the pick changed, for the cross-fade.
-    static SWITCHED: Cell<(usize, f64)> = const { Cell::new((0, -9.0)) };
-    /// When the animal was last tapped, for its happy hop.
-    static HOPPED: Cell<f64> = const { Cell::new(-9.0) };
-    /// When the hero was last tapped (#701): its 80 ms press-down, and a wiggle when the tap had nothing to do.
-    static PRESSED: Cell<(f64, bool)> = const { Cell::new((-9.0, false)) };
-    /// The collect moment running: (when it began, whose, how many items).
-    static MOMENT: Cell<Option<(f64, Animal, u32)>> = const { Cell::new(None) };
-    /// A drag along the picker (#684) and what it has collected so far.
-    static SWEEP: RefCell<Option<Sweep>> = const { RefCell::new(None) };
-    static GOT: RefCell<Vec<(Animal, u32)>> = const { RefCell::new(Vec::new()) };
-    /// Lockets just collected by a sweep, for their little pop: (when, locket).
-    static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
-    /// Desktop testing: the moment held at this many seconds in, on the picked animal.
-    static PINNED: Cell<Option<f32>> = const { Cell::new(None) };
-    /// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T), so a hidden window's frame rate can't skew it.
-    static HELD: Cell<Option<f32>> = const { Cell::new(None) };
     /// The animals (hen, cow, hive, sheep), then their goods (egg, milk, honey, wool).
     static ART: [Texture2D; 8] = [
         include_bytes!("../../art/barn/hen.png").as_slice(),
@@ -58,8 +58,7 @@ thread_local! {
         include_bytes!("../../art/barn/honey.png").as_slice(),
         include_bytes!("../../art/barn/wool.png").as_slice(),
     ]
-    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
-}
+    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));}
 
 /// The Barn is opening: its lockets bloom in and its animal pops in from now (or held `held` seconds in, for shots).
 pub fn open(held: Option<f32>, ready: Option<Animal>) {

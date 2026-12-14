@@ -1,7 +1,7 @@
 //! Bumbleina's thought bubble on Main (#661): one thought at a time. Trail puffs pop in, the cloud grows and its words
 //! fade up; after a few seconds it bursts into drifting puffs, rests a moment, and the next thought comes. Only the bubble moves.
 use super::*;
-use std::cell::Cell;
+use crate::ui::local::Local;
 
 const PUFFS: [f32; 3] = [0.0, 0.08, 0.16];
 const GROW: (f32, f32) = (0.24, 0.35);
@@ -83,9 +83,7 @@ struct Run {
     frame: u64,
     tapped: bool,
 }
-thread_local! {
-    static RUN: Cell<Option<Run>> = const { Cell::new(None) };
-}
+static RUN: Local<Option<Run>> = Local::new(None);
 
 /// 1.5 to 3 s of quiet before thought `idx` comes.
 fn gap_for(idx: usize) -> f32 {

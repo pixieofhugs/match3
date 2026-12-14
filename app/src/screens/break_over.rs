@@ -3,16 +3,14 @@
 //! Before that, once a break (#301): "welcome back!", what she did on it, and the welcome-back spell, a free level.
 //! Also the nightlight, for a phone woken mid-break.
 use super::*;
+use crate::ui::local::Local;
 use coven_meta::body_charm;
 use coven_meta::focus::Phase;
 use coven_meta::Save;
-use std::cell::RefCell;
 use ui::control::Lit;
 
-thread_local! {
-    /// What she answered on this welcome back, by name, and the session it was for (its start).
-    static ANSWERS: RefCell<(u64, Vec<String>)> = const { RefCell::new((0, Vec::new())) };
-}
+/// What she answered on this welcome back, by name, and the session it was for (its start).
+static ANSWERS: Local<(u64, Vec<String>)> = Local::new((0, Vec::new()));
 
 /// Whether the nightlight shows (#301): the phone woke after the cast with the break still running.
 pub fn resting(save: &Save, now: u64, woke: bool) -> bool {

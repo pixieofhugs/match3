@@ -1,20 +1,16 @@
 //! "Create": name, title (which sets her pronouns), outfit and handwriting, from Settings. First launch meets her in the story (onboard.rs),
 //! which types with the helpers here. `me` is the draft; Save meets her (`Save::meet`).
 use super::*;
+use crate::ui::local::Local;
 use coven_meta::copy::{Bumbleina, Title};
 use coven_meta::Save;
-use std::cell::Cell;
 
-thread_local! {
-    /// The field being typed in: 0 the name.
-    pub(super) static TYPING: Cell<Option<usize>> = const { Cell::new(None) };
-}
+/// The field being typed in: 0 the name.
+pub(super) static TYPING: Local<Option<usize>> = Local::new(None);
 pub(super) const TITLES: [Title; 4] = [Title::Princess, Title::Prince, Title::Royal, Title::None];
 pub(super) const BLANK: &str = "Bumbleina";
-thread_local! {
-    /// Seconds until a held Backspace deletes again.
-    static REPEAT: Cell<f32> = const { Cell::new(0.0) };
-}
+/// Seconds until a held Backspace deletes again.
+static REPEAT: Local<f32> = Local::new(0.0);
 
 /// Deletes one whole character: joiners, variation selectors, skin tones, keycaps, tags and combining marks go with it, and a flag takes both its letters.
 // shortcut: a flag is paired from the right, so an odd run of regional indicators splits wrongly; fine for typed names.
@@ -61,7 +57,7 @@ pub(super) fn type_in(f: Option<usize>) {
 
 /// Types the keys pressed this frame into the open field, or drops them when none is open.
 pub(super) fn typing(me: &mut Bumbleina) {
-    if TYPING.with(Cell::get).is_none() {
+    if TYPING.get().is_none() {
         while get_char_pressed().is_some() {}
         return;
     }
@@ -83,7 +79,7 @@ pub(super) fn keys_into(s: &mut String, fits: impl Fn(&str) -> bool) -> bool {
         pop_glyph(s);
         REPEAT.with(|r| r.set(0.4));
     } else if is_key_down(KeyCode::Backspace) {
-        let t = REPEAT.with(Cell::get) - get_frame_time();
+        let t = REPEAT.get() - get_frame_time();
         if t <= 0.0 {
             pop_glyph(s);
         }
@@ -98,7 +94,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
     let x = |v: f32| k.p(v, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     typing(me);
-    let typing_in = TYPING.with(Cell::get);
+    let typing_in = TYPING.get();
     let mut ev = None;
     let mut hit_field = false;
 

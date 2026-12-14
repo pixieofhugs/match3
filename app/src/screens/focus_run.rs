@@ -1,6 +1,7 @@
 //! "FocusRun": the spell circle, one star lit per focused minute. Also the session's clock, which runs on every
 //! screen (peeking at the garden keeps the session going, though only the circle pays) and Main's way back.
 use super::*;
+use crate::ui::local::Local;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use coven_meta::focus::{self, Phase, Session};
 use coven_meta::{wander, Save};
@@ -11,7 +12,7 @@ pub fn wandered(n: u32) -> String {
     format!("{n} minute{} wandered", if n == 1 { "" } else { "s" })
 }
 
-thread_local!(static SEAL: std::cell::Cell<Option<(u32, f64)>> = const { std::cell::Cell::new(None) });
+static SEAL: Local<Option<(u32, f64)>> = Local::new(None);
 const SEAL_SECS: f64 = 5.0;
 const SEAL_FADE: f64 = 0.6; // the pill fades out over its last this-many seconds
 
@@ -319,9 +320,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     ev
 }
 
-thread_local!(static LIT: std::cell::Cell<(usize, f64)> = const { std::cell::Cell::new((usize::MAX, 0.0)) });
+static LIT: Local<(usize, f64)> = Local::new((usize::MAX, 0.0));
 
-thread_local!(static COMET: std::cell::Cell<(i64, usize)> = const { std::cell::Cell::new((-1, 0)) });
+static COMET: Local<(i64, usize)> = Local::new((-1, 0));
 
 /// The star count the comet runs for: frozen at each wrap, so a new star never makes it jump mid-run. A shorter session (fewer stars) takes over at once, so the comet never runs over unlit stars.
 pub(super) fn comet_lit(t: f32, lit: usize) -> usize {

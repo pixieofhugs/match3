@@ -15,6 +15,7 @@ mod store;
 mod tour;
 mod ui;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
+use crate::ui::local::Local;
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
 use coven_meta::records::{self, Records};
 use coven_meta::tutorial;
@@ -637,12 +638,10 @@ impl Board {
     }
 }
 
-thread_local! {
-    /// The current screen transition (#90): how backdrops fade, and whether taps are held.
-    static SHOWN: std::cell::Cell<(screen::Shown, bool)> = const { std::cell::Cell::new((screen::SETTLED, false)) };
-    /// A button's tick waits for the end of the frame, so a bigger sound for the same press can replace it (#250).
-    static TICK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+/// The current screen transition (#90): how backdrops fade, and whether taps are held.
+static SHOWN: Local<(screen::Shown, bool)> = Local::new((screen::SETTLED, false));
+/// A button's tick waits for the end of the frame, so a bigger sound for the same press can replace it (#250).
+static TICK: Local<bool> = Local::new(false);
 /// A press that counts as a tap: none while a screen is coming in or going out, or on Bumbleina's bubble.
 fn pressed() -> bool {
     tap_now() && !screens::bubble_eats()
@@ -2280,9 +2279,7 @@ pub extern "C" fn quad_main() {
 /// Desktop testing (numeric SIGILS_BANK only): SIGILS_DEAD=t, t seconds in, paints the board dead (no legal move)
 /// and fairy-swaps two cells, so core shuffles it and the reshuffle plays (#267). Runs once.
 fn dead_hook(pl: &mut Play) {
-    thread_local! {
-        static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
+    static DONE: Local<bool> = Local::new(false);
     static AT: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
     let Some(t) = *AT.get_or_init(|| std::env::var("SIGILS_DEAD").ok().and_then(|v| v.parse::<f64>().ok()).filter(|_| store::test_bank().is_some())) else { return };
     if DONE.get() || get_time() < t || !pl.queue.is_empty() {
@@ -2312,9 +2309,7 @@ fn dead_hook(pl: &mut Play) {
     }
 }
 
-thread_local! {
-    static FRAMES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
+static FRAMES: Local<u64> = Local::new(0);
 /// Desktop testing: SIGILS_STEP=secs runs the clock a fixed step per frame, so two shot runs draw the same frames
 /// and can be pixel-diffed (#329). These shadow the prelude's for everything that draws.
 fn step() -> Option<f64> {
@@ -2335,9 +2330,7 @@ async fn next_frame() {
 /// Desktop testing: SIGILS_SHOT=file.png saves a screenshot SIGILS_SHOT_AT seconds in (default 2.5), then quits.
 /// SIGILS_SHOT="a.png@4,b.png@9" saves each at its own time and quits after the last.
 fn shot() {
-    thread_local! {
-        static TAKEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    }
+    static TAKEN: Local<usize> = Local::new(0);
     static SHOTS: std::sync::OnceLock<Vec<(String, f64)>> = std::sync::OnceLock::new();
     let shots = SHOTS.get_or_init(|| {
         let Ok(v) = std::env::var("SIGILS_SHOT") else { return Vec::new() };
@@ -2383,16 +2376,12 @@ fn page_pin() -> Option<f32> {
     *PIN.get_or_init(|| std::env::var("SIGILS_PAGE_T").ok().filter(|_| store::test_bank().is_some()).and_then(|v| v.parse().ok()))
 }
 
-thread_local! {
-    /// This frame's made-up tap, in screen px (SIGILS_TAPS).
-    static FAKE: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
-}
+/// This frame's made-up tap, in screen px (SIGILS_TAPS).
+static FAKE: Local<Option<Vec2>> = Local::new(None);
 /// Desktop testing (numeric SIGILS_BANK only): SIGILS_TAPS="x,y@t;..." taps mockup point (x, y) once, t seconds in,
 /// in order, so shot runs can show what a tap does. Call once a frame.
 fn fake_taps() {
-    thread_local! {
-        static DONE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    }
+    static DONE: Local<usize> = Local::new(0);
     fake_drag();
     FAKE.set(None);
     static TAPS: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
@@ -2408,11 +2397,9 @@ fn fake_taps() {
         DONE.set(n + 1);
     }
 }
-thread_local! {
-    /// Where SIGILS_DRAG's finger is this frame (None when it isn't down), and whether this is the frame it touched down.
-    static HELD: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
-    static TOUCHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+/// Where SIGILS_DRAG's finger is this frame (None when it isn't down), and whether this is the frame it touched down.
+static HELD: Local<Option<Vec2>> = Local::new(None);
+static TOUCHED: Local<bool> = Local::new(false);
 /// Desktop testing (numeric SIGILS_BANK only): SIGILS_DRAG="x0,y0>x1,y1@t0,t1" presses mockup point (x0, y0) at t0 seconds
 /// in, drags it in a line to (x1, y1) and lifts it at t1; `/` joins several drags. Call once a frame.
 fn fake_drag() {

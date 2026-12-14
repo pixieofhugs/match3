@@ -3,11 +3,11 @@
 //! light leaks from the seam while she changes, and they swing open on the new outfit. The outfit is hers to change;
 //! her title still sets her pronouns (#809) and the wardrobe never touches them.
 use super::*;
+use crate::ui::local::Local;
 use crate::chibi::{self, Act, Art};
 use crate::ui::light::{arc, dot, ease, light, line, ring};
 use coven_meta::copy::Bumbleina;
 use coven_meta::Save;
-use std::cell::Cell;
 use std::f32::consts::{PI, TAU};
 
 /// The outfits: name, and the art once hers. The three starters are hers; the rest wait for the shop (#445, #240).
@@ -32,10 +32,8 @@ const TOP: f32 = 168.0;
 const BOT: f32 = 560.0;
 const LINE: usize = Gem::SKY;
 
-thread_local! {
-    /// What she wore before the last change, and when it began (for the doors).
-    static CHANGE: Cell<(usize, f64)> = const { Cell::new((0, f64::NEG_INFINITY)) };
-}
+/// What she wore before the last change, and when it began (for the doors).
+static CHANGE: Local<(usize, f64)> = Local::new((0, f64::NEG_INFINITY));
 
 /// The stars of a constellation laid over her silhouette, in a rect's unit square, and the threads between them.
 const STARS: [(f32, f32); 9] = [(0.5, 0.12), (0.32, 0.28), (0.68, 0.27), (0.5, 0.42), (0.24, 0.55), (0.76, 0.56), (0.5, 0.66), (0.36, 0.9), (0.64, 0.9)];

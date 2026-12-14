@@ -3,6 +3,7 @@
 //! screen. `header` is the one screen header (#594). A guard test (`app/tests/controls_only_in_kit.rs`) keeps hand-made
 //! buttons, titles and raw tap rects from growing in the screens.
 use crate::screens::why_not;
+use crate::ui::local::Local;
 use crate::ui::state::{self, scaled, Shape, State};
 use crate::*;
 
@@ -23,7 +24,7 @@ pub fn min_hit(r: Rect, min: f32) -> Rect {
     Rect::new(r.center().x - w / 2.0, r.center().y - h / 2.0, w, h)
 }
 
-thread_local!(static ASLEEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+static ASLEEP: Local<bool> = Local::new(false);
 
 /// Runs `f` with every tap asleep while `on`: a popup that lets a moment pass before it listens.
 pub fn asleep<T>(on: bool, f: impl FnOnce() -> T) -> T {
@@ -102,12 +103,10 @@ struct Verdict {
     ate: bool,
 }
 
-thread_local! {
-    static TRACK: std::cell::Cell<Option<Track>> = const { std::cell::Cell::new(None) };
-    static VERDICT: std::cell::Cell<Option<Verdict>> = const { std::cell::Cell::new(None) };
-    static CARD_UP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static OPENED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+static TRACK: Local<Option<Track>> = Local::new(None);
+static VERDICT: Local<Option<Verdict>> = Local::new(None);
+static CARD_UP: Local<bool> = Local::new(false);
+static OPENED: Local<bool> = Local::new(false);
 
 /// Called once a frame before any screen draws: follows the press (`pressed` the frame it starts, `down` while the
 /// finger is on) and settles what it is. A press and lift in one frame (a made-up tap) is a tap at once.

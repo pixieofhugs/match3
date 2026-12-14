@@ -2,6 +2,7 @@
 //! separate layers (lean, rise/fall, squash) each on its own uneven clock, clocks differ
 //! per jewel so nothing moves in step, wind up before big moves, hold poses.
 use coven_core::Power;
+use crate::ui::local::Local;
 use macroquad::prelude::*;
 use crate::stage::{draw_line, draw_mesh, draw_poly, draw_poly_lines, draw_triangle};
 use crate::ui::icon::{self, Icon, Phase};
@@ -160,10 +161,8 @@ impl Default for Pose {
 /// split every gem into several draw calls (about 1,700 a frame on the board).
 fn fill_glow(m: &mut Mesh, p: Vec2, r: f32, c: Color) {
     const RINGS: [f32; 3] = [0.3, 0.62, 1.0];
-    thread_local! {
-        // the indices depend only on the segment count, so each is built once
-        static INDICES: std::cell::RefCell<[Vec<u16>; 25]> = std::cell::RefCell::new(std::array::from_fn(|_| Vec::new()));
-    }
+    // the indices depend only on the segment count, so each is built once
+    static INDICES: Local<[Vec<u16>; 25]> = Local::new([const { Vec::new() }; 25]);
     let segs = ((r / 3.0) as usize).clamp(8, 24); // a few-pixel sparkle needs no more than an octagon
     m.vertices.clear();
     m.vertices.push(Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, c));
@@ -198,9 +197,7 @@ impl Jewels {
     }
 
     pub fn glow(&self, p: Vec2, r: f32, c: Color) {
-        thread_local! {
-            static SCRATCH: std::cell::RefCell<Mesh> = const { std::cell::RefCell::new(Mesh { vertices: Vec::new(), indices: Vec::new(), texture: None }) };
-        }
+        static SCRATCH: Local<Mesh> = Local::new(Mesh { vertices: Vec::new(), indices: Vec::new(), texture: None });
         SCRATCH.with_borrow_mut(|m| {
             fill_glow(m, p, r, c);
             draw_mesh(m);

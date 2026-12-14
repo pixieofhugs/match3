@@ -3,9 +3,9 @@
 //! the mist; the House is a cottage on a cloud with a witch-hat roof and a lit window per room. A place opens its
 //! screen, sleeps dotted until its level, or breathes a lantern glow when something there is ready (#592).
 use super::*;
+use crate::ui::local::Local;
 use crate::ui::light::{arc, ease, light};
 use coven_meta::xp::{level_of, Unlock};
-use std::cell::Cell;
 use std::f32::consts::PI;
 
 /// A spot: the place's name, its drawing's centre in mock px, and the drawing's scale.
@@ -59,10 +59,8 @@ fn awake(name: &'static str, level: u32) -> bool {
     level_of(Unlock::Place(name)).is_none_or(|lv| level >= lv)
 }
 
-thread_local! {
-    /// The draw-in's clock: when this page opened, and which page it was.
-    static OPENED: Cell<(f64, Option<Which>)> = const { Cell::new((0.0, None)) };
-}
+/// The draw-in's clock: when this page opened, and which page it was.
+static OPENED: Local<(f64, Option<Which>)> = Local::new((0.0, None));
 
 /// Seconds since this page opened: its page change restarts the draw-in each time it comes in. Reduced motion skips
 /// the draw-in.

@@ -3,6 +3,7 @@
 //! The sheet stays open to feed more. Her wish (#14) hangs under her cloud as a tag; picking that food turns Feed
 //! into Give, which grants it.
 use super::*;
+use crate::ui::local::Local;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
 use crate::ui::state::{Shape, State};
@@ -61,10 +62,8 @@ struct Fed {
     gift: bool,
     wish: bool,
 }
-thread_local! {
-    static FED: std::cell::Cell<Option<Fed>> = const { std::cell::Cell::new(None) };
-    static PREV_T: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
-}
+static FED: Local<Option<Fed>> = Local::new(None);
+static PREV_T: Local<f32> = Local::new(0.0);
 /// A bowl held down (#617): its index, where the press began, where the finger is, and whether the food is lifted out.
 #[derive(Clone, Copy)]
 struct Hold {
@@ -73,12 +72,10 @@ struct Hold {
     at: Vec2,
     lifted: bool,
 }
-thread_local! {
-    static HOLD: std::cell::Cell<Option<Hold>> = const { std::cell::Cell::new(None) };
-    /// A food let go off her, floating home: its bowl, where it was let go, and when.
-    static HOME: std::cell::Cell<Option<(usize, Vec2, f64)>> = const { std::cell::Cell::new(None) };
-    static WAS_DOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+static HOLD: Local<Option<Hold>> = Local::new(None);
+/// A food let go off her, floating home: its bowl, where it was let go, and when.
+static HOME: Local<Option<(usize, Vec2, f64)>> = Local::new(None);
+static WAS_DOWN: Local<bool> = Local::new(false);
 /// How far the finger must move to carry a food instead of tapping it: about 0.3 of a board cell, in mockup px.
 const CARRY_PX: f32 = 14.0;
 /// The seconds a let-go food takes to float back to its bowl.

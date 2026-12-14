@@ -5,6 +5,7 @@
 //! pose change is a swap to a second drawing (`armup`), not a far rotation of the first.
 //! Art comes from the art pipeline (design/bumbleina-rig.md); layers are pixel-aligned to the body images.
 use macroquad::prelude::*;
+use crate::ui::local::Local;
 use crate::stage::{draw_mesh, draw_texture_ex};
 
 /// An overlay layer and where its top-left sits on the body images, in body pixels.
@@ -27,9 +28,7 @@ pub enum Expression {
 /// (anticipation), then the wink she settles into, then her rest face. The body, hands and curls never move for it.
 const REACT: [(f32, f32, Expression); 2] = [(0.0, 0.3, Expression::Surprised), (0.3, 1.0, Expression::Wink)];
 
-thread_local! {
-    static POKED: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
-}
+static POKED: Local<Option<f32>> = Local::new(None);
 
 /// Starts (or restarts) the tap reaction at time `now`.
 pub fn poke(now: f32) {
