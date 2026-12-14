@@ -60,7 +60,7 @@ impl Intro {
 }
 
 /// One per "intro:" level in `levels/` (design/levels.md § Schedule).
-pub const INTROS: [Intro; 16] = [
+pub const INTROS: [Intro; 15] = [
     Intro { level: 1, id: "basics:match", name: "Matching", rule: "Swap two gems side by side to line up 3 of the same.", line: None },
     Intro { level: 3, id: "element:clearer", name: "Row clearer", rule: "Match 4 in a line to make one. It clears its whole row or column.", line: None },
     Intro { level: 5, id: "element:bomb", name: "Bomb", rule: "Match in an L or a T to make one. It clears everything around it.", line: None },
@@ -76,12 +76,21 @@ pub const INTROS: [Intro; 16] = [
     Intro { level: 49, id: "element:jar", name: "", rule: "Clear 6 gems of its colour beside it and it bursts.", line: Some("6 of its colour and it pops") },
     Intro { level: 56, id: "element:stone", name: "Hex stone", rule: "Matches can't touch it. Only a power piece's blast breaks it.", line: Some("only a blast can crack it") },
     Intro { level: 64, id: "element:bramble", name: "Hex bramble", rule: "One match beside it clears it. Leave it alone and it spreads.", line: Some("it spreads if we leave it!") },
-    Intro { level: 73, id: "element:tower", name: "Invader tower", rule: "Each match beside it is one hit. After 8, the invader flees.", line: Some("8 hits and it flees!") },
+];
+
+/// Intros for part 2 (101+, the robo-wizards): the invader tower left part 1 in #863. No level file carries it yet.
+pub const PART2_INTROS: [Intro; 1] = [
+    Intro { level: 101, id: "element:tower", name: "Invader tower", rule: "Each match beside it is one hit. After 8, the invader flees.", line: Some("8 hits and it flees!") },
 ];
 
 /// The ElementIntro for board level `level` (1-based), if it brings an element in.
 pub fn intro(level: u32) -> Option<&'static Intro> {
-    INTROS.iter().find(|i| i.level == level)
+    INTROS.iter().chain(&PART2_INTROS).find(|i| i.level == level)
+}
+
+/// An intro by its id, part 1 or 2 (the long-press card).
+pub fn by_id(id: &str) -> Option<&'static Intro> {
+    INTROS.iter().chain(&PART2_INTROS).find(|i| i.id == id)
 }
 
 #[cfg(test)]

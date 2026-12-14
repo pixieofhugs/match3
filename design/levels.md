@@ -4,7 +4,7 @@
 > Art and asset list for these elements: `design/level-art.md`. File format: `ARCHITECTURE.md` § Level format.
 
 ## Status today
-`core` plays holes, colours, power pieces and every blocker: gloom clouds, frost, star seeds, hex chains, mana jars, hex stones, hex brambles and invader towers. Their levels are retuned with the bot. The one-move bot never builds a power piece on purpose, and only a blast breaks a stone, so it under-reads stone levels; they were capped at 40 moves (#67). The Fair bot breaks stones fine, and 56-58 now sit at 21-29 (see § Difficulty knobs).
+`core` plays holes, colours, power pieces and every blocker: gloom clouds, frost, star seeds, hex chains, mana jars, hex stones, hex brambles and invader towers (the last not used before 101). Their levels are retuned with the bot. The one-move bot never builds a power piece on purpose, and only a blast breaks a stone, so it under-reads stone levels; they were capped at 40 moves (#67). The Fair bot breaks stones fine, and 56-58 now sit at 21-29 (see § Difficulty knobs).
 
 ## Rules the plan follows (research)
 1. **Order and curve first.** Decide the order elements arrive in and the difficulty curve before building levels (Playrix, [WN 2019](https://gameworldobserver.com/2019/09/27/playrix-levels-elements-match-3)).
@@ -13,7 +13,7 @@
 4. **Every element behaves differently.** None is a reskin of another; layer counts are variations of one element, introduced as their own small step.
 5. **Sawtooth, with relief.** A hard level is followed by an easy one. Hard spikes come every 6–9 levels from level 20, never in the first 19 ([Game Developer](https://gamedeveloper.com/design/the-player-s-progress-designing-levels-for-mobile-puzzle-games)). We keep the relief levels the industry dropped for KPIs: pillar 4, never punishing.
 6. **Power pieces before obstacles.** Match, then each power piece, then combos, then the first blocker. This matches Dream Games' opening: match, rocket, bomb, then obstacle ([Royal Kingdom analysis](https://medium.com/@chrisjameswallace/royal-kingdom-the-next-puzzle-hit-from-dream-games-c7395e26b185)).
-7. **About one new element per 8–10 levels.** Royal Match brings in 6 obstacles over its first 50 levels ([analysis](https://medium.com/@ekinmelissezer/game-analysis-for-royal-match-and-toon-blast-9c4bff8ef48b)). We bring in 7 blockers plus 2 layer steps by level 73, then nothing new.
+7. **About one new element per 8–10 levels.** Royal Match brings in 6 obstacles over its first 50 levels ([analysis](https://medium.com/@ekinmelissezer/game-analysis-for-royal-match-and-toon-blast-9c4bff8ef48b)). We bring in 6 blockers plus 2 layer steps by level 64, then nothing new in part 1.
 8. **Beatable without magic items** (Playrix; PRODUCT pillar 2). No level needs the satchel.
 
 ## Difficulty knobs
@@ -46,9 +46,9 @@ Specs for `core`. Shared rules:
 | 7 | **Mana jar** | `r o y g b p` | Fixed, with one colour. Each piece of **its colour** cleared next to it adds one charge. At 6 charges it bursts and clears. Blasts don't fill it. | `goal jars` | 49 |
 | 8 | **Hex stone** | `x` | Fixed. Ignores matches; only a blast breaks it. It teaches you to make power pieces on purpose. | `goal stones` | 56 |
 | 9 | **Hex bramble** | `v` | Fixed. One hit removes it. If a move clears no bramble, one bramble grows into a random adjacent plain gem (seeded RNG). It never grows over seeds, jars, stones or towers. | `goal brambles` | 64 |
-| 10 | **Invader tower** | `T` (2×2) | Fixed, 4 cells, 8 hits. Each adjacent hit or blast touching it takes one. At 0 the invader wizard inside flees with a poof. | `goal towers` | 73 |
+| 10 | **Invader tower** | `T` (2×2) | Fixed, 4 cells, 8 hits. Each adjacent hit or blast touching it takes one. At 0 the invader wizard inside flees with a poof. | `goal towers` | part 2 (101+) |
 
-The theme (#244): part 1 (levels 1–100) is Bumbleina's climb home, with no villains. Gloom and frost are weather; hex chains, stones and bramble are stray wild magic that the spells untangle, and they wear no villain crest. Star seeds and mana jars are Bumbleina's own magic you rescue, which ties the board to the garden. The invader tower belongs to part 2 (101+, the robo-wizards) and is leaving part 1 (#863); until then, the 71–80 rows and level 100 below stand.
+The theme (#244): part 1 (levels 1–100) is Bumbleina's climb home, with no villains. Gloom and frost are weather; hex chains, stones and bramble are stray wild magic that the spells untangle, and they wear no villain crest. Star seeds and mana jars are Bumbleina's own magic you rescue, which ties the board to the garden. The invader tower belongs to part 2 (101+, the robo-wizards); no level in 1–100 uses it (#863). It stays in `core` and the editor.
 
 ## Schedule
 Tags: **easy** = intro, practice or relief · **medium** · **HARD** = labelled hard on the level start screen (and pays a better seed, PRODUCT §6).
@@ -62,9 +62,9 @@ Tags: **easy** = intro, practice or relief · **medium** · **HARD** = labelled 
 | 41–50 | Deep frost | 43 deep frost · 49 mana jar | 41 relief; 43–44 practise deep frost; **45 HARD**; 46 relief; 47–48 mixes; 49–50 jars |
 | 51–60 | Stones | 56 hex stone | 51–53 jars (53 relief); **54 HARD** (first 6-colour level); 55 relief; 56–59 stones; **60 HARD** |
 | 61–70 | Bramble | 64 hex bramble | 61 relief; 62–63 mixes; 64–66 bramble; 67 relief; 68 mix; **69 HARD**; 70 relief |
-| 71–80 | Towers | 73 invader tower | 71–72 mixes; 73–75 towers; 76 relief; **77 HARD**; 78 relief; 79–80 mixes |
+| 71–80 | Mixes | – | 71–72 mixes; 73–75 mixes of stones, bramble and frost; 76 relief; **77 HARD**; 78 relief; 79–80 mixes |
 | 81–90 | No new elements | – | relief at 81, 85, 89; **84, 88 HARD**; 90 medium-hard |
-| 91–100 | The last push | – | relief at 91, 94, 98; **93, 97 HARD**; **100 HARD**: the invaders' fortress |
+| 91–100 | The last push | – | relief at 91, 94, 98; **93, 97 HARD**; **100 HARD**: the end of the climb, a big knot of wild magic (stones, bramble, chains) |
 
 Hard levels: 20, 29, 36, 45, 54, 60, 69, 77, 84, 88, 93, 97, 100. Each one uses only elements that have had practice levels, and is followed by a relief level (4 colours, few blockers, spare moves) or an easy intro (after 29 and 36).
 
@@ -178,34 +178,37 @@ Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown 
 | 70 | easy | 26 -> 30 | 82% (6.7) -> 92% (9.6) | 99.5% |
 | 71 | medium | 52 -> 61 | 59% (11.3) -> 78% (16.4) | 81.0% |
 | 72 | medium | 34 | 72% (12.1) | 81.0% |
-| 73 | easy | 26 | 100% (17.6) | 100.0% |
-| 74 | medium | 13 -> 15 | 62% (1.7) -> 84% (2.9) | 95.0% |
-| 75 | medium | 22 | 80% (7.3) | 76.5% |
-| 76 | easy | 24 | 100% (17.1) | 100.0% |
-| 77 | HARD | 14 -> 19 | 14% (1.4) -> 57% (2.6) | 81.5% |
+| 73 | easy | 26 | 100% (19.8) | n/a (#863) |
+| 74 | medium | 15 -> 34 | 84% (2.9) -> 78% (13.8) | n/a (#863) |
+| 75 | medium | 22 | 88% (8.5) | n/a (#863) |
+| 76 | easy | 24 | 100% (19.4) | n/a (#863) |
+| 77 | HARD | 19 -> 36 | 57% (2.6) -> 46% (12.7) | n/a (#863) |
 | 78 | easy | 22 | 100% (17.5) | 100.0% |
-| 79 | medium | 28 -> 36 | 58% (7.0) -> 80% (12.1) | 89.0% |
-| 80 | medium | 28 -> 46 | 15% (3.8) -> 86% (10.6) | 100.0% |
+| 79 | medium | 36 | 71% (9.7) | n/a (#863) |
+| 80 | medium | 46 | 86% (11.4) | n/a (#863) |
 | 81 | easy | 24 | 100% (18.4) | 100.0% |
 | 82 | medium | 37 -> 33 | 89% (17.3) -> 84% (14.1) | 75.5% |
 | 83 | medium | 40 | 72% (17.1) | 72.0% |
-| 84 | HARD | 39 -> 33 | 70% (10.5) -> 52% (7.1) | 62.5% |
+| 84 | HARD | 33 -> 46 | 52% (7.1) -> 51% (11.3) | n/a (#863) |
 | 85 | easy | 32 -> 43 | 65% (7.3) -> 93% (14.9) | 100.0% |
 | 86 | medium | 49 -> 59 | 65% (21.5) -> 73% (28.5) | 62.0% |
 | 87 | medium | 46 -> 42 | 88% (16.2) -> 82% (13.5) | 75.5% |
-| 88 | HARD | 37 -> 19 | 95% (18.9) -> 58% (5.5) | 37.5% |
+| 88 | HARD | 19 | 64% (6.1) | n/a (#863) |
 | 89 | easy | 22 | 100% (13.7) | 100.0% |
 | 90 | medium | 45 -> 49 | 70% (13.5) -> 78% (16.0) | 74.0% |
 | 91 | easy | 22 | 100% (17.2) | 100.0% |
-| 92 | medium | 37 -> 49 | 34% (4.5) -> 80% (10.7) | 94.5% |
+| 92 | medium | 49 | 73% (11.1) | n/a (#863) |
 | 93 | HARD | 42 -> 36 | 69% (14.1) -> 61% (9.5) | 60.0% |
-| 94 | easy | 24 | 100% (16.8) | 100.0% |
+| 94 | easy | 24 | 100% (19.6) | n/a (#863) |
 | 95 | medium | 40 | 84% (13.2) | 67.0% |
 | 96 | medium | 32 -> 44 | 44% (5.0) -> 85% (12.1) | 98.5% |
-| 97 | HARD | 34 | 62% (10.0) | 60.0% |
+| 97 | HARD | 34 -> 40 | 62% (10.0) -> 58% (10.4) | n/a (#863) |
 | 98 | easy | 22 | 100% (12.6) | 100.0% |
 | 99 | medium | 62 -> 78 | 58% (10.6) -> 82% (20.8) | 93.5% |
-| 100 | HARD | 25 | 48% (5.0) | 59.5% |
+| 100 | HARD | 25 -> 42 | 48% (5.0) -> 52% (12.2) | n/a (#863) |
+
+### Levels 73-100 without the tower (#863)
+The invader tower left part 1. Its 13 levels (73-77, 79, 80, 84, 88, 92, 94, 97, 100) were rebuilt with stones, bramble and chains, same tier and same place in the sawtooth; 100 is now a big knot of wild magic (stones, bramble, chains), HARD. Fair bands (200 seeds) are in the table above: the "before" half of a changed row is the old tower level. Bands are from the Fair bot before the `fair_move` pre-swap-colour fix, so they may shift a little after it lands; the greedy column was not rerun. Stone levels 84 (46 moves) and 100 (42) run past the 40-move stone cap: only blasts break stones, and fewer stones did not help enough.
 
 ### Levels 14-29 curve (#721, #720; play data for #202)
 Source: the Fair (non-peeking) autoplayer, `RUNS=200 WHO=fair cargo test --release --test autoplay report -- --ignored --nocapture` (win % and moves left on win). Note `winrate` is a different, stronger greedy bot that judges on peeked refills; the table above and the #266 rows came from it.
