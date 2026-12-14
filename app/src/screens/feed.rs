@@ -45,7 +45,7 @@ fn draw_food(art: [&Plants; 3], f: Food, c: Vec2, w: f32, loose: bool) {
     match f {
         Food::Crop(s) if loose => super::garden::grown(art, Bud::Plant(s), Stage::Bloom, c, w),
         Food::Crop(s) => super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, c, w),
-        Food::Dish(d) => super::kitchen::dish(d, c + vec2(0.0, w * 0.12), w, 1.0),
+        Food::Dish(d) => super::kitchen::dish_fit(d, c + vec2(0.0, w * 0.12), w, w * 0.8, 1.0),
     }
 }
 
@@ -237,7 +237,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let (l1, l2) = if fed.is_some_and(|(f, t)| f.gift && t >= TO_STAR) {
         ("a gift!".to_string(), "{they} made you something")
     } else {
-        (format!("{left} more meal{}", if left == 1 { "" } else { "s" }), "until {they} make{s|} you a gift")
+        (format!("{left} more star{}", if left == 1 { "" } else { "s" }), "until {they} make{s|} you a gift")
     };
     text(Style::Body.px(17.0 * m).tint(CREAM), &l1, vec2(x(138.0), y(432.0)), 0.0);
     text(Style::Caption.px(12.0 * m).tint(LABEL), &me.fill(l2), vec2(x(138.0), y(452.0)), 0.0);

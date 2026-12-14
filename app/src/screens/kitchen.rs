@@ -925,6 +925,12 @@ pub(super) fn dish(d: Dish, c: Vec2, w: f32, a: f32) {
     });
 }
 
+/// `dish`, shrunk to be no taller than `maxh` (tall art such as the punch glass).
+pub(super) fn dish_fit(d: Dish, c: Vec2, w: f32, maxh: f32, a: f32) {
+    let w = ART.with(|t| w.min(maxh * t[d as usize].width() / t[d as usize].height()));
+    dish(d, c, w, a);
+}
+
 /// An ingredient centred on `c`, about `w` wide: the plant's grown art (until the harvest icons, batch 8, land) or the
 /// Barn's good.
 fn ingredient(art: [&Plants; 3], i: Ingredient, c: Vec2, w: f32) {
