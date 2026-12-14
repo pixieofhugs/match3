@@ -73,11 +73,28 @@ fn ask(name: &str) -> String {
     }
 }
 
+/// The house back button on both pages (#1031): ends the session so `due` goes quiet and `screen::card` can't bounce
+/// her back; the welcome-back spell, a gift, is forgone.
+fn leave(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels) -> Option<Event> {
+    if !RoundButton::back(Mock::new().p(40.0, 45.0)).draw(jw).tapped {
+        return None;
+    }
+    if let Some(s) = save.focus.as_mut() {
+        s.welcomed = true;
+        s.stop(now);
+    }
+    store.write(save);
+    Some(Event::Back)
+}
+
 /// Back from the break (#301): what did you do? Her charms in the past tense and "just rest"; each tap pays as on the
 /// garland, and none is needed. The welcome-back spell opens the next level free. `gift` says that level is free.
 fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mut bool, gift: &mut bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
+    if let Some(ev) = leave(save, store, now, jw) {
+        return Some(ev);
+    }
     let start = save.focus.as_ref().map_or(0, |s| s.start);
     ANSWERS.with_borrow_mut(|a| if a.0 != start { *a = (start, vec![]) });
     let said: Vec<String> = ANSWERS.with_borrow(|a| a.1.clone());
@@ -138,6 +155,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &m
     }
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
+    if let Some(ev) = leave(save, store, now, jw) {
+        return Some(ev);
+    }
     // she waves you back in the middle, her cloud floating above her
     chibi::draw(bee.art, chibi::Act::BreakOver, k.r(65.0, 95.0, 260.0, 200.0));
     let say = k.r(100.0, 19.0, 190.0, 84.0);
@@ -197,6 +217,18 @@ mod tests {
         s.bonus = Some(Bonus { first_ever: 0, first_day: 0, comeback: 0, roll_due: true, roll: None, sigils: [0; 6] });
         save.focus = Some(s);
         assert_eq!(due(&save, 1000 + 120, false), None);
+    }
+
+    #[test]
+    fn back_goes_home_and_the_card_stays_gone() {
+        let mut save = Save::new();
+        save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
+        assert_eq!(due(&save, 1000 + 120, false), Some(Screen::BreakOver));
+        assert_eq!(screen::route(Screen::BreakOver, Event::Back, false, false, false).0, Screen::Main);
+        let s = save.focus.as_mut().unwrap();
+        s.welcomed = true; // what `leave` does on the tap
+        s.stop(1000 + 120);
+        assert_eq!(due(&save, 1000 + 121, false), None);
     }
 
     #[test]

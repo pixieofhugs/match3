@@ -11,8 +11,10 @@ pub const LONG_ODDS: u64 = 10;
 pub const LONG_MIN: u32 = 50;
 /// After this many plant blooms without a shimmer the next one shimmers. Hidden: never shown as a counter.
 pub const PITY: u32 = 40;
-/// Collectibles in the herbarium: every species, normal and shimmer (design/plants.md).
-pub const COLLECTIBLES: usize = 60;
+/// Collectibles a player can win today (#1032): every species a win can pay, normal and shimmer.
+pub fn collectibles() -> usize {
+    2 * crate::garden::Species::ALL.iter().filter(|&&s| crate::xp::seed_open(s, u32::MAX)).count()
+}
 
 /// A pot that has bloomed. It stays in its pot until it is harvested or kept (#11).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -99,6 +101,11 @@ impl Garden {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn collectibles_count_what_a_win_can_pay_today() {
+        assert_eq!(super::collectibles(), 36); // no flower or carnivorous seed row yet (#1032)
+    }
+
     use super::*;
     use crate::focus::{Preset, DEFAULT_PRESET, PRESETS};
     use crate::garden::{Crystal, Species};

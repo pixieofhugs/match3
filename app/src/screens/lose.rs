@@ -46,5 +46,6 @@ pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig)
     let again = k.r(36.0, 700.0, 318.0, 62.0);
     stage::part(8, again);
     let again = control::asleep(quiet, || Plate::new(again, "try again", Gem::VIOLET).draw(jw));
-    [(again, Event::TryAgain), (garden, Event::Garden)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
+    let home = control::asleep(quiet, || RoundButton::back(k.p(44.0, 136.0)).draw(jw));
+    [(again, Event::TryAgain), (garden, Event::Garden), (home, Event::Back)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
 }
