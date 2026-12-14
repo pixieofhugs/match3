@@ -21,7 +21,7 @@ thread_local! {
     /// A lifted item let go off the target: (item, where, when), floating home.
     static HOME: Cell<Option<(usize, Vec2, f64)>> = const { Cell::new(None) };
     /// What she wears, and when she last changed (for the swirl).
-    static WEAR: Cell<(usize, f64)> = const { Cell::new((9, -9.0)) };
+    static WEAR: Cell<(usize, f64, usize)> = const { Cell::new((9, -9.0, 9)) };
     /// The record player: the picked place, its stacks, and when the last record landed.
     static ROLE: Cell<usize> = const { Cell::new(0) };
     static STACKS: RefCell<[Vec<usize>; 3]> = RefCell::new([vec![0, 3], vec![1, 5, 6], vec![2]]);
@@ -138,9 +138,10 @@ fn hanger(jw: &Jewels, c: Vec2, s: f32, a: f32, i: usize, m: f32, now: f32) {
 pub fn wardrobe(jw: &Jewels, bee_art: Art) -> bool {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let (mut wear, mut changed) = WEAR.get();
+    let (mut wear, mut changed, mut prev) = WEAR.get();
     if wear == 9 {
         wear = OUTFITS.iter().position(|o| o.1 == Some(bee_art)).unwrap_or(0);
+        prev = wear;
     }
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     let back = header(jw, &k, "the wardrobe", true, None);
@@ -190,30 +191,6 @@ pub fn wardrobe(jw: &Jewels, bee_art: Art) -> bool {
     }
     draw_circle(px(v1, vy).x, px(v1, vy).y, 2.0 * m, fade(PINK, 0.9));
     light(&[px(v0, vy), px(v1, vy)], 1.0, PINK, 0.4, m);
-    // the doors swung open: an inset panel, a mirror oval with a heart, a diamond below, a knob with its tassel
-    for (side, edge) in [(-1.0f32, l), (1.0, r)] {
-        let out = edge + side * 52.0;
-        let (t0, t1) = (top + 2.0, top + 22.0);
-        light(&[px(edge, t0), px(out, t1), px(out, bot + 14.0), px(edge, bot)], 1.0, col, 0.6, m);
-        let q = |f: f32, y: f32| px(edge + (out - edge) * f, y + (t1 - t0) * f * (1.0 - (y - top) / (bot - top)));
-        dotted(&[q(0.2, top + 22.0), q(0.82, top + 22.0), q(0.82, bot - 16.0), q(0.2, bot - 16.0), q(0.2, top + 22.0)], 5.0 * m, 1.0 * m, fade(SILVER_PALE, 0.4));
-        let mc = q(0.5, 276.0);
-        light(&arc(mc, 13.0 * m, 22.0 * m, 0.0, TAU, 24), 1.0, SILVER, 0.75, m);
-        jw.glow(mc, 16.0 * m, fade(MOON_PALE, 0.18 + 0.06 * (now * 1.3 + side).sin()));
-        let heart: Vec<Vec2> = (0..=24).map(|j| {
-            let t = j as f32 / 24.0 * TAU;
-            mc + vec2(16.0 * t.sin().powi(3) * 0.32, -(13.0 * t.cos() - 5.0 * (2.0 * t).cos() - 2.0 * (3.0 * t).cos()) * 0.32) * m
-        }).collect();
-        light(&heart, 1.0, PINK, 0.8, m);
-        let dc = q(0.5, 456.0);
-        light(&[dc - vec2(0.0, 12.0 * m), dc + vec2(8.0 * m, 0.0), dc + vec2(0.0, 12.0 * m), dc - vec2(8.0 * m, 0.0), dc - vec2(0.0, 12.0 * m)], 1.0, SILVER, 0.6, m);
-        let knob = q(0.12, 360.0);
-        draw_circle(knob.x, knob.y, 3.0 * m, fade(SILVER_PALE, 0.95));
-        let sway = (now * 1.4 + side).sin() * 2.0 * m;
-        light(&[knob, knob + vec2(sway, 14.0 * m)], 1.0, PINK, 0.8, m);
-        let tc = knob + vec2(sway, 20.0 * m);
-        light(&[tc - vec2(0.0, 6.0 * m), tc + vec2(4.0 * m, 4.0 * m), tc - vec2(4.0 * m, -4.0 * m), tc - vec2(0.0, 6.0 * m)], 1.0, PINK, 0.8, m);
-    }
     // the rail, two spare hangers at its ends
     light(&[px(l + 12.0, 206.0), px(r - 12.0, 206.0)], 1.0, SILVER, 0.75, m);
     for x in [120.0, 270.0] {
@@ -236,23 +213,118 @@ pub fn wardrobe(jw: &Jewels, bee_art: Art) -> bool {
     for (dx, rx) in [(-34.0, 26.0), (0.0, 34.0), (34.0, 26.0)] {
         dotted(&arc(px(195.0 + dx, 506.0), rx * m, 8.0 * m, 0.0, PI, 12), 4.5 * m, 1.1 * m, fade(SILVER_PALE, 0.5));
     }
+    // the change: the doors swing shut, light leaks from the seam while she changes, they swing open on the new outfit
+    const SHUT: f32 = 0.45;
+    const SWAP: f32 = 0.7;
+    const OPEN: f32 = 0.95;
+    const DONE: f32 = 1.45;
     let since = (get_time() - changed) as f32;
-    let art = OUTFITS[wear].1.unwrap_or(bee_art);
+    let shown = if since < SWAP { prev } else { wear };
+    let art = OUTFITS[shown].1.unwrap_or(bee_art);
     chibi::draw(art, Act::Create, fig);
-    if since < 1.1 {
-        // the change: sparkles spiral in round her and a soft white flash covers the swap
-        let flash = (1.0 - (since - 0.35).abs() / 0.35).max(0.0);
-        chibi::draw_tinted(art, Act::Create, fig, fade(WHITE, flash * 0.8));
-        jw.glow(fig.center(), 150.0 * m, fade(CREAM_GLOW, 0.6 * flash));
-        for j in 0..12 {
-            let u = (since / 0.9).min(1.0);
-            let a = j as f32 / 12.0 * TAU + u * 5.0;
-            let rad = (1.0 - ease(u)) * 120.0 + 30.0;
-            let q = fig.center() + vec2(a.cos() * rad * 0.8, a.sin() * rad * 1.2) * m;
-            jewel::sparkle(q, 6.0 * m * (1.0 - u * 0.6), 0.0, if j % 3 == 0 { STAR_GOLD } else { SILVER_PALE });
+    let open_deg = 122.0f32;
+    let theta = if since < SHUT {
+        open_deg * (1.0 - ease(since / SHUT))
+    } else if since < OPEN {
+        0.0
+    } else {
+        open_deg * ease((since - OPEN) / (DONE - OPEN))
+    }
+    .to_radians();
+    // the doors, hinged at the cabinet's sides. Past 90 degrees we see the inside face (hinges, a mirror, a hook
+    // with a necklace); short of it, the outside face (a carved star, a knob with its tassel).
+    let half = 99.0;
+    let skew = theta.sin() / open_deg.to_radians().sin();
+    for (side, edge) in [(-1.0f32, l), (1.0, r)] {
+        let far = edge - side * half * theta.cos();
+        let (t0, t1, b0, b1) = (top + 2.0, top + 2.0 + 20.0 * skew, 516.0, 516.0 + 14.0 * skew); // the drawer stays below them
+        let q = |f: f32, v: f32| {
+            let (ty, by) = (t0 + (t1 - t0) * f, b0 + (b1 - b0) * f);
+            px(edge + (far - edge) * f, ty + (by - ty) * v)
+        };
+        let inside = theta.cos() < 0.0;
+        let face = Color::new(0.13, 0.1, 0.32, 0.97);
+        draw_triangle(q(0.0, 0.0), q(1.0, 0.0), q(1.0, 1.0), face);
+        draw_triangle(q(0.0, 0.0), q(1.0, 1.0), q(0.0, 1.0), face);
+        light(&[q(0.0, 0.0), q(1.0, 0.0), q(1.0, 1.0), q(0.0, 1.0), q(0.0, 0.0)], 1.0, col, 0.7, m);
+        if (q(1.0, 0.0).x - q(0.0, 0.0).x).abs() < 10.0 * m {
+            continue; // edge-on: just its outline
+        }
+        dotted(&[q(0.16, 0.05), q(0.84, 0.05), q(0.84, 0.95), q(0.16, 0.95), q(0.16, 0.05)], 5.0 * m, 1.0 * m, fade(SILVER_PALE, 0.4));
+        if inside {
+            // its thickness along the far edge, and two hinges at the join
+            let th = vec2(side * 5.0 * m, 2.0 * m);
+            light(&[q(1.0, 0.0), q(1.0, 0.0) + th, q(1.0, 1.0) + th, q(1.0, 1.0)], 1.0, col, 0.4, m);
+            for v in [0.12, 0.88] {
+                let h = q(0.0, v);
+                draw_rectangle(h.x - 3.0 * m, h.y - 7.0 * m, 6.0 * m, 14.0 * m, fade(SILVER_PALE, 0.8));
+            }
+            // a tall arched mirror, its shine, a heart at its crown
+            let (a, b) = (q(0.3, 0.22), q(0.72, 0.22));
+            let (lo, hi) = if a.x < b.x { (0.3, 0.72) } else { (0.72, 0.3) };
+            let crown = (a + b) / 2.0;
+            let rw = (b.x - a.x).abs() / 2.0;
+            let mut mirror = vec![q(lo, 0.62), q(lo, 0.22)];
+            mirror.extend(arc(crown, rw, rw * 1.1, PI, TAU, 12));
+            mirror.extend([q(hi, 0.22), q(hi, 0.62), q(lo, 0.62)]);
+            jw.glow(q(0.5, 0.4), 22.0 * m, fade(MOON_PALE, 0.14 + 0.05 * (now * 1.3 + side).sin()));
+            light(&mirror, 1.0, SILVER, 0.75, m);
+            let (sx0, sx1) = (q(lo, 0.5).x, q(hi, 0.5).x);
+            for (k0, k1, al) in [(0.15, 0.45, 0.35), (0.35, 0.7, 0.22)] {
+                let y0 = q(0.5, 0.5).y;
+                light(&[vec2(sx0 + (sx1 - sx0) * k0, y0 + 10.0 * m), vec2(sx0 + (sx1 - sx0) * k1, y0 - 18.0 * m)], 1.0, WHITE, al, m);
+            }
+            let hc = crown - vec2(0.0, rw * 1.1 + 6.0 * m);
+            let heart: Vec<Vec2> = (0..=24).map(|j| {
+                let t = j as f32 / 24.0 * TAU;
+                hc + vec2(16.0 * t.sin().powi(3) * 0.28, -(13.0 * t.cos() - 5.0 * (2.0 * t).cos() - 2.0 * (3.0 * t).cos()) * 0.28) * m
+            }).collect();
+            light(&heart, 1.0, PINK, 0.8, m);
+            // a hook below it, a bead necklace hanging from it, swaying a little
+            let hook = q(0.5, 0.74);
+            light(&arc(hook + vec2(0.0, 3.0 * m), 3.0 * m, 3.0 * m, PI, TAU * 0.98, 8), 1.0, SILVER, 0.85, m);
+            let sway = (now * 1.2 + side).sin() * 2.0 * m;
+            let neck: Vec<Vec2> = (0..=10).map(|j| {
+                let t = j as f32 / 10.0 * PI;
+                hook + vec2(t.cos() * 8.0 * m + sway * t.sin(), t.sin() * 16.0 * m + 2.0 * m)
+            }).collect();
+            dotted(&neck, 3.6 * m, 1.4 * m, fade(PINK, 0.9));
+            jewel::sparkle(neck[5] + vec2(0.0, 4.0 * m), 4.0 * m, 0.0, STAR_GOLD);
+        } else {
+            // outside: a carved four-point star, and a knob by the far edge with its tassel
+            let sc = q(0.5, 0.32);
+            let w = (q(0.6, 0.32).x - sc.x).abs().max(1.0 * m);
+            light(&[sc - vec2(0.0, 20.0 * m), sc + vec2(w * 0.4, -w * 0.4), sc + vec2(w, 0.0), sc + vec2(w * 0.4, w * 0.4), sc + vec2(0.0, 20.0 * m), sc - vec2(w * 0.4, -w * 0.4), sc - vec2(w, 0.0), sc - vec2(w * 0.4, w * 0.4), sc - vec2(0.0, 20.0 * m)], 1.0, SILVER, 0.7, m);
+            let knob = q(0.88, 0.5);
+            draw_circle(knob.x, knob.y, 3.5 * m, fade(SILVER_PALE, 0.95));
+            let sway = (now * 1.4 + side).sin() * 2.0 * m;
+            light(&[knob, knob + vec2(sway, 14.0 * m)], 1.0, PINK, 0.8, m);
+            let tc = knob + vec2(sway, 20.0 * m);
+            light(&[tc - vec2(0.0, 6.0 * m), tc + vec2(4.0 * m, 4.0 * m), tc - vec2(4.0 * m, -4.0 * m), tc - vec2(0.0, 6.0 * m)], 1.0, PINK, 0.8, m);
         }
     }
-    let (name, ..) = OUTFITS[wear];
+    // while they're shut: light leaks from the seam, sparkles slip out of it
+    if since > SHUT * 0.8 && since < OPEN + 0.15 {
+        let u = ((since - SHUT * 0.8) / (OPEN + 0.15 - SHUT * 0.8)).clamp(0.0, 1.0);
+        let glow = (u * PI).sin();
+        jw.glow(px(195.0, 360.0), 120.0 * m, fade(CREAM_GLOW, 0.5 * glow));
+        light(&[px(195.0, top + 4.0), px(195.0, 514.0)], 1.0, CREAM, glow, m);
+        for j in 0..8 {
+            let v = (u * 1.6 + j as f32 * 0.13) % 1.0;
+            let q = px(195.0 + (j as f32 * 2.4).sin() * 30.0 * v, 200.0 + j as f32 * 40.0 - 20.0 * v);
+            jewel::sparkle(q, 5.0 * m * glow * (1.0 - v), 0.0, if j % 3 == 0 { STAR_GOLD } else { SILVER_PALE });
+        }
+    }
+    // as they open, a ring of sparkles bursts out round her
+    if since > OPEN && since < DONE + 0.4 {
+        let u = ((since - OPEN) / (DONE + 0.4 - OPEN)).min(1.0);
+        for j in 0..12 {
+            let a = j as f32 / 12.0 * TAU + u;
+            let q = fig.center() + vec2(a.cos() * 0.8, a.sin() * 1.1) * (40.0 + 90.0 * ease(u)) * m;
+            jewel::sparkle(q, 6.0 * m * (1.0 - u), 0.0, if j % 3 == 0 { STAR_GOLD } else { SILVER_PALE });
+        }
+    }
+    let (name, ..) = OUTFITS[shown];
     text(Style::Heading.px(22.0 * m).tint(WHITE), name, px(195.0, 598.0), 0.5);
     text(Style::Label.px(13.0 * m).tint(OK_GREEN), "wearing \u{2728}", px(195.0, 620.0), 0.5);
 
@@ -275,16 +347,16 @@ pub fn wardrobe(jw: &Jewels, bee_art: Art) -> bool {
     if let Some(i) = used {
         if OUTFITS[i].1.is_none() {
             why_not("light it in the shop first \u{2728}");
-        } else if i != wear {
-            (wear, changed) = (i, get_time());
+        } else if i != wear && get_time() - changed > 1.5 {
+            (prev, wear, changed) = (wear, i, get_time());
         }
     }
     if let Ok(t) = std::env::var("SIGILS_WEAR_AT").map(|v| v.parse::<f64>().unwrap_or(2.0)) {
         if (t..t + 0.05).contains(&get_time()) && wear != 1 {
-            (wear, changed) = (1, get_time());
+            (prev, wear, changed) = (wear, 1, get_time());
         }
     }
-    WEAR.set((wear, changed));
+    WEAR.set((wear, changed, prev));
     back
 }
 
@@ -489,20 +561,16 @@ pub fn records(jw: &Jewels) -> bool {
         light(&arc(px(x, 508.0), 10.0 * m, 7.0 * m, 0.0, PI, 8), 1.0, col, 0.6, m);
     }
     let pc = px(176.0, 358.0);
-    let pr = 112.0 * m;
-    light(&arc(pc, pr + 8.0 * m, pr + 8.0 * m, 0.0, TAU, 48), 1.0, SILVER, 0.5, m);
+    let pr = 100.0 * m;
+    light(&arc(pc, pr + 9.0 * m, pr + 9.0 * m, 0.0, TAU, 64), 1.0, SILVER, 0.45, m);
     // the stack on the spindle: earlier records peek out under the one playing
     let stack = STACKS.with_borrow(|s| s[role].clone());
     let landed = (get_time() - DROPPED.get()) as f32;
     let spin = now * 1.8;
-    for (j, &rec) in stack.iter().enumerate().rev().skip(1) {
-        let off = (stack.len() - 1 - j) as f32;
-        disc(jw, pc + vec2(0.0, off * 5.0 * m), pr, rec, 0.0, 0.8, m);
-    }
     if let Some(&top) = stack.last() {
         let fall = ease((landed / 0.35).min(1.0));
         let at = pc - vec2(0.0, (1.0 - fall) * 70.0 * m);
-        disc(jw, at, pr * (1.08 - 0.08 * fall), top, spin, 1.0, m);
+        disc(jw, at, pr, top, spin, 1.0, m);
         if landed < 0.8 {
             let u = landed / 0.8;
             draw_circle_lines(pc.x, pc.y, pr * (1.0 + 0.3 * u), 2.2 * m * (1.0 - u), fade(STAR_GOLD, 1.0 - u));
@@ -514,13 +582,13 @@ pub fn records(jw: &Jewels) -> bool {
     draw_circle_lines(pivot.x, pivot.y, 12.0 * m, 1.6 * m, fade(SILVER_PALE, 0.9));
     draw_circle(pivot.x, pivot.y, 4.0 * m, fade(SILVER_PALE, 0.9));
     let lift = if landed < 0.6 { 1.0 - ease(landed / 0.6) } else { 0.0 };
-    let head = px(260.0 + 30.0 * lift, 404.0 - 90.0 * lift);
+    let head = px(252.0 + 30.0 * lift, 400.0 - 90.0 * lift);
     light(&[pivot, px(318.0, 330.0), head], 1.0, SILVER, 0.95, m);
     draw_rectangle(head.x - 8.0 * m, head.y - 3.0 * m, 16.0 * m, 10.0 * m, fade(SILVER_PALE, 0.85));
     // little notes float up while it plays
     for j in 0..4 {
         let u = (now * 0.35 + j as f32 * 0.25) % 1.0;
-        let q = pc + vec2(-118.0 + (u * 9.0 + j as f32).sin() * 12.0, -60.0 - 80.0 * u) * m;
+        let q = px(70.0 + (u * 9.0 + j as f32).sin() * 8.0, 196.0 - 40.0 * u);
         icon::draw(Icon::Music, q, 15.0 * m, fade(mix(col, WHITE, 0.5), (1.0 - u) * 0.8 * (u * 6.0).min(1.0)));
     }
     // a knob, the speed switch
