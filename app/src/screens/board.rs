@@ -23,6 +23,33 @@ pub(crate) fn ease(t: f32) -> f32 {
     1.0 - (1.0 - t) * (1.0 - t)
 }
 
+/// Sample one jewel on its way toward its neighbour. Reversing the endpoints gives
+/// the other jewel the opposite side of the arc, in either swipe direction.
+fn swipe_pose(from: Vec2, to: Vec2, u: f32, rejected: bool, calm: bool) -> (Vec2, Pose) {
+    let axis = to - from;
+    let mut pose = Pose::default();
+    if calm {
+        let travel = if rejected { 0.12 * jewel::loop_env(u) } else { ease(u) };
+        return (from + axis * travel, pose);
+    }
+
+    let (at, stretch) = if rejected {
+        // Meet rim to rim, compress on contact, then spring just past home and settle.
+        let travel = keys(u, &[(0.0, 0.0), (0.33, 0.24), (0.43, 0.24), (0.77, -0.045), (1.0, 0.0)]);
+        let strain = keys(u, &[(0.0, 0.0), (0.2, 0.07), (0.39, -0.18), (0.64, 0.09), (1.0, 0.0)]);
+        (from + axis * travel, strain)
+    } else {
+        // An exchange takes only 120 ms. Give the runes room to pass at the midpoint.
+        let travel = ease(u);
+        let arc = 4.0 * travel * (1.0 - travel);
+        let side = vec2(axis.y, -axis.x);
+        (from + axis * travel + side * (0.32 * arc), 0.10 * arc)
+    };
+    let along = 1.0 + stretch;
+    (pose.sx, pose.sy) = if axis.x != 0.0 { (along, along.recip()) } else { (along.recip(), along) };
+    (at, pose)
+}
+
 pub(crate) fn draw_tiles(b: &Board, cells: &[Cell]) {
     for (i, c) in cells.iter().enumerate() {
         if *c != Cell::Hole {
@@ -39,7 +66,6 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
     draw_tiles(b, &pl.shown);
     draw_blockers(pl, b, jw, now);
     let u = (pl.t / pl.queue.front().map_or(1.0, |p| p.secs())).min(1.0);
-    let t = ease(u);
     if let Some(Phase::Fall(s)) = pl.queue.front() {
         let ids = fall_ids(&pl.ids, s, pl.next_id);
         for (i, c) in s.after.iter().enumerate() {
@@ -71,9 +97,9 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
         let mut pose = Pose::default();
         match pl.queue.front() {
             Some(Phase::Swap(a, bb)) | Some(Phase::Bounce(a, bb)) if i == *a || i == *bb => {
-                let k = if matches!(pl.queue.front(), Some(Phase::Bounce(..))) { 0.5 - (t - 0.5).abs() } else { t };
                 let other = if i == *a { *bb } else { *a };
-                p = p.lerp(b.center(other), k);
+                let rejected = matches!(pl.queue.front(), Some(Phase::Bounce(..)));
+                (p, pose) = swipe_pose(p, b.center(other), u, rejected, screen::reduced());
             }
             Some(Phase::Pop(cleared, ..)) if cleared.contains(&i) => {
                 // squat (wind-up), stretch up, flare white, pop
@@ -191,5 +217,35 @@ pub(crate) fn fx(pl: &Play, b: &Board, jw: &Jewels) {
         // a tower's effect sits on the middle of its 2x2 block, from its top-left cell
         let c = b.center(i) + if matches!(fx, effects::Fx::Tower { .. }) { Vec2::splat(b.cs * 0.5) } else { Vec2::ZERO };
         jw.effect(fx, c, b.cs * 0.5, (now - t0) / fx.secs(), i as u32);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn swipe_paths_preserve_the_exchange_and_rejection_in_each_direction() {
+        let from = vec2(40.0, 64.0);
+        for axis in [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y] {
+            let to = from + axis * 32.0;
+            for calm in [false, true] {
+                for rejected in [false, true] {
+                    assert_eq!(swipe_pose(from, to, 0.0, rejected, calm).0, from);
+                    let (end, pose) = swipe_pose(from, to, 1.0, rejected, calm);
+                    assert_eq!(end, if rejected { from } else { to });
+                    assert_eq!((pose.sx, pose.sy), (1.0, 1.0));
+                }
+            }
+            for frame in 0..=24 {
+                let u = frame as f32 / 24.0;
+                let at = |from, to, rejected| swipe_pose(from, to, u, rejected, false).0;
+                assert!(at(from, to, false).distance(at(to, from, false)) > 16.0);
+                assert!((at(to, from, true) - at(from, to, true)).dot(axis) > 16.0);
+                let (quiet, pose) = swipe_pose(from, to, u, true, true);
+                assert!((quiet - from).length() < 4.0);
+                assert_eq!((pose.sx, pose.sy), (1.0, 1.0));
+            }
+        }
     }
 }
