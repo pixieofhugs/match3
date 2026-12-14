@@ -1229,7 +1229,7 @@ async fn main() {
     empty_bank_for_bankempty(mode, &mut save, test_run);
     // screen-local picks: the focus dial (minutes, finger on it), the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let mut face_down = platform::FaceDown::default();
-    let (mut focus_pick, mut herb) = ((screens::focus_setup::last_length(&save), false), [0, 0]);
+    let (mut focus_pick, mut herb) = ((screens::focus_setup::last_length(&save), false, None), [0, 0]);
     // the Bloom screen's (pot tapped on Main, rare seed packet opened)
     let mut bloom_pick = (0, false);
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
@@ -1760,7 +1760,7 @@ async fn main() {
             }
             Screen::FocusSetup => {
                 let granted = access.check(get_time(), platform::has_usage_access);
-                let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &jw, &bee);
+                let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &labels, &jw, &bee);
                 // face-down focus (#620): starts the picked session like Begin; never pauses or stops one
                 if face_down.poll(save.facedown, ev.is_none() && !screens::sweep::finger_down(), get_time()) {
                     face_down.stop();
@@ -2019,12 +2019,13 @@ async fn main() {
                 store.write(&save);
                 pl = dealt(&levels[idx], idx + 1, seed, &save);
             }
-            if matches!(to, Screen::Apps { .. }) && !matches!(mode, Screen::Apps { .. }) {
+            let named = |s: &Screen| matches!(s, Screen::Apps { .. } | Screen::FocusSetup); // the screens that show app names
+            if named(&to) && !named(&mode) {
                 let now_ms = clock.now * 1000;
                 recent = coven_meta::wander::recent(&platform::foreground_log(now_ms.saturating_sub(86_400_000), now_ms));
                 labels = recent.iter().chain(save.apps.iter().map(|a| &a.pkg)).map(|p| (p.clone(), platform::app_label(p))).collect();
             }
-            if matches!(mode, Screen::Apps { .. }) && !matches!(to, Screen::Apps { .. }) {
+            if named(&mode) && !named(&to) {
                 (recent, labels) = (Vec::new(), Default::default()); // a day of app history needn't outlive the screen
             }
             if matches!(to, Screen::Stats { .. }) && !matches!(mode, Screen::Stats { .. }) {

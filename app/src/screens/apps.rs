@@ -14,8 +14,7 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
     let row = |i: usize, y0: f32| (y0 + i as f32 * 46.0, k.p(0.0, y0 + i as f32 * 46.0 + 28.0).y);
     // long names shrink to fit beside the switch; the package name when the phone gave no label
     let label = |p: &str, y: f32| {
-        let nice = nice_name(p);
-        let s = labels.get(p).map_or(nice.as_str(), String::as_str);
+        let s = &name(p, labels);
         text(Style::Body.fit(s, 222.0 * m), s, vec2(k.p(30.0, 0.0).x, y), 0.0)
     };
     // a section title as in Settings: a small gem, then the words
@@ -81,10 +80,18 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
     (ev, changed)
 }
 
+/// An app's name: the phone's label, else `nice_name`.
+pub fn name(pkg: &str, labels: &HashMap<String, String>) -> String {
+    labels.get(pkg).cloned().unwrap_or_else(|| nice_name(pkg))
+}
+
 /// A readable name when the phone gives no label: the package's last part that isn't filler, capitalised
 /// ("com.reddit.frontpage" → "Reddit").
 fn nice_name(pkg: &str) -> String {
     const FILLER: [&str; 8] = ["com", "org", "tv", "dev", "android", "mobile", "frontpage", "app"];
+    if pkg == "dev.jdtech.jellyfin" {
+        return "Findroid".into(); // its package reads as Jellyfin, the other client in the seed list
+    }
     let part = pkg.split('.').rev().find(|p| !FILLER.contains(p)).unwrap_or(pkg);
     let mut c = part.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
@@ -97,6 +104,14 @@ mod tests {
         assert_eq!(super::nice_name("com.reddit.frontpage"), "Reddit");
         assert_eq!(super::nice_name("com.google.android.youtube"), "Youtube");
         assert_eq!(super::nice_name("org.jellyfin.mobile"), "Jellyfin");
+        assert_eq!(super::nice_name("dev.jdtech.jellyfin"), "Findroid");
         assert_eq!(super::nice_name("com.android.app"), "Com.android.app"); // all filler: the package as it is
+    }
+
+    #[test]
+    fn a_label_wins_over_the_package_name() {
+        let l = std::collections::HashMap::from([("com.reddit.frontpage".to_string(), "Reddit!".to_string())]);
+        assert_eq!(super::name("com.reddit.frontpage", &l), "Reddit!");
+        assert_eq!(super::name("org.jellyfin.mobile", &l), "Jellyfin");
     }
 }

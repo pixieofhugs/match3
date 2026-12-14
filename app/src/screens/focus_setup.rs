@@ -2,6 +2,7 @@
 use super::*;
 use coven_meta::focus::{Preset, DEFAULT_PRESET};
 use coven_meta::Save;
+use std::collections::HashMap;
 
 /// Whether usage access (or, on FocusRun, the bell) is allowed, re-asked of the phone at most once a second
 /// (each ask is a JNI call), so the card or link goes away soon after the player comes back from Settings.
@@ -31,16 +32,22 @@ pub fn show_card(access: bool) -> bool {
 const MIN_MINS: u32 = 5;
 
 /// The minutes the dial is wound to when the finger sits `turn` of the way round (0 at the top, clockwise), one
-/// minute a 6°. Past the top it stops at 60 or `MIN_MINS` instead of jumping round.
-pub fn dial(old: u32, turn: f32) -> u32 {
+/// minute a 6°. Past the top it stops at 60 or `MIN_MINS` instead of jumping round: `held` keeps that stop until
+/// the finger comes back across the top the way it came, and the caller clears it when the finger lifts.
+pub fn dial(old: u32, held: &mut Option<u32>, turn: f32) -> u32 {
     let new = (turn * 60.0).round() as u32;
-    if old > 45 && new < 15 {
-        60
-    } else if old < 15 && new > 45 {
-        MIN_MINS
-    } else {
-        new.clamp(MIN_MINS, 60)
+    match *held {
+        Some(MIN_MINS) if turn < 0.25 => *held = None,
+        Some(60) if turn > 0.75 => *held = None,
+        Some(h) => return h,
+        None => {}
     }
+    if old > 45 && new < 15 {
+        *held = Some(60);
+    } else if old < 15 && new > 45 {
+        *held = Some(MIN_MINS);
+    }
+    held.unwrap_or(new.clamp(MIN_MINS, 60))
 }
 
 /// 0 at the top of the dial, going clockwise, for a finger `d` from its centre (y down).
@@ -72,7 +79,7 @@ pub fn last_length(save: &Save) -> u32 {
 
 /// The ward row centred at mock y `cy`: one locket per app that's on (its initial in it), up to five and a "+n",
 /// on a silver chain inside a breathing dotted ellipse. Returns its tap rect.
-fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], cy: f32, now: f32) -> Rect {
+fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], labels: &HashMap<String, String>, cy: f32, now: f32) -> Rect {
     let m = k.m;
     let on: Vec<_> = apps.iter().filter(|a| a.on).collect();
     let n = on.len().min(6);
@@ -92,7 +99,7 @@ fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], cy: f32, now: f
         let s = if i == 5 && on.len() > 6 {
             format!("+{}", on.len() - 5)
         } else {
-            on[i].pkg.rsplit('.').next().and_then(|w| w.chars().next()).map_or(String::new(), |ch| ch.to_uppercase().to_string())
+            apps::name(&on[i].pkg, labels).chars().next().map_or(String::new(), |ch| ch.to_uppercase().to_string())
         };
         text(Style::SectionLabel.px(13.0 * m).tint(fade(SILVER, 0.85)), &s, vec2(c.x, c.y + 5.0 * m), 0.5);
     }
@@ -114,8 +121,8 @@ fn sockets_lit(n: u32) -> usize {
     (n as usize / 5).min(6)
 }
 
-/// `pick` is (minutes wound, finger on the dial), kept by the caller between visits. `access`: usage access is granted.
-pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+/// `pick` is (minutes wound, finger on the dial, the stop held past the top), kept by the caller between visits. `access`: usage access is granted.
+pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = header(jw, &k, "focus", true, None).then_some(Event::Back);
@@ -132,7 +139,9 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     let down = is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty());
     pick.1 = down && (pick.1 || pressed() && (0.55..1.45).contains(&(d.length() / rad)));
     if pick.1 {
-        pick.0 = dial(pick.0, turn_at(d));
+        pick.0 = dial(pick.0, &mut pick.2, turn_at(d));
+    } else {
+        pick.2 = None;
     }
     let n = pick.0;
     let p = preset(n);
@@ -147,7 +156,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     waning_moons(k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
 
     // the ward: the apps the spell keeps out, each sealed in a little silver locket on a chain, inside a dotted ward ring
-    if tapped(ward(jw, &k, &save.apps, k.p(0.0, WARD_Y).y, now)) {
+    if tapped(ward(jw, &k, &save.apps, labels, k.p(0.0, WARD_Y).y, now)) {
         ev = Some(Event::OpenApps);
     }
     // between the ward and Begin: usage access, asked once, here, until it's granted; no popups and no reminders
@@ -238,11 +247,25 @@ mod tests {
 
     #[test]
     fn the_dial_winds_a_minute_a_6_degrees_and_stops_at_the_top() {
-        assert_eq!(dial(25, 0.25), 15);
-        assert_eq!(dial(25, 40.0 / 60.0), 40);
-        assert_eq!(dial(10, 0.01), MIN_MINS);
-        assert_eq!(dial(58, 0.02), 60); // over the top from 58: held at an hour
-        assert_eq!(dial(6, 0.95), MIN_MINS); // back past the top from 6: held at the least
+        let d = |old, turn| dial(old, &mut None, turn);
+        assert_eq!(d(25, 0.25), 15);
+        assert_eq!(d(25, 40.0 / 60.0), 40);
+        assert_eq!(d(10, 0.01), MIN_MINS);
+        assert_eq!(d(58, 0.02), 60); // over the top from 58: held at an hour
+        assert_eq!(d(6, 0.95), MIN_MINS); // back past the top from 6: held at the least
+    }
+
+    /// Winds the dial through the finger's `turns`, from `start` minutes.
+    fn wind(start: u32, turns: [f32; 7]) -> Vec<u32> {
+        let (mut n, mut held) = (start, None);
+        turns.map(|t| { n = dial(n, &mut held, t); n }).to_vec()
+    }
+
+    #[test]
+    fn winding_on_past_the_top_holds_the_stop() {
+        assert_eq!(wind(50, [0.85, 0.95, 0.02, 0.10, 0.20, 0.26, 0.30]), [51, 57, 60, 60, 60, 60, 60]);
+        assert_eq!(wind(6, [0.95, 0.9, 0.7, 0.4, 0.3, 0.26, 0.2]), [5, 5, 5, 5, 5, 5, 12]); // back the way it came: released
+        assert_eq!(wind(50, [0.95, 0.02, 0.3, 0.5, 0.8, 0.85, 0.9]), [57, 60, 60, 60, 48, 51, 54]);
     }
 
     #[test]
