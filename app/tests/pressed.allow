@@ -2,7 +2,7 @@
 # This list may only shrink: tap with control::tapped or a kit control and lower the file's count.
 main.rs 2
 screens/barn.rs 1
-screens/caves.rs 3
+screens/caves.rs 1
 screens/feed.rs 1
 screens/focus_setup.rs 1
 screens/garden.rs 1

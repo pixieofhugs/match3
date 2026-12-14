@@ -183,7 +183,7 @@ mod tests {
     }
 
     #[test]
-    fn her_cloud_asks_in_the_past_tense() {
+    fn her_cloud_asks_a_real_question() {
         let asks: Vec<String> = ["water", "stretch", "breathe", "walk", "laundry"].iter().map(|n| ask(n)).collect();
         assert_eq!(asks, ["did you drink water?", "did you stretch?", "did you breathe?", "did you walk?", "did you get to laundry?"]);
     }
