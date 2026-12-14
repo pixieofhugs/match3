@@ -265,7 +265,10 @@ impl Save {
         }
         // files from before XP, or before the #855 curve (no `told`), could already pour violet: keep that open
         let g = &save.garden;
-        if (v.get("progress").is_none() || v.get("told").is_none()) && (g.mana[garden::PURPLE as usize] > 0 || g.pots.iter().any(|p| matches!(p, Some(garden::Bud::Crystal(_))))) {
+        let crystal = g.pots.iter().any(|p| matches!(p, Some(garden::Bud::Crystal(_))));
+        // with `progress` on disk, purple mana alone proves nothing (sigils pay violet at any level): it must have been open on the old curve
+        let open = v.get("progress").is_none() || crystal || xp::old_level(save.progress.xp) >= 2;
+        if (v.get("progress").is_none() || (v.get("told").is_none() && open)) && (g.mana[garden::PURPLE as usize] > 0 || crystal) {
             save.progress.xp = save.progress.xp.max(xp::xp_for(xp::level_of(xp::Unlock::Colour(garden::PURPLE)).unwrap_or(2)));
         }
         if v.get("told").is_none() {
