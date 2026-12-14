@@ -37,10 +37,6 @@ thread_local! {
     static WIGGLED: Cell<f64> = const { Cell::new(-9.0) };
     /// Desktop testing: the moment held at this many seconds in, on the first plot, whatever its state.
     static PINNED: Cell<Option<f32>> = const { Cell::new(None) };
-    /// A seed packet pressed in the tray (#656).
-    static CARRY: Cell<Option<Carry>> = const { Cell::new(None) };
-    /// A lifted packet let go with nowhere to plant, floating back: which seed, from where, when.
-    static HOME: Cell<Option<(Species, Vec2, f64)>> = const { Cell::new(None) };
     /// Seeds just planted, flying into the soil and then puffing.
     static PLANTED: RefCell<Vec<Planted>> = const { RefCell::new(Vec::new()) };
     /// The seed another screen asked to plant, first in the tray until one is planted.
@@ -473,8 +469,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
         }
     }
     let pantry = k.p(338.0, 762.0);
-    // with nothing to carry the lockets stay, so the herbarium is always reachable (#901)
-    if e > 1.1 && (!tray || tray_seeds(save).is_empty()) {
+    // the herbarium and the pantry always show, beside the tray too (#931)
+    if e > 1.1 {
         let hc = k.p(264.0, 766.0);
         if Locket::new(hc, 21.0 * m, GREEN as usize).ring(false).draw(jw, &|c| icon::draw(Icon::Herbarium, c, 26.0 * m, WHITE)).tapped {
             ev = Some(Event::OpenHerbarium);
@@ -636,7 +632,6 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3],
         Some(_) => {}
         None => {
             soil_mound(bed + vec2(0.0, -4.0 * m), 30.0 * m, m, now);
-            text(Style::Caption.px(15.0 * m).tint(SILVER), "plant here", bed + vec2(0.0, -62.0 * m), 0.5);
             jewel::sparkle(bed + vec2(0.0, -30.0 * m), 14.0 * m * (0.7 + 0.3 * (now * 2.0).sin()), now * 20.0, fade(WHITE, 0.85));
         }
     }
@@ -814,16 +809,6 @@ pub(super) fn harvest_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, t: f3
     }
 }
 
-/// A seed packet pressed in the tray (#656): its place in the tray, where the press began, where the finger is, and
-/// what the press has become (None a tap so far, Some(true) lifted, Some(false) the shelf's sideways swipe).
-#[derive(Clone, Copy)]
-struct Carry {
-    i: usize,
-    from: Vec2,
-    at: Vec2,
-    lift: Option<bool>,
-}
-
 /// A seed just planted: when, in which plot, which seed, where its packet set off from, and whether it has landed.
 #[derive(Clone, Copy)]
 struct Planted {
@@ -839,24 +824,19 @@ const FLY: f64 = 0.3;
 const DIVE: f64 = 0.22;
 const PUFF: f64 = 0.9;
 
-/// What a press on a packet does when it lets go (#656).
+/// What a use of a packet does (#656).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Toss {
     Plant(usize),
-    /// A sideways move: the shelf's page swipe, nothing planted.
-    Swipe,
-    /// Lifted with no empty plot to go to: it floats home.
+    /// No empty plot to go to: it floats home.
     Home,
 }
 
-/// A swish up is not aimed: once lifted (`lift` Some(true)), a let-go anywhere plants in the picked plot, unless it is
-/// over another empty plot's locket (`over`). A tap (`lift` None) plants in the picked plot too.
-fn toss(lift: Option<bool>, over: Option<usize>, empty: &[bool], pick: usize) -> Toss {
+/// A swish up is not aimed: once lifted, a let-go anywhere plants in the picked plot, unless it is over another empty
+/// plot's locket (`over`). A tap plants in the picked plot too.
+fn toss(over: Option<usize>, empty: &[bool], pick: usize) -> Toss {
     let open = |i: usize| empty.get(i) == Some(&true);
-    match lift {
-        Some(false) => Toss::Swipe,
-        _ => over.filter(|&i| open(i)).or(Some(pick).filter(|&i| open(i))).map_or(Toss::Home, Toss::Plant),
-    }
+    over.filter(|&i| open(i)).or(Some(pick).filter(|&i| open(i))).map_or(Toss::Home, Toss::Plant)
 }
 
 /// Plants `seed` in plot `pot` with the green mana and picks that plot: the plot named, never the first empty one.
@@ -931,9 +911,9 @@ fn tray_packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: Species, n: usize, wi
     }
 }
 
-/// The seed tray (#656), where the plate sits while the picked plot is empty: a swish up on a packet plants it in the
-/// picked plot, a drag let go on another empty plot's locket plants it there, a tap plants it in the picked plot, and a
-/// sideways move turns the shelf's page.
+/// The seed tray (#656), where the plate sits while the picked plot is empty: `swish::tray_at` with every let-go
+/// used. A swish up on a packet plants it in the picked plot, a drag let go on another empty plot's locket plants it
+/// there, a tap plants it in the picked plot, and a sideways move turns the shelf's page.
 #[allow(clippy::too_many_arguments)]
 fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, pick: usize, art: [&Plants; 3], e: f32, now: f32) {
     let m = k.m;
@@ -946,90 +926,43 @@ fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, p
     }
     let bed = vec2(big.center().x, big.bottom() - 110.0 * m);
     let n = save.garden.pots.len();
-    let area = k.r(9.0, 712.0, 372.0, 116.0);
-    let shelf = super::parts::shelf(7, area, seeds.len(), 74.0 * m, 0);
-    let y = k.p(0.0, 758.0).y;
-    let (press, down, pos, made_up) = super::feed::hand(k);
-    let mut carry = CARRY.get().filter(|d| d.i < seeds.len());
-    let home = HOME.get();
-    let lifted = carry.filter(|d| d.lift == Some(true)).map(|d| seeds[d.i].0).or(home.map(|h| h.0));
-    shelf.clip();
-    for (i, &(s, count, wish, recipe)) in seeds.iter().enumerate() {
-        let g = pop(e, 0.55 + 0.08 * i.min(4) as f32, 0.35);
-        if g <= 0.0 || !shelf.shown(i) {
-            continue;
+    let empty: Vec<bool> = (0..n).map(|i| save.garden.pots[i].is_none()).collect();
+    let near = |h: Vec2| (0..n).find(|&i| empty[i] && h.distance(lockets(k, i)) < 34.0 * m);
+    // every empty plot glows softly while a packet is lifted, the one under it bright; the bed is where a swish goes
+    let held = super::swish::held(m);
+    for i in (0..n).filter(|&i| empty[i] && held.is_some()) {
+        jw.glow(lockets(k, i), 38.0 * m, fade(BUTTER, if held.and_then(near) == Some(i) { 0.6 } else { 0.22 }));
+    }
+    // the shelf stops short of the herbarium locket, which always shows (#931)
+    let target = Rect::new(bed.x - 110.0 * m, bed.y - 140.0 * m, 220.0 * m, 170.0 * m);
+    let used = super::swish::tray_at(jw, k, 7, seeds.len(), k.r(9.0, 708.0, 232.0, 120.0), target, true, &|_| true, &|i, c, a, floating| {
+        let (s, count, wish, recipe) = seeds[i];
+        let g = if floating { 1.0 } else { pop(e, 0.55 + 0.08 * i.min(4) as f32, 0.35) };
+        if g <= 0.0 {
+            return;
         }
-        let c = vec2(shelf.x(i), y);
-        tray_packet(jw, art, c, s, count, wish, recipe, 0.42 * m * g, m, now);
-        if lifted == Some(s) {
+        tray_packet(jw, art, c, s, count, wish, recipe, 0.42 * m * g * a.max(1.0), m, now);
+        if a == 0.0 {
             draw_rectangle(c.x - 18.0 * m, c.y - 21.0 * m, 36.0 * m, 44.0 * m, fade(NIGHT_FACE, 0.6)); // a ghost where the lifted one sat
         }
-        place::caption(c + vec2(0.0, 2.0 * m), 22.0 * m, s.name(), false, 1.0, m);
-        let hit = Rect::new(c.x - 30.0 * m, c.y - 30.0 * m, 60.0 * m, 70.0 * m);
-        // a made-up press (SIGILS_CARRY) starts on the first packet
-        if press && carry.is_none() && (if made_up { i == 0 } else { hit.contains(pos) && area.contains(pos) }) {
-            let from = if made_up { c } else { pos };
-            carry = Some(Carry { i, from, at: from, lift: None });
+        if !floating {
+            place::caption(c + vec2(0.0, 2.0 * m), 22.0 * m, s.name(), false, 1.0, m);
         }
-    }
-    shelf.unclip();
-    shelf.dots(jw, k.p(195.0, 0.0).x, k.p(0.0, 830.0).y, m, now);
-    // a packet let go with nowhere to go floats home
-    if let Some((s, from, t0)) = home {
-        let u = ((get_time() - t0) / super::feed::FLOAT_HOME).min(1.0) as f32;
-        match seeds.iter().position(|e| e.0 == s).filter(|_| u < 1.0) {
-            None => HOME.set(None),
-            Some(i) => {
-                let p = from.lerp(vec2(shelf.x(i), y), ease(u)) - vec2(0.0, 30.0 * m * (u * std::f32::consts::PI).sin());
-                tray_packet(jw, art, p, s, 1, false, false, 0.42 * m, m, now);
-            }
-        }
-    }
-    let Some(mut d) = carry else {
-        CARRY.set(None);
-        return;
-    };
-    if down {
-        d.at = pos;
-    }
-    if d.lift.is_none() && down {
-        d.lift = super::feed::carry_step(pos - d.from, m);
-        if d.lift == Some(true) {
-            super::parts::shelf_cancel();
-        }
-    }
-    let empty: Vec<bool> = (0..n).map(|i| save.garden.pots[i].is_none()).collect();
-    let held = d.at - vec2(0.0, 30.0 * m);
-    let over = (0..n).find(|&i| empty[i] && held.distance(lockets(k, i)) < 34.0 * m);
-    if d.lift == Some(true) {
-        // every empty plot glows softly, the one under the packet bright; the bed is where a swish goes
-        for i in (0..n).filter(|&i| empty[i]) {
-            jw.glow(lockets(k, i), 38.0 * m, fade(BUTTER, if over == Some(i) { 0.6 } else { 0.22 }));
-        }
-        jw.glow(bed, 110.0 * m, fade(BUTTER, if over.is_none() { 0.4 } else { 0.18 }));
-        if down {
-            tray_packet(jw, art, held, seeds[d.i].0, 1, false, false, 0.62 * m, m, now);
-        }
-    }
-    if down {
-        CARRY.set(Some(d));
-        return;
-    }
-    CARRY.set(None);
-    let s = seeds[d.i].0;
-    let from = if d.lift == Some(true) { held } else { vec2(shelf.x(d.i), y) };
-    match toss(d.lift, over, &empty, pick) {
+    });
+    let Some((i, from, lifted)) = used else { return };
+    let s = seeds[i].0;
+    let over = near(from).filter(|_| lifted);
+    match toss(over, &empty, pick) {
         Toss::Plant(pot) if plant_in(save, pot, s) => {
-            crate::log::log("plant", &format!("via={} aimed={}", if d.lift.is_none() { "tap" } else { "swish" }, (pot != pick) as u8));
+            crate::log::log("plant", &format!("via={} aimed={}", if lifted { "swish" } else { "tap" }, (pot != pick) as u8));
             PLANTED.with_borrow_mut(|p| p.push(Planted { t: get_time(), pot, seed: s, from, landed: false }));
             store.write(save);
         }
-        Toss::Swipe => {}
         Toss::Home => {
             why_not("no empty plot to plant in \u{2728}");
-            HOME.set(Some((s, from, get_time())));
+            super::swish::float_home(i, from);
         }
-        Toss::Plant(_) => HOME.set(Some((s, from, get_time()))), // plant_in said why not
+        Toss::Plant(_) => super::swish::float_home(i, from), // plant_in said why not
     }
 }
 
@@ -1192,21 +1125,16 @@ mod tests {
     }
 
     #[test]
-    fn a_swish_needs_no_aim_a_drop_on_a_locket_aims_and_sideways_is_the_shelf() {
+    fn a_swish_needs_no_aim_and_a_drop_on_a_locket_aims() {
         // plots 0 and 2 empty, plot 2 picked
         let empty = [true, false, true];
-        let lift = |d: Vec2| super::super::feed::carry_step(d, 1.0);
-        // a quick flick up, let go anywhere off the soil, plants in the picked plot
-        assert_eq!(toss(lift(vec2(3.0, -20.0)), None, &empty, 2), Toss::Plant(2));
+        // let go anywhere off the soil, or a tap, plants in the picked plot
+        assert_eq!(toss(None, &empty, 2), Toss::Plant(2));
         // let go over another empty plot's locket, it plants there; over a growing one it still goes to the pick
-        assert_eq!(toss(lift(vec2(0.0, -200.0)), Some(0), &empty, 2), Toss::Plant(0));
-        assert_eq!(toss(lift(vec2(0.0, -200.0)), Some(1), &empty, 2), Toss::Plant(2));
-        // sideways is the shelf's page swipe; a press that barely moved is a tap, planting in the pick
-        assert_eq!(toss(lift(vec2(-30.0, -4.0)), None, &empty, 2), Toss::Swipe);
-        assert_eq!(lift(vec2(4.0, -6.0)), None);
-        assert_eq!(toss(None, None, &empty, 2), Toss::Plant(2));
+        assert_eq!(toss(Some(0), &empty, 2), Toss::Plant(0));
+        assert_eq!(toss(Some(1), &empty, 2), Toss::Plant(2));
         // nowhere empty to go: it floats home
-        assert_eq!(toss(Some(true), None, &[false, false], 1), Toss::Home);
+        assert_eq!(toss(None, &[false, false], 1), Toss::Home);
     }
 
     #[test]
