@@ -34,9 +34,9 @@ pub fn castle_icon(c: Vec2, h: f32) {
     });
 }
 
-/// The level of the next board unlock (the first part-1 intro above the levels won), if any is left (#868).
+/// The level of the next board unlock (the first part-1 intro above the levels won, bar the matching tutorial: not a spell), if any is left (#868).
 pub fn next_unlock(wins: u32) -> Option<u32> {
-    coven_meta::tutorial::INTROS.iter().map(|i| i.level).find(|&l| l > wins)
+    coven_meta::tutorial::INTROS.iter().filter(|i| i.id != "basics:match").map(|i| i.level).find(|&l| l > wins)
 }
 
 /// The sealed spell orb's radius, mock px.
@@ -154,7 +154,8 @@ mod tests {
     #[test]
     fn the_next_unlock_is_the_first_intro_above_the_wins() {
         let levels: Vec<u32> = coven_meta::tutorial::INTROS.iter().map(|i| i.level).collect();
-        assert_eq!([next_unlock(3), next_unlock(0)], [Some(5), Some(levels[0])]);
+        assert_eq!([next_unlock(3), next_unlock(0)], [Some(5), Some(3)]);
+        assert_eq!(levels[0], 1); // basics:match is skipped
         let last = *levels.last().unwrap();
         assert_eq!(next_unlock(last - 1), Some(last));
         assert_eq!([next_unlock(last), next_unlock(last + 50)], [None, None]);
