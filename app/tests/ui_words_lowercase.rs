@@ -16,7 +16,7 @@ const DISPLAY: [&str; 9] = [
     "Style::Number", "Style::BigNumber", "section_head(",
 ];
 
-/// The capitalised words in `s` (a capital then a lowercase letter), less `{placeholders}`.
+/// The capitalised words in `s` (a capital then a lowercase letter, or her lone `I`, `I'm`, `I'll`), less `{placeholders}`.
 fn capitals(s: &str) -> Vec<String> {
     let mut plain = String::new();
     let mut depth = 0;
@@ -30,7 +30,7 @@ fn capitals(s: &str) -> Vec<String> {
     }
     plain
         .split(|ch: char| !ch.is_alphanumeric() && ch != '\'')
-        .filter(|w| w.chars().next().is_some_and(char::is_uppercase) && w.chars().skip(1).any(char::is_lowercase))
+        .filter(|w| *w == "I" || w.starts_with("I'") || (w.chars().next().is_some_and(char::is_uppercase) && w.chars().skip(1).any(char::is_lowercase)))
         .map(str::to_string)
         .collect()
 }
@@ -75,9 +75,27 @@ fn ui_words_are_lowercase() {
     assert!(hits.is_empty(), "UI words are lowercase (#598); proper names go in app/tests/lowercase.allow:\n{}", hits.join("\n"));
 }
 
+/// Her speech lives in files whose literals are drawn elsewhere (#982): every literal there is spoken.
+#[test]
+fn her_speech_files_are_lowercase() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut hits = vec![];
+    for f in ["src/screens/thoughts.rs", "../meta/src/copy.rs"] {
+        let src = fs::read_to_string(root.join(f)).unwrap();
+        let lines: Vec<&str> = src.lines().collect();
+        // tests (a `#[cfg(test)]` module closes the file) and the title words are not her speech
+        let end = lines.iter().position(|l| l.contains("#[cfg(test)]")).unwrap_or(lines.len());
+        for (n, lit) in literals(&src).into_iter().filter(|(n, _)| *n <= end && !lines[n - 1].contains("Title::")) {
+            hits.extend(capitals(&lit).into_iter().filter(|w| w != "Bumbleina").map(|w| format!("{f}:{n} {w}")));
+        }
+    }
+    assert!(hits.is_empty(), "her speech is lowercase (#982):\n{}", hits.join("\n"));
+}
+
 #[test]
 fn capitals_finds_capitalised_words() {
     assert_eq!(capitals("Play stats · v{VERSION}"), vec!["Play"]);
+    assert_eq!(capitals("I'm sure I can, I'll try"), vec!["I'm", "I", "I'll"]);
     assert_eq!(capitals("hi, i'm {name}! OK ×3"), Vec::<String>::new());
 }
 

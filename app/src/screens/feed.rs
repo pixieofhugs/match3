@@ -195,7 +195,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Star);
     }
     let said = match (pick.1, chosen) {
-        (Some(Said::Gift(_)), _) => vec!["I made you".to_string(), "something!".to_string()],
+        (Some(Said::Gift(_)), _) => vec!["i made you".to_string(), "something!".to_string()],
         (Some(Said::Wish(s)), _) => {
             let mut l = wrap(Style::Speech.px(14.0 * m), &me.fill(&lines.granted(s)), 112.0 * m);
             l.push(format!("+{WANT_MOVES} moves"));
@@ -203,7 +203,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         }
         (None, _) if fed.is_some() => {
             // on Earth she's learning to feed herself, so every meal she grew is a small win
-            let said = ["mm! I grew this|all by myself!", "I made dinner!|look at me!", "home never|tasted this good"];
+            let said = ["mm! i grew this|all by myself!", "i made dinner!|look at me!", "home never|tasted this good"];
             said[fed.map_or(0, |f| f.0.at as usize % 3)].split('|').map(str::to_string).collect()
         }
         (None, Some(s)) if wished => vec!["my wish! is that".to_string(), format!("{}?", s.name())],

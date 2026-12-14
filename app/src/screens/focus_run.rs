@@ -168,7 +168,7 @@ const CLOUD_ROWS: usize = 3;
 
 /// What she says as the spell builds, one per fifth of the session.
 fn spell_lines() -> [String; 5] {
-    ["ready when you are!", "ooh, a spark! keep going", "the circle is humming!", &format!("I can feel the {MANA} rising!"), "so close, nearly a spell!"]
+    ["here we go, the circle's waking!", "ooh, a spark! keep going", "the circle is humming!", &format!("i can feel the {MANA} rising!"), "so close, nearly a spell!"]
         .map(String::from)
 }
 static LAST_CARE: AtomicUsize = AtomicUsize::new(usize::MAX);
@@ -227,7 +227,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     if let Some((line, a)) = seal_line(SEAL.get(), get_time()) {
         notice(k.r(184.0, 21.0, 194.0, 32.0), &line, a);
     }
-    text(Style::Small.px(11.0 * m).tint(LABEL), "T H E   M A G I C   I S", vec2(k.p(195.0, 0.0).x, k.p(0.0, 77.0).y), 0.5);
+    text(Style::Small.px(11.0 * m).tint(LABEL), "t h e   m a g i c   i s", vec2(k.p(195.0, 0.0).x, k.p(0.0, 77.0).y), 0.5);
     let stage = ["a tiny spark", "glimmering", "glowing", "shining bright", "radiant!"][((f * 5.0) as usize).min(4)];
     jw.glow(k.p(195.0, 96.0), 70.0 * m, GLOW_SUN.with_alpha(0.25 + 0.4 * f));
     text(Style::Heading.px(24.0 * m).tint(SILVER), stage, vec2(k.p(195.0, 0.0).x, k.p(0.0, 105.0).y), 0.5);

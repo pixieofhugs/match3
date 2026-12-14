@@ -21,7 +21,7 @@ pub enum State<'a> {
 }
 
 /// What a tap on a `Soon` control says.
-pub const SOON_WHY: &str = "I'm still making that one! ✨";
+pub const SOON_WHY: &str = "i'm still making that one! ✨";
 
 /// The outline a state is painted on.
 #[derive(Clone, Copy)]

@@ -184,22 +184,22 @@ pub const POKES: [&str; 9] = [
     "oh! hello, star-friend",
     "{Title} {name}, reporting for duty ✨",
     "psst... the sprouts grew a smidge!",
-    "I was counting stars!",
-    "I saved you a wishing star ✨",
+    "i was counting stars!",
+    "i saved you a wishing star ✨",
     "one sigil at a time, we've got this",
     "shall we grow something?",
-    "I watered the sprouts today!",
+    "i watered the sprouts today!",
 ];
 
 /// What she says when tapped on FocusSetup (#338): focus and encouragement, never the garden.
 pub const FOCUS_POKES: [&str; 8] = [
     "let's grow some star magic ✨",
-    "I'll sit right here with you",
+    "i'll sit right here with you",
     "every minute is a spark ✨",
     "any length is a good spell!",
     "deep breath in... and out",
     "you've got this, star-friend",
-    "I'll keep the time safe ✨",
+    "i'll keep the time safe ✨",
     "even a short spell counts!",
 ];
 
@@ -225,7 +225,7 @@ pub fn fixed_words(line: &str) -> Vec<String> {
 }
 
 /// What she says when tapped on Reunion, welcoming the player back (#470).
-pub const REUNION_POKES: [&str; 5] = ["I'm so happy you're here! ✨", "you're back! the stars waited", "welcome home, star-friend", "I kept your spot warm ✨", "I'm so glad you came back"];
+pub const REUNION_POKES: [&str; 5] = ["i'm so happy you're here! ✨", "you're back! the stars waited", "welcome home, star-friend", "i kept your spot warm ✨", "i'm so glad you came back"];
 
 /// First launch's story (#603), beat by beat. Draft: Molly's copy pass changes it here.
 pub mod onboard {
@@ -246,7 +246,7 @@ pub mod onboard {
     pub const CLOTHES: &str = "my clothes follow my title for now";
     pub const BREATHE: [&str; 2] = ["my star magic is so low...", "help me gather some?"];
     pub const IN_OUT: [&str; 2] = ["breathe in...", "and out"];
-    pub const HOLD: &str = "hold the orb while you breathe in";
+    pub const HOLD: &str = "hold the orb";
     pub const CAST: [&str; 2] = ["we did it! when you", "focus, i gather starlight"];
     pub const MOVES: &str = "moves";
     /// Cast on an old save whose gift was paid long ago.
@@ -256,7 +256,7 @@ pub mod onboard {
 }
 
 /// What she says when tapped on first launch's Cast, over the gift (#470).
-pub const GIFT_POKES: [&str; 5] = ["it's all yours, go on! ✨", "I saved every spark for you", "one minute of focus, one move ✨", "ready when you are, star-friend", "that's a whole spell of moves!"];
+pub const GIFT_POKES: [&str; 5] = ["it's all yours, go on! ✨", "i saved every spark for you", "one minute of focus, one move ✨", "ready when you are, star-friend", "that's a whole spell of moves!"];
 
 #[cfg(test)]
 mod tests {

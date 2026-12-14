@@ -60,7 +60,7 @@ impl Animal {
         [
             "the hen gave me a warm stone?? oh. OH. breakfast!",
             "the cow makes milk out of grass?? Earth is so clever!",
-            "the bees turn flowers into honey! I'm learning so much",
+            "the bees turn flowers into honey! i'm learning so much",
             "a sheep made of cloud! it's like a tiny bit of home",
         ][self as usize]
     }
