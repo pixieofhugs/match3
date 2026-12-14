@@ -387,17 +387,23 @@ pub struct Charm<'a> {
     hook: Vec2,
     r: f32,
     label: &'a str,
+    /// The width its label fits, when not the charm's own.
+    label_w: Option<f32>,
     phase: f32,
     state: State<'a>,
 }
 
 impl<'a> Charm<'a> {
     pub fn new(kind: CharmKind, hook: Vec2, r: f32, label: &'a str) -> Self {
-        Charm { kind, hook, r, label, phase: 0.0, state: State::Normal }
+        Charm { kind, hook, r, label, label_w: None, phase: 0.0, state: State::Normal }
     }
     /// A satchel item `k` as a charm, captioned with its name.
     pub fn item(k: usize, hook: Vec2, r: f32) -> Self {
         Charm::new(CharmKind::Item(k), hook, r, NAMES[k])
+    }
+    /// Its label shrinks to fit `w` screen px (default: its width plus 40 mock px).
+    pub fn label_w(self, w: f32) -> Self {
+        Charm { label_w: Some(w), ..self }
     }
     /// Its sway starts `phase` radians along, so a row doesn't swing in step.
     pub fn phase(self, phase: f32) -> Self {
@@ -439,7 +445,7 @@ impl<'a> Charm<'a> {
             }
         }
         let pen = Style::CharmLabel.px(14.0 * m).tint(SILVER);
-        text(pen.fit(self.label, 2.0 * r + 40.0 * m), self.label, vec2(c.x, c.y + r + 22.0 * m), 0.5);
+        text(pen.fit(self.label, self.label_w.unwrap_or(2.0 * r + 40.0 * m)), self.label, vec2(c.x, c.y + r + 22.0 * m), 0.5);
         self.state.paint(Some(jw), Shape::Round(c, r), m);
         tap(hit, self.state.why())
     }

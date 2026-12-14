@@ -91,13 +91,11 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
             None if pl.charms[i] => State::Selected,
             None => State::Normal,
         };
-        // the label is drawn here, not by the charm, so it can fit its own slot: the hooks sit 0.3 of the garland apart
-        let charm = Charm::new(CharmKind::Item(ch), hook, r, "").phase(phase).state(state);
+        let slot = (gp(0.5).x - gp(0.2).x) / 3.0 - 6.0 * m; // the hooks sit 0.3 of the garland apart
+        let charm = Charm::item(ch, hook, r).label_w(slot).phase(phase).state(state);
         let c = charm.centre();
         pl.charm_slot[i] = c;
         let tap = charm.draw(jw);
-        let slot = (gp(0.5).x - gp(0.2).x) / 3.0 - 6.0 * m;
-        text(Style::CharmLabel.px(14.0 * m).fit(NAMES[ch], slot).tint(SILVER), NAMES[ch], vec2(c.x, c.y + r + 22.0 * m), 0.5);
         satchel_badge(ch, c, r, satchel.uses[ch], now);
         if tap.tapped {
             pl.charms[i] = !pl.charms[i];
