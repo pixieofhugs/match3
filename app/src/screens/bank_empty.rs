@@ -13,13 +13,13 @@ pub(crate) fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     chibi::draw(bee.art, chibi::Act::BankEmpty, k.r(10.0, 169.0, 166.0, 167.0));
     let say = k.r(186.0, 196.0, 190.0, 84.0);
     stage::part(2, say);
-    screens::cloud(&k, say, &["out of moves!", "focus with me?"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)));
+    screens::cloud(&k, say, if screens::par_takes::first_bank() { &["out of moves!", "a short focus first?"] } else { &["out of moves!", "focus with me?"] }, say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)));
     stage::part(3, k.r(95.0, 455.0, 200.0, 70.0));
     text(Style::PopupTitle, "go focus", k.p(195.0, 482.0), 0.5);
     text(Style::Body.px(14.0 * m).tint(LABEL), "the board waits right here", vec2(k.p(195.0, 0.0).x, k.p(0.0, 512.0).y), 0.5);
     // "25 min · 36" and the moves sigil
     stage::part(4, k.r(95.0, 522.0, 200.0, 30.0));
-    let head = "25 min · 36";
+    let head = if screens::par_takes::first_bank() { "10 min · 28" } else { "25 min · 36" };
     let hw = measure(Style::Label.px(13.0 * m), head);
     let x = k.p(195.0, 0.0).x - (hw + 26.0 * m) / 2.0;
     text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.8)), head, vec2(x + hw / 2.0, k.p(0.0, 540.0).y), 0.5);

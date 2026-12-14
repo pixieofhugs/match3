@@ -37,7 +37,7 @@ pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig)
     chibi::reaction::draw(bee.art, chibi::reaction::Reaction::LookUp, k.r(0.0, 450.0, 150.0, 180.0));
     let say = k.r(150.0, 458.0, 210.0, 80.0);
     stage::part(6, say);
-    screens::cloud(&k, say, &["that's okay!", "so cloudy today"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(74.0, 500.0)));
+    screens::cloud(&k, say, if screens::par_takes::kind() { &["that's okay!", "i'll find a kinder sky"] } else { &["that's okay!", "so cloudy today"] }, say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(74.0, 500.0)));
     let gp = screens::garland(k.p(156.0, 574.0), k.p(374.0, 574.0), 12.0 * m, 10, 5, m);
     stage::part(7, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
     // taps sleep for a moment so the last swipe can't skip past the popup

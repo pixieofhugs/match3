@@ -8,6 +8,7 @@ pub mod bank_empty;
 pub mod barn;
 pub mod bloom;
 pub mod board;
+pub mod par_takes;
 pub mod body_charms;
 pub mod break_over;
 pub mod caves;

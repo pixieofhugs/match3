@@ -50,6 +50,16 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
     let c = k.p(195.0, 290.0);
     stage::part(2, Rect::new(c.x - 100.0 * m, c.y - 100.0 * m, 200.0 * m, 200.0 * m));
     screens::spell(jw, c, 96.0 * m, 10, 0, screens::Spell::Unlit(Some((&pl.game.moves_left.to_string(), "moves"))), now, m);
+    // #858 prototype: par as a tide mark on the orb (a) or a chip under the title (b); the kinder sky's chip
+    let par = screens::par_takes::par(level);
+    match screens::par_takes::take() {
+        Some('a') => screens::par_takes::tide(jw, c, 74.0 * 96.0 / 150.0 * m, par as f32 / pl.game.moves_left.max(1) as f32, true, now, m),
+        Some('b') => screens::par_takes::chip(jw, k.p(195.0, if hard { 188.0 } else { 162.0 }), par, now, m),
+        _ => {}
+    }
+    if screens::par_takes::kind() {
+        screens::par_takes::kind_chip(jw, k.p(195.0, 162.0), now, m);
+    }
     // what the spell needs: each goal's art and "×n" (brambles say "clear all" under theirs)
     let (n, step) = (items.len() as f32, fit_step(96.0, items.len(), GOAL_SPAN));
     let size = if items.len() > 5 { 15.0 } else { 20.0 };
