@@ -195,6 +195,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Star);
     }
     let said = match (pick.1, chosen) {
+        _ if super::luck_takes::said().is_some() => super::luck_takes::said().unwrap_or_default(), // #447 prototype
         (Some(Said::Gift(_)), _) => vec!["I made you".to_string(), "something!".to_string()],
         (Some(Said::Wish(s)), _) => {
             let mut l = wrap(Style::Speech.px(14.0 * m), &me.fill(&lines.granted(s)), 112.0 * m);

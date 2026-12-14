@@ -1844,7 +1844,10 @@ async fn main() {
             }
             Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
-            Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
+            Screen::Feed => {
+                evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals]));
+                screens::luck_takes::feed(&jw); // #447 prototype
+            }
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::BarnPlace if screens::barn_takes::state().is_some() => evs.extend(screens::barn_takes::draw(&jw)), // #448 prototype
             Screen::BarnPlace => evs.extend(screens::barn::draw(&mut save, &store, &jw)),
@@ -1855,7 +1858,10 @@ async fn main() {
             Screen::Map => evs.extend(screens::house_map::draw(screens::house_map::Which::Map, &save, &jw)),
             Screen::Wardrobe => evs.extend(screens::wardrobe::draw(&mut me, &mut save, &store, &jw)),
             Screen::Records => evs.extend(screens::records::draw(&mut save, &store, &jw)),
-            Screen::KitchenPlace => evs.extend(screens::kitchen::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
+            Screen::KitchenPlace => {
+                evs.extend(screens::kitchen::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals]));
+                screens::luck_takes::kitchen(&jw); // #447 prototype
+            }
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
                 let today = today(clock.now);
