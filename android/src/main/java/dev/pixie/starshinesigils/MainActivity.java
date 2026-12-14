@@ -318,6 +318,7 @@ public class MainActivity extends Activity {
         resumed = true;
         QuadNative.activityOnResume();
         BellReceiver.appInFront = true;
+        getSystemService(NotificationManager.class).cancel(1); // back in the game: the stale bell goes
 
         //% MAIN_ACTIVITY_ON_RESUME
     }
