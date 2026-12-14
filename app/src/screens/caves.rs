@@ -16,15 +16,14 @@ use std::cell::{Cell, RefCell};
 use super::sweep::{self, Sweep};
 
 const VIOLET: usize = PURPLE as usize;
-/// The magic moment's clock: its uses have bloomed and wait for a pick by `CHOOSE`; it ends at `MAGIC_END`.
+/// The magic moment's clock: a crystal's moment starts `CHOOSE` seconds in (the bench is its only use); it ends at `MAGIC_END`.
 const CHOOSE: f32 = 1.3;
 const MAGIC_END: f32 = 4.0;
 /// The mushroom's harvest moment (it lands in the pantry as the Garden's does).
 const PICK_LEN: f32 = 3.6;
-/// The three uses, as the moment fans them out: her mirror (#446), the moon forge (#444), the charm bench.
-const USES: [&str; 3] = ["outfit", "moon forge", "charm bench"];
-const USE_AT: [(f32, f32); 3] = [(112.0, 230.0), (195.0, 196.0), (278.0, 230.0)];
-const BENCH: usize = 2;
+/// The charm bench the magic moment pours into: its label and where it sits on the mock.
+const USES: &str = "charm bench";
+const USE_AT: (f32, f32) = (278.0, 230.0);
 
 /// A moment running: (when, its nook, what it held, the charm it made; None is a mushroom picked).
 type Running = (f64, usize, Bud, Option<usize>);
@@ -34,8 +33,6 @@ thread_local! {
     /// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
     static OPEN: Cell<f64> = const { Cell::new(-9.0) };
     static SWITCHED: Cell<f64> = const { Cell::new(-9.0) };
-    /// "Use its magic" is open on the picked crystal: when its uses began to bloom (not opened while the bench is the only use).
-    static MENU: Cell<Option<f64>> = const { Cell::new(None) };
     static MOMENT: Cell<Option<Running>> = const { Cell::new(None) };
     /// The finger's sweep along the picker row, from its press to its release.
     static SWEEPING: Cell<bool> = const { Cell::new(false) };
@@ -62,7 +59,6 @@ thread_local! {
 pub fn open(held: Option<f32>) {
     OPEN.set(get_time());
     HELD.set(held);
-    MENU.set(None);
     FRESH.set(true);
 }
 
@@ -133,16 +129,11 @@ fn todo(save: &Save, i: usize) -> Option<&'static str> {
     }
 }
 
-/// The moment running, as (seconds in, its nook, what it held, the charm it made). The magic moment's clock runs
-/// from its menu: it holds at `CHOOSE` until a use is picked.
+/// The moment running, as (seconds in, its nook, what it held, the charm it made).
 fn moment(save: &Save, pick: usize) -> Option<(f32, usize, Bud, Option<usize>)> {
     if let Some(t) = PINNED.get() {
         let Some(Bud::Crystal(c)) = save.caves.nooks[pick].bud else { return None };
         return Some((t, pick, Bud::Crystal(c), Some(caves::charm_of(c))));
-    }
-    if let Some(start) = MENU.get() {
-        let bud = save.caves.nooks[pick].bud?;
-        return Some((((get_time() - start) as f32).min(CHOOSE), pick, bud, None));
     }
     let (start, i, bud, charm) = MOMENT.get()?;
     let t = (get_time() - start) as f32 + if charm.is_some() { CHOOSE } else { 0.0 };
@@ -287,16 +278,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         let cols_now = gathered_colours(picking.map(|m| m.2));
         harvest_moment(jw, &k, big, pantry, t, &cols_now, now);
     }
-    if let Some((t, i, Bud::Crystal(c), made)) = magic {
-        if let Some(chose) = magic_moment(jw, &k, big, save, c, made, t, now) {
-            if chose == BENCH && MENU.get().is_some() {
-                if let Some(k) = save.caves.bench(i, &mut save.satchel) {
-                    store.write(save);
-                    MENU.set(None);
-                    MOMENT.set(Some((get_time(), i, Bud::Crystal(c), Some(k))));
-                }
-            }
-        }
+    if let Some((t, _, Bud::Crystal(_), Some(charm))) = magic {
+        magic_moment(jw, &k, big, save, charm, t, now);
     }
     ev
 }
@@ -626,40 +609,11 @@ fn tunnel(jw: &Jewels, c: Vec2, r: f32, m: f32, now: f32) {
     place::caption(c, r, "tunnel", false, 0.6, m);
 }
 
-/// One of a crystal's three uses drawn in its locket: her hand mirror (an outfit), the moon forge (a crucible under a
-/// crescent) or, for the bench, the very charm it will make.
-fn use_icon(jw: &Jewels, which: usize, charm: usize, c: Vec2, r: f32, m: f32, now: f32) {
-    match which {
-        0 => {
-            draw_ellipse(c.x, c.y - r * 0.12, r * 0.36, r * 0.44, 0.0, OUTLINE);
-            draw_ellipse(c.x, c.y - r * 0.12, r * 0.3, r * 0.38, 0.0, CAP_PALE);
-            draw_ellipse(c.x - r * 0.08, c.y - r * 0.22, r * 0.1, r * 0.18, -20.0, fade(WHITE, 0.9));
-            draw_line(c.x, c.y + r * 0.3, c.x, c.y + r * 0.62, 3.0 * m, SILVER_PALE);
-        }
-        1 => {
-            draw_circle(c.x + r * 0.05, c.y - r * 0.3, r * 0.26, MOON_FACE);
-            draw_circle(c.x + r * 0.17, c.y - r * 0.38, r * 0.23, mix(NIGHT_FACE, GEMS[VIOLET], 0.28));
-            let b = Rect::new(c.x - r * 0.38, c.y - r * 0.02, r * 0.76, r * 0.5);
-            draw_ellipse(b.center().x, b.y + b.h * 0.6, r * 0.4, r * 0.32, 0.0, OUTLINE);
-            draw_ellipse(b.center().x, b.y + b.h * 0.6, r * 0.36, r * 0.28, 0.0, CAP_SHADOW);
-            draw_ellipse(b.center().x, b.y + b.h * 0.25, r * 0.34, r * 0.09, 0.0, STARSHINE);
-        }
-        _ => jw.item(charm, c, r * 0.72, now),
-    }
-}
-
-/// "Use its magic" over the hero `r`. The crystal hums and its three uses bloom out of it onto an arc, each labelled;
-/// the outfit and the moon forge sleep ("soon"), and the bench is locked until `c`'s charm wakes. Until `CHOOSE` the
-/// player picks one (returned), or taps away to fold them back. Once the bench is chosen (`made` is its charm) the
-/// others fold back into the crystal, it lifts and pours a stream of liquid starlight into the bench, which fills and
-/// bursts out its "+1" charm, and the crystal settles back as a baby.
-#[allow(clippy::too_many_arguments)]
-fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: Option<usize>, t: f32, now: f32) -> Option<usize> {
+/// "Use its magic" over the hero `r`: the crystal hums, it lifts and pours a stream of liquid starlight into the charm
+/// bench, which fills and bursts out its "+1" `charm`, and the crystal settles back as a baby.
+fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, charm: usize, t: f32, now: f32) {
     let m = k.m;
     let heart = vec2(r.center().x, r.bottom() - 166.0 * m);
-    let charm = made.unwrap_or_else(|| caves::charm_of(c));
-    let awake = save.satchel.unlocked[charm];
-    let choosing = made.is_none() && PINNED.get().is_none();
     if t < 1.2 {
         for j in 0..3 {
             let u = ((t - 0.15 * j as f32) / 0.8).clamp(0.0, 1.0);
@@ -668,71 +622,31 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
             }
         }
     }
-    let after = t > CHOOSE || made.is_some();
-    let bench = k.p(USE_AT[BENCH].0, USE_AT[BENCH].1);
-    let mut chose = None;
-    let mut hit_any = false;
-    for (i, &(x, y)) in USE_AT.iter().enumerate() {
-        let t0 = 0.35 + 0.12 * i as f32;
-        let s = pop(t, t0, 0.4);
-        let fold = if i == BENCH || !after { 0.0 } else { ease((t - 1.5) / 0.3) };
-        if s <= 0.0 || fold >= 1.0 || (i != BENCH && made.is_some()) {
-            continue;
-        }
-        let p = heart.lerp(k.p(x, y), ease((t - t0) / 0.4) * (1.0 - fold));
-        let on = i == BENCH && after;
-        let brim = if on { ease((t - 2.0) / 0.8) } else { 0.0 };
-        let burst = if on { pop(t, 2.85, 0.25) - ease((t - 3.1) / 0.3) } else { 0.0 };
-        let gone = if on { ease((t - 3.4) / 0.3) } else { 0.0 };
-        let rr = 24.0 * m * s * (1.0 - fold) * (1.0 + 0.2 * burst) * (1.0 - gone);
-        if rr <= 0.5 {
-            continue;
-        }
-        let asleep = i != BENCH || !awake;
-        // the lock and "soon" looks are State's; a tap says the line below
-        let why = match i {
-            0 => "I'm still dreaming up outfit magic! soon \u{2728}".to_string(),
-            1 => "I'm still building the moon forge! soon \u{2728}".to_string(),
-            _ => format!("the {} is napping till map level {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]),
-        };
-        let state = match (i, awake) {
-            (BENCH, true) => State::Normal,
-            (BENCH, false) => State::Locked { why: &why, at_level: None },
-            (0 | 1, _) => State::SoonWhy(&why),
-            _ => State::Soon,
-        };
-        // taps are asleep outside the choosing window, so nothing squashes or ticks early
-        let tap = control::asleep(!(choosing && t >= 0.9), || Locket::new(p, rr, if on { 2 } else { VIOLET }).ring(on && t > 1.4).state(state).draw(jw, &|q| use_icon(jw, i, charm, q, rr, m, now)));
+    let bench = k.p(USE_AT.0, USE_AT.1);
+    let t0 = 0.59;
+    let s = pop(t, t0, 0.4);
+    let brim = ease((t - 2.0) / 0.8);
+    let burst = pop(t, 2.85, 0.25) - ease((t - 3.1) / 0.3);
+    let gone = ease((t - 3.4) / 0.3);
+    let rr = 24.0 * m * s * (1.0 + 0.2 * burst) * (1.0 - gone);
+    if s > 0.0 && rr > 0.5 {
+        let p = heart.lerp(bench, ease((t - t0) / 0.4));
+        let awake = save.satchel.unlocked[charm];
+        let why = format!("the {} is napping till map level {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]);
+        let state = if awake { State::Normal } else { State::Locked { why: &why, at_level: None } };
+        Locket::new(p, rr, 2).ring(t > 1.4).state(state).draw(jw, &|q| jw.item(charm, q, rr * 0.72, now));
         if brim > 0.0 {
             jw.glow(p, rr * 2.2, fade(STARSHINE, 0.5 * brim));
             draw_arc(p.x, p.y, 40, rr + 5.0 * m, -90.0, 2.6 * m, 360.0 * brim, STARSHINE);
         }
-        let label = match (i, asleep) {
-            (BENCH, false) => USES[i].to_string(),
-            (BENCH, true) => format!("{} \u{b7} map lv {}", USES[i], UNLOCK_AT[charm]),
-            _ => format!("{} \u{b7} soon", USES[i]),
-        };
+        let label = if awake { USES.to_string() } else { format!("{USES} \u{b7} map lv {}", UNLOCK_AT[charm]) };
         // the bench's label steps aside for its "+1" as it bursts
-        let la = (1.0 - fold) * ease((t - t0 - 0.2) / 0.3) * (1.0 - if on { ease((t - 2.7) / 0.2) } else { 0.0 });
-        text(Style::Caption.px(12.0 * m).tint(fade(if asleep { LABEL } else { SILVER }, la)), &label, vec2(p.x, p.y + rr + 18.0 * m), 0.5);
-        if on && (1.3..1.7).contains(&t) {
+        let la = ease((t - t0 - 0.2) / 0.3) * (1.0 - ease((t - 2.7) / 0.2));
+        text(Style::Caption.px(12.0 * m).tint(fade(if awake { SILVER } else { LABEL }, la)), &label, vec2(p.x, p.y + rr + 18.0 * m), 0.5);
+        if (1.3..1.7).contains(&t) {
             let u = (t - 1.3) / 0.4;
             draw_circle_lines(p.x, p.y, rr + 4.0 * m + 18.0 * m * u, 2.4 * m * (1.0 - u), fade(WHITE, 1.0 - u));
         }
-        if choosing && t >= 0.9 {
-            let hit = round_hit(p, rr + 10.0 * m);
-            hit_any |= pressed() && hit.contains(pointer());
-            if tap.tapped {
-                chose = Some(i);
-            }
-        }
-    }
-    // a tap anywhere else folds the uses back into the crystal
-    if choosing && t >= 0.9 && pressed() && !hit_any {
-        MENU.set(None);
-    }
-    if !after {
-        return chose;
     }
     // the stream of liquid starlight from the crystal up into the bench
     if (1.9..3.0).contains(&t) {
@@ -761,7 +675,6 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
         jw.item(charm, bench, 22.0 * m * pop(t, 2.9, 0.3) * (1.0 - 0.3 * bu), now);
         text(Style::Number.px(17.0 * m).tint(fade(STARSHINE, a)), &format!("+1 {}", NAMES[charm]), vec2(bench.x - 30.0 * m, bench.y + (60.0 - 16.0 * bu) * m), 0.5);
     }
-    None
 }
 
 #[cfg(test)]
