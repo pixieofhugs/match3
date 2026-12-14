@@ -135,7 +135,8 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
             // a level-up (#856) keeps the page open: its card shows under her thanks
             ev = save.news().is_empty().then_some(Event::Back);
         } else if Link::new("not today", vec2(x(195.0), answer.bottom() + 22.0 * m), 14.0 * m, 0.5).draw().tapped {
-
+            save.journal_declined = Some(day);
+            store.write(save);
             ev = Some(Event::Back);
         } else if pressed() && typing {
             type_in(false);

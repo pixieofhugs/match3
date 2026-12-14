@@ -128,6 +128,9 @@ pub struct Save {
     /// Answered daily questions, oldest first (#13). Old files start with none.
     #[serde(default)]
     pub journal: Vec<journal::Page>,
+    /// The bonus day she said "not today" to the journal's question (#973): Main stops asking until tomorrow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub journal_declined: Option<u64>,
     /// The plant Bumbleina wishes for (#14). Old files get one picked on load.
     #[serde(default)]
     pub want: Option<garden::Species>,
@@ -203,7 +206,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }

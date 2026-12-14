@@ -43,6 +43,7 @@ fn current_save_loads_and_round_trips() {
     assert_eq!((s.bank.moves, s.progress.level(), s.garden.pots[2]), (77, 5, Some(Bud::Plant(Species::Daisy))));
     assert!(s.calm && xp::xp_for(5) <= 400);
     assert!(s.news().is_empty(), "told up to her level");
+    assert_eq!(s.journal_declined, None, "from before #973: never said not today");
     let run = s.run.as_ref().unwrap();
     assert_eq!((run.level, run.seed, run.charms, run.moves.len()), (13, 4242, [false, true, false], 2));
     assert!(run.gift, "the welcome-back level survives a kill");

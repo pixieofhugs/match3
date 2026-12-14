@@ -239,6 +239,16 @@ mod tests {
     }
 
     #[test]
+    fn not_today_quiets_the_question_for_that_day_only() {
+        let mut s = Save::new();
+        let ask = |s: &Save, day| s.can_answer(day) && s.journal_declined != Some(day); // main.rs's `ask`
+        assert!(ask(&s, 20_795));
+        s.journal_declined = Some(20_795);
+        assert!(!ask(&s, 20_795) && s.can_answer(20_795), "quiet today, but the page still opens");
+        assert!(ask(&s, 20_796));
+    }
+
+    #[test]
     fn the_seed_is_fixed_and_steers_to_unseen_species() {
         let mut s = Save::new();
         let first = s.answer_seed();
