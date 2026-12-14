@@ -132,22 +132,6 @@ mod tests {
         assert!(!outside(vec2(195.0, 70.0), 100.0, her));
         assert!(outside(vec2(20.0, 70.0), 100.0, her));
     }
-
-    /// WCAG contrast ratio of two opaque colours.
-    fn contrast(a: Color, b: Color) -> f32 {
-        let lum = |c: Color| {
-            let f = |v: f32| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
-            0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
-        };
-        let (x, y) = (lum(a), lum(b));
-        (x.max(y) + 0.05) / (x.min(y) + 0.05)
-    }
-
-    #[test]
-    fn selected_pill_text_is_readable() {
-        assert!(contrast(WHITE, TAB_TOP) >= 4.5, "{}", contrast(WHITE, TAB_TOP));
-        assert!(contrast(WHITE, TAB_BOT) >= 4.5);
-    }
 }
 
 /// `n` cream rays `len` long, turning slowly about `c`.

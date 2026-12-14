@@ -48,10 +48,8 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
                 *sel = [i, 0];
             }
         } else {
-            icon::draw(Icon::Locked, vec2(r.center().x, r.y + n + 11.0 * m), 20.0 * m, WHITE); // the name waits in the tap hint
-            if let Some(lv) = opens_at(cat) {
-                text_mid(Style::Body.px(12.0 * m).tint(fade(WHITE, 0.85)), &format!("lv {lv}"), vec2(r.center().x, ty + 8.0 * m), 0.5);
-            }
+            // the lock and its "lv N" are State::Locked's, on the part of the ribbon you can see; the name waits in the tap hint
+            State::Locked { why: "", at_level: opens_at(cat) }.paint(None, Shape::Rrect(Rect::new(r.x, r.y + n, r.w, page.y - r.y - n), 6.0 * m), m);
             let name = label.to_lowercase();
             blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{name} are still growing ✨"), |lv| format!("{name} are napping till lv {lv} ✨")));
         }
