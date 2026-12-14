@@ -54,6 +54,9 @@ fn awake(name: &'static str, level: u32) -> bool {
 
 /// Draws the House or the Map; returns the tap.
 pub fn draw(which: Which, s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
+    if std::env::var("SIGILS_HM").is_ok() {
+        return super::house_map_takes::draw(which, s, jw); // design prototype
+    }
     let k = Mock::new();
     let (m, now, level) = (k.m, get_time() as f32, s.progress.level());
     let (title, spots, pic) = match which {

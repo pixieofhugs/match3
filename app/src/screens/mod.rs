@@ -21,6 +21,7 @@ pub use parts::*;
 pub mod garden;
 pub mod herbarium;
 pub mod house_map;
+mod house_map_takes; // design prototype
 pub mod intro;
 pub mod journal;
 pub mod kitchen;
