@@ -174,7 +174,8 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
                 WRITTEN_AT.set(Some(get_time()));
             }
         } else if Link::new("not today", vec2(x(195.0), answer.bottom() + 22.0 * m), 14.0 * m, 0.5).draw().tapped {
-
+            save.journal_declined = Some(day);
+            store.write(save);
             ev = Some(Event::Back);
         } else if pressed() && typing {
             type_in(false);

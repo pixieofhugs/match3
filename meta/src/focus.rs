@@ -36,6 +36,11 @@ pub fn screen_on(log: &str, from: u64, to: u64) -> Vec<(u64, u64)> {
     out
 }
 
+/// Moves a focus of `min` minutes pays, bonuses aside: one a minute (what `recalc` credits).
+pub fn moves_for(min: u32) -> u32 {
+    min
+}
+
 /// Focus/break lengths in minutes. "Own" is just a `Preset` the player typed in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Preset {
@@ -587,5 +592,10 @@ mod tests {
         let mut s = Session::start(T0, P);
         s.awake_away(&screen_on("", brk - 100, brk - 10));
         assert_eq!(s.active_secs(brk - 10), 25 * 60 - 10, "screen-on focus time in the background still counts (#105)");
+    }
+
+    #[test]
+    fn a_focus_pays_a_move_a_minute() {
+        assert_eq!(moves_for(25), 25);
     }
 }

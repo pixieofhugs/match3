@@ -27,7 +27,7 @@ pub struct Rewards {
     /// Rolls since the last +40.
     #[serde(default)]
     pub since_big: u32,
-    /// Sessions already settled (0 means the next one is the first ever).
+    /// Full sessions already settled (0 means the next one is the first ever).
     #[serde(default)]
     pub sessions: u32,
     /// The bonus day (6am-to-6am, local) of the last full session.
@@ -119,13 +119,11 @@ impl Rewards {
         let at = s.wall(s.focus_secs.saturating_sub(1)) + 1;
         let at = if full { at.min(now) } else { s.ended.unwrap_or(now) };
         self.last_open = Some(self.last_open.unwrap_or(0).max(at)); // a session counts as being here
-        if s.paid_min > 0 {
+        if full && s.paid_min > 0 {
             if self.sessions == 0 {
-                b.first_ever = s.paid_min; // doubles the per-minute pay
+                b.first_ever = s.paid_min; // doubles the per-minute pay; an early stop keeps it (#974)
             }
             self.sessions += 1;
-        }
-        if full && s.paid_min > 0 {
             // shortcut: setting the clock back or changing time zone pays first-of-day again (#75), fix if it's ever farmed.
             let day = day(at, local_offset);
             if self.last_day != Some(day) {
@@ -351,7 +349,7 @@ mod tests {
     }
 
     #[test]
-    fn early_stop_pays_no_roll_and_no_day_bonus_but_doubles_the_first_ever() {
+    fn early_stop_pays_no_roll_no_day_bonus_and_no_first_ever() {
         let mut r = seeded(9);
         let mut bank = MoveBank { moves: 0 };
         let mut s = Session::start(T0, DEFAULT_PRESET);
@@ -359,8 +357,8 @@ mod tests {
         s.recalc(T0 + 7 * 60, &mut bank, &[]);
         r.settle(&mut s, T0 + 8 * 60, 0, &mut bank);
         let b = s.bonus.clone().unwrap();
-        assert_eq!((b.first_ever, b.first_day, b.roll_due), (7, 0, false));
-        assert_eq!(bank.moves, 14);
+        assert_eq!((b.first_ever, b.first_day, b.roll_due), (0, 0, false));
+        assert_eq!(bank.moves, 7);
         assert_eq!(r.reveal(&mut s, &mut bank, &mut [0; 6]), None);
     }
 
@@ -398,6 +396,20 @@ mod tests {
         let mut s = full_session(T0 + 3600);
         r.settle(&mut s, T0 + 3600 + 40 * 60, 0, &mut bank);
         assert_eq!(s.bonus.unwrap().first_ever, 25);
+    }
+
+    #[test]
+    fn an_early_stop_keeps_the_first_ever_double_for_the_first_full_session() {
+        let mut r = seeded(1);
+        let mut bank = MoveBank { moves: 0 };
+        let mut s = Session::start(T0, DEFAULT_PRESET);
+        s.paid_min = 3;
+        s.stop(T0 + 3 * 60);
+        r.settle(&mut s, T0 + 3 * 60 + 10, 0, &mut bank);
+        assert_eq!((s.bonus.unwrap().first_ever, r.sessions), (0, 0));
+        let mut s = full_session(T0 + 3600);
+        r.settle(&mut s, T0 + 3600 + 40 * 60, 0, &mut bank);
+        assert_eq!((s.bonus.unwrap().first_ever, r.sessions), (25, 1));
     }
 
     #[test]

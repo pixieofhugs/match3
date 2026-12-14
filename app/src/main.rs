@@ -1778,7 +1778,7 @@ async fn main() {
                     let short: String = if p.answer.chars().count() > 40 { p.answer.chars().take(38).chain("...".chars()).collect() } else { p.answer.clone() };
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
-                let ask = save.can_answer(today);
+                let ask = save.can_answer(today) && save.journal_declined != Some(today);
                 let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
@@ -1992,7 +1992,7 @@ async fn main() {
                     Screen::Pause => screens::pause::draw(&mut save.sounds, &jw),
                     Screen::Win => screens::win::draw(&pl, &b, save.progress.kingdom(levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
                     Screen::OutOfMoves => screens::lose::draw(&pl, paid.1, &jw, &bee),
-                    Screen::BankEmpty => screens::bank_empty::draw(&jw, &bee),
+                    Screen::BankEmpty => screens::bank_empty::draw(&jw, &bee, &save),
                     _ => None,
                 });
                 if mode == Screen::BankEmpty && !nudge {

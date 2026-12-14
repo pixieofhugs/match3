@@ -1,9 +1,14 @@
 //! "BankEmpty" (#363, #406, from main.rs).
 use super::*;
 
+/// The line under "go focus": `m` minutes and what they pay.
+fn head_line(m: u32) -> String {
+    format!("{m} min · {}", coven_meta::focus::moves_for(m))
+}
+
 /// "BankEmpty" (#363): the board waits under chibi Bumbleina while she asks you to focus with her. Never a fail.
 /// "Focus together" goes to FocusSetup and the garden charm to Main, both keeping the board.
-pub(crate) fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub(crate) fn draw(jw: &Jewels, bee: &bumbleina::Rig, save: &coven_meta::Save) -> Option<Event> {
     let k = Mock::new();
     let m = k.m;
     scrim(jw, &k);
@@ -17,9 +22,9 @@ pub(crate) fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     stage::part(3, k.r(95.0, 455.0, 200.0, 70.0));
     text(Style::PopupTitle, "go focus", k.p(195.0, 482.0), 0.5);
     text(Style::Body.px(14.0 * m).tint(LABEL), "the board waits right here", vec2(k.p(195.0, 0.0).x, k.p(0.0, 512.0).y), 0.5);
-    // "25 min · 36" and the moves sigil
+    // "25 min · 25" and the moves sigil: the length FocusSetup opens on and what it pays, no bonuses
     stage::part(4, k.r(95.0, 522.0, 200.0, 30.0));
-    let head = "25 min · 36";
+    let head = &head_line(super::focus_setup::last_length(save));
     let hw = measure(Style::Label.px(13.0 * m), head);
     let x = k.p(195.0, 0.0).x - (hw + 26.0 * m) / 2.0;
     text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.8)), head, vec2(x + hw / 2.0, k.p(0.0, 540.0).y), 0.5);
@@ -34,4 +39,12 @@ pub(crate) fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
         text(Style::Small.px(11.0 * m).tint(DEV_NOTE.with_alpha(0.5)), "dev: G gives 10 moves", vec2(k.p(195.0, 0.0).x, k.p(0.0, 822.0).y), 0.5);
     }
     [(focus, Event::OpenFocus), (garden, Event::Garden)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_line_says_what_a_focus_pays() {
+        assert_eq!(super::head_line(25), "25 min · 25");
+    }
 }
