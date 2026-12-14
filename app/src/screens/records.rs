@@ -206,7 +206,10 @@ pub(super) fn label_of(jw: &Jewels, c: Vec2, r: f32, (pic, gem): (usize, usize),
     ring(c, r * 0.22, 1.2 * m, mix(col, WHITE, 0.5));
     ring(c, r * 0.15, 0.8 * m, fade(mix(col, WHITE, 0.5), 0.6));
     jw.glow(c, r * 0.35, fade(col, 0.3));
-    icon::draw(Icon::Sparkle, c + Vec2::from_angle(spin) * r * 0.21, r * 0.08, fade(WHITE, 0.9));
+    // the marker would cross the strokes of most runes, which already say which record this is
+    if pic < RUNE0 {
+        icon::draw(Icon::Sparkle, c + Vec2::from_angle(spin) * r * 0.21, r * 0.08, fade(WHITE, 0.9));
+    }
     dot(c, 2.2 * m, SILVER_PALE);
 }
 

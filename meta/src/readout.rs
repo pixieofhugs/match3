@@ -9,10 +9,10 @@ pub struct Day {
     /// Seconds face down, and the breaks with any: face-down is only measured on the break (main.rs), so the share is of break minutes set.
     pub down_secs: u64,
     pub face_down_breaks: u32,
-    /// Break minutes set, and each session's first `back` gap in seconds (how long she was away once the break ran out).
+    /// Break minutes of sessions that reached their break (`early=0`), and each session's first `back` gap in seconds (how long she was away once the break ran out).
     pub break_min: u32,
     pub back_gaps: Vec<u64>,
-    /// `body_charm` lines between a session's `focus_end` and `break_end`, and the `break_end`s: their ratio is charms per break.
+    /// `body_charm` lines between a session's `focus_end` and `break_end` (or the first `back` when none was logged), and those breaks: their ratio is charms per break.
     pub charms: u32,
     pub breaks: u32,
 }
@@ -47,7 +47,10 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
                     d.break_min += brk_min;
                 }
             }
-            "break_end" => (d.breaks, on_break) = (d.breaks + 1, false),
+            "break_end" => {
+                d.breaks += on_break as u32; // only a break that added break_min, so the share can't pass 100% (#967)
+                on_break = false;
+            }
             // `s=` is active session time; `off` often lands on her return frame, so cap it at the session's end
             "face_down" => match (f.first(), on, field(f, "s")) {
                 (Some(&"on"), _, Some(s)) => {
