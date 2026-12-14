@@ -27,6 +27,7 @@ public class BellReceiver extends BroadcastReceiver {
     static void disarm(Context c, int which) {
         c.getSharedPreferences("bell", Context.MODE_PRIVATE).edit().remove("at" + which).apply();
         c.getSystemService(AlarmManager.class).cancel(intent(c, which));
+        c.getSystemService(NotificationManager.class).cancel(1); // ending early clears a bell already posted
     }
 
     private static PendingIntent intent(Context c, int which) {

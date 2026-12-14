@@ -21,9 +21,11 @@ fn field(f: &[&str], key: &str) -> Option<u64> {
     f.iter().find_map(|w| w.strip_prefix(key)?.strip_prefix('=')?.parse().ok())
 }
 
-/// `offset` is the local UTC offset in seconds; days run midnight to midnight.
+/// `offset` is the local UTC offset in seconds; days run 6am to 6am like the game's (`bonus::day`), and a session's
+/// lines all land on the day its `focus_start` did, even past midnight.
 pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
     let mut days: BTreeMap<u64, Day> = BTreeMap::new();
+    let mut sday = None;
     // the latest session's: face-down since (its `s=`), focus plus break set in seconds, any face-down yet, `back` seen, on the break
     let (mut on, mut cap, mut downed, mut backed, mut on_break) = (None, 0, false, false, false);
     // the latest session's break minutes set: they count as a break only once an `early=0` end gets her there
@@ -32,7 +34,11 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
         let w: Vec<&str> = l.split(' ').collect();
         let (Some(t), Some(ev)) = (w.first().and_then(|t| t.parse::<u64>().ok()), w.get(1)) else { continue };
         let (t, f) = (t / 1000, &w[2..]);
-        let d = days.entry((t as i64 + offset).max(0) as u64 / 86400).or_default();
+        let own = crate::bonus::day(t, offset as i32);
+        if *ev == "focus_start" {
+            sday = Some(own);
+        }
+        let d = days.entry(sday.unwrap_or(own)).or_default();
         match *ev {
             "focus_start" => {
                 let (min, brk) = (field(f, "min").unwrap_or(0), field(f, "brk").unwrap_or(0));
@@ -103,6 +109,22 @@ mod tests {
         assert_eq!((d.break_min, d.back_gaps.as_slice(), d.charms, d.breaks), (5, &[340][..], 1, 1));
         // the early-ended 15/3 session never reached a break, so its 3 minutes stay out of the 5
         assert_eq!(d.break_min, 5);
+    }
+
+    #[test]
+    fn a_session_past_midnight_stays_on_its_start_day() {
+        let log = "\
+86100000 focus_start min=25 brk=5 charms=4
+87600000 focus_end paid=25 wandered=0 early=0
+87700000 face_down on s=1600
+87900000 body_charm name=water gem=1
+88000000 face_down off s=1800
+88000000 break_end ran_out=1
+";
+        let r = readout(log, 0);
+        assert_eq!(r.len(), 1);
+        let d = &r[&0];
+        assert_eq!((d.sessions, d.focus_min, d.breaks, d.charms, d.break_min), (1, 25, 1, 1, 5));
     }
 
     #[test]

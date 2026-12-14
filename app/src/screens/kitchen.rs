@@ -260,9 +260,11 @@ fn put(sel: &mut Picks, ing: Ingredient, left: u32) {
 }
 
 /// The `cook` log counters after an ingredient tap left `mix` in the pot: one more tap, and one more wrong mix when 2+
-/// went in and nothing matches.
+/// went in and no dish can still grow from them (a 3-dish passes through a 2-mix that is no dish, which is not a guess).
 fn tried((taps, wrong): (u32, u32), mix: &[Ingredient]) -> (u32, u32) {
-    (taps + 1, wrong + (mix.len() > 1 && Dish::of(mix).is_none()) as u32)
+    let count = |s: &[Ingredient], x| s.iter().filter(|&&y| y == x).count();
+    let grows = Dish::ALL.iter().any(|d| mix.iter().all(|&x| count(mix, x) <= count(d.ingredients(), x)));
+    (taps + 1, wrong + (mix.len() > 1 && !grows) as u32)
 }
 
 /// The line under the slots while a pot is being set.
@@ -1371,6 +1373,12 @@ mod tests {
         assert_eq!(t, (2, 0));
         let t = tried(t, &[milk, milk, milk]); // matches nothing
         assert_eq!(t, (3, 1));
+        let (egg, cherry) = (Ingredient::Barn(coven_meta::barn::Animal::Hen), Ingredient::Plant(Cherry));
+        let p = tried((0, 0), &[egg]);
+        let p = tried(p, &[egg, milk]); // no dish, but pancakes can still grow from it
+        let p = tried(p, &[egg, milk, cherry]);
+        assert_eq!(p, (3, 0));
+        assert_eq!(tried((0, 0), &[pumpkin, egg]), (1, 1)); // no recipe shares them
         TRIES.set(t);
         assert_eq!(TRIES.take(), (3, 1)); // `cook` reads and clears it
         assert_eq!(TRIES.get(), (0, 0));
