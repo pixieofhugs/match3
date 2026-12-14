@@ -92,6 +92,9 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
                 let k = 0.36 * m;
                 let q = p - vec2(0.0, 4.0 * k);
                 screens::bloom::packet(jw, art, q, k, s, 0.0);
+                if pl.hard && s.rarity() as usize >= 2 {
+                    screens::bloom::shimmer(jw, p, 23.0 * m, now); // a hard win paid starlit or better (#885)
+                }
             }
             _ => draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SILVER),
         }

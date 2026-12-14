@@ -67,6 +67,7 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
         let t = vec2(r.x + 15.0 * m, c.y);
         draw_triangle(t + vec2(0.0, -6.0 * m), t + vec2(-6.0 * m, 5.0 * m), t + vec2(6.0 * m, 5.0 * m), GEMS[5]);
         text(Style::Label.px(13.0 * m).tint(ink), "hard", vec2(r.x + 24.0 * m + (w - 34.0 * m) / 2.0, c.y + 1.0 * m), 0.5);
+        text(Style::Small.px(11.0 * m).tint(LABEL), "a rarer seed ✨", k.p(195.0, 188.0), 0.5);
     }
     let c = k.p(195.0, 290.0);
     stage::part(2, Rect::new(c.x - 100.0 * m, c.y - 100.0 * m, 200.0 * m, 200.0 * m));
