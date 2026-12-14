@@ -128,10 +128,16 @@ pub fn draw(art: Art, act: Act, r: Rect) -> Rect {
 
 /// `draw`, with the sprite's colour multiplied by `tint` (an alpha fades her in).
 pub fn draw_tinted(art: Art, act: Act, r: Rect, tint: Color) -> Rect {
+    let at = draw_quiet(art, act, r, tint);
+    crate::screens::speaker(vec2(at.center().x, at.y + at.h * 0.28));
+    at
+}
+
+/// `draw_tinted` without telling the speech clouds where her face is: for a small copy of her that is not the speaker.
+pub fn draw_quiet(art: Art, act: Act, r: Rect, tint: Color) -> Rect {
     let tx = tex(act, art);
     let at = fit(r, vec2(tx.width(), tx.height()));
     draw_texture_ex(&tx, at.x, at.y, tint, DrawTextureParams { dest_size: Some(vec2(at.w, at.h)), ..Default::default() });
-    crate::screens::speaker(vec2(at.center().x, at.y + at.h * 0.28));
     at
 }
 

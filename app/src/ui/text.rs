@@ -434,6 +434,13 @@ fn draw_symbol(ch: char, c: Vec2, size: f32, col: Color) {
 /// `s` broken into lines no wider than `w` at spaces; a word too long for a line is cut where it overflows.
 pub fn wrap(p: impl Into<Pen>, s: &str, w: f32) -> Vec<String> {
     let p = p.into();
+    let width = |t: &str| measure(p, t);
+    no_widow(wrap_by(s, w, &width), w, &width)
+}
+
+/// `wrap` without the widow rule, for a live draft: the line above would wobble as she types (#921).
+pub fn wrap_greedy(p: impl Into<Pen>, s: &str, w: f32) -> Vec<String> {
+    let p = p.into();
     wrap_by(s, w, &|t| measure(p, t))
 }
 
@@ -457,7 +464,11 @@ pub(crate) fn wrap_by(s: &str, w: f32, width: &dyn Fn(&str) -> f32) -> Vec<Strin
             lines.last_mut().unwrap().push(c);
         }
     }
-    // a lone word on the last line takes the line above's last word with it, when the pair still fits
+    lines
+}
+
+/// A lone word on the last line takes the line above's last word with it, when the pair still fits.
+pub(crate) fn no_widow(mut lines: Vec<String>, w: f32, width: &dyn Fn(&str) -> f32) -> Vec<String> {
     if let [.., prev, last] = &mut lines[..] {
         if !last.contains(' ') {
             if let Some((rest, tail)) = prev.rsplit_once(' ') {
@@ -476,7 +487,8 @@ pub(crate) fn wrap_by(s: &str, w: f32, width: &dyn Fn(&str) -> f32) -> Vec<Strin
 fn fit_lines(s: &str, w: f32, size: f32, min: f32, max_lines: usize, width: &dyn Fn(&str, f32) -> f32) -> (Vec<String>, f32) {
     let mut sz = size;
     loop {
-        let lines = wrap_by(s, w, &|t| width(t, sz));
+        let width = |t: &str| width(t, sz);
+        let lines = no_widow(wrap_by(s, w, &width), w, &width);
         if lines.len() <= max_lines || sz <= min {
             return (lines, sz);
         }
@@ -560,10 +572,12 @@ mod tests {
     #[test]
     fn a_last_line_never_ends_on_a_lone_word() {
         let w = |s: &str| s.len() as f32;
-        assert_eq!(wrap_by("unclench your jaw~ there we go", 22.0, &w), ["unclench your jaw~", "there we go"]);
-        assert_eq!(wrap_by("aaaa bbbb cccc", 9.0, &w), ["aaaa", "bbbb cccc"]);
-        assert_eq!(wrap_by("aaaa bbbbbbbb", 9.0, &w), ["aaaa", "bbbbbbbb"]); // the pair would not fit
-        assert_eq!(wrap_by("aaaa bbbb", 9.0, &w), ["aaaa bbbb"]);
+        let wrap = |s, n| no_widow(wrap_by(s, n, &w), n, &w);
+        assert_eq!(wrap("unclench your jaw~ there we go", 22.0), ["unclench your jaw~", "there we go"]);
+        assert_eq!(wrap("aaaa bbbb cccc", 9.0), ["aaaa", "bbbb cccc"]);
+        assert_eq!(wrap_by("aaaa bbbb cccc", 9.0, &w), ["aaaa bbbb", "cccc"]); // the live draft keeps the greedy wrap
+        assert_eq!(wrap("aaaa bbbbbbbb", 9.0), ["aaaa", "bbbbbbbb"]); // the pair would not fit
+        assert_eq!(wrap("aaaa bbbb", 9.0), ["aaaa bbbb"]);
     }
 
     #[test]

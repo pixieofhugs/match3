@@ -64,6 +64,15 @@ fn as_said(name: &str) -> String {
     }
 }
 
+/// What her cloud asks on coming back: "did you breathe?". A charm she wrote has no verb to bend, so "did you get to laundry?".
+fn ask(name: &str) -> String {
+    match name {
+        "water" => "did you drink water?".into(),
+        "stretch" | "breathe" | "walk" => format!("did you {name}?"),
+        n => format!("did you get to {n}?"),
+    }
+}
+
 /// Back from the break (#301): what did you do? Her charms in the past tense and "just rest"; each tap pays as on the
 /// garland, and none is needed. The welcome-back spell opens the next level free. `gift` says that level is free.
 fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mut bool, gift: &mut bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
@@ -77,7 +86,7 @@ fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mu
     charms.push(body_charm::rest());
     chibi::draw(bee.art, chibi::Act::Reunion, k.r(3.0, 100.0, 230.0, 230.0));
     let say = k.r(190.0, 66.0, 186.0, 108.0);
-    let lines = if said.is_empty() { ["welcome back!".to_string(), format!("did you get {}?", as_said(&suggested))] } else { yay(&said) };
+    let lines = if said.is_empty() { ["welcome back!".to_string(), ask(&suggested)] } else { yay(&said) };
     let mut words: Vec<&str> = lines.iter().map(String::as_str).filter(|l| !l.is_empty()).collect();
     words.push("what did you do?");
     cloud(&k, say, &words, say.y + 20.0 * m, her_face().unwrap_or(k.p(150.0, 160.0)));
@@ -171,6 +180,12 @@ mod tests {
     fn her_cloud_names_up_to_two_answers() {
         assert_eq!(yay(&[as_said("water"), as_said("walk")]), ["yay, water".to_string(), "and a walk!".to_string()]);
         assert_eq!(yay(&[as_said("just rest")]), ["yay, a rest!".to_string(), String::new()]);
+    }
+
+    #[test]
+    fn her_cloud_asks_in_the_past_tense() {
+        let asks: Vec<String> = ["water", "stretch", "breathe", "walk", "laundry"].iter().map(|n| ask(n)).collect();
+        assert_eq!(asks, ["did you drink water?", "did you stretch?", "did you breathe?", "did you walk?", "did you get to laundry?"]);
     }
 
     #[test]

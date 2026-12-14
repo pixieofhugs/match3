@@ -43,7 +43,7 @@ const THREADS: [(usize, usize); 10] = [(0, 1), (0, 2), (1, 3), (2, 3), (3, 4), (
 
 /// An outfit not hers yet, as a constellation in `r`: her silhouette dark, faint threads, twinkling stars (#445).
 fn constellation(jw: &Jewels, r: Rect, now: f32, m: f32) {
-    let at = chibi::draw_tinted(Art::Neutral, Act::Create, r, CONSTELLATION_INK);
+    let at = chibi::draw_quiet(Art::Neutral, Act::Create, r, CONSTELLATION_INK);
     let p = |i: usize| vec2(at.x + STARS[i].0 * at.w, at.y + STARS[i].1 * at.h);
     let s = at.h / 200.0;
     for &(a, b) in &THREADS {
@@ -71,7 +71,7 @@ fn hanger(jw: &Jewels, c: Vec2, s: f32, a: f32, i: usize, m: f32, now: f32) {
     let fig = Rect::new(c.x - 24.0 * s * m, c.y - 22.0 * s * m, 48.0 * s * m, 56.0 * s * m);
     match OUTFITS[i].1 {
         Some(art) => {
-            chibi::draw_tinted(art, Act::Create, fig, fade(WHITE, a));
+            chibi::draw_quiet(art, Act::Create, fig, fade(WHITE, a));
         }
         None => constellation(jw, fig, now, m * 0.6),
     }

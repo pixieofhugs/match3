@@ -1,4 +1,4 @@
-//! Untracked Bug Bot tool (loop-balance 2026-12-13). Three checks, all through the real Save API and LEVEL_PAY:
+//! Bug Bot tool (loop-balance 2026-12-13). Three checks, all through the real Save API and LEVEL_PAY:
 //! 1. per-level net bank change of a win under the app's rule (swaps draw; before #853 a win also credited moves_left, column 2L-M) vs sim.rs's rule
 //!    (the level's whole limit drawn, leftovers refunded);
 //! 2. how far a player gets on the starter gift alone, no focus ever;

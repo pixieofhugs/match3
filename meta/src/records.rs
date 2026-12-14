@@ -56,12 +56,14 @@ impl Records {
         s.push(track);
     }
 
-    /// Takes the `i`th record off the place's stack, unless it is the last one left. True when it came off.
+    /// Takes the `i`th record shown (see `stack`) off the place's stack, unless it is the last one left. True when it
+    /// came off. A damaged stack is replaced by the shown one, so the screen and the save agree from then on.
     pub fn remove(&mut self, place: usize, i: usize) -> bool {
-        let s = &mut self.stacks[place];
-        let off = s.len() > 1 && i < s.len();
+        let mut shown = self.stack(place).into_owned();
+        let off = shown.len() > 1 && i < shown.len();
         if off {
-            s.remove(i);
+            shown.remove(i);
+            self.stacks[place] = shown;
         }
         off
     }
@@ -89,5 +91,8 @@ mod tests {
         assert_eq!(r.stack(HOME).to_vec(), [3], "out-of-range and boss slots drop out");
         r.stacks[HOME] = vec![99, 22];
         assert_eq!(r.stack(HOME).to_vec(), HOME_SLOTS, "nothing left plays the old rotation");
+        r.stacks[HOME] = vec![99, 3, 5];
+        assert!(r.remove(HOME, 0));
+        assert_eq!(r.stacks[HOME], [5], "the shown first record (track 3) came off, not the junk slot");
     }
 }
