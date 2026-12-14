@@ -295,6 +295,22 @@ fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
     draw_ellipse(sp.x, sp.y, 6.0 * k, 3.0 * k, -25.0, WHITE.with_alpha(0.35));
 }
 
+/// The kit tick, written heel first at constant speed along its two strokes.
+pub fn tick(c: Vec2, size: f32, col: Color, progress: f32) {
+    let k = size / 24.0;
+    let [a, b, d] = [vec2(-7.0, 1.0), vec2(-2.4, 6.0), vec2(7.0, -6.0)].map(|p| c + p * k);
+    let mut left = (a.distance(b) + b.distance(d)) * progress.clamp(0.0, 1.0);
+    for (from, to) in [(a, b), (b, d)] {
+        if left <= 0.0 { break; }
+        let len = from.distance(to);
+        let tip = from.lerp(to, (left / len).min(1.0));
+        draw_line(from.x, from.y, tip.x, tip.y, 3.6 * k, col);
+        draw_circle(from.x, from.y, 1.8 * k, col);
+        draw_circle(tip.x, tip.y, 1.8 * k, col);
+        left -= len;
+    }
+}
+
 /// A line icon from its 24-unit SVG path, `size` px across, with round caps and joins.
 fn line_icon(icon: Icon, c: Vec2, size: f32, col: Color) {
     let k = size / 24.0;
@@ -315,7 +331,7 @@ fn line_icon(icon: Icon, c: Vec2, size: f32, col: Color) {
         }
         Back => path(&[(15.0, 5.0), (8.0, 12.0), (15.0, 19.0)], 2.4),
         Chevron => path(&[(9.0, 5.0), (16.0, 12.0), (9.0, 19.0)], 2.4),
-        Tick => path(&[(5.0, 13.0), (9.6, 18.0), (19.0, 6.0)], 3.6),
+        Tick => tick(c, size, col, 1.0),
         Music => {
             path(&[(9.0, 18.0), (9.0, 5.0), (20.0, 3.0), (20.0, 16.0)], 2.0);
             for (x, y) in [(6.0, 18.0), (17.0, 16.0)] {

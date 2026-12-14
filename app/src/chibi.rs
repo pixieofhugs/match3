@@ -3,6 +3,7 @@
 //! they call `draw` with an `Act` and a rect, and the shared `Rig::art` says which of the three she wears.
 //! Feed animates the lids and cheeks locally. The wings are baked into each sprite (#758).
 pub(crate) mod feed;
+pub(crate) mod reaction;
 use coven_meta::copy::{Bumbleina, Pronouns};
 use macroquad::prelude::*;
 use std::{cell::RefCell, collections::HashMap};

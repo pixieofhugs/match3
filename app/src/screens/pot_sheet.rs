@@ -275,7 +275,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         if on {
             jw.glow(c, 50.0 * m, fade(LIGHT[gem as usize], 0.7));
         }
-        super::bloom::packet(jw, c, 0.5 * m, gem, now);
+        super::bloom::packet(jw, art, c, 0.5 * m, s, 0.0);
         if n > 1 {
             text(Style::Small.px(11.0 * m).tint(CREAM), &format!("×{n}"), vec2(c.x + 22.0 * m, c.y - 20.0 * m), 0.5);
         }

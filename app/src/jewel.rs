@@ -569,8 +569,10 @@ pub struct Dust {
     pub tally: bool,
 }
 
+pub const MOTES_PER_GEM: u32 = 7;
+
 pub fn burst(p: Vec2, r: f32, color: Color, goal: Option<usize>, out: &mut Vec<Dust>) {
-    for _ in 0..7 {
+    for _ in 0..MOTES_PER_GEM {
         let a = rand::gen_range(0.0, TAU);
         let speed = rand::gen_range(3.0, 7.5) * r;
         out.push(Dust { pos: p, vel: vec2(a.cos(), a.sin() - 0.5) * speed, color, age: 0.0, goal, spin: rand::gen_range(0.0, 90.0), tally: true });
