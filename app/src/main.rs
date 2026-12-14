@@ -1198,7 +1198,11 @@ async fn main() {
     }
     // a clock set back while the app was killed: last_open is the last wall time seen, so shift the session back against it (#507)
     launch_shift(&mut save, clock.now);
+    let was_open = save.rewards.last_open; // before open moves it
     save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
+    if let (Some(t), true) = (was_open, save.focus.as_ref().is_some_and(|s| s.ended.is_none())) {
+        clock.resume_from(t); // the dead process's gap gets close_away + the screen log (#1022)
+    }
     clock.tick(&mut save, false, true);
     let settled = screens::focus_done::settle(&mut save, clock.now);
     store.write(&save); // pay what the clock says since the last run (touch always changes the save)
