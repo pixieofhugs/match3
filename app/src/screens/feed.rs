@@ -340,7 +340,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
 
     match chosen {
         Some(s) => feed_tap = Plate::new(feed, &format!("{} {}", if wished { "give" } else { "feed" }, s.name()), Gem::ENERGY).draw(jw).tapped,
-        None if pantry.is_empty() => grow_tap = Plate::new(feed, EMPTY_PLATE, Gem::MINT).draw(jw).tapped,
+        None if grows_plate(pantry.len(), chosen.is_some()) => grow_tap = Plate::new(feed, EMPTY_PLATE, Gem::MINT).draw(jw).tapped,
         None => _ = Plate::new(feed, "feed", Gem::ENERGY).state(State::Disabled { why: "pick a food first \u{2728}" }).draw(jw),
     }
     if wished {
@@ -402,6 +402,11 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
 
 /// The plate under an empty pantry: the way to the Garden, where food grows (#969).
 const EMPTY_PLATE: &str = "grow some";
+
+/// The grow plate (to the Garden) shows when the pantry is empty and no food is picked.
+fn grows_plate(pantry_len: usize, picked: bool) -> bool {
+    pantry_len == 0 && !picked
+}
 
 /// Feeds `s` (Give when it is her wish) from `bowl`: the plate's press and a bowl dropped on her both come here.
 fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, s: Food, wished: bool, bowl: Vec2) {
@@ -568,7 +573,8 @@ mod tests {
 
     #[test]
     fn an_empty_pantry_plate_points_at_the_garden() {
-        assert_eq!(EMPTY_PLATE, "grow some");
+        assert!(grows_plate(0, false));
+        assert!(!grows_plate(2, false) && !grows_plate(2, true));
         assert_eq!(crate::screen::next(Screen::Feed, Event::OpenGarden, false).0, Screen::GardenPlace);
     }
 
