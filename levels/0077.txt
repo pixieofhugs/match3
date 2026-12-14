@@ -1,14 +1,14 @@
-// 77: hard: towers walled in by storm clouds
-moves 19
+// 77: hard: stones walled in by storm clouds
+moves 36
 colors 5
+goal stones
 hard
-goal towers
 goal clouds
 goal orange 14
 grid
 .........
-.TT...TT.
-.TT...TT.
+.xx...xx.
+.........
 .33...33.
 .........
 222222222

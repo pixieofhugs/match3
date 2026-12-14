@@ -22,7 +22,7 @@ pub(crate) fn satchel_badge(k: usize, at: Vec2, r: f32, uses: u32, now: f32) {
 
 /// A tutorial card's title and rule as a long-press card (#619): what a blocker is and how it goes.
 pub(crate) fn intro_card(id: &str) -> Option<String> {
-    tutorial::INTROS.iter().find(|i| i.id == id).map(|i| {
+    tutorial::by_id(id).map(|i| {
         let mut r = i.rule.chars(); // the house voice is lowercase after the colon too
         format!("{}: {}{} ✨", i.title(), r.next().into_iter().flat_map(char::to_lowercase).collect::<String>(), r.as_str())
     })
@@ -313,9 +313,9 @@ mod tests {
         assert_eq!(label(17, "frost"), "9");
         assert_eq!(label(64, "brambles"), "clear all");
         assert_eq!(label(31, "seeds"), "2");
-        // towers and jars count objects, as the HUD does: level 49's jars, level 100's towers
+        // jars and stones count objects, as the HUD does: level 49's jars, level 100's stones
         assert_eq!(label(49, "jars"), "2");
-        assert_eq!(label(100, "towers"), "3");
+        assert_eq!(label(100, "stones"), "8");
     }
 
     #[test]
