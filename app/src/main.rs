@@ -1987,13 +1987,13 @@ async fn main() {
                             None
                         }
                         None => {
-                            let ev = screens::level_start::draw(&mut pl, idx + 1, levels[idx].hard, &jw, &save.satchel, &b);
+                            let ev = screens::level_start::draw(&mut pl, idx + 1, levels[idx].hard, &jw, &save.satchel, save.bank.moves, &b);
                             charm_hint(&pl, idx as u32 + 1, &mut save, &store, &jw);
                             ev
                         }
                     },
                     Screen::Pause => screens::pause::draw(&mut save.sounds, &jw),
-                    Screen::Win => screens::win::draw(&pl, &b, save.progress.kingdom(levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
+                    Screen::Win => screens::win::draw(&pl, &b, (&save, levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
                     Screen::OutOfMoves => screens::lose::draw(&pl, paid.1, &jw, &bee),
                     Screen::BankEmpty => screens::bank_empty::draw(&jw, &bee, &save),
                     _ => None,

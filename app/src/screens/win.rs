@@ -37,8 +37,8 @@ mod stamp_sound_tests {
 }
 
 /// "Win" (#363): the spell draws itself and goes off at `t` 0.45, what it made stamps into its socket, then the road
-/// home, Next level, the plant and garden lockets and Bumbleina's wave. `kingdom` is levels won and levels there are.
-pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+/// home, Next level, the plant and garden lockets and Bumbleina's wave. `levels` is how many there are.
+pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // the won seed as its sprout, for the "plant <crop>" locket
@@ -61,21 +61,20 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
     if let Some(s) = paid.0 {
         loot.push((Some(screens::pot_sheet::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
     }
-    // the first colour stamps its base pay and the second the rest of the colours', so the stamps and the spare sparks add up to the real total
+    // each paid colour stamps its own pay, so the stamps and the spare sparks add up to the real total (#979)
     let base = coven_meta::garden::win_pay(pl.game.cleared, coven_meta::garden::WIN_MANA);
-    let mut top: Vec<usize> = (0..6).filter(|&g| base[g] > 0).collect();
-    top.sort_by_key(|&g| std::cmp::Reverse(base[g]));
-    let rest: u32 = top.iter().skip(1).map(|&g| base[g]).sum();
-    loot.extend(top.iter().take(2).enumerate().map(|(k, &g)| (Some(g as u8), format!("×{}", if k == 0 { base[g] } else { rest }))));
+    loot.extend(mana_stamps(base).into_iter().map(|(g, n)| (Some(g), format!("×{n}"))));
     if pl.spare > 0 {
         loot.push((None, String::new())); // its label counts up below
     }
     let n = loot.len() as f32;
+    // 78 mock px apart, closer when more stamps than fit the card
+    let pitch = 78.0_f32.min(330.0 / n);
     // a species without art keeps its rarity gem and the Seeds icon
     let seeded = paid.0.filter(|&s| screens::pot_sheet::has_art(coven_meta::garden::Bud::Plant(s)));
     let rang = stamps_crossed(STAMPED.replace(t), t, loot.len());
     for (j, (gem, label)) in loot.iter().enumerate() {
-        let slot = k.p(195.0 + (j as f32 - (n - 1.0) / 2.0) * 78.0, 428.0);
+        let slot = k.p(195.0 + (j as f32 - (n - 1.0) / 2.0) * pitch, 428.0);
         let p = slot;
         stage::plain();
         if t >= 0.36 {
@@ -103,7 +102,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
         }
         // the reward counts up from 0 as the last stamp lands
         let shown = if gem.is_none() { format!("+{} spare sparks", win_reward(pl.spare, t)) } else { label.clone() };
-        text(Style::Label.px(13.0 * m).fit(&shown, if gem.is_none() { 120.0 } else { 74.0 } * m).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
+        text(Style::Label.px(13.0 * m).fit(&shown, if gem.is_none() { (120.0 * m).min(2.0 * (frame.right() - 8.0 * m - slot.x)) } else { 74.0 * m }).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
         stage::plain();
         let st = 0.72 + 0.16 * j as f32;
         let land = screen::win(t, st + 0.2, 0.3);
@@ -121,27 +120,37 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
         }
     }
     stage::part(6, k.r(56.0, 490.0, 278.0, 50.0));
-    screens::cloud_road(jw, k.p(56.0, 0.0).x, k.p(286.0, 0.0).x, k.p(0.0, 512.0).y, m, kingdom, now);
+    screens::cloud_road(jw, k.p(56.0, 0.0).x, k.p(286.0, 0.0).x, k.p(0.0, 512.0).y, m, save.progress.kingdom(levels), now);
     stage::part(7, k.r(14.0, 560.0, 362.0, 200.0));
     // 6 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the plate (#366, #660)
     let next = k.r(36.0, 566.0, 318.0, 62.0);
-    let next = Plate::new(next, "next level", Gem::VIOLET).draw(jw);
+    // an empty bank can't cast the next level, so focus is the main plate and "next level" a link under it (#981)
+    let (plate, plate_ev) = main_plate(save.bank.moves);
+    let broke = plate_ev == Event::OpenFocus;
+    let next = Plate::new(next, plate, Gem::VIOLET).draw(jw);
+    let later = broke && Link::new("next level", k.p(350.0, 652.0), 13.0 * m, 1.0).draw().tapped;
 
     // plant: the won seed's sprout, mint; garden: the castle the way home leads to, rose
     let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
     let sow = if paid.0.is_some_and(|s| s.grows_in_caves()) { Event::OpenCaves } else { Event::OpenPot };
-    let lockets = [(66.0, plant, sow), (326.0, "garden".to_string(), Event::Garden)].map(|(x, label, ev)| {
+    let gate = if paid.0.is_some_and(|s| s.grows_in_caves()) { None } else { plant_gate(&save.garden) };
+    let lockets = [(66.0, plant, sow), (326.0, "home".to_string(), Event::Back)].map(|(x, label, ev)| {
         let c = k.p(x, 700.0);
+        let dead = gate.as_ref().filter(|_| x < 100.0);
         screens::locket(jw, c, 27.0 * m, m, 1.0, Some(if x < 100.0 { LIGHT[3] } else { PINK }), true);
         match (x < 100.0, seeded) {
             (true, Some(s)) => sprout(s, c, 95.0 * m),
             (true, None) => icon::draw(Icon::Seeds, c, 46.0 * m, WHITE),
             _ => screens::road::castle_icon(c, 42.0 * m),
         }
+        if dead.is_some() {
+            State::Disabled { why: "" }.paint(None, Shape::Round(c, 27.0 * m), m);
+        }
+        let label = dead.map_or(label, |(l, _)| l.clone());
         // a long name shrinks to fit between the card's sides, 12 mock px clear of the star border's line and glow
         let room = 2.0 * ((c.x - frame.x).min(frame.right() - c.x) - 12.0 * m);
         text(Style::CharmLabel.px(13.0 * m).fit(&label, room), &label, vec2(c.x, c.y + 46.0 * m), 0.5);
-        (Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m), ev)
+        (Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m), ev, dead.map(|(_, why)| why.clone()))
     });
 
     stage::part(8, Rect::new(0.0, 0.0, w, h));
@@ -163,9 +172,65 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
     }
     stage::part(7, k.r(14.0, 560.0, 362.0, 200.0)); // taps wait for the button to land
     if next.tapped {
+        return Some(plate_ev);
+    }
+    if later {
         return Some(Event::NextLevel);
     }
-    lockets.into_iter().find(|(r, _)| tapped(*r)).map(|(_, e)| e)
+    lockets.into_iter().find(|(r, _, why)| control::tap(*r, why.as_deref()).tapped).map(|(_, e, _)| e)
+}
+
+/// Win's main plate: "next level", or with an empty bank (Cast would only say "out of moves") BankEmpty's "focus together" (#981).
+pub(crate) fn main_plate(bank: u32) -> (&'static str, Event) {
+    if bank == 0 { ("focus together", Event::OpenFocus) } else { ("next level", Event::NextLevel) }
+}
+
+/// What the won seed's locket says when the Garden couldn't plant it: its label and the line a tap answers, as
+/// `garden::plant_in` words them. None when mint and an empty plot are both there (#963).
+pub(crate) fn plant_gate(g: &coven_meta::garden::Garden) -> Option<(String, String)> {
+    use coven_meta::garden::{GREEN, POUR};
+    let mint = colour_name(GREEN);
+    let have = g.mana[GREEN as usize];
+    if have < POUR {
+        return Some((format!("{} more {mint}", POUR - have), format!("we need more {mint} {MANA}! matching {mint} gems in a level makes it \u{2728}")));
+    }
+    g.free_pot().is_none().then(|| ("plots full".to_string(), "this plot is growing already \u{2728}".to_string()))
+}
+
+/// The mana stamps: each paid colour with its own pay, biggest first (#979).
+pub(crate) fn mana_stamps(base: [u32; 6]) -> Vec<(u8, u32)> {
+    let mut v: Vec<(u8, u32)> = (0..6u8).map(|g| (g, base[g as usize])).filter(|&(_, n)| n > 0).collect();
+    v.sort_by_key(|&(_, n)| std::cmp::Reverse(n));
+    v
+}
+
+#[cfg(test)]
+mod loot_tests {
+    use super::*;
+    use coven_meta::garden::{Garden, GREEN, POUR};
+
+    #[test]
+    fn an_empty_bank_makes_focus_the_main_plate() {
+        assert_eq!(main_plate(0), ("focus together", Event::OpenFocus));
+        assert_eq!(main_plate(1), ("next level", Event::NextLevel));
+    }
+
+    #[test]
+    fn each_paid_colour_stamps_its_own_pay() {
+        assert_eq!(mana_stamps([5, 3, 2, 2, 0, 0]), [(0, 5), (1, 3), (2, 2), (3, 2)]);
+    }
+
+    #[test]
+    fn the_plant_locket_is_live_at_3_mint_with_a_plot_and_dead_otherwise() {
+        let mut g = Garden { pots: vec![None], ..Garden::default() };
+        g.mana[GREEN as usize] = POUR;
+        assert!(plant_gate(&g).is_none());
+        g.mana[GREEN as usize] = POUR - 1;
+        assert_eq!(plant_gate(&g).unwrap().0, "1 more mint");
+        g.mana[GREEN as usize] = POUR;
+        g.pots = vec![Some(coven_meta::garden::Bud::Plant(coven_meta::garden::Species::Daisy))];
+        assert_eq!(plant_gate(&g).unwrap().0, "plots full");
+    }
 }
 
 thread_local! {
