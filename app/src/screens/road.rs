@@ -34,8 +34,27 @@ pub fn castle_icon(c: Vec2, h: f32) {
     });
 }
 
-/// The way home on Main: ten isles and the castle, one isle lit per tenth of the levels won.
-pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) {
+/// The level of the next board unlock (the first part-1 intro above the levels won), if any is left (#868).
+pub fn next_unlock(wins: u32) -> Option<u32> {
+    coven_meta::tutorial::INTROS.iter().map(|i| i.level).find(|&l| l > wins)
+}
+
+/// The sealed spell orb's radius, mock px.
+const ORB_R: f32 = 18.0;
+
+/// A sealed spell ahead on the road (#868): a night locket holding a dashed star, tied to the wish-star `from` by a dotted thread.
+fn sealed_orb(c: Vec2, from: Vec2, level: u32, m: f32, jw: &Jewels) {
+    let r = ORB_R * m;
+    dotted(&[from, c], 5.0 * m, 0.8 * m, fade(LAMP, 0.5));
+    jw.glow(c, r * 1.8, fade(LAMP, 0.25));
+    crate::ui::light::sealed_orb(c, r, m);
+    text(Style::Label.px(13.0 * m).tint(SILVER), &format!("level {level}"), vec2(c.x, c.y + r + 15.0 * m), 0.5);
+}
+
+/// The way home on Main: ten isles and the castle, one isle lit per tenth of the levels won. Returns the sealed orb's
+/// centre and level when a spell still waits (#868).
+pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) -> Option<(Vec2, u32)> {
+    let mut orb = None;
     let m = k.m;
     let lit = lit_of(wins, total);
     let at = road_at(|x, y| k.p(x, y));
@@ -84,6 +103,11 @@ pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) {
         jw.glow(here, 22.0 * m, fade(PINK, 0.7));
         jewel::sparkle(here, 12.0 * m, t * 20.0, BLUSH);
         jewel::sparkle(here, 7.0 * m, 45.0 + t * 20.0, WHITE);
+        if let Some(level) = next_unlock(wins) {
+            let c = here + vec2(45.0, -40.0) * m;
+            sealed_orb(c, here, level, m, jw);
+            orb = Some((c, level));
+        }
 
         // the castle: brighter the further she's come, sparkles drifting round its towers
         let castle = &tex[4];
@@ -100,6 +124,7 @@ pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) {
         }
         text(Style::SectionLabel.px(11.0 * m).tint(fade(CREAM, 0.85)), &format!("{wins} / {total}"), vec2(cc.x, cc.y + ch * 0.38), 0.5);
     });
+    orb
 }
 
 #[cfg(test)]
@@ -114,6 +139,15 @@ mod tests {
         for g in gaps {
             assert!((g - mean).abs() / mean < 0.02, "gap {g} vs mean {mean}");
         }
+    }
+
+    #[test]
+    fn the_next_unlock_is_the_first_intro_above_the_wins() {
+        let levels: Vec<u32> = coven_meta::tutorial::INTROS.iter().map(|i| i.level).collect();
+        assert_eq!([next_unlock(3), next_unlock(0)], [Some(5), Some(levels[0])]);
+        let last = *levels.last().unwrap();
+        assert_eq!(next_unlock(last - 1), Some(last));
+        assert_eq!([next_unlock(last), next_unlock(last + 50)], [None, None]);
     }
 
     #[test]

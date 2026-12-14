@@ -48,12 +48,19 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
 
     // the way home: cloud isles climb the sky and arc over her to the castle
     stage::part(1, k.r(0.0, 84.0, 390.0, 340.0));
-    screens::road::way_home(&k, jw, now, kingdom);
+    let orb = screens::road::way_home(&k, jw, now, kingdom);
     let at = screens::road::road_at(|x, y| k.p(x, y));
-    let on_road = (0..=10).any(|i| tapped(round_hit(at[i] + ROAD_TAP_AT[i / 10] * m, ROAD_TAP_R[i / 10] * m)));
-    if on_road {
-        let lines = ["the way home".to_string(), "each level you win is a step closer".to_string(), format!("{} of {}", kingdom.0, kingdom.1)];
-        screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
+    // the isles' and castle's circles, then the sealed orb's (#868): the first one tapped
+    let circles: Vec<(Vec2, f32)> = (0..=10).map(|i| (at[i] + ROAD_TAP_AT[i / 10] * m, ROAD_TAP_R[i / 10] * m)).chain(orb.map(|(c, _)| (c, 26.0 * m))).collect();
+    let hit = circles.iter().position(|&(c, r)| tapped(round_hit(c, r)));
+    let on_road = hit.is_some();
+    match (hit, orb) {
+        (Some(11), Some((c, level))) => screens::popover(vec2(c.x, c.y + 24.0 * m), &[format!("a new spell waits at level {level} ✨")], None),
+        (Some(_), _) => {
+            let lines = ["the way home".to_string(), "each level you win is a step closer".to_string(), format!("{} of {}", kingdom.0, kingdom.1)];
+            screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
+        }
+        _ => {}
     }
 
     // Bumbleina waves hello where the way home arcs over her, on a soft moonlit glow, no ground; the wardrobe opens from her once it is sewn
