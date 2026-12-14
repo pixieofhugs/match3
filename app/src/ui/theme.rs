@@ -240,7 +240,6 @@ pub const BRASS: Color = hex(0xc99a48);
 pub const TIN_LABEL: Color = hex(0xfdf6e6);
 pub const LEAF: Color = hex(0x7fd88f);
 pub const LEAF_PALE: Color = hex(0xb6eca0);
-pub const LEAF_PALER: Color = hex(0xc8f2a8);
 pub const TAG_FRUIT: Color = hex(0xff8f7a);
 pub const TAG_MUSHROOM: Color = hex(0xe6d8c0);
 pub const TAG_VEG: Color = hex(0x9bdc8c);

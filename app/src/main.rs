@@ -1272,7 +1272,7 @@ async fn main() {
     // screen-local picks: the focus dial (minutes, finger on it), the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let mut face_down = platform::FaceDown::default();
     let (mut focus_pick, mut herb) = ((screens::focus_setup::last_length(&save), false, None), [0, 0]);
-    // the Bloom screen's (pot tapped on Main, rare seed packet opened)
+    // the Bloom screen's (plot held in the Garden, rare seed packet opened)
     let mut bloom_pick = (0, false);
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     // the Feed screen's (food card, last gift, tapped this visit)
@@ -1342,10 +1342,6 @@ async fn main() {
     if let Some(n) = env("SIGILS_KINDS").filter(|_| test_run) {
         let kinds = &coven_meta::garden::Species::ALL[..(n as usize).min(coven_meta::garden::Species::ALL.len())];
         (save.garden.seeds, save.garden.food) = (kinds.to_vec(), kinds.to_vec());
-    }
-    // desktop testing (with SIGILS_BLOOM): SIGILS_HARVEST=ms holds the Garden's harvest moment that many ms in
-    if let Some(ms) = env("SIGILS_HARVEST") {
-        screens::garden::pin_moment(ms as f32 / 1000.0);
     }
     // desktop testing (with SIGILS_BANK): SIGILS_BARN=n lights every awake animal's lantern (adding the sun it costs)
     // and credits n focus minutes; SIGILS_COLLECT=ms holds the Barn's collect moment that many ms in
@@ -1441,6 +1437,9 @@ async fn main() {
         if std::env::var("SIGILS_SEEN").is_ok() {
             save.garden.blooms.iter_mut().for_each(|b| b.seen = true); // skips the rare packet, to shoot the bloom
         }
+    }
+    if let Some(ms) = env("SIGILS_HARVEST").filter(|_| test_run) {
+        screens::garden::pin_moment(&mut save.garden, ms as f32 / 1000.0);
     }
     // today for the daily question. Desktop testing (both need a numeric SIGILS_BANK): SIGILS_DAY=n moves it
     // n days on (to reach a recall day), and SIGILS_JOURNAL=n writes n made-up earlier pages
@@ -2034,8 +2033,8 @@ async fn main() {
         // route is Fn, so the pot is picked here; only the Bloom screen reads it
         if let Some(pot) = evs.iter().find_map(|e| if let Event::OpenPotBloom(p) = *e { Some(p) } else { None }) {
             bloom_pick = (pot, false);
-        } else if evs.contains(&Event::OpenBloom) {
-            bloom_pick = (usize::MAX, false); // no pot asked for: the blooms still to be revealed show
+        } else if evs.contains(&Event::ShowRipePlots) {
+            screens::garden::show_ripe(&save.garden);
         }
         // planting opens the Garden's seed tray on an empty plot (#656): Win's won seed first, else her wish
         if evs.contains(&Event::OpenPot) {
@@ -2046,6 +2045,14 @@ async fn main() {
             let step = save.garden.wish_step(&save.caves, save.want);
             let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
             log::log("wish_card", &format!("go={go}"));
+        }
+        if mode == Screen::Main && !flow.busy(mode) && evs.contains(&Event::HarvestWish) {
+            if let Some(s) = screens::main_screen::harvest_wish(&mut save) {
+                store.write(&save);
+                sfx::play("pop-1");
+                platform::buzz(save.sounds[2], platform::Buzz::Pick);
+                ui::voice::toast(&format!("{} picked · +1 food", s.name()), pointer());
+            }
         }
         if is_key_pressed(KeyCode::Back) {
             evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins

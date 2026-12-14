@@ -141,8 +141,8 @@ fn cloud_says(leveled: &[Row], blooms: usize, early: bool) -> (Vec<String>, Opti
         return (lines, place.map(|(p, _)| p.event()));
     }
     match (blooms, early) {
-        (1, _) => (say("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)),
-        (2.., _) => (say("buds bloomed!", "come and see?"), Some(Event::OpenBloom)),
+        (1, _) => (say("a bud bloomed!", "come and see?"), Some(Event::ShowRipePlots)),
+        (2.., _) => (say("buds bloomed!", "come and see?"), Some(Event::ShowRipePlots)),
         (0, true) => (say("that's okay!", "a stretch before we play?"), None),
         (0, false) => (say("break time!", "play with me?"), None),
     }
@@ -372,10 +372,10 @@ mod tests {
         let lines = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
         assert_eq!(cloud_says(s.news(), 2, true), (lines("the kitchen woke!", "& pumpkin seeds & more"), Some(Event::OpenKitchen)), "a level-up first");
         assert_eq!(cloud_says(moon_6().news(), 0, false).1, None, "her moon alone leads nowhere new");
-        assert_eq!(cloud_says(&[], 1, true), (lines("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)), "then a bloom");
+        assert_eq!(cloud_says(&[], 1, true), (lines("a bud bloomed!", "come and see?"), Some(Event::ShowRipePlots)), "then a bloom");
         assert_eq!(cloud_says(&[], 0, true), (lines("that's okay!", "a stretch before we play?"), None), "then an early end (#980)");
         assert_eq!(cloud_says(&[], 0, false), (lines("break time!", "play with me?"), None));
-        assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::Bloom);
+        assert_eq!(next(Screen::FocusDone, Event::ShowRipePlots, false).0, Screen::GardenPlace);
         assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::GardenPlace);
     }
 

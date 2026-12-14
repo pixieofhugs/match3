@@ -157,10 +157,12 @@ pub enum Event {
     /// FocusRun's End early, or its focus time running out on any screen.
     EndEarly,
     /// FocusDone's See (the buds that bloomed).
-    OpenBloom,
+    ShowRipePlots,
     /// The seal notify_dot on Main's Focus locket, or FocusSetup's "your spell is waiting" link: FocusDone, to cast it (#259, #651).
     OpenSeal,
-    /// A pot on Main that has bloomed: its index.
+    /// Pick the wish crop directly from Main.
+    HarvestWish,
+    /// Inspect a bloom by holding its portrait in the Garden.
     OpenPotBloom(usize),
     /// Create's Save, or first launch's Who tick, once the save has her.
     Meet,
@@ -231,7 +233,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (House, OpenRecords, _) => (Records, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
-        (Main | GardenPlace, OpenPotBloom(_), _) => (Bloom, vec![]),
+        (GardenPlace, OpenPotBloom(_), _) => (Bloom, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
         (Settings, OpenBodyCharms, _) => (BodyCharms, vec![]),
@@ -239,7 +241,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
         (Main | Settings | BodyCharms | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | Wardrobe | Records | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
-        (FocusDone, OpenBloom, _) => (Bloom, vec![]),
+        (FocusDone, ShowRipePlots, _) => (GardenPlace, vec![]),
         (Settings, OpenCreate, _) => (Create, vec![]),
         (Create, Meet | Back, _) => (Settings, vec![]),
         // the story only goes forward; Who's tick is the Meet
@@ -645,7 +647,7 @@ impl Flow {
                 break;
             }
         }
-        let held = mode == Screen::GardenPlace && crate::screens::garden::busy(); // a harvest moment or sweep plays out first (#719)
+        let held = mode == Screen::GardenPlace && crate::screens::garden::busy(); // a sweep finishes first (#719)
         if self.going.is_none() && !busy && !held && !self.arriving(mode) && mode != Screen::FocusDone && card(mode, due) != mode {
             (self.going, self.since) = (Some((card(mode, due), vec![])), 0.0);
         }
@@ -820,8 +822,8 @@ mod tests {
         assert_eq!(next(FocusRun, EndEarly, false), (FocusDone, vec![]));
         // peek at the garden
         assert_eq!(next(FocusRun, Back, false), (Main, vec![]));
-        assert_eq!(next(FocusDone, OpenBloom, false), (Bloom, vec![]));
-        assert_eq!(next(Main, OpenPotBloom(2), false), (Bloom, vec![]));
+        assert_eq!(next(FocusDone, ShowRipePlots, false), (GardenPlace, vec![]));
+        assert_eq!(next(Main, HarvestWish, false), (Main, vec![]));
         assert_eq!(next(FocusDone, OpenLevel, false), (LevelStart, vec![]));
         assert_eq!(next(FocusDone, Garden, false), (GardenPlace, vec![]));
         assert_eq!(next(FocusDone, OpenFocus, false), (FocusSetup, vec![]));

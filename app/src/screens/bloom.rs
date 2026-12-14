@@ -1,5 +1,5 @@
-//! "Bloom": a bloomed bud's reveal. The pot asked for (the wish card's or a tapped one) shows first; otherwise the blooms still to
-//! be revealed, in pot order. A rare seed (dewy and up) is revealed first as a glowing bud in its cup. Harvest goes on to Feed; keep is for shimmers.
+//! Inspect a Garden bloom by holding its portrait. The cup reveals rare crops first.
+//! Harvest, keep, or leave the crop here and return to the Garden.
 use super::*;
 use crate::plants::{Plants, Stage, CRYSTALS};
 use crate::store::Store;
@@ -122,6 +122,9 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     if let Some(ev) = took {
         crate::log::log("harvest", &format!("shimmer={} kept={} revealed={}", b.shimmer as u8, (ev == Event::Back) as u8, !b.seen as u8));
         store.write(save);
+        if pick.0 != usize::MAX {
+            return Some(Event::Back);
+        }
         pick.1 = false;
         // another bloom still waiting to be revealed shows next
         return save.garden.blooms.iter().all(|b| b.seen).then_some(ev);
@@ -135,6 +138,9 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     // revealed: the next one still waiting shows in its place, else back to the garden
     save.garden.blooms[at].seen = true;
     store.write(save);
+    if pick.0 != usize::MAX {
+        return Some(Event::Back);
+    }
     *pick = (usize::MAX, false); // the left one no longer holds the screen
     save.garden.blooms.iter().all(|b| b.seen).then_some(Event::Back)
 }

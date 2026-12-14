@@ -205,11 +205,21 @@ pub(crate) fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_m
         Plant { mana: false } => (plant_line(colour, screens::MANA), ("play", Event::OpenLevel)),
         Plant { mana: true } => (format!("can we plant the {n} seed? ✨"), ("plant it", if cave { Event::OpenCaves } else { Event::OpenPot })),
         Focus => ("it needs one more focus to bloom!".into(), ("start a focus", Event::OpenFocus)),
-        Harvest(_) if cave => (format!("the {n} bloomed! can we pick it?"), ("harvest", Event::OpenCaves)),
-        Harvest(pot) => (format!("the {n} bloomed! can we pick it?"), ("harvest", Event::OpenPotBloom(pot))),
+        Harvest(_) => (format!("the {n} bloomed! can we pick it?"), ("harvest", Event::HarvestWish)),
         Feed => (format!("can i taste the {n}? ✨"), ("feed", Event::OpenFeed)),
     };
     (vec![format!("my wish: {n}"), line], Some(go))
+}
+
+/// Re-check the wish at the tap so an old card cannot pick a different crop or award it twice.
+pub(crate) fn harvest_wish(save: &mut coven_meta::Save) -> Option<coven_meta::garden::Species> {
+    let species = save.want?;
+    let coven_meta::want::WishStep::Harvest(i) = save.garden.wish_step(&save.caves, Some(species)) else { return None };
+    if species.grows_in_caves() {
+        save.caves.pick(i, &mut save.garden)
+    } else {
+        super::garden::pick_crop(&mut save.garden, i).map(|_| species)
+    }
 }
 
 #[cfg(test)]
@@ -232,7 +242,7 @@ mod wish_card_tests {
             (Plant { mana: false }, ("play", Event::OpenLevel), "we need 3"),
             (Plant { mana: true }, ("plant it", Event::OpenPot), "can we plant the corn seed?"),
             (Focus, ("start a focus", Event::OpenFocus), "one more focus to bloom"),
-            (Harvest(2), ("harvest", Event::OpenPotBloom(2)), "the corn bloomed"),
+            (Harvest(2), ("harvest", Event::HarvestWish), "the corn bloomed"),
             (Feed, ("feed", Event::OpenFeed), "can i taste the corn?"),
         ];
         for (step, go, says) in cases {
@@ -243,9 +253,28 @@ mod wish_card_tests {
         let (lines, go) = wish_card(Some(Species::Glowcap), Plant { mana: false }, &me);
         assert_eq!((go, lines[1].contains(screens::colour_name(coven_meta::garden::PURPLE))), (Some(("play", Event::OpenLevel)), true));
         assert_eq!(wish_card(Some(Species::Glowcap), Plant { mana: true }, &me).1, Some(("plant it", Event::OpenCaves)));
-        assert_eq!(wish_card(Some(Species::Glowcap), Harvest(3), &me).1, Some(("harvest", Event::OpenCaves)));
+        assert_eq!(wish_card(Some(Species::Glowcap), Harvest(3), &me).1, Some(("harvest", Event::HarvestWish)));
         assert_eq!(wish_card(w, NoWish, &me).1, None);
         assert_eq!(wish_card(None, NoWish, &me).1, None);
+    }
+
+    #[test]
+    fn the_home_wish_picks_its_crop_once_and_advances_to_feeding() {
+        use coven_meta::{caves::{Nook, MUSHROOM_MIN}, garden::{Bud, BLOOM_MIN}};
+        let mut save = coven_meta::Save::new();
+        save.garden.pots = vec![Some(Bud::Plant(Species::Kale)), Some(Bud::Plant(Species::Corn))];
+        save.garden.bloom(BLOOM_MIN, || 1);
+        save.caves.nooks[3] = Nook { bud: Some(Bud::Plant(Species::Glowcap)), grown: MUSHROOM_MIN, ..Default::default() };
+
+        for crop in [Species::Corn, Species::Glowcap] {
+            save.want = Some(crop);
+            assert_eq!(harvest_wish(&mut save), Some(crop));
+            assert_eq!(save.garden.wish_step(&save.caves, save.want), Feed);
+            assert_eq!(harvest_wish(&mut save), None);
+        }
+        assert_eq!(save.garden.food, [Species::Corn, Species::Glowcap]);
+        assert!(save.garden.bloom_in(0).is_some());
+        assert!(save.caves.nooks[3].regrowing);
     }
 
     #[test]
