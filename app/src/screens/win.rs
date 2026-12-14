@@ -50,7 +50,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
     let frame = k.r(14.0, 92.0, 362.0, 664.0);
     popup_frame(frame, m);
     stage::part(8, Rect::new(0.0, 0.0, w, h));
-    // one cell of each colour, spread over the board, for the gather
+    // one cell per column band, at a hashed row, spread over the board, for the gather
     let from = std::array::from_fn(|i| b.center((jewel::hash(i as u32, 40) * pl.game.h as f32) as usize * b.w + (i * b.w / 6 + b.w / 12).min(b.w - 1)));
     // reduced motion skips the gather and burst: the spell rests lit, its star full size
     win_cast(jw, from, k.p(195.0, 226.0), 96.0 * m, if screen::reduced() { 99.0 } else { t }, now, m);
@@ -61,9 +61,11 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
     if let Some(s) = paid.0 {
         loot.push((Some(screens::pot_sheet::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
     }
-    let mut top: Vec<usize> = (0..6).filter(|&g| paid.1[g] > 0).collect();
-    top.sort_by_key(|&g| std::cmp::Reverse(paid.1[g]));
-    loot.extend(top.iter().take(2).map(|&g| (Some(g as u8), format!("×{}", paid.1[g]))));
+    // the colour stamps show the base pay, so they and the spare sparks add up to the real total
+    let base = coven_meta::garden::win_pay(pl.game.cleared, coven_meta::garden::WIN_MANA);
+    let mut top: Vec<usize> = (0..6).filter(|&g| base[g] > 0).collect();
+    top.sort_by_key(|&g| std::cmp::Reverse(base[g]));
+    loot.extend(top.iter().take(2).map(|&g| (Some(g as u8), format!("×{}", base[g]))));
     if pl.game.moves_left > 0 {
         loot.push((None, String::new())); // its label counts up below
     }
@@ -101,7 +103,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
         }
         // the reward counts up from 0 as the last stamp lands
         let shown = if gem.is_none() { format!("+{} spare sparks", win_reward(pl.game.moves_left, t)) } else { label.clone() };
-        text(Style::Label.px(13.0 * m).fit(&shown, 74.0 * m).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
+        text(Style::Label.px(13.0 * m).fit(&shown, if gem.is_none() { 120.0 } else { 74.0 } * m).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
         stage::plain();
         let st = 0.72 + 0.16 * j as f32;
         let land = screen::win(t, st + 0.2, 0.3);
@@ -189,11 +191,30 @@ fn ease_out(x: f32) -> f32 {
     1.0 - (1.0 - x.clamp(0.0, 1.0)).powi(4)
 }
 
+/// Win's time on the cast's clock: the gather runs to `GATHER` by 0.45 s, then the burst follows at 1.4x.
+fn cast_clock(t: f32) -> f32 {
+    if t < 0.45 { t * GATHER / 0.45 } else { GATHER + (t - 0.45) * 1.4 }
+}
+const STAR_POP: &[(f32, f32)] = &[(0.0, 0.0), (0.55, 1.25), (0.8, 0.95), (1.0, 1.0)];
+
+#[cfg(test)]
+mod cast_clock_tests {
+    use super::*;
+
+    #[test]
+    fn every_light_lands_before_the_cast_and_reduced_motion_rests_lit() {
+        assert!(LEAVE[5] + FLY <= GATHER);
+        let t = cast_clock(99.0);
+        assert_eq!(LEAVE.iter().filter(|&&s| t >= s + FLY).count(), 6);
+        assert_eq!(keys(((t - GATHER) / 0.5).min(1.0), STAR_POP), 1.0);
+    }
+}
+
 /// Win's spell cast (#660), `t` seconds in: six lights (one per colour) rise from `from` on the board into their
 /// runes, the spell draws in, then casts once at 0.45 s: flash, halo, two rings, motes, the dial turning as it opens,
 /// the soft rays, and the star drawn in light popping past full size and settling.
 pub(crate) fn win_cast(jw: &Jewels, from: [Vec2; 6], c: Vec2, rad: f32, t: f32, now: f32, m: f32) {
-    let t = if t < 0.45 { t * GATHER / 0.45 } else { GATHER + (t - 0.45) * 1.4 };
+    let t = cast_clock(t);
     let landed = LEAVE.iter().filter(|&&s| t >= s + FLY).count();
     let b = t - GATHER; // since the cast, on the burst's clock
     // wind-up: the spell draws in and holds; then pops past full and settles
@@ -252,7 +273,7 @@ pub(crate) fn win_cast(jw: &Jewels, from: [Vec2; 6], c: Vec2, rad: f32, t: f32, 
             jw.glow(p, 12.0 * m, fade(GEMS[i as usize % 6], 0.75 * (1.0 - u)));
             jewel::sparkle(p, 6.0 * m * (1.0 - u), 0.0, fade(WHITE, 1.0 - u));
         }
-        let pop = keys((b / 0.5).min(1.0), &[(0.0, 0.0), (0.55, 1.25), (0.8, 0.95), (1.0, 1.0)]);
+        let pop = keys((b / 0.5).min(1.0), STAR_POP);
         ui::cast::light_star(jw, c, 46.0 * m * pop, now);
     }
 }
