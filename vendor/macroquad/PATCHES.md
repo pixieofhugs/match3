@@ -14,6 +14,11 @@ Upstream grew the whole atlas instead (a 4-64 MB upload), and since regrowing re
 
 `src/lib.rs`: `#![allow(warnings)]`, so upstream's own warnings stay quiet as they did from crates.io (not for upstream).
 
+## `Font::has_glyph` (#842)
+
+`src/text.rs`: `has_glyph(c)` asks fontdue whether the face has a glyph for `c`, so the game can draw a missing letter in another face.
+Not offered upstream.
+
 Upstream status of the atlas change: not yet offered; Molly's call.
 
 To upgrade macroquad, copy the new version over this folder and re-apply the patch above, or drop it if upstream has fixed this.

@@ -203,6 +203,11 @@ impl Font {
             .collect()
     }
 
+    /// Whether the font has a glyph for `c` (Molly's patch, see PATCHES.md).
+    pub fn has_glyph(&self, c: char) -> bool {
+        self.font.lookup_glyph_index(c) != 0
+    }
+
     pub fn populate_font_cache(&self, characters: &[char], size: u16) {
         for character in characters {
             self.cache_glyph(*character, size);

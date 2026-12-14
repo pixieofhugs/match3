@@ -292,9 +292,37 @@ fn runs(s: &str) -> Vec<(&str, Option<char>)> {
     out
 }
 
+/// The font that draws `c` for a pen in `slot`: its own, or Schoolbell when `has` says it lacks `c`.
+fn slot_for(slot: usize, c: char, has: &dyn Fn(char) -> bool) -> usize {
+    if slot == 2 || c.is_control() || has(c) { slot } else { 2 }
+}
+
+/// `s` cut into pieces by the font that draws each: `p`'s, or Schoolbell (slot 2) for a character `p`'s lacks (Hi
+/// Melody has no é or ñ, #842). Each piece comes with its font size.
+fn pieces(p: Pen, s: &str) -> Vec<(&str, usize, u16)> {
+    FONTS.with(|f| {
+        let f = f.borrow();
+        let slot_of = |c: char| slot_for(p.slot(), c, &|c| f[p.slot()].0.has_glyph(c));
+        let px = |slot: usize| (p.size * f[slot].1.scale) as u16;
+        let mut out: Vec<(&str, usize, u16)> = vec![];
+        let mut start = 0;
+        for (i, c) in s.char_indices() {
+            let end = i + c.len_utf8();
+            match out.last_mut() {
+                Some(last) if last.1 == slot_of(c) => last.0 = &s[start..end],
+                _ => {
+                    start = i;
+                    out.push((&s[i..end], slot_of(c), px(slot_of(c))));
+                }
+            }
+        }
+        out
+    })
+}
+
 fn raw_width(p: Pen, s: &str) -> f32 {
-    let z = p.font_px();
-    FONTS.with(|f| measure_text(s, Some(&f.borrow()[p.slot()].0), z, 1.0).width)
+    let pieces = pieces(p, s);
+    FONTS.with(|f| pieces.iter().map(|&(t, slot, z)| measure_text(t, Some(&f.borrow()[slot].0), z, 1.0).width).sum())
 }
 
 /// `s` as `p` draws it: lowercase when the pen is.
@@ -347,12 +375,12 @@ pub fn text_turned(p: impl Into<Pen>, s: &str, pivot: Vec2, local: Vec2, deg: f3
 
 /// The text and symbols of `s`, left edge at `at.x`, in one colour.
 fn line(p: Pen, s: &str, at: Vec2, col: Color) {
-    let (mut x, z) = (at.x, p.font_px());
+    let mut x = at.x;
     FONTS.with(|f| {
         let f = f.borrow();
-        let font = &f[p.slot()].0;
         for (t, c) in runs(s) {
-            if !t.is_empty() {
+            for (t, slot, z) in pieces(p, t) {
+                let font = &f[slot].0;
                 // whole pixels: a thin "-" vanishes at some sub-pixel y (#81)
                 draw_text_ex(t, x.round(), at.y.round(), TextParams { font: Some(font), font_size: z, color: col, ..Default::default() });
                 x += measure_text(t, Some(font), z, 1.0).width;
@@ -476,6 +504,17 @@ mod tests {
         let (l, z) = fit_lines("bumbleinaaaaaaaaaaaaaaaaa sparkles", 20.0, 10.0, 9.0, 2, &w);
         assert_eq!((l.len(), z), (2, 10.0)); // a word too wide for the box is cut where it overflows
         assert!(l.iter().all(|t| w(t, z) <= 20.0));
+    }
+
+    #[test]
+    fn missing_letters_fall_back_to_the_default_hand() {
+        let faces: Vec<_> = FAMILY.iter().map(|b| fontdue::Font::from_bytes(*b, fontdue::FontSettings::default()).unwrap()).collect();
+        for hand in 2..FAMILY.len() {
+            for c in "Zo\u{e9} I\u{f1}aki \u{c5}nne".chars() {
+                let slot = slot_for(hand, c, &|c| faces[hand].lookup_glyph_index(c) != 0);
+                assert!(c == ' ' || faces[slot].lookup_glyph_index(c) != 0, "hand {hand}: {c:?}");
+            }
+        }
     }
 
     #[test]
