@@ -35,14 +35,16 @@ fn capitals(s: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether line `i` is a `&'static str` const, or sits in a fn returning `&'static str` (a label handed to a draw call later).
+/// Whether line `i` sits in a `&str` const or static, or a fn returning `&'static str` (a label handed to a draw call later).
+/// It is judged by the nearest `fn`, `const` or `static` line at or above it: an item's body ends before the next item.
 fn in_static_str_fn(lines: &[&str], i: usize) -> bool {
-    let line = lines[i];
-    if line.trim_start().starts_with("const ") || line.trim_start().starts_with("pub const ") {
-        return line.contains("&'static str");
-    }
-    // the nearest fn signature above, at column 0 or indented: a fn's body ends before the next `fn`
-    lines[..=i].iter().rev().find(|l| l.trim_start().starts_with("fn ") || l.trim_start().starts_with("pub fn ")).is_some_and(|l| l.contains("&'static str"))
+    let item = |l: &str| {
+        let l = l.trim_start();
+        // `pub`, `pub(crate)`, `pub(super)`: drop the visibility word
+        let l = if l.starts_with("pub") { l.split_once(' ').map_or(l, |(_, r)| r) } else { l };
+        ["fn ", "const ", "static "].into_iter().find(|k| l.starts_with(k))
+    };
+    lines[..=i].iter().rev().find_map(|l| item(l).map(|k| (k, *l))).is_some_and(|(k, l)| if k == "fn " { l.contains("&'static str") } else { l.contains("&str") || l.contains("&'static str") })
 }
 
 #[test]
@@ -77,4 +79,24 @@ fn ui_words_are_lowercase() {
 fn capitals_finds_capitalised_words() {
     assert_eq!(capitals("Play stats · v{VERSION}"), vec!["Play"]);
     assert_eq!(capitals("hi, i'm {name}! OK ×3"), Vec::<String>::new());
+}
+
+#[test]
+fn in_static_str_fn_judges_by_the_enclosing_item() {
+    let src = [
+        "fn label() -> &'static str {", // 0
+        "    \"Shown\"",                    // 1
+        "}",
+        "fn plain() -> u32 {", // 3
+        "    \"Key\".len() as u32",          // 4
+        "}",
+        "pub(super) const X: &str = \"Shown\";", // 6
+        "const CARE: [&str; 2] = [",             // 7
+        "    \"Shown\",",                          // 8
+        "];",
+    ];
+    assert!(in_static_str_fn(&src, 1));
+    assert!(!in_static_str_fn(&src, 4));
+    assert!(in_static_str_fn(&src, 6));
+    assert!(in_static_str_fn(&src, 8));
 }

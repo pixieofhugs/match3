@@ -151,14 +151,14 @@ impl Clock {
 /// Bumbleina's real-life nudges, kind and never naggy; the cloud alternates them with the spell lines.
 const CARE: [&str; 9] = [
     "sip some water with me?",
-    "roll your shoulders, I'll do it too~",
+    "roll your shoulders, i'll do it too~",
     "how are your eyes? look at something far away",
-    "stand up and stretch? I'll guard the spell",
+    "stand up and stretch? i'll guard the spell",
     "is your tummy rumbly? snack time maybe",
     "say hi to someone you love?",
     "unclench your jaw~ there we go",
     "deep breath in... and out",
-    "check on the kitchen? I'll keep the circle warm",
+    "check on the kitchen? i'll keep the circle warm",
 ];
 /// The body charm each `CARE` line asks for ("" for none), by its name.
 const CARE_CHARM: [&str; 9] = ["water", "stretch", "", "stretch", "kitchen", "say hi", "breathe", "breathe", "kitchen"];
