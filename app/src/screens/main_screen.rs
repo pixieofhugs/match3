@@ -165,7 +165,7 @@ pub(crate) const ROAD_TAP_R: [f32; 2] = [34.0, 40.0];
 /// about (180, 312).
 pub(crate) const MAIN_HER: (f32, f32, f32, f32) = (80.0, 178.0, 200.0, 268.0);
 /// Her thoughts' note on Main (mock px x, y, w, h); it wins taps where it overlaps her.
-pub(crate) const MAIN_NOTE: (f32, f32, f32, f32) = (262.0, 300.0, 122.0, 72.0);
+pub(crate) const MAIN_NOTE: (f32, f32, f32, f32) = (252.0, 300.0, 126.0, 72.0);
 /// The journal's centre on Main, mock px: right of her under her thoughts, clear of the road and the lockets.
 pub(crate) const MAIN_JOURNAL: (f32, f32) = (332.0, 448.0);
 /// Play's centre on Main, mock px, and the orbit round it that the four small lockets sit on.

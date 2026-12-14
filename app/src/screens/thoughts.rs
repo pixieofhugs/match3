@@ -14,6 +14,8 @@ const BURST: usize = 7;
 const CALM_IN: f32 = 0.3;
 /// The most the cycle moves in one frame: a hitch pauses it, so no beat (the burst is only 0.3 s) is ever jumped over.
 const STEP_MAX: f32 = 0.1;
+/// The share of the cloud's width its words may use: the puffy body is narrower than its rect.
+const INNER: f32 = 0.78;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Beat {
@@ -120,8 +122,11 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
     }
     let m = k.m;
     let mut hit = None;
+    // wrap to the puff's inner body (the rim curls in), and grow the cloud to fit, about its middle
+    let lines = wrap(Style::Speech.px(14.0 * m), &thoughts[run.idx], INNER * r.w);
+    let h = r.h.max((19.0 * lines.len() as f32 + 34.0) * m);
+    let r = Rect::new(r.x, r.center().y - h / 2.0, r.w, h);
     let words = |r: Rect, a: f32| {
-        let lines = wrap(Style::Speech.px(14.0 * m), &thoughts[run.idx], 112.0 * m);
         let top = r.center().y - 9.5 * m * lines.len() as f32 + 8.0 * m;
         for (i, l) in lines.iter().enumerate() {
             text(Style::Speech.px(14.0 * m).tint(fade(PLUM, a)), l, vec2(r.center().x, top + (14.0 + 19.0 * i as f32) * m), 0.5);
