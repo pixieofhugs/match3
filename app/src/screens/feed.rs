@@ -85,6 +85,14 @@ const TO_STAR: f32 = 1.9;
 const GIFT: f32 = 2.6;
 const DONE: f32 = 4.5;
 
+/// Soften the eyes as the food approaches, close on contact, savour twice and release.
+fn bite(t: f32, calm: bool) -> (f32, f32) {
+    let u = (t - TO_HER + 0.18) / 0.94;
+    let lids = keys(u, &[(0.0, 0.0), (0.15, 0.18), (0.26, 1.0), (0.62, 1.0), (0.82, 0.57), (1.0, 0.0)]);
+    let cheek = if calm { 0.0 } else { keys(u, &[(0.0, 0.0), (0.19, 0.0), (0.36, 1.0), (0.54, 0.20), (0.69, 0.72), (1.0, 0.0)]) };
+    (lids, cheek)
+}
+
 /// Lit stars and each star's pop (0..1) while the moment `fed` (with its clock) plays over `energy` stars.
 fn stars(fed: Option<(Fed, f32)>, energy: u32) -> (u32, impl Fn(usize) -> f32) {
     let lit = match fed {
@@ -135,12 +143,13 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     // under the header's title. A food let go anywhere on her feeds her.
     jw.glow(k.p(200.0, 157.0), 130.0 * m, GLOW_LAVENDER.with_alpha(0.3));
     let her = k.r(125.0, 76.0, 150.0, 170.0);
-    chibi::draw(bee.art, chibi::Act::Feed, k.r(125.0, 83.5, 150.0, 147.0));
     let wished = chosen.is_some() && chosen == save.want;
     // desktop testing (with SIGILS_BANK): SIGILS_FED_T=s pins the feeding moment's clock, to shoot each beat
     static FED_PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
     let pin = *FED_PIN.get_or_init(|| std::env::var("SIGILS_FED_T").ok().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse::<f32>().ok()));
     let fed = FED.get().map(|f| (f, pin.unwrap_or((get_time() - f.at) as f32))).filter(|f| f.1 < DONE);
+    let (lids, cheek) = fed.map_or((0.0, 0.0), |(_, t)| bite(t, screen::reduced()));
+    let mouth = chibi::feed::draw(bee.art, k.r(125.0, 83.5, 150.0, 147.0), lids, cheek);
     // the frame its light lands on the star (a wish lights nothing)
     let prev = PREV_T.replace(fed.map_or(0.0, |f| f.1)); // the same clock as `t`, so one frame fires it
     if fed.is_some_and(|(f, t)| pin.is_none() && !f.wish && prev < TO_STAR && t >= TO_STAR) {
@@ -340,7 +349,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         super::garden::grown(art, Bud::Plant(s), Stage::Bloom, p, 80.0 * m);
     }
     if let Some((f, t)) = fed {
-        moment(jw, art, &k, f, t, star_heart_at(heart, f.star, m), gift, pick.1, now);
+        moment(jw, art, &k, f, t, mouth, star_heart_at(heart, f.star, m), gift, pick.1, now);
     }
     poke::at(me, her); // tap Bumbleina (#278)
     // a food tapped this visit and not yet fed is mid-edit
@@ -374,9 +383,8 @@ fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Stor
 /// The feeding moment `t` seconds in, over everything. Her figure stays still (her motion is the animator's); the
 /// magic moves: the spoonful, "mm!", its light to `star`, and on a full heart the parcel from `clasp` with `said`'s seed.
 #[allow(clippy::too_many_arguments)]
-fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, star: Vec2, clasp: Vec2, said: Option<Said>, now: f32) {
+fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, mouth: Vec2, star: Vec2, clasp: Vec2, said: Option<Said>, now: f32) {
     let m = k.m;
-    let mouth = her_face().unwrap_or(k.p(225.0, 136.0)) + vec2(0.0, 14.0 * m);
     let ease = |u: f32| u * u * (3.0 - 2.0 * u);
     let arc = |a: Vec2, b: Vec2, u: f32, bulge: Vec2| a.lerp(b, u) + bulge * 4.0 * u * (1.0 - u);
     let up = vec2(0.0, -90.0 * m);
@@ -387,18 +395,23 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, star: Vec2, 
             jewel::sparkle(arc(f.bowl, mouth, v, up), (7.0 - j as f32) * m, 0.0, fade(WHITE, 0.8 - 0.13 * j as f32));
         }
         let p = arc(f.bowl, mouth, u, up);
-        jw.glow(p, 50.0 * m, GLOW_HEART.with_alpha(0.7));
-        super::pot_sheet::draw_stage(art, Bud::Plant(f.food), Stage::Bloom, p + vec2(0.0, 20.0 * m), (60.0 - 26.0 * u) * m);
+        let nibble = ease(((t / TO_HER - 0.68) / 0.32).clamp(0.0, 1.0));
+        let h = (60.0 - 26.0 * u) * (1.0 - nibble) * m;
+        jw.glow(p, (50.0 - 35.0 * nibble) * m, mix(GLOW_HEART, GLOW_MOUTH, nibble).with_alpha(0.7 - 0.5 * nibble));
+        super::pot_sheet::draw_stage(art, Bud::Plant(f.food), Stage::Bloom, p + vec2(0.0, h * 0.5), h);
     }
-    if (TO_HER..1.8).contains(&t) {
-        let u = (t - TO_HER) / (1.8 - TO_HER);
-        jw.glow(mouth, (30.0 + 30.0 * u) * m, GLOW_MOUTH.with_alpha(0.7 * (1.0 - u)));
-        for j in 0..5 {
-            let p = mouth + Vec2::from_angle(-TAU / 4.0 + (j as f32 - 2.0) * 0.45) * (16.0 + 46.0 * u) * m;
-            heart(p, (5.0 + 2.0 * (j % 2) as f32) * m, fade(if j % 2 == 0 { PINK } else { BLUSH }, 1.0 - u));
+    // Give the bite a beat to read. Two hearts rise beside her cheek; her answer follows.
+    for (delay, offset, size) in [(0.10, 0.0, 6.0), (0.30, 9.0, 4.0)] {
+        let u = (t - TO_HER - delay) / 0.72;
+        if (0.0..1.0).contains(&u) {
+            let p = mouth + vec2(25.0 + offset + 15.0 * u, 4.0 - 30.0 * u) * m;
+            heart(p, size * ease((u * 5.0).min(1.0)) * m, fade(PINK, 1.0 - u * u));
         }
-        let at = vec2(mouth.x + 44.0 * m, mouth.y - (34.0 + 16.0 * u) * m);
-        stage::layer(1.0 - u * u); // fades out as the old tinted "mm!" did
+    }
+    if (SAVOUR..1.95).contains(&t) {
+        let u = (t - SAVOUR) / (1.95 - SAVOUR);
+        let at = mouth + vec2(85.0, -32.0 - 9.0 * u) * m;
+        stage::layer(ease((u * 6.0).min(1.0)) * (1.0 - u * u));
         cloud(k, Rect::new(at.x - 28.0 * m, at.y - 18.0 * m, 56.0 * m, 36.0 * m), &["mm!"], at.y - 23.0 * m, mouth);
         stage::layer(1.0);
     }
@@ -506,6 +519,18 @@ fn shown(mut pantry: Vec<(Species, usize)>, want: Option<Species>) -> Vec<(Speci
 mod tests {
     use super::*;
     use crate::screen::{next, Event, Screen};
+
+    #[test]
+    fn the_bite_meets_the_food_then_settles_before_the_star_lands() {
+        for calm in [false, true] {
+            assert_eq!(bite(0.0, calm), (0.0, 0.0));
+            assert!(bite(TO_HER - 0.06, calm).0 < bite(TO_HER, calm).0);
+            assert_eq!(bite(TO_HER + 0.10, calm).0, 1.0);
+            assert_eq!(bite(TO_STAR, calm), (0.0, 0.0));
+        }
+        assert!(bite(TO_HER + 0.18, false).1 > 0.85);
+        assert_eq!(bite(TO_HER + 0.18, true).1, 0.0);
+    }
 
     #[test]
     fn a_press_lifts_when_it_goes_up_and_swipes_otherwise() {
