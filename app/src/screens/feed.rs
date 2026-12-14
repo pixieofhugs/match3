@@ -1,12 +1,13 @@
 //! "Feed": a tea table with Bumbleina snacking over it. Her harvested food sits in porcelain bowls on lace runners; tap one,
-//! then the plate: each food lights one star of her heart, and a full heart brings a seed she made and starts again.
+//! then the plate: each crop lights one star of her heart (a cooked dish two or three, #872), and a full heart brings a seed she made and starts again.
 //! The sheet stays open to feed more. Her wish (#14) hangs under her cloud as a tag; picking that food turns Feed
 //! into Give, which grants it.
 use super::*;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
 use crate::ui::state::{Shape, State};
-use coven_meta::energy::{Fed as Ate, FULL};
+use coven_meta::energy::{dish_stars, Fed as Ate, FULL};
+use coven_meta::kitchen::Dish;
 use coven_meta::garden::{Bud, Species};
 use coven_meta::copy::Bumbleina;
 use coven_meta::journal::Lines;
@@ -14,14 +15,49 @@ use coven_meta::want::WANT_MOVES;
 use coven_meta::Save;
 
 
+/// What a bowl holds: a harvested crop (one star) or a cooked dish (two or three, #872).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Food {
+    Crop(Species),
+    Dish(Dish),
+}
+impl Food {
+    fn name(self) -> &'static str {
+        match self {
+            Food::Crop(s) => s.name(),
+            Food::Dish(d) => d.name(),
+        }
+    }
+    fn stars(self) -> u32 {
+        match self {
+            Food::Crop(_) => 1,
+            Food::Dish(d) => dish_stars(d),
+        }
+    }
+    /// Her wish is always a crop.
+    fn wished(self, want: Option<Species>) -> bool {
+        matches!(self, Food::Crop(s) if Some(s) == want)
+    }
+}
+
+/// `f` centred on `c`, `w` wide; `loose` is out of its bowl, so no soil under a crop.
+fn draw_food(art: [&Plants; 3], f: Food, c: Vec2, w: f32, loose: bool) {
+    match f {
+        Food::Crop(s) if loose => super::garden::grown(art, Bud::Plant(s), Stage::Bloom, c, w),
+        Food::Crop(s) => super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, c, w),
+        Food::Dish(d) => super::kitchen::dish(d, c + vec2(0.0, w * 0.12), w, 1.0),
+    }
+}
+
 /// The feeding moment (#354): when Feed or Give was tapped, the chosen bowl's centre, the star its light lands on
-/// (on a gift, the last), the food, and whether it brought a gift or granted her wish.
+/// (on a gift, the first it fills), how many stars it lights, the food, and whether it brought a gift or granted her wish.
 #[derive(Clone, Copy)]
 struct Fed {
     at: f64,
     bowl: Vec2,
     star: usize,
-    food: Species,
+    n: u32,
+    food: Food,
     gift: bool,
     wish: bool,
 }
@@ -96,14 +132,14 @@ fn bite(t: f32, calm: bool) -> (f32, f32) {
 /// Lit stars and each star's pop (0..1) while the moment `fed` (with its clock) plays over `energy` stars.
 fn stars(fed: Option<(Fed, f32)>, energy: u32) -> (u32, impl Fn(usize) -> f32) {
     let lit = match fed {
-        Some((f, t)) if f.gift => if t < TO_STAR { FULL - 1 } else if t < GIFT { FULL } else { energy },
-        Some((f, t)) if !f.wish && t < TO_STAR => energy.saturating_sub(1), // its star waits for the light
+        Some((f, t)) if f.gift => if t < TO_STAR { f.star as u32 } else if t < GIFT { FULL } else { energy },
+        Some((f, t)) if !f.wish && t < TO_STAR => energy.saturating_sub(f.n), // its stars wait for the light
         _ => energy,
     };
     let pop = move |i: usize| {
         let Some((f, t)) = fed.filter(|(f, _)| !f.wish) else { return 0.0 };
         // a meal pops its star over 0.45s; a gift rings every star in turn, 50ms apart, before the heart empties
-        let (start, len) = if f.gift { (TO_STAR + 0.05 * i as f32, 0.2) } else if i == f.star { (TO_STAR, 0.45) } else { return 0.0 };
+        let (start, len) = if f.gift { (TO_STAR + 0.05 * i as f32, 0.2) } else if (f.star..f.star + f.n as usize).contains(&i) { (TO_STAR, 0.45) } else { return 0.0 };
         let u = (t - start) / len;
         if (0.0..1.0).contains(&u) { (u * std::f32::consts::PI).sin() } else { 0.0 }
     };
@@ -117,12 +153,13 @@ pub enum Said {
     Wish(Species),
 }
 
-/// The energy explainer popover shared by Main and Feed; `button` adds the "Feed" action (Main only).
-pub fn energy_popover(garden: &coven_meta::garden::Garden, me: &Bumbleina, at: Vec2, button: bool) {
+/// The energy explainer popover shared by Main and Feed; `button` adds the "feed" action (Main only).
+pub fn energy_popover(save: &Save, me: &Bumbleina, at: Vec2, button: bool) {
     let full = FULL;
-    let fed = if garden.food.is_empty() { "harvest a bloom first".to_string() } else { format!("{} food held", garden.food.len()) };
-    let lines = [me.fill("{their} energy"), me.fill("feed {them} harvested food to light a star; a full heart brings a gift"), format!("{}/{full} stars \u{b7} {fed}", garden.energy)];
-    popover(at, &lines, (button && !garden.food.is_empty()).then_some(("Feed", Event::OpenFeed)));
+    let held = save.garden.food.len() + save.kitchen.dishes.iter().sum::<u32>() as usize;
+    let fed = if held == 0 { "harvest a bloom first".to_string() } else { format!("{held} food held") };
+    let lines = [me.fill("{their} energy"), me.fill("feed {them} food or dishes to light stars; a full heart brings a gift"), format!("{}/{full} stars \u{b7} {fed}", save.garden.energy)];
+    popover(at, &lines, (button && held > 0).then_some(("feed", Event::OpenFeed)));
 }
 
 /// `pick` is (the food chosen, what the last give got back, tapped this visit), kept by the caller.
@@ -132,7 +169,9 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
-    let pantry = shown(save.garden.pantry(), save.want);
+    // crops first (her wish leading), then the cooked dishes
+    let dishes = Dish::ALL.into_iter().map(|d| (Food::Dish(d), save.kitchen.dishes[d as usize] as usize)).filter(|d| d.1 > 0);
+    let pantry: Vec<(Food, usize)> = shown(save.garden.pantry(), save.want).into_iter().map(|(s, n)| (Food::Crop(s), n)).chain(dishes).collect();
     pick.0 = pick.0.min(pantry.len().saturating_sub(1));
     let chosen = pantry.get(pick.0).map(|p| p.0);
     let (press, down, pos, made_up) = hand(&k);
@@ -143,7 +182,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     // under the header's title. A food let go anywhere on her feeds her.
     jw.glow(k.p(200.0, 157.0), 130.0 * m, GLOW_LAVENDER.with_alpha(0.3));
     let her = k.r(125.0, 76.0, 150.0, 170.0);
-    let wished = chosen.is_some() && chosen == save.want;
+    let wished = chosen.is_some_and(|f| f.wished(save.want));
     // desktop testing (with SIGILS_BANK): SIGILS_FED_T=s pins the feeding moment's clock, to shoot each beat
     static FED_PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
     let pin = *FED_PIN.get_or_init(|| std::env::var("SIGILS_FED_T").ok().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse::<f32>().ok()));
@@ -189,7 +228,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
 
     sheet(&k, 324.0);
 
-    // her energy: a heart of ten stars, one lit per meal
+    // her energy: a heart of ten stars, lit by what she eats
     let energy = save.garden.energy;
     let heart = k.p(78.0, 434.0);
     let (lit, pop) = stars(fed, energy);
@@ -206,7 +245,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     jw.glow(gift, (30.0 + 4.0 * (now * 2.0).sin()) * m, fade(PINK, 0.4));
     icon::draw(Icon::Gift, gift, 34.0 * m, WHITE);
     if tapped(k.r(14.0, 404.0, 370.0, 60.0)) {
-        energy_popover(&save.garden, me, vec2(x(195.0), y(448.0)), false);
+        energy_popover(save, me, vec2(x(195.0), y(448.0)), false);
     }
 
     // the pantry: each food in a porcelain bowl on a lace runner; the chosen one lifts and shines
@@ -255,13 +294,13 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         bowl_back(b, floor, m);
         let away = hold.is_some_and(|h| h.i == i && h.lifted) || home.is_some_and(|h| h.0 == i);
         if !away {
-            super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, b + vec2(0.0, 12.0 * m), 74.0 * m);
+            draw_food(art, s, b + vec2(0.0, 12.0 * m), 74.0 * m, false);
         }
         bowl_front(b, m);
         if let Some((_, from, t0)) = home.filter(|h| h.0 == i) {
             let u = ((get_time() - t0) / FLOAT_HOME).min(1.0) as f32;
             let p = from.lerp(b, u * u * (3.0 - 2.0 * u)) - vec2(0.0, 30.0 * m * (u * std::f32::consts::PI).sin());
-            super::garden::grown(art, Bud::Plant(s), Stage::Bloom, p, 74.0 * m); // out of the bowl: no soil under it
+            draw_food(art, s, p, 74.0 * m, true); // out of the bowl: no soil under it
             if u >= 1.0 {
                 HOME.set(None);
             }
@@ -280,8 +319,9 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         }
         if control::press_origin().is_some_and(|p| shelf_area.contains(p)) {
             // a hold on a bowl says what the food is (#619); the shelf's own tap lands on the lift, and a hold's lift is no tap
-            let wish = if save.want == Some(s) { me.fill(", {their} wish!") } else { String::new() };
-            control::tap_or_hold(hit, None, Some(&format!("{}: {n} here, lights one star{wish} \u{2728}", s.name())));
+            let wish = if s.wished(save.want) { me.fill(", {their} wish!") } else { String::new() };
+            let k = s.stars();
+            control::tap_or_hold(hit, None, Some(&format!("{}: {n} here, lights {} star{}{wish} \u{2728}", s.name(), if k == 1 { "one".to_string() } else { k.to_string() }, if k == 1 { "" } else { "s" })));
         }
         if shelf.tapped(hit) && !hold.is_some_and(|h| h.lifted) && !control::hold_ended() {
             on_card(pick, i);
@@ -290,7 +330,6 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     shelf.unclip();
     let ly = top + (rows - 1) as f32 * 118.0 + 50.0;
     shelf.dots(jw, x(195.0), y(ly - 16.0), m, now);
-    text(Style::Caption.px(12.0 * m).tint(fade(LABEL, 0.75)), "every food lights one star", vec2(x(195.0), y(ly)), 0.5);
 
     let feed = k.r(30.0, 754.0, 330.0, 60.0);
     let mut feed_tap = false;
@@ -330,7 +369,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
             if let (true, Some(&(s, _))) = (h.lifted, pantry.get(h.i)) {
                 if her.contains(h.at) {
                     // shortcut: no landing buzz yet; #618 adds the shared buzz table and wires Feed's
-                    feed_on(pick, save, store, s, Some(s) == save.want, h.at);
+                    feed_on(pick, save, store, s, s.wished(save.want), h.at);
                 } else {
                     HOME.set(Some((h.i, h.at, get_time())));
                 }
@@ -346,10 +385,10 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         let p = h.at - vec2(0.0, 26.0 * m);
         jw.glow(p, 60.0 * m, GLOW_FEED.with_alpha(0.6));
         jewel::sparkle(p + vec2(-26.0, -34.0) * m, 9.0 * m * (0.7 + 0.3 * (now * 5.0).sin()), 0.0, WHITE);
-        super::garden::grown(art, Bud::Plant(s), Stage::Bloom, p, 80.0 * m);
+        draw_food(art, s, p, 80.0 * m, true);
     }
     if let Some((f, t)) = fed {
-        moment(jw, art, &k, f, t, mouth, star_heart_at(heart, f.star, m), gift, pick.1, now);
+        moment(jw, art, &k, f, t, mouth, heart, gift, pick.1, now);
     }
     poke::at(me, her); // tap Bumbleina (#278)
     // a food tapped this visit and not yet fed is mid-edit
@@ -360,30 +399,29 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
 }
 
 /// Feeds `s` (Give when it is her wish) from `bowl`: the plate's press and a bowl dropped on her both come here.
-fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, s: Species, wished: bool, bowl: Vec2) {
+fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, s: Food, wished: bool, bowl: Vec2) {
     on_fed(pick);
     let before = save.garden.energy as usize;
-    pick.1 = if wished {
-        save.grant(s).map(|_| Said::Wish(s))
-    } else if let Ate::Gift(seed) = save.feed(s) {
-        Some(Said::Gift(seed))
-    } else {
-        None
+    let fed = match s {
+        Food::Crop(c) if wished => save.grant(c).map(|_| Said::Wish(c)),
+        Food::Crop(c) => if let Ate::Gift(seed) = save.feed(c) { Some(Said::Gift(seed)) } else { None },
+        Food::Dish(d) => if let Ate::Gift(seed) = save.feed_dish(d) { Some(Said::Gift(seed)) } else { None },
     };
+    pick.1 = fed;
     if pick.1.is_some() {
         sfx::play("starter-gift");
         TICK.set(false); // in place of the button tick
     }
     let gift = matches!(pick.1, Some(Said::Gift(_)));
     PREV_T.set(0.0);
-    FED.set(Some(Fed { at: get_time(), bowl, star: if gift { FULL as usize - 1 } else { before }, food: s, gift, wish: wished }));
+    FED.set(Some(Fed { at: get_time(), bowl, star: before, n: if gift { FULL - before as u32 } else { s.stars() }, food: s, gift, wish: wished }));
     store.write(save);
 }
 
 /// The feeding moment `t` seconds in, over everything. Her figure stays still (her motion is the animator's); the
-/// magic moves: the spoonful, "mm!", its light to `star`, and on a full heart the parcel from `clasp` with `said`'s seed.
+/// magic moves: the spoonful, "mm!", its light to each star it lights, and on a full heart the parcel from `clasp` with `said`'s seed.
 #[allow(clippy::too_many_arguments)]
-fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, mouth: Vec2, star: Vec2, clasp: Vec2, said: Option<Said>, now: f32) {
+fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, mouth: Vec2, hearts: Vec2, clasp: Vec2, said: Option<Said>, now: f32) {
     let m = k.m;
     let ease = |u: f32| u * u * (3.0 - 2.0 * u);
     let arc = |a: Vec2, b: Vec2, u: f32, bulge: Vec2| a.lerp(b, u) + bulge * 4.0 * u * (1.0 - u);
@@ -398,7 +436,7 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, mouth: Vec2,
         let nibble = ease(((t / TO_HER - 0.68) / 0.32).clamp(0.0, 1.0));
         let h = (60.0 - 26.0 * u) * (1.0 - nibble) * m;
         jw.glow(p, (50.0 - 35.0 * nibble) * m, mix(GLOW_HEART, GLOW_MOUTH, nibble).with_alpha(0.7 - 0.5 * nibble));
-        super::pot_sheet::draw_stage(art, Bud::Plant(f.food), Stage::Bloom, p + vec2(0.0, h * 0.5), h);
+        draw_food(art, f.food, p + vec2(0.0, h * 0.5), h, false);
     }
     // Give the bite a beat to read. Two hearts rise beside her cheek; her answer follows.
     for (delay, offset, size) in [(0.10, 0.0, 6.0), (0.30, 9.0, 4.0)] {
@@ -419,14 +457,17 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, mouth: Vec2,
     if !f.wish && (SAVOUR..TO_STAR).contains(&t) {
         let u = ease((t - SAVOUR) / (TO_STAR - SAVOUR));
         let (from, side) = (mouth + vec2(0.0, 40.0 * m), vec2(60.0 * m, 0.0));
-        for j in 1..8 {
-            let q = arc(from, star, (u - j as f32 * 0.035).max(0.0), side);
-            draw_circle(q.x, q.y, (5.0 - 0.5 * j as f32) * m, fade(BLUSH, 0.85 - 0.09 * j as f32));
+        for i in f.star..f.star + f.n as usize {
+            let star = star_heart_at(hearts, i, m); // one light per star
+            for j in 1..8 {
+                let q = arc(from, star, (u - j as f32 * 0.035).max(0.0), side);
+                draw_circle(q.x, q.y, (5.0 - 0.5 * j as f32) * m, fade(BLUSH, 0.85 - 0.09 * j as f32));
+            }
+            let p = arc(from, star, u, side);
+            jw.glow(p, 44.0 * m, fade(PINK, 0.9));
+            draw_circle(p.x, p.y, 5.0 * m, WHITE);
+            jewel::sparkle(p, 17.0 * m, now * 90.0, WHITE);
         }
-        let p = arc(from, star, u, side);
-        jw.glow(p, 44.0 * m, fade(PINK, 0.9));
-        draw_circle(p.x, p.y, 5.0 * m, WHITE);
-        jewel::sparkle(p, 17.0 * m, now * 90.0, WHITE);
     }
     if let (true, Some(Said::Gift(seed)), true) = (f.gift, said, t >= GIFT) {
         let u = ease(((t - GIFT) / 0.6).min(1.0));
@@ -563,11 +604,14 @@ mod tests {
 
     #[test]
     fn a_meals_star_lights_when_its_light_lands_and_a_gift_empties_the_heart() {
-        let f = Fed { at: 0.0, bowl: Vec2::ZERO, star: 3, food: Species::ALL[0], gift: false, wish: false };
+        let f = Fed { at: 0.0, bowl: Vec2::ZERO, star: 3, n: 1, food: Food::Crop(Species::ALL[0]), gift: false, wish: false };
         assert_eq!(stars(Some((f, 1.0)), 4).0, 3);
         assert_eq!(stars(Some((f, 2.0)), 4).0, 4);
         assert!(stars(Some((f, 2.0)), 4).1(3) > 0.0 && stars(Some((f, 2.0)), 4).1(2) == 0.0);
         let g = Fed { gift: true, star: 9, ..f };
+        let d = Fed { star: 3, n: 3, food: Food::Dish(Dish::Shortcake), ..f }; // a 3-ingredient dish lights stars 3, 4 and 5
+        assert_eq!((stars(Some((d, 1.0)), 6).0, stars(Some((d, 2.0)), 6).0), (3, 6));
+        assert!((3..6).all(|i| stars(Some((d, 2.0)), 6).1(i) > 0.0) && stars(Some((d, 2.0)), 6).1(6) == 0.0);
         assert_eq!([1.0, 2.2, 3.0].map(|t| stars(Some((g, t)), 0).0), [9, 10, 0]);
         let w = Fed { wish: true, ..f };
         assert_eq!(stars(Some((w, 1.0)), 4).0, 4); // a wish lights nothing

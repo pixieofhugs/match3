@@ -197,7 +197,7 @@ impl Save {
     /// so they stay in the bank and pay again as spare sparks: one bonus mana each (#853). Returns the garden's pay.
     pub fn level_won(&mut self, idx: usize, cleared: [u32; 6], roll: u64, moves_left: u32) -> (garden::Species, [u32; 6]) {
         let paid = self.garden.win(cleared, roll, self.progress.level(), moves_left);
-        self.progress.won(idx); // pushes the invaders back a step
+        self.progress.won(idx); // one step up the road home
         paid
     }
 

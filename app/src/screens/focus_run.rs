@@ -163,7 +163,7 @@ const CARE: [&str; 9] = [
 const CARE_CHARM: [&str; 9] = ["water", "stretch", "", "stretch", "kitchen", "say hi", "breathe", "breathe", "kitchen"];
 const LINE_SECS: u64 = 90;
 /// The widest a line runs inside the FocusRun cloud, and the most rows it holds before it crowds the garland.
-const CLOUD_TEXT_W: f32 = 176.0;
+const CLOUD_TEXT_W: f32 = 162.0; // 0.78 of the cloud rect (208): the puff body inside its rim (#850)
 const CLOUD_ROWS: usize = 3;
 
 /// What she says as the spell builds, one per fifth of the session.

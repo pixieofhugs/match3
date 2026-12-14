@@ -195,15 +195,14 @@ const LADDER: [(&[f32], f32); 3] = [(&[13.0, 18.0, 24.0, 32.0], 34.0), (&[13.0, 
 
 /// `px` (screen px) on `face`'s ladder: the nearest step, or with `down` the step at or below it. Returns the face
 /// (Display may become Body), the size, and whether to draw it lowercase.
-fn rule(face: Face, px: f32, down: bool) -> (Face, f32, bool) {
-    let m = crate::Mock::new().m;
+fn rule(face: Face, px: f32, down: bool, m: f32) -> (Face, f32, bool) {
     let s = px / m;
     let (steps, past) = LADDER[face as usize];
     if s > past {
         return (face, px, false);
     }
     if face == Face::Display && s < 12.5 {
-        let (f, z, _) = rule(Face::Body, px, down);
+        let (f, z, _) = rule(Face::Body, px, down, m);
         return (f, z, true);
     }
     (face, snap(steps, s, down) * m, false)
@@ -221,7 +220,8 @@ fn snap(steps: &[f32], s: f32, down: bool) -> f32 {
 impl From<Style> for Pen {
     fn from(s: Style) -> Pen {
         let sp = s.spec();
-        let (face, size, lower) = rule(sp.face, sp.size * crate::Mock::new().m, false);
+        let m = crate::Mock::new().m;
+        let (face, size, lower) = rule(sp.face, sp.size * m, false, m);
         Pen { face, size, col: sp.col, drop: sp.drop, drop_col: None, lower, hand: None }
     }
 }
@@ -232,8 +232,11 @@ impl Pen {
         self.sized(size, false)
     }
     fn sized(self, size: f32, down: bool) -> Pen {
+        self.sized_at(size, down, crate::Mock::new().m)
+    }
+    fn sized_at(self, size: f32, down: bool, m: f32) -> Pen {
         let face = if self.lower { Face::Display } else { self.face };
-        let (face, size, lower) = rule(face, size, down);
+        let (face, size, lower) = rule(face, size, down, m);
         Pen { face, size, lower, ..self }
     }
     /// A Voice pen in hand `i`, whatever she picked.
@@ -263,8 +266,12 @@ impl Pen {
     }
     /// Shrunk down the ladder, never grown, so `s` fits `w` on one line. Past the ladder's smallest step it shrinks freely.
     pub fn fit(self, s: &str, w: f32) -> Pen {
-        let want = fit_want(self.size, w, measure(self, s));
-        let stepped = self.sized(want, true);
+        self.fit_with(w, measure(self, s), crate::Mock::new().m)
+    }
+    /// `fit` with the width `measured` at `self.size` and the mock scale `m` given, so a test needs no window.
+    fn fit_with(self, w: f32, measured: f32, m: f32) -> Pen {
+        let want = fit_want(self.size, w, measured);
+        let stepped = self.sized_at(want, true, m);
         Pen { size: fit_size(want, stepped.size), ..stepped }
     }
     /// How far the baseline sits below the line's middle, from the face's cap height.
@@ -314,22 +321,25 @@ fn slot_for(slot: usize, c: char, has: &dyn Fn(char) -> bool) -> usize {
 fn pieces(p: Pen, s: &str) -> Vec<(&str, usize, u16)> {
     FONTS.with(|f| {
         let f = f.borrow();
-        let slot_of = |c: char| slot_for(p.slot(), c, &|c| f[p.slot()].0.has_glyph(c));
-        let px = |slot: usize| (p.size * f[slot].1.scale) as u16;
-        let mut out: Vec<(&str, usize, u16)> = vec![];
-        let mut start = 0;
-        for (i, c) in s.char_indices() {
-            let end = i + c.len_utf8();
-            match out.last_mut() {
-                Some(last) if last.1 == slot_of(c) => last.0 = &s[start..end],
-                _ => {
-                    start = i;
-                    out.push((&s[i..end], slot_of(c), px(slot_of(c))));
-                }
+        split(s, &|c| slot_for(p.slot(), c, &|c| f[p.slot()].0.has_glyph(c)), &|slot| (p.size * f[slot].1.scale) as u16)
+    })
+}
+
+/// `s` cut into runs of one font each, by the `slot_of` each character draws in, with `px` giving a slot's size.
+fn split<'a>(s: &'a str, slot_of: &dyn Fn(char) -> usize, px: &dyn Fn(usize) -> u16) -> Vec<(&'a str, usize, u16)> {
+    let mut out: Vec<(&str, usize, u16)> = vec![];
+    let mut start = 0;
+    for (i, c) in s.char_indices() {
+        let end = i + c.len_utf8();
+        match out.last_mut() {
+            Some(last) if last.1 == slot_of(c) => last.0 = &s[start..end],
+            _ => {
+                start = i;
+                out.push((&s[i..end], slot_of(c), px(slot_of(c))));
             }
         }
-        out
-    })
+    }
+    out
 }
 
 fn raw_width(p: Pen, s: &str) -> f32 {
@@ -377,11 +387,17 @@ pub fn text_mid(p: impl Into<Pen>, s: &str, c: Vec2, align: f32) {
 pub fn text_turned(p: impl Into<Pen>, s: &str, pivot: Vec2, local: Vec2, deg: f32) {
     let p = p.into();
     let rot = deg.to_radians();
-    let at = pivot + Vec2::from_angle(rot).rotate(local);
-    let (s, z) = (&*cased(p, s), p.font_px());
+    let s = &*cased(p, s);
+    let dir = Vec2::from_angle(rot);
+    let mut x = 0.0;
     FONTS.with(|f| {
         let f = f.borrow();
-        draw_text_ex(s, at.x, at.y, TextParams { font: Some(&f[p.slot()].0), font_size: z, color: p.col, rotation: rot, ..Default::default() });
+        for (t, slot, z) in pieces(p, s) {
+            let font = &f[slot].0;
+            let at = pivot + dir.rotate(local) + dir * x;
+            draw_text_ex(t, at.x, at.y, TextParams { font: Some(font), font_size: z, color: p.col, rotation: rot, ..Default::default() });
+            x += measure_text(t, Some(font), z, 1.0).width;
+        }
     });
 }
 
@@ -439,6 +455,17 @@ pub(crate) fn wrap_by(s: &str, w: f32, width: &dyn Fn(&str) -> f32) -> Vec<Strin
                 lines.push(String::new());
             }
             lines.last_mut().unwrap().push(c);
+        }
+    }
+    // a lone word on the last line takes the line above's last word with it, when the pair still fits
+    if let [.., prev, last] = &mut lines[..] {
+        if !last.contains(' ') {
+            if let Some((rest, tail)) = prev.rsplit_once(' ') {
+                let joined = format!("{tail} {last}");
+                if width(&joined) <= w {
+                    (*prev, *last) = (rest.to_string(), joined);
+                }
+            }
         }
     }
     lines
@@ -522,11 +549,30 @@ mod tests {
     fn fit_shrinks_below_the_ladder_floor() {
         let font = fontdue::Font::from_bytes(FAMILY[Face::Body as usize], fontdue::FontSettings::default()).unwrap();
         let width = |s: &str, z: f32| s.chars().map(|c| font.metrics(c, z).advance_width).sum::<f32>();
-        let floor = 13.0;
         let s = "plant venus flytrap";
-        let want = fit_want(floor, 100.0, width(s, floor));
-        assert!(want < floor);
-        assert!(width(s, fit_size(want, floor)) <= 100.01);
+        let pen = Pen { face: Face::Body, size: 15.0, col: BLANK, drop: Drop::None, drop_col: None, lower: false, hand: None };
+        let fitted = pen.fit_with(80.0, width(s, pen.size), 1.0);
+        assert!(fitted.size < LADDER[Face::Body as usize].0[0], "shrinks past the ladder floor");
+        assert!(width(s, fitted.size) <= 80.01);
+        assert_eq!(pen.fit_with(500.0, width(s, pen.size), 1.0).size, 15.0); // room to spare: no change
+    }
+
+    #[test]
+    fn a_last_line_never_ends_on_a_lone_word() {
+        let w = |s: &str| s.len() as f32;
+        assert_eq!(wrap_by("unclench your jaw~ there we go", 22.0, &w), ["unclench your jaw~", "there we go"]);
+        assert_eq!(wrap_by("aaaa bbbb cccc", 9.0, &w), ["aaaa", "bbbb cccc"]);
+        assert_eq!(wrap_by("aaaa bbbbbbbb", 9.0, &w), ["aaaa", "bbbbbbbb"]); // the pair would not fit
+        assert_eq!(wrap_by("aaaa bbbb", 9.0, &w), ["aaaa bbbb"]);
+    }
+
+    #[test]
+    fn pieces_split_where_the_font_changes() {
+        let slot_of = |c: char| if c == '\u{e9}' { 2 } else { 3 };
+        let px = |s: usize| s as u16 * 10;
+        assert_eq!(split("Zo\u{e9}", &slot_of, &px), [("Zo", 3, 30), ("\u{e9}", 2, 20)]);
+        assert_eq!(split("Zo\u{e9}ba", &slot_of, &px).len(), 3);
+        assert_eq!(split("Zoe", &slot_of, &px), [("Zoe", 3, 30)]);
     }
 
     #[test]

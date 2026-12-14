@@ -660,7 +660,7 @@ impl<'a> Tile<'a> {
     }
 }
 
-/// A row of tabs in a star-border panel, the picked one ringed in rose (`State::Selected`): Create's title and hair. Returns the tab tapped.
+/// A row of tabs in a star-border panel, the picked one ringed in rose (`State::Selected`): Create's title. Returns the tab tapped.
 pub struct Segmented<'a> {
     panel: Rect,
     options: &'a [&'a str],
@@ -741,7 +741,7 @@ impl<'a> Row<'a> {
                 let w = measure(Style::Caption.px(sz), "soon");
                 let right = k.p(344.0, 0.0).x;
                 text(Style::Caption.px(sz * s).tint(WHITE), "soon", at(vec2(right, y)), 1.0);
-                icon::draw(icon::Icon::Moon(icon::Phase::CRESCENT), at(vec2(right - w - 12.0 * m, k.p(0.0, ry + 23.0).y)), 18.0 * m * s, icon::MOON_GLOW);
+                icon::draw(icon::Icon::Moon(icon::Phase::CRESCENT), at(vec2(right - w - 16.0 * m, k.p(0.0, ry + 23.0).y)), 18.0 * m * s, icon::MOON_GLOW);
             }
         }
         // a Soon row is not veiled: its dimmed label and the moon say it; only a tap answers why
@@ -838,7 +838,7 @@ pub enum Lit {
     Done,
 }
 
-/// A body charm (#301) on the shared `locket`, hanging on a string from `hook` when it has one: its glyph at 1.15·r,
+/// A body charm (#301) on the shared `locket`, hanging on a string from `hook` when it has one: its glyph at 1.4·r,
 /// its label 17 under, and today's count as a small badge at its top right from 1 up. Every screen with body charms
 /// draws them with this, so FocusRun, the break and the editor match.
 pub struct BodyLocket<'a> {
@@ -881,7 +881,7 @@ impl<'a> BodyLocket<'a> {
         };
         crate::screens::locket(jw, c, r, m, a, glow, false);
         let initial: String = charm.name.chars().take(1).collect();
-        icon::body(charm.glyph, &initial, c, r * 1.15, col, m);
+        icon::body(charm.glyph, &initial, c, r * 1.4, col, *lit != Lit::Idle);
         if *lit == Lit::Done {
             jewel::sparkle(c + vec2(r * 0.7, -r * 0.7), 8.0 * m * (0.8 + 0.2 * (t * 3.0 + c.x).sin()), 0.0, STAR_GOLD);
         }

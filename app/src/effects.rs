@@ -682,7 +682,7 @@ impl Jewels {
             let brim_pts = ellipse(brim, 0.95 * h, 0.2 * h, spin * 0.5, 24);
             fan(brim, &brim_pts, rgba(HAT, ha));
             light_path(&closed(brim_pts), h * 0.035, rgba(ORCHID_RIM, ha), rgba(WHITE, 0.8 * ha));
-            self.crest(rot(vec2(0.0, -0.2)), 0.32 * h, 0.9 * ha);
+            self.wizard_crest(rot(vec2(0.0, -0.2)), 0.32 * h, 0.9 * ha);
             if ha < 0.7 {
                 self.sparks(brim, h * 1.0, 6, 1.0 - ha, 1.0 - hq * 0.5, seed + 5, HEX);
             }

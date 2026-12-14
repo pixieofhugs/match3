@@ -1303,6 +1303,13 @@ async fn main() {
             screens::kitchen::pin_again(save.kitchen.free(level).unwrap_or(0), Dish::CornChowder);
         }
     }
+    // desktop testing (with SIGILS_BANK): SIGILS_DISHES=1 puts a shortcake x2, a dragonfruit bowl and a punch in the dish store
+    if env("SIGILS_DISHES").is_some() {
+        use coven_meta::kitchen::Dish;
+        for (d, n) in [(Dish::Shortcake, 2), (Dish::DragonfruitBowl, 1), (Dish::Punch, 1)] {
+            save.kitchen.dishes[d as usize] = n;
+        }
+    }
     if let Some(v) = std::env::var("SIGILS_KSEL").ok().filter(|_| test_run) {
         use coven_meta::kitchen::{Dish, Ingredient};
         let all: Vec<Ingredient> = Dish::ALL.iter().flat_map(|d| d.ingredients()).copied().collect();
@@ -2045,6 +2052,8 @@ async fn main() {
             if let Some(w) = want {
                 audio::play_sound(track(&mut music, w).await, audio::PlaySoundParams { looped: true, volume: if test_run { 0.0 } else if mode == Screen::FocusRun { 0.45 } else { 0.6 } });
             }
+            let name = want.map_or(String::from("-"), |w| format!("{w} file={}", TRACK_NAMES[w]));
+            log::log("music", &format!("slot={name} screen={mode:?}"));
             playing = want;
         } else if music_on && !flow.busy(mode) && (!board || mode == Screen::Win) && mode != Screen::FocusRun {
             if let Some(&next) = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, &turns, &save.records).iter().find(|&&s| music[s].is_none()) {
@@ -2360,6 +2369,15 @@ const TRACKS: [&[u8]; 24] = [
     include_bytes!("../audio/music-home-fairyball.ogg"),
 ];
 
+/// File name per slot, for the `music` log line; `track_names_match_tracks` keeps it in step with `TRACKS`.
+const TRACK_NAMES: [&str; 24] = [
+    "music-home", "music-board", "music-focus", "music-home-2", "music-hard", "music-board-3", "music-board-4",
+    "music-board-5", "music-focus-2", "music-focus-3", "music-home-choir", "music-home-storybook-1",
+    "music-home-storybook-2", "music-home-cloudkingdom", "music-home-rainyday-1", "music-home-rainyday-2",
+    "music-home-starrynight-1", "music-home-starrynight-2", "music-board-6", "music-board-7", "music-board-8",
+    "music-board-9", "music-hard-2", "music-home-fairyball",
+];
+
 /// The decoded sound for a slot, decoding it on first use. Desktop decode is synchronous and blocks the frame.
 async fn track(cache: &mut [Option<audio::Sound>; TRACKS.len()], slot: usize) -> &audio::Sound {
     if cache[slot].is_none() {
@@ -2399,13 +2417,13 @@ fn rotate(slots: &[usize], playing: Option<usize>, turn: &mut usize) -> usize {
 /// hard level), or the next home track, each from its place's stack in `r`.
 fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, t: &mut Turns, r: &Records) -> usize {
     if focus {
-        rotate(r.stack(records::FOCUS), playing, &mut t.focus)
+        rotate(&r.stack(records::FOCUS), playing, &mut t.focus)
     } else if board && hard {
         rotate(&HARD_SLOTS, playing, &mut t.hard)
     } else if board {
-        rotate(r.stack(records::LEVELS), playing, &mut t.board)
+        rotate(&r.stack(records::LEVELS), playing, &mut t.board)
     } else {
-        rotate(r.stack(records::HOME), playing, &mut t.home)
+        rotate(&r.stack(records::HOME), playing, &mut t.home)
     }
 }
 
@@ -2413,9 +2431,9 @@ fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, t: &
 /// board track (`hard` is the level that opens next: the next one, on Win) and the next home track. Anything else is
 /// evicted. A board or the focus timer never decodes (a synchronous decode would freeze play), except on Win.
 fn next_slots(mode: Screen, hard: bool, t: &Turns, r: &Records) -> Vec<usize> {
-    let next_board = if hard { up_next(&HARD_SLOTS, t.hard) } else { up_next(r.stack(records::LEVELS), t.board) };
-    let focus = matches!(mode, Screen::FocusSetup | Screen::FocusRun).then_some(up_next(r.stack(records::FOCUS), t.focus));
-    focus.into_iter().chain([next_board, up_next(r.stack(records::HOME), t.home)]).collect()
+    let next_board = if hard { up_next(&HARD_SLOTS, t.hard) } else { up_next(&r.stack(records::LEVELS), t.board) };
+    let focus = matches!(mode, Screen::FocusSetup | Screen::FocusRun).then_some(up_next(&r.stack(records::FOCUS), t.focus));
+    focus.into_iter().chain([next_board, up_next(&r.stack(records::HOME), t.home)]).collect()
 }
 
 #[cfg(test)]
@@ -2789,6 +2807,26 @@ mod tests {
         sorted.sort();
         assert_eq!(sorted, (0..TRACKS.len()).collect::<Vec<_>>(), "each track has exactly one role");
         assert!(TRACKS.iter().all(|t| t.starts_with(b"OggS")));
+    }
+
+    #[test]
+    fn track_names_match_tracks() {
+        let files: Vec<&str> = include_str!("main.rs").lines().filter_map(|l| l.strip_prefix("    include_bytes!(\"../audio/")).collect();
+        for (i, n) in TRACK_NAMES.iter().enumerate() {
+            assert_eq!(files[i], format!("{n}.ogg\"),"), "slot {i}");
+        }
+        assert_eq!(TRACK_NAMES.len(), TRACKS.len());
+        assert_eq!(coven_meta::records::TRACK_COUNT, TRACKS.len());
+        assert_eq!(coven_meta::records::BOSS_SLOTS, HARD_SLOTS);
+    }
+
+    #[test]
+    fn a_playing_board_track_survives_every_call() {
+        let (mut turn, slots) = (0, [1, 5, 6]);
+        for _ in 0..5 {
+            assert_eq!(rotate(&slots, Some(5), &mut turn), 5);
+        }
+        assert_eq!(turn, 0, "keeping a track takes no turn");
     }
 
     #[test]

@@ -218,7 +218,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         // the won board is done with, so planting moves on to the next level
         (Win, OpenPot, _) => (GardenPlace, vec![Effect::NewLevel]),
         (Win, OpenCaves, _) => (CavesPlace, vec![Effect::NewLevel]),
-        (Main | Bloom | GardenPlace | CavesPlace, OpenFeed, _) => (Feed, vec![]),
+        (Main | Bloom | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHouse, _) => (House, vec![]),
         (Main, OpenMap, _) => (Map, vec![]),
         (Map, OpenGarden, _) => (GardenPlace, vec![]),
@@ -856,6 +856,7 @@ mod tests {
         assert_eq!(next(Win, OpenPot, false), (GardenPlace, vec![Effect::NewLevel]), "Win's plant locket lands on the Garden's tray (#656)");
         assert_eq!(next(Win, OpenCaves, false), (CavesPlace, vec![Effect::NewLevel]), "a mushroom seed is planted in the Caves");
         assert_eq!(next(CavesPlace, OpenFeed, false), (Feed, vec![]));
+        assert_eq!(next(KitchenPlace, OpenFeed, false), (Feed, vec![]));
     }
 
     #[test]

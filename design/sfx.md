@@ -117,7 +117,7 @@
 | toggle on / off | settings switches |
 | tab switch | segmented control |
 | XP gain / level up | player XP ring fills / new level |
-| kingdom progress bead | the invaders are pushed back a step |
+| kingdom progress bead | one step up the sky road home |
 | locked | tapping something locked |
 | creation: confirm | finishing Bumbleina's creation |
 | starter gift | the 60-move welcome gift |

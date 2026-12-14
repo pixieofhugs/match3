@@ -99,16 +99,14 @@ pub fn lancet_pts(r: Rect) -> Vec<Vec2> {
     v
 }
 
-/// The Map's and the House's scenes, then Main's journal prop (app/art/places, #578). Decoded at launch.
-pub const SCENE_PNG: [&[u8]; 3] = [
-    include_bytes!("../../art/places/map-scene.png"),
-    include_bytes!("../../art/places/house-scene.png"),
+/// Main's journal prop (app/art/places, #578). Decoded at launch.
+pub const SCENE_PNG: [&[u8]; 1] = [
     include_bytes!("../../art/places/journal.png"),
 ];
 
-/// Uploads the decoded scenes, in `SCENE_PNG` order.
+/// Uploads the decoded scene, in `SCENE_PNG` order.
 pub fn set_scenes(imgs: &[Image]) {
-    SCENE_TEX.with(|c| drop(c.set(imgs.iter().map(Texture2D::from_image).collect::<Vec<_>>().try_into().expect("three scenes"))));
+    SCENE_TEX.with(|c| drop(c.set(imgs.iter().map(Texture2D::from_image).collect::<Vec<_>>().try_into().expect("one scene"))));
 }
 
 thread_local! {
@@ -124,7 +122,7 @@ thread_local! {
 }
 thread_local! {
     /// The scenes, uploaded once at launch (`set_scenes`).
-    pub static SCENE_TEX: std::cell::OnceCell<[Texture2D; 3]> = const { std::cell::OnceCell::new() };
+    pub static SCENE_TEX: std::cell::OnceCell<[Texture2D; 1]> = const { std::cell::OnceCell::new() };
 }
 /// A little cloud: three circles about `c`, `r` the isle's radius.
 fn puff(c: Vec2, r: f32, col: Color) {
