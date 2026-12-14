@@ -13,13 +13,13 @@ thread_local! {
     static OPENED: Cell<(f64, u8)> = const { Cell::new((-1.0, 9)) };
 }
 
-fn ease(x: f32) -> f32 {
+pub(super) fn ease(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
 }
 
 /// A polyline drawn in light up to `u` (0..1 of its length): a wide faint halo under a bright core.
-fn light(pts: &[Vec2], u: f32, col: Color, a: f32, m: f32) {
+pub(super) fn light(pts: &[Vec2], u: f32, col: Color, a: f32, m: f32) {
     let segs: Vec<f32> = pts.windows(2).map(|w| w[0].distance(w[1])).collect();
     let total: f32 = segs.iter().sum();
     let mut left = total * u.clamp(0.0, 1.0);
@@ -35,7 +35,7 @@ fn light(pts: &[Vec2], u: f32, col: Color, a: f32, m: f32) {
 }
 
 /// Points round an arc about `c`, from angle `a0` to `a1` (radians), `n` steps, radii (rx, ry).
-fn arc(c: Vec2, rx: f32, ry: f32, a0: f32, a1: f32, n: usize) -> Vec<Vec2> {
+pub(super) fn arc(c: Vec2, rx: f32, ry: f32, a0: f32, a1: f32, n: usize) -> Vec<Vec2> {
     (0..=n).map(|i| c + vec2((a0 + (a1 - a0) * i as f32 / n as f32).cos() * rx, (a0 + (a1 - a0) * i as f32 / n as f32).sin() * ry)).collect()
 }
 

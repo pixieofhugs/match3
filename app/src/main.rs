@@ -3485,6 +3485,16 @@ async fn main() {
                 bee.draw_waving(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T), wave_hold.unwrap_or(t - waved));
                 text(Style::Gallery.px(26.0 * u).tint(GALLERY_INK), "B: back   hold T: talk   O: outfit   W: wave", vec2(screen_width() / 2.0, 40.0 * u), 0.5);
             }
+            Screen::Stats { .. } if std::env::var("SIGILS_WARDROBE").is_ok() => {
+                if screens::wardrobe_takes(&jw, bee.art) {
+                    evs.push(Event::Back);
+                }
+            }
+            Screen::Stats { .. } if std::env::var("SIGILS_RECORDS").is_ok() => {
+                if screens::records_takes(&jw) {
+                    evs.push(Event::Back);
+                }
+            }
             Screen::Stats { .. } if std::env::var("SIGILS_SHOP").is_ok() => {
                 if screens::shop_takes::draw(&jw, bee.art) {
                     evs.push(Event::Back);

@@ -43,7 +43,7 @@ fn star_mark(jw: &Jewels, c: Vec2, s: f32) {
 
 /// Her silhouette as a constellation in `r`: the sprite drawn dark, then stars and threads. `lit` (0..1) is how far
 /// the lighting has run: stars bloom in order over the first 60%, threads draw over the rest.
-fn constellation(jw: &Jewels, r: Rect, lit: f32, now: f32, m: f32) {
+pub(super) fn constellation(jw: &Jewels, r: Rect, lit: f32, now: f32, m: f32) {
     let at = chibi::draw_tinted(Art::Neutral, Act::Create, r, Color::new(0.09, 0.07, 0.26, 0.92));
     let p = |i: usize| vec2(at.x + STARS[i].0 * at.w, at.y + STARS[i].1 * at.h);
     let s = at.h / 200.0;
