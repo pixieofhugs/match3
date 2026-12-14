@@ -1201,7 +1201,7 @@ async fn main() {
     if let Some(m) = std::env::var("SIGILS_PLAYED").ok().and_then(|s| s.parse::<u64>().ok()).filter(|_| test_run) {
         (0..=m * 12).for_each(|i| _ = save.today.tick(clock.now + i * 5, screens::focus_done::local_offset(clock.now), true));
     }
-    let mut from_garden = false; // PotSheet or the Herbarium was opened from the Garden, so closing returns there
+    let mut from: Option<Screen> = None; // the screen that opened this one (a place, Pause, BankEmpty), so closing returns there
     let mut nudge = false; // the stop nudge (#107) is up over Win or OutOfMoves
     let mut access = screens::focus_setup::Access::new();
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
@@ -2022,7 +2022,7 @@ async fn main() {
         let route = |ev| {
             let sound = event_sound(&ev);
             let (to, effects) = screen::route(mode, ev, desktop, locked, resting);
-            let to = screens::garden::back_to(from_garden, mode, to);
+            let to = screens::garden::back_to(from, mode, to);
             if screen::moves(mode, to, card, &effects) {
                 if !press_sounds(true, sound).contains(&"ui-tap") {
                     TICK.set(false); // one click, never a double
@@ -2098,7 +2098,7 @@ async fn main() {
             if mode == Screen::BodyCharms && to != mode {
                 screens::body_charms::stop_typing();
             }
-            if to == Screen::GardenPlace && !from_garden && mode != to {
+            if to == Screen::GardenPlace && from != Some(Screen::GardenPlace) && mode != to {
                 screens::garden::open();
                 log::log("nav", &format!("garden_reached_from={mode:?}"));
                 garden_since = clock.now;
@@ -2106,7 +2106,7 @@ async fn main() {
             if to == Screen::FocusSetup && mode == Screen::GardenPlace {
                 log::log("nav", &format!("focus_from_garden_secs={}", clock.now.saturating_sub(garden_since)));
             }
-            from_garden = screens::garden::opened_from(from_garden, mode, to);
+            from = screens::garden::opened_from(from, mode, to);
             if to == Screen::BarnPlace && mode != to {
                 screens::barn::open(page_pin(), save.barn.first_ready(save.progress.level().max(coven_meta::barn::Animal::Hen.arrives())));
             }

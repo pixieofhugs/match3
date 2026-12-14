@@ -63,17 +63,28 @@ pub fn pin_moment(t: f32) {
     PINNED.set(Some(t));
 }
 
-/// Closing PotSheet, the Herbarium, Feed or Bloom returns to where it was opened: the Garden, if it was opened from there.
-pub fn back_to(from_garden: bool, mode: Screen, to: Screen) -> Screen {
-    if from_garden && to == Screen::Main && matches!(mode, Screen::PotSheet | Screen::Herbarium | Screen::Feed | Screen::Bloom) { Screen::GardenPlace } else { to }
+/// Closing a sheet returns to the screen that opened it (`from`); the Garden's own back returns to the Pause, BankEmpty or Feed that opened it.
+pub fn back_to(from: Option<Screen>, mode: Screen, to: Screen) -> Screen {
+    use Screen::*;
+    match (mode, to, from) {
+        (PotSheet | Herbarium | Feed | Bloom | FocusSetup, Main, Some(p)) => p,
+        (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed))) => p,
+        _ => to,
+    }
 }
 
-/// Whether the screen now showing was opened from the Garden: set when the Garden opens one, kept while it shows.
-pub fn opened_from(from_garden: bool, mode: Screen, to: Screen) -> bool {
+/// The screen that opened the one now showing: set when a place (or Pause, BankEmpty, Feed for the Garden) opens it, kept while it shows.
+pub fn opened_from(from: Option<Screen>, mode: Screen, to: Screen) -> Option<Screen> {
+    use Screen::*;
+    let place = matches!(mode, GardenPlace | KitchenPlace | CavesPlace | BarnPlace);
     match (mode, to) {
-        (Screen::GardenPlace, Screen::PotSheet | Screen::Herbarium | Screen::Feed | Screen::Bloom) => true,
-        (Screen::Bloom, Screen::Feed) => from_garden, // Bloom's harvest goes on to Feed, which still closes to the Garden
-        _ => from_garden && to == mode,
+        (_, PotSheet | Herbarium | Feed | Bloom) if place => Some(mode),
+        (GardenPlace | BankEmpty, FocusSetup) => Some(mode),
+        (Pause | BankEmpty, GardenPlace) => Some(mode),
+        (Feed, GardenPlace) => from.is_none().then_some(Feed), // Garden opened from Feed backs to it, but never loops
+        (Bloom, Feed) => from, // Bloom's harvest goes on to Feed, which still closes to the place
+        (FocusSetup, Apps { .. }) | (Apps { .. }, FocusSetup) => from,
+        _ => from.filter(|_| to == mode),
     }
 }
 
@@ -1039,23 +1050,48 @@ mod tests {
     #[test]
     fn planting_and_the_herbarium_close_back_to_the_garden_that_opened_them() {
         use Screen::*;
-        let opened = opened_from(false, GardenPlace, PotSheet);
+        let opened = opened_from(None, GardenPlace, PotSheet);
         assert_eq!(back_to(opened, PotSheet, Main), GardenPlace);
-        assert!(!opened_from(opened, PotSheet, GardenPlace), "back at the Garden, the flag is spent");
+        assert_eq!(opened_from(opened, PotSheet, GardenPlace), None, "back at the Garden, the memory is spent");
         // opened from Main, or left some other way, they still close to Main
-        assert_eq!(back_to(opened_from(false, Main, Herbarium), Herbarium, Main), Main);
+        assert_eq!(back_to(opened_from(None, Main, Herbarium), Herbarium, Main), Main);
         assert_eq!(back_to(opened, PotSheet, FocusDone), FocusDone);
     }
 
     #[test]
     fn feed_and_bloom_close_back_to_the_garden_too() {
         use Screen::*;
-        for to in [Feed, Bloom] {
-            let opened = opened_from(false, GardenPlace, to);
-            assert_eq!(back_to(opened, to, Main), GardenPlace);
+        for place in [GardenPlace, KitchenPlace, CavesPlace, BarnPlace] {
+            for to in [Feed, Herbarium, Bloom] {
+                assert_eq!(back_to(opened_from(None, place, to), to, Main), place);
+            }
         }
-        // Bloom's harvest goes on to Feed, which still closes to the Garden
-        assert!(opened_from(true, Bloom, Feed));
+        // Bloom's harvest goes on to Feed, which still closes to the place
+        assert_eq!(opened_from(Some(KitchenPlace), Bloom, Feed), Some(KitchenPlace));
+    }
+
+    #[test]
+    fn the_garden_backs_to_the_pause_bank_or_feed_that_opened_it() {
+        use Screen::*;
+        for opener in [Pause, BankEmpty, Feed] {
+            let opened = opened_from(None, opener, GardenPlace);
+            assert_eq!(back_to(opened, GardenPlace, Map), opener, "{opener:?}");
+        }
+        assert_eq!(back_to(opened_from(None, Map, GardenPlace), GardenPlace, Map), Map);
+        // Feed opened from the Garden: its plate to the Garden leaves no loop
+        assert_eq!(back_to(opened_from(Some(GardenPlace), Feed, GardenPlace), GardenPlace, Map), Map);
+    }
+
+    #[test]
+    fn focus_setup_backs_to_the_garden_or_bank_that_opened_it() {
+        use Screen::*;
+        for opener in [GardenPlace, BankEmpty] {
+            let opened = opened_from(None, opener, FocusSetup);
+            assert_eq!(back_to(opened, FocusSetup, Main), opener);
+            let apps = opened_from(opened, FocusSetup, Apps { from_settings: false });
+            assert_eq!(opened_from(apps, Apps { from_settings: false }, FocusSetup), opened, "the app list keeps it");
+        }
+        assert_eq!(back_to(opened_from(None, Win, FocusSetup), FocusSetup, Main), Main);
     }
 
     #[test]

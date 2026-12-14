@@ -223,10 +223,10 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main | Bloom | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHouse, _) => (House, vec![]),
         (Main, OpenMap, _) => (Map, vec![]),
-        (Map, OpenGarden, _) => (GardenPlace, vec![]),
+        (Map | Feed, OpenGarden, _) => (GardenPlace, vec![]),
         (Main | FocusDone | Map | Journal, OpenBarn, _) => (BarnPlace, vec![]),
         (Main | FocusDone | Map | Journal, OpenCaves, _) => (CavesPlace, vec![]),
-        (Main | FocusDone | House | Journal, OpenKitchen, _) => (KitchenPlace, vec![]),
+        (Main | FocusDone | House | Journal | BarnPlace, OpenKitchen, _) => (KitchenPlace, vec![]),
         (House, OpenWardrobe, _) => (Wardrobe, vec![]),
         (House, OpenRecords, _) => (Records, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
@@ -258,7 +258,6 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, LevelLost, _) => (OutOfMoves, vec![]),
         (Win, NextLevel, _) => (LevelStart, vec![Effect::NewLevel]),
         // done for now: the next visit starts the next level
-        (Win, Garden, _) => (GardenPlace, vec![Effect::NewLevel]), // system back
         (Win, Back, _) => (Main, vec![Effect::NewLevel]), // the castle locket goes home (#955)
         // the lost board is done with, so the next visit starts fresh
         (OutOfMoves, Garden, _) => (GardenPlace, vec![NewPlay]),
@@ -286,7 +285,7 @@ pub fn gift_ends(from: Screen, to: Screen, touched: bool) -> bool {
     matches!((from, to), (Screen::FocusSetup, Screen::FocusRun)) || (from, to, touched) == (Screen::LevelStart, Screen::Main, false)
 }
 
-/// What Android's system back does on `screen`: the board pauses, Pause resumes, level-end popups go to the garden,
+/// What Android's system back does on `screen`: the board pauses, Pause resumes, Win goes home like its castle locket, the other level-end popups go to the garden,
 /// Main does nothing, and every other screen takes its own back button. Screens with no back route ignore it.
 pub fn system_back(screen: Screen) -> Option<Event> {
     use Screen::*;
@@ -294,7 +293,7 @@ pub fn system_back(screen: Screen) -> Option<Event> {
         Main => None,
         Play => Some(Event::OpenPause),
         Pause => Some(Event::Resume),
-        Win | OutOfMoves | BankEmpty => Some(Event::Garden),
+        OutOfMoves | BankEmpty => Some(Event::Garden),
         _ => Some(Event::Back),
     }
 }
@@ -758,7 +757,9 @@ mod tests {
     fn level_end_routes_to_win_or_out_of_moves() {
         assert_eq!(next(Play, LevelWon, false), (Win, vec![]));
         assert_eq!(next(Win, NextLevel, false), (LevelStart, vec![Effect::NewLevel]));
-        assert_eq!(next(Win, Garden, false), (GardenPlace, vec![Effect::NewLevel]), "system back still reaches the Garden");
+        assert_eq!(system_back(Win), Some(Back), "system back is the castle locket's home (#1011)");
+        assert_eq!(system_back(OutOfMoves), Some(Garden));
+        assert_eq!(system_back(BankEmpty), Some(Garden));
         assert_eq!(next(Win, Back, false), (Main, vec![Effect::NewLevel]), "Win's castle locket goes home (#955)");
         assert_eq!(next(Win, OpenFocus, false), (FocusSetup, vec![Effect::NewLevel]), "an empty bank's focus plate (#981)");
         assert_eq!(next(Play, LevelLost, false), (OutOfMoves, vec![]));
@@ -892,6 +893,12 @@ mod tests {
     fn a_tap_outside_a_sheet_is_back() {
         // the sheets send Back for it (#281), the same as their x; the mid-edit rule is tested in each sheet
         assert_eq!(next(Feed, Back, false), (Main, vec![]));
+    }
+
+    #[test]
+    fn feed_and_the_barn_pantry_open_the_places_that_use_them() {
+        assert_eq!(next(Feed, OpenGarden, false), (GardenPlace, vec![]), "an empty pantry's grow-some plate (#969)");
+        assert_eq!(next(BarnPlace, OpenKitchen, false), (KitchenPlace, vec![]), "the Barn's pantry cooks (#977)");
     }
 
     #[test]
