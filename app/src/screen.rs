@@ -56,7 +56,7 @@ pub enum Screen {
     Journal,
     /// Shown once after 3+ days away.
     Reunion,
-    /// Name and title, hair and outfit, from Settings.
+    /// Name and title, outfit and handwriting, from Settings.
     Create,
     /// First launch's story (#603), one beat at a time, while the save has no Bumbleina.
     Onboard(Beat),

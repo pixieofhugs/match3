@@ -1,4 +1,4 @@
-//! "Create": name, title (which sets her pronouns), hair and outfit, from Settings. First launch meets her in the story (onboard.rs),
+//! "Create": name, title (which sets her pronouns), outfit and handwriting, from Settings. First launch meets her in the story (onboard.rs),
 //! which types with the helpers here. `me` is the draft; Save meets her (`Save::meet`).
 use super::*;
 use coven_meta::copy::{Bumbleina, Title};
@@ -147,17 +147,10 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
         }
     }
 
-    // hair: the index is saved, but there is one hairstyle in the art so far
-    text(Style::Label.px(13.0 * m).tint(LABEL), "hair", vec2(x(16.0), y(556.0)), 0.0);
-    text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.6)), "art coming soon", vec2(x(374.0), y(556.0)), 1.0);
-    if let Some(i) = Segmented::new(k.r(16.0, 566.0, 358.0, 52.0), &["style 1", "style 2", "style 3"], me.hairstyle as usize).draw() {
-        me.hairstyle = i as u8;
-    }
-
     // her handwriting (#647): each tag says hello in its own hand; her lines follow the pick live
-    text(Style::Label.px(13.0 * m).tint(LABEL), "handwriting", vec2(x(16.0), y(642.0)), 0.0);
+    text(Style::Label.px(13.0 * m).tint(LABEL), "handwriting", vec2(x(16.0), y(556.0)), 0.0);
     // a short fixed sample: her name is in the field above, and a long one would overlap the tags
-    if let Some(i) = control::hand_tags(jw, &k, 654.0, &["hi!"; crate::ui::text::HANDS], me.hand as usize) {
+    if let Some(i) = control::hand_tags(jw, &k, 568.0, &["hi!"; crate::ui::text::HANDS], me.hand as usize) {
         me.hand = i as u8;
     }
 

@@ -72,7 +72,7 @@ pub struct Bumbleina {
     pub pronouns: Pronouns,
     pub title: Title,
     /// 0..=2
-    pub hairstyle: u8,
+    pub hairstyle: u8, // unused since the hair picker went (#263); kept so old saves load
     /// 0..=2
     pub outfit: u8,
     /// Her handwriting, 0..=2 (#647): Schoolbell, Hi Melody, Gochi Hand.
