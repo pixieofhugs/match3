@@ -94,7 +94,12 @@ fn parse_carry(v: &str) -> Option<(Vec2, f64, f64)> {
 
 /// A press that moved `d` (mockup px) with CARRY_PX scaled by `m`: None undecided, Some(true) lift, Some(false) swipe.
 pub(super) fn carry_step(d: Vec2, m: f32) -> Option<bool> {
-    (d.length() > CARRY_PX * m).then(|| d.y < 0.0 && d.y.abs() > d.x.abs())
+    carry_cone(d, m, 1.0)
+}
+
+/// `carry_step` lifting when the rise is more than `ratio` of the run (1.0: within 45 deg of straight up).
+pub(super) fn carry_cone(d: Vec2, m: f32, ratio: f32) -> Option<bool> {
+    (d.length() > CARRY_PX * m).then(|| d.y < 0.0 && d.y.abs() > ratio * d.x.abs())
 }
 
 /// The finger this frame: (just pressed, held, where, made up). Desktop testing (numeric SIGILS_BANK only):
@@ -580,6 +585,10 @@ mod tests {
         assert_eq!(carry_step(vec2(10.0, -11.0), 1.0), Some(true));
         assert_eq!(carry_step(vec2(15.0, -5.0), 1.0), Some(false));
         assert_eq!(carry_step(vec2(0.0, 15.0), 1.0), Some(false));
+        // the seed tray's wide cone (#953): 48,752 -> 194,648 lifts, 126,752 -> 30,758 still swipes
+        assert_eq!(carry_cone(vec2(146.0, -104.0), 1.0, 0.5), Some(true));
+        assert_eq!(carry_cone(vec2(-96.0, 6.0), 1.0, 0.5), Some(false));
+        assert_eq!(carry_step(vec2(146.0, -104.0), 1.0), Some(false));
     }
 
     #[test]

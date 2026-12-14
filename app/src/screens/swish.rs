@@ -94,7 +94,7 @@ pub(super) fn tray_at(jw: &Jewels, k: &Mock, key: u8, n: usize, area: Rect, targ
         if down {
             d.at = pos;
         }
-        match super::feed::carry_step(pos - d.from, m).filter(|_| !d.lifted && down) {
+        match super::feed::carry_cone(pos - d.from, m, if any { 0.5 } else { 1.0 }).filter(|_| !d.lifted && down) {
             Some(true) if lift(d.i) => {
                 d.lifted = true;
                 super::parts::shelf_cancel();
