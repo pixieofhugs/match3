@@ -634,7 +634,8 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, charm: usize, t: f3
         let awake = save.satchel.unlocked[charm];
         let why = format!("the {} is napping till map level {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]);
         let state = if awake { State::Normal } else { State::Locked { why: &why, at_level: None } };
-        Locket::new(p, rr, 2).ring(t > 1.4).state(state).draw(jw, &|q| jw.item(charm, q, rr * 0.72, now));
+        // nothing waits for a tap here, so the bench stays asleep: it must not squash or tick mid-pour (#877)
+        control::asleep(true, || Locket::new(p, rr, 2).ring(t > 1.4).state(state).draw(jw, &|q| jw.item(charm, q, rr * 0.72, now)));
         if brim > 0.0 {
             jw.glow(p, rr * 2.2, fade(STARSHINE, 0.5 * brim));
             draw_arc(p.x, p.y, 40, rr + 5.0 * m, -90.0, 2.6 * m, 360.0 * brim, STARSHINE);
