@@ -83,6 +83,7 @@ pub struct Life {
     key: Option<u64>,
     prev: Option<coven_meta::focus::Phase>,
     el: u64,
+    settled: bool,
     down: bool,
     ended: bool,
     brk: bool,
@@ -91,12 +92,18 @@ pub struct Life {
 }
 
 impl Life {
+    /// `settled`: `focus_done::settle` closed a session at launch, so its `focus_end` was never logged and is due on the first frame (#967).
+    pub fn new(settled: bool) -> Self {
+        Life { settled, ..Life::default() }
+    }
+
     /// `returned`: the app just came back to the front (the first frame counts). A session already there on the first frame is not announced again.
     pub fn step(&mut self, s: Option<&coven_meta::focus::Session>, now: u64, down: bool, returned: bool, charms: usize) -> Vec<(&'static str, String)> {
         use coven_meta::focus::Phase;
         let mut out = vec![];
         let first = !std::mem::replace(&mut self.seen, true);
         if s.map(|s| s.start) != self.key {
+            let settled = self.settled;
             if self.down {
                 out.push(("face_down", format!("off s={}", self.el)));
             }
@@ -104,13 +111,14 @@ impl Life {
                 out.push(("break_end", "ran_out=0".into())); // she left it
             }
             let key = s.map(|s| s.start);
-            *self = Life { seen: true, key, ended: first && s.is_some_and(|s| s.bonus.is_some()), brk: first && s.is_some_and(|s| s.phase(now) == Phase::Done), set_brk: s.map_or(0, |s| s.break_secs), ..Life::default() };
+            *self = Life { seen: true, key, ended: first && !settled && s.is_some_and(|s| s.bonus.is_some()), brk: first && s.is_some_and(|s| s.phase(now) == Phase::Done), set_brk: s.map_or(0, |s| s.break_secs), ..Life::default() };
             if let (Some(s), false) = (s, first) {
                 out.push(("focus_start", format!("min={} brk={} charms={charms}", s.focus_secs / 60, s.break_secs / 60)));
             }
         }
         let Some(s) = s else { return out };
         self.el = s.active_secs(now);
+        let was_down = self.down;
         if down != self.down {
             out.push(("face_down", format!("{} s={}", if down { "on" } else { "off" }, self.el)));
             self.down = down;
@@ -124,8 +132,8 @@ impl Life {
         if !self.brk && phase == Phase::Done && ran_out {
             out.push(("break_end", format!("ran_out={}", (s.ended.is_none() && s.break_secs >= self.set_brk) as u8))); // "i'm back early" shortens break_secs
             self.brk = true;
-            if !(returned || first) && s.ended.is_none() {
-                out.push(("back", "gap_s=0".into())); // it ended in front, so she is already back (#945)
+            if !(returned || first || was_down) && s.ended.is_none() {
+                out.push(("back", "gap_s=0".into())); // it ended in front, so she is already back (#945); face-down she is not (#966)
                 self.backed = true;
             }
         }
@@ -194,6 +202,29 @@ mod life_tests {
         l.step(Some(&s), 5100, false, false, 4);
         assert_eq!(names(l.step(Some(&s), 5120, false, false, 4)), ["break_end ran_out=1", "back gap_s=0"]);
         assert!(l.step(Some(&s), 9000, false, true, 4).is_empty());
+    }
+
+    #[test]
+    fn a_face_down_break_that_ends_with_the_screen_on_logs_her_real_return() {
+        let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
+        let s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
+        let mut l = Life::default();
+        l.step(None, 990, false, true, 4);
+        l.step(Some(&s), 1000, false, false, 4);
+        l.step(Some(&s), 1065, true, false, 4);
+        // main.rs forces down off once the break is over, with the screen still on
+        assert_eq!(names(l.step(Some(&s), 1120, false, false, 4)), ["face_down off s=120", "break_end ran_out=1"]);
+        assert_eq!(names(l.step(Some(&s), 2000, false, true, 4)), ["back gap_s=880"]);
+    }
+
+    #[test]
+    fn a_session_settled_at_launch_logs_its_focus_end_once() {
+        let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
+        let mut s = Session::start(1000, Preset { focus_min: 25, break_min: 5 });
+        s.bonus = Some(Default::default());
+        s.paid_min = 25;
+        assert_eq!(names(Life::new(true).step(Some(&s), 2600, false, true, 4)), ["focus_end paid=25 wandered=0 early=0"]);
+        assert!(Life::new(false).step(Some(&s), 2600, false, true, 4).is_empty(), "settled on an earlier run");
     }
 }
 
@@ -291,8 +322,7 @@ fn field(parts: &[&str], key: &str) -> Option<u64> {
 /// What the stats screen shows: the player's numbers, and the dev text dump behind `SIGILS_STATS=dev`.
 #[derive(Default)]
 pub struct Stats {
-    /// Today's minutes played, levels won and best cascade.
-    pub minutes: u64,
+    /// Today's levels won and best cascade (minutes played comes from `Today`, as on Main).
     pub won: u32,
     pub best_today: u32,
     /// (level, attempts, wins) for every level played, in level order.
@@ -301,8 +331,9 @@ pub struct Stats {
 }
 
 /// The stats screen's numbers, from the log lines at or after `since` (the save's `created_ms`, so a fresh save starts at zero).
-pub fn summary(text: &str, now: u64, since: u64) -> Stats {
-    const DAY: u64 = 24 * 3600 * 1000;
+/// `offset`: local UTC offset in seconds. "Today" is the 6am bonus day, as on Main.
+pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
+    let day = |ms: u64| coven_meta::bonus::day(ms / 1000, offset);
     let (mut play_ms, mut last, mut opens) = (0, 0, 0);
     let (mut starts, mut wins, mut losses, mut near) = (0, 0, 0, 0);
     let (mut best_cascade, mut best_today, mut panics) = (0, 0u32, 0);
@@ -313,7 +344,7 @@ pub fn summary(text: &str, now: u64, since: u64) -> Stats {
         if ms < since {
             continue;
         }
-        let today = ms + DAY > now;
+        let today = day(ms) == day(now);
         let gap = ms.saturating_sub(last);
         if today && last > 0 && gap < 120_000 {
             play_ms += gap; // gaps over 2 minutes count as away
@@ -363,7 +394,7 @@ pub fn summary(text: &str, now: u64, since: u64) -> Stats {
         "level: wins / attempts".to_string(),
     ];
     out.extend(levels.iter().map(|(l, a, w)| format!("{l}: {w} / {a}  ({}%)", w * 100 / a)));
-    Stats { minutes: play_ms / 60_000, won: wins, best_today, levels, dev: out }
+    Stats { won: wins, best_today, levels, dev: out }
 }
 
 #[test]
@@ -383,8 +414,8 @@ fn summary_counts() {
          garbage line\n",
         t(2 * day), t(600_000), t(590_000), t(560_000), t(500_000), t(440_000), t(380_000), t(370_000),
     );
-    let s = summary(&log, now, 0);
-    assert_eq!((s.minutes, s.won, s.best_today), (3, 1, 4));
+    let s = summary(&log, now, 0, 0);
+    assert_eq!((s.won, s.best_today), (1, 4));
     let s = s.dev;
     assert_eq!(s[1], "3 min played · 1 opens");
     assert_eq!(s[2], "2 levels started · 1 won · 1 lost");
@@ -458,9 +489,18 @@ fn a_line_appended_during_rotation_is_carried_to_the_new_log() {
 }
 
 #[test]
+fn summary_counts_the_6am_day_not_a_rolling_24_hours() {
+    let h = 3600 * 1000;
+    let now = 20 * 24 * h + 10 * h; // 10am
+    let log = format!("{} start level=1\n{} end level=1 won=1\n{} start level=2\n{} end level=2 won=1\n", now - 11 * h, now - 11 * h + 1000, now - h, now - h + 1000);
+    let s = summary(&log, now, 0, 0);
+    assert_eq!((s.won, s.levels.len()), (1, 2), "last night's 11pm win is not today's");
+}
+
+#[test]
 fn summary_ignores_lines_before_the_save_was_made() {
     let log = "100 start level=1\n110 swap i=1 j=2 cascades=9\n120 end level=1 won=1\n5000 start level=2\n5010 end level=2 won=1\n";
-    let s = summary(log, 6000, 1000);
+    let s = summary(log, 6000, 1000, 0);
     assert_eq!((s.won, s.best_today, s.levels.clone()), (1, 0, vec![(2, 1, 1)]));
-    assert!(summary(log, 6000, 6000).levels.is_empty(), "a brand-new save shows zeros");
+    assert!(summary(log, 6000, 6000, 0).levels.is_empty(), "a brand-new save shows zeros");
 }

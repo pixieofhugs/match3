@@ -1195,7 +1195,7 @@ async fn main() {
     launch_shift(&mut save, clock.now);
     save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
     clock.tick(&mut save, false, true);
-    screens::focus_done::settle(&mut save, clock.now);
+    let settled = screens::focus_done::settle(&mut save, clock.now);
     store.write(&save); // pay what the clock says since the last run (touch always changes the save)
     // desktop testing (needs a numeric SIGILS_BANK): SIGILS_PLAYED=m starts m minutes into a play stretch
     if let Some(m) = std::env::var("SIGILS_PLAYED").ok().and_then(|s| s.parse::<u64>().ok()).filter(|_| test_run) {
@@ -1277,7 +1277,7 @@ async fn main() {
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     // the Feed screen's (food card, last gift, tapped this visit)
     let mut feed_pick = (0, None, false);
-    let mut life = log::Life::default();
+    let mut life = log::Life::new(settled);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
     let mut gift = pl.rec.gift; // (a resumed run keeps it) that level is the break's welcome-back spell: free, no move drawn from the bank (#301)
     let mut me = save.bumbleina.clone().unwrap_or_default();
@@ -1510,7 +1510,7 @@ async fn main() {
     }
     if std::env::var("SIGILS_STATS").is_ok() {
         mode = Screen::Stats { from_settings: false }; // desktop testing: open on the play stats
-        stats = log::summary(&log::read_all(&log::path()), log::now_ms(), save.created_ms);
+        stats = log::summary(&log::read_all(&log::path()), log::now_ms(), save.created_ms, screens::focus_done::local_offset(clock.now));
     }
     if std::env::var("SIGILS_GALLERY").is_ok() {
         mode = Screen::Gallery; // desktop testing: open on the board-element gallery
@@ -1752,7 +1752,7 @@ async fn main() {
                 text(Style::Gallery.px(26.0 * u).tint(GALLERY_INK), "B: back   hold T: talk   O: outfit   W: wave", vec2(screen_width() / 2.0, 40.0 * u), 0.5);
             }
             Screen::Stats { .. } => {
-                evs.extend(screens::stats::draw(&stats, std::env::var("SIGILS_STATS").is_ok_and(|v| v == "dev"), &jw));
+                evs.extend(screens::stats::draw(&stats, save.today.played_min(), std::env::var("SIGILS_STATS").is_ok_and(|v| v == "dev"), &jw));
             }
             Screen::Gallery => {
                 fx_page ^= is_key_pressed(KeyCode::F);
@@ -2077,7 +2077,7 @@ async fn main() {
                 (recent, labels) = (Vec::new(), Default::default()); // a day of app history needn't outlive the screen
             }
             if matches!(to, Screen::Stats { .. }) && !matches!(mode, Screen::Stats { .. }) {
-                stats = log::summary(&log::read_all(&log::path()), log::now_ms(), save.created_ms);
+                stats = log::summary(&log::read_all(&log::path()), log::now_ms(), save.created_ms, screens::focus_done::local_offset(clock.now));
             }
             if mode == Screen::Create && to != mode {
                 // leaving Create drops an unsaved draft
