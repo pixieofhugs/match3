@@ -43,7 +43,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
 
     // today's page of the diary you share: her question in her hand, your answer on the ruled lines under it
     let my_ink = INK;
-    let question = wrap(Style::SpeechLarge.px(20.0 * m), &me.fill(lines.ask(day)), 290.0 * m);
+    let question = wrap(Style::SpeechLarge.px(20.0 * m), &me.fill(lines.ask(day)), 270.0 * m);
     let dy = 30.0 * (question.len() as f32 - 2.0).max(0.0);
     // while typing, a question of 3+ lines slides the page up so Write back clears the keyboard (top about y 506) (#657)
     if TYPING.with(Cell::get) {
