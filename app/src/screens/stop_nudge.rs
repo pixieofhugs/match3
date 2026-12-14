@@ -21,8 +21,19 @@ pub fn shows(to: Screen, card: Option<Screen>, due: bool) -> bool {
 /// The stage part its buttons live in: one part, so they wait for it to land.
 pub const PART: usize = 1;
 
-/// Some(true) = Garden, Some(false) = one more.
-pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<bool> {
+type Seed = Option<coven_meta::garden::Species>;
+
+/// Her two lines: a win says so (#970), a loss keeps the plain sleepy one. `won` is None on a loss, else the won seed.
+pub fn lines(won: Option<Seed>) -> [&'static str; 2] {
+    match won {
+        Some(Some(_)) => ["we did it! i'm getting sleepy,", "let's go plant it?"],
+        Some(None) => ["we did it! i'm getting sleepy,", "let's go look at the garden?"],
+        None => ["i'm getting sleepy,", "let's go look at the garden?"],
+    }
+}
+
+/// Some(true) = Garden, Some(false) = one more. `won` is None on a loss, else the won seed, shown as a small locket.
+pub fn draw(jw: &Jewels, bee: &bumbleina::Rig, won: Option<Seed>, art: [&plants::Plants; 3]) -> Option<bool> {
     let k = Mock::new();
     let m = k.m;
     backdrop(SCRIM_DEEP.with_alpha(0.85));
@@ -30,7 +41,12 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<bool> {
     let cx = k.p(195.0, 0.0).x;
     chibi::draw(bee.art, chibi::Act::OutOfMoves, k.r(110.0, 330.0, 170.0, 190.0)); // sleepy, hand to her cheek
     let say = k.r(70.0, 220.0, 250.0, 96.0);
-    cloud(&k, say, &["i'm getting sleepy,", "let's go look at the garden?"], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 383.0)));
+    cloud(&k, say, &lines(won), say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 383.0)));
+    if let Some(Some(s)) = won {
+        let c = k.p(296.0, 484.0);
+        screens::locket(jw, c, 27.0 * m, m, 1.0, Some(LIGHT[3]), true);
+        screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, c + vec2(0.0, 95.0 * m * 0.12), 95.0 * m);
+    }
     let garden = Plate::new(k.r(40.0, 540.0, 310.0, 54.0), "garden", Gem::VIOLET).draw(jw);
     let more = Link::new("one more", vec2(cx, k.p(0.0, 622.0).y), 15.0 * m, 0.5).draw();
     if garden.tapped {
@@ -58,5 +74,13 @@ mod tests {
         assert!(!shows(Screen::OutOfMoves, Some(Screen::BreakOver), true));
         assert!(!shows(Screen::Win, None, false));
         assert!(!shows(Screen::Main, None, true));
+    }
+
+    #[test]
+    fn a_win_and_a_loss_say_different_things() {
+        let s = coven_meta::garden::Species::ALL[0];
+        assert_ne!(lines(Some(Some(s))), lines(None));
+        assert_ne!(lines(Some(None)), lines(None));
+        assert_ne!(lines(Some(None)), lines(Some(Some(s))));
     }
 }

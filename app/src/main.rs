@@ -216,6 +216,11 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
     None
 }
 
+/// "Start over" from Pause on the gift board is still the gift; any other new board is not (#1010).
+fn restarts_gift(gift: bool, from: Screen, evs: &[Event]) -> bool {
+    gift && from == Screen::Pause && evs.contains(&Event::Restart)
+}
+
 /// A legal swap's cost: one move from the bank, none on the welcome-back gift (#301).
 fn draw_swap(bank: &mut coven_meta::MoveBank, gift: bool) {
     if !gift {
@@ -1963,8 +1968,10 @@ async fn main() {
                 stage::layer(shown.alpha); // the popup layer fades as one, ended by stage::end
                 if nudge {
                     stage::part(screens::stop_nudge::PART, Rect::new(0.0, 0.0, screen_width(), screen_height())); // one part, so its buttons wait for it to land
-                    match screens::stop_nudge::draw(&jw, &bee) {
-                        Some(true) => evs.push(Event::Garden),
+                    let won = (mode == Screen::Win).then_some(paid.0);
+                    match screens::stop_nudge::draw(&jw, &bee, won, [&plants, &mushrooms, &crystals]) {
+                        // a won seed that can be planted lands in the Garden's tray, as Win's plant locket does
+                        Some(true) => evs.push(if won.flatten().is_some_and(|s| !s.grows_in_caves()) && screens::win::plant_gate(&save.garden).is_none() { Event::OpenPot } else { Event::Garden }),
                         Some(false) => nudge = false,
                         None => {}
                     }
@@ -1987,7 +1994,7 @@ async fn main() {
                             None
                         }
                         None => {
-                            let ev = screens::level_start::draw(&mut pl, idx + 1, levels[idx].hard, &jw, &save.satchel, save.bank.moves, &b);
+                            let ev = screens::level_start::draw(&mut pl, idx + 1, levels[idx].hard, &jw, &save.satchel, screens::level_start::bank_shown(gift, save.bank.moves), &b);
                             charm_hint(&pl, idx as u32 + 1, &mut save, &store, &jw);
                             ev
                         }
@@ -2050,9 +2057,10 @@ async fn main() {
         if is_key_pressed(KeyCode::Back) {
             evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
         }
+        let restart_gift = restarts_gift(gift, mode, &evs);
         if let Some((to, effects)) = flow.step(mode, exit_dt(&flow, get_frame_time()), evs, card, route) {
             for e in effects {
-                gift = false; // a new board is never the gift
+                gift = restart_gift && e == Effect::NewPlay; // any other new board is never the gift
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();
                     // Win and LevelStart are both board screens, so drop the board track here or music_slot keeps it
@@ -2597,6 +2605,14 @@ mod tests {
         assert!(pl.intro.is_none() && pl.guide.is_none());
         assert!(!coven_meta::tutorial::due(&save, "basics:match"));
         assert!(!swipe_dismisses_intro(&mut pl, &mut save));
+    }
+
+    #[test]
+    fn start_over_keeps_the_gift_but_try_again_ends_it() {
+        assert_eq!(screen::next(Screen::Pause, Event::Restart, false), (Screen::LevelStart, vec![Effect::NewPlay]));
+        assert!(restarts_gift(true, Screen::Pause, &[Event::Restart]));
+        assert!(!restarts_gift(false, Screen::Pause, &[Event::Restart]), "a paid board stays paid");
+        assert!(!restarts_gift(true, Screen::OutOfMoves, &[Event::TryAgain]), "the gift was one go");
     }
 
     #[test]
