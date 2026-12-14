@@ -1209,8 +1209,9 @@ async fn main() {
         let named = v.split(',').filter_map(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.trim().replace('_', " ")));
         save.garden.pots.iter_mut().zip(named).for_each(|(p, s)| *p = Some(coven_meta::garden::Bud::Plant(s)));
     }
-    // desktop testing (with SIGILS_BANK): SIGILS_SEED=bok_choy puts that seed first, for PotSheet's preview
-    if let Some(s) = std::env::var("SIGILS_SEED").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " "))) {
+    // desktop testing (with SIGILS_BANK): SIGILS_SEED=bok_choy puts that seed first, for PotSheet's preview, and is the seed a won level shows
+    let test_seed = std::env::var("SIGILS_SEED").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " ")));
+    if let Some(s) = test_seed {
         save.garden.seeds.insert(0, s);
     }
     // desktop testing (with SIGILS_BANK): SIGILS_KINDS=n holds the first n species as seeds and as food, to shoot the swipe shelf
@@ -1772,7 +1773,7 @@ async fn main() {
                         pl.game.moves_left = 0; // a gift level spent no moves, so it refunds none (#301)
                     }
                     if let Some(p) = pay_end(&mut pl, &mut save, idx, seed) {
-                        paid = p;
+                        paid = (test_seed.or(p.0), p.1);
                         store.write(&save);
                     }
                     if save.bank.is_empty() && !gift && pl.queue.is_empty() && !pl.over() {
