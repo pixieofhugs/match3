@@ -1,7 +1,7 @@
 # Loop balance: why puzzle 30 comes before player level 2 (2026-12-13)
 
 Molly: "I can get to puzzle level ~30, but I don't know how to become player level 2, so the Kitchen isn't unlocked."
-Tool: `meta/examples/loopcheck_curve.rs` (untracked; `cargo run --release -q -p coven-meta --example loopcheck_curve -- 15 0`). It drives the real `Save` API with `LEVEL_PAY` (Fair bot means, 50 games a level).
+Tool: `meta/examples/loopcheck_curve.rs` (`cargo run --release -q -p coven-meta --example loopcheck_curve -- 15 0`). It drives the real `Save` API with `LEVEL_PAY` (Fair bot means, 50 games a level).
 
 ## 1. Sources, and how puzzle 30 needs no XP
 

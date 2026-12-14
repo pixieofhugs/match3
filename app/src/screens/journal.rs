@@ -2,6 +2,7 @@
 //! lines; writing back pays one seed and XP and goes back to the garden, and once answered her thanks is written under it.
 //! The earlier pages, the same paper, scroll below.
 use super::*;
+use crate::ui::text::wrap_greedy;
 use crate::store::Store;
 use coven_meta::copy::Bumbleina;
 use coven_meta::journal::Lines;
@@ -72,6 +73,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     // the writing area is the whole ruled part: no box, and all of it is the tap target
     let field = Rect::new(page.x + 40.0 * m, page.y + (86.0 + dy) * m, page.w - 56.0 * m, 126.0 * m); // down past the third row's baseline (197)
     let text_lines = |s: &str| wrap(Style::Body.px(16.0 * m), s, field.w - 10.0 * m);
+    let draft_lines = |s: &str| wrap_greedy(Style::Body.px(16.0 * m), s, field.w - 10.0 * m); // no widow rule: it wobbles as she types (#921)
     let row_y = |i: usize| page.y + (137.0 + dy + 30.0 * i as f32) * m;
 
     // the seed this page pays, pressed into its corner: under a paper wash until you write back
@@ -99,7 +101,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
             let mut d = d.borrow_mut();
             if typing {
                 // up to three ruled lines
-                if create::keys_into(&mut d, |t| text_lines(t).len() <= 3) {
+                if create::keys_into(&mut d, |t| draft_lines(t).len() <= 3) {
                     type_in(false);
                 }
             } else {
@@ -107,7 +109,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
             }
             d.clone()
         });
-        let shown = text_lines(&draft);
+        let shown = draft_lines(&draft);
         for (i, l) in shown.iter().enumerate() {
             text(Style::Body.px(16.0 * m).tint(my_ink), l, vec2(field.x + 6.0 * m, row_y(i)), 0.0);
         }
