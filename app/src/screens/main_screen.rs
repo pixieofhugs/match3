@@ -79,7 +79,8 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
 
     // Bumbleina's wish (#14), pointing to her face
     // her thoughts take turns (#661); a hint or why-not bubble takes over while it's up
-    let tapped_thought = screens::thoughts::draw(&k, note, screens::her_face().unwrap_or(glass.center()), &thoughts, now);
+    // #866 prototype: SIGILS_NOTHOUGHTS=1 hides her thoughts, for composited wish mocks
+    let tapped_thought = if std::env::var("SIGILS_NOTHOUGHTS").is_ok() { None } else { screens::thoughts::draw(&k, note, screens::her_face().unwrap_or(glass.center()), &thoughts, now) };
     if tapped_thought == Some(0) && !wish.is_empty() {
         let step = garden.wish_step(caves, want);
         let (lines, go) = wish_card(want, step, me);
