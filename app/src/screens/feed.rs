@@ -44,7 +44,7 @@ impl Food {
 fn draw_food(art: [&Plants; 3], f: Food, c: Vec2, w: f32, loose: bool) {
     match f {
         Food::Crop(s) if loose => super::garden::grown(art, Bud::Plant(s), Stage::Bloom, c, w),
-        Food::Crop(s) => super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, c, w),
+        Food::Crop(s) => super::cup::draw_stage(art, Bud::Plant(s), Stage::Bloom, c, w),
         Food::Dish(d) => super::kitchen::dish_fit(d, c + vec2(0.0, w * 0.12), w, w * 0.8, 1.0),
     }
 }
@@ -495,7 +495,7 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, mouth: Vec2,
             rrect_fill(card, 18.0 * m, |_| CREAM_PALE);
             outline(&rrect_points(card, 18.0 * m), 2.0 * m, COIN_GOLD);
             text(Style::Speech.px(13.0 * m).tint(PINK), "made with love", vec2(c.x, card.y + 17.0 * m), 0.5);
-            super::pot_sheet::draw_stage(art, Bud::Plant(seed), Stage::Bloom, vec2(c.x, c.y + 28.0 * m), 50.0 * m);
+            super::cup::draw_stage(art, Bud::Plant(seed), Stage::Bloom, vec2(c.x, c.y + 28.0 * m), 50.0 * m);
             text(Style::Label.px(13.0 * m).tint(TAG_INK), &name, vec2(c.x, card.bottom() - 14.0 * m), 0.5);
         }
     }
