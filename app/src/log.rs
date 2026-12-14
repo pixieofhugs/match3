@@ -87,6 +87,7 @@ pub struct Life {
     ended: bool,
     brk: bool,
     backed: bool,
+    set_brk: u64,
 }
 
 impl Life {
@@ -103,7 +104,7 @@ impl Life {
                 out.push(("break_end", "ran_out=0".into())); // she left it
             }
             let key = s.map(|s| s.start);
-            *self = Life { seen: true, key, ended: first && s.is_some_and(|s| s.bonus.is_some()), brk: first, ..Life::default() };
+            *self = Life { seen: true, key, ended: first && s.is_some_and(|s| s.bonus.is_some()), brk: first && s.is_some_and(|s| s.phase(now) == Phase::Done), set_brk: s.map_or(0, |s| s.break_secs), ..Life::default() };
             if let (Some(s), false) = (s, first) {
                 out.push(("focus_start", format!("min={} brk={} charms={charms}", s.focus_secs / 60, s.break_secs / 60)));
             }
@@ -121,11 +122,13 @@ impl Life {
         }
         let ran_out = self.prev == Some(Phase::OnBreak) || self.prev == Some(Phase::Focusing) && s.ended.is_none();
         if !self.brk && phase == Phase::Done && ran_out {
-            out.push(("break_end", format!("ran_out={}", s.ended.is_none() as u8)));
+            out.push(("break_end", format!("ran_out={}", (s.ended.is_none() && s.break_secs >= self.set_brk) as u8))); // "i'm back early" shortens break_secs
             self.brk = true;
         }
-        if (returned || first) && !self.backed && s.break_over(now) {
-            out.push(("back", format!("gap_s={}", self.el - s.focus_secs - s.break_secs)));
+        // no one-hour cap like break_over's: a long drift off into life is the number #930 wants; a day bounds the relaunch repeats
+        let end = s.focus_secs + s.break_secs;
+        if (returned || first) && !self.backed && s.ended.is_none() && (end..end + 86400).contains(&self.el) {
+            out.push(("back", format!("gap_s={}", self.el.saturating_sub(end))));
             self.backed = true;
         }
         self.prev = Some(phase);
@@ -146,10 +149,26 @@ mod life_tests {
         let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
         assert_eq!(names(l.step(Some(&s), 1000, false, false, 4)), ["focus_start min=1 brk=1 charms=4"]);
         assert_eq!(names(l.step(Some(&s), 1070, true, false, 4)), ["face_down on s=70"]);
-        assert_eq!(names(l.step(Some(&s), 1120, true, false, 4)), ["break_end ran_out=1"]);
-        assert_eq!(names(l.step(Some(&s), 1460, false, true, 4)), ["face_down off s=460", "back gap_s=340"]);
+        // as main.rs does it: down is forced false off the break, but the screen slept, so the edge only shows on her return
+        assert_eq!(names(l.step(Some(&s), 1460, false, true, 4)), ["face_down off s=460", "break_end ran_out=1", "back gap_s=340"]);
         assert!(l.step(Some(&s), 1470, false, true, 4).is_empty(), "once per session");
         assert!(Life::default().step(Some(&s), 1000, false, true, 4).is_empty(), "a session found at launch is not announced");
+    }
+
+    #[test]
+    fn a_return_after_hours_is_logged() {
+        let s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
+        let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
+        assert_eq!(names(Life::default().step(Some(&s), 1120 + 3 * 3600, false, true, 4)), ["back gap_s=10800"]);
+    }
+
+    #[test]
+    fn a_launch_mid_break_still_logs_break_end_and_back_early_is_not_ran_out() {
+        let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
+        let mut l = Life::default();
+        assert!(l.step(Some(&s), 1070, false, true, 4).is_empty());
+        s.end_break(1080);
+        assert_eq!(l.step(Some(&s), 1080, false, false, 4), [("break_end", "ran_out=0".to_string())]);
     }
 }
 

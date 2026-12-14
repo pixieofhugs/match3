@@ -9,7 +9,8 @@ fn main() {
         if d.sessions == 0 {
             continue;
         }
-        let share = 100 * d.down_secs / d.set_secs.max(1);
-        println!("day {day}: {} sessions, {} focus min, {share}% face-down, break set {} min, back gaps {:?} s, {} charms", d.sessions, d.focus_min, d.break_min, d.back_gaps, d.charms);
+        let share = 100 * d.down_secs / (d.break_min as u64 * 60).max(1); // of break time set: face-down is only measured on the break
+        let per = d.charms as f64 / d.breaks.max(1) as f64;
+        println!("day {day}: {} sessions, {} focus min, {share}% of break face-down ({} breaks), break set {} min, back gaps {:?} s, {per:.1} charms per break", d.sessions, d.focus_min, d.face_down_breaks, d.break_min, d.back_gaps);
     }
 }

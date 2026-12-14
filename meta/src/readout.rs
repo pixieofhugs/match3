@@ -6,14 +6,15 @@ use std::collections::BTreeMap;
 pub struct Day {
     pub sessions: u32,
     pub focus_min: u32,
-    /// Seconds face down, and the seconds of session (focus plus break) set that day: their ratio is the share.
+    /// Seconds face down, and the breaks with any: face-down is only measured on the break (main.rs), so the share is of break minutes set.
     pub down_secs: u64,
-    pub set_secs: u64,
-    /// Break minutes set, and each `back` gap in seconds (how long she was away once the break ran out).
+    pub face_down_breaks: u32,
+    /// Break minutes set, and each session's first `back` gap in seconds (how long she was away once the break ran out).
     pub break_min: u32,
     pub back_gaps: Vec<u64>,
-    /// `body_charm` lines inside a session's focus plus break.
+    /// `body_charm` lines between a session's `focus_end` and `break_end`, and the `break_end`s: their ratio is charms per break.
     pub charms: u32,
+    pub breaks: u32,
 }
 
 fn field(f: &[&str], key: &str) -> Option<u64> {
@@ -23,7 +24,8 @@ fn field(f: &[&str], key: &str) -> Option<u64> {
 /// `offset` is the local UTC offset in seconds; days run midnight to midnight.
 pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
     let mut days: BTreeMap<u64, Day> = BTreeMap::new();
-    let (mut on, mut window) = (None, 0..0); // face-down since, and the latest session's span
+    // the latest session's: face-down since (its `s=`), focus plus break set in seconds, any face-down yet, `back` seen, on the break
+    let (mut on, mut cap, mut downed, mut backed, mut on_break) = (None, 0, false, false, false);
     for l in log.lines() {
         let w: Vec<&str> = l.split(' ').collect();
         let (Some(t), Some(ev)) = (w.first().and_then(|t| t.parse::<u64>().ok()), w.get(1)) else { continue };
@@ -34,18 +36,25 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
                 let (min, brk) = (field(f, "min").unwrap_or(0), field(f, "brk").unwrap_or(0));
                 d.sessions += 1;
                 d.break_min += brk as u32;
-                d.set_secs += (min + brk) * 60;
-                window = t..t + (min + brk) * 60;
-                on = None;
+                (on, cap, downed, backed, on_break) = (None, (min + brk) * 60, false, false, false);
             }
-            "focus_end" => d.focus_min += field(f, "paid").unwrap_or(0) as u32,
-            "face_down" => match (f.first(), on) {
-                (Some(&"on"), _) => on = Some(t),
-                (Some(&"off"), Some(from)) => (d.down_secs, on) = (d.down_secs + t.saturating_sub(from), None),
+            "focus_end" => {
+                d.focus_min += field(f, "paid").unwrap_or(0) as u32;
+                on_break = field(f, "early") == Some(0);
+            }
+            "break_end" => (d.breaks, on_break) = (d.breaks + 1, false),
+            // `s=` is active session time; `off` often lands on her return frame, so cap it at the session's end
+            "face_down" => match (f.first(), on, field(f, "s")) {
+                (Some(&"on"), _, Some(s)) => {
+                    on = Some(s);
+                    d.face_down_breaks += !std::mem::replace(&mut downed, true) as u32;
+                }
+                (Some(&"off"), Some(from), Some(s)) => (d.down_secs, on) = (d.down_secs + s.min(cap).saturating_sub(from), None),
                 _ => {}
             },
-            "back" => d.back_gaps.extend(field(f, "gap_s")),
-            "body_charm" if window.contains(&t) => d.charms += 1,
+            // a relaunch logs `back` again while the old session sits in the save: the first one is the return
+            "back" if !std::mem::replace(&mut backed, true) => d.back_gaps.extend(field(f, "gap_s")),
+            "body_charm" if on_break => d.charms += 1,
             _ => {}
         }
     }
@@ -62,16 +71,21 @@ mod tests {
 1000000 open
 1001000 focus_start min=25 brk=5 charms=4
 1002000 body_charm name=water gem=1
-1100000 face_down on s=1500
-1160000 face_down off s=1560
-1300000 focus_end paid=25 wandered=0 early=0
-1301000 break_end ran_out=1
-1641000 back gap_s=340
+2501000 focus_end paid=25 wandered=0 early=0
+2600000 face_down on s=1600
+5000000 body_charm name=stretch gem=1
+6000000 face_down off s=2140
+6000000 break_end ran_out=1
+6000000 back gap_s=340
+7000000 back gap_s=1340
 9000000 focus_start min=15 brk=3 charms=4
 9500000 focus_end paid=10 wandered=2 early=1
+9600000 body_charm name=walk gem=1
 ";
         let d = &readout(log, 0)[&0];
-        assert_eq!((d.sessions, d.focus_min, d.down_secs, d.set_secs), (2, 35, 60, 30 * 60 + 18 * 60));
-        assert_eq!((d.break_min, d.back_gaps.as_slice(), d.charms), (8, &[340][..], 1));
+        // face-down from s=1600 to the break's end at 1800, not to the return at 2140: the share can't pass 100%
+        assert_eq!((d.sessions, d.focus_min, d.down_secs, d.face_down_breaks), (2, 35, 200, 1));
+        // the stretch lands past the nominal 30 min window (the break paused in hand) and still counts; the focus and post-early charms don't
+        assert_eq!((d.break_min, d.back_gaps.as_slice(), d.charms, d.breaks), (8, &[340][..], 1, 1));
     }
 }

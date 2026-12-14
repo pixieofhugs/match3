@@ -1236,7 +1236,7 @@ async fn main() {
     // the Feed screen's (food card, last gift, tapped this visit)
     let mut feed_pick = (0, None, false);
     let mut life = log::Life::default();
-    let mut one_more = false;// BreakOver's "one more level", until that level ends
+    let mut one_more = false; // BreakOver's "one more level", until that level ends
     let mut gift = pl.rec.gift; // (a resumed run keeps it) that level is the break's welcome-back spell: free, no move drawn from the bank (#301)
     let mut me = save.bumbleina.clone().unwrap_or_default();
     // desktop testing (with SIGILS_BANK): SIGILS_THEY=1 makes Bumbleina they/them, to shoot copy that fills pronouns
