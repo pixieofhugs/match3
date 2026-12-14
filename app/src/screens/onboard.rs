@@ -218,7 +218,9 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                     let full = i < st.breaths;
                     jewel::sparkle(k.p(175.0 + 20.0 * i as f32, 676.0), 7.0 * m, 0.0, if full { STAR_GOLD } else { fade(SILVER, 0.4) });
                 }
-                whisper(&k, 740.0, say::HOLD);
+                if !st.held && st.breaths == 0 {
+                    whisper(&k, 740.0, say::HOLD);
+                }
                 if !st.held {
                     control::hand(c + vec2(18.0 * m, 26.0 * m), 34.0 * m);
                 }

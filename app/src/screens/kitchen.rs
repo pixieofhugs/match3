@@ -857,7 +857,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         let line = match lack {
             Some(l) => needs(l),
             None if known => format!("{} \u{b7} {}", d.flavour().name(), when(d)),
-            None => "found by cooking".into(),
+            None => String::new(),
         };
         text(Style::Caption.px(12.0 * m).tint(fade(RECIPE_NOTE, 0.9)), &line, vec2(c.x, c.y + 124.0 * m), 0.5);
         if ready.contains(&d) {
@@ -887,6 +887,9 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         }
     }
     shelf.unclip();
+    if save.kitchen.book.is_empty() {
+        text(Style::Caption.px(12.0 * m).tint(fade(RECIPE_NOTE, 0.9)), "new mixes fill the book", vec2(page.center().x, page.bottom() - 28.0 * m), 0.5);
+    }
     shelf.dots(jw, page.center().x, page.bottom() - 16.0 * m, m, now);
 
     stage::part(2, k.r(8.0, 744.0, 374.0, 80.0));
@@ -1186,7 +1189,7 @@ fn dinner_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, d: Dish, t: f32, 
     let pc = pot_at(r, m);
     if (0.3..2.6).contains(&t) && ease((t - 0.3) / 0.25) * (1.0 - ease((t - 2.3) / 0.3)) > 0.5 {
         let say = k.r(104.0, 158.0, 124.0, 42.0);
-        super::cloud(k, say, &["I made dinner!"], say.y + 18.0 * m, face_at(r, m));
+        super::cloud(k, say, &["i made dinner!"], say.y + 18.0 * m, face_at(r, m));
     }
     let rest = pc - vec2(0.0, 70.0 * m);
     let s = pop(t, 0.7, 0.4);
