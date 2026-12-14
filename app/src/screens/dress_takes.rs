@@ -365,7 +365,7 @@ pub fn records(jw: &Jewels) -> bool {
     draw_rectangle(head.x - 8.0 * m, head.y - 3.0 * m, 16.0 * m, 10.0 * m, fade(SILVER_PALE, 0.85));
     // little notes float up while it plays
     for j in 0..4 {
-        let u = ((now * 0.35 + j as f32 * 0.25) % 1.0) as f32;
+        let u = (now * 0.35 + j as f32 * 0.25) % 1.0;
         let q = pc + vec2(-118.0 + (u * 9.0 + j as f32).sin() * 12.0, -60.0 - 80.0 * u) * m;
         icon::draw(Icon::Music, q, 15.0 * m, fade(mix(col, WHITE, 0.5), (1.0 - u) * 0.8 * (u * 6.0).min(1.0)));
     }
