@@ -1,0 +1,104 @@
+//! The swish tray the House rooms share (#851, #852), on #656's pattern: items on a shelf along the bottom; press one
+//! and swish up to lift it (`feed::carry_step`), let go over the target to use it, anywhere else and it floats home.
+//! A tap uses it too. Desktop testing (numeric SIGILS_BANK only): SIGILS_SWISH="i@t" uses item i t seconds in.
+use super::*;
+use crate::ui::light::{ease, light};
+use std::cell::Cell;
+use std::f32::consts::PI;
+
+#[derive(Clone, Copy)]
+struct Carry {
+    i: usize,
+    from: Vec2,
+    at: Vec2,
+    lifted: bool,
+}
+
+thread_local! {
+    static CARRY: Cell<Option<Carry>> = const { Cell::new(None) };
+    /// A lifted item let go off the target: (item, where, when), floating home.
+    static HOME: Cell<Option<(usize, Vec2, f64)>> = const { Cell::new(None) };
+    static SWISHED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// SIGILS_SWISH's item, once its second has come.
+fn scripted() -> Option<usize> {
+    static SIM: std::sync::OnceLock<Option<(usize, f64)>> = std::sync::OnceLock::new();
+    let (i, t) = (*SIM.get_or_init(|| {
+        let v = std::env::var("SIGILS_SWISH").ok().filter(|_| crate::store::test_bank().is_some())?;
+        let (i, t) = v.split_once('@')?;
+        Some((i.parse().ok()?, t.parse().ok()?))
+    }))?;
+    (get_time() > t && !SWISHED.replace(true)).then_some(i)
+}
+
+/// The tray: `n` items drawn by `item(i, centre, scale or alpha, held)`; `lift(i)` says whether item i can be carried
+/// (one that can't still answers a tap). `key` keeps the shelf's page. Returns the item used this frame.
+pub(super) fn tray(jw: &Jewels, k: &Mock, key: u8, n: usize, target: Rect, lift: &dyn Fn(usize) -> bool, item: &dyn Fn(usize, Vec2, f32, bool)) -> Option<usize> {
+    let m = k.m;
+    let area = k.r(9.0, 708.0, 372.0, 120.0);
+    let y = k.p(0.0, 752.0).y;
+    // the tray itself: a soft silver shelf line in light
+    light(&[k.p(24.0, 800.0), k.p(366.0, 800.0)], 1.0, SILVER, 0.35, m);
+    let shelf = super::parts::shelf(key, area, n, 78.0 * m, 0);
+    shelf.clip();
+    let (press, down, pos, _) = super::feed::hand(k);
+    let mut carry = CARRY.get();
+    let home = HOME.get();
+    let away = carry.filter(|d| d.lifted).map(|d| d.i).or(home.map(|h| h.0));
+    let mut used = None;
+    for i in 0..n {
+        if !shelf.shown(i) {
+            continue;
+        }
+        let c = vec2(shelf.x(i), y);
+        item(i, c, if away == Some(i) { 0.0 } else { 1.0 }, false);
+        let hit = Rect::new(c.x - 34.0 * m, c.y - 36.0 * m, 68.0 * m, 76.0 * m);
+        if press && carry.is_none() && hit.contains(pos) && area.contains(pos) {
+            carry = Some(Carry { i, from: pos, at: pos, lifted: false });
+        }
+        if shelf.tapped(hit) {
+            used = Some(i);
+        }
+    }
+    shelf.unclip();
+    shelf.dots(jw, k.p(195.0, 0.0).x, k.p(0.0, 830.0).y, m, get_time() as f32);
+    if let Some((i, from, t0)) = home {
+        let u = ((get_time() - t0) / super::feed::FLOAT_HOME).min(1.0) as f32;
+        if u >= 1.0 {
+            HOME.set(None);
+        } else {
+            item(i, from.lerp(vec2(shelf.x(i), y), ease(u)) - vec2(0.0, 30.0 * m * (u * PI).sin()), 1.0, true);
+        }
+    }
+    if let Some(mut d) = carry {
+        if down {
+            d.at = pos;
+        }
+        match super::feed::carry_step(pos - d.from, m).filter(|_| !d.lifted && down) {
+            Some(true) if lift(d.i) => {
+                d.lifted = true;
+                super::parts::shelf_cancel();
+            }
+            Some(_) => carry = None,
+            None => {}
+        }
+        let held = d.at - vec2(0.0, 34.0 * m);
+        let over = d.lifted && target.contains(held);
+        if carry.is_some() && d.lifted {
+            jw.glow(target.center(), target.w * 0.6, fade(BUTTER, if over { 0.4 } else { 0.14 }));
+            item(d.i, held, 1.35, true);
+        }
+        carry = carry.map(|_| d);
+        if carry.is_some() && !down {
+            carry = None;
+            if over {
+                used = Some(d.i);
+            } else if d.lifted {
+                HOME.set(Some((d.i, held, get_time())));
+            }
+        }
+    }
+    CARRY.set(carry);
+    used.or_else(scripted).filter(|&i| i < n)
+}

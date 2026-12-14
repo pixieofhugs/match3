@@ -13,7 +13,7 @@ pub type Spot = (&'static str, f32, f32, f32);
 /// The Map's places: the garden at the bottom, the barn, the caves; the mist of places to come is drawn past them.
 pub const MAP: [Spot; 3] = [("garden", 118.0, 630.0, 1.35), ("barn", 275.0, 470.0, 1.25), ("caves", 112.0, 318.0, 1.25)];
 /// The House's rooms: research in the attic (#577), the wardrobe (#851) and the record player (#852) upstairs, the
-/// kitchen downstairs. Only the kitchen is built, so the rest sleep as "soon".
+/// kitchen downstairs. Research isn't built yet, so it sleeps as "soon".
 pub const HOUSE: [Spot; 4] =
     [("research", 195.0, 206.0, 0.6), ("wardrobe", 122.0, 382.0, 0.8), ("record player", 268.0, 382.0, 0.8), ("kitchen", 215.0, 588.0, 0.95)];
 
@@ -23,13 +23,15 @@ pub enum Which {
     House,
 }
 
-/// The screen a spot opens; none for one not built yet (research, the wardrobe, the record player).
+/// The screen a spot opens; none for one not built yet (research).
 pub fn opens(name: &str) -> Option<Event> {
     match name {
         "garden" => Some(Event::OpenGarden),
         "barn" => Some(Event::OpenBarn),
         "caves" => Some(Event::OpenCaves),
         "kitchen" => Some(Event::OpenKitchen),
+        "wardrobe" => Some(Event::OpenWardrobe),
+        "record player" => Some(Event::OpenRecords),
         _ => None,
     }
 }
@@ -372,9 +374,9 @@ mod tests {
             }
         }
         assert_eq!(opens("garden"), Some(Event::OpenGarden), "the garden is on the Map");
-        for room in ["wardrobe", "record player"] {
+        for (room, ev) in [("wardrobe", Event::OpenWardrobe), ("record player", Event::OpenRecords)] {
             assert!(HOUSE.iter().any(|s| s.0 == room), "the {room} is a room in the House");
-            assert_eq!(opens(room), None, "the {room} sleeps as soon until its screen is built (#851, #852)");
+            assert_eq!(opens(room), Some(ev), "the {room} is awake (#851, #852)");
         }
     }
 }

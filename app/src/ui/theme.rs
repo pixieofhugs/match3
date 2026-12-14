@@ -117,6 +117,12 @@ pub const MANA_DEEP: Color = hex(0x1d3f8f);
 pub const MANA_MID: Color = hex(0x4f9be8);
 pub const MANA_INK: Color = hex(0x0f1a3d);
 pub const GLOW_MANA: Color = Color::new(0.55, 0.78, 1.0, 1.0);
+/// The wardrobe (#851): a door's solid panel, and an outfit not hers yet drawn as a dark silhouette under its
+/// constellation (#445).
+pub const DOOR_FACE: Color = Color::new(0.13, 0.1, 0.32, 0.97);
+/// The record player (#852): a record's vinyl.
+pub const VINYL: Color = Color::new(0.05, 0.04, 0.12, 1.0);
+pub const CONSTELLATION_INK: Color = Color::new(0.09, 0.07, 0.26, 0.92);
 pub const SPARK_BLUE: Color = Color::new(0.75, 0.88, 1.0, 1.0);
 pub const STAR_BLUE: Color = Color::new(0.72, 0.82, 1.0, 1.0);
 pub const ORB_HALO: Color = Color::new(0.8, 0.92, 1.0, 1.0);
