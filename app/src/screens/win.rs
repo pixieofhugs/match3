@@ -61,12 +61,13 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
     if let Some(s) = paid.0 {
         loot.push((Some(screens::pot_sheet::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
     }
-    // the colour stamps show the base pay, so they and the spare sparks add up to the real total
+    // the first colour stamps its base pay and the second the rest of the colours', so the stamps and the spare sparks add up to the real total
     let base = coven_meta::garden::win_pay(pl.game.cleared, coven_meta::garden::WIN_MANA);
     let mut top: Vec<usize> = (0..6).filter(|&g| base[g] > 0).collect();
     top.sort_by_key(|&g| std::cmp::Reverse(base[g]));
-    loot.extend(top.iter().take(2).map(|&g| (Some(g as u8), format!("×{}", base[g]))));
-    if pl.game.moves_left > 0 {
+    let rest: u32 = top.iter().skip(1).map(|&g| base[g]).sum();
+    loot.extend(top.iter().take(2).enumerate().map(|(k, &g)| (Some(g as u8), format!("×{}", if k == 0 { base[g] } else { rest }))));
+    if pl.spare > 0 {
         loot.push((None, String::new())); // its label counts up below
     }
     let n = loot.len() as f32;
@@ -102,7 +103,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
             None => icon::draw(Icon::Sparkle, p, 34.0 * m, WHITE),
         }
         // the reward counts up from 0 as the last stamp lands
-        let shown = if gem.is_none() { format!("+{} spare sparks", win_reward(pl.game.moves_left, t)) } else { label.clone() };
+        let shown = if gem.is_none() { format!("+{} spare sparks", win_reward(pl.spare, t)) } else { label.clone() };
         text(Style::Label.px(13.0 * m).fit(&shown, if gem.is_none() { 120.0 } else { 74.0 } * m).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
         stage::plain();
         let st = 0.72 + 0.16 * j as f32;

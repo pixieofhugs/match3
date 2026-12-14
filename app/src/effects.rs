@@ -44,6 +44,8 @@ pub enum Fx {
     /// A pre-level charm flies from its garland slot `from` (screen px) onto its cell: 0 comet (row/col clearer), 1 bomb, 2 star.
     Charm { k: usize, from: Vec2 },
     Pin,
+    /// A spare spark (#869): a light thrown from `from` (screen px) at this cell, bursting in gold where it lands.
+    Spark { from: Vec2 },
     /// Fairy swap between this cell and `other`.
     Fairy { other: Vec2 },
     /// Shooting star across a row from x `x0` to `x1`.
@@ -56,7 +58,7 @@ impl Fx {
     pub fn secs(self) -> f32 {
         match self {
             Fx::Cloud { left: 0 } | Fx::Frost { left: 0 } | Fx::Stone | Fx::Jar { .. } => 0.8,
-            Fx::Cloud { .. } | Fx::Frost { .. } | Fx::Glug { .. } | Fx::Pin => 0.45,
+            Fx::Cloud { .. } | Fx::Frost { .. } | Fx::Glug { .. } | Fx::Pin | Fx::Spark { .. } => 0.45,
             Fx::Seed { .. } | Fx::Ribbon | Fx::Bramble | Fx::Grow { .. } | Fx::Charm { .. } | Fx::Fairy { .. } => 0.9,
             Fx::Shoot { .. } => 0.7,
             Fx::Twirl { .. } => 1.4,
@@ -103,6 +105,7 @@ impl Fx {
             }
             Fx::Charm { .. } => [if p < 0.55 { 1.0 } else { 0.0 }, if p >= 0.55 { 1.0 - (p - 0.55) / 0.45 } else { 0.0 }, 0.0, 0.0],
             Fx::Pin => [1.0 - keys(p, &[(0.0, 0.0), (0.6, 0.0), (0.75, 1.0)]), after(0.35), 0.0, 0.0],
+            Fx::Spark { .. } => [1.0 - keys(p, &[(0.0, 0.0), (0.4, 0.0), (0.5, 1.0)]), after(0.35), 0.0, 0.0],
             Fx::Fairy { .. } | Fx::Twirl { .. } => [env(p), 0.0, 0.0, 0.0],
             Fx::Shoot { .. } => [1.0 - keys(p, &[(0.0, 0.0), (0.75, 0.0), (1.0, 1.0)]), seed_fade(p), 0.0, 0.0],
         }
@@ -558,6 +561,20 @@ impl Jewels {
                     self.sparks(c, h * 1.2, 6, q, al[1], seed, SPARK_GOLD);
                 }
             }
+            Fx::Spark { from } => {
+                // a comet of light flies in, then pops into gold where it lands
+                let f = out(keys(p, &[(0.0, 0.0), (0.4, 1.0)]));
+                let head = from + (c - from) * f;
+                let tail = from + (c - from) * (f - 0.3).max(0.0);
+                light_path(&[tail, head], h * 0.06, rgba(SPARK_GOLD, al[0]), rgba(WHITE, al[0]));
+                self.glow(head, h * 0.5, rgba(SPARK_GOLD, 0.6 * al[0]));
+                if p > 0.4 {
+                    let q = (p - 0.4) / 0.6;
+                    self.glow(c, h * 1.4 * out(q), rgba(SPARK_GOLD, 0.7 * (1.0 - q)));
+                    sparkle(c, h * 0.9 * env(q), q * 90.0, rgba(WHITE, 1.0 - q));
+                    self.sparks(c, h * 1.1, 6, q, al[1], seed, SPARK_GOLD);
+                }
+            }
             Fx::Fairy { other } => {
                 // two fairies of light twirl round the pair while the pieces trade places
                 let mid = (c + other) / 2.0;
@@ -739,11 +756,11 @@ fn lune(head: Vec2, r: f32, tilt: f32) -> Vec<Vec2> {
 mod tests {
     use super::*;
 
-    fn all() -> [Fx; 17] {
+    fn all() -> [Fx; 18] {
         [
             Fx::Cloud { left: 0 }, Fx::Cloud { left: 2 }, Fx::Frost { left: 0 }, Fx::Frost { left: 1 },
             Fx::Seed { to: Vec2::ZERO }, Fx::Ribbon, Fx::Glug { ci: 0 }, Fx::Jar { ci: 5 }, Fx::Stone, Fx::Bramble,
-            Fx::Grow { to: Vec2::ONE }, Fx::Tower { dir: 1.0 }, Fx::Charm { k: 2, from: Vec2::ZERO }, Fx::Pin, Fx::Fairy { other: Vec2::ONE },
+            Fx::Grow { to: Vec2::ONE }, Fx::Tower { dir: 1.0 }, Fx::Charm { k: 2, from: Vec2::ZERO }, Fx::Pin, Fx::Spark { from: Vec2::ZERO }, Fx::Fairy { other: Vec2::ONE },
             Fx::Shoot { x0: 0.0, x1: 1.0 }, Fx::Twirl { board: Rect::new(0.0, 0.0, 1.0, 1.0) },
         ]
     }

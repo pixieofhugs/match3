@@ -165,6 +165,11 @@ impl Game {
         g
     }
 
+    /// Goal units still to clear: colour goals plus blocker layers (the level is won at 0).
+    pub fn goal_left(&self) -> u32 {
+        self.goals.iter().map(|x| x.1).sum::<u32>() + self.blockers_left()
+    }
+
     pub fn won(&self) -> bool {
         self.goals.iter().all(|&(_, n)| n == 0) && self.blockers_left() == 0
     }
@@ -551,7 +556,7 @@ impl Game {
     /// The greedy bot's move (also the ElementIntro's pointed swap, except level 9's combo intro, which uses `teach_combo`, and blocker intros, which use `teach_blocker`): the one that collects the most goal gems; ties go to the move that
     /// brings star seeds nearest the bottom. Judged on `PEEKS` peeks, never the real refills.
     pub fn bot_move(&self) -> Option<(usize, usize)> {
-        let left = |g: &Game| g.goals.iter().map(|x| x.1).sum::<u32>() + g.blockers_left();
+        let left = Game::goal_left;
         // open cells under each seed
         let drop = |g: &Game| -> usize {
             let below = |i: usize| (i + g.w..g.cells.len()).step_by(g.w).filter(|&j| !g.cells[j].is_fixed()).count();
@@ -859,7 +864,7 @@ mod tests {
         let l = lvl("0012.txt");
         for seed in 0..10 {
             let g = Game::new(&l, seed);
-            let left = |g: &Game| g.goals.iter().map(|x| x.1).sum::<u32>() + g.blockers_left();
+            let left = Game::goal_left;
             let (a, b) = g.fair_move().unwrap();
             let mut t = g.clone();
             t.swap(a, b).unwrap();
