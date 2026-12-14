@@ -33,8 +33,8 @@ pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig)
     if pl.returned {
         text(Style::Label.px(13.0 * m).tint(LABEL), "your charms are back in the satchel ✨", vec2(k.p(195.0, 0.0).x, k.p(0.0, 436.0).y), 0.5);
     }
-    stage::part(5, k.r(16.0, 446.0, 116.0, 190.0));
-    chibi::reaction::draw(bee.art, chibi::reaction::Reaction::LookUp, k.r(0.0, 450.0, 150.0, 180.0));
+    stage::part(5, k.r(24.0, 452.0, 128.0, 176.0));
+    chibi::reaction::draw(bee.art, chibi::reaction::Reaction::LookUp, k.r(24.0, 452.0, 128.0, 176.0));
     let say = k.r(150.0, 458.0, 210.0, 80.0);
     stage::part(6, say);
     screens::cloud(&k, say, &["that's okay!", "so cloudy today"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(74.0, 500.0)));
