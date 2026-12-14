@@ -47,15 +47,20 @@ fn in_static_str_fn(lines: &[&str], i: usize) -> bool {
     lines[..=i].iter().rev().find_map(|l| item(l).map(|k| (k, *l))).is_some_and(|(k, l)| if k == "fn " { l.contains("&'static str") } else { l.contains("&str") || l.contains("&'static str") })
 }
 
-#[test]
-fn ui_words_are_lowercase() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let allow: Vec<String> = fs::read_to_string(root.join("tests/lowercase.allow"))
+/// The proper names in `lowercase.allow`.
+fn allow(root: &Path) -> Vec<String> {
+    fs::read_to_string(root.join("tests/lowercase.allow"))
         .unwrap()
         .lines()
         .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
         .map(|l| l.trim().to_string())
-        .collect();
+        .collect()
+}
+
+#[test]
+fn ui_words_are_lowercase() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let allow = allow(root);
     let mut files = vec![];
     rs_files(&root.join("src"), &mut files);
     let mut hits = vec![];
@@ -75,10 +80,11 @@ fn ui_words_are_lowercase() {
     assert!(hits.is_empty(), "UI words are lowercase (#598); proper names go in app/tests/lowercase.allow:\n{}", hits.join("\n"));
 }
 
-/// Her speech lives in files whose literals are drawn elsewhere (#982): every literal there is spoken.
+/// Her speech lives in files whose literals are drawn elsewhere (#982): every literal there, and every line of her script, is spoken.
 #[test]
 fn her_speech_files_are_lowercase() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let allow = allow(root);
     let mut hits = vec![];
     for f in ["src/screens/thoughts.rs", "../meta/src/copy.rs"] {
         let src = fs::read_to_string(root.join(f)).unwrap();
@@ -86,8 +92,13 @@ fn her_speech_files_are_lowercase() {
         // tests (a `#[cfg(test)]` module closes the file) and the title words are not her speech
         let end = lines.iter().position(|l| l.contains("#[cfg(test)]")).unwrap_or(lines.len());
         for (n, lit) in literals(&src).into_iter().filter(|(n, _)| *n <= end && !lines[n - 1].contains("Title::")) {
-            hits.extend(capitals(&lit).into_iter().filter(|w| w != "Bumbleina").map(|w| format!("{f}:{n} {w}")));
+            hits.extend(capitals(&lit).into_iter().filter(|w| !allow.contains(w)).map(|w| format!("{f}:{n} {w}")));
         }
+    }
+    // her script: every non-blank, non-`#` line is spoken
+    let f = "../assets/bumbleina.txt";
+    for (n, line) in fs::read_to_string(root.join(f)).unwrap().lines().enumerate().filter(|(_, l)| !l.trim().is_empty() && !l.starts_with('#')) {
+        hits.extend(capitals(line).into_iter().filter(|w| !allow.contains(w)).map(|w| format!("{f}:{} {w}", n + 1)));
     }
     assert!(hits.is_empty(), "her speech is lowercase (#982):\n{}", hits.join("\n"));
 }

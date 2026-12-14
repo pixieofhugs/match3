@@ -888,7 +888,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
     }
     shelf.unclip();
     if save.kitchen.book.is_empty() {
-        text(Style::Caption.px(12.0 * m).tint(fade(RECIPE_NOTE, 0.9)), "new mixes fill the book", vec2(page.center().x, page.bottom() - 34.0 * m), 0.5);
+        text(Style::Caption.px(12.0 * m).tint(fade(RECIPE_NOTE, 0.9)), "new mixes fill the book", vec2(page.center().x, page.bottom() - 28.0 * m), 0.5);
     }
     shelf.dots(jw, page.center().x, page.bottom() - 16.0 * m, m, now);
 
