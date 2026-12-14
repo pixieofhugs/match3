@@ -5,7 +5,7 @@ use super::hud::{goal_items, satchel_badge};
 
 /// Only items with a crystal in `CHARM_OF` may point at the bench, or the line promises what the Caves can't make.
 pub(crate) fn used_up(k: usize) -> &'static str {
-    if coven_meta::caves::CHARM_OF.contains(&k) { "all used up! the Caves' charm bench makes more ✨" } else { "all used up! ✨" }
+    if coven_meta::caves::CHARM_OF.contains(&k) { "all used up! the caves' charm bench makes more ✨" } else { "all used up! ✨" }
 }
 
 #[test]
