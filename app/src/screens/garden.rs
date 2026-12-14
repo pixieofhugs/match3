@@ -1015,6 +1015,7 @@ fn tray_seeds(save: &Save) -> Vec<(coven_meta::garden::Species, usize, bool, boo
 }
 
 /// One packet: the paper pouch in its rarity's colour with the plant printed on its front, the count, and its mark.
+#[allow(clippy::too_many_arguments)]
 fn tray_packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: coven_meta::garden::Species, n: usize, wish: bool, recipe: bool, k: f32, m: f32, now: f32) {
     let gem = super::pot_sheet::RARITY_GEM[s.rarity() as usize];
     super::bloom::packet(jw, c, k, gem, now);
