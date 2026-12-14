@@ -126,7 +126,7 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     }
     // the moves: the mana in the spell's orb, draining one cast at a time; it throbs rose when they run low
     let left = pl.game.moves_left;
-    let low = if left <= 5 { 0.5 + 0.5 * (now * 6.0).sin() } else { 0.0 };
+    let low = if left <= 5 && !pl.game.won() { 0.5 + 0.5 * (now * 6.0).sin() } else { 0.0 };
     if low > 0.0 {
         jw.glow(sc, 40.0 * m, fade(PINK, 0.6 * low));
     }

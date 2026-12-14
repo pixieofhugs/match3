@@ -1,6 +1,6 @@
 //! Guard (#598): every UI word is lowercase. A string literal on a line that draws or says something (a `text` call,
 //! a control's label, her cloud) may not hold a capitalised word, except proper names in `lowercase.allow`. Display
-//! titles (#647: the world naming things) keep their case, so lines in a Display style are skipped.
+//! titles (#647: the world naming things) keep their case, so lines in a Display style are skipped, except `format!` literals on them (#870: the HUD's "level N").
 mod scan;
 use scan::{literals, rs_files};
 use std::{fs, path::Path};
