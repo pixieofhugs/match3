@@ -206,7 +206,7 @@ fn most(cleared: [u32; 6]) -> usize {
 }
 
 /// The mana a win pays for `cleared`: `mana` split by colour share, the rounding remainder to the most-cleared.
-fn win_pay(cleared: [u32; 6], mana: u32) -> [u32; 6] {
+pub fn win_pay(cleared: [u32; 6], mana: u32) -> [u32; 6] {
     let total: u32 = cleared.iter().sum();
     let mut pay = [0; 6];
     if total > 0 {

@@ -123,6 +123,12 @@ fn no_swiped_era_save_gets_the_swipe_hint_and_keeps_the_flag_once_set() {
 }
 
 #[test]
+fn no_practice_nudged_era_save_has_had_no_nudges() {
+    let s = load("v1_no_practice_nudged");
+    assert_eq!((s.bank.moves, s.practice_nudged), (77, vec![]), "from before #883: nothing nudged yet");
+}
+
+#[test]
 fn no_body_charms_era_save_starts_with_the_four_defaults() {
     let s = load("v1_no_body_charms");
     assert_eq!(s.bank.moves, 77);
@@ -141,7 +147,7 @@ fn no_rooms_era_save_wears_her_titles_outfit() {
     assert_eq!((back.worn, back.pronouns), (Some(1), me.pronouns.clone()), "a change survives a restart, pronouns untouched");
     assert_eq!((s.bank.moves, me.title, me.worn), (77, coven_meta::copy::Title::Prince, None), "from before the wardrobe (#851): the title's outfit");
     assert_eq!(s.records, Default::default(), "from before the record player (#852): each place's old rotation");
-    assert_eq!(load("v1_current").records.stack(coven_meta::records::FOCUS), [2, 8, 9, 13], "her own stacks are kept");
+    assert_eq!(load("v1_current").records.stack(coven_meta::records::FOCUS).to_vec(), [2, 8, 9, 13], "her own stacks are kept");
 }
 
 #[test]

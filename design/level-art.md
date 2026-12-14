@@ -4,13 +4,13 @@
 > Order of need: the level each element first appears on (so build top to bottom).
 
 ## Status (2026-12-09)
-Everything below except the invader wizard is now **drawn in code** in `app/src/blockers.rs`, in the sigils' style. Preview it with **A** on desktop (or `SIGILS_GALLERY=1`); `SIGILS_EDIT=n` (with `SIGILS_BANK=n`) opens the editor on level n, which draws the elements on the real board.
-- **Still needed from the art pipeline:** the invader wizard (anime), and the intro and unlock card layouts (they need UI mockups first).
-- **Break and use effects** are drawn in code too, in `app/src/effects.rs`: one `Fx` per row of the tables below, each a pure function of its progress so play fires it from a cascade `Step`. Preview: **A** then **F** (or `SIGILS_GALLERY=fx`; `SIGILS_FX_T=s` pins the clock for screenshots). The fleeing invader wizard is a code-drawn stand-in until the anime design exists. Sound is separate.
+Everything below except the robo-wizard (part 2, level 101+) is now **drawn in code** in `app/src/blockers.rs`, in the sigils' style. Preview it with **A** on desktop (or `SIGILS_GALLERY=1`); `SIGILS_EDIT=n` (with `SIGILS_BANK=n`) opens the editor on level n, which draws the elements on the real board.
+- **Still needed from the art pipeline:** the robo-wizard (anime, part 2), and the intro and unlock card layouts (they need UI mockups first).
+- **Break and use effects** are drawn in code too, in `app/src/effects.rs`: one `Fx` per row of the tables below, each a pure function of its progress so play fires it from a cascade `Step`. Preview: **A** then **F** (or `SIGILS_GALLERY=fx`; `SIGILS_FX_T=s` pins the clock for screenshots). The fleeing tower wizard (part 2) is a code-drawn stand-in until the anime design exists. Sound is separate.
 - Treat the sizes below as targets only if a code-drawn piece is ever replaced with painted art.
 
 ## Shared rules
-- **Style:** matches the sigils (`design/sigils.md`): glowing, starry and soft on the night-sky plate. Cute and magical, never scary; the invaders are evil wizards, but chibi and comic. UI chrome follows Silver Moon Vanity (`design/ui/README.md`).
+- **Style:** matches the sigils (`design/sigils.md`): glowing, starry and soft on the night-sky plate. Cute and magical, never scary; the part-2 villains are robo-wizards, but chibi and comic. UI chrome follows Silver Moon Vanity (`design/ui/README.md`).
 - **Sizes:** one board cell is about 60×60 pt on the phone. Deliver cell art at **256×256**, towers at **512×512**, HUD goal icons at **128×128**, intro-card art at **768×768**. All transparent PNG, centred with about 8% padding.
 - **Tinted in code:** where a row says "tint", deliver one greyscale or white layer and the game colours it with the six gem colours.
 - **Maybe code-drawn:** rows marked ⚙ could be procedural, like the sigils. Try code first and draw only if it looks flat.
@@ -29,10 +29,10 @@ Everything below except the invader wizard is now **drawn in code** in `app/src/
 | 49 | **Mana jar** | a glass jar drawn in light, a rune on its front that lights as it fills (fill 0–6, in the mana colour) | the rune lights fully and pops; a flash, slivers of glass and mana sparkles in the jar's colour | one drawing for all 6 colours |
 | 56 | **Hex stone** | 1: a dark rune-carved stone with a wizard's seal | splits and crumbles into sparkles | must look "too hard to match against"; not crystal-like, since purple mana grows magic crystals in the meta |
 | 64 | **Hex bramble** | 1: a plum thorny vine lit along its back in orchid light, thorns tipped with stars, a pulsing bud in the middle; 1 growth sprite | the plum/orchid snip: a silver flash, then leaves and thorns spin off; it grows by whipping a vine into the next cell | the growth step must be easy to notice |
-| 73 | **Invader tower** (2×2) | 3: whole, cracked, crumbling | collapses; a **chibi evil wizard** pops out and flees with a poof | the first time the invaders appear on screen: needs a wizard character design first (see below) |
+| 73 | **Invader tower** (2×2, part 2: 101+) | 3: whole, cracked, crumbling | collapses; a **chibi robo-wizard** pops out and flees with a poof | the first time the robo-wizards appear on screen (part 2, 101+): needs a wizard character design first (see below) |
 
 ## Character
-- **Invader wizard (chibi):** cute and comic villain, for the tower collapse and the intro cards. It needs 2–3 poses: smug, startled and fleeing. The design must be original (PRODUCT §4, IP caution). Make local concept art first, for Molly to pick from.
+- **Robo-wizard (chibi, part 2, 101+):** cute and comic villain, for the tower collapse and the intro cards. It needs 2–3 poses: smug, startled and fleeing. The design must be original (PRODUCT §4, IP caution). Make local concept art first, for Molly to pick from.
 
 ## Satchel magic items
 Each one needs a **slot icon** (128×128, sits in a 48 pt round slot), a **use effect**, and an **unlock card** (768×768, the "new magic item!" moment).
@@ -59,5 +59,5 @@ Each one needs a **slot icon** (128×128, sits in a 48 pt round slot), a **use e
 - 10 intro cards
 - 10 break effects
 - 7 items → 7 icons, 7 effects, 7 unlock cards
-- 1 invader character, 3 poses
+- 1 robo-wizard character, 3 poses (part 2)
 - 3 UI mockups

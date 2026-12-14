@@ -64,15 +64,15 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
     let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
     // her thoughts' note overlaps her wide sprite; a tap there opens the wish, not the wardrobe line
-    let note = k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3);
+    let next = screens::thoughts::next_place(player).map(|(at, name)| (at, unlock_text(coven_meta::xp::Unlock::Place(name))));
+    let thoughts = screens::thoughts::list(wish, screens::thoughts::plant_soon(garden), ask, next);
+    let note = screens::thoughts::rect(&k, k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) {
         blocked(glass, "my wardrobe is still being sewn ✨");
     }
 
     // Bumbleina's wish (#14), pointing to her face
     // her thoughts take turns (#661); a hint or why-not bubble takes over while it's up
-    let next = screens::thoughts::next_place(player).map(|(at, name)| (at, unlock_text(coven_meta::xp::Unlock::Place(name))));
-    let thoughts = screens::thoughts::list(wish, screens::thoughts::plant_soon(garden), ask, next);
     let tapped_thought = screens::thoughts::draw(&k, note, screens::her_face().unwrap_or(glass.center()), &thoughts, now);
     if tapped_thought == Some(0) && !wish.is_empty() {
         let step = garden.wish_step(caves, want);
@@ -82,7 +82,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     // the journal: her diary, tilted; while today's question waits, a pink glow behind it and the "?" gem on its corner
     stage::part(2, journal);
     screens::SCENE_TEX.with(|tex| {
-        let Some(t) = tex.get().map(|t| &t[2]) else { return };
+        let Some(t) = tex.get().map(|t| &t[0]) else { return };
         let h = 66.0 * m;
         let w = h * t.width() / t.height();
         if ask {

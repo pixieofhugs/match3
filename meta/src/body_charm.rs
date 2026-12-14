@@ -4,6 +4,54 @@
 use crate::bonus::day;
 use serde::{Deserialize, Serialize};
 
+/// Every icon a charm can wear, in the editor's order (`Initial` is only a fallback).
+pub const ALL: [Glyph; 44] = [
+    Glyph::Drop,
+    Glyph::Stretch,
+    Glyph::Breath,
+    Glyph::Steps,
+    Glyph::Vitamins,
+    Glyph::Apple,
+    Glyph::Tea,
+    Glyph::Shower,
+    Glyph::Tooth,
+    Glyph::RestEyes,
+    Glyph::Bath,
+    Glyph::Bottle,
+    Glyph::Carrot,
+    Glyph::Meditate,
+    Glyph::Yoga,
+    Glyph::Dance,
+    Glyph::Bed,
+    Glyph::Moon,
+    Glyph::PhoneDown,
+    Glyph::Candle,
+    Glyph::Pray,
+    Glyph::Sun,
+    Glyph::Tree,
+    Glyph::Sprout,
+    Glyph::Window,
+    Glyph::Bubble,
+    Glyph::Hug,
+    Glyph::Hi,
+    Glyph::Phone,
+    Glyph::Cat,
+    Glyph::Letter,
+    Glyph::Laugh,
+    Glyph::Heart,
+    Glyph::Star,
+    Glyph::Broom,
+    Glyph::Kettle,
+    Glyph::Plate,
+    Glyph::Washer,
+    Glyph::Journal,
+    Glyph::Book,
+    Glyph::Pencil,
+    Glyph::Music,
+    Glyph::Palette,
+    Glyph::Yarn,
+];
+
 /// The most body charms the garland holds.
 pub const MAX: usize = 6;
 
@@ -12,12 +60,49 @@ pub const MAX: usize = 6;
 pub enum Glyph {
     Drop,
     Stretch,
-    Heart,
-    Kettle,
-    Moon,
     Breath,
     Steps,
+    Vitamins,
+    Apple,
+    Tea,
+    Shower,
+    Tooth,
+    RestEyes,
+    Bath,
+    Bottle,
+    Carrot,
+    Meditate,
+    Yoga,
+    Dance,
+    Bed,
+    Moon,
+    PhoneDown,
+    Candle,
+    Pray,
     Sun,
+    Tree,
+    Sprout,
+    Window,
+    Bubble,
+    Hug,
+    Hi,
+    Phone,
+    Cat,
+    Letter,
+    Laugh,
+    Heart,
+    Star,
+    Broom,
+    Kettle,
+    Plate,
+    Washer,
+    Journal,
+    Book,
+    Pencil,
+    Music,
+    Palette,
+    Yarn,
+    /// An old save's own charm with no icon: the first letter of its name. Never offered.
     Initial,
 }
 
@@ -52,10 +137,10 @@ pub fn defaults() -> Vec<BodyCharm> {
 /// The "more charms" shelf in the editor.
 pub fn shelf() -> Vec<BodyCharm> {
     vec![
-        BodyCharm::new("say hi", Glyph::Heart, 0),
+        BodyCharm::new("say hi", Glyph::Hi, 0),
         BodyCharm::new("kitchen", Glyph::Kettle, 1),
         BodyCharm::new("sunshine", Glyph::Sun, 2),
-        BodyCharm::new("text a friend", Glyph::Initial, 5),
+        BodyCharm::new("text a friend", Glyph::Bubble, 5),
     ]
 }
 
@@ -154,6 +239,15 @@ mod tests {
         }
         assert_eq!(c.garland.len(), MAX);
         assert!(!c.hang(shelf()[2].clone()), "full at six");
+    }
+
+    #[test]
+    fn old_saves_with_the_first_nine_icons_still_load() {
+        for g in ["Heart", "Kettle", "Moon", "Initial", "Drop"] {
+            let c: BodyCharm = serde_json::from_str(&format!(r#"{{"name":"x","glyph":"{g}","gem":1}}"#)).unwrap();
+            assert_eq!(format!("{:?}", c.glyph), g);
+        }
+        assert!(!ALL.contains(&Glyph::Initial) && ALL.len() == 44);
     }
 
     #[test]

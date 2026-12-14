@@ -145,6 +145,10 @@ struct Play {
     intro: Option<&'static tutorial::Intro>,
     /// ElementIntro's pointed swap, drawn as the hint until any legal swap or an item use.
     guide: Option<(usize, usize)>,
+    /// The guide is the practice nudge's (#883): it points, but refuses no swap.
+    soft: bool,
+    /// Swaps so far that made no goal progress (#883); `u8::MAX` once one did, so the practice nudge never fires.
+    dry: u8,
     /// Seconds with no swap, tap or item in play, and the swap the idle hint pulses once that passes `hint_after`.
     idle: f32,
     hint_after: f32,
@@ -289,6 +293,8 @@ impl Play {
             start,
             intro: None,
             guide: None,
+            soft: false,
+            dry: 0,
             idle: 0.0,
             hint: None,
             moves: level.moves,
@@ -689,6 +695,17 @@ impl Row {
 }
 
 
+/// #883: on a blocker level's first try, three swaps with no goal progress make the guide hand show `fair_move`, once per level ever.
+/// Gated on `idx + 1 > reached` (the issue says `>=`, which would also nudge a replay of the level just won).
+fn practice_nudge(pl: &mut Play, save: &mut coven_meta::Save, level_no: u32) -> bool {
+    let due = pl.dry == 3 && save.tutorial && !pl.deal.is_empty() && level_no > save.progress.reached && !save.practice_nudged.contains(&level_no);
+    if due {
+        save.practice_nudged.push(level_no);
+        (pl.guide, pl.soft) = (pl.game.fair_move(), true);
+    }
+    due
+}
+
 /// ElementIntro (#427): a legal swap is the card's okay. Marks it seen and clears the card and its pointer.
 fn swipe_dismisses_intro(pl: &mut Play, save: &mut coven_meta::Save) -> bool {
     if !pl.swapped {
@@ -939,12 +956,15 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
     if pl.guide.is_some_and(|(a, c)| pl.game.clone().swap(a, c).is_none()) {
         pl.guide = None;
     }
-    let off_guide = pl.guide.is_some_and(|(a, c)| (a, c) != (i, j) && (c, a) != (i, j));
+    let off_guide = !pl.soft && pl.guide.is_some_and(|(a, c)| (a, c) != (i, j) && (c, a) != (i, j));
     let before = pl.game.cleared;
+    let left = pl.game.goals.iter().map(|x| x.1).sum::<u32>() + pl.game.blockers_left();
     match if off_guide { None } else { pl.game.swap(i, j) } {
         Some(steps) => {
             pl.rec.moves.push((0, i as u32, j as u32));
             pl.guide = None;
+            let progress = pl.game.goals.iter().map(|x| x.1).sum::<u32>() + pl.game.blockers_left() < left;
+            pl.dry = if progress { u8::MAX } else { pl.dry.saturating_add(1) };
             log::log("swap", &format!("i={i} j={j} cascades={}", steps.len()));
             (pl.swapped, pl.touched) = (true, true);
             pl.praise = coven_core::praise(&steps).map(|k| (PRAISE[k], 1.0));
@@ -1054,7 +1074,7 @@ async fn main() {
     }
     jewel::sparkle(vec2(screen_width(), screen_height()) / 2.0, 14.0 * u, 0.0, WHITE.with_alpha(0.9));
     next_frame().await;
-    let mut seed = if step().is_some() { 1 } else { (miniquad::date::now() * 1000.0) as u64 }; // a SIGILS_STEP run deals the same board
+    let mut seed = if step().is_some() { std::env::var("SIGILS_DEAL").ok().and_then(|n| n.parse().ok()).unwrap_or(1) } else { (miniquad::date::now() * 1000.0) as u64 }; // a SIGILS_STEP run deals the same board (SIGILS_DEAL=n picks which)
     let (store, mut save) = store::Store::open();
     // the debug blocks below change the save, so they only run on a memory-only SIGILS_BANK save
     let test_run = store::test_bank().is_some();
@@ -1284,6 +1304,13 @@ async fn main() {
         }
         if std::env::var("SIGILS_KAGAIN").is_ok() {
             screens::kitchen::pin_again(save.kitchen.free(level).unwrap_or(0), Dish::CornChowder);
+        }
+    }
+    // desktop testing (with SIGILS_BANK): SIGILS_DISHES=1 puts a shortcake x2, a dragonfruit bowl and a punch in the dish store
+    if env("SIGILS_DISHES").is_some() {
+        use coven_meta::kitchen::Dish;
+        for (d, n) in [(Dish::Shortcake, 2), (Dish::DragonfruitBowl, 1), (Dish::Punch, 1)] {
+            save.kitchen.dishes[d as usize] = n;
         }
     }
     if let Some(v) = std::env::var("SIGILS_KSEL").ok().filter(|_| test_run) {
@@ -1774,6 +1801,7 @@ async fn main() {
                         save.run = Some(pl.rec.clone()); // the same write, so a resumed run never draws its moves again
                         // two takes of the same kerplunk, picked at random so swaps don't sound stamped
                         sfx::play(["swap-1", "swap-2"][macroquad::rand::gen_range(0, 2)]);
+                        practice_nudge(&mut pl, &mut save, idx as u32 + 1);
                         store.write(&save);
                     }
                     if gift && pl.game.won() && !pl.credited {
@@ -2027,6 +2055,8 @@ async fn main() {
             if let Some(w) = want {
                 audio::play_sound(track(&mut music, w).await, audio::PlaySoundParams { looped: true, volume: if test_run { 0.0 } else if mode == Screen::FocusRun { 0.45 } else { 0.6 } });
             }
+            let name = want.map_or(String::from("-"), |w| format!("{w} file={}", TRACK_NAMES[w]));
+            log::log("music", &format!("slot={name} screen={mode:?}"));
             playing = want;
         } else if music_on && !flow.busy(mode) && (!board || mode == Screen::Win) && mode != Screen::FocusRun {
             if let Some(&next) = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, &turns, &save.records).iter().find(|&&s| music[s].is_none()) {
@@ -2268,17 +2298,17 @@ thread_local! {
     static TOUCHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 /// Desktop testing (numeric SIGILS_BANK only): SIGILS_DRAG="x0,y0>x1,y1@t0,t1" presses mockup point (x0, y0) at t0 seconds
-/// in, drags it in a line to (x1, y1) and lifts it at t1. Call once a frame.
+/// in, drags it in a line to (x1, y1) and lifts it at t1; `/` joins several drags. Call once a frame.
 fn fake_drag() {
-    static DRAG: std::sync::OnceLock<Option<[f32; 6]>> = std::sync::OnceLock::new();
-    let d = DRAG.get_or_init(|| {
-        let v = std::env::var("SIGILS_DRAG").ok().filter(|_| store::test_bank().is_some())?;
-        let n: Vec<f32> = v.split(|c| ",>@".contains(c)).map(|s| s.trim().parse().ok()).collect::<Option<_>>()?;
-        n.try_into().ok()
+    static DRAG: std::sync::OnceLock<Vec<[f32; 6]>> = std::sync::OnceLock::new();
+    let drags = DRAG.get_or_init(|| {
+        let v = std::env::var("SIGILS_DRAG").ok().filter(|_| store::test_bank().is_some()).unwrap_or_default();
+        let one = |d: &str| -> Option<[f32; 6]> { d.split(|c| ",>@".contains(c)).map(|s| s.trim().parse().ok()).collect::<Option<Vec<f32>>>()?.try_into().ok() };
+        v.split('/').filter_map(one).collect()
     });
     let was = HELD.get().is_some();
     let now = get_time() as f32;
-    let held = d.filter(|d| (d[4]..=d[5]).contains(&now)).map(|d| Mock::new().p(d[0], d[1]).lerp(Mock::new().p(d[2], d[3]), (now - d[4]) / (d[5] - d[4]).max(1e-3)));
+    let held = drags.iter().find(|d| (d[4]..=d[5]).contains(&now)).map(|d| Mock::new().p(d[0], d[1]).lerp(Mock::new().p(d[2], d[3]), (now - d[4]) / (d[5] - d[4]).max(1e-3)));
     HELD.set(held);
     TOUCHED.set(held.is_some() && !was);
 }
@@ -2342,6 +2372,15 @@ const TRACKS: [&[u8]; 24] = [
     include_bytes!("../audio/music-home-fairyball.ogg"),
 ];
 
+/// File name per slot, for the `music` log line; `track_names_match_tracks` keeps it in step with `TRACKS`.
+const TRACK_NAMES: [&str; 24] = [
+    "music-home", "music-board", "music-focus", "music-home-2", "music-hard", "music-board-3", "music-board-4",
+    "music-board-5", "music-focus-2", "music-focus-3", "music-home-choir", "music-home-storybook-1",
+    "music-home-storybook-2", "music-home-cloudkingdom", "music-home-rainyday-1", "music-home-rainyday-2",
+    "music-home-starrynight-1", "music-home-starrynight-2", "music-board-6", "music-board-7", "music-board-8",
+    "music-board-9", "music-hard-2", "music-home-fairyball",
+];
+
 /// The decoded sound for a slot, decoding it on first use. Desktop decode is synchronous and blocks the frame.
 async fn track(cache: &mut [Option<audio::Sound>; TRACKS.len()], slot: usize) -> &audio::Sound {
     if cache[slot].is_none() {
@@ -2381,13 +2420,13 @@ fn rotate(slots: &[usize], playing: Option<usize>, turn: &mut usize) -> usize {
 /// hard level), or the next home track, each from its place's stack in `r`.
 fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, t: &mut Turns, r: &Records) -> usize {
     if focus {
-        rotate(r.stack(records::FOCUS), playing, &mut t.focus)
+        rotate(&r.stack(records::FOCUS), playing, &mut t.focus)
     } else if board && hard {
         rotate(&HARD_SLOTS, playing, &mut t.hard)
     } else if board {
-        rotate(r.stack(records::LEVELS), playing, &mut t.board)
+        rotate(&r.stack(records::LEVELS), playing, &mut t.board)
     } else {
-        rotate(r.stack(records::HOME), playing, &mut t.home)
+        rotate(&r.stack(records::HOME), playing, &mut t.home)
     }
 }
 
@@ -2395,9 +2434,9 @@ fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, t: &
 /// board track (`hard` is the level that opens next: the next one, on Win) and the next home track. Anything else is
 /// evicted. A board or the focus timer never decodes (a synchronous decode would freeze play), except on Win.
 fn next_slots(mode: Screen, hard: bool, t: &Turns, r: &Records) -> Vec<usize> {
-    let next_board = if hard { up_next(&HARD_SLOTS, t.hard) } else { up_next(r.stack(records::LEVELS), t.board) };
-    let focus = matches!(mode, Screen::FocusSetup | Screen::FocusRun).then_some(up_next(r.stack(records::FOCUS), t.focus));
-    focus.into_iter().chain([next_board, up_next(r.stack(records::HOME), t.home)]).collect()
+    let next_board = if hard { up_next(&HARD_SLOTS, t.hard) } else { up_next(&r.stack(records::LEVELS), t.board) };
+    let focus = matches!(mode, Screen::FocusSetup | Screen::FocusRun).then_some(up_next(&r.stack(records::FOCUS), t.focus));
+    focus.into_iter().chain([next_board, up_next(&r.stack(records::HOME), t.home)]).collect()
 }
 
 #[cfg(test)]
@@ -2429,6 +2468,38 @@ mod tests {
         assert!(pl.intro.is_none() && pl.guide.is_none());
         assert!(!coven_meta::tutorial::due(&save, "basics:match"));
         assert!(!swipe_dismisses_intro(&mut pl, &mut save));
+    }
+
+    #[test]
+    fn the_practice_nudge_fires_once_on_a_fresh_blocker_level() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0012.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 12, 1);
+        let mut save = coven_meta::Save::new();
+        save.progress.reached = 11;
+        assert!(!practice_nudge(&mut pl, &mut save, 12), "not before three dry swaps");
+        pl.dry = 3;
+        assert!(practice_nudge(&mut pl, &mut save, 12) && pl.guide.is_some() && save.practice_nudged == [12]);
+        assert!(!practice_nudge(&mut pl, &mut save, 12), "once per level, ever");
+        (save.practice_nudged, save.progress.reached) = (vec![], 12);
+        assert!(!practice_nudge(&mut pl, &mut save, 12), "never on a level already won");
+    }
+
+    #[test]
+    fn a_swap_off_the_nudged_pair_still_goes() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0012.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 12, 1);
+        let mut save = coven_meta::Save::new();
+        (save.progress.reached, pl.dry) = (11, 3);
+        assert!(practice_nudge(&mut pl, &mut save, 12));
+        let (a, c) = pl.guide.unwrap();
+        let (i, j) = pl.game.legal_moves().into_iter().find(|&(i, j)| (i, j) != (a, c) && (j, i) != (a, c)).expect("level 12 has a second legal swap");
+        let b = Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w };
+        sfx::set_on(false);
+        let h = pl.game.h;
+        swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
+        assert!(pl.swapped && pl.guide.is_none(), "the nudge's hand never blocks another swap");
     }
 
     #[test]
@@ -2756,6 +2827,26 @@ mod tests {
         sorted.sort();
         assert_eq!(sorted, (0..TRACKS.len()).collect::<Vec<_>>(), "each track has exactly one role");
         assert!(TRACKS.iter().all(|t| t.starts_with(b"OggS")));
+    }
+
+    #[test]
+    fn track_names_match_tracks() {
+        let files: Vec<&str> = include_str!("main.rs").lines().filter_map(|l| l.strip_prefix("    include_bytes!(\"../audio/")).collect();
+        for (i, n) in TRACK_NAMES.iter().enumerate() {
+            assert_eq!(files[i], format!("{n}.ogg\"),"), "slot {i}");
+        }
+        assert_eq!(TRACK_NAMES.len(), TRACKS.len());
+        assert_eq!(coven_meta::records::TRACK_COUNT, TRACKS.len());
+        assert_eq!(coven_meta::records::BOSS_SLOTS, HARD_SLOTS);
+    }
+
+    #[test]
+    fn a_playing_board_track_survives_every_call() {
+        let (mut turn, slots) = (0, [1, 5, 6]);
+        for _ in 0..5 {
+            assert_eq!(rotate(&slots, Some(5), &mut turn), 5);
+        }
+        assert_eq!(turn, 0, "keeping a track takes no turn");
     }
 
     #[test]
