@@ -83,9 +83,6 @@ pub const PINK_HI: Color = hex(0xf7a0c6);
 pub const PINK: Color = hex(0xf07fae);
 pub const PINK_LO: Color = hex(0xc94b85);
 pub const PINK_DROP: Color = hex(0x7a1e4a);
-/// The selected pill's fill, top to bottom; white text on the lightest stop is at least 4.5:1 (tested).
-pub const TAB_TOP: Color = hex(0xc24680);
-pub const TAB_BOT: Color = hex(0xa8356f);
 pub const BLUSH: Color = hex(0xffd0e3);
 pub const GLOW_PINK: Color = Color::new(0.94, 0.5, 0.68, 1.0);
 /// The glow under a Selected control (`ui/state.rs`).
