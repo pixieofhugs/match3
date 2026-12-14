@@ -145,6 +145,8 @@ struct Play {
     intro: Option<&'static tutorial::Intro>,
     /// ElementIntro's pointed swap, drawn as the hint until any legal swap or an item use.
     guide: Option<(usize, usize)>,
+    /// Swaps so far that made no goal progress (#883); `u8::MAX` once one did, so the practice nudge never fires.
+    dry: u8,
     /// Seconds with no swap, tap or item in play, and the swap the idle hint pulses once that passes `hint_after`.
     idle: f32,
     hint_after: f32,
@@ -289,6 +291,7 @@ impl Play {
             start,
             intro: None,
             guide: None,
+            dry: 0,
             idle: 0.0,
             hint: None,
             moves: level.moves,
@@ -689,6 +692,17 @@ impl Row {
 }
 
 
+/// #883: on a blocker level's first try, three swaps with no goal progress make the guide hand show `fair_move`, once per level ever.
+/// Gated on `idx + 1 > reached` (the issue says `>=`, which would also nudge a replay of the level just won).
+fn practice_nudge(pl: &mut Play, save: &mut coven_meta::Save, level_no: u32) -> bool {
+    let due = pl.dry == 3 && save.tutorial && !pl.deal.is_empty() && level_no > save.progress.reached && !save.practice_nudged.contains(&level_no);
+    if due {
+        save.practice_nudged.push(level_no);
+        pl.guide = pl.game.fair_move();
+    }
+    due
+}
+
 /// ElementIntro (#427): a legal swap is the card's okay. Marks it seen and clears the card and its pointer.
 fn swipe_dismisses_intro(pl: &mut Play, save: &mut coven_meta::Save) -> bool {
     if !pl.swapped {
@@ -941,10 +955,13 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
     }
     let off_guide = pl.guide.is_some_and(|(a, c)| (a, c) != (i, j) && (c, a) != (i, j));
     let before = pl.game.cleared;
+    let left = pl.game.goals.iter().map(|x| x.1).sum::<u32>() + pl.game.blockers_left();
     match if off_guide { None } else { pl.game.swap(i, j) } {
         Some(steps) => {
             pl.rec.moves.push((0, i as u32, j as u32));
             pl.guide = None;
+            let progress = pl.game.goals.iter().map(|x| x.1).sum::<u32>() + pl.game.blockers_left() < left;
+            pl.dry = if progress { u8::MAX } else { pl.dry.saturating_add(1) };
             log::log("swap", &format!("i={i} j={j} cascades={}", steps.len()));
             (pl.swapped, pl.touched) = (true, true);
             pl.praise = coven_core::praise(&steps).map(|k| (PRAISE[k], 1.0));
@@ -1774,6 +1791,7 @@ async fn main() {
                         save.run = Some(pl.rec.clone()); // the same write, so a resumed run never draws its moves again
                         // two takes of the same kerplunk, picked at random so swaps don't sound stamped
                         sfx::play(["swap-1", "swap-2"][macroquad::rand::gen_range(0, 2)]);
+                        practice_nudge(&mut pl, &mut save, idx as u32 + 1);
                         store.write(&save);
                     }
                     if gift && pl.game.won() && !pl.credited {
@@ -2429,6 +2447,21 @@ mod tests {
         assert!(pl.intro.is_none() && pl.guide.is_none());
         assert!(!coven_meta::tutorial::due(&save, "basics:match"));
         assert!(!swipe_dismisses_intro(&mut pl, &mut save));
+    }
+
+    #[test]
+    fn the_practice_nudge_fires_once_on_a_fresh_blocker_level() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0012.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 12, 1);
+        let mut save = coven_meta::Save::new();
+        save.progress.reached = 11;
+        assert!(!practice_nudge(&mut pl, &mut save, 12), "not before three dry swaps");
+        pl.dry = 3;
+        assert!(practice_nudge(&mut pl, &mut save, 12) && pl.guide.is_some() && save.practice_nudged == [12]);
+        assert!(!practice_nudge(&mut pl, &mut save, 12), "once per level, ever");
+        (save.practice_nudged, save.progress.reached) = (vec![], 12);
+        assert!(!practice_nudge(&mut pl, &mut save, 12), "never on a level already won");
     }
 
     #[test]
