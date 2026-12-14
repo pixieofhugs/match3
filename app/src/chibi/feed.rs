@@ -125,14 +125,7 @@ pub(crate) fn draw(art: Art, frame: Rect, close: f32, chew: f32) -> Vec2 {
         for i in 0..8 {
             let x = -0.86 + i as f32 * 0.215;
             let (a, b) = (lash(x), lash(x + 0.215));
-            crate::stage::draw_line(
-                a.x,
-                a.y,
-                b.x,
-                b.y,
-                (2.2 + 2.5 * (1. - x.abs())) * scale,
-                ink,
-            );
+            crate::ui::light::line(a, b, (2.2 + 2.5 * (1. - x.abs())) * scale, ink);
         }
     }
     mouth
