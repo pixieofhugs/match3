@@ -257,7 +257,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     }
     // "pick it" is the hero tap and the sweep, never a plate (#768)
     if let (None, Some(label)) = (moving, todo(save, pick).filter(|&l| l != PICK_IT)) {
-        if place::plate(jw, &k, label, VIOLET, e) {
+        if place::plate(jw, &k, label, VIOLET, e, State::Normal) {
             act(save, store, pick);
         }
     }

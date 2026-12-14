@@ -467,7 +467,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
     }
     let todo = act(&save.garden, pick);
     if let (None, Some(label), false) = (moving, todo.label(), tray) {
-        if place::plate_w(jw, &k, label, Gem::VIOLET, e, 206.0) {
+        if place::plate_w(jw, &k, label, Gem::VIOLET, e, 206.0, State::Normal) {
             ev = perform(save, pick, todo, get_time());
         }
     }

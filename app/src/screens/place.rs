@@ -141,16 +141,16 @@ pub fn ghost(jw: &Jewels, spots: &[Vec2], e: f32, m: f32, now: f32) {
 
 /// The plate at the bottom left, 20, 736, 252 by 52 (wide enough for "cook pumpkin soup again" at near full size), lit
 /// in `gem`, the mana it spends, and rising into place from 0.4 s after the screen opened. Shown only when there is
-/// something to do. True when tapped.
-pub fn plate(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32) -> bool {
-    plate_w(jw, k, label, gem, e, 252.0)
+/// something to do, in `state` (Normal, or Disabled when she cannot pay). True when tapped.
+pub fn plate(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32, state: State) -> bool {
+    plate_w(jw, k, label, gem, e, 252.0, state)
 }
 
 /// `plate` at mock width `w`, drawn and tapped alike: the Garden keeps 206 to clear its herbarium locket (x 233).
-pub fn plate_w(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32, w: f32) -> bool {
+pub fn plate_w(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32, w: f32, state: State) -> bool {
     let r = k.r(20.0, 736.0, w, 52.0);
     let rise = (1.0 - ease((e - 0.4) / 0.3)) * 40.0 * k.m;
-    e > 0.4 && Plate::new(Rect::new(r.x, r.y + rise, r.w, r.h), label, gem).draw(jw).tapped
+    e > 0.4 && Plate::new(Rect::new(r.x, r.y + rise, r.w, r.h), label, gem).state(state).draw(jw).tapped
 }
 
 /// The hero press after a tap at `since` (`get_time()`): (scale, side shift in mock px). 0.96 for 80 ms, and when the
