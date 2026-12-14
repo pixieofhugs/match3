@@ -7,4 +7,5 @@ pub mod voice;
 pub mod frame;
 pub mod goal;
 pub mod light;
+pub mod cast;
 pub mod plant_fx;

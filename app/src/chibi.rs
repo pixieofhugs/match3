@@ -1,8 +1,8 @@
 //! Chibi Bumbleina (#599, #673): one sprite per page activity and art, hovering where the page's action is.
-//! The player's pronouns pick the art (girl / neutral / boy), never the outfit. Screens never name a file:
+//! Her outfit picks the art (girl / neutral / boy): the wardrobe's pick (#851), else her title's. Screens never name a file:
 //! they call `draw` with an `Act` and a rect, and the shared `Rig::art` says which of the three she wears.
 //! Motion is parts only (design/bumbleina-rig.md), so she is drawn still. The wings are baked into each sprite and no clean wing layer can be cut by machine, so no flutter yet (#758).
-use coven_meta::copy::Pronouns;
+use coven_meta::copy::{Bumbleina, Pronouns};
 use macroquad::prelude::*;
 use std::{cell::RefCell, collections::HashMap};
 
@@ -27,6 +27,14 @@ impl Art {
         } else {
             Art::Neutral
         }
+    }
+
+    /// The wardrobe's outfits in order (#851): star dress, overalls, prince coat.
+    pub const OUTFITS: [Art; 3] = [Art::Girl, Art::Neutral, Art::Boy];
+
+    /// What she wears: the wardrobe's pick, or her title's outfit until she has picked one (#851).
+    pub fn worn(b: &Bumbleina) -> Art {
+        b.worn.and_then(|w| Art::OUTFITS.get(w as usize).copied()).unwrap_or_else(|| Art::of(&b.pronouns))
     }
 }
 
@@ -136,6 +144,16 @@ mod tests {
         assert_eq!(Art::of(&Pronouns::he_him()), Art::Boy);
         assert_eq!(Art::of(&Pronouns::they_them()), Art::Neutral);
         assert_eq!(Art::of(&Pronouns::custom("xe", "xem", "xyr", false)), Art::Neutral);
+    }
+
+    #[test]
+    fn the_wardrobe_dresses_her_and_leaves_her_pronouns() {
+        let mut b = Bumbleina { pronouns: Pronouns::he_him(), ..Default::default() };
+        assert_eq!(Art::worn(&b), Art::Boy, "never changed: the title's outfit");
+        b.worn = Some(0);
+        assert_eq!((Art::worn(&b), b.pronouns.clone()), (Art::Girl, Pronouns::he_him()));
+        b.worn = Some(9);
+        assert_eq!(Art::worn(&b), Art::Boy, "an unknown outfit falls back to the title's");
     }
 
     #[test]

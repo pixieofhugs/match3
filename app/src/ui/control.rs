@@ -713,14 +713,15 @@ impl<'a> Row<'a> {
     pub fn draw(&self, jw: &Jewels, k: &Mock) -> Response {
         let (m, now, ry) = (k.m, get_time() as f32, self.ry);
         let state = if matches!(self.tail, Tail::Soon) { State::Soon } else { self.state };
-        let row = k.r(16.0, ry, 358.0, 46.0);
+        let row = k.r(18.0, ry, 354.0, 46.0); // inside the panel's silver border, never across it
         // a press squashes the whole row about its middle
         let (mid, s) = (row.center(), state.scale(row.center()));
         let at = |p: Vec2| mid + (p - mid) * s;
         let dot = at(k.p(36.0, ry + 23.0));
         jw.glow(dot, 14.0 * m * s, fade(GEMS[self.gem], 0.45));
         jw.draw(self.gem as u8, dot, 5.0 * m * s, now, 4600 + ry as u32, Pose::default());
-        text(Style::Body.px(16.0 * m * s).tint(SILVER), self.label, at(vec2(k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y)), 0.0);
+        let label = if matches!(self.tail, Tail::Soon) { fade(SILVER, 0.5) } else { SILVER };
+        text(Style::Body.px(16.0 * m * s).tint(label), self.label, at(vec2(k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y)), 0.0);
         let y = k.p(0.0, ry + 28.0).y;
         match self.tail {
             Tail::Value(value, col, go) => {
@@ -729,9 +730,18 @@ impl<'a> Row<'a> {
                     icon::draw(Icon::Chevron, at(k.p(356.0, ry + 23.0)), 18.0 * m * s, SILVER);
                 }
             }
-            Tail::Soon => {}
+            Tail::Soon => {
+                let sz = 12.0f32.max(12.0 * m); // no text under 12 px
+                let w = measure(Style::Caption.px(sz), "soon");
+                let right = k.p(344.0, 0.0).x;
+                text(Style::Caption.px(sz * s).tint(WHITE), "soon", at(vec2(right, y)), 1.0);
+                icon::draw(icon::Icon::Moon(icon::Phase::CRESCENT), at(vec2(right - w - 12.0 * m, k.p(0.0, ry + 23.0).y)), 18.0 * m * s, icon::MOON_GLOW);
+            }
         }
-        state.paint(Some(jw), Shape::Rrect(scaled(row, s), 12.0 * m * s), m); // Soon is the moon and "soon": the one look
+        // a Soon row is not veiled: its dimmed label and the moon say it; only a tap answers why
+        if !matches!(self.tail, Tail::Soon) {
+            state.paint(Some(jw), Shape::Rrect(scaled(row, s), 12.0 * m * s), m);
+        }
         tap(row, state.why())
     }
 }

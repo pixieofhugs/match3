@@ -15,6 +15,7 @@ mod tour;
 mod ui;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
+use coven_meta::records::{self, Records};
 use coven_meta::tutorial;
 use ui::icon::{self, Gem, Icon, MOON_GLOW};
 use ui::state::{Shape, State};
@@ -1118,6 +1119,9 @@ async fn main() {
         Ok("caves") => Screen::CavesPlace,
         Ok("kitchen") => Screen::KitchenPlace,
         Ok("house") => Screen::House,
+        // SIGILS_SWISH="i@t" uses tray item i t seconds in (#851)
+        Ok("wardrobe") => Screen::Wardrobe,
+        Ok("records") => Screen::Records, // SIGILS_ROLE=0|1|2 picks home, levels or focus (#852)
         Ok("map") => Screen::Map,
         Ok("journal") => Screen::Journal,
         // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
@@ -1178,7 +1182,7 @@ async fn main() {
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
     let lines = coven_meta::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap_or_else(|e| panic!("assets/bumbleina.txt {e}"));
     let art = std::thread::spawn(|| plants::decode_all(&screens::SCENE_PNG)); // the scenes decode beside the plants
-    let her = chibi::Art::of(&me.pronouns);
+    let her = chibi::Art::worn(&me);
     let sprites = std::thread::spawn(move || chibi::decode(her)); // and her sprites (#779)
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
@@ -1593,8 +1597,9 @@ async fn main() {
         } else if mode != Screen::FocusSetup {
             (clock.down, _) = (false, face_down.stop());
         }
-        let art = chibi::Art::of(&me.pronouns); // her pronouns pick her art, Create's draft included
-        if art != bee.art {
+        let art = chibi::Art::worn(&me); // the wardrobe's pick, else her title's (Create's draft included)
+        // the wardrobe draws its own outfits, so a change there decodes her new sprites on the way out, not mid-door (#851)
+        if art != bee.art && mode != Screen::Wardrobe {
             chibi::preload(art);
             bee.art = art;
         }
@@ -1700,6 +1705,8 @@ async fn main() {
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::House => evs.extend(screens::house_map::draw(screens::house_map::Which::House, &save, &jw)),
             Screen::Map => evs.extend(screens::house_map::draw(screens::house_map::Which::Map, &save, &jw)),
+            Screen::Wardrobe => evs.extend(screens::wardrobe::draw(&mut me, &mut save, &store, &jw)),
+            Screen::Records => evs.extend(screens::records::draw(&mut save, &store, &jw)),
             Screen::KitchenPlace => evs.extend(screens::kitchen::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
@@ -1913,7 +1920,7 @@ async fn main() {
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();
                     // Win and LevelStart are both board screens, so drop the board track here or music_slot keeps it
-                    if let Some(p) = playing.take_if(|p| BOARD_SLOTS.contains(p)) {
+                    if let Some(p) = playing.take_if(|p| save.records.stack(records::LEVELS).contains(p)) {
                         audio::stop_sound(track(&mut music, p).await);
                     }
                 }
@@ -2008,22 +2015,25 @@ async fn main() {
         }
         let board = over_board(mode);
         let music_on = save.sounds[0] && (!test_run || music_decode);
-        let want = music_on.then(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut turns));
+        let want = music_on.then(|| match mode {
+            Screen::Records => screens::records::platter(&save.records), // the room plays the record on its platter (#852)
+            _ => music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut turns, &save.records),
+        });
         if want != playing {
             if let Some(p) = playing {
                 audio::stop_sound(track(&mut music, p).await);
             }
             if let Some(w) = want {
-                audio::play_sound(track(&mut music, w).await, audio::PlaySoundParams { looped: true, volume: if test_run { 0.0 } else if FOCUS_SLOTS.contains(&w) { 0.45 } else { 0.6 } });
+                audio::play_sound(track(&mut music, w).await, audio::PlaySoundParams { looped: true, volume: if test_run { 0.0 } else if mode == Screen::FocusRun { 0.45 } else { 0.6 } });
             }
             playing = want;
         } else if music_on && !flow.busy(mode) && (!board || mode == Screen::Win) && mode != Screen::FocusRun {
-            if let Some(&next) = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, &turns).iter().find(|&&s| music[s].is_none()) {
+            if let Some(&next) = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, &turns, &save.records).iter().find(|&&s| music[s].is_none()) {
                 track(&mut music, next).await;
             }
         }
         // keep only what plays or is next, so RSS stays near launch instead of climbing to every track decoded
-        let keep = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, &turns);
+        let keep = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, &turns, &save.records);
         for (s, t) in music.iter_mut().enumerate() {
             if playing != Some(s) && !keep.contains(&s) {
                 *t = None;
@@ -2340,9 +2350,7 @@ async fn track(cache: &mut [Option<audio::Sound>; TRACKS.len()], slot: usize) ->
 }
 
 const HARD_SLOTS: [usize; 2] = [4, 22];
-const FOCUS_SLOTS: [usize; 3] = [2, 8, 9];
-const HOME_SLOTS: [usize; 11] = [0, 3, 10, 11, 12, 13, 14, 15, 16, 17, 23];
-const BOARD_SLOTS: [usize; 8] = [1, 5, 6, 7, 18, 19, 20, 21];
+// home, board and focus play each place's record stack (#852, `coven_meta::records`); the boss tracks stay fixed
 
 /// How many tracks each role has started, so the next start takes the next one.
 #[derive(Default)]
@@ -2369,26 +2377,26 @@ fn rotate(slots: &[usize], playing: Option<usize>, turn: &mut usize) -> usize {
 }
 
 /// Which music slot to play: the next focus track on the focus timer, the next board track (a boss track on a
-/// hard level), or the next home track.
-fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, t: &mut Turns) -> usize {
+/// hard level), or the next home track, each from its place's stack in `r`.
+fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, t: &mut Turns, r: &Records) -> usize {
     if focus {
-        rotate(&FOCUS_SLOTS, playing, &mut t.focus)
+        rotate(r.stack(records::FOCUS), playing, &mut t.focus)
     } else if board && hard {
         rotate(&HARD_SLOTS, playing, &mut t.hard)
     } else if board {
-        rotate(&BOARD_SLOTS, playing, &mut t.board)
+        rotate(r.stack(records::LEVELS), playing, &mut t.board)
     } else {
-        rotate(&HOME_SLOTS, playing, &mut t.home)
+        rotate(r.stack(records::HOME), playing, &mut t.home)
     }
 }
 
 /// The tracks worth holding decoded, in the order to decode them: the next focus track on the focus screens, the next
 /// board track (`hard` is the level that opens next: the next one, on Win) and the next home track. Anything else is
 /// evicted. A board or the focus timer never decodes (a synchronous decode would freeze play), except on Win.
-fn next_slots(mode: Screen, hard: bool, t: &Turns) -> Vec<usize> {
-    let next_board = if hard { up_next(&HARD_SLOTS, t.hard) } else { up_next(&BOARD_SLOTS, t.board) };
-    let focus = matches!(mode, Screen::FocusSetup | Screen::FocusRun).then_some(up_next(&FOCUS_SLOTS, t.focus));
-    focus.into_iter().chain([next_board, up_next(&HOME_SLOTS, t.home)]).collect()
+fn next_slots(mode: Screen, hard: bool, t: &Turns, r: &Records) -> Vec<usize> {
+    let next_board = if hard { up_next(&HARD_SLOTS, t.hard) } else { up_next(r.stack(records::LEVELS), t.board) };
+    let focus = matches!(mode, Screen::FocusSetup | Screen::FocusRun).then_some(up_next(r.stack(records::FOCUS), t.focus));
+    focus.into_iter().chain([next_board, up_next(r.stack(records::HOME), t.home)]).collect()
 }
 
 #[cfg(test)]
@@ -2729,7 +2737,8 @@ mod tests {
 
     #[test]
     fn next_slots_are_what_comes_next() {
-        use super::{next_slots as n, Screen::*, Turns};
+        use super::{Screen::*, Turns};
+        let n = |mode, hard, t: &Turns| super::next_slots(mode, hard, t, &Default::default());
         let t = |home, board, focus, hard| Turns { home, board, focus, hard };
         assert_eq!(n(Main, false, &t(1, 1, 0, 0)), [5, 3], "next board track first, then the next home track");
         assert_eq!(n(Main, true, &t(1, 1, 0, 0)), [4, 3], "a hard level opens next: its boss track");
@@ -2740,6 +2749,7 @@ mod tests {
 
     #[test]
     fn every_slot_has_a_track_and_a_role() {
+        use coven_meta::records::{BOARD_SLOTS, FOCUS_SLOTS, HOME_SLOTS};
         let roles: Vec<usize> = [&HARD_SLOTS[..], &FOCUS_SLOTS, &HOME_SLOTS, &BOARD_SLOTS].concat();
         let mut sorted = roles.clone();
         sorted.sort();
@@ -2750,7 +2760,7 @@ mod tests {
     #[test]
     fn every_role_rotates_and_keeps_what_plays() {
         let mut t = super::Turns::default();
-        let mut m = |focus, board, hard, p| super::music_slot(focus, board, hard, p, &mut t);
+        let mut m = |focus, board, hard, p| super::music_slot(focus, board, hard, p, &mut t, &Default::default());
         assert_eq!(m(false, false, false, None), 0);
         assert_eq!(m(false, false, false, Some(0)), 0, "keeps what plays");
         assert_eq!(m(false, true, false, Some(0)), 1, "first board is the original");
@@ -2769,11 +2779,15 @@ mod tests {
         let homes: Vec<usize> = (0..10).map(|_| m(false, false, false, None)).collect();
         assert_eq!(homes, [10, 11, 12, 13, 14, 15, 16, 17, 23, 0], "home walks every home track, then wraps");
         let mut t = super::Turns::default();
-        let mut m = |p| super::music_slot(false, true, false, p, &mut t);
+        let mut m = |p| super::music_slot(false, true, false, p, &mut t, &Default::default());
         let mut playing = Some(m(None));
         assert_eq!(playing, Some(1));
-        playing.take_if(|p| super::BOARD_SLOTS.contains(p)); // Win -> Next level, as the NewLevel effect does
+        playing.take_if(|p| coven_meta::records::BOARD_SLOTS.contains(p)); // Win -> Next level, as the NewLevel effect does
         assert_eq!(m(playing), 5, "Win then Next takes the next board track");
+        let mut r = coven_meta::records::Records::default();
+        r.add(coven_meta::records::FOCUS, 13);
+        let mut t = super::Turns { focus: 3, ..Default::default() };
+        assert_eq!(super::music_slot(true, false, false, None, &mut t, &r), 13, "a record added to focus takes its turn (#852)");
     }
     use super::*;
 

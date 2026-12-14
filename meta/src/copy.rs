@@ -78,6 +78,10 @@ pub struct Bumbleina {
     /// Her handwriting, 0..=2 (#647): Schoolbell, Hi Melody, Gochi Hand.
     #[serde(default)]
     pub hand: u8,
+    /// The outfit she wears, 0..=2 (star dress, overalls, prince coat), changed in the wardrobe (#851) and never by
+    /// her pronouns. None until the wardrobe first changes it: she wears her title's outfit, as before.
+    #[serde(default)]
+    pub worn: Option<u8>,
 }
 
 /// Create's starting choices.
@@ -90,6 +94,7 @@ impl Default for Bumbleina {
             hairstyle: 0,
             outfit: 0,
             hand: 0,
+            worn: None,
         }
     }
 }
@@ -271,6 +276,7 @@ mod tests {
             hairstyle: 0,
             outfit: 2,
             hand: 0,
+            worn: None,
         }
     }
 
