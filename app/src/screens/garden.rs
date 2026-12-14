@@ -233,13 +233,13 @@ impl Plot {
     }
 }
 
-/// A bud's name with each word capitalised.
+/// A bud's name, lowercase like every UI word (#598).
 pub(super) fn bud_name(bud: Bud) -> String {
-    let name = match bud {
+    match bud {
         Bud::Plant(s) => s.name(),
         Bud::Crystal(c) => crate::plants::CRYSTALS[c as usize],
-    };
-    name.split(' ').map(|w| w[..1].to_uppercase() + &w[1..]).collect::<Vec<_>>().join(" ")
+    }
+    .to_lowercase()
 }
 
 /// The plaque's line under a plot's name.
@@ -440,7 +440,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
             if moving.is_some_and(|(t, pot, _)| pot == i && t < 2.9) {
                 p = Plot { bud: p.bud.or(moving.map(|m| m.2)), bloomed: true, frac: 1.0 }; // the harvest is still in the plant
             }
-            let card = format!("{}: {} \u{2728}", p.bud.map_or("empty plot".to_string(), |b| bud_name(b).to_lowercase()), line(&save.garden, i, &p)); // a hold says what grows here (#619)
+            let card = format!("{}: {} \u{2728}", p.bud.map_or("empty plot".to_string(), bud_name), line(&save.garden, i, &p)); // a hold says what grows here (#619)
             let tap = Locket::new(c, r, GREEN as usize).ring(chosen).lit(p.bloomed).hold(&card).draw(jw, &|c| match p.bud {
                 Some(b) => {
                     locket_ground(c, r, matches!(b, Bud::Crystal(_)));
@@ -462,7 +462,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
                     }
                 }
             }
-            place::caption(c, r, &p.bud.map_or("empty plot".to_string(), bud_name).to_lowercase(), chosen, 1.0, m);
+            place::caption(c, r, &p.bud.map_or("empty plot".to_string(), bud_name), chosen, 1.0, m);
             if tap && moving.is_none() && i != pick {
                 SWITCHED.set(get_time());
                 PICK.set(i);
@@ -967,6 +967,6 @@ mod tests {
 
     #[test]
     fn names_are_capitalised_words() {
-        assert_eq!(bud_name(Bud::Plant(Species::BokChoy)), "Bok Choy");
+        assert_eq!(bud_name(Bud::Plant(Species::BokChoy)), "bok choy");
     }
 }

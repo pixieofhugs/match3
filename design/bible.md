@@ -58,11 +58,12 @@ Every colour has one job. Name new colours by job in `app/src/ui/theme.rs`.
 
 ## 4. Type
 
-- **Titles:** Cinzel Decorative, in capitals.
-- **Body:** Mystery Quest.
-- **Handwriting:** Pacifico, for anything written by hand: her cloud, her diary ink, plaques, specimen labels. That pairs it with cream paper (assumed, #598).
-- **Case:** lowercase for all UI words, except proper names (pets, her name, the player's name) and Cinzel titles (#598).
-- **One line of small print at most,** in the house `Caption` style (12), and never an underlined link. Today's minutes live in the scene, not a footer (#597).
+- **Display:** Mystery Quest, the world naming things: titles, the main plates, ribbons, section labels, reward names, big numbers. A name, never a sentence. Sizes 32 · 24 · 18, and 13 for short labels (#647).
+- **Body:** Grandstander 500, the game talking: everything else on the dark UI. Sizes 17 · 15 · 13; 13 is the minimum (#647).
+- **Voice:** her handwriting, the player's pick in Create (Schoolbell, the default; Hi Melody; Gochi Hand). Only on paper or in her cloud, never on the dark UI or a button. Sizes 20 · 15 (#647).
+- **At most 2 faces and 3 sizes on one card or popup.** Every `.px()` snaps to its face's sizes, and `fit` steps down them.
+- **Case:** lowercase for all UI words, except proper names (pets, her name, the player's name) and Display titles, which keep their case (#598). `app/tests/ui_words_lowercase.rs` guards it; proper names go in `app/tests/lowercase.allow`.
+- **One line of small print at most,** in the house `Caption` style (13), and never an underlined link. Today's minutes live in the scene, not a footer (#597).
 
 ## 5. Components
 

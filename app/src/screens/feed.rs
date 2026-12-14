@@ -130,7 +130,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let (press, down, pos, made_up) = hand(&k);
     let (mut hold, home) = (HOLD.get(), HOME.get());
 
-    let back = header(jw, &k, "Feed", true, None);
+    let back = header(jw, &k, "feed", true, None);
     // Bumbleina snacking over the tea table, saying one thing in her cloud; her wish hangs under it as a tag. It starts
     // under the header's title. A food let go anywhere on her feeds her.
     jw.glow(k.p(200.0, 157.0), 130.0 * m, GLOW_LAVENDER.with_alpha(0.3));
@@ -174,7 +174,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         rrect_fill(tag, 10.0 * m, |_| TAG_INK);
         outline(&rrect_points(tag, 10.0 * m), 1.5 * m, BLUSH);
         text(Style::Small.px(11.0 * m).tint(LABEL), &me.fill("{they} {is|are} wishing for"), vec2(tag.center().x, tag.y + 16.0 * m), 0.5);
-        text(Style::Speech.px(15.0 * m).tint(BLUSH), w.name(), vec2(tag.center().x, tag.y + 34.0 * m), 0.5);
+        text(Style::Body.px(17.0 * m).tint(CREAM), w.name(), vec2(tag.center().x, tag.y + 34.0 * m), 0.5);
     }
 
     sheet(&k, 324.0);
@@ -190,7 +190,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     } else {
         (format!("{left} more meal{}", if left == 1 { "" } else { "s" }), "until {they} make{s|} you a gift")
     };
-    text(Style::SpeechLarge.px(18.0 * m).tint(BLUSH), &l1, vec2(x(138.0), y(432.0)), 0.0);
+    text(Style::Body.px(17.0 * m).tint(CREAM), &l1, vec2(x(138.0), y(432.0)), 0.0);
     text(Style::Caption.px(12.0 * m).tint(LABEL), &me.fill(l2), vec2(x(138.0), y(452.0)), 0.0);
     let gift = k.p(344.0, 434.0);
     jw.glow(gift, (30.0 + 4.0 * (now * 2.0).sin()) * m, fade(PINK, 0.4));
@@ -286,8 +286,8 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let mut feed_tap = false;
 
     match chosen {
-        Some(s) => feed_tap = Plate::new(feed, &format!("{} {}", if wished { "Give" } else { "Feed" }, s.name()), Gem::ENERGY).draw(jw).tapped,
-        None => _ = Plate::new(feed, "Feed", Gem::ENERGY).state(State::Disabled { why: "pick a food first \u{2728}" }).draw(jw),
+        Some(s) => feed_tap = Plate::new(feed, &format!("{} {}", if wished { "give" } else { "feed" }, s.name()), Gem::ENERGY).draw(jw).tapped,
+        None => _ = Plate::new(feed, "feed", Gem::ENERGY).state(State::Disabled { why: "pick a food first \u{2728}" }).draw(jw),
     }
     if wished {
         let coin = vec2(feed.right() - 34.0 * m, feed.y - 4.0 * m); // the wish pays moves

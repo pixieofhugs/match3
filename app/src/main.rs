@@ -1333,7 +1333,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
         jw.glow(sc, 40.0 * m, fade(PINK, 0.6 * low));
     }
     screens::mana_orb(sc, 25.0 * m, left as f32 / pl.moves.max(1) as f32, now, low, 0.55 * m);
-    text(Style::Body.px(26.0 * m).tint(CREAM_PALE), &left.to_string(), vec2(sc.x, sc.y + 6.0 * m), 0.5); // Body face: Cinzel's "11" reads as "II"
+    text(Style::Body.px(26.0 * m).tint(CREAM_PALE), &left.to_string(), vec2(sc.x, sc.y + 6.0 * m), 0.5); // Body face: the moves count reads plainer than Display
     text(Style::Caption.px(9.5 * m).tint(SILVER), "moves", vec2(sc.x, sc.y + 18.0 * m), 0.5);
 
     // pause: the moon the board sleeps under (the Pause popup, #363)
@@ -2104,7 +2104,7 @@ fn draw_level_start(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satche
     stage::part(g0 + 1, cast);
     // a card that just closed onto this leaves Cast asleep for a moment, fading up, so a double-tap can't skip it (#458)
     let lit = cast_lit(now, pl.arrived);
-    let cast_tap = Plate::new(cast, "Cast!", Gem::SKY).lit(lit).draw(jw).tapped;
+    let cast_tap = Plate::new(cast, "cast!", Gem::SKY).lit(lit).draw(jw).tapped;
     stage::plain();
     draw_coins(pl, jw, now);
     if close_tap {
@@ -2228,7 +2228,7 @@ fn draw_lose(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Op
     let garden = control::asleep(quiet, || Charm::new(CharmKind::Leaf, gp(0.5), 26.0 * m, "garden").draw(jw));
     let again = k.r(36.0, 700.0, 318.0, 62.0);
     stage::part(8, again);
-    let again = control::asleep(quiet, || Plate::new(again, "Try again", Gem::VIOLET).draw(jw));
+    let again = control::asleep(quiet, || Plate::new(again, "try again", Gem::VIOLET).draw(jw));
     [(again, Event::TryAgain), (garden, Event::Garden)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
 }
 
@@ -2359,7 +2359,7 @@ fn draw_win(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<coven_met
     stage::part(7, k.r(14.0, 560.0, 362.0, 200.0));
     // 14 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the plate (#366)
     let next = k.r(36.0, 574.0, 318.0, 62.0);
-    let next = Plate::new(next, "Next level", Gem::VIOLET).draw(jw);
+    let next = Plate::new(next, "next level", Gem::VIOLET).draw(jw);
 
     // plant: the won seed's sprout, mint; garden: the castle the way home leads to, rose
     let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
@@ -2473,7 +2473,7 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let mut ev = header(jw, &k, "Settings", true, None).then_some(Event::Back);
+    let mut ev = header(jw, &k, "settings", true, None).then_some(Event::Back);
 
     screens::section_head(jw, &k, 78.0, 0, "Sound", now);
     sv(k.r(16.0, 103.0, 358.0, 98.0), 18.0 * m, m); // 98, not 112: the Focus card grew a row for "your charms" (#301)
@@ -2520,12 +2520,12 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
         }
     };
     screens::section_head(jw, &k, 215.0, 4, "Focus", now);
-    rows(240.0, 4, &[("Face-down focus", FaceDown), ("your charms", Charms), ("Distraction apps", Apps), ("Usage access", Usage)], &mut ev, tutorial, calm, facedown);
+    rows(240.0, 4, &[("face-down focus", FaceDown), ("your charms", Charms), ("distraction apps", Apps), ("usage access", Usage)], &mut ev, tutorial, calm, facedown);
 
     screens::section_head(jw, &k, 438.0, 5, name, now);
     sv_calm(k.r(16.0, 463.0, 358.0, 84.0), 18.0 * m, m);
     chibi::draw(bee.art, chibi::Act::Settings, k.r(24.0, 469.0, 60.0, 72.0));
-    text(Style::SpeechLarge.px(20.0 * m).tint(BLUSH), name, vec2(k.p(104.0, 0.0).x, k.p(0.0, 488.0).y), 0.0);
+    text(Style::Body.px(17.0 * m).tint(CREAM), name, vec2(k.p(104.0, 0.0).x, k.p(0.0, 488.0).y), 0.0);
     for (i, label) in ["name and title", "hair and outfit"].into_iter().enumerate() {
         let ry = 492.0 + i as f32 * 24.0;
         text(Style::Body.px(14.0 * m).tint(SILVER), label, vec2(k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y), 0.0);
@@ -2536,10 +2536,10 @@ fn draw_settings(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, f
     }
 
     screens::section_head(jw, &k, 561.0, 2, "About", now);
-    rows(586.0, 2, &[("Play stats", Stats), ("Credits and licences", Soon), ("Back up save", Soon), ("Tutorial", Tutorial), ("Calm pages", Calm)], &mut ev, tutorial, calm, facedown);
+    rows(586.0, 2, &[("play stats", Stats), ("credits and licences", Soon), ("back up save", Soon), ("tutorial", Tutorial), ("calm pages", Calm)], &mut ev, tutorial, calm, facedown);
     let fy = k.p(0.0, 834.0).y; // the About card grew two rows, so the footer drops to clear it
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 14.0 * m, MOON_GLOW);
-    text(Style::Speech.px(14.0 * m).tint(LABEL), &format!("Starshine Sigils · v{}", env!("CARGO_PKG_VERSION")), vec2(k.p(195.0, 0.0).x, fy), 0.5);
+    text(Style::Caption.px(13.0 * m).tint(LABEL), &format!("starshine sigils · v{}", env!("CARGO_PKG_VERSION")), vec2(k.p(195.0, 0.0).x, fy), 0.5);
     ev
 }
 
@@ -2597,7 +2597,7 @@ fn draw_bank_empty(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     icon::draw(Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m, WHITE);
     let focus = k.r(36.0, 580.0, 318.0, 62.0);
     stage::part(5, focus);
-    let focus = Plate::new(focus, "Focus together", Gem::VIOLET).draw(jw);
+    let focus = Plate::new(focus, "focus together", Gem::VIOLET).draw(jw);
     let gp = screens::garland(k.p(120.0, 674.0), k.p(270.0, 674.0), 12.0 * m, 10, 5, m);
     stage::part(6, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
     let garden = Charm::new(CharmKind::Leaf, gp(0.5), 26.0 * m, "garden").draw(jw);
@@ -3041,6 +3041,11 @@ async fn main() {
         me.pronouns = coven_meta::copy::Pronouns::they_them();
         save.bumbleina = Some(me.clone());
     }
+    // SIGILS_HAND=n writes her lines in hand n (#647), to shoot each handwriting
+    if let Some(n) = std::env::var("SIGILS_HAND").ok().and_then(|n| n.parse().ok()).filter(|_| test_run) {
+        me.hand = n;
+        save.bumbleina = Some(me.clone());
+    }
     // SIGILS_HE=1 makes her he/him, to shoot the boy art
     if test_run && std::env::var("SIGILS_HE").is_ok() {
         me.pronouns = coven_meta::copy::Pronouns::he_him();
@@ -3260,8 +3265,8 @@ async fn main() {
     let icon_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("icons"); // the UI's sigil icons (#218)
     let spell_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("spell"); // the spell in every state (#600)
     bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(me.outfit as usize); // desktop testing: open on the rig preview
-    // desktop testing (with SIGILS_BANK): SIGILS_PACIFICO=1 loads the Body face from Pacifico, to see every Body string follow it
-    ui::text::load(test_run && std::env::var("SIGILS_PACIFICO").is_ok());
+    // desktop testing (with SIGILS_BANK): SIGILS_BODY_SWAP=1 loads the Body face from the first hand, to see every Body string follow it
+    ui::text::load(test_run && std::env::var("SIGILS_BODY_SWAP").is_ok());
     let mut music: [Option<audio::Sound>; TRACKS.len()] = Default::default(); // decoded on first need (#344)
     let mut playing = None;
     let mut home_turn = 0;
@@ -3293,6 +3298,7 @@ async fn main() {
             t.frame(mode, &mut flow, &mut save, clock.now);
         }
         fake_taps();
+        ui::text::set_hand(me.hand as usize); // Create's picks show live; leaving Create unsaved puts it back
         ui::text::warm();
         if let Some((out, pts, k, phase, t0, m0, s0, sfx0, seen, log_, locals)) = ghost.as_mut() {
             let now = get_time();

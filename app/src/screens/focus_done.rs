@@ -143,7 +143,7 @@ fn news_fit(parts: &[&str], w: impl Fn(&str) -> f32, dot: f32, avail: f32) -> (V
 
 /// The buds card's button: See when something bloomed, else Garden, never a road to an empty Bloom (#257).
 fn buds_button(new: usize) -> (&'static str, Event) {
-    if new > 0 { ("See", Event::OpenBloom) } else { ("Garden", Event::Garden) }
+    if new > 0 { ("see", Event::OpenBloom) } else { ("garden", Event::Garden) }
 }
 
 /// The break begins (#301), once the cast has landed: the spell small with its moves, Bumbleina sending her off the
@@ -307,7 +307,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     if Charm::new(CharmKind::Wand, gp(0.72), 26.0 * m, "focus again").phase(1.7).draw(jw).tapped {
         ev = Some(Event::OpenFocus);
     }
-    if Plate::new(k.r(36.0, 708.0, 318.0, 62.0), "Play", Gem::VIOLET).draw(jw).tapped {
+    if Plate::new(k.r(36.0, 708.0, 318.0, 62.0), "play", Gem::VIOLET).draw(jw).tapped {
 
         ev = Some(Event::OpenLevel);
     }
@@ -333,9 +333,9 @@ mod tests {
 
     #[test]
     fn no_buds_means_no_road_to_an_empty_bloom() {
-        assert_eq!(buds_button(0), ("Garden", Event::Garden));
+        assert_eq!(buds_button(0), ("garden", Event::Garden));
         assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::GardenPlace);
-        assert_eq!(buds_button(2), ("See", Event::OpenBloom));
+        assert_eq!(buds_button(2), ("see", Event::OpenBloom));
         assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::Bloom);
     }
 

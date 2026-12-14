@@ -131,7 +131,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
     // the title is the pronoun pick (#809): her art follows it live
     text(Style::Label.px(13.0 * m).tint(LABEL), "title", vec2(x(16.0), y(366.0)), 0.0);
     let on = TITLES.iter().position(|t| *t == me.title).unwrap_or(usize::MAX);
-    if let Some(i) = Segmented::new(k.r(16.0, 376.0, 358.0, 56.0), &["Princess", "Prince", "Royal", "none"], on).draw() {
+    if let Some(i) = Segmented::new(k.r(16.0, 376.0, 358.0, 56.0), &["princess", "prince", "royal", "none"], on).draw() {
         (me.title, me.pronouns) = (TITLES[i], TITLES[i].pronouns());
     }
 
@@ -154,7 +154,14 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
         me.hairstyle = i as u8;
     }
 
-    if Plate::new(k.r(16.0, 772.0, 358.0, 56.0), "Save", Gem::VIOLET).draw(jw).tapped {
+    // her handwriting (#647): each tag says hello in its own hand; her lines follow the pick live
+    text(Style::Label.px(13.0 * m).tint(LABEL), "handwriting", vec2(x(16.0), y(642.0)), 0.0);
+    let hello = format!("hi, i'm\n{}!", me.cleaned().name);
+    if let Some(i) = control::hand_tags(jw, &k, 654.0, &[hello.as_str(); crate::ui::text::HANDS], me.hand as usize) {
+        me.hand = i as u8;
+    }
+
+    if Plate::new(k.r(16.0, 772.0, 358.0, 56.0), "save", Gem::VIOLET).draw(jw).tapped {
         type_in(None);
         *me = me.cleaned();
         save.meet(me.clone());

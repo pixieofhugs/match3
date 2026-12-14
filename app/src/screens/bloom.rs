@@ -103,7 +103,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     // Harvest is the plate; under it, the quieter choices, said plainly: leave it growing, or (a shimmer) keep it on the shelf
     let can_keep = b.shimmer && species.is_some();
     let harvest = k.r(36.0, 676.0, 318.0, 62.0);
-    let harvest = Plate::new(harvest, if species.is_some() { "Harvest \u{b7} +1 food" } else { "Harvest" }, Gem::MINT).draw(jw);
+    let harvest = Plate::new(harvest, if species.is_some() { "harvest \u{b7} +1 food" } else { "harvest" }, Gem::MINT).draw(jw);
     let (lx, kx) = if can_keep { (k.p(110.0, 0.0).x, k.p(280.0, 0.0).x) } else { (cx, cx) };
     let ly = y(782.0);
     text(Style::Speech.px(17.0 * m).tint(BLUSH), "leave it in the cup", vec2(lx, ly), 0.5);
@@ -158,7 +158,7 @@ pub(crate) fn packet(jw: &Jewels, c: Vec2, s: f32, gem: u8, now: f32) {
 fn empty(g: &coven_meta::garden::Garden, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let back = header(jw, &k, "Bloom", true, None);
+    let back = header(jw, &k, "bloom", true, None);
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     let no_seeds = g.seeds.iter().all(|s| s.grows_in_caves());
@@ -175,7 +175,7 @@ fn empty(g: &coven_meta::garden::Garden, jw: &Jewels) -> Option<Event> {
     jw.glow(c - vec2(0.0, 23.0 * m), 160.0 * m, GLOW_LAVENDER.with_alpha(0.3));
     text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.7)), "an empty cup", vec2(c.x, c.y + 5.0 * m), 0.5);
     let why = if no_seeds { "no seeds yet! win a level to find one \u{2728}" } else { "every cup is busy growing! a harvest frees one \u{2728}" };
-    if Plate::new(k.r(24.0, 638.0, 342.0, 56.0), "Plant a seed", Gem::MINT).state(if can_plant { State::Normal } else { State::Disabled { why } }).draw(jw).tapped {
+    if Plate::new(k.r(24.0, 638.0, 342.0, 56.0), "plant a seed", Gem::MINT).state(if can_plant { State::Normal } else { State::Disabled { why } }).draw(jw).tapped {
         return Some(Event::OpenPot);
     }
     back.then_some(Event::Back)
