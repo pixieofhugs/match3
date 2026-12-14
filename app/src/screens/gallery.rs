@@ -68,7 +68,7 @@ pub(crate) fn fx(jw: &Jewels, u: f32) {
     text(Style::Gallery.px(14.0 * u).tint(LABEL), "teacup twirl", vec2(w / 2.0, board.bottom() + 20.0 * u), 0.5);
 }
 
-/// Desktop preview (SIGILS_GALLERY=runes, #922): the twenty record runes, each on its sleeve with its name.
+/// Desktop preview (SIGILS_GALLERY=runes, #922): the twenty record runes, each on its sleeve with its name, then on its record label.
 pub(crate) fn runes(jw: &Jewels) {
     let k = Mock::new();
     let m = k.m;
@@ -78,6 +78,9 @@ pub(crate) fn runes(jw: &Jewels) {
         let gem = [Gem::AMBER, Gem::VIOLET, Gem::SKY][coven_meta::records::PLACES.iter().position(|&p| p == place).unwrap_or(0)];
         super::records::sleeve_of(jw, c, 1.3, 1.0, (super::records::RUNE0 + i, gem), false, m);
         text(Style::Gallery.px(11.0 * m).tint(LABEL), name, c + vec2(8.0 * m, 44.0 * m), 0.5);
+        // and on the spinning label, at the record player's own disc size
+        let l = k.p(39.0 + (i % 7) as f32 * 52.0, 670.0 + (i / 7) as f32 * 56.0);
+        super::records::label_of(jw, l, 100.0 * m, (super::records::RUNE0 + i, gem), 0.0, m);
     }
 }
 

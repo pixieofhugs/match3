@@ -185,7 +185,6 @@ pub(super) fn sleeve_of(jw: &Jewels, c: Vec2, s: f32, a: f32, (pic, gem): (usize
 /// A record on the platter, turned by `spin`: grooves, a sheen turning with it, its label showing the cover picture.
 fn disc(jw: &Jewels, c: Vec2, r: f32, slot: usize, spin: f32, m: f32) {
     let (_, _, pic, gem) = record(slot);
-    let col = GEMS[gem];
     dot(c, r, VINYL);
     for g in 0..6 {
         ring(c, r * (0.42 + g as f32 * 0.1), 0.7 * m, fade(SILVER, 0.16));
@@ -196,6 +195,12 @@ fn disc(jw: &Jewels, c: Vec2, r: f32, slot: usize, spin: f32, m: f32) {
         let pts: Vec<Vec2> = (0..=8).map(|j| c + Vec2::from_angle(s0 + j as f32 * 0.06) * r * 0.78).collect();
         light(&pts, 1.0, WHITE, 0.25, m);
     }
+    label_of(jw, c, r, (pic, gem), spin, m);
+}
+
+/// A record's label for a cover picture and colour, sized for a disc of radius `r`: the gallery shows every rune this way.
+pub(super) fn label_of(jw: &Jewels, c: Vec2, r: f32, (pic, gem): (usize, usize), spin: f32, m: f32) {
+    let col = GEMS[gem];
     dot(c, r * 0.24, mix(col, NIGHT_FACE, 0.45));
     cover_art(pic, c, r * 0.0105 / m.max(0.01) * m.max(1.0), col, 1.0, m);
     ring(c, r * 0.22, 1.2 * m, mix(col, WHITE, 0.5));
