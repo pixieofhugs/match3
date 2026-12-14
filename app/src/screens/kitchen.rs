@@ -655,9 +655,11 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
         let left = (ing.held(&save.garden, &save.barn) + if real { in_pot } else { 0 }).saturating_sub(in_pot);
         let r = if picked { 29.0 } else { 25.0 } * m * g;
         let gem = if matches!(ing, Ingredient::Plant(_)) { GREEN as usize } else { SUN_GEM };
-        // used up: State::Disabled's veil, and its tap says why (so `put` below needn't)
-        let state = if left == 0 { State::Disabled { why: NONE_LEFT } } else { State::Normal };
-        Locket::new(c, r, gem).ring(picked).state(state).draw(jw, &|c| ingredient(art, ing, c, r * 1.05));
+        Locket::new(c, r, gem).ring(picked).draw(jw, &|c| ingredient(art, ing, c, r * 1.05));
+        // used up: only State::Disabled's veil; the tap stays Normal so `put` says why once, on release
+        if left == 0 {
+            State::Disabled { why: NONE_LEFT }.paint(None, Shape::Round(c, r), m);
+        }
         if left > 0 && lit == Some(ing) {
             draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.55));
         }
