@@ -205,10 +205,10 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (BankEmpty | Pause | FocusDone | Reunion, Garden, _) => (GardenPlace, vec![]),
         (Main | FocusDone | Onboard(Beat::Cast) | BreakOver, OpenLevel, _) => (LevelStart, vec![]),
         (Main | GardenPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
-        (Main | Bloom | GardenPlace, OpenPot, _) => (PotSheet, vec![]), // Bloom's "Plant a seed" when every cup is empty (#258)
+        (Main | Bloom, OpenPot, _) => (GardenPlace, vec![]), // planting is the Garden's seed tray (#656); Bloom's "Plant a seed" when every cup is empty (#258)
         (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
         // the won board is done with, so planting moves on to the next level
-        (Win, OpenPot, _) => (PotSheet, vec![Effect::NewLevel]),
+        (Win, OpenPot, _) => (GardenPlace, vec![Effect::NewLevel]),
         (Win, OpenCaves, _) => (CavesPlace, vec![Effect::NewLevel]),
         (Main | Bloom | GardenPlace | CavesPlace, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHouse, _) => (House, vec![]),
@@ -769,7 +769,8 @@ mod tests {
 
     #[test]
     fn main_opens_every_home_and_care_screen_and_each_goes_back() {
-        for (ev, to) in [(OpenFocus, FocusSetup), (OpenPot, PotSheet), (OpenFeed, Feed), (OpenHouse, House), (OpenMap, Map), (OpenJournal, Journal)] {
+        assert_eq!(next(Main, OpenPot, false), (GardenPlace, vec![]), "planting opens the Garden's seed tray (#656)");
+        for (ev, to) in [(OpenFocus, FocusSetup), (OpenFeed, Feed), (OpenHouse, House), (OpenMap, Map), (OpenJournal, Journal)] {
             assert_eq!(next(Main, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (Main, vec![]));
         }
@@ -779,8 +780,8 @@ mod tests {
             assert_eq!(next(to, Back, false), (from, vec![]));
         }
         assert_eq!(next(Bloom, Back, false), (Main, vec![]));
-        // the Garden opens the herbarium, the seed tin's planting and the pantry's feeding, each back to Main
-        for (ev, to) in [(OpenHerbarium, Herbarium), (OpenPot, PotSheet), (OpenFeed, Feed)] {
+        // the Garden opens the herbarium and the pantry's feeding, each back to Main
+        for (ev, to) in [(OpenHerbarium, Herbarium), (OpenFeed, Feed)] {
             assert_eq!(next(GardenPlace, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (Main, vec![]));
         }
@@ -842,7 +843,7 @@ mod tests {
 
     #[test]
     fn win_plants_a_seed_and_moves_on_a_level() {
-        assert_eq!(next(Win, OpenPot, false), (PotSheet, vec![Effect::NewLevel]));
+        assert_eq!(next(Win, OpenPot, false), (GardenPlace, vec![Effect::NewLevel]), "Win's plant locket lands on the Garden's tray (#656)");
         assert_eq!(next(Win, OpenCaves, false), (CavesPlace, vec![Effect::NewLevel]), "a mushroom seed is planted in the Caves");
         assert_eq!(next(CavesPlace, OpenFeed, false), (Feed, vec![]));
     }
@@ -868,8 +869,7 @@ mod tests {
         save.starter_gift();
         assert_eq!(first(save.bumbleina.is_some(), save.gifted, None, save.roll_due()), Main);
         // and planting goes back to it
-        assert_eq!(next(Main, OpenPot, false), (PotSheet, vec![]));
-        assert_eq!(next(PotSheet, Back, false), (Main, vec![]));
+        assert_eq!(next(Main, OpenPot, false), (GardenPlace, vec![]));
     }
 
     #[test]
@@ -890,8 +890,7 @@ mod tests {
 
     #[test]
     fn an_empty_bloom_can_plant() {
-        assert_eq!(next(Bloom, OpenPot, false), (PotSheet, vec![]));
-        assert_eq!(next(PotSheet, Back, false), (Main, vec![]));
+        assert_eq!(next(Bloom, OpenPot, false), (GardenPlace, vec![]));
     }
 
     #[test]
@@ -1256,7 +1255,7 @@ mod tests {
         assert_eq!(route(Onboard(Beat::Cast), OpenLevel, false, focusing, false), (Onboard(Beat::Cast), vec![]));
         // the wand goes back to the running session; garden, herbarium and journal stay open
         assert_eq!(route(Main, OpenFocus, false, focusing, false), (FocusRun, vec![]));
-        for (ev, to) in [(OpenPot, PotSheet), (OpenJournal, Journal)] {
+        for (ev, to) in [(OpenPot, GardenPlace), (OpenJournal, Journal)] {
             assert_eq!(route(Main, ev, false, focusing, false), (to, vec![]));
         }
         assert_eq!(route(Map, OpenGarden, false, focusing, false), (GardenPlace, vec![]));
