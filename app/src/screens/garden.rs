@@ -6,6 +6,7 @@ use super::place::{self, ease, pop};
 use super::*;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
+use crate::ui::plant_fx::{watering_drop, IMPACT, WATER_END};
 use coven_meta::garden::{Bud, Category, Garden, Species, BLOOM_MIN, GREEN};
 use coven_meta::Save;
 use std::cell::{Cell, RefCell};
@@ -317,7 +318,9 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
     let held = moving.map(|(t, _, bud)| (t, bud));
     let stage_now = if held.is_some_and(|(t, _)| t < 2.9) { Stage::Bloom } else { shown.stage() };
     let bud_now = shown.bud.or(held.filter(|&(t, _)| t < 3.0).map(|(_, b)| b)); // the pot is already empty: the plant tucks away, the mound stays
-    hero(jw, &k, big, bee, art, bud_now, shown.bloomed || held.is_some(), stage_now, held.map(|(t, _)| t), e, now);
+    let planting = PLANTED.with_borrow(|v| v.iter().find(|p| p.pot == pick).map(|p| age(p.t) as f32));
+    let watered = WATERED.with_borrow(|v| v.iter().rev().find(|(_, i)| *i == pick).map(|(at, _)| (get_time() - at) as f32));
+    hero(jw, &k, big, bee, art, planting, watered, bud_now, shown.bloomed || held.is_some(), stage_now, held.map(|(t, _)| t), e, now);
     if moving.is_none() {
         let name = shown.bud.map_or("empty plot".to_string(), bud_name);
         place::plaque(big, &name, &line(&save.garden, pick, &shown), m);
@@ -460,7 +463,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     let tray = moving.is_none() && shown.bud.is_none();
     if tray {
-        seed_tray(save, store, jw, &k, big, pick, art, e, now);
+        seed_tray(save, store, jw, &k, big, pick, art, e);
     }
     let todo = act(&save.garden, pick);
     if let (None, Some(label), false) = (moving, todo.label(), tray) {
@@ -505,14 +508,14 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
             text(Style::Body.px(15.0 * m).tint(fade(BUTTER, 1.0 - u * u)), &format!("+{} min", coven_meta::garden::WATER_MIN), c + vec2(0.0, -(34.0 + 26.0 * ease(u)) * m), 0.5);
         }
     }
-    planted_puffs(jw, &k, art, vec2(big.center().x, big.bottom() - 110.0 * m), m, now);
+    planted_puffs(jw, &k, art, pick, vec2(big.center().x, big.bottom() - 110.0 * m), m);
     ev
 }
 
 /// The hero: a night garden inside the arch. Sky, the far isles with the castle, the cloud-isle bed with its little
 /// fence, the plant, fireflies and the rain cloud. Only the plant, the cloud and the fireflies move.
 #[allow(clippy::too_many_arguments)]
-fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3], bud: Option<Bud>, bloomed: bool, stage: Stage, t: Option<f32>, e: f32, now: f32) {
+fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3], planting: Option<f32>, watered: Option<f32>, bud: Option<Bud>, bloomed: bool, stage: Stage, t: Option<f32>, e: f32, now: f32) {
     let m = k.m;
     let pts = lancet_pts(r);
     let bed = vec2(r.center().x, r.bottom() - 110.0 * m);
@@ -625,11 +628,25 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3],
     let wu = ((get_time() - WIGGLED.get()) / 0.4) as f32;
     let wiggle = if (0.0..1.0).contains(&wu) { (wu * TAU * 3.0).sin() * 5.0 * m * (1.0 - wu) } else { 0.0 };
     let press = if get_time() - PRESSED.get() < 0.08 { 0.96 } else { 1.0 }; // the hero is a button (#701)
+    // Hold on the planted seed for a beat before the rain starts.
+    let drop_age = planting.map(|t| t - RAIN_START).or(watered)
+        .filter(|t| (0.0..WATER_END).contains(t));
+    let spring = planting.map_or(1.0, |t| {
+        let since_hit = t - RAIN_START - IMPACT;
+        if screen::reduced() { ease(since_hit / 0.20) } else { pop(since_hit, 0.0, 0.38) }
+    });
+    let dip = if planting.is_none() && !screen::reduced() {
+        drop_age.map_or(0.0, |t| {
+            let u = ((t - IMPACT) / 0.24).clamp(0.0, 1.0);
+            (u * std::f32::consts::PI).sin() * 0.12
+        })
+    } else { 0.0 };
     let base = bed - vec2(-wiggle, (1.0 + hop) * m);
-    let h = 150.0 * m * press * (1.0 - squash + (now * 1.4).sin() * 0.008) * arrive * tuck;
+    let h = 150.0 * m * press * (1.0 - squash + (now * 1.4).sin() * 0.008) * arrive * tuck * spring * (1.0 - dip);
     match bud {
         Some(b) if h > 1.0 => grown(art, b, stage, base, super::pot_sheet::bloom_h_fit(art, b, h, 210.0 * m)),
         Some(_) => {}
+        None if planting.is_some() => {}
         None => {
             soil_mound(bed + vec2(0.0, -4.0 * m), 30.0 * m, m, now);
             jewel::sparkle(bed + vec2(0.0, -30.0 * m), 14.0 * m * (0.7 + 0.3 * (now * 2.0).sin()), now * 20.0, fade(WHITE, 0.85));
@@ -659,7 +676,11 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3],
     let showering = t.is_some_and(|t| (0.3..1.4).contains(&t));
     let raining = (bud.is_some() && !bloomed) || showering;
     let cc = vec2(r.center().x + 22.0 * m, r.y + 150.0 * m);
-    if raining {
+    if let Some(t) = drop_age {
+        let soil = bed + vec2(if planting.is_some() { 0.0 } else { 15.0 }, -3.0) * m;
+        watering_drop(cc + vec2(-20.0, 28.0) * m, soil, t, m);
+    }
+    if raining && drop_age.is_none() && planting.is_none_or(|t| t >= RAIN_START + WATER_END) {
         for i in 0..14 {
             let u = (now * 0.9 + jewel::hash(160, i)) % 1.0;
             let x = cc.x + (jewel::hash(161, i) - 0.5) * 100.0 * m;
@@ -670,7 +691,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3],
             }
         }
     }
-    super::pot_sheet::rain_cloud(jw, cc, 0.85 * m, GEMS[GREEN as usize], raining, now);
+    super::pot_sheet::rain_cloud(jw, cc, 0.85 * m, GEMS[GREEN as usize], if let Some(t) = planting { t >= RAIN_START } else { raining }, now);
     chibi::draw(bee.art, chibi::Act::Garden, k.r(210.0, 173.0, 110.0, 127.0)); // by the rain cloud, watering the plot; every art's wing tip stays inside the arch
     place::hero_frame(jw, &pts, GREEN as usize, m, now);
 }
@@ -819,10 +840,12 @@ struct Planted {
     landed: bool,
 }
 
-/// The packet's short eased arc up over the soil, then its dive in; the puff after.
-const FLY: f64 = 0.3;
-const DIVE: f64 = 0.22;
-const PUFF: f64 = 0.9;
+// Keep the original 0.52 s landing and 1.42 s finish. The cloud gathers its first drop after contact.
+const FLY: f32 = 0.18;
+const RELEASE: f32 = FLY + 0.10;
+const SEED_LAND: f32 = RELEASE + 0.24;
+const RAIN_START: f32 = SEED_LAND;
+const PUFF: f32 = 0.90;
 
 /// What a use of a packet does (#656).
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -863,12 +886,10 @@ fn age(t: f64) -> f64 {
 /// Plots whose seed is still flying in, so their sprout waits; a seed reaching the soil this frame pops in, with its
 /// sound and the Pick buzz.
 fn in_flight(buzz: bool) -> Vec<usize> {
-    let now = get_time();
     PLANTED.with_borrow_mut(|v| {
-        v.retain(|p| age(p.t) < FLY + DIVE + PUFF);
-        for p in v.iter_mut().filter(|p| !p.landed && age(p.t) >= FLY + DIVE) {
+        v.retain(|p| age(p.t) < f64::from((SEED_LAND + PUFF).max(RAIN_START + WATER_END)));
+        for p in v.iter_mut().filter(|p| !p.landed && age(p.t) >= f64::from(SEED_LAND)) {
             p.landed = true;
-            SWITCHED.set(now);
             sfx::play("pop-1");
             crate::platform::buzz(buzz, crate::platform::Buzz::Pick);
         }
@@ -896,11 +917,8 @@ fn tray_seeds(save: &Save) -> Vec<(Species, usize, bool, bool)> {
 
 /// One packet: the paper pouch in its rarity's colour with the plant printed on its front, the count, and its mark.
 #[allow(clippy::too_many_arguments)]
-fn tray_packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: Species, n: usize, wish: bool, recipe: bool, k: f32, m: f32, now: f32) {
-    super::bloom::packet(jw, c, k, super::pot_sheet::RARITY_GEM[s.rarity() as usize], now);
-    if super::pot_sheet::has_art(Bud::Plant(s)) {
-        super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, c + vec2(0.0, 46.0 * k), 45.0 * k);
-    }
+fn tray_packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: Species, n: usize, wish: bool, recipe: bool, k: f32, m: f32) {
+    super::bloom::packet(jw, art, c, k, s, 0.0);
     crate::ui::plant_fx::count_badge(c + vec2(36.0 * k, 44.0 * k), n, m);
     let mk = c + vec2(-36.0 * k, -44.0 * k);
     if wish {
@@ -915,7 +933,7 @@ fn tray_packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: Species, n: usize, wi
 /// used. A swish up on a packet plants it in the picked plot, a drag let go on another empty plot's locket plants it
 /// there, a tap plants it in the picked plot, and a sideways move turns the shelf's page.
 #[allow(clippy::too_many_arguments)]
-fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, pick: usize, art: [&Plants; 3], e: f32, now: f32) {
+fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, pick: usize, art: [&Plants; 3], e: f32) {
     let m = k.m;
     let seeds = tray_seeds(save);
     if seeds.is_empty() {
@@ -941,12 +959,12 @@ fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, p
         if g <= 0.0 {
             return;
         }
-        tray_packet(jw, art, c, s, count, wish, recipe, 0.42 * m * g * a.max(1.0), m, now);
+        tray_packet(jw, art, c, s, count, wish, recipe, (0.51 * a.max(1.0)).min(0.62) * m * g, m);
         if a == 0.0 {
-            draw_rectangle(c.x - 18.0 * m, c.y - 21.0 * m, 36.0 * m, 44.0 * m, fade(NIGHT_FACE, 0.6)); // a ghost where the lifted one sat
+            draw_rectangle(c.x - 21.0 * m, c.y - 24.0 * m, 42.0 * m, 52.0 * m, fade(NIGHT_FACE, 0.6)); // a ghost where the lifted one sat
         }
         if !floating {
-            place::caption(c + vec2(0.0, 2.0 * m), 22.0 * m, s.name(), false, 1.0, m);
+            place::caption(c + vec2(0.0, 7.0 * m), 22.0 * m, s.name(), false, 1.0, m);
         }
     });
     let Some((i, from, lifted)) = used else { return };
@@ -966,23 +984,34 @@ fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, p
     }
 }
 
-/// Each seed just planted: its packet flies a short eased arc up over the soil and dives in shrinking to a fifth, then
-/// the soil puffs on the bed and, at half size, on its plot's locket.
-fn planted_puffs(jw: &Jewels, k: &Mock, art: [&Plants; 3], bed: Vec2, m: f32, now: f32) {
-    let over = bed - vec2(0.0, 40.0 * m);
+/// Follow the printed packet to the left of the bed, then follow one kernel from its open seam to the soil.
+fn planted_puffs(jw: &Jewels, k: &Mock, art: [&Plants; 3], pick: usize, bed: Vec2, m: f32) {
+    let packet = bed + vec2(-62.0, -63.0) * m;
+    let scale = 0.62 * m;
+    let seam = packet + vec2(10.0, -46.0) * scale;
+    let soil = bed - vec2(0.0, 4.0 * m);
     for p in PLANTED.with_borrow(|v| v.clone()) {
-        let age = age(p.t);
-        if age < FLY {
-            let u = (age / FLY) as f32;
-            let at = p.from.lerp(over, ease(u)) - vec2(0.0, 50.0 * m * (u * std::f32::consts::PI).sin());
-            tray_packet(jw, art, at, p.seed, 1, false, false, 0.62 * m, m, now);
-        } else if age < FLY + DIVE {
-            let u = ((age - FLY) / DIVE) as f32;
-            tray_packet(jw, art, over.lerp(bed, u * u), p.seed, 1, false, false, 0.62 * m * (1.0 - 0.8 * u), m, now);
-        } else {
-            let u = ((age - FLY - DIVE) / PUFF) as f32;
-            crate::ui::plant_fx::soil_puff(jw, bed, u, 1.0, m);
-            crate::ui::plant_fx::soil_puff(jw, lockets(k, p.pot), u, 0.5, m);
+        let t = age(p.t) as f32;
+        if (SEED_LAND..SEED_LAND + PUFF).contains(&t) {
+            crate::ui::plant_fx::soil_puff(jw, lockets(k, p.pot), (t - SEED_LAND) / PUFF, 0.5, m);
+        }
+        if p.pot != pick { continue; }
+
+        let arrive = ease(t / FLY);
+        let retreat = ease((t - RELEASE - 0.08) / 0.16);
+        if retreat < 1.0 {
+            let lift = if screen::reduced() { 0.0 } else { 30.0 * (std::f32::consts::PI * arrive).sin() };
+            let at = p.from.lerp(packet, arrive) + vec2(-20.0 * retreat, -lift + 8.0 * retreat) * m;
+            let size = scale * (1.0 - retreat);
+            let open = ease((t - FLY) / (RELEASE - FLY));
+            super::bloom::packet(jw, art, at, size, p.seed, open);
+        }
+        if t >= RELEASE {
+            let u = ((t - RELEASE) / (SEED_LAND - RELEASE)).clamp(0.0, 1.0);
+            let buried = ease((t - RAIN_START - IMPACT) / 0.14);
+            if buried < 1.0 {
+                crate::ui::plant_fx::release_seed(jw, seam, soil, u, buried, m);
+            }
         }
     }
 }

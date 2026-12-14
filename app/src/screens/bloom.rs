@@ -139,19 +139,28 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     save.garden.blooms.iter().all(|b| b.seen).then_some(Event::Back)
 }
 
-/// A seed packet centred on `c`, `s` per mockup px: a paper pouch with a folded top and its rarity's gem.
-pub(crate) fn packet(jw: &Jewels, c: Vec2, s: f32, gem: u8, now: f32) {
-    let body = Rect::new(c.x - 40.0 * s, c.y - 46.0 * s, 80.0 * s, 100.0 * s);
-    rrect_fill(grow(body, 3.0 * s), 12.0 * s, |_| OUTLINE);
-    rrect_fill(body, 10.0 * s, |t| mix(JAR_TOP, JAR_FOOT, t));
-    let flap = Rect::new(body.x, body.y, body.w, 22.0 * s);
-    rrect_fill(flap, 8.0 * s, |t| mix(jewel::LIGHT[gem as usize], jewel::GEMS[gem as usize], t));
-    for i in 0..8 {
-        let x = body.x + (i as f32 + 0.5) * body.w / 8.0;
-        draw_triangle(vec2(x - 5.0 * s, flap.bottom()), vec2(x + 5.0 * s, flap.bottom()), vec2(x, flap.bottom() + 5.0 * s), jewel::GEMS[gem as usize]);
+/// The crop portrait sits inside a silver oval on the folded paper. The clasp follows the flap as it opens.
+pub(crate) fn packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: f32, seed: coven_meta::garden::Species, open: f32) {
+    use coven_meta::garden::Species::*;
+    let dye = match seed {
+        Corn | Sunflower | Chanterelle => SUN_GOLD,
+        Pumpkin | Peach | Morel => GEMS[1],
+        Tomato | Cherry | Strawberry | Rose | Dragonfruit => PINK,
+        Blueberry | Lavender | Glowcap | Moonflower => HERB_LAVENDER,
+        Edamame | Watermelon | BokChoy => LEAF_PALE,
+        _ => TIN_MINT,
+    };
+    let gem = super::pot_sheet::RARITY_GEM[seed.rarity() as usize] as usize;
+    let foil = if seed.rarity() == Rarity::Common { SILVER } else { LIGHT[gem] };
+    crate::ui::plant_fx::packet_paper(c, s, dye, foil, open);
+    let bud = Bud::Plant(seed);
+    if let Some((set, i)) = super::pot_sheet::art_of(art, bud) {
+        let h = set.bloom_h_fit(i, 50.0 * s, 51.0 * s);
+        set.draw(i, Stage::Bloom, c + vec2(0.0, 9.0 * s + h * 0.5), h);
+    } else {
+        icon::draw(Icon::Seeds, c + vec2(0.0, 9.0 * s), 28.0 * s, SHEET_INK);
     }
-    jw.draw(gem, vec2(c.x, c.y + 14.0 * s), 16.0 * s, now, 4900, Pose::default());
-    outline(&rrect_points(body, 10.0 * s), 2.0 * s, SILVER);
+    crate::ui::plant_fx::packet_flap(jw, c, s, dye, foil, open);
 }
 
 /// No bloom to show: an empty cup. Says why, and offers the way forward (#258).
