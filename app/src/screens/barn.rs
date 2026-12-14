@@ -281,7 +281,11 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
         let landed = (0..items).filter(|&j| t.is_some_and(|t| t >= LAND + j as f32 * GAP)).count() as u32;
         let n = (save.barn.pantry.iter().sum::<u32>() + if taken { 0 } else { landed }).saturating_sub(if taken { items - landed } else { 0 });
         if place::pantry_locket(jw, pantry, n, &landings, m, now, &|c, w| good(a, c, w * 1.25, 1.0, 0.0)) {
-            why_not("the pantry shelf is still being built \u{2728}"); // shortcut: no shelf holds the Barn's goods yet
+            if level >= coven_meta::kitchen::wakes() {
+                ev = Some(Event::OpenKitchen); // the Kitchen cooks with these goods
+            } else {
+                why_not(&format!("eggs keep for the kitchen, it wakes at lv {} \u{2728}", coven_meta::kitchen::wakes()));
+            }
         }
     }
     if let Some(t) = t {

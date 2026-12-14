@@ -285,7 +285,6 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
                 bowl_front(vec2(c, floor - 30.0 * m), m);
             }
             if i == 1 && pantry.is_empty() {
-                text(Style::Body.px(14.0 * m).tint(LABEL), "no food yet", vec2(c, floor + 22.0 * m), 0.5);
                 blocked(Rect::new(c - 55.0 * m, floor - 100.0 * m, 110.0 * m, 130.0 * m), "this bowl fills when we harvest a bloom ✨");
             }
             continue;
@@ -337,10 +336,11 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     shelf.dots(jw, x(195.0), y(ly - 16.0), m, now);
 
     let feed = k.r(30.0, 754.0, 330.0, 60.0);
-    let mut feed_tap = false;
+    let (mut feed_tap, mut grow_tap) = (false, false);
 
     match chosen {
         Some(s) => feed_tap = Plate::new(feed, &format!("{} {}", if wished { "give" } else { "feed" }, s.name()), Gem::ENERGY).draw(jw).tapped,
+        None if pantry.is_empty() => grow_tap = Plate::new(feed, EMPTY_PLATE, Gem::MINT).draw(jw).tapped,
         None => _ = Plate::new(feed, "feed", Gem::ENERGY).state(State::Disabled { why: "pick a food first \u{2728}" }).draw(jw),
     }
     if wished {
@@ -351,10 +351,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     }
     match chosen {
         Some(s) if feed_tap => feed_on(pick, save, store, s, wished, chosen_bowl),
-        Some(_) => {}
-        None => {
-            blocked(feed, "nothing to eat yet! harvest a bloom in the garden ✨");
-        }
+        _ => {}
     }
     // carrying (#617): a press on a bowl that goes up past CARRY_PX lifts the food and it follows the finger
     if let Some(mut h) = hold {
@@ -400,8 +397,11 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     (back || outside_tap(&k, 324.0, mid_edit(pick, true), her)).then(|| {
         pick.1 = None;
         Event::Back
-    })
+    }).or(grow_tap.then_some(Event::OpenGarden))
 }
+
+/// The plate under an empty pantry: the way to the Garden, where food grows (#969).
+const EMPTY_PLATE: &str = "grow some";
 
 /// Feeds `s` (Give when it is her wish) from `bowl`: the plate's press and a bowl dropped on her both come here.
 fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, s: Food, wished: bool, bowl: Vec2) {
@@ -565,6 +565,12 @@ fn shown(mut pantry: Vec<(Species, usize)>, want: Option<Species>) -> Vec<(Speci
 mod tests {
     use super::*;
     use crate::screen::{next, Event, Screen};
+
+    #[test]
+    fn an_empty_pantry_plate_points_at_the_garden() {
+        assert_eq!(EMPTY_PLATE, "grow some");
+        assert_eq!(crate::screen::next(Screen::Feed, Event::OpenGarden, false).0, Screen::GardenPlace);
+    }
 
     #[test]
     fn the_bite_meets_the_food_then_settles_before_the_star_lands() {
