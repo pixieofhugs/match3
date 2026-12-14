@@ -293,6 +293,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
     let moving = moment(&save.garden);
     let pick = moving.map_or(PICK.get(), |(_, pot, _)| pot).min(n.saturating_sub(1));
     let mut ev = None;
+    // #656 prototype: an empty picked plot shows the seed tray on this page, not PotSheet
+    let tray = std::env::var("SIGILS_TRAY").is_ok();
 
     // parts (#357): the header, the hero, the picker row, the plate and the lockets under it
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
@@ -308,6 +310,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
     let stage_now = if held.is_some_and(|(t, _)| t < 2.9) { Stage::Bloom } else { shown.stage() };
     let bud_now = shown.bud.or(held.filter(|&(t, _)| t < 3.0).map(|(_, b)| b)); // the pot is already empty: the plant tucks away, the mound stays
     hero(jw, &k, big, bee, art, bud_now, shown.bloomed || held.is_some(), stage_now, held.map(|(t, _)| t), e, now);
+    planted_puffs(jw, &k, art, vec2(big.center().x, big.bottom() - 110.0 * m), pick, m, now);
     if moving.is_none() {
         let name = shown.bud.map_or("empty plot".to_string(), bud_name);
         place::plaque(big, &name, &line(&save.garden, pick, &shown), m);
@@ -320,6 +323,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
                     WIGGLED.set(get_time()); // nothing to do but wait: show how long
                     why_not(&line(&save.garden, pick, &shown));
                 }
+                Act::Plant if tray => {} // the tray below is already the answer
                 a => {
                     ev = perform(save, pick, a, get_time());
                     if a == Act::Harvest {
@@ -469,7 +473,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
             }
         } else if let (Some(lv), true) = (sleeping, i == n) {
             place::sleeping(jw, c, r, &format!("lv {lv}"), &format!("this plot is napping till lv {lv} \u{2728}"), m);
-        } else {
+        } else if !tray {
             let seeds = save.garden.seeds.iter().filter(|s| !s.grows_in_caves()).count();
             seed_tin(jw, c, r, m, 3);
             place::caption(c, r, &format!("seeds \u{b7} {seeds}"), true, 1.0, m);
@@ -482,6 +486,10 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
     }
     // the plate, the herbarium and the pantry
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
+    if tray && moving.is_none() && plot(&save.garden, pick).bud.is_none() {
+        seed_tray(save, store, jw, &k, big, pick, art, e, now);
+        return ev;
+    }
     let todo = act(&save.garden, pick);
     if let (None, Some(label)) = (moving, todo.label()) {
         if place::plate_w(jw, &k, label, todo.gem(), e, 206.0) {
@@ -968,5 +976,205 @@ mod tests {
     #[test]
     fn names_are_capitalised_words() {
         assert_eq!(bud_name(Bud::Plant(Species::BokChoy)), "Bok Choy");
+    }
+}
+
+/// A seed packet held from the tray (#656 prototype): its index, where the press began, where the finger is, lifted.
+#[derive(Clone, Copy)]
+struct Carry {
+    i: usize,
+    from: Vec2,
+    at: Vec2,
+    lifted: bool,
+}
+thread_local! {
+    static CARRY: Cell<Option<Carry>> = const { Cell::new(None) };
+    /// A packet let go off the soil, floating back: which seed, where, when.
+    static HOME: Cell<Option<(coven_meta::garden::Species, Vec2, f64)>> = const { Cell::new(None) };
+    /// Seeds just planted: when, and in which plot, for the soil puff.
+    static PLANTED: RefCell<Vec<(f64, usize, coven_meta::garden::Species, Vec2)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The seeds to offer, one packet per species with its count: her wish first, then a found recipe's missing
+/// ingredient, then the rest in the order they were found. (wish, recipe) say which mark a packet wears.
+fn tray_seeds(save: &Save) -> Vec<(coven_meta::garden::Species, usize, bool, bool)> {
+    use coven_meta::kitchen::Ingredient;
+    let mut v: Vec<(coven_meta::garden::Species, usize, bool, bool)> = vec![];
+    for &s in save.garden.seeds.iter().filter(|s| !s.grows_in_caves()) {
+        match v.iter_mut().find(|e| e.0 == s) {
+            Some(e) => e.1 += 1,
+            None => {
+                let need = save.kitchen.book.iter().any(|d| d.ingredients().contains(&Ingredient::Plant(s))) && Ingredient::Plant(s).held(&save.garden, &save.barn) == 0
+                    || std::env::var("SIGILS_TRAY_NEED").is_ok_and(|v| v == s.name()); // a shot's stand-in
+                v.push((s, 1, save.want == Some(s), need));
+            }
+        }
+    }
+    v.sort_by_key(|e| (!e.2, !e.3));
+    v
+}
+
+/// One packet: the paper pouch in its rarity's colour with the plant printed on its front, the count, and its mark.
+fn tray_packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: coven_meta::garden::Species, n: usize, wish: bool, recipe: bool, k: f32, m: f32, now: f32) {
+    let gem = super::pot_sheet::RARITY_GEM[s.rarity() as usize];
+    super::bloom::packet(jw, c, k, gem, now);
+    if super::pot_sheet::has_art(Bud::Plant(s)) {
+        super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, c + vec2(0.0, 46.0 * k), 45.0 * k);
+    }
+    if n > 1 {
+        let bc = c + vec2(36.0 * k, 44.0 * k);
+        draw_circle(bc.x, bc.y, 9.0 * m, OUTLINE);
+        draw_circle(bc.x, bc.y, 8.0 * m, SILVER);
+        text(Style::Small.px(11.0 * m).tint(INK), &n.to_string(), vec2(bc.x, bc.y + 4.0 * m), 0.5);
+    }
+    let mk = c + vec2(-36.0 * k, -44.0 * k);
+    if wish {
+        jw.glow(mk, 16.0 * m, fade(PINK, 0.5));
+        super::feed::heart(mk, 9.0 * m, PINK);
+    } else if recipe {
+        super::kitchen::recipe_book(jw, mk, 10.0 * m, m);
+    }
+}
+
+/// The seed tray (#656 prototype), where the plate sits while the picked plot is empty. Drag a packet up onto the soil
+/// in the arch or onto any empty plot's locket and it is planted there; a tap plants it in the picked plot.
+#[allow(clippy::too_many_arguments)]
+fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, pick: usize, art: [&Plants; 3], e: f32, now: f32) {
+    let m = k.m;
+    let seeds = tray_seeds(save);
+    let bed = vec2(big.center().x, big.bottom() - 110.0 * m);
+    let n = save.garden.pots.len();
+    let plant = |save: &mut Save, pot: usize, s: coven_meta::garden::Species, from: Vec2| {
+        let level = save.progress.level();
+        if save.garden.pots.get(pot).copied().flatten().is_some() {
+            return;
+        }
+        if save.garden.pour_at(pot, Some(s), GREEN, 0, level).is_none() {
+            why_not(&format!("we need more {0} {MANA}! matching {0} gems in a level makes it \u{2728}", colour_name(GREEN)));
+            return;
+        }
+        sfx::play("pop-1");
+        PLANTED.with_borrow_mut(|p| p.push((get_time(), pot, s, from)));
+        PICK.set(pot);
+        store.write(save);
+    };
+    if seeds.is_empty() {
+        text(Style::Label.px(13.0 * m).tint(LABEL), "no seeds yet! win a level to find one \u{2728}", k.p(195.0, 770.0), 0.5);
+        return;
+    }
+    let area = k.r(9.0, 712.0, 372.0, 116.0);
+    let shelf = super::parts::shelf(7, area, seeds.len(), 74.0 * m, 0);
+    shelf.clip();
+    let (press, down, pos, _) = super::feed::hand(k);
+    let mut carry = CARRY.get();
+    let home = HOME.get();
+    let lifted = carry.filter(|d| d.lifted).map(|d| seeds[d.i.min(seeds.len() - 1)].0).or(home.map(|h| h.0));
+    let y = k.p(0.0, 758.0).y;
+    for (i, &(s, count, wish, recipe)) in seeds.iter().enumerate() {
+        let g = pop(e, 0.55 + 0.08 * i.min(4) as f32, 0.35);
+        if g <= 0.0 || !shelf.shown(i) {
+            continue;
+        }
+        let c = vec2(shelf.x(i), y);
+        let away = lifted == Some(s);
+        tray_packet(jw, art, c, s, count, wish, recipe, 0.42 * m * g, m, now);
+        if away {
+            super::bloom::packet(jw, c, 0.42 * m, 4, now); // a ghost where the lifted one sat
+            draw_rectangle(c.x - 18.0 * m, c.y - 21.0 * m, 36.0 * m, 44.0 * m, fade(NIGHT_FACE, 0.6));
+        }
+        place::caption(c + vec2(0.0, 2.0 * m), 22.0 * m, s.name(), false, 1.0, m);
+        let hit = Rect::new(c.x - 30.0 * m, c.y - 30.0 * m, 60.0 * m, 70.0 * m);
+        if press && carry.is_none() && hit.contains(pos) && area.contains(pos) {
+            carry = Some(Carry { i, from: pos, at: pos, lifted: false });
+        }
+        if shelf.tapped(hit) {
+            plant(save, pick, s, c);
+        }
+    }
+    shelf.unclip();
+    shelf.dots(jw, k.p(195.0, 0.0).x, k.p(0.0, 830.0).y, m, now);
+    // a packet let go off the soil floats home
+    if let Some((s, from, t0)) = home {
+        let u = ((get_time() - t0) / super::feed::FLOAT_HOME).min(1.0) as f32;
+        match seeds.iter().position(|e| e.0 == s).filter(|_| u < 1.0) {
+            None => HOME.set(None),
+            Some(i) => {
+                let p = from.lerp(vec2(shelf.x(i), y), ease(u)) - vec2(0.0, 30.0 * m * (u * std::f32::consts::PI).sin());
+                tray_packet(jw, art, p, s, 1, false, false, 0.42 * m, m, now);
+            }
+        }
+    }
+    // the drop targets: the soil in the arch, or any empty plot's locket
+    let target = |p: Vec2| -> Option<usize> {
+        if p.distance(bed) < 95.0 * m {
+            return Some(pick);
+        }
+        (0..n).find(|&i| save.garden.pots[i].is_none() && p.distance(crate::ui::control::lockets(k, i)) < 34.0 * m)
+    };
+    if let Some(mut d) = carry {
+        if down {
+            d.at = pos;
+        }
+        match super::feed::carry_step(pos - d.from, m).filter(|_| !d.lifted && down) {
+            Some(true) => {
+                d.lifted = true;
+                super::parts::shelf_cancel();
+            }
+            Some(false) => carry = None,
+            None => {}
+        }
+        let held = d.at - vec2(0.0, 30.0 * m);
+        let over = if d.lifted { target(held) } else { None };
+        if carry.is_some() && d.lifted {
+            // every place it can land glows softly; the one under it glows bright
+            for i in (0..n).filter(|&i| save.garden.pots[i].is_none()) {
+                let c = crate::ui::control::lockets(k, i);
+                jw.glow(c, 38.0 * m, fade(BUTTER, if over == Some(i) && held.distance(bed) >= 95.0 * m { 0.6 } else { 0.22 }));
+            }
+            jw.glow(bed, 110.0 * m, fade(BUTTER, if over.is_some() && held.distance(bed) < 95.0 * m { 0.5 } else { 0.18 }));
+            let (s, ..) = seeds[d.i];
+            tray_packet(jw, art, held, s, 1, false, false, 0.62 * m, m, now);
+        }
+        carry = carry.map(|_| d);
+        if carry.is_some() && !down {
+            carry = None;
+            match over {
+                Some(pot) => plant(save, pot, seeds[d.i].0, held),
+                None if d.lifted => HOME.set(Some((seeds[d.i].0, held, get_time()))),
+                None => {}
+            }
+        }
+    }
+    CARRY.set(carry);
+}
+
+/// Where a seed just went in (#656 prototype): the packet dives into the soil (0.22 s), then a ring, crumbs and a sparkle.
+fn planted_puffs(jw: &Jewels, k: &Mock, art: [&Plants; 3], bed: Vec2, pick: usize, m: f32, now: f32) {
+    const DIVE: f64 = 0.22;
+    PLANTED.with_borrow_mut(|v| v.retain(|(t, ..)| get_time() - t < DIVE + 0.9));
+    for (t, pot, sp, from) in PLANTED.with_borrow(|v| v.clone()) {
+        let age = get_time() - t;
+        let to = if pot == pick { bed } else { crate::ui::control::lockets(k, pot) };
+        if age < DIVE {
+            let u = (age / DIVE) as f32;
+            tray_packet(jw, art, from.lerp(to, u * u), sp, 1, false, false, 0.62 * m * (1.0 - 0.8 * u), m, now);
+            continue;
+        }
+        let u = ((age - DIVE) / 0.9) as f32;
+        let mut spots = vec![crate::ui::control::lockets(k, pot)];
+        if pot == pick {
+            spots.push(bed);
+        }
+        for (j, c) in spots.into_iter().enumerate() {
+            let s = if j == 0 { 0.5 } else { 1.0 };
+            draw_ellipse_lines(c.x, c.y, (20.0 + 60.0 * ease(u)) * m * s, (6.0 + 18.0 * ease(u)) * m * s, 0.0, 2.0 * m, fade(CREAM, 1.0 - u));
+            for i in 0..7u32 {
+                let a = -std::f32::consts::PI * (0.15 + 0.7 * i as f32 / 6.0);
+                let p = c + Vec2::from_angle(a) * (10.0 + 46.0 * ease(u)) * m * s + vec2(0.0, 40.0 * u * u * m * s);
+                draw_circle(p.x, p.y, 3.0 * m * s * (1.0 - u), fade(SOIL_HI, 1.0 - u));
+            }
+            jw.glow(c - vec2(0.0, 10.0 * m * s), 40.0 * m * s, fade(GEMS[GREEN as usize], 0.6 * (1.0 - u)));
+            jewel::sparkle(c - vec2(0.0, (14.0 + 30.0 * u) * m * s), 12.0 * m * s * (1.0 - u), 0.0, fade(WHITE, 1.0 - u));
+        }
     }
 }
