@@ -14,13 +14,18 @@ use std::f32::consts::PI;
 use super::sweep::{self, Sweep};
 
 /// One pick travels independently so the next plant can be picked immediately.
-const PICK_FLIGHT: f32 = 0.42;
+const LIFT: f32 = 0.18;
+const PICK_FLIGHT: f32 = 0.62;
+const RECEIPT: f32 = 0.78;
 
 #[derive(Clone, Copy)]
 pub(super) struct PickedCrop {
     time: f64,
     bud: Bud,
     from: Vec2,
+    height: f32, // bloom height at the source, in mock pixels
+    quick_picks: usize,
+    sounded: bool,
 }
 
 thread_local! {
@@ -65,7 +70,7 @@ pub fn open() {
 /// Desktop testing: holds the harvest moment `t` seconds in, to shoot it.
 pub fn pin_moment(g: &mut Garden, t: f32) {
     if let Some(bud) = pick_crop(g, 0) {
-        CROPS.with_borrow_mut(|v| v.push(PickedCrop::new(bud, Mock::new().p(195.0, 360.0))));
+        CROPS.with_borrow_mut(|v| PickedCrop::record(v, bud, Mock::new().p(195.0, 360.0), 150.0));
         PINNED.set(Some(t));
     }
 }
@@ -149,10 +154,10 @@ pub(super) fn pick_crop(g: &mut Garden, i: usize) -> Option<Bud> {
     Some(bud)
 }
 
-fn harvest(save: &mut Save, store: &Store, i: usize, from: Vec2) {
+fn harvest(save: &mut Save, store: &Store, i: usize, from: Vec2, height: f32) {
     if let Some(bud) = pick_crop(&mut save.garden, i) {
         store.write(save);
-        CROPS.with_borrow_mut(|v| v.push(PickedCrop::new(bud, from)));
+        CROPS.with_borrow_mut(|v| PickedCrop::record(v, bud, from, height));
         crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
         sfx::play(if CROPS.with_borrow(Vec::len) > 1 { "pop-2" } else { "pop-1" });
     }
@@ -284,7 +289,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
                 WIGGLED.set(get_time()); // nothing to do but wait: show how long
                 why_not(&line(&save.garden, pick, &shown));
             }
-            Act::Harvest => harvest(save, store, pick, bed - vec2(0.0, 60.0 * m)),
+            Act::Harvest => harvest(save, store, pick, bed - vec2(0.0, 60.0 * m), 150.0),
             Act::Plant => {}
         }
     }
@@ -308,7 +313,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
     let f = {
         sweep::drive(&mut sweep, press, pointer(), sweep::finger_down(), cell, over, |i| {
             match kind {
-                Picks::Harvest => harvest(save, store, i, lockets(&k, i)),
+                Picks::Harvest => harvest(save, store, i, lockets(&k, i), 32.0),
                 Picks::Water if save.garden.water(i) => {
                     crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
                     sfx::play("pour-mana");
@@ -381,7 +386,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
                 }
             }
             if tap && p.bloomed {
-                harvest(save, store, i, lockets(&k, i));
+                harvest(save, store, i, lockets(&k, i), 32.0);
             } else if tap && i != pick {
                 SWITCHED.set(get_time());
                 PICK.set(i);
@@ -415,7 +420,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
             ev = Some(Event::OpenHerbarium);
         }
         place::caption(hc, 21.0 * m, "herbarium", true, 1.0, m);
-        if CROPS.with_borrow_mut(|crops| draw_harvests(crops, jw, pantry, save.garden.food.len(), PINNED.get(), m)) {
+        if CROPS.with_borrow_mut(|crops| draw_harvests(crops, jw, art, pantry, save.garden.food.len(), PINNED.get(), m)) {
             ev = Some(Event::OpenFeed);
         }
     }
@@ -431,35 +436,98 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
 }
 
 impl PickedCrop {
-    pub(super) fn new(bud: Bud, from: Vec2) -> Self {
-        Self { time: get_time(), bud, from }
+    pub(super) fn record(crops: &mut Vec<Self>, bud: Bud, from: Vec2, height: f32) {
+        let time = get_time();
+        let previous = crops.last().filter(|c| time - c.time <= 0.48 && matches!(c.bud, Bud::Plant(_)));
+        let quick_picks = previous.map_or(1, |c| c.quick_picks + 1);
+        crops.push(Self { time, bud, from, height, quick_picks, sounded: false });
+    }
+
+    /// Lift straight out of the ground, hang for a beat, then swing into the pantry.
+    fn pose(&self, t: f32, pantry: Vec2, m: f32) -> (Vec2, f32) {
+        let up = 1.0 - (1.0 - (t / LIFT).clamp(0.0, 1.0)).powi(3);
+        let travel = ease((t - LIFT) / (PICK_FLIGHT - LIFT));
+        let crest = self.from - vec2(0.0, 54.0 * m * up);
+        let centre = crest.lerp(pantry, travel) - vec2(0.0, 52.0 * m * (PI * travel).sin());
+        let lifted_h = self.height + (68.0 - self.height) * up;
+        (centre, (lifted_h + (19.0 - lifted_h) * travel) * m)
+    }
+
+    fn draw(&self, art: [&Plants; 3], jw: &Jewels, t: f32, pantry: Vec2, m: f32) {
+        let colour = harvest_colour(self.bud);
+        let ground = self.from + vec2(0.0, self.height * 0.40 * m);
+        if t < 0.28 {
+            crate::ui::plant_fx::soil_puff(jw, ground, t / 0.28, 0.72, m);
+        }
+        let (p, h) = self.pose(t, pantry, m);
+        let tail = std::array::from_fn::<_, 5, _>(|i| self.pose((t - (4 - i) as f32 * 0.016).max(0.0), pantry, m).0);
+        crate::ui::light::light(&tail, 1.0, colour, (PI * t / PICK_FLIGHT).sin() * 0.65, m);
+        self.picture(art, p, h);
+    }
+
+    fn picture(&self, art: [&Plants; 3], p: Vec2, h: f32) {
+        if super::pot_sheet::art_of(art, self.bud).is_some() {
+            let h = super::pot_sheet::bloom_h_fit(art, self.bud, h, 1.45 * h);
+            grown(art, self.bud, Stage::Bloom, p + vec2(0.0, h * 0.40), h);
+        } else {
+            produce(p, h * 0.72, 1.0, 0.0, harvest_colour(self.bud));
+        }
     }
 }
 
-/// Draw each crop from its own origin and advance the pantry count when it lands.
-pub(super) fn draw_harvests(crops: &mut Vec<PickedCrop>, jw: &Jewels, pantry: Vec2, food: usize, pinned: Option<f32>, m: f32) -> bool {
-    let time = get_time();
-    let now = time as f32;
-    let age = |c: &PickedCrop| pinned.unwrap_or((time - c.time) as f32);
-    crops.retain(|c| age(c) < PICK_FLIGHT + 0.7);
-    let landed = |c: &PickedCrop| age(c) - if screen::reduced() { 0.0 } else { PICK_FLIGHT };
-    let landings: Vec<_> = crops.iter().filter(|c| matches!(c.bud, Bud::Plant(_))).map(|c| (landed(c), true)).collect();
-    let pending = crops.iter().filter(|c| matches!(c.bud, Bud::Plant(_)) && landed(c) < 0.0).count();
-    let food = food.saturating_sub(pending) as u32;
-    let colour = crops.last().map_or(GEMS[1], |c| harvest_colour(c.bud));
-    let tapped = place::pantry_locket(jw, pantry, food, &landings, m, now, &|c, w| produce(c, w * 1.1, 1.0, 0.0, colour));
-    for crop in crops {
-        let u = age(crop) / PICK_FLIGHT;
-        let c = crop.from;
-        if (0.0..1.0).contains(&u) {
-            if !screen::reduced() {
-                let t = ease(u);
-                let p = c.lerp(pantry, t) - vec2(0.0, 50.0 * m * (PI * t).sin());
-                produce(p, (24.0 - 8.0 * t) * m, 1.0, 0.12 * (PI * t).sin(), harvest_colour(crop.bud));
-            }
-            draw_circle_lines(c.x, c.y, (24.0 + 22.0 * ease(u)) * m, 2.5 * m * (1.0 - u), fade(WHITE, 0.9 * (1.0 - u)));
-            jewel::sparkle(c + vec2(18.0, -18.0) * m * ease(u), 9.0 * m * (1.0 - u), 0.0, fade(BUTTER, 1.0 - u));
+/// Count food still in the air, and show the latest landed crop's running tally.
+fn pantry_arrivals(crops: &[PickedCrop], since_landing: impl Fn(&PickedCrop) -> f32) -> (usize, Option<(f32, &PickedCrop)>) {
+    let mut pending = 0;
+    let mut receipt = None;
+    for crop in crops.iter().filter(|c| matches!(c.bud, Bud::Plant(_))) {
+        let since = since_landing(crop);
+        if since < 0.0 {
+            pending += 1;
+        } else {
+            receipt = Some((since, crop));
         }
+    }
+    (pending, receipt)
+}
+
+/// Arrivals share a receipt. Each crop enters the pantry count on its own landing.
+pub(super) fn draw_harvests(crops: &mut Vec<PickedCrop>, jw: &Jewels, art: [&Plants; 3], pantry: Vec2, food: usize, pinned: Option<f32>, m: f32) -> bool {
+    let time = get_time();
+    let age = |c: &PickedCrop| pinned.unwrap_or((time - c.time) as f32);
+    let calm = screen::reduced();
+    let duration = if calm { 0.0 } else { PICK_FLIGHT };
+    crops.retain(|c| age(c) < duration + RECEIPT);
+    // One quiet landing closes a handful. A late frame after leaving the Garden stays silent.
+    if let Some(last) = crops.last_mut() {
+        let since = age(last) - duration;
+        if !last.sounded && since >= 0.0 {
+            last.sounded = true;
+            if !calm && pinned.is_none() && since < 0.12 {
+                sfx::play("land");
+            }
+        }
+    }
+    let (pending, receipt) = pantry_arrivals(crops, |c| age(c) - duration);
+    let pulse = receipt.filter(|_| !calm).map(|(since, _)| (since, false));
+    let tapped = place::pantry_locket(jw, pantry, food.saturating_sub(pending) as u32, pulse.as_slice(), m, time as f32, &|c, w| {
+        if let Some((_, crop)) = receipt {
+            crop.picture(art, c, w * 1.85);
+        } else {
+            produce(c, w * 1.1, 1.0, 0.0, GEMS[1]);
+        }
+    });
+    for crop in crops.iter() {
+        let t = age(crop);
+        if calm {
+            jw.glow(crop.from, 56.0 * m, fade(harvest_colour(crop.bud), 0.7 * (1.0 - ease(t / 0.28))));
+        } else if t < PICK_FLIGHT {
+            crop.draw(art, jw, t, pantry, m);
+        }
+    }
+    if let Some((since, crop)) = receipt {
+        let alpha = 1.0 - ease((since - 0.48) / (RECEIPT - 0.48));
+        let kick = if calm { 0.0 } else { (1.0 - ease(since / 0.18)) * 4.0 };
+        text(Style::Body.px((25.0 + kick) * m).tint(fade(BUTTER, alpha)), &format!("+{}", crop.quick_picks), pantry - vec2(0.0, 37.0 + kick) * m, 0.5);
     }
     tapped
 }
@@ -906,6 +974,22 @@ mod tests {
         }
         // Bloom's harvest goes on to Feed, which still closes to the Garden
         assert!(opened_from(true, Bloom, Feed));
+    }
+
+    #[test]
+    fn a_handful_tallies_as_each_crop_lands_even_after_the_first_receipt_expires() {
+        let picks = [(0.0, 1), (0.15, 2), (0.32, 3)].map(|(time, quick_picks)| PickedCrop {
+            time, from: Vec2::ZERO, height: 32.0, bud: Bud::Plant(Species::Corn),
+            quick_picks, sounded: false,
+        });
+        let tally = |picks: &[PickedCrop], now: f32, flight: f32| {
+            let (pending, receipt) = pantry_arrivals(picks, |c| now - c.time as f32 - flight);
+            (pending, receipt.map(|(_, crop)| crop.quick_picks))
+        };
+        assert_eq!(tally(&picks, 0.4, PICK_FLIGHT), (3, None));
+        assert_eq!(tally(&picks, 0.8, PICK_FLIGHT), (1, Some(2)));
+        assert_eq!(tally(&picks[2..], 1.6, PICK_FLIGHT), (0, Some(3)));
+        assert_eq!(tally(&picks, 0.32, 0.0), (0, Some(3)));
     }
 
     #[test]

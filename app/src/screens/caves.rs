@@ -229,7 +229,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         }
         if shelf.tapped(round_hit(c, r + 10.0 * m)) && moving.is_none() {
             if save.caves.ready(i) && matches!(n.bud, Some(Bud::Plant(_))) {
-                pick_mushroom(save, store, i, c);
+                pick_mushroom(save, store, i, c, 32.0);
             } else if i != pick {
                 SWITCHED.set(get_time());
                 PICK.set(i);
@@ -263,7 +263,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         }
     }
     let pantry = k.p(330.0, 762.0);
-    if e > 1.1 && CROPS.with_borrow_mut(|v| draw_harvests(v, jw, pantry, save.garden.food.len(), None, m)) {
+    if e > 1.1 && CROPS.with_borrow_mut(|v| draw_harvests(v, jw, art, pantry, save.garden.food.len(), None, m)) {
         ev = Some(Event::OpenFeed);
     }
     if let Some((t, _, _, charm)) = moving {
@@ -340,7 +340,7 @@ fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool)
             sfx::play(["pop-1", "pop-2"][POPS.with_borrow(Vec::len).min(1)]);
             POPS.with_borrow_mut(|p| p.push((get_time(), i)));
             if let Hit::Picked(s) = hit {
-                CROPS.with_borrow_mut(|v| v.push(PickedCrop::new(Bud::Plant(s), vec2(shelf.x(i), Mock::new().p(0.0, 648.0).y))));
+                CROPS.with_borrow_mut(|v| PickedCrop::record(v, Bud::Plant(s), vec2(shelf.x(i), Mock::new().p(0.0, 648.0).y), 32.0));
             }
             let (word, rushed, set) = marks(&hit);
             RUSHED.set(RUSHED.get() + rushed);
@@ -407,15 +407,15 @@ fn act(save: &mut Save, store: &Store, i: usize) {
                 why_not(&format!("the charm bench is napping till map level {} \u{2728}", caves::charms_wake()));
             }
         },
-        (Some(Bud::Plant(_)), true) => pick_mushroom(save, store, i, Mock::new().p(195.0, 360.0)),
+        (Some(Bud::Plant(_)), true) => pick_mushroom(save, store, i, Mock::new().p(195.0, 360.0), 160.0),
         _ => {} // growing: nothing to do (the sweep helps it along)
     }
 }
 
-fn pick_mushroom(save: &mut Save, store: &Store, i: usize, from: Vec2) {
+fn pick_mushroom(save: &mut Save, store: &Store, i: usize, from: Vec2, height: f32) {
     if let Some(s) = save.caves.pick(i, &mut save.garden) {
         store.write(save);
-        CROPS.with_borrow_mut(|v| v.push(PickedCrop::new(Bud::Plant(s), from)));
+        CROPS.with_borrow_mut(|v| PickedCrop::record(v, Bud::Plant(s), from, height));
         sfx::play("pop-1");
         crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
     }
