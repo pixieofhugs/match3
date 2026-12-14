@@ -208,11 +208,6 @@ pub(crate) fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_m
     (vec![format!("my wish: {n}"), line], Some(go))
 }
 
-/// The pot sheet's pick when the wish card's Plant opens it (#694): the wished seed's packet, in green.
-pub(crate) fn wish_pot_pick(g: &coven_meta::garden::Garden, want: Option<coven_meta::garden::Species>) -> Option<(usize, u8)> {
-    Some((screens::pot_sheet::held(g).iter().position(|h| Some(h.0) == want)?, coven_meta::garden::GREEN))
-}
-
 #[cfg(test)]
 mod wish_card_tests {
     use super::*;
@@ -250,16 +245,13 @@ mod wish_card_tests {
     }
 
     #[test]
-    fn plant_opens_the_pot_sheet_on_the_wished_seed() {
+    fn plant_it_opens_the_garden_on_a_plot() {
         use coven_meta::garden::{Garden, GREEN, POUR};
         let mut g = Garden { seeds: vec![Species::Pumpkin, Species::Glowcap, Species::Kale, Species::Pumpkin, Species::BokChoy], ..Default::default() };
         g.mana[GREEN as usize] = POUR;
         let want = Some(Species::BokChoy);
         let step = g.wish_step(&Default::default(), want);
         assert_eq!(wish_card(want, step, &coven_meta::copy::Bumbleina::default()).1, Some(("plant it", Event::OpenPot)));
-        let pick = wish_pot_pick(&g, want).expect("bok choy is held");
-        assert_eq!(screens::pot_sheet::held(&g)[pick.0].0, Species::BokChoy);
-        assert_eq!(pick, (2, GREEN), "pumpkin, kale, bok choy: the mushroom waits in the Caves");
     }
 }
 

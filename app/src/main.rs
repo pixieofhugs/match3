@@ -1989,10 +1989,8 @@ async fn main() {
         // the wish card's button: its Plant opens the tray with the wished seed first (#694, #656)
         if screens::marked_go() {
             let step = save.garden.wish_step(&save.caves, save.want);
-            let picked = evs.contains(&Event::OpenPot).then(|| screens::main_screen::wish_pot_pick(&save.garden, save.want)).flatten();
-            pot_pick = picked.unwrap_or(pot_pick);
             let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
-            log::log("wish_card", &format!("go={go} planted_wish={}", picked.is_some() as u8));
+            log::log("wish_card", &format!("go={go}"));
         }
         if is_key_pressed(KeyCode::Back) {
             evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins

@@ -35,18 +35,35 @@ fn scripted() -> Option<usize> {
 /// The tray: `n` items drawn by `item(i, centre, scale or alpha, held)`; `lift(i)` says whether item i can be carried
 /// (one that can't still answers a tap). `key` keeps the shelf's page. Returns the item used this frame.
 pub(super) fn tray(jw: &Jewels, k: &Mock, key: u8, n: usize, target: Rect, lift: &dyn Fn(usize) -> bool, item: &dyn Fn(usize, Vec2, f32, bool)) -> Option<usize> {
+    tray_at(jw, k, key, n, k.r(9.0, 708.0, 372.0, 120.0), target, false, lift, item).map(|u| u.0)
+}
+
+/// Where the lifted item is this frame, for a place to light up under it.
+pub(super) fn held(m: f32) -> Option<Vec2> {
+    CARRY.get().filter(|d| d.lifted).map(|d| d.at - vec2(0.0, 34.0 * m))
+}
+
+/// Sends item `i` floating home from `from`, for a use that was refused.
+pub(super) fn float_home(i: usize, from: Vec2) {
+    HOME.set(Some((i, from, get_time())));
+}
+
+/// `tray` on a shelf of `area`, returning (item, where it was used from, lifted). With `any`, a lifted item let go anywhere is used (#656
+/// plants wherever it is let go); without, only over `target`, and anywhere else it floats home.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn tray_at(jw: &Jewels, k: &Mock, key: u8, n: usize, area: Rect, target: Rect, any: bool, lift: &dyn Fn(usize) -> bool, item: &dyn Fn(usize, Vec2, f32, bool)) -> Option<(usize, Vec2, bool)> {
     let m = k.m;
-    let area = k.r(9.0, 708.0, 372.0, 120.0);
     let y = k.p(0.0, 752.0).y;
     // the tray itself: a soft silver shelf line in light
-    light(&[k.p(24.0, 800.0), k.p(366.0, 800.0)], 1.0, SILVER, 0.35, m);
+    light(&[vec2(area.x + 15.0 * m, k.p(0.0, 800.0).y), vec2(area.right() - 15.0 * m, k.p(0.0, 800.0).y)], 1.0, SILVER, 0.35, m);
     let shelf = super::parts::shelf(key, area, n, 78.0 * m, 0);
     shelf.clip();
-    let (press, down, pos, _) = super::feed::hand(k);
-    let mut carry = CARRY.get();
+    let (press, down, pos, made_up) = super::feed::hand(k);
+    let mut carry = CARRY.get().filter(|d| d.i < n);
     let home = HOME.get();
     let away = carry.filter(|d| d.lifted).map(|d| d.i).or(home.map(|h| h.0));
     let mut used = None;
+    
     for i in 0..n {
         if !shelf.shown(i) {
             continue;
@@ -54,15 +71,17 @@ pub(super) fn tray(jw: &Jewels, k: &Mock, key: u8, n: usize, target: Rect, lift:
         let c = vec2(shelf.x(i), y);
         item(i, c, if away == Some(i) { 0.0 } else { 1.0 }, false);
         let hit = Rect::new(c.x - 34.0 * m, c.y - 36.0 * m, 68.0 * m, 76.0 * m);
-        if press && carry.is_none() && hit.contains(pos) && area.contains(pos) {
-            carry = Some(Carry { i, from: pos, at: pos, lifted: false });
+        // a made-up press (SIGILS_CARRY) starts on the first item
+        if press && carry.is_none() && (if made_up { i == 0 } else { hit.contains(pos) && area.contains(pos) }) {
+            let from = if made_up { c } else { pos };
+            carry = Some(Carry { i, from, at: from, lifted: false });
         }
         if shelf.tapped(hit) {
-            used = Some(i);
+            used = Some((i, c, false));
         }
     }
     shelf.unclip();
-    shelf.dots(jw, k.p(195.0, 0.0).x, k.p(0.0, 830.0).y, m, get_time() as f32);
+    shelf.dots(jw, area.center().x, k.p(0.0, 830.0).y, m, get_time() as f32);
     if let Some((i, from, t0)) = home {
         let u = ((get_time() - t0) / super::feed::FLOAT_HOME).min(1.0) as f32;
         if u >= 1.0 {
@@ -84,21 +103,22 @@ pub(super) fn tray(jw: &Jewels, k: &Mock, key: u8, n: usize, target: Rect, lift:
             None => {}
         }
         let held = d.at - vec2(0.0, 34.0 * m);
-        let over = d.lifted && target.contains(held);
+        let on = d.lifted && target.contains(held);
+        let over = on || d.lifted && any;
         if carry.is_some() && d.lifted {
-            jw.glow(target.center(), target.w * 0.6, fade(BUTTER, if over { 0.4 } else { 0.14 }));
+            jw.glow(target.center(), target.w * 0.6, fade(BUTTER, if on { 0.4 } else { 0.14 }));
             item(d.i, held, 1.35, true);
         }
         carry = carry.map(|_| d);
         if carry.is_some() && !down {
             carry = None;
             if over {
-                used = Some(d.i);
+                used = Some((d.i, held, true));
             } else if d.lifted {
                 HOME.set(Some((d.i, held, get_time())));
             }
         }
     }
     CARRY.set(carry);
-    used.or_else(scripted).filter(|&i| i < n)
+    used.or_else(|| scripted().map(|i| (i, vec2(shelf.x(i), y), false))).filter(|u| u.0 < n)
 }
