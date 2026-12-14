@@ -91,11 +91,20 @@ fn strokes(name: &str, c: Vec2, s: f32) -> Vec<Vec<Vec2>> {
             };
             vec![tube(-14.0, 0.0), tube(0.0, 0.0), tube(14.0, 0.0), vec![p(-26.0, -10.0), p(26.0, -10.0)], vec![p(-14.0, 6.0), p(-9.0, 6.0)], vec![p(-5.0, 0.0), p(5.0, 0.0)], vec![p(9.0, 10.0), p(19.0, 10.0)]]
         }
-        // the shop: a purse of starshine, a star rising out of it
-        "shop" => {
-            let mut purse = arc(p(0.0, 12.0), 24.0 * s, 20.0 * s, -PI * 0.65, PI * 1.65, 22);
-            purse.push(purse[0]);
-            vec![purse, vec![p(-14.0, -6.0), p(-8.0, -12.0), p(0.0, -8.0), p(8.0, -12.0), p(14.0, -6.0)], vec![p(0.0, -30.0), p(3.0, -23.0), p(10.0, -20.0), p(3.0, -17.0), p(0.0, -10.0), p(-3.0, -17.0), p(-10.0, -20.0), p(-3.0, -23.0), p(0.0, -30.0)]]
+        // the wardrobe: a dress on its hanger, a star on the skirt
+        "wardrobe" => {
+            let mut hook = vec![p(0.0, -24.0), p(0.0, -29.0)];
+            hook.extend(arc(p(4.0, -29.0), 4.0 * s, 4.0 * s, PI, 2.0 * PI, 6));
+            let mut collar = arc(p(0.0, -12.0), 10.0 * s, 6.0 * s, 0.0, PI, 8);
+            collar.reverse();
+            vec![
+                hook,
+                vec![p(-26.0, -12.0), p(0.0, -24.0), p(26.0, -12.0), p(-26.0, -12.0)],
+                vec![p(-10.0, -12.0), p(-15.0, -2.0), p(-8.0, 4.0), p(-26.0, 32.0), p(26.0, 32.0), p(8.0, 4.0), p(15.0, -2.0), p(10.0, -12.0)],
+                collar,
+                vec![p(-8.0, 4.0), p(8.0, 4.0)],
+                vec![p(0.0, 12.0), p(2.0, 17.0), p(7.0, 19.0), p(2.0, 21.0), p(0.0, 26.0), p(-2.0, 21.0), p(-7.0, 19.0), p(-2.0, 17.0), p(0.0, 12.0)],
+            ]
         }
         _ => vec![],
     }
@@ -111,7 +120,7 @@ fn colour(name: &str) -> Color {
         "caves" => Gem::VIOLET,
         "kitchen" => Gem::AMBER,
         "research" => Gem::ROSE,
-        "shop" => Gem::SKY,
+        "wardrobe" => Gem::SKY,
         _ => Gem::VIOLET,
     }]
 }
@@ -130,7 +139,7 @@ fn status(name: &str, s: &coven_meta::Save, lit: bool) -> String {
         }
         "kitchen" if lit => "dinner's ready".into(),
         "barn" | "caves" if lit => "ready to collect".into(),
-        "shop" => "new things to light".into(),
+        "wardrobe" => "3 outfits".into(),
         _ => "all quiet".into(),
     }
 }
@@ -161,7 +170,7 @@ fn place(jw: &Jewels, name: &str, c: Vec2, sc: f32, u: f32, s: &coven_meta::Save
     if lit {
         jewel::sparkle(c + vec2(46.0, -44.0) * sc * m, 12.0 * m * (0.7 + 0.3 * (now * 2.6).sin()), 0.0, LAMP);
     }
-    let ty = c.y + 52.0 * sc * m;
+    let ty = c.y + 64.0 * sc * m;
     let t = ease((u - 0.5) / 0.4);
     text(Style::SectionLabel.px(15.0 * m).tint(fade(if awake { CREAM } else { SILVER }, t)), name, vec2(c.x, ty), 0.5);
     let line = match (wakes, soon) {
@@ -237,38 +246,71 @@ pub fn draw(which: Which, s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
             }
         }
         Which::House => {
-            // the house itself, one silver outline: walls, roof, chimney, two floors
-            let (l, r, top, eave, floor) = (k.p(40.0, 0.0).x, k.p(350.0, 0.0).x, k.p(0.0, 108.0).y, k.p(0.0, 236.0).y, k.p(0.0, 742.0).y);
-            let cx = (l + r) / 2.0;
-            let shell = [vec2(l, floor), vec2(l, eave), vec2(cx, top), vec2(r, eave), vec2(r, floor), vec2(l, floor)];
-            let u = ease(t / 1.1);
-            light(&shell, u, SILVER, 0.9, m);
-            light(&[k.p(282.0, 168.0), k.p(282.0, 128.0), k.p(312.0, 128.0), k.p(312.0, 190.0)], ease((t - 0.6) / 0.4), SILVER, 0.9, m);
-            for (y, d) in [(398.0, 0.5), (570.0, 0.65)] {
-                light(&[k.p(48.0, y), k.p(342.0, y)], ease((t - d) / 0.5), SILVER, 0.6, m);
-            }
-            // a chimney's wisp when the kitchen's fire is going
-            let smoke: Vec<Vec2> = (0..12).map(|i| k.p(297.0 + (now * 1.2 + i as f32 * 0.6).sin() * 6.0, 122.0 - i as f32 * 5.0)).collect();
-            dotted(&smoke, 6.0 * m, 1.6 * m, fade(SILVER_PALE, 0.35 * ease((t - 1.0) / 0.5)));
-            // rooms: the attic is research, the middle floor the shop, the ground floor the kitchen
-            let rooms: [(&str, Vec2, bool); 3] = [("research", k.p(195.0, 300.0), true), ("shop", k.p(195.0, 470.0), false), ("kitchen", k.p(195.0, 645.0), false)];
-            for (i, &(name, c, soon)) in rooms.iter().enumerate() {
-                let w = if soon { None } else { wakes(name) };
-                // its window: a soft arched frame, so it reads as a room
-                let wu = ease((t - 0.5 - i as f32 * 0.2) / 0.6);
-                let (wl, wr, wt, wb) = (c.x - 62.0 * m, c.x + 62.0 * m, c.y - 70.0 * m, c.y + 40.0 * m);
-                let mut win = vec![vec2(wl, wb), vec2(wl, wt + 30.0 * m)];
-                win.extend(arc(vec2(c.x, wt + 30.0 * m), 62.0 * m, 30.0 * m, PI, 2.0 * PI, 16));
-                win.extend([vec2(wr, wb), vec2(wl, wb)]);
-                light(&win, wu, SILVER, 0.35, m);
-                let rr = place(jw, name, c, 0.95, ((t - 0.4 - i as f32 * 0.2) / 0.9).clamp(0.0, 1.0), s, w, soon, now, m);
-                if name == "shop" {
-                    if tapped(rr) {
-                        ev = Some(Event::OpenStats); // stands in for the shop in this prototype
-                    }
-                } else {
-                    tap(rr, name, w.is_none() && !soon, &mut ev);
+            // a cottage on a cloud, drawn in light: a witch-hat roof with curled tips and scalloped trim, a star on
+            // its peak, a leaning chimney, research in the round attic window, two floors, a door with its lantern
+            let px = |x: f32, y: f32| k.p(x, y);
+            let (l, r, eave, floor) = (48.0, 342.0, 300.0, 744.0);
+            let u = |d: f32, len: f32| ease((t - d) / len);
+            let bez = |a: Vec2, c: Vec2, b: Vec2, n: usize| -> Vec<Vec2> { (0..=n).map(|i| { let f = i as f32 / n as f32; a.lerp(c, f).lerp(c.lerp(b, f), f) }).collect() };
+            // walls and floors: the floors meet the walls
+            light(&[px(l, eave), px(l, floor), px(r, floor), px(r, eave)], u(0.0, 0.9), SILVER, 0.9, m);
+            light(&[px(l - 10.0, eave), px(r + 10.0, eave)], u(0.3, 0.6), SILVER, 0.75, m);
+            light(&[px(l, 492.0), px(r, 492.0)], u(0.5, 0.6), SILVER, 0.6, m);
+            // the roof: concave slopes up to the peak, the tips curling out past the walls
+            let mut roof = arc(px(l - 30.0, eave - 6.0), 8.0 * m, 8.0 * m, 0.5 * PI, 2.0 * PI, 8);
+            roof.extend(bez(px(l - 22.0, eave - 6.0), px(118.0, 240.0), px(195.0, 112.0), 18));
+            roof.extend(bez(px(195.0, 112.0), px(272.0, 240.0), px(r + 22.0, eave - 6.0), 18));
+            roof.extend(arc(px(r + 30.0, eave - 6.0), 8.0 * m, 8.0 * m, PI, -0.5 * PI, 8));
+            light(&roof, u(0.2, 1.0), PINK, 0.85, m);
+            // scallops under the eaves
+            let su = u(0.9, 0.5);
+            for slope in [bez(px(l - 22.0, eave - 6.0), px(118.0, 240.0), px(195.0, 112.0), 20), bez(px(r + 22.0, eave - 6.0), px(272.0, 240.0), px(195.0, 112.0), 20)] {
+                for i in 0..6 {
+                    let q = slope[2 + i * 3];
+                    dotted(&arc(q + vec2(0.0, 6.0 * m), 7.0 * m, 5.0 * m, 0.0, PI, 6), 3.5 * m, 1.0 * m, fade(PINK, 0.6 * su));
                 }
+            }
+            // the star on its peak
+            let st = u(1.1, 0.4);
+            jw.glow(px(195.0, 98.0), 26.0 * m * st, fade(STAR_GOLD, 0.4));
+            jewel::sparkle(px(195.0, 98.0), 11.0 * m * st * (0.85 + 0.15 * (now * 2.0).sin()), 0.0, STAR_GOLD);
+            // a chimney leaning off the right slope, and its wisp
+            let right = bez(px(195.0, 112.0), px(272.0, 240.0), px(r + 22.0, eave - 6.0), 40);
+            let on = |x: f32| right.iter().copied().min_by(|a, b| (a.x - k.p(x, 0.0).x).abs().total_cmp(&(b.x - k.p(x, 0.0).x).abs())).unwrap();
+            light(&[on(262.0), px(264.0, 140.0), px(290.0, 144.0), on(288.0)], u(0.8, 0.5), SILVER, 0.85, m);
+            light(&[px(259.0, 139.0), px(295.0, 144.0)], u(1.0, 0.3), SILVER, 0.85, m);
+            let smoke: Vec<Vec2> = (0..12).map(|i| px(278.0 + (now * 1.2 + i as f32 * 0.6).sin() * 6.0 + i as f32 * 1.5, 134.0 - i as f32 * 5.0)).collect();
+            dotted(&smoke, 6.0 * m, 1.6 * m, fade(SILVER_PALE, 0.35 * u(1.2, 0.5)));
+            // the front door, arched, with its lantern; a step
+            let mut door = vec![px(70.0, floor), px(70.0, 704.0)];
+            door.extend(arc(px(88.0, 704.0), 18.0 * m, 18.0 * m, PI, 2.0 * PI, 10));
+            door.push(px(106.0, floor));
+            light(&door, u(0.9, 0.5), SILVER, 0.7, m);
+            draw_circle(k.p(100.0, 724.0).x, k.p(0.0, 724.0).y, 2.0 * m, fade(SILVER_PALE, u(1.2, 0.3)));
+            let lamp = px(122.0, 690.0);
+            jw.glow(lamp, 22.0 * m, fade(LAMP, 0.5 * u(1.3, 0.4) * (0.85 + 0.15 * (now * 1.9).sin())));
+            light(&[px(116.0, 682.0), px(128.0, 682.0), px(126.0, 698.0), px(118.0, 698.0), px(116.0, 682.0)], u(1.3, 0.3), LAMP, 0.9, m);
+            // the cloud it sits on
+            let cu = u(0.6, 0.6);
+            for (dx, rx) in [(-110.0, 50.0), (-40.0, 60.0), (40.0, 60.0), (110.0, 50.0)] {
+                dotted(&arc(px(195.0 + dx, floor + 4.0), rx * m, 16.0 * m, 0.0, PI, 14), 5.0 * m, 1.2 * m, fade(SILVER_PALE, 0.45 * cu));
+            }
+            // rooms: research in the round attic window, the wardrobe upstairs, the kitchen downstairs
+            let rooms: [(&str, Vec2, bool, f32); 3] = [("research", px(195.0, 206.0), true, 0.6), ("wardrobe", px(205.0, 382.0), false, 0.95), ("kitchen", px(215.0, 588.0), false, 0.95)];
+            for (i, &(name, c, soon, sc)) in rooms.iter().enumerate() {
+                let w = if soon { None } else { wakes(name) };
+                let wu = u(0.5 + i as f32 * 0.2, 0.6);
+                if i == 0 {
+                    light(&arc(c, 38.0 * m, 38.0 * m, -0.5 * PI, 1.5 * PI, 28), wu, SILVER, 0.4, m);
+                } else {
+                    let (wl, wr, wt, wb) = (c.x - 62.0 * m, c.x + 62.0 * m, c.y - 64.0 * m, c.y + 44.0 * m);
+                    let mut win = vec![vec2(wl, wb), vec2(wl, wt + 28.0 * m)];
+                    win.extend(arc(vec2(c.x, wt + 28.0 * m), 62.0 * m, 28.0 * m, PI, 2.0 * PI, 16));
+                    win.extend([vec2(wr, wb), vec2(wl, wb)]);
+                    light(&win, wu, SILVER, 0.35, m);
+                }
+                let rr = place(jw, name, c, sc, ((t - 0.4 - i as f32 * 0.2) / 0.9).clamp(0.0, 1.0), s, w, soon, now, m);
+                tap(rr, name, w.is_none() && !soon && opens(name).is_some(), &mut ev);
             }
         }
     }
