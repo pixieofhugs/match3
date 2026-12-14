@@ -31,6 +31,7 @@ pub mod pot_sheet;
 pub mod reunion;
 pub mod stop_nudge;
 pub mod stats;
+pub mod shop_takes; // shop design prototype
 pub mod sweep;
 pub mod thoughts;
 
