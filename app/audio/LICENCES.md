@@ -11,6 +11,8 @@ All clips were generated on the desktop ComfyUI (`tools/music/`) and picked by M
 
 The seven music loops use restored masters of the original lossless picks. The boss loop (`music-hard.ogg`) also includes five locally synthesized answers to its lead melody.
 
+The sound effects use 38 remasters from matching lossless takes and eight from the previously shipped effects. The bomb effects also include locally synthesized low harmonics.
+
 Encoded at 44.1 kHz (quad-snd resamples anything else badly at load). `pop-1`…`pop-4` are `pop-0` pitched up a whole tone per step with ffmpeg `asetrate`.
 
 The MuseScore General clips use samples from MuseScore_General.sf2: FluidR3 (original version) by Frank Wen, Copyright (c) 2000-02; mono conversion (FluidR3Mono) by Michael Cowgill, Copyright (c) 2014-17; adaptation for MuseScore_General.sf2 by S. Christian Collins, Copyright (c) 2018-19. Shared under the MIT licence.
