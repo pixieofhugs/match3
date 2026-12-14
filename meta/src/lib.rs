@@ -35,6 +35,7 @@ pub mod garden;
 pub mod journal;
 pub mod kitchen;
 pub mod level_pay;
+pub mod readout;
 pub mod records;
 pub mod reunion;
 pub mod satchel;
