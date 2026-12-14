@@ -15,9 +15,19 @@ pub(crate) fn used_up_names_the_bench_only_for_bench_made_items() {
     assert!(used_up(coven_meta::caves::CHARM_OF[0]).contains("bench"));
 }
 
+/// The orb's caption: with an empty bank the level's limit isn't what gates play (#981).
+pub(crate) fn moves_caption(bank: u32) -> &'static str {
+    if bank == 0 { "bank 0" } else { "moves" }
+}
+
+#[test]
+pub(crate) fn an_empty_bank_captions_the_orb_bank_0() {
+    assert_eq!((moves_caption(0), moves_caption(5)), ("bank 0", "moves"));
+}
+
 /// "LevelStart" (#363): no card, just the spell you are about to cast, unlit, its orb holding the level's moves,
 /// what it needs, the satchel's charms hung from a garland, and the Cast plate.
-pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel: &Satchel, b: &Board) -> Option<Event> {
+pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel: &Satchel, bank: u32, b: &Board) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
@@ -49,7 +59,7 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
     }
     let c = k.p(195.0, 290.0);
     stage::part(2, Rect::new(c.x - 100.0 * m, c.y - 100.0 * m, 200.0 * m, 200.0 * m));
-    screens::spell(jw, c, 96.0 * m, 10, 0, screens::Spell::Unlit(Some((&pl.game.moves_left.to_string(), "moves"))), now, m);
+    screens::spell(jw, c, 96.0 * m, 10, 0, screens::Spell::Unlit(Some((&pl.game.moves_left.to_string(), moves_caption(bank)))), now, m);
     // what the spell needs: each goal's art and "×n" (brambles say "clear all" under theirs)
     let (n, step) = (items.len() as f32, fit_step(96.0, items.len(), GOAL_SPAN));
     let size = if items.len() > 5 { 15.0 } else { 20.0 };

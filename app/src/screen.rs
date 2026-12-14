@@ -218,6 +218,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         // the won board is done with, so planting moves on to the next level
         (Win, OpenPot, _) => (GardenPlace, vec![Effect::NewLevel]),
         (Win, OpenCaves, _) => (CavesPlace, vec![Effect::NewLevel]),
+        // an empty bank: Win's main plate is the focus (#981)
+        (Win, OpenFocus, _) => (FocusSetup, vec![Effect::NewLevel]),
         (Main | Bloom | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHouse, _) => (House, vec![]),
         (Main, OpenMap, _) => (Map, vec![]),
@@ -256,7 +258,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, LevelLost, _) => (OutOfMoves, vec![]),
         (Win, NextLevel, _) => (LevelStart, vec![Effect::NewLevel]),
         // done for now: the next visit starts the next level
-        (Win, Garden, _) => (GardenPlace, vec![Effect::NewLevel]),
+        (Win, Garden, _) => (GardenPlace, vec![Effect::NewLevel]), // system back
+        (Win, Back, _) => (Main, vec![Effect::NewLevel]), // the castle locket goes home (#955)
         // the lost board is done with, so the next visit starts fresh
         (OutOfMoves, Garden, _) => (GardenPlace, vec![NewPlay]),
         _ => (screen, vec![]),
@@ -755,7 +758,9 @@ mod tests {
     fn level_end_routes_to_win_or_out_of_moves() {
         assert_eq!(next(Play, LevelWon, false), (Win, vec![]));
         assert_eq!(next(Win, NextLevel, false), (LevelStart, vec![Effect::NewLevel]));
-        assert_eq!(next(Win, Garden, false), (GardenPlace, vec![Effect::NewLevel]));
+        assert_eq!(next(Win, Garden, false), (GardenPlace, vec![Effect::NewLevel]), "system back still reaches the Garden");
+        assert_eq!(next(Win, Back, false), (Main, vec![Effect::NewLevel]), "Win's castle locket goes home (#955)");
+        assert_eq!(next(Win, OpenFocus, false), (FocusSetup, vec![Effect::NewLevel]), "an empty bank's focus plate (#981)");
         assert_eq!(next(Play, LevelLost, false), (OutOfMoves, vec![]));
         assert_eq!(next(OutOfMoves, TryAgain, false), (LevelStart, vec![NewPlay]));
         assert_eq!(next(OutOfMoves, Garden, false), (GardenPlace, vec![NewPlay]));
