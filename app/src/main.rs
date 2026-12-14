@@ -217,8 +217,9 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
 }
 
 /// "Start over" from Pause on the gift board is still the gift; any other new board is not (#1010).
-fn restarts_gift(gift: bool, from: Screen, evs: &[Event]) -> bool {
-    gift && from == Screen::Pause && evs.contains(&Event::Restart)
+/// Only the first: a second would be an endless free retry (#1027).
+fn restarts_gift(gift: bool, restarts: u8, from: Screen, evs: &[Event]) -> bool {
+    gift && restarts == 0 && from == Screen::Pause && evs.contains(&Event::Restart)
 }
 
 /// A legal swap's cost: one move from the bank, none on the welcome-back gift (#301).
@@ -1284,6 +1285,7 @@ async fn main() {
     let mut feed_pick = (0, None, false);
     let mut life = log::Life::new(settled);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
+    let mut gift_restarts = 0u8; // free "start over"s this gift has used
     let mut gift = pl.rec.gift; // (a resumed run keeps it) that level is the break's welcome-back spell: free, no move drawn from the bank (#301)
     let mut me = save.bumbleina.clone().unwrap_or_default();
     // desktop testing (with SIGILS_BANK): SIGILS_THEY=1 makes Bumbleina they/them, to shoot copy that fills pronouns
@@ -1860,7 +1862,11 @@ async fn main() {
             }
             Screen::Onboard(beat) => evs.extend(screens::onboard::draw(beat, &mut me, &mut save, &store, &jw, &bee)),
             Screen::BreakOver => {
+                let was = gift;
                 evs.extend(screens::break_over::draw(&mut save, &store, clock.now, &mut one_more, &mut gift, &jw, &bee));
+                if gift && !was {
+                    gift_restarts = 0;
+                }
                 screens::poke::at(&me, Mock::new().r(65.0, 95.0, 260.0, 200.0));
             }
             _ => {
@@ -1999,7 +2005,7 @@ async fn main() {
                             ev
                         }
                     },
-                    Screen::Pause => screens::pause::draw(&mut save.sounds, &jw),
+                    Screen::Pause => screens::pause::draw(&mut save.sounds, gift && gift_restarts > 0, &jw),
                     Screen::Win => screens::win::draw(&pl, &b, (&save, levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
                     Screen::OutOfMoves => screens::lose::draw(&pl, paid.1, &jw, &bee),
                     Screen::BankEmpty => screens::bank_empty::draw(&jw, &bee, &save),
@@ -2057,10 +2063,11 @@ async fn main() {
         if is_key_pressed(KeyCode::Back) {
             evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
         }
-        let restart_gift = restarts_gift(gift, mode, &evs);
+        let restart_gift = restarts_gift(gift, gift_restarts, mode, &evs);
         if let Some((to, effects)) = flow.step(mode, exit_dt(&flow, get_frame_time()), evs, card, route) {
             for e in effects {
                 gift = restart_gift && e == Effect::NewPlay; // any other new board is never the gift
+                gift_restarts += gift as u8;
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();
                     // Win and LevelStart are both board screens, so drop the board track here or music_slot keeps it
@@ -2120,6 +2127,9 @@ async fn main() {
             }
             if to == Screen::CavesPlace && mode != to {
                 screens::caves::open(page_pin());
+            }
+            if to == Screen::Feed && mode != to {
+                log::log("feed_open", &format!("food_held={}", screens::feed::bowls(&save)));
             }
             if to == Screen::KitchenPlace && mode != to {
                 screens::kitchen::open(&save, page_pin());
@@ -2610,9 +2620,10 @@ mod tests {
     #[test]
     fn start_over_keeps_the_gift_but_try_again_ends_it() {
         assert_eq!(screen::next(Screen::Pause, Event::Restart, false), (Screen::LevelStart, vec![Effect::NewPlay]));
-        assert!(restarts_gift(true, Screen::Pause, &[Event::Restart]));
-        assert!(!restarts_gift(false, Screen::Pause, &[Event::Restart]), "a paid board stays paid");
-        assert!(!restarts_gift(true, Screen::OutOfMoves, &[Event::TryAgain]), "the gift was one go");
+        assert!(restarts_gift(true, 0, Screen::Pause, &[Event::Restart]));
+        assert!(!restarts_gift(true, 1, Screen::Pause, &[Event::Restart]), "one free restart per gift");
+        assert!(!restarts_gift(false, 0, Screen::Pause, &[Event::Restart]), "a paid board stays paid");
+        assert!(!restarts_gift(true, 0, Screen::OutOfMoves, &[Event::TryAgain]), "the gift was one go");
     }
 
     #[test]

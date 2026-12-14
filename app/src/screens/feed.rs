@@ -413,6 +413,7 @@ fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Stor
         Food::Dish(d) => if let Ate::Gift(seed) = save.feed_dish(d) { Some(Said::Gift(seed)) } else { None },
     };
     pick.1 = fed;
+    crate::log::log("feed", &feed_line(s, wished, save.garden.energy, matches!(fed, Some(Said::Gift(_)))));
     if pick.1.is_some() {
         sfx::play("starter-gift");
         TICK.set(false); // in place of the button tick
@@ -421,6 +422,15 @@ fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Stor
     PREV_T.set(0.0);
     FED.set(Some(Fed { at: get_time(), bowl, star: before, n: if gift { FULL - before as u32 } else { s.stars() }, food: s, gift, wish: wished }));
     store.write(save);
+}
+
+fn feed_line(s: Food, wished: bool, stars: impl std::fmt::Display, gift: bool) -> String {
+    format!("food={} kind={} wished={} stars={stars} gift={}", s.name().replace(' ', "_"), if matches!(s, Food::Dish(_)) { "dish" } else { "crop" }, wished as u8, gift as u8)
+}
+
+/// How many bowls the Feed screen shows: each crop kind held, and each dish cooked.
+pub fn bowls(save: &Save) -> usize {
+    save.garden.pantry().len() + save.kitchen.dishes.iter().filter(|&&n| n > 0).count()
 }
 
 /// The feeding moment `t` seconds in, over everything. Her figure stays still (her motion is the animator's); the
@@ -565,6 +575,11 @@ fn shown(mut pantry: Vec<(Species, usize)>, want: Option<Species>) -> Vec<(Speci
 mod tests {
     use super::*;
     use crate::screen::{next, Event, Screen};
+
+    #[test]
+    fn a_feeding_line_names_the_food() {
+        assert_eq!(feed_line(Food::Crop(Species::Kale), false, 3, false), "food=kale kind=crop wished=0 stars=3 gift=0");
+    }
 
     #[test]
     fn an_empty_pantry_plate_points_at_the_garden() {
