@@ -1735,7 +1735,7 @@ fn draw_main(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, us
 
     stage::part(2, k.r(8.0, 400.0, 374.0, 400.0));
     if paused {
-        screens::notice(k.r(69.0, 786.0, 252.0, 19.0), "saving is paused \u{b7} your progress won't keep"); // under the lockets' names
+        screens::notice(k.r(69.0, 786.0, 252.0, 19.0), "saving is paused \u{b7} your progress won't keep", 1.0); // under the lockets' names
     }
 
     // the way home: cloud isles climb the sky and arc over her to the castle
