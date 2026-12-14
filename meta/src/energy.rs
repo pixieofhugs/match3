@@ -3,6 +3,7 @@
 //! Energy has no clock: it never drains, never resets daily and never gates play.
 use crate::bloom::Bloom;
 use crate::garden::{Bud, Garden, Rarity, Species};
+use crate::kitchen::Dish;
 use crate::Save;
 
 /// Pearls in the meter (the Feed mockup's ten).
@@ -76,11 +77,33 @@ impl Save {
         if g.energy < FULL {
             return Fed::Ate;
         }
-        g.energy -= FULL;
+        self.gifted()
+    }
+
+    /// Feeds Bumbleina one cooked `d` (#872): it lights `dish_stars(d)` stars, and what runs past a full meter carries
+    /// into the next heart, so nothing is wasted.
+    pub fn feed_dish(&mut self, d: Dish) -> Fed {
+        let Some(n) = self.kitchen.dishes.get_mut(d as usize).filter(|n| **n > 0) else { return Fed::NoFood };
+        *n -= 1;
+        self.garden.energy += dish_stars(d);
+        if self.garden.energy < FULL {
+            return Fed::Ate;
+        }
+        self.gifted()
+    }
+
+    /// The meter is full: it starts again (keeping any overflow) and she gifts a seed.
+    fn gifted(&mut self) -> Fed {
+        self.garden.energy -= FULL;
         let seed = gift(self.rewards.next(), self.progress.level());
         self.garden.seeds.push(seed);
         Fed::Gift(seed)
     }
+}
+
+/// Stars a dish lights, by size (#435): one per ingredient, up to three.
+pub fn dish_stars(d: Dish) -> u32 {
+    d.ingredients().len().clamp(1, 3) as u32
 }
 
 /// A starlit-or-better seed at any level; starlit is three times likelier than moonkissed. Mushrooms wait for the
@@ -154,6 +177,20 @@ mod tests {
         assert_eq!((s.garden.energy, s.garden.seeds.clone(), s.garden.food.len()), (0, vec![seed], 2));
         assert_eq!(s.feed(Species::Kale), Fed::Ate);
         assert_eq!(s.garden.energy, PER_FOOD);
+    }
+
+    #[test]
+    fn a_dish_lights_stars_by_size_and_overflow_carries_into_the_next_heart() {
+        let mut s = Save::new();
+        assert_eq!(s.feed_dish(Dish::Shortcake), Fed::NoFood);
+        s.kitchen.dishes[Dish::Shortcake as usize] = 2;
+        s.kitchen.dishes[Dish::Punch as usize] = 1;
+        assert_eq!((dish_stars(Dish::Punch), dish_stars(Dish::DragonfruitBowl), dish_stars(Dish::Shortcake)), (1, 2, 3));
+        s.garden.energy = 8;
+        let Fed::Gift(seed) = s.feed_dish(Dish::Shortcake) else { panic!("8 + 3 fills the heart") };
+        assert_eq!((s.garden.energy, s.garden.seeds.clone(), s.kitchen.dishes[Dish::Shortcake as usize]), (1, vec![seed], 1));
+        assert_eq!(s.feed_dish(Dish::Punch), Fed::Ate);
+        assert_eq!(s.garden.energy, 2);
     }
 
     #[test]

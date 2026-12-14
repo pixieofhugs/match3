@@ -1286,6 +1286,13 @@ async fn main() {
             screens::kitchen::pin_again(save.kitchen.free(level).unwrap_or(0), Dish::CornChowder);
         }
     }
+    // desktop testing (with SIGILS_BANK): SIGILS_DISHES=1 puts a shortcake x2, a dragonfruit bowl and a punch in the dish store
+    if env("SIGILS_DISHES").is_some() {
+        use coven_meta::kitchen::Dish;
+        for (d, n) in [(Dish::Shortcake, 2), (Dish::DragonfruitBowl, 1), (Dish::Punch, 1)] {
+            save.kitchen.dishes[d as usize] = n;
+        }
+    }
     if let Some(v) = std::env::var("SIGILS_KSEL").ok().filter(|_| test_run) {
         use coven_meta::kitchen::{Dish, Ingredient};
         let all: Vec<Ingredient> = Dish::ALL.iter().flat_map(|d| d.ingredients()).copied().collect();
