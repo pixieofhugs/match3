@@ -130,7 +130,8 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
                 store.write(save);
                 DRAFT.with(|d| d.borrow_mut().clear());
             }
-            ev = Some(Event::Back);
+            // a level-up (#856) keeps the page open: its card shows under her thanks
+            ev = save.news().is_empty().then_some(Event::Back);
         } else if Link::new("not today", vec2(x(195.0), answer.bottom() + 22.0 * m), 14.0 * m, 0.5).draw().tapped {
 
             ev = Some(Event::Back);
@@ -142,7 +143,17 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         type_in(false);
     }
 
-    let (cx, top) = (x(195.0), y(if answered { 422.0 } else { 530.0 } + dy));
+    let card = answered && !save.news().is_empty();
+    if card {
+        let at = |v: f32| v + dy;
+        let (label, go) = super::focus_done::level_up(save.news(), &k, k.r(50.0, at(414.0), 290.0, 0.0), k.p(195.0, at(380.0)));
+        if Plate::new(k.r(36.0, at(520.0), 318.0, 62.0), &label, Gem::VIOLET).draw(jw).tapped {
+            save.told_news();
+            store.write(save);
+            ev = go.or(Some(Event::Back));
+        }
+    }
+    let (cx, top) = (x(195.0), y(if card { 600.0 } else if answered { 422.0 } else { 530.0 } + dy));
     stage::part(3, Rect::new(x(16.0), top - 10.0 * m, 358.0 * m, 20.0 * m));
     let lw = measure(Style::SectionLabel.px(14.0 * m), "earlier pages");
     text(Style::SectionLabel.px(14.0 * m).tint(LABEL), "earlier pages", vec2(cx, top + 5.0 * m), 0.5);

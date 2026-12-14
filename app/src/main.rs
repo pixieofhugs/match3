@@ -174,7 +174,7 @@ fn end_due(pl: &mut Play) -> Option<bool> {
 fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) -> Option<(Option<coven_meta::garden::Species>, [u32; 6])> {
     if pl.game.won() && !pl.credited {
         (pl.credited, save.run) = (true, None);
-        let (s, mana) = save.level_won(idx, pl.game.moves_left, pl.game.cleared, seed);
+        let (s, mana) = save.level_won(idx, pl.game.cleared, seed, pl.game.moves_left);
         return Some((Some(s), mana));
     }
     if pl.over() && !pl.game.won() && !pl.lost_paid {
@@ -1199,7 +1199,7 @@ async fn main() {
     save.garden.mana[coven_meta::garden::GREEN as usize] += env("SIGILS_MINT").unwrap_or(0);
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
     if let Some(n) = std::env::var("SIGILS_GARDEN").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
-        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level()));
+        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level(), 0));
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
         save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }

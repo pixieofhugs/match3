@@ -77,7 +77,7 @@ fn since_open(which: Which) -> f32 {
 }
 
 /// A place's drawing as strokes about `c`, `s` screen px per drawing unit.
-fn strokes(name: &str, c: Vec2, s: f32) -> Vec<Vec<Vec2>> {
+pub(crate) fn strokes(name: &str, c: Vec2, s: f32) -> Vec<Vec<Vec2>> {
     let p = |x: f32, y: f32| c + vec2(x, y) * s;
     match name {
         // the garden: its lancet arch, a little fence, a sprout
@@ -163,7 +163,7 @@ fn strokes(name: &str, c: Vec2, s: f32) -> Vec<Vec<Vec2>> {
 }
 
 /// The place's colour.
-fn colour(name: &str) -> Color {
+pub(crate) fn colour(name: &str) -> Color {
     GEMS[match name {
         "garden" => Gem::MINT,
         "barn" => Gem::SUN,

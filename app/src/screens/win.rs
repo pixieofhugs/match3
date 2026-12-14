@@ -1,7 +1,7 @@
 //! "Win" (#363, #406, from main.rs): the spell cast, its stamps, the road home and Next level.
 use super::*;
 
-/// The moves-back reward counting up from 0 as the last stamp lands.
+/// The spare sparks (one bonus mana per leftover move, #853) counting up from 0 as the last stamp lands.
 pub(crate) fn win_reward(moves_left: u32, t: f32) -> f32 {
     (moves_left as f32 * screen::win(t, 1.2, 0.22)).round()
 }
@@ -81,7 +81,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
     }
     stage::part(1, k.r(60.0, 340.0, 270.0, 44.0));
     text(Style::PopupTitle, "spell cast!", k.p(195.0, 372.0), 0.5);
-    // what it made: the seed as a seed packet in its rarity ring, the top two mana colours, and the moves back to the bank
+    // what it made: the seed as a seed packet in its rarity ring, the top two mana colours, and the spare sparks its leftover moves paid as bonus mana (#853)
     let mut loot: Vec<(Option<u8>, String)> = Vec::new();
     if let Some(s) = paid.0 {
         loot.push((Some(screens::pot_sheet::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
@@ -89,7 +89,9 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
     let mut top: Vec<usize> = (0..6).filter(|&g| paid.1[g] > 0).collect();
     top.sort_by_key(|&g| std::cmp::Reverse(paid.1[g]));
     loot.extend(top.iter().take(2).map(|&g| (Some(g as u8), format!("×{}", paid.1[g]))));
-    loot.push((None, format!("+{}", pl.game.moves_left)));
+    if pl.game.moves_left > 0 {
+        loot.push((None, String::new())); // its label counts up below
+    }
     let n = loot.len() as f32;
     // a species without art keeps its rarity gem and the Seeds icon
     let seeded = paid.0.filter(|&s| screens::pot_sheet::has_art(coven_meta::garden::Bud::Plant(s)));
@@ -120,10 +122,10 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
         match gem {
             Some(_) if j == 0 && seeded.is_some() => {}
             Some(g) => jw.draw(*g, p, 12.0 * m, now, 4320 + j as u32, Pose::default()),
-            None => icon::draw(Icon::Moves, p, 34.0 * m, WHITE),
+            None => icon::draw(Icon::Sparkle, p, 34.0 * m, WHITE),
         }
         // the reward counts up from 0 as the last stamp lands
-        let shown = if gem.is_none() { format!("+{}", win_reward(pl.game.moves_left, t)) } else { label.clone() };
+        let shown = if gem.is_none() { format!("+{} spare sparks", win_reward(pl.game.moves_left, t)) } else { label.clone() };
         text(Style::Label.px(13.0 * m).fit(&shown, 74.0 * m).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
         stage::plain();
         let st = 0.72 + 0.16 * j as f32;

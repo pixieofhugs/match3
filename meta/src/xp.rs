@@ -9,8 +9,10 @@ use serde::{Deserialize, Serialize};
 
 /// XP per focused (paid) minute.
 pub const XP_PER_MINUTE: u32 = 1;
-/// Going from level n to n + 1 costs `STEP * n` XP: level 2 at 75 (about three 25-minute sessions),
-/// level 3 at 225, level 4 at 450, level 5 at 750, level 10 at 3375.
+/// Total XP for levels 1 to 7, front-loaded (#855): the first 25-minute session reaches level 2 (the Kitchen), the
+/// Barn comes about day 3 and the Caves about day 5 at one session a day (with the daily question).
+pub const CURVE: [u32; 7] = [0, 25, 75, 150, 275, 450, 700];
+/// Past `CURVE`, going from level n to n + 1 costs `STEP * n` XP: level 8 at 1225, level 10 at 2500.
 pub const STEP: u32 = 75;
 /// Pots the garden starts with; each `Unlock::Pot` adds one. Main draws four.
 pub const START_POTS: usize = 3;
@@ -37,16 +39,17 @@ pub enum Unlock {
 pub type Row = (u32, Unlock);
 
 /// Everything that wakes, by the level it wakes at: sorted by level, rows may share one, and a playtest change is a
-/// one-line edit. Levels follow #453's pacing days at 3 sessions a day (75 min, so level n lands near day n(n-1)/2):
-/// kitchen day 2, barn and hen day 4, caves day 7, cow day 9, the 3rd burner day 12 (level 5 lands day 10, 6 day 15),
-/// bees day 14, cloud-sheep day 18. Flowers and carnivorous plants get rows once their art lands (design/plants.md);
+/// one-line edit. On #855's curve at one session a day (`examples/month.rs`): kitchen day 1, barn, hen and tomato
+/// day 3, caves, violet and cow day 6, the 3rd burner and bees day 11, cloud-sheep day 18. Inputs wake before the
+/// places that use them: tomato with the hen (the omelette), violet with the Caves (its gems deal there). Flowers and carnivorous plants get rows once their art lands (design/plants.md);
 /// past the table a level unlocks nothing yet.
 pub const UNLOCKS: [Row; 17] = [
-    (2, Unlock::Colour(PURPLE)),
     (2, Unlock::Place("kitchen")),
     (3, Unlock::Seeds("pumpkin", &[Pumpkin])),
+    (3, Unlock::Seeds("tomato", &[Tomato])),
     (3, Unlock::Place("barn")),
     (3, Unlock::Animal(Animal::Hen)),
+    (4, Unlock::Colour(PURPLE)),
     (4, Unlock::Pot),
     (4, Unlock::Place("caves")),
     (4, Unlock::Animal(Animal::Cow)),
@@ -55,7 +58,6 @@ pub const UNLOCKS: [Row; 17] = [
     (5, Unlock::Animal(Animal::Bees)),
     (6, Unlock::Seeds("mushrooms", &[Button, Enoki, Chanterelle, Morel])),
     (6, Unlock::Animal(Animal::Sheep)),
-    (7, Unlock::Seeds("tomato", &[Tomato])),
     (8, Unlock::Seeds("dragonfruit", &[Dragonfruit])),
     (9, Unlock::Seeds("toadstool", &[Toadstool])),
     (10, Unlock::Seeds("glowcap", &[Glowcap])),
@@ -78,7 +80,16 @@ pub const KINGDOM_LEVELS: u32 = 100;
 
 /// Total XP needed to reach `level`.
 pub fn xp_for(level: u32) -> u32 {
-    STEP * level * (level - 1) / 2
+    let top = CURVE.len() as u32;
+    match CURVE.get(level.max(1) as usize - 1) {
+        Some(&xp) => xp,
+        None => CURVE[top as usize - 1] + STEP * (level * (level - 1) - top * (top - 1)) / 2,
+    }
+}
+
+/// The player level `xp` reached on #12's old curve (75 × n a level), for saves from before #855.
+pub fn old_level(xp: u32) -> u32 {
+    (1..).find(|&n| STEP * n * (n + 1) / 2 > xp).unwrap_or(1)
 }
 
 impl Progress {
@@ -160,6 +171,18 @@ pub fn grant_xp(save: &mut Save, n: u32) -> &'static [Row] {
     &unlocked(level)[unlocked(before).len()..]
 }
 
+impl Save {
+    /// What the player levels since `told` unlocked (#856), in table order: the level-up card's rows.
+    pub fn news(&self) -> &'static [Row] {
+        let all = unlocked(self.progress.level());
+        &all[unlocked(self.told).len().min(all.len())..]
+    }
+    /// The level-up card was shown: its rows are no longer news.
+    pub fn told_news(&mut self) {
+        self.told = self.progress.level();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -172,14 +195,16 @@ mod tests {
         for l in 1..=UNLOCKS.last().unwrap().0 + 1 {
             assert_eq!(next_unlock(l), UNLOCKS.iter().find(|r| r.0 > l).copied(), "level {l}");
         }
-        assert_eq!(next_unlock(1), Some((2, Unlock::Colour(PURPLE))));
+        assert_eq!(next_unlock(1), Some((2, Unlock::Place("kitchen"))));
         assert_eq!(next_unlock(UNLOCKS.last().unwrap().0), None);
     }
 
     #[test]
     fn the_curve_starts_at_level_one() {
         let at = |xp| Progress { xp, ..Default::default() }.level();
-        assert_eq!([at(0), at(74), at(75), at(224), at(225), at(450), at(3375)], [1, 1, 2, 2, 3, 4, 10]);
+        assert_eq!([at(0), at(24), at(25), at(74), at(75), at(150), at(275), at(450), at(699), at(700), at(1225), at(2500)], [1, 1, 2, 2, 3, 4, 5, 6, 6, 7, 8, 10]);
+        assert!((1..40).all(|n| xp_for(n + 1) > xp_for(n)), "every level costs something");
+        assert_eq!([old_level(74), old_level(75), old_level(224), old_level(225)], [1, 2, 2, 3], "#12's curve, for old saves");
     }
 
     #[test]
@@ -195,14 +220,37 @@ mod tests {
         let got: Vec<_> = got.iter().map(|r| r.0).collect();
         assert!(got.windows(2).all(|w| w[0] <= w[1]));
         assert_eq!(s.garden.pots.len(), 4);
-        // one level at a time: level 2 is purple and the kitchen, level 4 the fourth pot
+        // one level at a time: level 2 is the kitchen, level 4 violet and the fourth pot
         let mut s = Save::new();
-        assert_eq!(grant_xp(&mut s, 74), []);
-        assert_eq!(grant_xp(&mut s, 1), [(2, Unlock::Colour(PURPLE)), (2, Unlock::Place("kitchen"))]);
-        let got = grant_xp(&mut s, 450 - 75);
+        assert_eq!(grant_xp(&mut s, 24), []);
+        assert_eq!(grant_xp(&mut s, 1), [(2, Unlock::Place("kitchen"))]);
+        let got = grant_xp(&mut s, 150 - 25);
         assert!(got.contains(&(3, Unlock::Seeds("pumpkin", &[Pumpkin]))) && got.contains(&(4, Unlock::Pot)));
         assert_eq!((s.progress.level(), s.garden.pots.len()), (4, 4));
         assert_eq!(level_of(Unlock::Pot), Some(4));
+    }
+
+    #[test]
+    fn level_ups_stay_news_until_told_and_old_saves_hear_the_new_curve() {
+        let mut s = Save::new();
+        assert!(s.news().is_empty());
+        grant_xp(&mut s, 25);
+        assert_eq!(s.news(), [(2, Unlock::Place("kitchen"))]);
+        grant_xp(&mut s, 50); // a second level before the card showed: both levels' rows, in order
+        assert_eq!(s.news().len(), 5);
+        let back = Save::from_json(&s.to_json()).unwrap();
+        assert_eq!(back.news(), s.news(), "kept through an app kill");
+        s.told_news();
+        assert!(s.news().is_empty());
+        // her phone: level 1 on #12's curve at 60 XP, which #855's curve makes level 2
+        let mut v: serde_json::Value = serde_json::from_str(&Save::new().to_json()).unwrap();
+        v["progress"]["xp"] = 60.into();
+        v.as_object_mut().unwrap().remove("told");
+        let old = Save::from_json(&v.to_string()).unwrap();
+        assert_eq!((old.told, old.news()), (1, &[(2, Unlock::Place("kitchen"))][..]));
+        v["progress"]["xp"] = 230.into(); // level 3 on the old curve, 5 on the new: only levels 4 and 5 are news
+        let old = Save::from_json(&v.to_string()).unwrap();
+        assert!(old.told == 3 && old.news().iter().all(|r| r.0 > 3) && !old.news().is_empty());
     }
 
     #[test]
@@ -210,17 +258,18 @@ mod tests {
         assert!(Category::Veggies.unlocked(1) && Category::Fruits.unlocked(1));
         assert!(!Category::Mushrooms.unlocked(5) && Category::Mushrooms.unlocked(6));
         assert!(!Category::Flowers.unlocked(99) && !Category::Carnivorous.unlocked(99));
-        assert!(!seed_open(Tomato, 6) && seed_open(Tomato, 7));
+        assert!(!seed_open(Tomato, 2) && seed_open(Tomato, 3));
         // pins the ordering that keeps the caves clause in `seed_open` from ever deciding alone
         let caves = crate::caves::wakes();
         assert!(UNLOCKS.iter().filter(|r| matches!(r.1, Unlock::Seeds(_, l) if l.iter().any(|s| s.grows_in_caves()))).all(|r| caves <= r.0), "mushroom seeds wait for the Caves");
         let mut g = crate::garden::Garden::default();
         for r in 0..300 {
-            assert!(START_SEEDS.contains(&g.win([1; 6], r, 1).0));
+            assert!(START_SEEDS.contains(&g.win([1; 6], r, 1, 0).0));
         }
         g.mana[PURPLE as usize] = 10;
-        assert_eq!(g.pour(None, PURPLE, 0, 1), None, "no crystals before level 2");
-        assert!(g.pour(None, PURPLE, 0, 2).is_some());
+        assert_eq!(g.pour(None, PURPLE, 0, 3), None, "no crystals before the Caves");
+        assert!(g.pour(None, PURPLE, 0, 4).is_some());
+        assert_eq!(level_of(Unlock::Colour(PURPLE)), Some(crate::caves::wakes()), "violet opens with the Caves");
     }
 
     #[test]
@@ -305,11 +354,12 @@ mod tests {
             v.as_object_mut().unwrap().remove("progress");
             Save::from_json(&v.to_string()).unwrap()
         };
-        assert_eq!(old(&s).progress.xp, xp_for(2));
+        let violet = xp_for(level_of(Unlock::Colour(PURPLE)).unwrap());
+        assert_eq!(old(&s).progress.xp, violet);
         assert!(colour_open(PURPLE, old(&s).progress.level()));
         let mut s = Save::new();
         s.garden.mana[PURPLE as usize] = 1;
-        assert_eq!(old(&s).progress.xp, xp_for(2));
+        assert_eq!(old(&s).progress.xp, violet);
         assert_eq!(old(&Save::new()).progress.xp, 0, "nothing purple: level 1");
         // a save that has progress keeps it, even at 0 XP
         s.progress = Progress::default();
