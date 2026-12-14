@@ -946,7 +946,7 @@ fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, p
             draw_rectangle(c.x - 18.0 * m, c.y - 21.0 * m, 36.0 * m, 44.0 * m, fade(NIGHT_FACE, 0.6)); // a ghost where the lifted one sat
         }
         if !floating {
-            place::caption(c + vec2(0.0, 2.0 * m), 22.0 * m, s.name(), false, 1.0, m);
+            place::caption_fit(c + vec2(0.0, 2.0 * m), 22.0 * m, s.name(), false, 1.0, m, 72.0 * m); // the 78 px pitch less a gap
         }
     });
     let Some((i, from, lifted)) = used else { return };

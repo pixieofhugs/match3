@@ -108,7 +108,12 @@ fn first_tap_line(logged: f64, open: f64, tap: Option<(f64, bool)>) -> Option<St
 
 /// A picker locket's caption under it.
 pub fn caption(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32) {
-    text(Style::Caption.px(12.0 * m).tint(fade(if on { SILVER } else { LABEL }, dim)), s, vec2(c.x, c.y + r + 22.0 * m), 0.5);
+    caption_fit(c, r, s, on, dim, m, f32::INFINITY);
+}
+
+/// `caption` shrunk to fit `w` screen px, for a row of captions on a pitch.
+pub fn caption_fit(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32, w: f32) {
+    text(Style::Caption.px(12.0 * m).fit(s, w).tint(fade(if on { SILVER } else { LABEL }, dim)), s, vec2(c.x, c.y + r + 22.0 * m), 0.5);
 }
 
 /// How far the ghost finger has glided (0..1) `e` seconds after the screen opened: a 1.2 s glide from 1.2 s, again every 4 s.
