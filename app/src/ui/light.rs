@@ -1,0 +1,44 @@
+//! Drawing in light (#839): line drawings in a mana colour, a faint wide halo under a bright core, that can draw
+//! themselves in. The House, the Map and the rooms inside the House (#851, #852) draw their places with these.
+use crate::stage::draw_line;
+use crate::ui::theme::{fade, mix};
+use macroquad::prelude::*;
+
+/// Smoothstep of `x`, clamped to 0..1: how far a draw-in has got.
+pub fn ease(x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// A polyline drawn in light up to `u` (0..1 of its length), at alpha `a`, `m` screen px per mock px.
+pub fn light(pts: &[Vec2], u: f32, col: Color, a: f32, m: f32) {
+    let segs: Vec<f32> = pts.windows(2).map(|w| w[0].distance(w[1])).collect();
+    let mut left = segs.iter().sum::<f32>() * u.clamp(0.0, 1.0);
+    for (w, &l) in pts.windows(2).zip(&segs) {
+        if left <= 0.0 {
+            break;
+        }
+        let e = w[0].lerp(w[1], (left / l.max(0.001)).min(1.0));
+        draw_line(w[0].x, w[0].y, e.x, e.y, 7.0 * m, fade(col, 0.12 * a));
+        draw_line(w[0].x, w[0].y, e.x, e.y, 2.0 * m, fade(mix(col, WHITE, 0.55), 0.95 * a));
+        left -= l;
+    }
+}
+
+/// Points round an ellipse about `c` with radii (`rx`, `ry`), from angle `a0` to `a1` (radians), in `n` steps.
+pub fn arc(c: Vec2, rx: f32, ry: f32, a0: f32, a1: f32, n: usize) -> Vec<Vec2> {
+    (0..=n).map(|i| a0 + (a1 - a0) * i as f32 / n as f32).map(|a| c + vec2(a.cos() * rx, a.sin() * ry)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ease_and_arc_hold_their_ends() {
+        assert_eq!((ease(-1.0), ease(0.5), ease(2.0)), (0.0, 0.5, 1.0));
+        let a = arc(Vec2::ZERO, 2.0, 1.0, 0.0, std::f32::consts::PI, 4);
+        assert_eq!(a.len(), 5);
+        assert!(a[0].distance(vec2(2.0, 0.0)) < 1e-5 && a[4].distance(vec2(-2.0, 0.0)) < 1e-5);
+    }
+}
