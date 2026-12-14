@@ -53,6 +53,15 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
     // #858 prototype: par as a tide mark on the orb (a) or a chip under the title (b); the kinder sky's chip
     let par = screens::par_takes::par(level);
     match screens::par_takes::take() {
+        Some('g') => {
+            // the orb full of this level's mana, gold above par
+            let r = 74.0 * 96.0 / 150.0 * m;
+            screens::parts::ORB_PAR.with(|p| p.set(Some(par as f32 / pl.game.moves_left.max(1) as f32)));
+            screens::mana_orb(c, r, 1.0, now, 0.0, 96.0 * m / 150.0);
+            text(Style::BigNumber.px(0.253 * 96.0 * m).tint(WHITE).drop(Drop::Mana(2.0)), &pl.game.moves_left.to_string(), vec2(c.x, c.y + 0.04 * 96.0 * m), 0.5);
+            text(Style::Body.px(0.113 * 96.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), "moves", vec2(c.x, c.y + 0.227 * 96.0 * m), 0.5);
+        }
+        Some('r') => screens::par_takes::ring(jw, c, 96.0 * 1.15 * m, 1.0, now, m),
         Some('a') => screens::par_takes::tide(jw, c, 74.0 * 96.0 / 150.0 * m, par as f32 / pl.game.moves_left.max(1) as f32, true, now, m),
         Some('b') => screens::par_takes::chip(jw, k.p(195.0, if hard { 188.0 } else { 162.0 }), par, now, m),
         _ => {}
@@ -61,7 +70,12 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
         screens::par_takes::kind_chip(jw, k.p(195.0, 162.0), now, m);
     }
     // what the spell needs: each goal's art and "×n" (brambles say "clear all" under theirs)
-    let (n, step) = (items.len() as f32, fit_step(96.0, items.len(), GOAL_SPAN));
+    let extra = matches!(screens::par_takes::take(), Some('r' | 'g')) as usize; // #858 prototype: the bonus slot
+    let (n, step) = ((items.len() + extra) as f32, fit_step(96.0, items.len() + extra, GOAL_SPAN));
+    if extra == 1 {
+        let x = k.p(195.0 + (items.len() as f32 - (n - 1.0) / 2.0) * step, 0.0).x;
+        screens::par_takes::bonus(jw, vec2(x, k.p(0.0, 422.0).y), now, m);
+    }
     let size = if items.len() > 5 { 15.0 } else { 20.0 };
     for (i, (icon, label)) in items.iter().enumerate() {
         let x = k.p(195.0 + (i as f32 - (n - 1.0) / 2.0) * step, 0.0).x;

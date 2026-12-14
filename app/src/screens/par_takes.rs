@@ -82,3 +82,36 @@ pub(crate) fn kind_chip(jw: &Jewels, c: Vec2, now: f32, m: f32) {
     jw.cloud(vec2(r.x + 17.0 * m, c.y + 1.0 * m), 10.0 * m, 1, now, 77);
     text(Style::Label.px(13.0 * m).tint(INK), label, vec2(r.x + 34.0 * m + (w - 50.0 * m) / 2.0, c.y + 1.0 * m), 0.5);
 }
+
+/// Take R: the par ring. A gold ring round the whole spell circle (radius `r` about `c`), outside its silver
+/// rings. It holds the moves you can spend before dropping under par: full at the start, draining clockwise from
+/// the top as you cast, gone (a faint silver track) once you're under par. `f` is (left − par) / (moves − par).
+pub(crate) fn ring(jw: &Jewels, c: Vec2, r: f32, f: f32, now: f32, m: f32) {
+    let f = f.clamp(0.0, 1.0);
+    let arc = |sweep: f32, w: f32, col: Color| draw_arc(c.x, c.y, 128, r - w / 2.0, -90.0, w, sweep.to_degrees(), col);
+    // the track it drains along
+    arc(TAU, 1.0 * m, if f > 0.0 { fade(GLOW_GOLD, 0.22) } else { fade(SILVER, 0.18) });
+    if f <= 0.0 {
+        return;
+    }
+    let breathe = 0.85 + 0.15 * (now * 1.6).sin();
+    jw.glow(c, r * 1.12, fade(GLOW_GOLD, 0.07 * breathe));
+    let sweep = TAU * f;
+    arc(sweep, 6.0 * m, fade(GLOW_GOLD, 0.3 * breathe));
+    arc(sweep, 2.6 * m, GLOW_GOLD);
+    arc(sweep, 0.9 * m, WHITE);
+    // a star at the draining end, as the goal arcs have at their filling ends
+    let tip = c + Vec2::from_angle(-TAU / 4.0 + sweep) * (r - 1.3 * m);
+    jw.glow(tip, 12.0 * m, fade(GLOW_GOLD, 0.8));
+    jewel::sparkle(tip, 5.0 * m, now * 90.0, WHITE);
+}
+
+/// The bonus the par ring pays, as one more reward beside the goals: a seed in a gold ring, "bonus" under it.
+pub(crate) fn bonus(jw: &Jewels, at: Vec2, now: f32, m: f32) {
+    jw.glow(at, 26.0 * m, fade(GLOW_GOLD, 0.25 + 0.08 * (now * 2.0).sin()));
+    draw_circle(at.x, at.y, 19.0 * m, OUTLINE);
+    draw_circle_lines(at.x, at.y, 19.0 * m, 2.2 * m, GLOW_GOLD);
+    icon::draw(Icon::Seeds, at, 26.0 * m, WHITE);
+    jewel::sparkle(at + vec2(14.0 * m, -14.0 * m), 4.5 * m * (0.8 + 0.2 * (now * 3.0).sin()), 0.0, WHITE);
+    text(Style::Small.px(11.0 * m).tint(GLOW_GOLD), "bonus", at + vec2(0.0, 32.0 * m), 0.5);
+}

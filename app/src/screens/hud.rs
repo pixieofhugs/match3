@@ -170,12 +170,22 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
         }
     }
     // the moves: the mana in the spell's orb, draining one cast at a time; it throbs rose when they run low
-    let left = pl.game.moves_left;
+    // #858 prototype: SIGILS_PARLEFT=n draws the HUD as if n moves were left
+    let left = std::env::var("SIGILS_PARLEFT").ok().and_then(|v| v.parse().ok()).unwrap_or(pl.game.moves_left);
     let low = if left <= 5 && !pl.game.won() { 0.5 + 0.5 * (now * 6.0).sin() } else { 0.0 };
     if low > 0.0 {
         jw.glow(sc, 40.0 * m, fade(PINK, 0.6 * low));
     }
+    if screens::par_takes::take() == Some('g') {
+        let par = screens::par_takes::par(level_no);
+        screens::parts::ORB_PAR.with(|p| p.set(Some(par as f32 / pl.moves.max(1) as f32)));
+    }
     screens::mana_orb(sc, 25.0 * m, left as f32 / pl.moves.max(1) as f32, now, low, 0.55 * m);
+    if screens::par_takes::take() == Some('r') {
+        let par = screens::par_takes::par(level_no);
+        let f = (left as f32 - par as f32) / (pl.moves as f32 - par as f32).max(1.0);
+        screens::par_takes::ring(jw, sc, 67.0 * m, f, now, m);
+    }
     if screens::par_takes::take() == Some('a') {
         let par = screens::par_takes::par(level_no);
         screens::par_takes::tide(jw, sc, 25.0 * m, par as f32 / pl.moves.max(1) as f32, left >= par, now, m);

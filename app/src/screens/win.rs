@@ -104,7 +104,11 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
         // #858 prototype: par beaten, the seed stamps in a rarer ring with the tide mark's gold seed on it
         if j == 0 && seeded.is_some() && screens::par_takes::par_won() && t >= 0.72 {
             draw_circle_lines(p.x, p.y, 27.0 * m, 2.0 * m, GLOW_GOLD);
-            screens::par_takes::seed(jw, p + vec2(20.0 * m, -20.0 * m), 8.0 * m, true, now, m);
+            if matches!(screens::par_takes::take(), Some('r' | 'g')) {
+                text(Style::Small.px(11.0 * m).tint(GLOW_GOLD), "bonus", p - vec2(0.0, 34.0 * m), 0.5);
+            } else {
+                screens::par_takes::seed(jw, p + vec2(20.0 * m, -20.0 * m), 8.0 * m, true, now, m);
+            }
         }
         // the reward counts up from 0 as the last stamp lands
         let shown = if gem.is_none() { format!("+{} spare sparks", win_reward(pl.spare, t)) } else { label.clone() };
