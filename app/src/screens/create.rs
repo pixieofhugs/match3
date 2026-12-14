@@ -156,8 +156,8 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
 
     // her handwriting (#647): each tag says hello in its own hand; her lines follow the pick live
     text(Style::Label.px(13.0 * m).tint(LABEL), "handwriting", vec2(x(16.0), y(642.0)), 0.0);
-    let hello = format!("hi, i'm\n{}!", me.cleaned().name);
-    if let Some(i) = control::hand_tags(jw, &k, 654.0, &[hello.as_str(); crate::ui::text::HANDS], me.hand as usize) {
+    // a short fixed sample: her name is in the field above, and a long one would overlap the tags
+    if let Some(i) = control::hand_tags(jw, &k, 654.0, &["hi!"; crate::ui::text::HANDS], me.hand as usize) {
         me.hand = i as u8;
     }
 

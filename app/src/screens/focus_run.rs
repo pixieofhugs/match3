@@ -148,14 +148,14 @@ impl Clock {
 /// Bumbleina's real-life nudges, kind and never naggy; the cloud alternates them with the spell lines.
 const CARE: [&str; 9] = [
     "sip some water with me?",
-    "roll your shoulders, I'll do it too~",
+    "roll your shoulders, i'll do it too~",
     "how are your eyes? look at something far away",
-    "stand up and stretch? I'll guard the spell",
+    "stand up and stretch? i'll guard the spell",
     "is your tummy rumbly? snack time maybe",
     "say hi to someone you love?",
     "unclench your jaw~ there we go",
     "deep breath in... and out",
-    "check on the kitchen? I'll keep the circle warm",
+    "check on the kitchen? i'll keep the circle warm",
 ];
 /// The body charm each `CARE` line asks for ("" for none), by its name.
 const CARE_CHARM: [&str; 9] = ["water", "stretch", "", "stretch", "kitchen", "say hi", "breathe", "breathe", "kitchen"];
@@ -436,7 +436,7 @@ mod cloud_rows_tests {
 
     #[test]
     fn every_line_fits_the_cloud() {
-        // shortcut: 8 px a char stands in for Pacifico at 14 px (real fonts need a GL context); measure in-game if a line grows near the limit
+        // shortcut: 8 px a char stands in for Speech at 15 px (real fonts need a GL context). Measured from the font files: the widest hand, Hi Melody, runs 6.9 px a char on average and 7.8 on its widest line; re-measure if a hand is swapped
         let width = |t: &str| t.chars().count() as f32 * 8.0;
         for line in CARE.iter().map(|s| s.to_string()).chain(spell_lines()).chain(["resting a moment~".into()]) {
             let rows = crate::ui::text::wrap_by(&line, CLOUD_TEXT_W, &width);
