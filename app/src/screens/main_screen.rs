@@ -2,6 +2,11 @@
 //! the lockets round Play.
 use super::*;
 
+/// The castle's popover, on Main and on the Map (#975, #983): one meaning for the castle, no count (its label has it).
+pub(crate) fn way_home_lines() -> [String; 2] {
+    ["the way home".to_string(), "each level you win is a step closer".to_string()]
+}
+
 /// "Main" from the UI spec: the hub and start screen (#398). Real state: the player level, the move bank, kingdom
 /// progress (`kingdom` is levels won and levels there are) and the level to play. Her chibi (the wardrobe is not built, so
 /// a tap says so), her wish, the journal on its own place, and Play in the middle of four lockets on one orbit: Focus,
@@ -56,8 +61,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     match (hit, orb) {
         (Some(0), Some((c, level))) => screens::popover(vec2(c.x, c.y + 24.0 * m), &[format!("a new spell waits at level {level} ✨")], None),
         (Some(_), _) => {
-            let lines = ["the way home".to_string(), "each level you win is a step closer".to_string(), format!("{} of {}", kingdom.0, kingdom.1)];
-            screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
+            screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &way_home_lines(), None);
         }
         _ => {}
     }
