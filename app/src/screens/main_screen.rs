@@ -30,7 +30,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let below = vec2(0.0, k.p(0.0, 80.0).y); // popovers hang under the bar
     if tapped(round_hit(lk, 24.0 * m)) {
         let to_go = coven_meta::xp::xp_for(player + 1) - progress.xp;
-        let next = coven_meta::xp::next_unlock(player).map_or("more to discover".to_string(), |(at, _)| format!("level {at} unlocks {}", unlocks_at(at)));
+        let next = coven_meta::xp::next_unlock(player).map_or("more to discover".to_string(), |(at, _)| next_unlock_line(at));
         screens::popover(lk * vec2(1.0, 0.0) + below, &[format!("level {player}"), format!("{to_go} XP to go, one per focused minute"), next], None);
     }
     let x = k.p(80.0, 0.0).x;
@@ -275,6 +275,11 @@ pub(crate) fn unlock_text(u: coven_meta::xp::Unlock) -> String {
     }
 }
 
+/// The level popover's last line: a colon, so a noun row or a sentence row both read.
+fn next_unlock_line(at: u32) -> String {
+    format!("at level {at}: {}", unlocks_at(at))
+}
+
 /// Every row that wakes at `level`, joined: rows share levels, so the first one alone undersells it.
 pub(crate) fn unlocks_at(level: u32) -> String {
     let rows: Vec<String> = coven_meta::xp::UNLOCKS.iter().filter(|r| r.0 == level).map(|r| unlock_text(r.1)).collect();
@@ -283,6 +288,11 @@ pub(crate) fn unlocks_at(level: u32) -> String {
 
 #[cfg(test)]
 mod unlock_tests {
+    #[test]
+    fn the_popover_reads_with_a_sentence_row() {
+        assert_eq!(super::next_unlock_line(2), "at level 2: the kitchen wakes");
+    }
+
     #[test]
     fn a_level_lists_every_row_and_bees_come() {
         assert_eq!(super::unlocks_at(3), "pumpkin seeds, tomato seeds, the barn wakes, the hen comes to the barn");

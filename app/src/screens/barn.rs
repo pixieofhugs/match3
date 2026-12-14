@@ -76,13 +76,18 @@ pub fn pin_moment(t: f32) {
 }
 
 /// The plaque's line under an animal's name.
-fn line(a: Animal, s: Stall) -> String {
+fn line(a: Animal, s: Stall, sun: u32) -> String {
     match (s.basket, s.lit) {
         (b, _) if b >= a.basket() => "basket full \u{2728}".into(),
         (1.., _) => format!("{} waiting", a.makes()),
-        (_, 0) => "light the lantern".into(),
+        (_, 0) => format!("{sun}/{LIGHT_COST} {} to light", colour_name(SUN)),
         _ => format!("{} in {} min", a.makes(), a.minutes() - s.done_min),
     }
+}
+
+/// What a tap on the dark lantern says when she cannot pay.
+fn needs_sun() -> String {
+    format!("the lantern needs {LIGHT_COST} {} {MANA}! a level makes more \u{2728}", colour_name(SUN))
 }
 
 /// How far a lit animal is toward its next item (0..1); a dark lantern shows none.
@@ -173,6 +178,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
         log_collect(GOT.with_borrow(|g| g.iter().map(|q| q.1).sum()));
     }
     let s = save.barn.stall(a);
+    let sun = save.garden.mana[SUN as usize];
 
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     if header(jw, &k, "the barn", true, Some((SUN, save.garden.mana[SUN as usize]))) {
@@ -190,10 +196,10 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     let in_basket = (s.basket + if taken { items } else { 0 }).saturating_sub(popped);
     let hero_tap = stall(jw, &k, big, a, s, in_basket, t, e, now);
     if hero_tap && s.basket == 0 && s.lit > 0 {
-        why_not(&format!("{} \u{2728}", line(a, s))); // nothing to collect: wiggle and say why
+        why_not(&format!("{} \u{2728}", line(a, s, sun))); // nothing to collect: wiggle and say why
     }
     if moving.is_none() {
-        place::plaque(big, NAMES[pick], &line(a, s), m);
+        place::plaque(big, NAMES[pick], &line(a, s, sun), m);
         if !bubble_up() {
             if let Some(hello) = save.barn.greet(a) {
                 tell(hello, vec2(big.center().x, big.y + big.h * 0.5));
@@ -246,7 +252,9 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     let mut plate_tap = false;
     if moving.is_none() && s.basket == 0 && s.lit == 0 {
-        plate_tap = place::plate(jw, &k, "light the lantern", Gem::SUN, e);
+        let why = needs_sun();
+        let st = if sun < LIGHT_COST { State::Disabled { why: &why } } else { State::Normal };
+        plate_tap = place::plate(jw, &k, "light the lantern", Gem::SUN, e, st);
     }
     // a dark lantern lights from the plate or the hero alike (#701)
     if lights_up(s, hero_tap, plate_tap) && moving.is_none() {
@@ -254,7 +262,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
             crate::log::log("barn_light", &format!("animal={}", a.name()));
             store.write(save);
         } else {
-            why_not(&format!("the lantern needs {LIGHT_COST} {} {MANA}! a level makes more \u{2728}", colour_name(SUN)));
+            why_not(&needs_sun());
         }
     }
     if collects(s, hero_tap) && moving.is_none() {
@@ -619,10 +627,11 @@ mod tests {
     #[test]
     fn the_plaque_says_what_the_animal_is_doing() {
         let hen = Animal::Hen;
-        assert_eq!(line(hen, Stall::default()), "light the lantern");
-        assert_eq!(line(hen, Stall { lit: 3, done_min: 19, basket: 0 }), "egg in 6 min");
-        assert_eq!(line(Animal::Cow, Stall { lit: 2, done_min: 0, basket: 1 }), "milk waiting");
-        assert_eq!(line(hen, Stall { lit: 0, done_min: 0, basket: 3 }), "basket full \u{2728}");
+        assert_eq!(line(hen, Stall::default(), 1), "1/3 sun to light");
+        assert!(!line(hen, Stall::default(), 1).contains("light the lantern"), "the plate says that");
+        assert_eq!(line(hen, Stall { lit: 3, done_min: 19, basket: 0 }, 0), "egg in 6 min");
+        assert_eq!(line(Animal::Cow, Stall { lit: 2, done_min: 0, basket: 1 }, 0), "milk waiting");
+        assert_eq!(line(hen, Stall { lit: 0, done_min: 0, basket: 3 }, 0), "basket full \u{2728}");
         assert_eq!(fill(hen, Stall { lit: 0, done_min: 10, basket: 0 }), 0.0, "a dark lantern shows no progress");
     }
 

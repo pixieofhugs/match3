@@ -191,6 +191,14 @@ fn status(name: &str, s: &coven_meta::Save, lit: bool) -> String {
     }
 }
 
+/// A sleeping place's tap bubble: how far off it is (one XP a focused minute), never the "wakes at lv N" label.
+fn wake_why(lv: u32, xp: u32) -> String {
+    match coven_meta::xp::xp_for(lv).saturating_sub(xp) {
+        0..=25 => "one more focus wakes it \u{2728}".into(),
+        n => format!("{n} more focused minutes \u{2728}"),
+    }
+}
+
 /// One place: its drawing (drawn in by `u`), its glow, name and status; tapped, it opens. `wakes`: the level it
 /// sleeps until; a place that opens nothing sleeps as "soon".
 fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: &mut Option<Event>) {
@@ -232,7 +240,7 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
     }
     let r = Rect::new(c.x - 60.0 * sc * m, c.y - 60.0 * sc * m, 120.0 * sc * m, 140.0 * sc * m);
     let why = match (wakes, go) {
-        (Some(lv), _) => Some(format!("wakes at lv {lv}, a little more focus ✨")),
+        (Some(lv), _) => Some(wake_why(lv, s.progress.xp)),
         (_, None) => Some(crate::ui::state::SOON_WHY.to_string()),
         _ => None,
     };
@@ -373,6 +381,16 @@ pub fn draw(which: Which, s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
 mod tests {
     use super::*;
     use coven_meta::xp::UNLOCKS;
+
+    #[test]
+    fn a_sleeping_places_bubble_says_the_distance_not_the_label() {
+        let (lv, xp_lv) = (3, coven_meta::xp::xp_for(3));
+        assert_eq!(wake_why(lv, xp_lv - 22), "one more focus wakes it \u{2728}");
+        assert_eq!(wake_why(lv, xp_lv - 60), "60 more focused minutes \u{2728}");
+        for xp in [0, xp_lv - 60, xp_lv - 22] {
+            assert!(!wake_why(lv, xp).contains("wakes at"), "the label says that");
+        }
+    }
 
     #[test]
     fn every_place_that_wakes_is_a_spot_on_one_screen() {

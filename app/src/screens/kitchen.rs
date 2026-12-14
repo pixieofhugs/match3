@@ -189,7 +189,7 @@ fn plaque_text(k: &kitchen::Kitchen, i: usize) -> (String, String) {
     match (k.burners[i].dish, k.left(i)) {
         (Some(d), Some(0)) => (d.name().into(), "dinner's ready!".into()),
         (Some(d), Some(n)) => (d.name().into(), format!("ready in {n} min")),
-        _ => (format!("burner {}", i + 1), if AGAIN.get().is_some_and(|a| a.0 == i) { "tap the pot to set another" } else { "set a pot" }.into()),
+        _ => (format!("burner {}", i + 1), if AGAIN.get().is_some_and(|a| a.0 == i) { "tap the pot to set another" } else { "empty \u{b7} nothing cooking" }.into()),
     }
 }
 
@@ -497,7 +497,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
     let ready = save.kitchen.ready(pick);
     let on_plate = act(b.dish.is_some(), ready, again, false);
     if let (None, Some(label)) = (moving, plate_label(on_plate)) {
-        if place::plate(jw, k, &label, plate_gem(on_plate), e) {
+        if place::plate(jw, k, &label, plate_gem(on_plate), e, State::Normal) {
             do_act(save, store, pick, on_plate, level);
         }
     }
@@ -732,7 +732,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     // cook; the recipe book sits where the pantry was, so a known recipe is one tap away
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     if let (None, Some(d)) = (moving, found) {
-        if place::plate(jw, k, &format!("cook \u{b7} {}", if d.minutes() == 0 { "now".into() } else { format!("{} min", d.minutes()) }), Gem::AMBER, e) {
+        if place::plate(jw, k, &format!("cook \u{b7} {}", if d.minutes() == 0 { "now".into() } else { format!("{} min", d.minutes()) }), Gem::AMBER, e, State::Normal) {
             cook(save, store, PICK.get(), d, level, "set");
         }
     }
@@ -1321,7 +1321,7 @@ mod tests {
     #[test]
     fn the_plaque_and_the_line_under_the_slots_say_what_a_pot_will_do() {
         let mut k = kitchen::Kitchen::default();
-        assert_eq!(plaque_text(&k, 1), ("burner 2".into(), "set a pot".into()));
+        assert_eq!(plaque_text(&k, 1), ("burner 2".into(), "empty \u{b7} nothing cooking".into()));
         k.burners[0] = kitchen::Burner { dish: Some(Dish::PumpkinSoup), done_min: 4 };
         assert_eq!(plaque_text(&k, 0).1, "ready in 6 min");
         k.burners[0].done_min = 10;
