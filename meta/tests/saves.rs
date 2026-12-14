@@ -175,3 +175,10 @@ fn no_told_era_save_with_purple_mana_keeps_violet_open() {
     let s = load("v1_no_told_purple"); // 80 XP is level 3 now, but it held purple mana
     assert_eq!(s.progress.xp, xp::xp_for(4), "violet opens at level 4");
 }
+
+#[test]
+fn no_told_era_save_with_purple_mana_at_old_level_one_is_not_lifted() {
+    let s = load("v1_no_told_purple_low"); // 30 XP, 2 purple mana from a sigil: violet was never open
+    assert_eq!(s.progress.xp, 30);
+    assert_eq!((s.told, s.progress.level()), (1, 2), "only the level 2 her 30 XP earned on the faster curve is news, not 3 and 4");
+}
