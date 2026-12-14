@@ -1,8 +1,7 @@
 //! "Caves" (#439): the nooks of crystals and mushrooms on the shape the places share (`place`). The picked nook sits on
 //! a rock ledge in a cave lit by what grows there: stalactites built from the arch's own outline, a dripping pool,
 //! crystal clusters in the walls, spores rising. A grown crystal's "use its magic" goes straight to the charm bench
-//! moment (#691); only the bench works yet, so the three-use menu (the outfit #446 and the moon forge #444 sleep) is
-//! bypassed until a second use ships. A ripe mushroom is picked into the pantry with the Garden's harvest moment.
+//! moment (#691). A ripe mushroom is picked into the pantry with the Garden's harvest moment.
 use super::garden::{GATHER, bud_name, gathered_colours, grown, harvest_moment, landings, locket_ground, produce};
 use super::place::{self, ease, pop};
 use super::*;
