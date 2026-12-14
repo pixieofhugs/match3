@@ -145,42 +145,94 @@ pub fn wardrobe(jw: &Jewels, bee_art: Art) -> bool {
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     let back = header(jw, &k, "the wardrobe", true, None);
 
-    // the wardrobe, drawn in light: a tall cabinet with an arched crown, its doors swung open, a rail across the top
-    stage::part(1, k.r(20.0, 84.0, 350.0, 520.0));
+    // the wardrobe, drawn in light: a tall cabinet under a scrolled crown with a moon medallion and a star finial, a
+    // pink valance inside, beaded edges, doors swung open with mirror ovals and tasselled knobs, a drawer, scroll feet
+    stage::part(1, k.r(20.0, 70.0, 350.0, 540.0));
     let col = GEMS[Gem::SKY];
-    let (l, r, top, bot) = (96.0, 294.0, 150.0, 560.0);
+    let (l, r, top, bot) = (96.0, 294.0, 168.0, 560.0);
     let px = |x: f32, y: f32| k.p(x, y);
+    let bez = |a: Vec2, c: Vec2, b: Vec2, n: usize| -> Vec<Vec2> { (0..=n).map(|i| { let f = i as f32 / n as f32; a.lerp(c, f).lerp(c.lerp(b, f), f) }).collect() };
+    let curl = |c: Vec2, side: f32, rr: f32| -> Vec<Vec2> { (0..=14).map(|i| { let t = i as f32 / 14.0 * 1.6 * PI; let rad = rr * (1.0 - 0.45 * i as f32 / 14.0); c + vec2(side * t.cos() * rad, -t.sin() * rad) }).collect() };
+    jw.glow(px(195.0, 360.0), 210.0 * m, fade(col, 0.12));
+    // the body and its crown: concave shoulders rising to the peak, a scroll curl at each shoulder
     let mut body = vec![px(l, bot), px(l, top)];
-    body.extend(arc(px(195.0, top), 99.0 * m, 44.0 * m, PI, TAU, 22));
+    body.extend(bez(px(l, top), px(150.0, top - 4.0), px(195.0, 104.0), 16));
+    body.extend(bez(px(195.0, 104.0), px(240.0, top - 4.0), px(r, top), 16));
     body.extend([px(r, bot), px(l, bot)]);
-    jw.glow(px(195.0, 360.0), 200.0 * m, fade(col, 0.12));
     light(&body, 1.0, col, 0.9, m);
-    // a star on the crown, a little moon cut into its arch
-    jewel::sparkle(px(195.0, 92.0), 9.0 * m * (0.85 + 0.15 * (now * 2.0).sin()), 0.0, STAR_GOLD);
-    icon::draw(Icon::Moon(icon::Phase::CRESCENT), px(195.0, 128.0), 18.0 * m, fade(MOON_GLOW, 0.9));
-    // the doors swung open, seen edge-on as leaning panels, each with a heart cut-out and a knob
+    for (side, x) in [(-1.0f32, l), (1.0, r)] {
+        light(&curl(px(x - side * 2.0, top - 10.0), side, 10.0 * m), 1.0, col, 0.8, m);
+        // a little orb finial on each shoulder
+        draw_circle_lines(px(x, top - 26.0).x, px(x, top - 26.0).y, 4.0 * m, 1.3 * m, fade(SILVER_PALE, 0.9));
+    }
+    // the inlay: a dotted line just inside the body, like beading
+    let mut inlay = vec![px(l + 8.0, bot - 46.0), px(l + 8.0, top + 4.0)];
+    inlay.extend(bez(px(l + 8.0, top + 4.0), px(152.0, top), px(195.0, 116.0), 14));
+    inlay.extend(bez(px(195.0, 116.0), px(238.0, top), px(r - 8.0, top + 4.0), 14));
+    inlay.push(px(r - 8.0, bot - 46.0));
+    dotted(&inlay, 6.0 * m, 1.0 * m, fade(SILVER_PALE, 0.45));
+    // the crest: a moon in a beaded medallion, a star finial over the peak
+    let crest = px(195.0, 140.0);
+    light(&arc(crest, 15.0 * m, 15.0 * m, 0.0, TAU, 24), 1.0, SILVER, 0.8, m);
+    dotted(&arc(crest, 20.0 * m, 20.0 * m, 0.0, TAU, 30), 4.0 * m, 1.1 * m, fade(SILVER_PALE, 0.6));
+    icon::draw(Icon::Moon(icon::Phase::CRESCENT), crest, 18.0 * m, fade(MOON_GLOW, 0.95));
+    draw_circle_lines(px(195.0, 96.0).x, px(195.0, 96.0).y, 4.0 * m, 1.3 * m, fade(SILVER_PALE, 0.9));
+    jw.glow(px(195.0, 82.0), 18.0 * m, fade(STAR_GOLD, 0.35));
+    jewel::sparkle(px(195.0, 82.0), 10.0 * m * (0.85 + 0.15 * (now * 2.0).sin()), 0.0, STAR_GOLD);
+    // the valance: pink scallops across the top inside, a bead at each join
+    let (v0, v1, vy) = (l + 10.0, r - 10.0, top + 14.0);
+    let n = 6;
+    for j in 0..n {
+        let x0 = v0 + (v1 - v0) * j as f32 / n as f32;
+        let w = (v1 - v0) / n as f32;
+        light(&arc(px(x0 + w / 2.0, vy), w / 2.0 * m, 9.0 * m, 0.0, PI, 10), 1.0, PINK, 0.75, m);
+        draw_circle(px(x0, vy).x, px(x0, vy).y, 2.0 * m, fade(PINK, 0.9));
+    }
+    draw_circle(px(v1, vy).x, px(v1, vy).y, 2.0 * m, fade(PINK, 0.9));
+    light(&[px(v0, vy), px(v1, vy)], 1.0, PINK, 0.4, m);
+    // the doors swung open: an inset panel, a mirror oval with a heart, a diamond below, a knob with its tassel
     for (side, edge) in [(-1.0f32, l), (1.0, r)] {
-        let out = edge + side * 50.0;
-        light(&[px(edge, top + 6.0), px(out, top + 26.0), px(out, bot + 14.0), px(edge, bot)], 1.0, col, 0.55, m);
-        let hc = px((edge + out) / 2.0, 260.0);
+        let out = edge + side * 52.0;
+        let (t0, t1) = (top + 2.0, top + 22.0);
+        light(&[px(edge, t0), px(out, t1), px(out, bot + 14.0), px(edge, bot)], 1.0, col, 0.6, m);
+        let q = |f: f32, y: f32| px(edge + (out - edge) * f, y + (t1 - t0) * f * (1.0 - (y - top) / (bot - top)));
+        dotted(&[q(0.2, top + 22.0), q(0.82, top + 22.0), q(0.82, bot - 16.0), q(0.2, bot - 16.0), q(0.2, top + 22.0)], 5.0 * m, 1.0 * m, fade(SILVER_PALE, 0.4));
+        let mc = q(0.5, 276.0);
+        light(&arc(mc, 13.0 * m, 22.0 * m, 0.0, TAU, 24), 1.0, SILVER, 0.75, m);
+        jw.glow(mc, 16.0 * m, fade(MOON_PALE, 0.18 + 0.06 * (now * 1.3 + side).sin()));
         let heart: Vec<Vec2> = (0..=24).map(|j| {
             let t = j as f32 / 24.0 * TAU;
-            hc + vec2(16.0 * t.sin().powi(3) * 0.45, -(13.0 * t.cos() - 5.0 * (2.0 * t).cos() - 2.0 * (3.0 * t).cos()) * 0.45) * m
+            mc + vec2(16.0 * t.sin().powi(3) * 0.32, -(13.0 * t.cos() - 5.0 * (2.0 * t).cos() - 2.0 * (3.0 * t).cos()) * 0.32) * m
         }).collect();
-        light(&heart, 1.0, PINK, 0.7, m);
-        draw_circle(k.p(edge + side * 8.0, 0.0).x + 0.0, k.p(0.0, 360.0).y, 2.6 * m, fade(SILVER_PALE, 0.9));
+        light(&heart, 1.0, PINK, 0.8, m);
+        let dc = q(0.5, 456.0);
+        light(&[dc - vec2(0.0, 12.0 * m), dc + vec2(8.0 * m, 0.0), dc + vec2(0.0, 12.0 * m), dc - vec2(8.0 * m, 0.0), dc - vec2(0.0, 12.0 * m)], 1.0, SILVER, 0.6, m);
+        let knob = q(0.12, 360.0);
+        draw_circle(knob.x, knob.y, 3.0 * m, fade(SILVER_PALE, 0.95));
+        let sway = (now * 1.4 + side).sin() * 2.0 * m;
+        light(&[knob, knob + vec2(sway, 14.0 * m)], 1.0, PINK, 0.8, m);
+        let tc = knob + vec2(sway, 20.0 * m);
+        light(&[tc - vec2(0.0, 6.0 * m), tc + vec2(4.0 * m, 4.0 * m), tc - vec2(4.0 * m, -4.0 * m), tc - vec2(0.0, 6.0 * m)], 1.0, PINK, 0.8, m);
     }
     // the rail, two spare hangers at its ends
-    light(&[px(l + 10.0, 186.0), px(r - 10.0, 186.0)], 1.0, SILVER, 0.75, m);
-    for x in [118.0, 272.0] {
-        light(&[px(x - 12.0, 202.0), px(x, 194.0), px(x + 12.0, 202.0)], 1.0, SILVER, 0.4, m);
-        light(&[px(x, 194.0), px(x, 186.0)], 1.0, SILVER, 0.4, m);
+    light(&[px(l + 12.0, 206.0), px(r - 12.0, 206.0)], 1.0, SILVER, 0.75, m);
+    for x in [120.0, 270.0] {
+        light(&[px(x - 12.0, 222.0), px(x, 214.0), px(x + 12.0, 222.0)], 1.0, SILVER, 0.4, m);
+        light(&[px(x, 214.0), px(x, 206.0)], 1.0, SILVER, 0.4, m);
     }
-    // a drawer under the doors
-    light(&[px(l, 520.0), px(r, 520.0)], 1.0, col, 0.5, m);
-    draw_circle(px(195.0, 540.0).x, px(195.0, 540.0).y, 2.6 * m, fade(SILVER_PALE, 0.9));
+    // the drawer: two knobs and a keyhole; scroll feet under the corners
+    light(&[px(l, 516.0), px(r, 516.0)], 1.0, col, 0.55, m);
+    for x in [140.0, 250.0] {
+        draw_circle(px(x, 538.0).x, px(x, 538.0).y, 3.0 * m, fade(SILVER_PALE, 0.9));
+    }
+    let kh = px(195.0, 535.0);
+    draw_circle_lines(kh.x, kh.y, 3.2 * m, 1.1 * m, fade(STAR_GOLD, 0.9));
+    light(&[kh + vec2(0.0, 3.0 * m), kh + vec2(0.0, 9.0 * m)], 1.0, STAR_GOLD, 0.8, m);
+    for (side, x) in [(-1.0f32, l + 6.0), (1.0, r - 6.0)] {
+        light(&curl(px(x, bot + 10.0), -side, 7.0 * m), 1.0, col, 0.75, m);
+    }
     // her, inside, on a dotted cloud
-    let fig = k.r(104.0, 192.0, 182.0, 330.0);
+    let fig = k.r(108.0, 214.0, 174.0, 300.0);
     for (dx, rx) in [(-34.0, 26.0), (0.0, 34.0), (34.0, 26.0)] {
         dotted(&arc(px(195.0 + dx, 506.0), rx * m, 8.0 * m, 0.0, PI, 12), 4.5 * m, 1.1 * m, fade(SILVER_PALE, 0.5));
     }
@@ -250,27 +302,112 @@ const RECORDS: [(&str, usize); 7] = [
 ];
 const ROLES: [&str; 3] = ["home", "levels", "focus"];
 
-/// A record in its sleeve: a square sleeve in its colour with a star on it, the record peeking out of the top.
+/// A cover picture per record, drawn in light about `c` at `s` per mock px.
+fn cover_art(i: usize, c: Vec2, s: f32, col: Color, a: f32, m: f32) {
+    let p = |x: f32, y: f32| c + vec2(x, y) * s;
+    let ink = mix(col, WHITE, 0.6);
+    let l = |pts: &[Vec2]| light(pts, 1.0, ink, a, m * s.min(1.0));
+    match i {
+        // lantern light: a hanging lantern, glowing
+        0 => {
+            l(&arc(p(0.0, -13.0), 3.0 * s, 3.0 * s, 0.0, TAU, 10));
+            l(&[p(-6.0, -6.0), p(6.0, -6.0), p(4.0, -10.0), p(-4.0, -10.0), p(-6.0, -6.0)]);
+            l(&[p(-6.0, -6.0), p(-7.0, 8.0), p(7.0, 8.0), p(6.0, -6.0)]);
+            l(&[p(-8.0, 8.0), p(8.0, 8.0)]);
+            draw_circle(p(0.0, 1.0).x, p(0.0, 1.0).y, 3.0 * s, fade(LAMP, a));
+        }
+        // sigil dance: two triangles in a ring, dots dancing round
+        1 => {
+            l(&[p(0.0, -10.0), p(9.0, 6.0), p(-9.0, 6.0), p(0.0, -10.0)]);
+            l(&[p(0.0, 10.0), p(9.0, -6.0), p(-9.0, -6.0), p(0.0, 10.0)]);
+            dotted(&arc(c, 13.0 * s, 13.0 * s, 0.0, TAU, 20), 4.0 * s, 0.9 * s, fade(ink, 0.8 * a));
+        }
+        // quiet stars: a crescent and three stars
+        2 => {
+            let mut moon = arc(p(-3.0, 0.0), 10.0 * s, 10.0 * s, 0.6 * PI, 1.9 * PI, 14);
+            moon.extend(arc(p(1.0, -2.0), 7.0 * s, 7.0 * s, 1.75 * PI, 0.7 * PI, 12).into_iter().rev().collect::<Vec<_>>().into_iter().rev());
+            l(&moon);
+            for (x, y, r) in [(9.0, -8.0, 3.5), (11.0, 5.0, 2.5), (3.0, 11.0, 2.0)] {
+                jewel::sparkle(p(x, y), r * s, 0.0, fade(WHITE, a));
+            }
+        }
+        // cloud kingdom: a cloud with a little castle on it
+        3 => {
+            l(&[p(-5.0, 2.0), p(-5.0, -6.0), p(-2.0, -11.0), p(1.0, -6.0), p(1.0, -2.0), p(5.0, -2.0), p(5.0, -8.0), p(7.0, -11.0), p(9.0, -8.0), p(9.0, 2.0)]);
+            for (x, r) in [(-8.0, 6.0), (1.0, 8.0), (10.0, 5.0)] {
+                l(&arc(p(x, 6.0), r * s, r * 0.7 * s, PI, TAU, 10));
+            }
+            l(&[p(-14.0, 6.0), p(15.0, 6.0)]);
+        }
+        // storm sigils: a cloud and its bolt
+        4 => {
+            for (x, r) in [(-6.0, 6.0), (2.0, 8.0), (10.0, 5.0)] {
+                l(&arc(p(x, -2.0), r * s, r * 0.75 * s, PI, TAU, 10));
+            }
+            l(&[p(-12.0, -2.0), p(15.0, -2.0)]);
+            light(&[p(2.0, 0.0), p(-3.0, 7.0), p(2.0, 7.0), p(-2.0, 14.0)], 1.0, STAR_GOLD, a, m * s.min(1.0));
+        }
+        // rain on glass: a little arched window, raindrops running down
+        5 => {
+            let mut win = vec![p(-10.0, 12.0), p(-10.0, -4.0)];
+            win.extend(arc(p(0.0, -4.0), 10.0 * s, 9.0 * s, PI, TAU, 10));
+            win.extend([p(10.0, 12.0), p(-10.0, 12.0)]);
+            l(&win);
+            l(&[p(0.0, -13.0), p(0.0, 12.0)]);
+            for (x, y) in [(-5.0, -3.0), (5.0, 2.0), (-4.0, 7.0), (6.0, -6.0)] {
+                draw_circle(p(x, y).x, p(x, y).y, 1.6 * s, fade(WHITE, 0.9 * a));
+            }
+        }
+        // dreamy keys: a curve of piano keys and a note rising
+        _ => {
+            l(&[p(-13.0, 4.0), p(13.0, 4.0), p(13.0, 12.0), p(-13.0, 12.0), p(-13.0, 4.0)]);
+            for x in [-7.0, -1.0, 5.0] {
+                draw_rectangle(p(x, 4.0).x, p(x, 4.0).y, 3.0 * s, 5.0 * s, fade(ink, a));
+            }
+            l(&[p(4.0, -12.0), p(4.0, 0.0)]);
+            l(&[p(4.0, -12.0), p(9.0, -9.0)]);
+            draw_circle(p(1.5, 0.0).x, p(1.5, 0.0).y, 3.0 * s, fade(ink, a));
+        }
+    }
+}
+
+/// A record in its sleeve: a little album cover in its colour, its picture drawn in light inside a beaded double
+/// border with star studs at the corners and a ribbon tab, the record peeking out of the right side.
 fn sleeve(jw: &Jewels, c: Vec2, s: f32, a: f32, i: usize, on: bool, m: f32) {
+    let h = 23.0 * s * m;
     if a <= 0.0 {
-        dotted(&[c + vec2(-22.0, -22.0) * m, c + vec2(22.0, -22.0) * m, c + vec2(22.0, 22.0) * m, c + vec2(-22.0, 22.0) * m, c + vec2(-22.0, -22.0) * m], 4.0 * m, 0.9 * m, fade(SILVER, 0.4));
+        let q = |x: f32, y: f32| c + vec2(x, y) * h;
+        dotted(&[q(-1.0, -1.0), q(1.0, -1.0), q(1.0, 1.0), q(-1.0, 1.0), q(-1.0, -1.0)], 4.0 * m, 0.9 * m, fade(SILVER, 0.4));
         return;
     }
     let col = GEMS[RECORDS[i].1];
-    let h = 22.0 * s * m;
-    let disc = c - vec2(0.0, 10.0 * s * m);
-    draw_circle(disc.x, disc.y, h * 0.95, fade(Color::new(0.06, 0.05, 0.14, 1.0), a));
-    draw_circle_lines(disc.x, disc.y, h * 0.95, 1.2 * m, fade(SILVER_PALE, 0.85 * a));
-    draw_circle(disc.x, disc.y, h * 0.25, fade(col, a));
-    draw_circle_lines(disc.x, disc.y, h * 0.65, 0.8 * m, fade(SILVER, 0.25 * a));
-    let sq = Rect::new(c.x - h, c.y - h * 0.55, 2.0 * h, 1.55 * h);
-    rrect_fill(sq, 5.0 * s * m, |_| fade(mix(col, NIGHT_FACE, 0.55), a));
-    outline(&rrect_points(sq, 5.0 * s * m), 1.4 * m, fade(mix(col, WHITE, 0.4), a));
-    jewel::sparkle(sq.center() + vec2(0.0, 2.0 * s * m), 7.0 * s * m, 0.0, fade(mix(col, WHITE, 0.6), a));
-    jw.glow(c, 30.0 * s * m, fade(col, 0.18 * a));
+    let cover = Rect::new(c.x - h - 4.0 * s * m, c.y - h, 2.0 * h, 2.0 * h);
+    // the record, slid half out to the right
+    let disc = vec2(cover.right() - h * 0.35, c.y);
+    draw_circle(disc.x, disc.y, h * 0.92, fade(Color::new(0.05, 0.04, 0.12, 1.0), a));
+    draw_circle_lines(disc.x, disc.y, h * 0.92, 1.2 * m, fade(SILVER_PALE, 0.85 * a));
+    draw_circle_lines(disc.x, disc.y, h * 0.66, 0.7 * m, fade(SILVER, 0.3 * a));
+    draw_circle(disc.x, disc.y, h * 0.24, fade(col, a));
+    jw.glow(cover.center(), h * 1.6, fade(col, 0.2 * a));
+    // the cover: deep at the bottom, lighter at the top
+    rrect_fill(cover, 6.0 * s * m, |y| fade(mix(mix(col, NIGHT_FACE, 0.35), mix(col, NIGHT_FACE, 0.7), y), a));
+    outline(&rrect_points(cover, 6.0 * s * m), 1.5 * m, fade(mix(col, WHITE, 0.55), a));
+    let inner = Rect::new(cover.x + 4.5 * s * m, cover.y + 4.5 * s * m, cover.w - 9.0 * s * m, cover.h - 9.0 * s * m);
+    let ip = rrect_points(inner, 3.5 * s * m);
+    dotted(&ip.iter().copied().chain(std::iter::once(ip[0])).collect::<Vec<_>>(), 3.5 * m, 0.8 * m, fade(mix(col, WHITE, 0.7), 0.7 * a));
+    for (x, y) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+        jewel::sparkle(vec2(inner.x + x * inner.w, inner.y + y * inner.h), 3.2 * s * m, 0.0, fade(WHITE, 0.9 * a));
+    }
+    cover_art(i, cover.center() - vec2(0.0, 2.0 * s * m), s * m.max(1.0) * 0.95, col, a, m);
+    // the ribbon tab on the left edge
+    let rb = Rect::new(cover.x - 3.0 * s * m, cover.y + cover.h * 0.62, 7.0 * s * m, 10.0 * s * m);
+    draw_triangle(vec2(rb.x, rb.y), vec2(rb.right(), rb.y), vec2(rb.x, rb.bottom()), fade(mix(PINK, WHITE, 0.2), a));
     if on {
-        // already in this place's stack: a little gold note on the sleeve's corner
-        icon::draw(Icon::Music, vec2(sq.right() - 2.0 * m, sq.y + 2.0 * m), 14.0 * m, fade(STAR_GOLD, a));
+        // already in this place's stack: a gold note badge on the cover's corner
+        let b = vec2(cover.right() - 1.0 * m, cover.y + 1.0 * m);
+        draw_circle(b.x, b.y, 8.0 * m, fade(NIGHT_FACE, a));
+        draw_circle_lines(b.x, b.y, 8.0 * m, 1.2 * m, fade(STAR_GOLD, a));
+        icon::draw(Icon::Music, b, 11.0 * m, fade(STAR_GOLD, a));
     }
 }
 
@@ -288,7 +425,8 @@ fn disc(jw: &Jewels, c: Vec2, r: f32, i: usize, spin: f32, a: f32, m: f32) {
         let pts: Vec<Vec2> = (0..=8).map(|j| c + vec2((s0 + j as f32 * 0.06).cos(), (s0 + j as f32 * 0.06).sin()) * r * 0.78).collect();
         light(&pts, 1.0, WHITE, 0.25 * a, m);
     }
-    draw_circle(c.x, c.y, r * 0.22, fade(mix(col, NIGHT_FACE, 0.25), a));
+    draw_circle(c.x, c.y, r * 0.24, fade(mix(col, NIGHT_FACE, 0.45), a));
+    cover_art(i, c, r * 0.0105 / m.max(0.01) * m.max(1.0), col, a, m);
     draw_circle_lines(c.x, c.y, r * 0.22, 1.2 * m, fade(mix(col, WHITE, 0.5), a));
     draw_circle_lines(c.x, c.y, r * 0.15, 0.8 * m, fade(mix(col, WHITE, 0.5), 0.6 * a));
     jw.glow(c, r * 0.35, fade(col, 0.3 * a));
@@ -311,15 +449,23 @@ pub fn records(jw: &Jewels) -> bool {
     if let Some(r) = std::env::var("SIGILS_ROLE").ok().and_then(|v| v.parse().ok()) {
         role = r;
     }
+    // Main's own lockets, smaller: the House for home, Play's spell for levels, the hourglass for focus
+    let lr = 25.0 * m;
+    let sm = m * lr / (35.0 * m);
     for (i, label) in ROLES.into_iter().enumerate() {
-        let c = px(115.0 + i as f32 * 80.0, 112.0);
-        let on = i == role;
-        let r = if on { 20.0 } else { 17.0 } * m;
-        locket(jw, c, r, m, 1.0, on.then_some(GEMS[Gem::SKY]), false);
-        let glyph = [Icon::Moon(icon::Phase::CRESCENT), Icon::Sparkle, Icon::Music][i];
-        icon::draw(glyph, c, r * 1.2, if on { WHITE } else { fade(WHITE, 0.6) });
-        place::caption(c, r, label, on, 1.0, m);
-        if tapped(Rect::new(c.x - r, c.y - r, 2.0 * r, 2.0 * r)) {
+        let c = px(115.0 + i as f32 * 80.0, 116.0);
+        let gem = [Gem::AMBER, Gem::VIOLET, Gem::SKY][i];
+        let mut lk = crate::ui::control::Locket::new(c, lr, gem).label(label);
+        if i == role {
+            lk = lk.bright();
+            jw.glow(c, 46.0 * m, fade(GEMS[gem], 0.3 + 0.08 * (now * 2.0).sin()));
+        }
+        let res = lk.draw(jw, &|c| match i {
+            0 => icon::stars(icon::Stars::House, c, sm),
+            1 => super::spell(jw, c, lr / 1.08, 10, 0, super::Spell::Door, now, m),
+            _ => icon::stars(icon::Stars::Focus, c, sm),
+        });
+        if res.tapped {
             role = i;
         }
     }
@@ -331,6 +477,14 @@ pub fn records(jw: &Jewels) -> bool {
     let plinth = k.r(44.0, 208.0, 302.0, 300.0);
     jw.glow(plinth.center(), 220.0 * m, fade(col, 0.1));
     light(&rrect_points(plinth, 26.0 * m).into_iter().chain(std::iter::once(rrect_points(plinth, 26.0 * m)[0])).collect::<Vec<_>>(), 1.0, col, 0.85, m);
+    // the plinth's inlay and its star studs, like the wardrobe's beading
+    let inl = Rect::new(plinth.x + 11.0 * m, plinth.y + 11.0 * m, plinth.w - 22.0 * m, plinth.h - 22.0 * m);
+    let ip = rrect_points(inl, 18.0 * m);
+    dotted(&ip.iter().copied().chain(std::iter::once(ip[0])).collect::<Vec<_>>(), 6.0 * m, 1.0 * m, fade(SILVER_PALE, 0.4));
+    for (x, y) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+        let q = vec2(plinth.x + 6.0 * m + x * (plinth.w - 12.0 * m), plinth.y + 6.0 * m + y * (plinth.h - 12.0 * m));
+        jewel::sparkle(q, 6.0 * m * (0.85 + 0.15 * (now * 1.6 + x * 2.0 + y).sin()), 0.0, STAR_GOLD);
+    }
     for x in [70.0, 320.0] {
         light(&arc(px(x, 508.0), 10.0 * m, 7.0 * m, 0.0, PI, 8), 1.0, col, 0.6, m);
     }
@@ -401,7 +555,7 @@ pub fn records(jw: &Jewels) -> bool {
         let on = STACKS.with_borrow(|s| s[role].contains(&i));
         sleeve(jw, c, if held { a } else { 1.0 }, if held { 1.0 } else { a }, i, on && !held, m);
         if !held && a > 0.0 {
-            text(Style::Small.px(11.0 * m).fit(RECORDS[i].0, 72.0 * m).tint(CREAM), RECORDS[i].0, c + vec2(0.0, 40.0 * m), 0.5);
+            text(Style::Small.px(11.0 * m).fit(RECORDS[i].0, 72.0 * m).tint(CREAM), RECORDS[i].0, c + vec2(0.0, 42.0 * m), 0.5);
         }
     });
     if let Some(i) = used {
