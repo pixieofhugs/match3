@@ -7,7 +7,7 @@ pub struct Store {
     /// None = keep the save in memory only.
     path: Option<PathBuf>,
     /// True when saving is paused by accident: no readable save, or the last write failed.
-    /// SIGILS_BANK runs are memory-only on purpose and never set it.
+    /// SIGILS_BANK runs are memory-only on purpose and never set it, except SIGILS_PAUSED=1, which fakes it for shots.
     paused: std::cell::Cell<bool>,
 }
 
