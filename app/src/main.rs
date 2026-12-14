@@ -1651,6 +1651,11 @@ async fn main() {
             store.write(&save);
         }
         clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
+        platform::bell_tick(get_time());
+        if std::mem::take(&mut clock.break_out) {
+            sfx::play("focus-complete"); // until a break-over take exists (#903)
+            platform::buzz(save.sounds[2], platform::Buzz::Bell);
+        }
         if clock.ran_out {
             evs.push(Event::EndEarly);
         }
@@ -2128,6 +2133,7 @@ async fn main() {
                 screens::hush();
                 if to == Screen::FocusDone && clock.ran_out {
                     sfx::play("focus-complete"); // however it ran out, from any screen; End early stays quiet
+                    platform::buzz(save.sounds[2], platform::Buzz::Bell);
                 }
                 screen_sound(mode, to);
             }
