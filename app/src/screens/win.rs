@@ -136,8 +136,9 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
             (true, None) => icon::draw(Icon::Seeds, c, 46.0 * m, WHITE),
             _ => screens::road::castle_icon(c, 42.0 * m),
         }
-        // a long name shrinks to fit about 100 mock px
-        text(Style::CharmLabel.px(13.0 * m).fit(&label, 100.0 * m), &label, vec2(c.x, c.y + 46.0 * m), 0.5);
+        // a long name shrinks to fit between the card's sides, 12 mock px clear of the star border's line and glow
+        let room = 2.0 * ((c.x - frame.x).min(frame.right() - c.x) - 12.0 * m);
+        text(Style::CharmLabel.px(13.0 * m).fit(&label, room), &label, vec2(c.x, c.y + 46.0 * m), 0.5);
         (Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m), ev)
     });
 

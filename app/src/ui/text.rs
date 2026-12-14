@@ -261,14 +261,26 @@ impl Pen {
     pub fn drop_tint(self, col: Color) -> Pen {
         Pen { drop_col: Some(col), ..self }
     }
-    /// Shrunk down the ladder, never grown, so `s` fits `w` on one line (or the face's smallest step).
+    /// Shrunk down the ladder, never grown, so `s` fits `w` on one line. Past the ladder's smallest step it shrinks freely.
     pub fn fit(self, s: &str, w: f32) -> Pen {
-        self.sized(self.size.min(self.size * w / measure(self, s).max(1.0)), true)
+        let want = fit_want(self.size, w, measure(self, s));
+        let stepped = self.sized(want, true);
+        Pen { size: fit_size(want, stepped.size), ..stepped }
     }
     /// How far the baseline sits below the line's middle, from the face's cap height.
     pub fn mid(self) -> f32 {
         FONTS.with(|f| f.borrow()[self.slot()].1.cap) * self.size / 2.0
     }
+}
+
+/// The size that makes text `measured` wide at `size` fit `w`, never above `size`.
+fn fit_want(size: f32, w: f32, measured: f32) -> f32 {
+    size.min(size * w / measured.max(1.0))
+}
+
+/// The ladder's `step` for `want`, unless it is the floor sitting above `want`: then `want` itself.
+fn fit_size(want: f32, step: f32) -> f32 {
+    step.min(want)
 }
 
 /// The two symbols the faces lack, drawn instead: (char, advance per px of size).
@@ -504,6 +516,17 @@ mod tests {
         let (l, z) = fit_lines("bumbleinaaaaaaaaaaaaaaaaa sparkles", 20.0, 10.0, 9.0, 2, &w);
         assert_eq!((l.len(), z), (2, 10.0)); // a word too wide for the box is cut where it overflows
         assert!(l.iter().all(|t| w(t, z) <= 20.0));
+    }
+
+    #[test]
+    fn fit_shrinks_below_the_ladder_floor() {
+        let font = fontdue::Font::from_bytes(FAMILY[Face::Body as usize], fontdue::FontSettings::default()).unwrap();
+        let width = |s: &str, z: f32| s.chars().map(|c| font.metrics(c, z).advance_width).sum::<f32>();
+        let floor = 13.0;
+        let s = "plant venus flytrap";
+        let want = fit_want(floor, 100.0, width(s, floor));
+        assert!(want < floor);
+        assert!(width(s, fit_size(want, floor)) <= 100.01);
     }
 
     #[test]
