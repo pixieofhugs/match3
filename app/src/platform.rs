@@ -171,6 +171,21 @@ pub fn notifications_allowed() -> bool {
     true
 }
 
+/// Whether FocusSetup should offer the exact-alarm grant: missing, and not offered before. Desktop: never.
+pub fn exact_alarm_ask() -> bool {
+    #[cfg(target_os = "android")]
+    return android::exact_alarm_ask();
+    #[cfg(not(target_os = "android"))]
+    false
+}
+
+pub fn open_exact_alarm_settings() {
+    #[cfg(target_os = "android")]
+    android::open_exact_alarm_settings();
+    #[cfg(not(target_os = "android"))]
+    eprintln!("exact alarm settings opened");
+}
+
 pub fn open_notification_settings() {
     #[cfg(target_os = "android")]
     android::open_notification_settings();
@@ -287,6 +302,18 @@ mod android {
     pub fn notifications_allowed() -> bool {
         framed!(env, {
             call_bool_method!(env, ACTIVITY, "notificationsAllowed", "()Z") != 0
+        })
+    }
+
+    pub fn exact_alarm_ask() -> bool {
+        framed!(env, {
+            call_bool_method!(env, ACTIVITY, "exactAlarmAsk", "()Z") != 0
+        })
+    }
+
+    pub fn open_exact_alarm_settings() {
+        framed!(env, {
+            call_void_method!(env, ACTIVITY, "openExactAlarmSettings", "()V");
         })
     }
 
