@@ -1,0 +1,37 @@
+//! "BankEmpty" (#363, #406, from main.rs).
+use super::*;
+
+/// "BankEmpty" (#363): the board waits under chibi Bumbleina while she asks you to focus with her. Never a fail.
+/// "Focus together" goes to FocusSetup and the garden charm to Main, both keeping the board.
+pub(crate) fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+    let k = Mock::new();
+    let m = k.m;
+    scrim(jw, &k);
+    backdrop(SCRIM.with_alpha(0.55)); // no card, so the board sits further back
+    popup_frame(k.r(14.0, 136.0, 362.0, 600.0), m);
+    stage::part(1, k.r(24.0, 168.0, 150.0, 250.0));
+    chibi::draw(bee.art, chibi::Act::BankEmpty, k.r(10.0, 169.0, 166.0, 167.0));
+    let say = k.r(186.0, 196.0, 190.0, 84.0);
+    stage::part(2, say);
+    screens::cloud(&k, say, &["out of moves!", "focus with me?"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)));
+    stage::part(3, k.r(95.0, 455.0, 200.0, 70.0));
+    text(Style::PopupTitle, "go focus", k.p(195.0, 482.0), 0.5);
+    text(Style::Body.px(14.0 * m).tint(LABEL), "the board waits right here", vec2(k.p(195.0, 0.0).x, k.p(0.0, 512.0).y), 0.5);
+    // "25 min · 36" and the moves sigil
+    stage::part(4, k.r(95.0, 522.0, 200.0, 30.0));
+    let head = "25 min · 36";
+    let hw = measure(Style::Label.px(13.0 * m), head);
+    let x = k.p(195.0, 0.0).x - (hw + 26.0 * m) / 2.0;
+    text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.8)), head, vec2(x + hw / 2.0, k.p(0.0, 540.0).y), 0.5);
+    icon::draw(Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m, WHITE);
+    let focus = k.r(36.0, 580.0, 318.0, 62.0);
+    stage::part(5, focus);
+    let focus = Plate::new(focus, "focus together", Gem::VIOLET).draw(jw);
+    let gp = screens::garland(k.p(120.0, 674.0), k.p(270.0, 674.0), 12.0 * m, 10, 5, m);
+    stage::part(6, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
+    let garden = Charm::new(CharmKind::Leaf, gp(0.5), 26.0 * m, "garden").draw(jw);
+    if cfg!(not(target_os = "android")) {
+        text(Style::Small.px(11.0 * m).tint(DEV_NOTE.with_alpha(0.5)), "dev: G gives 10 moves", vec2(k.p(195.0, 0.0).x, k.p(0.0, 822.0).y), 0.5);
+    }
+    [(focus, Event::OpenFocus), (garden, Event::Garden)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
+}
