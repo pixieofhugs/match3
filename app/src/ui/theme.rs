@@ -296,8 +296,6 @@ pub const LEDGE_HI: Color = hex(0x7c75a8);
 pub const MOSS: Color = hex(0x3f9e86);
 pub const MOSS_HI: Color = hex(0x6fd3b0);
 pub const CAVE_MOUTH: Color = hex(0x07041a);
-pub const CAP_PALE: Color = hex(0xe9e3ff);
-pub const CAP_SHADOW: Color = hex(0x5a5280);
 
 pub const DIARY_RULE: Color = DIARY_LINE.with_alpha(0.35);
 

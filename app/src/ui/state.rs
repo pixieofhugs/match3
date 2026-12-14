@@ -18,8 +18,6 @@ pub enum State<'a> {
     Disabled { why: &'a str },
     Locked { why: &'a str, at_level: Option<u32> },
     Soon,
-    /// `Soon` with its own line for a tap.
-    SoonWhy(&'a str),
 }
 
 /// What a tap on a `Soon` control says.
@@ -65,7 +63,6 @@ impl<'a> State<'a> {
         match self {
             State::Disabled { why } | State::Locked { why, .. } => Some(why),
             State::Soon => Some(SOON_WHY),
-            State::SoonWhy(why) => Some(why),
             _ => None,
         }
     }
@@ -92,7 +89,7 @@ impl<'a> State<'a> {
             // the veil is the control's own shape, not a pill laid over it
             State::Disabled { .. } => shape.grown(1.0 * m).fill(HALO_DARK.with_alpha(0.55)),
             State::Locked { at_level, .. } => lock(shape, icon::Icon::Locked, WHITE, at_level.map(|n| format!("lv {n}")), m),
-            State::Soon | State::SoonWhy(_) => lock(shape, icon::Icon::Moon(icon::Phase::CRESCENT), MOON_GLOW, Some("soon".into()), m),
+            State::Soon => lock(shape, icon::Icon::Moon(icon::Phase::CRESCENT), MOON_GLOW, Some("soon".into()), m),
             State::Normal | State::Pressed => {}
         }
     }
@@ -183,6 +180,5 @@ mod tests {
         assert_eq!(State::Disabled { why: "no" }.why(), Some("no"));
         assert_eq!(State::Locked { why: "lv 3", at_level: Some(3) }.why(), Some("lv 3"));
         assert_eq!(State::Soon.why(), Some(SOON_WHY));
-        assert_eq!(State::SoonWhy("dreaming").why(), Some("dreaming"));
     }
 }
