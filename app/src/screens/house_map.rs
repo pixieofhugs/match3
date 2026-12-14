@@ -251,6 +251,9 @@ fn map(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, ev: &mut Option<Even
     let towers = [(-26.0, 14.0), (-26.0, -6.0), (-20.0, -16.0), (-14.0, -6.0), (-14.0, 0.0), (-6.0, 0.0), (-6.0, -14.0), (0.0, -28.0), (6.0, -14.0), (6.0, 0.0), (14.0, 0.0), (14.0, -6.0), (20.0, -16.0), (26.0, -6.0), (26.0, 14.0)];
     light(&towers.map(|(x, y)| cs(x, y)), cu, PINK, 0.55, m);
     dotted(&arc(cs(0.0, 16.0), 38.0 * m, 9.0 * m, 0.0, PI, 14), 5.0 * m, 1.0 * m, fade(SILVER, 0.4 * cu));
+    if control::tap(k.r(300.0 - 34.0, 150.0 - 34.0, 68.0, 60.0), None).tapped {
+        popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 200.0).y), &main_screen::way_home_lines(), None);
+    }
     // the path of stars from the garden up through each place to the mist, twinkling on in order
     let mist = k.p(230.0, 200.0);
     let way = [k.p(MAP[0].1, MAP[0].2), k.p(MAP[1].1, MAP[1].2), k.p(MAP[2].1, MAP[2].2), mist];
@@ -273,6 +276,7 @@ fn map(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, ev: &mut Option<Even
         dotted(&arc(c, r * m, r * 0.7 * m, PI, 2.0 * PI, 14), 5.0 * m, 1.0 * m, fade(SILVER, 0.4 * fog));
     }
     text(Style::SectionLabel.px(15.0 * m).tint(fade(SILVER, 0.6 * fog)), "? ? ?", mist + vec2(0.0, 18.0 * m), 0.5);
+    control::tap(Rect::new(mist.x - 50.0 * m, mist.y - 36.0 * m, 100.0 * m, 70.0 * m), Some("more places wake as you climb ✨"));
     for (i, &spot) in MAP.iter().enumerate() {
         // its isle: a soft cloud of light under it
         let sc = spot.3;
