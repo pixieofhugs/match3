@@ -205,23 +205,24 @@ fn most(cleared: [u32; 6]) -> usize {
     (0..6).rev().max_by_key(|&c| cleared[c]).unwrap_or(0)
 }
 
-/// The mana a win pays for `cleared`: `WIN_MANA` split by colour share, the rounding remainder to the most-cleared.
-fn win_pay(cleared: [u32; 6]) -> [u32; 6] {
+/// The mana a win pays for `cleared`: `mana` split by colour share, the rounding remainder to the most-cleared.
+fn win_pay(cleared: [u32; 6], mana: u32) -> [u32; 6] {
     let total: u32 = cleared.iter().sum();
     let mut pay = [0; 6];
     if total > 0 {
         for c in 0..6 {
-            pay[c] = (WIN_MANA as u64 * cleared[c] as u64 / total as u64) as u32;
+            pay[c] = (mana as u64 * cleared[c] as u64 / total as u64) as u32;
         }
     }
-    pay[most(cleared)] += WIN_MANA - pay.iter().sum::<u32>();
+    pay[most(cleared)] += mana - pay.iter().sum::<u32>();
     pay
 }
 
 impl Garden {
     /// A win: one seed from a species open at player `level` (missing ones weighted up) and `WIN_MANA` split by `cleared`
-    /// (the level's cleared gems per colour; the rounding remainder goes to the most-cleared). Returns what it paid.
-    pub fn win(&mut self, cleared: [u32; 6], roll: u64, level: u32) -> (Species, [u32; 6]) {
+    /// (the level's cleared gems per colour; the rounding remainder goes to the most-cleared), plus one spare spark of
+    /// mana per leftover move in `spare` (#853), split the same way. Returns what it paid.
+    pub fn win(&mut self, cleared: [u32; 6], roll: u64, level: u32, spare: u32) -> (Species, [u32; 6]) {
         let pool: Vec<(Species, u64)> = Species::ALL
             .into_iter()
             .filter(|&s| crate::xp::seed_open(s, level))
@@ -229,7 +230,7 @@ impl Garden {
             .collect();
         let seed = pick(roll, &pool).unwrap_or(Species::Kale);
         self.seeds.push(seed);
-        let pay = win_pay(cleared);
+        let pay = win_pay(cleared, WIN_MANA + spare);
         self.credit(pay);
         (seed, pay)
     }
@@ -309,7 +310,7 @@ mod tests {
     #[test]
     fn a_win_pays_one_unlocked_seed_and_mana_by_colours_cleared() {
         let mut g = Garden::default();
-        let (seed, pay) = g.win([30, 0, 10, 60, 0, 20], 7, 1);
+        let (seed, pay) = g.win([30, 0, 10, 60, 0, 20], 7, 1, 0);
         assert_eq!(g.seeds, vec![seed]);
         assert!(seed.info().1.unlocked(1));
         assert_eq!(pay.iter().sum::<u32>(), WIN_MANA);
@@ -317,14 +318,14 @@ mod tests {
         assert_eq!(pay, [3, 0, 1, 6, 0, 2]);
         assert_eq!(g.mana, pay);
         // the remainder goes to the most-cleared colour, so every win pays exactly WIN_MANA
-        assert_eq!(g.win([1, 1, 1, 1, 1, 2], 8, 1).1, [1, 1, 1, 1, 1, 7]);
+        assert_eq!(g.win([1, 1, 1, 1, 1, 2], 8, 1, 0).1, [1, 1, 1, 1, 1, 7]);
         assert_eq!(g.mana.iter().sum::<u32>(), 2 * WIN_MANA);
     }
 
     #[test]
     fn seeds_favour_species_missing_from_the_herbarium() {
         let mut g = Garden { herbarium: Species::ALL.into_iter().filter(|s| *s != Species::Tomato).collect(), ..Default::default() };
-        let tomatoes = (0..1000).filter(|&r| g.win([1; 6], r, 99).0 == Species::Tomato).count();
+        let tomatoes = (0..1000).filter(|&r| g.win([1; 6], r, 99, 0).0 == Species::Tomato).count();
         // 18 unlocked species, 17 of them logged at weight 1 and tomato at 3: 3/20 of draws
         assert!((110..190).contains(&tomatoes), "{tomatoes}");
         assert!(g.seeds.iter().all(|s| s.info().1.unlocked(99)));

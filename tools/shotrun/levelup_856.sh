@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shoots #853/#855/#856 on the hidden special:shots workspace, silent: FocusDone after a 25-minute session from 60 XP
-# (+25 XP, "the kitchen woke!"), the Kitchen it opens, the recipe book at level 3, the Win card's "saved N" and the
+# (+25 XP, "the kitchen woke!"), the Kitchen it opens, the recipe book at level 3, the Win card's "+N spare sparks" and the
 # journal's level-up card.
 # Usage: tools/shotrun/levelup_856.sh [OUT_DIR]   (default design/shots/853)
 set -eu

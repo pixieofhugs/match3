@@ -116,7 +116,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - A rare seed gets its own reveal (packet, glow, sound) before the bloom reveal.
   - Seed rarity and shimmer stack: a shimmering moonkissed is the jackpot. The herbarium tracks both.
   - A loss pays a little consolation mana.
-  - Leftover moves stay in the bank: each swap draws one move, so a win's unused moves never left it (#853).
+  - Leftover moves stay in the bank: each swap draws one move, so a win's unused moves never left it. Each one also pays a spare spark: one bonus mana, split by the colours cleared (#853).
   - Amounts are tuned together with the move economy.
 - **Progression:** levels form one linear sequence through the kingdom. Each win is one step up the sky road home to the Cloud Kingdom, and Main shows how far you've climbed (kingdom progress measures the puzzle).
 - **XP measures you:** earned from focused minutes (and daily questions). Each player level unlocks something: another pot, a seed species, a mana colour's use, later outfits.

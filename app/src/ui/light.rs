@@ -25,6 +25,11 @@ pub fn light(pts: &[Vec2], u: f32, col: Color, a: f32, m: f32) {
     }
 }
 
+/// A light drawing inked as plain lines in `col`, for a pale ground (a cloud) where light washes out.
+pub fn ink(pts: &[Vec2], col: Color, m: f32) {
+    pts.windows(2).for_each(|w| draw_line(w[0].x, w[0].y, w[1].x, w[1].y, 1.6 * m, col));
+}
+
 /// Points round an ellipse about `c` with radii (`rx`, `ry`), from angle `a0` to `a1` (radians), in `n` steps.
 pub fn arc(c: Vec2, rx: f32, ry: f32, a0: f32, a1: f32, n: usize) -> Vec<Vec2> {
     (0..=n).map(|i| a0 + (a1 - a0) * i as f32 / n as f32).map(|a| c + vec2(a.cos() * rx, a.sin() * ry)).collect()

@@ -67,9 +67,8 @@ pub fn level_up_words(news: &[Row]) -> (String, Vec<String>, Option<(Place, &'st
 }
 
 /// The level-up card (#856) in Bumbleina's cloud `r` (Speech, #827): what woke. Returns its button's label and event
-/// ("yay!" and none when no place woke); the caller draws the button and marks the news told.
-// shortcut: no place art yet; the places' light drawings are private to house_map.rs, which another PR owned. Upgrade by
-// drawing `house_map::strokes` beside the cloud.
+/// ("yay!" and none when no place woke); the caller draws the button and marks the news told. A woken place's light
+/// drawing (the House/Map art) sits at the end of the title row.
 pub fn level_up(news: &[Row], k: &Mock, r: Rect, toward: Vec2) -> (String, Option<Event>) {
     let m = k.m;
     let (title, rest, place) = level_up_words(news);
@@ -80,6 +79,12 @@ pub fn level_up(news: &[Row], k: &Mock, r: Rect, toward: Vec2) -> (String, Optio
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
     let r = Rect::new(r.x, r.y, r.w, (40.0 + 19.0 * lines.len() as f32) * m);
     super::cloud(k, r, &words, r.y + 8.0 * m, toward);
+    if let Some((_, p)) = place {
+        let col = crate::ui::theme::mix(super::house_map::colour(p), PLUM, 0.45);
+        for st in super::house_map::strokes(p, vec2(r.x + r.w - 30.0 * m, r.y + 16.0 * m), 0.3 * m) {
+            crate::ui::light::ink(&st, col, m);
+        }
+    }
     (place.map_or("yay!".to_string(), |(_, p)| format!("open the {p}")), place.map(|(p, _)| p.event()))
 }
 
