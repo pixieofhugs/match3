@@ -397,7 +397,9 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, star: Vec2, 
             heart(p, (5.0 + 2.0 * (j % 2) as f32) * m, fade(if j % 2 == 0 { PINK } else { BLUSH }, 1.0 - u));
         }
         let at = vec2(mouth.x + 44.0 * m, mouth.y - (34.0 + 16.0 * u) * m);
+        stage::layer(1.0 - u * u); // fades out as the old tinted "mm!" did
         cloud(k, Rect::new(at.x - 28.0 * m, at.y - 18.0 * m, 56.0 * m, 36.0 * m), &["mm!"], at.y - 23.0 * m, mouth);
+        stage::layer(1.0);
     }
     // a wish pays moves, not energy, so its light stays with her
     if !f.wish && (SAVOUR..TO_STAR).contains(&t) {
