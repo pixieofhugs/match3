@@ -124,6 +124,10 @@ impl Life {
         if !self.brk && phase == Phase::Done && ran_out {
             out.push(("break_end", format!("ran_out={}", (s.ended.is_none() && s.break_secs >= self.set_brk) as u8))); // "i'm back early" shortens break_secs
             self.brk = true;
+            if !(returned || first) && s.ended.is_none() {
+                out.push(("back", "gap_s=0".into())); // it ended in front, so she is already back (#945)
+                self.backed = true;
+            }
         }
         // no one-hour cap like break_over's: a long drift off into life is the number #930 wants; a day bounds the relaunch repeats
         let end = s.focus_secs + s.break_secs;
@@ -168,7 +172,28 @@ mod life_tests {
         let mut l = Life::default();
         assert!(l.step(Some(&s), 1070, false, true, 4).is_empty());
         s.end_break(1080);
-        assert_eq!(l.step(Some(&s), 1080, false, false, 4), [("break_end", "ran_out=0".to_string())]);
+        assert_eq!(l.step(Some(&s), 1080, false, false, 4), [("break_end", "ran_out=0".to_string()), ("back", "gap_s=0".to_string())]);
+    }
+
+    #[test]
+    fn a_break_that_ends_in_front_logs_back_with_a_zero_gap_and_no_second_back() {
+        let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
+        // back early at 80 s into a 5 min break, in the app
+        let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 5 });
+        let mut l = Life::default();
+        assert!(l.step(None, 990, false, true, 4).is_empty());
+        l.step(Some(&s), 1000, false, false, 4);
+        s.end_break(1140);
+        assert_eq!(names(l.step(Some(&s), 1140, false, false, 4)), ["break_end ran_out=0", "back gap_s=0"]);
+        assert!(l.step(Some(&s), 2300, false, true, 4).is_empty(), "leaving later is not a second back");
+        // the break runs out while she watches
+        let s = Session::start(5000, Preset { focus_min: 1, break_min: 1 });
+        let mut l = Life::default();
+        assert!(l.step(None, 4990, false, true, 4).is_empty());
+        l.step(Some(&s), 5000, false, false, 4);
+        l.step(Some(&s), 5100, false, false, 4);
+        assert_eq!(names(l.step(Some(&s), 5120, false, false, 4)), ["break_end ran_out=1", "back gap_s=0"]);
+        assert!(l.step(Some(&s), 9000, false, true, 4).is_empty());
     }
 }
 
