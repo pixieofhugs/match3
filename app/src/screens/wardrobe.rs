@@ -20,6 +20,11 @@ const OUTFITS: [(&str, Option<Art>); 6] = [
     ("crystal robe", None),
 ];
 
+/// The name of the outfit `a` wears (the House's wardrobe line).
+pub(super) fn name_of(a: Art) -> &'static str {
+    OUTFITS.iter().find(|o| o.1 == Some(a)).map_or("", |o| o.0)
+}
+
 // the change, in seconds from the drop: the doors shut, she changes behind them, they open, the sparkles settle
 const SHUT: f32 = 0.45;
 const SWAP: f32 = 0.7;
@@ -287,11 +292,13 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
             text(Style::Small.px(11.0 * m).fit(OUTFITS[i].0, 70.0 * m).tint(tint), OUTFITS[i].0, c + vec2(0.0, 50.0 * m), 0.5);
             if OUTFITS[i].1.is_none() {
                 icon::draw(Icon::Sparkle, c + vec2(18.0, -20.0) * m, 10.0 * m, STAR_GOLD);
+                text(Style::Small.px(10.0 * m).tint(fade(LABEL, 0.75)), "soon", c + vec2(0.0, 63.0 * m), 0.5);
             }
         }
     });
     match used {
-        Some(i) if OUTFITS[i].1.is_none() => why_not("light it in the shop first \u{2728}"),
+        // shortcut: no shop exists yet; when #913's moth tailor (or #445's catalogue) lands, name that place here
+        Some(i) if OUTFITS[i].1.is_none() => why_not("still being sewn \u{2728} coming later"),
         // a new drop waits until the doors have opened
         Some(i) if i != wear && since > DONE => {
             CHANGE.set((wear, get_time()));
