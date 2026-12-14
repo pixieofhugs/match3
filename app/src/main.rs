@@ -715,7 +715,8 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     if pl.idle < pl.hint_after {
         pl.hint = None;
     } else if pl.hint.is_none() {
-        pl.hint = pl.game.legal_moves().first().copied();
+        // fair_move simulates every legal swap; this arm runs once per idle spell (the hint stays Some until a reset)
+        pl.hint = pl.game.fair_move().or_else(|| pl.game.legal_moves().first().copied());
     }
     let targets = gauge_targets(pl, u);
     for g in jewel::step_dust(&mut pl.dust, &targets, dt, u) {
