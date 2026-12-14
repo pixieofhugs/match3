@@ -112,9 +112,10 @@ fn news_rows(w: &[f32], dot: f32, avail: f32) -> (Vec<Vec<usize>>, f32) {
     (rows, (avail / widest).min(1.0))
 }
 
-/// The news's pen size, and the least it shrinks to: 12px, the size readable on the phone.
-const NEWS_PX: f32 = 13.0;
-const NEWS_MIN_PX: f32 = 12.0;
+/// The news's pen size: Speech's smallest step (15), so it never shrinks (a pen below the ladder snaps back up);
+/// news that does not fit two rows loses parts instead.
+const NEWS_PX: f32 = 15.0;
+const NEWS_MIN_PX: f32 = 15.0;
 
 /// The news parts that fit two rows at `NEWS_MIN_PX` or more (`w` measures a part at `NEWS_PX`): all of them, else
 /// without "& more", else dropping the last part until they fit (Main's glow still shows that place).
@@ -272,8 +273,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     if !told.is_empty() {
         let pen = Style::Speech.px(NEWS_PX * m);
         let parts: Vec<&str> = told.iter().map(|(_, t)| t.as_str()).collect();
-        let (said, rows, fit) = news_fit(&parts, |t| measure(pen, t), measure(pen, " · "), 236.0 * m);
-        let pen = Style::Speech.px(NEWS_PX * m * fit);
+        let (said, rows, _) = news_fit(&parts, |t| measure(pen, t), measure(pen, " · "), 236.0 * m);
         let dot = measure(pen, " · ");
         let widths: Vec<f32> = said.iter().map(|t| measure(pen, t)).collect();
         let mut hits = vec![];
@@ -341,8 +341,8 @@ mod tests {
 
     #[test]
     fn the_news_never_takes_a_third_row() {
-        // the widest triple, at about 6.4px a character of 13px Speech
-        let w = |t: &str| t.len() as f32 * 6.4;
+        // the widest triple, at about 7.4px a character of 15px Speech
+        let w = |t: &str| t.len() as f32 * 7.4;
         let (dot, avail) = (14.0, 236.0);
         let (said, rows, fit) = news_fit(&["the Hums made honey & more", "the dragonfruit bowl is ready", "a chanterelle popped up"], w, dot, avail);
         assert!(rows.len() <= 2, "{rows:?}");

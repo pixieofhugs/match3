@@ -439,7 +439,7 @@ mod cloud_rows_tests {
 
     #[test]
     fn every_line_fits_the_cloud() {
-        // shortcut: 8 px a char stands in for Pacifico at 14 px (real fonts need a GL context); measure in-game if a line grows near the limit
+        // shortcut: 8 px a char stands in for Speech at 15 px (real fonts need a GL context). Measured from the font files: the widest hand, Hi Melody, runs 6.9 px a char on average and 7.8 on its widest line; re-measure if a hand is swapped
         let width = |t: &str| t.chars().count() as f32 * 8.0;
         for line in CARE.iter().map(|s| s.to_string()).chain(spell_lines()).chain(["resting a moment~".into()]) {
             let rows = crate::ui::text::wrap_by(&line, CLOUD_TEXT_W, &width);

@@ -87,7 +87,7 @@ pub enum Drop {
 pub enum Style {
     ScreenTitle,
     PopupTitle,
-    /// A card's or an item's name in Cinzel, without the title's drop.
+    /// A card's or an item's name in Display (Mystery Quest), without the title's drop.
     Heading,
     SectionLabel,
     Label,

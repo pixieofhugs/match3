@@ -35,6 +35,16 @@ fn capitals(s: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether line `i` is a `&'static str` const, or sits in a fn returning `&'static str` (a label handed to a draw call later).
+fn in_static_str_fn(lines: &[&str], i: usize) -> bool {
+    let line = lines[i];
+    if line.trim_start().starts_with("const ") || line.trim_start().starts_with("pub const ") {
+        return line.contains("&'static str");
+    }
+    // the nearest fn signature above, at column 0 or indented: a fn's body ends before the next `fn`
+    lines[..=i].iter().rev().find(|l| l.trim_start().starts_with("fn ") || l.trim_start().starts_with("pub fn ")).is_some_and(|l| l.contains("&'static str"))
+}
+
 #[test]
 fn ui_words_are_lowercase() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -52,7 +62,7 @@ fn ui_words_are_lowercase() {
         let lines: Vec<&str> = src.lines().collect();
         for (n, lit) in literals(&src) {
             let line = lines[n - 1];
-            if !SHOWN.iter().any(|s| line.contains(s)) || DISPLAY.iter().any(|d| line.contains(d)) {
+            if !(SHOWN.iter().any(|s| line.contains(s)) || (f.starts_with(root.join("src/screens")) && in_static_str_fn(&lines, n - 1))) || DISPLAY.iter().any(|d| line.contains(d)) {
                 continue;
             }
             for w in capitals(&lit).into_iter().filter(|w| !allow.contains(w)) {
