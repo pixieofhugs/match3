@@ -1363,8 +1363,8 @@ async fn main() {
         }
         save.barn.credit(n, level);
     }
-    if let Some(ms) = env("SIGILS_COLLECT") {
-        screens::barn::pin_moment(ms as f32 / 1000.0);
+    if let Some(ms) = env("SIGILS_COLLECT").filter(|_| test_run) {
+        screens::barn::pin_moment(&mut save.barn, ms as f32 / 1000.0);
     }
     // desktop testing (with SIGILS_BANK): SIGILS_CAVES=n fills every nook (adding the violet and mushroom seeds it
     // costs), credits n focus minutes and wakes the satchel so the bench has its charms; SIGILS_MAGIC=ms holds the
