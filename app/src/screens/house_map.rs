@@ -218,7 +218,8 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
     if lit {
         jewel::sparkle(c + vec2(46.0, -44.0) * sc * m, 12.0 * m * u * (0.7 + 0.3 * (now * 2.6).sin()), 0.0, LAMP);
     }
-    let (ty, t) = (c.y + 64.0 * sc * m, ease((u - 0.5) / 0.4));
+    // the attic's round window is 38 tall: its name sits 16 below that, not on the outline
+    let (ty, t) = (c.y + if name == "research" { 54.0 } else { 64.0 * sc } * m, ease((u - 0.5) / 0.4));
     text(Style::SectionLabel.px(15.0 * m).tint(fade(if go.is_some() { CREAM } else { SILVER }, t)), name, vec2(c.x, ty), 0.5);
     let line = match (wakes, go) {
         (Some(lv), _) => format!("wakes at lv {lv}"),
@@ -230,7 +231,12 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
         icon::draw(Icon::Moon(icon::Phase::CRESCENT), c + vec2(40.0, -40.0) * sc * m, 14.0 * m * t, fade(MOON_GLOW, t));
     }
     let r = Rect::new(c.x - 60.0 * sc * m, c.y - 60.0 * sc * m, 120.0 * sc * m, 140.0 * sc * m);
-    if go.is_some() && control::tap(r, None).tapped {
+    let why = match (wakes, go) {
+        (Some(lv), _) => Some(format!("wakes at lv {lv}, a little more focus ✨")),
+        (_, None) => Some(crate::ui::state::SOON_WHY.to_string()),
+        _ => None,
+    };
+    if control::tap(r, why.as_deref()).tapped && go.is_some() {
         *ev = go;
     }
 }
