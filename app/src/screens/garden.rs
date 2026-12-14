@@ -473,7 +473,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
         }
     }
     let pantry = k.p(338.0, 762.0);
-    if e > 1.1 && !tray {
+    // with nothing to carry the lockets stay, so the herbarium is always reachable (#901)
+    if e > 1.1 && (!tray || tray_seeds(save).is_empty()) {
         let hc = k.p(264.0, 766.0);
         if Locket::new(hc, 21.0 * m, GREEN as usize).ring(false).draw(jw, &|c| icon::draw(Icon::Herbarium, c, 26.0 * m, WHITE)).tapped {
             ev = Some(Event::OpenHerbarium);
@@ -938,7 +939,9 @@ fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, p
     let m = k.m;
     let seeds = tray_seeds(save);
     if seeds.is_empty() {
-        text(Style::Label.px(13.0 * m).tint(LABEL), "no seeds yet! win a level to find one \u{2728}", k.p(195.0, 770.0), 0.5);
+        let s = "no seeds yet! win a level to find one \u{2728}";
+        // fitted to x 12..232, clear of the herbarium locket at 243 (#901)
+        text(Style::Label.px(13.0 * m).fit(s, 220.0 * m).tint(LABEL), s, k.p(122.0, 770.0), 0.5);
         return;
     }
     let bed = vec2(big.center().x, big.bottom() - 110.0 * m);
@@ -1225,6 +1228,20 @@ mod tests {
         let tray = tray_seeds(&save);
         assert_eq!(tray.iter().map(|e| (e.0, e.1)).collect::<Vec<_>>(), [(Species::Corn, 2), (Species::Kale, 1)], "one packet per seed, the asked one first");
         LEAD.set(None);
+    }
+
+    #[test]
+    fn the_tray_orders_wish_then_recipe_then_the_rest() {
+        let mut save = Save::default();
+        save.garden = Garden { seeds: vec![Species::Kale, Species::Pumpkin, Species::Corn], ..Default::default() };
+        save.kitchen.book = vec![coven_meta::kitchen::Dish::PumpkinSoup];
+        save.want = Some(Species::Corn);
+        LEAD.set(None);
+        let flags = |s: &Save| tray_seeds(s).iter().map(|e| (e.0, e.2, e.3)).collect::<Vec<_>>();
+        assert_eq!(flags(&save), [(Species::Corn, true, false), (Species::Pumpkin, false, true), (Species::Kale, false, false)]);
+        // a pumpkin already in the pantry is not missing
+        save.garden.food.push(Species::Pumpkin);
+        assert_eq!(flags(&save)[2], (Species::Pumpkin, false, false));
     }
 
     #[test]
