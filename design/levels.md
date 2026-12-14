@@ -48,7 +48,7 @@ Specs for `core`. Shared rules:
 | 9 | **Hex bramble** | `v` | Fixed. One hit removes it. If a move clears no bramble, one bramble grows into a random adjacent plain gem (seeded RNG). It never grows over seeds, jars, stones or towers. | `goal brambles` | 64 |
 | 10 | **Invader tower** | `T` (2×2) | Fixed, 4 cells, 8 hits. Each adjacent hit or blast touching it takes one. At 0 the invader wizard inside flees with a poof. | `goal towers` | 73 |
 
-The theme is the evil wizards' spells over the Cloud Kingdom: gloom, frost, hexes, stones and bramble, with their towers as the "boss" element. Star seeds and mana jars are Bumbleina's own magic you rescue, which ties the board to the garden.
+The theme (#244): part 1 (levels 1–100) is Bumbleina's climb home, with no villains. Gloom and frost are weather; hex chains, stones and bramble are stray wild magic that the spells untangle, and they wear no villain crest. Star seeds and mana jars are Bumbleina's own magic you rescue, which ties the board to the garden. The invader tower belongs to part 2 (101+, the robo-wizards) and is leaving part 1 (#863); until then, the 71–80 rows and level 100 below stand.
 
 ## Schedule
 Tags: **easy** = intro, practice or relief · **medium** · **HARD** = labelled hard on the level start screen (and pays a better seed, PRODUCT §6).
