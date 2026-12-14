@@ -192,6 +192,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
     text(Style::Label.px(13.0 * m).tint(PLUM), "hang it", k.p(226.0, 666.0), 0.5);
     if Locket::new(k.p(286.0, 660.0), 26.0 * m, 0).ring(false).draw(jw, &|c| icon::draw(Icon::Tick, c, 22.0 * m, WHITE)).tapped && hang(save, store, new) {
         name.clear();
+        glyph = Glyph::Drop;
         type_name(false);
     }
     // every icon on the tray below, a row to swipe; a tap picks one
