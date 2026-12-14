@@ -94,11 +94,29 @@ fn gap_for(idx: usize) -> f32 {
 
 /// The run on frame `frame` at `now`. Only a skipped frame (Main was left) starts afresh; a long frame moves the cycle
 /// `STEP_MAX` at most. A frame over 0.5 s used to restart the wish, so with hitches only the wish ever burst (#817).
-fn advance(run: Option<Run>, now: f32, frame: u64) -> Run {
+/// A bubble up (`bubble`) holds the thought at its first puff.
+fn advance(run: Option<Run>, now: f32, frame: u64, bubble: bool) -> Run {
     let mut run = run.filter(|u| frame <= u.frame + 1).unwrap_or(Run { idx: 0, since: now, seen: now, frame, tapped: false });
-    run.since += (now - run.seen - STEP_MAX).max(0.0);
+    run.since = if bubble { now } else { run.since + (now - run.seen - STEP_MAX).max(0.0) };
     (run.seen, run.frame) = (now, frame);
     run
+}
+
+/// A thought's words wrapped to the puffy body of the cloud in `r`.
+fn wrap_in(r: Rect, thought: &str, m: f32) -> Vec<String> {
+    wrap(Style::Speech.px(14.0 * m), thought, INNER * r.w)
+}
+
+/// `r` grown about its middle to fit `lines` lines of words.
+fn grow(r: Rect, lines: usize, m: f32) -> Rect {
+    let h = r.h.max((19.0 * lines as f32 + 34.0) * m);
+    Rect::new(r.x, r.center().y - h / 2.0, r.w, h)
+}
+
+/// The cloud as `draw` shows it now, in the note `r`: Main's taps and the wish card use this, not the bare note (#887).
+pub fn rect(k: &Mock, r: Rect, thoughts: &[String]) -> Rect {
+    let Some(t) = thoughts.get(RUN.get().map_or(0, |u| u.idx) % thoughts.len().max(1)) else { return r };
+    grow(r, wrap_in(r, t, k.m).len(), k.m)
 }
 
 /// Draws the bubble in `r` (pointing at her face) and moves it on. Returns the thought's number if it was tapped (it bursts).
@@ -107,9 +125,8 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
     if thoughts.is_empty() {
         return None;
     }
-    let mut run = advance(RUN.get(), now, crate::FRAMES.get());
+    let mut run = advance(RUN.get(), now, crate::FRAMES.get(), screens::bubble_up());
     if screens::bubble_up() {
-        run.since = now;
         RUN.set(Some(run));
         return None;
     }
@@ -123,9 +140,8 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
     let m = k.m;
     let mut hit = None;
     // wrap to the puff's inner body (the rim curls in), and grow the cloud to fit, about its middle
-    let lines = wrap(Style::Speech.px(14.0 * m), &thoughts[run.idx], INNER * r.w);
-    let h = r.h.max((19.0 * lines.len() as f32 + 34.0) * m);
-    let r = Rect::new(r.x, r.center().y - h / 2.0, r.w, h);
+    let lines = wrap_in(r, &thoughts[run.idx], m);
+    let r = grow(r, lines.len(), m);
     let words = |r: Rect, a: f32| {
         let top = r.center().y - 9.5 * m * lines.len() as f32 + 8.0 * m;
         for (i, l) in lines.iter().enumerate() {
@@ -232,7 +248,7 @@ mod tests {
         let (mut run, mut now, mut ended, mut burst, mut poofed) = (None, 0.0f32, [0; 3], [0; 3], false);
         for frame in 1..4000u64 {
             now += if frame % 420 == 0 { 0.6 } else { 1.0 / 60.0 };
-            let mut r = advance(run, now, frame);
+            let mut r = advance(run, now, frame, false);
             match beat(now - r.since, gap_for(r.idx)) {
                 Beat::Poof(_) => poofed = true,
                 Beat::Next => {
@@ -244,8 +260,34 @@ mod tests {
             run = Some(r);
         }
         assert!(ended.iter().all(|&n| n >= 2) && ended == burst, "every pass burst: passes {ended:?}, with a Poof {burst:?}");
-        let back = advance(run, now + 5.0, run.unwrap().frame + 30);
+        let back = advance(run, now + 5.0, run.unwrap().frame + 30, false);
         assert_eq!((back.idx, back.since), (0, now + 5.0), "back on Main after frames away: the wish pops in afresh");
+    }
+
+    #[test]
+    fn a_hint_bubble_in_the_second_thought_still_lets_every_one_burst() {
+        let (mut run, mut now, mut idx, mut poofs) = (None, 0.0f32, 0, [false; 3]);
+        let (mut cycles, mut hint) = (0, None::<f32>);
+        for frame in 1..6000u64 {
+            now += 1.0 / 60.0;
+            // a hint opens two seconds into the second thought and stays up for a second
+            if cycles == 1 && hint.is_none() && run.is_some_and(|u: Run| now - u.since > 2.0) {
+                hint = Some(now);
+            }
+            let up = hint.is_some_and(|t| now < t + 1.0);
+            let mut r = advance(run, now, frame, up);
+            idx = r.idx;
+            match beat(now - r.since, gap_for(idx)) {
+                Beat::Poof(_) => poofs[cycles.min(2)] = true,
+                Beat::Next => (r.idx, r.since, cycles) = (next_index(idx, 3), now, cycles + 1),
+                _ => {}
+            }
+            run = Some(r);
+            if cycles == 3 {
+                break;
+            }
+        }
+        assert_eq!((cycles, poofs), (3, [true; 3]), "last thought {idx}");
     }
 
     #[test]
