@@ -3271,6 +3271,7 @@ async fn main() {
     let mut playing = None;
     let mut home_turn = 0;
     let mut board_turn = 0;
+    let mut focus_turn = 0;
     sfx::load().await;
     let over_board = |s: Screen| matches!(s, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
     // screen transitions (#90)
@@ -3881,22 +3882,22 @@ async fn main() {
         }
         let board = over_board(mode);
         let music_on = save.sounds[0] && (!test_run || music_decode);
-        let want = music_on.then(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut home_turn, &mut board_turn));
+        let want = music_on.then(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut home_turn, &mut board_turn, &mut focus_turn));
         if want != playing {
             if let Some(p) = playing {
                 audio::stop_sound(track(&mut music, p).await);
             }
             if let Some(w) = want {
-                audio::play_sound(track(&mut music, w).await, audio::PlaySoundParams { looped: true, volume: if test_run { 0.0 } else if w == FOCUS_SLOT { 0.45 } else { 0.6 } });
+                audio::play_sound(track(&mut music, w).await, audio::PlaySoundParams { looped: true, volume: if test_run { 0.0 } else if FOCUS_SLOTS.contains(&w) { 0.45 } else { 0.6 } });
             }
             playing = want;
         } else if music_on && !flow.busy(mode) && (!board || mode == Screen::Win) && mode != Screen::FocusRun {
-            if let Some(&next) = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, home_turn, board_turn).iter().find(|&&s| music[s].is_none()) {
+            if let Some(&next) = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, home_turn, board_turn, focus_turn).iter().find(|&&s| music[s].is_none()) {
                 track(&mut music, next).await;
             }
         }
         // keep only what plays or is next, so RSS stays near launch instead of climbing to every track decoded
-        let keep = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, home_turn, board_turn);
+        let keep = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, home_turn, board_turn, focus_turn);
         for (s, t) in music.iter_mut().enumerate() {
             if playing != Some(s) && !keep.contains(&s) {
                 *t = None;
@@ -4175,16 +4176,27 @@ fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run:
     }
 }
 
-/// ACE-Step tracks by slot: [0] home (Title B), [1] board, [2] focus timer, [3] the other home track,
-/// [4] hard-level boss track (HARD_SLOT), [5] board Marimba 2, [6] board Dreamy Keys 1.
-const TRACKS: [&[u8]; 7] = [
+/// ACE-Step tracks by slot. Each role (home, board, focus) rotates through its slots; hard levels get the boss track.
+/// Molly picks which become defaults, shop items or unlockables later; for now everything rotates.
+const TRACKS: [&[u8]; 18] = [
     include_bytes!("../audio/music-home.ogg"),
     include_bytes!("../audio/music-board.ogg"),
     include_bytes!("../audio/music-focus.ogg"),
     include_bytes!("../audio/music-home-2.ogg"),
     include_bytes!("../audio/music-hard.ogg"),
-    include_bytes!("../audio/music-board-2.ogg"),
     include_bytes!("../audio/music-board-3.ogg"),
+    include_bytes!("../audio/music-board-4.ogg"),
+    include_bytes!("../audio/music-board-5.ogg"),
+    include_bytes!("../audio/music-focus-2.ogg"),
+    include_bytes!("../audio/music-focus-3.ogg"),
+    include_bytes!("../audio/music-home-choir.ogg"),
+    include_bytes!("../audio/music-home-storybook-1.ogg"),
+    include_bytes!("../audio/music-home-storybook-2.ogg"),
+    include_bytes!("../audio/music-home-cloudkingdom.ogg"),
+    include_bytes!("../audio/music-home-rainyday-1.ogg"),
+    include_bytes!("../audio/music-home-rainyday-2.ogg"),
+    include_bytes!("../audio/music-home-starrynight-1.ogg"),
+    include_bytes!("../audio/music-home-starrynight-2.ogg"),
 ];
 
 /// The decoded sound for a slot, decoding it on first use. Desktop decode is synchronous and blocks the frame.
@@ -4195,39 +4207,41 @@ async fn track(cache: &mut [Option<audio::Sound>; TRACKS.len()], slot: usize) ->
     cache[slot].as_ref().unwrap()
 }
 
-const FOCUS_SLOT: usize = 2;
 const HARD_SLOT: usize = 4;
-const HOME_SLOTS: [usize; 2] = [0, 3];
-const BOARD_SLOTS: [usize; 3] = [1, 5, 6];
+const FOCUS_SLOTS: [usize; 3] = [2, 8, 9];
+const HOME_SLOTS: [usize; 10] = [0, 3, 10, 11, 12, 13, 14, 15, 16, 17];
+const BOARD_SLOTS: [usize; 4] = [1, 5, 6, 7];
 
-/// Which music slot to play: focus timer, board (boss track on a hard level), or the next home track. A home or board track
-/// already playing is kept; a fresh start takes the next one in turn.
-fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, home_turn: &mut usize, board_turn: &mut usize) -> usize {
-    if focus {
-        FOCUS_SLOT
-    } else if board {
-        if hard {
-            HARD_SLOT
-        } else if let Some(p) = playing.filter(|p| BOARD_SLOTS.contains(p)) {
-            p
-        } else {
-            *board_turn += 1;
-            BOARD_SLOTS[(*board_turn - 1) % BOARD_SLOTS.len()]
-        }
-    } else if let Some(p) = playing.filter(|p| HOME_SLOTS.contains(p)) {
+/// Keeps a track of this role already playing; a fresh start takes the next one in turn.
+fn rotate(slots: &[usize], playing: Option<usize>, turn: &mut usize) -> usize {
+    if let Some(p) = playing.filter(|p| slots.contains(p)) {
         p
     } else {
-        *home_turn += 1;
-        HOME_SLOTS[(*home_turn - 1) % HOME_SLOTS.len()]
+        *turn += 1;
+        slots[(*turn - 1) % slots.len()]
     }
 }
 
-/// The tracks worth holding decoded, in the order to decode them: the focus track on the focus screens, the next
+/// Which music slot to play: the next focus track on the focus timer, the next board track (the boss track on a
+/// hard level), or the next home track.
+fn music_slot(focus: bool, board: bool, hard: bool, playing: Option<usize>, home_turn: &mut usize, board_turn: &mut usize, focus_turn: &mut usize) -> usize {
+    if focus {
+        rotate(&FOCUS_SLOTS, playing, focus_turn)
+    } else if board && hard {
+        HARD_SLOT
+    } else if board {
+        rotate(&BOARD_SLOTS, playing, board_turn)
+    } else {
+        rotate(&HOME_SLOTS, playing, home_turn)
+    }
+}
+
+/// The tracks worth holding decoded, in the order to decode them: the next focus track on the focus screens, the next
 /// board track (`hard` is the level that opens next: the next one, on Win) and the next home track. Anything else is
 /// evicted. A board or the focus timer never decodes (a synchronous decode would freeze play), except on Win.
-fn next_slots(mode: Screen, hard: bool, home_turn: usize, board_turn: usize) -> Vec<usize> {
+fn next_slots(mode: Screen, hard: bool, home_turn: usize, board_turn: usize, focus_turn: usize) -> Vec<usize> {
     let next_board = if hard { HARD_SLOT } else { BOARD_SLOTS[board_turn % BOARD_SLOTS.len()] };
-    let focus = matches!(mode, Screen::FocusSetup | Screen::FocusRun).then_some(FOCUS_SLOT);
+    let focus = matches!(mode, Screen::FocusSetup | Screen::FocusRun).then_some(FOCUS_SLOTS[focus_turn % FOCUS_SLOTS.len()]);
     focus.into_iter().chain([next_board, HOME_SLOTS[home_turn % HOME_SLOTS.len()]]).collect()
 }
 
@@ -4646,40 +4660,41 @@ mod tests {
     #[test]
     fn next_slots_are_what_comes_next() {
         use super::{next_slots as n, Screen::*};
-        assert_eq!(n(Main, false, 1, 1), [5, 3], "next board track first, then the next home track");
-        assert_eq!(n(Main, true, 1, 1), [super::HARD_SLOT, 3]);
-        assert_eq!(n(FocusSetup, false, 1, 1), [super::FOCUS_SLOT, 5, 3], "the focus track is ready before the timer starts");
-        assert_eq!(n(Win, false, 1, 1), [5, 3], "Win's next level has its track ready");
+        assert_eq!(n(Main, false, 1, 1, 0), [5, 3], "next board track first, then the next home track");
+        assert_eq!(n(Main, true, 1, 1, 0), [super::HARD_SLOT, 3]);
+        assert_eq!(n(FocusSetup, false, 1, 1, 1), [8, 5, 3], "the next focus track is ready before the timer starts");
+        assert_eq!(n(Win, false, 1, 1, 0), [5, 3], "Win's next level has its track ready");
     }
 
     #[test]
     fn every_slot_has_a_track_and_a_role() {
-        let roles: Vec<usize> = [&[FOCUS_SLOT, HARD_SLOT][..], &HOME_SLOTS, &BOARD_SLOTS].concat();
+        let roles: Vec<usize> = [&[HARD_SLOT][..], &FOCUS_SLOTS, &HOME_SLOTS, &BOARD_SLOTS].concat();
         let mut sorted = roles.clone();
         sorted.sort();
-        assert_eq!(sorted, (0..TRACKS.len()).collect::<Vec<_>>(), "each of the seven tracks has exactly one role");
+        assert_eq!(sorted, (0..TRACKS.len()).collect::<Vec<_>>(), "each track has exactly one role");
         assert!(TRACKS.iter().all(|t| t.starts_with(b"OggS")));
     }
 
     #[test]
-    fn music_slot_rotates_home_and_keeps_others_single() {
-        let (mut turn, mut bt) = (0, 0);
-        let mut m = |f, b, h, p| super::music_slot(f, b, h, p, &mut turn, &mut bt);
+    fn every_role_rotates_and_keeps_what_plays() {
+        let (mut h, mut b, mut f) = (0, 0, 0);
+        let mut m = |focus, board, hard, p| super::music_slot(focus, board, hard, p, &mut h, &mut b, &mut f);
         assert_eq!(m(false, false, false, None), 0);
         assert_eq!(m(false, false, false, Some(0)), 0, "keeps what plays");
         assert_eq!(m(false, true, false, Some(0)), 1, "first board is the original");
         assert_eq!(m(false, true, false, Some(1)), 1, "a board track already playing is kept");
         assert_eq!(m(false, true, true, Some(1)), 4, "hard level boards get the boss track");
         assert_eq!(m(false, false, false, Some(4)), 3);
-        assert_eq!(m(true, false, false, Some(3)), 2);
-        assert_eq!(m(false, true, false, Some(2)), 5, "next normal level takes Marimba 2");
-        assert_eq!(m(false, false, false, Some(5)), 0, "home wraps to Title B");
-        assert_eq!(m(false, true, false, Some(4)), 6, "then Dreamy Keys 1");
-        assert_eq!(m(false, true, false, Some(6)), 6);
-        assert_eq!(m(false, true, false, Some(0)), 1, "and wraps");
-        assert_eq!(m(false, false, false, None), 3, "and on round the home pair");
-        let (mut turn, mut bt) = (0, 0);
-        let mut m = |p| super::music_slot(false, true, false, p, &mut turn, &mut bt);
+        assert_eq!(m(true, false, false, Some(3)), 2, "first focus is the original");
+        assert_eq!(m(true, false, false, Some(2)), 2);
+        assert_eq!(m(false, true, false, Some(2)), 5);
+        assert_eq!(m(true, false, false, Some(5)), 8, "the next focus session takes the next focus track");
+        let boards: Vec<usize> = (0..4).map(|_| m(false, true, false, None)).collect();
+        assert_eq!(boards, [6, 7, 1, 5], "boards wrap");
+        let homes: Vec<usize> = (0..9).map(|_| m(false, false, false, None)).collect();
+        assert_eq!(homes, [10, 11, 12, 13, 14, 15, 16, 17, 0], "home walks every home track, then wraps");
+        let (mut h, mut b, mut f) = (0, 0, 0);
+        let mut m = |p| super::music_slot(false, true, false, p, &mut h, &mut b, &mut f);
         let mut playing = Some(m(None));
         assert_eq!(playing, Some(1));
         playing.take_if(|p| super::BOARD_SLOTS.contains(p)); // Win -> Next level, as the NewLevel effect does

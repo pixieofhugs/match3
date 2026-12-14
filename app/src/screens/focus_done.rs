@@ -158,11 +158,11 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     spell(jw, k.p(195.0, 128.0), 54.0 * m, n, n, Spell::Lit, t, m);
     text(Style::BigNumber.px(26.0 * m).tint(STAR_GOLD), &format!("+{total} moves"), k.p(195.0, 222.0), 0.5);
     chibi::draw(bee.art, chibi::Act::FocusDone, k.r(7.0, 260.0, 210.0, 210.0));
-    let say = k.r(186.0, 262.0, 188.0, 92.0);
+    let say = k.r(186.0, 256.0, 188.0, 108.0);
     let words = super::body_charms::said();
-    let words: Vec<&str> = words.as_ref().map_or(vec!["come back to", "your body!"], |w| w.iter().map(String::as_str).collect());
-    cloud(&k, say, &words, say.y + 20.0 * m, her_face().unwrap_or(k.p(150.0, 300.0)));
-    text(Style::Speech.px(15.0 * m).tint(SILVER), "what sounds good?", k.p(280.0, 400.0), 0.5);
+    let mut words: Vec<&str> = words.as_ref().map_or(vec!["come back to", "your body!"], |w| w.iter().map(String::as_str).collect());
+    words.push("what sounds good?");
+    cloud(&k, say, &words, say.y + 19.0 * m, her_face().unwrap_or(k.p(150.0, 300.0)));
     let off = local_offset(at);
     let charms = save.body_charms.garland.clone();
     let suggest = save.rewards.sessions as usize % charms.len().max(1); // a new one each break
