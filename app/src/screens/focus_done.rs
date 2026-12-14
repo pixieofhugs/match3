@@ -1,17 +1,11 @@
-//! "FocusDone": the spell she finished and its last cast, one total, the break's moons, and Bumbleina's news of the buds.
+//! "FocusDone": the spell she finished and its last cast, one total, her moon, one message in her cloud and three
+//! Main-style lockets, the big one the place most worth tapping next (#986).
 use super::*;
 use coven_meta::barn::Animal;
 use coven_meta::focus::Phase;
-use coven_meta::garden::Bud;
-use coven_meta::xp::{self, Row, Unlock};
+use coven_meta::xp::{self, Progress, Row, Unlock};
 use coven_meta::{caves, kitchen, Save};
-use std::cell::RefCell;
 use ui::control::Lit;
-
-thread_local! {
-    /// The last settled session's news (#683), read by FocusDone.
-    static NEWS: RefCell<Vec<(Place, String)>> = const { RefCell::new(Vec::new()) };
-}
 
 /// The places a focus session fills (#683): Kitchen (House), Caves and Barn (Map).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -49,7 +43,7 @@ pub fn unlock_name(u: Unlock) -> String {
     }
 }
 
-/// The level-up card's words (#856): the first place that woke leads ("the kitchen woke!"), else the level; the rest of
+/// The level-up card's words (#856): the first place that woke leads ("the kitchen woke!"), else her moon (#879); the rest of
 /// the rows follow. With the place's event for its button, if a place woke.
 pub fn level_up_words(news: &[Row]) -> (String, Vec<String>, Option<(Place, &'static str)>) {
     let place = news.iter().find_map(|r| match r.1 {
@@ -60,7 +54,7 @@ pub fn level_up_words(news: &[Row]) -> (String, Vec<String>, Option<(Place, &'st
     });
     let title = match place {
         Some((_, p)) => format!("the {p} woke!"),
-        None => format!("level {}!", news.last().map_or(1, |r| r.0)),
+        None => format!("moon {}!", news.last().map_or(1, |r| r.0)),
     };
     let rest = news.iter().filter(|r| place.is_none_or(|(_, p)| r.1 != Unlock::Place(p))).map(|r| unlock_name(r.1)).collect();
     (title, rest, place)
@@ -88,42 +82,12 @@ pub fn level_up(news: &[Row], k: &Mock, r: Rect, toward: Vec2) -> (String, Optio
     (place.map_or("yay!".to_string(), |(_, p)| format!("open the {p}")), place.map(|(p, _)| p.event()))
 }
 
-/// The thin line to the next unlock (#856): "the barn in 50 more minutes", at one XP a focused minute.
-pub fn next_line(save: &Save) -> Option<String> {
-    let (lv, n) = xp::next_unlock(save.progress.level())?;
-    let min = xp::xp_for(lv).saturating_sub(save.progress.xp).div_ceil(xp::XP_PER_MINUTE);
-    Some(format!("{} in {min} more minute{}", unlock_name(n), if min == 1 { "" } else { "s" }))
-}
-
-/// What a session made ready, as Bumbleina tells it: one part per place (barn, kitchen, caves), the first new thing there.
-pub fn news(before: &Save, after: &Save) -> Vec<(Place, String)> {
-    let more = |n: usize| if n > 1 { " & more" } else { "" };
-    let mut out = vec![];
-    let laid: Vec<(Animal, u32)> = Animal::ALL.into_iter().map(|a| (a, after.barn.stall(a).basket.saturating_sub(before.barn.stall(a).basket))).filter(|&(_, n)| n > 0).collect();
-    if let Some(&(a, n)) = laid.first() {
-        let did = match a {
-            Animal::Hen => format!("laid {n} egg{}", if n > 1 { "s" } else { "" }),
-            Animal::Cow => "gave milk".into(),
-            Animal::Bees => "made honey".into(),
-            Animal::Sheep => "grew wool".into(),
-        };
-        out.push((Place::Barn, format!("{} {did}{}", super::barn::NAMES[a as usize], more(laid.len()))));
-    }
-    let cooked: Vec<kitchen::Dish> = (0..kitchen::MAX_BURNERS).filter(|&i| after.kitchen.ready(i) && !before.kitchen.ready(i)).filter_map(|i| after.kitchen.burners[i].dish).collect();
-    if let Some(d) = cooked.first() {
-        let are = if d.name().ends_with('s') { "are" } else { "is" };
-        out.push((Place::Kitchen, format!("the {} {are} ready{}", d.name(), more(cooked.len()))));
-    }
-    let grew: Vec<Bud> = (0..caves::NOOKS).filter(|&i| after.caves.ready(i) && !before.caves.ready(i)).filter_map(|i| after.caves.nooks[i].bud).collect();
-    if let Some(b) = grew.first() {
-        let (name, did) = match *b {
-            Bud::Crystal(c) => (crate::plants::CRYSTALS[c as usize], "grew"),
-            Bud::Plant(p) => (p.name(), "popped up"),
-        };
-        let a = if name.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
-        out.push((Place::Caves, format!("{a} {name} {did}{}", more(grew.len()))));
-    }
-    out
+/// Her moon line (#879): the moon's fill toward the next one, and "moon 5 · full in 40 min" (one XP a focused minute).
+pub fn moon_line(p: &Progress) -> (f32, String) {
+    let lv = p.level();
+    let (from, to) = (xp::xp_for(lv), xp::xp_for(lv + 1));
+    let min = to.saturating_sub(p.xp).div_ceil(xp::XP_PER_MINUTE);
+    (p.xp.saturating_sub(from) as f32 / (to - from).max(1) as f32, format!("moon {lv} · full in {min} min"))
 }
 
 /// Local UTC offset in seconds, for the 6am day start.
@@ -141,13 +105,7 @@ pub fn local_offset(now: u64) -> i32 {
 
 /// Pays the session's one-time bonuses, blooms the buds and grants its XP once it's past its focus; true when the save changed.
 pub fn settle(save: &mut Save, now: u64) -> bool {
-    // clone only on the frame it settles: the same test `Rewards::settle` makes
-    let due = save.focus.as_ref().is_some_and(|s| s.bonus.is_none() && (s.ended.is_some() || s.active_secs(now) >= s.focus_secs));
-    let before = due.then(|| save.clone());
     let changed = save.settle(now, local_offset(now));
-    if let Some(b) = before.filter(|_| changed) {
-        NEWS.set(news(&b, save));
-    }
     let idle = std::mem::take(&mut save.barn.idle_min);
     if idle > 0 {
         crate::log::log("barn_idle_minutes", &format!("min={idle}"));
@@ -155,56 +113,53 @@ pub fn settle(save: &mut Save, now: u64) -> bool {
     changed
 }
 
-/// The news parts (their widths `w`, `dot` between them) laid in rows: whole parts fill a row of `avail`, then a second,
-/// never a third (it would land on the garland, #746); with the scale that fits the widest row into `avail`.
-fn news_rows(w: &[f32], dot: f32, avail: f32) -> (Vec<Vec<usize>>, f32) {
-    let width = |r: &[usize]| r.iter().map(|&i| w[i]).sum::<f32>() + dot * r.len().saturating_sub(1) as f32;
-    let mut rows: Vec<Vec<usize>> = vec![vec![]];
-    for (i, &wi) in w.iter().enumerate() {
-        let row = rows.last().unwrap();
-        if !row.is_empty() && rows.len() < 2 && width(row) + dot + wi > avail {
-            rows.push(vec![]);
-        }
-        rows.last_mut().unwrap().push(i);
+/// The one quiet line under the moves (#986): where they came from, only the parts that happened. Never XP, never the bank.
+fn breakdown(mins: u32, wandered: u32, bonuses: &[(&str, u32)], sigils: &[u32]) -> String {
+    let mut parts = vec![];
+    if mins > 0 {
+        parts.push(format!("{mins} min focused"));
     }
-    let widest = rows.iter().map(|r| width(r)).fold(0.0, f32::max);
-    (rows, (avail / widest).min(1.0))
-}
-
-/// The news's pen size: Speech's smallest step (15), so it never shrinks (a pen below the ladder snaps back up);
-/// news that does not fit two rows loses parts instead.
-const NEWS_PX: f32 = 15.0;
-const NEWS_MIN_PX: f32 = 15.0;
-
-/// The rect in `rs` nearest `p` (0 inside it), ties going to the nearer centre.
-fn nearest(rs: impl Iterator<Item = Rect>, p: Vec2) -> Option<usize> {
-    let off = |r: Rect| vec2((r.x - p.x).max(p.x - r.right()).max(0.0), (r.y - p.y).max(p.y - r.bottom()).max(0.0)).length();
-    rs.map(|r| (off(r), r.center().distance(p))).enumerate().min_by(|a, b| a.1.partial_cmp(&b.1).unwrap()).map(|(i, _)| i)
-}
-
-/// The news parts that fit two rows at `NEWS_MIN_PX` or more (`w` measures a part at `NEWS_PX`): all of them, else
-/// without "& more", else dropping the last part until they fit (Main's glow still shows that place).
-/// The kept parts, their rows, and the scale from `NEWS_PX`.
-fn news_fit(parts: &[&str], w: impl Fn(&str) -> f32, dot: f32, avail: f32) -> (Vec<String>, Vec<Vec<usize>>, f32) {
-    let mut keep: Vec<String> = parts.iter().map(|s| s.to_string()).collect();
-    for tries in 0.. {
-        let (rows, fit) = news_rows(&keep.iter().map(|s| w(s)).collect::<Vec<_>>(), dot, avail);
-        if fit * NEWS_PX >= NEWS_MIN_PX || keep.len() <= 1 {
-            return (keep, rows, fit);
-        }
-        if tries == 0 {
-            keep = keep.iter().map(|s| s.trim_end_matches(" & more").to_string()).collect();
-        } else {
-            keep.pop();
-        }
+    if wandered > 0 {
+        parts.push(format!("{wandered} wandered"));
     }
-    unreachable!()
+    parts.extend(bonuses.iter().filter(|b| b.1 > 0).map(|(label, n)| format!("+{n} {label}")));
+    let lit = sigils.iter().filter(|&&n| n > 0).count();
+    if lit > 0 {
+        parts.push(format!("+{} {} each in {lit} colour{}", coven_meta::bonus::SIGIL_MANA, coven_meta::garden::MANA, if lit == 1 { "" } else { "s" }));
+    }
+    parts.join(" · ")
 }
 
-/// The buds card's button: See when something bloomed, else Garden, never a road to an empty Bloom (#257).
-fn buds_button(new: usize) -> (&'static str, Event) {
-    if new > 0 { ("see", Event::OpenBloom) } else { ("garden", Event::Garden) }
+/// Her one message (#986), by priority: a level-up, then a bloom, then an early end (#980), then the usual line. With
+/// where a tap on the cloud goes, only when the message leads somewhere.
+fn cloud_says(leveled: &[Row], blooms: usize, early: bool) -> (Vec<String>, Option<Event>) {
+    let say = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
+    if !leveled.is_empty() {
+        let (title, rest, place) = level_up_words(leveled);
+        let more = if rest.len() > 1 { " & more" } else { "" };
+        let lines = std::iter::once(title).chain(rest.first().map(|r| format!("& {r}{more}"))).collect();
+        return (lines, place.map(|(p, _)| p.event()));
+    }
+    match (blooms, early) {
+        (1, _) => (say("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)),
+        (2.., _) => (say("buds bloomed!", "come and see?"), Some(Event::OpenBloom)),
+        (0, true) => (say("that's okay!", "a stretch before we play?"), None),
+        (0, false) => (say("break time!", "play with me?"), None),
+    }
 }
+
+/// The big centre locket (#986): a place that just woke, else Play (none).
+fn big_place(leveled: &[Row]) -> Option<Place> {
+    level_up_words(leveled).2.map(|(p, _)| p)
+}
+
+/// The page's layout in mock px (#986): her box and her cloud (x, y, w, h), the spell (x, y, r), the lockets' row
+/// (x of left, centre and right; y) and their radii (side, big). Their tap rects must not overlap.
+const HER: (f32, f32, f32, f32) = (0.0, 412.0, 150.0, 160.0);
+const CLOUD: (f32, f32, f32, f32) = (160.0, 440.0, 214.0, 68.0);
+const SPELL: (f32, f32, f32) = (195.0, 206.0, 92.0);
+const LOCKETS: ([f32; 3], f32) = ([57.0, 195.0, 333.0], 686.0);
+const LOCKET_R: (f32, f32) = (35.0, 56.0);
 
 /// The break begins (#301), once the cast has landed: the spell small with its moves, Bumbleina sending her off the
 /// phone, her body charms (one suggested, a new one each break), "lay me face-down" and the break's moons. No Play,
@@ -252,34 +207,32 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
             return Some(Event::Back); // FocusDone holds a due card; Back lands on it (screen::card)
         }
     }
-    let told: Vec<(Place, String)> = NEWS.with_borrow(|n| n.iter().filter(|(p, _)| p.ready(save)).cloned().collect());
-    let (leveled, next) = (save.news(), next_line(save));
+    let leveled = save.news();
+    let (fill, moon) = moon_line(&save.progress);
     let Save { bank, focus, rewards, garden, .. } = save;
     let session = focus.as_ref();
+    let early = session.is_some_and(|s| s.ended.is_some_and(|e| s.active_secs(e) < s.focus_secs)); // #980
     let b = session.and_then(|s| s.bonus.clone()).unwrap_or_default();
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let (mut ev, mut told_now) = (None, false);
+    let mut ev = None;
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
-    header(jw, &k, "all done!", false, None);
-
-    // the break, as a row of moons that wane one a minute
-    if let Some(s) = session.filter(|s| s.phase(at) == Phase::OnBreak) {
-        let left = (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(at));
-        waning_moons(k.p(195.0, 82.0), (s.break_secs / 60).clamp(1, 10) as usize, left, 22.0 * m, m);
-        text(Style::Label.px(13.0 * m).tint(LABEL), &format!("break · {}:{:02}", left / 60, left % 60), vec2(cx, y(108.0)), 0.5);
-    }
+    header(jw, &k, if early { "a little spell" } else { "all done!" }, false, None);
+    // the move bank top-right, drawn as Main's
+    icon::draw(Icon::Moves, k.p(334.0, 45.0), 24.0 * m, WHITE);
+    text(Style::Body.px(17.0 * m).tint(SILVER), &bank.moves.to_string(), k.p(351.0, 51.0), 0.0);
 
     // the hero: the spell she just cast, its gathered magic waiting in the centre for the last cast (none after an early finish or a mostly-wandered session, #128)
     let n = session.map_or(25, |s| (s.focus_secs / 60).max(1)) as usize;
-    let mins = session.map_or(0, |s| s.paid_min);
+    let (mins, wandered) = session.map_or((0, 0), |s| (s.paid_min, s.wandered_min));
     let pinned = std::env::var("SIGILS_SEALT").is_ok();
     let waiting = (b.roll_due && b.roll.is_none()) || pinned; // the seal not cast yet: dim runes, an empty orb
-    spell(jw, k.p(195.0, 232.0), 92.0 * m, n, (mins as usize).min(n), if waiting { Spell::Unlit(None) } else { Spell::Lit }, now, m);
+    let sc = k.p(SPELL.0, SPELL.1);
+    spell(jw, sc, SPELL.2 * m, n, (mins as usize).min(n), if waiting { Spell::Unlit(None) } else { Spell::Lit }, now, m);
     let mut land = 1.0;
     if b.roll_due || b.roll.is_some() || pinned {
-        let tap = super::last_cast::hero(jw, k.p(195.0, 232.0), 92.0 * m, k.p(195.0, 400.0), b.roll, now, m);
+        let tap = super::last_cast::hero(jw, sc, SPELL.2 * m, k.p(195.0, 330.0), b.roll, now, m);
         if tap && b.roll.is_none() {
             if let Some(s) = focus.as_mut() {
                 rewards.reveal(s, bank, &mut garden.mana); // rolls once and credits; the cast carries the amount down
@@ -293,104 +246,72 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let landing = (land * std::f32::consts::PI).sin();
     let total = mins + b.first_ever + b.first_day + b.comeback + (roll as f32 * land).round() as u32;
     if landing > 0.01 {
-        jw.glow(vec2(cx, y(400.0)), 90.0 * m, fade(GLOW_SUN, 0.4 * landing));
+        jw.glow(vec2(cx, y(330.0)), 90.0 * m, fade(GLOW_SUN, 0.4 * landing));
     }
-    let big = if mins > 0 { format!("+{total} moves · +{} XP", mins * xp::XP_PER_MINUTE) } else { format!("+{total} moves") }; // ~290px at the landing peak: fits
-    text(Style::BigNumber.px(30.0 * m * (1.0 + 0.12 * landing)).tint(CREAM), &big, vec2(cx, y(410.0)), 0.5);
-    let mut parts = vec![]; // bonuses only; the focused minutes are the bottom strip's (#845)
-    if let Some(w) = focus.as_ref().map(|s| s.wandered_min).filter(|&w| w > 0) {
-        parts.push(format!("{w} wandered"));
-    }
-    for (label, n) in [("first ever", b.first_ever), ("first today", b.first_day), ("welcome back", b.comeback), ("cast", if land > 0.0 { roll } else { 0 })] {
-        if n > 0 {
-            parts.push(format!("+{n} {label}"));
-        }
-    }
+    text(Style::BigNumber.px(30.0 * m * (1.0 + 0.12 * landing)).tint(CREAM), &format!("+{total} moves"), vec2(cx, y(342.0)), 0.5);
     let sigils = if pinned { coven_meta::bonus::sigil_mana(30) } else { b.sigils }; // pinned: a shot's stand-in, like the roll
-    if land > 0.0 && sigils.iter().any(|&n| n > 0) {
-        let lit = sigils.iter().filter(|&&n| n > 0).count();
-        parts.push(format!("+{} {} each in {lit} colour{}", coven_meta::bonus::SIGIL_MANA, coven_meta::garden::MANA, if lit == 1 { "" } else { "s" }));
+    let shown = |n: u32| if land > 0.0 { n } else { 0 };
+    let bonuses = [("first ever", b.first_ever), ("first today", b.first_day), ("welcome back", b.comeback), ("cast", shown(roll))];
+    let say = breakdown(mins, wandered, &bonuses, &sigils.map(shown));
+    if !say.is_empty() {
+        text_box(Style::Label, &say, Rect::new(cx - 179.0 * m, y(353.0), 358.0 * m, 13.0 * m * 1.2), 0.5); // one line; shrinks, then wraps, rather than overflow
     }
-    if !parts.is_empty() {
-        let line = 13.0 * m * 1.2;
-        text_box(Style::Label, &parts.join(" · "), Rect::new(cx - 179.0 * m, y(421.0), 358.0 * m, line), 0.5); // one line; shrinks, then wraps, rather than overflow
-    }
-    text(Style::Body.px(15.0 * m).tint(SILVER), &format!("bank {}", bank.moves), vec2(cx, y(450.0)), 0.5);
-    if let Some(next) = &next {
-        text(Style::Small.px(11.0 * m).tint(LABEL), next, vec2(cx, y(468.0)), 0.5);
+    // her moon line (#879): the moon at its fill, then its words in lamp gold, centred as one
+    let pen = Style::Body.px(14.0 * m).tint(LAMP);
+    let (mr, gap) = (8.0 * m, 10.0 * m);
+    let x0 = cx - (2.0 * mr + gap + measure(pen, &moon)) / 2.0;
+    ui::moon::draw(vec2(x0 + mr, y(389.0)), mr, fill);
+    text(pen, &moon, vec2(x0 + 2.0 * mr + gap, y(394.0)), 0.0);
+
+    // Bumbleina cheering, and one message in her cloud; it takes a tap only when its message leads somewhere
+    let her = k.r(HER.0, HER.1, HER.2, HER.3);
+    chibi::draw(bee.art, chibi::Act::FocusDone, her);
+    super::poke::at(me, her);
+    let blooms = garden.blooms.iter().filter(|b| !b.seen).count();
+    let (lines, go) = cloud_says(leveled, blooms, early);
+    let words: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let cloud_r = k.r(CLOUD.0, CLOUD.1, CLOUD.2, CLOUD.3);
+    super::cloud(&k, cloud_r, &words, cloud_r.y + if words.len() > 1 { 14.0 } else { 26.0 } * m, super::her_face().unwrap_or(k.p(74.0, 452.0)));
+    if go.is_some() && tapped(cloud_r) {
+        ev = go;
     }
 
-    // Bumbleina cheering; her cloud carries the buds' news, and opens Bloom when there is some
-    chibi::draw(bee.art, chibi::Act::FocusDone, k.r(0.0, 480.0, 150.0, 167.0));
-    super::poke::at(me, k.r(0.0, 480.0, 150.0, 167.0));
-    let new = garden.blooms.iter().filter(|b| !b.seen).count();
-    let say: [&str; 2] = match new {
-        0 => ["break time!", "play with me?"],
-        1 => ["a bud bloomed!", "come and see?"],
-        _ => ["buds bloomed!", "come and see?"],
-    };
-    let cloud_r = k.r(166.0, 488.0, 190.0, 80.0);
-    let face = super::her_face().unwrap_or(k.p(74.0, 520.0));
-    // a level-up (#856) takes her cloud and the news row: what woke and a button in (one tap rect for both)
-    let (tap_r, go) = if !leveled.is_empty() {
-        let (label, go) = level_up(leveled, &k, k.r(158.0, 478.0, 216.0, 0.0), face);
-        let btn = k.r(186.0, 568.0, 170.0, 28.0);
-        Pill::primary(btn, &label).scale(0.7).paint();
-        (Some(btn), go)
+    // three Main-style lockets; the one most worth tapping next is big in the centre: a woken place, else Play
+    let ([lx, mx, rx], ly) = LOCKETS;
+    let (sr, br) = (LOCKET_R.0 * m, LOCKET_R.1 * m);
+    let (left, big) = (k.p(lx, ly), k.p(mx, ly));
+    let play = |c: Vec2, r: f32, label: &str| Locket::new(c, r, Gem::VIOLET).label(label).draw(jw, &|c| screens::spell(jw, c, r / 1.08, 10, 0, screens::Spell::Door, now, m)).tapped;
+    let big_label = |name: &str| text(Style::CharmLabel.px(18.0 * m).tint(WHITE), name, vec2(big.x, big.y + br + 24.0 * m), 0.5);
+    if let Some(p) = big_place(leveled) {
+        jw.glow(big, (120.0 + 8.0 * (now * 1.4).sin()) * m, fade(LAMP, 0.28));
+        // the place's locket as Main draws where it lives: the House's for the kitchen, the Map's for the barn and caves
+        let (gem, face) = if p == Place::Kitchen { (Gem::AMBER, icon::Stars::House) } else { (Gem::MINT, icon::Stars::Map) };
+        if Locket::new(big, br, gem).bright().draw(jw, &|c| icon::stars(face, c, br / LOCKET_R.0)).tapped {
+            ev = Some(p.event());
+        }
+        big_label(["kitchen", "caves", "barn"][p as usize]);
+        if play(left, sr, "play") {
+            ev = Some(Event::OpenLevel);
+        }
     } else {
-        super::cloud(&k, cloud_r, &say, cloud_r.y + 22.0 * m, face);
-        ((new > 0).then_some(cloud_r), Some(buds_button(new).1))
-    };
-    if tap_r.filter(|&r| tapped(r)).is_some() {
-        (ev, told_now) = (go, !leveled.is_empty());
-    }
-    // under it, her news from the other places: each part opens its place, and drops off once collected
-    if !told.is_empty() && leveled.is_empty() {
-        let pen = Style::Speech.px(NEWS_PX * m);
-        let parts: Vec<&str> = told.iter().map(|(_, t)| t.as_str()).collect();
-        let (said, rows, _) = news_fit(&parts, |t| measure(pen, t), measure(pen, " · "), 236.0 * m);
-        let dot = measure(pen, " · ");
-        let widths: Vec<f32> = said.iter().map(|t| measure(pen, t)).collect();
-        let mut hits = vec![];
-        for (j, row) in rows.iter().enumerate() {
-            let ly = y(578.0 + 14.0 * j as f32);
-            let mut x = k.p(261.0, 0.0).x - (row.iter().map(|&i| widths[i]).sum::<f32>() + dot * (row.len() - 1) as f32) / 2.0;
-            for (n, &i) in row.iter().enumerate() {
-                let ((p, _), t, w) = (&told[i], &said[i], widths[i]);
-                if n > 0 {
-                    text(pen.tint(LABEL), " · ", vec2(x, ly), 0.0);
-                    x += dot;
-                }
-                text(pen, t, vec2(x, ly), 0.0);
-                hits.push((Rect::new(x - 4.0 * m, ly - 14.0 * m, w + 8.0 * m, 18.0 * m), p.event()));
-                x += w;
-            }
+        if play(big, br, "") {
+            ev = Some(Event::OpenLevel);
         }
-        // the 44 px minimum makes neighbouring rows' rects overlap, so a tap goes only to the nearest part
-        if let Some(i) = nearest(hits.iter().map(|h| h.0), pointer()) {
-            if tapped(hits[i].0) {
-                ev = Some(hits[i].1);
-            }
+        big_label("play");
+        if Locket::new(left, sr, Gem::MINT).label("garden").draw(jw, &|c| icon::stars(icon::Stars::Leaf, c, m)).tapped {
+            ev = Some(Event::Garden);
+        }
+        if blooms > 0 {
+            screens::notify_dot(jw, left + vec2(26.0, -26.0) * m, 9.0 * m, "", now);
         }
     }
-
-    // Garden and Focus again hang as charms; Play is a plate
-    let gp = garland(k.p(156.0, 600.0), k.p(374.0, 600.0), 12.0 * m, 10, 5, m);
-    if Charm::new(CharmKind::Leaf, gp(0.3), 26.0 * m, "garden").draw(jw).tapped {
-        ev = Some(Event::Garden);
-    }
-    if Charm::new(CharmKind::Wand, gp(0.72), 26.0 * m, "focus again").phase(1.7).draw(jw).tapped {
+    if Locket::new(k.p(rx, ly), sr, Gem::SKY).label("focus again").draw(jw, &|c| icon::stars(icon::Stars::Focus, c, m)).tapped {
         ev = Some(Event::OpenFocus);
     }
-    if Plate::new(k.r(36.0, 708.0, 318.0, 62.0), "play", Gem::VIOLET).draw(jw).tapped {
-
-        ev = Some(Event::OpenLevel);
-    }
-    text(Style::Small.px(11.0 * m).tint(fade(LABEL, 0.8)), &super::stop_nudge::figures(&save.today), vec2(cx, y(800.0)), 0.5);
     if let (Some(Event::OpenFocus), Some(s)) = (ev, focus.as_mut()) {
         s.stop(at); // ends the break, which cancels its bell (#106)
     }
-    if told_now || (ev.is_some() && !leveled.is_empty()) {
+    if ev.is_some() && !leveled.is_empty() {
         save.told_news(); // shown, and acted on or left: no longer news
     }
     ev
@@ -399,15 +320,11 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_news_tap_opens_only_the_nearest_row() {
-        let rows = [Rect::new(0.0, 564.0, 80.0, 18.0), Rect::new(0.0, 578.0, 80.0, 18.0)]; // 14 apart, as drawn
-        assert_eq!(nearest(rows.into_iter(), vec2(40.0, 570.0)), Some(0));
-        assert_eq!(nearest(rows.into_iter(), vec2(40.0, 590.0)), Some(1));
-        assert_eq!(nearest(rows.into_iter(), vec2(40.0, 560.0)), Some(0), "above both: the top row");
-    }
     use crate::screen::{next, Screen};
+
+    fn moon_6() -> Save {
+        Save { progress: Progress { xp: xp::xp_for(6), ..Default::default() }, told: 5, ..Save::new() }
+    }
 
     #[test]
     fn a_level_up_names_the_place_first_and_every_other_row() {
@@ -418,58 +335,87 @@ mod tests {
         assert_eq!(rest, ["pumpkin seeds", "tomato seeds", "the barn", "the hen"]);
         assert_eq!(next(Screen::FocusDone, Place::Kitchen.event(), false).0, Screen::KitchenPlace);
         assert_eq!(next(Screen::Journal, Place::Kitchen.event(), false).0, Screen::KitchenPlace, "the journal's card opens it too");
-        assert_eq!(next_line(&s).as_deref(), Some("violet mana in 65 more minutes"));
-        let s = Save { progress: coven_meta::xp::Progress { xp: coven_meta::xp::xp_for(5), ..Default::default() }, told: 4, ..Save::new() };
-        assert_eq!(level_up_words(s.news()).0, "level 5!", "no place woke");
     }
 
     #[test]
-    fn no_buds_means_no_road_to_an_empty_bloom() {
-        assert_eq!(buds_button(0), ("garden", Event::Garden));
-        assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::GardenPlace);
-        assert_eq!(buds_button(2), ("see", Event::OpenBloom));
+    fn no_place_woke_says_her_moon() {
+        let s = moon_6();
+        let (title, _, place) = level_up_words(s.news());
+        assert_eq!((title.as_str(), place), ("moon 6!", None));
+    }
+
+    #[test]
+    fn her_moon_fills_toward_the_next() {
+        let p = Progress { xp: xp::xp_for(5) + 135, ..Default::default() }; // moon 5 runs 275..450
+        let (fill, line) = moon_line(&p);
+        assert_eq!(line, "moon 5 · full in 40 min");
+        assert!((fill - 135.0 / 175.0).abs() < 1e-6);
+        assert_eq!(moon_line(&Progress::default()), (0.0, "moon 1 · full in 25 min".to_string()));
+    }
+
+    #[test]
+    fn the_big_locket_is_a_woken_place_else_play() {
+        let mut s = Save::new();
+        coven_meta::xp::grant_xp(&mut s, 25);
+        assert_eq!(big_place(s.news()), Some(Place::Kitchen));
+        assert_eq!(big_place(moon_6().news()), None, "moon 6 wakes no place: play");
+        assert_eq!(big_place(&[]), None);
+        for p in [Place::Kitchen, Place::Caves, Place::Barn] {
+            assert_eq!(next(Screen::FocusDone, p.event(), false).0, [Screen::KitchenPlace, Screen::CavesPlace, Screen::BarnPlace][p as usize]);
+        }
+    }
+
+    #[test]
+    fn her_cloud_says_one_thing_by_priority() {
+        let mut s = Save::new();
+        coven_meta::xp::grant_xp(&mut s, 25 + 60);
+        let lines = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
+        assert_eq!(cloud_says(s.news(), 2, true), (lines("the kitchen woke!", "& pumpkin seeds & more"), Some(Event::OpenKitchen)), "a level-up first");
+        assert_eq!(cloud_says(moon_6().news(), 0, false).1, None, "her moon alone leads nowhere new");
+        assert_eq!(cloud_says(&[], 1, true), (lines("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)), "then a bloom");
+        assert_eq!(cloud_says(&[], 0, true), (lines("that's okay!", "a stretch before we play?"), None), "then an early end (#980)");
+        assert_eq!(cloud_says(&[], 0, false), (lines("break time!", "play with me?"), None));
         assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::Bloom);
+        assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::GardenPlace);
     }
 
     #[test]
-    fn the_news_never_takes_a_third_row() {
-        // the widest triple, at about 7.4px a character of 15px Speech
-        let w = |t: &str| t.len() as f32 * 7.4;
-        let (dot, avail) = (14.0, 236.0);
-        let (said, rows, fit) = news_fit(&["the Hums made honey & more", "the dragonfruit bowl is ready", "a chanterelle popped up"], w, dot, avail);
-        assert!(rows.len() <= 2, "{rows:?}");
-        assert!(fit * NEWS_PX >= NEWS_MIN_PX, "readable: {}px", fit * NEWS_PX);
-        assert_eq!(said[0], "the Hums made honey", "\"& more\" goes before a part does");
-        assert_eq!(rows.concat(), (0..said.len()).collect::<Vec<_>>(), "the kept parts, in order");
-        for r in &rows {
-            assert!((r.iter().map(|&i| w(&said[i])).sum::<f32>() + dot * (r.len() - 1) as f32) * fit <= avail + 0.01);
+    fn no_xp_bank_or_footer_on_the_page() {
+        let mut s = Save::new();
+        coven_meta::xp::grant_xp(&mut s, 25 + 60);
+        let mut said = vec![breakdown(25, 3, &[("first ever", 15), ("first today", 5), ("cast", 12)], &[2, 0, 2, 0, 0, 0]), breakdown(0, 0, &[], &[]), moon_line(&s.progress).1];
+        let six = moon_6();
+        for (up, blooms, early) in [(s.news(), 0, false), (six.news(), 0, false), (&[][..], 1, false), (&[][..], 0, true), (&[][..], 0, false)] {
+            said.extend(cloud_says(up, blooms, early).0);
         }
-        assert_eq!(news_rows(&[60.0, 60.0], dot, avail), (vec![vec![0, 1]], 1.0), "short news stays one row, full size");
+        assert_eq!(said[0], format!("25 min focused · 3 wandered · +15 first ever · +5 first today · +12 cast · +2 {} each in 2 colours", coven_meta::garden::MANA));
+        assert_eq!(said[1], "", "nothing happened: no line");
+        for t in &said {
+            for no in ["xp", "bank", "focused today", "played today", "level"] {
+                assert!(!t.to_lowercase().contains(no), "{t:?} says {no:?}");
+            }
+        }
+        assert!(!include_str!("focus_done.rs").contains(concat!("stop_nudge", "::figures")), "the footer lives on Main (#597, #845)");
     }
 
     #[test]
-    fn news_tells_what_the_session_made_ready_and_each_part_opens_its_place() {
-        use coven_meta::garden::Crystal;
-        let mut before = Save::new();
-        before.progress.xp = coven_meta::xp::xp_for(29);
-        before.barn.stalls[0].lit = 1;
-        before.barn.stalls[1] = coven_meta::barn::Stall { lit: 0, done_min: 0, basket: 3 }; // milk already waiting: not news
-        before.kitchen.burners[0].dish = Some(kitchen::Dish::Pancakes);
-        before.caves.nooks[0].bud = Some(Bud::Crystal(Crystal::Amethyst));
-        before.caves.nooks[1].bud = Some(Bud::Crystal(Crystal::Ruby));
-        assert!(news(&before, &before).is_empty());
-        let mut after = before.clone();
-        after.barn.credit(50, 29);
-        after.kitchen.credit(50);
-        after.caves.credit(50);
-        let told = news(&before, &after);
-        assert_eq!(told, vec![(Place::Barn, "Pip laid 2 eggs".into()), (Place::Kitchen, "the pancakes are ready".into()), (Place::Caves, "an amethyst grew & more".into())]);
-        for (p, _) in &told {
-            assert!(p.ready(&after));
-            assert_eq!(next(Screen::FocusDone, p.event(), false).0, [Screen::KitchenPlace, Screen::CavesPlace, Screen::BarnPlace][*p as usize]);
+    fn tap_rects_do_not_overlap() {
+        let sq = |x: f32, y: f32, r: f32| Rect::new(x - r, y - r, 2.0 * r, 2.0 * r);
+        let ([lx, mx, rx], ly) = LOCKETS;
+        let (sr, br) = (LOCKET_R.0 + 10.0, LOCKET_R.1 + 10.0); // a locket answers 10 px past its radius
+        let rects = [
+            ("her", Rect::new(HER.0, HER.1, HER.2, HER.3)),
+            ("cloud", Rect::new(CLOUD.0, CLOUD.1, CLOUD.2, CLOUD.3)),
+            ("spell", sq(SPELL.0, SPELL.1, SPELL.2)),
+            ("left", sq(lx, ly, sr)),
+            ("centre", sq(mx, ly, br)),
+            ("right", sq(rx, ly, sr)),
+        ];
+        for (i, a) in rects.iter().enumerate() {
+            assert!(a.1.x >= 0.0 && a.1.right() <= 390.0 && a.1.bottom() <= 844.0, "{} leaves the page", a.0);
+            for b in &rects[i + 1..] {
+                assert!(!a.1.overlaps(&b.1), "{} overlaps {}", a.0, b.0);
+            }
         }
-        after.barn.collect(Animal::Hen);
-        after.barn.collect(Animal::Cow);
-        assert!(!Place::Barn.ready(&after), "collected: the news drops it and Main's glow goes out");
     }
 }

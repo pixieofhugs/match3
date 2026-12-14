@@ -773,6 +773,8 @@ pub enum Stars {
     House,
     /// A folded map in light line, a dotted trail of stars to a bright one.
     Map,
+    /// The garden (#986): a leaf in light line with its midrib, a star at its tip and one at its stem.
+    Leaf,
 }
 
 /// Draws `which` about `c`, `m` px to a mock px (the offsets are mock px from the locket centre).
@@ -831,6 +833,23 @@ pub fn stars(which: Stars, c: Vec2, m: f32) {
                 crate::dotted(leg, 3.5 * m, 0.9 * m, fade(LIGHT[gem], 0.9));
             }
             for (i, (q, s)) in [(trail[0], 4.5), (trail[1], 4.5), (trail[2], 9.5)].into_iter().enumerate() {
+                star(q, s, gem, i);
+            }
+        }
+        Stars::Leaf => {
+            let gem = Gem::MINT;
+            let (base, tip) = (p(-13.0, 15.0), p(14.0, -15.0));
+            let side = (tip - base).perp().normalize();
+            let edge = |s: f32| -> Vec<Vec2> { (0..=12).map(|i| i as f32 / 12.0).map(|t| base.lerp(tip, t) + side * s * 10.0 * m * (t * std::f32::consts::PI).sin()).collect() };
+            for half in [edge(1.0), edge(-1.0)] {
+                for w in half.windows(2) {
+                    draw_line(w[0].x, w[0].y, w[1].x, w[1].y, 2.0 * m, fade(WHITE, 0.9));
+                }
+            }
+            draw_line(base.x, base.y, tip.x, tip.y, 1.2 * m, fade(WHITE, 0.55)); // the midrib
+            let stem = p(-19.0, 20.0);
+            draw_line(base.x, base.y, stem.x, stem.y, 1.6 * m, fade(LIGHT[gem], 0.8));
+            for (i, (q, s)) in [(tip, 8.0), (stem, 5.0)].into_iter().enumerate() {
                 star(q, s, gem, i);
             }
         }

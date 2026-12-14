@@ -202,6 +202,11 @@ pub const SKY_LOW: Color = hex(0x34307e);
 pub const SKY_MOONLIT: Color = hex(0x4c4aa0);
 pub const MOON_SHADOW: Color = hex(0x221a58);
 pub const MOON_FACE: Color = hex(0xfff3c4);
+/// Her moon (#879, `ui/moon.rs`): the lit part's core and lilac edge, the unlit night and its faint rim.
+pub const MOON_CORE: Color = hex(0xfffbe8);
+pub const MOON_EDGE: Color = hex(0xc9a8ff);
+pub const MOON_NIGHT: Color = hex(0x2a2266);
+pub const MOON_RIM: Color = hex(0xece6ff);
 pub const ISLE_FAR: Color = hex(0x4a4596);
 pub const ISLE_GRASS_FAR: Color = hex(0x3c6f6a);
 pub const CASTLE_FAR: Color = hex(0x5a54a8);
