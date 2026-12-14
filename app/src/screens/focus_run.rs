@@ -109,7 +109,7 @@ impl Clock {
                     s.awake_away(&focus::screen_on(&log, last, self.now));
                 }
             }
-            s.look(self.now, self.front.0 && !circle);
+            s.look(self.now, self.front.0 && !circle && !self.down); // face down is never looking (#1030)
             // the break counts only off the phone; picking it back up after the cast wakes the nightlight (#301)
             let opened = s.rest(self.now, self.front.0 && !self.down);
             let cast = s.bonus.as_ref().is_some_and(|b| !b.roll_due);

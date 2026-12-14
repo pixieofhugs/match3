@@ -59,7 +59,7 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
             }
             // `s=` is active session time; `off` often lands on her return frame, so cap it at the session's end
             "face_down" => match (f.first(), on, field(f, "s")) {
-                (Some(&"on"), _, Some(s)) => {
+                (Some(&"on"), _, Some(s)) if on_break => { // face-down in a focus is not rest (#1030)
                     on = Some(s);
                     d.face_down_breaks += !std::mem::replace(&mut downed, true) as u32;
                 }

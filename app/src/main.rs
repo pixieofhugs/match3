@@ -1725,13 +1725,14 @@ async fn main() {
         }
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
         feed_pick.2 = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
-        // the accelerometer runs on FocusSetup (#726), and the whole break, cast or not: face down, the break counts (#301, #1030)
+        // the accelerometer runs on FocusSetup (#726), and the whole session, cast or not: face down, the break counts (#301, #1030)
         let on_break = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) == coven_meta::focus::Phase::OnBreak);
+        let in_session = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) != coven_meta::focus::Phase::Done);
         let touching = screens::sweep::finger_down();
         let p = pointer();
         drifted = touching && (drifted || p.distance(*touch0.get_or_insert(p)) > 12.0 * Mock::new().m);
         touch0 = touch0.filter(|_| touching);
-        if on_break && mode != Screen::FocusSetup {
+        if in_session && mode != Screen::FocusSetup {
             clock.down = face_down.poll(true, drifted, get_time());
             if !missed_logged && face_down.missed(get_time()) {
                 missed_logged = true; // once per break
