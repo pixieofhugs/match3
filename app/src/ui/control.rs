@@ -1000,7 +1000,7 @@ fn garland_tags(jw: &Jewels, k: &Mock, y: f32, words: &[&str], on: usize, hands:
     for (j, w) in words.iter().enumerate() {
         let tag = Tag::new(gp((j as f32 + 0.5) / words.len() as f32), w, j == on).phase(j as f32);
         if if hands { tag.hand(j) } else { tag }.draw(jw).tapped {
-            hit = Some(j);
+            hit = hit.or(Some(j)); // the first tag under the tap, not the last one drawn
         }
     }
     hit
