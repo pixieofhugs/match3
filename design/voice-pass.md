@@ -56,9 +56,9 @@ Each one keeps its question and gains a newcomer's aside.
 | Main, sleeping place | no one lives here yet · lv {lv} ✨ | it's empty for now! friends come at lv {lv} ✨ |
 | Main, play while focusing | play opens on your break ✨ | focus first, then we play on your break! ✨ |
 | LevelStart, resumed board | charms only go on a fresh board ✨ | charms join at the very start! try one on your next level ✨ |
-| LevelStart, charm used up | none of this charm left ✨ | all used up! the Caves' charm bench makes more ✨ |
+| LevelStart, charm used up | none of this charm left ✨ | all used up! the caves' charm bench makes more ✨ |
 | LevelStart, charm locked | this charm wakes on level {n} ✨ | this charm is napping till level {n} ✨ |
-| Board, item used up | none of this one left ✨ | all used up! the Caves' charm bench makes more ✨ (only items the bench makes; the shooting star gets: all used up! ✨) |
+| Board, item used up | none of this one left ✨ | all used up! the caves' charm bench makes more ✨ (only items the bench makes; the shooting star gets: all used up! ✨) |
 | Board, item locked | this one wakes on level {n} ✨ | this one is napping till level {n} ✨ |
 | Board, item has no target | nothing for the {item} there ✨ | oops, nothing for the {item} there! try another spot ✨ |
 | Board, fairy swap has no target | nothing for the fairy swap there ✨ | oops, nothing for the fairy swap there! try another spot ✨ |

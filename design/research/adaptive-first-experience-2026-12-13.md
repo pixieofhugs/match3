@@ -1,7 +1,7 @@
 # Adaptive first experience: one game for experts and new players
 
 **Date:** 2026-12-13 · **Question (Molly):** "Where could we eventually subtly influence the experience so a very talented match-3 player and a very new match-3 player both have an entertaining first experience?"
-**Type:** Web research (about 15 searches, 5 pages read) plus a code inventory. Untracked. Each source is tagged **[doc]** for a published or primary source, **[2nd]** for secondhand reporting and **[fan]** for teardowns and wikis.
+**Type:** Web research (about 15 searches, 5 pages read) plus a code inventory. Each source is tagged **[doc]** for a published or primary source, **[2nd]** for secondhand reporting and **[fan]** for teardowns and wikis.
 
 ## TL;DR
 

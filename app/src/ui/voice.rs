@@ -55,7 +55,7 @@ pub fn why_not(reason: &str) {
     why_not_go(reason, None, "swap-back");
 }
 
-/// `why_not` with a button that offers the way round, e.g. ("Start a focus", Event::OpenFocus), and the clip it plays.
+/// `why_not` with a button that offers the way round, e.g. ("start a focus", Event::OpenFocus), and the clip it plays.
 pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>, clip: &str) {
     say(reason, pointer(), if go.is_some() { 5.0 } else { 3.0 }, go);
     sfx::play(clip); // "swap-back" is the board's own "that swap won't go"
@@ -329,7 +329,7 @@ mod tests {
     fn bubble_eats_only_its_button() {
         let mut b = Bubble { line: String::new(), at: Vec2::ZERO, since: 0.0, fresh: false, life: 3.0, go: None, btn: Rect::new(10.0, 10.0, 50.0, 30.0) };
         assert!(!b.eats(vec2(20.0, 20.0)), "no button: every press passes through");
-        b.go = Some(("Go", Event::Garden));
+        b.go = Some(("go", Event::Garden));
         assert!(b.eats(vec2(20.0, 20.0)));
         assert!(!b.eats(vec2(200.0, 20.0)), "off the button passes through");
     }
