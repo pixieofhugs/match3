@@ -1158,7 +1158,7 @@ fn mini_pot(c: Vec2, r: f32, soup: Option<Color>, m: f32, now: f32) {
 }
 
 /// The recipe book locket: a plum book with a gold star and a rose bookmark, in an amber gem locket.
-fn recipe_book(jw: &Jewels, c: Vec2, r: f32, m: f32) {
+pub(super) fn recipe_book(jw: &Jewels, c: Vec2, r: f32, m: f32) {
     Locket::new(c, r, AMBER_GEM).ring(false).draw(jw, &|_| {});
     let r = r * 0.8;
     let b = Rect::new(c.x - r * 0.62, c.y - r * 0.78, r * 1.24, r * 1.5);

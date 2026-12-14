@@ -32,3 +32,4 @@ screens/win.rs 5
 ui/control.rs 6
 ui/frame.rs 5
 ui/icon.rs 6
+ui/plant_fx.rs 1

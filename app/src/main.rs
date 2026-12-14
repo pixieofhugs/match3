@@ -1900,7 +1900,11 @@ async fn main() {
         } else if evs.contains(&Event::OpenBloom) {
             bloom_pick = (usize::MAX, false); // no pot asked for: the blooms still to be revealed show
         }
-        // the wish card's button: its Plant opens the pot sheet on the wished seed (#694)
+        // planting opens the Garden's seed tray on an empty plot (#656): Win's won seed first, else her wish
+        if evs.contains(&Event::OpenPot) {
+            screens::garden::plant_next(&save.garden, if mode == Screen::Win { paid.0 } else { save.want });
+        }
+        // the wish card's button: its Plant opens the tray with the wished seed first (#694, #656)
         if screens::marked_go() {
             let step = save.garden.wish_step(&save.caves, save.want);
             let picked = evs.contains(&Event::OpenPot).then(|| screens::main_screen::wish_pot_pick(&save.garden, save.want)).flatten();
