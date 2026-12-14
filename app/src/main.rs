@@ -1235,7 +1235,8 @@ async fn main() {
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     // the Feed screen's (food card, last gift, tapped this visit)
     let mut feed_pick = (0, None, false);
-    let mut one_more = false; // BreakOver's "one more level", until that level ends
+    let mut life = log::Life::default();
+    let mut one_more = false;// BreakOver's "one more level", until that level ends
     let mut gift = pl.rec.gift; // (a resumed run keeps it) that level is the break's welcome-back spell: free, no move drawn from the bank (#301)
     let mut me = save.bumbleina.clone().unwrap_or_default();
     // desktop testing (with SIGILS_BANK): SIGILS_THEY=1 makes Bumbleina they/them, to shoot copy that fills pronouns
@@ -1678,6 +1679,9 @@ async fn main() {
             clock.down = face_down.poll(true, !screens::sweep::finger_down(), get_time());
         } else if mode != Screen::FocusSetup {
             (clock.down, _) = (false, face_down.stop());
+        }
+        for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), save.body_charms.garland.len()) {
+            log::log(ev, &fields);
         }
         let art = chibi::Art::worn(&me); // the wardrobe's pick, else her title's (Create's draft included)
         // the wardrobe draws its own outfits, so a change there decodes her new sprites on the way out, not mid-door (#851)
