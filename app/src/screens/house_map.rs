@@ -58,19 +58,21 @@ fn awake(name: &'static str, level: u32) -> bool {
 }
 
 thread_local! {
-    /// The draw-in's clock: when this page opened, when it was last drawn, and which page it was.
-    static OPENED: Cell<(f64, f64, Option<Which>)> = const { Cell::new((0.0, 0.0, None)) };
+    /// The draw-in's clock: when this page opened, and which page it was.
+    static OPENED: Cell<(f64, Option<Which>)> = const { Cell::new((0.0, None)) };
 }
 
-/// Seconds since this page opened: a page not drawn for a moment (left and come back to) draws itself in again.
-/// Reduced motion skips the draw-in.
+/// Seconds since this page opened: its page change restarts the draw-in each time it comes in. Reduced motion skips
+/// the draw-in.
 fn since_open(which: Which) -> f32 {
     let now = get_time();
-    let (mut start, last, was) = OPENED.get();
-    if was != Some(which) || now - last > 0.25 {
-        start = now;
+    let (mut start, was) = OPENED.get();
+    match screen::arrival() {
+        (since, false) if since.is_finite() => start = now - since as f64,
+        _ if was != Some(which) => start = now,
+        _ => {}
     }
-    OPENED.set((start, now, Some(which)));
+    OPENED.set((start, Some(which)));
     if screen::reduced() { 1e3 } else { (now - start) as f32 }
 }
 
@@ -212,7 +214,7 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
         }
     }
     if lit {
-        jewel::sparkle(c + vec2(46.0, -44.0) * sc * m, 12.0 * m * (0.7 + 0.3 * (now * 2.6).sin()), 0.0, LAMP);
+        jewel::sparkle(c + vec2(46.0, -44.0) * sc * m, 12.0 * m * u * (0.7 + 0.3 * (now * 2.6).sin()), 0.0, LAMP);
     }
     let (ty, t) = (c.y + 64.0 * sc * m, ease((u - 0.5) / 0.4));
     text(Style::SectionLabel.px(15.0 * m).tint(fade(if go.is_some() { CREAM } else { SILVER }, t)), name, vec2(c.x, ty), 0.5);
@@ -223,7 +225,7 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
     };
     text(Style::Label.px(12.0 * m).tint(fade(if lit { LAMP } else { LABEL }, t)), &line, vec2(c.x, ty + 17.0 * m), 0.5);
     if go.is_none() {
-        icon::draw(Icon::Moon(icon::Phase::CRESCENT), c + vec2(40.0, -40.0) * sc * m, 14.0 * m, fade(MOON_GLOW, t));
+        icon::draw(Icon::Moon(icon::Phase::CRESCENT), c + vec2(40.0, -40.0) * sc * m, 14.0 * m * t, fade(MOON_GLOW, t));
     }
     let r = Rect::new(c.x - 60.0 * sc * m, c.y - 60.0 * sc * m, 120.0 * sc * m, 140.0 * sc * m);
     if go.is_some() && control::tap(r, None).tapped {
