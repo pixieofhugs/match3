@@ -106,7 +106,7 @@ pub(super) fn tray_at(jw: &Jewels, k: &Mock, key: u8, n: usize, area: Rect, targ
         let on = d.lifted && target.contains(held);
         let over = on || d.lifted && any;
         if carry.is_some() && d.lifted {
-            jw.glow(target.center(), target.w * 0.6, fade(BUTTER, if on { 0.4 } else { 0.14 }));
+            jw.glow(target.center(), target.w * 0.6, fade(BUTTER, if on || any { 0.4 } else { 0.14 }));
             item(d.i, held, 1.35, true);
         }
         carry = carry.map(|_| d);
