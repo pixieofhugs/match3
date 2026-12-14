@@ -48,37 +48,12 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
     let fade_in = (t / 0.35).min(1.0);
     backdrop(SCRIM_DEEP.with_alpha(0.88 * screen::out(screen::win(t, 0.0, 0.3))));
     let frame = k.r(14.0, 92.0, 362.0, 664.0);
-    if !screen::reduced() {
-        win_lights(jw, b, pl.game.h, frame, t, now, m);
-    }
     popup_frame(frame, m);
     stage::part(8, Rect::new(0.0, 0.0, w, h));
-    let (c, rad, b) = (k.p(195.0, 226.0), 96.0 * m, t - 0.45); // b: time since the spell went off
-    let flare = if b > 0.0 { 1.0 + 0.6 * (1.0 - b / 0.6).max(0.0) } else { 0.6 }; // short until it goes, then back to full length
-    for i in 0..15 {
-        let a0 = (i as f32 * 24.0).to_radians() + now * TAU / 60.0;
-        let (a, a1) = (Vec2::from_angle(a0), Vec2::from_angle(a0 + 8f32.to_radians()));
-        draw_triangle(c, c + a * 260.0 * m * flare, c + a1 * 260.0 * m * flare, fade(SILVER, 0.14 * fade_in));
-    }
-    screens::spell(jw, c, rad, 10, ((t / 0.045) as usize).min(10), screens::Spell::Lit, now, m);
-    if b > 0.0 {
-        let cream = |a: f32| CREAM_GLOW.with_alpha(a);
-        jw.glow(c, rad * 2.4, cream(0.75 * (1.0 - b / 0.5).max(0.0)));
-        for ring in 0..3 {
-            let u = ((b - ring as f32 * 0.14) / 0.9).clamp(0.0, 1.0);
-            if u > 0.0 && u < 1.0 {
-                draw_circle_lines(c.x, c.y, rad * (1.0 + 1.5 * u), 4.0 * m * (1.0 - u), cream(1.0 - u));
-            }
-        }
-        let u = (b / 1.3).min(1.0);
-        for i in 0..12 {
-            let p = c + Vec2::from_angle(i as f32 * TAU / 12.0 + b * 0.5) * rad * (0.9 + 1.2 * u);
-            jw.glow(p, 14.0 * m, fade(GEMS[i % 6], 0.8 * (1.0 - u)));
-            jewel::sparkle(p, 7.0 * m * (1.0 - u), 0.0, WHITE);
-        }
-        let pop = keys((b / 0.5).min(1.0), &[(0.0, 0.0), (0.55, 1.25), (0.8, 0.95), (1.0, 1.0)]);
-        jewel::sparkle(c, 46.0 * m * pop * (0.92 + 0.08 * (now * 3.0).sin()), 0.0, CREAM);
-    }
+    // one cell of each colour, spread over the board, for the gather
+    let from = std::array::from_fn(|i| b.center((jewel::hash(i as u32, 40) * pl.game.h as f32) as usize * b.w + (i * b.w / 6 + b.w / 12).min(b.w - 1)));
+    // reduced motion skips the gather and burst: the spell rests lit, its star full size
+    win_cast(jw, from, k.p(195.0, 226.0), 96.0 * m, if screen::reduced() { 99.0 } else { t }, now, m);
     stage::part(1, k.r(60.0, 340.0, 270.0, 44.0));
     text(Style::PopupTitle, "spell cast!", k.p(195.0, 372.0), 0.5);
     // what it made: the seed as a seed packet in its rarity ring, the top two mana colours, and the spare sparks its leftover moves paid as bonus mana (#853)
@@ -146,15 +121,15 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
     stage::part(6, k.r(56.0, 490.0, 278.0, 50.0));
     screens::cloud_road(jw, k.p(56.0, 0.0).x, k.p(286.0, 0.0).x, k.p(0.0, 512.0).y, m, kingdom, now);
     stage::part(7, k.r(14.0, 560.0, 362.0, 200.0));
-    // 14 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the plate (#366)
-    let next = k.r(36.0, 574.0, 318.0, 62.0);
+    // 6 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the plate (#366, #660)
+    let next = k.r(36.0, 566.0, 318.0, 62.0);
     let next = Plate::new(next, "next level", Gem::VIOLET).draw(jw);
 
     // plant: the won seed's sprout, mint; garden: the castle the way home leads to, rose
     let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
     let sow = if paid.0.is_some_and(|s| s.grows_in_caves()) { Event::OpenCaves } else { Event::OpenPot };
-    let lockets = [(56.0, plant, sow), (140.0, "garden".to_string(), Event::Garden)].map(|(x, label, ev)| {
-        let c = k.p(x, 690.0);
+    let lockets = [(66.0, plant, sow), (326.0, "garden".to_string(), Event::Garden)].map(|(x, label, ev)| {
+        let c = k.p(x, 700.0);
         screens::locket(jw, c, 27.0 * m, m, 1.0, Some(if x < 100.0 { LIGHT[3] } else { PINK }), true);
         match (x < 100.0, seeded) {
             (true, Some(s)) => sprout(s, c, 95.0 * m),
@@ -167,12 +142,13 @@ pub(crate) fn draw(pl: &Play, b: &Board, kingdom: (u32, usize), paid: (Option<co
     });
 
     stage::part(8, Rect::new(0.0, 0.0, w, h));
-    // Bumbleina fades in where she rests, at the bottom right (inside the card, never crossing its border), waves, and says so in her cloud
+    // Bumbleina and her cloud, centred as a pair between the lockets (#660): she fades in, waves, and says so
     let appear = ((t - 0.25) / 0.4).clamp(0.0, 1.0);
-    chibi::draw_tinted(bee.art, chibi::Act::Win, k.r(268.0, 640.0, 96.0, 108.0), fade(WHITE, appear));
+    chibi::draw_tinted(bee.art, chibi::Act::Win, k.r(78.0, 630.0, 136.0, 124.0), fade(WHITE, appear));
     if t > 1.2 {
-        let say = k.r(172.0, 650.0, 100.0, 50.0);
-        screens::cloud(&k, say, &["we did it!"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(318.0, 712.0)));
+        let say = k.r(190.0, 664.0, 104.0, 46.0);
+        screens::cloud(&k, say, &["we did it!"], say.y + say.h / 2.0 - 11.0 * m, // one line, centred in the cloud
+            screens::her_face().unwrap_or(k.p(318.0, 712.0)));
     }
     // stardust falling, each mote on its own speed and sway
     for i in 0..48u32 {
@@ -202,35 +178,80 @@ pub(crate) fn win_pin() -> Option<f32> {
     static PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
     *PIN.get_or_init(|| std::env::var("SIGILS_WIN_T").ok().and_then(|v| v.parse().ok()).filter(|_| store::test_bank().is_some()))
 }
-/// Win's lights (#359): 14 seeded board cells flash in turn, and each light rises on a curve to one of 14 evenly spaced
-/// points on the frame's outline, `t` seconds in. Glows are `Jewels::glow` meshes, which batch with the shapes around them (#313).
-pub(crate) fn win_lights(jw: &Jewels, b: &Board, rows: usize, frame: Rect, t: f32, now: f32, m: f32) {
-    let k = 1.8 * m; // the mock's canvas px
-    let pts: Vec<Vec2> = std::iter::once(vec2(frame.center().x, frame.y)).chain(rrect_points(frame, 20.0 * m)).collect();
-    let seg = |i: usize| pts[i].distance(pts[(i + 1) % pts.len()]);
-    let len: f32 = (0..pts.len()).map(seg).sum();
-    let on_outline = |d: f32| {
-        let (mut i, mut acc) = (0, 0.0);
-        while acc + seg(i) < d && i + 1 < pts.len() {
-            acc += seg(i);
-            i += 1;
+/// The gather's clock: the prototype ran 2.15 s to the cast; Win's spell goes off at 0.45 s.
+const GATHER: f32 = 2.15;
+/// When each colour's light leaves the board, on the gather's clock: uneven, so it reads as gathering, not a loader.
+const LEAVE: [f32; 6] = [0.4, 0.61, 0.77, 1.01, 1.14, 1.35];
+const FLY: f32 = 0.7;
+
+fn ease_out(x: f32) -> f32 {
+    1.0 - (1.0 - x.clamp(0.0, 1.0)).powi(4)
+}
+
+/// Win's spell cast (#660), `t` seconds in: six lights (one per colour) rise from `from` on the board into their
+/// runes, the spell draws in, then casts once at 0.45 s: flash, halo, two rings, motes, the dial turning as it opens,
+/// the soft rays, and the star drawn in light popping past full size and settling.
+pub(crate) fn win_cast(jw: &Jewels, from: [Vec2; 6], c: Vec2, rad: f32, t: f32, now: f32, m: f32) {
+    let t = if t < 0.45 { t * GATHER / 0.45 } else { GATHER + (t - 0.45) * 1.4 };
+    let landed = LEAVE.iter().filter(|&&s| t >= s + FLY).count();
+    let b = t - GATHER; // since the cast, on the burst's clock
+    // wind-up: the spell draws in and holds; then pops past full and settles
+    let squeeze = if b < 0.0 { ui::light::ease((t - (GATHER - 0.35)) / 0.35) } else { 0.0 };
+    let pop = if b > 0.0 { keys((b / 0.7).min(1.0), &[(0.0, 0.0), (0.3, 1.0), (1.0, 0.0)]) } else { 0.0 };
+    let r = rad * (1.0 - 0.06 * squeeze + 0.07 * pop);
+
+    if b > 0.0 {
+        ui::cast::soft_rays(c, rad * 0.6, 0.15 * ui::light::ease(b), now * TAU / 120.0, m);
+        jw.glow(c, rad * (1.3 + 1.5 * ease_out(b / 1.6)), fade(CREAM_GLOW, 0.8 * (1.0 - ease_out(b / 1.3))));
+        // the dial turns 55° into place as it opens, then stays as quiet ornament
+        let e = ease_out(b / 1.6);
+        let a = 0.95 * (b / 0.25).min(1.0) * (1.0 - 0.6 * ui::light::ease((b - 0.6) / 1.0));
+        ui::cast::dial(c, rad * (1.1 + 0.16 * e), (-55.0 * (1.0 - e)).to_radians() + now * TAU / 200.0, a, m);
+    }
+    screens::spell(jw, c, r, 10, (landed * 10).div_ceil(6), screens::Spell::Lit, now, m); // rune i lights as light i lands
+    // each rune's arrival: a swell of its colour and one sparkle
+    for (i, &s) in LEAVE.iter().enumerate() {
+        let land = t - s - FLY;
+        if land > 0.0 && land < 0.7 {
+            let k = 1.0 - land / 0.7;
+            let p = screens::spell_rune_at(c, r, i);
+            jw.glow(p, 46.0 * m * (0.5 + 0.5 * k), fade(GEMS[i], 0.75 * k));
+            jewel::sparkle(p, 16.0 * m * k, 0.0, fade(WHITE, k));
         }
-        pts[i].lerp(pts[(i + 1) % pts.len()], ((d - acc) / seg(i).max(0.001)).min(1.0))
-    };
-    let pale = MOON_PALE;
-    let win = screen::win;
-    for i in 0..14u32 {
-        let st = 0.04 + i as f32 * 0.022;
-        let from = b.center((jewel::hash(i, 40) * rows as f32) as usize * b.w + (jewel::hash(i, 60) * b.w as f32) as usize);
-        jw.glow(from, 14.0 * k, fade(pale, 0.7 * win(t, st - 0.05, 0.05) * (1.0 - win(t, st + 0.05, 0.2))));
-        let a = ((t - st) * 10.0).clamp(0.0, 1.0) * (1.0 - win(t, 0.62, 0.15));
-        if a <= 0.0 {
+    }
+    // the lights: one per colour, its cell flashing as it lifts off on a curve, trailing
+    for (i, &s) in LEAVE.iter().enumerate() {
+        let (u, p0) = ((t - s) / FLY, from[i]);
+        if u > -0.25 && u < 0.2 {
+            jw.glow(p0, 30.0 * m, fade(GEMS[i], 0.7 * (1.0 - (u.abs() / 0.25))));
+        }
+        if !(0.0..1.0).contains(&u) {
             continue;
         }
-        let (e, to) = (screen::in_out(win(t, st, 0.32)), on_outline(i as f32 * len / 14.0));
-        let (ctrl, u) = (from - vec2(0.0, 70.0 * k), 1.0 - e);
-        let p = from * (u * u) + ctrl * (2.0 * u * e) + to * (e * e);
-        jw.glow(p, 10.0 * k, fade(pale, 0.5 * a));
-        jewel::sparkle(p, 4.0 * k, now * 60.0 + i as f32 * 30.0, fade(WHITE, a));
+        let to = screens::spell_rune_at(c, r, i);
+        let ctrl = vec2(p0.x + (to.x - p0.x) * 0.2 + if p0.x < c.x { -60.0 } else { 60.0 } * m, (p0.y + to.y) / 2.0);
+        let q = |v: f32| p0.lerp(ctrl, v).lerp(ctrl.lerp(to, v), v);
+        let v = screen::in_out(u);
+        ui::cast::trail(q, v, GEMS[i], m);
+        jw.glow(q(v), 20.0 * m, fade(GEMS[i], 0.8));
+        jewel::sparkle(q(v), 8.0 * m, now * 120.0, WHITE);
+    }
+    if b > 0.0 {
+        jw.glow(c, rad * 0.7, fade(WHITE, 0.95 * (1.0 - b / 0.35).max(0.0)));
+        for (k, (delay, span)) in [(0.0, 1.1), (0.14, 1.35)].into_iter().enumerate() {
+            let u = ease_out((b - delay) / span);
+            if b > delay && u < 0.995 {
+                ui::cast::shock_ring(c, rad * 1.05, rad * 2.5, u, (3.5 - k as f32) * m);
+            }
+        }
+        // the motes it throws: each its own colour, slowing as they go
+        let u = ease_out(b / 1.4);
+        for i in (0..12u32).filter(|_| u < 0.99) {
+            let p = c + Vec2::from_angle(i as f32 * TAU / 12.0 + 0.26) * rad * (0.85 + (0.9 + 0.35 * jewel::hash(i, 7)) * u);
+            jw.glow(p, 12.0 * m, fade(GEMS[i as usize % 6], 0.75 * (1.0 - u)));
+            jewel::sparkle(p, 6.0 * m * (1.0 - u), 0.0, fade(WHITE, 1.0 - u));
+        }
+        let pop = keys((b / 0.5).min(1.0), &[(0.0, 0.0), (0.55, 1.25), (0.8, 0.95), (1.0, 1.0)]);
+        ui::cast::light_star(jw, c, 46.0 * m * pop, now);
     }
 }
