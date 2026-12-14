@@ -170,7 +170,7 @@ pub(crate) const ROAD_TAP_R: [f32; 2] = [34.0, 40.0];
 /// The road's tap circles on Main, first tapped wins: the sealed orb's first (#868), since it floats inside the isles'
 /// squares, then the isles' and the castle's.
 pub(crate) fn road_circles(at: &[Vec2; 11], orb: Option<Vec2>, m: f32) -> Vec<(Vec2, f32)> {
-    orb.map(|c| (c, 26.0 * m)).into_iter().chain((0..=10).map(|i| (at[i] + ROAD_TAP_AT[i / 10] * m, ROAD_TAP_R[i / 10] * m))).collect()
+    orb.map(|c| (c, (screens::road::ORB_R + 4.0) * m)).into_iter().chain((0..=10).map(|i| (at[i] + ROAD_TAP_AT[i / 10] * m, ROAD_TAP_R[i / 10] * m))).collect()
 }
 /// Where she floats on Main (mock px x, y, w, h): her sprite is fitted into it, feet on its bottom, so she is 268 tall
 /// about (180, 312).
@@ -323,6 +323,14 @@ mod tests {
                 assert!((nearest - p).length() >= ROAD_TAP_R[i / 10], "road circle {i} overlaps her");
             }
         }
+        // the sealed orb's drawn disc (#868) stays off her too, at every lit
+        for lit in 0..=6usize {
+            let o = super::screens::road::orb_at(at[lit.saturating_sub(1)], 1.0);
+            for her in [Rect::new(x + 0.15 * w, y, 0.7 * w, h), Rect::new(x, y + 0.25 * h, w, 0.75 * h)] {
+                let nearest = vec2(o.x.clamp(her.x, her.right()), o.y.clamp(her.y, her.bottom()));
+                assert!((nearest - o).length() >= super::screens::road::ORB_R, "the orb at lit {lit} overlaps her");
+            }
+        }
         // her girl art is ~200 wide, so her tap rect reaches into the note's left edge; draw skips her line there
         let note = Rect::new(super::MAIN_NOTE.0, super::MAIN_NOTE.1, super::MAIN_NOTE.2, super::MAIN_NOTE.3);
         assert!(Rect::new(x, y, w, h).overlaps(&note), "she no longer overlaps the note; drop the note skip in draw");
@@ -338,6 +346,10 @@ mod tests {
             let circles = road_circles(&at, Some(orb), 1.0);
             let first = circles.iter().position(|&(c, r)| (orb - c).abs().max_element() <= r); // the square each answers in
             assert_eq!(first, Some(0), "lit {lit}: the orb's centre opens the road, not the orb");
+            let (_, r) = circles[0];
+            for (i, &c) in at.iter().enumerate().take(10) {
+                assert!((orb - c).abs().max_element() > r, "lit {lit}: the orb's square covers isle {i}'s tap centre");
+            }
         }
     }
 
