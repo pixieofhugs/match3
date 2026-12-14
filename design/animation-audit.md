@@ -6,6 +6,8 @@ The new exchange takes 120 ms. The two runes travel on opposite arcs, stretch al
 
 ![Match on the left, no match on the right. Two runes pass on separate arcs or bump back into place.](shots/board-swipe.gif)
 
+[Compare the original and updated swipes at full and quarter speed.](shots/board-swipe-before-after.mp4)
+
 ## Where motion would help
 
 I reviewed the player-facing board, focus, onboarding, care, collection and settings paths at `7c59002`. I ranked these by how often a player encounters them and what information the movement could convey. The two swipes were also captured in play. The remaining observations come from the screen renderers and their event handlers.
