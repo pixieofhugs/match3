@@ -577,6 +577,15 @@ mod tests {
     }
 
     #[test]
+    fn face_down_before_the_cast_still_runs_the_break() {
+        let mut s = Session::start(T0, P);
+        s.bonus = Some(crate::bonus::Bonus { roll_due: true, ..Default::default() });
+        let brk = T0 + 25 * 60;
+        s.rest(brk, false); // face down, seal unbroken
+        assert_eq!(s.active_secs(brk + 120), 25 * 60 + 120, "the break counts");
+    }
+
+    #[test]
     fn a_background_break_counts_only_with_the_screen_off() {
         let brk = T0 + 25 * 60;
         let (from, to) = (brk - 60, brk + 300);
