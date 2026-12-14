@@ -212,7 +212,7 @@ pub fn notify_dot(jw: &Jewels, c: Vec2, r: f32, mark: &str, now: f32) {
     jewel::sparkle(orbit, r * 0.55 * (0.7 + 0.3 * (now * 5.0).sin()), now * 90.0, WHITE);
 }
 
-/// A Settings section heading at mock y: the section's `gem` with a glow, its title in Cinzel, and a dotted line out to the edge.
+/// A Settings section heading at mock y: the section's `gem` with a glow, its title in Display, and a dotted line out to the edge.
 pub fn section_head(jw: &Jewels, k: &Mock, y: f32, gem: usize, title: &str, now: f32) {
     let m = k.m;
     jw.glow(k.p(28.0, y + 8.0), 16.0 * m, fade(GEMS[gem], 0.6));

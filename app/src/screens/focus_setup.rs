@@ -119,7 +119,7 @@ fn sockets_lit(n: u32) -> usize {
 pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let mut ev = header(jw, &k, "Focus", true, None).then_some(Event::Back);
+    let mut ev = header(jw, &k, "focus", true, None).then_some(Event::Back);
     // Bumbleina hovering at the top, her cloud under her
     chibi::draw(bee.art, chibi::Act::FocusSetup, k.r(115.0, 70.0, 160.0, 176.0));
     let cloud_r = k.r(105.0, 260.0, 180.0, 56.0);
@@ -160,7 +160,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
             text(Style::Label.px(13.0 * m).tint(SILVER), l, vec2(x, card.y + (22.0 + 17.0 * i as f32) * m), 0.0);
         }
         text(Style::Caption.px(12.0 * m).tint(LABEL), "until then, every minute pays", vec2(x, card.y + 63.0 * m), 0.0);
-        Pill::secondary(k.r(240.0, CARD[1] + 46.0, 116.0, 24.0), "Open settings").scale(0.8).paint(); // the whole card is the tap
+        Pill::secondary(k.r(240.0, CARD[1] + 46.0, 116.0, 24.0), "open settings").scale(0.8).paint(); // the whole card is the tap
         if tapped(card) {
             crate::platform::open_usage_settings();
         }
@@ -175,7 +175,7 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
         }
     }
 
-    if Plate::new(k.r(BEGIN[0], BEGIN[1], BEGIN[2], BEGIN[3]), "Begin", Gem::SKY).draw(jw).tapped {
+    if Plate::new(k.r(BEGIN[0], BEGIN[1], BEGIN[2], BEGIN[3]), "begin", Gem::SKY).draw(jw).tapped {
 
         self::begin(save, n, at);
         ev = Some(Event::Begin);

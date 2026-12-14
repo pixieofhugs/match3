@@ -213,7 +213,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                 draw_arc(c.x, c.y, 64, 74.0 * m, -90.0, 4.0 * m, 360.0 * st.fill, fade(STAR_GOLD, 0.9));
                 jw.glow(c, (90.0 + 40.0 * st.fill) * m, fade(GLOW_SUN, 0.25 * st.fill));
                 let out = st.fill >= 1.0 || pop < 1.5;
-                text(Style::Speech.px(17.0 * m).tint(SILVER), say::IN_OUT[out as usize], k.p(195.0, 650.0), 0.5);
+                text(Style::Body.px(17.0 * m).tint(SILVER), say::IN_OUT[out as usize], k.p(195.0, 650.0), 0.5);
                 for i in 0..3 {
                     let full = i < st.breaths;
                     jewel::sparkle(k.p(175.0 + 20.0 * i as f32, 676.0), 7.0 * m, 0.0, if full { STAR_GOLD } else { fade(SILVER, 0.4) });

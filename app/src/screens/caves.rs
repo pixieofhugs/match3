@@ -100,7 +100,7 @@ fn frac(c: &Caves, i: usize) -> f32 {
 fn plaque_text(save: &Save, i: usize) -> (String, String) {
     let c = &save.caves;
     let n = c.nooks[i];
-    let name = n.bud.map_or(if i < CRYSTAL_NOOKS { "Crystal Nook" } else { "Mushroom Nook" }.to_string(), bud_name);
+    let name = n.bud.map_or(if i < CRYSTAL_NOOKS { "crystal nook" } else { "mushroom nook" }.to_string(), bud_name);
     if let Some(lv) = c.sleeps_till(i, save.progress.level(), &save.satchel.unlocked) {
         // a crystal nook waits on the map level a charm wakes at, a mushroom nook on her (focus) level
         return (name, format!("napping till {}level {lv} \u{2728}", if i < CRYSTAL_NOOKS { "map " } else { "" }));
@@ -229,7 +229,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             }
         });
         place::progress_ring(c, r, VIOLET, f, m);
-        let label = n.bud.map_or(if i < CRYSTAL_NOOKS { "crystal" } else { "mushroom" }.to_string(), |b| bud_name(b).to_lowercase());
+        let label = n.bud.map_or(if i < CRYSTAL_NOOKS { "crystal" } else { "mushroom" }.to_string(), bud_name);
         place::caption(c, r, &label, chosen, if n.bud.is_some() { 1.0 } else { 0.6 }, m);
         for &(t, _, word) in FLOATS.with_borrow(|f| f.iter().filter(|q| q.1 == i).copied().collect::<Vec<_>>()).iter() {
             let u = (get_time() - t) as f32 / 1.1;
@@ -785,11 +785,11 @@ mod tests {
         s.satchel.unlock(u32::MAX);
         s.progress.xp = coven_meta::xp::xp_for(caves::mushrooms_wake());
         assert_eq!(plaque_text(&s, 3).1, "win a level for a chance at a mushroom seed \u{2728}");
-        assert_eq!(plaque_text(&s, 0).0, "Crystal Nook");
+        assert_eq!(plaque_text(&s, 0).0, "crystal nook");
         assert_eq!((todo(&s, 0), todo(&s, 3)), (Some("grow a crystal"), Some("plant a mushroom")));
         s.caves.nooks[0] = Nook { bud: Some(Bud::Crystal(Crystal::Ruby)), grown: caves::CRYSTAL_MIN, ..Default::default() };
         s.caves.nooks[3] = Nook { bud: Some(Bud::Plant(Species::Enoki)), grown: 5, regrowing: true, ..Default::default() };
-        assert_eq!(plaque_text(&s, 0), ("Ruby".into(), "grown \u{b7} full of magic".into()));
+        assert_eq!(plaque_text(&s, 0), ("ruby".into(), "grown \u{b7} full of magic".into()));
         assert_eq!(todo(&s, 0), Some("use its magic"));
         assert_eq!(plaque_text(&s, 3).1, format!("{} focused min to grow again", caves::MUSHROOM_MIN - 5));
         assert_eq!(todo(&s, 3), None, "no violet to help");

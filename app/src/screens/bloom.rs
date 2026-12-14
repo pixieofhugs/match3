@@ -57,7 +57,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
             jewel::sparkle(p, 6.0 * m, 0.0, WHITE);
         }
         super::pot_sheet::cup(jw, art, k.p(195.0, 470.0), 1.9 * m * pulse, jewel::GEMS[gem as usize], super::pot_sheet::Cup::Plant(bud, Stage::Bud));
-        text(Style::SpeechLarge.px(18.0 * m).tint(BLUSH), "tap to help it bloom", vec2(cx, y(540.0)), 0.5);
+        text(Style::Body.px(17.0 * m).tint(BLUSH), "tap to help it bloom", vec2(cx, y(540.0)), 0.5);
         if tapped(k.r(60.0, 200.0, 270.0, 360.0)) {
             pick.1 = true;
             sfx::play("bloom-reveal");
@@ -91,7 +91,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
         let st = k.p(306.0, 176.0);
         jw.glow(st, 36.0 * m, fade(GLOW_GOLD, 0.6));
         jewel::sparkle(st, 22.0 * m * (0.92 + 0.08 * (now * 2.4).sin()), 0.2, STAR_GOLD);
-        text(Style::SpeechLarge.px(18.0 * m).tint(STAR_GOLD), "new!", vec2(st.x + 4.0 * m, st.y + 34.0 * m), 0.5);
+        text(Style::Body.px(17.0 * m).tint(STAR_GOLD), "new!", vec2(st.x + 4.0 * m, st.y + 34.0 * m), 0.5);
     }
 
     // she's proud of it, with her cloud
@@ -103,13 +103,13 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     // Harvest is the plate; under it, the quieter choices, said plainly: leave it growing, or (a shimmer) keep it on the shelf
     let can_keep = b.shimmer && species.is_some();
     let harvest = k.r(36.0, 676.0, 318.0, 62.0);
-    let harvest = Plate::new(harvest, if species.is_some() { "Harvest \u{b7} +1 food" } else { "Harvest" }, Gem::MINT).draw(jw);
+    let harvest = Plate::new(harvest, if species.is_some() { "harvest \u{b7} +1 food" } else { "harvest" }, Gem::MINT).draw(jw);
     let (lx, kx) = if can_keep { (k.p(110.0, 0.0).x, k.p(280.0, 0.0).x) } else { (cx, cx) };
     let ly = y(782.0);
-    text(Style::Speech.px(17.0 * m).tint(BLUSH), "leave it in the cup", vec2(lx, ly), 0.5);
+    text(Style::Body.px(17.0 * m).tint(BLUSH), "leave it in the cup", vec2(lx, ly), 0.5);
     let leave = Rect::new(lx - 90.0 * m, ly - 26.0 * m, 180.0 * m, 40.0 * m);
     let keep = can_keep.then(|| {
-        text(Style::Speech.px(17.0 * m).tint(STAR_GOLD), "keep it on the shelf", vec2(kx, ly), 0.5);
+        text(Style::Body.px(17.0 * m).tint(STAR_GOLD), "keep it on the shelf", vec2(kx, ly), 0.5);
         Rect::new(kx - 90.0 * m, ly - 26.0 * m, 180.0 * m, 40.0 * m)
     });
     let took = if harvest.tapped {
@@ -158,7 +158,7 @@ pub(crate) fn packet(jw: &Jewels, c: Vec2, s: f32, gem: u8, now: f32) {
 fn empty(g: &coven_meta::garden::Garden, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let back = header(jw, &k, "Bloom", true, None);
+    let back = header(jw, &k, "bloom", true, None);
     let cx = k.p(195.0, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     let no_seeds = g.seeds.iter().all(|s| s.grows_in_caves());
@@ -175,7 +175,7 @@ fn empty(g: &coven_meta::garden::Garden, jw: &Jewels) -> Option<Event> {
     jw.glow(c - vec2(0.0, 23.0 * m), 160.0 * m, GLOW_LAVENDER.with_alpha(0.3));
     text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.7)), "an empty cup", vec2(c.x, c.y + 5.0 * m), 0.5);
     let why = if no_seeds { "no seeds yet! win a level to find one \u{2728}" } else { "every cup is busy growing! a harvest frees one \u{2728}" };
-    if Plate::new(k.r(24.0, 638.0, 342.0, 56.0), "Plant a seed", Gem::MINT).state(if can_plant { State::Normal } else { State::Disabled { why } }).draw(jw).tapped {
+    if Plate::new(k.r(24.0, 638.0, 342.0, 56.0), "plant a seed", Gem::MINT).state(if can_plant { State::Normal } else { State::Disabled { why } }).draw(jw).tapped {
         return Some(Event::OpenPot);
     }
     back.then_some(Event::Back)

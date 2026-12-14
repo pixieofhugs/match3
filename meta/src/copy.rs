@@ -75,6 +75,9 @@ pub struct Bumbleina {
     pub hairstyle: u8,
     /// 0..=2
     pub outfit: u8,
+    /// Her handwriting, 0..=2 (#647): Schoolbell, Hi Melody, Gochi Hand.
+    #[serde(default)]
+    pub hand: u8,
 }
 
 /// Create's starting choices.
@@ -86,6 +89,7 @@ impl Default for Bumbleina {
             title: Title::Princess,
             hairstyle: 0,
             outfit: 0,
+            hand: 0,
         }
     }
 }
@@ -266,6 +270,7 @@ mod tests {
             title,
             hairstyle: 0,
             outfit: 2,
+            hand: 0,
         }
     }
 

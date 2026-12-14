@@ -30,8 +30,8 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig) -> Option<bool> {
     let cx = k.p(195.0, 0.0).x;
     chibi::draw(bee.art, chibi::Act::OutOfMoves, k.r(110.0, 330.0, 170.0, 190.0)); // sleepy, hand to her cheek
     let say = k.r(70.0, 220.0, 250.0, 96.0);
-    cloud(&k, say, &["I'm getting sleepy,", "let's go look at the garden?"], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 383.0)));
-    let garden = Plate::new(k.r(40.0, 540.0, 310.0, 54.0), "Garden", Gem::VIOLET).draw(jw);
+    cloud(&k, say, &["i'm getting sleepy,", "let's go look at the garden?"], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 383.0)));
+    let garden = Plate::new(k.r(40.0, 540.0, 310.0, 54.0), "garden", Gem::VIOLET).draw(jw);
     let more = Link::new("one more", vec2(cx, k.p(0.0, 622.0).y), 15.0 * m, 0.5).draw();
     if garden.tapped {
         return Some(true);

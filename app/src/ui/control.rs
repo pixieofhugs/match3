@@ -197,11 +197,11 @@ pub fn round_hit(c: Vec2, r: f32) -> Rect {
 }
 
 /// The one header (#594): the back locket at the left (left out on a screen with no way back), the title centred in
-/// Cinzel capitals, and an optional counter at the right: a mana rune and its count. True when back is tapped.
+/// Display, lowercase, and an optional counter at the right: a mana rune and its count. True when back is tapped.
 pub fn header(jw: &Jewels, k: &Mock, title: &str, back: bool, counter: Option<(u8, u32)>) -> bool {
     let (m, now) = (k.m, get_time() as f32);
     let tap = back && RoundButton::back(k.p(40.0, 45.0)).draw(jw).tapped;
-    let title = title.to_lowercase(); // Cinzel Decorative's lower case is its even capitals; its upper case has swash initials
+    let title = title.to_lowercase(); // titles stay lowercase (#598)
     text(Style::ScreenTitle.fit(&title, 230.0 * m), &title, k.p(195.0, 56.0), 0.5);
     if let Some((mana, n)) = counter {
         let rune = k.p(326.0, 45.0);
@@ -914,13 +914,15 @@ pub fn anywhere() -> bool {
 }
 
 /// A paper tag on a garland (#603): cream paper with an eyelet, hung on a silver string from `hook`, its word in
-/// Speech 15 plum. Picked, it lifts to 14 below the hook with a rose outline, glow and a corner sparkle; unpicked, the
-/// paper dims toward violet and its outline fades.
+/// Speech 15 plum (a `\n` starts a second line). Picked, it lifts to 14 below the hook with a rose outline, glow and a
+/// corner sparkle; unpicked, the paper dims toward violet and its outline fades.
 pub struct Tag<'a> {
     hook: Vec2,
     word: &'a str,
     on: bool,
     phase: f32,
+    /// Written in this hand, not her picked one (the handwriting picker).
+    hand: Option<usize>,
 }
 
 /// A tag's look: (drop below the hook in mock px, paper, outline).
@@ -934,35 +936,43 @@ fn tag_look(on: bool) -> (f32, Color, Color) {
 
 impl<'a> Tag<'a> {
     pub fn new(hook: Vec2, word: &'a str, on: bool) -> Self {
-        Tag { hook, word, on, phase: 0.0 }
+        Tag { hook, word, on, phase: 0.0, hand: None }
+    }
+    /// Written in hand `i` (`text::HANDS`).
+    pub fn hand(self, i: usize) -> Self {
+        Tag { hand: Some(i), ..self }
     }
     /// Its own sway clock, so a row doesn't swing in step.
     pub fn phase(self, phase: f32) -> Self {
         Tag { phase, ..self }
     }
     pub fn draw(&self, jw: &Jewels) -> Response {
-        let (Tag { hook, word, on, phase }, m, t) = (self, Mock::new().m, get_time() as f32);
+        let (Tag { hook, word, on, phase, hand }, m, t) = (self, Mock::new().m, get_time() as f32);
         let (drop, paper, line) = tag_look(*on);
         let pen = Style::Speech.px(15.0 * m);
-        let w = measure(pen, word) + 18.0 * m;
+        let pen = hand.map_or(pen, |i| pen.hand(i));
+        let w = word.lines().map(|l| measure(pen, l)).fold(0.0, f32::max) + 18.0 * m;
         let top = *hook + vec2((t * 1.1 + phase).sin() * 1.2 * m, drop * m);
-        let r = Rect::new(top.x - w / 2.0, top.y, w, 30.0 * m);
+        let r = Rect::new(top.x - w / 2.0, top.y, w, (30.0 + 19.0 * (word.lines().count().max(1) - 1) as f32) * m);
         draw_line(hook.x, hook.y, top.x, top.y + 5.0 * m, m, fade(SILVER, 0.7));
         if *on {
             jw.glow(r.center(), w * 0.9, fade(GLOW_SELECTED, 0.55));
         }
-        tag_paper(r, word, (paper, line, 1.6), if *on { PLUM } else { fade(PLUM, 0.75) }, *on, m, t);
+        tag_paper(r, word, pen.tint(if *on { PLUM } else { fade(PLUM, 0.75) }), (paper, line, 1.6), *on, m, t);
         draw_circle(top.x, top.y + 6.0 * m, 2.4 * m, line); // the eyelet
         tap(r, None)
     }
 }
 
-/// A tag's paper: `(fill, outline, outline width)`, its word in Speech 15 `ink` on its baseline 8 above the bottom,
-/// and a corner sparkle when `lit`.
-fn tag_paper(r: Rect, word: &str, (paper, line, lw): (Color, Color, f32), ink: Color, lit: bool, m: f32, t: f32) {
+/// A tag's paper: `(fill, outline, outline width)`, its lines in `pen`, the last on its baseline 8 above the
+/// bottom and each one 19 above the next, and a corner sparkle when `lit`.
+fn tag_paper(r: Rect, word: &str, pen: Pen, (paper, line, lw): (Color, Color, f32), lit: bool, m: f32, t: f32) {
     rrect_fill(r, 8.0 * m, |_| paper);
     outline(&rrect_points(r, 8.0 * m), lw * m, line);
-    text(Style::Speech.px(15.0 * m).tint(ink), word, vec2(r.center().x, r.bottom() - 8.0 * m), 0.5);
+    let n = word.lines().count();
+    for (i, l) in word.lines().enumerate() {
+        text(pen, l, vec2(r.center().x, r.bottom() - (8.0 + 19.0 * (n - 1 - i) as f32) * m), 0.5);
+    }
     if lit {
         jewel::sparkle(vec2(r.right() - 2.0 * m, r.y + 2.0 * m), 7.0 * m * (0.8 + 0.2 * (t * 3.0).sin()), 0.0, WHITE);
     }
@@ -976,15 +986,25 @@ pub fn name_tag(at: Vec2, word: &str) {
     let bob = 2.0 * m * (t * 2.0).sin().abs();
     let r = Rect::new(at.x - w / 2.0, at.y - 40.0 * m - bob, w, 28.0 * m);
     draw_triangle(vec2(at.x - 6.0 * m, r.bottom() - 1.0), vec2(at.x + 6.0 * m, r.bottom() - 1.0), vec2(at.x, r.bottom() + 7.0 * m), CREAM_PALE);
-    tag_paper(r, word, (CREAM_PALE, PINK, 1.4), PLUM, true, m, t);
+    tag_paper(r, word, Style::Speech.px(15.0 * m).tint(PLUM), (CREAM_PALE, PINK, 1.4), true, m, t);
 }
 
 /// A garland across the screen at mock `y` holding `words` as tags, `on` the picked one. The tag tapped, if any.
 pub fn tags(jw: &Jewels, k: &Mock, y: f32, words: &[&str], on: usize) -> Option<usize> {
+    garland_tags(jw, k, y, words, on, false)
+}
+
+/// `tags`, but tag `j` is written in hand `j`: the handwriting picker (#647).
+pub fn hand_tags(jw: &Jewels, k: &Mock, y: f32, words: &[&str], on: usize) -> Option<usize> {
+    garland_tags(jw, k, y, words, on, true)
+}
+
+fn garland_tags(jw: &Jewels, k: &Mock, y: f32, words: &[&str], on: usize, hands: bool) -> Option<usize> {
     let gp = crate::screens::garland(k.p(22.0, y), k.p(368.0, y), 16.0 * k.m, 20, 4, k.m);
     let mut hit = None;
     for (j, w) in words.iter().enumerate() {
-        if Tag::new(gp((j as f32 + 0.5) / words.len() as f32), w, j == on).phase(j as f32).draw(jw).tapped {
+        let tag = Tag::new(gp((j as f32 + 0.5) / words.len() as f32), w, j == on).phase(j as f32);
+        if if hands { tag.hand(j) } else { tag }.draw(jw).tapped {
             hit = Some(j);
         }
     }
@@ -1038,10 +1058,10 @@ pub fn gallery(jw: &Jewels, page: usize) {
         let y = 30.0 + i as f32 * 134.0;
         text(Style::Caption.px(12.0f32.max(13.0 * m)).tint(LABEL), &format!("{} · {name}", ["pills, plate, row", "lockets, toggle, charm, tile"][page]), k.p(16.0, y), 0.0);
         if page == 0 {
-            Pill::primary(k.r(16.0, y + 14.0, 100.0, 36.0), "Go").state(s).paint();
-            Pill::secondary(k.r(130.0, y + 14.0, 100.0, 36.0), "Later").state(s).paint();
-            Plate::new(k.r(244.0, y + 12.0, 130.0, 40.0), "Begin", Gem::SKY).state(s).draw(jw);
-            Row::new(y + 66.0, 3, "Sound", Tail::Value("on", SILVER, false)).state(s).draw(jw, &k);
+            Pill::primary(k.r(16.0, y + 14.0, 100.0, 36.0), "go").state(s).paint();
+            Pill::secondary(k.r(130.0, y + 14.0, 100.0, 36.0), "later").state(s).paint();
+            Plate::new(k.r(244.0, y + 12.0, 130.0, 40.0), "begin", Gem::SKY).state(s).draw(jw);
+            Row::new(y + 66.0, 3, "sound", Tail::Value("on", SILVER, false)).state(s).draw(jw, &k);
         } else {
             Locket::new(k.p(48.0, y + 46.0), 22.0 * m, Gem::SKY).label("").state(s).draw(jw, &|c| icon::draw(Icon::Back, c, 18.0 * m, SILVER));
             Toggle::new(k.p(120.0, y + 40.0), Icon::Sound, 3, "sound", true).state(s).draw(jw);

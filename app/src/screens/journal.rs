@@ -39,7 +39,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     let m = k.m;
     // parts (#357): the header, today's page, the answer's button, then each earlier page
     stage::part(0, k.r(0.0, 0.0, 390.0, 80.0));
-    let mut ev = header(jw, &k, "Journal", true, None).then_some(Event::Back);
+    let mut ev = header(jw, &k, "journal", true, None).then_some(Event::Back);
 
     // today's page of the diary you share: her question in her hand, your answer on the ruled lines under it
     let my_ink = INK;
@@ -122,7 +122,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         let answer = k.r(36.0, 420.0 + dy, 318.0, 62.0);
         stage::part(2, answer);
         // the plate only appears once there's ink on the page
-        let write = ready && Plate::new(answer, "Write back", Gem::VIOLET).draw(jw).tapped;
+        let write = ready && Plate::new(answer, "write back", Gem::VIOLET).draw(jw).tapped;
         if field_tap {
             type_in(true);
         } else if write {

@@ -17,7 +17,7 @@ fn opens_at(cat: Category) -> Option<u32> {
 pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let back = header(jw, &k, "Herbarium", true, None);
+    let back = header(jw, &k, "herbarium", true, None);
     text(Style::Body.px(14.0 * m).tint(LABEL), &format!("{} / {COLLECTIBLES}", g.found()), vec2(k.p(374.0, 0.0).x, k.p(0.0, 44.0).y), 1.0);
     let (ink, faint) = (DIARY_INK, DIARY_LABEL);
 

@@ -66,7 +66,7 @@ pub(super) fn typing(me: &mut Bumbleina) {
         return;
     }
     let m = Mock::new().m;
-    let fits = |t: &str| t.chars().count() <= 16 && measure(Style::SpeechLarge.px(19.0 * m), t) <= 316.0 * m;
+    let fits = |t: &str| t.chars().count() <= 16 && measure(Style::Body.px(17.0 * m), t) <= 316.0 * m;
     if keys_into(&mut me.name, fits) {
         type_in(None);
     }
@@ -111,7 +111,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
 
     // the name box: empty shows its blank faded, the open one has a blinking caret
     let name_field = |me: &Bumbleina, r: Rect| {
-        let pen = Style::SpeechLarge.px(19.0 * m);
+        let pen = Style::Body.px(17.0 * m);
         let (shown, col) = if me.name.is_empty() { (BLANK, fade(LABEL, 0.6)) } else { (me.name.as_str(), WHITE) };
         let cx = r.x + 18.0 * m;
         let base = r.center().y + pen.mid();
@@ -131,7 +131,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
     // the title is the pronoun pick (#809): her art follows it live
     text(Style::Label.px(13.0 * m).tint(LABEL), "title", vec2(x(16.0), y(366.0)), 0.0);
     let on = TITLES.iter().position(|t| *t == me.title).unwrap_or(usize::MAX);
-    if let Some(i) = Segmented::new(k.r(16.0, 376.0, 358.0, 56.0), &["Princess", "Prince", "Royal", "none"], on).draw() {
+    if let Some(i) = Segmented::new(k.r(16.0, 376.0, 358.0, 56.0), &["princess", "prince", "royal", "none"], on).draw() {
         (me.title, me.pronouns) = (TITLES[i], TITLES[i].pronouns());
     }
 
@@ -154,7 +154,14 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
         me.hairstyle = i as u8;
     }
 
-    if Plate::new(k.r(16.0, 772.0, 358.0, 56.0), "Save", Gem::VIOLET).draw(jw).tapped {
+    // her handwriting (#647): each tag says hello in its own hand; her lines follow the pick live
+    text(Style::Label.px(13.0 * m).tint(LABEL), "handwriting", vec2(x(16.0), y(642.0)), 0.0);
+    let hello = format!("hi, i'm\n{}!", me.cleaned().name);
+    if let Some(i) = control::hand_tags(jw, &k, 654.0, &[hello.as_str(); crate::ui::text::HANDS], me.hand as usize) {
+        me.hand = i as u8;
+    }
+
+    if Plate::new(k.r(16.0, 772.0, 358.0, 56.0), "save", Gem::VIOLET).draw(jw).tapped {
         type_in(None);
         *me = me.cleaned();
         save.meet(me.clone());
