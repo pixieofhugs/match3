@@ -258,6 +258,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, LevelLost, _) => (OutOfMoves, vec![]),
         (Win, NextLevel, _) => (LevelStart, vec![Effect::NewLevel]),
         // done for now: the next visit starts the next level
+        (Win, Garden, _) => (GardenPlace, vec![Effect::NewLevel]), // the stop nudge's garden plate (#107)
         (Win, Back, _) => (Main, vec![Effect::NewLevel]), // the castle locket goes home (#955)
         // the lost board is done with, so the next visit starts fresh
         (OutOfMoves, Garden, _) => (GardenPlace, vec![NewPlay]),
@@ -758,6 +759,8 @@ mod tests {
         assert_eq!(next(Play, LevelWon, false), (Win, vec![]));
         assert_eq!(next(Win, NextLevel, false), (LevelStart, vec![Effect::NewLevel]));
         assert_eq!(system_back(Win), Some(Back), "system back is the castle locket's home (#1011)");
+        assert_eq!(next(Win, Garden, false), (GardenPlace, vec![Effect::NewLevel]), "the stop nudge's plain garden plate (#107)");
+        assert_eq!(next(Win, OpenPot, false), (GardenPlace, vec![Effect::NewLevel]), "the stop nudge's seed-first garden plate (#1014)");
         assert_eq!(system_back(OutOfMoves), Some(Garden));
         assert_eq!(system_back(BankEmpty), Some(Garden));
         assert_eq!(next(Win, Back, false), (Main, vec![Effect::NewLevel]), "Win's castle locket goes home (#955)");

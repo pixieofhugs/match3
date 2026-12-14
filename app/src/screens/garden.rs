@@ -74,11 +74,12 @@ pub fn back_to(from: Option<Screen>, mode: Screen, to: Screen) -> Screen {
 }
 
 /// The screen that opened the one now showing: set when a place (or Pause, BankEmpty, Feed for the Garden) opens it, kept while it shows.
+// shortcut: one slot, so Pause → Garden → sheet → back → back lands on the Map; a stack if that bites (Molly chose one slot on #976).
 pub fn opened_from(from: Option<Screen>, mode: Screen, to: Screen) -> Option<Screen> {
     use Screen::*;
     let place = matches!(mode, GardenPlace | KitchenPlace | CavesPlace | BarnPlace);
     match (mode, to) {
-        (_, PotSheet | Herbarium | Feed | Bloom) if place => Some(mode),
+        (_, PotSheet | Herbarium | Feed | Bloom) if place && from != Some(to) => Some(mode), // a back onto the opener spends the memory
         (GardenPlace | BankEmpty, FocusSetup) => Some(mode),
         (Pause | BankEmpty, GardenPlace) => Some(mode),
         (Feed, GardenPlace) => from.is_none().then_some(Feed), // Garden opened from Feed backs to it, but never loops
@@ -1080,6 +1081,9 @@ mod tests {
         assert_eq!(back_to(opened_from(None, Map, GardenPlace), GardenPlace, Map), Map);
         // Feed opened from the Garden: its plate to the Garden leaves no loop
         assert_eq!(back_to(opened_from(Some(GardenPlace), Feed, GardenPlace), GardenPlace, Map), Map);
+        // Feed → Garden → back to Feed: Feed's own back then goes home, not round to the Garden
+        let garden = opened_from(None, Feed, GardenPlace);
+        assert_eq!(back_to(opened_from(garden, GardenPlace, Feed), Feed, Main), Main);
     }
 
     #[test]
