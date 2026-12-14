@@ -37,6 +37,7 @@ pub mod onboard;
 pub mod place;
 pub mod poke;
 pub mod pot_sheet;
+pub mod records;
 pub mod reunion;
 pub mod settings;
 pub mod stop_nudge;

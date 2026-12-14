@@ -52,6 +52,8 @@ pub enum Screen {
     House,
     /// The House's wardrobe: change her outfit (#851).
     Wardrobe,
+    /// The House's record player: each place's stack of records (#852).
+    Records,
     /// The places outside: the Garden, the Barn and the Caves (#578).
     Map,
     /// Today's question and earlier answers.
@@ -144,6 +146,8 @@ pub enum Event {
     OpenKitchen,
     /// The House's wardrobe (#851).
     OpenWardrobe,
+    /// The House's record player (#852).
+    OpenRecords,
     OpenHerbarium,
     OpenJournal,
     /// Settings' "Name and title".
@@ -222,6 +226,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main | FocusDone | Map | Journal, OpenCaves, _) => (CavesPlace, vec![]),
         (Main | FocusDone | House | Journal, OpenKitchen, _) => (KitchenPlace, vec![]),
         (House, OpenWardrobe, _) => (Wardrobe, vec![]),
+        (House, OpenRecords, _) => (Records, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
         (Main | GardenPlace, OpenPotBloom(_), _) => (Bloom, vec![]),
@@ -231,7 +236,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (BodyCharms, Back, _) => (Settings, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
-        (Main | Settings | BodyCharms | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | Wardrobe | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
+        (Main | Settings | BodyCharms | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | Wardrobe | Records | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (Bloom, vec![]),
         (Settings, OpenCreate, _) => (Create, vec![]),
         (Create, Meet | Back, _) => (Settings, vec![]),
@@ -239,7 +244,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Onboard(b), Onward | Meet, _) => (Onboard(b.next()), vec![]),
         // a place goes back to the House or the Map that holds it (#578)
         (GardenPlace | BarnPlace | CavesPlace, Back, _) => (Map, vec![]),
-        (KitchenPlace | Wardrobe, Back, _) => (House, vec![]),
+        (KitchenPlace | Wardrobe | Records, Back, _) => (House, vec![]),
         (FocusSetup | FocusRun | FocusDone | House | Map | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Poured, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart, Back, _) => (Main, vec![]),
@@ -779,7 +784,7 @@ mod tests {
             assert_eq!(next(to, Back, false), (Main, vec![]));
         }
         // the places live in the House and the Map (#578), and go back there
-        for (from, ev, to) in [(Map, OpenGarden, GardenPlace), (Map, OpenBarn, BarnPlace), (Map, OpenCaves, CavesPlace), (House, OpenKitchen, KitchenPlace), (House, OpenWardrobe, Wardrobe)] {
+        for (from, ev, to) in [(Map, OpenGarden, GardenPlace), (Map, OpenBarn, BarnPlace), (Map, OpenCaves, CavesPlace), (House, OpenKitchen, KitchenPlace), (House, OpenWardrobe, Wardrobe), (House, OpenRecords, Records)] {
             assert_eq!(next(from, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (from, vec![]));
         }

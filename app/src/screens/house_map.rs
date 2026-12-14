@@ -31,6 +31,7 @@ pub fn opens(name: &str) -> Option<Event> {
         "caves" => Some(Event::OpenCaves),
         "kitchen" => Some(Event::OpenKitchen),
         "wardrobe" => Some(Event::OpenWardrobe),
+        "record player" => Some(Event::OpenRecords),
         _ => None,
     }
 }
@@ -373,9 +374,9 @@ mod tests {
             }
         }
         assert_eq!(opens("garden"), Some(Event::OpenGarden), "the garden is on the Map");
-        assert!(HOUSE.iter().any(|s| s.0 == "wardrobe"), "the wardrobe is a room in the House");
-        assert_eq!(opens("wardrobe"), Some(Event::OpenWardrobe), "the wardrobe is awake (#851)");
-        assert!(HOUSE.iter().any(|s| s.0 == "record player"), "the record player is a room in the House");
-        assert_eq!(opens("record player"), None, "the record player sleeps as soon until its screen is built (#852)");
+        for (room, ev) in [("wardrobe", Event::OpenWardrobe), ("record player", Event::OpenRecords)] {
+            assert!(HOUSE.iter().any(|s| s.0 == room), "the {room} is a room in the House");
+            assert_eq!(opens(room), Some(ev), "the {room} is awake (#851, #852)");
+        }
     }
 }

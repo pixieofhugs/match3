@@ -136,6 +136,8 @@ fn no_rooms_era_save_wears_her_titles_outfit() {
     let s = load("v1_no_rooms");
     let me = s.bumbleina.unwrap();
     assert_eq!((s.bank.moves, me.title, me.worn), (77, coven_meta::copy::Title::Prince, None), "from before the wardrobe (#851): the title's outfit");
+    assert_eq!(s.records, Default::default(), "from before the record player (#852): each place's old rotation");
+    assert_eq!(load("v1_current").records.stack(coven_meta::records::FOCUS), [2, 8, 9, 13], "her own stacks are kept");
 }
 
 #[test]
