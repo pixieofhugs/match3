@@ -123,6 +123,12 @@ fn no_swiped_era_save_gets_the_swipe_hint_and_keeps_the_flag_once_set() {
 }
 
 #[test]
+fn no_practice_nudged_era_save_has_had_no_nudges() {
+    let s = load("v1_no_practice_nudged");
+    assert_eq!((s.bank.moves, s.practice_nudged), (77, vec![]), "from before #883: nothing nudged yet");
+}
+
+#[test]
 fn no_body_charms_era_save_starts_with_the_four_defaults() {
     let s = load("v1_no_body_charms");
     assert_eq!(s.bank.moves, 77);

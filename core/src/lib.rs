@@ -576,7 +576,9 @@ impl Game {
             let mut t = self.clone();
             let steps = t.swap(a, b).unwrap_or_default();
             let Some(s) = steps.first() else { return (0, 0, 0) };
-            let goal = s.cleared.iter().filter(|&&i| self.cells[i].color().is_some_and(|c| goal_cols.contains(&c))).count();
+            let mut pre = self.cells.clone(); // `s.cleared` indexes the board after the swap
+            pre.swap(a, b);
+            let goal = s.cleared.iter().filter(|&&i| pre[i].color().is_some_and(|c| goal_cols.contains(&c))).count();
             let hits = s.clouds.len() + s.frost.len() + s.ribbons.len() + s.jars.len() + s.stones.len() + s.brambles.len() + s.towers.len() + s.seeds.len();
             (goal + 2 * hits, s.created.len(), s.cleared.len())
         })
@@ -839,5 +841,29 @@ mod tests {
         g.cells = [r(&[2, 4, 3, 3, 2, 0, 1, 0, 0]), r(&[4, 3, 2, 1, 4, 2, 0, 4, 3])].concat();
         assert!(g.legal_moves().first() == Some(&(1, 10)), "the plain 3-match comes first in scan order");
         assert_eq!(g.fair_move(), Some((6, 15)), "the red 4-match wins");
+    }
+
+    #[test]
+    fn fair_move_counts_goal_gems_on_the_swapped_board() {
+        // a non-goal 3-match swaps the only red out (it must score 0 goal); the 4-match elsewhere is better
+        let l = parse("moves 5\ncolors 5\ngoal red 9\ngrid\n.........\n.........\n").unwrap();
+        let mut g = Game::new(&l, 1);
+        let r = |c: &[u8]| c.iter().map(|&c| Cell::Gem(c)).collect::<Vec<_>>();
+        g.cells = [r(&[4, 2, 3, 2, 4, 2, 4, 1, 2]), r(&[3, 3, 0, 4, 2, 1, 1, 2, 1])].concat();
+        assert!(g.legal_moves().contains(&(2, 11)));
+        assert_eq!(g.fair_move(), Some((7, 16)), "the red-out 3-match earns no goal credit");
+    }
+
+    #[test]
+    fn level_12_fair_move_makes_goal_progress() {
+        let l = lvl("0012.txt");
+        for seed in 0..10 {
+            let g = Game::new(&l, seed);
+            let left = |g: &Game| g.goals.iter().map(|x| x.1).sum::<u32>() + g.blockers_left();
+            let (a, b) = g.fair_move().unwrap();
+            let mut t = g.clone();
+            t.swap(a, b).unwrap();
+            assert!(left(&t) < left(&g), "seed {seed}");
+        }
     }
 }
