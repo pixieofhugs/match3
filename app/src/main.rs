@@ -1071,7 +1071,7 @@ async fn main() {
     }
     jewel::sparkle(vec2(screen_width(), screen_height()) / 2.0, 14.0 * u, 0.0, WHITE.with_alpha(0.9));
     next_frame().await;
-    let mut seed = if step().is_some() { 1 } else { (miniquad::date::now() * 1000.0) as u64 }; // a SIGILS_STEP run deals the same board
+    let mut seed = if step().is_some() { std::env::var("SIGILS_DEAL").ok().and_then(|n| n.parse().ok()).unwrap_or(1) } else { (miniquad::date::now() * 1000.0) as u64 }; // a SIGILS_STEP run deals the same board (SIGILS_DEAL=n picks which)
     let (store, mut save) = store::Store::open();
     // the debug blocks below change the save, so they only run on a memory-only SIGILS_BANK save
     let test_run = store::test_bank().is_some();
@@ -2286,17 +2286,17 @@ thread_local! {
     static TOUCHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 /// Desktop testing (numeric SIGILS_BANK only): SIGILS_DRAG="x0,y0>x1,y1@t0,t1" presses mockup point (x0, y0) at t0 seconds
-/// in, drags it in a line to (x1, y1) and lifts it at t1. Call once a frame.
+/// in, drags it in a line to (x1, y1) and lifts it at t1; `/` joins several drags. Call once a frame.
 fn fake_drag() {
-    static DRAG: std::sync::OnceLock<Option<[f32; 6]>> = std::sync::OnceLock::new();
-    let d = DRAG.get_or_init(|| {
-        let v = std::env::var("SIGILS_DRAG").ok().filter(|_| store::test_bank().is_some())?;
-        let n: Vec<f32> = v.split(|c| ",>@".contains(c)).map(|s| s.trim().parse().ok()).collect::<Option<_>>()?;
-        n.try_into().ok()
+    static DRAG: std::sync::OnceLock<Vec<[f32; 6]>> = std::sync::OnceLock::new();
+    let drags = DRAG.get_or_init(|| {
+        let v = std::env::var("SIGILS_DRAG").ok().filter(|_| store::test_bank().is_some()).unwrap_or_default();
+        let one = |d: &str| -> Option<[f32; 6]> { d.split(|c| ",>@".contains(c)).map(|s| s.trim().parse().ok()).collect::<Option<Vec<f32>>>()?.try_into().ok() };
+        v.split('/').filter_map(one).collect()
     });
     let was = HELD.get().is_some();
     let now = get_time() as f32;
-    let held = d.filter(|d| (d[4]..=d[5]).contains(&now)).map(|d| Mock::new().p(d[0], d[1]).lerp(Mock::new().p(d[2], d[3]), (now - d[4]) / (d[5] - d[4]).max(1e-3)));
+    let held = drags.iter().find(|d| (d[4]..=d[5]).contains(&now)).map(|d| Mock::new().p(d[0], d[1]).lerp(Mock::new().p(d[2], d[3]), (now - d[4]) / (d[5] - d[4]).max(1e-3)));
     HELD.set(held);
     TOUCHED.set(held.is_some() && !was);
 }
