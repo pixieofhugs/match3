@@ -117,15 +117,15 @@ fn news_rows(w: &[f32], dot: f32, avail: f32) -> (Vec<Vec<usize>>, f32) {
 const NEWS_PX: f32 = 15.0;
 const NEWS_MIN_PX: f32 = 15.0;
 
-/// The news parts that fit two rows at `NEWS_MIN_PX` or more (`w` measures a part at `NEWS_PX`): all of them, else
-/// without "& more", else dropping the last part until they fit (Main's glow still shows that place).
-/// The kept parts, their rows, and the scale from `NEWS_PX`.
 /// The rect in `rs` nearest `p` (0 inside it), ties going to the nearer centre.
 fn nearest(rs: impl Iterator<Item = Rect>, p: Vec2) -> Option<usize> {
     let off = |r: Rect| vec2((r.x - p.x).max(p.x - r.right()).max(0.0), (r.y - p.y).max(p.y - r.bottom()).max(0.0)).length();
     rs.map(|r| (off(r), r.center().distance(p))).enumerate().min_by(|a, b| a.1.partial_cmp(&b.1).unwrap()).map(|(i, _)| i)
 }
 
+/// The news parts that fit two rows at `NEWS_MIN_PX` or more (`w` measures a part at `NEWS_PX`): all of them, else
+/// without "& more", else dropping the last part until they fit (Main's glow still shows that place).
+/// The kept parts, their rows, and the scale from `NEWS_PX`.
 fn news_fit(parts: &[&str], w: impl Fn(&str) -> f32, dot: f32, avail: f32) -> (Vec<String>, Vec<Vec<usize>>, f32) {
     let mut keep: Vec<String> = parts.iter().map(|s| s.to_string()).collect();
     for tries in 0.. {
