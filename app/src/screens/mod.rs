@@ -42,7 +42,9 @@ pub mod settings;
 pub mod stop_nudge;
 pub mod stats;
 pub mod sweep;
+mod swish;
 pub mod thoughts;
+pub mod wardrobe;
 pub mod win;
 
 pub use coven_meta::garden::{name as colour_name, GEM_NAMES, MANA};

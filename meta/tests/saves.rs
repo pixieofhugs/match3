@@ -132,6 +132,13 @@ fn no_body_charms_era_save_starts_with_the_four_defaults() {
 }
 
 #[test]
+fn no_rooms_era_save_wears_her_titles_outfit() {
+    let s = load("v1_no_rooms");
+    let me = s.bumbleina.unwrap();
+    assert_eq!((s.bank.moves, me.title, me.worn), (77, coven_meta::copy::Title::Prince, None), "from before the wardrobe (#851): the title's outfit");
+}
+
+#[test]
 fn no_gift_era_run_is_not_a_gift() {
     let s = load("v1_no_gift");
     assert!(!s.run.unwrap().gift, "from before the welcome-back level was saved");

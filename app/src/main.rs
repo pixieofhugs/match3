@@ -1118,6 +1118,8 @@ async fn main() {
         Ok("caves") => Screen::CavesPlace,
         Ok("kitchen") => Screen::KitchenPlace,
         Ok("house") => Screen::House,
+        // SIGILS_SWISH="i@t" uses tray item i t seconds in (#851)
+        Ok("wardrobe") => Screen::Wardrobe,
         Ok("map") => Screen::Map,
         Ok("journal") => Screen::Journal,
         // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
@@ -1178,7 +1180,7 @@ async fn main() {
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
     let lines = coven_meta::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap_or_else(|e| panic!("assets/bumbleina.txt {e}"));
     let art = std::thread::spawn(|| plants::decode_all(&screens::SCENE_PNG)); // the scenes decode beside the plants
-    let her = chibi::Art::of(&me.pronouns);
+    let her = chibi::Art::worn(&me);
     let sprites = std::thread::spawn(move || chibi::decode(her)); // and her sprites (#779)
     let plants = plants::Plants::new();
     let crystals = plants::Plants::crystals();
@@ -1593,8 +1595,9 @@ async fn main() {
         } else if mode != Screen::FocusSetup {
             (clock.down, _) = (false, face_down.stop());
         }
-        let art = chibi::Art::of(&me.pronouns); // her pronouns pick her art, Create's draft included
-        if art != bee.art {
+        let art = chibi::Art::worn(&me); // the wardrobe's pick, else her title's (Create's draft included)
+        // the wardrobe draws its own outfits, so a change there decodes her new sprites on the way out, not mid-door (#851)
+        if art != bee.art && mode != Screen::Wardrobe {
             chibi::preload(art);
             bee.art = art;
         }
@@ -1700,6 +1703,7 @@ async fn main() {
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::House => evs.extend(screens::house_map::draw(screens::house_map::Which::House, &save, &jw)),
             Screen::Map => evs.extend(screens::house_map::draw(screens::house_map::Which::Map, &save, &jw)),
+            Screen::Wardrobe => evs.extend(screens::wardrobe::draw(&mut me, &mut save, &store, &jw)),
             Screen::KitchenPlace => evs.extend(screens::kitchen::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {

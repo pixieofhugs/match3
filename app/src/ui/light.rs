@@ -1,5 +1,6 @@
 //! Drawing in light (#839): line drawings in a mana colour, a faint wide halo under a bright core, that can draw
 //! themselves in. The House, the Map and the rooms inside the House (#851, #852) draw their places with these.
+use crate::jewel::{draw_circle, draw_circle_lines};
 use crate::stage::draw_line;
 use crate::ui::theme::{fade, mix};
 use macroquad::prelude::*;
@@ -33,6 +34,21 @@ pub fn ink(pts: &[Vec2], col: Color, m: f32) {
 /// Points round an ellipse about `c` with radii (`rx`, `ry`), from angle `a0` to `a1` (radians), in `n` steps.
 pub fn arc(c: Vec2, rx: f32, ry: f32, a0: f32, a1: f32, n: usize) -> Vec<Vec2> {
     (0..=n).map(|i| a0 + (a1 - a0) * i as f32 / n as f32).map(|a| c + vec2(a.cos() * rx, a.sin() * ry)).collect()
+}
+
+/// A hairline circle about `c`: a platter's ring, a pivot, a groove.
+pub fn ring(c: Vec2, r: f32, w: f32, col: Color) {
+    draw_circle_lines(c.x, c.y, r, w, col);
+}
+
+/// A filled dot about `c`: a bead, a knob, a spindle, a record.
+pub fn dot(c: Vec2, r: f32, col: Color) {
+    draw_circle(c.x, c.y, r, col);
+}
+
+/// A plain hairline from `a` to `b`, no halo: a constellation's thread.
+pub fn line(a: Vec2, b: Vec2, w: f32, col: Color) {
+    draw_line(a.x, a.y, b.x, b.y, w, col);
 }
 
 #[cfg(test)]
