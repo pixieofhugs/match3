@@ -7,7 +7,7 @@ use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
 use crate::ui::theme::ART_OUTLINE;
 
-/// The invaders' magic: a hot orchid used only as small accents (knots, runes, thorn tips).
+/// Stray wild magic: a hot orchid used only as small accents (knots, runes, thorn tips).
 pub(crate) const HEX: Color = Color::new(0.96, 0.42, 0.86, 1.0);
 
 pub(crate) fn rgba(c: Color, a: f32) -> Color {
@@ -199,7 +199,7 @@ impl Jewels {
             sparkle(q, h * 0.07, 45.0, rgba(WHITE, 0.7));
         }
         let band_c = brim_c + up * 0.2 * h;
-        self.crest(band_c, 0.32 * h, 0.9);
+        self.wizard_crest(band_c, 0.32 * h, 0.9);
         let tw = twinkle(t, seed, 9);
         self.glow(tip, h * 0.3, rgba(HEX, 0.5 + 0.4 * tw));
         draw_circle(tip.x, tip.y, h * 0.08, HEX_CORE);
@@ -402,8 +402,19 @@ pub(crate) const HEX_CORE: Color = Color::new(1.0, 0.86, 0.97, 1.0);
 pub const SEED_SHOWN: f32 = 0.6;
 
 impl Jewels {
-    /// The invaders' crest: a little bent wizard hat, drawn in orchid light. Every hex thing wears it.
+    /// The wild-magic crest: one unbroken five-point star drawn in orchid light, its line crossing
+    /// itself like a knot. Every hex thing wears it.
     pub fn crest(&self, p: Vec2, s: f32, a: f32) {
+        self.glow(p, s * 1.1, rgba(HEX, 0.35 * a));
+        let pts: Vec<Vec2> = [0, 2, 4, 1, 3, 0]
+            .iter()
+            .map(|&k| p + Vec2::from_angle(-PI / 2.0 + k as f32 * TAU / 5.0) * 0.48 * s)
+            .collect();
+        light_path(&pts, s * 0.11, rgba(HEX, a), rgba(HEX_CORE, a));
+    }
+
+    /// The tower's crest: a little bent wizard hat, drawn in orchid light (part 2, with the tower).
+    pub fn wizard_crest(&self, p: Vec2, s: f32, a: f32) {
         self.glow(p, s * 1.1, rgba(HEX, 0.35 * a));
         let w = s * 0.11;
         let col = rgba(HEX, a);
