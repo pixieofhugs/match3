@@ -1474,6 +1474,7 @@ async fn main() {
     let controls_page = ["controls", "controls2"].iter().position(|n| std::env::var("SIGILS_GALLERY").as_deref() == Ok(*n)); // the kit's controls in every state (#404)
     let icon_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("icons"); // the UI's sigil icons (#218)
     let spell_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("spell"); // the spell in every state (#600)
+    let runes_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("runes"); // the twenty record runes (#922)
     bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(me.outfit as usize); // desktop testing: open on the rig preview
     // desktop testing (with SIGILS_BANK): SIGILS_BODY_SWAP=1 loads the Body face from the first hand, to see every Body string follow it
     ui::text::load(test_run && std::env::var("SIGILS_BODY_SWAP").is_ok());
@@ -1712,6 +1713,8 @@ async fn main() {
                     icon::sheet(u);
                 } else if spell_page {
                     screens::spell_sheet(&jw);
+                } else if runes_page {
+                    screens::gallery::runes(&jw);
                 } else if fx_page {
                     screens::gallery::fx(&jw, u);
                 } else {

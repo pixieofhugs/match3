@@ -68,6 +68,19 @@ pub(crate) fn fx(jw: &Jewels, u: f32) {
     text(Style::Gallery.px(14.0 * u).tint(LABEL), "teacup twirl", vec2(w / 2.0, board.bottom() + 20.0 * u), 0.5);
 }
 
+/// Desktop preview (SIGILS_GALLERY=runes, #922): the twenty record runes, each on its sleeve with its name.
+pub(crate) fn runes(jw: &Jewels) {
+    let k = Mock::new();
+    let m = k.m;
+    text(Style::Heading.px(26.0 * m).tint(GALLERY_INK), "twenty record runes", k.p(195.0, 44.0), 0.5);
+    for (i, (name, place)) in super::runes::NAMES.into_iter().enumerate() {
+        let c = k.p(52.0 + (i % 4) as f32 * 96.0, 112.0 + (i / 4) as f32 * 112.0);
+        let gem = [Gem::AMBER, Gem::VIOLET, Gem::SKY][coven_meta::records::PLACES.iter().position(|&p| p == place).unwrap_or(0)];
+        super::records::sleeve_of(jw, c, 1.3, 1.0, (super::records::RUNE0 + i, gem), false, m);
+        text(Style::Gallery.px(11.0 * m).tint(LABEL), name, c + vec2(8.0 * m, 44.0 * m), 0.5);
+    }
+}
+
 /// Desktop preview (A key or SIGILS_GALLERY=1): every board element and satchel item, in its states.
 pub(crate) fn draw(jw: &Jewels, u: f32) {
     let t = get_time() as f32;

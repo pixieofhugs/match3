@@ -18,6 +18,8 @@ const CASTLE: usize = 3;
 const STORM: usize = 4;
 const RAIN: usize = 5;
 const KEYS: usize = 6;
+/// Covers from here on are the twenty runes (#922); each new record takes the next free one, `RUNE0 + n`.
+pub(super) const RUNE0: usize = 7;
 
 /// Every record she has: its music track, its name, its cover picture and its colour. Names are placeholders until a
 /// sound session names the tracks; they live only here. The boss tracks (4, 22) stay fixed on hard levels, so no record.
@@ -118,6 +120,13 @@ fn cover_art(pic: usize, c: Vec2, s: f32, col: Color, a: f32, m: f32) {
                 dot(p(x, y), 1.6 * s, fade(WHITE, 0.9 * a));
             }
         }
+        // a rune: light-line strokes and one gold accent
+        n if n >= RUNE0 => {
+            for (gold, pts) in super::runes::RUNES[(n - RUNE0).min(19)] {
+                let v: Vec<Vec2> = pts.iter().map(|&(x, y)| p(x, y)).collect();
+                light(&v, 1.0, if *gold { LAMP } else { ink }, a, m * s.min(1.0));
+            }
+        }
         // piano keys and a note rising
         _ => {
             l(&[p(-13.0, 4.0), p(13.0, 4.0), p(13.0, 12.0), p(-13.0, 12.0), p(-13.0, 4.0)]);
@@ -134,13 +143,18 @@ fn cover_art(pic: usize, c: Vec2, s: f32, col: Color, a: f32, m: f32) {
 /// A record in its sleeve: a little album cover in its colour (lighter at the top), its picture in a beaded border with
 /// star studs at the corners and a pink ribbon tab, the record slid half out to the right; `on` adds the gold note badge.
 fn sleeve(jw: &Jewels, c: Vec2, s: f32, a: f32, slot: usize, on: bool, m: f32) {
+    let (_, _, pic, gem) = record(slot);
+    sleeve_of(jw, c, s, a, (pic, gem), on, m);
+}
+
+/// A sleeve for a cover picture and colour: the gallery shows every rune this way.
+pub(super) fn sleeve_of(jw: &Jewels, c: Vec2, s: f32, a: f32, (pic, gem): (usize, usize), on: bool, m: f32) {
     let h = 23.0 * s * m;
     if a <= 0.0 {
         let q = |x: f32, y: f32| c + vec2(x, y) * h;
         dotted(&[q(-1.0, -1.0), q(1.0, -1.0), q(1.0, 1.0), q(-1.0, 1.0), q(-1.0, -1.0)], 4.0 * m, 0.9 * m, fade(SILVER, 0.4));
         return;
     }
-    let (_, _, pic, gem) = record(slot);
     let col = GEMS[gem];
     let cover = Rect::new(c.x - h - 4.0 * s * m, c.y - h, 2.0 * h, 2.0 * h);
     let disc = vec2(cover.right() - h * 0.35, c.y);
@@ -325,6 +339,14 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_rune_is_in_its_box_with_one_gold_accent() {
+        for (i, strokes) in super::super::runes::RUNES.iter().enumerate() {
+            assert!(strokes.iter().any(|s| s.0), "rune {i} has a gold stroke");
+            assert!(strokes.iter().all(|s| s.1.len() >= 2 && s.1.iter().all(|&(x, y)| x.abs() <= 18.0 && y.abs() <= 18.0)), "rune {i} stays near its -16..16 box");
+        }
+    }
 
     #[test]
     fn every_track_in_a_stack_is_one_record() {
