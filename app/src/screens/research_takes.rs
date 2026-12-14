@@ -3,6 +3,7 @@
 //! SIGILS_SCREEN=house SIGILS_RES=pick|pour|draw|done [SIGILS_RES_F=0..1 for draw].
 use super::*;
 use super::place;
+use std::f32::consts::PI;
 
 const ROSE_LINE: Color = Color::new(1.0, 0.62, 0.80, 1.0);
 const PAPER: Color = Color::new(0.11, 0.13, 0.30, 1.0);
@@ -260,5 +261,145 @@ pub(crate) fn draw(jw: &Jewels) -> Option<Event> {
         }
         _ => {}
     }
+    back.then_some(Event::Back)
+}
+
+/// Take B (SIGILS_RES_T=line): the study as one object drawn in light, like the wardrobe and the record player.
+/// A drafting easel holds the blueprint, a test-tube stand beside it, her on a dotted cloud reading; the name under
+/// it; the tray of rolled blueprints. Swishing a scroll onto the easel pours the rose and starts the study.
+pub(crate) fn line_take() -> bool {
+    std::env::var("SIGILS_RES_T").is_ok_and(|v| v == "line")
+}
+
+pub(crate) fn draw_line_take(jw: &Jewels) -> Option<Event> {
+    use crate::ui::light::{arc, dot, light, ring};
+    let st = state()?;
+    let k = Mock::new();
+    let (m, now) = (k.m, get_time() as f32);
+    let px = |x: f32, y: f32| k.p(x, y);
+    let f: f32 = std::env::var("SIGILS_RES_F").ok().and_then(|v| v.parse().ok()).unwrap_or(0.45);
+    let back = header(jw, &k, "the study", true, Some((Gem::ROSE as u8, 14)));
+    let col = GEMS[Gem::SKY];
+    jw.glow(px(210.0, 340.0), 210.0 * m, fade(col, 0.12));
+    // the easel: an A-frame, a ledge, the board on it
+    let (bl, br, bt, bb) = (150.0, 320.0, 150.0, 392.0);
+    // the legs show only above and below the board, so they read as behind it
+    let leg = |x1: f32, y: f32| 235.0 + (x1 - 235.0) * (y - 118.0) / (560.0 - 118.0);
+    for x1 in [160.0, 310.0] {
+        light(&[px(235.0, 118.0), px(leg(x1, 150.0), 150.0)], 1.0, col, 0.9, m);
+        light(&[px(leg(x1, 404.0), 404.0), px(x1, 560.0)], 1.0, col, 0.9, m);
+    }
+    dotted(&[px(235.0, 404.0), px(235.0, 548.0)], 6.0 * m, 1.0 * m, fade(SILVER_PALE, 0.4));
+    ring(px(235.0, 112.0), 4.0 * m, 1.3 * m, fade(SILVER_PALE, 0.9));
+    light(&[px(bl - 12.0, bb + 12.0), px(br + 12.0, bb + 12.0)], 1.0, col, 0.9, m);
+    light(&[px(bl - 12.0, bb + 12.0), px(bl - 12.0, bb + 2.0)], 1.0, col, 0.7, m);
+    light(&[px(br + 12.0, bb + 12.0), px(br + 12.0, bb + 2.0)], 1.0, col, 0.7, m);
+    // the paper, its grid, and the coop drawing itself in rose
+    let pr = Rect::new(px(bl, bt).x, px(bl, bt).y, (br - bl) * m, (bb - bt) * m);
+    let busy = st == "draw";
+    let df = match st.as_str() { "pick" => -1.0, "pour" => 0.0, "draw" => f, _ => 1.0 };
+    if df >= 0.0 {
+        draw_rectangle(pr.x, pr.y, pr.w, pr.h, fade(PAPER, 0.85));
+        let step = pr.w / 10.0;
+        for i in 1..10 {
+            let x = pr.x + i as f32 * step;
+            draw_line(x, pr.y, x, pr.bottom(), 0.6 * m, PAPER_GRID);
+        }
+        let mut y = pr.y + step;
+        while y < pr.bottom() {
+            draw_line(pr.x, y, pr.right(), y, 0.6 * m, PAPER_GRID);
+            y += step;
+        }
+        let segs = coop();
+        let at = |p: Vec2| vec2(pr.x + p.x * pr.w, pr.y + p.y * pr.h);
+        let total: f32 = segs.iter().map(|(a, b)| a.distance(*b)).sum();
+        let mut left = total * df;
+        let mut tip = None;
+        for (a, b) in segs {
+            if left <= 0.0 {
+                break;
+            }
+            let u = (left / a.distance(b)).min(1.0);
+            light(&[at(a), at(b)], u, PINK, 1.0, m);
+            tip = Some(at(a).lerp(at(b), u));
+            left -= a.distance(b);
+        }
+        if let (Some(p), true) = (tip, busy) {
+            jw.glow(p, 14.0 * m, fade(ROSE_LINE, 0.9));
+            jewel::sparkle(p, 6.0 * m, now * 90.0, WHITE);
+        }
+        if df >= 1.0 {
+            jw.glow(pr.center(), pr.w * 0.7, fade(ROSE_LINE, 0.15 + 0.05 * (now * 2.0).sin()));
+        }
+    } else {
+        // nothing pinned yet: the board waits, dotted
+        dotted(&[pr.point(), vec2(pr.right(), pr.y), vec2(pr.right(), pr.bottom()), vec2(pr.x, pr.bottom()), pr.point()], 6.0 * m, 1.1 * m, fade(SILVER_PALE, 0.55));
+    }
+    light(&[pr.point(), vec2(pr.right(), pr.y), vec2(pr.right(), pr.bottom()), vec2(pr.x, pr.bottom()), pr.point()], 1.0, col, 0.9, m);
+    for x in [pr.x + 14.0 * m, pr.right() - 14.0 * m] {
+        dot(vec2(x, pr.y + 10.0 * m), 3.0 * m, fade(STAR_GOLD, 0.9)); // two pins
+    }
+    // the test-tube stand at the easel's foot, left: two tubes in light, the first holding the rose
+    let sx = 92.0;
+    light(&[px(sx - 34.0, 548.0), px(sx + 34.0, 548.0)], 1.0, col, 0.9, m);
+    light(&[px(sx - 30.0, 548.0), px(sx - 30.0, 500.0), px(sx + 30.0, 500.0), px(sx + 30.0, 548.0)], 1.0, col, 0.7, m);
+    let fills = match st.as_str() { "pick" => [0.0, 0.0], "pour" => [0.75, 0.0], "draw" => [0.75 * (1.0 - f), 0.0], _ => [0.0, 0.0] };
+    for (j, x) in [sx - 13.0, sx + 13.0].into_iter().enumerate() {
+        let (top, bot, w) = (px(x, 440.0), px(x, 530.0), 18.0 * m);
+        if fills[j] > 0.0 {
+            let y = bot.y - (bot.y - top.y - 6.0 * m) * fills[j];
+            jw.glow(vec2(top.x, (y + bot.y) / 2.0), 22.0 * m, fade(GEMS[Gem::ROSE], 0.5));
+            draw_rectangle(top.x - w / 2.0 + 2.0 * m, y, w - 4.0 * m, bot.y - y - w / 2.0, fade(GEMS[Gem::ROSE], 0.85));
+            draw_circle(top.x, bot.y - w / 2.0, w / 2.0 - 2.0 * m, fade(GEMS[Gem::ROSE], 0.85));
+            if busy {
+                for i in 0..4 {
+                    let u = (now * 0.5 + jewel::hash(530, i)).fract();
+                    draw_circle_lines(top.x, bot.y - w / 2.0 - u * (bot.y - w / 2.0 - y), 1.6 * m, 0.8 * m, fade(WHITE, 0.8 * (1.0 - u)));
+                }
+            }
+        }
+        let mut glass = vec![top + vec2(-w / 2.0, 0.0), vec2(top.x - w / 2.0, bot.y - w / 2.0)];
+        glass.extend(arc(vec2(top.x, bot.y - w / 2.0), w / 2.0, w / 2.0, PI, 0.0, 12));
+        glass.push(top + vec2(w / 2.0, 0.0));
+        light(&glass, 1.0, if j == 0 { col } else { SILVER }, if j == 0 { 0.95 } else { 0.4 }, m);
+    }
+    // her on a dotted cloud, top left, reading along
+    for (dx, rx) in [(-26.0, 20.0), (0.0, 26.0), (26.0, 20.0)] {
+        dotted(&arc(px(80.0 + dx, 330.0), rx * m, 7.0 * m, 0.0, PI, 12), 4.5 * m, 1.1 * m, fade(SILVER_PALE, 0.5));
+    }
+    chibi::draw(chibi::Art::Girl, chibi::Act::FocusSetup, k.r(20.0, 196.0, 120.0, 140.0));
+    // the name and one line
+    let (name, line, tint) = match st.as_str() {
+        "pick" => ("", "swish a blueprint onto the easel".to_string(), LABEL),
+        "pour" => ("coop", "pouring rose…".to_string(), LABEL),
+        "draw" => ("coop", format!("{} focused min to go", (50.0 * (1.0 - f)).round()), LABEL),
+        _ => ("coop", "blueprint learned \u{2728}".to_string(), OK_GREEN),
+    };
+    text(Style::Heading.px(22.0 * m).tint(WHITE), name, px(195.0, 598.0), 0.5);
+    text(Style::Label.px(13.0 * m).tint(tint), &line, px(195.0, 620.0), 0.5);
+    // the tray: rolled blueprints, each with its animal and its price in rose
+    let names = ["coop", "stall", "hive", "cloud pen", "decor", "pots"];
+    let target = k.r(140.0, 140.0, 190.0, 270.0);
+    swish::tray(jw, &k, 31, names.len(), target, &|i| i < 4, &|i, c, a, held| {
+        let s = 26.0 * m * if held { 1.0 } else { a.max(0.01) };
+        let open = i < 4;
+        // the scroll: a dark paper roll with rose end caps
+        draw_rectangle(c.x - s * 0.75, c.y + s * 0.38, s * 1.5, s * 0.36, fade(PAPER, if open { 1.0 } else { 0.5 }));
+        draw_rectangle_lines(c.x - s * 0.75, c.y + s * 0.38, s * 1.5, s * 0.36, 1.0 * m, fade(col, if open { 0.7 } else { 0.3 }));
+        for x in [c.x - s * 0.75, c.x + s * 0.75] {
+            draw_circle(x, c.y + s * 0.56, s * 0.2, fade(GEMS[Gem::ROSE], if open { 0.9 } else { 0.3 }));
+        }
+        if open {
+            pic(&animal(i), c - vec2(0.0, s * 0.3), s * 1.4, 1.0);
+        } else {
+            icon::draw(Icon::Locked, c - vec2(0.0, s * 0.2), s, fade(SILVER, 0.5));
+        }
+        if !held && a > 0.0 {
+            text(Style::Small.px(11.0 * m).tint(if open { CREAM } else { LABEL }), names[i], c + vec2(0.0, 50.0 * m), 0.5);
+            if open && st == "pick" {
+                text(Style::Small.px(10.0 * m).tint(GEMS[Gem::ROSE]), "6 rose", c + vec2(0.0, 64.0 * m), 0.5);
+            }
+        }
+    });
     back.then_some(Event::Back)
 }
