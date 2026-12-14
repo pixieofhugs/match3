@@ -360,8 +360,15 @@ fn plate(jw: &Jewels, r: Rect, label: &str, gem: usize, on: f32, now: f32) {
         draw_circle(rune.x, rune.y, 15.0 * m, fade(NIGHT_FACE, 0.6 * (1.0 - on))); // the night veil
     }
     let label = label.to_lowercase(); // #598
-    let pen = Style::Ribbon.px(17.0 * m).fit(&label, r.w - 52.0 * m).tint(fade(mix(SILVER, SILVER_PALE, on), 0.45 + 0.55 * on));
-    text_mid(pen, &label, r.center() + vec2(10.0 * m, 0.0), 0.5);
+    let (left, right) = plate_label_span(r);
+    let pen = Style::Ribbon.px(17.0 * m).fit(&label, right - left).tint(fade(mix(SILVER, SILVER_PALE, on), 0.45 + 0.55 * on));
+    text_mid(pen, &label, vec2((left + right) / 2.0, r.center().y), 0.5);
+}
+
+/// The x span a plate's label may fill: clear of the rune (radius 12·m, drawn at `r.x + rad`) by 8·m, up to the right cap.
+fn plate_label_span(r: Rect) -> (f32, f32) {
+    let (m, rad) = (r.h / 52.0, r.h / 2.0);
+    (r.x + rad + 20.0 * m, r.right() - rad * 0.6)
 }
 
 /// What a charm's face shows. Add a kind here for a new charm; its gem tint and glyph live in `Charm::draw`.
@@ -1088,6 +1095,14 @@ pub fn gallery(jw: &Jewels, page: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plate_label_clears_its_rune_by_the_gap() {
+        let r = Rect::new(10.0, 0.0, 300.0, 52.0); // m = 1, rune at x = 36, radius 12
+        let (left, right) = plate_label_span(r);
+        assert!(left >= 36.0 + 12.0 + 8.0, "left {left}");
+        assert!(right > left && right <= r.right());
+    }
 
     #[test]
     fn small_targets_grow_to_the_minimum_about_their_centre() {
