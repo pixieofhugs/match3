@@ -32,7 +32,7 @@ pub fn rest(save: &mut Save, now: u64, bee: &bumbleina::Rig) {
     for j in 0..3 {
         let u = (t * 0.35 + j as f32 / 3.0).fract();
         let p = k.p(232.0 + 18.0 * u + 8.0 * j as f32, 240.0 - 50.0 * u - 6.0 * j as f32);
-        text(Style::Speech.px((11.0 + 4.0 * j as f32) * m).tint(fade(SILVER, 1.0 - u)), "z", p, 0.5);
+        text(Style::Body.px((13.0 + 2.0 * j as f32) * m).tint(fade(SILVER, 1.0 - u)), "z", p, 0.5);
     }
     let say = k.r(100.0, 46.0, 190.0, 86.0);
     cloud(&k, say, &["shh... still resting", "lay me back down"], say.y + 19.0 * m, her_face().unwrap_or(k.p(180.0, 260.0)));

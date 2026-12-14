@@ -1420,7 +1420,7 @@ fn draw_hud(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &
             jw.glow(board.center(), board.w.max(board.h), fade(PINK, 0.16 * *life)); // a soft glow over the settled board on the top two tiers (#662)
         }
         jw.glow(at, size, fade(PINK, 0.5 * *life));
-        text(Style::Speech.px(size).tint(fade(BLUSH, *life)), &format!("{word}!"), vec2(at.x, at.y + size * 0.3), 0.5);
+        text(Style::Body.px(size).tint(fade(BLUSH, *life)), &format!("{word}!"), vec2(at.x, at.y + size * 0.3), 0.5);
         *life -= get_frame_time() * 0.8;
         if *life <= 0.0 {
             pl.praise = None;

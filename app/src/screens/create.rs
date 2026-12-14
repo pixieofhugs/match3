@@ -66,7 +66,7 @@ pub(super) fn typing(me: &mut Bumbleina) {
         return;
     }
     let m = Mock::new().m;
-    let fits = |t: &str| t.chars().count() <= 16 && measure(Style::SpeechLarge.px(19.0 * m), t) <= 316.0 * m;
+    let fits = |t: &str| t.chars().count() <= 16 && measure(Style::Body.px(17.0 * m), t) <= 316.0 * m;
     if keys_into(&mut me.name, fits) {
         type_in(None);
     }
@@ -111,7 +111,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
 
     // the name box: empty shows its blank faded, the open one has a blinking caret
     let name_field = |me: &Bumbleina, r: Rect| {
-        let pen = Style::SpeechLarge.px(19.0 * m);
+        let pen = Style::Body.px(17.0 * m);
         let (shown, col) = if me.name.is_empty() { (BLANK, fade(LABEL, 0.6)) } else { (me.name.as_str(), WHITE) };
         let cx = r.x + 18.0 * m;
         let base = r.center().y + pen.mid();
