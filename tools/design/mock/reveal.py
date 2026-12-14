@@ -1,7 +1,7 @@
 # Mock: the first harvest of a crop reveals one recipe that uses it. Dimmed garden; her cloud holds the harvested
 # crop and its partner as bubbles, a thread of light joining them into the dish; "new recipe" and the dish name.
 import sys
-sys.path.insert(0, "/home/pixieofhugs/.claude/jobs/7f32cb77/tmp/mock")
+sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from wishlib import *
 from PIL import ImageFont
 A = sys.argv[1]
