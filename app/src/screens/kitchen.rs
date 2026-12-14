@@ -532,9 +532,8 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
         let landed = t.is_some_and(|t| t >= DINNER_LAND);
         let n = (save.kitchen.dishes.iter().sum::<u32>() + (moving.is_some() && !real && landed) as u32).saturating_sub((real && !landed) as u32);
         let face = moving.map(|m| m.1).or(b.dish).or(save.kitchen.book.last().copied()).unwrap_or(Dish::PumpkinSoup);
-        // shortcut: Feed (#399) is on hold, so no screen takes dishes yet and the locket only says so; wire it then
         if place::pantry_locket(jw, pantry, n, &landings, m, now, &|c, w| dish(face, c + vec2(0.0, w * 0.6), w * 1.9, 1.0)) {
-            why_not("dishes are for the tea table, coming soon! \u{2728}");
+            ev = Some(Event::OpenFeed); // the dishes feed her on the Feed screen (#872)
         }
     }
     if let Some((t, d, _)) = moving {
@@ -918,7 +917,7 @@ fn sparkle_ring(c: Vec2, r0: f32, r1: f32, u: f32, n: usize, m: f32) {
 }
 
 /// A dish's art, bottom centre at `c`, `w` wide.
-fn dish(d: Dish, c: Vec2, w: f32, a: f32) {
+pub(super) fn dish(d: Dish, c: Vec2, w: f32, a: f32) {
     ART.with(|t| {
         let t = &t[d as usize];
         let h = w * t.height() / t.width();
