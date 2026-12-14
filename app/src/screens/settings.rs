@@ -81,7 +81,7 @@ pub(crate) fn draw(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool,
     sv_calm(k.r(16.0, 463.0, 358.0, 84.0), 18.0 * m, m);
     chibi::draw(bee.art, chibi::Act::Settings, k.r(24.0, 469.0, 60.0, 72.0));
     text(Style::Body.px(17.0 * m).tint(CREAM), name, vec2(k.p(104.0, 0.0).x, k.p(0.0, 488.0).y), 0.0);
-    for (i, label) in ["name and title", "hair and outfit"].into_iter().enumerate() {
+    for (i, label) in ["name and title", "outfit and handwriting"].into_iter().enumerate() {
         let ry = 492.0 + i as f32 * 24.0;
         text(Style::Body.px(14.0 * m).tint(SILVER), label, vec2(k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y), 0.0);
         icon::draw(Icon::Chevron, k.p(356.0, ry + 15.0), 18.0 * m, SILVER);
