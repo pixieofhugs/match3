@@ -159,13 +159,13 @@ Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown 
 | 51 | medium | 30 -> 55 | 10% (2.9) -> 82% (14.2) | 99.5% |
 | 52 | medium | 38 -> 23 (5 -> 4 colours) | 33% (5.7) -> 79% (5.9) | 99.5% |
 | 53 | easy | 32 -> 40 | 72% (7.1) -> 94% (12.4) | 98.5% |
-| 54 | HARD | 37 -> 30 | 72% (13.1) -> 54% (9.5) | 53.0% |
+| 54 | HARD | 37 -> 30 | 72% (13.1) -> 60% (9.9) | 53.0% |
 | 55 | easy | 22 | 100% (11.7) | 100.0% |
 | 56 | easy | 40 -> 26 | 100% (26.6) -> 92% (14.1) | 81.5% |
 | 57 | medium | 32 -> 21 | 96% (17.6) -> 78% (9.2) | 63.0% |
 | 58 | medium | 35 -> 29 | 95% (14.8) -> 84% (10.3) | 66.5% |
 | 59 | medium | 38 -> 59 | 34% (6.5) -> 80% (18.0) | 99.0% |
-| 60 | HARD | 37 -> 30 | 72% (11.4) -> 53% (7.3) | 57.5% |
+| 60 | HARD | 37 -> 30 | 72% (11.4) -> 56% (7.8) | 57.5% |
 | 61 | easy | 22 | 99% (13.6) | 98.0% |
 | 62 | medium | 40 -> 34 | 88% (20.6) -> 84% (15.7) | 63.5% |
 | 63 | medium | 28 -> 36 | 60% (5.7) -> 84% (11.1) | 96.5% |
@@ -178,37 +178,37 @@ Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown 
 | 70 | easy | 26 -> 30 | 82% (6.7) -> 92% (9.6) | 99.5% |
 | 71 | medium | 52 -> 61 | 59% (11.3) -> 78% (16.4) | 81.0% |
 | 72 | medium | 34 | 72% (12.1) | 81.0% |
-| 73 | easy | 26 | 100% (19.8) | n/a (#863) |
-| 74 | medium | 15 -> 34 | 84% (2.9) -> 78% (13.8) | n/a (#863) |
-| 75 | medium | 22 | 88% (8.5) | n/a (#863) |
-| 76 | easy | 24 | 100% (19.4) | n/a (#863) |
-| 77 | HARD | 19 -> 36 | 57% (2.6) -> 46% (12.7) | n/a (#863) |
+| 73 | easy | 26 | 100% (20.2) | n/a (#863) |
+| 74 | medium | 15 -> 34 | 84% (2.9) -> 75% (15.4) | n/a (#863) |
+| 75 | medium | 22 | 88% (8.3) | n/a (#863) |
+| 76 | easy | 24 | 100% (19.5) | n/a (#863) |
+| 77 | HARD | 19 -> 36 | 57% (2.6) -> 49% (11.3) | n/a (#863) |
 | 78 | easy | 22 | 100% (17.5) | 100.0% |
-| 79 | medium | 36 | 71% (9.7) | n/a (#863) |
-| 80 | medium | 46 | 86% (11.4) | n/a (#863) |
+| 79 | medium | 36 | 72% (11.0) | n/a (#863) |
+| 80 | medium | 46 | 86% (10.9) | n/a (#863) |
 | 81 | easy | 24 | 100% (18.4) | 100.0% |
 | 82 | medium | 37 -> 33 | 89% (17.3) -> 84% (14.1) | 75.5% |
 | 83 | medium | 40 | 72% (17.1) | 72.0% |
-| 84 | HARD | 33 -> 46 | 52% (7.1) -> 51% (11.3) | n/a (#863) |
+| 84 | HARD | 33 -> 46 | 52% (7.1) -> 48% (11.9) | n/a (#863) |
 | 85 | easy | 32 -> 43 | 65% (7.3) -> 93% (14.9) | 100.0% |
 | 86 | medium | 49 -> 59 | 65% (21.5) -> 73% (28.5) | 62.0% |
 | 87 | medium | 46 -> 42 | 88% (16.2) -> 82% (13.5) | 75.5% |
-| 88 | HARD | 19 | 64% (6.1) | n/a (#863) |
+| 88 | HARD | 19 | 62% (5.9) | n/a (#863) |
 | 89 | easy | 22 | 100% (13.7) | 100.0% |
-| 90 | medium | 45 -> 49 | 70% (13.5) -> 78% (16.0) | 74.0% |
+| 90 | medium | 45 -> 49 | 70% (13.5) -> 84% (15.2) | 74.0% |
 | 91 | easy | 22 | 100% (17.2) | 100.0% |
-| 92 | medium | 49 | 73% (11.1) | n/a (#863) |
+| 92 | medium | 49 | 82% (10.6) | n/a (#863) |
 | 93 | HARD | 42 -> 36 | 69% (14.1) -> 61% (9.5) | 60.0% |
-| 94 | easy | 24 | 100% (19.6) | n/a (#863) |
+| 94 | easy | 24 | 100% (19.7) | n/a (#863) |
 | 95 | medium | 40 | 84% (13.2) | 67.0% |
 | 96 | medium | 32 -> 44 | 44% (5.0) -> 85% (12.1) | 98.5% |
-| 97 | HARD | 34 -> 40 | 62% (10.0) -> 58% (10.4) | n/a (#863) |
+| 97 | HARD | 34 -> 40 | 62% (10.0) -> 60% (12.2) | n/a (#863) |
 | 98 | easy | 22 | 100% (12.6) | 100.0% |
 | 99 | medium | 62 -> 78 | 58% (10.6) -> 82% (20.8) | 93.5% |
-| 100 | HARD | 25 -> 42 | 48% (5.0) -> 52% (12.2) | n/a (#863) |
+| 100 | HARD | 25 -> 42 | 48% (5.0) -> 44% (11.1) | n/a (#863) |
 
 ### Levels 73-100 without the tower (#863)
-The invader tower left part 1. Its 13 levels (73-77, 79, 80, 84, 88, 92, 94, 97, 100) were rebuilt with stones, bramble and chains, same tier and same place in the sawtooth; 100 is now a big knot of wild magic (stones, bramble, chains), HARD. Fair bands (200 seeds) are in the table above: the "before" half of a changed row is the old tower level. Bands are from the Fair bot before the `fair_move` pre-swap-colour fix, so they may shift a little after it lands; the greedy column was not rerun. Stone levels 84 (46 moves) and 100 (42) run past the 40-move stone cap: only blasts break stones, and fewer stones did not help enough.
+The invader tower left part 1. Its 13 levels (73-77, 79, 80, 84, 88, 92, 94, 97, 100) were rebuilt with stones, bramble and chains, same tier and same place in the sawtooth; 100 is now a big knot of wild magic (stones, bramble, chains), HARD. Fair bands (200 seeds) are in the table above: the "before" half of a changed row is the old tower level. Bands were rerun after the `fair_move` fix (#920), along with 54, 60 and 90; 100 sits at 44%, inside the band test's slack under HARD's 45%. The greedy column was not rerun. Stone levels 84 (46 moves) and 100 (42) run past the 40-move stone cap: only blasts break stones, and fewer stones did not help enough.
 
 ### Levels 14-29 curve (#721, #720; play data for #202)
 Source: the Fair (non-peeking) autoplayer, `RUNS=200 WHO=fair cargo test --release --test autoplay report -- --ignored --nocapture` (win % and moves left on win). Note `winrate` is a different, stronger greedy bot that judges on peeked refills; the table above and the #266 rows came from it.
