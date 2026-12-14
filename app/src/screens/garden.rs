@@ -939,7 +939,9 @@ fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, p
     let m = k.m;
     let seeds = tray_seeds(save);
     if seeds.is_empty() {
-        text(Style::Label.px(13.0 * m).tint(LABEL), "no seeds yet! win a level to find one \u{2728}", k.p(122.0, 770.0), 0.5);
+        let s = "no seeds yet! win a level to find one \u{2728}";
+        // fitted to x 12..232, clear of the herbarium locket at 243 (#901)
+        text(Style::Label.px(13.0 * m).fit(s, 220.0 * m).tint(LABEL), s, k.p(122.0, 770.0), 0.5);
         return;
     }
     let bed = vec2(big.center().x, big.bottom() - 110.0 * m);
