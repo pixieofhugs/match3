@@ -3,6 +3,7 @@
 # This list may only shrink: drop a sparkle that means nothing and lower the file's count.
 screens/barn.rs 4
 screens/bloom.rs 3
+screens/board.rs 1
 screens/break_over.rs 1
 screens/caves.rs 6
 screens/feed.rs 6
@@ -11,11 +12,14 @@ screens/focus_setup.rs 2
 screens/garden.rs 8
 screens/herbarium.rs 1
 screens/house_map.rs 1
+screens/hud.rs 2
 screens/intro.rs 1
 screens/kitchen.rs 10
 screens/last_cast.rs 5
+screens/level_start.rs 1
 screens/onboard.rs 6
 screens/parts.rs 10
+screens/pause.rs 1
 screens/place.rs 3
 screens/poke.rs 1
 screens/pot_sheet.rs 3
@@ -23,6 +27,8 @@ screens/reunion.rs 1
 screens/road.rs 5
 screens/stats.rs 1
 screens/thoughts.rs 2
-main.rs 16
+main.rs 1
+screens/win.rs 5
 ui/control.rs 6
+ui/frame.rs 5
 ui/icon.rs 6
