@@ -48,12 +48,18 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
 
     // the way home: cloud isles climb the sky and arc over her to the castle
     stage::part(1, k.r(0.0, 84.0, 390.0, 340.0));
-    screens::road::way_home(&k, jw, now, kingdom);
+    let orb = screens::road::way_home(&k, jw, now, kingdom);
     let at = screens::road::road_at(|x, y| k.p(x, y));
-    let on_road = (0..=10).any(|i| tapped(round_hit(at[i] + ROAD_TAP_AT[i / 10] * m, ROAD_TAP_R[i / 10] * m)));
-    if on_road {
-        let lines = ["the way home".to_string(), "each level you win is a step closer".to_string(), format!("{} of {}", kingdom.0, kingdom.1)];
-        screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
+    let circles = road_circles(&at, orb.map(|o| o.0), m);
+    let hit = circles.iter().position(|&(c, r)| tapped(round_hit(c, r)));
+    let on_road = hit.is_some();
+    match (hit, orb) {
+        (Some(0), Some((c, level))) => screens::popover(vec2(c.x, c.y + 24.0 * m), &[format!("a new spell waits at level {level} ✨")], None),
+        (Some(_), _) => {
+            let lines = ["the way home".to_string(), "each level you win is a step closer".to_string(), format!("{} of {}", kingdom.0, kingdom.1)];
+            screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &lines, None);
+        }
+        _ => {}
     }
 
     // Bumbleina waves hello where the way home arcs over her, on a soft moonlit glow, no ground; the wardrobe opens from her once it is sewn
@@ -161,6 +167,11 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
 /// drawn 30,22 to its right and below. They follow the road's bend, clear of her.
 pub(crate) const ROAD_TAP_AT: [Vec2; 2] = [Vec2::ZERO, vec2(30.0, 10.0)];
 pub(crate) const ROAD_TAP_R: [f32; 2] = [34.0, 40.0];
+/// The road's tap circles on Main, first tapped wins: the sealed orb's first (#868), since it floats inside the isles'
+/// squares, then the isles' and the castle's.
+pub(crate) fn road_circles(at: &[Vec2; 11], orb: Option<Vec2>, m: f32) -> Vec<(Vec2, f32)> {
+    orb.map(|c| (c, 26.0 * m)).into_iter().chain((0..=10).map(|i| (at[i] + ROAD_TAP_AT[i / 10] * m, ROAD_TAP_R[i / 10] * m))).collect()
+}
 /// Where she floats on Main (mock px x, y, w, h): her sprite is fitted into it, feet on its bottom, so she is 268 tall
 /// about (180, 312).
 pub(crate) const MAIN_HER: (f32, f32, f32, f32) = (80.0, 178.0, 200.0, 268.0);
@@ -316,6 +327,18 @@ mod tests {
         let note = Rect::new(super::MAIN_NOTE.0, super::MAIN_NOTE.1, super::MAIN_NOTE.2, super::MAIN_NOTE.3);
         assert!(Rect::new(x, y, w, h).overlaps(&note), "she no longer overlaps the note; drop the note skip in draw");
         assert!(note.contains(vec2(270.0, 330.0)), "the overlap strip must be the note's");
+    }
+
+    #[test]
+    fn the_sealed_orb_answers_its_own_tap() {
+        use macroquad::prelude::vec2;
+        let at = super::screens::road::road_at(|x, y| vec2(x, y));
+        for lit in 0..=6usize {
+            let orb = super::screens::road::orb_at(at[lit.saturating_sub(1)], 1.0);
+            let circles = road_circles(&at, Some(orb), 1.0);
+            let first = circles.iter().position(|&(c, r)| (orb - c).abs().max_element() <= r); // the square each answers in
+            assert_eq!(first, Some(0), "lit {lit}: the orb's centre opens the road, not the orb");
+        }
     }
 
     #[test]

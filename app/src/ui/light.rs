@@ -63,3 +63,18 @@ mod tests {
         assert!(a[0].distance(vec2(2.0, 0.0)) < 1e-5 && a[4].distance(vec2(-2.0, 0.0)) < 1e-5);
     }
 }
+
+/// A sealed spell's orb (#868): a night disc in a silver ring with a faint inner ring, holding a four-point star in a
+/// dashed `LAMP` line (each edge stops short of its corners: dashed means sealed). `r` and `m` are screen px.
+pub fn sealed_orb(c: Vec2, r: f32, m: f32) {
+    use crate::ui::theme::{LAMP, NIGHT_FACE, SILVER};
+    draw_circle(c.x, c.y, r, NIGHT_FACE);
+    draw_circle_lines(c.x, c.y, r, 1.6 * m, SILVER);
+    draw_circle_lines(c.x, c.y, r - 4.0 * m, 0.8 * m, fade(SILVER, 0.3));
+    let pt = |i: usize| c + Vec2::from_angle(i as f32 * std::f32::consts::TAU / 8.0 - std::f32::consts::FRAC_PI_2) * (if i.is_multiple_of(2) { 10.0 } else { 3.6 }) * m;
+    for i in 0..8 {
+        let (a, b) = (pt(i), pt(i + 1));
+        let (s, e) = (a.lerp(b, 0.14), a.lerp(b, 0.86));
+        draw_line(s.x, s.y, e.x, e.y, 1.4 * m, fade(LAMP, 0.75));
+    }
+}

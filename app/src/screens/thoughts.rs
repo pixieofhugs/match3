@@ -265,13 +265,30 @@ mod tests {
     }
 
     #[test]
+    fn a_cloud_of_three_lines_is_91_tall_and_growing_it_again_changes_nothing() {
+        // `rect` and `draw` both grow the note through `grow`; Main hands draw the grown rect, so it must be stable
+        let note = Rect::new(252.0, 300.0, 126.0, 72.0);
+        let g = grow(note, 3, 1.0);
+        assert_eq!(g.h, 91.0);
+        assert_eq!((g.center(), g.w), (note.center(), note.w));
+        assert_eq!(grow(g, 3, 1.0), g);
+    }
+
+    #[test]
     fn a_hint_bubble_in_the_second_thought_still_lets_every_one_burst() {
+        // two seconds in (mid Up), and just after the hold, when a Poof is about to begin (#894's suspect)
+        for after in [2.0, HOLD + 0.1] {
+            cycle_with_hint(after);
+        }
+    }
+
+    /// Three thoughts at 60 fps; a hint opens `after` seconds into the second and stays up a second. Asserts all burst.
+    fn cycle_with_hint(after: f32) {
         let (mut run, mut now, mut idx, mut poofs) = (None, 0.0f32, 0, [false; 3]);
         let (mut cycles, mut hint) = (0, None::<f32>);
         for frame in 1..6000u64 {
             now += 1.0 / 60.0;
-            // a hint opens two seconds into the second thought and stays up for a second
-            if cycles == 1 && hint.is_none() && run.is_some_and(|u: Run| now - u.since > 2.0) {
+            if cycles == 1 && hint.is_none() && run.is_some_and(|u: Run| now - u.since > after) {
                 hint = Some(now);
             }
             let up = hint.is_some_and(|t| now < t + 1.0);
@@ -287,7 +304,7 @@ mod tests {
                 break;
             }
         }
-        assert_eq!((cycles, poofs), (3, [true; 3]), "last thought {idx}");
+        assert_eq!((cycles, poofs), (3, [true; 3]), "hint after {after}s, last thought {idx}");
     }
 
     #[test]
