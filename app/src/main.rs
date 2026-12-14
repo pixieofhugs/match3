@@ -145,6 +145,8 @@ struct Play {
     intro: Option<&'static tutorial::Intro>,
     /// ElementIntro's pointed swap, drawn as the hint until any legal swap or an item use.
     guide: Option<(usize, usize)>,
+    /// The guide is the practice nudge's (#883): it points, but refuses no swap.
+    soft: bool,
     /// Swaps so far that made no goal progress (#883); `u8::MAX` once one did, so the practice nudge never fires.
     dry: u8,
     /// Seconds with no swap, tap or item in play, and the swap the idle hint pulses once that passes `hint_after`.
@@ -291,6 +293,7 @@ impl Play {
             start,
             intro: None,
             guide: None,
+            soft: false,
             dry: 0,
             idle: 0.0,
             hint: None,
@@ -698,7 +701,7 @@ fn practice_nudge(pl: &mut Play, save: &mut coven_meta::Save, level_no: u32) -> 
     let due = pl.dry == 3 && save.tutorial && !pl.deal.is_empty() && level_no > save.progress.reached && !save.practice_nudged.contains(&level_no);
     if due {
         save.practice_nudged.push(level_no);
-        pl.guide = pl.game.fair_move();
+        (pl.guide, pl.soft) = (pl.game.fair_move(), true);
     }
     due
 }
@@ -953,7 +956,7 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
     if pl.guide.is_some_and(|(a, c)| pl.game.clone().swap(a, c).is_none()) {
         pl.guide = None;
     }
-    let off_guide = pl.guide.is_some_and(|(a, c)| (a, c) != (i, j) && (c, a) != (i, j));
+    let off_guide = !pl.soft && pl.guide.is_some_and(|(a, c)| (a, c) != (i, j) && (c, a) != (i, j));
     let before = pl.game.cleared;
     let left = pl.game.goals.iter().map(|x| x.1).sum::<u32>() + pl.game.blockers_left();
     match if off_guide { None } else { pl.game.swap(i, j) } {
@@ -2480,6 +2483,23 @@ mod tests {
         assert!(!practice_nudge(&mut pl, &mut save, 12), "once per level, ever");
         (save.practice_nudged, save.progress.reached) = (vec![], 12);
         assert!(!practice_nudge(&mut pl, &mut save, 12), "never on a level already won");
+    }
+
+    #[test]
+    fn a_swap_off_the_nudged_pair_still_goes() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0012.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 12, 1);
+        let mut save = coven_meta::Save::new();
+        (save.progress.reached, pl.dry) = (11, 3);
+        assert!(practice_nudge(&mut pl, &mut save, 12));
+        let (a, c) = pl.guide.unwrap();
+        let (i, j) = pl.game.legal_moves().into_iter().find(|&(i, j)| (i, j) != (a, c) && (j, i) != (a, c)).expect("level 12 has a second legal swap");
+        let b = Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w };
+        sfx::set_on(false);
+        let h = pl.game.h;
+        swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
+        assert!(pl.swapped && pl.guide.is_none(), "the nudge's hand never blocks another swap");
     }
 
     #[test]
