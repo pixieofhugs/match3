@@ -36,6 +36,13 @@ TRACKS = {
     "music-home-rainyday-2":  ("music-shop-rainyday-2", 72, 0.0),
     "music-home-starrynight-1": ("music-shop-starrynight-1", 76, 0.0),
     "music-home-starrynight-2": ("music-shop-starrynight-2", 76, 0.0),
+    # more-bgm-bold.json (2026-12-13), as rendered
+    "music-board-6": ("music-board-6", 120, 0.0),
+    "music-board-7": ("music-board-7", 98, 0.0),
+    "music-board-8": ("music-board-8", 112, 0.0),
+    "music-board-9": ("music-board-9", 112, 0.0),
+    "music-hard-2":  ("music-hard-2-spliced", 98, 0.0),  # the take stopped dead twice; picks.txt says how it was spliced
+    "music-home-fairyball": ("music-shop-fairyball-2", 132, 0.0),
 }
 
 def decode(path):
