@@ -1846,6 +1846,7 @@ async fn main() {
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
+            Screen::BarnPlace if screens::barn_takes::state().is_some() => evs.extend(screens::barn_takes::draw(&jw)), // #448 prototype
             Screen::BarnPlace => evs.extend(screens::barn::draw(&mut save, &store, &jw)),
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::House if screens::research_takes::state().is_some() && screens::research_takes::line_take() => evs.extend(screens::research_takes::draw_line_take(&jw)), // #577 prototype

@@ -286,7 +286,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
 }
 
 /// A string of tiny warm lights swagged under the header; they only twinkle.
-fn lights(k: &Mock, now: f32) {
+pub(super) fn lights(k: &Mock, now: f32) {
     let m = k.m;
     for i in 0..13 {
         let x = 12.0 + i as f32 * 31.0;
@@ -306,7 +306,7 @@ fn basket_at(r: Rect, m: f32) -> Vec2 {
 /// animal, the lantern's flame and the dust in its light do. `t` is the collect moment, if it's running. True when
 /// the basket or the animal is tapped.
 #[allow(clippy::too_many_arguments)]
-fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: Option<f32>, e: f32, now: f32) -> bool {
+pub(super) fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: Option<f32>, e: f32, now: f32) -> bool {
     let m = k.m;
     let lit = s.lit > 0;
     let pts = lancet_pts(r);
@@ -438,11 +438,14 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: O
     let (at, idle_tap) = PRESSED.get();
     let (press, wiggle) = place::press(at, idle_tap);
     let wiggle = wiggle * m;
+    let proto = super::barn_takes::beast(jw, who, foot, 190.0 * m, now); // #448 prototype
+    if !proto {
     draw_ellipse(foot.x, foot.y - 4.0 * m, 82.0 * m * (1.0 - hop / 60.0), 12.0 * m, 0.0, fade(BLACK, 0.22));
     if su < 1.0 {
         beast(Animal::ALL[prev], foot, 190.0 * m * (1.0 + 0.04 * su), 0.0, 0.0, 1.0 - su);
     }
-    beast(who, foot + vec2(wiggle, -hop * m), 190.0 * m * press * (0.92 + 0.08 * ease(su)) * arrive, squash, breath, ease(su) * arrive.min(1.0));
+    }
+    if !proto { beast(who, foot + vec2(wiggle, -hop * m), 190.0 * m * press * (0.92 + 0.08 * ease(su)) * arrive, squash, breath, ease(su) * arrive.min(1.0)); }
     if su < 1.0 {
         for i in 0..8 {
             let q = foot + vec2(0.0, -80.0 * m) + Vec2::from_angle(i as f32 * TAU / 8.0) * (40.0 + 50.0 * su) * m;
@@ -480,7 +483,7 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: O
 
 /// An animal with its painted grass trimmed off, its feet at `foot`, `w` wide. `squash` > 0 squashes, `breath`
 /// stretches it a hair; both keep the feet planted.
-fn beast(who: Animal, foot: Vec2, w: f32, squash: f32, breath: f32, a: f32) {
+pub(super) fn beast(who: Animal, foot: Vec2, w: f32, squash: f32, breath: f32, a: f32) {
     let i = who as usize;
     ART.with(|t| {
         let t = &t[i];
@@ -505,7 +508,7 @@ pub(super) fn good(who: Animal, c: Vec2, w: f32, a: f32, tilt: f32) {
 }
 
 /// The barn door that ends the row, ajar on a moonlit meadow: where new animals will walk in (#448).
-fn door(jw: &Jewels, k: &Mock, c: Vec2, r: f32, now: f32) {
+pub(super) fn door(jw: &Jewels, k: &Mock, c: Vec2, r: f32, now: f32) {
     let m = k.m;
     let rect = Rect::new(c.x - r * 0.8, c.y - r * 1.1, r * 1.6, r * 2.1);
     let pts = lancet_pts(rect);
