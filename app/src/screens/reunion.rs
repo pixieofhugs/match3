@@ -52,7 +52,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
             jewel::sparkle(cc + vec2(0.0, -26.0 * m), 14.0 * m * (u * std::f32::consts::PI).sin(), 90.0 * u, WHITE);
         }
         draw_line(hook.x, hook.y, cc.x, cc.y - 26.0 * m, 1.5 * m, fade(SILVER, 0.8));
-        let gift = Locket::new(cc, 25.0 * m, if i == 0 { Gem::AMBER } else { Gem::ROSE }).draw(jw, &|c| {
+        let gift = Locket::new(cc, 25.0 * m, if i == 0 { Gem::AMBER } else { Gem::ROSE }).bright().ring(false).draw(jw, &|c| {
             if i == 0 {
                 icon::draw(Icon::Gift, c, 34.0 * m, WHITE);
             } else {
