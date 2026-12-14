@@ -1624,7 +1624,7 @@ async fn main() {
                 } else if icon_page {
                     icon::sheet(u);
                 } else if charm_page {
-                    ui::charm_icons::sheet(&jw, u, std::env::var("SIGILS_GALLERY").as_deref() == Ok("charms2"));
+                    ui::charm_icons::sheet(&jw, u, match std::env::var("SIGILS_GALLERY").as_deref() { Ok("charms2") => 24, Ok("charms3") => 34, _ => 0 });
                 } else if spell_page {
                     screens::spell_sheet(&jw);
                 } else if fx_page {

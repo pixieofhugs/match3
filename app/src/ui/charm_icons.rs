@@ -241,23 +241,69 @@ fn shapes(i: usize) -> (Vec<Vec<P>>, Vec<P>) {
                 [(6.0, 21.0), (3.0, 17.0), (3.0, 12.0)], [(3.0, 7.0), (7.0, 4.0), (12.0, 4.0)]]),
             arc((8.0, 9.5), 1.3, 0.0, 2.0 * PI), arc((12.5, 8.0), 1.3, 0.0, 2.0 * PI), arc((16.8, 9.5), 1.3, 0.0, 2.0 * PI), arc((7.2, 14.5), 1.3, 0.0, 2.0 * PI)], vec![]),
         // fresh air: an open arched window, a breeze coming in
-        _ => {
+        33 => {
             let mut w = vec![(4.0, 21.0)];
             w.extend(arc((12.0, 10.0), 8.0, PI, 2.0 * PI));
             w.extend([(20.0, 21.0), (4.0, 21.0)]);
             (vec![w, l(&[(12.0, 2.0), (12.0, 21.0)]), l(&[(4.0, 13.0), (20.0, 13.0)]), curves((6.0, 17.5), &[[(8.0, 15.5), (10.0, 19.5), (12.0, 17.5)], [(14.0, 15.5), (16.0, 19.5), (18.0, 17.5)]])],
                 vec![(16.0, 7.5)])
         }
+        // candle: a lit candle on its dish
+        34 => (vec![l(&[(8.5, 20.5), (8.5, 11.0), (15.5, 11.0), (15.5, 20.5)]), l(&[(5.0, 20.5), (19.0, 20.5)]), l(&[(12.0, 11.0), (12.0, 9.2)]),
+            curves((12.0, 2.5), &[[(15.0, 5.5), (14.8, 8.8), (12.0, 8.8)], [(9.2, 8.8), (9.0, 5.5), (12.0, 2.5)]]), l(&[(15.5, 11.0), (15.5, 13.5)])], vec![]),
+        // pray: hands pressed together
+        35 => {
+            let hand = |sx: f32| curves((12.0, 3.5), &[[(12.0 + 2.6 * sx, 4.5), (12.0 + 4.0 * sx, 9.0), (12.0 + 4.0 * sx, 13.0)]]).into_iter()
+                .chain([(12.0 + 7.0 * sx, 17.0), (12.0 + 4.5 * sx, 20.0), (12.0, 16.0)]).collect::<Vec<P>>();
+            (vec![hand(1.0), hand(-1.0), l(&[(12.0, 3.5), (12.0, 16.0)])], vec![(19.0, 4.5)])
+        }
+        // yoga: warrior pose, arms wide, front knee bent
+        36 => (vec![arc((12.0, 4.8), 2.4, 0.0, 2.0 * PI), l(&[(12.0, 7.4), (12.0, 13.5)]), l(&[(2.5, 9.5), (21.5, 9.5)]),
+            l(&[(12.0, 13.5), (17.0, 15.5), (17.5, 21.5)]), l(&[(12.0, 13.5), (5.0, 21.5)]), l(&[(3.0, 21.5), (21.0, 21.5)])], vec![]),
+        // learn: a pencil
+        37 => {
+            let (n, h) = (vec2(1.0, 1.0).normalize() * 2.3, |v: Vec2| (v.x, v.y));
+            let (tip, a, e, b) = (vec2(4.5, 19.5), vec2(8.0, 16.0), vec2(15.5, 8.5), vec2(18.0, 6.0));
+            (vec![vec![h(tip), h(a + n), h(b + n), h(b - n), h(a - n), h(tip)], l(&[h(a + n), h(a - n)]), l(&[h(e + n), h(e - n)])], vec![(19.5, 17.0)])
+        }
+        // veggies: a carrot and its leaves
+        38 => (vec![curves((4.5, 20.5), &[[(8.0, 16.0), (11.0, 12.0), (13.0, 9.0)], [(14.5, 7.5), (17.0, 9.0), (15.5, 11.0)], [(12.0, 14.5), (8.0, 18.0), (4.5, 20.5)]]),
+            l(&[(9.0, 15.0), (10.5, 16.0)]), l(&[(11.5, 11.8), (13.0, 12.8)]), l(&[(15.5, 8.0), (16.0, 2.5)]), l(&[(15.5, 8.0), (19.5, 4.0)]), l(&[(15.5, 8.0), (21.0, 7.5)])], vec![]),
+        // phone down: a phone asleep, a moon on its screen
+        39 => {
+            let mut b = arc((9.5, 5.5), 2.5, PI, 1.5 * PI);
+            b.extend(arc((14.5, 5.5), 2.5, 1.5 * PI, 2.0 * PI));
+            b.extend(arc((14.5, 18.5), 2.5, 0.0, 0.5 * PI));
+            b.extend(arc((9.5, 18.5), 2.5, 0.5 * PI, PI));
+            b.push(b[0]);
+            let mut m = arc((12.0, 12.0), 3.6, deg(60.0), deg(300.0));
+            m.extend(arc((14.2, 12.0), 3.1, deg(237.0), deg(123.0)).into_iter().skip(1));
+            (vec![b, m, l(&[(10.5, 19.0), (13.5, 19.0)])], vec![(20.0, 4.0)])
+        }
+        // bath: a tub, a tap and bubbles
+        40 => (vec![l(&[(3.0, 12.0), (21.0, 12.0)]), curves((4.0, 12.0), &[[(4.0, 18.0), (6.0, 19.0), (9.0, 19.0)]]).into_iter().chain([(15.0, 19.0)])
+                .chain(curves((15.0, 19.0), &[[(18.0, 19.0), (20.0, 18.0), (20.0, 12.0)]]).into_iter().skip(1)).collect(),
+            l(&[(7.0, 19.0), (6.0, 21.5)]), l(&[(17.0, 19.0), (18.0, 21.5)]), l(&[(5.0, 12.0), (5.0, 5.5), (8.5, 5.5), (8.5, 7.0)]),
+            arc((12.0, 9.0), 1.8, 0.0, 2.0 * PI), arc((15.8, 7.2), 1.3, 0.0, 2.0 * PI), arc((18.3, 9.8), 1.0, 0.0, 2.0 * PI)], vec![]),
+        // yarn: a ball of yarn, its strand trailing off
+        41 => (vec![arc((11.0, 11.5), 7.5, 0.0, 2.0 * PI), curves((5.0, 7.0), &[[(9.0, 8.5), (13.0, 13.5), (13.5, 18.8)]]), curves((8.0, 4.5), &[[(12.0, 6.0), (16.5, 10.5), (17.5, 15.0)]]),
+            curves((4.0, 12.5), &[[(7.0, 13.0), (9.0, 15.5), (9.0, 18.5)]]), curves((16.5, 16.5), &[[(19.5, 18.0), (22.0, 20.0), (19.0, 22.0)]])], vec![]),
+        // laugh: happy closed eyes and a big open smile
+        42 => (vec![arc((12.0, 12.5), 8.5, 0.0, 2.0 * PI), l(&[(7.5, 11.0), (9.0, 9.3), (10.5, 11.0)]), l(&[(13.5, 11.0), (15.0, 9.3), (16.5, 11.0)]),
+            l(&[(8.0, 14.0), (16.0, 14.0)]), curves((16.0, 14.0), &[[(16.0, 18.5), (8.0, 18.5), (8.0, 14.0)]])], vec![]),
+        // write a letter: an envelope with a heart seal
+        _ => (vec![l(&[(3.0, 6.0), (21.0, 6.0), (21.0, 19.0), (3.0, 19.0), (3.0, 6.0)]), l(&[(3.0, 6.0), (12.0, 13.0), (21.0, 6.0)]), heart((12.0, 14.2), 0.45)], vec![]),
     }
 }
 
 /// (label, mana gem) for each of the 24, in the order of `shapes`.
-const SET: [(&str, usize); 34] = [
+const SET: [(&str, usize); 44] = [
     ("water", 4), ("stretch", 2), ("breathe", 1), ("walk", 3), ("vitamins", 0), ("eat something", 1), ("tea", 1), ("shower", 4),
     ("teeth", 4), ("rest eyes", 5), ("sunshine", 2), ("go outside", 3), ("text a friend", 0), ("hug someone", 0), ("say hi", 2), ("pet a pet", 1),
     ("kind words", 0), ("tidy up", 5), ("plants", 3), ("journal", 5), ("music", 5), ("dance", 2), ("just rest", 5), ("kitchen", 1),
     ("meditate", 5), ("read", 4), ("bedtime", 5), ("call someone", 0), ("gratitude", 2), ("skincare", 0), ("laundry", 4), ("dishes", 4),
     ("make art", 1), ("fresh air", 3),
+    ("candle", 1), ("pray", 2), ("yoga", 3), ("learn", 4), ("veggies", 1), ("phone down", 5), ("bath", 4), ("yarn", 0), ("laugh", 2), ("letter", 0),
 ];
 
 /// One icon `s` px across about `c` in mana `gem`; `lit` false draws it idle (silver, no halo).
@@ -276,11 +322,10 @@ pub fn draw(i: usize, c: Vec2, s: f32, gem: usize, lit: bool) {
 }
 
 /// The sheet: all 24 lit on their lockets with names, then the four defaults idle and lit at garland size.
-pub fn sheet(jw: &Jewels, u: f32, page2: bool) {
+pub fn sheet(jw: &Jewels, u: f32, first: usize) {
     let m = 540.0 / 390.0 * u;
     let w = screen_width();
-    text(Style::Gallery.px(22.0 * m).tint(GALLERY_INK).drop(Drop::None), if page2 { "body charm icons · ten more" } else { "body charm icons · round 1" }, vec2(w / 2.0, 52.0 * m), 0.5);
-    let first = if page2 { 24 } else { 0 };
+    text(Style::Gallery.px(22.0 * m).tint(GALLERY_INK).drop(Drop::None), match first { 0 => "body charm icons · round 1", 24 => "body charm icons · ten more", _ => "body charm icons · and ten more" }, vec2(w / 2.0, 52.0 * m), 0.5);
     for (i, &(name, gem)) in SET.iter().enumerate().skip(first).take(24) {
         let (row, col) = ((i - first) / 4, (i - first) % 4);
         let c = vec2(w / 2.0 + (col as f32 - 1.5) * 88.0 * m, 120.0 * m + row as f32 * 96.0 * m);
