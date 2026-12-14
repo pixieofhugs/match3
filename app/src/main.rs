@@ -147,6 +147,11 @@ struct Play {
     guide: Option<(usize, usize)>,
     /// The guide is the practice nudge's (#883): it points, but refuses no swap.
     soft: bool,
+    /// The leftover moves when the level was won (#869): the spare sparks the finale bursts and the Win card shows.
+    spare: u32,
+    /// Seconds into the finale while it runs, and whether it is over (a loss has none).
+    finale: Option<f32>,
+    sparked: bool,
     /// Swaps so far that made no goal progress (#883); `u8::MAX` once one did, so the practice nudge never fires.
     dry: u8,
     /// Seconds with no swap, tap or item in play, and the swap the idle hint pulses once that passes `hint_after`.
@@ -171,14 +176,14 @@ fn hint_after(level_no: usize) -> f32 {
 
 /// `Some(first)` on every frame the finished level has settled, `first` true only the once: the log line runs on `first`, but the end event is sent every settled frame, since `Flow::step` drops events while busy.
 fn end_due(pl: &mut Play) -> Option<bool> {
-    let settled = pl.queue.is_empty() && pl.dust.iter().all(|d| !d.tally) && pl.over();
+    let settled = pl.queue.is_empty() && pl.dust.iter().all(|d| !d.tally) && pl.over() && (pl.sparked || !pl.game.won());
     settled.then(|| !std::mem::replace(&mut pl.ended, true))
 }
 
 /// Pays the level's end once, on the frame core decides it, so a restart or a kill mid-cascade can't lose it (#485).
 fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) -> Option<(Option<coven_meta::garden::Species>, [u32; 6])> {
     if pl.game.won() && !pl.credited {
-        (pl.credited, save.run) = (true, None);
+        (pl.credited, save.run, pl.spare) = (true, None, pl.game.moves_left);
         let (s, mana) = save.level_won(idx, pl.game.cleared, seed, pl.game.moves_left);
         return Some((Some(s), mana));
     }
@@ -294,6 +299,9 @@ impl Play {
             intro: None,
             guide: None,
             soft: false,
+            spare: 0,
+            finale: None,
+            sparked: false,
             dry: 0,
             idle: 0.0,
             hint: None,
@@ -445,7 +453,7 @@ fn start_intro(pl: &mut Play, save: &coven_meta::Save, level_no: u32, teach: Opt
     if shape.is_some() {
         pl.shown = pl.game.cells.clone(); // a planted shape rewrote gems
     }
-    pl.guide = combo.or(blocker).or(shape).or_else(|| pl.intro.and_then(|_| pl.game.bot_move())).or(teach);
+    (pl.guide, pl.soft) = (combo.or(blocker).or(shape).or_else(|| pl.intro.and_then(|_| pl.game.bot_move())).or(teach), false);
 }
 
 /// Cast: each picked charm's piece is already on its cell; spend its use, start its flight and its pulse.
@@ -717,6 +725,44 @@ fn swipe_dismisses_intro(pl: &mut Play, save: &mut coven_meta::Save) -> bool {
     true
 }
 
+const SPARK_EVERY: f32 = 0.06;
+const SPARK_MOST: u32 = 20; // 1.2 s of sparks; past 20 moves each spark pops two gems or more
+
+/// The spare sparks (#869): the level is won with moves left, so each move throws a spark from the moves orb at a random
+/// gem, which pops in its colour (shown only: no power pieces, no cascade, no score). A tap, or calm, skips to the end.
+/// The pay is already in the save; this only shows it.
+fn spare_sparks(pl: &mut Play, b: &Board, u: f32, dt: f32, tap: bool) {
+    if !pl.game.won() || !pl.credited || pl.sparked {
+        return;
+    }
+    if pl.spare == 0 || screen::reduced() {
+        pl.game.moves_left = 0;
+        pl.sparked = true;
+        return;
+    }
+    let t = pl.finale.get_or_insert(0.0);
+    *t += dt;
+    let per = pl.spare.div_ceil(SPARK_MOST);
+    let due = if tap { u32::MAX } else { (*t / SPARK_EVERY) as u32 + 1 };
+    let (hud, now) = (Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).hud, get_time() as f32);
+    let orb = hud + vec2(SPELL.0, SPELL.1) * 540.0 / 390.0 * u;
+    while pl.game.moves_left > 0 && (pl.spare - pl.game.moves_left).div_ceil(per) < due {
+        let n = per.min(pl.game.moves_left);
+        pl.game.moves_left -= n;
+        for _ in 0..n {
+            let gems: Vec<usize> = (0..pl.shown.len()).filter(|&i| matches!(pl.shown[i], Cell::Gem(_))).collect();
+            let Some(&i) = gems.get(macroquad::rand::gen_range(0, gems.len().max(1))) else { break };
+            let Some(c) = pl.shown[i].color() else { break };
+            pl.shown[i] = Cell::Empty;
+            let first = pl.dust.len();
+            jewel::burst(b.center(i), b.cs * 0.34, GEMS[c as usize], None, &mut pl.dust);
+            pl.dust[first..].iter_mut().for_each(|d| d.tally = false);
+            pl.fx.push((effects::Fx::Spark { from: orb }, i, now));
+        }
+    }
+    pl.sparked = pl.game.moves_left == 0;
+}
+
 /// `teach`: the tutorial is on, so arming an item says what it does.
 fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teach: bool) {
     dead_hook(pl);
@@ -870,6 +916,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
         }
         return;
     }
+    spare_sparks(pl, b, u, dt, is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some() || TOUCHED.get());
     if pl.over() || pl.frozen {
         return;
     }
@@ -958,12 +1005,12 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
     }
     let off_guide = !pl.soft && pl.guide.is_some_and(|(a, c)| (a, c) != (i, j) && (c, a) != (i, j));
     let before = pl.game.cleared;
-    let left = pl.game.goals.iter().map(|x| x.1).sum::<u32>() + pl.game.blockers_left();
+    let left = pl.game.goal_left();
     match if off_guide { None } else { pl.game.swap(i, j) } {
         Some(steps) => {
             pl.rec.moves.push((0, i as u32, j as u32));
             pl.guide = None;
-            let progress = pl.game.goals.iter().map(|x| x.1).sum::<u32>() + pl.game.blockers_left() < left;
+            let progress = pl.game.goal_left() < left;
             pl.dry = if progress { u8::MAX } else { pl.dry.saturating_add(1) };
             log::log("swap", &format!("i={i} j={j} cascades={}", steps.len()));
             (pl.swapped, pl.touched) = (true, true);
@@ -1162,6 +1209,13 @@ async fn main() {
     match end_hook(test_run, std::env::var("SIGILS_END").ok()) {
         Some(true) => {
             pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
+            // SIGILS_MOVES=n leaves n moves, SIGILS_CLEARED=a,b,c,.. the gems cleared per colour: shots of the finale and the stamps
+            if let Some(n) = std::env::var("SIGILS_MOVES").ok().and_then(|v| v.parse().ok()) {
+                pl.game.moves_left = n;
+            }
+            for (c, n) in std::env::var("SIGILS_CLEARED").iter().flat_map(|v| v.split(',')).enumerate().take(6) {
+                pl.game.cleared[c] = n.parse().unwrap_or(0);
+            }
             mode = Screen::Play;
         }
         Some(false) => {
@@ -1816,7 +1870,7 @@ async fn main() {
                     }
                     if let Some(first) = end_due(&mut pl) {
                         if first {
-                            let left: u32 = pl.game.goals.iter().map(|g| g.1).sum::<u32>() + pl.game.blockers_left();
+                            let left = pl.game.goal_left();
                             log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, pl.game.moves_left));
                             pl.end_t = 0.0;
                             if pl.game.won() {
@@ -2500,6 +2554,39 @@ mod tests {
         let h = pl.game.h;
         swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
         assert!(pl.swapped && pl.guide.is_none(), "the nudge's hand never blocks another swap");
+    }
+
+    #[test]
+    fn dry_counts_swaps_without_goal_progress_until_one_makes_it() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0012.txt")).unwrap()).unwrap();
+        let dryest = |pl: &Play| pl.game.legal_moves().into_iter().find(|&(i, j)| { let mut g = pl.game.clone(); g.swap(i, j).is_some() && g.goal_left() == pl.game.goal_left() });
+        let mut pl = (1..60).map(|seed| Play::new(&level, 12, seed)).find(|pl| dryest(pl).is_some()).expect("some deal has a swap that makes no goal progress");
+        let b = Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w };
+        sfx::set_on(false);
+        let h = pl.game.h;
+        let dry = dryest(&pl).unwrap();
+        swipe(&mut pl, &b, h, dry.0, b.center(dry.1) - b.center(dry.0));
+        assert_eq!(pl.dry, 1);
+        let (i, j) = pl.game.fair_move().expect("a fair move");
+        swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
+        assert_eq!(pl.dry, u8::MAX);
+    }
+
+    #[test]
+    fn a_new_intro_clears_the_nudges_soft_guide() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let mut pl = Play::new(&level, 1, 1);
+        pl.soft = true;
+        start_intro(&mut pl, &coven_meta::Save::new(), 1, None);
+        let (a, c) = pl.guide.expect("level 1's lesson points");
+        let (i, j) = pl.game.legal_moves().into_iter().find(|&(i, j)| (i, j) != (a, c) && (j, i) != (a, c)).expect("a second legal swap");
+        let b = Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w };
+        sfx::set_on(false);
+        let h = pl.game.h;
+        swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
+        assert!(!pl.soft && !pl.swapped, "the lesson's hand locks again");
     }
 
     #[test]
