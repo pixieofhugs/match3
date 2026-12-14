@@ -163,3 +163,15 @@ fn no_told_era_save_hears_the_levels_the_new_curve_gave() {
     assert_eq!((s.progress.level(), s.told), (5, 3), "400 XP: level 3 on #12's curve, 5 on #855's");
     assert!(!s.news().is_empty() && s.news().iter().all(|r| r.0 == 4 || r.0 == 5), "only levels 4 and 5 are news");
 }
+
+#[test]
+fn no_told_era_save_gets_the_pots_its_new_level_unlocked() {
+    let s = load("v1_no_told"); // 3 pots on disk, 400 XP: level 5 on #855's curve, which has 4 pots
+    assert_eq!(s.garden.pots.len(), xp::pots(5));
+}
+
+#[test]
+fn no_told_era_save_with_purple_mana_keeps_violet_open() {
+    let s = load("v1_no_told_purple"); // 80 XP is level 3 now, but it held purple mana
+    assert_eq!(s.progress.xp, xp::xp_for(4), "violet opens at level 4");
+}

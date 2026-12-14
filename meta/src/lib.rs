@@ -262,13 +262,18 @@ impl Save {
         if save.version != SAVE_VERSION {
             return Err(format!("save version {} (this build reads {SAVE_VERSION})", save.version));
         }
-        // files from before XP could already pour violet: keep that open
+        // files from before XP, or before the #855 curve (no `told`), could already pour violet: keep that open
         let g = &save.garden;
-        if v.get("progress").is_none() && (g.mana[garden::PURPLE as usize] > 0 || g.pots.iter().any(|p| matches!(p, Some(garden::Bud::Crystal(_))))) {
+        if (v.get("progress").is_none() || v.get("told").is_none()) && (g.mana[garden::PURPLE as usize] > 0 || g.pots.iter().any(|p| matches!(p, Some(garden::Bud::Crystal(_))))) {
             save.progress.xp = save.progress.xp.max(xp::xp_for(xp::level_of(xp::Unlock::Colour(garden::PURPLE)).unwrap_or(2)));
         }
         if v.get("told").is_none() {
             save.told = xp::old_level(save.progress.xp);
+        }
+        // a curve change can lift the level with no settle, so the pots it unlocks are still missing
+        let pots = xp::pots(save.progress.level());
+        if save.garden.pots.len() < pots {
+            save.garden.pots.resize(pots, None);
         }
         // saves from #145 on hold `wins` but no `reached`: seed it once, so the kingdom keeps its beads
         if v.get("progress").is_some_and(|p| p.get("reached").is_none()) {

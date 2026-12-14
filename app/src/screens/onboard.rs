@@ -254,7 +254,7 @@ fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &cr
 
     whisper(k, 420.0, say::TITLE_ASK);
     let on = TITLES.iter().position(|x| *x == me.title).unwrap_or(usize::MAX);
-    // the title is the pronoun pick (#809): her art follows it live
+    // the title is the pronoun pick (#809): her art follows it until an outfit is worn
     if let Some(i) = control::tags(jw, k, 446.0, &say::TITLES, on) {
         (me.title, me.pronouns) = (TITLES[i], TITLES[i].pronouns());
     }

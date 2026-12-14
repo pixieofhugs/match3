@@ -7,7 +7,7 @@ use coven_meta::garden::{Bud, Rarity};
 use coven_meta::Save;
 
 const KINDS: [&str; 5] = ["veggie", "fruit", "mushroom", "flower", "carnivorous plant"];
-const LINES: [&str; 4] = ["\u{201c}it grew! can I taste it?\u{201d}", "\u{201c}look how pretty it is!\u{201d}", "\u{201c}you grew this with your focus!\u{201d}", "\u{201c}it smells like starlight\u{201d}"];
+const LINES: [&str; 4] = ["\u{201c}it grew! can i taste it?\u{201d}", "\u{201c}look how pretty it is!\u{201d}", "\u{201c}you grew this with your focus!\u{201d}", "\u{201c}it smells like starlight\u{201d}"];
 
 /// The shimmer: a soft glow and four sparkles circling `c`, `r` out. Drawn over a shimmer bloom anywhere it shows.
 pub fn shimmer(jw: &Jewels, c: Vec2, r: f32, now: f32) {

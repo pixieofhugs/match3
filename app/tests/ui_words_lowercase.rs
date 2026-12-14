@@ -64,7 +64,7 @@ fn ui_words_are_lowercase() {
         let lines: Vec<&str> = src.lines().collect();
         for (n, lit) in literals(&src) {
             let line = lines[n - 1];
-            if !(SHOWN.iter().any(|s| line.contains(s)) || (f.starts_with(root.join("src/screens")) && in_static_str_fn(&lines, n - 1))) || DISPLAY.iter().any(|d| line.contains(d)) {
+            if !(SHOWN.iter().any(|s| line.contains(s)) || (f.starts_with(root.join("src/screens")) && in_static_str_fn(&lines, n - 1))) || (DISPLAY.iter().any(|d| line.contains(d)) && !line.contains("format!(")) {
                 continue;
             }
             for w in capitals(&lit).into_iter().filter(|w| !allow.contains(w)) {

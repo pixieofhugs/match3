@@ -128,7 +128,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
     text(Style::Label.px(13.0 * m).tint(LABEL), &me.cleaned().fill("{their} name"), vec2(x(16.0), y(282.0)), 0.0);
     hit_field |= name_field(me, k.r(16.0, 294.0, 358.0, 48.0));
 
-    // the title is the pronoun pick (#809): her art follows it live
+    // the title is the pronoun pick (#809): her art follows it until an outfit is worn
     text(Style::Label.px(13.0 * m).tint(LABEL), "title", vec2(x(16.0), y(366.0)), 0.0);
     let on = TITLES.iter().position(|t| *t == me.title).unwrap_or(usize::MAX);
     if let Some(i) = Segmented::new(k.r(16.0, 376.0, 358.0, 56.0), &["princess", "prince", "royal", "none"], on).draw() {
@@ -143,7 +143,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
             text(Style::Label.px(13.0 * m).tint(SILVER), label, vec2(r.center().x, r.y + 52.0 * m), 0.5);
         };
         if Tile::new(k.r(16.0 + i as f32 * 123.3, 464.0, 111.3, 70.0), me.outfit as usize == i).draw(jw, &card).tapped {
-            me.outfit = i as u8; // main.rs dresses the rig from this
+            (me.worn, me.outfit) = (Some(i as u8), i as u8); // the chibi wears it and main.rs dresses the rig from `outfit`
         }
     }
 
