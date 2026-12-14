@@ -4174,7 +4174,7 @@ fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run:
     }
 }
 
-/// ACE-Step tracks by slot. Each role (home, board, focus) rotates through its slots; hard levels get the boss track.
+/// ACE-Step tracks by slot. Each role (home, board, focus, hard) rotates through its slots; hard levels rotate the boss tracks.
 /// Molly picks which become defaults, shop items or unlockables later; for now everything rotates.
 const TRACKS: [&[u8]; 24] = [
     include_bytes!("../audio/music-home.ogg"),
