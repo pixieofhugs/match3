@@ -1,38 +1,49 @@
 //! The Focus, Home, Care and First-run screens, one module each (design/ui/README.md).
 //! Each `draw` paints its screen to the mockup and returns the tap it saw; routes live in `screen.rs`.
-//! Pieces only these screens share live here; the older ones stay in main.rs.
+//! Pieces only these screens share live here; the house frame and goal art are in `ui/frame.rs` and `ui/goal.rs`.
 use crate::*;
 
 pub mod apps;
+pub mod bank_empty;
 pub mod barn;
 pub mod bloom;
+pub mod board;
 pub mod body_charms;
 pub mod break_over;
 pub mod caves;
 pub mod create;
+pub mod editor;
 pub mod feed;
 pub mod focus_done;
 pub mod focus_run;
 pub mod focus_setup;
+pub mod gallery;
 mod last_cast;
 mod parts;
 pub mod road;
 pub use parts::*;
 pub mod garden;
 pub mod herbarium;
+pub mod hud;
 pub mod house_map;
 pub mod intro;
 pub mod journal;
 pub mod kitchen;
+pub mod level_start;
+pub mod lose;
+pub mod main_screen;
+pub mod pause;
 pub mod onboard;
 pub mod place;
 pub mod poke;
 pub mod pot_sheet;
 pub mod reunion;
+pub mod settings;
 pub mod stop_nudge;
 pub mod stats;
 pub mod sweep;
 pub mod thoughts;
+pub mod win;
 
 pub use coven_meta::garden::{name as colour_name, GEM_NAMES, MANA};
 pub use crate::ui::voice::*;
