@@ -6,7 +6,7 @@
   "bumbleina": null,
   "gifted": true,
   "garden": {
-    "pots": [{ "plant": "tomato" }, null, { "plant": "daisy" }],
+    "pots": [{ "plant": "tomato" }, null, { "plant": "daisy" }, null],
     "seeds": [],
     "mana": [0, 0, 3, 0, 0, 0],
     "herbarium": [],
