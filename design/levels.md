@@ -91,13 +91,13 @@ Every **New** level above opens with a one-card intro: the element's art, one li
 ## Win rates
 The curve tool is the **Fair** autoplayer (`Game::fair_move`): it judges a move by its first wave only and never peeks at the refill, so it plays closest to a person. The greedy bot (`winrate`) peeks at refills, which flatters jar levels by up to 60 points (#773), so it stays as a reference column only. 200 seeds per level; tier comes from the level file (`hard` line, "medium" in the header, else easy).
 
-The Fair column was rerun for all 100 levels (200 seeds) after #918 and #920; the greedy column and its tier means were not. Bands the Fair column must sit in: easy/relief at least 85%; medium 70-88%; HARD 45-65% and below every medium in its chapter; every HARD followed by relief. An `#[ignore]` test (`tier_matches_fair_band`, `RUNS=100 cargo test --release --test autoplay tier_matches -- --ignored`) fails when a level in 14-100 sits outside its tier's band.
+The Fair column was rerun for all 100 levels (200 seeds) after #918 and #920; the greedy column and its tier means were not. Bands the Fair column must sit in: easy/relief at least 85%; medium 70-88%; HARD 45-65% and below every medium in its chapter; every HARD followed by relief. An `#[ignore]` test (`tier_matches_fair_band`, `RUNS=100 cargo test --release --test autoplay tier_matches -- --ignored`) fails when a level in 14-100 sits outside its tier's band, with 2.5 standard errors of slack (12.5 points at RUNS=100), so 16 and 68 (medium, 90%) and 100 (HARD, 44%) pass while sitting just outside the stated bands.
 
 | tier | levels | Fair | greedy |
 |---|---|---|---|
-| easy | 43 | 98.5% | 98.6% |
-| medium (incl. 2 medium-hard) | 50 | 82.9% | 83.9% |
-| HARD | 14 | 54.9% | 59.5% |
+| easy | 42 | 98.5% | 98.6% |
+| medium (incl. 2 medium-hard) | 45 | 82.8% | 83.9% |
+| HARD | 13 | 54.8% | 59.5% |
 
 ### Levels 30-100 retune (#773)
 Jar levels were walls under Fair (49-52 cost about 390 focus minutes together), stone levels 56-58 had 15-27 spare moves, and HARD 54, 60, 69, 87, 88 were easier than their mediums. Fixes are moves only, except level 52, which went to 4 colours (it would have needed 50 moves). Jar levels 50, 51, 59, 71 and 99 were already at 4 colours and there is no per-level jar-charge knob, so they run 55-78 moves. `BURST` is unchanged. Level pay for `sim` (`meta/src/level_pay.rs`) is regenerated from the Fair bot.
