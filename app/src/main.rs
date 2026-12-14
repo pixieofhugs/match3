@@ -1173,6 +1173,17 @@ async fn main() {
     // desktop testing (needs a numeric SIGILS_BANK): SIGILS_LEVEL=n plays level n (with SIGILS_SCREEN=play)
     if let Some(n) = std::env::var("SIGILS_LEVEL").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)).filter(|_| test_run) {
         (idx, pl) = (n - 1, dealt(&levels[n - 1], n, seed, &save));
+        if screens::par_takes::kind() {
+            // #858 prototype: the kinder sky's gifts, or its cleared clouds
+            let w = pl.game.w;
+            if screens::par_takes::kind_clouds() {
+                screens::par_takes::clear(&mut pl.game.cells);
+            } else {
+                screens::par_takes::tuck(&mut pl.game.cells, w);
+            }
+            pl.shown = pl.game.cells.clone();
+            pl.blockers = pl.game.blockers_left();
+        }
     }
     // a level left mid-play when the app was killed comes back as it was, under Pause (#633); one that can't replay is dropped
     let resumed = match save.run.take().filter(|r| r.level < levels.len()).and_then(|r| Play::resume(&levels[r.level], &r, &save)) {
@@ -1612,6 +1623,9 @@ async fn main() {
         let u = screen_width().min(screen_height() * 0.5625) / 540.0;
         clear_background(NIGHT);
         screens::plate();
+        if screens::par_takes::kind() {
+            screens::par_takes::dawn(); // #858 prototype
+        }
         for s in &stars {
             draw_circle(s.x * screen_width(), s.y * screen_height(), 1.5 * u, WHITE.with_alpha(0.35));
         }

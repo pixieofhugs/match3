@@ -26,6 +26,17 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
     let items = goal_items(pl, true);
     let g0 = 3 + items.len();
     // each picked charm's piece glows on the dimmed board at the cell it will land on (#428)
+    // #858 prototype: a kinder sky's gifts glow where she tucked them, like picked charms
+    for i in screens::par_takes::GIFTS.with(|g| g.borrow().clone()) {
+        let (c, pulse) = (b.center(i), 0.5 + 0.5 * (now * 3.0).sin());
+        jw.glow(c, b.cs * (1.0 + 0.3 * pulse), fade(Color::new(1.0, 0.72, 0.6, 1.0), 0.55 + 0.25 * pulse));
+        if screens::par_takes::kind_clouds() {
+            // where a cloud was: a faint ghost of it drifting off, and a sparkle
+            jw.cloud(c + vec2(b.cs * 0.25, -b.cs * (0.3 + 0.1 * pulse)), b.cs * 0.3, 1, now, 900 + i as u32);
+            jewel::sparkle(c + vec2(-b.cs * 0.3, -b.cs * 0.3), b.cs * 0.18 * pulse, 0.0, WHITE);
+        }
+        draw_piece(jw, pl.game.cells[i], c, b.cs * 0.34, fall(b, c, pl.game.cells.len()), now, pl.ids[i], Pose { scale: 1.0 + 0.07 * pulse, halo: 1.4, ..Default::default() });
+    }
     for &(i, _) in pl.charm_at.iter().flatten() {
         let (c, pulse) = (b.center(i), 0.5 + 0.5 * (now * 4.0).sin());
         // dimmer under the goal row and the garland, so a goal's "×n" stays readable
@@ -65,9 +76,6 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
         Some('a') => screens::par_takes::tide(jw, c, 74.0 * 96.0 / 150.0 * m, par as f32 / pl.game.moves_left.max(1) as f32, true, now, m),
         Some('b') => screens::par_takes::chip(jw, k.p(195.0, if hard { 188.0 } else { 162.0 }), par, now, m),
         _ => {}
-    }
-    if screens::par_takes::kind() {
-        screens::par_takes::kind_chip(jw, k.p(195.0, 162.0), now, m);
     }
     // what the spell needs: each goal's art and "×n" (brambles say "clear all" under theirs)
     let extra = matches!(screens::par_takes::take(), Some('r' | 'g')) as usize; // #858 prototype: the bonus slot

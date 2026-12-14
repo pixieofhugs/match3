@@ -11,7 +11,71 @@ pub(crate) fn take() -> Option<char> {
     env("SIGILS_PAR").and_then(|v| v.chars().next())
 }
 pub(crate) fn par_won() -> bool { env("SIGILS_PARWIN").is_some() }
-pub(crate) fn kind() -> bool { env("SIGILS_KIND").is_some() }
+/// SIGILS_KIND=on: this try is a kinder sky. SIGILS_KIND=offer: Lose offers one.
+pub(crate) fn kind() -> bool { env("SIGILS_KIND").is_some_and(|v| v != "offer") }
+/// SIGILS_KIND=clouds: the kinder sky blows a third of the gloom clouds away instead of tucking in gifts.
+pub(crate) fn kind_clouds() -> bool { env("SIGILS_KIND").is_some_and(|v| v == "clouds") }
+
+/// A kinder sky, take 2: she blows every third gloom cloud away (the topmost first), leaving a fresh gem, so the
+/// level's cloud goal really is smaller. The cleared cells go in GIFTS for LevelStart's puff.
+pub(crate) fn clear(cells: &mut [coven_core::Cell]) {
+    use coven_core::Cell;
+    let clouds: Vec<usize> = (0..cells.len()).filter(|&i| matches!(cells[i], Cell::Cloud(_))).collect();
+    let mut got = Vec::new();
+    for (k, &i) in clouds.iter().enumerate() {
+        if k % 3 == 0 {
+            cells[i] = Cell::Gem((jewel::hash(i as u32, 77) * 5.0) as u8 % 5);
+            got.push(i);
+        }
+    }
+    GIFTS.with(|g| *g.borrow_mut() = got);
+}
+pub(crate) fn kind_offer() -> bool { env("SIGILS_KIND").is_some_and(|v| v == "offer") }
+
+thread_local! {
+    /// The cells her gifts were tucked into, for LevelStart's glow.
+    pub static GIFTS: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A kinder sky: she tucks three power pieces (row, column, bomb) into the dealt board, spread out, each keeping
+/// its gem's colour. Visible, announced, never a refill bias.
+pub(crate) fn tuck(cells: &mut [coven_core::Cell], w: usize) {
+    use coven_core::{Cell, Power};
+    let h = cells.len() / w;
+    let spots = [(1, h / 3), (w - 2, h / 2), (w / 2, 2 * h / 3)];
+    let mut got = Vec::new();
+    for (k, (x, y)) in spots.into_iter().enumerate() {
+        // the nearest plain gem to the spot
+        let Some(i) = (0..cells.len()).filter(|&i| matches!(cells[i], Cell::Gem(_))).min_by_key(|&i| (i % w).abs_diff(x) + (i / w).abs_diff(y)) else { continue };
+        if let Cell::Gem(c) = cells[i] {
+            cells[i] = Cell::Special(c, [Power::Row, Power::Col, Power::Bomb][k]);
+            got.push(i);
+        }
+    }
+    GIFTS.with(|g| *g.borrow_mut() = got);
+}
+
+/// The kinder sky's dawn: a warm rose-peach light rising from the bottom of the screen, behind everything.
+pub(crate) fn dawn() {
+    let (w, h) = (screen_width(), screen_height());
+    let warm = Color::new(1.0, 0.68, 0.62, 0.30);
+    let clear = Color::new(0.85, 0.6, 0.85, 0.0);
+    // one soft gradient quad, bottom edge warm, fading out by 55% up
+    super::quad(vec2(0.0, h), vec2(w, h), vec2(w, h * 0.45), vec2(0.0, h * 0.45), warm, clear);
+}
+
+/// The offer's charm face: a little sun rising out of a cloud.
+pub(crate) fn kind_face(jw: &Jewels, c: Vec2, r: f32, now: f32) {
+    let sun = c + vec2(0.18 * r, -0.2 * r);
+    jw.glow(sun, 0.9 * r, fade(GLOW_GOLD, 0.45));
+    draw_circle(sun.x, sun.y, 0.3 * r, Color::new(1.0, 0.82, 0.5, 1.0));
+    for i in 0..8 {
+        let a = i as f32 * TAU / 8.0 + now * 0.3;
+        let (p0, p1) = (sun + Vec2::from_angle(a) * 0.4 * r, sun + Vec2::from_angle(a) * 0.55 * r);
+        draw_line(p0.x, p0.y, p1.x, p1.y, 0.06 * r, fade(CREAM, 0.8));
+    }
+    jw.cloud(c + vec2(-0.08 * r, 0.22 * r), 0.55 * r, 1, now, 81);
+}
 pub(crate) fn first_bank() -> bool { env("SIGILS_FIRSTBANK").is_some() }
 
 /// The level's par: the Fair bot's mean moves left.
@@ -73,15 +137,6 @@ pub(crate) fn chip(jw: &Jewels, c: Vec2, par: u32, now: f32, m: f32) {
     text(Style::Label.px(13.0 * m).tint(CREAM), &label, vec2(r.x + 28.0 * m + (w - 40.0 * m) / 2.0, c.y + 1.0 * m), 0.5);
 }
 
-/// The kinder-sky chip in the "hard" chip's place: silver, a little cloud with a heart, never gold (it isn't earned).
-pub(crate) fn kind_chip(jw: &Jewels, c: Vec2, now: f32, m: f32) {
-    let label = "kinder sky";
-    let w = measure(Style::Label.px(13.0 * m), label) + 50.0 * m;
-    let r = Rect::new(c.x - w / 2.0, c.y - 12.0 * m, w, 24.0 * m);
-    rrect_fill(r, 12.0 * m, |_| SILVER);
-    jw.cloud(vec2(r.x + 17.0 * m, c.y + 1.0 * m), 10.0 * m, 1, now, 77);
-    text(Style::Label.px(13.0 * m).tint(INK), label, vec2(r.x + 34.0 * m + (w - 50.0 * m) / 2.0, c.y + 1.0 * m), 0.5);
-}
 
 /// Take R: the par ring. A gold ring round the whole spell circle (radius `r` about `c`), outside its silver
 /// rings. It holds the moves you can spend before dropping under par: full at the start, draining clockwise from

@@ -176,6 +176,12 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
             pose.lean += (axis.x / b.cs) * 9.0 * lean;
             pose.halo += 0.55 * lean.max(0.0);
         }
+        // #858 prototype: her kinder-sky gifts keep a soft dawn glow until they're used
+        if super::par_takes::GIFTS.with(|g| g.borrow().contains(&i)) && matches!(c, Cell::Special(..)) && !super::par_takes::kind_clouds() {
+            let k = 0.5 + 0.5 * (now * 2.0 + i as f32).sin();
+            jw.glow(p, b.cs * (0.75 + 0.15 * k), fade(Color::new(1.0, 0.72, 0.6, 1.0), 0.45 + 0.2 * k));
+            pose.halo += 0.4;
+        }
         draw_piece(jw, *c, p, r, fall(b, p, pl.shown.len()), now, pl.ids[i], pose);
     }
     // power pieces going off
