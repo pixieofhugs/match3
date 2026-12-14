@@ -91,7 +91,7 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
             None if pl.charms[i] => State::Selected,
             None => State::Normal,
         };
-        let slot = (gp(0.5).x - gp(0.2).x) / 3.0 - 6.0 * m; // the hooks sit 0.3 of the garland apart
+        let slot = gp(0.5).x - gp(0.2).x - 6.0 * m; // the hooks sit 0.3 of the garland apart
         let charm = Charm::item(ch, hook, r).label_w(slot).phase(phase).state(state);
         let c = charm.centre();
         pl.charm_slot[i] = c;
