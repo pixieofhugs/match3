@@ -50,6 +50,27 @@ fn swipe_pose(from: Vec2, to: Vec2, u: f32, rejected: bool, calm: bool) -> (Vec2
     (at, pose)
 }
 
+/// The held rim touches the cell boundary, flattens against it, and springs home.
+fn wall_pose(bump: BlockedSwipe, cs: f32, calm: bool) -> (Vec2, Pose) {
+    let u = (bump.elapsed / BlockedSwipe::DURATION).clamp(0.0, 1.0);
+    let mut pose = Pose { idle: false, ..Default::default() };
+    let travel = keys(u, &[(0.0, 0.0), (0.31, 0.235), (0.42, 0.235), (0.76, -0.036), (1.0, 0.0)]);
+    if calm {
+        return (bump.axis * cs * travel.max(0.0) * 0.3, pose);
+    }
+    let squash = keys(u, &[(0.0, 1.0), (0.20, 1.07), (0.36, 0.82), (0.46, 0.85), (0.68, 1.06), (1.0, 1.0)]);
+    (pose.sx, pose.sy) = if bump.axis.x != 0.0 { (squash, squash.recip()) } else { (squash.recip(), squash) };
+    pose.lean = (bump.axis.x - bump.axis.y) * keys(u, &[(0.0, 0.0), (0.31, 13.0), (0.46, 10.0), (0.76, -3.0), (1.0, 0.0)]);
+    (bump.axis * cs * travel, pose)
+}
+
+/// The leading rune tips first. Its neighbour answers a beat later, on the
+/// other side of the same path that a real swap will take.
+fn hint_lean(phase: f32, second: bool) -> f32 {
+    let t = (phase - if second { 0.10 } else { 0.0 }) / 0.74;
+    keys(t, &[(0.0, 0.0), (0.15, -0.15), (0.47, 1.0), (0.59, 1.0), (0.87, -0.06), (1.0, 0.0)])
+}
+
 pub(crate) fn draw_tiles(b: &Board, cells: &[Cell]) {
     for (i, c) in cells.iter().enumerate() {
         if *c != Cell::Hole {
@@ -66,26 +87,33 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
     draw_tiles(b, &pl.shown);
     draw_blockers(pl, b, jw, now);
     let u = (pl.t / pl.queue.front().map_or(1.0, |p| p.secs())).min(1.0);
-    if let Some(Phase::Fall(s)) = pl.queue.front() {
+    if let Some(Phase::Fall(s, paths)) = pl.queue.front() {
         let ids = fall_ids(&pl.ids, s, pl.next_id);
         for (i, c) in s.after.iter().enumerate() {
             if drawn(*c) {
-                let start = if let Some(&(from, _)) = s.falls.iter().find(|f| f.1 == i) {
-                    b.center(from)
-                } else if s.spawned.contains(&i) {
-                    let n = s.spawned.iter().filter(|&&j| j % b.w == i % b.w).count();
-                    b.center(i) - vec2(0.0, n as f32 * b.cs)
-                } else {
-                    b.center(i)
-                };
-                let moving = start != b.center(i);
-                // falls accelerate (ease-in) and stretch while moving
-                let pose = if moving { Pose { sx: 0.9, sy: 1.12, ..Default::default() } } else { Pose::default() };
-                let at = start.lerp(b.center(i), u * u);
+                let (offset, pose) = gravity::sample(paths.offsets[i], pl.t, paths.shuffle, screen::reduced());
+                let at = b.center(i) + offset * b.cs;
                 draw_piece(jw, *c, at, r, fall(b, at, s.after.len()), now, ids[i], pose);
             }
         }
         return;
+    }
+    // The hint clock starts when the idle threshold is crossed. Leave three
+    // quiet seconds between gestures so the player can make the swap.
+    let hint = pl.hint.map(|(a, z)| (a, z, (pl.idle - pl.hint_after).max(0.0) % 3.9));
+    if let Some((a, z, phase)) = hint {
+        let (from, to) = (b.center(a), b.center(z));
+        if screen::reduced() {
+            for p in [from, to] {
+                draw_circle_lines(p.x, p.y, b.cs * 0.4, b.cs * 0.03, CHARGE_RING.with_alpha(0.53));
+            }
+        } else if phase < 0.84 {
+            // A glint crosses the gap just as the second rune answers.
+            let light = jewel::loop_env(phase / 0.84);
+            let head = ease((phase / 0.67).min(1.0));
+            crate::ui::light::line(from, to, b.cs * 0.038, CHARGE_RING.with_alpha(light * 0.7));
+            crate::ui::light::line(from.lerp(to, (head - 0.18).max(0.0)), from.lerp(to, head), b.cs * 0.052, WHITE.with_alpha(light));
+        }
     }
     for (i, c) in pl.shown.iter().enumerate() {
         // a charm's pendant is still dropping onto this cell: its piece blooms out of it at 0.55 (#761)
@@ -116,7 +144,11 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
                 };
             }
             _ => {
-                if pl.press.is_some_and(|(j, _)| j == i) && c.is_piece() {
+                if let Some(bump) = pl.blocked_swipe.filter(|bump| bump.cell == i && pl.queue.is_empty()) {
+                    let (offset, recoiling) = wall_pose(bump, b.cs, screen::reduced());
+                    p += offset;
+                    pose = recoiling;
+                } else if pl.press.is_some_and(|(j, _)| j == i) && c.is_piece() {
                     // picked up: squat, hop, settle into a hover, then a little wiggle
                     let h = pl.held;
                     pose.dy = keys(h / 0.5, &[(0.0, 0.0), (0.15, 0.06), (0.45, -0.3), (0.7, -0.16), (1.0, -0.2)]);
@@ -124,10 +156,8 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
                     pose.sy = keys(h / 0.5, &[(0.0, 1.0), (0.15, 0.84), (0.4, 1.14), (0.65, 0.96), (1.0, 1.0)]);
                     pose.lean = keys(h / 0.9, &[(0.0, 0.0), (0.6, 0.0), (0.72, -6.0), (0.84, 5.0), (0.94, -2.0), (1.0, 0.0)]);
                     pose.halo = 1.5;
-                } else if pl.land[i] < 0.32 {
-                    let v = pl.land[i] / 0.32;
-                    pose.sx = keys(v, &[(0.0, 1.2), (0.35, 0.92), (0.7, 1.03), (1.0, 1.0)]);
-                    pose.sy = keys(v, &[(0.0, 0.78), (0.35, 1.1), (0.7, 0.98), (1.0, 1.0)]);
+                } else if pl.land[i].age < 0.32 {
+                    pose = pl.land[i].pose(screen::reduced());
                 } else if pl.pulsing.contains(&pl.ids[i]) {
                     let k = 0.5 + 0.5 * (now * 4.0).sin();
                     (pose.scale, pose.halo) = (1.0 + 0.07 * k, 1.3 + 0.6 * k);
@@ -135,13 +165,18 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
                 }
             }
         }
-        draw_piece(jw, *c, p, r, fall(b, p, pl.shown.len()), now, pl.ids[i], pose);
-    }
-    if let Some((a, c)) = pl.hint {
-        let k = 0.5 + 0.5 * (now * 9.4).sin(); // about 1.5 pulses a second
-        for i in [a, c] {
-            draw_circle_lines(b.center(i).x, b.center(i).y, b.cs * 0.4, b.cs * 0.03, CHARGE_RING.with_alpha(0.3 + 0.3 * k));
+        if let Some((a, z, phase)) = hint.filter(|&(a, z, phase)| (i == a || i == z) && phase < 0.84 && !screen::reduced()) {
+            let axis = b.center(if i == a { z } else { a }) - p;
+            let lean = hint_lean(phase, i == z);
+            p += (axis * 0.17 + vec2(axis.y, -axis.x) * 0.045) * lean;
+            let stretch = 1.0 + 0.085 * lean;
+            let (sx, sy) = if axis.x != 0.0 { (stretch, stretch.recip()) } else { (stretch.recip(), stretch) };
+            pose.sx *= sx;
+            pose.sy *= sy;
+            pose.lean += (axis.x / b.cs) * 9.0 * lean;
+            pose.halo += 0.55 * lean.max(0.0);
         }
+        draw_piece(jw, *c, p, r, fall(b, p, pl.shown.len()), now, pl.ids[i], pose);
     }
     // power pieces going off
     if let Some(Phase::Pop(cleared, fired, _)) = pl.queue.front() {
@@ -197,7 +232,10 @@ pub(crate) fn draw_blockers(pl: &Play, b: &Board, jw: &Jewels, now: f32) {
             Cell::Stone => jw.stone(c, h, now, seed),
             Cell::Bramble => jw.bramble(c, h, now, seed),
             // a tower is drawn once, from its top-left cell, over its 2x2 block
-            Cell::Tower(n, 0) => jw.tower(c + Vec2::splat(h), h, n, now, seed),
+            Cell::Tower(n, 0) => {
+                let hit = pl.tower_hits.iter().find(|(at, _)| *at == i).map(|(_, hit)| *hit);
+                jw.struck_tower(c + Vec2::splat(h), h, n, now, seed, hit);
+            }
             _ => {}
         }
         if let Cell::Jar(ci, n) = pl.shown[i] {

@@ -53,6 +53,28 @@ pub(crate) fn hud_tap(live: bool, r: Rect) -> bool {
     live && tapped(r)
 }
 
+const SEAL_TIME: f32 = 0.34;
+
+/// The end card can follow once the last check has been written. A restored check is already settled.
+pub(crate) fn finishing_goal(pl: &Play, now: f32) -> bool {
+    pl.goal_finished_at.iter().flatten().any(|&at| now - at < SEAL_TIME)
+        || (pl.game.won() && pl.game.seed_goal > 0 && seed_in_flight(pl))
+}
+
+fn seed_in_flight(pl: &Play) -> bool {
+    pl.fx.iter().any(|(fx, _, _)| matches!(fx, effects::Fx::Seed { .. }))
+}
+
+/// The game can resolve several waves ahead of the drawing. Count incoming motes until the board settles.
+fn goal_arrived(pl: &Play, k: usize, g: GoalIcon, left: u32, total: u32) -> bool {
+    if left > 0 { return false; }
+    let waiting = || pl.dust.iter().any(|d| d.tally && d.goal == Some(k));
+    match g {
+        GoalIcon::Gem(_) => pl.arrived_motes[k] >= total * jewel::MOTES_PER_GEM || (pl.queue.is_empty() && !waiting()),
+        GoalIcon::Blocker(name) => !waiting() && (name != "seeds" || !seed_in_flight(pl)),
+    }
+}
+
 /// Returns true on the frame the pause button is tapped.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board, satchel: &Satchel, live: bool) -> bool {
@@ -77,15 +99,23 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     let n = goals.len();
     let span = TAU / n.max(1) as f32;
     let arc = |a0: f32, sweep: f32, w: f32, c: Color| draw_arc(sc.x, sc.y, 96, rad - w / 2.0, a0.to_degrees(), w, sweep.to_degrees(), c);
+    let first_frame = pl.goal_finished_at.is_empty();
+    pl.goal_finished_at.resize(n, None);
     let mut shown = Vec::with_capacity(n);
     for (k, &(g, left, total)) in goals.iter().enumerate() {
-        let (col, f, left) = match g {
-            GoalIcon::Gem(c) => {
-                let f = (pl.shown_fill[k] / pl.totals[k].max(1.0)).min(1.0);
-                (GEMS[c as usize], f, (pl.totals[k] - pl.shown_fill[k].round()).max(0.0) as u32)
-            }
-            _ => (LAVENDER, 1.0 - left.min(total) as f32 / total.max(1) as f32, left),
+        let done = goal_arrived(pl, k, g, left, total);
+        let (col, fill, displayed) = match g {
+            GoalIcon::Gem(c) => (GEMS[c as usize], pl.shown_fill[k] / total.max(1) as f32,
+                (total as f32 - pl.shown_fill[k].round()).max(1.0) as u32),
+            GoalIcon::Blocker(_) => (LAVENDER, 1.0 - left.max(1).min(total) as f32 / total.max(1) as f32, left.max(1)),
         };
+        let stamp = &mut pl.goal_finished_at[k];
+        if done {
+            stamp.get_or_insert(if first_frame { now - 1.0 } else { now });
+        } else {
+            *stamp = None;
+        }
+        let f = if done { 1.0 } else { fill.clamp(0.0, 1.0) };
         let a0 = socket_angle(k, n);
         if f > 0.0 {
             arc(a0, span * f, 5.0 * m, fade(col, 0.35));
@@ -97,18 +127,28 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
             jw.glow(tip, 14.0 * m, fade(col, 0.8));
             jewel::sparkle(tip, 5.0 * m, now * 90.0, WHITE);
         }
-        shown.push((col, f, left));
+        shown.push((col, displayed));
     }
     // sockets after every arc, so no arc paints over a socket's rim or icon
     for (k, &(g, ..)) in goals.iter().enumerate() {
-        let (col, f, left) = shown[k];
+        let (col, left) = shown[k];
         let p = socket_at(hud, m, k, n);
-        let done = f >= 1.0;
+        let age = pl.goal_finished_at[k].map(|at| now - at);
+        let done = age.is_some();
+        let u = age.map_or(1.0, |t| (t / SEAL_TIME).clamp(0.0, 1.0));
+        let quiet = screen::reduced();
+        let radius = 17.0 * m * if quiet { 1.0 } else {
+            keys(u, &[(0.0, 1.0), (0.22, 1.18), (0.56, 0.94), (1.0, 1.0)])
+        };
+        if u < 1.0 && !quiet {
+            let rim = radius + (1.0 - u).powi(2) * 9.0 * m;
+            crate::ui::light::ring(p, rim, 2.2 * m, fade(mix(col, WHITE, 0.65), 1.0 - u));
+        }
         if done || pl.pulse.get(k).is_some_and(|&p| p > 0.0) {
             jw.glow(p, 30.0 * m, fade(col, 0.8));
         }
-        draw_circle(p.x, p.y, 17.0 * m, OUTLINE);
-        jewel::silver_ring(p, 17.0 * m, 1.8 * m);
+        draw_circle(p.x, p.y, radius, OUTLINE);
+        jewel::silver_ring(p, radius, 1.8 * m);
         goal_icon(jw, g, p - vec2(0.0, 2.0 * m), 9.5 * m, now, 9000 + k as u32);
         // what is left, on a cream tag over the socket's lower edge; a tick once it is done
         if live {
@@ -118,11 +158,16 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
             };
             control::hold(round_hit(p, 20.0 * m), &card); // a tap on a goal does nothing; a hold says what it asks
         }
-        let tag = if done { "\u{2713}".to_string() } else { left.to_string() };
-        let tw = measure(Style::Caption.px(12.0 * m), &tag).max(14.0 * m) + 10.0 * m;
+        let tag = left.to_string();
+        let tw = if done { 24.0 * m } else { measure(Style::Caption.px(12.0 * m), &tag).max(14.0 * m) + 10.0 * m };
         let tr = Rect::new(p.x - tw / 2.0, p.y + 9.0 * m, tw, 15.0 * m);
-        rrect_fill(tr, 7.5 * m, |_| SILVER);
-        text(Style::Caption.px(12.0 * m).tint(INK), &tag, vec2(p.x, tr.y + 11.5 * m), 0.5);
+        rrect_fill(tr, 7.5 * m, |_| if done { mix(SILVER, col, 0.24) } else { SILVER });
+        if done {
+            let trace = if quiet { 1.0 } else { (u / 0.72).min(1.0) };
+            icon::tick(tr.center(), 19.0 * m, INK, trace);
+        } else {
+            text(Style::Caption.px(12.0 * m).tint(INK), &tag, vec2(p.x, tr.y + 11.5 * m), 0.5);
+        }
     }
     // the moves: the mana in the spell's orb, draining one cast at a time; it throbs rose when they run low
     let left = pl.game.moves_left;
@@ -276,6 +321,22 @@ mod hold_card_tests {
 mod tests {
     use super::*;
     use crate::screens::level_start::GOAL_SPAN;
+
+    #[test]
+    fn the_last_counting_mote_finishes_its_socket_before_the_cascade_settles() {
+        let level = parse(include_str!("../../../levels/0001.txt")).unwrap();
+        let mut pl = Play::new(&level, 1, 52);
+        let goal = GoalIcon::Gem(0);
+        pl.arrived_motes[0] = 12 * jewel::MOTES_PER_GEM - 1;
+        pl.queue.push_back(Phase::Swap(39, 46));
+        assert!(!goal_arrived(&pl, 0, goal, 0, 12));
+        pl.arrived_motes[0] += 1;
+        assert!(goal_arrived(&pl, 0, goal, 0, 12));
+        assert!(!goal_arrived(&pl, 1, GoalIcon::Gem(4), 9, 12));
+        pl.goal_finished_at = vec![Some(2.0), None];
+        assert!(finishing_goal(&pl, 2.1));
+        assert!(!finishing_goal(&pl, 2.5));
+    }
 
     #[test]
     fn hud_taps_are_dead_and_silent_under_a_popup() {

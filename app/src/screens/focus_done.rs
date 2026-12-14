@@ -295,8 +295,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     if landing > 0.01 {
         jw.glow(vec2(cx, y(400.0)), 90.0 * m, fade(GLOW_SUN, 0.4 * landing));
     }
-    text(Style::BigNumber.px(30.0 * m * (1.0 + 0.12 * landing)).tint(CREAM), &format!("+{total} moves"), vec2(cx, y(410.0)), 0.5);
-    let mut parts = vec![format!("{mins} focused"), format!("+{} XP", mins * xp::XP_PER_MINUTE)];
+    let big = if mins > 0 { format!("+{total} moves · +{} XP", mins * xp::XP_PER_MINUTE) } else { format!("+{total} moves") }; // ~290px at the landing peak: fits
+    text(Style::BigNumber.px(30.0 * m * (1.0 + 0.12 * landing)).tint(CREAM), &big, vec2(cx, y(410.0)), 0.5);
+    let mut parts = vec![]; // bonuses only; the focused minutes are the bottom strip's (#845)
     if let Some(w) = focus.as_ref().map(|s| s.wandered_min).filter(|&w| w > 0) {
         parts.push(format!("{w} wandered"));
     }
@@ -310,9 +311,10 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
         let lit = sigils.iter().filter(|&&n| n > 0).count();
         parts.push(format!("+{} {} each in {lit} colour{}", coven_meta::bonus::SIGIL_MANA, coven_meta::garden::MANA, if lit == 1 { "" } else { "s" }));
     }
-    let say = parts.join(" · ");
-    let line = 13.0 * m * 1.2;
-    text_box(Style::Label, &say, Rect::new(cx - 179.0 * m, y(421.0), 358.0 * m, line), 0.5); // one line; shrinks, then wraps, rather than overflow
+    if !parts.is_empty() {
+        let line = 13.0 * m * 1.2;
+        text_box(Style::Label, &parts.join(" · "), Rect::new(cx - 179.0 * m, y(421.0), 358.0 * m, line), 0.5); // one line; shrinks, then wraps, rather than overflow
+    }
     text(Style::Body.px(15.0 * m).tint(SILVER), &format!("bank {}", bank.moves), vec2(cx, y(450.0)), 0.5);
     if let Some(next) = &next {
         text(Style::Small.px(11.0 * m).tint(LABEL), next, vec2(cx, y(468.0)), 0.5);

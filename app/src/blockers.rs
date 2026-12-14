@@ -44,6 +44,18 @@ fn twinkle(t: f32, seed: u32, k: u32) -> f32 {
     keys(clock(t, seed, k, 4.0, 5.0), &[(0.0, 0.0), (0.88, 0.0), (0.93, 1.0), (1.0, 0.0)])
 }
 
+/// Origin and time of a hit that leaves the tower standing.
+#[derive(Clone, Copy)]
+pub(crate) struct TowerHit {
+    pub at: f32,
+    /// Source relative to the tower centre, in board cells.
+    pub source: Vec2,
+}
+
+impl TowerHit {
+    pub const SECS: f32 = 0.56;
+}
+
 impl Jewels {
     /// Gloom cloud with 1-3 layers. Layers read three ways: colour darkens, the cloud grows a
     /// second tier, and pips along its belly count what's left. A storm cloud (3) flickers lightning.
@@ -131,6 +143,10 @@ impl Jewels {
     /// Invader tower over a 2x2 block: a dark silhouette rimmed in orchid light with warm windows.
     /// Each hit opens cracks that leak light, so damage reads as glow.
     pub fn tower(&self, c: Vec2, h: f32, hits: u8, t: f32, seed: u32) {
+        self.struck_tower(c, h, hits, t, seed, None);
+    }
+
+    pub fn struck_tower(&self, c: Vec2, h: f32, hits: u8, t: f32, seed: u32, hit: Option<TowerHit>) {
         let dmg = 8 - hits.min(8);
         let dark = Color::new(0.12, 0.08, 0.22, 1.0);
         let course = Color::new(0.22, 0.17, 0.36, 1.0);
@@ -149,12 +165,33 @@ impl Jewels {
             draw_line(x0 + 0.06 * h, y, x1 - 0.06 * h, y, h * 0.02, course);
         }
         light_path(&[body[3], body[0], body[1], body[2]], h * 0.035, rim, rgba(WHITE, 0.8));
+        // Amber light climbs the intact wall from the impact, then rings the hat like a bell.
+        let mut window_light = 0.0;
+        let mut brim_tilt = 0.0;
+        let mut tip_bend = 0.0;
+        if let Some(hit) = hit {
+            let u = ((t - hit.at) / TowerHit::SECS).clamp(0.0, 1.0);
+            let side = if hit.source.x < 0.0 { -1.0 } else { 1.0 };
+            let start_y = (0.95 + 0.50 * hit.source.y).clamp(0.28, 1.48);
+            let path = [(0.61, 0.0), (0.29, 0.24), (0.37, 0.42), (0.16, 0.59), (0.23, 0.77), (0.05, 1.0)]
+                .map(|(x, along)| c + vec2(side * x, start_y + (-0.55 - start_y) * along) * h);
+            let calm = crate::screen::reduced();
+            let reveal = if calm { 1.0 } else { crate::ui::light::ease(u / 0.29) };
+            let light = keys(u, &[(0.0, 0.0), (0.13, 1.0), (0.34, 0.92), (0.78, 0.0)]);
+            crate::ui::light::light(&path, reveal, warm, light, h * 0.054);
+            window_light = keys(u, &[(0.05, 0.0), (0.29, 1.0), (0.64, 0.0)]);
+            if !calm {
+                brim_tilt = -side * keys(u, &[(0.12, 0.0), (0.35, 0.18), (0.57, -0.085), (0.78, 0.03), (1.0, 0.0)]);
+                tip_bend = -side * keys(u, &[(0.19, 0.0), (0.42, 0.34), (0.64, -0.16), (0.84, 0.055), (1.0, 0.0)]);
+            }
+        }
         // windows and door, lit warm from inside
         let flick = 0.8 + 0.2 * (t * 7.0 + hash(seed, 1) * TAU).sin() * (t * 3.1).sin();
         for (p, r) in [(vec2(c.x, c.y + 0.25 * h), 0.17), (vec2(c.x - 0.3 * h, c.y - 0.2 * h), 0.09), (vec2(c.x + 0.32 * h, c.y + 0.7 * h), 0.08)] {
-            self.glow(p, h * r * 3.5, rgba(warm, 0.45 * flick));
-            draw_rectangle(p.x - r * h, p.y, 2.0 * r * h, 1.6 * r * h, rgba(warm, flick));
-            draw_circle(p.x, p.y, r * h, rgba(warm, flick));
+            let lit = lerp(warm, WHITE, 0.72 * window_light);
+            self.glow(p, h * r * (3.5 + window_light), rgba(warm, 0.45 * flick + 0.40 * window_light));
+            draw_rectangle(p.x - r * h, p.y, 2.0 * r * h, 1.6 * r * h, rgba(lit, flick + (1.0 - flick) * window_light));
+            draw_circle(p.x, p.y, r * h, rgba(lit, flick + (1.0 - flick) * window_light));
         }
         let door = vec2(c.x, y1 - 0.45 * h);
         draw_rectangle(door.x - 0.17 * h, door.y, 0.34 * h, 0.45 * h, Color::new(0.06, 0.03, 0.12, 1.0));
@@ -181,10 +218,10 @@ impl Jewels {
         }
         // the hat roof: silhouette with an orchid rim, the crest on its band
         let slump = dmg as f32 * 0.045;
-        let sway = 0.04 * (t * 0.9 + hash(seed, 2) * TAU).sin() + slump;
+        let sway = 0.04 * (t * 0.9 + hash(seed, 2) * TAU).sin() + slump + brim_tilt;
         let brim_c = vec2(c.x, y0 + 0.02 * h);
         let up = Vec2::from_angle(-PI / 2.0 + sway);
-        let tip = brim_c + up * 1.25 * h + up.perp() * 0.35 * h;
+        let tip = brim_c + up * 1.25 * h + up.perp() * (0.35 + tip_bend) * h;
         let bend = brim_c + up * 0.85 * h + up.perp() * -0.05 * h;
         let hat = Color::new(0.2, 0.1, 0.34, 1.0);
         let cone = vec![brim_c - up.perp() * 0.55 * h, bend - up.perp() * 0.22 * h, tip, bend + up.perp() * 0.2 * h, brim_c + up.perp() * 0.55 * h];
