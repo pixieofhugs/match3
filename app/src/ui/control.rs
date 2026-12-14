@@ -660,7 +660,7 @@ impl<'a> Tile<'a> {
     }
 }
 
-/// A row of tabs in a star-border panel, the picked one ringed in rose (`State::Selected`): Create's title and hair. Returns the tab tapped.
+/// A row of tabs in a star-border panel, the picked one ringed in rose (`State::Selected`): Create's title. Returns the tab tapped.
 pub struct Segmented<'a> {
     panel: Rect,
     options: &'a [&'a str],
@@ -741,7 +741,7 @@ impl<'a> Row<'a> {
                 let w = measure(Style::Caption.px(sz), "soon");
                 let right = k.p(344.0, 0.0).x;
                 text(Style::Caption.px(sz * s).tint(WHITE), "soon", at(vec2(right, y)), 1.0);
-                icon::draw(icon::Icon::Moon(icon::Phase::CRESCENT), at(vec2(right - w - 12.0 * m, k.p(0.0, ry + 23.0).y)), 18.0 * m * s, icon::MOON_GLOW);
+                icon::draw(icon::Icon::Moon(icon::Phase::CRESCENT), at(vec2(right - w - 16.0 * m, k.p(0.0, ry + 23.0).y)), 18.0 * m * s, icon::MOON_GLOW);
             }
         }
         // a Soon row is not veiled: its dimmed label and the moon say it; only a tap answers why

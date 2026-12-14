@@ -698,9 +698,11 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, c: Crystal, made: O
         let state = match (i, awake) {
             (BENCH, true) => State::Normal,
             (BENCH, false) => State::Locked { why: &why, at_level: None },
+            (0 | 1, _) => State::SoonWhy(&why),
             _ => State::Soon,
         };
-        let tap = Locket::new(p, rr, if on { 2 } else { VIOLET }).ring(on && t > 1.4).state(state).draw(jw, &|q| use_icon(jw, i, charm, q, rr, m, now));
+        // taps are asleep outside the choosing window, so nothing squashes or ticks early
+        let tap = control::asleep(!(choosing && t >= 0.9), || Locket::new(p, rr, if on { 2 } else { VIOLET }).ring(on && t > 1.4).state(state).draw(jw, &|q| use_icon(jw, i, charm, q, rr, m, now)));
         if brim > 0.0 {
             jw.glow(p, rr * 2.2, fade(STARSHINE, 0.5 * brim));
             draw_arc(p.x, p.y, 40, rr + 5.0 * m, -90.0, 2.6 * m, 360.0 * brim, STARSHINE);
