@@ -26,6 +26,8 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
     let mut days: BTreeMap<u64, Day> = BTreeMap::new();
     // the latest session's: face-down since (its `s=`), focus plus break set in seconds, any face-down yet, `back` seen, on the break
     let (mut on, mut cap, mut downed, mut backed, mut on_break) = (None, 0, false, false, false);
+    // the latest session's break minutes set: they count as a break only once an `early=0` end gets her there
+    let mut brk_min = 0;
     for l in log.lines() {
         let w: Vec<&str> = l.split(' ').collect();
         let (Some(t), Some(ev)) = (w.first().and_then(|t| t.parse::<u64>().ok()), w.get(1)) else { continue };
@@ -35,12 +37,15 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
             "focus_start" => {
                 let (min, brk) = (field(f, "min").unwrap_or(0), field(f, "brk").unwrap_or(0));
                 d.sessions += 1;
-                d.break_min += brk as u32;
+                brk_min = brk as u32;
                 (on, cap, downed, backed, on_break) = (None, (min + brk) * 60, false, false, false);
             }
             "focus_end" => {
                 d.focus_min += field(f, "paid").unwrap_or(0) as u32;
                 on_break = field(f, "early") == Some(0);
+                if on_break {
+                    d.break_min += brk_min;
+                }
             }
             "break_end" => (d.breaks, on_break) = (d.breaks + 1, false),
             // `s=` is active session time; `off` often lands on her return frame, so cap it at the session's end
@@ -53,7 +58,13 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
                 _ => {}
             },
             // a relaunch logs `back` again while the old session sits in the save: the first one is the return
-            "back" if !std::mem::replace(&mut backed, true) => d.back_gaps.extend(field(f, "gap_s")),
+            "back" if !std::mem::replace(&mut backed, true) => {
+                d.back_gaps.extend(field(f, "gap_s"));
+                // no `break_end` was logged (the app was killed on the break): coming back still ends it
+                if std::mem::replace(&mut on_break, false) {
+                    d.breaks += 1;
+                }
+            }
             "body_charm" if on_break => d.charms += 1,
             _ => {}
         }
@@ -86,6 +97,20 @@ mod tests {
         // face-down from s=1600 to the break's end at 1800, not to the return at 2140: the share can't pass 100%
         assert_eq!((d.sessions, d.focus_min, d.down_secs, d.face_down_breaks), (2, 35, 200, 1));
         // the stretch lands past the nominal 30 min window (the break paused in hand) and still counts; the focus and post-early charms don't
-        assert_eq!((d.break_min, d.back_gaps.as_slice(), d.charms, d.breaks), (8, &[340][..], 1, 1));
+        assert_eq!((d.break_min, d.back_gaps.as_slice(), d.charms, d.breaks), (5, &[340][..], 1, 1));
+        // the early-ended 15/3 session never reached a break, so its 3 minutes stay out of the 5
+        assert_eq!(d.break_min, 5);
+    }
+
+    #[test]
+    fn a_back_with_no_break_end_still_closes_the_break() {
+        let log = "\
+1000 focus_start min=25 brk=5 charms=4
+1500000 focus_end paid=25 wandered=0 early=0
+2000000 back gap_s=900
+2100000 body_charm name=water gem=1
+";
+        let d = &readout(log, 0)[&0];
+        assert_eq!((d.breaks, d.charms, d.break_min), (1, 0, 5));
     }
 }
