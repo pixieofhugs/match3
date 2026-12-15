@@ -282,7 +282,20 @@ fn offer_line(offer: &Offer, asking: bool) -> &'static [&'static str] {
     }
 }
 
-/// The journey offer's lockets and "not now" (#1085), at mock y 612: one locket per open journey, or the next charm of a
+/// The break's charm row hangs from this mock y (#301).
+const CHARMS_Y: f32 = 486.0;
+/// The journey offer (#1085) in mock px: its lockets' row y and radius, "not now" (x, baseline), and how far the
+/// face-down handoff moves down while an offer is up, so the row sits between the charm row's labels and it.
+const OFFER: (f32, f32) = (620.0, 20.0);
+const NOT_NOW: (f32, f32) = (330.0, 708.0);
+const OFFER_DY: f32 = 32.0;
+/// Where offer locket `i` of `n` sits: a pitch no tighter than its tap box, so 6 lockets fit without touching.
+fn offer_at(i: usize, n: usize) -> (f32, f32) {
+    let pitch = (372.0 / n as f32).min(80.0);
+    (195.0 + pitch * (i as f32 - (n as f32 - 1.0) / 2.0), OFFER.0)
+}
+
+/// The journey offer's lockets and "not now" (#1085): one locket per open journey, or the next charm of a
 /// started one. A full garland turns a tap into "is one a habit now?", and the garland's charms are the choices.
 fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &Mock, offer: &Offer, day: u64) {
     let (m, asking) = (k.m, ASKING.get());
@@ -291,27 +304,27 @@ fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &
         Offer::Walk(j) => save.body_charms.charm_for(*j).map(|c| (*j, c.clone(), c.name)).into_iter().collect(),
     };
     let kind = if asking.is_some() { "graduate" } else if matches!(offer, Offer::Open(_)) { "open" } else { "walk" };
-    let at = |i: usize, n: usize, pitch: f32| k.p(195.0 + pitch * (i as f32 - (n as f32 - 1.0) / 2.0), 612.0);
+    let at = |i: usize, n: usize| k.p(offer_at(i, n).0, offer_at(i, n).1);
     let (mut chose, mut grad) = (None, None);
     match asking {
         Some(j) => {
             let g = save.body_charms.garland.clone();
             for (i, c) in g.iter().enumerate() {
-                if BodyLocket::new(at(i, g.len(), 56.0), 24.0 * m, c).lit(Lit::Suggested).draw(jw).tapped {
+                if BodyLocket::new(at(i, g.len()), OFFER.1 * m, c).lit(Lit::Suggested).draw(jw).tapped {
                     (chose, grad) = (Some(j), Some(c.name.clone()));
                 }
             }
         }
         None => {
             for (i, (j, c, label)) in opts.iter().enumerate() {
-                if BodyLocket::new(at(i, opts.len(), 80.0), 26.0 * m, c).lit(Lit::Suggested).label(label).draw(jw).tapped {
+                if BodyLocket::new(at(i, opts.len()), OFFER.1 * m, c).lit(Lit::Suggested).label(label).draw(jw).tapped {
                     chose = Some(*j);
                 }
             }
         }
     }
     let log_offer = |name: &str, took: u8| crate::log::log("charm_offer", &format!("kind={kind} name={} took={took}", name.replace(' ', "_")));
-    if Link::new("not now", k.p(338.0, 612.0), 13.0 * m, 0.5).draw().tapped {
+    if Link::new("not now", k.p(NOT_NOW.0, NOT_NOW.1), 13.0 * m, 0.5).draw().tapped {
         let name = opts.first().map_or(String::new(), |o| o.1.name.clone());
         log_offer(&name, 0);
         save.body_charms.rest_offers(day);
@@ -370,25 +383,26 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     let done = |i: usize| save.body_charms.count(&charms[i].name, at, off);
     let logged = (0..charms.len()).any(|i| done(i) > 0);
     let look = |i: usize| if done(i) > 0 { Lit::Done } else if i == suggest { Lit::Suggested } else { Lit::Idle };
-    if let Some((i, c)) = super::body_charms::row(jw, &k, 486.0, &charms, &look, &|i| charms[i].name.clone(), &done) {
+    if let Some((i, c)) = super::body_charms::row(jw, &k, CHARMS_Y, &charms, &look, &|i| charms[i].name.clone(), &done) {
         super::body_charms::log(save, store, &charms[i], c, at);
         coven_meta::tutorial::seen(save, "focus:break");
     }
     if first && waited(1, !logged, t, 2.0) && !charms.is_empty() {
         let bob = 6.0 * m * (t * 3.0).sin().abs();
-        ui::control::hand(super::body_charms::charm_at(&k, 486.0, charms.len(), suggest) + vec2(20.0 * m, 14.0 * m + bob), 30.0 * m);
+        ui::control::hand(super::body_charms::charm_at(&k, CHARMS_Y, charms.len(), suggest) + vec2(20.0 * m, 14.0 * m + bob), 30.0 * m);
     }
     super::body_charms::rises(jw, m);
     if let Some(o) = &offer {
         journey_offer(save, store, jw, &k, o, day); // above the face-down handoff, which stays
     }
-    icon::lay_down(k.p(195.0, 672.0), m, t);
-    text(Style::Label.px(14.0 * m).tint(SILVER), "lay me face-down", k.p(195.0, 736.0), 0.5);
+    let dy = if offer.is_some() { OFFER_DY } else { 0.0 };
+    icon::lay_down(k.p(195.0, 672.0 + dy), m, t);
+    text(Style::Label.px(14.0 * m).tint(SILVER), "lay me face-down", k.p(195.0, 736.0 + dy), 0.5);
     if let Some(line) = buzz_line(save) {
-        text(Style::Small.px(11.0 * m).tint(LABEL), line, k.p(195.0, 752.0), 0.5);
+        text(Style::Small.px(11.0 * m).tint(LABEL), line, k.p(195.0, 752.0 + dy), 0.5);
     }
-    waning_moons(k.p(195.0, 770.0), (brk / 60).clamp(1, 10) as usize, left, 26.0 * m, m);
-    text(Style::Small.px(11.0 * m).tint(LABEL), &format!("your break · {} min", (brk / 60).max(1)), k.p(195.0, 800.0), 0.5);
+    waning_moons(k.p(195.0, 770.0 + dy), (brk / 60).clamp(1, 10) as usize, left, 26.0 * m, m);
+    text(Style::Small.px(11.0 * m).tint(LABEL), &format!("your break · {} min", (brk / 60).max(1)), k.p(195.0, 800.0 + dy), 0.5);
 }
 
 /// What the big centre locket leads to, with its name, whether it wears the House and whether the Feed heart: a place that
@@ -855,6 +869,40 @@ mod tests {
             assert!(a.1.x >= 0.0 && a.1.right() <= 390.0 && a.1.bottom() <= 844.0, "{} leaves the page", a.0);
             for b in &rects[i + 1..] {
                 assert!(!a.1.overlaps(&b.1), "{} overlaps {}", a.0, b.0);
+            }
+        }
+    }
+
+    #[test]
+    fn offer_tap_rects_do_not_overlap() {
+        let _serial = crate::ui::local::serial();
+        let sq = |(x, y): (f32, f32), r: f32| Rect::new(x - r, y - r, 2.0 * r, 2.0 * r);
+        // a break charm hangs 46 under the garland, which sags 22 at its middle (body_charms::charm_at); r 24 + 10
+        let charm = |j: usize, n: usize| {
+            let u = (j as f32 + 0.5) / n as f32;
+            sq((30.0 + 330.0 * u, CHARMS_Y + 46.0 + 22.0 * 4.0 * u * (1.0 - u)), 34.0)
+        };
+        let fixed = [
+            ("not now", control::link_hit(NOT_NOW.0 - 30.0, NOT_NOW.1, 13.0, 60.0, 1.0)), // "not now" is under 60 px at 13
+            ("face-down", Rect::new(150.0, 672.0 + OFFER_DY - 40.0, 115.0, 80.0)),      // its tipping phone, dots and cushion
+        ];
+        // 6 lockets: the full garland's question; 5: the most open journeys
+        for n in [1, 5, 6] {
+            let mut rects: Vec<(String, Rect)> = (0..n).map(|i| (format!("offer {i}/{n}"), sq(offer_at(i, n), OFFER.1 + 10.0))).collect();
+            rects.extend(fixed.iter().map(|(s, r)| (s.to_string(), *r)));
+            for (i, a) in rects.iter().enumerate() {
+                assert!(a.1.x >= 0.0 && a.1.right() <= 390.0 && a.1.bottom() <= 844.0, "{} leaves the page", a.0);
+                assert!(a.1.y >= OFFER.0 - OFFER.1 - 10.0, "{} climbs into the charm row", a.0);
+                for b in &rects[i + 1..] {
+                    assert!(!a.1.overlaps(&b.1), "{} overlaps {}", a.0, b.0);
+                }
+            }
+            for c in 1..=6 {
+                for j in 0..c {
+                    for a in &rects {
+                        assert!(!a.1.overlaps(&charm(j, c)), "{} overlaps charm {j}/{c}", a.0);
+                    }
+                }
             }
         }
     }
