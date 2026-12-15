@@ -138,7 +138,7 @@ impl Life {
             let key = s.map(|s| s.start);
             *self = Life { seen: true, key, ended: first && !settled && s.is_some_and(|s| s.bonus.is_some()), brk: first && s.is_some_and(|s| s.phase(now) == Phase::Done), set_brk: s.map_or(0, |s| s.break_secs), ..Life::default() };
             if let (Some(s), false) = (s, first) {
-                out.push(("focus_start", format!("min={} brk={} charms={charms}", s.focus_secs / 60, s.break_secs / 60)));
+                out.push(("focus_start", format!("min={} brk={} charms={charms} rate={}", s.focus_secs / 60, s.break_secs / 60, s.rate)));
             }
         }
         let Some(s) = s else { return out };
@@ -150,7 +150,7 @@ impl Life {
         }
         let phase = s.phase(now);
         if !self.ended && s.bonus.is_some() {
-            out.push(("focus_end", format!("paid={} wandered={} early={}", s.paid_min, s.wandered_min, s.ended.is_some() as u8)));
+            out.push(("focus_end", format!("paid={} wandered={} early={} rate={}", s.paid_min, s.wandered_min, s.ended.is_some() as u8, s.rate)));
             self.ended = true;
         }
         let ran_out = self.prev == Some(Phase::OnBreak) || self.prev == Some(Phase::Focusing) && s.ended.is_none();
@@ -185,7 +185,7 @@ mod life_tests {
         assert!(l.step(None, 1000, false, true, 4).is_empty());
         let s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
-        assert_eq!(names(l.step(Some(&s), 1000, false, false, 4)), ["focus_start min=1 brk=1 charms=4"]);
+        assert_eq!(names(l.step(Some(&s), 1000, false, false, 4)), ["focus_start min=1 brk=1 charms=4 rate=10"]);
         assert_eq!(names(l.step(Some(&s), 1070, true, false, 4)), ["face_down on s=70"]);
         // as main.rs does it: down is forced false off the break, but the screen slept, so the edge only shows on her return
         assert_eq!(names(l.step(Some(&s), 1460, false, true, 4)), ["face_down off s=460", "break_end ran_out=1", "back gap_s=340 awake_s=0"]);
@@ -269,7 +269,7 @@ mod life_tests {
         let mut s = Session::start(1000, Preset { focus_min: 25, break_min: 5 });
         s.bonus = Some(Default::default());
         s.paid_min = 25;
-        assert_eq!(names(Life::new(true).step(Some(&s), 2600, false, true, 4)), ["focus_end paid=25 wandered=0 early=0"]);
+        assert_eq!(names(Life::new(true).step(Some(&s), 2600, false, true, 4)), ["focus_end paid=25 wandered=0 early=0 rate=10"]);
         assert!(Life::new(false).step(Some(&s), 2600, false, true, 4).is_empty(), "settled on an earlier run");
     }
 }

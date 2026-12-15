@@ -1,7 +1,7 @@
 {
   "version": 1,
   "bank": { "moves": 77 },
-  "focus": { "start": 1780000000, "focus_secs": 1500, "break_secs": 300, "paused": [], "paused_since": null, "ended": null, "paid_min": 25, "wandered_min": 0, "bonus": null, "away": [], "awake": [[1781600, 1781660]], "welcomed": true },
+  "focus": { "start": 1780000000, "focus_secs": 1500, "break_secs": 300, "paused": [], "paused_since": null, "ended": null, "paid_min": 25, "wandered_min": 0, "rate": 10, "bonus": null, "away": [], "awake": [[1781600, 1781660]], "welcomed": true },
   "rewards": { "rng": 9, "since_big": 1, "sessions": 5, "last_day": null, "last_open": null, "return_due": false },
   "bumbleina": null,
   "gifted": true,
@@ -82,5 +82,7 @@
     "today": [["water", 2]]
   },
   "told": 5,
-  "records": { "stacks": [[0, 3, 10, 11, 12, 13, 14, 15, 16, 17, 23], [1, 5, 6, 7, 18, 19, 20, 21], [2, 8, 9, 13]] }
+  "records": { "stacks": [[0, 3, 10, 11, 12, 13, 14, 15, 16, 17, 23], [1, 5, 6, 7, 18, 19, 20, 21], [2, 8, 9, 13]] },
+  "pay_rate": 10,
+  "trial": null
 }

@@ -2,8 +2,8 @@
 use super::*;
 
 /// The line under "go focus": `m` minutes and what they pay.
-fn head_line(m: u32) -> String {
-    format!("{m} min · {}", coven_meta::focus::moves_for(m))
+fn head_line(m: u32, rate: u16) -> String {
+    format!("{m} min · {}", coven_meta::focus::moves_for(m, rate))
 }
 
 /// "BankEmpty" (#363): the board waits under chibi Bumbleina while she asks you to focus with her. Never a fail.
@@ -24,7 +24,7 @@ pub(crate) fn draw(jw: &Jewels, bee: &bumbleina::Rig, save: &coven_meta::Save) -
     text(Style::Body.px(14.0 * m).tint(LABEL), "the board waits right here", vec2(k.p(195.0, 0.0).x, k.p(0.0, 512.0).y), 0.5);
     // "25 min · 25" and the moves sigil: the length FocusSetup opens on and what it pays, no bonuses
     stage::part(4, k.r(95.0, 522.0, 200.0, 30.0));
-    let head = &head_line(super::focus_setup::last_length(save));
+    let head = &head_line(super::focus_setup::last_length(save), save.pay_rate);
     let hw = measure(Style::Label.px(13.0 * m), head);
     let x = k.p(195.0, 0.0).x - (hw + 26.0 * m) / 2.0;
     text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.8)), head, vec2(x + hw / 2.0, k.p(0.0, 540.0).y), 0.5);
@@ -47,6 +47,6 @@ mod tests {
     #[test]
     fn the_line_says_what_a_focus_pays() {
         let _serial = crate::ui::local::serial();
-        assert_eq!(super::head_line(25), "25 min · 25");
+        assert_eq!(super::head_line(25, 10), "25 min · 25");
     }
 }

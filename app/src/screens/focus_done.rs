@@ -114,6 +114,11 @@ pub fn settle(save: &mut Save, now: u64) -> bool {
     changed
 }
 
+/// The moves the session paid: its minutes at its rate, its bonuses, and `roll` (as far as the cast has landed).
+fn paid(s: Option<&coven_meta::focus::Session>, b: &coven_meta::bonus::Bonus, roll: u32) -> u32 {
+    s.map_or(0, |s| coven_meta::focus::moves_for(s.paid_min, s.rate)) + b.first_ever + b.first_day + b.comeback + roll
+}
+
 /// The one quiet line under the moves (#986): where they came from, only the parts that happened. Never XP, never the bank.
 fn breakdown(mins: u32, wandered: u32, bonuses: &[(&str, u32)], sigils: &[u32]) -> String {
     let mut parts = vec![];
@@ -237,7 +242,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let b = s.and_then(|s| s.bonus.clone()).unwrap_or_default();
     if let Some(s) = s.filter(|_| b.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0) {
         if s.phase(at) == Phase::OnBreak {
-            let total = s.paid_min + b.first_ever + b.first_day + b.comeback + b.roll.unwrap_or(0);
+            let total = paid(Some(s), &b, b.roll.unwrap_or(0));
             cue(save, store, at, total, jw, bee);
             return None;
         }
@@ -292,7 +297,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     // one number, then one quiet line that says where it came from; the roll joins them as the cast lands
     let roll = b.roll.unwrap_or(if pinned { 12 } else { 0 });
     let landing = (land * std::f32::consts::PI).sin();
-    let total = mins + b.first_ever + b.first_day + b.comeback + (roll as f32 * land).round() as u32;
+    let total = paid(focus.as_ref(), &b, (roll as f32 * land).round() as u32);
     if landing > 0.01 {
         jw.glow(vec2(cx, y(330.0)), 90.0 * m, fade(GLOW_SUN, 0.4 * landing));
     }
@@ -372,6 +377,25 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
 mod tests {
     use super::*;
     use crate::screen::{next, Screen};
+
+    #[test]
+    fn the_total_at_rate_15_is_what_the_bank_got() {
+        let _serial = crate::ui::local::serial();
+        let mut s = Save::new();
+        let (t0, before) = (1_000_000, s.bank.moves);
+        let mut f = coven_meta::focus::Session::start(t0, coven_meta::focus::DEFAULT_PRESET);
+        f.rate = 15;
+        for m in 1..=25 {
+            f.recalc(t0 + m * 60, &mut s.bank, &[]);
+        }
+        s.focus = Some(f);
+        s.settle(t0 + 26 * 60, 0);
+        let Save { bank, focus, rewards, garden, .. } = &mut s;
+        let roll = rewards.reveal(focus.as_mut().unwrap(), bank, &mut garden.mana).unwrap_or(0);
+        let b = s.focus.as_ref().unwrap().bonus.clone().unwrap();
+        assert!(b.first_ever > 0, "first ever pays too");
+        assert_eq!(paid(s.focus.as_ref(), &b, roll), s.bank.moves - before);
+    }
 
     fn moon_6() -> Save {
         Save { progress: Progress { xp: xp::xp_for(6), ..Default::default() }, told: 5, ..Save::new() }

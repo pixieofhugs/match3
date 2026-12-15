@@ -1224,6 +1224,12 @@ async fn main() {
     launch_shift(&mut save, clock.now);
     let was_open = save.rewards.last_open; // before open moves it
     save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
+    // the hidden pay-rate trial (#906): today's arm, and yesterday's numbers once per bonus day, kept out of desktop test runs
+    let today = coven_meta::bonus::day(clock.now, screens::focus_done::local_offset(clock.now));
+    save.set_day(today);
+    if let (false, Some(line)) = (test_run, coven_meta::trial::day_line(&log::read_all(&log::path()), today, screens::focus_done::local_offset(clock.now), save.trial.as_ref())) {
+        log::log("day", &line);
+    }
     if let (Some(t), true) = (was_open, save.focus.as_ref().is_some_and(|s| s.ended.is_none())) {
         clock.resume_from(t); // the dead process's gap gets close_away + the screen log (#1022)
     }
@@ -2184,6 +2190,9 @@ async fn main() {
                     platform::buzz(save.sounds[2], platform::Buzz::Bell);
                 }
                 screen_sound(mode, to);
+            }
+            if to == Screen::BankEmpty && mode != Screen::BankEmpty {
+                log::log("bank_empty", ""); // the trial's "one more turn" pressure (#906)
             }
             if to == Screen::Play && mode != Screen::Play {
                 pl.wait_lift = true;

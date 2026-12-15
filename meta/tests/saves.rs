@@ -124,6 +124,14 @@ fn no_swiped_era_save_gets_the_swipe_hint_and_keeps_the_flag_once_set() {
 }
 
 #[test]
+fn no_trial_era_save_pays_one_a_minute_until_the_trial_starts() {
+    let mut s = load("v1_no_trial");
+    assert_eq!((s.bank.moves, s.pay_rate, s.trial, s.focus.as_ref().unwrap().rate), (77, 10, None, 10), "from before #906");
+    s.set_day(20800);
+    assert_eq!(s.trial.unwrap().start_day, 20800, "it starts on the first launch");
+}
+
+#[test]
 fn no_focus_modes_era_save_is_gentle_with_an_empty_allow_list() {
     let s = load("v1_no_focus_modes");
     assert!(!s.deep && s.allow.is_empty(), "from before #899: gentle, the phone's defaults fill the allow-list when deep is first picked");

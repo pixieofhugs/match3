@@ -18,6 +18,9 @@ pub struct Day {
     /// `body_charm` lines between a session's `focus_end` and `break_end` (or the first `back` when none was logged), and those breaks: their ratio is charms per break.
     pub charms: u32,
     pub breaks: u32,
+    /// The pay rate (x10) its sessions ran at (`rate=` on `focus_start`; None for lines from before the trial, which carry none), and the breaks she left before they ran out (`break_end ran_out=0`).
+    pub rate: Option<u16>,
+    pub left: u32,
 }
 
 fn field(f: &[&str], key: &str) -> Option<u64> {
@@ -48,6 +51,7 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
             "focus_start" => {
                 let (min, brk) = (field(f, "min").unwrap_or(0), field(f, "brk").unwrap_or(0));
                 d.sessions += 1;
+                d.rate = field(f, "rate").map(|r| r as u16);
                 brk_min = brk as u32;
                 (focus_s, down_in_focus) = (min * 60, false);
                 (on, cap, downed, backed, on_break) = (None, (min + brk) * 60, false, false, false);
@@ -66,6 +70,7 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
                 }
             }
             "break_end" => {
+                d.left += (field(f, "ran_out") == Some(0)) as u32;
                 d.breaks += on_break as u32; // only a break that added break_min, so the share can't pass 100% (#967)
                 on_break = false;
             }
@@ -102,6 +107,15 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_day_from_before_the_trial_has_no_rate() {
+        let log = "1000000 focus_start min=25 brk=5 charms=4\n2501000 focus_end paid=25 wandered=0 early=0\n\
+                   200000000 focus_start min=25 brk=5 charms=4 rate=15\n201500000 focus_end paid=25 wandered=0 early=0 rate=15\n";
+        let r = readout(log, 0);
+        assert_eq!((r[&0].rate, r[&0].sessions), (None, 1), "baseline history stays out of every arm");
+        assert_eq!((r[&2].rate, r[&2].sessions), (Some(15), 1));
+    }
 
     #[test]
     fn a_scripted_day_counts_sessions_face_down_and_the_back_gap() {

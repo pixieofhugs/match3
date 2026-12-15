@@ -126,7 +126,7 @@ impl Rewards {
         self.last_open = Some(self.last_open.unwrap_or(0).max(at)); // a session counts as being here
         if full && s.paid_min > 0 {
             if self.sessions == 0 {
-                b.first_ever = s.paid_min; // doubles the per-minute pay; an early stop keeps it (#974)
+                b.first_ever = crate::focus::moves_for(s.paid_min, s.rate); // doubles the per-minute pay; an early stop keeps it (#974)
             }
             self.sessions += 1;
             // shortcut: setting the clock back or changing time zone pays first-of-day again (#75), fix if it's ever farmed.
