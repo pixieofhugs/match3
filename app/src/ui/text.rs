@@ -77,7 +77,7 @@ pub enum Drop {
     Night,
     /// Ribbon and pink-button text: `PINK_DROP`, this many mockup px down.
     Pink(f32),
-    /// On light mana: `MANA_INK`, this many mockup px down.
+    /// Dark ink around lettering over moving mana. Its lower edge sits this many mockup pixels down.
     Mana(f32),
     /// A soft shadow down and a little right, at 60% of the text's alpha (the galleries', a pendant's mark).
     Soft,
@@ -382,7 +382,13 @@ pub fn text(p: impl Into<Pen>, s: &str, at: Vec2, align: f32) {
         Drop::None => {}
         Drop::Night => line(p, s, vec2(x, at.y + p.size / 12.0), under(OUTLINE)),
         Drop::Pink(dy) => line(p, s, vec2(x, at.y + dy * m), under(PINK_DROP)),
-        Drop::Mana(dy) => line(p, s, vec2(x, at.y + dy * m), under(MANA_INK)),
+        Drop::Mana(dy) => {
+            let ink = under(MANA_INK);
+            let edge = dy * m * 0.72;
+            for offset in [vec2(-edge, 0.0), vec2(edge, 0.0), vec2(0.0, -edge), vec2(0.0, dy * m)] {
+                line(p, s, vec2(x, at.y) + offset, ink);
+            }
+        }
         Drop::Soft => line(p, s, vec2(x + p.size * 0.03, at.y + p.size * 0.037), under(TEXT_SHADOW).with_alpha(0.6 * under(TEXT_SHADOW).a)),
     }
     line(p, s, vec2(x, at.y), p.col);
