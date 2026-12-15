@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn every_gift_is_starlit_or_better_and_both_tiers_turn_up() {
-        // every gift has art: pot_sheet::draw_stage draws veggies, fruits and mushrooms, not flowers or carnivorous plants
+        // every gift has art: screens::cup::draw_stage draws veggies, fruits and mushrooms, not flowers or carnivorous plants
         let drawn = |s: Species| matches!(s.info().1, Category::Veggies | Category::Fruits | Category::Mushrooms);
         let gifts: Vec<Species> = (0..400).map(|r| gift(r, u32::MAX)).collect();
         assert!(gifts.iter().all(|&s| rare(s) && drawn(s)), "{gifts:?}");

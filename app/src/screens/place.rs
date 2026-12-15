@@ -73,15 +73,11 @@ pub fn progress_ring(c: Vec2, r: f32, gem: usize, f: f32, m: f32) {
 
 /// A sleeping slot in the picker: a crescent moon in a dim locket, captioned with when it wakes (`when`, "moon 6" in gold); a tap
 /// says `why`.
-pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, when: &str, why: &str, m: f32) {
+pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, when: &str, moon: bool, why: &str, m: f32) {
     locket(jw, c, r, m, 0.6, None, false);
     draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.9));
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), c, 18.0 * m, BLANK);
-    if when.starts_with("moon") {
-        text(Style::Caption.px(12.0 * m).tint(fade(LAMP, 0.9)), when, vec2(c.x, c.y + r + 22.0 * m), 0.5); // her moon is gold (#879)
-    } else {
-        caption(c, r, when, false, 0.6, m);
-    }
+    caption_in(c, r, when, if moon { fade(LAMP, 0.9) } else { fade(LABEL, 0.6) }, f32::INFINITY, m); // her moon is gold (#879)
     blocked(round_hit(c, r + 10.0 * m), why);
 }
 
@@ -115,7 +111,11 @@ pub fn caption(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32) {
 
 /// `caption` shrunk to fit `w` screen px, for a row of captions on a pitch.
 pub fn caption_fit(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32, w: f32) {
-    text(Style::Caption.px(12.0 * m).fit(s, w).tint(fade(if on { SILVER } else { LABEL }, dim)), s, vec2(c.x, c.y + r + 22.0 * m), 0.5);
+    caption_in(c, r, s, fade(if on { SILVER } else { LABEL }, dim), w, m);
+}
+
+fn caption_in(c: Vec2, r: f32, s: &str, tint: Color, w: f32, m: f32) {
+    text(Style::Caption.px(12.0 * m).fit(s, w).tint(tint), s, vec2(c.x, c.y + r + 22.0 * m), 0.5);
 }
 
 /// How far the ghost finger has glided (0..1) `e` seconds after the screen opened: a 1.2 s glide from 1.2 s, again every 4 s.

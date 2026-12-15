@@ -66,13 +66,30 @@ pub fn day_line(log: &str, today: u64, offset: i32, trial: Option<&Trial>) -> Op
 /// What the log says about one bonus day beyond `readout`'s focus lines.
 #[derive(Debug, Default, PartialEq)]
 pub struct DayStats {
-    /// Minutes of play: the gaps between that day's lines, each under 2 minutes (longer is away).
+    /// Minutes of whole-app active time (menus and garden too, as `log::summary`'s "min played"): the gaps between that day's lines, each under 2 minutes (longer is away).
     pub play_min: u64,
     pub levels: u32,
     pub launches: u32,
-    /// BankEmpty views, and levels started after the day's first one: the "one more turn" pressure is their sum.
+    /// BankEmpty views, and levels started after the day's first `bank_empty` view: the "one more turn" pressure is their sum.
     pub empty: u32,
     pub after_empty: u32,
+}
+
+/// The bonus days that count toward an arm: from the first `focus_start` carrying `rate=` for 21 days, skipping days
+/// where any `focus_start` lacks it (a build from before the trial, or a mid-day launch of the new one).
+pub fn arm_days(log: &str, offset: i32) -> std::collections::BTreeSet<u64> {
+    let starts: Vec<(u64, bool)> = log
+        .lines()
+        .filter_map(|l| {
+            let mut w = l.split(' ');
+            let ms = w.next()?.parse::<u64>().ok()?;
+            (w.next()? == "focus_start").then(|| (bonus::day(ms / 1000, offset), w.any(|f| f.starts_with("rate="))))
+        })
+        .collect();
+    let Some(first) = starts.iter().find(|s| s.1).map(|s| s.0) else { return Default::default() };
+    let days = |ok: bool| starts.iter().filter(move |s| s.1 == ok).map(|s| s.0);
+    let bad: std::collections::BTreeSet<u64> = days(false).collect();
+    days(true).filter(|d| (first..first + 21).contains(d) && !bad.contains(d)).collect()
 }
 
 pub fn day_stats(log: &str, day: u64, offset: i32) -> DayStats {
@@ -121,6 +138,18 @@ mod tests {
         assert_eq!(s.pay_rate, arms[1]);
         s.set_day(130);
         assert_eq!(s.pay_rate, DEFAULT_RATE, "after the trial she is paid the plain rate");
+    }
+
+    #[test]
+    fn arm_days_stop_with_the_trial_and_skip_mixed_days() {
+        let day = |d: u64| (d * 86_400 + 7 * 3600) * 1000;
+        let log = format!(
+            "{} focus_start min=25\n{} focus_start min=25 rate=10\n{} focus_start min=25 rate=10\n{} focus_start min=25 rate=10\n{} focus_start min=25 rate=10\n{} focus_start min=25 rate=10\n",
+            day(99), day(100), day(100), day(101), day(120), day(121)
+        );
+        assert_eq!(arm_days(&log, 0), [100, 101, 120].into());
+        let mixed = format!("{} focus_start min=25\n{} focus_start min=25 rate=10\n{} focus_start min=25 rate=10\n", day(100), day(100), day(101));
+        assert_eq!(arm_days(&mixed, 0), [101].into(), "the launch day's older sessions keep it out");
     }
 
     #[test]
