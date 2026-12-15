@@ -220,7 +220,7 @@ mod wish_card_tests {
     #[test]
     fn the_plant_line_follows_the_name_table() {
         assert_eq!(plant_line("moss", "energy"), "we need 3 moss energy to plant it! a level makes more ✨");
-        assert!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA).contains(&format!("3 {} {}", screens::GEM_NAMES[3], screens::MANA)));
+        assert!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA).contains(&format!("3 {} {}", coven_meta::garden::GEM_NAMES[3], screens::MANA)));
     }
 
     #[test]

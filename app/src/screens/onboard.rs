@@ -231,6 +231,9 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
         }
     }
     STORY.set(st);
+    if store.paused() {
+        notice(k.r(69.0, 806.0, 252.0, 19.0), "saving is paused", 1.0);
+    }
     ev
 }
 
