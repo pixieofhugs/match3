@@ -581,6 +581,40 @@ public class MainActivity extends Activity {
         }
     }
 
+    // #899: the deep-focus allow-list, one package per line, built from this phone's roles and categories:
+    // default dialer and SMS app, clock, calculator, camera, and launcher apps filed as maps, audio or productivity.
+    public String defaultAllowList() {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        try {
+            PackageManager pm = getPackageManager();
+            android.telecom.TelecomManager tm = (android.telecom.TelecomManager) getSystemService(Context.TELECOM_SERVICE);
+            if (tm != null) out.add(tm.getDefaultDialerPackage());
+            out.add(android.provider.Telephony.Sms.getDefaultSmsPackage(this));
+            Intent[] intents = {
+                new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS),
+                new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),
+                Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR),
+            };
+            for (Intent i : intents) {
+                android.content.pm.ResolveInfo r = pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
+                if (r != null && r.activityInfo != null) out.add(r.activityInfo.packageName);
+            }
+            Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(main, 0)) {
+                int c = r.activityInfo.applicationInfo.category;
+                if (c == android.content.pm.ApplicationInfo.CATEGORY_MAPS || c == android.content.pm.ApplicationInfo.CATEGORY_AUDIO
+                        || c == android.content.pm.ApplicationInfo.CATEGORY_PRODUCTIVITY) {
+                    out.add(r.activityInfo.packageName);
+                }
+            }
+        } catch (Exception e) {
+            Log.w("SAPP", "default allow-list", e);
+        }
+        out.remove(null);
+        out.remove("android");
+        return android.text.TextUtils.join("\n", out);
+    }
+
     public void setClipboardText(String text) {
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         ClipData clip = ClipData.newPlainText("label", text);

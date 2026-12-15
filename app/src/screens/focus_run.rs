@@ -118,7 +118,10 @@ impl Clock {
             let (from, to) = (s.start * 1000, self.now * 1000);
             let blocked = match s.unjudged(self.now) {
                 0 => vec![],
-                _ => wander::blocked(&crate::platform::foreground_log(from, to), &save.apps, from, to),
+                _ => {
+                    let mode = if save.deep { wander::Mode::Allow(&save.allow) } else { wander::Mode::Block(&save.apps) };
+                    wander::blocked(&crate::platform::foreground_log(from, to), mode, from, to)
+                }
             };
             let due = s.recalc(self.now, &mut save.bank, &blocked);
             save.today.focused(self.now, super::focus_done::local_offset(self.now), due);

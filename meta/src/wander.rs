@@ -58,10 +58,28 @@ fn pkg(key: &str) -> String {
     key.split('/').next().unwrap_or(key).to_string()
 }
 
-/// The spans when an enabled block-listed app (never this game) was in front.
-pub fn blocked(log: &str, list: &[App], start: u64, now: u64) -> Vec<(u64, u64)> {
-    let listed = |p: &str| p != SELF_PKG && list.iter().any(|a| a.on && a.pkg == p);
-    spans(log, start, now).into_iter().filter(|s| listed(&s.0)).map(|s| (s.1, s.2)).collect()
+/// Which apps cost a minute (#899): gentle lists the ones that wander, deep lists the only ones that don't.
+#[derive(Clone, Copy, Debug)]
+pub enum Mode<'a> {
+    Block(&'a [App]),
+    Allow(&'a [App]),
+}
+
+impl Mode<'_> {
+    /// Whether `p` in front is wandering. This game never is.
+    fn wanders(&self, p: &str) -> bool {
+        let listed = |l: &[App]| l.iter().any(|a| a.on && a.pkg == p);
+        p != SELF_PKG
+            && match self {
+                Mode::Block(l) => listed(l),
+                Mode::Allow(l) => !listed(l),
+            }
+    }
+}
+
+/// The spans when a wandering app (see `Mode`) was in front.
+pub fn blocked(log: &str, mode: Mode, start: u64, now: u64) -> Vec<(u64, u64)> {
+    spans(log, start, now).into_iter().filter(|s| mode.wanders(&s.0)).map(|s| (s.1, s.2)).collect()
 }
 
 /// Packages that came to the front in the log, most recent first, without this game: what Apps offers to add.
@@ -113,7 +131,20 @@ garbage line
         let mut list = seed();
         list.push(App { pkg: SELF_PKG.into(), on: true });
         list.iter_mut().find(|a| a.pkg == "org.jellyfin.mobile").unwrap().on = false;
-        assert_eq!(blocked(LOG, &list, 500, 20_000), vec![(1000, 5000), (500, 7000)]);
+        assert_eq!(blocked(LOG, Mode::Block(&list), 500, 20_000), vec![(1000, 5000), (500, 7000)]);
+    }
+
+    #[test]
+    fn deep_pays_maps_and_not_chrome_and_gentle_is_the_reverse() {
+        let log = "1000 + com.google.android.apps.maps/.A\n2000 - com.google.android.apps.maps/.A\n3000 + com.android.chrome/.B\n4000 - com.android.chrome/.B\n";
+        let allow = [App { pkg: "com.google.android.apps.maps".into(), on: true }];
+        assert_eq!(blocked(log, Mode::Allow(&allow), 0, 5000), vec![(3000, 4000)]);
+        let mut block = vec![App { pkg: "com.android.chrome".into(), on: false }];
+        assert_eq!(blocked(log, Mode::Block(&block), 0, 5000), vec![]);
+        block[0].on = true;
+        assert_eq!(blocked(log, Mode::Block(&block), 0, 5000), vec![(3000, 4000)]);
+        let own = format!("1000 + {SELF_PKG}/.M\n");
+        assert_eq!(blocked(&own, Mode::Allow(&[]), 0, 5000), vec![]);
     }
 
     #[test]

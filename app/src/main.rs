@@ -1793,8 +1793,8 @@ async fn main() {
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
-                let (on, mut teach, mut calm, mut facedown) = (save.apps.iter().filter(|a| a.on).count(), save.tutorial, save.calm, save.facedown);
-                evs.extend(screens::settings::draw(&mut save.sounds, &mut teach, &mut calm, &mut facedown, &me.name, on, save.body_charms.garland.len(), access.check(get_time(), platform::has_usage_access), &jw, &bee));
+                let (on, mut teach, mut calm, mut facedown) = ((if save.deep { &save.allow } else { &save.apps }).iter().filter(|a| a.on).count(), save.tutorial, save.calm, save.facedown);
+                evs.extend(screens::settings::draw(&mut save.sounds, &mut teach, &mut calm, &mut facedown, save.deep, &me.name, on, save.body_charms.garland.len(), access.check(get_time(), platform::has_usage_access), &jw, &bee));
                 if teach != save.tutorial {
                     tutorial::set(&mut save, teach);
                     store.write(&save);
@@ -1820,10 +1820,10 @@ async fn main() {
                     evs.push(Event::Begin);
                 }
                 evs.extend(ev);
-                screens::poke::at_with(&me, Mock::new().r(115.0, 70.0, 160.0, 176.0), &coven_meta::copy::FOCUS_POKES); // focus lines, not the garden's (#338)
+                screens::poke::at_with(&me, { let b = screens::focus_setup::BEE; Mock::new().r(b[0], b[1], b[2], b[3]) }, &coven_meta::copy::FOCUS_POKES); // focus lines, not the garden's (#338)
             }
             Screen::Apps { .. } => {
-                let (ev, changed) = screens::apps::draw(&mut save.apps, &recent, &labels, &jw);
+                let (ev, changed) = screens::apps::draw(&mut save, &recent, &labels, &jw);
                 if changed {
                     store.write(&save);
                 }

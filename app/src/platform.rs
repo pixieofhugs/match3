@@ -186,6 +186,15 @@ pub fn app_label(pkg: &str) -> String {
     pkg.to_string()
 }
 
+/// The deep-focus allow-list a new phone starts with (#899): its dialer, SMS, clock, calculator, camera,
+/// maps, audio and productivity apps. Desktop has no roles, so it gets a small fixed list.
+pub fn default_allow() -> Vec<String> {
+    #[cfg(target_os = "android")]
+    return android::default_allow();
+    #[cfg(not(target_os = "android"))]
+    ["com.google.android.dialer", "com.google.android.apps.messaging", "com.google.android.deskclock", "com.google.android.apps.maps"].map(String::from).to_vec()
+}
+
 #[cfg(target_os = "android")]
 mod android {
     use macroquad::miniquad::native::android::{attach_jni_env, ndk_utils::*, ndk_sys::JNIEnv, ACTIVITY};
@@ -293,6 +302,17 @@ mod android {
     pub fn open_notification_settings() {
         framed!(env, {
             call_void_method!(env, ACTIVITY, "openNotificationSettings", "()V");
+        })
+    }
+
+    pub fn default_allow() -> Vec<String> {
+        framed!(env, {
+            let list = call_object_method!(env, ACTIVITY, "defaultAllowList", "()Ljava/lang/String;");
+            if threw(env) || list.is_null() {
+                vec![]
+            } else {
+                get_utf_str!(env, list).lines().filter(|l| !l.is_empty()).map(String::from).collect()
+            }
         })
     }
 

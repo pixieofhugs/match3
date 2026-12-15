@@ -56,6 +56,23 @@ fn land(r: Rect, why: Option<&str>) -> Response {
     }
 }
 
+/// A two-way pill (about 145x21 mock px) centred on `cx` at mock y `y`: the picked half filled and lamp-lit, the other
+/// dim (#899). Returns the new pick (`right` or not) when the other half is tapped.
+pub fn two_way(k: &Mock, cx: f32, y: f32, labels: [&str; 2], right: bool) -> Option<bool> {
+    let (m, w, h) = (k.m, 145.0, 21.0);
+    let r = k.r(cx - w / 2.0, y - h / 2.0, w, h);
+    rrect_fill(r, r.h / 2.0, |_| TWO_WAY_TROUGH);
+    let half = |d: bool| Rect::new(r.x + if d { r.w / 2.0 } else { 0.0 }, r.y, r.w / 2.0, r.h);
+    let on = grow(half(right), -m);
+    rrect_fill(on, on.h / 2.0, |_| TWO_WAY_PICKED);
+    outline(&rrect_points(on, on.h / 2.0), 1.4 * m, LAMP);
+    for (d, label) in [(false, labels[0]), (true, labels[1])] {
+        let c = half(d).center();
+        text(Style::SectionLabel.px(12.0 * m).tint(if d == right { LAMP } else { fade(SILVER, 0.55) }), label, vec2(c.x, c.y + 4.0 * m), 0.5);
+    }
+    [false, true].into_iter().find(|&d| d != right && tap(half(d), None).tapped)
+}
+
 /// How long a press rests before it is a hold, in seconds (#619).
 pub const HOLD_S: f64 = 0.45;
 /// How far (mock px) a press moves before it is a drag or sweep instead of a tap or a hold. (A shelf's own tap gives up
