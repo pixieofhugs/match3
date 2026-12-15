@@ -1036,6 +1036,7 @@ mod tests {
 
     #[test]
     fn the_herbarium_closes_back_to_the_garden_that_opened_them() {
+        let _serial = crate::ui::local::serial();
         use Screen::*;
         let mut st = vec![];
         go(&mut st, GardenPlace, Herbarium);
@@ -1053,6 +1054,7 @@ mod tests {
 
     #[test]
     fn feed_and_bloom_close_back_to_the_garden_too() {
+        let _serial = crate::ui::local::serial();
         use Screen::*;
         for place in [GardenPlace, KitchenPlace, CavesPlace, BarnPlace] {
             for to in [Feed, Herbarium, Bloom] {
@@ -1067,6 +1069,7 @@ mod tests {
 
     #[test]
     fn the_garden_backs_to_the_pause_bank_or_feed_that_opened_it() {
+        let _serial = crate::ui::local::serial();
         use Screen::*;
         for opener in [Pause, BankEmpty, Feed] {
             let mut st = vec![];
@@ -1090,6 +1093,7 @@ mod tests {
 
     #[test]
     fn focus_setup_backs_to_the_garden_or_bank_that_opened_it() {
+        let _serial = crate::ui::local::serial();
         use Screen::*;
         for opener in [GardenPlace, BankEmpty] {
             let mut st = vec![];
@@ -1105,6 +1109,7 @@ mod tests {
 
     #[test]
     fn a_trip_through_the_garden_backs_out_the_way_it_came_in() {
+        let _serial = crate::ui::local::serial();
         use Screen::*;
         // Pause → Garden → a bloom's page → back → Garden → back: the paused board
         let mut st = vec![];
@@ -1131,6 +1136,7 @@ mod tests {
 
     #[test]
     fn the_pantry_backs_to_the_barn() {
+        let _serial = crate::ui::local::serial();
         use Screen::*;
         let mut st = vec![];
         go(&mut st, BarnPlace, KitchenPlace);
