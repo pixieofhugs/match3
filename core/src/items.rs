@@ -245,16 +245,12 @@ mod tests {
     #[test]
     fn the_combo_lesson_swap_alone_never_wins_level_9() {
         let level = parse(include_str!("../../levels/0009.txt")).unwrap();
-        // squares (#1139) let a lucky cascade finish it on 2 of 500 seeds; it must stay rare
-        let won = (0..500)
-            .filter(|&seed| {
-                let mut g = Game::new(&level, seed);
-                let (a, b) = g.teach_combo().unwrap();
-                g.swap(a, b).unwrap();
-                g.won()
-            })
-            .count();
-        assert!(won <= 4, "the lesson blast alone won the level on {won} of 500 seeds");
+        for seed in 0..500 {
+            let mut g = Game::new(&level, seed);
+            let (a, b) = g.teach_combo().unwrap();
+            g.swap(a, b).unwrap();
+            assert!(!g.won(), "seed {seed}: the lesson blast alone won the level");
+        }
     }
 
     #[test]
