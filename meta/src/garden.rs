@@ -255,7 +255,7 @@ impl Purse {
     }
 }
 
-fn most(cleared: [u32; 6]) -> usize {
+pub fn most(cleared: [u32; 6]) -> usize {
     (0..6).rev().max_by_key(|&c| cleared[c]).unwrap_or(0)
 }
 
