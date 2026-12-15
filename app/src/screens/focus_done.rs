@@ -4,25 +4,24 @@ use super::*;
 use coven_meta::focus::Phase;
 use coven_meta::next::Step;
 use coven_meta::xp::{self, Progress, Row, Unlock};
+pub use coven_meta::xp::Place;
 use coven_meta::Save;
 use ui::control::Lit;
 use ui::local::Local;
 
-/// The places a focus session fills (#683): Kitchen (House), Caves and Barn (Map).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Place {
-    Kitchen,
-    Caves,
-    Barn,
+/// What the app does with a place a focus session fills (#683): Kitchen (House), Caves and Barn (Map).
+pub trait PlaceExt {
+    fn event(self) -> Event;
+    fn ready(self, s: &Save) -> bool;
 }
 
-impl Place {
-    pub fn event(self) -> Event {
+impl PlaceExt for Place {
+    fn event(self) -> Event {
         [Event::OpenKitchen, Event::OpenCaves, Event::OpenBarn][self as usize]
     }
 
     /// Something waits there to collect, among the burners, nooks and animals its screen opens on.
-    pub fn ready(self, s: &Save) -> bool {
+    fn ready(self, s: &Save) -> bool {
         match self {
             Place::Kitchen => s.kitchen_ready(),
             Place::Caves => s.caves_ready(),
@@ -48,9 +47,9 @@ pub fn unlock_name(u: Unlock, form: Form) -> String {
         Unlock::Colour(_) if long => format!("a new {mana} colour"),
         Unlock::Colour(c) => format!("{} {mana}", colour(c)),
         Unlock::Seeds(n, _) => format!("{n} seeds"),
-        Unlock::Place("caves") if long => "the caves wake".into(),
-        Unlock::Place(p) if long => format!("the {p} wakes"),
-        Unlock::Place(p) => format!("the {p}"),
+        Unlock::Place(Place::Caves) if long => "the caves wake".into(),
+        Unlock::Place(p) if long => format!("the {} wakes", p.name()),
+        Unlock::Place(p) => format!("the {}", p.name()),
         Unlock::Animal(coven_meta::barn::Animal::Hen) if long => "the hen comes to the barn".into(),
         Unlock::Animal(a) if long => format!("the {} blueprint opens", a.name()),
         Unlock::Animal(a) => format!("the {}", a.name()),
@@ -63,18 +62,16 @@ pub fn unlock_name(u: Unlock, form: Form) -> String {
 /// the rows follow. With the place's event for its button, if a place woke. `caves_up` false (#1133: no satchel item yet)
 /// drops the Caves row, so nothing names or opens the Caves with every nook asleep.
 pub fn level_up_words(all: &[Row], caves_up: bool) -> (String, Vec<String>, Option<(Place, &'static str)>) {
-    let news: Vec<Row> = all.iter().copied().filter(|r| caves_up || r.1 != Unlock::Place("caves")).collect();
+    let news: Vec<Row> = all.iter().copied().filter(|r| caves_up || r.1 != Unlock::Place(Place::Caves)).collect();
     let place = news.iter().find_map(|r| match r.1 {
-        Unlock::Place("kitchen") => Some((Place::Kitchen, "kitchen")),
-        Unlock::Place("barn") => Some((Place::Barn, "barn")),
-        Unlock::Place("caves") => Some((Place::Caves, "caves")),
+        Unlock::Place(p) => Some((p, p.name())),
         _ => None,
     });
     let title = match place {
         Some((_, p)) => format!("the {p} woke!"),
         None => format!("moon {}!", all.last().map_or(1, |r| r.0)),
     };
-    let rest = news.iter().filter(|r| place.is_none_or(|(_, p)| r.1 != Unlock::Place(p))).map(|r| unlock_name(r.1, Form::Short)).collect();
+    let rest = news.iter().filter(|r| place.is_none_or(|(p, _)| r.1 != Unlock::Place(p))).map(|r| unlock_name(r.1, Form::Short)).collect();
     (title, rest, place)
 }
 
@@ -469,7 +466,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let from_cloud = ev;
     let go = match (big_place(leveled, caves_up), next) {
         _ if !garden_woke => None,
-        (Some(p), _) => Some((p.event(), ["kitchen", "caves", "barn"][p as usize], p == Place::Kitchen, false)),
+        (Some(p), _) => Some((p.event(), p.name(), p == Place::Kitchen, false)),
         (None, Step::Play) => None,
         (None, s) => Some((house_map::step_plate(s).1, house_map::step_plate(s).0, s == Step::Kitchen, s == Step::Feed)),
     };
@@ -539,9 +536,9 @@ mod tests {
         let _serial = crate::ui::local::serial();
         assert_eq!(unlock_name(Unlock::Burner, Form::Short), "a new burner");
         assert_eq!(unlock_name(Unlock::Burner, Form::Sentence), "a 3rd burner in the kitchen");
-        assert_eq!(unlock_name(Unlock::Place("barn"), Form::Short), "the barn");
-        assert_eq!(unlock_name(Unlock::Place("barn"), Form::Sentence), "the barn wakes");
-        assert_eq!(unlock_name(Unlock::Place("caves"), Form::Sentence), "the caves wake");
+        assert_eq!(unlock_name(Unlock::Place(Place::Barn), Form::Short), "the barn");
+        assert_eq!(unlock_name(Unlock::Place(Place::Barn), Form::Sentence), "the barn wakes");
+        assert_eq!(unlock_name(Unlock::Place(Place::Caves), Form::Sentence), "the caves wake");
     }
 
     #[test]
@@ -605,7 +602,7 @@ mod tests {
         assert_eq!(big_place(s.news(), s.caves_awake()), Some(Place::Kitchen));
         assert_eq!(big_place(moon_6().news(), moon_6().caves_awake()), None, "moon 6 wakes no place: play");
         assert_eq!(big_place(&[], true), None);
-        let caves = [(4, Unlock::Place("caves"))];
+        let caves = [(4, Unlock::Place(Place::Caves))];
         assert_eq!((big_place(&caves, true), big_place(&caves, false)), (Some(Place::Caves), None));
         // #1133: a new save at moon 4 with no satchel item: the Caves stay asleep, so no row names or opens them
         let mut asleep = Save { progress: Progress { xp: xp::xp_for(4), ..Default::default() }, ladder: true, ..Save::new() };

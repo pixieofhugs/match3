@@ -6,7 +6,8 @@ use crate::ui::motion;
 use super::*;
 use crate::ui::local::Local;
 use crate::ui::light::{arc, ease, light};
-use coven_meta::xp::{level_of, Unlock};
+use coven_meta::xp::{level_of, Place, Unlock};
+use focus_done::PlaceExt;
 use std::f32::consts::PI;
 
 /// A spot: the place's name, its drawing's centre in mock px, and the drawing's scale.
@@ -40,7 +41,6 @@ pub fn opens(name: &str) -> Option<Event> {
 
 /// Something waits to collect at the place `name`.
 pub fn ready(name: &str, s: &coven_meta::Save) -> bool {
-    use focus_done::Place;
     let g = &s.garden;
     match name {
         "garden" => g.ready_pot().is_some(),
@@ -74,7 +74,7 @@ fn awake(name: &'static str, s: &coven_meta::Save) -> bool {
     if name == "caves" {
         return s.caves_awake();
     }
-    level_of(Unlock::Place(name)).is_none_or(|lv| s.progress.level() >= lv)
+    Place::by_name(name).and_then(|p| level_of(Unlock::Place(p))).is_none_or(|lv| s.progress.level() >= lv)
 }
 
 /// Drawn at all (#1133): a new save draws only what is awake; an old save draws every spot, as before.
@@ -254,7 +254,7 @@ fn wake_why(lv: u32, xp: u32, focus_min: u32) -> String {
 fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: &mut Option<Event>) {
     let k = Mock::new();
     let (m, now, c) = (k.m, get_time() as f32, k.p(x, y));
-    let wakes = level_of(Unlock::Place(name)).filter(|_| !awake(name, s));
+    let wakes = Place::by_name(name).and_then(|p| level_of(Unlock::Place(p))).filter(|_| !awake(name, s));
     let go = opens(name).filter(|_| wakes.is_none());
     let col = if go.is_some() { colour(name) } else { SILVER };
     let lit = go.is_some() && (ready(name, s) || lightable(name, s));
@@ -490,7 +490,8 @@ mod tests {
     fn every_place_that_wakes_is_a_spot_on_one_screen() {
         let _serial = crate::ui::local::serial();
         for (_, u) in UNLOCKS {
-            if let Unlock::Place(name) = u {
+            if let Unlock::Place(p) = u {
+                let name = p.name();
                 let on = |spots: &[Spot]| spots.iter().filter(|s| s.0 == name).count();
                 assert_eq!(on(&MAP) + on(&HOUSE), 1, "{name} must be a spot on exactly one of the Map and the House");
                 assert!(opens(name).is_some(), "{name}'s spot opens nothing");
