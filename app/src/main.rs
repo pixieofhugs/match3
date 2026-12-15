@@ -829,7 +829,7 @@ impl Finale {
     fn launch(&mut self) -> Option<(usize, bool)> {
         self.launched += 1;
         let plain: Vec<usize> = (0..self.game.cells.len()).filter(|&i| matches!(self.game.cells[i], Cell::Gem(_))).collect();
-        if self.order.len() < CONVERT_MOST && !plain.is_empty() {
+        if self.made < CONVERT_MOST as u32 && !plain.is_empty() {
             let i = plain[macroquad::rand::gen_range(0, plain.len())];
             let Cell::Gem(c) = self.game.cells[i] else { return None };
             self.game.cells[i] = Cell::Special(c, if self.made.is_multiple_of(2) { Power::Row } else { Power::Col });
@@ -3209,32 +3209,34 @@ mod tests {
     }
 
     #[test]
-    fn sixteen_spare_sparks_fire_every_clearer_inside_the_cap_then_rest() {
+    fn spare_sparks_fire_every_clearer_inside_the_cap_then_rest() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
-        let mut pl = Play::new(&level, 1, 1);
-        pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
-        (pl.credited, pl.spare) = (true, 16);
-        let (cells, goals) = (pl.game.cells.clone(), pl.game.goals.clone());
-        let (dt, mut t, mut glows, mut fires, mut last_fire) = (1.0 / 60.0, 0.0, 0u32, 0, 0.0);
-        while !pl.sparked && t < 10.0 {
-            spare_sparks(&mut pl, Vec2::ZERO, 0.0, dt, false);
-            t += dt;
-            let f = pl.fin.as_ref().unwrap();
-            glows = glows.max(f.order.iter().map(|o| o.1 as u32).sum());
-            if !pl.queue.is_empty() {
-                (fires, last_fire) = (fires + 1, t);
-                pl.queue.clear(); // the board plays it instantly here
+        for spare in [16, 30] { // 30: late sparks still glow; made, not what is left to fire, caps conversions
+            let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+            let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+            let mut pl = Play::new(&level, 1, 1);
+            pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
+            (pl.credited, pl.spare) = (true, spare);
+            let (cells, goals) = (pl.game.cells.clone(), pl.game.goals.clone());
+            let (dt, mut t, mut glows, mut fires, mut last_fire) = (1.0 / 60.0, 0.0, 0u32, 0, 0.0);
+            while !pl.sparked && t < 10.0 {
+                spare_sparks(&mut pl, Vec2::ZERO, 0.0, dt, false);
+                t += dt;
+                let f = pl.fin.as_ref().unwrap();
+                glows = glows.max(f.order.iter().map(|o| o.1 as u32).sum());
+                if !pl.queue.is_empty() {
+                    (fires, last_fire) = (fires + 1, t);
+                    pl.queue.clear(); // the board plays it instantly here
+                }
             }
+            let f = pl.fin.as_ref().unwrap();
+            assert_eq!(f.made, CONVERT_MOST as u32, "twelve clearers, the rest glow");
+            assert!(glows >= 1, "the extra sparks brighten clearers still waiting ({glows})");
+            assert!(f.order.is_empty() && !f.game.cells.iter().any(|c| matches!(c, Cell::Special(..))), "all fired ({fires} fires, {t} s, spare {spare})");
+            assert!(last_fire < FINALE_MOST - 0.5, "every clearer fires well inside the cap ({last_fire}, spare {spare})");
+            assert!(pl.sparked && t >= last_fire + FIRE_REST && t < FINALE_MOST, "then rests, without the cap ({t})");
+            assert_eq!((pl.game.cells.clone(), pl.game.goals.clone(), pl.game.moves_left), (cells, goals, 0), "the real board is untouched");
         }
-        let f = pl.fin.as_ref().unwrap();
-        assert_eq!(f.made, CONVERT_MOST as u32, "twelve clearers, the rest glow");
-        assert!(glows >= 1, "the extra sparks brighten clearers still waiting ({glows})");
-        assert!(f.order.is_empty() && !f.game.cells.iter().any(|c| matches!(c, Cell::Special(..))), "all fired ({fires} fires, {t} s)");
-        assert!(last_fire < FINALE_MOST - 0.5, "every clearer fires well inside the cap ({last_fire})");
-        assert!(pl.sparked && t >= last_fire + FIRE_REST && t < FINALE_MOST, "then rests, without the cap ({t})");
-        assert_eq!((pl.game.cells.clone(), pl.game.goals.clone(), pl.game.moves_left), (cells, goals, 0), "the real board is untouched");
     }
 
     #[test]
