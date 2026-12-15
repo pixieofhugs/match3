@@ -53,7 +53,7 @@ pub mod thoughts;
 pub mod wardrobe;
 pub mod win;
 
-pub use coven_meta::garden::{name as colour_name, MANA};
+pub use coven_meta::garden::{name as colour_name, MANA, STARSHINE_NAME};
 pub use crate::ui::voice::*;
 
 /// A filled quad whose near edge `a`–`b` is `ca` and far edge `c`–`d` is `cd` (corners in order a, b, c, d).

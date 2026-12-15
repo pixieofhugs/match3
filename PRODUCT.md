@@ -170,7 +170,7 @@ Card collections, adventure/expedition modes, live-ops events and timers, clans,
 ## 10. Open decisions
 - Shimmer rates and N: starting at 1 in 30, 1 in 10 after 50+ focused minutes, N = 40 (`meta/src/bloom.rs`); with the pity the effective rate is about 1 in 22.5, a third above §5's "about 1 in 30". Tune with the month sim.
 - Bloom threshold: any session with ≥1 paid minute, stopped early included; revisit if it is gamed.
-- Where coins come from once clothes arrive.
+- Starshine (#444, built in part): the one soft currency for cosmetics only (outfits, hair, BGM, decor, coop and kitchen niceties that change no output). A grown crystal melts into it in the Caves (amethyst 30, rarer more, shimmer triple; `meta/src/caves.rs` `MELT`, assumptions for the month sim). Still to wire: the herbarium and recipe-book milestones and a rare heart gift as sources, and the moth tailor (#913) and shop as sinks. Never bought with moves (pillar 6); whether packs sell it is phase 3. The balance shows only where it is earned or spent, never on Main or as a HUD item. The name is a placeholder, one constant (`garden::STARSHINE_NAME`).
 - Notifications: a separate pass and research topic.
 - Monetization (phase 3): microtransactions aren't ruled out, within pillar 6 (moves are never sold).
 - The addiction design: near-misses, variable rewards, plant reveals. Planned as its own session.

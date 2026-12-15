@@ -235,6 +235,19 @@ pub fn header(jw: &Jewels, k: &Mock, title: &str, back: bool, counter: Option<(u
     tap
 }
 
+/// The starshine chip (#444): a pill under the header's mana count showing the balance `shown` beside the shard, faded to
+/// `a`, with a one-off `glow` (0 to 1) as it settles. It is up only where starshine is earned or spent, never a HUD.
+pub fn starshine_chip(jw: &Jewels, c: Vec2, m: f32, shown: u32, glow: f32, a: f32) {
+    let r = Rect::new(c.x - 48.0 * m, c.y - 13.0 * m, 96.0 * m, 26.0 * m);
+    if glow > 0.0 {
+        jw.glow(c, 70.0 * m, fade(LAMP, 0.5 * glow * a));
+    }
+    crate::ui::frame::rrect_fill(r, r.h / 2.0, |_| fade(NIGHT_DISC, a));
+    crate::ui::frame::outline(&crate::ui::frame::rrect_points(r, r.h / 2.0), 1.5 * m, fade(SILVER_PALE, a));
+    icon::shard(vec2(r.x + 24.0 * m, c.y), 13.0 * m, false, a);
+    text(Style::Body.px(18.0 * m).tint(fade(SILVER, a)), &shown.to_string(), vec2(r.x + 66.0 * m, c.y + 0.5 * m), 0.5);
+}
+
 /// Back and Close: the blue gem locket (#431) with the icon on its face, one size everywhere. Back sits at the left of
 /// every full screen (in `header`); Close only on the popups over the board.
 pub struct RoundButton {

@@ -116,6 +116,8 @@ knobs! {
     luck = "SIGILS_LUCK",
     /// `SIGILS_MAGIC=ms` holds the Caves' crystal magic moment that many ms in.
     magic = "SIGILS_MAGIC",
+    /// `SIGILS_MELT=ms` holds the Caves' melt into starshine that many ms in (with `SIGILS_CAVES`), over a balance of 340.
+    melt = "SIGILS_MELT",
     /// `SIGILS_MINT=n` adds n mint mana.
     mint = "SIGILS_MINT",
     /// `SIGILS_MOVES=n` leaves n moves on the board.

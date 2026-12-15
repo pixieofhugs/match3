@@ -1,5 +1,6 @@
 # sparkle( / twinkle( calls allowed in the screens, ui/ and main.rs, as "file count" (#601).
 # A sparkle means magic is happening, something was just earned, or you are here. Anything else goes.
+# The starshine shard (`ui/icon.rs` `shard`, #444) is not a sparkle: solid faceted gold that means "starshine" and nothing else.
 # This list may only shrink, except that a new kit file may join it, or an existing file's count may rise, by the sparkle an issue asks for (#901, #1044).
 # Drop a sparkle that means nothing and lower the file's count.
 screens/barn.rs 6

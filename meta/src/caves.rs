@@ -16,6 +16,15 @@ pub const NOOKS: usize = 6;
 /// amethyst star charm, ruby bomb charm, sapphire moon pin, diamond comet charm, opal teacup twirl, emerald fairy swap.
 pub const CHARM_OF: [usize; 6] = [4, 2, 1, 0, 6, 3];
 
+/// Starshine each crystal melts into, in `Crystal::ALL` order (#444). Assumptions for the balance pass: amethyst 30,
+/// rarer ones more. A shimmer crystal melts into triple.
+pub const MELT: [u32; 6] = [30, 36, 42, 60, 52, 46];
+
+/// Starshine crystal `c` melts into.
+pub fn melts_into(c: Crystal, shimmer: bool) -> u32 {
+    MELT[Crystal::ALL.iter().position(|&x| x == c).unwrap_or(0)] * if shimmer { 3 } else { 1 }
+}
+
 /// The satchel item `c`'s magic sets into.
 pub fn charm_of(c: Crystal) -> usize {
     CHARM_OF[Crystal::ALL.iter().position(|&x| x == c).unwrap_or(0)]
@@ -174,6 +183,14 @@ impl Caves {
         s.give_back(k);
         self.regrow(i);
         Some(k)
+    }
+
+    /// Melts the grown crystal in nook `i` (the moon forge, #444): the crystal goes back to a baby and its kind is
+    /// returned. None (nothing changes) unless it is a grown crystal.
+    pub fn melt(&mut self, i: usize) -> Option<Crystal> {
+        let Some(Bud::Crystal(c)) = self.nooks[i].bud.filter(|_| self.ready(i)) else { return None };
+        self.regrow(i);
+        Some(c)
     }
 
     fn regrow(&mut self, i: usize) {

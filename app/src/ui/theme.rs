@@ -280,6 +280,9 @@ pub const COAT_CREAM: Color = hex(0xfff4e0);
 
 // Caves
 pub const STARSHINE: Color = hex(0xffe9a8);
+/// The starshine shard's cut facets and rim (#444); its fill is `LAMP`.
+pub const SHARD_FACET: Color = hex(0xfff6d8);
+pub const SHARD_RIM: Color = hex(0xfffdfa);
 pub const MINT_GLOW: Color = hex(0xb5ffe8);
 pub const CRYSTAL_CLEAR: Color = hex(0xe8f4ff);
 pub const CRYSTAL_PINK: Color = hex(0xffc9ec);
