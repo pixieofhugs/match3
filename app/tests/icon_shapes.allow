@@ -13,7 +13,7 @@ screens/herbarium.rs 1
 screens/hud.rs 13
 screens/intro.rs 3
 screens/journal.rs 7
-screens/kitchen.rs 45
+screens/kitchen.rs 43
 screens/last_cast.rs 2
 screens/level_start.rs 2
 screens/main_screen.rs 1

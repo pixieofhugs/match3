@@ -1024,7 +1024,7 @@ struct Pot {
 
 /// Where the pot sits on the stove, and the oven window's fire, in hero `r`.
 fn pot_at(r: Rect, m: f32) -> Vec2 {
-    vec2(r.center().x, r.bottom() - 168.0 * m)
+    vec2(r.center().x, r.bottom() - 176.0 * m)
 }
 fn oven_at(r: Rect, m: f32) -> Vec2 {
     vec2(r.center().x, r.bottom() - 50.0 * m)
@@ -1034,7 +1034,7 @@ fn face_at(r: Rect, m: f32) -> Vec2 {
     super::her_face().unwrap_or(pot_at(r, m) - vec2(0.0, 100.0 * m))
 }
 
-/// The hero: the night kitchen inside the arch `r`. Only the fire, the soup, the steam, the ladle and she move. `heat`
+/// The hero: the night kitchen inside the arch `r`. The cook works behind the counter, with the pot and steam in front. `heat`
 /// is the fire (a low ember at 0.25); `t` is the dinner moment.
 #[allow(clippy::too_many_arguments)]
 fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, pot: Option<Pot>, heat: f32, t: Option<f32>, now: f32) {
@@ -1110,6 +1110,18 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, pot: Option<Po
     }
     // the stove: dark iron with a brass rail, two knobs, and the oven window's fire ringed with focus minutes
     let st = Rect::new(r.x + 22.0 * m, r.bottom() - 112.0 * m, r.w - 44.0 * m, 112.0 * m);
+    // All three kitchen portraits end at the waist and already carry a utensil.
+    // Hide the cut behind the counter, then draw the vessel in front of the cook.
+    let pc = pot_at(r, m);
+    let rear = pc.y - 7.0 * m;
+    let working = pot.is_some_and(|p| !p.ready) && !motion::reduced();
+    let cook = Rect::new(pc.x - 20.0 * m, rear - 163.0 * m, 165.0 * m, 170.0 * m);
+    chibi::stir(bee, cook, working.then_some(now * 1.6));
+    let (a, b) = (vec2(st.x + 8.0 * m, rear), vec2(st.right() - 8.0 * m, rear));
+    let (c, d) = (vec2(st.right(), st.y), vec2(st.x, st.y));
+    draw_triangle(a, b, c, STOVE_TOP);
+    draw_triangle(a, c, d, STOVE_TOP);
+    draw_line(a.x, a.y, b.x, b.y, 2.0 * m, BRASS_LO);
     rrect_fill(Rect::new(st.x - 2.0 * m, st.y - 2.0 * m, st.w + 4.0 * m, st.h + 2.0 * m), 10.0 * m, |_| OUTLINE);
     rrect_fill(st, 9.0 * m, |u| mix(STOVE_TOP, STOVE_LOW, u));
     rrect_fill(Rect::new(st.x - 6.0 * m, st.y - 4.0 * m, st.w + 12.0 * m, 12.0 * m), 4.0 * m, |u| mix(BRASS_HI, BRASS_LO, u));
@@ -1148,7 +1160,7 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, pot: Option<Po
     }
     // the pot: copper, its soup bubbling; when dinner's ready the lid is on and a heart-shaped puff rises now and then
     let wob = t.map_or(0.0, |t| (1.0 - ((t - 1.1) / 0.5).abs()).max(0.0) * (t * 40.0).sin() * 2.0 * m);
-    let pc = pot_at(r, m) + vec2(wob, 0.0);
+    let pc = pc + vec2(wob, 0.0);
     let (pw, ph) = (108.0 * m, 56.0 * m);
     draw_ellipse(pc.x, pc.y + ph * 0.95, pw * 0.5, 6.0 * m, 0.0, fade(BLACK, 0.3));
     for s in [-1.0f32, 1.0] {
@@ -1176,10 +1188,6 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, pot: Option<Po
             draw_circle_lines(q.x, q.y - u * 3.0 * m, (1.5 + 3.0 * u) * m, 1.0 * m, fade(WHITE, 0.6 * (1.0 - u)));
         }
     }
-    if !lid_on || lid_off > 0.0 {
-        // she stirs from the waist up, her crop line on the rim; dinner's lid keeps her out until it flips off
-        chibi::draw(bee, chibi::Act::Kitchen, Rect::new(pc.x - 62.0 * m, pc.y - 150.0 * m, 124.0 * m, 150.0 * m));
-    }
     for i in 0..5 {
         let u = (now * 0.35 + i as f32 / 5.0).fract();
         let q = pc + vec2((i as f32 - 2.0) * 14.0 * m + (u * 6.0 + i as f32).sin() * 8.0 * m, -10.0 * m - u * 90.0 * m);
@@ -1198,15 +1206,6 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, pot: Option<Po
         draw_ellipse(lc.x, lc.y, lw, 7.5 * m, turn, fade(LID, a));
         draw_ellipse(lc.x, lc.y - 5.0 * m, lw * 0.8, 10.0 * m, turn, fade(LID_TOP, a));
         draw_poly(lc.x, lc.y - 16.0 * m, 5, 6.0 * m, -90.0 + lid_off * 300.0, fade(GLOW_GOLD, a));
-    }
-    // the ladle she stirs with
-    if pot.is_some() && !lid_on && heat > 0.9 {
-        let ang = now * 1.6;
-        let tip = pc + vec2(ang.cos() * pw * 0.22, 2.0 * m + ang.sin() * 4.0 * m);
-        let handle = tip + vec2(18.0 * m + ang.cos() * 6.0 * m, -58.0 * m);
-        draw_line(tip.x, tip.y, handle.x, handle.y, 4.4 * m, OUTLINE);
-        draw_line(tip.x, tip.y, handle.x, handle.y, 2.8 * m, LADLE);
-        draw_circle(handle.x, handle.y, 3.4 * m, LADLE);
     }
     place::hero_frame(jw, &pts, AMBER_GEM, m, now);
 }
