@@ -1509,7 +1509,9 @@ async fn main() {
     save.garden.mana[coven_meta::garden::SKY as usize] += env("SIGILS_POUR").unwrap_or(0);
     // SIGILS_STUDY=n: the coop study is running with n focus minutes done; the whole 50 learns it (#577)
     if let Some(n) = env("SIGILS_STUDY") {
-        save.research.tubes[0] = coven_meta::research::Tube { study: Some(coven_meta::research::Study::Coop), done_min: 0 };
+        // SIGILS_STUDY_OF=stall|hive|cloudpen picks another plan than the coop
+        let of = std::env::var("SIGILS_STUDY_OF").ok().and_then(|v| coven_meta::research::Study::ALL.into_iter().find(|s| format!("{s:?}").to_lowercase() == v));
+        save.research.tubes[0] = coven_meta::research::Tube { study: of.or(Some(coven_meta::research::Study::Coop)), done_min: 0 };
         save.research.credit(n);
     }
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
