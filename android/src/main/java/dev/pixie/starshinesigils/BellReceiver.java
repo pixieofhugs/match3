@@ -20,7 +20,7 @@ public class BellReceiver extends BroadcastReceiver {
         if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, intent(c, which));
         } else {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, intent(c, which));
+            am.setWindow(AlarmManager.RTC_WAKEUP, atMillis, 60_000, intent(c, which)); // declined: a 1 min window, not the ~22 min the inexact path gets (#999)
         }
     }
 

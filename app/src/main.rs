@@ -1142,7 +1142,8 @@ use std::f32::consts::TAU;
 
 fn conf() -> Conf {
     // a SIGILS_FRAMES run turns vsync off, so a frame's time is what it costs, not the wait for the display; a SIGILS_STEP run too, since a hidden window gets few vsyncs
-    let platform = miniquad::conf::Platform { swap_interval: (std::env::var("SIGILS_FRAMES").is_ok() || step().is_some()).then_some(0), ..Default::default() };
+    // Android sleeps the loop until a frame is asked for, so a backgrounded game idles at 0% CPU (#997)
+    let platform = miniquad::conf::Platform { swap_interval: (std::env::var("SIGILS_FRAMES").is_ok() || step().is_some()).then_some(0), blocking_event_loop: cfg!(target_os = "android"), ..Default::default() };
     Conf { window_title: "Starshine Sigils".into(), window_width: 540, window_height: 960, high_dpi: true, sample_count: 4, platform, ..Default::default() }
 }
 
@@ -1223,6 +1224,7 @@ async fn main() {
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
     let mut labels = std::collections::HashMap::new(); // their names, read with them
     let mut bell = screens::focus_setup::Access::new();
+    let mut exact = screens::focus_setup::Access::new(); // FocusSetup's exact-alarm ask (#999)
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose (needs a numeric SIGILS_BANK) opens on the board as it ends
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("main") => Screen::Main,
@@ -1820,7 +1822,8 @@ async fn main() {
             }
             Screen::FocusSetup => {
                 let granted = access.check(get_time(), platform::has_usage_access);
-                let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &labels, &jw, &bee);
+                let ask_exact = exact.check(get_time(), platform::exact_alarm_ask);
+                let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, (granted, ask_exact), &labels, &jw, &bee);
                 // face-down focus (#620): starts the picked session like Begin; never pauses or stops one
                 if face_down.poll(save.facedown, ev.is_none() && !screens::sweep::finger_down(), get_time()) {
                     face_down.stop();
@@ -2345,6 +2348,7 @@ fn get_frame_time() -> f32 {
 }
 async fn next_frame() {
     FRAMES.set(FRAMES.get() + 1);
+    miniquad::window::schedule_update(); // blocking_event_loop: keep frames flowing while visible
     macroquad::window::next_frame().await
 }
 
