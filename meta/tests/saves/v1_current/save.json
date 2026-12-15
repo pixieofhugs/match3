@@ -5,6 +5,7 @@
   "rewards": { "rng": 9, "since_big": 1, "sessions": 5, "last_day": null, "last_open": null, "return_due": false },
   "bumbleina": null,
   "gifted": true,
+  "research": { "tubes": [{ "study": "hive", "done_min": 12 }, { "study": null, "done_min": 0 }], "learned": ["coop"] },
   "garden": {
     "pots": [{ "plant": "tomato" }, null, { "plant": "daisy" }, null],
     "seeds": [],

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// Mana colours are the gem colours, in core's `COLOR_NAMES` order. Green grows plants, purple grows crystals.
 pub const GREEN: u8 = 3;
+pub const SKY: u8 = 4;
 pub const PURPLE: u8 = 5;
 /// What the player calls each mana colour (GEMS order) and the resource itself. Every line that
 /// names one is built from these (#383); app/tests/no_hardcoded_colour_names.rs enforces it.

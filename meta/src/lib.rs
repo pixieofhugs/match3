@@ -39,6 +39,7 @@ pub mod next;
 pub mod par;
 pub mod readout;
 pub mod records;
+pub mod research;
 pub mod reunion;
 pub mod satchel;
 pub mod sim;
@@ -179,6 +180,9 @@ pub struct Save {
     /// The Kitchen's burners, recipe book and finished dishes (#434). Old files have an empty kitchen.
     #[serde(default)]
     pub kitchen: kitchen::Kitchen,
+    /// The attic test tubes and learned blueprints (#577). Old files have an empty study.
+    #[serde(default)]
+    pub research: research::Research,
     /// The level in progress (#633), so a killed app comes back to its board. Old files have none.
     #[serde(default)]
     pub run: Option<Run>,
@@ -233,7 +237,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, wins_since_place: 0, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, wins_since_place: 0, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
@@ -275,7 +279,7 @@ impl Save {
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, progress, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, research, progress, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
@@ -289,6 +293,7 @@ impl Save {
             barn.idle_min = barn.credit(min, progress.level());
             caves.credit(min);
             kitchen.credit(min);
+            research.credit(min);
             // a full session: 1 in 3 also rolls a seed, drawn as a hard win's is (#885)
             if min >= bonus::FULL_MIN && rewards.next() % 3 == 0 {
                 let seed = garden.seed_for(rewards.next(), progress.level(), true);
