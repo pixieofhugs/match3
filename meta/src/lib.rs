@@ -256,6 +256,7 @@ impl Save {
     pub fn level_won_par(&mut self, idx: usize, cleared: [u32; 6], roll: u64, moves_left: u32, hard: bool, bonus: bool) -> (garden::Species, [u32; 6]) {
         let paid = self.garden.win_par(cleared, roll, self.progress.level(), moves_left, hard, bonus);
         self.progress.won(idx); // one step up the road home
+        self.progress.par(bonus);
         self.wins_since_place += 1;
         paid
     }

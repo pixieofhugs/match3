@@ -210,8 +210,17 @@ struct Play {
 const POWERS: [Power; 4] = [Power::Row, Power::Col, Power::Bomb, Power::Star];
 
 /// Seconds without a swap before the board pulses a move: quick while learning (levels 1-5, 1-based), then a minute (#634).
-fn hint_after(level_no: usize) -> f32 {
-    if level_no <= 5 { 5.0 } else { 60.0 }
+/// Stuck (this level was lost last) comes at 20 s, and three par-beaten wins in a row wait 120 s; stuck wins (#1255).
+fn hint_after(level_no: usize, p: &coven_meta::xp::Progress) -> f32 {
+    if level_no <= 5 {
+        5.0
+    } else if p.lost == level_no as u32 {
+        20.0
+    } else if p.par_run >= 3 {
+        120.0
+    } else {
+        60.0
+    }
 }
 
 /// `Some(first)` on every frame the finished level has settled, `first` true only the once: the log line runs on `first`, but the end event is sent every settled frame, since `Flow::step` drops events while busy.
@@ -230,6 +239,7 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
     }
     if pl.over() && !pl.game.won() && !pl.lost_paid {
         (pl.lost_paid, save.run) = (true, None);
+        save.progress.lost = idx as u32 + 1;
         return_charms(pl, &mut save.satchel, false); // the charms were spent for nothing: back they come (#437)
         return Some((None, save.garden.lose(pl.game.cleared)));
     }
@@ -316,7 +326,7 @@ impl Play {
         let game_w = game.w;
         let shown = game.cells.clone();
         Play {
-            hint_after: hint_after(level_no),
+            hint_after: hint_after(level_no, &Default::default()),
             tied: [0, 1, 2, 3, 4].map(|k| tied(&shown, k)),
             shown,
             frost: game.frost.clone(),
@@ -1392,7 +1402,7 @@ async fn main() {
     // the debug blocks below change the save, so they only run on a memory-only SIGILS_BANK save
     let test_run = store::test_bank().is_some();
     let (mut idx, mut rate, mut save_err) = (save.progress.start(levels.len()), None, None);
-    let dealt = |l: &Level, n: usize, seed: u64, save: &coven_meta::Save| Play::dealt(l, n, seed, coven_meta::caves::palette(n - 1, l.colors, l.needs(4), save.progress.level()));
+    let dealt = |l: &Level, n: usize, seed: u64, save: &coven_meta::Save| Play { hint_after: hint_after(n, &save.progress), ..Play::dealt(l, n, seed, coven_meta::caves::palette(n - 1, l.colors, l.needs(4), save.progress.level())) };
     let mut pl = dealt(&levels[idx], idx + 1, seed, &save);
     // desktop testing (needs a numeric SIGILS_BANK): SIGILS_LEVEL=n plays level n (with SIGILS_SCREEN=play)
     if let Some(n) = dev().level.clone().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)).filter(|_| test_run) {
@@ -3411,10 +3421,37 @@ mod tests {
         for _ in 0..61 {
             t = idle_tick(t, 0.1, false);
         }
-        assert!(t >= hint_after(1));
+        assert!(t >= hint_after(1, &Default::default()));
         assert_eq!(idle_tick(t, 0.1, true), 0.0);
-        assert!(idle_tick(0.0, 0.1, false) < hint_after(1));
-        assert_eq!((hint_after(5), hint_after(6)), (5.0, 60.0), "level numbers are 1-based; a minute from level 6");
+        assert!(idle_tick(0.0, 0.1, false) < hint_after(1, &Default::default()));
+        let d = &coven_meta::xp::Progress::default();
+        assert_eq!((hint_after(5, d), hint_after(6, d)), (5.0, 60.0), "level numbers are 1-based; a minute from level 6");
+    }
+
+    #[test]
+    fn a_lost_level_hints_at_20s_on_its_retry_only() {
+        let _serial = crate::ui::local::serial();
+        let p = coven_meta::xp::Progress { lost: 8, ..Default::default() };
+        assert_eq!((hint_after(8, &p), hint_after(9, &p)), (20.0, 60.0));
+        assert_eq!(hint_after(3, &coven_meta::xp::Progress { lost: 3, ..Default::default() }), 5.0, "learning levels keep 5 s");
+    }
+
+    #[test]
+    fn three_par_wins_in_a_row_wait_two_minutes_and_stuck_beats_fast() {
+        let _serial = crate::ui::local::serial();
+        let mut p = coven_meta::xp::Progress::default();
+        for _ in 0..2 {
+            p.par(true);
+        }
+        assert_eq!(hint_after(9, &p), 60.0);
+        p.par(true);
+        assert_eq!(hint_after(9, &p), 120.0);
+        assert_eq!(hint_after(3, &p), 5.0);
+        p.lost = 9;
+        assert_eq!(hint_after(9, &p), 20.0, "stuck wins");
+        p.lost = 0;
+        p.par(false);
+        assert_eq!(hint_after(9, &p), 60.0, "a win above par breaks the streak");
     }
 
     #[test]
