@@ -227,6 +227,13 @@ pub fn fixed_words(line: &str) -> Vec<String> {
 /// What she says when tapped on Reunion, welcoming the player back (#470).
 pub const REUNION_POKES: [&str; 5] = ["i'm so happy you're here! ✨", "you're back! the stars waited", "welcome home, star-friend", "i kept your spot warm ✨", "i'm so glad you came back"];
 
+/// What she says when a wake (#1132) is introduced. Moon, House and Journal say nothing: the new thing speaks for itself.
+pub mod wake {
+    pub const GARDEN: &str = "i found seeds while we played!";
+    pub const FEED: &str = "i'm hungry!";
+    pub const WARD: &str = "want me to guard you from other apps?";
+}
+
 /// First launch's story (#603), beat by beat. Draft: Molly's copy pass changes it here.
 pub mod onboard {
     pub const KINGDOM: &str = "t h e   c l o u d   k i n g d o m";

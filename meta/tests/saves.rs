@@ -224,3 +224,11 @@ fn no_research_era_save_gets_an_empty_study() {
     let s = load("v1_no_research");
     assert_eq!((s.bank.moves, s.research), (77, Default::default()), "from before #577");
 }
+
+#[test]
+fn pre_ladder_save_has_every_wake_done() {
+    use coven_meta::wake::{self, Moment, Wake};
+    let mut s = load("v1_no_wins_since_place"); // no `ladder`: from before #1132
+    assert!(!s.ladder && [Wake::Moon, Wake::Garden, Wake::Feed, Wake::Journal, Wake::House, Wake::Ward].iter().all(|&w| wake::woken(&s, w)));
+    assert_eq!((wake::take(&mut s, Moment::Main, 99), wake::take(&mut s, Moment::FocusDone, 99)), (None, None));
+}
