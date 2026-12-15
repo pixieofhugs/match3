@@ -352,8 +352,7 @@ pub const WIN_RING: Color = hex(0xffb38a);
 /// A level she keeps losing: its ring and the tint behind its number.
 pub const STRUGGLED: Color = hex(0x5f8f9a);
 
-
-// Take A's desk and rose-lit tracing paper (#577).
+// Take A's desk and sky-lit tracing paper (#577).
 pub const STUDY_PAPER: Color = hex(0x1c214d);
 pub const STUDY_GRID: Color = Color::new(0.30, 0.34, 0.62, 0.35);
 pub const STUDY_RAFTERS: Color = hex(0x291a42);
