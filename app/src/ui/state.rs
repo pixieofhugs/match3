@@ -93,35 +93,40 @@ impl<'a> State<'a> {
             }
             // the veil is the control's own shape, not a pill laid over it
             State::Disabled { .. } => shape.grown(1.0 * m).fill(HALO_DARK.with_alpha(0.55)),
-            State::Locked { at_level, .. } => lock(shape, icon::Icon::Locked, WHITE, at_level.map(|n| format!("lv {n}")), m),
-            State::Moon { at } => lock(shape, icon::Icon::Locked, WHITE, at.map(|n| format!("moon {n}")), m),
-            State::Soon => lock(shape, icon::Icon::Moon(icon::Phase::CRESCENT), MOON_GLOW, Some("soon".into()), m),
+            State::Locked { .. } | State::Moon { .. } | State::Soon => {
+                let r = shape.rect();
+                let wide = r.w > 1.6 * r.h;
+                shape.grown(1.0 * m).fill(LOCKED_TINT.with_alpha(if wide { 1.0 } else { 0.62 }));
+                self.lock_mark(r, m);
+            }
             State::Normal | State::Pressed => {}
         }
     }
-}
 
-/// Locked and Soon: the face dimmed violet, the glyph, and the word (a level, or "soon"). A wide shape (a pill, a row)
-/// is veiled solid so its own label and value don't show through, and the glyph and word stand in the middle in
-/// their place; a round one takes the glyph in its middle.
-fn lock(shape: Shape, glyph: icon::Icon, tint: Color, word: Option<String>, m: f32) {
-    let r = shape.rect();
-    let wide = r.w > 1.6 * r.h;
-    shape.grown(1.0 * m).fill(LOCKED_TINT.with_alpha(if wide { 1.0 } else { 0.62 }));
-    let size = 12.0f32.max(12.0 * m); // no text under 12 px
-    if wide {
-        let g = (r.h * 0.45).max(18.0 * m);
-        let w = word.as_ref().map_or(0.0, |w| crate::ui::text::measure(Style::Caption.px(size), w) + 6.0 * m);
-        let x = r.center().x - (g + w) * 0.5;
-        icon::draw(glyph, vec2(x + g * 0.5, r.center().y), g, tint);
-        if let Some(w) = word {
-            text(Style::Caption.px(size).tint(WHITE), &w, vec2(x + g + 6.0 * m, r.center().y + size * 0.35), 0.0);
-        }
-    } else {
-        let tall = r.h > 56.0 * m; // a small round face (a locket) keeps the glyph alone
-        icon::draw(glyph, r.center() - vec2(0.0, if word.is_some() && tall { 5.0 * m } else { 0.0 }), r.w.min(r.h) * 0.5, tint);
-        if let Some(w) = word.filter(|_| tall) {
-            text(Style::Caption.px(size).tint(WHITE), &w, vec2(r.center().x, r.bottom() - 7.0 * m), 0.5);
+    /// Draw the glyph and caption on a control whose face is already dimmed in its own shape.
+    pub(crate) fn lock_mark(self, r: Rect, m: f32) {
+        let (glyph, tint, word) = match self {
+            State::Locked { at_level, .. } => (icon::Icon::Locked, WHITE, at_level.map(|n| format!("lv {n}"))),
+            State::Moon { at } => (icon::Icon::Locked, WHITE, at.map(|n| format!("moon {n}"))),
+            State::Soon => (icon::Icon::Moon(icon::Phase::CRESCENT), MOON_GLOW, Some("soon".into())),
+            _ => return,
+        };
+        let wide = r.w > 1.6 * r.h;
+        let size = 12.0f32.max(12.0 * m); // no text under 12 px
+        if wide {
+            let g = (r.h * 0.45).max(18.0 * m);
+            let w = word.as_ref().map_or(0.0, |w| crate::ui::text::measure(Style::Caption.px(size), w) + 6.0 * m);
+            let x = r.center().x - (g + w) * 0.5;
+            icon::draw(glyph, vec2(x + g * 0.5, r.center().y), g, tint);
+            if let Some(w) = word {
+                text(Style::Caption.px(size).tint(WHITE), &w, vec2(x + g + 6.0 * m, r.center().y + size * 0.35), 0.0);
+            }
+        } else {
+            let tall = r.h > 56.0 * m; // a small round face (a locket) keeps the glyph alone
+            icon::draw(glyph, r.center() - vec2(0.0, if word.is_some() && tall { 5.0 * m } else { 0.0 }), r.w.min(r.h) * 0.5, tint);
+            if let Some(w) = word.filter(|_| tall) {
+                text(Style::Caption.px(size).tint(WHITE), &w, vec2(r.center().x, r.bottom() - 7.0 * m), 0.5);
+            }
         }
     }
 }
