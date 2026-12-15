@@ -219,12 +219,14 @@ mod wish_card_tests {
 
     #[test]
     fn the_plant_line_follows_the_name_table() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(plant_line("moss", "energy"), "we need 3 moss energy to plant it! a level makes more ✨");
-        assert!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA).contains(&format!("3 {} {}", screens::GEM_NAMES[3], screens::MANA)));
+        assert!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA).contains(&format!("3 {} {}", coven_meta::garden::GEM_NAMES[3], screens::MANA)));
     }
 
     #[test]
     fn every_wish_step_has_its_button_and_one_line() {
+        let _serial = crate::ui::local::serial();
         let w = Some(Species::Corn);
         let me = coven_meta::copy::Bumbleina::default();
         let cases = [
@@ -250,6 +252,7 @@ mod wish_card_tests {
 
     #[test]
     fn plant_it_opens_the_garden_on_a_plot() {
+        let _serial = crate::ui::local::serial();
         use coven_meta::garden::{Garden, GREEN, POUR};
         let mut g = Garden { seeds: vec![Species::Pumpkin, Species::Glowcap, Species::Kale, Species::Pumpkin, Species::BokChoy], ..Default::default() };
         g.mana[GREEN as usize] = POUR;
@@ -290,11 +293,13 @@ pub(crate) fn unlocks_at(level: u32) -> String {
 mod unlock_tests {
     #[test]
     fn the_popover_reads_with_a_sentence_row() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(super::next_unlock_line(2), "at level 2: the kitchen wakes");
     }
 
     #[test]
     fn a_level_lists_every_row_and_bees_come() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(super::unlocks_at(3), "pumpkin seeds, tomato seeds, the barn wakes, the hen comes to the barn");
         assert!(super::unlocks_at(5).ends_with("the bees come to the barn"));
         assert!(super::unlocks_at(4).ends_with("a new pot, the caves wake, the cow comes to the barn"));
@@ -308,6 +313,7 @@ mod tests {
 
     #[test]
     fn main_road_taps_cover_every_isle_and_miss_her() {
+        let _serial = crate::ui::local::serial();
         use super::{ROAD_TAP_AT, ROAD_TAP_R};
         use macroquad::prelude::{vec2, Rect};
         let at = super::screens::road::road_at(|x, y| vec2(x, y));
@@ -345,6 +351,7 @@ mod tests {
 
     #[test]
     fn the_sealed_orb_answers_its_own_tap() {
+        let _serial = crate::ui::local::serial();
         use macroquad::prelude::vec2;
         let at = super::screens::road::road_at(|x, y| vec2(x, y));
         for lit in 0..=6usize {
@@ -361,6 +368,7 @@ mod tests {
 
     #[test]
     fn main_journal_misses_the_road_and_the_lockets() {
+        let _serial = crate::ui::local::serial();
         use super::{MAIN_JOURNAL, MAIN_LOCKETS, MAIN_ORBIT, MAIN_PLAY, ROAD_TAP_AT, ROAD_TAP_R};
         use macroquad::prelude::{vec2, Rect, Vec2};
         // the journal's tap rect as drawn

@@ -3,46 +3,44 @@
 //! growing plot to focus, and an empty one shows the seed tray instead (#656); the herbarium and the pantry sit bottom
 //! right. Harvesting plays a moment.
 use super::place::{self, ease, pop};
+use crate::ui::local::Local;
 use super::*;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
 use crate::ui::plant_fx::{watering_drop, IMPACT, WATER_END};
 use coven_meta::garden::{Bud, Category, Garden, Species, BLOOM_MIN, GREEN};
 use coven_meta::Save;
-use std::cell::{Cell, RefCell};
 use super::sweep::{self, Sweep};
 
 /// Seconds the harvest moment runs.
 const MOMENT_LEN: f32 = 3.6;
 
-thread_local! {
-    static PICK: Cell<usize> = const { Cell::new(0) };
-    /// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
-    static OPEN: Cell<f64> = const { Cell::new(-9.0) };
-    /// When the pick last changed, for the plant popping in with a puff.
-    static SWITCHED: Cell<f64> = const { Cell::new(-9.0) };
-    /// The harvest moment running: (when it began, its plot, what it held).
-    static MOMENT: Cell<Option<(f64, usize, Bud)>> = const { Cell::new(None) };
-    /// What the sweep or harvest running has gathered, in order: one piece each flies to the pantry.
-    pub(super) static GATHER: RefCell<Vec<Bud>> = const { RefCell::new(Vec::new()) };
-    /// The finger's sweep along the picker row, from its press to its release.
-    static SWEEP: RefCell<Option<Sweep>> = const { RefCell::new(None) };
-    /// What the picker sweep running does, fixed by the locket it started on (#719).
-    static PICKS: Cell<Picks> = const { Cell::new(Picks::Harvest) };
-    /// Plots just picked by a sweep, for their little pop: (when, plot).
-    static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
-    /// Plots just watered by a sweep, for their "+5 min": (when, plot).
-    static WATERED: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
-    /// When the hero was last tapped (it presses down for 80 ms) and when it last had nothing to do (it wiggles).
-    static PRESSED: Cell<f64> = const { Cell::new(-9.0) };
-    static WIGGLED: Cell<f64> = const { Cell::new(-9.0) };
-    /// Desktop testing: the moment held at this many seconds in, on the first plot, whatever its state.
-    static PINNED: Cell<Option<f32>> = const { Cell::new(None) };
-    /// Seeds just planted, flying into the soil and then puffing.
-    static PLANTED: RefCell<Vec<Planted>> = const { RefCell::new(Vec::new()) };
-    /// The seed another screen asked to plant, first in the tray until one is planted.
-    static LEAD: Cell<Option<Species>> = const { Cell::new(None) };
-}
+static PICK: Local<usize> = Local::new(0);
+/// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
+static OPEN: Local<f64> = Local::new(-9.0);
+/// When the pick last changed, for the plant popping in with a puff.
+static SWITCHED: Local<f64> = Local::new(-9.0);
+/// The harvest moment running: (when it began, its plot, what it held).
+static MOMENT: Local<Option<(f64, usize, Bud)>> = Local::new(None);
+/// What the sweep or harvest running has gathered, in order: one piece each flies to the pantry.
+pub(super) static GATHER: Local<Vec<Bud>> = Local::new(Vec::new());
+/// The finger's sweep along the picker row, from its press to its release.
+static SWEEP: Local<Option<Sweep>> = Local::new(None);
+/// What the picker sweep running does, fixed by the locket it started on (#719).
+static PICKS: Local<Picks> = Local::new(Picks::Harvest);
+/// Plots just picked by a sweep, for their little pop: (when, plot).
+static POPS: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
+/// Plots just watered by a sweep, for their "+5 min": (when, plot).
+static WATERED: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
+/// When the hero was last tapped (it presses down for 80 ms) and when it last had nothing to do (it wiggles).
+static PRESSED: Local<f64> = Local::new(-9.0);
+static WIGGLED: Local<f64> = Local::new(-9.0);
+/// Desktop testing: the moment held at this many seconds in, on the first plot, whatever its state.
+static PINNED: Local<Option<f32>> = Local::new(None);
+/// Seeds just planted, flying into the soil and then puffing.
+static PLANTED: Local<Vec<Planted>> = Local::new(Vec::new());
+/// The seed another screen asked to plant, first in the tray until one is planted.
+static LEAD: Local<Option<Species>> = Local::new(None);
 
 /// Planting asked for from another screen (Win's "plant <crop>", the wish card, an empty Bloom): the Garden opens on
 /// an empty plot, so the tray shows, with `seed` first in it.
@@ -67,7 +65,7 @@ pub fn pin_moment(t: f32) {
 pub fn back_to(from: Option<Screen>, mode: Screen, to: Screen) -> Screen {
     use Screen::*;
     match (mode, to, from) {
-        (PotSheet | Herbarium | Feed | Bloom | FocusSetup, Main, Some(p)) => p,
+        (Herbarium | Feed | Bloom | FocusSetup, Main, Some(p)) => p,
         (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed))) => p,
         _ => to,
     }
@@ -79,7 +77,7 @@ pub fn opened_from(from: Option<Screen>, mode: Screen, to: Screen) -> Option<Scr
     use Screen::*;
     let place = matches!(mode, GardenPlace | KitchenPlace | CavesPlace | BarnPlace);
     match (mode, to) {
-        (_, PotSheet | Herbarium | Feed | Bloom) if place && from != Some(to) => Some(mode), // a back onto the opener spends the memory
+        (_, Herbarium | Feed | Bloom) if place && from != Some(to) => Some(mode), // a back onto the opener spends the memory
         (GardenPlace | BankEmpty, FocusSetup) => Some(mode),
         (Pause | BankEmpty, GardenPlace) => Some(mode),
         (Feed, GardenPlace) => from.is_none().then_some(Feed), // Garden opened from Feed backs to it, but never loops
@@ -97,7 +95,7 @@ const CRYSTAL_GROUND: [[f32; 3]; 6] = [[0.771, 0.827, 0.848], [0.783, 0.842, 0.8
 
 /// A bud with its own ground cut off, the cut line sitting on `seat`; `h` is how tall its bloom would be.
 pub(super) fn grown(art: [&Plants; 3], bud: Bud, stage: Stage, seat: Vec2, h: f32) {
-    let Some((set, i)) = super::pot_sheet::art_of(art, bud) else { return };
+    let Some((set, i)) = super::cup::art_of(art, bud) else { return };
     let frac = match bud {
         Bud::Crystal(_) => CRYSTAL_GROUND[i],
         Bud::Plant(s) if matches!(s.info().1, Category::Mushrooms) => MUSH_GROUND[i],
@@ -656,7 +654,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3],
     let base = bed - vec2(-wiggle, (1.0 + hop) * m);
     let h = 150.0 * m * press * (1.0 - squash + (now * 1.4).sin() * 0.008) * arrive * tuck * spring * (1.0 - dip);
     match bud {
-        Some(b) if h > 1.0 => grown(art, b, stage, base, super::pot_sheet::bloom_h_fit(art, b, h, 210.0 * m)),
+        Some(b) if h > 1.0 => grown(art, b, stage, base, super::cup::bloom_h_fit(art, b, h, 210.0 * m)),
         Some(_) => {}
         None if planting.is_some() => {}
         None => {
@@ -703,7 +701,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3],
             }
         }
     }
-    super::pot_sheet::rain_cloud(jw, cc, 0.85 * m, GEMS[GREEN as usize], if let Some(t) = planting { t >= RAIN_START } else { raining }, now);
+    super::cup::rain_cloud(jw, cc, 0.85 * m, GEMS[GREEN as usize], if let Some(t) = planting { t >= RAIN_START } else { raining }, now);
     chibi::draw(bee.art, chibi::Act::Garden, k.r(210.0, 173.0, 110.0, 127.0)); // by the rain cloud, watering the plot; every art's wing tip stays inside the arch
     place::hero_frame(jw, &pts, GREEN as usize, m, now);
 }
@@ -714,34 +712,6 @@ fn soil_mound(c: Vec2, w: f32, m: f32, now: f32) {
     draw_ellipse(c.x, c.y, w, w * 0.42, 0.0, SOIL);
     draw_ellipse(c.x - w * 0.15, c.y - w * 0.12, w * 0.5, w * 0.16, 0.0, SOIL_HI);
     jewel::sparkle(c - vec2(0.0, w * 0.35), w * 0.4 * (0.7 + 0.3 * (now * 2.4).sin()), 0.0, fade(jewel::LIGHT[3], 0.9));
-}
-
-/// The seed tin at the end of the row: a mint tin with a gold lid, `packets` (0 to 3) seed packets peeking out. Opens planting.
-/// With none, the tin is open and empty: a dark mouth above the lid.
-pub(super) fn seed_tin(jw: &Jewels, c: Vec2, r: f32, m: f32, packets: usize) {
-    jw.glow(c, r * 1.6, fade(GEMS[GREEN as usize], 0.3));
-    for (j, col) in [PARCHMENT, PACKET_PINK, PACKET_GREEN].iter().enumerate().take(packets) {
-        let x = c.x + (j as f32 - 1.0) * r * 0.42;
-        let top = c.y - r * if j == 1 { 1.02 } else { 0.9 };
-        let p = Rect::new(x - r * 0.2, top, r * 0.4, r * 0.7);
-        rrect_fill(Rect::new(p.x - 1.2 * m, p.y - 1.2 * m, p.w + 2.4 * m, p.h + 2.4 * m), 2.5 * m, |_| OUTLINE);
-        rrect_fill(p, 2.0 * m, |_| *col);
-        draw_circle(p.center().x, p.y + p.h * 0.32, r * 0.08, [GEMS[1], GEMS[0], GEMS[3]][j]);
-    }
-    let body = Rect::new(c.x - r * 0.85, c.y - r * 0.3, r * 1.7, r * 1.0);
-    rrect_fill(Rect::new(body.x - 2.0 * m, body.y - 2.0 * m, body.w + 4.0 * m, body.h + 4.0 * m), 9.0 * m, |_| OUTLINE);
-    rrect_fill(body, 8.0 * m, |u| mix(TIN_MINT, TIN_MINT_DEEP, u));
-    rrect_fill(Rect::new(body.x - 2.0 * m, body.y - 1.0 * m, body.w + 4.0 * m, r * 0.22), 4.0 * m, |u| mix(TIN_LID, BRASS, u));
-    if packets == 0 {
-        draw_ellipse(c.x, body.y - 1.0 * m, r * 0.85, r * 0.17, 0.0, OUTLINE);
-        draw_ellipse(c.x, body.y - 1.0 * m, r * 0.78, r * 0.12, 0.0, mix(OUTLINE, TIN_MINT_DEEP, 0.5)); // a dark, hollow mouth
-    }
-    let lc = vec2(c.x, body.y + body.h * 0.6);
-    draw_ellipse(lc.x, lc.y, r * 0.5, r * 0.26, 0.0, TIN_LABEL);
-    // a sprout on the label
-    draw_line(lc.x, lc.y + r * 0.14, lc.x, lc.y - r * 0.06, 1.4 * m, GRASS_DEEP);
-    draw_ellipse(lc.x - r * 0.1, lc.y - r * 0.08, r * 0.11, r * 0.06, -30.0, GRASS);
-    draw_ellipse(lc.x + r * 0.1, lc.y - r * 0.1, r * 0.11, r * 0.06, 30.0, GRASS);
 }
 
 /// A stand-in piece of harvest (a little faceless fruit) centred on `c`, `w` wide, until the faceless harvest art lands.
@@ -1035,6 +1005,7 @@ mod tests {
 
     #[test]
     fn a_plot_shows_its_growth_and_names_what_is_left() {
+        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)), None, Some(Bud::Plant(Species::Corn))], mana: [0, 0, 0, 5, 0, 0], ..Default::default() };
         g.bloom(10, || 1);
         assert_eq!((line(&g, 0, &plot(&g, 0)), line(&g, 1, &plot(&g, 1))), ("15 focused min to bloom".into(), "plant here".into()));
@@ -1049,18 +1020,20 @@ mod tests {
     }
 
     #[test]
-    fn planting_and_the_herbarium_close_back_to_the_garden_that_opened_them() {
+    fn the_herbarium_closes_back_to_the_garden_that_opened_them() {
+        let _serial = crate::ui::local::serial();
         use Screen::*;
-        let opened = opened_from(None, GardenPlace, PotSheet);
-        assert_eq!(back_to(opened, PotSheet, Main), GardenPlace);
-        assert_eq!(opened_from(opened, PotSheet, GardenPlace), None, "back at the Garden, the memory is spent");
+        let opened = opened_from(None, GardenPlace, Herbarium);
+        assert_eq!(back_to(opened, Herbarium, Main), GardenPlace);
+        assert_eq!(opened_from(opened, Herbarium, GardenPlace), None, "back at the Garden, the memory is spent");
         // opened from Main, or left some other way, they still close to Main
         assert_eq!(back_to(opened_from(None, Main, Herbarium), Herbarium, Main), Main);
-        assert_eq!(back_to(opened, PotSheet, FocusDone), FocusDone);
+        assert_eq!(back_to(opened, Herbarium, FocusDone), FocusDone);
     }
 
     #[test]
     fn feed_and_bloom_close_back_to_the_garden_too() {
+        let _serial = crate::ui::local::serial();
         use Screen::*;
         for place in [GardenPlace, KitchenPlace, CavesPlace, BarnPlace] {
             for to in [Feed, Herbarium, Bloom] {
@@ -1073,6 +1046,7 @@ mod tests {
 
     #[test]
     fn the_garden_backs_to_the_pause_bank_or_feed_that_opened_it() {
+        let _serial = crate::ui::local::serial();
         use Screen::*;
         for opener in [Pause, BankEmpty, Feed] {
             let opened = opened_from(None, opener, GardenPlace);
@@ -1088,6 +1062,7 @@ mod tests {
 
     #[test]
     fn focus_setup_backs_to_the_garden_or_bank_that_opened_it() {
+        let _serial = crate::ui::local::serial();
         use Screen::*;
         for opener in [GardenPlace, BankEmpty] {
             let opened = opened_from(None, opener, FocusSetup);
@@ -1100,6 +1075,7 @@ mod tests {
 
     #[test]
     fn the_sweep_leaves_a_shimmer_and_an_unseen_bloom_in_place() {
+        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         g.blooms.iter_mut().for_each(|b| b.seen = true);
@@ -1117,6 +1093,7 @@ mod tests {
 
     #[test]
     fn a_sweep_that_starts_on_a_bloom_needing_a_look_opens_its_reveal() {
+        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 2], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         g.blooms[0].seen = true;
@@ -1127,6 +1104,7 @@ mod tests {
 
     #[test]
     fn a_sweep_harvests_one_bloom_or_many_and_no_plate_offers_it() {
+        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         g.blooms.iter_mut().for_each(|b| b.seen = true);
@@ -1149,6 +1127,7 @@ mod tests {
 
     #[test]
     fn a_sweep_keeps_the_kind_of_the_locket_it_started_on() {
+        let _serial = crate::ui::local::serial();
         // plot 0 a bloom, 1 and 2 growing and unwatered, with mana for one watering
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
@@ -1175,6 +1154,7 @@ mod tests {
 
     #[test]
     fn the_hero_tap_fires_the_same_action_as_the_plate() {
+        let _serial = crate::ui::local::serial();
         let mut save = Save::default();
         save.garden = Garden { pots: vec![None, Some(Bud::Plant(Species::Kale)), Some(Bud::Plant(Species::Corn))], ..Default::default() };
         save.garden.bloom(coven_meta::garden::BLOOM_MIN, || 1);
@@ -1183,7 +1163,7 @@ mod tests {
         save.garden.blooms.iter_mut().for_each(|b| b.seen = true);
         // the plate's label and the hero's tap both come from `act`, so an empty plot, a growing one and a bloom agree
         assert_eq!((act(&save.garden, 0), act(&save.garden, 1), act(&save.garden, 2)), (Act::Plant, Act::Focus, Act::Harvest));
-        assert_eq!(perform(&mut save, 0, Act::Plant, 0.0), None, "the tray is already there: no PotSheet (#656)");
+        assert_eq!(perform(&mut save, 0, Act::Plant, 0.0), None, "the tray is already there: no PotSheet screen (#656)");
         assert_eq!(perform(&mut save, 1, Act::Focus, 0.0), Some(Event::OpenFocus));
         save.garden.blooms[0].seen = false;
         assert_eq!(act(&save.garden, 2), Act::Look);
@@ -1195,6 +1175,7 @@ mod tests {
 
     #[test]
     fn a_swish_needs_no_aim_and_a_drop_on_a_locket_aims() {
+        let _serial = crate::ui::local::serial();
         // plots 0 and 2 empty, plot 2 picked
         let empty = [true, false, true];
         // let go anywhere off the soil, or a tap, plants in the picked plot
@@ -1208,6 +1189,7 @@ mod tests {
 
     #[test]
     fn planting_fills_the_plot_named_not_the_first_empty_one() {
+        let _serial = crate::ui::local::serial();
         let mut save = Save::default();
         save.garden = Garden { pots: vec![None, Some(Bud::Plant(Species::Kale)), None], seeds: vec![Species::Corn], ..Default::default() };
         save.garden.mana[GREEN as usize] = 10;
@@ -1217,6 +1199,7 @@ mod tests {
 
     #[test]
     fn win_s_plant_locket_opens_an_empty_plot_with_its_seed_first() {
+        let _serial = crate::ui::local::serial();
         let mut save = Save::default();
         save.garden = Garden { pots: vec![Some(Bud::Plant(Species::Kale)), None], seeds: vec![Species::Kale, Species::Corn, Species::Corn], ..Default::default() };
         PICK.set(0);
@@ -1229,6 +1212,7 @@ mod tests {
 
     #[test]
     fn the_tray_orders_wish_then_recipe_then_the_rest() {
+        let _serial = crate::ui::local::serial();
         let mut save = Save::default();
         save.garden = Garden { seeds: vec![Species::Kale, Species::Pumpkin, Species::Corn], ..Default::default() };
         save.kitchen.book = vec![coven_meta::kitchen::Dish::PumpkinSoup];
@@ -1243,6 +1227,7 @@ mod tests {
 
     #[test]
     fn names_are_lowercase() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(bud_name(Bud::Plant(Species::BokChoy)), "bok choy");
     }
 }

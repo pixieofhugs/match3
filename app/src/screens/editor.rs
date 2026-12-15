@@ -149,6 +149,7 @@ mod tests {
 
     #[test]
     fn save_refuses_a_cut_tower() {
+        let _serial = crate::ui::local::serial();
         let mut l = parse("moves 5\ncolors 4\ngoal towers\ngrid\n*TT\n#TT\n").unwrap();
         assert!(checked_text(&l).is_ok());
         l.tiles[1] = '.';

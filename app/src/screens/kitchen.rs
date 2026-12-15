@@ -3,6 +3,7 @@
 //! window's ring of 24 dots fills with focus minutes. "Set a pot" turns the row into the pantry's ingredients; "collect
 //! dinner" plays "I made dinner!" into the pantry. The recipe book opens from the row: found recipes set in one tap.
 use super::garden::grown;
+use crate::ui::local::Local;
 use super::place::{self, ease, pop};
 use super::*;
 use crate::plants::{Plants, Stage};
@@ -12,7 +13,6 @@ use coven_meta::kitchen::{self, Dish, Ingredient, Lack, AMBER, FIRE_COST, MAX_BU
 use coven_meta::xp::{level_of, Unlock};
 use coven_meta::Save;
 use super::sweep::{self, over_locket, Sweep};
-use std::cell::{Cell, RefCell};
 use std::f32::consts::{FRAC_PI_2, PI};
 
 const AMBER_GEM: usize = AMBER as usize;
@@ -46,41 +46,41 @@ struct Drag {
     lifted: bool,
 }
 
+static DRAG: Local<Option<Drag>> = Local::new(None);
+/// An ingredient let go off the pot, floating back to the shelf: which one, where it was let go, and when.
+static HOME: Local<Option<(Ingredient, Vec2, f64)>> = Local::new(None);
+static PICK: Local<usize> = Local::new(0);
+/// A drag along the burner lockets (#812), the dishes it has collected so far, and their pops: (when, locket).
+static SWEEP: Local<Option<Sweep>> = Local::new(None);
+static GOT: Local<Vec<(usize, Dish)>> = Local::new(Vec::new());
+/// Pop sounds waiting for their ring: (when, sound).
+static SOUNDS: Local<Vec<(f64, &'static str)>> = Local::new(Vec::new());
+static POPS: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
+static MODE: Local<Mode> = Local::new(Mode::Burners);
+/// Where the book returns to.
+static BOOK_FROM: Local<Mode> = Local::new(Mode::Burners);
+static SEL: Local<Picks> = Local::new([None; 3]);
+/// The dish just collected on a burner, offered again on its plate while the burner stays empty.
+static AGAIN: Local<Option<(usize, Dish)>> = Local::new(None);
+/// Ingredient taps and mixes that matched no recipe since the last cook, for the `cook` log line.
+static TRIES: Local<(u32, u32)> = Local::new((0, 0));
+/// The last tap on the hero pot: when, and whether it had nothing to do (it wiggles).
+static TAP: Local<(f64, bool)> = Local::new((-9.0, false));
+/// The recipe tapped in the book.
+static CHOSEN: Local<Option<Dish>> = Local::new(None);
+/// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
+static OPEN: Local<f64> = Local::new(-9.0);
+/// The cooking moment: (when, what went in, the dish, whether it was a new recipe).
+static COOK: Local<Option<(f64, Picks, Dish, bool)>> = Local::new(None);
+/// The dinner moment: (when, its burner, the dish).
+static DINNER: Local<Option<(f64, usize, Dish)>> = Local::new(None);
+/// Desktop testing: the moment held this many seconds in (setting a pot: cooking; else the picked burner's dinner).
+static PINNED: Local<Option<f32>> = Local::new(None);
+/// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T).
+static HELD: Local<Option<f32>> = Local::new(None);
+/// The `seen` this visit to the book draws "new!" from; None until the book opens.
+static SHOWN_FROM: Local<Option<usize>> = Local::new(None);
 thread_local! {
-    static DRAG: Cell<Option<Drag>> = const { Cell::new(None) };
-    /// An ingredient let go off the pot, floating back to the shelf: which one, where it was let go, and when.
-    static HOME: Cell<Option<(Ingredient, Vec2, f64)>> = const { Cell::new(None) };
-    static PICK: Cell<usize> = const { Cell::new(0) };
-    /// A drag along the burner lockets (#812), the dishes it has collected so far, and their pops: (when, locket).
-    static SWEEP: RefCell<Option<Sweep>> = const { RefCell::new(None) };
-    static GOT: RefCell<Vec<(usize, Dish)>> = const { RefCell::new(Vec::new()) };
-    /// Pop sounds waiting for their ring: (when, sound).
-    static SOUNDS: RefCell<Vec<(f64, &'static str)>> = const { RefCell::new(Vec::new()) };
-    static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
-    static MODE: Cell<Mode> = const { Cell::new(Mode::Burners) };
-    /// Where the book returns to.
-    static BOOK_FROM: Cell<Mode> = const { Cell::new(Mode::Burners) };
-    static SEL: Cell<Picks> = const { Cell::new([None; 3]) };
-    /// The dish just collected on a burner, offered again on its plate while the burner stays empty.
-    static AGAIN: Cell<Option<(usize, Dish)>> = const { Cell::new(None) };
-    /// Ingredient taps and mixes that matched no recipe since the last cook, for the `cook` log line.
-    static TRIES: Cell<(u32, u32)> = const { Cell::new((0, 0)) };
-    /// The last tap on the hero pot: when, and whether it had nothing to do (it wiggles).
-    static TAP: Cell<(f64, bool)> = const { Cell::new((-9.0, false)) };
-    /// The recipe tapped in the book.
-    static CHOSEN: Cell<Option<Dish>> = const { Cell::new(None) };
-    /// The `seen` this visit to the book draws "new!" from; None until the book opens.
-    static SHOWN_FROM: Cell<Option<usize>> = const { Cell::new(None) };
-    /// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
-    static OPEN: Cell<f64> = const { Cell::new(-9.0) };
-    /// The cooking moment: (when, what went in, the dish, whether it was a new recipe).
-    static COOK: Cell<Option<(f64, Picks, Dish, bool)>> = const { Cell::new(None) };
-    /// The dinner moment: (when, its burner, the dish).
-    static DINNER: Cell<Option<(f64, usize, Dish)>> = const { Cell::new(None) };
-    /// Desktop testing: the moment held this many seconds in (setting a pot: cooking; else the picked burner's dinner).
-    static PINNED: Cell<Option<f32>> = const { Cell::new(None) };
-    /// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T).
-    static HELD: Cell<Option<f32>> = const { Cell::new(None) };
     /// The dishes, in `Dish::ALL` order.
     static ART: [Texture2D; 12] = [
         include_bytes!("../../art/kitchen/pumpkin-soup.png").as_slice(),
@@ -115,6 +115,11 @@ fn first_ready(k: &kitchen::Kitchen, lit: usize, last: usize) -> usize {
 /// The Kitchen is opening on its burners: lockets bloom in from now (or held `held` seconds in, for shots).
 pub fn open(save: &Save, held: Option<f32>) {
     OPEN.set(get_time());
+    reset(save, held);
+}
+
+fn reset(save: &Save, held: Option<f32>) {
+    TRIES.set((0, 0)); // taps from a visit that cooked nothing must not count toward the next dish (#1025)
     HELD.set(held);
     MODE.set(Mode::Burners);
     PICK.set(first_ready(&save.kitchen, kitchen::burners(save.progress.level().max(kitchen::wakes())), PICK.get()));
@@ -373,6 +378,7 @@ fn do_act(save: &mut Save, store: &Store, pick: usize, a: Act, level: u32) {
             }
         }
         Act::Set => {
+            TRIES.set((0, 0));
             SEL.set([None; 3]);
             MODE.set(Mode::Set);
         }
@@ -1322,6 +1328,7 @@ mod tests {
 
     #[test]
     fn the_plaque_and_the_line_under_the_slots_say_what_a_pot_will_do() {
+        let _serial = crate::ui::local::serial();
         let mut k = kitchen::Kitchen::default();
         assert_eq!(plaque_text(&k, 1), ("burner 2".into(), "empty \u{b7} nothing cooking".into()));
         k.burners[0] = kitchen::Burner { dish: Some(Dish::PumpkinSoup), done_min: 4 };
@@ -1342,6 +1349,7 @@ mod tests {
 
     #[test]
     fn a_lifted_ingredient_lands_on_the_pot_or_a_slot_and_nowhere_else() {
+        let _serial = crate::ui::local::serial();
         let (pot, slots) = (vec2(195.0, 300.0), [vec2(131.0, 562.0), vec2(195.0, 562.0), vec2(259.0, 562.0)]);
         assert!(drop_on(vec2(200.0, 330.0), pot, slots, 1.0));
         assert!(drop_on(vec2(190.0, 570.0), pot, slots, 1.0));
@@ -1355,6 +1363,7 @@ mod tests {
 
     #[test]
     fn a_drop_fills_the_first_empty_slot() {
+        let _serial = crate::ui::local::serial();
         let (corn, milk) = (Ingredient::Plant(Corn), Ingredient::Barn(coven_meta::barn::Animal::Cow));
         let mut sel = [Some(corn), None, None];
         put(&mut sel, milk, 2);
@@ -1365,6 +1374,7 @@ mod tests {
 
     #[test]
     fn the_cook_log_counts_taps_and_wrong_mixes() {
+        let _serial = crate::ui::local::serial();
         use coven_meta::barn::Animal::Cow;
         let (pumpkin, milk) = (Ingredient::Plant(Pumpkin), Ingredient::Barn(Cow));
         let t = tried((0, 0), &[pumpkin]); // one ingredient is never wrong
@@ -1381,11 +1391,15 @@ mod tests {
         assert_eq!(tried((0, 0), &[pumpkin, egg]), (1, 1)); // no recipe shares them
         TRIES.set(t);
         assert_eq!(TRIES.take(), (3, 1)); // `cook` reads and clears it
+        TRIES.set((4, 2));
+        reset(&Save::new(), None);
+        assert_eq!(TRIES.get(), (0, 0));
         assert_eq!(TRIES.get(), (0, 0));
     }
 
     #[test]
     fn sweep_pops_trail_the_last_pop_not_the_crossing() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next_pop(5.0, None), 5.0);
         assert!((next_pop(5.0, Some(5.0)) - 5.12).abs() < 1e-9, "a flick spaces out");
         assert_eq!(next_pop(6.0, Some(5.0)), 6.0, "a slow drag pops as it crosses");
@@ -1393,6 +1407,7 @@ mod tests {
 
     #[test]
     fn a_sweep_only_crosses_ready_lockets_and_collects_each_dinner_once() {
+        let _serial = crate::ui::local::serial();
         let k = Mock { o: Vec2::ZERO, m: 1.0 };
         let centre = |i: usize| lockets(&k, i);
         let ready = [true, false, true];
@@ -1415,6 +1430,7 @@ mod tests {
 
     #[test]
     fn it_opens_on_the_first_burner_with_dinner_ready_else_the_last_pick() {
+        let _serial = crate::ui::local::serial();
         let mut k = kitchen::Kitchen::default();
         assert_eq!(first_ready(&k, 3, 1), 1);
         k.burners[1] = kitchen::Burner { dish: Some(Dish::PumpkinSoup), done_min: 4 };
@@ -1428,6 +1444,7 @@ mod tests {
 
     #[test]
     fn the_pot_does_what_the_plate_does_and_cook_again_is_the_plates_alone() {
+        let _serial = crate::ui::local::serial();
         let soup = Dish::PumpkinSoup;
         // ready: both collect
         assert_eq!(act(true, true, None, true), act(true, true, None, false));
@@ -1447,6 +1464,7 @@ mod tests {
 
     #[test]
     fn the_plate_label_follows_what_was_collected_and_whether_the_pantry_can_pay() {
+        let _serial = crate::ui::local::serial();
         let soup = Dish::PumpkinSoup;
         let label = |again: Option<(usize, Dish)>, pick, can: bool| {
             let (_, a) = offer(again, pick, true, |_| can);

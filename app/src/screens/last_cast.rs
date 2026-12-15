@@ -1,10 +1,10 @@
 //! FocusDone's sealed bonus as the spell's last cast (#651). The finished circle holds its gathered magic in the centre;
 //! a tap casts it, the magic is released, and "+n" flies into the total. SIGILS_SEALT=s pins the cast s seconds in.
 use super::*;
-use std::cell::Cell;
+use crate::ui::local::Local;
 use std::f32::consts::PI;
 
-thread_local! { static TAP: Cell<Option<f32>> = const { Cell::new(None) }; }
+static TAP: Local<Option<f32>> = Local::new(None);
 
 /// How long the cast runs after the tap.
 const CAST_SECS: f32 = 1.5;

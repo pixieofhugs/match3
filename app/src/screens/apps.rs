@@ -101,6 +101,7 @@ fn nice_name(pkg: &str) -> String {
 mod tests {
     #[test]
     fn package_names_read_as_names() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(super::nice_name("com.reddit.frontpage"), "Reddit");
         assert_eq!(super::nice_name("com.google.android.youtube"), "Youtube");
         assert_eq!(super::nice_name("org.jellyfin.mobile"), "Jellyfin");
@@ -110,6 +111,7 @@ mod tests {
 
     #[test]
     fn a_label_wins_over_the_package_name() {
+        let _serial = crate::ui::local::serial();
         let l = std::collections::HashMap::from([("com.reddit.frontpage".to_string(), "Reddit!".to_string())]);
         assert_eq!(super::name("com.reddit.frontpage", &l), "Reddit!");
         assert_eq!(super::name("org.jellyfin.mobile", &l), "Jellyfin");
