@@ -766,7 +766,6 @@ mod tests {
                 assert!(!t.to_lowercase().contains(no), "{t:?} says {no:?}");
             }
         }
-        assert!(!include_str!("focus_done.rs").contains(concat!("stop_nudge", "::figures")), "the footer lives on Main (#597, #845)");
     }
 
     #[test]

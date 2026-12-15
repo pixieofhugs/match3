@@ -701,6 +701,7 @@ mod spell_tests {
     use super::spell_stride;
     #[test]
     fn each_focus_minute_has_its_own_star() {
+        let _serial = crate::ui::local::serial();
         for n in 1..=60 {
             let stride = spell_stride(n);
             let mut stars: Vec<_> = (0..n).map(|i| i * stride % n).collect();

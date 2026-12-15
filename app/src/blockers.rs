@@ -398,17 +398,6 @@ fn steam_env(u: f32) -> f32 {
     loop_env(u)
 }
 
-#[cfg(test)]
-mod loop_tests {
-    use super::*;
-    #[test]
-    fn no_pop_at_the_wrap() {
-        let _serial = crate::ui::local::serial();
-        for f in [bubble_alpha, steam_env] {
-            assert!((f(0.99) - f(0.0)).abs() < 0.06 && (f(0.01) - f(0.0)).abs() < 0.06);
-        }
-    }
-}
 
 // ---- Elements drawn in light, like the runes (#718). ----
 
@@ -698,5 +687,17 @@ impl Jewels {
         let tw = twinkle(t, seed, 7);
         self.glow(tip, h * (0.45 + 0.3 * tw + 0.2 * awake), Color::new(1.0, 0.95, 0.7, 0.8));
         sparkle(tip, h * (0.26 + 0.12 * tw + 0.08 * awake), 45.0 * tw, WHITE);
+    }
+}
+
+#[cfg(test)]
+mod loop_tests {
+    use super::*;
+    #[test]
+    fn no_pop_at_the_wrap() {
+        let _serial = crate::ui::local::serial();
+        for f in [bubble_alpha, steam_env] {
+            assert!((f(0.99) - f(0.0)).abs() < 0.06 && (f(0.01) - f(0.0)).abs() < 0.06);
+        }
     }
 }

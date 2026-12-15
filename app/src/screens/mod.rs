@@ -132,6 +132,16 @@ fn outside(p: Vec2, sheet_y: f32, keep: Rect) -> bool {
     p.y < sheet_y && !keep.contains(p)
 }
 
+
+/// `n` cream rays `len` long, turning slowly about `c`.
+pub fn cream_rays(c: Vec2, len: f32, n: usize, a: f32, t: f32) {
+    for i in 0..n {
+        let ang = i as f32 * TAU / n as f32 + t * 0.08;
+        let (d, side) = (Vec2::from_angle(ang), Vec2::from_angle(ang + TAU / 4.0) * len * 0.06);
+        draw_triangle(c + side, c - side, c + d * len * (0.8 + 0.2 * (t * 1.3 + i as f32).sin()), fade(CREAM_GLOW, a * 0.22));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,14 +155,5 @@ mod tests {
         let her = Rect::new(135.0, 46.0, 120.0, 50.0); // a tap on her pokes, never closes (#278)
         assert!(!outside(vec2(195.0, 70.0), 100.0, her));
         assert!(outside(vec2(20.0, 70.0), 100.0, her));
-    }
-}
-
-/// `n` cream rays `len` long, turning slowly about `c`.
-pub fn cream_rays(c: Vec2, len: f32, n: usize, a: f32, t: f32) {
-    for i in 0..n {
-        let ang = i as f32 * TAU / n as f32 + t * 0.08;
-        let (d, side) = (Vec2::from_angle(ang), Vec2::from_angle(ang + TAU / 4.0) * len * 0.06);
-        draw_triangle(c + side, c - side, c + d * len * (0.8 + 0.2 * (t * 1.3 + i as f32).sin()), fade(CREAM_GLOW, a * 0.22));
     }
 }

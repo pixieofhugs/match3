@@ -199,12 +199,20 @@ pub fn step() -> Option<f64> {
     *STEP.get_or_init(|| std::env::var("SIGILS_STEP").ok().filter(|_| cfg!(test) || dev().bank.is_some()).and_then(|s| s.parse().ok()))
 }
 
+/// Level `n` from the shipped `levels/` folder, for tests.
+#[cfg(test)]
+pub fn level(n: usize) -> coven_core::Level {
+    let path = format!("{}/../levels/{n:04}.txt", env!("CARGO_MANIFEST_DIR"));
+    coven_core::parse(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn only_a_numeric_sigils_bank_is_a_test_run() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(parse_bank("50"), Some(50));
         assert_eq!(parse_bank("/tmp/save"), None);
         assert_eq!(parse_bank(""), None);

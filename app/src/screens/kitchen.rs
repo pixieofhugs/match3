@@ -4,6 +4,7 @@
 //! dinner" plays "I made dinner!" into the pantry. The recipe book opens from the row: found recipes set in one tap.
 use super::garden::grown;
 use crate::ui::local::Local;
+use crate::ui::state::NEVER;
 use super::place::{self, ease, pop, PlaceClock};
 use super::*;
 use crate::plants::{Plants, Stage};
@@ -65,7 +66,7 @@ static AGAIN: Local<Option<(usize, Dish)>> = Local::new(None);
 /// Ingredient taps and mixes that matched no recipe since the last cook, for the `cook` log line.
 static TRIES: Local<(u32, u32)> = Local::new((0, 0));
 /// The last tap on the hero pot: when, and whether it had nothing to do (it wiggles).
-static TAP: Local<(f64, bool)> = Local::new((-9.0, false));
+static TAP: Local<(f64, bool)> = Local::new((NEVER, false));
 /// The recipe tapped in the book.
 static CHOSEN: Local<Option<Dish>> = Local::new(None);
 static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
@@ -122,7 +123,7 @@ fn reset(save: &Save, held: Option<f32>) {
     CLOCK.with_borrow_mut(|c| c.held = held);
     MODE.set(Mode::Burners);
     PICK.set(first_ready(&save.kitchen, kitchen::burners(save.progress.level().max(kitchen::wakes())), PICK.get()));
-    TAP.set((-9.0, false));
+    TAP.set((NEVER, false));
     SHOWN_FROM.set(None);
     // a moment left over from leaving mid-way would eat the next tap
     COOK.set(None);

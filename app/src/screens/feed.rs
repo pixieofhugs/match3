@@ -183,7 +183,7 @@ pub enum Said {
 /// The energy explainer popover shared by Main and Feed; `button` adds the "feed" action (Main only).
 pub fn energy_popover(save: &Save, me: &Bumbleina, at: Vec2, button: bool) {
     let full = FULL;
-    let held = save.garden.food.len() + save.kitchen.dishes.iter().sum::<u32>() as usize;
+    let held = food_held(save);
     let fed = if held == 0 { "harvest a bloom first".to_string() } else { format!("{held} food held") };
     let lines = [me.fill("{their} energy"), me.fill("feed {them} food or dishes to light stars; a full heart brings a gift"), format!("{}/{full} stars \u{b7} {fed}", save.garden.energy)];
     popover(at, &lines, (button && held > 0).then_some(("feed", Event::OpenFeed)));
@@ -477,9 +477,9 @@ fn feed_line(s: Food, wished: bool, stars: impl std::fmt::Display, gift: bool) -
     format!("food={} kind={} wished={} stars={stars} gift={}", s.name().replace(' ', "_"), if matches!(s, Food::Dish(_)) { "dish" } else { "crop" }, wished as u8, gift as u8)
 }
 
-/// How many bowls the Feed screen shows: each crop kind held, and each dish cooked.
-pub fn bowls(save: &Save) -> usize {
-    save.garden.pantry().len() + save.kitchen.dishes.iter().filter(|&&n| n > 0).count()
+/// How many foods she holds: each crop and each cooked dish, as the "N food held" popover counts them.
+pub fn food_held(save: &Save) -> usize {
+    save.garden.food.len() + save.kitchen.dishes.iter().sum::<u32>() as usize
 }
 
 /// The feeding moment `t` seconds in, over everything. Her figure stays still (her motion is the animator's); the

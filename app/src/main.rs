@@ -2366,7 +2366,7 @@ async fn main() {
                 screens::caves::open(page_pin());
             }
             if to == Screen::Feed && mode != to {
-                log::log("feed_open", &format!("food_held={}", screens::feed::bowls(&save)));
+                log::log("feed_open", &format!("food_held={}", screens::feed::food_held(&save)));
             }
             if to == Screen::KitchenPlace && mode != to {
                 screens::kitchen::open(&save, page_pin());
@@ -2703,7 +2703,7 @@ const TRACKS: [&[u8]; 24] = [
     include_bytes!("../audio/music-home-fairyball.ogg"),
 ];
 
-/// File name per slot, for the `music` log line; `track_names_match_tracks` keeps it in step with `TRACKS`.
+/// File name per slot, for the `music` log line; tests/source_shapes.rs keeps it in step with `TRACKS`.
 const TRACK_NAMES: [&str; 24] = [
     "music-home", "music-board", "music-focus", "music-home-2", "music-hard", "music-board-3", "music-board-4",
     "music-board-5", "music-focus-2", "music-focus-3", "music-home-choir", "music-home-storybook-1",
@@ -2784,6 +2784,12 @@ fn visits_place(to: Screen) -> bool {
     matches!(to, Screen::GardenPlace | Screen::KitchenPlace | Screen::BarnPlace | Screen::CavesPlace | Screen::Feed)
 }
 
+
+/// Whether a SIGILS_DRAG finger is down this frame.
+pub(crate) fn drag_held() -> bool {
+    HELD.get().is_some()
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -2793,8 +2799,7 @@ mod tests {
         assert_eq!(super::slot(tray, 0, 1).x, tray.center().x, "one item sits in the middle");
         assert_eq!(super::slot(tray, 0, 4).x, tray.x + tray.w * 0.125, "a full tray keeps its old spacing");
         assert!(((super::slot(tray, 0, 2).x + super::slot(tray, 1, 2).x) / 2.0 - tray.center().x).abs() < 0.01);
-        let mut s = coven_meta::satchel::Satchel::default();
-        s.unlocked = [false; coven_meta::satchel::ITEMS];
+        let mut s = coven_meta::satchel::Satchel { unlocked: [false; coven_meta::satchel::ITEMS], ..Default::default() };
         assert!(super::pockets(&s).is_empty());
         s.unlocked[coven_meta::satchel::IN_LEVEL[1]] = true;
         assert_eq!(super::pockets(&s), [coven_meta::satchel::IN_LEVEL[1]]);
@@ -2853,8 +2858,7 @@ mod tests {
     #[test]
     fn a_swap_with_an_intro_up_clears_it_and_marks_it_seen() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(1);
         let mut pl = Play::new(&level, 1, 1);
         let mut save = coven_meta::Save::new();
         pl.intro = coven_meta::tutorial::intro(1);
@@ -2912,8 +2916,7 @@ mod tests {
     #[test]
     fn the_practice_nudge_fires_once_on_a_fresh_blocker_level() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0012.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(12);
         let mut pl = Play::new(&level, 12, 1);
         let mut save = coven_meta::Save::new();
         save.progress.reached = 11;
@@ -2928,8 +2931,7 @@ mod tests {
     #[test]
     fn a_swap_off_the_nudged_pair_still_goes() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0012.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(12);
         let mut pl = Play::new(&level, 12, 1);
         let mut save = coven_meta::Save::new();
         (save.progress.reached, pl.dry) = (11, 3);
@@ -2946,8 +2948,7 @@ mod tests {
     #[test]
     fn dry_counts_swaps_without_goal_progress_until_one_makes_it() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0012.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(12);
         let dryest = |pl: &Play| pl.game.legal_moves().into_iter().find(|&(i, j)| { let mut g = pl.game.clone(); g.swap(i, j).is_some() && g.goal_left() == pl.game.goal_left() });
         let mut pl = (1..60).map(|seed| Play::new(&level, 12, seed)).find(|pl| dryest(pl).is_some()).expect("some deal has a swap that makes no goal progress");
         let b = Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w };
@@ -2964,8 +2965,7 @@ mod tests {
     #[test]
     fn a_new_intro_clears_the_nudges_soft_guide() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(1);
         let mut pl = Play::new(&level, 1, 1);
         pl.soft = true;
         start_intro(&mut pl, &coven_meta::Save::new(), 1, None);
@@ -2981,8 +2981,7 @@ mod tests {
     #[test]
     fn a_swap_off_the_pointed_pair_is_refused_under_a_guide() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(1);
         let mut pl = Play::new(&level, 1, 1);
         pl.intro = coven_meta::tutorial::intro(1);
         pl.guide = pl.game.bot_move();
@@ -3001,9 +3000,8 @@ mod tests {
     #[test]
     fn every_intro_from_level_11_has_a_cell_it_holds() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         for it in coven_meta::tutorial::INTROS.iter().filter(|it| it.level >= 11) {
-            let level = parse(&std::fs::read_to_string(format!("{dir}/{:04}.txt", it.level)).unwrap()).unwrap();
+            let level = crate::dev::level(it.level as usize);
             let pl = Play::new(&level, it.level as usize, 1);
             assert!((0..pl.game.cells.len()).any(|i| screens::intro::holds(&pl.game, it.id, i)), "{} holds no cell on level {}", it.id, it.level);
         }
@@ -3012,8 +3010,7 @@ mod tests {
     #[test]
     fn a_guide_a_charm_broke_lets_any_legal_swap_go() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(1);
         let mut pl = Play::new(&level, 1, 1);
         let (a, c) = pl.game.bot_move().unwrap();
         pl.guide = Some((a, c));
@@ -3038,11 +3035,10 @@ mod tests {
     #[test]
     fn every_intro_guides_a_swap_that_teaches_its_lesson() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         // known gaps (#658): teach_blocker and the seed lesson don't yet land on every deal for these, so they are not asserted
         let gaps = ["element:thick_cloud", "element:storm_cloud", "element:ribbon", "element:jar", "element:stone", "element:bramble", "element:tower", "element:seeds"];
         for it in coven_meta::tutorial::INTROS.iter().filter(|it| !gaps.contains(&it.id)) {
-            let level = parse(&std::fs::read_to_string(format!("{dir}/{:04}.txt", it.level)).unwrap()).unwrap();
+            let level = crate::dev::level(it.level as usize);
             for seed in 0..200 {
                 let mut pl = Play::new(&level, it.level as usize, seed);
                 start_intro(&mut pl, &coven_meta::Save::new(), it.level, None);
@@ -3067,8 +3063,7 @@ mod tests {
     #[test]
     fn re_entering_level_9_without_a_swap_keeps_one_combo_pair() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0009.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(9);
         let mut pl = Play::new(&level, 9, 1);
         let save = coven_meta::Save::new();
         start_intro(&mut pl, &save, 9, None);
@@ -3081,8 +3076,7 @@ mod tests {
     #[test]
     fn a_run_saved_mid_level_resumes_the_same_board() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0009.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(9);
         let mut pl = Play::new(&level, 9, 7);
         start_intro(&mut pl, &coven_meta::Save::new(), 9, None); // the combo lesson plants two pieces before the first move
         pl.placed[1] = true; // and a bomb charm was cast
@@ -3128,8 +3122,7 @@ mod tests {
     #[test]
     fn a_run_resumed_before_its_first_swap_gets_its_lesson_back() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0009.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(9);
         let mut pl = Play::new(&level, 9, 7);
         let save = coven_meta::Save::new();
         start_intro(&mut pl, &save, 9, None);
@@ -3142,7 +3135,7 @@ mod tests {
     #[test]
     fn a_zero_move_resume_of_a_charm_lesson_keeps_its_guide() {
         let _serial = crate::ui::local::serial();
-        let level = parse(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../levels/0010.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(10);
         let (mut pl, mut sat) = (0..60)
             .find_map(|seed| {
                 let mut pl = Play::new(&level, 10, seed);
@@ -3165,8 +3158,7 @@ mod tests {
     #[test]
     fn a_planted_plain_gem_survives_a_resume_and_a_bad_power_is_refused() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0007.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(7);
         let plain = POWERS.len() as u8;
         // the first seed where the star lesson has to plant its shape (a plain gem among the powers)
         let (mut pl, seed) = (0..200)
@@ -3205,8 +3197,7 @@ mod tests {
     #[test]
     fn the_level_end_runs_once() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(1);
         let mut pl = Play::new(&level, 1, 1);
         assert_eq!(end_due(&mut pl), None); // still playing
         pl.game.moves_left = 0;
@@ -3227,8 +3218,7 @@ mod tests {
     #[test]
     fn the_spare_sparks_hold_the_end_until_they_have_burst() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(1);
         let mut pl = Play::new(&level, 1, 1);
         pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
         (pl.credited, pl.spare) = (true, 3);
@@ -3242,6 +3232,7 @@ mod tests {
 
     #[test]
     fn spark_every_keeps_small_leftovers_and_shrinks_big_ones() {
+        let _serial = crate::ui::local::serial();
         assert_eq!([5, 10, 25].map(spark_every), [SPARK_EVERY; 3]);
         assert!(spark_every(40) < SPARK_EVERY && 40.0 * spark_every(40) <= SPARK_BUDGET + 1e-4);
         assert!(60.0 * spark_every(60) <= SPARK_BUDGET + 1e-4 && spark_every(0) == SPARK_EVERY);
@@ -3251,8 +3242,7 @@ mod tests {
     fn spare_sparks_fire_every_clearer_inside_the_cap_then_rest() {
         let _serial = crate::ui::local::serial();
         for spare in [16, 30, 40, 60] { // 30: late sparks still glow; made, not what is left to fire, caps conversions
-            let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-            let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+            let level = crate::dev::level(1);
             let mut pl = Play::new(&level, 1, 1);
             pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
             (pl.credited, pl.spare) = (true, spare);
@@ -3281,8 +3271,7 @@ mod tests {
     #[test]
     fn a_win_pays_mid_cascade_and_a_loss_pays_once() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(1);
         let mut save = coven_meta::Save::new();
         let mut pl = Play::new(&level, 1, 1);
         assert!(pay_end(&mut pl, &mut save, 0, 1).is_none());
@@ -3306,8 +3295,7 @@ mod tests {
     #[test]
     fn a_dead_board_is_a_loss_until_it_is_playable_again() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(1);
         let mut save = coven_meta::Save::new();
         let mut pl = Play::new(&level, 1, 1);
         let (playable, w) = (pl.game.cells.clone(), pl.game.w);
@@ -3379,10 +3367,6 @@ mod tests {
     #[test]
     fn track_names_match_tracks() {
         let _serial = crate::ui::local::serial();
-        let files: Vec<&str> = include_str!("main.rs").lines().filter_map(|l| l.strip_prefix("    include_bytes!(\"../audio/")).collect();
-        for (i, n) in TRACK_NAMES.iter().enumerate() {
-            assert_eq!(files[i], format!("{n}.ogg\"),"), "slot {i}");
-        }
         assert_eq!(TRACK_NAMES.len(), TRACKS.len());
         assert_eq!(coven_meta::records::TRACK_COUNT, TRACKS.len());
         assert_eq!(coven_meta::records::BOSS_SLOTS, HARD_SLOTS);
@@ -3485,8 +3469,7 @@ mod tests {
 
     /// A level with a charm picked on LevelStart (#428): a fresh board, the satchel unlocked.
     fn picked_board() -> (Play, Satchel) {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0010.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(10);
         let mut sat = Satchel::default();
         sat.unlock(10);
         (Play::new(&level, 10, 7), sat)
@@ -3524,7 +3507,7 @@ mod tests {
         let mut broke = false;
         for seed in 0..60 {
             let (mut pl, mut sat) = picked_board();
-            pl.game = Play::new(&parse(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../levels/0010.txt")).unwrap()).unwrap(), 10, seed).game;
+            pl.game = Play::new(&crate::dev::level(10), 10, seed).game;
             pl.charms[1] = true;
             sync_charms(&mut pl, [false, true, false]);
             if pl.taught.is_none() {
@@ -3691,9 +3674,4 @@ mod tests {
         }
     }
 
-}
-
-/// Whether a SIGILS_DRAG finger is down this frame.
-pub(crate) fn drag_held() -> bool {
-    HELD.get().is_some()
 }

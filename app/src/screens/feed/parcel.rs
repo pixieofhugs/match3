@@ -387,6 +387,7 @@ mod tests {
 
     #[test]
     fn tier_is_private_until_spill_and_beats_fire_once_even_on_a_slow_frame() {
+        let _serial = crate::ui::local::serial();
         for gift in [Gift::One, Gift::Two, Gift::Rare, Gift::Handmade] {
             let mut p = Preview::new(gift);
             let mut beats = Vec::new();
@@ -408,6 +409,7 @@ mod tests {
 
     #[test]
     fn a_settled_gift_can_close_anywhere_and_replay_cycles_all_five_wrappings() {
+        let _serial = crate::ui::local::serial();
         let mut p = Preview::new(Gift::Two);
         for i in 0..6 {
             let start = i as f32 * 4.;

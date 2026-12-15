@@ -126,6 +126,7 @@ mod tests {
 
     #[test]
     fn the_total_counts_only_what_has_a_tab() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(collectibles(), 36); // #1032: 18 winnable species, normal and shimmer
         for s in Species::ALL.iter().filter(|&&s| coven_meta::xp::seed_open(s, u32::MAX)) {
             assert!(TABS.iter().any(|t| t.1 == s.info().1), "{s:?} has no tab");

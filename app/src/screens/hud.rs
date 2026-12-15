@@ -384,9 +384,8 @@ mod tests {
     #[test]
     fn goal_row_lists_every_goal_line_of_every_level() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         for i in 1..=coven_meta::xp::KINGDOM_LEVELS as usize {
-            let level = parse(&std::fs::read_to_string(format!("{dir}/{i:04}.txt")).unwrap()).unwrap();
+            let level = crate::dev::level(i);
             let pl = Play::new(&level, i, 1);
             let want: Vec<GoalIcon> = level.goals.iter().map(|g| GoalIcon::Gem(g.0)).chain(level.blocker_goals.iter().map(|g| GoalIcon::Blocker(g.0))).collect();
             for start in [true, false] {
@@ -400,8 +399,7 @@ mod tests {
     fn start_labels_name_what_is_left() {
         let _serial = crate::ui::local::serial();
         let label = |i: usize, g: &str| {
-            let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-            let level = parse(&std::fs::read_to_string(format!("{dir}/{i:04}.txt")).unwrap()).unwrap();
+            let level = crate::dev::level(i);
             let pl = Play::new(&level, i, 1);
             goal_items(&pl, true).into_iter().find(|x| x.0 == GoalIcon::Blocker(g.to_string().leak())).unwrap().1
         };
@@ -416,8 +414,7 @@ mod tests {
     #[test]
     fn goal_rows_fit_level_100() {
         let _serial = crate::ui::local::serial();
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0100.txt")).unwrap()).unwrap();
+        let level = crate::dev::level(100);
         let n = goal_items(&Play::new(&level, 100, 1), true).len();
         assert_eq!(n, 6);
         // LevelStart: the last "×n" (from 6 past its centre, ~28 wide in Display 15) stays 16 inside the 390 phone,

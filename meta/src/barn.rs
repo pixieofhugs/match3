@@ -587,7 +587,8 @@ mod tests {
         let (mut one, _) = lit_hen();
         let (mut two, _) = lit_hen();
         two.second_hen = Some(false);
-        (one.credit(50, LEVEL), two.credit(50, LEVEL));
+        one.credit(50, LEVEL);
+        two.credit(50, LEVEL);
         assert_eq!((one.stall(Animal::Hen).basket, two.stall(Animal::Hen).basket), (2, 3), "75 minutes' worth in 50");
         let mut s = Barn { egg_min: Some(HATCH_MIN), ..Default::default() };
         assert!(s.hatch(crate::luck::ANIMAL_ODDS) && s.second_hen == Some(true), "rarely a shimmer chick");

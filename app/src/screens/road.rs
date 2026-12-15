@@ -159,7 +159,7 @@ mod tests {
     #[test]
     fn isles_are_spaced_by_arc_length() {
         let _serial = crate::ui::local::serial();
-        let at = road_at(|x, y| vec2(x, y));
+        let at = road_at(vec2);
         let gaps: Vec<f32> = (0..10).map(|i| (at[i + 1] - at[i]).length()).collect();
         let mean = gaps.iter().sum::<f32>() / 10.0;
         for g in gaps {
@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn the_orb_and_its_label_clear_the_isles() {
         let _serial = crate::ui::local::serial();
-        let at = road_at(|x, y| vec2(x, y));
+        let at = road_at(vec2);
         for lit in 0..=6usize {
             let o = orb_at(at[lit.saturating_sub(1)], lit, 1.0);
             let tap = Rect::new(o.x - ORB_R - 4.0, o.y - ORB_R - 4.0, 2.0 * (ORB_R + 4.0), 2.0 * (ORB_R + 4.0));

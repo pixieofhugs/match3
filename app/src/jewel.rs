@@ -56,9 +56,9 @@ mod gem_colour_tests {
     #[test]
     fn every_pair_of_gems_is_far_apart_in_colour() {
         let _serial = crate::ui::local::serial();
-        for i in 0..6 {
-            for j in i + 1..6 {
-                let (a, b) = (lab(GEMS[i]), lab(GEMS[j]));
+        for (i, &gi) in GEMS.iter().enumerate() {
+            for (j, &gj) in GEMS.iter().enumerate().skip(i + 1) {
+                let (a, b) = (lab(gi), lab(gj));
                 let de = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
                 assert!(de >= 44.0, "gems {i} and {j} are only dE76 {de:.1} apart");
             }
