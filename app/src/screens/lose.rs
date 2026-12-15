@@ -16,7 +16,7 @@ pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig)
     let lit = (done as f32 / total.max(1) as f32 * 10.0).round() as usize;
     screens::spell(jw, c, 88.0 * m, 10, lit.min(10), screens::Spell::Lit, now, m);
     // the board's own gloom clouds, parked on the spell's rim and swaying a little
-    for (i, (dx, dy, hh, layers)) in [(-80.0, -50.0, 58.0, 2u8), (86.0, 4.0, 50.0, 1), (-34.0, 70.0, 44.0, 1)].into_iter().enumerate() {
+    for (i, (dx, dy, hh, layers)) in [(-60.0, -50.0, 58.0, 2u8), (86.0, 4.0, 50.0, 1), (-34.0, 70.0, 44.0, 1)].into_iter().enumerate() {
         let sway = (now * 0.4 + i as f32 * 2.1).sin() * 10.0;
         jw.cloud(c + vec2(dx + sway, dy) * m, hh * m, layers, now, 900 + i as u32);
     }
