@@ -45,6 +45,12 @@ fn next() {
     START.set(-1.0);
 }
 
+/// What a tap `t` seconds in does: skips ahead to the page's flight (the new `t`), or None to close it. Under reduced
+/// motion there is no flight, so a tap closes it.
+fn tap(t: f32, still: bool) -> Option<f32> {
+    (!still && t < FLY_AT).then_some(FLY_AT)
+}
+
 /// Draws the front of the queue over the screen and handles its taps.
 pub fn draw(jw: &Jewels, k: &Mock, art: [&Plants; 3]) {
     let Some((_, d)) = QUEUE.with_borrow(|q| q.first().copied()) else { return };
@@ -56,12 +62,12 @@ pub fn draw(jw: &Jewels, k: &Mock, art: [&Plants; 3]) {
     let still = motion::reduced();
     let fly = if still { f32::INFINITY } else { FLY_AT };
     let live = PINNED.get().is_none();
-    if live && t > GUARD && crate::pressed() {
-        if t < fly {
-            START.set(get_time() - fly as f64); // skip to the page's flight
-            return;
+    if live && t > GUARD && ui::control::any_tap() {
+        match tap(t, still) {
+            Some(at) => START.set(get_time() - at as f64),
+            None => next(),
         }
-        return next();
+        return;
     }
     if live && !still && t >= FLY_AT + FLY_LEN {
         return next();
@@ -126,5 +132,24 @@ pub fn draw(jw: &Jewels, k: &Mock, art: [&Plants; 3]) {
         rrect_fill(pg, 5.0 * m, |v| mix(PAGE_TOP, PAGE_FOOT, v));
         super::kitchen::dish_fit(d, p + vec2(0.0, 28.0 * s * m), 76.0 * s * m, 60.0 * s * m, 1.0);
         jewel::sparkle(vec2(pg.right(), pg.y), 9.0 * m, now * 120.0, WHITE);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tap_skips_to_the_flight_then_closes_and_under_reduced_motion_closes_at_once() {
+        let _serial = crate::ui::local::serial();
+        QUEUE.with_borrow_mut(Vec::clear);
+        assert_eq!(tap(1.0, false), Some(FLY_AT), "moving: the first tap skips to the page's flight");
+        assert_eq!(tap(FLY_AT + 0.1, false), None, "moving: a tap in the flight closes it");
+        assert_eq!(tap(1.0, true), None, "reduced motion: a tap closes the still picture");
+        push(Species::Corn, Dish::CornChowder);
+        assert!(showing());
+        next();
+        assert!(!showing(), "closed: it does not come back (the save marked it taught when it was queued)");
+        assert!(START.get() < 0.0);
     }
 }

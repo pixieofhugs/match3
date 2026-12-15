@@ -158,8 +158,8 @@ fn rare(b: Bud) -> bool {
     matches!(b, Bud::Plant(s) if s.rarity() != coven_meta::garden::Rarity::Common)
 }
 
-/// The first harvest of a crop teaches a recipe (#866): its reveal waits for the moment to end.
-fn teach(save: &mut Save, bud: Bud) {
+/// The first harvest (or Caves pick) of a crop teaches a recipe (#866): its reveal waits for the moment to end.
+pub(super) fn teach(save: &mut Save, bud: Bud) {
     if let Bud::Plant(s) = bud {
         if let Some(d) = save.reveal_harvest(s) {
             super::recipe_reveal::push(s, d);

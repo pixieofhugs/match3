@@ -150,6 +150,9 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     let pick = moving.map_or(PICK.get(), |(_, i, ..)| i);
     let magic = moving.filter(|mv| matches!(mv.2, Bud::Crystal(_)));
     let picking = moving.filter(|m| matches!(m.2, Bud::Plant(_)));
+    // a first pick's recipe reveal (#866) waits for the moment and the sweep, then holds the screen till a tap
+    let revealing = super::recipe_reveal::showing() && moving.is_none() && !SWEEPING.get();
+    let idle = moving.is_none() && !revealing;
     let mut ev = None;
     let level = save.progress.level();
     if FRESH.take() {
@@ -175,7 +178,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         _ => stage(&save.caves, pick),
     };
     cave(jw, &k, big, art, bud, shown, magic.map(|m| m.0), picking.map(|m| m.0), e, now);
-    if moving.is_none() {
+    if idle {
         let (name, line) = plaque_text(save, pick);
         place::plaque(big, &name, &line, m);
     }
@@ -184,7 +187,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
     let shelf = parts::shelf(3, k.r(9.0, 604.0, 370.0, 100.0), NOOKS + 1, 74.0 * m, pick);
     place::first_tap(OPEN.get(), (0..=NOOKS).filter(|&i| shelf.shown(i)).map(|i| (vec2(shelf.x(i), k.p(0.0, 648.0).y), if i == pick { 29.0 } else { 25.0 } * m)), m);
-    sweep_nooks(save, store, &shelf, moving.is_none());
+    sweep_nooks(save, store, &shelf, idle);
     let sweeping = SWEEPING.get();
     shelf.clip();
     for i in 0..=NOOKS {
@@ -229,7 +232,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         if let Some(at) = POPS.with_borrow(|p| p.iter().find(|q| q.1 == i).map(|q| (get_time() - q.0) as f32 / 0.45)).filter(|u| (0.0..1.0).contains(u)) {
             draw_circle_lines(c.x, c.y, (24.0 + 22.0 * ease(at)) * m, 2.5 * m * (1.0 - at), fade(WHITE, 0.9 * (1.0 - at)));
         }
-        if shelf.tapped(round_hit(c, r + 10.0 * m)) && moving.is_none() && i != pick {
+        if shelf.tapped(round_hit(c, r + 10.0 * m)) && idle && i != pick {
             SWITCHED.set(get_time());
             PICK.set(i);
         }
@@ -238,7 +241,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     shelf.dots(jw, k.p(195.0, 0.0).x, k.p(0.0, 714.0).y, m, now);
 
     // a tap on the thing in the window does the plate's job, or says why it can't (#701)
-    if moving.is_none() && tapped(big) {
+    if idle && tapped(big) {
         let job = todo(save, pick).is_some();
         HERO.set((get_time(), !job));
         if job {
@@ -250,12 +253,12 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
 
     // the plate and the pantry
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
-    if !save.swiped && moving.is_none() && !SWEEPING.get() {
+    if !save.swiped && idle && !SWEEPING.get() {
         let spots: Vec<Vec2> = (0..NOOKS).filter(|&i| shelf.shown(i) && starts_sweep(save, i)).map(|i| vec2(shelf.x(i), k.p(0.0, 648.0).y)).collect();
         place::ghost(jw, &spots, e, m, now); // teaches the sweep, the way to pick by finger (#768)
     }
     // "pick it" is the hero tap and the sweep, never a plate (#768)
-    if let (None, Some(label)) = (moving, todo(save, pick).filter(|&l| l != PICK_IT)) {
+    if let (true, Some(label)) = (idle, todo(save, pick).filter(|&l| l != PICK_IT)) {
         if place::plate(jw, &k, label, VIOLET, e, State::Normal) {
             act(save, store, pick);
         }
@@ -278,6 +281,10 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     }
     if let Some((t, _, Bud::Crystal(_), Some(charm))) = magic {
         magic_moment(jw, &k, big, save, charm, t, now);
+    }
+    if revealing {
+        super::recipe_reveal::draw(jw, &k, art);
+        return None;
     }
     ev
 }
@@ -328,7 +335,10 @@ fn sweep_one(save: &mut Save, i: usize) -> Option<Hit> {
             reveal_shimmer(save, shimmer);
             Hit::Set(c, k)
         }),
-        Some(Bud::Plant(_)) => save.caves.pick(i, &mut save.garden).map(Hit::Picked),
+        Some(Bud::Plant(_)) => save.caves.pick(i, &mut save.garden).map(|s| {
+            super::garden::teach(save, Bud::Plant(s));
+            Hit::Picked(s)
+        }),
         None => None,
     }
     .or_else(|| save.caves.help(i, &mut save.garden).then_some(Hit::Helped))
@@ -422,6 +432,7 @@ fn act(save: &mut Save, store: &Store, i: usize) {
             }
         },
         (Some(b), true) if save.caves.pick(i, &mut save.garden).is_some() => {
+            super::garden::teach(save, b);
             GATHER.set(vec![b]);
             store.write(save);
             MOMENT.set(Some((get_time(), i, b, None)));

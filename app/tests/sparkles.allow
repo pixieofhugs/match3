@@ -23,6 +23,7 @@ screens/pause.rs 1
 screens/place.rs 3
 screens/poke.rs 1
 screens/cup.rs 3
+screens/recipe_reveal.rs 2
 screens/reunion.rs 1
 screens/road.rs 5
 screens/stats.rs 1
