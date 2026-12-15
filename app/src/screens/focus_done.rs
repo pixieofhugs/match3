@@ -82,12 +82,12 @@ pub fn level_up(news: &[Row], k: &Mock, r: Rect, toward: Vec2) -> (String, Optio
     (place.map_or("yay!".to_string(), |(_, p)| format!("open the {p}")), place.map(|(p, _)| p.event()))
 }
 
-/// Her moon line (#879): the moon's fill toward the next one, and "moon 5 · full in 40 min" (one XP a focused minute).
+/// Her moon line (#879): the moon's fill toward the next one, and "moon 5 · full in 40 focused min" (one XP a focused minute).
 pub fn moon_line(p: &Progress) -> (f32, String) {
     let lv = p.level();
     let (from, to) = (xp::xp_for(lv), xp::xp_for(lv + 1));
     let min = to.saturating_sub(p.xp).div_ceil(xp::XP_PER_MINUTE);
-    (p.xp.saturating_sub(from) as f32 / (to - from).max(1) as f32, format!("moon {lv} · full in {min} min"))
+    (p.xp.saturating_sub(from) as f32 / (to - from).max(1) as f32, format!("moon {lv} · full in {min} focused min"))
 }
 
 /// Local UTC offset in seconds, for the 6am day start.
@@ -432,9 +432,9 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let p = Progress { xp: xp::xp_for(5) + 135, ..Default::default() }; // moon 5 runs 275..450
         let (fill, line) = moon_line(&p);
-        assert_eq!(line, "moon 5 · full in 40 min");
+        assert_eq!(line, "moon 5 · full in 40 focused min");
         assert!((fill - 135.0 / 175.0).abs() < 1e-6);
-        assert_eq!(moon_line(&Progress::default()), (0.0, "moon 1 · full in 25 min".to_string()));
+        assert_eq!(moon_line(&Progress::default()), (0.0, "moon 1 · full in 25 focused min".to_string()));
     }
 
     #[test]

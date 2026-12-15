@@ -203,3 +203,9 @@ fn no_wins_since_place_era_save_starts_at_zero() {
     let s = load("v1_no_wins_since_place");
     assert_eq!((s.bank.moves, s.wins_since_place), (77, 0), "from before #904");
 }
+
+#[test]
+fn no_home_seen_era_save_has_not_seen_the_homecoming() {
+    let s = load("v1_no_home_seen");
+    assert_eq!((s.progress.reached, s.progress.home_seen), (6, false), "from before #1039: the card is still to come");
+}

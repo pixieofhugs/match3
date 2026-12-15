@@ -108,7 +108,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
             None => icon::draw(Icon::Sparkle, p, 34.0 * m, WHITE),
         }
         // par beaten (#1007): the seed's stamp gets a gold ring and a gold "bonus" above it
-        if j == 0 && seeded.is_some() && pl.bonus && t >= 0.72 {
+        if j == 0 && paid.0.is_some() && pl.bonus && t >= 0.72 {
             draw_arc(p.x, p.y, 48, 26.0 * m, 0.0, 2.0 * m, 360.0, GLOW_GOLD);
             text(Style::Small.px(11.0 * m).tint(GLOW_GOLD), "bonus", p - vec2(0.0, 34.0 * m), 0.5);
         }

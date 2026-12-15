@@ -275,7 +275,7 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
         (_, None) => "soon".into(),
         _ => status(name, s, lit && ready(name, s)),
     };
-    text(Style::Label.px(12.0 * m).tint(fade(if lit { LAMP } else { LABEL }, t)), &line, vec2(c.x, ty + 17.0 * m), 0.5);
+    text(Style::Label.px(12.0 * m).tint(fade(if lit || wakes.is_some() { LAMP } else { LABEL }, t)), &line, vec2(c.x, ty + 17.0 * m), 0.5);
     if go.is_none() {
         icon::draw(Icon::Moon(icon::Phase::CRESCENT), c + vec2(40.0, -40.0) * sc * m, 14.0 * m * t, fade(MOON_GLOW, t));
     }

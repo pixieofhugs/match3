@@ -258,6 +258,7 @@ impl Save {
         self.today.new_stretch();
         let mut s = focus::Session::start(now, p);
         s.rate = self.pay_rate;
+        s.deep = self.deep;
         self.focus = Some(s);
         paid
     }
