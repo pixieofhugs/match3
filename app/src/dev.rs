@@ -34,7 +34,7 @@ knobs! {
     attune = "SIGILS_ATTUNE",
     /// `SIGILS_AWAY=1` makes this launch a return after 4 days; `seen` skips its reunion.
     away = "SIGILS_AWAY",
-    /// `SIGILS_BARN=n` lights every awake animal's lantern and credits n focus minutes; `build|fill|built|arrive` sets the cow stall to that step and opens it.
+    /// `SIGILS_BARN=n` lights every awake animal's lantern and credits n focus minutes; `build|fill|built|arrive` sets the cow stall to that step and opens it; `golden|egg|hatch|shimmer-chick` sets the hen to that golden-egg step.
     barn = "SIGILS_BARN",
     /// `SIGILS_BLOOM=r` fills the free pots and blooms them all with roll r (0 shimmers).
     bloom = "SIGILS_BLOOM",

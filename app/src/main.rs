@@ -1579,6 +1579,9 @@ async fn main() {
         }
         save.barn.credit(n, level);
     }
+    if let Some(v) = dev().barn.as_deref().filter(|_| test_run) {
+        screens::barn::seed_golden(&mut save, v); // SIGILS_BARN=golden|egg|hatch|shimmer-chick
+    }
     // SIGILS_BARN=build|fill|built|arrive sets the cow stall to that saved step and opens its view
     if let Some(a) = dev().barn.clone().filter(|_| test_run).and_then(|v| screens::barn::homecoming::seed(&mut save, &v)) {
         screens::barn::show_home(a);

@@ -2,6 +2,7 @@
 //! Sun mana lights an animal's lantern once; a lit lantern stays lit and nothing fills while it's dark. A full basket
 //! waits: the animal rests, and its minutes carry (capped at one item) so nothing resets. No hunger, no chores.
 use crate::garden::{Category, Garden, SKY};
+use crate::luck::Luck;
 use crate::research::{Research, Study};
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +20,11 @@ pub const HONEY_MIN: u32 = 75;
 pub const HONEY_BASKET: u32 = 2;
 pub const WOOL_MIN: u32 = 150;
 pub const WOOL_BASKET: u32 = 2;
+
+/// Paid focus minutes a kept golden egg takes to hatch (#448).
+pub const HATCH_MIN: u32 = 100;
+/// A second hen adds this share of every paid minute to the hen's clock, so her eggs come half as fast again.
+const SECOND_HEN_EXTRA: (u32, u32) = (1, 2);
 
 /// What a home costs to build (#448, Molly's note): the cow stall, the hive (a flower bed) and the cloud pen. The coop is free.
 pub const COW_HAY: u32 = 5;
@@ -177,6 +183,15 @@ pub struct Barn {
     pub paid: [[bool; 2]; 4],
     /// What she named each animal; empty means the app's default name.
     pub names: [String; 4],
+    /// A golden egg that has risen from the hen's basket and waits to be kept or sent to the pantry.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub offer: bool,
+    /// The kept golden egg's paid minutes toward `HATCH_MIN`; None when the nest is empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub egg_min: Option<u32>,
+    /// The chick that hatched and grows into the coop's second hen: Some(shimmer).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub second_hen: Option<bool>,
     /// Not saved: the last settle's `credit` result, for the app's `barn_idle_minutes` log.
     #[serde(skip)]
     pub idle_min: u32,
@@ -238,7 +253,11 @@ impl Barn {
     pub fn credit(&mut self, min: u32, level: u32) -> u32 {
         let here = Animal::ALL.map(|a| self.here(a, level));
         let mut lost = 0;
+        if let Some(m) = &mut self.egg_min {
+            *m = m.saturating_add(min);
+        }
         for ((a, s), here) in Animal::ALL.into_iter().zip(&mut self.stalls).zip(here) {
+            let min = if a == Animal::Hen && self.second_hen.is_some() { min + min * SECOND_HEN_EXTRA.0 / SECOND_HEN_EXTRA.1 } else { min };
             let cut = s.fill(a, min);
             lost += if here { cut } else { 0 };
         }
@@ -293,6 +312,51 @@ impl Barn {
             self.names[a as usize] = name.trim().chars().take(12).collect();
         }
         due
+    }
+
+    /// After `n` eggs were collected from the hen: one may be golden (#447's odds), pulled out of the count and
+    /// offered. Nothing rolls while an egg is offered or kept, or once a second hen is here: the rest are ordinary. Returns the eggs
+    /// left for the pantry's tally.
+    pub fn find_golden(&mut self, a: Animal, n: u32, luck: &mut Luck, mut rng: impl FnMut() -> u64) -> u32 {
+        if a != Animal::Hen || self.offer || self.egg_min.is_some() || self.second_hen.is_some() {
+            return n;
+        }
+        for _ in 0..n {
+            if luck.roll_golden(rng()) {
+                self.offer = true;
+                self.pantry[a as usize] -= 1;
+                return n - 1;
+            }
+        }
+        n
+    }
+
+    /// The offered golden egg: kept in the nest to hatch (true), or sent to the pantry (false). False when none is offered.
+    pub fn decide(&mut self, keep: bool) -> bool {
+        if !std::mem::take(&mut self.offer) {
+            return false;
+        }
+        if keep {
+            self.egg_min = Some(0);
+        } else {
+            self.pantry[Animal::Hen as usize] += 1;
+        }
+        true
+    }
+
+    /// Whether the kept egg has had its minutes.
+    pub fn hatching(&self) -> bool {
+        self.egg_min.is_some_and(|m| m >= HATCH_MIN)
+    }
+
+    /// Hatches the egg whose minutes are in: the chick, shimmer by `roll` (#447's odds), becomes the second hen.
+    pub fn hatch(&mut self, roll: u64) -> bool {
+        let ready = self.hatching();
+        if ready {
+            self.egg_min = None;
+            self.second_hen = Some(crate::luck::roll_animal(roll));
+        }
+        ready
     }
 
     /// Moves everything in `a`'s basket into the pantry; how many. 0 when the basket is empty.
@@ -485,6 +549,56 @@ mod tests {
         assert_eq!(serde_json::from_str::<Barn>("{}").unwrap(), Barn::default());
         let old: Barn = serde_json::from_str(r#"{"stalls":[{"lit":1},{},{},{}],"pantry":[2,0,0,0]}"#).unwrap();
         assert_eq!(old.greeted, [false; 4], "a save from before the hellos still greets each animal once");
+    }
+
+    const HIT: u64 = 0; // a roll every 1-in-N odds win
+    const MISS: u64 = 1; // and one they all miss, at the plain boost
+
+    #[test]
+    fn a_golden_egg_is_offered_once_then_kept_or_cooked() {
+        let (mut b, mut luck) = (Barn::default(), Luck::default());
+        b.pantry[0] = 3;
+        assert_eq!(b.find_golden(Animal::Cow, 3, &mut luck, || HIT), 3, "only the hen lays golden eggs");
+        assert_eq!(b.find_golden(Animal::Hen, 3, &mut luck, || MISS), 3);
+        assert!(!b.offer);
+        assert_eq!(b.find_golden(Animal::Hen, 3, &mut luck, || HIT), 2, "the golden egg leaves the ordinary count");
+        assert!((b.offer, b.pantry[0]) == (true, 2));
+        assert_eq!(b.find_golden(Animal::Hen, 3, &mut luck, || HIT), 3, "one offer at a time");
+        assert!(b.decide(true) && !b.offer && b.egg_min == Some(0));
+        assert!(!b.decide(true), "nothing left to decide");
+        assert_eq!(b.find_golden(Animal::Hen, 3, &mut luck, || HIT), 3, "one egg in the nest: the next goes to the pantry");
+        assert!(!b.offer);
+        let mut c = Barn { offer: true, ..Default::default() };
+        assert!(c.decide(false) && c.egg_min.is_none() && c.pantry[0] == 1, "to the pantry");
+    }
+
+    #[test]
+    fn a_kept_egg_hatches_on_100_paid_minutes_into_a_second_hen_that_lays_faster() {
+        let (mut b, _) = lit_hen();
+        b.credit(60, LEVEL);
+        assert_eq!(b.egg_min, None, "no egg kept, nothing counts");
+        b.egg_min = Some(0);
+        b.credit(60, LEVEL);
+        assert!(!b.hatching() && !b.hatch(HIT));
+        b.credit(40, LEVEL);
+        assert_eq!(b.egg_min, Some(HATCH_MIN));
+        assert!(b.hatch(MISS) && b.egg_min.is_none() && b.second_hen == Some(false));
+        assert!(!b.hatch(HIT), "once");
+        let (mut one, _) = lit_hen();
+        let (mut two, _) = lit_hen();
+        two.second_hen = Some(false);
+        (one.credit(50, LEVEL), two.credit(50, LEVEL));
+        assert_eq!((one.stall(Animal::Hen).basket, two.stall(Animal::Hen).basket), (2, 3), "75 minutes' worth in 50");
+        let mut s = Barn { egg_min: Some(HATCH_MIN), ..Default::default() };
+        assert!(s.hatch(crate::luck::ANIMAL_ODDS) && s.second_hen == Some(true), "rarely a shimmer chick");
+    }
+
+    #[test]
+    fn saves_from_before_golden_eggs_load_with_no_egg_and_no_second_hen() {
+        let old: Barn = serde_json::from_str(r#"{"stalls":[{"lit":3,"basket":1},{},{},{}],"pantry":[2,0,0,0]}"#).unwrap();
+        assert_eq!((old.offer, old.egg_min, old.second_hen), (false, None, None));
+        let kept: Barn = serde_json::from_str(r#"{"offer":false,"egg_min":40,"second_hen":true}"#).unwrap();
+        assert_eq!((kept.egg_min, kept.second_hen), (Some(40), Some(true)));
     }
 
     #[test]
