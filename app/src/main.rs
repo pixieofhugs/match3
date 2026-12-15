@@ -1511,6 +1511,9 @@ async fn main() {
     if let Some(v) = std::env::var("SIGILS_WOKE").ok().filter(|_| test_run) {
         save.woke = coven_meta::wake::ORDER.into_iter().filter(|w| v.split(',').any(|n| format!("{w:?}").eq_ignore_ascii_case(n.trim()))).collect(); // desktop testing: SIGILS_WOKE=moon,garden with SIGILS_LADDER=1
     }
+    if env("SIGILS_WARD").is_some() {
+        save.woke.push(coven_meta::wake::Wake::Ward); // desktop testing: the Ward wake has come out (#1134)
+    }
     save.progress.reached = env("SIGILS_WINS").unwrap_or(save.progress.reached);
     save.tutorial &= !(test_run && std::env::var("SIGILS_TUTORIAL").as_deref() == Ok("off")); // desktop testing: the tutorial switched off
     // desktop testing (with SIGILS_BANK): SIGILS_MINT=n adds n mint mana, so a shot run can plant from a fresh save
@@ -2423,6 +2426,10 @@ async fn main() {
             }
             if visits_place(to) {
                 save.wins_since_place = 0; // she visited a place (#904)
+            }
+            if matches!(to, Screen::Apps { from_settings: true }) && !coven_meta::wake::woken(&save, coven_meta::wake::Wake::Ward) {
+                save.woke.push(coven_meta::wake::Wake::Ward); // opening the ward from Settings wakes it (#1134)
+                store.write(&save);
             }
             mode = to;
         }

@@ -104,6 +104,7 @@ impl Clock {
         (self.real0, self.now, self.last) = (real, real as u64, real as u64);
         self.prev = last;
         utils::repeat_all_miniquad_input(&mut self.front, self.sub);
+        let ward = coven_meta::wake::woken(save, coven_meta::wake::Wake::Ward); // before it wakes nothing is guarded (#1134)
         if let Some(s) = save.focus.as_mut() {
             if self.now < last {
                 s.shift_back(last - self.now); // the clock was set back: keep the minutes already earned (#496)
@@ -132,7 +133,7 @@ impl Clock {
             let blocked = match s.unjudged(self.now) {
                 0 => vec![],
                 _ => {
-                    let mode = if s.deep { wander::Mode::Allow(&save.allow) } else { wander::Mode::Block(&save.apps) };
+                    let mode = if !ward { wander::Mode::Block(&[]) } else if s.deep { wander::Mode::Allow(&save.allow) } else { wander::Mode::Block(&save.apps) };
                     wander::blocked(&crate::platform::foreground_log(from, to), mode, from, to)
                 }
             };
@@ -390,7 +391,7 @@ mod seal_line_tests {
     #[test]
     fn every_care_charm_is_a_real_body_charm() {
         let _serial = crate::ui::local::serial();
-        let known: Vec<String> = coven_meta::body_charm::defaults().into_iter().chain(coven_meta::body_charm::shelf()).map(|c| c.name).collect();
+        let known: Vec<String> = coven_meta::body_charm::defaults().into_iter().chain(coven_meta::body_charm::shelf(&[])).map(|c| c.name).collect();
         assert!(CARE_CHARM.iter().all(|n| n.is_empty() || known.iter().any(|k| k == n)));
     }
 

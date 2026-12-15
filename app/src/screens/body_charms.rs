@@ -159,8 +159,8 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels, for_list:
     text(Style::Small.px(11.0 * m).tint(LABEL), "hold one to move it", k.p(195.0, 248.0), 0.5);
 
     text(Style::SectionLabel.px(13.0 * m).tint(SILVER), "more charms", k.p(40.0, 292.0), 0.0);
-    for (j, c) in body_charm::shelf().iter().enumerate() {
-        if BodyLocket::new(k.p(66.0 + 86.0 * j as f32, 336.0), 22.0 * m, c).draw(jw).tapped {
+    for (j, c) in body_charm::shelf(&save.body_charms.garland).iter().enumerate() {
+        if BodyLocket::new(k.p(48.0 + 48.0 * j as f32, 336.0), 20.0 * m, c).draw(jw).tapped {
             hang(save, store, c.clone(), false);
         }
     }
