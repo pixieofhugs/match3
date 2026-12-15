@@ -2018,10 +2018,10 @@ async fn main() {
                 stage::layer(shown.alpha); // the popup layer fades as one, ended by stage::end
                 if nudge {
                     stage::part(screens::stop_nudge::PART, Rect::new(0.0, 0.0, screen_width(), screen_height())); // one part, so its buttons wait for it to land
-                    let won = (mode == Screen::Win).then_some(paid.0);
+                    let (shown, go) = screens::stop_nudge::route(paid.0, screens::win::plant_gate(&save.garden).is_some());
+                    let won = (mode == Screen::Win).then_some(shown);
                     match screens::stop_nudge::draw(&jw, &bee, won, [&plants, &mushrooms, &crystals]) {
-                        // a won seed that can be planted lands in the Garden's tray, as Win's plant locket does
-                        Some(true) => evs.push(if won.flatten().is_some_and(|s| !s.grows_in_caves()) && screens::win::plant_gate(&save.garden).is_none() { Event::OpenPot } else { Event::Garden }),
+                        Some(true) => evs.push(go),
                         Some(false) => nudge = false,
                         None => {}
                     }

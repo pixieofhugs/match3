@@ -32,6 +32,16 @@ pub fn lines(won: Option<Seed>) -> [&'static str; 2] {
     }
 }
 
+/// Where the nudge's button goes for a won seed, and the seed it may show: a seed that can't be planted
+/// (gated garden) shows none, so the line says "look at the garden" and the button opens the Garden.
+pub fn route(seed: Seed, gated: bool) -> (Seed, Event) {
+    match seed {
+        Some(s) if s.grows_in_caves() => (seed, Event::OpenCaves),
+        Some(_) if !gated => (seed, Event::OpenPot),
+        _ => (None, Event::Garden),
+    }
+}
+
 /// Some(true) = Garden, Some(false) = one more. `won` is None on a loss, else the won seed, shown as a small locket.
 pub fn draw(jw: &Jewels, bee: &bumbleina::Rig, won: Option<Seed>, art: [&plants::Plants; 3]) -> Option<bool> {
     let k = Mock::new();
@@ -84,5 +94,17 @@ mod tests {
         assert_ne!(lines(Some(Some(s))), lines(None));
         assert_ne!(lines(Some(None)), lines(None));
         assert_ne!(lines(Some(None)), lines(Some(Some(s))));
+    }
+
+    #[test]
+    fn a_seed_that_cannot_be_planted_sends_her_to_look() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::garden::Species;
+        let plant = Species::ALL.into_iter().find(|s| !s.grows_in_caves()).unwrap();
+        let cave = Species::ALL.into_iter().find(|s| s.grows_in_caves()).unwrap();
+        assert_eq!(route(Some(plant), false), (Some(plant), Event::OpenPot));
+        assert_eq!(route(Some(plant), true), (None, Event::Garden));
+        assert_eq!(route(Some(cave), true), (Some(cave), Event::OpenCaves));
+        assert_eq!(route(None, false), (None, Event::Garden));
     }
 }

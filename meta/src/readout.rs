@@ -174,6 +174,10 @@ mod tests {
         assert_eq!(r.len(), 1);
         let d = &r[&0];
         assert_eq!((d.sessions, d.focus_min, d.breaks, d.charms, d.break_min), (1, 25, 1, 1, 5));
+        // lines after the 06:00 rollover (108000 s) still belong to the session's start day
+        let r = readout("107000000 focus_start min=25 brk=5 charms=4\n108100000 focus_end paid=25 wandered=0 early=0\n108200000 body_charm name=water gem=1\n108300000 break_end ran_out=1\n", 0);
+        assert_eq!(r.keys().collect::<Vec<_>>(), [&0]);
+        assert_eq!((r[&0].sessions, r[&0].charms, r[&0].breaks), (1, 1, 1));
     }
 
     #[test]
