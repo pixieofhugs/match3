@@ -386,10 +386,10 @@ fn plate(jw: &Jewels, r: Rect, label: &str, gem: usize, on: f32, now: f32) {
     let tint = mix(NIGHT_FACE, GEMS[gem], 0.08 + 0.27 * on);
     rrect_fill(r, rad, |t| mix(tint, NIGHT_FACE, t));
     rrect_fill(Rect::new(r.x + rad * 0.6, r.y + 3.0 * m, r.w - rad * 1.2, r.h * 0.3), r.h * 0.15, |_| fade(WHITE, 0.04 + 0.06 * on)); // glass shine
-    let (edge, a) = (rrect_points(r, rad), 0.3 + 0.7 * on);
-    outline(&edge, 11.0 * m, fade(LIGHT[gem], 0.16 * a));
-    outline(&edge, 4.0 * m, fade(LIGHT[gem], 0.9 * a));
-    outline(&edge, 1.0 * m, fade(WHITE, 0.7 * a));
+    let a = 0.3 + 0.7 * on;
+    for (width, color) in [(11.0, fade(LIGHT[gem], 0.16 * a)), (4.0, fade(LIGHT[gem], 0.9 * a)), (1.0, fade(WHITE, 0.7 * a))] {
+        super::frame::rrect_rim(r, rad, width * m, color);
+    }
     let rune = vec2(r.x + rad, r.center().y);
     jw.draw(gem as u8, rune, 12.0 * m, now, 0, Pose::default());
     if on < 1.0 {
