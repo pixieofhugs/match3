@@ -1,4 +1,5 @@
 //! Phone calls into MainActivity through miniquad's JNI env; desktop gets stand-ins.
+use macroquad::time::get_time;
 use std::path::PathBuf;
 
 pub fn files_dir() -> Option<PathBuf> {
@@ -42,6 +43,8 @@ pub enum Buzz {
     Win,
     Blast,
     Fire,
+    /// The focus or break running out (#903): three soft pulses, see `bell_due`.
+    Bell,
 }
 
 impl Buzz {
@@ -55,15 +58,39 @@ impl Buzz {
             Buzz::Win => (40, 140),
             Buzz::Blast => (60, 255),
             Buzz::Fire => (12, 80),
+            Buzz::Bell => (120, 70),
         }
     }
 }
 
 /// Buzz `b` when `on` (the buzz toggle, `save.sounds[2]`); call it on the frame of its visible or audible cue.
 pub fn buzz(on: bool, b: Buzz) {
-    if on {
+    if on && matches!(b, Buzz::Bell) {
+        BELL.set(Some((get_time(), 0)));
+    } else if on {
         let (ms, strength) = b.pattern();
         vibrate(ms, strength);
+    }
+}
+
+thread_local! {
+    /// The bell in progress: when it began and how many pulses have fired.
+    static BELL: std::cell::Cell<Option<(f64, u8)>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether the bell's next pulse is due `t` seconds in: three, one every 320 ms (120 ms on, 200 off).
+pub fn bell_due(t: f64, fired: u8) -> bool {
+    fired < 3 && t >= f64::from(fired) * 0.32
+}
+
+/// Fires the bell's pulses as they fall due; call once a frame.
+pub fn bell_tick(now: f64) {
+    if let Some((start, fired)) = BELL.get() {
+        if bell_due(now - start, fired) {
+            let (ms, strength) = Buzz::Bell.pattern();
+            vibrate(ms, strength);
+            BELL.set(Some((start, fired + 1)).filter(|b| b.1 < 3));
+        }
     }
 }
 
@@ -169,6 +196,21 @@ pub fn notifications_allowed() -> bool {
     return android::notifications_allowed();
     #[cfg(not(target_os = "android"))]
     true
+}
+
+/// Whether FocusSetup should offer the exact-alarm grant: missing, and not offered before. Desktop: never.
+pub fn exact_alarm_ask() -> bool {
+    #[cfg(target_os = "android")]
+    return android::exact_alarm_ask();
+    #[cfg(not(target_os = "android"))]
+    false
+}
+
+pub fn open_exact_alarm_settings() {
+    #[cfg(target_os = "android")]
+    android::open_exact_alarm_settings();
+    #[cfg(not(target_os = "android"))]
+    eprintln!("exact alarm settings opened");
 }
 
 pub fn open_notification_settings() {
@@ -290,6 +332,18 @@ mod android {
         })
     }
 
+    pub fn exact_alarm_ask() -> bool {
+        framed!(env, {
+            call_bool_method!(env, ACTIVITY, "exactAlarmAsk", "()Z") != 0
+        })
+    }
+
+    pub fn open_exact_alarm_settings() {
+        framed!(env, {
+            call_void_method!(env, ACTIVITY, "openExactAlarmSettings", "()V");
+        })
+    }
+
     pub fn open_notification_settings() {
         framed!(env, {
             call_void_method!(env, ACTIVITY, "openNotificationSettings", "()V");
@@ -315,6 +369,14 @@ mod android {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bell_is_three_pulses_320_ms_apart() {
+        assert!(bell_due(0.0, 0) && !bell_due(0.0, 1));
+        assert!(!bell_due(0.31, 1) && bell_due(0.32, 1));
+        assert!(!bell_due(0.63, 2) && bell_due(0.64, 2));
+        assert!(!bell_due(5.0, 3), "no fourth");
+    }
 
     #[test]
     fn face_down_needs_a_steady_one_and_a_half_seconds() {

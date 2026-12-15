@@ -171,6 +171,8 @@ struct Play {
     soft: bool,
     /// The leftover moves when the level was won (#869): the spare sparks the finale bursts and the Win card shows.
     spare: u32,
+    /// The level is a hard one: a win pays a rarer seed (#885).
+    hard: bool,
     /// Seconds into the finale while it runs, and whether it is over (a loss has none).
     finale: Option<f32>,
     sparked: bool,
@@ -206,7 +208,7 @@ fn end_due(pl: &mut Play) -> Option<bool> {
 fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) -> Option<(Option<coven_meta::garden::Species>, [u32; 6])> {
     if pl.game.won() && !pl.credited {
         (pl.credited, save.run, pl.spare) = (true, None, pl.game.moves_left);
-        let (s, mana) = save.level_won(idx, pl.game.cleared, seed, pl.game.moves_left);
+        let (s, mana) = save.level_won(idx, pl.game.cleared, seed, pl.game.moves_left, pl.hard);
         return Some((Some(s), mana));
     }
     if pl.over() && !pl.game.won() && !pl.lost_paid {
@@ -340,6 +342,7 @@ impl Play {
             guide: None,
             soft: false,
             spare: 0,
+            hard: level.hard,
             finale: None,
             sparked: false,
             dry: 0,
@@ -1142,7 +1145,8 @@ use std::f32::consts::TAU;
 
 fn conf() -> Conf {
     // a SIGILS_FRAMES run turns vsync off, so a frame's time is what it costs, not the wait for the display; a SIGILS_STEP run too, since a hidden window gets few vsyncs
-    let platform = miniquad::conf::Platform { swap_interval: (std::env::var("SIGILS_FRAMES").is_ok() || step().is_some()).then_some(0), ..Default::default() };
+    // Android sleeps the loop until a frame is asked for, so a backgrounded game idles at 0% CPU (#997)
+    let platform = miniquad::conf::Platform { swap_interval: (std::env::var("SIGILS_FRAMES").is_ok() || step().is_some()).then_some(0), blocking_event_loop: cfg!(target_os = "android"), ..Default::default() };
     Conf { window_title: "Starshine Sigils".into(), window_width: 540, window_height: 960, high_dpi: true, sample_count: 4, platform, ..Default::default() }
 }
 
@@ -1223,6 +1227,7 @@ async fn main() {
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
     let mut labels = std::collections::HashMap::new(); // their names, read with them
     let mut bell = screens::focus_setup::Access::new();
+    let mut exact = screens::focus_setup::Access::new(); // FocusSetup's exact-alarm ask (#999)
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose (needs a numeric SIGILS_BANK) opens on the board as it ends
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("main") => Screen::Main,
@@ -1339,7 +1344,7 @@ async fn main() {
     save.garden.mana[coven_meta::garden::GREEN as usize] += env("SIGILS_MINT").unwrap_or(0);
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
     if let Some(n) = std::env::var("SIGILS_GARDEN").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
-        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level(), 0));
+        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level(), 0, false));
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
         save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }
@@ -1661,6 +1666,11 @@ async fn main() {
             store.write(&save);
         }
         clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
+        platform::bell_tick(get_time());
+        if std::mem::take(&mut clock.break_out) {
+            sfx::play("focus-complete"); // until a break-over take exists (#903)
+            platform::buzz(save.sounds[2], platform::Buzz::Bell);
+        }
         if clock.ran_out {
             evs.push(Event::EndEarly);
         }
@@ -1820,7 +1830,8 @@ async fn main() {
             }
             Screen::FocusSetup => {
                 let granted = access.check(get_time(), platform::has_usage_access);
-                let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &labels, &jw, &bee);
+                let ask_exact = exact.check(get_time(), platform::exact_alarm_ask);
+                let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, (granted, ask_exact), &labels, &jw, &bee);
                 // face-down focus (#620): starts the picked session like Begin; never pauses or stops one
                 if face_down.poll(save.facedown, ev.is_none() && !screens::sweep::finger_down(), get_time()) {
                     face_down.stop();
@@ -2144,6 +2155,7 @@ async fn main() {
                 screens::hush();
                 if to == Screen::FocusDone && clock.ran_out {
                     sfx::play("focus-complete"); // however it ran out, from any screen; End early stays quiet
+                    platform::buzz(save.sounds[2], platform::Buzz::Bell);
                 }
                 screen_sound(mode, to);
             }
@@ -2345,6 +2357,7 @@ fn get_frame_time() -> f32 {
 }
 async fn next_frame() {
     FRAMES.set(FRAMES.get() + 1);
+    miniquad::window::schedule_update(); // blocking_event_loop: keep frames flowing while visible
     macroquad::window::next_frame().await
 }
 
