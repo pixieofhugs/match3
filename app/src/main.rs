@@ -1839,7 +1839,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today) && save.journal_declined != Some(today);
-                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
+                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -2218,6 +2218,9 @@ async fn main() {
             if nudge {
                 save.today.mark_nudged();
                 store.write(&save);
+            }
+            if matches!(to, Screen::GardenPlace | Screen::KitchenPlace | Screen::BarnPlace | Screen::CavesPlace) {
+                save.wins_since_place = 0; // she visited a place (#904)
             }
             mode = to;
         }

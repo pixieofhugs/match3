@@ -215,14 +215,16 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (BankEmpty | Pause | FocusDone | Reunion, Garden, _) => (GardenPlace, vec![]),
         (Main | FocusDone | Onboard(Beat::Cast) | BreakOver, OpenLevel, _) => (LevelStart, vec![]),
         (Main | GardenPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
-        (Main | Bloom, OpenPot, _) => (GardenPlace, vec![]), // planting is the Garden's seed tray (#656); Bloom's "Plant a seed" when every cup is empty (#258)
+        (Main | Bloom | FocusDone, OpenPot, _) => (GardenPlace, vec![]), // planting is the Garden's seed tray (#656); Bloom's "Plant a seed" when every cup is empty (#258)
         (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
         // the won board is done with, so planting moves on to the next level
         (Win, OpenPot, _) => (GardenPlace, vec![Effect::NewLevel]),
         (Win, OpenCaves, _) => (CavesPlace, vec![Effect::NewLevel]),
+        // the next-step plate (#904) leads Win to the other places the same way
+        (Win, OpenKitchen | OpenBarn | OpenFeed | OpenPotBloom(_), _) => (match event { OpenKitchen => KitchenPlace, OpenBarn => BarnPlace, OpenFeed => Feed, _ => Bloom }, vec![Effect::NewLevel]),
         // an empty bank: Win's main plate is the focus (#981)
         (Win, OpenFocus, _) => (FocusSetup, vec![Effect::NewLevel]),
-        (Main | Bloom | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]),
+        (Main | Bloom | FocusDone | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHouse, _) => (House, vec![]),
         (Main, OpenMap, _) => (Map, vec![]),
         (Map | Feed, OpenGarden, _) => (GardenPlace, vec![]),
@@ -233,7 +235,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (House, OpenRecords, _) => (Records, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
-        (Main | GardenPlace, OpenPotBloom(_), _) => (Bloom, vec![]),
+        (Main | GardenPlace | FocusDone, OpenPotBloom(_), _) => (Bloom, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
         (Settings, OpenBodyCharms, _) => (BodyCharms, vec![]),
@@ -792,6 +794,9 @@ mod tests {
         assert_eq!(system_back(BankEmpty), Some(Garden));
         assert_eq!(next(Win, Back, false), (Main, vec![Effect::NewLevel]), "Win's castle locket goes home (#955)");
         assert_eq!(next(Win, OpenFocus, false), (FocusSetup, vec![Effect::NewLevel]), "an empty bank's focus plate (#981)");
+        assert_eq!(next(Win, OpenKitchen, false), (KitchenPlace, vec![Effect::NewLevel]), "the next-step plate (#904)");
+        assert_eq!(next(Win, OpenPotBloom(0), false), (Bloom, vec![Effect::NewLevel]));
+        assert_eq!(next(FocusDone, OpenFeed, false).0, Feed);
         assert_eq!(next(Play, LevelLost, false), (OutOfMoves, vec![]));
         assert_eq!(next(OutOfMoves, TryAgain, false), (LevelStart, vec![NewPlay]));
         assert_eq!(next(OutOfMoves, Garden, false), (GardenPlace, vec![NewPlay]));
