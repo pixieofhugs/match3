@@ -45,12 +45,11 @@ Comparing its predictions with her real verdicts shows how far it can be trusted
 | kitchen/perfect-test.jpg | OV overlay ("good") | GEN: not chosen. Overlay flaw: "I can see the bloom cutting off in a square, which is sloppy" (glow reached the layer edge; fixed) |
 | stove (props-picks.jpg, stove1-4) | stove3 | the rest: not chosen |
 | kitchen/harvest-picks.jpg | none | redo as the veggie on its own, no basket (she chose option 1 of: alone / woven basket / cloth) |
+| luck/gift-picks.jpg | p4 pink stripes, v2 lavender stars, m3 mint candy-bow hatbox, m2 mint hatbox, c2 cream confetti (2026-12-14, #447) | the rest: not chosen |
 
 "Not chosen" means it lost to a better option, not that it was bad. Only the "Rejected (reason)" entries are true negatives.
 
 **Rule 10 (2026-12-11): an asset with more than one state (lit/unlit, empty/full) is one pick, edited into its other states.** Matching states beat separately generated ones.
-
-| 2026-12-14 | gift parcels (#447) | picked p4 pink stripes, v2 lavender stars, m3 mint candy-bow hatbox, m2 mint hatbox, c2 cream confetti | not chosen: p1–p3, v1, v3, v4, m1, m4, c1, c3, c4 |
 
 ## Critic predictions vs her verdicts
 Filled in after each blind round: see `critic-log.md`.
