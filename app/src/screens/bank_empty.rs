@@ -5,6 +5,12 @@ use super::*;
 const SHORT_MINS: u32 = 10;
 const LONG_MINS: u32 = 25;
 
+/// No focus yet, ever (#1254). Moon wakes only on Main, but FocusDone's "play" skips Main, so a done focus is `due` before it is `woken`.
+fn first(save: &coven_meta::Save) -> bool {
+    use coven_meta::wake::{due, woken, Wake};
+    !woken(save, Wake::Moon) && !due(save, Wake::Moon, 0)
+}
+
 /// The line under "go focus": `m` minutes and what they pay.
 fn head_line(m: u32, rate: u16) -> String {
     format!("{m} min · {}", coven_meta::focus::moves_for(m, rate))
@@ -22,7 +28,7 @@ pub(crate) fn draw(jw: &Jewels, bee: crate::chibi::Art, save: &coven_meta::Save)
     chibi::draw(bee, chibi::Act::BankEmpty, k.r(10.0, 169.0, 166.0, 167.0));
     let say = k.r(186.0, 196.0, 190.0, 84.0);
     stage::part(2, say);
-    let first = !coven_meta::wake::woken(save, coven_meta::wake::Wake::Moon);
+    let first = first(save);
     let words: &[&str] = if first { &["let's gather starlight!"] } else { &["out of moves!", "focus with me?"] };
     screens::cloud(&k, say, words, say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)));
     stage::part(3, k.r(95.0, 455.0, 200.0, 70.0));
@@ -52,7 +58,7 @@ pub(crate) fn draw(jw: &Jewels, bee: crate::chibi::Art, save: &coven_meta::Save)
         tapped = Plate::new(focus, "focus together", Gem::VIOLET).draw(jw).tapped;
     }
     if first && save.tutorial {
-        ui::control::hand(at + vec2(if first { 50.0 } else { 110.0 }, 6.0) * m, 34.0 * m);
+        ui::control::hand(at + vec2(50.0, 6.0) * m, 34.0 * m);
     }
     let mut garden = false;
     if coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden) {
@@ -73,5 +79,16 @@ mod tests {
     fn the_line_says_what_a_focus_pays() {
         let _serial = crate::ui::local::serial();
         assert_eq!(super::head_line(25, 10), "25 min · 25");
+    }
+
+    #[test]
+    fn only_a_save_that_never_focused_gets_the_short_offer() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::fresh();
+        assert!(super::first(&s));
+        s.rewards.sessions = 1; // one focus done, then "play" from FocusDone: Moon due, not yet woken
+        assert!(!coven_meta::wake::woken(&s, coven_meta::wake::Wake::Moon));
+        assert!(!super::first(&s));
+        assert!(!super::first(&coven_meta::Save::new()), "old saves never see it");
     }
 }
