@@ -4,7 +4,7 @@ use super::hud::goal_items;
 
 /// "OutOfMoves" (#363): the spell as far as it got under three sleepy gloom clouds, and Bumbleina saying it's okay.
 /// No "+5 moves" offer: there is no continue in the personal mode.
-pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
@@ -34,7 +34,7 @@ pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig)
         text(Style::Label.px(13.0 * m).tint(LABEL), "your charms are back in the satchel ✨", vec2(k.p(195.0, 0.0).x, k.p(0.0, 436.0).y), 0.5);
     }
     stage::part(5, k.r(24.0, 452.0, 128.0, 176.0));
-    chibi::reaction::draw(bee.art, chibi::reaction::Reaction::LookUp, k.r(24.0, 452.0, 128.0, 176.0));
+    chibi::reaction::draw(bee, chibi::reaction::Reaction::LookUp, k.r(24.0, 452.0, 128.0, 176.0));
     let say = k.r(150.0, 458.0, 210.0, 80.0);
     stage::part(6, say);
     screens::cloud(&k, say, &["that's okay!", "so cloudy today"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(74.0, 500.0)));

@@ -42,7 +42,7 @@ mod stamp_sound_tests {
 
 /// "Win" (#363): the spell draws itself and goes off at `t` 0.45, what it made stamps into its socket, then the road
 /// home, Next level, the plant and garden lockets and Bumbleina's wave. `levels` is how many there are.
-pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // the won seed as its sprout, for the "plant <crop>" locket
@@ -170,7 +170,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     stage::part(8, Rect::new(0.0, 0.0, w, h));
     // Bumbleina and her cloud, centred as a pair between the lockets (#660): she fades in, waves, and says so
     let appear = ((t - 0.25) / 0.4).clamp(0.0, 1.0);
-    chibi::draw_tinted(bee.art, chibi::Act::Win, k.r(78.0, 630.0, 136.0, 124.0), fade(WHITE, appear));
+    chibi::draw_tinted(bee, chibi::Act::Win, k.r(78.0, 630.0, 136.0, 124.0), fade(WHITE, appear));
     if t > 1.2 {
         let say = k.r(190.0, 664.0, 104.0, 46.0);
         screens::cloud(&k, say, &["we did it!"], say.y + say.h / 2.0 - 11.0 * m, // one line, centred in the cloud
