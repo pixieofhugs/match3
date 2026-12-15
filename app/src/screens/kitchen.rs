@@ -193,7 +193,7 @@ fn dinner(save: &Save) -> Option<(f32, Dish, bool)> {
 fn plaque_text(k: &kitchen::Kitchen, i: usize) -> (String, String) {
     match (k.burners[i].dish, k.left(i)) {
         (Some(d), Some(0)) => (d.name().into(), "dinner's ready!".into()),
-        (Some(d), Some(n)) => (d.name().into(), format!("ready in {n} min")),
+        (Some(d), Some(n)) => (d.name().into(), format!("{n} focused min to cook")),
         _ => (format!("burner {}", i + 1), if AGAIN.get().is_some_and(|a| a.0 == i) { "tap the pot to set another" } else { "empty \u{b7} nothing cooking" }.into()),
     }
 }
@@ -285,7 +285,7 @@ fn set_line(picks: Picks, book: &[Dish], ready: &[Dish]) -> String {
 }
 
 fn when(d: Dish) -> String {
-    if d.minutes() == 0 { "ready now".into() } else { format!("{} min", d.minutes()) }
+    if d.minutes() == 0 { "ready now".into() } else { format!("{} focused min", d.minutes()) }
 }
 
 /// What a recipe still needs, as the book says it.
@@ -612,7 +612,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     // the three slots under the arch, or the burner's plaque once it's cooking
     if moving.is_some() && tin > 3.0 {
         if let Some(d) = found {
-            place::plaque(big, d.name(), &if d.minutes() == 0 { "dinner's ready!".into() } else { format!("ready in {} min", d.minutes()) }, m);
+            place::plaque(big, d.name(), &if d.minutes() == 0 { "dinner's ready!".into() } else { format!("{} focused min to cook", d.minutes()) }, m);
         }
     } else if e > 0.9 {
         for j in 0..3 {
@@ -740,7 +740,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, ar
     // cook; the recipe book sits where the pantry was, so a known recipe is one tap away
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
     if let (None, Some(d)) = (moving, found) {
-        if place::plate(jw, k, &format!("cook \u{b7} {}", if d.minutes() == 0 { "now".into() } else { format!("{} min", d.minutes()) }), Gem::AMBER, e, State::Normal) {
+        if place::plate(jw, k, &format!("cook \u{b7} {}", if d.minutes() == 0 { "now".into() } else { format!("{} focused min", d.minutes()) }), Gem::AMBER, e, State::Normal) {
             cook(save, store, PICK.get(), d, level, "set");
         }
     }
@@ -864,7 +864,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         let lack = kitchen::Kitchen::lacking(d, &save.garden, &save.barn).filter(|_| known);
         let line = match lack {
             Some(l) => needs(l),
-            None if known => format!("{} \u{b7} {}", d.flavour().name(), when(d)),
+            None if known => format!("{} \u{b7} {}", d.flavour().name(), if d.minutes() == 0 { "ready now".into() } else { format!("{} min", d.minutes()) }),
             None => String::new(),
         };
         text(Style::Caption.px(12.0 * m).tint(fade(RECIPE_NOTE, 0.9)), &line, vec2(c.x, c.y + 124.0 * m), 0.5);
@@ -1332,7 +1332,7 @@ mod tests {
         let mut k = kitchen::Kitchen::default();
         assert_eq!(plaque_text(&k, 1), ("burner 2".into(), "empty \u{b7} nothing cooking".into()));
         k.burners[0] = kitchen::Burner { dish: Some(Dish::PumpkinSoup), done_min: 4 };
-        assert_eq!(plaque_text(&k, 0).1, "ready in 6 min");
+        assert_eq!(plaque_text(&k, 0).1, "6 focused min to cook");
         k.burners[0].done_min = 10;
         assert_eq!(plaque_text(&k, 0), ("pumpkin soup".into(), "dinner's ready!".into()));
         AGAIN.set(Some((1, Dish::PumpkinSoup)));
@@ -1341,8 +1341,8 @@ mod tests {
         let (pumpkin, milk) = (Some(Ingredient::Plant(Pumpkin)), Some(Ingredient::Barn(coven_meta::barn::Animal::Cow)));
         assert_eq!(set_line([None; 3], &[], &[]), "pick 2 or 3 to cook");
         assert_eq!(set_line([pumpkin, None, None], &[], &[]), "pick 2 or 3 to cook");
-        assert_eq!(set_line([milk, pumpkin, None], &[], &[]), "a new recipe? \u{b7} 10 min");
-        assert_eq!(set_line([pumpkin, milk, None], &[Dish::PumpkinSoup], &[]), "pumpkin soup \u{b7} 10 min");
+        assert_eq!(set_line([milk, pumpkin, None], &[], &[]), "a new recipe? \u{b7} 10 focused min");
+        assert_eq!(set_line([pumpkin, milk, None], &[Dish::PumpkinSoup], &[]), "pumpkin soup \u{b7} 10 focused min");
         assert_eq!(set_line([pumpkin, milk, milk], &[], &[]), "that mix won't cook");
         assert_eq!(set_line([None; 3], &[], &[Dish::PumpkinSoup, Dish::Punch]), "can cook now: pumpkin soup +1");
     }
