@@ -16,8 +16,8 @@ pub const CURVE: [u32; 7] = [0, 25, 75, 150, 275, 450, 700];
 pub const STEP: u32 = 75;
 /// Pots the garden starts with; each `Unlock::Pot` adds one. Main draws four.
 pub const START_POTS: usize = 3;
-/// Seeds a level-1 player can win: the common and dewy fruits and veggies.
-pub const START_SEEDS: [Species; 8] = [Kale, Corn, Edamame, BokChoy, Strawberry, Blueberry, Cherry, Peach];
+/// Seeds a level-1 player can win: four commons, and every pair of them is a dish (#866).
+pub const START_SEEDS: [Species; 4] = [Strawberry, Blueberry, Corn, Kale];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Unlock {
@@ -43,8 +43,10 @@ pub type Row = (u32, Unlock);
 /// day 3, caves, violet and cow day 6, the 3rd burner and bees day 11, cloud-sheep day 18. Inputs wake before the
 /// places that use them: tomato with the hen (the omelette), violet with the Caves (its gems deal there). Flowers and carnivorous plants get rows once their art lands (design/plants.md);
 /// past the table a level unlocks nothing yet.
-pub const UNLOCKS: [Row; 17] = [
+pub const UNLOCKS: [Row; 21] = [
     (2, Unlock::Place("kitchen")),
+    (2, Unlock::Seeds("edamame", &[Edamame])),
+    (2, Unlock::Seeds("bok choy", &[BokChoy])),
     (3, Unlock::Seeds("pumpkin", &[Pumpkin])),
     (3, Unlock::Seeds("tomato", &[Tomato])),
     (3, Unlock::Place("barn")),
@@ -53,6 +55,8 @@ pub const UNLOCKS: [Row; 17] = [
     (4, Unlock::Pot),
     (4, Unlock::Place("caves")),
     (4, Unlock::Animal(Animal::Cow)),
+    (4, Unlock::Seeds("cherry", &[Cherry])),
+    (4, Unlock::Seeds("peach", &[Peach])),
     (5, Unlock::Seeds("watermelon", &[Watermelon])),
     (5, Unlock::Burner),
     (5, Unlock::Animal(Animal::Bees)),
@@ -72,6 +76,8 @@ pub struct Progress {
     pub wins: u32,
     /// The furthest level won (1-based): the kingdom's progress, and where play resumes on launch.
     pub reached: u32,
+    /// The homecoming card (#1039) has shown: it shows once, the first time `reached` hits the last level.
+    pub home_seen: bool,
 }
 
 /// The kingdom's level count; `from_json` clamps an old save's `wins` to it.
@@ -106,6 +112,14 @@ impl Progress {
     pub fn start(&self, n: usize) -> usize {
         self.reached as usize % n.max(1)
     }
+    /// She has walked all `n` levels: the wrap now replays them (#1039).
+    pub fn home(&self, n: usize) -> bool {
+        self.reached as usize >= n && n > 0
+    }
+    /// The homecoming card is due: home, and it has not shown yet.
+    pub fn home_due(&self, n: usize) -> bool {
+        self.home(n) && !self.home_seen
+    }
     /// The kingdom as (levels reached, levels there are), never past the end.
     pub fn kingdom(&self, n: usize) -> (u32, usize) {
         (self.reached.min(n as u32), n)
@@ -120,11 +134,6 @@ pub fn level_of(u: Unlock) -> Option<u32> {
 /// Every row unlocked at `level`, in table order.
 pub fn unlocked(level: u32) -> &'static [Row] {
     &UNLOCKS[..UNLOCKS.partition_point(|r| r.0 <= level)]
-}
-
-/// The next row past `level`, if the table has one.
-pub fn next_unlock(level: u32) -> Option<Row> {
-    UNLOCKS.get(unlocked(level).len()).copied()
 }
 
 /// Whether `cat` shows at `level`: unlocked, or the garden already holds one as a seed, in a pot or in the
@@ -190,16 +199,6 @@ mod tests {
     use crate::garden::GREEN;
 
     #[test]
-    fn next_unlock_is_the_first_row_past_the_level() {
-        assert!(UNLOCKS.windows(2).all(|w| w[0].0 <= w[1].0), "sorted by level");
-        for l in 1..=UNLOCKS.last().unwrap().0 + 1 {
-            assert_eq!(next_unlock(l), UNLOCKS.iter().find(|r| r.0 > l).copied(), "level {l}");
-        }
-        assert_eq!(next_unlock(1), Some((2, Unlock::Place("kitchen"))));
-        assert_eq!(next_unlock(UNLOCKS.last().unwrap().0), None);
-    }
-
-    #[test]
     fn the_curve_starts_at_level_one() {
         let at = |xp| Progress { xp, ..Default::default() }.level();
         assert_eq!([at(0), at(24), at(25), at(74), at(75), at(150), at(275), at(450), at(699), at(700), at(1225), at(2500)], [1, 1, 2, 2, 3, 4, 5, 6, 6, 7, 8, 10]);
@@ -223,7 +222,7 @@ mod tests {
         // one level at a time: level 2 is the kitchen, level 4 violet and the fourth pot
         let mut s = Save::new();
         assert_eq!(grant_xp(&mut s, 24), []);
-        assert_eq!(grant_xp(&mut s, 1), [(2, Unlock::Place("kitchen"))]);
+        assert_eq!(grant_xp(&mut s, 1), &UNLOCKS[..3], "the Kitchen and its two seeds");
         let got = grant_xp(&mut s, 150 - 25);
         assert!(got.contains(&(3, Unlock::Seeds("pumpkin", &[Pumpkin]))) && got.contains(&(4, Unlock::Pot)));
         assert_eq!((s.progress.level(), s.garden.pots.len()), (4, 4));
@@ -235,9 +234,9 @@ mod tests {
         let mut s = Save::new();
         assert!(s.news().is_empty());
         grant_xp(&mut s, 25);
-        assert_eq!(s.news(), [(2, Unlock::Place("kitchen"))]);
+        assert_eq!(s.news(), &UNLOCKS[..3]);
         grant_xp(&mut s, 50); // a second level before the card showed: both levels' rows, in order
-        assert_eq!(s.news().len(), 5);
+        assert_eq!(s.news().len(), 7);
         let back = Save::from_json(&s.to_json()).unwrap();
         assert_eq!(back.news(), s.news(), "kept through an app kill");
         s.told_news();
@@ -247,7 +246,7 @@ mod tests {
         v["progress"]["xp"] = 60.into();
         v.as_object_mut().unwrap().remove("told");
         let old = Save::from_json(&v.to_string()).unwrap();
-        assert_eq!((old.told, old.news()), (1, &[(2, Unlock::Place("kitchen"))][..]));
+        assert_eq!((old.told, old.news()), (1, &UNLOCKS[..3]));
         v["progress"]["xp"] = 230.into(); // level 3 on the old curve, 5 on the new: only levels 4 and 5 are news
         let old = Save::from_json(&v.to_string()).unwrap();
         assert!(old.told == 3 && old.news().iter().all(|r| r.0 > 3) && !old.news().is_empty());
@@ -264,7 +263,7 @@ mod tests {
         assert!(UNLOCKS.iter().filter(|r| matches!(r.1, Unlock::Seeds(_, l) if l.iter().any(|s| s.grows_in_caves()))).all(|r| caves <= r.0), "mushroom seeds wait for the Caves");
         let mut g = crate::garden::Garden::default();
         for r in 0..300 {
-            assert!(START_SEEDS.contains(&g.win([1; 6], r, 1, 0).0));
+            assert!(START_SEEDS.contains(&g.win([1; 6], r, 1, 0, false).0));
         }
         g.mana[PURPLE as usize] = 10;
         assert_eq!(g.pour(None, PURPLE, 0, 3), None, "no crystals before the Caves");
@@ -320,7 +319,14 @@ mod tests {
         let mut s = Save::new();
         grant_xp(&mut s, 500);
         s.progress.wins = 3;
-        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3, reached: 0 });
+        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3, reached: 0, home_seen: false });
+    }
+
+    #[test]
+    fn home_is_due_once_the_last_level_is_reached() {
+        let at = |reached, home_seen| Progress { reached, home_seen, ..Default::default() };
+        assert_eq!([at(99, false).home_due(100), at(100, false).home_due(100), at(100, true).home_due(100)], [false, true, false]);
+        assert!(at(100, true).home(100) && !at(99, true).home(100));
     }
 
     #[test]

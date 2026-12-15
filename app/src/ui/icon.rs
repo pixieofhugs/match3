@@ -86,7 +86,7 @@ pub fn draw(icon: Icon, at: Vec2, size: f32, tint: Color) {
         Moves => {
             let k = size / 34.0;
             Jewels::new().glow(at, 16.0 * k, fade(LIGHT[Gem::SKY], 0.45));
-            crate::screens::mana_orb(at, 14.0 * k, 0.62, get_time() as f32, 0.0, 0.42 * k);
+            crate::screens::mana_orb(at, 14.0 * k, 0.62, get_time() as f32, 0.0, None, 0.42 * k);
         }
         Sparkle => sparkle(at, size / 2.0, 0.0, tint),
         Moon(p) => moon(at, size / 2.0, p, tint),
@@ -862,6 +862,7 @@ mod body_tests {
 
     #[test]
     fn every_offered_glyph_draws_something() {
+        let _serial = crate::ui::local::serial();
         for g in coven_meta::body_charm::ALL {
             assert!(!charm_shapes::shapes(g).is_empty(), "{g:?} has no paths");
         }

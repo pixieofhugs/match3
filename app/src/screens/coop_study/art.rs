@@ -11,11 +11,7 @@ pub(super) struct Paper {
 }
 
 pub(super) fn hen(c: Vec2, h: f32, alpha: f32) {
-    thread_local! { static HEN: Texture2D = Texture2D::from_file_with_format(include_bytes!("../../../art/barn/hen.png"), Some(ImageFormat::Png)); }
-    HEN.with(|t| {
-        let w = h * t.width() / t.height();
-        draw_texture_ex(t, c.x - w / 2.0, c.y - h / 2.0, fade(WHITE, alpha), DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
-    });
+    super::super::barn::portrait(coven_meta::barn::Animal::Hen, c, h, alpha);
 }
 
 /// The coop's blueprint, as strokes in the paper's 0..1 box: walls, roof, door, round window, the roost inside,
@@ -54,7 +50,7 @@ fn coop_strokes() -> Vec<(Vec2, Vec2)> {
     s
 }
 
-/// The blueprint paper `r` with its first `f` of the coop's strokes drawn in rose light, a pen of light at the tip.
+/// The blueprint paper `r` with its first `f` of the coop's strokes drawn in sky light, a pen of light at the tip.
 pub(super) fn blueprint(jw: &Jewels, r: Rect, paper: Paper, m: f32, now: f32) {
     draw_rectangle(r.x - 2.0 * m, r.y + 3.0 * m, r.w + 4.0 * m, r.h, fade(BLACK, 0.3));
     draw_rectangle(r.x, r.y, r.w, r.h, STUDY_PAPER);
@@ -77,7 +73,7 @@ pub(super) fn blueprint(jw: &Jewels, r: Rect, paper: Paper, m: f32, now: f32) {
     let previous = total * paper.previous.clamp(0.0, 1.0);
     let mut traced = 0.0;
     if paper.done {
-        jw.glow(r.center(), r.w * 0.8, fade(STUDY_INK, 0.18 + 0.05 * (now * 2.0).sin()));
+        jw.glow(r.center(), r.w * 0.8, fade(GEMS[Gem::SKY], 0.18 + 0.05 * (now * 2.0).sin()));
     }
     let mut tip = None;
     for &(a, b) in segs {
@@ -87,31 +83,31 @@ pub(super) fn blueprint(jw: &Jewels, r: Rect, paper: Paper, m: f32, now: f32) {
             break;
         }
         let e = a.lerp(b, ((end - traced) / len).min(1.0));
-        line(a, e, 3.2 * m, fade(STUDY_INK, 0.25));
-        line(a, e, 1.4 * m, STUDY_INK);
+        line(a, e, 3.2 * m, fade(GEMS[Gem::SKY], 0.25));
+        line(a, e, 1.4 * m, GEMS[Gem::SKY]);
         tip = Some(e);
         if paper.pen && end > previous && traced + len > previous {
             let fresh = a.lerp(b, ((previous - traced) / len).clamp(0.0, 1.0));
-            line(fresh, e, 2.4 * m, mix(STUDY_INK, WHITE, 0.53));
+            line(fresh, e, 2.4 * m, mix(GEMS[Gem::SKY], WHITE, 0.53));
         }
         traced += len;
     }
     if let Some(p) = tip.filter(|_| paper.pen) {
-        jw.glow(p, 14.0 * m, fade(STUDY_INK, 0.9));
+        jw.glow(p, 14.0 * m, fade(GEMS[Gem::SKY], 0.9));
         dot(p, 2.8 * m, WHITE);
     }
 }
 
-/// A test tube in its rack at `c` (its centre), `h` tall, filled `f` with rose mana; bubbles rise while `busy`.
+/// A test tube in its rack at `c` (its centre), `h` tall, filled `f` with sky mana; bubbles rise while `busy`.
 pub(super) fn tube(jw: &Jewels, c: Vec2, h: f32, f: f32, busy: bool, m: f32, now: f32) {
     let w = h * 0.26;
     let r = Rect::new(c.x - w / 2.0, c.y - h / 2.0, w, h);
     let bottom = r.bottom() - w / 2.0;
     if f > 0.0 {
-        jw.glow(vec2(c.x, bottom - h * 0.2 * f), w * 1.6, fade(GEMS[Gem::ROSE], 0.45));
+        jw.glow(vec2(c.x, bottom - h * 0.2 * f), w * 1.6, fade(GEMS[Gem::SKY], 0.45));
         let top = bottom - (h - w * 0.9) * f;
-        draw_rectangle(r.x + 2.0 * m, top, w - 4.0 * m, bottom - top, fade(GEMS[Gem::ROSE], 0.85));
-        dot(vec2(c.x, bottom), w / 2.0 - 2.0 * m, fade(GEMS[Gem::ROSE], 0.85));
+        draw_rectangle(r.x + 2.0 * m, top, w - 4.0 * m, bottom - top, fade(GEMS[Gem::SKY], 0.85));
+        dot(vec2(c.x, bottom), w / 2.0 - 2.0 * m, fade(GEMS[Gem::SKY], 0.85));
         line(vec2(r.x + 2.0 * m, top), vec2(r.right() - 2.0 * m, top), 1.4 * m, fade(WHITE, 0.7));
         if busy {
             for i in 0..4 {
@@ -201,5 +197,5 @@ pub(super) fn attic(jw: &Jewels, k: &Mock, r: Rect, paper: Option<Paper>, tubes:
     draw_ellipse(lp.x, lp.y - 2.0 * m, 12.0 * m, 3.0 * m, 0.0, BRASS);
     jw.glow(lp - vec2(0.0, 50.0 * m), 30.0 * m, fade(LAMP, 0.6 + 0.08 * (now * 3.1).sin()));
     draw_triangle(lp - vec2(14.0 * m, 44.0 * m), lp - vec2(-14.0 * m, 44.0 * m), lp - vec2(0.0, 64.0 * m), fade(LAMP, 0.9));
-    place::hero_frame(jw, &pts, Gem::ROSE, m, now);
+    place::hero_frame(jw, &pts, Gem::SKY, m, now);
 }

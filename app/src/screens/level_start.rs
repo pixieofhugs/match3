@@ -10,9 +10,24 @@ pub(crate) fn used_up(k: usize) -> &'static str {
 
 #[test]
 pub(crate) fn used_up_names_the_bench_only_for_bench_made_items() {
+    let _serial = crate::ui::local::serial();
     let star = NAMES.iter().position(|&n| n == "shooting star").unwrap();
     assert!(!used_up(star).contains("bench"));
     assert!(used_up(coven_meta::caves::CHARM_OF[0]).contains("bench"));
+}
+
+/// The popup's title: once she is home the boards come round again, and say so (#1039).
+pub(crate) fn title(level: usize, replay: bool) -> String {
+    if replay { format!("replay · level {level}") } else { format!("level {level}") }
+}
+
+#[test]
+pub(crate) fn a_replayed_level_says_so() {
+    let _serial = crate::ui::local::serial();
+    let mut p = coven_meta::xp::Progress { reached: 100, ..Default::default() };
+    assert_eq!(title(p.start(100) + 1, p.home(100)), "replay · level 1");
+    p.reached = 99;
+    assert_eq!(title(p.start(100) + 1, p.home(100)), "level 100");
 }
 
 /// The orb's caption: with an empty bank the level's limit isn't what gates play (#981).
@@ -27,25 +42,29 @@ pub(crate) fn bank_shown(gift: bool, bank: u32) -> u32 {
 
 #[test]
 pub(crate) fn the_gift_level_never_captions_bank_0() {
+    let _serial = crate::ui::local::serial();
     assert_eq!(moves_caption(bank_shown(true, 0)), "moves");
     assert_eq!(moves_caption(bank_shown(false, 0)), "bank 0");
 }
 
 #[test]
 pub(crate) fn an_empty_bank_captions_the_orb_bank_0() {
+    let _serial = crate::ui::local::serial();
     assert_eq!((moves_caption(0), moves_caption(5)), ("bank 0", "moves"));
 }
 
 /// "LevelStart" (#363): no card, just the spell you are about to cast, unlit, its orb holding the level's moves,
 /// what it needs, the satchel's charms hung from a garland, and the Cast plate.
-pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel: &Satchel, bank: u32, b: &Board) -> Option<Event> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw(pl: &mut Play, level: usize, replay: bool, hard: bool, jw: &Jewels, satchel: &Satchel, bank: u32, b: &Board) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
     backdrop(SCRIM.with_alpha(0.55)); // no card, so the board sits further back
     // the popup's parts arrive in turn (#358): the frame, title, spell, each goal, the garland, the button
     let items = goal_items(pl, true);
-    let g0 = 3 + items.len();
+    let bonus = screens::par_frac(level, pl.game.moves_left).is_some() as usize; // the par bonus slot after the goals (#1007)
+    let g0 = 3 + items.len() + bonus;
     // each picked charm's piece glows on the dimmed board at the cell it will land on (#428)
     for &(i, _) in pl.charm_at.iter().flatten() {
         let (c, pulse) = (b.center(i), 0.5 + 0.5 * (now * 4.0).sin());
@@ -57,7 +76,7 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
     popup_frame(k.r(14.0, 84.0, 362.0, 590.0), m);
     stage::part(1, k.r(60.0, 96.0, 270.0, 86.0));
     let close_tap = RoundButton::close(k.p(350.0, 118.0)).draw(jw).tapped;
-    text(Style::PopupTitle, &format!("level {level}"), k.p(195.0, 132.0), 0.5);
+    text(Style::PopupTitle, &title(level, replay), k.p(195.0, 132.0), 0.5);
     if hard {
         // "hard" is a warning, not a reward: a silver chip with the violet gem (gold means earned, #596)
         let (w, c) = (measure(Style::Label.px(13.0 * m), "hard") + 34.0 * m, k.p(195.0, 160.0));
@@ -67,12 +86,21 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
         let t = vec2(r.x + 15.0 * m, c.y);
         draw_triangle(t + vec2(0.0, -6.0 * m), t + vec2(-6.0 * m, 5.0 * m), t + vec2(6.0 * m, 5.0 * m), GEMS[5]);
         text(Style::Label.px(13.0 * m).tint(ink), "hard", vec2(r.x + 24.0 * m + (w - 34.0 * m) / 2.0, c.y + 1.0 * m), 0.5);
+        text(Style::Small.px(11.0 * m).tint(LABEL), "a rarer seed ✨", k.p(195.0, 188.0), 0.5);
     }
     let c = k.p(195.0, 290.0);
     stage::part(2, Rect::new(c.x - 100.0 * m, c.y - 100.0 * m, 200.0 * m, 200.0 * m));
     screens::spell(jw, c, 96.0 * m, 10, 0, screens::Spell::Unlit(Some((&pl.game.moves_left.to_string(), moves_caption(bank)))), now, m);
+    // above par the full orb's mana is gold (#1007): the glass drawn over the empty one, its count in white
+    let par = screens::par_frac(level, pl.game.moves_left);
+    if par.is_some() {
+        let u = 96.0 * m / 150.0;
+        screens::mana_orb(c, 74.0 * u, 1.0, now, 0.0, par, u);
+        text(Style::BigNumber.px(0.253 * 96.0 * m).tint(WHITE).drop(Drop::Mana(2.0)), &pl.game.moves_left.to_string(), vec2(c.x, c.y + 0.04 * 96.0 * m), 0.5);
+        text(Style::Body.px(0.113 * 96.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), moves_caption(bank), vec2(c.x, c.y + 0.227 * 96.0 * m), 0.5);
+    }
     // what the spell needs: each goal's art and "×n" (brambles say "clear all" under theirs)
-    let (n, step) = (items.len() as f32, fit_step(96.0, items.len(), GOAL_SPAN));
+    let (n, step) = ((items.len() + bonus) as f32, fit_step(96.0, items.len() + bonus, GOAL_SPAN));
     let size = if items.len() > 5 { 15.0 } else { 20.0 };
     for (i, (icon, label)) in items.iter().enumerate() {
         let x = k.p(195.0 + (i as f32 - (n - 1.0) / 2.0) * step, 0.0).x;
@@ -91,6 +119,11 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
             stage::plain();
             stage::draw_poly_lines(at.x, at.y - 10.8 * m, 40, (6.0 + 22.0 * ring) * 1.8 * m, 0.0, 1.5 * m, fade(WHITE, 1.0 - ring));
         }
+    }
+    if bonus == 1 {
+        let at = vec2(k.p(195.0 + (items.len() as f32 - (n - 1.0) / 2.0) * step, 0.0).x, k.p(0.0, 422.0).y);
+        stage::goal(3 + items.len(), Rect::new(at.x - 30.0 * m, at.y - 28.0 * m, 60.0 * m, 70.0 * m));
+        screens::par_bonus(jw, at, now, m);
     }
     // the satchel's charms hang from a garland: tap one to take it in (it glows gold); it is spent when Cast starts
     stage::part(g0, k.r(60.0, 440.0, 270.0, 110.0));

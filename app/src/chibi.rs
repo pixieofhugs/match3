@@ -1,6 +1,6 @@
 //! Chibi Bumbleina (#599, #673): one sprite per page activity and art, hovering where the page's action is.
 //! Her outfit picks the art (girl / neutral / boy): the wardrobe's pick (#851), else her title's. Screens never name a file:
-//! they call `draw` with an `Act` and a rect, and the shared `Rig::art` says which of the three she wears.
+//! they call `draw` with an `Act` and a rect, and the art main.rs passes (`bee`) says which of the three she wears.
 //! Feed animates the lids and cheeks locally. The wings are baked into each sprite (#758).
 pub(crate) mod feed;
 pub(crate) mod reaction;
@@ -148,6 +148,7 @@ mod tests {
 
     #[test]
     fn pronouns_pick_the_art() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(Art::of(&Pronouns::she_her()), Art::Girl);
         assert_eq!(Art::of(&Pronouns::he_him()), Art::Boy);
         assert_eq!(Art::of(&Pronouns::they_them()), Art::Neutral);
@@ -156,6 +157,7 @@ mod tests {
 
     #[test]
     fn the_wardrobe_dresses_her_and_leaves_her_pronouns() {
+        let _serial = crate::ui::local::serial();
         let mut b = Bumbleina { pronouns: Pronouns::he_him(), ..Default::default() };
         assert_eq!(Art::worn(&b), Art::Boy, "never changed: the title's outfit");
         b.worn = Some(0);
@@ -166,6 +168,7 @@ mod tests {
 
     #[test]
     fn fit_keeps_the_shape_and_centres() {
+        let _serial = crate::ui::local::serial();
         let f = fit(Rect::new(0.0, 0.0, 100.0, 100.0), vec2(300.0, 400.0));
         assert_eq!((f.w, f.h, f.x, f.y), (75.0, 100.0, 12.5, 0.0));
         let wide = fit(Rect::new(0.0, 0.0, 100.0, 100.0), vec2(400.0, 200.0));

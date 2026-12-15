@@ -1,4 +1,4 @@
-//! Tapping Bumbleina wherever a screen draws her (#234, #278): a face swap (`bumbleina::poke`), sparkles round her,
+//! Tapping Bumbleina wherever a screen draws her (#234, #278): sparkles round her,
 //! a soft chime and one line in the shared bubble. Taps inside the cooldown get the sparkles and nothing else.
 use super::*;
 use coven_meta::copy::{Bumbleina, POKES};
@@ -18,9 +18,13 @@ struct State {
     burst: Option<(f32, u32)>,
 }
 
-thread_local! {
-    static POKE: std::cell::RefCell<State> = std::cell::RefCell::default();
+impl State {
+    const fn new() -> Self {
+        Self { bag: Vec::new(), last: None, burst: None }
+    }
 }
+
+static POKE: Local<State> = Local::new(State::new());
 
 /// The next line of `n`: each once per round in a shuffled order, and never the one just said at a round's seam.
 /// `roll(k)` picks 0..k.
@@ -55,7 +59,6 @@ pub fn at_with(me: &Bumbleina, figure: Rect, lines: &[&str]) {
             s.bag.retain(|&i| i < lines.len()); // a bag left by a screen with more lines
             let n = next_line(&mut s.bag, lines.len(), s.last.map(|l| l.0), |k| rand::gen_range(0, k));
             s.last = Some((n, now));
-            bumbleina::poke(now);
             sfx::play("tap-reaction");
             speak(&me.cleaned().fill(lines[n]), vec2(figure.right() + 60.0 * Mock::new().m, figure.y + 0.75 * figure.h)); // the bubble sits right of her (mock SpeechBubbleB)
         });
@@ -86,6 +89,7 @@ mod tests {
 
     #[test]
     fn every_line_once_per_round_and_no_repeat_at_the_seam() {
+        let _serial = crate::ui::local::serial();
         for seed in 0..40usize {
             let (mut bag, mut said, mut x) = (vec![], Vec::<usize>::new(), seed * 7 + 1);
             let mut roll = |k: usize| {

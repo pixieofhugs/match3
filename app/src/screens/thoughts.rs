@@ -1,7 +1,7 @@
 //! Bumbleina's thought bubble on Main (#661): one thought at a time. Trail puffs pop in, the cloud grows and its words
 //! fade up; after a few seconds it bursts into drifting puffs, rests a moment, and the next thought comes. Only the bubble moves.
 use super::*;
-use std::cell::Cell;
+use crate::ui::local::Local;
 
 const PUFFS: [f32; 3] = [0.0, 0.08, 0.16];
 const GROW: (f32, f32) = (0.24, 0.35);
@@ -57,7 +57,7 @@ pub fn list(wish: &str, soon: bool, ask: bool, next: Option<(u32, String)>) -> V
     v.extend((!wish.is_empty()).then(|| wish.to_string()));
     v.extend(soon.then(|| "my plant is almost ready to bloom!".to_string()));
     v.extend(ask.then(|| "i have a question for you in the journal!".to_string()));
-    v.extend(next.map(|(at, what)| format!("at level {at}: {what}!")));
+    v.extend(next.map(|(at, what)| format!("at moon {at}: {what}!")));
     v
 }
 
@@ -83,9 +83,7 @@ struct Run {
     frame: u64,
     tapped: bool,
 }
-thread_local! {
-    static RUN: Cell<Option<Run>> = const { Cell::new(None) };
-}
+static RUN: Local<Option<Run>> = Local::new(None);
 
 /// 1.5 to 3 s of quiet before thought `idx` comes.
 fn gap_for(idx: usize) -> f32 {
@@ -215,13 +213,15 @@ mod tests {
 
     #[test]
     fn the_wish_comes_first_then_what_is_true_now() {
+        let _serial = crate::ui::local::serial();
         let v = list("i want a bok choy", true, true, Some((4, "the caves wake".into())));
-        assert_eq!(v, ["i want a bok choy", "my plant is almost ready to bloom!", "i have a question for you in the journal!", "at level 4: the caves wake!"]);
+        assert_eq!(v, ["i want a bok choy", "my plant is almost ready to bloom!", "i have a question for you in the journal!", "at moon 4: the caves wake!"]);
         assert_eq!(list("wish", false, false, None), ["wish"]);
     }
 
     #[test]
     fn only_a_growing_plant_is_almost_ready_and_the_hint_is_the_next_place() {
+        let _serial = crate::ui::local::serial();
         use coven_meta::garden::{Bud, Crystal, Garden, Species};
         let g = |bud| Garden { pots: vec![Some(bud)], ..Default::default() };
         let mut crystal = g(Bud::Crystal(Crystal::Opal));
@@ -235,6 +235,7 @@ mod tests {
 
     #[test]
     fn thoughts_come_round_and_a_burst_follows_the_hold() {
+        let _serial = crate::ui::local::serial();
         assert_eq!([next_index(0, 3), next_index(2, 3), next_index(0, 1)], [1, 0, 0]);
         assert!(matches!(beat(5.9, 2.0), Beat::Up(_)));
         assert!(matches!(beat(6.1, 2.0), Beat::Poof(_)));
@@ -244,6 +245,7 @@ mod tests {
 
     #[test]
     fn every_thought_bursts_through_hitches_and_only_leaving_starts_afresh() {
+        let _serial = crate::ui::local::serial();
         // 60 fps with a 0.6 s hitch every 7 s (the old 0.5 s rule restarted the wish at each one), over three thoughts
         let (mut run, mut now, mut ended, mut burst, mut poofed) = (None, 0.0f32, [0; 3], [0; 3], false);
         for frame in 1..4000u64 {
@@ -266,6 +268,7 @@ mod tests {
 
     #[test]
     fn a_cloud_of_three_lines_is_91_tall_and_growing_it_again_changes_nothing() {
+        let _serial = crate::ui::local::serial();
         // `rect` and `draw` both grow the note through `grow`; Main hands draw the grown rect, so it must be stable
         let note = Rect::new(252.0, 300.0, 126.0, 72.0);
         let g = grow(note, 3, 1.0);
@@ -276,6 +279,7 @@ mod tests {
 
     #[test]
     fn a_hint_bubble_in_the_second_thought_still_lets_every_one_burst() {
+        let _serial = crate::ui::local::serial();
         // two seconds in (mid Up), and just after the hold, when a Poof is about to begin (#894's suspect)
         for after in [2.0, HOLD + 0.1] {
             cycle_with_hint(after);
@@ -309,6 +313,7 @@ mod tests {
 
     #[test]
     fn calm_pages_fade_the_cloud_in_and_out() {
+        let _serial = crate::ui::local::serial();
         assert_eq!([calm_alpha(beat(0.0, 2.0)), calm_alpha(beat(0.15, 2.0)), calm_alpha(beat(3.0, 2.0))], [0.0, 0.5, 1.0]);
         assert_eq!([calm_alpha(Beat::Poof(0.25)), calm_alpha(beat(7.0, 2.0))], [0.75, 0.0]);
     }

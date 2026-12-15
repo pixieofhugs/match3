@@ -2,12 +2,12 @@
 //! and say who they are, and their first spell (three held breaths) pays the starter gift. Then level 1 opens.
 //! One beat per `Screen::Onboard`; routes live in screen.rs, the words in `coven_meta::copy::onboard`.
 use super::create::{type_in, typing, BLANK, TITLES, TYPING};
+use crate::ui::local::Local;
 use super::*;
 use crate::chibi::{self, Act, Art};
 use crate::screen::Beat;
 use coven_meta::copy::{onboard as say, Bumbleina, GIFT_POKES};
 use coven_meta::{Save, STARTER_GIFT};
-use std::cell::Cell;
 
 /// What the beat on screen remembers: when it began, her art (to spot a swap), and the first spell's breaths.
 #[derive(Clone, Copy)]
@@ -27,9 +27,7 @@ struct Story {
 
 const FRESH: Story = Story { beat: None, since: 0.0, art: Art::Girl, swapped: -9.0, fill: 0.0, breaths: 0, held: false, breathed: -9.0, waiting: false };
 
-thread_local! {
-    static STORY: Cell<Story> = const { Cell::new(FRESH) };
-}
+static STORY: Local<Story> = Local::new(FRESH);
 
 /// Stars the circle has lit after `breaths` breaths: about a third each.
 fn lit(breaths: usize) -> usize {
@@ -68,12 +66,12 @@ fn says(k: &Mock, r: (f32, f32, f32, f32), lines: &[&str]) {
     cloud(k, say, lines, say.y + 20.0 * k.m, her_face().unwrap_or(say.center()));
 }
 
-pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, t, now) = (k.m, get_time() as f32, get_time());
     let mut st = STORY.get();
     if st.beat != Some(beat) {
-        st = Story { beat: Some(beat), since: now, art: bee.art, waiting: beat == Beat::Cast && save.gifted, ..FRESH };
+        st = Story { beat: Some(beat), since: now, art: bee, waiting: beat == Beat::Cast && save.gifted, ..FRESH };
     }
     let age = (now - st.since) as f32;
     let mut ev = None;
@@ -130,7 +128,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
             let r = k.r(95.0, 300.0, 200.0, 290.0);
             let s = 0.3 + 0.7 * e;
             let grown = Rect::new(r.center().x - r.w * s / 2.0, r.center().y - r.h * s / 2.0, r.w * s, r.h * s);
-            chibi::draw_tinted(bee.art, Act::Create, grown, fade(mix(HALF_LIGHT, WHITE, e), (HALF_LIGHT.a + (1.0 - HALF_LIGHT.a) * e) * e));
+            chibi::draw_tinted(bee, Act::Create, grown, fade(mix(HALF_LIGHT, WHITE, e), (HALF_LIGHT.a + (1.0 - HALF_LIGHT.a) * e) * e));
             for i in 0..10 {
                 let p = c + Vec2::from_angle(i as f32 * TAU / 10.0 + t * 0.4) * (150.0 + 12.0 * (t * 2.0 + i as f32).sin()) * m;
                 jewel::sparkle(p, 6.0 * m, 0.0, fade(WHITE, 0.8 * e));
@@ -144,8 +142,8 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
         }
         Beat::Name => {
             typing(me);
-            let typing_in = TYPING.with(Cell::get);
-            chibi::draw(bee.art, Act::Create, k.r(20.0, 70.0, 160.0, 230.0));
+            let typing_in = TYPING.get();
+            chibi::draw(bee, Act::Create, k.r(20.0, 70.0, 160.0, 230.0));
             says(&k, (180.0, 96.0, 190.0, 92.0), &say::NAME);
             // her name tag, in the top half so the keyboard never covers it
             let card = k.r(55.0, 340.0, 280.0, 120.0);
@@ -189,7 +187,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                 cream_rays(c, 230.0 * m, 16, 0.7, t);
             }
             spell(jw, c, 130.0 * m, 25, n, if cast { Spell::Lit } else { Spell::Charging { age: pop, orb: None } }, t, m);
-            let her = chibi::draw(bee.art, if cast { Act::StarterGift } else { Act::FocusRun }, k.r(8.0, 70.0, 140.0, 200.0));
+            let her = chibi::draw(bee, if cast { Act::StarterGift } else { Act::FocusRun }, k.r(8.0, 70.0, 140.0, 200.0));
             if cast {
                 poke::at_with(me, her, &GIFT_POKES);
                 if !bubble_up() {
@@ -231,17 +229,20 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
         }
     }
     STORY.set(st);
+    if store.paused() {
+        notice(k.r(69.0, 806.0, 252.0, 19.0), "saving is paused", 1.0);
+    }
     ev
 }
 
 /// Who: the title tags on their garland, her art following the title's pronouns live; the tick meets her.
 #[allow(clippy::too_many_arguments)]
-fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig, now: f64) -> Option<Event> {
+fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art, now: f64) -> Option<Event> {
     let m = k.m;
     let c = k.p(195.0, 250.0);
     jw.glow(c, 180.0 * m, fade(GLOW_LAVENDER, 0.35));
-    if bee.art != st.art {
-        (st.art, st.swapped) = (bee.art, now);
+    if bee != st.art {
+        (st.art, st.swapped) = (bee, now);
     }
     let u = ((now - st.swapped) / 0.4) as f32;
     if u < 1.0 {
@@ -251,7 +252,7 @@ fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &cr
             jewel::sparkle(p, 8.0 * m * (1.0 - u), u * 80.0, fade(WHITE, 1.0 - u));
         }
     }
-    chibi::draw(bee.art, Act::Create, k.r(105.0, 110.0, 180.0, 260.0));
+    chibi::draw(bee, Act::Create, k.r(105.0, 110.0, 180.0, 260.0));
     says(k, (196.0, 46.0, 182.0, 70.0), &[&me.cleaned().fill(say::WHO)]);
 
     whisper(k, 420.0, say::TITLE_ASK);
@@ -272,6 +273,7 @@ fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &cr
 
 #[test]
 fn three_breaths_light_the_whole_circle() {
+    let _serial = crate::ui::local::serial();
     assert_eq!([0, 1, 2, 3].map(lit), [0, 9, 17, 25]);
     assert_eq!(lit(4), 25);
 }

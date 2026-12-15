@@ -1,5 +1,5 @@
 //! ADR 0003 rule 8: every save a shipped build wrote still loads. One fixture per layout era in tests/saves/.
-use coven_meta::{garden::Species, garden::Bud, kitchen::Dish, xp, Save};
+use coven_meta::{garden::Species, garden::Bud, kitchen::Dish, research::Study, xp, Save};
 
 fn load(name: &str) -> Save {
     let p = format!("{}/tests/saves/{name}/save.json", env!("CARGO_MANIFEST_DIR"));
@@ -38,6 +38,14 @@ fn progress_era_save_seeds_reached_from_wins() {
 }
 
 #[test]
+fn twelve_dish_era_save_keeps_its_dishes_and_gains_room_for_the_rest() {
+    let s = load("v1_twelve_dishes");
+    assert_eq!((s.kitchen.dishes[Dish::Punch as usize], s.kitchen.dishes.iter().sum::<u32>()), (1, 1));
+    assert_eq!(s.kitchen.dishes.len(), Dish::ALL.len());
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
+}
+
+#[test]
 fn current_save_loads_and_round_trips() {
     let s = load("v1_current");
     assert_eq!((s.bank.moves, s.progress.level(), s.garden.pots[2]), (77, 5, Some(Bud::Plant(Species::Daisy))));
@@ -50,6 +58,7 @@ fn current_save_loads_and_round_trips() {
     let f = s.focus.as_ref().unwrap();
     assert_eq!((f.awake.clone(), f.welcomed), (vec![(1781600, 1781660)], true));
     assert_eq!((s.kitchen.book.clone(), s.kitchen.left(0), s.kitchen.dishes[Dish::Punch as usize]), (vec![Dish::PumpkinSoup], Some(6), 1));
+    assert_eq!((s.research.tubes[0].study, s.research.tubes[0].done_min, s.research.learned.clone()), (Some(Study::Hive), 12, vec![Study::Coop]));
     assert_eq!(Save::from_json(&s.to_json()), Ok(s.clone()));
     // serde fills a missing field with its default, so the round trip alone can't tell a stale fixture: compare the JSON itself
     let fixture = std::fs::read_to_string(format!("{}/tests/saves/v1_current/save.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
@@ -124,6 +133,20 @@ fn no_swiped_era_save_gets_the_swipe_hint_and_keeps_the_flag_once_set() {
 }
 
 #[test]
+fn no_trial_era_save_pays_one_a_minute_until_the_trial_starts() {
+    let mut s = load("v1_no_trial");
+    assert_eq!((s.bank.moves, s.pay_rate, s.trial, s.focus.as_ref().unwrap().rate), (77, 10, None, 10), "from before #906");
+    s.set_day(20800);
+    assert_eq!(s.trial.unwrap().start_day, 20800, "it starts on the first launch");
+}
+
+#[test]
+fn no_focus_modes_era_save_is_gentle_with_an_empty_allow_list() {
+    let s = load("v1_no_focus_modes");
+    assert!(!s.deep && s.allow.is_empty(), "from before #899: gentle, the phone's defaults fill the allow-list when deep is first picked");
+}
+
+#[test]
 fn no_practice_nudged_era_save_has_had_no_nudges() {
     let s = load("v1_no_practice_nudged");
     assert_eq!((s.bank.moves, s.practice_nudged), (77, vec![]), "from before #883: nothing nudged yet");
@@ -182,4 +205,22 @@ fn no_told_era_save_with_purple_mana_at_old_level_one_is_not_lifted() {
     let s = load("v1_no_told_purple_low"); // 30 XP, 2 purple mana from a sigil: violet was never open
     assert_eq!(s.progress.xp, 30);
     assert_eq!((s.told, s.progress.level()), (1, 2), "only the level 2 her 30 XP earned on the faster curve is news, not 3 and 4");
+}
+
+#[test]
+fn no_wins_since_place_era_save_starts_at_zero() {
+    let s = load("v1_no_wins_since_place");
+    assert_eq!((s.bank.moves, s.wins_since_place), (77, 0), "from before #904");
+}
+
+#[test]
+fn no_home_seen_era_save_has_not_seen_the_homecoming() {
+    let s = load("v1_no_home_seen");
+    assert_eq!((s.progress.reached, s.progress.home_seen), (6, false), "from before #1039: the card is still to come");
+}
+
+#[test]
+fn no_research_era_save_gets_an_empty_study() {
+    let s = load("v1_no_research");
+    assert_eq!((s.bank.moves, s.research), (77, Default::default()), "from before #577");
 }

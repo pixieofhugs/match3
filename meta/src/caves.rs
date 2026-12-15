@@ -21,8 +21,6 @@ pub fn charm_of(c: Crystal) -> usize {
     CHARM_OF[Crystal::ALL.iter().position(|&x| x == c).unwrap_or(0)]
 }
 
-const SKY: u8 = 4;
-
 /// The player level mushroom seeds start to drop at (`xp::UNLOCKS`), never before the Caves wake.
 pub fn mushrooms_wake() -> u32 {
     let row = crate::xp::UNLOCKS.iter().find(|r| matches!(r.1, crate::xp::Unlock::Seeds(_, l) if l.iter().any(|s| s.grows_in_caves())));
@@ -54,7 +52,7 @@ pub fn swaps_sky(idx: usize, colors: u8, needs_sky: bool, player_level: u32) -> 
 /// The gem colours level `idx` deals at `player_level`, for `Game::with_palette`.
 pub fn palette(idx: usize, colors: u8, needs_sky: bool, player_level: u32) -> Vec<u8> {
     let swap = swaps_sky(idx, colors, needs_sky, player_level);
-    (0..colors).map(|c| if swap && c == SKY { crate::garden::PURPLE } else { c }).collect()
+    (0..colors).map(|c| if swap && c == crate::garden::SKY { crate::garden::PURPLE } else { c }).collect()
 }
 
 /// Focus minutes `bud` takes to grow.

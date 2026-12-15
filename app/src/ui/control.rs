@@ -3,6 +3,7 @@
 //! screen. `header` is the one screen header (#594). A guard test (`app/tests/controls_only_in_kit.rs`) keeps hand-made
 //! buttons, titles and raw tap rects from growing in the screens.
 use crate::screens::why_not;
+use crate::ui::local::Local;
 use crate::ui::state::{self, scaled, Shape, State};
 use crate::*;
 
@@ -23,7 +24,7 @@ pub fn min_hit(r: Rect, min: f32) -> Rect {
     Rect::new(r.center().x - w / 2.0, r.center().y - h / 2.0, w, h)
 }
 
-thread_local!(static ASLEEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+static ASLEEP: Local<bool> = Local::new(false);
 
 /// Runs `f` with every tap asleep while `on`: a popup that lets a moment pass before it listens.
 pub fn asleep<T>(on: bool, f: impl FnOnce() -> T) -> T {
@@ -54,6 +55,23 @@ fn land(r: Rect, why: Option<&str>) -> Response {
             Response { tapped: true, blocked: false }
         }
     }
+}
+
+/// A two-way pill (about 145x21 mock px) centred on `cx` at mock y `y`: the picked half filled and lamp-lit, the other
+/// dim (#899). Returns the new pick (`right` or not) when the other half is tapped.
+pub fn two_way(k: &Mock, cx: f32, y: f32, labels: [&str; 2], right: bool) -> Option<bool> {
+    let (m, w, h) = (k.m, 145.0, 21.0);
+    let r = k.r(cx - w / 2.0, y - h / 2.0, w, h);
+    rrect_fill(r, r.h / 2.0, |_| TWO_WAY_TROUGH);
+    let half = |d: bool| Rect::new(r.x + if d { r.w / 2.0 } else { 0.0 }, r.y, r.w / 2.0, r.h);
+    let on = grow(half(right), -m);
+    rrect_fill(on, on.h / 2.0, |_| TWO_WAY_PICKED);
+    outline(&rrect_points(on, on.h / 2.0), 1.4 * m, LAMP);
+    for (d, label) in [(false, labels[0]), (true, labels[1])] {
+        let c = half(d).center();
+        text(Style::SectionLabel.px(12.0 * m).tint(if d == right { LAMP } else { fade(SILVER, 0.55) }), label, vec2(c.x, c.y + 4.0 * m), 0.5);
+    }
+    [false, true].into_iter().find(|&d| d != right && tap(half(d), None).tapped)
 }
 
 /// How long a press rests before it is a hold, in seconds (#619).
@@ -102,12 +120,10 @@ struct Verdict {
     ate: bool,
 }
 
-thread_local! {
-    static TRACK: std::cell::Cell<Option<Track>> = const { std::cell::Cell::new(None) };
-    static VERDICT: std::cell::Cell<Option<Verdict>> = const { std::cell::Cell::new(None) };
-    static CARD_UP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static OPENED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+static TRACK: Local<Option<Track>> = Local::new(None);
+static VERDICT: Local<Option<Verdict>> = Local::new(None);
+static CARD_UP: Local<bool> = Local::new(false);
+static OPENED: Local<bool> = Local::new(false);
 
 /// Called once a frame before any screen draws: follows the press (`pressed` the frame it starts, `down` while the
 /// finger is on) and settles what it is. A press and lift in one frame (a made-up tap) is a tap at once.
@@ -179,6 +195,12 @@ pub fn landed(r: Rect) {
 /// A tap on an area with no control drawn in it (Bumbleina's figure, a gift): ticks like any tap. True when tapped.
 pub fn hotspot(r: Rect) -> bool {
     tap(r, None).tapped
+}
+
+/// Any tap this frame, on whatever: for a note that goes when she taps elsewhere. It never consumes the tap, so a
+/// control drawn before or after it still gets its own. Asleep like every tap.
+pub fn any_tap() -> bool {
+    !ASLEEP.get() && pressed()
 }
 
 /// A tap on `r` that acts. True when tapped.
@@ -583,7 +605,7 @@ pub fn lockets(k: &Mock, i: usize) -> Vec2 {
 
 /// The lit/unlit look (#403): a round socket lit in `gem`'s colour with a glow and a sparkle when `on`, dark and
 /// glowless when off. Here as the sound charms of Pause and Settings; `Toggle::face` and `Toggle::glow` give the same
-/// look to other shapes (PotSheet's mana drops, the Apps sockets).
+/// look to other shapes (the Cup's mana drops, the Apps sockets).
 #[derive(Clone, Copy)]
 pub struct Toggle<'a> {
     c: Vec2,
@@ -906,6 +928,18 @@ impl<'a> BodyLocket<'a> {
     }
 }
 
+/// An open slot for a body charm (#898): a dotted ring with a "+", its string from `hook` and "add" under it, lamp-lit while `lit`.
+/// Taps on its circle.
+pub fn add_slot(c: Vec2, r: f32, hook: Vec2, lit: bool) -> Response {
+    let m = Mock::new().m;
+    let tone = if lit { LAMP } else { SILVER };
+    dotted(&[hook, c - vec2(0.0, r)], 4.0 * m, 0.7 * m, fade(SILVER, 0.5));
+    dotted(&circle_pts(c, r, 40), 5.0 * m, 1.0 * m, fade(tone, 0.85));
+    text_mid(Style::Heading.px(24.0 * m).tint(tone), "+", c, 0.5);
+    text(Style::Label.px(12.5 * m).tint(tone), "add", vec2(c.x, c.y + r + 17.0 * m), 0.5);
+    tap(round_hit(c, r + 10.0 * m), None)
+}
+
 /// "Tap here" (#603): two soft rings breathing out from `c` every 1.6 s. Taps on its circle.
 pub struct Beckon {
     c: Vec2,
@@ -1098,6 +1132,7 @@ mod tests {
 
     #[test]
     fn a_plate_label_clears_its_rune_by_the_gap() {
+        let _serial = crate::ui::local::serial();
         let r = Rect::new(10.0, 0.0, 300.0, 52.0); // m = 1, rune at x = 36, radius 12
         let (left, right) = plate_label_span(r);
         assert!(left >= 36.0 + 12.0 + 8.0, "left {left}");
@@ -1106,6 +1141,7 @@ mod tests {
 
     #[test]
     fn small_targets_grow_to_the_minimum_about_their_centre() {
+        let _serial = crate::ui::local::serial();
         let r = min_hit(Rect::new(10.0, 20.0, 20.0, 60.0), 44.0);
         assert_eq!((r.w, r.h), (44.0, 60.0), "only the short side grows");
         assert_eq!(r.center(), vec2(20.0, 50.0));
@@ -1115,6 +1151,7 @@ mod tests {
 
     #[test]
     fn link_hit_rects_are_44_mockup_px_tall() {
+        let _serial = crate::ui::local::serial();
         for m in [0.8, 1.0, 2.0] {
             for size in [13.0, 15.0, 17.0] {
                 let r = link_hit(10.0, 100.0, size * m, 80.0, m);
@@ -1126,6 +1163,7 @@ mod tests {
 
     #[test]
     fn a_picked_tag_lifts_in_rose_and_an_unpicked_one_dims() {
+        let _serial = crate::ui::local::serial();
         let ((up, paper_on, line_on), (down, paper_off, line_off)) = (tag_look(true), tag_look(false));
         assert_eq!((up, down), (14.0, 22.0), "picked hangs 14 below its hook, unpicked 22");
         assert_eq!((paper_on, line_on), (CREAM_PALE, SELECTED));
@@ -1135,6 +1173,7 @@ mod tests {
 
     #[test]
     fn the_picker_row_is_74_apart() {
+        let _serial = crate::ui::local::serial();
         let k = Mock { o: vec2(10.0, 20.0), m: 2.0 };
         assert_eq!(lockets(&k, 0), vec2(102.0, 1316.0));
         assert_eq!(lockets(&k, 3) - lockets(&k, 2), vec2(148.0, 0.0));
@@ -1142,6 +1181,7 @@ mod tests {
 
     #[test]
     fn a_press_is_a_tap_a_hold_or_a_drag_by_time_and_distance() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(phase(0.1, 0.0, true, false), Phase::Pending);
         assert_eq!(phase(0.2, 3.0, false, false), Phase::Tap); // lifted early, barely moved
         assert_eq!(phase(0.45, 3.0, true, false), Phase::Card); // rested long enough
@@ -1153,6 +1193,7 @@ mod tests {
 
     #[test]
     fn a_hold_ends_without_a_tap_and_a_quick_press_taps() {
+        let _serial = crate::ui::local::serial();
         let at = vec2(50.0, 50.0);
         hold_frame(at, true, true, 0.0, 1.0);
         assert_eq!(VERDICT.get().unwrap().phase, Phase::Pending);

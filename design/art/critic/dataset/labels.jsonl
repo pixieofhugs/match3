@@ -266,10 +266,10 @@
 {"image": "images/props-picks__potbubble2.jpg", "sheet": "props-picks", "item": "pot-bubbling", "option": "potbubble2", "verdict": "not_chosen", "reason": null, "rule": null, "round": 1}
 {"image": "images/props-picks__potbubble3.jpg", "sheet": "props-picks", "item": "pot-bubbling", "option": "potbubble3", "verdict": "not_chosen", "reason": null, "rule": null, "round": 1}
 {"image": "images/props-picks__potbubble4.jpg", "sheet": "props-picks", "item": "pot-bubbling", "option": "potbubble4", "verdict": "not_chosen", "reason": null, "rule": null, "round": 1}
-{"image": "images/props-picks__stove1.jpg", "sheet": "props-picks", "item": "stove", "option": "stove1", "verdict": "pending", "reason": null, "rule": null, "round": 1}
-{"image": "images/props-picks__stove2.jpg", "sheet": "props-picks", "item": "stove", "option": "stove2", "verdict": "pending", "reason": null, "rule": null, "round": 1}
-{"image": "images/props-picks__stove3.jpg", "sheet": "props-picks", "item": "stove", "option": "stove3", "verdict": "pending", "reason": null, "rule": null, "round": 1}
-{"image": "images/props-picks__stove4.jpg", "sheet": "props-picks", "item": "stove", "option": "stove4", "verdict": "pending", "reason": null, "rule": null, "round": 1}
+{"image": "images/props-picks__stove1.jpg", "sheet": "props-picks", "item": "stove", "option": "stove1", "verdict": "not_chosen", "reason": null, "rule": null, "round": 1}
+{"image": "images/props-picks__stove2.jpg", "sheet": "props-picks", "item": "stove", "option": "stove2", "verdict": "not_chosen", "reason": null, "rule": null, "round": 1}
+{"image": "images/props-picks__stove3.jpg", "sheet": "props-picks", "item": "stove", "option": "stove3", "verdict": "picked", "reason": null, "rule": null, "round": 1}
+{"image": "images/props-picks__stove4.jpg", "sheet": "props-picks", "item": "stove", "option": "stove4", "verdict": "not_chosen", "reason": null, "rule": null, "round": 1}
 {"image": "images/props-picks__apron1.jpg", "sheet": "props-picks", "item": "apron", "option": "apron1", "verdict": "rejected", "reason": "make the aprons cuter", "rule": null, "round": 1}
 {"image": "images/props-picks__apron2.jpg", "sheet": "props-picks", "item": "apron", "option": "apron2", "verdict": "rejected", "reason": "make the aprons cuter", "rule": null, "round": 1}
 {"image": "images/props-picks__apron3.jpg", "sheet": "props-picks", "item": "apron", "option": "apron3", "verdict": "rejected", "reason": "make the aprons cuter", "rule": null, "round": 1}
@@ -782,8 +782,8 @@
 {"image": "images/basket-full-picks__a.jpg", "sheet": "basket-full-picks", "item": "basket-full", "option": "a", "verdict": "not_chosen", "reason": null, "rule": null, "round": 3}
 {"image": "images/basket-full-picks__b.jpg", "sheet": "basket-full-picks", "item": "basket-full", "option": "b", "verdict": "picked", "reason": null, "rule": null, "round": 3}
 {"image": "images/basket-full-picks__c.jpg", "sheet": "basket-full-picks", "item": "basket-full", "option": "c", "verdict": "not_chosen", "reason": null, "rule": null, "round": 3}
-{"image": "images/perfect-test__OV.jpg", "sheet": "perfect-test", "item": "perfect-dish-overlay", "option": "OV", "verdict": "pending", "reason": null, "rule": null, "round": 1}
-{"image": "images/perfect-test__GEN.jpg", "sheet": "perfect-test", "item": "perfect-dish-generated", "option": "GEN", "verdict": "pending", "reason": null, "rule": null, "round": 1}
+{"image": "images/perfect-test__OV.jpg", "sheet": "perfect-test", "item": "perfect-dish-overlay", "option": "OV", "verdict": "picked", "reason": null, "rule": null, "round": 1}
+{"image": "images/perfect-test__GEN.jpg", "sheet": "perfect-test", "item": "perfect-dish-generated", "option": "GEN", "verdict": "not_chosen", "reason": null, "rule": null, "round": 1}
 {"image": "images/final__barn-chick.jpg", "sheet": "final", "item": "chick", "option": "final", "verdict": "picked", "reason": "approved and cut into the game", "rule": null, "round": null}
 {"image": "images/final__barn-cow-made.jpg", "sheet": "final", "item": "cow-made", "option": "final", "verdict": "picked", "reason": "approved and cut into the game", "rule": null, "round": null}
 {"image": "images/final__barn-cow.jpg", "sheet": "final", "item": "cow", "option": "final", "verdict": "picked", "reason": "approved and cut into the game", "rule": null, "round": null}

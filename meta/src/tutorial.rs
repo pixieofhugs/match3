@@ -1,6 +1,6 @@
 //! The tutorial (#297): every teaching moment is a named step, shown once while the switch is on.
 //! Step ids: `element:<name>` (ElementIntro, one per "intro:" level; level 1's is `basics:match`), `item:<name>` (ItemUnlock), `charm:<name>` (a charm's first board),
-//! `satchel:arm` (the arm line; never marked seen, so it shows on every arm) and #230's `bud`, `bloom`, `green`.
+//! `focus:<name>` (FocusDone: `seal` the guide hand on the uncast seal, `break` the first-break cue and hand, `buzz` the face-down buzz line), `satchel:arm` (the arm line; never marked seen, so it shows on every arm) and #230's `bud`, `bloom`, `green`.
 use crate::Save;
 
 /// Whether step `id` should show: the tutorial is on and the step hasn't been seen.

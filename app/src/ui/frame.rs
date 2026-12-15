@@ -205,6 +205,7 @@ mod tests {
 
     #[test]
     fn star_path_pieces_follow_the_outline() {
+        let _serial = crate::ui::local::serial();
         let sq = [vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 1.0)];
         assert!(super::arc_of(&sq, 0.0, 0.0).is_empty());
         assert_eq!(super::arc_of(&sq, 0.0, 2.0), [sq[0], sq[1], sq[2]], "half the length");

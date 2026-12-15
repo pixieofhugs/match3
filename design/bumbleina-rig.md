@@ -1,5 +1,7 @@
 # Bumbleina rig
 
+> **Retired.** The layered rig (`app/src/bumbleina.rs`, its art and `tools/art/{rig,split_hair,split_arm,wave_art}.py`) was removed: the pages draw the chibi sprites (`app/src/chibi.rs`). Everything below is history; the code and art are in git at 827c08c. The rules (pixel-aligned inpainting, no whole-body motion, licence-clean stack) still hold for any new rig. `body-overalls.png` stays: Feed's gift wrapping samples it as cloth.
+
 On the pages she is a chibi sprite (`app/src/chibi.rs`, `app/art/bumbleina/chibi/`, chosen by her pronouns, #599/#673); the layered rig below only drives the desktop preview (`SIGILS_BEE`).
 
 The layered rig is a cut-out rig: one full-body image per outfit, plus small face overlays drawn at fixed pixel offsets. Code: `app/src/bumbleina.rs`. Art: `app/art/bumbleina/`.
@@ -24,12 +26,6 @@ python rig.py alpha rig-overalls.png alpha-overalls     # BiRefNet mask, white =
 
 Then apply the mask as the alpha channel: `magick img.png \( mask.png -colorspace gray -alpha off \) -compose CopyOpacity -composite out.png`.
 
-## Testing on desktop
-
-- `SIGILS_BEE=<outfit 0|1|2> cargo run` opens the rig preview. Hold T to talk, O changes outfit, W waves, B goes back. `SIGILS_WAVE=<secs>` freezes the preview that far into a wave (curls too), for frame-exact shots. B also works in the normal game.
-- `SIGILS_FACE=wink|sleepy|surprised` sets `Rig::expression` for the preview (the game doesn't set it yet). Talking cycles closed, half, open, half.
-- `SIGILS_SHOT=file.png` saves a screenshot `SIGILS_SHOT_AT` seconds in (default 2.5), then quits. Combine it with `SIGILS_BEE`, `SIGILS_END=win|lose` (with `SIGILS_BANK=n`) or `SIGILS_SCREEN=levelstart|play|pause|settings` (the default opens on Main). SIGILS_BANK runs are silent (#273); never call pactl.
-
 ## Arm wave (#25, dress only so far)
 
 Craft reference: `design/animation-research.md`. Layers, drawn in order: `body-dress.png` (arm painted out, seed 911), then one arm drawing, then `cap-dress.png` (the sleeve cuff from the uncut art) on top. At rest the arm is `arm-dress.png` unbent, so she matches `body-dress.noarm-orig.png` (the body before the arm was cut, within 2 per channel). The arm layer keeps every pixel the repainted body changed, at full alpha, and each see-through edge pixel lives in one layer only; `finish` asserts this and `dress_at_rest_is_the_uncut_picture` tests it.
@@ -39,8 +35,3 @@ Craft reference: `design/animation-research.md`. Layers, drawn in order: `body-d
 - **Timing** is the table at the top of `bumbleina.rs`: anticipation dip, hard cut to `armup` mid-move (0.22 s), settle with overshoot, two elbow swings of ±18 deg with the hand trailing 0.08 s and the tilted hand at each swing out, cut back at 1.55 s, curl follow-through. 2.0 s in all. The win screen and Reunion call `draw_waving`.
 - **Art.** `split_arm.py` (from #100) made the rest arm, cuff and painted-out body. `wave_art.py` makes the rest: a flat drawn guide, crop-and-stitch inpaint at 4x (8x for the hand) with the `bumbleina-v2` LoRA and xinsir union ControlNet (line art, 0.7, until 65% of steps), then keys the part off the flat background. Picks: arm-up seed 1009, hand-tilt seed 2002 (provisional, Molly picks).
 - Other outfits: run `split_arm.py` and `wave_art.py` per outfit once the dress is approved, then fill in `arms` in `bumbleina.rs`.
-
-## Next
-
-- A faint 1px mark can show where a curl's pinned strip ends at her chin line (y 262), visible only zoomed in.
-- Shrink the art: the embedded PNGs (bodies and curls) are listed by `du -ch app/art/bumbleina/[bcem]*.png | grep -v orig` (the `body-*.orig.png` originals are not embedded).
