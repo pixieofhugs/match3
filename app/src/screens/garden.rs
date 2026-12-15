@@ -320,14 +320,17 @@ pub(super) fn harvest_colour(bud: Bud) -> Color {
 }
 
 /// Plot `i` of `n` on the bed: its foot (soil centre) and size, back row first, left to right. 3 plots make one row,
-/// 4 to 6 two, more three; each row back is 85% the size of the one in front and 40 mock px higher (#1252).
+/// 4 to 6 two, more three; each row back is 85% the size of the one in front, 70 mock px higher so its plants show over the
+/// front row's heads, and staggered half a plot when it would sit straight behind (#1252).
+const ROW_LIFT: f32 = 70.0;
 fn bed_plots(n: usize, bed: Vec2, m: f32) -> Vec<(Vec2, f32)> {
     let rows = n.div_ceil(3).clamp(1, 3);
     let mut spots = Vec::with_capacity(n);
     for row in 0..rows {
         let (count, back) = ((n + row) / rows, rows - 1 - row);
         let sc = 0.85f32.powi(back as i32);
-        spots.extend((0..count).map(|c| (bed + vec2((c as f32 - (count - 1) as f32 / 2.0) * 80.0 * m, -40.0 * m * back as f32), sc)));
+        let stagger = if back > 0 && count % 2 == (n + row + 1) / rows % 2 { 40.0 * if back % 2 == 1 { -1.0 } else { 1.0 } } else { 0.0 };
+        spots.extend((0..count).map(|c| (bed + vec2((c as f32 - (count - 1) as f32 / 2.0) * 80.0 * m + stagger * m, -ROW_LIFT * m * back as f32), sc)));
     }
     spots
 }
@@ -663,7 +666,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, art: [&Plants; 3
     let pts = lancet_pts(r);
     let foot = vec2(r.center().x, r.bottom() - 110.0 * m);
     let rows = views.len().div_ceil(3).clamp(1, 3);
-    let back = 40.0 * m * (rows - 1) as f32; // how far the back row stands behind the front
+    let back = ROW_LIFT * m * (rows - 1) as f32; // how far the back row stands behind the front
     let bed = foot - vec2(0.0, back / 2.0); // the isle's middle
     jw.glow(r.center(), r.w * 0.95, fade(GEMS[GREEN as usize], 0.16));
     // the sky: deep indigo, lighter toward the horizon, a breath of moonlight top left
@@ -1462,9 +1465,9 @@ mod tests {
         assert_eq!(rows(1).1, [(400.0, 1.0, 1)]);
         assert_eq!(rows(3).1, [(400.0, 1.0, 3)]);
         // two rows: the back one higher and 85% size, the extra plot in front
-        assert_eq!(rows(4).1, [(360.0, 0.85, 2), (400.0, 1.0, 2)]);
-        assert_eq!(rows(5).1, [(360.0, 0.85, 2), (400.0, 1.0, 3)]);
-        assert_eq!(rows(6).1, [(360.0, 0.85, 3), (400.0, 1.0, 3)]);
+        assert_eq!(rows(4).1, [(330.0, 0.85, 2), (400.0, 1.0, 2)]);
+        assert_eq!(rows(5).1, [(330.0, 0.85, 2), (400.0, 1.0, 3)]);
+        assert_eq!(rows(6).1, [(330.0, 0.85, 3), (400.0, 1.0, 3)]);
         let seven = rows(7).1;
         assert_eq!((seven.len(), seven.iter().map(|r| r.2).sum::<usize>()), (3, 7));
         assert!(seven[0].0 < seven[1].0 && seven[1].0 < seven[2].0 && seven[0].1 < seven[1].1);
