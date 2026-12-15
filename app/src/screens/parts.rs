@@ -45,8 +45,18 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, par: Option<f32>, t
                 };
                 let (x0, x1) = (x(i), x(i + 1));
                 let ((ta, ba), (tb, bb)) = (span(x0), span(x1));
-                let v = |x: f32, y: f32| Vertex::new(x, y, 0.0, 0.0, 0.0, fade(col(y), a));
-                draw_mesh(&Mesh { vertices: vec![v(x0, ta), v(x1, tb), v(x1, bb), v(x0, ba)], indices: vec![0, 1, 2, 0, 2, 3], texture: None });
+                // colour only blends linearly between a quad's corners, so the par line needs rows of its own: cut the strip there and at even steps
+                let (top, bot) = (ta.min(tb), ba.max(bb));
+                let mut ys: Vec<f32> = (0..=8).map(|k| top + (bot - top) * k as f32 / 8.0).collect();
+                ys.extend(par_y.into_iter().flat_map(|py| [py - 0.75 * m, py + 0.75 * m]).filter(|y| (top..bot).contains(y)));
+                ys.sort_by(f32::total_cmp);
+                let v = |x: f32, y: f32| {
+                    let (t, b) = if x == x0 { (ta, ba) } else { (tb, bb) };
+                    Vertex::new(x, y.clamp(t, b), 0.0, 0.0, 0.0, fade(col(y.clamp(t, b)), a))
+                };
+                let vertices: Vec<Vertex> = ys.iter().flat_map(|&y| [v(x0, y), v(x1, y)]).collect();
+                let indices = (0..ys.len() as u16 - 1).flat_map(|k| [2 * k, 2 * k + 1, 2 * k + 3, 2 * k, 2 * k + 3, 2 * k + 2]).collect();
+                draw_mesh(&Mesh { vertices, indices, texture: None });
             }
         }
         for i in 0..cols {
