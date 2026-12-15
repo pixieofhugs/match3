@@ -107,6 +107,9 @@ struct Play {
     shown_fill: Vec<f32>,
     totals: Vec<f32>,
     pulse: Vec<f32>,
+    /// The mana pouch (#1247): motes landed per colour, and each orb's landing pulse.
+    pouch: [u32; 6],
+    pouch_pulse: [f32; 6],
     /// Seconds the level-end screen has been showing.
     end_t: f32,
     /// Set by the loop each frame: the move bank is empty, so no swaps start.
@@ -336,6 +339,8 @@ impl Play {
             goal_finished_at: Vec::new(),
             shown_fill: vec![0.0; g],
             pulse: vec![0.0; g],
+            pouch: [0; 6],
+            pouch_pulse: [0.0; 6],
             end_t: 0.0,
             frozen: false,
             swapped: false,
@@ -613,8 +618,24 @@ fn seed_target(pl: &Play, u: f32) -> Vec2 {
 /// Where each goal's stardust flies: its socket on the spell's rim, colour goals first, then blockers.
 fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
     let hud = Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).hud;
-    let n = pl.totals.len() + pl.deal.len();
-    (0..n).map(|k| socket_at(hud, 540.0 / 390.0 * u, k, n)).collect()
+    let n = pouch_base(pl);
+    let m = 540.0 / 390.0 * u;
+    (0..n).map(|k| socket_at(hud, m, k, n)).chain((0..6).map(|c| hud + pouch_orb(c) * m)).collect() // then the pouch's six orbs
+}
+/// The dust goal of pouch orb 0: the pouch's orbs come after every colour and blocker socket.
+fn pouch_base(pl: &Play) -> usize {
+    pl.totals.len() + pl.deal.len()
+}
+/// Mana pouch orb `c` in HUD mockup units: two rows of three on the left, under the level label (#1247).
+pub(crate) const POUCH_R: f32 = 7.0;
+pub(crate) fn pouch_orb(c: usize) -> Vec2 {
+    vec2(30.0 + 20.0 * (c % 3) as f32, 124.0 + 18.0 * (c / 3) as f32)
+}
+/// Sends dust in colour `c` from `at` to the pouch; the finale's falls pay nothing, so its dust only shows.
+fn pouch_dust(pl: &mut Play, at: Vec2, r: f32, c: usize) {
+    let first = pl.dust.len();
+    jewel::burst(at, r, GEMS[c], Some(pouch_base(pl) + c), &mut pl.dust);
+    pl.dust[first..].iter_mut().for_each(|d| d.tally = pl.fin.is_none());
 }
 /// A blocker break's own star dust: it flies to that blocker's goal chip, or just sparkles out when the level has no such goal (#761).
 fn break_dust(pl: &mut Play, b: &Board, goal: &str, at: Vec2, color: Color) {
@@ -634,6 +655,10 @@ fn mana_burst(pl: &mut Play, b: &Board) {
     for c in (0..6).filter(|&c| cleared[c] > 0) {
         let goal = pl.game.goals.iter().position(|g| g.0 as usize == c);
         let at = mid + vec2((c as f32 - 2.5) * b.cs * 0.7, 0.0);
+        if goal.is_none() {
+            pouch_dust(pl, at, b.cs * 0.34, c); // a bigger arc for the combo
+            continue;
+        }
         let first = pl.dust.len();
         jewel::burst(at, b.cs * 0.34, GEMS[c], goal, &mut pl.dust);
         pl.dust[first..].iter_mut().for_each(|d| d.tally = false);
@@ -964,6 +989,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     pl.pulsing.retain(|id| pl.ids.contains(id)); // a charm piece pulses until it is matched away
     pl.land.iter_mut().for_each(|l| l.age += dt);
     pl.pulse.iter_mut().for_each(|p| *p = (*p - dt * 3.0).max(0.0));
+    pl.pouch_pulse.iter_mut().for_each(|p| *p = (*p - dt * 3.0).max(0.0));
     if let Some(bump) = &mut pl.blocked_swipe {
         bump.elapsed += dt;
         if bump.elapsed >= BlockedSwipe::DURATION {
@@ -982,7 +1008,10 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     }
     let targets = gauge_targets(pl, u);
     for g in jewel::step_dust(&mut pl.dust, &targets, dt, u) {
-        if let Some(f) = pl.arrived_motes.get_mut(g) {
+        if let Some(c) = g.checked_sub(pouch_base(pl)) {
+            pl.pouch[c] += 1; // a pouch mote: its orb ticks up and pulses
+            pl.pouch_pulse[c] = 1.0;
+        } else if let Some(f) = pl.arrived_motes.get_mut(g) {
             *f += 1; // jewel::MOTES_PER_GEM motes per jewel; a blocker's chip counts from the board, so its dust only lands
             pl.pulse[g] = 1.0;
         }
@@ -1033,9 +1062,16 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     pl.land.swap(a, bb);
                     platform::buzz(pl.buzz, platform::Buzz::Swap); // as the pieces land
                 }
-                Phase::Pop(cleared, _, created) => {
+                Phase::Pop(cleared, fired, created) => {
                     pop_sounds(pl.wave, &created);
                     pl.wave += 1;
+                    let live = pl.fin.is_none();
+                    for &(i, _) in fired.iter().filter(|_| live) {
+                        let c = pl.shown[i].color().map_or(i % 6, usize::from); // a star has no colour: its cell picks one
+                        for _ in 0..3 {
+                            pouch_dust(pl, b.center(i), b.cs * 0.5, c); // a fountain
+                        }
+                    }
                     for &i in &cleared {
                         if let Some(c) = pl.shown[i].color() {
                             // a goal colour's dust flies to its gauge (only as much as it still needs)
@@ -1043,9 +1079,13 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                                 let sent = pl.arrived_motes[k] + pl.dust.iter().filter(|d| d.goal == Some(k) && d.tally).count() as u32;
                                 sent < pl.totals[k] as u32 * jewel::MOTES_PER_GEM
                             });
-                            let first = pl.dust.len();
-                            jewel::burst(b.center(i), b.cs * 0.34, GEMS[c as usize], goal, &mut pl.dust);
-                            pl.dust[first..].iter_mut().for_each(|d| d.tally &= pl.fin.is_none());
+                            if goal.is_none() {
+                                pouch_dust(pl, b.center(i), b.cs * 0.34, c as usize); // not a goal's need: the pouch
+                            } else {
+                                let first = pl.dust.len();
+                                jewel::burst(b.center(i), b.cs * 0.34, GEMS[c as usize], goal, &mut pl.dust);
+                                pl.dust[first..].iter_mut().for_each(|d| d.tally &= pl.fin.is_none());
+                            }
                         }
                         pl.shown[i] = Cell::Empty;
                     }
@@ -2912,6 +2952,17 @@ mod tests {
             draw_swap(&mut bank, gift); // a swap on the free restarted board draws nothing (#1010)
             assert_eq!(bank.moves, if free { 5 } else { 4 }, "start over #{round}");
         }
+    }
+
+    #[test]
+    fn mana_dust_flies_past_the_blocker_chips_to_the_pouch() {
+        let _serial = crate::ui::local::serial();
+        let level = crate::dev::level(12);
+        let mut pl = Play::new(&level, 12, 1);
+        assert!(!pl.deal.is_empty(), "level 12 has a blocker goal");
+        pouch_dust(&mut pl, Vec2::ZERO, 10.0, 0);
+        let base = pl.totals.len() + pl.deal.len();
+        assert!(!pl.dust.is_empty() && pl.dust.iter().all(|d| d.goal == Some(base)), "mana dust aims at pouch orb 0, not a blocker chip");
     }
 
     #[test]
