@@ -799,67 +799,71 @@ fn swipe_dismisses_intro(pl: &mut Play, save: &mut coven_meta::Save) -> bool {
     true
 }
 
-const SPARK_EVERY: f32 = 0.12;
-const SPARK_BUDGET: f32 = 3.0; // all the sparks leave inside this, so the fires and cascades fit under FINALE_MOST
+const SPARK_EVERY: f32 = 0.14; // a steady beat, however many spare moves (#1246)
+const SPARK_WINDUP: f32 = 0.25; // the first WINDUP_SPARKS leave slower
+const WINDUP_SPARKS: u32 = 3;
 
-/// Seconds between sparks: SPARK_EVERY up to 25 spare moves, then faster so every one still fires inside the cap (#1162).
-fn spark_every(spare: u32) -> f32 {
-    SPARK_EVERY.min(SPARK_BUDGET / spare.max(1) as f32)
+/// Seconds after spark number `k` (0-based) before the next: the wind-up, then the beat with +-25% from `u` (0..1).
+fn spark_gap(k: u32, u: f32) -> f32 {
+    if k < WINDUP_SPARKS { SPARK_WINDUP } else { SPARK_EVERY * (0.75 + 0.5 * u) }
 }
 const SPARK_FLY: f32 = 0.45; // Fx::Spark's length: the gem turns when the spark lands
 const SPARK_HOLD: f32 = 0.35;
 const FIRE_EVERY: f32 = 0.22; // clearer to clearer: they overlap their own pops and falls
 const FIRE_REST: f32 = 0.5; // the settled board, before the Win card
 const CONVERT_MOST: usize = 12;
-const FINALE_MOST: f32 = 6.0;
+const FINALE_MOST: f32 = 9.0; // 12 sparks, their fires and cascades at the normal pace
 
 /// The finale's own copy of the won board (#1138): sparks turn its gems into clearers, which then go off on it.
 /// The real `pl.game`, the save and the mana never see it.
 #[derive(Clone)]
 struct Finale {
     game: Game,
-    /// Converted cells in the order they landed, followed through the falls: the clearers still to fire,
-    /// each with how many extra sparks (past the 12th) landed on it, which it glows with.
-    order: Vec<(usize, u8)>,
-    /// (finale second, cell, lands on a made clearer) of sparks in flight.
-    landing: Vec<(f32, usize, bool)>,
+    /// Converted cells in the order they landed, followed through the falls: the clearers still to fire.
+    order: Vec<usize>,
+    /// (finale second, cell) of sparks in flight.
+    landing: Vec<(f32, usize)>,
     launched: u32,
-    made: u32,
+    /// When the next spark leaves (finale second), and the jitter's seeded source.
+    next_at: f32,
+    rng: Rng,
     fire_at: f32,
     rested: bool,
 }
 
 impl Finale {
     fn new(game: &Game) -> Self {
-        Self { game: game.clone(), order: Vec::new(), landing: Vec::new(), launched: 0, made: 0, fire_at: 0.0, rested: false }
+        Self { game: game.clone(), order: Vec::new(), landing: Vec::new(), launched: 0, next_at: 0.0, rng: Rng::new(1246), fire_at: 0.0, rested: false }
     }
 
-    /// One spark's target: a plain gem that becomes a Row or Col clearer (alternating), or past the cap an already-made
-    /// one still waiting to fire (true).
-    fn launch(&mut self) -> Option<(usize, bool)> {
+    /// Sparks that fly: one per spare move up to CONVERT_MOST; the rest ride the last one as its burst.
+    fn sparks(spare: u32) -> u32 {
+        spare.min(CONVERT_MOST as u32)
+    }
+
+    /// One spark's target: a plain gem that becomes a Row or Col clearer, alternating.
+    fn launch(&mut self) -> Option<usize> {
         self.launched += 1;
+        self.next_at += spark_gap(self.launched - 1, self.rng.below(1000) as f32 / 1000.0);
         let plain: Vec<usize> = (0..self.game.cells.len()).filter(|&i| matches!(self.game.cells[i], Cell::Gem(_))).collect();
-        if self.made < CONVERT_MOST as u32 && !plain.is_empty() {
-            let i = plain[macroquad::rand::gen_range(0, plain.len())];
-            let Cell::Gem(c) = self.game.cells[i] else { return None };
-            self.game.cells[i] = Cell::Special(c, if self.made.is_multiple_of(2) { Power::Row } else { Power::Col });
-            self.made += 1;
-            self.order.push((i, 0));
-            return Some((i, false));
+        if plain.is_empty() {
+            return None;
         }
-        (!self.order.is_empty()).then(|| (self.order[macroquad::rand::gen_range(0, self.order.len())].0, true))
+        let i = plain[macroquad::rand::gen_range(0, plain.len())];
+        let Cell::Gem(c) = self.game.cells[i] else { return None };
+        self.game.cells[i] = Cell::Special(c, if self.launched % 2 == 1 { Power::Row } else { Power::Col });
+        self.order.push(i);
+        Some(i)
     }
 
-    /// Sparks may still convert gems, so the clearers wait.
+    /// Sparks may still be thrown, so the clearers wait.
     fn converting(&self, spare: u32) -> bool {
-        self.made < CONVERT_MOST as u32 && self.launched < spare
+        self.launched < Self::sparks(spare)
     }
 
     /// The skip: every spark thrown and every clearer fired at once.
     fn finish(&mut self, spare: u32) {
-        while self.launched < spare {
-            self.launch();
-        }
+        while self.converting(spare) && self.launch().is_some() {}
         self.landing.clear();
         for _ in 0..200 {
             let Some(i) = self.next() else { break };
@@ -870,7 +874,7 @@ impl Finale {
     /// The next clearer to set off: the landed ones in order, then whatever cascades made, in board order.
     fn next(&mut self) -> Option<usize> {
         while !self.order.is_empty() {
-            let (i, _) = self.order.remove(0);
+            let i = self.order.remove(0);
             if matches!(self.game.cells[i], Cell::Special(..)) {
                 return Some(i);
             }
@@ -881,9 +885,9 @@ impl Finale {
     fn fire(&mut self, i: usize) -> Vec<Step> {
         let steps = self.game.finale_fire(i);
         for s in &steps {
-            self.order.retain(|o| !s.cleared.contains(&o.0));
+            self.order.retain(|o| !s.cleared.contains(o));
             for o in &mut self.order {
-                o.0 = s.falls.iter().find(|f| f.0 == o.0).map_or(o.0, |f| f.1);
+                *o = s.falls.iter().find(|f| f.0 == *o).map_or(*o, |f| f.1);
             }
         }
         steps
@@ -892,7 +896,7 @@ impl Finale {
 
 /// The spare sparks (#869, #1138): the level is won with moves left, so each move throws a spark from the moves orb at a
 /// plain gem of a copy of the board, which turns into a clearer. Then the clearers go off FIRE_EVERY apart, cascades and
-/// all, without waiting for the board to settle. A tap skips to the settled board; 6 s or calm cuts to it.
+/// all, without waiting for the board to settle. A tap skips to the settled board; FINALE_MOST cuts to it.
 /// The pay is already in the save; this only shows it. `orb` and `now` come from the caller, so a test can drive it.
 fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
     if !pl.game.won() || !pl.credited || pl.sparked {
@@ -919,25 +923,20 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
         }
         (f.rested, f.fire_at) = (true, t + FIRE_REST); // the cap still rests on the settled board
     }
-    while f.launched < pl.spare && t >= f.launched as f32 * spark_every(pl.spare) {
-        let converting = f.converting(pl.spare);
-        if let Some((i, again)) = f.launch() {
-            f.landing.push((t + SPARK_FLY, i, again));
-            pl.fx.push((effects::Fx::Spark { from: orb }, i, now));
+    while f.converting(pl.spare) && t >= f.next_at {
+        if let Some(i) = f.launch() {
+            f.landing.push((t + SPARK_FLY, i));
+            let burst = if f.converting(pl.spare) { 0 } else { pl.spare - Finale::sparks(pl.spare) };
+            pl.fx.push((effects::Fx::Spark { from: orb, burst }, i, now));
         }
-        pl.game.moves_left = pl.spare - f.launched;
-        if converting {
-            f.fire_at = t + SPARK_FLY + SPARK_HOLD;
-        }
+        // the orb counts down per spark; the burst's spares leave with the last one
+        pl.game.moves_left = if f.converting(pl.spare) { pl.spare - f.launched } else { 0 };
+        f.fire_at = t + SPARK_FLY + SPARK_HOLD;
     }
     let (due, flying): (Vec<_>, Vec<_>) = f.landing.drain(..).partition(|l| l.0 <= t);
     f.landing = flying;
-    for (_, i, again) in due {
-        if !again {
-            pl.shown[i] = f.game.cells[i];
-        } else if let Some(o) = f.order.iter_mut().find(|o| o.0 == i) {
-            o.1 = o.1.saturating_add(1); // brighter: screens::board::fx draws it
-        }
+    for (_, i) in due {
+        pl.shown[i] = f.game.cells[i];
     }
     if f.converting(pl.spare) || t < f.fire_at {
         return;
@@ -947,7 +946,7 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
         let steps = f.fire(i);
         f.fire_at = t + FIRE_EVERY;
         queue_steps(pl, steps);
-    } else if f.launched < pl.spare || !f.landing.is_empty() || !pl.queue.is_empty() {
+    } else if f.converting(pl.spare) || !f.landing.is_empty() || !pl.queue.is_empty() {
         // the last fires are still popping and falling
     } else if !std::mem::replace(&mut f.rested, true) {
         f.fire_at = t + FIRE_REST;
@@ -999,8 +998,6 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     }
     let orb = Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).hud + vec2(SPELL.0, SPELL.1) * 540.0 / 390.0 * u;
     spare_sparks(pl, orb, now, dt, is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some() || TOUCHED.get());
-    // the finale's fires overlap, so its queue plays faster the more it holds
-    let dt = if pl.fin.is_some() { dt * (1.0 + pl.queue.len() as f32 / 3.0) } else { dt };
     if let Some(phase) = pl.queue.front() {
         // impact: the moment a Pop's beams reach full length (`reach` in screens::board::draw)
         if let Phase::Pop(cleared, fired, _) = phase {
@@ -1009,7 +1006,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                 let blast = !fired.is_empty();
                 fire_names(fired).into_iter().for_each(sfx::play); // with the shake and buzz, not after the hit-stop
                 if blast {
-                    pl.stop = if pl.fin.is_some() { 0.0 } else { 0.06 }; // the finale keeps its beat
+                    pl.stop = 0.06;
                     pl.shake = (2.0 + cleared.len() as f32 * 0.15).min(7.0) * u;
                 }
                 platform::buzz(pl.buzz, if blast { platform::Buzz::Blast } else { platform::Buzz::Fire });
@@ -3239,36 +3236,55 @@ mod tests {
     }
 
     #[test]
-    fn spark_every_keeps_small_leftovers_and_shrinks_big_ones() {
+    fn spark_beat_ignores_how_many_spares_there_are() {
         let _serial = crate::ui::local::serial();
-        assert_eq!([5, 10, 25].map(spark_every), [SPARK_EVERY; 3]);
-        assert!(spark_every(40) < SPARK_EVERY && 40.0 * spark_every(40) <= SPARK_BUDGET + 1e-4);
-        assert!(60.0 * spark_every(60) <= SPARK_BUDGET + 1e-4 && spark_every(0) == SPARK_EVERY);
+        let launches = |spare: u32| {
+            let level = crate::dev::level(1);
+            let mut pl = Play::new(&level, 1, 1);
+            pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
+            (pl.credited, pl.spare) = (true, spare);
+            let (mut times, mut bursts, mut t) = (vec![], vec![], 0.0);
+            while t < 4.0 {
+                let before = pl.fin.as_ref().map_or(0, |f| f.launched);
+                spare_sparks(&mut pl, Vec2::ZERO, 0.0, 1.0 / 240.0, false);
+                t += 1.0 / 240.0;
+                times.extend((before..pl.fin.as_ref().map_or(0, |f| f.launched)).map(|_| t));
+                pl.queue.clear();
+            }
+            bursts.extend(pl.fx.iter().filter_map(|f| matches!(f.0, effects::Fx::Spark { burst, .. } if burst > 0).then_some(f.0)));
+            (times, bursts)
+        };
+        let (few, none) = launches(12);
+        let (many, burst) = launches(30);
+        assert_eq!(few.len(), 12);
+        assert_eq!(many, few, "the same beat at 30 spares as at 12");
+        assert!(none.is_empty() && matches!(burst[..], [effects::Fx::Spark { burst: 18, .. }]), "the 18 extra ride one spark");
+        let gaps: Vec<f32> = few.windows(2).map(|w| w[1] - w[0]).collect();
+        assert!(gaps[..2].iter().all(|g| (g - SPARK_WINDUP).abs() < 0.02), "wind-up {gaps:?}");
+        assert!(gaps[3..].iter().all(|g| (SPARK_EVERY * 0.75 - 0.02..=SPARK_EVERY * 1.25 + 0.02).contains(g)), "beat {gaps:?}");
+        assert!((0..4).map(|k| spark_gap(3 + k, k as f32 / 3.0)).all(|g| g >= SPARK_EVERY * 0.75 - 1e-6));
     }
 
     #[test]
     fn spare_sparks_fire_every_clearer_inside_the_cap_then_rest() {
         let _serial = crate::ui::local::serial();
-        for spare in [16, 30, 40, 60] { // 30: late sparks still glow; made, not what is left to fire, caps conversions
+        for spare in [16, 30, 40, 60] { // above 12 the extras ride the last spark
             let level = crate::dev::level(1);
             let mut pl = Play::new(&level, 1, 1);
             pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
             (pl.credited, pl.spare) = (true, spare);
             let (cells, goals) = (pl.game.cells.clone(), pl.game.goals.clone());
-            let (dt, mut t, mut glows, mut fires, mut last_fire) = (1.0 / 60.0, 0.0, 0u32, 0, 0.0);
+            let (dt, mut t, mut fires, mut last_fire) = (1.0 / 60.0, 0.0, 0, 0.0);
             while !pl.sparked && t < 10.0 {
                 spare_sparks(&mut pl, Vec2::ZERO, 0.0, dt, false);
                 t += dt;
-                let f = pl.fin.as_ref().unwrap();
-                glows = glows.max(f.order.iter().map(|o| o.1 as u32).sum());
                 if !pl.queue.is_empty() {
                     (fires, last_fire) = (fires + 1, t);
                     pl.queue.clear(); // the board plays it instantly here
                 }
             }
             let f = pl.fin.as_ref().unwrap();
-            assert_eq!(f.made, CONVERT_MOST as u32, "twelve clearers, the rest glow");
-            assert!(glows >= 1, "the extra sparks brighten clearers still waiting ({glows})");
+            assert_eq!(f.launched, CONVERT_MOST as u32, "twelve sparks, the rest ride the last");
             assert!(f.order.is_empty() && !f.game.cells.iter().any(|c| matches!(c, Cell::Special(..))), "all fired ({fires} fires, {t} s, spare {spare})");
             assert!(last_fire < FINALE_MOST - 0.5, "every clearer fires well inside the cap ({last_fire}, spare {spare})");
             assert!(pl.sparked && t >= last_fire + FIRE_REST && t < FINALE_MOST, "then rests, without the cap ({t})");
