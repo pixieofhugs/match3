@@ -71,7 +71,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
             if found {
                 super::cup::draw_stage(art, Bud::Plant(s), Stage::Bloom, vec2(frame.center().x, frame.bottom() - 6.0 * m), super::cup::bloom_h_fit(art, Bud::Plant(s), 92.0 * m, frame.w - 12.0 * m)); // wide art (peach) shrinks to stay in its frame
             } else {
-                dotted(&circle_pts(frame.center(), 28.0 * m, 48), 4.0 * m, 0.8 * m, PENCIL_DIM.with_alpha(0.5));
+                dotted_ring(&circle_pts(frame.center(), 28.0 * m, 48), 4.0 * m, 0.8 * m, PENCIL_DIM.with_alpha(0.5));
                 text(Style::SpeechLarge.px(26.0 * m).tint(PENCIL_DIM.with_alpha(0.5)), "?", vec2(frame.center().x, frame.center().y + 9.0 * m), 0.5);
             }
             if shim {

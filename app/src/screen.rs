@@ -534,6 +534,7 @@ mod tests {
             assert_eq!(next(from, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (from, vec![]));
         }
+        assert_eq!(next(Research, OpenBarn, false), (BarnPlace, vec![]), "a finished blueprint opens its home; Back is garden::back_to's");
         // the Garden opens the herbarium and the pantry's feeding, each back to Main
         for (ev, to) in [(OpenHerbarium, Herbarium), (OpenFeed, Feed)] {
             assert_eq!(next(GardenPlace, ev, false), (to, vec![]));

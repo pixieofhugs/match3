@@ -150,7 +150,7 @@ fn door(jw: &Jewels, k: &Mock, side: f32, edge: f32, theta: f32, now: f32) {
                 hook + vec2(t.cos() * 8.0 * m + sway * t.sin(), t.sin() * 16.0 * m + 2.0 * m)
             })
             .collect();
-        dotted(&neck, 3.6 * m, 1.4 * m, fade(PINK, 0.9));
+        dotted_ring(&neck, 3.6 * m, 1.4 * m, fade(PINK, 0.9));
         dot(neck[5] + vec2(0.0, 4.0 * m), 2.4 * m, STAR_GOLD);
     } else {
         // outside: a carved four-point star, and a knob by the meeting edge with its tassel
@@ -196,7 +196,7 @@ fn cabinet(jw: &Jewels, k: &Mock, now: f32) {
     inlay.extend(bez(px(l + 8.0, top + 4.0), px(152.0, top), px(195.0, 116.0), 14));
     inlay.extend(bez(px(195.0, 116.0), px(238.0, top), px(r - 8.0, top + 4.0), 14));
     inlay.push(px(r - 8.0, bot - 46.0));
-    dotted(&inlay, 6.0 * m, 1.0 * m, fade(SILVER_PALE, 0.45));
+    dotted_ring(&inlay, 6.0 * m, 1.0 * m, fade(SILVER_PALE, 0.45));
     let crest = px(195.0, 140.0);
     light(&arc(crest, 15.0 * m, 15.0 * m, 0.0, TAU, 24), 1.0, SILVER, 0.8, m);
     dotted(&arc(crest, 20.0 * m, 20.0 * m, 0.0, TAU, 30), 4.0 * m, 1.1 * m, fade(SILVER_PALE, 0.6));

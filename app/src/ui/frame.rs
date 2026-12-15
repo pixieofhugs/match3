@@ -30,18 +30,27 @@ impl Mock {
 pub(crate) fn circle_pts(c: Vec2, r: f32, n: usize) -> Vec<Vec2> {
     (0..n).map(|i| c + Vec2::from_angle(i as f32 * TAU / n as f32) * r).collect()
 }
-/// Dots every `gap` along a closed outline (the spec's dotted inner lines).
+/// Stipple a stroke in drawing order, carrying the spacing across corners.
 pub(crate) fn dotted(pts: &[Vec2], gap: f32, r: f32, col: Color) {
+    stroke_dots(pts.iter().copied(), gap, |p| ui::light::dot(p, r, col));
+}
+
+/// Ring samples omit the repeated first point. Include the closing edge once.
+pub(crate) fn dotted_ring(pts: &[Vec2], gap: f32, r: f32, col: Color) {
+    stroke_dots(pts.iter().chain(pts.first()).copied(), gap, |p| ui::light::dot(p, r, col));
+}
+
+fn stroke_dots(mut points: impl Iterator<Item = Vec2>, gap: f32, mut dot: impl FnMut(Vec2)) {
+    let Some(mut a) = points.next() else { return };
     let mut t = 0.0;
-    for i in 0..pts.len() {
-        let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
-        let len = a.distance(b).max(0.001);
+    for b in points {
+        let len = a.distance(b);
         while t < len {
-            let p = a.lerp(b, t / len);
-            draw_circle(p.x, p.y, r, col);
+            dot(a.lerp(b, t / len));
             t += gap;
         }
         t -= len;
+        a = b;
     }
 }
 /// The spec's `.sv` panel: the dark fill inside the board's star border.
@@ -202,6 +211,14 @@ pub(crate) fn grow(r: Rect, by: f32) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dotted_stroke_carries_spacing_through_the_bend_and_stops() {
+        let path = [Vec2::ZERO, vec2(5.0, 0.0), vec2(5.0, 0.0), vec2(5.0, 4.0)];
+        let mut dots = vec![];
+        stroke_dots(path.into_iter(), 3.0, |p| dots.push(p));
+        assert_eq!(dots, [Vec2::ZERO, vec2(3.0, 0.0), vec2(5.0, 1.0)]);
+    }
 
     #[test]
     fn star_path_pieces_follow_the_outline() {

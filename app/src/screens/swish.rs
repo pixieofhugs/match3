@@ -52,8 +52,9 @@ pub(super) fn float_home(i: usize, from: Vec2) {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tray_at(jw: &Jewels, k: &Mock, key: u8, n: usize, area: Rect, target: Rect, any: bool, lift: &dyn Fn(usize) -> bool, item: &dyn Fn(usize, Vec2, f32, bool)) -> Option<(usize, Vec2, bool)> {
     let m = k.m;
-    // the tray itself: a soft silver shelf line in light
-    light(&[vec2(area.x + 15.0 * m, area.bottom() - 28.0 * m), vec2(area.right() - 15.0 * m, area.bottom() - 28.0 * m)], 1.0, SILVER, 0.35, m);
+    // Leave room for the two-line outfit captions above the rail and the page beads below it.
+    let rail_y = area.bottom() - 6.0 * m;
+    light(&[vec2(area.x + 15.0 * m, rail_y), vec2(area.right() - 15.0 * m, rail_y)], 1.0, SILVER, 0.35, m);
     tray_rows(jw, k, key, n, area, target, any, 1, (area.y + 44.0 * m, 0.0, 78.0 * m), lift, item)
 }
 

@@ -972,6 +972,31 @@ pub(super) fn dish_fit(d: Dish, c: Vec2, w: f32, maxh: f32, a: f32) {
     dish(d, c, w.min(maxh / ratio), a);
 }
 
+/// A bite from the food itself. Each UV patch lies inside the edible part of its
+/// illustration, clear of the plate, glass and pan. Recipes without a sprite use their soup colour.
+pub(super) fn bite(d: Dish, c: Vec2, w: f32) {
+    const PATCHES: [(f32, f32); 12] = [
+        (0.44, 0.24), (0.48, 0.23), (0.42, 0.50), (0.52, 0.49),
+        (0.54, 0.68), (0.52, 0.50), (0.42, 0.35), (0.46, 0.24),
+        (0.46, 0.38), (0.53, 0.48), (0.50, 0.24), (0.48, 0.57),
+    ];
+    let radii = vec2(w * 0.5, w * 0.31);
+    draw_ellipse(c.x, c.y, radii.x, radii.y, 0.0, OUTLINE);
+    let Some(&(u, v)) = PATCHES.get(d as usize) else {
+        draw_ellipse(c.x, c.y, radii.x * 0.9, radii.y * 0.86, 0.0, soup(d));
+        return;
+    };
+    let vertex = |dir: Vec2| {
+        let p = c + dir * radii * vec2(0.90, 0.86);
+        Vertex::new(p.x, p.y, 0.0, u + dir.x * 0.14, v + dir.y * 0.095, WHITE)
+    };
+    const N: u16 = 24;
+    let vertices = std::iter::once(vertex(Vec2::ZERO))
+        .chain((0..N).map(|i| vertex(Vec2::from_angle(i as f32 * 2.0 * PI / N as f32)))).collect();
+    let indices = (0..N).flat_map(|i| [0, i + 1, (i + 1) % N + 1]).collect();
+    ART.with(|t| draw_mesh(&Mesh { vertices, indices, texture: Some(t[d as usize].clone()) }));
+}
+
 /// An ingredient centred on `c`, about `w` wide: the plant's grown art (until the harvest icons, batch 8, land) or the
 /// Barn's good.
 pub(super) fn ingredient(art: [&Plants; 3], i: Ingredient, c: Vec2, w: f32) {

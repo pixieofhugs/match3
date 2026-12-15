@@ -24,5 +24,5 @@ screens/reunion.rs 5
 screens/stats.rs 2
 screens/thoughts.rs 4
 screens/win.rs 6
-ui/frame.rs 9
+ui/frame.rs 8
 ui/voice.rs 4

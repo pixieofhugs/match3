@@ -132,8 +132,6 @@ knobs! {
     pots = "SIGILS_POTS",
     /// `SIGILS_POUR=n` adds n sky mana.
     pour = "SIGILS_POUR",
-    /// `SIGILS_RES=coop` shows the research coop's focus preview plate.
-    res = "SIGILS_RES",
     /// `SIGILS_REVEAL=ms` holds the first-harvest recipe reveal that many ms in.
     reveal = "SIGILS_REVEAL",
     /// `SIGILS_ROLE=0|1|2` picks Records' home, levels or focus place.
