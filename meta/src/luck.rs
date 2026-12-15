@@ -1,7 +1,7 @@
 //! Lucky moments (#447, odds from #453): each rolls on the save's seeded RNG and keeps a hidden pity, like shimmer
 //! blooms (`bloom::PITY`) and the sealed roll (`bonus`). Pity counters are never shown, luck never touches moves, and a
 //! rare result is always better, never worse: pity and lifts only ever turn a result up.
-use crate::garden::{GREEN, PURPLE};
+use crate::garden::{AMBER, GREEN, PURPLE, ROSE, SUN};
 use crate::kitchen::Dish;
 use crate::Save;
 use serde::{Deserialize, Serialize};
@@ -23,10 +23,6 @@ pub const SOFT_FROM: u32 = 45;
 pub const HARD_PITY: u32 = 60;
 /// An attuned focus (#449, odds from #453) doubles its colour's moment: the odds, and how fast pity counts up.
 pub const ATTUNE_BOOST: u64 = 2;
-/// Mana colours (`garden::GEM_NAMES` order) that `garden` has no constant for.
-pub const ROSE: u8 = 0;
-pub const AMBER: u8 = 1;
-pub const SUN: u8 = 2;
 
 /// What a heart gift holds, worst to best.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]

@@ -70,7 +70,7 @@ const WARD_Y: f32 = 577.0;
 pub const BEE: [f32; 4] = [-4.0, 63.0, 134.0, 165.0];
 const CLOUD: [f32; 4] = [142.0, 112.0, 238.0, 46.0];
 /// The usage-access card (x, y, w, h); its whole face opens settings.
-const CARD: [f32; 4] = [16.0, 682.0, 358.0, 78.0];
+const CARD: [f32; 4] = [16.0, 690.0, 358.0, 72.0]; // clears the garland's labels (#1178)
 /// The seal link's baseline, in the card's slot when the card is gone.
 const SEAL_LINK_Y: f32 = 726.0;
 const BEGIN: [f32; 4] = [36.0, 766.0, 318.0, 62.0];
@@ -110,7 +110,7 @@ fn attuned(save: &Save) -> Option<usize> {
 
 /// Rose and sun lean heart-gift tiers and golden produce, which nothing rolls yet (#447): their runes nap until then.
 fn naps(g: usize) -> bool {
-    use coven_meta::luck::{ROSE, SUN};
+    use coven_meta::garden::{ROSE, SUN};
     g == ROSE as usize || g == SUN as usize
 }
 
@@ -283,8 +283,19 @@ fn sockets_lit(n: u32) -> usize {
     (n as usize / 5).min(6)
 }
 
-/// `pick` is (minutes wound, finger on the dial, the stop held past the top), kept by the caller between visits. `access`: usage access is granted.
-pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (access, ask_exact): (bool, bool), labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+/// What the dial keeps between visits, held by the caller.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct FocusPick {
+    /// Minutes wound.
+    pub minutes: u32,
+    /// The finger is on the dial.
+    pub turning: bool,
+    /// The stop held past the top.
+    pub held: Option<u32>,
+}
+
+/// `access`: usage access is granted.
+pub fn draw(pick: &mut FocusPick, save: &mut Save, at: u64, (access, ask_exact): (bool, bool), labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let go = !TRAY.get(); // the tray covers Begin and the card: nothing under it answers
@@ -313,13 +324,13 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
     // screen); macroquad keeps the emulated mouse down after a cancelled touch, so no touches means lifted
     let down = is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty());
     let on_rune = !simple && (0..6).any(|i| (pointer() - parts::spell_rune_at(sc, rad, i)).length() < 26.0 * m);
-    pick.1 = down && (pick.1 || pressed() && go && !on_rune && (0.55..1.45).contains(&(d.length() / rad)));
-    if pick.1 {
-        pick.0 = dial(pick.0, &mut pick.2, turn_at(d));
+    pick.turning = down && (pick.turning || pressed() && go && !on_rune && (0.55..1.45).contains(&(d.length() / rad)));
+    if pick.turning {
+        pick.minutes = dial(pick.minutes, &mut pick.held, turn_at(d));
     } else {
-        pick.2 = None;
+        pick.held = None;
     }
-    let n = pick.0;
+    let n = pick.minutes;
     let p = preset(n);
     let lit = sockets_lit(n);
     let pop = SOCK.with(|c| {
@@ -335,14 +346,15 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
     waning_moons(k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
 
     crate::stage::layer(reveal);
+    let live = go && reveal >= 1.0; // no taps while the Ward's parts are still fading in
     if !simple {
-        let picked = control::two_way(&k, 195.0, MODE_Y, ["gentle", "deep"], save.deep).filter(|_| go);
+        let picked = control::two_way(&k, 195.0, MODE_Y, ["gentle", "deep"], save.deep).filter(|_| live);
         // the ward: gentle keeps the listed apps out (silver lockets, dotted ring); deep lets only the listed in (gold, closed)
         let listed = if save.deep { &save.allow } else { &save.apps };
         let ward_hit = ward(jw, &k, listed, save.deep, labels, k.p(0.0, WARD_Y).y, now);
         if let Some(d) = picked {
             set_deep(save, d);
-        } else if tapped(ward_hit) && go {
+        } else if tapped(ward_hit) && live {
             ev = Some(Event::OpenApps);
         }
     }
@@ -357,8 +369,8 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
             text(Style::Label.px(13.0 * m).tint(SILVER), l, vec2(x, card.y + (22.0 + 17.0 * i as f32) * m), 0.0);
         }
         text(Style::Caption.px(12.0 * m).tint(LABEL), "until then, every minute pays", vec2(x, card.y + 63.0 * m), 0.0);
-        Pill::secondary(k.r(240.0, CARD[1] + 46.0, 116.0, 24.0), "open settings").scale(0.8).paint(); // the whole card is the tap
-        if tapped(card) && go {
+        Pill::secondary(k.r(240.0, CARD[1] + 44.0, 116.0, 24.0), "open settings").scale(0.8).paint(); // the whole card is the tap
+        if tapped(card) && live {
             crate::platform::open_usage_settings();
         }
     }
@@ -421,7 +433,7 @@ fn runes(jw: &Jewels, save: &Save, sc: Vec2, rad: f32, taps: bool, now: f32, m: 
         }
         let hit = Rect::new(p.x - 22.0 * m, p.y - 22.0 * m, 44.0 * m, 44.0 * m);
         let short = if naps(i) { Some("this rune is napping for now \u{2728}".to_string()) } else { (save.garden.mana[i] < coven_meta::garden::POUR).then(|| format!("needs {} {} {}", coven_meta::garden::POUR, coven_meta::garden::name(i as u8), coven_meta::garden::MANA)) };
-        if control::pick(hit, short.as_deref()) {
+        if control::tap(hit, short.as_deref()).tapped {
             ATTUNE.set(if poured == Some(i) { None } else { Some(i) });
         }
     }
@@ -461,7 +473,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.garden.mana = [9; 6];
-        save.woke.push(Wake::Ward);
+        assert!(!save.ladder && save.woke.is_empty(), "an old save pours with an empty `woke`");
         let poured = |g| {
             ATTUNE.set(Some(g));
             attuned(&save)

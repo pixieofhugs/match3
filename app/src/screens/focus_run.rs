@@ -133,8 +133,7 @@ impl Clock {
             let blocked = match s.unjudged(self.now) {
                 0 => vec![],
                 _ => {
-                    let mode = if !ward { wander::Mode::Block(&[]) } else if s.deep { wander::Mode::Allow(&save.allow) } else { wander::Mode::Block(&save.apps) };
-                    wander::blocked(&crate::platform::foreground_log(from, to), mode, from, to)
+                    wander::blocked(&crate::platform::foreground_log(from, to), guard(ward, s.deep, &save.apps, &save.allow), from, to)
                 }
             };
             let due = s.recalc(self.now, &mut save.bank, &blocked);
@@ -163,6 +162,11 @@ impl Clock {
     pub fn play_locked(&self, save: &Save) -> bool {
         save.focus.as_ref().is_some_and(|s| s.play_locked(self.now))
     }
+}
+
+/// Which apps cost a minute: none before the Ward wakes (#1134), else the deep allow list or the gentle block list.
+fn guard<'a>(ward: bool, deep: bool, apps: &'a [wander::App], allow: &'a [wander::App]) -> wander::Mode<'a> {
+    if !ward { wander::Mode::Block(&[]) } else if deep { wander::Mode::Allow(allow) } else { wander::Mode::Block(apps) }
 }
 
 /// Bumbleina's real-life nudges, kind and never naggy; the cloud alternates them with the spell lines.
@@ -499,5 +503,21 @@ mod looking_tests {
         assert_eq!(s.away_since, None);
         s.look(1_000_120, looking(true, false, false));
         assert_eq!(s.away_since, Some(1_000_120), "face up on Main is wandering");
+    }
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::guard;
+    use coven_meta::wander::{blocked as wander_blocked, seed};
+
+    #[test]
+    fn before_the_ward_wakes_a_seeded_apps_foreground_is_not_blocked() {
+        let _serial = crate::ui::local::serial();
+        let apps = seed();
+        let log = format!("1000 + {}/.A\n5000 - {}/.A\n", apps[0].pkg, apps[0].pkg);
+        assert_eq!(wander_blocked(&log, guard(false, false, &apps, &[]), 0, 6000), vec![], "no ward: nothing guarded, gentle or deep");
+        assert_eq!(wander_blocked(&log, guard(false, true, &apps, &[]), 0, 6000), vec![]);
+        assert_eq!(wander_blocked(&log, guard(true, false, &apps, &[]), 0, 6000), vec![(1000, 5000)], "woken: the listed app costs");
     }
 }

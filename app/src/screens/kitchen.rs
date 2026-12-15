@@ -368,7 +368,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
 
 /// Her line when an amber-attuned focus's perfect dish lands (#449).
 fn reveal_perfect(save: &Save, perfect: bool) {
-    if let Some(line) = save.luck.reveal(coven_meta::luck::AMBER, perfect, "a perfect dish") {
+    if let Some(line) = save.luck.reveal(coven_meta::garden::AMBER, perfect, "a perfect dish") {
         speak(&line, pointer());
     }
 }

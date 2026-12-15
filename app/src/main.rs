@@ -1455,7 +1455,7 @@ async fn main() {
     // screen-local picks: the focus dial (minutes, finger on it), the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let mut face_down = platform::FaceDown::default();
     let (mut touch0, mut drifted, mut missed_logged) = (None::<Vec2>, false, false); // a touch that drifts is a scroll, not fabric (#1030)
-    let (mut focus_pick, mut herb) = ((screens::focus_setup::last_length(&save), false, None), [0, 0]);
+    let (mut focus_pick, mut herb) = (screens::focus_setup::FocusPick { minutes: screens::focus_setup::last_length(&save), ..Default::default() }, [0, 0]);
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     // the Feed screen's (food card, last gift, tapped this visit)
     let mut gift_preview = screens::feed::parcel::Preview::from_env();
@@ -2024,7 +2024,7 @@ async fn main() {
                 // face-down focus (#620): starts the picked session like Begin; never pauses or stops one
                 if face_down.poll(save.facedown, ev.is_some() || drifted, get_time()) {
                     face_down.stop();
-                    let n = focus_pick.0;
+                    let n = focus_pick.minutes;
                     screens::focus_setup::begin(&mut save, n, clock.now);
                     platform::buzz(save.sounds[2], platform::Buzz::Fire);
                     evs.push(Event::Begin);
@@ -2406,8 +2406,7 @@ async fn main() {
             if visits_place(to) {
                 save.wins_since_place = 0; // she visited a place (#904)
             }
-            if matches!(to, Screen::Apps { from_settings: true }) && !coven_meta::wake::woken(&save, coven_meta::wake::Wake::Ward) {
-                save.woke.push(coven_meta::wake::Wake::Ward); // opening the ward from Settings wakes it (#1134)
+            if wake_ward_from_settings(&mut save, to) {
                 store.write(&save);
             }
             mode = to;
@@ -2759,6 +2758,15 @@ fn next_slots(mode: Screen, hard: bool, t: &Turns, r: &Records) -> Vec<usize> {
     focus.into_iter().chain([next_board, up_next(&r.stack(records::HOME), t.home)]).collect()
 }
 
+/// Opening the ward from Settings wakes it (#1134). True when that woke it, so the save needs writing.
+fn wake_ward_from_settings(save: &mut coven_meta::Save, to: Screen) -> bool {
+    let wakes = matches!(to, Screen::Apps { from_settings: true }) && !coven_meta::wake::woken(save, coven_meta::wake::Wake::Ward);
+    if wakes {
+        save.woke.push(coven_meta::wake::Wake::Ward);
+    }
+    wakes
+}
+
 /// Screens that reset the Win plate's place counter: the places, and Win's harvest/feed plates (#904).
 fn visits_place(to: Screen) -> bool {
     matches!(to, Screen::GardenPlace | Screen::KitchenPlace | Screen::BarnPlace | Screen::CavesPlace | Screen::Feed)
@@ -2778,6 +2786,18 @@ mod tests {
         assert!(super::pockets(&s).is_empty());
         s.unlocked[coven_meta::satchel::IN_LEVEL[1]] = true;
         assert_eq!(super::pockets(&s), [coven_meta::satchel::IN_LEVEL[1]]);
+    }
+    #[test]
+    fn settings_apps_wakes_the_ward_once_and_the_garland_path_does_not() {
+        let _serial = crate::ui::local::serial();
+        use super::{wake_ward_from_settings as wake, Screen};
+        use coven_meta::wake::{woken, Wake};
+        let mut s = coven_meta::Save::fresh();
+        assert!(!woken(&s, Wake::Ward));
+        assert!(!wake(&mut s, Screen::Apps { from_settings: false }) && !woken(&s, Wake::Ward));
+        assert!(wake(&mut s, Screen::Apps { from_settings: true }) && woken(&s, Wake::Ward));
+        assert!(!wake(&mut s, Screen::Apps { from_settings: true }), "already woken: nothing to save");
+        assert_eq!(s.woke.iter().filter(|&&w| w == Wake::Ward).count(), 1);
     }
     #[test]
     fn harvest_and_feed_count_as_a_place_visit() {
