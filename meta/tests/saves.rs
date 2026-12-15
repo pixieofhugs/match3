@@ -42,6 +42,7 @@ fn twelve_dish_era_save_keeps_its_dishes_and_gains_room_for_the_rest() {
     let s = load("v1_twelve_dishes");
     assert_eq!((s.kitchen.dishes[Dish::Punch as usize], s.kitchen.dishes.iter().sum::<u32>()), (1, 1));
     assert_eq!(s.kitchen.dishes.len(), Dish::ALL.len());
+    assert!(s.kitchen.ready(1), "a dragonfruit bowl that was ready at 10 min stays ready");
     assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
 }
 
@@ -85,6 +86,15 @@ fn no_reveals_era_save_has_revealed_no_recipes() {
 }
 
 #[test]
+fn no_bowl25_era_save_keeps_a_part_cooked_dragonfruit_bowl() {
+    // her phone's save (a097a9f, after #1129): 46 dishes, no `bowl25`, a bowl 15 min into its 25
+    let s = load("v1_no_bowl25");
+    assert_eq!((s.kitchen.dishes.len(), s.kitchen.burners[1].done_min, s.kitchen.bowl25), (46, 15, true));
+    assert!(!s.kitchen.ready(1));
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
+}
+
+#[test]
 fn no_dish_want_era_save_keeps_its_crop_wish() {
     let s = load("v1_no_dish_want");
     assert_eq!((s.bank.moves, s.dish_want, s.wish()), (77, None, Some(coven_meta::want::Want::Crop(Species::Peach))), "from before #866: she wishes for a crop");
@@ -114,7 +124,7 @@ fn caves_era_save_greets_every_animal_once() {
 fn greeted_era_save_gets_an_empty_kitchen() {
     let s = load("v1_greeted");
     assert_eq!((s.bank.moves, s.barn.greeted), (77, [false; 4]));
-    assert_eq!(s.kitchen, Default::default(), "from before the Kitchen: no pots, no book, no dishes");
+    assert_eq!(s.kitchen, coven_meta::kitchen::Kitchen { bowl25: true, ..Default::default() }, "from before the Kitchen: no pots, no book, no dishes");
 }
 
 #[test]
@@ -270,6 +280,7 @@ fn no_homes_era_save_keeps_the_animals_its_level_had_and_grants_no_more() {
     assert_eq!(s.progress.level(), 5);
     assert_eq!(s.barn.stages, [Stage::Empty, Stage::Home, Stage::Home, Stage::Empty], "from before #448: the cow and the bees came with levels 4 and 5, the sheep (6) is yet to be built");
     assert_eq!((s.barn.names.clone(), s.garden.hay), (Default::default(), 0));
+    assert!(Dish::PumpkinSoup.open(s.progress.level(), &s.barn) && Dish::HoneyCornbread.open(s.progress.level(), &s.barn), "her recipes stay open");
     let mut later = s.clone();
     later.progress.xp = xp::xp_for(6);
     assert!(!later.barn.here(coven_meta::barn::Animal::Sheep, later.progress.level()), "a level never grants one");

@@ -255,6 +255,31 @@ mod tests {
     }
 
     #[test]
+    fn a_mint_attuned_session_doubles_the_odds_and_the_pity_and_finds_a_bloom() {
+        let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale))], ..Default::default() };
+        assert!(g.bloom_with(BLOOM_MIN, 2, || 1)[0].shimmer, "1 hits at boost 2, where it misses at boost 1");
+        let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale))], ..Default::default() };
+        assert!(!g.bloom_with(BLOOM_MIN, 2, || 5)[0].shimmer);
+        assert_eq!(g.since_shimmer, 2, "a miss counts twice toward the pity");
+        // through the save: an attuned session that shimmers is a Bloom find
+        let mut save = planted(vec![Some(Bud::Plant(Species::Kale))]);
+        save.garden.since_shimmer = PITY;
+        let end = T0 + 25 * 60;
+        run(&mut save, DEFAULT_PRESET, T0, end);
+        save.focus.as_mut().unwrap().attune = Some(GREEN);
+        assert!(save.settle(end, 0));
+        assert!(save.garden.blooms[0].shimmer);
+        assert_eq!(save.focus.as_ref().unwrap().found, Some(crate::focus::Find::Bloom));
+        // the same shimmer with no attunement finds nothing
+        let mut save = planted(vec![Some(Bud::Plant(Species::Kale))]);
+        save.garden.since_shimmer = PITY;
+        run(&mut save, DEFAULT_PRESET, T0, end);
+        assert!(save.settle(end, 0));
+        assert!(save.garden.blooms[0].shimmer);
+        assert_eq!(save.focus.as_ref().unwrap().found, None);
+    }
+
+    #[test]
     fn a_long_session_shimmers_more() {
         // one bloom per seed, settled through the save: 50 focused minutes is long, 25 is not
         let rate = |p: Preset| {

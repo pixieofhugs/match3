@@ -399,7 +399,7 @@ impl BodyCharms {
 
     /// A learned charm comes back onto the garland, if there's room.
     pub fn relearn(&mut self, name: &str) -> bool {
-        let Some(at) = self.journeys.learned.iter().position(|c| c.name == name).filter(|_| self.garland.len() < MAX) else { return false };
+        let Some(at) = self.journeys.learned.iter().position(|c| c.name == name).filter(|_| self.garland.len() < MAX && self.garland.iter().all(|g| g.name != name)) else { return false };
         let c = self.journeys.learned.remove(at);
         self.hang(c)
     }
@@ -600,6 +600,32 @@ mod journey_tests {
         assert!(!c.relearn("water"), "the garland is full");
         c.garland.pop();
         assert!(c.relearn("water") && c.journeys.learned.is_empty());
+    }
+
+    #[test]
+    fn a_learned_charm_stays_learned_when_a_hand_made_one_has_its_name() {
+        let mut c = BodyCharms { garland: vec![BodyCharm::new("water", Glyph::Plate, 3)], ..Default::default() };
+        c.journeys.learned.push(BodyCharm::new("water", Glyph::Drop, 4));
+        assert!(!c.relearn("water"));
+        assert_eq!(c.journeys.learned.len(), 1);
+    }
+
+    #[test]
+    fn a_graduated_charm_pays_nothing_on_the_session_that_listed_it() {
+        let mut s = Save::new();
+        s.body_charms.hang(BodyCharm::new("laundry", Glyph::Washer, 0));
+        s.body_charms.hang(BodyCharm::new("cat", Glyph::Cat, 0));
+        s.begin(T0, crate::focus::DEFAULT_PRESET);
+        let names = |s: &Save| s.session_charms().into_iter().map(|c| c.name).collect::<Vec<_>>();
+        assert!(names(&s).contains(&"water".to_string()));
+        let day = crate::bonus::day(T0, 0);
+        assert_eq!(s.body_charms.take(Journey::Body, day, Some("water")).unwrap().name, "eat something");
+        assert!(!names(&s).contains(&"water".to_string()));
+        let mut mana = [0; 6];
+        for c in s.session_charms() {
+            s.body_charms.log(&c, T0 + 60, 0, &mut mana);
+        }
+        assert_eq!(mana[4], 0, "water's colour");
     }
 
     #[test]
