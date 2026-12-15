@@ -1290,6 +1290,7 @@ async fn main() {
     empty_bank_for_bankempty(mode, &mut save, test_run);
     // screen-local picks: the focus dial (minutes, finger on it), the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let mut face_down = platform::FaceDown::default();
+    let (mut touch0, mut drifted, mut missed_logged) = (None::<Vec2>, false, false); // a touch that drifts is a scroll, not fabric (#1030)
     let (mut focus_pick, mut herb) = ((screens::focus_setup::last_length(&save), false, None), [0, 0]);
     // the Bloom screen's (pot tapped on Main, rare seed packet opened)
     let mut bloom_pick = (0, false);
@@ -1743,12 +1744,23 @@ async fn main() {
         }
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
         feed_pick.2 = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
-        // the accelerometer runs on FocusSetup (#726), and on the break after the cast: face down, the break counts (#301)
-        let on_break = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) == coven_meta::focus::Phase::OnBreak && s.bonus.as_ref().is_some_and(|b| !b.roll_due));
-        if on_break && mode != Screen::FocusSetup {
-            clock.down = face_down.poll(true, !screens::sweep::finger_down(), get_time());
+        // the accelerometer runs on FocusSetup (#726), and the whole session, cast or not: face down, the break counts (#301, #1030)
+        let on_break = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) == coven_meta::focus::Phase::OnBreak);
+        let in_session = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) != coven_meta::focus::Phase::Done);
+        let touching = screens::sweep::finger_down();
+        let p = pointer();
+        drifted = touching && (drifted || p.distance(*touch0.get_or_insert(p)) > 12.0 * Mock::new().m);
+        touch0 = touch0.filter(|_| touching);
+        if in_session && mode != Screen::FocusSetup {
+            clock.down = face_down.poll(true, drifted, get_time());
+            if on_break && !missed_logged && face_down.missed(get_time()) {
+                missed_logged = true; // once per break
+                let cast = save.focus.as_ref().and_then(|s| s.bonus.as_ref()).is_some_and(|b| !b.roll_due);
+                log::log("face_down_missed", &format!("cast={} touched={}", u8::from(cast), u8::from(touching)));
+            }
         } else if mode != Screen::FocusSetup {
             (clock.down, _) = (false, face_down.stop());
+            missed_logged = false;
         }
         for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), save.body_charms.garland.len()) {
             log::log(ev, &fields);
@@ -1832,7 +1844,7 @@ async fn main() {
                 let ask_exact = exact.check(get_time(), platform::exact_alarm_ask);
                 let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, (granted, ask_exact), &labels, &jw, &bee);
                 // face-down focus (#620): starts the picked session like Begin; never pauses or stops one
-                if face_down.poll(save.facedown, ev.is_none() && !screens::sweep::finger_down(), get_time()) {
+                if face_down.poll(save.facedown, ev.is_some() || drifted, get_time()) {
                     face_down.stop();
                     let n = focus_pick.0;
                     screens::focus_setup::begin(&mut save, n, clock.now);

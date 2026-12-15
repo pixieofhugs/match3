@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 pub struct Day {
     pub sessions: u32,
     pub focus_min: u32,
-    /// Seconds face down, and the breaks with any: face-down is only measured on the break (main.rs), so the share is of break minutes set.
+    /// Seconds face down, and the breaks with any: face-down is measured for the whole session, counted only on the break, so the share is of break minutes set.
     pub down_secs: u64,
     pub face_down_breaks: u32,
     /// Break minutes of sessions that reached their break (`early=0`), and each session's first `back` gap in seconds (how long she was away once the break ran out).
@@ -30,6 +30,8 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
     let (mut on, mut cap, mut downed, mut backed, mut on_break) = (None, 0, false, false, false);
     // the latest session's break minutes set: they count as a break only once an `early=0` end gets her there
     let mut brk_min = 0;
+    // the latest session's focus seconds, and a focus-time face-down still open: it carries into the break (#1030)
+    let (mut focus_s, mut down_in_focus) = (0, false);
     for l in log.lines() {
         let w: Vec<&str> = l.split(' ').collect();
         let (Some(t), Some(ev)) = (w.first().and_then(|t| t.parse::<u64>().ok()), w.get(1)) else { continue };
@@ -44,6 +46,7 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
                 let (min, brk) = (field(f, "min").unwrap_or(0), field(f, "brk").unwrap_or(0));
                 d.sessions += 1;
                 brk_min = brk as u32;
+                (focus_s, down_in_focus) = (min * 60, false);
                 (on, cap, downed, backed, on_break) = (None, (min + brk) * 60, false, false, false);
             }
             "focus_end" => {
@@ -51,6 +54,11 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
                 on_break = field(f, "early") == Some(0);
                 if on_break {
                     d.break_min += brk_min;
+                    // `face_down` logs only on change: a phone turned over in the focus and left down is down from the break's start
+                    if std::mem::take(&mut down_in_focus) {
+                        on = Some(focus_s);
+                        d.face_down_breaks += !std::mem::replace(&mut downed, true) as u32;
+                    }
                 }
             }
             "break_end" => {
@@ -59,10 +67,12 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
             }
             // `s=` is active session time; `off` often lands on her return frame, so cap it at the session's end
             "face_down" => match (f.first(), on, field(f, "s")) {
-                (Some(&"on"), _, Some(s)) => {
+                (Some(&"on"), _, Some(s)) if on_break => { // face-down in a focus is not rest (#1030)
                     on = Some(s);
                     d.face_down_breaks += !std::mem::replace(&mut downed, true) as u32;
                 }
+                (Some(&"on"), ..) => down_in_focus = true,
+                (Some(&"off"), None, _) => down_in_focus = false,
                 (Some(&"off"), Some(from), Some(s)) => (d.down_secs, on) = (d.down_secs + s.min(cap).saturating_sub(from), None),
                 _ => {}
             },
@@ -109,6 +119,19 @@ mod tests {
         assert_eq!((d.break_min, d.back_gaps.as_slice(), d.charms, d.breaks), (5, &[340][..], 1, 1));
         // the early-ended 15/3 session never reached a break, so its 3 minutes stay out of the 5
         assert_eq!(d.break_min, 5);
+    }
+
+    #[test]
+    fn a_phone_turned_over_in_the_focus_and_left_down_counts_from_the_break() {
+        let log = "\
+1000 focus_start min=25 brk=5 charms=4
+600000 face_down on s=600
+1501000 focus_end paid=25 wandered=0 early=0
+1700000 face_down off s=1700
+1801000 break_end ran_out=1
+";
+        let d = &readout(log, 0)[&0];
+        assert_eq!((d.down_secs, d.face_down_breaks), (1700 - 25 * 60, 1));
     }
 
     #[test]

@@ -577,6 +577,24 @@ mod tests {
     }
 
     #[test]
+    fn a_face_down_phone_in_front_opens_no_away_span_while_focusing() {
+        let mut s = Session::start(T0, P);
+        s.look(T0 + 60, false); // tick passes `front && !circle && !down`: false when face down
+        assert_eq!(s.away_since, None);
+        s.look(T0 + 120, true); // up on Main: a wandering span
+        assert_eq!(s.away_since, Some(T0 + 120));
+    }
+
+    #[test]
+    fn face_down_before_the_cast_still_runs_the_break() {
+        let mut s = Session::start(T0, P);
+        s.bonus = Some(crate::bonus::Bonus { roll_due: true, ..Default::default() });
+        let brk = T0 + 25 * 60;
+        s.rest(brk, false); // face down, seal unbroken
+        assert_eq!(s.active_secs(brk + 120), 25 * 60 + 120, "the break counts");
+    }
+
+    #[test]
     fn a_background_break_counts_only_with_the_screen_off() {
         let brk = T0 + 25 * 60;
         let (from, to) = (brk - 60, brk + 300);
