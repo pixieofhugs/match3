@@ -68,6 +68,12 @@ fn current_save_loads_and_round_trips() {
 }
 
 #[test]
+fn no_dish_want_era_save_keeps_its_crop_wish() {
+    let s = load("v1_no_dish_want");
+    assert_eq!((s.bank.moves, s.dish_want, s.wish()), (77, None, Some(coven_meta::want::Want::Crop(Species::Peach))), "from before #866: she wishes for a crop");
+}
+
+#[test]
 fn harvest_era_save_gets_an_empty_barn() {
     let s = load("v1_harvest");
     assert_eq!((s.bank.moves, s.progress.level()), (77, 5));
@@ -224,6 +230,14 @@ fn no_home_seen_era_save_has_not_seen_the_homecoming() {
 fn no_research_era_save_gets_an_empty_study() {
     let s = load("v1_no_research");
     assert_eq!((s.bank.moves, s.research), (77, Default::default()), "from before #577");
+}
+
+#[test]
+fn pre_ladder_save_has_every_wake_done() {
+    use coven_meta::wake::{self, Moment, Wake};
+    let mut s = load("v1_no_wins_since_place"); // no `ladder`: from before #1132
+    assert!(!s.ladder && [Wake::Moon, Wake::Garden, Wake::Feed, Wake::Journal, Wake::House, Wake::Ward].iter().all(|&w| wake::woken(&s, w)));
+    assert_eq!((wake::take(&mut s, Moment::Main, 99), wake::take(&mut s, Moment::FocusDone, 99)), (None, None));
 }
 
 #[test]

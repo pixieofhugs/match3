@@ -2,6 +2,7 @@
 //! light, in its mana colour, that draws itself in as the page opens. On the Map a path of stars links the places up to
 //! the mist; the House is a cottage on a cloud with a witch-hat roof and a lit window per room. A place opens its
 //! screen, sleeps dotted until its level, or breathes a lantern glow when something there is ready (#592).
+use crate::ui::motion;
 use super::*;
 use crate::ui::local::Local;
 use crate::ui::light::{arc, ease, light};
@@ -13,7 +14,7 @@ pub type Spot = (&'static str, f32, f32, f32);
 /// The Map's places: the garden at the bottom, the barn, the caves; the mist of places to come is drawn past them.
 pub const MAP: [Spot; 3] = [("garden", 118.0, 630.0, 1.35), ("barn", 275.0, 470.0, 1.25), ("caves", 112.0, 318.0, 1.25)];
 /// The House's rooms: research in the attic (#577), the wardrobe (#851) and the record player (#852) upstairs, the
-/// kitchen downstairs. Research isn't built yet, so it sleeps as "soon".
+/// kitchen downstairs.
 pub const HOUSE: [Spot; 4] =
     [("research", 195.0, 206.0, 0.6), ("wardrobe", 122.0, 382.0, 0.8), ("record player", 268.0, 382.0, 0.8), ("kitchen", 215.0, 588.0, 0.95)];
 
@@ -23,7 +24,7 @@ pub enum Which {
     House,
 }
 
-/// The screen a spot opens; none for one not built yet (research).
+/// The screen a spot opens; none for one not built yet.
 pub fn opens(name: &str) -> Option<Event> {
     match name {
         "garden" => Some(Event::OpenGarden),
@@ -32,6 +33,7 @@ pub fn opens(name: &str) -> Option<Event> {
         "kitchen" => Some(Event::OpenKitchen),
         "wardrobe" => Some(Event::OpenWardrobe),
         "record player" => Some(Event::OpenRecords),
+        "research" => Some(Event::OpenResearch),
         _ => None,
     }
 }
@@ -81,13 +83,13 @@ static OPENED: Local<(f64, Option<Which>)> = Local::new((0.0, None));
 fn since_open(which: Which) -> f32 {
     let now = get_time();
     let (mut start, was) = OPENED.get();
-    match screen::arrival() {
+    match motion::arrival() {
         (since, false) if since.is_finite() => start = now - since as f64,
         _ if was != Some(which) => start = now,
         _ => {}
     }
     OPENED.set((start, Some(which)));
-    if screen::reduced() { 1e3 } else { (now - start) as f32 }
+    if motion::reduced() { 1e3 } else { (now - start) as f32 }
 }
 
 /// A place's drawing as strokes about `c`, `s` screen px per drawing unit.
@@ -484,7 +486,7 @@ mod tests {
             }
         }
         assert_eq!(opens("garden"), Some(Event::OpenGarden), "the garden is on the Map");
-        for (room, ev) in [("wardrobe", Event::OpenWardrobe), ("record player", Event::OpenRecords)] {
+        for (room, ev) in [("wardrobe", Event::OpenWardrobe), ("record player", Event::OpenRecords), ("research", Event::OpenResearch)] {
             assert!(HOUSE.iter().any(|s| s.0 == room), "the {room} is a room in the House");
             assert_eq!(opens(room), Some(ev), "the {room} is awake (#851, #852)");
         }

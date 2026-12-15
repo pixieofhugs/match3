@@ -48,6 +48,7 @@ pub mod today;
 pub mod trial;
 pub mod tutorial;
 pub mod wander;
+pub mod wake;
 pub mod want;
 pub mod xp;
 
@@ -145,6 +146,9 @@ pub struct Save {
     /// The plant Bumbleina wishes for (#14). Old files get one picked on load.
     #[serde(default)]
     pub want: Option<garden::Species>,
+    /// A dish she wishes for instead, once the Kitchen wakes (#866); `want` then holds that dish's first plant. Old files have none.
+    #[serde(default)]
+    pub dish_want: Option<kitchen::Dish>,
     /// The reunion waiting to show and the cloud-bunny's pot (#15). Old files have neither.
     #[serde(default)]
     pub reunion: reunion::Reunion,
@@ -212,6 +216,15 @@ pub struct Save {
     /// Wins since she last visited a place (#904): Win's big plate may lead to one after `next::WINS_BEFORE_PLACE`. Old files start at 0.
     #[serde(default)]
     pub wins_since_place: u32,
+    /// The new-player ladder (#1131): true only for a real first launch (`Save::fresh`). Old files load false, so every wake counts as done.
+    #[serde(default)]
+    pub ladder: bool,
+    /// Wakes already introduced (`wake::take`).
+    #[serde(default)]
+    pub woke: Vec<wake::Wake>,
+    /// The bonus day the moon woke, so the journal wakes on a later day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moon_day: Option<u64>,
     /// Hidden pity for the lucky moments (#447). Old files start fresh.
     #[serde(default)]
     pub luck: luck::Luck,
@@ -241,9 +254,13 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, wins_since_place: 0, luck: Default::default(), created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, wins_since_place: 0, ladder: false, woke: vec![], moon_day: None, luck: Default::default(), created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s
+    }
+    /// A real first launch (#1131): `new`, walking the wake ladder. `new` stays ladder-free so tests and shots see the whole game.
+    pub fn fresh() -> Save {
+        Save { ladder: true, ..Save::new() }
     }
     /// Saves who she is (first launch's Who, or Create from Settings).
     pub fn meet(&mut self, me: copy::Bumbleina) {

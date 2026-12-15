@@ -1,5 +1,6 @@
 //! Bumbleina's thought bubble on Main (#661): one thought at a time. Trail puffs pop in, the cloud grows and its words
 //! fade up; after a few seconds it bursts into drifting puffs, rests a moment, and the next thought comes. Only the bubble moves.
+use crate::ui::motion;
 use super::*;
 use crate::ui::local::Local;
 
@@ -10,7 +11,7 @@ const WORDS: f32 = 0.59;
 const HOLD: f32 = 6.0;
 const POOF: f32 = 0.3;
 const BURST: usize = 7;
-/// Calm pages (`screen::reduced`): the whole cloud fades in over this, and out over `POOF`.
+/// Calm pages (`motion::reduced`): the whole cloud fades in over this, and out over `POOF`.
 const CALM_IN: f32 = 0.3;
 /// The most the cycle moves in one frame: a hitch pauses it, so no beat (the burst is only 0.3 s) is ever jumped over.
 const STEP_MAX: f32 = 0.1;
@@ -147,7 +148,7 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
         }
     };
     let b = beat(age, gap_for(run.idx));
-    if screen::reduced() && matches!(b, Beat::Up(_) | Beat::Poof(_)) {
+    if motion::reduced() && matches!(b, Beat::Up(_) | Beat::Poof(_)) {
         stage::layer(calm_alpha(b));
         screens::cloud_shape(k, r, None);
         words(r, 1.0);

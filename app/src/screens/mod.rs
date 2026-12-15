@@ -12,6 +12,7 @@ pub mod body_charms;
 pub mod break_over;
 pub mod caves;
 pub mod create;
+pub mod dish_wish;
 pub mod editor;
 pub mod feed;
 pub mod focus_done;
@@ -101,7 +102,10 @@ pub fn written(k: &Mock, r: Rect, deg: f32, lines: &[(Style, &str, f32, Color, f
 
 /// Bumbleina's want (#14) in her words, from assets/bumbleina.txt.
 pub fn wish(me: &coven_meta::copy::Bumbleina, lines: &coven_meta::journal::Lines, save: &coven_meta::Save) -> String {
-    save.want.map(|w| me.fill(&lines.want(w))).unwrap_or_default()
+    match save.wish() {
+        Some(coven_meta::want::Want::Crop(w)) => me.fill(&lines.want(w)),
+        _ => String::new(), // a dish wish is the card's picture, with no words
+    }
 }
 
 /// Bumbleina's arched picture frame: a `.sv` with a round top and a lavender glow inside.

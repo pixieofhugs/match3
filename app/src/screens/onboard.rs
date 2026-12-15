@@ -182,11 +182,12 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                 (st.breaths, st.fill, st.breathed) = (st.breaths + 1, 0.0, now);
             }
             let pop = (now - st.breathed) as f32;
+            let breath = if cast { 0.5 - 0.5 * (t * TAU / 2.0).cos() } else { 0.0 }; // the orb waits: 2 s period
             let n = if cast { 25 } else { lit(st.breaths) };
             if cast {
-                cream_rays(c, 230.0 * m, 16, 0.7, t);
+                cream_rays(c, 230.0 * m, 16, 0.55 + 0.15 * breath, t);
             }
-            spell(jw, c, 130.0 * m, 25, n, if cast { Spell::Lit } else { Spell::Charging { age: pop, orb: None, tint: None } }, t, m);
+            spell(jw, c, 130.0 * m * (1.0 + 0.04 * breath), 25, n, if cast { Spell::Lit } else { Spell::Charging { age: pop, orb: None, tint: None } }, t, m);
             let her = chibi::draw(bee, if cast { Act::StarterGift } else { Act::FocusRun }, k.r(8.0, 70.0, 140.0, 200.0));
             if cast {
                 poke::at_with(me, her, &GIFT_POKES);
@@ -201,9 +202,12 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                     text(Style::BigNumber.px(36.0 * m).tint(WHITE).drop(Drop::Mana(2.0)), &STARTER_GIFT.to_string(), c + vec2(0.0, 8.0 * m), 0.5);
                     text(Style::Body.px(15.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), say::MOVES, c + vec2(0.0, 30.0 * m), 0.5);
                 }
-                whisper(&k, 640.0, say::RATE);
-                if Locket::new(k.p(195.0, 730.0), 36.0 * m, Gem::ROSE).label(say::GO).draw(jw, &|c| icon::draw(Icon::Play, c, 46.0 * m, WHITE)).tapped {
+                text(Style::Body.px(16.0 * m).tint(WHITE), say::GO, k.p(195.0, 640.0), 0.5);
+                if control::tap(Rect::new(c.x - 130.0 * m, c.y - 130.0 * m, 260.0 * m, 260.0 * m), None).tapped {
                     ev = Some(Event::OpenLevel);
+                }
+                if age > 1.5 {
+                    control::hand(c + vec2(18.0 * m, 26.0 * m), 34.0 * m);
                 }
             } else {
                 says(&k, (160.0, 80.0, 212.0, 92.0), &say::BREATHE);

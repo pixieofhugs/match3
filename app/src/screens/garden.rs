@@ -2,6 +2,7 @@
 //! cloud isle in a night garden; the picker row holds one gem locket per plot and a sleeping plot; the plate sends a
 //! growing plot to focus, and an empty one shows the seed tray instead (#656); the herbarium and the pantry sit bottom
 //! right. Harvesting plays a moment.
+use crate::ui::motion;
 use super::place::{self, ease, pop};
 use crate::ui::local::Local;
 use super::*;
@@ -176,7 +177,7 @@ fn reveal(jw: &Jewels, r: Rect, m: f32, t: f32, now: f32) {
     let u = (t - 0.7) / 1.5;
     if (0.0..1.0).contains(&u) {
         let c = vec2(r.center().x - 78.0 * m, r.bottom() - 210.0 * m);
-        shimmer(jw, c, 40.0 * m * (u * std::f32::consts::PI).sin().max(0.1), if screen::reduced() { 0.0 } else { now });
+        shimmer(jw, c, 40.0 * m * (u * std::f32::consts::PI).sin().max(0.1), if motion::reduced() { 0.0 } else { now });
     }
 }
 
@@ -697,9 +698,9 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, art: [&Plants; 3
         .filter(|t| (0.0..WATER_END).contains(t));
     let spring = planting.map_or(1.0, |t| {
         let since_hit = t - RAIN_START - IMPACT;
-        if screen::reduced() { ease(since_hit / 0.20) } else { pop(since_hit, 0.0, 0.38) }
+        if motion::reduced() { ease(since_hit / 0.20) } else { pop(since_hit, 0.0, 0.38) }
     });
-    let dip = if planting.is_none() && !screen::reduced() {
+    let dip = if planting.is_none() && !motion::reduced() {
         drop_age.map_or(0.0, |t| {
             let u = ((t - IMPACT) / 0.24).clamp(0.0, 1.0);
             (u * std::f32::consts::PI).sin() * 0.12
@@ -1104,7 +1105,7 @@ fn planted_puffs(jw: &Jewels, k: &Mock, art: [&Plants; 3], pick: usize, bed: Vec
         let arrive = ease(t / FLY);
         let retreat = ease((t - RELEASE - 0.08) / 0.16);
         if retreat < 1.0 {
-            let lift = if screen::reduced() { 0.0 } else { 30.0 * (std::f32::consts::PI * arrive).sin() };
+            let lift = if motion::reduced() { 0.0 } else { 30.0 * (std::f32::consts::PI * arrive).sin() };
             let at = p.from.lerp(packet, arrive) + vec2(-20.0 * retreat, -lift + 8.0 * retreat) * m;
             let size = scale * (1.0 - retreat);
             let open = ease((t - FLY) / (RELEASE - FLY));

@@ -29,6 +29,7 @@
   "today": { "day": null, "played_secs": 0, "focused_min": 0, "stretch_secs": 0, "nudged": false, "last_seen": null },
   "journal": [],
   "want": "peach",
+  "dish_want": null,
   "reunion": { "due": false, "entry": 0, "mess": null },
   "satchel": { "uses": [0, 0, 0, 0, 0, 0, 0], "unlocked": [false, false, false, false, false, false, false] },
   "hints": ["welcome"],
@@ -87,5 +88,7 @@
   "pay_rate": 10,
   "trial": null,
   "wins_since_place": 0,
+  "ladder": false,
+  "woke": [],
   "luck": { "since_golden": 3, "since_perfect": 0, "since_handmade": 7, "since_crystal": 0, "perfect_held": 1, "lift": false }
 }

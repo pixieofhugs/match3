@@ -1,6 +1,7 @@
 //! "Journal" (#395): her diary page, cream paper like the Reunion's. Her question in her hand, your answer on its ruled
 //! lines; writing back pays one seed and XP and goes back to the garden, and once answered her thanks is written under it.
 //! The earlier pages, the same paper, scroll below.
+use crate::ui::motion;
 use super::*;
 use crate::ui::local::Local;
 use crate::ui::{light, text::wrap_greedy};
@@ -76,7 +77,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
 
     // today's page of the diary you share: her question in her hand, your answer on the ruled lines under it
     let elapsed = WRITTEN_AT.get().map_or(f32::INFINITY, |at| (get_time() - at) as f32);
-    let calm = screen::reduced();
+    let calm = motion::reduced();
     let my_ink = INK;
     let question = wrap(Style::SpeechLarge.px(20.0 * m), &me.fill(lines.ask(day)), 270.0 * m);
     let dy = 30.0 * (question.len() as f32 - 2.0).max(0.0);
