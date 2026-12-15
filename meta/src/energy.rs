@@ -85,7 +85,7 @@ impl Save {
     pub fn feed_dish(&mut self, d: Dish) -> Fed {
         let Some(n) = self.kitchen.dishes.get_mut(d as usize).filter(|n| **n > 0) else { return Fed::NoFood };
         *n -= 1;
-        self.garden.energy += dish_stars(d);
+        self.garden.energy += dish_stars(d) + self.luck.feed_perfect();
         if self.garden.energy < FULL {
             return Fed::Ate;
         }

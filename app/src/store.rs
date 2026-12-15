@@ -18,7 +18,7 @@ impl Store {
     /// SIGILS_BANK=n (desktop testing) starts with exactly n moves (no gift) and never touches the file; SIGILS_PAUSED=1 marks saving paused.
     pub fn open() -> (Store, Save) {
         if let Some(n) = test_bank() {
-            let mut save = Save::new();
+            let mut save = if std::env::var("SIGILS_LADDER").is_ok_and(|v| v == "1") { Save::fresh() } else { Save::new() }; // desktop testing of the wake ladder
             (save.bank.moves, save.gifted) = (n, true);
             let paused = std::env::var("SIGILS_PAUSED").is_ok(); // shoots Main's "saving is paused" notice
             return (Store { path: None, paused: paused.into(), unreadable: false }, save);
@@ -65,7 +65,7 @@ impl Store {
 fn load(path: &Path) -> Option<Save> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Save::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Save::fresh()),
         Err(e) => {
             eprintln!("save {}: {e}; playing without saving", path.display());
             return None;

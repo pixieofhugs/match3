@@ -2,6 +2,7 @@
 //! light, in its mana colour, that draws itself in as the page opens. On the Map a path of stars links the places up to
 //! the mist; the House is a cottage on a cloud with a witch-hat roof and a lit window per room. A place opens its
 //! screen, sleeps dotted until its level, or breathes a lantern glow when something there is ready (#592).
+use crate::ui::motion;
 use super::*;
 use crate::ui::local::Local;
 use crate::ui::light::{arc, ease, light};
@@ -82,13 +83,13 @@ static OPENED: Local<(f64, Option<Which>)> = Local::new((0.0, None));
 fn since_open(which: Which) -> f32 {
     let now = get_time();
     let (mut start, was) = OPENED.get();
-    match screen::arrival() {
+    match motion::arrival() {
         (since, false) if since.is_finite() => start = now - since as f64,
         _ if was != Some(which) => start = now,
         _ => {}
     }
     OPENED.set((start, Some(which)));
-    if screen::reduced() { 1e3 } else { (now - start) as f32 }
+    if motion::reduced() { 1e3 } else { (now - start) as f32 }
 }
 
 /// A place's drawing as strokes about `c`, `s` screen px per drawing unit.

@@ -1,5 +1,6 @@
 //! The board's HUD (#406, from main.rs): the level's spell with its goal sockets, pause, the bank, the
 //! constellation border, the satchel and the praise word. The goals' counts live here too.
+use crate::ui::motion;
 use super::*;
 
 /// A satchel item in its slot; dimmed when none are left. Draw its `satchel_badge` after any ring round it.
@@ -136,7 +137,7 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
         let age = pl.goal_finished_at[k].map(|at| now - at);
         let done = age.is_some();
         let u = age.map_or(1.0, |t| (t / SEAL_TIME).clamp(0.0, 1.0));
-        let quiet = screen::reduced();
+        let quiet = motion::reduced();
         let radius = 17.0 * m * if quiet { 1.0 } else {
             keys(u, &[(0.0, 1.0), (0.22, 1.18), (0.56, 0.94), (1.0, 1.0)])
         };
@@ -183,7 +184,7 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
         pl.par_lost = Some(now);
     }
     pl.hud_left = Some(left);
-    if let Some(at) = pl.par_lost.filter(|_| !screen::reduced()) {
+    if let Some(at) = pl.par_lost.filter(|_| !motion::reduced()) {
         screens::par_fizz(jw, sc, 25.0 * m, frac, now - at, m);
     }
     text(Style::Body.px(26.0 * m).tint(CREAM_PALE), &left.to_string(), vec2(sc.x, sc.y + 6.0 * m), 0.5); // Body face: the moves count reads plainer than Display

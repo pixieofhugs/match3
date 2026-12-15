@@ -1,5 +1,6 @@
 //! The Research screen (#577): the attic study. Sky starts the coop blueprint through `meta::research`, and the paid
 //! focus minutes saved in the tube draw it. Desktop previews (SIGILS_BANK + SIGILS_RES=coop) may skip ahead.
+use crate::ui::motion;
 use super::*;
 mod art;
 use crate::ui::light::{ease, line, ring};
@@ -170,7 +171,7 @@ pub fn visit(save: &Save, entering: bool) {
         if entering {
             s.returned = get_time();
         } else if s.room == Room::Desk {
-            s.last_seen = s.drawn(saved_minutes(&save.research), get_time(), screen::reduced());
+            s.last_seen = s.drawn(saved_minutes(&save.research), get_time(), motion::reduced());
         }
     });
 }
@@ -182,7 +183,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
 fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let now = get_time();
-    let calm = screen::reduced();
+    let calm = motion::reduced();
     let desk = k.r(136.0, 324.0, 150.0, 124.0);
     let big = k.r(52.0, 100.0, 286.0, 430.0);
     let plate = |label: &str, gem| place::plate(jw, &k, label, gem, 2.0, State::Normal);
