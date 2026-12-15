@@ -193,9 +193,16 @@ fn harvest(save: &mut Save, store: &Store, i: usize, from: Vec2, height: f32) ->
     true
 }
 
-/// Marks plot `i`'s bloom seen, once the Garden shows it; true when that changed the save.
-fn see(g: &mut Garden, i: usize) -> bool {
-    g.blooms.iter_mut().find(|b| b.pot == i).is_some_and(|b| !std::mem::replace(&mut b.seen, true))
+/// Marks every bloom seen, once the Garden shows the bed; true when that changed the save.
+fn see(g: &mut Garden) -> bool {
+    g.blooms.iter_mut().fold(false, |w, b| !std::mem::replace(&mut b.seen, true) | w)
+}
+
+/// Which tray shows under the bed: (seed tray, keep tray). They share one shelf and one swish, so the keep
+/// tray for a picked shimmer wins and the seed tray waits.
+fn trays(g: &Garden, pick: usize) -> (bool, bool) {
+    let keep = needs_look(g, pick);
+    (!keep && g.pots.iter().any(Option::is_none), keep)
 }
 
 /// Whether a sweep gathers plot `i`: a bloom that needs no look first (a shimmer waits for its keep tray, #693;
@@ -356,8 +363,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     let idle = !revealing;
     let pick = PICK.get().min(n.saturating_sub(1));
     let mut ev = None;
-    if see(&mut save.garden, pick) {
-        store.write(save); // showing a plot's bloom is seeing it (#1124)
+    if see(&mut save.garden) {
+        store.write(save); // the bed shows every plot, and showing a bloom is seeing it (#1124)
     }
 
     // parts (#357): the header, the hero, the sleeping plot, the plate and the lockets under it
@@ -497,11 +504,11 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     }
     // the plate, the herbarium and the pantry; while any plot is empty the seed tray sits there instead (#656)
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
-    let tray = idle && save.garden.pots.iter().any(Option::is_none);
+    let (tray, keep) = trays(&save.garden, pick);
+    let (tray, keep) = (idle && tray, idle && keep);
     if tray {
         seed_tray(save, store, jw, &k, &spots, target, art, e);
     }
-    let keep = idle && needs_look(&save.garden, pick);
     if keep {
         keep_tray(save, store, jw, &k, target, pick, art, e);
     }
@@ -1269,9 +1276,11 @@ mod tests {
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         assert!(g.blooms.iter().all(|b| !b.seen));
-        assert!(see(&mut g, 1) && !see(&mut g, 1), "the plot shown is marked once");
-        assert_eq!(g.blooms.iter().map(|b| b.seen).collect::<Vec<_>>(), [false, true, false], "only the plot shown");
+        assert!(see(&mut g) && !see(&mut g), "the bed is marked once");
+        assert!(g.blooms.iter().all(|b| b.seen), "every plot on the bed is seen");
         assert_eq!((rare(Bud::Plant(Species::Kale)), rare(Bud::Plant(Species::Edamame))), (false, true));
+        g.blooms.iter_mut().for_each(|b| b.seen = false);
+        g.blooms[1].seen = true;
         assert_eq!(first_look(&g), Some(0), "the first is unseen: it opens");
         g.blooms[0].seen = true;
         assert_eq!(first_look(&g), Some(2), "the oldest and pot 1 are seen: the next unseen one");
@@ -1294,6 +1303,17 @@ mod tests {
             g.harvest(i);
         }
         assert_eq!((g.pots[0], g.pots[2], g.blooms.len()), (None, None, 1), "only the shimmer is left");
+    }
+
+    #[test]
+    fn a_picked_shimmer_hides_the_seed_tray() {
+        let _serial = crate::ui::local::serial();
+        let mut g = Garden { pots: vec![None, Some(Bud::Plant(Species::Kale))], ..Default::default() };
+        g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
+        assert_eq!(trays(&g, 0), (true, false), "an empty plot and no shimmer: the seed tray");
+        g.blooms[0].shimmer = true;
+        assert_eq!(trays(&g, 1), (false, true), "one tray at a time, so one press does one thing");
+        assert_eq!(trays(&g, 0), (true, false), "the shimmer not picked: the seed tray");
     }
 
     #[test]
