@@ -35,6 +35,7 @@ pub mod garden;
 pub mod journal;
 pub mod kitchen;
 pub mod level_pay;
+pub mod luck;
 pub mod next;
 pub mod par;
 pub mod readout;
@@ -211,6 +212,9 @@ pub struct Save {
     /// Wins since she last visited a place (#904): Win's big plate may lead to one after `next::WINS_BEFORE_PLACE`. Old files start at 0.
     #[serde(default)]
     pub wins_since_place: u32,
+    /// Hidden pity for the lucky moments (#447). Old files start fresh.
+    #[serde(default)]
+    pub luck: luck::Luck,
 }
 
 fn yes() -> bool {
@@ -237,7 +241,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, wins_since_place: 0, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, wins_since_place: 0, luck: Default::default(), created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
