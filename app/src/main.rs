@@ -36,6 +36,8 @@ use ui::goal::*;
 // explicit, so it wins over the macroquad prelude's PINK
 use ui::theme::PINK;
 
+/// How long Main shows a newly woken thing's line (#1132).
+const WAKE_SECS: f64 = 3.0;
 const PRAISE: [&str; 5] = ["sweet", "lovely", "wonderful", "magical", "iconic"];
 
 #[derive(Clone)]
@@ -1252,6 +1254,7 @@ async fn main() {
         (0..=m * 12).for_each(|i| _ = save.today.tick(clock.now + i * 5, screens::focus_done::local_offset(clock.now), true));
     }
     let mut from: Vec<Screen> = vec![]; // the screens that opened this one, nearest last (a place, Pause, BankEmpty), so closing returns there
+    let mut fresh: Option<(coven_meta::wake::Wake, f64)> = None; // the wake this visit introduced (#1132) and when; Main shows its line for WAKE_SECS
     let mut nudge = false; // the stop nudge (#107) is up over Win or OutOfMoves
     let mut access = screens::focus_setup::Access::new();
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
@@ -1837,7 +1840,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today) && save.journal_declined != Some(today);
-                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, bee, save.doing());
+                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, bee, save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).and_then(|f| f.0.line()));
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -2243,6 +2246,14 @@ async fn main() {
             if nudge {
                 save.today.mark_nudged();
                 store.write(&save);
+            }
+            if to != mode && (to == Screen::Main || (to == Screen::FocusDone && save.news().is_empty())) {
+                let moment = if to == Screen::Main { coven_meta::wake::Moment::Main } else { coven_meta::wake::Moment::FocusDone };
+                fresh = coven_meta::wake::take(&mut save, moment, coven_meta::bonus::day(clock.now, screens::focus_done::local_offset(clock.now))).map(|w| (w, get_time()));
+                if let Some((w, _)) = fresh {
+                    log::log("wake", &format!("{w:?}"));
+                    store.write(&save);
+                }
             }
             if visits_place(to) {
                 save.wins_since_place = 0; // she visited a place (#904)
