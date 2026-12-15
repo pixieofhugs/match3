@@ -71,7 +71,7 @@ fn goal_arrived(pl: &Play, k: usize, g: GoalIcon, left: u32, total: u32) -> bool
     if left > 0 { return false; }
     let waiting = || pl.dust.iter().any(|d| d.tally && d.goal == Some(k));
     match g {
-        GoalIcon::Gem(_) => pl.arrived_motes[k] >= total * jewel::MOTES_PER_GEM || (pl.queue.is_empty() && !waiting()),
+        GoalIcon::Gem(_) => pl.arrived_motes[k] >= total * jewel::MOTES_PER_GEM || pl.fin.is_some() || (pl.queue.is_empty() && !waiting()),
         GoalIcon::Blocker(name) => !waiting() && (name != "seeds" || !seed_in_flight(pl)),
     }
 }

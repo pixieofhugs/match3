@@ -116,7 +116,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
         }
         // par beaten (#1007): the seed's stamp gets a gold ring and a gold "bonus" above it
         if j == 0 && paid.0.is_some() && pl.bonus && t >= 0.72 {
-            draw_arc(p.x, p.y, 48, r + 3.0 * m, 0.0, 2.0 * m, 360.0, GLOW_GOLD);
+            draw_arc(p.x, p.y, 48, r + 1.0 * m, 0.0, 2.0 * m, 360.0, GLOW_GOLD);
             text(Style::Small.px(11.0 * m).tint(GLOW_GOLD), "bonus", p - vec2(0.0, r + 11.0 * m), 0.5);
         }
         // the reward counts up from 0 as the last stamp lands
@@ -279,8 +279,9 @@ mod loot_tests {
             let x = stamp_x(j, n);
             let (r, fit) = stamp_size(pitch, x, frame, m);
             assert!(2.0 * r <= pitch, "circles overlap at {j}");
+            assert!(2.0 * r + 3.0 * m <= pitch, "the gold ring reaches the next stamp at {j}"); // drawn r + m, thickness 2m, outward
             assert!(x - fit / 2.0 >= frame.x + 12.0 && x + fit / 2.0 <= frame.right() - 12.0, "label {j} leaves the frame");
-            // the seed's label sits 40 below its ring, so it may run under the neighbour's ring (the gold one is r + 3) but never past its centre
+            // the seed's label sits 40 below its ring, so it may run under the neighbour's ring (the gold one reaches r + 3) but never past its centre
             if j == 0 {
                 assert!(x + fit / 2.0 < stamp_x(1, n), "the seed's label reaches slot 1");
             }
