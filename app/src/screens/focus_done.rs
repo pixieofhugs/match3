@@ -167,6 +167,36 @@ const SPELL: (f32, f32, f32) = (195.0, 206.0, 92.0);
 const LOCKETS: ([f32; 3], f32) = ([57.0, 195.0, 333.0], 686.0);
 const LOCKET_R: (f32, f32) = (35.0, 56.0);
 
+/// Her second cloud, the daily check-in (#906): the question, then three faces. Under her first cloud, clear of the lockets.
+const FEEL: (f32, f32, f32, f32) = (160.0, 514.0, 214.0, 96.0);
+const FEEL_WORDS: [&str; 3] = ["more", "just right", "too much"];
+
+/// The bonus day whose check-in is on screen, until she answers or taps elsewhere.
+static FEELING: Local<Option<u64>> = Local::new(None);
+
+/// One round face (#906) centred `c`: wide-eyed and smiling, calm, or squeezed-shut and wobbly.
+fn feel_face(i: usize, c: Vec2, r: f32, m: f32) {
+    let pale = Color::new(1.0, 0.97, 0.93, 1.0);
+    ui::light::dot(c, r, pale);
+    ui::light::ring(c, r, 1.6 * m, PLUM);
+    let (e, w) = (vec2(r * 0.38, -r * 0.18), r * 0.14);
+    for sx in [-1.0, 1.0] {
+        let eye = c + vec2(sx * e.x, e.y);
+        match i {
+            0 => ui::light::dot(eye, w * 1.5, PLUM),
+            1 => ui::light::dot(eye, w, PLUM),
+            _ => ui::light::ink(&[eye - vec2(w * 1.6, 0.0), eye + vec2(w * 1.6, 0.0)], PLUM, m),
+        }
+        ui::light::dot(c + vec2(sx * r * 0.62, r * 0.2), w * 1.4, Color::new(1.0, 0.7, 0.75, 0.7));
+    }
+    let mouth = match i {
+        0 => ui::light::arc(c + vec2(0.0, r * 0.1), r * 0.42, r * 0.42, 0.2, 2.94, 12),
+        1 => ui::light::arc(c + vec2(0.0, r * 0.22), r * 0.3, r * 0.2, 0.3, 2.84, 10),
+        _ => (0..=8).map(|j| c + vec2((j as f32 / 8.0 - 0.5) * r * 0.8, r * 0.5 + if j % 2 == 0 { 0.0 } else { -r * 0.12 })).collect(),
+    };
+    ui::light::ink(&mouth, PLUM, m);
+}
+
 /// When the uncast seal / the unpicked suggested charm first showed with its lesson due.
 static SINCE: Local<[Option<f32>; 2]> = Local::new([None; 2]);
 
@@ -254,7 +284,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let seal_due = coven_meta::tutorial::due(save, "focus:seal");
     let leveled = save.news();
     let (fill, moon) = moon_line(&save.progress);
-    let Save { bank, focus, rewards, garden, hints, .. } = save;
+    let Save { bank, focus, rewards, garden, hints, feel_day, .. } = save;
     let session = focus.as_ref();
     let early = session.is_some_and(|s| s.ended.is_some_and(|e| s.active_secs(e) < s.focus_secs)); // #980
     let b = session.and_then(|s| s.bonus.clone()).unwrap_or_default();
@@ -332,6 +362,31 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
         ev = go;
     }
 
+    // once a bonus day, a second cloud asks how play felt (#906): a face logs `feel`; a tap anywhere else lets it go
+    let day = coven_meta::bonus::day(at, local_offset(at));
+    let mut asked = false;
+    if !waiting && FEELING.get() != Some(day) && coven_meta::trial::feel_due(feel_day, day) {
+        FEELING.set(Some(day));
+        asked = true;
+    }
+    if FEELING.get() == Some(day) {
+        let r = k.r(FEEL.0, FEEL.1, FEEL.2, FEEL.3);
+        super::cloud(&k, r, &["how did play feel today?"], r.y + 4.0 * m, vec2(r.x - 20.0 * m, r.y));
+        let mut pick = None;
+        for (i, name) in FEEL_WORDS.iter().enumerate() {
+            let c = k.p(FEEL.0 + FEEL.2 * (0.2 + 0.3 * i as f32), FEEL.1 + 58.0);
+            if Locket::new(c, 20.0 * m, Gem::AMBER).label(name).draw(jw, &|c| feel_face(i, c, 15.0 * m, m)).tapped {
+                pick = Some(i);
+            }
+        }
+        if let Some(i) = pick {
+            crate::log::log("feel", &format!("v={}", coven_meta::trial::FEEL[i]));
+        }
+        if pick.is_some() || (pressed() && !asked) {
+            FEELING.set(None);
+        }
+    }
+
     // three Main-style lockets; the one most worth tapping next is big in the centre: a woken place, else Play
     let ([lx, mx, rx], ly) = LOCKETS;
     let (sr, br) = (LOCKET_R.0 * m, LOCKET_R.1 * m);
@@ -369,6 +424,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     }
     if ev.is_some() && !leveled.is_empty() {
         save.told_news(); // shown, and acted on or left: no longer news
+    }
+    if asked {
+        store.write(save); // the asking is remembered, so a later session today doesn't ask again
     }
     ev
 }
@@ -502,6 +560,22 @@ mod tests {
         assert!(waited(0, true, 11.5, 1.5));
         assert!(!waited(0, false, 12.0, 1.5), "gone resets it");
         assert!(!waited(0, true, 12.1, 1.5));
+    }
+
+    #[test]
+    fn the_check_in_sits_clear_of_everything_and_its_faces_inside_it() {
+        let _serial = crate::ui::local::serial();
+        let cloud = Rect::new(FEEL.0, FEEL.1, FEEL.2, FEEL.3);
+        let ([lx, mx, rx], ly) = LOCKETS;
+        let (sr, br) = (LOCKET_R.0 + 10.0, LOCKET_R.1 + 10.0);
+        for (n, r) in [("her", HER), ("cloud", CLOUD), ("spell", (SPELL.0 - SPELL.2, SPELL.1 - SPELL.2, 2.0 * SPELL.2, 2.0 * SPELL.2)), ("left", (lx - sr, ly - sr, 2.0 * sr, 2.0 * sr)), ("centre", (mx - br, ly - br, 2.0 * br, 2.0 * br)), ("right", (rx - sr, ly - sr, 2.0 * sr, 2.0 * sr))] {
+            assert!(!cloud.overlaps(&Rect::new(r.0, r.1, r.2, r.3)), "the check-in overlaps {n}");
+        }
+        let hits: Vec<Rect> = (0..3).map(|i| { let (x, y, r) = (FEEL.0 + FEEL.2 * (0.2 + 0.3 * i as f32), FEEL.1 + 58.0, ui::control::MIN_HIT / 2.0); Rect::new(x - r, y - r, 2.0 * r, 2.0 * r) }).collect();
+        for (i, h) in hits.iter().enumerate() {
+            assert!(h.x >= cloud.x && h.right() <= cloud.right() && h.bottom() <= cloud.bottom(), "face {i} leaves its cloud");
+            assert!(hits[i + 1..].iter().all(|o| !h.overlaps(o)), "face {i} overlaps a neighbour");
+        }
     }
 
     #[test]

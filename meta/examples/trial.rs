@@ -13,6 +13,7 @@ struct Arm {
     face_down: u32,
     left: u32,
     breaks: u32,
+    feel: [u32; 3],
 }
 
 fn main() {
@@ -33,12 +34,13 @@ fn main() {
         t.face_down += d.face_down_breaks;
         t.left += d.left;
         t.breaks += d.breaks;
+        t.feel.iter_mut().zip(s.feel).for_each(|(a, b)| *a += b);
     }
-    println!("rate  days  focus min/day  sessions/day  play min per focus min  one-more-turn/day  face-down breaks/day  breaks left early");
+    println!("rate  days  focus min/day  sessions/day  play min per focus min  one-more-turn/day  face-down breaks/day  breaks left early  feel: more / right / too much");
     for (rate, t) in arms {
         let n = t.days as f64;
         println!(
-            "{:>4.1}  {:>4}  {:>13.1}  {:>12.1}  {:>22.2}  {:>17.1}  {:>20.1}  {:>5} of {}",
+            "{:>4.1}  {:>4}  {:>13.1}  {:>12.1}  {:>22.2}  {:>17.1}  {:>20.1}  {:>5} of {}  {:>9} / {} / {}",
             rate as f64 / 10.0,
             t.days,
             t.focus_min as f64 / n,
@@ -47,7 +49,10 @@ fn main() {
             t.pressure as f64 / n,
             t.face_down as f64 / n,
             t.left,
-            t.breaks
+            t.breaks,
+            t.feel[0],
+            t.feel[1],
+            t.feel[2]
         );
     }
 }
