@@ -99,13 +99,15 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
     draw_line(page.x + 24.0 * m, ny - 18.0 * m, page.right() - 24.0 * m, ny - 18.0 * m, 0.8 * m, DIARY_LINE.with_alpha(0.4));
     text(Style::SpeechLarge.px(22.0 * m).tint(ink), &format!("{} \u{b7} {}", s.name(), s.rarity().name()), vec2(page.center().x, ny + 14.0 * m), 0.5);
     text(Style::Label.px(13.0 * m).tint(faint), line, vec2(page.center().x, ny + 40.0 * m), 0.5);
-    if found {
-        super::cup::draw_stage(art, Bud::Plant(s), Stage::Bloom, k.p(195.0, 676.0), 96.0 * m);
-        if shim {
+    if let Some((set, i)) = super::cup::art_of(art, Bud::Plant(s)) {
+        // Fit the specimen being inspected. In the garden every stage shares the mature plant's scale.
+        let (stage, box_size) = if found { (Stage::Bloom, vec2(160.0, 96.0)) } else { (Stage::Sprout, vec2(96.0, 62.0)) };
+        let unit = set.size_of(i, stage, 1.0);
+        let scale = (box_size.x / unit.x).min(box_size.y / unit.y) * m;
+        set.draw(i, stage, k.p(195.0, 676.0), scale);
+        if found && shim {
             super::garden::shimmer(jw, k.p(195.0, 636.0), 36.0 * m, now);
         }
-    } else {
-        super::cup::draw_stage(art, Bud::Plant(s), Stage::Sprout, k.p(195.0, 676.0), 70.0 * m);
     }
     back.then_some(Event::Back)
 }
