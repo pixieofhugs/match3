@@ -2219,7 +2219,7 @@ async fn main() {
                 save.today.mark_nudged();
                 store.write(&save);
             }
-            if matches!(to, Screen::GardenPlace | Screen::KitchenPlace | Screen::BarnPlace | Screen::CavesPlace) {
+            if visits_place(to) {
                 save.wins_since_place = 0; // she visited a place (#904)
             }
             mode = to;
@@ -2610,8 +2610,20 @@ fn next_slots(mode: Screen, hard: bool, t: &Turns, r: &Records) -> Vec<usize> {
     focus.into_iter().chain([next_board, up_next(&r.stack(records::HOME), t.home)]).collect()
 }
 
+/// Screens that reset the Win plate's place counter: the places, and Win's harvest/feed plates (#904).
+fn visits_place(to: Screen) -> bool {
+    matches!(to, Screen::GardenPlace | Screen::KitchenPlace | Screen::BarnPlace | Screen::CavesPlace | Screen::Bloom | Screen::Feed)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn harvest_and_feed_count_as_a_place_visit() {
+        let _serial = crate::ui::local::serial();
+        use super::{visits_place, Screen};
+        assert!(visits_place(Screen::Bloom) && visits_place(Screen::Feed) && visits_place(Screen::GardenPlace));
+        assert!(!visits_place(Screen::Main) && !visits_place(Screen::Play));
+    }
     #[test]
     fn fall_runs_0_at_the_top_row_to_1_at_the_bottom() {
         let _serial = crate::ui::local::serial();
