@@ -1,5 +1,5 @@
 // 80: chapter end: stones in the bramble · medium
-moves 46
+moves 41
 colors 4
 goal stones
 goal brambles

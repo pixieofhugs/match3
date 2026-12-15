@@ -1,5 +1,5 @@
 // 97: hard: stones at the heart of the diamond
-moves 40
+moves 38
 colors 5
 goal stones
 hard
