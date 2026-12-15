@@ -69,10 +69,13 @@ thread_local! {
         include_bytes!("../../art/barn/golden-egg.png").as_slice(),
         include_bytes!("../../art/barn/chick.png").as_slice(),
         include_bytes!("../../art/barn/shimmer-chick.png").as_slice(),
+        include_bytes!("../../art/barn/shimmer-hen.png").as_slice(),
+        include_bytes!("../../art/barn/shimmer-cow.png").as_slice(),
+        include_bytes!("../../art/barn/shimmer-hive.png").as_slice(),
+        include_bytes!("../../art/barn/shimmer-sheep.png").as_slice(),
     ]
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)))
     .into_iter()
-    .chain(Animal::ALL.map(homecoming::shimmer_texture)) // then the four shimmer animals (`shimmer_art`)
     .collect();
 }
 
@@ -680,11 +683,10 @@ fn basket(r: Rect, who: Animal, shown: u32, m: f32) {
 /// An animal with its painted grass trimmed off, its feet at `foot`, `w` wide. `squash` > 0 squashes, `breath`
 /// stretches it a hair; both keep the feet planted.
 fn beast(who: Animal, shimmer: bool, foot: Vec2, w: f32, squash: f32, breath: f32, a: f32) {
-    let i = who as usize;
     ART.with(|t| {
         let t = &t[art_index(who, shimmer)];
         let (sx, sy) = (1.0 + squash - breath * 0.5, 1.0 - squash + breath);
-        let keep = t.height() * ANIMAL_GROUND[i];
+        let keep = t.height() * if shimmer { 1.0 } else { ANIMAL_GROUND[who as usize] };
         let (dw, dh) = (w * sx, w * keep / t.width() * sy);
         let source = Some(Rect::new(0.0, 0.0, t.width(), keep));
         draw_texture_ex(t, foot.x - dw / 2.0, foot.y - dh, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(dw, dh)), source, ..Default::default() });
