@@ -248,13 +248,13 @@ fn switches() -> [bool; 3] {
 impl Save {
     /// A level won: the garden pays the `purse` (its spare sparks too) and the kingdom steps on. Its `moves_left` were never drawn
     /// (each swap drew its own), so they stay in the bank (#853). Returns the garden's pay.
-    pub fn level_won(&mut self, idx: usize, purse: &garden::Purse, cleared: [u32; 6], roll: u64, moves_left: u32, hard: bool) -> (garden::Species, [u32; 6]) {
-        self.level_won_par(idx, purse, cleared, roll, hard, par::beaten(idx + 1, moves_left))
+    pub fn level_won(&mut self, idx: usize, purse: &garden::Purse, roll: u64, moves_left: u32, hard: bool) -> (garden::Species, [u32; 6]) {
+        self.level_won_par(idx, purse, roll, hard, par::beaten(idx + 1, moves_left))
     }
 
     /// `level_won` with par-beaten given: the sims pay the bot's mean left, which is par itself, so they pass false (humans beat it about half the time).
-    pub fn level_won_par(&mut self, idx: usize, purse: &garden::Purse, cleared: [u32; 6], roll: u64, hard: bool, bonus: bool) -> (garden::Species, [u32; 6]) {
-        let paid = self.garden.win_purse(purse, cleared, roll, self.progress.level(), hard, bonus);
+    pub fn level_won_par(&mut self, idx: usize, purse: &garden::Purse, roll: u64, hard: bool, bonus: bool) -> (garden::Species, [u32; 6]) {
+        let paid = self.garden.win_purse(purse, roll, self.progress.level(), hard, bonus);
         self.progress.won(idx); // one step up the road home
         self.progress.par(bonus);
         self.wins_since_place += 1;
@@ -659,10 +659,10 @@ mod tests {
         s.bank.credit(20);
         (0..12).for_each(|_| assert!(s.bank.draw())); // a 20-move level, won with 8 left
         let cleared = [18, 18, 18, 54, 18, 18];
-        let (_, mana) = s.level_won(4, &garden::Purse::from_level(cleared, 8), cleared, 7, 8, false);
+        let (_, mana) = s.level_won(4, &garden::Purse::from_level(cleared, 8), 7, 8, false);
         assert_eq!((s.bank.moves, s.progress.wins, s.progress.reached), (8, 1, 5), "the bank is down 12, no second credit (#853)");
-        let total = cleared.iter().map(|n| n / garden::GEMS_PER_MANA).sum::<u32>() + 8 + garden::WIN_BONUS;
-        assert_eq!(mana.iter().sum::<u32>(), total, "the purse, the 8 spare sparks and the win bonus");
+        let total = cleared.iter().map(|n| n / garden::GEMS_PER_MANA).sum::<u32>() + 8;
+        assert_eq!(mana.iter().sum::<u32>(), total, "the purse, and the 8 spare sparks");
         assert_eq!(s.garden.mana.iter().sum::<u32>(), total);
     }
 
