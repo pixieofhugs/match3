@@ -176,11 +176,11 @@ fn waited(i: usize, on: bool, now: f32, after: f32) -> bool {
 
 /// The first break's line under "lay me face-down" (#903), one time: the phone buzzes when it's time to flip back.
 fn buzz_line(save: &Save) -> Option<&'static str> {
-    coven_meta::tutorial::due(save, "focus:buzz").then_some("i'll buzz when it's time to flip me back ✨")
+    (coven_meta::tutorial::due(save, "focus:buzz") && save.sounds[2]).then_some("i'll buzz when it's time to flip me back ✨")
 }
 
 /// The break's lessons are over, whether or not she tapped a charm (#902, #903).
-fn taught(save: &mut Save) {
+pub fn taught(save: &mut Save) {
     for id in ["focus:break", "focus:buzz"] {
         coven_meta::tutorial::seen(save, id);
     }
@@ -220,7 +220,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     }
     if first && waited(1, !logged, t, 2.0) && !charms.is_empty() {
         let bob = 6.0 * m * (t * 3.0).sin().abs();
-        ui::control::hand(super::body_charms::charm_at(&k, 486.0, charms.len(), suggest) + vec2(10.0 * m, 30.0 * m + bob), 30.0 * m);
+        ui::control::hand(super::body_charms::charm_at(&k, 486.0, charms.len(), suggest) + vec2(20.0 * m, 14.0 * m + bob), 30.0 * m);
     }
     super::body_charms::rises(jw, m);
     icon::lay_down(k.p(195.0, 672.0), m, t);
@@ -456,6 +456,9 @@ mod tests {
         let mut off = Save::new();
         off.tutorial = false;
         assert!(buzz_line(&off).is_none(), "tutorial off: silent");
+        let mut quiet = Save::new();
+        quiet.sounds[2] = false;
+        assert!(buzz_line(&quiet).is_none(), "buzz off: no promise");
     }
 
     #[test]
