@@ -1,6 +1,7 @@
 //! Research (#577): sky mana starts a study in a test tube, paid focus minutes finish it (the one clock, #443).
 //! A study makes one animal-home blueprint; each is learned once, in any order. Building the home is the Barn's (#448).
-use crate::garden::{Garden, SKY};
+use crate::barn::Animal;
+use crate::garden::{Category, Garden, SKY};
 use serde::{Deserialize, Serialize};
 
 /// Sky mana a study costs to start, and the focus minutes a blueprint takes.
@@ -22,6 +23,22 @@ pub enum Study {
 
 impl Study {
     pub const ALL: [Study; 4] = [Study::Coop, Study::Stall, Study::Hive, Study::CloudPen];
+
+    /// The animal whose home it draws.
+    pub fn animal(self) -> Animal {
+        Animal::ALL[self as usize]
+    }
+
+    /// Why it can't be studied yet at `level`: its animal hasn't arrived, or (the hive) no flowers can be grown to build it.
+    pub fn locked(self, level: u32) -> Option<Lack> {
+        if level < self.animal().arrives() {
+            Some(Lack::Level(self.animal().arrives()))
+        } else if self == Study::Hive && !Category::Flowers.unlocked(level) {
+            Some(Lack::Flowers)
+        } else {
+            None
+        }
+    }
 }
 
 /// One test tube: the study running in it and the focus minutes done. Stopping early keeps them.
@@ -38,6 +55,10 @@ pub enum Lack {
     Busy,
     Learned,
     Running,
+    /// Its animal arrives at this level.
+    Level(u32),
+    /// No flowers can be grown yet, so the hive couldn't be built.
+    Flowers,
     Mana,
 }
 
@@ -48,6 +69,9 @@ pub struct Research {
     #[serde(deserialize_with = "crate::lenient")]
     pub tubes: [Tube; TUBES],
     pub learned: Vec<Study>,
+    /// The last study to finish that the desk hasn't drawn whole yet, so an app restart keeps its done step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fresh: Option<Study>,
 }
 
 impl Research {
@@ -57,7 +81,8 @@ impl Research {
     }
 
     /// Pours sky into tube `i` to study `s`: costs `COST`. Refused, nothing spent, if the tube sleeps or is busy,
-    /// the blueprint is learned or already running in the other tube, or the sky is short.
+    /// the blueprint is learned or already running in the other tube, its animal or flowers aren't open (`Study::locked`),
+    /// or the sky is short.
     pub fn start(&mut self, i: usize, s: Study, g: &mut Garden, level: u32) -> Result<(), Lack> {
         if !Self::awake(i, level) {
             return Err(Lack::Asleep);
@@ -70,6 +95,9 @@ impl Research {
         }
         if self.tubes.iter().any(|t| t.study == Some(s)) {
             return Err(Lack::Running);
+        }
+        if let Some(l) = s.locked(level) {
+            return Err(l);
         }
         if g.mana[SKY as usize] < COST {
             return Err(Lack::Mana);
@@ -92,6 +120,7 @@ impl Research {
                 if !self.learned.contains(&s) {
                     self.learned.push(s);
                 }
+                self.fresh = Some(s);
             }
         }
         done
@@ -132,34 +161,36 @@ mod tests {
     #[test]
     fn starting_costs_six_sky_and_fails_without_it() {
         let (mut r, mut g) = (Research::default(), Garden::default());
-        assert_eq!(r.start(0, Study::Coop, &mut g, 1), Err(Lack::Mana));
+        assert_eq!(r.start(0, Study::Coop, &mut g, 3), Err(Lack::Mana));
         assert_eq!(r.tubes[0].study, None);
         g.mana[SKY as usize] = COST + 1;
-        assert_eq!(r.start(0, Study::Coop, &mut g, 1), Ok(()));
+        assert_eq!(r.start(0, Study::Coop, &mut g, 3), Ok(()));
         assert_eq!((g.mana[SKY as usize], r.tubes[0].study), (1, Some(Study::Coop)));
     }
 
     #[test]
     fn minutes_finish_a_study_and_it_is_learned_once() {
         let (mut r, mut g) = (Research::default(), rich());
-        r.start(0, Study::Hive, &mut g, 1).unwrap();
+        r.start(0, Study::Stall, &mut g, 4).unwrap();
         r.credit(STUDY_MIN - 1);
-        assert!(!r.learned(Study::Hive) && r.tubes[0].done_min == STUDY_MIN - 1, "early stops keep minutes");
+        assert!(!r.learned(Study::Stall) && r.tubes[0].done_min == STUDY_MIN - 1, "early stops keep minutes");
+        assert_eq!(r.fresh, None);
         r.credit(1);
-        assert!(r.learned(Study::Hive) && r.tubes[0] == Tube::default());
-        assert_eq!(r.start(0, Study::Hive, &mut g, 1), Err(Lack::Learned));
+        assert!(r.learned(Study::Stall) && r.tubes[0] == Tube::default());
+        assert_eq!(r.fresh, Some(Study::Stall));
+        assert_eq!(r.start(0, Study::Stall, &mut g, 4), Err(Lack::Learned));
         r.credit(500);
-        assert_eq!(r.learned, [Study::Hive]);
+        assert_eq!(r.learned, [Study::Stall]);
         assert_eq!(g.mana[SKY as usize], 20 - COST);
     }
 
     #[test]
     fn order_is_free_and_a_study_runs_in_one_tube() {
         let (mut r, mut g) = (Research::default(), rich());
-        r.start(0, Study::CloudPen, &mut g, 5).unwrap();
-        assert_eq!(r.start(1, Study::CloudPen, &mut g, 5), Err(Lack::Running));
-        assert_eq!(r.start(0, Study::Coop, &mut g, 5), Err(Lack::Busy));
-        r.start(1, Study::Stall, &mut g, 5).unwrap();
+        r.start(0, Study::CloudPen, &mut g, 6).unwrap();
+        assert_eq!(r.start(1, Study::CloudPen, &mut g, 6), Err(Lack::Running));
+        assert_eq!(r.start(0, Study::Coop, &mut g, 6), Err(Lack::Busy));
+        r.start(1, Study::Stall, &mut g, 6).unwrap();
         r.credit(STUDY_MIN);
         assert_eq!(r.learned, [Study::CloudPen, Study::Stall]);
     }
@@ -173,10 +204,23 @@ mod tests {
     }
 
     #[test]
+    fn a_blueprint_waits_for_its_animal_and_the_hive_for_flowers() {
+        let (mut r, mut g) = (Research::default(), rich());
+        let cow = Animal::Cow.arrives();
+        assert_eq!(r.start(0, Study::Stall, &mut g, cow - 1), Err(Lack::Level(cow)));
+        assert_eq!(r.start(0, Study::Hive, &mut g, 99), Err(Lack::Flowers), "no flowers can be grown yet");
+        assert_eq!(g.mana[SKY as usize], 20, "nothing spent");
+        assert_eq!(r.start(0, Study::Stall, &mut g, cow), Ok(()));
+    }
+
+    #[test]
     fn old_saves_load_with_an_empty_study_and_new_ones_round_trip() {
         let old = Save::from_json(r#"{"version":1,"bank":{"moves":1},"kitchen":{"dishes":[1]}}"#).unwrap();
         assert_eq!(old.research, Research::default());
         let s = Save::from_json(r#"{"version":1,"bank":{"moves":1},"research":{"tubes":[{"study":"cloud_pen","done_min":9}],"learned":["coop"]}}"#).unwrap();
         assert_eq!((s.research.tubes[0].study, s.research.tubes[1], s.research.learned.clone()), (Some(Study::CloudPen), Tube::default(), vec![Study::Coop]));
+        assert_eq!(s.research.fresh, None, "a save from before the field has nothing unseen");
+        let f = Save::from_json(r#"{"version":1,"bank":{"moves":1},"research":{"fresh":"hive"}}"#).unwrap();
+        assert_eq!(f.research.fresh, Some(Study::Hive));
     }
 }

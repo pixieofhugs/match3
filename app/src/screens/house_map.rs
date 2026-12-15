@@ -219,6 +219,10 @@ fn status(name: &str, s: &coven_meta::Save, lit: bool) -> String {
             d => format!("{} lanterns dark", d.len()),
         },
         "caves" if nook_fillable(s) => "a nook is empty".into(),
+        "research" => match s.research.tubes.iter().filter(|t| t.study.is_some()).map(|t| coven_meta::research::STUDY_MIN - t.done_min).min() {
+            Some(n) => format!("studying · {n} min to go"),
+            None => "all quiet".into(),
+        },
         "wardrobe" => format!("wearing {}", super::wardrobe::name_of(chibi::Art::worn(&s.bumbleina.clone().unwrap_or_default()))),
         "record player" => format!("{} records", s.records.stack(coven_meta::records::HOME).len()),
         _ => "all quiet".into(),
