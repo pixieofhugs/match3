@@ -1,0 +1,130 @@
+//! The first-harvest recipe reveal (#866): over the dimmed place her cloud says "new recipe!", the harvested crop and its
+//! partners sit as bubbles, threads of gold light join them into the dish and its name settles under it; then the page
+//! flies to the recipe book, like the Kitchen's (#434). A tap anywhere skips ahead, then closes. Under reduced motion there
+//! are no threads and no flight: the picture sits until a tap.
+use super::place::{ease, pop};
+use super::*;
+use crate::plants::Plants;
+use crate::ui::local::Local;
+use crate::ui::motion;
+use coven_meta::garden::Species;
+use coven_meta::kitchen::Dish;
+
+/// When the page leaves for the book, and how long it flies.
+const FLY_AT: f32 = 4.4;
+const FLY_LEN: f32 = 0.8;
+/// A tap this soon after it opens is the harvest's own and doesn't close it.
+const GUARD: f32 = 0.4;
+
+/// The reveals waiting, oldest first: the first one shows once the harvest settles.
+static QUEUE: Local<Vec<(Species, Dish)>> = Local::new(Vec::new());
+/// When the first one began (negative: not yet).
+static START: Local<f64> = Local::new(-1.0);
+/// Desktop testing: the reveal held `t` seconds in.
+static PINNED: Local<Option<f32>> = Local::new(None);
+
+/// A first harvest of `s` taught `d`.
+pub fn push(s: Species, d: Dish) {
+    QUEUE.with_borrow_mut(|q| q.push((s, d)));
+}
+
+/// Desktop testing: holds the reveal of `s`'s recipe `d` `t` seconds in, to shoot it.
+pub fn pin(t: f32, s: Species, d: Dish) {
+    PINNED.set(Some(t));
+    push(s, d);
+}
+
+/// Whether a reveal is waiting or playing.
+pub fn showing() -> bool {
+    QUEUE.with_borrow(|q| !q.is_empty())
+}
+
+/// Ends the reveal at the front of the queue.
+fn next() {
+    QUEUE.with_borrow_mut(|q| _ = q.remove(0));
+    START.set(-1.0);
+}
+
+/// Draws the front of the queue over the screen and handles its taps.
+pub fn draw(jw: &Jewels, k: &Mock, art: [&Plants; 3]) {
+    let Some((_, d)) = QUEUE.with_borrow(|q| q.first().copied()) else { return };
+    if START.get() < 0.0 {
+        START.set(get_time());
+    }
+    let (m, now) = (k.m, get_time() as f32);
+    let t = PINNED.get().unwrap_or_else(|| (get_time() - START.get()) as f32);
+    let still = motion::reduced();
+    let fly = if still { f32::INFINITY } else { FLY_AT };
+    let live = PINNED.get().is_none();
+    if live && t > GUARD && crate::pressed() {
+        if t < fly {
+            START.set(get_time() - fly as f64); // skip to the page's flight
+            return;
+        }
+        return next();
+    }
+    if live && !still && t >= FLY_AT + FLY_LEN {
+        return next();
+    }
+    let dim = ease(t / 0.3) * if t >= fly { 1.0 - ease((t - fly) / FLY_LEN) } else { 1.0 };
+    draw_rectangle(0.0, 0.0, screen_width(), screen_height(), fade(SCRIM, 0.8 * dim));
+
+    let ins = d.ingredients();
+    let n = ins.len();
+    let dish_at = k.p(195.0, 560.0);
+    let bub = |j: usize| k.p(195.0 + (j as f32 - (n as f32 - 1.0) / 2.0) * 100.0, 330.0);
+    if t < fly {
+        // her cloud, the bubbles, the threads, then the dish and its name
+        let say = k.r(105.0, 150.0, 180.0, 54.0);
+        let g = if still { 1.0 } else { pop(t, 0.2, 0.4) };
+        if g > 0.0 {
+            let c = say.center();
+            let shown = Rect::new(c.x - say.w * g / 2.0, c.y - say.h * g / 2.0, say.w * g, say.h * g);
+            super::cloud(k, shown, &["new recipe!"], shown.y + 15.0 * m * g, k.p(195.0, 300.0));
+        }
+        for (j, &i) in ins.iter().enumerate() {
+            let c = bub(j);
+            let b = if still { 1.0 } else { pop(t, 0.5 + 0.18 * j as f32, 0.4) };
+            if b <= 0.0 {
+                continue;
+            }
+            let r = 32.0 * m * b;
+            jw.glow(c, r * 2.0, fade(GLOW_GOLD, 0.25));
+            ui::light::dot(c, r + 2.0 * m, fade(WHITE, 0.9));
+            ui::light::dot(c, r, PEARL);
+            super::kitchen::ingredient(art, i, c, r * 1.5);
+            if !still {
+                // a thread of gold light from the bubble down to the dish, each a little after the last
+                let u = ease(t - 1.0 - 0.12 * j as f32);
+                let (from, to) = (c + vec2(0.0, r + 4.0 * m), dish_at - vec2(0.0, 50.0 * m));
+                let ctrl = vec2((c.x + dish_at.x) / 2.0, c.y + 110.0 * m);
+                let pts: Vec<Vec2> = (0..=16).map(|s| { let v = s as f32 / 16.0; from.lerp(ctrl, v).lerp(ctrl.lerp(to, v), v) }).collect();
+                ui::light::light(&pts, u, STAR_GOLD, 1.0, m);
+                if u > 0.0 && u < 1.0 {
+                    jewel::sparkle(pts[((u * 16.0) as usize).min(16)], 8.0 * m, now * 90.0, WHITE);
+                }
+            }
+        }
+        let landed = if still { 1.0 } else { pop(t, 2.2, 0.5) };
+        if landed > 0.0 {
+            jw.glow(dish_at - vec2(0.0, 30.0 * m), 110.0 * m * landed, fade(GLOW_GOLD, 0.3));
+            super::kitchen::dish_fit(d, dish_at, 150.0 * m * landed, 120.0 * m * landed, 1.0);
+            let a = if still { 1.0 } else { ease((t - 2.5) / 0.5) };
+            text(Style::PopupTitle.px(22.0 * m).tint(fade(WHITE, a)), d.name(), dish_at + vec2(0.0, 52.0 * m), 0.5);
+        }
+    } else if !still {
+        // the page, a little cream card with the dish, flies to the recipe book
+        let bk = k.p(52.0, 766.0);
+        let u = ((t - fly) / FLY_LEN).clamp(0.0, 1.0);
+        super::kitchen::recipe_book(jw, bk, (26.0 + 5.0 * (1.0 - (u * 2.0 - 1.0).abs())) * m, m);
+        let from = dish_at - vec2(0.0, 20.0 * m);
+        let ctrl = vec2(k.p(0.0, 0.0).x + 10.0 * m, dish_at.y + 80.0 * m);
+        let p = from.lerp(ctrl, ease(u)).lerp(ctrl.lerp(bk, ease(u)), ease(u));
+        let s = 1.0 - 0.6 * ease(u);
+        let pg = Rect::new(p.x - 44.0 * s * m, p.y - 56.0 * s * m, 88.0 * s * m, 112.0 * s * m);
+        rrect_fill(Rect::new(pg.x - 1.5 * m, pg.y - 1.5 * m, pg.w + 3.0 * m, pg.h + 3.0 * m), 6.0 * m, |_| OUTLINE);
+        rrect_fill(pg, 5.0 * m, |v| mix(PAGE_TOP, PAGE_FOOT, v));
+        super::kitchen::dish_fit(d, p + vec2(0.0, 28.0 * s * m), 76.0 * s * m, 60.0 * s * m, 1.0);
+        jewel::sparkle(vec2(pg.right(), pg.y), 9.0 * m, now * 120.0, WHITE);
+    }
+}

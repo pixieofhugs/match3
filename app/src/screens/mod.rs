@@ -36,6 +36,7 @@ pub mod main_screen;
 pub mod pause;
 pub mod onboard;
 pub mod place;
+pub mod recipe_reveal;
 pub mod poke;
 pub mod cup;
 pub mod records;
