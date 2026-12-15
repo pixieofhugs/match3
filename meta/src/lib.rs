@@ -661,7 +661,7 @@ mod tests {
         let cleared = [18, 18, 18, 54, 18, 18];
         let (_, mana) = s.level_won(4, &garden::Purse::from_level(cleared, 8), cleared, 7, 8, false);
         assert_eq!((s.bank.moves, s.progress.wins, s.progress.reached), (8, 1, 5), "the bank is down 12, no second credit (#853)");
-        let total = 1 + 1 + 1 + 3 + 1 + 1 + 8 + garden::WIN_BONUS;
+        let total = cleared.iter().map(|n| n / garden::GEMS_PER_MANA).sum::<u32>() + 8 + garden::WIN_BONUS;
         assert_eq!(mana.iter().sum::<u32>(), total, "the purse, the 8 spare sparks and the win bonus");
         assert_eq!(s.garden.mana.iter().sum::<u32>(), total);
     }

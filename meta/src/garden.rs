@@ -26,8 +26,9 @@ pub const BLOOM_MIN: u32 = 25;
 pub const WATER_COST: u32 = 1;
 pub const WATER_MIN: u32 = 5;
 /// Cleared gems of one colour that make one whole mana in the per-gem purse (#1247). Measured over levels 1-60 of
-/// `level_pay`: purse + `WIN_BONUS` averages 11.7 mana a win (the old flat win paid 12) before combo and power bonuses.
-pub const GEMS_PER_MANA: u32 = 18;
+/// `level_pay` (step-weighted gems, power +1s): purse + `WIN_BONUS` + spare sparks averages 25.0 mana a win (the old
+/// flat win plus spare paid 23.5). Power fires alone are 9.2 of that, so gems are a small part of the pay.
+pub const GEMS_PER_MANA: u32 = 70;
 /// Mana a win adds, in its most-cleared colour, on top of the purse.
 pub const WIN_BONUS: u32 = 3;
 /// A cascade step's gems count this much more per step after the first, up to `MAX_COMBO`.
@@ -249,6 +250,13 @@ impl Purse {
         p
     }
 
+    /// The purse a level's mean win makes from `level_pay`: step-weighted gems per colour and power fires (rounded), plus `spare` sparks in the most-cleared colour.
+    pub fn from_pay(weighted: [f32; 6], fires: [f32; 6], cleared: [u32; 6], spare: u32) -> Self {
+        let mut p = Self { gems: weighted, whole: fires.map(|f| (f + 0.5) as u32) };
+        p.add_mana(most(cleared) as u8, spare);
+        p
+    }
+
     /// Whole mana per colour, the fractions rounded down.
     pub fn mana(&self) -> [u32; 6] {
         std::array::from_fn(|c| self.whole[c] + (self.gems[c] / GEMS_PER_MANA as f32 + 1e-4) as u32)
@@ -386,12 +394,9 @@ mod tests {
         let rows = &crate::level_pay::LEVEL_PAY[..60];
         let (mut old, mut new) = (0.0, 0.0);
         for r in rows {
-            let mut p = Purse::default();
-            for (c, &n) in r.cleared.iter().enumerate() {
-                p.add_gems(c as u8, n, 1);
-            }
+            let gems: u32 = r.weighted.iter().map(|w| (w / GEMS_PER_MANA as f32 + 1e-4) as u32).sum(); // per colour, rounded down
             old += (OLD_WIN_MANA + r.left) as f32;
-            new += (p.mana().iter().sum::<u32>() + WIN_BONUS + r.left) as f32; // each spare move is one spark, +1
+            new += gems as f32 + r.fires.iter().sum::<f32>() + (WIN_BONUS + r.left) as f32; // each spare move is one spark, +1
         }
         let (old, new) = (old / 60.0, new / 60.0);
         println!("mean win pay per level 1-60: old {old:.1}, new {new:.1}");
