@@ -1,3 +1,4 @@
+#!/bin/sh
 # usage: shot.sh out.png [ENV=val ...]  (hidden workspace, SIGILS_BANK=50, silent; run after cargo build)
 # cast.png:  shot.sh cast.png SIGILS_SCREEN=cast   (the "your moves are waiting" orb: a numeric bank always sets gifted)
 # fresh save ("60 moves", gifted=false): needs a save without SIGILS_BANK, which the dev knobs refuse, so it has not been shot (#1154)

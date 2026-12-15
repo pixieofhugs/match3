@@ -489,7 +489,11 @@ impl<'a> Charm<'a> {
         }
         let pen = Style::CharmLabel.px(14.0 * m).tint(SILVER);
         let pen = match self.label_px {
-            Some(px) => Style::CharmLabel.px(px).tint(SILVER),
+            Some(px) => {
+                let mut p = pen; // px() would snap a fitted size under the ladder floor back up
+                p.size = px;
+                p
+            }
             None => pen.fit(self.label, self.label_w.unwrap_or(2.0 * r + 40.0 * m)),
         };
         text(pen, self.label, vec2(c.x, c.y + r + 22.0 * m), 0.5);
