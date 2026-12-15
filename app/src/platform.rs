@@ -1,5 +1,6 @@
 //! Phone calls into MainActivity through miniquad's JNI env; desktop gets stand-ins.
 use macroquad::time::get_time;
+use crate::ui::local::Local;
 use std::path::PathBuf;
 
 pub fn files_dir() -> Option<PathBuf> {
@@ -73,10 +74,8 @@ pub fn buzz(on: bool, b: Buzz) {
     }
 }
 
-thread_local! {
-    /// The bell in progress: when it began and how many pulses have fired.
-    static BELL: std::cell::Cell<Option<(f64, u8)>> = const { std::cell::Cell::new(None) };
-}
+/// The bell in progress: when it began and how many pulses have fired.
+static BELL: Local<Option<(f64, u8)>> = Local::new(None);
 
 /// Whether the bell's next pulse is due `t` seconds in: three, one every 320 ms (120 ms on, 200 off).
 pub fn bell_due(t: f64, fired: u8) -> bool {

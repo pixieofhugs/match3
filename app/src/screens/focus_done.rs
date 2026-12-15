@@ -6,6 +6,7 @@ use coven_meta::focus::Phase;
 use coven_meta::xp::{self, Progress, Row, Unlock};
 use coven_meta::{caves, kitchen, Save};
 use ui::control::Lit;
+use ui::local::Local;
 
 /// The places a focus session fills (#683): Kitchen (House), Caves and Barn (Map).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -161,10 +162,8 @@ const SPELL: (f32, f32, f32) = (195.0, 206.0, 92.0);
 const LOCKETS: ([f32; 3], f32) = ([57.0, 195.0, 333.0], 686.0);
 const LOCKET_R: (f32, f32) = (35.0, 56.0);
 
-thread_local! {
-    /// When the uncast seal / the unpicked suggested charm first showed with its lesson due.
-    static SINCE: std::cell::Cell<[Option<f32>; 2]> = const { std::cell::Cell::new([None; 2]) };
-}
+/// When the uncast seal / the unpicked suggested charm first showed with its lesson due.
+static SINCE: Local<[Option<f32>; 2]> = Local::new([None; 2]);
 
 /// Whether lesson slot `i` (0 the seal, 1 the charm) has been showing for `after` seconds; `on` false resets it.
 fn waited(i: usize, on: bool, now: f32, after: f32) -> bool {

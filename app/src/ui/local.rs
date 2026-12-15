@@ -80,6 +80,6 @@ mod tests {
     #[test]
     fn few_thread_locals() {
         let n = count(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
-        assert!(n <= 16, "{n} thread_local! statics in app/src (max 16): Android aborts 'out of TLS keys' past 128 pthread keys. Use `static X: Local<T>` from ui::local instead (#1017).");
+        assert!(n <= 9, "{n} thread_local! statics in app/src (max 9, the non-Send texture, sound and font handles): Android aborts 'out of TLS keys' past 128 pthread keys. Use `static X: Local<T>` from ui::local instead (#1017).");
     }
 }
