@@ -21,11 +21,11 @@ pub const LEVEL_PAY: &[Pay] = &[
     Pay { moves: 22, win_pct: 98, left: 11, cleared: [21, 22, 22, 22, 23, 0] }, // 13
     Pay { moves: 11, win_pct: 84, left: 3, cleared: [15, 16, 16, 19, 17, 0] }, // 14
     Pay { moves: 22, win_pct: 100, left: 17, cleared: [14, 13, 14, 14, 0, 0] }, // 15
-    Pay { moves: 30, win_pct: 94, left: 14, cleared: [25, 25, 25, 24, 24, 0] }, // 16
+    Pay { moves: 24, win_pct: 84, left: 9, cleared: [22, 24, 22, 22, 22, 0] }, // 16
     Pay { moves: 22, win_pct: 100, left: 15, cleared: [10, 12, 11, 11, 13, 0] }, // 17
     Pay { moves: 22, win_pct: 98, left: 11, cleared: [22, 24, 22, 24, 23, 0] }, // 18
     Pay { moves: 20, win_pct: 84, left: 7, cleared: [36, 36, 36, 36, 37, 0] }, // 19
-    Pay { moves: 21, win_pct: 72, left: 8, cleared: [34, 33, 35, 35, 34, 0] }, // 20
+    Pay { moves: 20, win_pct: 68, left: 7, cleared: [34, 33, 34, 34, 34, 0] }, // 20
     Pay { moves: 22, win_pct: 100, left: 12, cleared: [42, 42, 41, 44, 0, 0] }, // 21
     Pay { moves: 15, win_pct: 78, left: 6, cleared: [20, 20, 19, 20, 20, 0] }, // 22
     Pay { moves: 30, win_pct: 78, left: 13, cleared: [20, 21, 21, 22, 21, 0] }, // 23
@@ -45,21 +45,21 @@ pub const LEVEL_PAY: &[Pay] = &[
     Pay { moves: 22, win_pct: 100, left: 15, cleared: [11, 13, 12, 14, 13, 0] }, // 37
     Pay { moves: 22, win_pct: 98, left: 12, cleared: [20, 20, 21, 21, 21, 0] }, // 38
     Pay { moves: 18, win_pct: 90, left: 7, cleared: [29, 30, 30, 29, 30, 0] }, // 39
-    Pay { moves: 29, win_pct: 84, left: 11, cleared: [40, 41, 39, 40, 40, 0] }, // 40
+    Pay { moves: 25, win_pct: 76, left: 8, cleared: [39, 39, 39, 38, 40, 0] }, // 40
     Pay { moves: 22, win_pct: 100, left: 17, cleared: [15, 14, 13, 14, 0, 0] }, // 41
-    Pay { moves: 30, win_pct: 92, left: 16, cleared: [17, 21, 19, 17, 18, 0] }, // 42
+    Pay { moves: 24, win_pct: 86, left: 11, cleared: [16, 20, 17, 17, 17, 0] }, // 42
     Pay { moves: 32, win_pct: 96, left: 13, cleared: [40, 40, 39, 41, 40, 0] }, // 43
     Pay { moves: 28, win_pct: 84, left: 9, cleared: [49, 51, 50, 49, 51, 0] }, // 44
     Pay { moves: 27, win_pct: 70, left: 8, cleared: [73, 73, 72, 74, 74, 0] }, // 45
     Pay { moves: 22, win_pct: 100, left: 17, cleared: [20, 21, 22, 21, 0, 0] }, // 46
     Pay { moves: 46, win_pct: 86, left: 19, cleared: [46, 47, 45, 47, 45, 0] }, // 47
-    Pay { moves: 19, win_pct: 84, left: 8, cleared: [19, 21, 21, 19, 22, 0] }, // 48
+    Pay { moves: 17, win_pct: 84, left: 6, cleared: [19, 21, 21, 19, 22, 0] }, // 48
     Pay { moves: 36, win_pct: 96, left: 14, cleared: [98, 100, 99, 101, 0, 0] }, // 49
     Pay { moves: 55, win_pct: 78, left: 16, cleared: [255, 257, 252, 253, 0, 0] }, // 50
     Pay { moves: 55, win_pct: 78, left: 15, cleared: [258, 253, 256, 255, 0, 0] }, // 51
     Pay { moves: 23, win_pct: 78, left: 7, cleared: [126, 129, 126, 127, 0, 0] }, // 52
     Pay { moves: 40, win_pct: 96, left: 14, cleared: [75, 75, 74, 76, 0, 0] }, // 53
-    Pay { moves: 30, win_pct: 74, left: 9, cleared: [24, 25, 23, 24, 25, 25] }, // 54
+    Pay { moves: 28, win_pct: 66, left: 8, cleared: [24, 23, 22, 23, 24, 25] }, // 54
     Pay { moves: 22, win_pct: 100, left: 12, cleared: [16, 18, 18, 20, 20, 0] }, // 55
     Pay { moves: 26, win_pct: 96, left: 16, cleared: [20, 20, 20, 20, 21, 0] }, // 56
     Pay { moves: 21, win_pct: 84, left: 11, cleared: [23, 24, 24, 24, 24, 0] }, // 57
@@ -85,7 +85,7 @@ pub const LEVEL_PAY: &[Pay] = &[
     Pay { moves: 36, win_pct: 58, left: 11, cleared: [82, 85, 82, 83, 85, 0] }, // 77
     Pay { moves: 22, win_pct: 100, left: 18, cleared: [21, 22, 20, 21, 0, 0] }, // 78
     Pay { moves: 36, win_pct: 72, left: 12, cleared: [65, 68, 67, 68, 66, 0] }, // 79
-    Pay { moves: 46, win_pct: 90, left: 12, cleared: [226, 227, 230, 227, 0, 0] }, // 80
+    Pay { moves: 41, win_pct: 76, left: 9, cleared: [217, 218, 220, 218, 0, 0] }, // 80
     Pay { moves: 24, win_pct: 100, left: 19, cleared: [26, 24, 25, 27, 0, 0] }, // 81
     Pay { moves: 33, win_pct: 90, left: 16, cleared: [34, 35, 33, 33, 35, 0] }, // 82
     Pay { moves: 40, win_pct: 82, left: 18, cleared: [24, 25, 25, 26, 24, 0] }, // 83
@@ -93,7 +93,7 @@ pub const LEVEL_PAY: &[Pay] = &[
     Pay { moves: 43, win_pct: 94, left: 16, cleared: [80, 79, 80, 81, 0, 0] }, // 85
     Pay { moves: 59, win_pct: 74, left: 28, cleared: [41, 42, 39, 41, 40, 0] }, // 86
     Pay { moves: 42, win_pct: 92, left: 12, cleared: [72, 69, 69, 74, 0, 0] }, // 87
-    Pay { moves: 19, win_pct: 66, left: 6, cleared: [46, 47, 45, 45, 45, 0] }, // 88
+    Pay { moves: 18, win_pct: 62, left: 6, cleared: [46, 47, 45, 45, 45, 0] }, // 88
     Pay { moves: 22, win_pct: 100, left: 14, cleared: [41, 41, 41, 42, 0, 0] }, // 89
     Pay { moves: 49, win_pct: 82, left: 17, cleared: [65, 64, 65, 64, 65, 0] }, // 90
     Pay { moves: 22, win_pct: 100, left: 18, cleared: [23, 22, 22, 24, 0, 0] }, // 91
@@ -101,8 +101,8 @@ pub const LEVEL_PAY: &[Pay] = &[
     Pay { moves: 36, win_pct: 56, left: 12, cleared: [39, 38, 40, 40, 41, 38] }, // 93
     Pay { moves: 24, win_pct: 100, left: 20, cleared: [10, 11, 13, 12, 0, 0] }, // 94
     Pay { moves: 40, win_pct: 86, left: 15, cleared: [45, 44, 45, 44, 45, 0] }, // 95
-    Pay { moves: 44, win_pct: 92, left: 15, cleared: [119, 121, 118, 120, 0, 0] }, // 96
-    Pay { moves: 40, win_pct: 72, left: 12, cleared: [62, 63, 61, 62, 62, 0] }, // 97
+    Pay { moves: 39, win_pct: 90, left: 10, cleared: [119, 121, 118, 119, 0, 0] }, // 96
+    Pay { moves: 38, win_pct: 68, left: 10, cleared: [61, 62, 60, 61, 61, 0] }, // 97
     Pay { moves: 22, win_pct: 100, left: 13, cleared: [43, 43, 43, 46, 0, 0] }, // 98
     Pay { moves: 78, win_pct: 88, left: 24, cleared: [215, 214, 213, 216, 0, 0] }, // 99
     Pay { moves: 42, win_pct: 64, left: 13, cleared: [97, 98, 98, 101, 97, 0] }, // 100

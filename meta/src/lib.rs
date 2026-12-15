@@ -228,6 +228,9 @@ pub struct Save {
     /// Hidden pity for the lucky moments (#447). Old files start fresh.
     #[serde(default)]
     pub luck: luck::Luck,
+    /// Starshine (#444), the cosmetic currency melted from crystals: never negative, never expires. Old files start at 0.
+    #[serde(default)]
+    pub starshine: u32,
 }
 
 fn yes() -> bool {
@@ -264,8 +267,17 @@ impl Save {
         self.barn.hatching() && self.barn.hatch(self.rewards.next())
     }
 
+    /// Adds `n` starshine (saturating).
+    pub fn credit_starshine(&mut self, n: u32) {
+        self.starshine = self.starshine.saturating_add(n);
+    }
+    /// Spends `n` starshine; false (nothing spent) when short.
+    pub fn spend_starshine(&mut self, n: u32) -> bool {
+        self.starshine.checked_sub(n).map(|left| self.starshine = left).is_some()
+    }
+
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, wins_since_place: 0, ladder: false, woke: vec![], moon_day: None, luck: Default::default(), created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, wins_since_place: 0, ladder: false, woke: vec![], moon_day: None, luck: Default::default(), starshine: 0, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
@@ -348,7 +360,9 @@ impl Save {
             }
             reunion.mess = None; // the cloud-bunny hops off
             brews.credit(min); // the same paid minutes that pay moves; an early stop credits what it earned
+            let was = barn.stages;
             barn.idle_min = barn.credit(min, progress.level());
+            barn.roll_arrivals(was, || rewards.next());
             caves.credit(min);
             kitchen.credit(min);
             if research.credit(min) > 0 && s.attune == Some(garden::SKY) && research.bonus() {
@@ -503,6 +517,19 @@ mod tests {
         let lit = Save::from_json(json).unwrap().barn.stalls.map(|s| s.lit);
         assert_eq!(lit[..3], [barn::Animal::Hen.basket(), barn::Animal::Cow.basket(), barn::Animal::Bees.basket()]);
         assert_eq!(lit[3], 0);
+    }
+
+    #[test]
+    fn starshine_credits_spends_only_what_is_held_and_an_old_save_has_none() {
+        let mut s = Save::from_json(r#"{"version":1,"bank":{"moves":1}}"#).unwrap();
+        assert_eq!(s.starshine, 0);
+        assert!(!s.spend_starshine(1), "short: refused");
+        s.credit_starshine(30);
+        assert!(!s.spend_starshine(31) && s.starshine == 30, "short spends nothing");
+        assert!(s.spend_starshine(30) && s.starshine == 0);
+        s.credit_starshine(u32::MAX);
+        s.credit_starshine(1);
+        assert_eq!(s.starshine, u32::MAX);
     }
 
     #[test]

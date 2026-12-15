@@ -1463,7 +1463,7 @@ async fn main() {
     // screen-local picks: the focus dial (minutes, finger on it), the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let mut face_down = platform::FaceDown::default();
     let (mut touch0, mut drifted, mut missed_logged) = (None::<Vec2>, false, false); // a touch that drifts is a scroll, not fabric (#1030)
-    let (mut focus_pick, mut herb) = (screens::focus_setup::FocusPick { minutes: screens::focus_setup::last_length(&save), ..Default::default() }, [0, 0]);
+    let (mut focus_pick, mut herb) = (screens::focus_setup::FocusPick { minutes: screens::focus_setup::last_length(&save), ..Default::default() }, [dev().herb.as_deref().and_then(|v| v.parse().ok()).unwrap_or(0), 0]);
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     let mut gift_preview = screens::feed::parcel::Preview::from_env();
     let mut barn_home = screens::barn::homecoming::Homecoming::new();
@@ -1519,7 +1519,10 @@ async fn main() {
     if num(&dev().ward).is_some() {
         save.woke.push(coven_meta::wake::Wake::Ward); // desktop testing: the Ward wake has come out (#1134)
     }
-    save.progress.reached = num(&dev().wins).unwrap_or(save.progress.reached);
+    if let Some(n) = num(&dev().wins) {
+        save.progress.reached = n;
+        save.satchel.unlock(n + 1); // desktop testing: SIGILS_WINS opens the satchel items those levels unlock
+    }
     save.tutorial &= !(test_run && dev().tutorial.as_deref() == Some("off")); // desktop testing: the tutorial switched off
     // desktop testing (with SIGILS_BANK): SIGILS_MINT=n adds n mint mana, so a shot run can plant from a fresh save
     save.garden.mana[coven_meta::garden::GREEN as usize] += num(&dev().mint).unwrap_or(0);
@@ -1605,6 +1608,11 @@ async fn main() {
     }
     if let Some(ms) = num(&dev().magic) {
         screens::caves::pin_moment(ms as f32 / 1000.0);
+    }
+    if let Some(ms) = num(&dev().melt) {
+        save.starshine = 340;
+        screens::caves::pin_moment(ms as f32 / 1000.0);
+        screens::caves::pin_melt(&save);
     }
     // desktop testing (with SIGILS_BANK): SIGILS_KITCHEN=n stocks the pantry and amber, sets pumpkin soup and shortcake
     // on the first two burners and credits n focus minutes; SIGILS_KSEL=corn,milk opens setting a pot on the third with
@@ -2079,7 +2087,7 @@ async fn main() {
             Screen::Wardrobe => evs.extend(screens::wardrobe::draw(&mut me, &mut save, &store, &jw)),
             Screen::Records => evs.extend(screens::records::draw(&mut save, &store, &jw)),
             Screen::KitchenPlace => evs.extend(screens::kitchen::draw(&mut save, &store, &jw, bee, [&plants, &mushrooms, &crystals])),
-            Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
+            Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, &save.barn, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
                 let today = today(clock.now);
                 evs.extend(screens::journal::draw(&me, &mut save, &store, &lines, today, &jw))

@@ -6,10 +6,10 @@ use crate::ui::motion;
 use super::*;
 use crate::ui::light;
 use coven_meta::barn::{Lack, Need, Stage};
-use std::cell::OnceCell;
 
 mod blueprint;
 mod visitor;
+pub(super) use visitor::shimmer_texture;
 
 const SURGE: f32 = 0.86;
 /// Each home's name on its plaque and locket.
@@ -79,7 +79,6 @@ pub(crate) struct Homecoming {
     build: Build,
     visit: Visit,
     shimmer: bool,
-    rare_art: OnceCell<Texture2D>,
 }
 
 /// How much of `a`'s bill is paid, for its locket's ring.
@@ -91,7 +90,7 @@ pub(crate) fn share(barn: &coven_meta::barn::Barn, a: Animal) -> f32 {
 /// so the saved-state screens can be shot. The animal whose view to open.
 pub(crate) fn seed(save: &mut Save, step: &str) -> Option<Animal> {
     let a = Animal::Cow;
-    if !["build", "fill", "built", "arrive"].contains(&step) {
+    if !["build", "fill", "built", "arrive", "shimmer", "shimmer-home"].contains(&step) {
         return None;
     }
     save.research.learned.push(a.study());
@@ -104,21 +103,26 @@ pub(crate) fn seed(save: &mut Save, step: &str) -> Option<Animal> {
     for i in 0..pay {
         _ = save.barn.pay(a, i, &mut save.garden, &save.research);
     }
-    if step == "arrive" {
+    if step != "build" && step != "fill" && step != "built" {
         save.barn.credit(1, save.progress.level());
+    }
+    save.barn.shimmer[a as usize] = step.starts_with("shimmer");
+    if step == "shimmer-home" {
+        save.barn.move_in(a, "");
     }
     Some(a)
 }
 
 impl Homecoming {
     pub(crate) fn new() -> Self {
-        Self { animal: None, build: Build::new(Animal::Hen, [true; 2]), visit: Visit::Build, shimmer: false, rare_art: OnceCell::new() }
+        Self { animal: None, build: Build::new(Animal::Hen, [true; 2]), visit: Visit::Build, shimmer: false }
     }
 
     /// Starts the view of `a`'s home from where the save is.
     fn open(&mut self, save: &Save, a: Animal) {
         let stage = save.barn.stages[a as usize];
         self.animal = Some(a);
+        self.shimmer = save.barn.shimmer[a as usize];
         self.build = Build::new(a, if stage == Stage::Empty { save.barn.paid[a as usize] } else { [true; 2] });
         self.visit = if stage == Stage::Due { Visit::Enter } else { Visit::Build };
     }
@@ -179,11 +183,14 @@ impl Homecoming {
         let arrival = age.unwrap_or(0.);
         if matches!(self.visit, Visit::Walking(_)) && arrival >= visitor::LAND {
             let cloud_rect = k.r(72., 214., 127., 68.);
-            cloud(&k, cloud_rect, &["someone found", &format!("the {}!", noun(a))], cloud_rect.y + 12. * m, k.p(169., 351.));
+            let found = format!("the {}!", noun(a));
+            let words = if self.shimmer { ["oh! they", "shimmer!"] } else { ["someone found", found.as_str()] };
+            cloud(&k, cloud_rect, &words, cloud_rect.y + 12. * m, k.p(169., 351.));
         }
         let home = HOMES[a as usize];
         let names = [NAMES[a as usize], CHIPS[a as usize][0], CHIPS[a as usize][1]];
         match self.visit {
+            Visit::Named(..) if self.shimmer => place::plaque(r, &format!("shimmer {}!", a.name()), "kept in your herbarium", m),
             Visit::Named(name, _) => place::plaque(r, name, "at home in the barn", m),
             Visit::Walking(start) if arrival >= visitor::NAMES_AT => {
                 for (i, name) in names.into_iter().enumerate() {
@@ -206,8 +213,8 @@ impl Homecoming {
         for (i, &b) in living.iter().enumerate() {
             let c = lockets(&k, i);
             let lit = save.barn.stall(b).lit > 0;
-            let tap = Locket::new(c, 25. * m, if lit { SUN as usize } else { 5 })
-                .draw(jw, &|p| beast(b, p + vec2(0., 13. * m), 36. * m, 0., 0., 1.))
+            let tap = Locket::new(c, 25. * m, if save.barn.shimmered(b) { Gem::VIOLET } else if lit { SUN as usize } else { 5 })
+                .draw(jw, &|p| beast(b, save.barn.shimmered(b), p + vec2(0., 13. * m), 36. * m, 0., 0., 1.))
                 .tapped;
             place::caption(c, 25. * m, super::name(&save.barn, b), false, 1., m);
             if tap {
@@ -215,9 +222,9 @@ impl Homecoming {
             }
         }
         let c = lockets(&k, living.len());
-        Locket::new(c, 29. * m, gem_on).ring(true).draw(jw, &|p| {
+        Locket::new(c, 29. * m, if self.shimmer && age.is_some_and(|t| t >= visitor::LAND) { Gem::VIOLET } else { gem_on }).ring(true).draw(jw, &|p| {
             if age.is_some_and(|t| t >= visitor::LAND) {
-                beast(a, p + vec2(0., 16. * m), 39. * m, 0., 0., 1.);
+                beast(a, self.shimmer, p + vec2(0., 16. * m), 39. * m, 0., 0., 1.);
             } else {
                 icon::draw(if ready { Icon::Moon(icon::Phase::CRESCENT) } else { Icon::Journal }, p, 22. * m, CREAM);
             }
@@ -335,6 +342,18 @@ mod tests {
         save.barn.credit(25, save.progress.level());
         h.sync(&save, Animal::Cow);
         assert!(matches!(h.visit, Visit::Enter), "the focus came: the cow walks in without a restart");
+    }
+
+    #[test]
+    fn a_shimmer_arrival_opens_as_a_shimmer_and_logs_once_named() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        assert_eq!(seed(&mut save, "shimmer"), Some(Animal::Cow));
+        let mut h = Homecoming::new();
+        h.sync(&save, Animal::Cow);
+        assert!(h.shimmer && matches!(h.visit, Visit::Enter));
+        assert!(!save.barn.shimmered(Animal::Cow));
+        assert!(save.barn.move_in(Animal::Cow, "Clover") && save.barn.shimmered(Animal::Cow));
     }
 
     #[test]

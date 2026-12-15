@@ -91,13 +91,13 @@ Every **New** level above opens with a one-card intro: the element's art, one li
 ## Win rates
 The curve tool is the **Fair** autoplayer (`Game::fair_move`): it judges a move by its first wave only and never peeks at the refill, so it plays closest to a person. The greedy bot (`winrate`) peeks at refills, which flatters jar levels by up to 60 points (#773), so it stays as a reference column only. 200 seeds per level; tier comes from the level file (`hard` line, "medium" in the header, else easy).
 
-The Fair column was rerun for all 100 levels (200 seeds) after #918 and #920; the greedy column (`winrate`) and the tier means were rerun on 2026-12-15 (200 seeds) after squares (#1139) added legal moves and level 9's goals went to 43/43 (#1165); level 9's Fair moves left went 10.8 -> 11.1, and the "before" half of a changed row is still the older run. Bands the Fair column must sit in: easy/relief at least 85%; medium 70-88%; HARD 45-65% and below every medium in its chapter; every HARD followed by relief. An `#[ignore]` test (`tier_matches_fair_band`, `RUNS=100 cargo test --release --test autoplay tier_matches -- --ignored`) fails when a level in 14-100 sits outside its tier's band, with 2.5 standard errors of slack (12.5 points at RUNS=100), so 16 and 68 (medium, 90%) passed while sitting just outside the stated bands (before the 2026-12-15 rerun).
+The Fair column was rerun for all 100 levels (200 seeds) after #918 and #920; the greedy column (`winrate`) and the tier means were rerun on 2026-12-15 (200 seeds) after squares (#1139) added legal moves and level 9's goals went to 43/43 (#1165); level 9's Fair moves left went 10.8 -> 11.1, and the "before" half of a changed row is still the older run. Bands the Fair column must sit in: easy/relief at least 85%; medium 70-88%; HARD 45-65% and below every medium in its chapter; every HARD followed by relief. An `#[ignore]` test (`tier_matches_fair_band`, `RUNS=100 cargo test --release --test autoplay tier_matches -- --ignored`) fails when a level in 14-100 sits outside its tier's band, with 2.5 standard errors of slack (12.5 points at RUNS=100), so 16 and 68 (medium, 90%) passed while sitting just outside the stated bands (before the 2026-12-15 rerun). Squares then pushed mediums 16, 40, 42, 48, 80, 96 to 89-94% and HARD 20, 54, 88, 97 to 67-70%; #1211 trimmed their moves (rows below, "before" is the post-squares run) and reran Fair and greedy at 200 seeds. Level 100 (60%) is inside HARD's band and unchanged.
 
 | tier | levels | Fair | greedy |
 |---|---|---|---|
 | easy | 42 | 98.9% | 98.9% |
-| medium (incl. 2 medium-hard) | 45 | 85.8% | 85.4% |
-| HARD | 13 | 60.1% | 51.0% |
+| medium (incl. 2 medium-hard) | 45 | 84.6% | 84.9% |
+| HARD | 13 | 58.3% | 50.0% |
 
 ### Levels 30-100 retune (#773)
 Jar levels were walls under Fair (49-52 cost about 390 focus minutes together), stone levels 56-58 had 15-27 spare moves, and HARD 54, 60, 69, 87, 88 were easier than their mediums. Fixes are moves only, except level 52, which went to 4 colours (it would have needed 50 moves). Jar levels 50, 51, 59, 71 and 99 were already at 4 colours and there is no per-level jar-charge knob, so they run 55-78 moves. `BURST` is unchanged. Level pay for `sim` (`meta/src/level_pay.rs`) is regenerated from the Fair bot.
@@ -121,11 +121,11 @@ Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown 
 | 13 | easy | 22 | 98% (11.1) | 99.0% |
 | 14 | medium | 11 | 87% (3.4) | 92.5% |
 | 15 | easy | 22 | 100% (17.5) | 100.0% |
-| 16 | medium | 30 | 94% (14.4) | 78.0% |
+| 16 | medium | 30 -> 24 | 94% (14.4) -> 86% (9.5) | 72.5% |
 | 17 | easy | 22 | 100% (15.8) | 100.0% |
 | 18 | easy | 22 | 98% (11.9) | 96.0% |
 | 19 | medium | 20 | 84% (6.9) | 82.0% |
-| 20 | HARD | 21 | 69% (6.3) | 74.0% |
+| 20 | HARD | 21 -> 20 | 69% (6.3) -> 64% (5.8) | 68.5% |
 | 21 | easy | 22 | 99% (12.5) | 100.0% |
 | 22 | medium | 15 | 83% (5.2) | 92.0% |
 | 23 | medium | 30 | 82% (12.8) | 73.0% |
@@ -145,21 +145,21 @@ Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown 
 | 37 | easy | 22 | 100% (15.4) | 100.0% |
 | 38 | easy | 22 | 98% (12.0) | 98.5% |
 | 39 | medium | 13 -> 18 | 66% (3.6) -> 87% (7.4) | 92.0% |
-| 40 | medium | 24 -> 29 | 66% (7.1) -> 89% (11.6) | 88.0% |
+| 40 | medium | 24 -> 25 | 66% (7.1) -> 80% (8.7) | 87.0% |
 | 41 | easy | 22 | 100% (17.1) | 100.0% |
-| 42 | medium | 30 | 91% (15.4) | 79.5% |
+| 42 | medium | 30 -> 24 | 91% (15.4) -> 82% (10.8) | 72.0% |
 | 43 | easy | 32 | 95% (13.7) | 98.0% |
 | 44 | medium | 28 | 86% (9.0) | 76.0% |
 | 45 | HARD | 22 -> 27 | 31% (5.0) -> 62% (6.9) | 73.5% |
 | 46 | easy | 22 | 100% (17.6) | 100.0% |
 | 47 | medium | 46 | 82% (20.1) | 77.5% |
-| 48 | medium | 13 -> 19 | 54% (3.1) -> 90% (7.9) | 95.0% |
+| 48 | medium | 13 -> 17 | 54% (3.1) -> 86% (6.3) | 90.0% |
 | 49 | easy | 24 -> 36 | 57% (5.4) -> 97% (14.4) | 100.0% |
 | 50 | medium | 33 -> 55 | 14% (2.3) -> 86% (14.5) | 100.0% |
 | 51 | medium | 30 -> 55 | 10% (2.9) -> 85% (15.3) | 100.0% |
 | 52 | medium | 38 -> 23 (5 -> 4 colours) | 33% (5.7) -> 86% (6.9) | 99.5% |
 | 53 | easy | 32 -> 40 | 72% (7.1) -> 94% (14.1) | 99.0% |
-| 54 | HARD | 37 -> 30 | 72% (13.1) -> 68% (9.7) | 56.0% |
+| 54 | HARD | 37 -> 28 | 72% (13.1) -> 61% (8.8) | 48.5% |
 | 55 | easy | 22 | 100% (12.7) | 100.0% |
 | 56 | easy | 40 -> 26 | 100% (26.6) -> 94% (16.0) | 78.5% |
 | 57 | medium | 32 -> 21 | 96% (17.6) -> 84% (10.3) | 60.5% |
@@ -185,7 +185,7 @@ Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown 
 | 77 | HARD | 19 -> 36 | 57% (2.6) -> 58% (11.0) | 28.0% |
 | 78 | easy | 22 | 100% (18.0) | 100.0% |
 | 79 | medium | 36 | 75% (11.3) | 64.0% |
-| 80 | medium | 46 | 91% (12.2) | 100.0% |
+| 80 | medium | 46 -> 41 | 91% (12.2) -> 77% (8.9) | 100.0% |
 | 81 | easy | 24 | 100% (18.8) | 100.0% |
 | 82 | medium | 37 -> 33 | 89% (17.3) -> 88% (15.2) | 75.0% |
 | 83 | medium | 40 | 77% (18.3) | 73.0% |
@@ -193,7 +193,7 @@ Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown 
 | 85 | easy | 32 -> 43 | 65% (7.3) -> 96% (16.3) | 98.5% |
 | 86 | medium | 49 -> 59 | 65% (21.5) -> 75% (28.5) | 71.5% |
 | 87 | medium | 46 -> 42 | 88% (16.2) -> 88% (12.4) | 82.5% |
-| 88 | HARD | 19 | 70% (6.4) | 46.0% |
+| 88 | HARD | 19 -> 18 | 70% (6.4) -> 64% (5.9) | 41.5% |
 | 89 | easy | 22 | 100% (14.5) | 100.0% |
 | 90 | medium | 45 -> 49 | 70% (13.5) -> 83% (17.1) | 83.0% |
 | 91 | easy | 22 | 100% (17.6) | 100.0% |
@@ -201,8 +201,8 @@ Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown 
 | 93 | HARD | 42 -> 36 | 69% (14.1) -> 62% (11.5) | 60.0% |
 | 94 | easy | 24 | 100% (20.0) | 100.0% |
 | 95 | medium | 40 | 84% (15.1) | 81.5% |
-| 96 | medium | 32 -> 44 | 44% (5.0) -> 90% (13.4) | 100.0% |
-| 97 | HARD | 34 -> 40 | 62% (10.0) -> 67% (11.4) | 36.0% |
+| 96 | medium | 32 -> 39 | 44% (5.0) -> 80% (9.7) | 97.5% |
+| 97 | HARD | 34 -> 38 | 62% (10.0) -> 61% (10.4) | 40.0% |
 | 98 | easy | 22 | 100% (13.3) | 100.0% |
 | 99 | medium | 62 -> 78 | 58% (10.6) -> 86% (22.8) | 95.5% |
 | 100 | HARD | 25 -> 42 | 48% (5.0) -> 60% (12.9) | 22.5% |

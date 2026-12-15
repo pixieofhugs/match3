@@ -94,6 +94,8 @@ impl Save {
     pub fn grant_dish(&mut self, d: Dish) -> Option<u32> {
         let n = self.kitchen.dishes.get_mut(d as usize).filter(|n| **n > 0 && self.dish_want == Some(d))?;
         *n -= 1;
+        self.luck.tasted(d.flavour());
+        self.luck.lift_gift(); // her wish dish pays double: her next gift is a tier up (#436)
         self.bank.credit(WANT_MOVES_DISH);
         self.roll_wish();
         Some(WANT_MOVES_DISH)

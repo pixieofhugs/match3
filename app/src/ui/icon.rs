@@ -6,7 +6,7 @@ use crate::jewel::{draw_circle, draw_circle_lines, sparkle, Jewels, GEMS, LIGHT,
 use macroquad::prelude::*;
 use crate::stage::{draw_ellipse, draw_line, draw_rectangle, draw_triangle};
 use crate::ui::text::{text, Drop, Style};
-use crate::ui::theme::{fade, mix, ART_OUTLINE, CREAM, CREAM_GLOW, CREAM_PALE, GLOW_LAVENDER, LAMP, NIGHT_DISC, SILVER};
+use crate::ui::theme::{fade, mix, ART_OUTLINE, CREAM, CREAM_GLOW, CREAM_PALE, GLOW_LAVENDER, LAMP, NIGHT_DISC, SHARD_FACET, SHARD_RIM, SILVER};
 pub use coven_meta::body_charm::Glyph;
 use std::f32::consts::TAU;
 
@@ -123,6 +123,29 @@ fn curves(start: (f32, f32), segs: &[[(f32, f32); 3]]) -> Vec<(f32, f32)> {
     }
     pts
 }
+/// One starshine (#444): a solid gold four-point star shard, outer radius `r`, inner 0.42 of it, cut with four cream
+/// facets and a thin white rim, `a` the opacity. `halo` adds the soft gold glow, only at large sizes (never in the chip
+/// or on a price tag). It means starshine and nothing else; sparkles stay thin white crosses (#601).
+pub fn shard(at: Vec2, r: f32, halo: bool, a: f32) {
+    let pt = |i: usize| {
+        let ang = i as f32 * TAU / 8.0 - TAU / 4.0;
+        at + Vec2::from_angle(ang) * r * if i.is_multiple_of(2) { 1.0 } else { 0.42 }
+    };
+    if halo {
+        Jewels::new().glow(at, r * 1.4, fade(LAMP, 0.35 * a));
+    }
+    for i in 0..8 {
+        draw_triangle(at, pt(i), pt(i + 1), fade(LAMP, a));
+    }
+    for i in (0..8).step_by(2) {
+        draw_triangle(at, pt(i), pt(i + 1), fade(SHARD_FACET, 0.85 * a));
+    }
+    for i in 0..8 {
+        let (p, q) = (pt(i), pt(i + 1));
+        draw_line(p.x, p.y, q.x, q.y, (r * 0.05).max(1.0), fade(SHARD_RIM, a));
+    }
+}
+
 fn rounded_rect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Vec<(f32, f32)> {
     let cs = [(x + w - r, y + r, -0.25), (x + w - r, y + h - r, 0.0), (x + r, y + h - r, 0.25), (x + r, y + r, 0.5)];
     cs.iter().flat_map(|&(cx, cy, a0)| (0..=4).map(move |i| (a0 + i as f32 / 16.0) * TAU).map(move |a| (cx + r * a.cos(), cy + r * a.sin()))).collect()

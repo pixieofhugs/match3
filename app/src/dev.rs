@@ -34,8 +34,10 @@ knobs! {
     attune = "SIGILS_ATTUNE",
     /// `SIGILS_AWAY=1` makes this launch a return after 4 days; `seen` skips its reunion.
     away = "SIGILS_AWAY",
-    /// `SIGILS_BARN=n` lights every awake animal's lantern and credits n focus minutes; `build|fill|built|arrive` sets the cow stall to that step and opens it; `golden|egg|hatch|shimmer-chick` sets the hen to that golden-egg step.
+    /// `SIGILS_BARN=n` lights every awake animal's lantern and credits n focus minutes; `build|fill|built|arrive|shimmer|shimmer-home` sets the cow stall to that step and opens it; `golden|egg|hatch|shimmer-chick` sets the hen to that golden-egg step.
     barn = "SIGILS_BARN",
+    /// `SIGILS_HERB=n` opens the herbarium on tab n (4 is the barn's page).
+    herb = "SIGILS_HERB",
     /// `SIGILS_BLOOM=r` fills the free pots and blooms them all with roll r (0 shimmers).
     bloom = "SIGILS_BLOOM",
     /// `SIGILS_BODY_SWAP=1` loads the Body face from the first handwriting.
@@ -114,6 +116,8 @@ knobs! {
     luck = "SIGILS_LUCK",
     /// `SIGILS_MAGIC=ms` holds the Caves' crystal magic moment that many ms in.
     magic = "SIGILS_MAGIC",
+    /// `SIGILS_MELT=ms` holds the Caves' melt into starshine that many ms in (with `SIGILS_CAVES`), over a balance of 340.
+    melt = "SIGILS_MELT",
     /// `SIGILS_MINT=n` adds n mint mana.
     mint = "SIGILS_MINT",
     /// `SIGILS_MOVES=n` leaves n moves on the board.
@@ -172,7 +176,7 @@ knobs! {
     ward = "SIGILS_WARD",
     /// `SIGILS_WATER=1` makes the garland water-only, like a new save.
     water = "SIGILS_WATER",
-    /// `SIGILS_WINS=n` sets the furthest level won.
+    /// `SIGILS_WINS=n` sets the furthest level won (and opens the satchel items it unlocks).
     wins = "SIGILS_WINS",
     /// `SIGILS_WIN_T=s` pins Win's moment at s seconds.
     win_t = "SIGILS_WIN_T",
