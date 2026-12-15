@@ -5,6 +5,7 @@ import javax.microedition.khronos.opengles.GL10;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AppOpsManager;
 import android.app.NotificationManager;
 import android.app.usage.UsageEvents;
@@ -514,6 +515,22 @@ public class MainActivity extends Activity {
             out.append(e.getTimeStamp()).append(t == UsageEvents.Event.ACTIVITY_RESUMED ? " + " : " - ")
                 .append(e.getPackageName()).append('/').append(e.getClassName()).append('\n');
         }
+        return out.toString();
+    }
+
+    // #1047: how the last few processes ended, newer than the last call: "<reason> <status> <epoch_ms>" per line.
+    // Pulled by Rust at launch (no early-call ordering problem); the newest timestamp is stored so each exit shows once.
+    public String newExits() {
+        if (Build.VERSION.SDK_INT < 30) return "";
+        SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        long seen = prefs.getLong("lastExitSeen", 0), newest = seen;
+        StringBuilder out = new StringBuilder();
+        for (android.app.ApplicationExitInfo e : getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(getPackageName(), 0, 5)) {
+            if (e.getTimestamp() <= seen) continue;
+            out.append(e.getReason()).append(' ').append(e.getStatus()).append(' ').append(e.getTimestamp()).append('\n');
+            newest = Math.max(newest, e.getTimestamp());
+        }
+        prefs.edit().putLong("lastExitSeen", newest).apply();
         return out.toString();
     }
 
