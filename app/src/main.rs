@@ -1842,6 +1842,7 @@ async fn main() {
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::BarnPlace => evs.extend(screens::barn::draw(&mut save, &store, &jw)),
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
+            Screen::House if screens::coop_study::enabled() => evs.extend(screens::coop_study::draw(&jw)),
             Screen::House => evs.extend(screens::house_map::draw(screens::house_map::Which::House, &save, &jw)),
             Screen::Map => evs.extend(screens::house_map::draw(screens::house_map::Which::Map, &save, &jw)),
             Screen::Wardrobe => evs.extend(screens::wardrobe::draw(&mut me, &mut save, &store, &jw)),
@@ -2115,6 +2116,9 @@ async fn main() {
                 log::log("nav", &format!("focus_from_garden_secs={}", clock.now.saturating_sub(garden_since)));
             }
             from = screens::garden::opened_from(from, mode, to);
+            if to != mode && (mode == Screen::House || to == Screen::House) && screens::coop_study::enabled() {
+                screens::coop_study::visit(to == Screen::House);
+            }
             if to == Screen::BarnPlace && mode != to {
                 screens::barn::open(page_pin(), save.barn.first_ready(save.progress.level().max(coven_meta::barn::Animal::Hen.arrives())));
             }

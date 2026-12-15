@@ -53,9 +53,9 @@ pub(super) fn float_home(i: usize, from: Vec2) {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tray_at(jw: &Jewels, k: &Mock, key: u8, n: usize, area: Rect, target: Rect, any: bool, lift: &dyn Fn(usize) -> bool, item: &dyn Fn(usize, Vec2, f32, bool)) -> Option<(usize, Vec2, bool)> {
     let m = k.m;
-    let y = k.p(0.0, 752.0).y;
+    let y = area.y + 44.0 * m;
     // the tray itself: a soft silver shelf line in light
-    light(&[vec2(area.x + 15.0 * m, k.p(0.0, 800.0).y), vec2(area.right() - 15.0 * m, k.p(0.0, 800.0).y)], 1.0, SILVER, 0.35, m);
+    light(&[vec2(area.x + 15.0 * m, area.bottom() - 28.0 * m), vec2(area.right() - 15.0 * m, area.bottom() - 28.0 * m)], 1.0, SILVER, 0.35, m);
     let shelf = super::parts::shelf(key, area, n, 78.0 * m, 0);
     shelf.clip();
     let (press, down, pos, made_up) = super::feed::hand(k);
@@ -81,7 +81,7 @@ pub(super) fn tray_at(jw: &Jewels, k: &Mock, key: u8, n: usize, area: Rect, targ
         }
     }
     shelf.unclip();
-    shelf.dots(jw, area.center().x, k.p(0.0, 830.0).y, m, get_time() as f32);
+    shelf.dots(jw, area.center().x, area.bottom() + 2.0 * m, m, get_time() as f32);
     if let Some((i, from, t0)) = home {
         let u = ((get_time() - t0) / super::feed::FLOAT_HOME).min(1.0) as f32;
         if u >= 1.0 {

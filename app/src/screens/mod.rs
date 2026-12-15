@@ -6,6 +6,7 @@ use crate::*;
 pub mod apps;
 pub mod bank_empty;
 pub mod barn;
+pub mod coop_study;
 pub mod bloom;
 pub mod board;
 pub mod body_charms;

@@ -350,3 +350,13 @@ pub const SOUP: [Color; 12] = [
 pub const WIN_RING: Color = hex(0xffb38a);
 /// A level she keeps losing: its ring and the tint behind its number.
 pub const STRUGGLED: Color = hex(0x5f8f9a);
+
+
+// Take A's desk and rose-lit tracing paper (#577).
+pub const STUDY_INK: Color = hex(0xff9ecc);
+pub const STUDY_PAPER: Color = hex(0x1c214d);
+pub const STUDY_GRID: Color = Color::new(0.30, 0.34, 0.62, 0.35);
+pub const STUDY_RAFTERS: Color = hex(0x291a42);
+pub const STUDY_WALL: Color = hex(0x3d244d);
+pub const STUDY_DESK: Color = hex(0x5c383d);
+pub const STUDY_DESK_RIM: Color = hex(0x80524d);
