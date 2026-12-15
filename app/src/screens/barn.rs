@@ -238,7 +238,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
                 PICK.set(i);
             }
         } else if let (Some(lv), true) = (sleeping, i == awake.len()) {
-            place::sleeping(jw, c, r, &format!("lv {lv}"), &format!("someone new is coming at lv {lv}! \u{2728}"), m);
+            place::sleeping(jw, c, r, &format!("moon {lv}"), &format!("someone new is coming at moon {lv}! \u{2728}"), m);
         } else {
             door(jw, &k, c, r, now);
         }
@@ -284,7 +284,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
             if level >= coven_meta::kitchen::wakes() {
                 ev = Some(Event::OpenKitchen); // the Kitchen cooks with these goods
             } else {
-                why_not(&format!("eggs keep for the kitchen, it wakes at lv {} \u{2728}", coven_meta::kitchen::wakes()));
+                why_not(&format!("eggs keep for the kitchen, it wakes at moon {} \u{2728}", coven_meta::kitchen::wakes()));
             }
         }
     }

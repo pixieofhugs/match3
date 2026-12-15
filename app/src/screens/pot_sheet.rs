@@ -230,7 +230,7 @@ pub fn draw(pick: &mut (usize, u8), save: &mut Save, store: &crate::store::Store
         let r = Rect::new(c.x - 26.0 * m, c.y - 30.0 * m, 52.0 * m, 72.0 * m);
         if !job {
             let wakes = coven_meta::xp::level_of(coven_meta::xp::Unlock::Colour(i as u8));
-            blocked(r, &wakes.map_or(format!("{name} magic is still asleep ✨"), |lv| format!("{name} magic is napping till lv {lv} ✨")));
+            blocked(r, &wakes.map_or(format!("{name} magic is still asleep ✨"), |lv| format!("{name} magic is napping till moon {lv} ✨")));
         } else if tapped(r) {
             pick.1 = i as u8;
         }

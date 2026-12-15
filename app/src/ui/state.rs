@@ -17,6 +17,8 @@ pub enum State<'a> {
     Pressed,
     Disabled { why: &'a str },
     Locked { why: &'a str, at_level: Option<u32> },
+    /// Locked until her moon (#879) reaches `at`: the same look, worded "moon N". Its tap line is the caller's.
+    Moon { at: Option<u32> },
     Soon,
 }
 
@@ -89,6 +91,7 @@ impl<'a> State<'a> {
             // the veil is the control's own shape, not a pill laid over it
             State::Disabled { .. } => shape.grown(1.0 * m).fill(HALO_DARK.with_alpha(0.55)),
             State::Locked { at_level, .. } => lock(shape, icon::Icon::Locked, WHITE, at_level.map(|n| format!("lv {n}")), m),
+            State::Moon { at } => lock(shape, icon::Icon::Locked, WHITE, at.map(|n| format!("moon {n}")), m),
             State::Soon => lock(shape, icon::Icon::Moon(icon::Phase::CRESCENT), MOON_GLOW, Some("soon".into()), m),
             State::Normal | State::Pressed => {}
         }

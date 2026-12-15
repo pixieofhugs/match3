@@ -57,7 +57,7 @@ pub fn list(wish: &str, soon: bool, ask: bool, next: Option<(u32, String)>) -> V
     v.extend((!wish.is_empty()).then(|| wish.to_string()));
     v.extend(soon.then(|| "my plant is almost ready to bloom!".to_string()));
     v.extend(ask.then(|| "i have a question for you in the journal!".to_string()));
-    v.extend(next.map(|(at, what)| format!("at level {at}: {what}!")));
+    v.extend(next.map(|(at, what)| format!("at moon {at}: {what}!")));
     v
 }
 
@@ -216,7 +216,7 @@ mod tests {
     #[test]
     fn the_wish_comes_first_then_what_is_true_now() {
         let v = list("i want a bok choy", true, true, Some((4, "the caves wake".into())));
-        assert_eq!(v, ["i want a bok choy", "my plant is almost ready to bloom!", "i have a question for you in the journal!", "at level 4: the caves wake!"]);
+        assert_eq!(v, ["i want a bok choy", "my plant is almost ready to bloom!", "i have a question for you in the journal!", "at moon 4: the caves wake!"]);
         assert_eq!(list("wish", false, false, None), ["wish"]);
     }
 

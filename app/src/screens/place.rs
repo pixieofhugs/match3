@@ -71,13 +71,17 @@ pub fn progress_ring(c: Vec2, r: f32, gem: usize, f: f32, m: f32) {
     }
 }
 
-/// A sleeping slot in the picker: a crescent moon in a dim locket, captioned with when it wakes (`when`, "lv 6"); a tap
+/// A sleeping slot in the picker: a crescent moon in a dim locket, captioned with when it wakes (`when`, "moon 6" in gold); a tap
 /// says `why`.
 pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, when: &str, why: &str, m: f32) {
     locket(jw, c, r, m, 0.6, None, false);
     draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.9));
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), c, 18.0 * m, BLANK);
-    caption(c, r, when, false, 0.6, m);
+    if when.starts_with("moon") {
+        text(Style::Caption.px(12.0 * m).tint(fade(LAMP, 0.9)), when, vec2(c.x, c.y + r + 22.0 * m), 0.5); // her moon is gold (#879)
+    } else {
+        caption(c, r, when, false, 0.6, m);
+    }
     blocked(round_hit(c, r + 10.0 * m), why);
 }
 

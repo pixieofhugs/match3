@@ -48,9 +48,9 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
                 *sel = [i, 0];
             }
         } else {
-            // the lock and its "lv N" are State::Locked's, on the part of the ribbon you can see; the name waits in the tap hint
-            State::Locked { why: "", at_level: opens_at(cat) }.paint(None, Shape::Rrect(Rect::new(r.x, r.y + n, r.w, page.y - r.y - n), 6.0 * m), m);
-            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{label} are still growing ✨"), |lv| format!("{label} are napping till lv {lv} ✨")));
+            // the lock and its "moon N" are State::Locked's, on the part of the ribbon you can see; the name waits in the tap hint
+            State::Moon { at: opens_at(cat) }.paint(None, Shape::Rrect(Rect::new(r.x, r.y + n, r.w, page.y - r.y - n), 6.0 * m), m);
+            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{label} are still growing ✨"), |lv| format!("{label} are napping till moon {lv} ✨")));
         }
     }
     rrect_fill(Rect::new(page.x + 4.0 * m, page.y + 6.0 * m, page.w, page.h), 14.0 * m, |_| SHADOW_DEEP.with_alpha(0.6));

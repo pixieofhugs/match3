@@ -191,7 +191,7 @@ fn status(name: &str, s: &coven_meta::Save, lit: bool) -> String {
     }
 }
 
-/// A sleeping place's tap bubble: how far off it is (one XP a focused minute), never the "wakes at lv N" label.
+/// A sleeping place's tap bubble: how far off it is (one XP a focused minute), never the "wakes at moon N" label.
 fn wake_why(lv: u32, xp: u32) -> String {
     match coven_meta::xp::xp_for(lv).saturating_sub(xp) {
         0..=25 => "one more focus wakes it \u{2728}".into(),
@@ -230,7 +230,7 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
     let (ty, t) = (c.y + if name == "research" { 54.0 } else { 64.0 * sc } * m, ease((u - 0.5) / 0.4));
     text(Style::SectionLabel.px(15.0 * m).tint(fade(if go.is_some() { CREAM } else { SILVER }, t)), name, vec2(c.x, ty), 0.5);
     let line = match (wakes, go) {
-        (Some(lv), _) => format!("wakes at lv {lv}"),
+        (Some(lv), _) => format!("wakes at moon {lv}"),
         (_, None) => "soon".into(),
         _ => status(name, s, lit),
     };
