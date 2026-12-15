@@ -182,7 +182,7 @@ pub(crate) fn colour(name: &str) -> Color {
         "garden" => Gem::MINT,
         "barn" => Gem::SUN,
         "kitchen" => Gem::AMBER,
-        "research" => Gem::ROSE,
+        "research" => Gem::SKY,
         "wardrobe" | "record player" => Gem::SKY,
         _ => Gem::VIOLET,
     }]

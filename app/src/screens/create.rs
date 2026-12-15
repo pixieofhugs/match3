@@ -140,7 +140,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
             text(Style::Label.px(13.0 * m).tint(SILVER), label, vec2(r.center().x, r.y + 52.0 * m), 0.5);
         };
         if Tile::new(k.r(16.0 + i as f32 * 123.3, 464.0, 111.3, 70.0), me.outfit as usize == i).draw(jw, &card).tapped {
-            (me.worn, me.outfit) = (Some(i as u8), i as u8); // the chibi wears it and main.rs dresses the rig from `outfit`
+            (me.worn, me.outfit) = (Some(i as u8), i as u8); // the chibi art comes from `chibi::Art::worn(&me)`
         }
     }
 
