@@ -136,10 +136,16 @@ fn todo(save: &Save, i: usize) -> Option<&'static str> {
         (None, _) if c.sleeps_till(i, save.progress.level(), &save.satchel.unlocked).is_some() => None,
         (None, _) if i < CRYSTAL_NOOKS => Some("grow a crystal"),
         (None, _) => Some("plant a mushroom"),
+        (Some(Bud::Crystal(_)), Some(0)) if caves::satchel_full(&save.satchel) => None, // the bench rests; melting is the only job left
         (Some(Bud::Crystal(_)), Some(0)) => Some("use its magic"),
         (_, Some(0)) => Some(PICK_IT),
         _ => None, // growing: the rush is a sweep along the picker row (#688), not a plate
     }
+}
+
+/// Whether nook `i` offers the "melt it" plate: any grown crystal, even when `todo` has no job for it.
+fn melts(save: &Save, i: usize) -> bool {
+    matches!(save.caves.nooks[i].bud, Some(Bud::Crystal(_))) && save.caves.ready(i)
 }
 
 /// The magic moment running, as (seconds in, its nook, the crystal, the charm it made).
@@ -274,11 +280,13 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         place::ghost(jw, &spots, e, m, now); // teaches the sweep, the way to pick by finger (#768)
     }
     // "pick it" is the hero tap and the sweep, never a plate (#768)
-    if let (true, Some(label)) = (idle, todo(save, pick).filter(|&l| l != PICK_IT)) {
-        // a grown crystal has two uses: set into a charm, or melt into starshine (#444)
-        let crystal = matches!(save.caves.nooks[pick].bud, Some(Bud::Crystal(_))) && save.caves.ready(pick);
-        if place::plate_at(jw, &k, label, VIOLET, e, 20.0, if crystal { 150.0 } else { 252.0 }, State::Normal) {
-            act(save, store, pick);
+    if idle {
+        // a grown crystal has two uses: set into a charm, or melt into starshine (#444); a full satchel leaves only the melt
+        let crystal = melts(save, pick);
+        if let Some(label) = todo(save, pick).filter(|&l| l != PICK_IT) {
+            if place::plate_at(jw, &k, label, VIOLET, e, 20.0, if crystal { 150.0 } else { 252.0 }, State::Normal) {
+                act(save, store, pick);
+            }
         }
         if crystal && place::plate_at(jw, &k, "melt it", VIOLET, e, 178.0, 94.0, State::Normal) {
             melt(save, store, pick);
@@ -475,13 +483,13 @@ fn act(save: &mut Save, store: &Store, i: usize) {
                 store.write(save);
                 MOMENT.set(Some((get_time(), i, c, k)));
             }
-            None if caves::satchel_full(&save.satchel) => {
-                crate::log::log("plate_refused", "reason=satchel_full");
-                why_not(&format!("satchel full \u{b7} use a charm or melt it to {STARSHINE_NAME} \u{2728}"));
-            }
-            None => {
+            None if caves::charm_for(c, &save.satchel.unlocked).is_none() => {
                 crate::log::log("plate_refused", "reason=no_charm");
                 why_not(&format!("the charm bench is napping till level {} \u{2728}", caves::charms_wake()));
+            }
+            None => {
+                crate::log::log("plate_refused", "reason=satchel_full");
+                why_not(&format!("satchel full \u{b7} use a charm or melt it to {STARSHINE_NAME} \u{2728}"));
             }
         },
         (Some(Bud::Plant(_)), true) => pick_mushroom(save, store, i, Mock::new().p(195.0, 360.0), 160.0),
@@ -863,6 +871,8 @@ mod tests {
         s.satchel.uses[0] = caves::BENCH_CAP;
         assert_eq!(plaque_text(&s, 0).1, format!("satchel full \u{b7} melt it to {STARSHINE_NAME}"));
         assert!(!starts_sweep(&s, 0), "the full bench takes nothing");
+        assert_eq!(todo(&s, 0), None, "no plate for an action the full bench refuses");
+        assert!(melts(&s, 0), "a full satchel still offers the melt");
         s.satchel.uses[0] = 0;
         assert_eq!(plaque_text(&s, 3).1, format!("{} focused min to grow again", caves::MUSHROOM_MIN - 5));
         assert_eq!(todo(&s, 3), None, "no violet to help");

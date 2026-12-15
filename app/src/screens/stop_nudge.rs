@@ -12,8 +12,8 @@ pub fn figures(t: &Today) -> String {
     format!("focused today {} · played today {}", mins(t.focused_min()), mins(t.played_min()))
 }
 
-/// Whether arriving at `to` raises the nudge. A due card (BreakOver) already asks her to stop, and its Garden
-/// (`card` maps the GardenPlace a level end lands on) would turn the nudge's "Garden" into that card, so the nudge waits until no card is due.
+/// Whether arriving at `to` raises the nudge. A due card (BreakOver) already offers play or focus once, and
+/// (`card` maps the GardenPlace a level end lands on) would turn the nudge's focus plate into that card, so the nudge waits until no card is due.
 pub fn shows(to: Screen, card: Option<Screen>, due: bool) -> bool {
     matches!(to, Screen::Win | Screen::OutOfMoves) && card.is_none() && due
 }
@@ -61,10 +61,9 @@ mod tests {
     }
 
     #[test]
-    fn twenty_minutes_of_play_raises_it_on_a_ladder_save() {
+    fn twenty_minutes_of_play_raises_it() {
         let _serial = crate::ui::local::serial();
         let mut save = coven_meta::Save::new();
-        save.ladder = true;
         let t0 = 1_700_000_000;
         (t0..=t0 + coven_meta::today::NUDGE_SECS).for_each(|n| _ = save.today.tick(n, 0, true));
         assert!(shows(Screen::Win, None, save.today.nudge_due()));

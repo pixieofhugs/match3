@@ -405,7 +405,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
         jw.glow(c, r * 1.4, fade(GLOW_GOLD, if v.i == pick && n > 1 { 0.5 } else { 0.22 }));
         if let Some(b) = save.garden.bloom_in(v.i) {
             if b.shimmer || v.bud.is_some_and(rare) {
-                shimmer(jw, c, r, if motion::reduced() { 0.0 } else { now });
+                shimmer(jw, c, r, now);
             }
             if b.new || !b.seen {
                 let st = c + vec2(-r * 0.9, -r * 1.1);
@@ -1007,6 +1007,7 @@ fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, spots: &[(Ve
 
 /// The shimmer: a soft glow and four sparkles circling `c`, `r` out. Drawn over a shimmer bloom anywhere it shows.
 pub fn shimmer(jw: &Jewels, c: Vec2, r: f32, now: f32) {
+    let now = if motion::reduced() { 0.0 } else { now }; // every caller rests under reduced motion
     // at locket size the soft glow vanished into the locket's own glow, so it grows wider and brighter there (#711)
     let (gr, ga) = if r < screen_width() * 0.1 { (2.2, 0.7) } else { (1.6, 0.35) };
     jw.glow(c, r * gr, GLOW_WARM.with_alpha(ga + 0.1 * (now * 2.0).sin()));
