@@ -95,8 +95,9 @@ struct Play {
     held: f32,
     blocked_swipe: Option<BlockedSwipe>,
     dust: Vec<Dust>,
-    /// Gauge per goal: motes arrived (shown fill eases toward it), total, pulse.
+    /// Motes that have landed per goal (the shown fill eases toward it); `jewel::MOTES_PER_GEM` motes make one jewel.
     arrived_motes: Vec<u32>,
+    /// When each goal's socket sealed, for the 0.34 s tick and the end-card hold.
     goal_finished_at: Vec<Option<f32>>,
     shown_fill: Vec<f32>,
     totals: Vec<f32>,
@@ -821,7 +822,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     let targets = gauge_targets(pl, u);
     for g in jewel::step_dust(&mut pl.dust, &targets, dt, u) {
         if let Some(f) = pl.arrived_motes.get_mut(g) {
-            *f += 1; // 7 motes per jewel; a blocker's chip counts from the board, so its dust only lands
+            *f += 1; // jewel::MOTES_PER_GEM motes per jewel; a blocker's chip counts from the board, so its dust only lands
             pl.pulse[g] = 1.0;
         }
     }
