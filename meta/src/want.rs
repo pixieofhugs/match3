@@ -109,11 +109,20 @@ impl Save {
     fn roll_wish_with(&mut self, roll: u64) {
         self.want = Some(self.next_want(roll));
         let level = self.progress.level();
-        let pool: Vec<Dish> = Dish::NAMED.into_iter().filter(|d| d.open(level) && Some(*d) != self.dish_want).collect();
+        let pool: Vec<Dish> = Dish::NAMED.into_iter().filter(|d| d.open(level, &self.barn) && Some(*d) != self.dish_want).collect();
         let dish = pool.get(roll.rotate_left(29) as usize % pool.len().max(1)).copied();
         self.dish_want = dish.filter(|_| level >= crate::kitchen::wakes() && roll.rotate_left(13) % 3 < 2);
         let first_plant = self.dish_want.and_then(|d| d.ingredients().iter().find_map(|i| if let Ingredient::Plant(s) = i { Some(*s) } else { None }));
         self.want = first_plant.or(self.want);
+    }
+
+    /// The first harvest of `s` (#866): the recipe it reveals, now saved as taught. None once `s` has taught one, or when nothing fits yet.
+    pub fn reveal_harvest(&mut self, s: Species) -> Option<Dish> {
+        let held = |i: Ingredient| i.held(&self.garden, &self.barn) > 0;
+        let d = self.kitchen.reveal_for(s, self.progress.level(), &self.barn, held)?;
+        self.kitchen.revealed_crops.push(s);
+        self.kitchen.revealed.push(d);
+        Some(d)
     }
 
     /// Where `i` is, for the dish wish's bubbles.
@@ -247,6 +256,18 @@ mod tests {
     }
 
     #[test]
+    fn a_new_save_wishes_for_no_dish_from_a_home_not_built() {
+        use crate::barn::{Animal, Stage};
+        let honey = |d: Dish| d.ingredients().contains(&Ingredient::Barn(Animal::Bees));
+        let mut s = Save::new();
+        s.progress.xp = crate::xp::xp_for(Animal::Bees.arrives().max(5));
+        let rolls = |s: &mut Save| (0..2_000u64).filter_map(|roll| { s.dish_want = None; s.roll_wish_with(roll * 7_919); s.dish_want }).collect::<Vec<_>>();
+        assert!(!rolls(&mut s).into_iter().any(honey), "no hive, no honey wish");
+        s.barn.stages[Animal::Bees as usize] = Stage::Home;
+        assert!(rolls(&mut s).into_iter().any(honey), "the bees moved in: honey dishes come back");
+    }
+
+    #[test]
     fn dish_wishes_wait_for_the_kitchen_and_come_about_two_in_three() {
         let mut s = Save::new();
         s.progress.xp = crate::xp::xp_for(crate::kitchen::wakes() - 1);
@@ -258,7 +279,7 @@ mod tests {
             assert_eq!(s.dish_want, None, "no dish wish before the Kitchen wakes");
         }
         s.progress.xp = crate::xp::xp_for(crate::kitchen::wakes());
-        let dishes = (0..3_000u64).filter(|&roll| { s.dish_want = None; s.roll_wish_with(roll * 7_919); s.dish_want.is_some_and(|d| d.open(s.progress.level())) }).count();
+        let dishes = (0..3_000u64).filter(|&roll| { s.dish_want = None; s.roll_wish_with(roll * 7_919); s.dish_want.is_some_and(|d| d.open(s.progress.level(), &s.barn)) }).count();
         assert!((1_800..2_200).contains(&dishes), "{dishes} of 3000");
         assert!(s.want.is_some_and(|w| crate::xp::seed_open(w, s.progress.level())));
     }

@@ -1,5 +1,5 @@
 //! ADR 0003 rule 8: every save a shipped build wrote still loads. One fixture per layout era in tests/saves/.
-use coven_meta::{garden::Species, garden::Bud, kitchen::Dish, research::Study, xp, Save};
+use coven_meta::{barn::Stage, garden::Species, garden::Bud, kitchen::Dish, research::Study, xp, Save};
 
 fn load(name: &str) -> Save {
     let p = format!("{}/tests/saves/{name}/save.json", env!("CARGO_MANIFEST_DIR"));
@@ -58,13 +58,22 @@ fn current_save_loads_and_round_trips() {
     let f = s.focus.as_ref().unwrap();
     assert_eq!((f.awake.clone(), f.welcomed), (vec![(1781600, 1781660)], true));
     assert_eq!((s.kitchen.book.clone(), s.kitchen.left(0), s.kitchen.dishes[Dish::Punch as usize]), (vec![Dish::PumpkinSoup], Some(6), 1));
+    assert_eq!((s.kitchen.revealed_crops.clone(), s.kitchen.revealed.clone()), (vec![Species::Corn], vec![Dish::CornMuffins]));
     assert_eq!((s.research.tubes[0].study, s.research.tubes[0].done_min, s.research.learned.clone()), (Some(Study::Hive), 12, vec![Study::Coop]));
+    assert_eq!((s.barn.stages, s.barn.paid[2], s.barn.names[1].as_str(), s.garden.hay), ([Stage::Empty, Stage::Home, Stage::Built, Stage::Empty], [true, false], "Biscuit", 3));
     assert_eq!(Save::from_json(&s.to_json()), Ok(s.clone()));
     assert_ne!(s.luck, Default::default(), "the luck counters survive");
     // serde fills a missing field with its default, so the round trip alone can't tell a stale fixture: compare the JSON itself
     let fixture = std::fs::read_to_string(format!("{}/tests/saves/v1_current/save.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let (old, new): (serde_json::Value, serde_json::Value) = (serde_json::from_str(&fixture).unwrap(), serde_json::from_str(&s.to_json()).unwrap());
     assert_eq!(old, new, "the Save layout changed: add a new fixture era");
+}
+
+#[test]
+fn no_reveals_era_save_has_revealed_no_recipes() {
+    let s = load("v1_no_reveals");
+    assert_eq!((s.bank.moves, s.kitchen.book.clone()), (77, vec![Dish::PumpkinSoup]), "from before #866's reveal: nothing is revealed yet");
+    assert!(s.kitchen.revealed_crops.is_empty() && s.kitchen.revealed.is_empty());
 }
 
 #[test]
@@ -77,7 +86,7 @@ fn no_dish_want_era_save_keeps_its_crop_wish() {
 fn harvest_era_save_gets_an_empty_barn() {
     let s = load("v1_harvest");
     assert_eq!((s.bank.moves, s.progress.level()), (77, 5));
-    assert_eq!(s.barn, Default::default(), "from before the Barn: an empty one");
+    assert!(s.barn.stalls.iter().all(|t| *t == Default::default()) && s.barn.pantry == [0; 4], "from before the Barn: an empty one");
 }
 
 #[test]
@@ -245,4 +254,16 @@ fn no_luck_era_save_starts_with_fresh_pity() {
     let s = load("v1_no_luck");
     assert_eq!((s.bank.moves, &s.luck), (77, &Default::default()), "from before #447");
     assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
+}
+
+#[test]
+fn no_homes_era_save_keeps_the_animals_its_level_had_and_grants_no_more() {
+    let s = load("v1_no_homes");
+    assert_eq!(s.progress.level(), 5);
+    assert_eq!(s.barn.stages, [Stage::Empty, Stage::Home, Stage::Home, Stage::Empty], "from before #448: the cow and the bees came with levels 4 and 5, the sheep (6) is yet to be built");
+    assert_eq!((s.barn.names.clone(), s.garden.hay), (Default::default(), 0));
+    let mut later = s.clone();
+    later.progress.xp = xp::xp_for(6);
+    assert!(!later.barn.here(coven_meta::barn::Animal::Sheep, later.progress.level()), "a level never grants one");
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s, "saved once, it never moves animals in again");
 }

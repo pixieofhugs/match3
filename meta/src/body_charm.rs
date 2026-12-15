@@ -137,14 +137,23 @@ pub fn defaults() -> Vec<BodyCharm> {
     vec![BodyCharm::new("water", Glyph::Drop, 4), BodyCharm::new("stretch", Glyph::Stretch, 2), BodyCharm::new("breathe", Glyph::Breath, 1), BodyCharm::new("walk", Glyph::Steps, 3)]
 }
 
-/// The "more charms" shelf in the editor.
-pub fn shelf() -> Vec<BodyCharm> {
-    vec![
+/// A real first launch's garland (#1134): water only. The shelf offers the rest.
+pub fn starter() -> Vec<BodyCharm> {
+    defaults().into_iter().take(1).collect()
+}
+
+/// The "more charms" shelf in the editor: stretch, breathe, walk and the extras, minus any already on `garland`.
+pub fn shelf(garland: &[BodyCharm]) -> Vec<BodyCharm> {
+    let all = [
+        BodyCharm::new("stretch", Glyph::Stretch, 2),
+        BodyCharm::new("breathe", Glyph::Breath, 1),
+        BodyCharm::new("walk", Glyph::Steps, 3),
         BodyCharm::new("say hi", Glyph::Hi, 0),
         BodyCharm::new("kitchen", Glyph::Kettle, 1),
         BodyCharm::new("sunshine", Glyph::Sun, 2),
         BodyCharm::new("text a friend", Glyph::Bubble, 5),
-    ]
+    ];
+    all.into_iter().filter(|c| garland.iter().all(|g| g.name != c.name)).collect()
 }
 
 /// "just rest", the break's own answer: it counts as an answer but pays nothing and is never on the garland.
@@ -199,7 +208,7 @@ impl BodyCharms {
 
     /// Every charm a break list can take: the garland, then the shelf's.
     pub fn pool(&self) -> Vec<BodyCharm> {
-        let more = shelf().into_iter().filter(|c| self.garland.iter().all(|g| g.name != c.name));
+        let more = shelf(&self.garland);
         self.garland.iter().cloned().chain(more).collect()
     }
 
@@ -315,11 +324,11 @@ mod tests {
         let mut c = BodyCharms::default();
         assert!(!c.hang(defaults()[0].clone()), "water is already on it");
         assert!(!c.hang(BodyCharm::new("  ", Glyph::Initial, 0)), "a name is needed");
-        for s in shelf().into_iter().take(2) {
+        for s in shelf(&c.garland).into_iter().take(2) {
             assert!(c.hang(s));
         }
         assert_eq!(c.garland.len(), MAX);
-        assert!(!c.hang(shelf()[2].clone()), "full at six");
+        assert!(!c.hang(shelf(&c.garland)[0].clone()), "full at six");
     }
 
     #[test]
@@ -346,7 +355,7 @@ mod tests {
     #[test]
     fn the_break_list_starts_as_the_first_four_and_holds_four() {
         let mut c = BodyCharms::default();
-        assert!(c.hang(shelf()[0].clone()) && c.hang(shelf()[1].clone()));
+        assert!(c.hang(shelf(&c.garland)[0].clone()) && c.hang(shelf(&c.garland)[0].clone()));
         assert_eq!(c.picked().len(), PICKS, "the garland's first four");
         assert!(!c.add_pick("say hi"), "full at four");
         assert!(c.drop_pick("water") && c.add_pick("say hi"));

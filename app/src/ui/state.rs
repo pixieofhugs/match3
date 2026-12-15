@@ -23,6 +23,9 @@ pub enum State<'a> {
 }
 
 /// What a tap on a `Soon` control says.
+/// A timestamp for "never happened": far enough back that every fade-out has finished.
+pub const NEVER: f64 = -9.0;
+
 pub const SOON_WHY: &str = "i'm still making that one! ✨";
 
 /// The outline a state is painted on.
