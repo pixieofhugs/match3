@@ -222,6 +222,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Win, OpenKitchen | OpenBarn | OpenFeed | OpenPotBloom(_), _) => (match event { OpenKitchen => KitchenPlace, OpenBarn => BarnPlace, OpenFeed => Feed, _ => GardenPlace }, vec![Effect::NewLevel]),
         // an empty bank: Win's main plate is the focus (#981)
         (Win, OpenFocus, _) => (FocusSetup, vec![Effect::NewLevel]),
+        (OutOfMoves, OpenFocus, _) => (FocusSetup, vec![NewPlay]), // the stop nudge's focus plate
         (Main | FocusDone | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHouse, _) => (House, vec![]),
         (Main, OpenMap, _) => (Map, vec![]),
@@ -286,7 +287,7 @@ pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, res
     }
 }
 
-/// Whether the welcome-back level and BreakOver's "one more level" are over: LevelStart's Back leaves the board unplayed,
+/// Whether the welcome-back level is over: LevelStart's Back leaves the board unplayed,
 /// and a new focus session starts fresh (#798). A `touched` board left from LevelStart is still the gift, kept for Resume.
 pub fn gift_ends(from: Screen, to: Screen, touched: bool) -> bool {
     matches!((from, to), (Screen::FocusSetup, Screen::FocusRun)) || (from, to, touched) == (Screen::LevelStart, Screen::Main, false)
@@ -870,9 +871,9 @@ mod tests {
     }
 
     #[test]
-    fn one_more_level_starts_on_the_first_tap() {
+    fn play_starts_on_the_first_tap() {
         let _serial = crate::ui::local::serial();
-        // the tap sets one_more, so the due card computed after the draw is gone
+        // the tap stops the session, so the due card computed after the draw is gone
         let mut f = Flow::new();
         f.since = 1.0;
         assert_eq!(run(&mut f, BreakOver, vec![OpenLevel], None), vec![(LevelStart, vec![])]);

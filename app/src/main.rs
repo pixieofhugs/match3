@@ -1470,8 +1470,7 @@ async fn main() {
     // the Feed screen's pick (FeedPick)
     let mut feed_pick = screens::feed::FeedPick::default();
     let mut life = log::Life::new(settled);
-    let mut one_more = false; // BreakOver's "one more level", until that level ends
-    let mut gift_restarts = 0u8; // free "start over"s this gift has used
+        let mut gift_restarts = 0u8; // free "start over"s this gift has used
     let mut gift = pl.rec.gift; // (a resumed run keeps it) that level is the break's welcome-back spell: free, no move drawn from the bank (#301)
     let mut me = save.bumbleina.clone().unwrap_or_default();
     // desktop testing (with SIGILS_BANK): SIGILS_THEY=1 makes Bumbleina they/them, to shoot copy that fills pronouns
@@ -1784,7 +1783,7 @@ async fn main() {
                 if *k == 0 {
                     // the opening state is whatever settled, so SIGILS_END's Win and Lose count too
                     (*m0, *s0, *locals) = (mode, save.clone(), tour::Picks { feed: feed_pick, focus: focus_pick, herb, me: me.clone() });
-                    ghost_snap = Some((pl.clone(), idx, seed, clock.clone(), nudge, one_more, paid));
+                    ghost_snap = Some((pl.clone(), idx, seed, clock.clone(), nudge, paid));
                 }
                 *sfx0 = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed);
                 *seen = (false, None);
@@ -1814,7 +1813,7 @@ async fn main() {
                     save = s0.clone();
                     tour::Picks { feed: feed_pick, focus: focus_pick, herb, me } = locals.clone();
                     if let Some(s) = ghost_snap.clone() {
-                        (pl, idx, seed, clock, nudge, one_more, paid) = s;
+                        (pl, idx, seed, clock, nudge, paid) = s;
                         clock.rebase();
                     }
                     flow = screen::Flow::new();
@@ -2102,7 +2101,7 @@ async fn main() {
             Screen::SaveUnreadable => evs.extend(screens::save_unreadable::draw(&jw)),
             Screen::BreakOver => {
                 let was = gift;
-                evs.extend(screens::break_over::draw(&mut save, &store, clock.now, &mut one_more, &mut gift, &jw, bee));
+                evs.extend(screens::break_over::draw(&mut save, &store, clock.now, &mut gift, &jw, bee));
                 if gift && !was {
                     gift_restarts = 0;
                 }
@@ -2194,7 +2193,7 @@ async fn main() {
                             if pl.game.won() {
                                 platform::buzz(pl.buzz, platform::Buzz::Win);
                             }
-                            (one_more, gift) = (false, false);
+                            gift = false;
                         }
                         evs.push(if pl.game.won() { Event::LevelWon } else { Event::LevelLost });
                     }
@@ -2213,11 +2212,8 @@ async fn main() {
                 stage::layer(shown.alpha); // the popup layer fades as one, ended by stage::end
                 if nudge {
                     stage::part(screens::stop_nudge::PART, Rect::new(0.0, 0.0, screen_width(), screen_height())); // one part, so its buttons wait for it to land
-                    let awake = coven_meta::wake::woken(&save, coven_meta::wake::Wake::Garden);
-                    let (shown, go) = screens::stop_nudge::route(paid.0.filter(|_| awake), screens::win::plant_gate(&save.garden).is_some());
-                    let won = (mode == Screen::Win).then_some(shown);
-                    match screens::stop_nudge::draw(&jw, bee, won, awake, [&plants, &mushrooms, &crystals]) {
-                        Some(true) => evs.push(if awake { go } else { Event::Back }), // before the Garden wakes the plate goes home
+                    match screens::stop_nudge::draw(&jw, bee) {
+                        Some(true) => evs.push(Event::OpenFocus),
                         Some(false) => nudge = false,
                         None => {}
                     }
@@ -2264,7 +2260,7 @@ async fn main() {
         evs.extend(screens::bubble()); // over the screen, in its pose and under its veil
         stage::layer(1.0); // unpose's veil must not fade with the popup, or the board flashes
         unpose(shown);
-        let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(&save, levels.len())); // after the draw, which sets one_more on its tap
+        let card = screens::break_over::due(&save, clock.now).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(&save, levels.len()));
         let locked = clock.play_locked(&save);
         let resting = on_break && matches!(mode, Screen::Main | Screen::FocusDone);
         if evs.contains(&Event::OpenLevel) && (locked || resting) {
@@ -2342,7 +2338,7 @@ async fn main() {
                 me = save.bumbleina.clone().unwrap_or_default();
             }
             if screen::gift_ends(mode, to, pl.touched) {
-                (one_more, gift) = (false, false);
+                gift = false;
             }
             if mode == Screen::Play && to != mode {
                 // however Play is left (HUD pause, back gesture, level end), the hint must not wait behind it or return on Resume
@@ -3647,7 +3643,7 @@ mod tests {
         let locked = screen::route(Screen::Main, Event::OpenLevel, true, true, false);
         assert!(!screen::moves(Screen::Main, locked.0, None, &locked.1));
         assert!(screen::moves(Screen::Main, Screen::Main, None, &[Effect::NewLevel]));
-        // a due BreakOver turns "one more level" back into BreakOver: no move, so no sound
+        // a due BreakOver turns "play" back into BreakOver: no move, so no sound
         assert!(!screen::moves(Screen::BreakOver, Screen::LevelStart, Some(Screen::BreakOver), &[]));
         assert_eq!(fire_names(&[(0, Power::Bomb), (1, Power::Bomb)]), ["combo-bomb-bomb"]);
         assert_eq!(fire_names(&[(0, Power::Star)]), ["star-fires"]);
