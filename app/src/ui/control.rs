@@ -404,8 +404,6 @@ pub enum CharmKind {
     Wand,
     /// A satchel item's own art (LevelStart's charms).
     Item(usize),
-    /// An empty, locked satchel slot.
-    Slot,
 }
 
 /// A round silver charm hanging from a garland at `hook` on a short thread, swaying a little, with a shine and its
@@ -457,11 +455,10 @@ impl<'a> Charm<'a> {
         let face = match self.kind {
             CharmKind::Pause(_) | CharmKind::Wand => GEMS[4],
             CharmKind::Leaf => GEMS[3],
-            CharmKind::Item(_) | CharmKind::Slot => SILVER,
+            CharmKind::Item(_) => SILVER,
         };
         match self.kind {
             CharmKind::Item(k) => jw.item(k, c, r, t),
-            CharmKind::Slot => draw_circle(c.x, c.y, r, SLOT_DARK.with_alpha(0.9)),
             _ => {
                 jw.glow(c, r * 1.6, fade(face, 0.35));
                 draw_circle(c.x, c.y, r + 4.5 * m, OUTLINE);
@@ -510,7 +507,7 @@ fn glyph(f: CharmKind, c: Vec2, face: Color, m: f32) {
             draw_line(a.x, a.y, b.x, b.y, 3.0 * m, WHITE);
             jewel::sparkle(c + vec2(6.0, -6.0) * m, 13.0 * m, 0.0, WHITE);
         }
-        CharmKind::Item(_) | CharmKind::Slot => {}
+        CharmKind::Item(_) => {}
     }
 }
 
