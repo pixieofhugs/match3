@@ -339,6 +339,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        // a second game thread in this process corrupts macroquad's static GL context (#1003); the save writes through on every change (store.rs)
+        android.os.Process.killProcess(android.os.Process.myPid());
+        // unreachable: killProcess SIGKILLs this process; kept so the usual teardown reads in order
         super.onDestroy();
         if (SCREEN_BROADCASTS) unregisterReceiver(screenReceiver);
 
@@ -558,6 +561,21 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             Log.w("SAPP", "no notification state", e);
             return true;
+        }
+    }
+
+    // true while the bell would ring inexactly and she has not been shown the grant page yet (#999)
+    public boolean exactAlarmAsk() {
+        return Build.VERSION.SDK_INT >= 31 && !getSystemService(android.app.AlarmManager.class).canScheduleExactAlarms()
+            && !getPreferences(MODE_PRIVATE).getBoolean("askedExact", false);
+    }
+
+    public void openExactAlarmSettings() {
+        getPreferences(MODE_PRIVATE).edit().putBoolean("askedExact", true).apply();
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            Log.w("SAPP", "no exact alarm page", e);
         }
     }
 

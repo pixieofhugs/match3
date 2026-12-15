@@ -2,7 +2,7 @@
 //! arch in the house star frame, a name plaque under it, a picker row of gem lockets, a rising plate, and the pantry
 //! locket where the place's goods land. Only the hero's contents and the moment differ between places.
 use super::*;
-use std::cell::Cell;
+use crate::ui::local::Local;
 
 /// Smoothstep.
 pub fn ease(u: f32) -> f32 {
@@ -21,7 +21,7 @@ pub fn pop(t: f32, t0: f32, dur: f32) -> f32 {
 
 /// Seconds since the screen opened (`since` is `get_time()` at that moment), for the lockets blooming in one by one and
 /// the plant popping in.
-pub fn opened(since: &Cell<f64>) -> f32 {
+pub fn opened(since: &Local<f64>) -> f32 {
     (get_time() - since.get()) as f32
 }
 
@@ -85,10 +85,8 @@ pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, when: &str, why: &str, m: f32) {
     blocked(round_hit(c, r + 10.0 * m), why);
 }
 
-thread_local! {
-    /// The opening (`get_time()`) whose first tap is logged: one `place_first_tap` per visit.
-    static FIRST_TAP: Cell<f64> = const { Cell::new(f64::NAN) };
-}
+/// The opening (`get_time()`) whose first tap is logged: one `place_first_tap` per visit.
+static FIRST_TAP: Local<f64> = Local::new(f64::NAN);
 
 /// Logs `place_first_tap` on the first tap after the place opened at `open` (`get_time()`), once per visit (#734).
 /// `was_locket` is 1 when the tap hit one of the picker's `lockets` (centre and drawn radius, hit as in `sleeping`).
@@ -205,6 +203,7 @@ mod tests {
 
     #[test]
     fn the_ghost_finger_glides_for_1_2_s_then_again_every_4_s() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(ghost_at(0.5), None);
         assert_eq!(ghost_at(1.2), Some(0.0));
         assert!(ghost_at(1.8).is_some_and(|u| (u - 0.5).abs() < 1e-4));
@@ -214,6 +213,7 @@ mod tests {
 
     #[test]
     fn the_first_tap_logs_once_a_visit() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(first_tap_line(f64::NAN, 10.0, None), None); // no tap yet
         assert_eq!(first_tap_line(f64::NAN, 10.0, Some((13.25, true))).as_deref(), Some("secs=3.2 was_locket=1"));
         assert_eq!(first_tap_line(10.0, 10.0, Some((14.0, false))), None); // this visit is already logged
@@ -222,6 +222,7 @@ mod tests {
 
     #[test]
     fn a_tap_in_the_gap_between_lockets_is_not_a_locket_tap() {
+        let _serial = crate::ui::local::serial();
         let cs = [(vec2(46.0, 648.0), 25.0), (vec2(120.0, 648.0), 25.0)];
         assert!(on_locket(vec2(120.0, 680.0), cs, 1.0));
         assert!(!on_locket(vec2(83.0, 648.0), cs, 1.0)); // midway, in the gap

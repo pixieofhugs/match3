@@ -3,9 +3,9 @@
 //! the mist; the House is a cottage on a cloud with a witch-hat roof and a lit window per room. A place opens its
 //! screen, sleeps dotted until its level, or breathes a lantern glow when something there is ready (#592).
 use super::*;
+use crate::ui::local::Local;
 use crate::ui::light::{arc, ease, light};
 use coven_meta::xp::{level_of, Unlock};
-use std::cell::Cell;
 use std::f32::consts::PI;
 
 /// A spot: the place's name, its drawing's centre in mock px, and the drawing's scale.
@@ -59,10 +59,8 @@ fn awake(name: &'static str, level: u32) -> bool {
     level_of(Unlock::Place(name)).is_none_or(|lv| level >= lv)
 }
 
-thread_local! {
-    /// The draw-in's clock: when this page opened, and which page it was.
-    static OPENED: Cell<(f64, Option<Which>)> = const { Cell::new((0.0, None)) };
-}
+/// The draw-in's clock: when this page opened, and which page it was.
+static OPENED: Local<(f64, Option<Which>)> = Local::new((0.0, None));
 
 /// Seconds since this page opened: its page change restarts the draw-in each time it comes in. Reduced motion skips
 /// the draw-in.
@@ -413,6 +411,7 @@ mod tests {
 
     #[test]
     fn a_sleeping_places_bubble_says_the_distance_not_the_label() {
+        let _serial = crate::ui::local::serial();
         let (lv, xp_lv) = (3, coven_meta::xp::xp_for(3));
         assert_eq!(wake_why(lv, xp_lv - 22, 25), "one more focus wakes it \u{2728}");
         assert_eq!(wake_why(lv, xp_lv - 60, 25), "60 more focused minutes \u{2728}");
@@ -424,6 +423,7 @@ mod tests {
 
     #[test]
     fn status_lines_say_something_true() {
+        let _serial = crate::ui::local::serial();
         let mut s = coven_meta::Save::new();
         assert_eq!(status("wardrobe", &s, false), "wearing star dress");
         assert_eq!(status("record player", &s, false), "11 records");
@@ -437,6 +437,7 @@ mod tests {
 
     #[test]
     fn the_barn_and_caves_say_what_waits() {
+        let _serial = crate::ui::local::serial();
         use coven_meta::barn::{Animal, LIGHT_COST, SUN};
         let mut s = coven_meta::Save::new();
         s.progress.xp = coven_meta::xp::xp_for(Animal::Cow.arrives());
@@ -460,6 +461,7 @@ mod tests {
 
     #[test]
     fn every_place_that_wakes_is_a_spot_on_one_screen() {
+        let _serial = crate::ui::local::serial();
         for (_, u) in UNLOCKS {
             if let Unlock::Place(name) = u {
                 let on = |spots: &[Spot]| spots.iter().filter(|s| s.0 == name).count();

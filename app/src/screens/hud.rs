@@ -313,6 +313,7 @@ pub(crate) fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
 mod hold_card_tests {
     #[test]
     fn blocker_card_is_lowercase_after_the_colon() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(super::intro_card("element:cloud").unwrap(), "Gloom cloud: make a match right beside it and it puffs away. ✨");
     }
 }
@@ -324,6 +325,7 @@ mod tests {
 
     #[test]
     fn the_last_counting_mote_finishes_its_socket_before_the_cascade_settles() {
+        let _serial = crate::ui::local::serial();
         let level = parse(include_str!("../../../levels/0001.txt")).unwrap();
         let mut pl = Play::new(&level, 1, 52);
         let goal = GoalIcon::Gem(0);
@@ -340,6 +342,7 @@ mod tests {
 
     #[test]
     fn hud_taps_are_dead_and_silent_under_a_popup() {
+        let _serial = crate::ui::local::serial();
         use super::{hud_tap, FAKE, TICK};
         use macroquad::prelude::{vec2, Rect};
         FAKE.set(Some(vec2(30.0, 165.0)));
@@ -351,6 +354,7 @@ mod tests {
 
     #[test]
     fn goal_row_lists_every_goal_line_of_every_level() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         for i in 1..=coven_meta::xp::KINGDOM_LEVELS as usize {
             let level = parse(&std::fs::read_to_string(format!("{dir}/{i:04}.txt")).unwrap()).unwrap();
@@ -365,6 +369,7 @@ mod tests {
 
     #[test]
     fn start_labels_name_what_is_left() {
+        let _serial = crate::ui::local::serial();
         let label = |i: usize, g: &str| {
             let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
             let level = parse(&std::fs::read_to_string(format!("{dir}/{i:04}.txt")).unwrap()).unwrap();
@@ -381,6 +386,7 @@ mod tests {
 
     #[test]
     fn goal_rows_fit_level_100() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0100.txt")).unwrap()).unwrap();
         let n = goal_items(&Play::new(&level, 100, 1), true).len();

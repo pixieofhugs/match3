@@ -124,6 +124,7 @@ mod tests {
 
     #[test]
     fn a_locked_shelf_names_the_level_that_opens_it() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(opens_at(Category::Mushrooms), Some(6)); // PRODUCT.md §5: 6 brings mushrooms
         assert_eq!(opens_at(Category::Flowers), None);
     }
