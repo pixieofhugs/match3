@@ -88,6 +88,11 @@ impl Garden {
         true
     }
 
+    /// The first pot whose bud has bloomed and waits to be picked.
+    pub fn ready_pot(&self) -> Option<usize> {
+        (0..self.pots.len()).find(|&i| self.pots[i].is_some() && self.bloom_in(i).is_some())
+    }
+
     /// The bloom in `pot`, if it has bloomed.
     pub fn bloom_in(&self, pot: usize) -> Option<Bloom> {
         self.blooms.iter().copied().find(|b| b.pot == pot)

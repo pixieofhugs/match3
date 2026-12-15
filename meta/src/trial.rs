@@ -49,6 +49,14 @@ impl Save {
     }
 }
 
+/// The three answers to "how did play feel today?" (#906), as the `feel` line's `v=` names them.
+pub const FEEL: [&str; 3] = ["more", "right", "too_much"];
+
+/// True the first time it is asked on bonus day `day`, and remembers it: the check-in shows once a day, however many sessions.
+pub fn feel_due(slot: &mut Option<u64>, day: u64) -> bool {
+    slot.replace(day) != Some(day)
+}
+
 /// The `day` summary line for the bonus day before `today`, due on the first launch of `today`: None when the log
 /// has no history yet or already holds it. Fields: yesterday's focus minutes, sessions, play minutes (gaps over
 /// 2 minutes count as away), levels started, launches, and the arm's rate.
@@ -73,6 +81,8 @@ pub struct DayStats {
     /// BankEmpty views, and levels started after the day's first `bank_empty` view: the "one more turn" pressure is their sum.
     pub empty: u32,
     pub after_empty: u32,
+    /// `feel` answers that day: wanted more, just right, too much (`FEEL` order).
+    pub feel: [u32; 3],
 }
 
 /// The bonus days that count toward an arm: from the first `focus_start` carrying `rate=` for 21 days, skipping days
@@ -108,6 +118,11 @@ pub fn day_stats(log: &str, day: u64, offset: i32) -> DayStats {
                 }
                 "open" => d.launches += 1,
                 "bank_empty" => d.empty += 1,
+                "feel" => {
+                    if let Some(i) = w.find_map(|f| f.strip_prefix("v=")).and_then(|v| FEEL.iter().position(|n| *n == v)) {
+                        d.feel[i] += 1;
+                    }
+                }
                 _ => {}
             }
         }
@@ -187,6 +202,25 @@ mod tests {
         let log = "1000 start level=1\n2000 bank_empty \n3000 start level=2\n4000 start level=3\n5000 bank_empty \n";
         let d = day_stats(log, 0, 0);
         assert_eq!((d.levels, d.empty, d.after_empty), (3, 2, 2));
+    }
+
+    #[test]
+    fn the_check_in_is_asked_once_a_bonus_day() {
+        let mut slot = None;
+        assert!(feel_due(&mut slot, 20));
+        assert!(!feel_due(&mut slot, 20), "a second session the same day: no");
+        assert!(feel_due(&mut slot, 21));
+        assert_eq!(Save::new().feel_day, None);
+        assert!(!Save::new().to_json().contains("feel_day"), "unasked saves keep the old layout");
+    }
+
+    #[test]
+    fn a_feel_line_counts_on_its_days_arm() {
+        let h = 3_600_000u64;
+        let y = 20 * 24 * h + 8 * h;
+        let log = format!("{} focus_start min=25 brk=5 charms=4 rate=15\n{} feel v=too_much\n{} feel v=nonsense\n{} feel v=more\n", y, y + 1000, y + 2000, y + 24 * h);
+        assert_eq!(day_stats(&log, 20, 0).feel, [0, 0, 1]);
+        assert_eq!(day_stats(&log, 21, 0).feel, [1, 0, 0]);
     }
 
     #[test]
