@@ -260,10 +260,11 @@ fn cast_run(pl: &mut Play, level: &Level, gift: bool) -> coven_meta::Run {
 }
 
 /// Today's pay arm and, once per bonus day, yesterday's numbers (#906): at launch and on every return from the background (#1066).
-fn note_day(save: &mut coven_meta::Save, now: u64, test_run: bool) {
+fn note_day(save: &mut coven_meta::Save, now: u64, test_run: bool, noted_day: &mut u64) {
     let today = coven_meta::bonus::day(now, screens::focus_done::local_offset(now));
     save.set_day(today);
-    if !test_run {
+    // the `day` line is due once a bonus day: read the log only when the day has changed since the last look
+    if !test_run && std::mem::replace(noted_day, today) != today {
         if let Some(line) = coven_meta::trial::day_line(&log::read_all(&log::path()), today, screens::focus_done::local_offset(now), save.trial.as_ref()) {
             log::log("day", &line);
         }
@@ -1237,7 +1238,8 @@ async fn main() {
     let was_open = save.rewards.last_open; // before open moves it
     save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
     // the hidden pay-rate trial (#906): today's arm, and yesterday's numbers once per bonus day, kept out of desktop test runs
-    note_day(&mut save, clock.now, test_run);
+    let mut noted_day = 0;
+    note_day(&mut save, clock.now, test_run, &mut noted_day);
     if let (Some(t), true) = (was_open, save.focus.as_ref().is_some_and(|s| s.ended.is_none())) {
         clock.resume_from(t); // the dead process's gap gets close_away + the screen log (#1022)
     }
@@ -1680,7 +1682,7 @@ async fn main() {
         }
         clock.woke &= !stay_awake;
         if coven_meta::focus::backgrounded(clock.prev, clock.now) {
-            note_day(&mut save, clock.now, test_run);
+            note_day(&mut save, clock.now, test_run, &mut noted_day);
         }
         // coming back after days away: the return gift and Reunion, as at launch (#488); the card line below routes `reunion.due`
         if resume_return(&mut save, clock.prev, clock.now) {
