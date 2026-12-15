@@ -1261,6 +1261,7 @@ async fn main() {
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("main") => Screen::Main,
         Ok("levelstart") => Screen::LevelStart,
+        Ok("saveunreadable") if test_run => Screen::SaveUnreadable, // only on a test bank: its "play without saving" must never reach a real save
         Ok("play") => Screen::Play,
         Ok("pause") => Screen::Pause,
         Ok("settings") => Screen::Settings,
@@ -1326,6 +1327,7 @@ async fn main() {
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     // the Feed screen's (food card, last gift, tapped this visit)
     let mut gift_preview = screens::feed::parcel::Preview::from_env();
+    let mut barn_preview = screens::barn::homecoming::Preview::from_env();
     let mut feed_pick = (0, None, false);
     let mut life = log::Life::new(settled);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
@@ -1790,7 +1792,7 @@ async fn main() {
             (clock.down, _) = (false, face_down.stop());
             missed_logged = false;
         }
-        for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), save.session_charms().len()) {
+        for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), touching, save.session_charms().len()) {
             log::log(ev, &fields);
         }
         let art = chibi::Art::worn(&me); // the wardrobe's pick, else her title's (Create's draft included)
@@ -1900,7 +1902,13 @@ async fn main() {
                 if let (Some(preview), Some(frame)) = (&gift_preview, gift) { preview.draw(frame, &jw, &me); }
             }
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, bee, [&plants, &mushrooms, &crystals])),
-            Screen::BarnPlace => evs.extend(screens::barn::draw(&mut save, &store, &jw)),
+            Screen::BarnPlace => {
+                let event = match barn_preview.as_mut() {
+                    Some(preview) => preview.draw(&jw),
+                    None => screens::barn::draw(&mut save, &store, &jw),
+                };
+                evs.extend(event);
+            }
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::House => evs.extend(screens::house_map::draw(screens::house_map::Which::House, &save, &jw)),
             Screen::Map => evs.extend(screens::house_map::draw(screens::house_map::Which::Map, &save, &jw)),
@@ -2140,10 +2148,15 @@ async fn main() {
                 pl = dealt(&levels[idx], idx + 1, seed, &save);
             }
             let named = |s: &Screen| matches!(s, Screen::Apps { .. } | Screen::FocusSetup); // the screens that show app names
-            if named(&to) && !named(&mode) {
+            let is_apps = |s: &Screen| matches!(s, Screen::Apps { .. });
+            if is_apps(&to) && !is_apps(&mode) {
                 let now_ms = clock.now * 1000;
-                recent = coven_meta::wander::recent(&platform::foreground_log(now_ms.saturating_sub(86_400_000), now_ms));
-                labels = recent.iter().chain(save.apps.iter().map(|a| &a.pkg)).map(|p| (p.clone(), platform::app_label(p))).collect();
+                recent = coven_meta::wander::recent(&platform::foreground_log(now_ms.saturating_sub(86_400_000), now_ms)); // FocusSetup never reads `recent` (#989)
+            }
+            if named(&to) && (!named(&mode) || is_apps(&to) && !is_apps(&mode)) {
+                for p in recent.iter().chain(save.apps.iter().map(|a| &a.pkg)) {
+                    labels.entry(p.clone()).or_insert_with(|| platform::app_label(p));
+                }
             }
             if named(&mode) && !named(&to) {
                 (recent, labels) = (Vec::new(), Default::default()); // a day of app history needn't outlive the screen
