@@ -300,7 +300,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
         // a new drop waits until the doors have opened
         Some(i) if i != wear && since > DONE => {
             CHANGE.set((wear, get_time()));
-            (me.worn, me.outfit) = (Some(i as u8), i as u8); // the rig preview dresses from `outfit`
+            (me.worn, me.outfit) = (Some(i as u8), i as u8); // the chibi art comes from `chibi::Art::worn(&me)`
             save.meet(me.clone());
             store.write(save);
         }
