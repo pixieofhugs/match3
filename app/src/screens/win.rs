@@ -46,6 +46,9 @@ mod stamp_sound_tests {
 pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
+    // before the Garden wakes only the spare sparks show and the plant locket waits: the seed and mana are still credited (#1136)
+    let garden = coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden);
+    let paid = (paid.0.filter(|_| garden), paid.1);
     // the won seed as its sprout, for the "plant <crop>" locket
     let sprout = |s: coven_meta::garden::Species, at: Vec2, h: f32| screens::cup::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, at + vec2(0.0, h * 0.12), h);
     let t = win_pin().unwrap_or(pl.end_t);
@@ -68,7 +71,9 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     }
     // each paid colour stamps its own pay, so the stamps and the spare sparks add up to the real total (#979)
     let base = coven_meta::garden::win_pay(pl.game.cleared, coven_meta::garden::WIN_MANA);
-    loot.extend(mana_stamps(base).into_iter().map(|(g, n)| (Some(g), format!("×{n}"))));
+    if garden {
+        loot.extend(mana_stamps(base).into_iter().map(|(g, n)| (Some(g), format!("×{n}"))));
+    }
     if pl.spare > 0 {
         loot.push((None, String::new())); // its label counts up below
     }
@@ -149,7 +154,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
     let sow = if paid.0.is_some_and(|s| s.grows_in_caves()) { Event::OpenCaves } else { Event::OpenPot };
     let gate = if paid.0.is_some_and(|s| s.grows_in_caves()) { None } else { plant_gate(&save.garden) };
-    let lockets = [(66.0, plant, sow), (326.0, "home".to_string(), Event::Back)].map(|(x, label, ev)| {
+    let lockets: Vec<_> = [(66.0, plant, sow), (326.0, "home".to_string(), Event::Back)].into_iter().filter(|l| garden || l.0 > 100.0).map(|(x, label, ev)| {
         let c = k.p(x, 700.0);
         let dead = gate.as_ref().filter(|_| x < 100.0);
         screens::locket(jw, c, 27.0 * m, m, 1.0, Some(if x < 100.0 { LIGHT[3] } else { PINK }), true);
@@ -166,7 +171,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
         let room = 2.0 * ((c.x - frame.x).min(frame.right() - c.x) - 12.0 * m);
         text(Style::CharmLabel.px(13.0 * m).fit(&label, room), &label, vec2(c.x, c.y + 46.0 * m), 0.5);
         (Rect::new(c.x - 34.0 * m, c.y - 30.0 * m, 68.0 * m, 78.0 * m), ev, dead.map(|(_, why)| why.clone()))
-    });
+    }).collect();
 
     stage::part(8, Rect::new(0.0, 0.0, w, h));
     // Bumbleina and her cloud, centred as a pair between the lockets (#660): she fades in, waves, and says so

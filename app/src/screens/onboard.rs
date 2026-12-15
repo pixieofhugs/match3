@@ -187,7 +187,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
             if cast {
                 cream_rays(c, 230.0 * m, 16, 0.55 + 0.15 * breath, t);
             }
-            spell(jw, c, 130.0 * m * (1.0 + 0.04 * breath), 25, n, if cast { Spell::Lit } else { Spell::Charging { age: pop, orb: None } }, t, m);
+            spell(jw, c, 130.0 * m * (1.0 + 0.04 * breath), 25, n, if cast { Spell::Lit } else { Spell::Charging { age: pop, orb: None, tint: None } }, t, m);
             let her = chibi::draw(bee, if cast { Act::StarterGift } else { Act::FocusRun }, k.r(8.0, 70.0, 140.0, 200.0));
             if cast {
                 poke::at_with(me, her, &GIFT_POKES);

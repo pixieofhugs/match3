@@ -1133,12 +1133,13 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     }
     let tray = Board::play(screen_width(), screen_height(), b.w, h).tray;
     let covered = pl.intro.is_some(); // the ElementIntro card is drawn over the satchel, so its pockets take no taps
-    for (s, &k) in IN_LEVEL.iter().enumerate().filter(|_| !covered) {
-        let r = round_hit(slot(tray, s), 30.0 * u);
+    let shown = pockets(satchel);
+    for (s, &k) in shown.iter().enumerate().filter(|_| !covered) {
+        let r = round_hit(slot(tray, s, shown.len()), 30.0 * u);
         let card = format!("{}: {} ✨", NAMES[k], coven_meta::satchel::EFFECTS[k]);
         if satchel.uses[k] == 0 {
-            let why = if satchel.unlocked[k] { screens::level_start::used_up(k).to_string() } else { format!("this one is napping till level {} ✨", UNLOCK_AT[k]) };
-            if control::tap_or_hold(r, Some(&why), Some(&card)).blocked {
+            let why = screens::level_start::used_up(k);
+            if control::tap_or_hold(r, Some(why), Some(&card)).blocked {
                 return;
             }
         } else if control::tap_or_hold(r, None, Some(&card)).tapped {
@@ -1264,10 +1265,15 @@ fn queue_steps(pl: &mut Play, steps: Vec<Step>) {
     }
 }
 
-/// Centre of satchel pocket `s` of the board's four: the pouch hangs 8 mockup px below the tray's middle.
-fn slot(tray: Rect, s: usize) -> Vec2 {
+/// The in-level items she has unlocked, in tray order: only these are drawn or tappable (#1136).
+pub(crate) fn pockets(satchel: &Satchel) -> Vec<usize> {
+    IN_LEVEL.iter().copied().filter(|&k| satchel.unlocked[k]).collect()
+}
+
+/// Centre of satchel pocket `s` of the `n` shown, centred in the tray (a quarter of its width apart): the pouch hangs 8 mockup px below the tray's middle.
+pub(crate) fn slot(tray: Rect, s: usize, n: usize) -> Vec2 {
     let m = tray.w / 380.0 * 540.0 / 390.0; // the tray is 380u wide
-    vec2(tray.x + tray.w * (s as f32 + 0.5) / 4.0, tray.center().y + 8.0 * m)
+    vec2(tray.center().x + tray.w * (s as f32 - (n as f32 - 1.0) / 2.0) / 4.0, tray.center().y + 8.0 * m)
 }
 
 
@@ -1502,6 +1508,9 @@ async fn main() {
     if env("SIGILS_TOLD").is_some() {
         save.told_news(); // desktop testing: SIGILS_TOLD=1 marks the level-ups so far as told, to shoot FocusDone without one
     }
+    if let Some(v) = std::env::var("SIGILS_WOKE").ok().filter(|_| test_run) {
+        save.woke = coven_meta::wake::ORDER.into_iter().filter(|w| v.split(',').any(|n| format!("{w:?}").eq_ignore_ascii_case(n.trim()))).collect(); // desktop testing: SIGILS_WOKE=moon,garden with SIGILS_LADDER=1
+    }
     if env("SIGILS_WARD").is_some() {
         save.woke.push(coven_meta::wake::Wake::Ward); // desktop testing: the Ward wake has come out (#1134)
     }
@@ -1512,7 +1521,9 @@ async fn main() {
     save.garden.mana[coven_meta::garden::SKY as usize] += env("SIGILS_POUR").unwrap_or(0);
     // SIGILS_STUDY=n: the coop study is running with n focus minutes done; the whole 50 learns it (#577)
     if let Some(n) = env("SIGILS_STUDY") {
-        save.research.tubes[0] = coven_meta::research::Tube { study: Some(coven_meta::research::Study::Coop), done_min: 0 };
+        // SIGILS_STUDY_OF=stall|hive|cloudpen picks another plan than the coop
+        let of = std::env::var("SIGILS_STUDY_OF").ok().and_then(|v| coven_meta::research::Study::ALL.into_iter().find(|s| format!("{s:?}").to_lowercase() == v));
+        save.research.tubes[0] = coven_meta::research::Tube { study: of.or(Some(coven_meta::research::Study::Coop)), done_min: 0 };
         save.research.credit(n);
     }
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
@@ -1544,6 +1555,13 @@ async fn main() {
     // desktop testing (with SIGILS_BLOOM): SIGILS_HARVEST=ms holds the Garden's harvest moment that many ms in
     if let Some(ms) = env("SIGILS_HARVEST") {
         screens::garden::pin_moment(ms as f32 / 1000.0);
+    }
+    // desktop testing (with SIGILS_SCREEN=garden): SIGILS_REVEAL=ms holds the first-harvest recipe reveal that many ms in (#866)
+    if let Some(ms) = env("SIGILS_REVEAL") {
+        let s = coven_meta::garden::Species::Corn;
+        if let Some(d) = coven_meta::kitchen::Kitchen::default().reveal_for(s, save.progress.level(), |_| false) {
+            screens::recipe_reveal::pin(ms as f32 / 1000.0, s, d);
+        }
     }
     // desktop testing (with SIGILS_BANK): SIGILS_BARN=n lights every awake animal's lantern (adding the sun it costs)
     // and credits n focus minutes; SIGILS_COLLECT=ms holds the Barn's collect moment that many ms in
@@ -1689,6 +1707,15 @@ async fn main() {
     // desktop testing (with SIGILS_BANK): SIGILS_FOCUS_MIN=14 starts the default session 14 minutes ago, to shoot the circle part-lit (14.9 lights a star 6s in)
     if let Some(n) = std::env::var("SIGILS_FOCUS_MIN").ok().filter(|_| test_run).and_then(|n| n.parse::<f64>().ok()) {
         save.focus = Some(coven_meta::focus::Session::start(clock.now - (n * 60.0) as u64, coven_meta::focus::DEFAULT_PRESET));
+    }
+    // desktop testing (with SIGILS_BANK): SIGILS_GEMS=n adds n mana of every colour; SIGILS_ATTUNE=amber attunes the session
+    // in play, and SIGILS_FOUND=1 gives it its find, to shoot attuned focus (#449)
+    if let Some(n) = env("SIGILS_GEMS") {
+        save.garden.mana.iter_mut().for_each(|m| *m += n);
+    }
+    if let (Some(g), Some(s)) = (std::env::var("SIGILS_ATTUNE").ok().filter(|_| test_run).and_then(|v| coven_meta::garden::GEM_NAMES.iter().position(|n| *n == v)), save.focus.as_mut()) {
+        s.attune = Some(g as u8);
+        s.found = std::env::var("SIGILS_FOUND").is_ok().then_some(if g as u8 == coven_meta::garden::SKY { coven_meta::focus::Find::Study } else { coven_meta::focus::Find::Bloom });
     }
     // desktop testing (with SIGILS_BANK): SIGILS_WANT=bok_choy makes that her wish, to shoot the wish card's steps
     if let Some(s) = std::env::var("SIGILS_WANT").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " "))) {
@@ -1982,7 +2009,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today) && save.journal_declined != Some(today);
-                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), &save, [&plants, &mushrooms, &crystals], &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, bee, save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).and_then(|f| f.0.line()));
+                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), &save, [&plants, &mushrooms, &crystals], &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, bee, save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0));
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -2214,7 +2241,7 @@ async fn main() {
                             None
                         }
                         None => {
-                            let ev = screens::level_start::draw(&mut pl, idx + 1, save.progress.home(levels.len()), levels[idx].hard, &jw, &save.satchel, screens::level_start::bank_shown(gift, save.bank.moves), &b);
+                            let ev = screens::level_start::draw(&mut pl, idx + 1, save.progress.home(levels.len()), levels[idx].hard, &jw, &save.satchel, screens::level_start::bank_shown(gift, save.bank.moves), coven_meta::wake::woken(&save, coven_meta::wake::Wake::Garden), &b);
                             charm_hint(&pl, idx as u32 + 1, &mut save, &store, &jw);
                             ev
                         }
@@ -2798,6 +2825,19 @@ fn visits_place(to: Screen) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tray_pockets_are_the_unlocked_ones_and_sit_centred() {
+        let _serial = crate::ui::local::serial();
+        let tray = macroquad::prelude::Rect::new(80.0, 600.0, 380.0, 76.0);
+        assert_eq!(super::slot(tray, 0, 1).x, tray.center().x, "one item sits in the middle");
+        assert_eq!(super::slot(tray, 0, 4).x, tray.x + tray.w * 0.125, "a full tray keeps its old spacing");
+        assert!((super::slot(tray, 0, 2).x + super::slot(tray, 1, 2).x) / 2.0 - tray.center().x < 0.01);
+        let mut s = coven_meta::satchel::Satchel::default();
+        s.unlocked = [false; coven_meta::satchel::ITEMS];
+        assert!(super::pockets(&s).is_empty());
+        s.unlocked[coven_meta::satchel::IN_LEVEL[1]] = true;
+        assert_eq!(super::pockets(&s), [coven_meta::satchel::IN_LEVEL[1]]);
+    }
     #[test]
     fn harvest_and_feed_count_as_a_place_visit() {
         let _serial = crate::ui::local::serial();

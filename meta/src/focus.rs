@@ -104,6 +104,22 @@ pub struct Session {
     /// Deep mode (an allow-list) when it began, so flipping the pill mid-session never changes the rule (#1068); gentle by default.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deep: bool,
+    /// The mana colour poured in at Begin (#449), `garden::POUR` of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attune: Option<u8>,
+    /// What its attuned moment found when it settled, for FocusDone's third charm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub found: Option<Find>,
+}
+
+/// A find an attuned session settled with.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Find {
+    /// A shimmer bloom (mint).
+    Bloom,
+    /// A finished study's bonus blueprint, or extra study time when none was left (sky).
+    Study,
 }
 
 impl Session {
@@ -126,6 +142,8 @@ impl Session {
             welcomed: false,
             charms: vec![],
             deep: false,
+            attune: None,
+            found: None,
         }
     }
 

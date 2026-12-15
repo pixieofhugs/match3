@@ -42,7 +42,7 @@ fn powers(g: &Game) -> usize {
     g.cells.iter().filter(|c| matches!(c, Cell::Special(..))).count()
 }
 
-/// A ready-made match of 3 on the settled board.
+/// A ready-made match of 3 (or a 2x2 square) on the settled board.
 fn has_match(g: &Game) -> bool {
     let col = |x: usize, y: usize| g.cells[y * g.w + x].color();
     for y in 0..g.h {
@@ -52,6 +52,9 @@ fn has_match(g: &Game) -> bool {
                 return true;
             }
             if y + 2 < g.h && col(x, y + 1) == Some(c) && col(x, y + 2) == Some(c) {
+                return true;
+            }
+            if x + 1 < g.w && y + 1 < g.h && col(x + 1, y) == Some(c) && col(x, y + 1) == Some(c) && col(x + 1, y + 1) == Some(c) {
                 return true;
             }
         }
