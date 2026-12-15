@@ -11,19 +11,21 @@ pub fn ease(x: f32) -> f32 {
     x * x * (3.0 - 2.0 * x)
 }
 
-/// A polyline drawn in light up to `u` (0..1 of its length), at alpha `a`, `m` screen px per mock px.
-pub fn light(pts: &[Vec2], u: f32, col: Color, a: f32, m: f32) {
-    let segs: Vec<f32> = pts.windows(2).map(|w| w[0].distance(w[1])).collect();
-    let mut left = segs.iter().sum::<f32>() * u.clamp(0.0, 1.0);
-    for (w, &l) in pts.windows(2).zip(&segs) {
+/// Draws up to `u` of the path length and returns the tip, in screen pixels.
+pub fn light(pts: &[Vec2], u: f32, col: Color, a: f32, m: f32) -> Vec2 {
+    let mut tip = pts.first().copied().unwrap_or(Vec2::ZERO);
+    let mut left = pts.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>() * u.clamp(0.0, 1.0);
+    for w in pts.windows(2) {
         if left <= 0.0 {
             break;
         }
-        let e = w[0].lerp(w[1], (left / l.max(0.001)).min(1.0));
-        draw_line(w[0].x, w[0].y, e.x, e.y, 7.0 * m, fade(col, 0.12 * a));
-        draw_line(w[0].x, w[0].y, e.x, e.y, 2.0 * m, fade(mix(col, WHITE, 0.55), 0.95 * a));
+        let l = w[0].distance(w[1]);
+        tip = if l <= left { w[1] } else { w[0].lerp(w[1], left / l) };
+        draw_line(w[0].x, w[0].y, tip.x, tip.y, 7.0 * m, fade(col, 0.12 * a));
+        draw_line(w[0].x, w[0].y, tip.x, tip.y, 2.0 * m, fade(mix(col, WHITE, 0.55), 0.95 * a));
         left -= l;
     }
+    tip
 }
 
 /// A light drawing inked as plain lines in `col`, for a pale ground (a cloud) where light washes out.

@@ -105,9 +105,9 @@ pub fn draw(jw: &Jewels, k: &Mock, art: [&Plants; 3], pantry: Vec2) {
                 let (from, to) = (c + vec2(0.0, r + 4.0 * m), dish_at - vec2(0.0, 50.0 * m));
                 let ctrl = vec2((c.x + dish_at.x) / 2.0, c.y + 110.0 * m);
                 let pts: Vec<Vec2> = (0..=16).map(|s| { let v = s as f32 / 16.0; from.lerp(ctrl, v).lerp(ctrl.lerp(to, v), v) }).collect();
-                ui::light::light(&pts, u, STAR_GOLD, 1.0, m);
+                let tip = ui::light::light(&pts, u, STAR_GOLD, 1.0, m);
                 if u > 0.0 && u < 1.0 {
-                    jewel::sparkle(pts[((u * 16.0) as usize).min(16)], 8.0 * m, now * 90.0, WHITE);
+                    jewel::sparkle(tip, 8.0 * m, now * 90.0, WHITE);
                 }
             }
         }
@@ -127,10 +127,15 @@ pub fn draw(jw: &Jewels, k: &Mock, art: [&Plants; 3], pantry: Vec2) {
         let p = from.lerp(ctrl, ease(u)).lerp(ctrl.lerp(bk, ease(u)), ease(u));
         let s = 1.0 - 0.6 * ease(u);
         let pg = Rect::new(p.x - 44.0 * s * m, p.y - 56.0 * s * m, 88.0 * s * m, 112.0 * s * m);
-        rrect_fill(Rect::new(pg.x - 1.5 * m, pg.y - 1.5 * m, pg.w + 3.0 * m, pg.h + 3.0 * m), 6.0 * m, |_| OUTLINE);
-        rrect_fill(pg, 5.0 * m, |v| mix(PAGE_TOP, PAGE_FOOT, v));
-        super::kitchen::dish_fit(d, p + vec2(0.0, 28.0 * s * m), 76.0 * s * m, 60.0 * s * m, 1.0);
-        jewel::sparkle(vec2(pg.right(), pg.y), 9.0 * m, now * 120.0, WHITE);
+        let mount = ease(u / 0.32);
+        if mount > 0.0 {
+            rrect_fill(Rect::new(pg.x - 1.5 * m, pg.y - 1.5 * m, pg.w + 3.0 * m, pg.h + 3.0 * m), 6.0 * m, |_| fade(OUTLINE, mount));
+            rrect_fill(pg, 5.0 * m, |v| fade(mix(PAGE_TOP, PAGE_FOOT, v), mount));
+            jewel::sparkle(vec2(pg.right(), pg.y), 9.0 * m, now * 120.0, fade(WHITE, mount));
+        }
+        // The same plate lifts from its resting place and scales down to its illustration on the page.
+        let base = p + vec2(0.0, (20.0 + 8.0 * mount) * s * m);
+        super::kitchen::dish_fit(d, base, (150.0 - 74.0 * mount) * s * m, (120.0 - 60.0 * mount) * s * m, 1.0);
     }
 }
 
