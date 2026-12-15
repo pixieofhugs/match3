@@ -1321,6 +1321,7 @@ async fn main() {
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     // the Feed screen's (food card, last gift, tapped this visit)
     let mut gift_preview = screens::feed::parcel::Preview::from_env();
+    let mut barn_preview = screens::barn::homecoming::Preview::from_env();
     let mut feed_pick = (0, None, false);
     let mut life = log::Life::new(settled);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
@@ -1906,7 +1907,13 @@ async fn main() {
                 if let (Some(preview), Some(frame)) = (&gift_preview, gift) { preview.draw(frame, &jw, &me); }
             }
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
-            Screen::BarnPlace => evs.extend(screens::barn::draw(&mut save, &store, &jw)),
+            Screen::BarnPlace => {
+                let event = match barn_preview.as_mut() {
+                    Some(preview) => preview.draw(&jw),
+                    None => screens::barn::draw(&mut save, &store, &jw),
+                };
+                evs.extend(event);
+            }
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::House => evs.extend(screens::house_map::draw(screens::house_map::Which::House, &save, &jw)),
             Screen::Map => evs.extend(screens::house_map::draw(screens::house_map::Which::Map, &save, &jw)),
