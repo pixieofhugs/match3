@@ -25,6 +25,18 @@ const PICK_LEN: f32 = 3.6;
 const USES: &str = "charm bench";
 const USE_AT: (f32, f32) = (278.0, 230.0);
 
+/// A melt into starshine in progress (#444): (when it began, starshine paid, balance before). It outlives the crystal's
+/// moment by `CHIP_HOLD` seconds, the time the chip stays up.
+static MELT: Local<Option<(f64, u32, u32)>> = Local::new(None);
+/// The melt moment's clock (seconds in, counting `CHOOSE`): the forge rises, the pour starts at 60% of the crystal's
+/// moment, the last shard lands `LAND` later, and the chip leaves at `CHIP_OUT`.
+const POUR_AT: f32 = 2.9;
+const SHARDS: usize = 5;
+const LAND: f32 = POUR_AT + 0.12 * (SHARDS - 1) as f32 + 0.8;
+const CHIP_OUT: f32 = 5.4;
+/// The chip's seat under the header's mana count, and the forge's over the crystal, in mock px.
+const CHIP_AT: (f32, f32) = (322.0, 78.0);
+
 /// A moment running: (when, its nook, what it held, the charm it made; None is a mushroom picked).
 type Running = (f64, usize, Bud, Option<usize>);
 
@@ -64,6 +76,11 @@ pub fn pin_moment(t: f32) {
     CLOCK.with_borrow_mut(|c| c.pin(t));
 }
 
+/// Desktop testing: the pinned moment is a melt of the first crystal (30 into the save's balance) rather than the bench.
+pub fn pin_melt(save: &Save) {
+    MELT.set(Some((f64::MAX, caves::melts_into(Crystal::Amethyst, false), save.starshine)));
+}
+
 /// The glow a nook gives off: its crystal's colour, mint for mushrooms, violet when empty.
 fn tint_of(b: Option<Bud>) -> Color {
     match b {
@@ -98,7 +115,7 @@ fn plaque_text(save: &Save, i: usize) -> (String, String) {
         (None, _) if i < CRYSTAL_NOOKS => format!("pour {} {MANA} to grow a crystal", colour_name(PURPLE)),
         (None, _) if save.garden.seeds.iter().any(|s| s.grows_in_caves()) => "plant a mushroom seed".into(),
         (None, _) => "win a level for a chance at a mushroom seed \u{2728}".into(),
-        (Some(Bud::Crystal(_)), Some(0)) => "grown \u{b7} full of magic".into(),
+        (Some(Bud::Crystal(_)), Some(0)) => format!("grown \u{b7} set it in a charm or melt it to {STARSHINE_NAME}"),
         (_, Some(0)) => "ready to pick".into(),
         (_, Some(left)) if n.regrowing => format!("{left} focused min to grow again"),
         (_, left) => format!("{} focused min to grow", left.unwrap_or(0)),
@@ -254,8 +271,13 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     }
     // "pick it" is the hero tap and the sweep, never a plate (#768)
     if let (true, Some(label)) = (idle, todo(save, pick).filter(|&l| l != PICK_IT)) {
-        if place::plate(jw, &k, label, VIOLET, e, State::Normal) {
+        // a grown crystal has two uses: set into a charm, or melt into starshine (#444)
+        let crystal = matches!(save.caves.nooks[pick].bud, Some(Bud::Crystal(_))) && save.caves.ready(pick);
+        if place::plate_at(jw, &k, label, VIOLET, e, 20.0, if crystal { 150.0 } else { 252.0 }, State::Normal) {
             act(save, store, pick);
+        }
+        if crystal && place::plate_at(jw, &k, "melt it", VIOLET, e, 178.0, 94.0, State::Normal) {
+            melt(save, store, pick);
         }
     }
     let pantry = k.p(330.0, 762.0);
@@ -274,8 +296,12 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         let cols_now = gathered_colours(picking.map(|m| m.2));
         harvest_moment(jw, &k, big, pantry, t, &cols_now, now);
     }
-    if let Some((t, _, Bud::Crystal(_), Some(charm))) = magic {
+    let melting = melt_t();
+    if let (Some((t, _, Bud::Crystal(_), Some(charm))), None) = (magic, melting) {
         magic_moment(jw, &k, big, save, charm, t, now);
+    }
+    if let Some((t, paid, old)) = melting {
+        melt_moment(jw, &k, big, t, paid, old, now);
     }
     if revealing {
         ui::voice::hush(); // a tap on a sleeping nook behind the reveal says nothing
@@ -394,6 +420,34 @@ fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool)
     }
     SWEEPING.set(f.active);
     SWEEP.set(sweep);
+}
+
+/// The melt's clock and what it pays, while it runs: (seconds in, starshine paid, balance before).
+fn melt_t() -> Option<(f32, u32, u32)> {
+    let (start, paid, old) = MELT.get()?;
+    let t = CLOCK.with_borrow(|c| c.pinned).unwrap_or((get_time() - start) as f32 + CHOOSE);
+    if t >= CHIP_OUT && CLOCK.with_borrow(|c| c.pinned).is_none() {
+        MELT.set(None);
+        return None;
+    }
+    Some((t, paid, old))
+}
+
+/// The "melt it" plate on nook `i`: the grown crystal melts into starshine at the moon forge and grows again.
+fn melt(save: &mut Save, store: &Store, i: usize) {
+    let Some(Bud::Crystal(c)) = save.caves.nooks[i].bud else { return };
+    let Some((paid, shimmer)) = save.melt_crystal(i) else { return };
+    reveal_shimmer(save, shimmer);
+    crate::log::log("melt", &format!("crystal={c:?} paid={paid} shimmer={shimmer}"));
+    store.write(save);
+    MELT.set(Some((get_time(), paid, save.starshine - paid)));
+    MOMENT.set(Some((get_time(), i, Bud::Crystal(c), Some(caves::charm_of(c)))));
+}
+
+/// The balance the chip shows `t` seconds into a melt: the old one until shards land, then a share of `paid` per shard.
+fn chip_count(t: f32, old: u32, paid: u32, flying: bool) -> u32 {
+    let landed = if flying { (0..SHARDS).filter(|&j| t >= POUR_AT + 0.12 * j as f32 + 0.8).count() as u32 } else { u32::from(t >= POUR_AT) * SHARDS as u32 };
+    old + paid * landed / SHARDS as u32
 }
 
 /// The plate (or a tap on the hero) on nook `i`: grow or plant it, set its magic into the bench, or pick it.
@@ -694,11 +748,94 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, charm: usize, t: f3
     }
 }
 
+/// The melt over the hero `r` (#444): the crystal's light flows up into the moon forge, the starshine chip slides in
+/// under the mana count with the old balance, at `POUR_AT` shards spill out (four tumble, five arc into the chip on
+/// faint trails) as "+N" rises, and the chip counts up as they land, glows once and settles. Reduced motion has no
+/// flight: the count just goes up.
+fn melt_moment(jw: &Jewels, k: &Mock, r: Rect, t: f32, paid: u32, old: u32, now: f32) {
+    let m = k.m;
+    let calm = ui::motion::reduced();
+    let heart = vec2(r.center().x, r.bottom() - 166.0 * m);
+    let forge = vec2(r.center().x, r.y + 110.0 * m);
+    let chip = k.p(CHIP_AT.0, CHIP_AT.1);
+    let tip = chip + vec2(-24.0 * m, 0.0); // the shard in the chip
+    // the chip slides in from the header, rests, and leaves
+    let a = ease((t - 1.3) / 0.4) * (1.0 - ease((t - CHIP_OUT + 0.3) / 0.3));
+    let c = chip - vec2(0.0, if calm { 0.0 } else { (1.0 - ease((t - 1.3) / 0.4)) * 14.0 * m });
+    let land_end = if calm { POUR_AT + 0.6 } else { LAND };
+    let glow = (1.0 - ((t - land_end - 0.25) / 0.5).abs()).max(0.0);
+    let shown = if calm { old + (paid as f32 * ease((t - POUR_AT) / 0.6)) as u32 } else { chip_count(t, old, paid, true) };
+    let shown = if t >= land_end { old + paid } else { shown };
+    if a > 0.0 {
+        control::starshine_chip(jw, c, m, shown, glow, a);
+    }
+    if t > 4.1 && !calm {
+        return; // the forge and shards are done; only the chip and its "+N" linger
+    }
+    let up = pop(t, 1.3, 0.4) * (1.0 - ease((t - 3.8) / 0.3));
+    if up > 0.0 {
+        let rr = 24.0 * m * up;
+        control::asleep(true, || Locket::new(forge, rr, 2).ring(true).draw(jw, &|q| icon::draw(Icon::Moon(icon::Phase::CRESCENT), q, rr * 1.1, fade(LAMP, 1.0))));
+        text(Style::Caption.px(12.0 * m).tint(fade(SILVER, ease((t - 1.6) / 0.3) * (1.0 - ease((t - 2.7) / 0.2)))), "moon forge", vec2(forge.x, forge.y + rr + 18.0 * m), 0.5);
+        jw.glow(forge, rr * 2.2, fade(STARSHINE, 0.3 * up));
+    }
+    // the crystal's light flows up into the forge
+    if !calm && (1.7..POUR_AT).contains(&t) {
+        let fade_in = ((t - 1.7) / 0.2).min(1.0) * ((POUR_AT - t) / 0.2).min(1.0);
+        for i in 0..18 {
+            let u = ((t - 1.7) * 1.5 + i as f32 / 18.0).fract();
+            let q = (heart - vec2(0.0, 26.0 * m)).lerp(forge, u) + vec2((u * 9.0 + now * 6.0 + i as f32).sin() * 5.0 * m * (u * std::f32::consts::PI).sin(), 0.0);
+            jw.glow(q, (4.0 - 1.5 * u) * m, fade(STARSHINE, 0.9 * fade_in));
+        }
+    }
+    // the pour: four shards tumble around the forge, five arc into the chip, each on a faint trail
+    let pu = (t - POUR_AT) / 1.0;
+    if !calm && (0.0..1.0).contains(&pu) {
+        for j in 0..4 {
+            let dir = Vec2::from_angle(j as f32 * TAU / 4.0 + 0.7);
+            let q = forge + dir * 34.0 * m * ease(pu) + vec2(0.0, 36.0 * m * pu * pu);
+            icon::shard(q, 8.0 * m, false, 1.0 - pu * pu);
+        }
+    }
+    if !calm {
+        for j in 0..SHARDS {
+            let u = (t - POUR_AT - 0.12 * j as f32) / 0.8;
+            if !(0.0..1.0).contains(&u) {
+                continue;
+            }
+            let at = |u: f32| forge.lerp(tip, ease(u)) - vec2(0.0, 20.0 * m * (u * std::f32::consts::PI).sin());
+            for back in 1..=3 {
+                let tu = u - 0.06 * back as f32;
+                if tu > 0.0 {
+                    let q = at(tu);
+                    jw.glow(q, (5.0 - back as f32 * 0.9) * m, fade(SHARD_FACET, 0.5 / back as f32));
+                }
+            }
+            icon::shard(at(u), 15.0 * m, false, 1.0);
+        }
+    }
+    // "+N" in lamp gold rises beside the forge
+    let bu = (t - POUR_AT) / 1.1;
+    if (0.0..1.0).contains(&bu) {
+        let a = (1.0 - bu) * ease(bu * 5.0);
+        text(Style::Number.px(20.0 * m).tint(fade(LAMP, a)), &format!("+{paid}"), vec2(forge.x + 48.0 * m, forge.y - (4.0 + 18.0 * bu * if calm { 0.0 } else { 1.0 }) * m), 0.5);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use coven_meta::caves::Nook;
     use coven_meta::garden::Species;
+
+    #[test]
+    fn the_chip_counts_up_as_shards_land_and_settles_on_the_new_balance() {
+        let _serial = crate::ui::local::serial();
+        let counts: Vec<u32> = (0..60).map(|i| chip_count(i as f32 * 0.1, 340, 30, true)).collect();
+        assert_eq!((counts[0], counts[59]), (340, 370));
+        assert!(counts.windows(2).all(|w| w[0] <= w[1]) && counts.contains(&352), "it climbs shard by shard");
+        assert_eq!((chip_count(1.0, 340, 30, false), chip_count(3.0, 340, 30, false)), (340, 370), "reduced motion: just the count");
+    }
 
     #[test]
     fn the_plaque_and_plate_say_what_each_nook_is_doing() {
@@ -713,7 +850,7 @@ mod tests {
         assert_eq!((todo(&s, 0), todo(&s, 3)), (Some("grow a crystal"), Some("plant a mushroom")));
         s.caves.nooks[0] = Nook { bud: Some(Bud::Crystal(Crystal::Ruby)), grown: caves::CRYSTAL_MIN, ..Default::default() };
         s.caves.nooks[3] = Nook { bud: Some(Bud::Plant(Species::Enoki)), grown: 5, regrowing: true, ..Default::default() };
-        assert_eq!(plaque_text(&s, 0), ("ruby".into(), "grown \u{b7} full of magic".into()));
+        assert_eq!(plaque_text(&s, 0), ("ruby".into(), format!("grown \u{b7} set it in a charm or melt it to {STARSHINE_NAME}")));
         assert_eq!(todo(&s, 0), Some("use its magic"));
         assert_eq!(plaque_text(&s, 3).1, format!("{} focused min to grow again", caves::MUSHROOM_MIN - 5));
         assert_eq!(todo(&s, 3), None, "no violet to help");

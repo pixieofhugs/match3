@@ -64,6 +64,7 @@ fn current_save_loads_and_round_trips() {
     assert_eq!((s.barn.stages, s.barn.paid[2], s.barn.names[1].as_str(), s.garden.hay), ([Stage::Empty, Stage::Home, Stage::Built, Stage::Empty], [true, false], "Biscuit", 3));
     assert_eq!(Save::from_json(&s.to_json()), Ok(s.clone()));
     assert_ne!(s.luck, Default::default(), "the luck counters survive");
+    assert_eq!(s.starshine, 12);
     // serde fills a missing field with its default, so the round trip alone can't tell a stale fixture: compare the JSON itself
     let fixture = std::fs::read_to_string(format!("{}/tests/saves/v1_current/save.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let (old, new): (serde_json::Value, serde_json::Value) = (serde_json::from_str(&fixture).unwrap(), serde_json::from_str(&s.to_json()).unwrap());
@@ -265,6 +266,12 @@ fn pre_ladder_save_has_every_wake_done() {
     let mut s = load("v1_no_wins_since_place"); // no `ladder`: from before #1132
     assert!(!s.ladder && [Wake::Moon, Wake::Garden, Wake::Feed, Wake::Journal, Wake::House, Wake::Caves, Wake::Ward].iter().all(|&w| wake::woken(&s, w)));
     assert_eq!((wake::take(&mut s, Moment::Main, 99), wake::take(&mut s, Moment::FocusDone, 99)), (None, None));
+}
+
+#[test]
+fn no_starshine_era_save_starts_with_none() {
+    let s = load("v1_no_starshine");
+    assert_eq!((s.bank.moves, s.starshine), (77, 0), "from before #444");
 }
 
 #[test]

@@ -13,6 +13,8 @@ pub const PURPLE: u8 = 5;
 /// names one is built from these (#383); app/tests/no_hardcoded_colour_names.rs enforces it.
 pub const GEM_NAMES: [&str; 6] = ["rose", "amber", "sun", "mint", "sky", "violet"];
 pub const MANA: &str = "mana";
+/// What the player calls the cosmetic currency (#444), a placeholder: copy is built from this, never the literal word.
+pub const STARSHINE_NAME: &str = "starshine";
 pub fn name(colour: u8) -> &'static str {
     GEM_NAMES[colour as usize]
 }

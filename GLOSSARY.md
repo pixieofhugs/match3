@@ -130,6 +130,10 @@ _Avoid_: Shiny, rare
 The magical resource that levels pay out. It comes in the gem colours, and each colour has two jobs, **fuel** and **attunement** (below). A placeholder name until a fancier one is chosen.
 _Avoid_: Star energy, star power
 
+**Starshine**:
+The one soft currency, for cosmetics only. A grown crystal melts into it at the moon forge in the Caves; it never expires and never goes below zero. Drawn as the **star shard**, a solid gold faceted four-point star, never a sparkle. A placeholder name kept in one constant, like **Mana**.
+_Avoid_: Coins, star energy, star power
+
 **Fuel**:
 The first job of a mana colour: what its place runs on. Mint grows plants, violet grows crystals, amber fires the stove, sun lights an animal's lantern, rose feeds the heart, sky pays for research.
 

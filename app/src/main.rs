@@ -1609,6 +1609,11 @@ async fn main() {
     if let Some(ms) = num(&dev().magic) {
         screens::caves::pin_moment(ms as f32 / 1000.0);
     }
+    if let Some(ms) = num(&dev().melt) {
+        save.starshine = 340;
+        screens::caves::pin_moment(ms as f32 / 1000.0);
+        screens::caves::pin_melt(&save);
+    }
     // desktop testing (with SIGILS_BANK): SIGILS_KITCHEN=n stocks the pantry and amber, sets pumpkin soup and shortcake
     // on the first two burners and credits n focus minutes; SIGILS_KSEL=corn,milk opens setting a pot on the third with
     // those picks; SIGILS_KBOOK=1 opens the recipe book; SIGILS_KMOMENT=ms holds the dinner (or, setting a pot, the

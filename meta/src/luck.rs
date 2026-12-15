@@ -184,6 +184,15 @@ impl Save {
         }
         Some((k, shimmer))
     }
+
+    /// Melts the grown crystal in nook `i` into starshine (a shimmer one into triple, `caves::melts_into`). Returns (paid, shimmer).
+    pub fn melt_crystal(&mut self, i: usize) -> Option<(u32, bool)> {
+        let c = self.caves.melt(i)?;
+        let shimmer = self.luck.roll_crystal(self.rewards.next());
+        let n = crate::caves::melts_into(c, shimmer);
+        self.credit_starshine(n);
+        Some((n, shimmer))
+    }
 }
 
 /// The odds sheet's lines (the first is its title), in plain words, from the constants the rolls use, at the odds an
@@ -427,5 +436,21 @@ mod tests {
         s.caves.nooks[0] = ripe;
         assert_eq!(s.bench_crystal(0), Some((k, false)));
         assert_eq!(s.satchel.uses[k], 4);
+    }
+
+    #[test]
+    fn melting_a_crystal_pays_starshine_triple_when_shimmer_and_regrows_it() {
+        use crate::caves::{Nook, CRYSTAL_MIN};
+        use crate::garden::{Bud, Crystal};
+        let mut s = Save::new();
+        s.rewards.rng = 3;
+        let ripe = Nook { bud: Some(Bud::Crystal(Crystal::Amethyst)), grown: CRYSTAL_MIN, ..Default::default() };
+        s.caves.nooks[0] = ripe;
+        s.luck.since_crystal = crate::bloom::PITY;
+        assert_eq!(s.melt_crystal(0), Some((90, true)));
+        assert!(s.caves.nooks[0].regrowing && s.melt_crystal(0).is_none(), "a baby does not melt");
+        s.caves.nooks[0] = ripe;
+        assert_eq!(s.melt_crystal(0), Some((30, false)));
+        assert_eq!(s.starshine, 120);
     }
 }

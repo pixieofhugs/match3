@@ -174,7 +174,13 @@ pub fn plate(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32, state: Stat
 
 /// `plate` at mock width `w`, drawn and tapped alike: the Garden keeps 206 to clear its herbarium locket (x 233).
 pub fn plate_w(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32, w: f32, state: State) -> bool {
-    let r = k.r(20.0, 736.0, w, 52.0);
+    plate_at(jw, k, label, gem, e, 20.0, w, state)
+}
+
+/// `plate_w` from mock x `x`, for two plates side by side (the Caves' two uses of a crystal).
+#[allow(clippy::too_many_arguments)]
+pub fn plate_at(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32, x: f32, w: f32, state: State) -> bool {
+    let r = k.r(x, 736.0, w, 52.0);
     let rise = (1.0 - ease((e - 0.4) / 0.3)) * 40.0 * k.m;
     e > 0.4 && Plate::new(Rect::new(r.x, r.y + rise, r.w, r.h), label, gem).state(state).draw(jw).tapped
 }
