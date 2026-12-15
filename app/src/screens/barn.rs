@@ -567,11 +567,20 @@ pub(super) fn portrait(who: Animal, c: Vec2, h: f32, a: f32) {
 
 /// One of `who`'s goods centred on `c`, `w` wide, turned `tilt` radians.
 pub(super) fn good(who: Animal, c: Vec2, w: f32, a: f32, tilt: f32) {
+    draw_good(who, c, vec2(w, f32::INFINITY), a, tilt);
+}
+
+/// Fit a pantry ingredient inside a square on a recipe or plate.
+pub(super) fn good_icon(who: Animal, c: Vec2, side: f32) {
+    draw_good(who, c, Vec2::splat(side), 1.0, 0.0);
+}
+
+fn draw_good(who: Animal, c: Vec2, bounds: Vec2, a: f32, tilt: f32) {
     let i = who as usize;
     ART.with(|t| {
         let t = &t[4 + i];
         // The shell filled roughly two thirds of the old nest picture. Keep its size in the basket and in flight.
-        let w = if who == Animal::Hen { w * 0.64 } else { w };
+        let w = (if who == Animal::Hen { bounds.x * 0.64 } else { bounds.x }).min(bounds.y * t.width() / t.height());
         let h = w * t.height() / t.width();
         draw_texture_ex(t, c.x - w / 2.0, c.y - h / 2.0, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(w, h)), rotation: tilt, ..Default::default() });
     });
