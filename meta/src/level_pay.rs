@@ -105,5 +105,5 @@ pub const LEVEL_PAY: &[Pay] = &[
     Pay { moves: 40, win_pct: 56, left: 14, cleared: [52, 54, 51, 52, 55, 0] }, // 97
     Pay { moves: 22, win_pct: 100, left: 12, cleared: [36, 37, 37, 37, 0, 0] }, // 98
     Pay { moves: 78, win_pct: 90, left: 20, cleared: [219, 218, 215, 216, 0, 0] }, // 99
-    Pay { moves: 42, win_pct: 46, left: 14, cleared: [89, 90, 90, 93, 90, 0] }, // 100
+    Pay { moves: 42, win_pct: 46, left: 12, cleared: [109, 104, 101, 107, 103, 0] }, // 100
 ];
