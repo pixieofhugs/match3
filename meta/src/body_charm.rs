@@ -261,6 +261,16 @@ impl BodyCharms {
         }
         ok
     }
+
+    /// Hangs a charm she just made; made from FocusSetup's tray (`list`), it also goes on the break list if there's room (#898).
+    pub fn make(&mut self, c: BodyCharm, list: bool) -> bool {
+        let name = c.name.clone();
+        let ok = self.hang(c);
+        if ok && list {
+            self.add_pick(&name);
+        }
+        ok
+    }
 }
 
 #[cfg(test)]
@@ -319,6 +329,18 @@ mod tests {
             assert_eq!(format!("{:?}", c.glyph), g);
         }
         assert!(!ALL.contains(&Glyph::Initial) && ALL.len() == 44);
+    }
+
+    #[test]
+    fn a_charm_made_from_the_break_list_lands_on_it_while_there_is_room() {
+        let mut c = BodyCharms::default();
+        c.drop_pick("water");
+        assert!(c.make(BodyCharm::new("laundry", Glyph::Drop, 1), true));
+        assert_eq!(c.picked().last().unwrap().name, "laundry");
+        assert!(c.make(BodyCharm::new("feed cat", Glyph::Drop, 1), true), "full list: it still hangs on the garland");
+        assert!(c.picked().len() == PICKS && c.picked().iter().all(|p| p.name != "feed cat"));
+        c.garland.pop();
+        assert!(c.make(BodyCharm::new("dishes", Glyph::Drop, 1), false) && c.picked().iter().all(|p| p.name != "dishes"));
     }
 
     #[test]
