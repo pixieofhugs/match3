@@ -7,7 +7,7 @@ use super::*;
 
 const NAMES: [&str; 6] = ["rose", "amber", "sun", "mint", "sky", "violet"];
 /// What each colour leans a session toward (#440), in her words for the cloud.
-const FOR: [&str; 6] = ["for a special gift", "for a perfect dish", "for golden eggs", "for a shimmer bloom", "for a dazzling outfit", "for a shimmer crystal"];
+const FOR: [&str; 6] = ["for a special gift", "for a perfect dish", "for golden eggs", "for a shimmer bloom", "for a bright idea", "for a shimmer crystal"];
 
 pub(crate) fn gem() -> Option<usize> {
     let v = std::env::var("SIGILS_ATTUNE").ok()?;
