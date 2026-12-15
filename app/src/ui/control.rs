@@ -197,9 +197,10 @@ pub fn hotspot(r: Rect) -> bool {
     tap(r, None).tapped
 }
 
-/// Any tap this frame, on whatever: for a note that goes when she taps elsewhere. Call it after the controls have had theirs.
+/// Any tap this frame, on whatever: for a note that goes when she taps elsewhere. It never consumes the tap, so a
+/// control drawn before or after it still gets its own. Asleep like every tap.
 pub fn any_tap() -> bool {
-    pressed()
+    !ASLEEP.get() && pressed()
 }
 
 /// A tap on `r` that acts. True when tapped.
