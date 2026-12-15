@@ -174,7 +174,7 @@ knobs! {
     ward = "SIGILS_WARD",
     /// `SIGILS_WATER=1` makes the garland water-only, like a new save.
     water = "SIGILS_WATER",
-    /// `SIGILS_WINS=n` sets the furthest level won.
+    /// `SIGILS_WINS=n` sets the furthest level won (and opens the satchel items it unlocks).
     wins = "SIGILS_WINS",
     /// `SIGILS_WIN_T=s` pins Win's moment at s seconds.
     win_t = "SIGILS_WIN_T",

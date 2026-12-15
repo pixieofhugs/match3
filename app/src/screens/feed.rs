@@ -11,7 +11,7 @@ use crate::ui::local::Local;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
 use crate::ui::state::{Shape, State};
-use coven_meta::energy::{dish_stars, Fed as Ate, FULL};
+use coven_meta::energy::{dish_stars, Fed as Ate, Pack, FULL};
 use coven_meta::kitchen::Dish;
 use coven_meta::garden::{Bud, Species};
 use coven_meta::copy::Bumbleina;
@@ -174,7 +174,7 @@ pub struct FeedPick {
 /// What the last tap on Feed got back.
 #[derive(Clone, Copy)]
 pub enum Said {
-    Gift(Species),
+    Gift(Pack),
     Wish(Species),
     /// A wished dish was fed.
     WishDish,
@@ -458,8 +458,8 @@ fn feed_on(pick: &mut FeedPick, save: &mut Save, store: &Store, s: Food, wished:
     let fed = match s {
         Food::Crop(c) if wished => save.grant(c).map(|_| Said::Wish(c)),
         Food::Dish(d) if wished => save.grant_dish(d).map(|_| Said::WishDish),
-        Food::Crop(c) => if let Ate::Gift(seed) = save.feed(c) { Some(Said::Gift(seed)) } else { None },
-        Food::Dish(d) => if let Ate::Gift(seed) = save.feed_dish(d) { Some(Said::Gift(seed)) } else { None },
+        Food::Crop(c) => if let Ate::Gift(pack) = save.feed(c) { Some(Said::Gift(pack)) } else { None },
+        Food::Dish(d) => if let Ate::Gift(pack) = save.feed_dish(d) { Some(Said::Gift(pack)) } else { None },
     };
     pick.said = fed;
     crate::log::log("feed", &feed_line(s, wished, save.garden.energy, matches!(fed, Some(Said::Gift(_)))));
@@ -536,7 +536,7 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, mouth: Vec2,
             jewel::sparkle(p, 17.0 * m, now * 90.0, WHITE);
         }
     }
-    if let (true, Some(Said::Gift(seed)), true) = (f.gift, said, t >= GIFT) {
+    if let (true, Some(Said::Gift(pack)), true) = (f.gift, said, t >= GIFT) {
         let u = ease(((t - GIFT) / 0.6).min(1.0));
         let c = clasp.lerp(k.p(195.0, 520.0), u);
         jw.glow(c, (60.0 + 30.0 * u) * m, GLOW_TREAT.with_alpha(0.5));
@@ -551,13 +551,25 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, mouth: Vec2,
             draw_circle(c.x - 9.0 * m, b.y - 5.0 * m, 8.0 * m, PINK);
             draw_circle(c.x + 9.0 * m, b.y - 5.0 * m, 8.0 * m, PINK);
         } else {
-            let name = format!("a {} {} seed", seed.rarity().name(), seed.name());
+            let name = match pack {
+                Pack::Seed(seed) => format!("a {} {} seed", seed.rarity().name(), seed.name()),
+                Pack::Charms(_, a, Some(b)) => format!("{} + {}", NAMES[a], NAMES[b]),
+                Pack::Charms(_, a, None) => format!("a {}", NAMES[a]),
+            };
             let w = (measure(Style::Label.px(13.0 * m), &name) + 40.0 * m).max(220.0 * m); // a long name widens the card
             let card = Rect::new(c.x - w / 2.0, c.y - 52.0 * m, w, 104.0 * m);
             rrect_fill(card, 18.0 * m, |_| CREAM_PALE);
             outline(&rrect_points(card, 18.0 * m), 2.0 * m, COIN_GOLD);
             text(Style::Speech.px(13.0 * m).tint(PINK), "made with love", vec2(c.x, card.y + 17.0 * m), 0.5);
-            super::cup::draw_stage(art, Bud::Plant(seed), Stage::Bloom, vec2(c.x, c.y + 28.0 * m), 50.0 * m);
+            match pack {
+                Pack::Seed(seed) => super::cup::draw_stage(art, Bud::Plant(seed), Stage::Bloom, vec2(c.x, c.y + 28.0 * m), 50.0 * m),
+                Pack::Charms(_, a, b) => {
+                    let ks: Vec<usize> = std::iter::once(a).chain(b).collect();
+                    for (i, k) in ks.iter().enumerate() {
+                        jw.item(*k, vec2(c.x + (i as f32 - (ks.len() - 1) as f32 / 2.0) * 56.0 * m, c.y + 4.0 * m), 22.0 * m, now);
+                    }
+                }
+            }
             text(Style::Label.px(13.0 * m).tint(TAG_INK), &name, vec2(c.x, card.bottom() - 14.0 * m), 0.5);
         }
     }
