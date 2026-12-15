@@ -3,6 +3,7 @@
 //! The sheet stays open to feed more. Her wish (#14) hangs under her cloud as a tag; picking that food turns Feed
 //! into Give, which grants it.
 use super::*;
+use crate::ui::local::Local;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
 use crate::ui::state::{Shape, State};
@@ -61,10 +62,8 @@ struct Fed {
     gift: bool,
     wish: bool,
 }
-thread_local! {
-    static FED: std::cell::Cell<Option<Fed>> = const { std::cell::Cell::new(None) };
-    static PREV_T: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
-}
+static FED: Local<Option<Fed>> = Local::new(None);
+static PREV_T: Local<f32> = Local::new(0.0);
 /// A bowl held down (#617): its index, where the press began, where the finger is, and whether the food is lifted out.
 #[derive(Clone, Copy)]
 struct Hold {
@@ -73,12 +72,10 @@ struct Hold {
     at: Vec2,
     lifted: bool,
 }
-thread_local! {
-    static HOLD: std::cell::Cell<Option<Hold>> = const { std::cell::Cell::new(None) };
-    /// A food let go off her, floating home: its bowl, where it was let go, and when.
-    static HOME: std::cell::Cell<Option<(usize, Vec2, f64)>> = const { std::cell::Cell::new(None) };
-    static WAS_DOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+static HOLD: Local<Option<Hold>> = Local::new(None);
+/// A food let go off her, floating home: its bowl, where it was let go, and when.
+static HOME: Local<Option<(usize, Vec2, f64)>> = Local::new(None);
+static WAS_DOWN: Local<bool> = Local::new(false);
 /// How far the finger must move to carry a food instead of tapping it: about 0.3 of a board cell, in mockup px.
 const CARRY_PX: f32 = 14.0;
 /// The seconds a let-go food takes to float back to its bowl.
@@ -578,17 +575,20 @@ mod tests {
 
     #[test]
     fn a_feeding_line_names_the_food() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(feed_line(Food::Crop(Species::Kale), false, 3, false), "food=kale kind=crop wished=0 stars=3 gift=0");
     }
 
     #[test]
     fn an_empty_pantry_plate_points_at_the_garden() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(EMPTY_PLATE, "grow some");
         assert_eq!(crate::screen::next(Screen::Feed, Event::OpenGarden, false).0, Screen::GardenPlace);
     }
 
     #[test]
     fn the_bite_meets_the_food_then_settles_before_the_star_lands() {
+        let _serial = crate::ui::local::serial();
         for calm in [false, true] {
             assert_eq!(bite(0.0, calm), (0.0, 0.0));
             assert!(bite(TO_HER - 0.06, calm).0 < bite(TO_HER, calm).0);
@@ -601,6 +601,7 @@ mod tests {
 
     #[test]
     fn a_press_lifts_when_it_goes_up_and_swipes_otherwise() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(carry_step(vec2(0.0, -13.0), 1.0), None);
         assert_eq!(carry_step(vec2(0.0, -15.0), 1.0), Some(true));
         assert_eq!(carry_step(vec2(10.0, -11.0), 1.0), Some(true));
@@ -614,6 +615,7 @@ mod tests {
 
     #[test]
     fn the_carry_script_parses_or_is_none() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(parse_carry("225,200@3,30"), Some((vec2(225.0, 200.0), 3.0, 30.0)));
         assert_eq!(parse_carry("225@3"), None);
         assert_eq!(parse_carry("a,b@1,2"), None);
@@ -621,6 +623,7 @@ mod tests {
 
     #[test]
     fn a_food_is_mid_edit_only_on_the_visit_it_was_tapped() {
+        let _serial = crate::ui::local::serial();
         let mut pick = (0, None, false);
         assert!(!mid_edit(&pick, true)); // just opened
         on_card(&mut pick, 2);
@@ -634,6 +637,7 @@ mod tests {
 
     #[test]
     fn a_meals_star_lights_when_its_light_lands_and_a_gift_empties_the_heart() {
+        let _serial = crate::ui::local::serial();
         let f = Fed { at: 0.0, bowl: Vec2::ZERO, star: 3, n: 1, food: Food::Crop(Species::ALL[0]), gift: false, wish: false };
         assert_eq!(stars(Some((f, 1.0)), 4).0, 3);
         assert_eq!(stars(Some((f, 2.0)), 4).0, 4);
@@ -649,6 +653,7 @@ mod tests {
 
     #[test]
     fn the_wished_food_is_shown_even_as_the_eighth_kind() {
+        let _serial = crate::ui::local::serial();
         let p: Vec<_> = Species::ALL.into_iter().take(8).map(|s| (s, 1)).collect();
         let want = p[7].0;
         let out = shown(p, Some(want));

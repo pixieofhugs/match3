@@ -862,6 +862,7 @@ mod body_tests {
 
     #[test]
     fn every_offered_glyph_draws_something() {
+        let _serial = crate::ui::local::serial();
         for g in coven_meta::body_charm::ALL {
             assert!(!charm_shapes::shapes(g).is_empty(), "{g:?} has no paths");
         }

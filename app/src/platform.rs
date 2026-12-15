@@ -1,5 +1,6 @@
 //! Phone calls into MainActivity through miniquad's JNI env; desktop gets stand-ins.
 use macroquad::time::get_time;
+use crate::ui::local::Local;
 use std::path::PathBuf;
 
 pub fn files_dir() -> Option<PathBuf> {
@@ -73,10 +74,8 @@ pub fn buzz(on: bool, b: Buzz) {
     }
 }
 
-thread_local! {
-    /// The bell in progress: when it began and how many pulses have fired.
-    static BELL: std::cell::Cell<Option<(f64, u8)>> = const { std::cell::Cell::new(None) };
-}
+/// The bell in progress: when it began and how many pulses have fired.
+static BELL: Local<Option<(f64, u8)>> = Local::new(None);
 
 /// Whether the bell's next pulse is due `t` seconds in: three, one every 320 ms (120 ms on, 200 off).
 pub fn bell_due(t: f64, fired: u8) -> bool {
@@ -372,6 +371,7 @@ mod tests {
 
     #[test]
     fn the_bell_is_three_pulses_320_ms_apart() {
+        let _serial = crate::ui::local::serial();
         assert!(bell_due(0.0, 0) && !bell_due(0.0, 1));
         assert!(!bell_due(0.31, 1) && bell_due(0.32, 1));
         assert!(!bell_due(0.63, 2) && bell_due(0.64, 2));
@@ -380,6 +380,7 @@ mod tests {
 
     #[test]
     fn face_down_needs_a_steady_one_and_a_half_seconds() {
+        let _serial = crate::ui::local::serial();
         let mut f = FaceDown::default();
         assert!(!f.update(Some(-9.5), true, 10.0));
         assert!(!f.update(Some(-9.5), true, 11.4));
@@ -396,6 +397,7 @@ mod tests {
 
     #[test]
     fn face_down_restarts_after_a_gap_frame() {
+        let _serial = crate::ui::local::serial();
         let mut f = FaceDown::default();
         assert!(!f.update(Some(-9.5), true, 10.0));
         assert!(!f.update(None, true, 10.5), "the gap: no reading");

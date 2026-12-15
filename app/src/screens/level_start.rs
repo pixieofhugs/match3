@@ -10,6 +10,7 @@ pub(crate) fn used_up(k: usize) -> &'static str {
 
 #[test]
 pub(crate) fn used_up_names_the_bench_only_for_bench_made_items() {
+    let _serial = crate::ui::local::serial();
     let star = NAMES.iter().position(|&n| n == "shooting star").unwrap();
     assert!(!used_up(star).contains("bench"));
     assert!(used_up(coven_meta::caves::CHARM_OF[0]).contains("bench"));
@@ -27,12 +28,14 @@ pub(crate) fn bank_shown(gift: bool, bank: u32) -> u32 {
 
 #[test]
 pub(crate) fn the_gift_level_never_captions_bank_0() {
+    let _serial = crate::ui::local::serial();
     assert_eq!(moves_caption(bank_shown(true, 0)), "moves");
     assert_eq!(moves_caption(bank_shown(false, 0)), "bank 0");
 }
 
 #[test]
 pub(crate) fn an_empty_bank_captions_the_orb_bank_0() {
+    let _serial = crate::ui::local::serial();
     assert_eq!((moves_caption(0), moves_caption(5)), ("bank 0", "moves"));
 }
 

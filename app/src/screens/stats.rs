@@ -1,13 +1,11 @@
 //! "your stats" (#650): today's three numbers in a star-border panel, and a panel of level medallions under it.
 //! `SIGILS_STATS=dev` swaps in the old text dump for desktop testing.
 use super::*;
+use crate::ui::local::Local;
 use crate::log::Stats;
-use std::cell::Cell;
 
-thread_local! {
-    /// How far the level grid is scrolled in mockup px, and the pointer's last y while dragging it.
-    static SCROLL: Cell<(f32, Option<f32>)> = const { Cell::new((0.0, None)) };
-}
+/// How far the level grid is scrolled in mockup px, and the pointer's last y while dragging it.
+static SCROLL: Local<(f32, Option<f32>)> = Local::new((0.0, None));
 
 /// The level grid: `COLS` medallions a row, `PITCH` mockup px apart.
 const COLS: usize = 5;
@@ -41,7 +39,7 @@ pub fn draw(s: &Stats, played_min: u32, dev: bool, jw: &Jewels) -> Option<Event>
         return back.then_some(Event::Back);
     }
     let rows = s.levels.len().div_ceil(COLS) as f32;
-    let (mut scroll, mut drag) = SCROLL.with(Cell::get);
+    let (mut scroll, mut drag) = SCROLL.get();
     let (_, wheel) = mouse_wheel();
     scroll -= wheel.clamp(-1.0, 1.0) * 40.0;
     let pointer = mouse_position().1;

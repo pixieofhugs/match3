@@ -6,6 +6,7 @@ use coven_meta::focus::Phase;
 use coven_meta::xp::{self, Progress, Row, Unlock};
 use coven_meta::{caves, kitchen, Save};
 use ui::control::Lit;
+use ui::local::Local;
 
 /// The places a focus session fills (#683): Kitchen (House), Caves and Barn (Map).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -161,10 +162,8 @@ const SPELL: (f32, f32, f32) = (195.0, 206.0, 92.0);
 const LOCKETS: ([f32; 3], f32) = ([57.0, 195.0, 333.0], 686.0);
 const LOCKET_R: (f32, f32) = (35.0, 56.0);
 
-thread_local! {
-    /// When the uncast seal / the unpicked suggested charm first showed with its lesson due.
-    static SINCE: std::cell::Cell<[Option<f32>; 2]> = const { std::cell::Cell::new([None; 2]) };
-}
+/// When the uncast seal / the unpicked suggested charm first showed with its lesson due.
+static SINCE: Local<[Option<f32>; 2]> = Local::new([None; 2]);
 
 /// Whether lesson slot `i` (0 the seal, 1 the charm) has been showing for `after` seconds; `on` false resets it.
 fn waited(i: usize, on: bool, now: f32, after: f32) -> bool {
@@ -380,6 +379,7 @@ mod tests {
 
     #[test]
     fn a_level_up_names_the_place_first_and_every_other_row() {
+        let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         coven_meta::xp::grant_xp(&mut s, 60 + 25); // SIGILS_XP=60 and a 25-minute session: levels 2 and 3 at once
         let (title, rest, place) = level_up_words(s.news());
@@ -391,6 +391,7 @@ mod tests {
 
     #[test]
     fn no_place_woke_says_her_moon() {
+        let _serial = crate::ui::local::serial();
         let s = moon_6();
         let (title, _, place) = level_up_words(s.news());
         assert_eq!((title.as_str(), place), ("moon 6!", None));
@@ -398,6 +399,7 @@ mod tests {
 
     #[test]
     fn her_moon_fills_toward_the_next() {
+        let _serial = crate::ui::local::serial();
         let p = Progress { xp: xp::xp_for(5) + 135, ..Default::default() }; // moon 5 runs 275..450
         let (fill, line) = moon_line(&p);
         assert_eq!(line, "moon 5 · full in 40 min");
@@ -407,6 +409,7 @@ mod tests {
 
     #[test]
     fn the_big_locket_is_a_woken_place_else_play() {
+        let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         coven_meta::xp::grant_xp(&mut s, 25);
         assert_eq!(big_place(s.news()), Some(Place::Kitchen));
@@ -419,6 +422,7 @@ mod tests {
 
     #[test]
     fn her_cloud_says_one_thing_by_priority() {
+        let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         coven_meta::xp::grant_xp(&mut s, 25 + 60);
         let lines = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
@@ -433,6 +437,7 @@ mod tests {
 
     #[test]
     fn no_xp_bank_or_footer_on_the_page() {
+        let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         coven_meta::xp::grant_xp(&mut s, 25 + 60);
         let mut said = vec![breakdown(25, 3, &[("first ever", 15), ("first today", 5), ("cast", 12)], &[2, 0, 2, 0, 0, 0]), breakdown(0, 0, &[], &[]), moon_line(&s.progress).1];
@@ -452,6 +457,7 @@ mod tests {
 
     #[test]
     fn the_first_break_teaches_once() {
+        let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         assert!(buzz_line(&s).is_some() && coven_meta::tutorial::due(&s, "focus:break"));
         taught(&mut s);
@@ -466,6 +472,7 @@ mod tests {
 
     #[test]
     fn a_lesson_hand_waits_before_it_shows() {
+        let _serial = crate::ui::local::serial();
         assert!(!waited(0, true, 10.0, 1.5));
         assert!(!waited(0, true, 11.4, 1.5));
         assert!(waited(0, true, 11.5, 1.5));
@@ -475,6 +482,7 @@ mod tests {
 
     #[test]
     fn tap_rects_do_not_overlap() {
+        let _serial = crate::ui::local::serial();
         let sq = |x: f32, y: f32, r: f32| Rect::new(x - r, y - r, 2.0 * r, 2.0 * r);
         let ([lx, mx, rx], ly) = LOCKETS;
         let (sr, br) = (LOCKET_R.0 + 10.0, LOCKET_R.1 + 10.0); // a locket answers 10 px past its radius

@@ -45,6 +45,7 @@ pub(crate) fn draw(jw: &Jewels, bee: &bumbleina::Rig, save: &coven_meta::Save) -
 mod tests {
     #[test]
     fn the_line_says_what_a_focus_pays() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(super::head_line(25), "25 min · 25");
     }
 }

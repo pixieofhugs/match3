@@ -5,6 +5,7 @@
 //! pose change is a swap to a second drawing (`armup`), not a far rotation of the first.
 //! Art comes from the art pipeline (design/bumbleina-rig.md); layers are pixel-aligned to the body images.
 use macroquad::prelude::*;
+use crate::ui::local::Local;
 use crate::stage::{draw_mesh, draw_texture_ex};
 
 /// An overlay layer and where its top-left sits on the body images, in body pixels.
@@ -27,9 +28,7 @@ pub enum Expression {
 /// (anticipation), then the wink she settles into, then her rest face. The body, hands and curls never move for it.
 const REACT: [(f32, f32, Expression); 2] = [(0.0, 0.3, Expression::Surprised), (0.3, 1.0, Expression::Wink)];
 
-thread_local! {
-    static POKED: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
-}
+static POKED: Local<Option<f32>> = Local::new(None);
 
 /// Starts (or restarts) the tap reaction at time `now`.
 pub fn poke(now: f32) {
@@ -405,6 +404,7 @@ mod tests {
 
     #[test]
     fn curls_stay_pinned_where_they_meet_still_hair() {
+        let _serial = crate::ui::local::serial();
         let size = |side: usize| vec2(if side == 0 { 130.0 } else { 148.0 }, 126.0);
         for t in [0.0, 0.7, 1.9, 5.3] {
             for side in 0..2 {
@@ -429,11 +429,13 @@ mod tests {
 
     #[test]
     fn body_stays_still_every_frame() {
+        let _serial = crate::ui::local::serial();
         assert!(frames().all(|s| body_offset(s) == Vec2::ZERO));
     }
 
     #[test]
     fn wave_timing_tables_run_forward_and_bends_stay_small() {
+        let _serial = crate::ui::local::serial();
         for keys in TABLES {
             assert!(keys.windows(2).all(|w| w[0].0 < w[1].0), "keys out of order: {keys:?}");
         }
@@ -445,6 +447,7 @@ mod tests {
 
     #[test]
     fn wave_starts_and_ends_at_rest() {
+        let _serial = crate::ui::local::serial();
         let rest = Pose { up: false, upper: 0.0, fore: 0.0, hand: 0.0, tilt: false };
         for s in [-1.0, 0.0, 1.76, 1.99, WAVE, WAVE + 3.0] {
             assert_eq!(pose(s), rest, "arm not at rest at {s}");
@@ -457,6 +460,7 @@ mod tests {
 
     #[test]
     fn wave_raises_an_open_hand_and_swings_it_on_the_elbow() {
+        let _serial = crate::ui::local::serial();
         let up: Vec<Pose> = frames().map(pose).collect();
         assert!(up.iter().any(|p| p.up), "never swaps to the raised drawing");
         let swings = up.iter().filter(|p| p.up).map(|p| p.fore);
@@ -477,6 +481,7 @@ mod tests {
 
     #[test]
     fn bent_arm_mesh_never_folds() {
+        let _serial = crate::ui::local::serial();
         let near_bone = |c: Vec2, [a, b, w]: [Vec2; 3]| {
             let seg = |p: Vec2, q: Vec2| c.distance(p + (q - p) * ((c - p).dot(q - p) / (q - p).length_squared()).clamp(0.0, 1.0));
             seg(a, b).min(seg(b, w)) < 24.0
@@ -501,6 +506,7 @@ mod tests {
 
     #[test]
     fn reaction_runs_about_a_second_in_order_then_rests() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(REACT[0].0, 0.0);
         assert!(REACT.windows(2).all(|w| w[0].0 < w[0].1 && w[0].1 == w[1].0), "beats must be back to back");
         assert!((0.8..=1.2).contains(&REACT[1].1));
@@ -512,6 +518,7 @@ mod tests {
 
     #[test]
     fn blinks_once_per_window_and_briefly() {
+        let _serial = crate::ui::local::serial();
         for n in 0..50u32 {
             let closed = (0..400).filter(|i| super::blinking(n as f32 * 4.0 + *i as f32 * 0.01)).count();
             assert!((10..=14).contains(&closed), "window {n}: {closed} closed frames");
@@ -520,6 +527,7 @@ mod tests {
 
     #[test]
     fn dress_at_rest_is_the_uncut_picture() {
+        let _serial = crate::ui::local::serial();
         let png = |b: &[u8]| Image::from_file_with_format(b, Some(ImageFormat::Png)).unwrap();
         let mut rest = png(include_bytes!("../art/bumbleina/body-dress.png"));
         let orig = png(include_bytes!("../art/bumbleina/body-dress.noarm-orig.png"));

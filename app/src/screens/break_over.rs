@@ -3,16 +3,14 @@
 //! Before that, once a break (#301): "welcome back!", what she did on it, and the welcome-back spell, a free level.
 //! Also the nightlight, for a phone woken mid-break.
 use super::*;
+use crate::ui::local::Local;
 use coven_meta::body_charm;
 use coven_meta::focus::Phase;
 use coven_meta::Save;
-use std::cell::RefCell;
 use ui::control::Lit;
 
-thread_local! {
-    /// What she answered on this welcome back, by name, and the session it was for (its start).
-    static ANSWERS: RefCell<(u64, Vec<String>)> = const { RefCell::new((0, Vec::new())) };
-}
+/// What she answered on this welcome back, by name, and the session it was for (its start).
+static ANSWERS: Local<(u64, Vec<String>)> = Local::new((0, Vec::new()));
 
 /// Whether the nightlight shows (#301): the phone woke after the cast with the break still running.
 pub fn resting(save: &Save, now: u64, woke: bool) -> bool {
@@ -184,18 +182,21 @@ mod tests {
 
     #[test]
     fn her_cloud_names_up_to_two_answers() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(yay(&[as_said("water"), as_said("walk")]), ["yay, water".to_string(), "and a walk!".to_string()]);
         assert_eq!(yay(&[as_said("just rest")]), ["yay, a rest!".to_string(), String::new()]);
     }
 
     #[test]
     fn her_cloud_asks_a_real_question() {
+        let _serial = crate::ui::local::serial();
         let asks: Vec<String> = ["water", "stretch", "breathe", "walk", "laundry"].iter().map(|n| ask(n)).collect();
         assert_eq!(asks, ["did you drink water?", "did you stretch?", "did you breathe?", "did you walk?", "did you get to laundry?"]);
     }
 
     #[test]
     fn an_unbroken_seal_keeps_the_card_away() {
+        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         save.focus = Some(s.clone());
@@ -207,6 +208,7 @@ mod tests {
 
     #[test]
     fn the_welcome_ends_the_break_lessons() {
+        let _serial = crate::ui::local::serial();
         // relaunched after a face-down break: FocusDone never drew, so the welcome must mark them (#902)
         let mut save = Save::new();
         save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
@@ -217,6 +219,7 @@ mod tests {
 
     #[test]
     fn one_more_level_hides_the_finished_break() {
+        let _serial = crate::ui::local::serial();
         // main reads `card` after the draw, so the tap that sets one_more must clear it on the same frame
         let mut save = Save::new();
         save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));

@@ -1,5 +1,6 @@
 //! "FocusSetup": wind the spell dial to the minutes to focus (5 to 60); Begin starts it at `now`.
 use super::*;
+use crate::ui::local::Local;
 use coven_meta::focus::{Preset, DEFAULT_PRESET};
 use coven_meta::Save;
 use std::collections::HashMap;
@@ -111,10 +112,8 @@ fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], labels: &HashMa
 
 const POP_SECS: f32 = 0.2;
 type Socks = (([bool; 6], f32), [f32; 6]);
-thread_local! {
-    /// ((sockets lit last frame, when last drawn), when each socket last popped)
-    static SOCK: std::cell::Cell<Socks> = const { std::cell::Cell::new((([false; 6], -9.0), [-9.0; 6])) };
-}
+/// ((sockets lit last frame, when last drawn), when each socket last popped)
+static SOCK: Local<Socks> = Local::new((([false; 6], -9.0), [-9.0; 6]));
 
 /// How many of the six rune sockets a spell of `n` minutes lights: one per five minutes.
 fn sockets_lit(n: u32) -> usize {
@@ -227,6 +226,7 @@ mod tests {
 
     #[test]
     fn a_socket_pops_as_the_dial_lights_it_and_not_as_it_dims() {
+        let _serial = crate::ui::local::serial();
         let s = sock_step((([false; 6], 0.0), [-9.0; 6]), sockets_lit(9), 0.1);
         let up = sock_step(sock_step(s, sockets_lit(9), 0.2), sockets_lit(10), 0.3);
         assert_eq!(up.1[1], 0.3);
@@ -236,23 +236,27 @@ mod tests {
 
     #[test]
     fn coming_back_to_the_screen_pops_nothing() {
+        let _serial = crate::ui::local::serial();
         let (_, start) = sock_step((([false; 6], 0.0), [-9.0; 6]), 5, 2.0);
         assert_eq!(start, [-9.0; 6]);
     }
 
     #[test]
     fn a_socket_lights_every_five_minutes() {
+        let _serial = crate::ui::local::serial();
         assert_eq!([4, 5, 25, 60].map(sockets_lit), [0, 1, 5, 6]);
     }
 
     #[test]
     fn the_card_shows_until_access_is_granted() {
+        let _serial = crate::ui::local::serial();
         assert!(show_card(false));
         assert!(!show_card(true));
     }
 
     #[test]
     fn the_dial_winds_a_minute_a_6_degrees_and_stops_at_the_top() {
+        let _serial = crate::ui::local::serial();
         let d = |old, turn| dial(old, &mut None, turn);
         assert_eq!(d(25, 0.25), 15);
         assert_eq!(d(25, 40.0 / 60.0), 40);
@@ -269,6 +273,7 @@ mod tests {
 
     #[test]
     fn winding_on_past_the_top_holds_the_stop() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(wind(50, [0.85, 0.95, 0.02, 0.10, 0.20, 0.26, 0.30]), [51, 57, 60, 60, 60, 60, 60]);
         assert_eq!(wind(6, [0.95, 0.9, 0.7, 0.4, 0.3, 0.26, 0.2]), [5, 5, 5, 5, 5, 5, 12]); // back the way it came: released
         assert_eq!(wind(50, [0.95, 0.02, 0.3, 0.5, 0.8, 0.85, 0.9]), [57, 60, 60, 60, 48, 51, 54]);
@@ -276,6 +281,7 @@ mod tests {
 
     #[test]
     fn the_dial_turns_from_the_top_clockwise() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(turn_at(vec2(0.0, -1.0)), 0.0);
         assert!((turn_at(vec2(1.0, 0.0)) - 0.25).abs() < 1e-6);
         assert!((turn_at(vec2(-1.0, 0.0)) - 0.75).abs() < 1e-6);
@@ -283,6 +289,7 @@ mod tests {
 
     #[test]
     fn the_ward_card_seal_link_and_begin_never_share_a_tap() {
+        let _serial = crate::ui::local::serial();
         let r = |a: [f32; 4]| Rect::new(a[0], a[1], a[2], a[3]);
         let (card, begin) = (r(CARD), r(BEGIN));
         // the seal link's 44px rect, as wide as the column, in the card's slot
@@ -300,6 +307,7 @@ mod tests {
 
     #[test]
     fn access_is_asked_at_most_once_a_second() {
+        let _serial = crate::ui::local::serial();
         let mut a = super::Access::new();
         assert!(!a.check(0.0, || false));
         assert!(!a.check(0.5, || panic!("asked again within the second")));

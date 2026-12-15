@@ -57,6 +57,7 @@ mod tests {
 
     #[test]
     fn ease_and_arc_hold_their_ends() {
+        let _serial = crate::ui::local::serial();
         assert_eq!((ease(-1.0), ease(0.5), ease(2.0)), (0.0, 0.5, 1.0));
         let a = arc(Vec2::ZERO, 2.0, 1.0, 0.0, std::f32::consts::PI, 4);
         assert_eq!(a.len(), 5);
