@@ -81,7 +81,7 @@ fn line(a: Animal, s: Stall, sun: u32) -> String {
         (b, _) if b >= a.basket() => "basket full \u{2728}".into(),
         (1.., _) => format!("{} waiting", a.makes()),
         (_, 0) => format!("{sun}/{LIGHT_COST} {} to light", colour_name(SUN)),
-        _ => format!("{} in {} min", a.makes(), a.minutes() - s.done_min),
+        _ => format!("{} in {} focused min", a.makes(), a.minutes() - s.done_min),
     }
 }
 
@@ -634,7 +634,7 @@ mod tests {
         let hen = Animal::Hen;
         assert_eq!(line(hen, Stall::default(), 1), "1/3 sun to light");
         assert!(!line(hen, Stall::default(), 1).contains("light the lantern"), "the plate says that");
-        assert_eq!(line(hen, Stall { lit: 3, done_min: 19, basket: 0 }, 0), "egg in 6 min");
+        assert_eq!(line(hen, Stall { lit: 3, done_min: 19, basket: 0 }, 0), "egg in 6 focused min");
         assert_eq!(line(Animal::Cow, Stall { lit: 2, done_min: 0, basket: 1 }, 0), "milk waiting");
         assert_eq!(line(hen, Stall { lit: 0, done_min: 0, basket: 3 }, 0), "basket full \u{2728}");
         assert_eq!(fill(hen, Stall { lit: 0, done_min: 10, basket: 0 }), 0.0, "a dark lantern shows no progress");

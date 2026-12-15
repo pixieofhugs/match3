@@ -2,6 +2,8 @@
 //! then the plate: each crop lights one star of her heart (a cooked dish two or three, #872), and a full heart brings a seed she made and starts again.
 //! The sheet stays open to feed more. Her wish (#14) hangs under her cloud as a tag; picking that food turns Feed
 //! into Give, which grants it.
+pub(crate) mod parcel;
+
 use super::*;
 use crate::ui::local::Local;
 use crate::plants::{Plants, Stage};
@@ -166,7 +168,7 @@ pub fn energy_popover(save: &Save, me: &Bumbleina, at: Vec2, button: bool) {
 
 /// `pick` is (the food chosen, what the last give got back, tapped this visit), kept by the caller.
 #[allow(clippy::too_many_arguments)]
-pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, me: &Bumbleina, lines: &Lines, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
+pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, me: &Bumbleina, lines: &Lines, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3], gift: Option<parcel::Frame>) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
@@ -190,27 +192,31 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let pin = *FED_PIN.get_or_init(|| std::env::var("SIGILS_FED_T").ok().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse::<f32>().ok()));
     let fed = FED.get().map(|f| (f, pin.unwrap_or((get_time() - f.at) as f32))).filter(|f| f.1 < DONE);
     let (lids, cheek) = fed.map_or((0.0, 0.0), |(_, t)| bite(t, screen::reduced()));
-    let mouth = chibi::feed::draw(bee.art, k.r(125.0, 83.5, 150.0, 147.0), lids, cheek);
+    let mouth = chibi::feed::draw(bee.art, k.r(125.0, 83.5, 150.0, 147.0), gift.map_or(lids, |g| g.blink()), cheek);
     // the frame its light lands on the star (a wish lights nothing)
     let prev = PREV_T.replace(fed.map_or(0.0, |f| f.1)); // the same clock as `t`, so one frame fires it
     if fed.is_some_and(|(f, t)| pin.is_none() && !f.wish && prev < TO_STAR && t >= TO_STAR) {
         crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Star);
     }
-    let said = match (pick.1, chosen) {
-        (Some(Said::Gift(_)), _) => vec!["i made you".to_string(), "something!".to_string()],
-        (Some(Said::Wish(s)), _) => {
-            let mut l = wrap(Style::Speech.px(14.0 * m), &me.fill(&lines.granted(s)), 112.0 * m);
-            l.push(format!("+{WANT_MOVES} moves"));
-            l
+    let said = if let Some(frame) = gift {
+        frame.thought().split('|').map(str::to_owned).collect()
+    } else {
+        match (pick.1, chosen) {
+            (Some(Said::Gift(_)), _) => vec!["i made you".to_string(), "something!".to_string()],
+            (Some(Said::Wish(s)), _) => {
+                let mut l = wrap(Style::Speech.px(14.0 * m), &me.fill(&lines.granted(s)), 112.0 * m);
+                l.push(format!("+{WANT_MOVES} moves"));
+                l
+            }
+            (None, _) if fed.is_some() => {
+                // on Earth she's learning to feed herself, so every meal she grew is a small win
+                let said = ["mm! i grew this|all by myself!", "i made dinner!|look at me!", "home never|tasted this good"];
+                said[fed.map_or(0, |f| f.0.at as usize % 3)].split('|').map(str::to_string).collect()
+            }
+            (None, Some(s)) if wished => vec!["my wish! is that".to_string(), format!("{}?", s.name())],
+            (None, Some(s)) => vec!["ooh, is that".to_string(), format!("{}?", s.name())],
+            (None, None) => vec!["nothing to eat".to_string(), "yet. let's grow!".to_string()],
         }
-        (None, _) if fed.is_some() => {
-            // on Earth she's learning to feed herself, so every meal she grew is a small win
-            let said = ["mm! i grew this|all by myself!", "i made dinner!|look at me!", "home never|tasted this good"];
-            said[fed.map_or(0, |f| f.0.at as usize % 3)].split('|').map(str::to_string).collect()
-        }
-        (None, Some(s)) if wished => vec!["my wish! is that".to_string(), format!("{}?", s.name())],
-        (None, Some(s)) => vec!["ooh, is that".to_string(), format!("{}?", s.name())],
-        (None, None) => vec!["nothing to eat".to_string(), "yet. let's grow!".to_string()],
     };
     let words: Vec<&str> = said.iter().map(String::as_str).collect();
     let bubble = k.r(6.0, 96.0, 140.0, 46.0 + 19.0 * said.len() as f32);

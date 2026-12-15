@@ -61,30 +61,38 @@ pub fn pin_moment(t: f32) {
     PINNED.set(Some(t));
 }
 
-/// Closing a sheet returns to the screen that opened it (`from`); the Garden's own back returns to the Pause, BankEmpty or Feed that opened it.
-pub fn back_to(from: Option<Screen>, mode: Screen, to: Screen) -> Screen {
+/// Closing a sheet returns to the screen that opened it (`from.last()`); the Garden's own back returns to the Pause, BankEmpty or Feed that opened it, the Kitchen's to the Barn.
+pub fn back_to(from: &[Screen], mode: Screen, to: Screen) -> Screen {
     use Screen::*;
-    match (mode, to, from) {
+    match (mode, to, from.last().copied()) {
         (Herbarium | Feed | Bloom | FocusSetup, Main, Some(p)) => p,
         (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed))) => p,
+        (KitchenPlace, House, Some(BarnPlace)) => BarnPlace,
         _ => to,
     }
 }
 
-/// The screen that opened the one now showing: set when a place (or Pause, BankEmpty, Feed for the Garden) opens it, kept while it shows.
-// shortcut: one slot, so Pause → Garden → sheet → back → back lands on the Map; a stack if that bites (Molly chose one slot on #976).
-pub fn opened_from(from: Option<Screen>, mode: Screen, to: Screen) -> Option<Screen> {
+/// The chain of screens that opened the one now showing, nearest last: a place (or Pause, BankEmpty, Feed for the Garden) pushes itself when it opens one, a back onto the opener pops it, and any other route clears it.
+pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
     use Screen::*;
+    let mut s = from.to_vec();
     let place = matches!(mode, GardenPlace | KitchenPlace | CavesPlace | BarnPlace);
-    match (mode, to) {
-        (_, Herbarium | Feed | Bloom) if place && from != Some(to) => Some(mode), // a back onto the opener spends the memory
-        (GardenPlace | BankEmpty, FocusSetup) => Some(mode),
-        (Pause | BankEmpty, GardenPlace) => Some(mode),
-        (Feed, GardenPlace) => from.is_none().then_some(Feed), // Garden opened from Feed backs to it, but never loops
-        (Bloom, Feed) => from, // Bloom's harvest goes on to Feed, which still closes to the place
-        (FocusSetup, Apps { .. }) | (Apps { .. }, FocusSetup) => from,
-        _ => from.filter(|_| to == mode),
+    let keep = to == mode || matches!((mode, to), (Bloom, Feed) | (FocusSetup, Apps { .. }) | (Apps { .. }, FocusSetup)); // Bloom's harvest goes on to Feed, which still closes to the place
+    let push = match (mode, to) {
+        (_, Herbarium | Feed | Bloom) => place,
+        (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) => true,
+        (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
+        _ => false,
+    };
+    if keep {
+    } else if s.last() == Some(&to) {
+        s.pop();
+    } else if push {
+        s.push(mode);
+    } else {
+        s.clear();
     }
+    s
 }
 
 /// Where each art's own ground begins, as a fraction of its height by stage (measured from the PNGs; measure again if
@@ -1019,16 +1027,29 @@ mod tests {
         assert!(!p.bloomed && p.bud.is_none() && line(&g, 2, &p) == "plant here");
     }
 
+    /// One tap along the chain: where it lands and the stack after it.
+    fn go(st: &mut Vec<Screen>, mode: Screen, to: Screen) -> Screen {
+        let to = back_to(st, mode, to);
+        *st = opened_from(st, mode, to);
+        to
+    }
+
     #[test]
     fn the_herbarium_closes_back_to_the_garden_that_opened_them() {
         let _serial = crate::ui::local::serial();
         use Screen::*;
-        let opened = opened_from(None, GardenPlace, Herbarium);
-        assert_eq!(back_to(opened, Herbarium, Main), GardenPlace);
-        assert_eq!(opened_from(opened, Herbarium, GardenPlace), None, "back at the Garden, the memory is spent");
+        let mut st = vec![];
+        go(&mut st, GardenPlace, Herbarium);
+        assert_eq!(go(&mut st, Herbarium, Main), GardenPlace);
+        assert!(st.is_empty(), "back at the Garden, the memory is spent");
         // opened from Main, or left some other way, they still close to Main
-        assert_eq!(back_to(opened_from(None, Main, Herbarium), Herbarium, Main), Main);
-        assert_eq!(back_to(opened, Herbarium, FocusDone), FocusDone);
+        let mut st = vec![];
+        go(&mut st, Main, Herbarium);
+        assert_eq!(go(&mut st, Herbarium, Main), Main);
+        let mut st = vec![];
+        go(&mut st, GardenPlace, Herbarium);
+        assert_eq!(go(&mut st, Herbarium, FocusDone), FocusDone);
+        assert!(st.is_empty());
     }
 
     #[test]
@@ -1037,11 +1058,13 @@ mod tests {
         use Screen::*;
         for place in [GardenPlace, KitchenPlace, CavesPlace, BarnPlace] {
             for to in [Feed, Herbarium, Bloom] {
-                assert_eq!(back_to(opened_from(None, place, to), to, Main), place);
+                let mut st = vec![];
+                go(&mut st, place, to);
+                assert_eq!(go(&mut st, to, Main), place);
             }
         }
         // Bloom's harvest goes on to Feed, which still closes to the place
-        assert_eq!(opened_from(Some(KitchenPlace), Bloom, Feed), Some(KitchenPlace));
+        assert_eq!(opened_from(&[KitchenPlace], Bloom, Feed), [KitchenPlace]);
     }
 
     #[test]
@@ -1049,15 +1072,23 @@ mod tests {
         let _serial = crate::ui::local::serial();
         use Screen::*;
         for opener in [Pause, BankEmpty, Feed] {
-            let opened = opened_from(None, opener, GardenPlace);
-            assert_eq!(back_to(opened, GardenPlace, Map), opener, "{opener:?}");
+            let mut st = vec![];
+            go(&mut st, opener, GardenPlace);
+            assert_eq!(go(&mut st, GardenPlace, Map), opener, "{opener:?}");
         }
-        assert_eq!(back_to(opened_from(None, Map, GardenPlace), GardenPlace, Map), Map);
+        let mut st = vec![];
+        go(&mut st, Map, GardenPlace);
+        assert_eq!(go(&mut st, GardenPlace, Map), Map);
         // Feed opened from the Garden: its plate to the Garden leaves no loop
-        assert_eq!(back_to(opened_from(Some(GardenPlace), Feed, GardenPlace), GardenPlace, Map), Map);
+        let mut st = vec![];
+        go(&mut st, GardenPlace, Feed);
+        go(&mut st, Feed, GardenPlace);
+        assert_eq!(go(&mut st, GardenPlace, Map), Map);
         // Feed → Garden → back to Feed: Feed's own back then goes home, not round to the Garden
-        let garden = opened_from(None, Feed, GardenPlace);
-        assert_eq!(back_to(opened_from(garden, GardenPlace, Feed), Feed, Main), Main);
+        let mut st = vec![];
+        go(&mut st, Feed, GardenPlace);
+        go(&mut st, GardenPlace, Feed);
+        assert_eq!(go(&mut st, Feed, Main), Main);
     }
 
     #[test]
@@ -1065,12 +1096,55 @@ mod tests {
         let _serial = crate::ui::local::serial();
         use Screen::*;
         for opener in [GardenPlace, BankEmpty] {
-            let opened = opened_from(None, opener, FocusSetup);
-            assert_eq!(back_to(opened, FocusSetup, Main), opener);
-            let apps = opened_from(opened, FocusSetup, Apps { from_settings: false });
-            assert_eq!(opened_from(apps, Apps { from_settings: false }, FocusSetup), opened, "the app list keeps it");
+            let mut st = vec![];
+            go(&mut st, opener, FocusSetup);
+            go(&mut st, FocusSetup, Apps { from_settings: false });
+            go(&mut st, Apps { from_settings: false }, FocusSetup);
+            assert_eq!(go(&mut st, FocusSetup, Main), opener, "the app list keeps it");
         }
-        assert_eq!(back_to(opened_from(None, Win, FocusSetup), FocusSetup, Main), Main);
+        let mut st = vec![];
+        go(&mut st, Win, FocusSetup);
+        assert_eq!(go(&mut st, FocusSetup, Main), Main);
+    }
+
+    #[test]
+    fn a_trip_through_the_garden_backs_out_the_way_it_came_in() {
+        let _serial = crate::ui::local::serial();
+        use Screen::*;
+        // Pause → Garden → a bloom's page → back → Garden → back: the paused board
+        let mut st = vec![];
+        go(&mut st, Pause, GardenPlace);
+        go(&mut st, GardenPlace, Bloom);
+        assert_eq!(go(&mut st, Bloom, Main), GardenPlace);
+        assert_eq!(go(&mut st, GardenPlace, Map), Pause);
+        assert!(st.is_empty());
+        // BankEmpty → Garden → Herbarium → Garden → BankEmpty
+        go(&mut st, BankEmpty, GardenPlace);
+        go(&mut st, GardenPlace, Herbarium);
+        assert_eq!(go(&mut st, Herbarium, Main), GardenPlace);
+        assert_eq!(go(&mut st, GardenPlace, Map), BankEmpty);
+        // Pause → Garden → focus setup → Garden → Pause
+        go(&mut st, Pause, GardenPlace);
+        go(&mut st, GardenPlace, FocusSetup);
+        assert_eq!(go(&mut st, FocusSetup, Main), GardenPlace);
+        assert_eq!(go(&mut st, GardenPlace, Map), Pause);
+        // leaving the chain another way clears it
+        go(&mut st, Pause, GardenPlace);
+        go(&mut st, GardenPlace, Main);
+        assert!(st.is_empty());
+    }
+
+    #[test]
+    fn the_pantry_backs_to_the_barn() {
+        let _serial = crate::ui::local::serial();
+        use Screen::*;
+        let mut st = vec![];
+        go(&mut st, BarnPlace, KitchenPlace);
+        assert_eq!(go(&mut st, KitchenPlace, House), BarnPlace);
+        assert!(st.is_empty());
+        // from the House, the Kitchen still backs to the House
+        go(&mut st, House, KitchenPlace);
+        assert_eq!(go(&mut st, KitchenPlace, House), House);
     }
 
     #[test]
