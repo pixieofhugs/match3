@@ -84,7 +84,8 @@ pub(crate) fn draw_tiles(b: &Board, cells: &[Cell]) {
 pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
     let r = b.cs * 0.34;
     let now = get_time() as f32;
-    let b = &Board { o: b.o + vec2((now * 91.0).sin(), (now * 73.0).cos()) * pl.shake, cs: b.cs, w: b.w };
+    let shake = if motion::reduced() { Vec2::ZERO } else { vec2((now * 91.0).sin(), (now * 73.0).cos()) * pl.shake };
+    let b = &Board { o: b.o + shake, cs: b.cs, w: b.w };
     draw_tiles(b, &pl.shown);
     draw_blockers(pl, b, jw, now);
     let u = (pl.t / pl.queue.front().map_or(1.0, |p| p.secs())).min(1.0);
