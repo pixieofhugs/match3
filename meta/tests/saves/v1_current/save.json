@@ -24,7 +24,7 @@
   "apps": [{ "pkg": "com.example.timewaster", "on": false }],
   "allow": [], "deep": false,
   "practice_nudged": [],
-  "progress": { "xp": 400, "wins": 6, "reached": 6 },
+  "progress": { "xp": 400, "wins": 6, "reached": 6, "home_seen": false },
   "today": { "day": null, "played_secs": 0, "focused_min": 0, "stretch_secs": 0, "nudged": false, "last_seen": null },
   "journal": [],
   "want": "peach",
@@ -84,5 +84,6 @@
   "told": 5,
   "records": { "stacks": [[0, 3, 10, 11, 12, 13, 14, 15, 16, 17, 23], [1, 5, 6, 7, 18, 19, 20, 21], [2, 8, 9, 13]] },
   "pay_rate": 10,
-  "trial": null
+  "trial": null,
+  "wins_since_place": 0
 }

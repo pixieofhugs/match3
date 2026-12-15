@@ -1286,6 +1286,7 @@ async fn main() {
         Ok("create") => Screen::Create,
         Ok("bankempty") => Screen::BankEmpty,
         Ok("breakover") => Screen::BreakOver,
+        Ok("home") => Screen::Home, // with SIGILS_WINS=100 (#1039)
         Ok("edit") => Screen::Edit,
         // a first-launch beat by name (sky, fall, hatch, name, who, breathe, cast), with a fresh SIGILS_BANK save
         Ok(b) if screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
@@ -1853,7 +1854,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today) && save.journal_declined != Some(today);
-                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
+                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -1939,6 +1940,7 @@ async fn main() {
                 bee.outfit = me.outfit as usize;
             }
             Screen::Onboard(beat) => evs.extend(screens::onboard::draw(beat, &mut me, &mut save, &store, &jw, &bee)),
+            Screen::Home => evs.extend(screens::home::draw(&mut save, &store, &jw, &bee)),
             Screen::SaveUnreadable => evs.extend(screens::save_unreadable::draw(&jw)),
             Screen::BreakOver => {
                 let was = gift;
@@ -2079,7 +2081,7 @@ async fn main() {
                             None
                         }
                         None => {
-                            let ev = screens::level_start::draw(&mut pl, idx + 1, levels[idx].hard, &jw, &save.satchel, screens::level_start::bank_shown(gift, save.bank.moves), &b);
+                            let ev = screens::level_start::draw(&mut pl, idx + 1, save.progress.home(levels.len()), levels[idx].hard, &jw, &save.satchel, screens::level_start::bank_shown(gift, save.bank.moves), &b);
                             charm_hint(&pl, idx as u32 + 1, &mut save, &store, &jw);
                             ev
                         }
@@ -2103,7 +2105,7 @@ async fn main() {
         evs.extend(screens::bubble()); // over the screen, in its pose and under its veil
         stage::layer(1.0); // unpose's veil must not fade with the popup, or the board flashes
         unpose(shown);
-        let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)); // after the draw, which sets one_more on its tap
+        let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(&save, levels.len())); // after the draw, which sets one_more on its tap
         let locked = clock.play_locked(&save);
         let resting = on_break && matches!(mode, Screen::Main | Screen::FocusDone);
         if evs.contains(&Event::OpenLevel) && (locked || resting) {
@@ -2246,6 +2248,9 @@ async fn main() {
             if nudge {
                 save.today.mark_nudged();
                 store.write(&save);
+            }
+            if visits_place(to) {
+                save.wins_since_place = 0; // she visited a place (#904)
             }
             mode = to;
         }
@@ -2635,8 +2640,20 @@ fn next_slots(mode: Screen, hard: bool, t: &Turns, r: &Records) -> Vec<usize> {
     focus.into_iter().chain([next_board, up_next(&r.stack(records::HOME), t.home)]).collect()
 }
 
+/// Screens that reset the Win plate's place counter: the places, and Win's harvest/feed plates (#904).
+fn visits_place(to: Screen) -> bool {
+    matches!(to, Screen::GardenPlace | Screen::KitchenPlace | Screen::BarnPlace | Screen::CavesPlace | Screen::Bloom | Screen::Feed)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn harvest_and_feed_count_as_a_place_visit() {
+        let _serial = crate::ui::local::serial();
+        use super::{visits_place, Screen};
+        assert!(visits_place(Screen::Bloom) && visits_place(Screen::Feed) && visits_place(Screen::GardenPlace));
+        assert!(!visits_place(Screen::Main) && !visits_place(Screen::Play));
+    }
     #[test]
     fn fall_runs_0_at_the_top_row_to_1_at_the_bottom() {
         let _serial = crate::ui::local::serial();

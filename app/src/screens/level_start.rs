@@ -16,6 +16,20 @@ pub(crate) fn used_up_names_the_bench_only_for_bench_made_items() {
     assert!(used_up(coven_meta::caves::CHARM_OF[0]).contains("bench"));
 }
 
+/// The popup's title: once she is home the boards come round again, and say so (#1039).
+pub(crate) fn title(level: usize, replay: bool) -> String {
+    if replay { format!("replay · level {level}") } else { format!("level {level}") }
+}
+
+#[test]
+pub(crate) fn a_replayed_level_says_so() {
+    let _serial = crate::ui::local::serial();
+    let mut p = coven_meta::xp::Progress { reached: 100, ..Default::default() };
+    assert_eq!(title(p.start(100) + 1, p.home(100)), "replay · level 1");
+    p.reached = 99;
+    assert_eq!(title(p.start(100) + 1, p.home(100)), "level 100");
+}
+
 /// The orb's caption: with an empty bank the level's limit isn't what gates play (#981).
 pub(crate) fn moves_caption(bank: u32) -> &'static str {
     if bank == 0 { "bank 0" } else { "moves" }
@@ -41,7 +55,8 @@ pub(crate) fn an_empty_bank_captions_the_orb_bank_0() {
 
 /// "LevelStart" (#363): no card, just the spell you are about to cast, unlit, its orb holding the level's moves,
 /// what it needs, the satchel's charms hung from a garland, and the Cast plate.
-pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel: &Satchel, bank: u32, b: &Board) -> Option<Event> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw(pl: &mut Play, level: usize, replay: bool, hard: bool, jw: &Jewels, satchel: &Satchel, bank: u32, b: &Board) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
@@ -61,7 +76,7 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
     popup_frame(k.r(14.0, 84.0, 362.0, 590.0), m);
     stage::part(1, k.r(60.0, 96.0, 270.0, 86.0));
     let close_tap = RoundButton::close(k.p(350.0, 118.0)).draw(jw).tapped;
-    text(Style::PopupTitle, &format!("level {level}"), k.p(195.0, 132.0), 0.5);
+    text(Style::PopupTitle, &title(level, replay), k.p(195.0, 132.0), 0.5);
     if hard {
         // "hard" is a warning, not a reward: a silver chip with the violet gem (gold means earned, #596)
         let (w, c) = (measure(Style::Label.px(13.0 * m), "hard") + 34.0 * m, k.p(195.0, 160.0));
