@@ -196,11 +196,11 @@ const LOCKET_R: (f32, f32) = (35.0, 56.0);
 /// Her second cloud, the daily check-in (#906): the question, then three faces. Under her first cloud, clear of the lockets.
 const FEEL: (f32, f32, f32, f32) = (164.0, 521.0, 210.0, 86.0);
 /// Where a face sits in that cloud: its centre's x as a share of the width, its y below the cloud's top, its radius, and its label's baseline.
-const FEEL_FACE: (f32, f32, f32, f32) = (0.23, 45.0, 16.0, 77.0);
+const FEEL_FACE: (f32, f32, f32, f32) = (0.17, 45.0, 16.0, 77.0);
 fn feel_at(i: usize) -> Vec2 {
-    vec2(FEEL.0 + FEEL.2 * (FEEL_FACE.0 + 0.26 * i as f32), FEEL.1 + FEEL_FACE.1)
+    vec2(FEEL.0 + FEEL.2 * (FEEL_FACE.0 + 0.30 * i as f32), FEEL.1 + FEEL_FACE.1)
 }
-const FEEL_WORDS: [&str; 3] = ["wanted more", "just right", "too much"];
+const FEEL_WORDS: [&str; 3] = ["more", "just right", "too much"];
 
 /// The day's check-in: `(day, Some(t))` on screen since `t`, `(day, None)` let go for this run.
 type Feel = Option<(u64, Option<f32>)>;
@@ -245,9 +245,9 @@ fn feel_face(i: usize, c: Vec2, r: f32, m: f32) {
     ui::light::ink(&mouth, PLUM, m);
 }
 
-/// When the uncast seal / the unpicked suggested charm first showed with its lesson due.
 /// When a tap on a dimmed locket asked for the seal (#1135): the seal breathes and the hand points at it for a moment.
 static NUDGED: Local<Option<f32>> = Local::new(None);
+/// When the uncast seal / the unpicked suggested charm first showed with its lesson due.
 static SINCE: Local<[Option<f32>; 2]> = Local::new([None; 2]);
 
 /// Whether lesson slot `i` (0 the seal, 1 the charm) has been showing for `after` seconds; `on` false resets it.
@@ -282,7 +282,7 @@ fn offer_line(offer: &Offer, asking: bool) -> &'static [&'static str] {
     }
 }
 
-/// The journey offer's lockets and "not now" (#1085), at mock y 640: one locket per open journey, or the next charm of a
+/// The journey offer's lockets and "not now" (#1085), at mock y 612: one locket per open journey, or the next charm of a
 /// started one. A full garland turns a tap into "is one a habit now?", and the garland's charms are the choices.
 fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &Mock, offer: &Offer, day: u64) {
     let (m, asking) = (k.m, ASKING.get());
@@ -291,7 +291,7 @@ fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &
         Offer::Walk(j) => save.body_charms.charm_for(*j).map(|c| (*j, c.clone(), c.name)).into_iter().collect(),
     };
     let kind = if asking.is_some() { "graduate" } else if matches!(offer, Offer::Open(_)) { "open" } else { "walk" };
-    let at = |i: usize, n: usize, pitch: f32| k.p(195.0 + pitch * (i as f32 - (n as f32 - 1.0) / 2.0), 640.0);
+    let at = |i: usize, n: usize, pitch: f32| k.p(195.0 + pitch * (i as f32 - (n as f32 - 1.0) / 2.0), 612.0);
     let (mut chose, mut grad) = (None, None);
     match asking {
         Some(j) => {
@@ -311,16 +311,17 @@ fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &
         }
     }
     let log_offer = |name: &str, took: u8| crate::log::log("charm_offer", &format!("kind={kind} name={} took={took}", name.replace(' ', "_")));
-    if Link::new("not now", k.p(195.0, 712.0), 13.0 * m, 0.5).draw().tapped {
+    if Link::new("not now", k.p(338.0, 612.0), 13.0 * m, 0.5).draw().tapped {
         let name = opts.first().map_or(String::new(), |o| o.1.name.clone());
         log_offer(&name, 0);
         save.body_charms.rest_offers(day);
         ASKING.set(None);
         store.write(save);
     } else if let Some(j) = chose.filter(|_| grad.is_some() || save.body_charms.garland.len() < MAX) {
+        let full = save.body_charms.garland.len() >= MAX;
         if let Some(c) = save.body_charms.take(j, day, grad.as_deref()) {
             log_offer(&c.name, 1);
-            if let Some(g) = &grad {
+            if let Some(g) = grad.as_ref().filter(|_| full) {
                 crate::log::log("charm_graduate", &format!("name={}", g.replace(' ', "_")));
             }
             store.write(save);
@@ -356,6 +357,10 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     // a journey offer (#1085), only once the seal is cast (this is the post-cast cue), and never on a moment a wake or a level-up card took
     let day = coven_meta::bonus::day(at, off);
     let offer = (!wake_now && save.news().is_empty()).then(|| save.body_charms.offer(save.progress.level(), day)).flatten();
+    // she left mid-question and the offer moved on: don't open the next one straight into graduation
+    if ASKING.get().is_some_and(|j| !offer.as_ref().is_some_and(|o| matches!(o, Offer::Open(js) if js.contains(&j)) || matches!(o, Offer::Walk(w) if *w == j))) {
+        ASKING.set(None);
+    }
     if let Some(o) = &offer {
         words = offer_line(o, ASKING.get().is_some()).to_vec();
     }
@@ -375,16 +380,32 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     }
     super::body_charms::rises(jw, m);
     if let Some(o) = &offer {
-        journey_offer(save, store, jw, &k, o, day); // the offer takes the phone's place until it's answered
-    } else {
-        icon::lay_down(k.p(195.0, 672.0), m, t);
-        text(Style::Label.px(14.0 * m).tint(SILVER), "lay me face-down", k.p(195.0, 736.0), 0.5);
+        journey_offer(save, store, jw, &k, o, day); // above the face-down handoff, which stays
     }
-    if let Some(line) = buzz_line(save).filter(|_| offer.is_none()) {
+    icon::lay_down(k.p(195.0, 672.0), m, t);
+    text(Style::Label.px(14.0 * m).tint(SILVER), "lay me face-down", k.p(195.0, 736.0), 0.5);
+    if let Some(line) = buzz_line(save) {
         text(Style::Small.px(11.0 * m).tint(LABEL), line, k.p(195.0, 752.0), 0.5);
     }
     waning_moons(k.p(195.0, 770.0), (brk / 60).clamp(1, 10) as usize, left, 26.0 * m, m);
     text(Style::Small.px(11.0 * m).tint(LABEL), &format!("your break · {} min", (brk / 60).max(1)), k.p(195.0, 800.0), 0.5);
+}
+
+/// What the big centre locket leads to, with its name, whether it wears the House and whether the Feed heart: a place that
+/// just woke, else wherever next_step leads (#904), else None (Play). None until the garden wakes (#1135).
+fn centre(garden_woke: bool, place: Option<Place>, next: Step) -> Option<(Event, &'static str, bool, bool)> {
+    match (place, next) {
+        _ if !garden_woke => None,
+        (Some(p), _) => Some((p.event(), p.name(), p == Place::Kitchen, false)),
+        (None, Step::Play) => None,
+        (None, s) => Some((house_map::step_plate(s).1, house_map::step_plate(s).0, s == Step::Kitchen, s == Step::Feed)),
+    }
+}
+
+/// While the seal waits (#1135) the lockets are veiled: a tap on one is swallowed, only the cloud's own goes through, and
+/// the swallowed tap asks for the seal (the second value).
+fn gate(ev: Option<Event>, from_cloud: Option<Event>, waiting: bool) -> (Option<Event>, bool) {
+    if waiting { (from_cloud, ev != from_cloud) } else { (ev, false) }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -476,7 +497,12 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
         screens::garden::packet(jw, art, vec2(cx + 112.0 * m, y(336.0)), 0.3 * m * super::place::ease(land), seed, 0.0);
     }
     if !say.is_empty() {
-        text_box(Style::Label, &say, Rect::new(cx - 179.0 * m, y(353.0), 358.0 * m, 13.0 * m * 1.2), 0.5); // one line; shrinks, then wraps, rather than overflow
+        let (pen, w) = (Style::Label.fit(&say, 358.0 * m), 358.0 * m);
+        if measure(Style::Label, &say) <= w {
+            text_box(Style::Label, &say, Rect::new(cx - w / 2.0, y(353.0), w, 13.0 * m * 1.2), 0.5);
+        } else {
+            text(pen, &say, vec2(cx, y(353.0) + pen.size), 0.5); // one line: shrinks past the ladder (text_box would wrap) (#1176)
+        }
     }
     // her moon line (#879): the moon at its fill, then its words in lamp gold, centred as one
     let pen = Style::Body.px(14.0 * m).tint(LAMP);
@@ -496,7 +522,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     super::cloud(&k, cloud_r, &words, cloud_r.y + if words.len() > 1 { 14.0 } else { 26.0 } * m, super::her_face().unwrap_or(k.p(74.0, 452.0)));
     // a held check-in on a break keeps her on the break page: the cloud's "come and see?" waits
     let on_break = focus.as_ref().is_some_and(|s| s.phase(at) == Phase::OnBreak);
-    if go.is_some() && !on_break && tapped(cloud_r) {
+    if go.is_some() && !(since.is_some() && on_break) && tapped(cloud_r) {
         ev = go;
     }
 
@@ -538,12 +564,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let big_label = |name: &str| text(Style::CharmLabel.px(18.0 * m).tint(WHITE), name, vec2(big.x, big.y + br + 24.0 * m), 0.5);
     // a place that just woke, else wherever next_step leads (#904), else Play
     let from_cloud = ev;
-    let go = match (big_place(leveled, caves_up), next) {
-        _ if !garden_woke => None,
-        (Some(p), _) => Some((p.event(), p.name(), p == Place::Kitchen, false)),
-        (None, Step::Play) => None,
-        (None, s) => Some((house_map::step_plate(s).1, house_map::step_plate(s).0, s == Step::Kitchen, s == Step::Feed)),
-    };
+    let go = centre(garden_woke, big_place(leveled, caves_up), next);
     if let Some((go, name, house, feed)) = go {
         if !waiting {
             jw.glow(big, (120.0 + 8.0 * (now * 1.4).sin()) * m, fade(LAMP, 0.28));
@@ -581,13 +602,11 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
             ev = Some(go);
         }
     }
-    if waiting {
-        // the seal comes first (#1135): the lockets are veiled and a tap on one asks for the seal instead
-        if ev != from_cloud {
-            NUDGED.set(Some(now));
-        }
-        ev = from_cloud;
+    let (gated, nudge) = gate(ev, from_cloud, waiting);
+    if nudge {
+        NUDGED.set(Some(now));
     }
+    ev = gated;
     if let (Some(Event::OpenFocus), Some(s)) = (ev, focus.as_mut()) {
         s.stop(at); // ends the break, which cancels its bell (#106)
     }
@@ -798,6 +817,24 @@ mod tests {
             assert!(h.x >= cloud.x && h.right() <= cloud.right() && h.bottom() <= cloud.bottom(), "face {i} leaves its cloud");
             assert!(hits[i + 1..].iter().all(|o| !h.overlaps(o)), "face {i} overlaps a neighbour");
         }
+    }
+
+    #[test]
+    fn veiled_lockets_swallow_taps_and_nudge() {
+        let _serial = crate::ui::local::serial();
+        assert!(gate(Some(Event::Garden), None, true) == (None, true), "a veiled tap is swallowed and nudges");
+        assert!(gate(Some(Event::Garden), Some(Event::Garden), true) == (Some(Event::Garden), false), "the cloud's own tap goes through");
+        assert!(gate(None, None, true) == (None, false), "no tap, no nudge");
+        assert!(gate(Some(Event::OpenLevel), None, false) == (Some(Event::OpenLevel), false), "no veil, no gate");
+    }
+
+    #[test]
+    fn the_centre_is_play_until_the_garden_wakes() {
+        let _serial = crate::ui::local::serial();
+        assert!(centre(false, Some(Place::Barn), Step::Kitchen).is_none(), "forced to Play before the garden wakes");
+        assert!(centre(true, None, Step::Play).is_none());
+        assert!(centre(true, Some(Place::Barn), Step::Play).is_some_and(|c| !c.2));
+        assert!(centre(true, None, Step::Kitchen).is_some_and(|c| c.2));
     }
 
     #[test]

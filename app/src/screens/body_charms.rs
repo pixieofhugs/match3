@@ -170,8 +170,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels, for_list:
     // charms that became habits (#1085): small gold stars with their names; a tap brings one back onto the garland
     let learned = save.body_charms.journeys.learned.clone();
     if !learned.is_empty() {
-        text(Style::Small.px(11.0 * m).tint(LABEL), "habits now", k.p(40.0, 390.0), 0.0);
-        for (j, c) in learned.iter().take(5).enumerate() {
+        let more = learned.len().saturating_sub(5); // the newest five show; relearning one brings the next into view
+        text(Style::Small.px(11.0 * m).tint(LABEL), &if more > 0 { format!("habits now · +{more}") } else { "habits now".into() }, k.p(40.0, 390.0), 0.0);
+        for (j, c) in learned.iter().rev().take(5).enumerate() {
             let at = k.p(140.0 + 54.0 * j as f32, 388.0);
             jewel::sparkle(at, 9.0 * m, 0.0, STAR_GOLD);
             text(Style::Small.px(10.0 * m).fit(&c.name, 50.0 * m).tint(STAR_GOLD), &c.name, vec2(at.x, at.y + 15.0 * m), 0.5);
