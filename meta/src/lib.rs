@@ -201,7 +201,12 @@ impl Save {
     /// A level won: the garden pays and the kingdom steps on. Its `moves_left` were never drawn (each swap drew its own),
     /// so they stay in the bank and pay again as spare sparks: one bonus mana each (#853). Returns the garden's pay.
     pub fn level_won(&mut self, idx: usize, cleared: [u32; 6], roll: u64, moves_left: u32) -> (garden::Species, [u32; 6]) {
-        let paid = self.garden.win_par(cleared, roll, self.progress.level(), moves_left, par::beaten(idx + 1, moves_left));
+        self.level_won_par(idx, cleared, roll, moves_left, par::beaten(idx + 1, moves_left))
+    }
+
+    /// `level_won` with par-beaten given: the sims pay the bot's mean left, which is par itself, so they pass false (humans beat it about half the time).
+    pub fn level_won_par(&mut self, idx: usize, cleared: [u32; 6], roll: u64, moves_left: u32, bonus: bool) -> (garden::Species, [u32; 6]) {
+        let paid = self.garden.win_par(cleared, roll, self.progress.level(), moves_left, bonus);
         self.progress.won(idx); // one step up the road home
         paid
     }

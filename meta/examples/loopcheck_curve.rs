@@ -36,7 +36,7 @@ fn attempt(s: &mut Save, rng: &mut Rng, app_rule: bool, xp_per_win: u32) -> Opti
     }
     (0..need).for_each(|_| assert!(s.bank.draw()));
     if won {
-        let (seed, _) = s.level_won(at, p.cleared, rng.next(), p.left);
+        let (seed, _) = s.level_won_par(at, p.cleared, rng.next(), p.left, false);
         s.garden.pour(Some(seed), GREEN, 0, s.progress.level());
         if xp_per_win > 0 {
             xp::grant_xp(s, xp_per_win);
