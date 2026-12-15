@@ -67,6 +67,12 @@ fn current_save_loads_and_round_trips() {
 }
 
 #[test]
+fn no_dish_want_era_save_keeps_its_crop_wish() {
+    let s = load("v1_no_dish_want");
+    assert_eq!((s.bank.moves, s.dish_want, s.wish()), (77, None, Some(coven_meta::want::Want::Crop(Species::Peach))), "from before #866: she wishes for a crop");
+}
+
+#[test]
 fn harvest_era_save_gets_an_empty_barn() {
     let s = load("v1_harvest");
     assert_eq!((s.bank.moves, s.progress.level()), (77, 5));

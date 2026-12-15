@@ -29,6 +29,7 @@
   "today": { "day": null, "played_secs": 0, "focused_min": 0, "stretch_secs": 0, "nudged": false, "last_seen": null },
   "journal": [],
   "want": "peach",
+  "dish_want": null,
   "reunion": { "due": false, "entry": 0, "mess": null },
   "satchel": { "uses": [0, 0, 0, 0, 0, 0, 0], "unlocked": [false, false, false, false, false, false, false] },
   "hints": ["welcome"],

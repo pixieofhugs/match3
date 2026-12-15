@@ -1,11 +1,31 @@
 //! Wants (#14, PRODUCT.md section 4): Bumbleina wishes for one plant at a time. The wish waits forever, through days and
 //! restarts; giving her that harvested food grants it for a bonus, and she picks a new wish from what can grow now.
 //! Plants keep their natural colours (PRODUCT.md section 5), so a want names a species, not a colour.
-use crate::garden::{pick, Species};
+use crate::garden::{pick, Bud, Species};
+use crate::kitchen::{Dish, Ingredient};
 use crate::Save;
 
 /// Moves granting a want pays: more than the day's-first bonus (+10), less than a return (+20).
 pub const WANT_MOVES: u32 = 15;
+/// A dish wish takes grow, cook and feed (#866), so it pays more.
+pub const WANT_MOVES_DISH: u32 = 25;
+
+/// What she wishes for: a crop, or (once the Kitchen wakes) a dish.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Want {
+    Crop(Species),
+    Dish(Dish),
+}
+
+/// Where one ingredient of a wished dish is: held, growing (`caves`: in a nook, else a pot; `frac` of its minutes grown),
+/// a seed in the tin, or nowhere yet.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Spot {
+    Pantry,
+    Growing { caves: bool, at: usize, frac: f32 },
+    Seed { caves: bool },
+    Absent,
+}
 
 /// Where the player is on the wished-for plant's loop (#236). The card shows one line, for the current step (#694).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -21,6 +41,10 @@ pub enum WishStep {
     Harvest(usize),
     /// Harvested food held: feed her.
     Feed,
+    /// A wished dish has every ingredient in the pantry: cook it.
+    Cook,
+    /// A wished dish is done on its burner: collect it.
+    Collect,
 }
 
 impl crate::garden::Garden {
@@ -51,15 +75,83 @@ impl crate::garden::Garden {
 }
 
 impl Save {
+    /// Her wish now: the dish if she has one, else the crop.
+    pub fn wish(&self) -> Option<Want> {
+        self.dish_want.map(Want::Dish).or(self.want.map(Want::Crop))
+    }
+
     /// Gives Bumbleina one `food` she wished for: pays `WANT_MOVES`, uses up the food and picks her next want.
     /// None, and nothing changes, if `food` isn't her want or there's none to give.
     pub fn grant(&mut self, food: Species) -> Option<u32> {
-        let at = self.garden.food.iter().position(|&f| f == food).filter(|_| self.want == Some(food))?;
+        let at = self.garden.food.iter().position(|&f| f == food).filter(|_| self.wish() == Some(Want::Crop(food)))?;
         self.garden.food.remove(at);
         self.bank.credit(WANT_MOVES);
-        let roll = self.rewards.next();
-        self.want = Some(self.next_want(roll));
+        self.roll_wish();
         Some(WANT_MOVES)
+    }
+
+    /// `grant` for a cooked dish: pays `WANT_MOVES_DISH`.
+    pub fn grant_dish(&mut self, d: Dish) -> Option<u32> {
+        let n = self.kitchen.dishes.get_mut(d as usize).filter(|n| **n > 0 && self.dish_want == Some(d))?;
+        *n -= 1;
+        self.bank.credit(WANT_MOVES_DISH);
+        self.roll_wish();
+        Some(WANT_MOVES_DISH)
+    }
+
+    /// Her next wish: always a fresh crop in `want`, which a dish wish points at its first plant so the garden still leads her there;
+    /// once the Kitchen wakes, 2 times in 3 it is a dish she could make from what is open.
+    fn roll_wish(&mut self) {
+        let roll = self.rewards.next();
+        self.roll_wish_with(roll);
+    }
+
+    fn roll_wish_with(&mut self, roll: u64) {
+        self.want = Some(self.next_want(roll));
+        let level = self.progress.level();
+        let pool: Vec<Dish> = Dish::NAMED.into_iter().filter(|d| d.open(level) && Some(*d) != self.dish_want).collect();
+        let dish = pool.get(roll.rotate_left(29) as usize % pool.len().max(1)).copied();
+        self.dish_want = dish.filter(|_| level >= crate::kitchen::wakes() && roll.rotate_left(13) % 3 < 2);
+        let first_plant = self.dish_want.and_then(|d| d.ingredients().iter().find_map(|i| if let Ingredient::Plant(s) = i { Some(*s) } else { None }));
+        self.want = first_plant.or(self.want);
+    }
+
+    /// Where `i` is, for the dish wish's bubbles.
+    pub fn spot(&self, i: Ingredient) -> Spot {
+        if i.held(&self.garden, &self.barn) > 0 {
+            return Spot::Pantry;
+        }
+        let Ingredient::Plant(s) = i else { return Spot::Absent };
+        let g = &self.garden;
+        if s.grows_in_caves() {
+            let n = (0..self.caves.nooks.len()).find(|&n| self.caves.nooks[n].bud == Some(Bud::Plant(s)));
+            return match n {
+                Some(n) => Spot::Growing { caves: true, at: n, frac: (crate::caves::need(Bud::Plant(s)) - self.caves.left(n).unwrap_or(0)) as f32 / crate::caves::need(Bud::Plant(s)) as f32 },
+                None if g.seeds.contains(&s) => Spot::Seed { caves: true },
+                None => Spot::Absent,
+            };
+        }
+        match (0..g.pots.len()).filter(|&p| g.pots[p] == Some(Bud::Plant(s))).max_by_key(|&p| g.bloom_in(p).is_some()) {
+            Some(p) => Spot::Growing { caves: false, at: p, frac: (crate::garden::BLOOM_MIN - g.minutes_left(p).unwrap_or(0)) as f32 / crate::garden::BLOOM_MIN as f32 },
+            None if g.seeds.contains(&s) => Spot::Seed { caves: false },
+            None => Spot::Absent,
+        }
+    }
+
+    /// The step towards a wished dish: feed it, collect it, wait for its pot, cook it, or (the plant it lacks) grow it.
+    pub fn dish_step(&self, d: Dish) -> WishStep {
+        let k = &self.kitchen;
+        if k.dishes[d as usize] > 0 {
+            return WishStep::Feed;
+        }
+        if let Some(b) = k.burners.iter().position(|b| b.dish == Some(d)) {
+            return if k.ready(b) { WishStep::Collect } else { WishStep::Focus };
+        }
+        match d.ingredients().iter().find(|i| self.spot(**i) != Spot::Pantry) {
+            None => WishStep::Cook,
+            Some(&Ingredient::Plant(s)) => self.garden.wish_step(&self.caves, Some(s)),
+            Some(_) => WishStep::Seed,
+        }
     }
 
     /// A new want, drawn by `roll`: any species open at the player level (a mushroom weighs a third of a garden species, #561), never the one just wished for while another is.
@@ -152,6 +244,63 @@ mod tests {
         assert_eq!(g.wish_step(&c, w), WishStep::Focus);
         c.nooks[3].grown = MUSHROOM_MIN;
         assert_eq!(g.wish_step(&c, w), WishStep::Harvest(3));
+    }
+
+    #[test]
+    fn dish_wishes_wait_for_the_kitchen_and_come_about_two_in_three() {
+        let mut s = Save::new();
+        s.progress.xp = crate::xp::xp_for(crate::kitchen::wakes() - 1);
+        for roll in 0..200 {
+            s.garden.food = vec![Species::Corn];
+            s.want = Some(Species::Corn);
+            s.dish_want = None;
+            s.roll_wish_with(roll * 7_919);
+            assert_eq!(s.dish_want, None, "no dish wish before the Kitchen wakes");
+        }
+        s.progress.xp = crate::xp::xp_for(crate::kitchen::wakes());
+        let dishes = (0..3_000u64).filter(|&roll| { s.dish_want = None; s.roll_wish_with(roll * 7_919); s.dish_want.is_some_and(|d| d.open(s.progress.level())) }).count();
+        assert!((1_800..2_200).contains(&dishes), "{dishes} of 3000");
+        assert!(s.want.is_some_and(|w| crate::xp::seed_open(w, s.progress.level())));
+    }
+
+    #[test]
+    fn feeding_a_wished_dish_pays_more_and_a_crop_wish_ignores_dishes() {
+        let mut s = Save::new();
+        s.dish_want = Some(Dish::BerryBowl);
+        s.kitchen.dishes[Dish::BerryBowl as usize] = 2;
+        s.garden.food = vec![Species::Corn];
+        s.want = Some(Species::Corn);
+        assert_eq!(s.grant(Species::Corn), None, "a dish wish is not a crop wish");
+        assert_eq!(s.grant_dish(Dish::Omelette), None);
+        assert_eq!(s.grant_dish(Dish::BerryBowl), Some(WANT_MOVES_DISH));
+        assert_eq!((s.bank.moves, s.kitchen.dishes[Dish::BerryBowl as usize]), (WANT_MOVES_DISH, 1));
+    }
+
+    #[test]
+    fn a_dish_wish_walks_grow_cook_collect_feed() {
+        use crate::kitchen::Burner;
+        let mut s = Save::new();
+        let d = Dish::BerryBowl; // strawberry + blueberry
+        assert_eq!(s.dish_step(d), WishStep::Seed);
+        assert_eq!(s.spot(Ingredient::Plant(Species::Strawberry)), Spot::Absent);
+        s.garden.seeds = vec![Species::Strawberry];
+        assert_eq!(s.spot(Ingredient::Plant(Species::Strawberry)), Spot::Seed { caves: false });
+        s.garden.seeds.clear();
+        s.garden.pots[0] = Some(Bud::Plant(Species::Strawberry));
+        s.garden.grown = vec![10];
+        assert_eq!(s.spot(Ingredient::Plant(Species::Strawberry)), Spot::Growing { caves: false, at: 0, frac: 0.4 });
+        assert_eq!(s.dish_step(d), WishStep::Focus);
+        s.garden.pots[0] = None;
+        s.garden.food = vec![Species::Strawberry, Species::Blueberry];
+        assert_eq!(s.dish_step(d), WishStep::Cook);
+        s.garden.food.clear();
+        s.kitchen.burners[0] = Burner { dish: Some(d), done_min: 3 };
+        assert_eq!(s.dish_step(d), WishStep::Focus);
+        s.kitchen.burners[0].done_min = d.minutes();
+        assert_eq!(s.dish_step(d), WishStep::Collect);
+        s.kitchen.burners[0] = Burner::default();
+        s.kitchen.dishes[d as usize] = 1;
+        assert_eq!(s.dish_step(d), WishStep::Feed);
     }
 
     #[test]
