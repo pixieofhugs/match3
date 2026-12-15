@@ -694,10 +694,10 @@ mod tests {
 
     #[test]
     fn every_screen_but_main_has_a_way_out() {
-        // Main is home, Play exits via Pause, the story only goes forward, and the dev screens are desktop only
+        // Main is home, Play exits via Pause, the story (Onboard, SaveUnreadable) only goes forward, and the dev screens are desktop only
         let all = [
             LevelStart, Pause, Win, OutOfMoves, Settings, BodyCharms, Stats { from_settings: false }, Stats { from_settings: true },
-            BankEmpty, FocusSetup, Apps { from_settings: false }, Apps { from_settings: true }, FocusRun, FocusDone, PotSheet,
+            BankEmpty, FocusSetup, Apps { from_settings: false }, Apps { from_settings: true }, FocusRun, FocusDone,
             Bloom, Feed, Herbarium, GardenPlace, BarnPlace, CavesPlace, KitchenPlace, House, Wardrobe, Records, Map, Journal,
             Reunion, Create, BreakOver,
         ];
