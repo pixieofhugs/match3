@@ -16,8 +16,8 @@ pub const CURVE: [u32; 7] = [0, 25, 75, 150, 275, 450, 700];
 pub const STEP: u32 = 75;
 /// Pots the garden starts with; each `Unlock::Pot` adds one. Main draws four.
 pub const START_POTS: usize = 3;
-/// Seeds a level-1 player can win: the common and dewy fruits and veggies.
-pub const START_SEEDS: [Species; 8] = [Kale, Corn, Edamame, BokChoy, Strawberry, Blueberry, Cherry, Peach];
+/// Seeds a level-1 player can win: four commons, and every pair of them is a dish (#866).
+pub const START_SEEDS: [Species; 4] = [Strawberry, Blueberry, Corn, Kale];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Unlock {
@@ -43,8 +43,10 @@ pub type Row = (u32, Unlock);
 /// day 3, caves, violet and cow day 6, the 3rd burner and bees day 11, cloud-sheep day 18. Inputs wake before the
 /// places that use them: tomato with the hen (the omelette), violet with the Caves (its gems deal there). Flowers and carnivorous plants get rows once their art lands (design/plants.md);
 /// past the table a level unlocks nothing yet.
-pub const UNLOCKS: [Row; 17] = [
+pub const UNLOCKS: [Row; 21] = [
     (2, Unlock::Place("kitchen")),
+    (2, Unlock::Seeds("edamame", &[Edamame])),
+    (2, Unlock::Seeds("bok choy", &[BokChoy])),
     (3, Unlock::Seeds("pumpkin", &[Pumpkin])),
     (3, Unlock::Seeds("tomato", &[Tomato])),
     (3, Unlock::Place("barn")),
@@ -53,6 +55,8 @@ pub const UNLOCKS: [Row; 17] = [
     (4, Unlock::Pot),
     (4, Unlock::Place("caves")),
     (4, Unlock::Animal(Animal::Cow)),
+    (4, Unlock::Seeds("cherry", &[Cherry])),
+    (4, Unlock::Seeds("peach", &[Peach])),
     (5, Unlock::Seeds("watermelon", &[Watermelon])),
     (5, Unlock::Burner),
     (5, Unlock::Animal(Animal::Bees)),
@@ -218,7 +222,7 @@ mod tests {
         // one level at a time: level 2 is the kitchen, level 4 violet and the fourth pot
         let mut s = Save::new();
         assert_eq!(grant_xp(&mut s, 24), []);
-        assert_eq!(grant_xp(&mut s, 1), [(2, Unlock::Place("kitchen"))]);
+        assert_eq!(grant_xp(&mut s, 1), &UNLOCKS[..3], "the Kitchen and its two seeds");
         let got = grant_xp(&mut s, 150 - 25);
         assert!(got.contains(&(3, Unlock::Seeds("pumpkin", &[Pumpkin]))) && got.contains(&(4, Unlock::Pot)));
         assert_eq!((s.progress.level(), s.garden.pots.len()), (4, 4));
@@ -230,9 +234,9 @@ mod tests {
         let mut s = Save::new();
         assert!(s.news().is_empty());
         grant_xp(&mut s, 25);
-        assert_eq!(s.news(), [(2, Unlock::Place("kitchen"))]);
+        assert_eq!(s.news(), &UNLOCKS[..3]);
         grant_xp(&mut s, 50); // a second level before the card showed: both levels' rows, in order
-        assert_eq!(s.news().len(), 5);
+        assert_eq!(s.news().len(), 7);
         let back = Save::from_json(&s.to_json()).unwrap();
         assert_eq!(back.news(), s.news(), "kept through an app kill");
         s.told_news();
@@ -242,7 +246,7 @@ mod tests {
         v["progress"]["xp"] = 60.into();
         v.as_object_mut().unwrap().remove("told");
         let old = Save::from_json(&v.to_string()).unwrap();
-        assert_eq!((old.told, old.news()), (1, &[(2, Unlock::Place("kitchen"))][..]));
+        assert_eq!((old.told, old.news()), (1, &UNLOCKS[..3]));
         v["progress"]["xp"] = 230.into(); // level 3 on the old curve, 5 on the new: only levels 4 and 5 are news
         let old = Save::from_json(&v.to_string()).unwrap();
         assert!(old.told == 3 && old.news().iter().all(|r| r.0 > 3) && !old.news().is_empty());
