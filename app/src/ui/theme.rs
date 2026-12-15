@@ -40,7 +40,6 @@ pub const SLOT_SHADE: Color = hex(0x120a2b);
 pub const SOCKET_OFF: Color = hex(0x1a1240);
 pub const SOCKET: Color = hex(0x3a2f78);
 pub const SOCKET_DARK: Color = Color::new(0.1, 0.05, 0.22, 1.0);
-pub const SLOT_DARK: Color = Color::new(0.08, 0.047, 0.19, 1.0);
 
 // Scrims and shadows
 pub const SCRIM: Color = Color::new(0.03, 0.015, 0.08, 1.0);

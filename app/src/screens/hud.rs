@@ -220,45 +220,45 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     }
 
     // the satchel: a velvet pouch, its flap folded back, the in-level items resting in stitched pockets
-    let body = Rect::new(tray.x, tray.y + 6.0 * m, tray.w, tray.h);
-    let (velvet, nap) = (VELVET, mix(VELVET, VELVET_NAP, 0.45));
-    rrect_fill(body, 22.0 * m, |t| if t < 0.35 { nap } else { velvet });
-    let stitch = rrect_points(grow(body, -5.0 * m), 17.0 * m);
-    let mut on = true;
-    for i in 0..stitch.len() {
-        let (a, c) = (stitch[i], stitch[(i + 1) % stitch.len()]);
-        let segs = (a.distance(c) / (3.5 * m)).ceil().max(1.0) as usize;
-        for j in 0..segs {
-            let (q0, q1) = (a.lerp(c, j as f32 / segs as f32), a.lerp(c, (j + 1) as f32 / segs as f32));
-            if on {
-                draw_line(q0.x, q0.y, q1.x, q1.y, 1.2 * m, fade(LAVENDER, 0.7));
+    let shown = pockets(satchel);
+    if !shown.is_empty() {
+        let body = Rect::new(tray.x, tray.y + 6.0 * m, tray.w, tray.h);
+        let (velvet, nap) = (VELVET, mix(VELVET, VELVET_NAP, 0.45));
+        rrect_fill(body, 22.0 * m, |t| if t < 0.35 { nap } else { velvet });
+        let stitch = rrect_points(grow(body, -5.0 * m), 17.0 * m);
+        let mut on = true;
+        for i in 0..stitch.len() {
+            let (a, c) = (stitch[i], stitch[(i + 1) % stitch.len()]);
+            let segs = (a.distance(c) / (3.5 * m)).ceil().max(1.0) as usize;
+            for j in 0..segs {
+                let (q0, q1) = (a.lerp(c, j as f32 / segs as f32), a.lerp(c, (j + 1) as f32 / segs as f32));
+                if on {
+                    draw_line(q0.x, q0.y, q1.x, q1.y, 1.2 * m, fade(LAVENDER, 0.7));
+                }
+                on = !on;
             }
-            on = !on;
         }
-    }
-    let fc = vec2(body.center().x, body.y);
-    let flap = |t: f32| fc + vec2((t - 0.5) * 120.0 * m, -(1.0 - (2.0 * t - 1.0).powi(2)) * 16.0 * m);
-    for i in 0..24 {
-        let (p0, p1) = (flap(i as f32 / 24.0), flap((i + 1) as f32 / 24.0));
-        draw_triangle(fc, p0, p1, VELVET_FOLD);
-        draw_line(p0.x, p0.y, p1.x, p1.y, 1.6 * m, fade(SILVER, 0.7));
-    }
-    let clasp = fc - vec2(0.0, 6.0 * m);
-    jw.glow(clasp, 16.0 * m, fade(SILVER, 0.5));
-    jewel::sparkle(clasp, 9.0 * m, 0.0, WHITE);
-    for (s, &k) in IN_LEVEL.iter().enumerate() {
-        let at = slot(tray, s);
-        draw_circle(at.x, at.y, 25.0 * m, VELVET_HOLLOW);
-        draw_circle_lines(at.x, at.y, 25.0 * m, 1.0 * m, fade(LAVENDER, 0.35));
-        if satchel.unlocked[k] {
+        let fc = vec2(body.center().x, body.y);
+        let flap = |t: f32| fc + vec2((t - 0.5) * 120.0 * m, -(1.0 - (2.0 * t - 1.0).powi(2)) * 16.0 * m);
+        for i in 0..24 {
+            let (p0, p1) = (flap(i as f32 / 24.0), flap((i + 1) as f32 / 24.0));
+            draw_triangle(fc, p0, p1, VELVET_FOLD);
+            draw_line(p0.x, p0.y, p1.x, p1.y, 1.6 * m, fade(SILVER, 0.7));
+        }
+        let clasp = fc - vec2(0.0, 6.0 * m);
+        jw.glow(clasp, 16.0 * m, fade(SILVER, 0.5));
+        jewel::sparkle(clasp, 9.0 * m, 0.0, WHITE);
+        for (s, &k) in shown.iter().enumerate() {
+            let at = slot(tray, s, shown.len());
+            draw_circle(at.x, at.y, 25.0 * m, VELVET_HOLLOW);
+            draw_circle_lines(at.x, at.y, 25.0 * m, 1.0 * m, fade(LAVENDER, 0.35));
             satchel_item(jw, k, at, 19.0 * m, satchel.uses[k], now);
             if pl.armed == Some(k) {
                 State::Selected.paint(Some(jw), Shape::Round(at, 22.0 * m), m); // armed: it waits for the board tap; the rose pick look
             }
             satchel_badge(k, at, 19.0 * m, satchel.uses[k], now);
-            continue;
         }
-        State::Locked { why: "", at_level: Some(UNLOCK_AT[k]) }.paint(Some(jw), Shape::Round(at, 25.0 * m), m); // the one Locked look, as on LevelStart
+
     }
     // praise waits for the chain to finish, then sits in the gap between the board and the satchel, or above the satchel's flap when there is no gap
     if let Some((word, life)) = pl.praise.as_mut().filter(|_| pl.queue.is_empty()) {

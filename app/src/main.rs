@@ -1133,12 +1133,13 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     }
     let tray = Board::play(screen_width(), screen_height(), b.w, h).tray;
     let covered = pl.intro.is_some(); // the ElementIntro card is drawn over the satchel, so its pockets take no taps
-    for (s, &k) in IN_LEVEL.iter().enumerate().filter(|_| !covered) {
-        let r = round_hit(slot(tray, s), 30.0 * u);
+    let shown = pockets(satchel);
+    for (s, &k) in shown.iter().enumerate().filter(|_| !covered) {
+        let r = round_hit(slot(tray, s, shown.len()), 30.0 * u);
         let card = format!("{}: {} ✨", NAMES[k], coven_meta::satchel::EFFECTS[k]);
         if satchel.uses[k] == 0 {
-            let why = if satchel.unlocked[k] { screens::level_start::used_up(k).to_string() } else { format!("this one is napping till level {} ✨", UNLOCK_AT[k]) };
-            if control::tap_or_hold(r, Some(&why), Some(&card)).blocked {
+            let why = screens::level_start::used_up(k);
+            if control::tap_or_hold(r, Some(why), Some(&card)).blocked {
                 return;
             }
         } else if control::tap_or_hold(r, None, Some(&card)).tapped {
@@ -1264,10 +1265,15 @@ fn queue_steps(pl: &mut Play, steps: Vec<Step>) {
     }
 }
 
-/// Centre of satchel pocket `s` of the board's four: the pouch hangs 8 mockup px below the tray's middle.
-fn slot(tray: Rect, s: usize) -> Vec2 {
+/// The in-level items she has unlocked, in tray order: only these are drawn or tappable (#1136).
+pub(crate) fn pockets(satchel: &Satchel) -> Vec<usize> {
+    IN_LEVEL.iter().copied().filter(|&k| satchel.unlocked[k]).collect()
+}
+
+/// Centre of satchel pocket `s` of the `n` shown, centred in the tray (a quarter of its width apart): the pouch hangs 8 mockup px below the tray's middle.
+pub(crate) fn slot(tray: Rect, s: usize, n: usize) -> Vec2 {
     let m = tray.w / 380.0 * 540.0 / 390.0; // the tray is 380u wide
-    vec2(tray.x + tray.w * (s as f32 + 0.5) / 4.0, tray.center().y + 8.0 * m)
+    vec2(tray.center().x + tray.w * (s as f32 - (n as f32 - 1.0) / 2.0) / 4.0, tray.center().y + 8.0 * m)
 }
 
 
@@ -2223,7 +2229,7 @@ async fn main() {
                             None
                         }
                         None => {
-                            let ev = screens::level_start::draw(&mut pl, idx + 1, save.progress.home(levels.len()), levels[idx].hard, &jw, &save.satchel, screens::level_start::bank_shown(gift, save.bank.moves), &b);
+                            let ev = screens::level_start::draw(&mut pl, idx + 1, save.progress.home(levels.len()), levels[idx].hard, &jw, &save.satchel, screens::level_start::bank_shown(gift, save.bank.moves), coven_meta::wake::woken(&save, coven_meta::wake::Wake::Garden), &b);
                             charm_hint(&pl, idx as u32 + 1, &mut save, &store, &jw);
                             ev
                         }
@@ -2803,6 +2809,19 @@ fn visits_place(to: Screen) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tray_pockets_are_the_unlocked_ones_and_sit_centred() {
+        let _serial = crate::ui::local::serial();
+        let tray = macroquad::prelude::Rect::new(80.0, 600.0, 380.0, 76.0);
+        assert_eq!(super::slot(tray, 0, 1).x, tray.center().x, "one item sits in the middle");
+        assert_eq!(super::slot(tray, 0, 4).x, tray.x + tray.w * 0.125, "a full tray keeps its old spacing");
+        assert!((super::slot(tray, 0, 2).x + super::slot(tray, 1, 2).x) / 2.0 - tray.center().x < 0.01);
+        let mut s = coven_meta::satchel::Satchel::default();
+        s.unlocked = [false; coven_meta::satchel::ITEMS];
+        assert!(super::pockets(&s).is_empty());
+        s.unlocked[coven_meta::satchel::IN_LEVEL[1]] = true;
+        assert_eq!(super::pockets(&s), [coven_meta::satchel::IN_LEVEL[1]]);
+    }
     #[test]
     fn harvest_and_feed_count_as_a_place_visit() {
         let _serial = crate::ui::local::serial();
