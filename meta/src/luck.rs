@@ -1,6 +1,7 @@
 //! Lucky moments (#447, odds from #453): each rolls on the save's seeded RNG and keeps a hidden pity, like shimmer
 //! blooms (`bloom::PITY`) and the sealed roll (`bonus`). Pity counters are never shown, luck never touches moves, and a
 //! rare result is always better, never worse: pity and lifts only ever turn a result up.
+use crate::garden::{GREEN, PURPLE};
 use crate::kitchen::Dish;
 use crate::Save;
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,12 @@ const HANDMADE: u64 = 10;
 const SOFT_STEP: u64 = 60;
 pub const SOFT_FROM: u32 = 45;
 pub const HARD_PITY: u32 = 60;
+/// An attuned focus (#449, odds from #453) doubles its colour's moment: the odds, and how fast pity counts up.
+pub const ATTUNE_BOOST: u64 = 2;
+/// Mana colours (`garden::GEM_NAMES` order) that `garden` has no constant for.
+pub const ROSE: u8 = 0;
+pub const AMBER: u8 = 1;
+pub const SUN: u8 = 2;
 
 /// What a heart gift holds, worst to best.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -40,6 +47,12 @@ impl Tier {
     }
 }
 
+/// A heart gift's shares in thousandths at `boost`: one charm, two, rare, handmade. The doubled tiers come out of the one-charm share.
+fn shares(boost: u64) -> [u64; 4] {
+    let (two, rare, handmade) = ((TWO - ONE) * boost, (1000 - TWO - HANDMADE) * boost, HANDMADE * boost);
+    [1000 - two - rare - handmade, two, rare, handmade]
+}
+
 /// The hidden pity counters (rolls since each last hit) and the perfect dish's pay. Old saves start at zero.
 #[derive(Clone, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -51,6 +64,9 @@ pub struct Luck {
     /// Perfect dishes collected and not yet fed: each lights one more star and lifts her next gift a tier.
     perfect_held: u32,
     lift: bool,
+    /// The mana colour of the last settled session's attuned focus (#449): its moment rolls at `ATTUNE_BOOST` until the next settles.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attuned: Option<u8>,
 }
 
 /// A shimmer animal on arrival. No pity, so no state: `roll` is the save's RNG.
@@ -58,37 +74,52 @@ pub fn roll_animal(roll: u64) -> bool {
     roll.is_multiple_of(ANIMAL_ODDS)
 }
 
-fn hit(since: &mut u32, pity: u32, odds: u64, roll: u64) -> bool {
-    let won = *since >= pity || roll.is_multiple_of(odds);
-    *since = if won { 0 } else { *since + 1 };
+/// One 1-in-`odds` roll: `boost` of the `odds` faces win, and every miss counts `boost` toward the pity.
+fn hit(since: &mut u32, pity: u32, odds: u64, roll: u64, boost: u64) -> bool {
+    let won = *since >= pity || roll % odds < boost;
+    *since = if won { 0 } else { *since + boost as u32 };
     won
 }
 
 impl Luck {
+    /// The boost the colour `gem`'s moment rolls at: `ATTUNE_BOOST` when the last settled session was attuned to it, else 1.
+    pub fn boost(&self, gem: u8) -> u64 {
+        if self.attuned == Some(gem) { ATTUNE_BOOST } else { 1 }
+    }
+
+    /// The reveal when colour `gem`'s moment hits (`hit`) under a focus attuned to it: "your amber focus made a perfect dish ✨".
+    pub fn reveal(&self, gem: u8, hit: bool, what: &str) -> Option<String> {
+        (hit && self.attuned == Some(gem)).then(|| format!("your {} focus made {what} \u{2728}", crate::garden::name(gem)))
+    }
+
     /// Golden produce (an egg, cream, honey or wool) as the Barn makes it.
     pub fn roll_golden(&mut self, roll: u64) -> bool {
-        hit(&mut self.since_golden, GOLDEN_PITY, GOLDEN_ODDS, roll)
+        let b = self.boost(SUN);
+        hit(&mut self.since_golden, GOLDEN_PITY, GOLDEN_ODDS, roll, b)
     }
 
     /// A perfect dish as it comes off the stove.
     pub fn roll_perfect(&mut self, roll: u64) -> bool {
-        hit(&mut self.since_perfect, PERFECT_PITY, PERFECT_ODDS, roll)
+        let b = self.boost(AMBER);
+        hit(&mut self.since_perfect, PERFECT_PITY, PERFECT_ODDS, roll, b)
     }
 
     /// A shimmer crystal, as blooms shimmer (`bloom::SHIMMER_ODDS`, `bloom::PITY`).
     pub fn roll_crystal(&mut self, roll: u64) -> bool {
-        hit(&mut self.since_crystal, crate::bloom::PITY, crate::bloom::SHIMMER_ODDS, roll)
+        let b = self.boost(PURPLE);
+        hit(&mut self.since_crystal, crate::bloom::PITY, crate::bloom::SHIMMER_ODDS, roll, b)
     }
 
     /// What her next heart gift holds. A perfect dish's lift moves it up one tier; the 60th gift is handmade at the latest.
     pub fn roll_tier(&mut self, roll: u64) -> Tier {
-        let r = roll % 1000;
-        let widen = HANDMADE + SOFT_STEP * u64::from(self.since_handmade.saturating_sub(SOFT_FROM - 1));
+        let (r, b) = (roll % 1000, self.boost(ROSE));
+        let [one, two, ..] = shares(b);
+        let widen = HANDMADE * b + SOFT_STEP * u64::from(self.since_handmade.saturating_sub(SOFT_FROM - 1));
         let mut t = if self.since_handmade >= HARD_PITY - 1 || r >= 1000u64.saturating_sub(widen) {
             Tier::Handmade
-        } else if r < ONE {
+        } else if r < one {
             Tier::One
-        } else if r < TWO {
+        } else if r < one + two {
             Tier::Two
         } else {
             Tier::Rare
@@ -96,7 +127,7 @@ impl Luck {
         if std::mem::take(&mut self.lift) {
             t = t.up();
         }
-        self.since_handmade = if t == Tier::Handmade { 0 } else { self.since_handmade + 1 };
+        self.since_handmade = if t == Tier::Handmade { 0 } else { self.since_handmade + b as u32 };
         t
     }
 
@@ -130,15 +161,20 @@ impl Save {
     }
 }
 
-/// The odds sheet's lines (the first is its title), in plain words, from the constants the rolls use.
-pub fn odds_lines() -> Vec<String> {
+/// The odds sheet's lines (the first is its title), in plain words, from the constants the rolls use, at the odds an
+/// attuned focus of colour `attuned` gives its own moment.
+pub fn odds_lines(attuned: Option<u8>) -> Vec<String> {
+    let l = Luck { attuned, ..Default::default() };
+    let one_in = |odds: u64, gem: u8| odds as f64 / l.boost(gem) as f64;
+    let [one, two, rare, handmade] = shares(l.boost(ROSE)).map(|x| x / 10);
     vec![
         "what luck can bring".into(),
-        format!("golden eggs, cream, honey and wool: about 1 in {GOLDEN_ODDS}"),
-        format!("a perfect dish: about 1 in {PERFECT_ODDS}"),
-        format!("{}% of gifts are one charm, {}% two, {}% a rare one, {}% something {{they}} made", ONE / 10, (TWO - ONE) / 10, (1000 - HANDMADE - TWO) / 10, HANDMADE / 10),
+        format!("golden eggs, cream, honey and wool: about 1 in {}", one_in(GOLDEN_ODDS, SUN)),
+        format!("a perfect dish: about 1 in {}", one_in(PERFECT_ODDS, AMBER)),
+        format!("{one}% of gifts are one charm, {two}% two, {rare}% a rare one, {handmade}% something {{they}} made"),
         format!("a shimmer animal arriving: about 1 in {ANIMAL_ODDS}"),
-        format!("a shimmer crystal: about 1 in {}", crate::bloom::SHIMMER_ODDS),
+        format!("a shimmer bloom: about 1 in {}", one_in(crate::bloom::SHIMMER_ODDS, GREEN)),
+        format!("a shimmer crystal: about 1 in {}", one_in(crate::bloom::SHIMMER_ODDS, PURPLE)),
         format!("something {{they}} made always comes within {HARD_PITY} gifts"),
     ]
 }
@@ -146,6 +182,7 @@ pub fn odds_lines() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::garden::SKY;
 
     /// The save's RNG from a fixed seed, as every caller draws it.
     fn rng(seed: u64) -> impl FnMut() -> u64 {
@@ -238,13 +275,113 @@ mod tests {
     }
 
     #[test]
+    fn only_an_attuned_hit_is_revealed() {
+        let l = Luck { attuned: Some(AMBER), ..Default::default() };
+        assert_eq!(l.reveal(AMBER, true, "a perfect dish").as_deref(), Some("your amber focus made a perfect dish \u{2728}"));
+        assert_eq!(l.reveal(AMBER, false, "a perfect dish"), None);
+        assert_eq!(l.reveal(PURPLE, true, "a shimmer crystal"), None);
+        assert_eq!(Luck::default().reveal(AMBER, true, "a perfect dish"), None);
+    }
+
+    /// A roll no 1-in-N odds hit, even doubled.
+    const MISS2: u64 = 7;
+
+    #[test]
+    fn an_attuned_focus_doubles_its_moment_and_leaves_the_others() {
+        let at = |g| Luck { attuned: Some(g), ..Default::default() };
+        // odds: of the `odds` faces a roll can land on, a plain one wins 1 and an attuned one 2
+        type Roll = fn(&mut Luck, u64) -> bool;
+        let moments: [(u8, u64, Roll); 3] = [
+            (SUN, GOLDEN_ODDS, Luck::roll_golden),
+            (AMBER, PERFECT_ODDS, Luck::roll_perfect),
+            (PURPLE, crate::bloom::SHIMMER_ODDS, Luck::roll_crystal),
+        ];
+        for (gem, odds, f) in moments {
+            let wins = |l: Luck| (0..odds).filter(|&r| f(&mut l.clone(), r)).count();
+            assert_eq!((wins(Luck::default()), wins(at(gem))), (1, 2), "gem {gem} doubles");
+            for other in (0..6).filter(|&o| o != gem) {
+                assert_eq!(wins(at(other)), 1, "gem {other} leaves gem {gem} alone");
+            }
+            // pity: the misses before the sure hit are halved
+            let misses = |mut l: Luck| (0..).take_while(|_| !f(&mut l, MISS2)).count() as u32;
+            let pity = match gem { SUN => GOLDEN_PITY, AMBER => PERFECT_PITY, _ => crate::bloom::PITY };
+            assert_eq!((misses(Luck::default()), misses(at(gem)), misses(at((gem + 1) % 6))), (pity, pity.div_ceil(2), pity));
+        }
+        // heart gifts (rose): per thousand, 700/220/70/10 become 400/440/140/20
+        let split = |l: Luck| {
+            let mut n = [0; 4];
+            (0..1000).for_each(|r| n[l.clone().roll_tier(r) as usize] += 1);
+            n
+        };
+        assert_eq!(split(Luck::default()), [700, 220, 70, 10]);
+        assert_eq!(split(at(ROSE)), [400, 440, 140, 20]);
+        assert_eq!(split(at(AMBER)), [700, 220, 70, 10]);
+        // and the gift pity counts twice as fast: the sure handmade gift comes at the 31st, not the 60th
+        let first = |mut l: Luck| (1..).find(|_| l.roll_tier(0) == Tier::Handmade).unwrap();
+        assert_eq!((first(Luck::default()), first(at(ROSE))), (60, 31));
+    }
+
+    #[test]
+    fn pouring_costs_three_and_a_first_minute_cancel_gives_it_back() {
+        const T0: u64 = 1_000_000;
+        let mut s = Save::new();
+        s.garden.mana[AMBER as usize] = 4;
+        s.begin(T0, crate::focus::DEFAULT_PRESET);
+        assert!(s.attune(AMBER));
+        assert_eq!((s.garden.mana[AMBER as usize], s.focus.as_ref().unwrap().attune), (1, Some(AMBER)));
+        assert!(!s.attune(AMBER), "short of 3: nothing spent");
+        assert_eq!(s.garden.mana[AMBER as usize], 1);
+        s.end_early(T0 + 59);
+        assert_eq!((s.garden.mana[AMBER as usize], s.focus.as_ref().unwrap().attune), (4, None));
+        s.begin(T0 + 100, crate::focus::DEFAULT_PRESET);
+        s.attune(AMBER);
+        s.end_early(T0 + 100 + 61);
+        assert_eq!((s.garden.mana[AMBER as usize], s.focus.as_ref().unwrap().attune), (1, Some(AMBER)), "a later stop keeps the pour");
+    }
+
+    #[test]
+    fn a_settled_attuned_session_sets_the_luck_and_a_finished_study_brings_a_bonus_blueprint() {
+        use crate::research::{Study, Tube, STUDY_MIN};
+        const T0: u64 = 1_000_000;
+        let mut s = Save::new();
+        s.garden.mana[SKY as usize] = 3;
+        s.research.tubes[0] = Tube { study: Some(Study::Coop), done_min: STUDY_MIN - 25 };
+        s.begin(T0, crate::focus::DEFAULT_PRESET);
+        assert!(s.attune(SKY));
+        let f = s.focus.as_mut().unwrap();
+        f.recalc(T0 + 25 * 60, &mut s.bank, &[]);
+        assert!(s.settle(T0 + 25 * 60, 0));
+        assert_eq!(s.luck.attuned, Some(SKY));
+        assert_eq!(s.research.learned, vec![Study::Coop, Study::Stall]);
+        assert_eq!(s.focus.as_ref().unwrap().found, Some(crate::focus::Find::Study));
+        // none left to give: the other tube's study gets half a study's minutes
+        let mut r = crate::research::Research { learned: vec![Study::Coop, Study::Stall, Study::Hive], ..Default::default() };
+        r.tubes[1] = Tube { study: Some(Study::CloudPen), done_min: 0 };
+        assert!(r.bonus() && r.tubes[1].done_min == STUDY_MIN / 2);
+        r.tubes = Default::default();
+        r.learned = Study::ALL.to_vec();
+        assert!(!r.bonus(), "nothing left to give");
+    }
+
+    #[test]
+    fn the_odds_sheet_shows_the_attuned_odds() {
+        let sheet = |g| odds_lines(g).join("\n");
+        assert!(sheet(Some(ROSE)).contains("40% of gifts are one charm, 44% two, 14% a rare one, 2% something {they} made"));
+        assert!(sheet(Some(AMBER)).contains("a perfect dish: about 1 in 6\n"));
+        assert!(sheet(Some(SUN)).contains("about 1 in 12.5"));
+        assert!(sheet(Some(GREEN)).contains("a shimmer bloom: about 1 in 15"));
+        assert!(sheet(Some(PURPLE)).contains("a shimmer crystal: about 1 in 15"));
+        assert!(sheet(Some(AMBER)).contains("golden eggs, cream, honey and wool: about 1 in 25") && sheet(None).contains("a perfect dish: about 1 in 12\n"));
+    }
+
+    #[test]
     fn old_saves_load_with_fresh_luck() {
         assert_eq!(serde_json::from_str::<Luck>("{}").unwrap(), Luck::default());
     }
 
     #[test]
     fn the_sheet_is_lowercase_and_reads_the_gift_odds() {
-        let lines = odds_lines();
+        let lines = odds_lines(None);
         assert!(lines.iter().all(|l| *l == l.to_lowercase()));
         assert!(lines.concat().contains("70% of gifts are one charm, 22% two, 7% a rare one, 1% something {they} made"));
     }

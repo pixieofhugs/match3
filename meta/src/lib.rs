@@ -297,24 +297,50 @@ impl Save {
         self.focus = Some(s);
         paid
     }
+    /// Pours `garden::POUR` of mana colour `g` into the session just begun (#449). False, nothing spent, when there is
+    /// none or the mana is short.
+    pub fn attune(&mut self, g: u8) -> bool {
+        let (Some(s), Some(mana)) = (self.focus.as_mut(), self.garden.mana.get_mut(g as usize)) else { return false };
+        let ok = *mana >= garden::POUR;
+        if ok {
+            *mana -= garden::POUR;
+            s.attune = Some(g);
+        }
+        ok
+    }
+    /// Ends the session early. An attuned one stopped in its first minute gives its mana back and settles plain.
+    pub fn end_early(&mut self, now: u64) {
+        let Some(s) = self.focus.as_mut() else { return };
+        if let Some(g) = s.attune.filter(|_| s.ended.is_none() && s.active_secs(now) < 60) {
+            self.garden.mana[g as usize] += garden::POUR;
+            s.attune = None;
+        }
+        s.stop(now);
+    }
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, research, progress, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, research, progress, luck, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
         }
         // paid minutes, so wandered and away minutes (#136) bloom nothing and earn no XP
         let min = s.paid_min;
+        luck.attuned = s.attune;
         if min > 0 {
-            garden.bloom(min, || rewards.next());
+            let blooms = garden.bloom_with(min, luck.boost(garden::GREEN), || rewards.next());
+            if s.attune == Some(garden::GREEN) && blooms.iter().any(|b| b.shimmer) {
+                s.found = Some(focus::Find::Bloom);
+            }
             reunion.mess = None; // the cloud-bunny hops off
             brews.credit(min); // the same paid minutes that pay moves; an early stop credits what it earned
             barn.idle_min = barn.credit(min, progress.level());
             caves.credit(min);
             kitchen.credit(min);
-            research.credit(min);
+            if research.credit(min) > 0 && s.attune == Some(garden::SKY) && research.bonus() {
+                s.found = Some(focus::Find::Study);
+            }
             // a full session: 1 in 3 also rolls a seed, drawn as a hard win's is (#885)
             if min >= bonus::FULL_MIN && rewards.next() % 3 == 0 {
                 let seed = garden.seed_for(rewards.next(), progress.level(), true);

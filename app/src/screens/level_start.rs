@@ -56,14 +56,14 @@ pub(crate) fn an_empty_bank_captions_the_orb_bank_0() {
 /// "LevelStart" (#363): no card, just the spell you are about to cast, unlit, its orb holding the level's moves,
 /// what it needs, the satchel's charms hung from a garland, and the Cast plate.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(pl: &mut Play, level: usize, replay: bool, hard: bool, jw: &Jewels, satchel: &Satchel, bank: u32, b: &Board) -> Option<Event> {
+pub(crate) fn draw(pl: &mut Play, level: usize, replay: bool, hard: bool, jw: &Jewels, satchel: &Satchel, bank: u32, garden: bool, b: &Board) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
     backdrop(SCRIM.with_alpha(0.55)); // no card, so the board sits further back
     // the popup's parts arrive in turn (#358): the frame, title, spell, each goal, the garland, the button
     let items = goal_items(pl, true);
-    let bonus = screens::par_frac(level, pl.game.moves_left).is_some() as usize; // the par bonus slot after the goals (#1007)
+    let bonus = (garden && screens::par_frac(level, pl.game.moves_left).is_some()) as usize; // the par bonus slot after the goals (#1007); its seed waits in the garden till it wakes (#1136)
     let g0 = 3 + items.len() + bonus;
     // each picked charm's piece glows on the dimmed board at the cell it will land on (#428)
     for &(i, _) in pl.charm_at.iter().flatten() {
@@ -73,7 +73,9 @@ pub(crate) fn draw(pl: &mut Play, level: usize, replay: bool, hard: bool, jw: &J
         jw.glow(c, b.cs * (1.0 + 0.3 * pulse), fade(GLOW_SELECTED, (0.55 + 0.25 * pulse) * if band { 0.3 } else { 1.0 }));
         draw_piece(jw, pl.game.cells[i], c, b.cs * 0.34, fall(b, c, pl.game.cells.len()), now, pl.ids[i], Pose { scale: 1.0 + 0.07 * pulse, halo: 1.4, ..Default::default() });
     }
-    popup_frame(k.r(14.0, 84.0, 362.0, 590.0), m);
+    let open: Vec<usize> = (0..CHARMS.len()).filter(|&i| satchel.unlocked[CHARMS[i]]).collect();
+    let cut = if open.is_empty() { 90.0 } else { 0.0 }; // no garland: the card closes up under the goals
+    popup_frame(k.r(14.0, 84.0, 362.0, 590.0 - cut), m);
     stage::part(1, k.r(60.0, 96.0, 270.0, 86.0));
     let close_tap = RoundButton::close(k.p(350.0, 118.0)).draw(jw).tapped;
     text(Style::PopupTitle, &title(level, replay), k.p(195.0, 132.0), 0.5);
@@ -95,7 +97,7 @@ pub(crate) fn draw(pl: &mut Play, level: usize, replay: bool, hard: bool, jw: &J
     let par = screens::par_frac(level, pl.game.moves_left);
     if par.is_some() {
         let u = 96.0 * m / 150.0;
-        screens::mana_orb(c, 74.0 * u, 1.0, now, 0.0, par, u);
+        screens::mana_orb(c, 74.0 * u, 1.0, now, 0.0, par, None, u);
         text(Style::BigNumber.px(0.253 * 96.0 * m).tint(WHITE).drop(Drop::Mana(2.0)), &pl.game.moves_left.to_string(), vec2(c.x, c.y + 0.04 * 96.0 * m), 0.5);
         text(Style::Body.px(0.113 * 96.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), moves_caption(bank), vec2(c.x, c.y + 0.227 * 96.0 * m), 0.5);
     }
@@ -126,42 +128,39 @@ pub(crate) fn draw(pl: &mut Play, level: usize, replay: bool, hard: bool, jw: &J
         screens::par_bonus(jw, at, now, m);
     }
     // the satchel's charms hang from a garland: tap one to take it in (it glows gold); it is spent when Cast starts
+    // only unlocked charms hang here, 0.3 of the garland apart around its middle; with none the string isn't drawn and the card closes up (#1136)
     stage::part(g0, k.r(60.0, 440.0, 270.0, 110.0));
-    let gp = screens::garland(k.p(70.0, 462.0), k.p(320.0, 462.0), 12.0 * m, 10, 5, m);
-    for (i, &ch) in CHARMS.iter().enumerate() {
-        let (hook, r, phase) = (gp(0.2 + 0.3 * i as f32), 27.0 * m, i as f32 * 0.85);
-        if !satchel.unlocked[ch] {
-            let why = format!("this charm is napping till level {} ✨", UNLOCK_AT[ch]);
-            let charm = Charm::new(CharmKind::Slot, hook, r, "").phase(phase).state(State::Locked { why: &why, at_level: Some(UNLOCK_AT[ch]) });
-            pl.charm_slot[i] = charm.centre();
-            charm.draw(jw);
-            continue;
-        }
-        // a resumed board: charms only drop onto a fresh one
-        let why = if pl.touched { Some("charms join at the very start! try one on your next level ✨") } else { (satchel.uses[ch] == 0).then(|| used_up(ch)) };
-        // taken in: the rose pick look, the same ring and glow as every other pick (#404)
-        let state = match why {
-            Some(why) => State::Disabled { why },
-            None if pl.charms[i] => State::Selected,
-            None => State::Normal,
-        };
-        let slot = gp(0.5).x - gp(0.2).x - 16.0 * m; // the hooks sit 0.3 of the garland apart; 16 mock px of that stays empty between captions
-        let charm = Charm::item(ch, hook, r).label_w(slot).phase(phase).state(state);
-        let c = charm.centre();
-        pl.charm_slot[i] = c;
-        let tap = charm.draw(jw);
-        satchel_badge(ch, c, r, satchel.uses[ch], now);
-        if tap.tapped {
-            pl.charms[i] = !pl.charms[i];
+    if !open.is_empty() {
+        let gp = screens::garland(k.p(70.0, 462.0), k.p(320.0, 462.0), 12.0 * m, 10, 5, m);
+        for (n, &i) in open.iter().enumerate() {
+            let ch = CHARMS[i];
+            let (hook, r, phase) = (gp(0.5 + (n as f32 - (open.len() as f32 - 1.0) / 2.0) * 0.3), 27.0 * m, i as f32 * 0.85);
+            // a resumed board: charms only drop onto a fresh one
+            let why = if pl.touched { Some("charms join at the very start! try one on your next level ✨") } else { (satchel.uses[ch] == 0).then(|| used_up(ch)) };
+            // taken in: the rose pick look, the same ring and glow as every other pick (#404)
+            let state = match why {
+                Some(why) => State::Disabled { why },
+                None if pl.charms[i] => State::Selected,
+                None => State::Normal,
+            };
+            let slot = gp(0.5).x - gp(0.2).x - 16.0 * m; // the hooks sit 0.3 of the garland apart; 16 mock px of that stays empty between captions
+            let charm = Charm::item(ch, hook, r).label_w(slot).phase(phase).state(state);
+            let c = charm.centre();
+            pl.charm_slot[i] = c;
+            let tap = charm.draw(jw);
+            satchel_badge(ch, c, r, satchel.uses[ch], now);
+            if tap.tapped {
+                pl.charms[i] = !pl.charms[i];
+            }
         }
     }
-    let cast = k.r(36.0, 588.0, 318.0, 62.0);
+    let cast = k.r(36.0, 588.0 - cut, 318.0, 62.0);
     stage::part(g0 + 1, cast);
     // a card that just closed onto this leaves Cast asleep for a moment, fading up, so a double-tap can't skip it (#458)
     let lit = cast_lit(now, pl.arrived);
     let cast_tap = Plate::new(cast, "cast!", Gem::SKY).lit(lit).draw(jw).tapped;
     stage::plain();
-    draw_coins(pl, jw, now);
+    draw_coins(pl, satchel, jw, now);
     if close_tap {
         Some(Event::Back)
     } else if cast_tap {
@@ -173,12 +172,15 @@ pub(crate) fn draw(pl: &mut Play, level: usize, replay: bool, hard: bool, jw: &J
 
 /// The three free-use coins of the ItemUnlock card that just closed, flying into the item's slot: its garland
 /// charm, or its pocket in the board's satchel (#458).
-pub(crate) fn draw_coins(pl: &mut Play, jw: &Jewels, now: f32) {
+pub(crate) fn draw_coins(pl: &mut Play, satchel: &Satchel, jw: &Jewels, now: f32) {
     let Some((t0, item)) = pl.coins else { return };
     let k = Mock::new();
     let to = match CHARMS.iter().position(|&c| c == item) {
         Some(n) => pl.charm_slot[n],
-        None => slot(Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).tray, IN_LEVEL.iter().position(|&c| c == item).unwrap_or(0)),
+        None => {
+            let shown = pockets(satchel);
+            slot(Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).tray, shown.iter().position(|&c| c == item).unwrap_or(0), shown.len())
+        }
     };
     for s in 0..coven_meta::satchel::FREE_USES as usize {
         let u = ((now - t0 - s as f32 * 0.08) / COIN_FLIGHT).clamp(0.0, 1.0);
