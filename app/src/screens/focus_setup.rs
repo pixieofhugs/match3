@@ -187,7 +187,7 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32) -> 
             return;
         }
         if i == 0 {
-            dotted(&circle_pts(c, 22.0 * m, 40), 5.0 * m, 1.0 * m, fade(LAMP, 0.85));
+            dotted_ring(&circle_pts(c, 22.0 * m, 40), 5.0 * m, 1.0 * m, fade(LAMP, 0.85));
             text_mid(Style::Heading.px(24.0 * m).tint(LAMP), "+", c, 0.5);
             text(Style::Label.px(12.5 * m).tint(LAMP), "new", vec2(c.x, c.y + 39.0 * m), 0.5);
         } else {
@@ -244,7 +244,7 @@ fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], deep: bool, lab
         jw.glow(vec2(cx, cy), wr.x, LAMP.with_alpha(0.1));
         outline(&ring, 1.8 * m, fade(LAMP, 0.55 + breathe * 0.4));
     } else {
-        dotted(&ring, 5.0 * m, 1.0 * m, fade(SILVER, breathe));
+        dotted_ring(&ring, 5.0 * m, 1.0 * m, fade(SILVER, breathe));
         jw.glow(vec2(cx, cy), wr.x, GLOW_WREATH.with_alpha(0.12));
     }
     draw_line(cx - half - 22.0 * m, cy, cx + half + 22.0 * m, cy, 1.4 * m, fade(if deep { LAMP } else { SILVER }, 0.7)); // the chain

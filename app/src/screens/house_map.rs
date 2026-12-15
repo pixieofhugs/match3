@@ -112,8 +112,8 @@ pub(crate) fn strokes(name: &str, c: Vec2, s: f32) -> Vec<Vec<Vec2>> {
             for x in [-26.0, -13.0, 13.0, 26.0] {
                 v.push(vec![p(x, 30.0), p(x, 16.0), p(x + 2.5, 12.0)]);
             }
-            v.push(vec![p(-18.0, 22.0), p(18.0, 22.0)]);
-            v.push(vec![p(0.0, 30.0), p(0.0, 4.0)]);
+            v.push(vec![p(-26.0, 22.0), p(26.0, 22.0)]);
+            v.push(vec![p(0.0, 30.0), p(0.0, 0.0)]);
             v.push(arc(p(-8.0, 4.0), 8.0 * s, 6.0 * s, 0.0, -PI, 8));
             v.push(arc(p(8.0, 0.0), 8.0 * s, 7.0 * s, PI, 2.0 * PI, 8));
             v

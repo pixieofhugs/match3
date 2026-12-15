@@ -829,9 +829,7 @@ pub fn stars(which: Stars, c: Vec2, m: f32) {
             }
             // the trail runs between the folds: two small stars and the bright one it leads to
             let trail = [p(-14.0, 10.0), p(0.0, 4.0), p(13.0, -7.0)];
-            for leg in trail.windows(2) {
-                crate::dotted(leg, 3.5 * m, 0.9 * m, fade(LIGHT[gem], 0.9));
-            }
+            crate::dotted(&trail, 3.5 * m, 0.9 * m, fade(LIGHT[gem], 0.9));
             for (i, (q, s)) in [(trail[0], 4.5), (trail[1], 4.5), (trail[2], 9.5)].into_iter().enumerate() {
                 star(q, s, gem, i);
             }
