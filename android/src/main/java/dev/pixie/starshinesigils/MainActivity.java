@@ -339,8 +339,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        // a second game thread in this process corrupts macroquad's static GL context (#1003); state is saved on pause
+        // a second game thread in this process corrupts macroquad's static GL context (#1003); the save writes through on every change (store.rs)
         android.os.Process.killProcess(android.os.Process.myPid());
+        // unreachable: killProcess SIGKILLs this process; kept so the usual teardown reads in order
         super.onDestroy();
         if (SCREEN_BROADCASTS) unregisterReceiver(screenReceiver);
 

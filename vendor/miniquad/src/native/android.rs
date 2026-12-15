@@ -252,9 +252,10 @@ impl MainThreadState {
 
     fn frame(&mut self) {
         self.event_handler.update();
+        // Also with no surface, or the loop never blocks again and spins in the background (#997).
+        self.update_requested = false;
 
         if self.surface.is_null() == false {
-            self.update_requested = false;
             self.event_handler.draw();
 
             unsafe {

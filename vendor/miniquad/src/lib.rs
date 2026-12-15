@@ -1,4 +1,5 @@
 #![doc = include_str!("../README.md")]
+#![allow(warnings)] // vendored (#997): keep upstream's warnings out of our builds, as crates.io deps are
 #![allow(
     clippy::collapsible_if,
     clippy::collapsible_else_if,
