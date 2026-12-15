@@ -72,6 +72,8 @@ pub fn arrival() -> (f32, bool) {
 /// The 0.6 s fits 7 parts (part 6's thread ends at 0.64 s); the Journal caps at `4 + n.min(3)`, so a screen with more would be cut off.
 pub const PART_EXIT: f32 = 0.2;
 pub const PART_ARRIVE: f32 = 0.6;
+/// Seconds what a wake brings out (the Ward's toggle, ward and card, #1134) takes to fade in on its first visit.
+pub const WAKE_FADE: f32 = 0.8;
 
 /// How a part is drawn mid page change: opaque 0..1, size about its own centre, a rise in mockup px, and how much of
 /// its star border is threaded (0..1, from top-centre both ways).

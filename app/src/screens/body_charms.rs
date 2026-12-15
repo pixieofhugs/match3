@@ -159,9 +159,25 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels, for_list:
     text(Style::Small.px(11.0 * m).tint(LABEL), "hold one to move it", k.p(195.0, 248.0), 0.5);
 
     text(Style::SectionLabel.px(13.0 * m).tint(SILVER), "more charms", k.p(40.0, 292.0), 0.0);
-    for (j, c) in body_charm::shelf().iter().enumerate() {
-        if BodyLocket::new(k.p(66.0 + 86.0 * j as f32, 336.0), 22.0 * m, c).draw(jw).tapped {
+    // learned charms show as gold stars below, not on the shelf
+    let more: Vec<_> = body_charm::shelf(&save.body_charms.garland).into_iter().filter(|c| save.body_charms.journeys.learned.iter().all(|l| l.name != c.name)).collect();
+    for (j, c) in more.iter().enumerate() {
+        if BodyLocket::new(k.p(48.0 + 48.0 * j as f32, 336.0), 20.0 * m, c).draw(jw).tapped {
             hang(save, store, c.clone(), false);
+        }
+    }
+
+    // charms that became habits (#1085): small gold stars with their names; a tap brings one back onto the garland
+    let learned = save.body_charms.journeys.learned.clone();
+    if !learned.is_empty() {
+        text(Style::Small.px(11.0 * m).tint(LABEL), "habits now", k.p(40.0, 390.0), 0.0);
+        for (j, c) in learned.iter().take(5).enumerate() {
+            let at = k.p(140.0 + 54.0 * j as f32, 388.0);
+            jewel::sparkle(at, 9.0 * m, 0.0, STAR_GOLD);
+            text(Style::Small.px(10.0 * m).fit(&c.name, 50.0 * m).tint(STAR_GOLD), &c.name, vec2(at.x, at.y + 15.0 * m), 0.5);
+            if control::tap(Rect::new(at.x - 25.0 * m, at.y - 14.0 * m, 50.0 * m, 34.0 * m), None).tapped && save.body_charms.relearn(&c.name) {
+                store.write(save);
+            }
         }
     }
 

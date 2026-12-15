@@ -4,25 +4,25 @@ use super::*;
 use coven_meta::focus::Phase;
 use coven_meta::next::Step;
 use coven_meta::xp::{self, Progress, Row, Unlock};
+pub use coven_meta::xp::Place;
 use coven_meta::Save;
-use ui::control::Lit;
+use coven_meta::body_charm::{Journey, Offer, MAX};
+use ui::control::{BodyLocket, Lit, Link};
 use ui::local::Local;
 
-/// The places a focus session fills (#683): Kitchen (House), Caves and Barn (Map).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Place {
-    Kitchen,
-    Caves,
-    Barn,
+/// What the app does with a place a focus session fills (#683): Kitchen (House), Caves and Barn (Map).
+pub trait PlaceExt {
+    fn event(self) -> Event;
+    fn ready(self, s: &Save) -> bool;
 }
 
-impl Place {
-    pub fn event(self) -> Event {
+impl PlaceExt for Place {
+    fn event(self) -> Event {
         [Event::OpenKitchen, Event::OpenCaves, Event::OpenBarn][self as usize]
     }
 
     /// Something waits there to collect, among the burners, nooks and animals its screen opens on.
-    pub fn ready(self, s: &Save) -> bool {
+    fn ready(self, s: &Save) -> bool {
         match self {
             Place::Kitchen => s.kitchen_ready(),
             Place::Caves => s.caves_ready(),
@@ -48,11 +48,11 @@ pub fn unlock_name(u: Unlock, form: Form) -> String {
         Unlock::Colour(_) if long => format!("a new {mana} colour"),
         Unlock::Colour(c) => format!("{} {mana}", colour(c)),
         Unlock::Seeds(n, _) => format!("{n} seeds"),
-        Unlock::Place("caves") if long => "the caves wake".into(),
-        Unlock::Place(p) if long => format!("the {p} wakes"),
-        Unlock::Place(p) => format!("the {p}"),
-        Unlock::Animal(coven_meta::barn::Animal::Bees) if long => "the bees come to the barn".into(),
-        Unlock::Animal(a) if long => format!("the {} comes to the barn", a.name()),
+        Unlock::Place(Place::Caves) if long => "the caves wake".into(),
+        Unlock::Place(p) if long => format!("the {} wakes", p.name()),
+        Unlock::Place(p) => format!("the {}", p.name()),
+        Unlock::Animal(coven_meta::barn::Animal::Hen) if long => "the hen comes to the barn".into(),
+        Unlock::Animal(a) if long => format!("the {} blueprint opens", a.name()),
         Unlock::Animal(a) => format!("the {}", a.name()),
         Unlock::Burner if long => "a 3rd burner in the kitchen".into(),
         Unlock::Burner => "a new burner".into(),
@@ -63,18 +63,16 @@ pub fn unlock_name(u: Unlock, form: Form) -> String {
 /// the rows follow. With the place's event for its button, if a place woke. `caves_up` false (#1133: no satchel item yet)
 /// drops the Caves row, so nothing names or opens the Caves with every nook asleep.
 pub fn level_up_words(all: &[Row], caves_up: bool) -> (String, Vec<String>, Option<(Place, &'static str)>) {
-    let news: Vec<Row> = all.iter().copied().filter(|r| caves_up || r.1 != Unlock::Place("caves")).collect();
+    let news: Vec<Row> = all.iter().copied().filter(|r| caves_up || r.1 != Unlock::Place(Place::Caves)).collect();
     let place = news.iter().find_map(|r| match r.1 {
-        Unlock::Place("kitchen") => Some((Place::Kitchen, "kitchen")),
-        Unlock::Place("barn") => Some((Place::Barn, "barn")),
-        Unlock::Place("caves") => Some((Place::Caves, "caves")),
+        Unlock::Place(p) => Some((p, p.name())),
         _ => None,
     });
     let title = match place {
         Some((_, p)) => format!("the {p} woke!"),
         None => format!("moon {}!", all.last().map_or(1, |r| r.0)),
     };
-    let rest = news.iter().filter(|r| place.is_none_or(|(_, p)| r.1 != Unlock::Place(p))).map(|r| unlock_name(r.1, Form::Short)).collect();
+    let rest = news.iter().filter(|r| place.is_none_or(|(p, _)| r.1 != Unlock::Place(p))).map(|r| unlock_name(r.1, Form::Short)).collect();
     (title, rest, place)
 }
 
@@ -166,9 +164,19 @@ fn cloud_says(leveled: &[Row], caves_up: bool, blooms: usize, early: bool) -> (V
     match (blooms, early) {
         (1, _) => (say("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)),
         (2.., _) => (say("buds bloomed!", "come and see?"), Some(Event::OpenBloom)),
-        (0, true) => (say("that's okay!", "a stretch before we play?"), None),
-        (0, false) => (say("break time!", "play with me?"), None),
+        (0, true) => (say("that's okay!", "stretch with me?"), None),
+        (0, false) => (say("break time!", "back to your body?"), None),
     }
+}
+
+/// What an attuned focus found (#449) as its charm, ringed and lit in its colour; veiled like the lockets until the seal (#1135).
+fn find_charm(found: Option<(coven_meta::focus::Find, u8)>, waiting: bool, c: Vec2, r: f32) -> Option<(Locket<'static>, icon::Stars, Event)> {
+    let (find, g) = found?;
+    let (label, face, go) = match find {
+        coven_meta::focus::Find::Bloom => ("shimmer bloom!", icon::Stars::Leaf, Event::Garden),
+        coven_meta::focus::Find::Study => ("bright idea!", icon::Stars::House, Event::OpenHouse),
+    };
+    Some((Locket::new(c, r, g as usize).lit(true).dim(waiting).label(label), face, go))
 }
 
 /// The big centre locket (#986): a place that just woke, else Play (none).
@@ -237,6 +245,8 @@ fn feel_face(i: usize, c: Vec2, r: f32, m: f32) {
 }
 
 /// When the uncast seal / the unpicked suggested charm first showed with its lesson due.
+/// When a tap on a dimmed locket asked for the seal (#1135): the seal breathes and the hand points at it for a moment.
+static NUDGED: Local<Option<f32>> = Local::new(None);
 static SINCE: Local<[Option<f32>; 2]> = Local::new([None; 2]);
 
 /// Whether lesson slot `i` (0 the seal, 1 the charm) has been showing for `after` seconds; `on` false resets it.
@@ -259,10 +269,71 @@ pub fn taught(save: &mut Save) {
     }
 }
 
+/// The journey whose full-garland question ("is one a habit now?") is up (#1085).
+static ASKING: Local<Option<Journey>> = Local::new(None);
+
+/// Her cloud's line for a journey offer (#1085).
+fn offer_line(offer: &Offer, asking: bool) -> &'static [&'static str] {
+    match (offer, asking) {
+        (_, true) => &["your garland's full:", "is one a habit now?"],
+        (Offer::Open(_), _) => &["a new path! ✨"],
+        _ => &["one more charm? ✨"],
+    }
+}
+
+/// The journey offer's lockets and "not now" (#1085), at mock y 640: one locket per open journey, or the next charm of a
+/// started one. A full garland turns a tap into "is one a habit now?", and the garland's charms are the choices.
+fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &Mock, offer: &Offer, day: u64) {
+    let (m, asking) = (k.m, ASKING.get());
+    let opts: Vec<(Journey, coven_meta::body_charm::BodyCharm, String)> = match offer {
+        Offer::Open(js) => js.iter().filter_map(|&j| Some((j, save.body_charms.charm_for(j)?, j.name().to_string()))).collect(),
+        Offer::Walk(j) => save.body_charms.charm_for(*j).map(|c| (*j, c.clone(), c.name)).into_iter().collect(),
+    };
+    let kind = if asking.is_some() { "graduate" } else if matches!(offer, Offer::Open(_)) { "open" } else { "walk" };
+    let at = |i: usize, n: usize, pitch: f32| k.p(195.0 + pitch * (i as f32 - (n as f32 - 1.0) / 2.0), 640.0);
+    let (mut chose, mut grad) = (None, None);
+    match asking {
+        Some(j) => {
+            let g = save.body_charms.garland.clone();
+            for (i, c) in g.iter().enumerate() {
+                if BodyLocket::new(at(i, g.len(), 56.0), 24.0 * m, c).lit(Lit::Suggested).draw(jw).tapped {
+                    (chose, grad) = (Some(j), Some(c.name.clone()));
+                }
+            }
+        }
+        None => {
+            for (i, (j, c, label)) in opts.iter().enumerate() {
+                if BodyLocket::new(at(i, opts.len(), 80.0), 26.0 * m, c).lit(Lit::Suggested).label(label).draw(jw).tapped {
+                    chose = Some(*j);
+                }
+            }
+        }
+    }
+    let log_offer = |name: &str, took: u8| crate::log::log("charm_offer", &format!("kind={kind} name={} took={took}", name.replace(' ', "_")));
+    if Link::new("not now", k.p(195.0, 712.0), 13.0 * m, 0.5).draw().tapped {
+        let name = opts.first().map_or(String::new(), |o| o.1.name.clone());
+        log_offer(&name, 0);
+        save.body_charms.rest_offers(day);
+        ASKING.set(None);
+        store.write(save);
+    } else if let Some(j) = chose.filter(|_| grad.is_some() || save.body_charms.garland.len() < MAX) {
+        if let Some(c) = save.body_charms.take(j, day, grad.as_deref()) {
+            log_offer(&c.name, 1);
+            if let Some(g) = &grad {
+                crate::log::log("charm_graduate", &format!("name={}", g.replace(' ', "_")));
+            }
+            store.write(save);
+        }
+        ASKING.set(None);
+    } else if chose.is_some() {
+        ASKING.set(chose);
+    }
+}
+
 /// The break begins (#301), once the cast has landed: the spell small with its moves, Bumbleina sending her off the
 /// phone, her body charms (one suggested, a new one each break), "lay me face-down" and the break's moons. No Play,
 /// Garden or Focus again here: the break is off the phone.
-fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &Jewels, bee: crate::chibi::Art) {
+fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &Jewels, bee: crate::chibi::Art, wake_now: bool) {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
     let Some(s) = save.focus.as_ref() else { return };
@@ -280,8 +351,14 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     } else {
         words.push("what sounds good?");
     }
-    cloud(&k, say, &words, say.y + 19.0 * m, her_face().unwrap_or(k.p(150.0, 300.0)));
     let off = local_offset(at);
+    // a journey offer (#1085), only once the seal is cast (this is the post-cast cue), and never on a moment a wake or a level-up card took
+    let day = coven_meta::bonus::day(at, off);
+    let offer = (!wake_now && save.news().is_empty()).then(|| save.body_charms.offer(save.progress.level(), day)).flatten();
+    if let Some(o) = &offer {
+        words = offer_line(o, ASKING.get().is_some()).to_vec();
+    }
+    cloud(&k, say, &words, say.y + 19.0 * m, her_face().unwrap_or(k.p(150.0, 300.0)));
     let charms = save.session_charms();
     let suggest = save.rewards.sessions as usize % charms.len().max(1); // a new one each break
     let done = |i: usize| save.body_charms.count(&charms[i].name, at, off);
@@ -296,16 +373,21 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
         ui::control::hand(super::body_charms::charm_at(&k, 486.0, charms.len(), suggest) + vec2(20.0 * m, 14.0 * m + bob), 30.0 * m);
     }
     super::body_charms::rises(jw, m);
-    icon::lay_down(k.p(195.0, 672.0), m, t);
-    text(Style::Label.px(14.0 * m).tint(SILVER), "lay me face-down", k.p(195.0, 736.0), 0.5);
-    if let Some(line) = buzz_line(save) {
+    if let Some(o) = &offer {
+        journey_offer(save, store, jw, &k, o, day); // the offer takes the phone's place until it's answered
+    } else {
+        icon::lay_down(k.p(195.0, 672.0), m, t);
+        text(Style::Label.px(14.0 * m).tint(SILVER), "lay me face-down", k.p(195.0, 736.0), 0.5);
+    }
+    if let Some(line) = buzz_line(save).filter(|_| offer.is_none()) {
         text(Style::Small.px(11.0 * m).tint(LABEL), line, k.p(195.0, 752.0), 0.5);
     }
     waning_moons(k.p(195.0, 770.0), (brk / 60).clamp(1, 10) as usize, left, 26.0 * m, m);
     text(Style::Small.px(11.0 * m).tint(LABEL), &format!("your break · {} min", (brk / 60).max(1)), k.p(195.0, 800.0), 0.5);
 }
 
-pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jewels, bee: crate::chibi::Art, art: [&crate::plants::Plants; 3]) -> Option<Event> {
+#[allow(clippy::too_many_arguments)]
+pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jewels, bee: crate::chibi::Art, art: [&crate::plants::Plants; 3], wake_now: bool) -> Option<Event> {
     // after the cast (#301): the break begins with the cue, and once it has run out, the welcome back
     let s = save.focus.as_ref().filter(|s| s.bonus.as_ref().is_some_and(|b| !b.roll_due)); // cast, or no seal to cast
     let b = s.and_then(|s| s.bonus.clone()).unwrap_or_default();
@@ -320,7 +402,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     if let Some(s) = s.filter(|_| since.is_none() && (b.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0)) {
         if s.phase(at) == Phase::OnBreak {
             let total = paid(Some(s), &b, b.roll.unwrap_or(0));
-            cue(save, store, at, total, jw, bee);
+            cue(save, store, at, total, jw, bee, wake_now);
             return None;
         }
         if s.break_over(at) && !s.welcomed {
@@ -332,9 +414,11 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let leveled = save.news();
     let (fill, moon) = moon_line(&save.progress);
     let next = save.next_step();
+    let garden_woke = coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden); // the first break has no place to go (#1135)
     let caves_up = save.caves_awake();
     let Save { bank, focus, rewards, garden, hints, feel_day, .. } = save;
     let session = focus.as_ref();
+    let found = session.and_then(|s| s.found.zip(s.attune));
     let early = session.is_some_and(|s| s.ended.is_some_and(|e| s.active_secs(e) < s.focus_secs)); // #980
     let b = session.and_then(|s| s.bonus.clone()).unwrap_or_default();
     let k = Mock::new();
@@ -346,16 +430,6 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     // the move bank top-right, drawn as Main's
     icon::draw(Icon::Moves, k.p(334.0, 45.0), 24.0 * m, WHITE);
     text(Style::Body.px(17.0 * m).tint(SILVER), &bank.moves.to_string(), k.p(351.0, 51.0), 0.0);
-    // what an attuned focus found (#449): a third charm, ringed in its colour, opposite the bank; a tap opens that place
-    if let Some((find, g)) = session.and_then(|s| s.found.zip(s.attune)) {
-        let (label, face, go) = match find {
-            coven_meta::focus::Find::Bloom => ("shimmer bloom!", icon::Stars::Leaf, Event::Garden),
-            coven_meta::focus::Find::Study => ("bright idea!", icon::Stars::House, Event::OpenHouse),
-        };
-        if Locket::new(k.p(56.0, 52.0), 26.0 * m, g as usize).lit(true).label(label).draw(jw, &|c| icon::stars(face, c, 0.7 * m)).tapped {
-            ev = Some(go);
-        }
-    }
 
     // the hero: the spell she just cast, its gathered magic waiting in the centre for the last cast (none after an early finish or a mostly-wandered session, #128)
     let n = session.map_or(25, |s| (s.focus_secs / 60).max(1)) as usize;
@@ -364,7 +438,8 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let waiting = (b.roll_due && b.roll.is_none()) || pinned; // the seal not cast yet: dim runes, an empty orb
     let sc = k.p(SPELL.0, SPELL.1);
     // a first-timer's uncast seal: after 1.5 s the guide hand taps it and it breathes in time (#902)
-    let beat = if waited(0, seal_due && waiting, now, 1.5) { (now * 2.5).sin().abs() } else { 0.0 };
+    let nudged = NUDGED.get().is_some_and(|t| now - t < 2.0);
+    let beat = if nudged || waited(0, seal_due && waiting, now, 1.5) { (now * 2.5).sin().abs() } else { 0.0 };
     spell(jw, sc, SPELL.2 * m * (1.0 + 0.06 * beat), n, (mins as usize).min(n), if waiting { Spell::Unlit(None) } else { Spell::Lit }, now, m);
     let mut land = 1.0;
     if b.roll_due || b.roll.is_some() || pinned {
@@ -458,22 +533,26 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let ([lx, mx, rx], ly) = LOCKETS;
     let (sr, br) = (LOCKET_R.0 * m, LOCKET_R.1 * m);
     let (left, big) = (k.p(lx, ly), k.p(mx, ly));
-    let play = |c: Vec2, r: f32, label: &str| Locket::new(c, r, Gem::VIOLET).label(label).draw(jw, &|c| screens::spell(jw, c, r / 1.08, 10, 0, screens::Spell::Door, now, m)).tapped;
+    let play = |c: Vec2, r: f32, label: &str| Locket::new(c, r, Gem::VIOLET).dim(waiting).label(label).draw(jw, &|c| screens::spell(jw, c, r / 1.08, 10, 0, screens::Spell::Door, now, m)).tapped;
     let big_label = |name: &str| text(Style::CharmLabel.px(18.0 * m).tint(WHITE), name, vec2(big.x, big.y + br + 24.0 * m), 0.5);
     // a place that just woke, else wherever next_step leads (#904), else Play
+    let from_cloud = ev;
     let go = match (big_place(leveled, caves_up), next) {
-        (Some(p), _) => Some((p.event(), ["kitchen", "caves", "barn"][p as usize], p == Place::Kitchen, false)),
+        _ if !garden_woke => None,
+        (Some(p), _) => Some((p.event(), p.name(), p == Place::Kitchen, false)),
         (None, Step::Play) => None,
         (None, s) => Some((house_map::step_plate(s).1, house_map::step_plate(s).0, s == Step::Kitchen, s == Step::Feed)),
     };
     if let Some((go, name, house, feed)) = go {
-        jw.glow(big, (120.0 + 8.0 * (now * 1.4).sin()) * m, fade(LAMP, 0.28));
+        if !waiting {
+            jw.glow(big, (120.0 + 8.0 * (now * 1.4).sin()) * m, fade(LAMP, 0.28));
+        }
         // the place's locket as Main draws where it lives: the House's for the kitchen, the Map's for the rest
         let (gem, face) = if house { (Gem::AMBER, icon::Stars::House) } else { (Gem::MINT, icon::Stars::Map) };
         // the Feed step's locket is Main's: rose, with the star heart
         let gem = if feed { Gem::ROSE } else { gem };
         let draw = |c: Vec2| if feed { screens::star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * br / LOCKET_R.0, garden.energy, &|_| 0.0, now) } else { icon::stars(face, c, br / LOCKET_R.0) };
-        if Locket::new(big, br, gem).bright().draw(jw, &draw).tapped {
+        if Locket::new(big, br, gem).bright().dim(waiting).draw(jw, &draw).tapped {
             ev = Some(go);
         }
         big_label(name);
@@ -485,15 +564,28 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
             ev = Some(Event::OpenLevel);
         }
         big_label("play");
-        if Locket::new(left, sr, Gem::MINT).label("garden").draw(jw, &|c| icon::stars(icon::Stars::Leaf, c, m)).tapped {
+        if garden_woke && Locket::new(left, sr, Gem::MINT).dim(waiting).label("garden").draw(jw, &|c| icon::stars(icon::Stars::Leaf, c, m)).tapped {
             ev = Some(Event::Garden);
         }
-        if blooms > 0 {
+        if garden_woke && blooms > 0 {
             screens::notify_dot(jw, left + vec2(26.0, -26.0) * m, 9.0 * m, "", now);
         }
     }
-    if Locket::new(k.p(rx, ly), sr, Gem::SKY).label("focus again").draw(jw, &|c| icon::stars(icon::Stars::Focus, c, m)).tapped {
+    if Locket::new(k.p(rx, ly), sr, Gem::SKY).dim(waiting).label("focus again").draw(jw, &|c| icon::stars(icon::Stars::Focus, c, m)).tapped {
         ev = Some(Event::OpenFocus);
+    }
+    // what an attuned focus found (#449): a third charm opposite the bank; a tap opens that place
+    if let Some((charm, face, go)) = find_charm(found, waiting, k.p(56.0, 52.0), 26.0 * m) {
+        if charm.draw(jw, &|c| icon::stars(face, c, 0.7 * m)).tapped {
+            ev = Some(go);
+        }
+    }
+    if waiting {
+        // the seal comes first (#1135): the lockets are veiled and a tap on one asks for the seal instead
+        if ev != from_cloud {
+            NUDGED.set(Some(now));
+        }
+        ev = from_cloud;
     }
     if let (Some(Event::OpenFocus), Some(s)) = (ev, focus.as_mut()) {
         s.stop(at); // ends the break, which cancels its bell (#106)
@@ -517,9 +609,9 @@ mod tests {
         let _serial = crate::ui::local::serial();
         assert_eq!(unlock_name(Unlock::Burner, Form::Short), "a new burner");
         assert_eq!(unlock_name(Unlock::Burner, Form::Sentence), "a 3rd burner in the kitchen");
-        assert_eq!(unlock_name(Unlock::Place("barn"), Form::Short), "the barn");
-        assert_eq!(unlock_name(Unlock::Place("barn"), Form::Sentence), "the barn wakes");
-        assert_eq!(unlock_name(Unlock::Place("caves"), Form::Sentence), "the caves wake");
+        assert_eq!(unlock_name(Unlock::Place(Place::Barn), Form::Short), "the barn");
+        assert_eq!(unlock_name(Unlock::Place(Place::Barn), Form::Sentence), "the barn wakes");
+        assert_eq!(unlock_name(Unlock::Place(Place::Caves), Form::Sentence), "the caves wake");
     }
 
     #[test]
@@ -583,7 +675,7 @@ mod tests {
         assert_eq!(big_place(s.news(), s.caves_awake()), Some(Place::Kitchen));
         assert_eq!(big_place(moon_6().news(), moon_6().caves_awake()), None, "moon 6 wakes no place: play");
         assert_eq!(big_place(&[], true), None);
-        let caves = [(4, Unlock::Place("caves"))];
+        let caves = [(4, Unlock::Place(Place::Caves))];
         assert_eq!((big_place(&caves, true), big_place(&caves, false)), (Some(Place::Caves), None));
         // #1133: a new save at moon 4 with no satchel item: the Caves stay asleep, so no row names or opens them
         let mut asleep = Save { progress: Progress { xp: xp::xp_for(4), ..Default::default() }, ladder: true, ..Save::new() };
@@ -598,6 +690,17 @@ mod tests {
     }
 
     #[test]
+    fn the_find_charm_waits_for_the_seal() {
+        let _serial = crate::ui::local::serial();
+        let found = Some((coven_meta::focus::Find::Bloom, 2));
+        assert!(find_charm(found, true, Vec2::ZERO, 26.0).unwrap().0.is_dim(), "veiled before the seal");
+        let (charm, _, go) = find_charm(found, false, Vec2::ZERO, 26.0).unwrap();
+        assert!(!charm.is_dim(), "lit after it");
+        assert_eq!(go, Event::Garden);
+        assert!(find_charm(None, false, Vec2::ZERO, 26.0).is_none());
+    }
+
+    #[test]
     fn her_cloud_says_one_thing_by_priority() {
         let _serial = crate::ui::local::serial();
         let mut s = Save::new();
@@ -606,8 +709,8 @@ mod tests {
         assert_eq!(cloud_says(s.news(), true, 2, true), (lines("the kitchen woke!", "& edamame seeds & more"), Some(Event::OpenKitchen)), "a level-up first");
         assert_eq!(cloud_says(moon_6().news(), true, 0, false).1, None, "her moon alone leads nowhere new");
         assert_eq!(cloud_says(&[], true, 1, true), (lines("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)), "then a bloom");
-        assert_eq!(cloud_says(&[], true, 0, true), (lines("that's okay!", "a stretch before we play?"), None), "then an early end (#980)");
-        assert_eq!(cloud_says(&[], true, 0, false), (lines("break time!", "play with me?"), None));
+        assert_eq!(cloud_says(&[], true, 0, true), (lines("that's okay!", "stretch with me?"), None), "then an early end (#980)");
+        assert_eq!(cloud_says(&[], true, 0, false), (lines("break time!", "back to your body?"), None));
         assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::GardenPlace);
         assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::GardenPlace);
     }

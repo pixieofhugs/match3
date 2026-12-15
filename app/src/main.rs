@@ -1465,7 +1465,7 @@ async fn main() {
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     // the Feed screen's (food card, last gift, tapped this visit)
     let mut gift_preview = screens::feed::parcel::Preview::from_env();
-    let mut barn_preview = screens::barn::homecoming::Preview::from_env();
+    let mut barn_home = screens::barn::homecoming::Homecoming::new();
     let mut feed_pick = screens::feed::FeedPick::default();
     let mut life = log::Life::new(settled);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
@@ -1505,11 +1505,17 @@ async fn main() {
     if let Some(n) = env("SIGILS_XP") {
         coven_meta::xp::grant_xp(&mut save, n);
     }
+    if env("SIGILS_WATER").is_some() {
+        save.body_charms.garland.truncate(1); // desktop testing: SIGILS_WATER=1 is a water-only garland, like a new save
+    }
     if env("SIGILS_TOLD").is_some() {
         save.told_news(); // desktop testing: SIGILS_TOLD=1 marks the level-ups so far as told, to shoot FocusDone without one
     }
     if let Some(v) = std::env::var("SIGILS_WOKE").ok().filter(|_| test_run) {
         save.woke = coven_meta::wake::ORDER.into_iter().filter(|w| v.split(',').any(|n| format!("{w:?}").eq_ignore_ascii_case(n.trim()))).collect(); // desktop testing: SIGILS_WOKE=moon,garden with SIGILS_LADDER=1
+    }
+    if env("SIGILS_WARD").is_some() {
+        save.woke.push(coven_meta::wake::Wake::Ward); // desktop testing: the Ward wake has come out (#1134)
     }
     save.progress.reached = env("SIGILS_WINS").unwrap_or(save.progress.reached);
     save.tutorial &= !(test_run && std::env::var("SIGILS_TUTORIAL").as_deref() == Ok("off")); // desktop testing: the tutorial switched off
@@ -1531,7 +1537,7 @@ async fn main() {
     }
     // desktop testing (with SIGILS_BANK): SIGILS_POTS=pumpkin,bok_choy plants those species in the open pots, in order
     if let Some(v) = std::env::var("SIGILS_POTS").ok().filter(|_| test_run) {
-        let named = v.split(',').filter_map(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.trim().replace('_', " ")));
+        let named = v.split(',').filter_map(|n| coven_meta::garden::Species::from_slug(n.trim()));
         save.garden.pots.iter_mut().zip(named).for_each(|(p, s)| *p = Some(coven_meta::garden::Bud::Plant(s)));
     }
     // desktop testing (with SIGILS_BANK): SIGILS_DISH_WISH=kale_salad wishes for that dish, with 10 minutes grown in each pot (#866)
@@ -1540,7 +1546,7 @@ async fn main() {
         save.garden.grown = vec![10; 3];
     }
     // desktop testing (with SIGILS_BANK): SIGILS_SEED=bok_choy is the seed a won level shows
-    let test_seed = std::env::var("SIGILS_SEED").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " ")));
+    let test_seed = std::env::var("SIGILS_SEED").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::from_slug(&n));
     if let Some(s) = test_seed {
         save.garden.seeds.insert(0, s);
     }
@@ -1556,20 +1562,24 @@ async fn main() {
     // desktop testing (with SIGILS_SCREEN=garden): SIGILS_REVEAL=ms holds the first-harvest recipe reveal that many ms in (#866)
     if let Some(ms) = env("SIGILS_REVEAL") {
         let s = coven_meta::garden::Species::Corn;
-        if let Some(d) = coven_meta::kitchen::Kitchen::default().reveal_for(s, save.progress.level(), |_| false) {
+        if let Some(d) = coven_meta::kitchen::Kitchen::default().reveal_for(s, save.progress.level(), &save.barn, |_| false) {
             screens::recipe_reveal::pin(ms as f32 / 1000.0, s, d);
         }
     }
     // desktop testing (with SIGILS_BANK): SIGILS_BARN=n lights every awake animal's lantern (adding the sun it costs)
     // and credits n focus minutes; SIGILS_COLLECT=ms holds the Barn's collect moment that many ms in
     if let Some(n) = env("SIGILS_BARN") {
-        use coven_meta::barn::{Barn, LIGHT_COST, SUN};
+        use coven_meta::barn::{LIGHT_COST, SUN};
         let level = save.progress.level();
-        for a in Barn::awake(level).collect::<Vec<_>>() {
+        for a in save.barn.living(level).collect::<Vec<_>>() {
             save.garden.mana[SUN as usize] += LIGHT_COST;
             save.barn.light(a, &mut save.garden.mana, level);
         }
         save.barn.credit(n, level);
+    }
+    // SIGILS_BARN=build|fill|built|arrive sets the cow stall to that saved step and opens its view
+    if let Some(a) = std::env::var("SIGILS_BARN").ok().filter(|_| test_run).and_then(|v| screens::barn::homecoming::seed(&mut save, &v)) {
+        screens::barn::show_home(a);
     }
     if let Some(ms) = env("SIGILS_COLLECT") {
         screens::barn::pin_moment(ms as f32 / 1000.0);
@@ -1715,7 +1725,7 @@ async fn main() {
         s.found = std::env::var("SIGILS_FOUND").is_ok().then_some(if g as u8 == coven_meta::garden::SKY { coven_meta::focus::Find::Study } else { coven_meta::focus::Find::Bloom });
     }
     // desktop testing (with SIGILS_BANK): SIGILS_WANT=bok_choy makes that her wish, to shoot the wish card's steps
-    if let Some(s) = std::env::var("SIGILS_WANT").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " "))) {
+    if let Some(s) = std::env::var("SIGILS_WANT").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::from_slug(&n)) {
         save.want = Some(s);
     }
     // desktop testing: K (or SIGILS_PLANTS=1|2|3|4) previews every plant, then every crystal, then every mushroom, in their three stages, then the garden teacups
@@ -2058,7 +2068,7 @@ async fn main() {
                 evs.extend(screens::focus_run::draw(&mut save, &store, clock.now, bell_on, &jw, bee))
             }
             Screen::FocusDone => {
-                evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, bee, [&plants, &mushrooms, &crystals]));
+                evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, bee, [&plants, &mushrooms, &crystals], fresh.is_some()));
             }
             Screen::Feed => {
                 let gift = gift_preview.as_mut().and_then(|p| p.frame(get_time() as f32, &Mock::new(), |_| {}));
@@ -2073,11 +2083,7 @@ async fn main() {
             }
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, bee, [&plants, &mushrooms, &crystals])),
             Screen::BarnPlace => {
-                let event = match barn_preview.as_mut() {
-                    Some(preview) => preview.draw(&jw),
-                    None => screens::barn::draw(&mut save, &store, &jw),
-                };
-                evs.extend(event);
+                evs.extend(screens::barn::draw(&mut save, &store, &jw, &mut barn_home));
             }
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Research => evs.extend(screens::coop_study::draw(&mut save, &store, &jw)),
@@ -2366,7 +2372,7 @@ async fn main() {
                 screens::coop_study::visit(&save, to == Screen::Research);
             }
             if to == Screen::BarnPlace && mode != to {
-                screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) });
+                screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) }, save.barn.due());
             }
             if to == Screen::CavesPlace && mode != to {
                 screens::caves::open(page_pin());
@@ -2423,6 +2429,10 @@ async fn main() {
             }
             if visits_place(to) {
                 save.wins_since_place = 0; // she visited a place (#904)
+            }
+            if matches!(to, Screen::Apps { from_settings: true }) && !coven_meta::wake::woken(&save, coven_meta::wake::Wake::Ward) {
+                save.woke.push(coven_meta::wake::Wake::Ward); // opening the ward from Settings wakes it (#1134)
+                store.write(&save);
             }
             mode = to;
         }
