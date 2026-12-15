@@ -47,8 +47,10 @@ pub enum Screen {
     CavesPlace,
     /// The Kitchen's burners, setting a pot and the recipe book (#434).
     KitchenPlace,
-    /// The places indoors: the Kitchen, and Research to come (#578).
+    /// The places indoors: the Kitchen, Research, the wardrobe and the record player (#578).
     House,
+    /// The House's attic study: sky starts a blueprint, focus minutes draw it (#577).
+    Research,
     /// The House's wardrobe: change her outfit (#851).
     Wardrobe,
     /// The House's record player: each place's stack of records (#852).
@@ -147,6 +149,8 @@ pub enum Event {
     OpenWardrobe,
     /// The House's record player (#852).
     OpenRecords,
+    /// The House's attic study (#577).
+    OpenResearch,
     OpenHerbarium,
     OpenJournal,
     /// Settings' "Name and title".
@@ -227,6 +231,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main | FocusDone | House | Journal | BarnPlace, OpenKitchen, _) => (KitchenPlace, vec![]),
         (House, OpenWardrobe, _) => (Wardrobe, vec![]),
         (House, OpenRecords, _) => (Records, vec![]),
+        (House, OpenResearch, _) => (Research, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
         (Main | FocusDone, OpenPotBloom(_), _) => (GardenPlace, vec![]),
@@ -236,7 +241,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (BodyCharms, Back, _) => (Settings, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
-        (Main | Settings | BodyCharms | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | Wardrobe | Records | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
+        (Main | Settings | BodyCharms | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | Wardrobe | Records | Research | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (GardenPlace, vec![]),
         (Settings, OpenCreate, _) => (Create, vec![]),
         (Create, Meet | Back, _) => (Settings, vec![]),
@@ -245,7 +250,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Onboard(b), Onward | Meet, _) => (Onboard(b.next()), vec![]),
         // a place goes back to the House or the Map that holds it (#578)
         (GardenPlace | BarnPlace | CavesPlace, Back, _) => (Map, vec![]),
-        (KitchenPlace | Wardrobe | Records, Back, _) => (House, vec![]),
+        (KitchenPlace | Wardrobe | Records | Research, Back, _) => (House, vec![]),
         (FocusSetup | FocusRun | FocusDone | House | Map | Feed | Herbarium | Journal | Reunion | Home, Back, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart | BreakOver, Back, _) => (Main, vec![]),
@@ -696,7 +701,7 @@ mod tests {
         let all = [
             LevelStart, Pause, Win, OutOfMoves, Settings, BodyCharms, Stats { from_settings: false }, Stats { from_settings: true },
             BankEmpty, FocusSetup, Apps { from_settings: false }, Apps { from_settings: true }, FocusRun, FocusDone,
-            Feed, Herbarium, GardenPlace, BarnPlace, CavesPlace, KitchenPlace, House, Wardrobe, Records, Map, Journal,
+            Feed, Herbarium, GardenPlace, BarnPlace, CavesPlace, KitchenPlace, House, Wardrobe, Records, Research, Map, Journal,
             Reunion, Create, BreakOver, Home,
         ];
         for s in all {
@@ -812,7 +817,7 @@ mod tests {
             assert_eq!(next(to, Back, false), (Main, vec![]));
         }
         // the places live in the House and the Map (#578), and go back there
-        for (from, ev, to) in [(Map, OpenGarden, GardenPlace), (Map, OpenBarn, BarnPlace), (Map, OpenCaves, CavesPlace), (House, OpenKitchen, KitchenPlace), (House, OpenWardrobe, Wardrobe), (House, OpenRecords, Records)] {
+        for (from, ev, to) in [(Map, OpenGarden, GardenPlace), (Map, OpenBarn, BarnPlace), (Map, OpenCaves, CavesPlace), (House, OpenKitchen, KitchenPlace), (House, OpenWardrobe, Wardrobe), (House, OpenRecords, Records), (House, OpenResearch, Research)] {
             assert_eq!(next(from, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (from, vec![]));
         }
