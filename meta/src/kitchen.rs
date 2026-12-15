@@ -268,7 +268,7 @@ pub fn minutes_for(n: usize) -> u32 {
 
 /// The level the Kitchen wakes at, from `xp::UNLOCKS`.
 pub fn wakes() -> u32 {
-    crate::xp::level_of(Unlock::Place("kitchen")).expect("the kitchen has an unlock row")
+    crate::xp::level_of(Unlock::Place(crate::xp::Place::Kitchen)).expect("the kitchen has an unlock row")
 }
 
 /// Burners lit at player `level`.

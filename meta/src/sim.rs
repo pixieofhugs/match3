@@ -221,7 +221,7 @@ mod tests {
     #[test]
     fn places_and_animals_wake_by_453s_pacing_days_at_three_sessions_a_day() {
         use crate::{barn::Animal::*, xp::Unlock::*};
-        let want = [(Place("kitchen"), 2), (Place("barn"), 4), (Animal(Hen), 4), (Place("caves"), 7), (Animal(Cow), 9), (Burner, 12), (Animal(Bees), 14), (Animal(Sheep), 18)];
+        let want = [(Place(crate::xp::Place::Kitchen), 2), (Place(crate::xp::Place::Barn), 4), (Animal(Hen), 4), (Place(crate::xp::Place::Caves), 7), (Animal(Cow), 9), (Burner, 12), (Animal(Bees), 14), (Animal(Sheep), 18)];
         let got = days_to_unlock(3);
         for (u, day) in want {
             let at = got.iter().find(|g| g.0 == u).and_then(|g| g.1);
@@ -253,9 +253,9 @@ mod tests {
         let r = run(&Scenario { days: 30, away: 0..0, ..Default::default() });
         for &(level, u) in &crate::xp::UNLOCKS {
             let (colour, need) = match u {
-                Place("kitchen") => (crate::kitchen::AMBER, FIRE_COST),
-                Place("barn") => (crate::barn::SUN, LIGHT_COST),
-                Place("caves") => (crate::garden::PURPLE, POUR), // violet only drops once the Caves wake (#561), so its own row is skipped
+                Place(crate::xp::Place::Kitchen) => (crate::kitchen::AMBER, FIRE_COST),
+                Place(crate::xp::Place::Barn) => (crate::barn::SUN, LIGHT_COST),
+                Place(crate::xp::Place::Caves) => (crate::garden::PURPLE, POUR), // violet only drops once the Caves wake (#561), so its own row is skipped
                 Colour(c) if c != crate::garden::PURPLE => (c, POUR),
                 _ => continue,
             };

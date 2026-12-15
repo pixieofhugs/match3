@@ -111,6 +111,11 @@ impl Species {
     pub fn name(self) -> &'static str {
         self.info().0
     }
+    /// The species a test env var names: its name with `_` for spaces ("bok_choy").
+    pub fn from_slug(slug: &str) -> Option<Species> {
+        let name = slug.replace('_', " ");
+        Species::ALL.into_iter().find(|s| s.name() == name)
+    }
     pub fn rarity(self) -> Rarity {
         self.info().2
     }
@@ -317,6 +322,13 @@ impl Garden {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn from_slug_swaps_underscores_for_spaces() {
+        assert_eq!(Species::from_slug("bok_choy"), Some(Species::BokChoy));
+        assert_eq!(Species::from_slug("pitcher_plant"), Some(Species::PitcherPlant));
+        assert_eq!(Species::from_slug("nope"), None);
+    }
 
     #[test]
     fn pour_at_fills_the_named_empty_pot_only() {

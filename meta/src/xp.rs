@@ -19,6 +19,28 @@ pub const START_POTS: usize = 3;
 /// Seeds a level-1 player can win: four commons, and every pair of them is a dish (#866).
 pub const START_SEEDS: [Species; 4] = [Strawberry, Blueberry, Corn, Kale];
 
+/// The places that wake as an unlock; the Garden is always awake, so it is not one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Place {
+    Kitchen,
+    Caves,
+    Barn,
+}
+
+impl Place {
+    pub const ALL: [Place; 3] = [Place::Kitchen, Place::Caves, Place::Barn];
+
+    /// Its name in copy and on the Main spots.
+    pub fn name(self) -> &'static str {
+        ["kitchen", "caves", "barn"][self as usize]
+    }
+
+    /// The place a spot's name stands for; none for the Garden, which never wakes.
+    pub fn by_name(name: &str) -> Option<Place> {
+        Place::ALL.into_iter().find(|p| p.name() == name)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Unlock {
     /// Another pot.
@@ -27,8 +49,8 @@ pub enum Unlock {
     Colour(u8),
     /// Wins can pay these seeds; the name is what the player is told.
     Seeds(&'static str, &'static [Species]),
-    /// A place on Main wakes: "kitchen", "caves" or "barn".
-    Place(&'static str),
+    /// A place on Main wakes.
+    Place(Place),
     /// An animal arrives in the Barn.
     Animal(Animal),
     /// The Kitchen lights another burner.
@@ -44,16 +66,16 @@ pub type Row = (u32, Unlock);
 /// places that use them: tomato with the hen (the omelette), violet with the Caves (its gems deal there). Flowers and carnivorous plants get rows once their art lands (design/plants.md);
 /// past the table a level unlocks nothing yet.
 pub const UNLOCKS: [Row; 21] = [
-    (2, Unlock::Place("kitchen")),
+    (2, Unlock::Place(Place::Kitchen)),
     (2, Unlock::Seeds("edamame", &[Edamame])),
     (2, Unlock::Seeds("bok choy", &[BokChoy])),
     (3, Unlock::Seeds("pumpkin", &[Pumpkin])),
     (3, Unlock::Seeds("tomato", &[Tomato])),
-    (3, Unlock::Place("barn")),
+    (3, Unlock::Place(Place::Barn)),
     (3, Unlock::Animal(Animal::Hen)),
     (4, Unlock::Colour(PURPLE)),
     (4, Unlock::Pot),
-    (4, Unlock::Place("caves")),
+    (4, Unlock::Place(Place::Caves)),
     (4, Unlock::Animal(Animal::Cow)),
     (4, Unlock::Seeds("cherry", &[Cherry])),
     (4, Unlock::Seeds("peach", &[Peach])),
