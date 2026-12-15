@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 
 /// XP per focused (paid) minute.
 pub const XP_PER_MINUTE: u32 = 1;
-/// Total XP for levels 1 to 7, front-loaded (#855): the first 25-minute session reaches level 2 (the Kitchen), the
+/// Total XP for levels 1 to 7, front-loaded (#855): the first session, even the short 10-minute one (#1254), reaches level 2 (the Kitchen), the
 /// Barn comes about day 3 and the Caves about day 5 at one session a day (with the daily question).
-pub const CURVE: [u32; 7] = [0, 25, 75, 150, 275, 450, 700];
+pub const CURVE: [u32; 7] = [0, 10, 75, 150, 275, 450, 700];
 /// Past `CURVE`, going from level n to n + 1 costs `STEP * n` XP: level 8 at 1225, level 10 at 2500.
 pub const STEP: u32 = 75;
 /// Pots the garden starts with; each `Unlock::Pot` adds one. Main draws four.
@@ -240,7 +240,7 @@ mod tests {
     #[test]
     fn the_curve_starts_at_level_one() {
         let at = |xp| Progress { xp, ..Default::default() }.level();
-        assert_eq!([at(0), at(24), at(25), at(74), at(75), at(150), at(275), at(450), at(699), at(700), at(1225), at(2500)], [1, 1, 2, 2, 3, 4, 5, 6, 6, 7, 8, 10]);
+        assert_eq!([at(0), at(9), at(10), at(74), at(75), at(150), at(275), at(450), at(699), at(700), at(1225), at(2500)], [1, 1, 2, 2, 3, 4, 5, 6, 6, 7, 8, 10]);
         assert!((1..40).all(|n| xp_for(n + 1) > xp_for(n)), "every level costs something");
         assert_eq!([old_level(74), old_level(75), old_level(224), old_level(225)], [1, 2, 2, 3], "#12's curve, for old saves");
     }
@@ -260,9 +260,9 @@ mod tests {
         assert_eq!(s.garden.pots.len(), 4);
         // one level at a time: level 2 is the kitchen, level 4 violet and the fourth pot
         let mut s = Save::new();
-        assert_eq!(grant_xp(&mut s, 24), []);
+        assert_eq!(grant_xp(&mut s, 9), []);
         assert_eq!(grant_xp(&mut s, 1), &UNLOCKS[..3], "the Kitchen and its two seeds");
-        let got = grant_xp(&mut s, 150 - 25);
+        let got = grant_xp(&mut s, 150 - 10);
         assert!(got.contains(&(3, Unlock::Seeds("pumpkin", &[Pumpkin]))) && got.contains(&(4, Unlock::Pot)));
         assert_eq!((s.progress.level(), s.garden.pots.len()), (4, 4));
         assert_eq!(level_of(Unlock::Pot), Some(4));
@@ -272,9 +272,9 @@ mod tests {
     fn level_ups_stay_news_until_told_and_old_saves_hear_the_new_curve() {
         let mut s = Save::new();
         assert!(s.news().is_empty());
-        grant_xp(&mut s, 25);
+        grant_xp(&mut s, 10);
         assert_eq!(s.news(), &UNLOCKS[..3]);
-        grant_xp(&mut s, 50); // a second level before the card showed: both levels' rows, in order
+        grant_xp(&mut s, 65); // a second level before the card showed: both levels' rows, in order
         assert_eq!(s.news().len(), 7);
         let back = Save::from_json(&s.to_json()).unwrap();
         assert_eq!(back.news(), s.news(), "kept through an app kill");
@@ -321,6 +321,21 @@ mod tests {
         let g = Garden { pots: vec![Some(Bud::Plant(Button)), None, None], ..Default::default() };
         assert!(category_open(Category::Mushrooms, 1, &g), "growing in a pot");
         assert!(!category_open(Category::Flowers, 1, &g));
+    }
+
+    #[test]
+    fn a_fresh_save_that_takes_the_short_first_focus_reaches_the_kitchen() {
+        let mut s = Save::new();
+        s.bank.moves = 0;
+        let t = 1_000_000;
+        s.begin(t, crate::focus::Preset { focus_min: 10, break_min: 2 });
+        let end = t + 10 * 60;
+        let mut f: Session = s.focus.take().unwrap();
+        f.recalc(end, &mut s.bank, &[]);
+        s.focus = Some(f);
+        assert!(s.settle(end, 0));
+        assert_eq!(s.progress.level(), 2);
+        assert!(s.news().iter().any(|r| r.1 == Unlock::Place(Place::Kitchen)), "the Kitchen is news");
     }
 
     #[test]

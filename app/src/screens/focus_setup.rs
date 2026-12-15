@@ -93,6 +93,12 @@ static TRAY: Local<bool> = Local::new(false);
 static ATTUNE: Local<Option<usize>> = Local::new(None);
 /// When the Ward's first visit began, so its toggle, ward and card fade in (#1134).
 static WARD_IN: Local<Option<f32>> = Local::new(None);
+/// A length BankEmpty's short/normal plates ask the dial to open on (#1254); the next frame takes it.
+static WANT: Local<Option<u32>> = Local::new(None);
+
+pub(crate) fn want(n: u32) {
+    WANT.set(Some(n));
+}
 
 /// How opaque the Ward's parts are `t` seconds into its first visit; calm pages show them whole.
 fn ward_reveal(t: f32, reduced: bool) -> f32 {
@@ -292,6 +298,9 @@ pub struct FocusPick {
 pub fn draw(pick: &mut FocusPick, save: &mut Save, at: u64, (access, ask_exact): (bool, bool), labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
+    if let Some(n) = WANT.with_borrow_mut(|w| w.take()) {
+        pick.minutes = n.clamp(MIN_MINS, 60);
+    }
     let go = !TRAY.get(); // the tray covers Begin and the card: nothing under it answers
     let simple = !woken(save, Wake::Ward); // #1134: no gentle/deep, ward or usage card until the Ward wakes
     let says_ward = save.ladder && !simple && coven_meta::tutorial::due(save, "wake:ward"); // her one line, once

@@ -1,6 +1,16 @@
 //! "BankEmpty" (#363, #406, from main.rs).
 use super::*;
 
+/// The first ever BankEmpty's two lengths (#1254): a short win, and the normal session.
+const SHORT_MINS: u32 = 10;
+const LONG_MINS: u32 = 25;
+
+/// No focus yet, ever (#1254). Moon wakes only on Main, but FocusDone's "play" skips Main, so a done focus is `due` before it is `woken`.
+fn first(save: &coven_meta::Save) -> bool {
+    use coven_meta::wake::{due, woken, Wake};
+    !woken(save, Wake::Moon) && !due(save, Wake::Moon, 0)
+}
+
 /// The line under "go focus": `m` minutes and what they pay.
 fn head_line(m: u32, rate: u16) -> String {
     format!("{m} min · {}", coven_meta::focus::moves_for(m, rate))
@@ -18,25 +28,37 @@ pub(crate) fn draw(jw: &Jewels, bee: crate::chibi::Art, save: &coven_meta::Save)
     chibi::draw(bee, chibi::Act::BankEmpty, k.r(10.0, 169.0, 166.0, 167.0));
     let say = k.r(186.0, 196.0, 190.0, 84.0);
     stage::part(2, say);
-    let first = !coven_meta::wake::woken(save, coven_meta::wake::Wake::Moon);
+    let first = first(save);
     let words: &[&str] = if first { &["let's gather starlight!"] } else { &["out of moves!", "focus with me?"] };
     screens::cloud(&k, say, words, say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)));
     stage::part(3, k.r(95.0, 455.0, 200.0, 70.0));
     text(Style::PopupTitle, "go focus", k.p(195.0, 482.0), 0.5);
     text(Style::Body.px(14.0 * m).tint(LABEL), "the board waits right here", vec2(k.p(195.0, 0.0).x, k.p(0.0, 512.0).y), 0.5);
-    // "25 min · 25" and the moves sigil: the length FocusSetup opens on and what it pays, no bonuses
-    stage::part(4, k.r(95.0, 522.0, 200.0, 30.0));
-    let head = &head_line(super::focus_setup::last_length(save), save.pay_rate);
-    let hw = measure(Style::Label.px(13.0 * m), head);
-    let x = k.p(195.0, 0.0).x - (hw + 26.0 * m) / 2.0;
-    text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.8)), head, vec2(x + hw / 2.0, k.p(0.0, 540.0).y), 0.5);
-    icon::draw(Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m, WHITE);
     let focus = k.r(36.0, 580.0, 318.0, 62.0);
     stage::part(5, focus);
-    let at = focus.center();
-    let focus = Plate::new(focus, "focus together", Gem::VIOLET).draw(jw);
+    let (mut tapped, mut at) = (false, focus.center());
+    if first {
+        // #1254: the first ever focus is a short 10 beside the normal 25; each plate opens FocusSetup wound to its length
+        let (short, long) = (k.r(36.0, 580.0, 153.0, 62.0), k.r(201.0, 580.0, 153.0, 62.0));
+        for (r, n, gem) in [(short, SHORT_MINS, Gem::VIOLET), (long, LONG_MINS, Gem::SKY)] {
+            if Plate::new(r, &format!("{n} min"), gem).draw(jw).tapped {
+                super::focus_setup::want(n);
+                tapped = true;
+            }
+        }
+        at = short.center();
+    } else {
+        // "25 min · 25" and the moves sigil: the length FocusSetup opens on and what it pays, no bonuses
+        stage::part(4, k.r(95.0, 522.0, 200.0, 30.0));
+        let head = &head_line(super::focus_setup::last_length(save), save.pay_rate);
+        let hw = measure(Style::Label.px(13.0 * m), head);
+        let x = k.p(195.0, 0.0).x - (hw + 26.0 * m) / 2.0;
+        text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.8)), head, vec2(x + hw / 2.0, k.p(0.0, 540.0).y), 0.5);
+        icon::draw(Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m, WHITE);
+        tapped = Plate::new(focus, "focus together", Gem::VIOLET).draw(jw).tapped;
+    }
     if first && save.tutorial {
-        ui::control::hand(at + vec2(110.0, 6.0) * m, 34.0 * m);
+        ui::control::hand(at + vec2(50.0, 6.0) * m, 34.0 * m);
     }
     let mut garden = false;
     if coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden) {
@@ -48,7 +70,7 @@ pub(crate) fn draw(jw: &Jewels, bee: crate::chibi::Art, save: &coven_meta::Save)
         text(Style::Small.px(11.0 * m).tint(DEV_NOTE.with_alpha(0.5)), "dev: G gives 10 moves", vec2(k.p(195.0, 0.0).x, k.p(0.0, 822.0).y), 0.5);
     }
     let home = RoundButton::back(k.p(44.0, 166.0)).draw(jw);
-    [(focus.tapped, Event::OpenFocus), (garden, Event::Garden), (home.tapped, Event::Back)].into_iter().find(|&(t, _)| t).map(|(_, e)| e)
+    [(tapped, Event::OpenFocus), (garden, Event::Garden), (home.tapped, Event::Back)].into_iter().find(|&(t, _)| t).map(|(_, e)| e)
 }
 
 #[cfg(test)]
@@ -57,5 +79,16 @@ mod tests {
     fn the_line_says_what_a_focus_pays() {
         let _serial = crate::ui::local::serial();
         assert_eq!(super::head_line(25, 10), "25 min · 25");
+    }
+
+    #[test]
+    fn only_a_save_that_never_focused_gets_the_short_offer() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::fresh();
+        assert!(super::first(&s));
+        s.rewards.sessions = 1; // one focus done, then "play" from FocusDone: Moon due, not yet woken
+        assert!(!coven_meta::wake::woken(&s, coven_meta::wake::Wake::Moon));
+        assert!(!super::first(&s));
+        assert!(!super::first(&coven_meta::Save::new()), "old saves never see it");
     }
 }
