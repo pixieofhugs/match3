@@ -24,13 +24,17 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32, jw: &Jewe
     // the book: one cream page; the shelves are bookmark ribbons tucked into its top edge, each in its own gem
     let page = k.r(16.0, 136.0, 358.0, 560.0);
     // the fifth ribbon is the barn's page (#448): the shimmer animals, always open
+    let mut left = 28.0;
     for (i, (label, cat)) in TABS.map(|(l, c)| (l, Some(c))).into_iter().chain([("barn", None)]).enumerate() {
         let on = i == sel[0];
         let open = cat.is_none_or(|c| coven_meta::xp::category_open(c, level, g));
         let gem = GEMS[[Gem::MINT, Gem::ROSE, Gem::VIOLET, Gem::AMBER, Gem::SUN][i]];
         // the picked ribbon hangs longer and is lit; the rest sit shorter; a locked one is short and violet
         let top = if !open { 84.0 } else if on { 78.0 } else { 94.0 };
-        let r = k.r(28.0 + i as f32 * 68.0, top, 64.0, 160.0 - top);
+        // Leave room around “mushrooms” at the same type size as the shorter labels.
+        let width = [64.0, 64.0, 82.0, 56.0, 54.0][i];
+        let r = k.r(left, top, width, 160.0 - top);
+        left += width + 4.0;
         let (hi, lo) = if !open { (DIM_VIOLET, mix(DIM_VIOLET, UNFOUND_SHADE, 0.5)) } else if on { (mix(gem, WHITE, 0.12), mix(gem, PILL_DARK, 0.1)) } else { (mix(gem, PILL_DARK, 0.2), mix(gem, PILL_DARK, 0.45)) };
         if on {
             jw.glow(vec2(r.center().x, r.y + 30.0 * m), 50.0 * m, gem.with_alpha(0.4));
@@ -49,9 +53,10 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32, jw: &Jewe
                 *sel = [i, 0];
             }
         } else {
-            // the lock and its "moon N" are State::Locked's, on the part of the ribbon you can see; the name waits in the tap hint
-            State::Moon { at: cat.and_then(opens_at) }.paint(None, Shape::Rrect(Rect::new(r.x, r.y + n, r.w, page.y - r.y - n), 6.0 * m), m);
-            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &cat.and_then(opens_at).map_or(format!("{label} are still growing ✨"), |lv| format!("{label} are napping till moon {lv} ✨")));
+            let at = cat.and_then(opens_at);
+            let face = Rect::new(r.x, r.y + n, r.w, page.y - r.y - n);
+            State::Moon { at }.lock_mark(face, m);
+            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &at.map_or(format!("{label} are still growing ✨"), |lv| format!("{label} are napping till moon {lv} ✨")));
         }
     }
     rrect_fill(Rect::new(page.x + 4.0 * m, page.y + 6.0 * m, page.w, page.h), 14.0 * m, |_| SHADOW_DEEP.with_alpha(0.6));
