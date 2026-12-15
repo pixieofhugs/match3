@@ -4,7 +4,6 @@
 //! SIGILS_ATTUNE=rose|amber|sun|mint|sky|violet (+ SIGILS_SCREEN=focussetup|focusrun|focusdone),
 //! SIGILS_ATTUNE_FOUND=1 for FocusDone's find.
 use super::*;
-use crate::ui::light::light;
 
 const NAMES: [&str; 6] = ["rose", "amber", "sun", "mint", "sky", "violet"];
 /// What each colour leans a session toward (#440), in her words for the cloud.
@@ -27,8 +26,8 @@ pub(crate) fn begin() -> Option<(usize, String)> {
     gem().map(|g| (g, "begin \u{b7} 3".to_string()))
 }
 
-/// The poured colour over the spell at `c` (radius `rad`): the chosen rune ringed and bright, a thread of its light
-/// running into the centre with motes travelling in, and (on the dial, `wash`) the empty glass tinted with it.
+/// The poured colour over the spell at `c` (radius `rad`): the chosen rune ringed and bright, and (on the dial, `wash`)
+/// the empty glass tinted with it.
 pub(crate) fn pour(jw: &Jewels, c: Vec2, rad: f32, wash: bool, m: f32, now: f32) {
     let Some(g) = gem() else { return };
     let col = GEMS[g];
@@ -39,12 +38,7 @@ pub(crate) fn pour(jw: &Jewels, c: Vec2, rad: f32, wash: bool, m: f32, now: f32)
         jw.glow(c, inner * 1.3, fade(col, 0.35 + 0.06 * (now * 2.0).sin()));
         draw_circle(c.x, c.y, inner * 0.92, fade(col, 0.16));
     }
-    light(&[p + (c - p).normalize_or_zero() * 22.0 * m, end], 1.0, col, 0.9, m);
-    for i in 0..4 {
-        let u = (now * 0.6 + i as f32 * 0.25).fract();
-        let q = p.lerp(end, u);
-        draw_circle(q.x, q.y, 2.6 * m * (1.0 - u * 0.5), fade(mix(col, WHITE, 0.5), 1.0 - u * 0.6));
-    }
+    let _ = end; // Molly: no line from the rune to the glass; the colour inside the glass says it
     jw.glow(p, 46.0 * m, fade(col, 0.6 + 0.1 * (now * 2.4).sin()));
     draw_circle_lines(p.x, p.y, 25.0 * m, 2.0 * m, mix(col, WHITE, 0.4));
     jewel::sparkle(p + vec2(17.0, -17.0) * m, 6.0 * m, now * 60.0, WHITE);
