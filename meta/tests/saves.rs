@@ -197,3 +197,9 @@ fn no_told_era_save_with_purple_mana_at_old_level_one_is_not_lifted() {
     assert_eq!(s.progress.xp, 30);
     assert_eq!((s.told, s.progress.level()), (1, 2), "only the level 2 her 30 XP earned on the faster curve is news, not 3 and 4");
 }
+
+#[test]
+fn no_home_seen_era_save_has_not_seen_the_homecoming() {
+    let s = load("v1_no_home_seen");
+    assert_eq!((s.progress.reached, s.progress.home_seen), (6, false), "from before #1039: the card is still to come");
+}

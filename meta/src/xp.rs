@@ -72,6 +72,8 @@ pub struct Progress {
     pub wins: u32,
     /// The furthest level won (1-based): the kingdom's progress, and where play resumes on launch.
     pub reached: u32,
+    /// The homecoming card (#1039) has shown: it shows once, the first time `reached` hits the last level.
+    pub home_seen: bool,
 }
 
 /// The kingdom's level count; `from_json` clamps an old save's `wins` to it.
@@ -105,6 +107,14 @@ impl Progress {
     /// The level index to start on, of `n`: the one after the furthest won, wrapping after the last.
     pub fn start(&self, n: usize) -> usize {
         self.reached as usize % n.max(1)
+    }
+    /// She has walked all `n` levels: the wrap now replays them (#1039).
+    pub fn home(&self, n: usize) -> bool {
+        self.reached as usize >= n && n > 0
+    }
+    /// The homecoming card is due: home, and it has not shown yet.
+    pub fn home_due(&self, n: usize) -> bool {
+        self.home(n) && !self.home_seen
     }
     /// The kingdom as (levels reached, levels there are), never past the end.
     pub fn kingdom(&self, n: usize) -> (u32, usize) {
@@ -305,7 +315,14 @@ mod tests {
         let mut s = Save::new();
         grant_xp(&mut s, 500);
         s.progress.wins = 3;
-        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3, reached: 0 });
+        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3, reached: 0, home_seen: false });
+    }
+
+    #[test]
+    fn home_is_due_once_the_last_level_is_reached() {
+        let at = |reached, home_seen| Progress { reached, home_seen, ..Default::default() };
+        assert_eq!([at(99, false).home_due(100), at(100, false).home_due(100), at(100, true).home_due(100)], [false, true, false]);
+        assert!(at(100, true).home(100) && !at(99, true).home(100));
     }
 
     #[test]
