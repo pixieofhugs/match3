@@ -182,8 +182,10 @@ struct Play {
     hud_left: Option<u32>,
     /// The level is a hard one: a win pays a rarer seed (#885).
     hard: bool,
-    /// Seconds into the finale while it runs, and whether it is over (a loss has none).
+    /// Seconds into the finale once it has begun (a loss has none).
     finale: Option<f32>,
+    /// The finale's own copy of the board (#1138), Some once the finale has begun.
+    fin: Option<Finale>,
     sparked: bool,
     /// Swaps so far that made no goal progress (#883); `u8::MAX` once one did, so the practice nudge never fires.
     dry: u8,
@@ -370,6 +372,7 @@ impl Play {
             hud_left: None,
             hard: level.hard,
             finale: None,
+            fin: None,
             sparked: false,
             dry: 0,
             idle: 0.0,
@@ -792,13 +795,96 @@ fn swipe_dismisses_intro(pl: &mut Play, save: &mut coven_meta::Save) -> bool {
     true
 }
 
-const SPARK_EVERY: f32 = 0.06;
-const SPARK_MOST: u32 = 20; // 1.2 s of sparks; past 20 moves each spark pops two gems or more
+const SPARK_EVERY: f32 = 0.12;
+const SPARK_FLY: f32 = 0.45; // Fx::Spark's length: the gem turns when the spark lands
+const SPARK_HOLD: f32 = 0.35;
+const FIRE_EVERY: f32 = 0.22; // clearer to clearer: they overlap their own pops and falls
+const FIRE_REST: f32 = 0.5; // the settled board, before the Win card
+const CONVERT_MOST: usize = 12;
+const FINALE_MOST: f32 = 6.0;
 
-/// The spare sparks (#869): the level is won with moves left, so each move throws a spark from the moves orb at a random
-/// gem, which pops in its colour (shown only: no power pieces, no cascade, no score). A tap, or calm, skips to the end.
-/// The pay is already in the save; this only shows it.
-fn spare_sparks(pl: &mut Play, b: &Board, u: f32, dt: f32, tap: bool) {
+/// The finale's own copy of the won board (#1138): sparks turn its gems into clearers, which then go off on it.
+/// The real `pl.game`, the save and the mana never see it.
+#[derive(Clone)]
+struct Finale {
+    game: Game,
+    /// Converted cells in the order they landed, followed through the falls: the clearers still to fire,
+    /// each with how many extra sparks (past the 12th) landed on it, which it glows with.
+    order: Vec<(usize, u8)>,
+    /// (finale second, cell, lands on a made clearer) of sparks in flight.
+    landing: Vec<(f32, usize, bool)>,
+    launched: u32,
+    made: u32,
+    fire_at: f32,
+    rested: bool,
+}
+
+impl Finale {
+    fn new(game: &Game) -> Self {
+        Self { game: game.clone(), order: Vec::new(), landing: Vec::new(), launched: 0, made: 0, fire_at: 0.0, rested: false }
+    }
+
+    /// One spark's target: a plain gem that becomes a Row or Col clearer (alternating), or past the cap an already-made
+    /// one still waiting to fire (true).
+    fn launch(&mut self) -> Option<(usize, bool)> {
+        self.launched += 1;
+        let plain: Vec<usize> = (0..self.game.cells.len()).filter(|&i| matches!(self.game.cells[i], Cell::Gem(_))).collect();
+        if self.made < CONVERT_MOST as u32 && !plain.is_empty() {
+            let i = plain[macroquad::rand::gen_range(0, plain.len())];
+            let Cell::Gem(c) = self.game.cells[i] else { return None };
+            self.game.cells[i] = Cell::Special(c, if self.made.is_multiple_of(2) { Power::Row } else { Power::Col });
+            self.made += 1;
+            self.order.push((i, 0));
+            return Some((i, false));
+        }
+        (!self.order.is_empty()).then(|| (self.order[macroquad::rand::gen_range(0, self.order.len())].0, true))
+    }
+
+    /// Sparks may still convert gems, so the clearers wait.
+    fn converting(&self, spare: u32) -> bool {
+        self.made < CONVERT_MOST as u32 && self.launched < spare
+    }
+
+    /// The skip: every spark thrown and every clearer fired at once.
+    fn finish(&mut self, spare: u32) {
+        while self.launched < spare {
+            self.launch();
+        }
+        self.landing.clear();
+        for _ in 0..200 {
+            let Some(i) = self.next() else { break };
+            self.fire(i);
+        }
+    }
+
+    /// The next clearer to set off: the landed ones in order, then whatever cascades made, in board order.
+    fn next(&mut self) -> Option<usize> {
+        while !self.order.is_empty() {
+            let (i, _) = self.order.remove(0);
+            if matches!(self.game.cells[i], Cell::Special(..)) {
+                return Some(i);
+            }
+        }
+        self.game.cells.iter().position(|c| matches!(c, Cell::Special(..)))
+    }
+
+    fn fire(&mut self, i: usize) -> Vec<Step> {
+        let steps = self.game.finale_fire(i);
+        for s in &steps {
+            self.order.retain(|o| !s.cleared.contains(&o.0));
+            for o in &mut self.order {
+                o.0 = s.falls.iter().find(|f| f.0 == o.0).map_or(o.0, |f| f.1);
+            }
+        }
+        steps
+    }
+}
+
+/// The spare sparks (#869, #1138): the level is won with moves left, so each move throws a spark from the moves orb at a
+/// plain gem of a copy of the board, which turns into a clearer. Then the clearers go off FIRE_EVERY apart, cascades and
+/// all, without waiting for the board to settle. A tap skips to the settled board; 6 s or calm cuts to it.
+/// The pay is already in the save; this only shows it. `orb` and `now` come from the caller, so a test can drive it.
+fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
     if !pl.game.won() || !pl.credited || pl.sparked {
         return;
     }
@@ -807,27 +893,57 @@ fn spare_sparks(pl: &mut Play, b: &Board, u: f32, dt: f32, tap: bool) {
         pl.sparked = true;
         return;
     }
-    let t = pl.finale.get_or_insert(0.0);
-    *t += dt;
-    let per = pl.spare.div_ceil(SPARK_MOST);
-    let due = if tap { u32::MAX } else { (*t / SPARK_EVERY) as u32 + 1 };
-    let (hud, now) = (Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).hud, get_time() as f32);
-    let orb = hud + vec2(SPELL.0, SPELL.1) * 540.0 / 390.0 * u;
-    while pl.game.moves_left > 0 && (pl.spare - pl.game.moves_left).div_ceil(per) < due {
-        let n = per.min(pl.game.moves_left);
-        pl.game.moves_left -= n;
-        for _ in 0..n {
-            let gems: Vec<usize> = (0..pl.shown.len()).filter(|&i| matches!(pl.shown[i], Cell::Gem(_))).collect();
-            let Some(&i) = gems.get(macroquad::rand::gen_range(0, gems.len().max(1))) else { break };
-            let Some(c) = pl.shown[i].color() else { break };
-            pl.shown[i] = Cell::Empty;
-            let first = pl.dust.len();
-            jewel::burst(b.center(i), b.cs * 0.34, GEMS[c as usize], None, &mut pl.dust);
-            pl.dust[first..].iter_mut().for_each(|d| d.tally = false);
+    if pl.finale.is_none() && !pl.queue.is_empty() {
+        return; // the winning swap's cascade is still playing
+    }
+    let t = pl.finale.map_or(0.0, |t| t + dt);
+    pl.finale = Some(t);
+    let f = pl.fin.get_or_insert_with(|| Finale::new(&pl.game));
+    if tap || (t >= FINALE_MOST && !f.rested) {
+        f.finish(pl.spare);
+        (pl.shown, pl.t, pl.game.moves_left) = (f.game.cells.clone(), 0.0, 0);
+        pl.queue.clear();
+        if tap {
+            pl.sparked = true;
+            return;
+        }
+        (f.rested, f.fire_at) = (true, t + FIRE_REST); // the cap still rests on the settled board
+    }
+    while f.launched < pl.spare && t >= f.launched as f32 * SPARK_EVERY {
+        let converting = f.converting(pl.spare);
+        if let Some((i, again)) = f.launch() {
+            f.landing.push((t + SPARK_FLY, i, again));
             pl.fx.push((effects::Fx::Spark { from: orb }, i, now));
         }
+        pl.game.moves_left = pl.spare - f.launched;
+        if converting {
+            f.fire_at = t + SPARK_FLY + SPARK_HOLD;
+        }
     }
-    pl.sparked = pl.game.moves_left == 0;
+    let (due, flying): (Vec<_>, Vec<_>) = f.landing.drain(..).partition(|l| l.0 <= t);
+    f.landing = flying;
+    for (_, i, again) in due {
+        if !again {
+            pl.shown[i] = f.game.cells[i];
+        } else if let Some(o) = f.order.iter_mut().find(|o| o.0 == i) {
+            o.1 = o.1.saturating_add(1); // brighter: screens::board::fx draws it
+        }
+    }
+    if f.converting(pl.spare) || t < f.fire_at {
+        return;
+    }
+    if let Some(i) = f.next() {
+        pl.wave = 0;
+        let steps = f.fire(i);
+        f.fire_at = t + FIRE_EVERY;
+        queue_steps(pl, steps);
+    } else if f.launched < pl.spare || !f.landing.is_empty() || !pl.queue.is_empty() {
+        // the last fires are still popping and falling
+    } else if !std::mem::replace(&mut f.rested, true) {
+        f.fire_at = t + FIRE_REST;
+    } else {
+        pl.sparked = true;
+    }
 }
 
 /// `teach`: the tutorial is on, so arming an item says what it does.
@@ -872,6 +988,10 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
         pl.stop -= dt;
         return;
     }
+    let orb = Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).hud + vec2(SPELL.0, SPELL.1) * 540.0 / 390.0 * u;
+    spare_sparks(pl, orb, now, dt, is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some() || TOUCHED.get());
+    // the finale's fires overlap, so its queue plays faster the more it holds
+    let dt = if pl.fin.is_some() { dt * (1.0 + pl.queue.len() as f32 / 3.0) } else { dt };
     if let Some(phase) = pl.queue.front() {
         // impact: the moment a Pop's beams reach full length (`reach` in screens::board::draw)
         if let Phase::Pop(cleared, fired, _) = phase {
@@ -880,7 +1000,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                 let blast = !fired.is_empty();
                 fire_names(fired).into_iter().for_each(sfx::play); // with the shake and buzz, not after the hit-stop
                 if blast {
-                    pl.stop = 0.06;
+                    pl.stop = if pl.fin.is_some() { 0.0 } else { 0.06 }; // the finale keeps its beat
                     pl.shake = (2.0 + cleared.len() as f32 * 0.15).min(7.0) * u;
                 }
                 platform::buzz(pl.buzz, if blast { platform::Buzz::Blast } else { platform::Buzz::Fire });
@@ -913,11 +1033,13 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     for &i in &cleared {
                         if let Some(c) = pl.shown[i].color() {
                             // a goal colour's dust flies to its gauge (only as much as it still needs)
-                            let goal = pl.game.goals.iter().position(|g| g.0 == c).filter(|&k| {
+                            let goal = pl.game.goals.iter().position(|g| g.0 == c).filter(|_| pl.fin.is_none()).filter(|&k| { // the finale's dust only shows
                                 let sent = pl.arrived_motes[k] + pl.dust.iter().filter(|d| d.goal == Some(k) && d.tally).count() as u32;
                                 sent < pl.totals[k] as u32 * jewel::MOTES_PER_GEM
                             });
+                            let first = pl.dust.len();
                             jewel::burst(b.center(i), b.cs * 0.34, GEMS[c as usize], goal, &mut pl.dust);
+                            pl.dust[first..].iter_mut().for_each(|d| d.tally &= pl.fin.is_none());
                         }
                         pl.shown[i] = Cell::Empty;
                     }
@@ -975,7 +1097,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     }
                     for i in seeds {
                         pl.shown[i] = Cell::Empty;
-                        pl.seeds += 1;
+                        pl.seeds += pl.fin.is_none() as u32; // the finale's falls are not the level's
                         pl.fx.push((effects::Fx::Seed { to: seed_target(pl, u) }, i, now));
                     }
                     for (i, left) in clouds {
@@ -992,15 +1114,15 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
             }
             if pl.queue.is_empty() {
                 mana_burst(pl, b);
-                if pl.shown != pl.game.cells {
+                let truth = pl.fin.as_ref().map_or(&pl.game.cells, |f| &f.game.cells).clone(); // the finale plays on its own copy
+                if pl.shown != truth {
                     sfx::play("reshuffle"); // the board settled into something new: core re-dealt a dead board
                 }
-                pl.shown = pl.game.cells.clone(); // picks up a re-deal
+                pl.shown = truth; // picks up a re-deal
             }
         }
         return;
     }
-    spare_sparks(pl, b, u, dt, is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some() || TOUCHED.get());
     if pl.over() || pl.frozen {
         return;
     }
@@ -1128,6 +1250,11 @@ fn use_item(pl: &mut Play, k: usize, steps: Vec<Step>, fx: effects::Fx, at: usiz
     log::log("item", &format!("k={k} at={at} cascades={}", steps.len()));
     pl.fx.push((fx, at, get_time() as f32));
     (pl.armed, pl.used, pl.wave, pl.touched, pl.guide) = (None, Some(k), 0, true, None);
+    queue_steps(pl, steps);
+}
+
+/// The waves of an item's or a finale clearer's cascade, as phases.
+fn queue_steps(pl: &mut Play, steps: Vec<Step>) {
     for s in steps {
         if !s.cleared.is_empty() {
             pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
@@ -1398,6 +1525,11 @@ async fn main() {
     if let Some(v) = std::env::var("SIGILS_POTS").ok().filter(|_| test_run) {
         let named = v.split(',').filter_map(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.trim().replace('_', " ")));
         save.garden.pots.iter_mut().zip(named).for_each(|(p, s)| *p = Some(coven_meta::garden::Bud::Plant(s)));
+    }
+    // desktop testing (with SIGILS_BANK): SIGILS_DISH_WISH=kale_salad wishes for that dish, with 10 minutes grown in each pot (#866)
+    save.dish_want = std::env::var("SIGILS_DISH_WISH").ok().filter(|_| test_run).and_then(|n| coven_meta::kitchen::Dish::NAMED.into_iter().find(|d| d.name() == n.replace('_', " "))).or(save.dish_want);
+    if save.dish_want.is_some() && test_run {
+        save.garden.grown = vec![10; 3];
     }
     // desktop testing (with SIGILS_BANK): SIGILS_SEED=bok_choy is the seed a won level shows
     let test_seed = std::env::var("SIGILS_SEED").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " ")));
@@ -1850,7 +1982,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today) && save.journal_declined != Some(today);
-                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, bee, save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), &save);
+                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), &save, [&plants, &mushrooms, &crystals], &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, bee, save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0));
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -3085,11 +3217,41 @@ mod tests {
         (pl.credited, pl.spare) = (true, 3);
         assert_eq!(end_due(&mut pl), None, "the finale has not run");
         motion::set_reduced(true);
-        let b = Board::play(540.0, 960.0, pl.game.w, pl.game.h);
-        spare_sparks(&mut pl, &b.board, 1.0, 0.0, false);
+        spare_sparks(&mut pl, Vec2::ZERO, 0.0, 0.0, false);
         motion::set_reduced(false);
         assert!(pl.game.moves_left == 0 && pl.sparked);
         assert_eq!(end_due(&mut pl), Some(true));
+    }
+
+    #[test]
+    fn spare_sparks_fire_every_clearer_inside_the_cap_then_rest() {
+        let _serial = crate::ui::local::serial();
+        for spare in [16, 30] { // 30: late sparks still glow; made, not what is left to fire, caps conversions
+            let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+            let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
+            let mut pl = Play::new(&level, 1, 1);
+            pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
+            (pl.credited, pl.spare) = (true, spare);
+            let (cells, goals) = (pl.game.cells.clone(), pl.game.goals.clone());
+            let (dt, mut t, mut glows, mut fires, mut last_fire) = (1.0 / 60.0, 0.0, 0u32, 0, 0.0);
+            while !pl.sparked && t < 10.0 {
+                spare_sparks(&mut pl, Vec2::ZERO, 0.0, dt, false);
+                t += dt;
+                let f = pl.fin.as_ref().unwrap();
+                glows = glows.max(f.order.iter().map(|o| o.1 as u32).sum());
+                if !pl.queue.is_empty() {
+                    (fires, last_fire) = (fires + 1, t);
+                    pl.queue.clear(); // the board plays it instantly here
+                }
+            }
+            let f = pl.fin.as_ref().unwrap();
+            assert_eq!(f.made, CONVERT_MOST as u32, "twelve clearers, the rest glow");
+            assert!(glows >= 1, "the extra sparks brighten clearers still waiting ({glows})");
+            assert!(f.order.is_empty() && !f.game.cells.iter().any(|c| matches!(c, Cell::Special(..))), "all fired ({fires} fires, {t} s, spare {spare})");
+            assert!(last_fire < FINALE_MOST - 0.5, "every clearer fires well inside the cap ({last_fire}, spare {spare})");
+            assert!(pl.sparked && t >= last_fire + FIRE_REST && t < FINALE_MOST, "then rests, without the cap ({t})");
+            assert_eq!((pl.game.cells.clone(), pl.game.goals.clone(), pl.game.moves_left), (cells, goals, 0), "the real board is untouched");
+        }
     }
 
     #[test]

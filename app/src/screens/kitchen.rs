@@ -976,7 +976,7 @@ pub(super) fn dish_fit(d: Dish, c: Vec2, w: f32, maxh: f32, a: f32) {
 
 /// An ingredient centred on `c`, about `w` wide: the plant's grown art (until the harvest icons, batch 8, land) or the
 /// Barn's good.
-fn ingredient(art: [&Plants; 3], i: Ingredient, c: Vec2, w: f32) {
+pub(super) fn ingredient(art: [&Plants; 3], i: Ingredient, c: Vec2, w: f32) {
     match i {
         Ingredient::Plant(s) => grown(art, Bud::Plant(s), Stage::Bloom, c + vec2(0.0, w * 0.42), w * 0.9),
         Ingredient::Barn(a) => super::barn::good(a, c, w * 0.8, 1.0, 0.0),

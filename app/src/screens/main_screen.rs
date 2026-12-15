@@ -15,7 +15,7 @@ pub(crate) fn way_home_lines() -> [String; 2] {
 /// `wake`: the wake (#1132) just introduced; its line replaces her thoughts and a glow and the guide hand mark its locket. `save`: only what has woken is drawn (#1133), each locket in its fixed place. `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
 /// unbroken, so a gem on the Focus locket opens it (#259). `map_ready`: something waits at a place outside (#592). `step`: the locket of the place next_step leads to breathes a lantern glow (#904).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, map_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: crate::chibi::Art, doing: coven_meta::next::Activity, wake: Option<Wake>, save: &coven_meta::Save) -> Option<Event> {
+pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, map_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, art: [&crate::plants::Plants; 3], wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: crate::chibi::Art, doing: coven_meta::next::Activity, wake: Option<Wake>) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -105,19 +105,30 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let next = screens::thoughts::next_place(player).map(|(at, name)| (at, super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(name), super::focus_done::Form::Sentence)));
     let wish = if woken(Wake::Garden) { wish } else { "" }; // her wish waits for the garden
     let (journal_up, ask) = (woken(Wake::Journal), ask && woken(Wake::Journal));
-    let thoughts = screens::thoughts::list(wish, screens::thoughts::plant_soon(garden) && woken(Wake::Garden), ask, next);
-    let thoughts = line.map_or(thoughts, |line| vec![line.to_string()]);
+    // a dish wish (#866) is a card of its own in the strip beside her, so her rotating thoughts give way to it;
+    // a wake line (#1132) outranks both: it is the one new thing this moment. Dishes wait for the kitchen (House).
+    let dish = save.dish_want.filter(|_| line.is_none() && woken(Wake::House));
+    let card = dish.map(|d| screens::dish_wish::rect(screens::dish_wish::bubbles(save, d).len())).map(|r| k.r(r.x, r.y, r.w, r.h));
+    let thoughts = match (line, dish) {
+        (Some(line), _) => vec![line.to_string()],
+        (None, Some(_)) => vec![],
+        (None, None) => screens::thoughts::list(wish, screens::thoughts::plant_soon(garden) && woken(Wake::Garden), ask, next),
+    };
     let note = screens::thoughts::rect(&k, k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3), &thoughts);
-    if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) {
+    if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) && !card.is_some_and(|c| c.contains(pointer())) {
         blocked(glass, "my wardrobe is still being sewn ✨");
     }
 
     // Bumbleina's wish (#14), pointing to her face
     // her thoughts take turns (#661); a hint or why-not bubble takes over while it's up
-    let tapped_thought = screens::thoughts::draw(&k, note, screens::her_face().unwrap_or(glass.center()), &thoughts, now);
+    let face = screens::her_face().unwrap_or(glass.center());
+    if let Some(d) = dish {
+        ev = screens::dish_wish::draw(&k, save, d, art, face, now).or(ev);
+    }
+    let tapped_thought = screens::thoughts::draw(&k, note, face, &thoughts, now);
     if tapped_thought == Some(0) && !wish.is_empty() && line.is_none() {
-        let step = garden.wish_step(caves, want);
-        let (lines, go) = wish_card(want, step, me);
+        let step = garden.wish_step(caves, save.want);
+        let (lines, go) = wish_card(save.want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, Some(1)); // her one line, lit
     }
     // the journal: her diary, tilted; while today's question waits, a pink glow behind it and the "?" gem on its corner
@@ -265,6 +276,8 @@ pub(crate) fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_m
         Harvest(_) if cave => (format!("the {n} bloomed! can we pick it?"), ("harvest", Event::OpenCaves)),
         Harvest(pot) => (format!("the {n} bloomed! can we pick it?"), ("harvest", Event::OpenPotBloom(pot))),
         Feed => (format!("can i taste the {n}? ✨"), ("feed", Event::OpenFeed)),
+        Cook => (format!("can we cook with the {n}? ✨"), ("cook", Event::OpenKitchen)),
+        Collect => ("dinner is ready!".into(), ("collect", Event::OpenKitchen)),
     };
     (vec![format!("my wish: {n}"), line], Some(go))
 }
