@@ -619,7 +619,9 @@ fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
 /// A blocker break's own star dust: it flies to that blocker's goal chip, or just sparkles out when the level has no such goal (#761).
 fn break_dust(pl: &mut Play, b: &Board, goal: &str, at: Vec2, color: Color) {
     let to = pl.deal.iter().position(|g| g.0 == goal).map(|k| pl.totals.len() + k);
+    let first = pl.dust.len();
     jewel::burst(at, b.cs * 0.34, color, to, &mut pl.dust);
+    pl.dust[first..].iter_mut().for_each(|d| d.tally &= pl.fin.is_none()); // a finale clearer's break has nothing left to tally
 }
 
 /// A praised chain, once the board settles: motes in each colour it cleared fly to that colour's gauge (goal colours; the rest sparkle out) (#662).
@@ -798,6 +800,12 @@ fn swipe_dismisses_intro(pl: &mut Play, save: &mut coven_meta::Save) -> bool {
 }
 
 const SPARK_EVERY: f32 = 0.12;
+const SPARK_BUDGET: f32 = 3.0; // all the sparks leave inside this, so the fires and cascades fit under FINALE_MOST
+
+/// Seconds between sparks: SPARK_EVERY up to 25 spare moves, then faster so every one still fires inside the cap (#1162).
+fn spark_every(spare: u32) -> f32 {
+    SPARK_EVERY.min(SPARK_BUDGET / spare.max(1) as f32)
+}
 const SPARK_FLY: f32 = 0.45; // Fx::Spark's length: the gem turns when the spark lands
 const SPARK_HOLD: f32 = 0.35;
 const FIRE_EVERY: f32 = 0.22; // clearer to clearer: they overlap their own pops and falls
@@ -911,7 +919,7 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
         }
         (f.rested, f.fire_at) = (true, t + FIRE_REST); // the cap still rests on the settled board
     }
-    while f.launched < pl.spare && t >= f.launched as f32 * SPARK_EVERY {
+    while f.launched < pl.spare && t >= f.launched as f32 * spark_every(pl.spare) {
         let converting = f.converting(pl.spare);
         if let Some((i, again)) = f.launch() {
             f.landing.push((t + SPARK_FLY, i, again));
@@ -1457,9 +1465,9 @@ async fn main() {
     let (mut touch0, mut drifted, mut missed_logged) = (None::<Vec2>, false, false); // a touch that drifts is a scroll, not fabric (#1030)
     let (mut focus_pick, mut herb) = ((screens::focus_setup::last_length(&save), false, None), [0, 0]);
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
-    // the Feed screen's (food card, last gift, tapped this visit)
     let mut gift_preview = screens::feed::parcel::Preview::from_env();
     let mut barn_home = screens::barn::homecoming::Homecoming::new();
+    // the Feed screen's pick (FeedPick)
     let mut feed_pick = screens::feed::FeedPick::default();
     let mut life = log::Life::new(settled);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
@@ -2194,10 +2202,11 @@ async fn main() {
                 stage::layer(shown.alpha); // the popup layer fades as one, ended by stage::end
                 if nudge {
                     stage::part(screens::stop_nudge::PART, Rect::new(0.0, 0.0, screen_width(), screen_height())); // one part, so its buttons wait for it to land
-                    let (shown, go) = screens::stop_nudge::route(paid.0, screens::win::plant_gate(&save.garden).is_some());
+                    let awake = coven_meta::wake::woken(&save, coven_meta::wake::Wake::Garden);
+                    let (shown, go) = screens::stop_nudge::route(paid.0.filter(|_| awake), screens::win::plant_gate(&save.garden).is_some());
                     let won = (mode == Screen::Win).then_some(shown);
-                    match screens::stop_nudge::draw(&jw, bee, won, [&plants, &mushrooms, &crystals]) {
-                        Some(true) => evs.push(go),
+                    match screens::stop_nudge::draw(&jw, bee, won, awake, [&plants, &mushrooms, &crystals]) {
+                        Some(true) => evs.push(if awake { go } else { Event::Back }), // before the Garden wakes the plate goes home
                         Some(false) => nudge = false,
                         None => {}
                     }
@@ -2272,7 +2281,7 @@ async fn main() {
         }
         // planting opens the Garden's seed tray on an empty plot (#656): Win's won seed first, else her wish
         if evs.contains(&Event::OpenPot) {
-            screens::garden::plant_next(&save.garden, if mode == Screen::Win { paid.0 } else { save.want });
+            screens::garden::plant_next(&save.garden, if mode == Screen::Win { paid.0 } else { save.tray_lead() });
         }
         // the wish card's button: its Plant opens the tray with the wished seed first (#694, #656)
         if screens::marked_go() {
@@ -2772,7 +2781,7 @@ mod tests {
         let tray = macroquad::prelude::Rect::new(80.0, 600.0, 380.0, 76.0);
         assert_eq!(super::slot(tray, 0, 1).x, tray.center().x, "one item sits in the middle");
         assert_eq!(super::slot(tray, 0, 4).x, tray.x + tray.w * 0.125, "a full tray keeps its old spacing");
-        assert!((super::slot(tray, 0, 2).x + super::slot(tray, 1, 2).x) / 2.0 - tray.center().x < 0.01);
+        assert!(((super::slot(tray, 0, 2).x + super::slot(tray, 1, 2).x) / 2.0 - tray.center().x).abs() < 0.01);
         let mut s = coven_meta::satchel::Satchel::default();
         s.unlocked = [false; coven_meta::satchel::ITEMS];
         assert!(super::pockets(&s).is_empty());
@@ -3209,9 +3218,16 @@ mod tests {
     }
 
     #[test]
+    fn spark_every_keeps_small_leftovers_and_shrinks_big_ones() {
+        assert_eq!([5, 10, 25].map(spark_every), [SPARK_EVERY; 3]);
+        assert!(spark_every(40) < SPARK_EVERY && 40.0 * spark_every(40) <= SPARK_BUDGET + 1e-4);
+        assert!(60.0 * spark_every(60) <= SPARK_BUDGET + 1e-4 && spark_every(0) == SPARK_EVERY);
+    }
+
+    #[test]
     fn spare_sparks_fire_every_clearer_inside_the_cap_then_rest() {
         let _serial = crate::ui::local::serial();
-        for spare in [16, 30] { // 30: late sparks still glow; made, not what is left to fire, caps conversions
+        for spare in [16, 30, 40, 60] { // 30: late sparks still glow; made, not what is left to fire, caps conversions
             let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
             let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
             let mut pl = Play::new(&level, 1, 1);

@@ -39,6 +39,13 @@ fn arc(c: Vec2, r: f32, a0: f32, a1: f32, n: usize) -> Vec<(Vec2, Vec2)> {
     (0..n).map(|i| (at(i), at(i + 1))).collect()
 }
 
+/// Extend each gable slope through its wall corner to form the overhang.
+fn gable(left: f32, right: f32, top: f32, ridge: f32, overhang: f32) -> [(Vec2, Vec2); 2] {
+    let peak = vec2((left + right) * 0.5, ridge);
+    let eave = top + overhang * (top - ridge) / (peak.x - left);
+    [(vec2(left - overhang, eave), peak), (peak, vec2(right + overhang, eave))]
+}
+
 /// The dimension line under a plan, with its ticks.
 fn dimension(x0: f32, x1: f32) -> [(Vec2, Vec2); 3] {
     let v = vec2;
@@ -52,7 +59,7 @@ fn build(s: rs::Study) -> Plan {
         rs::Study::Stall => {
             let mut p = rect(0.18, 0.48, 0.82, 0.86);
             // a shallow roof, a double door, a hay hatch under the peak and a trough
-            p.extend([(v(0.12, 0.50), v(0.50, 0.30)), (v(0.50, 0.30), v(0.88, 0.50))]);
+            p.extend(gable(0.18, 0.82, 0.48, 0.30, 0.06));
             p.extend([(v(0.40, 0.86), v(0.40, 0.60)), (v(0.40, 0.60), v(0.60, 0.60)), (v(0.60, 0.60), v(0.60, 0.86)), (v(0.50, 0.60), v(0.50, 0.86))]);
             p.extend(rect(0.45, 0.36, 0.55, 0.44));
             p.extend([(v(0.66, 0.76), v(0.76, 0.76)), (v(0.66, 0.76), v(0.68, 0.84)), (v(0.76, 0.76), v(0.74, 0.84)), (v(0.68, 0.84), v(0.74, 0.84))]);
@@ -62,7 +69,7 @@ fn build(s: rs::Study) -> Plan {
         rs::Study::Hive => {
             let mut p = rect(0.30, 0.50, 0.70, 0.86);
             // a lid, a stacked box line, a comb cell, and two legs
-            p.extend([(v(0.25, 0.50), v(0.50, 0.36)), (v(0.50, 0.36), v(0.75, 0.50))]);
+            p.extend(gable(0.30, 0.70, 0.50, 0.36, 0.05));
             p.push((v(0.30, 0.62), v(0.70, 0.62)));
             p.extend(arc(v(0.50, 0.74), 0.07, 0.0, TAU, 6));
             p.extend([(v(0.34, 0.86), v(0.34, 0.90)), (v(0.66, 0.86), v(0.66, 0.90))]);
@@ -72,9 +79,11 @@ fn build(s: rs::Study) -> Plan {
         rs::Study::CloudPen => {
             let mut p = rect(0.20, 0.54, 0.80, 0.86);
             // a cloud for a roof, two posts and a rail
-            p.push((v(0.24, 0.42), v(0.76, 0.42)));
-            for (c, r) in [(v(0.32, 0.42), 0.08), (v(0.50, 0.42), 0.12), (v(0.68, 0.42), 0.08)] {
-                p.extend(arc(c, r, std::f32::consts::PI, TAU, 8));
+            let (left, notch_l, notch_r, right) = (v(0.18, 0.42), v(0.36, 0.36), v(0.64, 0.36), v(0.82, 0.42));
+            p.extend([(v(0.25, 0.54), v(0.25, 0.42)), (left, right), (v(0.75, 0.42), v(0.75, 0.54))]);
+            for (a, control, b) in [(left, v(0.19, 0.27), notch_l), (notch_l, v(0.50, 0.13), notch_r), (notch_r, v(0.81, 0.27), right)] {
+                let point = |t: f32| a.lerp(control, t).lerp(control.lerp(b, t), t);
+                p.extend((0..8).map(|i| (point(i as f32 / 8.0), point((i + 1) as f32 / 8.0))));
             }
             let roof = p.len();
             p.extend([(v(0.40, 0.54), v(0.40, 0.86)), (v(0.60, 0.54), v(0.60, 0.86)), (v(0.20, 0.68), v(0.80, 0.68))]);
@@ -87,13 +96,9 @@ fn build(s: rs::Study) -> Plan {
 
 fn coop_strokes() -> Vec<(Vec2, Vec2)> {
     let v = vec2;
-    let mut s = vec![
-        (v(0.22, 0.86), v(0.78, 0.86)),
-        (v(0.78, 0.86), v(0.78, 0.46)),
-        (v(0.78, 0.46), v(0.22, 0.46)),
-        (v(0.22, 0.46), v(0.22, 0.86)),
-        (v(0.16, 0.48), v(0.50, 0.18)),
-        (v(0.50, 0.18), v(0.84, 0.48)),
+    let mut s = rect(0.22, 0.46, 0.78, 0.86);
+    s.extend(gable(0.22, 0.78, 0.46, 0.18, 0.06));
+    s.extend([
         (v(0.44, 0.86), v(0.44, 0.66)),
         (v(0.44, 0.66), v(0.56, 0.66)),
         (v(0.56, 0.66), v(0.56, 0.86)),
@@ -101,7 +106,7 @@ fn coop_strokes() -> Vec<(Vec2, Vec2)> {
         (v(0.62, 0.74), v(0.74, 0.74)),
         (v(0.62, 0.74), v(0.62, 0.84)),
         (v(0.74, 0.74), v(0.74, 0.84)),
-    ];
+    ]);
     // the round window under the roof's peak, as a ring of short strokes
     let (wc, wr) = (v(0.50, 0.34), 0.06);
     for i in 0..16 {

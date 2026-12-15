@@ -87,7 +87,7 @@ impl Save {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::garden::{Bud, Species};
+    use crate::garden::{Bud, Species, BLOOM_MIN};
 
     #[test]
     fn a_fresh_save_plays() {
@@ -128,6 +128,11 @@ mod tests {
         assert_eq!(s.doing(), Activity::Kitchen);
         s.kitchen.burners[0].done_min = d.minutes(); // dinner is ready, not running
         assert_eq!(s.doing(), Activity::Garden);
+        s.kitchen.burners[0].done_min = 0; // the dish has 10 min left
+        s.garden.grown = vec![BLOOM_MIN - 5];
+        assert_eq!(s.doing(), Activity::Garden, "the plant finishes sooner");
+        s.garden.grown = vec![BLOOM_MIN - d.minutes()];
+        assert_eq!(s.doing(), Activity::Garden, "a tie goes to the garden");
     }
 
     #[test]

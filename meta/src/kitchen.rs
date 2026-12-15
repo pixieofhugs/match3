@@ -334,6 +334,8 @@ pub struct Kitchen {
     /// Crops whose first harvest has taught a recipe, and the recipes taught (#866): the book shows these recipes' ingredients.
     pub revealed_crops: Vec<Species>,
     pub revealed: Vec<Dish>,
+    /// Set once the #1129 dragonfruit-bowl migration has looked at this save, so it never runs again.
+    pub bowl25: bool,
 }
 
 impl Kitchen {

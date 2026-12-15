@@ -132,6 +132,9 @@ pub(crate) fn draw(pl: &mut Play, level: usize, replay: bool, hard: bool, jw: &J
     stage::part(g0, k.r(60.0, 440.0, 270.0, 110.0));
     if !open.is_empty() {
         let gp = screens::garland(k.p(70.0, 462.0), k.p(320.0, 462.0), 12.0 * m, 10, 5, m);
+        let slot = gp(0.5).x - gp(0.2).x - 16.0 * m; // the hooks sit 0.3 of the garland apart; 16 mock px of that stays empty between captions
+        // one caption size for the row: what its widest caption needs to fit its slot
+        let px = open.iter().map(|&i| Charm::item(CHARMS[i], vec2(0.0, 0.0), 27.0 * m).label_w(slot).label_size()).fold(f32::MAX, f32::min);
         for (n, &i) in open.iter().enumerate() {
             let ch = CHARMS[i];
             let (hook, r, phase) = (gp(0.5 + (n as f32 - (open.len() as f32 - 1.0) / 2.0) * 0.3), 27.0 * m, i as f32 * 0.85);
@@ -143,8 +146,7 @@ pub(crate) fn draw(pl: &mut Play, level: usize, replay: bool, hard: bool, jw: &J
                 None if pl.charms[i] => State::Selected,
                 None => State::Normal,
             };
-            let slot = gp(0.5).x - gp(0.2).x - 16.0 * m; // the hooks sit 0.3 of the garland apart; 16 mock px of that stays empty between captions
-            let charm = Charm::item(ch, hook, r).label_w(slot).phase(phase).state(state);
+            let charm = Charm::item(ch, hook, r).label_px(px).phase(phase).state(state);
             let c = charm.centre();
             pl.charm_slot[i] = c;
             let tap = charm.draw(jw);

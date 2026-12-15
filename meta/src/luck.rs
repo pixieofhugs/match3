@@ -385,4 +385,22 @@ mod tests {
         assert!(lines.iter().all(|l| *l == l.to_lowercase()));
         assert!(lines.concat().contains("70% of gifts are one charm, 22% two, 7% a rare one, 1% something {they} made"));
     }
+
+    #[test]
+    fn a_shimmer_crystal_pays_triple_and_the_next_bench_pays_one() {
+        use crate::caves::{Nook, CRYSTAL_MIN};
+        use crate::garden::{Bud, Crystal};
+        let mut s = Save::new();
+        s.satchel.unlocked = [true; crate::satchel::ITEMS];
+        s.rewards.rng = 3;
+        let ripe = Nook { bud: Some(Bud::Crystal(Crystal::Ruby)), grown: CRYSTAL_MIN, ..Default::default() };
+        s.caves.nooks[0] = ripe;
+        s.luck.since_crystal = crate::bloom::PITY;
+        let (k, shimmer) = s.bench_crystal(0).unwrap();
+        assert!(shimmer);
+        assert_eq!(s.satchel.uses[k], 3);
+        s.caves.nooks[0] = ripe;
+        assert_eq!(s.bench_crystal(0), Some((k, false)));
+        assert_eq!(s.satchel.uses[k], 4);
+    }
 }

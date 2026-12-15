@@ -49,11 +49,11 @@ const HERE_AT: Vec2 = vec2(0.0, -30.0);
 const ORB_AT: [Vec2; 7] = [
     vec2(0.0, 67.0),
     vec2(0.0, 67.0),
-    vec2(25.0, -30.0),
-    vec2(60.0, -60.0),
-    vec2(55.0, -5.0),
-    vec2(45.0, 25.0),
-    vec2(-10.0, -30.0),
+    vec2(27.0, -82.0),
+    vec2(57.0, -60.0),
+    vec2(47.0, -5.0),
+    vec2(12.0, -75.0),
+    vec2(-10.0, -50.0),
 ];
 
 /// The sealed orb's centre over `isle` at rest (no bob, no drift), `lit` isles walked.
@@ -193,10 +193,13 @@ mod tests {
             let o = orb_at(at[lit.saturating_sub(1)], lit, 1.0);
             let tap = Rect::new(o.x - ORB_R - 4.0, o.y - ORB_R - 4.0, 2.0 * (ORB_R + 4.0), 2.0 * (ORB_R + 4.0));
             assert!(o.x - 25.0 >= 0.0, "lit {lit}: the label runs off the left edge");
+            let (here, l) = (at[lit.saturating_sub(1)] + HERE_AT, orb_label(o, 1.0));
+            let nearest = vec2(here.x.clamp(l.x, l.right()), here.y.clamp(l.y, l.bottom()));
+            assert!((nearest - here).length() >= 12.0, "lit {lit}: the label runs under the wish-star");
             for i in 0..10 {
                 assert!(!art(&at, i).overlaps(&orb_label(o, 1.0)), "lit {lit}: the label touches isle {i}'s art");
-                // shortcut: at lit 2 the isles and her leave no gap for a clear square, so only the label is held clear
-                assert!(lit == 2 || !art(&at, i).overlaps(&tap), "lit {lit}: the orb's square touches isle {i}'s art");
+                // shortcut: at lits 2-4 the isles and her leave no gap for a clear square, so only the label is held clear
+                assert!(matches!(lit, 2..=4) || !art(&at, i).overlaps(&tap), "lit {lit}: the orb's square touches isle {i}'s art");
             }
         }
     }

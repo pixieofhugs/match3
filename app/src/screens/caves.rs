@@ -194,7 +194,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         let r = if chosen { 29.0 } else { 25.0 } * m * grow;
         if i == NOOKS {
             tunnel(jw, c, r, m, now);
-            if shelf.tapped(round_hit(c, r + 10.0 * m)) {
+            if shelf.tapped(round_hit(c, r + 10.0 * m)) && idle {
                 why_not("ooh, the tunnel goes deeper! more nooks wait down there \u{2728}");
             }
             continue;
@@ -277,7 +277,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         magic_moment(jw, &k, big, save, charm, t, now);
     }
     if revealing {
-        super::recipe_reveal::draw(jw, &k, art);
+        ui::voice::hush(); // a tap on a sleeping nook behind the reveal says nothing
+        super::recipe_reveal::draw(jw, &k, art, pantry);
         return None;
     }
     ev

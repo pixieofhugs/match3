@@ -74,6 +74,7 @@ pub fn back_to(from: &[Screen], mode: Screen, to: Screen) -> Screen {
         (Herbarium | Feed | FocusSetup, Main, Some(p)) => p,
         (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed))) => p,
         (KitchenPlace, House, Some(BarnPlace)) => BarnPlace,
+        (BarnPlace, Map, Some(Research)) => Research, // a home opened from a finished blueprint
         (BodyCharms, Settings, Some(FocusSetup)) => FocusSetup, // the break list's "new" (#1097)
         _ => to,
     }
@@ -87,7 +88,7 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
     let keep = to == mode || matches!((mode, to), (FocusSetup, Apps { .. }) | (Apps { .. }, FocusSetup));
     let push = match (mode, to) {
         (_, Herbarium | Feed) => place,
-        (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (FocusSetup, BodyCharms) => true,
+        (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
         _ => false,
     };
@@ -587,7 +588,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     }
     planted_puffs(jw, &k, art, pick, vec2(big.center().x, big.bottom() - 110.0 * m), m);
     if revealing {
-        super::recipe_reveal::draw(jw, &k, art);
+        super::recipe_reveal::draw(jw, &k, art, pantry);
         return None;
     }
     ev
@@ -1185,6 +1186,17 @@ mod tests {
         go(&mut st, GardenPlace, Herbarium);
         assert_eq!(go(&mut st, Herbarium, FocusDone), FocusDone);
         assert!(st.is_empty());
+    }
+
+    #[test]
+    fn a_home_opened_from_research_backs_to_research() {
+        let _serial = crate::ui::local::serial();
+        use Screen::*;
+        let mut st = vec![];
+        go(&mut st, Research, BarnPlace);
+        assert_eq!(go(&mut st, BarnPlace, Map), Research);
+        assert!(st.is_empty());
+        assert_eq!(go(&mut st, BarnPlace, Map), Map, "opened from the Map, it backs to the Map");
     }
 
     #[test]

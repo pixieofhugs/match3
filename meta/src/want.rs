@@ -147,6 +147,12 @@ impl Save {
         }
     }
 
+    /// The seed the planting tray leads with: a dish wish's first plant waiting in the seed tin, else her wish.
+    pub fn tray_lead(&self) -> Option<Species> {
+        let waiting = |i: &Ingredient| match (i, self.spot(*i)) { (Ingredient::Plant(s), Spot::Seed { caves: false }) => Some(*s), _ => None };
+        self.dish_want.and_then(|d| d.ingredients().iter().find_map(waiting)).or(self.want)
+    }
+
     /// The step towards a wished dish: feed it, collect it, wait for its pot, cook it, or (the plant it lacks) grow it.
     pub fn dish_step(&self, d: Dish) -> WishStep {
         let k = &self.kitchen;
@@ -196,6 +202,16 @@ mod tests {
         s.rewards.touch(later + 30 * 86_400);
         let back = Save::from_json(&s.to_json()).unwrap();
         assert_eq!(back.want, Some(Species::Peach));
+    }
+
+    #[test]
+    fn a_first_harvest_marks_its_crop_and_dish_once_and_a_crop_with_no_recipe_stays_unmarked() {
+        let mut s = Save::new();
+        assert_eq!(s.reveal_harvest(Species::Pumpkin), None, "nothing with pumpkin is open at level 1");
+        assert!(s.kitchen.revealed_crops.is_empty(), "so it can teach at a later level");
+        let d = s.reveal_harvest(Species::Corn).unwrap();
+        assert_eq!((s.kitchen.revealed_crops.clone(), s.kitchen.revealed.clone()), (vec![Species::Corn], vec![d]));
+        assert_eq!(s.reveal_harvest(Species::Corn), None);
     }
 
     #[test]
@@ -356,5 +372,18 @@ mod tests {
                 s.want = Some(w);
             }
         }
+    }
+
+    #[test]
+    fn the_tray_leads_with_the_dish_plant_in_the_seed_tin() {
+        let mut s = Save::new();
+        s.dish_want = Some(Dish::BerryBowl); // strawberry + blueberry
+        s.want = Some(Species::Strawberry);
+        s.garden.seeds = vec![Species::Strawberry, Species::Blueberry];
+        assert_eq!(s.tray_lead(), Some(Species::Strawberry));
+        s.garden.food = vec![Species::Strawberry];
+        assert_eq!(s.tray_lead(), Some(Species::Blueberry), "the held one does not lead");
+        s.dish_want = None;
+        assert_eq!(s.tray_lead(), Some(Species::Strawberry), "a crop wish leads as before");
     }
 }

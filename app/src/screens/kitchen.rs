@@ -833,7 +833,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         }
         let c = vec2(shelf.x(p) - page.w / 2.0 + page.w * (0.27 + 0.46 * (j % 2) as f32), page.y + (96.0 + 184.0 * (j / 2) as f32) * m);
         let known = save.kitchen.book.contains(&d);
-        let open = known || save.kitchen.revealed.contains(&d) || d.open(level, &save.barn);
+        let open = book_open(&save.kitchen, d);
         let gem = flavour_gem(d);
         if chosen == Some(d) {
             jw.glow(c + vec2(0.0, 20.0 * m), 100.0 * m, fade(GEMS[gem], 0.3));
@@ -1009,8 +1009,30 @@ pub(super) fn ingredient(art: [&Plants; 3], i: Ingredient, c: Vec2, w: f32) {
 /// A small ingredient for the book's page, which has no plant art handle: the Barn's good, or the plant's harvest.
 fn ingredient_icon(i: Ingredient, c: Vec2, w: f32) {
     match i {
-        Ingredient::Plant(s) => super::garden::produce(c, w * 0.8, 1.0, 0.0, super::garden::harvest_colour(Bud::Plant(s))),
+        Ingredient::Plant(s) => super::garden::produce(c, w * 0.8, 1.0, 0.0, crop_colour(s)),
         Ingredient::Barn(a) => super::barn::good(a, c, w, 1.0, 0.0),
+    }
+}
+
+/// Whether the book shows a recipe's name and ingredients: found or revealed, never just because her level reaches it (#866, #1173).
+fn book_open(k: &kitchen::Kitchen, d: Dish) -> bool {
+    k.book.contains(&d) || k.revealed.contains(&d)
+}
+
+/// A crop's own colour on a plate or book row, so corn and kale (and berries) don't draw as one ball (#1130).
+fn crop_colour(s: coven_meta::garden::Species) -> Color {
+    use coven_meta::garden::Species::*;
+    match s {
+        Corn => BUTTER,
+        Kale => LEAF,
+        Edamame => LEAF_PALER,
+        BokChoy => OK_GREEN,
+        Tomato => GEMS[1],
+        Blueberry => TAG_CRYSTAL,
+        Cherry => HEART_PINK,
+        Peach => COPPER_RIM,
+        Strawberry => GEMS[1],
+        _ => super::garden::harvest_colour(Bud::Plant(s)),
     }
 }
 
@@ -1032,6 +1054,26 @@ fn oven_at(r: Rect, m: f32) -> Vec2 {
 /// Where her face is over the pot of hero `r`, for her cloud's dots.
 fn face_at(r: Rect, m: f32) -> Vec2 {
     super::her_face().unwrap_or(pot_at(r, m) - vec2(0.0, 100.0 * m))
+}
+
+/// The copper pot, its rim at `pc`, `pw` wide and `ph` tall: the Kitchen's and Main's (under her waist-cut pose).
+pub(super) fn pot_body(pc: Vec2, pw: f32, ph: f32, m: f32) {
+    draw_ellipse(pc.x, pc.y + ph * 0.95, pw * 0.5, 6.0 * m, 0.0, fade(BLACK, 0.3));
+    for s in [-1.0f32, 1.0] {
+        draw_circle_lines(pc.x + s * pw * 0.55, pc.y + 10.0 * m, 8.0 * m, 3.6 * m, OUTLINE);
+        draw_circle_lines(pc.x + s * pw * 0.55, pc.y + 10.0 * m, 8.0 * m, 2.0 * m, COPPER_HANDLE);
+    }
+    let body = [vec2(pc.x - pw / 2.0, pc.y), vec2(pc.x + pw / 2.0, pc.y), vec2(pc.x + pw * 0.42, pc.y + ph), vec2(pc.x - pw * 0.42, pc.y + ph)];
+    let grow = |p: Vec2| p + (p - (pc + vec2(0.0, ph * 0.5))).normalize_or_zero() * 2.0 * m;
+    draw_triangle(grow(body[0]), grow(body[1]), grow(body[2]), OUTLINE);
+    draw_triangle(grow(body[0]), grow(body[2]), grow(body[3]), OUTLINE);
+    let v = |p: Vec2, c: Color| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, c);
+    draw_mesh(&Mesh { vertices: vec![v(body[0], COPPER), v(body[1], COPPER), v(body[2], COPPER_DARK), v(body[3], COPPER_DARK)], indices: vec![0, 1, 2, 0, 2, 3], texture: None });
+    draw_ellipse(pc.x, pc.y + ph, pw * 0.42 + 2.0 * m, 7.0 * m, 0.0, OUTLINE);
+    draw_ellipse(pc.x, pc.y + ph, pw * 0.42, 5.5 * m, 0.0, COPPER_DARK);
+    draw_line(pc.x - pw * 0.3, pc.y + 10.0 * m, pc.x - pw * 0.26, pc.y + ph - 10.0 * m, 3.0 * m, fade(WHITE, 0.35));
+    draw_ellipse(pc.x, pc.y, pw / 2.0 + 2.0 * m, 11.0 * m, 0.0, OUTLINE);
+    draw_ellipse(pc.x, pc.y, pw / 2.0, 9.5 * m, 0.0, COPPER_RIM);
 }
 
 /// The hero: the night kitchen inside the arch `r`. The cook works behind the counter, with the pot and steam in front. `heat`
@@ -1162,22 +1204,7 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, pot: Option<Po
     let wob = t.map_or(0.0, |t| (1.0 - ((t - 1.1) / 0.5).abs()).max(0.0) * (t * 40.0).sin() * 2.0 * m);
     let pc = pc + vec2(wob, 0.0);
     let (pw, ph) = (108.0 * m, 56.0 * m);
-    draw_ellipse(pc.x, pc.y + ph * 0.95, pw * 0.5, 6.0 * m, 0.0, fade(BLACK, 0.3));
-    for s in [-1.0f32, 1.0] {
-        draw_circle_lines(pc.x + s * pw * 0.55, pc.y + 10.0 * m, 8.0 * m, 3.6 * m, OUTLINE);
-        draw_circle_lines(pc.x + s * pw * 0.55, pc.y + 10.0 * m, 8.0 * m, 2.0 * m, COPPER_HANDLE);
-    }
-    let body = [vec2(pc.x - pw / 2.0, pc.y), vec2(pc.x + pw / 2.0, pc.y), vec2(pc.x + pw * 0.42, pc.y + ph), vec2(pc.x - pw * 0.42, pc.y + ph)];
-    let grow = |p: Vec2| p + (p - (pc + vec2(0.0, ph * 0.5))).normalize_or_zero() * 2.0 * m;
-    draw_triangle(grow(body[0]), grow(body[1]), grow(body[2]), OUTLINE);
-    draw_triangle(grow(body[0]), grow(body[2]), grow(body[3]), OUTLINE);
-    let v = |p: Vec2, c: Color| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, c);
-    draw_mesh(&Mesh { vertices: vec![v(body[0], COPPER), v(body[1], COPPER), v(body[2], COPPER_DARK), v(body[3], COPPER_DARK)], indices: vec![0, 1, 2, 0, 2, 3], texture: None });
-    draw_ellipse(pc.x, pc.y + ph, pw * 0.42 + 2.0 * m, 7.0 * m, 0.0, OUTLINE);
-    draw_ellipse(pc.x, pc.y + ph, pw * 0.42, 5.5 * m, 0.0, COPPER_DARK);
-    draw_line(pc.x - pw * 0.3, pc.y + 10.0 * m, pc.x - pw * 0.26, pc.y + ph - 10.0 * m, 3.0 * m, fade(WHITE, 0.35));
-    draw_ellipse(pc.x, pc.y, pw / 2.0 + 2.0 * m, 11.0 * m, 0.0, OUTLINE);
-    draw_ellipse(pc.x, pc.y, pw / 2.0, 9.5 * m, 0.0, COPPER_RIM);
+    pot_body(pc, pw, ph, m);
     let lid_on = pot.is_some_and(|p| p.ready);
     let lid_off = t.map_or(0.0, |t| ease((t - 0.4) / 0.35));
     if let Some(p) = pot {
@@ -1399,6 +1426,17 @@ mod tests {
         assert_eq!(set_line([pumpkin, milk, None], &[Dish::PumpkinSoup], &[]), "pumpkin soup \u{b7} 10 focused min");
         assert_eq!(set_line([pumpkin, milk, milk], &[], &[]), "a cozy mess \u{b7} 10 focused min", "no mix is a dead end (#866)");
         assert_eq!(set_line([None; 3], &[], &[Dish::PumpkinSoup, Dish::Punch]), "can cook now: pumpkin soup +1");
+    }
+
+    #[test]
+    fn the_book_hides_recipes_she_has_not_found_or_had_revealed() {
+        let _serial = crate::ui::local::serial();
+        let mut k = kitchen::Kitchen::default();
+        assert!(!book_open(&k, Dish::PumpkinSoup));
+        k.revealed.push(Dish::PumpkinSoup);
+        k.book.push(Dish::Punch); // an old save's found dish stays open
+        assert!(book_open(&k, Dish::PumpkinSoup) && book_open(&k, Dish::Punch));
+        assert!(!book_open(&k, Dish::CornChowder));
     }
 
     #[test]
