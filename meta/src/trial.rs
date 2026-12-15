@@ -88,18 +88,9 @@ pub struct DayStats {
 /// The bonus days that count toward an arm: from the first `focus_start` carrying `rate=` for 21 days, skipping days
 /// where any `focus_start` lacks it (a build from before the trial, or a mid-day launch of the new one).
 pub fn arm_days(log: &str, offset: i32) -> std::collections::BTreeSet<u64> {
-    let starts: Vec<(u64, bool)> = log
-        .lines()
-        .filter_map(|l| {
-            let mut w = l.split(' ');
-            let ms = w.next()?.parse::<u64>().ok()?;
-            (w.next()? == "focus_start").then(|| (bonus::day(ms / 1000, offset), w.any(|f| f.starts_with("rate="))))
-        })
-        .collect();
-    let Some(first) = starts.iter().find(|s| s.1).map(|s| s.0) else { return Default::default() };
-    let days = |ok: bool| starts.iter().filter(move |s| s.1 == ok).map(|s| s.0);
-    let bad: std::collections::BTreeSet<u64> = days(false).collect();
-    days(true).filter(|d| (first..first + 21).contains(d) && !bad.contains(d)).collect()
+    let days = readout::readout(log, offset as i64);
+    let Some(first) = days.iter().find(|(_, d)| d.rate.is_some()).map(|(k, _)| *k) else { return Default::default() };
+    days.into_iter().filter(|(k, d)| (first..first + 21).contains(k) && d.rate.is_some() && !d.mixed).map(|(k, _)| k).collect()
 }
 
 pub fn day_stats(log: &str, day: u64, offset: i32) -> DayStats {
