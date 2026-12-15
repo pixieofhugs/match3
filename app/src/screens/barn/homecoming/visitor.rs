@@ -74,8 +74,7 @@ impl Homecoming {
         let body = p - vec2(0., swing.abs() * (if hen { 4.8 } else { 3.9 }) * m);
         let draw = |tex: &Texture2D, keep: f32| posed(tex, keep, body, w, swing, joy, alpha);
         if self.shimmer {
-            let tex = self.rare_art.get_or_init(|| shimmer_texture(hen));
-            draw(tex, if hen { 0.89 } else { 0.95 });
+            draw(&shimmer_art(who), if hen { 0.89 } else { 0.95 });
             for i in 0..11 {
                 let theta = TAU * i as f32 / 11. + if calm { 0. } else { age * 0.47 };
                 let star = center + vec2(theta.cos() * w * 0.50, theta.sin() * w * 0.39);
@@ -89,27 +88,30 @@ impl Homecoming {
     }
 }
 
-// The shimmer picks include a painted mound. Preserve the cow's two pink hooves
-// below its belly; the distant ground around them stays on the Barn floor.
-fn shimmer_texture(hen: bool) -> Texture2D {
-    let bytes = if hen {
-        include_bytes!("../../../../art/barn/shimmer-hen.png").as_slice()
-    } else {
-        include_bytes!("../../../../art/barn/shimmer-cow.png").as_slice()
-    };
+// The shimmer picks include a painted mound. The cow keeps its two pink hooves below its belly; the hive and sheep
+// lose the green; the distant ground around them stays on the Barn floor.
+pub(in crate::screens::barn) fn shimmer_texture(who: Animal) -> Texture2D {
+    let bytes = [
+        include_bytes!("../../../../art/barn/shimmer-hen.png").as_slice(),
+        include_bytes!("../../../../art/barn/shimmer-cow.png").as_slice(),
+        include_bytes!("../../../../art/barn/shimmer-hive.png").as_slice(),
+        include_bytes!("../../../../art/barn/shimmer-sheep.png").as_slice(),
+    ][who as usize];
     let mut img = Image::from_file_with_format(bytes, Some(ImageFormat::Png)).expect("barn arrival art");
-    if !hen {
-        let (w, h) = (img.width(), img.height());
-        for (i, px) in img.get_image_data_mut().iter_mut().enumerate() {
-            let (x, y) = ((i % w) as f32 / w as f32, (i / w) as f32 / h as f32);
-            if y < 0.842 {
-                continue;
+    let (w, h) = (img.width(), img.height());
+    for (i, px) in img.get_image_data_mut().iter_mut().enumerate() {
+        let (x, y) = ((i % w) as f32 / w as f32, (i / w) as f32 / h as f32);
+        let green = px[1] as i16 > px[0] as i16 + 10 && px[1] as i16 > px[2] as i16 + 10;
+        match who {
+            Animal::Cow if y >= 0.842 => {
+                let taper = ((y - 0.85) * 0.34).max(0.);
+                let hoof = (0.28 + taper..0.415 - taper).contains(&x) || (0.585 + taper..0.725 - taper).contains(&x);
+                if !hoof || green {
+                    px[3] = 0;
+                }
             }
-            let taper = ((y - 0.85) * 0.34).max(0.);
-            let hoof = (0.28 + taper..0.415 - taper).contains(&x) || (0.585 + taper..0.725 - taper).contains(&x);
-            if !hoof || (px[1] as i16 > px[0] as i16 + 10 && px[1] as i16 > px[2] as i16 + 10) {
-                px[3] = 0;
-            }
+            Animal::Bees | Animal::Sheep if y >= 0.78 && green => px[3] = 0,
+            _ => {}
         }
     }
     Texture2D::from_image(&img)

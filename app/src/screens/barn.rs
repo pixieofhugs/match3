@@ -55,8 +55,8 @@ static GOT: Local<Vec<(Animal, u32)>> = Local::new(Vec::new());
 /// Lockets just collected by a sweep, for their little pop: (when, locket).
 static POPS: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
 thread_local! {
-    /// The animals (hen, cow, hive, sheep), then their goods (egg, milk, honey, wool), then the golden egg, the chick and the shimmer chick.
-    static ART: [Texture2D; 11] = [
+    /// The animals (hen, cow, hive, sheep), then their goods (egg, milk, honey, wool), then the golden egg, the chick and the shimmer chick, then the shimmer animals.
+    static ART: Vec<Texture2D> = [
         include_bytes!("../../art/barn/hen.png").as_slice(),
         include_bytes!("../../art/barn/cow.png").as_slice(),
         include_bytes!("../../art/barn/hive.png").as_slice(),
@@ -69,7 +69,10 @@ thread_local! {
         include_bytes!("../../art/barn/chick.png").as_slice(),
         include_bytes!("../../art/barn/shimmer-chick.png").as_slice(),
     ]
-    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
+    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)))
+    .into_iter()
+    .chain(Animal::ALL.map(homecoming::shimmer_texture)) // then the four shimmer animals (`shimmer_art`)
+    .collect();
 }
 
 /// The Barn is opening: its lockets bloom in and its animal pops in from now (or held `held` seconds in, for shots).
@@ -283,7 +286,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
         let r = if chosen { 29.0 } else { 25.0 } * m * grow;
         if let Some(&b) = awake.get(i) {
             let st = save.barn.stall(b);
-            let tap = Locket::new(c, r, if st.lit > 0 { SUN as usize } else { 5 }).ring(chosen).lit(st.basket > 0 || (b == Animal::Hen && save.barn.offer)).draw(jw, &|c| {
+            let tap = Locket::new(c, r, if save.barn.shimmered(b) { Gem::VIOLET } else if st.lit > 0 { SUN as usize } else { 5 }).ring(chosen).lit(st.basket > 0 || (b == Animal::Hen && save.barn.offer)).draw(jw, &|c| {
                 let g = c + vec2(0.0, r * 0.45);
                 draw_ellipse(g.x, g.y, r * 0.66, r * 0.17, 0.0, HAY);
                 draw_ellipse(g.x - r * 0.1, g.y - r * 0.03, r * 0.4, r * 0.08, 0.0, HAY_HI);
@@ -685,6 +688,11 @@ fn beast(who: Animal, foot: Vec2, w: f32, squash: f32, breath: f32, a: f32) {
         let source = Some(Rect::new(0.0, 0.0, t.width(), keep));
         draw_texture_ex(t, foot.x - dw / 2.0, foot.y - dh, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(dw, dh)), source, ..Default::default() });
     });
+}
+
+/// `who`'s shimmer picture (the herbarium's barn page).
+pub(super) fn shimmer_art(who: Animal) -> Texture2D {
+    ART.with(|t| t[11 + who as usize].clone())
 }
 
 /// `who`'s whole picture centred on `c`, `h` tall (the coop study's hen).

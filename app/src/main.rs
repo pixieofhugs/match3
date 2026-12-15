@@ -1463,7 +1463,7 @@ async fn main() {
     // screen-local picks: the focus dial (minutes, finger on it), the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let mut face_down = platform::FaceDown::default();
     let (mut touch0, mut drifted, mut missed_logged) = (None::<Vec2>, false, false); // a touch that drifts is a scroll, not fabric (#1030)
-    let (mut focus_pick, mut herb) = (screens::focus_setup::FocusPick { minutes: screens::focus_setup::last_length(&save), ..Default::default() }, [0, 0]);
+    let (mut focus_pick, mut herb) = (screens::focus_setup::FocusPick { minutes: screens::focus_setup::last_length(&save), ..Default::default() }, [dev().herb.as_deref().and_then(|v| v.parse().ok()).unwrap_or(0), 0]);
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     let mut gift_preview = screens::feed::parcel::Preview::from_env();
     let mut barn_home = screens::barn::homecoming::Homecoming::new();
@@ -2079,7 +2079,7 @@ async fn main() {
             Screen::Wardrobe => evs.extend(screens::wardrobe::draw(&mut me, &mut save, &store, &jw)),
             Screen::Records => evs.extend(screens::records::draw(&mut save, &store, &jw)),
             Screen::KitchenPlace => evs.extend(screens::kitchen::draw(&mut save, &store, &jw, bee, [&plants, &mushrooms, &crystals])),
-            Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
+            Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, &save.barn, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
                 let today = today(clock.now);
                 evs.extend(screens::journal::draw(&me, &mut save, &store, &lines, today, &jw))

@@ -2,6 +2,7 @@
 //! adds a sparkle on its card. Plants keep their natural colours (PRODUCT.md).
 use super::*;
 use crate::plants::{Plants, Stage};
+use coven_meta::barn::{Animal, Barn};
 use coven_meta::bloom::collectibles;
 use coven_meta::garden::{Bud, Category, Garden, Species};
 
@@ -14,7 +15,7 @@ fn opens_at(cat: Category) -> Option<u32> {
 }
 
 /// `sel` is [tab, row]: the category tab and the row within it. The caller keeps it between frames. `level` locks tabs.
-pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
+pub fn draw(sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let back = header(jw, &k, "herbarium", true, None);
@@ -23,13 +24,14 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
 
     // the book: one cream page; the shelves are bookmark ribbons tucked into its top edge, each in its own gem
     let page = k.r(16.0, 136.0, 358.0, 560.0);
-    for (i, (label, cat)) in TABS.into_iter().enumerate() {
+    // the fifth ribbon is the barn's page (#448): the shimmer animals, always open
+    for (i, (label, cat)) in TABS.map(|(l, c)| (l, Some(c))).into_iter().chain([("barn", None)]).enumerate() {
         let on = i == sel[0];
-        let open = coven_meta::xp::category_open(cat, level, g);
-        let gem = GEMS[[Gem::MINT, Gem::ROSE, Gem::VIOLET, Gem::AMBER][i]];
+        let open = cat.is_none_or(|c| coven_meta::xp::category_open(c, level, g));
+        let gem = GEMS[[Gem::MINT, Gem::ROSE, Gem::VIOLET, Gem::AMBER, Gem::SUN][i]];
         // the picked ribbon hangs longer and is lit; the rest sit shorter; a locked one is short and violet
         let top = if !open { 84.0 } else if on { 78.0 } else { 94.0 };
-        let r = k.r(28.0 + i as f32 * 86.0, top, 72.0, 160.0 - top);
+        let r = k.r(28.0 + i as f32 * 68.0, top, 64.0, 160.0 - top);
         let (hi, lo) = if !open { (DIM_VIOLET, mix(DIM_VIOLET, UNFOUND_SHADE, 0.5)) } else if on { (mix(gem, WHITE, 0.12), mix(gem, PILL_DARK, 0.1)) } else { (mix(gem, PILL_DARK, 0.2), mix(gem, PILL_DARK, 0.45)) };
         if on {
             jw.glow(vec2(r.center().x, r.y + 30.0 * m), 50.0 * m, gem.with_alpha(0.4));
@@ -49,36 +51,31 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
             }
         } else {
             // the lock and its "moon N" are State::Locked's, on the part of the ribbon you can see; the name waits in the tap hint
-            State::Moon { at: opens_at(cat) }.paint(None, Shape::Rrect(Rect::new(r.x, r.y + n, r.w, page.y - r.y - n), 6.0 * m), m);
-            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &opens_at(cat).map_or(format!("{label} are still growing ✨"), |lv| format!("{label} are napping till moon {lv} ✨")));
+            State::Moon { at: cat.and_then(opens_at) }.paint(None, Shape::Rrect(Rect::new(r.x, r.y + n, r.w, page.y - r.y - n), 6.0 * m), m);
+            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &cat.and_then(opens_at).map_or(format!("{label} are still growing ✨"), |lv| format!("{label} are napping till moon {lv} ✨")));
         }
     }
     rrect_fill(Rect::new(page.x + 4.0 * m, page.y + 6.0 * m, page.w, page.h), 14.0 * m, |_| SHADOW_DEEP.with_alpha(0.6));
     rrect_fill(page, 14.0 * m, |t| mix(PAPER_TOP, BOOK_FOOT, t));
     outline(&rrect_points(page, 14.0 * m), 1.5 * m, fade(SILVER, 0.8));
 
+    if sel[0] == TABS.len() {
+        barn_page(sel, barn, page, jw, ink, faint, now);
+        return back.then_some(Event::Back);
+    }
+
     // six pressed specimens, taped in; found ones are pressed in colour, the rest a pencilled outline
     for i in 0..6 {
         let s = Species::ALL[sel[0] * 6 + i];
         let (found, shim) = (g.herbarium.contains(&s), g.shimmers.contains(&s));
         let specimen = |card: Rect, _picked: bool| {
-            let tilt = (jewel::hash(700 + i as u32, 1) - 0.5) * 3.0 * m;
-            let frame = Rect::new(card.x + 8.0 * m, card.y + 12.0 * m + tilt, card.w - 16.0 * m, 108.0 * m);
-            rrect_fill(frame, 6.0 * m, |t| mix(SPECIMEN_TOP, SPECIMEN_FOOT, t));
-            outline(&rrect_points(frame, 6.0 * m), 1.0 * m, PENCIL.with_alpha(0.45)); // the pick ring is the Tile's (State::Selected)
-            tape(vec2(frame.x + 14.0 * m, frame.y + 2.0 * m), -0.5, m);
-            tape(vec2(frame.right() - 14.0 * m, frame.y + 2.0 * m), 0.5, m);
-            if found {
+            card_of(card, i, found, s.name(), ink, faint, |frame| {
                 super::cup::draw_stage(art, Bud::Plant(s), Stage::Bloom, vec2(frame.center().x, frame.bottom() - 6.0 * m), super::cup::bloom_h_fit(art, Bud::Plant(s), 92.0 * m, frame.w - 12.0 * m)); // wide art (peach) shrinks to stay in its frame
-            } else {
-                dotted_ring(&circle_pts(frame.center(), 28.0 * m, 48), 4.0 * m, 0.8 * m, PENCIL_DIM.with_alpha(0.5));
-                text(Style::SpeechLarge.px(26.0 * m).tint(PENCIL_DIM.with_alpha(0.5)), "?", vec2(frame.center().x, frame.center().y + 9.0 * m), 0.5);
-            }
-            if shim {
-                jw.glow(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 22.0 * m, fade(GLOW_GOLD, 0.7));
-                jewel::sparkle(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 11.0 * m * (0.85 + 0.15 * (now * 2.2 + i as f32).sin()), 0.0, STAR_GOLD);
-            }
-            text(Style::Speech.px(16.0 * m).tint(if found { ink } else { fade(faint, 0.7) }), s.name(), vec2(card.center().x, card.y + 146.0 * m), 0.5);
+                if shim {
+                    jw.glow(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 22.0 * m, fade(GLOW_GOLD, 0.7));
+                    jewel::sparkle(vec2(frame.right() - 6.0 * m, frame.y + 10.0 * m), 11.0 * m * (0.85 + 0.15 * (now * 2.2 + i as f32).sin()), 0.0, STAR_GOLD);
+                }
+            });
         };
         let hint = format!("not found yet! {}; it's a {} one \u{2728}", if s.grows_in_caves() { "mushrooms grow in the caves" } else { "win levels for seeds, then grow it in the garden" }, s.rarity().name());
         let tile = Tile::new(k.r(28.0 + (i % 3) as f32 * 114.0, 156.0 + (i / 3) as f32 * 176.0, 106.0, 160.0), i == sel[1]);
@@ -95,10 +92,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
         (true, false) => "its first bloom, logged forever",
         _ => "grow one to press it here",
     };
-    let ny = k.p(0.0, 528.0).y;
-    draw_line(page.x + 24.0 * m, ny - 18.0 * m, page.right() - 24.0 * m, ny - 18.0 * m, 0.8 * m, DIARY_LINE.with_alpha(0.4));
-    text(Style::SpeechLarge.px(22.0 * m).tint(ink), &format!("{} \u{b7} {}", s.name(), s.rarity().name()), vec2(page.center().x, ny + 14.0 * m), 0.5);
-    text(Style::Label.px(13.0 * m).tint(faint), line, vec2(page.center().x, ny + 40.0 * m), 0.5);
+    caption(page, &format!("{} \u{b7} {}", s.name(), s.rarity().name()), line, ink, faint);
     if let Some((set, i)) = super::cup::art_of(art, Bud::Plant(s)) {
         // Fit the specimen being inspected. In the garden every stage shares the mature plant's scale.
         let (stage, box_size) = if found { (Stage::Bloom, vec2(160.0, 96.0)) } else { (Stage::Sprout, vec2(96.0, 62.0)) };
@@ -110,6 +104,58 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
         }
     }
     back.then_some(Event::Back)
+}
+
+/// The barn's page: one taped card per animal, its shimmer pressed in once it has arrived as one (#448).
+fn barn_page(sel: &mut [usize; 2], barn: &Barn, page: Rect, jw: &Jewels, ink: Color, faint: Color, now: f32) {
+    let k = Mock::new();
+    let m = k.m;
+    let found = |a: Animal| barn.shimmered(a) || (a == Animal::Hen && barn.second_hen == Some(true));
+    for (i, a) in Animal::ALL.into_iter().enumerate() {
+        let specimen = |card: Rect, _picked: bool| {
+            card_of(card, i, found(a), a.name(), ink, faint, |frame| {
+                let (c, h) = (vec2(frame.center().x, frame.center().y + 2.0 * m), 92.0 * m);
+                let tex = super::barn::shimmer_art(a);
+                let w = h * tex.width() / tex.height();
+                draw_texture_ex(&tex, c.x - w / 2.0, c.y - h / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+                super::garden::shimmer(jw, c, h * 0.55, now);
+            });
+        };
+        let tile = Tile::new(k.r(28.0 + (i % 2) as f32 * 172.0, 156.0 + (i / 2) as f32 * 176.0, 158.0, 160.0), i == sel[1]);
+        let hint = format!("a shimmer {} may walk in when its home is new \u{2728}", a.name());
+        if (if found(a) { tile } else { tile.hold(&hint) }).draw(jw, &specimen).tapped {
+            sel[1] = i;
+        }
+    }
+    let a = Animal::ALL[sel[1].min(3)];
+    caption(page, &format!("shimmer {}", a.name()), if found(a) { "it shimmered! kept forever" } else { "not found yet" }, ink, faint);
+}
+
+/// One taped specimen card: its frame, `paint` when found (else a pencilled "?"), and its name below.
+fn card_of(card: Rect, i: usize, found: bool, name: &str, ink: Color, faint: Color, paint: impl FnOnce(Rect)) {
+    let m = Mock::new().m;
+    let tilt = (jewel::hash(700 + i as u32, 1) - 0.5) * 3.0 * m;
+    let frame = Rect::new(card.x + 8.0 * m, card.y + 12.0 * m + tilt, card.w - 16.0 * m, 108.0 * m);
+    rrect_fill(frame, 6.0 * m, |t| mix(SPECIMEN_TOP, SPECIMEN_FOOT, t));
+    outline(&rrect_points(frame, 6.0 * m), 1.0 * m, PENCIL.with_alpha(0.45)); // the pick ring is the Tile's (State::Selected)
+    tape(vec2(frame.x + 14.0 * m, frame.y + 2.0 * m), -0.5, m);
+    tape(vec2(frame.right() - 14.0 * m, frame.y + 2.0 * m), 0.5, m);
+    if found {
+        paint(frame);
+    } else {
+        dotted_ring(&circle_pts(frame.center(), 28.0 * m, 48), 4.0 * m, 0.8 * m, PENCIL_DIM.with_alpha(0.5));
+        text(Style::SpeechLarge.px(26.0 * m).tint(PENCIL_DIM.with_alpha(0.5)), "?", vec2(frame.center().x, frame.center().y + 9.0 * m), 0.5);
+    }
+    text(Style::Speech.px(16.0 * m).tint(if found { ink } else { fade(faint, 0.7) }), name, vec2(card.center().x, card.y + 146.0 * m), 0.5);
+}
+
+/// The page's foot, written in her hand: a rule, the picked one's name and one line under it.
+fn caption(page: Rect, title: &str, line: &str, ink: Color, faint: Color) {
+    let k = Mock::new();
+    let (m, ny) = (k.m, k.p(0.0, 528.0).y);
+    draw_line(page.x + 24.0 * m, ny - 18.0 * m, page.right() - 24.0 * m, ny - 18.0 * m, 0.8 * m, DIARY_LINE.with_alpha(0.4));
+    text(Style::SpeechLarge.px(22.0 * m).tint(ink), title, vec2(page.center().x, ny + 14.0 * m), 0.5);
+    text(Style::Label.px(13.0 * m).tint(faint), line, vec2(page.center().x, ny + 40.0 * m), 0.5);
 }
 
 /// A strip of soft-pink washi tape centred on `c`, turned `turn` radians.

@@ -183,6 +183,9 @@ pub struct Barn {
     pub paid: [[bool; 2]; 4],
     /// What she named each animal; empty means the app's default name.
     pub names: [String; 4],
+    /// Which animals arrived as a shimmer one (#447's odds, rolled once when the focus made them due).
+    #[serde(skip_serializing_if = "is_plain")]
+    pub shimmer: [bool; 4],
     /// A golden egg that has risen from the hen's basket and waits to be kept or sent to the pantry.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub offer: bool,
@@ -195,6 +198,11 @@ pub struct Barn {
     /// Not saved: the last settle's `credit` result, for the app's `barn_idle_minutes` log.
     #[serde(skip)]
     pub idle_min: u32,
+}
+
+/// Whether no animal is a shimmer one, so the field stays out of an ordinary save.
+fn is_plain(s: &[bool; 4]) -> bool {
+    !s.contains(&true)
 }
 
 impl Barn {
@@ -265,6 +273,20 @@ impl Barn {
             self.stages.iter_mut().filter(|s| **s == Stage::Built).for_each(|s| *s = Stage::Due);
         }
         lost
+    }
+
+    /// Rolls the shimmer for every animal that went from built (`was`, taken before `credit`) to due: once, at arrival.
+    pub fn roll_arrivals(&mut self, was: [Stage; 4], mut rng: impl FnMut() -> u64) {
+        for (i, &w) in was.iter().enumerate() {
+            if w == Stage::Built && self.stages[i] == Stage::Due {
+                self.shimmer[i] = crate::luck::roll_animal(rng());
+            }
+        }
+    }
+
+    /// Whether `a` arrived as a shimmer animal and has moved in.
+    pub fn shimmered(&self, a: Animal) -> bool {
+        self.shimmer[a as usize] && self.stages[a as usize] == Stage::Home
     }
 
     /// The home on her mind: one whose animal is due, else one built, else one whose blueprint is learned. It takes
@@ -549,6 +571,26 @@ mod tests {
         assert_eq!(serde_json::from_str::<Barn>("{}").unwrap(), Barn::default());
         let old: Barn = serde_json::from_str(r#"{"stalls":[{"lit":1},{},{},{}],"pantry":[2,0,0,0]}"#).unwrap();
         assert_eq!(old.greeted, [false; 4], "a save from before the hellos still greets each animal once");
+        assert_eq!(old.shimmer, [false; 4], "a save from before shimmer animals has none");
+    }
+
+    #[test]
+    fn a_shimmer_rolls_once_when_the_animal_comes_due_and_shows_once_she_moves_in() {
+        let mut b = Barn::default();
+        b.stages[Animal::Cow as usize] = Stage::Built;
+        let was = b.stages;
+        b.credit(25, LEVEL);
+        let mut calls = 0;
+        b.roll_arrivals(was, || { calls += 1; HIT });
+        assert_eq!((calls, b.shimmer), (1, [false, true, false, false]));
+        b.roll_arrivals(b.stages, || { calls += 1; HIT });
+        assert_eq!(calls, 1, "only the built to due step rolls: a later settle sees due, not built");
+        assert!(!b.shimmered(Animal::Cow));
+        assert!(b.move_in(Animal::Cow, "Clover") && b.shimmered(Animal::Cow));
+        let mut plain = Barn::default();
+        plain.stages[Animal::Cow as usize] = Stage::Due;
+        plain.roll_arrivals([Stage::Built; 4], || MISS);
+        assert_eq!(plain.shimmer, [false; 4]);
     }
 
     const HIT: u64 = 0; // a roll every 1-in-N odds win
