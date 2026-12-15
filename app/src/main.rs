@@ -1790,7 +1790,7 @@ async fn main() {
             (clock.down, _) = (false, face_down.stop());
             missed_logged = false;
         }
-        for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), save.session_charms().len()) {
+        for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), touching, save.session_charms().len()) {
             log::log(ev, &fields);
         }
         let art = chibi::Art::worn(&me); // the wardrobe's pick, else her title's (Create's draft included)
@@ -2140,10 +2140,15 @@ async fn main() {
                 pl = dealt(&levels[idx], idx + 1, seed, &save);
             }
             let named = |s: &Screen| matches!(s, Screen::Apps { .. } | Screen::FocusSetup); // the screens that show app names
-            if named(&to) && !named(&mode) {
+            let is_apps = |s: &Screen| matches!(s, Screen::Apps { .. });
+            if is_apps(&to) && !is_apps(&mode) {
                 let now_ms = clock.now * 1000;
-                recent = coven_meta::wander::recent(&platform::foreground_log(now_ms.saturating_sub(86_400_000), now_ms));
-                labels = recent.iter().chain(save.apps.iter().map(|a| &a.pkg)).map(|p| (p.clone(), platform::app_label(p))).collect();
+                recent = coven_meta::wander::recent(&platform::foreground_log(now_ms.saturating_sub(86_400_000), now_ms)); // FocusSetup never reads `recent` (#989)
+            }
+            if named(&to) && (!named(&mode) || is_apps(&to) && !is_apps(&mode)) {
+                for p in recent.iter().chain(save.apps.iter().map(|a| &a.pkg)) {
+                    labels.entry(p.clone()).or_insert_with(|| platform::app_label(p));
+                }
             }
             if named(&mode) && !named(&to) {
                 (recent, labels) = (Vec::new(), Default::default()); // a day of app history needn't outlive the screen
