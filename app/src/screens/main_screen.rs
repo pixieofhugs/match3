@@ -33,8 +33,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let below = vec2(0.0, k.p(0.0, 80.0).y); // popovers hang under the bar
     if tapped(round_hit(lk, 24.0 * m)) {
         let to_go = coven_meta::xp::xp_for(player + 1) - progress.xp;
-        let next = coven_meta::xp::next_unlock(player).map_or("more to discover".to_string(), |(at, _)| next_unlock_line(at));
-        screens::popover(lk * vec2(1.0, 0.0) + below, &[format!("moon {player}"), format!("full in {} more focus minutes", to_go.div_ceil(coven_meta::xp::XP_PER_MINUTE)), next], None);
+        screens::popover(lk * vec2(1.0, 0.0) + below, &[format!("moon {player}"), format!("full in {} more focus minutes", to_go.div_ceil(coven_meta::xp::XP_PER_MINUTE))], None);
     }
     let x = k.p(80.0, 0.0).x;
     icon::draw(Icon::Moves, vec2(x + 11.0 * m, lk.y), 24.0 * m, WHITE);
@@ -223,7 +222,7 @@ mod wish_card_tests {
     #[test]
     fn the_plant_line_follows_the_name_table() {
         assert_eq!(plant_line("moss", "energy"), "we need 3 moss energy to plant it! a level makes more ✨");
-        assert!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA).contains(&format!("3 {} {}", screens::GEM_NAMES[3], screens::MANA)));
+        assert!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA).contains(&format!("3 {} {}", coven_meta::garden::GEM_NAMES[3], screens::MANA)));
     }
 
     #[test]
@@ -275,33 +274,6 @@ pub(crate) fn unlock_text(u: coven_meta::xp::Unlock) -> String {
         Unlock::Animal(coven_meta::barn::Animal::Bees) => "the bees come to the barn".to_string(),
         Unlock::Animal(a) => format!("the {} comes to the barn", a.name()),
         Unlock::Burner => "a 3rd burner in the kitchen".to_string(),
-    }
-}
-
-/// The level popover's last line: a colon, so a noun row or a sentence row both read.
-fn next_unlock_line(at: u32) -> String {
-    format!("at moon {at}: {}", unlocks_at(at))
-}
-
-/// Every row that wakes at `level`, joined: rows share levels, so the first one alone undersells it.
-pub(crate) fn unlocks_at(level: u32) -> String {
-    let rows: Vec<String> = coven_meta::xp::UNLOCKS.iter().filter(|r| r.0 == level).map(|r| unlock_text(r.1)).collect();
-    rows.join(", ")
-}
-
-#[cfg(test)]
-mod unlock_tests {
-    #[test]
-    fn the_popover_reads_with_a_sentence_row() {
-        assert_eq!(super::next_unlock_line(2), "at moon 2: the kitchen wakes");
-    }
-
-    #[test]
-    fn a_level_lists_every_row_and_bees_come() {
-        assert_eq!(super::unlocks_at(3), "pumpkin seeds, tomato seeds, the barn wakes, the hen comes to the barn");
-        assert!(super::unlocks_at(5).ends_with("the bees come to the barn"));
-        assert!(super::unlocks_at(4).ends_with("a new pot, the caves wake, the cow comes to the barn"));
-        assert!(super::unlocks_at(4).contains("the caves wake,"));
     }
 }
 

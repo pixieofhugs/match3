@@ -564,7 +564,7 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, sta
     }
     let h = 160.0 * m * (1.0 + (now * 1.4).sin() * 0.008) * arrive * regrow * press;
     match bud {
-        Some(b) if h > 1.0 => grown(art, b, stage, seat, super::pot_sheet::bloom_h_fit(art, b, h, 220.0 * m)),
+        Some(b) if h > 1.0 => grown(art, b, stage, seat, super::cup::bloom_h_fit(art, b, h, 220.0 * m)),
         Some(_) => {}
         None => jewel::sparkle(heart, 16.0 * m * (0.7 + 0.3 * (now * 2.0).sin()) * arrive, now * 20.0, fade(WHITE, 0.85)),
     }

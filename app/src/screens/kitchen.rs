@@ -115,6 +115,11 @@ fn first_ready(k: &kitchen::Kitchen, lit: usize, last: usize) -> usize {
 /// The Kitchen is opening on its burners: lockets bloom in from now (or held `held` seconds in, for shots).
 pub fn open(save: &Save, held: Option<f32>) {
     OPEN.set(get_time());
+    reset(save, held);
+}
+
+fn reset(save: &Save, held: Option<f32>) {
+    TRIES.set((0, 0)); // taps from a visit that cooked nothing must not count toward the next dish (#1025)
     HELD.set(held);
     MODE.set(Mode::Burners);
     PICK.set(first_ready(&save.kitchen, kitchen::burners(save.progress.level().max(kitchen::wakes())), PICK.get()));
@@ -373,6 +378,7 @@ fn do_act(save: &mut Save, store: &Store, pick: usize, a: Act, level: u32) {
             }
         }
         Act::Set => {
+            TRIES.set((0, 0));
             SEL.set([None; 3]);
             MODE.set(Mode::Set);
         }
@@ -1381,6 +1387,9 @@ mod tests {
         assert_eq!(tried((0, 0), &[pumpkin, egg]), (1, 1)); // no recipe shares them
         TRIES.set(t);
         assert_eq!(TRIES.take(), (3, 1)); // `cook` reads and clears it
+        TRIES.set((4, 2));
+        reset(&Save::new(), None);
+        assert_eq!(TRIES.get(), (0, 0));
         assert_eq!(TRIES.get(), (0, 0));
     }
 

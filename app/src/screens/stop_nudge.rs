@@ -45,7 +45,7 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig, won: Option<Seed>, art: [&plants:
     if let Some(Some(s)) = won {
         let c = k.p(296.0, 484.0);
         screens::locket(jw, c, 27.0 * m, m, 1.0, Some(LIGHT[3]), true);
-        screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, c + vec2(0.0, 95.0 * m * 0.12), 95.0 * m);
+        screens::cup::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, c + vec2(0.0, 95.0 * m * 0.12), 95.0 * m);
     }
     let garden = Plate::new(k.r(40.0, 540.0, 310.0, 54.0), "garden", Gem::VIOLET).draw(jw);
     let more = Link::new("one more", vec2(cx, k.p(0.0, 622.0).y), 15.0 * m, 0.5).draw();
