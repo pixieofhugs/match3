@@ -147,11 +147,11 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32) -> Option<Event>
     let top = k.p(0.0, TRAY_TOP).y;
     let panel = Rect::new(10.0, top, screen_width() - 20.0, k.o.y + 844.0 * m - top + 40.0 * m);
     sv(panel, 24.0 * m, m);
-    text(Style::Label.px(13.0 * m).tint(LABEL), "your charms", vec2(panel.x + 26.0 * m, top + 18.0 * m), 0.0);
+    text(Style::Label.px(13.0 * m).tint(LABEL), "your charms", vec2(panel.x + 26.0 * m, top + 15.0 * m), 0.0);
     let target = add.unwrap_or_default();
     let mut ev = None;
     // item 0 is "new", a dotted locket; item i + 1 is `avail[i]`
-    let used = swish::tray_rows(jw, k, 24, avail.len() + 1, Rect::new(panel.x + 6.0 * m, top + 8.0 * m, panel.w - 12.0 * m, panel.h), target, false, 2, (k.p(0.0, 736.0).y, 62.0 * m, 68.0 * m), &|i| i > 0, &|i, c, a, _| {
+    let used = swish::tray_rows(jw, k, 24, avail.len() + 1, Rect::new(panel.x + 6.0 * m, top + 8.0 * m, panel.w - 12.0 * m, panel.h), target, false, 2, (k.p(0.0, 726.0).y, 74.0 * m, 80.0 * m), &|i| i > 0, &|i, c, a, _| {
         if a <= 0.0 {
             return;
         }
