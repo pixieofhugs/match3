@@ -171,6 +171,8 @@ struct Play {
     soft: bool,
     /// The leftover moves when the level was won (#869): the spare sparks the finale bursts and the Win card shows.
     spare: u32,
+    /// The level is a hard one: a win pays a rarer seed (#885).
+    hard: bool,
     /// Seconds into the finale while it runs, and whether it is over (a loss has none).
     finale: Option<f32>,
     sparked: bool,
@@ -206,7 +208,7 @@ fn end_due(pl: &mut Play) -> Option<bool> {
 fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) -> Option<(Option<coven_meta::garden::Species>, [u32; 6])> {
     if pl.game.won() && !pl.credited {
         (pl.credited, save.run, pl.spare) = (true, None, pl.game.moves_left);
-        let (s, mana) = save.level_won(idx, pl.game.cleared, seed, pl.game.moves_left);
+        let (s, mana) = save.level_won(idx, pl.game.cleared, seed, pl.game.moves_left, pl.hard);
         return Some((Some(s), mana));
     }
     if pl.over() && !pl.game.won() && !pl.lost_paid {
@@ -340,6 +342,7 @@ impl Play {
             guide: None,
             soft: false,
             spare: 0,
+            hard: level.hard,
             finale: None,
             sparked: false,
             dry: 0,
@@ -1341,7 +1344,7 @@ async fn main() {
     save.garden.mana[coven_meta::garden::GREEN as usize] += env("SIGILS_MINT").unwrap_or(0);
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
     if let Some(n) = std::env::var("SIGILS_GARDEN").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
-        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level(), 0));
+        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level(), 0, false));
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
         save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }

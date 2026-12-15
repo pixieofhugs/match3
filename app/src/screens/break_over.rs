@@ -200,7 +200,7 @@ mod tests {
         let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         save.focus = Some(s.clone());
         assert_eq!(due(&save, 1000 + 120, false), Some(Screen::BreakOver));
-        s.bonus = Some(Bonus { first_ever: 0, first_day: 0, comeback: 0, roll_due: true, roll: None, sigils: [0; 6] });
+        s.bonus = Some(Bonus { first_ever: 0, first_day: 0, comeback: 0, roll_due: true, roll: None, sigils: [0; 6], seed: None });
         save.focus = Some(s);
         assert_eq!(due(&save, 1000 + 120, false), None);
     }

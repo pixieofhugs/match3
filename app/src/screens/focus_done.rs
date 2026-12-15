@@ -301,7 +301,10 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let sigils = if pinned { coven_meta::bonus::sigil_mana(30) } else { b.sigils }; // pinned: a shot's stand-in, like the roll
     let shown = |n: u32| if land > 0.0 { n } else { 0 };
     let bonuses = [("first ever", b.first_ever), ("first today", b.first_day), ("welcome back", b.comeback), ("cast", shown(roll))];
-    let say = breakdown(mins, wandered, &bonuses, &sigils.map(shown));
+    let mut say = breakdown(mins, wandered, &bonuses, &sigils.map(shown));
+    if let Some(seed) = b.seed.filter(|_| land > 0.0) {
+        say += &format!(" · +1 {} seed", seed.name()); // the full session's rolled seed (#885)
+    }
     if !say.is_empty() {
         text_box(Style::Label, &say, Rect::new(cx - 179.0 * m, y(353.0), 358.0 * m, 13.0 * m * 1.2), 0.5); // one line; shrinks, then wraps, rather than overflow
     }

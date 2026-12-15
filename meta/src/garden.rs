@@ -219,16 +219,26 @@ pub fn win_pay(cleared: [u32; 6], mana: u32) -> [u32; 6] {
 }
 
 impl Garden {
+    /// One seed from a species open at `level`, missing ones weighted up. A `hard` draw also weights the rarer ones up
+    /// (dewy x2, starlit and moonkissed x4, #885), unless none is open yet, which draws as an easy one does.
+    pub fn seed_for(&self, roll: u64, level: u32, hard: bool) -> Species {
+        let open: Vec<Species> = Species::ALL.into_iter().filter(|&s| crate::xp::seed_open(s, level)).collect();
+        let boost = hard && open.iter().any(|s| s.rarity() != Rarity::Common);
+        let pool: Vec<(Species, u64)> = open
+            .into_iter()
+            .map(|s| {
+                let new = if self.herbarium.contains(&s) { 1 } else { NEW_WEIGHT };
+                (s, if boost { new * [1, 2, 4, 4][s.rarity() as usize] } else { new })
+            })
+            .collect();
+        pick(roll, &pool).unwrap_or(Species::Kale)
+    }
+
     /// A win: one seed from a species open at player `level` (missing ones weighted up) and `WIN_MANA` split by `cleared`
     /// (the level's cleared gems per colour; the rounding remainder goes to the most-cleared), plus one spare spark of
     /// mana per leftover move in `spare` (#853), split the same way. Returns what it paid.
-    pub fn win(&mut self, cleared: [u32; 6], roll: u64, level: u32, spare: u32) -> (Species, [u32; 6]) {
-        let pool: Vec<(Species, u64)> = Species::ALL
-            .into_iter()
-            .filter(|&s| crate::xp::seed_open(s, level))
-            .map(|s| (s, if self.herbarium.contains(&s) { 1 } else { NEW_WEIGHT }))
-            .collect();
-        let seed = pick(roll, &pool).unwrap_or(Species::Kale);
+    pub fn win(&mut self, cleared: [u32; 6], roll: u64, level: u32, spare: u32, hard: bool) -> (Species, [u32; 6]) {
+        let seed = self.seed_for(roll, level, hard);
         self.seeds.push(seed);
         let pay = win_pay(cleared, WIN_MANA + spare);
         self.credit(pay);
@@ -310,7 +320,7 @@ mod tests {
     #[test]
     fn a_win_pays_one_unlocked_seed_and_mana_by_colours_cleared() {
         let mut g = Garden::default();
-        let (seed, pay) = g.win([30, 0, 10, 60, 0, 20], 7, 1, 0);
+        let (seed, pay) = g.win([30, 0, 10, 60, 0, 20], 7, 1, 0, false);
         assert_eq!(g.seeds, vec![seed]);
         assert!(seed.info().1.unlocked(1));
         assert_eq!(pay.iter().sum::<u32>(), WIN_MANA);
@@ -318,14 +328,14 @@ mod tests {
         assert_eq!(pay, [3, 0, 1, 6, 0, 2]);
         assert_eq!(g.mana, pay);
         // the remainder goes to the most-cleared colour, so every win pays exactly WIN_MANA
-        assert_eq!(g.win([1, 1, 1, 1, 1, 2], 8, 1, 0).1, [1, 1, 1, 1, 1, 7]);
+        assert_eq!(g.win([1, 1, 1, 1, 1, 2], 8, 1, 0, false).1, [1, 1, 1, 1, 1, 7]);
         assert_eq!(g.mana.iter().sum::<u32>(), 2 * WIN_MANA);
     }
 
     #[test]
     fn seeds_favour_species_missing_from_the_herbarium() {
         let mut g = Garden { herbarium: Species::ALL.into_iter().filter(|s| *s != Species::Tomato).collect(), ..Default::default() };
-        let tomatoes = (0..1000).filter(|&r| g.win([1; 6], r, 99, 0).0 == Species::Tomato).count();
+        let tomatoes = (0..1000).filter(|&r| g.win([1; 6], r, 99, 0, false).0 == Species::Tomato).count();
         // 18 unlocked species, 17 of them logged at weight 1 and tomato at 3: 3/20 of draws
         assert!((110..190).contains(&tomatoes), "{tomatoes}");
         assert!(g.seeds.iter().all(|s| s.info().1.unlocked(99)));
@@ -375,6 +385,44 @@ mod tests {
             assert_eq!(rar, [Rarity::Common, Rarity::Common, Rarity::Dewy, Rarity::Dewy, Rarity::Starlit, Rarity::Moonkissed]);
         }
         assert_eq!(Species::BokChoy.name(), "bok choy");
+    }
+
+    /// Starlit-or-rarer seeds among `n` draws, as a share of the seeds drawn.
+    fn rare_share(seeds: impl Iterator<Item = Species>) -> f64 {
+        let all: Vec<Species> = seeds.collect();
+        all.iter().filter(|s| s.rarity() as usize >= 2).count() as f64 / all.len() as f64
+    }
+
+    /// A garden that has already logged every species (so the new-species boost, which both draws share, is out of the way).
+    fn seen() -> Garden {
+        Garden { herbarium: Species::ALL.to_vec(), ..Garden::default() }
+    }
+
+    #[test]
+    fn hard_wins_pay_rarer_seeds_at_level_six() {
+        let plain = rare_share((0..1000).map(|r| seen().win([1; 6], r, 6, 0, false).0));
+        let hard = rare_share((0..1000).map(|r| seen().win([1; 6], r, 6, 0, true).0));
+        assert!(plain > 0.0 && hard >= 2.0 * plain, "plain {plain}, hard {hard}");
+    }
+
+    #[test]
+    fn a_full_session_seed_draws_like_a_hard_win() {
+        use crate::focus::DEFAULT_PRESET;
+        let plain = rare_share((0..1000).map(|r| seen().win([1; 6], r, 6, 0, false).0));
+        let session = (0..1000u64).filter_map(|i| {
+            let mut s = crate::Save { progress: crate::xp::Progress { xp: crate::xp::xp_for(6), ..Default::default() }, ..crate::Save::new() };
+            s.garden = seen();
+            s.rewards.rng = i + 1;
+            s.begin(1_700_000_000, DEFAULT_PRESET);
+            s.focus.as_mut().unwrap().recalc(1_700_000_000 + 25 * 60, &mut s.bank, &[]);
+            assert!(s.settle(1_700_000_000 + 25 * 60, 0));
+            let seed = s.focus.as_ref()?.bonus.as_ref()?.seed;
+            assert_eq!(seed.is_some(), s.garden.seeds.len() == 1, "a rolled seed is in the garden");
+            seed
+        });
+        let (n, share) = { let v: Vec<Species> = session.collect(); (v.len(), rare_share(v.into_iter())) };
+        assert!((250..420).contains(&n), "about 1 in 3 full sessions: {n}");
+        assert!(share >= 1.5 * plain, "a third of 1000 sessions is too few seeds for a tight 2x; plain {plain}, session {share}");
     }
 
     #[test]
