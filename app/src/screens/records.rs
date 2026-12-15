@@ -49,9 +49,31 @@ const RECORDS: [(usize, &str, usize, usize); 22] = [
     (23, "dreamy keys", KEYS, Gem::SUN),
 ];
 
-/// The picked place, and when the last record landed on the platter.
+/// The picked place and its latest sleeve drop.
 static PLACE: Local<usize> = Local::new(0);
-static DROPPED: Local<f64> = Local::new(f64::NEG_INFINITY);
+static DROP: Local<Option<RecordDrop>> = Local::new(None);
+
+const CLEAR: f32 = 0.18;
+const CONTACT: f32 = 0.48;
+const CUED: f32 = 0.84;
+
+#[derive(Clone, Copy)]
+struct RecordDrop {
+    place: usize,
+    previous: usize,
+    record: usize,
+    started: f64,
+    arm_from: f32,
+}
+
+/// Fraction of the swing from the groove to the parked position.
+fn arm_swing(t: f32, from: f32) -> f32 {
+    if t < CLEAR {
+        from + (1.0 - from) * ease(t / CLEAR)
+    } else {
+        1.0 - ease((t - CONTACT) / (CUED - CONTACT))
+    }
+}
 
 /// The record for music track `slot`.
 fn record(slot: usize) -> (usize, &'static str, usize, usize) {
@@ -274,7 +296,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
             place = i;
         }
     }
-    PLACE.set(place);
+    if place != PLACE.replace(place) {
+        DROP.set(None);
+    }
 
     // the player: the plinth, the record on the platter dropping in when it's new, the spindle, the tonearm
     stage::part(2, k.r(20.0, 170.0, 350.0, 420.0));
@@ -282,22 +306,31 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
     plinth(jw, &k, pc, pr, now);
     let stack = save.records.stack(place).to_vec();
     let top = platter(&save.records);
-    let landed = (get_time() - DROPPED.get()) as f32;
-    let at = pc - vec2(0.0, (1.0 - ease(landed / 0.35)) * 70.0 * m);
-    disc(jw, at, pr, top, now * 1.8, m);
-    if landed < 0.8 {
-        let u = landed / 0.8;
-        ring(pc, pr * (1.0 + 0.3 * u), 2.2 * m * (1.0 - u), fade(STAR_GOLD, 1.0 - u));
+    let drop = DROP.get().filter(|d| d.place == place && d.record == top && !motion::reduced());
+    let t = drop.map_or(f32::INFINITY, |d| (get_time() - d.started) as f32);
+    let swing = drop.map_or(0.0, |d| arm_swing(t, d.arm_from));
+    if let Some(d) = drop.filter(|_| t < CONTACT) {
+        disc(jw, pc, pr, d.previous, now * 1.8, m);
     }
-    light(&[pc - vec2(0.0, 14.0 * m), pc - vec2(0.0, 26.0 * m)], 1.0, SILVER_PALE, 0.8, m);
-    // the tonearm from its pivot, resting on the outer grooves; it lifts while a record lands, then settles back
+    if t >= CLEAR {
+        let u = ((t - CLEAR) / (CONTACT - CLEAR)).min(1.0);
+        let at = pc - vec2(0.0, 70.0 * m * (1.0 - u * u));
+        disc(jw, at, pr, top, now * 1.8, m);
+    }
+    if (CONTACT..CUED).contains(&t) {
+        let u = (t - CONTACT) / (CUED - CONTACT);
+        ring(pc, pr * (1.0 + 0.25 * ease(u)), 2.2 * m * (1.0 - u), fade(STAR_GOLD, 1.0 - u));
+    }
+    // Elbow, cartridge and stylus share the bearing. Both arm sections keep their lengths.
     let pivot = px(312.0, 236.0);
+    let rot = Vec2::from_angle(-0.25 * swing);
+    let on_arm = |x, y| pivot + rot.rotate(vec2(x, y) * m);
     ring(pivot, 12.0 * m, 1.6 * m, fade(SILVER_PALE, 0.9));
     dot(pivot, 4.0 * m, fade(SILVER_PALE, 0.9));
-    let lift = if landed < 0.6 { 1.0 - ease(landed / 0.6) } else { 0.0 };
-    let head = px(252.0 + 30.0 * lift, 400.0 - 90.0 * lift);
-    light(&[pivot, px(318.0, 330.0), head], 1.0, SILVER, 0.95, m);
-    draw_rectangle(head.x - 8.0 * m, head.y - 3.0 * m, 16.0 * m, 10.0 * m, fade(SILVER_PALE, 0.85));
+    light(&[pivot, on_arm(6.0, 94.0), on_arm(-60.0, 164.0)], 1.0, SILVER, 0.95, m);
+    let [a, b, c, d] = [(-68.0, 161.0), (-52.0, 161.0), (-52.0, 171.0), (-68.0, 171.0)].map(|(x, y)| on_arm(x, y));
+    draw_triangle(a, b, c, fade(SILVER_PALE, 0.85));
+    draw_triangle(a, c, d, fade(SILVER_PALE, 0.85));
 
     // what's playing, and the stack as small discs (the playing one glows gold); tap one to take it off
     text(Style::Heading.px(22.0 * m).tint(WHITE), record(top).1, px(195.0, 548.0), 0.5);
@@ -324,6 +357,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
         }
     }
     if off.is_some_and(|j| save.records.remove(place, j)) {
+        DROP.set(None);
         store.write(save);
     }
 
@@ -338,7 +372,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
     if let Some(i) = used {
         save.records.add(place, RECORDS[i].0);
         store.write(save);
-        DROPPED.set(get_time());
+        DROP.set(Some(RecordDrop { place, previous: top, record: RECORDS[i].0, started: get_time(), arm_from: swing }));
     }
     back.then_some(Event::Back)
 }
@@ -346,6 +380,15 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arm_clears_the_platter_and_waits_for_contact() {
+        assert_eq!(arm_swing(0.0, 0.4), 0.4);
+        assert!(arm_swing(CLEAR / 2.0, 0.4) > 0.4);
+        assert_eq!(arm_swing(CLEAR, 0.0), 1.0);
+        assert_eq!(arm_swing(CONTACT, 0.0), 1.0);
+        assert_eq!(arm_swing(CUED, 0.0), 0.0);
+    }
 
     #[test]
     fn each_rune_is_in_its_box_with_one_gold_accent() {
