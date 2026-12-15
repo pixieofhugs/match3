@@ -280,6 +280,19 @@ fn legal_check(level: &Level, seed: u64) -> Option<String> {
 
 const ALL: [Player; 5] = [Player::Random, Player::Greedy, Player::Planner, Player::Items, Player::Fair];
 
+/// Focus minutes per win at 1.44 min a move: every try costs its moves (a win keeps `left` back), spread over the win rate. None at p = 0.
+fn min_per_win(p: f32, moves: u32, left: f32) -> Option<f32> {
+    let m = moves as f32;
+    (p > 0.0).then(|| (p * (m - left) + (1.0 - p) * m) / p / 1.44)
+}
+
+#[test]
+fn min_per_win_is_worked_by_hand() {
+    // p 0.5, 20 moves, 4 left: (0.5*16 + 0.5*20) / 0.5 / 1.44 = 36 / 1.44 = 25
+    assert!((min_per_win(0.5, 20, 4.0).unwrap() - 25.0).abs() < 1e-4);
+    assert_eq!(min_per_win(0.0, 20, 0.0), None);
+}
+
 /// Plays one level `runs` times per bot: a report row and every violation found.
 fn run_level(path: &str, runs: u64, who: &[Player]) -> (String, Vec<String>) {
     let text = std::fs::read_to_string(path).unwrap();
@@ -309,6 +322,12 @@ fn run_level(path: &str, runs: u64, who: &[Player]) -> (String, Vec<String>) {
             t.max_waves,
             if t.long_moves > 0 { format!(" LONG{}", t.long_moves) } else { String::new() }
         );
+        if who == Player::Fair {
+            let p = t.wins as f32 / t.games.max(1) as f32;
+            let cost = min_per_win(p, level.moves, avg).map_or("-".to_string(), |c| format!("{c:.1}"));
+            let flag = if min_per_win(p, level.moves, avg).is_some_and(|c| c > 15.0) && band(&text).0 != "HARD" { " OVER15" } else { "" };
+            row += &format!(" min/win {cost}{flag}");
+        }
         all.extend(t.violations);
     }
     for seed in 0..runs.min(10) {
