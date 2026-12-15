@@ -251,7 +251,6 @@ pub mod onboard {
     pub const MOVES: &str = "moves";
     /// Cast on an old save whose gift was paid long ago.
     pub const WAITING: [&str; 2] = ["your moves", "are waiting"];
-    pub const RATE: &str = "1 minute of focus = 1 move";
     pub const GO: &str = "cast our first spell";
 }
 
