@@ -50,5 +50,7 @@ Comparing its predictions with her real verdicts shows how far it can be trusted
 
 **Rule 10 (2026-12-11): an asset with more than one state (lit/unlit, empty/full) is one pick, edited into its other states.** Matching states beat separately generated ones.
 
+| 2026-12-14 | gift parcels (#447) | picked p4 pink stripes, v2 lavender stars, m3 mint candy-bow hatbox, m2 mint hatbox, c2 cream confetti | not chosen: p1–p3, v1, v3, v4, m1, m4, c1, c3, c4 |
+
 ## Critic predictions vs her verdicts
 Filled in after each blind round: see `critic-log.md`.

@@ -33,7 +33,7 @@ fn art(i: usize) -> Texture2D {
         include_bytes!("../../art/kitchen/pancakes.png").as_slice(),
         include_bytes!("../../art/kitchen/perfect-glow.png").as_slice(),
         include_bytes!("../../art/kitchen/perfect-sparkles.png").as_slice(),
-        include_bytes!("../../art/luck/gift.png").as_slice(),
+        include_bytes!("../../art/luck/gift-pink.png").as_slice(),
     ].map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png))))[i].clone())
 }
 fn pic(t: &Texture2D, c: Vec2, w: f32, tint: Color) {
