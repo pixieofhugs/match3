@@ -53,12 +53,12 @@ impl Food {
     }
 }
 
-/// `f` centred on `c`, `w` wide; `loose` is out of its bowl, so no soil under a crop.
+/// The food, bottom-centred at `c`. A loose crop has left the soil in its bowl.
 fn draw_food(art: [&Plants; 3], f: Food, c: Vec2, w: f32, loose: bool) {
     match f {
         Food::Crop(s) if loose => super::garden::grown(art, Bud::Plant(s), Stage::Bloom, c, w),
         Food::Crop(s) => super::cup::draw_stage(art, Bud::Plant(s), Stage::Bloom, c, w),
-        Food::Dish(d) => super::kitchen::dish_fit(d, c + vec2(0.0, w * 0.12), w, w * 0.8, 1.0),
+        Food::Dish(d) => super::kitchen::dish_fit(d, c, w, w * 0.8, 1.0),
     }
 }
 
@@ -288,7 +288,7 @@ pub fn draw(pick: &mut FeedPick, save: &mut Save, store: &Store, me: &Bumbleina,
         energy_popover(save, me, vec2(x(195.0), y(448.0)), false);
     }
 
-    // the pantry: each food in a porcelain bowl on a lace runner; the chosen one lifts and shines
+    // Crops have porcelain bowls. Cooked dishes bring their own serving ware to the runner.
     let mut chosen_bowl = k.p(195.0, 600.0);
     let rows = if pantry.len() > 3 { 2 } else { 1 };
     let top = if rows == 1 { 626.0 } else { 552.0 }; // one row sits low, near the plate; two fill the sheet
@@ -316,7 +316,8 @@ pub fn draw(pick: &mut FeedPick, save: &mut Save, store: &Store, me: &Bumbleina,
         }
         let Some(&(s, n)) = pantry.get(i) else {
             if pantry.is_empty() {
-                bowl_back(vec2(c, floor - 30.0 * m), floor, m);
+                table_shadow(c, floor, m);
+                bowl_rim(vec2(c, floor - 30.0 * m), m);
                 bowl_front(vec2(c, floor - 30.0 * m), m);
             }
             if i == 1 && pantry.is_empty() {
@@ -330,19 +331,26 @@ pub fn draw(pick: &mut FeedPick, save: &mut Save, store: &Store, me: &Bumbleina,
             chosen_bowl = b;
             State::Selected.paint(Some(jw), Shape::Round(b, 46.0 * m), m); // the bowl's rim, 46 each way
         }
-        bowl_back(b, floor, m);
-        let away = hold.is_some_and(|h| h.i == i && h.lifted) || home.is_some_and(|h| h.0 == i);
-        if !away {
-            draw_food(art, s, b + vec2(0.0, 12.0 * m), 74.0 * m, false);
+        let crop = matches!(s, Food::Crop(_));
+        table_shadow(c, floor, m);
+        if crop {
+            bowl_rim(b, m);
         }
-        bowl_front(b, m);
+        let away = hold.is_some_and(|h| h.i == i && h.lifted) || home.is_some_and(|h| h.0 == i);
+        let rest = b + vec2(0.0, if crop { 12.0 } else { 26.0 } * m);
+        if !away {
+            draw_food(art, s, rest, 74.0 * m, false);
+        }
         if let Some((_, from, t0)) = home.filter(|h| h.0 == i) {
             let u = ((get_time() - t0) / FLOAT_HOME).min(1.0) as f32;
-            let p = from.lerp(b, u * u * (3.0 - 2.0 * u)) - vec2(0.0, 30.0 * m * (u * std::f32::consts::PI).sin());
-            draw_food(art, s, p, 74.0 * m, true); // out of the bowl: no soil under it
+            let p = from.lerp(rest, u * u * (3.0 - 2.0 * u)) - vec2(0.0, 30.0 * m * (u * std::f32::consts::PI).sin());
+            draw_food(art, s, p, (80.0 - 6.0 * u) * m, true);
             if u >= 1.0 {
                 HOME.set(None);
             }
+        }
+        if crop {
+            bowl_front(b, m);
         }
         let hit = Rect::new(c - 50.0 * m, floor - 100.0 * m, 100.0 * m, 130.0 * m);
         if press && hold.is_none() && if made_up { on } else { hit.contains(pos) && shelf_area.contains(pos) } {
@@ -408,7 +416,7 @@ pub fn draw(pick: &mut FeedPick, save: &mut Save, store: &Store, me: &Bumbleina,
                     // shortcut: no landing buzz yet; #618 adds the shared buzz table and wires Feed's
                     feed_on(pick, save, store, s, s.wished(save.wish()), h.at);
                 } else {
-                    HOME.set(Some((h.i, h.at, get_time())));
+                    HOME.set(Some((h.i, h.at - vec2(0.0, 26.0 * m), get_time())));
                 }
             }
         } else if hold.is_some() {
@@ -492,7 +500,10 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, mouth: Vec2,
         let nibble = ease(((t / TO_HER - 0.68) / 0.32).clamp(0.0, 1.0));
         let h = (60.0 - 26.0 * u) * (1.0 - nibble) * m;
         jw.glow(p, (50.0 - 35.0 * nibble) * m, mix(GLOW_HEART, GLOW_MOUTH, nibble).with_alpha(0.7 - 0.5 * nibble));
-        draw_food(art, f.food, p + vec2(0.0, h * 0.5), h, false);
+        match f.food {
+            Food::Crop(s) => super::garden::grown(art, Bud::Plant(s), Stage::Bloom, p + vec2(0.0, h * 0.5), h),
+            Food::Dish(d) => super::kitchen::bite(d, p, h * 0.55),
+        }
     }
     // Give the bite a beat to read. Two hearts rise beside her cheek; her answer follows.
     for (delay, offset, size) in [(0.10, 0.0, 6.0), (0.30, 9.0, 4.0)] {
@@ -566,9 +577,12 @@ pub(super) fn heart(c: Vec2, r: f32, col: Color) {
     draw_triangle(vec2(c.x - r * 1.05, c.y + r * 0.2), vec2(c.x + r * 1.05, c.y + r * 0.2), vec2(c.x, c.y + r * 1.25), col);
 }
 
-/// A bowl's shadow on the runner at `floor` and its far rim, centred on `b`: drawn before the food sitting in it.
-fn bowl_back(b: Vec2, floor: f32, m: f32) {
-    draw_ellipse(b.x, floor - 4.0 * m, 34.0 * m, 5.0 * m, 0.0, fade(BLACK, 0.25));
+/// Every serving casts a shadow on the runner. Cooked dishes supply their own crockery.
+fn table_shadow(x: f32, floor: f32, m: f32) {
+    draw_ellipse(x, floor - 4.0 * m, 34.0 * m, 5.0 * m, 0.0, fade(BLACK, 0.25));
+}
+
+fn bowl_rim(b: Vec2, m: f32) {
     draw_ellipse(b.x, b.y, 46.0 * m, 10.0 * m, 0.0, SILVER_MID);
 }
 
