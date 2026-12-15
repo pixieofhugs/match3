@@ -219,8 +219,17 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
 
 /// "Start over" from Pause on the gift board is still the gift; any other new board is not (#1010).
 /// Only the first: a second would be an endless free retry (#1027).
-fn restarts_gift(gift: bool, restarts: u8, from: Screen, evs: &[Event]) -> bool {
-    gift && restarts == 0 && from == Screen::Pause && evs.contains(&Event::Restart)
+/// Judged from the landing's effects, not the tap: Flow lands after Pause's exit, frames later (Pause emits NewPlay only via Restart).
+fn restarts_gift(gift: bool, restarts: u8, from: Screen, effects: &[Effect]) -> bool {
+    gift && restarts == 0 && from == Screen::Pause && effects.contains(&Effect::NewPlay)
+}
+
+/// A landing that deals a new board keeps the gift only for that first free start over.
+fn land_gift(gift: &mut bool, restarts: &mut u8, from: Screen, effects: &[Effect]) {
+    if !effects.is_empty() {
+        *gift = restarts_gift(*gift, *restarts, from, effects);
+        *restarts += *gift as u8;
+    }
 }
 
 /// A legal swap's cost: one move from the bank, none on the welcome-back gift (#301).
@@ -2064,11 +2073,9 @@ async fn main() {
         if is_key_pressed(KeyCode::Back) {
             evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
         }
-        let restart_gift = restarts_gift(gift, gift_restarts, mode, &evs);
         if let Some((to, effects)) = flow.step(mode, exit_dt(&flow, get_frame_time()), evs, card, route) {
+            land_gift(&mut gift, &mut gift_restarts, mode, &effects); // any other new board is never the gift
             for e in effects {
-                gift = restart_gift && e == Effect::NewPlay; // any other new board is never the gift
-                gift_restarts += gift as u8;
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();
                     // Win and LevelStart are both board screens, so drop the board track here or music_slot keeps it
@@ -2621,10 +2628,34 @@ mod tests {
     #[test]
     fn start_over_keeps_the_gift_but_try_again_ends_it() {
         assert_eq!(screen::next(Screen::Pause, Event::Restart, false), (Screen::LevelStart, vec![Effect::NewPlay]));
-        assert!(restarts_gift(true, 0, Screen::Pause, &[Event::Restart]));
-        assert!(!restarts_gift(true, 1, Screen::Pause, &[Event::Restart]), "one free restart per gift");
-        assert!(!restarts_gift(false, 0, Screen::Pause, &[Event::Restart]), "a paid board stays paid");
-        assert!(!restarts_gift(true, 0, Screen::OutOfMoves, &[Event::TryAgain]), "the gift was one go");
+        assert!(restarts_gift(true, 0, Screen::Pause, &[Effect::NewPlay]));
+        assert!(!restarts_gift(true, 1, Screen::Pause, &[Effect::NewPlay]), "one free restart per gift");
+        assert!(!restarts_gift(false, 0, Screen::Pause, &[Effect::NewPlay]), "a paid board stays paid");
+        let (_, try_again) = screen::next(Screen::OutOfMoves, Event::TryAgain, false);
+        assert!(!restarts_gift(true, 0, Screen::OutOfMoves, &try_again), "the gift was one go");
+    }
+
+    #[test]
+    fn the_free_start_over_lands_free_once_through_flow() {
+        let (mut gift, mut restarts, mut bank) = (true, 0u8, coven_meta::MoveBank { moves: 5 });
+        for (round, free) in [(1, true), (2, false)] {
+            // Pause → start over: the tap is on frame one, the landing comes frames later with no events (#1027)
+            let mut f = screen::Flow::new();
+            f.since = 1.0;
+            let mut landed = vec![];
+            for i in 0..20 {
+                let mode = if landed.is_empty() { Screen::Pause } else { Screen::LevelStart };
+                let evs = if i < 3 { vec![Event::Restart] } else { vec![] };
+                if let Some((to, effects)) = f.step(mode, 0.05, evs, None, |e| screen::next(mode, e, false)) {
+                    land_gift(&mut gift, &mut restarts, mode, &effects);
+                    landed.push(to);
+                }
+            }
+            assert_eq!(landed, vec![Screen::LevelStart]);
+            assert_eq!(gift, free, "start over #{round}");
+            draw_swap(&mut bank, gift); // a swap on the free restarted board draws nothing (#1010)
+            assert_eq!(bank.moves, if free { 5 } else { 4 }, "start over #{round}");
+        }
     }
 
     #[test]
