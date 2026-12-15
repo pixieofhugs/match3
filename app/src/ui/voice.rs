@@ -276,24 +276,30 @@ pub fn cloud(k: &Mock, r: Rect, lines: &[&str], text_top: f32, toward: Vec2) {
     }
 }
 
+/// The core and scalloped outline shared by a thought and the puffs it releases.
+pub(crate) fn cloud_rim(r: Rect) -> (Rect, impl Iterator<Item = (Vec2, f32)>) {
+    let c = r.center();
+    let rp = r.h * 0.28;
+    let (a, b) = (r.w / 2.0 - rp, r.h / 2.0 - rp);
+    let core = Rect::new(c.x - a, c.y - b, 2.0 * a, 2.0 * b);
+    let n = (8.0 * (a / b / 1.7).max(1.0)).round() as usize;
+    let puffs = (0..n).map(move |i| {
+        let ang = std::f32::consts::PI + i as f32 * TAU / n as f32;
+        (c + vec2(ang.cos() * a, ang.sin() * b), rp * [0.93, 0.97, 1.06, 0.93, 1.0, 0.97, 1.02, 0.93][i % 8])
+    });
+    (core, puffs)
+}
+
 /// The cloud itself and, given `toward`, its two thought dots (the words are `cloud`'s; `thoughts` fades its own).
 pub(crate) fn cloud_shape(k: &Mock, r: Rect, toward: Option<Vec2>) {
     let m = k.m;
     let c = r.center();
     let rp = r.h * 0.28;
-    let (a, b) = (r.w / 2.0 - rp, r.h / 2.0 - rp);
-    // the mock's eight puffs, with more along the top and bottom as the cloud widens
-    let n = (8.0 * (a / b / 1.7).max(1.0)).round() as usize;
-    let mut puffs: Vec<(Vec2, f32)> = (0..n)
-        .map(|i| {
-            let ang = std::f32::consts::PI + i as f32 * TAU / n as f32; // from the left, round over the top
-            (c + vec2(ang.cos() * a, ang.sin() * b), rp * [0.93, 0.97, 1.06, 0.93, 1.0, 0.97, 1.02, 0.93][i % 8])
-        })
-        .collect();
+    let (core, rim) = cloud_rim(r);
+    let mut puffs: Vec<_> = rim.collect();
     if let Some(toward) = toward {
         puffs.extend(thought_dots(c, vec2(r.w, r.h) / 2.0, toward, m));
     }
-    let core = Rect::new(c.x - a, c.y - b, 2.0 * a, 2.0 * b);
     for (grow_by, alpha) in [(6.0, 0.14), (3.0, 0.24)] {
         for &(p, rad) in &puffs {
             draw_circle(p.x, p.y, rad + grow_by * m, GLOW_LAVENDER.with_alpha(alpha));
@@ -305,7 +311,7 @@ pub(crate) fn cloud_shape(k: &Mock, r: Rect, toward: Option<Vec2>) {
         }
         draw_rectangle(core.x, core.y - rp * lift, core.w, core.h, col);
     }
-    draw_circle(c.x - a * 0.35, c.y - b * 0.7, rp * 0.7, WHITE.with_alpha(0.7)); // the pearly sheen
+    draw_circle(c.x - core.w * 0.175, c.y - core.h * 0.35, rp * 0.7, WHITE.with_alpha(0.7)); // the pearly sheen
 }
 
 /// The two thought dots: just off the cloud (centre `c`, half-size `half`) toward `toward`, never past it.

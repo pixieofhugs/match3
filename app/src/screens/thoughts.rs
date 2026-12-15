@@ -1,6 +1,6 @@
 //! Bumbleina's thought bubble on Main (#661): one thought at a time. Trail puffs pop in, the cloud grows and its words
 //! fade up; after a few seconds it bursts into drifting puffs, rests a moment, and the next thought comes. Only the bubble moves.
-use crate::ui::motion;
+use crate::ui::{light, motion};
 use super::*;
 use crate::ui::local::Local;
 
@@ -10,7 +10,6 @@ const WORDS: f32 = 0.59;
 /// Seconds from the first puff to the burst.
 const HOLD: f32 = 6.0;
 const POOF: f32 = 0.3;
-const BURST: usize = 7;
 /// Calm pages (`motion::reduced`): the whole cloud fades in over this, and out over `POOF`.
 const CALM_IN: f32 = 0.3;
 /// The most the cycle moves in one frame: a hitch pauses it, so no beat (the burst is only 0.3 s) is ever jumped over.
@@ -173,8 +172,8 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
             for (i, &t0) in PUFFS.iter().enumerate() {
                 let p = toward.lerp(edge, 0.3 + 0.2 * i as f32);
                 let rad = (3.0 + 1.8 * i as f32) * m * pop(t0);
-                draw_circle(p.x, p.y, rad + 2.0 * m, GLOW_LAVENDER.with_alpha(0.3));
-                draw_circle(p.x, p.y, rad, PEARL);
+                light::dot(p, rad + 2.0 * m, GLOW_LAVENDER.with_alpha(0.3));
+                light::dot(p, rad, PEARL);
             }
             // grows from the corner nearest her: 0 → 1.05 → 1
             let s = if t < GROW.0 { 0.0 } else { jewel::keys((t - GROW.0) / GROW.1, &[(0.0, 0.0), (0.7, 1.05), (1.0, 1.0)]) };
@@ -190,18 +189,32 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
         }
         Beat::Poof(u) => {
             let c = r.center();
-            let rp = r.h * 0.28;
-            for i in 0..BURST {
-                let ang = (i as f32 + jewel::hash(7, i as u32) * 0.6) * TAU / BURST as f32;
-                let d = vec2(ang.cos() * 1.4, ang.sin());
-                let p = c + d * (r.w * 0.28 + 26.0 * m * place::ease(u));
-                let rad = rp * (0.8 - 0.3 * u) * (0.8 + 0.4 * jewel::hash(8, i as u32));
-                draw_circle(p.x, p.y, rad + 2.0 * m, GLOW_LAVENDER.with_alpha(0.3 * (1.0 - u)));
-                draw_circle(p.x, p.y, rad, PEARL.with_alpha(1.0 - u));
+            // The words and core dissolve as the actual scallops of the cloud separate.
+            let body = 1.0 - place::ease(u / 0.45);
+            if body > 0.0 {
+                stage::layer(body);
+                screens::cloud_shape(k, r, None);
+                words(r, 1.0);
+                stage::layer(1.0);
             }
-            let a = 1.0 - u;
-            jewel::sparkle(c, (10.0 + 14.0 * u) * m, 0.0, fade(WHITE, a));
-            jewel::sparkle(c, (7.0 + 10.0 * u) * m, 0.0, fade(PINK_HI, a));
+            let (_, rim) = screens::cloud_rim(r);
+            for (i, (start, radius)) in rim.enumerate() {
+                let variation = jewel::hash(7, i as u32);
+                let delay = 0.15 * variation;
+                let travel = place::ease((u - delay) / (1.0 - delay));
+                let rad = radius * (1.0 - 0.88 * travel);
+                let outward = (start - c).normalize_or_zero();
+                let drift = outward * (8.0 + 15.0 * variation) - vec2(0.0, 7.0);
+                let mut p = start + drift * (m * travel);
+                p.x = p.x.clamp(rad + 2.0 * m, screen_width() - rad - 2.0 * m);
+                let alpha = (1.0 - body) * (1.0 - u * u);
+                light::dot(p, rad + m, GLOW_LAVENDER.with_alpha(0.3 * alpha));
+                light::dot(p, rad, PEARL.with_alpha(alpha));
+                light::dot(p - vec2(0.0, rad * 0.1), rad * 0.86, PEARL_HI.with_alpha(alpha));
+            }
+            let glint = (std::f32::consts::PI * u).sin() * (1.0 - u);
+            jewel::sparkle(c, (10.0 + 14.0 * u) * m, 0.0, fade(WHITE, glint));
+            jewel::sparkle(c, (7.0 + 10.0 * u) * m, 0.0, fade(PINK_HI, glint));
         }
     }
     RUN.set(Some(run));
