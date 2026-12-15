@@ -864,7 +864,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         let lack = kitchen::Kitchen::lacking(d, &save.garden, &save.barn).filter(|_| known);
         let line = match lack {
             Some(l) => needs(l),
-            None if known => format!("{} \u{b7} {}", d.flavour().name(), if d.minutes() == 0 { "ready now".into() } else { format!("{} min", d.minutes()) }),
+            None if known => format!("{} \u{b7} {}", d.flavour().name(), when(d)),
             None => String::new(),
         };
         text(Style::Caption.px(12.0 * m).tint(fade(RECIPE_NOTE, 0.9)), &line, vec2(c.x, c.y + 124.0 * m), 0.5);
