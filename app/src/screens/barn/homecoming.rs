@@ -160,7 +160,7 @@ impl Homecoming {
         if let Some(age) = age {
             self.visitor(jw, r, age, m, calm);
         }
-        basket(r, a, 0, m);
+        basket(r, a, 0, None, m);
         if age.is_none() {
             blueprint::draw(jw, r, &pts, &self.build, now, m, calm);
         }
