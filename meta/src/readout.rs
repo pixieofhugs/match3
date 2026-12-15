@@ -38,6 +38,8 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
     let (mut brk_min, mut reached) = (0, false);
     // the latest session's focus seconds, and a focus-time face-down still open: it carries into the break (#1030)
     let (mut focus_s, mut down_in_focus) = (0, false);
+    // when she came back from a break she reached: charms she reports on that return visit (within 10 min) count for it (#1046)
+    let mut returned_at: Option<u64> = None;
     for l in log.lines() {
         let w: Vec<&str> = l.split(' ').collect();
         let (Some(t), Some(ev)) = (w.first().and_then(|t| t.parse::<u64>().ok()), w.get(1)) else { continue };
@@ -55,6 +57,7 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
                 brk_min = brk as u32;
                 (focus_s, down_in_focus) = (min * 60, false);
                 (on, cap, downed, backed, on_break) = (None, (min + brk) * 60, false, false, false);
+                returned_at = None;
             }
             "focus_end" => {
                 d.focus_min += field(f, "paid").unwrap_or(0) as u32;
@@ -88,6 +91,7 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
             // a relaunch logs `back` again while the old session sits in the save: the first one is the return
             "back" if !std::mem::replace(&mut backed, true) => {
                 d.back_gaps.extend(field(f, "gap_s"));
+                returned_at = reached.then_some(t);
                 if let (true, Some(a)) = (reached, field(f, "awake_s")) {
                     d.awake_secs.push(a);
                     d.off_phone_breaks += (a * 5 <= brk_min as u64 * 60) as u32;
@@ -97,7 +101,7 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
                     d.breaks += 1;
                 }
             }
-            "body_charm" if on_break => d.charms += 1,
+            "body_charm" if on_break || returned_at.is_some_and(|r| t.saturating_sub(r) <= 600) => d.charms += 1,
             _ => {}
         }
     }
@@ -107,6 +111,16 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn charms_reported_on_return_count_for_that_break() {
+        let head = "1000000 focus_start min=25 brk=5 charms=6\n2500000 focus_end paid=18 wandered=7 early=0\n2500000 break_end ran_out=1\n2500000 back gap_s=125\n";
+        let on_return = format!("{head}2512000 body_charm name=Reach_out gem=1\n2515000 body_charm name=water gem=4\n");
+        let r = readout(&on_return, 0);
+        assert_eq!((r[&0].charms, r[&0].breaks), (2, 1));
+        let late = format!("{head}3700000 body_charm name=water gem=4\n");
+        assert_eq!(readout(&late, 0)[&0].charms, 0, "20 min after back is not the return visit");
+    }
 
     #[test]
     fn a_day_from_before_the_trial_has_no_rate() {
@@ -200,9 +214,9 @@ mod tests {
 1000 focus_start min=25 brk=5 charms=4
 1500000 focus_end paid=25 wandered=0 early=0
 2000000 back gap_s=900
-2100000 body_charm name=water gem=1
+2100000 body_charm name=water gem=1 # 100 s after back: the return visit (#1046)
 ";
         let d = &readout(log, 0)[&0];
-        assert_eq!((d.breaks, d.charms, d.break_min), (1, 0, 5));
+        assert_eq!((d.breaks, d.charms, d.break_min), (1, 1, 5));
     }
 }
