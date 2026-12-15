@@ -143,6 +143,11 @@ fn todo(save: &Save, i: usize) -> Option<&'static str> {
     }
 }
 
+/// Whether nook `i` offers the "melt it" plate: any grown crystal, even when `todo` has no job for it.
+fn melts(save: &Save, i: usize) -> bool {
+    matches!(save.caves.nooks[i].bud, Some(Bud::Crystal(_))) && save.caves.ready(i)
+}
+
 /// The magic moment running, as (seconds in, its nook, the crystal, the charm it made).
 fn moment(save: &Save, pick: usize) -> Option<(f32, usize, Crystal, usize)> {
     if let Some(t) = CLOCK.with_borrow(|c| c.pinned) {
@@ -275,11 +280,13 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         place::ghost(jw, &spots, e, m, now); // teaches the sweep, the way to pick by finger (#768)
     }
     // "pick it" is the hero tap and the sweep, never a plate (#768)
-    if let (true, Some(label)) = (idle, todo(save, pick).filter(|&l| l != PICK_IT)) {
-        // a grown crystal has two uses: set into a charm, or melt into starshine (#444)
-        let crystal = matches!(save.caves.nooks[pick].bud, Some(Bud::Crystal(_))) && save.caves.ready(pick);
-        if place::plate_at(jw, &k, label, VIOLET, e, 20.0, if crystal { 150.0 } else { 252.0 }, State::Normal) {
-            act(save, store, pick);
+    if idle {
+        // a grown crystal has two uses: set into a charm, or melt into starshine (#444); a full satchel leaves only the melt
+        let crystal = melts(save, pick);
+        if let Some(label) = todo(save, pick).filter(|&l| l != PICK_IT) {
+            if place::plate_at(jw, &k, label, VIOLET, e, 20.0, if crystal { 150.0 } else { 252.0 }, State::Normal) {
+                act(save, store, pick);
+            }
         }
         if crystal && place::plate_at(jw, &k, "melt it", VIOLET, e, 178.0, 94.0, State::Normal) {
             melt(save, store, pick);
@@ -865,6 +872,7 @@ mod tests {
         assert_eq!(plaque_text(&s, 0).1, format!("satchel full \u{b7} melt it to {STARSHINE_NAME}"));
         assert!(!starts_sweep(&s, 0), "the full bench takes nothing");
         assert_eq!(todo(&s, 0), None, "no plate for an action the full bench refuses");
+        assert!(melts(&s, 0), "a full satchel still offers the melt");
         s.satchel.uses[0] = 0;
         assert_eq!(plaque_text(&s, 3).1, format!("{} focused min to grow again", caves::MUSHROOM_MIN - 5));
         assert_eq!(todo(&s, 3), None, "no violet to help");
