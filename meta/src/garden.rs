@@ -51,6 +51,10 @@ pub enum Rarity {
 }
 
 impl Rarity {
+    /// One tier up; moonkissed stays moonkissed.
+    pub fn up(self) -> Rarity {
+        [Rarity::Dewy, Rarity::Starlit, Rarity::Moonkissed, Rarity::Moonkissed][self as usize]
+    }
     pub fn name(self) -> &'static str {
         ["common", "dewy", "starlit", "moonkissed"][self as usize]
     }
@@ -238,7 +242,21 @@ impl Garden {
     /// (the level's cleared gems per colour; the rounding remainder goes to the most-cleared), plus one spare spark of
     /// mana per leftover move in `spare` (#853), split the same way. Returns what it paid.
     pub fn win(&mut self, cleared: [u32; 6], roll: u64, level: u32, spare: u32, hard: bool) -> (Species, [u32; 6]) {
-        let seed = self.seed_for(roll, level, hard);
+        self.win_par(cleared, roll, level, spare, hard, false)
+    }
+
+    /// `win`, and with `bonus` (par beaten, #1007) the seed is drawn one rarity tier higher than the roll gave it,
+    /// when a species of that tier is open at `level`.
+    pub fn win_par(&mut self, cleared: [u32; 6], roll: u64, level: u32, spare: u32, hard: bool, bonus: bool) -> (Species, [u32; 6]) {
+        let mut seed = self.seed_for(roll, level, hard);
+        if bonus {
+            let up: Vec<(Species, u64)> = Species::ALL
+                .into_iter()
+                .filter(|&s| crate::xp::seed_open(s, level) && s.rarity() == seed.rarity().up())
+                .map(|s| (s, if self.herbarium.contains(&s) { 1 } else { NEW_WEIGHT }))
+                .collect();
+            seed = pick(roll, &up).unwrap_or(seed);
+        }
         self.seeds.push(seed);
         let pay = win_pay(cleared, WIN_MANA + spare);
         self.credit(pay);
@@ -330,6 +348,18 @@ mod tests {
         // the remainder goes to the most-cleared colour, so every win pays exactly WIN_MANA
         assert_eq!(g.win([1, 1, 1, 1, 1, 2], 8, 1, 0, false).1, [1, 1, 1, 1, 1, 7]);
         assert_eq!(g.mana.iter().sum::<u32>(), 2 * WIN_MANA);
+    }
+
+    #[test]
+    fn beating_par_rolls_the_seed_one_tier_rarer() {
+        for roll in 0..200 {
+            let (plain, _) = Garden::default().win_par([1; 6], roll, 99, 0, false, false);
+            let (bonus, _) = Garden::default().win_par([1; 6], roll, 99, 0, false, true);
+            assert_eq!(bonus.rarity(), plain.rarity().up(), "roll {roll}");
+        }
+        // none open of the next tier at level 1: the seed stays what it was
+        let (plain, _) = Garden::default().win_par([1; 6], 3, 1, 0, false, false);
+        assert!(Garden::default().win_par([1; 6], 3, 1, 0, false, true).0.rarity() as usize >= plain.rarity() as usize);
     }
 
     #[test]

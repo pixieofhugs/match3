@@ -106,6 +106,11 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
             Some(g) => jw.draw(*g, p, 12.0 * m, now, 4320 + j as u32, Pose::default()),
             None => icon::draw(Icon::Sparkle, p, 34.0 * m, WHITE),
         }
+        // par beaten (#1007): the seed's stamp gets a gold ring and a gold "bonus" above it
+        if j == 0 && seeded.is_some() && pl.bonus && t >= 0.72 {
+            draw_arc(p.x, p.y, 48, 26.0 * m, 0.0, 2.0 * m, 360.0, GLOW_GOLD);
+            text(Style::Small.px(11.0 * m).tint(GLOW_GOLD), "bonus", p - vec2(0.0, 34.0 * m), 0.5);
+        }
         // the reward counts up from 0 as the last stamp lands
         let shown = if gem.is_none() { format!("+{} spare sparks", win_reward(pl.spare, t)) } else { label.clone() };
         text(Style::Label.px(13.0 * m).fit(&shown, if gem.is_none() { (120.0 * m).min(2.0 * (frame.right() - 8.0 * m - slot.x)) } else { 74.0 * m }).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
