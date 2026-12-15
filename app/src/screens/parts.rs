@@ -466,25 +466,27 @@ pub fn home(c: Vec2, s: f32, alpha: f32, t: f32) {
     draw_triangle(vec2(c.x, c.y - 37.0 * u), vec2(c.x + 5.0 * u, c.y - 35.5 * u), vec2(c.x, c.y - 34.0 * u), fade(PINK, alpha));
 }
 
-/// Star `i` of the heart of stars, placed by hand at `m` scale: from the dip, round the right lobe, the tip, the left lobe.
+/// Star `i` of the heart of stars, placed by hand at `m` scale: the dip, the right lobe, the tip, the left lobe.
 pub fn star_heart_at(c: Vec2, i: usize, m: f32) -> Vec2 {
-    const AT: [(f32, f32); 10] = [(0.0, -14.0), (14.0, -29.0), (31.0, -25.0), (37.0, -7.0), (22.0, 13.0), (0.0, 32.0), (-22.0, 13.0), (-37.0, -7.0), (-31.0, -25.0), (-14.0, -29.0)];
-    let (x, y) = AT[i % 10];
+    // sized by FULL, so a meter change fails to build until the heart is redrawn
+    const AT: [(f32, f32); coven_meta::energy::FULL as usize] = [(0.0, -12.0), (30.0, -24.0), (0.0, 30.0), (-30.0, -24.0)];
+    let (x, y) = AT[i % AT.len()];
     c + vec2(x, y) * m
 }
 
-/// Her energy: a heart of ten stars about `c`, the first `lit` lit in order. `pop(i)` (0..1) swells star `i` as a meal lands.
+/// Her energy: a heart of `FULL` stars about `c`, the first `lit` lit in order. `pop(i)` (0..1) swells star `i` as a meal lands.
 pub fn star_heart(jw: &Jewels, c: Vec2, m: f32, lit: u32, pop: &dyn Fn(usize) -> f32, t: f32) {
     let on = |i: usize| (i as u32) < lit;
-    for i in 0..10 {
-        let (a, b, j) = (star_heart_at(c, i, m), star_heart_at(c, i + 1, m), (i + 1) % 10);
+    let n = coven_meta::energy::FULL as usize;
+    for i in 0..n {
+        let (a, b, j) = (star_heart_at(c, i, m), star_heart_at(c, i + 1, m), (i + 1) % n);
         if on(i) && on(j) {
             draw_line(a.x, a.y, b.x, b.y, 1.4 * m, fade(THREAD_PINK, 0.85));
         } else {
             dotted(&[a, b], 4.0 * m, 0.7 * m, fade(SILVER, 0.35));
         }
     }
-    for i in 0..10 {
+    for i in 0..n {
         let (p, pp) = (star_heart_at(c, i, m), pop(i));
         if on(i) {
             jw.glow(p, (16.0 + 14.0 * pp) * m, fade(PINK, 0.7));

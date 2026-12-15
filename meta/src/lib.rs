@@ -433,6 +433,8 @@ impl Save {
                 save.barn.stages[a as usize] = barn::Stage::Home;
             }
         }
+        // the meter shrank from 10 stars to 4 (#1231): an older save can hold 4..9, so it waits one star short and her next meal pays the gift
+        save.garden.energy = save.garden.energy.min(energy::FULL - 1);
         if save.want.is_none() {
             save.want = Some(save.next_want(save.rewards.rng)); // peeks at the RNG without drawing, so rolls stay as they were
         }
@@ -652,5 +654,11 @@ mod tests {
     fn unknown_version_and_junk_are_rejected() {
         assert!(Save::from_json("{\"version\":2,\"bank\":{\"moves\":5}}").unwrap_err().contains("version 2"));
         assert!(Save::from_json("not json").is_err());
+    }
+
+    #[test]
+    fn an_old_save_past_the_four_star_meter_loads_one_star_short() {
+        let s = Save::from_json(r#"{"version":1,"bank":{"moves":1},"garden":{"energy":9}}"#).unwrap();
+        assert_eq!(s.garden.energy, energy::FULL - 1);
     }
 }
