@@ -3,7 +3,7 @@
 //! growing plot to focus, and an empty one shows the seed tray instead (#656); the herbarium and the pantry sit bottom
 //! right. Harvesting plays a moment.
 use crate::ui::motion;
-use super::place::{self, ease, pop};
+use super::place::{self, ease, pop, PlaceClock};
 use crate::ui::local::Local;
 use super::*;
 use crate::plants::{Plants, Stage};
@@ -17,8 +17,7 @@ use super::sweep::{self, Sweep};
 const MOMENT_LEN: f32 = 3.6;
 
 static PICK: Local<usize> = Local::new(0);
-/// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
-static OPEN: Local<f64> = Local::new(-9.0);
+static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
 /// When the pick last changed, for the plant popping in with a puff.
 static SWITCHED: Local<f64> = Local::new(-9.0);
 /// The harvest moment running: (when it began, its plot, what it held).
@@ -36,8 +35,6 @@ static WATERED: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
 /// When the hero was last tapped (it presses down for 80 ms) and when it last had nothing to do (it wiggles).
 static PRESSED: Local<f64> = Local::new(-9.0);
 static WIGGLED: Local<f64> = Local::new(-9.0);
-/// Desktop testing: the moment held at this many seconds in, on the first plot, whatever its state.
-static PINNED: Local<Option<f32>> = Local::new(None);
 /// Seeds just planted, flying into the soil and then puffing.
 static PLANTED: Local<Vec<Planted>> = Local::new(Vec::new());
 /// The seed another screen asked to plant, first in the tray until one is planted.
@@ -61,12 +58,12 @@ pub fn show(g: &Garden, pot: Option<usize>) {
 
 /// The Garden is opening: its lockets bloom in and its plant pops in from now.
 pub fn open() {
-    OPEN.set(get_time());
+    CLOCK.with_borrow_mut(|c| c.open(None));
 }
 
 /// Desktop testing: holds the harvest moment `t` seconds in, to shoot it.
 pub fn pin_moment(t: f32) {
-    PINNED.set(Some(t));
+    CLOCK.with_borrow_mut(|c| c.pin(t));
 }
 
 /// Closing a sheet returns to the screen that opened it (`from.last()`); the Garden's own back returns to the Pause, BankEmpty or Feed that opened it, the Kitchen's to the Barn.
@@ -345,7 +342,7 @@ pub(super) fn gathered_colours(bud: Option<Bud>) -> Vec<Color> {
 
 /// The harvest moment running, as (seconds in, its plot, what it held). A real one began at a tap; the pinned one is a shot.
 fn moment(g: &Garden) -> Option<(f32, usize, Bud)> {
-    if let Some(t) = PINNED.get() {
+    if let Some(t) = CLOCK.with_borrow(|c| c.pinned) {
         return Some((t, 0, g.pots.first().copied().flatten()?));
     }
     let (start, pot, bud) = MOMENT.get()?;
@@ -360,7 +357,7 @@ fn moment(g: &Garden) -> Option<(f32, usize, Bud)> {
 pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let e = OPEN.with(place::opened);
+    let e = CLOCK.with_borrow(PlaceClock::elapsed);
     let level = save.progress.level();
     let n = save.garden.pots.len();
     let moving = moment(&save.garden);
@@ -481,7 +478,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
         store.write(save); // the hint must not replay if she is killed before some later write
     }
     SWEEP.set(sweep);
-    place::first_tap(OPEN.get(), (0..n + sleeping.is_some() as usize).map(|i| (lockets(&k, i), if i == pick { 29.0 } else { 25.0 } * m)), m);
+    place::first_tap(CLOCK.with_borrow(|c| c.open), (0..n + sleeping.is_some() as usize).map(|i| (lockets(&k, i), if i == pick { 29.0 } else { 25.0 } * m)), m);
     for i in 0..n + sleeping.is_some() as usize {
         let grow = pop(e, 0.55 + 0.08 * i as f32, 0.35);
         if grow <= 0.0 {
@@ -558,7 +555,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
         let gathered = gathered_colours(moving.map(|m| m.2));
         let (landings, flying) = held.map_or((vec![], 0), |(t, _)| landings(t, gathered.len()));
         // a sweep's pieces are in the pantry's count already but not yet landed
-        let pending = if PINNED.get().is_some() { 0 } else if moving.is_some() { flying } else if sweeping { GATHER.with_borrow(Vec::len) as u32 } else { 0 };
+        let pending = if CLOCK.with_borrow(|c| c.pinned).is_some() { 0 } else if moving.is_some() { flying } else if sweeping { GATHER.with_borrow(Vec::len) as u32 } else { 0 };
         let food = (save.garden.food.len() as u32).saturating_sub(pending);
         let colour = gathered.first().copied().unwrap_or(GEMS[1]);
         if place::pantry_locket(jw, pantry, food, &landings, m, now, &|c, w| produce(c, w * 1.1, 1.0, 0.0, colour)) {

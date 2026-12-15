@@ -19,10 +19,34 @@ pub fn pop(t: f32, t0: f32, dur: f32) -> f32 {
     1.0 + 2.70158 * (u - 1.0).powi(3) + 1.70158 * (u - 1.0).powi(2)
 }
 
-/// Seconds since the screen opened (`since` is `get_time()` at that moment), for the lockets blooming in one by one and
-/// the plant popping in.
-pub fn opened(since: &Local<f64>) -> f32 {
-    (get_time() - since.get()) as f32
+/// A place's opening clock: when it opened (a launch straight into it counts as long ago, so it shows settled), the
+/// desktop-shot holds on that opening (SIGILS_PAGE_T) and on its moment (SIGILS_*MOMENT).
+pub struct PlaceClock {
+    pub open: f64,
+    pub held: Option<f32>,
+    pub pinned: Option<f32>,
+}
+
+impl PlaceClock {
+    pub const fn new() -> Self {
+        Self { open: -9.0, held: None, pinned: None }
+    }
+
+    /// The place is opening now (or held `held` seconds in, for shots).
+    pub fn open(&mut self, held: Option<f32>) {
+        self.open = get_time();
+        self.held = held;
+    }
+
+    /// Seconds since the place opened, for the lockets blooming in one by one and the plant popping in.
+    pub fn elapsed(&self) -> f32 {
+        self.held.unwrap_or_else(|| (get_time() - self.open) as f32)
+    }
+
+    /// Desktop testing: holds the moment `t` seconds in, to shoot it.
+    pub fn pin(&mut self, t: f32) {
+        self.pinned = Some(t);
+    }
 }
 
 /// Fills the lancet `pts` of hero `r` with `colour_at` (a colour for each point of the arch), as a fan from the centre.
