@@ -7,8 +7,8 @@ use crate::luck::Tier;
 use crate::kitchen::{Dish, Flavour};
 use crate::Save;
 
-/// Pearls in the meter (the Feed mockup's ten).
-pub const FULL: u32 = 10;
+/// Stars in the meter: four, so the sim's default month gives about a heart a day (#1231).
+pub const FULL: u32 = 4;
 /// Energy one food gives. Every food plant gives the same.
 pub const PER_FOOD: u32 = 1;
 
@@ -299,8 +299,8 @@ mod tests {
         s.kitchen.dishes[Dish::Punch as usize] = 1;
         assert_eq!((dish_stars(Dish::Punch), dish_stars(Dish::BerryBowl), dish_stars(Dish::Shortcake)), (1, 2, 3));
         assert_eq!(Dish::ALL.iter().filter(|d| d.is_fallback()).map(|&d| dish_stars(d)).collect::<Vec<_>>(), [1; 4], "she loves a fallback least");
-        s.garden.energy = 8;
-        let Fed::Gift(Pack::Seed(seed)) = s.feed_dish(Dish::Shortcake) else { panic!("8 + 3 fills the heart") };
+        s.garden.energy = FULL - 2;
+        let Fed::Gift(Pack::Seed(seed)) = s.feed_dish(Dish::Shortcake) else { panic!("two short + 3 fills the heart") };
         assert_eq!((s.garden.energy, s.garden.seeds.clone(), s.kitchen.dishes[Dish::Shortcake as usize]), (1, vec![seed], 1));
         assert_eq!(s.feed_dish(Dish::Punch), Fed::Ate);
         assert_eq!(s.garden.energy, 2);
@@ -354,14 +354,14 @@ mod tests {
     fn time_away_leaves_energy_unchanged() {
         let mut s = Save::new();
         s.garden.food = vec![Species::Corn; 4];
-        (0..4).for_each(|_| assert_eq!(s.feed(Species::Corn), Fed::Ate));
+        (0..FULL - 1).for_each(|_| assert_eq!(s.feed(Species::Corn), Fed::Ate));
         let t0 = 1_700_000_000;
         s.rewards.touch(t0);
         // a month away, a launch, a settle and a reload
         s.rewards.touch(t0 + 30 * 86_400);
         s.settle(t0 + 30 * 86_400, 0);
         let back = Save::from_json(&s.to_json()).unwrap();
-        assert_eq!(back.garden.energy, 4 * PER_FOOD);
+        assert_eq!(back.garden.energy, (FULL - 1) * PER_FOOD);
     }
 
     #[test]

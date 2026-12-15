@@ -264,7 +264,7 @@ pub fn draw(pick: &mut FeedPick, save: &mut Save, store: &Store, me: &Bumbleina,
 
     sheet(&k, 324.0);
 
-    // her energy: a heart of ten stars, lit by what she eats
+    // her energy: a heart of four stars, lit by what she eats
     let energy = save.garden.energy;
     let heart = k.p(78.0, 434.0);
     let (lit, pop) = stars(fed, energy);
@@ -711,17 +711,17 @@ mod tests {
     #[test]
     fn a_meals_star_lights_when_its_light_lands_and_a_gift_empties_the_heart() {
         let _serial = crate::ui::local::serial();
-        let f = Fed { at: 0.0, bowl: Vec2::ZERO, star: 3, n: 1, food: Food::Crop(Species::ALL[0]), gift: false, wish: false };
-        assert_eq!(stars(Some((f, 1.0)), 4).0, 3);
-        assert_eq!(stars(Some((f, 2.0)), 4).0, 4);
-        assert!(stars(Some((f, 2.0)), 4).1(3) > 0.0 && stars(Some((f, 2.0)), 4).1(2) == 0.0);
-        let g = Fed { gift: true, star: 9, ..f };
-        let d = Fed { star: 3, n: 3, food: Food::Dish(Dish::Shortcake), ..f }; // a 3-ingredient dish lights stars 3, 4 and 5
-        assert_eq!((stars(Some((d, 1.0)), 6).0, stars(Some((d, 2.0)), 6).0), (3, 6));
-        assert!((3..6).all(|i| stars(Some((d, 2.0)), 6).1(i) > 0.0) && stars(Some((d, 2.0)), 6).1(6) == 0.0);
-        assert_eq!([1.0, 2.2, 3.0].map(|t| stars(Some((g, t)), 0).0), [9, 10, 0]);
+        let f = Fed { at: 0.0, bowl: Vec2::ZERO, star: 2, n: 1, food: Food::Crop(Species::ALL[0]), gift: false, wish: false };
+        assert_eq!(stars(Some((f, 1.0)), 3).0, 2);
+        assert_eq!(stars(Some((f, 2.0)), 3).0, 3);
+        assert!(stars(Some((f, 2.0)), 3).1(2) > 0.0 && stars(Some((f, 2.0)), 3).1(1) == 0.0);
+        let g = Fed { gift: true, star: 3, ..f };
+        let d = Fed { star: 0, n: 3, food: Food::Dish(Dish::Shortcake), ..f }; // a 3-ingredient dish lights stars 0, 1 and 2
+        assert_eq!((stars(Some((d, 1.0)), 3).0, stars(Some((d, 2.0)), 3).0), (0, 3));
+        assert!((0..3).all(|i| stars(Some((d, 2.0)), 3).1(i) > 0.0) && stars(Some((d, 2.0)), 3).1(3) == 0.0);
+        assert_eq!([1.0, 2.2, 3.0].map(|t| stars(Some((g, t)), 0).0), [3, FULL, 0]);
         let w = Fed { wish: true, ..f };
-        assert_eq!(stars(Some((w, 1.0)), 4).0, 4); // a wish lights nothing
+        assert_eq!(stars(Some((w, 1.0)), 3).0, 3); // a wish lights nothing
     }
 
     #[test]

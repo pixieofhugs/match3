@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 pub const CRYSTAL_MIN: u32 = 40;
 /// Focus minutes a mushroom takes, the same as a garden bloom.
 pub const MUSHROOM_MIN: u32 = crate::garden::BLOOM_MIN;
+/// The charm bench stops setting crystals into charms while the satchel holds this many (#1231); the crystal waits, grown.
+pub const BENCH_CAP: u32 = 10;
 /// The first nooks grow crystals, the rest mushrooms.
 pub const CRYSTAL_NOOKS: usize = 3;
 pub const NOOKS: usize = 6;
@@ -23,6 +25,11 @@ pub const MELT: [u32; 6] = [30, 36, 42, 60, 52, 46];
 /// Starshine crystal `c` melts into.
 pub fn melts_into(c: Crystal, shimmer: bool) -> u32 {
     MELT[Crystal::ALL.iter().position(|&x| x == c).unwrap_or(0)] * if shimmer { 3 } else { 1 }
+}
+
+/// Whether the satchel holds enough charms that the bench rests.
+pub fn satchel_full(s: &Satchel) -> bool {
+    s.uses.iter().sum::<u32>() >= BENCH_CAP
 }
 
 /// The satchel item `c`'s magic sets into.
@@ -176,8 +183,11 @@ impl Caves {
 
     /// The charm bench: sets the magic of the grown crystal in nook `i` into one use of its charm (`charm_of`), and the
     /// crystal goes back to a baby. Returns the satchel item (`charm_for`), or None (nothing changes) unless it is a
-    /// grown crystal and some charm is unlocked.
+    /// grown crystal, some charm is unlocked and the satchel is not full (`satchel_full`).
     pub fn bench(&mut self, i: usize, s: &mut Satchel) -> Option<usize> {
+        if satchel_full(s) {
+            return None;
+        }
         let Some(Bud::Crystal(c)) = self.nooks[i].bud.filter(|_| self.ready(i)) else { return None };
         let k = charm_for(c, &s.unlocked)?;
         s.give_back(k);
@@ -321,9 +331,24 @@ mod tests {
         assert_eq!((c.nooks[0].bud, c.left(0), c.nooks[0].regrowing), (Some(Bud::Crystal(Crystal::Ruby)), Some(CRYSTAL_MIN), true));
         assert_eq!(c.bench(0, &mut s), None, "a baby has no magic yet");
         c.credit(CRYSTAL_MIN);
+        s.uses = [0; ITEMS]; // the free uses would fill the bench's cap
         assert_eq!(c.bench(0, &mut s), Some(2), "grown again");
         assert_eq!(charm_of(Crystal::Amethyst), 4);
         assert_eq!(crate::satchel::NAMES[4], "star charm");
+    }
+
+    #[test]
+    fn the_bench_rests_while_the_satchel_holds_ten_charms_and_the_crystal_waits_grown() {
+        let mut c = Caves::default();
+        c.nooks[0] = Nook { bud: Some(Bud::Crystal(Crystal::Ruby)), grown: CRYSTAL_MIN, ..Default::default() };
+        let mut s = Satchel::default();
+        s.unlock(16);
+        s.uses = [0; ITEMS];
+        s.uses[2] = BENCH_CAP;
+        assert_eq!(c.bench(0, &mut s), None, "full");
+        assert!(c.ready(0) && !c.nooks[0].regrowing, "the crystal waits, grown");
+        assert!(s.spend(2));
+        assert_eq!(c.bench(0, &mut s), Some(2), "a use below the cap wakes the bench");
     }
 
     #[test]
