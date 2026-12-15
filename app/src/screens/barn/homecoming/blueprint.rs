@@ -183,6 +183,7 @@ mod tests {
     use super::*;
     #[test]
     fn the_light_reaches_both_walls_below_the_arch_shoulders() {
+        let _serial = crate::ui::local::serial();
         let arch = lancet_pts(Rect::new(52., 100., 286., 430.));
         assert_eq!(span(&arch, 420.), Some((52., 338.)));
     }

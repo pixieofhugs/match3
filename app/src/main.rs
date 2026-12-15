@@ -13,6 +13,7 @@ mod stage;
 mod store;
 mod tour;
 mod ui;
+use ui::motion;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use crate::ui::local::Local;
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
@@ -35,6 +36,8 @@ use ui::goal::*;
 // explicit, so it wins over the macroquad prelude's PINK
 use ui::theme::PINK;
 
+/// How long Main shows a newly woken thing's line (#1132).
+const WAKE_SECS: f64 = 3.0;
 const PRAISE: [&str; 5] = ["sweet", "lovely", "wonderful", "magical", "iconic"];
 
 #[derive(Clone)]
@@ -677,7 +680,7 @@ impl Board {
 }
 
 /// The current screen transition (#90): how backdrops fade, and whether taps are held.
-static SHOWN: Local<(screen::Shown, bool)> = Local::new((screen::SETTLED, false));
+static SHOWN: Local<(motion::Shown, bool)> = Local::new((motion::SETTLED, false));
 /// A button's tick waits for the end of the frame, so a bigger sound for the same press can replace it (#250).
 static TICK: Local<bool> = Local::new(false);
 /// A press that counts as a tap: none while a screen is coming in or going out, or on Bumbleina's bubble.
@@ -701,12 +704,12 @@ fn backdrop(c: Color) {
     pop_camera_state();
 }
 /// Draws what follows in the transition's pose; `unpose` puts the camera back and adds the veil.
-fn pose(s: screen::Shown) {
+fn pose(s: motion::Shown) {
     let (w, h) = (screen_width(), screen_height());
     let z = 2.0 * s.scale;
     set_camera(&Camera2D { target: vec2(w, h) / 2.0, zoom: vec2(z / w, z / h), offset: vec2(0.0, -2.0 * s.rise), ..Default::default() });
 }
-fn unpose(s: screen::Shown) {
+fn unpose(s: motion::Shown) {
     set_default_camera();
     let (w, h) = (screen_width(), screen_height());
     draw_rectangle(0.0, 0.0, w, h, fade(NIGHT, s.veil));
@@ -863,7 +866,7 @@ fn spare_sparks(pl: &mut Play, u: f32, dt: f32, tap: bool) {
     if !pl.game.won() || !pl.credited || pl.sparked {
         return;
     }
-    if pl.spare == 0 || screen::reduced() {
+    if pl.spare == 0 || motion::reduced() {
         pl.game.moves_left = 0;
         pl.sparked = true;
         return;
@@ -1346,6 +1349,7 @@ async fn main() {
         (0..=m * 12).for_each(|i| _ = save.today.tick(clock.now + i * 5, screens::focus_done::local_offset(clock.now), true));
     }
     let mut from: Vec<Screen> = vec![]; // the screens that opened this one, nearest last (a place, Pause, BankEmpty), so closing returns there
+    let mut fresh: Option<(coven_meta::wake::Wake, f64)> = None; // the wake this visit introduced (#1132) and when; Main shows its line for WAKE_SECS
     let mut nudge = false; // the stop nudge (#107) is up over Win or OutOfMoves
     let mut access = screens::focus_setup::Access::new();
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
@@ -1379,13 +1383,13 @@ async fn main() {
         Ok("journal") => Screen::Journal,
         // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
         Ok("reunion") => Screen::Reunion,
-        Ok("create") => Screen::Create,
+        Ok("create") if test_run => Screen::Create, // these write the save: only on a test bank
         Ok("bankempty") => Screen::BankEmpty,
         Ok("breakover") => Screen::BreakOver,
         Ok("home") => Screen::Home, // with SIGILS_WINS=100 (#1039)
-        Ok("edit") => Screen::Edit,
+        Ok("edit") if test_run => Screen::Edit,
         // a first-launch beat by name (sky, fall, hatch, name, who, breathe, cast), with a fresh SIGILS_BANK save
-        Ok(b) if screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
+        Ok(b) if test_run && screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
             Screen::Onboard(screen::Beat::ALL.into_iter().find(|x| format!("{x:?}").eq_ignore_ascii_case(b)).unwrap_or(screen::Beat::Sky))
         }
         _ => match screen::first(store.unreadable, save.bumbleina.is_some(), save.gifted, save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
@@ -1849,12 +1853,12 @@ async fn main() {
             next_frame().await;
             continue;
         }
-        screen::set_reduced(save.calm);
+        motion::set_reduced(save.calm);
         let shown = flow.shown(mode);
         SHOWN.set((shown, flow.busy(mode)));
-        let stars = mode.motion() == screen::Motion::Stars;
+        let stars = mode.motion() == motion::Motion::Stars;
         stage::begin(stars, flow.since, flow.going.is_some(), page_pin());
-        if mode.motion() == screen::Motion::Popup {
+        if mode.motion() == motion::Motion::Popup {
             stage::popup(flow.since, flow.going.is_some(), page_pin());
         } else if mode == Screen::Win {
             stage::popup(screens::win::win_pin().filter(|_| flow.going.is_none()).unwrap_or(flow.since), flow.going.is_some(), None);
@@ -1931,7 +1935,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today) && save.journal_declined != Some(today);
-                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, bee, save.doing());
+                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, bee, save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).and_then(|f| f.0.line()));
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -2337,6 +2341,14 @@ async fn main() {
             if nudge {
                 save.today.mark_nudged();
                 store.write(&save);
+            }
+            if to != mode && (to == Screen::Main || (to == Screen::FocusDone && save.news().is_empty())) {
+                let moment = if to == Screen::Main { coven_meta::wake::Moment::Main } else { coven_meta::wake::Moment::FocusDone };
+                fresh = coven_meta::wake::take(&mut save, moment, coven_meta::bonus::day(clock.now, screens::focus_done::local_offset(clock.now))).map(|w| (w, get_time()));
+                if let Some((w, _)) = fresh {
+                    log::log("wake", &format!("{w:?}"));
+                    store.write(&save);
+                }
             }
             if visits_place(to) {
                 save.wins_since_place = 0; // she visited a place (#904)
@@ -3157,9 +3169,9 @@ mod tests {
         pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
         (pl.credited, pl.spare) = (true, 3);
         assert_eq!(end_due(&mut pl), None, "the finale has not run");
-        screen::set_reduced(true);
+        motion::set_reduced(true);
         spare_sparks(&mut pl, 1.0, 0.0, false);
-        screen::set_reduced(false);
+        motion::set_reduced(false);
         assert!(pl.game.moves_left == 0 && pl.sparked);
         assert_eq!(end_due(&mut pl), Some(true));
     }

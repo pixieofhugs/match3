@@ -11,10 +11,10 @@ pub(crate) fn way_home_lines() -> [String; 2] {
 /// progress (`kingdom` is levels won and levels there are) and the level to play. Her chibi (the wardrobe is not built, so
 /// a tap says so), her wish, the journal on its own place, and Play in the middle of four lockets on one orbit: Focus,
 /// Feed, the House and the Map (#578; the places live in those two).
-/// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
+/// `wake`: a newly woken thing's line (#1132), which replaces her thoughts while it shows. `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
 /// unbroken, so a gem on the Focus locket opens it (#259). `map_ready`: something waits at a place outside (#592). `step`: the locket of the place next_step leads to breathes a lantern glow (#904).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, map_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: crate::chibi::Art, doing: coven_meta::next::Activity) -> Option<Event> {
+pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, map_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: crate::chibi::Art, doing: coven_meta::next::Activity, wake: Option<&str>) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -96,6 +96,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     // her thoughts' note overlaps her wide sprite; a tap there opens the wish, not the wardrobe line
     let next = screens::thoughts::next_place(player).map(|(at, name)| (at, super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(name), super::focus_done::Form::Sentence)));
     let thoughts = screens::thoughts::list(wish, screens::thoughts::plant_soon(garden), ask, next);
+    let thoughts = wake.map_or(thoughts, |line| vec![line.to_string()]);
     let note = screens::thoughts::rect(&k, k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) {
         blocked(glass, "my wardrobe is still being sewn ✨");
@@ -104,7 +105,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     // Bumbleina's wish (#14), pointing to her face
     // her thoughts take turns (#661); a hint or why-not bubble takes over while it's up
     let tapped_thought = screens::thoughts::draw(&k, note, screens::her_face().unwrap_or(glass.center()), &thoughts, now);
-    if tapped_thought == Some(0) && !wish.is_empty() {
+    if tapped_thought == Some(0) && !wish.is_empty() && wake.is_none() {
         let step = garden.wish_step(caves, want);
         let (lines, go) = wish_card(want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, Some(1)); // her one line, lit

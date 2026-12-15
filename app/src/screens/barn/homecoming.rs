@@ -1,5 +1,6 @@
 //! Playable #1062/#1063 motion study. A test bank supplies the two material payments
 //! and the first visit after focus until #448 supplies those events from the save.
+use crate::ui::motion;
 use super::*;
 use crate::ui::light;
 use std::cell::OnceCell;
@@ -71,7 +72,7 @@ impl Preview {
 
     pub(crate) fn draw(&mut self, jw: &Jewels) -> Option<Event> {
         let k = Mock::new();
-        let (m, now, calm) = (k.m, get_time() as f32, screen::reduced());
+        let (m, now, calm) = (k.m, get_time() as f32, motion::reduced());
         let counter = 12 - if self.build.paid[1] { MATERIALS[1] } else { 0 };
         let back = header(jw, &k, "the barn", true, Some((SUN, counter)));
         lights(&k, now);
@@ -227,6 +228,7 @@ mod tests {
     use super::*;
     #[test]
     fn two_fast_swishes_continue_from_the_visible_line_and_pay_each_material_once() {
+        let _serial = crate::ui::local::serial();
         let mut b = Build::default();
         b.pay(1, 1.);
         let visible = b.progress(1.22);

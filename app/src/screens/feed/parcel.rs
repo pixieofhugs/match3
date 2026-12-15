@@ -1,4 +1,5 @@
 //! The timed Feed parcel for #1057. The preview supplies the result that #447 will roll.
+use crate::ui::motion;
 use super::super::place::ease;
 use super::super::*;
 use crate::ui::light;
@@ -88,7 +89,7 @@ impl Preview {
         let tap = crate::tap_now().then(pointer);
         let parcel = tap.is_some_and(|p| k.r(121., 463., 148., 165.).contains(p));
         let replay = tap.is_some_and(|p| k.r(317., 407., 54., 54.).contains(p));
-        self.advance(now, tap.is_some(), parcel, replay, screen::reduced(), sound)
+        self.advance(now, tap.is_some(), parcel, replay, motion::reduced(), sound)
     }
 
     fn advance(

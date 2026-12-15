@@ -317,7 +317,7 @@ fn marks(hit: &Hit) -> (Option<&'static str>, u32, Option<(Crystal, usize)>) {
 /// The sweep reaches nook `i`: picks the mushroom, sets the crystal into the bench, or helps a growing nook along.
 fn sweep_one(save: &mut Save, i: usize) -> Option<Hit> {
     match save.caves.nooks[i].bud {
-        Some(Bud::Crystal(c)) => save.caves.bench(i, &mut save.satchel).map(|k| Hit::Set(c, k)),
+        Some(Bud::Crystal(c)) => save.bench_crystal(i).map(|(k, _)| Hit::Set(c, k)),
         Some(Bud::Plant(_)) => save.caves.pick(i, &mut save.garden).map(Hit::Picked),
         None => None,
     }
@@ -400,7 +400,7 @@ fn act(save: &mut Save, store: &Store, i: usize) {
             }
         }
         // #691: the bench is the only use that works, so the plate goes straight to its moment (no menu to dismiss)
-        (Some(Bud::Crystal(c)), true) => match save.caves.bench(i, &mut save.satchel) {
+        (Some(Bud::Crystal(c)), true) => match save.bench_crystal(i).map(|p| p.0) {
             Some(k) => {
                 store.write(save);
                 MOMENT.set(Some((get_time(), i, Bud::Crystal(c), Some(k))));
@@ -735,6 +735,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut s = grown_save();
         s.garden.mana[VIOLET] = 1;
+        s.rewards.rng = 3; // no shimmer crystal in this one (#447)
         let before: u32 = s.satchel.uses.iter().sum();
         assert!((1..=4).all(|i| sweeps(&s, i)) && !sweeps(&s, 0));
         assert!(matches!(sweep_one(&mut s, 1), Some(Hit::Set(..))) && matches!(sweep_one(&mut s, 2), Some(Hit::Set(..))));
