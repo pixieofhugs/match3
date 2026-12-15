@@ -72,6 +72,11 @@ pub fn row(jw: &Jewels, k: &Mock, y: f32, charms: &[BodyCharm], look: &dyn Fn(us
     row_at(jw, k, y, false, charms, look, label, count)
 }
 
+/// Where charm `j` of `n` hangs in `row` at mock y `y`, without its sway.
+pub fn charm_at(k: &Mock, y: f32, n: usize, j: usize) -> Vec2 {
+    garland(k.p(30.0, y), k.p(360.0, y), 22.0 * k.m, 24, 4, k.m)((j as f32 + 0.5) / n as f32) + vec2(0.0, 46.0 * k.m)
+}
+
 /// `row`, and with `level` every charm (so every label) hangs at the same height, 46 under the garland's ends.
 #[allow(clippy::too_many_arguments)]
 pub fn row_at(jw: &Jewels, k: &Mock, y: f32, level: bool, charms: &[BodyCharm], look: &dyn Fn(usize) -> Lit, label: &dyn Fn(usize) -> String, count: &dyn Fn(usize) -> u32) -> Option<(usize, Vec2)> {

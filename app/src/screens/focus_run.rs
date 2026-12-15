@@ -46,6 +46,8 @@ pub struct Clock {
     phase: Option<Phase>,
     /// Set when the focus runs out by itself, wherever the player is; main.rs routes it to FocusDone (or BreakOver) and clears it there (#70).
     pub ran_out: bool,
+    /// Set when the break runs out by itself in front of her (#903); main.rs rings the bell and clears it.
+    pub break_out: bool,
     /// Whether the app is in front, from macroquad's minimize and restore events (Android's pause and resume).
     front: Front,
     sub: usize,
@@ -73,7 +75,7 @@ impl Clock {
     pub fn new() -> Clock {
         let r = miniquad::date::now();
         let sub = utils::register_input_subscriber();
-        Clock { now: r as u64, real0: r, scale: 1.0, skip: 0.0, last: r as u64, prev: r as u64, saved: None, bells: (None, None), phase: None, ran_out: false, front: Front(true), sub, down: false, woke: false }
+        Clock { now: r as u64, real0: r, scale: 1.0, skip: 0.0, last: r as u64, prev: r as u64, saved: None, bells: (None, None), phase: None, ran_out: false, break_out: false, front: Front(true), sub, down: false, woke: false }
     }
 
     /// Re-anchors the wall-time fields to the real clock (the ghost restores a snapshot's past, which would read as a long background gap).
@@ -124,6 +126,7 @@ impl Clock {
             save.today.focused(self.now, super::focus_done::local_offset(self.now), due);
             let phase = s.phase(self.now);
             self.ran_out |= focus::ran_out(self.phase, phase, s.ended.is_some());
+            self.break_out |= self.phase == Some(Phase::OnBreak) && phase == Phase::Done && s.ended.is_none() && !focus::backgrounded(last, self.now);
             self.phase = Some(phase);
         }
         // the phone's bells at the focus's end and the break's end (#106)

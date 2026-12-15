@@ -42,15 +42,22 @@ public class BellReceiver extends BroadcastReceiver {
         c.getSharedPreferences("bell", Context.MODE_PRIVATE).edit().remove("at" + (brk ? 1 : 0)).apply();
         if (appInFront) return;
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("bell", "Focus bell", NotificationManager.IMPORTANCE_HIGH));
+        // channels are immutable once made, so the soft three-pulse buzz lives on a new id and the old one goes (#903)
+        nm.deleteNotificationChannel("bell");
+        NotificationChannel ch = new NotificationChannel("bell2", "Focus bell", NotificationManager.IMPORTANCE_HIGH);
+        ch.enableVibration(true);
+        ch.setVibrationPattern(new long[] {0, 120, 200, 120, 200, 120});
+        nm.createNotificationChannel(ch);
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        nm.notify(1, new Notification.Builder(c, "bell")
+        Notification n = new Notification.Builder(c, "bell2")
             .setSmallIcon(android.R.drawable.star_on)
             .setCategory(Notification.CATEGORY_ALARM) // a timer's bell; without it Android 17 files it under "Suggested"
             .setContentTitle(brk ? "Break's done ✨" : "Focus session finished ✨")
             .setContentText(brk ? "Ready when you are~" : "The spell circle is full! Come take your break~")
             .setContentIntent(open)
             .setAutoCancel(true)
-            .build());
+            .build();
+        n.flags |= Notification.FLAG_INSISTENT; // repeats until opened; onResume's cancel(1) stops it once she's back
+        nm.notify(1, n);
     }
 }
