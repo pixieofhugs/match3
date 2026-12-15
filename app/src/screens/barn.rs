@@ -28,9 +28,6 @@ pub(crate) const NAMES: [&str; 4] = ["Pip", "Clover", "the Hums", "Nimbus"];
 pub(crate) fn name(barn: &Barn, a: Animal) -> &str {
     Some(barn.names[a as usize].as_str()).filter(|n| !n.is_empty()).unwrap_or(NAMES[a as usize])
 }
-/// Where each picture's own painted ground begins, as a fraction of its height (measured from the PNGs; measure again
-/// if the art changes), so it is trimmed off and only the animal moves while the coded straw stays put. Cow, hive and sheep have the mound cut out of the PNG (tools/art/trim_mound.py) and crop at their lowest opaque row; the hen keeps a crop because her legs are as dark as the mound outline.
-const ANIMAL_GROUND: [f32; 4] = [0.878, 0.931, 0.871, 0.886];
 
 static PICK: Local<usize> = Local::new(0);
 static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
@@ -680,16 +677,14 @@ fn basket(r: Rect, who: Animal, shown: u32, m: f32) {
     draw_ellipse(bc.x, top, w0 / 2.0, 4.0 * m, 0.0, PAIL_RIM);
 }
 
-/// An animal with its painted grass trimmed off, its feet at `foot`, `w` wide. `squash` > 0 squashes, `breath`
+/// Draw the animal with its feet at `foot` and its sprite `w` wide. `squash` > 0 squashes, `breath`
 /// stretches it a hair; both keep the feet planted.
 fn beast(who: Animal, shimmer: bool, foot: Vec2, w: f32, squash: f32, breath: f32, a: f32) {
     ART.with(|t| {
         let t = &t[art_index(who, shimmer)];
         let (sx, sy) = (1.0 + squash - breath * 0.5, 1.0 - squash + breath);
-        let keep = t.height() * if shimmer { 1.0 } else { ANIMAL_GROUND[who as usize] };
-        let (dw, dh) = (w * sx, w * keep / t.width() * sy);
-        let source = Some(Rect::new(0.0, 0.0, t.width(), keep));
-        draw_texture_ex(t, foot.x - dw / 2.0, foot.y - dh, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(dw, dh)), source, ..Default::default() });
+        let (dw, dh) = (w * sx, w * t.height() / t.width() * sy);
+        draw_texture_ex(t, foot.x - dw / 2.0, foot.y - dh, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(dw, dh)), ..Default::default() });
     });
 }
 

@@ -72,9 +72,9 @@ impl Homecoming {
             jw.glow(center, w * 0.67, fade(GEMS[Gem::VIOLET], 0.43 * alpha));
         }
         let body = p - vec2(0., swing.abs() * (if hen { 4.8 } else { 3.9 }) * m);
-        let draw = |tex: &Texture2D, keep: f32| posed(tex, keep, body, w, swing, joy, alpha);
+        let draw = |tex: &Texture2D| posed(tex, body, w, swing, joy, alpha);
         if self.shimmer {
-            draw(&shimmer_art(who), 1.0);
+            draw(&shimmer_art(who));
             for i in 0..11 {
                 let theta = TAU * i as f32 / 11. + if calm { 0. } else { age * 0.47 };
                 let star = center + vec2(theta.cos() * w * 0.50, theta.sin() * w * 0.39);
@@ -82,7 +82,7 @@ impl Homecoming {
                 icon::draw(Icon::Sparkle, star, (2.5 + 3. * tw) * m, fade(MOONLIT, alpha * (0.42 + 0.52 * tw)));
             }
         } else {
-            ART.with(|art| draw(&art[who as usize], ANIMAL_GROUND[who as usize]));
+            ART.with(|art| draw(&art[who as usize]));
         }
         unsafe { get_internal_gl() }.quad_gl.scissor(None);
     }
@@ -90,10 +90,10 @@ impl Homecoming {
 
 /// A small mesh flexes the feet in opposition. The happy wiggle runs through
 /// the head and wings, dropping to zero at the planted feet.
-fn posed(tex: &Texture2D, keep: f32, foot: Vec2, w: f32, swing: f32, joy: f32, alpha: f32) {
+fn posed(tex: &Texture2D, foot: Vec2, w: f32, swing: f32, joy: f32, alpha: f32) {
     const COLS: usize = 12;
     const ROWS: usize = 12;
-    let h = w * tex.height() * keep / tex.width();
+    let h = w * tex.height() / tex.width();
     let mut mesh = Mesh {
         vertices: Vec::with_capacity((COLS + 1) * (ROWS + 1)),
         indices: Vec::with_capacity(6 * COLS * ROWS),
@@ -112,7 +112,7 @@ fn posed(tex: &Texture2D, keep: f32, foot: Vec2, w: f32, swing: f32, joy: f32, a
                     (x - 0.5) * w + w * (0.025 * step + 0.047 * joy * upper),
                     (y - 1.) * h - h * (0.041 * step.max(0.) + (x - 0.5) * 0.09 * joy * upper),
                 );
-            mesh.vertices.push(Vertex::new(at.x, at.y, 0., x, y * keep, fade(WHITE, alpha)));
+            mesh.vertices.push(Vertex::new(at.x, at.y, 0., x, y, fade(WHITE, alpha)));
             if row > 0 && col > 0 {
                 let i = (row * (COLS + 1) + col) as u16;
                 let a = i - (COLS + 2) as u16;
