@@ -59,8 +59,8 @@ fn turn_at(d: Vec2) -> f32 {
 // rects never overlap (tested).
 const DIAL_Y: f32 = 355.0;
 const MOONS_Y: f32 = 491.0;
-const MODE_Y: f32 = 519.0;
-const WARD_Y: f32 = 557.0;
+const MODE_Y: f32 = 528.0;
+const WARD_Y: f32 = 577.0;
 /// Bumbleina at the top left, and the cloud to her right (x, y, w, h). The charm garland (#898) hangs under the ward.
 pub const BEE: [f32; 4] = [-4.0, 63.0, 134.0, 165.0];
 const CLOUD: [f32; 4] = [142.0, 112.0, 238.0, 46.0];
@@ -183,7 +183,6 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, acces
     // the break: one moon a minute, no words
     waning_moons(k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
 
-    // the pill wins where its 44-px tap reaches into the ward's
     let picked = control::two_way(&k, 195.0, MODE_Y, ["gentle", "deep"], save.deep);
     // the ward: gentle keeps the listed apps out (silver lockets, dotted ring); deep lets only the listed in (gold, closed)
     let listed = if save.deep { &save.allow } else { &save.apps };
@@ -315,10 +314,12 @@ mod tests {
         let (card, begin) = (r(CARD), r(BEGIN));
         // the seal link's 44px rect, as wide as the column, in the card's slot
         let seal = control::link_hit(16.0, SEAL_LINK_Y, 13.0, 358.0, 1.0);
+        // the mode pill's 44px tap, below the dial's drag band
+        let pill = control::min_hit(Rect::new(195.0 - 72.5, MODE_Y - 10.5, 145.0, 21.0), control::MIN_HIT);
+        assert!(pill.y >= DIAL_Y + 104.0 * 1.45, "the pill's tap reaches the dial's drag band");
         for n in 0..=6 {
             let ward = ward_hit(195.0, WARD_Y, n, 1.0);
-            let pill = Rect::new(195.0 - 72.5, MODE_Y - 10.5, 145.0, 21.0);
-            for (a, b) in [(ward, card), (ward, begin), (card, begin), (ward, seal), (seal, begin), (pill, card)] {
+            for (a, b) in [(ward, card), (ward, begin), (card, begin), (ward, seal), (seal, begin), (pill, card), (pill, ward)] {
                 assert!(!a.overlaps(&b), "{a:?} overlaps {b:?} with {n} lockets");
             }
         }
