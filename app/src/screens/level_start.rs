@@ -97,7 +97,7 @@ pub(crate) fn draw(pl: &mut Play, level: usize, replay: bool, hard: bool, jw: &J
     let par = screens::par_frac(level, pl.game.moves_left);
     if par.is_some() {
         let u = 96.0 * m / 150.0;
-        screens::mana_orb(c, 74.0 * u, 1.0, now, 0.0, par, u);
+        screens::mana_orb(c, 74.0 * u, 1.0, now, 0.0, par, None, u);
         text(Style::BigNumber.px(0.253 * 96.0 * m).tint(WHITE).drop(Drop::Mana(2.0)), &pl.game.moves_left.to_string(), vec2(c.x, c.y + 0.04 * 96.0 * m), 0.5);
         text(Style::Body.px(0.113 * 96.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), moves_caption(bank), vec2(c.x, c.y + 0.227 * 96.0 * m), 0.5);
     }

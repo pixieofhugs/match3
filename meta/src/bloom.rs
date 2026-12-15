@@ -31,7 +31,12 @@ impl Garden {
     /// Grows every bud not yet bloomed by the session's `min` paid minutes and blooms those that reach `BLOOM_MIN`.
     /// Only `Save::settle` calls it, when a focus session settles. A session of `LONG_MIN` or more is long;
     /// `roll` is the save's seeded RNG. Returns the new blooms.
-    pub fn bloom(&mut self, min: u32, mut roll: impl FnMut() -> u64) -> Vec<Bloom> {
+    pub fn bloom(&mut self, min: u32, roll: impl FnMut() -> u64) -> Vec<Bloom> {
+        self.bloom_with(min, 1, roll)
+    }
+
+    /// `bloom` at `boost` (an attuned focus, #449): the shimmer odds and the pity count both run that many times faster.
+    pub fn bloom_with(&mut self, min: u32, boost: u64, mut roll: impl FnMut() -> u64) -> Vec<Bloom> {
         let long = min >= LONG_MIN;
         let mut out = vec![];
         self.grown.resize(self.pots.len().max(self.grown.len()), 0);
@@ -47,8 +52,8 @@ impl Garden {
             let mut b = Bloom { pot, shimmer: false, new: false, seen: false };
             // crystals bloom too, but they aren't collectibles
             if let Bud::Plant(s) = bud {
-                b.shimmer = self.since_shimmer >= PITY || roll().is_multiple_of(if long { LONG_ODDS } else { SHIMMER_ODDS });
-                self.since_shimmer = if b.shimmer { 0 } else { self.since_shimmer + 1 };
+                b.shimmer = self.since_shimmer >= PITY || roll() % if long { LONG_ODDS } else { SHIMMER_ODDS } < boost;
+                self.since_shimmer = if b.shimmer { 0 } else { self.since_shimmer + boost as u32 };
                 b.new = !self.herbarium.contains(&s);
                 if b.new {
                     self.herbarium.push(s);

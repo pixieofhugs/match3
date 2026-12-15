@@ -82,6 +82,22 @@ const LIST_R: f32 = 22.0;
 const TRAY_TOP: f32 = 688.0;
 /// Whether the charm tray is up.
 static TRAY: Local<bool> = Local::new(false);
+/// The mana colour poured into the next session (#449).
+static ATTUNE: Local<Option<usize>> = Local::new(None);
+
+/// What each colour leans a session toward (#440), in her words, by `GEM_NAMES` order.
+const LEAN: [&str; 6] = ["a special gift", "a perfect dish", "golden eggs", "a shimmer bloom", "a bright idea", "a shimmer crystal"];
+
+/// The colour poured, if the mana for it is still there.
+fn attuned(save: &Save) -> Option<usize> {
+    ATTUNE.get().filter(|&g| !naps(g) && save.garden.mana[g] >= coven_meta::garden::POUR)
+}
+
+/// Rose and sun lean heart-gift tiers and golden produce, which nothing rolls yet (#447): their runes nap until then.
+fn naps(g: usize) -> bool {
+    use coven_meta::luck::{ROSE, SUN};
+    g == ROSE as usize || g == SUN as usize
+}
 
 /// Where slot `j` of `slots` hangs (its hook, then its charm's centre), in mock px.
 fn slot_at(j: usize, slots: usize) -> (Vec2, Vec2) {
@@ -260,7 +276,9 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
     // Bumbleina hovering at the top, her cloud under her
     chibi::draw(bee, chibi::Act::FocusSetup, k.r(BEE[0], BEE[1], BEE[2], BEE[3]));
     let cloud_r = k.r(CLOUD[0], CLOUD[1], CLOUD[2], CLOUD[3]);
-    let line = if save.deep { "only the good stuff, okay?" } else { "let's focus together!" };
+    let pour = attuned(save);
+    let lean = pour.map(|g| format!("let's focus for {}!", LEAN[g]));
+    let line = lean.as_deref().unwrap_or(if save.deep { "only the good stuff, okay?" } else { "let's focus together!" });
     super::cloud(&k, cloud_r, &[line], cloud_r.y + 12.0 * m, super::her_face().unwrap_or(k.p(60.0, 130.0)));
 
     // the spell to come, unlit: a full turn is an hour, one waiting star a minute clockwise from the top
@@ -269,7 +287,8 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
     // a drag starts only on a real press in the ring band (not a finger still down from the tap that opened this
     // screen); macroquad keeps the emulated mouse down after a cancelled touch, so no touches means lifted
     let down = is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty());
-    pick.1 = down && (pick.1 || pressed() && go && (0.55..1.45).contains(&(d.length() / rad)));
+    let on_rune = (0..6).any(|i| (pointer() - parts::spell_rune_at(sc, rad, i)).length() < 26.0 * m);
+    pick.1 = down && (pick.1 || pressed() && go && !on_rune && (0.55..1.45).contains(&(d.length() / rad)));
     if pick.1 {
         pick.0 = dial(pick.0, &mut pick.2, turn_at(d));
     } else {
@@ -284,6 +303,7 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
         start.map(|s| (1.0 - (now - s) / POP_SECS).max(0.0))
     });
     parts::spell(jw, sc, rad, n as usize, 0, parts::Spell::Dial { socks: lit, pop }, now, m);
+    runes(jw, save, sc, rad, go, now, m);
     // the break: one moon a minute, no words
     waning_moons(k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
 
@@ -328,8 +348,13 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
         }
     }
 
-    if Plate::new(k.r(BEGIN[0], BEGIN[1], BEGIN[2], BEGIN[3]), "begin", Gem::SKY).draw(jw).tapped && go {
+    let (label, gem) = pour.map_or(("begin".to_string(), Gem::SKY), |g| (format!("begin \u{b7} {}", coven_meta::garden::POUR), g));
+    if Plate::new(k.r(BEGIN[0], BEGIN[1], BEGIN[2], BEGIN[3]), &label, gem).draw(jw).tapped && go {
         self::begin(save, n, at);
+        if let Some(g) = pour {
+            save.attune(g as u8);
+        }
+        ATTUNE.set(None);
         ev = Some(Event::Begin);
     }
     ev = break_list(jw, &k, save, now).or(ev);
@@ -337,6 +362,32 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
         TRAY.set(false);
     }
     ev
+}
+
+/// The six runes as the picker (#449): unattuned ones breathe a faint ring, the poured one glows and the empty glass
+/// takes its colour; a tap pours it, clears it, or switches. `taps` is false while the tray covers them.
+fn runes(jw: &Jewels, save: &Save, sc: Vec2, rad: f32, taps: bool, now: f32, m: f32) {
+    let poured = attuned(save);
+    if let Some(g) = poured {
+        jw.glow(sc, rad * 0.5, fade(GEMS[g], 0.85 + 0.1 * (now * 2.0).sin()));
+    }
+    for i in 0..6 {
+        let p = parts::spell_rune_at(sc, rad, i);
+        if poured == Some(i) {
+            parts::attuned_rune(jw, p, i, m, now);
+        } else if poured.is_none() {
+            let b = if naps(i) { -0.5 } else { 0.5 + 0.5 * (now * 1.6 + i as f32 * 0.9).sin() };
+            outline(&circle_pts(p, (23.0 + 3.0 * b) * m, 32), 1.2 * m, fade(GEMS[i], 0.35 + 0.3 * b));
+        }
+        if !taps {
+            continue;
+        }
+        let hit = Rect::new(p.x - 22.0 * m, p.y - 22.0 * m, 44.0 * m, 44.0 * m);
+        let short = if naps(i) { Some("this rune is napping for now \u{2728}".to_string()) } else { (save.garden.mana[i] < coven_meta::garden::POUR).then(|| format!("needs {} {} {}", coven_meta::garden::POUR, coven_meta::garden::name(i as u8), coven_meta::garden::MANA)) };
+        if control::pick(hit, short.as_deref()) {
+            ATTUNE.set(if poured == Some(i) { None } else { Some(i) });
+        }
+    }
 }
 
 /// The break is a fifth of the focus.
@@ -367,6 +418,19 @@ fn sock_step((mut seen, mut start): Socks, lit: usize, now: f32) -> Socks {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rose_and_sun_nap_until_their_moments_roll() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.garden.mana = [9; 6];
+        let poured = |g| {
+            ATTUNE.set(Some(g));
+            attuned(&save)
+        };
+        assert_eq!((poured(0), poured(1), poured(2), poured(5)), (None, Some(1), None, Some(5)));
+        ATTUNE.set(None);
+    }
 
     #[test]
     fn a_socket_pops_as_the_dial_lights_it_and_not_as_it_dims() {

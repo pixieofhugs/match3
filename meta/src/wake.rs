@@ -4,7 +4,7 @@
 use crate::{copy, Save};
 use serde::{Deserialize, Serialize};
 
-/// Ladder rows 3 to 8, in the order they come out when several are due.
+/// Ladder rows 3 to 8 and 12, in the order they come out when several are due.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Wake {
@@ -18,6 +18,8 @@ pub enum Wake {
     Journal,
     /// The House locket at moon 2. Silent: the level-up card already said "kitchen".
     House,
+    /// The Caves, when the moon and the board have both reached them (`Save::caves_awake`).
+    Caves,
     /// Gentle/deep and the ward row, after 3 full sessions.
     Ward,
 }
@@ -29,7 +31,7 @@ pub enum Moment {
     FocusDone,
 }
 
-const ORDER: [Wake; 6] = [Wake::Moon, Wake::Garden, Wake::Feed, Wake::Journal, Wake::House, Wake::Ward];
+pub const ORDER: [Wake; 7] = [Wake::Moon, Wake::Garden, Wake::Feed, Wake::Journal, Wake::House, Wake::Caves, Wake::Ward];
 
 impl Wake {
     /// Her one line, or None for a silent wake. Show it with a glow and the guide hand on the new thing.
@@ -37,6 +39,7 @@ impl Wake {
         match self {
             Wake::Garden => Some(copy::wake::GARDEN),
             Wake::Feed => Some(copy::wake::FEED),
+            Wake::Caves => Some(copy::wake::CAVES),
             Wake::Ward => Some(copy::wake::WARD),
             _ => None,
         }
@@ -59,6 +62,7 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
         Wake::Feed => !save.garden.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0),
         Wake::Journal => save.moon_day.is_some_and(|d| day > d),
         Wake::House => save.progress.level() >= 2,
+        Wake::Caves => save.caves_awake(),
         Wake::Ward => save.rewards.sessions >= 3,
     }
 }
@@ -131,5 +135,19 @@ mod tests {
         s.woke = vec![Wake::Moon, Wake::Ward];
         let back = Save::from_json(&s.to_json()).unwrap();
         assert!(s.to_json().contains("\"moon\"") && back == s);
+    }
+
+    #[test]
+    fn the_caves_wake_on_main_only_when_the_moon_and_the_board_both_reach_them() {
+        let mut s = Save::fresh();
+        s.progress.xp = crate::xp::xp_for(crate::caves::wakes());
+        assert!(!s.caves_awake() && !s.caves_ready());
+        assert!((0..9).all(|_| take(&mut s, Moment::Main, 5) != Some(Wake::Caves)));
+        s.satchel.unlocked[0] = true;
+        assert!(s.caves_awake());
+        assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Caves));
+        let mut old = Save::new();
+        old.progress.xp = crate::xp::xp_for(crate::caves::wakes());
+        assert!(old.caves_awake(), "an old save needs no satchel item");
     }
 }
