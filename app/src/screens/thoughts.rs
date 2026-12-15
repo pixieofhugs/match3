@@ -69,7 +69,7 @@ pub fn plant_soon(g: &coven_meta::garden::Garden) -> bool {
 }
 
 /// The next place to wake above `level`: the level and its name.
-pub fn next_place(level: u32) -> Option<(u32, &'static str)> {
+pub fn next_place(level: u32) -> Option<(u32, coven_meta::xp::Place)> {
     coven_meta::xp::UNLOCKS.iter().find_map(|&(at, u)| match u {
         coven_meta::xp::Unlock::Place(name) if at > level => Some((at, name)),
         _ => None,
@@ -231,7 +231,7 @@ mod tests {
         let mut ripe = g(Bud::Plant(Species::Kale));
         ripe.grown = vec![coven_meta::garden::BLOOM_MIN - coven_meta::garden::BLOOM_MIN / 2];
         assert!(plant_soon(&ripe));
-        assert_eq!([next_place(1), next_place(2), next_place(4)], [Some((2, "kitchen")), Some((3, "barn")), None]);
+        assert_eq!([next_place(1), next_place(2), next_place(4)], [Some((2, coven_meta::xp::Place::Kitchen)), Some((3, coven_meta::xp::Place::Barn)), None]);
     }
 
     #[test]

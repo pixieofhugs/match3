@@ -1,18 +1,21 @@
 //! The recipe web's reach (#866): how many recipes are cookable at each player level, and how often 3 random crops from
 //! the seeds open when the Kitchen wakes cook one of them. `cargo run -q -p coven-meta --example reach`
+use coven_meta::barn::{Animal, Barn, Stage};
 use coven_meta::garden::Species;
 use coven_meta::kitchen::{wakes, Dish, Ingredient};
 use coven_meta::xp::seed_open;
 
 fn main() {
+    // every animal moved in the level it arrived
+    let grown = |l: u32| Barn { stages: Animal::ALL.map(|a| if l >= a.arrives() { Stage::Home } else { Stage::Empty }), ..Default::default() };
     let recipes: Vec<Dish> = Dish::ALL.into_iter().filter(|d| !d.ingredients().is_empty()).collect();
     println!("{} recipes", recipes.len());
     for level in 1..=10 {
-        println!("level {level:>2}: {:>2} cookable", recipes.iter().filter(|d| d.open(level)).count());
+        println!("level {level:>2}: {:>2} cookable", recipes.iter().filter(|d| d.open(level, &grown(level))).count());
     }
     let level = wakes();
     let pool: Vec<Species> = Species::ALL.into_iter().filter(|&s| seed_open(s, level)).collect();
-    let open: Vec<&Dish> = recipes.iter().filter(|d| d.open(level)).collect();
+    let open: Vec<&Dish> = recipes.iter().filter(|d| d.open(level, &grown(level))).collect();
     let n = pool.len();
     let hits = (0..n * n * n)
         .filter(|&k| {

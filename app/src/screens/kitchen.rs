@@ -839,7 +839,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         }
         let c = vec2(shelf.x(p) - page.w / 2.0 + page.w * (0.27 + 0.46 * (j % 2) as f32), page.y + (96.0 + 184.0 * (j / 2) as f32) * m);
         let known = save.kitchen.book.contains(&d);
-        let open = known || save.kitchen.revealed.contains(&d) || d.open(level);
+        let open = known || save.kitchen.revealed.contains(&d) || d.open(level, &save.barn);
         let gem = flavour_gem(d);
         if chosen == Some(d) {
             jw.glow(c + vec2(0.0, 20.0 * m), 100.0 * m, fade(GEMS[gem], 0.3));
