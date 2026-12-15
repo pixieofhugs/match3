@@ -403,6 +403,7 @@ mod loop_tests {
     use super::*;
     #[test]
     fn no_pop_at_the_wrap() {
+        let _serial = crate::ui::local::serial();
         for f in [bubble_alpha, steam_env] {
             assert!((f(0.99) - f(0.0)).abs() < 0.06 && (f(0.01) - f(0.0)).abs() < 0.06);
         }

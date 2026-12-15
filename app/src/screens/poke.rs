@@ -18,9 +18,13 @@ struct State {
     burst: Option<(f32, u32)>,
 }
 
-thread_local! {
-    static POKE: std::cell::RefCell<State> = std::cell::RefCell::default();
+impl State {
+    const fn new() -> Self {
+        Self { bag: Vec::new(), last: None, burst: None }
+    }
 }
+
+static POKE: Local<State> = Local::new(State::new());
 
 /// The next line of `n`: each once per round in a shuffled order, and never the one just said at a round's seam.
 /// `roll(k)` picks 0..k.
@@ -86,6 +90,7 @@ mod tests {
 
     #[test]
     fn every_line_once_per_round_and_no_repeat_at_the_seam() {
+        let _serial = crate::ui::local::serial();
         for seed in 0..40usize {
             let (mut bag, mut said, mut x) = (vec![], Vec::<usize>::new(), seed * 7 + 1);
             let mut roll = |k: usize| {

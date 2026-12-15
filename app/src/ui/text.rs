@@ -3,6 +3,7 @@
 //! A `Style` is a role (a title, a plate, a caption); it sets the face, the drop shadow, the colour and the size,
 //! and a caller may override the last two with `.px(size)` and `.tint(colour)`.
 use crate::stage::draw_text_ex;
+use crate::ui::local::Local;
 use crate::ui::icon::{self, Icon};
 use crate::ui::theme::*;
 use macroquad::prelude::*;
@@ -41,10 +42,10 @@ struct Metrics {
     scale: f32,
 }
 
+/// The hand `Face::Voice` writes in.
+static HAND: Local<usize> = Local::new(0);
 thread_local! {
     static FONTS: RefCell<Vec<(Font, Metrics)>> = const { RefCell::new(Vec::new()) };
-    /// The hand `Face::Voice` writes in.
-    static HAND: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Loads the family. `body_swap` (desktop testing) loads the Body face from the first hand's file, to see that every
@@ -513,9 +514,7 @@ pub fn text_box(p: impl Into<Pen>, s: &str, r: Rect, align: f32) {
 /// uploads no atlas (#314). Sizes scale with the window and the hand can change, so call it every frame: it does the
 /// work again only when one does.
 pub fn warm() {
-    thread_local! {
-        static AT: std::cell::Cell<(f32, f32, usize)> = const { std::cell::Cell::new((0.0, 0.0, 0)) };
-    }
+    static AT: Local<(f32, f32, usize)> = Local::new((0.0, 0.0, 0));
     let (m, dpi) = (crate::Mock::new().m, miniquad::window::dpi_scale());
     let at = (m, dpi, HAND.get());
     if AT.replace(at) == at {
@@ -543,6 +542,7 @@ mod tests {
 
     #[test]
     fn fit_lines_wraps_then_shrinks() {
+        let _serial = crate::ui::local::serial();
         let w = |s: &str, z: f32| s.len() as f32 * z / 10.0; // 1 px per char at size 10
         let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 7.5, 2, &w);
         assert_eq!((l.len(), z), (2, 10.0)); // wraps at full size
@@ -559,6 +559,7 @@ mod tests {
 
     #[test]
     fn fit_shrinks_below_the_ladder_floor() {
+        let _serial = crate::ui::local::serial();
         let font = fontdue::Font::from_bytes(FAMILY[Face::Body as usize], fontdue::FontSettings::default()).unwrap();
         let width = |s: &str, z: f32| s.chars().map(|c| font.metrics(c, z).advance_width).sum::<f32>();
         let s = "plant venus flytrap";
@@ -571,6 +572,7 @@ mod tests {
 
     #[test]
     fn a_last_line_never_ends_on_a_lone_word() {
+        let _serial = crate::ui::local::serial();
         let w = |s: &str| s.len() as f32;
         let wrap = |s, n| no_widow(wrap_by(s, n, &w), n, &w);
         assert_eq!(wrap("unclench your jaw~ there we go", 22.0), ["unclench your jaw~", "there we go"]);
@@ -582,6 +584,7 @@ mod tests {
 
     #[test]
     fn pieces_split_where_the_font_changes() {
+        let _serial = crate::ui::local::serial();
         let slot_of = |c: char| if c == '\u{e9}' { 2 } else { 3 };
         let px = |s: usize| s as u16 * 10;
         assert_eq!(split("Zo\u{e9}", &slot_of, &px), [("Zo", 3, 30), ("\u{e9}", 2, 20)]);
@@ -591,6 +594,7 @@ mod tests {
 
     #[test]
     fn missing_letters_fall_back_to_the_default_hand() {
+        let _serial = crate::ui::local::serial();
         let faces: Vec<_> = FAMILY.iter().map(|b| fontdue::Font::from_bytes(*b, fontdue::FontSettings::default()).unwrap()).collect();
         for hand in 2..FAMILY.len() {
             for c in "Zo\u{e9} I\u{f1}aki \u{c5}nne".chars() {
@@ -602,6 +606,7 @@ mod tests {
 
     #[test]
     fn symbols_split_out_of_runs() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(runs("hi"), vec![("hi", None)]);
         assert_eq!(runs("hi \u{2728}"), vec![("hi ", Some('\u{2728}')), ("", None)]);
         assert_eq!(runs("\u{2713}"), vec![("", Some('\u{2713}')), ("", None)]);
@@ -609,6 +614,7 @@ mod tests {
 
     #[test]
     fn sizes_snap_to_the_ladder() {
+        let _serial = crate::ui::local::serial();
         let steps = LADDER[Face::Body as usize].0;
         assert_eq!(snap(steps, 14.0, false), 13.0); // a tie takes the smaller
         assert_eq!(snap(steps, 16.2, false), 17.0);
@@ -622,6 +628,7 @@ mod tests {
 
     #[test]
     fn every_style_is_listed_once() {
+        let _serial = crate::ui::local::serial();
         for (i, s) in Style::ALL.iter().enumerate() {
             assert!(!Style::ALL[..i].contains(s), "{s:?} twice");
         }

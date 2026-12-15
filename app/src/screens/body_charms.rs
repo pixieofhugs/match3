@@ -1,25 +1,23 @@
 //! Body charms on screen (#301): the garland row FocusRun and the break share, the "+1" that rises off a tapped one,
 //! her cloud's line for it, and the editor Settings opens ("your charms").
 use super::*;
+use crate::ui::local::Local;
 use coven_meta::body_charm::{self, BodyCharm, Glyph, MAX};
 use coven_meta::Save;
-use std::cell::{Cell, RefCell};
 use ui::control::{BodyLocket, Lit};
 
 /// How long the "+1" rises, and how long her cloud keeps the charm's line.
 const RISE_SECS: f64 = 1.4;
 const SAID_SECS: f64 = 4.0;
 
-thread_local! {
-    /// The "+1"s rising now: the gem, where it left the charm, when.
-    static RISES: RefCell<Vec<(usize, Vec2, f64)>> = const { RefCell::new(Vec::new()) };
-    /// Her cloud's line for the last tap, and when.
-    static SAID: RefCell<Option<([String; 2], f64)>> = const { RefCell::new(None) };
-    /// The editor's garland charm under a finger, and when the press began (a hold lifts it).
-    static HELD: Cell<Option<(usize, f64)>> = const { Cell::new(None) };
-    /// The editor's new charm: its name, its mana, whether the name is being typed, and its icon.
-    static DRAFT: RefCell<(String, usize, bool, Glyph)> = const { RefCell::new((String::new(), 0, false, Glyph::Drop)) };
-}
+/// The "+1"s rising now: the gem, where it left the charm, when.
+static RISES: Local<Vec<(usize, Vec2, f64)>> = Local::new(Vec::new());
+/// Her cloud's line for the last tap, and when.
+static SAID: Local<Option<([String; 2], f64)>> = Local::new(None);
+/// The editor's garland charm under a finger, and when the press began (a hold lifts it).
+static HELD: Local<Option<(usize, f64)>> = Local::new(None);
+/// The editor's new charm: its name, its mana, whether the name is being typed, and its icon.
+static DRAFT: Local<(String, usize, bool, Glyph)> = Local::new((String::new(), 0, false, Glyph::Drop));
 
 /// Her cloud's two lines for a tap of `c`: a cheer, then what it paid.
 pub fn cheer(c: &BodyCharm) -> [String; 2] {
@@ -70,6 +68,11 @@ pub fn rises(jw: &Jewels, m: f32) {
 /// `look(i)` lights charm `i`, `label(i)` captions it, `count(i)` badges it. The tapped one and its centre, if any.
 pub fn row(jw: &Jewels, k: &Mock, y: f32, charms: &[BodyCharm], look: &dyn Fn(usize) -> Lit, label: &dyn Fn(usize) -> String, count: &dyn Fn(usize) -> u32) -> Option<(usize, Vec2)> {
     row_at(jw, k, y, false, charms, look, label, count)
+}
+
+/// Where charm `j` of `n` hangs in `row` at mock y `y`, without its sway.
+pub fn charm_at(k: &Mock, y: f32, n: usize, j: usize) -> Vec2 {
+    garland(k.p(30.0, y), k.p(360.0, y), 22.0 * k.m, 24, 4, k.m)((j as f32 + 0.5) / n as f32) + vec2(0.0, 46.0 * k.m)
 }
 
 /// `row`, and with `level` every charm (so every label) hangs at the same height, 46 under the garland's ends.
@@ -237,6 +240,7 @@ mod tests {
 
     #[test]
     fn her_line_names_the_mana_it_paid() {
+        let _serial = crate::ui::local::serial();
         let d = body_charm::defaults();
         assert_eq!(cheer(&d[0]), ["nice sip!".to_string(), format!("+1 sky {MANA}")]);
         assert_eq!(cheer(&BodyCharm::new("take my meds", Glyph::Initial, 0))[0], "yay, take my meds!");

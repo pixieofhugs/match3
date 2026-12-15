@@ -64,6 +64,7 @@ fn append(p: &str, line: &str) {
 
 #[test]
 fn test_bank_runs_skip_the_log_and_concurrent_lines_stay_whole() {
+    let _serial = crate::ui::local::serial();
     let dir = std::env::temp_dir().join(format!("sigils-log-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let f = dir.join("events.log").to_string_lossy().into_owned();
@@ -87,6 +88,7 @@ fn test_bank_runs_skip_the_log_and_concurrent_lines_stay_whole() {
 
 #[test]
 fn stamps_never_repeat() {
+    let _serial = crate::ui::local::serial();
     let (a, b) = (stamp(), stamp());
     assert!(b > a);
 }
@@ -170,6 +172,7 @@ mod life_tests {
 
     #[test]
     fn a_session_logs_start_face_down_break_end_and_the_back_gap() {
+        let _serial = crate::ui::local::serial();
         let mut l = Life::default();
         assert!(l.step(None, 1000, false, true, 4).is_empty());
         let s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
@@ -184,6 +187,7 @@ mod life_tests {
 
     #[test]
     fn a_return_after_hours_is_logged() {
+        let _serial = crate::ui::local::serial();
         let s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
         assert_eq!(names(Life::default().step(Some(&s), 1120 + 3 * 3600, false, true, 4)), ["back gap_s=10800"]);
@@ -191,6 +195,7 @@ mod life_tests {
 
     #[test]
     fn a_launch_mid_break_still_logs_break_end_and_back_early_is_not_ran_out() {
+        let _serial = crate::ui::local::serial();
         let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         let mut l = Life::default();
         assert!(l.step(Some(&s), 1070, false, true, 4).is_empty());
@@ -200,6 +205,7 @@ mod life_tests {
 
     #[test]
     fn a_break_that_ends_in_front_logs_back_with_a_zero_gap_and_no_second_back() {
+        let _serial = crate::ui::local::serial();
         let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
         // back early at 80 s into a 5 min break, in the app
         let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 5 });
@@ -221,6 +227,7 @@ mod life_tests {
 
     #[test]
     fn a_face_down_break_that_ends_with_the_screen_on_logs_her_real_return() {
+        let _serial = crate::ui::local::serial();
         let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
         let s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         let mut l = Life::default();
@@ -234,6 +241,7 @@ mod life_tests {
 
     #[test]
     fn a_session_settled_at_launch_logs_its_focus_end_once() {
+        let _serial = crate::ui::local::serial();
         let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
         let mut s = Session::start(1000, Preset { focus_min: 25, break_min: 5 });
         s.bonus = Some(Default::default());
@@ -312,6 +320,7 @@ pub fn read_all(p: &str) -> String {
 
 #[test]
 fn post_is_capped_at_a_line_end() {
+    let _serial = crate::ui::local::serial();
     assert_eq!(complete_lines(b"aa\nbb\ncc", 100), 6); // unfinished tail waits
     assert_eq!(complete_lines(b"aa\nbb\ncc\n", 7), 6); // cap lands mid-line: cut at the last \n before it
     assert_eq!(complete_lines(b"aa\nbb\ncc\n", 6), 6);
@@ -414,6 +423,7 @@ pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
 
 #[test]
 fn summary_counts() {
+    let _serial = crate::ui::local::serial();
     let day = 24 * 3600 * 1000;
     let now = 10 * day;
     let t = |back: u64| now - back;
@@ -442,6 +452,7 @@ fn summary_counts() {
 
 #[test]
 fn upload_sends_only_new_lines() {
+    let _serial = crate::ui::local::serial();
     let dir = std::env::temp_dir().join(format!("sigils-upload-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("events.log").to_string_lossy().into_owned();
@@ -469,6 +480,7 @@ fn upload_sends_only_new_lines() {
 
 #[test]
 fn caught_up_log_rotates_and_stats_read_both() {
+    let _serial = crate::ui::local::serial();
     let dir = std::env::temp_dir().join(format!("sigils-rotate-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("events.log").to_string_lossy().into_owned();
@@ -491,6 +503,7 @@ fn caught_up_log_rotates_and_stats_read_both() {
 
 #[test]
 fn a_line_appended_during_rotation_is_carried_to_the_new_log() {
+    let _serial = crate::ui::local::serial();
     let dir = std::env::temp_dir().join(format!("sigils-rotate-race-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("events.log").to_string_lossy().into_owned();
@@ -505,6 +518,7 @@ fn a_line_appended_during_rotation_is_carried_to_the_new_log() {
 
 #[test]
 fn summary_counts_the_6am_day_not_a_rolling_24_hours() {
+    let _serial = crate::ui::local::serial();
     let h = 3600 * 1000;
     let now = 20 * 24 * h + 10 * h; // 10am
     let log = format!("{} start level=1\n{} end level=1 won=1\n{} start level=2\n{} end level=2 won=1\n", now - 11 * h, now - 11 * h + 1000, now - h, now - h + 1000);
@@ -514,6 +528,7 @@ fn summary_counts_the_6am_day_not_a_rolling_24_hours() {
 
 #[test]
 fn summary_ignores_lines_before_the_save_was_made() {
+    let _serial = crate::ui::local::serial();
     let log = "100 start level=1\n110 swap i=1 j=2 cascades=9\n120 end level=1 won=1\n5000 start level=2\n5010 end level=2 won=1\n";
     let s = summary(log, 6000, 1000, 0);
     assert_eq!((s.won, s.best_today, s.levels.clone()), (1, 0, vec![(2, 1, 1)]));

@@ -15,6 +15,7 @@ mod store;
 mod tour;
 mod ui;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
+use crate::ui::local::Local;
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
 use coven_meta::records::{self, Records};
 use coven_meta::tutorial;
@@ -171,6 +172,8 @@ struct Play {
     soft: bool,
     /// The leftover moves when the level was won (#869): the spare sparks the finale bursts and the Win card shows.
     spare: u32,
+    /// The level is a hard one: a win pays a rarer seed (#885).
+    hard: bool,
     /// Seconds into the finale while it runs, and whether it is over (a loss has none).
     finale: Option<f32>,
     sparked: bool,
@@ -206,7 +209,7 @@ fn end_due(pl: &mut Play) -> Option<bool> {
 fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) -> Option<(Option<coven_meta::garden::Species>, [u32; 6])> {
     if pl.game.won() && !pl.credited {
         (pl.credited, save.run, pl.spare) = (true, None, pl.game.moves_left);
-        let (s, mana) = save.level_won(idx, pl.game.cleared, seed, pl.game.moves_left);
+        let (s, mana) = save.level_won(idx, pl.game.cleared, seed, pl.game.moves_left, pl.hard);
         return Some((Some(s), mana));
     }
     if pl.over() && !pl.game.won() && !pl.lost_paid {
@@ -340,6 +343,7 @@ impl Play {
             guide: None,
             soft: false,
             spare: 0,
+            hard: level.hard,
             finale: None,
             sparked: false,
             dry: 0,
@@ -648,12 +652,10 @@ impl Board {
     }
 }
 
-thread_local! {
-    /// The current screen transition (#90): how backdrops fade, and whether taps are held.
-    static SHOWN: std::cell::Cell<(screen::Shown, bool)> = const { std::cell::Cell::new((screen::SETTLED, false)) };
-    /// A button's tick waits for the end of the frame, so a bigger sound for the same press can replace it (#250).
-    static TICK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+/// The current screen transition (#90): how backdrops fade, and whether taps are held.
+static SHOWN: Local<(screen::Shown, bool)> = Local::new((screen::SETTLED, false));
+/// A button's tick waits for the end of the frame, so a bigger sound for the same press can replace it (#250).
+static TICK: Local<bool> = Local::new(false);
 /// A press that counts as a tap: none while a screen is coming in or going out, or on Bumbleina's bubble.
 fn pressed() -> bool {
     tap_now() && !screens::bubble_eats()
@@ -1142,7 +1144,8 @@ use std::f32::consts::TAU;
 
 fn conf() -> Conf {
     // a SIGILS_FRAMES run turns vsync off, so a frame's time is what it costs, not the wait for the display; a SIGILS_STEP run too, since a hidden window gets few vsyncs
-    let platform = miniquad::conf::Platform { swap_interval: (std::env::var("SIGILS_FRAMES").is_ok() || step().is_some()).then_some(0), ..Default::default() };
+    // Android sleeps the loop until a frame is asked for, so a backgrounded game idles at 0% CPU (#997)
+    let platform = miniquad::conf::Platform { swap_interval: (std::env::var("SIGILS_FRAMES").is_ok() || step().is_some()).then_some(0), blocking_event_loop: cfg!(target_os = "android"), ..Default::default() };
     Conf { window_title: "Starshine Sigils".into(), window_width: 540, window_height: 960, high_dpi: true, sample_count: 4, platform, ..Default::default() }
 }
 
@@ -1229,6 +1232,7 @@ async fn main() {
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
     let mut labels = std::collections::HashMap::new(); // their names, read with them
     let mut bell = screens::focus_setup::Access::new();
+    let mut exact = screens::focus_setup::Access::new(); // FocusSetup's exact-alarm ask (#999)
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose (needs a numeric SIGILS_BANK) opens on the board as it ends
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("main") => Screen::Main,
@@ -1345,7 +1349,7 @@ async fn main() {
     save.garden.mana[coven_meta::garden::GREEN as usize] += env("SIGILS_MINT").unwrap_or(0);
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
     if let Some(n) = std::env::var("SIGILS_GARDEN").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
-        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level(), 0));
+        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level(), 0, false));
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
         save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }
@@ -1667,6 +1671,11 @@ async fn main() {
             store.write(&save);
         }
         clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
+        platform::bell_tick(get_time());
+        if std::mem::take(&mut clock.break_out) {
+            sfx::play("focus-complete"); // until a break-over take exists (#903)
+            platform::buzz(save.sounds[2], platform::Buzz::Bell);
+        }
         if clock.ran_out {
             evs.push(Event::EndEarly);
         }
@@ -1826,7 +1835,8 @@ async fn main() {
             }
             Screen::FocusSetup => {
                 let granted = access.check(get_time(), platform::has_usage_access);
-                let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, granted, &labels, &jw, &bee);
+                let ask_exact = exact.check(get_time(), platform::exact_alarm_ask);
+                let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, (granted, ask_exact), &labels, &jw, &bee);
                 // face-down focus (#620): starts the picked session like Begin; never pauses or stops one
                 if face_down.poll(save.facedown, ev.is_none() && !screens::sweep::finger_down(), get_time()) {
                     face_down.stop();
@@ -2150,6 +2160,7 @@ async fn main() {
                 screens::hush();
                 if to == Screen::FocusDone && clock.ran_out {
                     sfx::play("focus-complete"); // however it ran out, from any screen; End early stays quiet
+                    platform::buzz(save.sounds[2], platform::Buzz::Bell);
                 }
                 screen_sound(mode, to);
             }
@@ -2305,9 +2316,7 @@ pub extern "C" fn quad_main() {
 /// Desktop testing (numeric SIGILS_BANK only): SIGILS_DEAD=t, t seconds in, paints the board dead (no legal move)
 /// and fairy-swaps two cells, so core shuffles it and the reshuffle plays (#267). Runs once.
 fn dead_hook(pl: &mut Play) {
-    thread_local! {
-        static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
+    static DONE: Local<bool> = Local::new(false);
     static AT: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
     let Some(t) = *AT.get_or_init(|| std::env::var("SIGILS_DEAD").ok().and_then(|v| v.parse::<f64>().ok()).filter(|_| store::test_bank().is_some())) else { return };
     if DONE.get() || get_time() < t || !pl.queue.is_empty() {
@@ -2337,9 +2346,7 @@ fn dead_hook(pl: &mut Play) {
     }
 }
 
-thread_local! {
-    static FRAMES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
+static FRAMES: Local<u64> = Local::new(0);
 /// Desktop testing: SIGILS_STEP=secs runs the clock a fixed step per frame, so two shot runs draw the same frames
 /// and can be pixel-diffed (#329). These shadow the prelude's for everything that draws.
 fn step() -> Option<f64> {
@@ -2354,15 +2361,14 @@ fn get_frame_time() -> f32 {
 }
 async fn next_frame() {
     FRAMES.set(FRAMES.get() + 1);
+    miniquad::window::schedule_update(); // blocking_event_loop: keep frames flowing while visible
     macroquad::window::next_frame().await
 }
 
 /// Desktop testing: SIGILS_SHOT=file.png saves a screenshot SIGILS_SHOT_AT seconds in (default 2.5), then quits.
 /// SIGILS_SHOT="a.png@4,b.png@9" saves each at its own time and quits after the last.
 fn shot() {
-    thread_local! {
-        static TAKEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    }
+    static TAKEN: Local<usize> = Local::new(0);
     static SHOTS: std::sync::OnceLock<Vec<(String, f64)>> = std::sync::OnceLock::new();
     let shots = SHOTS.get_or_init(|| {
         let Ok(v) = std::env::var("SIGILS_SHOT") else { return Vec::new() };
@@ -2408,16 +2414,12 @@ fn page_pin() -> Option<f32> {
     *PIN.get_or_init(|| std::env::var("SIGILS_PAGE_T").ok().filter(|_| store::test_bank().is_some()).and_then(|v| v.parse().ok()))
 }
 
-thread_local! {
-    /// This frame's made-up tap, in screen px (SIGILS_TAPS).
-    static FAKE: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
-}
+/// This frame's made-up tap, in screen px (SIGILS_TAPS).
+static FAKE: Local<Option<Vec2>> = Local::new(None);
 /// Desktop testing (numeric SIGILS_BANK only): SIGILS_TAPS="x,y@t;..." taps mockup point (x, y) once, t seconds in,
 /// in order, so shot runs can show what a tap does. Call once a frame.
 fn fake_taps() {
-    thread_local! {
-        static DONE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    }
+    static DONE: Local<usize> = Local::new(0);
     fake_drag();
     FAKE.set(None);
     static TAPS: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
@@ -2433,11 +2435,9 @@ fn fake_taps() {
         DONE.set(n + 1);
     }
 }
-thread_local! {
-    /// Where SIGILS_DRAG's finger is this frame (None when it isn't down), and whether this is the frame it touched down.
-    static HELD: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
-    static TOUCHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+/// Where SIGILS_DRAG's finger is this frame (None when it isn't down), and whether this is the frame it touched down.
+static HELD: Local<Option<Vec2>> = Local::new(None);
+static TOUCHED: Local<bool> = Local::new(false);
 /// Desktop testing (numeric SIGILS_BANK only): SIGILS_DRAG="x0,y0>x1,y1@t0,t1" presses mockup point (x0, y0) at t0 seconds
 /// in, drags it in a line to (x1, y1) and lifts it at t1; `/` joins several drags. Call once a frame.
 fn fake_drag() {
@@ -2584,6 +2584,7 @@ fn next_slots(mode: Screen, hard: bool, t: &Turns, r: &Records) -> Vec<usize> {
 mod tests {
     #[test]
     fn fall_runs_0_at_the_top_row_to_1_at_the_bottom() {
+        let _serial = crate::ui::local::serial();
         use super::{fall, Board};
         use macroquad::prelude::vec2;
         let b = Board { o: vec2(10.0, 100.0), cs: 40.0, w: 4 };
@@ -2593,6 +2594,7 @@ mod tests {
     }
     #[test]
     fn a_swipe_into_a_stone_or_off_the_board_only_moves_the_held_rune() {
+        let _serial = crate::ui::local::serial();
         let level = parse(include_str!("../../levels/0056.txt")).unwrap();
         let mut pl = Play::new(&level, 56, 1);
         let b = Board { o: Vec2::ZERO, cs: 40.0, w: pl.game.w };
@@ -2614,6 +2616,7 @@ mod tests {
 
     #[test]
     fn a_swap_with_an_intro_up_clears_it_and_marks_it_seen() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
         let mut pl = Play::new(&level, 1, 1);
@@ -2634,6 +2637,7 @@ mod tests {
 
     #[test]
     fn start_over_keeps_the_gift_but_try_again_ends_it() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(screen::next(Screen::Pause, Event::Restart, false), (Screen::LevelStart, vec![Effect::NewPlay]));
         assert!(restarts_gift(true, 0, Screen::Pause, &[Effect::NewPlay]));
         assert!(!restarts_gift(true, 1, Screen::Pause, &[Effect::NewPlay]), "one free restart per gift");
@@ -2644,6 +2648,7 @@ mod tests {
 
     #[test]
     fn the_free_start_over_lands_free_once_through_flow() {
+        let _serial = crate::ui::local::serial();
         let (mut gift, mut restarts, mut bank) = (true, 0u8, coven_meta::MoveBank { moves: 5 });
         for (round, free) in [(1, true), (2, false)] {
             // Pause → start over: the tap is on frame one, the landing comes frames later with no events (#1027)
@@ -2667,6 +2672,7 @@ mod tests {
 
     #[test]
     fn the_practice_nudge_fires_once_on_a_fresh_blocker_level() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0012.txt")).unwrap()).unwrap();
         let mut pl = Play::new(&level, 12, 1);
@@ -2682,6 +2688,7 @@ mod tests {
 
     #[test]
     fn a_swap_off_the_nudged_pair_still_goes() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0012.txt")).unwrap()).unwrap();
         let mut pl = Play::new(&level, 12, 1);
@@ -2699,6 +2706,7 @@ mod tests {
 
     #[test]
     fn dry_counts_swaps_without_goal_progress_until_one_makes_it() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0012.txt")).unwrap()).unwrap();
         let dryest = |pl: &Play| pl.game.legal_moves().into_iter().find(|&(i, j)| { let mut g = pl.game.clone(); g.swap(i, j).is_some() && g.goal_left() == pl.game.goal_left() });
@@ -2716,6 +2724,7 @@ mod tests {
 
     #[test]
     fn a_new_intro_clears_the_nudges_soft_guide() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
         let mut pl = Play::new(&level, 1, 1);
@@ -2732,6 +2741,7 @@ mod tests {
 
     #[test]
     fn a_swap_off_the_pointed_pair_is_refused_under_a_guide() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
         let mut pl = Play::new(&level, 1, 1);
@@ -2751,6 +2761,7 @@ mod tests {
 
     #[test]
     fn every_intro_from_level_11_has_a_cell_it_holds() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         for it in coven_meta::tutorial::INTROS.iter().filter(|it| it.level >= 11) {
             let level = parse(&std::fs::read_to_string(format!("{dir}/{:04}.txt", it.level)).unwrap()).unwrap();
@@ -2761,6 +2772,7 @@ mod tests {
 
     #[test]
     fn a_guide_a_charm_broke_lets_any_legal_swap_go() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
         let mut pl = Play::new(&level, 1, 1);
@@ -2786,6 +2798,7 @@ mod tests {
 
     #[test]
     fn every_intro_guides_a_swap_that_teaches_its_lesson() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         // known gaps (#658): teach_blocker and the seed lesson don't yet land on every deal for these, so they are not asserted
         let gaps = ["element:thick_cloud", "element:storm_cloud", "element:ribbon", "element:jar", "element:stone", "element:bramble", "element:tower", "element:seeds"];
@@ -2814,6 +2827,7 @@ mod tests {
 
     #[test]
     fn re_entering_level_9_without_a_swap_keeps_one_combo_pair() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0009.txt")).unwrap()).unwrap();
         let mut pl = Play::new(&level, 9, 1);
@@ -2827,6 +2841,7 @@ mod tests {
 
     #[test]
     fn a_run_saved_mid_level_resumes_the_same_board() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0009.txt")).unwrap()).unwrap();
         let mut pl = Play::new(&level, 9, 7);
@@ -2873,6 +2888,7 @@ mod tests {
 
     #[test]
     fn a_run_resumed_before_its_first_swap_gets_its_lesson_back() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0009.txt")).unwrap()).unwrap();
         let mut pl = Play::new(&level, 9, 7);
@@ -2886,6 +2902,7 @@ mod tests {
 
     #[test]
     fn a_zero_move_resume_of_a_charm_lesson_keeps_its_guide() {
+        let _serial = crate::ui::local::serial();
         let level = parse(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../levels/0010.txt")).unwrap()).unwrap();
         let (mut pl, mut sat) = (0..60)
             .find_map(|seed| {
@@ -2908,6 +2925,7 @@ mod tests {
 
     #[test]
     fn a_planted_plain_gem_survives_a_resume_and_a_bad_power_is_refused() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0007.txt")).unwrap()).unwrap();
         let plain = POWERS.len() as u8;
@@ -2936,6 +2954,7 @@ mod tests {
 
     #[test]
     fn an_editor_click_fires_one_pill() {
+        let _serial = crate::ui::local::serial();
         use macroquad::prelude::{vec2, Rect};
         let (h, w) = (34.0, 44.0); // the editor's pills, on Row's 0.2h gap and a 1.2h row pitch
         let pills = [Rect::new(0.0, 0.0, w, h), Rect::new(w + 0.2 * h, 0.0, w, h), Rect::new(0.0, 1.2 * h, w, h)];
@@ -2946,6 +2965,7 @@ mod tests {
 
     #[test]
     fn the_level_end_runs_once() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
         let mut pl = Play::new(&level, 1, 1);
@@ -2967,6 +2987,7 @@ mod tests {
 
     #[test]
     fn the_spare_sparks_hold_the_end_until_they_have_burst() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
         let mut pl = Play::new(&level, 1, 1);
@@ -2983,6 +3004,7 @@ mod tests {
 
     #[test]
     fn a_win_pays_mid_cascade_and_a_loss_pays_once() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
         let mut save = coven_meta::Save::new();
@@ -3007,6 +3029,7 @@ mod tests {
 
     #[test]
     fn a_dead_board_is_a_loss_until_it_is_playable_again() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
         let mut save = coven_meta::Save::new();
@@ -3026,6 +3049,7 @@ mod tests {
 
     #[test]
     fn a_long_gap_runs_the_return_check_and_a_short_one_does_not() {
+        let _serial = crate::ui::local::serial();
         let (t0, day) = (1_700_000_000, 86_400);
         let mut save = coven_meta::Save::new();
         save.meet(Default::default());
@@ -3040,6 +3064,7 @@ mod tests {
 
     #[test]
     fn idle_clock_runs_while_quiet_and_resets_on_any_activity() {
+        let _serial = crate::ui::local::serial();
         use super::{hint_after, idle_tick};
         let mut t = 0.0;
         for _ in 0..61 {
@@ -3053,6 +3078,7 @@ mod tests {
 
     #[test]
     fn next_slots_are_what_comes_next() {
+        let _serial = crate::ui::local::serial();
         use super::{Screen::*, Turns};
         let n = |mode, hard, t: &Turns| super::next_slots(mode, hard, t, &Default::default());
         let t = |home, board, focus, hard| Turns { home, board, focus, hard };
@@ -3065,6 +3091,7 @@ mod tests {
 
     #[test]
     fn every_slot_has_a_track_and_a_role() {
+        let _serial = crate::ui::local::serial();
         use coven_meta::records::{BOARD_SLOTS, FOCUS_SLOTS, HOME_SLOTS};
         let roles: Vec<usize> = [&HARD_SLOTS[..], &FOCUS_SLOTS, &HOME_SLOTS, &BOARD_SLOTS].concat();
         let mut sorted = roles.clone();
@@ -3075,6 +3102,7 @@ mod tests {
 
     #[test]
     fn track_names_match_tracks() {
+        let _serial = crate::ui::local::serial();
         let files: Vec<&str> = include_str!("main.rs").lines().filter_map(|l| l.strip_prefix("    include_bytes!(\"../audio/")).collect();
         for (i, n) in TRACK_NAMES.iter().enumerate() {
             assert_eq!(files[i], format!("{n}.ogg\"),"), "slot {i}");
@@ -3086,6 +3114,7 @@ mod tests {
 
     #[test]
     fn a_playing_board_track_survives_every_call() {
+        let _serial = crate::ui::local::serial();
         let (mut turn, slots) = (0, [1, 5, 6]);
         for _ in 0..5 {
             assert_eq!(rotate(&slots, Some(5), &mut turn), 5);
@@ -3095,6 +3124,7 @@ mod tests {
 
     #[test]
     fn every_role_rotates_and_keeps_what_plays() {
+        let _serial = crate::ui::local::serial();
         let mut t = super::Turns::default();
         let mut m = |focus, board, hard, p| super::music_slot(focus, board, hard, p, &mut t, &Default::default());
         assert_eq!(m(false, false, false, None), 0);
@@ -3129,6 +3159,7 @@ mod tests {
 
     #[test]
     fn a_press_makes_one_click() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(press_sounds(true, None), ["ui-tap"]);
         assert_eq!(press_sounds(false, None), [] as [&str; 0]);
         for s in ["ui-back", "popup-open", "popup-close"] {
@@ -3139,6 +3170,7 @@ mod tests {
 
     #[test]
     fn charms_go_off_once_and_only_on_a_fresh_board() {
+        let _serial = crate::ui::local::serial();
         let mut sat = Satchel::default();
         sat.unlock(26);
         let spend = |sat: &mut Satchel, picked: [bool; 3]| (0..3).filter(|&n| picked[n]).for_each(|n| assert!(sat.spend(CHARMS[n])));
@@ -3159,6 +3191,7 @@ mod tests {
 
     #[test]
     fn the_charm_hint_shows_once_after_the_item_card() {
+        let _serial = crate::ui::local::serial();
         std::env::set_var("SIGILS_STEP", "0.016"); // a fixed clock, so no GL context is needed
         let mut save = coven_meta::Save::default();
         let k = CHARMS.iter().copied().find(|&c| UNLOCK_AT[c] == 10).unwrap();
@@ -3185,6 +3218,7 @@ mod tests {
 
     #[test]
     fn a_picked_charm_keeps_its_cell_from_pick_to_cast_and_unpicking_frees_it() {
+        let _serial = crate::ui::local::serial();
         let (mut pl, mut sat) = picked_board();
         let before = pl.game.cells.clone();
         pl.charms[0] = true;
@@ -3210,6 +3244,7 @@ mod tests {
 
     #[test]
     fn a_later_charm_that_breaks_the_lesson_swap_drops_the_lesson() {
+        let _serial = crate::ui::local::serial();
         let mut broke = false;
         for seed in 0..60 {
             let (mut pl, mut sat) = picked_board();
@@ -3234,6 +3269,7 @@ mod tests {
 
     #[test]
     fn a_lost_level_returns_its_charm_and_a_won_one_keeps_it_spent() {
+        let _serial = crate::ui::local::serial();
         for (won, left) in [(false, 3), (true, 2)] {
             let (mut pl, mut sat) = picked_board();
             pl.charms[0] = true;
@@ -3249,6 +3285,7 @@ mod tests {
 
     #[test]
     fn restarting_a_board_gives_its_charm_back_once() {
+        let _serial = crate::ui::local::serial();
         let (mut pl, mut sat) = picked_board();
         pl.charms[0] = true;
         sync_charms(&mut pl, [false; 3]);
@@ -3262,6 +3299,7 @@ mod tests {
 
     #[test]
     fn a_session_survives_a_clock_set_back_while_closed() {
+        let _serial = crate::ui::local::serial();
         use coven_meta::focus::{Phase, Session, DEFAULT_PRESET};
         let t = 1_700_000_000;
         let mut save = coven_meta::Save::new();
@@ -3285,6 +3323,7 @@ mod tests {
 
     #[test]
     fn last_open_refreshes_at_60_seconds_not_59() {
+        let _serial = crate::ui::local::serial();
         let mut save = coven_meta::Save::new();
         save.rewards.last_open = Some(1000);
         assert!(!super::refresh_last_open(&mut save, 1059));
@@ -3295,6 +3334,7 @@ mod tests {
 
     #[test]
     fn two_taps_a_moment_apart_after_a_card_closes_leave_you_on_levelstart() {
+        let _serial = crate::ui::local::serial();
         let closed = 12.0;
         assert!(cast_lit(closed, closed) < 1.0, "the tap that closed the card");
         assert!(cast_lit(closed + 0.2, closed) < 1.0, "a second tap 0.2 s later");
@@ -3304,6 +3344,7 @@ mod tests {
 
     #[test]
     fn bankempty_only_empties_a_test_bank() {
+        let _serial = crate::ui::local::serial();
         let mut save = coven_meta::Save::new();
         save.bank.moves = 7;
         // SIGILS_BANK=yes is not a test run: the real save keeps its moves
@@ -3317,6 +3358,7 @@ mod tests {
 
     #[test]
     fn sigils_end_does_nothing_without_a_test_bank() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(end_hook(false, Some("win".into())), None);
         assert_eq!(end_hook(false, Some("lose".into())), None);
         assert_eq!(end_hook(true, Some("win".into())), Some(true));
@@ -3326,6 +3368,7 @@ mod tests {
 
     #[test]
     fn kingdom_levels_matches_the_level_files() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let n = (1..).take_while(|i| std::path::Path::new(&format!("{dir}/{i:04}.txt")).exists()).count();
         assert_eq!(n as u32, coven_meta::xp::KINGDOM_LEVELS, "raise KINGDOM_LEVELS when levels are added");
@@ -3333,6 +3376,7 @@ mod tests {
 
     #[test]
     fn locked_play_is_silent_and_combos_name_one_clip() {
+        let _serial = crate::ui::local::serial();
         let locked = screen::route(Screen::Main, Event::OpenLevel, true, true, false);
         assert!(!screen::moves(Screen::Main, locked.0, None, &locked.1));
         assert!(screen::moves(Screen::Main, Screen::Main, None, &[Effect::NewLevel]));
@@ -3344,6 +3388,7 @@ mod tests {
 
     #[test]
     fn board_keeps_its_margin_and_gap_at_every_aspect() {
+        let _serial = crate::ui::local::serial();
         for (sw, sh) in [(432.0, 960.0), (540.0, 960.0), (720.0, 960.0), (390.0, 900.0)] {
             let PlayLayout { hud, board: b, tray } = Board::play(sw, sh, 7, 7);
             let (u, m) = (sw.min(sh * 0.5625) / 540.0, sw.min(sh * 0.5625) / 390.0);

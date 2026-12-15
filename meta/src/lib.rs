@@ -206,8 +206,8 @@ fn switches() -> [bool; 3] {
 impl Save {
     /// A level won: the garden pays and the kingdom steps on. Its `moves_left` were never drawn (each swap drew its own),
     /// so they stay in the bank and pay again as spare sparks: one bonus mana each (#853). Returns the garden's pay.
-    pub fn level_won(&mut self, idx: usize, cleared: [u32; 6], roll: u64, moves_left: u32) -> (garden::Species, [u32; 6]) {
-        let paid = self.garden.win(cleared, roll, self.progress.level(), moves_left);
+    pub fn level_won(&mut self, idx: usize, cleared: [u32; 6], roll: u64, moves_left: u32, hard: bool) -> (garden::Species, [u32; 6]) {
+        let paid = self.garden.win(cleared, roll, self.progress.level(), moves_left, hard);
         self.progress.won(idx); // one step up the road home
         paid
     }
@@ -261,6 +261,12 @@ impl Save {
             barn.idle_min = barn.credit(min, progress.level());
             caves.credit(min);
             kitchen.credit(min);
+            // a full session: 1 in 3 also rolls a seed, drawn as a hard win's is (#885)
+            if min >= bonus::FULL_MIN && rewards.next() % 3 == 0 {
+                let seed = garden.seed_for(rewards.next(), progress.level(), true);
+                garden.seeds.push(seed);
+                s.bonus.iter_mut().for_each(|b| b.seed = Some(seed));
+            }
         }
         xp::grant_xp(self, min * xp::XP_PER_MINUTE);
         true
@@ -452,7 +458,7 @@ mod tests {
         let mut s = Save::new();
         s.bank.credit(20);
         (0..12).for_each(|_| assert!(s.bank.draw())); // a 20-move level, won with 8 left
-        let (_, mana) = s.level_won(4, [1, 1, 1, 3, 1, 1], 7, 8);
+        let (_, mana) = s.level_won(4, [1, 1, 1, 3, 1, 1], 7, 8, false);
         assert_eq!((s.bank.moves, s.progress.wins, s.progress.reached), (8, 1, 5), "the bank is down 12, no second credit (#853)");
         assert_eq!(mana.iter().sum::<u32>(), garden::WIN_MANA + 8, "the 8 leftovers pay as spare sparks");
         assert_eq!(s.garden.mana.iter().sum::<u32>(), garden::WIN_MANA + 8);
