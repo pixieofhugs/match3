@@ -91,7 +91,7 @@ Every **New** level above opens with a one-card intro: the element's art, one li
 ## Win rates
 The curve tool is the **Fair** autoplayer (`Game::fair_move`): it judges a move by its first wave only and never peeks at the refill, so it plays closest to a person. The greedy bot (`winrate`) peeks at refills, which flatters jar levels by up to 60 points (#773), so it stays as a reference column only. 200 seeds per level; tier comes from the level file (`hard` line, "medium" in the header, else easy).
 
-The Fair column was rerun for all 100 levels (200 seeds) after #918 and #920; the greedy column and its tier means were not. Bands the Fair column must sit in: easy/relief at least 85%; medium 70-88%; HARD 45-65% and below every medium in its chapter; every HARD followed by relief. An `#[ignore]` test (`tier_matches_fair_band`, `RUNS=100 cargo test --release --test autoplay tier_matches -- --ignored`) fails when a level in 14-100 sits outside its tier's band, with 2.5 standard errors of slack (12.5 points at RUNS=100), so 16 and 68 (medium, 90%) and 100 (HARD, 44%) pass while sitting just outside the stated bands.
+The Fair column was rerun for all 100 levels (200 seeds) after #918 and #920; the greedy column and its tier means were not. Bands the Fair column must sit in: easy/relief at least 85%; medium 70-88%; HARD 45-65% and below every medium in its chapter; every HARD followed by relief. An `#[ignore]` test (`tier_matches_fair_band`, `RUNS=100 cargo test --release --test autoplay tier_matches -- --ignored`) fails when a level in 14-100 sits outside its tier's band, with 2.5 standard errors of slack (12.5 points at RUNS=100), so 16 and 68 (medium, 90%) and 100 (HARD, 44.5%) pass while sitting just outside the stated bands.
 
 | tier | levels | Fair | greedy |
 |---|---|---|---|
@@ -205,10 +205,10 @@ Full per-level table, all 100 levels. Moves and Fair win (moves left) are shown 
 | 97 | HARD | 34 -> 40 | 62% (10.0) -> 60% (12.2) | n/a (#863) |
 | 98 | easy | 22 | 100% (12.5) | 100.0% |
 | 99 | medium | 62 -> 78 | 58% (10.6) -> 86% (20.2) | 93.5% |
-| 100 | HARD | 25 -> 42 | 48% (5.0) -> 44% (11.1) | n/a (#863) |
+| 100 | HARD | 25 -> 42 | 48% (5.0) -> 44.5% (12.0) | n/a (#863) |
 
 ### Levels 73-100 without the tower (#863)
-The invader tower left part 1. Its 13 levels (73-77, 79, 80, 84, 88, 92, 94, 97, 100) were rebuilt with stones, bramble and chains, same tier and same place in the sawtooth; 100 is now a big knot of wild magic (stones, bramble, chains), HARD. Fair bands (200 seeds) are in the table above: the "before" half of a changed row is the old tower level. Bands were rerun after the `fair_move` fix (#920), along with 54, 60 and 90; 100 sits at 44%, inside the band test's slack under HARD's 45%. The greedy column was not rerun. Stone levels 84 (46 moves) and 100 (42) run past the 40-move stone cap: only blasts break stones, and fewer stones did not help enough.
+The invader tower left part 1. Its 13 levels (73-77, 79, 80, 84, 88, 92, 94, 97, 100) were rebuilt with stones, bramble and chains, same tier and same place in the sawtooth; 100 is now a big knot of wild magic (stones, bramble, chains), HARD. Fair bands (200 seeds) are in the table above: the "before" half of a changed row is the old tower level. Bands were rerun after the `fair_move` fix (#920), along with 54, 60 and 90; 100 sits at 44.5% (its stray clouds removed, #921), inside the band test's slack under HARD's 45%. The greedy column was not rerun. Stone levels 84 (46 moves) and 100 (42) run past the 40-move stone cap: only blasts break stones, and fewer stones did not help enough.
 
 ### Levels 14-29 curve (#721, #720; play data for #202)
 Source: the Fair (non-peeking) autoplayer, `RUNS=200 WHO=fair cargo test --release --test autoplay report -- --ignored --nocapture` (win % and moves left on win). Note `winrate` is a different, stronger greedy bot that judges on peeked refills; the table above and the #266 rows came from it.
