@@ -253,6 +253,17 @@ impl Save {
         paid
     }
 
+    /// Moves `a`'s basket to the pantry, rolling for a golden egg among it (`Barn::find_golden`); the eggs that went to the pantry.
+    pub fn collect_barn(&mut self, a: barn::Animal) -> u32 {
+        let n = self.barn.collect(a);
+        self.barn.find_golden(a, n, &mut self.luck, || self.rewards.next())
+    }
+
+    /// Hatches the kept golden egg if its minutes are in; true when it did.
+    pub fn hatch_egg(&mut self) -> bool {
+        self.barn.hatching() && self.barn.hatch(self.rewards.next())
+    }
+
     pub fn new() -> Save {
         let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, wins_since_place: 0, ladder: false, woke: vec![], moon_day: None, luck: Default::default(), created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));

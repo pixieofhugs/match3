@@ -7,7 +7,7 @@ use super::place::{self, ease, pop, PlaceClock};
 use crate::ui::local::Local;
 use super::*;
 use crate::store::Store;
-use coven_meta::barn::{Animal, Barn, Stage, Stall, LIGHT_COST, SUN};
+use coven_meta::barn::{Animal, Barn, Stage, Stall, HATCH_MIN, LIGHT_COST, SUN};
 use coven_meta::Save;
 use super::sweep::{self, over_locket, Sweep};
 
@@ -37,6 +37,10 @@ static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
 static HOME: Local<Option<Animal>> = Local::new(None);
 /// A home Research's "build it" asked for (#577), shown when the Barn next opens.
 static ASKED: Local<Option<Animal>> = Local::new(None);
+/// When the golden egg first rose from the basket (-9 while none waits), for its rise.
+static OFFERED: Local<f64> = Local::new(-9.0);
+/// The chick hatched this visit: (when, whether its bubble has been said). It is the plaque's line until she leaves.
+static HATCHED: Local<Option<(f64, bool)>> = Local::new(None);
 /// The animal shown before, and when the pick changed, for the cross-fade.
 static SWITCHED: Local<(usize, f64)> = Local::new((0, -9.0));
 /// When the animal was last tapped, for its happy hop.
@@ -51,8 +55,8 @@ static GOT: Local<Vec<(Animal, u32)>> = Local::new(Vec::new());
 /// Lockets just collected by a sweep, for their little pop: (when, locket).
 static POPS: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
 thread_local! {
-    /// The animals (hen, cow, hive, sheep), then their goods (egg, milk, honey, wool).
-    static ART: [Texture2D; 8] = [
+    /// The animals (hen, cow, hive, sheep), then their goods (egg, milk, honey, wool), then the golden egg, the chick and the shimmer chick.
+    static ART: [Texture2D; 11] = [
         include_bytes!("../../art/barn/hen.png").as_slice(),
         include_bytes!("../../art/barn/cow.png").as_slice(),
         include_bytes!("../../art/barn/hive.png").as_slice(),
@@ -61,12 +65,16 @@ thread_local! {
         include_bytes!("../../art/barn/milk.png").as_slice(),
         include_bytes!("../../art/barn/honey.png").as_slice(),
         include_bytes!("../../art/barn/wool.png").as_slice(),
+        include_bytes!("../../art/barn/golden-egg.png").as_slice(),
+        include_bytes!("../../art/barn/chick.png").as_slice(),
+        include_bytes!("../../art/barn/shimmer-chick.png").as_slice(),
     ]
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
 }
 
 /// The Barn is opening: its lockets bloom in and its animal pops in from now (or held `held` seconds in, for shots).
 pub fn open(held: Option<f32>, ready: Option<Animal>, due: Option<Animal>) {
+    HATCHED.set(None);
     HOME.set(due.or(ASKED.take())); // an animal whose focus has come walks in first
     if let Some(a) = ready {
         PICK.set(a as usize); // the first animal with a basket; else the last pick stays
@@ -134,8 +142,8 @@ fn log_collect(items: u32) {
 }
 
 /// A sweep crossing animal `i`: its basket goes to the pantry. Some((animal, items)) when it had any.
-fn sweep_collect(barn: &mut Barn, awake: &[Animal], i: usize) -> Option<(Animal, u32)> {
-    let n = barn.collect(awake[i]);
+fn sweep_collect(save: &mut Save, awake: &[Animal], i: usize) -> Option<(Animal, u32)> {
+    let n = save.collect_barn(awake[i]);
     (n > 0).then_some((awake[i], n))
 }
 
@@ -163,6 +171,11 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
             }
         }
     }
+    if save.hatch_egg() {
+        HATCHED.set(Some((get_time(), false)));
+        PICK.set(0); // the hen's stall, where the nest is
+        store.write(save);
+    }
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let e = CLOCK.with_borrow(PlaceClock::elapsed);
@@ -179,7 +192,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
     let over = |p: Vec2| over_locket(&full, p, |i| lockets(&k, i), 32.0 * m);
     let mut sweep = SWEEP.take();
     let f = sweep::drive(&mut sweep, moving.is_none() && crate::pressed(), pointer(), sweep::finger_down(), 74.0 * m, over, |i| {
-        if let Some(got) = sweep_collect(&mut save.barn, &awake, i) {
+        if let Some(got) = sweep_collect(save, &awake, i) {
             crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
             // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
             sfx::play(["pop-1", "pop-2"][GOT.with_borrow(Vec::len).min(1)]);
@@ -222,12 +235,31 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
     let popped = (0..items).filter(|&j| t.is_some_and(|t| t >= 0.7 + j as f32 * GAP)).count() as u32;
     let in_basket = (s.basket + if taken { items } else { 0 }).saturating_sub(popped);
     let hero_tap = stall(jw, &k, big, a, s, in_basket, t, e, now);
+    let offer = save.barn.offer && a == Animal::Hen;
+    if offer {
+        OFFERED.with_borrow_mut(|o| if *o < 0.0 { *o = get_time() });
+    } else if !save.barn.offer {
+        OFFERED.set(-9.0);
+    }
+    if a == Animal::Hen {
+        nest(jw, big, &save.barn, offer, m, now);
+    }
     if hero_tap && s.basket == 0 && s.lit > 0 {
         why_not(&format!("{} \u{2728}", line(a, s, sun))); // nothing to collect: wiggle and say why
     }
     if moving.is_none() {
-        place::plaque(big, name(&save.barn, a), &line(a, s, sun), m);
-        if !bubble_up() {
+        let chick = a == Animal::Hen && HATCHED.get().is_some();
+        let (title, sub) = match (a == Animal::Hen, save.barn.egg_min) {
+            _ if chick => (format!("{}'s chick", name(&save.barn, a)), "grows into a second hen".to_string()),
+            (true, _) if offer => ("golden egg!".into(), "hatch it, or cook it".to_string()),
+            (true, Some(min)) => ("golden egg".into(), format!("{} focused min to hatch", HATCH_MIN.saturating_sub(min))),
+            _ => (name(&save.barn, a).to_string(), line(a, s, sun)),
+        };
+        place::plaque(big, &title, &sub, m);
+        if let Some((at, false)) = HATCHED.get().filter(|_| !bubble_up() && a == Animal::Hen) {
+            tell("a chick!!", vec2(big.center().x, big.y + big.h * 0.5));
+            HATCHED.set(Some((at, true)));
+        } else if !bubble_up() {
             if let Some(hello) = save.barn.greet(a) {
                 tell(hello, vec2(big.center().x, big.y + big.h * 0.5));
                 store.write(save);
@@ -251,7 +283,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
         let r = if chosen { 29.0 } else { 25.0 } * m * grow;
         if let Some(&b) = awake.get(i) {
             let st = save.barn.stall(b);
-            let tap = Locket::new(c, r, if st.lit > 0 { SUN as usize } else { 5 }).ring(chosen).lit(st.basket > 0).draw(jw, &|c| {
+            let tap = Locket::new(c, r, if st.lit > 0 { SUN as usize } else { 5 }).ring(chosen).lit(st.basket > 0 || (b == Animal::Hen && save.barn.offer)).draw(jw, &|c| {
                 let g = c + vec2(0.0, r * 0.45);
                 draw_ellipse(g.x, g.y, r * 0.66, r * 0.17, 0.0, HAY);
                 draw_ellipse(g.x - r * 0.1, g.y - r * 0.03, r * 0.4, r * 0.08, 0.0, HAY_HI);
@@ -282,8 +314,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
             if tap && !swept && MOMENT.get().is_none() {
                 HOME.set(Some(p));
             }
-        } else if let (Some(lv), true) = (sleeping, i == awake.len()) {
-            place::sleeping(jw, c, r, &format!("moon {lv}"), true, &format!("someone new is coming at moon {lv}! \u{2728}"), m);
+        } else if let (Some(_), true) = (sleeping, i == awake.len()) {
+            place::sleeping(jw, c, r, "study", false, "study a blueprint to meet someone new! \u{2728}", m);
         } else {
             door(jw, &k, c, r, now);
         }
@@ -301,6 +333,17 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
         let st = if sun < LIGHT_COST { State::Disabled { why: &why } } else { State::Normal };
         plate_tap = place::plate(jw, &k, "light the lantern", Gem::SUN, e, st);
     }
+    // a golden egg waits for where it goes: the nest, or the pantry for cooking
+    if offer && moving.is_none() {
+        let rise = (1.0 - ease((e - 0.4) / 0.3)) * 40.0 * m;
+        for (x, label, gem, keep) in [(20.0, "hatch it", SUN as usize, true), (148.0, "to the pantry", Gem::MINT, false)] {
+            let r = k.r(x, 736.0, 124.0, 52.0);
+            if e > 0.4 && Plate::new(Rect::new(r.x, r.y + rise, r.w, r.h), label, gem).draw(jw).tapped && save.barn.decide(keep) {
+                crate::log::log("barn_golden", &format!("kept={keep}"));
+                store.write(save);
+            }
+        }
+    }
     // a dark lantern lights from the plate or the hero alike (#701)
     if lights_up(s, hero_tap, plate_tap) && moving.is_none() {
         if save.barn.light(a, &mut save.garden.mana, level) {
@@ -311,9 +354,12 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
         }
     }
     if collects(s, hero_tap) && moving.is_none() {
-        let n = save.barn.collect(a);
-        if n > 0 {
+        let had = s.basket;
+        let n = save.collect_barn(a);
+        if had > 0 {
             store.write(save);
+        }
+        if n > 0 {
             begin(a, n);
             log_collect(n);
         }
@@ -340,6 +386,91 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
         }
     }
     ev
+}
+
+/// Desktop testing (a SIGILS_BANK run): `SIGILS_BARN=golden|egg|hatch|shimmer-chick` sets the hen's stall to a lit
+/// lantern and that step of the golden egg, so each state can be shot. True when it is one of them.
+pub(crate) fn seed_golden(save: &mut Save, step: &str) -> bool {
+    let hen = Animal::Hen;
+    if !["golden", "egg", "hatch", "shimmer-chick"].contains(&step) {
+        return false;
+    }
+    save.progress.xp = save.progress.xp.max(coven_meta::xp::xp_for(hen.arrives()));
+    save.garden.mana[SUN as usize] += LIGHT_COST;
+    save.barn.light(hen, &mut save.garden.mana, save.progress.level());
+    PICK.set(0);
+    save.barn.greeted = [true; 4]; // her hello would cover the stall in the shot
+    match step {
+        "golden" => save.barn.offer = true,
+        "egg" => save.barn.egg_min = Some(HATCH_MIN * 11 / 20),
+        "hatch" => save.barn.egg_min = Some(HATCH_MIN),
+        _ => save.barn.second_hen = Some(true),
+    }
+    true
+}
+
+/// A picture `w` wide, its bottom centre at `foot`, cropped at `keep` of its height to trim its painted ground.
+fn standing(i: usize, foot: Vec2, w: f32, keep: f32, a: f32) {
+    ART.with(|t| {
+        let t = &t[i];
+        let h = w * t.height() * keep / t.width();
+        let source = Some(Rect::new(0.0, 0.0, t.width(), t.height() * keep));
+        draw_texture_ex(t, foot.x - w / 2.0, foot.y - h, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(w, h)), source, ..Default::default() });
+    });
+}
+
+/// The golden egg over the hen's stall `r`: risen glowing from the basket while it waits (`offer`), then in its straw
+/// nest front left with a ring of gold focus minutes, and once hatched the chick (and, for a few seconds, its shell and sparkles).
+fn nest(jw: &Jewels, r: Rect, barn: &Barn, offer: bool, m: f32, now: f32) {
+    let floor = r.bottom() - 84.0 * m;
+    if offer {
+        let u = ease(((get_time() - OFFERED.get()) as f32 / 0.8).clamp(0.0, 1.0));
+        let c = basket_at(r, m).lerp(vec2(r.right() - 64.0 * m, r.y + r.h * 0.62), u);
+        jw.glow(c, 50.0 * m, fade(GOLD, 0.5 + 0.1 * (now * 2.5).sin()));
+        standing(8, c + vec2(0.0, 26.0 * m), 46.0 * m, 0.8, 1.0);
+        for i in 0..6 {
+            jewel::sparkle(c + Vec2::from_angle(i as f32 / 6.0 * TAU + now) * 40.0 * m, 4.0 * m * u, 0.0, GOLD);
+        }
+        return;
+    }
+    let hatched = barn.second_hen;
+    if barn.egg_min.is_none() && hatched.is_none() {
+        return;
+    }
+    let c = vec2(r.x + 52.0 * m, floor + 44.0 * m);
+    draw_ellipse(c.x, c.y + 10.0 * m, 30.0 * m, 9.0 * m, 0.0, OUTLINE);
+    draw_ellipse(c.x, c.y + 9.0 * m, 28.0 * m, 7.5 * m, 0.0, BALE_TOP);
+    for j in 0..10 {
+        let a = j as f32 / 10.0 * TAU;
+        let p = c + vec2(a.cos() * 24.0, 9.0 + a.sin() * 6.0) * m;
+        draw_ellipse(p.x, p.y - 1.0 * m, 4.0 * m, 0.7 * m, -0.4, BALE_BAND);
+    }
+    if let Some(min) = barn.egg_min {
+        jw.glow(c - vec2(0.0, 10.0 * m), 34.0 * m, fade(GOLD, 0.45));
+        standing(8, c + vec2(0.0, 10.0 * m), 44.0 * m, 0.8, 1.0);
+        let ring = c - vec2(0.0, 16.0 * m);
+        for i in 0..20 {
+            let p = ring + Vec2::from_angle(-std::f32::consts::FRAC_PI_2 + i as f32 * TAU / 20.0) * 40.0 * m;
+            let on = (i as f32 + 0.5) / 20.0 <= min as f32 / HATCH_MIN as f32;
+            let d = if on { 2.2 } else { 1.3 } * m;
+            draw_ellipse(p.x, p.y, d, d, 0.0, if on { GOLD } else { fade(DIM_VIOLET, 0.8) });
+        }
+    } else if let Some(shimmer) = hatched {
+        let u = HATCHED.get().map_or(1.0, |(at, _)| ((get_time() - at) as f32 / 1.6).clamp(0.0, 1.0));
+        jw.glow(c - vec2(0.0, 16.0 * m), 46.0 * m, fade(if shimmer { GEMS[Gem::VIOLET] } else { GOLD }, 0.4));
+        standing(9 + shimmer as usize, c + vec2(0.0, 10.0 * m), 66.0 * m * pop(u, 0.0, 0.5), 0.86, 1.0);
+        if u < 1.0 {
+            for i in 0..2 {
+                let side = if i == 0 { -1.0 } else { 1.0 };
+                let p = c + vec2(side * (14.0 + 40.0 * ease(u)) * m, -(16.0 + 30.0 * (u * 3.1).sin().max(0.0)) * m + 30.0 * u * u * m);
+                draw_ellipse(p.x, p.y, 11.0 * m, 7.0 * m, side * (0.4 + 3.0 * u), fade(CREAM, 1.0 - u));
+            }
+        }
+        for i in 0..8 {
+            let a = i as f32 / 8.0 * TAU + now * 0.5;
+            jewel::sparkle(c - vec2(0.0, 16.0 * m) + Vec2::from_angle(a) * 40.0 * m, 4.5 * m * if u < 1.0 { 1.0 } else { 0.0 }, 0.0, if i % 2 == 0 { GOLD } else { WHITE });
+        }
+    }
 }
 
 /// A string of tiny warm lights swagged under the header; they only twinkle.
@@ -725,11 +856,12 @@ mod tests {
         assert_eq!(over_locket(&full, centre(1), centre, 32.0), None, "an empty locket isn't crossed");
         assert_eq!(over_locket(&full, centre(2) + vec2(40.0, 0.0), centre, 32.0), None, "out of reach");
         let awake = [Animal::Hen, Animal::Cow, Animal::Bees];
-        let mut barn = Barn::default();
-        barn.stalls[0].basket = 2;
-        assert_eq!(sweep_collect(&mut barn, &awake, 0), Some((Animal::Hen, 2)));
-        assert_eq!(sweep_collect(&mut barn, &awake, 0), None, "the basket is empty now");
-        assert_eq!(barn.pantry[0], 2);
+        let mut save = Save::new();
+        save.barn.egg_min = Some(0); // no golden egg rolls in this one
+        save.barn.stalls[0].basket = 2;
+        assert_eq!(sweep_collect(&mut save, &awake, 0), Some((Animal::Hen, 2)));
+        assert_eq!(sweep_collect(&mut save, &awake, 0), None, "the basket is empty now");
+        assert_eq!(save.barn.pantry[0], 2);
         // through the real sweep: a drag over locket 0 then 2 picks both, in order
         let mut slot = sweep::Sweep::start(centre(0), 74.0, |p| over_locket(&full, p, centre, 32.0));
         let mut got = vec![];
