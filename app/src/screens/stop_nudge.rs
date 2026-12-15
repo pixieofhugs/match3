@@ -24,8 +24,11 @@ pub const PART: usize = 1;
 type Seed = Option<coven_meta::garden::Species>;
 
 /// Her two lines: a win says so (#970), a loss keeps the plain sleepy one. `won` is None on a loss, else the won seed.
-pub fn lines(won: Option<Seed>) -> [&'static str; 2] {
+pub fn lines(won: Option<Seed>, awake: bool) -> [&'static str; 2] {
     match won {
+        // before the Garden wakes the plate says "home", so she doesn't name a hidden place (#1168)
+        Some(_) if !awake => ["we did it! i'm getting sleepy,", "let's go home?"],
+        None if !awake => ["i'm getting sleepy,", "let's go home?"],
         Some(Some(_)) => ["we did it! i'm getting sleepy,", "let's go plant it?"],
         Some(None) => ["we did it! i'm getting sleepy,", "let's go look at the garden?"],
         None => ["i'm getting sleepy,", "let's go look at the garden?"],
@@ -60,7 +63,7 @@ pub fn draw(jw: &Jewels, bee: crate::chibi::Art, won: Option<Seed>, awake: bool,
     let cx = k.p(195.0, 0.0).x;
     chibi::draw(bee, chibi::Act::OutOfMoves, k.r(110.0, 330.0, 170.0, 190.0)); // sleepy, hand to her cheek
     let say = k.r(70.0, 220.0, 250.0, 96.0);
-    cloud(&k, say, &lines(won), say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 383.0)));
+    cloud(&k, say, &lines(won, awake), say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 383.0)));
     if let Some(Some(s)) = won {
         let c = k.p(296.0, 484.0);
         screens::locket(jw, c, 27.0 * m, m, 1.0, Some(LIGHT[3]), true);
@@ -100,9 +103,10 @@ mod tests {
     fn a_win_and_a_loss_say_different_things() {
         let _serial = crate::ui::local::serial();
         let s = coven_meta::garden::Species::ALL[0];
-        assert_ne!(lines(Some(Some(s))), lines(None));
-        assert_ne!(lines(Some(None)), lines(None));
-        assert_ne!(lines(Some(None)), lines(Some(Some(s))));
+        assert_ne!(lines(Some(Some(s)), true), lines(None, true));
+        assert_ne!(lines(Some(None), true), lines(None, true));
+        assert!(lines(None, false)[1].contains("home") && lines(Some(Some(s)), false)[1].contains("home"));
+        assert_ne!(lines(Some(None), true), lines(Some(Some(s)), true));
     }
 
     #[test]
