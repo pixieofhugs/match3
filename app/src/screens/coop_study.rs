@@ -1,5 +1,6 @@
 //! Playable slice of the approved attic. Launch with SIGILS_BANK=50 SIGILS_SCREEN=house SIGILS_RES=coop.
 //! The focus preview credits only this in-memory study. Production saves and timers use their normal paths.
+use crate::ui::motion;
 use super::*;
 mod art;
 use crate::ui::light::{ease, line, ring};
@@ -173,7 +174,7 @@ pub fn visit(entering: bool) {
         if entering {
             s.returned = get_time();
         } else if s.room == Room::Desk {
-            s.last_seen = s.drawn(get_time(), screen::reduced());
+            s.last_seen = s.drawn(get_time(), motion::reduced());
         }
     });
 }
@@ -185,7 +186,7 @@ pub fn draw(jw: &Jewels) -> Option<Event> {
 fn draw_room(s: &mut Study, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let now = get_time();
-    let calm = screen::reduced();
+    let calm = motion::reduced();
     let desk = k.r(136.0, 324.0, 150.0, 124.0);
     let big = k.r(52.0, 100.0, 286.0, 430.0);
     let plate = |label: &str, gem| place::plate(jw, &k, label, gem, 2.0, State::Normal);

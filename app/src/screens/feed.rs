@@ -4,6 +4,7 @@
 //! into Give, which grants it.
 pub(crate) mod parcel;
 
+use crate::ui::motion;
 use super::*;
 use crate::ui::local::Local;
 use crate::plants::{Plants, Stage};
@@ -191,7 +192,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     static FED_PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
     let pin = *FED_PIN.get_or_init(|| std::env::var("SIGILS_FED_T").ok().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse::<f32>().ok()));
     let fed = FED.get().map(|f| (f, pin.unwrap_or((get_time() - f.at) as f32))).filter(|f| f.1 < DONE);
-    let (lids, cheek) = fed.map_or((0.0, 0.0), |(_, t)| bite(t, screen::reduced()));
+    let (lids, cheek) = fed.map_or((0.0, 0.0), |(_, t)| bite(t, motion::reduced()));
     let mouth = chibi::feed::draw(bee, k.r(125.0, 83.5, 150.0, 147.0), gift.map_or(lids, |g| g.blink()), cheek);
     // the frame its light lands on the star (a wish lights nothing)
     let prev = PREV_T.replace(fed.map_or(0.0, |f| f.1)); // the same clock as `t`, so one frame fires it

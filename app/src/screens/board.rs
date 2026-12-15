@@ -1,4 +1,5 @@
 //! The board itself (#406, from main.rs): its tiles, blockers, pieces in flight and their effects. The HUD round it is `hud.rs`.
+use crate::ui::motion;
 use super::*;
 
 #[allow(clippy::too_many_arguments)]
@@ -91,7 +92,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
         let ids = fall_ids(&pl.ids, s, pl.next_id);
         for (i, c) in s.after.iter().enumerate() {
             if drawn(*c) {
-                let (offset, pose) = gravity::sample(paths.offsets[i], pl.t, paths.shuffle, screen::reduced());
+                let (offset, pose) = gravity::sample(paths.offsets[i], pl.t, paths.shuffle, motion::reduced());
                 let at = b.center(i) + offset * b.cs;
                 draw_piece(jw, *c, at, r, fall(b, at, s.after.len()), now, ids[i], pose);
             }
@@ -103,7 +104,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
     let hint = pl.hint.map(|(a, z)| (a, z, (pl.idle - pl.hint_after).max(0.0) % 3.9));
     if let Some((a, z, phase)) = hint {
         let (from, to) = (b.center(a), b.center(z));
-        if screen::reduced() {
+        if motion::reduced() {
             for p in [from, to] {
                 draw_circle_lines(p.x, p.y, b.cs * 0.4, b.cs * 0.03, CHARGE_RING.with_alpha(0.53));
             }
@@ -127,7 +128,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
             Some(Phase::Swap(a, bb)) | Some(Phase::Bounce(a, bb)) if i == *a || i == *bb => {
                 let other = if i == *a { *bb } else { *a };
                 let rejected = matches!(pl.queue.front(), Some(Phase::Bounce(..)));
-                (p, pose) = swipe_pose(p, b.center(other), u, rejected, screen::reduced());
+                (p, pose) = swipe_pose(p, b.center(other), u, rejected, motion::reduced());
             }
             Some(Phase::Pop(cleared, ..)) if cleared.contains(&i) => {
                 // squat (wind-up), stretch up, flare white, pop
@@ -145,7 +146,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
             }
             _ => {
                 if let Some(bump) = pl.blocked_swipe.filter(|bump| bump.cell == i && pl.queue.is_empty()) {
-                    let (offset, recoiling) = wall_pose(bump, b.cs, screen::reduced());
+                    let (offset, recoiling) = wall_pose(bump, b.cs, motion::reduced());
                     p += offset;
                     pose = recoiling;
                 } else if pl.press.is_some_and(|(j, _)| j == i) && c.is_piece() {
@@ -157,7 +158,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
                     pose.lean = keys(h / 0.9, &[(0.0, 0.0), (0.6, 0.0), (0.72, -6.0), (0.84, 5.0), (0.94, -2.0), (1.0, 0.0)]);
                     pose.halo = 1.5;
                 } else if pl.land[i].age < 0.32 {
-                    pose = pl.land[i].pose(screen::reduced());
+                    pose = pl.land[i].pose(motion::reduced());
                 } else if pl.pulsing.contains(&pl.ids[i]) {
                     let k = 0.5 + 0.5 * (now * 4.0).sin();
                     (pose.scale, pose.halo) = (1.0 + 0.07 * k, 1.3 + 0.6 * k);
@@ -165,7 +166,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
                 }
             }
         }
-        if let Some((a, z, phase)) = hint.filter(|&(a, z, phase)| (i == a || i == z) && phase < 0.84 && !screen::reduced()) {
+        if let Some((a, z, phase)) = hint.filter(|&(a, z, phase)| (i == a || i == z) && phase < 0.84 && !motion::reduced()) {
             let axis = b.center(if i == a { z } else { a }) - p;
             let lean = hint_lean(phase, i == z);
             p += (axis * 0.17 + vec2(axis.y, -axis.x) * 0.045) * lean;

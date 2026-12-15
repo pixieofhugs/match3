@@ -1,11 +1,12 @@
 //! "Win" (#363, #406, from main.rs): the spell cast, its stamps, the road home and Next level.
+use crate::ui::motion;
 use super::*;
 use crate::ui::local::Local;
 use coven_meta::next::Step;
 
 /// The spare sparks (one bonus mana per leftover move, #853) counting up from 0 as the last stamp lands.
 pub(crate) fn win_reward(moves_left: u32, t: f32) -> f32 {
-    (moves_left as f32 * screen::win(t, 1.2, 0.22)).round()
+    (moves_left as f32 * motion::win(t, 1.2, 0.22)).round()
 }
 
 #[cfg(test)]
@@ -50,14 +51,14 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     let t = win_pin().unwrap_or(pl.end_t);
     let (w, h) = (screen_width(), screen_height());
     let fade_in = (t / 0.35).min(1.0);
-    backdrop(SCRIM_DEEP.with_alpha(0.88 * screen::out(screen::win(t, 0.0, 0.3))));
+    backdrop(SCRIM_DEEP.with_alpha(0.88 * motion::out(motion::win(t, 0.0, 0.3))));
     let frame = k.r(14.0, 92.0, 362.0, 664.0);
     popup_frame(frame, m);
     stage::part(8, Rect::new(0.0, 0.0, w, h));
     // one cell per column band, at a hashed row, spread over the board, for the gather
     let from = std::array::from_fn(|i| b.center((jewel::hash(i as u32, 40) * pl.game.h as f32) as usize * b.w + (i * b.w / 6 + b.w / 12).min(b.w - 1)));
     // reduced motion skips the gather and burst: the spell rests lit, its star full size
-    win_cast(jw, from, k.p(195.0, 226.0), 96.0 * m, if screen::reduced() { 99.0 } else { t }, now, m);
+    win_cast(jw, from, k.p(195.0, 226.0), 96.0 * m, if motion::reduced() { 99.0 } else { t }, now, m);
     stage::part(1, k.r(60.0, 340.0, 270.0, 44.0));
     text(Style::PopupTitle, "spell cast!", k.p(195.0, 372.0), 0.5);
     // what it made: the seed as a seed packet in its rarity ring, the top two mana colours, and the spare sparks its leftover moves paid as bonus mana (#853)
@@ -119,17 +120,17 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
         text(Style::Label.px(13.0 * m).fit(&shown, if gem.is_none() { (120.0 * m).min(2.0 * (frame.right() - 8.0 * m - slot.x)) } else { fit }).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
         stage::plain();
         let st = 0.72 + 0.16 * j as f32;
-        let land = screen::win(t, st + 0.2, 0.3);
-        if !screen::reduced() && land > 0.0 && land < 1.0 {
+        let land = motion::win(t, st + 0.2, 0.3);
+        if !motion::reduced() && land > 0.0 && land < 1.0 {
             let k = 1.8 * m * sc; // the mock's canvas px
             draw_circle_lines(p.x, p.y, (10.0 + 30.0 * land) * k, 2.0 * m, fade(GLOW_GOLD, 1.0 - land));
             for i in 0..6 {
-                let q = p + Vec2::from_angle(i as f32 * TAU / 6.0) * (8.0 + 26.0 * screen::out(land)) * k;
+                let q = p + Vec2::from_angle(i as f32 * TAU / 6.0) * (8.0 + 26.0 * motion::out(land)) * k;
                 jewel::sparkle(q, 3.2 * (1.0 - land) * k, 0.0, fade(GLOW_GOLD, 1.0 - land));
             }
         }
         // the star sound as each stamp lands
-        if !screen::reduced() && rang.contains(&j) {
+        if !motion::reduced() && rang.contains(&j) {
             sfx::play("power-made-star");
         }
     }
@@ -372,7 +373,7 @@ pub(crate) fn win_cast(jw: &Jewels, from: [Vec2; 6], c: Vec2, rad: f32, t: f32, 
         let to = screens::spell_rune_at(c, r, i);
         let ctrl = vec2(p0.x + (to.x - p0.x) * 0.2 + if p0.x < c.x { -60.0 } else { 60.0 } * m, (p0.y + to.y) / 2.0);
         let q = |v: f32| p0.lerp(ctrl, v).lerp(ctrl.lerp(to, v), v);
-        let v = screen::in_out(u);
+        let v = motion::in_out(u);
         ui::cast::trail(q, v, GEMS[i], m);
         jw.glow(q(v), 20.0 * m, fade(GEMS[i], 0.8));
         jewel::sparkle(q(v), 8.0 * m, now * 120.0, WHITE);
