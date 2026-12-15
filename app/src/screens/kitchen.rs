@@ -377,12 +377,20 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     }
 }
 
+/// Her line when an amber-attuned focus's perfect dish lands (#449).
+fn reveal_perfect(save: &Save, perfect: bool) {
+    if let Some(line) = save.luck.reveal(coven_meta::luck::AMBER, perfect, "a perfect dish") {
+        speak(&line, pointer());
+    }
+}
+
 /// Does `a` on burner `pick`: collect its dinner, cook it again, or open "set a pot".
 fn do_act(save: &mut Save, store: &Store, pick: usize, a: Act, level: u32) {
     match a {
         Act::Again(d) => cook(save, store, pick, d, level, "again"),
         Act::Collect => {
-            if let Some((d, _)) = save.collect_dish(pick) {
+            if let Some((d, perfect)) = save.collect_dish(pick) {
+                reveal_perfect(save, perfect);
                 store.write(save);
                 AGAIN.set((!d.is_fallback()).then_some((pick, d)));
                 DINNER.set(Some((get_time(), pick, d)));
@@ -430,7 +438,8 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
     let ready_all: Vec<bool> = (0..lit).map(|i| save.kitchen.ready(i)).collect();
     let mut sweep = SWEEP.take();
     let f = sweep::drive(&mut sweep, moving.is_none() && crate::pressed(), pointer(), sweep::finger_down(), 74.0 * m, |p| over_locket(&ready_all, p, |i| lockets(k, i), 32.0 * m), |i| {
-        if let Some((d, _)) = save.collect_dish(i) {
+        if let Some((d, perfect)) = save.collect_dish(i) {
+            reveal_perfect(save, perfect);
             crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
             let n = GOT.with_borrow(Vec::len);
             let at = next_pop(get_time(), POPS.with_borrow(|p| p.last().map(|q| q.0)));

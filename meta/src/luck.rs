@@ -87,6 +87,11 @@ impl Luck {
         if self.attuned == Some(gem) { ATTUNE_BOOST } else { 1 }
     }
 
+    /// The reveal when colour `gem`'s moment hits (`hit`) under a focus attuned to it: "your amber focus made a perfect dish ✨".
+    pub fn reveal(&self, gem: u8, hit: bool, what: &str) -> Option<String> {
+        (hit && self.attuned == Some(gem)).then(|| format!("your {} focus made {what} \u{2728}", crate::garden::name(gem)))
+    }
+
     /// Golden produce (an egg, cream, honey or wool) as the Barn makes it.
     pub fn roll_golden(&mut self, roll: u64) -> bool {
         let b = self.boost(SUN);
@@ -267,6 +272,15 @@ mod tests {
         assert_eq!(s.collect_dish(0), Some((Dish::FruitCup, true)), "pity makes it perfect");
         assert_eq!(s.collect_dish(0), None);
         assert_eq!(s.luck.perfect_held, 1);
+    }
+
+    #[test]
+    fn only_an_attuned_hit_is_revealed() {
+        let l = Luck { attuned: Some(AMBER), ..Default::default() };
+        assert_eq!(l.reveal(AMBER, true, "a perfect dish").as_deref(), Some("your amber focus made a perfect dish \u{2728}"));
+        assert_eq!(l.reveal(AMBER, false, "a perfect dish"), None);
+        assert_eq!(l.reveal(PURPLE, true, "a shimmer crystal"), None);
+        assert_eq!(Luck::default().reveal(AMBER, true, "a perfect dish"), None);
     }
 
     /// A roll no 1-in-N odds hit, even doubled.
