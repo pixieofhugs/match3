@@ -5,6 +5,7 @@
 use crate::blockers::{arc, closed, ellipse, fan, lerp, light_path, polyline, rgba, HEX, HEX_CORE, ICE, VINE};
 use crate::jewel::{draw_circle, draw_circle_lines, hash, keys, silver_ring, sparkle, Jewels, Pose, GEMS, LIGHT, METAL};
 use crate::stage::draw_triangle;
+use crate::ui::text::{text_mid, Style};
 use coven_core::Power;
 use macroquad::prelude::*;
 use std::f32::consts::{PI, TAU};
@@ -45,7 +46,8 @@ pub enum Fx {
     Charm { k: usize, from: Vec2 },
     Pin,
     /// A spare spark (#869): a light thrown from `from` (screen px) at this cell, bursting in gold where it lands.
-    Spark { from: Vec2 },
+    /// `burst` > 0: the last spark carries that many spare moves past the cap, 1.6x big and labelled "+burst".
+    Spark { from: Vec2, burst: u32 },
     /// Fairy swap between this cell and `other`.
     Fairy { other: Vec2 },
     /// Shooting star across a row from x `x0` to `x1`.
@@ -561,13 +563,18 @@ impl Jewels {
                     self.sparks(c, h * 1.2, 6, q, al[1], seed, SPARK_GOLD);
                 }
             }
-            Fx::Spark { from } => {
+            Fx::Spark { from, burst } => {
                 // a comet of light flies in, then pops into gold where it lands
+                let h = if burst > 0 { h * 1.6 } else { h };
                 let f = out(keys(p, &[(0.0, 0.0), (0.4, 1.0)]));
                 let head = from + (c - from) * f;
                 let tail = from + (c - from) * (f - 0.3).max(0.0);
                 light_path(&[tail, head], h * 0.06, rgba(SPARK_GOLD, al[0]), rgba(WHITE, al[0]));
                 self.glow(head, h * 0.5, rgba(SPARK_GOLD, 0.6 * al[0]));
+                if burst > 0 {
+                    let pen = Style::BigNumber.px(h * 0.7).tint(rgba(WHITE, al[0]));
+                    text_mid(pen, &format!("+{burst}"), head - vec2(0.0, h * 0.8), 0.5);
+                }
                 if p > 0.4 {
                     let q = (p - 0.4) / 0.6;
                     self.glow(c, h * 1.4 * out(q), rgba(SPARK_GOLD, 0.7 * (1.0 - q)));
@@ -760,7 +767,7 @@ mod tests {
         [
             Fx::Cloud { left: 0 }, Fx::Cloud { left: 2 }, Fx::Frost { left: 0 }, Fx::Frost { left: 1 },
             Fx::Seed { to: Vec2::ZERO }, Fx::Ribbon, Fx::Glug { ci: 0 }, Fx::Jar { ci: 5 }, Fx::Stone, Fx::Bramble,
-            Fx::Grow { to: Vec2::ONE }, Fx::Tower { dir: 1.0 }, Fx::Charm { k: 2, from: Vec2::ZERO }, Fx::Pin, Fx::Spark { from: Vec2::ZERO }, Fx::Fairy { other: Vec2::ONE },
+            Fx::Grow { to: Vec2::ONE }, Fx::Tower { dir: 1.0 }, Fx::Charm { k: 2, from: Vec2::ZERO }, Fx::Pin, Fx::Spark { from: Vec2::ZERO, burst: 3 }, Fx::Fairy { other: Vec2::ONE },
             Fx::Shoot { x0: 0.0, x1: 1.0 }, Fx::Twirl { board: Rect::new(0.0, 0.0, 1.0, 1.0) },
         ]
     }
