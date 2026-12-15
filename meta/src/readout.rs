@@ -15,12 +15,14 @@ pub struct Day {
     /// Seconds of screen-on time on each break (`awake_s` of the first `back`), and the breaks with at most 20% of the break set: she wasn't on the phone (#1019).
     pub awake_secs: Vec<u64>,
     pub off_phone_breaks: u32,
-    /// `body_charm` lines between a session's `focus_end` and `break_end` (or the first `back` when none was logged), and those breaks: their ratio is charms per break.
+    /// `body_charm` lines between a session's `focus_end` and `break_end` (or the first `back` when none was logged), plus those within 600 s of a reached break's first `back` with no `focus_start` since (#1046), and those breaks: their ratio is charms per break.
     pub charms: u32,
     pub breaks: u32,
     /// The pay rate (x10) its sessions ran at (`rate=` on `focus_start`; None for lines from before the trial, which carry none), and the breaks she left before they ran out (`break_end ran_out=0`).
     pub rate: Option<u16>,
     pub left: u32,
+    /// Some `focus_start` that day carried no `rate=` (a build from before the trial, or a mid-day launch of the new one).
+    pub mixed: bool,
 }
 
 fn field(f: &[&str], key: &str) -> Option<u64> {
@@ -54,6 +56,7 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
                 let (min, brk) = (field(f, "min").unwrap_or(0), field(f, "brk").unwrap_or(0));
                 d.sessions += 1;
                 d.rate = field(f, "rate").map(|r| r as u16);
+                d.mixed |= d.rate.is_none();
                 brk_min = brk as u32;
                 reached = false;
                 (focus_s, down_in_focus) = (min * 60, false);

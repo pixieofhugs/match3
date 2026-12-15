@@ -42,13 +42,20 @@ static PLANTED: Local<Vec<Planted>> = Local::new(Vec::new());
 /// The seed another screen asked to plant, first in the tray until one is planted.
 static LEAD: Local<Option<Species>> = Local::new(None);
 
-/// Planting asked for from another screen (Win's "plant <crop>", the wish card, an empty Bloom): the Garden opens on
+/// Planting asked for from another screen (Win's "plant <crop>", the wish card, an empty plot): the Garden opens on
 /// an empty plot, so the tray shows, with `seed` first in it.
 pub fn plant_next(g: &Garden, seed: Option<Species>) {
     if g.pots.get(PICK.get()).is_none_or(Option::is_some) {
         PICK.set(g.free_pot().unwrap_or(PICK.get()));
     }
     LEAD.set(seed);
+}
+
+/// "Come and see": the Garden opens on plot `pot`, or on the first bloom when none is asked for.
+pub fn show(g: &Garden, pot: Option<usize>) {
+    if let Some(i) = pot.or_else(|| g.blooms.first().map(|b| b.pot)) {
+        PICK.set(i);
+    }
 }
 
 /// The Garden is opening: its lockets bloom in and its plant pops in from now.
@@ -65,7 +72,7 @@ pub fn pin_moment(t: f32) {
 pub fn back_to(from: &[Screen], mode: Screen, to: Screen) -> Screen {
     use Screen::*;
     match (mode, to, from.last().copied()) {
-        (Herbarium | Feed | Bloom | FocusSetup, Main, Some(p)) => p,
+        (Herbarium | Feed | FocusSetup, Main, Some(p)) => p,
         (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed))) => p,
         (KitchenPlace, House, Some(BarnPlace)) => BarnPlace,
         (BodyCharms, Settings, Some(FocusSetup)) => FocusSetup, // the break list's "new" (#1097)
@@ -78,9 +85,9 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
     use Screen::*;
     let mut s = from.to_vec();
     let place = matches!(mode, GardenPlace | KitchenPlace | CavesPlace | BarnPlace);
-    let keep = to == mode || matches!((mode, to), (Bloom, Feed) | (FocusSetup, Apps { .. }) | (Apps { .. }, FocusSetup)); // Bloom's harvest goes on to Feed, which still closes to the place
+    let keep = to == mode || matches!((mode, to), (FocusSetup, Apps { .. }) | (Apps { .. }, FocusSetup));
     let push = match (mode, to) {
-        (_, Herbarium | Feed | Bloom) => place,
+        (_, Herbarium | Feed) => place,
         (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (FocusSetup, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
         _ => false,
@@ -140,19 +147,19 @@ struct Plot {
     frac: f32,
 }
 
-/// Whether a bloom needs a look before it is eaten: a shimmer (keep or eat?) or one Bloom has not revealed yet.
+/// Whether a bloom needs a choice before it is eaten: a shimmer, kept on the shelf or sent to the pantry (the keep tray).
 fn needs_look(g: &Garden, i: usize) -> bool {
-    g.bloom_in(i).is_some_and(|b| b.shimmer || !b.seen)
+    g.bloom_in(i).is_some_and(|b| b.shimmer)
 }
 
-/// Whether a sweep gathers plot `i`: a bloom that needs no look first (a shimmer or unseen one waits for Bloom, #693;
-/// a sweep that starts on one opens its reveal, `Picks::Look`, #768).
+/// Whether a sweep gathers plot `i`: a bloom that needs no look first (a shimmer waits for its keep tray, #693;
+/// a sweep that starts on one picks that plot, `Picks::Look`, #768).
 fn sweepable(g: &Garden, i: usize) -> bool {
     plot(g, i).bloomed && !needs_look(g, i)
 }
 
 /// What a picker sweep does: one that starts on a thirsty plant only waters, one on a bloom only harvests (#719), and
-/// one on a bloom that needs a look opens Bloom's reveal for it (#768, Molly's call).
+/// one on a bloom that needs a look picks that plot, to show its keep tray (#768).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Picks {
     Water,
@@ -185,7 +192,7 @@ fn sweep_pick(g: &mut Garden, i: usize, k: Picks) -> Option<Option<Bud>> {
     match k {
         Picks::Water => g.water(i).then_some(None),
         Picks::Harvest => g.harvest(i).map(Some),
-        Picks::Look => None, // the sweep's callback opens Bloom instead
+        Picks::Look => None, // the sweep's callback picks the plot instead
     }
 }
 
@@ -227,7 +234,7 @@ impl Act {
 fn perform(save: &mut Save, pick: usize, a: Act, now: f64) -> Option<Event> {
     match a {
         Act::Plant => None, // the tray under the plot is already the answer (#656)
-        Act::Look => Some(Event::OpenPotBloom(pick)), // the reveal, keep or eat
+        Act::Look => None, // the keep tray under the plot is already the answer
         Act::Focus => Some(Event::OpenFocus),
         Act::Harvest => {
             let bud = save.garden.harvest(pick)?;
@@ -381,7 +388,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     let f = {
         sweep::drive(&mut sweep, press, pointer(), sweep::finger_down(), cell, over, |i| {
             if kind == Picks::Look {
-                ev = Some(Event::OpenPotBloom(i)); // the sweep began on a bloom that needs a look: show it
+                PICK.set(i); // the sweep began on a bloom that needs a look: its keep tray shows
                 if !save.swiped {
                     save.swiped = true; // no lift frame follows, so the ghost hint would replay
                     store.write(save);
@@ -454,10 +461,10 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
             if p.bloomed {
                 if let Some(b) = save.garden.bloom_in(i) {
                     if b.shimmer {
-                        super::bloom::shimmer(jw, c, r * 0.9, now);
+                        shimmer(jw, c, r * 0.9, now);
                     }
                     if b.new || !b.seen {
-                        // a little gold sticker top left, as Bloom's; no word (#592)
+                        // a little gold sticker top left, no word (#592)
                         let st = c + vec2(-r * 0.74, -r * 0.74);
                         jw.glow(st, 16.0 * m, fade(GLOW_GOLD, 0.6));
                         jewel::sparkle(st, 15.0 * m * (0.92 + 0.08 * (now * 2.4).sin()), 0.2, STAR_GOLD);
@@ -484,8 +491,12 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     if tray {
         seed_tray(save, store, jw, &k, big, pick, art, e);
     }
+    let keep = moving.is_none() && needs_look(&save.garden, pick);
+    if keep {
+        keep_tray(save, store, jw, &k, big, pick, art, e);
+    }
     let todo = act(&save.garden, pick);
-    if let (None, Some(label), false) = (moving, todo.label(), tray) {
+    if let (None, Some(label), false) = (moving, todo.label(), tray || keep) {
         if place::plate_w(jw, &k, label, Gem::VIOLET, e, 206.0, State::Normal) {
             ev = perform(save, pick, todo, get_time());
         }
@@ -909,7 +920,7 @@ fn tray_seeds(save: &Save) -> Vec<(Species, usize, bool, bool)> {
 /// One packet: the paper pouch in its rarity's colour with the plant printed on its front, the count, and its mark.
 #[allow(clippy::too_many_arguments)]
 fn tray_packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: Species, n: usize, wish: bool, recipe: bool, k: f32, m: f32) {
-    super::bloom::packet(jw, art, c, k, s, 0.0);
+    packet(jw, art, c, k, s, 0.0);
     crate::ui::plant_fx::count_badge(c + vec2(36.0 * k, 44.0 * k), n, m);
     let mk = c + vec2(-36.0 * k, -44.0 * k);
     if wish {
@@ -975,6 +986,74 @@ fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, p
     }
 }
 
+/// The shimmer: a soft glow and four sparkles circling `c`, `r` out. Drawn over a shimmer bloom anywhere it shows.
+pub fn shimmer(jw: &Jewels, c: Vec2, r: f32, now: f32) {
+    // at locket size the soft glow vanished into the locket's own glow, so it grows wider and brighter there (#711)
+    let (gr, ga) = if r < screen_width() * 0.1 { (2.2, 0.7) } else { (1.6, 0.35) };
+    jw.glow(c, r * gr, GLOW_WARM.with_alpha(ga + 0.1 * (now * 2.0).sin()));
+    for i in 0..4 {
+        let a = now * 0.7 + i as f32 * TAU / 4.0;
+        twinkle(jw, c + vec2(a.cos(), a.sin() * 0.8) * r, r * (0.45 + 0.15 * (i % 2) as f32), now, i as f32 * 0.65);
+    }
+}
+
+/// The crop portrait sits inside a silver oval on the folded paper. The clasp follows the flap as it opens.
+pub(crate) fn packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: f32, seed: coven_meta::garden::Species, open: f32) {
+    use coven_meta::garden::Species::*;
+    let dye = match seed {
+        Corn | Sunflower | Chanterelle => SUN_GOLD,
+        Pumpkin | Peach | Morel => GEMS[1],
+        Tomato | Cherry | Strawberry | Rose | Dragonfruit => PINK,
+        Blueberry | Lavender | Glowcap | Moonflower => HERB_LAVENDER,
+        Edamame | Watermelon | BokChoy => LEAF_PALE,
+        _ => TIN_MINT,
+    };
+    let gem = super::cup::RARITY_GEM[seed.rarity() as usize] as usize;
+    let foil = if seed.rarity() == coven_meta::garden::Rarity::Common { SILVER } else { LIGHT[gem] };
+    crate::ui::plant_fx::packet_paper(c, s, dye, foil, open);
+    let bud = Bud::Plant(seed);
+    if let Some((set, i)) = super::cup::art_of(art, bud) {
+        let h = set.bloom_h_fit(i, 50.0 * s, 51.0 * s);
+        set.draw(i, Stage::Bloom, c + vec2(0.0, 9.0 * s + h * 0.5), h);
+    } else {
+        icon::draw(Icon::Seeds, c + vec2(0.0, 9.0 * s), 28.0 * s, SHEET_INK);
+    }
+    crate::ui::plant_fx::packet_flap(jw, c, s, dye, foil, open);
+}
+
+/// The keep tray, where the plate sits while the picked plot holds a shimmer bloom: a swish up (or a tap) on "keep it"
+/// puts it on the shelf for good, on "to the pantry" eats it, as any harvest does (#656 style).
+#[allow(clippy::too_many_arguments)]
+fn keep_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, pick: usize, art: [&Plants; 3], e: f32) {
+    let m = k.m;
+    let Some(bud) = save.garden.pots.get(pick).copied().flatten() else { return };
+    let bed = vec2(big.center().x, big.bottom() - 110.0 * m);
+    let target = Rect::new(bed.x - 110.0 * m, bed.y - 140.0 * m, 220.0 * m, 170.0 * m);
+    let words = ["keep it", "to the pantry"];
+    let used = super::swish::tray_at(jw, k, 8, 2, k.r(9.0, 708.0, 232.0, 120.0), target, true, &|_| true, &|i, c, a, floating| {
+        let g = if floating { 1.0 } else { pop(e, 0.55 + 0.08 * i as f32, 0.35) };
+        if g <= 0.0 {
+            return;
+        }
+        let r = 25.0 * m * g * a.clamp(1.0, 1.2);
+        grown(art, bud, Stage::Bloom, c + vec2(0.0, r * 0.5), r * 1.9);
+        if i == 0 {
+            shimmer(jw, c, r * 0.9, get_time() as f32);
+        }
+        if !floating {
+            place::caption_fit(c + vec2(0.0, 7.0 * m), 22.0 * m, words[i], false, 1.0, m, 72.0 * m);
+        }
+    });
+    let Some((i, from, _)) = used else { return };
+    let took = if i == 0 { save.garden.keep(pick).is_some() } else { save.garden.harvest(pick).inspect(|&b| { GATHER.set(vec![b]); MOMENT.set(Some((get_time(), pick, b))); }).is_some() };
+    if took {
+        crate::log::log("harvest", &format!("shimmer=1 kept={} revealed=1", (i == 0) as u8));
+        store.write(save);
+    } else {
+        super::swish::float_home(i, from);
+    }
+}
+
 /// Follow the printed packet to the left of the bed, then follow one kernel from its open seam to the soil.
 fn planted_puffs(jw: &Jewels, k: &Mock, art: [&Plants; 3], pick: usize, bed: Vec2, m: f32) {
     let packet = bed + vec2(-62.0, -63.0) * m;
@@ -995,7 +1074,7 @@ fn planted_puffs(jw: &Jewels, k: &Mock, art: [&Plants; 3], pick: usize, bed: Vec
             let at = p.from.lerp(packet, arrive) + vec2(-20.0 * retreat, -lift + 8.0 * retreat) * m;
             let size = scale * (1.0 - retreat);
             let open = ease((t - FLY) / (RELEASE - FLY));
-            super::bloom::packet(jw, art, at, size, p.seed, open);
+            self::packet(jw, art, at, size, p.seed, open);
         }
         if t >= RELEASE {
             let u = ((t - RELEASE) / (SEED_LAND - RELEASE)).clamp(0.0, 1.0);
@@ -1071,14 +1150,12 @@ mod tests {
         let _serial = crate::ui::local::serial();
         use Screen::*;
         for place in [GardenPlace, KitchenPlace, CavesPlace, BarnPlace] {
-            for to in [Feed, Herbarium, Bloom] {
+            for to in [Feed, Herbarium] {
                 let mut st = vec![];
                 go(&mut st, place, to);
                 assert_eq!(go(&mut st, to, Main), place);
             }
         }
-        // Bloom's harvest goes on to Feed, which still closes to the place
-        assert_eq!(opened_from(&[KitchenPlace], Bloom, Feed), [KitchenPlace]);
     }
 
     #[test]
@@ -1125,11 +1202,9 @@ mod tests {
     fn a_trip_through_the_garden_backs_out_the_way_it_came_in() {
         let _serial = crate::ui::local::serial();
         use Screen::*;
-        // Pause → Garden → a bloom's page → back → Garden → back: the paused board
+        // Pause → Garden → back: the paused board
         let mut st = vec![];
         go(&mut st, Pause, GardenPlace);
-        go(&mut st, GardenPlace, Bloom);
-        assert_eq!(go(&mut st, Bloom, Main), GardenPlace);
         assert_eq!(go(&mut st, GardenPlace, Map), Pause);
         assert!(st.is_empty());
         // BankEmpty → Garden → Herbarium → Garden → BankEmpty
@@ -1162,30 +1237,28 @@ mod tests {
     }
 
     #[test]
-    fn the_sweep_leaves_a_shimmer_and_an_unseen_bloom_in_place() {
+    fn the_sweep_leaves_a_shimmer_in_place() {
         let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         g.blooms.iter_mut().for_each(|b| b.seen = true);
         g.blooms[1].shimmer = true;
-        g.blooms[2].seen = false;
         let ready: Vec<bool> = (0..3).map(|i| sweepable(&g, i)).collect();
-        assert_eq!(ready, [true, false, false]);
+        assert_eq!(ready, [true, false, true]);
         let over = |p: Vec2| (p.x >= 0.0).then(|| (p.x / 100.0) as usize).filter(|&i| ready.get(i) == Some(&true));
         let mut s = sweep::Sweep::start(vec2(50.0, 0.0), 100.0, over).unwrap();
         for i in s.feed(vec2(290.0, 0.0), over) {
             g.harvest(i);
         }
-        assert_eq!((g.pots[0], g.blooms.len()), (None, 2), "only the plain bloom was eaten");
+        assert_eq!((g.pots[0], g.pots[2], g.blooms.len()), (None, None, 1), "only the shimmer is left");
     }
 
     #[test]
-    fn a_sweep_that_starts_on_a_bloom_needing_a_look_opens_its_reveal() {
+    fn a_sweep_that_starts_on_a_shimmer_shows_its_keep_tray() {
         let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 2], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
-        g.blooms[0].seen = true;
-        g.blooms[1].seen = false;
+        g.blooms[1].shimmer = true;
         assert_eq!((picks(&g, 0), picks(&g, 1)), (Some(Picks::Harvest), Some(Picks::Look)));
         assert!(sweep_counts(&g, 1, Picks::Look) && !sweep_counts(&g, 0, Picks::Look));
     }
@@ -1253,10 +1326,10 @@ mod tests {
         assert_eq!((act(&save.garden, 0), act(&save.garden, 1), act(&save.garden, 2)), (Act::Plant, Act::Focus, Act::Harvest));
         assert_eq!(perform(&mut save, 0, Act::Plant, 0.0), None, "the tray is already there: no PotSheet screen (#656)");
         assert_eq!(perform(&mut save, 1, Act::Focus, 0.0), Some(Event::OpenFocus));
-        save.garden.blooms[0].seen = false;
+        save.garden.blooms[0].shimmer = true;
         assert_eq!(act(&save.garden, 2), Act::Look);
-        assert_eq!(perform(&mut save, 2, Act::Look, 0.0), Some(Event::OpenPotBloom(2)));
-        save.garden.blooms[0].seen = true;
+        assert_eq!(perform(&mut save, 2, Act::Look, 0.0), None, "the keep tray under the plot is the answer");
+        save.garden.blooms[0].shimmer = false;
         assert_eq!(perform(&mut save, 2, Act::Harvest, 0.0), None);
         assert!(save.garden.pots[2].is_none() && MOMENT.get().is_some(), "a harvest empties the pot and starts the moment");
     }
