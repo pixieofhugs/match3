@@ -260,10 +260,11 @@ fn cast_run(pl: &mut Play, level: &Level, gift: bool) -> coven_meta::Run {
 }
 
 /// Today's pay arm and, once per bonus day, yesterday's numbers (#906): at launch and on every return from the background (#1066).
-fn note_day(save: &mut coven_meta::Save, now: u64, test_run: bool) {
+fn note_day(save: &mut coven_meta::Save, now: u64, test_run: bool, noted_day: &mut u64) {
     let today = coven_meta::bonus::day(now, screens::focus_done::local_offset(now));
     save.set_day(today);
-    if !test_run {
+    // the `day` line is due once a bonus day: read the log only when the day has changed since the last look
+    if !test_run && std::mem::replace(noted_day, today) != today {
         if let Some(line) = coven_meta::trial::day_line(&log::read_all(&log::path()), today, screens::focus_done::local_offset(now), save.trial.as_ref()) {
             log::log("day", &line);
         }
@@ -1237,7 +1238,8 @@ async fn main() {
     let was_open = save.rewards.last_open; // before open moves it
     save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
     // the hidden pay-rate trial (#906): today's arm, and yesterday's numbers once per bonus day, kept out of desktop test runs
-    note_day(&mut save, clock.now, test_run);
+    let mut noted_day = 0;
+    note_day(&mut save, clock.now, test_run, &mut noted_day);
     if let (Some(t), true) = (was_open, save.focus.as_ref().is_some_and(|s| s.ended.is_none())) {
         clock.resume_from(t); // the dead process's gap gets close_away + the screen log (#1022)
     }
@@ -1267,7 +1269,6 @@ async fn main() {
         Ok("apps") => Screen::Apps { from_settings: false },
         Ok("focusrun") => Screen::FocusRun,
         Ok("focusdone") => Screen::FocusDone,
-        Ok("bloom") => Screen::Bloom,
         Ok("feed") => Screen::Feed,
         Ok("herbarium") => Screen::Herbarium,
         Ok("garden") => Screen::GardenPlace,
@@ -1322,8 +1323,6 @@ async fn main() {
     let mut face_down = platform::FaceDown::default();
     let (mut touch0, mut drifted, mut missed_logged) = (None::<Vec2>, false, false); // a touch that drifts is a scroll, not fabric (#1030)
     let (mut focus_pick, mut herb) = ((screens::focus_setup::last_length(&save), false, None), [0, 0]);
-    // the Bloom screen's (pot tapped on Main, rare seed packet opened)
-    let mut bloom_pick = (0, false);
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     // the Feed screen's (food card, last gift, tapped this visit)
     let mut gift_preview = screens::feed::parcel::Preview::from_env();
@@ -1591,7 +1590,7 @@ async fn main() {
             }
             y += step;
         }
-        (out, pts, 0usize, 0u8, get_time(), mode, save.clone(), 0usize, (false, None::<String>), String::new(), (bloom_pick, feed_pick, focus_pick, herb, me.clone()))
+        (out, pts, 0usize, 0u8, get_time(), mode, save.clone(), 0usize, (false, None::<String>), String::new(), (feed_pick, focus_pick, herb, me.clone()))
     });
     let mut tour = tour::Tour::from_env(test_run);
     loop {
@@ -1607,7 +1606,7 @@ async fn main() {
             if *phase == 0 && idle && now - *t0 > if *k == 0 { 2.5 } else { 0.35 } {
                 if *k == 0 {
                     // the opening state is whatever settled, so SIGILS_END's Win and Lose count too
-                    (*m0, *s0, *locals) = (mode, save.clone(), (bloom_pick, feed_pick, focus_pick, herb, me.clone()));
+                    (*m0, *s0, *locals) = (mode, save.clone(), (feed_pick, focus_pick, herb, me.clone()));
                     ghost_snap = Some((pl.clone(), idx, seed, clock.clone(), nudge, one_more, paid));
                 }
                 *sfx0 = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed);
@@ -1627,7 +1626,7 @@ async fn main() {
                 if now - *t0 > 0.6 {
                     let sound = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed) > *sfx0;
                     let saved = save != *s0;
-                    let picked = (bloom_pick, feed_pick.0, focus_pick, herb, me.clone()) != (locals.0, locals.1.0, locals.2, locals.3, locals.4.clone());
+                    let picked = (feed_pick.0, focus_pick, herb, me.clone()) != (locals.0.0, locals.1, locals.2, locals.3.clone());
                     let (x, y) = pts[*k];
                     log_.push_str(&format!("{x}\t{y}\t{}\t{}\t{}\t{}\t{}\t{:?}\n", seen.0 as u8, sound as u8, seen.1.is_some() as u8, saved as u8, picked as u8, seen.1.clone().unwrap_or_default()));
                     // reset to the opening state
@@ -1636,7 +1635,7 @@ async fn main() {
                         screens::kitchen::open(s0, Some(9.0)); // its mode and picks are thread-locals the reset doesn't restore; held past the opening so lockets take taps
                     }
                     save = s0.clone();
-                    (bloom_pick, feed_pick, focus_pick, herb, me) = locals.clone();
+                    (feed_pick, focus_pick, herb, me) = locals.clone();
                     if let Some(s) = ghost_snap.clone() {
                         (pl, idx, seed, clock, nudge, one_more, paid) = s;
                         clock.rebase();
@@ -1683,7 +1682,7 @@ async fn main() {
         }
         clock.woke &= !stay_awake;
         if coven_meta::focus::backgrounded(clock.prev, clock.now) {
-            note_day(&mut save, clock.now, test_run);
+            note_day(&mut save, clock.now, test_run, &mut noted_day);
         }
         // coming back after days away: the return gift and Reunion, as at launch (#488); the card line below routes `reunion.due`
         if resume_return(&mut save, clock.prev, clock.now) {
@@ -1889,7 +1888,6 @@ async fn main() {
             Screen::FocusDone => {
                 evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, bee));
             }
-            Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, bee, [&plants, &mushrooms, &crystals])),
             Screen::Feed => {
                 let gift = gift_preview.as_mut().and_then(|p| p.frame(get_time() as f32, &Mock::new(), |_| {}));
                 // Hold Feed's controls, including bowl drags, through the dismissal press.
@@ -2105,11 +2103,11 @@ async fn main() {
             }
             (to, effects)
         };
-        // route is Fn, so the pot is picked here; only the Bloom screen reads it
+        // route is Fn, so the plot is picked here; "come and see" shows the first bloom
         if let Some(pot) = evs.iter().find_map(|e| if let Event::OpenPotBloom(p) = *e { Some(p) } else { None }) {
-            bloom_pick = (pot, false);
+            screens::garden::show(&save.garden, Some(pot));
         } else if evs.contains(&Event::OpenBloom) {
-            bloom_pick = (usize::MAX, false); // no pot asked for: the blooms still to be revealed show
+            screens::garden::show(&save.garden, None);
         }
         // planting opens the Garden's seed tray on an empty plot (#656): Win's won seed first, else her wish
         if evs.contains(&Event::OpenPot) {
@@ -2343,7 +2341,6 @@ fn event_sound(ev: &Event) -> Option<&'static str> {
 /// Sounds for arriving on a screen, whatever led there.
 fn screen_sound(from: Screen, to: Screen) {
     match (from, to) {
-        (_, Screen::Bloom) => sfx::play("bloom-reveal"),
         (_, Screen::Onboard(screen::Beat::Cast)) => sfx::play("starter-gift"),
         (_, Screen::Reunion) => sfx::play("reunion"),
         _ => {}
@@ -2626,7 +2623,7 @@ fn next_slots(mode: Screen, hard: bool, t: &Turns, r: &Records) -> Vec<usize> {
 
 /// Screens that reset the Win plate's place counter: the places, and Win's harvest/feed plates (#904).
 fn visits_place(to: Screen) -> bool {
-    matches!(to, Screen::GardenPlace | Screen::KitchenPlace | Screen::BarnPlace | Screen::CavesPlace | Screen::Bloom | Screen::Feed)
+    matches!(to, Screen::GardenPlace | Screen::KitchenPlace | Screen::BarnPlace | Screen::CavesPlace | Screen::Feed)
 }
 
 #[cfg(test)]
@@ -2635,7 +2632,7 @@ mod tests {
     fn harvest_and_feed_count_as_a_place_visit() {
         let _serial = crate::ui::local::serial();
         use super::{visits_place, Screen};
-        assert!(visits_place(Screen::Bloom) && visits_place(Screen::Feed) && visits_place(Screen::GardenPlace));
+        assert!(visits_place(Screen::Feed) && visits_place(Screen::GardenPlace));
         assert!(!visits_place(Screen::Main) && !visits_place(Screen::Play));
     }
     #[test]

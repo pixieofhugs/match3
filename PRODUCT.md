@@ -94,7 +94,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - Art: one drawing per species per growth stage (sprout, bud, bloom), in natural colours (`design/plants.md`).
 - **Categories have jobs:** fruits, veggies and mushrooms are food; flowers are kept as decorations; carnivorous plants are collection and decoration now and kingdom guards later.
 - **Herbarium:** the first bloom of each species is logged there forever. After that, a bloom can be **harvested** into food (freeing the pot). A shimmer can be **kept** as a garden decoration instead.
-- **Mana jobs (Molly approved, 2026-12-11; #440, circle epic #433).** Colours are named by `meta/src/garden.rs` (`name()`, `MANA`), never typed by hand (#383). Each colour is **fuel** for its place and **attunes** a focus session toward its kind of item (#449). Mana can also **quicken** what is brewing (#450).
+- **Mana jobs (Molly approved, 2026-12-11; #440, circle epic #433).** Colours are named by `meta/src/garden.rs` (`name()`, `MANA`), never typed by hand (#383). Each colour is **fuel** for its place and **attunes** a focus session toward its kind of item (#449).
 
   | Colour | Fuel (its place) | Attune a session toward |
   |---|---|---|
@@ -102,10 +102,10 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   | violet | grows crystals in the Caves | shimmer crystals, which melt into triple starshine |
   | amber | the stove's fire, a pinch per pot | perfect dishes |
   | sun | lights an animal's lantern | golden produce |
-  | rose | her heart: a feed with rose fills a little more | heart-gift tiers (two charms, rare items, the cosmetic jackpot) |
-  | sky | rain: quickens brews (#450) | outfit charging: a charge can finish "dazzling" (a shimmer variant of the outfit) |
+  | rose | her heart: a feed with rose fills a little more | heart-gift tiers (two charms, rare items, the handmade-outfit jackpot, #447) |
+  | sky | research: a study costs sky (#577) | a bright idea: a finished study also brings a bonus blueprint or recipe ("let's focus for a bright idea!") |
 
-  - Attunement raises odds and speeds that moment's pity. It never guarantees anything, and the odds sheet shows the attuned odds. Numbers (strength, quicken rate) are tracked on #453.
+  - Attunement raises odds and speeds that moment's pity. It never guarantees anything, and the odds sheet shows the attuned odds. Numbers (strength) are tracked on #453.
   - One colour per session, picked on Focus setup; skipping is fine.
   - A win pays the colours you cleared most, so what you match on the board is what you are building toward. Mana is earned only on the board and by body charms (§6), so this ties the board to the focus side without letting play replace focus.
 - **Level rewards:**

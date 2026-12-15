@@ -97,9 +97,9 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
                 // drawn 4k up so its rounded corners stay inside the 23 px ring
                 let k = 0.36 * m * sc;
                 let q = p - vec2(0.0, 4.0 * k);
-                screens::bloom::packet(jw, art, q, k, s, 0.0);
+                screens::garden::packet(jw, art, q, k, s, 0.0);
                 if pl.hard && s.rarity() as usize >= 2 {
-                    screens::bloom::shimmer(jw, p, r, now); // a hard win paid starlit or better (#885)
+                    screens::garden::shimmer(jw, p, r, now); // a hard win paid starlit or better (#885)
                 }
             }
             _ => draw_circle_lines(p.x, p.y, r, 1.8 * m, SILVER),

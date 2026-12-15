@@ -189,11 +189,16 @@ fn dinner(save: &Save) -> Option<(f32, Dish, bool)> {
     Some((t, d, true))
 }
 
+/// The plaque line for a burner with `n` focused minutes left.
+fn to_cook(n: u32) -> String {
+    if n == 0 { "dinner's ready!".into() } else { format!("{n} focused min to cook") }
+}
+
 /// The plaque's name and line for burner `i`.
 fn plaque_text(k: &kitchen::Kitchen, i: usize) -> (String, String) {
     match (k.burners[i].dish, k.left(i)) {
         (Some(d), Some(0)) => (d.name().into(), "dinner's ready!".into()),
-        (Some(d), Some(n)) => (d.name().into(), format!("{n} focused min to cook")),
+        (Some(d), Some(n)) => (d.name().into(), to_cook(n)),
         _ => (format!("burner {}", i + 1), if AGAIN.get().is_some_and(|a| a.0 == i) { "tap the pot to set another" } else { "empty \u{b7} nothing cooking" }.into()),
     }
 }
@@ -612,7 +617,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
     // the three slots under the arch, or the burner's plaque once it's cooking
     if moving.is_some() && tin > 3.0 {
         if let Some(d) = found {
-            place::plaque(big, d.name(), &if d.minutes() == 0 { "dinner's ready!".into() } else { format!("{} focused min to cook", d.minutes()) }, m);
+            place::plaque(big, d.name(), &to_cook(d.minutes()), m);
         }
     } else if e > 0.9 {
         for j in 0..3 {
