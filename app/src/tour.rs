@@ -10,10 +10,10 @@ use coven_meta::focus::{Session, DEFAULT_PRESET};
 use macroquad::{time::get_time, window::get_internal_gl};
 
 /// The tour from Main, in order. Each leg is a real route: the old screen's exit, then the new one's entrance.
-pub const TOUR: [Screen; 43] = {
+pub const TOUR: [Screen; 45] = {
     use Screen::*;
     [
-        Journal, Main, Map, GardenPlace, Herbarium, Main, Map, BarnPlace, Map, CavesPlace, Map, Main, House, KitchenPlace, House, Wardrobe, House, Records, House, Research, House, Main, Feed, Main, Settings, Apps { from_settings: true }, Settings, BodyCharms, Settings,
+        Journal, Main, Map, GardenPlace, Herbarium, Main, Map, BarnPlace, Map, CavesPlace, Map, MothCart, Map, Main, House, KitchenPlace, House, Wardrobe, House, Records, House, Research, House, Main, Feed, Main, Settings, Apps { from_settings: true }, Settings, BodyCharms, Settings,
         Create, Main, FocusSetup, FocusRun, FocusDone, BreakOver, Reunion, Onboard(crate::screen::Beat::Cast), LevelStart,
         Play, Pause, Win, OutOfMoves, BankEmpty,
     ]
@@ -150,7 +150,7 @@ mod tests {
         use Screen::*;
         [Edit, Stats { from_settings: false }, Gallery, SaveUnreadable, Home]
     };
-    const VARIANTS: usize = 34;
+    const VARIANTS: usize = 35;
 
     /// (a unique index, whether TOUR visits it). No `_` arm: a new Screen variant won't compile until it's placed here.
     fn slot(s: Screen) -> (usize, bool) {
@@ -163,7 +163,7 @@ mod tests {
             Feed => (18, true), Herbarium => (19, true), Journal => (20, true),
             Reunion => (21, true), Create => (22, true), Onboard(_) => (23, true), BreakOver => (24, true), GardenPlace => (25, true),
             BarnPlace => (26, true), CavesPlace => (27, true), KitchenPlace => (28, true), House => (29, true), Map => (30, true), BodyCharms => (31, true),
-            Wardrobe => (32, true), Records => (17, true), Research => (33, true),
+            Wardrobe => (32, true), Records => (17, true), Research => (33, true), MothCart => (34, true),
         }
     }
 

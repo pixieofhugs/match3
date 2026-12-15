@@ -1,0 +1,328 @@
+//! The moth tailor's cart (#913, part of #445), a place on the Map. Lanterns hang from a rose canopy: the outfits that
+//! exist (the painted chibi in each) or, on the other tag, his records. Tapping a lantern is a plain try-on, or a 30 s
+//! taste of a record (the game's music steps aside, see `listening`); neither magic nor a charge. Buying spends
+//! starshine and bursts: a ribbon of moonlight thread spirals round her, or winds into the spinning record. He is
+//! here 3 nights and away 2 (`coven_meta::shop`); this screen draws only while he is here.
+//! Desktop testing: `SIGILS_SCREEN=moth SIGILS_MOTH=n` (n starshine), then `SIGILS_TAPS`; `SIGILS_DAY` moves the day.
+use super::*;
+use super::records::{disc, record, sleeve};
+use super::wardrobe::OUTFITS;
+use crate::chibi::{self, Act, Art};
+use crate::ui::frame::{outline, rrect_points};
+use crate::ui::light::{arc, ease, light};
+use crate::ui::local::Local;
+use coven_meta::copy::Bumbleina;
+use coven_meta::records::PLACES;
+use coven_meta::shop::{self, Lack, Visit, OUTFIT_PRICE, RECORD_PRICE};
+use coven_meta::Save;
+use std::f32::consts::{PI, TAU};
+
+/// The tag picked (0 outfits, 1 records), the lantern being tried (an outfit's index or a record's track), the last buy
+/// (when, which), when the tasted record began, and when a frame was last drawn (a gap means she came back in).
+static TAB: Local<usize> = Local::new(0);
+static TRY: Local<Option<usize>> = Local::new(None);
+static BOUGHT: Local<Option<(f64, usize)>> = Local::new(None);
+static TASTE: Local<Option<(usize, f64)>> = Local::new(None);
+static SEEN: Local<f64> = Local::new(f64::NEG_INFINITY);
+
+/// How long the thread takes to wind, and how long a record's taste plays, in seconds.
+const BURST: f32 = 1.2;
+const TASTE_S: f64 = 30.0;
+
+/// The music track being tasted, until its 30 s are up or she leaves; main plays it in place of the game's music.
+pub fn listening() -> Option<usize> {
+    tasting(get_time())
+}
+
+fn tasting(now: f64) -> Option<usize> {
+    TASTE.get().filter(|&(_, since)| now - since < TASTE_S).map(|(track, _)| track)
+}
+
+/// Puts outfit `i` on her, as the wardrobe does (the caller saves).
+fn put_on(me: &mut Bumbleina, save: &mut Save, i: usize) {
+    (me.worn, me.outfit) = (Some(i as u8), i as u8);
+    save.meet(me.clone());
+}
+
+/// Buys outfit `i` and puts it on her (the caller saves).
+fn buy_outfit(me: &mut Bumbleina, save: &mut Save, i: usize) -> Result<(), Lack> {
+    save.buy_outfit(i as u8)?;
+    put_on(me, save, i);
+    Ok(())
+}
+
+/// "here 2 more nights · he always comes back".
+fn stay_line(nights_left: u64) -> String {
+    match nights_left {
+        0 => "here tonight · he always comes back".into(),
+        1 => "here 1 more night · he always comes back".into(),
+        n => format!("here {n} more nights · he always comes back"),
+    }
+}
+
+/// A price tag or a button's label: `word`, then the starshine shard and the number, all centred on `c` as one measured group.
+fn group(c: Vec2, word: &str, price: u32, pen: Pen, a: f32) {
+    let (shard, gap) = (pen.size * 0.42, pen.size * 0.35);
+    let num = price.to_string();
+    let (word_w, num_w) = (if word.is_empty() { 0.0 } else { measure(pen, word) + gap }, measure(pen, &num));
+    let mut x = c.x - (word_w + 2.0 * shard + gap + num_w) / 2.0;
+    if !word.is_empty() {
+        text_mid(pen, word, vec2(x, c.y), 0.0);
+        x += word_w;
+    }
+    icon::shard(vec2(x + shard, c.y), shard, false, a);
+    text_mid(pen, &num, vec2(x + 2.0 * shard + gap, c.y), 0.0);
+}
+
+/// One lantern's body in light about `c`: a hexagon between two caps, hung on its thread from the canopy.
+fn lantern(jw: &Jewels, c: Vec2, top: f32, on: bool, m: f32) {
+    let p = |x: f32, y: f32| c + vec2(x, y) * m;
+    jw.glow(c, 66.0 * m, fade(LAMP, if on { 0.34 } else { 0.1 }));
+    let a = if on { 1.0 } else { 0.7 };
+    light(&[vec2(c.x, top), p(0.0, -52.0)], 1.0, SILVER, 0.5, m);
+    light(&[p(-23.0, -46.0), p(23.0, -46.0), p(34.0, -22.0), p(34.0, 22.0), p(23.0, 46.0), p(-23.0, 46.0), p(-34.0, 22.0), p(-34.0, -22.0), p(-23.0, -46.0)], 1.0, LAMP, a, m);
+    for y in [-52.0, 52.0] {
+        light(&[p(-18.0, y), p(18.0, y)], 1.0, LAMP, 0.7 * a, m);
+    }
+}
+
+/// The cart's own little record player, beside her: its platter, and the tasted record spinning on it.
+fn cart_player(jw: &Jewels, k: &Mock, track: Option<usize>, now: f32) {
+    let m = k.m;
+    let r = k.r(24.0, 566.0, 84.0, 58.0);
+    let pts = rrect_points(r, 10.0 * m);
+    light(&pts.iter().copied().chain(pts.first().copied()).collect::<Vec<_>>(), 1.0, SILVER, 0.7, m);
+    let (c, dr) = (vec2(r.x + 34.0 * m, r.center().y), 21.0 * m);
+    match track {
+        Some(t) => disc(jw, c, dr, t, now * 1.8, m),
+        None => {
+            light(&arc(c, dr, dr, 0.0, TAU, 20), 1.0, SILVER, 0.5, m);
+        }
+    }
+    light(&[vec2(r.right() - 12.0 * m, r.y + 8.0 * m), vec2(r.right() - 12.0 * m, r.center().y), c + vec2(dr * 0.9, -dr * 0.2)], 1.0, SILVER, 0.7, m);
+    if track.is_some() {
+        for j in 0..3 {
+            let u = (now * 0.5 + j as f32 / 3.0) % 1.0;
+            icon::draw(Icon::Music, vec2(r.center().x + (u * 7.0 + j as f32).sin() * 8.0 * m, r.y - 6.0 * m - 40.0 * m * u), 14.0 * m, fade(LAMP, (1.0 - u) * 0.8));
+        }
+    }
+}
+
+/// The buy's thread: from the moth's hand it spirals down round her (an outfit) or inward onto the record (a record), `age` s in.
+fn thread(jw: &Jewels, k: &Mock, fig: Rect, record_at: Option<Vec2>, age: f32) {
+    let (m, u) = (k.m, (age / BURST).clamp(0.0, 1.0));
+    let from = k.p(325.0, 350.0);
+    let mut pts = vec![from];
+    pts.extend((0..=36).map(|i| {
+        let f = i as f32 / 36.0;
+        match record_at {
+            Some(dc) => dc + Vec2::from_angle(f * 3.0 * TAU) * (44.0 * m * (1.0 - f) + 3.0 * m),
+            None => vec2(fig.center().x + (f * 2.5 * TAU).cos() * fig.w * 0.36 * (0.5 + 0.5 * (f * PI).sin()), fig.y + fig.h * (0.1 + 0.85 * f)),
+        }
+    }));
+    let at = record_at.unwrap_or_else(|| fig.center());
+    jw.glow(at, 150.0 * m, fade(CREAM_GLOW, 0.5 * (u * PI).sin()));
+    light(&pts, ease(u), CREAM, 1.0, m);
+}
+
+/// Starts the cart clean on tag `tab`: nothing tried, bought or tasted.
+fn reset(tab: usize) {
+    TAB.set(tab);
+    TRY.set(None);
+    BOUGHT.set(None);
+    TASTE.set(None);
+}
+
+/// The cart.
+pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, day: u64) -> Option<Event> {
+    let k = Mock::new();
+    let (m, now) = (k.m, get_time() as f32);
+    if get_time() - SEEN.replace(get_time()) > 2.0 {
+        reset(0); // she came in afresh
+    }
+    let back = header(jw, &k, "the moth tailor", true, None);
+    control::starshine_chip(jw, k.p(336.0, 45.0), m, save.starshine, 0.0, 1.0);
+    let nights_left = match shop::visit(day) {
+        Visit::Here { nights_left } => nights_left,
+        Visit::Away { back_in } => {
+            text(Style::Heading.px(22.0 * m).tint(WHITE), "he's away", k.p(195.0, 360.0), 0.5);
+            text(Style::Label.px(14.0 * m).tint(LABEL), &format!("back in {back_in} night{}", if back_in == 1 { "" } else { "s" }), k.p(195.0, 388.0), 0.5);
+            return back.then_some(Event::Back);
+        }
+    };
+
+    // the canopy: a rose scalloped edge, with the two tags hanging under it
+    let scallops: Vec<Vec2> = (0..13).flat_map(|i| arc(k.p(15.0 + i as f32 * 30.0, 84.0), 15.0 * m, 7.0 * m, PI, 0.0, 8)).collect();
+    light(&scallops, 1.0, PINK, 0.85, m);
+    let tab = TAB.get();
+    // the lanterns: this visit's three
+    let stock: Vec<usize> = if tab == 0 { shop::outfit_stock(shop::visit_no(day)).to_vec() } else { shop::record_stock(shop::visit_no(day)).to_vec() };
+    let picked = TRY.get();
+    let owns = |it: usize| if tab == 0 { save.owns_outfit(it as u8) } else { save.owns_record(it) };
+    for (i, &it) in stock.iter().enumerate() {
+        let (cx, on) = (81.0 + i as f32 * 114.0, picked == Some(it));
+        let c = k.p(cx, 182.0);
+        if tab == 0 {
+            lantern(jw, c, k.p(0.0, 86.0).y, on, m);
+            chibi::draw_quiet(OUTFITS[it].1.unwrap_or_default(), Act::Create, k.r(cx - 27.0, 144.0, 54.0, 76.0), WHITE);
+        } else {
+            light(&[vec2(c.x, k.p(0.0, 86.0).y), c - vec2(0.0, 36.0 * m)], 1.0, SILVER, 0.5, m);
+            jw.glow(c, 60.0 * m, fade(LAMP, if on { 0.3 } else { 0.08 }));
+            sleeve(jw, c - vec2(6.0 * m, 0.0), 1.3, 1.0, it, on, m);
+        }
+        if owns(it) {
+            text(Style::Label.px(14.0 * m).tint(OK_GREEN), "yours", k.p(cx, 252.0), 0.5);
+        } else {
+            group(k.p(cx, 250.0), "", if tab == 0 { OUTFIT_PRICE } else { RECORD_PRICE }, Style::Body.px(15.0 * m).tint(if on { WHITE } else { CREAM }), 1.0);
+        }
+        if tab == 1 {
+            let place = shop::place_of(it);
+            text(Style::Caption.px(12.0 * m).tint([GEMS[Gem::AMBER], GEMS[Gem::VIOLET], GEMS[Gem::SKY]][place]), &format!("for {}", PLACES[place]), k.p(cx, 269.0), 0.5);
+        }
+        if control::tap(k.r(cx - 46.0, 128.0, 92.0, 150.0), None).tapped {
+            BOUGHT.set(None);
+            if on {
+                TRY.set(None);
+                TASTE.set(None);
+            } else {
+                TRY.set(Some(it));
+                TASTE.set((tab == 1).then(|| (it, get_time())));
+            }
+        }
+    }
+
+    if let Some(right) = control::two_way(&k, 195.0, 108.0, ["outfits", "records"], tab == 1) {
+        reset(right as usize);
+    }
+
+    // the stage: the moth with his one line, her in the outfit being tried (a plain swap, no magic), the cart's player
+    let bought = BOUGHT.get().filter(|b| Some(b.1) == TRY.get());
+    let trying = TRY.get().filter(|_| tab == 0);
+    let line = match (bought, trying) {
+        (Some(_), _) => "there, perfect!",
+        (_, Some(_)) => "oh, that suits you!",
+        _ => "moonlight, freshly spun!",
+    };
+    super::barn::tailor(k.p(338.0, 398.0), 112.0 * m, 1.0);
+    cloud(&k, k.r(100.0, 292.0, 170.0, 50.0), &[line], k.p(0.0, 304.0).y, k.p(310.0, 350.0));
+    let fig = k.r(105.0, 408.0, 180.0, 262.0);
+    for (dx, rx) in [(-34.0, 26.0), (0.0, 34.0), (34.0, 26.0)] {
+        dotted(&arc(k.p(195.0 + dx, 676.0), rx * m, 8.0 * m, 0.0, PI, 12), 4.5 * m, 1.1 * m, fade(SILVER_PALE, 0.5));
+    }
+    let art = trying.and_then(|i| OUTFITS[i].1).unwrap_or_else(|| Art::worn(me));
+    chibi::draw_tinted(art, Act::Create, fig, WHITE);
+    if trying.is_some() && bought.is_none() {
+        let (label, pen) = ("trying on", Style::Label.px(13.0 * m).tint(LAMP));
+        let (w, c) = (measure(pen, label) + 22.0 * m, k.p(195.0, 396.0));
+        outline(&rrect_points(Rect::new(c.x - w / 2.0, c.y - 11.0 * m, w, 22.0 * m), 11.0 * m), 1.4 * m, LAMP);
+        text_mid(pen, label, c, 0.5);
+    }
+    let tasting = listening();
+    if tab == 1 {
+        cart_player(jw, &k, tasting, now);
+    }
+    let face = vec2(fig.center().x, fig.y + fig.h * 0.28);
+    if let Some((t0, _)) = bought.filter(|b| ((get_time() - b.0) as f32) < BURST) {
+        let dc = k.r(24.0, 566.0, 84.0, 58.0);
+        thread(jw, &k, fig, (tab == 1).then(|| vec2(dc.x + 34.0 * m, dc.center().y)), (get_time() - t0) as f32);
+    }
+
+    // the panel
+    let panel = k.r(13.0, 689.0, 364.0, 143.0);
+    sv(panel, 22.0 * m, m);
+    let mid = |y: f32| k.p(195.0, y);
+    let (Some(it), None) = (TRY.get(), bought) else {
+        match bought {
+            Some((_, it)) => {
+                let name = if tab == 0 { OUTFITS[it].0 } else { record(it).1 };
+                text(Style::Heading.px(24.0 * m).tint(WHITE), &format!("{name}!"), mid(728.0), 0.5);
+                text(Style::Label.px(14.0 * m).tint(LABEL), "spun from moonlight, just for you", mid(758.0), 0.5);
+                text(Style::Label.px(14.0 * m).tint(LABEL), if tab == 0 { "it's waiting in your wardrobe" } else { "it's on your record player" }, mid(784.0), 0.5);
+            }
+            None => {
+                text(Style::Body.px(18.0 * m).tint(WHITE), if tab == 0 { "tap a lantern to try it on" } else { "tap a record to hear it" }, mid(745.0), 0.5);
+                text(Style::Label.px(12.0 * m).tint(LABEL), &stay_line(nights_left), mid(792.0), 0.5);
+            }
+        }
+        return back.then_some(Event::Back);
+    };
+    let (name, desc, price) = if tab == 0 {
+        (OUTFITS[it].0, ["for starry evenings", "comfy for garden days", "a coat fit for a prince"][it], OUTFIT_PRICE)
+    } else {
+        (record(it).1, ["for home", "for levels", "for focus"][shop::place_of(it)], RECORD_PRICE)
+    };
+    text(Style::Heading.px(24.0 * m).tint(WHITE), name, mid(716.0), 0.5);
+    text(Style::Label.px(13.0 * m).tint(LABEL), desc, mid(738.0), 0.5);
+    let plate = k.r(75.0, 750.0, 240.0, 44.0);
+    let worn_now = tab == 0 && Art::worn(me) == OUTFITS[it].1.unwrap_or_default();
+    if owns(it) && (tab == 1 || worn_now) {
+        text(Style::Label.px(14.0 * m).tint(OK_GREEN), if tab == 1 { "it's on your record player" } else { "wearing \u{2728}" }, mid(772.0), 0.5);
+    } else if owns(it) {
+        if Plate::new(plate, "wear it", Gem::SUN).draw(jw).tapped {
+            put_on(me, save, it);
+            store.write(save);
+        }
+    } else {
+        let short = price.saturating_sub(save.starshine);
+        let why = format!("{short} more {STARSHINE_NAME}");
+        let resp = Plate::new(plate, "", Gem::SUN).state(if short > 0 { State::Disabled { why: &why } } else { State::Normal }).draw(jw);
+        let (left, right) = control::plate_label_span(plate);
+        let pen = Style::Ribbon.px(17.0 * plate.h / 52.0).tint(if short > 0 { fade(SILVER, 0.45) } else { SILVER_PALE });
+        group(vec2((left + right) / 2.0, plate.center().y), "buy", price, pen, if short > 0 { 0.5 } else { 1.0 });
+        if resp.tapped {
+            let done = if tab == 0 { buy_outfit(me, save, it) } else { save.buy_record(it) };
+            if done.is_ok() {
+                BOUGHT.set(Some((get_time(), it)));
+                speak(if tab == 0 { "i love it!" } else { "i love this one!" }, face);
+                store.write(save);
+            }
+        }
+    }
+    text(Style::Small.px(11.0 * m).tint(LABEL), if tab == 0 { "leave, and your own clothes come back" } else { "leave, and your music comes back" }, mid(814.0), 0.5);
+    back.then_some(Event::Back)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coven_meta::copy::Pronouns;
+
+    #[test]
+    fn the_title_outfit_is_the_art_her_title_wears() {
+        let _serial = crate::ui::local::serial();
+        for p in [Pronouns::she_her(), Pronouns::he_him(), Pronouns::they_them()] {
+            assert_eq!(Art::OUTFITS[shop::title_outfit(&p) as usize], Art::of(&p));
+        }
+        assert!(OUTFITS.iter().take(shop::OUTFITS).all(|o| o.1.is_some()), "everything he sells has art");
+    }
+
+    #[test]
+    fn buying_an_outfit_spends_starshine_puts_it_on_her_and_a_short_buy_does_neither() {
+        let _serial = crate::ui::local::serial();
+        let (mut me, mut save) = (Bumbleina::default(), Save::new());
+        assert_eq!(buy_outfit(&mut me, &mut save, 1), Err(Lack::Short(OUTFIT_PRICE)));
+        assert_eq!((save.starshine, me.worn, save.owns_outfit(1)), (0, None, false));
+        save.credit_starshine(OUTFIT_PRICE + 7);
+        assert_eq!(buy_outfit(&mut me, &mut save, 1), Ok(()));
+        assert_eq!((save.starshine, me.worn, save.owns_outfit(1)), (7, Some(1), true));
+        assert_eq!(Art::worn(&me), Art::Neutral, "the wardrobe shows the overalls");
+        assert_eq!(save.bumbleina.as_ref().and_then(|b| b.worn), Some(1), "and the save keeps it");
+    }
+
+    #[test]
+    fn the_stay_line_counts_the_nights_left() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(stay_line(2), "here 2 more nights · he always comes back");
+        assert_eq!(stay_line(1), "here 1 more night · he always comes back");
+        assert_eq!(stay_line(0), "here tonight · he always comes back");
+    }
+
+    #[test]
+    fn a_taste_lasts_thirty_seconds() {
+        let _serial = crate::ui::local::serial();
+        TASTE.set(Some((12, 100.0)));
+        assert_eq!(tasting(129.0), Some(12));
+        assert_eq!(tasting(130.0), None, "the game's music comes back");
+        TASTE.set(None);
+    }
+}

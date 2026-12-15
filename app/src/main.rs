@@ -1424,6 +1424,7 @@ async fn main() {
         Some("research") => Screen::Research, // SIGILS_STUDY=n starts the coop with n focus minutes done (50 learns it), SIGILS_POUR=n adds sky
         Some("records") => Screen::Records, // SIGILS_ROLE=0|1|2 picks home, levels or focus (#852)
         Some("map") => Screen::Map,
+        Some("moth") => Screen::MothCart, // SIGILS_MOTH=n gives n starshine
         Some("journal") => Screen::Journal,
         // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
         Some("reunion") => Screen::Reunion,
@@ -1608,6 +1609,9 @@ async fn main() {
     }
     if let Some(ms) = num(&dev().magic) {
         screens::caves::pin_moment(ms as f32 / 1000.0);
+    }
+    if let Some(n) = num(&dev().moth) {
+        save.starshine = n;
     }
     if let Some(ms) = num(&dev().melt) {
         save.starshine = 340;
@@ -1972,7 +1976,7 @@ async fn main() {
         }
         let art = chibi::Art::worn(&me); // the wardrobe's pick, else her title's (Create's draft included)
         // the wardrobe draws its own outfits, so a change there decodes her new sprites on the way out, not mid-door (#851)
-        if art != bee && mode != Screen::Wardrobe {
+        if art != bee && !matches!(mode, Screen::Wardrobe | Screen::MothCart) {
             chibi::preload(art);
             bee = art;
         }
@@ -2082,8 +2086,9 @@ async fn main() {
             }
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Research => evs.extend(screens::coop_study::draw(&mut save, &store, &jw)),
-            Screen::House => evs.extend(screens::house_map::draw(screens::house_map::Which::House, &save, &jw)),
-            Screen::Map => evs.extend(screens::house_map::draw(screens::house_map::Which::Map, &save, &jw)),
+            Screen::House => evs.extend(screens::house_map::draw(screens::house_map::Which::House, &save, &jw, today(clock.now))),
+            Screen::Map => evs.extend(screens::house_map::draw(screens::house_map::Which::Map, &save, &jw, today(clock.now))),
+            Screen::MothCart => evs.extend(screens::moth::draw(&mut me, &mut save, &store, &jw, today(clock.now))),
             Screen::Wardrobe => evs.extend(screens::wardrobe::draw(&mut me, &mut save, &store, &jw)),
             Screen::Records => evs.extend(screens::records::draw(&mut save, &store, &jw)),
             Screen::KitchenPlace => evs.extend(screens::kitchen::draw(&mut save, &store, &jw, bee, [&plants, &mushrooms, &crystals])),
@@ -2433,9 +2438,10 @@ async fn main() {
         }
         let board = over_board(mode);
         let music_on = save.sounds[0] && !test_run;
+        let taste = screens::moth::listening().filter(|_| mode == Screen::MothCart); // a record's 30 s taste at the moth tailor (#913)
         let want = music_on.then(|| match mode {
             Screen::Records => screens::records::platter(&save.records), // the room plays the record on its platter (#852)
-            _ => music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut turns, &save.records),
+            _ => taste.unwrap_or_else(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut turns, &save.records)),
         });
         if want != playing {
             if let Some(p) = playing {

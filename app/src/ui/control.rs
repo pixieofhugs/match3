@@ -402,7 +402,7 @@ fn plate(jw: &Jewels, r: Rect, label: &str, gem: usize, on: f32, now: f32) {
 }
 
 /// The x span a plate's label may fill: clear of the rune (radius 12·m, drawn at `r.x + rad`) by 8·m, up to the right cap.
-fn plate_label_span(r: Rect) -> (f32, f32) {
+pub(crate) fn plate_label_span(r: Rect) -> (f32, f32) {
     let (m, rad) = (r.h / 52.0, r.h / 2.0);
     (r.x + rad + 20.0 * m, r.right() - rad * 0.6)
 }

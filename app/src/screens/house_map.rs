@@ -5,15 +5,19 @@
 use crate::ui::motion;
 use super::*;
 use crate::ui::local::Local;
-use crate::ui::light::{arc, ease, light};
+use crate::ui::light::{self, arc, ease, light};
+use coven_meta::shop::{visit, Visit};
 use coven_meta::xp::{level_of, Place, Unlock};
 use focus_done::PlaceExt;
 use std::f32::consts::PI;
 
 /// A spot: the place's name, its drawing's centre in mock px, and the drawing's scale.
 pub type Spot = (&'static str, f32, f32, f32);
-/// The Map's places: the garden at the bottom, the barn, the caves; the mist of places to come is drawn past them.
-pub const MAP: [Spot; 3] = [("garden", 118.0, 630.0, 1.35), ("barn", 275.0, 470.0, 1.25), ("caves", 112.0, 318.0, 1.25)];
+/// The Map's places: the garden at the bottom, the barn, the caves; the mist of places to come is drawn past them. The
+/// moth tailor's cart (#913) sits in the open sky right of the caves, off the path of stars.
+pub const MAP: [Spot; 4] = [("garden", 118.0, 630.0, 1.35), ("barn", 275.0, 470.0, 1.25), ("caves", 112.0, 318.0, 1.25), (MOTH, 310.0, 292.0, 1.0)];
+/// The cart's spot name.
+pub const MOTH: &str = "moth tailor";
 /// The House's rooms: research in the attic (#577), the wardrobe (#851) and the record player (#852) upstairs, the
 /// kitchen downstairs.
 pub const HOUSE: [Spot; 4] =
@@ -31,6 +35,7 @@ pub fn opens(name: &str) -> Option<Event> {
         "garden" => Some(Event::OpenGarden),
         "barn" => Some(Event::OpenBarn),
         "caves" => Some(Event::OpenCaves),
+        "moth tailor" => Some(Event::OpenMoth),
         "kitchen" => Some(Event::OpenKitchen),
         "wardrobe" => Some(Event::OpenWardrobe),
         "record player" => Some(Event::OpenRecords),
@@ -79,6 +84,9 @@ fn awake(name: &'static str, s: &coven_meta::Save) -> bool {
 
 /// Drawn at all (#1133): a new save draws only what is awake; an old save draws every spot, as before.
 fn shown(name: &'static str, s: &coven_meta::Save) -> bool {
+    if name == MOTH {
+        return !s.ladder || s.starshine > 0 || !s.shop.is_empty(); // the cart comes once she has starshine to spend
+    }
     !s.ladder || (awake(name, s) && opens(name).is_some())
 }
 
@@ -181,6 +189,27 @@ pub(crate) fn strokes(name: &str, c: Vec2, s: f32) -> Vec<Vec<Vec2>> {
                 note,
             ]
         }
+        // the moth tailor's cart: a domed canopy over the lantern shelf, two spoked wheels, a tongue, the moth perched on top
+        "moth tailor" => {
+            let mut canopy = arc(p(0.0, -6.0), 40.0 * s, 28.0 * s, PI, 2.0 * PI, 18);
+            canopy.insert(0, p(-40.0, -6.0));
+            canopy.push(p(40.0, -6.0));
+            let wheel = |x: f32| arc(p(x, 30.0), 8.0 * s, 8.0 * s, 0.0, 2.0 * PI, 12);
+            let wings = |side: f32| arc(p(side * 7.0, -38.0), 7.0 * s, 4.0 * s, 0.0, 2.0 * PI, 10);
+            vec![
+                canopy,
+                vec![p(-40.0, -6.0), p(-40.0, 22.0), p(40.0, 22.0), p(40.0, -6.0)],
+                vec![p(-40.0, 10.0), p(40.0, 10.0)],
+                vec![p(40.0, 16.0), p(60.0, 8.0)],
+                wheel(-22.0),
+                wheel(22.0),
+                vec![p(-22.0, 22.0), p(-22.0, 38.0)],
+                vec![p(22.0, 22.0), p(22.0, 38.0)],
+                wings(-1.0),
+                wings(1.0),
+                vec![p(0.0, -44.0), p(0.0, -32.0)],
+            ]
+        }
         _ => vec![],
     }
 }
@@ -193,6 +222,7 @@ pub(crate) fn colour(name: &str) -> Color {
         "kitchen" => Gem::AMBER,
         "research" => Gem::SKY,
         "wardrobe" | "record player" => Gem::SKY,
+        "moth tailor" => Gem::ROSE,
         _ => Gem::VIOLET,
     }]
 }
@@ -255,11 +285,16 @@ fn wake_why(lv: u32, xp: u32, focus_min: u32) -> String {
 
 /// One place: its drawing (drawn in by `u`), its glow, name and status; tapped, it opens. `wakes`: the level it
 /// sleeps until; a place that opens nothing sleeps as "soon".
-fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: &mut Option<Event>) {
+fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, day: u64, ev: &mut Option<Event>) {
     let k = Mock::new();
     let (m, now, c) = (k.m, get_time() as f32, k.p(x, y));
     let wakes = Place::by_name(name).and_then(|p| level_of(Unlock::Place(p))).filter(|_| !awake(name, s));
-    let go = opens(name).filter(|_| wakes.is_none());
+    // the moth tailor's cart sleeps dotted while he is away (#913)
+    let away = Some(name).filter(|&n| n == MOTH).and_then(|_| match visit(day) {
+        Visit::Away { back_in } => Some(back_in),
+        Visit::Here { .. } => None,
+    });
+    let go = opens(name).filter(|_| wakes.is_none() && away.is_none());
     let col = if go.is_some() { colour(name) } else { SILVER };
     let lit = go.is_some() && (ready(name, s) || lightable(name, s));
     if go.is_some() {
@@ -277,24 +312,39 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
             dotted(st, 5.0 * m, 1.1 * m, fade(SILVER, 0.5 * v));
         }
     }
+    if name == MOTH && go.is_some() {
+        // three lit lanterns under a rose scalloped canopy
+        for x in [-30.0, -15.0, 0.0, 15.0, 30.0] {
+            dotted(&arc(c + vec2(x, -6.0) * sc * m, 7.5 * sc * m, 5.0 * sc * m, 0.0, PI, 6), 3.5 * m, 1.0 * m, fade(PINK, 0.7 * u));
+        }
+        for x in [-18.0, 0.0, 18.0] {
+            let at = c + vec2(x, 2.0) * sc * m;
+            jw.glow(at, 12.0 * sc * m, fade(LAMP, 0.55 * u));
+            light::dot(at, 3.0 * sc * m, fade(LAMP, u));
+        }
+    }
     if lit {
         jewel::sparkle(c + vec2(46.0, -44.0) * sc * m, 12.0 * m * u * (0.7 + 0.3 * (now * 2.6).sin()), 0.0, LAMP);
     }
     // the attic's round window is 38 tall: its name sits 16 below that, not on the outline
     let (ty, t) = (c.y + if name == "research" { 54.0 } else { 64.0 * sc } * m, ease((u - 0.5) / 0.4));
-    text(Style::SectionLabel.px(15.0 * m).tint(fade(if go.is_some() { CREAM } else { SILVER }, t)), name, vec2(c.x, ty), 0.5);
+    let (shown_name, name_col) = if name == MOTH { ("the moth tailor", LAMP) } else { (name, CREAM) };
+    text(Style::SectionLabel.px(15.0 * m).tint(fade(if go.is_some() { name_col } else { SILVER }, t)), shown_name, vec2(c.x, ty), 0.5);
     let line = match (wakes, go) {
         (Some(lv), _) => format!("wakes at moon {lv}"),
+        _ if away.is_some() => format!("back in {} night{}", away.unwrap_or(0), if away == Some(1) { "" } else { "s" }),
+        _ if name == MOTH => "visiting tonight".into(),
         (_, None) => "soon".into(),
         _ => status(name, s, lit && ready(name, s)),
     };
     text(Style::Label.px(12.0 * m).tint(fade(if lit || wakes.is_some() { LAMP } else { LABEL }, t)), &line, vec2(c.x, ty + 17.0 * m), 0.5);
-    if go.is_none() {
+    if go.is_none() && away.is_none() {
         icon::draw(Icon::Moon(icon::Phase::CRESCENT), c + vec2(40.0, -40.0) * sc * m, 14.0 * m * t, fade(MOON_GLOW, t));
     }
     let r = Rect::new(c.x - 60.0 * sc * m, c.y - 60.0 * sc * m, 120.0 * sc * m, 140.0 * sc * m);
     let why = match (wakes, go) {
         (Some(lv), _) => Some(wake_why(lv, s.progress.xp, super::focus_setup::last_length(s))),
+        _ if away.is_some() => Some("he always comes back \u{2728}".to_string()),
         (_, None) => Some(crate::ui::state::SOON_WHY.to_string()),
         _ => None,
     };
@@ -304,7 +354,7 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
 }
 
 /// The Map: the castle far off, the mist, the path of stars, each place on its cloud of light.
-fn map(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, ev: &mut Option<Event>) {
+fn map(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, day: u64, ev: &mut Option<Event>) {
     let (m, now) = (k.m, get_time() as f32);
     // the castle, far off, in faint light: three towers on a cloud
     let cs = |x: f32, y: f32| k.p(300.0 + x, 150.0 + y);
@@ -319,7 +369,7 @@ fn map(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, ev: &mut Option<Even
     // the path of stars from the garden up through each place to the mist, twinkling on in order
     let mist = k.p(230.0, 200.0);
     let spots: Vec<Spot> = MAP.into_iter().filter(|&(name, ..)| shown(name, s)).collect();
-    let way: Vec<Vec2> = spots.iter().map(|sp| k.p(sp.1, sp.2)).chain([mist]).collect();
+    let way: Vec<Vec2> = spots.iter().filter(|sp| sp.0 != MOTH).map(|sp| k.p(sp.1, sp.2)).chain([mist]).collect();
     let n = 9;
     for (i, w) in way.windows(2).enumerate() {
         let mid = (w[0] + w[1]) / 2.0 + vec2(if i % 2 == 0 { -30.0 } else { 30.0 }, 0.0) * m;
@@ -348,13 +398,13 @@ fn map(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, ev: &mut Option<Even
         for (dx, rx) in [(-34.0, 22.0), (0.0, 30.0), (34.0, 22.0)] {
             dotted(&arc(base + vec2(dx * sc * m, 0.0), rx * sc * m, 9.0 * sc * m, 0.0, PI, 12), 4.5 * m, 1.1 * m, fade(SILVER_PALE, 0.45 * cu));
         }
-        place(jw, spot, ((t - 0.15 - i as f32 * 0.25) / 0.9).clamp(0.0, 1.0), s, ev);
+        place(jw, spot, ((t - 0.15 - i as f32 * 0.25) / 0.9).clamp(0.0, 1.0), s, day, ev);
     }
 }
 
 /// The House: a cottage on a cloud, drawn in light. A witch-hat roof with curled tips and scalloped trim, a star on its
 /// peak, a chimney, research in the round attic window, two floors, a door with its lantern.
-fn house(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, ev: &mut Option<Event>) {
+fn house(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, day: u64, ev: &mut Option<Event>) {
     let (m, now) = (k.m, get_time() as f32);
     let px = |x: f32, y: f32| k.p(x, y);
     let (l, r, eave, floor) = (48.0, 342.0, 300.0, 744.0);
@@ -413,18 +463,18 @@ fn house(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, ev: &mut Option<Ev
             win.extend([vec2(c.x + hw, wb), vec2(c.x - hw, wb)]);
             light(&win, wu, SILVER, 0.35, m);
         }
-        place(jw, spot, ((t - 0.4 - i as f32 * 0.2) / 0.9).clamp(0.0, 1.0), s, ev);
+        place(jw, spot, ((t - 0.4 - i as f32 * 0.2) / 0.9).clamp(0.0, 1.0), s, day, ev);
     }
 }
 
 /// Draws the House or the Map; returns the tap.
-pub fn draw(which: Which, s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
+pub fn draw(which: Which, s: &coven_meta::Save, jw: &Jewels, day: u64) -> Option<Event> {
     let k = Mock::new();
     let t = since_open(which);
     let mut ev = None;
     match which {
-        Which::Map => map(jw, &k, t, s, &mut ev),
-        Which::House => house(jw, &k, t, s, &mut ev),
+        Which::Map => map(jw, &k, t, s, day, &mut ev),
+        Which::House => house(jw, &k, t, s, day, &mut ev),
     }
     if header(jw, &k, if which == Which::Map { "the map" } else { "the house" }, true, None) {
         ev = Some(Event::Back);
@@ -454,7 +504,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut s = coven_meta::Save::new();
         assert_eq!(status("wardrobe", &s, false), "wearing star dress");
-        assert_eq!(status("record player", &s, false), "11 records");
+        assert_eq!(status("record player", &s, false), "9 records", "a new save starts without the two records only the moth tailor sells for home");
         assert_eq!(status("kitchen", &s, false), "all quiet");
         s.kitchen.burners[0].dish = Some(coven_meta::kitchen::Dish::ALL[0]);
         assert_eq!(status("kitchen", &s, false), "1 cooking");
@@ -518,6 +568,10 @@ mod tests {
         assert!(!seen(&s).contains(&"caves"), "moon 4 alone leaves the caves asleep");
         s.satchel.unlocked[0] = true;
         assert_eq!(seen(&s), ["garden", "barn", "caves", "research", "wardrobe", "record player", "kitchen"]);
+        s.credit_starshine(1);
+        assert!(seen(&s).contains(&MOTH), "the moth tailor's cart comes once she has starshine (#913)");
+        assert_eq!(opens(MOTH), Some(Event::OpenMoth), "his cart is on the Map, not Main");
+        assert!(MAP.iter().any(|sp| sp.0 == MOTH) && !HOUSE.iter().any(|sp| sp.0 == MOTH));
         let old = coven_meta::Save::new();
         assert_eq!(seen(&old).len(), MAP.len() + HOUSE.len(), "old saves draw sleeping places as before");
     }
