@@ -1690,6 +1690,23 @@ async fn main() {
         }
         save.barn.credit(n, level);
     }
+    // desktop testing (with SIGILS_BANK): SIGILS_ANIMALS=hen:full,cow:lit,bees homes those animals, lit and with a full basket as asked (#1263)
+    if let Some(v) = dev().animals.clone().filter(|_| test_run) {
+        use coven_meta::barn::{Animal, Stage, LIGHT_COST, SUN};
+        let level = save.progress.level().max(Animal::Hen.arrives());
+        for (name, state) in v.split(',').map(|e| e.split_once(':').unwrap_or((e, "dark"))) {
+            let Some(a) = Animal::ALL.into_iter().find(|a| a.name() == name.trim()) else { continue };
+            save.barn.stages[a as usize] = Stage::Home;
+            save.barn.greeted[a as usize] = true;
+            if state != "dark" {
+                save.garden.mana[SUN as usize] += LIGHT_COST;
+                save.barn.light(a, &mut save.garden.mana, level);
+            }
+            if state == "full" {
+                save.barn.stalls[a as usize].basket = a.basket();
+            }
+        }
+    }
     if let Some(v) = dev().barn.as_deref().filter(|_| test_run) {
         screens::barn::seed_golden(&mut save, v); // SIGILS_BARN=golden|egg|hatch|shimmer-chick
     }

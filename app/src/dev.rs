@@ -36,6 +36,8 @@ knobs! {
     away = "SIGILS_AWAY",
     /// `SIGILS_BARN=n` lights every awake animal's lantern and credits n focus minutes; `build|fill|built|arrive|shimmer|shimmer-home` sets the cow stall to that step and opens it; `golden|egg|hatch|shimmer-chick` sets the hen to that golden-egg step; `decor|decor-all` shows the hen's starshine decor tray (60 starshine) or the stall with all four placed.
     barn = "SIGILS_BARN",
+    /// `SIGILS_ANIMALS=hen:full,cow:lit,bees:dark` homes those animals (hen, cow, bees, cloud-sheep) in the Barn, each `dark` (the default), `lit` or `full` (lit with a full basket), to shoot its stalls.
+    animals = "SIGILS_ANIMALS",
     /// `SIGILS_HERB=n` opens the herbarium on tab n (4 is the barn's page).
     herb = "SIGILS_HERB",
     /// `SIGILS_BLOOM=r` fills the free pots and blooms them all with roll r (0 shimmers).
