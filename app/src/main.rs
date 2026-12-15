@@ -1283,6 +1283,7 @@ async fn main() {
         Ok("house") => Screen::House,
         // SIGILS_SWISH="i@t" uses tray item i t seconds in (#851)
         Ok("wardrobe") => Screen::Wardrobe,
+        Ok("research") => Screen::Research, // SIGILS_STUDY=n starts the coop with n focus minutes done (50 learns it), SIGILS_POUR=n adds sky
         Ok("records") => Screen::Records, // SIGILS_ROLE=0|1|2 picks home, levels or focus (#852)
         Ok("map") => Screen::Map,
         Ok("journal") => Screen::Journal,
@@ -1378,6 +1379,12 @@ async fn main() {
     save.tutorial &= !(test_run && std::env::var("SIGILS_TUTORIAL").as_deref() == Ok("off")); // desktop testing: the tutorial switched off
     // desktop testing (with SIGILS_BANK): SIGILS_MINT=n adds n mint mana, so a shot run can plant from a fresh save
     save.garden.mana[coven_meta::garden::GREEN as usize] += env("SIGILS_MINT").unwrap_or(0);
+    save.garden.mana[coven_meta::garden::SKY as usize] += env("SIGILS_POUR").unwrap_or(0);
+    // SIGILS_STUDY=n: the coop study is running with n focus minutes done; the whole 50 learns it (#577)
+    if let Some(n) = env("SIGILS_STUDY") {
+        save.research.tubes[0] = coven_meta::research::Tube { study: Some(coven_meta::research::Study::Coop), done_min: 0 };
+        save.research.credit(n);
+    }
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
     if let Some(n) = std::env::var("SIGILS_GARDEN").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
         (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level(), 0, false));
@@ -1914,7 +1921,7 @@ async fn main() {
                 evs.extend(event);
             }
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
-            Screen::House if screens::coop_study::enabled() => evs.extend(screens::coop_study::draw(&jw)),
+            Screen::Research => evs.extend(screens::coop_study::draw(&mut save, &store, &jw)),
             Screen::House => evs.extend(screens::house_map::draw(screens::house_map::Which::House, &save, &jw)),
             Screen::Map => evs.extend(screens::house_map::draw(screens::house_map::Which::Map, &save, &jw)),
             Screen::Wardrobe => evs.extend(screens::wardrobe::draw(&mut me, &mut save, &store, &jw)),
@@ -2196,8 +2203,8 @@ async fn main() {
                 log::log("nav", &format!("focus_from_garden_secs={}", clock.now.saturating_sub(garden_since)));
             }
             from = screens::garden::opened_from(&from, mode, to);
-            if to != mode && (mode == Screen::House || to == Screen::House) && screens::coop_study::enabled() {
-                screens::coop_study::visit(to == Screen::House);
+            if to != mode && (mode == Screen::Research || to == Screen::Research) {
+                screens::coop_study::visit(&save, to == Screen::Research);
             }
             if to == Screen::BarnPlace && mode != to {
                 screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) });
