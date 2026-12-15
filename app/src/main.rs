@@ -1562,7 +1562,7 @@ async fn main() {
     }
     // desktop testing (with SIGILS_BLOOM): SIGILS_HARVEST=ms holds the Garden's harvest moment that many ms in
     if let Some(ms) = num(&dev().harvest) {
-        screens::garden::pin_moment(ms as f32 / 1000.0);
+        screens::garden::pin_moment(&mut save.garden, ms as f32 / 1000.0);
     }
     // desktop testing (with SIGILS_SCREEN=garden): SIGILS_REVEAL=ms holds the first-harvest recipe reveal that many ms in (#866)
     if let Some(ms) = num(&dev().reveal) {
