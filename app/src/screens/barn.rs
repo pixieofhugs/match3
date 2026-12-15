@@ -238,7 +238,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
     let items = moving.map_or(0, |(.., n)| if taken { n } else { s.basket.max(1) });
     let popped = (0..items).filter(|&j| t.is_some_and(|t| t >= 0.7 + j as f32 * GAP)).count() as u32;
     let in_basket = (s.basket + if taken { items } else { 0 }).saturating_sub(popped);
-    let hero_tap = stall(jw, &k, big, a, s, in_basket, t, e, now);
+    let hero_tap = stall(jw, &k, big, a, &save.barn, s, in_basket, t, e, now);
     let offer = save.barn.offer && a == Animal::Hen;
     if offer {
         OFFERED.with_borrow_mut(|o| if *o < 0.0 { *o = get_time() });
@@ -291,7 +291,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
                 let g = c + vec2(0.0, r * 0.45);
                 draw_ellipse(g.x, g.y, r * 0.66, r * 0.17, 0.0, HAY);
                 draw_ellipse(g.x - r * 0.1, g.y - r * 0.03, r * 0.4, r * 0.08, 0.0, HAY_HI);
-                beast(b, g, r * 1.2, 0.0, 0.0, 1.0)
+                beast(b, save.barn.shimmered(b), g, r * 1.2, 0.0, 0.0, 1.0)
             }).tapped;
             place::progress_ring(c, r, SUN as usize, fill(b, st), m);
             place::caption(c, r, name(&save.barn, b), chosen, 1.0, m);
@@ -498,7 +498,7 @@ fn basket_at(r: Rect, m: f32) -> Vec2 {
 /// animal, the lantern's flame and the dust in its light do. `t` is the collect moment, if it's running. True when
 /// the basket or the animal is tapped.
 #[allow(clippy::too_many_arguments)]
-fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: Option<f32>, e: f32, now: f32) -> bool {
+fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, barn: &Barn, s: Stall, shown: u32, t: Option<f32>, e: f32, now: f32) -> bool {
     let m = k.m;
     let pts = lancet_pts(r);
     stall_back(jw, &pts, r, fill(who, s), s.lit > 0, t, m, now);
@@ -529,9 +529,9 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: O
     let wiggle = wiggle * m;
     draw_ellipse(foot.x, foot.y - 4.0 * m, 82.0 * m * (1.0 - hop / 60.0), 12.0 * m, 0.0, fade(BLACK, 0.22));
     if su < 1.0 {
-        beast(Animal::ALL[prev], foot, 190.0 * m * (1.0 + 0.04 * su), 0.0, 0.0, 1.0 - su);
+        beast(Animal::ALL[prev], barn.shimmered(Animal::ALL[prev]), foot, 190.0 * m * (1.0 + 0.04 * su), 0.0, 0.0, 1.0 - su);
     }
-    beast(who, foot + vec2(wiggle, -hop * m), 190.0 * m * press * (0.92 + 0.08 * ease(su)) * arrive, squash, breath, ease(su) * arrive.min(1.0));
+    beast(who, barn.shimmered(who), foot + vec2(wiggle, -hop * m), 190.0 * m * press * (0.92 + 0.08 * ease(su)) * arrive, squash, breath, ease(su) * arrive.min(1.0));
     if su < 1.0 {
         for i in 0..8 {
             let q = foot + vec2(0.0, -80.0 * m) + Vec2::from_angle(i as f32 * TAU / 8.0) * (40.0 + 50.0 * su) * m;
@@ -679,10 +679,10 @@ fn basket(r: Rect, who: Animal, shown: u32, m: f32) {
 
 /// An animal with its painted grass trimmed off, its feet at `foot`, `w` wide. `squash` > 0 squashes, `breath`
 /// stretches it a hair; both keep the feet planted.
-fn beast(who: Animal, foot: Vec2, w: f32, squash: f32, breath: f32, a: f32) {
+fn beast(who: Animal, shimmer: bool, foot: Vec2, w: f32, squash: f32, breath: f32, a: f32) {
     let i = who as usize;
     ART.with(|t| {
-        let t = &t[i];
+        let t = &t[art_index(who, shimmer)];
         let (sx, sy) = (1.0 + squash - breath * 0.5, 1.0 - squash + breath);
         let keep = t.height() * ANIMAL_GROUND[i];
         let (dw, dh) = (w * sx, w * keep / t.width() * sy);
@@ -691,9 +691,14 @@ fn beast(who: Animal, foot: Vec2, w: f32, squash: f32, breath: f32, a: f32) {
     });
 }
 
+/// Where `who`'s picture sits in `ART`: the shimmer one once it has shimmered.
+fn art_index(who: Animal, shimmer: bool) -> usize {
+    who as usize + if shimmer { 11 } else { 0 }
+}
+
 /// `who`'s shimmer picture (the herbarium's barn page).
 pub(super) fn shimmer_art(who: Animal) -> Texture2D {
-    ART.with(|t| t[11 + who as usize].clone())
+    ART.with(|t| t[art_index(who, true)].clone())
 }
 
 /// `who`'s whole picture centred on `c`, `h` tall (the coop study's hen).
@@ -848,6 +853,13 @@ mod tests {
         assert_eq!(line(Animal::Cow, Stall { lit: 2, done_min: 0, basket: 1 }, 0), "milk waiting");
         assert_eq!(line(hen, Stall { lit: 0, done_min: 0, basket: 3 }, 0), "basket full \u{2728}");
         assert_eq!(fill(hen, Stall { lit: 0, done_min: 10, basket: 0 }), 0.0, "a dark lantern shows no progress");
+    }
+
+    #[test]
+    fn a_shimmer_animal_draws_its_shimmer_art() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(art_index(Animal::Cow, false), Animal::Cow as usize);
+        assert_eq!(art_index(Animal::Cow, true), 11 + Animal::Cow as usize);
     }
 
     #[test]
