@@ -30,7 +30,7 @@ const LEG_DEADLINE: f64 = 30.0;
 pub struct Picks {
     pub feed: crate::screens::feed::FeedPick,
     /// The focus dial (minutes, finger on it, ...).
-    pub focus: (u32, bool, Option<u32>),
+    pub focus: crate::screens::focus_setup::FocusPick,
     pub herb: [usize; 2],
     pub me: coven_meta::copy::Bumbleina,
 }

@@ -3,6 +3,9 @@
 use serde::{Deserialize, Serialize};
 
 /// Mana colours are the gem colours, in core's `COLOR_NAMES` order. Green grows plants, purple grows crystals.
+pub const ROSE: u8 = 0;
+pub const AMBER: u8 = 1;
+pub const SUN: u8 = 2;
 pub const GREEN: u8 = 3;
 pub const SKY: u8 = 4;
 pub const PURPLE: u8 = 5;
