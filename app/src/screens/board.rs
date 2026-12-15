@@ -257,6 +257,12 @@ pub(crate) fn fx(pl: &Play, b: &Board, jw: &Jewels) {
         let c = b.center(i) + if matches!(fx, effects::Fx::Tower { .. }) { Vec2::splat(b.cs * 0.5) } else { Vec2::ZERO };
         jw.effect(fx, c, b.cs * 0.5, (now - t0) / fx.secs(), i as u32);
     }
+    // the finale (#1138): each spark past the 12th makes the clearer it landed on glow brighter until it fires
+    for &(i, n) in pl.fin.iter().flat_map(|f| &f.order).filter(|o| o.1 > 0 && matches!(pl.shown[o.0], Cell::Special(..))) {
+        let n = n.min(4) as f32;
+        let beat = if motion::reduced() { 1.0 } else { 0.85 + 0.15 * (now * 6.0 + i as f32).sin() };
+        jw.glow(b.center(i), b.cs * (0.55 + 0.15 * n), crate::ui::theme::fade(crate::ui::theme::GLOW_GOLD, (0.3 + 0.15 * n) * beat));
+    }
 }
 
 #[cfg(test)]
