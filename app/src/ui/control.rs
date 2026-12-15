@@ -927,6 +927,18 @@ impl<'a> BodyLocket<'a> {
     }
 }
 
+/// An open slot for a body charm (#898): a dotted ring with a "+", its string from `hook` and "add" under it, lamp-lit while `lit`.
+/// Taps on its circle.
+pub fn add_slot(c: Vec2, r: f32, hook: Vec2, lit: bool) -> Response {
+    let m = Mock::new().m;
+    let tone = if lit { LAMP } else { SILVER };
+    dotted(&[hook, c - vec2(0.0, r)], 4.0 * m, 0.7 * m, fade(SILVER, 0.5));
+    dotted(&circle_pts(c, r, 40), 5.0 * m, 1.0 * m, fade(tone, 0.85));
+    text_mid(Style::Heading.px(24.0 * m).tint(tone), "+", c, 0.5);
+    text(Style::Label.px(12.5 * m).tint(tone), "add", vec2(c.x, c.y + r + 17.0 * m), 0.5);
+    tap(round_hit(c, r + 10.0 * m), None)
+}
+
 /// "Tap here" (#603): two soft rings breathing out from `c` every 1.6 s. Taps on its circle.
 pub struct Beckon {
     c: Vec2,

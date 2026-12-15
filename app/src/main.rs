@@ -1798,7 +1798,7 @@ async fn main() {
             (clock.down, _) = (false, face_down.stop());
             missed_logged = false;
         }
-        for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), save.body_charms.garland.len()) {
+        for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), save.session_charms().len()) {
             log::log(ev, &fields);
         }
         let art = chibi::Art::worn(&me); // the wardrobe's pick, else her title's (Create's draft included)
@@ -1810,7 +1810,7 @@ async fn main() {
         match mode {
             // the phone woke mid-break: the nightlight, whatever screen is under it (#301)
             _ if screens::break_over::resting(&save, clock.now, clock.woke) => screens::break_over::rest(&mut save, clock.now, &bee),
-            Screen::BodyCharms => evs.extend(screens::body_charms::draw(&mut save, &store, &jw)),
+            Screen::BodyCharms => evs.extend(screens::body_charms::draw(&mut save, &store, &jw, from.last() == Some(&Screen::FocusSetup))),
             Screen::Rig => {
                 // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves
                 let t = wave_hold.unwrap_or(get_time() as f32);

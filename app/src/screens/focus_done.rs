@@ -264,7 +264,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     }
     cloud(&k, say, &words, say.y + 19.0 * m, her_face().unwrap_or(k.p(150.0, 300.0)));
     let off = local_offset(at);
-    let charms = save.body_charms.garland.clone();
+    let charms = save.session_charms();
     let suggest = save.rewards.sessions as usize % charms.len().max(1); // a new one each break
     let done = |i: usize| save.body_charms.count(&charms[i].name, at, off);
     let logged = (0..charms.len()).any(|i| done(i) > 0);

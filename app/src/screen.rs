@@ -240,7 +240,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main | GardenPlace | FocusDone, OpenPotBloom(_), _) => (Bloom, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
-        (Settings, OpenBodyCharms, _) => (BodyCharms, vec![]),
+        (Settings | FocusSetup, OpenBodyCharms, _) => (BodyCharms, vec![]),
         (BodyCharms, Back, _) => (Settings, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
@@ -858,6 +858,7 @@ mod tests {
         assert_eq!(next(Apps { from_settings: true }, Back, false), (Settings, vec![]));
         assert_eq!(next(Settings, OpenBodyCharms, false), (BodyCharms, vec![]));
         assert_eq!(next(BodyCharms, Back, false), (Settings, vec![]));
+        assert_eq!(next(FocusSetup, OpenBodyCharms, false), (BodyCharms, vec![])); // its Back to FocusSetup is the opener stack's (garden::back_to)
         assert_eq!(next(FocusRun, EndEarly, false), (FocusDone, vec![]));
         // peek at the garden
         assert_eq!(next(FocusRun, Back, false), (Main, vec![]));
