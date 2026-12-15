@@ -660,6 +660,15 @@ fn land_motes(pl: &mut Play, targets: &[Vec2], dt: f32, u: f32) {
             pl.pulse[g] = 1.0;
         }
     }
+    // a mote step_dust timed out never reports, so once the board settles show what is still due (as hud's goal_arrived)
+    let base = pouch_base(pl);
+    if pl.queue.is_empty() && !pl.dust.iter().any(|d| d.tally && d.goal.is_some_and(|g| g >= base)) {
+        for c in 0..6 {
+            while let Some(d) = pl.pouch_due[c].pop_front() {
+                show_due(pl, c, &d);
+            }
+        }
+    }
 }
 /// Where each goal's stardust flies: its socket on the spell's rim, colour goals first, then blockers.
 fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
@@ -1412,16 +1421,21 @@ fn land_wave(pl: &mut Play, gain: [(u32, u32); 6], sent: [u32; 6], step: u32) {
 /// A pouch mote of colour `c` landed: its orb pulses, and the first mote of a wave shows that wave's gain.
 fn pouch_mote(pl: &mut Play, c: usize) {
     pl.pouch_pulse[c] = 1.0;
-    if let Some(d) = pl.pouch_due[c].front_mut() {
-        if !d.shown {
-            pl.landed.add_gems(c as u8, d.gems, d.step);
-            pl.landed.add_mana(c as u8, d.mana);
-            d.shown = true;
-        }
+    if let Some(mut d) = pl.pouch_due[c].pop_front() {
+        show_due(pl, c, &d);
+        d.shown = true;
         d.motes -= 1;
-        if d.motes == 0 {
-            pl.pouch_due[c].pop_front();
+        if d.motes > 0 {
+            pl.pouch_due[c].push_front(d);
         }
+    }
+}
+
+/// Adds a wave's colour-`c` gain to the shown pouch, unless a mote already showed it.
+fn show_due(pl: &mut Play, c: usize, d: &Due) {
+    if !d.shown {
+        pl.landed.add_gems(c as u8, d.gems, d.step);
+        pl.landed.add_mana(c as u8, d.mana);
     }
 }
 
@@ -3455,6 +3469,7 @@ mod tests {
     #[test]
     fn the_finales_falls_pay_nothing_per_gem_only_its_sparks_pay() {
         let _serial = crate::ui::local::serial();
+        macroquad::rand::srand(1); // the finale picks its spark cells at random; other tests move the shared seed
         let level = crate::dev::level(1);
         let mut pl = Play::new(&level, 1, 1);
         pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
@@ -3508,6 +3523,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let level = crate::dev::level(12);
         let mut pl = Play::new(&level, 12, 1);
+        pl.queue.push_back(Phase::Pop(Vec::new(), Vec::new(), Vec::new(), 2)); // mid-cascade, so the settle flush waits
         let base = pouch_base(&pl);
         let targets = vec![Vec2::ZERO; base + 6];
         let mote = |goal, tally| jewel::Dust { pos: Vec2::ZERO, vel: Vec2::ZERO, color: WHITE, age: 1.0, goal: Some(goal), spin: 0.0, tally };
@@ -3526,6 +3542,31 @@ mod tests {
         pl.dust = vec![mote(base, true)];
         land_motes(&mut pl, &targets, 0.0, 1.0);
         assert_eq!((pl.landed, pl.pouch_due[0].len()), (want, 0), "the second mote adds nothing and clears the wave");
+    }
+
+    #[test]
+    fn timed_out_pouch_motes_still_show_once_the_board_settles() {
+        let _serial = crate::ui::local::serial();
+        let level = crate::dev::level(12);
+        let mut pl = Play::new(&level, 12, 1);
+        pl.queue.clear();
+        let base = pouch_base(&pl);
+        let targets = vec![Vec2::ZERO; base + 6];
+        let mote = |goal, age| jewel::Dust { pos: Vec2::ZERO, vel: Vec2::ZERO, color: WHITE, age, goal: Some(goal), spin: 0.0, tally: true };
+        let mut purse = coven_meta::garden::Purse::default();
+        purse.add_gems(0, 3, 1);
+        purse.add_mana(0, 2);
+        purse.add_gems(0, 4, 2);
+        land_wave(&mut pl, [(3, 2), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], [2, 0, 0, 0, 0, 0], 1);
+        land_wave(&mut pl, [(4, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], [1, 0, 0, 0, 0, 0], 2);
+        // one mote lands; the other two are far off and time out (a slow frame) without reporting
+        pl.dust = vec![mote(base, 1.0), jewel::Dust { pos: vec2(9e3, 9e3), ..mote(base, 2.4) }, jewel::Dust { pos: vec2(9e3, 9e3), ..mote(base, 2.4) }];
+        pl.queue.push_back(Phase::Pop(Vec::new(), Vec::new(), Vec::new(), 3)); // still cascading: nothing is flushed
+        land_motes(&mut pl, &targets, 0.2, 1.0);
+        assert!(pl.dust.is_empty() && pl.landed != purse, "the dropped motes leave the pouch short while the board moves");
+        pl.queue.clear();
+        land_motes(&mut pl, &targets, 0.0, 1.0);
+        assert_eq!((pl.landed, pl.pouch_due[0].len()), (purse, 0), "the settled board shows the whole purse");
     }
 
     #[test]
@@ -3561,6 +3602,7 @@ mod tests {
     #[test]
     fn spare_sparks_fire_every_clearer_inside_the_cap_then_rest() {
         let _serial = crate::ui::local::serial();
+        macroquad::rand::srand(1); // the finale picks its spark cells at random; other tests move the shared seed
         for spare in [12, 30, 60] { // above 12 the extras ride the last spark
             let level = crate::dev::level(1);
             let mut pl = Play::new(&level, 1, 1);
