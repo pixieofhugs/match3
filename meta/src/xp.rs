@@ -100,6 +100,16 @@ pub struct Progress {
     pub reached: u32,
     /// The homecoming card (#1039) has shown: it shows once, the first time `reached` hits the last level.
     pub home_seen: bool,
+    /// The level (1-based) last lost and not won since, 0 for none: its retry's hint comes sooner (#1255).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub lost: u32,
+    /// Wins in a row that beat par (#1007), capped at 3: three makes the idle hint patient (#1255).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub par_run: u8,
+}
+
+fn is_zero<T: Default + PartialEq>(n: &T) -> bool {
+    *n == T::default() // keeps a fresh save's JSON as it was before these fields
 }
 
 /// The kingdom's level count; `from_json` clamps an old save's `wins` to it.
@@ -129,6 +139,13 @@ impl Progress {
     pub fn won(&mut self, idx: usize) {
         self.wins += 1;
         self.reached = self.reached.max(idx as u32 + 1);
+        if self.lost == idx as u32 + 1 {
+            self.lost = 0;
+        }
+    }
+    /// A win's par result (#1255): extends the streak of par-beaten wins, or breaks it.
+    pub fn par(&mut self, beaten: bool) {
+        self.par_run = if beaten { (self.par_run + 1).min(3) } else { 0 };
     }
     /// The level index to start on, of `n`: the one after the furthest won, wrapping after the last.
     pub fn start(&self, n: usize) -> usize {
@@ -341,7 +358,7 @@ mod tests {
         let mut s = Save::new();
         grant_xp(&mut s, 500);
         s.progress.wins = 3;
-        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3, reached: 0, home_seen: false });
+        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3, reached: 0, home_seen: false, lost: 0, par_run: 0 });
     }
 
     #[test]
