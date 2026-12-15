@@ -42,14 +42,29 @@ pub fn next_unlock(wins: u32) -> Option<u32> {
 /// The sealed spell orb's radius, mock px.
 pub(crate) const ORB_R: f32 = 18.0;
 
-/// The wish-star over its isle, and the sealed orb off the wish-star, mock px.
+/// The wish-star over its isle, mock px.
 const HERE_AT: Vec2 = vec2(0.0, -30.0);
-const ORB_AT: Vec2 = vec2(0.0, -50.0); // straight above the wish-star: clear of her and of the road's isles' tap centres (#931)
+/// The sealed orb off the wish-star at each lit 0..=6, mock px: the road climbs, so no one offset clears every isle's
+/// art, her, and the orb's own label (#931, #944). Checked by `the_orb_and_its_label_clear_the_isles`.
+const ORB_AT: [Vec2; 7] = [
+    vec2(25.0, 25.0),
+    vec2(25.0, 25.0),
+    vec2(25.0, -30.0),
+    vec2(60.0, -60.0),
+    vec2(55.0, -5.0),
+    vec2(45.0, 25.0),
+    vec2(-10.0, -30.0),
+];
 
-/// The sealed orb's centre over `isle` at rest (no bob, no drift).
+/// The sealed orb's centre over `isle` at rest (no bob, no drift), `lit` isles walked.
 #[cfg(test)]
-pub(crate) fn orb_at(isle: Vec2, m: f32) -> Vec2 {
-    isle + (HERE_AT + ORB_AT) * m
+pub(crate) fn orb_at(isle: Vec2, lit: usize, m: f32) -> Vec2 {
+    isle + (HERE_AT + ORB_AT[lit.min(6)]) * m
+}
+
+/// The "level N" label's box under the orb centred on `c` (about 7 glyphs wide).
+pub(crate) fn orb_label(c: Vec2, m: f32) -> Rect {
+    Rect::new(c.x - 24.0 * m, c.y + (ORB_R + 3.0) * m, 48.0 * m, 15.0 * m)
 }
 
 /// A sealed spell ahead on the road (#868): a night locket holding a dashed star, tied to the wish-star `from` by a dotted thread.
@@ -58,7 +73,7 @@ fn sealed_orb(c: Vec2, from: Vec2, level: u32, m: f32, jw: &Jewels) {
     dotted(&[from, c], 5.0 * m, 0.8 * m, fade(LAMP, 0.5));
     jw.glow(c, r * 1.8, fade(LAMP, 0.25));
     crate::ui::light::sealed_orb(c, r, m);
-    text(Style::Label.px(13.0 * m).tint(SILVER), &format!("level {level}"), vec2(c.x, c.y + r + 15.0 * m), 0.5);
+    text(Style::Label.px(13.0 * m).tint(SILVER), &format!("level {level}"), vec2(c.x, orb_label(c, m).y + 12.0 * m), 0.5);
 }
 
 /// The way home on Main: ten isles and the castle, one isle lit per tenth of the levels won. Returns the sealed orb's
@@ -114,7 +129,7 @@ pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) -> O
         jewel::sparkle(here, 12.0 * m, t * 20.0, BLUSH);
         jewel::sparkle(here, 7.0 * m, 45.0 + t * 20.0, WHITE);
         if let Some(level) = next_unlock(wins) {
-            let c = here + ORB_AT * m;
+            let c = here + ORB_AT[lit.min(6)] * m;
             sealed_orb(c, here, level, m, jw);
             orb = Some((c, level));
         }
@@ -161,6 +176,29 @@ mod tests {
         let last = *levels.last().unwrap();
         assert_eq!(next_unlock(last - 1), Some(last));
         assert_eq!([next_unlock(last), next_unlock(last + 50)], [None, None]);
+    }
+
+    /// Isle `i`'s drawn art box at rest (mock px), as `way_home` draws it.
+    fn art(at: &[Vec2; 11], i: usize) -> Rect {
+        let w = 44.0 - 1.4 * i as f32;
+        let h = w * 139.0 / 160.0;
+        Rect::new(at[i].x - w / 2.0, at[i].y - 0.62 * h, w, h)
+    }
+
+    #[test]
+    fn the_orb_and_its_label_clear_the_isles() {
+        let _serial = crate::ui::local::serial();
+        let at = road_at(|x, y| vec2(x, y));
+        for lit in 0..=6usize {
+            let o = orb_at(at[lit.saturating_sub(1)], lit, 1.0);
+            let tap = Rect::new(o.x - ORB_R - 4.0, o.y - ORB_R - 4.0, 2.0 * (ORB_R + 4.0), 2.0 * (ORB_R + 4.0));
+            assert!(o.x - 24.0 >= 0.0, "lit {lit}: the label runs off the left edge");
+            for i in 0..10 {
+                assert!(!art(&at, i).overlaps(&orb_label(o, 1.0)), "lit {lit}: the label touches isle {i}'s art");
+                // shortcut: at lit 0-2 the isles and her leave no gap for a clear square, so only the label is held clear
+                assert!(lit < 3 || !art(&at, i).overlaps(&tap), "lit {lit}: the orb's square touches isle {i}'s art");
+            }
+        }
     }
 
     #[test]
