@@ -236,7 +236,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     let c = k.p(195.0, 300.0);
     let age = minute_age(lit, get_time()); // seconds since the newest star lit: each minute is a little moment
     let (clock, paid) = (clock_text(s.focus_secs.saturating_sub(s.active_secs(now))), format!("+{} moves", s.paid_min));
+    parts::ORB_TINT.set(super::attune_takes::gem()); // #449 prototype
     spell(jw, c, 150.0 * m, n, lit, Spell::Charging { age, orb: Some((&clock, &paid)) }, t, m);
+    super::attune_takes::pour(jw, c, 150.0 * m, false, m, t);
 
     // Bumbleina reading her glowing spell book, and what she says in her cloud: a tapped body charm's line, or the spell's and care lines
     chibi::draw(bee.art, chibi::Act::FocusRun, k.r(19.0, 470.0, 130.0, 130.0));

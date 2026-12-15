@@ -5,12 +5,15 @@ use super::*;
 thread_local! {
     /// #858 prototype: the par fraction for the next `mana_orb`; mana above it is gold.
     pub static ORB_PAR: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+    /// #449 prototype: the next `mana_orb` fills in this gem's colour (an attuned focus).
+    pub static ORB_TINT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
 /// Focus mana (sky, the focus gem's colour): liquid starlight rising to `f` in a glass orb of radius `r`, with a
 /// moving surface, motes drifting up through it and a gold crest near full. `surge` lifts the wave as a star lands.
 pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
     let par_y = ORB_PAR.with(|p| p.take()).map(|p| c.y + r - 2.0 * r * p);
+    let (deep, midc) = ORB_TINT.with(|g| g.take()).map_or((MANA_DEEP, MANA_MID), |g| (mix(GEMS[g], BLACK, 0.45), mix(GEMS[g], WHITE, 0.1)));
     draw_circle(c.x, c.y, r + 10.5 * m, SILVER_DEEP); // the silver rim, light from the top
     draw_circle_lines(c.x, c.y, r + 8.0 * m, 3.0 * m, TITLE);
     draw_circle_lines(c.x, c.y, r + 1.5 * m, 1.5 * m, DIM_VIOLET);
@@ -23,7 +26,7 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
         let u = ((c.y + r - y) / (2.0 * r)).clamp(0.0, 1.0); // 0 at the bottom of the orb
         let top = ((c.y + r - level) / (2.0 * r)).max(0.01);
         let v = (u / top).min(1.0); // 0 at the bottom of the mana, 1 at its surface
-        let blue = if v < 0.8 { mix(MANA_DEEP, MANA_MID, v / 0.8) } else { mix(MANA_MID, crest, (v - 0.8) / 0.2) };
+        let blue = if v < 0.8 { mix(deep, midc, v / 0.8) } else { mix(midc, crest, (v - 0.8) / 0.2) };
         // above par the mana is gold: honey at the boundary, cream at the surface; a soft 4 px blend between
         match par_y {
             Some(py) => {

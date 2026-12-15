@@ -122,7 +122,8 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
     // Bumbleina hovering at the top, her cloud under her
     chibi::draw(bee.art, chibi::Act::FocusSetup, k.r(115.0, 70.0, 160.0, 176.0));
     let cloud_r = k.r(105.0, 260.0, 180.0, 56.0);
-    super::cloud(&k, cloud_r, &["let's focus together!"], cloud_r.y + 16.0 * m, super::her_face().unwrap_or(k.p(195.0, 130.0)));
+    let said = super::attune_takes::said().unwrap_or_else(|| "let's focus together!".to_string()); // #449 prototype
+    super::cloud(&k, cloud_r, &[said.as_str()], cloud_r.y + 16.0 * m, super::her_face().unwrap_or(k.p(195.0, 130.0)));
 
     // the spell to come, unlit: a full turn is an hour, one waiting star a minute clockwise from the top
     let (sc, rad) = (k.p(195.0, DIAL_Y), 104.0 * m);
@@ -143,6 +144,8 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
         start.map(|s| (1.0 - (now - s) / POP_SECS).max(0.0))
     });
     parts::spell(jw, sc, rad, n as usize, 0, parts::Spell::Dial { socks: lit, pop }, now, m);
+    super::attune_takes::invite(jw, sc, rad, m, now); // #449 prototype
+    super::attune_takes::pour(jw, sc, rad, true, m, now);
     // the break: one moon a minute, no words
     waning_moons(k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
 
@@ -174,7 +177,8 @@ pub fn draw(pick: &mut (u32, bool), save: &mut Save, at: u64, access: bool, jw: 
         }
     }
 
-    if Plate::new(k.r(BEGIN[0], BEGIN[1], BEGIN[2], BEGIN[3]), "begin", Gem::SKY).draw(jw).tapped {
+    let (bg, bl) = super::attune_takes::begin().unwrap_or((Gem::SKY, "begin".to_string())); // #449 prototype
+    if Plate::new(k.r(BEGIN[0], BEGIN[1], BEGIN[2], BEGIN[3]), &bl, bg).draw(jw).tapped {
 
         self::begin(save, n, at);
         ev = Some(Event::Begin);

@@ -12,6 +12,7 @@ pub mod par_takes;
 pub mod research_takes;
 pub mod barn_takes;
 pub mod luck_takes;
+pub mod attune_takes;
 pub mod body_charms;
 pub mod break_over;
 pub mod caves;
