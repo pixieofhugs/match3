@@ -857,10 +857,12 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
             draw_circle_lines(c.x, c.y, dr + 10.0 * m, 2.0 * m, GEMS[gem]);
         }
         dish_tint(d, c + vec2(0.0, 26.0 * m), 86.0 * m * g, if known { WHITE } else { fade(RECIPE_SHADOW, 0.45) });
-        text(Style::Speech.px(16.0 * m).tint(PLUM), if open { d.name() } else { "? ? ?" }, vec2(c.x, c.y + 72.0 * m), 0.5);
+        let title = if open { d.name() } else { "? ? ?" };
+        let column = page.w * 0.46 - 10.0 * m;
+        text(Style::Speech.px(16.0 * m).fit(title, column).tint(PLUM), title, vec2(c.x, c.y + 67.0 * m), 0.5);
         let ins = d.ingredients();
         for (n, &x) in ins.iter().enumerate() {
-            let q = vec2(c.x + (n as f32 - (ins.len() as f32 - 1.0) / 2.0) * 28.0 * m, c.y + 96.0 * m);
+            let q = vec2(c.x + (n as f32 - (ins.len() as f32 - 1.0) / 2.0) * 28.0 * m, c.y + 86.0 * m);
             if open || n == 0 {
                 ingredient_icon(x, q, 22.0 * m);
             } else {
@@ -868,16 +870,19 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
                 text(Style::Body.px(14.0 * m).tint(fade(PLUM, 0.6)), "?", vec2(q.x, q.y + 5.0 * m), 0.5);
             }
         }
-        let lack = kitchen::Kitchen::lacking(d, &save.garden, &save.barn).filter(|_| known);
-        let line = match lack {
-            Some(l) => needs(l),
-            None if known => format!("{} \u{b7} {}", d.flavour().name(), when(d)),
-            None => String::new(),
-        };
-        text(Style::Caption.px(12.0 * m).tint(fade(RECIPE_NOTE, 0.9)), &line, vec2(c.x, c.y + 124.0 * m), 0.5);
+        if known {
+            let note = Style::Caption.px(12.0 * m).tint(fade(RECIPE_NOTE, 0.9));
+            if let Some(lack) = kitchen::Kitchen::lacking(d, &save.garden, &save.barn) {
+                let line = needs(lack);
+                text(note.fit(&line, column), &line, c + vec2(0.0, 116.0 * m), 0.5);
+            } else {
+                text(note, d.flavour().name(), c + vec2(0.0, 113.0 * m), 0.5);
+                text(note, &when(d), c + vec2(0.0, 128.0 * m), 0.5);
+            }
+        }
         if ready.contains(&d) {
             // the amber "ready" corner on the doily carries the mark (a lit pot here read as a block on the dish, #711)
-            let tag = c + vec2(-dr * 0.7, -dr * 0.95 - 22.0 * m);
+            let tag = c + vec2(-dr * 0.7, -dr * 0.95);
             let tw = measure(Style::Caption.px(12.0 * m), "ready") + 14.0 * m;
             rrect_fill(Rect::new(tag.x - tw / 2.0 - 1.5 * m, tag.y - 10.5 * m, tw + 3.0 * m, 21.0 * m), 9.0 * m, |_| OUTLINE);
             rrect_fill(Rect::new(tag.x - tw / 2.0, tag.y - 9.0 * m, tw, 18.0 * m), 8.0 * m, |u| mix(GEMS[AMBER_GEM], BUTTER, u));
@@ -1015,7 +1020,7 @@ pub(super) fn ingredient(art: [&Plants; 3], i: Ingredient, c: Vec2, w: f32) {
 fn ingredient_icon(i: Ingredient, c: Vec2, w: f32) {
     match i {
         Ingredient::Plant(s) => super::garden::produce(c, w * 0.8, 1.0, 0.0, crop_colour(s)),
-        Ingredient::Barn(a) => super::barn::good(a, c, w, 1.0, 0.0),
+        Ingredient::Barn(a) => super::barn::good_icon(a, c, w),
     }
 }
 
