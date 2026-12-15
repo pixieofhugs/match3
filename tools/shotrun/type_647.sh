@@ -6,7 +6,7 @@
 R=$(pwd)
 OUT=$1 BIN=$2 HAND=$3
 shift 3
-ALL="main levelstart play pause settings bodycharms focussetup apps focusrun focusdone potsheet bloom feed herbarium
+ALL="main levelstart play pause settings bodycharms focussetup apps focusrun focusdone bloom feed herbarium
 garden barn caves kitchen house map journal reunion create bankempty breakover sky fall hatch name who breathe cast
 play+win:SIGILS_END=win play+lose:SIGILS_END=lose"
 [ $# -eq 0 ] && set -- $ALL

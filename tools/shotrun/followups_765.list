@@ -1,7 +1,6 @@
 controls|SIGILS_GALLERY=controls
 controls2|SIGILS_GALLERY=controls2
 herbarium|SIGILS_SCREEN=herbarium
-potsheet|SIGILS_SCREEN=potsheet
 create|SIGILS_SCREEN=create
 reunion|SIGILS_SCREEN=reunion SIGILS_AWAY=1
 kitchen-used|SIGILS_SCREEN=kitchen SIGILS_KITCHEN=60 SIGILS_KSEL=corn,corn

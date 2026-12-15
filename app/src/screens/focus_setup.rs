@@ -216,7 +216,9 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
     } else if ask_exact {
         // once: the Settings page opens on this tap, never unasked (#999)
         let (x, y) = (k.p(195.0, 0.0).x, k.p(0.0, SEAL_LINK_Y).y);
-        if Link::new("so my bell rings right on time, let me keep the clock", vec2(x, y), 13.0 * m, 0.5).draw().tapped {
+        let link = Link::new("so my bell rings right on time, let me keep the clock", vec2(x, y), 13.0 * m, 0.5);
+        jewel::sparkle(vec2(link.rect().right() + 2.0 * m, y - 6.0 * m), 9.0 * m, 0.0, CREAM);
+        if link.draw().tapped {
             crate::platform::open_exact_alarm_settings();
         }
     }
