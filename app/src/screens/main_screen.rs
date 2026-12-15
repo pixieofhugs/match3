@@ -94,7 +94,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
     let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
     // her thoughts' note overlaps her wide sprite; a tap there opens the wish, not the wardrobe line
-    let next = screens::thoughts::next_place(player).map(|(at, name)| (at, unlock_text(coven_meta::xp::Unlock::Place(name))));
+    let next = screens::thoughts::next_place(player).map(|(at, name)| (at, super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(name), super::focus_done::Form::Sentence)));
     let thoughts = screens::thoughts::list(wish, screens::thoughts::plant_soon(garden), ask, next);
     let note = screens::thoughts::rect(&k, k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) {
@@ -287,22 +287,6 @@ mod wish_card_tests {
         let want = Some(Species::BokChoy);
         let step = g.wish_step(&Default::default(), want);
         assert_eq!(wish_card(want, step, &coven_meta::copy::Bumbleina::default()).1, Some(("plant it", Event::OpenPot)));
-    }
-}
-
-/// What an unlock is, in the locket's words.
-pub(crate) fn unlock_text(u: coven_meta::xp::Unlock) -> String {
-    use coven_meta::xp::Unlock;
-    match u {
-        Unlock::Pot => "a new pot".to_string(),
-        Unlock::Colour(c) if c == coven_meta::garden::PURPLE => format!("{} {}, which grows crystals", screens::colour_name(c), screens::MANA),
-        Unlock::Colour(_) => format!("a new {} colour", screens::MANA),
-        Unlock::Seeds(name, _) => format!("{name} seeds"),
-        Unlock::Place("caves") => "the caves wake".to_string(),
-        Unlock::Place(name) => format!("the {name} wakes"),
-        Unlock::Animal(coven_meta::barn::Animal::Bees) => "the bees come to the barn".to_string(),
-        Unlock::Animal(a) => format!("the {} comes to the barn", a.name()),
-        Unlock::Burner => "a 3rd burner in the kitchen".to_string(),
     }
 }
 

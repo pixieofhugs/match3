@@ -31,14 +31,30 @@ impl Place {
     }
 }
 
-/// An unlock as the level-up card and the progress line name it.
-pub fn unlock_name(u: Unlock) -> String {
+/// How an unlock is named: `Short` on the level-up card and the progress line, `Sentence` in Main's locket.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Form {
+    Short,
+    Sentence,
+}
+
+/// An unlock's name in one form.
+pub fn unlock_name(u: Unlock, form: Form) -> String {
+    let long = form == Form::Sentence;
+    let (mana, colour) = (coven_meta::garden::MANA, |c| coven_meta::garden::name(c));
     match u {
         Unlock::Pot => "a new pot".into(),
-        Unlock::Colour(c) => format!("{} {}", coven_meta::garden::name(c), coven_meta::garden::MANA),
+        Unlock::Colour(c) if long && c == coven_meta::garden::PURPLE => format!("{} {mana}, which grows crystals", colour(c)),
+        Unlock::Colour(_) if long => format!("a new {mana} colour"),
+        Unlock::Colour(c) => format!("{} {mana}", colour(c)),
         Unlock::Seeds(n, _) => format!("{n} seeds"),
+        Unlock::Place("caves") if long => "the caves wake".into(),
+        Unlock::Place(p) if long => format!("the {p} wakes"),
         Unlock::Place(p) => format!("the {p}"),
+        Unlock::Animal(coven_meta::barn::Animal::Bees) if long => "the bees come to the barn".into(),
+        Unlock::Animal(a) if long => format!("the {} comes to the barn", a.name()),
         Unlock::Animal(a) => format!("the {}", a.name()),
+        Unlock::Burner if long => "a 3rd burner in the kitchen".into(),
         Unlock::Burner => "a new burner".into(),
     }
 }
@@ -56,7 +72,7 @@ pub fn level_up_words(news: &[Row]) -> (String, Vec<String>, Option<(Place, &'st
         Some((_, p)) => format!("the {p} woke!"),
         None => format!("moon {}!", news.last().map_or(1, |r| r.0)),
     };
-    let rest = news.iter().filter(|r| place.is_none_or(|(_, p)| r.1 != Unlock::Place(p))).map(|r| unlock_name(r.1)).collect();
+    let rest = news.iter().filter(|r| place.is_none_or(|(_, p)| r.1 != Unlock::Place(p))).map(|r| unlock_name(r.1, Form::Short)).collect();
     (title, rest, place)
 }
 
@@ -173,7 +189,7 @@ const FEEL_FACE: (f32, f32, f32, f32) = (0.23, 45.0, 16.0, 77.0);
 fn feel_at(i: usize) -> Vec2 {
     vec2(FEEL.0 + FEEL.2 * (FEEL_FACE.0 + 0.26 * i as f32), FEEL.1 + FEEL_FACE.1)
 }
-const FEEL_WORDS: [&str; 3] = ["more", "right", "too much"];
+const FEEL_WORDS: [&str; 3] = ["wanted more", "just right", "too much"];
 
 /// The day's check-in: `(day, Some(t))` on screen since `t`, `(day, None)` let go for this run.
 type Feel = Option<(u64, Option<f32>)>;
@@ -388,7 +404,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
     let cloud_r = k.r(CLOUD.0, CLOUD.1, CLOUD.2, CLOUD.3);
     super::cloud(&k, cloud_r, &words, cloud_r.y + if words.len() > 1 { 14.0 } else { 26.0 } * m, super::her_face().unwrap_or(k.p(74.0, 452.0)));
-    if go.is_some() && tapped(cloud_r) {
+    // a held check-in on a break keeps her on the break page: the cloud's "come and see?" waits
+    let on_break = focus.as_ref().is_some_and(|s| s.phase(at) == Phase::OnBreak);
+    if go.is_some() && !on_break && tapped(cloud_r) {
         ev = go;
     }
 
@@ -414,7 +432,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
             FEELING.set(Some((day, None)));
         }
     }
-    if since.is_some() && focus.as_ref().is_some_and(|s| s.phase(at) == Phase::OnBreak) {
+    if since.is_some() && on_break {
         // the break's cue is next, and the break is off the phone: no Play or Focus again while she answers
         if mark {
             store.write(save);
@@ -430,15 +448,18 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let big_label = |name: &str| text(Style::CharmLabel.px(18.0 * m).tint(WHITE), name, vec2(big.x, big.y + br + 24.0 * m), 0.5);
     // a place that just woke, else wherever next_step leads (#904), else Play
     let go = match (big_place(leveled), next) {
-        (Some(p), _) => Some((p.event(), ["kitchen", "caves", "barn"][p as usize], p == Place::Kitchen)),
+        (Some(p), _) => Some((p.event(), ["kitchen", "caves", "barn"][p as usize], p == Place::Kitchen, false)),
         (None, Step::Play) => None,
-        (None, s) => Some((house_map::step_plate(s).1, house_map::step_plate(s).0, s == Step::Kitchen)),
+        (None, s) => Some((house_map::step_plate(s).1, house_map::step_plate(s).0, s == Step::Kitchen, s == Step::Feed)),
     };
-    if let Some((go, name, house)) = go {
+    if let Some((go, name, house, feed)) = go {
         jw.glow(big, (120.0 + 8.0 * (now * 1.4).sin()) * m, fade(LAMP, 0.28));
         // the place's locket as Main draws where it lives: the House's for the kitchen, the Map's for the rest
         let (gem, face) = if house { (Gem::AMBER, icon::Stars::House) } else { (Gem::MINT, icon::Stars::Map) };
-        if Locket::new(big, br, gem).bright().draw(jw, &|c| icon::stars(face, c, br / LOCKET_R.0)).tapped {
+        // the Feed step's locket is Main's: rose, with the star heart
+        let gem = if feed { Gem::ROSE } else { gem };
+        let draw = |c: Vec2| if feed { screens::star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * br / LOCKET_R.0, garden.energy, &|_| 0.0, now) } else { icon::stars(face, c, br / LOCKET_R.0) };
+        if Locket::new(big, br, gem).bright().draw(jw, &draw).tapped {
             ev = Some(go);
         }
         big_label(name);
@@ -476,6 +497,16 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
 mod tests {
     use super::*;
     use crate::screen::{next, Screen};
+
+    #[test]
+    fn an_unlock_has_a_short_form_and_a_sentence() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(unlock_name(Unlock::Burner, Form::Short), "a new burner");
+        assert_eq!(unlock_name(Unlock::Burner, Form::Sentence), "a 3rd burner in the kitchen");
+        assert_eq!(unlock_name(Unlock::Place("barn"), Form::Short), "the barn");
+        assert_eq!(unlock_name(Unlock::Place("barn"), Form::Sentence), "the barn wakes");
+        assert_eq!(unlock_name(Unlock::Place("caves"), Form::Sentence), "the caves wake");
+    }
 
     #[test]
     fn the_total_at_rate_15_is_what_the_bank_got() {
