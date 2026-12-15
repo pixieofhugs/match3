@@ -231,6 +231,7 @@ pub const REUNION_POKES: [&str; 5] = ["i'm so happy you're here! ✨", "you're b
 pub mod wake {
     pub const GARDEN: &str = "i found seeds while we played!";
     pub const FEED: &str = "i'm hungry!";
+    pub const CAVES: &str = "the caves are glowing!";
     pub const WARD: &str = "want me to guard you from other apps?";
 }
 
