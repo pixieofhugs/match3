@@ -43,15 +43,16 @@ pub fn route(seed: Seed, gated: bool) -> (Seed, Event) {
 }
 
 /// The plate's word: where `route` sends a shown seed (the caves for a cave seed, else the garden).
-fn place_label(won: Option<Seed>) -> &'static str {
+fn place_label(won: Option<Seed>, awake: bool) -> &'static str {
     match won {
+        _ if !awake => "home",
         Some(Some(s)) if s.grows_in_caves() => "caves",
         _ => "garden",
     }
 }
 
 /// Some(true) = the route's place, Some(false) = one more. `won` is None on a loss, else the won seed, shown as a small locket.
-pub fn draw(jw: &Jewels, bee: crate::chibi::Art, won: Option<Seed>, art: [&plants::Plants; 3]) -> Option<bool> {
+pub fn draw(jw: &Jewels, bee: crate::chibi::Art, won: Option<Seed>, awake: bool, art: [&plants::Plants; 3]) -> Option<bool> {
     let k = Mock::new();
     let m = k.m;
     backdrop(SCRIM_DEEP.with_alpha(0.85));
@@ -65,7 +66,7 @@ pub fn draw(jw: &Jewels, bee: crate::chibi::Art, won: Option<Seed>, art: [&plant
         screens::locket(jw, c, 27.0 * m, m, 1.0, Some(LIGHT[3]), true);
         screens::cup::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, c + vec2(0.0, 95.0 * m * 0.12), 95.0 * m);
     }
-    let place = Plate::new(k.r(40.0, 540.0, 310.0, 54.0), place_label(won), Gem::VIOLET).draw(jw);
+    let place = Plate::new(k.r(40.0, 540.0, 310.0, 54.0), place_label(won, awake), Gem::VIOLET).draw(jw);
     let more = Link::new("one more", vec2(cx, k.p(0.0, 622.0).y), 15.0 * m, 0.5).draw();
     if place.tapped {
         return Some(true);
@@ -114,8 +115,9 @@ mod tests {
         assert_eq!(route(Some(plant), true), (None, Event::Garden));
         assert_eq!(route(Some(cave), true), (Some(cave), Event::OpenCaves));
         assert_eq!(route(None, false), (None, Event::Garden));
-        assert_eq!(place_label(Some(Some(cave))), "caves");
-        assert_eq!(place_label(Some(Some(plant))), "garden");
-        assert_eq!(place_label(Some(None)), "garden");
+        assert_eq!(place_label(Some(Some(cave)), true), "caves");
+        assert_eq!(place_label(Some(Some(plant)), true), "garden");
+        assert_eq!(place_label(Some(None), true), "garden");
+        assert_eq!(place_label(Some(Some(plant)), false), "home");
     }
 }
