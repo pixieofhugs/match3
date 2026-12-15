@@ -72,7 +72,8 @@
     "dishes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     "seen": 0,
     "revealed_crops": ["corn"],
-    "revealed": ["corn_muffins"]
+    "revealed": ["corn_muffins"],
+    "bowl25": true
   },
   "run": {
     "level": 13,

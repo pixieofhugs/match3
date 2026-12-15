@@ -86,6 +86,15 @@ fn no_reveals_era_save_has_revealed_no_recipes() {
 }
 
 #[test]
+fn no_bowl25_era_save_keeps_a_part_cooked_dragonfruit_bowl() {
+    // her phone's save (a097a9f, after #1129): 46 dishes, no `bowl25`, a bowl 15 min into its 25
+    let s = load("v1_no_bowl25");
+    assert_eq!((s.kitchen.dishes.len(), s.kitchen.burners[1].done_min, s.kitchen.bowl25), (46, 15, true));
+    assert!(!s.kitchen.ready(1));
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
+}
+
+#[test]
 fn no_dish_want_era_save_keeps_its_crop_wish() {
     let s = load("v1_no_dish_want");
     assert_eq!((s.bank.moves, s.dish_want, s.wish()), (77, None, Some(coven_meta::want::Want::Crop(Species::Peach))), "from before #866: she wishes for a crop");
@@ -115,7 +124,7 @@ fn caves_era_save_greets_every_animal_once() {
 fn greeted_era_save_gets_an_empty_kitchen() {
     let s = load("v1_greeted");
     assert_eq!((s.bank.moves, s.barn.greeted), (77, [false; 4]));
-    assert_eq!(s.kitchen, Default::default(), "from before the Kitchen: no pots, no book, no dishes");
+    assert_eq!(s.kitchen, coven_meta::kitchen::Kitchen { bowl25: true, ..Default::default() }, "from before the Kitchen: no pots, no book, no dishes");
 }
 
 #[test]

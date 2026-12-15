@@ -270,6 +270,13 @@ mod tests {
         assert!(save.settle(end, 0));
         assert!(save.garden.blooms[0].shimmer);
         assert_eq!(save.focus.as_ref().unwrap().found, Some(crate::focus::Find::Bloom));
+        // the same shimmer with no attunement finds nothing
+        let mut save = planted(vec![Some(Bud::Plant(Species::Kale))]);
+        save.garden.since_shimmer = PITY;
+        run(&mut save, DEFAULT_PRESET, T0, end);
+        assert!(save.settle(end, 0));
+        assert!(save.garden.blooms[0].shimmer);
+        assert_eq!(save.focus.as_ref().unwrap().found, None);
     }
 
     #[test]
