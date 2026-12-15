@@ -1,4 +1,5 @@
 mod blockers;
+mod dev;
 mod chibi;
 mod effects;
 mod gravity;
@@ -13,6 +14,7 @@ mod stage;
 mod store;
 mod tour;
 mod ui;
+use dev::{dev, step};
 use ui::motion;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use crate::ui::local::Local;
@@ -948,7 +950,6 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
 
 /// `teach`: the tutorial is on, so arming an item says what it does.
 fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teach: bool) {
-    dead_hook(pl);
     let dt = get_frame_time();
     let now = get_time() as f32;
     pl.tower_hits.retain(|(_, hit)| now - hit.at < blockers::TowerHit::SECS);
@@ -1303,7 +1304,7 @@ use std::f32::consts::TAU;
 fn conf() -> Conf {
     // a SIGILS_FRAMES run turns vsync off, so a frame's time is what it costs, not the wait for the display; a SIGILS_STEP run too, since a hidden window gets few vsyncs
     // Android sleeps the loop until a frame is asked for, so a backgrounded game idles at 0% CPU (#997)
-    let platform = miniquad::conf::Platform { swap_interval: (std::env::var("SIGILS_FRAMES").is_ok() || step().is_some()).then_some(0), blocking_event_loop: cfg!(target_os = "android"), ..Default::default() };
+    let platform = miniquad::conf::Platform { swap_interval: (dev().frames.is_some() || step().is_some()).then_some(0), blocking_event_loop: cfg!(target_os = "android"), ..Default::default() };
     Conf { window_title: "Starshine Sigils".into(), window_width: 540, window_height: 960, high_dpi: true, sample_count: 4, platform, ..Default::default() }
 }
 
@@ -1341,7 +1342,7 @@ async fn main() {
     }
     jewel::sparkle(vec2(screen_width(), screen_height()) / 2.0, 14.0 * u, 0.0, WHITE.with_alpha(0.9));
     next_frame().await;
-    let mut seed = if step().is_some() { std::env::var("SIGILS_DEAL").ok().and_then(|n| n.parse().ok()).unwrap_or(1) } else { (miniquad::date::now() * 1000.0) as u64 }; // a SIGILS_STEP run deals the same board (SIGILS_DEAL=n picks which)
+    let mut seed = if step().is_some() { dev().deal.clone().and_then(|n| n.parse().ok()).unwrap_or(1) } else { (miniquad::date::now() * 1000.0) as u64 }; // a SIGILS_STEP run deals the same board (SIGILS_DEAL=n picks which)
     let (store, mut save) = store::Store::open();
     // the debug blocks below change the save, so they only run on a memory-only SIGILS_BANK save
     let test_run = store::test_bank().is_some();
@@ -1349,7 +1350,7 @@ async fn main() {
     let dealt = |l: &Level, n: usize, seed: u64, save: &coven_meta::Save| Play::dealt(l, n, seed, coven_meta::caves::palette(n - 1, l.colors, l.needs(4), save.progress.level()));
     let mut pl = dealt(&levels[idx], idx + 1, seed, &save);
     // desktop testing (needs a numeric SIGILS_BANK): SIGILS_LEVEL=n plays level n (with SIGILS_SCREEN=play)
-    if let Some(n) = std::env::var("SIGILS_LEVEL").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)).filter(|_| test_run) {
+    if let Some(n) = dev().level.clone().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)).filter(|_| test_run) {
         (idx, pl) = (n - 1, dealt(&levels[n - 1], n, seed, &save));
     }
     // a level left mid-play when the app was killed comes back as it was, under Pause (#633); one that can't replay is dropped
@@ -1363,7 +1364,7 @@ async fn main() {
     };
     let mut clock = screens::focus_run::Clock::new();
     // desktop testing (with SIGILS_BANK): SIGILS_AWAY=1 makes this launch a return after 4 days; SIGILS_AWAY=seen skips its reunion, to shoot the cloud-bunny
-    if let Some(v) = std::env::var("SIGILS_AWAY").ok().filter(|_| test_run) {
+    if let Some(v) = dev().away.clone().filter(|_| test_run) {
         save.meet(Default::default());
         save.rewards.last_open = Some(clock.now - 4 * 86_400);
         save.open(clock.now);
@@ -1382,10 +1383,6 @@ async fn main() {
     clock.tick(&mut save, false, true);
     let settled = screens::focus_done::settle(&mut save, clock.now);
     store.write(&save); // pay what the clock says since the last run (touch always changes the save)
-    // desktop testing (needs a numeric SIGILS_BANK): SIGILS_PLAYED=m starts m minutes into a play stretch
-    if let Some(m) = std::env::var("SIGILS_PLAYED").ok().and_then(|s| s.parse::<u64>().ok()).filter(|_| test_run) {
-        (0..=m * 12).for_each(|i| _ = save.today.tick(clock.now + i * 5, screens::focus_done::local_offset(clock.now), true));
-    }
     let mut from: Vec<Screen> = vec![]; // the screens that opened this one, nearest last (a place, Pause, BankEmpty), so closing returns there
     let mut fresh: Option<(coven_meta::wake::Wake, f64)> = None; // the wake this visit introduced (#1132) and when; Main shows its line for WAKE_SECS
     let mut nudge = false; // the stop nudge (#107) is up over Win or OutOfMoves
@@ -1395,40 +1392,40 @@ async fn main() {
     let mut bell = screens::focus_setup::Access::new();
     let mut exact = screens::focus_setup::Access::new(); // FocusSetup's exact-alarm ask (#999)
     // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose (needs a numeric SIGILS_BANK) opens on the board as it ends
-    let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
-        Ok("main") => Screen::Main,
-        Ok("levelstart") => Screen::LevelStart,
-        Ok("saveunreadable") if test_run => Screen::SaveUnreadable, // only on a test bank: its "play without saving" must never reach a real save
-        Ok("play") => Screen::Play,
-        Ok("pause") => Screen::Pause,
-        Ok("settings") => Screen::Settings,
-        Ok("bodycharms") => Screen::BodyCharms,
-        Ok("focussetup") => Screen::FocusSetup,
-        Ok("apps") => Screen::Apps { from_settings: false },
-        Ok("focusrun") => Screen::FocusRun,
-        Ok("focusdone") => Screen::FocusDone,
-        Ok("feed") => Screen::Feed,
-        Ok("herbarium") => Screen::Herbarium,
-        Ok("garden") => Screen::GardenPlace,
-        Ok("barn") => Screen::BarnPlace,
-        Ok("caves") => Screen::CavesPlace,
-        Ok("kitchen") => Screen::KitchenPlace,
-        Ok("house") => Screen::House,
+    let mut mode = match dev().screen.as_deref() {
+        Some("main") => Screen::Main,
+        Some("levelstart") => Screen::LevelStart,
+        Some("saveunreadable") if test_run => Screen::SaveUnreadable, // only on a test bank: its "play without saving" must never reach a real save
+        Some("play") => Screen::Play,
+        Some("pause") => Screen::Pause,
+        Some("settings") => Screen::Settings,
+        Some("bodycharms") => Screen::BodyCharms,
+        Some("focussetup") => Screen::FocusSetup,
+        Some("apps") => Screen::Apps { from_settings: false },
+        Some("focusrun") => Screen::FocusRun,
+        Some("focusdone") => Screen::FocusDone,
+        Some("feed") => Screen::Feed,
+        Some("herbarium") => Screen::Herbarium,
+        Some("garden") => Screen::GardenPlace,
+        Some("barn") => Screen::BarnPlace,
+        Some("caves") => Screen::CavesPlace,
+        Some("kitchen") => Screen::KitchenPlace,
+        Some("house") => Screen::House,
         // SIGILS_SWISH="i@t" uses tray item i t seconds in (#851)
-        Ok("wardrobe") => Screen::Wardrobe,
-        Ok("research") => Screen::Research, // SIGILS_STUDY=n starts the coop with n focus minutes done (50 learns it), SIGILS_POUR=n adds sky
-        Ok("records") => Screen::Records, // SIGILS_ROLE=0|1|2 picks home, levels or focus (#852)
-        Ok("map") => Screen::Map,
-        Ok("journal") => Screen::Journal,
+        Some("wardrobe") => Screen::Wardrobe,
+        Some("research") => Screen::Research, // SIGILS_STUDY=n starts the coop with n focus minutes done (50 learns it), SIGILS_POUR=n adds sky
+        Some("records") => Screen::Records, // SIGILS_ROLE=0|1|2 picks home, levels or focus (#852)
+        Some("map") => Screen::Map,
+        Some("journal") => Screen::Journal,
         // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
-        Ok("reunion") => Screen::Reunion,
-        Ok("create") if test_run => Screen::Create, // these write the save: only on a test bank
-        Ok("bankempty") => Screen::BankEmpty,
-        Ok("breakover") => Screen::BreakOver,
-        Ok("home") => Screen::Home, // with SIGILS_WINS=100 (#1039)
-        Ok("edit") if test_run => Screen::Edit,
+        Some("reunion") => Screen::Reunion,
+        Some("create") if test_run => Screen::Create, // these write the save: only on a test bank
+        Some("bankempty") => Screen::BankEmpty,
+        Some("breakover") => Screen::BreakOver,
+        Some("home") => Screen::Home, // with SIGILS_WINS=100 (#1039)
+        Some("edit") if test_run => Screen::Edit,
         // a first-launch beat by name (sky, fall, hatch, name, who, breathe, cast), with a fresh SIGILS_BANK save
-        Ok(b) if test_run && screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
+        Some(b) if test_run && screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
             Screen::Onboard(screen::Beat::ALL.into_iter().find(|x| format!("{x:?}").eq_ignore_ascii_case(b)).unwrap_or(screen::Beat::Sky))
         }
         _ => match screen::first(store.unreadable, save.bumbleina.is_some(), save.gifted, save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
@@ -1437,23 +1434,20 @@ async fn main() {
         },
     };
     // SIGILS_MOVES=n leaves n moves on the board: shots of the finale, the stamps and the orb against par
-    if let Some(n) = std::env::var("SIGILS_MOVES").ok().and_then(|v| v.parse().ok()).filter(|_| test_run) {
+    if let Some(n) = dev().moves.clone().and_then(|v| v.parse().ok()).filter(|_| test_run) {
         pl.game.moves_left = n;
     }
-    match end_hook(test_run, std::env::var("SIGILS_END").ok()) {
+    match end_hook(test_run, dev().end.clone()) {
         Some(true) => {
             pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
             // SIGILS_CLEARED=a,b,c,.. the gems cleared per colour: shots of the finale and the stamps
-            for (c, n) in std::env::var("SIGILS_CLEARED").iter().flat_map(|v| v.split(',')).enumerate().take(6) {
+            for (c, n) in dev().cleared.iter().flat_map(|v| v.split(',')).enumerate().take(6) {
                 pl.game.cleared[c] = n.parse().unwrap_or(0);
             }
             mode = Screen::Play;
         }
         Some(false) => {
             (pl.game.moves_left, mode) = (0, Screen::Play);
-            if std::env::var("SIGILS_HALF").is_ok() {
-                pl.game.goals.iter_mut().for_each(|g| g.1 /= 2); // SIGILS_HALF=1: the goals half done, so lose shows a half-lit spell
-            }
         }
         None => {}
     }
@@ -1473,17 +1467,17 @@ async fn main() {
     let mut gift = pl.rec.gift; // (a resumed run keeps it) that level is the break's welcome-back spell: free, no move drawn from the bank (#301)
     let mut me = save.bumbleina.clone().unwrap_or_default();
     // desktop testing (with SIGILS_BANK): SIGILS_THEY=1 makes Bumbleina they/them, to shoot copy that fills pronouns
-    if test_run && std::env::var("SIGILS_THEY").is_ok() {
+    if test_run && dev().they.is_some() {
         me.pronouns = coven_meta::copy::Pronouns::they_them();
         save.bumbleina = Some(me.clone());
     }
     // SIGILS_HAND=n writes her lines in hand n (#647), to shoot each handwriting
-    if let Some(n) = std::env::var("SIGILS_HAND").ok().and_then(|n| n.parse().ok()).filter(|_| test_run) {
+    if let Some(n) = dev().hand.clone().and_then(|n| n.parse().ok()).filter(|_| test_run) {
         me.hand = n;
         save.bumbleina = Some(me.clone());
     }
     // SIGILS_HE=1 makes her he/him, to shoot the boy art
-    if test_run && std::env::var("SIGILS_HE").is_ok() {
+    if test_run && dev().he.is_some() {
         me.pronouns = coven_meta::copy::Pronouns::he_him();
         save.bumbleina = Some(me.clone());
     }
@@ -1501,66 +1495,66 @@ async fn main() {
     // what the last level paid into the garden
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
     // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
-    let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok()).filter(|_| test_run);
-    if let Some(n) = env("SIGILS_XP") {
+    let num = |v: &Option<String>| v.as_deref().and_then(|v| v.parse::<u32>().ok()).filter(|_| test_run);
+    if let Some(n) = num(&dev().xp) {
         coven_meta::xp::grant_xp(&mut save, n);
     }
-    if env("SIGILS_WATER").is_some() {
+    if num(&dev().water).is_some() {
         save.body_charms.garland.truncate(1); // desktop testing: SIGILS_WATER=1 is a water-only garland, like a new save
     }
-    if env("SIGILS_TOLD").is_some() {
+    if num(&dev().told).is_some() {
         save.told_news(); // desktop testing: SIGILS_TOLD=1 marks the level-ups so far as told, to shoot FocusDone without one
     }
-    if let Some(v) = std::env::var("SIGILS_WOKE").ok().filter(|_| test_run) {
+    if let Some(v) = dev().woke.clone().filter(|_| test_run) {
         save.woke = coven_meta::wake::ORDER.into_iter().filter(|w| v.split(',').any(|n| format!("{w:?}").eq_ignore_ascii_case(n.trim()))).collect(); // desktop testing: SIGILS_WOKE=moon,garden with SIGILS_LADDER=1
     }
-    if env("SIGILS_WARD").is_some() {
+    if num(&dev().ward).is_some() {
         save.woke.push(coven_meta::wake::Wake::Ward); // desktop testing: the Ward wake has come out (#1134)
     }
-    save.progress.reached = env("SIGILS_WINS").unwrap_or(save.progress.reached);
-    save.tutorial &= !(test_run && std::env::var("SIGILS_TUTORIAL").as_deref() == Ok("off")); // desktop testing: the tutorial switched off
+    save.progress.reached = num(&dev().wins).unwrap_or(save.progress.reached);
+    save.tutorial &= !(test_run && dev().tutorial.as_deref() == Some("off")); // desktop testing: the tutorial switched off
     // desktop testing (with SIGILS_BANK): SIGILS_MINT=n adds n mint mana, so a shot run can plant from a fresh save
-    save.garden.mana[coven_meta::garden::GREEN as usize] += env("SIGILS_MINT").unwrap_or(0);
-    save.garden.mana[coven_meta::garden::SKY as usize] += env("SIGILS_POUR").unwrap_or(0);
+    save.garden.mana[coven_meta::garden::GREEN as usize] += num(&dev().mint).unwrap_or(0);
+    save.garden.mana[coven_meta::garden::SKY as usize] += num(&dev().pour).unwrap_or(0);
     // SIGILS_STUDY=n: the coop study is running with n focus minutes done; the whole 50 learns it (#577)
-    if let Some(n) = env("SIGILS_STUDY") {
+    if let Some(n) = num(&dev().study) {
         // SIGILS_STUDY_OF=stall|hive|cloudpen picks another plan than the coop
-        let of = std::env::var("SIGILS_STUDY_OF").ok().and_then(|v| coven_meta::research::Study::ALL.into_iter().find(|s| format!("{s:?}").to_lowercase() == v));
+        let of = dev().study_of.clone().and_then(|v| coven_meta::research::Study::ALL.into_iter().find(|s| format!("{s:?}").to_lowercase() == v));
         save.research.tubes[0] = coven_meta::research::Tube { study: of.or(Some(coven_meta::research::Study::Coop)), done_min: 0 };
         save.research.credit(n);
     }
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
-    if let Some(n) = std::env::var("SIGILS_GARDEN").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
+    if let Some(n) = dev().garden.clone().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
         (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level(), 0, false));
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
         save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }
     // desktop testing (with SIGILS_BANK): SIGILS_POTS=pumpkin,bok_choy plants those species in the open pots, in order
-    if let Some(v) = std::env::var("SIGILS_POTS").ok().filter(|_| test_run) {
+    if let Some(v) = dev().pots.clone().filter(|_| test_run) {
         let named = v.split(',').filter_map(|n| coven_meta::garden::Species::from_slug(n.trim()));
         save.garden.pots.iter_mut().zip(named).for_each(|(p, s)| *p = Some(coven_meta::garden::Bud::Plant(s)));
     }
     // desktop testing (with SIGILS_BANK): SIGILS_DISH_WISH=kale_salad wishes for that dish, with 10 minutes grown in each pot (#866)
-    save.dish_want = std::env::var("SIGILS_DISH_WISH").ok().filter(|_| test_run).and_then(|n| coven_meta::kitchen::Dish::NAMED.into_iter().find(|d| d.name() == n.replace('_', " "))).or(save.dish_want);
+    save.dish_want = dev().dish_wish.clone().filter(|_| test_run).and_then(|n| coven_meta::kitchen::Dish::NAMED.into_iter().find(|d| d.name() == n.replace('_', " "))).or(save.dish_want);
     if save.dish_want.is_some() && test_run {
         save.garden.grown = vec![10; 3];
     }
     // desktop testing (with SIGILS_BANK): SIGILS_SEED=bok_choy is the seed a won level shows
-    let test_seed = std::env::var("SIGILS_SEED").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::from_slug(&n));
+    let test_seed = dev().seed.clone().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::from_slug(&n));
     if let Some(s) = test_seed {
         save.garden.seeds.insert(0, s);
     }
     // desktop testing (with SIGILS_BANK): SIGILS_KINDS=n holds the first n species as seeds and as food, to shoot the swipe shelf
-    if let Some(n) = env("SIGILS_KINDS").filter(|_| test_run) {
+    if let Some(n) = num(&dev().kinds).filter(|_| test_run) {
         let kinds = &coven_meta::garden::Species::ALL[..(n as usize).min(coven_meta::garden::Species::ALL.len())];
         (save.garden.seeds, save.garden.food) = (kinds.to_vec(), kinds.to_vec());
     }
     // desktop testing (with SIGILS_BLOOM): SIGILS_HARVEST=ms holds the Garden's harvest moment that many ms in
-    if let Some(ms) = env("SIGILS_HARVEST") {
+    if let Some(ms) = num(&dev().harvest) {
         screens::garden::pin_moment(ms as f32 / 1000.0);
     }
     // desktop testing (with SIGILS_SCREEN=garden): SIGILS_REVEAL=ms holds the first-harvest recipe reveal that many ms in (#866)
-    if let Some(ms) = env("SIGILS_REVEAL") {
+    if let Some(ms) = num(&dev().reveal) {
         let s = coven_meta::garden::Species::Corn;
         if let Some(d) = coven_meta::kitchen::Kitchen::default().reveal_for(s, save.progress.level(), &save.barn, |_| false) {
             screens::recipe_reveal::pin(ms as f32 / 1000.0, s, d);
@@ -1568,7 +1562,7 @@ async fn main() {
     }
     // desktop testing (with SIGILS_BANK): SIGILS_BARN=n lights every awake animal's lantern (adding the sun it costs)
     // and credits n focus minutes; SIGILS_COLLECT=ms holds the Barn's collect moment that many ms in
-    if let Some(n) = env("SIGILS_BARN") {
+    if let Some(n) = num(&dev().barn) {
         use coven_meta::barn::{LIGHT_COST, SUN};
         let level = save.progress.level();
         for a in save.barn.living(level).collect::<Vec<_>>() {
@@ -1578,16 +1572,16 @@ async fn main() {
         save.barn.credit(n, level);
     }
     // SIGILS_BARN=build|fill|built|arrive sets the cow stall to that saved step and opens its view
-    if let Some(a) = std::env::var("SIGILS_BARN").ok().filter(|_| test_run).and_then(|v| screens::barn::homecoming::seed(&mut save, &v)) {
+    if let Some(a) = dev().barn.clone().filter(|_| test_run).and_then(|v| screens::barn::homecoming::seed(&mut save, &v)) {
         screens::barn::show_home(a);
     }
-    if let Some(ms) = env("SIGILS_COLLECT") {
+    if let Some(ms) = num(&dev().collect) {
         screens::barn::pin_moment(ms as f32 / 1000.0);
     }
     // desktop testing (with SIGILS_BANK): SIGILS_CAVES=n fills every nook (adding the violet and mushroom seeds it
     // costs), credits n focus minutes and wakes the satchel so the bench has its charms; SIGILS_MAGIC=ms holds the
     // crystal's magic moment that many ms in
-    if let Some(n) = env("SIGILS_CAVES") {
+    if let Some(n) = num(&dev().caves) {
         use coven_meta::garden::{Species, POUR, PURPLE};
         let level = save.progress.level();
         save.satchel.unlock(u32::MAX);
@@ -1598,16 +1592,15 @@ async fn main() {
         }
         save.caves.credit(n);
     }
-    if let Some(ms) = env("SIGILS_MAGIC") {
+    if let Some(ms) = num(&dev().magic) {
         screens::caves::pin_moment(ms as f32 / 1000.0);
     }
     // desktop testing (with SIGILS_BANK): SIGILS_KITCHEN=n stocks the pantry and amber, sets pumpkin soup and shortcake
     // on the first two burners and credits n focus minutes; SIGILS_KSEL=corn,milk opens setting a pot on the third with
     // those picks; SIGILS_KBOOK=1 opens the recipe book; SIGILS_KMOMENT=ms holds the dinner (or, setting a pot, the
-    // cooking) moment that many ms in; SIGILS_KNEED=1 empties the milk (the milk recipes say "needs 1 milk");
-    // SIGILS_KAGAIN=1 opens just after collecting corn chowder from the free burner (the plate says "cook ... again");
+    // cooking) moment that many ms in;
     // with SIGILS_KITCHEN the book also holds soup, shortcake, chowder, berry bowl and garden fritters (the last two have no art yet: plates)
-    if let Some(n) = env("SIGILS_KITCHEN") {
+    if let Some(n) = num(&dev().kitchen) {
         use coven_meta::{garden::Species::*, kitchen::*};
         save.garden.food.extend([Pumpkin, Strawberry, Corn, Corn, Kale, Tomato, Edamame, Peach, Blueberry, Cherry]);
         save.barn.pantry = [4, 4, 2, 0];
@@ -1622,21 +1615,15 @@ async fn main() {
                 save.kitchen.book.push(d);
             }
         } // found; corn chowder is cookable from this pantry, the other two are not
-        if std::env::var("SIGILS_KNEED").is_ok() {
-            save.barn.pantry[1] = 0; // no milk: the milk recipes show "needs 1 milk"
-        }
-        if std::env::var("SIGILS_KAGAIN").is_ok() {
-            screens::kitchen::pin_again(save.kitchen.free(level).unwrap_or(0), Dish::CornChowder);
-        }
     }
     // desktop testing (with SIGILS_BANK): SIGILS_DISHES=1 puts a shortcake x2, a dragonfruit bowl and a punch in the dish store
-    if env("SIGILS_DISHES").is_some() {
+    if num(&dev().dishes).is_some() {
         use coven_meta::kitchen::Dish;
         for (d, n) in [(Dish::Shortcake, 2), (Dish::DragonfruitBowl, 1), (Dish::Punch, 1)] {
             save.kitchen.dishes[d as usize] = n;
         }
     }
-    if let Some(v) = std::env::var("SIGILS_KSEL").ok().filter(|_| test_run) {
+    if let Some(v) = dev().ksel.clone().filter(|_| test_run) {
         use coven_meta::kitchen::{Dish, Ingredient};
         let all: Vec<Ingredient> = Dish::ALL.iter().flat_map(|d| d.ingredients()).copied().collect();
         let mut picks = [None; 3];
@@ -1645,61 +1632,51 @@ async fn main() {
         }
         screens::kitchen::pin_set(2, picks);
     }
-    if env("SIGILS_KBOOK").is_some() {
+    if num(&dev().kbook).is_some() {
         screens::kitchen::pin_book();
     }
-    if let Some(ms) = env("SIGILS_KMOMENT") {
+    if let Some(ms) = num(&dev().kmoment) {
         screens::kitchen::pin_moment(ms as f32 / 1000.0);
     }
     // desktop testing (with SIGILS_GARDEN): SIGILS_BLOOM=r fills the free pots and blooms them all with roll r (0 shimmers)
-    if let Some(r) = std::env::var("SIGILS_BLOOM").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
+    if let Some(r) = dev().bloom.clone().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
         while save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level()).is_some() {}
         save.garden.bloom(coven_meta::garden::BLOOM_MIN, || r);
-        // SIGILS_UNREADY=n puts the last n pots back to growing part way, to shoot a mixed row (#592)
-        if let Some(n) = env("SIGILS_UNREADY").map(|n| (n as usize).min(save.garden.pots.len())) {
-            let pots = save.garden.pots.len();
-            save.garden.blooms.retain(|b| b.pot < pots - n);
-            (pots - n..pots).for_each(|i| if let Some(g) = save.garden.grown.get_mut(i) { *g = 10 + 6 * (i as u32 % 2) });
-        }
-        if std::env::var("SIGILS_SEEN").is_ok() {
+        if dev().seen.is_some() {
             save.garden.blooms.iter_mut().for_each(|b| b.seen = true); // skips the rare packet, to shoot the bloom
         }
     }
     // today for the daily question. Desktop testing (both need a numeric SIGILS_BANK): SIGILS_DAY=n moves it
     // n days on (to reach a recall day), and SIGILS_JOURNAL=n writes n made-up earlier pages
-    let shift = std::env::var("SIGILS_DAY").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run).unwrap_or(0);
+    let shift = dev().day.clone().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run).unwrap_or(0);
     let today = |now: u64| coven_meta::today::day(now, screens::focus_done::local_offset(now)) + shift;
-    if let Some(n) = std::env::var("SIGILS_JOURNAL").ok().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
+    if let Some(n) = dev().journal.clone().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
         let said = ["soup night with friends", "grey and drizzly, cozy though", "the bakery jingle, again", "a long walk by the river with my headphones and nowhere to be"];
         for d in (1..=n).rev().map(|k| today(clock.now) - k) {
             save.journal.push(coven_meta::journal::Page { day: d, question: lines.ask(d).into(), answer: said[d as usize % said.len()].into() });
         }
     }
     // desktop testing (with SIGILS_BANK): SIGILS_ANSWERED=text writes back on today's page, SIGILS_DRAFT=text leaves it as a draft
-    if let Some(v) = std::env::var("SIGILS_ANSWERED").ok().filter(|_| test_run) {
+    if let Some(v) = dev().answered.clone().filter(|_| test_run) {
         save.answer(&lines, today(clock.now), &v);
     }
-    if let Some(v) = std::env::var("SIGILS_DRAFT").ok().filter(|_| test_run) {
+    if let Some(v) = dev().draft.clone().filter(|_| test_run) {
         screens::journal::set_draft(v);
     }
     // desktop testing (with SIGILS_BLOOM): SIGILS_FEED=n harvests every bloom and sets the energy to n
-    if let Some(n) = env("SIGILS_FEED") {
+    if let Some(n) = num(&dev().feed) {
         (0..save.garden.pots.len()).for_each(|p| _ = save.garden.harvest(p));
         save.garden.energy = n % coven_meta::energy::FULL;
     }
-    // desktop testing (with SIGILS_FEED): SIGILS_WISH=1 makes the first food her wish, to shoot Give
-    if test_run && std::env::var("SIGILS_WISH").is_ok() {
-        save.want = save.garden.food.first().copied().or(save.want);
-    }
     // desktop testing (with SIGILS_BANK): SIGILS_SEAL=1 starts a full session an hour ago, so its seal waits unbroken
-    if test_run && std::env::var("SIGILS_SEAL").is_ok() {
+    if test_run && dev().seal.is_some() {
         save.focus = Some(coven_meta::focus::Session::start(clock.now - 3600, coven_meta::focus::PRESETS[0]));
     }
     // desktop testing (with SIGILS_BANK): SIGILS_BREAK=cue starts a 15+3 session whose break just began (tap the circle to
     // cast); rest has it cast, so the launch wakes the nightlight; back has the break run out, for the welcome back (#301).
     // The hidden shots workspace draws in fits, which reads as the phone put down and picked up, so cue never wakes.
-    let stay_awake = test_run && std::env::var("SIGILS_BREAK").as_deref() == Ok("cue");
-    if let Some(v) = std::env::var("SIGILS_BREAK").ok().filter(|_| test_run) {
+    let stay_awake = test_run && dev().r#break.as_deref() == Some("cue");
+    if let Some(v) = dev().r#break.clone().filter(|_| test_run) {
         let ago = if v == "back" { 18 * 60 + 30 } else { 15 * 60 + 60 };
         let mut s = coven_meta::focus::Session::start(clock.now - ago, coven_meta::focus::PRESETS[0]);
         s.awake.push((clock.now - 20, clock.now - 10)); // ten seconds of the break spent awake
@@ -1712,44 +1689,44 @@ async fn main() {
         }
     }
     // desktop testing (with SIGILS_BANK): SIGILS_FOCUS_MIN=14 starts the default session 14 minutes ago, to shoot the circle part-lit (14.9 lights a star 6s in)
-    if let Some(n) = std::env::var("SIGILS_FOCUS_MIN").ok().filter(|_| test_run).and_then(|n| n.parse::<f64>().ok()) {
+    if let Some(n) = dev().focus_min.clone().filter(|_| test_run).and_then(|n| n.parse::<f64>().ok()) {
         save.focus = Some(coven_meta::focus::Session::start(clock.now - (n * 60.0) as u64, coven_meta::focus::DEFAULT_PRESET));
     }
     // desktop testing (with SIGILS_BANK): SIGILS_GEMS=n adds n mana of every colour; SIGILS_ATTUNE=amber attunes the session
     // in play, and SIGILS_FOUND=1 gives it its find, to shoot attuned focus (#449)
-    if let Some(n) = env("SIGILS_GEMS") {
+    if let Some(n) = num(&dev().gems) {
         save.garden.mana.iter_mut().for_each(|m| *m += n);
     }
-    if let (Some(g), Some(s)) = (std::env::var("SIGILS_ATTUNE").ok().filter(|_| test_run).and_then(|v| coven_meta::garden::GEM_NAMES.iter().position(|n| *n == v)), save.focus.as_mut()) {
+    if let (Some(g), Some(s)) = (dev().attune.clone().filter(|_| test_run).and_then(|v| coven_meta::garden::GEM_NAMES.iter().position(|n| *n == v)), save.focus.as_mut()) {
         s.attune = Some(g as u8);
-        s.found = std::env::var("SIGILS_FOUND").is_ok().then_some(if g as u8 == coven_meta::garden::SKY { coven_meta::focus::Find::Study } else { coven_meta::focus::Find::Bloom });
+        s.found = dev().found.is_some().then_some(if g as u8 == coven_meta::garden::SKY { coven_meta::focus::Find::Study } else { coven_meta::focus::Find::Bloom });
     }
     // desktop testing (with SIGILS_BANK): SIGILS_WANT=bok_choy makes that her wish, to shoot the wish card's steps
-    if let Some(s) = std::env::var("SIGILS_WANT").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::from_slug(&n)) {
+    if let Some(s) = dev().want.clone().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::from_slug(&n)) {
         save.want = Some(s);
     }
     // desktop testing: K (or SIGILS_PLANTS=1|2|3|4) previews every plant, then every crystal, then every mushroom, in their three stages, then the garden teacups
-    let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 5;
+    let mut show_plants: usize = dev().plants.clone().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 5;
     let jw = Jewels::new();
     let mut bee = chibi::Art::default(); // the art the pages draw; follows `worn` below
-    if let Some(n) = std::env::var("SIGILS_EDIT").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)).filter(|_| test_run) {
+    if let Some(n) = dev().edit.clone().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)).filter(|_| test_run) {
         (mode, idx) = (Screen::Edit, n - 1); // desktop testing: open the editor on level n
     }
-    if std::env::var("SIGILS_STATS").is_ok() {
+    if dev().stats.is_some() {
         mode = Screen::Stats { from_settings: false }; // desktop testing: open on the play stats
         stats = log::summary(&log::read_all(&log::path()), log::now_ms(), save.created_ms, screens::focus_done::local_offset(clock.now));
     }
-    if std::env::var("SIGILS_GALLERY").is_ok() {
+    if dev().gallery.is_some() {
         mode = Screen::Gallery; // desktop testing: open on the board-element gallery
     }
     // desktop testing: F in the gallery (or SIGILS_GALLERY=fx) flips to the break and use effects
-    let mut fx_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("fx");
-    let controls_page = ["controls", "controls2"].iter().position(|n| std::env::var("SIGILS_GALLERY").as_deref() == Ok(*n)); // the kit's controls in every state (#404)
-    let icon_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("icons"); // the UI's sigil icons (#218)
-    let spell_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("spell"); // the spell in every state (#600)
-    let runes_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("runes"); // the twenty record runes (#922)
+    let mut fx_page = dev().gallery.as_deref() == Some("fx");
+    let controls_page = ["controls", "controls2"].iter().position(|n| dev().gallery.as_deref() == Some(*n)); // the kit's controls in every state (#404)
+    let icon_page = dev().gallery.as_deref() == Some("icons"); // the UI's sigil icons (#218)
+    let spell_page = dev().gallery.as_deref() == Some("spell"); // the spell in every state (#600)
+    let runes_page = dev().gallery.as_deref() == Some("runes"); // the twenty record runes (#922)
     // desktop testing (with SIGILS_BANK): SIGILS_BODY_SWAP=1 loads the Body face from the first hand, to see every Body string follow it
-    ui::text::load(test_run && std::env::var("SIGILS_BODY_SWAP").is_ok());
+    ui::text::load(test_run && dev().body_swap.is_some());
     let mut music: [Option<audio::Sound>; TRACKS.len()] = Default::default(); // decoded on first need (#344)
     let mut playing = None;
     let mut turns = Turns::default();
@@ -1757,11 +1734,10 @@ async fn main() {
     let over_board = |s: Screen| matches!(s, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
     // screen transitions (#90)
     let mut flow = screen::Flow::new();
-    let music_decode = test_run && std::env::var("SIGILS_MUSIC_DECODE").is_ok(); // desktop FRAMELOG runs: decode and play music at volume 0
     // ghost player: SIGILS_GHOST=out.tsv taps a grid over the opening screen, resetting after each tap
     let mut ghost_snap = None; // the board, level, clock and the rest, restored with the save after each tap
-    let mut ghost = std::env::var("SIGILS_GHOST").ok().filter(|_| test_run).map(|out| {
-        let step = std::env::var("SIGILS_GHOST_STEP").ok().and_then(|v| v.parse().ok()).unwrap_or(30.0f32);
+    let mut ghost = dev().ghost.clone().filter(|_| test_run).map(|out| {
+        let step = 30.0f32;
         let mut pts = vec![(-1.0f32, -1.0f32)]; // a no-tap probe first: what changes on its own
         let mut y = step / 2.0;
         while y < 844.0 {
@@ -1986,7 +1962,7 @@ async fn main() {
             _ if screens::break_over::resting(&save, clock.now, clock.woke) => screens::break_over::rest(&mut save, clock.now, bee),
             Screen::BodyCharms => evs.extend(screens::body_charms::draw(&mut save, &store, &jw, from.last() == Some(&Screen::FocusSetup))),
             Screen::Stats { .. } => {
-                evs.extend(screens::stats::draw(&stats, save.today.played_min(), std::env::var("SIGILS_STATS").is_ok_and(|v| v == "dev"), &jw));
+                evs.extend(screens::stats::draw(&stats, save.today.played_min(), dev().stats.as_deref() == Some("dev"), &jw));
             }
             Screen::Gallery => {
                 fx_page ^= is_key_pressed(KeyCode::F);
@@ -2437,7 +2413,7 @@ async fn main() {
             mode = to;
         }
         let board = over_board(mode);
-        let music_on = save.sounds[0] && (!test_run || music_decode);
+        let music_on = save.sounds[0] && !test_run;
         let want = music_on.then(|| match mode {
             Screen::Records => screens::records::platter(&save.records), // the room plays the record on its platter (#852)
             _ => music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut turns, &save.records),
@@ -2554,46 +2530,8 @@ pub extern "C" fn quad_main() {
     main();
 }
 
-/// Desktop testing (numeric SIGILS_BANK only): SIGILS_DEAD=t, t seconds in, paints the board dead (no legal move)
-/// and fairy-swaps two cells, so core shuffles it and the reshuffle plays (#267). Runs once.
-fn dead_hook(pl: &mut Play) {
-    static DONE: Local<bool> = Local::new(false);
-    static AT: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
-    let Some(t) = *AT.get_or_init(|| std::env::var("SIGILS_DEAD").ok().and_then(|v| v.parse::<f64>().ok()).filter(|_| store::test_bank().is_some())) else { return };
-    if DONE.get() || get_time() < t || !pl.queue.is_empty() {
-        return;
-    }
-    DONE.set(true);
-    let w = pl.game.w;
-    // five colours in a diagonal stripe: no swap makes three
-    pl.game.cells.iter_mut().enumerate().filter(|(_, c)| matches!(c, Cell::Gem(_))).for_each(|(i, c)| *c = Cell::Gem(((i % w + i / w * 2) % 5) as u8));
-    pl.shown = pl.game.cells.clone();
-    // a dead board is already over, so recolour one gem to leave a move, then fairy-swap a pair that kills it again
-    let dead = pl.game.cells.clone();
-    for (c, k) in (0..dead.len()).filter(|&c| matches!(dead[c], Cell::Gem(_))).flat_map(|c| (0..5).map(move |k| (c, k))) {
-        pl.game.cells[c] = Cell::Gem(k);
-        if !pl.game.legal_moves().is_empty() {
-            for a in (0..dead.len() - 1).filter(|&a| a % w + 1 < w && dead[a].is_piece() && dead[a + 1].is_piece()) {
-                if pl.game.clone().fairy_swap(a, a + 1).is_some_and(|s| s.last().is_some_and(|s| s.reshuffled)) {
-                    pl.shown = pl.game.cells.clone();
-                    let steps = pl.game.fairy_swap(a, a + 1).unwrap_or_default();
-                    pl.queue.push_back(Phase::Swap(a, a + 1));
-                    use_item(pl, 3, steps, effects::Fx::Pin, a);
-                    return;
-                }
-            }
-        }
-        pl.game.cells = dead.clone();
-    }
-}
-
 static FRAMES: Local<u64> = Local::new(0);
-/// Desktop testing: SIGILS_STEP=secs runs the clock a fixed step per frame, so two shot runs draw the same frames
-/// and can be pixel-diffed (#329). These shadow the prelude's for everything that draws.
-fn step() -> Option<f64> {
-    static STEP: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
-    *STEP.get_or_init(|| std::env::var("SIGILS_STEP").ok().and_then(|s| s.parse().ok()))
-}
+/// SIGILS_STEP (dev.rs) runs the clock a fixed step per frame, so two shot runs can be pixel-diffed (#329). These shadow the prelude's for everything that draws.
 fn get_time() -> f64 {
     step().map_or_else(macroquad::time::get_time, |s| FRAMES.get() as f64 * s)
 }
@@ -2612,8 +2550,8 @@ fn shot() {
     static TAKEN: Local<usize> = Local::new(0);
     static SHOTS: std::sync::OnceLock<Vec<(String, f64)>> = std::sync::OnceLock::new();
     let shots = SHOTS.get_or_init(|| {
-        let Ok(v) = std::env::var("SIGILS_SHOT") else { return Vec::new() };
-        let at = std::env::var("SIGILS_SHOT_AT").ok().and_then(|s| s.parse().ok()).unwrap_or(2.5);
+        let Some(v) = dev().shot.clone() else { return Vec::new() };
+        let at = dev().shot_at.clone().and_then(|s| s.parse().ok()).unwrap_or(2.5);
         v.split(',').map(|s| s.split_once('@').map_or((s.to_string(), at), |(p, t)| (p.to_string(), t.parse().unwrap_or(at)))).collect()
     });
     let n = TAKEN.get();
@@ -2626,7 +2564,7 @@ fn shot() {
         img.export_png(path);
         TAKEN.set(n + 1);
         // returning from main segfaults in macroquad's teardown; a ghost run exits once its taps are done
-        if n + 1 == shots.len() && std::env::var("SIGILS_GHOST").is_err() {
+        if n + 1 == shots.len() && dev().ghost.is_none() {
             std::process::exit(0);
         }
     }
@@ -2652,7 +2590,7 @@ fn refresh_last_open(save: &mut coven_meta::Save, now: u64) -> bool {
 /// into that change (0.2 s of the old screen's exit, then its arrival), so shots can catch the stars (#357).
 fn page_pin() -> Option<f32> {
     static PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
-    *PIN.get_or_init(|| std::env::var("SIGILS_PAGE_T").ok().filter(|_| store::test_bank().is_some()).and_then(|v| v.parse().ok()))
+    *PIN.get_or_init(|| dev().page_t.clone().filter(|_| store::test_bank().is_some()).and_then(|v| v.parse().ok()))
 }
 
 /// This frame's made-up tap, in screen px (SIGILS_TAPS).
@@ -2664,7 +2602,7 @@ fn fake_taps() {
     fake_drag();
     FAKE.set(None);
     static TAPS: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    let Some(v) = TAPS.get_or_init(|| std::env::var("SIGILS_TAPS").ok().filter(|_| store::test_bank().is_some())) else { return };
+    let Some(v) = TAPS.get_or_init(|| dev().taps.clone().filter(|_| store::test_bank().is_some())) else { return };
     let n = DONE.get();
     let next = v.split(';').nth(n).and_then(|s| {
         let (xy, t) = s.split_once('@')?;
@@ -2684,7 +2622,7 @@ static TOUCHED: Local<bool> = Local::new(false);
 fn fake_drag() {
     static DRAG: std::sync::OnceLock<Vec<[f32; 6]>> = std::sync::OnceLock::new();
     let drags = DRAG.get_or_init(|| {
-        let v = std::env::var("SIGILS_DRAG").ok().filter(|_| store::test_bank().is_some()).unwrap_or_default();
+        let v = dev().drag.clone().filter(|_| store::test_bank().is_some()).unwrap_or_default();
         let one = |d: &str| -> Option<[f32; 6]> { d.split(|c| ",>@".contains(c)).map(|s| s.trim().parse().ok()).collect::<Option<Vec<f32>>>()?.try_into().ok() };
         v.split('/').filter_map(one).collect()
     });
@@ -2698,7 +2636,7 @@ fn fake_drag() {
 /// Returns the frame time to step by, cut short so a slow hidden window can't skip past s.
 fn exit_dt(flow: &screen::Flow, dt: f32) -> f32 {
     static PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
-    let pin = *PIN.get_or_init(|| std::env::var("SIGILS_EXIT_T").ok().filter(|_| store::test_bank().is_some()).and_then(|v| v.parse().ok()));
+    let pin = *PIN.get_or_init(|| dev().exit_t.clone().filter(|_| store::test_bank().is_some()).and_then(|v| v.parse().ok()));
     match pin {
         Some(p) if flow.going.is_some() => dt.min((p - flow.since).max(0.0)),
         _ => dt,

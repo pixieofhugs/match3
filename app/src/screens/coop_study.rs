@@ -1,5 +1,6 @@
 //! The Research screen (#577): the attic study. Sky starts a blueprint (any animal home) through `meta::research`, and the
 //! paid focus minutes saved in the tube draw it. Desktop previews (SIGILS_BANK + SIGILS_RES=coop) may skip ahead.
+use crate::dev::dev;
 use crate::ui::motion;
 use super::*;
 mod art;
@@ -16,7 +17,7 @@ const TRACE: f32 = 1.0;
 /// Only a test run with SIGILS_RES=coop shows the focus preview plate; a player never does.
 fn preview() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| crate::store::test_bank().is_some() && std::env::var("SIGILS_RES").as_deref() == Ok("coop"))
+    *ON.get_or_init(|| crate::store::test_bank().is_some() && dev().res.as_deref() == Some("coop"))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -1,4 +1,5 @@
 //! The save file on disk: one JSON file, written after every change as a temp file plus a rename.
+use crate::dev::dev;
 use coven_meta::Save;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -18,9 +19,9 @@ impl Store {
     /// SIGILS_BANK=n (desktop testing) starts with exactly n moves (no gift) and never touches the file; SIGILS_PAUSED=1 marks saving paused.
     pub fn open() -> (Store, Save) {
         if let Some(n) = test_bank() {
-            let mut save = if std::env::var("SIGILS_LADDER").is_ok_and(|v| v == "1") { Save::fresh() } else { Save::new() }; // desktop testing of the wake ladder
+            let mut save = if dev().ladder.as_deref() == Some("1") { Save::fresh() } else { Save::new() }; // desktop testing of the wake ladder
             (save.bank.moves, save.gifted) = (n, true);
-            let paused = std::env::var("SIGILS_PAUSED").is_ok(); // shoots Main's "saving is paused" notice
+            let paused = dev().paused.is_some(); // shoots Main's "saving is paused" notice
             return (Store { path: None, paused: paused.into(), unreadable: false }, save);
         }
         Store::open_in(crate::platform::files_dir())
@@ -83,26 +84,12 @@ fn load(path: &Path) -> Option<Save> {
 /// The bank a SIGILS_BANK test run starts with. Some = memory-only, so the real save is never touched;
 /// every debug write to the save must check this, not just that SIGILS_BANK is set.
 pub fn test_bank() -> Option<u32> {
-    static BANK: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new(); // read once: draw code asks every frame
-    *BANK.get_or_init(|| parse_bank(std::env::var("SIGILS_BANK").ok().as_deref()))
-}
-
-fn parse_bank(v: Option<&str>) -> Option<u32> {
-    v?.parse().ok()
+    dev().bank
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_a_numeric_sigils_bank_is_a_test_run() {
-        let _serial = crate::ui::local::serial();
-        assert_eq!(parse_bank(Some("50")), Some(50));
-        assert_eq!(parse_bank(Some("yes")), None);
-        assert_eq!(parse_bank(Some("")), None);
-        assert_eq!(parse_bank(None), None);
-    }
 
     #[test]
     fn missing_file_starts_fresh_but_unreadable_file_goes_memory_only() {

@@ -1,6 +1,7 @@
 //! The swish tray the House rooms share (#851, #852), on #656's pattern: items on a shelf along the bottom; press one
 //! and swish up to lift it (`feed::carry_step`), let go over the target to use it, anywhere else and it floats home.
 //! A tap uses it too. Desktop testing (numeric SIGILS_BANK only): SIGILS_SWISH="i@t" uses item i t seconds in.
+use crate::dev::dev;
 use super::*;
 use crate::ui::local::Local;
 use crate::ui::light::{ease, light};
@@ -23,7 +24,7 @@ static SWISHED: Local<bool> = Local::new(false);
 fn scripted() -> Option<usize> {
     static SIM: std::sync::OnceLock<Option<(usize, f64)>> = std::sync::OnceLock::new();
     let (i, t) = (*SIM.get_or_init(|| {
-        let v = std::env::var("SIGILS_SWISH").ok().filter(|_| crate::store::test_bank().is_some())?;
+        let v = dev().swish.clone().filter(|_| crate::store::test_bank().is_some())?;
         let (i, t) = v.split_once('@')?;
         Some((i.parse().ok()?, t.parse().ok()?))
     }))?;

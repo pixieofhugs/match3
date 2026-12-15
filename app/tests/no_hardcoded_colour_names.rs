@@ -10,7 +10,7 @@ const ALLOWED: [(&str, &str); 5] = [
     ("wrapping.rs", "../../../../art/luck/gift-mint-plain.png"),
     ("garden.rs", "pour-mana"),    // sfx id (watering)
     ("caves.rs", "pour-mana"),     // sfx id (a nook started or helped)
-    ("main.rs", "SIGILS_MINT"),    // desktop-testing env var
+    ("dev.rs", "SIGILS_MINT"),     // desktop-testing env var
 ];
 
 /// The banned word in `lit`, ignoring `{name}` placeholders, which are variables.

@@ -4,6 +4,7 @@
 //! into Give, which grants it.
 pub(crate) mod parcel;
 
+use crate::dev::dev;
 use crate::ui::motion;
 use super::*;
 use crate::ui::local::Local;
@@ -115,7 +116,7 @@ pub(super) fn carry_cone(d: Vec2, m: f32, ratio: f32) -> Option<bool> {
 pub(super) fn hand(k: &Mock) -> (bool, bool, Vec2, bool) {
     static SIM: std::sync::OnceLock<Option<(Vec2, f64, f64)>> = std::sync::OnceLock::new();
     let sim = SIM.get_or_init(|| {
-        let v = std::env::var("SIGILS_CARRY").ok().filter(|_| crate::store::test_bank().is_some())?;
+        let v = dev().carry.clone().filter(|_| crate::store::test_bank().is_some())?;
         parse_carry(&v)
     });
     let was = WAS_DOWN.get();
@@ -213,15 +214,12 @@ pub fn draw(pick: &mut FeedPick, save: &mut Save, store: &Store, me: &Bumbleina,
     jw.glow(k.p(200.0, 157.0), 130.0 * m, GLOW_LAVENDER.with_alpha(0.3));
     let her = k.r(125.0, 76.0, 150.0, 170.0);
     let wished = chosen.is_some_and(|f| f.wished(save.wish()));
-    // desktop testing (with SIGILS_BANK): SIGILS_FED_T=s pins the feeding moment's clock, to shoot each beat
-    static FED_PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
-    let pin = *FED_PIN.get_or_init(|| std::env::var("SIGILS_FED_T").ok().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse::<f32>().ok()));
-    let fed = FED.get().map(|f| (f, pin.unwrap_or((get_time() - f.at) as f32))).filter(|f| f.1 < DONE);
+    let fed = FED.get().map(|f| (f, (get_time() - f.at) as f32)).filter(|f| f.1 < DONE);
     let (lids, cheek) = fed.map_or((0.0, 0.0), |(_, t)| bite(t, motion::reduced()));
     let mouth = chibi::feed::draw(bee, k.r(125.0, 83.5, 150.0, 147.0), gift.map_or(lids, |g| g.blink()), cheek);
     // the frame its light lands on the star (a wish lights nothing)
     let prev = PREV_T.replace(fed.map_or(0.0, |f| f.1)); // the same clock as `t`, so one frame fires it
-    if fed.is_some_and(|(f, t)| pin.is_none() && !f.wish && prev < TO_STAR && t >= TO_STAR) {
+    if fed.is_some_and(|(f, t)| !f.wish && prev < TO_STAR && t >= TO_STAR) {
         crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Star);
     }
     let said = if let Some(frame) = gift {

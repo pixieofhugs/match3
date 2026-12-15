@@ -1,4 +1,5 @@
 //! Desktop previews of the board elements, items and effects (#406, from main.rs).
+use crate::dev::dev;
 use super::*;
 
 /// Desktop preview of every break and use effect, each looping with a short rest; elements are
@@ -6,7 +7,7 @@ use super::*;
 pub(crate) fn fx(jw: &Jewels, u: f32) {
     use effects::Fx;
     // SIGILS_FX_T=s pins the clock, for screenshots of a given moment
-    let t = std::env::var("SIGILS_FX_T").ok().and_then(|v| v.parse().ok()).unwrap_or(get_time() as f32);
+    let t = dev().fx_t.clone().and_then(|v| v.parse().ok()).unwrap_or(get_time() as f32);
     let (w, cs) = (screen_width(), 64.0 * u);
     let h = cs / 2.0;
     text(Style::Heading.px(30.0 * u).tint(GALLERY_INK), "Break & use effects", vec2(w / 2.0, 52.0 * u), 0.5);

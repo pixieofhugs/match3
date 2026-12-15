@@ -2,6 +2,7 @@
 //! cloud isle in a night garden; the picker row holds one gem locket per plot and a sleeping plot; the plate sends a
 //! growing plot to focus, and an empty one shows the seed tray instead (#656); the herbarium and the pantry sit bottom
 //! right. Harvesting plays a moment.
+use crate::dev::dev;
 use crate::ui::motion;
 use super::place::{self, ease, pop, PlaceClock};
 use crate::ui::local::Local;
@@ -931,7 +932,7 @@ fn plant_in(save: &mut Save, pot: usize, seed: Species) -> bool {
 /// that far in, to shoot it.
 fn age(t: f64) -> f64 {
     static PIN: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
-    let pin = PIN.get_or_init(|| std::env::var("SIGILS_PLANT_T").ok().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse::<f64>().ok()));
+    let pin = PIN.get_or_init(|| dev().plant_t.clone().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse::<f64>().ok()));
     pin.map_or(get_time() - t, |ms| ms / 1000.0)
 }
 

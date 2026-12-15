@@ -1,5 +1,6 @@
 //! "FocusDone": the spell she finished and its last cast, one total, her moon, one message in her cloud and three
 //! Main-style lockets, the big one the place most worth tapping next (#986).
+use crate::dev::dev;
 use super::*;
 use coven_meta::focus::Phase;
 use coven_meta::next::Step;
@@ -394,7 +395,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     // the check-in (#906) is asked once the cast has landed, and holds the break's cue until she answers or lets it go
     let day = coven_meta::bonus::day(at, local_offset(at));
     let fb = save.focus.as_ref().and_then(|s| s.bonus.clone()).unwrap_or_default();
-    let ready = !(fb.roll_due && fb.roll.is_none()) && std::env::var("SIGILS_SEALT").is_err() && (fb.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0);
+    let ready = !(fb.roll_due && fb.roll.is_none()) && dev().sealt.is_none() && (fb.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0);
     let was = FEELING.get();
     FEELING.set(feel_ask(was, save.feel_day, day, ready, get_time() as f32));
     let asked = FEELING.get() != was;
@@ -434,7 +435,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     // the hero: the spell she just cast, its gathered magic waiting in the centre for the last cast (none after an early finish or a mostly-wandered session, #128)
     let n = session.map_or(25, |s| (s.focus_secs / 60).max(1)) as usize;
     let (mins, wandered) = session.map_or((0, 0), |s| (s.paid_min, s.wandered_min));
-    let pinned = std::env::var("SIGILS_SEALT").is_ok();
+    let pinned = dev().sealt.is_some();
     let waiting = (b.roll_due && b.roll.is_none()) || pinned; // the seal not cast yet: dim runes, an empty orb
     let sc = k.p(SPELL.0, SPELL.1);
     // a first-timer's uncast seal: after 1.5 s the guide hand taps it and it breathes in time (#902)

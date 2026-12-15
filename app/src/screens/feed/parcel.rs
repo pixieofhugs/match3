@@ -1,4 +1,5 @@
 //! The timed Feed parcel for #1057. The preview supplies the result that #447 will roll.
+use crate::dev::dev;
 use crate::ui::motion;
 use super::super::place::ease;
 use super::super::*;
@@ -55,7 +56,7 @@ pub(crate) struct Preview {
 impl Preview {
     pub(crate) fn from_env() -> Option<Self> {
         crate::store::test_bank()?;
-        let result = match std::env::var("SIGILS_LUCK").ok()?.as_str() {
+        let result = match dev().luck.clone()?.as_str() {
             "parcel" | "one" => Gift::One,
             "two" => Gift::Two,
             "rare" => Gift::Rare,
