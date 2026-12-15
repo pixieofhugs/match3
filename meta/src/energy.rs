@@ -28,7 +28,10 @@ impl Garden {
         let bud = self.take(pot, |_, _| true)?;
         match bud {
             // shortcut: flowers and carnivorous plants also become food; they can't be grown yet, so revisit when they can
-            Bud::Plant(s) => self.food.push(s),
+            Bud::Plant(s) => {
+                self.food.push(s);
+                self.hay += 1;
+            }
             Bud::Crystal(c) => self.crystals.push(c),
         }
         Some(bud)
@@ -151,6 +154,7 @@ mod tests {
         assert_eq!(g.harvest(0), None);
         assert_eq!(g.harvest(1), Some(Bud::Crystal(Crystal::Opal)));
         assert_eq!((g.pots[1], g.crystals.clone(), g.food.len()), (None, vec![Crystal::Opal], 1));
+        assert_eq!(g.hay, 1, "a plant leaves a bundle of hay for the cow's stall (#448); a crystal doesn't");
         assert!(g.blooms.is_empty());
     }
 
