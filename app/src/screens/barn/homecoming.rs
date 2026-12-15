@@ -123,10 +123,15 @@ impl Homecoming {
         self.visit = if stage == Stage::Due { Visit::Enter } else { Visit::Build };
     }
 
-    pub(crate) fn draw(&mut self, save: &mut Save, store: &Store, jw: &Jewels, a: Animal) -> Next {
-        if self.animal != Some(a) {
+    /// Re-reads the save when the view shows another home, or still shows building after a focus made its animal due.
+    fn sync(&mut self, save: &Save, a: Animal) {
+        if self.animal != Some(a) || (save.barn.stages[a as usize] == Stage::Due && matches!(self.visit, Visit::Build)) {
             self.open(save, a);
         }
+    }
+
+    pub(crate) fn draw(&mut self, save: &mut Save, store: &Store, jw: &Jewels, a: Animal) -> Next {
+        self.sync(save, a);
         if save.barn.stages[a as usize] == Stage::Home && !matches!(self.visit, Visit::Named(..)) {
             self.animal = None;
             return Next::Leave(Some(a));
@@ -319,6 +324,19 @@ fn material(jw: &Jewels, need: Need, c: Vec2, size: f32, now: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_built_home_seen_before_the_focus_walks_its_animal_in_after_it() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.barn.stages[Animal::Cow as usize] = Stage::Built;
+        let mut h = Homecoming::new();
+        h.sync(&save, Animal::Cow);
+        assert!(matches!(h.visit, Visit::Build), "built and waiting: \"start a focus\"");
+        save.barn.credit(25, save.progress.level());
+        h.sync(&save, Animal::Cow);
+        assert!(matches!(h.visit, Visit::Enter), "the focus came: the cow walks in without a restart");
+    }
+
     #[test]
     fn two_fast_swishes_continue_from_the_visible_line_and_pay_each_material_once() {
         let _serial = crate::ui::local::serial();

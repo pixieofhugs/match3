@@ -1556,7 +1556,7 @@ async fn main() {
     // desktop testing (with SIGILS_SCREEN=garden): SIGILS_REVEAL=ms holds the first-harvest recipe reveal that many ms in (#866)
     if let Some(ms) = env("SIGILS_REVEAL") {
         let s = coven_meta::garden::Species::Corn;
-        if let Some(d) = coven_meta::kitchen::Kitchen::default().reveal_for(s, save.progress.level(), |_| false) {
+        if let Some(d) = coven_meta::kitchen::Kitchen::default().reveal_for(s, save.progress.level(), &save.barn, |_| false) {
             screens::recipe_reveal::pin(ms as f32 / 1000.0, s, d);
         }
     }
