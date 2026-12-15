@@ -282,6 +282,7 @@ fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &cr
     if Locket::new(k.p(195.0, 760.0), 30.0 * m, Gem::ROSE).ring(false).draw(jw, &|c| icon::draw(Icon::Tick, c, 24.0 * m, WHITE)).tapped {
         *me = me.cleaned();
         save.meet(me.clone());
+        *me = save.bumbleina.clone().unwrap_or_default(); // the draft takes what meet kept (her starter outfit)
         store.write(save);
         return Some(Event::Meet);
     }

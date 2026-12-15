@@ -79,7 +79,7 @@ pub struct Bumbleina {
     #[serde(default)]
     pub hand: u8,
     /// The outfit she wears, 0..=2 (star dress, overalls, prince coat), changed in the wardrobe (#851) and never by
-    /// her pronouns. None until the wardrobe first changes it: she wears her title's outfit, as before.
+    /// her pronouns. None on a save from before the shop (#913) until the wardrobe changes it: she wears her title's outfit. A new save sets it at first meet.
     #[serde(default)]
     pub worn: Option<u8>,
 }

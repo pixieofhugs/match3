@@ -24,7 +24,7 @@ pub(super) const RUNE0: usize = 7;
 
 /// Every record she has: its music track, its name, its cover picture and its colour. Names are placeholders until a
 /// sound session names the tracks; they live only here. The boss tracks (4, 22) stay fixed on hard levels, so no record.
-const RECORDS: [(usize, &str, usize, usize); 22] = [
+pub(super) const RECORDS: [(usize, &str, usize, usize); 22] = [
     (0, "lantern light", LANTERN, Gem::AMBER),
     (1, "sigil dance", SIGIL, Gem::ROSE),
     (2, "quiet stars", STARS, Gem::SKY),
@@ -76,7 +76,7 @@ fn arm_swing(t: f32, from: f32) -> f32 {
 }
 
 /// The record for music track `slot`.
-fn record(slot: usize) -> (usize, &'static str, usize, usize) {
+pub(super) fn record(slot: usize) -> (usize, &'static str, usize, usize) {
     RECORDS.iter().copied().find(|r| r.0 == slot).unwrap_or(RECORDS[0])
 }
 
@@ -168,7 +168,7 @@ fn cover_art(pic: usize, c: Vec2, s: f32, col: Color, a: f32, m: f32) {
 
 /// A record in its sleeve: a little album cover in its colour (lighter at the top), its picture in a beaded border with
 /// star studs at the corners and a pink ribbon tab, the record slid half out to the right; `on` adds the gold note badge.
-fn sleeve(jw: &Jewels, c: Vec2, s: f32, a: f32, slot: usize, on: bool, m: f32) {
+pub(super) fn sleeve(jw: &Jewels, c: Vec2, s: f32, a: f32, slot: usize, on: bool, m: f32) {
     let (_, _, pic, gem) = record(slot);
     sleeve_of(jw, c, s, a, (pic, gem), on, m);
 }
@@ -209,7 +209,7 @@ pub(super) fn sleeve_of(jw: &Jewels, c: Vec2, s: f32, a: f32, (pic, gem): (usize
 }
 
 /// A record on the platter, turned by `spin`: grooves, a sheen turning with it, its label showing the cover picture.
-fn disc(jw: &Jewels, c: Vec2, r: f32, slot: usize, spin: f32, m: f32) {
+pub(super) fn disc(jw: &Jewels, c: Vec2, r: f32, slot: usize, spin: f32, m: f32) {
     let (_, _, pic, gem) = record(slot);
     dot(c, r, VINYL);
     for g in 0..6 {
@@ -368,13 +368,16 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
 
     // the tray: every record she has; swish one up onto the platter and it joins this place's turns, playing now
     let target = Rect::new(pc.x - 150.0 * m, pc.y - 150.0 * m, 300.0 * m, 300.0 * m);
-    let used = swish::tray(jw, &k, 22, RECORDS.len(), target, &|_| true, &|i, c, a, held| {
+    let used = swish::tray(jw, &k, 22, RECORDS.len(), target, &|i| save.owns_record(RECORDS[i].0), &|i, c, a, held| {
         sleeve(jw, c, if held { a } else { 1.0 }, if held { 1.0 } else { a }, RECORDS[i].0, !held && stack.contains(&RECORDS[i].0), m);
         if !held && a > 0.0 {
-            text(Style::Small.px(11.0 * m).fit(RECORDS[i].1, 72.0 * m).tint(CREAM), RECORDS[i].1, c + vec2(0.0, 42.0 * m), 0.5);
+            let own = save.owns_record(RECORDS[i].0);
+            text(Style::Small.px(11.0 * m).fit(RECORDS[i].1, 72.0 * m).tint(if own { CREAM } else { LABEL }), if own { RECORDS[i].1 } else { "moth tailor" }, c + vec2(0.0, 42.0 * m), 0.5);
         }
     });
-    if let Some(i) = used {
+    if let Some(i) = used.filter(|&i| !save.owns_record(RECORDS[i].0)) {
+        why_not(&format!("{} is the moth tailor's: find his cart on the map \u{2728}", RECORDS[i].1));
+    } else if let Some(i) = used {
         save.records.add(place, RECORDS[i].0);
         store.write(save);
         DROP.set(Some(RecordDrop { place, previous: top, record: RECORDS[i].0, started: get_time(), arm_from: swing }));

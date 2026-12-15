@@ -10,8 +10,8 @@ use coven_meta::copy::Bumbleina;
 use coven_meta::Save;
 use std::f32::consts::{PI, TAU};
 
-/// The outfits: name, and the art once hers. The three starters are hers; the rest are not sewn yet (#913/#445).
-const OUTFITS: [(&str, Option<Art>); 6] = [
+/// The outfits: name, and the art once hers. Her title's is hers; the moth tailor sells the other two (#913), and the rest are not sewn yet (#445).
+pub(super) const OUTFITS: [(&str, Option<Art>); 6] = [
     ("star dress", Some(Art::Girl)),
     ("overalls", Some(Art::Neutral)),
     ("prince coat", Some(Art::Boy)),
@@ -60,7 +60,7 @@ fn constellation(jw: &Jewels, r: Rect, now: f32, m: f32) {
 }
 
 /// A hanger in light with the outfit hanging from it (a little her in it, or a dark constellation if not hers yet).
-fn hanger(jw: &Jewels, c: Vec2, s: f32, a: f32, i: usize, m: f32, now: f32) {
+fn hanger(jw: &Jewels, c: Vec2, s: f32, a: f32, art: Option<Art>, m: f32, now: f32) {
     if a <= 0.0 {
         // a ghost hook where it hung
         dotted(&arc(c + vec2(0.0, -26.0) * s * m, 4.0 * s * m, 4.0 * s * m, PI, TAU, 6), 3.0 * m, 0.9 * m, fade(SILVER, 0.4));
@@ -72,7 +72,7 @@ fn hanger(jw: &Jewels, c: Vec2, s: f32, a: f32, i: usize, m: f32, now: f32) {
     light(&hook, 1.0, SILVER, 0.9 * a, m);
     light(&[p(-22.0, -16.0), p(0.0, -26.0), p(22.0, -16.0)], 1.0, SILVER, 0.9 * a, m);
     let fig = Rect::new(c.x - 24.0 * s * m, c.y - 22.0 * s * m, 48.0 * s * m, 56.0 * s * m);
-    match OUTFITS[i].1 {
+    match art {
         Some(art) => {
             chibi::draw_quiet(art, Act::Create, fig, fade(WHITE, a));
         }
@@ -291,23 +291,24 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
 
     // the tray: every outfit on its hanger; one not hers yet is a constellation and stays put (not sewn yet, #913/#445)
     let target = k.r(96.0, 120.0, 198.0, 450.0);
-    let used = swish::tray(jw, &k, 21, OUTFITS.len(), target, &|i| OUTFITS[i].1.is_some(), &|i, c, a, held| {
+    let owns = |i: usize| OUTFITS[i].1.is_some() && save.owns_outfit(i as u8);
+    let used = swish::tray(jw, &k, 21, OUTFITS.len(), target, &owns, &|i, c, a, held| {
         if wear == i && !held {
             jw.glow(c, 40.0 * m, fade(OK_GREEN, 0.25));
         }
-        hanger(jw, c, if held { a } else { 1.0 }, if held { 1.0 } else { a }, i, m, now);
+        hanger(jw, c, if held { a } else { 1.0 }, if held { 1.0 } else { a }, OUTFITS[i].1.filter(|_| owns(i)), m, now);
         if !held && a > 0.0 {
-            let tint = if OUTFITS[i].1.is_some() { CREAM } else { LABEL };
+            let tint = if owns(i) { CREAM } else { LABEL };
             text(Style::Small.px(11.0 * m).fit(OUTFITS[i].0, 70.0 * m).tint(tint), OUTFITS[i].0, c + vec2(0.0, 50.0 * m), 0.5);
-            if OUTFITS[i].1.is_none() {
+            if !owns(i) {
                 icon::draw(Icon::Sparkle, c + vec2(18.0, -20.0) * m, 10.0 * m, STAR_GOLD);
-                text(Style::Caption.px(12.0f32.max(12.0 * m)).tint(WHITE), "soon", c + vec2(0.0, 63.0 * m), 0.5);
+                text(Style::Caption.px(12.0f32.max(12.0 * m)).tint(WHITE), if OUTFITS[i].1.is_some() { "moth tailor" } else { "soon" }, c + vec2(0.0, 63.0 * m), 0.5);
             }
         }
     });
     match used {
-        // shortcut: no shop exists yet; when #913's moth tailor (or #445's catalogue) lands, name that place here
         Some(i) if OUTFITS[i].1.is_none() => why_not("still being sewn \u{2728} coming later"),
+        Some(i) if !save.owns_outfit(i as u8) => why_not("the moth tailor sells it: find his cart on the map \u{2728}"),
         // a new drop waits until the doors have opened
         Some(i) if i != wear && since > DONE => {
             CHANGE.set((wear, get_time()));

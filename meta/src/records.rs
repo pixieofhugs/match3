@@ -32,6 +32,13 @@ impl Default for Records {
 }
 
 impl Records {
+    /// A new save's stacks: the old rotations, less the records only the moth tailor sells (#913).
+    pub fn start() -> Records {
+        let mut r = Records::default();
+        r.stacks.iter_mut().for_each(|s| s.retain(|t| !crate::shop::RECORDS.contains(t)));
+        r
+    }
+
     /// The place's stack, minus any slot that is not a playable track (out of range, or a boss track); a hand-edited
     /// or damaged stack with nothing left plays the place's old rotation instead of nothing or a crash.
     pub fn stack(&self, place: usize) -> Cow<'_, [usize]> {

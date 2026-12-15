@@ -61,7 +61,7 @@ static SWEEP: Local<Option<Sweep>> = Local::new(None);
 static LAND_AT: Local<Option<f64>> = Local::new(None);
 static SWEEP_TOTAL: Local<(u32, f64)> = Local::new((0, 0.0));
 thread_local! {
-    /// The animals (hen, cow, hive, sheep), then their goods (egg, milk, honey, wool), then the golden egg, the chick and the shimmer chick, then the shimmer animals.
+    /// The animals (hen, cow, hive, sheep), then their goods (egg, milk, honey, wool), then the golden egg, the chick and the shimmer chick, then the shimmer animals, then the moth tailor.
     static ART: Vec<Texture2D> = [
         include_bytes!("../../art/barn/hen.png").as_slice(),
         include_bytes!("../../art/barn/cow.png").as_slice(),
@@ -78,6 +78,7 @@ thread_local! {
         include_bytes!("../../art/barn/shimmer-cow.png").as_slice(),
         include_bytes!("../../art/barn/shimmer-hive.png").as_slice(),
         include_bytes!("../../art/barn/shimmer-sheep.png").as_slice(),
+        include_bytes!("../../art/barn/moth-tailor.png").as_slice(),
     ]
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)))
     .into_iter()
@@ -702,6 +703,15 @@ fn beast(who: Animal, shimmer: bool, foot: Vec2, w: f32, squash: f32, breath: f3
 /// Where `who`'s picture sits in `ART`: the shimmer one once it has shimmered.
 fn art_index(who: Animal, shimmer: bool) -> usize {
     who as usize + if shimmer { 11 } else { 0 }
+}
+
+/// The moth tailor (#913), standing with his feet at `foot`, `h` tall, until #912's painted art replaces this stand-in.
+pub(super) fn tailor(foot: Vec2, h: f32, a: f32) {
+    ART.with(|t| {
+        let t = &t[15];
+        let w = h * t.width() / t.height();
+        draw_texture_ex(t, foot.x - w / 2.0, foot.y - h, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+    });
 }
 
 /// `who`'s shimmer picture (the herbarium's barn page).
