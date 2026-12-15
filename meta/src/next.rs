@@ -15,6 +15,16 @@ pub enum Step {
     Caves,
 }
 
+/// What Bumbleina is busy with on Main (#579).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Activity {
+    Idle,
+    /// A pot is growing.
+    Garden,
+    /// A burner is cooking.
+    Kitchen,
+}
+
 /// Wins since her last visit to a place before Win's big plate may lead there.
 pub const WINS_BEFORE_PLACE: u32 = 3;
 
@@ -54,6 +64,15 @@ impl Save {
         }
     }
 
+    /// What is running that finishes soonest (ties go to the garden); Idle when nothing is. Research waits for #577.
+    pub fn doing(&self) -> Activity {
+        let g = &self.garden;
+        let plant = (0..g.pots.len()).filter_map(|i| g.minutes_left(i)).min().map(|m| (m, Activity::Garden));
+        let level = self.progress.level().max(kitchen::wakes());
+        let dish = (0..kitchen::burners(level)).filter_map(|i| self.kitchen.left(i)).filter(|&m| m > 0).min().map(|m| (m, Activity::Kitchen));
+        [plant, dish].into_iter().flatten().min_by_key(|&(m, _)| m).map_or(Activity::Idle, |(_, a)| a)
+    }
+
     /// Win's big plate: `next_step`, but only once `WINS_BEFORE_PLACE` wins have passed since she visited a place.
     pub fn win_step(&self) -> Step {
         if self.wins_since_place >= WINS_BEFORE_PLACE { self.next_step() } else { Step::Play }
@@ -88,6 +107,22 @@ mod tests {
         s.kitchen.burners[0].dish = Some(kitchen::Dish::ALL[0]);
         s.kitchen.burners[0].done_min = 999;
         assert_eq!(s.next_step(), Step::Kitchen);
+    }
+
+    #[test]
+    fn she_does_what_finishes_soonest() {
+        let mut s = Save::new();
+        s.progress.reached = 200;
+        assert_eq!(s.doing(), Activity::Idle);
+        s.garden.pots = vec![Some(Bud::Plant(Species::Daisy))];
+        assert_eq!(s.doing(), Activity::Garden);
+        let d = kitchen::Dish::ALL[0];
+        s.kitchen.burners[0] = kitchen::Burner { dish: Some(d), done_min: 0 };
+        let left = s.garden.minutes_left(0).unwrap();
+        s.kitchen.burners[0].done_min = d.minutes().saturating_sub(left.saturating_sub(1));
+        assert_eq!(s.doing(), Activity::Kitchen);
+        s.kitchen.burners[0].done_min = d.minutes(); // dinner is ready, not running
+        assert_eq!(s.doing(), Activity::Garden);
     }
 
     #[test]

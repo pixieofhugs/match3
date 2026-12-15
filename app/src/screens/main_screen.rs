@@ -14,7 +14,7 @@ pub(crate) fn way_home_lines() -> [String; 2] {
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
 /// unbroken, so a gem on the Focus locket opens it (#259). `map_ready`: something waits at a place outside (#592). `step`: the locket of the place next_step leads to breathes a lantern glow (#904).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, map_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, map_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: crate::chibi::Art, doing: coven_meta::next::Activity) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -70,13 +70,31 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
 
     // Bumbleina waves hello where the way home arcs over her, on a soft moonlit glow, no ground; the wardrobe opens from her once it is sewn
     jw.glow(k.p(180.0, 312.0), 150.0 * m * (0.95 + 0.05 * (now * 1.2).sin()), fade(GLOW_PINK, 0.16));
-    let glass = chibi::reaction::draw(bee, chibi::reaction::Reaction::Hello, k.r(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3));
+    let her = k.r(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3);
+    let glass = match doing { // what is running, in her place's pose (#579)
+        coven_meta::next::Activity::Idle => chibi::reaction::draw(bee, chibi::reaction::Reaction::Hello, her),
+        coven_meta::next::Activity::Garden => chibi::draw(bee, chibi::Act::Garden, her),
+        coven_meta::next::Activity::Kitchen => {
+            // her pose is cut at the waist, to sink into a pot: a plain copper one, its rim on her crop line
+            let (pc, pw, ph) = (vec2(her.center().x, her.bottom()), her.w * 0.7, her.h * 0.2);
+            let body = |w: f32, c: Color| {
+                draw_triangle(pc - vec2(w / 2.0, 0.0), pc + vec2(w / 2.0, 0.0), pc + vec2(w * 0.42, ph), c);
+                draw_triangle(pc - vec2(w / 2.0, 0.0), pc + vec2(w * 0.42, ph), pc + vec2(-w * 0.42, ph), c);
+                draw_ellipse(pc.x, pc.y + ph, w * 0.42, 5.5 * m, 0.0, c);
+            };
+            body(pw + 4.0 * m, OUTLINE);
+            body(pw, COPPER);
+            draw_ellipse(pc.x, pc.y, pw / 2.0 + 2.0 * m, 11.0 * m, 0.0, OUTLINE);
+            draw_ellipse(pc.x, pc.y, pw / 2.0, 9.5 * m, 0.0, COPPER_RIM);
+            chibi::draw(bee, chibi::Act::Kitchen, her)
+        }
+    };
     screens::speaker(k.p(174.0, 258.0)); // her face in this pose, so her thoughts point at it
     // the journal has its own place beside her; a tap on it opens the journal, not the wardrobe line
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
     let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
     // her thoughts' note overlaps her wide sprite; a tap there opens the wish, not the wardrobe line
-    let next = screens::thoughts::next_place(player).map(|(at, name)| (at, unlock_text(coven_meta::xp::Unlock::Place(name))));
+    let next = screens::thoughts::next_place(player).map(|(at, name)| (at, super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(name), super::focus_done::Form::Sentence)));
     let thoughts = screens::thoughts::list(wish, screens::thoughts::plant_soon(garden), ask, next);
     let note = screens::thoughts::rect(&k, k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) {
@@ -269,22 +287,6 @@ mod wish_card_tests {
         let want = Some(Species::BokChoy);
         let step = g.wish_step(&Default::default(), want);
         assert_eq!(wish_card(want, step, &coven_meta::copy::Bumbleina::default()).1, Some(("plant it", Event::OpenPot)));
-    }
-}
-
-/// What an unlock is, in the locket's words.
-pub(crate) fn unlock_text(u: coven_meta::xp::Unlock) -> String {
-    use coven_meta::xp::Unlock;
-    match u {
-        Unlock::Pot => "a new pot".to_string(),
-        Unlock::Colour(c) if c == coven_meta::garden::PURPLE => format!("{} {}, which grows crystals", screens::colour_name(c), screens::MANA),
-        Unlock::Colour(_) => format!("a new {} colour", screens::MANA),
-        Unlock::Seeds(name, _) => format!("{name} seeds"),
-        Unlock::Place("caves") => "the caves wake".to_string(),
-        Unlock::Place(name) => format!("the {name} wakes"),
-        Unlock::Animal(coven_meta::barn::Animal::Bees) => "the bees come to the barn".to_string(),
-        Unlock::Animal(a) => format!("the {} comes to the barn", a.name()),
-        Unlock::Burner => "a 3rd burner in the kitchen".to_string(),
     }
 }
 

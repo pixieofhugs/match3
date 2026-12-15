@@ -1,5 +1,5 @@
 //! ADR 0003 rule 8: every save a shipped build wrote still loads. One fixture per layout era in tests/saves/.
-use coven_meta::{garden::Species, garden::Bud, kitchen::Dish, xp, Save};
+use coven_meta::{garden::Species, garden::Bud, kitchen::Dish, research::Study, xp, Save};
 
 fn load(name: &str) -> Save {
     let p = format!("{}/tests/saves/{name}/save.json", env!("CARGO_MANIFEST_DIR"));
@@ -58,6 +58,7 @@ fn current_save_loads_and_round_trips() {
     let f = s.focus.as_ref().unwrap();
     assert_eq!((f.awake.clone(), f.welcomed), (vec![(1781600, 1781660)], true));
     assert_eq!((s.kitchen.book.clone(), s.kitchen.left(0), s.kitchen.dishes[Dish::Punch as usize]), (vec![Dish::PumpkinSoup], Some(6), 1));
+    assert_eq!((s.research.tubes[0].study, s.research.tubes[0].done_min, s.research.learned.clone()), (Some(Study::Hive), 12, vec![Study::Coop]));
     assert_eq!(Save::from_json(&s.to_json()), Ok(s.clone()));
     // serde fills a missing field with its default, so the round trip alone can't tell a stale fixture: compare the JSON itself
     let fixture = std::fs::read_to_string(format!("{}/tests/saves/v1_current/save.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
@@ -216,4 +217,10 @@ fn no_wins_since_place_era_save_starts_at_zero() {
 fn no_home_seen_era_save_has_not_seen_the_homecoming() {
     let s = load("v1_no_home_seen");
     assert_eq!((s.progress.reached, s.progress.home_seen), (6, false), "from before #1039: the card is still to come");
+}
+
+#[test]
+fn no_research_era_save_gets_an_empty_study() {
+    let s = load("v1_no_research");
+    assert_eq!((s.bank.moves, s.research), (77, Default::default()), "from before #577");
 }
