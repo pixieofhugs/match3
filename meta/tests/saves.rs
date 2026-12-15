@@ -42,6 +42,7 @@ fn twelve_dish_era_save_keeps_its_dishes_and_gains_room_for_the_rest() {
     let s = load("v1_twelve_dishes");
     assert_eq!((s.kitchen.dishes[Dish::Punch as usize], s.kitchen.dishes.iter().sum::<u32>()), (1, 1));
     assert_eq!(s.kitchen.dishes.len(), Dish::ALL.len());
+    assert!(s.kitchen.ready(1), "a dragonfruit bowl that was ready at 10 min stays ready");
     assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
 }
 
@@ -270,6 +271,7 @@ fn no_homes_era_save_keeps_the_animals_its_level_had_and_grants_no_more() {
     assert_eq!(s.progress.level(), 5);
     assert_eq!(s.barn.stages, [Stage::Empty, Stage::Home, Stage::Home, Stage::Empty], "from before #448: the cow and the bees came with levels 4 and 5, the sheep (6) is yet to be built");
     assert_eq!((s.barn.names.clone(), s.garden.hay), (Default::default(), 0));
+    assert!(Dish::PumpkinSoup.open(s.progress.level(), &s.barn) && Dish::HoneyCornbread.open(s.progress.level(), &s.barn), "her recipes stay open");
     let mut later = s.clone();
     later.progress.xp = xp::xp_for(6);
     assert!(!later.barn.here(coven_meta::barn::Animal::Sheep, later.progress.level()), "a level never grants one");

@@ -199,6 +199,16 @@ mod tests {
     }
 
     #[test]
+    fn a_first_harvest_marks_its_crop_and_dish_once_and_a_crop_with_no_recipe_stays_unmarked() {
+        let mut s = Save::new();
+        assert_eq!(s.reveal_harvest(Species::Pumpkin), None, "nothing with pumpkin is open at level 1");
+        assert!(s.kitchen.revealed_crops.is_empty(), "so it can teach at a later level");
+        let d = s.reveal_harvest(Species::Corn).unwrap();
+        assert_eq!((s.kitchen.revealed_crops.clone(), s.kitchen.revealed.clone()), (vec![Species::Corn], vec![d]));
+        assert_eq!(s.reveal_harvest(Species::Corn), None);
+    }
+
+    #[test]
     fn old_saves_load_with_a_want() {
         let s = Save::from_json("{\"version\":1,\"bank\":{\"moves\":5}}").unwrap();
         assert!(s.want.is_some());

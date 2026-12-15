@@ -374,6 +374,10 @@ impl Save {
         if v.get("told").is_none() {
             save.told = xp::old_level(save.progress.xp);
         }
+        // the dragonfruit bowl grew from 10 to 25 min (#1129): a bowl that was ready stays ready
+        for b in save.kitchen.burners.iter_mut().filter(|b| b.dish == Some(kitchen::Dish::DragonfruitBowl) && b.done_min >= kitchen::DISH2_MIN) {
+            b.done_min = kitchen::Dish::DragonfruitBowl.minutes();
+        }
         // a curve change can lift the level with no settle, so the pots it unlocks are still missing
         let pots = xp::pots(save.progress.level());
         if save.garden.pots.len() < pots {
@@ -439,6 +443,19 @@ mod tests {
             s.body_charms.log(&c, 1_000_100, 0, &mut s.garden.mana);
         }
         assert_eq!(s.garden.mana, [1, 0, 1, 0, 0, 0], "laundry rose, stretch sun; no water, breathe or walk");
+    }
+
+    #[test]
+    fn settling_a_long_session_credits_the_research_tube() {
+        let mut s = Save::new();
+        s.garden.mana[garden::SKY as usize] = research::COST;
+        s.research.start(0, research::Study::Coop, &mut s.garden, 1).unwrap();
+        let (start, end) = (1_000_000, 1_000_000 + 50 * 60);
+        s.begin(start, focus::PRESETS[2]);
+        s.focus.as_mut().unwrap().recalc(end, &mut s.bank, &[]);
+        assert!(s.settle(end, 0));
+        assert!(s.research.learned(research::Study::Coop));
+        assert_eq!(s.research.tubes[0], research::Tube::default());
     }
 
     #[test]
