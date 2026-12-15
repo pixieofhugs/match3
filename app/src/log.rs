@@ -36,10 +36,19 @@ pub fn log(event: &str, fields: &str) {
     log_to(crate::store::test_bank().is_some(), &path(), event, fields);
 }
 
+static LAST_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Strictly increasing per run, so the receiver's (ms, event, fields) dedupe never merges two real lines (#1038).
+fn stamp() -> u64 {
+    let now = now_ms();
+    let prev = LAST_MS.try_update(std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed, |p| Some(now.max(p + 1))).unwrap_or(0);
+    now.max(prev + 1)
+}
+
 /// A test run (an agent's SIGILS_BANK run) keeps out of the real play log.
 fn log_to(test_run: bool, p: &str, event: &str, fields: &str) {
     if !test_run {
-        append(p, &format!("{} {event} {fields}\n", now_ms()));
+        append(p, &format!("{} {event} {fields}\n", stamp()));
     }
 }
 
@@ -74,6 +83,12 @@ fn test_bank_runs_skip_the_log_and_concurrent_lines_stay_whole() {
     assert_eq!(text.lines().count(), 2000);
     assert!(text.lines().all(|l| l.split(' ').count() == 4 && l.contains(" swap t=")), "torn line");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn stamps_never_repeat() {
+    let (a, b) = (stamp(), stamp());
+    assert!(b > a);
 }
 
 /// Watches the focus session frame by frame and says which lifecycle lines are due (#930); `coven_meta::readout` reads them back.
