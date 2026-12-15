@@ -2,7 +2,8 @@
 //! blooms (`bloom::PITY`) and the sealed roll (`bonus`). Pity counters are never shown, luck never touches moves, and a
 //! rare result is always better, never worse: pity and lifts only ever turn a result up.
 use crate::garden::{AMBER, GREEN, PURPLE, ROSE, SUN};
-use crate::kitchen::Dish;
+use crate::kitchen::{Dish, Flavour};
+use crate::satchel::ITEMS;
 use crate::Save;
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +24,12 @@ pub const SOFT_FROM: u32 = 45;
 pub const HARD_PITY: u32 = 60;
 /// An attuned focus (#449, odds from #453) doubles its colour's moment: the odds, and how fast pity counts up.
 pub const ATTUNE_BOOST: u64 = 2;
+
+/// The satchel items (`satchel::NAMES` order) each flavour leans toward, in `Flavour` order (#436): sweet star charm, hearty comet,
+/// spicy bomb, bright moon pin, cozy teacup twirl, sparkly shooting star or fairy swap.
+const LIKES: [&[usize]; 6] = [&[4], &[0], &[2], &[1], &[6], &[5, 3]];
+/// An item her last dish leans toward is this many times likelier than any other unlocked one: weighted, never fixed.
+const LEAN: u64 = 6;
 
 /// What a heart gift holds, worst to best.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -60,6 +67,9 @@ pub struct Luck {
     /// Perfect dishes collected and not yet fed: each lights one more star and lifts her next gift a tier.
     perfect_held: u32,
     lift: bool,
+    /// The last thing she was fed, as a `Flavour` index: it leans which charm her next gift is (#436).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    flavour: Option<u8>,
     /// The mana colour of the last settled session's attuned focus (#449): its moment rolls at `ATTUNE_BOOST` until the next settles.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attuned: Option<u8>,
@@ -125,6 +135,25 @@ impl Luck {
         }
         self.since_handmade = if t == Tier::Handmade { 0 } else { self.since_handmade + b as u32 };
         t
+    }
+
+    /// She was fed something of flavour `f`.
+    pub(crate) fn tasted(&mut self, f: Flavour) {
+        self.flavour = Some(f as u8);
+    }
+
+    /// Her next gift moves up a tier (her wish dish, #436).
+    pub(crate) fn lift_gift(&mut self) {
+        self.lift = true;
+    }
+
+    /// Which unlocked satchel item her gift is: weighted by the last flavour fed, so the liked ones are `LEAN` times
+    /// likelier, never certain. None when nothing is unlocked yet.
+    pub(crate) fn charm(&self, unlocked: &[bool; ITEMS], roll: u64) -> Option<usize> {
+        let likes = self.flavour.and_then(|f| LIKES.get(f as usize)).copied().unwrap_or(&[]);
+        let w = |k: usize| if likes.contains(&k) { LEAN } else { 1 };
+        let mut r = roll % (0..ITEMS).filter(|&k| unlocked[k]).map(w).sum::<u64>().max(1);
+        (0..ITEMS).filter(|&k| unlocked[k]).find(|&k| r < w(k) || { r -= w(k); false })
     }
 
     /// A dish is fed: a held perfect one lights one more star and lifts the next gift.

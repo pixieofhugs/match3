@@ -57,7 +57,7 @@ pub enum Lack {
     Amber,
 }
 
-/// A dish's flavour; the heart gift (#436) will read it.
+/// A dish's flavour; it leans which charm the heart gift is (#436).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Flavour {
     Sweet,

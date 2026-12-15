@@ -105,13 +105,7 @@ const LEAN: [&str; 6] = ["a special gift", "a perfect dish", "golden eggs", "a s
 
 /// The colour poured, if the mana for it is still there.
 fn attuned(save: &Save) -> Option<usize> {
-    ATTUNE.get().filter(|&g| woken(save, Wake::Ward) && !naps(g) && save.garden.mana[g] >= coven_meta::garden::POUR)
-}
-
-/// Rose and sun lean heart-gift tiers and golden produce, which nothing rolls yet (#447): their runes nap until then.
-fn naps(g: usize) -> bool {
-    use coven_meta::garden::{ROSE, SUN};
-    g == ROSE as usize || g == SUN as usize
+    ATTUNE.get().filter(|&g| woken(save, Wake::Ward) && save.garden.mana[g] >= coven_meta::garden::POUR)
 }
 
 /// Where slot `j` of `slots` hangs (its hook, then its charm's centre), in mock px.
@@ -425,14 +419,14 @@ fn runes(jw: &Jewels, save: &Save, sc: Vec2, rad: f32, taps: bool, now: f32, m: 
         if poured == Some(i) {
             parts::attuned_rune(jw, p, i, m, now);
         } else if poured.is_none() {
-            let b = if naps(i) { -0.5 } else { 0.5 + 0.5 * (now * 1.6 + i as f32 * 0.9).sin() };
+            let b = 0.5 + 0.5 * (now * 1.6 + i as f32 * 0.9).sin();
             outline(&circle_pts(p, (23.0 + 3.0 * b) * m, 32), 1.2 * m, fade(GEMS[i], 0.35 + 0.3 * b));
         }
         if !taps {
             continue;
         }
         let hit = Rect::new(p.x - 22.0 * m, p.y - 22.0 * m, 44.0 * m, 44.0 * m);
-        let short = if naps(i) { Some("this rune is napping for now \u{2728}".to_string()) } else { (save.garden.mana[i] < coven_meta::garden::POUR).then(|| format!("needs {} {} {}", coven_meta::garden::POUR, coven_meta::garden::name(i as u8), coven_meta::garden::MANA)) };
+        let short = (save.garden.mana[i] < coven_meta::garden::POUR).then(|| format!("needs {} {} {}", coven_meta::garden::POUR, coven_meta::garden::name(i as u8), coven_meta::garden::MANA));
         if control::tap(hit, short.as_deref()).tapped {
             ATTUNE.set(if poured == Some(i) { None } else { Some(i) });
         }
@@ -469,7 +463,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rose_and_sun_nap_until_their_moments_roll() {
+    fn every_rune_pours_now_that_gifts_and_golden_produce_roll() {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.garden.mana = [9; 6];
@@ -478,7 +472,7 @@ mod tests {
             ATTUNE.set(Some(g));
             attuned(&save)
         };
-        assert_eq!((poured(0), poured(1), poured(2), poured(5)), (None, Some(1), None, Some(5)));
+        assert_eq!((poured(0), poured(1), poured(2), poured(5)), (Some(0), Some(1), Some(2), Some(5)));
         ATTUNE.set(None);
     }
 

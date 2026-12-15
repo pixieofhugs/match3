@@ -2,8 +2,9 @@
 //! or, if it shimmers, kept as a decoration. Food fills Bumbleina's energy; a full meter pays a gift and starts again.
 //! Energy has no clock: it never drains, never resets daily and never gates play.
 use crate::bloom::Bloom;
-use crate::garden::{Bud, Garden, Rarity, Species};
-use crate::kitchen::Dish;
+use crate::garden::{Bud, Category, Garden, Rarity, Species};
+use crate::luck::Tier;
+use crate::kitchen::{Dish, Flavour};
 use crate::Save;
 
 /// Pearls in the meter (the Feed mockup's ten).
@@ -17,8 +18,28 @@ pub enum Fed {
     /// No such food to give.
     NoFood,
     Ate,
-    /// The meter filled: this seed was gifted and the meter starts again.
-    Gift(Species),
+    /// The meter filled: she made this and the meter starts again.
+    Gift(Pack),
+}
+
+/// What her full heart made (#436): a satchel charm (two for a bigger tier), already added to the satchel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pack {
+    /// The tier rolled, the charm (`satchel::NAMES` index), and a second one in a bigger tier.
+    Charms(Tier, usize, Option<usize>),
+    /// Nothing is unlocked in the satchel yet (before level 10), so the gift is a starlit-or-better seed.
+    Seed(Species),
+}
+
+/// The flavour a plant counts as when she is fed it raw, by category.
+fn tastes(s: Species) -> Flavour {
+    match s.info().1 {
+        Category::Veggies => Flavour::Hearty,
+        Category::Fruits => Flavour::Sweet,
+        Category::Mushrooms => Flavour::Cozy,
+        Category::Flowers => Flavour::Sparkly,
+        Category::Carnivorous => Flavour::Spicy,
+    }
 }
 
 impl Garden {
@@ -77,6 +98,7 @@ impl Save {
         let Some(at) = g.food.iter().position(|&f| f == food) else { return Fed::NoFood };
         g.food.remove(at);
         g.energy += PER_FOOD;
+        self.luck.tasted(tastes(food));
         if g.energy < FULL {
             return Fed::Ate;
         }
@@ -88,6 +110,7 @@ impl Save {
     pub fn feed_dish(&mut self, d: Dish) -> Fed {
         let Some(n) = self.kitchen.dishes.get_mut(d as usize).filter(|n| **n > 0) else { return Fed::NoFood };
         *n -= 1;
+        self.luck.tasted(d.flavour());
         self.garden.energy += dish_stars(d) + self.luck.feed_perfect();
         if self.garden.energy < FULL {
             return Fed::Ate;
@@ -95,12 +118,28 @@ impl Save {
         self.gifted()
     }
 
-    /// The meter is full: it starts again (keeping any overflow) and she gifts a seed.
+    /// The meter is full: it starts again (keeping any overflow) and she hands over what she made: a tier rolled on the
+    /// save's RNG, then charms leaning toward the last flavour fed (#436, tiers #447).
     fn gifted(&mut self) -> Fed {
         self.garden.energy -= FULL;
-        let seed = gift(self.rewards.next(), self.progress.level());
-        self.garden.seeds.push(seed);
-        Fed::Gift(seed)
+        let tier = self.luck.roll_tier(self.rewards.next());
+        // shortcut: rare and handmade give two charms, since no crystal or cosmetic can be gifted yet (#445); give them their own when they exist
+        let (a, b) = (self.make_charm(), if tier == Tier::One { None } else { self.make_charm() });
+        Fed::Gift(match a {
+            Some(k) => Pack::Charms(tier, k, b),
+            None => {
+                let seed = gift(self.rewards.next(), self.progress.level());
+                self.garden.seeds.push(seed);
+                Pack::Seed(seed)
+            }
+        })
+    }
+
+    /// One use of an unlocked charm, chosen by flavour, added to the satchel.
+    fn make_charm(&mut self) -> Option<usize> {
+        let k = self.luck.charm(&self.satchel.unlocked, self.rewards.next())?;
+        self.satchel.give_back(k);
+        Some(k)
     }
 }
 
@@ -177,11 +216,71 @@ mod tests {
             assert_eq!(s.feed(Species::Kale), Fed::Ate);
             assert_eq!(s.garden.energy, i * PER_FOOD);
         }
-        let Fed::Gift(seed) = s.feed(Species::Kale) else { panic!("a full meter gifts") };
+        let Fed::Gift(Pack::Seed(seed)) = s.feed(Species::Kale) else { panic!("a full meter gifts, and a fresh satchel has no charm") };
         assert!(rare(seed), "{seed:?}");
         assert_eq!((s.garden.energy, s.garden.seeds.clone(), s.garden.food.len()), (0, vec![seed], 2));
         assert_eq!(s.feed(Species::Kale), Fed::Ate);
         assert_eq!(s.garden.energy, PER_FOOD);
+    }
+
+    #[test]
+    fn a_full_meter_adds_uses_to_an_unlocked_charm_and_never_a_locked_one() {
+        let mut s = Save::new();
+        s.satchel.unlock(12); // comet charm and moon pin
+        let before: u32 = s.satchel.uses.iter().sum();
+        for _ in 0..60 {
+            s.garden.food = vec![Species::Kale; 10];
+            s.garden.energy = 0;
+            let mut got = None;
+            for _ in 0..FULL {
+                if let Fed::Gift(p) = s.feed(Species::Kale) { got = Some(p) }
+            }
+            let Some(Pack::Charms(tier, k, second)) = got else { panic!("{got:?}") };
+            assert!(k < 2 && second.is_none_or(|k| k < 2), "only unlocked items: {k} {second:?}");
+            assert_eq!(second.is_some(), tier != Tier::One);
+        }
+        assert!(s.satchel.uses.iter().sum::<u32>() >= before + 60);
+        assert_eq!(s.satchel.uses[2..], [0; 5], "nothing locked gained a use");
+        assert!(s.garden.seeds.is_empty(), "the seed gift is gone");
+    }
+
+    #[test]
+    fn the_last_flavour_fed_leans_the_charm_by_weight() {
+        let all = [true; crate::satchel::ITEMS];
+        // (flavour, items it leans toward): sweet star charm, hearty comet, spicy bomb, bright moon pin, cozy teacup, sparkly shooting star or fairy swap
+        let table: [(Flavour, &[usize]); 6] = [
+            (Flavour::Sweet, &[4]), (Flavour::Hearty, &[0]), (Flavour::Spicy, &[2]),
+            (Flavour::Bright, &[1]), (Flavour::Cozy, &[6]), (Flavour::Sparkly, &[5, 3]),
+        ];
+        for (f, likes) in table {
+            let mut l = crate::luck::Luck::default();
+            l.tasted(f);
+            // one full cycle of rolls: 6 weight for each liked item, 1 for each of the others
+            let mut n = [0u32; crate::satchel::ITEMS];
+            (0..(6 * likes.len() + 7 - likes.len()) as u64).for_each(|r| n[l.charm(&all, r).unwrap()] += 1);
+            for (k, &c) in n.iter().enumerate() {
+                assert_eq!(c, if likes.contains(&k) { 6 } else { 1 }, "{f:?} item {k}");
+            }
+        }
+        // before any dish nothing leans; a locked item is never picked; nothing unlocked is None
+        let l = crate::luck::Luck::default();
+        assert!((0..28).all(|r| l.charm(&all, r).is_some()));
+        let mut only = [false; crate::satchel::ITEMS];
+        only[3] = true;
+        assert!((0..28).all(|r| l.charm(&only, r) == Some(3)));
+        assert_eq!(l.charm(&[false; crate::satchel::ITEMS], 5), None);
+    }
+
+    #[test]
+    fn plants_and_wish_dishes_set_the_flavour_and_the_wish_lifts_the_gift() {
+        let mut s = Save::new();
+        s.garden.food = vec![Species::Pumpkin];
+        s.feed(Species::Pumpkin);
+        assert_eq!(tastes(Species::Peach), Flavour::Sweet);
+        s.kitchen.dishes[Dish::Shortcake as usize] = 1;
+        s.dish_want = Some(Dish::Shortcake);
+        s.grant_dish(Dish::Shortcake).unwrap();
+        assert_eq!(s.luck.clone().roll_tier(0), Tier::Two, "her wish dish moves her next gift up a tier");
     }
 
     #[test]
@@ -193,7 +292,7 @@ mod tests {
         assert_eq!((dish_stars(Dish::Punch), dish_stars(Dish::BerryBowl), dish_stars(Dish::Shortcake)), (1, 2, 3));
         assert_eq!(Dish::ALL.iter().filter(|d| d.is_fallback()).map(|&d| dish_stars(d)).collect::<Vec<_>>(), [1; 4], "she loves a fallback least");
         s.garden.energy = 8;
-        let Fed::Gift(seed) = s.feed_dish(Dish::Shortcake) else { panic!("8 + 3 fills the heart") };
+        let Fed::Gift(Pack::Seed(seed)) = s.feed_dish(Dish::Shortcake) else { panic!("8 + 3 fills the heart") };
         assert_eq!((s.garden.energy, s.garden.seeds.clone(), s.kitchen.dishes[Dish::Shortcake as usize]), (1, vec![seed], 1));
         assert_eq!(s.feed_dish(Dish::Punch), Fed::Ate);
         assert_eq!(s.garden.energy, 2);
@@ -214,7 +313,7 @@ mod tests {
         for _ in 0..40 {
             s.garden.food = vec![Species::Kale; 20];
             s.garden.energy = FULL - PER_FOOD;
-            let Fed::Gift(seed) = s.feed(Species::Kale) else { panic!("a full meter gifts") };
+            let Fed::Gift(Pack::Seed(seed)) = s.feed(Species::Kale) else { panic!("a full meter gifts a seed before charms unlock") };
             assert!(rare(seed) && drawn(seed), "{seed:?}");
         }
     }
