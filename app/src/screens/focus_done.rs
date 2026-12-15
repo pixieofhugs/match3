@@ -176,8 +176,25 @@ fn feel_at(i: usize) -> Vec2 {
 }
 const FEEL_WORDS: [&str; 3] = ["more", "right", "too much"];
 
-/// The bonus day whose check-in is on screen, until she answers or taps elsewhere.
-static FEELING: Local<Option<u64>> = Local::new(None);
+/// The day's check-in: `(day, Some(t))` on screen since `t`, `(day, None)` let go for this run.
+type Feel = Option<(u64, Option<f32>)>;
+static FEELING: Local<Feel> = Local::new(None);
+/// Seconds on screen that count as seen: then the day's asking is saved even if she never answers.
+const FEEL_SEEN: f32 = 4.0;
+
+/// Asks today's check-in once the cast has landed (`ready`), unless today's is saved or already asked this run.
+fn feel_ask(f: Feel, saved: Option<u64>, day: u64, ready: bool, now: f32) -> Feel {
+    if ready && saved != Some(day) && f.map(|f| f.0) != Some(day) {
+        Some((day, Some(now)))
+    } else {
+        f
+    }
+}
+
+/// Whether the check-in shown since `since` is used up for the day: she answered, or it has really been seen.
+fn feel_marks(since: f32, now: f32, picked: bool) -> bool {
+    picked || now - since >= FEEL_SEEN
+}
 
 /// One round face (#906) centred `c`: wide-eyed and smiling, calm, or squeezed-shut and wobbly.
 fn feel_face(i: usize, c: Vec2, r: f32, m: f32) {
@@ -275,7 +292,15 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     // after the cast (#301): the break begins with the cue, and once it has run out, the welcome back
     let s = save.focus.as_ref().filter(|s| s.bonus.as_ref().is_some_and(|b| !b.roll_due)); // cast, or no seal to cast
     let b = s.and_then(|s| s.bonus.clone()).unwrap_or_default();
-    if let Some(s) = s.filter(|_| b.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0) {
+    // the check-in (#906) is asked once the cast has landed, and holds the break's cue until she answers or lets it go
+    let day = coven_meta::bonus::day(at, local_offset(at));
+    let fb = save.focus.as_ref().and_then(|s| s.bonus.clone()).unwrap_or_default();
+    let ready = !(fb.roll_due && fb.roll.is_none()) && std::env::var("SIGILS_SEALT").is_err() && (fb.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0);
+    let was = FEELING.get();
+    FEELING.set(feel_ask(was, save.feel_day, day, ready, get_time() as f32));
+    let asked = FEELING.get() != was;
+    let since = FEELING.get().filter(|f| f.0 == day).and_then(|f| f.1);
+    if let Some(s) = s.filter(|_| since.is_none() && (b.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0)) {
         if s.phase(at) == Phase::OnBreak {
             let total = paid(Some(s), &b, b.roll.unwrap_or(0));
             cue(save, store, at, total, jw, bee);
@@ -368,13 +393,8 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     }
 
     // once a bonus day, a second cloud asks how play felt (#906): a face logs `feel`; a tap anywhere else lets it go
-    let day = coven_meta::bonus::day(at, local_offset(at));
-    let mut asked = false;
-    if !waiting && FEELING.get() != Some(day) && coven_meta::trial::feel_due(feel_day, day) {
-        FEELING.set(Some(day));
-        asked = true;
-    }
-    if FEELING.get() == Some(day) {
+    let mut mark = false;
+    if let Some(t) = since {
         let r = k.r(FEEL.0, FEEL.1, FEEL.2, FEEL.3);
         super::cloud(&k, r, &["how did play feel today?"], r.y + 3.0 * m, vec2(r.x - 20.0 * m, r.y));
         let mut pick = None;
@@ -388,9 +408,18 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
         if let Some(i) = pick {
             crate::log::log("feel", &format!("v={}", coven_meta::trial::FEEL[i]));
         }
+        // saved only once answered or really seen, so a stray tap in the first moment doesn't use up the day
+        mark = feel_marks(t, now, pick.is_some()) && coven_meta::trial::feel_due(feel_day, day);
         if pick.is_some() || (ui::control::any_tap() && !asked) {
-            FEELING.set(None);
+            FEELING.set(Some((day, None)));
         }
+    }
+    if since.is_some() && focus.as_ref().is_some_and(|s| s.phase(at) == Phase::OnBreak) {
+        // the break's cue is next, and the break is off the phone: no Play or Focus again while she answers
+        if mark {
+            store.write(save);
+        }
+        return None;
     }
 
     // three Main-style lockets; the one most worth tapping next is big in the centre: a woken place, else Play
@@ -431,7 +460,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     if ev.is_some() && !leveled.is_empty() {
         save.told_news(); // shown, and acted on or left: no longer news
     }
-    if asked {
+    if mark {
         store.write(save); // the asking is remembered, so a later session today doesn't ask again
     }
     ev
@@ -566,6 +595,22 @@ mod tests {
         assert!(waited(0, true, 11.5, 1.5));
         assert!(!waited(0, false, 12.0, 1.5), "gone resets it");
         assert!(!waited(0, true, 12.1, 1.5));
+    }
+
+    #[test]
+    fn the_check_in_waits_for_the_cast_and_is_saved_only_once_seen_or_answered() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(feel_ask(None, None, 7, false, 1.0), None, "not while the cast is landing");
+        let f = feel_ask(None, None, 7, true, 1.0);
+        assert_eq!(f, Some((7, Some(1.0))), "asked once it has landed");
+        assert_eq!(feel_ask(f, None, 7, true, 2.0), f, "asked once, not restarted");
+        assert_eq!(feel_ask(Some((7, None)), None, 7, true, 2.0), Some((7, None)), "let go stays let go this run");
+        assert_eq!(feel_ask(None, Some(7), 7, true, 2.0), None, "today's already saved");
+        assert_eq!(feel_ask(Some((6, None)), Some(6), 7, true, 2.0), Some((7, Some(2.0))), "a new day asks again");
+        assert!(!feel_marks(1.0, 1.0, false), "not saved on the frame it shows");
+        assert!(!feel_marks(1.0, 1.0 + FEEL_SEEN - 0.1, false), "not saved before it has been seen");
+        assert!(feel_marks(1.0, 1.0 + FEEL_SEEN, false), "saved once seen");
+        assert!(feel_marks(1.0, 1.2, true), "saved on an answer");
     }
 
     #[test]
