@@ -2,6 +2,7 @@
 //! plank walls, a moonlit window, straw, a hay bale, the lantern with its ring of focus minutes, the animal and its
 //! basket. A sweep or a tap collects the whole basket; the plate lights the lantern; collecting plays a 1.5 s moment that flies the items to the pantry.
 pub(crate) mod homecoming;
+mod decor;
 
 use super::place::{self, ease, pop, PlaceClock};
 use crate::ui::local::Local;
@@ -337,6 +338,10 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
         let st = if sun < LIGHT_COST { State::Disabled { why: &why } } else { State::Normal };
         plate_tap = place::plate(jw, &k, "light the lantern", Gem::SUN, e, st);
     }
+    // a lit stall has nothing to build: the tray offers its decor for starshine (#448)
+    if moving.is_none() && !offer && s.lit > 0 {
+        decor::tray(save, store, jw, &k, big, a);
+    }
     // a golden egg waits for where it goes: the nest, or the pantry for cooking
     if offer && moving.is_none() {
         let rise = (1.0 - ease((e - 0.4) / 0.3)) * 40.0 * m;
@@ -396,7 +401,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
 /// lantern and that step of the golden egg, so each state can be shot. True when it is one of them.
 pub(crate) fn seed_golden(save: &mut Save, step: &str) -> bool {
     let hen = Animal::Hen;
-    if !["golden", "egg", "hatch", "shimmer-chick"].contains(&step) {
+    if !["golden", "egg", "hatch", "shimmer-chick", "decor", "decor-all"].contains(&step) {
         return false;
     }
     save.progress.xp = save.progress.xp.max(coven_meta::xp::xp_for(hen.arrives()));
@@ -408,6 +413,8 @@ pub(crate) fn seed_golden(save: &mut Save, step: &str) -> bool {
         "golden" => save.barn.offer = true,
         "egg" => save.barn.egg_min = Some(HATCH_MIN * 11 / 20),
         "hatch" => save.barn.egg_min = Some(HATCH_MIN),
+        "decor" => save.starshine = 60,
+        "decor-all" => save.barn.decor[hen as usize] = [true; 4],
         _ => save.barn.second_hen = Some(true),
     }
     true
@@ -502,6 +509,7 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, barn: &Barn, s: Stall, sho
     let m = k.m;
     let pts = lancet_pts(r);
     stall_back(jw, &pts, r, fill(who, s), s.lit > 0, t, m, now);
+    decor::draw_back(jw, &pts, r, &barn.decor[who as usize], m, now);
     // the animal: the gentlest breath; a squash and two hops in the moment; a happy hop when tapped (no stat changes);
     // picking another cross-fades them
     let (squash, hop) = t.map_or((0.0, 0.0), |t| {

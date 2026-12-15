@@ -144,6 +144,25 @@ pub enum Stage {
     Home,
 }
 
+/// What each decor costs in starshine (placeholder, #448).
+pub const DECOR_PRICE: u32 = 20;
+
+/// A cosmetic touch for a home, bought with starshine. It never changes what an animal makes (#433 rule 8).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Decor {
+    Lantern,
+    Bunting,
+    Rug,
+    Paint,
+}
+
+impl Decor {
+    pub const ALL: [Decor; 4] = [Decor::Lantern, Decor::Bunting, Decor::Rug, Decor::Paint];
+    pub fn name(self) -> &'static str {
+        ["rose lantern", "bunting", "star rug", "wall paint"][self as usize]
+    }
+}
+
 /// Why a home can't be paid for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lack {
@@ -195,9 +214,16 @@ pub struct Barn {
     /// The chick that hatched and grows into the coop's second hen: Some(shimmer).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub second_hen: Option<bool>,
+    /// Which decor each home (in `Animal::ALL` order) has bought, in `Decor::ALL` order.
+    #[serde(skip_serializing_if = "is_bare", deserialize_with = "crate::lenient")]
+    pub decor: [[bool; 4]; 4],
     /// Not saved: the last settle's `credit` result, for the app's `barn_idle_minutes` log.
     #[serde(skip)]
     pub idle_min: u32,
+}
+
+fn is_bare(d: &[[bool; 4]; 4]) -> bool {
+    !d.iter().flatten().any(|&b| b)
 }
 
 /// Whether no animal is a shimmer one, so the field stays out of an ordinary save.
@@ -323,6 +349,19 @@ impl Barn {
         if (0..a.needs().len()).all(|j| self.paid[a as usize][j]) {
             self.stages[a as usize] = Stage::Built;
         }
+        Ok(())
+    }
+
+    /// Buys and places `d` in `a`'s home for `DECOR_PRICE` starshine from `save`. Nothing is spent when it is
+    /// owned already (`Nothing`) or she has too little (`Short`).
+    pub fn buy_decor(save: &mut crate::Save, a: Animal, d: Decor) -> Result<(), Lack> {
+        if save.barn.decor[a as usize][d as usize] {
+            return Err(Lack::Nothing);
+        }
+        if !save.spend_starshine(DECOR_PRICE) {
+            return Err(Lack::Short);
+        }
+        save.barn.decor[a as usize][d as usize] = true;
         Ok(())
     }
 
@@ -642,6 +681,27 @@ mod tests {
         assert_eq!((old.offer, old.egg_min, old.second_hen), (false, None, None));
         let kept: Barn = serde_json::from_str(r#"{"offer":false,"egg_min":40,"second_hen":true}"#).unwrap();
         assert_eq!((kept.egg_min, kept.second_hen), (Some(40), Some(true)));
+    }
+
+    #[test]
+    fn decor_costs_starshine_refuses_when_short_and_is_never_bought_twice() {
+        let mut s = crate::Save::new();
+        let (a, d) = (Animal::Cow, Decor::Bunting);
+        assert_eq!(Barn::buy_decor(&mut s, a, d), Err(Lack::Short));
+        assert!(!s.barn.decor[a as usize][d as usize]);
+        s.credit_starshine(DECOR_PRICE + 5);
+        assert_eq!(Barn::buy_decor(&mut s, a, d), Ok(()));
+        assert_eq!((s.starshine, s.barn.decor[a as usize][d as usize], s.barn.decor[0][d as usize]), (5, true, false));
+        s.credit_starshine(99);
+        assert_eq!(Barn::buy_decor(&mut s, a, d), Err(Lack::Nothing));
+        assert_eq!(s.starshine, 104);
+    }
+
+    #[test]
+    fn saves_from_before_decor_load_bare_and_a_bare_barn_saves_no_decor() {
+        let old: Barn = serde_json::from_str(r#"{"stalls":[{"lit":3},{},{},{}]}"#).unwrap();
+        assert_eq!(old.decor, [[false; 4]; 4]);
+        assert!(!serde_json::to_string(&old).unwrap().contains("decor"));
     }
 
     #[test]

@@ -34,7 +34,7 @@ knobs! {
     attune = "SIGILS_ATTUNE",
     /// `SIGILS_AWAY=1` makes this launch a return after 4 days; `seen` skips its reunion.
     away = "SIGILS_AWAY",
-    /// `SIGILS_BARN=n` lights every awake animal's lantern and credits n focus minutes; `build|fill|built|arrive|shimmer|shimmer-home` sets the cow stall to that step and opens it; `golden|egg|hatch|shimmer-chick` sets the hen to that golden-egg step.
+    /// `SIGILS_BARN=n` lights every awake animal's lantern and credits n focus minutes; `build|fill|built|arrive|shimmer|shimmer-home` sets the cow stall to that step and opens it; `golden|egg|hatch|shimmer-chick` sets the hen to that golden-egg step; `decor|decor-all` shows the hen's starshine decor tray (60 starshine) or the stall with all four placed.
     barn = "SIGILS_BARN",
     /// `SIGILS_HERB=n` opens the herbarium on tab n (4 is the barn's page).
     herb = "SIGILS_HERB",
