@@ -68,6 +68,7 @@ pub fn back_to(from: &[Screen], mode: Screen, to: Screen) -> Screen {
         (Herbarium | Feed | Bloom | FocusSetup, Main, Some(p)) => p,
         (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed))) => p,
         (KitchenPlace, House, Some(BarnPlace)) => BarnPlace,
+        (BodyCharms, Settings, Some(FocusSetup)) => FocusSetup, // the break list's "new" (#1097)
         _ => to,
     }
 }
@@ -80,7 +81,7 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
     let keep = to == mode || matches!((mode, to), (Bloom, Feed) | (FocusSetup, Apps { .. }) | (Apps { .. }, FocusSetup)); // Bloom's harvest goes on to Feed, which still closes to the place
     let push = match (mode, to) {
         (_, Herbarium | Feed | Bloom) => place,
-        (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) => true,
+        (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (FocusSetup, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
         _ => false,
     };
@@ -1050,6 +1051,19 @@ mod tests {
         go(&mut st, GardenPlace, Herbarium);
         assert_eq!(go(&mut st, Herbarium, FocusDone), FocusDone);
         assert!(st.is_empty());
+    }
+
+    #[test]
+    fn your_charms_backs_to_the_focus_setup_that_opened_it() {
+        let _serial = crate::ui::local::serial();
+        use Screen::*;
+        let mut st = vec![GardenPlace];
+        go(&mut st, FocusSetup, BodyCharms);
+        assert_eq!(go(&mut st, BodyCharms, Settings), FocusSetup);
+        assert_eq!(st, [GardenPlace], "FocusSetup still backs to the Garden");
+        let mut st = vec![];
+        go(&mut st, Settings, BodyCharms);
+        assert_eq!(go(&mut st, BodyCharms, Settings), Settings);
     }
 
     #[test]

@@ -98,6 +98,9 @@ pub struct Session {
     /// The break's welcome-back spell was cast (#301): one per break.
     #[serde(default)]
     pub welcomed: bool,
+    /// This session's break list (#898), by body charm name, at most 4; empty on a save from before it (the last picks then).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub charms: Vec<String>,
     /// Deep mode (an allow-list) when it began, so flipping the pill mid-session never changes the rule (#1068); gentle by default.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deep: bool,
@@ -121,6 +124,7 @@ impl Session {
             awake: vec![],
             awake_since: None,
             welcomed: false,
+            charms: vec![],
             deep: false,
         }
     }
