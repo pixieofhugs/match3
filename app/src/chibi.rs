@@ -134,6 +134,36 @@ pub fn draw_tinted(art: Art, act: Act, r: Rect, tint: Color) -> Rect {
     at
 }
 
+/// The cook's sleeves and painted utensil travel around the bowl together.
+pub(crate) fn stir(art: Art, frame: Rect, phase: Option<f32>) {
+    // Hats occupy much of these drawings; point speech to the face below the brim.
+    let speaker = |at: Rect| {
+        let x = match art { Art::Girl => 0.43, Art::Boy => 0.48, Art::Neutral => 0.52 };
+        crate::screens::speaker(at.point() + vec2(x * at.w, 0.69 * at.h));
+    };
+    let Some(phase) = phase else {
+        speaker(draw_quiet(art, Act::Kitchen, frame, WHITE));
+        return;
+    };
+    let tx = tex(Act::Kitchen, art);
+    let at = fit(frame, tx.size());
+    let travel = vec2(phase.cos() * at.w * 0.031, phase.sin() * at.h * 0.017);
+    let mut mesh = Mesh { vertices: Vec::with_capacity(16), indices: Vec::with_capacity(54), texture: Some(tx) };
+    // Full travel along the spoon and hands at the bottom left; the face and far wing stay pinned.
+    for (row, (v, sleeve)) in [(0.0, 0.0), (0.66, 0.0), (0.84, 0.35), (1.0, 1.0)].into_iter().enumerate() {
+        for (col, (u, hand)) in [(0.0, 1.0), (0.48, 1.0), (0.70, 0.0), (1.0, 0.0)].into_iter().enumerate() {
+            let p = at.point() + vec2(u * at.w, v * at.h) + travel * (hand * sleeve);
+            mesh.vertices.push(Vertex::new(p.x, p.y, 0.0, u, v, WHITE));
+            if row > 0 && col > 0 {
+                let i = (row * 4 + col) as u16;
+                mesh.indices.extend_from_slice(&[i - 5, i - 4, i, i - 5, i, i - 1]);
+            }
+        }
+    }
+    crate::stage::draw_mesh(&mesh);
+    speaker(at);
+}
+
 /// `draw_tinted` without telling the speech clouds where her face is: for a small copy of her that is not the speaker.
 pub fn draw_quiet(art: Art, act: Act, r: Rect, tint: Color) -> Rect {
     let tx = tex(act, art);

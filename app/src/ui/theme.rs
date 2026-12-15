@@ -329,7 +329,6 @@ pub const COPPER_SMALL: Color = hex(0xc9744a);
 pub const LID: Color = hex(0xd98a5a);
 pub const LID_TOP: Color = hex(0xe8a070);
 pub const POT_EMPTY: Color = hex(0x3a2a50);
-pub const LADLE: Color = hex(0xd9d0f4);
 pub const BOOK_COVER: Color = hex(0x8a3f8f);
 pub const BOOK_COVER_DEEP: Color = hex(0x5a2a6e);
 pub const BOOK_BOARD: Color = hex(0x7a347f);
