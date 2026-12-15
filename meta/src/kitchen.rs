@@ -73,7 +73,7 @@ impl Flavour {
     }
 }
 
-/// The twelve dishes, one per picture in app/art/kitchen/. `Dish::ALL` is the recipe book's order.
+/// The twelve dishes, one picture each in app/art/kitchen/ (beside the perfect-dish overlay). `Dish::ALL` is the recipe book's order.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Dish {
