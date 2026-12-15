@@ -798,6 +798,12 @@ fn swipe_dismisses_intro(pl: &mut Play, save: &mut coven_meta::Save) -> bool {
 }
 
 const SPARK_EVERY: f32 = 0.12;
+const SPARK_BUDGET: f32 = 3.0; // all the sparks leave inside this, so the fires and cascades fit under FINALE_MOST
+
+/// Seconds between sparks: SPARK_EVERY up to 25 spare moves, then faster so every one still fires inside the cap (#1162).
+fn spark_every(spare: u32) -> f32 {
+    SPARK_EVERY.min(SPARK_BUDGET / spare.max(1) as f32)
+}
 const SPARK_FLY: f32 = 0.45; // Fx::Spark's length: the gem turns when the spark lands
 const SPARK_HOLD: f32 = 0.35;
 const FIRE_EVERY: f32 = 0.22; // clearer to clearer: they overlap their own pops and falls
@@ -911,7 +917,7 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
         }
         (f.rested, f.fire_at) = (true, t + FIRE_REST); // the cap still rests on the settled board
     }
-    while f.launched < pl.spare && t >= f.launched as f32 * SPARK_EVERY {
+    while f.launched < pl.spare && t >= f.launched as f32 * spark_every(pl.spare) {
         let converting = f.converting(pl.spare);
         if let Some((i, again)) = f.launch() {
             f.landing.push((t + SPARK_FLY, i, again));
@@ -3209,9 +3215,16 @@ mod tests {
     }
 
     #[test]
+    fn spark_every_keeps_small_leftovers_and_shrinks_big_ones() {
+        assert_eq!([5, 10, 25].map(spark_every), [SPARK_EVERY; 3]);
+        assert!(spark_every(40) < SPARK_EVERY && 40.0 * spark_every(40) <= SPARK_BUDGET + 1e-4);
+        assert!(60.0 * spark_every(60) <= SPARK_BUDGET + 1e-4 && spark_every(0) == SPARK_EVERY);
+    }
+
+    #[test]
     fn spare_sparks_fire_every_clearer_inside_the_cap_then_rest() {
         let _serial = crate::ui::local::serial();
-        for spare in [16, 30] { // 30: late sparks still glow; made, not what is left to fire, caps conversions
+        for spare in [16, 30, 40, 60] { // 30: late sparks still glow; made, not what is left to fire, caps conversions
             let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
             let level = parse(&std::fs::read_to_string(format!("{dir}/0001.txt")).unwrap()).unwrap();
             let mut pl = Play::new(&level, 1, 1);
