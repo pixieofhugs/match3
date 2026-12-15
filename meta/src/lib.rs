@@ -292,11 +292,15 @@ impl Save {
         s
     }
     /// Saves who she is (first launch's Who, or Create from Settings). A new save's first meet keeps the outfit she
-    /// starts in (#913): hers from then on, whatever her title becomes.
-    pub fn meet(&mut self, me: copy::Bumbleina) {
-        let starter = me.worn.unwrap_or_else(|| shop::title_outfit(&me.pronouns));
-        if self.shop.fresh && self.bumbleina.is_none() && !self.shop.outfits.contains(&starter) {
-            self.shop.outfits.push(starter);
+    /// starts in (#913) and wears it: hers from then on, whatever her title becomes.
+    pub fn meet(&mut self, mut me: copy::Bumbleina) {
+        if self.shop.fresh {
+            // a new save wears what it owns, never what a new title would dress her in
+            let worn = me.worn.or_else(|| self.bumbleina.as_ref().and_then(|b| b.worn)).unwrap_or_else(|| shop::title_outfit(&me.pronouns));
+            (me.worn, me.outfit) = (Some(worn), worn);
+            if self.bumbleina.is_none() && !self.shop.outfits.contains(&worn) {
+                self.shop.outfits.push(worn);
+            }
         }
         self.bumbleina = Some(me);
     }

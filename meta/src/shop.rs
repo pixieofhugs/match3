@@ -189,8 +189,10 @@ mod tests {
         assert_eq!((s.owns_outfit(1), s.owns_outfit(2)), (true, false), "a later meet grants nothing and keeps the first");
         let mut t = Save::new();
         t.meet(Default::default()); // she/her, nothing worn: the star dress
+        assert_eq!(t.bumbleina.as_ref().and_then(|b| b.worn), Some(0), "the first meet puts the starter on her");
         t.meet(crate::copy::Bumbleina { pronouns: Pronouns::he_him(), ..Default::default() });
         assert_eq!((t.owns_outfit(0), t.owns_outfit(2)), (true, false), "a new title keeps the starter, adds no coat");
+        assert_eq!(t.bumbleina.as_ref().and_then(|b| b.worn), Some(0), "and she still wears it, not the coat");
     }
 
     #[test]

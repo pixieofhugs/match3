@@ -174,6 +174,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
         type_in(None);
         *me = me.cleaned();
         save.meet(me.clone());
+        *me = save.bumbleina.clone().unwrap_or_default(); // the draft takes what meet kept (her starter outfit)
         store.write(save);
         ev = Some(Event::Meet);
     } else if is_mouse_button_pressed(MouseButton::Left) && !hit_field && typing_in.is_some() {
