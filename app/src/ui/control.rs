@@ -197,6 +197,11 @@ pub fn hotspot(r: Rect) -> bool {
     tap(r, None).tapped
 }
 
+/// Any tap this frame, on whatever: for a note that goes when she taps elsewhere. Call it after the controls have had theirs.
+pub fn any_tap() -> bool {
+    pressed()
+}
+
 /// A tap on `r` that acts. True when tapped.
 pub fn tapped(r: Rect) -> bool {
     tap(r, None).tapped

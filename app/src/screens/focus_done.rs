@@ -176,8 +176,7 @@ static FEELING: Local<Option<u64>> = Local::new(None);
 
 /// One round face (#906) centred `c`: wide-eyed and smiling, calm, or squeezed-shut and wobbly.
 fn feel_face(i: usize, c: Vec2, r: f32, m: f32) {
-    let pale = Color::new(1.0, 0.97, 0.93, 1.0);
-    ui::light::dot(c, r, pale);
+    ui::light::dot(c, r, CREAM_PALE);
     ui::light::ring(c, r, 1.6 * m, PLUM);
     let (e, w) = (vec2(r * 0.38, -r * 0.18), r * 0.14);
     for sx in [-1.0, 1.0] {
@@ -187,7 +186,7 @@ fn feel_face(i: usize, c: Vec2, r: f32, m: f32) {
             1 => ui::light::dot(eye, w, PLUM),
             _ => ui::light::ink(&[eye - vec2(w * 1.6, 0.0), eye + vec2(w * 1.6, 0.0)], PLUM, m),
         }
-        ui::light::dot(c + vec2(sx * r * 0.62, r * 0.2), w * 1.4, Color::new(1.0, 0.7, 0.75, 0.7));
+        ui::light::dot(c + vec2(sx * r * 0.62, r * 0.2), w * 1.4, BLUSH.with_alpha(0.8));
     }
     let mouth = match i {
         0 => ui::light::arc(c + vec2(0.0, r * 0.1), r * 0.42, r * 0.42, 0.2, 2.94, 12),
@@ -382,7 +381,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
         if let Some(i) = pick {
             crate::log::log("feel", &format!("v={}", coven_meta::trial::FEEL[i]));
         }
-        if pick.is_some() || (pressed() && !asked) {
+        if pick.is_some() || (ui::control::any_tap() && !asked) {
             FEELING.set(None);
         }
     }
