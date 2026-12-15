@@ -88,5 +88,7 @@
   "pay_rate": 10,
   "trial": null,
   "wins_since_place": 0,
+  "ladder": false,
+  "woke": [],
   "luck": { "since_golden": 3, "since_perfect": 0, "since_handmade": 7, "since_crystal": 0, "perfect_held": 1, "lift": false }
 }
