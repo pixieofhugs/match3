@@ -114,6 +114,11 @@ impl Barn {
         Self::awake(level).find(|&a| self.stall(a).basket > 0)
     }
 
+    /// The first animal awake at `level` whose lantern is dark: where the Barn opens when nothing waits (#1026).
+    pub fn first_dark(&self, level: u32) -> Option<Animal> {
+        Self::awake(level).find(|&a| self.stall(a).lit == 0)
+    }
+
     /// Lights `a`'s dark lantern for good, paying `LIGHT_COST` sun mana from `mana`. False (nothing
     /// spent) when it hasn't arrived at `level`, its lantern is already lit, or there isn't enough sun.
     pub fn light(&mut self, a: Animal, mana: &mut [u32; 6], level: u32) -> bool {

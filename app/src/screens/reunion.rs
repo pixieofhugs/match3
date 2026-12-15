@@ -61,8 +61,8 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
         });
         if gift.tapped {
             TAPPED.set((i, now));
-            let line = if i == 0 { reunion_gift_line(save.rewards.return_due) } else { r::TRINKET_LINE };
-            speak(line, vec2(rest.x, rest.y - 40.0 * m)); // above the locket, so its hop and sparkle show
+            let line = if i == 0 { reunion_gift_line(save.rewards.return_due).to_string() } else { me.fill(r::TRINKET_LINE) };
+            speak(&line, vec2(rest.x, rest.y - 40.0 * m)); // above the locket, so its hop and sparkle show
             sfx::play("tap-reaction");
         }
         text(Style::SectionLabel.px(13.0 * m).tint(CREAM), &big, vec2(cc.x, cc.y + 46.0 * m), 0.5);

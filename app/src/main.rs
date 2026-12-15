@@ -95,8 +95,9 @@ struct Play {
     held: f32,
     blocked_swipe: Option<BlockedSwipe>,
     dust: Vec<Dust>,
-    /// Gauge per goal: motes arrived (shown fill eases toward it), total, pulse.
+    /// Motes that have landed per goal (the shown fill eases toward it); `jewel::MOTES_PER_GEM` motes make one jewel.
     arrived_motes: Vec<u32>,
+    /// When each goal's socket sealed, for the 0.34 s tick and the end-card hold.
     goal_finished_at: Vec<Option<f32>>,
     shown_fill: Vec<f32>,
     totals: Vec<f32>,
@@ -222,8 +223,18 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
 }
 
 /// "Start over" from Pause on the gift board is still the gift; any other new board is not (#1010).
-fn restarts_gift(gift: bool, from: Screen, evs: &[Event]) -> bool {
-    gift && from == Screen::Pause && evs.contains(&Event::Restart)
+/// Only the first: a second would be an endless free retry (#1027).
+/// Judged from the landing's effects, not the tap: Flow lands after Pause's exit, frames later (Pause emits NewPlay only via Restart).
+fn restarts_gift(gift: bool, restarts: u8, from: Screen, effects: &[Effect]) -> bool {
+    gift && restarts == 0 && from == Screen::Pause && effects.contains(&Effect::NewPlay)
+}
+
+/// A landing that deals a new board keeps the gift only for that first free start over.
+fn land_gift(gift: &mut bool, restarts: &mut u8, from: Screen, effects: &[Effect]) {
+    if !effects.is_empty() {
+        *gift = restarts_gift(*gift, *restarts, from, effects);
+        *restarts += *gift as u8;
+    }
 }
 
 /// A legal swap's cost: one move from the bank, none on the welcome-back gift (#301).
@@ -828,7 +839,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     let targets = gauge_targets(pl, u);
     for g in jewel::step_dust(&mut pl.dust, &targets, dt, u) {
         if let Some(f) = pl.arrived_motes.get_mut(g) {
-            *f += 1; // 7 motes per jewel; a blocker's chip counts from the board, so its dust only lands
+            *f += 1; // jewel::MOTES_PER_GEM motes per jewel; a blocker's chip counts from the board, so its dust only lands
             pl.pulse[g] = 1.0;
         }
     }
@@ -1231,7 +1242,6 @@ async fn main() {
         Ok("apps") => Screen::Apps { from_settings: false },
         Ok("focusrun") => Screen::FocusRun,
         Ok("focusdone") => Screen::FocusDone,
-        Ok("potsheet") => Screen::PotSheet,
         Ok("bloom") => Screen::Bloom,
         Ok("feed") => Screen::Feed,
         Ok("herbarium") => Screen::Herbarium,
@@ -1255,7 +1265,7 @@ async fn main() {
         Ok(b) if screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
             Screen::Onboard(screen::Beat::ALL.into_iter().find(|x| format!("{x:?}").eq_ignore_ascii_case(b)).unwrap_or(screen::Beat::Sky))
         }
-        _ => match screen::first(save.bumbleina.is_some(), save.gifted, save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
+        _ => match screen::first(store.unreadable, save.bumbleina.is_some(), save.gifted, save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
             Screen::Main if resumed => Screen::Pause, // a moment over the board before it plays on
             first => first,
         },
@@ -1292,6 +1302,7 @@ async fn main() {
     let mut feed_pick = (0, None, false);
     let mut life = log::Life::new(settled);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
+    let mut gift_restarts = 0u8; // free "start over"s this gift has used
     let mut gift = pl.rec.gift; // (a resumed run keeps it) that level is the break's welcome-back spell: free, no move drawn from the bank (#301)
     let mut me = save.bumbleina.clone().unwrap_or_default();
     // desktop testing (with SIGILS_BANK): SIGILS_THEY=1 makes Bumbleina they/them, to shoot copy that fills pronouns
@@ -1320,8 +1331,7 @@ async fn main() {
     let art = art.join().expect("art decode");
     screens::set_scenes(&art);
     chibi::warm(her, sprites.join().expect("sprite decode"));
-    // the pot sheet's (seed card, mana colour), and what the last level paid into the garden
-    let mut pot_pick = (0, coven_meta::garden::GREEN);
+    // what the last level paid into the garden
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
     // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
     let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok()).filter(|_| test_run);
@@ -1346,7 +1356,7 @@ async fn main() {
         let named = v.split(',').filter_map(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.trim().replace('_', " ")));
         save.garden.pots.iter_mut().zip(named).for_each(|(p, s)| *p = Some(coven_meta::garden::Bud::Plant(s)));
     }
-    // desktop testing (with SIGILS_BANK): SIGILS_SEED=bok_choy puts that seed first, for PotSheet's preview, and is the seed a won level shows
+    // desktop testing (with SIGILS_BANK): SIGILS_SEED=bok_choy is the seed a won level shows
     let test_seed = std::env::var("SIGILS_SEED").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " ")));
     if let Some(s) = test_seed {
         save.garden.seeds.insert(0, s);
@@ -1559,7 +1569,7 @@ async fn main() {
             }
             y += step;
         }
-        (out, pts, 0usize, 0u8, get_time(), mode, save.clone(), 0usize, (false, None::<String>), String::new(), (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me.clone()))
+        (out, pts, 0usize, 0u8, get_time(), mode, save.clone(), 0usize, (false, None::<String>), String::new(), (bloom_pick, feed_pick, focus_pick, herb, me.clone()))
     });
     let mut tour = tour::Tour::from_env(test_run);
     loop {
@@ -1575,7 +1585,7 @@ async fn main() {
             if *phase == 0 && idle && now - *t0 > if *k == 0 { 2.5 } else { 0.35 } {
                 if *k == 0 {
                     // the opening state is whatever settled, so SIGILS_END's Win and Lose count too
-                    (*m0, *s0, *locals) = (mode, save.clone(), (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me.clone()));
+                    (*m0, *s0, *locals) = (mode, save.clone(), (bloom_pick, feed_pick, focus_pick, herb, me.clone()));
                     ghost_snap = Some((pl.clone(), idx, seed, clock.clone(), nudge, one_more, paid));
                 }
                 *sfx0 = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed);
@@ -1595,7 +1605,7 @@ async fn main() {
                 if now - *t0 > 0.6 {
                     let sound = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed) > *sfx0;
                     let saved = save != *s0;
-                    let picked = (pot_pick, bloom_pick, feed_pick.0, focus_pick, herb, me.clone()) != (locals.0, locals.1, locals.2.0, locals.3, locals.4, locals.5.clone());
+                    let picked = (bloom_pick, feed_pick.0, focus_pick, herb, me.clone()) != (locals.0, locals.1.0, locals.2, locals.3, locals.4.clone());
                     let (x, y) = pts[*k];
                     log_.push_str(&format!("{x}\t{y}\t{}\t{}\t{}\t{}\t{}\t{:?}\n", seen.0 as u8, sound as u8, seen.1.is_some() as u8, saved as u8, picked as u8, seen.1.clone().unwrap_or_default()));
                     // reset to the opening state
@@ -1604,7 +1614,7 @@ async fn main() {
                         screens::kitchen::open(s0, Some(9.0)); // its mode and picks are thread-locals the reset doesn't restore; held past the opening so lockets take taps
                     }
                     save = s0.clone();
-                    (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me) = locals.clone();
+                    (bloom_pick, feed_pick, focus_pick, herb, me) = locals.clone();
                     if let Some(s) = ghost_snap.clone() {
                         (pl, idx, seed, clock, nudge, one_more, paid) = s;
                         clock.rebase();
@@ -1673,7 +1683,7 @@ async fn main() {
         if show_plants == 4 {
             use coven_meta::garden::{Bud, Crystal, Species, GREEN, PURPLE};
             use plants::Stage::*;
-            use screens::pot_sheet::Cup;
+            use screens::cup::Cup;
             let k = Mock::new();
             let (mint, violet) = (GEMS[GREEN as usize], GEMS[PURPLE as usize]);
             let rows = [Bud::Plant(Species::Pumpkin), Bud::Plant(Species::BokChoy), Bud::Plant(Species::Strawberry), Bud::Crystal(Crystal::Amethyst)];
@@ -1683,8 +1693,8 @@ async fn main() {
                 let cups = [(Cup::Plant(bud, Sprout), "sprout"), (Cup::Plant(bud, Bud), "bud"), (Cup::Plant(bud, Bloom), "bloom"), (end, word)];
                 for (j, (what, label)) in cups.into_iter().enumerate() {
                     let x = 50.0 + j as f32 * 96.67;
-                    let glow = if j < 3 { screens::pot_sheet::bud_glow(bud) } else { glow };
-                    screens::pot_sheet::cup(&jw, [&plants, &mushrooms, &crystals], k.p(x, y), 0.85 * k.m, glow, what);
+                    let glow = if j < 3 { screens::cup::bud_glow(bud) } else { glow };
+                    screens::cup::cup(&jw, [&plants, &mushrooms, &crystals], k.p(x, y), 0.85 * k.m, glow, what);
                     text(Style::Caption.px(12.0 * k.m).tint(LABEL), label, vec2(k.p(x, 0.0).x, k.p(0.0, y + 16.0).y), 0.5);
                 }
             }
@@ -1844,7 +1854,6 @@ async fn main() {
             Screen::FocusDone => {
                 evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, &bee));
             }
-            Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
@@ -1868,7 +1877,11 @@ async fn main() {
             }
             Screen::Onboard(beat) => evs.extend(screens::onboard::draw(beat, &mut me, &mut save, &store, &jw, &bee)),
             Screen::BreakOver => {
+                let was = gift;
                 evs.extend(screens::break_over::draw(&mut save, &store, clock.now, &mut one_more, &mut gift, &jw, &bee));
+                if gift && !was {
+                    gift_restarts = 0;
+                }
                 screens::poke::at(&me, Mock::new().r(65.0, 95.0, 260.0, 200.0));
             }
             _ => {
@@ -2007,10 +2020,11 @@ async fn main() {
                             ev
                         }
                     },
-                    Screen::Pause => screens::pause::draw(&mut save.sounds, &jw),
+                    Screen::Pause => screens::pause::draw(&mut save.sounds, gift && gift_restarts > 0, &jw),
                     Screen::Win => screens::win::draw(&pl, &b, (&save, levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
                     Screen::OutOfMoves => screens::lose::draw(&pl, paid.1, &jw, &bee),
                     Screen::BankEmpty => screens::bank_empty::draw(&jw, &bee, &save),
+                    Screen::SaveUnreadable => screens::save_unreadable::draw(&jw),
                     _ => None,
                 });
                 if mode == Screen::BankEmpty && !nudge {
@@ -2065,10 +2079,9 @@ async fn main() {
         if is_key_pressed(KeyCode::Back) {
             evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
         }
-        let restart_gift = restarts_gift(gift, mode, &evs);
         if let Some((to, effects)) = flow.step(mode, exit_dt(&flow, get_frame_time()), evs, card, route) {
+            land_gift(&mut gift, &mut gift_restarts, mode, &effects); // any other new board is never the gift
             for e in effects {
-                gift = restart_gift && e == Effect::NewPlay; // any other new board is never the gift
                 if e == Effect::NewLevel {
                     idx = (idx + 1) % levels.len();
                     // Win and LevelStart are both board screens, so drop the board track here or music_slot keeps it
@@ -2124,10 +2137,13 @@ async fn main() {
             }
             from = screens::garden::opened_from(from, mode, to);
             if to == Screen::BarnPlace && mode != to {
-                screens::barn::open(page_pin(), save.barn.first_ready(save.progress.level().max(coven_meta::barn::Animal::Hen.arrives())));
+                screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) });
             }
             if to == Screen::CavesPlace && mode != to {
                 screens::caves::open(page_pin());
+            }
+            if to == Screen::Feed && mode != to {
+                log::log("feed_open", &format!("food_held={}", screens::feed::bowls(&save)));
             }
             if to == Screen::KitchenPlace && mode != to {
                 screens::kitchen::open(&save, page_pin());
@@ -2618,9 +2634,34 @@ mod tests {
     #[test]
     fn start_over_keeps_the_gift_but_try_again_ends_it() {
         assert_eq!(screen::next(Screen::Pause, Event::Restart, false), (Screen::LevelStart, vec![Effect::NewPlay]));
-        assert!(restarts_gift(true, Screen::Pause, &[Event::Restart]));
-        assert!(!restarts_gift(false, Screen::Pause, &[Event::Restart]), "a paid board stays paid");
-        assert!(!restarts_gift(true, Screen::OutOfMoves, &[Event::TryAgain]), "the gift was one go");
+        assert!(restarts_gift(true, 0, Screen::Pause, &[Effect::NewPlay]));
+        assert!(!restarts_gift(true, 1, Screen::Pause, &[Effect::NewPlay]), "one free restart per gift");
+        assert!(!restarts_gift(false, 0, Screen::Pause, &[Effect::NewPlay]), "a paid board stays paid");
+        let (_, try_again) = screen::next(Screen::OutOfMoves, Event::TryAgain, false);
+        assert!(!restarts_gift(true, 0, Screen::OutOfMoves, &try_again), "the gift was one go");
+    }
+
+    #[test]
+    fn the_free_start_over_lands_free_once_through_flow() {
+        let (mut gift, mut restarts, mut bank) = (true, 0u8, coven_meta::MoveBank { moves: 5 });
+        for (round, free) in [(1, true), (2, false)] {
+            // Pause → start over: the tap is on frame one, the landing comes frames later with no events (#1027)
+            let mut f = screen::Flow::new();
+            f.since = 1.0;
+            let mut landed = vec![];
+            for i in 0..20 {
+                let mode = if landed.is_empty() { Screen::Pause } else { Screen::LevelStart };
+                let evs = if i < 3 { vec![Event::Restart] } else { vec![] };
+                if let Some((to, effects)) = f.step(mode, 0.05, evs, None, |e| screen::next(mode, e, false)) {
+                    land_gift(&mut gift, &mut restarts, mode, &effects);
+                    landed.push(to);
+                }
+            }
+            assert_eq!(landed, vec![Screen::LevelStart]);
+            assert_eq!(gift, free, "start over #{round}");
+            draw_swap(&mut bank, gift); // a swap on the free restarted board draws nothing (#1010)
+            assert_eq!(bank.moves, if free { 5 } else { 4 }, "start over #{round}");
+        }
     }
 
     #[test]
