@@ -177,7 +177,7 @@ fn reveal(jw: &Jewels, r: Rect, m: f32, t: f32, now: f32) {
     let u = (t - 0.7) / 1.5;
     if (0.0..1.0).contains(&u) {
         let c = vec2(r.center().x - 78.0 * m, r.bottom() - 210.0 * m);
-        shimmer(jw, c, 40.0 * m * (u * std::f32::consts::PI).sin().max(0.1), if screen::reduced() { 0.0 } else { now });
+        shimmer(jw, c, 40.0 * m * (u * std::f32::consts::PI).sin().max(0.1), if motion::reduced() { 0.0 } else { now });
     }
 }
 
