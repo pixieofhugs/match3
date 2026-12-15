@@ -9,6 +9,8 @@ macro_rules! clips {
     ($($n:literal),* $(,)?) => { [$(($n, include_bytes!(concat!("../audio/", $n, ".ogg")) as &[u8])),*] };
 }
 
+pub const POUR_MANA: &str = "pour-mana";
+
 const CLIPS: [(&str, &[u8]); 46] = clips!(
     "swap-1", "swap-2", "swap-back", "pop-0", "pop-1", "pop-2", "pop-3", "pop-4", "reshuffle",
     "praise-sweet", "praise-lovely", "praise-wonderful", "praise-magical", "praise-iconic",
