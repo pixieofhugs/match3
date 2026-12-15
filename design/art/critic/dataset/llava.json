@@ -1442,6 +1442,20 @@
   ]
  },
  {
+  "id": "props-picks__stove3",
+  "image": "images/props-picks__stove3.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this stove for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
   "id": "props-picks__apron1",
   "image": "images/props-picks__apron1.jpg",
   "conversations": [
@@ -6040,6 +6054,20 @@
    {
     "from": "human",
     "value": "<image>\nWould Molly accept this basket full for her cozy anime match-3 game? Answer accept or reject with the reason."
+   },
+   {
+    "from": "gpt",
+    "value": "accept"
+   }
+  ]
+ },
+ {
+  "id": "perfect-test__OV",
+  "image": "images/perfect-test__OV.jpg",
+  "conversations": [
+   {
+    "from": "human",
+    "value": "<image>\nWould Molly accept this perfect dish overlay for her cozy anime match-3 game? Answer accept or reject with the reason."
    },
    {
     "from": "gpt",

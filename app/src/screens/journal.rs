@@ -61,6 +61,11 @@ fn seed_seal(jw: &Jewels, sd: Vec2, m: f32, answered: bool, elapsed: f32, calm: 
     }
 }
 
+/// A reply made this visit goes Back after 2.15 s, unless a new unlock's card is waiting on the page.
+fn written_back_done(written_here: bool, elapsed: f32, news_empty: bool) -> bool {
+    written_here && elapsed >= 2.15 && news_empty
+}
+
 /// `day` is today (6am to 6am).
 pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: u64, jw: &Jewels) -> Option<Event> {
     let mut k = Mock::new();
@@ -129,7 +134,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
             remaining = remaining.saturating_sub(line.chars().count());
         }
         // Keep a new unlock's card on the page. Reopening an old entry never starts an exit.
-        if WRITTEN_AT.get().is_some() && elapsed >= 2.15 && save.news().is_empty() {
+        if written_back_done(WRITTEN_AT.get().is_some(), elapsed, save.news().is_empty()) {
             ev = Some(Event::Back);
         }
     } else {
@@ -260,4 +265,17 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         }
     }
     ev
+}
+
+#[cfg(test)]
+mod tests {
+    use super::written_back_done;
+
+    #[test]
+    fn write_back_holds_then_leaves() {
+        assert!(!written_back_done(true, 2.14, true), "no Back before 2.15 s");
+        assert!(written_back_done(true, 2.15, true), "Back after it");
+        assert!(!written_back_done(true, 9.0, false), "held while news is waiting");
+        assert!(!written_back_done(false, f32::INFINITY, true), "an old page never exits");
+    }
 }

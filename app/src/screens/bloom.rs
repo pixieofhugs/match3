@@ -42,7 +42,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
 
     // a rare seed's own reveal: the packet glows in its rarity's gem, then opens on the bloom
     if !b.seen && rarity != Rarity::Common && !pick.1 {
-        let gem = super::pot_sheet::RARITY_GEM[rarity as usize];
+        let gem = super::cup::RARITY_GEM[rarity as usize];
         // a rare bud, about to open in its cup: it glows in its rarity, and you help it bloom
         if header(jw, &k, &format!("a {} bud!", rarity.name()), true, None) {
             return Some(Event::Back);
@@ -56,7 +56,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
             jw.glow(p, 14.0 * m, fade(jewel::GEMS[gem as usize], 0.8));
             jewel::sparkle(p, 6.0 * m, 0.0, WHITE);
         }
-        super::pot_sheet::cup(jw, art, k.p(195.0, 470.0), 1.9 * m * pulse, jewel::GEMS[gem as usize], super::pot_sheet::Cup::Plant(bud, Stage::Bud));
+        super::cup::cup(jw, art, k.p(195.0, 470.0), 1.9 * m * pulse, jewel::GEMS[gem as usize], super::cup::Cup::Plant(bud, Stage::Bud));
         text(Style::Body.px(17.0 * m).tint(BLUSH), "tap to help it bloom", vec2(cx, y(540.0)), 0.5);
         if tapped(k.r(60.0, 200.0, 270.0, 360.0)) {
             pick.1 = true;
@@ -81,8 +81,8 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     jw.glow(c, 170.0 * m, GLOW_LAVENDER.with_alpha(0.35));
     let turn = now * TAU / 90.0;
     dotted(&(0..96).map(|i| c + Vec2::from_angle(i as f32 * TAU / 96.0 + turn) * 128.0 * m).collect::<Vec<_>>(), 6.0 * m, 0.9 * m, fade(SILVER, 0.5));
-    let glow = super::pot_sheet::bud_glow(bud);
-    super::pot_sheet::cup(jw, art, k.p(195.0, 420.0), 2.0 * m, glow, super::pot_sheet::Cup::Plant(bud, Stage::Bloom));
+    let glow = super::cup::bud_glow(bud);
+    super::cup::cup(jw, art, k.p(195.0, 420.0), 2.0 * m, glow, super::cup::Cup::Plant(bud, Stage::Bloom));
     if b.shimmer {
         shimmer(jw, k.p(195.0, 250.0), 80.0 * m, now);
     }
@@ -150,11 +150,11 @@ pub(crate) fn packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: f32, seed: cove
         Edamame | Watermelon | BokChoy => LEAF_PALE,
         _ => TIN_MINT,
     };
-    let gem = super::pot_sheet::RARITY_GEM[seed.rarity() as usize] as usize;
+    let gem = super::cup::RARITY_GEM[seed.rarity() as usize] as usize;
     let foil = if seed.rarity() == Rarity::Common { SILVER } else { LIGHT[gem] };
     crate::ui::plant_fx::packet_paper(c, s, dye, foil, open);
     let bud = Bud::Plant(seed);
-    if let Some((set, i)) = super::pot_sheet::art_of(art, bud) {
+    if let Some((set, i)) = super::cup::art_of(art, bud) {
         let h = set.bloom_h_fit(i, 50.0 * s, 51.0 * s);
         set.draw(i, Stage::Bloom, c + vec2(0.0, 9.0 * s + h * 0.5), h);
     } else {

@@ -43,7 +43,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // the won seed as its sprout, for the "plant <crop>" locket
-    let sprout = |s: coven_meta::garden::Species, at: Vec2, h: f32| screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, at + vec2(0.0, h * 0.12), h);
+    let sprout = |s: coven_meta::garden::Species, at: Vec2, h: f32| screens::cup::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, at + vec2(0.0, h * 0.12), h);
     let t = win_pin().unwrap_or(pl.end_t);
     let (w, h) = (screen_width(), screen_height());
     let fade_in = (t / 0.35).min(1.0);
@@ -60,7 +60,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     // what it made: the seed as a seed packet in its rarity ring, the top two mana colours, and the spare sparks its leftover moves paid as bonus mana (#853)
     let mut loot: Vec<(Option<u8>, String)> = Vec::new();
     if let Some(s) = paid.0 {
-        loot.push((Some(screens::pot_sheet::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
+        loot.push((Some(screens::cup::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
     }
     // each paid colour stamps its own pay, so the stamps and the spare sparks add up to the real total (#979)
     let base = coven_meta::garden::win_pay(pl.game.cleared, coven_meta::garden::WIN_MANA);
@@ -72,7 +72,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     // 78 mock px apart, closer when more stamps than fit the card
     let pitch = 78.0_f32.min(330.0 / n);
     // a species without art keeps its rarity gem and the Seeds icon
-    let seeded = paid.0.filter(|&s| screens::pot_sheet::has_art(coven_meta::garden::Bud::Plant(s)));
+    let seeded = paid.0.filter(|&s| screens::cup::has_art(coven_meta::garden::Bud::Plant(s)));
     let rang = stamps_crossed(STAMPED.replace(t), t, loot.len());
     for (j, (gem, label)) in loot.iter().enumerate() {
         let slot = k.p(195.0 + (j as f32 - (n - 1.0) / 2.0) * pitch, 428.0);
@@ -93,6 +93,9 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
                 let k = 0.36 * m;
                 let q = p - vec2(0.0, 4.0 * k);
                 screens::bloom::packet(jw, art, q, k, s, 0.0);
+                if pl.hard && s.rarity() as usize >= 2 {
+                    screens::bloom::shimmer(jw, p, 23.0 * m, now); // a hard win paid starlit or better (#885)
+                }
             }
             _ => draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SILVER),
         }

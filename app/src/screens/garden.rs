@@ -65,7 +65,7 @@ pub fn pin_moment(t: f32) {
 pub fn back_to(from: Option<Screen>, mode: Screen, to: Screen) -> Screen {
     use Screen::*;
     match (mode, to, from) {
-        (PotSheet | Herbarium | Feed | Bloom | FocusSetup, Main, Some(p)) => p,
+        (Herbarium | Feed | Bloom | FocusSetup, Main, Some(p)) => p,
         (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed))) => p,
         _ => to,
     }
@@ -77,7 +77,7 @@ pub fn opened_from(from: Option<Screen>, mode: Screen, to: Screen) -> Option<Scr
     use Screen::*;
     let place = matches!(mode, GardenPlace | KitchenPlace | CavesPlace | BarnPlace);
     match (mode, to) {
-        (_, PotSheet | Herbarium | Feed | Bloom) if place && from != Some(to) => Some(mode), // a back onto the opener spends the memory
+        (_, Herbarium | Feed | Bloom) if place && from != Some(to) => Some(mode), // a back onto the opener spends the memory
         (GardenPlace | BankEmpty, FocusSetup) => Some(mode),
         (Pause | BankEmpty, GardenPlace) => Some(mode),
         (Feed, GardenPlace) => from.is_none().then_some(Feed), // Garden opened from Feed backs to it, but never loops
@@ -95,7 +95,7 @@ const CRYSTAL_GROUND: [[f32; 3]; 6] = [[0.771, 0.827, 0.848], [0.783, 0.842, 0.8
 
 /// A bud with its own ground cut off, the cut line sitting on `seat`; `h` is how tall its bloom would be.
 pub(super) fn grown(art: [&Plants; 3], bud: Bud, stage: Stage, seat: Vec2, h: f32) {
-    let Some((set, i)) = super::pot_sheet::art_of(art, bud) else { return };
+    let Some((set, i)) = super::cup::art_of(art, bud) else { return };
     let frac = match bud {
         Bud::Crystal(_) => CRYSTAL_GROUND[i],
         Bud::Plant(s) if matches!(s.info().1, Category::Mushrooms) => MUSH_GROUND[i],
@@ -654,7 +654,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3],
     let base = bed - vec2(-wiggle, (1.0 + hop) * m);
     let h = 150.0 * m * press * (1.0 - squash + (now * 1.4).sin() * 0.008) * arrive * tuck * spring * (1.0 - dip);
     match bud {
-        Some(b) if h > 1.0 => grown(art, b, stage, base, super::pot_sheet::bloom_h_fit(art, b, h, 210.0 * m)),
+        Some(b) if h > 1.0 => grown(art, b, stage, base, super::cup::bloom_h_fit(art, b, h, 210.0 * m)),
         Some(_) => {}
         None if planting.is_some() => {}
         None => {
@@ -701,7 +701,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3],
             }
         }
     }
-    super::pot_sheet::rain_cloud(jw, cc, 0.85 * m, GEMS[GREEN as usize], if let Some(t) = planting { t >= RAIN_START } else { raining }, now);
+    super::cup::rain_cloud(jw, cc, 0.85 * m, GEMS[GREEN as usize], if let Some(t) = planting { t >= RAIN_START } else { raining }, now);
     chibi::draw(bee.art, chibi::Act::Garden, k.r(210.0, 173.0, 110.0, 127.0)); // by the rain cloud, watering the plot; every art's wing tip stays inside the arch
     place::hero_frame(jw, &pts, GREEN as usize, m, now);
 }
@@ -712,34 +712,6 @@ fn soil_mound(c: Vec2, w: f32, m: f32, now: f32) {
     draw_ellipse(c.x, c.y, w, w * 0.42, 0.0, SOIL);
     draw_ellipse(c.x - w * 0.15, c.y - w * 0.12, w * 0.5, w * 0.16, 0.0, SOIL_HI);
     jewel::sparkle(c - vec2(0.0, w * 0.35), w * 0.4 * (0.7 + 0.3 * (now * 2.4).sin()), 0.0, fade(jewel::LIGHT[3], 0.9));
-}
-
-/// The seed tin at the end of the row: a mint tin with a gold lid, `packets` (0 to 3) seed packets peeking out. Opens planting.
-/// With none, the tin is open and empty: a dark mouth above the lid.
-pub(super) fn seed_tin(jw: &Jewels, c: Vec2, r: f32, m: f32, packets: usize) {
-    jw.glow(c, r * 1.6, fade(GEMS[GREEN as usize], 0.3));
-    for (j, col) in [PARCHMENT, PACKET_PINK, PACKET_GREEN].iter().enumerate().take(packets) {
-        let x = c.x + (j as f32 - 1.0) * r * 0.42;
-        let top = c.y - r * if j == 1 { 1.02 } else { 0.9 };
-        let p = Rect::new(x - r * 0.2, top, r * 0.4, r * 0.7);
-        rrect_fill(Rect::new(p.x - 1.2 * m, p.y - 1.2 * m, p.w + 2.4 * m, p.h + 2.4 * m), 2.5 * m, |_| OUTLINE);
-        rrect_fill(p, 2.0 * m, |_| *col);
-        draw_circle(p.center().x, p.y + p.h * 0.32, r * 0.08, [GEMS[1], GEMS[0], GEMS[3]][j]);
-    }
-    let body = Rect::new(c.x - r * 0.85, c.y - r * 0.3, r * 1.7, r * 1.0);
-    rrect_fill(Rect::new(body.x - 2.0 * m, body.y - 2.0 * m, body.w + 4.0 * m, body.h + 4.0 * m), 9.0 * m, |_| OUTLINE);
-    rrect_fill(body, 8.0 * m, |u| mix(TIN_MINT, TIN_MINT_DEEP, u));
-    rrect_fill(Rect::new(body.x - 2.0 * m, body.y - 1.0 * m, body.w + 4.0 * m, r * 0.22), 4.0 * m, |u| mix(TIN_LID, BRASS, u));
-    if packets == 0 {
-        draw_ellipse(c.x, body.y - 1.0 * m, r * 0.85, r * 0.17, 0.0, OUTLINE);
-        draw_ellipse(c.x, body.y - 1.0 * m, r * 0.78, r * 0.12, 0.0, mix(OUTLINE, TIN_MINT_DEEP, 0.5)); // a dark, hollow mouth
-    }
-    let lc = vec2(c.x, body.y + body.h * 0.6);
-    draw_ellipse(lc.x, lc.y, r * 0.5, r * 0.26, 0.0, TIN_LABEL);
-    // a sprout on the label
-    draw_line(lc.x, lc.y + r * 0.14, lc.x, lc.y - r * 0.06, 1.4 * m, GRASS_DEEP);
-    draw_ellipse(lc.x - r * 0.1, lc.y - r * 0.08, r * 0.11, r * 0.06, -30.0, GRASS);
-    draw_ellipse(lc.x + r * 0.1, lc.y - r * 0.1, r * 0.11, r * 0.06, 30.0, GRASS);
 }
 
 /// A stand-in piece of harvest (a little faceless fruit) centred on `c`, `w` wide, until the faceless harvest art lands.
@@ -1047,14 +1019,14 @@ mod tests {
     }
 
     #[test]
-    fn planting_and_the_herbarium_close_back_to_the_garden_that_opened_them() {
+    fn the_herbarium_closes_back_to_the_garden_that_opened_them() {
         use Screen::*;
-        let opened = opened_from(None, GardenPlace, PotSheet);
-        assert_eq!(back_to(opened, PotSheet, Main), GardenPlace);
-        assert_eq!(opened_from(opened, PotSheet, GardenPlace), None, "back at the Garden, the memory is spent");
+        let opened = opened_from(None, GardenPlace, Herbarium);
+        assert_eq!(back_to(opened, Herbarium, Main), GardenPlace);
+        assert_eq!(opened_from(opened, Herbarium, GardenPlace), None, "back at the Garden, the memory is spent");
         // opened from Main, or left some other way, they still close to Main
         assert_eq!(back_to(opened_from(None, Main, Herbarium), Herbarium, Main), Main);
-        assert_eq!(back_to(opened, PotSheet, FocusDone), FocusDone);
+        assert_eq!(back_to(opened, Herbarium, FocusDone), FocusDone);
     }
 
     #[test]
@@ -1181,7 +1153,7 @@ mod tests {
         save.garden.blooms.iter_mut().for_each(|b| b.seen = true);
         // the plate's label and the hero's tap both come from `act`, so an empty plot, a growing one and a bloom agree
         assert_eq!((act(&save.garden, 0), act(&save.garden, 1), act(&save.garden, 2)), (Act::Plant, Act::Focus, Act::Harvest));
-        assert_eq!(perform(&mut save, 0, Act::Plant, 0.0), None, "the tray is already there: no PotSheet (#656)");
+        assert_eq!(perform(&mut save, 0, Act::Plant, 0.0), None, "the tray is already there: no PotSheet screen (#656)");
         assert_eq!(perform(&mut save, 1, Act::Focus, 0.0), Some(Event::OpenFocus));
         save.garden.blooms[0].seen = false;
         assert_eq!(act(&save.garden, 2), Act::Look);

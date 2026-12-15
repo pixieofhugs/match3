@@ -121,7 +121,7 @@ fn sockets_lit(n: u32) -> usize {
 }
 
 /// `pick` is (minutes wound, finger on the dial, the stop held past the top), kept by the caller between visits. `access`: usage access is granted.
-pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (access, ask_exact): (bool, bool), labels: &HashMap<String, String>, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = header(jw, &k, "focus", true, None).then_some(Event::Back);
@@ -179,6 +179,12 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, acces
         jewel::sparkle(vec2(seal.rect().right() + 2.0 * m, y - 6.0 * m), 9.0 * m, 0.0, CREAM);
         if seal.draw().tapped {
             ev = Some(Event::OpenSeal);
+        }
+    } else if ask_exact {
+        // once: the Settings page opens on this tap, never unasked (#999)
+        let (x, y) = (k.p(195.0, 0.0).x, k.p(0.0, SEAL_LINK_Y).y);
+        if Link::new("so my bell rings right on time, let me keep the clock", vec2(x, y), 13.0 * m, 0.5).draw().tapped {
+            crate::platform::open_exact_alarm_settings();
         }
     }
 

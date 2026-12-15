@@ -115,14 +115,20 @@ fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mu
     text(Style::Label.px(15.0 * m).tint(if answered { STAR_GOLD } else { SILVER }), "welcome-back spell", k.p(195.0, 716.0), 0.5);
     text(Style::Small.px(11.5 * m).tint(LABEL), "a gift · no moves spent", k.p(195.0, 738.0), 0.5);
     if tap {
-        if let Some(s) = save.focus.as_mut() {
-            s.welcomed = true; // one per break
-        }
+        welcomed(save);
         store.write(save);
         (*one_more, *gift) = (true, true);
         return Some(Event::OpenLevel);
     }
     None
+}
+
+/// She is welcomed back, one per break; the break's lessons end here too, since a relaunch after the break skips FocusDone (#902).
+fn welcomed(save: &mut Save) {
+    if let Some(s) = save.focus.as_mut() {
+        s.welcomed = true;
+    }
+    super::focus_done::taught(save);
 }
 
 /// The card is due once the break has run out, unless "one more level" is still being played or the sealed bonus is waiting to be tapped.
@@ -192,9 +198,19 @@ mod tests {
         let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         save.focus = Some(s.clone());
         assert_eq!(due(&save, 1000 + 120, false), Some(Screen::BreakOver));
-        s.bonus = Some(Bonus { first_ever: 0, first_day: 0, comeback: 0, roll_due: true, roll: None, sigils: [0; 6] });
+        s.bonus = Some(Bonus { first_ever: 0, first_day: 0, comeback: 0, roll_due: true, roll: None, sigils: [0; 6], seed: None });
         save.focus = Some(s);
         assert_eq!(due(&save, 1000 + 120, false), None);
+    }
+
+    #[test]
+    fn the_welcome_ends_the_break_lessons() {
+        // relaunched after a face-down break: FocusDone never drew, so the welcome must mark them (#902)
+        let mut save = Save::new();
+        save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
+        welcomed(&mut save);
+        assert!(save.focus.as_ref().is_some_and(|s| s.welcomed));
+        assert!(["focus:break", "focus:buzz"].iter().all(|id| !coven_meta::tutorial::due(&save, id)));
     }
 
     #[test]
