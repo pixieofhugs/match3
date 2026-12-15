@@ -5,8 +5,10 @@ use crate::ui::local::Local;
 
 /// Focus mana (sky, the focus gem's colour): liquid starlight rising to `f` in a glass orb of radius `r`, with a
 /// moving surface, motes drifting up through it and a gold crest near full. `surge` lifts the wave as a star lands.
-/// `par` is the par line as a fraction of the glass (#1007): the mana above it is gold.
-pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, par: Option<f32>, m: f32) {
+/// `par` is the par line as a fraction of the glass (#1007): the mana above it is gold. `tint` fills it in that gem's colour (an attuned focus, #449).
+#[allow(clippy::too_many_arguments)]
+pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, par: Option<f32>, tint: Option<usize>, m: f32) {
+    let (deep, mid) = tint.map_or((MANA_DEEP, MANA_MID), |g| (mix(GEMS[g], BLACK, 0.45), mix(GEMS[g], WHITE, 0.1)));
     let par_y = par.map(|p| c.y + r - 2.0 * r * p);
     draw_circle(c.x, c.y, r + 10.5 * m, SILVER_DEEP); // the silver rim, light from the top
     draw_circle_lines(c.x, c.y, r + 8.0 * m, 3.0 * m, TITLE);
@@ -20,7 +22,7 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, par: Option<f32>, m
         let u = ((c.y + r - y) / (2.0 * r)).clamp(0.0, 1.0); // 0 at the bottom of the orb
         let top = ((c.y + r - level) / (2.0 * r)).max(0.01);
         let v = (u / top).min(1.0); // 0 at the bottom of the mana, 1 at its surface
-        let blue = if v < 0.8 { mix(MANA_DEEP, MANA_MID, v / 0.8) } else { mix(MANA_MID, crest, (v - 0.8) / 0.2) };
+        let blue = if v < 0.8 { mix(deep, mid, v / 0.8) } else { mix(mid, crest, (v - 0.8) / 0.2) };
         // above par the mana is gold: honey at the boundary, bright at the surface; a soft few px blend between
         match par_y {
             Some(py) => {
@@ -109,6 +111,12 @@ pub fn par_fizz(jw: &Jewels, c: Vec2, r: f32, f: f32, age: f32, m: f32) {
         let q = vec2(c.x + (jewel::hash(9500, i) - 0.5) * 2.0 * h, y0 - (14.0 + 20.0 * jewel::hash(9600, i)) * m * k);
         jw.glow(q, (5.0 + 4.0 * jewel::hash(9700, i)) * m, fade(PAR_GOLD_HI, 0.8 * (1.0 - k)));
     }
+}
+
+/// The rune of an attuned focus (#449) at `p`: ringed in its colour and bright.
+pub fn attuned_rune(jw: &Jewels, p: Vec2, gem: usize, m: f32, t: f32) {
+    jw.glow(p, 46.0 * m, fade(GEMS[gem], 0.6 + 0.1 * (t * 2.4).sin()));
+    outline(&circle_pts(p, 25.0 * m, 32), 2.0 * m, mix(GEMS[gem], WHITE, 0.4));
 }
 
 /// Gem `i`'s rune set in a dark socket at `p`, like a jewel in a web: bright and glowing when `on`, dimmed when not.
@@ -287,7 +295,7 @@ pub enum Spell<'a> {
     /// down to 0, the swell and sparkle of one that just lit), and the minutes in the orb.
     Dial { socks: usize, pop: [f32; 6] },
     /// FocusRun: the `lit` stars weave as minutes pay, the newest `age` seconds ago; the orb fills, `orb` written in it.
-    Charging { age: f32, orb: Option<(&'a str, &'a str)> },
+    Charging { age: f32, orb: Option<(&'a str, &'a str)>, tint: Option<usize> },
     /// A spell not cast yet: dim runes and an empty orb, or `orb`'s number and word in it (Level start's moves).
     Unlit(Option<(&'a str, &'a str)>),
     /// The weave as far as `lit` got, the runes and orb filling with it; a whole spell closes its loop. A screen
@@ -392,7 +400,7 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
         jewel::sparkle(h, 15.0 * m * pulse, t * 30.0, WHITE);
     }
     jw.glow(c, rad * (0.6 + 0.47 * f + 0.2 * surge), ORB_HALO.with_alpha(0.3));
-    mana_orb(c, 74.0 * u, f, t, surge, None, u);
+    mana_orb(c, 74.0 * u, f, t, surge, None, if let Spell::Charging { tint, .. } = state { tint } else { None }, u);
     // what the orb says: white with a mana drop over light mana, cream over the empty glass
     let mins = n.to_string();
     let dark = |big: &str, small: &str| {
@@ -421,7 +429,7 @@ pub fn spell_sheet(jw: &Jewels) {
     text(Style::Heading.px(30.0 * m).tint(GALLERY_INK), "The spell", k.p(195.0, 52.0), 0.5);
     let states: [(&str, usize, usize, Spell); 6] = [
         ("Dial", 25, 0, Spell::Dial { socks: 5, pop: [0.0; 6] }),
-        ("Charging", 25, 14, Spell::Charging { age: 0.3, orb: Some(("10:59", "+14 moves")) }),
+        ("Charging", 25, 14, Spell::Charging { age: 0.3, orb: Some(("10:59", "+14 moves")), tint: None }),
         ("Unlit", 10, 0, Spell::Unlit(Some(("20", "moves")))),
         ("Unlit, woven", 25, 25, Spell::Unlit(None)),
         ("Lit", 10, 10, Spell::Lit),

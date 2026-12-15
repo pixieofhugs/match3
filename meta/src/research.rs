@@ -80,17 +80,36 @@ impl Research {
     }
 
     /// A settled session's paid minutes: every running tube studies; a finished one learns its blueprint and empties.
-    pub fn credit(&mut self, min: u32) {
+    /// Returns how many finished.
+    pub fn credit(&mut self, min: u32) -> usize {
+        let mut done = 0;
         for t in self.tubes.iter_mut() {
             let Some(s) = t.study else { continue };
             t.done_min = t.done_min.saturating_add(min);
             if t.done_min >= STUDY_MIN {
                 *t = Tube::default();
+                done += 1;
                 if !self.learned.contains(&s) {
                     self.learned.push(s);
                 }
             }
         }
+        done
+    }
+
+    /// A finished study's attuned bonus (#449): one more blueprint, the first neither learned nor running; with none
+    /// left, half a study's minutes on the other tube. False when there was nothing to give.
+    pub fn bonus(&mut self) -> bool {
+        let running = |r: &Research, s: Study| r.tubes.iter().any(|t| t.study == Some(s));
+        if let Some(s) = Study::ALL.into_iter().find(|&s| !self.learned(s) && !running(self, s)) {
+            self.learned.push(s);
+            return true;
+        }
+        let busy = self.tubes.iter().any(|t| t.study.is_some());
+        if busy {
+            self.credit(STUDY_MIN / 2);
+        }
+        busy
     }
 
     /// The Barn's hook (#448): whether `s`'s home can be built.
