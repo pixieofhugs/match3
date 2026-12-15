@@ -260,7 +260,9 @@ impl Save {
     }
     /// A real first launch (#1131): `new`, walking the wake ladder. `new` stays ladder-free so tests and shots see the whole game.
     pub fn fresh() -> Save {
-        Save { ladder: true, ..Save::new() }
+        let mut s = Save::new();
+        (s.ladder, s.body_charms.garland) = (true, body_charm::starter());
+        s
     }
     /// Saves who she is (first launch's Who, or Create from Settings).
     pub fn meet(&mut self, me: copy::Bumbleina) {
@@ -380,6 +382,16 @@ impl Default for Save {
 mod tests {
     use super::*;
     use coven_core::{parse, Game};
+
+    #[test]
+    fn a_new_save_hangs_water_only_and_an_old_file_still_loads_four() {
+        let names = |s: &Save| s.body_charms.garland.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&Save::fresh()), ["water"]);
+        assert_eq!(body_charm::shelf(&Save::fresh().body_charms.garland).into_iter().map(|c| c.name).collect::<Vec<_>>(), ["stretch", "breathe", "walk", "say hi", "kitchen", "sunshine", "text a friend"]);
+        let mut j: serde_json::Value = serde_json::from_str(&Save::new().to_json()).unwrap();
+        j.as_object_mut().unwrap().remove("body_charms");
+        assert_eq!(names(&Save::from_json(&j.to_string()).unwrap()), ["water", "stretch", "breathe", "walk"]);
+    }
 
     #[test]
     fn a_break_list_of_laundry_and_stretch_pays_only_those() {

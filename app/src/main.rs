@@ -1502,6 +1502,9 @@ async fn main() {
     if env("SIGILS_TOLD").is_some() {
         save.told_news(); // desktop testing: SIGILS_TOLD=1 marks the level-ups so far as told, to shoot FocusDone without one
     }
+    if env("SIGILS_WARD").is_some() {
+        save.woke.push(coven_meta::wake::Wake::Ward); // desktop testing: the Ward wake has come out (#1134)
+    }
     save.progress.reached = env("SIGILS_WINS").unwrap_or(save.progress.reached);
     save.tutorial &= !(test_run && std::env::var("SIGILS_TUTORIAL").as_deref() == Ok("off")); // desktop testing: the tutorial switched off
     // desktop testing (with SIGILS_BANK): SIGILS_MINT=n adds n mint mana, so a shot run can plant from a fresh save
@@ -2396,6 +2399,10 @@ async fn main() {
             }
             if visits_place(to) {
                 save.wins_since_place = 0; // she visited a place (#904)
+            }
+            if matches!(to, Screen::Apps { from_settings: true }) && !coven_meta::wake::woken(&save, coven_meta::wake::Wake::Ward) {
+                save.woke.push(coven_meta::wake::Wake::Ward); // opening the ward from Settings wakes it (#1134)
+                store.write(&save);
             }
             mode = to;
         }

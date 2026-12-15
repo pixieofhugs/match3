@@ -2,6 +2,7 @@
 use super::*;
 use crate::ui::local::Local;
 use coven_meta::focus::{Preset, DEFAULT_PRESET};
+use coven_meta::wake::{woken, Wake};
 use coven_meta::Save;
 use ui::control::{BodyLocket, Lit};
 use std::collections::HashMap;
@@ -32,6 +33,8 @@ pub fn show_card(access: bool) -> bool {
 
 /// The dial's least length; a full turn is an hour.
 const MIN_MINS: u32 = 5;
+/// The first session's dial.
+const FIRST_MINS: u32 = 10;
 
 /// The minutes the dial is wound to when the finger sits `turn` of the way round (0 at the top, clockwise), one
 /// minute a 6°. Past the top it stops at 60 or `MIN_MINS` instead of jumping round: `held` keeps that stop until
@@ -71,6 +74,10 @@ const CARD: [f32; 4] = [16.0, 682.0, 358.0, 78.0];
 /// The seal link's baseline, in the card's slot when the card is gone.
 const SEAL_LINK_Y: f32 = 726.0;
 const BEGIN: [f32; 4] = [36.0, 766.0, 318.0, 62.0];
+// Before the Ward wakes (#1134) there is no mode, ward or card: the garland, the link and Begin close up under the moons.
+const SIMPLE_LIST_Y: f32 = 552.0;
+const SIMPLE_LINK_Y: f32 = 664.0;
+const SIMPLE_BEGIN: [f32; 4] = [36.0, 704.0, 318.0, 62.0];
 
 // This session's break list (#898): a short garland under the ward, up to `PICKS` charms and an "add" slot, in mock px.
 const LIST_Y: f32 = 606.0;
@@ -84,9 +91,9 @@ const TRAY_TOP: f32 = 688.0;
 static TRAY: Local<bool> = Local::new(false);
 
 /// Where slot `j` of `slots` hangs (its hook, then its charm's centre), in mock px.
-fn slot_at(j: usize, slots: usize) -> (Vec2, Vec2) {
+fn slot_at(j: usize, slots: usize, list_y: f32) -> (Vec2, Vec2) {
     let (w, u) = (LIST_PITCH * slots as f32, (j as f32 + 0.5) / slots as f32);
-    let hook = vec2(195.0 - w / 2.0 + u * w, LIST_Y + LIST_SAG * 4.0 * u * (1.0 - u));
+    let hook = vec2(195.0 - w / 2.0 + u * w, list_y + LIST_SAG * 4.0 * u * (1.0 - u));
     (hook, hook + vec2(0.0, LIST_DROP))
 }
 
@@ -99,20 +106,20 @@ fn slot_hit(c: Vec2, m: f32) -> Rect {
 /// above the garland dims under it. A tap on a hung charm takes it down, into the tray; "add" raises the tray; a tray
 /// charm swished up onto the add slot (or tapped) hangs; "new" (always first) opens the charm maker. While the tray
 /// is up it only picks, and `draw` ignores every tap underneath. Returns the maker's event.
-fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32) -> Option<Event> {
+fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32) -> Option<Event> {
     let (m, open) = (k.m, TRAY.get());
     let picks = save.body_charms.picked();
     let avail = save.body_charms.tray();
     let can_add = picks.len() < coven_meta::body_charm::PICKS && !avail.is_empty();
     let slots = picks.len() + usize::from(can_add);
     if open {
-        draw_rectangle(0.0, 0.0, screen_width(), k.p(0.0, LIST_Y - 12.0).y, fade(BLACK, 0.55));
+        draw_rectangle(0.0, 0.0, screen_width(), k.p(0.0, list_y - 12.0).y, fade(BLACK, 0.55));
     }
     let w = LIST_PITCH * slots as f32;
-    _ = garland(k.p(195.0 - w / 2.0, LIST_Y), k.p(195.0 + w / 2.0, LIST_Y), LIST_SAG * m, 3 * slots, 4, m);
+    _ = garland(k.p(195.0 - w / 2.0, list_y), k.p(195.0 + w / 2.0, list_y), LIST_SAG * m, 3 * slots, 4, m);
     let mut gone = None;
     for (j, c) in picks.iter().enumerate() {
-        let (hook, at) = slot_at(j, slots);
+        let (hook, at) = slot_at(j, slots, list_y);
         let at = k.p(at.x, at.y) + vec2((now * 1.1 + j as f32).sin() * 1.2 * m, 0.0);
         if BodyLocket::new(at, LIST_R * m, c).hook(k.p(hook.x, hook.y)).lit(Lit::Suggested).draw(jw).tapped && !open {
             gone = Some((c.name.clone(), at));
@@ -130,7 +137,7 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32) -> Option<Event>
     }
     let mut add = None;
     if can_add {
-        let (hook, c) = slot_at(picks.len(), slots);
+        let (hook, c) = slot_at(picks.len(), slots, list_y);
         let (hook, c) = (k.p(hook.x, hook.y), k.p(c.x, c.y));
         if open {
             jw.glow(c, 36.0 * m, fade(LAMP, 0.4));
@@ -190,9 +197,10 @@ pub fn set_deep(save: &mut Save, deep: bool) {
     }
 }
 
-/// The length she opens on: the last session's, or the default the first time.
+/// The length she opens on: the last session's, or the default the first time (a tiny first win: 10 minutes, #1134).
 pub fn last_length(save: &Save) -> u32 {
-    save.focus.as_ref().map_or(DEFAULT_PRESET.focus_min, |s| (s.focus_secs / 60) as u32).clamp(MIN_MINS, 60)
+    let first = if save.rewards.sessions == 0 { FIRST_MINS } else { DEFAULT_PRESET.focus_min };
+    save.focus.as_ref().map_or(first, |s| (s.focus_secs / 60) as u32).clamp(MIN_MINS, 60)
 }
 
 /// The ward row centred at mock y `cy`: one locket per app that's on (its initial in it), up to five and a "+n",
@@ -256,11 +264,15 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let go = !TRAY.get(); // the tray covers Begin and the card: nothing under it answers
+    let simple = !woken(save, Wake::Ward); // #1134: no gentle/deep, ward or usage card until the Ward wakes
+    let says_ward = save.ladder && !simple && coven_meta::tutorial::due(save, "wake:ward"); // her one line, once
     let mut ev = (header(jw, &k, "focus", true, None) && go).then_some(Event::Back);
     // Bumbleina hovering at the top, her cloud under her
     chibi::draw(bee, chibi::Act::FocusSetup, k.r(BEE[0], BEE[1], BEE[2], BEE[3]));
     let cloud_r = k.r(CLOUD[0], CLOUD[1], CLOUD[2], CLOUD[3]);
-    let line = if save.deep { "only the good stuff, okay?" } else { "let's focus together!" };
+    let line = if says_ward {
+        coven_meta::copy::wake::WARD
+    } else if save.deep { "only the good stuff, okay?" } else { "let's focus together!" };
     super::cloud(&k, cloud_r, &[line], cloud_r.y + 12.0 * m, super::her_face().unwrap_or(k.p(60.0, 130.0)));
 
     // the spell to come, unlit: a full turn is an hour, one waiting star a minute clockwise from the top
@@ -287,17 +299,20 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
     // the break: one moon a minute, no words
     waning_moons(k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
 
-    let picked = control::two_way(&k, 195.0, MODE_Y, ["gentle", "deep"], save.deep).filter(|_| go);
-    // the ward: gentle keeps the listed apps out (silver lockets, dotted ring); deep lets only the listed in (gold, closed)
-    let listed = if save.deep { &save.allow } else { &save.apps };
-    let ward_hit = ward(jw, &k, listed, save.deep, labels, k.p(0.0, WARD_Y).y, now);
-    if let Some(d) = picked {
-        set_deep(save, d);
-    } else if tapped(ward_hit) && go {
-        ev = Some(Event::OpenApps);
+    if !simple {
+        let picked = control::two_way(&k, 195.0, MODE_Y, ["gentle", "deep"], save.deep).filter(|_| go);
+        // the ward: gentle keeps the listed apps out (silver lockets, dotted ring); deep lets only the listed in (gold, closed)
+        let listed = if save.deep { &save.allow } else { &save.apps };
+        let ward_hit = ward(jw, &k, listed, save.deep, labels, k.p(0.0, WARD_Y).y, now);
+        if let Some(d) = picked {
+            set_deep(save, d);
+        } else if tapped(ward_hit) && go {
+            ev = Some(Event::OpenApps);
+        }
     }
+    let (link_y, begin) = if simple { (SIMPLE_LINK_Y, SIMPLE_BEGIN) } else { (SEAL_LINK_Y, BEGIN) };
     // between the ward and Begin: usage access, asked once, here, until it's granted; no popups and no reminders
-    if show_card(access) {
+    if !simple && show_card(access) {
         let card = k.r(CARD[0], CARD[1], CARD[2], CARD[3]);
         sv(card, 16.0 * m, m);
         let x = card.x + 18.0 * m;
@@ -312,7 +327,7 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
     } else if save.roll_due() {
         // the seal link takes the card's place once it's gone; until then Begin still pays the seal
         // (the fonts have no sparkle glyph, so it's drawn after the words)
-        let (x, y) = (k.p(195.0, 0.0).x, k.p(0.0, SEAL_LINK_Y).y);
+        let (x, y) = (k.p(195.0, 0.0).x, k.p(0.0, link_y).y);
         let seal = Link::new("your spell is waiting", vec2(x, y), 13.0 * m, 0.5);
         jewel::sparkle(vec2(seal.rect().right() + 2.0 * m, y - 6.0 * m), 9.0 * m, 0.0, CREAM);
         if seal.draw().tapped && go {
@@ -320,7 +335,7 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
         }
     } else if ask_exact {
         // once: the Settings page opens on this tap, never unasked (#999)
-        let (x, y) = (k.p(195.0, 0.0).x, k.p(0.0, SEAL_LINK_Y).y);
+        let (x, y) = (k.p(195.0, 0.0).x, k.p(0.0, link_y).y);
         let link = Link::new("so my bell rings right on time, let me keep the clock", vec2(x, y), 13.0 * m, 0.5);
         jewel::sparkle(vec2(link.rect().right() + 2.0 * m, y - 6.0 * m), 9.0 * m, 0.0, CREAM);
         if link.draw().tapped && go {
@@ -328,13 +343,16 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
         }
     }
 
-    if Plate::new(k.r(BEGIN[0], BEGIN[1], BEGIN[2], BEGIN[3]), "begin", Gem::SKY).draw(jw).tapped && go {
+    if Plate::new(k.r(begin[0], begin[1], begin[2], begin[3]), "begin", Gem::SKY).draw(jw).tapped && go {
         self::begin(save, n, at);
         ev = Some(Event::Begin);
     }
-    ev = break_list(jw, &k, save, now).or(ev);
+    ev = break_list(jw, &k, save, now, if simple { SIMPLE_LIST_Y } else { LIST_Y }).or(ev);
     if ev.is_some() {
         TRAY.set(false);
+        if says_ward {
+            coven_meta::tutorial::seen(save, "wake:ward");
+        }
     }
     ev
 }
@@ -449,7 +467,7 @@ mod tests {
         }
         // the break list's slots (#898), at most 4, sit between the ward and the card, and the tray starts under them
         for slots in 1..=4 {
-            let hits: Vec<Rect> = (0..slots).map(|j| slot_hit(slot_at(j, slots).1, 1.0)).collect();
+            let hits: Vec<Rect> = (0..slots).map(|j| slot_hit(slot_at(j, slots, LIST_Y).1, 1.0)).collect();
             for (i, h) in hits.iter().enumerate() {
                 assert!(h.y > ward_hit(195.0, WARD_Y, 6, 1.0).bottom() && h.bottom() < CARD[1], "slot {i} of {slots}: {h:?}");
                 assert!(!h.overlaps(&begin) && !h.overlaps(&card) && !h.overlaps(&seal) && !h.overlaps(&pill));
@@ -459,6 +477,24 @@ mod tests {
         assert!(ward_hit(195.0, WARD_Y, 0, 1.0).y > MOONS_Y + 7.0, "the ward sits under the moons");
         const { assert!(MOONS_Y - 7.0 > DIAL_Y + 104.0 + 11.0, "the moons sit under the dial's handle") };
         assert!(begin.bottom() <= 844.0);
+    }
+
+    #[test]
+    fn the_first_session_opens_on_ten_minutes_and_the_simple_column_never_shares_a_tap() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        assert_eq!(last_length(&save), 10);
+        save.rewards.sessions = 1;
+        assert_eq!(last_length(&save), DEFAULT_PRESET.focus_min);
+        let begin = Rect::new(SIMPLE_BEGIN[0], SIMPLE_BEGIN[1], SIMPLE_BEGIN[2], SIMPLE_BEGIN[3]);
+        let link = control::link_hit(16.0, SIMPLE_LINK_Y, 13.0, 358.0, 1.0);
+        assert!(!link.overlaps(&begin) && begin.bottom() <= 844.0);
+        for slots in 1..=4 {
+            for j in 0..slots {
+                let h = slot_hit(slot_at(j, slots, SIMPLE_LIST_Y).1, 1.0);
+                assert!(h.y > MOONS_Y + 20.0 && !h.overlaps(&link) && !h.overlaps(&begin), "slot {j} of {slots}");
+            }
+        }
     }
 
     #[test]
