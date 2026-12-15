@@ -26,6 +26,9 @@ pub const NIGHT: Color = hex(0x1b1033);
 pub const TILE: Color = hex(0x2c1d52);
 pub const PLATE_GLOW: Color = hex(0x33206e);
 pub const PILL_DARK: Color = hex(0x1e1448);
+/// The two-way pill's trough and its picked half (#899).
+pub const TWO_WAY_TROUGH: Color = hex(0x2a2160);
+pub const TWO_WAY_PICKED: Color = hex(0x3b2f86);
 pub const PLATE_DEEP: Color = hex(0x120b2c);
 pub const PLATE_EDGE: Color = hex(0x0b0720);
 pub const PANEL: Color = Color::new(0.118, 0.078, 0.282, 1.0);
@@ -57,7 +60,6 @@ pub const SILVER_DEEP: Color = hex(0xa99fd6);
 pub const SILVER_MID: Color = hex(0xb9b0e0);
 pub const SILVER_PALE: Color = hex(0xd9d2f5);
 pub const SILVER_LINE: Color = Color::new(0.91, 0.89, 1.0, 1.0);
-pub const LOCKET_FACE: Color = hex(0xe6e1f8);
 /// An unlit star or socket's inner ring.
 pub const DIM_VIOLET: Color = hex(0x6b5fa8);
 pub const LOCKED_TINT: Color = Color::new(0.36, 0.33, 0.62, 1.0);
@@ -115,6 +117,9 @@ pub const ROAD_AHEAD: Color = Color::new(0.4, 0.37, 0.7, 1.0);
 pub const ORB_GLASS: Color = hex(0x10163a);
 pub const MANA_DEEP: Color = hex(0x1d3f8f);
 pub const MANA_MID: Color = hex(0x4f9be8);
+/// Par gold (#1007): the mana above par in the moves orb, honey at the boundary to bright at the surface.
+pub const PAR_GOLD_DEEP: Color = hex(0xdc8c29);
+pub const PAR_GOLD_HI: Color = hex(0xffd673);
 pub const MANA_INK: Color = hex(0x0f1a3d);
 pub const GLOW_MANA: Color = Color::new(0.55, 0.78, 1.0, 1.0);
 /// The wardrobe (#851): a door's solid panel, and an outfit not hers yet drawn as a dark silhouette under its

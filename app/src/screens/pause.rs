@@ -35,5 +35,6 @@ pub(crate) fn draw(sounds: &mut [bool; 3], restart_costs: bool, jw: &Jewels) -> 
     let restart = Charm::new(CharmKind::Wand, gp(0.17), 26.0 * m, if restart_costs { "start over (uses your bank)" } else { "start over" }).draw(jw);
     part(8, 0.83);
     let garden = Charm::new(CharmKind::Leaf, gp(0.83), 26.0 * m, "garden").phase(1.7).draw(jw);
-    [(resume, Event::Resume), (restart, Event::Restart), (garden, Event::Garden)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
+    let home = RoundButton::back(k.p(56.0, 136.0)).draw(jw);
+    [(resume, Event::Resume), (restart, Event::Restart), (garden, Event::Garden), (home, Event::Back)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
 }

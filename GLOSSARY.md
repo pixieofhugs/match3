@@ -79,9 +79,12 @@ Ambiguous on its own, so say which: a **body charm**, a **magic item** such as t
 **Wandered minutes**:
 Minutes of a focus session spent in a distraction app, or in the game on any screen but the spell circle.
 
+**Moon** (the player level):
+Her moon, earned by focus minutes: it waxes from a crescent to full, and full is the next moon. Each moon unlocks one thing (a pot, seeds, a mana colour, a place). Shown as "moon 5", never as a "level".
+_Avoid_: "level" for the player level (a level is a match-3 board); "XP" on screen. The code keeps `Progress::level()` and `xp`.
+
 **XP**:
-Points for real-life effort: one per focused minute (later, daily questions too). XP raises the **player level**, and each level unlocks one thing (a pot, seeds, a mana colour).
-_Avoid_: Using "level" alone for the player level; a level is a match-3 board
+The code's count behind her moon: one per focused minute (later, daily questions too). Never shown to the player.
 
 ## Garden
 

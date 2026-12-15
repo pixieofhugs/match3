@@ -95,8 +95,9 @@ fn plaque_text(save: &Save, i: usize) -> (String, String) {
     let n = c.nooks[i];
     let name = n.bud.map_or(if i < CRYSTAL_NOOKS { "crystal nook" } else { "mushroom nook" }.to_string(), bud_name);
     if let Some(lv) = c.sleeps_till(i, save.progress.level(), &save.satchel.unlocked) {
-        // a crystal nook waits on the map level a charm wakes at, a mushroom nook on her (focus) level
-        return (name, format!("napping till {}level {lv} \u{2728}", if i < CRYSTAL_NOOKS { "map " } else { "" }));
+        // a crystal nook waits on the puzzle level a charm wakes at, a mushroom nook on her moon (#879)
+        let mins = coven_meta::xp::xp_for(lv).saturating_sub(save.progress.xp).div_ceil(coven_meta::xp::XP_PER_MINUTE);
+        return (name, if i < CRYSTAL_NOOKS { format!("napping till level {lv} \u{2728}") } else { format!("napping till moon {lv} \u{b7} {mins} more focus minutes \u{2728}") });
     }
     let line = match (n.bud, c.left(i)) {
         (None, _) if i < CRYSTAL_NOOKS => format!("pour {} {MANA} to grow a crystal", colour_name(PURPLE)),
@@ -202,8 +203,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             continue;
         }
         if let Some(lv) = save.caves.sleeps_till(i, level, &save.satchel.unlocked) {
-            let why = if i < CRYSTAL_NOOKS { format!("crystals start growing once a charm wakes at map level {lv} \u{2728}") } else { format!("mushroom seeds start at lv {lv}, so this nook naps till then \u{2728}") };
-            place::sleeping(jw, c, r, &if i < CRYSTAL_NOOKS { format!("map lv {lv}") } else { format!("lv {lv}") }, &why, m);
+            let why = if i < CRYSTAL_NOOKS { format!("crystals start growing once a charm wakes at level {lv} \u{2728}") } else { format!("mushroom seeds start at moon {lv}, so this nook naps till then \u{2728}") };
+            place::sleeping(jw, c, r, &if i < CRYSTAL_NOOKS { format!("level {lv}") } else { format!("moon {lv}") }, &why, m);
             continue;
         }
         let n = save.caves.nooks[i];
@@ -406,7 +407,7 @@ fn act(save: &mut Save, store: &Store, i: usize) {
             }
             None => {
                 crate::log::log("plate_refused", "reason=no_charm");
-                why_not(&format!("the charm bench is napping till map level {} \u{2728}", caves::charms_wake()));
+                why_not(&format!("the charm bench is napping till level {} \u{2728}", caves::charms_wake()));
             }
         },
         (Some(b), true) if save.caves.pick(i, &mut save.garden).is_some() => {
@@ -629,7 +630,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, charm: usize, t: f3
     if s > 0.0 && rr > 0.5 {
         let p = heart.lerp(bench, ease((t - t0) / 0.4));
         let awake = save.satchel.unlocked[charm];
-        let why = format!("the {} is napping till map level {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]);
+        let why = format!("the {} is napping till level {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]);
         let state = if awake { State::Normal } else { State::Locked { why: &why, at_level: None } };
         // nothing waits for a tap here, so the bench stays asleep: it must not squash or tick mid-pour (#877)
         control::asleep(true, || Locket::new(p, rr, 2).ring(t > 1.4).state(state).draw(jw, &|q| jw.item(charm, q, rr * 0.72, now)));
@@ -637,7 +638,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, charm: usize, t: f3
             jw.glow(p, rr * 2.2, fade(STARSHINE, 0.5 * brim));
             draw_arc(p.x, p.y, 40, rr + 5.0 * m, -90.0, 2.6 * m, 360.0 * brim, STARSHINE);
         }
-        let label = if awake { USES.to_string() } else { format!("{USES} \u{b7} map lv {}", UNLOCK_AT[charm]) };
+        let label = if awake { USES.to_string() } else { format!("{USES} \u{b7} level {}", UNLOCK_AT[charm]) };
         // the bench's label steps aside for its "+1" as it bursts
         let la = ease((t - t0 - 0.2) / 0.3) * (1.0 - ease((t - 2.7) / 0.2));
         text(Style::Caption.px(12.0 * m).tint(fade(if awake { SILVER } else { LABEL }, la)), &label, vec2(p.x, p.y + rr + 18.0 * m), 0.5);
@@ -686,7 +687,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         assert_eq!((todo(&s, 0), todo(&s, 3)), (None, None), "no charm and no mushroom seeds yet: both nooks nap");
-        assert_eq!(plaque_text(&s, 3).1, format!("napping till level {} \u{2728}", caves::mushrooms_wake()));
+        assert_eq!(plaque_text(&s, 3).1, format!("napping till moon {} \u{b7} {} more focus minutes \u{2728}", caves::mushrooms_wake(), coven_meta::xp::xp_for(caves::mushrooms_wake())));
         s.satchel.unlock(u32::MAX);
         s.progress.xp = coven_meta::xp::xp_for(caves::mushrooms_wake());
         assert_eq!(plaque_text(&s, 3).1, "win a level for a chance at a mushroom seed \u{2728}");

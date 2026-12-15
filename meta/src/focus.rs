@@ -86,14 +86,14 @@ pub struct Session {
     /// Closed spans, (from, to), with the game in front on a screen other than the circle (#105); judged like `wander`.
     #[serde(default)]
     pub away: Vec<(u64, u64)>,
-    /// Start of the away span in progress. Not saved: a relaunch never picks one back up.
-    #[serde(skip)]
+    /// Start of the away span in progress. Saved, so a relaunch's tick closes it at the last wall time seen (#1022).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub away_since: Option<u64>,
     /// Closed break spans, (from, to), with the phone awake (#301): the break counts only off the phone, so these don't.
     #[serde(default)]
     pub awake: Vec<(u64, u64)>,
-    /// Start of the awake span in progress. Not saved, like `away_since`.
-    #[serde(skip)]
+    /// Start of the awake span in progress. Saved, like `away_since`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub awake_since: Option<u64>,
     /// The break's welcome-back spell was cast (#301): one per break.
     #[serde(default)]
@@ -230,6 +230,11 @@ impl Session {
                 self.awake.push((from, b));
             }
         }
+    }
+
+    /// Seconds of the break spent with the phone awake (#1019).
+    pub fn awake_secs(&self) -> u64 {
+        self.awake.iter().map(|&(a, b)| b.saturating_sub(a)).sum()
     }
 
     /// "i'm back early" (#301): the break ends where it is, as if it had run out.
@@ -477,7 +482,7 @@ mod tests {
         save.focus = Some(Session::start(T0, P));
         // YouTube from 2:00 to 4:20 (minute 4 has it only 20 s), then Chrome, which isn't listed
         let log = youtube(T0 + 120, T0 + 260) + &format!("{} + com.android.chrome/.Main\n", (T0 + 260) * 1000);
-        let blocked = |now: u64| wander::blocked(&log, &wander::seed(), T0 * 1000, now * 1000);
+        let blocked = |now: u64| wander::blocked(&log, wander::Mode::Block(&wander::seed()), T0 * 1000, now * 1000);
         let s = save.focus.as_mut().unwrap();
         assert_eq!(s.recalc(T0 + 6 * 60, &mut save.bank, &blocked(T0 + 6 * 60)), 4);
         assert_eq!((s.paid_min, s.wandered_min), (4, 2));
@@ -504,7 +509,7 @@ mod tests {
         apps.push(wander::App { pkg: wander::SELF_PKG.into(), on: true });
         let log = format!("{} + {}/.MainActivity\n", T0 * 1000, wander::SELF_PKG);
         let (mut s, mut b) = (Session::start(T0, P), bank());
-        assert_eq!(s.recalc(T0 + 300, &mut b, &wander::blocked(&log, &apps, T0 * 1000, (T0 + 300) * 1000)), 5);
+        assert_eq!(s.recalc(T0 + 300, &mut b, &wander::blocked(&log, wander::Mode::Block(&apps), T0 * 1000, (T0 + 300) * 1000)), 5);
     }
 
     #[test]
@@ -596,6 +601,24 @@ mod tests {
     }
 
     #[test]
+    fn a_face_down_phone_in_front_opens_no_away_span_while_focusing() {
+        let mut s = Session::start(T0, P);
+        s.look(T0 + 60, false); // tick passes `front && !circle && !down`: false when face down
+        assert_eq!(s.away_since, None);
+        s.look(T0 + 120, true); // up on Main: a wandering span
+        assert_eq!(s.away_since, Some(T0 + 120));
+    }
+
+    #[test]
+    fn face_down_before_the_cast_still_runs_the_break() {
+        let mut s = Session::start(T0, P);
+        s.bonus = Some(crate::bonus::Bonus { roll_due: true, ..Default::default() });
+        let brk = T0 + 25 * 60;
+        s.rest(brk, false); // face down, seal unbroken
+        assert_eq!(s.active_secs(brk + 120), 25 * 60 + 120, "the break counts");
+    }
+
+    #[test]
     fn a_background_break_counts_only_with_the_screen_off() {
         let brk = T0 + 25 * 60;
         let (from, to) = (brk - 60, brk + 300);
@@ -611,6 +634,23 @@ mod tests {
         let mut s = Session::start(T0, P);
         s.awake_away(&screen_on("", brk - 100, brk - 10));
         assert_eq!(s.active_secs(brk - 10), 25 * 60 - 10, "screen-on focus time in the background still counts (#105)");
+    }
+
+    #[test]
+    fn a_relaunch_judges_the_dead_processs_gap_and_keeps_open_spans() {
+        let brk = T0 + 25 * 60;
+        // launched 500 s into the break (it would be Done without the 4 min), the last wall time seen at its start; 4 min of that screen-on
+        let mut s = Session::start(T0, P);
+        s.close_away(brk);
+        s.awake_away(&screen_on(&format!("{} +\n{} -\n", brk * 1000, (brk + 240) * 1000), brk, brk + 500));
+        assert_eq!((s.phase(brk + 500), s.awake_secs()), (Phase::OnBreak, 240));
+        // open spans survive a save and close at the last wall time seen
+        let mut s = Session::start(T0, P);
+        s.awake_since = Some(brk);
+        let mut s: Session = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(s.awake_since, Some(brk));
+        s.close_away(brk + 30);
+        assert_eq!((s.awake, s.awake_since), (vec![(brk, brk + 30)], None));
     }
 
     #[test]

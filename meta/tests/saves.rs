@@ -132,6 +132,12 @@ fn no_trial_era_save_pays_one_a_minute_until_the_trial_starts() {
 }
 
 #[test]
+fn no_focus_modes_era_save_is_gentle_with_an_empty_allow_list() {
+    let s = load("v1_no_focus_modes");
+    assert!(!s.deep && s.allow.is_empty(), "from before #899: gentle, the phone's defaults fill the allow-list when deep is first picked");
+}
+
+#[test]
 fn no_practice_nudged_era_save_has_had_no_nudges() {
     let s = load("v1_no_practice_nudged");
     assert_eq!((s.bank.moves, s.practice_nudged), (77, vec![]), "from before #883: nothing nudged yet");

@@ -5,7 +5,9 @@ use crate::ui::local::Local;
 
 /// Focus mana (sky, the focus gem's colour): liquid starlight rising to `f` in a glass orb of radius `r`, with a
 /// moving surface, motes drifting up through it and a gold crest near full. `surge` lifts the wave as a star lands.
-pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
+/// `par` is the par line as a fraction of the glass (#1007): the mana above it is gold.
+pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, par: Option<f32>, m: f32) {
+    let par_y = par.map(|p| c.y + r - 2.0 * r * p);
     draw_circle(c.x, c.y, r + 10.5 * m, SILVER_DEEP); // the silver rim, light from the top
     draw_circle_lines(c.x, c.y, r + 8.0 * m, 3.0 * m, TITLE);
     draw_circle_lines(c.x, c.y, r + 1.5 * m, 1.5 * m, DIM_VIOLET);
@@ -18,7 +20,16 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
         let u = ((c.y + r - y) / (2.0 * r)).clamp(0.0, 1.0); // 0 at the bottom of the orb
         let top = ((c.y + r - level) / (2.0 * r)).max(0.01);
         let v = (u / top).min(1.0); // 0 at the bottom of the mana, 1 at its surface
-        if v < 0.8 { mix(MANA_DEEP, MANA_MID, v / 0.8) } else { mix(MANA_MID, crest, (v - 0.8) / 0.2) }
+        let blue = if v < 0.8 { mix(MANA_DEEP, MANA_MID, v / 0.8) } else { mix(MANA_MID, crest, (v - 0.8) / 0.2) };
+        // above par the mana is gold: honey at the boundary, bright at the surface; a soft few px blend between
+        match par_y {
+            Some(py) => {
+                let g = ((py - y) / (1.5 * m) + 0.5).clamp(0.0, 1.0);
+                let w = ((py - y) / (py - level).max(1.0)).clamp(0.0, 1.0);
+                mix(blue, mix(PAR_GOLD_DEEP, PAR_GOLD_HI, w), g)
+            }
+            None => blue,
+        }
     };
     if f > 0.0 {
         let cols = 72;
@@ -43,6 +54,11 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
                 draw_line(x0, y0, x1, y1, 1.6 * m, fade(WHITE, 0.75)); // the bright meniscus
             }
         }
+        // a thin bright seam where the gold floats on the blue, so the band reads without its colour
+        if let Some(py) = par_y.filter(|&py| py > level + 2.0 * m) {
+            let h = (r * r - (py - c.y).powi(2)).max(0.0).sqrt() - 2.0 * m;
+            draw_rectangle(c.x - h, py - 0.6 * m, 2.0 * h, 1.2 * m, fade(PAR_GOLD_HI, 0.8));
+        }
         // motes of starlight drift up through the mana and wink out at the surface
         for i in 0..12 {
             let h = jewel::hash(9100, i);
@@ -51,7 +67,9 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
             let len = (vec2(x, y) - c).length();
             if y > wave(x, 0.0) + 3.0 * m && len < r - 3.0 * m {
                 let a = ((y - level) / (14.0 * m)).clamp(0.0, 1.0) * ((r - 3.0 * m - len) / (6.0 * m)).clamp(0.0, 1.0); // fade in over the last 6 m inside the glass edge
-                jewel::sparkle(vec2(x, y), (2.0 + 2.0 * jewel::hash(9300, i)) * m, 0.0, fade(WHITE, 0.85 * a));
+                // in the gold the motes are bigger and cream
+                let gold = par_y.is_some_and(|py| y < py);
+                jewel::sparkle(vec2(x, y), (2.0 + 2.0 * jewel::hash(9300, i)) * if gold { 1.5 } else { 1.0 } * m, 0.0, fade(if gold { CREAM } else { WHITE }, 0.85 * a));
             }
         }
     }
@@ -62,6 +80,35 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
     }
     draw_circle(c.x - 0.28 * r, c.y - 0.62 * r, 3.0 * m, fade(WHITE, 0.8));
     draw_arc(c.x, c.y, 48, r - 6.0 * m, 40.0, 2.5 * m, 100.0, fade(LIGHT[4], 0.35));
+}
+
+
+/// Level `level`'s par as a fraction of an orb holding `moves`, or None when it has no par (#1007).
+pub fn par_frac(level: usize, moves: u32) -> Option<f32> {
+    Some(coven_meta::par::par(level)).filter(|&p| p > 0 && p < moves).map(|p| p as f32 / moves as f32)
+}
+
+/// The par bonus as one more reward beside the goals: a seed in a gold ring, "bonus" under it (#1007).
+pub fn par_bonus(jw: &Jewels, at: Vec2, now: f32, m: f32) {
+    jw.glow(at, 26.0 * m, fade(GLOW_GOLD, 0.25 + 0.08 * (now * 2.0).sin()));
+    draw_poly(at.x, at.y, 40, 19.0 * m, 0.0, OUTLINE);
+    draw_arc(at.x, at.y, 48, 19.0 * m - 1.1 * m, 0.0, 2.2 * m, 360.0, GLOW_GOLD);
+    icon::draw(Icon::Seeds, at, 26.0 * m, WHITE);
+    text(Style::Small.px(11.0 * m).tint(GLOW_GOLD), "bonus", at + vec2(0.0, 32.0 * m), 0.5);
+}
+
+/// The soft fizz of gold motes rising out of an orb's surface as its last gold drains, `age` seconds in (#1007).
+pub fn par_fizz(jw: &Jewels, c: Vec2, r: f32, f: f32, age: f32, m: f32) {
+    let k = age / 1.4;
+    if k >= 1.0 {
+        return;
+    }
+    let y0 = c.y + r - 2.0 * r * f;
+    let h = (r * r - (y0 - c.y).powi(2)).max(0.0).sqrt() * 0.8;
+    for i in 0..7 {
+        let q = vec2(c.x + (jewel::hash(9500, i) - 0.5) * 2.0 * h, y0 - (14.0 + 20.0 * jewel::hash(9600, i)) * m * k);
+        jw.glow(q, (5.0 + 4.0 * jewel::hash(9700, i)) * m, fade(PAR_GOLD_HI, 0.8 * (1.0 - k)));
+    }
 }
 
 /// Gem `i`'s rune set in a dark socket at `p`, like a jewel in a web: bright and glowing when `on`, dimmed when not.
@@ -345,7 +392,7 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
         jewel::sparkle(h, 15.0 * m * pulse, t * 30.0, WHITE);
     }
     jw.glow(c, rad * (0.6 + 0.47 * f + 0.2 * surge), ORB_HALO.with_alpha(0.3));
-    mana_orb(c, 74.0 * u, f, t, surge, u);
+    mana_orb(c, 74.0 * u, f, t, surge, None, u);
     // what the orb says: white with a mana drop over light mana, cream over the empty glass
     let mins = n.to_string();
     let dark = |big: &str, small: &str| {

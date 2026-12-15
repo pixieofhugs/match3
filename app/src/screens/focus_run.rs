@@ -58,6 +58,9 @@ pub struct Clock {
     pub woke: bool,
 }
 
+/// The last background gap had no screen log (no usage access), so `awake_s` is unknown (#1019).
+pub static SCREEN_UNKNOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 #[derive(Clone)]
 struct Front(bool);
 
@@ -77,6 +80,11 @@ impl Clock {
         let r = miniquad::date::now();
         let sub = utils::register_input_subscriber();
         Clock { now: r as u64, real0: r, scale: 1.0, skip: 0.0, last: r as u64, prev: r as u64, saved: None, bells: (None, None), phase: None, ran_out: false, break_out: false, front: Front(true), sub, down: false, woke: false }
+    }
+
+    /// A relaunch: the dead process's gap since `t` (the save's last wall time seen) is a background gap, so the next tick judges it (#1022).
+    pub fn resume_from(&mut self, t: u64) {
+        self.last = t.min(self.now);
     }
 
     /// Re-anchors the wall-time fields to the real clock (the ghost restores a snapshot's past, which would read as a long background gap).
@@ -108,11 +116,13 @@ impl Clock {
             if focus::backgrounded(last, self.now) {
                 s.close_away(last); // no frame ran while backgrounded, so close the span where the last one did (#105)
                 // a break spent with the screen on in another app isn't rest (#301)
-                if let Some(log) = crate::platform::screen_log(last * 1000, self.now * 1000) {
+                let log = crate::platform::screen_log(last * 1000, self.now * 1000);
+                SCREEN_UNKNOWN.store(log.is_none(), std::sync::atomic::Ordering::Relaxed);
+                if let Some(log) = log {
                     s.awake_away(&focus::screen_on(&log, last, self.now));
                 }
             }
-            s.look(self.now, self.front.0 && !circle);
+            s.look(self.now, looking(self.front.0, circle, self.down));
             // the break counts only off the phone; picking it back up after the cast wakes the nightlight (#301)
             let opened = s.rest(self.now, self.front.0 && !self.down);
             let cast = s.bonus.as_ref().is_some_and(|b| !b.roll_due);
@@ -121,7 +131,10 @@ impl Clock {
             let (from, to) = (s.start * 1000, self.now * 1000);
             let blocked = match s.unjudged(self.now) {
                 0 => vec![],
-                _ => wander::blocked(&crate::platform::foreground_log(from, to), &save.apps, from, to),
+                _ => {
+                    let mode = if save.deep { wander::Mode::Allow(&save.allow) } else { wander::Mode::Block(&save.apps) };
+                    wander::blocked(&crate::platform::foreground_log(from, to), mode, from, to)
+                }
             };
             let due = s.recalc(self.now, &mut save.bank, &blocked);
             save.today.focused(self.now, super::focus_done::local_offset(self.now), due);
@@ -352,6 +365,11 @@ fn minute_age(lit: usize, now: f64) -> f32 {
     (now - LIT.get().1) as f32
 }
 
+/// What `tick` passes `Session::look`: in front, off the circle, and not face down (face down is never looking, #1030).
+fn looking(front: bool, circle: bool, down: bool) -> bool {
+    front && !circle && !down
+}
+
 /// 0→1 with a small overshoot, for the new star's pop.
 pub(super) fn back_out(x: f32) -> f32 {
     let x = x - 1.0;
@@ -458,5 +476,20 @@ mod cloud_rows_tests {
             let rows = crate::ui::text::wrap_by(&line, CLOUD_TEXT_W, &width);
             assert!(rows.len() <= CLOUD_ROWS, "{line:?} takes {} rows", rows.len());
         }
+    }
+}
+
+#[cfg(test)]
+mod looking_tests {
+    use super::looking;
+    use coven_meta::focus::Session;
+
+    #[test]
+    fn face_down_in_front_while_focusing_opens_no_away_span() {
+        let mut s = Session::start(1_000_000, coven_meta::focus::DEFAULT_PRESET);
+        s.look(1_000_060, looking(true, false, true));
+        assert_eq!(s.away_since, None);
+        s.look(1_000_120, looking(true, false, false));
+        assert_eq!(s.away_since, Some(1_000_120), "face up on Main is wandering");
     }
 }

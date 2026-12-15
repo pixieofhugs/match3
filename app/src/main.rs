@@ -172,6 +172,12 @@ struct Play {
     soft: bool,
     /// The leftover moves when the level was won (#869): the spare sparks the finale bursts and the Win card shows.
     spare: u32,
+    /// Par beaten on this win (#1007): the seed came one tier rarer and Win says so.
+    bonus: bool,
+    /// When the last gold drained from the HUD orb, for its fizz (#1007).
+    par_lost: Option<f32>,
+    /// The moves count the HUD drew last frame, so the fizz fires on the drop to par, not on a resume at par.
+    hud_left: Option<u32>,
     /// The level is a hard one: a win pays a rarer seed (#885).
     hard: bool,
     /// Seconds into the finale while it runs, and whether it is over (a loss has none).
@@ -209,6 +215,7 @@ fn end_due(pl: &mut Play) -> Option<bool> {
 fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) -> Option<(Option<coven_meta::garden::Species>, [u32; 6])> {
     if pl.game.won() && !pl.credited {
         (pl.credited, save.run, pl.spare) = (true, None, pl.game.moves_left);
+        pl.bonus = coven_meta::par::beaten(idx + 1, pl.spare);
         let (s, mana) = save.level_won(idx, pl.game.cleared, seed, pl.game.moves_left, pl.hard);
         return Some((Some(s), mana));
     }
@@ -343,6 +350,9 @@ impl Play {
             guide: None,
             soft: false,
             spare: 0,
+            bonus: false,
+            par_lost: None,
+            hud_left: None,
             hard: level.hard,
             finale: None,
             sparked: false,
@@ -1212,12 +1222,16 @@ async fn main() {
     }
     // a clock set back while the app was killed: last_open is the last wall time seen, so shift the session back against it (#507)
     launch_shift(&mut save, clock.now);
+    let was_open = save.rewards.last_open; // before open moves it
     save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
     // the hidden pay-rate trial (#906): today's arm, and yesterday's numbers once per bonus day, kept out of desktop test runs
     let today = coven_meta::bonus::day(clock.now, screens::focus_done::local_offset(clock.now));
     save.set_day(today);
     if let (false, Some(line)) = (test_run, coven_meta::trial::day_line(&log::read_all(&log::path()), today, screens::focus_done::local_offset(clock.now), save.trial.as_ref())) {
         log::log("day", &line);
+    }
+    if let (Some(t), true) = (was_open, save.focus.as_ref().is_some_and(|s| s.ended.is_none())) {
+        clock.resume_from(t); // the dead process's gap gets close_away + the screen log (#1022)
     }
     clock.tick(&mut save, false, true);
     let settled = screens::focus_done::settle(&mut save, clock.now);
@@ -1273,13 +1287,14 @@ async fn main() {
             first => first,
         },
     };
+    // SIGILS_MOVES=n leaves n moves on the board: shots of the finale, the stamps and the orb against par
+    if let Some(n) = std::env::var("SIGILS_MOVES").ok().and_then(|v| v.parse().ok()).filter(|_| test_run) {
+        pl.game.moves_left = n;
+    }
     match end_hook(test_run, std::env::var("SIGILS_END").ok()) {
         Some(true) => {
             pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
-            // SIGILS_MOVES=n leaves n moves, SIGILS_CLEARED=a,b,c,.. the gems cleared per colour: shots of the finale and the stamps
-            if let Some(n) = std::env::var("SIGILS_MOVES").ok().and_then(|v| v.parse().ok()) {
-                pl.game.moves_left = n;
-            }
+            // SIGILS_CLEARED=a,b,c,.. the gems cleared per colour: shots of the finale and the stamps
             for (c, n) in std::env::var("SIGILS_CLEARED").iter().flat_map(|v| v.split(',')).enumerate().take(6) {
                 pl.game.cleared[c] = n.parse().unwrap_or(0);
             }
@@ -1296,6 +1311,7 @@ async fn main() {
     empty_bank_for_bankempty(mode, &mut save, test_run);
     // screen-local picks: the focus dial (minutes, finger on it), the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let mut face_down = platform::FaceDown::default();
+    let (mut touch0, mut drifted, mut missed_logged) = (None::<Vec2>, false, false); // a touch that drifts is a scroll, not fabric (#1030)
     let (mut focus_pick, mut herb) = ((screens::focus_setup::last_length(&save), false, None), [0, 0]);
     // the Bloom screen's (pot tapped on Main, rare seed packet opened)
     let mut bloom_pick = (0, false);
@@ -1749,12 +1765,23 @@ async fn main() {
         }
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
         feed_pick.2 = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
-        // the accelerometer runs on FocusSetup (#726), and on the break after the cast: face down, the break counts (#301)
-        let on_break = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) == coven_meta::focus::Phase::OnBreak && s.bonus.as_ref().is_some_and(|b| !b.roll_due));
-        if on_break && mode != Screen::FocusSetup {
-            clock.down = face_down.poll(true, !screens::sweep::finger_down(), get_time());
+        // the accelerometer runs on FocusSetup (#726), and the whole session, cast or not: face down, the break counts (#301, #1030)
+        let on_break = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) == coven_meta::focus::Phase::OnBreak);
+        let in_session = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) != coven_meta::focus::Phase::Done);
+        let touching = screens::sweep::finger_down();
+        let p = pointer();
+        drifted = touching && (drifted || p.distance(*touch0.get_or_insert(p)) > 12.0 * Mock::new().m);
+        touch0 = touch0.filter(|_| touching);
+        if in_session && mode != Screen::FocusSetup {
+            clock.down = face_down.poll(true, drifted, get_time());
+            if on_break && !missed_logged && face_down.missed(get_time()) {
+                missed_logged = true; // once per break
+                let cast = save.focus.as_ref().and_then(|s| s.bonus.as_ref()).is_some_and(|b| !b.roll_due);
+                log::log("face_down_missed", &format!("cast={} touched={}", u8::from(cast), u8::from(touching)));
+            }
         } else if mode != Screen::FocusSetup {
             (clock.down, _) = (false, face_down.stop());
+            missed_logged = false;
         }
         for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), save.body_charms.garland.len()) {
             log::log(ev, &fields);
@@ -1818,8 +1845,8 @@ async fn main() {
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
-                let (on, mut teach, mut calm, mut facedown) = (save.apps.iter().filter(|a| a.on).count(), save.tutorial, save.calm, save.facedown);
-                evs.extend(screens::settings::draw(&mut save.sounds, &mut teach, &mut calm, &mut facedown, &me.name, on, save.body_charms.garland.len(), access.check(get_time(), platform::has_usage_access), &jw, &bee));
+                let (on, mut teach, mut calm, mut facedown) = ((if save.deep { &save.allow } else { &save.apps }).iter().filter(|a| a.on).count(), save.tutorial, save.calm, save.facedown);
+                evs.extend(screens::settings::draw(&mut save.sounds, &mut teach, &mut calm, &mut facedown, save.deep, &me.name, on, save.body_charms.garland.len(), access.check(get_time(), platform::has_usage_access), &jw, &bee));
                 if teach != save.tutorial {
                     tutorial::set(&mut save, teach);
                     store.write(&save);
@@ -1838,7 +1865,7 @@ async fn main() {
                 let ask_exact = exact.check(get_time(), platform::exact_alarm_ask);
                 let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, (granted, ask_exact), &labels, &jw, &bee);
                 // face-down focus (#620): starts the picked session like Begin; never pauses or stops one
-                if face_down.poll(save.facedown, ev.is_none() && !screens::sweep::finger_down(), get_time()) {
+                if face_down.poll(save.facedown, ev.is_some() || drifted, get_time()) {
                     face_down.stop();
                     let n = focus_pick.0;
                     screens::focus_setup::begin(&mut save, n, clock.now);
@@ -1846,10 +1873,10 @@ async fn main() {
                     evs.push(Event::Begin);
                 }
                 evs.extend(ev);
-                screens::poke::at_with(&me, Mock::new().r(115.0, 70.0, 160.0, 176.0), &coven_meta::copy::FOCUS_POKES); // focus lines, not the garden's (#338)
+                screens::poke::at_with(&me, { let b = screens::focus_setup::BEE; Mock::new().r(b[0], b[1], b[2], b[3]) }, &coven_meta::copy::FOCUS_POKES); // focus lines, not the garden's (#338)
             }
             Screen::Apps { .. } => {
-                let (ev, changed) = screens::apps::draw(&mut save.apps, &recent, &labels, &jw);
+                let (ev, changed) = screens::apps::draw(&mut save, &recent, &labels, &jw);
                 if changed {
                     store.write(&save);
                 }
@@ -1973,7 +2000,7 @@ async fn main() {
                     if let Some(first) = end_due(&mut pl) {
                         if first {
                             let left = pl.game.goal_left();
-                            log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, if pl.game.won() { pl.spare } else { pl.game.moves_left }));
+                            log::log("end", &format!("level={} won={} moves_left={} par={} goals_left={left}", idx + 1, pl.game.won() as u8, if pl.game.won() { pl.spare } else { pl.game.moves_left }, coven_meta::par::par(idx + 1)));
                             pl.end_t = 0.0;
                             if pl.game.won() {
                                 platform::buzz(pl.buzz, platform::Buzz::Win);
@@ -1997,10 +2024,10 @@ async fn main() {
                 stage::layer(shown.alpha); // the popup layer fades as one, ended by stage::end
                 if nudge {
                     stage::part(screens::stop_nudge::PART, Rect::new(0.0, 0.0, screen_width(), screen_height())); // one part, so its buttons wait for it to land
-                    let won = (mode == Screen::Win).then_some(paid.0);
+                    let (shown, go) = screens::stop_nudge::route(paid.0, screens::win::plant_gate(&save.garden).is_some());
+                    let won = (mode == Screen::Win).then_some(shown);
                     match screens::stop_nudge::draw(&jw, &bee, won, [&plants, &mushrooms, &crystals]) {
-                        // a won seed that can be planted lands in the Garden's tray, as Win's plant locket does
-                        Some(true) => evs.push(if won.flatten().is_some_and(|s| !s.grows_in_caves()) && screens::win::plant_gate(&save.garden).is_none() { Event::OpenPot } else { Event::Garden }),
+                        Some(true) => evs.push(go),
                         Some(false) => nudge = false,
                         None => {}
                     }

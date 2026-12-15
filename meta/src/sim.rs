@@ -156,7 +156,7 @@ pub fn run(sc: &Scenario) -> Report {
                 // a level cut short by an empty bank pauses, so it can't be won
                 if cost == used && won {
                     day.wins += 1;
-                    let (seed, _) = save.level_won(save.progress.reached as usize, cleared, play, pay.left, HARD.contains(&(at + 1)));
+                    let (seed, _) = save.level_won_par(save.progress.reached as usize, cleared, play, pay.left, HARD.contains(&(at + 1)), false);
                     save.garden.pour(Some(seed), GREEN, 0, save.progress.level());
                 }
             }

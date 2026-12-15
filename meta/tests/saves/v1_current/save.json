@@ -22,6 +22,7 @@
   },
   "sounds": [true, true, false],
   "apps": [{ "pkg": "com.example.timewaster", "on": false }],
+  "allow": [], "deep": false,
   "practice_nudged": [],
   "progress": { "xp": 400, "wins": 6, "reached": 6 },
   "today": { "day": null, "played_secs": 0, "focused_min": 0, "stretch_secs": 0, "nudged": false, "last_seen": null },
