@@ -19,7 +19,6 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32, jw: &Jewe
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let back = header(jw, &k, "herbarium", true, None);
-    text(Style::Body.px(14.0 * m).tint(LABEL), &format!("{} / {}", g.found(), collectibles()), vec2(k.p(374.0, 0.0).x, k.p(0.0, 44.0).y), 1.0);
     let (ink, faint) = (DIARY_INK, DIARY_LABEL);
 
     // the book: one cream page; the shelves are bookmark ribbons tucked into its top edge, each in its own gem
@@ -59,10 +58,16 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32, jw: &Jewe
     rrect_fill(page, 14.0 * m, |t| mix(PAPER_TOP, BOOK_FOOT, t));
     outline(&rrect_points(page, 14.0 * m), 1.5 * m, fade(SILVER, 0.8));
 
+    let count = |found: usize, total: usize| {
+        text(Style::Body.px(14.0 * m).tint(LABEL), &format!("{found} / {total}"), k.p(374.0, 44.0), 1.0);
+    };
     if sel[0] == TABS.len() {
-        barn_page(sel, barn, page, jw, ink, faint, now);
+        let entries = barn_entries(barn);
+        count(entries.iter().filter(|&&found| found).count(), entries.len());
+        barn_page(sel, entries, page, jw, ink, faint, now);
         return back.then_some(Event::Back);
     }
+    count(g.found(), collectibles());
 
     // six pressed specimens, taped in; found ones are pressed in colour, the rest a pencilled outline
     for i in 0..6 {
@@ -107,10 +112,14 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32, jw: &Jewe
 }
 
 /// The barn's page: one taped card per animal, its shimmer pressed in once it has arrived as one (#448).
-fn barn_page(sel: &mut [usize; 2], barn: &Barn, page: Rect, jw: &Jewels, ink: Color, faint: Color, now: f32) {
+fn barn_entries(barn: &Barn) -> [bool; 4] {
+    Animal::ALL.map(|a| barn.shimmered(a) || (a == Animal::Hen && barn.second_hen == Some(true)))
+}
+
+fn barn_page(sel: &mut [usize; 2], entries: [bool; 4], page: Rect, jw: &Jewels, ink: Color, faint: Color, now: f32) {
     let k = Mock::new();
     let m = k.m;
-    let found = |a: Animal| barn.shimmered(a) || (a == Animal::Hen && barn.second_hen == Some(true));
+    let found = |a: Animal| entries[a as usize];
     for (i, a) in Animal::ALL.into_iter().enumerate() {
         let specimen = |card: Rect, _picked: bool| {
             card_of(card, i, found(a), a.name(), ink, faint, |frame| {
@@ -169,6 +178,18 @@ fn tape(c: Vec2, turn: f32, m: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn barn_cards_count_each_discovered_shimmer_once() {
+        let _serial = crate::ui::local::serial();
+        let mut barn = Barn::default();
+        assert_eq!(barn_entries(&barn), [false; 4]);
+        barn.second_hen = Some(true);
+        assert_eq!(barn_entries(&barn), [true, false, false, false]);
+        barn.shimmer = [true; 4];
+        barn.stages = [coven_meta::barn::Stage::Home; 4];
+        assert_eq!(barn_entries(&barn), [true; 4]);
+    }
 
     #[test]
     fn the_total_counts_only_what_has_a_tab() {
