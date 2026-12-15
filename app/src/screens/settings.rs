@@ -24,7 +24,7 @@ pub(crate) enum Setting {
 /// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with her bust.
 /// `deep`: the last focus mode (#899); `apps_on`: apps switched on in its list (the block-list, or deep's allow-list).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, deep: bool, name: &str, apps_on: usize, charms: usize, access: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub(crate) fn draw(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, deep: bool, name: &str, apps_on: usize, charms: usize, access: bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -79,7 +79,7 @@ pub(crate) fn draw(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool,
 
     screens::section_head(jw, &k, 438.0, 5, name, now);
     sv_calm(k.r(16.0, 463.0, 358.0, 84.0), 18.0 * m, m);
-    chibi::draw(bee.art, chibi::Act::Settings, k.r(24.0, 469.0, 60.0, 72.0));
+    chibi::draw(bee, chibi::Act::Settings, k.r(24.0, 469.0, 60.0, 72.0));
     text(Style::Body.px(17.0 * m).tint(CREAM), name, vec2(k.p(104.0, 0.0).x, k.p(0.0, 488.0).y), 0.0);
     for (i, label) in ["name and title", "outfit and handwriting"].into_iter().enumerate() {
         let ry = 492.0 + i as f32 * 24.0;

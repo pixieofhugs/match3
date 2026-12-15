@@ -1,6 +1,5 @@
 mod blockers;
 mod chibi;
-mod bumbleina;
 mod effects;
 mod gravity;
 mod jewel;
@@ -1551,12 +1550,7 @@ async fn main() {
     // desktop testing: K (or SIGILS_PLANTS=1|2|3|4) previews every plant, then every crystal, then every mushroom, in their three stages, then the garden teacups
     let mut show_plants: usize = std::env::var("SIGILS_PLANTS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 5;
     let jw = Jewels::new();
-    let mut bee = bumbleina::Rig::new();
-    let mut waved = -9.0;
-    let wave_hold: Option<f32> = std::env::var("SIGILS_WAVE").ok().and_then(|w| w.parse().ok()); // desktop testing: freeze the rig preview this far into a wave
-    if std::env::var("SIGILS_BEE").is_ok() {
-        mode = Screen::Rig;
-    }
+    let mut bee = chibi::Art::default(); // the art the pages draw; follows `worn` below
     if let Some(n) = std::env::var("SIGILS_EDIT").ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)).filter(|_| test_run) {
         (mode, idx) = (Screen::Edit, n - 1); // desktop testing: open the editor on level n
     }
@@ -1573,7 +1567,6 @@ async fn main() {
     let icon_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("icons"); // the UI's sigil icons (#218)
     let spell_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("spell"); // the spell in every state (#600)
     let runes_page = std::env::var("SIGILS_GALLERY").as_deref() == Ok("runes"); // the twenty record runes (#922)
-    bee.outfit = std::env::var("SIGILS_BEE").ok().and_then(|o| o.parse().ok()).unwrap_or(me.outfit as usize); // desktop testing: open on the rig preview
     // desktop testing (with SIGILS_BANK): SIGILS_BODY_SWAP=1 loads the Body face from the first hand, to see every Body string follow it
     ui::text::load(test_run && std::env::var("SIGILS_BODY_SWAP").is_ok());
     let mut music: [Option<audio::Sound>; TRACKS.len()] = Default::default(); // decoded on first need (#344)
@@ -1677,7 +1670,7 @@ async fn main() {
         let mut evs = Vec::new();
         let switches = save.sounds; // music, sound, buzz from Pause and Settings
         sfx::set_on(switches[1] && !test_run); // test runs are silent (#273)
-        for (key, ev) in [(KeyCode::E, Event::ToggleEdit), (KeyCode::B, Event::ToggleRig), (KeyCode::S, Event::ToggleStats), (KeyCode::A, Event::ToggleGallery)] {
+        for (key, ev) in [(KeyCode::E, Event::ToggleEdit), (KeyCode::S, Event::ToggleStats), (KeyCode::A, Event::ToggleGallery)] {
             if is_key_pressed(key) || (three && ev == Event::ToggleStats) {
                 evs.push(ev);
             }
@@ -1803,26 +1796,14 @@ async fn main() {
         }
         let art = chibi::Art::worn(&me); // the wardrobe's pick, else her title's (Create's draft included)
         // the wardrobe draws its own outfits, so a change there decodes her new sprites on the way out, not mid-door (#851)
-        if art != bee.art && mode != Screen::Wardrobe {
+        if art != bee && mode != Screen::Wardrobe {
             chibi::preload(art);
-            bee.art = art;
+            bee = art;
         }
         match mode {
             // the phone woke mid-break: the nightlight, whatever screen is under it (#301)
-            _ if screens::break_over::resting(&save, clock.now, clock.woke) => screens::break_over::rest(&mut save, clock.now, &bee),
+            _ if screens::break_over::resting(&save, clock.now, clock.woke) => screens::break_over::rest(&mut save, clock.now, bee),
             Screen::BodyCharms => evs.extend(screens::body_charms::draw(&mut save, &store, &jw, from.last() == Some(&Screen::FocusSetup))),
-            Screen::Rig => {
-                // desktop preview of the Bumbleina rig: hold T to talk, O changes outfit, W waves
-                let t = wave_hold.unwrap_or(get_time() as f32);
-                if is_key_pressed(KeyCode::O) {
-                    bee.outfit += 1;
-                }
-                if is_key_pressed(KeyCode::W) {
-                    waved = t;
-                }
-                bee.draw_waving(vec2(screen_width() / 2.0, screen_height() * 0.92), screen_height() * 0.8, t, is_key_down(KeyCode::T), wave_hold.unwrap_or(t - waved));
-                text(Style::Gallery.px(26.0 * u).tint(GALLERY_INK), "B: back   hold T: talk   O: outfit   W: wave", vec2(screen_width() / 2.0, 40.0 * u), 0.5);
-            }
             Screen::Stats { .. } => {
                 evs.extend(screens::stats::draw(&stats, save.today.played_min(), std::env::var("SIGILS_STATS").is_ok_and(|v| v == "dev"), &jw));
             }
@@ -1854,14 +1835,14 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today) && save.journal_declined != Some(today);
-                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
+                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, bee);
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
             }
             Screen::Settings => {
                 let (on, mut teach, mut calm, mut facedown) = ((if save.deep { &save.allow } else { &save.apps }).iter().filter(|a| a.on).count(), save.tutorial, save.calm, save.facedown);
-                evs.extend(screens::settings::draw(&mut save.sounds, &mut teach, &mut calm, &mut facedown, save.deep, &me.name, on, save.body_charms.garland.len(), access.check(get_time(), platform::has_usage_access), &jw, &bee));
+                evs.extend(screens::settings::draw(&mut save.sounds, &mut teach, &mut calm, &mut facedown, save.deep, &me.name, on, save.body_charms.garland.len(), access.check(get_time(), platform::has_usage_access), &jw, bee));
                 if teach != save.tutorial {
                     tutorial::set(&mut save, teach);
                     store.write(&save);
@@ -1879,7 +1860,7 @@ async fn main() {
                 let deep = save.deep;
                 let granted = access.check(get_time(), platform::has_usage_access);
                 let ask_exact = exact.check(get_time(), platform::exact_alarm_ask);
-                let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, (granted, ask_exact), &labels, &jw, &bee);
+                let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, (granted, ask_exact), &labels, &jw, bee);
                 if save.deep != deep {
                     store.write(&save); // the mode and its first allow-list survive a kill before Begin
                 }
@@ -1903,48 +1884,47 @@ async fn main() {
             }
             Screen::FocusRun => {
                 let bell_on = bell.check(get_time(), platform::notifications_allowed);
-                evs.extend(screens::focus_run::draw(&mut save, &store, clock.now, bell_on, &jw, &bee))
+                evs.extend(screens::focus_run::draw(&mut save, &store, clock.now, bell_on, &jw, bee))
             }
             Screen::FocusDone => {
-                evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, &bee));
+                evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, bee));
             }
-            Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
+            Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, bee, [&plants, &mushrooms, &crystals])),
             Screen::Feed => {
                 let gift = gift_preview.as_mut().and_then(|p| p.frame(get_time() as f32, &Mock::new(), |_| {}));
                 // Hold Feed's controls, including bowl drags, through the dismissal press.
                 let shown = SHOWN.get();
                 if gift.is_some() { SHOWN.set((shown.0, true)); }
                 evs.extend(control::asleep(gift.is_some(), || screens::feed::draw(
-                    &mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals], gift,
+                    &mut feed_pick, &mut save, &store, &me, &lines, &jw, bee, [&plants, &mushrooms, &crystals], gift,
                 )));
                 SHOWN.set(shown);
                 if let (Some(preview), Some(frame)) = (&gift_preview, gift) { preview.draw(frame, &jw, &me); }
             }
-            Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
+            Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, bee, [&plants, &mushrooms, &crystals])),
             Screen::BarnPlace => evs.extend(screens::barn::draw(&mut save, &store, &jw)),
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::House => evs.extend(screens::house_map::draw(screens::house_map::Which::House, &save, &jw)),
             Screen::Map => evs.extend(screens::house_map::draw(screens::house_map::Which::Map, &save, &jw)),
             Screen::Wardrobe => evs.extend(screens::wardrobe::draw(&mut me, &mut save, &store, &jw)),
             Screen::Records => evs.extend(screens::records::draw(&mut save, &store, &jw)),
-            Screen::KitchenPlace => evs.extend(screens::kitchen::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
+            Screen::KitchenPlace => evs.extend(screens::kitchen::draw(&mut save, &store, &jw, bee, [&plants, &mushrooms, &crystals])),
             Screen::Herbarium => evs.extend(screens::herbarium::draw(&mut herb, &save.garden, save.progress.level(), &jw, [&plants, &mushrooms, &crystals])),
             Screen::Journal => {
                 let today = today(clock.now);
                 evs.extend(screens::journal::draw(&me, &mut save, &store, &lines, today, &jw))
             }
-            Screen::Reunion => evs.extend(screens::reunion::draw(&me, &mut save, &store, &jw, &bee)),
+            Screen::Reunion => evs.extend(screens::reunion::draw(&me, &mut save, &store, &jw, bee)),
             Screen::Create => {
-                evs.extend(screens::create::draw(&mut me, &mut save, &store, &jw, &bee));
+                evs.extend(screens::create::draw(&mut me, &mut save, &store, &jw, bee));
                 screens::poke::at(&me, Mock::new().r(103.0, 88.0, 184.0, 166.0));
-                bee.outfit = me.outfit as usize;
             }
-            Screen::Onboard(beat) => evs.extend(screens::onboard::draw(beat, &mut me, &mut save, &store, &jw, &bee)),
-            Screen::Home => evs.extend(screens::home::draw(&mut save, &store, &jw, &bee)),
+            Screen::Onboard(beat) => evs.extend(screens::onboard::draw(beat, &mut me, &mut save, &store, &jw, bee)),
+            Screen::Home => evs.extend(screens::home::draw(&mut save, &store, &jw, bee)),
             Screen::SaveUnreadable => evs.extend(screens::save_unreadable::draw(&jw)),
             Screen::BreakOver => {
                 let was = gift;
-                evs.extend(screens::break_over::draw(&mut save, &store, clock.now, &mut one_more, &mut gift, &jw, &bee));
+                evs.extend(screens::break_over::draw(&mut save, &store, clock.now, &mut one_more, &mut gift, &jw, bee));
                 if gift && !was {
                     gift_restarts = 0;
                 }
@@ -2046,7 +2026,7 @@ async fn main() {
                     screens::intro::guide(&b, g);
                 }
                 if let Some(it) = pl.intro.filter(|_| live) {
-                    screens::intro::element(it, &b, &pl.game, pl.guide, &jw, bee.art);
+                    screens::intro::element(it, &b, &pl.game, pl.guide, &jw, bee);
                 }
                 if matches!(mode, Screen::Win | Screen::OutOfMoves) {
                     pl.end_t += get_frame_time();
@@ -2057,7 +2037,7 @@ async fn main() {
                     stage::part(screens::stop_nudge::PART, Rect::new(0.0, 0.0, screen_width(), screen_height())); // one part, so its buttons wait for it to land
                     let (shown, go) = screens::stop_nudge::route(paid.0, screens::win::plant_gate(&save.garden).is_some());
                     let won = (mode == Screen::Win).then_some(shown);
-                    match screens::stop_nudge::draw(&jw, &bee, won, [&plants, &mushrooms, &crystals]) {
+                    match screens::stop_nudge::draw(&jw, bee, won, [&plants, &mushrooms, &crystals]) {
                         Some(true) => evs.push(go),
                         Some(false) => nudge = false,
                         None => {}
@@ -2069,7 +2049,7 @@ async fn main() {
                     Screen::LevelStart => match (0..UNLOCK_AT.len()).find(|&k| UNLOCK_AT[k] == idx as u32 + 1).filter(|&k| tutorial::due(&save, &tutorial::item(k))) {
                         Some(k) => {
                             stage::part(1, Rect::new(0.0, 0.0, screen_width(), screen_height())); // one part: it fades in and out whole
-                            if screens::intro::item(k, &jw, bee.art) {
+                            if screens::intro::item(k, &jw, bee) {
                                 tutorial::seen(&mut save, &tutorial::item(k));
                                 (pl.arrived, pl.coins) = (get_time() as f32, Some((get_time() as f32, k)));
                                 // a new charm comes already picked, so its first Cast shows what it does (#428)
@@ -2087,9 +2067,9 @@ async fn main() {
                         }
                     },
                     Screen::Pause => screens::pause::draw(&mut save.sounds, gift && gift_restarts > 0, &jw),
-                    Screen::Win => screens::win::draw(&pl, &b, (&save, levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
-                    Screen::OutOfMoves => screens::lose::draw(&pl, paid.1, &jw, &bee),
-                    Screen::BankEmpty => screens::bank_empty::draw(&jw, &bee, &save),
+                    Screen::Win => screens::win::draw(&pl, &b, (&save, levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, bee),
+                    Screen::OutOfMoves => screens::lose::draw(&pl, paid.1, &jw, bee),
+                    Screen::BankEmpty => screens::bank_empty::draw(&jw, bee, &save),
                     _ => None,
                 });
                 if mode == Screen::BankEmpty && !nudge {
@@ -2176,7 +2156,6 @@ async fn main() {
             if mode == Screen::Create && to != mode {
                 // leaving Create drops an unsaved draft
                 me = save.bumbleina.clone().unwrap_or_default();
-                bee.outfit = me.outfit as usize;
             }
             if screen::gift_ends(mode, to, pl.touched) {
                 (one_more, gift) = (false, false);

@@ -128,24 +128,24 @@ mod tests {
     use super::*;
 
     /// Screens the tour leaves out on purpose (desktop-only tools, or reached only from another screen's state).
-    const SKIPPED: [Screen; 7] = {
+    const SKIPPED: [Screen; 6] = {
         use Screen::*;
-        [Edit, Rig, Stats { from_settings: false }, Gallery, Bloom, SaveUnreadable, Home]
+        [Edit, Stats { from_settings: false }, Gallery, Bloom, SaveUnreadable, Home]
     };
-    const VARIANTS: usize = 35;
+    const VARIANTS: usize = 34;
 
     /// (a unique index, whether TOUR visits it). No `_` arm: a new Screen variant won't compile until it's placed here.
     fn slot(s: Screen) -> (usize, bool) {
         use Screen::*;
         match s {
             Main => (0, true), LevelStart => (1, true), Play => (2, true), Pause => (3, true), Win => (4, true),
-            OutOfMoves => (5, true), Settings => (6, true), Edit => (7, false), Rig => (8, false),
+            OutOfMoves => (5, true), Settings => (6, true), Edit => (7, false), Home => (8, false),
             Stats { .. } => (9, false), Gallery => (10, false), BankEmpty => (11, true), FocusSetup => (12, true),
             Apps { .. } => (13, true), FocusRun => (14, true), FocusDone => (15, true), SaveUnreadable => (16, false),
             Bloom => (17, false), Feed => (18, true), Herbarium => (19, true), Journal => (20, true),
             Reunion => (21, true), Create => (22, true), Onboard(_) => (23, true), BreakOver => (24, true), GardenPlace => (25, true),
             BarnPlace => (26, true), CavesPlace => (27, true), KitchenPlace => (28, true), House => (29, true), Map => (30, true), BodyCharms => (31, true),
-            Wardrobe => (32, true), Records => (33, true), Home => (34, false),
+            Wardrobe => (32, true), Records => (33, true),
         }
     }
 

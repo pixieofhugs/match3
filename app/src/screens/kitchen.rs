@@ -353,7 +353,7 @@ fn cook(save: &mut Save, store: &Store, i: usize, d: Dish, level: u32, via: &str
     }
 }
 
-pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
+pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let e = HELD.get().unwrap_or_else(|| OPEN.with(place::opened));
     // a desktop launch straight in below the Kitchen's level still shows its burners
@@ -388,7 +388,7 @@ fn do_act(save: &mut Save, store: &Store, pick: usize, a: Act, level: u32) {
 
 /// The burners: the picked one's pot in the hero, one locket per burner, a sleeping one, then the recipe book.
 #[allow(clippy::too_many_arguments)]
-fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k: &Mock, level: u32, e: f32) -> Option<Event> {
+fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, k: &Mock, level: u32, e: f32) -> Option<Event> {
     let (m, now) = (k.m, get_time() as f32);
     let moving = dinner(save);
     let pick = PICK.get();
@@ -555,7 +555,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
 /// in, an amber rune flies into the oven and lights it, her thread takes up the ladle, and a new recipe's page flies
 /// into the book.
 #[allow(clippy::too_many_arguments)]
-fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3], k: &Mock, level: u32, e: f32) -> Option<Event> {
+fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3], k: &Mock, level: u32, e: f32) -> Option<Event> {
     let (m, now) = (k.m, get_time() as f32);
     let moving = cooking(save);
     let mut sel = moving.map_or(SEL.get(), |mv| mv.1);
@@ -982,7 +982,7 @@ fn face_at(r: Rect, m: f32) -> Vec2 {
 /// The hero: the night kitchen inside the arch `r`. Only the fire, the soup, the steam, the ladle and she move. `heat`
 /// is the fire (a low ember at 0.25); `t` is the dinner moment.
 #[allow(clippy::too_many_arguments)]
-fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, pot: Option<Pot>, heat: f32, t: Option<f32>, now: f32) {
+fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, pot: Option<Pot>, heat: f32, t: Option<f32>, now: f32) {
     let m = k.m;
     let pts = lancet_pts(r);
     let flare = t.map_or(0.0, |t| (1.0 - ((t - 0.9) / 0.5).abs()).max(0.0));
@@ -1123,7 +1123,7 @@ fn hearth(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, pot: Option<Pot>
     }
     if !lid_on || lid_off > 0.0 {
         // she stirs from the waist up, her crop line on the rim; dinner's lid keeps her out until it flips off
-        chibi::draw(bee.art, chibi::Act::Kitchen, Rect::new(pc.x - 62.0 * m, pc.y - 150.0 * m, 124.0 * m, 150.0 * m));
+        chibi::draw(bee, chibi::Act::Kitchen, Rect::new(pc.x - 62.0 * m, pc.y - 150.0 * m, 124.0 * m, 150.0 * m));
     }
     for i in 0..5 {
         let u = (now * 0.35 + i as f32 / 5.0).fract();

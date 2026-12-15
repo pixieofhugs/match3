@@ -17,7 +17,7 @@ fn walk(save: &Save, now_ms: u64) -> Vec<(String, &'static str)> {
     cells
 }
 
-pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     if !save.progress.home_seen {
         save.progress.home_seen = true;
         store.write(save);
@@ -28,7 +28,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bum
     let castle = k.p(290.0, 215.0);
     jw.glow(castle, (110.0 + 6.0 * (now * 1.5).sin()) * m, fade(STAR_GOLD, 0.55));
     road::castle_icon(castle, 150.0 * m);
-    chibi::draw(bee.art, chibi::Act::Win, k.r(20.0, 130.0, 200.0, 193.0));
+    chibi::draw(bee, chibi::Act::Win, k.r(20.0, 130.0, 200.0, 193.0));
     let say = k.r(70.0, 13.0, 130.0, 62.0);
     cloud(&k, say, &["home!"], say.y + 18.0 * m, her_face().unwrap_or(k.p(120.0, 170.0)));
 

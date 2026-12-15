@@ -26,7 +26,7 @@ fn shown(blooms: &[coven_meta::bloom::Bloom], pot: usize) -> Option<usize> {
 }
 
 /// `pick` is (the pot asked for, or usize::MAX for none; the rare packet opened), kept by the caller.
-pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
+pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let cx = k.p(195.0, 0.0).x;
@@ -95,7 +95,7 @@ pub fn draw(pick: &mut (usize, bool), save: &mut Save, store: &Store, jw: &Jewel
     }
 
     // she's proud of it, with her cloud
-    chibi::draw(bee.art, chibi::Act::Bloom, k.r(6.0, 468.0, 130.0, 180.0));
+    chibi::draw(bee, chibi::Act::Bloom, k.r(6.0, 468.0, 130.0, 180.0));
     let say = k.r(140.0, 500.0, 226.0, 76.0);
     let line = LINES[b.pot % LINES.len()].trim_matches(['\u{201c}', '\u{201d}']);
     cloud(&k, say, &[line], say.y + 22.0 * m, her_face().unwrap_or(k.p(72.0, 510.0)));

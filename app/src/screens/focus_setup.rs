@@ -252,13 +252,13 @@ fn sockets_lit(n: u32) -> usize {
 }
 
 /// `pick` is (minutes wound, finger on the dial, the stop held past the top), kept by the caller between visits. `access`: usage access is granted.
-pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (access, ask_exact): (bool, bool), labels: &HashMap<String, String>, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (access, ask_exact): (bool, bool), labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let go = !TRAY.get(); // the tray covers Begin and the card: nothing under it answers
     let mut ev = (header(jw, &k, "focus", true, None) && go).then_some(Event::Back);
     // Bumbleina hovering at the top, her cloud under her
-    chibi::draw(bee.art, chibi::Act::FocusSetup, k.r(BEE[0], BEE[1], BEE[2], BEE[3]));
+    chibi::draw(bee, chibi::Act::FocusSetup, k.r(BEE[0], BEE[1], BEE[2], BEE[3]));
     let cloud_r = k.r(CLOUD[0], CLOUD[1], CLOUD[2], CLOUD[3]);
     let line = if save.deep { "only the good stuff, okay?" } else { "let's focus together!" };
     super::cloud(&k, cloud_r, &[line], cloud_r.y + 12.0 * m, super::her_face().unwrap_or(k.p(60.0, 130.0)));

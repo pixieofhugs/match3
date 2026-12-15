@@ -311,7 +311,7 @@ fn moment(g: &Garden) -> Option<(f32, usize, Bud)> {
     Some((t, pot, bud))
 }
 
-pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
+pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let e = OPEN.with(place::opened);
@@ -534,7 +534,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
 /// The hero: a night garden inside the arch. Sky, the far isles with the castle, the cloud-isle bed with its little
 /// fence, the plant, fireflies and the rain cloud. Only the plant, the cloud and the fireflies move.
 #[allow(clippy::too_many_arguments)]
-fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3], planting: Option<f32>, watered: Option<f32>, bud: Option<Bud>, bloomed: bool, stage: Stage, t: Option<f32>, e: f32, now: f32) {
+fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, art: [&Plants; 3], planting: Option<f32>, watered: Option<f32>, bud: Option<Bud>, bloomed: bool, stage: Stage, t: Option<f32>, e: f32, now: f32) {
     let m = k.m;
     let pts = lancet_pts(r);
     let bed = vec2(r.center().x, r.bottom() - 110.0 * m);
@@ -711,7 +711,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3],
         }
     }
     super::cup::rain_cloud(jw, cc, 0.85 * m, GEMS[GREEN as usize], if let Some(t) = planting { t >= RAIN_START } else { raining }, now);
-    chibi::draw(bee.art, chibi::Act::Garden, k.r(210.0, 173.0, 110.0, 127.0)); // by the rain cloud, watering the plot; every art's wing tip stays inside the arch
+    chibi::draw(bee, chibi::Act::Garden, k.r(210.0, 173.0, 110.0, 127.0)); // by the rain cloud, watering the plot; every art's wing tip stays inside the arch
     place::hero_frame(jw, &pts, GREEN as usize, m, now);
 }
 

@@ -19,8 +19,6 @@ pub enum Screen {
     /// "your charms" (#301): the body charm garland's editor, from Settings.
     BodyCharms,
     Edit,
-    /// Desktop preview of the Bumbleina rig.
-    Rig,
     /// Play-log numbers for tuning (S key, three-finger tap, or Settings). Back returns to where it opened.
     Stats { from_settings: bool },
     /// Desktop preview of the board elements and satchel items (A key).
@@ -98,8 +96,6 @@ impl Beat {
 pub enum Event {
     /// E key.
     ToggleEdit,
-    /// B key.
-    ToggleRig,
     /// The editor asked to leave.
     EditorDone,
     /// S key or a three-finger tap.
@@ -198,15 +194,13 @@ pub fn first(unreadable: bool, created: bool, gifted: bool, focus: Option<coven_
     }
 }
 
-/// Edit and Rig exist only on desktop; on mobile those events do nothing.
+/// Edit and the gallery exist only on desktop; on mobile those events do nothing.
 /// Leaving Pause or BankEmpty keeps the board; every level-end exit deals a new one.
 pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>) {
     use {Effect::*, Event::*, Screen::*};
     match (screen, event, desktop) {
         (Edit, ToggleEdit | EditorDone, true) => (Play, vec![NewPlay]),
-        (Main | Play | Rig, ToggleEdit, true) => (Edit, vec![]),
-        (Main | Play, ToggleRig, true) => (Rig, vec![]),
-        (Rig, ToggleRig, true) => (Main, vec![]),
+        (Main | Play, ToggleEdit, true) => (Edit, vec![]),
         (Main | Play, ToggleGallery, true) => (Gallery, vec![]),
         (Gallery, ToggleGallery, true) => (Main, vec![]),
         (Play, ToggleStats, _) => (Stats { from_settings: false }, vec![]),
@@ -330,7 +324,7 @@ pub fn keep_ran_out(ran_out: bool, mode: Screen) -> bool {
     ran_out && !matches!(mode, Screen::FocusDone | Screen::BreakOver)
 }
 
-/// How a screen comes in and goes out (#90). Play is the popups' backdrop and Edit and Rig are desktop tools, so they cut.
+/// How a screen comes in and goes out (#90). Play is the popups' backdrop and Edit is a desktop tool, so they cut.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Motion {
     Cut,
@@ -350,7 +344,7 @@ impl Screen {
     pub fn motion(self) -> Motion {
         use Screen::*;
         match self {
-            Play | Edit | Rig => Motion::Cut,
+            Play | Edit => Motion::Cut,
             LevelStart | Pause | BankEmpty | OutOfMoves => Motion::Popup,
             Win => Motion::Burst,
             Feed => Motion::Sheet,
@@ -726,16 +720,6 @@ mod tests {
     }
 
     #[test]
-    fn b_toggles_rig_preview_back_to_main() {
-        let _serial = crate::ui::local::serial();
-        assert_eq!(next(Play, ToggleRig, true), (Rig, vec![]));
-        assert_eq!(next(Main, ToggleRig, true), (Rig, vec![]));
-        assert_eq!(next(Rig, ToggleRig, true), (Main, vec![]));
-        assert_eq!(next(Rig, ToggleEdit, true), (Edit, vec![]));
-        assert_eq!(next(Edit, ToggleRig, true), (Edit, vec![]));
-    }
-
-    #[test]
     fn a_toggles_gallery_on_desktop_only() {
         let _serial = crate::ui::local::serial();
         assert_eq!(next(Play, ToggleGallery, true), (Gallery, vec![]));
@@ -810,7 +794,7 @@ mod tests {
     fn empty_bank_pauses_play_and_refilling_resumes_it() {
         let _serial = crate::ui::local::serial();
         assert_eq!(next(Play, BankRanOut, false), (BankEmpty, vec![]));
-        // paused: the editor and rig keys do nothing, and a stray event doesn't leave the pause
+        // paused: the editor key does nothing, and a stray event doesn't leave the pause
         assert_eq!(next(BankEmpty, ToggleEdit, true), (BankEmpty, vec![]));
         assert_eq!(next(BankEmpty, ToggleStats, true), (BankEmpty, vec![]));
         assert_eq!(next(BankEmpty, BankRanOut, true), (BankEmpty, vec![]));
@@ -1022,10 +1006,10 @@ mod tests {
     }
 
     #[test]
-    fn edit_and_rig_are_unreachable_off_desktop() {
+    fn edit_is_unreachable_off_desktop() {
         let _serial = crate::ui::local::serial();
         for s in [Main, Play] {
-            for e in [ToggleEdit, ToggleRig, EditorDone] {
+            for e in [ToggleEdit, EditorDone] {
                 assert_eq!(next(s, e, false), (s, vec![]));
             }
         }

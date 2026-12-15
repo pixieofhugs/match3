@@ -1,4 +1,4 @@
-//! Tapping Bumbleina wherever a screen draws her (#234, #278): a face swap (`bumbleina::poke`), sparkles round her,
+//! Tapping Bumbleina wherever a screen draws her (#234, #278): sparkles round her,
 //! a soft chime and one line in the shared bubble. Taps inside the cooldown get the sparkles and nothing else.
 use super::*;
 use coven_meta::copy::{Bumbleina, POKES};
@@ -59,7 +59,6 @@ pub fn at_with(me: &Bumbleina, figure: Rect, lines: &[&str]) {
             s.bag.retain(|&i| i < lines.len()); // a bag left by a screen with more lines
             let n = next_line(&mut s.bag, lines.len(), s.last.map(|l| l.0), |k| rand::gen_range(0, k));
             s.last = Some((n, now));
-            bumbleina::poke(now);
             sfx::play("tap-reaction");
             speak(&me.cleaned().fill(lines[n]), vec2(figure.right() + 60.0 * Mock::new().m, figure.y + 0.75 * figure.h)); // the bubble sits right of her (mock SpeechBubbleB)
         });

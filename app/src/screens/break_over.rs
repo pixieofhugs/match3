@@ -19,14 +19,14 @@ pub fn resting(save: &Save, now: u64, woke: bool) -> bool {
 
 /// The nightlight (#301), drawn instead of any screen while `resting`: a moon that fills as the break does, Bumbleina
 /// asleep, the moons that wait while the phone is awake, and one quiet way out. No board.
-pub fn rest(save: &mut Save, now: u64, bee: &bumbleina::Rig) {
+pub fn rest(save: &mut Save, now: u64, bee: crate::chibi::Art) {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
     let Some(s) = save.focus.as_mut() else { return };
     let left = (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(now));
     let f = 1.0 - left as f32 / s.break_secs.max(1) as f32;
     icon::rest_moon(k.p(195.0, 330.0), 118.0 * m, f, m);
-    chibi::draw(bee.art, chibi::Act::BreakOver, k.r(65.0, 270.0, 170.0, 170.0));
+    chibi::draw(bee, chibi::Act::BreakOver, k.r(65.0, 270.0, 170.0, 170.0));
     for j in 0..3 {
         let u = (t * 0.35 + j as f32 / 3.0).fract();
         let p = k.p(232.0 + 18.0 * u + 8.0 * j as f32, 240.0 - 50.0 * u - 6.0 * j as f32);
@@ -92,7 +92,7 @@ fn end(save: &mut Save, now: u64) {
 
 /// Back from the break (#301): what did you do? Her charms in the past tense and "just rest"; each tap pays as on the
 /// garland, and none is needed. The welcome-back spell opens the next level free. `gift` says that level is free.
-fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mut bool, gift: &mut bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mut bool, gift: &mut bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
     if let Some(ev) = leave(save, store, now, jw) {
@@ -104,7 +104,7 @@ fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mu
     let mut charms = save.session_charms();
     let suggested = charms.get(save.rewards.sessions as usize % charms.len().max(1)).map_or("water".into(), |c| c.name.clone());
     charms.push(body_charm::rest());
-    chibi::draw(bee.art, chibi::Act::Reunion, k.r(3.0, 100.0, 230.0, 230.0));
+    chibi::draw(bee, chibi::Act::Reunion, k.r(3.0, 100.0, 230.0, 230.0));
     let say = k.r(190.0, 66.0, 186.0, 108.0);
     let lines = if said.is_empty() { ["welcome back!".to_string(), ask(&suggested)] } else { yay(&said) };
     let mut words: Vec<&str> = lines.iter().map(String::as_str).filter(|l| !l.is_empty()).collect();
@@ -158,7 +158,7 @@ pub fn due(save: &Save, now: u64, one_more: bool) -> Option<Screen> {
     (!one_more && !save.roll_due() && save.focus.as_ref().is_some_and(|s| s.break_over(now))).then_some(Screen::BreakOver)
 }
 
-pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mut bool, gift: &mut bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mut bool, gift: &mut bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     if save.focus.as_ref().is_some_and(|s| !s.welcomed) {
         return welcome(save, store, now, one_more, gift, jw, bee);
     }
@@ -168,7 +168,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &m
         return Some(ev);
     }
     // she waves you back in the middle, her cloud floating above her
-    chibi::draw(bee.art, chibi::Act::BreakOver, k.r(65.0, 95.0, 260.0, 200.0));
+    chibi::draw(bee, chibi::Act::BreakOver, k.r(65.0, 95.0, 260.0, 200.0));
     let say = k.r(100.0, 19.0, 190.0, 84.0);
     cloud(&k, say, &["break's done!", "shall we focus?"], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)));
 

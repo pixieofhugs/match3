@@ -51,13 +51,13 @@ fn place_label(won: Option<Seed>) -> &'static str {
 }
 
 /// Some(true) = the route's place, Some(false) = one more. `won` is None on a loss, else the won seed, shown as a small locket.
-pub fn draw(jw: &Jewels, bee: &bumbleina::Rig, won: Option<Seed>, art: [&plants::Plants; 3]) -> Option<bool> {
+pub fn draw(jw: &Jewels, bee: crate::chibi::Art, won: Option<Seed>, art: [&plants::Plants; 3]) -> Option<bool> {
     let k = Mock::new();
     let m = k.m;
     backdrop(SCRIM_DEEP.with_alpha(0.85));
     sv(k.r(22.0, 200.0, 346.0, 440.0), 22.0 * m, m);
     let cx = k.p(195.0, 0.0).x;
-    chibi::draw(bee.art, chibi::Act::OutOfMoves, k.r(110.0, 330.0, 170.0, 190.0)); // sleepy, hand to her cheek
+    chibi::draw(bee, chibi::Act::OutOfMoves, k.r(110.0, 330.0, 170.0, 190.0)); // sleepy, hand to her cheek
     let say = k.r(70.0, 220.0, 250.0, 96.0);
     cloud(&k, say, &lines(won), say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 383.0)));
     if let Some(Some(s)) = won {
