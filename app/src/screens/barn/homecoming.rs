@@ -228,6 +228,7 @@ mod tests {
     use super::*;
     #[test]
     fn two_fast_swishes_continue_from_the_visible_line_and_pay_each_material_once() {
+        let _serial = crate::ui::local::serial();
         let mut b = Build::default();
         b.pay(1, 1.);
         let visible = b.progress(1.22);

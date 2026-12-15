@@ -154,6 +154,7 @@ mod tests {
     use super::*;
     #[test]
     fn entry_lands_once_and_stays_planted_through_naming() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(travel(0.), 0.);
         assert!(travel(DOOR + 0.7) < travel(DOOR + 1.4));
         assert_eq!(travel(LAND), 1.);

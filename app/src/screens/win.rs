@@ -72,14 +72,12 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     if pl.spare > 0 {
         loot.push((None, String::new())); // its label counts up below
     }
-    let n = loot.len() as f32;
-    // 78 mock px apart, closer when more stamps than fit the card
-    let pitch = 78.0_f32.min(330.0 / n);
+    let pitch = stamp_pitch(loot.len());
     // a species without art keeps its rarity gem and the Seeds icon
     let seeded = paid.0.filter(|&s| screens::cup::has_art(coven_meta::garden::Bud::Plant(s)));
     let rang = stamps_crossed(STAMPED.replace(t), t, loot.len());
     for (j, (gem, label)) in loot.iter().enumerate() {
-        let slot = k.p(195.0 + (j as f32 - (n - 1.0) / 2.0) * pitch, 428.0);
+        let slot = k.p(stamp_x(j, loot.len()), 428.0);
         let p = slot;
         let (r, fit) = stamp_size(pitch, slot.x, frame, m);
         let sc = r / (23.0 * m); // the seed packet and gem were drawn for the full ring
@@ -112,8 +110,8 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
         }
         // par beaten (#1007): the seed's stamp gets a gold ring and a gold "bonus" above it
         if j == 0 && paid.0.is_some() && pl.bonus && t >= 0.72 {
-            draw_arc(p.x, p.y, 48, 26.0 * m, 0.0, 2.0 * m, 360.0, GLOW_GOLD);
-            text(Style::Small.px(11.0 * m).tint(GLOW_GOLD), "bonus", p - vec2(0.0, 34.0 * m), 0.5);
+            draw_arc(p.x, p.y, 48, r + 3.0 * m, 0.0, 2.0 * m, 360.0, GLOW_GOLD);
+            text(Style::Small.px(11.0 * m).tint(GLOW_GOLD), "bonus", p - vec2(0.0, r + 11.0 * m), 0.5);
         }
         // the reward counts up from 0 as the last stamp lands
         let shown = if gem.is_none() { format!("+{} spare sparks", win_reward(pl.spare, t)) } else { label.clone() };
@@ -219,6 +217,16 @@ pub(crate) fn plant_gate(g: &coven_meta::garden::Garden) -> Option<(String, Stri
     g.free_pot().is_none().then(|| ("plots full".to_string(), "this plot is growing already \u{2728}".to_string()))
 }
 
+/// The stamps' spacing in mock px: 78 apart, closer when more than fit the card.
+fn stamp_pitch(n: usize) -> f32 {
+    78.0_f32.min(330.0 / n as f32)
+}
+
+/// Stamp `j`'s centre x of `n`, mock px.
+fn stamp_x(j: usize, n: usize) -> f32 {
+    195.0 + (j as f32 - (n as f32 - 1.0) / 2.0) * stamp_pitch(n)
+}
+
 /// One stamp's ring radius and gem-label width at this pitch (mock px): the ring shrinks with the pitch, the label stays inside the frame (#995).
 fn stamp_size(pitch: f32, x: f32, frame: Rect, m: f32) -> (f32, f32) {
     let room = 2.0 * ((x - frame.x).min(frame.right() - x) - 12.0 * m);
@@ -259,13 +267,17 @@ mod loot_tests {
     #[test]
     fn eight_stamps_neither_overlap_nor_leave_the_frame() {
         let _serial = crate::ui::local::serial();
-        let (m, frame, n) = (1.0, Rect::new(14.0, 92.0, 362.0, 664.0), 8.0_f32);
-        let pitch = 78.0_f32.min(330.0 / n);
-        for j in 0..8 {
-            let x = 195.0 + (j as f32 - (n - 1.0) / 2.0) * pitch;
+        let (m, frame, n) = (1.0, Rect::new(14.0, 92.0, 362.0, 664.0), 8);
+        let pitch = stamp_pitch(n);
+        for j in 0..n {
+            let x = stamp_x(j, n);
             let (r, fit) = stamp_size(pitch, x, frame, m);
             assert!(2.0 * r <= pitch, "circles overlap at {j}");
             assert!(x - fit / 2.0 >= frame.x + 12.0 && x + fit / 2.0 <= frame.right() - 12.0, "label {j} leaves the frame");
+            // the seed's label sits 40 below its ring, so it may run under the neighbour's ring (the gold one is r + 3) but never past its centre
+            if j == 0 {
+                assert!(x + fit / 2.0 < stamp_x(1, n), "the seed's label reaches slot 1");
+            }
         }
     }
 
