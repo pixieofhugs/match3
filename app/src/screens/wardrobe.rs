@@ -173,7 +173,18 @@ fn cabinet(jw: &Jewels, k: &Mock, now: f32) {
     let (m, px, col) = (k.m, |x: f32, y: f32| k.p(x, y), GEMS[LINE]);
     let (l, r, top, bot) = (L, R, TOP, BOT);
     let bez = |a: Vec2, c: Vec2, b: Vec2, n: usize| -> Vec<Vec2> { (0..=n).map(|i| i as f32 / n as f32).map(|f| a.lerp(c, f).lerp(c.lerp(b, f), f)).collect() };
-    let curl = |c: Vec2, side: f32, rr: f32| -> Vec<Vec2> {
+    // Start each scroll on the cabinet shoulder, then curl toward its centre.
+    let curl = |shoulder: Vec2, side: f32, rr: f32| -> Vec<Vec2> {
+        (0..=14)
+            .map(|i| {
+                let t = i as f32 / 14.0 * 1.6 * PI;
+                let rad = rr * (1.0 - 0.45 * i as f32 / 14.0);
+                shoulder + vec2(side * t.sin() * rad, t.cos() * rad - rr)
+            })
+            .collect()
+    };
+    // The feet keep the old centred curl, which stays below the base line.
+    let foot = |c: Vec2, side: f32, rr: f32| -> Vec<Vec2> {
         (0..=14)
             .map(|i| {
                 let t = i as f32 / 14.0 * 1.6 * PI;
@@ -189,7 +200,7 @@ fn cabinet(jw: &Jewels, k: &Mock, now: f32) {
     body.extend([px(r, bot), px(l, bot)]);
     light(&body, 1.0, col, 0.9, m);
     for (side, x) in [(-1.0f32, l), (1.0, r)] {
-        light(&curl(px(x - side * 2.0, top - 10.0), side, 10.0 * m), 1.0, col, 0.8, m);
+        light(&curl(px(x, top), side, 10.0 * m), 1.0, col, 0.8, m);
         ring(px(x, top - 26.0), 4.0 * m, 1.3 * m, fade(SILVER_PALE, 0.9));
     }
     let mut inlay = vec![px(l + 8.0, bot - 46.0), px(l + 8.0, top + 4.0)];
@@ -226,7 +237,7 @@ fn cabinet(jw: &Jewels, k: &Mock, now: f32) {
     ring(kh, 3.2 * m, 1.1 * m, fade(STAR_GOLD, 0.9));
     light(&[kh + vec2(0.0, 3.0 * m), kh + vec2(0.0, 9.0 * m)], 1.0, STAR_GOLD, 0.8, m);
     for (side, x) in [(-1.0f32, l + 6.0), (1.0, r - 6.0)] {
-        light(&curl(px(x, bot + 10.0), -side, 7.0 * m), 1.0, col, 0.75, m);
+        light(&foot(px(x, bot + 10.0), -side, 7.0 * m), 1.0, col, 0.75, m);
     }
 }
 
