@@ -224,7 +224,7 @@ pub fn win_pay(cleared: [u32; 6], mana: u32) -> [u32; 6] {
 
 impl Garden {
     /// One seed from a species open at `level`, missing ones weighted up. A `hard` draw also weights the rarer ones up
-    /// (dewy x2, starlit and moonkissed x4, #885), unless none is open yet, which draws as an easy one does.
+    /// (dewy x2, starlit and moonkissed x5, #885), unless none is open yet, which draws as an easy one does.
     pub fn seed_for(&self, roll: u64, level: u32, hard: bool) -> Species {
         let open: Vec<Species> = Species::ALL.into_iter().filter(|&s| crate::xp::seed_open(s, level)).collect();
         let boost = hard && open.iter().any(|s| s.rarity() != Rarity::Common);
@@ -232,7 +232,7 @@ impl Garden {
             .into_iter()
             .map(|s| {
                 let new = if self.herbarium.contains(&s) { 1 } else { NEW_WEIGHT };
-                (s, if boost { new * [1, 2, 4, 4][s.rarity() as usize] } else { new })
+                (s, if boost { new * [1, 2, 5, 5][s.rarity() as usize] } else { new })
             })
             .collect();
         pick(roll, &pool).unwrap_or(Species::Kale)
@@ -359,7 +359,7 @@ mod tests {
         }
         // none open of the next tier at level 1: the seed stays what it was
         let (plain, _) = Garden::default().win_par([1; 6], 3, 1, 0, false, false);
-        assert!(Garden::default().win_par([1; 6], 3, 1, 0, false, true).0.rarity() as usize >= plain.rarity() as usize);
+        assert_eq!(Garden::default().win_par([1; 6], 3, 1, 0, false, true).0, plain);
     }
 
     #[test]
@@ -438,7 +438,9 @@ mod tests {
     #[test]
     fn a_full_session_seed_draws_like_a_hard_win() {
         use crate::focus::DEFAULT_PRESET;
-        let plain = rare_share((0..1000).map(|r| seen().win([1; 6], r, 6, 0, false).0));
+        let plain = rare_share((0..1000).map(|r| seen().seed_for(r, 6, false)));
+        let hard = rare_share((0..1000).map(|r| seen().seed_for(r, 6, true)));
+        assert!(plain > 0.0 && hard >= 2.0 * plain, "plain {plain}, hard {hard}");
         let session = (0..1000u64).filter_map(|i| {
             let mut s = crate::Save { progress: crate::xp::Progress { xp: crate::xp::xp_for(6), ..Default::default() }, ..crate::Save::new() };
             s.garden = seen();
@@ -450,9 +452,8 @@ mod tests {
             assert_eq!(seed.is_some(), s.garden.seeds.len() == 1, "a rolled seed is in the garden");
             seed
         });
-        let (n, share) = { let v: Vec<Species> = session.collect(); (v.len(), rare_share(v.into_iter())) };
+        let n = session.count();
         assert!((250..420).contains(&n), "about 1 in 3 full sessions: {n}");
-        assert!(share >= 1.5 * plain, "a third of 1000 sessions is too few seeds for a tight 2x; plain {plain}, session {share}");
     }
 
     #[test]

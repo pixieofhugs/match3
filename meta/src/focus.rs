@@ -98,6 +98,12 @@ pub struct Session {
     /// The break's welcome-back spell was cast (#301): one per break.
     #[serde(default)]
     pub welcomed: bool,
+    /// This session's break list (#898), by body charm name, at most 4; empty on a save from before it (the last picks then).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub charms: Vec<String>,
+    /// Deep mode (an allow-list) when it began, so flipping the pill mid-session never changes the rule (#1068); gentle by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deep: bool,
 }
 
 impl Session {
@@ -118,6 +124,8 @@ impl Session {
             awake: vec![],
             awake_since: None,
             welcomed: false,
+            charms: vec![],
+            deep: false,
         }
     }
 
@@ -634,6 +642,11 @@ mod tests {
         let mut s = Session::start(T0, P);
         s.awake_away(&screen_on("", brk - 100, brk - 10));
         assert_eq!(s.active_secs(brk - 10), 25 * 60 - 10, "screen-on focus time in the background still counts (#105)");
+        // screen-on after the break ran out is never counted: the break is Done and awake_s stays 0
+        let end = brk + 5 * 60;
+        let mut s = Session::start(T0, P);
+        s.awake_away(&screen_on(&format!("{} -\n{} +\n", brk * 1000, (end + 300) * 1000), brk, end + 600));
+        assert_eq!((s.awake_secs(), s.phase(end + 600)), (0, Phase::Done));
     }
 
     #[test]

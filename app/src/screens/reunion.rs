@@ -11,14 +11,14 @@ use coven_meta::Save;
 /// Which gift locket was last tapped and when (#470).
 static TAPPED: Local<(usize, f32)> = Local::new((0, -9.0));
 
-pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     if save.reunion.seen() {
         store.write(save);
     }
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // she flies in with the gift in the middle, her cloud above her saying hello, her diary below
-    let her = chibi::reaction::draw(bee.art, chibi::reaction::Reaction::WelcomeBack, k.r(81.0, 130.0, 200.0, 193.0));
+    let her = chibi::reaction::draw(bee, chibi::reaction::Reaction::WelcomeBack, k.r(81.0, 130.0, 200.0, 193.0));
     poke::at_with(me, her, &REUNION_POKES);
     let say = k.r(105.0, 13.0, 180.0, 72.0);
     cloud(&k, say, &[&r::HEADING.to_lowercase()], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 170.0)));

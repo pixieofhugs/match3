@@ -130,7 +130,7 @@ mod tests {
     /// Screens the tour leaves out on purpose (desktop-only tools, or reached only from another screen's state).
     const SKIPPED: [Screen; 6] = {
         use Screen::*;
-        [Edit, Rig, Stats { from_settings: false }, Gallery, Bloom, SaveUnreadable]
+        [Edit, Stats { from_settings: false }, Gallery, Bloom, SaveUnreadable, Home]
     };
     const VARIANTS: usize = 34;
 
@@ -139,7 +139,7 @@ mod tests {
         use Screen::*;
         match s {
             Main => (0, true), LevelStart => (1, true), Play => (2, true), Pause => (3, true), Win => (4, true),
-            OutOfMoves => (5, true), Settings => (6, true), Edit => (7, false), Rig => (8, false),
+            OutOfMoves => (5, true), Settings => (6, true), Edit => (7, false), Home => (8, false),
             Stats { .. } => (9, false), Gallery => (10, false), BankEmpty => (11, true), FocusSetup => (12, true),
             Apps { .. } => (13, true), FocusRun => (14, true), FocusDone => (15, true), SaveUnreadable => (16, false),
             Bloom => (17, false), Feed => (18, true), Herbarium => (19, true), Journal => (20, true),

@@ -8,14 +8,14 @@ fn head_line(m: u32, rate: u16) -> String {
 
 /// "BankEmpty" (#363): the board waits under chibi Bumbleina while she asks you to focus with her. Never a fail.
 /// "Focus together" goes to FocusSetup and the garden charm to Main, both keeping the board.
-pub(crate) fn draw(jw: &Jewels, bee: &bumbleina::Rig, save: &coven_meta::Save) -> Option<Event> {
+pub(crate) fn draw(jw: &Jewels, bee: crate::chibi::Art, save: &coven_meta::Save) -> Option<Event> {
     let k = Mock::new();
     let m = k.m;
     scrim(jw, &k);
     backdrop(SCRIM.with_alpha(0.55)); // no card, so the board sits further back
     popup_frame(k.r(14.0, 136.0, 362.0, 600.0), m);
     stage::part(1, k.r(24.0, 168.0, 150.0, 250.0));
-    chibi::draw(bee.art, chibi::Act::BankEmpty, k.r(10.0, 169.0, 166.0, 167.0));
+    chibi::draw(bee, chibi::Act::BankEmpty, k.r(10.0, 169.0, 166.0, 167.0));
     let say = k.r(186.0, 196.0, 190.0, 84.0);
     stage::part(2, say);
     screens::cloud(&k, say, &["out of moves!", "focus with me?"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)));

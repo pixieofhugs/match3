@@ -168,7 +168,7 @@ pub fn energy_popover(save: &Save, me: &Bumbleina, at: Vec2, button: bool) {
 
 /// `pick` is (the food chosen, what the last give got back, tapped this visit), kept by the caller.
 #[allow(clippy::too_many_arguments)]
-pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, me: &Bumbleina, lines: &Lines, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3], gift: Option<parcel::Frame>) -> Option<Event> {
+pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, me: &Bumbleina, lines: &Lines, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3], gift: Option<parcel::Frame>) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
@@ -192,7 +192,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let pin = *FED_PIN.get_or_init(|| std::env::var("SIGILS_FED_T").ok().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse::<f32>().ok()));
     let fed = FED.get().map(|f| (f, pin.unwrap_or((get_time() - f.at) as f32))).filter(|f| f.1 < DONE);
     let (lids, cheek) = fed.map_or((0.0, 0.0), |(_, t)| bite(t, screen::reduced()));
-    let mouth = chibi::feed::draw(bee.art, k.r(125.0, 83.5, 150.0, 147.0), gift.map_or(lids, |g| g.blink()), cheek);
+    let mouth = chibi::feed::draw(bee, k.r(125.0, 83.5, 150.0, 147.0), gift.map_or(lids, |g| g.blink()), cheek);
     // the frame its light lands on the star (a wish lights nothing)
     let prev = PREV_T.replace(fed.map_or(0.0, |f| f.1)); // the same clock as `t`, so one frame fires it
     if fed.is_some_and(|(f, t)| pin.is_none() && !f.wish && prev < TO_STAR && t >= TO_STAR) {

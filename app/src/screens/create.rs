@@ -89,7 +89,7 @@ pub(super) fn keys_into(s: &mut String, fits: impl Fn(&str) -> bool) -> bool {
     is_key_pressed(KeyCode::Enter)
 }
 
-pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
@@ -104,7 +104,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
         ev = Some(Event::Back);
     }
     arch(jw, k.r(133.0, 78.0, 124.0, 180.0), m);
-    chibi::draw(bee.art, chibi::Act::Create, k.r(133.0, 88.0, 124.0, 166.0));
+    chibi::draw(bee, chibi::Act::Create, k.r(133.0, 88.0, 124.0, 166.0));
 
     // the name box: empty shows its blank faded, the open one has a blinking caret
     let name_field = |me: &Bumbleina, r: Rect| {

@@ -58,7 +58,7 @@ pub struct Clock {
     pub woke: bool,
 }
 
-/// The last background gap had no screen log (no usage access), so `awake_s` is unknown (#1019).
+/// Some background gap this session had no screen log (no usage access), so `awake_s` is unknown (#1019); `Life` clears it on `focus_start`.
 pub static SCREEN_UNKNOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone)]
@@ -117,7 +117,7 @@ impl Clock {
                 s.close_away(last); // no frame ran while backgrounded, so close the span where the last one did (#105)
                 // a break spent with the screen on in another app isn't rest (#301)
                 let log = crate::platform::screen_log(last * 1000, self.now * 1000);
-                SCREEN_UNKNOWN.store(log.is_none(), std::sync::atomic::Ordering::Relaxed);
+                SCREEN_UNKNOWN.fetch_or(log.is_none(), std::sync::atomic::Ordering::Relaxed); // sticky until the next focus_start
                 if let Some(log) = log {
                     s.awake_away(&focus::screen_on(&log, last, self.now));
                 }
@@ -132,7 +132,7 @@ impl Clock {
             let blocked = match s.unjudged(self.now) {
                 0 => vec![],
                 _ => {
-                    let mode = if save.deep { wander::Mode::Allow(&save.allow) } else { wander::Mode::Block(&save.apps) };
+                    let mode = if s.deep { wander::Mode::Allow(&save.allow) } else { wander::Mode::Block(&save.apps) };
                     wander::blocked(&crate::platform::foreground_log(from, to), mode, from, to)
                 }
             };
@@ -223,7 +223,7 @@ pub fn on_main(save: &Save, now: u64) -> Option<Event> {
     tapped(grow(pill, 8.0 * m)).then_some(Event::OpenFocus)
 }
 
-pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let Some(s) = save.focus.as_ref() else { return Some(Event::Back) };
     if s.phase(now) != Phase::Focusing {
         return Some(Event::EndEarly); // the focus ran out: on to the totals and the break
@@ -256,7 +256,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     spell(jw, c, 150.0 * m, n, lit, Spell::Charging { age, orb: Some((&clock, &paid)) }, t, m);
 
     // Bumbleina reading her glowing spell book, and what she says in her cloud: a tapped body charm's line, or the spell's and care lines
-    chibi::draw(bee.art, chibi::Act::FocusRun, k.r(19.0, 470.0, 130.0, 130.0));
+    chibi::draw(bee, chibi::Act::FocusRun, k.r(19.0, 470.0, 130.0, 130.0));
     let says = spell_lines();
     let spell = &says[((f * 5.0) as usize).min(4)];
     let (paused, cheer) = (s.is_paused(), super::body_charms::said());
@@ -285,7 +285,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
 
     // her body charms on the garland (#301): a tap logs one and pays its +1; the one her care line asks for glows
     let off = super::focus_done::local_offset(now);
-    let charms = save.body_charms.garland.clone();
+    let charms = save.session_charms();
     let just = cheer.as_ref().map(|c| c[0].clone());
     let look = |i: usize| {
         let c = &charms[i];

@@ -41,11 +41,25 @@ pub fn ready(name: &str, s: &coven_meta::Save) -> bool {
     use focus_done::Place;
     let g = &s.garden;
     match name {
-        "garden" => (0..g.pots.len()).any(|i| g.pots[i].is_some() && g.bloom_in(i).is_some()),
+        "garden" => g.ready_pot().is_some(),
         "kitchen" => Place::Kitchen.ready(s),
         "caves" => Place::Caves.ready(s),
         "barn" => Place::Barn.ready(s),
         _ => false,
+    }
+}
+
+/// The big plate's word and tap for `step` (#904); Play is the caller's own "next level" or "play".
+pub fn step_plate(step: coven_meta::next::Step) -> (&'static str, Event) {
+    use coven_meta::next::Step::*;
+    match step {
+        Play => ("play", Event::OpenLevel),
+        Kitchen => ("collect dinner", Event::OpenKitchen),
+        Harvest(pot) => ("harvest", Event::OpenPotBloom(pot)),
+        Plant => ("plant", Event::OpenPot),
+        Feed => ("feed", Event::OpenFeed),
+        Barn => ("collect", Event::OpenBarn),
+        Caves => ("collect", Event::OpenCaves),
     }
 }
 
@@ -261,7 +275,7 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
         (_, None) => "soon".into(),
         _ => status(name, s, lit && ready(name, s)),
     };
-    text(Style::Label.px(12.0 * m).tint(fade(if lit { LAMP } else { LABEL }, t)), &line, vec2(c.x, ty + 17.0 * m), 0.5);
+    text(Style::Label.px(12.0 * m).tint(fade(if lit || wakes.is_some() { LAMP } else { LABEL }, t)), &line, vec2(c.x, ty + 17.0 * m), 0.5);
     if go.is_none() {
         icon::draw(Icon::Moon(icon::Phase::CRESCENT), c + vec2(40.0, -40.0) * sc * m, 14.0 * m * t, fade(MOON_GLOW, t));
     }

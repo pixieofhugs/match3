@@ -39,6 +39,7 @@ pub mod poke;
 pub mod cup;
 pub mod records;
 mod runes;
+pub mod home;
 pub mod reunion;
 pub mod save_unreadable;
 pub mod settings;

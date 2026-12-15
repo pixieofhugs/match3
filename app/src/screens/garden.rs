@@ -68,6 +68,7 @@ pub fn back_to(from: &[Screen], mode: Screen, to: Screen) -> Screen {
         (Herbarium | Feed | Bloom | FocusSetup, Main, Some(p)) => p,
         (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed))) => p,
         (KitchenPlace, House, Some(BarnPlace)) => BarnPlace,
+        (BodyCharms, Settings, Some(FocusSetup)) => FocusSetup, // the break list's "new" (#1097)
         _ => to,
     }
 }
@@ -80,7 +81,7 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
     let keep = to == mode || matches!((mode, to), (Bloom, Feed) | (FocusSetup, Apps { .. }) | (Apps { .. }, FocusSetup)); // Bloom's harvest goes on to Feed, which still closes to the place
     let push = match (mode, to) {
         (_, Herbarium | Feed | Bloom) => place,
-        (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) => true,
+        (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (FocusSetup, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
         _ => false,
     };
@@ -310,7 +311,7 @@ fn moment(g: &Garden) -> Option<(f32, usize, Bud)> {
     Some((t, pot, bud))
 }
 
-pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, art: [&Plants; 3]) -> Option<Event> {
+pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let e = OPEN.with(place::opened);
@@ -469,7 +470,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
                 PICK.set(i);
             }
         } else if let Some(lv) = sleeping {
-            place::sleeping(jw, c, r, &format!("moon {lv}"), &format!("this plot is napping till moon {lv} \u{2728}"), m);
+            place::sleeping(jw, c, r, &format!("moon {lv}"), true, &format!("this plot is napping till moon {lv} \u{2728}"), m);
         }
     }
 
@@ -533,7 +534,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
 /// The hero: a night garden inside the arch. Sky, the far isles with the castle, the cloud-isle bed with its little
 /// fence, the plant, fireflies and the rain cloud. Only the plant, the cloud and the fireflies move.
 #[allow(clippy::too_many_arguments)]
-fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3], planting: Option<f32>, watered: Option<f32>, bud: Option<Bud>, bloomed: bool, stage: Stage, t: Option<f32>, e: f32, now: f32) {
+fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, art: [&Plants; 3], planting: Option<f32>, watered: Option<f32>, bud: Option<Bud>, bloomed: bool, stage: Stage, t: Option<f32>, e: f32, now: f32) {
     let m = k.m;
     let pts = lancet_pts(r);
     let bed = vec2(r.center().x, r.bottom() - 110.0 * m);
@@ -710,7 +711,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: &bumbleina::Rig, art: [&Plants; 3],
         }
     }
     super::cup::rain_cloud(jw, cc, 0.85 * m, GEMS[GREEN as usize], if let Some(t) = planting { t >= RAIN_START } else { raining }, now);
-    chibi::draw(bee.art, chibi::Act::Garden, k.r(210.0, 173.0, 110.0, 127.0)); // by the rain cloud, watering the plot; every art's wing tip stays inside the arch
+    chibi::draw(bee, chibi::Act::Garden, k.r(210.0, 173.0, 110.0, 127.0)); // by the rain cloud, watering the plot; every art's wing tip stays inside the arch
     place::hero_frame(jw, &pts, GREEN as usize, m, now);
 }
 
@@ -1050,6 +1051,19 @@ mod tests {
         go(&mut st, GardenPlace, Herbarium);
         assert_eq!(go(&mut st, Herbarium, FocusDone), FocusDone);
         assert!(st.is_empty());
+    }
+
+    #[test]
+    fn your_charms_backs_to_the_focus_setup_that_opened_it() {
+        let _serial = crate::ui::local::serial();
+        use Screen::*;
+        let mut st = vec![GardenPlace];
+        go(&mut st, FocusSetup, BodyCharms);
+        assert_eq!(go(&mut st, BodyCharms, Settings), FocusSetup);
+        assert_eq!(st, [GardenPlace], "FocusSetup still backs to the Garden");
+        let mut st = vec![];
+        go(&mut st, Settings, BodyCharms);
+        assert_eq!(go(&mut st, BodyCharms, Settings), Settings);
     }
 
     #[test]

@@ -1,5 +1,7 @@
 # Animation research: cut-out rig, gestures, tools
 
+> The layered rig this was written for is retired (see `design/bumbleina-rig.md`); the craft findings still apply to the chibi art.
+
 Research for #25 after the first wave (draft #100, `arm-wave-rig`) was turned down. That attempt cut the whole arm out as one rigid piece and turned it up to about 54° on a shoulder pivot (`wave_angle`). The hand stayed closed, and the arm only bent at the shoulder. This note covers how cut-out characters are animated in professional tools and what that means for Bumbleina.
 
 Source tags: **[L2D]** docs.live2d.com, **[Spine]** esotericsoftware.com, **[Godot]** docs.godotengine.org, **[MQ]** the macroquad 0.4.16 source (the version in `Cargo.lock`), **[ToL]** Thomas & Johnston, *The Illusion of Life* (1981), ch. 3 "The Principles of Animation", **[ASK]** Williams, *The Animator's Survival Kit*. I give section names for the books but no page numbers. I read the books from memory and could not fetch them.

@@ -19,8 +19,6 @@ pub enum Screen {
     /// "your charms" (#301): the body charm garland's editor, from Settings.
     BodyCharms,
     Edit,
-    /// Desktop preview of the Bumbleina rig.
-    Rig,
     /// Play-log numbers for tuning (S key, three-finger tap, or Settings). Back returns to where it opened.
     Stats { from_settings: bool },
     /// Desktop preview of the board elements and satchel items (A key).
@@ -69,6 +67,8 @@ pub enum Screen {
     Onboard(Beat),
     /// The break ran out: Bumbleina asks whether to focus again (#106). An end-of-level card (see `card`).
     BreakOver,
+    /// She won the last level: the climb is done, once (#1039). An end-of-level card (see `card`).
+    Home,
 }
 
 /// First launch's beats, in order (#603): a star falls, hatches a starling, who is named, says who they are, and
@@ -96,8 +96,6 @@ impl Beat {
 pub enum Event {
     /// E key.
     ToggleEdit,
-    /// B key.
-    ToggleRig,
     /// The editor asked to leave.
     EditorDone,
     /// S key or a three-finger tap.
@@ -196,15 +194,13 @@ pub fn first(unreadable: bool, created: bool, gifted: bool, focus: Option<coven_
     }
 }
 
-/// Edit and Rig exist only on desktop; on mobile those events do nothing.
+/// Edit and the gallery exist only on desktop; on mobile those events do nothing.
 /// Leaving Pause or BankEmpty keeps the board; every level-end exit deals a new one.
 pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>) {
     use {Effect::*, Event::*, Screen::*};
     match (screen, event, desktop) {
         (Edit, ToggleEdit | EditorDone, true) => (Play, vec![NewPlay]),
-        (Main | Play | Rig, ToggleEdit, true) => (Edit, vec![]),
-        (Main | Play, ToggleRig, true) => (Rig, vec![]),
-        (Rig, ToggleRig, true) => (Main, vec![]),
+        (Main | Play, ToggleEdit, true) => (Edit, vec![]),
         (Main | Play, ToggleGallery, true) => (Gallery, vec![]),
         (Gallery, ToggleGallery, true) => (Main, vec![]),
         (Play, ToggleStats, _) => (Stats { from_settings: false }, vec![]),
@@ -213,16 +209,18 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, BankRanOut, _) => (BankEmpty, vec![]),
         (BankEmpty, BankRefilled, _) => (Play, vec![]),
         (BankEmpty | Pause | FocusDone | Reunion, Garden, _) => (GardenPlace, vec![]),
-        (Main | FocusDone | Onboard(Beat::Cast) | BreakOver, OpenLevel, _) => (LevelStart, vec![]),
+        (Main | FocusDone | Onboard(Beat::Cast) | BreakOver | Home, OpenLevel, _) => (LevelStart, vec![]),
         (Main | GardenPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
-        (Main | Bloom, OpenPot, _) => (GardenPlace, vec![]), // planting is the Garden's seed tray (#656); Bloom's "Plant a seed" when every cup is empty (#258)
+        (Main | Bloom | FocusDone, OpenPot, _) => (GardenPlace, vec![]), // planting is the Garden's seed tray (#656); Bloom's "Plant a seed" when every cup is empty (#258)
         (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
         // the won board is done with, so planting moves on to the next level
         (Win, OpenPot, _) => (GardenPlace, vec![Effect::NewLevel]),
         (Win, OpenCaves, _) => (CavesPlace, vec![Effect::NewLevel]),
+        // the next-step plate (#904) leads Win to the other places the same way
+        (Win, OpenKitchen | OpenBarn | OpenFeed | OpenPotBloom(_), _) => (match event { OpenKitchen => KitchenPlace, OpenBarn => BarnPlace, OpenFeed => Feed, _ => Bloom }, vec![Effect::NewLevel]),
         // an empty bank: Win's main plate is the focus (#981)
         (Win, OpenFocus, _) => (FocusSetup, vec![Effect::NewLevel]),
-        (Main | Bloom | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]),
+        (Main | Bloom | FocusDone | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHouse, _) => (House, vec![]),
         (Main, OpenMap, _) => (Map, vec![]),
         (Map | Feed, OpenGarden, _) => (GardenPlace, vec![]),
@@ -233,10 +231,10 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (House, OpenRecords, _) => (Records, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
-        (Main | GardenPlace, OpenPotBloom(_), _) => (Bloom, vec![]),
+        (Main | GardenPlace | FocusDone, OpenPotBloom(_), _) => (Bloom, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
-        (Settings, OpenBodyCharms, _) => (BodyCharms, vec![]),
+        (Settings | FocusSetup, OpenBodyCharms, _) => (BodyCharms, vec![]),
         (BodyCharms, Back, _) => (Settings, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
@@ -250,7 +248,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         // a place goes back to the House or the Map that holds it (#578)
         (GardenPlace | BarnPlace | CavesPlace, Back, _) => (Map, vec![]),
         (KitchenPlace | Wardrobe | Records, Back, _) => (House, vec![]),
-        (FocusSetup | FocusRun | FocusDone | House | Map | Bloom | Feed | Herbarium | Journal | Reunion, Back, _) => (Main, vec![]),
+        (FocusSetup | FocusRun | FocusDone | House | Map | Bloom | Feed | Herbarium | Journal | Reunion | Home, Back, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart | BreakOver, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),
@@ -326,7 +324,7 @@ pub fn keep_ran_out(ran_out: bool, mode: Screen) -> bool {
     ran_out && !matches!(mode, Screen::FocusDone | Screen::BreakOver)
 }
 
-/// How a screen comes in and goes out (#90). Play is the popups' backdrop and Edit and Rig are desktop tools, so they cut.
+/// How a screen comes in and goes out (#90). Play is the popups' backdrop and Edit is a desktop tool, so they cut.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Motion {
     Cut,
@@ -346,7 +344,7 @@ impl Screen {
     pub fn motion(self) -> Motion {
         use Screen::*;
         match self {
-            Play | Edit | Rig => Motion::Cut,
+            Play | Edit => Motion::Cut,
             LevelStart | Pause | BankEmpty | OutOfMoves => Motion::Popup,
             Win => Motion::Burst,
             Feed => Motion::Sheet,
@@ -701,7 +699,7 @@ mod tests {
             LevelStart, Pause, Win, OutOfMoves, Settings, BodyCharms, Stats { from_settings: false }, Stats { from_settings: true },
             BankEmpty, FocusSetup, Apps { from_settings: false }, Apps { from_settings: true }, FocusRun, FocusDone,
             Bloom, Feed, Herbarium, GardenPlace, BarnPlace, CavesPlace, KitchenPlace, House, Wardrobe, Records, Map, Journal,
-            Reunion, Create, BreakOver,
+            Reunion, Create, BreakOver, Home,
         ];
         for s in all {
             assert_ne!(route(s, Event::Back, false, false, false).0, s, "{s:?} traps her");
@@ -719,16 +717,6 @@ mod tests {
         assert_eq!(back(Apps { from_settings: true }), Settings);
         assert_eq!(back(Main), Main);
         assert_eq!(back(Onboard(Beat::Name)), Onboard(Beat::Name));
-    }
-
-    #[test]
-    fn b_toggles_rig_preview_back_to_main() {
-        let _serial = crate::ui::local::serial();
-        assert_eq!(next(Play, ToggleRig, true), (Rig, vec![]));
-        assert_eq!(next(Main, ToggleRig, true), (Rig, vec![]));
-        assert_eq!(next(Rig, ToggleRig, true), (Main, vec![]));
-        assert_eq!(next(Rig, ToggleEdit, true), (Edit, vec![]));
-        assert_eq!(next(Edit, ToggleRig, true), (Edit, vec![]));
     }
 
     #[test]
@@ -792,6 +780,9 @@ mod tests {
         assert_eq!(system_back(BankEmpty), Some(Garden));
         assert_eq!(next(Win, Back, false), (Main, vec![Effect::NewLevel]), "Win's castle locket goes home (#955)");
         assert_eq!(next(Win, OpenFocus, false), (FocusSetup, vec![Effect::NewLevel]), "an empty bank's focus plate (#981)");
+        assert_eq!(next(Win, OpenKitchen, false), (KitchenPlace, vec![Effect::NewLevel]), "the next-step plate (#904)");
+        assert_eq!(next(Win, OpenPotBloom(0), false), (Bloom, vec![Effect::NewLevel]));
+        assert_eq!(next(FocusDone, OpenFeed, false).0, Feed);
         assert_eq!(next(Play, LevelLost, false), (OutOfMoves, vec![]));
         assert_eq!(next(OutOfMoves, TryAgain, false), (LevelStart, vec![NewPlay]));
         assert_eq!(next(OutOfMoves, Garden, false), (GardenPlace, vec![NewPlay]));
@@ -803,7 +794,7 @@ mod tests {
     fn empty_bank_pauses_play_and_refilling_resumes_it() {
         let _serial = crate::ui::local::serial();
         assert_eq!(next(Play, BankRanOut, false), (BankEmpty, vec![]));
-        // paused: the editor and rig keys do nothing, and a stray event doesn't leave the pause
+        // paused: the editor key does nothing, and a stray event doesn't leave the pause
         assert_eq!(next(BankEmpty, ToggleEdit, true), (BankEmpty, vec![]));
         assert_eq!(next(BankEmpty, ToggleStats, true), (BankEmpty, vec![]));
         assert_eq!(next(BankEmpty, BankRanOut, true), (BankEmpty, vec![]));
@@ -851,6 +842,7 @@ mod tests {
         assert_eq!(next(Apps { from_settings: true }, Back, false), (Settings, vec![]));
         assert_eq!(next(Settings, OpenBodyCharms, false), (BodyCharms, vec![]));
         assert_eq!(next(BodyCharms, Back, false), (Settings, vec![]));
+        assert_eq!(next(FocusSetup, OpenBodyCharms, false), (BodyCharms, vec![])); // its Back to FocusSetup is the opener stack's (garden::back_to)
         assert_eq!(next(FocusRun, EndEarly, false), (FocusDone, vec![]));
         // peek at the garden
         assert_eq!(next(FocusRun, Back, false), (Main, vec![]));
@@ -1014,10 +1006,10 @@ mod tests {
     }
 
     #[test]
-    fn edit_and_rig_are_unreachable_off_desktop() {
+    fn edit_is_unreachable_off_desktop() {
         let _serial = crate::ui::local::serial();
         for s in [Main, Play] {
-            for e in [ToggleEdit, ToggleRig, EditorDone] {
+            for e in [ToggleEdit, EditorDone] {
                 assert_eq!(next(s, e, false), (s, vec![]));
             }
         }

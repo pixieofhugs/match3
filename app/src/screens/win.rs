@@ -1,6 +1,7 @@
 //! "Win" (#363, #406, from main.rs): the spell cast, its stamps, the road home and Next level.
 use super::*;
 use crate::ui::local::Local;
+use coven_meta::next::Step;
 
 /// The spare sparks (one bonus mana per leftover move, #853) counting up from 0 as the last stamp lands.
 pub(crate) fn win_reward(moves_left: u32, t: f32) -> f32 {
@@ -41,7 +42,7 @@ mod stamp_sound_tests {
 
 /// "Win" (#363): the spell draws itself and goes off at `t` 0.45, what it made stamps into its socket, then the road
 /// home, Next level, the plant and garden lockets and Bumbleina's wave. `levels` is how many there are.
-pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // the won seed as its sprout, for the "plant <crop>" locket
@@ -107,7 +108,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
             None => icon::draw(Icon::Sparkle, p, 34.0 * m, WHITE),
         }
         // par beaten (#1007): the seed's stamp gets a gold ring and a gold "bonus" above it
-        if j == 0 && seeded.is_some() && pl.bonus && t >= 0.72 {
+        if j == 0 && paid.0.is_some() && pl.bonus && t >= 0.72 {
             draw_arc(p.x, p.y, 48, 26.0 * m, 0.0, 2.0 * m, 360.0, GLOW_GOLD);
             text(Style::Small.px(11.0 * m).tint(GLOW_GOLD), "bonus", p - vec2(0.0, 34.0 * m), 0.5);
         }
@@ -135,11 +136,13 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     stage::part(7, k.r(14.0, 560.0, 362.0, 200.0));
     // 6 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the plate (#366, #660)
     let next = k.r(36.0, 566.0, 318.0, 62.0);
-    // an empty bank can't cast the next level, so focus is the main plate and "next level" a link under it (#981)
-    let (plate, plate_ev) = main_plate(save.bank.moves);
-    let broke = plate_ev == Event::OpenFocus;
+    // an empty bank can't cast the next level, so focus is the main plate and "next level" a link under it (#981);
+    // so is a place worth a visit (#904), though Win's own plant locket already offers planting
+    let step = Some(save.win_step()).filter(|&s| s != Step::Plant).unwrap_or(Step::Play);
+    let (plate, plate_ev) = main_plate(save.bank.moves, step);
+    let displaced = plate_ev != Event::NextLevel;
     let next = Plate::new(next, plate, Gem::VIOLET).draw(jw);
-    let later = broke && Link::new("next level", k.p(350.0, 652.0), 13.0 * m, 1.0).draw().tapped;
+    let later = displaced && Link::new("next level", k.p(350.0, 652.0), 13.0 * m, 1.0).draw().tapped;
 
     // plant: the won seed's sprout, mint; garden: the castle the way home leads to, rose
     let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
@@ -167,7 +170,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     stage::part(8, Rect::new(0.0, 0.0, w, h));
     // Bumbleina and her cloud, centred as a pair between the lockets (#660): she fades in, waves, and says so
     let appear = ((t - 0.25) / 0.4).clamp(0.0, 1.0);
-    chibi::draw_tinted(bee.art, chibi::Act::Win, k.r(78.0, 630.0, 136.0, 124.0), fade(WHITE, appear));
+    chibi::draw_tinted(bee, chibi::Act::Win, k.r(78.0, 630.0, 136.0, 124.0), fade(WHITE, appear));
     if t > 1.2 {
         let say = k.r(190.0, 664.0, 104.0, 46.0);
         screens::cloud(&k, say, &["we did it!"], say.y + say.h / 2.0 - 11.0 * m, // one line, centred in the cloud
@@ -191,9 +194,14 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     lockets.into_iter().find(|(r, _, why)| control::tap(*r, why.as_deref()).tapped).map(|(_, e, _)| e)
 }
 
-/// Win's main plate: "next level", or with an empty bank (Cast would only say "out of moves") BankEmpty's "focus together" (#981).
-pub(crate) fn main_plate(bank: u32) -> (&'static str, Event) {
-    if bank == 0 { ("focus together", Event::OpenFocus) } else { ("next level", Event::NextLevel) }
+/// Win's main plate: "next level", or with an empty bank (Cast would only say "out of moves") BankEmpty's "focus together" (#981),
+/// or the place `step` leads to (#904).
+pub(crate) fn main_plate(bank: u32, step: Step) -> (&'static str, Event) {
+    match (bank, step) {
+        (0, _) => ("focus together", Event::OpenFocus),
+        (_, Step::Play) => ("next level", Event::NextLevel),
+        _ => screens::house_map::step_plate(step),
+    }
 }
 
 /// What the won seed's locket says when the Garden couldn't plant it: its label and the line a tap answers, as
@@ -223,8 +231,20 @@ mod loot_tests {
     #[test]
     fn an_empty_bank_makes_focus_the_main_plate() {
         let _serial = crate::ui::local::serial();
-        assert_eq!(main_plate(0), ("focus together", Event::OpenFocus));
-        assert_eq!(main_plate(1), ("next level", Event::NextLevel));
+        assert_eq!(main_plate(0, Step::Harvest(0)), ("focus together", Event::OpenFocus));
+        assert_eq!(main_plate(1, Step::Play), ("next level", Event::NextLevel));
+    }
+
+    #[test]
+    fn a_ready_bloom_makes_harvest_the_plate_only_on_the_third_win() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::new();
+        s.garden.pots = vec![Some(coven_meta::garden::Bud::Plant(coven_meta::garden::Species::Daisy))];
+        s.garden.blooms.push(coven_meta::bloom::Bloom { pot: 0, shimmer: false, new: false, seen: false });
+        s.wins_since_place = 2;
+        assert_eq!(main_plate(5, s.win_step()), ("next level", Event::NextLevel));
+        s.wins_since_place = 3;
+        assert_eq!(main_plate(5, s.win_step()), ("harvest", Event::OpenPotBloom(0)));
     }
 
     #[test]

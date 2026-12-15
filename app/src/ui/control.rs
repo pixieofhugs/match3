@@ -197,6 +197,11 @@ pub fn hotspot(r: Rect) -> bool {
     tap(r, None).tapped
 }
 
+/// Any tap this frame, on whatever: for a note that goes when she taps elsewhere. Call it after the controls have had theirs.
+pub fn any_tap() -> bool {
+    pressed()
+}
+
 /// A tap on `r` that acts. True when tapped.
 pub fn tapped(r: Rect) -> bool {
     tap(r, None).tapped
@@ -599,7 +604,7 @@ pub fn lockets(k: &Mock, i: usize) -> Vec2 {
 
 /// The lit/unlit look (#403): a round socket lit in `gem`'s colour with a glow and a sparkle when `on`, dark and
 /// glowless when off. Here as the sound charms of Pause and Settings; `Toggle::face` and `Toggle::glow` give the same
-/// look to other shapes (PotSheet's mana drops, the Apps sockets).
+/// look to other shapes (the Cup's mana drops, the Apps sockets).
 #[derive(Clone, Copy)]
 pub struct Toggle<'a> {
     c: Vec2,
@@ -920,6 +925,18 @@ impl<'a> BodyLocket<'a> {
         }
         tap(round_hit(c, r + 10.0 * m), None)
     }
+}
+
+/// An open slot for a body charm (#898): a dotted ring with a "+", its string from `hook` and "add" under it, lamp-lit while `lit`.
+/// Taps on its circle.
+pub fn add_slot(c: Vec2, r: f32, hook: Vec2, lit: bool) -> Response {
+    let m = Mock::new().m;
+    let tone = if lit { LAMP } else { SILVER };
+    dotted(&[hook, c - vec2(0.0, r)], 4.0 * m, 0.7 * m, fade(SILVER, 0.5));
+    dotted(&circle_pts(c, r, 40), 5.0 * m, 1.0 * m, fade(tone, 0.85));
+    text_mid(Style::Heading.px(24.0 * m).tint(tone), "+", c, 0.5);
+    text(Style::Label.px(12.5 * m).tint(tone), "add", vec2(c.x, c.y + r + 17.0 * m), 0.5);
+    tap(round_hit(c, r + 10.0 * m), None)
 }
 
 /// "Tap here" (#603): two soft rings breathing out from `c` every 1.6 s. Taps on its circle.

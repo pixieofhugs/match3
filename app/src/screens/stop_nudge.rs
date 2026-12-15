@@ -42,14 +42,22 @@ pub fn route(seed: Seed, gated: bool) -> (Seed, Event) {
     }
 }
 
-/// Some(true) = Garden, Some(false) = one more. `won` is None on a loss, else the won seed, shown as a small locket.
-pub fn draw(jw: &Jewels, bee: &bumbleina::Rig, won: Option<Seed>, art: [&plants::Plants; 3]) -> Option<bool> {
+/// The plate's word: where `route` sends a shown seed (the caves for a cave seed, else the garden).
+fn place_label(won: Option<Seed>) -> &'static str {
+    match won {
+        Some(Some(s)) if s.grows_in_caves() => "caves",
+        _ => "garden",
+    }
+}
+
+/// Some(true) = the route's place, Some(false) = one more. `won` is None on a loss, else the won seed, shown as a small locket.
+pub fn draw(jw: &Jewels, bee: crate::chibi::Art, won: Option<Seed>, art: [&plants::Plants; 3]) -> Option<bool> {
     let k = Mock::new();
     let m = k.m;
     backdrop(SCRIM_DEEP.with_alpha(0.85));
     sv(k.r(22.0, 200.0, 346.0, 440.0), 22.0 * m, m);
     let cx = k.p(195.0, 0.0).x;
-    chibi::draw(bee.art, chibi::Act::OutOfMoves, k.r(110.0, 330.0, 170.0, 190.0)); // sleepy, hand to her cheek
+    chibi::draw(bee, chibi::Act::OutOfMoves, k.r(110.0, 330.0, 170.0, 190.0)); // sleepy, hand to her cheek
     let say = k.r(70.0, 220.0, 250.0, 96.0);
     cloud(&k, say, &lines(won), say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 383.0)));
     if let Some(Some(s)) = won {
@@ -57,9 +65,9 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig, won: Option<Seed>, art: [&plants:
         screens::locket(jw, c, 27.0 * m, m, 1.0, Some(LIGHT[3]), true);
         screens::cup::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, c + vec2(0.0, 95.0 * m * 0.12), 95.0 * m);
     }
-    let garden = Plate::new(k.r(40.0, 540.0, 310.0, 54.0), "garden", Gem::VIOLET).draw(jw);
+    let place = Plate::new(k.r(40.0, 540.0, 310.0, 54.0), place_label(won), Gem::VIOLET).draw(jw);
     let more = Link::new("one more", vec2(cx, k.p(0.0, 622.0).y), 15.0 * m, 0.5).draw();
-    if garden.tapped {
+    if place.tapped {
         return Some(true);
     }
     more.tapped.then_some(false)
@@ -106,5 +114,8 @@ mod tests {
         assert_eq!(route(Some(plant), true), (None, Event::Garden));
         assert_eq!(route(Some(cave), true), (Some(cave), Event::OpenCaves));
         assert_eq!(route(None, false), (None, Event::Garden));
+        assert_eq!(place_label(Some(Some(cave))), "caves");
+        assert_eq!(place_label(Some(Some(plant))), "garden");
+        assert_eq!(place_label(Some(None)), "garden");
     }
 }

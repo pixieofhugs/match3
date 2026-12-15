@@ -1,6 +1,6 @@
 //! Chibi Bumbleina (#599, #673): one sprite per page activity and art, hovering where the page's action is.
 //! Her outfit picks the art (girl / neutral / boy): the wardrobe's pick (#851), else her title's. Screens never name a file:
-//! they call `draw` with an `Act` and a rect, and the shared `Rig::art` says which of the three she wears.
+//! they call `draw` with an `Act` and a rect, and the art main.rs passes (`bee`) says which of the three she wears.
 //! Feed animates the lids and cheeks locally. The wings are baked into each sprite (#758).
 pub(crate) mod feed;
 pub(crate) mod reaction;
