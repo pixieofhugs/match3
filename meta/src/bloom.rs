@@ -23,7 +23,7 @@ pub struct Bloom {
     pub shimmer: bool,
     /// This was the species' first bloom, so the herbarium just logged it.
     pub new: bool,
-    /// The Bloom screen has revealed it.
+    /// The Garden has shown its plot.
     pub seen: bool,
 }
 
