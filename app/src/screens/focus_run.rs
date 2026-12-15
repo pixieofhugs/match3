@@ -250,7 +250,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     jw.glow(k.p(195.0, 96.0), 70.0 * m, GLOW_SUN.with_alpha(0.25 + 0.4 * f));
     text(Style::Heading.px(24.0 * m).tint(SILVER), stage, vec2(k.p(195.0, 0.0).x, k.p(0.0, 105.0).y), 0.5);
 
-    // the circle: rings, one star node per minute in {n/7} order, woven as they light; the six gems; the focus-mana orb
+    // the circle: rings, one distinct star node per minute, woven as they light; the six gems; the focus-mana orb
     let c = k.p(195.0, 300.0);
     let age = minute_age(lit, get_time()); // seconds since the newest star lit: each minute is a little moment
     let (clock, paid) = (clock_text(s.focus_secs.saturating_sub(s.active_secs(now))), format!("+{} moves", coven_meta::focus::moves_for(s.paid_min, s.rate)));

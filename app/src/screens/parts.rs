@@ -310,7 +310,12 @@ pub fn spell_rune_at(c: Vec2, rad: f32, i: usize) -> Vec2 {
     c + Vec2::from_angle(-TAU / 4.0 + TAU / 12.0 + i as f32 * TAU / 6.0) * rad * (116.0 / 150.0)
 }
 
-/// The spell filling radius `rad` about `c`, in `state`: its rings, `n` stars in {n/7} order with the first `lit`
+/// A prime step walks the whole rim when it does not divide the star count.
+fn spell_stride(stars: usize) -> usize {
+    [7, 5, 3, 2].into_iter().find(|&step| !stars.is_multiple_of(step)).unwrap_or(1)
+}
+
+/// The spell filling radius `rad` about `c`, in `state`: its rings, `n` stars in a single circuit with the first `lit`
 /// woven, the six runes in sockets and the focus-mana orb. Everything inside scales with `rad` (FocusRun's 150 is
 /// 1:1), so it is the same circle at every size; `m` only sets the hairlines.
 #[allow(clippy::too_many_arguments)]
@@ -326,7 +331,8 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
     let turn = t * TAU / 240.0; // the dotted ring turns once every four minutes
     dotted_ring(&(0..160).map(|i| c + Vec2::from_angle(i as f32 * TAU / 160.0 + turn) * rad * 1.047).collect::<Vec<_>>(), 7.0 * m, 1.0 * m, fade(SILVER, 0.5));
     draw_circle_lines(c.x, c.y, rad, 10.0 * u, fade(SILVER, 0.12));
-    let star = |i: usize| c + Vec2::from_angle((i * 7 % n) as f32 / n as f32 * TAU - TAU / 4.0) * rad;
+    let stride = spell_stride(n);
+    let star = |i: usize| c + Vec2::from_angle((i * stride % n) as f32 / n as f32 * TAU - TAU / 4.0) * rad;
     let charging = matches!(state, Spell::Charging { .. });
     for i in 1..lit {
         let (p0, p1) = (star(i - 1), star(i));
@@ -687,5 +693,20 @@ mod shelf_tests {
         let _serial = crate::ui::local::serial();
         assert_eq!(shelf_slack(2, 358.0, 104.0), 75.0);
         assert_eq!(shelf_slack(9, 358.0, 104.0), 0.0); // paging rows rest on their pages
+    }
+}
+
+#[cfg(test)]
+mod spell_tests {
+    use super::spell_stride;
+    #[test]
+    fn each_focus_minute_has_its_own_star() {
+        for n in 1..=60 {
+            let stride = spell_stride(n);
+            let mut stars: Vec<_> = (0..n).map(|i| i * stride % n).collect();
+            stars.sort_unstable();
+            assert!(stars.into_iter().eq(0..n), "{n} stars, stride {stride}");
+        }
+        assert_eq!(spell_stride(25), 7);
     }
 }
