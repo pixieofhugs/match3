@@ -182,6 +182,7 @@ fn status(name: &str, s: &coven_meta::Save, lit: bool) -> String {
     match name {
         "garden" if lit => format!("{} ready to pick", (0..g.pots.len()).filter(|&i| g.pots[i].is_some() && g.bloom_in(i).is_some()).count()),
         "garden" => match g.pots.iter().filter(|p| p.is_some()).count() {
+            0 if g.seeds.is_empty() => "win a level for a seed".into(),
             0 => "plant a seed".into(),
             n => format!("{n} growing"),
         },
@@ -429,6 +430,9 @@ mod tests {
         assert_eq!(status("kitchen", &s, false), "all quiet");
         s.kitchen.burners[0].dish = Some(coven_meta::kitchen::Dish::ALL[0]);
         assert_eq!(status("kitchen", &s, false), "1 cooking");
+        assert_eq!(status("garden", &s, false), "win a level for a seed");
+        s.garden.seeds.push(coven_meta::garden::Species::Daisy);
+        assert_eq!(status("garden", &s, false), "plant a seed");
     }
 
     #[test]
@@ -445,9 +449,8 @@ mod tests {
         assert_eq!(status("barn", &s, false), "all quiet");
         s.barn.stalls[Animal::Hen as usize].lit = 0;
         s.barn.stalls[Animal::Cow as usize].lit = 0;
-        if Animal::Bees.arrives() <= s.progress.level() {
-            assert_eq!(status("barn", &s, false), "3 lanterns dark");
-        }
+        s.progress.xp = coven_meta::xp::xp_for(Animal::Bees.arrives());
+        assert_eq!(status("barn", &s, false), "3 lanterns dark");
         assert_eq!(status("caves", &s, false), "all quiet");
         s.garden.mana[coven_meta::garden::PURPLE as usize] = coven_meta::garden::POUR;
         s.satchel.unlocked[0] = true;
