@@ -1173,6 +1173,7 @@ async fn main() {
     assert!(!levels.is_empty(), "no levels found");
     log::install_panic_hook();
     log::log("open", "");
+    log::log_exits(&platform::new_exits());
     if let Some(addr) = log::RECEIVER.filter(|a| cfg!(target_os = "android") && !a.is_empty()) {
         std::thread::spawn(move || loop {
             if let Err(e) = log::upload(&log::path(), addr) {
