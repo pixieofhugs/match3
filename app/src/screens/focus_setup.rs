@@ -91,6 +91,14 @@ const TRAY_TOP: f32 = 688.0;
 static TRAY: Local<bool> = Local::new(false);
 /// The mana colour poured into the next session (#449).
 static ATTUNE: Local<Option<usize>> = Local::new(None);
+/// When the Ward's first visit began, so its toggle, ward and card fade in (#1134).
+static WARD_IN: Local<Option<f32>> = Local::new(None);
+
+/// How opaque the Ward's parts are `t` seconds into its first visit; calm pages show them whole.
+fn ward_reveal(t: f32, reduced: bool) -> f32 {
+    use crate::ui::motion;
+    if reduced { 1.0 } else { motion::out(motion::win(t, 0.0, motion::WAKE_FADE)) }
+}
 
 /// What each colour leans a session toward (#440), in her words, by `GEM_NAMES` order.
 const LEAN: [&str; 6] = ["a special gift", "a perfect dish", "golden eggs", "a shimmer bloom", "a bright idea", "a shimmer crystal"];
@@ -282,6 +290,9 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
     let go = !TRAY.get(); // the tray covers Begin and the card: nothing under it answers
     let simple = !woken(save, Wake::Ward); // #1134: no gentle/deep, ward or usage card until the Ward wakes
     let says_ward = save.ladder && !simple && coven_meta::tutorial::due(save, "wake:ward"); // her one line, once
+    let t0 = says_ward.then(|| WARD_IN.get().unwrap_or(now));
+    WARD_IN.set(t0);
+    let reveal = t0.map_or(1.0, |t0| ward_reveal(now - t0, crate::ui::motion::reduced()));
     let mut ev = (header(jw, &k, "focus", true, None) && go).then_some(Event::Back);
     // Bumbleina hovering at the top, her cloud under her
     chibi::draw(bee, chibi::Act::FocusSetup, k.r(BEE[0], BEE[1], BEE[2], BEE[3]));
@@ -323,6 +334,7 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
     // the break: one moon a minute, no words
     waning_moons(k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
 
+    crate::stage::layer(reveal);
     if !simple {
         let picked = control::two_way(&k, 195.0, MODE_Y, ["gentle", "deep"], save.deep).filter(|_| go);
         // the ward: gentle keeps the listed apps out (silver lockets, dotted ring); deep lets only the listed in (gold, closed)
@@ -336,7 +348,8 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
     }
     let (link_y, begin) = if simple { (SIMPLE_LINK_Y, SIMPLE_BEGIN) } else { (SEAL_LINK_Y, BEGIN) };
     // between the ward and Begin: usage access, asked once, here, until it's granted; no popups and no reminders
-    if !simple && show_card(access) {
+    let card_up = !simple && show_card(access);
+    if card_up {
         let card = k.r(CARD[0], CARD[1], CARD[2], CARD[3]);
         sv(card, 16.0 * m, m);
         let x = card.x + 18.0 * m;
@@ -348,7 +361,9 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
         if tapped(card) && go {
             crate::platform::open_usage_settings();
         }
-    } else if save.roll_due() {
+    }
+    crate::stage::layer(1.0);
+    if !card_up && save.roll_due() {
         // the seal link takes the card's place once it's gone; until then Begin still pays the seal
         // (the fonts have no sparkle glyph, so it's drawn after the words)
         let (x, y) = (k.p(195.0, 0.0).x, k.p(0.0, link_y).y);
@@ -357,7 +372,7 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
         if seal.draw().tapped && go {
             ev = Some(Event::OpenSeal);
         }
-    } else if ask_exact {
+    } else if !card_up && ask_exact {
         // once: the Settings page opens on this tap, never unasked (#999)
         let (x, y) = (k.p(195.0, 0.0).x, k.p(0.0, link_y).y);
         let link = Link::new("so my bell rings right on time, let me keep the clock", vec2(x, y), 13.0 * m, 0.5);
@@ -466,6 +481,15 @@ mod tests {
         save.woke.push(Wake::Ward);
         assert_eq!(attuned(&save), Some(1));
         ATTUNE.set(None);
+    }
+
+    #[test]
+    fn the_wards_parts_fade_in_on_its_first_visit_and_stand_whole_when_calm() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(ward_reveal(0.0, false), 0.0);
+        assert!((0.1..1.0).contains(&ward_reveal(crate::ui::motion::WAKE_FADE / 2.0, false)));
+        assert_eq!(ward_reveal(crate::ui::motion::WAKE_FADE, false), 1.0);
+        assert_eq!(ward_reveal(0.0, true), 1.0);
     }
 
     #[test]
