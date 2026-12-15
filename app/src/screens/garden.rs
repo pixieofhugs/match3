@@ -461,7 +461,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, a
                 PICK.set(i);
             }
         } else if let Some(lv) = sleeping {
-            place::sleeping(jw, c, r, &format!("moon {lv}"), &format!("this plot is napping till moon {lv} \u{2728}"), m);
+            place::sleeping(jw, c, r, &format!("moon {lv}"), true, &format!("this plot is napping till moon {lv} \u{2728}"), m);
         }
     }
 
