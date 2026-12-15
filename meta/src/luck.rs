@@ -8,9 +8,8 @@ use serde::{Deserialize, Serialize};
 /// Golden produce: about 1 in 25, and the next after this many without one.
 pub const GOLDEN_ODDS: u64 = 25;
 pub const GOLDEN_PITY: u32 = 40;
-/// A perfect dish: about 1 in 12 (1 in 6 after a long session), and the next after this many without one.
+/// A perfect dish: about 1 in 12, and the next after this many without one.
 pub const PERFECT_ODDS: u64 = 12;
-pub const PERFECT_LONG_ODDS: u64 = 6;
 pub const PERFECT_PITY: u32 = 25;
 /// A shimmer animal on arrival: about 1 in 20, no pity (arrivals are few).
 pub const ANIMAL_ODDS: u64 = 20;
@@ -71,9 +70,9 @@ impl Luck {
         hit(&mut self.since_golden, GOLDEN_PITY, GOLDEN_ODDS, roll)
     }
 
-    /// A perfect dish as it comes off the stove; `long` is a session of `bloom::LONG_MIN` or more.
-    pub fn roll_perfect(&mut self, roll: u64, long: bool) -> bool {
-        hit(&mut self.since_perfect, PERFECT_PITY, if long { PERFECT_LONG_ODDS } else { PERFECT_ODDS }, roll)
+    /// A perfect dish as it comes off the stove.
+    pub fn roll_perfect(&mut self, roll: u64) -> bool {
+        hit(&mut self.since_perfect, PERFECT_PITY, PERFECT_ODDS, roll)
     }
 
     /// A shimmer crystal, as blooms shimmer (`bloom::SHIMMER_ODDS`, `bloom::PITY`).
@@ -114,7 +113,7 @@ impl Save {
     /// Collects burner `i`'s dish and rolls it for perfect (`Luck::feed_perfect` pays it when fed). The bool is whether it was.
     pub fn collect_dish(&mut self, i: usize) -> Option<(Dish, bool)> {
         let d = self.kitchen.collect(i)?;
-        let perfect = self.luck.roll_perfect(self.rewards.next(), false);
+        let perfect = self.luck.roll_perfect(self.rewards.next());
         self.luck.perfect_held += perfect as u32;
         Some((d, perfect))
     }
@@ -136,7 +135,7 @@ pub fn odds_lines() -> Vec<String> {
     vec![
         "what luck can bring".into(),
         format!("golden eggs, cream, honey and wool: about 1 in {GOLDEN_ODDS}"),
-        format!("a perfect dish: about 1 in {PERFECT_ODDS}, 1 in {PERFECT_LONG_ODDS} after a long session"),
+        format!("a perfect dish: about 1 in {PERFECT_ODDS}"),
         format!("{}% of gifts are one charm, {}% two, {}% a rare one, {}% something {{they}} made", ONE / 10, (TWO - ONE) / 10, (1000 - HANDMADE - TWO) / 10, HANDMADE / 10),
         format!("a shimmer animal arriving: about 1 in {ANIMAL_ODDS}"),
         format!("a shimmer crystal: about 1 in {}", crate::bloom::SHIMMER_ODDS),
@@ -162,7 +161,7 @@ mod tests {
         type Roll = Box<dyn FnMut(&mut Luck) -> bool>;
         let rolls: [(u32, Roll); 3] = [
             (GOLDEN_PITY, Box::new(|l| l.roll_golden(MISS))),
-            (PERFECT_PITY, Box::new(|l| l.roll_perfect(MISS, false))),
+            (PERFECT_PITY, Box::new(|l| l.roll_perfect(MISS))),
             (crate::bloom::PITY, Box::new(|l| l.roll_crystal(MISS))),
         ];
         for (pity, mut f) in rolls {
