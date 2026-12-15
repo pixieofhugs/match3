@@ -164,8 +164,8 @@ fn cloud_says(leveled: &[Row], blooms: usize, early: bool) -> (Vec<String>, Opti
     match (blooms, early) {
         (1, _) => (say("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)),
         (2.., _) => (say("buds bloomed!", "come and see?"), Some(Event::OpenBloom)),
-        (0, true) => (say("that's okay!", "a stretch before we play?"), None),
-        (0, false) => (say("break time!", "play with me?"), None),
+        (0, true) => (say("that's okay!", "stretch with me?"), None),
+        (0, false) => (say("break time!", "back to your body?"), None),
     }
 }
 
@@ -235,6 +235,8 @@ fn feel_face(i: usize, c: Vec2, r: f32, m: f32) {
 }
 
 /// When the uncast seal / the unpicked suggested charm first showed with its lesson due.
+/// When a tap on a dimmed locket asked for the seal (#1135): the seal breathes and the hand points at it for a moment.
+static NUDGED: Local<Option<f32>> = Local::new(None);
 static SINCE: Local<[Option<f32>; 2]> = Local::new([None; 2]);
 
 /// Whether lesson slot `i` (0 the seal, 1 the charm) has been showing for `after` seconds; `on` false resets it.
@@ -330,6 +332,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let leveled = save.news();
     let (fill, moon) = moon_line(&save.progress);
     let next = save.next_step();
+    let garden_woke = coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden); // the first break has no place to go (#1135)
     let Save { bank, focus, rewards, garden, hints, feel_day, .. } = save;
     let session = focus.as_ref();
     let early = session.is_some_and(|s| s.ended.is_some_and(|e| s.active_secs(e) < s.focus_secs)); // #980
@@ -351,7 +354,8 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let waiting = (b.roll_due && b.roll.is_none()) || pinned; // the seal not cast yet: dim runes, an empty orb
     let sc = k.p(SPELL.0, SPELL.1);
     // a first-timer's uncast seal: after 1.5 s the guide hand taps it and it breathes in time (#902)
-    let beat = if waited(0, seal_due && waiting, now, 1.5) { (now * 2.5).sin().abs() } else { 0.0 };
+    let nudged = NUDGED.get().is_some_and(|t| now - t < 2.0);
+    let beat = if nudged || waited(0, seal_due && waiting, now, 1.5) { (now * 2.5).sin().abs() } else { 0.0 };
     spell(jw, sc, SPELL.2 * m * (1.0 + 0.06 * beat), n, (mins as usize).min(n), if waiting { Spell::Unlit(None) } else { Spell::Lit }, now, m);
     let mut land = 1.0;
     if b.roll_due || b.roll.is_some() || pinned {
@@ -445,22 +449,26 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let ([lx, mx, rx], ly) = LOCKETS;
     let (sr, br) = (LOCKET_R.0 * m, LOCKET_R.1 * m);
     let (left, big) = (k.p(lx, ly), k.p(mx, ly));
-    let play = |c: Vec2, r: f32, label: &str| Locket::new(c, r, Gem::VIOLET).label(label).draw(jw, &|c| screens::spell(jw, c, r / 1.08, 10, 0, screens::Spell::Door, now, m)).tapped;
+    let play = |c: Vec2, r: f32, label: &str| Locket::new(c, r, Gem::VIOLET).dim(waiting).label(label).draw(jw, &|c| screens::spell(jw, c, r / 1.08, 10, 0, screens::Spell::Door, now, m)).tapped;
     let big_label = |name: &str| text(Style::CharmLabel.px(18.0 * m).tint(WHITE), name, vec2(big.x, big.y + br + 24.0 * m), 0.5);
     // a place that just woke, else wherever next_step leads (#904), else Play
+    let from_cloud = ev;
     let go = match (big_place(leveled), next) {
+        _ if !garden_woke => None,
         (Some(p), _) => Some((p.event(), ["kitchen", "caves", "barn"][p as usize], p == Place::Kitchen, false)),
         (None, Step::Play) => None,
         (None, s) => Some((house_map::step_plate(s).1, house_map::step_plate(s).0, s == Step::Kitchen, s == Step::Feed)),
     };
     if let Some((go, name, house, feed)) = go {
-        jw.glow(big, (120.0 + 8.0 * (now * 1.4).sin()) * m, fade(LAMP, 0.28));
+        if !waiting {
+            jw.glow(big, (120.0 + 8.0 * (now * 1.4).sin()) * m, fade(LAMP, 0.28));
+        }
         // the place's locket as Main draws where it lives: the House's for the kitchen, the Map's for the rest
         let (gem, face) = if house { (Gem::AMBER, icon::Stars::House) } else { (Gem::MINT, icon::Stars::Map) };
         // the Feed step's locket is Main's: rose, with the star heart
         let gem = if feed { Gem::ROSE } else { gem };
         let draw = |c: Vec2| if feed { screens::star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * br / LOCKET_R.0, garden.energy, &|_| 0.0, now) } else { icon::stars(face, c, br / LOCKET_R.0) };
-        if Locket::new(big, br, gem).bright().draw(jw, &draw).tapped {
+        if Locket::new(big, br, gem).bright().dim(waiting).draw(jw, &draw).tapped {
             ev = Some(go);
         }
         big_label(name);
@@ -472,15 +480,22 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
             ev = Some(Event::OpenLevel);
         }
         big_label("play");
-        if Locket::new(left, sr, Gem::MINT).label("garden").draw(jw, &|c| icon::stars(icon::Stars::Leaf, c, m)).tapped {
+        if garden_woke && Locket::new(left, sr, Gem::MINT).dim(waiting).label("garden").draw(jw, &|c| icon::stars(icon::Stars::Leaf, c, m)).tapped {
             ev = Some(Event::Garden);
         }
-        if blooms > 0 {
+        if garden_woke && blooms > 0 {
             screens::notify_dot(jw, left + vec2(26.0, -26.0) * m, 9.0 * m, "", now);
         }
     }
-    if Locket::new(k.p(rx, ly), sr, Gem::SKY).label("focus again").draw(jw, &|c| icon::stars(icon::Stars::Focus, c, m)).tapped {
+    if Locket::new(k.p(rx, ly), sr, Gem::SKY).dim(waiting).label("focus again").draw(jw, &|c| icon::stars(icon::Stars::Focus, c, m)).tapped {
         ev = Some(Event::OpenFocus);
+    }
+    if waiting {
+        // the seal comes first (#1135): the lockets are veiled and a tap on one asks for the seal instead
+        if ev != from_cloud {
+            NUDGED.set(Some(now));
+        }
+        ev = from_cloud;
     }
     if let (Some(Event::OpenFocus), Some(s)) = (ev, focus.as_mut()) {
         s.stop(at); // ends the break, which cancels its bell (#106)
@@ -584,8 +599,8 @@ mod tests {
         assert_eq!(cloud_says(s.news(), 2, true), (lines("the kitchen woke!", "& edamame seeds & more"), Some(Event::OpenKitchen)), "a level-up first");
         assert_eq!(cloud_says(moon_6().news(), 0, false).1, None, "her moon alone leads nowhere new");
         assert_eq!(cloud_says(&[], 1, true), (lines("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)), "then a bloom");
-        assert_eq!(cloud_says(&[], 0, true), (lines("that's okay!", "a stretch before we play?"), None), "then an early end (#980)");
-        assert_eq!(cloud_says(&[], 0, false), (lines("break time!", "play with me?"), None));
+        assert_eq!(cloud_says(&[], 0, true), (lines("that's okay!", "stretch with me?"), None), "then an early end (#980)");
+        assert_eq!(cloud_says(&[], 0, false), (lines("break time!", "back to your body?"), None));
         assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::GardenPlace);
         assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::GardenPlace);
     }
