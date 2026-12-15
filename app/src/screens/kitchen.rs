@@ -4,7 +4,7 @@
 //! dinner" plays "I made dinner!" into the pantry. The recipe book opens from the row: found recipes set in one tap.
 use super::garden::grown;
 use crate::ui::local::Local;
-use super::place::{self, ease, pop};
+use super::place::{self, ease, pop, PlaceClock};
 use super::*;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
@@ -68,16 +68,11 @@ static TRIES: Local<(u32, u32)> = Local::new((0, 0));
 static TAP: Local<(f64, bool)> = Local::new((-9.0, false));
 /// The recipe tapped in the book.
 static CHOSEN: Local<Option<Dish>> = Local::new(None);
-/// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
-static OPEN: Local<f64> = Local::new(-9.0);
+static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
 /// The cooking moment: (when, what went in, the dish, whether it was a new recipe).
 static COOK: Local<Option<(f64, Picks, Dish, bool)>> = Local::new(None);
 /// The dinner moment: (when, its burner, the dish).
 static DINNER: Local<Option<(f64, usize, Dish)>> = Local::new(None);
-/// Desktop testing: the moment held this many seconds in (setting a pot: cooking; else the picked burner's dinner).
-static PINNED: Local<Option<f32>> = Local::new(None);
-/// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T).
-static HELD: Local<Option<f32>> = Local::new(None);
 /// The `seen` this visit to the book draws "new!" from; None until the book opens.
 static SHOWN_FROM: Local<Option<usize>> = Local::new(None);
 thread_local! {
@@ -114,13 +109,13 @@ fn first_ready(k: &kitchen::Kitchen, lit: usize, last: usize) -> usize {
 
 /// The Kitchen is opening on its burners: lockets bloom in from now (or held `held` seconds in, for shots).
 pub fn open(save: &Save, held: Option<f32>) {
-    OPEN.set(get_time());
+    CLOCK.with_borrow_mut(|c| c.open(held));
     reset(save, held);
 }
 
 fn reset(save: &Save, held: Option<f32>) {
     TRIES.set((0, 0)); // taps from a visit that cooked nothing must not count toward the next dish (#1025)
-    HELD.set(held);
+    CLOCK.with_borrow_mut(|c| c.held = held);
     MODE.set(Mode::Burners);
     PICK.set(first_ready(&save.kitchen, kitchen::burners(save.progress.level().max(kitchen::wakes())), PICK.get()));
     TAP.set((-9.0, false));
@@ -134,7 +129,7 @@ fn reset(save: &Save, held: Option<f32>) {
 
 /// Desktop testing: holds the moment `t` seconds in, to shoot it.
 pub fn pin_moment(t: f32) {
-    PINNED.set(Some(t));
+    CLOCK.with_borrow_mut(|c| c.pin(t));
 }
 
 /// Desktop testing: opens setting a pot on burner `i` with `picks` already in the slots.
@@ -161,7 +156,7 @@ fn mix_of(p: Picks) -> Vec<Ingredient> {
 
 /// The cooking moment, as (seconds in, what went in, the dish, new, whether it really cooked). It ends back on the burners.
 fn cooking(save: &Save) -> Option<(f32, Picks, Dish, bool, bool)> {
-    if let (Some(t), Mode::Set) = (PINNED.get(), MODE.get()) {
+    if let (Some(t), Mode::Set) = (CLOCK.with_borrow(|c| c.pinned), MODE.get()) {
         let d = Dish::of(&mix_of(SEL.get()))?;
         return Some((t, SEL.get(), d, !d.is_fallback() && !save.kitchen.book.contains(&d), false));
     }
@@ -177,7 +172,7 @@ fn cooking(save: &Save) -> Option<(f32, Picks, Dish, bool, bool)> {
 
 /// The dinner moment on the picked burner, as (seconds in, the dish, whether it was really collected).
 fn dinner(save: &Save) -> Option<(f32, Dish, bool)> {
-    if let (Some(t), Mode::Burners) = (PINNED.get(), MODE.get()) {
+    if let (Some(t), Mode::Burners) = (CLOCK.with_borrow(|c| c.pinned), MODE.get()) {
         return save.kitchen.burners[PICK.get()].dish.map(|d| (t, d, false));
     }
     let (start, i, d) = DINNER.get()?;
@@ -366,7 +361,7 @@ fn cook(save: &mut Save, store: &Store, i: usize, d: Dish, level: u32, via: &str
 
 pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
-    let e = HELD.get().unwrap_or_else(|| OPEN.with(place::opened));
+    let e = CLOCK.with_borrow(PlaceClock::elapsed);
     // a desktop launch straight in below the Kitchen's level still shows its burners
     let level = save.progress.level().max(kitchen::wakes());
     PICK.set(PICK.get().min(kitchen::burners(level) - 1));
@@ -474,7 +469,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
         DINNER.set(Some((get_time(), first, d)));
     }
     let pick = PICK.get();
-    place::first_tap(OPEN.get(), (0..lit + sleeping.is_some() as usize + 1).map(|i| (lockets(k, i), if i == pick { 29.0 } else { 25.0 } * m)), m);
+    place::first_tap(CLOCK.with_borrow(|c| c.open), (0..lit + sleeping.is_some() as usize + 1).map(|i| (lockets(k, i), if i == pick { 29.0 } else { 25.0 } * m)), m);
     for i in 0..lit + sleeping.is_some() as usize + 1 {
         let grow = pop(e, 0.55 + 0.08 * i as f32, 0.35);
         if grow <= 0.0 {

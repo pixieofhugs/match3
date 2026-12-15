@@ -3,7 +3,7 @@
 //! basket. A sweep or a tap collects the whole basket; the plate lights the lantern; collecting plays a 1.5 s moment that flies the items to the pantry.
 pub(crate) mod homecoming;
 
-use super::place::{self, ease, pop};
+use super::place::{self, ease, pop, PlaceClock};
 use crate::ui::local::Local;
 use super::*;
 use crate::store::Store;
@@ -29,8 +29,7 @@ const ANIMAL_GROUND: [f32; 4] = [0.878, 0.931, 0.871, 0.886];
 const GOOD_GROUND: [f32; 4] = [0.84, 1.0, 1.0, 1.0];
 
 static PICK: Local<usize> = Local::new(0);
-/// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
-static OPEN: Local<f64> = Local::new(-9.0);
+static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
 /// The animal shown before, and when the pick changed, for the cross-fade.
 static SWITCHED: Local<(usize, f64)> = Local::new((0, -9.0));
 /// When the animal was last tapped, for its happy hop.
@@ -44,10 +43,6 @@ static SWEEP: Local<Option<Sweep>> = Local::new(None);
 static GOT: Local<Vec<(Animal, u32)>> = Local::new(Vec::new());
 /// Lockets just collected by a sweep, for their little pop: (when, locket).
 static POPS: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
-/// Desktop testing: the moment held at this many seconds in, on the picked animal.
-static PINNED: Local<Option<f32>> = Local::new(None);
-/// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T), so a hidden window's frame rate can't skew it.
-static HELD: Local<Option<f32>> = Local::new(None);
 thread_local! {
     /// The animals (hen, cow, hive, sheep), then their goods (egg, milk, honey, wool).
     static ART: [Texture2D; 8] = [
@@ -68,13 +63,12 @@ pub fn open(held: Option<f32>, ready: Option<Animal>) {
     if let Some(a) = ready {
         PICK.set(a as usize); // the first animal with a basket; else the last pick stays
     }
-    OPEN.set(get_time());
-    HELD.set(held);
+    CLOCK.with_borrow_mut(|c| c.open(held));
 }
 
 /// Desktop testing: holds the collect moment `t` seconds in, to shoot it.
 pub fn pin_moment(t: f32) {
-    PINNED.set(Some(t));
+    CLOCK.with_borrow_mut(|c| c.pin(t));
 }
 
 /// The plaque's line under an animal's name.
@@ -100,7 +94,7 @@ fn fill(a: Animal, s: Stall) -> f32 {
 /// The collect moment running, as (seconds in on the 3.6 s timeline, whose, items; 0 for the pinned one, which is a
 /// shot of the picked animal's basket).
 fn moment() -> Option<(f32, Animal, u32)> {
-    if let Some(t) = PINNED.get() {
+    if let Some(t) = CLOCK.with_borrow(|c| c.pinned) {
         return Some((t, Animal::ALL[PICK.get()], 0));
     }
     let (start, a, n) = MOMENT.get()?;
@@ -140,7 +134,7 @@ fn lights_up(s: Stall, hero_tap: bool, plate_tap: bool) -> bool {
 pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let e = HELD.get().unwrap_or_else(|| OPEN.with(place::opened));
+    let e = CLOCK.with_borrow(PlaceClock::elapsed);
     let level = save.progress.level();
     // a desktop launch straight in below the Barn's level still shows the hen
     let awake: Vec<Animal> = Barn::awake(level.max(Animal::Hen.arrives())).collect();
@@ -191,7 +185,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     stage::part(1, k.r(8.0, 84.0, 374.0, 528.0));
     lights(&k, now);
     // during the moment the item still shows in the basket until it pops out (a pinned shot collected nothing)
-    let taken = moving.is_some() && PINNED.get().is_none();
+    let taken = moving.is_some() && CLOCK.with_borrow(|c| c.pinned).is_none();
     let t = moving.map(|(t, ..)| t);
     let items = moving.map_or(0, |(.., n)| if taken { n } else { s.basket.max(1) });
     let popped = (0..items).filter(|&j| t.is_some_and(|t| t >= 0.7 + j as f32 * GAP)).count() as u32;
@@ -213,7 +207,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     // the picker: one gem locket per awake animal, then the next arrival asleep, then the barn door
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
     let sleeping = Animal::ALL.get(awake.len()).map(|a| a.arrives());
-    place::first_tap(OPEN.get(), (0..awake.len() + sleeping.is_some() as usize + 1).map(|i| (lockets(&k, i), if i == pick { 29.0 } else { 25.0 } * m)), m);
+    place::first_tap(CLOCK.with_borrow(|c| c.open), (0..awake.len() + sleeping.is_some() as usize + 1).map(|i| (lockets(&k, i), if i == pick { 29.0 } else { 25.0 } * m)), m);
     for i in 0..awake.len() + sleeping.is_some() as usize + 1 {
         let grow = pop(e, 0.55 + 0.08 * i as f32, 0.35);
         if grow <= 0.0 {
