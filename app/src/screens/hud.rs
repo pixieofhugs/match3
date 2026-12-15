@@ -206,7 +206,7 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     // the mana pouch (#1247): six small orbs under the level label that fill and pulse as each colour's dust lands
     for c in 0..6 {
         let (p, r) = (hud + pouch_orb(c) * m, POUCH_R * m);
-        let fill = (pl.pouch[c] as f32 / (8 * jewel::MOTES_PER_GEM) as f32).min(1.0);
+        let fill = (pl.purse.mana()[c] as f32 / 3.0).min(1.0);
         let pulse = pl.pouch_pulse[c];
         if pulse > 0.0 {
             jw.glow(p, r * (2.2 + pulse), fade(GEMS[c], 0.7 * pulse));

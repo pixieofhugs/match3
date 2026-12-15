@@ -318,9 +318,9 @@ mod tests {
     #[test]
     fn seeds_favour_species_the_herbarium_is_still_missing() {
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Tomato))], ..Default::default() };
-        let before = (0..1000).filter(|&r| g.clone().win([1; 6], r, 99, 0, false).0 == Species::Tomato).count();
+        let before = (0..1000).filter(|&r| g.clone().win_purse(&crate::garden::Purse::default(), [1; 6], r, 99, false, false).0 == Species::Tomato).count();
         g.bloom(BLOOM_MIN, || 1);
-        let after = (0..1000).filter(|&r| g.clone().win([1; 6], r, 99, 0, false).0 == Species::Tomato).count();
+        let after = (0..1000).filter(|&r| g.clone().win_purse(&crate::garden::Purse::default(), [1; 6], r, 99, false, false).0 == Species::Tomato).count();
         assert!(after * 2 < before, "{before} -> {after}");
     }
 

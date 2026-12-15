@@ -107,8 +107,10 @@ struct Play {
     shown_fill: Vec<f32>,
     totals: Vec<f32>,
     pulse: Vec<f32>,
-    /// The mana pouch (#1247): motes landed per colour, and each orb's landing pulse.
-    pouch: [u32; 6],
+    /// The level's mana purse (#1247), banked as each swap's waves are decided; and the finale's spark mana the loop has yet to credit.
+    purse: coven_meta::garden::Purse,
+    spark_mana: [u32; 6],
+    /// The mana pouch (#1247): each orb's landing pulse.
     pouch_pulse: [f32; 6],
     /// Seconds the level-end screen has been showing.
     end_t: f32,
@@ -225,13 +227,13 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
     if pl.game.won() && !pl.credited {
         (pl.credited, save.run, pl.spare) = (true, None, pl.game.moves_left);
         pl.bonus = coven_meta::par::beaten(idx + 1, pl.spare);
-        let (s, mana) = save.level_won(idx, pl.game.cleared, seed, pl.game.moves_left, pl.hard);
+        let (s, mana) = save.level_won(idx, &pl.purse, pl.game.cleared, seed, pl.game.moves_left, pl.hard);
         return Some((Some(s), mana));
     }
     if pl.over() && !pl.game.won() && !pl.lost_paid {
         (pl.lost_paid, save.run) = (true, None);
         return_charms(pl, &mut save.satchel, false); // the charms were spent for nothing: back they come (#437)
-        return Some((None, save.garden.lose(pl.game.cleared)));
+        return Some((None, save.garden.lose_purse(&pl.purse)));
     }
     None
 }
@@ -339,7 +341,8 @@ impl Play {
             goal_finished_at: Vec::new(),
             shown_fill: vec![0.0; g],
             pulse: vec![0.0; g],
-            pouch: [0; 6],
+            purse: Default::default(),
+            spark_mana: [0; 6],
             pouch_pulse: [0.0; 6],
             end_t: 0.0,
             frozen: false,
@@ -849,6 +852,8 @@ struct Finale {
     /// (finale second, cell) of sparks in flight.
     landing: Vec<(f32, usize)>,
     launched: u32,
+    /// The colours of sparks thrown and not yet paid.
+    thrown: Vec<u8>,
     /// When the next spark leaves (finale second), and the jitter's seeded source.
     next_at: f32,
     rng: Rng,
@@ -858,7 +863,7 @@ struct Finale {
 
 impl Finale {
     fn new(game: &Game) -> Self {
-        Self { game: game.clone(), order: Vec::new(), landing: Vec::new(), launched: 0, next_at: 0.0, rng: Rng::new(1246), fire_at: 0.0, rested: false }
+        Self { game: game.clone(), order: Vec::new(), landing: Vec::new(), launched: 0, thrown: Vec::new(), next_at: 0.0, rng: Rng::new(1246), fire_at: 0.0, rested: false }
     }
 
     /// Sparks that fly: one per spare move up to CONVERT_MOST; the rest ride the last one as its burst.
@@ -877,8 +882,21 @@ impl Finale {
         let i = plain[macroquad::rand::gen_range(0, plain.len())];
         let Cell::Gem(c) = self.game.cells[i] else { return None };
         self.game.cells[i] = Cell::Special(c, if self.launched % 2 == 1 { Power::Row } else { Power::Col });
+        self.thrown.push(c);
         self.order.push(i);
         Some(i)
+    }
+
+    /// Pays the sparks thrown since the last call (#1247): +1 mana of the colour each lands on, the last also the burst's
+    /// spares. The win's purse was credited already, so the loop credits `spark_mana` itself.
+    fn pay(&mut self, spare: u32, purse: &mut coven_meta::garden::Purse, credit: &mut [u32; 6]) {
+        let thrown = std::mem::take(&mut self.thrown);
+        let burst = if self.converting(spare) { 0 } else { spare - Self::sparks(spare) };
+        for (k, &c) in thrown.iter().enumerate() {
+            let n = 1 + if k + 1 == thrown.len() { burst } else { 0 };
+            purse.add_mana(c, n);
+            credit[c as usize] += n;
+        }
     }
 
     /// Sparks may still be thrown, so the clearers wait.
@@ -928,6 +946,9 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
         return;
     }
     if pl.spare == 0 || motion::reduced() {
+        let c = (0..6).rev().max_by_key(|&c| pl.game.cleared[c]).unwrap_or(0); // no sparks fly: the spares pay in her main colour
+        pl.purse.add_mana(c as u8, pl.spare);
+        pl.spark_mana[c] += pl.spare;
         pl.game.moves_left = 0;
         pl.sparked = true;
         return;
@@ -940,6 +961,7 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
     let f = pl.fin.get_or_insert_with(|| Finale::new(&pl.game));
     if tap || (t >= FINALE_MOST && !f.rested) {
         f.finish(pl.spare);
+        f.pay(pl.spare, &mut pl.purse, &mut pl.spark_mana);
         (pl.shown, pl.t, pl.game.moves_left) = (f.game.cells.clone(), 0.0, 0);
         pl.queue.clear();
         if tap {
@@ -958,6 +980,7 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
         pl.game.moves_left = if f.converting(pl.spare) { pl.spare - f.launched } else { 0 };
         f.fire_at = t + SPARK_FLY + SPARK_HOLD;
     }
+    f.pay(pl.spare, &mut pl.purse, &mut pl.spark_mana);
     let (due, flying): (Vec<_>, Vec<_>) = f.landing.drain(..).partition(|l| l.0 <= t);
     f.landing = flying;
     for (_, i) in due {
@@ -1009,7 +1032,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     let targets = gauge_targets(pl, u);
     for g in jewel::step_dust(&mut pl.dust, &targets, dt, u) {
         if let Some(c) = g.checked_sub(pouch_base(pl)) {
-            pl.pouch[c] += 1; // a pouch mote: its orb ticks up and pulses
+            // a pouch mote: its orb pulses
             pl.pouch_pulse[c] = 1.0;
         } else if let Some(f) = pl.arrived_motes.get_mut(g) {
             *f += 1; // jewel::MOTES_PER_GEM motes per jewel; a blocker's chip counts from the board, so its dust only lands
@@ -1274,6 +1297,9 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
                 sfx::play("last-moves");
             }
             pl.queue.push_back(Phase::Swap(i, j));
+            let mut swapped = pl.shown.clone();
+            swapped.swap(i, j);
+            bank_steps(pl, swapped, &steps);
             for s in steps {
                 if !s.cleared.is_empty() {
                     pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
@@ -1297,7 +1323,20 @@ fn use_item(pl: &mut Play, k: usize, steps: Vec<Step>, fx: effects::Fx, at: usiz
     log::log("item", &format!("k={k} at={at} cascades={}", steps.len()));
     pl.fx.push((fx, at, get_time() as f32));
     (pl.armed, pl.used, pl.wave, pl.touched, pl.guide) = (None, Some(k), 0, true, None);
+    bank_steps(pl, pl.shown.clone(), &steps);
     queue_steps(pl, steps);
+}
+
+/// Banks a move's waves in the purse as the core decides them (the win pays on that frame, #485): each cleared gem at its
+/// cascade step, +1 mana for each power going off. `board` is the board the first wave cleared; never the finale's falls.
+fn bank_steps(pl: &mut Play, mut board: Vec<Cell>, steps: &[Step]) {
+    for (k, s) in steps.iter().enumerate() {
+        s.cleared.iter().filter_map(|&i| board[i].color()).for_each(|c| pl.purse.add_gems(c, 1, k as u32 + 1));
+        for &(i, _) in &s.fired {
+            pl.purse.add_mana(board[i].color().map_or(i % 6, usize::from) as u8, 1); // a star has no colour: its cell picks one
+        }
+        board.clone_from(&s.after);
+    }
 }
 
 /// The waves of an item's or a finale clearer's cascade, as phases.
@@ -1573,7 +1612,7 @@ async fn main() {
     }
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
     if let Some(n) = dev().garden.clone().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
-        (0..n).for_each(|r| _ = save.garden.win([4, 2, 3, 6, 1, 4], r, save.progress.level(), 0, false));
+        (0..n).for_each(|r| _ = save.garden.win_purse(&Default::default(), [4, 2, 3, 6, 1, 4], r, save.progress.level(), false, false));
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
         save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }
@@ -2180,6 +2219,9 @@ async fn main() {
                 }
                 if live {
                     step_play(&mut pl, &b, h, u, &save.satchel, save.tutorial);
+                    for (m, spark) in save.garden.mana.iter_mut().zip(std::mem::take(&mut pl.spark_mana)) {
+                        *m = m.saturating_add(spark); // the finale's sparks pay as they are thrown (#1247)
+                    }
                     if swipe_dismisses_intro(&mut pl, &mut save) {
                         store.write(&save); // the swap is the card's okay (#427)
                     }
@@ -3289,6 +3331,18 @@ mod tests {
     }
 
     #[test]
+    fn the_finales_falls_pay_nothing_per_gem_only_its_sparks_pay() {
+        let _serial = crate::ui::local::serial();
+        let level = crate::dev::level(1);
+        let mut pl = Play::new(&level, 1, 1);
+        pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
+        (pl.credited, pl.spare) = (true, 14);
+        spare_sparks(&mut pl, Vec2::ZERO, 0.0, 0.0, true);
+        assert_eq!(pl.purse.mana().iter().sum::<u32>(), 14, "12 sparks and the burst's 2, and not a gem more");
+        assert_eq!(pl.spark_mana.iter().sum::<u32>(), 14);
+    }
+
+    #[test]
     fn spark_beat_ignores_how_many_spares_there_are() {
         let _serial = crate::ui::local::serial();
         let launches = |spare: u32| {
@@ -3362,10 +3416,11 @@ mod tests {
         pl.game.moves_left = 0;
         pl.placed[0] = true; // a charm was cast before the level
         let (uses, mana) = (save.satchel.uses, save.garden.mana);
+        pl.purse.add_mana(1, 2); // what she matched before the board ran dry
         assert!(pay_end(&mut pl, &mut save, 0, 1).is_some());
         assert!(pl.returned && pl.placed == [false; 3], "the charm is handed back");
         assert_eq!(save.satchel.uses.iter().sum::<u32>(), uses.iter().sum::<u32>() + 1, "and the satchel has it again");
-        assert_ne!(save.garden.mana, mana, "the loss mana is in the save");
+        assert_eq!(save.garden.mana[1], mana[1] + 2, "she keeps what she matched");
         assert!(pay_end(&mut pl, &mut save, 0, 1).is_none(), "a loss pays once");
     }
 
@@ -3382,6 +3437,7 @@ mod tests {
         assert!(pl.game.legal_moves().is_empty());
         assert!(pl.over(), "no legal move ends it");
         let mana = save.garden.mana;
+        pl.purse.add_mana(0, 2);
         assert!(pay_end(&mut pl, &mut save, 0, 1).is_some());
         assert_ne!(save.garden.mana, mana);
         pl.game.cells = playable;

@@ -283,7 +283,7 @@ pub fn run(sc: &Scenario) -> Report {
                 }
                 if win {
                     day.wins += 1;
-                    let (seed, _) = save.level_won_par(save.progress.reached as usize, cleared, play, pay.left, HARD.contains(&(at + 1)), false);
+                    let (seed, _) = save.level_won_par(save.progress.reached as usize, &crate::garden::Purse::from_level(cleared, pay.left), cleared, play, HARD.contains(&(at + 1)), false);
                     save.garden.pour(Some(seed), GREEN, 0, save.progress.level());
                 }
             }
