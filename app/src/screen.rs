@@ -662,11 +662,6 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_bloom_can_plant() {
-        let _serial = crate::ui::local::serial();
-    }
-
-    #[test]
     fn an_unbroken_seal_is_reachable_from_launch_and_the_wand() {
         let _serial = crate::ui::local::serial();
         use coven_meta::focus::Phase::*;

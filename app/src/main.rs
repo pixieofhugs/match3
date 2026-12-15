@@ -1889,7 +1889,7 @@ async fn main() {
                 evs.extend(screens::focus_run::draw(&mut save, &store, clock.now, bell_on, &jw, bee))
             }
             Screen::FocusDone => {
-                evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, bee));
+                evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, bee, [&plants, &mushrooms, &crystals]));
             }
             Screen::Feed => {
                 let gift = gift_preview.as_mut().and_then(|p| p.frame(get_time() as f32, &Mock::new(), |_| {}));

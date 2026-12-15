@@ -7,7 +7,7 @@ pub(super) struct Paper {
     pub fraction: f32,
     pub previous: f32,
     pub pen: bool,
-    pub done: bool,
+    pub pulse: f32,
 }
 
 pub(super) fn hen(c: Vec2, h: f32, alpha: f32) {
@@ -37,9 +37,6 @@ fn coop_strokes() -> Vec<(Vec2, Vec2)> {
         (v(0.62, 0.74), v(0.74, 0.74)),
         (v(0.62, 0.74), v(0.62, 0.84)),
         (v(0.74, 0.74), v(0.74, 0.84)),
-        (v(0.22, 0.93), v(0.78, 0.93)),
-        (v(0.22, 0.90), v(0.22, 0.96)),
-        (v(0.78, 0.90), v(0.78, 0.96)),
     ];
     // the round window under the roof's peak, as a ring of short strokes
     let (wc, wr) = (v(0.50, 0.34), 0.06);
@@ -47,11 +44,16 @@ fn coop_strokes() -> Vec<(Vec2, Vec2)> {
         let (a0, a1) = (i as f32 / 16.0 * TAU, (i + 1) as f32 / 16.0 * TAU);
         s.push((wc + Vec2::from_angle(a0) * wr, wc + Vec2::from_angle(a1) * wr));
     }
+    s.extend([
+        (v(0.22, 0.93), v(0.78, 0.93)),
+        (v(0.22, 0.90), v(0.22, 0.96)),
+        (v(0.78, 0.90), v(0.78, 0.96)),
+    ]);
     s
 }
 
 /// The blueprint paper `r` with its first `f` of the coop's strokes drawn in sky light, a pen of light at the tip.
-pub(super) fn blueprint(jw: &Jewels, r: Rect, paper: Paper, m: f32, now: f32) {
+pub(super) fn blueprint(jw: &Jewels, r: Rect, paper: Paper, m: f32) {
     draw_rectangle(r.x - 2.0 * m, r.y + 3.0 * m, r.w + 4.0 * m, r.h, fade(BLACK, 0.3));
     draw_rectangle(r.x, r.y, r.w, r.h, STUDY_PAPER);
     let step = r.w / 12.0;
@@ -72,8 +74,8 @@ pub(super) fn blueprint(jw: &Jewels, r: Rect, paper: Paper, m: f32, now: f32) {
     let end = total * paper.fraction.clamp(0.0, 1.0);
     let previous = total * paper.previous.clamp(0.0, 1.0);
     let mut traced = 0.0;
-    if paper.done {
-        jw.glow(r.center(), r.w * 0.8, fade(GEMS[Gem::SKY], 0.18 + 0.05 * (now * 2.0).sin()));
+    if paper.fraction >= 1.0 {
+        jw.glow(r.center(), r.w * 0.8, fade(GEMS[Gem::SKY], 0.15 + 0.45 * paper.pulse));
     }
     let mut tip = None;
     for &(a, b) in segs {
@@ -83,8 +85,8 @@ pub(super) fn blueprint(jw: &Jewels, r: Rect, paper: Paper, m: f32, now: f32) {
             break;
         }
         let e = a.lerp(b, ((end - traced) / len).min(1.0));
-        line(a, e, 3.2 * m, fade(GEMS[Gem::SKY], 0.25));
-        line(a, e, 1.4 * m, GEMS[Gem::SKY]);
+        line(a, e, (3.2 + 2.4 * paper.pulse) * m, fade(GEMS[Gem::SKY], 0.25 + 0.24 * paper.pulse));
+        line(a, e, (1.4 + 0.7 * paper.pulse) * m, mix(GEMS[Gem::SKY], WHITE, 0.70 * paper.pulse));
         tip = Some(e);
         if paper.pen && end > previous && traced + len > previous {
             let fresh = a.lerp(b, ((previous - traced) / len).clamp(0.0, 1.0));
@@ -174,7 +176,7 @@ pub(super) fn attic(jw: &Jewels, k: &Mock, r: Rect, paper: Option<Paper>, tubes:
     // the paper rests on the desk
     let pr = Rect::new(r.x + 84.0 * m, top - 128.0 * m, 150.0 * m, 124.0 * m);
     match paper {
-        Some(paper) => blueprint(jw, pr, paper, m, now),
+        Some(paper) => blueprint(jw, pr, paper, m),
         None => {
             // no study: a blank sheet waiting, its edge dotted
             draw_rectangle(pr.x, pr.y, pr.w, pr.h, fade(STUDY_PAPER, 0.5));

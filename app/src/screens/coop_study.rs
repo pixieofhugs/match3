@@ -10,7 +10,7 @@ use crate::ui::local::Local;
 
 const PRICE: u32 = 6;
 const MINUTES: u32 = 50;
-const TRACE: f32 = 1.65;
+const TRACE: f32 = 1.0;
 
 pub fn enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -38,7 +38,7 @@ struct Study {
     minutes: u32,
     last_seen: f32, // credited minutes represented by the lines that were visible when the player left
     returned: f64,
-    learned_at: Option<f64>,
+    completed_at: Option<f64>,
     paid: f64,
     placed: f64,
     source: Vec2,
@@ -58,7 +58,7 @@ impl Study {
             minutes: 0,
             last_seen: 0.0,
             returned: -10.0,
-            learned_at: None,
+            completed_at: None,
             paid: -10.0,
             placed: -10.0,
             source: Vec2::ZERO,
@@ -93,9 +93,6 @@ impl Study {
     fn return_from_focus(&mut self, now: f64) {
         if self.room == Room::Focus && self.scroll == Scroll::Started {
             self.minutes += self.next_credit();
-            if self.minutes == MINUTES {
-                self.learned_at.get_or_insert(now);
-            }
             self.returned = now;
             self.room = Room::Desk;
         }
@@ -119,6 +116,10 @@ fn ink(minutes: f32) -> f32 {
     } else {
         roof + (1.0 - roof) * (minutes - 32.0) / 18.0
     }
+}
+
+fn completion_pulse(age: f32) -> f32 {
+    ease(age / 0.14) * (1.0 - ease((age - 0.14) / 0.44))
 }
 
 fn scroll_icon(k: &Mock, c: Vec2, scale: f32, alpha: f32) {
@@ -213,6 +214,8 @@ fn draw_room(s: &mut Study, jw: &Jewels) -> Option<Event> {
             let shown = s.drawn(now, calm);
             let learned = s.minutes == MINUTES;
             let whole = learned && shown >= MINUTES as f32;
+            let completion_age = whole.then(|| (now - *s.completed_at.get_or_insert(now)) as f32);
+            let pulse = if calm { 0.0 } else { completion_age.map_or(0.0, completion_pulse) };
             let first_mark = if calm { 1.0 } else { ease((elapsed - 0.37) / 0.27) };
             let progress = if started { ink(shown) * first_mark } else { 0.0 };
             let fill = if started { poured * (1.0 - shown / MINUTES as f32) } else { 0.0 };
@@ -221,9 +224,9 @@ fn draw_room(s: &mut Study, jw: &Jewels) -> Option<Event> {
                 fraction: progress,
                 previous: if elapsed < 0.64 { 0.0 } else { ink(s.last_seen) },
                 pen: started && !calm && (first_mark < 1.0 || shown < s.minutes as f32),
-                done: whole,
+                pulse,
             });
-            attic(jw, &k, big, paper, [fill, 0.0], started && !learned, now as f32);
+            attic(jw, &k, big, paper, [fill, 0.0], started && !whole && !calm, now as f32);
             if arriving {
                 let u = ease((now - s.placed) as f32 / 0.32);
                 scroll_icon(&k, s.source.lerp(desk.center(), u), 1.0 + 0.25 * u, 1.0);
@@ -257,7 +260,7 @@ fn draw_room(s: &mut Study, jw: &Jewels) -> Option<Event> {
                 place::sleeping(jw, k.p(151.0, 652.0), 25.0 * k.m, "moon 5", true, "another tube lights at moon 5! \u{2728}", k.m);
                 let book = k.p(238.0, 652.0);
                 // Let the last mark arrive in the book. The learned item and Build shortcut are usable immediately.
-                let filed = s.learned_at.map_or(f32::INFINITY, |at| (now - at) as f32 - TRACE);
+                let filed = completion_age.unwrap_or(f32::INFINITY) - 0.14;
                 if learned && !calm && (0.0..0.38).contains(&filed) {
                     let u = ease(filed / 0.38);
                     let bead = desk.center().lerp(book, u) - vec2(28.0, 30.0) * k.m * (u * std::f32::consts::PI).sin();
@@ -306,7 +309,7 @@ fn draw_room(s: &mut Study, jw: &Jewels) -> Option<Event> {
             if learned {
                 hen(k.p(134.0, 327.0), 58.0 * k.m, 1.0);
                 text(Style::Caption.px(16.0 * k.m).tint(INK), "coop", k.p(134.0, 375.0), 0.5);
-                art::blueprint(jw, k.r(200.0, 285.0, 105.0, 95.0), Paper { fraction: 1.0, previous: 1.0, pen: false, done: false }, k.m, now as f32);
+                art::blueprint(jw, k.r(200.0, 285.0, 105.0, 95.0), Paper { fraction: 1.0, previous: 1.0, pen: false, pulse: 0.0 }, k.m);
             }
             place::hero_frame(jw, &pts, Gem::SKY, k.m, now as f32);
             place::plaque(big, "blueprint book", if learned { "coop · learned" } else { "your learned plans will go here" }, k.m);
@@ -348,6 +351,18 @@ mod tests {
         s.return_from_focus(10.0);
         assert_eq!(s.minutes, MINUTES);
         assert_eq!(s.drawn(10.0, true), 50.0);
+        assert!(s.drawn(10.9, false) < 50.0);
+        assert_eq!(s.drawn(11.0, false), 50.0);
         assert_eq!(ink(50.0), 1.0);
+    }
+
+    #[test]
+    fn completion_peaks_once_and_settles() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(completion_pulse(0.0), 0.0);
+        assert_eq!(completion_pulse(0.14), 1.0);
+        assert!(completion_pulse(0.3) < 1.0);
+        assert_eq!(completion_pulse(0.60), 0.0);
+        assert_eq!(completion_pulse(20.0), 0.0);
     }
 }

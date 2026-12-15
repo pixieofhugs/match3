@@ -205,6 +205,9 @@ mod tests {
                 continue;
             }
             let l = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            if !l.frost.is_empty() && !l.blocker_goals.iter().any(|g| g.0 == "frost") {
+                bad.push(format!("{} has frost but no `goal frost`", path.file_name().unwrap().to_string_lossy()));
+            }
             for (name, chars) in super::BLOCKER_GOALS.iter().filter(|b| !b.1.is_empty()) {
                 if l.tiles.iter().any(|&c| chars.contains(c)) && !l.blocker_goals.iter().any(|g| g.0 == *name) {
                     bad.push(format!("{} has {name} but no `goal {name}`", path.file_name().unwrap().to_string_lossy()));
