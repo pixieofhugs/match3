@@ -283,7 +283,7 @@ pub fn run(sc: &Scenario) -> Report {
                 }
                 if win {
                     day.wins += 1;
-                    let (seed, _) = save.level_won_par(save.progress.reached as usize, cleared, play, pay.left, HARD.contains(&(at + 1)), false);
+                    let (seed, _) = save.level_won_par(save.progress.reached as usize, &crate::garden::Purse::from_level(cleared, pay.left), cleared, play, HARD.contains(&(at + 1)), false);
                     save.garden.pour(Some(seed), GREEN, 0, save.progress.level());
                 }
             }
@@ -413,7 +413,7 @@ mod tests {
     fn the_default_month_of_the_circle_is_pinned() {
         let c = run(&Scenario::default()).circle;
         // seeded: any change to gifts, luck, the Caves, the kitchen or the charm policy moves these, so look at `--example month` before re-pinning (#441)
-        let want = Circle { gifts: 21, gift_charms: 27, bench: 3, free: 21, spent_pre: 23, spent_in: 18, held: 10, dishes: 23, perfect: 2, golden: 2, starshine: 1302 };
+        let want = Circle { gifts: 20, gift_charms: 24, bench: 9, free: 21, spent_pre: 28, spent_in: 17, held: 9, dishes: 23, perfect: 1, golden: 2, starshine: 1386 };
         assert_eq!(c, want);
         // every charm held or used came from a gift, the bench or an item's free uses
         assert_eq!(c.held, c.gift_charms + c.bench + c.free - c.spent_pre - c.spent_in);

@@ -302,7 +302,7 @@ mod tests {
         assert!(UNLOCKS.iter().filter(|r| matches!(r.1, Unlock::Seeds(_, l) if l.iter().any(|s| s.grows_in_caves()))).all(|r| caves <= r.0), "mushroom seeds wait for the Caves");
         let mut g = crate::garden::Garden::default();
         for r in 0..300 {
-            assert!(START_SEEDS.contains(&g.win([1; 6], r, 1, 0, false).0));
+            assert!(START_SEEDS.contains(&g.win_purse(&crate::garden::Purse::default(), [1; 6], r, 1, false, false).0));
         }
         g.mana[PURPLE as usize] = 10;
         assert_eq!(g.pour(None, PURPLE, 0, 3), None, "no crystals before the Caves");

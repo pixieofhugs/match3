@@ -70,10 +70,9 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     if let Some(s) = paid.0 {
         loot.push((Some(screens::cup::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
     }
-    // each paid colour stamps its own pay, so the stamps and the spare sparks add up to the real total (#979)
-    let base = coven_meta::garden::win_pay(pl.game.cleared, coven_meta::garden::WIN_MANA);
+    // each paid colour stamps its own pay; the sparks paid as they flew, so they count on beside it (#979)
     if garden {
-        loot.extend(mana_stamps(base).into_iter().map(|(g, n)| (Some(g), format!("×{n}"))));
+        loot.extend(mana_stamps(paid.1).into_iter().map(|(g, n)| (Some(g), format!("×{n}"))));
     }
     if pl.spare > 0 {
         loot.push((None, String::new())); // its label counts up below
