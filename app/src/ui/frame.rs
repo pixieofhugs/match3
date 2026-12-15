@@ -32,12 +32,12 @@ pub(crate) fn circle_pts(c: Vec2, r: f32, n: usize) -> Vec<Vec2> {
 }
 /// Stipple a stroke in drawing order, carrying the spacing across corners.
 pub(crate) fn dotted(pts: &[Vec2], gap: f32, r: f32, col: Color) {
-    stroke_dots(pts.iter().copied(), gap, |p| draw_circle(p.x, p.y, r, col));
+    stroke_dots(pts.iter().copied(), gap, |p| ui::light::dot(p, r, col));
 }
 
 /// Ring samples omit the repeated first point. Include the closing edge once.
 pub(crate) fn dotted_ring(pts: &[Vec2], gap: f32, r: f32, col: Color) {
-    stroke_dots(pts.iter().chain(pts.first()).copied(), gap, |p| draw_circle(p.x, p.y, r, col));
+    stroke_dots(pts.iter().chain(pts.first()).copied(), gap, |p| ui::light::dot(p, r, col));
 }
 
 fn stroke_dots(mut points: impl Iterator<Item = Vec2>, gap: f32, mut dot: impl FnMut(Vec2)) {
