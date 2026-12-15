@@ -331,9 +331,24 @@ pub struct Kitchen {
     pub dishes: Dishes,
     /// How many recipes the book has shown her: those past it wear "new!".
     pub seen: usize,
+    /// Crops whose first harvest has taught a recipe, and the recipes taught (#866): the book shows these recipes' ingredients.
+    pub revealed_crops: Vec<Species>,
+    pub revealed: Vec<Dish>,
 }
 
 impl Kitchen {
+    /// The recipe the first harvest of `s` reveals (#866): none once `s` has taught one. Else a recipe with `s` in it that is open
+    /// at `level` and neither found nor already revealed; one whose other ingredients are all `held` comes first, a snack last.
+    pub fn reveal_for(&self, s: Species, level: u32, held: impl Fn(Ingredient) -> bool) -> Option<Dish> {
+        let uses = |d: &Dish| d.ingredients().contains(&Ingredient::Plant(s));
+        let fresh = |d: &Dish| !self.book.contains(d) && !self.revealed.contains(d) && d.open(level);
+        let rank = |d: &Dish| (d.ingredients().len() < 2, !d.ingredients().iter().all(|&i| i == Ingredient::Plant(s) || held(i)));
+        if self.revealed_crops.contains(&s) {
+            return None;
+        }
+        Dish::NAMED.into_iter().filter(|d| uses(d) && fresh(d)).min_by_key(rank)
+    }
+
     /// The `seen` a visit to the book draws "new!" from: `shown` if this visit already began, else the old `seen`
     /// (and the whole book is marked seen, so the next visit shows nothing new).
     pub fn visit_book(&mut self, shown: Option<usize>) -> usize {
@@ -655,6 +670,29 @@ mod tests {
         assert_eq!((k.dishes[Dish::PumpkinSoup as usize], k.dishes[Dish::Punch as usize], k.dishes.iter().sum::<u32>()), (2, 3, 5));
         assert_eq!(k.book, [Dish::PumpkinSoup, Dish::Punch]);
         assert!(serde_json::from_str::<Kitchen>(&format!("{{\"dishes\":{:?}}}", [0; 47])).is_err(), "a newer build's longer list is left alone");
+    }
+
+    #[test]
+    fn a_first_harvest_reveals_one_open_recipe_per_crop_and_never_twice() {
+        let mut k = Kitchen::default();
+        let none = |_: Ingredient| false;
+        assert_eq!(k.reveal_for(Corn, 1, none), Some(Dish::CornMuffins), "book order among equals");
+        k.revealed_crops.push(Corn);
+        assert_eq!(k.reveal_for(Corn, 1, none), None, "a crop teaches once");
+        k.revealed.push(Dish::CornMuffins);
+        assert_eq!(k.reveal_for(Blueberry, 1, none), Some(Dish::BerryBowl), "a taught recipe is not taught again");
+        assert_eq!(k.reveal_for(Pumpkin, 1, none), None, "nothing with pumpkin is open at level 1");
+        k.book.push(Dish::BerryBowl);
+        assert_eq!(k.reveal_for(Blueberry, 1, none), None, "a found recipe is not taught");
+    }
+
+    #[test]
+    fn the_reveal_prefers_a_partner_already_in_the_pantry() {
+        let k = Kitchen::default();
+        let held = |i: Ingredient| i == Plant(Kale);
+        assert_eq!(k.reveal_for(Corn, 1, held), Some(Dish::GardenFritters), "kale is in the pantry");
+        assert_eq!(k.reveal_for(Corn, 1, |_| false), Some(Dish::CornMuffins));
+        assert_eq!(k.reveal_for(Watermelon, 5, |_| false), Some(Dish::MelonBerryCup), "a partner beats the lone punch");
     }
 
     #[test]
