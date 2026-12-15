@@ -3,11 +3,11 @@
 //! basket. A sweep or a tap collects the whole basket; the plate lights the lantern; collecting plays a 1.5 s moment that flies the items to the pantry.
 pub(crate) mod homecoming;
 
-use super::place::{self, ease, pop};
+use super::place::{self, ease, pop, PlaceClock};
 use crate::ui::local::Local;
 use super::*;
 use crate::store::Store;
-use coven_meta::barn::{Animal, Barn, Stall, LIGHT_COST, SUN};
+use coven_meta::barn::{Animal, Barn, Stage, Stall, LIGHT_COST, SUN};
 use coven_meta::Save;
 use super::sweep::{self, over_locket, Sweep};
 
@@ -22,6 +22,11 @@ const GAP: f32 = 0.15 * SPEED;
 const TINT: [Color; 4] = [COAT_CREAM, MILK, HONEY, MOONLIT];
 /// Each animal's name, on its plaque and locket.
 pub(crate) const NAMES: [&str; 4] = ["Pip", "Clover", "the Hums", "Nimbus"];
+
+/// `a`'s name: the one she gave it, or its default.
+pub(crate) fn name(barn: &Barn, a: Animal) -> &str {
+    Some(barn.names[a as usize].as_str()).filter(|n| !n.is_empty()).unwrap_or(NAMES[a as usize])
+}
 /// Where each picture's own painted ground begins, as a fraction of its height (measured from the PNGs; measure again
 /// if the art changes), so it is trimmed off and only the animal moves while the coded straw stays put. The egg sits
 /// on a painted nest. Cow, hive and sheep have the mound cut out of the PNG (tools/art/trim_mound.py) and crop at their lowest opaque row; the hen keeps a crop because her legs are as dark as the mound outline.
@@ -29,8 +34,11 @@ const ANIMAL_GROUND: [f32; 4] = [0.878, 0.931, 0.871, 0.886];
 const GOOD_GROUND: [f32; 4] = [0.84, 1.0, 1.0, 1.0];
 
 static PICK: Local<usize> = Local::new(0);
-/// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
-static OPEN: Local<f64> = Local::new(-9.0);
+static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
+/// The home whose building or arrival fills the screen (#448), from tapping its locket or from an arrival due on opening.
+static HOME: Local<Option<Animal>> = Local::new(None);
+/// A home Research's "build it" asked for (#577), shown when the Barn next opens.
+static ASKED: Local<Option<Animal>> = Local::new(None);
 /// The animal shown before, and when the pick changed, for the cross-fade.
 static SWITCHED: Local<(usize, f64)> = Local::new((0, -9.0));
 /// When the animal was last tapped, for its happy hop.
@@ -44,10 +52,6 @@ static SWEEP: Local<Option<Sweep>> = Local::new(None);
 static GOT: Local<Vec<(Animal, u32)>> = Local::new(Vec::new());
 /// Lockets just collected by a sweep, for their little pop: (when, locket).
 static POPS: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
-/// Desktop testing: the moment held at this many seconds in, on the picked animal.
-static PINNED: Local<Option<f32>> = Local::new(None);
-/// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T), so a hidden window's frame rate can't skew it.
-static HELD: Local<Option<f32>> = Local::new(None);
 thread_local! {
     /// The animals (hen, cow, hive, sheep), then their goods (egg, milk, honey, wool).
     static ART: [Texture2D; 8] = [
@@ -64,17 +68,27 @@ thread_local! {
 }
 
 /// The Barn is opening: its lockets bloom in and its animal pops in from now (or held `held` seconds in, for shots).
-pub fn open(held: Option<f32>, ready: Option<Animal>) {
+pub fn open(held: Option<f32>, ready: Option<Animal>, due: Option<Animal>) {
+    HOME.set(due.or(ASKED.take())); // an animal whose focus has come walks in first
     if let Some(a) = ready {
         PICK.set(a as usize); // the first animal with a basket; else the last pick stays
     }
-    OPEN.set(get_time());
-    HELD.set(held);
+    CLOCK.with_borrow_mut(|c| c.open(held));
+}
+
+/// Research's "build it": the Barn opens on `a`'s home view.
+pub fn ask_home(a: Animal) {
+    ASKED.set(Some(a));
+}
+
+/// Desktop testing: opens `a`'s home view without a tap.
+pub fn show_home(a: Animal) {
+    HOME.set(Some(a));
 }
 
 /// Desktop testing: holds the collect moment `t` seconds in, to shoot it.
 pub fn pin_moment(t: f32) {
-    PINNED.set(Some(t));
+    CLOCK.with_borrow_mut(|c| c.pin(t));
 }
 
 /// The plaque's line under an animal's name.
@@ -100,7 +114,7 @@ fn fill(a: Animal, s: Stall) -> f32 {
 /// The collect moment running, as (seconds in on the 3.6 s timeline, whose, items; 0 for the pinned one, which is a
 /// shot of the picked animal's basket).
 fn moment() -> Option<(f32, Animal, u32)> {
-    if let Some(t) = PINNED.get() {
+    if let Some(t) = CLOCK.with_borrow(|c| c.pinned) {
         return Some((t, Animal::ALL[PICK.get()], 0));
     }
     let (start, a, n) = MOMENT.get()?;
@@ -137,13 +151,26 @@ fn lights_up(s: Stall, hero_tap: bool, plate_tap: bool) -> bool {
     (hero_tap || plate_tap) && s.basket == 0 && s.lit == 0
 }
 
-pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
+pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::Homecoming) -> Option<Event> {
+    if let Some(a) = HOME.get() {
+        match home.draw(save, store, jw, a) {
+            homecoming::Next::Stay(ev) => return ev,
+            homecoming::Next::Leave(to) => {
+                HOME.set(None);
+                CLOCK.with_borrow_mut(|c| c.open = get_time());
+                let level = save.progress.level().max(Animal::Hen.arrives());
+                if let Some(i) = to.and_then(|a| save.barn.living(level).position(|b| b == a)) {
+                    PICK.set(i);
+                }
+            }
+        }
+    }
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let e = HELD.get().unwrap_or_else(|| OPEN.with(place::opened));
+    let e = CLOCK.with_borrow(PlaceClock::elapsed);
     let level = save.progress.level();
     // a desktop launch straight in below the Barn's level still shows the hen
-    let awake: Vec<Animal> = Barn::awake(level.max(Animal::Hen.arrives())).collect();
+    let awake: Vec<Animal> = save.barn.living(level.max(Animal::Hen.arrives())).collect();
     let moving = moment();
     let pick = moving.map_or(PICK.get(), |(_, a, _)| a as usize).min(awake.len() - 1);
     let a = awake[pick];
@@ -191,7 +218,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
     stage::part(1, k.r(8.0, 84.0, 374.0, 528.0));
     lights(&k, now);
     // during the moment the item still shows in the basket until it pops out (a pinned shot collected nothing)
-    let taken = moving.is_some() && PINNED.get().is_none();
+    let taken = moving.is_some() && CLOCK.with_borrow(|c| c.pinned).is_none();
     let t = moving.map(|(t, ..)| t);
     let items = moving.map_or(0, |(.., n)| if taken { n } else { s.basket.max(1) });
     let popped = (0..items).filter(|&j| t.is_some_and(|t| t >= 0.7 + j as f32 * GAP)).count() as u32;
@@ -201,7 +228,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
         why_not(&format!("{} \u{2728}", line(a, s, sun))); // nothing to collect: wiggle and say why
     }
     if moving.is_none() {
-        place::plaque(big, NAMES[pick], &line(a, s, sun), m);
+        place::plaque(big, name(&save.barn, a), &line(a, s, sun), m);
         if !bubble_up() {
             if let Some(hello) = save.barn.greet(a) {
                 tell(hello, vec2(big.center().x, big.y + big.h * 0.5));
@@ -212,9 +239,11 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
 
     // the picker: one gem locket per awake animal, then the next arrival asleep, then the barn door
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
-    let sleeping = Animal::ALL.get(awake.len()).map(|a| a.arrives());
-    place::first_tap(OPEN.get(), (0..awake.len() + sleeping.is_some() as usize + 1).map(|i| (lockets(&k, i), if i == pick { 29.0 } else { 25.0 } * m)), m);
-    for i in 0..awake.len() + sleeping.is_some() as usize + 1 {
+    let project = save.barn.project(&save.research);
+    let sleeping = Animal::ALL.get(Barn::awake(level.max(Animal::Hen.arrives())).count()).map(|a| a.arrives()).filter(|_| project.is_none());
+    let slots = awake.len() + (project.is_some() || sleeping.is_some()) as usize + 1;
+    place::first_tap(CLOCK.with_borrow(|c| c.open), (0..slots).map(|i| (lockets(&k, i), if i == pick { 29.0 } else { 25.0 } * m)), m);
+    for i in 0..slots {
         let grow = pop(e, 0.55 + 0.08 * i as f32, 0.35);
         if grow <= 0.0 {
             continue;
@@ -231,13 +260,29 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
                 beast(b, g, r * 1.2, 0.0, 0.0, 1.0)
             }).tapped;
             place::progress_ring(c, r, SUN as usize, fill(b, st), m);
-            place::caption(c, r, NAMES[b as usize], chosen, 1.0, m);
+            place::caption(c, r, name(&save.barn, b), chosen, 1.0, m);
             if let Some(u) = POPS.with_borrow(|p| p.iter().find(|q| q.1 == i).map(|q| (get_time() - q.0) as f32 / 0.45)).filter(|u| (0.0..1.0).contains(u)) {
                 draw_circle_lines(c.x, c.y, (24.0 + 22.0 * ease(u)) * m, 2.5 * m * (1.0 - u), fade(WHITE, 0.9 * (1.0 - u)));
             }
             if tap && !swept && MOMENT.get().is_none() && i != pick {
                 SWITCHED.set((pick, get_time()));
                 PICK.set(i);
+            }
+        } else if let (Some(p), true) = (project, i == awake.len()) {
+            // a learned blueprint's rolled locket: tap it to build, then to wait for the animal (#448)
+            let stage = save.barn.stages[p as usize];
+            let empty = stage == Stage::Empty;
+            let tap = Locket::new(c, r, if empty { Gem::ROSE } else { SUN as usize })
+                .ring(true)
+                .lit(stage == Stage::Due)
+                .draw(jw, &|q| icon::draw(if empty { Icon::Journal } else { Icon::Moon(icon::Phase::CRESCENT) }, q, 22.0 * m, CREAM))
+                .tapped;
+            if empty {
+                place::progress_ring(c, r, Gem::ROSE, homecoming::share(&save.barn, p), m);
+            }
+            place::caption(c, r, if empty { homecoming::HOMES[p as usize] } else { "after focus" }, false, 1.0, m);
+            if tap && !swept && MOMENT.get().is_none() {
+                HOME.set(Some(p));
             }
         } else if let (Some(lv), true) = (sleeping, i == awake.len()) {
             place::sleeping(jw, c, r, &format!("moon {lv}"), true, &format!("someone new is coming at moon {lv}! \u{2728}"), m);

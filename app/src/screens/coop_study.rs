@@ -8,7 +8,7 @@ use crate::ui::light::{ease, line, ring};
 use crate::ui::state::State;
 use art::{attic, plan, tube, Paper};
 use crate::ui::local::Local;
-use coven_meta::{barn::Animal, garden::SKY, research::{self as rs, Lack}, Save};
+use coven_meta::{barn::{Animal, Stage}, garden::SKY, research::{self as rs, Lack}, Save};
 
 const PRICE: u32 = rs::COST;
 const MINUTES: u32 = rs::STUDY_MIN;
@@ -121,8 +121,7 @@ fn put_back(s: &mut Study, r: &rs::Research) -> bool {
     unpaid
 }
 
-/// The book's page `i`: every learned plan in turn, each with its build plate.
-// shortcut: no home is marked built until #448/#1160 land, so every learned plan stays in the book; skip built ones then.
+/// The book's page `i`: every learned plan in turn, each with its build plate until the home is built.
 fn page(r: &rs::Research, i: usize) -> Option<rs::Study> {
     r.learned.get(i % r.learned.len().max(1)).copied()
 }
@@ -135,14 +134,19 @@ fn animal(w: rs::Study) -> Animal {
     [Animal::Hen, Animal::Cow, Animal::Bees, Animal::Sheep][w as usize]
 }
 
-/// "Build it" on a finished blueprint: the coop shows its footprint here; the others are built in the Barn (PR #1160's
-/// Barn project entry is not in master yet, so this just opens the Barn).
+/// Whether `w`'s home is built in the Barn (#448). The coop never is: Pip comes with the Barn.
+fn built(b: &coven_meta::barn::Barn, w: rs::Study) -> bool {
+    w != rs::Study::Coop && b.stages[animal(w) as usize] != Stage::Empty
+}
+
+/// "Build it" on a finished blueprint: the coop shows its footprint here; the others open their home in the Barn.
 fn build(s: &mut Study, w: rs::Study, minutes: u32, now: f64, calm: bool) -> Option<Event> {
     if w == rs::Study::Coop {
         s.leave(Room::Barn, minutes, now, calm);
         return None;
     }
     s.leave(Room::Desk, minutes, now, calm);
+    super::barn::ask_home(animal(w));
     Some(Event::OpenBarn)
 }
 
@@ -365,7 +369,7 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
                             Err(why) => why_not(&lack(why)),
                         }
                     }
-                } else if learned {
+                } else if learned && !built(&save.barn, w) {
                     if plate(&format!("build the {}", title(w)), Gem::SUN) {
                         out = build(s, w, minutes, now, calm);
                     }
@@ -410,11 +414,12 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
             place::hero_frame(jw, &pts, Gem::SKY, k.m, now as f32);
             let note = match page {
                 None => "your learned plans will go here".to_string(),
+                Some(w) if built(&save.barn, w) => format!("{} · built", title(w)),
                 Some(w) if pages_n > 1 => format!("{} · page {} of {pages_n}", title(w), s.page % pages_n + 1),
                 Some(w) => format!("{} · learned", title(w)),
             };
             place::plaque(big, "blueprint book", &note, k.m);
-            if let Some(w) = page {
+            if let Some(w) = page.filter(|&w| !built(&save.barn, w)) {
                 if plate(&format!("build the {}", title(w)), Gem::SUN) {
                     out = build(s, w, saved_minutes(&save.research, Some(w)), now, calm);
                 }
@@ -510,6 +515,30 @@ mod tests {
         r.learned.push(rs::Study::Stall);
         assert_eq!((page(&r, 0), page(&r, 1), page(&r, 2)), (Some(rs::Study::Coop), Some(rs::Study::Stall), Some(rs::Study::Coop)));
         assert_eq!(page(&rs::Research::default(), 0), None);
+    }
+
+    #[test]
+    fn a_new_save_studies_the_coop_then_the_stall_and_builds_the_stall() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::barn::{Barn, COW_HAY, COW_SUN, SUN};
+        let (mut r, mut g, mut b) = (rs::Research::default(), coven_meta::garden::Garden::default(), Barn::default());
+        let lv = Animal::Cow.arrives();
+        for w in [rs::Study::Coop, rs::Study::Stall] {
+            g.mana[SKY as usize] = PRICE;
+            r.start(0, w, &mut g, lv).unwrap();
+            r.credit(MINUTES);
+        }
+        assert!(r.learned(rs::Study::Stall) && !built(&b, rs::Study::Stall));
+        assert_eq!(b.project(&r), Some(Animal::Cow), "the Barn's project entry is the stall");
+        assert!(build(&mut Study::default(), rs::Study::Stall, MINUTES, 0.0, true) == Some(Event::OpenBarn));
+        (g.hay, g.mana[SUN as usize]) = (COW_HAY, COW_SUN);
+        b.pay(Animal::Cow, 0, &mut g, &r).unwrap();
+        b.pay(Animal::Cow, 1, &mut g, &r).unwrap();
+        assert!(built(&b, rs::Study::Stall), "the book shows it built, with no build plate");
+        b.credit(25, lv);
+        assert!(b.move_in(Animal::Cow, "Clover"));
+        assert!(b.living(lv).any(|a| a == Animal::Cow));
+        assert!(!built(&b, rs::Study::Coop), "the coop is never built: Pip comes with the Barn");
     }
 
     #[test]

@@ -25,6 +25,36 @@ const WARM: f64 = 2.0;
 /// Seconds a leg may take to settle before the tour gives up, so the game always exits itself.
 const LEG_DEADLINE: f64 = 30.0;
 
+/// The screen-local picks the ghost puts back after each tap.
+#[derive(Clone)]
+pub struct Picks {
+    pub feed: crate::screens::feed::FeedPick,
+    /// The focus dial (minutes, finger on it, ...).
+    pub focus: (u32, bool, Option<u32>),
+    pub herb: [usize; 2],
+    pub me: coven_meta::copy::Bumbleina,
+}
+
+/// The ghost player (SIGILS_GHOST): taps a grid over the opening screen, resetting after each tap.
+pub struct Ghost {
+    pub out: String,
+    pub pts: Vec<(f32, f32)>,
+    /// Index into `pts`.
+    pub tap: usize,
+    /// 0 waiting to tap, 1 watching the tap.
+    pub phase: u8,
+    pub since: f64,
+    /// The opening state each tap resets to.
+    pub mode: Screen,
+    pub save: coven_meta::Save,
+    pub picks: Picks,
+    /// Sounds played before the tap.
+    pub sfx: usize,
+    /// (screen changed, bubble line) seen since the tap.
+    pub seen: (bool, Option<String>),
+    pub log: String,
+}
+
 pub struct Tour {
     out: String,
     /// The start of this frame's own work, and what it came to by the submit.

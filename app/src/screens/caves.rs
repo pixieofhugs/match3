@@ -4,7 +4,7 @@
 //! moment (#691). A ripe mushroom is picked into the pantry with the Garden's harvest moment.
 use super::garden::{GATHER, bud_name, gathered_colours, grown, harvest_moment, landings, locket_ground, produce};
 use crate::ui::local::Local;
-use super::place::{self, ease, pop};
+use super::place::{self, ease, pop, PlaceClock};
 use super::*;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
@@ -28,8 +28,7 @@ const USE_AT: (f32, f32) = (278.0, 230.0);
 type Running = (f64, usize, Bud, Option<usize>);
 
 static PICK: Local<usize> = Local::new(0);
-/// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
-static OPEN: Local<f64> = Local::new(-9.0);
+static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
 static SWITCHED: Local<f64> = Local::new(-9.0);
 static MOMENT: Local<Option<Running>> = Local::new(None);
 /// The finger's sweep along the picker row, from its press to its release.
@@ -47,15 +46,10 @@ static RUSHED: Local<u32> = Local::new(0);
 static FRESH: Local<bool> = Local::new(false);
 /// The last tap on the hero: (when, whether it had nothing to do and so wiggles).
 static HERO: Local<(f64, bool)> = Local::new((-9.0, false));
-/// Desktop testing: the magic moment held at this many seconds in, on the picked nook.
-static PINNED: Local<Option<f32>> = Local::new(None);
-/// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T).
-static HELD: Local<Option<f32>> = Local::new(None);
 
 /// The Caves are opening: their lockets bloom in and the nook pops in from now (or held `held` seconds in, for shots).
 pub fn open(held: Option<f32>) {
-    OPEN.set(get_time());
-    HELD.set(held);
+    CLOCK.with_borrow_mut(|c| c.open(held));
     FRESH.set(true);
 }
 
@@ -66,7 +60,7 @@ fn first_ready(c: &Caves, last: usize) -> usize {
 
 /// Desktop testing: holds the magic moment `t` seconds in, to shoot it.
 pub fn pin_moment(t: f32) {
-    PINNED.set(Some(t));
+    CLOCK.with_borrow_mut(|c| c.pin(t));
 }
 
 /// The glow a nook gives off: its crystal's colour, mint for mushrooms, violet when empty.
@@ -129,7 +123,7 @@ fn todo(save: &Save, i: usize) -> Option<&'static str> {
 
 /// The moment running, as (seconds in, its nook, what it held, the charm it made).
 fn moment(save: &Save, pick: usize) -> Option<(f32, usize, Bud, Option<usize>)> {
-    if let Some(t) = PINNED.get() {
+    if let Some(t) = CLOCK.with_borrow(|c| c.pinned) {
         let Some(Bud::Crystal(c)) = save.caves.nooks[pick].bud else { return None };
         return Some((t, pick, Bud::Crystal(c), Some(caves::charm_of(c))));
     }
@@ -145,7 +139,7 @@ fn moment(save: &Save, pick: usize) -> Option<(f32, usize, Bud, Option<usize>)> 
 pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let e = HELD.get().unwrap_or_else(|| OPEN.with(place::opened));
+    let e = CLOCK.with_borrow(PlaceClock::elapsed);
     let moving = moment(save, PICK.get());
     let pick = moving.map_or(PICK.get(), |(_, i, ..)| i);
     let magic = moving.filter(|mv| matches!(mv.2, Bud::Crystal(_)));
@@ -174,7 +168,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     // through a moment the nook shows grown until it settles back (a pinned shot changed nothing)
     let shown = match moving {
         Some((t, ..)) if t < if magic.is_some() { 3.0 } else { 2.9 } => Stage::Bloom,
-        Some(_) if PINNED.get().is_some() => Stage::Sprout,
+        Some(_) if CLOCK.with_borrow(|c| c.pinned).is_some() => Stage::Sprout,
         _ => stage(&save.caves, pick),
     };
     cave(jw, &k, big, art, bud, shown, magic.map(|m| m.0), picking.map(|m| m.0), e, now);
@@ -186,7 +180,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     // the picker: one gem locket per nook (crystals, then mushrooms), then the tunnel deeper in; it swipes by pages
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
     let shelf = parts::shelf(3, k.r(9.0, 604.0, 370.0, 100.0), NOOKS + 1, 74.0 * m, pick);
-    place::first_tap(OPEN.get(), (0..=NOOKS).filter(|&i| shelf.shown(i)).map(|i| (vec2(shelf.x(i), k.p(0.0, 648.0).y), if i == pick { 29.0 } else { 25.0 } * m)), m);
+    place::first_tap(CLOCK.with_borrow(|c| c.open), (0..=NOOKS).filter(|&i| shelf.shown(i)).map(|i| (vec2(shelf.x(i), k.p(0.0, 648.0).y), if i == pick { 29.0 } else { 25.0 } * m)), m);
     sweep_nooks(save, store, &shelf, idle);
     let sweeping = SWEEPING.get();
     shelf.clip();

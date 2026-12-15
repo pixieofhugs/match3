@@ -40,7 +40,7 @@ pub fn charm_for(c: Crystal, unlocked: &[bool; ITEMS]) -> Option<usize> {
 
 /// The level the Caves wake at, from `xp::UNLOCKS`.
 pub fn wakes() -> u32 {
-    crate::xp::level_of(crate::xp::Unlock::Place("caves")).expect("the caves have an unlock row")
+    crate::xp::level_of(crate::xp::Unlock::Place(crate::xp::Place::Caves)).expect("the caves have an unlock row")
 }
 
 /// Whether level `idx` (0-based) deals violet in place of sky (#561): a five-colour level, every third, once the Caves

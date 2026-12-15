@@ -160,6 +160,17 @@ fn stars(fed: Option<(Fed, f32)>, energy: u32) -> (u32, impl Fn(usize) -> f32) {
     (lit, pop)
 }
 
+/// The Feed screen's pick, kept by the caller.
+#[derive(Clone, Copy, Default)]
+pub struct FeedPick {
+    /// The food card chosen.
+    pub food: usize,
+    /// What the last give got back.
+    pub said: Option<Said>,
+    /// Tapped this visit.
+    pub tapped: bool,
+}
+
 /// What the last tap on Feed got back.
 #[derive(Clone, Copy)]
 pub enum Said {
@@ -178,9 +189,9 @@ pub fn energy_popover(save: &Save, me: &Bumbleina, at: Vec2, button: bool) {
     popover(at, &lines, (button && held > 0).then_some(("feed", Event::OpenFeed)));
 }
 
-/// `pick` is (the food chosen, what the last give got back, tapped this visit), kept by the caller.
+/// `pick` is kept by the caller.
 #[allow(clippy::too_many_arguments)]
-pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, me: &Bumbleina, lines: &Lines, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3], gift: Option<parcel::Frame>) -> Option<Event> {
+pub fn draw(pick: &mut FeedPick, save: &mut Save, store: &Store, me: &Bumbleina, lines: &Lines, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3], gift: Option<parcel::Frame>) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
@@ -192,8 +203,8 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         let w = pantry.remove(at);
         pantry.insert(0, w); // a wished dish leads, as a wished crop does
     }
-    pick.0 = pick.0.min(pantry.len().saturating_sub(1));
-    let chosen = pantry.get(pick.0).map(|p| p.0);
+    pick.food = pick.food.min(pantry.len().saturating_sub(1));
+    let chosen = pantry.get(pick.food).map(|p| p.0);
     let (press, down, pos, made_up) = hand(&k);
     let (mut hold, home) = (HOLD.get(), HOME.get());
 
@@ -214,7 +225,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let said = if let Some(frame) = gift {
         frame.thought().split('|').map(str::to_owned).collect()
     } else {
-        match (pick.1, chosen) {
+        match (pick.said, chosen) {
             (Some(Said::Gift(_)), _) => vec!["i made you".to_string(), "something!".to_string()],
             (Some(Said::Wish(s)), _) => {
                 let mut l = wrap(Style::Speech.px(14.0 * m), &me.fill(&lines.granted(s)), 112.0 * m);
@@ -237,7 +248,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     if !bubble_up() {
         cloud(&k, bubble, &words, bubble.y + 14.0 * m, her_face().unwrap_or(k.p(225.0, 130.0)));
     }
-    if let Some(w) = save.wish().filter(|_| pick.1.is_none()) {
+    if let Some(w) = save.wish().filter(|_| pick.said.is_none()) {
         let top = vec2(x(76.0), bubble.bottom() + 2.0 * m);
         let (pen, wish) = (Style::Small.px(13.0 * m).tint(LABEL), me.fill("{they} {is|are} wishing for"));
         let tag = Rect::new(x(22.0), top.y + 18.0 * m, (measure(pen, &wish) + 16.0 * m).max(108.0 * m), 42.0 * m); // grows to fit its line
@@ -291,13 +302,13 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     }
     // the table turns by columns of two bowls (one when three or fewer), 3.4 in view, the next column peeking in
     let per_col = if rows == 1 { 1 } else { 2 };
-    let shelf = parts::shelf(2, k.r(16.0, top - 70.0, 358.0, 70.0 + 118.0 * rows as f32), pantry.len().div_ceil(per_col), 104.0 * m, pick.0 / per_col);
+    let shelf = parts::shelf(2, k.r(16.0, top - 70.0, 358.0, 70.0 + 118.0 * rows as f32), pantry.len().div_ceil(per_col), 104.0 * m, pick.food / per_col);
     let shelf_area = k.r(16.0, top - 70.0, 358.0, 70.0 + 118.0 * rows as f32);
     shelf.clip();
     for i in 0..pantry.len().max(if pantry.is_empty() { 3 } else { 0 }) {
         let c = if pantry.is_empty() { x(73.0 + i as f32 * 122.0) } else { shelf.x(i / per_col) };
         let floor = y(top + (i % per_col) as f32 * 118.0);
-        if i == pick.0 && i < pantry.len() {
+        if i == pick.food && i < pantry.len() {
             chosen_bowl = vec2(c, floor - 36.0 * m); // where the spoonful starts even when the pick is swiped out of view
         }
         if !pantry.is_empty() && !shelf.shown(i / per_col) {
@@ -313,7 +324,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
             }
             continue;
         };
-        let on = i == pick.0;
+        let on = i == pick.food;
         let b = vec2(c, floor - 30.0 * m - if on { 6.0 * m + 2.0 * m * (now * 2.5).sin() } else { 0.0 });
         if on {
             chosen_bowl = b;
@@ -414,12 +425,12 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         draw_food(art, s, p, 80.0 * m, true);
     }
     if let Some((f, t)) = fed {
-        moment(jw, art, &k, f, t, mouth, heart, gift, pick.1, now);
+        moment(jw, art, &k, f, t, mouth, heart, gift, pick.said, now);
     }
     poke::at(me, her); // tap Bumbleina (#278)
     // a food tapped this visit and not yet fed is mid-edit
     (back || outside_tap(&k, 324.0, mid_edit(pick, true), her)).then(|| {
-        pick.1 = None;
+        pick.said = None;
         Event::Back
     }).or(grow_tap.then_some(Event::OpenGarden))
 }
@@ -433,7 +444,7 @@ fn grows_plate(pantry_len: usize, picked: bool) -> bool {
 }
 
 /// Feeds `s` (Give when it is her wish) from `bowl`: the plate's press and a bowl dropped on her both come here.
-fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Store, s: Food, wished: bool, bowl: Vec2) {
+fn feed_on(pick: &mut FeedPick, save: &mut Save, store: &Store, s: Food, wished: bool, bowl: Vec2) {
     on_fed(pick);
     let before = save.garden.energy as usize;
     let fed = match s {
@@ -442,13 +453,13 @@ fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Stor
         Food::Crop(c) => if let Ate::Gift(seed) = save.feed(c) { Some(Said::Gift(seed)) } else { None },
         Food::Dish(d) => if let Ate::Gift(seed) = save.feed_dish(d) { Some(Said::Gift(seed)) } else { None },
     };
-    pick.1 = fed;
+    pick.said = fed;
     crate::log::log("feed", &feed_line(s, wished, save.garden.energy, matches!(fed, Some(Said::Gift(_)))));
-    if pick.1.is_some() {
+    if pick.said.is_some() {
         sfx::play("starter-gift");
         TICK.set(false); // in place of the button tick
     }
-    let gift = matches!(pick.1, Some(Said::Gift(_)));
+    let gift = matches!(pick.said, Some(Said::Gift(_)));
     PREV_T.set(0.0);
     FED.set(Some(Fed { at: get_time(), bowl, star: before, n: if gift { FULL - before as u32 } else if wished { s.stars() } else { save.garden.energy.saturating_sub(before as u32) }, food: s, gift, wish: wished }));
     store.write(save);
@@ -578,18 +589,18 @@ fn bowl_front(b: Vec2, m: f32) {
 }
 
 /// A card tap: pick it, drop the last answer, and mark the visit mid-edit.
-pub fn on_card(pick: &mut (usize, Option<Said>, bool), i: usize) {
-    *pick = (i, None, true);
+pub fn on_card(pick: &mut FeedPick, i: usize) {
+    *pick = FeedPick { food: i, said: None, tapped: true };
 }
 
 /// The Feed press used the pick, so nothing is mid-edit.
-pub fn on_fed(pick: &mut (usize, Option<Said>, bool)) {
-    pick.2 = false;
+pub fn on_fed(pick: &mut FeedPick) {
+    pick.tapped = false;
 }
 
 /// A food tapped this visit and not yet fed is mid-edit; `here` is whether the sheet is the screen now.
-pub fn mid_edit(pick: &(usize, Option<Said>, bool), here: bool) -> bool {
-    pick.2 && here
+pub fn mid_edit(pick: &FeedPick, here: bool) -> bool {
+    pick.tapped && here
 }
 
 /// The pantry bowls to show: the wished-for food first, then the rest in order.
@@ -658,7 +669,7 @@ mod tests {
     #[test]
     fn a_food_is_mid_edit_only_on_the_visit_it_was_tapped() {
         let _serial = crate::ui::local::serial();
-        let mut pick = (0, None, false);
+        let mut pick = FeedPick::default();
         assert!(!mid_edit(&pick, true)); // just opened
         on_card(&mut pick, 2);
         assert!(mid_edit(&pick, true));

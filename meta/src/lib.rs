@@ -391,6 +391,13 @@ impl Save {
                 s.lit = a.basket();
             }
         }
+        // before #448 an animal came with its level: the ones she had are built, arrived and named (by default)
+        if v.pointer("/barn/stages").is_none() {
+            let level = save.progress.level();
+            for a in barn::Animal::ALL.into_iter().filter(|&a| a != barn::Animal::Hen && level >= a.arrives()) {
+                save.barn.stages[a as usize] = barn::Stage::Home;
+            }
+        }
         if save.want.is_none() {
             save.want = Some(save.next_want(save.rewards.rng)); // peeks at the RNG without drawing, so rolls stay as they were
         }

@@ -1459,8 +1459,8 @@ async fn main() {
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     // the Feed screen's (food card, last gift, tapped this visit)
     let mut gift_preview = screens::feed::parcel::Preview::from_env();
-    let mut barn_preview = screens::barn::homecoming::Preview::from_env();
-    let mut feed_pick = (0, None, false);
+    let mut barn_home = screens::barn::homecoming::Homecoming::new();
+    let mut feed_pick = screens::feed::FeedPick::default();
     let mut life = log::Life::new(settled);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
     let mut gift_restarts = 0u8; // free "start over"s this gift has used
@@ -1499,6 +1499,9 @@ async fn main() {
     if let Some(n) = num(&dev().xp) {
         coven_meta::xp::grant_xp(&mut save, n);
     }
+    if num(&dev().water).is_some() {
+        save.body_charms.garland.truncate(1); // desktop testing: SIGILS_WATER=1 is a water-only garland, like a new save
+    }
     if num(&dev().told).is_some() {
         save.told_news(); // desktop testing: SIGILS_TOLD=1 marks the level-ups so far as told, to shoot FocusDone without one
     }
@@ -1528,7 +1531,7 @@ async fn main() {
     }
     // desktop testing (with SIGILS_BANK): SIGILS_POTS=pumpkin,bok_choy plants those species in the open pots, in order
     if let Some(v) = dev().pots.clone().filter(|_| test_run) {
-        let named = v.split(',').filter_map(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.trim().replace('_', " ")));
+        let named = v.split(',').filter_map(|n| coven_meta::garden::Species::from_slug(n.trim()));
         save.garden.pots.iter_mut().zip(named).for_each(|(p, s)| *p = Some(coven_meta::garden::Bud::Plant(s)));
     }
     // desktop testing (with SIGILS_BANK): SIGILS_DISH_WISH=kale_salad wishes for that dish, with 10 minutes grown in each pot (#866)
@@ -1537,7 +1540,7 @@ async fn main() {
         save.garden.grown = vec![10; 3];
     }
     // desktop testing (with SIGILS_BANK): SIGILS_SEED=bok_choy is the seed a won level shows
-    let test_seed = dev().seed.clone().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " ")));
+    let test_seed = dev().seed.clone().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::from_slug(&n));
     if let Some(s) = test_seed {
         save.garden.seeds.insert(0, s);
     }
@@ -1553,20 +1556,24 @@ async fn main() {
     // desktop testing (with SIGILS_SCREEN=garden): SIGILS_REVEAL=ms holds the first-harvest recipe reveal that many ms in (#866)
     if let Some(ms) = num(&dev().reveal) {
         let s = coven_meta::garden::Species::Corn;
-        if let Some(d) = coven_meta::kitchen::Kitchen::default().reveal_for(s, save.progress.level(), |_| false) {
+        if let Some(d) = coven_meta::kitchen::Kitchen::default().reveal_for(s, save.progress.level(), &save.barn, |_| false) {
             screens::recipe_reveal::pin(ms as f32 / 1000.0, s, d);
         }
     }
     // desktop testing (with SIGILS_BANK): SIGILS_BARN=n lights every awake animal's lantern (adding the sun it costs)
     // and credits n focus minutes; SIGILS_COLLECT=ms holds the Barn's collect moment that many ms in
     if let Some(n) = num(&dev().barn) {
-        use coven_meta::barn::{Barn, LIGHT_COST, SUN};
+        use coven_meta::barn::{LIGHT_COST, SUN};
         let level = save.progress.level();
-        for a in Barn::awake(level).collect::<Vec<_>>() {
+        for a in save.barn.living(level).collect::<Vec<_>>() {
             save.garden.mana[SUN as usize] += LIGHT_COST;
             save.barn.light(a, &mut save.garden.mana, level);
         }
         save.barn.credit(n, level);
+    }
+    // SIGILS_BARN=build|fill|built|arrive sets the cow stall to that saved step and opens its view
+    if let Some(a) = dev().barn.clone().filter(|_| test_run).and_then(|v| screens::barn::homecoming::seed(&mut save, &v)) {
+        screens::barn::show_home(a);
     }
     if let Some(ms) = num(&dev().collect) {
         screens::barn::pin_moment(ms as f32 / 1000.0);
@@ -1695,7 +1702,7 @@ async fn main() {
         s.found = dev().found.is_some().then_some(if g as u8 == coven_meta::garden::SKY { coven_meta::focus::Find::Study } else { coven_meta::focus::Find::Bloom });
     }
     // desktop testing (with SIGILS_BANK): SIGILS_WANT=bok_choy makes that her wish, to shoot the wish card's steps
-    if let Some(s) = dev().want.clone().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " "))) {
+    if let Some(s) = dev().want.clone().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::from_slug(&n)) {
         save.want = Some(s);
     }
     // desktop testing: K (or SIGILS_PLANTS=1|2|3|4) previews every plant, then every crystal, then every mushroom, in their three stages, then the garden teacups
@@ -1741,7 +1748,7 @@ async fn main() {
             }
             y += step;
         }
-        (out, pts, 0usize, 0u8, get_time(), mode, save.clone(), 0usize, (false, None::<String>), String::new(), (feed_pick, focus_pick, herb, me.clone()))
+        tour::Ghost { out, pts, tap: 0, phase: 0, since: get_time(), mode, save: save.clone(), sfx: 0, seen: (false, None), log: String::new(), picks: tour::Picks { feed: feed_pick, focus: focus_pick, herb, me: me.clone() } }
     });
     let mut tour = tour::Tour::from_env(test_run);
     loop {
@@ -1751,13 +1758,13 @@ async fn main() {
         fake_taps();
         ui::text::set_hand(me.hand as usize); // Create's picks show live; leaving Create unsaved puts it back
         ui::text::warm();
-        if let Some((out, pts, k, phase, t0, m0, s0, sfx0, seen, log_, locals)) = ghost.as_mut() {
+        if let Some(tour::Ghost { out, pts, tap: k, phase, since: t0, mode: m0, save: s0, sfx: sfx0, seen, log: log_, picks: locals }) = ghost.as_mut() {
             let now = get_time();
             let idle = flow.going.is_none() && !flow.busy(mode) && !SHOWN.get().1;
             if *phase == 0 && idle && now - *t0 > if *k == 0 { 2.5 } else { 0.35 } {
                 if *k == 0 {
                     // the opening state is whatever settled, so SIGILS_END's Win and Lose count too
-                    (*m0, *s0, *locals) = (mode, save.clone(), (feed_pick, focus_pick, herb, me.clone()));
+                    (*m0, *s0, *locals) = (mode, save.clone(), tour::Picks { feed: feed_pick, focus: focus_pick, herb, me: me.clone() });
                     ghost_snap = Some((pl.clone(), idx, seed, clock.clone(), nudge, one_more, paid));
                 }
                 *sfx0 = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed);
@@ -1777,7 +1784,7 @@ async fn main() {
                 if now - *t0 > 0.6 {
                     let sound = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed) > *sfx0;
                     let saved = save != *s0;
-                    let picked = (feed_pick.0, focus_pick, herb, me.clone()) != (locals.0.0, locals.1, locals.2, locals.3.clone());
+                    let picked = (feed_pick.food, focus_pick, herb, me.clone()) != (locals.feed.food, locals.focus, locals.herb, locals.me.clone());
                     let (x, y) = pts[*k];
                     log_.push_str(&format!("{x}\t{y}\t{}\t{}\t{}\t{}\t{}\t{:?}\n", seen.0 as u8, sound as u8, seen.1.is_some() as u8, saved as u8, picked as u8, seen.1.clone().unwrap_or_default()));
                     // reset to the opening state
@@ -1786,7 +1793,7 @@ async fn main() {
                         screens::kitchen::open(s0, Some(9.0)); // its mode and picks are thread-locals the reset doesn't restore; held past the opening so lockets take taps
                     }
                     save = s0.clone();
-                    (feed_pick, focus_pick, herb, me) = locals.clone();
+                    tour::Picks { feed: feed_pick, focus: focus_pick, herb, me } = locals.clone();
                     if let Some(s) = ghost_snap.clone() {
                         (pl, idx, seed, clock, nudge, one_more, paid) = s;
                         clock.rebase();
@@ -1921,7 +1928,7 @@ async fn main() {
             pose(shown);
         }
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
-        feed_pick.2 = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
+        feed_pick.tapped = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
         // the accelerometer runs on FocusSetup (#726), and the whole session, cast or not: face down, the break counts (#301, #1030)
         let on_break = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) == coven_meta::focus::Phase::OnBreak);
         let in_session = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) != coven_meta::focus::Phase::Done);
@@ -2037,7 +2044,7 @@ async fn main() {
                 evs.extend(screens::focus_run::draw(&mut save, &store, clock.now, bell_on, &jw, bee))
             }
             Screen::FocusDone => {
-                evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, bee, [&plants, &mushrooms, &crystals]));
+                evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, bee, [&plants, &mushrooms, &crystals], fresh.is_some()));
             }
             Screen::Feed => {
                 let gift = gift_preview.as_mut().and_then(|p| p.frame(get_time() as f32, &Mock::new(), |_| {}));
@@ -2052,11 +2059,7 @@ async fn main() {
             }
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, bee, [&plants, &mushrooms, &crystals])),
             Screen::BarnPlace => {
-                let event = match barn_preview.as_mut() {
-                    Some(preview) => preview.draw(&jw),
-                    None => screens::barn::draw(&mut save, &store, &jw),
-                };
-                evs.extend(event);
+                evs.extend(screens::barn::draw(&mut save, &store, &jw, &mut barn_home));
             }
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Research => evs.extend(screens::coop_study::draw(&mut save, &store, &jw)),
@@ -2345,7 +2348,7 @@ async fn main() {
                 screens::coop_study::visit(&save, to == Screen::Research);
             }
             if to == Screen::BarnPlace && mode != to {
-                screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) });
+                screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) }, save.barn.due());
             }
             if to == Screen::CavesPlace && mode != to {
                 screens::caves::open(page_pin());

@@ -222,12 +222,12 @@ impl Dish {
         // a fallback's pot doesn't remember its size, so every one takes a pair's time
         if self.is_fallback() { DISH2_MIN } else { minutes_for(self.ingredients().len()) }
     }
-    /// Every ingredient can be had at player `level` (#855): its seed opens or its animal has arrived. The recipe
-    /// book shows such a recipe's ingredients before it is found.
-    pub fn open(self, level: u32) -> bool {
+    /// Every ingredient can be had at player `level` (#855): its seed opens or its animal lives in `barn` (#448). The
+    /// recipe book shows such a recipe's ingredients before it is found.
+    pub fn open(self, level: u32, barn: &Barn) -> bool {
         self.ingredients().iter().all(|&i| match i {
             Ingredient::Plant(s) => crate::xp::seed_open(s, level),
-            Ingredient::Barn(a) => level >= a.arrives(),
+            Ingredient::Barn(a) => barn.here(a, level),
         })
     }
     /// What `mix` cooks, in any order: its recipe, else (for 2 or more) a fallback by what most of it is: fruit, veggies,
@@ -268,7 +268,7 @@ pub fn minutes_for(n: usize) -> u32 {
 
 /// The level the Kitchen wakes at, from `xp::UNLOCKS`.
 pub fn wakes() -> u32 {
-    crate::xp::level_of(Unlock::Place("kitchen")).expect("the kitchen has an unlock row")
+    crate::xp::level_of(Unlock::Place(crate::xp::Place::Kitchen)).expect("the kitchen has an unlock row")
 }
 
 /// Burners lit at player `level`.
@@ -339,9 +339,9 @@ pub struct Kitchen {
 impl Kitchen {
     /// The recipe the first harvest of `s` reveals (#866): none once `s` has taught one. Else a recipe with `s` in it that is open
     /// at `level` and neither found nor already revealed; one whose other ingredients are all `held` comes first, a snack last.
-    pub fn reveal_for(&self, s: Species, level: u32, held: impl Fn(Ingredient) -> bool) -> Option<Dish> {
+    pub fn reveal_for(&self, s: Species, level: u32, barn: &Barn, held: impl Fn(Ingredient) -> bool) -> Option<Dish> {
         let uses = |d: &Dish| d.ingredients().contains(&Ingredient::Plant(s));
-        let fresh = |d: &Dish| !self.book.contains(d) && !self.revealed.contains(d) && d.open(level);
+        let fresh = |d: &Dish| !self.book.contains(d) && !self.revealed.contains(d) && d.open(level, barn);
         let rank = |d: &Dish| (d.ingredients().len() < 2, !d.ingredients().iter().all(|&i| i == Ingredient::Plant(s) || held(i)));
         if self.revealed_crops.contains(&s) {
             return None;
@@ -447,6 +447,11 @@ mod tests {
     use Ingredient::Plant;
 
     /// An awake kitchen with a pantry for pumpkin soup and shortcake, and two amber runes.
+    /// A Barn whose every animal moved in the level it arrived.
+    fn grown(l: u32) -> Barn {
+        Barn { stages: Animal::ALL.map(|a| if l >= a.arrives() { crate::barn::Stage::Home } else { Default::default() }), ..Default::default() }
+    }
+
     fn stocked() -> (Kitchen, Garden, Barn) {
         let g = Garden { food: vec![Pumpkin, Strawberry, Kale], mana: [0, 2, 0, 0, 0, 0], ..Default::default() };
         let b = Barn { pantry: [1, 2, 0, 0], ..Default::default() };
@@ -456,11 +461,14 @@ mod tests {
     /// #585: the Kitchen must not wake before any pot can work.
     #[test]
     fn a_recipe_opens_once_its_inputs_can_be_had() {
-        assert!(Dish::BerryBowl.open(1) && Dish::GardenFritters.open(1), "start seeds only");
-        assert!(!Dish::KaleSalad.open(1) && Dish::KaleSalad.open(2), "edamame and bok choy open with the Kitchen");
-        assert!(!Dish::Omelette.open(2) && Dish::Omelette.open(3), "the hen and tomato come together (#855)");
-        assert!(!Dish::PumpkinSoup.open(3) && Dish::PumpkinSoup.open(4), "milk waits for the cow");
-        assert!(Dish::NAMED.iter().all(|d| d.open(20)));
+        let open = |d: Dish, l: u32| d.open(l, &grown(l));
+        assert!(open(Dish::BerryBowl, 1) && open(Dish::GardenFritters, 1), "start seeds only");
+        assert!(!open(Dish::KaleSalad, 1) && open(Dish::KaleSalad, 2), "edamame and bok choy open with the Kitchen");
+        assert!(!open(Dish::Omelette, 2) && open(Dish::Omelette, 3), "the hen and tomato come together (#855)");
+        assert!(!open(Dish::PumpkinSoup, 3) && open(Dish::PumpkinSoup, 4), "milk waits for the cow");
+        assert!(Dish::NAMED.iter().all(|d| open(*d, 20)));
+        assert!(Dish::Omelette.open(20, &Barn::default()), "the hen comes with the Barn");
+        assert!(!Dish::PumpkinSoup.open(20, &Barn::default()), "milk waits for the cow's stall to be built and moved into (#448)");
     }
 
     #[test]
@@ -534,7 +542,7 @@ mod tests {
             Ingredient::Plant(s) => crate::xp::seed_open(s, l),
             Ingredient::Barn(a) => l >= a.arrives(),
         });
-        let dish_level = |d: Dish| (1..=20).find(|&l| d.open(l)).unwrap();
+        let dish_level = |d: Dish| (1..=20).find(|&l| d.open(l, &grown(l))).unwrap();
         let mut ingredients: Vec<Ingredient> = Dish::NAMED.iter().flat_map(|d| d.ingredients()).copied().collect();
         ingredients.dedup_by_key(|i| i.name());
         for i in ingredients {
@@ -676,23 +684,23 @@ mod tests {
     fn a_first_harvest_reveals_one_open_recipe_per_crop_and_never_twice() {
         let mut k = Kitchen::default();
         let none = |_: Ingredient| false;
-        assert_eq!(k.reveal_for(Corn, 1, none), Some(Dish::CornMuffins), "book order among equals");
+        assert_eq!(k.reveal_for(Corn, 1, &Barn::default(), none), Some(Dish::CornMuffins), "book order among equals");
         k.revealed_crops.push(Corn);
-        assert_eq!(k.reveal_for(Corn, 1, none), None, "a crop teaches once");
+        assert_eq!(k.reveal_for(Corn, 1, &Barn::default(), none), None, "a crop teaches once");
         k.revealed.push(Dish::CornMuffins);
-        assert_eq!(k.reveal_for(Blueberry, 1, none), Some(Dish::BerryBowl), "a taught recipe is not taught again");
-        assert_eq!(k.reveal_for(Pumpkin, 1, none), None, "nothing with pumpkin is open at level 1");
+        assert_eq!(k.reveal_for(Blueberry, 1, &Barn::default(), none), Some(Dish::BerryBowl), "a taught recipe is not taught again");
+        assert_eq!(k.reveal_for(Pumpkin, 1, &Barn::default(), none), None, "nothing with pumpkin is open at level 1");
         k.book.push(Dish::BerryBowl);
-        assert_eq!(k.reveal_for(Blueberry, 1, none), None, "a found recipe is not taught");
+        assert_eq!(k.reveal_for(Blueberry, 1, &Barn::default(), none), None, "a found recipe is not taught");
     }
 
     #[test]
     fn the_reveal_prefers_a_partner_already_in_the_pantry() {
         let k = Kitchen::default();
         let held = |i: Ingredient| i == Plant(Kale);
-        assert_eq!(k.reveal_for(Corn, 1, held), Some(Dish::GardenFritters), "kale is in the pantry");
-        assert_eq!(k.reveal_for(Corn, 1, |_| false), Some(Dish::CornMuffins));
-        assert_eq!(k.reveal_for(Watermelon, 5, |_| false), Some(Dish::MelonBerryCup), "a partner beats the lone punch");
+        assert_eq!(k.reveal_for(Corn, 1, &Barn::default(), held), Some(Dish::GardenFritters), "kale is in the pantry");
+        assert_eq!(k.reveal_for(Corn, 1, &Barn::default(), |_| false), Some(Dish::CornMuffins));
+        assert_eq!(k.reveal_for(Watermelon, 5, &Barn::default(), |_| false), Some(Dish::MelonBerryCup), "a partner beats the lone punch");
     }
 
     #[test]

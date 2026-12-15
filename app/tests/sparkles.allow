@@ -4,6 +4,7 @@
 # Drop a sparkle that means nothing and lower the file's count.
 screens/barn.rs 4
 screens/board.rs 1
+screens/body_charms.rs 1
 screens/break_over.rs 1
 screens/caves.rs 6
 screens/feed.rs 6

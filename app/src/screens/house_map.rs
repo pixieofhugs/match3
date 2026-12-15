@@ -6,7 +6,8 @@ use crate::ui::motion;
 use super::*;
 use crate::ui::local::Local;
 use crate::ui::light::{arc, ease, light};
-use coven_meta::xp::{level_of, Unlock};
+use coven_meta::xp::{level_of, Place, Unlock};
+use focus_done::PlaceExt;
 use std::f32::consts::PI;
 
 /// A spot: the place's name, its drawing's centre in mock px, and the drawing's scale.
@@ -40,7 +41,6 @@ pub fn opens(name: &str) -> Option<Event> {
 
 /// Something waits to collect at the place `name`.
 pub fn ready(name: &str, s: &coven_meta::Save) -> bool {
-    use focus_done::Place;
     let g = &s.garden;
     match name {
         "garden" => g.ready_pot().is_some(),
@@ -74,7 +74,7 @@ fn awake(name: &'static str, s: &coven_meta::Save) -> bool {
     if name == "caves" {
         return s.caves_awake();
     }
-    level_of(Unlock::Place(name)).is_none_or(|lv| s.progress.level() >= lv)
+    Place::by_name(name).and_then(|p| level_of(Unlock::Place(p))).is_none_or(|lv| s.progress.level() >= lv)
 }
 
 /// Drawn at all (#1133): a new save draws only what is awake; an old save draws every spot, as before.
@@ -228,7 +228,7 @@ fn status(name: &str, s: &coven_meta::Save, lit: bool) -> String {
 /// The arrived animals whose lantern is dark: they earn nothing until it is lit (#1026).
 fn dark_lanterns(s: &coven_meta::Save) -> Vec<coven_meta::barn::Animal> {
     let lv = s.progress.level().max(coven_meta::barn::Animal::Hen.arrives());
-    coven_meta::barn::Barn::awake(lv).filter(|&a| s.barn.stall(a).lit == 0).collect()
+    s.barn.living(lv).filter(|&a| s.barn.stall(a).lit == 0).collect()
 }
 
 /// Some empty Caves nook could be planted right now with what she holds.
@@ -254,7 +254,7 @@ fn wake_why(lv: u32, xp: u32, focus_min: u32) -> String {
 fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: &mut Option<Event>) {
     let k = Mock::new();
     let (m, now, c) = (k.m, get_time() as f32, k.p(x, y));
-    let wakes = level_of(Unlock::Place(name)).filter(|_| !awake(name, s));
+    let wakes = Place::by_name(name).and_then(|p| level_of(Unlock::Place(p))).filter(|_| !awake(name, s));
     let go = opens(name).filter(|_| wakes.is_none());
     let col = if go.is_some() { colour(name) } else { SILVER };
     let lit = go.is_some() && (ready(name, s) || lightable(name, s));
@@ -466,6 +466,8 @@ mod tests {
         let mut s = coven_meta::Save::new();
         s.progress.xp = coven_meta::xp::xp_for(Animal::Cow.arrives());
         s.barn.stalls[Animal::Hen as usize].lit = 3;
+        assert_eq!(status("barn", &s, false), "all quiet", "the cow's level alone doesn't bring her (#448)");
+        s.barn.stages[Animal::Cow as usize] = coven_meta::barn::Stage::Home;
         assert_eq!(status("barn", &s, false), "Clover's lantern is dark");
         assert!(!lightable("barn", &s), "no sun, no promise");
         s.garden.mana[SUN as usize] = LIGHT_COST;
@@ -475,6 +477,7 @@ mod tests {
         s.barn.stalls[Animal::Hen as usize].lit = 0;
         s.barn.stalls[Animal::Cow as usize].lit = 0;
         s.progress.xp = coven_meta::xp::xp_for(Animal::Bees.arrives());
+        s.barn.stages[Animal::Bees as usize] = coven_meta::barn::Stage::Home;
         assert_eq!(status("barn", &s, false), "3 lanterns dark");
         assert_eq!(status("caves", &s, false), "all quiet");
         s.garden.mana[coven_meta::garden::PURPLE as usize] = coven_meta::garden::POUR;
@@ -487,7 +490,8 @@ mod tests {
     fn every_place_that_wakes_is_a_spot_on_one_screen() {
         let _serial = crate::ui::local::serial();
         for (_, u) in UNLOCKS {
-            if let Unlock::Place(name) = u {
+            if let Unlock::Place(p) = u {
+                let name = p.name();
                 let on = |spots: &[Spot]| spots.iter().filter(|s| s.0 == name).count();
                 assert_eq!(on(&MAP) + on(&HOUSE), 1, "{name} must be a spot on exactly one of the Map and the House");
                 assert!(opens(name).is_some(), "{name}'s spot opens nothing");
