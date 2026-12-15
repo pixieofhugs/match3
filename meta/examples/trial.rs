@@ -21,11 +21,10 @@ fn main() {
     let offset = a.get(1).map_or(0, |h| (h.parse::<f64>().expect("hours") * 3600.0) as i32);
     let mut arms: BTreeMap<u16, Arm> = BTreeMap::new();
     for (day, d) in readout(&text, offset as i64) {
-        if d.sessions == 0 {
-            continue;
-        }
+        // no sessions, or only ones from before the trial (no `rate=`): in no arm
+        let (Some(rate), 1..) = (d.rate, d.sessions) else { continue };
         let s = day_stats(&text, day, offset);
-        let t = arms.entry(d.rate).or_default();
+        let t = arms.entry(rate).or_default();
         t.days += 1;
         t.sessions += d.sessions;
         t.focus_min += d.focus_min;

@@ -235,7 +235,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     // the circle: rings, one star node per minute in {n/7} order, woven as they light; the six gems; the focus-mana orb
     let c = k.p(195.0, 300.0);
     let age = minute_age(lit, get_time()); // seconds since the newest star lit: each minute is a little moment
-    let (clock, paid) = (clock_text(s.focus_secs.saturating_sub(s.active_secs(now))), format!("+{} moves", s.paid_min));
+    let (clock, paid) = (clock_text(s.focus_secs.saturating_sub(s.active_secs(now))), format!("+{} moves", coven_meta::focus::moves_for(s.paid_min, s.rate)));
     spell(jw, c, 150.0 * m, n, lit, Spell::Charging { age, orb: Some((&clock, &paid)) }, t, m);
 
     // Bumbleina reading her glowing spell book, and what she says in her cloud: a tapped body charm's line, or the spell's and care lines
