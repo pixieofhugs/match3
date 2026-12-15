@@ -503,7 +503,7 @@ struct ShelfState {
     seen: f64,
     page: usize,
 }
-static SHELF: Local<ShelfState> = Local::new(ShelfState { key: 0, off: 0.0, drag: None, seen: -9.0, page: 0 });
+static SHELF: Local<ShelfState> = Local::new(ShelfState { key: 0, off: 0.0, drag: None, seen: crate::ui::state::NEVER, page: 0 });
 
 /// A row of `n` items `pitch` px apart that swipes by whole pages, so the next item peeks at the edge.
 pub struct Shelf {
