@@ -43,6 +43,13 @@ fn pic(i: usize, c: Vec2, w: f32, a: f32) {
     });
 }
 
+/// The left shoulder of the landing cloud, clear of the painted star-lantern on the right.
+const FOOT: (f32, f32) = (177.0, 530.0);
+
+fn landing_cloud(k: &Mock) {
+    pic(0, k.p(224.0, 564.0), 246.0 * k.m, 1.0);
+}
+
 /// A fallen star of radius `r`: a cream glow, a white glow, two turning sparkles and a white core.
 fn star(jw: &Jewels, c: Vec2, r: f32, t: f32) {
     jw.glow(c, r * 4.0, fade(CREAM_GLOW, 0.55));
@@ -78,15 +85,16 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
     match beat {
         Beat::Sky => {
             // the Cloud Kingdom far up, the title, and one star slipping loose and drifting down to hover
-            pic(0, k.p(300.0, 150.0), 90.0 * m, 0.55);
             pic(4, k.p(306.0, 104.0), 96.0 * m, 0.75);
             pic(0, k.p(70.0, 212.0), 70.0 * m, 0.35);
-            text(Style::Small.px(12.0 * m).tint(LABEL), say::KINGDOM, k.p(290.0, 210.0), 0.5);
+            text(Style::Small.px(12.0 * m).tint(LABEL), say::KINGDOM, k.p(284.0, 187.0), 0.5);
             jw.glow(k.p(195.0, 380.0), 150.0 * m, fade(GLOW_LAVENDER, 0.25));
             for (y, w) in [(372.0, say::GAME[0]), (418.0, say::GAME[1])] {
                 text(Style::PopupTitle.px(40.0 * m).tint(TITLE), w, k.p(195.0, y), 0.5);
             }
-            let path = |u: f32| k.p(300.0 - 150.0 * u, 140.0 + 470.0 * u * u);
+            // Sweep out from the castle before descending, clear of its caption.
+            let (from, turn, end) = (k.p(265.0, 146.0), k.p(82.0, 146.0), k.p(162.0, 610.0));
+            let path = |u: f32| from.lerp(turn, u).lerp(turn.lerp(end, u), u);
             let e = (age / 3.0).min(1.0);
             let u = 0.9 * (1.0 - (1.0 - e).powi(2)) + 0.004 * (t * 1.5).sin() * e;
             for j in 0..18 {
@@ -104,9 +112,9 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
         Beat::Fall => {
             // it landed on a little cloud, cracked with light
             pic(4, k.p(306.0, 90.0), 70.0 * m, 0.4);
-            let c = k.p(195.0, 450.0);
-            pic(0, c + vec2(0.0, 60.0 * m), 230.0 * m, 1.0);
+            let c = k.p(FOOT.0, FOOT.1 - 16.0);
             cream_rays(c, 170.0 * m, 14, 0.8, t);
+            landing_cloud(&k);
             star(jw, c, 30.0 * m, t);
             for (a, l) in [(-0.5f32, 26.0f32), (0.9, 20.0), (2.4, 24.0), (3.8, 18.0)] {
                 let (d, w) = (Vec2::from_angle(a), Vec2::from_angle(a + TAU / 4.0) * m);
@@ -120,14 +128,19 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
         }
         Beat::Hatch => {
             // a starling unfolds out of the light, still half light, settling to white
-            let c = k.p(195.0, 470.0);
-            cream_rays(c, 260.0 * m, 18, 1.0, t);
-            jw.glow(c, 220.0 * m, fade(CREAM_GLOW, 0.45));
-            pic(0, k.p(195.0, 600.0), 260.0 * m, 1.0);
+            let foot = k.p(FOOT.0, FOOT.1);
+            let c = foot - vec2(0.0, 102.0 * m);
             let e = 1.0 - (1.0 - (age / 1.2).min(1.0)).powi(3);
-            let r = k.r(95.0, 300.0, 200.0, 290.0);
-            let s = 0.3 + 0.7 * e;
-            let grown = Rect::new(r.center().x - r.w * s / 2.0, r.center().y - r.h * s / 2.0, r.w * s, r.h * s);
+            let light = (foot - vec2(0.0, 16.0 * m)).lerp(c, e);
+            cream_rays(light, (170.0 + 90.0 * e) * m, 18, 1.0, t);
+            jw.glow(light, 220.0 * m, fade(CREAM_GLOW, 0.45));
+            landing_cloud(&k);
+            if e < 1.0 {
+                star(jw, foot - vec2(0.0, 16.0 * m), 30.0 * m * (1.0 - e), t);
+            }
+            let s = if motion::reduced() { 1.0 } else { 0.3 + 0.7 * e };
+            let size = vec2(200.0, 290.0) * m * s;
+            let grown = Rect::new(foot.x - size.x / 2.0, foot.y - size.y, size.x, size.y);
             chibi::draw_tinted(bee, Act::Create, grown, fade(mix(HALF_LIGHT, WHITE, e), (HALF_LIGHT.a + (1.0 - HALF_LIGHT.a) * e) * e));
             for i in 0..10 {
                 let p = c + Vec2::from_angle(i as f32 * TAU / 10.0 + t * 0.4) * (150.0 + 12.0 * (t * 2.0 + i as f32).sin()) * m;
