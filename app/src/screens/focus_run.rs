@@ -58,6 +58,9 @@ pub struct Clock {
     pub woke: bool,
 }
 
+/// The last background gap had no screen log (no usage access), so `awake_s` is unknown (#1019).
+pub static SCREEN_UNKNOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 #[derive(Clone)]
 struct Front(bool);
 
@@ -77,6 +80,11 @@ impl Clock {
         let r = miniquad::date::now();
         let sub = utils::register_input_subscriber();
         Clock { now: r as u64, real0: r, scale: 1.0, skip: 0.0, last: r as u64, prev: r as u64, saved: None, bells: (None, None), phase: None, ran_out: false, break_out: false, front: Front(true), sub, down: false, woke: false }
+    }
+
+    /// A relaunch: the dead process's gap since `t` (the save's last wall time seen) is a background gap, so the next tick judges it (#1022).
+    pub fn resume_from(&mut self, t: u64) {
+        self.last = t.min(self.now);
     }
 
     /// Re-anchors the wall-time fields to the real clock (the ghost restores a snapshot's past, which would read as a long background gap).
@@ -108,7 +116,9 @@ impl Clock {
             if focus::backgrounded(last, self.now) {
                 s.close_away(last); // no frame ran while backgrounded, so close the span where the last one did (#105)
                 // a break spent with the screen on in another app isn't rest (#301)
-                if let Some(log) = crate::platform::screen_log(last * 1000, self.now * 1000) {
+                let log = crate::platform::screen_log(last * 1000, self.now * 1000);
+                SCREEN_UNKNOWN.store(log.is_none(), std::sync::atomic::Ordering::Relaxed);
+                if let Some(log) = log {
                     s.awake_away(&focus::screen_on(&log, last, self.now));
                 }
             }

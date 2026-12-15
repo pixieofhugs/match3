@@ -12,6 +12,9 @@ pub struct Day {
     /// Break minutes of sessions that reached their break (`early=0`), and each session's first `back` gap in seconds (how long she was away once the break ran out).
     pub break_min: u32,
     pub back_gaps: Vec<u64>,
+    /// Seconds of screen-on time on each break (`awake_s` of the first `back`), and the breaks with at most 20% of the break set: she wasn't on the phone (#1019).
+    pub awake_secs: Vec<u64>,
+    pub off_phone_breaks: u32,
     /// `body_charm` lines between a session's `focus_end` and `break_end` (or the first `back` when none was logged), and those breaks: their ratio is charms per break.
     pub charms: u32,
     pub breaks: u32,
@@ -29,7 +32,7 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
     // the latest session's: face-down since (its `s=`), focus plus break set in seconds, any face-down yet, `back` seen, on the break
     let (mut on, mut cap, mut downed, mut backed, mut on_break) = (None, 0, false, false, false);
     // the latest session's break minutes set: they count as a break only once an `early=0` end gets her there
-    let mut brk_min = 0;
+    let (mut brk_min, mut reached) = (0, false);
     // the latest session's focus seconds, and a focus-time face-down still open: it carries into the break (#1030)
     let (mut focus_s, mut down_in_focus) = (0, false);
     for l in log.lines() {
@@ -52,6 +55,7 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
             "focus_end" => {
                 d.focus_min += field(f, "paid").unwrap_or(0) as u32;
                 on_break = field(f, "early") == Some(0);
+                reached = on_break;
                 if on_break {
                     d.break_min += brk_min;
                     // `face_down` logs only on change: a phone turned over in the focus and left down is down from the break's start
@@ -79,6 +83,10 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
             // a relaunch logs `back` again while the old session sits in the save: the first one is the return
             "back" if !std::mem::replace(&mut backed, true) => {
                 d.back_gaps.extend(field(f, "gap_s"));
+                if let (true, Some(a)) = (reached, field(f, "awake_s")) {
+                    d.awake_secs.push(a);
+                    d.off_phone_breaks += (a * 5 <= brk_min as u64 * 60) as u32;
+                }
                 // no `break_end` was logged (the app was killed on the break): coming back still ends it
                 if std::mem::replace(&mut on_break, false) {
                     d.breaks += 1;
@@ -119,6 +127,24 @@ mod tests {
         assert_eq!((d.break_min, d.back_gaps.as_slice(), d.charms, d.breaks), (5, &[340][..], 1, 1));
         // the early-ended 15/3 session never reached a break, so its 3 minutes stay out of the 5
         assert_eq!(d.break_min, 5);
+    }
+
+    #[test]
+    fn a_break_with_little_screen_time_is_off_the_phone() {
+        let log = "\
+1000 focus_start min=25 brk=5 charms=4
+1500000 focus_end paid=25 wandered=0 early=0
+2000000 back gap_s=900 awake_s=40
+2100000 back gap_s=1000 awake_s=0
+9000000 focus_start min=25 brk=5 charms=4
+9500000 focus_end paid=25 wandered=0 early=0
+9900000 back gap_s=900 awake_s=200
+10000000 focus_start min=25 brk=5 charms=4
+10500000 focus_end paid=25 wandered=0 early=0
+10900000 back gap_s=900
+";
+        let d = &readout(log, 0)[&0];
+        assert_eq!((d.awake_secs.as_slice(), d.off_phone_breaks), (&[40, 200][..], 1), "an unknown break is not off-phone");
     }
 
     #[test]
