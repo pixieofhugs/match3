@@ -193,10 +193,10 @@ impl Caves {
         Some(c)
     }
 
-    /// Sets a fully grown `c` into the crystal nook with the least growth (an unripe one, never a ripe one), for a gift (#1223).
-    /// False (nothing changes) when every crystal nook is already ripe.
+    /// Sets a fully grown `c` into an empty crystal nook, for a gift (#1223). Never replaces one she planted.
+    /// False (nothing changes) when no crystal nook is empty, so the gift falls back to charms.
     pub fn receive(&mut self, c: Crystal) -> bool {
-        let Some(i) = (0..CRYSTAL_NOOKS).filter(|&i| !self.ready(i)).min_by_key(|&i| self.nooks[i].grown) else { return false };
+        let Some(i) = (0..CRYSTAL_NOOKS).find(|&i| self.nooks[i].bud.is_none()) else { return false };
         self.nooks[i] = Nook { bud: Some(Bud::Crystal(c)), grown: CRYSTAL_MIN, ..Default::default() };
         true
     }
@@ -210,6 +210,21 @@ impl Caves {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gift_crystal_takes_an_empty_nook_and_never_a_planted_one() {
+        let mut c = Caves::default();
+        c.nooks[0] = Nook { bud: Some(Bud::Crystal(Crystal::ALL[0])), grown: 0, ..Default::default() };
+        assert!(c.receive(Crystal::ALL[1]));
+        assert_eq!(c.nooks[0].bud, Some(Bud::Crystal(Crystal::ALL[0])), "her planted crystal stays");
+        assert_eq!(c.nooks[1].bud, Some(Bud::Crystal(Crystal::ALL[1])));
+        for n in &mut c.nooks[..CRYSTAL_NOOKS] {
+            *n = Nook { bud: Some(Bud::Crystal(Crystal::ALL[0])), grown: 1, ..Default::default() };
+        }
+        let before = c.nooks;
+        assert!(!c.receive(Crystal::ALL[1]), "no empty nook: the gift falls back to charms");
+        assert_eq!(c.nooks, before);
+    }
     use crate::garden::Category;
 
     /// Every board of every level, dealt over a few seeds: which gem colours show up, per level.
