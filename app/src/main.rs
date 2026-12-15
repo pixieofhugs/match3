@@ -1317,6 +1317,7 @@ async fn main() {
     let mut bloom_pick = (0, false);
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     // the Feed screen's (food card, last gift, tapped this visit)
+    let mut gift_preview = screens::feed::parcel::Preview::from_env();
     let mut feed_pick = (0, None, false);
     let mut life = log::Life::new(settled);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
@@ -1890,7 +1891,17 @@ async fn main() {
                 evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, &bee));
             }
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
-            Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
+            Screen::Feed => {
+                let gift = gift_preview.as_mut().and_then(|p| p.frame(get_time() as f32, &Mock::new(), |_| {}));
+                // Hold Feed's controls, including bowl drags, through the dismissal press.
+                let shown = SHOWN.get();
+                if gift.is_some() { SHOWN.set((shown.0, true)); }
+                evs.extend(control::asleep(gift.is_some(), || screens::feed::draw(
+                    &mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals], gift,
+                )));
+                SHOWN.set(shown);
+                if let Some(frame) = gift { frame.draw(&jw, &me); }
+            }
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::BarnPlace => evs.extend(screens::barn::draw(&mut save, &store, &jw)),
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
