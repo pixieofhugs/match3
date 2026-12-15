@@ -1,10 +1,6 @@
-#!/bin/sh
 # usage: shot.sh out.png [ENV=val ...]  (hidden workspace, SIGILS_BANK=50, silent; run after cargo build)
-# main-feed.png:    shot.sh main-feed.png SIGILS_SCREEN=main SIGILS_XP=385 SIGILS_TOLD=1 SIGILS_GARDEN=3 SIGILS_BLOOM=1 SIGILS_FEED=3
-# main-kitchen.png: shot.sh main-kitchen.png SIGILS_SCREEN=main SIGILS_XP=385 SIGILS_TOLD=1 SIGILS_KITCHEN=1
-# done-*.png: SIGILS_SCREEN=focusdone SIGILS_SEAL=1 SIGILS_SEALT=1 SIGILS_XP=385 SIGILS_TOLD=1, plus
-#   bloom: SIGILS_GARDEN=3 SIGILS_BLOOM=1 | dinner: SIGILS_KITCHEN=1 | food: SIGILS_GARDEN=3 SIGILS_BLOOM=1 SIGILS_FEED=3
-# card.png: HOME=$H shot.sh card.png SIGILS_SCREEN=saveunreadable SIGILS_SHOT_AT=12  (H = a temp dir holding save.json `{not json`)
+# cast.png:  shot.sh cast.png SIGILS_SCREEN=cast   (the "your moves are waiting" orb: a numeric bank always sets gifted)
+# fresh save ("60 moves", gifted=false): needs a save without SIGILS_BANK, which the dev knobs refuse, so it has not been shot (#1154)
 W=$(git rev-parse --show-toplevel)
 O=$(realpath -m "$1"); shift
 rm -f "$O"

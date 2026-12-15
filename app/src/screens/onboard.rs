@@ -207,7 +207,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                     ev = Some(Event::OpenLevel);
                 }
                 if age > 1.5 {
-                    control::hand(c + vec2(18.0 * m, 26.0 * m), 34.0 * m);
+                    control::hand(c + vec2(48.0 * m, 52.0 * m), 34.0 * m);
                 }
             } else {
                 says(&k, (160.0, 80.0, 212.0, 92.0), &say::BREATHE);
@@ -224,7 +224,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                     whisper(&k, 740.0, say::HOLD);
                 }
                 if !st.held {
-                    control::hand(c + vec2(18.0 * m, 26.0 * m), 34.0 * m);
+                    control::hand(c + vec2(48.0 * m, 52.0 * m), 34.0 * m);
                 }
                 if st.breaths >= 3 && pop > 1.0 {
                     ev = Some(Event::Onward);
