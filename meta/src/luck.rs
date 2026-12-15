@@ -205,7 +205,7 @@ pub fn odds_lines(attuned: Option<u8>) -> Vec<String> {
         "what luck can bring".into(),
         format!("golden eggs, cream, honey and wool: about 1 in {}", one_in(GOLDEN_ODDS, SUN)),
         format!("a perfect dish: about 1 in {}", one_in(PERFECT_ODDS, AMBER)),
-        format!("{one}% of gifts are one charm, {two}% two, {rare}% a rare one, {handmade}% something {{they}} made"),
+        format!("{one}% of gifts are one charm, {two}% two, {rare}% a grown crystal, {handmade}% something {{they}} made"),
         format!("a shimmer animal arriving: about 1 in {ANIMAL_ODDS}"),
         format!("a shimmer bloom: about 1 in {}", one_in(crate::bloom::SHIMMER_ODDS, GREEN)),
         format!("a shimmer crystal: about 1 in {}", one_in(crate::bloom::SHIMMER_ODDS, PURPLE)),
@@ -400,7 +400,7 @@ mod tests {
     #[test]
     fn the_odds_sheet_shows_the_attuned_odds() {
         let sheet = |g| odds_lines(g).join("\n");
-        assert!(sheet(Some(ROSE)).contains("40% of gifts are one charm, 44% two, 14% a rare one, 2% something {they} made"));
+        assert!(sheet(Some(ROSE)).contains("40% of gifts are one charm, 44% two, 14% a grown crystal, 2% something {they} made"));
         assert!(sheet(Some(AMBER)).contains("a perfect dish: about 1 in 6\n"));
         assert!(sheet(Some(SUN)).contains("about 1 in 12.5"));
         assert!(sheet(Some(GREEN)).contains("a shimmer bloom: about 1 in 15"));
@@ -417,7 +417,7 @@ mod tests {
     fn the_sheet_is_lowercase_and_reads_the_gift_odds() {
         let lines = odds_lines(None);
         assert!(lines.iter().all(|l| *l == l.to_lowercase()));
-        assert!(lines.concat().contains("70% of gifts are one charm, 22% two, 7% a rare one, 1% something {they} made"));
+        assert!(lines.concat().contains("70% of gifts are one charm, 22% two, 7% a grown crystal, 1% something {they} made"));
     }
 
     #[test]

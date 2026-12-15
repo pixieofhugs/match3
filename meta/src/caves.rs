@@ -193,6 +193,14 @@ impl Caves {
         Some(c)
     }
 
+    /// Sets a fully grown `c` into the crystal nook with the least growth (an unripe one, never a ripe one), for a gift (#1223).
+    /// False (nothing changes) when every crystal nook is already ripe.
+    pub fn receive(&mut self, c: Crystal) -> bool {
+        let Some(i) = (0..CRYSTAL_NOOKS).filter(|&i| !self.ready(i)).min_by_key(|&i| self.nooks[i].grown) else { return false };
+        self.nooks[i] = Nook { bud: Some(Bud::Crystal(c)), grown: CRYSTAL_MIN, ..Default::default() };
+        true
+    }
+
     fn regrow(&mut self, i: usize) {
         let n = &mut self.nooks[i];
         (n.grown, n.helped, n.regrowing) = (0, false, true);
