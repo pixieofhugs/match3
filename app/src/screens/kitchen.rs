@@ -75,27 +75,50 @@ static COOK: Local<Option<(f64, Picks, Dish, bool)>> = Local::new(None);
 static DINNER: Local<Option<(f64, usize, Dish)>> = Local::new(None);
 /// The `seen` this visit to the book draws "new!" from; None until the book opens.
 static SHOWN_FROM: Local<Option<usize>> = Local::new(None);
-thread_local! {
-    /// The dishes, in `Dish::ALL` order.
-    static ART: [Texture2D; 16] = [
-        include_bytes!("../../art/kitchen/pumpkin-soup.png").as_slice(),
-        include_bytes!("../../art/kitchen/corn-chowder.png").as_slice(),
-        include_bytes!("../../art/kitchen/omelette.png").as_slice(),
-        include_bytes!("../../art/kitchen/pancakes.png").as_slice(),
-        include_bytes!("../../art/kitchen/shortcake.png").as_slice(),
-        include_bytes!("../../art/kitchen/peach-tart.png").as_slice(),
-        include_bytes!("../../art/kitchen/kale-salad.png").as_slice(),
-        include_bytes!("../../art/kitchen/mushroom-stew.png").as_slice(),
-        include_bytes!("../../art/kitchen/noodle-bowl.png").as_slice(),
-        include_bytes!("../../art/kitchen/glowcap-jelly.png").as_slice(),
-        include_bytes!("../../art/kitchen/dragonfruit-bowl.png").as_slice(),
-        include_bytes!("../../art/kitchen/punch.png").as_slice(),
-        include_bytes!("../../art/kitchen/kale-chips.png").as_slice(),
-        include_bytes!("../../art/kitchen/sweet-corn.png").as_slice(),
-        include_bytes!("../../art/kitchen/berry-bowl.png").as_slice(),
-        include_bytes!("../../art/kitchen/corn-muffins.png").as_slice(),
-    ]
-    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
+// A serving and the centre of an edible patch for the feeding animation.
+macro_rules! serving {
+    ($file:literal, $u:literal, $v:literal) => {
+        (include_bytes!(concat!("../../art/kitchen/", $file, ".png")).as_slice(), vec2($u, $v))
+    };
+}
+fn serving_for(d: Dish) -> Option<(&'static [u8], Vec2)> {
+    Some(match d {
+        Dish::PumpkinSoup => serving!("pumpkin-soup", 0.44, 0.24),
+        Dish::CornChowder => serving!("corn-chowder", 0.48, 0.23),
+        Dish::Omelette => serving!("omelette", 0.42, 0.50),
+        Dish::Pancakes => serving!("pancakes", 0.52, 0.49),
+        Dish::Shortcake => serving!("shortcake", 0.54, 0.68),
+        Dish::PeachTart => serving!("peach-tart", 0.52, 0.50),
+        Dish::KaleSalad => serving!("kale-salad", 0.42, 0.35),
+        Dish::MushroomStew => serving!("mushroom-stew", 0.46, 0.24),
+        Dish::NoodleBowl => serving!("noodle-bowl", 0.46, 0.38),
+        Dish::GlowcapJelly => serving!("glowcap-jelly", 0.53, 0.48),
+        Dish::DragonfruitBowl => serving!("dragonfruit-bowl", 0.50, 0.24),
+        Dish::Punch => serving!("punch", 0.48, 0.57),
+        Dish::KaleChips => serving!("kale-chips", 0.48, 0.45),
+        Dish::SweetCorn => serving!("sweet-corn", 0.65, 0.50),
+        Dish::BerryBowl => serving!("berry-bowl", 0.51, 0.33),
+        Dish::CornMuffins => serving!("corn-muffins", 0.67, 0.40),
+        Dish::StrawberryKaleSalad => serving!("strawberry-kale-salad", 0.51, 0.37),
+        Dish::GardenFritters => serving!("garden-fritters", 0.60, 0.52),
+        Dish::SaltedEdamame => serving!("salted-edamame", 0.66, 0.46),
+        Dish::StirFry => serving!("stir-fry", 0.42, 0.56),
+        Dish::Succotash => serving!("succotash", 0.50, 0.44),
+        Dish::GreenSoup => serving!("bok-choy-soup", 0.58, 0.31),
+        _ => return None,
+    })
+}
+
+/// Decode a serving the first time a wish, the book or the table actually displays it.
+fn illustration(d: Dish) -> Option<(Texture2D, Vec2)> {
+    use std::cell::OnceCell;
+    thread_local! {
+        static TEXTURES: [OnceCell<Texture2D>; Dish::ALL.len()] = const { [const { OnceCell::new() }; Dish::ALL.len()] };
+    }
+    let i = d as usize;
+    let (bytes, bite) = serving_for(d)?;
+    let texture = TEXTURES.with(|textures| textures[i].get_or_init(|| Texture2D::from_file_with_format(bytes, Some(ImageFormat::Png))).clone());
+    Some((texture, bite))
 }
 
 /// How far apart a sweep's collect beats start, in seconds.
@@ -950,13 +973,9 @@ const PLATE_H: f32 = 0.6;
 /// `dish` in `tint`. A dish with no art yet (#442) is its ingredients on a plate; a dark `tint` (a recipe not found) leaves
 /// them off, and a fallback has none: it is a heap of its soup colour.
 fn dish_tint(d: Dish, c: Vec2, w: f32, tint: Color) {
-    let drawn = ART.with(|t| {
-        let t = t.get(d as usize)?;
+    if let Some((t, _)) = illustration(d) {
         let h = w * t.height() / t.width();
-        draw_texture_ex(t, c.x - w / 2.0, c.y - h, tint, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
-        Some(())
-    });
-    if drawn.is_some() {
+        draw_texture_ex(&t, c.x - w / 2.0, c.y - h, tint, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
         return;
     }
     let tn = |k: Color| Color::from((Vec4::from(<[f32; 4]>::from(k)) * Vec4::from(<[f32; 4]>::from(tint))).to_array());
@@ -977,34 +996,28 @@ fn dish_tint(d: Dish, c: Vec2, w: f32, tint: Color) {
 
 /// `dish`, shrunk to be no taller than `maxh` (tall art such as the punch glass).
 pub(super) fn dish_fit(d: Dish, c: Vec2, w: f32, maxh: f32, a: f32) {
-    let ratio = ART.with(|t| t.get(d as usize).map_or(PLATE_H, |t| t.height() / t.width()));
+    let ratio = illustration(d).map_or(PLATE_H, |(t, _)| t.height() / t.width());
     dish(d, c, w.min(maxh / ratio), a);
 }
 
 /// A bite from the food itself. Each UV patch lies inside the edible part of its
 /// illustration, clear of the plate, glass and pan. Recipes without a sprite use their soup colour.
 pub(super) fn bite(d: Dish, c: Vec2, w: f32) {
-    const PATCHES: [(f32, f32); 16] = [
-        (0.44, 0.24), (0.48, 0.23), (0.42, 0.50), (0.52, 0.49),
-        (0.54, 0.68), (0.52, 0.50), (0.42, 0.35), (0.46, 0.24),
-        (0.46, 0.38), (0.53, 0.48), (0.50, 0.24), (0.48, 0.57),
-        (0.48, 0.45), (0.65, 0.50), (0.51, 0.33), (0.67, 0.40),
-    ];
     let radii = vec2(w * 0.5, w * 0.31);
     draw_ellipse(c.x, c.y, radii.x, radii.y, 0.0, OUTLINE);
-    let Some(&(u, v)) = PATCHES.get(d as usize) else {
+    let Some((texture, centre)) = illustration(d) else {
         draw_ellipse(c.x, c.y, radii.x * 0.9, radii.y * 0.86, 0.0, soup(d));
         return;
     };
     let vertex = |dir: Vec2| {
         let p = c + dir * radii * vec2(0.90, 0.86);
-        Vertex::new(p.x, p.y, 0.0, u + dir.x * 0.14, v + dir.y * 0.095, WHITE)
+        Vertex::new(p.x, p.y, 0.0, centre.x + dir.x * 0.14, centre.y + dir.y * 0.095, WHITE)
     };
     const N: u16 = 24;
     let vertices = std::iter::once(vertex(Vec2::ZERO))
         .chain((0..N).map(|i| vertex(Vec2::from_angle(i as f32 * 2.0 * PI / N as f32)))).collect();
     let indices = (0..N).flat_map(|i| [0, i + 1, (i + 1) % N + 1]).collect();
-    ART.with(|t| draw_mesh(&Mesh { vertices, indices, texture: Some(t[d as usize].clone()) }));
+    draw_mesh(&Mesh { vertices, indices, texture: Some(texture) });
 }
 
 /// An ingredient centred on `c`, about `w` wide: the plant's grown art (until the harvest icons, batch 8, land) or the
