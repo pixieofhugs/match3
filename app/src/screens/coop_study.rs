@@ -1,0 +1,367 @@
+//! Playable slice of the approved attic. Launch with SIGILS_BANK=50 SIGILS_SCREEN=house SIGILS_RES=coop.
+//! The focus preview credits only this in-memory study. Production saves and timers use their normal paths.
+use super::*;
+mod art;
+use crate::ui::light::{ease, line, ring};
+use crate::ui::state::State;
+use art::{attic, coop, hen, tube, Paper};
+use crate::ui::local::Local;
+
+const PRICE: u32 = 6;
+const MINUTES: u32 = 50;
+const TRACE: f32 = 1.0;
+
+pub fn enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| crate::store::test_bank().is_some() && std::env::var("SIGILS_RES").as_deref() == Ok("coop"))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Room {
+    Desk,
+    Focus,
+    Book,
+    Barn,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scroll {
+    Tray,
+    Selected,
+    Started,
+}
+
+struct Study {
+    room: Room,
+    scroll: Scroll,
+    sky: u32,
+    minutes: u32,
+    last_seen: f32, // credited minutes represented by the lines that were visible when the player left
+    returned: f64,
+    completed_at: Option<f64>,
+    paid: f64,
+    placed: f64,
+    source: Vec2,
+}
+
+impl Default for Study {
+    fn default() -> Self {
+        Self::NEW
+    }
+}
+
+impl Study {
+    const NEW: Self = Self {
+            room: Room::Desk,
+            scroll: Scroll::Tray,
+            sky: 14,
+            minutes: 0,
+            last_seen: 0.0,
+            returned: -10.0,
+            completed_at: None,
+            paid: -10.0,
+            placed: -10.0,
+            source: Vec2::ZERO,
+    };
+
+    fn start(&mut self, now: f64) {
+        if self.scroll == Scroll::Selected && self.sky >= PRICE {
+            self.sky -= PRICE;
+            self.scroll = Scroll::Started;
+            self.paid = now;
+        }
+    }
+
+    fn drawn(&self, now: f64, calm: bool) -> f32 {
+        let t = if calm { 1.0 } else { ease((now - self.returned) as f32 / TRACE) };
+        self.last_seen + (self.minutes as f32 - self.last_seen) * t
+    }
+
+    fn next_credit(&self) -> u32 {
+        match self.minutes {
+            0..20 => 20 - self.minutes,
+            20..32 => 32 - self.minutes,
+            _ => MINUTES - self.minutes,
+        }
+    }
+
+    fn leave(&mut self, room: Room, now: f64, calm: bool) {
+        self.last_seen = self.drawn(now, calm);
+        self.room = room;
+    }
+
+    fn return_from_focus(&mut self, now: f64) {
+        if self.room == Room::Focus && self.scroll == Scroll::Started {
+            self.minutes += self.next_credit();
+            self.returned = now;
+            self.room = Room::Desk;
+        }
+    }
+}
+
+static STUDY: Local<Study> = Local::new(Study::NEW);
+
+/// Map paid time onto architectural details. The first session completes the walls and the next adds the roof.
+fn ink(minutes: f32) -> f32 {
+    let strokes = coop();
+    let lengths = |slice: &[(Vec2, Vec2)]| slice.iter().map(|(a, b)| ((*b - *a) * vec2(150.0, 124.0)).length()).sum::<f32>();
+    let total = lengths(strokes);
+    let walls = lengths(&strokes[..4]) / total;
+    let roof = lengths(&strokes[..6]) / total;
+    let mark = 0.022;
+    if minutes <= 20.0 {
+        mark + (walls - mark) * minutes / 20.0
+    } else if minutes <= 32.0 {
+        walls + (roof - walls) * (minutes - 20.0) / 12.0
+    } else {
+        roof + (1.0 - roof) * (minutes - 32.0) / 18.0
+    }
+}
+
+fn completion_pulse(age: f32) -> f32 {
+    ease(age / 0.14) * (1.0 - ease((age - 0.14) / 0.44))
+}
+
+fn scroll_icon(k: &Mock, c: Vec2, scale: f32, alpha: f32) {
+    let r = 26.0 * k.m * scale;
+    let roll = Rect::new(c.x - r * 0.78, c.y + 0.22 * r, r * 1.56, r * 0.40);
+    draw_rectangle(roll.x, roll.y, roll.w, roll.h, fade(PARCHMENT, alpha));
+    for x in [roll.x, roll.right()] {
+        draw_ellipse(x, roll.center().y, r * 0.12, roll.h * 0.5, 0.0, fade(INK, alpha));
+    }
+    hen(c - vec2(0.0, 0.12 * r), r * 1.27, alpha);
+}
+
+fn footprint(jw: &Jewels, k: &Mock, now: f32) {
+    let r = k.r(52.0, 100.0, 286.0, 430.0);
+    let pts = lancet_pts(r);
+    place::hero_fill(r, &pts, |p| mix(WALL_TOP, WALL_LOW, (p.y - r.y) / r.h));
+    let p = |x, y| k.p(x, y);
+    // The moonlit barn floor anchors the footprint. The sky elevation has the same roof and round window as the sheet.
+    for i in 0..7 {
+        let x = 66.0 + 42.0 * i as f32;
+        line(p(195.0 + (x - 195.0) * 0.60, 386.0), p(x, 526.0), 1.1 * k.m, fade(SILVER, 0.21));
+    }
+    for y in [388.0, 414.0, 450.0, 502.0] {
+        line(p(57.0, y), p(333.0, y), k.m, fade(SILVER, 0.17));
+    }
+    let front = |v: Vec2| p(55.0 + v.x * 237.0, 200.0 + v.y * 275.0);
+    let offset = vec2(43.0, -26.0) * k.m;
+    let edge = |a, b| line(a, b, 2.3 * k.m, GEMS[Gem::SKY]);
+    let bottom_l = front(vec2(0.22, 0.86));
+    let bottom_r = front(vec2(0.78, 0.86));
+    let apex = front(vec2(0.50, 0.18));
+    let eave = front(vec2(0.84, 0.48));
+    jw.glow((bottom_l + bottom_r) * 0.5, 120.0 * k.m, fade(GEMS[Gem::SKY], 0.28));
+    for (a, b) in [
+        (bottom_l, bottom_l + offset),
+        (bottom_r, bottom_r + offset),
+        (bottom_l + offset, bottom_r + offset),
+        (apex, apex + offset),
+        (apex + offset, eave + offset),
+        (eave, eave + offset),
+        (front(vec2(0.78, 0.46)) + offset, bottom_r + offset),
+    ] {
+        edge(a, b);
+    }
+    for &(a, b) in coop() {
+        edge(front(a), front(b));
+    }
+    place::hero_frame(jw, &pts, Gem::SKY, k.m, now);
+}
+
+pub fn visit(entering: bool) {
+    STUDY.with_borrow_mut(|s| {
+        if entering {
+            s.returned = get_time();
+        } else if s.room == Room::Desk {
+            s.last_seen = s.drawn(get_time(), screen::reduced());
+        }
+    });
+}
+
+pub fn draw(jw: &Jewels) -> Option<Event> {
+    STUDY.with_borrow_mut(|s| draw_room(s, jw))
+}
+
+fn draw_room(s: &mut Study, jw: &Jewels) -> Option<Event> {
+    let k = Mock::new();
+    let now = get_time();
+    let calm = screen::reduced();
+    let desk = k.r(136.0, 324.0, 150.0, 124.0);
+    let big = k.r(52.0, 100.0, 286.0, 430.0);
+    let plate = |label: &str, gem| place::plate(jw, &k, label, gem, 2.0, State::Normal);
+    let name = match s.room {
+        Room::Desk => "the study",
+        Room::Focus => "focus preview",
+        Room::Book => "blueprints",
+        Room::Barn => "the barn",
+    };
+    if header(jw, &k, name, true, (s.room == Room::Desk).then_some((Gem::SKY as u8, s.sky))) {
+        if s.room == Room::Desk {
+            return Some(Event::Back);
+        }
+        s.room = Room::Desk;
+        s.returned = now;
+        return None;
+    }
+
+    match s.room {
+        Room::Desk => {
+            let started = s.scroll == Scroll::Started;
+            let elapsed = (now - s.paid) as f32;
+            let poured = if calm { 1.0 } else { ease(elapsed / 0.55) };
+            let shown = s.drawn(now, calm);
+            let learned = s.minutes == MINUTES;
+            let whole = learned && shown >= MINUTES as f32;
+            let completion_age = whole.then(|| (now - *s.completed_at.get_or_insert(now)) as f32);
+            let pulse = if calm { 0.0 } else { completion_age.map_or(0.0, completion_pulse) };
+            let first_mark = if calm { 1.0 } else { ease((elapsed - 0.37) / 0.27) };
+            let progress = if started { ink(shown) * first_mark } else { 0.0 };
+            let fill = if started { poured * (1.0 - shown / MINUTES as f32) } else { 0.0 };
+            let arriving = !calm && s.scroll == Scroll::Selected && now - s.placed < 0.32;
+            let paper = (s.scroll != Scroll::Tray && !arriving).then_some(Paper {
+                fraction: progress,
+                previous: if elapsed < 0.64 { 0.0 } else { ink(s.last_seen) },
+                pen: started && !calm && (first_mark < 1.0 || shown < s.minutes as f32),
+                pulse,
+            });
+            attic(jw, &k, big, paper, [fill, 0.0], started && !whole && !calm, now as f32);
+            if arriving {
+                let u = ease((now - s.placed) as f32 / 0.32);
+                scroll_icon(&k, s.source.lerp(desk.center(), u), 1.0 + 0.25 * u, 1.0);
+            }
+            let message = match s.scroll {
+                Scroll::Tray => "tap or swish Pip's scroll onto the desk".into(),
+                Scroll::Selected => format!("pour {} to begin", colour_name(Gem::SKY as u8)),
+                Scroll::Started if learned => "blueprint learned!".into(),
+                Scroll::Started => format!("{} focused min to go", MINUTES - s.minutes),
+            };
+            place::plaque(big, if s.scroll == Scroll::Tray { "the study" } else { "coop" }, &message, k.m);
+            if s.scroll == Scroll::Tray {
+                let area = k.r(20.0, 609.0, 348.0, 110.0);
+                if let Some((_, from, _)) = swish::tray_at(jw, &k, 43, 1, area, big, false, &|_| true, &|_, c, scale, held| {
+                    if scale > 0.0 {
+                        scroll_icon(&k, c, if held { 1.28 } else { scale }, 1.0);
+                        if !held {
+                            place::caption(c, 27.0 * k.m, "coop", true, 1.0, k.m);
+                        }
+                    }
+                }) {
+                    s.scroll = Scroll::Selected;
+                    s.source = from;
+                    s.placed = now;
+                }
+            } else {
+                let tc = k.p(64.0, 652.0);
+                Locket::new(tc, 29.0 * k.m, Gem::SKY).lit(started).draw(jw, &|c| tube(jw, c, 38.0 * k.m, fill, false, k.m, now as f32));
+                place::progress_ring(tc, 29.0 * k.m, Gem::SKY, s.minutes as f32 / MINUTES as f32, k.m);
+                place::caption(tc, 29.0 * k.m, "tube 1", true, 1.0, k.m);
+                place::sleeping(jw, k.p(151.0, 652.0), 25.0 * k.m, "moon 5", true, "another tube lights at moon 5! \u{2728}", k.m);
+                let book = k.p(238.0, 652.0);
+                // Let the last mark arrive in the book. The learned item and Build shortcut are usable immediately.
+                let filed = completion_age.unwrap_or(f32::INFINITY) - 0.14;
+                if learned && !calm && (0.0..0.38).contains(&filed) {
+                    let u = ease(filed / 0.38);
+                    let bead = desk.center().lerp(book, u) - vec2(28.0, 30.0) * k.m * (u * std::f32::consts::PI).sin();
+                    jw.glow(bead, 23.0 * k.m, fade(GEMS[Gem::SKY], 0.8));
+                    icon::draw(Icon::Sparkle, bead, 11.0 * k.m, CREAM);
+                }
+                let open =
+                    Locket::new(book, 26.0 * k.m, Gem::SKY).lit(learned).draw(jw, &|c| icon::draw(Icon::Journal, c, 25.0 * k.m, SILVER)).tapped;
+                place::caption(book, 26.0 * k.m, if learned { "blueprints · 1" } else { "blueprints · 0" }, false, 1.0, k.m);
+                if open {
+                    s.leave(Room::Book, now, calm);
+                } else if !started {
+                    if plate(&format!("study · {PRICE} {}", colour_name(Gem::SKY as u8)), Gem::SKY) {
+                        s.start(now);
+                        sfx::play(sfx::POUR_MANA);
+                    }
+                } else if learned {
+                    if plate("build the coop", Gem::SUN) {
+                        s.leave(Room::Barn, now, calm);
+                    }
+                } else if plate("preview focus", Gem::FOCUS) {
+                    s.leave(Room::Focus, now, calm);
+                }
+            }
+        }
+        Room::Focus => {
+            let pts = lancet_pts(big);
+            place::hero_fill(big, &pts, |_| STUDY_PAPER);
+            let c = k.p(195.0, 305.0);
+            ring(c, 78.0 * k.m, 1.8 * k.m, fade(LIGHT[Gem::FOCUS], 0.65));
+            chibi::draw(chibi::Art::Girl, chibi::Act::FocusRun, k.r(135.0, 228.0, 120.0, 145.0));
+            text(Style::Heading.px(25.0 * k.m).tint(CREAM), &format!("{} min", s.next_credit()), k.p(195.0, 423.0), 0.5);
+            place::hero_frame(jw, &pts, Gem::FOCUS, k.m, now as f32);
+            place::plaque(big, "focus preview", "skip ahead by one focus session", k.m);
+            if plate("return to the study", Gem::SKY) {
+                s.return_from_focus(now);
+            }
+        }
+        Room::Book => {
+            let learned = s.minutes == MINUTES;
+            let pts = lancet_pts(big);
+            place::hero_fill(big, &pts, |_| WALL_TOP);
+            let pages = k.r(75.0, 264.0, 240.0, 143.0);
+            draw_rectangle(pages.x, pages.y, pages.w, pages.h, PARCHMENT);
+            line(k.p(192.0, 268.0), k.p(192.0, 403.0), 2.0 * k.m, BRASS);
+            if learned {
+                hen(k.p(134.0, 327.0), 58.0 * k.m, 1.0);
+                text(Style::Caption.px(16.0 * k.m).tint(INK), "coop", k.p(134.0, 375.0), 0.5);
+                art::blueprint(jw, k.r(200.0, 285.0, 105.0, 95.0), Paper { fraction: 1.0, previous: 1.0, pen: false, pulse: 0.0 }, k.m);
+            }
+            place::hero_frame(jw, &pts, Gem::SKY, k.m, now as f32);
+            place::plaque(big, "blueprint book", if learned { "coop · learned" } else { "your learned plans will go here" }, k.m);
+            if learned && plate("build the coop", Gem::SUN) {
+                s.room = Room::Barn;
+            }
+        }
+        Room::Barn => {
+            footprint(jw, &k, now as f32);
+            place::plaque(big, "Pip's coop", "footprint ready · build a nest here", k.m);
+            if plate("replay prototype", Gem::SKY) {
+                *s = Study::default();
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn an_interrupted_return_keeps_the_ink_already_seen_and_credits_only_once() {
+        let _serial = crate::ui::local::serial();
+        let mut s = Study { scroll: Scroll::Selected, ..Default::default() };
+        s.start(0.0);
+        s.start(0.1);
+        assert_eq!(s.sky, 8);
+        s.leave(Room::Focus, 1.0, false);
+        s.return_from_focus(2.0);
+        s.return_from_focus(2.1);
+        assert_eq!((s.minutes, s.drawn(2.0, false)), (20, 0.0));
+        s.leave(Room::Focus, 2.8, false);
+        let seen = s.last_seen;
+        assert!(seen > 0.0 && seen < 20.0);
+        s.return_from_focus(5.0);
+        assert_eq!((s.minutes, s.drawn(5.0, false)), (32, seen));
+        s.leave(Room::Focus, 8.0, false);
+        s.return_from_focus(10.0);
+        assert_eq!(s.minutes, MINUTES);
+        assert_eq!(s.drawn(10.0, true), 50.0);
+        assert!(s.drawn(10.9, false) < 50.0);
+        assert_eq!(s.drawn(11.0, false), 50.0);
+        assert_eq!(ink(50.0), 1.0);
+    }
+
+    #[test]
+    fn completion_peaks_once_and_settles() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(completion_pulse(0.0), 0.0);
+        assert_eq!(completion_pulse(0.14), 1.0);
+        assert!(completion_pulse(0.3) < 1.0);
+        assert_eq!(completion_pulse(0.60), 0.0);
+        assert_eq!(completion_pulse(20.0), 0.0);
+    }
+}

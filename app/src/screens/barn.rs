@@ -513,6 +513,15 @@ fn beast(who: Animal, foot: Vec2, w: f32, squash: f32, breath: f32, a: f32) {
     });
 }
 
+/// `who`'s whole picture centred on `c`, `h` tall (the coop study's hen).
+pub(super) fn portrait(who: Animal, c: Vec2, h: f32, a: f32) {
+    ART.with(|t| {
+        let t = &t[who as usize];
+        let w = h * t.width() / t.height();
+        draw_texture_ex(t, c.x - w / 2.0, c.y - h / 2.0, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+    });
+}
+
 /// One of `who`'s goods centred on `c`, `w` wide, turned `tilt` radians.
 pub(super) fn good(who: Animal, c: Vec2, w: f32, a: f32, tilt: f32) {
     let i = who as usize;
