@@ -2,8 +2,8 @@
 //! and swish up to lift it (`feed::carry_step`), let go over the target to use it, anywhere else and it floats home.
 //! A tap uses it too. Desktop testing (numeric SIGILS_BANK only): SIGILS_SWISH="i@t" uses item i t seconds in.
 use super::*;
+use crate::ui::local::Local;
 use crate::ui::light::{ease, light};
-use std::cell::Cell;
 use std::f32::consts::PI;
 
 #[derive(Clone, Copy)]
@@ -14,12 +14,10 @@ struct Carry {
     lifted: bool,
 }
 
-thread_local! {
-    static CARRY: Cell<Option<Carry>> = const { Cell::new(None) };
-    /// A lifted item let go off the target: (item, where, when), floating home.
-    static HOME: Cell<Option<(usize, Vec2, f64)>> = const { Cell::new(None) };
-    static SWISHED: Cell<bool> = const { Cell::new(false) };
-}
+static CARRY: Local<Option<Carry>> = Local::new(None);
+/// A lifted item let go off the target: (item, where, when), floating home.
+static HOME: Local<Option<(usize, Vec2, f64)>> = Local::new(None);
+static SWISHED: Local<bool> = Local::new(false);
 
 /// SIGILS_SWISH's item, once its second has come.
 fn scripted() -> Option<usize> {

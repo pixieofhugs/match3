@@ -68,6 +68,7 @@ mod tests {
 
     #[test]
     fn a_due_card_holds_the_nudge_back() {
+        let _serial = crate::ui::local::serial();
         assert!(shows(Screen::Win, None, true));
         assert!(shows(Screen::OutOfMoves, None, true));
         assert!(!shows(Screen::Win, Some(Screen::BreakOver), true));
@@ -78,6 +79,7 @@ mod tests {
 
     #[test]
     fn a_win_and_a_loss_say_different_things() {
+        let _serial = crate::ui::local::serial();
         let s = coven_meta::garden::Species::ALL[0];
         assert_ne!(lines(Some(Some(s))), lines(None));
         assert_ne!(lines(Some(None)), lines(None));

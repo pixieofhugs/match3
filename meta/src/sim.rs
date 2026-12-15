@@ -5,6 +5,9 @@
 use crate::focus::{Preset, DEFAULT_PRESET};
 use crate::garden::{Bud, GREEN};
 use crate::level_pay::LEVEL_PAY;
+
+/// The levels (1-based) whose file says `hard` (levels/*.txt), which pay a rarer seed (#885).
+const HARD: [usize; 13] = [20, 29, 36, 45, 54, 60, 69, 77, 84, 88, 93, 97, 100];
 use crate::{copy::Bumbleina, Save};
 use std::ops::Range;
 
@@ -153,7 +156,7 @@ pub fn run(sc: &Scenario) -> Report {
                 // a level cut short by an empty bank pauses, so it can't be won
                 if cost == used && won {
                     day.wins += 1;
-                    let (seed, _) = save.level_won_par(save.progress.reached as usize, cleared, play, pay.left, false);
+                    let (seed, _) = save.level_won_par(save.progress.reached as usize, cleared, play, pay.left, HARD.contains(&(at + 1)), false);
                     save.garden.pour(Some(seed), GREEN, 0, save.progress.level());
                 }
             }

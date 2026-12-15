@@ -203,6 +203,7 @@ mod tests {
 
     #[test]
     fn has_art_matches_the_categories_art_of_draws() {
+        let _serial = crate::ui::local::serial();
         for s in Species::ALL {
             let drawn = matches!(s.info().1, Category::Veggies | Category::Fruits | Category::Mushrooms);
             assert_eq!(art_slot(Bud::Plant(s)).is_some(), drawn, "{}", s.name());
@@ -212,6 +213,7 @@ mod tests {
 
     #[test]
     fn art_lists_match_the_plant_table() {
+        let _serial = crate::ui::local::serial();
         let names: Vec<&str> = Species::ALL.iter().map(|s| s.name()).collect();
         assert_eq!(crate::plants::SPECIES[..], names[..12]);
         assert_eq!(crate::plants::MUSHROOMS[..], names[12..18]);

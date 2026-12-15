@@ -141,6 +141,7 @@ mod tests {
 
     #[test]
     fn outside_is_the_dimmed_area_minus_keep() {
+        let _serial = crate::ui::local::serial();
         let none = Rect::default();
         assert!(outside(vec2(10.0, 99.0), 100.0, none));
         assert!(!outside(vec2(10.0, 100.0), 100.0, none));

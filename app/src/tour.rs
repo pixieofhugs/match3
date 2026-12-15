@@ -151,6 +151,7 @@ mod tests {
 
     #[test]
     fn every_screen_is_toured_or_skipped_by_name() {
+        let _serial = crate::ui::local::serial();
         assert!(TOUR.iter().all(|&s| slot(s).1));
         assert!(SKIPPED.iter().all(|&s| !slot(s).1));
         let mut seen: Vec<usize> = TOUR.iter().chain(&SKIPPED).map(|&s| slot(s).0).collect();
@@ -161,6 +162,7 @@ mod tests {
 
     #[test]
     fn a_frame_is_out_while_leaving_even_if_also_entering() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(phase(true, true), "out");
         assert_eq!(phase(false, true), "in");
         assert_eq!(phase(false, false), "idle");
