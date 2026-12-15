@@ -555,6 +555,7 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, mouth: Vec2,
                 Pack::Seed(seed) => format!("a {} {} seed", seed.rarity().name(), seed.name()),
                 Pack::Charms(_, a, Some(b)) => format!("{} + {}", NAMES[a], NAMES[b]),
                 Pack::Charms(_, a, None) => format!("a {}", NAMES[a]),
+                Pack::Crystal(g) => format!("{g:?} crystal").to_lowercase(),
             };
             let w = (measure(Style::Label.px(13.0 * m), &name) + 40.0 * m).max(220.0 * m); // a long name widens the card
             let card = Rect::new(c.x - w / 2.0, c.y - 52.0 * m, w, 104.0 * m);
@@ -563,6 +564,7 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, mouth: Vec2,
             text(Style::Speech.px(13.0 * m).tint(PINK), "made with love", vec2(c.x, card.y + 17.0 * m), 0.5);
             match pack {
                 Pack::Seed(seed) => super::cup::draw_stage(art, Bud::Plant(seed), Stage::Bloom, vec2(c.x, c.y + 28.0 * m), 50.0 * m),
+                Pack::Crystal(g) => super::cup::draw_stage(art, Bud::Crystal(g), Stage::Bloom, vec2(c.x, c.y + 28.0 * m), 50.0 * m),
                 Pack::Charms(_, a, b) => {
                     let ks: Vec<usize> = std::iter::once(a).chain(b).collect();
                     for (i, k) in ks.iter().enumerate() {

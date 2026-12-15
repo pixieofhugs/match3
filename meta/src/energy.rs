@@ -27,6 +27,8 @@ pub enum Fed {
 pub enum Pack {
     /// The tier rolled, the charm (`satchel::NAMES` index), and a second one in a bigger tier.
     Charms(Tier, usize, Option<usize>),
+    /// A rare gift: one grown crystal, set in a Caves nook to melt into starshine or set into a charm (#1223).
+    Crystal(crate::garden::Crystal),
     /// Nothing is unlocked in the satchel yet (before level 10), so the gift is a starlit-or-better seed.
     Seed(Species),
 }
@@ -123,7 +125,13 @@ impl Save {
     fn gifted(&mut self) -> Fed {
         self.garden.energy -= FULL;
         let tier = self.luck.roll_tier(self.rewards.next());
-        // shortcut: rare and handmade give two charms, since no crystal or cosmetic can be gifted yet (#445); give them their own when they exist
+        // shortcut: handmade gives the rare crystal until cosmetics exist (#445); give it its own when they do
+        if tier >= Tier::Rare && self.progress.level() >= crate::caves::wakes() {
+            let c = crate::garden::Crystal::ALL[(self.rewards.next() % 6) as usize];
+            if self.caves.receive(c) {
+                return Fed::Gift(Pack::Crystal(c));
+            }
+        }
         let (a, b) = (self.make_charm(), if tier == Tier::One { None } else { self.make_charm() });
         Fed::Gift(match a {
             Some(k) => Pack::Charms(tier, k, b),
@@ -316,6 +324,22 @@ mod tests {
             let Fed::Gift(Pack::Seed(seed)) = s.feed(Species::Kale) else { panic!("a full meter gifts a seed before charms unlock") };
             assert!(rare(seed) && drawn(seed), "{seed:?}");
         }
+    }
+
+    #[test]
+    fn a_rare_gift_is_one_grown_crystal_in_a_nook_that_melts() {
+        let mut s = Save::new();
+        s.progress.xp = 1_000_000;
+        s.satchel.unlock(12);
+        let got = (0..200).find_map(|_| {
+            s.garden.energy = FULL;
+            match s.gifted() { Fed::Gift(Pack::Crystal(c)) => Some(c), _ => None }
+        });
+        let c = got.expect("a rare or handmade gift turns up in 200");
+        let i = (0..crate::caves::CRYSTAL_NOOKS).find(|&i| s.caves.ready(i)).expect("the crystal sits grown in a nook");
+        assert_eq!(s.caves.nooks[i].bud, Some(Bud::Crystal(c)));
+        let (n, shimmer) = s.melt_crystal(i).unwrap();
+        assert_eq!((n, s.starshine), (crate::caves::melts_into(c, shimmer), n));
     }
 
     #[test]

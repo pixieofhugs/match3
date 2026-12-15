@@ -202,7 +202,7 @@ fn tend(save: &mut Save, sc: &Scenario, c: &mut Circle) {
             c.gifts += 1;
             c.gift_charms += match p {
                 crate::energy::Pack::Charms(_, _, b) => 1 + b.is_some() as u32,
-                crate::energy::Pack::Seed(_) => 0,
+                crate::energy::Pack::Seed(_) | crate::energy::Pack::Crystal(_) => 0,
             };
         }
     }
