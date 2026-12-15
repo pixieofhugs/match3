@@ -9,7 +9,6 @@ use coven_meta::barn::{Lack, Need, Stage};
 
 mod blueprint;
 mod visitor;
-pub(super) use visitor::shimmer_texture;
 
 const SURGE: f32 = 0.86;
 /// Each home's name on its plaque and locket.

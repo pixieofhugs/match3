@@ -5,6 +5,7 @@
 use crate::focus::{Preset, DEFAULT_PRESET};
 use crate::garden::{Bud, GREEN};
 use crate::level_pay::LEVEL_PAY;
+use crate::satchel::{Satchel, CHARMS, IN_LEVEL};
 
 /// The levels (1-based) whose file says `hard` (levels/*.txt), which pay a rarer seed (#885).
 const HARD: [usize; 13] = [20, 29, 36, 45, 54, 60, 69, 77, 84, 88, 93, 97, 100];
@@ -25,11 +26,20 @@ pub struct Scenario {
     /// Most levels played in a day.
     pub levels_per_day: u32,
     pub seed: u64,
+    /// Charm-use policy (#441): pre-level charms cast on a hard level, and in-level items used on a close level (a loss, or a
+    /// win with `CLOSE_LEFT` moves or fewer left). The sim spends them but doesn't model how much they help.
+    pub pre_hard: u32,
+    pub in_close: u32,
+    /// Crystal nooks (from the first) that melt into starshine; the rest of the three go to the charm bench.
+    pub melt_nooks: usize,
 }
+
+/// A win with this many moves left or fewer counts as close.
+pub const CLOSE_LEFT: u32 = 3;
 
 impl Default for Scenario {
     fn default() -> Self {
-        Scenario { days: 30, per_day: 3, preset: DEFAULT_PRESET, away: 10..17, levels_per_day: 6, seed: 1 }
+        Scenario { days: 30, per_day: 3, preset: DEFAULT_PRESET, away: 10..17, levels_per_day: 6, seed: 1, pre_hard: 1, in_close: 1, melt_nooks: 1 }
     }
 }
 
@@ -58,8 +68,35 @@ impl Earned {
     }
 }
 
+/// One day of the circle (#441), every number from the real `Save` calls.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct Circle {
+    /// Full hearts, and the charms they gave.
+    pub gifts: u32,
+    pub gift_charms: u32,
+    /// Charms from the Caves' bench, and the free uses an item's unlock gives.
+    pub bench: u32,
+    pub free: u32,
+    /// Charms spent (pre-level ones that a loss did not hand back) and in-level items used.
+    pub spent_pre: u32,
+    pub spent_in: u32,
+    /// Charms held at the end of the day.
+    pub held: u32,
+    pub dishes: u32,
+    pub perfect: u32,
+    pub golden: u32,
+    pub starshine: u32,
+}
+
+impl Circle {
+    fn add(&mut self, o: &Circle) {
+        *self = Circle { gifts: self.gifts + o.gifts, gift_charms: self.gift_charms + o.gift_charms, bench: self.bench + o.bench, free: self.free + o.free, spent_pre: self.spent_pre + o.spent_pre, spent_in: self.spent_in + o.spent_in, held: o.held, dishes: self.dishes + o.dishes, perfect: self.perfect + o.perfect, golden: self.golden + o.golden, starshine: self.starshine + o.starshine };
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Day {
+    pub circle: Circle,
     pub day: u32,
     pub away: bool,
     pub bank_start: u32,
@@ -84,6 +121,8 @@ pub struct Day {
 pub struct Report {
     pub days: Vec<Day>,
     pub totals: Earned,
+    /// The month's circle totals; `held` is the last day's.
+    pub circle: Circle,
     pub spent: u32,
 }
 
@@ -97,15 +136,88 @@ fn harvest(save: &mut Save, day: &mut Day) {
     }
 }
 
+/// Charms (uses) held across the satchel.
+fn held(s: &Satchel) -> u32 {
+    s.uses.iter().sum()
+}
+
+/// Spends one use of the item in `from` with the most left; None when all are empty.
+fn take_best(s: &mut Satchel, from: &[usize]) -> Option<usize> {
+    let k = from.iter().copied().filter(|&k| s.uses[k] > 0).max_by_key(|&k| s.uses[k])?;
+    s.spend(k);
+    Some(k)
+}
+
+/// What the player does with the barn, Caves, kitchen and heart after a session: the real calls, in the order the app offers them.
+/// Left out: animal homes past the hen (they need research and materials) and mushrooms (no seed reaches the Caves here).
+fn tend(save: &mut Save, sc: &Scenario, c: &mut Circle) {
+    let level = save.progress.level();
+    let star = save.starshine;
+    for a in save.barn.living(level).collect::<Vec<_>>() {
+        save.barn.light(a, &mut save.garden.mana, level);
+        if save.barn.stall(a).basket > 0 {
+            save.collect_barn(a);
+            if save.barn.offer {
+                c.golden += 1;
+                save.barn.decide(false); // sent to the pantry; keeping it would hatch a second hen, which the sim doesn't follow
+            }
+        }
+    }
+    if level >= crate::caves::wakes() {
+        for i in 0..crate::caves::CRYSTAL_NOOKS {
+            if save.caves.ready(i) {
+                if i < sc.melt_nooks {
+                    save.melt_crystal(i);
+                } else if let Some((_, shimmer)) = save.bench_crystal(i) {
+                    c.bench += 1 + 2 * shimmer as u32;
+                }
+            }
+            let roll = save.rewards.next();
+            save.caves.plant(i, &mut save.garden, roll, level, &save.satchel.unlocked);
+        }
+    }
+    for i in 0..crate::kitchen::burners(level) {
+        if save.kitchen.ready(i) {
+            if let Some((_, perfect)) = save.collect_dish(i) {
+                c.dishes += 1;
+                c.perfect += perfect as u32;
+            }
+        }
+        let best = crate::kitchen::Dish::NAMED.into_iter().filter(|d| d.ingredients().len() > 1 && d.open(level, &save.barn) && crate::kitchen::Kitchen::can_pay(*d, &save.garden, &save.barn)).max_by_key(|d| d.ingredients().len());
+        if let Some(d) = best {
+            save.kitchen.set(i, d, &mut save.garden, &mut save.barn, level);
+        }
+    }
+    let mut fed = vec![];
+    for d in crate::kitchen::Dish::ALL {
+        while save.kitchen.dishes[d as usize] > 0 {
+            fed.push(save.feed_dish(d));
+        }
+    }
+    while let Some(&f) = save.garden.food.first() {
+        fed.push(save.feed(f));
+    }
+    for f in fed {
+        if let crate::energy::Fed::Gift(p) = f {
+            c.gifts += 1;
+            c.gift_charms += match p {
+                crate::energy::Pack::Charms(_, _, b) => 1 + b.is_some() as u32,
+                crate::energy::Pack::Seed(_) => 0,
+            };
+        }
+    }
+    c.starshine += save.starshine - star;
+}
+
 pub fn run(sc: &Scenario) -> Report {
     let mut save = Save::new();
     save.rewards.rng = sc.seed.wrapping_mul(2).wrapping_add(1); // `touch` only seeds from the clock when this is 0
     let mut play = sc.seed.wrapping_mul(2).wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15); // odd x odd stays odd, and every seed stays distinct
-    let (mut days, mut totals, mut spent_all) = (vec![], Earned::default(), 0);
+    let (mut days, mut totals, mut spent_all, mut circle) = (vec![], Earned::default(), 0, Circle::default());
     for d in 0..sc.days {
         let day0 = T0 + d as u64 * DAY;
         let away = sc.away.contains(&d);
-        let mut day = Day { day: d, away, bank_start: save.bank.moves, earned: Earned::default(), spent: 0, bank_end: 0, levels: 0, wins: 0, xp: 0, level: 0, unlocked: vec![], paid_min: 0, blooms: 0, shimmers: 0, mana: [0; 6] };
+        let mut day = Day { day: d, away, bank_start: save.bank.moves, earned: Earned::default(), spent: 0, bank_end: 0, levels: 0, wins: 0, xp: 0, level: 0, unlocked: vec![], paid_min: 0, blooms: 0, shimmers: 0, mana: [0; 6], circle: Circle::default() };
         let before = save.progress.level();
         if !away {
             save.rewards.touch(day0 + 9 * 3600);
@@ -123,6 +235,7 @@ pub fn run(sc: &Scenario) -> Report {
                 save.settle(end, 0); // bonuses, blooms and XP
                 day.paid_min += save.focus.as_ref().unwrap().paid_min;
                 harvest(&mut save, &mut day);
+                tend(&mut save, sc, &mut day.circle);
                 let s = save.focus.as_mut().unwrap();
                 if let Some(r) = save.rewards.reveal(s, &mut save.bank, &mut save.garden.mana) {
                     day.earned.roll += r;
@@ -137,6 +250,11 @@ pub fn run(sc: &Scenario) -> Report {
                     break;
                 }
                 let at = (save.progress.reached as usize).min(LEVEL_PAY.len() - 1);
+                let had = held(&save.satchel);
+                save.satchel.unlock(at as u32 + 1); // an item's unlock level: its 3 free uses
+                day.circle.free += held(&save.satchel) - had;
+                let hard = HARD.contains(&(at + 1));
+                let placed: Vec<usize> = (0..if hard { sc.pre_hard } else { 0 }).filter_map(|_| take_best(&mut save.satchel, &CHARMS)).collect();
                 let pay = &LEVEL_PAY[at];
                 let mut cleared = pay.cleared;
                 // five colours = sky seen, violet not; sky-goal levels aren't in the table, so the sim swaps a few too many
@@ -154,13 +272,27 @@ pub fn run(sc: &Scenario) -> Report {
                 day.spent += cost;
                 day.levels += 1;
                 // a level cut short by an empty bank pauses, so it can't be won
-                if cost == used && won {
+                let win = cost == used && won;
+                if win {
+                    day.circle.spent_pre += placed.len() as u32;
+                } else {
+                    placed.iter().for_each(|&k| save.satchel.give_back(k)); // a lost level hands its charms back (#437)
+                }
+                if !win || pay.left <= CLOSE_LEFT {
+                    day.circle.spent_in += (0..sc.in_close).filter_map(|_| take_best(&mut save.satchel, &IN_LEVEL)).count() as u32;
+                }
+                if win {
                     day.wins += 1;
                     let (seed, _) = save.level_won_par(save.progress.reached as usize, cleared, play, pay.left, HARD.contains(&(at + 1)), false);
                     save.garden.pour(Some(seed), GREEN, 0, save.progress.level());
                 }
             }
         }
+        if !away {
+            tend(&mut save, sc, &mut day.circle);
+        }
+        day.circle.held = held(&save.satchel);
+        circle.add(&day.circle);
         day.bank_end = save.bank.moves;
         day.mana = save.garden.mana;
         (day.xp, day.level) = (save.progress.xp, save.progress.level());
@@ -169,7 +301,7 @@ pub fn run(sc: &Scenario) -> Report {
         spent_all += day.spent;
         days.push(day);
     }
-    Report { days, totals, spent: spent_all }
+    Report { days, totals, circle, spent: spent_all }
 }
 
 /// The 1-based day each place and animal wakes for a player who never misses a day, at `per_day` sessions a day.
@@ -275,6 +407,16 @@ mod tests {
             let level = coven_core::parse(&text).unwrap();
             assert_eq!(p.moves, level.moves, "level {} moves changed; regenerate: {regen}", i + 1);
         }
+    }
+
+    #[test]
+    fn the_default_month_of_the_circle_is_pinned() {
+        let c = run(&Scenario::default()).circle;
+        // seeded: any change to gifts, luck, the Caves, the kitchen or the charm policy moves these, so look at `--example month` before re-pinning (#441)
+        let want = Circle { gifts: 8, gift_charms: 13, bench: 66, free: 21, spent_pre: 17, spent_in: 18, held: 65, dishes: 23, perfect: 3, golden: 1, starshine: 2100 };
+        assert_eq!(c, want);
+        // every charm held or used came from a gift, the bench or an item's free uses
+        assert_eq!(c.held, c.gift_charms + c.bench + c.free - c.spent_pre - c.spent_in);
     }
 
     #[test]

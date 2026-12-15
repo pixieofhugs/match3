@@ -122,6 +122,10 @@ fn serving_for(d: Dish) -> Option<(&'static [u8], Vec2)> {
         Dish::CreamyMorels => serving!("creamy-morels", 0.53, 0.40),
         Dish::ChanterelleScramble => serving!("chanterelle-scramble", 0.46, 0.45),
         Dish::AutumnRoast => serving!("autumn-roast", 0.50, 0.43),
+        Dish::DragonSmoothie => serving!("dragon-smoothie", 0.45, 0.30),
+        Dish::ToadstoolCandy => serving!("toadstool-candy", 0.50, 0.53),
+        Dish::ToadstoolTart => serving!("toadstool-tart", 0.49, 0.42),
+        Dish::StarlightPie => serving!("starlight-pie", 0.50, 0.39),
         _ => return None,
     })
 }
@@ -1446,6 +1450,14 @@ fn cook_moment(jw: &Jewels, k: &Mock, big: Rect, art: [&Plants; 3], picks: Picks
 mod tests {
     use super::*;
     use coven_meta::garden::Species::*;
+
+    #[test]
+    fn each_named_recipe_has_its_own_serving() {
+        let _serial = crate::ui::local::serial();
+        for dish in Dish::ALL {
+            assert_eq!(serving_for(dish).is_some(), !dish.is_fallback(), "{}", dish.name());
+        }
+    }
 
     #[test]
     fn the_plaque_and_the_line_under_the_slots_say_what_a_pot_will_do() {
