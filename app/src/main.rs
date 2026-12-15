@@ -110,7 +110,8 @@ struct Play {
     /// The level's mana purse (#1247), banked as each swap's waves are decided; and the finale's spark mana the loop has yet to credit.
     purse: coven_meta::garden::Purse,
     spark_mana: [u32; 6],
-    /// The mana pouch (#1247): each orb's landing pulse.
+    /// The mana pouch (#1247): the purse as its dust is shown landing (each Pop credits its wave), and each orb's landing pulse.
+    landed: coven_meta::garden::Purse,
     pouch_pulse: [f32; 6],
     /// Seconds the level-end screen has been showing.
     end_t: f32,
@@ -343,6 +344,7 @@ impl Play {
             pulse: vec![0.0; g],
             purse: Default::default(),
             spark_mana: [0; 6],
+            landed: Default::default(),
             pouch_pulse: [0.0; 6],
             end_t: 0.0,
             frozen: false,
@@ -411,20 +413,25 @@ impl Play {
         for &(i, c, p) in &r.opening {
             pl.game.cells[i as usize] = POWERS.get(p as usize).map_or(Cell::Gem(c), |&q| Cell::Special(c, q));
         }
-        let g = &mut pl.game;
+        let (g, purse) = (&mut pl.game, &mut pl.purse);
         let done = r.moves.iter().take_while(|&&(k, a, b)| {
             let (a, b) = (a as usize, b as usize);
-            match k {
+            let mut board = g.cells.clone();
+            if k == 0 || k == 3 {
+                board.swap(a, b);
+            }
+            let steps = match k {
                 0 => g.swap(a, b),
                 1 => g.pin(a),
                 3 => g.fairy_swap(a, b),
                 5 => g.shooting_star(a),
                 6 => g.twirl(),
                 _ => None,
-            }
-            .is_some()
+            };
+            steps.inspect(|s| bank_steps(purse, board, s)).is_some() // what she had matched is back in the purse
         });
         let done = done.count();
+        pl.landed = pl.purse;
         pl.rec = coven_meta::Run { moves: r.moves[..done].to_vec(), ..r.clone() };
         pl.shown = pl.game.cells.clone();
         pl.frost = pl.game.frost.clone();
@@ -888,13 +895,13 @@ impl Finale {
     }
 
     /// Pays the sparks thrown since the last call (#1247): +1 mana of the colour each lands on, the last also the burst's
-    /// spares. The win's purse was credited already, so the loop credits `spark_mana` itself.
-    fn pay(&mut self, spare: u32, purse: &mut coven_meta::garden::Purse, credit: &mut [u32; 6]) {
+    /// spares, in the purse and the pouch. The win's purse was credited already, so the loop credits `spark_mana` itself.
+    fn pay(&mut self, spare: u32, purses: &mut [&mut coven_meta::garden::Purse; 2], credit: &mut [u32; 6]) {
         let thrown = std::mem::take(&mut self.thrown);
         let burst = if self.converting(spare) { 0 } else { spare - Self::sparks(spare) };
         for (k, &c) in thrown.iter().enumerate() {
             let n = 1 + if k + 1 == thrown.len() { burst } else { 0 };
-            purse.add_mana(c, n);
+            purses.iter_mut().for_each(|p| p.add_mana(c, n));
             credit[c as usize] += n;
         }
     }
@@ -948,6 +955,7 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
     if pl.spare == 0 || motion::reduced() {
         let c = (0..6).rev().max_by_key(|&c| pl.game.cleared[c]).unwrap_or(0); // no sparks fly: the spares pay in her main colour
         pl.purse.add_mana(c as u8, pl.spare);
+        pl.landed.add_mana(c as u8, pl.spare);
         pl.spark_mana[c] += pl.spare;
         pl.game.moves_left = 0;
         pl.sparked = true;
@@ -961,7 +969,7 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
     let f = pl.fin.get_or_insert_with(|| Finale::new(&pl.game));
     if tap || (t >= FINALE_MOST && !f.rested) {
         f.finish(pl.spare);
-        f.pay(pl.spare, &mut pl.purse, &mut pl.spark_mana);
+        f.pay(pl.spare, &mut [&mut pl.purse, &mut pl.landed], &mut pl.spark_mana);
         (pl.shown, pl.t, pl.game.moves_left) = (f.game.cells.clone(), 0.0, 0);
         pl.queue.clear();
         if tap {
@@ -980,7 +988,7 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
         pl.game.moves_left = if f.converting(pl.spare) { pl.spare - f.launched } else { 0 };
         f.fire_at = t + SPARK_FLY + SPARK_HOLD;
     }
-    f.pay(pl.spare, &mut pl.purse, &mut pl.spark_mana);
+    f.pay(pl.spare, &mut [&mut pl.purse, &mut pl.landed], &mut pl.spark_mana);
     let (due, flying): (Vec<_>, Vec<_>) = f.landing.drain(..).partition(|l| l.0 <= t);
     f.landing = flying;
     for (_, i) in due {
@@ -1089,6 +1097,9 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     pop_sounds(pl.wave, &created);
                     pl.wave += 1;
                     let live = pl.fin.is_none();
+                    if live {
+                        land_wave(pl, &cleared, &fired);
+                    }
                     for &(i, _) in fired.iter().filter(|_| live) {
                         let c = pl.shown[i].color().map_or(i % 6, usize::from); // a star has no colour: its cell picks one
                         for _ in 0..3 {
@@ -1283,6 +1294,8 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
     let off_guide = !pl.soft && pl.guide.is_some_and(|(a, c)| (a, c) != (i, j) && (c, a) != (i, j));
     let before = pl.game.cleared;
     let left = pl.game.goal_left();
+    let mut swapped = pl.game.cells.clone();
+    swapped.swap(i, j);
     match if off_guide { None } else { pl.game.swap(i, j) } {
         Some(steps) => {
             pl.rec.moves.push((0, i as u32, j as u32));
@@ -1297,9 +1310,7 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
                 sfx::play("last-moves");
             }
             pl.queue.push_back(Phase::Swap(i, j));
-            let mut swapped = pl.shown.clone();
-            swapped.swap(i, j);
-            bank_steps(pl, swapped, &steps);
+            bank_steps(&mut pl.purse, swapped, &steps);
             for s in steps {
                 if !s.cleared.is_empty() {
                     pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
@@ -1323,20 +1334,30 @@ fn use_item(pl: &mut Play, k: usize, steps: Vec<Step>, fx: effects::Fx, at: usiz
     log::log("item", &format!("k={k} at={at} cascades={}", steps.len()));
     pl.fx.push((fx, at, get_time() as f32));
     (pl.armed, pl.used, pl.wave, pl.touched, pl.guide) = (None, Some(k), 0, true, None);
-    bank_steps(pl, pl.shown.clone(), &steps);
+    let mut board = pl.shown.clone();
+    if let Some(&Phase::Swap(a, b)) = pl.queue.back() {
+        board.swap(a, b); // the fairy's swap: its first wave clears the swapped cells
+    }
+    bank_steps(&mut pl.purse, board, &steps);
     queue_steps(pl, steps);
 }
 
 /// Banks a move's waves in the purse as the core decides them (the win pays on that frame, #485): each cleared gem at its
 /// cascade step, +1 mana for each power going off. `board` is the board the first wave cleared; never the finale's falls.
-fn bank_steps(pl: &mut Play, mut board: Vec<Cell>, steps: &[Step]) {
+fn bank_steps(purse: &mut coven_meta::garden::Purse, mut board: Vec<Cell>, steps: &[Step]) {
     for (k, s) in steps.iter().enumerate() {
-        s.cleared.iter().filter_map(|&i| board[i].color()).for_each(|c| pl.purse.add_gems(c, 1, k as u32 + 1));
+        s.cleared.iter().filter_map(|&i| board[i].color()).for_each(|c| purse.add_gems(c, 1, k as u32 + 1));
         for &(i, _) in &s.fired {
-            pl.purse.add_mana(board[i].color().map_or(i % 6, usize::from) as u8, 1); // a star has no colour: its cell picks one
+            purse.add_mana(board[i].color().map_or(i % 6, usize::from) as u8, 1); // a star has no colour: its cell picks one
         }
         board.clone_from(&s.after);
     }
+}
+
+/// A wave pops: the pouch shows its mana now, weighted as `bank_steps` banked it (#1247). Read before its cells empty.
+fn land_wave(pl: &mut Play, cleared: &[usize], fired: &[(usize, Power)]) {
+    cleared.iter().filter_map(|&i| pl.shown[i].color()).for_each(|c| pl.landed.add_gems(c, 1, pl.wave as u32));
+    fired.iter().for_each(|&(i, _)| pl.landed.add_mana(pl.shown[i].color().map_or(i % 6, usize::from) as u8, 1));
 }
 
 /// The waves of an item's or a finale clearer's cascade, as phases.
@@ -3187,7 +3208,8 @@ mod tests {
             let (i, j) = pl.guide.or_else(|| pl.game.bot_move()).unwrap(); // the lesson refuses off-guide swaps (#642)
             swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
         }
-        pl.game.twirl().unwrap(); // a teacup twirl, as the tap branch records it (use_item needs a window)
+        let board = pl.game.cells.clone();
+        bank_steps(&mut pl.purse, board, &pl.game.twirl().unwrap()); // a teacup twirl, as the tap branch records it (use_item needs a window)
         pl.rec.moves.push((6, 0, 0));
         assert_eq!(pl.rec.moves.len(), 4);
         let mut save = coven_meta::Save::new();
@@ -3196,6 +3218,8 @@ mod tests {
         let back = Play::resume(&level, &run, &coven_meta::Save::new()).unwrap();
         assert_eq!((&back.game.cells, back.game.moves_left, &back.game.goals, &back.game.frost), (&pl.game.cells, pl.game.moves_left, &pl.game.goals, &pl.game.frost));
         assert_eq!((&back.shown, back.placed, back.touched, &back.rec), (&pl.game.cells, [false, true, false], true, &pl.rec));
+        assert!(pl.purse.mana().iter().sum::<u32>() > 0);
+        assert_eq!((back.purse, back.landed), (pl.purse, pl.purse), "her matched mana comes back, and the pouch shows it at once");
         // the gift is saved at Cast, so a kill before the first swap resumes free (#798)
         let mut fresh = Play::new(&level, 9, 7);
         let cast = coven_meta::Save::from_json(&coven_meta::Save { run: Some(cast_run(&mut fresh, &level, true)), ..coven_meta::Save::new() }.to_json()).unwrap().run.unwrap();
@@ -3328,6 +3352,33 @@ mod tests {
         motion::set_reduced(false);
         assert!(pl.game.moves_left == 0 && pl.sparked);
         assert_eq!(end_due(&mut pl), Some(true));
+    }
+
+    #[test]
+    fn the_pouch_fills_as_each_wave_pops_not_at_the_swipe() {
+        let _serial = crate::ui::local::serial();
+        let level = crate::dev::level(9);
+        let mut pl = Play::new(&level, 9, 7);
+        let (b, h) = (Board { o: vec2(0.0, 0.0), cs: 40.0, w: pl.game.w }, pl.game.h);
+        let (i, j) = pl.guide.or_else(|| pl.game.bot_move()).unwrap();
+        swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
+        assert_ne!(pl.purse, Default::default(), "the swap is banked at once");
+        assert_eq!(pl.landed, Default::default(), "but nothing has landed yet");
+        // the loop's phases, as step_play plays them
+        while let Some(phase) = pl.queue.pop_front() {
+            match phase {
+                Phase::Swap(a, c) => (pl.wave, _) = (0, pl.shown.swap(a, c)),
+                Phase::Pop(cleared, fired, created) => {
+                    pl.wave += 1;
+                    land_wave(&mut pl, &cleared, &fired);
+                    cleared.iter().for_each(|&i| pl.shown[i] = Cell::Empty);
+                    created.into_iter().for_each(|(i, cell)| pl.shown[i] = cell);
+                }
+                Phase::Fall(s, _) => pl.shown = s.after,
+                _ => {}
+            }
+        }
+        assert_eq!(pl.landed.mana(), pl.purse.mana(), "every wave popped: the pouch shows the whole purse");
     }
 
     #[test]
