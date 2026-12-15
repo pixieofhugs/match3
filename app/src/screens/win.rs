@@ -80,32 +80,34 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     for (j, (gem, label)) in loot.iter().enumerate() {
         let slot = k.p(195.0 + (j as f32 - (n - 1.0) / 2.0) * pitch, 428.0);
         let p = slot;
+        let (r, fit) = stamp_size(pitch, slot.x, frame, m);
+        let sc = r / (23.0 * m); // the seed packet and gem were drawn for the full ring
         stage::plain();
         if t >= 0.36 {
-            draw_circle(p.x, p.y, 23.0 * m, fade(OUTLINE, 0.35));
-            draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, fade(SILVER, 0.35));
+            draw_circle(p.x, p.y, r, fade(OUTLINE, 0.35));
+            draw_circle_lines(p.x, p.y, r, 1.8 * m, fade(SILVER, 0.35));
         }
         // each stamps in (part 2 + j), then a gold ring and sparks mark its landing
         stage::part(2 + j, Rect::new(p.x - 40.0 * m, p.y - 30.0 * m, 80.0 * m, 80.0 * m));
-        draw_circle(p.x, p.y, 23.0 * m, OUTLINE);
+        draw_circle(p.x, p.y, r, OUTLINE);
         match (j, seeded, gem) {
             (0, Some(s), Some(g)) => {
-                draw_circle_lines(p.x, p.y, 23.0 * m, 2.6 * m, GEMS[*g as usize]);
+                draw_circle_lines(p.x, p.y, r, 2.6 * m, GEMS[*g as usize]);
                 // a seed packet with the plant printed on its front, not the grown plant (#659)
                 // drawn 4k up so its rounded corners stay inside the 23 px ring
-                let k = 0.36 * m;
+                let k = 0.36 * m * sc;
                 let q = p - vec2(0.0, 4.0 * k);
                 screens::bloom::packet(jw, art, q, k, s, 0.0);
                 if pl.hard && s.rarity() as usize >= 2 {
-                    screens::bloom::shimmer(jw, p, 23.0 * m, now); // a hard win paid starlit or better (#885)
+                    screens::bloom::shimmer(jw, p, r, now); // a hard win paid starlit or better (#885)
                 }
             }
-            _ => draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SILVER),
+            _ => draw_circle_lines(p.x, p.y, r, 1.8 * m, SILVER),
         }
         match gem {
             Some(_) if j == 0 && seeded.is_some() => {}
-            Some(g) => jw.draw(*g, p, 12.0 * m, now, 4320 + j as u32, Pose::default()),
-            None => icon::draw(Icon::Sparkle, p, 34.0 * m, WHITE),
+            Some(g) => jw.draw(*g, p, 12.0 * m * sc, now, 4320 + j as u32, Pose::default()),
+            None => icon::draw(Icon::Sparkle, p, 34.0 * m * sc, WHITE),
         }
         // par beaten (#1007): the seed's stamp gets a gold ring and a gold "bonus" above it
         if j == 0 && paid.0.is_some() && pl.bonus && t >= 0.72 {
@@ -114,12 +116,12 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
         }
         // the reward counts up from 0 as the last stamp lands
         let shown = if gem.is_none() { format!("+{} spare sparks", win_reward(pl.spare, t)) } else { label.clone() };
-        text(Style::Label.px(13.0 * m).fit(&shown, if gem.is_none() { (120.0 * m).min(2.0 * (frame.right() - 8.0 * m - slot.x)) } else { 74.0 * m }).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
+        text(Style::Label.px(13.0 * m).fit(&shown, if gem.is_none() { (120.0 * m).min(2.0 * (frame.right() - 8.0 * m - slot.x)) } else { fit }).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
         stage::plain();
         let st = 0.72 + 0.16 * j as f32;
         let land = screen::win(t, st + 0.2, 0.3);
         if !screen::reduced() && land > 0.0 && land < 1.0 {
-            let k = 1.8 * m; // the mock's canvas px
+            let k = 1.8 * m * sc; // the mock's canvas px
             draw_circle_lines(p.x, p.y, (10.0 + 30.0 * land) * k, 2.0 * m, fade(GLOW_GOLD, 1.0 - land));
             for i in 0..6 {
                 let q = p + Vec2::from_angle(i as f32 * TAU / 6.0) * (8.0 + 26.0 * screen::out(land)) * k;
@@ -216,6 +218,12 @@ pub(crate) fn plant_gate(g: &coven_meta::garden::Garden) -> Option<(String, Stri
     g.free_pot().is_none().then(|| ("plots full".to_string(), "this plot is growing already \u{2728}".to_string()))
 }
 
+/// One stamp's ring radius and gem-label width at this pitch (mock px): the ring shrinks with the pitch, the label stays inside the frame (#995).
+fn stamp_size(pitch: f32, x: f32, frame: Rect, m: f32) -> (f32, f32) {
+    let room = 2.0 * ((x - frame.x).min(frame.right() - x) - 12.0 * m);
+    (23.0_f32.min(pitch / 2.0 - 2.0) * m, (74.0_f32.min(pitch * 2.0 - 8.0) * m).min(room))
+}
+
 /// The mana stamps: each paid colour with its own pay, biggest first (#979).
 pub(crate) fn mana_stamps(base: [u32; 6]) -> Vec<(u8, u32)> {
     let mut v: Vec<(u8, u32)> = (0..6u8).map(|g| (g, base[g as usize])).filter(|&(_, n)| n > 0).collect();
@@ -245,6 +253,19 @@ mod loot_tests {
         assert_eq!(main_plate(5, s.win_step()), ("next level", Event::NextLevel));
         s.wins_since_place = 3;
         assert_eq!(main_plate(5, s.win_step()), ("harvest", Event::OpenPotBloom(0)));
+    }
+
+    #[test]
+    fn eight_stamps_neither_overlap_nor_leave_the_frame() {
+        let _serial = crate::ui::local::serial();
+        let (m, frame, n) = (1.0, Rect::new(14.0, 92.0, 362.0, 664.0), 8.0_f32);
+        let pitch = 78.0_f32.min(330.0 / n);
+        for j in 0..8 {
+            let x = 195.0 + (j as f32 - (n - 1.0) / 2.0) * pitch;
+            let (r, fit) = stamp_size(pitch, x, frame, m);
+            assert!(2.0 * r <= pitch, "circles overlap at {j}");
+            assert!(x - fit / 2.0 >= frame.x + 12.0 && x + fit / 2.0 <= frame.right() - 12.0, "label {j} leaves the frame");
+        }
     }
 
     #[test]
