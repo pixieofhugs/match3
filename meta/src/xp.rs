@@ -374,6 +374,21 @@ mod tests {
         grant_xp(&mut s, 500);
         s.progress.wins = 3;
         assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3, reached: 0, home_seen: false, lost: 0, par_run: 0 });
+        (s.progress.lost, s.progress.par_run) = (8, 3);
+        let back = Save::from_json(&s.to_json()).unwrap().progress;
+        assert_eq!((back.lost, back.par_run), (8, 3), "a lost level and a par streak survive the save");
+    }
+
+    #[test]
+    fn par_wins_build_the_streak_and_a_win_clears_the_loss() {
+        let mut s = Save::new();
+        s.progress.lost = 8;
+        (0..3).for_each(|_| _ = s.level_won_par(3, &Default::default(), [0; 6], 1, false, true));
+        assert_eq!((s.progress.par_run, s.progress.lost), (3, 8), "a win elsewhere leaves the loss");
+        s.level_won_par(3, &Default::default(), [0; 6], 1, false, false);
+        assert_eq!(s.progress.par_run, 0, "a win above par breaks the streak");
+        s.progress.won(7);
+        assert_eq!(s.progress.lost, 0, "winning the lost level clears it");
     }
 
     #[test]

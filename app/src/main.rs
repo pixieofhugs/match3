@@ -46,8 +46,8 @@ const PRAISE: [&str; 5] = ["sweet", "lovely", "wonderful", "magical", "iconic"];
 enum Phase {
     Swap(usize, usize),
     Bounce(usize, usize),
-    /// cleared, power pieces going off, power pieces created
-    Pop(Vec<usize>, Vec<(usize, Power)>, Vec<(usize, Cell)>),
+    /// cleared, power pieces going off, power pieces created, and the wave's cascade step (1 = the move itself)
+    Pop(Vec<usize>, Vec<(usize, Power)>, Vec<(usize, Cell)>, u32),
     Fall(Step, gravity::Paths),
     /// The blocker hits of the wave that just popped (its `Step`'s clouds, frost, seeds, ribbons, jars,
     /// stones, brambles, towers and bramble growth).
@@ -82,6 +82,16 @@ impl BlockedSwipe {
     const DURATION: f32 = 0.23;
 }
 
+/// One wave's pouch gain in a colour, shown when the first of its `motes` lands.
+#[derive(Clone)]
+struct Due {
+    gems: u32,
+    mana: u32,
+    step: u32,
+    motes: u32,
+    shown: bool,
+}
+
 #[derive(Clone)]
 struct Play {
     game: Game,
@@ -113,6 +123,8 @@ struct Play {
     /// The mana pouch (#1247): the purse as its dust is shown landing (each Pop credits its wave), and each orb's landing pulse.
     landed: coven_meta::garden::Purse,
     pouch_pulse: [f32; 6],
+    /// Each colour's waves whose gain waits on a pouch mote landing (#1247).
+    pouch_due: [VecDeque<Due>; 6],
     /// Seconds the level-end screen has been showing.
     end_t: f32,
     /// Set by the loop each frame: the move bank is empty, so no swaps start.
@@ -356,6 +368,7 @@ impl Play {
             spark_mana: [0; 6],
             landed: Default::default(),
             pouch_pulse: [0.0; 6],
+            pouch_due: Default::default(),
             end_t: 0.0,
             frozen: false,
             swapped: false,
@@ -416,6 +429,7 @@ impl Play {
             return None;
         }
         let mut pl = Play::dealt(level, r.level + 1, r.seed, r.palette.clone());
+        pl.hint_after = hint_after(r.level + 1, &save.progress);
         let n = pl.game.cells.len() as u32;
         if r.opening.iter().any(|o| o.0 >= n || o.2 as usize > POWERS.len()) || r.moves.iter().any(|m| m.1 >= n || m.2 >= n) {
             return None;
@@ -424,6 +438,7 @@ impl Play {
             pl.game.cells[i as usize] = POWERS.get(p as usize).map_or(Cell::Gem(c), |&q| Cell::Special(c, q));
         }
         let (g, purse) = (&mut pl.game, &mut pl.purse);
+        let palette = &r.palette;
         let done = r.moves.iter().take_while(|&&(k, a, b)| {
             let (a, b) = (a as usize, b as usize);
             let mut board = g.cells.clone();
@@ -438,7 +453,7 @@ impl Play {
                 6 => g.twirl(),
                 _ => None,
             };
-            steps.inspect(|s| bank_steps(purse, board, s)).is_some() // what she had matched is back in the purse
+            steps.inspect(|s| bank_steps(purse, palette, board, s)).is_some() // what she had matched is back in the purse
         });
         let done = done.count();
         pl.landed = pl.purse;
@@ -635,6 +650,26 @@ fn seed_target(pl: &Play, u: f32) -> Vec2 {
         None => hud + vec2(SPELL.0, SPELL.1) * m,
     }
 }
+/// Advances the dust and credits what lands: a goal's motes fill its gauge, a pouch mote lights its orb.
+fn land_motes(pl: &mut Play, targets: &[Vec2], dt: f32, u: f32) {
+    for g in jewel::step_dust(&mut pl.dust, targets, dt, u) {
+        if let Some(c) = g.checked_sub(pouch_base(pl)) {
+            pouch_mote(pl, c);
+        } else if let Some(f) = pl.arrived_motes.get_mut(g) {
+            *f += 1; // jewel::MOTES_PER_GEM motes per jewel; a blocker's chip counts from the board, so its dust only lands
+            pl.pulse[g] = 1.0;
+        }
+    }
+    // a mote step_dust timed out never reports, so once the board settles show what is still due (as hud's goal_arrived)
+    let base = pouch_base(pl);
+    if pl.queue.is_empty() && !pl.dust.iter().any(|d| d.tally && d.goal.is_some_and(|g| g >= base)) {
+        for c in 0..6 {
+            while let Some(d) = pl.pouch_due[c].pop_front() {
+                show_due(pl, c, &d);
+            }
+        }
+    }
+}
 /// Where each goal's stardust flies: its socket on the spell's rim, colour goals first, then blockers.
 fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
     let hud = Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).hud;
@@ -652,10 +687,11 @@ pub(crate) fn pouch_orb(c: usize) -> Vec2 {
     vec2(30.0 + 20.0 * (c % 3) as f32, 124.0 + 18.0 * (c / 3) as f32)
 }
 /// Sends dust in colour `c` from `at` to the pouch; the finale's falls pay nothing, so its dust only shows.
-fn pouch_dust(pl: &mut Play, at: Vec2, r: f32, c: usize) {
+fn pouch_dust(pl: &mut Play, at: Vec2, r: f32, c: usize) -> u32 {
     let first = pl.dust.len();
     jewel::burst(at, r, GEMS[c], Some(pouch_base(pl) + c), &mut pl.dust);
     pl.dust[first..].iter_mut().for_each(|d| d.tally = pl.fin.is_none());
+    (pl.dust.len() - first) as u32
 }
 /// A blocker break's own star dust: it flies to that blocker's goal chip, or just sparkles out when the level has no such goal (#761).
 fn break_dust(pl: &mut Play, b: &Board, goal: &str, at: Vec2, color: Color) {
@@ -857,7 +893,7 @@ const SPARK_HOLD: f32 = 0.35;
 const FIRE_EVERY: f32 = 0.22; // clearer to clearer: they overlap their own pops and falls
 const FIRE_REST: f32 = 0.5; // the settled board, before the Win card
 const CONVERT_MOST: usize = 12;
-const FINALE_MOST: f32 = 9.0; // 12 sparks, their fires and cascades at the normal pace
+const FINALE_MOST: f32 = 12.0; // 12 sparks, their fires and cascades at the normal pace (30 spares need 11.4 s)
 
 /// The finale's own copy of the won board (#1138): sparks turn its gems into clearers, which then go off on it.
 /// The real `pl.game`, the save and the mana never see it.
@@ -963,7 +999,7 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
         return;
     }
     if pl.spare == 0 || motion::reduced() {
-        let c = (0..6).rev().max_by_key(|&c| pl.game.cleared[c]).unwrap_or(0); // no sparks fly: the spares pay in her main colour
+        let c = coven_meta::garden::most(pl.game.cleared); // no sparks fly: the spares pay in her main colour
         pl.purse.add_mana(c as u8, pl.spare);
         pl.landed.add_mana(c as u8, pl.spare);
         pl.spark_mana[c] += pl.spare;
@@ -1048,15 +1084,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
         pl.hint = pl.game.fair_move().or_else(|| pl.game.legal_moves().first().copied());
     }
     let targets = gauge_targets(pl, u);
-    for g in jewel::step_dust(&mut pl.dust, &targets, dt, u) {
-        if let Some(c) = g.checked_sub(pouch_base(pl)) {
-            // a pouch mote: its orb pulses
-            pl.pouch_pulse[c] = 1.0;
-        } else if let Some(f) = pl.arrived_motes.get_mut(g) {
-            *f += 1; // jewel::MOTES_PER_GEM motes per jewel; a blocker's chip counts from the board, so its dust only lands
-            pl.pulse[g] = 1.0;
-        }
-    }
+    land_motes(pl, &targets, dt, u);
     for (k, &motes) in pl.arrived_motes.iter().enumerate() {
         let arrived = motes as f32 / jewel::MOTES_PER_GEM as f32;
         pl.shown_fill[k] += (arrived - pl.shown_fill[k]) * (dt * 10.0).min(1.0);
@@ -1070,7 +1098,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     spare_sparks(pl, orb, now, dt, is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some() || TOUCHED.get());
     if let Some(phase) = pl.queue.front() {
         // impact: the moment a Pop's beams reach full length (`reach` in screens::board::draw)
-        if let Phase::Pop(cleared, fired, _) = phase {
+        if let Phase::Pop(cleared, fired, ..) = phase {
             let hit = 0.4 * phase.secs();
             if pl.t < hit && pl.t + dt >= hit {
                 let blast = !fired.is_empty();
@@ -1103,17 +1131,16 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     pl.land.swap(a, bb);
                     platform::buzz(pl.buzz, platform::Buzz::Swap); // as the pieces land
                 }
-                Phase::Pop(cleared, fired, created) => {
+                Phase::Pop(cleared, fired, created, step) => {
                     pop_sounds(pl.wave, &created);
                     pl.wave += 1;
                     let live = pl.fin.is_none();
-                    if live {
-                        land_wave(pl, &cleared, &fired);
-                    }
+                    let gain = if live { wave_gain(pl, &cleared, &fired) } else { Default::default() };
+                    let mut sent = [0; 6]; // the pouch motes this wave sends, per colour
                     for &(i, _) in fired.iter().filter(|_| live) {
-                        let c = pl.shown[i].color().map_or(i % 6, usize::from); // a star has no colour: its cell picks one
+                        let c = pl.shown[i].color().map_or(star_colour(&pl.rec.palette, i), usize::from); // a star has no colour
                         for _ in 0..3 {
-                            pouch_dust(pl, b.center(i), b.cs * 0.5, c); // a fountain
+                            sent[c] += pouch_dust(pl, b.center(i), b.cs * 0.5, c); // a fountain
                         }
                     }
                     for &i in &cleared {
@@ -1124,7 +1151,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                                 sent < pl.totals[k] as u32 * jewel::MOTES_PER_GEM
                             });
                             if goal.is_none() {
-                                pouch_dust(pl, b.center(i), b.cs * 0.34, c as usize); // not a goal's need: the pouch
+                                sent[c as usize] += pouch_dust(pl, b.center(i), b.cs * 0.34, c as usize); // not a goal's need: the pouch
                             } else {
                                 let first = pl.dust.len();
                                 jewel::burst(b.center(i), b.cs * 0.34, GEMS[c as usize], goal, &mut pl.dust);
@@ -1133,6 +1160,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                         }
                         pl.shown[i] = Cell::Empty;
                     }
+                    land_wave(pl, gain, sent, step);
                     for (i, cell) in created {
                         pl.shown[i] = cell;
                         pl.land[i] = gravity::Landing::pop(0.0);
@@ -1320,10 +1348,10 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
                 sfx::play("last-moves");
             }
             pl.queue.push_back(Phase::Swap(i, j));
-            bank_steps(&mut pl.purse, swapped, &steps);
-            for s in steps {
+            bank_steps(&mut pl.purse, &pl.rec.palette, swapped, &steps);
+            for (k, s) in steps.into_iter().enumerate() {
                 if !s.cleared.is_empty() {
-                    pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
+                    pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone(), k as u32 + 1));
                 }
                 pl.queue.push_back(Phase::Hit(s.clone()));
                 pl.queue.push_back(Phase::fall(s, pl.game.w));
@@ -1348,33 +1376,74 @@ fn use_item(pl: &mut Play, k: usize, steps: Vec<Step>, fx: effects::Fx, at: usiz
     if let Some(&Phase::Swap(a, b)) = pl.queue.back() {
         board.swap(a, b); // the fairy's swap: its first wave clears the swapped cells
     }
-    bank_steps(&mut pl.purse, board, &steps);
+    bank_steps(&mut pl.purse, &pl.rec.palette, board, &steps);
     queue_steps(pl, steps);
 }
 
 /// Banks a move's waves in the purse as the core decides them (the win pays on that frame, #485): each cleared gem at its
 /// cascade step, +1 mana for each power going off. `board` is the board the first wave cleared; never the finale's falls.
-fn bank_steps(purse: &mut coven_meta::garden::Purse, mut board: Vec<Cell>, steps: &[Step]) {
+fn bank_steps(purse: &mut coven_meta::garden::Purse, palette: &[u8], mut board: Vec<Cell>, steps: &[Step]) {
     for (k, s) in steps.iter().enumerate() {
         s.cleared.iter().filter_map(|&i| board[i].color()).for_each(|c| purse.add_gems(c, 1, k as u32 + 1));
         for &(i, _) in &s.fired {
-            purse.add_mana(board[i].color().map_or(i % 6, usize::from) as u8, 1); // a star has no colour: its cell picks one
+            purse.add_mana(board[i].color().map_or(star_colour(palette, i), usize::from) as u8, 1);
         }
         board.clone_from(&s.after);
     }
 }
 
-/// A wave pops: the pouch shows its mana now, weighted as `bank_steps` banked it (#1247). Read before its cells empty.
-fn land_wave(pl: &mut Play, cleared: &[usize], fired: &[(usize, Power)]) {
-    cleared.iter().filter_map(|&i| pl.shown[i].color()).for_each(|c| pl.landed.add_gems(c, 1, pl.wave as u32));
-    fired.iter().for_each(|&(i, _)| pl.landed.add_mana(pl.shown[i].color().map_or(i % 6, usize::from) as u8, 1));
+/// A fired star has no colour: its cell picks one of the level's own.
+fn star_colour(palette: &[u8], i: usize) -> usize {
+    palette[i % palette.len()] as usize
+}
+
+/// What a wave adds to the pouch per colour, as (gems, mana): read before its cells empty.
+fn wave_gain(pl: &Play, cleared: &[usize], fired: &[(usize, Power)]) -> [(u32, u32); 6] {
+    let mut gain = [(0, 0); 6];
+    cleared.iter().filter_map(|&i| pl.shown[i].color()).for_each(|c| gain[c as usize % 6].0 += 1);
+    fired.iter().for_each(|&(i, _)| gain[pl.shown[i].color().map_or(star_colour(&pl.rec.palette, i), usize::from) % 6].1 += 1);
+    gain
+}
+
+/// A wave popped (#1247): each colour's gain waits for the first of the `sent` pouch motes to land, weighted at cascade
+/// `step` as `bank_steps` banked it; a colour that sends none (all to goals) shows at the pop.
+fn land_wave(pl: &mut Play, gain: [(u32, u32); 6], sent: [u32; 6], step: u32) {
+    for (c, &(gems, mana)) in gain.iter().enumerate() {
+        if sent[c] > 0 {
+            pl.pouch_due[c].push_back(Due { gems, mana, step, motes: sent[c], shown: false });
+        } else {
+            pl.landed.add_gems(c as u8, gems, step);
+            pl.landed.add_mana(c as u8, mana);
+        }
+    }
+}
+
+/// A pouch mote of colour `c` landed: its orb pulses, and the first mote of a wave shows that wave's gain.
+fn pouch_mote(pl: &mut Play, c: usize) {
+    pl.pouch_pulse[c] = 1.0;
+    if let Some(mut d) = pl.pouch_due[c].pop_front() {
+        show_due(pl, c, &d);
+        d.shown = true;
+        d.motes -= 1;
+        if d.motes > 0 {
+            pl.pouch_due[c].push_front(d);
+        }
+    }
+}
+
+/// Adds a wave's colour-`c` gain to the shown pouch, unless a mote already showed it.
+fn show_due(pl: &mut Play, c: usize, d: &Due) {
+    if !d.shown {
+        pl.landed.add_gems(c as u8, d.gems, d.step);
+        pl.landed.add_mana(c as u8, d.mana);
+    }
 }
 
 /// The waves of an item's or a finale clearer's cascade, as phases.
 fn queue_steps(pl: &mut Play, steps: Vec<Step>) {
-    for s in steps {
+    for (k, s) in steps.into_iter().enumerate() {
         if !s.cleared.is_empty() {
-            pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone()));
+            pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone(), k as u32 + 1));
         }
         pl.queue.push_back(Phase::Hit(s.clone()));
         pl.queue.push_back(Phase::fall(s, pl.game.w));
@@ -1643,7 +1712,7 @@ async fn main() {
     }
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
     if let Some(n) = dev().garden.clone().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
-        (0..n).for_each(|r| _ = save.garden.win_purse(&Default::default(), [4, 2, 3, 6, 1, 4], r, save.progress.level(), false, false));
+        (0..n).for_each(|r| _ = save.garden.win_purse(&coven_meta::garden::Purse::from_level([4, 2, 3, 6, 1, 4], 0), [4, 2, 3, 6, 1, 4], r, save.progress.level(), false, false));
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
         save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }
@@ -1790,7 +1859,7 @@ async fn main() {
         while save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level()).is_some() {}
         save.garden.bloom(coven_meta::garden::BLOOM_MIN, || r);
         if dev().seen.is_some() {
-            save.garden.blooms.iter_mut().for_each(|b| b.seen = true); // no new-bloom stickers in the Garden
+            save.garden.blooms.iter_mut().for_each(|b| b.seen = true); // no unseen-bloom sticker, no "come and see" offer (a species' first bloom keeps its sticker)
         }
     }
     // today for the daily question. Desktop testing (both need a numeric SIGILS_BANK): SIGILS_DAY=n moves it
@@ -2268,8 +2337,12 @@ async fn main() {
                 }
                 if live {
                     step_play(&mut pl, &b, h, u, &save.satchel, save.tutorial);
-                    for (m, spark) in save.garden.mana.iter_mut().zip(std::mem::take(&mut pl.spark_mana)) {
+                    let sparks = std::mem::take(&mut pl.spark_mana);
+                    for (m, spark) in save.garden.mana.iter_mut().zip(sparks) {
                         *m = m.saturating_add(spark); // the finale's sparks pay as they are thrown (#1247)
+                    }
+                    if sparks.iter().any(|&s| s > 0) {
+                        store.write(&save); // pay_end's write came before them, and a kill would lose them
                     }
                     if swipe_dismisses_intro(&mut pl, &mut save) {
                         store.write(&save); // the swap is the card's okay (#427)
@@ -3237,7 +3310,7 @@ mod tests {
             swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
         }
         let board = pl.game.cells.clone();
-        bank_steps(&mut pl.purse, board, &pl.game.twirl().unwrap()); // a teacup twirl, as the tap branch records it (use_item needs a window)
+        bank_steps(&mut pl.purse, &pl.rec.palette, board, &pl.game.twirl().unwrap()); // a teacup twirl, as the tap branch records it (use_item needs a window)
         pl.rec.moves.push((6, 0, 0));
         assert_eq!(pl.rec.moves.len(), 4);
         let mut save = coven_meta::Save::new();
@@ -3396,9 +3469,10 @@ mod tests {
         while let Some(phase) = pl.queue.pop_front() {
             match phase {
                 Phase::Swap(a, c) => (pl.wave, _) = (0, pl.shown.swap(a, c)),
-                Phase::Pop(cleared, fired, created) => {
+                Phase::Pop(cleared, fired, created, step) => {
                     pl.wave += 1;
-                    land_wave(&mut pl, &cleared, &fired);
+                    let gain = wave_gain(&pl, &cleared, &fired);
+                    land_wave(&mut pl, gain, [0; 6], step);
                     cleared.iter().for_each(|&i| pl.shown[i] = Cell::Empty);
                     created.into_iter().for_each(|(i, cell)| pl.shown[i] = cell);
                 }
@@ -3412,13 +3486,104 @@ mod tests {
     #[test]
     fn the_finales_falls_pay_nothing_per_gem_only_its_sparks_pay() {
         let _serial = crate::ui::local::serial();
+        macroquad::rand::srand(1); // the finale picks its spark cells at random; other tests move the shared seed
         let level = crate::dev::level(1);
         let mut pl = Play::new(&level, 1, 1);
         pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
         (pl.credited, pl.spare) = (true, 14);
-        spare_sparks(&mut pl, Vec2::ZERO, 0.0, 0.0, true);
+        // the timed finale: its clearers fire and cascade through the queue, never into the purse
+        let (dt, mut t) = (1.0 / 60.0, 0.0);
+        while !pl.sparked && t < 12.0 {
+            spare_sparks(&mut pl, Vec2::ZERO, 0.0, dt, false);
+            t += dt;
+            if let Some(ph) = pl.queue.front() {
+                pl.t += dt;
+                if pl.t >= ph.secs() {
+                    (pl.t, _) = (0.0, pl.queue.pop_front());
+                }
+            }
+        }
+        assert!(pl.sparked);
         assert_eq!(pl.purse.mana().iter().sum::<u32>(), 14, "12 sparks and the burst's 2, and not a gem more");
-        assert_eq!(pl.spark_mana.iter().sum::<u32>(), 14);
+        assert_eq!((pl.landed, pl.spark_mana.iter().sum::<u32>()), (pl.purse, 14));
+    }
+
+    #[test]
+    fn reduced_motion_pays_the_spares_in_her_main_colour() {
+        let _serial = crate::ui::local::serial();
+        let level = crate::dev::level(1);
+        let mut pl = Play::new(&level, 1, 1);
+        pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
+        (pl.credited, pl.spare, pl.game.cleared) = (true, 5, [0, 0, 7, 0, 3, 0]);
+        motion::set_reduced(true);
+        spare_sparks(&mut pl, Vec2::ZERO, 0.0, 0.0, false);
+        motion::set_reduced(false);
+        let mut want = [0; 6];
+        want[2] = 5;
+        assert_eq!((pl.purse.mana(), pl.landed.mana(), pl.spark_mana), (want, want, want));
+    }
+
+    #[test]
+    fn a_fired_star_pays_a_colour_the_level_deals() {
+        let _serial = crate::ui::local::serial();
+        let board = vec![Cell::Special(0, Power::Star); 6];
+        let step = Step { fired: vec![(5, Power::Star)], after: board.clone(), ..Default::default() };
+        let mut purse = coven_meta::garden::Purse::default();
+        bank_steps(&mut purse, &[1, 2, 3], board, &[step]);
+        let mut want = [0; 6];
+        want[star_colour(&[1, 2, 3], 5)] = 1;
+        assert_eq!((purse.mana(), star_colour(&[1, 2, 3], 5)), (want, 3));
+    }
+
+    #[test]
+    fn pouch_motes_show_their_wave_and_a_break_mote_shows_nothing() {
+        let _serial = crate::ui::local::serial();
+        let level = crate::dev::level(12);
+        let mut pl = Play::new(&level, 12, 1);
+        pl.queue.push_back(Phase::Pop(Vec::new(), Vec::new(), Vec::new(), 2)); // mid-cascade, so the settle flush waits
+        let base = pouch_base(&pl);
+        let targets = vec![Vec2::ZERO; base + 6];
+        let mote = |goal, tally| jewel::Dust { pos: Vec2::ZERO, vel: Vec2::ZERO, color: WHITE, age: 1.0, goal: Some(goal), spin: 0.0, tally };
+        // a wave of one gem in colour 0, sending two pouch motes: the first to land shows the gain
+        land_wave(&mut pl, [(3, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], [2, 0, 0, 0, 0, 0], 1);
+        assert_eq!(pl.landed, Default::default(), "nothing shows before a mote lands");
+        pl.dust = vec![mote(0, true)]; // a blocker break's mote at its chip
+        land_motes(&mut pl, &targets, 0.0, 1.0);
+        assert_eq!((pl.landed, pl.pouch_pulse), (Default::default(), [0.0; 6]), "a break mote leaves the pouch alone");
+        pl.dust = vec![mote(base, true), mote(base, false)]; // the finale's mote only shows
+        land_motes(&mut pl, &targets, 0.0, 1.0);
+        assert_eq!((pl.pouch_pulse[0], pl.pouch_due[0].len()), (1.0, 1), "the first mote lights the orb");
+        let mut want = coven_meta::garden::Purse::default();
+        want.add_gems(0, 3, 1);
+        assert_eq!(pl.landed, want, "and shows the wave's gain, once");
+        pl.dust = vec![mote(base, true)];
+        land_motes(&mut pl, &targets, 0.0, 1.0);
+        assert_eq!((pl.landed, pl.pouch_due[0].len()), (want, 0), "the second mote adds nothing and clears the wave");
+    }
+
+    #[test]
+    fn timed_out_pouch_motes_still_show_once_the_board_settles() {
+        let _serial = crate::ui::local::serial();
+        let level = crate::dev::level(12);
+        let mut pl = Play::new(&level, 12, 1);
+        pl.queue.clear();
+        let base = pouch_base(&pl);
+        let targets = vec![Vec2::ZERO; base + 6];
+        let mote = |goal, age| jewel::Dust { pos: Vec2::ZERO, vel: Vec2::ZERO, color: WHITE, age, goal: Some(goal), spin: 0.0, tally: true };
+        let mut purse = coven_meta::garden::Purse::default();
+        purse.add_gems(0, 3, 1);
+        purse.add_mana(0, 2);
+        purse.add_gems(0, 4, 2);
+        land_wave(&mut pl, [(3, 2), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], [2, 0, 0, 0, 0, 0], 1);
+        land_wave(&mut pl, [(4, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], [1, 0, 0, 0, 0, 0], 2);
+        // one mote lands; the other two are far off and time out (a slow frame) without reporting
+        pl.dust = vec![mote(base, 1.0), jewel::Dust { pos: vec2(9e3, 9e3), ..mote(base, 2.4) }, jewel::Dust { pos: vec2(9e3, 9e3), ..mote(base, 2.4) }];
+        pl.queue.push_back(Phase::Pop(Vec::new(), Vec::new(), Vec::new(), 3)); // still cascading: nothing is flushed
+        land_motes(&mut pl, &targets, 0.2, 1.0);
+        assert!(pl.dust.is_empty() && pl.landed != purse, "the dropped motes leave the pouch short while the board moves");
+        pl.queue.clear();
+        land_motes(&mut pl, &targets, 0.0, 1.0);
+        assert_eq!((pl.landed, pl.pouch_due[0].len()), (purse, 0), "the settled board shows the whole purse");
     }
 
     #[test]
@@ -3454,19 +3619,23 @@ mod tests {
     #[test]
     fn spare_sparks_fire_every_clearer_inside_the_cap_then_rest() {
         let _serial = crate::ui::local::serial();
-        for spare in [16, 30, 40, 60] { // above 12 the extras ride the last spark
+        macroquad::rand::srand(1); // the finale picks its spark cells at random; other tests move the shared seed
+        for spare in [12, 30, 60] { // above 12 the extras ride the last spark
             let level = crate::dev::level(1);
             let mut pl = Play::new(&level, 1, 1);
             pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
             (pl.credited, pl.spare) = (true, spare);
             let (cells, goals) = (pl.game.cells.clone(), pl.game.goals.clone());
             let (dt, mut t, mut fires, mut last_fire) = (1.0 / 60.0, 0.0, 0, 0.0);
-            while !pl.sparked && t < 10.0 {
+            while !pl.sparked && t < 14.0 {
                 spare_sparks(&mut pl, Vec2::ZERO, 0.0, dt, false);
                 t += dt;
-                if !pl.queue.is_empty() {
+                if let Some(ph) = pl.queue.front() {
                     (fires, last_fire) = (fires + 1, t);
-                    pl.queue.clear(); // the board plays it instantly here
+                    pl.t += dt; // the board plays each phase for its own time
+                    if pl.t >= ph.secs() {
+                        (pl.t, _) = (0.0, pl.queue.pop_front());
+                    }
                 }
             }
             let f = pl.fin.as_ref().unwrap();
@@ -3474,6 +3643,7 @@ mod tests {
             assert!(f.order.is_empty() && !f.game.cells.iter().any(|c| matches!(c, Cell::Special(..))), "all fired ({fires} fires, {t} s, spare {spare})");
             assert!(last_fire < FINALE_MOST - 0.5, "every clearer fires well inside the cap ({last_fire}, spare {spare})");
             assert!(pl.sparked && t >= last_fire + FIRE_REST && t < FINALE_MOST, "then rests, without the cap ({t})");
+            assert!(pl.queue.is_empty(), "the queue empties before the cap ({t}, spare {spare})");
             assert_eq!((pl.game.cells.clone(), pl.game.goals.clone(), pl.game.moves_left), (cells, goals, 0), "the real board is untouched");
         }
     }
