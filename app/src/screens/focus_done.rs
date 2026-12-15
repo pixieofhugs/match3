@@ -500,6 +500,7 @@ mod tests {
 
     #[test]
     fn an_unlock_has_a_short_form_and_a_sentence() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(unlock_name(Unlock::Burner, Form::Short), "a new burner");
         assert_eq!(unlock_name(Unlock::Burner, Form::Sentence), "a 3rd burner in the kitchen");
         assert_eq!(unlock_name(Unlock::Place("barn"), Form::Short), "the barn");
