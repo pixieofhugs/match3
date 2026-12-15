@@ -138,6 +138,7 @@ impl Life {
             let key = s.map(|s| s.start);
             *self = Life { seen: true, key, ended: first && !settled && s.is_some_and(|s| s.bonus.is_some()), brk: first && s.is_some_and(|s| s.phase(now) == Phase::Done), set_brk: s.map_or(0, |s| s.break_secs), ..Life::default() };
             if let (Some(s), false) = (s, first) {
+                crate::screens::focus_run::SCREEN_UNKNOWN.store(false, std::sync::atomic::Ordering::Relaxed);
                 out.push(("focus_start", format!("min={} brk={} charms={charms} rate={}", s.focus_secs / 60, s.break_secs / 60, s.rate)));
             }
         }
