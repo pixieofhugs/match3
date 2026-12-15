@@ -114,9 +114,9 @@ fn cuts(edge: f32, center: f32, radius: f32, other: Option<(f32, f32)>) -> Vec<f
 }
 
 pub(crate) fn draw(art: Art, reaction: Reaction, frame: Rect) -> Rect {
-    let (t, leaving) = crate::screen::arrival();
+    let (t, leaving) = crate::ui::motion::arrival();
     let act = reaction.act();
-    if leaving || crate::screen::reduced() || !(0.32..2.30).contains(&t) {
+    if leaving || crate::ui::motion::reduced() || !(0.32..2.30).contains(&t) {
         return super::draw(art, act, frame);
     }
     let (gesture, lean) = reaction.pose(t);

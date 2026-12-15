@@ -4,6 +4,7 @@
 //! into Give, which grants it.
 pub(crate) mod parcel;
 
+use crate::ui::motion;
 use super::*;
 use crate::ui::local::Local;
 use crate::plants::{Plants, Stage};
@@ -205,7 +206,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     static FED_PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
     let pin = *FED_PIN.get_or_init(|| std::env::var("SIGILS_FED_T").ok().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse::<f32>().ok()));
     let fed = FED.get().map(|f| (f, pin.unwrap_or((get_time() - f.at) as f32))).filter(|f| f.1 < DONE);
-    let (lids, cheek) = fed.map_or((0.0, 0.0), |(_, t)| bite(t, screen::reduced()));
+    let (lids, cheek) = fed.map_or((0.0, 0.0), |(_, t)| bite(t, motion::reduced()));
     let mouth = chibi::feed::draw(bee, k.r(125.0, 83.5, 150.0, 147.0), gift.map_or(lids, |g| g.blink()), cheek);
     // the frame its light lands on the star (a wish lights nothing)
     let prev = PREV_T.replace(fed.map_or(0.0, |f| f.1)); // the same clock as `t`, so one frame fires it
@@ -270,7 +271,11 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let gift = k.p(344.0, 434.0);
     jw.glow(gift, (30.0 + 4.0 * (now * 2.0).sin()) * m, fade(PINK, 0.4));
     icon::draw(Icon::Gift, gift, 34.0 * m, WHITE);
-    if tapped(k.r(14.0, 404.0, 370.0, 60.0)) {
+    // a small "?" beside the gift opens the odds sheet (#447), a rose locket for her heart
+    let q = Locket::new(k.p(298.0, 434.0), 13.0 * m, Gem::ROSE).ring(false).draw(jw, &|c| text(Style::Body.px(15.0 * m).tint(WHITE), "?", c + vec2(0.0, 5.0 * m), 0.5));
+    if q.tapped {
+        popover(vec2(x(195.0), y(448.0)), &coven_meta::luck::odds_lines().iter().map(|l| me.fill(l)).collect::<Vec<_>>(), None);
+    } else if tapped(k.r(14.0, 404.0, 370.0, 60.0)) {
         energy_popover(save, me, vec2(x(195.0), y(448.0)), false);
     }
 
@@ -447,7 +452,7 @@ fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Stor
     }
     let gift = matches!(pick.1, Some(Said::Gift(_)));
     PREV_T.set(0.0);
-    FED.set(Some(Fed { at: get_time(), bowl, star: before, n: if gift { FULL - before as u32 } else { s.stars() }, food: s, gift, wish: wished }));
+    FED.set(Some(Fed { at: get_time(), bowl, star: before, n: if gift { FULL - before as u32 } else if wished { s.stars() } else { save.garden.energy.saturating_sub(before as u32) }, food: s, gift, wish: wished }));
     store.write(save);
 }
 

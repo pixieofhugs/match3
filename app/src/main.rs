@@ -13,6 +13,7 @@ mod stage;
 mod store;
 mod tour;
 mod ui;
+use ui::motion;
 use coven_core::{parse, win_rate, Cell, Game, Level, Power, Rng, Step, COLOR_NAMES};
 use crate::ui::local::Local;
 use coven_meta::satchel::{Satchel, CHARMS, IN_LEVEL, NAMES, UNLOCK_AT};
@@ -675,7 +676,7 @@ impl Board {
 }
 
 /// The current screen transition (#90): how backdrops fade, and whether taps are held.
-static SHOWN: Local<(screen::Shown, bool)> = Local::new((screen::SETTLED, false));
+static SHOWN: Local<(motion::Shown, bool)> = Local::new((motion::SETTLED, false));
 /// A button's tick waits for the end of the frame, so a bigger sound for the same press can replace it (#250).
 static TICK: Local<bool> = Local::new(false);
 /// A press that counts as a tap: none while a screen is coming in or going out, or on Bumbleina's bubble.
@@ -699,12 +700,12 @@ fn backdrop(c: Color) {
     pop_camera_state();
 }
 /// Draws what follows in the transition's pose; `unpose` puts the camera back and adds the veil.
-fn pose(s: screen::Shown) {
+fn pose(s: motion::Shown) {
     let (w, h) = (screen_width(), screen_height());
     let z = 2.0 * s.scale;
     set_camera(&Camera2D { target: vec2(w, h) / 2.0, zoom: vec2(z / w, z / h), offset: vec2(0.0, -2.0 * s.rise), ..Default::default() });
 }
-fn unpose(s: screen::Shown) {
+fn unpose(s: motion::Shown) {
     set_default_camera();
     let (w, h) = (screen_width(), screen_height());
     draw_rectangle(0.0, 0.0, w, h, fade(NIGHT, s.veil));
@@ -799,7 +800,7 @@ fn spare_sparks(pl: &mut Play, b: &Board, u: f32, dt: f32, tap: bool) {
     if !pl.game.won() || !pl.credited || pl.sparked {
         return;
     }
-    if pl.spare == 0 || screen::reduced() {
+    if pl.spare == 0 || motion::reduced() {
         pl.game.moves_left = 0;
         pl.sparked = true;
         return;
@@ -1284,13 +1285,13 @@ async fn main() {
         Ok("journal") => Screen::Journal,
         // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
         Ok("reunion") => Screen::Reunion,
-        Ok("create") => Screen::Create,
+        Ok("create") if test_run => Screen::Create, // these write the save: only on a test bank
         Ok("bankempty") => Screen::BankEmpty,
         Ok("breakover") => Screen::BreakOver,
         Ok("home") => Screen::Home, // with SIGILS_WINS=100 (#1039)
-        Ok("edit") => Screen::Edit,
+        Ok("edit") if test_run => Screen::Edit,
         // a first-launch beat by name (sky, fall, hatch, name, who, breathe, cast), with a fresh SIGILS_BANK save
-        Ok(b) if screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
+        Ok(b) if test_run && screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
             Screen::Onboard(screen::Beat::ALL.into_iter().find(|x| format!("{x:?}").eq_ignore_ascii_case(b)).unwrap_or(screen::Beat::Sky))
         }
         _ => match screen::first(store.unreadable, save.bumbleina.is_some(), save.gifted, save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
@@ -1759,12 +1760,12 @@ async fn main() {
             next_frame().await;
             continue;
         }
-        screen::set_reduced(save.calm);
+        motion::set_reduced(save.calm);
         let shown = flow.shown(mode);
         SHOWN.set((shown, flow.busy(mode)));
-        let stars = mode.motion() == screen::Motion::Stars;
+        let stars = mode.motion() == motion::Motion::Stars;
         stage::begin(stars, flow.since, flow.going.is_some(), page_pin());
-        if mode.motion() == screen::Motion::Popup {
+        if mode.motion() == motion::Motion::Popup {
             stage::popup(flow.since, flow.going.is_some(), page_pin());
         } else if mode == Screen::Win {
             stage::popup(screens::win::win_pin().filter(|_| flow.going.is_none()).unwrap_or(flow.since), flow.going.is_some(), None);
@@ -1893,7 +1894,7 @@ async fn main() {
                 evs.extend(screens::focus_run::draw(&mut save, &store, clock.now, bell_on, &jw, bee))
             }
             Screen::FocusDone => {
-                evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, bee));
+                evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, bee, [&plants, &mushrooms, &crystals]));
             }
             Screen::Feed => {
                 let gift = gift_preview.as_mut().and_then(|p| p.frame(get_time() as f32, &Mock::new(), |_| {}));
@@ -1915,6 +1916,7 @@ async fn main() {
                 evs.extend(event);
             }
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
+            Screen::House if screens::coop_study::enabled() => evs.extend(screens::coop_study::draw(&jw)),
             Screen::House => evs.extend(screens::house_map::draw(screens::house_map::Which::House, &save, &jw)),
             Screen::Map => evs.extend(screens::house_map::draw(screens::house_map::Which::Map, &save, &jw)),
             Screen::Wardrobe => evs.extend(screens::wardrobe::draw(&mut me, &mut save, &store, &jw)),
@@ -2196,6 +2198,9 @@ async fn main() {
                 log::log("nav", &format!("focus_from_garden_secs={}", clock.now.saturating_sub(garden_since)));
             }
             from = screens::garden::opened_from(&from, mode, to);
+            if to != mode && (mode == Screen::House || to == Screen::House) && screens::coop_study::enabled() {
+                screens::coop_study::visit(to == Screen::House);
+            }
             if to == Screen::BarnPlace && mode != to {
                 screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) });
             }
@@ -3063,10 +3068,10 @@ mod tests {
         pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
         (pl.credited, pl.spare) = (true, 3);
         assert_eq!(end_due(&mut pl), None, "the finale has not run");
-        screen::set_reduced(true);
+        motion::set_reduced(true);
         let b = Board::play(540.0, 960.0, pl.game.w, pl.game.h);
         spare_sparks(&mut pl, &b.board, 1.0, 0.0, false);
-        screen::set_reduced(false);
+        motion::set_reduced(false);
         assert!(pl.game.moves_left == 0 && pl.sparked);
         assert_eq!(end_due(&mut pl), Some(true));
     }

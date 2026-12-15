@@ -53,7 +53,7 @@ pub(crate) fn draw(k: &Mock, save: &Save, d: Dish, art: [&Plants; 3], face: Vec2
     cloud(k, cloud_r, &[], 0.0, face);
     super::kitchen::dish_fit(d, vec2(cloud_r.center().x, cloud_r.center().y + 20.0 * m), 70.0 * m, 46.0 * m, 1.0);
     let list = bubbles(save, d);
-    let sway = |n: usize| if screen::reduced() { 0.0 } else { (now * 1.3 + n as f32 * 0.8).sin() * 3.0 * m };
+    let sway = |n: usize| if motion::reduced() { 0.0 } else { (now * 1.3 + n as f32 * 0.8).sin() * 3.0 * m };
     let at = |n: usize| vec2(cloud_r.center().x + sway(n + 1), cloud_r.bottom() + (FIRST + GAP * n as f32) * m);
     let mut prev = vec2(cloud_r.center().x, cloud_r.bottom() - 6.0 * m);
     for n in 0..list.len() {
