@@ -168,8 +168,13 @@ const LOCKETS: ([f32; 3], f32) = ([57.0, 195.0, 333.0], 686.0);
 const LOCKET_R: (f32, f32) = (35.0, 56.0);
 
 /// Her second cloud, the daily check-in (#906): the question, then three faces. Under her first cloud, clear of the lockets.
-const FEEL: (f32, f32, f32, f32) = (160.0, 514.0, 214.0, 96.0);
-const FEEL_WORDS: [&str; 3] = ["more", "just right", "too much"];
+const FEEL: (f32, f32, f32, f32) = (164.0, 521.0, 210.0, 86.0);
+/// Where a face sits in that cloud: its centre's x as a share of the width, its y below the cloud's top, its radius, and its label's baseline.
+const FEEL_FACE: (f32, f32, f32, f32) = (0.23, 45.0, 16.0, 77.0);
+fn feel_at(i: usize) -> Vec2 {
+    vec2(FEEL.0 + FEEL.2 * (FEEL_FACE.0 + 0.26 * i as f32), FEEL.1 + FEEL_FACE.1)
+}
+const FEEL_WORDS: [&str; 3] = ["more", "right", "too much"];
 
 /// The bonus day whose check-in is on screen, until she answers or taps elsewhere.
 static FEELING: Local<Option<u64>> = Local::new(None);
@@ -182,9 +187,10 @@ fn feel_face(i: usize, c: Vec2, r: f32, m: f32) {
     for sx in [-1.0, 1.0] {
         let eye = c + vec2(sx * e.x, e.y);
         match i {
-            0 => ui::light::dot(eye, w * 1.5, PLUM),
-            1 => ui::light::dot(eye, w, PLUM),
-            _ => ui::light::ink(&[eye - vec2(w * 1.6, 0.0), eye + vec2(w * 1.6, 0.0)], PLUM, m),
+            0 => ui::light::ink(&ui::light::arc(eye, w * 1.7, w * 1.7, std::f32::consts::PI, std::f32::consts::TAU, 8), PLUM, m),
+            1 => ui::light::dot(eye, w * 1.1, PLUM),
+            2 => ui::light::ink(&[eye - vec2(w * 1.6, 0.0), eye + vec2(w * 1.6, 0.0)], PLUM, m),
+            _ => {}
         }
         ui::light::dot(c + vec2(sx * r * 0.62, r * 0.2), w * 1.4, BLUSH.with_alpha(0.8));
     }
@@ -370,11 +376,12 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     }
     if FEELING.get() == Some(day) {
         let r = k.r(FEEL.0, FEEL.1, FEEL.2, FEEL.3);
-        super::cloud(&k, r, &["how did play feel today?"], r.y + 4.0 * m, vec2(r.x - 20.0 * m, r.y));
+        super::cloud(&k, r, &["how did play feel today?"], r.y + 3.0 * m, vec2(r.x - 20.0 * m, r.y));
         let mut pick = None;
         for (i, name) in FEEL_WORDS.iter().enumerate() {
-            let c = k.p(FEEL.0 + FEEL.2 * (0.2 + 0.3 * i as f32), FEEL.1 + 58.0);
-            if Locket::new(c, 20.0 * m, Gem::AMBER).label(name).draw(jw, &|c| feel_face(i, c, 15.0 * m, m)).tapped {
+            let c = k.p(feel_at(i).x, feel_at(i).y);
+            text(Style::Small.px(9.5 * m).tint(PLUM), name, vec2(c.x, k.p(0.0, FEEL.1 + FEEL_FACE.3).y), 0.5);
+            if Locket::new(c, FEEL_FACE.2 * m, Gem::AMBER).draw(jw, &|c| feel_face(i, c, 12.0 * m, m)).tapped {
                 pick = Some(i);
             }
         }
@@ -565,12 +572,19 @@ mod tests {
     fn the_check_in_sits_clear_of_everything_and_its_faces_inside_it() {
         let _serial = crate::ui::local::serial();
         let cloud = Rect::new(FEEL.0, FEEL.1, FEEL.2, FEEL.3);
+        let gap = Rect::new(cloud.x - 12.0, cloud.y - 12.0, cloud.w + 24.0, cloud.h + 24.0); // a clear 12 mock px from every other control
         let ([lx, mx, rx], ly) = LOCKETS;
         let (sr, br) = (LOCKET_R.0 + 10.0, LOCKET_R.1 + 10.0);
         for (n, r) in [("her", HER), ("cloud", CLOUD), ("spell", (SPELL.0 - SPELL.2, SPELL.1 - SPELL.2, 2.0 * SPELL.2, 2.0 * SPELL.2)), ("left", (lx - sr, ly - sr, 2.0 * sr, 2.0 * sr)), ("centre", (mx - br, ly - br, 2.0 * br, 2.0 * br)), ("right", (rx - sr, ly - sr, 2.0 * sr, 2.0 * sr))] {
-            assert!(!cloud.overlaps(&Rect::new(r.0, r.1, r.2, r.3)), "the check-in overlaps {n}");
+            assert!(!gap.overlaps(&Rect::new(r.0, r.1, r.2, r.3)), "the check-in is within 12 px of {n}");
         }
-        let hits: Vec<Rect> = (0..3).map(|i| { let (x, y, r) = (FEEL.0 + FEEL.2 * (0.2 + 0.3 * i as f32), FEEL.1 + 58.0, ui::control::MIN_HIT / 2.0); Rect::new(x - r, y - r, 2.0 * r, 2.0 * r) }).collect();
+        let hits: Vec<Rect> = (0..3)
+            .map(|i| {
+                let (c, r) = (feel_at(i), ui::control::MIN_HIT / 2.0);
+                Rect::new(c.x - r, c.y - r, 2.0 * r, 2.0 * r)
+            })
+            .collect();
+        assert!(FEEL_FACE.1 + FEEL_FACE.2 + 4.0 < FEEL_FACE.3 - 10.0 + 1.0 && FEEL_FACE.3 + 8.0 <= FEEL.3, "the labels sit between the faces and the cloud's edge");
         for (i, h) in hits.iter().enumerate() {
             assert!(h.x >= cloud.x && h.right() <= cloud.right() && h.bottom() <= cloud.bottom(), "face {i} leaves its cloud");
             assert!(hits[i + 1..].iter().all(|o| !h.overlaps(o)), "face {i} overlaps a neighbour");
