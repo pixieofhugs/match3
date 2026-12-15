@@ -1607,7 +1607,7 @@ async fn main() {
     // on the first two burners and credits n focus minutes; SIGILS_KSEL=corn,milk opens setting a pot on the third with
     // those picks; SIGILS_KBOOK=1 opens the recipe book; SIGILS_KMOMENT=ms holds the dinner (or, setting a pot, the
     // cooking) moment that many ms in;
-    // with SIGILS_KITCHEN the book also holds soup, shortcake, chowder, berry bowl and garden fritters (the last two have no art yet: plates)
+    // with SIGILS_KITCHEN the book also holds soup, shortcake, chowder, berry bowl and garden fritters
     if let Some(n) = num(&dev().kitchen) {
         use coven_meta::{garden::Species::*, kitchen::*};
         save.garden.food.extend([Pumpkin, Strawberry, Corn, Corn, Kale, Tomato, Edamame, Peach, Blueberry, Cherry]);
