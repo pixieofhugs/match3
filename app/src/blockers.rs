@@ -175,7 +175,7 @@ impl Jewels {
             let start_y = (0.95 + 0.50 * hit.source.y).clamp(0.28, 1.48);
             let path = [(0.61, 0.0), (0.29, 0.24), (0.37, 0.42), (0.16, 0.59), (0.23, 0.77), (0.05, 1.0)]
                 .map(|(x, along)| c + vec2(side * x, start_y + (-0.55 - start_y) * along) * h);
-            let calm = crate::screen::reduced();
+            let calm = crate::ui::motion::reduced();
             let reveal = if calm { 1.0 } else { crate::ui::light::ease(u / 0.29) };
             let light = keys(u, &[(0.0, 0.0), (0.13, 1.0), (0.34, 0.92), (0.78, 0.0)]);
             crate::ui::light::light(&path, reveal, warm, light, h * 0.054);

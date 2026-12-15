@@ -2,7 +2,7 @@
 //! these wrappers apply to every shape, so a part fades, shrinks and rises with no camera change (that flushes the
 //! batch, #313). Modules that draw import these by name, which shadows macroquad's prelude (as `jewel::draw_circle` does).
 #![allow(clippy::disallowed_methods)] // the one place that calls macroquad's draw_* (clippy.toml)
-use crate::screen::{self, Part};
+use crate::ui::motion::{self, Part};
 use crate::ui::local::Local;
 use crate::{fade, get_time, Jewels, Mock};
 use macroquad::models::Vertex;
@@ -20,7 +20,7 @@ struct Xf {
 }
 const ID: Xf = Xf { id: true, a: 1.0, s: 1.0, c: Vec2::ZERO, dy: 0.0, trace: 1.0, live: true };
 
-/// The popup layer's opacity (`screen::Shown::alpha`), multiplied into every shape. Stage alpha reaches everything a
+/// The popup layer's opacity (`motion::Shown::alpha`), multiplied into every shape. Stage alpha reaches everything a
 /// popup draws (all its primitives come through these wrappers), so the layer fades with no render target and no flush (#396).
 static LAYER: Local<f32> = Local::new(1.0);
 /// The popup panel's top-centre (part 0), where its star lands and leaves from, and the part being drawn.
@@ -70,30 +70,30 @@ pub fn begin(stars: bool, since: f32, leaving: bool, pin: Option<f32>) {
     XF.set(ID);
     LAYER.set(1.0);
     PANEL.set(None);
-    screen::set_popup(false);
-    screen::set_win(false);
+    motion::set_popup(false);
+    motion::set_win(false);
     SEEN_LEAVE.set(SEEN_LEAVE.get() || leaving);
     let since = match pin {
-        Some(p) if !leaving && SEEN_LEAVE.get() => (p - screen::PART_EXIT).max(0.0),
+        Some(p) if !leaving && SEEN_LEAVE.get() => (p - motion::PART_EXIT).max(0.0),
         _ => since,
     };
-    screen::set_arrival(if stars { since } else { f32::INFINITY }, leaving && stars);
+    motion::set_arrival(if stars { since } else { f32::INFINITY }, leaving && stars);
 }
 
 /// Makes this frame's screen a popup (#358) `since` seconds in (or into its exit): after `begin`. Reduced motion leaves its
 /// parts settled. SIGILS_PAGE_T=s holds the popup that follows a page change at s seconds in.
 pub fn popup(since: f32, leaving: bool, pin: Option<f32>) {
-    screen::set_popup(true);
+    motion::set_popup(true);
     let since = match pin {
         Some(p) if !leaving && SEEN_LEAVE.get() => p,
         _ => since,
     };
-    screen::set_arrival(if screen::reduced() { f32::INFINITY } else { since }, leaving);
+    motion::set_arrival(if motion::reduced() { f32::INFINITY } else { since }, leaving);
 }
 
-/// Makes this frame's popup Win (#359), after `popup`: its parts follow `screen::win_part_at`.
+/// Makes this frame's popup Win (#359), after `popup`: its parts follow `motion::win_part_at`.
 pub fn win() {
-    screen::set_win(true);
+    motion::set_win(true);
 }
 
 /// Makes `r` the part drawn next: its arrival becomes the transform, and its centre is where a star lands.
@@ -116,19 +116,19 @@ fn part_kind(i: usize, r: Rect, goal: bool) {
         d.resize(n, r.center());
         d[i] = r.center();
     });
-    let Part { alpha, scale, dy, trace } = screen::part_kind(i, goal);
+    let Part { alpha, scale, dy, trace } = motion::part_kind(i, goal);
     let m = Mock::new().m;
-    XF.set(Xf { id: alpha == 1.0 && scale == 1.0 && dy == 0.0 && trace == 1.0, a: alpha, s: scale, c: r.center(), dy: dy * m, trace, live: screen::part_live(i) });
+    XF.set(Xf { id: alpha == 1.0 && scale == 1.0 && dy == 0.0 && trace == 1.0, a: alpha, s: scale, c: r.center(), dy: dy * m, trace, live: motion::part_live(i) });
 }
 
 /// The current popup goal's expanding ring, 0 when it isn't running, and the current button's shine sweep, 0..1 (1 when settled).
 pub fn ring() -> f32 {
-    let (since, leaving) = screen::arrival();
-    screen::pop_ring(since, leaving, CUR.get())
+    let (since, leaving) = motion::arrival();
+    motion::pop_ring(since, leaving, CUR.get())
 }
 pub fn shine() -> f32 {
-    let (since, leaving) = screen::arrival();
-    if !screen::popup() || leaving { 1.0 } else { screen::pop_shine(since, CUR.get()) }
+    let (since, leaving) = motion::arrival();
+    if !motion::popup() || leaving { 1.0 } else { motion::pop_shine(since, CUR.get()) }
 }
 /// Back to drawing plain, outside any part.
 pub fn plain() {
@@ -158,13 +158,13 @@ pub fn forced<T>(f: impl FnOnce() -> T) -> T {
 pub fn end(jw: &Jewels, leaving: bool) {
     XF.set(ID);
     LAYER.set(1.0);
-    let (since, _) = screen::arrival();
+    let (since, _) = motion::arrival();
     if !since.is_finite() {
         return;
     }
-    if screen::popup() {
+    if motion::popup() {
         // Win's lights stand in for the falling star, so only its exit has one
-        if screen::win_on() && !leaving {
+        if motion::win_on() && !leaving {
             return;
         }
         return popup_star(jw, since, leaving);
@@ -176,14 +176,14 @@ pub fn end(jw: &Jewels, leaving: bool) {
     WAS_LEAVING.set(leaving);
     let from = FROM.with(|f| f.borrow().clone());
     let n = if leaving { from.len() } else { to.len() };
-    if from.is_empty() || n == 0 || (!leaving && since > screen::PART_ARRIVE) {
+    if from.is_empty() || n == 0 || (!leaving && since > motion::PART_ARRIVE) {
         return;
     }
     let m = Mock::new().m;
     let pts: Vec<(Vec2, f32)> = (0..n)
         .map(|i| {
             let src = from[i % from.len()];
-            let (k, a) = screen::star_at(since, leaving, i, i >= from.len());
+            let (k, a) = motion::star_at(since, leaving, i, i >= from.len());
             if leaving {
                 return (src, a);
             }
@@ -367,6 +367,6 @@ mod tests {
         assert_eq!(from(), 3);
         begin(false, 0.1, false, None);
         assert_eq!(from(), 0);
-        screen::set_arrival(f32::INFINITY, false);
+        motion::set_arrival(f32::INFINITY, false);
     }
 }
