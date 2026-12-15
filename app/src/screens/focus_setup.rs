@@ -97,7 +97,7 @@ const LEAN: [&str; 6] = ["a special gift", "a perfect dish", "golden eggs", "a s
 
 /// The colour poured, if the mana for it is still there.
 fn attuned(save: &Save) -> Option<usize> {
-    ATTUNE.get().filter(|&g| !naps(g) && save.garden.mana[g] >= coven_meta::garden::POUR)
+    ATTUNE.get().filter(|&g| woken(save, Wake::Ward) && !naps(g) && save.garden.mana[g] >= coven_meta::garden::POUR)
 }
 
 /// Rose and sun lean heart-gift tiers and golden produce, which nothing rolls yet (#447): their runes nap until then.
@@ -301,7 +301,7 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
     // a drag starts only on a real press in the ring band (not a finger still down from the tap that opened this
     // screen); macroquad keeps the emulated mouse down after a cancelled touch, so no touches means lifted
     let down = is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty());
-    let on_rune = (0..6).any(|i| (pointer() - parts::spell_rune_at(sc, rad, i)).length() < 26.0 * m);
+    let on_rune = !simple && (0..6).any(|i| (pointer() - parts::spell_rune_at(sc, rad, i)).length() < 26.0 * m);
     pick.1 = down && (pick.1 || pressed() && go && !on_rune && (0.55..1.45).contains(&(d.length() / rad)));
     if pick.1 {
         pick.0 = dial(pick.0, &mut pick.2, turn_at(d));
@@ -317,7 +317,9 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
         start.map(|s| (1.0 - (now - s) / POP_SECS).max(0.0))
     });
     parts::spell(jw, sc, rad, n as usize, 0, parts::Spell::Dial { socks: lit, pop }, now, m);
-    runes(jw, save, sc, rad, go, now, m);
+    if !simple {
+        runes(jw, save, sc, rad, go, now, m); // the attune picker waits for the Ward too (#1134)
+    }
     // the break: one moon a minute, no words
     waning_moons(k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
 
@@ -444,11 +446,25 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.garden.mana = [9; 6];
+        save.woke.push(Wake::Ward);
         let poured = |g| {
             ATTUNE.set(Some(g));
             attuned(&save)
         };
         assert_eq!((poured(0), poured(1), poured(2), poured(5)), (None, Some(1), None, Some(5)));
+        ATTUNE.set(None);
+    }
+
+    #[test]
+    fn the_simple_screen_pours_nothing_until_the_ward_wakes() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.garden.mana = [9; 6];
+        save.ladder = true;
+        ATTUNE.set(Some(1)); // a pour left over from a picker she cannot see yet
+        assert_eq!(attuned(&save), None, "no rune, no \u{b7} cost, no lean line while simple");
+        save.woke.push(Wake::Ward);
+        assert_eq!(attuned(&save), Some(1));
         ATTUNE.set(None);
     }
 
