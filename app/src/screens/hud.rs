@@ -178,7 +178,7 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     }
     let frac = left as f32 / pl.moves.max(1) as f32;
     let par = screens::par_frac(level_no, pl.moves);
-    screens::mana_orb(sc, 25.0 * m, frac, now, low, par.filter(|&p| p < frac), 0.55 * m);
+    screens::mana_orb(sc, 25.0 * m, frac, now, low, par.filter(|&p| p < frac), None, 0.55 * m);
     // below par is quiet: the last gold drains and a few gold motes rise out of the orb (none under reduced motion)
     if pl.par_lost.is_none() && par.is_some() && par_fizz_due(pl.hud_left, left, coven_meta::par::par(level_no), pl.game.won()) {
         pl.par_lost = Some(now);

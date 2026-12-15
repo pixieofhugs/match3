@@ -253,7 +253,11 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     let c = k.p(195.0, 300.0);
     let age = minute_age(lit, get_time()); // seconds since the newest star lit: each minute is a little moment
     let (clock, paid) = (clock_text(s.focus_secs.saturating_sub(s.active_secs(now))), format!("+{} moves", coven_meta::focus::moves_for(s.paid_min, s.rate)));
-    spell(jw, c, 150.0 * m, n, lit, Spell::Charging { age, orb: Some((&clock, &paid)) }, t, m);
+    let attune = s.attune.map(usize::from);
+    spell(jw, c, 150.0 * m, n, lit, Spell::Charging { age, orb: Some((&clock, &paid)), tint: attune }, t, m);
+    if let Some(g) = attune {
+        parts::attuned_rune(jw, spell_rune_at(c, 150.0 * m, g), g, m, t);
+    }
 
     // Bumbleina reading her glowing spell book, and what she says in her cloud: a tapped body charm's line, or the spell's and care lines
     chibi::draw(bee, chibi::Act::FocusRun, k.r(19.0, 470.0, 130.0, 130.0));
@@ -318,8 +322,8 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
             s.pause(now);
         }
     }
-    if Locket::new(k.p(272.0, 752.0), 30.0 * m, Gem::VIOLET).label("end early").draw(jw, &|c| icon::draw(Icon::Sparkle, c, 26.0 * m, WHITE)).tapped {
-        s.stop(now);
+    let end = Locket::new(k.p(272.0, 752.0), 30.0 * m, Gem::VIOLET).label("end early").draw(jw, &|c| icon::draw(Icon::Sparkle, c, 26.0 * m, WHITE)).tapped;
+    if end {
         ev = Some(Event::EndEarly);
     }
     if s.wandered_min > 0 {
@@ -328,6 +332,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     if !bell_on && Link::new("bell is off · turn on", k.p(195.0, 842.0), 13.0 * m, 0.5).draw().tapped {
 
         crate::platform::open_notification_settings();
+    }
+    if end {
+        save.end_early(now);
     }
     if let Some((i, c)) = tapped {
         super::body_charms::log(save, store, &charms[i], c, now);
