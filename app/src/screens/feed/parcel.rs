@@ -1,8 +1,8 @@
 //! The timed Feed parcel for #1057. The preview supplies the result that #447 will roll.
 use super::super::place::ease;
 use super::super::*;
-use crate::ui::theme::PARCEL_GOLD as GOLD;
 use crate::ui::light;
+use crate::ui::theme::PARCEL_GOLD as GOLD;
 use coven_meta::copy::Bumbleina;
 
 mod wrapping;
@@ -41,6 +41,7 @@ pub(crate) enum Beat {
 }
 
 pub(crate) struct Preview {
+    art: wrapping::Art,
     result: Gift,
     wrapping: usize,
     arrived: Option<f32>,
@@ -64,7 +65,20 @@ impl Preview {
     }
 
     fn new(result: Gift) -> Self {
-        Self { result, wrapping: 0, arrived: None, opened: None, previous: None, dismissed: false, first: true }
+        Self {
+            art: wrapping::Art::default(),
+            result,
+            wrapping: 0,
+            arrived: None,
+            opened: None,
+            previous: None,
+            dismissed: false,
+            first: true,
+        }
+    }
+
+    pub(crate) fn draw(&self, frame: Frame, jw: &Jewels, me: &Bumbleina) {
+        frame.draw(jw, me, &self.art);
     }
 
     pub(crate) fn frame(&mut self, now: f32, k: &Mock, sound: impl FnMut(Beat)) -> Option<Frame> {
@@ -159,7 +173,7 @@ impl Frame {
         })
     }
 
-    pub(crate) fn draw(self, jw: &Jewels, me: &Bumbleina) {
+    fn draw(self, jw: &Jewels, me: &Bumbleina, art: &wrapping::Art) {
         let k = Mock::new();
         let m = k.m;
         let arrival = ease(self.age / ARRIVE);
@@ -208,14 +222,13 @@ impl Frame {
         let width = 126. * m * scale;
         jw.glow(center, width * 0.86, fade(PINK, 0.18 * arrival));
         let rig = wrapping::Pose::new(center, width, squash, wob, open, self.calm, arrival);
-        Wrapping::with(self.wrapping, |wrap| {
-            let lip = wrap.mouth(&rig);
-            if revealed.is_some() {
-                spill(jw, lip, color, t, m, self.calm, self.result == Gift::Rare);
-                self.prize(jw, &k, lip, t, me);
-            }
-            wrap.draw(&rig, color);
-        });
+        let wrap = art.wrapping(self.wrapping);
+        let lip = wrap.mouth(&rig);
+        if revealed.is_some() {
+            spill(jw, lip, color, t, m, self.calm, self.result == Gift::Rare);
+            self.prize(jw, &k, lip, t, me, art);
+        }
+        wrap.draw(&rig, color);
         if self.open.is_none() && age >= ARRIVE {
             if !self.calm {
                 for i in 0..3 {
@@ -233,12 +246,12 @@ impl Frame {
         }
     }
 
-    fn prize(self, jw: &Jewels, k: &Mock, lip: Vec2, t: f32, me: &Bumbleina) {
+    fn prize(self, jw: &Jewels, k: &Mock, lip: Vec2, t: f32, me: &Bumbleina, art: &wrapping::Art) {
         let m = k.m;
         if self.result == Gift::Handmade {
             let u = ease(t / 0.93);
             let p = lip.lerp(k.p(195., 440.), if self.calm { 1. } else { u });
-            wrapping::outfit(jw, p, m, u);
+            art.outfit(jw, p, m, u);
         } else {
             let items: &[(usize, f32, f32)] = match self.result {
                 Gift::Two => &[(2, 139., 0.), (4, 251., 0.34)],

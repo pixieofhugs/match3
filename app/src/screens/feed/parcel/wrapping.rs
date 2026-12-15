@@ -64,16 +64,20 @@ pub(super) struct Wrapping {
     lip: f32,
 }
 
-thread_local! {
-    static WRAPS: [OnceCell<Wrapping>; CUTS.len()] = const { [const { OnceCell::new() }; CUTS.len()] };
-    static OVERALLS: OnceCell<Texture2D> = const { OnceCell::new() };
+#[derive(Default)]
+pub(super) struct Art {
+    wraps: [OnceCell<Wrapping>; CUTS.len()],
+    overalls: OnceCell<Texture2D>,
+}
+
+impl Art {
+    pub(super) fn wrapping(&self, index: usize) -> &Wrapping {
+        self.wraps[index].get_or_init(|| Wrapping::cut(&CUTS[index]))
+    }
 }
 
 impl Wrapping {
     pub(super) const COUNT: usize = CUTS.len();
-    pub(super) fn with(index: usize, f: impl FnOnce(&Self)) {
-        WRAPS.with(|slots| f(slots[index].get_or_init(|| Self::cut(&CUTS[index]))));
-    }
 
     fn cut(cut: &Cut) -> Self {
         let src = Image::from_file_with_format(cut.pixels, Some(ImageFormat::Png)).expect("gift wrapping");
@@ -225,24 +229,24 @@ impl Pose {
 
 /// Trace just the garment from the prototype overalls art, in the 300 × 438 reference frame.
 /// Straps and bib are separate strips so the neckline stays open on its luminous hanger.
-pub(super) fn outfit(jw: &Jewels, c: Vec2, m: f32, alpha: f32) {
-    use crate::ui::light::{arc, light};
-    let sc = 0.73 * m;
-    let point = |x, y| c + vec2(x - 150., y - 183.) * sc;
-    let shoulder = point(150., 88.);
-    let mut hook = arc(shoulder - vec2(0., 7.) * m, 5. * m, 5. * m, std::f32::consts::PI, TAU, 12);
-    hook.push(shoulder + vec2(0., 4.) * m);
-    light(&hook, 1., SILVER_PALE, alpha, m);
-    light(
-        &[point(111., 115.), shoulder + vec2(0., 4.) * m, point(189., 115.), point(111., 115.)],
-        1.,
-        SILVER_PALE,
-        alpha,
-        m,
-    );
-    jw.glow(c, 78. * m, fade(PINK, 0.35 * alpha));
-    OVERALLS.with(|slot| {
-        let tex = slot.get_or_init(|| {
+impl Art {
+    pub(super) fn outfit(&self, jw: &Jewels, c: Vec2, m: f32, alpha: f32) {
+        use crate::ui::light::{arc, light};
+        let sc = 0.73 * m;
+        let point = |x, y| c + vec2(x - 150., y - 183.) * sc;
+        let shoulder = point(150., 88.);
+        let mut hook = arc(shoulder - vec2(0., 7.) * m, 5. * m, 5. * m, std::f32::consts::PI, TAU, 12);
+        hook.push(shoulder + vec2(0., 4.) * m);
+        light(&hook, 1., SILVER_PALE, alpha, m);
+        light(
+            &[point(111., 115.), shoulder + vec2(0., 4.) * m, point(189., 115.), point(111., 115.)],
+            1.,
+            SILVER_PALE,
+            alpha,
+            m,
+        );
+        jw.glow(c, 78. * m, fade(PINK, 0.35 * alpha));
+        let tex = self.overalls.get_or_init(|| {
             Texture2D::from_file_with_format(
                 include_bytes!("../../../../art/bumbleina/body-overalls.png"),
                 Some(ImageFormat::Png),
@@ -275,5 +279,5 @@ pub(super) fn outfit(jw: &Jewels, c: Vec2, m: f32, alpha: f32) {
             }
         }
         draw_mesh(&mesh);
-    });
+    }
 }

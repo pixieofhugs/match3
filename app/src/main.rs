@@ -1227,8 +1227,10 @@ async fn main() {
     // the hidden pay-rate trial (#906): today's arm, and yesterday's numbers once per bonus day, kept out of desktop test runs
     let today = coven_meta::bonus::day(clock.now, screens::focus_done::local_offset(clock.now));
     save.set_day(today);
-    if let (false, Some(line)) = (test_run, coven_meta::trial::day_line(&log::read_all(&log::path()), today, screens::focus_done::local_offset(clock.now), save.trial.as_ref())) {
-        log::log("day", &line);
+    if !test_run {
+        if let Some(line) = coven_meta::trial::day_line(&log::read_all(&log::path()), today, screens::focus_done::local_offset(clock.now), save.trial.as_ref()) {
+            log::log("day", &line);
+        }
     }
     if let (Some(t), true) = (was_open, save.focus.as_ref().is_some_and(|s| s.ended.is_none())) {
         clock.resume_from(t); // the dead process's gap gets close_away + the screen log (#1022)
@@ -1900,7 +1902,7 @@ async fn main() {
                     &mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals], gift,
                 )));
                 SHOWN.set(shown);
-                if let Some(frame) = gift { frame.draw(&jw, &me); }
+                if let (Some(preview), Some(frame)) = (&gift_preview, gift) { preview.draw(frame, &jw, &me); }
             }
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::BarnPlace => evs.extend(screens::barn::draw(&mut save, &store, &jw)),
