@@ -104,7 +104,7 @@ fn bubble(art: [&Plants; 3], i: Ingredient, spot: Spot, c: Vec2, m: f32) {
         _ => {
             ui::light::dot(c, r, fade(NIGHT_DISC, 0.88)); // the art darkens to its shape
             let ring = ui::light::arc(c, r, r, 0.0, TAU, 20);
-            dotted(&ring[..ring.len() - 1], 4.0 * m, 0.8 * m, fade(SILVER, 0.7));
+            dotted(&ring, 4.0 * m, 0.8 * m, fade(SILVER, 0.7));
         }
     }
 }

@@ -75,7 +75,7 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, par: Option<f32>, t
             }
         }
     }
-    dotted(&circle_pts(c, r - 4.0 * m, 64), 5.0 * m, 0.6 * m, fade(SILVER, 0.35));
+    dotted_ring(&circle_pts(c, r - 4.0 * m, 64), 5.0 * m, 0.6 * m, fade(SILVER, 0.35));
     // the glass: a curved shine top-left, tapering at both ends, a small glint and a sky bounce at the bottom
     for (w, a) in [(4.0, 0.12), (2.5, 0.25), (1.5, 0.5)] {
         draw_arc(c.x, c.y, 48, r - 10.0 * m, 200.0 + (4.0 - w) * 6.0, w * m, 60.0 - (4.0 - w) * 12.0, fade(WHITE, a));
@@ -324,7 +324,7 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
     jw.glow(c, rad * (1.2 + 0.73 * f), GLOW_MANA.with_alpha(0.06 + 0.22 * f + 0.1 * surge));
     draw_circle_lines(c.x, c.y, rad * 1.08, 1.5 * m, fade(SILVER, 0.55));
     let turn = t * TAU / 240.0; // the dotted ring turns once every four minutes
-    dotted(&(0..160).map(|i| c + Vec2::from_angle(i as f32 * TAU / 160.0 + turn) * rad * 1.047).collect::<Vec<_>>(), 7.0 * m, 1.0 * m, fade(SILVER, 0.5));
+    dotted_ring(&(0..160).map(|i| c + Vec2::from_angle(i as f32 * TAU / 160.0 + turn) * rad * 1.047).collect::<Vec<_>>(), 7.0 * m, 1.0 * m, fade(SILVER, 0.5));
     draw_circle_lines(c.x, c.y, rad, 10.0 * u, fade(SILVER, 0.12));
     let star = |i: usize| c + Vec2::from_angle((i * 7 % n) as f32 / n as f32 * TAU - TAU / 4.0) * rad;
     let charging = matches!(state, Spell::Charging { .. });

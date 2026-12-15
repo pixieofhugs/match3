@@ -151,7 +151,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels, for_list:
             None => {
                 // an open hook: a dotted string and ring with a "+"
                 dotted(&[hook, at - vec2(0.0, 22.0 * m)], 4.0 * m, 0.7 * m, fade(SILVER, 0.4));
-                dotted(&(0..40).map(|i| at + Vec2::from_angle(i as f32 * TAU / 40.0) * 22.0 * m).collect::<Vec<_>>(), 5.0 * m, 1.0 * m, fade(SILVER, 0.7));
+                dotted_ring(&(0..40).map(|i| at + Vec2::from_angle(i as f32 * TAU / 40.0) * 22.0 * m).collect::<Vec<_>>(), 5.0 * m, 1.0 * m, fade(SILVER, 0.7));
                 text_mid(Style::Heading.px(24.0 * m).tint(SILVER), "+", at, 0.5);
             }
         }

@@ -175,7 +175,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
 
     let pc = k.p(MAIN_PLAY.x, MAIN_PLAY.y);
     let orbit: Vec<Vec2> = (0..120).map(|i| pc + Vec2::from_angle(i as f32 * TAU / 120.0 + now * 0.02) * MAIN_ORBIT * m).collect();
-    dotted(&orbit, 5.0 * m, 0.8 * m, fade(SILVER, 0.28));
+    dotted_ring(&orbit, 5.0 * m, 0.8 * m, fade(SILVER, 0.28));
     let [fc, hc, house, map] = MAIN_LOCKETS.map(|a| pc + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT * m);
     let lr = 35.0 * m;
     if Locket::new(fc, lr, Gem::SKY).label("focus").draw(jw, &|c| icon::stars(icon::Stars::Focus, c, m)).tapped {
