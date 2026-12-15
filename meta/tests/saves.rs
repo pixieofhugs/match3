@@ -38,6 +38,14 @@ fn progress_era_save_seeds_reached_from_wins() {
 }
 
 #[test]
+fn twelve_dish_era_save_keeps_its_dishes_and_gains_room_for_the_rest() {
+    let s = load("v1_twelve_dishes");
+    assert_eq!((s.kitchen.dishes[Dish::Punch as usize], s.kitchen.dishes.iter().sum::<u32>()), (1, 1));
+    assert_eq!(s.kitchen.dishes.len(), Dish::ALL.len());
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
+}
+
+#[test]
 fn current_save_loads_and_round_trips() {
     let s = load("v1_current");
     assert_eq!((s.bank.moves, s.progress.level(), s.garden.pots[2]), (77, 5, Some(Bud::Plant(Species::Daisy))));

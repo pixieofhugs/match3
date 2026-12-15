@@ -1433,7 +1433,7 @@ async fn main() {
     // those picks; SIGILS_KBOOK=1 opens the recipe book; SIGILS_KMOMENT=ms holds the dinner (or, setting a pot, the
     // cooking) moment that many ms in; SIGILS_KNEED=1 empties the milk (the milk recipes say "needs 1 milk");
     // SIGILS_KAGAIN=1 opens just after collecting corn chowder from the free burner (the plate says "cook ... again");
-    // with SIGILS_KITCHEN the book also holds soup, shortcake and chowder
+    // with SIGILS_KITCHEN the book also holds soup, shortcake, chowder, berry bowl and garden fritters (the last two have no art yet: plates)
     if let Some(n) = env("SIGILS_KITCHEN") {
         use coven_meta::{garden::Species::*, kitchen::*};
         save.garden.food.extend([Pumpkin, Strawberry, Corn, Corn, Kale, Tomato, Edamame, Peach, Blueberry, Cherry]);
@@ -1444,7 +1444,7 @@ async fn main() {
             save.kitchen.set(i, d, &mut save.garden, &mut save.barn, level);
         }
         save.kitchen.credit(n);
-        for d in [Dish::PumpkinSoup, Dish::Shortcake, Dish::CornChowder] {
+        for d in [Dish::PumpkinSoup, Dish::Shortcake, Dish::CornChowder, Dish::BerryBowl, Dish::GardenFritters] {
             if !save.kitchen.book.contains(&d) {
                 save.kitchen.book.push(d);
             }
