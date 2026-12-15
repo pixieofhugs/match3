@@ -9,8 +9,6 @@ settings|SIGILS_SCREEN=settings
 focussetup|SIGILS_SCREEN=focussetup
 focusrun|SIGILS_SCREEN=focusrun
 focusdone|SIGILS_SCREEN=focusdone
-potsheet-empty|SIGILS_SCREEN=potsheet
-potsheet-seeds|SIGILS_SCREEN=potsheet SIGILS_GARDEN=3 SIGILS_MINT=20
 bloom-empty|SIGILS_SCREEN=bloom
 bloom-ready|SIGILS_SCREEN=bloom SIGILS_GARDEN=3 SIGILS_BLOOM=0
 feed-empty|SIGILS_SCREEN=feed

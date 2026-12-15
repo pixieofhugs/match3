@@ -1911,6 +1911,7 @@ async fn main() {
                 bee.outfit = me.outfit as usize;
             }
             Screen::Onboard(beat) => evs.extend(screens::onboard::draw(beat, &mut me, &mut save, &store, &jw, &bee)),
+            Screen::SaveUnreadable => evs.extend(screens::save_unreadable::draw(&jw)),
             Screen::BreakOver => {
                 let was = gift;
                 evs.extend(screens::break_over::draw(&mut save, &store, clock.now, &mut one_more, &mut gift, &jw, &bee));
@@ -2059,7 +2060,6 @@ async fn main() {
                     Screen::Win => screens::win::draw(&pl, &b, (&save, levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
                     Screen::OutOfMoves => screens::lose::draw(&pl, paid.1, &jw, &bee),
                     Screen::BankEmpty => screens::bank_empty::draw(&jw, &bee, &save),
-                    Screen::SaveUnreadable => screens::save_unreadable::draw(&jw),
                     _ => None,
                 });
                 if mode == Screen::BankEmpty && !nudge {
