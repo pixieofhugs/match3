@@ -131,14 +131,11 @@ The magical resource that levels pay out. It comes in the gem colours, and each 
 _Avoid_: Star energy, star power
 
 **Fuel**:
-The first job of a mana colour: what its place runs on. Mint grows plants, violet grows crystals, amber fires the stove, sun lights an animal's lantern, rose feeds the heart, sky is rain.
+The first job of a mana colour: what its place runs on. Mint grows plants, violet grows crystals, amber fires the stove, sun lights an animal's lantern, rose feeds the heart, sky pays for research.
 
 **Attunement**:
 The second job: pour one colour into a focus session before it starts, and that session's lucky rolls lean toward that colour's kind of item. It raises odds and speeds pity, never guarantees, and the odds sheet shows the attuned odds. One colour per session, optional.
 _Avoid_: Buff, boost
-
-**Quicken**:
-Mana speeding up what is brewing (sky rain, #450); separate from attunement.
 
 ## Bumbleina
 

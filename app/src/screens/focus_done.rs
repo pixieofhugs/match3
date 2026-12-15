@@ -554,7 +554,7 @@ mod tests {
         assert_eq!(cloud_says(&[], 1, true), (lines("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)), "then a bloom");
         assert_eq!(cloud_says(&[], 0, true), (lines("that's okay!", "a stretch before we play?"), None), "then an early end (#980)");
         assert_eq!(cloud_says(&[], 0, false), (lines("break time!", "play with me?"), None));
-        assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::Bloom);
+        assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::GardenPlace);
         assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::GardenPlace);
     }
 
