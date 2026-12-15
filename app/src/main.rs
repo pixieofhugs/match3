@@ -175,6 +175,8 @@ struct Play {
     bonus: bool,
     /// When the last gold drained from the HUD orb, for its fizz (#1007).
     par_lost: Option<f32>,
+    /// The moves count the HUD drew last frame, so the fizz fires on the drop to par, not on a resume at par.
+    hud_left: Option<u32>,
     /// Seconds into the finale while it runs, and whether it is over (a loss has none).
     finale: Option<f32>,
     sparked: bool,
@@ -347,6 +349,7 @@ impl Play {
             spare: 0,
             bonus: false,
             par_lost: None,
+            hud_left: None,
             finale: None,
             sparked: false,
             dry: 0,
