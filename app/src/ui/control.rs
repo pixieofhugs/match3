@@ -2,6 +2,7 @@
 //! and every one answers taps through `tap`, so the tick and the hit size (at least `MIN_HIT` mock px) match on every
 //! screen. `header` is the one screen header (#594). A guard test (`app/tests/controls_only_in_kit.rs`) keeps hand-made
 //! buttons, titles and raw tap rects from growing in the screens.
+use crate::dev::dev;
 use crate::screens::why_not;
 use crate::ui::local::Local;
 use crate::ui::state::{self, scaled, Shape, State};
@@ -345,7 +346,7 @@ impl<'a> Plate<'a> {
         let r = scaled(self.r, self.state.scale(self.r.center()));
         let why = self.state.why();
         // SIGILS_BTNOFF=1: every plate drawn unavailable, for desktop shots
-        let on = if why.is_some() || std::env::var_os("SIGILS_BTNOFF").is_some() { 0.0 } else { self.lit.clamp(0.0, 1.0) };
+        let on = if why.is_some() || dev().btnoff.is_some() { 0.0 } else { self.lit.clamp(0.0, 1.0) };
         plate(jw, r, self.label, self.gem, on, now);
         if on < 1.0 {
             return if why.is_some() { tap(self.r, why) } else { Response::default() };

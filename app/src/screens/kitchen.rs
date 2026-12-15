@@ -144,12 +144,6 @@ pub fn pin_set(i: usize, picks: Picks) {
     MODE.set(Mode::Set);
 }
 
-/// Desktop testing: opens on burner `i` just after collecting `d` from it.
-pub fn pin_again(i: usize, d: Dish) {
-    PICK.set(i);
-    AGAIN.set(Some((i, d)));
-}
-
 /// Desktop testing: opens on the recipe book.
 pub fn pin_book() {
     MODE.set(Mode::Book);

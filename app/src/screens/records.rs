@@ -3,6 +3,7 @@
 //! onto the platter (or tap it) and its record joins the end of this place's stack and plays now: the tonearm lifts,
 //! the record drops and a gold ring flashes out, the arm settles back. Tap a disc in the stack to take it off; one
 //! always stays. Picking a place plays its record on the platter.
+use crate::dev::dev;
 use super::*;
 use crate::ui::local::Local;
 use crate::ui::light::{arc, dot, ease, light, ring};
@@ -251,7 +252,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
 
     // where it plays: Main's own lockets, smaller (the House for home, Play's spell for levels, the hourglass for focus)
     stage::part(1, k.r(8.0, 84.0, 374.0, 70.0));
-    let mut place = std::env::var("SIGILS_ROLE").ok().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse().ok()).unwrap_or(PLACE.get()).min(2);
+    let mut place = dev().role.clone().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse().ok()).unwrap_or(PLACE.get()).min(2);
     let lr = 25.0 * m;
     let sm = lr / 35.0;
     for (i, label) in PLACES.into_iter().enumerate() {

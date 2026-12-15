@@ -1,5 +1,6 @@
 //! FocusDone's sealed bonus as the spell's last cast (#651). The finished circle holds its gathered magic in the centre;
 //! a tap casts it, the magic is released, and "+n" flies into the total. SIGILS_SEALT=s pins the cast s seconds in.
+use crate::dev::dev;
 use super::*;
 use crate::ui::local::Local;
 use std::f32::consts::PI;
@@ -107,13 +108,13 @@ fn casting(jw: &Jewels, c: Vec2, rad: f32, e: f32, n: u32, t: f32, m: f32) {
 }
 
 fn elapsed(now: f32) -> f32 {
-    std::env::var("SIGILS_SEALT").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or_else(|| TAP.get().map_or(99.0, |s| now - s))
+    dev().sealt.clone().and_then(|v| v.parse::<f32>().ok()).unwrap_or_else(|| TAP.get().map_or(99.0, |s| now - s))
 }
 
 /// FocusDone's spell circle centre at `c` (radius `rad`): the gathered magic while the bonus waits, the cast once tapped.
 /// `to` is where the total line sits. True on the tap that casts it.
 pub fn hero(jw: &Jewels, c: Vec2, rad: f32, to: Vec2, roll: Option<u32>, now: f32, m: f32) -> bool {
-    if roll.is_none() && std::env::var("SIGILS_SEALT").is_err() {
+    if roll.is_none() && dev().sealt.is_none() {
         gathered(jw, c, rad, 0.0, 0.0, now, m);
         let tap = tapped(Rect::new(c.x - rad, c.y - rad, rad * 2.0, rad * 2.0));
         if tap {

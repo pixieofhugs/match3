@@ -1,5 +1,6 @@
 //! Playable #1062/#1063 motion study. A test bank supplies the two material payments
 //! and the first visit after focus until #448 supplies those events from the save.
+use crate::dev::dev;
 use crate::ui::motion;
 use super::*;
 use crate::ui::light;
@@ -58,7 +59,7 @@ pub(crate) struct Preview {
 impl Preview {
     pub(crate) fn from_env() -> Option<Self> {
         crate::store::test_bank()?;
-        let (visit, animal, shimmer) = match std::env::var("SIGILS_BARN").ok()?.as_str() {
+        let (visit, animal, shimmer) = match dev().barn.clone()?.as_str() {
             "build" => (Visit::Build, Animal::Cow, false),
             "build-shimmer" => (Visit::Build, Animal::Cow, true),
             "arrive" => (Visit::Enter, Animal::Cow, false),

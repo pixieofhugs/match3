@@ -1,4 +1,5 @@
 //! "Win" (#363, #406, from main.rs): the spell cast, its stamps, the road home and Next level.
+use crate::dev::dev;
 use crate::ui::motion;
 use super::*;
 use crate::ui::local::Local;
@@ -315,7 +316,7 @@ pub(crate) fn stamps_crossed(prev: f32, t: f32, n: usize) -> Vec<usize> {
 /// SIGILS_WIN_T pins Win's moment on a test bank, for shots.
 pub(crate) fn win_pin() -> Option<f32> {
     static PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
-    *PIN.get_or_init(|| std::env::var("SIGILS_WIN_T").ok().and_then(|v| v.parse().ok()).filter(|_| store::test_bank().is_some()))
+    *PIN.get_or_init(|| dev().win_t.clone().and_then(|v| v.parse().ok()).filter(|_| store::test_bank().is_some()))
 }
 /// The gather's clock: the prototype ran 2.15 s to the cast; Win's spell goes off at 0.45 s.
 const GATHER: f32 = 2.15;

@@ -1,4 +1,5 @@
 //! Phone calls into MainActivity through miniquad's JNI env; desktop gets stand-ins.
+use crate::dev::dev;
 use macroquad::time::get_time;
 use crate::ui::local::Local;
 use std::path::PathBuf;
@@ -197,7 +198,7 @@ pub fn has_usage_access() -> bool {
     #[cfg(target_os = "android")]
     return android::has_usage_access();
     #[cfg(not(target_os = "android"))]
-    std::env::var_os("SIGILS_NO_ACCESS").is_none()
+    dev().no_access.is_none()
 }
 
 pub fn open_usage_settings() {

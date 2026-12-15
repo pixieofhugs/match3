@@ -2,9 +2,9 @@
 //! `screen<TAB>phase<TAB>wall ms<TAB>work ms` (wall: since the last frame; work: our own CPU time in it, with the GL submit).
 //! - SIGILS_FRAMES=out.tsv walks every screen through its real transitions, then quits. `tools/perf/guard.sh` runs it
 //!   and checks a budget. Vsync is off, so a frame costs what it costs.
-//! - SIGILS_FRAMELOG=out.tsv only watches: every frame of a normal run is written as it happens (vsync stays on),
-//!   for hunting a hitch by hand, e.g. #343's Play to Win. A wall spike with no work spike is the GPU or compositor.
+//!   A wall spike with no work spike is the GPU or compositor.
 
+use crate::dev::dev;
 use crate::screen::{Flow, Screen};
 use coven_meta::focus::{Session, DEFAULT_PRESET};
 use macroquad::{time::get_time, window::get_internal_gl};
@@ -27,8 +27,6 @@ const LEG_DEADLINE: f64 = 30.0;
 
 pub struct Tour {
     out: String,
-    /// SIGILS_FRAMELOG: log each frame to `out` as it happens, walk nothing, never quit.
-    passive: bool,
     /// The start of this frame's own work, and what it came to by the submit.
     work0: f64,
     worked: f64,
@@ -46,12 +44,8 @@ pub struct Tour {
 
 impl Tour {
     pub fn from_env(test_run: bool) -> Option<Tour> {
-        let var = |k| std::env::var(k).ok().filter(|_| test_run);
-        let (out, passive) = var("SIGILS_FRAMES").map(|o| (o, false)).or_else(|| var("SIGILS_FRAMELOG").map(|o| (o, true)))?;
-        if passive {
-            std::fs::write(&out, "").expect("SIGILS_FRAMELOG file");
-        }
-        Some(Tour { out, passive, work0: get_time(), worked: 0.0, log: String::new(), next: 0, last: get_time(), start: get_time(), settled: None, leg: None, timing: None })
+        let out = dev().frames.clone().filter(|_| test_run)?;
+        Some(Tour { out, work0: get_time(), worked: 0.0, log: String::new(), next: 0, last: get_time(), start: get_time(), settled: None, leg: None, timing: None })
     }
 
     /// Call once a frame, before drawing: logs the frame that just ended and starts the next leg when it's time.
@@ -59,19 +53,13 @@ impl Tour {
         let now = get_time();
         if let Some((screen, phase)) = self.timing.take() {
             let row = format!("{screen}\t{phase}\t{:.3}\t{:.3}\n", (now - self.last) * 1000.0, self.worked * 1000.0);
-            if self.passive {
-                use std::io::Write;
-                // unbuffered: shot() and the tour exit with process::exit, which would drop a buffer's tail
-                let _ = std::fs::OpenOptions::new().append(true).open(&self.out).and_then(|mut f| f.write_all(row.as_bytes()));
-            } else {
-                self.log.push_str(&row);
-            }
+            self.log.push_str(&row);
         }
         self.last = now;
         if now - self.start < WARM {
             return;
         }
-        if !self.passive && phase(flow.going.is_some(), flow.arriving(mode)) == "idle" {
+        if phase(flow.going.is_some(), flow.arriving(mode)) == "idle" {
             self.leg = None;
             let since = *self.settled.get_or_insert(now);
             if now - since > DWELL {
