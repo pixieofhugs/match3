@@ -1854,7 +1854,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today) && save.journal_declined != Some(today);
-                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
+                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -2249,6 +2249,9 @@ async fn main() {
                 save.today.mark_nudged();
                 store.write(&save);
             }
+            if visits_place(to) {
+                save.wins_since_place = 0; // she visited a place (#904)
+            }
             mode = to;
         }
         let board = over_board(mode);
@@ -2637,8 +2640,20 @@ fn next_slots(mode: Screen, hard: bool, t: &Turns, r: &Records) -> Vec<usize> {
     focus.into_iter().chain([next_board, up_next(&r.stack(records::HOME), t.home)]).collect()
 }
 
+/// Screens that reset the Win plate's place counter: the places, and Win's harvest/feed plates (#904).
+fn visits_place(to: Screen) -> bool {
+    matches!(to, Screen::GardenPlace | Screen::KitchenPlace | Screen::BarnPlace | Screen::CavesPlace | Screen::Bloom | Screen::Feed)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn harvest_and_feed_count_as_a_place_visit() {
+        let _serial = crate::ui::local::serial();
+        use super::{visits_place, Screen};
+        assert!(visits_place(Screen::Bloom) && visits_place(Screen::Feed) && visits_place(Screen::GardenPlace));
+        assert!(!visits_place(Screen::Main) && !visits_place(Screen::Play));
+    }
     #[test]
     fn fall_runs_0_at_the_top_row_to_1_at_the_bottom() {
         let _serial = crate::ui::local::serial();
