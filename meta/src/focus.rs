@@ -98,6 +98,9 @@ pub struct Session {
     /// The break's welcome-back spell was cast (#301): one per break.
     #[serde(default)]
     pub welcomed: bool,
+    /// This session's break list (#898), by body charm name, at most 4; empty on a save from before it (the last picks then).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub charms: Vec<String>,
 }
 
 impl Session {
@@ -118,6 +121,7 @@ impl Session {
             awake: vec![],
             awake_since: None,
             welcomed: false,
+            charms: vec![],
         }
     }
 

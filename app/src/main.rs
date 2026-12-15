@@ -1783,7 +1783,7 @@ async fn main() {
             (clock.down, _) = (false, face_down.stop());
             missed_logged = false;
         }
-        for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), save.body_charms.garland.len()) {
+        for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), save.session_charms().len()) {
             log::log(ev, &fields);
         }
         let art = chibi::Art::worn(&me); // the wardrobe's pick, else her title's (Create's draft included)

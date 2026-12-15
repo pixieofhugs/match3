@@ -285,7 +285,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
 
     // her body charms on the garland (#301): a tap logs one and pays its +1; the one her care line asks for glows
     let off = super::focus_done::local_offset(now);
-    let charms = save.body_charms.garland.clone();
+    let charms = save.session_charms();
     let just = cheer.as_ref().map(|c| c[0].clone());
     let look = |i: usize| {
         let c = &charms[i];

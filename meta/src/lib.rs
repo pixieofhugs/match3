@@ -246,6 +246,12 @@ impl Save {
     pub fn roll_due(&self) -> bool {
         self.focus.as_ref().and_then(|s| s.bonus.as_ref()).is_some_and(|b| b.roll_due)
     }
+    /// The body charms this session's break list holds (#898): what FocusRun hangs, the break asks about and pays.
+    /// A session saved before the list existed takes the last picks.
+    pub fn session_charms(&self) -> Vec<body_charm::BodyCharm> {
+        let names = self.focus.as_ref().map_or(&[][..], |s| &s.charms[..]);
+        Some(self.body_charms.resolve(names)).filter(|v| !v.is_empty()).unwrap_or_else(|| self.body_charms.picked())
+    }
     /// Starts a focus session. The old session's unbroken seal is broken first, so replacing it never loses the roll.
     /// Returns the seal's paid amount, if there was one to break.
     pub fn begin(&mut self, now: u64, p: focus::Preset) -> Option<u32> {
@@ -253,6 +259,7 @@ impl Save {
         self.today.new_stretch();
         let mut s = focus::Session::start(now, p);
         s.rate = self.pay_rate;
+        s.charms = self.body_charms.picked().into_iter().map(|c| c.name).collect();
         self.focus = Some(s);
         paid
     }
@@ -338,6 +345,29 @@ impl Default for Save {
 mod tests {
     use super::*;
     use coven_core::{parse, Game};
+
+    #[test]
+    fn a_break_list_of_laundry_and_stretch_pays_only_those() {
+        let mut s = Save::new();
+        s.body_charms.hang(body_charm::BodyCharm::new("laundry", body_charm::Glyph::Washer, 0));
+        let b = &mut s.body_charms;
+        assert!(b.drop_pick("water") && b.drop_pick("breathe") && b.drop_pick("walk") && b.add_pick("laundry"));
+        s.begin(1_000_000, focus::DEFAULT_PRESET);
+        assert_eq!(s.focus.as_ref().unwrap().charms, ["stretch", "laundry"]);
+        // what the break asks about and pays is the session's list: tapping each one pays only those two colours
+        for c in s.session_charms() {
+            s.body_charms.log(&c, 1_000_100, 0, &mut s.garden.mana);
+        }
+        assert_eq!(s.garden.mana, [1, 0, 1, 0, 0, 0], "laundry rose, stretch sun; no water, breathe or walk");
+    }
+
+    #[test]
+    fn a_session_saved_before_the_break_list_takes_the_last_picks() {
+        let mut s = Save::new();
+        s.focus = Some(focus::Session::start(1_000_000, focus::DEFAULT_PRESET));
+        assert!(s.focus.as_ref().unwrap().charms.is_empty());
+        assert_eq!(s.session_charms().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["water", "stretch", "breathe", "walk"]);
+    }
 
     #[test]
     fn short_tables_in_an_old_save_load_and_keep_their_entries() {
