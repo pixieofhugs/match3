@@ -36,6 +36,8 @@ const GOOD_GROUND: [f32; 4] = [0.84, 1.0, 1.0, 1.0];
 static PICK: Local<usize> = Local::new(0);
 /// The home whose building or arrival fills the screen (#448), from tapping its locket or from an arrival due on opening.
 static HOME: Local<Option<Animal>> = Local::new(None);
+/// A home Research's "build it" asked for (#577), shown when the Barn next opens.
+static ASKED: Local<Option<Animal>> = Local::new(None);
 /// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
 static OPEN: Local<f64> = Local::new(-9.0);
 /// The animal shown before, and when the pick changed, for the cross-fade.
@@ -72,12 +74,17 @@ thread_local! {
 
 /// The Barn is opening: its lockets bloom in and its animal pops in from now (or held `held` seconds in, for shots).
 pub fn open(held: Option<f32>, ready: Option<Animal>, due: Option<Animal>) {
-    HOME.set(due); // an animal whose focus has come walks in first
+    HOME.set(due.or(ASKED.take())); // an animal whose focus has come walks in first
     if let Some(a) = ready {
         PICK.set(a as usize); // the first animal with a basket; else the last pick stays
     }
     OPEN.set(get_time());
     HELD.set(held);
+}
+
+/// Research's "build it": the Barn opens on `a`'s home view.
+pub fn ask_home(a: Animal) {
+    ASKED.set(Some(a));
 }
 
 /// Desktop testing: opens `a`'s home view without a tap.
