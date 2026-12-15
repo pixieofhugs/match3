@@ -1466,7 +1466,7 @@ async fn main() {
     // the Feed screen's (food card, last gift, tapped this visit)
     let mut gift_preview = screens::feed::parcel::Preview::from_env();
     let mut barn_home = screens::barn::homecoming::Homecoming::new();
-    let mut feed_pick = (0, None, false);
+    let mut feed_pick = screens::feed::FeedPick::default();
     let mut life = log::Life::new(settled);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
     let mut gift_restarts = 0u8; // free "start over"s this gift has used
@@ -1772,7 +1772,7 @@ async fn main() {
             }
             y += step;
         }
-        (out, pts, 0usize, 0u8, get_time(), mode, save.clone(), 0usize, (false, None::<String>), String::new(), (feed_pick, focus_pick, herb, me.clone()))
+        tour::Ghost { out, pts, tap: 0, phase: 0, since: get_time(), mode, save: save.clone(), sfx: 0, seen: (false, None), log: String::new(), picks: tour::Picks { feed: feed_pick, focus: focus_pick, herb, me: me.clone() } }
     });
     let mut tour = tour::Tour::from_env(test_run);
     loop {
@@ -1782,13 +1782,13 @@ async fn main() {
         fake_taps();
         ui::text::set_hand(me.hand as usize); // Create's picks show live; leaving Create unsaved puts it back
         ui::text::warm();
-        if let Some((out, pts, k, phase, t0, m0, s0, sfx0, seen, log_, locals)) = ghost.as_mut() {
+        if let Some(tour::Ghost { out, pts, tap: k, phase, since: t0, mode: m0, save: s0, sfx: sfx0, seen, log: log_, picks: locals }) = ghost.as_mut() {
             let now = get_time();
             let idle = flow.going.is_none() && !flow.busy(mode) && !SHOWN.get().1;
             if *phase == 0 && idle && now - *t0 > if *k == 0 { 2.5 } else { 0.35 } {
                 if *k == 0 {
                     // the opening state is whatever settled, so SIGILS_END's Win and Lose count too
-                    (*m0, *s0, *locals) = (mode, save.clone(), (feed_pick, focus_pick, herb, me.clone()));
+                    (*m0, *s0, *locals) = (mode, save.clone(), tour::Picks { feed: feed_pick, focus: focus_pick, herb, me: me.clone() });
                     ghost_snap = Some((pl.clone(), idx, seed, clock.clone(), nudge, one_more, paid));
                 }
                 *sfx0 = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed);
@@ -1808,7 +1808,7 @@ async fn main() {
                 if now - *t0 > 0.6 {
                     let sound = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed) > *sfx0;
                     let saved = save != *s0;
-                    let picked = (feed_pick.0, focus_pick, herb, me.clone()) != (locals.0.0, locals.1, locals.2, locals.3.clone());
+                    let picked = (feed_pick.food, focus_pick, herb, me.clone()) != (locals.feed.food, locals.focus, locals.herb, locals.me.clone());
                     let (x, y) = pts[*k];
                     log_.push_str(&format!("{x}\t{y}\t{}\t{}\t{}\t{}\t{}\t{:?}\n", seen.0 as u8, sound as u8, seen.1.is_some() as u8, saved as u8, picked as u8, seen.1.clone().unwrap_or_default()));
                     // reset to the opening state
@@ -1817,7 +1817,7 @@ async fn main() {
                         screens::kitchen::open(s0, Some(9.0)); // its mode and picks are thread-locals the reset doesn't restore; held past the opening so lockets take taps
                     }
                     save = s0.clone();
-                    (feed_pick, focus_pick, herb, me) = locals.clone();
+                    tour::Picks { feed: feed_pick, focus: focus_pick, herb, me } = locals.clone();
                     if let Some(s) = ghost_snap.clone() {
                         (pl, idx, seed, clock, nudge, one_more, paid) = s;
                         clock.rebase();
@@ -1952,7 +1952,7 @@ async fn main() {
             pose(shown);
         }
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
-        feed_pick.2 = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
+        feed_pick.tapped = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
         // the accelerometer runs on FocusSetup (#726), and the whole session, cast or not: face down, the break counts (#301, #1030)
         let on_break = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) == coven_meta::focus::Phase::OnBreak);
         let in_session = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) != coven_meta::focus::Phase::Done);
