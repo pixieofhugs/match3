@@ -170,6 +170,10 @@ struct Play {
     soft: bool,
     /// The leftover moves when the level was won (#869): the spare sparks the finale bursts and the Win card shows.
     spare: u32,
+    /// Par beaten on this win (#1007): the seed came one tier rarer and Win says so.
+    bonus: bool,
+    /// When the last gold drained from the HUD orb, for its fizz (#1007).
+    par_lost: Option<f32>,
     /// Seconds into the finale while it runs, and whether it is over (a loss has none).
     finale: Option<f32>,
     sparked: bool,
@@ -205,6 +209,7 @@ fn end_due(pl: &mut Play) -> Option<bool> {
 fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) -> Option<(Option<coven_meta::garden::Species>, [u32; 6])> {
     if pl.game.won() && !pl.credited {
         (pl.credited, save.run, pl.spare) = (true, None, pl.game.moves_left);
+        pl.bonus = coven_meta::par::beaten(idx + 1, pl.spare);
         let (s, mana) = save.level_won(idx, pl.game.cleared, seed, pl.game.moves_left);
         return Some((Some(s), mana));
     }
@@ -329,6 +334,8 @@ impl Play {
             guide: None,
             soft: false,
             spare: 0,
+            bonus: false,
+            par_lost: None,
             finale: None,
             sparked: false,
             dry: 0,
@@ -1253,13 +1260,14 @@ async fn main() {
             first => first,
         },
     };
+    // SIGILS_MOVES=n leaves n moves on the board: shots of the finale, the stamps and the orb against par
+    if let Some(n) = std::env::var("SIGILS_MOVES").ok().and_then(|v| v.parse().ok()).filter(|_| test_run) {
+        pl.game.moves_left = n;
+    }
     match end_hook(test_run, std::env::var("SIGILS_END").ok()) {
         Some(true) => {
             pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
-            // SIGILS_MOVES=n leaves n moves, SIGILS_CLEARED=a,b,c,.. the gems cleared per colour: shots of the finale and the stamps
-            if let Some(n) = std::env::var("SIGILS_MOVES").ok().and_then(|v| v.parse().ok()) {
-                pl.game.moves_left = n;
-            }
+            // SIGILS_CLEARED=a,b,c,.. the gems cleared per colour: shots of the finale and the stamps
             for (c, n) in std::env::var("SIGILS_CLEARED").iter().flat_map(|v| v.split(',')).enumerate().take(6) {
                 pl.game.cleared[c] = n.parse().unwrap_or(0);
             }
@@ -1944,7 +1952,7 @@ async fn main() {
                     if let Some(first) = end_due(&mut pl) {
                         if first {
                             let left = pl.game.goal_left();
-                            log::log("end", &format!("level={} won={} moves_left={} goals_left={left}", idx + 1, pl.game.won() as u8, if pl.game.won() { pl.spare } else { pl.game.moves_left }));
+                            log::log("end", &format!("level={} won={} moves_left={} par={} goals_left={left}", idx + 1, pl.game.won() as u8, if pl.game.won() { pl.spare } else { pl.game.moves_left }, coven_meta::par::par(idx + 1)));
                             pl.end_t = 0.0;
                             if pl.game.won() {
                                 platform::buzz(pl.buzz, platform::Buzz::Win);

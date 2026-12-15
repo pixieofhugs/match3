@@ -175,7 +175,16 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     if low > 0.0 {
         jw.glow(sc, 40.0 * m, fade(PINK, 0.6 * low));
     }
-    screens::mana_orb(sc, 25.0 * m, left as f32 / pl.moves.max(1) as f32, now, low, 0.55 * m);
+    let frac = left as f32 / pl.moves.max(1) as f32;
+    let par = screens::par_frac(level_no, pl.moves);
+    screens::mana_orb(sc, 25.0 * m, frac, now, low, par.filter(|&p| p < frac), 0.55 * m);
+    // below par is quiet: the last gold drains and a few gold motes rise out of the orb (none under reduced motion)
+    if pl.par_lost.is_none() && !pl.game.won() && par.is_some() && left + 1 == coven_meta::par::par(level_no) {
+        pl.par_lost = Some(now);
+    }
+    if let Some(at) = pl.par_lost.filter(|_| !screen::reduced()) {
+        screens::par_fizz(jw, sc, 25.0 * m, frac, now - at, m);
+    }
     text(Style::Body.px(26.0 * m).tint(CREAM_PALE), &left.to_string(), vec2(sc.x, sc.y + 6.0 * m), 0.5); // Body face: the moves count reads plainer than Display
     text(Style::Caption.px(9.5 * m).tint(SILVER), "moves", vec2(sc.x, sc.y + 18.0 * m), 0.5);
 

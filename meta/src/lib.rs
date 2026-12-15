@@ -35,6 +35,7 @@ pub mod garden;
 pub mod journal;
 pub mod kitchen;
 pub mod level_pay;
+pub mod par;
 pub mod readout;
 pub mod records;
 pub mod reunion;
@@ -200,7 +201,7 @@ impl Save {
     /// A level won: the garden pays and the kingdom steps on. Its `moves_left` were never drawn (each swap drew its own),
     /// so they stay in the bank and pay again as spare sparks: one bonus mana each (#853). Returns the garden's pay.
     pub fn level_won(&mut self, idx: usize, cleared: [u32; 6], roll: u64, moves_left: u32) -> (garden::Species, [u32; 6]) {
-        let paid = self.garden.win(cleared, roll, self.progress.level(), moves_left);
+        let paid = self.garden.win_par(cleared, roll, self.progress.level(), moves_left, par::beaten(idx + 1, moves_left));
         self.progress.won(idx); // one step up the road home
         paid
     }

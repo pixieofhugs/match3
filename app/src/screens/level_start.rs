@@ -45,7 +45,8 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
     backdrop(SCRIM.with_alpha(0.55)); // no card, so the board sits further back
     // the popup's parts arrive in turn (#358): the frame, title, spell, each goal, the garland, the button
     let items = goal_items(pl, true);
-    let g0 = 3 + items.len();
+    let bonus = screens::par_frac(level, pl.game.moves_left).is_some() as usize; // the par bonus slot after the goals (#1007)
+    let g0 = 3 + items.len() + bonus;
     // each picked charm's piece glows on the dimmed board at the cell it will land on (#428)
     for &(i, _) in pl.charm_at.iter().flatten() {
         let (c, pulse) = (b.center(i), 0.5 + 0.5 * (now * 4.0).sin());
@@ -71,8 +72,16 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
     let c = k.p(195.0, 290.0);
     stage::part(2, Rect::new(c.x - 100.0 * m, c.y - 100.0 * m, 200.0 * m, 200.0 * m));
     screens::spell(jw, c, 96.0 * m, 10, 0, screens::Spell::Unlit(Some((&pl.game.moves_left.to_string(), moves_caption(bank)))), now, m);
+    // above par the full orb's mana is gold (#1007): the glass drawn over the empty one, its count in white
+    let par = screens::par_frac(level, pl.game.moves_left);
+    if par.is_some() {
+        let u = 96.0 * m / 150.0;
+        screens::mana_orb(c, 74.0 * u, 1.0, now, 0.0, par, u);
+        text(Style::BigNumber.px(0.253 * 96.0 * m).tint(WHITE).drop(Drop::Mana(2.0)), &pl.game.moves_left.to_string(), vec2(c.x, c.y + 0.04 * 96.0 * m), 0.5);
+        text(Style::Body.px(0.113 * 96.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), moves_caption(bank), vec2(c.x, c.y + 0.227 * 96.0 * m), 0.5);
+    }
     // what the spell needs: each goal's art and "×n" (brambles say "clear all" under theirs)
-    let (n, step) = (items.len() as f32, fit_step(96.0, items.len(), GOAL_SPAN));
+    let (n, step) = ((items.len() + bonus) as f32, fit_step(96.0, items.len() + bonus, GOAL_SPAN));
     let size = if items.len() > 5 { 15.0 } else { 20.0 };
     for (i, (icon, label)) in items.iter().enumerate() {
         let x = k.p(195.0 + (i as f32 - (n - 1.0) / 2.0) * step, 0.0).x;
@@ -91,6 +100,11 @@ pub(crate) fn draw(pl: &mut Play, level: usize, hard: bool, jw: &Jewels, satchel
             stage::plain();
             stage::draw_poly_lines(at.x, at.y - 10.8 * m, 40, (6.0 + 22.0 * ring) * 1.8 * m, 0.0, 1.5 * m, fade(WHITE, 1.0 - ring));
         }
+    }
+    if bonus == 1 {
+        let at = vec2(k.p(195.0 + (items.len() as f32 - (n - 1.0) / 2.0) * step, 0.0).x, k.p(0.0, 422.0).y);
+        stage::goal(3 + items.len(), Rect::new(at.x - 30.0 * m, at.y - 28.0 * m, 60.0 * m, 70.0 * m));
+        screens::par_bonus(jw, at, now, m);
     }
     // the satchel's charms hang from a garland: tap one to take it in (it glows gold); it is spent when Cast starts
     stage::part(g0, k.r(60.0, 440.0, 270.0, 110.0));
