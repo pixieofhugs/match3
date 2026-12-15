@@ -99,12 +99,14 @@ mod tests {
 
     #[test]
     fn a_press_must_start_on_a_counting_locket() {
+        let _serial = crate::ui::local::serial();
         assert!(Sweep::start(vec2(250.0, 0.0), 100.0, over).is_none());
         assert!(Sweep::start(vec2(50.0, 0.0), 100.0, over).is_some());
     }
 
     #[test]
     fn a_small_move_stays_a_tap_and_a_big_one_sweeps_from_the_start() {
+        let _serial = crate::ui::local::serial();
         let mut s = Sweep::start(vec2(50.0, 0.0), 100.0, over).unwrap();
         assert!(s.feed(vec2(70.0, 0.0), over).is_empty() && !s.sweeping());
         assert_eq!(s.feed(vec2(90.0, 0.0), over), vec![0]);
@@ -113,6 +115,7 @@ mod tests {
 
     #[test]
     fn a_sweep_collects_each_counting_locket_once_skipping_the_rest_even_in_a_flick() {
+        let _serial = crate::ui::local::serial();
         let mut s = Sweep::start(vec2(50.0, 0.0), 100.0, over).unwrap();
         assert_eq!(s.feed(vec2(480.0, 0.0), over), vec![0, 1, 3, 4]);
         assert!(s.feed(vec2(60.0, 0.0), over).is_empty(), "back over them gathers nothing twice");
@@ -120,6 +123,7 @@ mod tests {
 
     #[test]
     fn drive_tells_a_tap_from_a_sweep_keeps_active_on_the_lift_and_stops_when_pick_says_so() {
+        let _serial = crate::ui::local::serial();
         let (mut slot, mut got) = (None, vec![]);
         let f = drive(&mut slot, true, vec2(50.0, 0.0), true, 100.0, over, |_| true);
         assert!(f.began && f.active && f.lifted.is_none());

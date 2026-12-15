@@ -6,12 +6,13 @@ use crate::*;
 pub mod apps;
 pub mod bank_empty;
 pub mod barn;
-pub mod bloom;
+pub mod coop_study;
 pub mod board;
 pub mod body_charms;
 pub mod break_over;
 pub mod caves;
 pub mod create;
+pub mod dish_wish;
 pub mod editor;
 pub mod feed;
 pub mod focus_done;
@@ -35,11 +36,14 @@ pub mod main_screen;
 pub mod pause;
 pub mod onboard;
 pub mod place;
+pub mod recipe_reveal;
 pub mod poke;
-pub mod pot_sheet;
+pub mod cup;
 pub mod records;
 mod runes;
+pub mod home;
 pub mod reunion;
+pub mod save_unreadable;
 pub mod settings;
 pub mod stop_nudge;
 pub mod stats;
@@ -49,7 +53,7 @@ pub mod thoughts;
 pub mod wardrobe;
 pub mod win;
 
-pub use coven_meta::garden::{name as colour_name, GEM_NAMES, MANA};
+pub use coven_meta::garden::{name as colour_name, MANA, STARSHINE_NAME};
 pub use crate::ui::voice::*;
 
 /// A filled quad whose near edge `a`–`b` is `ca` and far edge `c`–`d` is `cd` (corners in order a, b, c, d).
@@ -99,22 +103,16 @@ pub fn written(k: &Mock, r: Rect, deg: f32, lines: &[(Style, &str, f32, Color, f
 
 /// Bumbleina's want (#14) in her words, from assets/bumbleina.txt.
 pub fn wish(me: &coven_meta::copy::Bumbleina, lines: &coven_meta::journal::Lines, save: &coven_meta::Save) -> String {
-    save.want.map(|w| me.fill(&lines.want(w))).unwrap_or_default()
+    match save.wish() {
+        Some(coven_meta::want::Want::Crop(w)) => me.fill(&lines.want(w)),
+        _ => String::new(), // a dish wish is the card's picture, with no words
+    }
 }
 
 /// Bumbleina's arched picture frame: a `.sv` with a round top and a lavender glow inside.
 fn arch(jw: &Jewels, r: Rect, m: f32) {
     sv(r, r.w / 2.0, m);
     jw.glow(vec2(r.center().x, r.y + r.h * 0.35), r.w * 0.75, GLOW_LAVENDER.with_alpha(0.3));
-}
-
-/// Light rays turning about `at` once every 60s (Bloom, ElementIntro).
-fn rays(at: Vec2, width: f32, len: f32, now: f32) {
-    for i in 0..9 {
-        let a = (i as f32 * 40.0).to_radians() + now * TAU / 60.0;
-        let (d, n) = (Vec2::from_angle(a + TAU / 4.0), Vec2::from_angle(a) * width / 2.0);
-        quad(at - n, at + n, at + n + d * len, at - n + d * len, SILVER_LINE.with_alpha(0.22), SILVER_LINE.with_alpha(0.0));
-    }
 }
 
 /// A bottom sheet whose top edge is at mockup y `top`; it runs past the bottom so only its top corners show.
@@ -134,20 +132,6 @@ fn outside(p: Vec2, sheet_y: f32, keep: Rect) -> bool {
     p.y < sheet_y && !keep.contains(p)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn outside_is_the_dimmed_area_minus_keep() {
-        let none = Rect::default();
-        assert!(outside(vec2(10.0, 99.0), 100.0, none));
-        assert!(!outside(vec2(10.0, 100.0), 100.0, none));
-        let her = Rect::new(135.0, 46.0, 120.0, 50.0); // a tap on her pokes, never closes (#278)
-        assert!(!outside(vec2(195.0, 70.0), 100.0, her));
-        assert!(outside(vec2(20.0, 70.0), 100.0, her));
-    }
-}
 
 /// `n` cream rays `len` long, turning slowly about `c`.
 pub fn cream_rays(c: Vec2, len: f32, n: usize, a: f32, t: f32) {
@@ -155,5 +139,21 @@ pub fn cream_rays(c: Vec2, len: f32, n: usize, a: f32, t: f32) {
         let ang = i as f32 * TAU / n as f32 + t * 0.08;
         let (d, side) = (Vec2::from_angle(ang), Vec2::from_angle(ang + TAU / 4.0) * len * 0.06);
         draw_triangle(c + side, c - side, c + d * len * (0.8 + 0.2 * (t * 1.3 + i as f32).sin()), fade(CREAM_GLOW, a * 0.22));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn outside_is_the_dimmed_area_minus_keep() {
+        let _serial = crate::ui::local::serial();
+        let none = Rect::default();
+        assert!(outside(vec2(10.0, 99.0), 100.0, none));
+        assert!(!outside(vec2(10.0, 100.0), 100.0, none));
+        let her = Rect::new(135.0, 46.0, 120.0, 50.0); // a tap on her pokes, never closes (#278)
+        assert!(!outside(vec2(195.0, 70.0), 100.0, her));
+        assert!(outside(vec2(20.0, 70.0), 100.0, her));
     }
 }

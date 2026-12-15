@@ -1,7 +1,8 @@
 //! Bumbleina's thought bubble on Main (#661): one thought at a time. Trail puffs pop in, the cloud grows and its words
 //! fade up; after a few seconds it bursts into drifting puffs, rests a moment, and the next thought comes. Only the bubble moves.
+use crate::ui::{light, motion};
 use super::*;
-use std::cell::Cell;
+use crate::ui::local::Local;
 
 const PUFFS: [f32; 3] = [0.0, 0.08, 0.16];
 const GROW: (f32, f32) = (0.24, 0.35);
@@ -9,8 +10,7 @@ const WORDS: f32 = 0.59;
 /// Seconds from the first puff to the burst.
 const HOLD: f32 = 6.0;
 const POOF: f32 = 0.3;
-const BURST: usize = 7;
-/// Calm pages (`screen::reduced`): the whole cloud fades in over this, and out over `POOF`.
+/// Calm pages (`motion::reduced`): the whole cloud fades in over this, and out over `POOF`.
 const CALM_IN: f32 = 0.3;
 /// The most the cycle moves in one frame: a hitch pauses it, so no beat (the burst is only 0.3 s) is ever jumped over.
 const STEP_MAX: f32 = 0.1;
@@ -57,7 +57,7 @@ pub fn list(wish: &str, soon: bool, ask: bool, next: Option<(u32, String)>) -> V
     v.extend((!wish.is_empty()).then(|| wish.to_string()));
     v.extend(soon.then(|| "my plant is almost ready to bloom!".to_string()));
     v.extend(ask.then(|| "i have a question for you in the journal!".to_string()));
-    v.extend(next.map(|(at, what)| format!("at level {at}: {what}!")));
+    v.extend(next.map(|(at, what)| format!("at moon {at}: {what}!")));
     v
 }
 
@@ -68,7 +68,7 @@ pub fn plant_soon(g: &coven_meta::garden::Garden) -> bool {
 }
 
 /// The next place to wake above `level`: the level and its name.
-pub fn next_place(level: u32) -> Option<(u32, &'static str)> {
+pub fn next_place(level: u32) -> Option<(u32, coven_meta::xp::Place)> {
     coven_meta::xp::UNLOCKS.iter().find_map(|&(at, u)| match u {
         coven_meta::xp::Unlock::Place(name) if at > level => Some((at, name)),
         _ => None,
@@ -83,9 +83,7 @@ struct Run {
     frame: u64,
     tapped: bool,
 }
-thread_local! {
-    static RUN: Cell<Option<Run>> = const { Cell::new(None) };
-}
+static RUN: Local<Option<Run>> = Local::new(None);
 
 /// 1.5 to 3 s of quiet before thought `idx` comes.
 fn gap_for(idx: usize) -> f32 {
@@ -149,7 +147,7 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
         }
     };
     let b = beat(age, gap_for(run.idx));
-    if screen::reduced() && matches!(b, Beat::Up(_) | Beat::Poof(_)) {
+    if motion::reduced() && matches!(b, Beat::Up(_) | Beat::Poof(_)) {
         stage::layer(calm_alpha(b));
         screens::cloud_shape(k, r, None);
         words(r, 1.0);
@@ -174,8 +172,8 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
             for (i, &t0) in PUFFS.iter().enumerate() {
                 let p = toward.lerp(edge, 0.3 + 0.2 * i as f32);
                 let rad = (3.0 + 1.8 * i as f32) * m * pop(t0);
-                draw_circle(p.x, p.y, rad + 2.0 * m, GLOW_LAVENDER.with_alpha(0.3));
-                draw_circle(p.x, p.y, rad, PEARL);
+                light::dot(p, rad + 2.0 * m, GLOW_LAVENDER.with_alpha(0.3));
+                light::dot(p, rad, PEARL);
             }
             // grows from the corner nearest her: 0 → 1.05 → 1
             let s = if t < GROW.0 { 0.0 } else { jewel::keys((t - GROW.0) / GROW.1, &[(0.0, 0.0), (0.7, 1.05), (1.0, 1.0)]) };
@@ -191,18 +189,32 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
         }
         Beat::Poof(u) => {
             let c = r.center();
-            let rp = r.h * 0.28;
-            for i in 0..BURST {
-                let ang = (i as f32 + jewel::hash(7, i as u32) * 0.6) * TAU / BURST as f32;
-                let d = vec2(ang.cos() * 1.4, ang.sin());
-                let p = c + d * (r.w * 0.28 + 26.0 * m * place::ease(u));
-                let rad = rp * (0.8 - 0.3 * u) * (0.8 + 0.4 * jewel::hash(8, i as u32));
-                draw_circle(p.x, p.y, rad + 2.0 * m, GLOW_LAVENDER.with_alpha(0.3 * (1.0 - u)));
-                draw_circle(p.x, p.y, rad, PEARL.with_alpha(1.0 - u));
+            // The words and core dissolve as the actual scallops of the cloud separate.
+            let body = 1.0 - place::ease(u / 0.45);
+            if body > 0.0 {
+                stage::layer(body);
+                screens::cloud_shape(k, r, None);
+                words(r, 1.0);
+                stage::layer(1.0);
             }
-            let a = 1.0 - u;
-            jewel::sparkle(c, (10.0 + 14.0 * u) * m, 0.0, fade(WHITE, a));
-            jewel::sparkle(c, (7.0 + 10.0 * u) * m, 0.0, fade(PINK_HI, a));
+            let (_, rim) = screens::cloud_rim(r);
+            for (i, (start, radius)) in rim.enumerate() {
+                let variation = jewel::hash(7, i as u32);
+                let delay = 0.15 * variation;
+                let travel = place::ease((u - delay) / (1.0 - delay));
+                let rad = radius * (1.0 - 0.88 * travel);
+                let outward = (start - c).normalize_or_zero();
+                let drift = outward * (8.0 + 15.0 * variation) - vec2(0.0, 7.0);
+                let mut p = start + drift * (m * travel);
+                p.x = p.x.clamp(rad + 2.0 * m, screen_width() - rad - 2.0 * m);
+                let alpha = (1.0 - body) * (1.0 - u * u);
+                light::dot(p, rad + m, GLOW_LAVENDER.with_alpha(0.3 * alpha));
+                light::dot(p, rad, PEARL.with_alpha(alpha));
+                light::dot(p - vec2(0.0, rad * 0.1), rad * 0.86, PEARL_HI.with_alpha(alpha));
+            }
+            let glint = (std::f32::consts::PI * u).sin() * (1.0 - u);
+            jewel::sparkle(c, (10.0 + 14.0 * u) * m, 0.0, fade(WHITE, glint));
+            jewel::sparkle(c, (7.0 + 10.0 * u) * m, 0.0, fade(PINK_HI, glint));
         }
     }
     RUN.set(Some(run));
@@ -215,13 +227,15 @@ mod tests {
 
     #[test]
     fn the_wish_comes_first_then_what_is_true_now() {
+        let _serial = crate::ui::local::serial();
         let v = list("i want a bok choy", true, true, Some((4, "the caves wake".into())));
-        assert_eq!(v, ["i want a bok choy", "my plant is almost ready to bloom!", "i have a question for you in the journal!", "at level 4: the caves wake!"]);
+        assert_eq!(v, ["i want a bok choy", "my plant is almost ready to bloom!", "i have a question for you in the journal!", "at moon 4: the caves wake!"]);
         assert_eq!(list("wish", false, false, None), ["wish"]);
     }
 
     #[test]
     fn only_a_growing_plant_is_almost_ready_and_the_hint_is_the_next_place() {
+        let _serial = crate::ui::local::serial();
         use coven_meta::garden::{Bud, Crystal, Garden, Species};
         let g = |bud| Garden { pots: vec![Some(bud)], ..Default::default() };
         let mut crystal = g(Bud::Crystal(Crystal::Opal));
@@ -230,11 +244,12 @@ mod tests {
         let mut ripe = g(Bud::Plant(Species::Kale));
         ripe.grown = vec![coven_meta::garden::BLOOM_MIN - coven_meta::garden::BLOOM_MIN / 2];
         assert!(plant_soon(&ripe));
-        assert_eq!([next_place(1), next_place(2), next_place(4)], [Some((2, "kitchen")), Some((3, "barn")), None]);
+        assert_eq!([next_place(1), next_place(2), next_place(4)], [Some((2, coven_meta::xp::Place::Kitchen)), Some((3, coven_meta::xp::Place::Barn)), None]);
     }
 
     #[test]
     fn thoughts_come_round_and_a_burst_follows_the_hold() {
+        let _serial = crate::ui::local::serial();
         assert_eq!([next_index(0, 3), next_index(2, 3), next_index(0, 1)], [1, 0, 0]);
         assert!(matches!(beat(5.9, 2.0), Beat::Up(_)));
         assert!(matches!(beat(6.1, 2.0), Beat::Poof(_)));
@@ -244,6 +259,7 @@ mod tests {
 
     #[test]
     fn every_thought_bursts_through_hitches_and_only_leaving_starts_afresh() {
+        let _serial = crate::ui::local::serial();
         // 60 fps with a 0.6 s hitch every 7 s (the old 0.5 s rule restarted the wish at each one), over three thoughts
         let (mut run, mut now, mut ended, mut burst, mut poofed) = (None, 0.0f32, [0; 3], [0; 3], false);
         for frame in 1..4000u64 {
@@ -266,6 +282,7 @@ mod tests {
 
     #[test]
     fn a_cloud_of_three_lines_is_91_tall_and_growing_it_again_changes_nothing() {
+        let _serial = crate::ui::local::serial();
         // `rect` and `draw` both grow the note through `grow`; Main hands draw the grown rect, so it must be stable
         let note = Rect::new(252.0, 300.0, 126.0, 72.0);
         let g = grow(note, 3, 1.0);
@@ -276,6 +293,7 @@ mod tests {
 
     #[test]
     fn a_hint_bubble_in_the_second_thought_still_lets_every_one_burst() {
+        let _serial = crate::ui::local::serial();
         // two seconds in (mid Up), and just after the hold, when a Poof is about to begin (#894's suspect)
         for after in [2.0, HOLD + 0.1] {
             cycle_with_hint(after);
@@ -309,6 +327,7 @@ mod tests {
 
     #[test]
     fn calm_pages_fade_the_cloud_in_and_out() {
+        let _serial = crate::ui::local::serial();
         assert_eq!([calm_alpha(beat(0.0, 2.0)), calm_alpha(beat(0.15, 2.0)), calm_alpha(beat(3.0, 2.0))], [0.0, 0.5, 1.0]);
         assert_eq!([calm_alpha(Beat::Poof(0.25)), calm_alpha(beat(7.0, 2.0))], [0.75, 0.0]);
     }

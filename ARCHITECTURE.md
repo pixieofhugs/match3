@@ -11,7 +11,7 @@ core/               coven-core: board rules. No dependencies, no rendering, no I
   examples/winrate  prints the bot win rate for level files
 levels/NNNN.txt     one level per file, hand-edited or saved by the editor, committed to git
 meta/               coven-meta: move bank + versioned save struct (serde). Pure: no I/O, no clock.
-app/                starshinesigils: macroquad binary, play mode, plus desktop-only editor (E) and Bumbleina rig preview (B: hold T to talk, O for outfit)
+app/                starshinesigils: macroquad binary, play mode, plus a desktop-only editor (E)
   src/lib.rs        Android only: includes main.rs so the crate builds as a cdylib
   src/log.rs        play log (events.log on the device), its upload, and the stats screen's numbers
   src/store.rs      the save file: save.json in platform::files_dir(), temp file + rename
@@ -36,7 +36,7 @@ build-android.sh    cross-compiles the .so, builds the APK with Gradle, installs
 - **The renderer only animates.** `Game::swap` returns `Vec<Step>`, one per cascade wave (`cleared`, then `falls` as (from, to), then `spawned`). The app plays these back and then draws `game.cells`. Game logic never lives in `app`.
 - **Cells are row-major indices** (`i = y * w + x`) everywhere.
 - **Gravity passes through holes.** Gems drop to the lowest open slot in their column, ignoring holes, so every part of a shaped board refills.
-- **App screens:** the `Screen` enum in `app/src/screen.rs`: Main (the garden, the start screen), LevelStart, Play, Pause, Win, OutOfMoves, BankEmpty, Settings, Stats, Edit and Rig (desktop only), plus a module in `screens/` each for FocusSetup, FocusRun, FocusDone, PotSheet, Bloom, Feed, Herbarium, Journal, Reunion, Create and Onboard (first launch), and since #406 Main, LevelStart, the board and its HUD, Pause, Win, OutOfMoves, BankEmpty, Settings, Edit and the gallery too. `main.rs` keeps the loop, routing, saving, audio and test hooks; the house frame (`Mock`, `sv`, `star_edge`) is `ui/frame.rs` and goal art `ui/goal.rs`.
+- **App screens:** the `Screen` enum in `app/src/screen.rs`: Main (the garden, the start screen), LevelStart, Play, Pause, Win, OutOfMoves, BankEmpty, Settings, Stats, Edit (desktop only), plus a module in `screens/` each for FocusSetup, FocusRun, FocusDone, Feed, Herbarium, Journal, Reunion, Create and Onboard (first launch), and since #406 Main, LevelStart, the board and its HUD, Pause, Win, OutOfMoves, BankEmpty, Settings, Edit and the gallery too. `main.rs` keeps the loop, routing, saving, audio and test hooks; the house frame (`Mock`, `sv`, `star_edge`) is `ui/frame.rs` and goal art `ui/goal.rs`.
 
 ## Level format
 ```

@@ -175,7 +175,7 @@ impl Jewels {
             let start_y = (0.95 + 0.50 * hit.source.y).clamp(0.28, 1.48);
             let path = [(0.61, 0.0), (0.29, 0.24), (0.37, 0.42), (0.16, 0.59), (0.23, 0.77), (0.05, 1.0)]
                 .map(|(x, along)| c + vec2(side * x, start_y + (-0.55 - start_y) * along) * h);
-            let calm = crate::screen::reduced();
+            let calm = crate::ui::motion::reduced();
             let reveal = if calm { 1.0 } else { crate::ui::light::ease(u / 0.29) };
             let light = keys(u, &[(0.0, 0.0), (0.13, 1.0), (0.34, 0.92), (0.78, 0.0)]);
             crate::ui::light::light(&path, reveal, warm, light, h * 0.054);
@@ -398,16 +398,6 @@ fn steam_env(u: f32) -> f32 {
     loop_env(u)
 }
 
-#[cfg(test)]
-mod loop_tests {
-    use super::*;
-    #[test]
-    fn no_pop_at_the_wrap() {
-        for f in [bubble_alpha, steam_env] {
-            assert!((f(0.99) - f(0.0)).abs() < 0.06 && (f(0.01) - f(0.0)).abs() < 0.06);
-        }
-    }
-}
 
 // ---- Elements drawn in light, like the runes (#718). ----
 
@@ -697,5 +687,17 @@ impl Jewels {
         let tw = twinkle(t, seed, 7);
         self.glow(tip, h * (0.45 + 0.3 * tw + 0.2 * awake), Color::new(1.0, 0.95, 0.7, 0.8));
         sparkle(tip, h * (0.26 + 0.12 * tw + 0.08 * awake), 45.0 * tw, WHITE);
+    }
+}
+
+#[cfg(test)]
+mod loop_tests {
+    use super::*;
+    #[test]
+    fn no_pop_at_the_wrap() {
+        let _serial = crate::ui::local::serial();
+        for f in [bubble_alpha, steam_env] {
+            assert!((f(0.99) - f(0.0)).abs() < 0.06 && (f(0.01) - f(0.0)).abs() < 0.06);
+        }
     }
 }

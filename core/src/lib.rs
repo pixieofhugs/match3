@@ -192,9 +192,11 @@ impl Game {
                 let gem = |c: &Cell| c.color();
                 let left = (x >= 2 && gem(&self.cells[i - 1]) == gem(&self.cells[i - 2])).then(|| gem(&self.cells[i - 1])).flatten();
                 let up = (y >= 2 && gem(&self.cells[i - self.w]) == gem(&self.cells[i - 2 * self.w])).then(|| gem(&self.cells[i - self.w])).flatten();
+                // the third corner of a 2x2 of one colour: its fourth would make a square
+                let corner = (x >= 1 && y >= 1 && gem(&self.cells[i - 1]) == gem(&self.cells[i - self.w]) && gem(&self.cells[i - 1]) == gem(&self.cells[i - self.w - 1])).then(|| gem(&self.cells[i - 1])).flatten();
                 self.cells[i] = loop {
                     let c = self.palette[self.rng.below(self.palette.len() as u32) as usize];
-                    if Some(c) != left && Some(c) != up {
+                    if Some(c) != left && Some(c) != up && Some(c) != corner {
                         break if tied { Cell::Ribbon(c) } else { Cell::Gem(c) };
                     }
                 };
@@ -230,9 +232,24 @@ impl Game {
         out
     }
 
-    /// Runs that share a cell merge into one group; its shape decides the power piece.
+    /// Every 2x2 block of one colour, as its four cells.
+    fn squares(&self) -> Vec<Vec<usize>> {
+        let mut out = Vec::new();
+        for i in 0..self.cells.len().saturating_sub(self.w + 1) {
+            let q = [i, i + 1, i + self.w, i + self.w + 1];
+            if i % self.w + 1 < self.w && self.cells[i].color().is_some() && q.iter().all(|&j| self.cells[j].color() == self.cells[i].color()) {
+                out.push(q.to_vec());
+            }
+        }
+        out
+    }
+
+    /// Runs and squares that share a cell merge into one group; the lines' shape decides the power piece
+    /// (a square only adds cells).
     fn groups(&self) -> Vec<Group> {
-        let runs = self.runs();
+        let mut runs = self.runs();
+        let lines = runs.len();
+        runs.extend(self.squares().into_iter().map(|q| (q, false)));
         let mut owner: Vec<usize> = (0..runs.len()).collect();
         fn root(o: &mut Vec<usize>, i: usize) -> usize {
             if o[i] != i {
@@ -258,14 +275,15 @@ impl Game {
             let mut cells: Vec<usize> = members.iter().flat_map(|&k| runs[k].0.clone()).collect();
             cells.sort();
             cells.dedup();
-            let longest = members.iter().map(|&k| runs[k].0.len()).max().unwrap();
-            let both = members.iter().any(|&k| runs[k].1) && members.iter().any(|&k| !runs[k].1);
+            let line: Vec<usize> = members.iter().copied().filter(|&k| k < lines).collect();
+            let longest = line.iter().map(|&k| runs[k].0.len()).max().unwrap_or(0);
+            let both = line.iter().any(|&k| runs[k].1) && line.iter().any(|&k| !runs[k].1);
             let power = if longest >= 5 {
                 Some(Power::Star)
             } else if both {
                 Some(Power::Bomb)
             } else if longest == 4 {
-                Some(if runs[members[0]].1 { Power::Col } else { Power::Row })
+                Some(if runs[line[0]].1 { Power::Col } else { Power::Row })
             } else {
                 None
             };
@@ -274,9 +292,9 @@ impl Game {
         out
     }
 
-    /// Every cell that is part of a horizontal or vertical run of 3+.
+    /// Every cell that is part of a horizontal or vertical run of 3+, or a 2x2 square.
     fn matches(&self) -> Vec<usize> {
-        let mut v: Vec<usize> = self.runs().into_iter().flat_map(|r| r.0).collect();
+        let mut v: Vec<usize> = self.runs().into_iter().map(|r| r.0).chain(self.squares()).flatten().collect();
         v.sort();
         v.dedup();
         v
@@ -730,6 +748,50 @@ mod tests {
     const R: Cell = Cell::Gem(0);
 
     #[test]
+    fn a_swap_that_only_makes_a_square_is_legal_and_clears_those_four() {
+        let mut g = board(&[(0, R), (1, R), (8, R), (14, R)]);
+        assert!(g.legal_moves().contains(&(7, 14)));
+        let steps = g.swap(14, 7).unwrap();
+        assert_eq!(steps[0].cleared, vec![0, 1, 7, 8]);
+        assert!(steps[0].created.is_empty());
+        assert_eq!(g.moves_left, 19);
+    }
+
+    #[test]
+    fn a_square_touching_a_line_clears_the_union_with_no_power() {
+        let mut g = board(&[(0, R), (1, R), (7, R), (8, R), (15, Cell::Gem(5)), (16, R)]);
+        let steps = g.swap(16, 9).unwrap(); // row 1 becomes R R R under the square
+        assert_eq!(steps[0].cleared, vec![0, 1, 7, 8, 9]);
+        assert!(steps[0].created.is_empty());
+    }
+
+    #[test]
+    fn lines_still_decide_the_power_of_a_group_with_a_square() {
+        // row 1 (7,8,9) and column 0 (0,7,14) meet at 7, and 0,1,7,8 is also a square
+        let mut g = board(&[(0, R), (1, R), (7, R), (8, R), (14, R), (15, Cell::Gem(5)), (16, R)]);
+        assert_eq!(g.swap(16, 9).unwrap()[0].created, vec![(9, Cell::Special(0, Power::Bomb))]);
+    }
+
+    #[test]
+    fn mixed_colours_and_blockers_make_no_square() {
+        assert!(board(&[(0, R), (1, R), (7, R), (8, Cell::Gem(1))]).matches().is_empty());
+        assert!(board(&[(0, R), (1, R), (7, R), (8, Cell::Stone)]).matches().is_empty());
+        assert!(board(&[(0, R), (1, R), (7, R), (8, R)]).matches().len() == 4);
+        assert!(board(&[(5, R), (6, R), (12, R), (13, R)]).matches().len() == 4); // the right edge
+        assert!(board(&[(6, R), (7, R), (13, R), (14, R)]).matches().is_empty()); // wraps rows
+    }
+
+    #[test]
+    fn a_square_formed_by_falling_pieces_cascades() {
+        // clearing column 1 rows 4-6 drops R R from rows 2-3 beside column 0's R R: a square
+        let g1 = Cell::Gem(2);
+        let mut g = board(&[(35, R), (42, R), (15, R), (22, R), (29, g1), (36, g1), (44, g1)]);
+        let steps = g.swap(44, 43).unwrap();
+        assert!(steps.len() >= 2);
+        assert!([35, 36, 42, 43].iter().all(|i| steps[1].cleared.contains(i)), "{:?}", steps[1].cleared);
+    }
+
+    #[test]
     fn four_in_a_row_makes_a_line_clearer_where_the_swap_landed() {
         // row 0: R R _ R, with an R below the gap at (2,1); swap it up
         let mut g = board(&[(0, R), (1, R), (3, R), (9, R)]);
@@ -816,7 +878,7 @@ mod tests {
     #[test]
     fn a_spent_star_earns_no_rose_credit() {
         let l = parse("moves 5\ncolors 3\ngoal red 9\ngrid\n...\n...\n...\n").unwrap();
-        let mut g = Game::new(&l, 1);
+        let mut g = Game::new(&l, 2);
         g.cells = vec![Cell::Special(0, Power::Star), Cell::Gem(1), Cell::Gem(2), Cell::Gem(2), Cell::Gem(1), Cell::Gem(1), Cell::Gem(1), Cell::Gem(2), Cell::Gem(2)];
         g.swap(0, 1).unwrap();
         assert_eq!((g.cleared[0], g.goals[0].1), (0, 9));

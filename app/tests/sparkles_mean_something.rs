@@ -1,6 +1,7 @@
 //! Guard (#601): a sparkle means magic is happening, something was just earned, or you are here.
 //! In `screens/`, `ui/` and `main.rs`, `sparkle(`/`twinkle(` calls may not grow: `sparkles.allow` holds each file's count today,
 //! as "file count" lines, and may only shrink.
+//! The starshine shard (`icon::shard`) is a different shape, solid gold, and means "starshine" only; it never stands in for a sparkle.
 #[allow(dead_code)] // this guard needs only `rs_files`
 mod scan;
 use scan::rs_files;

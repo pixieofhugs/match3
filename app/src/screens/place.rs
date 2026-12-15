@@ -2,7 +2,7 @@
 //! arch in the house star frame, a name plaque under it, a picker row of gem lockets, a rising plate, and the pantry
 //! locket where the place's goods land. Only the hero's contents and the moment differ between places.
 use super::*;
-use std::cell::Cell;
+use crate::ui::local::Local;
 
 /// Smoothstep.
 pub fn ease(u: f32) -> f32 {
@@ -19,10 +19,34 @@ pub fn pop(t: f32, t0: f32, dur: f32) -> f32 {
     1.0 + 2.70158 * (u - 1.0).powi(3) + 1.70158 * (u - 1.0).powi(2)
 }
 
-/// Seconds since the screen opened (`since` is `get_time()` at that moment), for the lockets blooming in one by one and
-/// the plant popping in.
-pub fn opened(since: &Cell<f64>) -> f32 {
-    (get_time() - since.get()) as f32
+/// A place's opening clock: when it opened (a launch straight into it counts as long ago, so it shows settled), the
+/// desktop-shot holds on that opening (SIGILS_PAGE_T) and on its moment (SIGILS_*MOMENT).
+pub struct PlaceClock {
+    pub open: f64,
+    pub held: Option<f32>,
+    pub pinned: Option<f32>,
+}
+
+impl PlaceClock {
+    pub const fn new() -> Self {
+        Self { open: -9.0, held: None, pinned: None }
+    }
+
+    /// The place is opening now (or held `held` seconds in, for shots).
+    pub fn open(&mut self, held: Option<f32>) {
+        self.open = get_time();
+        self.held = held;
+    }
+
+    /// Seconds since the place opened, for the lockets blooming in one by one and the plant popping in.
+    pub fn elapsed(&self) -> f32 {
+        self.held.unwrap_or_else(|| (get_time() - self.open) as f32)
+    }
+
+    /// Desktop testing: holds the moment `t` seconds in, to shoot it.
+    pub fn pin(&mut self, t: f32) {
+        self.pinned = Some(t);
+    }
 }
 
 /// Fills the lancet `pts` of hero `r` with `colour_at` (a colour for each point of the arch), as a fan from the centre.
@@ -71,20 +95,18 @@ pub fn progress_ring(c: Vec2, r: f32, gem: usize, f: f32, m: f32) {
     }
 }
 
-/// A sleeping slot in the picker: a crescent moon in a dim locket, captioned with when it wakes (`when`, "lv 6"); a tap
+/// A sleeping slot in the picker: a crescent moon in a dim locket, captioned with when it wakes (`when`, "moon 6" in gold); a tap
 /// says `why`.
-pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, when: &str, why: &str, m: f32) {
+pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, when: &str, moon: bool, why: &str, m: f32) {
     locket(jw, c, r, m, 0.6, None, false);
     draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.9));
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), c, 18.0 * m, BLANK);
-    caption(c, r, when, false, 0.6, m);
+    caption_in(c, r, when, if moon { fade(LAMP, 0.9) } else { fade(LABEL, 0.6) }, f32::INFINITY, m); // her moon is gold (#879)
     blocked(round_hit(c, r + 10.0 * m), why);
 }
 
-thread_local! {
-    /// The opening (`get_time()`) whose first tap is logged: one `place_first_tap` per visit.
-    static FIRST_TAP: Cell<f64> = const { Cell::new(f64::NAN) };
-}
+/// The opening (`get_time()`) whose first tap is logged: one `place_first_tap` per visit.
+static FIRST_TAP: Local<f64> = Local::new(f64::NAN);
 
 /// Logs `place_first_tap` on the first tap after the place opened at `open` (`get_time()`), once per visit (#734).
 /// `was_locket` is 1 when the tap hit one of the picker's `lockets` (centre and drawn radius, hit as in `sleeping`).
@@ -113,7 +135,11 @@ pub fn caption(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32) {
 
 /// `caption` shrunk to fit `w` screen px, for a row of captions on a pitch.
 pub fn caption_fit(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32, w: f32) {
-    text(Style::Caption.px(12.0 * m).fit(s, w).tint(fade(if on { SILVER } else { LABEL }, dim)), s, vec2(c.x, c.y + r + 22.0 * m), 0.5);
+    caption_in(c, r, s, fade(if on { SILVER } else { LABEL }, dim), w, m);
+}
+
+fn caption_in(c: Vec2, r: f32, s: &str, tint: Color, w: f32, m: f32) {
+    text(Style::Caption.px(12.0 * m).fit(s, w).tint(tint), s, vec2(c.x, c.y + r + 22.0 * m), 0.5);
 }
 
 /// How far the ghost finger has glided (0..1) `e` seconds after the screen opened: a 1.2 s glide from 1.2 s, again every 4 s.
@@ -148,7 +174,13 @@ pub fn plate(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32, state: Stat
 
 /// `plate` at mock width `w`, drawn and tapped alike: the Garden keeps 206 to clear its herbarium locket (x 233).
 pub fn plate_w(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32, w: f32, state: State) -> bool {
-    let r = k.r(20.0, 736.0, w, 52.0);
+    plate_at(jw, k, label, gem, e, 20.0, w, state)
+}
+
+/// `plate_w` from mock x `x`, for two plates side by side (the Caves' two uses of a crystal).
+#[allow(clippy::too_many_arguments)]
+pub fn plate_at(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32, x: f32, w: f32, state: State) -> bool {
+    let r = k.r(x, 736.0, w, 52.0);
     let rise = (1.0 - ease((e - 0.4) / 0.3)) * 40.0 * k.m;
     e > 0.4 && Plate::new(Rect::new(r.x, r.y + rise, r.w, r.h), label, gem).state(state).draw(jw).tapped
 }
@@ -201,6 +233,7 @@ mod tests {
 
     #[test]
     fn the_ghost_finger_glides_for_1_2_s_then_again_every_4_s() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(ghost_at(0.5), None);
         assert_eq!(ghost_at(1.2), Some(0.0));
         assert!(ghost_at(1.8).is_some_and(|u| (u - 0.5).abs() < 1e-4));
@@ -210,6 +243,7 @@ mod tests {
 
     #[test]
     fn the_first_tap_logs_once_a_visit() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(first_tap_line(f64::NAN, 10.0, None), None); // no tap yet
         assert_eq!(first_tap_line(f64::NAN, 10.0, Some((13.25, true))).as_deref(), Some("secs=3.2 was_locket=1"));
         assert_eq!(first_tap_line(10.0, 10.0, Some((14.0, false))), None); // this visit is already logged
@@ -218,6 +252,7 @@ mod tests {
 
     #[test]
     fn a_tap_in_the_gap_between_lockets_is_not_a_locket_tap() {
+        let _serial = crate::ui::local::serial();
         let cs = [(vec2(46.0, 648.0), 25.0), (vec2(120.0, 648.0), 25.0)];
         assert!(on_locket(vec2(120.0, 680.0), cs, 1.0));
         assert!(!on_locket(vec2(83.0, 648.0), cs, 1.0)); // midway, in the gap

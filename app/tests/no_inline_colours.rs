@@ -5,7 +5,7 @@ mod scan;
 use scan::rs_files;
 use std::{collections::BTreeMap, fs, path::Path};
 
-const EXEMPT: [&str; 6] = ["ui/theme.rs", "jewel.rs", "blockers.rs", "plants.rs", "bumbleina.rs", "effects.rs"];
+const EXEMPT: [&str; 5] = ["ui/theme.rs", "jewel.rs", "blockers.rs", "plants.rs", "effects.rs"];
 
 /// Each `hex(0x…)`, `Color::new(…)`, `Color::from_rgba(…)`, `color_u8!(…)` or `Color { r: … }` literal (any spacing) in `src`,
 /// as its text up to the closing bracket, whitespace squeezed. Brackets count `{}` too, so struct literals end at `}`.

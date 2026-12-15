@@ -2,7 +2,9 @@
 //! and every one answers taps through `tap`, so the tick and the hit size (at least `MIN_HIT` mock px) match on every
 //! screen. `header` is the one screen header (#594). A guard test (`app/tests/controls_only_in_kit.rs`) keeps hand-made
 //! buttons, titles and raw tap rects from growing in the screens.
+use crate::dev::dev;
 use crate::screens::why_not;
+use crate::ui::local::Local;
 use crate::ui::state::{self, scaled, Shape, State};
 use crate::*;
 
@@ -23,7 +25,7 @@ pub fn min_hit(r: Rect, min: f32) -> Rect {
     Rect::new(r.center().x - w / 2.0, r.center().y - h / 2.0, w, h)
 }
 
-thread_local!(static ASLEEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+static ASLEEP: Local<bool> = Local::new(false);
 
 /// Runs `f` with every tap asleep while `on`: a popup that lets a moment pass before it listens.
 pub fn asleep<T>(on: bool, f: impl FnOnce() -> T) -> T {
@@ -54,6 +56,23 @@ fn land(r: Rect, why: Option<&str>) -> Response {
             Response { tapped: true, blocked: false }
         }
     }
+}
+
+/// A two-way pill (about 145x21 mock px) centred on `cx` at mock y `y`: the picked half filled and lamp-lit, the other
+/// dim (#899). Returns the new pick (`right` or not) when the other half is tapped.
+pub fn two_way(k: &Mock, cx: f32, y: f32, labels: [&str; 2], right: bool) -> Option<bool> {
+    let (m, w, h) = (k.m, 145.0, 21.0);
+    let r = k.r(cx - w / 2.0, y - h / 2.0, w, h);
+    rrect_fill(r, r.h / 2.0, |_| TWO_WAY_TROUGH);
+    let half = |d: bool| Rect::new(r.x + if d { r.w / 2.0 } else { 0.0 }, r.y, r.w / 2.0, r.h);
+    let on = grow(half(right), -m);
+    rrect_fill(on, on.h / 2.0, |_| TWO_WAY_PICKED);
+    outline(&rrect_points(on, on.h / 2.0), 1.4 * m, LAMP);
+    for (d, label) in [(false, labels[0]), (true, labels[1])] {
+        let c = half(d).center();
+        text(Style::SectionLabel.px(12.0 * m).tint(if d == right { LAMP } else { fade(SILVER, 0.55) }), label, vec2(c.x, c.y + 4.0 * m), 0.5);
+    }
+    [false, true].into_iter().find(|&d| d != right && tap(half(d), None).tapped)
 }
 
 /// How long a press rests before it is a hold, in seconds (#619).
@@ -102,12 +121,10 @@ struct Verdict {
     ate: bool,
 }
 
-thread_local! {
-    static TRACK: std::cell::Cell<Option<Track>> = const { std::cell::Cell::new(None) };
-    static VERDICT: std::cell::Cell<Option<Verdict>> = const { std::cell::Cell::new(None) };
-    static CARD_UP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static OPENED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+static TRACK: Local<Option<Track>> = Local::new(None);
+static VERDICT: Local<Option<Verdict>> = Local::new(None);
+static CARD_UP: Local<bool> = Local::new(false);
+static OPENED: Local<bool> = Local::new(false);
 
 /// Called once a frame before any screen draws: follows the press (`pressed` the frame it starts, `down` while the
 /// finger is on) and settles what it is. A press and lift in one frame (a made-up tap) is a tap at once.
@@ -181,6 +198,12 @@ pub fn hotspot(r: Rect) -> bool {
     tap(r, None).tapped
 }
 
+/// Any tap this frame, on whatever: for a note that goes when she taps elsewhere. It never consumes the tap, so a
+/// control drawn before or after it still gets its own. Asleep like every tap.
+pub fn any_tap() -> bool {
+    !ASLEEP.get() && pressed()
+}
+
 /// A tap on `r` that acts. True when tapped.
 pub fn tapped(r: Rect) -> bool {
     tap(r, None).tapped
@@ -210,6 +233,19 @@ pub fn header(jw: &Jewels, k: &Mock, title: &str, back: bool, counter: Option<(u
         text(Style::Body.px(20.0 * m).tint(SILVER), &n.to_string(), vec2(k.p(352.0, 45.0).x, k.p(0.0, 52.0).y), 0.5);
     }
     tap
+}
+
+/// The starshine chip (#444): a pill under the header's mana count showing the balance `shown` beside the shard, faded to
+/// `a`, with a one-off `glow` (0 to 1) as it settles. It is up only where starshine is earned or spent, never a HUD.
+pub fn starshine_chip(jw: &Jewels, c: Vec2, m: f32, shown: u32, glow: f32, a: f32) {
+    let r = Rect::new(c.x - 48.0 * m, c.y - 13.0 * m, 96.0 * m, 26.0 * m);
+    if glow > 0.0 {
+        jw.glow(c, 70.0 * m, fade(LAMP, 0.5 * glow * a));
+    }
+    crate::ui::frame::rrect_fill(r, r.h / 2.0, |_| fade(NIGHT_DISC, a));
+    crate::ui::frame::outline(&crate::ui::frame::rrect_points(r, r.h / 2.0), 1.5 * m, fade(SILVER_PALE, a));
+    icon::shard(vec2(r.x + 24.0 * m, c.y), 13.0 * m, false, a);
+    text(Style::Body.px(18.0 * m).tint(fade(SILVER, a)), &shown.to_string(), vec2(r.x + 66.0 * m, c.y + 0.5 * m), 0.5);
 }
 
 /// Back and Close: the blue gem locket (#431) with the icon on its face, one size everywhere. Back sits at the left of
@@ -318,7 +354,7 @@ impl<'a> Plate<'a> {
         let r = scaled(self.r, self.state.scale(self.r.center()));
         let why = self.state.why();
         // SIGILS_BTNOFF=1: every plate drawn unavailable, for desktop shots
-        let on = if why.is_some() || std::env::var_os("SIGILS_BTNOFF").is_some() { 0.0 } else { self.lit.clamp(0.0, 1.0) };
+        let on = if why.is_some() || dev().btnoff.is_some() { 0.0 } else { self.lit.clamp(0.0, 1.0) };
         plate(jw, r, self.label, self.gem, on, now);
         if on < 1.0 {
             return if why.is_some() { tap(self.r, why) } else { Response::default() };
@@ -350,10 +386,10 @@ fn plate(jw: &Jewels, r: Rect, label: &str, gem: usize, on: f32, now: f32) {
     let tint = mix(NIGHT_FACE, GEMS[gem], 0.08 + 0.27 * on);
     rrect_fill(r, rad, |t| mix(tint, NIGHT_FACE, t));
     rrect_fill(Rect::new(r.x + rad * 0.6, r.y + 3.0 * m, r.w - rad * 1.2, r.h * 0.3), r.h * 0.15, |_| fade(WHITE, 0.04 + 0.06 * on)); // glass shine
-    let (edge, a) = (rrect_points(r, rad), 0.3 + 0.7 * on);
-    outline(&edge, 11.0 * m, fade(LIGHT[gem], 0.16 * a));
-    outline(&edge, 4.0 * m, fade(LIGHT[gem], 0.9 * a));
-    outline(&edge, 1.0 * m, fade(WHITE, 0.7 * a));
+    let a = 0.3 + 0.7 * on;
+    for (width, color) in [(11.0, fade(LIGHT[gem], 0.16 * a)), (4.0, fade(LIGHT[gem], 0.9 * a)), (1.0, fade(WHITE, 0.7 * a))] {
+        super::frame::rrect_rim(r, rad, width * m, color);
+    }
     let rune = vec2(r.x + rad, r.center().y);
     jw.draw(gem as u8, rune, 12.0 * m, now, 0, Pose::default());
     if on < 1.0 {
@@ -382,8 +418,6 @@ pub enum CharmKind {
     Wand,
     /// A satchel item's own art (LevelStart's charms).
     Item(usize),
-    /// An empty, locked satchel slot.
-    Slot,
 }
 
 /// A round silver charm hanging from a garland at `hook` on a short thread, swaying a little, with a shine and its
@@ -396,13 +430,15 @@ pub struct Charm<'a> {
     label: &'a str,
     /// The width its label fits, when not the charm's own.
     label_w: Option<f32>,
+    /// A caption size shared by a whole row, when not its own fitted one.
+    label_px: Option<f32>,
     phase: f32,
     state: State<'a>,
 }
 
 impl<'a> Charm<'a> {
     pub fn new(kind: CharmKind, hook: Vec2, r: f32, label: &'a str) -> Self {
-        Charm { kind, hook, r, label, label_w: None, phase: 0.0, state: State::Normal }
+        Charm { kind, hook, r, label, label_w: None, label_px: None, phase: 0.0, state: State::Normal }
     }
     /// A satchel item `k` as a charm, captioned with its name.
     pub fn item(k: usize, hook: Vec2, r: f32) -> Self {
@@ -411,6 +447,15 @@ impl<'a> Charm<'a> {
     /// Its label shrinks to fit `w` screen px (default: its width plus 40 mock px).
     pub fn label_w(self, w: f32) -> Self {
         Charm { label_w: Some(w), ..self }
+    }
+    /// The size its caption fits at: a row takes the smallest, so it reads as one set.
+    pub fn label_size(&self) -> f32 {
+        let m = Mock::new().m;
+        Style::CharmLabel.px(14.0 * m).fit(self.label, self.label_w.unwrap_or(2.0 * self.r + 40.0 * m)).size
+    }
+    /// Its caption drawn at `px` screen px, not fitted on its own.
+    pub fn label_px(self, px: f32) -> Self {
+        Charm { label_px: Some(px), ..self }
     }
     /// Its sway starts `phase` radians along, so a row doesn't swing in step.
     pub fn phase(self, phase: f32) -> Self {
@@ -435,11 +480,10 @@ impl<'a> Charm<'a> {
         let face = match self.kind {
             CharmKind::Pause(_) | CharmKind::Wand => GEMS[4],
             CharmKind::Leaf => GEMS[3],
-            CharmKind::Item(_) | CharmKind::Slot => SILVER,
+            CharmKind::Item(_) => SILVER,
         };
         match self.kind {
             CharmKind::Item(k) => jw.item(k, c, r, t),
-            CharmKind::Slot => draw_circle(c.x, c.y, r, SLOT_DARK.with_alpha(0.9)),
             _ => {
                 jw.glow(c, r * 1.6, fade(face, 0.35));
                 draw_circle(c.x, c.y, r + 4.5 * m, OUTLINE);
@@ -452,7 +496,15 @@ impl<'a> Charm<'a> {
             }
         }
         let pen = Style::CharmLabel.px(14.0 * m).tint(SILVER);
-        text(pen.fit(self.label, self.label_w.unwrap_or(2.0 * r + 40.0 * m)), self.label, vec2(c.x, c.y + r + 22.0 * m), 0.5);
+        let pen = match self.label_px {
+            Some(px) => {
+                let mut p = pen; // px() would snap a fitted size under the ladder floor back up
+                p.size = px;
+                p
+            }
+            None => pen.fit(self.label, self.label_w.unwrap_or(2.0 * r + 40.0 * m)),
+        };
+        text(pen, self.label, vec2(c.x, c.y + r + 22.0 * m), 0.5);
         self.state.paint(Some(jw), Shape::Round(c, r), m);
         tap(hit, self.state.why())
     }
@@ -488,7 +540,7 @@ fn glyph(f: CharmKind, c: Vec2, face: Color, m: f32) {
             draw_line(a.x, a.y, b.x, b.y, 3.0 * m, WHITE);
             jewel::sparkle(c + vec2(6.0, -6.0) * m, 13.0 * m, 0.0, WHITE);
         }
-        CharmKind::Item(_) | CharmKind::Slot => {}
+        CharmKind::Item(_) => {}
     }
 }
 
@@ -503,6 +555,7 @@ pub struct Locket<'a> {
     ring: bool,
     bright: bool,
     lit: bool,
+    dim: bool,
     label: &'a str,
     state: State<'a>,
     card: Option<&'a str>,
@@ -510,11 +563,19 @@ pub struct Locket<'a> {
 
 impl<'a> Locket<'a> {
     pub fn new(c: Vec2, r: f32, gem: usize) -> Self {
-        Locket { c, r, gem, ring: true, bright: false, lit: false, label: "", state: State::Normal, card: None }
+        Locket { c, r, gem, ring: true, bright: false, lit: false, dim: false, label: "", state: State::Normal, card: None }
     }
     /// Lit from inside like a lantern: the ready state of a place's locket (#592), in place of a notify dot.
     pub fn lit(self, lit: bool) -> Self {
         Locket { lit, ..self }
+    }
+    /// Put out for now (#1135): no glow or sparkle ring, the face veiled to about a third. Its tap is the caller's.
+    pub fn dim(self, dim: bool) -> Self {
+        Locket { dim, ..self }
+    }
+    #[cfg(test)]
+    pub fn is_dim(&self) -> bool {
+        self.dim
     }
     /// A brighter face: amber mixed into the night at the usual strength reads brown (#578).
     pub fn bright(self) -> Self {
@@ -534,14 +595,17 @@ impl<'a> Locket<'a> {
         Locket { card: Some(card), ..self }
     }
     pub fn draw(&self, jw: &Jewels, inside: &dyn Fn(Vec2)) -> Response {
-        let (Locket { c, r, gem, ring, bright, lit, label, state, card }, m, now) = (*self, Mock::new().m, get_time() as f32);
+        let (Locket { c, r, gem, ring, bright, lit, dim, label, state, card }, m, now) = (*self, Mock::new().m, get_time() as f32);
+        let (ring, lit) = (ring && !dim, lit && !dim);
         let hit = r;
         let r = r * state.scale(c);
         let breathe = 0.9 + 0.1 * (now * 1.8 + c.x * 0.01).sin();
         if lit {
             jw.glow(c, r * 2.6 * breathe, fade(GEMS[gem], 0.55));
         }
-        jw.glow(c, r * if ring { 2.2 } else { 1.8 } * breathe, fade(LIGHT[gem], if ring { 0.5 } else { 0.3 }));
+        if !dim {
+            jw.glow(c, r * if ring { 2.2 } else { 1.8 } * breathe, fade(LIGHT[gem], if ring { 0.5 } else { 0.3 }));
+        }
         for i in 0..if ring { 8 } else { 0 } {
             let q = c + Vec2::from_angle(i as f32 * TAU / 8.0 + now * 0.35) * (r + if r < 30.0 * m { 6.0 } else { 9.0 } * m);
             draw_circle(q.x, q.y, if i % 2 == 0 { 1.6 } else { 1.0 } * m, fade(WHITE, 0.55 + 0.35 * (now * 2.0 + i as f32).sin()));
@@ -572,6 +636,9 @@ impl<'a> Locket<'a> {
             text(Style::CharmLabel.px(if r > 50.0 * m { 16.0 } else { 14.0 } * m).tint(SILVER), label, vec2(c.x, c.y + r + 24.0 * m), 0.5);
         }
         state.paint(Some(jw), Shape::Round(c, r), m);
+        if dim {
+            draw_circle(c.x, c.y, r + 3.0 * m, fade(NIGHT_FACE, 0.65));
+        }
         tap_or_hold(round_hit(c, hit + 10.0 * m), state.why(), card)
     }
 }
@@ -583,7 +650,7 @@ pub fn lockets(k: &Mock, i: usize) -> Vec2 {
 
 /// The lit/unlit look (#403): a round socket lit in `gem`'s colour with a glow and a sparkle when `on`, dark and
 /// glowless when off. Here as the sound charms of Pause and Settings; `Toggle::face` and `Toggle::glow` give the same
-/// look to other shapes (PotSheet's mana drops, the Apps sockets).
+/// look to other shapes (the Cup's mana drops, the Apps sockets).
 #[derive(Clone, Copy)]
 pub struct Toggle<'a> {
     c: Vec2,
@@ -854,19 +921,24 @@ pub struct BodyLocket<'a> {
     charm: &'a coven_meta::body_charm::BodyCharm,
     lit: Lit,
     label: &'a str,
+    column: Option<f32>,
     hook: Option<Vec2>,
     count: u32,
 }
 
 impl<'a> BodyLocket<'a> {
     pub fn new(c: Vec2, r: f32, charm: &'a coven_meta::body_charm::BodyCharm) -> Self {
-        BodyLocket { c, r, charm, lit: Lit::Idle, label: &charm.name, hook: None, count: 0 }
+        BodyLocket { c, r, charm, lit: Lit::Idle, label: &charm.name, column: None, hook: None, count: 0 }
     }
     pub fn lit(self, lit: Lit) -> Self {
         BodyLocket { lit, ..self }
     }
     pub fn label(self, label: &'a str) -> Self {
         BodyLocket { label, ..self }
+    }
+    /// Confine the caption and tap target to this shelf column.
+    pub fn column(self, width: f32) -> Self {
+        BodyLocket { column: Some(width), ..self }
     }
     pub fn hook(self, hook: Vec2) -> Self {
         BodyLocket { hook: Some(hook), ..self }
@@ -875,7 +947,7 @@ impl<'a> BodyLocket<'a> {
         BodyLocket { count, ..self }
     }
     pub fn draw(&self, jw: &Jewels) -> Response {
-        let (BodyLocket { c, r, charm, lit, label, hook, count }, m, t) = (self, Mock::new().m, get_time() as f32);
+        let (BodyLocket { c, r, charm, lit, label, column, hook, count }, m, t) = (self, Mock::new().m, get_time() as f32);
         let (c, r) = (*c, *r * State::Normal.scale(*c));
         if let Some(h) = hook {
             draw_line(h.x, h.y, c.x, c.y - r, 1.0 * m, fade(SILVER, 0.6));
@@ -894,7 +966,15 @@ impl<'a> BodyLocket<'a> {
         }
         if !label.is_empty() {
             let pen = Style::Label.px(12.5 * m).tint(if *lit == Lit::Done { STAR_GOLD } else { SILVER });
-            text(pen.fit(label, 2.0 * r + 36.0 * m), label, vec2(c.x, c.y + r + 17.0 * m), 0.5);
+            let width = column.map_or(2.0 * r + 36.0 * m, |w| w - 4.0 * m);
+            let base = c + vec2(0.0, r + 17.0 * m);
+            if column.is_some() && label.contains(' ') && measure(pen, label) > width {
+                for (i, line) in wrap(pen, label, width).iter().enumerate() {
+                    text(pen, line, base + vec2(0.0, i as f32 * 14.0 * m), 0.5);
+                }
+            } else {
+                text(pen.fit(label, width), label, base, 0.5);
+            }
         }
         if *count > 0 {
             let b = c + vec2(r * 0.75, -r * 0.75);
@@ -902,8 +982,25 @@ impl<'a> BodyLocket<'a> {
             draw_circle_lines(b.x, b.y, 8.0 * m, 1.2 * m, fade(SILVER, 0.8));
             text(Style::Small.px(10.0 * m).tint(SILVER), &count.to_string(), b + vec2(0.0, 3.5 * m), 0.5);
         }
-        tap(round_hit(c, r + 10.0 * m), None)
+        let mut hit = round_hit(c, r + 10.0 * m);
+        if let Some(width) = column {
+            hit.w = hit.w.min(*width);
+            hit.x = c.x - hit.w / 2.0;
+        }
+        tap(hit, None)
     }
+}
+
+/// An open slot for a body charm (#898): a dotted ring with a "+", its string from `hook` and "add" under it, lamp-lit while `lit`.
+/// Taps on its circle.
+pub fn add_slot(c: Vec2, r: f32, hook: Vec2, lit: bool) -> Response {
+    let m = Mock::new().m;
+    let tone = if lit { LAMP } else { SILVER };
+    dotted(&[hook, c - vec2(0.0, r)], 4.0 * m, 0.7 * m, fade(SILVER, 0.5));
+    dotted_ring(&circle_pts(c, r, 40), 5.0 * m, 1.0 * m, fade(tone, 0.85));
+    text_mid(Style::Heading.px(24.0 * m).tint(tone), "+", c, 0.5);
+    text(Style::Label.px(12.5 * m).tint(tone), "add", vec2(c.x, c.y + r + 17.0 * m), 0.5);
+    tap(round_hit(c, r + 10.0 * m), None)
 }
 
 /// "Tap here" (#603): two soft rings breathing out from `c` every 1.6 s. Taps on its circle.
@@ -1098,6 +1195,7 @@ mod tests {
 
     #[test]
     fn a_plate_label_clears_its_rune_by_the_gap() {
+        let _serial = crate::ui::local::serial();
         let r = Rect::new(10.0, 0.0, 300.0, 52.0); // m = 1, rune at x = 36, radius 12
         let (left, right) = plate_label_span(r);
         assert!(left >= 36.0 + 12.0 + 8.0, "left {left}");
@@ -1106,6 +1204,7 @@ mod tests {
 
     #[test]
     fn small_targets_grow_to_the_minimum_about_their_centre() {
+        let _serial = crate::ui::local::serial();
         let r = min_hit(Rect::new(10.0, 20.0, 20.0, 60.0), 44.0);
         assert_eq!((r.w, r.h), (44.0, 60.0), "only the short side grows");
         assert_eq!(r.center(), vec2(20.0, 50.0));
@@ -1115,6 +1214,7 @@ mod tests {
 
     #[test]
     fn link_hit_rects_are_44_mockup_px_tall() {
+        let _serial = crate::ui::local::serial();
         for m in [0.8, 1.0, 2.0] {
             for size in [13.0, 15.0, 17.0] {
                 let r = link_hit(10.0, 100.0, size * m, 80.0, m);
@@ -1126,6 +1226,7 @@ mod tests {
 
     #[test]
     fn a_picked_tag_lifts_in_rose_and_an_unpicked_one_dims() {
+        let _serial = crate::ui::local::serial();
         let ((up, paper_on, line_on), (down, paper_off, line_off)) = (tag_look(true), tag_look(false));
         assert_eq!((up, down), (14.0, 22.0), "picked hangs 14 below its hook, unpicked 22");
         assert_eq!((paper_on, line_on), (CREAM_PALE, SELECTED));
@@ -1135,6 +1236,7 @@ mod tests {
 
     #[test]
     fn the_picker_row_is_74_apart() {
+        let _serial = crate::ui::local::serial();
         let k = Mock { o: vec2(10.0, 20.0), m: 2.0 };
         assert_eq!(lockets(&k, 0), vec2(102.0, 1316.0));
         assert_eq!(lockets(&k, 3) - lockets(&k, 2), vec2(148.0, 0.0));
@@ -1142,6 +1244,7 @@ mod tests {
 
     #[test]
     fn a_press_is_a_tap_a_hold_or_a_drag_by_time_and_distance() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(phase(0.1, 0.0, true, false), Phase::Pending);
         assert_eq!(phase(0.2, 3.0, false, false), Phase::Tap); // lifted early, barely moved
         assert_eq!(phase(0.45, 3.0, true, false), Phase::Card); // rested long enough
@@ -1153,6 +1256,7 @@ mod tests {
 
     #[test]
     fn a_hold_ends_without_a_tap_and_a_quick_press_taps() {
+        let _serial = crate::ui::local::serial();
         let at = vec2(50.0, 50.0);
         hold_frame(at, true, true, 0.0, 1.0);
         assert_eq!(VERDICT.get().unwrap().phase, Phase::Pending);

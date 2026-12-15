@@ -36,10 +36,54 @@ pub fn log(event: &str, fields: &str) {
     log_to(crate::store::test_bank().is_some(), &path(), event, fields);
 }
 
+static LAST_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// ApplicationExitInfo.REASON_* as the name logged on an `exit` line (#1047).
+fn exit_name(reason: i64) -> &'static str {
+    match reason {
+        4 => "crash",
+        5 => "crash_native",
+        6 => "anr",
+        3 => "low_memory",
+        10 => "user_requested",
+        9 => "excessive_resource_usage",
+        _ => "other",
+    }
+}
+
+/// The `exit` field strings for each `<reason> <status> <ms>` line of `platform::new_exits`; malformed lines are skipped.
+fn exit_fields(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| {
+            let p: Vec<i64> = l.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+            let [r, status, at] = p[..] else { return None };
+            Some(format!("reason={} status={status} at={at}", exit_name(r)))
+        })
+        .collect()
+}
+
+/// Log one `exit` line per `<reason> <status> <ms>` line from `platform::new_exits`.
+pub fn log_exits(text: &str) {
+    exit_fields(text).iter().for_each(|f| log("exit", f));
+}
+
+#[test]
+fn log_exits_formats_one_line_per_good_row() {
+    let _serial = crate::ui::local::serial();
+    assert_eq!(exit_fields("5 6 123\nbad\n"), ["reason=crash_native status=6 at=123"]);
+}
+
+/// Strictly increasing per run, so the receiver's (ms, event, fields) dedupe never merges two real lines (#1038).
+fn stamp() -> u64 {
+    let now = now_ms();
+    let prev = LAST_MS.try_update(std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed, |p| Some(now.max(p + 1))).unwrap_or(0);
+    now.max(prev + 1)
+}
+
 /// A test run (an agent's SIGILS_BANK run) keeps out of the real play log.
 fn log_to(test_run: bool, p: &str, event: &str, fields: &str) {
     if !test_run {
-        append(p, &format!("{} {event} {fields}\n", now_ms()));
+        append(p, &format!("{} {event} {fields}\n", stamp()));
     }
 }
 
@@ -55,6 +99,7 @@ fn append(p: &str, line: &str) {
 
 #[test]
 fn test_bank_runs_skip_the_log_and_concurrent_lines_stay_whole() {
+    let _serial = crate::ui::local::serial();
     let dir = std::env::temp_dir().join(format!("sigils-log-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let f = dir.join("events.log").to_string_lossy().into_owned();
@@ -76,6 +121,13 @@ fn test_bank_runs_skip_the_log_and_concurrent_lines_stay_whole() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+#[test]
+fn stamps_never_repeat() {
+    let _serial = crate::ui::local::serial();
+    let (a, b) = (stamp(), stamp());
+    assert!(b > a);
+}
+
 /// Watches the focus session frame by frame and says which lifecycle lines are due (#930); `coven_meta::readout` reads them back.
 #[derive(Default)]
 pub struct Life {
@@ -91,14 +143,22 @@ pub struct Life {
     set_brk: u64,
 }
 
+/// The break's screen-on seconds for the `back` line; nothing when the last background gap had no screen log (#1019).
+fn awake_s(s: &coven_meta::focus::Session) -> String {
+    if crate::screens::focus_run::SCREEN_UNKNOWN.load(std::sync::atomic::Ordering::Relaxed) {
+        return String::new();
+    }
+    format!(" awake_s={}", s.awake_secs())
+}
+
 impl Life {
     /// `settled`: `focus_done::settle` closed a session at launch, so its `focus_end` was never logged and is due on the first frame (#967).
     pub fn new(settled: bool) -> Self {
         Life { settled, ..Life::default() }
     }
 
-    /// `returned`: the app just came back to the front (the first frame counts). A session already there on the first frame is not announced again.
-    pub fn step(&mut self, s: Option<&coven_meta::focus::Session>, now: u64, down: bool, returned: bool, charms: usize) -> Vec<(&'static str, String)> {
+    /// `returned`: the app just came back to the front (the first frame counts). `touched`: a finger is down this frame; the first one after a break ends is her return too, when the screen never slept (#993). A session already there on the first frame is not announced again.
+    pub fn step(&mut self, s: Option<&coven_meta::focus::Session>, now: u64, down: bool, returned: bool, touched: bool, charms: usize) -> Vec<(&'static str, String)> {
         use coven_meta::focus::Phase;
         let mut out = vec![];
         let first = !std::mem::replace(&mut self.seen, true);
@@ -113,7 +173,8 @@ impl Life {
             let key = s.map(|s| s.start);
             *self = Life { seen: true, key, ended: first && !settled && s.is_some_and(|s| s.bonus.is_some()), brk: first && s.is_some_and(|s| s.phase(now) == Phase::Done), set_brk: s.map_or(0, |s| s.break_secs), ..Life::default() };
             if let (Some(s), false) = (s, first) {
-                out.push(("focus_start", format!("min={} brk={} charms={charms}", s.focus_secs / 60, s.break_secs / 60)));
+                crate::screens::focus_run::SCREEN_UNKNOWN.store(false, std::sync::atomic::Ordering::Relaxed);
+                out.push(("focus_start", format!("min={} brk={} charms={charms} rate={}", s.focus_secs / 60, s.break_secs / 60, s.rate)));
             }
         }
         let Some(s) = s else { return out };
@@ -125,7 +186,7 @@ impl Life {
         }
         let phase = s.phase(now);
         if !self.ended && s.bonus.is_some() {
-            out.push(("focus_end", format!("paid={} wandered={} early={}", s.paid_min, s.wandered_min, s.ended.is_some() as u8)));
+            out.push(("focus_end", format!("paid={} wandered={} early={} rate={}", s.paid_min, s.wandered_min, s.ended.is_some() as u8, s.rate)));
             self.ended = true;
         }
         let ran_out = self.prev == Some(Phase::OnBreak) || self.prev == Some(Phase::Focusing) && s.ended.is_none();
@@ -133,14 +194,14 @@ impl Life {
             out.push(("break_end", format!("ran_out={}", (s.ended.is_none() && s.break_secs >= self.set_brk) as u8))); // "i'm back early" shortens break_secs
             self.brk = true;
             if !(returned || first || was_down) && s.ended.is_none() {
-                out.push(("back", "gap_s=0".into())); // it ended in front, so she is already back (#945); face-down she is not (#966)
+                out.push(("back", format!("gap_s=0{}", awake_s(s)))); // it ended in front, so she is already back (#945); face-down she is not (#966)
                 self.backed = true;
             }
         }
         // no one-hour cap like break_over's: a long drift off into life is the number #930 wants; a day bounds the relaunch repeats
         let end = s.focus_secs + s.break_secs;
-        if (returned || first) && !self.backed && s.ended.is_none() && (end..end + 86400).contains(&self.el) {
-            out.push(("back", format!("gap_s={}", self.el.saturating_sub(end))));
+        if (returned || first || touched) && !self.backed && s.ended.is_none() && (end..end + 86400).contains(&self.el) {
+            out.push(("back", format!("gap_s={}{}", self.el.saturating_sub(end), awake_s(s))));
             self.backed = true;
         }
         self.prev = Some(phase);
@@ -155,76 +216,111 @@ mod life_tests {
 
     #[test]
     fn a_session_logs_start_face_down_break_end_and_the_back_gap() {
+        let _serial = crate::ui::local::serial();
         let mut l = Life::default();
-        assert!(l.step(None, 1000, false, true, 4).is_empty());
+        assert!(l.step(None, 1000, false, true, false, 4).is_empty());
         let s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
-        assert_eq!(names(l.step(Some(&s), 1000, false, false, 4)), ["focus_start min=1 brk=1 charms=4"]);
-        assert_eq!(names(l.step(Some(&s), 1070, true, false, 4)), ["face_down on s=70"]);
+        assert_eq!(names(l.step(Some(&s), 1000, false, false, false, 4)), ["focus_start min=1 brk=1 charms=4 rate=10"]);
+        assert_eq!(names(l.step(Some(&s), 1070, true, false, false, 4)), ["face_down on s=70"]);
         // as main.rs does it: down is forced false off the break, but the screen slept, so the edge only shows on her return
-        assert_eq!(names(l.step(Some(&s), 1460, false, true, 4)), ["face_down off s=460", "break_end ran_out=1", "back gap_s=340"]);
-        assert!(l.step(Some(&s), 1470, false, true, 4).is_empty(), "once per session");
-        assert!(Life::default().step(Some(&s), 1000, false, true, 4).is_empty(), "a session found at launch is not announced");
+        assert_eq!(names(l.step(Some(&s), 1460, false, true, false, 4)), ["face_down off s=460", "break_end ran_out=1", "back gap_s=340 awake_s=0"]);
+        assert!(l.step(Some(&s), 1470, false, true, false, 4).is_empty(), "once per session");
+        assert!(Life::default().step(Some(&s), 1000, false, true, false, 4).is_empty(), "a session found at launch is not announced");
+    }
+
+    #[test]
+    fn back_carries_the_breaks_screen_on_seconds_normal_and_relaunch() {
+        let _serial = crate::ui::local::serial();
+        let mut s = Session::start(1000, Preset { focus_min: 25, break_min: 5 });
+        let brk = 1000 + 25 * 60;
+        s.awake = vec![(brk + 60, brk + 100)];
+        let back = |v: Vec<(&str, String)>| v.into_iter().filter(|(e, _)| *e == "back").map(|(_, f)| f).collect::<Vec<_>>();
+        let mut l = Life::default();
+        l.step(Some(&s), 1000, false, false, false, 4);
+        l.step(Some(&s), brk + 200, false, false, false, 4);
+        assert_eq!(back(l.step(Some(&s), brk + 400, false, true, false, 4)), ["gap_s=60 awake_s=40"]);
+        // relaunched after the break ran out an hour ago: no break_end, still the back line
+        assert_eq!(back(Life::new(false).step(Some(&s), brk + 300 + 3600, false, true, false, 4)), ["gap_s=3560 awake_s=40"]);
     }
 
     #[test]
     fn a_return_after_hours_is_logged() {
+        let _serial = crate::ui::local::serial();
         let s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
-        assert_eq!(names(Life::default().step(Some(&s), 1120 + 3 * 3600, false, true, 4)), ["back gap_s=10800"]);
+        assert_eq!(names(Life::default().step(Some(&s), 1120 + 3 * 3600, false, true, false, 4)), ["back gap_s=10800 awake_s=0"]);
     }
 
     #[test]
     fn a_launch_mid_break_still_logs_break_end_and_back_early_is_not_ran_out() {
+        let _serial = crate::ui::local::serial();
         let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         let mut l = Life::default();
-        assert!(l.step(Some(&s), 1070, false, true, 4).is_empty());
+        assert!(l.step(Some(&s), 1070, false, true, false, 4).is_empty());
         s.end_break(1080);
-        assert_eq!(l.step(Some(&s), 1080, false, false, 4), [("break_end", "ran_out=0".to_string()), ("back", "gap_s=0".to_string())]);
+        assert_eq!(l.step(Some(&s), 1080, false, false, false, 4), [("break_end", "ran_out=0".to_string()), ("back", "gap_s=0 awake_s=0".to_string())]);
     }
 
     #[test]
     fn a_break_that_ends_in_front_logs_back_with_a_zero_gap_and_no_second_back() {
+        let _serial = crate::ui::local::serial();
         let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
         // back early at 80 s into a 5 min break, in the app
         let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 5 });
         let mut l = Life::default();
-        assert!(l.step(None, 990, false, true, 4).is_empty());
-        l.step(Some(&s), 1000, false, false, 4);
+        assert!(l.step(None, 990, false, true, false, 4).is_empty());
+        l.step(Some(&s), 1000, false, false, false, 4);
         s.end_break(1140);
-        assert_eq!(names(l.step(Some(&s), 1140, false, false, 4)), ["break_end ran_out=0", "back gap_s=0"]);
-        assert!(l.step(Some(&s), 2300, false, true, 4).is_empty(), "leaving later is not a second back");
+        assert_eq!(names(l.step(Some(&s), 1140, false, false, false, 4)), ["break_end ran_out=0", "back gap_s=0 awake_s=0"]);
+        assert!(l.step(Some(&s), 2300, false, true, false, 4).is_empty(), "leaving later is not a second back");
         // the break runs out while she watches
         let s = Session::start(5000, Preset { focus_min: 1, break_min: 1 });
         let mut l = Life::default();
-        assert!(l.step(None, 4990, false, true, 4).is_empty());
-        l.step(Some(&s), 5000, false, false, 4);
-        l.step(Some(&s), 5100, false, false, 4);
-        assert_eq!(names(l.step(Some(&s), 5120, false, false, 4)), ["break_end ran_out=1", "back gap_s=0"]);
-        assert!(l.step(Some(&s), 9000, false, true, 4).is_empty());
+        assert!(l.step(None, 4990, false, true, false, 4).is_empty());
+        l.step(Some(&s), 5000, false, false, false, 4);
+        l.step(Some(&s), 5100, false, false, false, 4);
+        assert_eq!(names(l.step(Some(&s), 5120, false, false, false, 4)), ["break_end ran_out=1", "back gap_s=0 awake_s=0"]);
+        assert!(l.step(Some(&s), 9000, false, true, false, 4).is_empty());
     }
 
     #[test]
     fn a_face_down_break_that_ends_with_the_screen_on_logs_her_real_return() {
+        let _serial = crate::ui::local::serial();
         let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
         let s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         let mut l = Life::default();
-        l.step(None, 990, false, true, 4);
-        l.step(Some(&s), 1000, false, false, 4);
-        l.step(Some(&s), 1065, true, false, 4);
+        l.step(None, 990, false, true, false, 4);
+        l.step(Some(&s), 1000, false, false, false, 4);
+        l.step(Some(&s), 1065, true, false, false, 4);
         // main.rs forces down off once the break is over, with the screen still on
-        assert_eq!(names(l.step(Some(&s), 1120, false, false, 4)), ["face_down off s=120", "break_end ran_out=1"]);
-        assert_eq!(names(l.step(Some(&s), 2000, false, true, 4)), ["back gap_s=880"]);
+        assert_eq!(names(l.step(Some(&s), 1120, false, false, false, 4)), ["face_down off s=120", "break_end ran_out=1"]);
+        assert_eq!(names(l.step(Some(&s), 2000, false, true, false, 4)), ["back gap_s=880 awake_s=0"]);
+    }
+
+    #[test]
+    fn a_touch_after_a_face_down_break_ends_logs_back_once() {
+        let _serial = crate::ui::local::serial();
+        let s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
+        let mut l = Life::default();
+        l.step(None, 990, false, true, false, 4);
+        l.step(Some(&s), 1000, false, false, false, 4);
+        l.step(Some(&s), 1065, true, false, false, 4);
+        l.step(Some(&s), 1120, false, false, false, 4);
+        assert!(l.step(Some(&s), 1300, false, false, false, 4).is_empty(), "no touch, no back");
+        assert_eq!(l.step(Some(&s), 1400, false, false, true, 4), [("back", "gap_s=280 awake_s=0".to_string())]);
+        assert!(l.step(Some(&s), 1410, false, false, true, 4).is_empty());
     }
 
     #[test]
     fn a_session_settled_at_launch_logs_its_focus_end_once() {
+        let _serial = crate::ui::local::serial();
         let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
         let mut s = Session::start(1000, Preset { focus_min: 25, break_min: 5 });
         s.bonus = Some(Default::default());
         s.paid_min = 25;
-        assert_eq!(names(Life::new(true).step(Some(&s), 2600, false, true, 4)), ["focus_end paid=25 wandered=0 early=0"]);
-        assert!(Life::new(false).step(Some(&s), 2600, false, true, 4).is_empty(), "settled on an earlier run");
+        assert_eq!(names(Life::new(true).step(Some(&s), 2600, false, true, false, 4)), ["focus_end paid=25 wandered=0 early=0 rate=10"]);
+        assert!(Life::new(false).step(Some(&s), 2600, false, true, false, 4).is_empty(), "settled on an earlier run");
     }
 }
 
@@ -297,6 +393,7 @@ pub fn read_all(p: &str) -> String {
 
 #[test]
 fn post_is_capped_at_a_line_end() {
+    let _serial = crate::ui::local::serial();
     assert_eq!(complete_lines(b"aa\nbb\ncc", 100), 6); // unfinished tail waits
     assert_eq!(complete_lines(b"aa\nbb\ncc\n", 7), 6); // cap lands mid-line: cut at the last \n before it
     assert_eq!(complete_lines(b"aa\nbb\ncc\n", 6), 6);
@@ -336,7 +433,7 @@ pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
     let day = |ms: u64| coven_meta::bonus::day(ms / 1000, offset);
     let (mut play_ms, mut last, mut opens) = (0, 0, 0);
     let (mut starts, mut wins, mut losses, mut near) = (0, 0, 0, 0);
-    let (mut best_cascade, mut best_today, mut panics) = (0, 0u32, 0);
+    let (mut best_cascade, mut best_today, mut panics, mut killed) = (0, 0u32, 0, 0);
     let mut levels: Vec<(u64, u32, u32)> = Vec::new(); // level, attempts, wins
     for line in text.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
@@ -361,6 +458,11 @@ pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
                 }
             }
             "panic" => panics += 1,
+            "exit" => match parts.iter().find_map(|p| p.strip_prefix("reason=")) {
+                Some("crash" | "crash_native" | "anr") => panics += 1,
+                Some("excessive_resource_usage" | "low_memory") => killed += 1,
+                _ => {}
+            },
             "swap" => {
                 let c = field(&parts, "cascades").unwrap_or(0);
                 best_cascade = best_cascade.max(c);
@@ -391,6 +493,7 @@ pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
         format!("near-miss losses (3 or fewer goals left): {near}"),
         format!("biggest cascade: {best_cascade}"),
         format!("crashes: {panics}"),
+        format!("killed by Android: {killed}"),
         "level: wins / attempts".to_string(),
     ];
     out.extend(levels.iter().map(|(l, a, w)| format!("{l}: {w} / {a}  ({}%)", w * 100 / a)));
@@ -399,6 +502,7 @@ pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
 
 #[test]
 fn summary_counts() {
+    let _serial = crate::ui::local::serial();
     let day = 24 * 3600 * 1000;
     let now = 10 * day;
     let t = |back: u64| now - back;
@@ -422,11 +526,24 @@ fn summary_counts() {
     assert_eq!(s[5], "near-miss losses (3 or fewer goals left): 1");
     assert_eq!(s[6], "biggest cascade: 4");
     assert_eq!(s[7], "crashes: 1");
-    assert_eq!(s[9], "1: 1 / 3  (33%)");
+    assert_eq!(s[8], "killed by Android: 0");
+    assert_eq!(s[10], "1: 1 / 3  (33%)");
+}
+
+#[test]
+fn exits_count_as_crashes_or_kills() {
+    let _serial = crate::ui::local::serial();
+    let log = "5 panic boom\n6 exit reason=crash_native status=6 at=1\n7 exit reason=crash_native status=6 at=2\n\
+               8 exit reason=low_memory status=0 at=3\n9 exit reason=user_requested status=0 at=4\n";
+    let s = summary(log, 10, 0, 0).dev;
+    assert_eq!((s[7].as_str(), s[8].as_str()), ("crashes: 3", "killed by Android: 1"));
+    let names: Vec<_> = [4, 5, 6, 3, 10, 9, 99].map(exit_name).to_vec();
+    assert_eq!(names, ["crash", "crash_native", "anr", "low_memory", "user_requested", "excessive_resource_usage", "other"]);
 }
 
 #[test]
 fn upload_sends_only_new_lines() {
+    let _serial = crate::ui::local::serial();
     let dir = std::env::temp_dir().join(format!("sigils-upload-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("events.log").to_string_lossy().into_owned();
@@ -454,6 +571,7 @@ fn upload_sends_only_new_lines() {
 
 #[test]
 fn caught_up_log_rotates_and_stats_read_both() {
+    let _serial = crate::ui::local::serial();
     let dir = std::env::temp_dir().join(format!("sigils-rotate-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("events.log").to_string_lossy().into_owned();
@@ -476,6 +594,7 @@ fn caught_up_log_rotates_and_stats_read_both() {
 
 #[test]
 fn a_line_appended_during_rotation_is_carried_to_the_new_log() {
+    let _serial = crate::ui::local::serial();
     let dir = std::env::temp_dir().join(format!("sigils-rotate-race-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("events.log").to_string_lossy().into_owned();
@@ -490,6 +609,7 @@ fn a_line_appended_during_rotation_is_carried_to_the_new_log() {
 
 #[test]
 fn summary_counts_the_6am_day_not_a_rolling_24_hours() {
+    let _serial = crate::ui::local::serial();
     let h = 3600 * 1000;
     let now = 20 * 24 * h + 10 * h; // 10am
     let log = format!("{} start level=1\n{} end level=1 won=1\n{} start level=2\n{} end level=2 won=1\n", now - 11 * h, now - 11 * h + 1000, now - h, now - h + 1000);
@@ -499,6 +619,7 @@ fn summary_counts_the_6am_day_not_a_rolling_24_hours() {
 
 #[test]
 fn summary_ignores_lines_before_the_save_was_made() {
+    let _serial = crate::ui::local::serial();
     let log = "100 start level=1\n110 swap i=1 j=2 cascades=9\n120 end level=1 won=1\n5000 start level=2\n5010 end level=2 won=1\n";
     let s = summary(log, 6000, 1000, 0);
     assert_eq!((s.won, s.best_today, s.levels.clone()), (1, 0, vec![(2, 1, 1)]));

@@ -79,9 +79,12 @@ Ambiguous on its own, so say which: a **body charm**, a **magic item** such as t
 **Wandered minutes**:
 Minutes of a focus session spent in a distraction app, or in the game on any screen but the spell circle.
 
+**Moon** (the player level):
+Her moon, earned by focus minutes: it waxes from a crescent to full, and full is the next moon. Each moon unlocks one thing (a pot, seeds, a mana colour, a place). Shown as "moon 5", never as a "level".
+_Avoid_: "level" for the player level (a level is a match-3 board); "XP" on screen. The code keeps `Progress::level()` and `xp`.
+
 **XP**:
-Points for real-life effort: one per focused minute (later, daily questions too). XP raises the **player level**, and each level unlocks one thing (a pot, seeds, a mana colour).
-_Avoid_: Using "level" alone for the player level; a level is a match-3 board
+The code's count behind her moon: one per focused minute (later, daily questions too). Never shown to the player.
 
 ## Garden
 
@@ -127,15 +130,16 @@ _Avoid_: Shiny, rare
 The magical resource that levels pay out. It comes in the gem colours, and each colour has two jobs, **fuel** and **attunement** (below). A placeholder name until a fancier one is chosen.
 _Avoid_: Star energy, star power
 
+**Starshine**:
+The one soft currency, for cosmetics only. A grown crystal melts into it at the moon forge in the Caves; it never expires and never goes below zero. Drawn as the **star shard**, a solid gold faceted four-point star, never a sparkle. A placeholder name kept in one constant, like **Mana**.
+_Avoid_: Coins, star energy, star power
+
 **Fuel**:
-The first job of a mana colour: what its place runs on. Mint grows plants, violet grows crystals, amber fires the stove, sun lights an animal's lantern, rose feeds the heart, sky is rain.
+The first job of a mana colour: what its place runs on. Mint grows plants, violet grows crystals, amber fires the stove, sun lights an animal's lantern, rose feeds the heart, sky pays for research.
 
 **Attunement**:
 The second job: pour one colour into a focus session before it starts, and that session's lucky rolls lean toward that colour's kind of item. It raises odds and speeds pity, never guarantees, and the odds sheet shows the attuned odds. One colour per session, optional.
 _Avoid_: Buff, boost
-
-**Quicken**:
-Mana speeding up what is brewing (sky rain, #450); separate from attunement.
 
 ## Bumbleina
 

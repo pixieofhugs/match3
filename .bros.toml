@@ -8,7 +8,7 @@ run = "cargo test -q"
 [[check]]
 name = "clippy"
 paths = ["*.rs", "*Cargo.toml", "Cargo.lock", "clippy.toml"]
-run = "cargo clippy --workspace -q -- -D warnings"
+run = "cargo clippy --workspace --all-targets -q -- -D warnings"
 
 [[check]]
 name = "receiver test"

@@ -4,7 +4,7 @@ use super::hud::goal_items;
 
 /// "OutOfMoves" (#363): the spell as far as it got under three sleepy gloom clouds, and Bumbleina saying it's okay.
 /// No "+5 moves" offer: there is no continue in the personal mode.
-pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
@@ -16,7 +16,7 @@ pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig)
     let lit = (done as f32 / total.max(1) as f32 * 10.0).round() as usize;
     screens::spell(jw, c, 88.0 * m, 10, lit.min(10), screens::Spell::Lit, now, m);
     // the board's own gloom clouds, parked on the spell's rim and swaying a little
-    for (i, (dx, dy, hh, layers)) in [(-80.0, -50.0, 58.0, 2u8), (86.0, 4.0, 50.0, 1), (-34.0, 70.0, 44.0, 1)].into_iter().enumerate() {
+    for (i, (dx, dy, hh, layers)) in [(-60.0, -50.0, 58.0, 2u8), (86.0, 4.0, 50.0, 1), (-34.0, 70.0, 44.0, 1)].into_iter().enumerate() {
         let sway = (now * 0.4 + i as f32 * 2.1).sin() * 10.0;
         jw.cloud(c + vec2(dx + sway, dy) * m, hh * m, layers, now, 900 + i as u32);
     }
@@ -34,7 +34,7 @@ pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig)
         text(Style::Label.px(13.0 * m).tint(LABEL), "your charms are back in the satchel ✨", vec2(k.p(195.0, 0.0).x, k.p(0.0, 436.0).y), 0.5);
     }
     stage::part(5, k.r(24.0, 452.0, 128.0, 176.0));
-    chibi::reaction::draw(bee.art, chibi::reaction::Reaction::LookUp, k.r(24.0, 452.0, 128.0, 176.0));
+    chibi::reaction::draw(bee, chibi::reaction::Reaction::LookUp, k.r(24.0, 452.0, 128.0, 176.0));
     let say = k.r(150.0, 458.0, 210.0, 80.0);
     stage::part(6, say);
     screens::cloud(&k, say, &["that's okay!", "so cloudy today"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(74.0, 500.0)));
@@ -46,5 +46,6 @@ pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: &bumbleina::Rig)
     let again = k.r(36.0, 700.0, 318.0, 62.0);
     stage::part(8, again);
     let again = control::asleep(quiet, || Plate::new(again, "try again", Gem::VIOLET).draw(jw));
-    [(again, Event::TryAgain), (garden, Event::Garden)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
+    let home = control::asleep(quiet, || RoundButton::back(k.p(56.0, 136.0)).draw(jw));
+    [(again, Event::TryAgain), (garden, Event::Garden), (home, Event::Back)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
 }

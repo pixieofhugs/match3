@@ -35,14 +35,20 @@ pub mod garden;
 pub mod journal;
 pub mod kitchen;
 pub mod level_pay;
+pub mod luck;
+pub mod next;
+pub mod par;
 pub mod readout;
 pub mod records;
+pub mod research;
 pub mod reunion;
 pub mod satchel;
 pub mod sim;
 pub mod today;
+pub mod trial;
 pub mod tutorial;
 pub mod wander;
+pub mod wake;
 pub mod want;
 pub mod xp;
 
@@ -119,6 +125,12 @@ pub struct Save {
     /// The block-list of distraction apps (#17). Files from before it start with the seed.
     #[serde(default = "wander::seed")]
     pub apps: Vec<wander::App>,
+    /// The deep-focus allow-list (#899); empty until she first picks deep, when the phone's defaults fill it.
+    #[serde(default)]
+    pub allow: Vec<wander::App>,
+    /// The last focus mode picked: deep (allow-list) or gentle (block-list). Old saves are gentle.
+    #[serde(default)]
+    pub deep: bool,
     /// XP and kingdom progress (#12). Old files start at level 1 with no wins.
     #[serde(default)]
     pub progress: xp::Progress,
@@ -134,6 +146,9 @@ pub struct Save {
     /// The plant Bumbleina wishes for (#14). Old files get one picked on load.
     #[serde(default)]
     pub want: Option<garden::Species>,
+    /// A dish she wishes for instead, once the Kitchen wakes (#866); `want` then holds that dish's first plant. Old files have none.
+    #[serde(default)]
+    pub dish_want: Option<kitchen::Dish>,
     /// The reunion waiting to show and the cloud-bunny's pot (#15). Old files have neither.
     #[serde(default)]
     pub reunion: reunion::Reunion,
@@ -170,6 +185,9 @@ pub struct Save {
     /// The Kitchen's burners, recipe book and finished dishes (#434). Old files have an empty kitchen.
     #[serde(default)]
     pub kitchen: kitchen::Kitchen,
+    /// The attic test tubes and learned blueprints (#577). Old files have an empty study.
+    #[serde(default)]
+    pub research: research::Research,
     /// The level in progress (#633), so a killed app comes back to its board. Old files have none.
     #[serde(default)]
     pub run: Option<Run>,
@@ -186,6 +204,33 @@ pub struct Save {
     /// The record player's stacks (#852). Old files keep each place's rotation from before it.
     #[serde(default)]
     pub records: records::Records,
+    /// Base moves per paid focus minute, x10 (#906). `set_day` sets it from the trial; old files pay one a minute.
+    #[serde(default = "trial::default_rate")]
+    pub pay_rate: u16,
+    /// The hidden pay-rate trial (#906). Old files start it on their first launch (`set_day`).
+    #[serde(default)]
+    pub trial: Option<trial::Trial>,
+    /// The bonus day her "how did play feel today?" check-in last showed (#906): once a day. Absent until the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feel_day: Option<u64>,
+    /// Wins since she last visited a place (#904): Win's big plate may lead to one after `next::WINS_BEFORE_PLACE`. Old files start at 0.
+    #[serde(default)]
+    pub wins_since_place: u32,
+    /// The new-player ladder (#1131): true only for a real first launch (`Save::fresh`). Old files load false, so every wake counts as done.
+    #[serde(default)]
+    pub ladder: bool,
+    /// Wakes already introduced (`wake::take`).
+    #[serde(default)]
+    pub woke: Vec<wake::Wake>,
+    /// The bonus day the moon woke, so the journal wakes on a later day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moon_day: Option<u64>,
+    /// Hidden pity for the lucky moments (#447). Old files start fresh.
+    #[serde(default)]
+    pub luck: luck::Luck,
+    /// Starshine (#444), the cosmetic currency melted from crystals: never negative, never expires. Old files start at 0.
+    #[serde(default)]
+    pub starshine: u32,
 }
 
 fn yes() -> bool {
@@ -199,15 +244,47 @@ fn switches() -> [bool; 3] {
 impl Save {
     /// A level won: the garden pays and the kingdom steps on. Its `moves_left` were never drawn (each swap drew its own),
     /// so they stay in the bank and pay again as spare sparks: one bonus mana each (#853). Returns the garden's pay.
-    pub fn level_won(&mut self, idx: usize, cleared: [u32; 6], roll: u64, moves_left: u32) -> (garden::Species, [u32; 6]) {
-        let paid = self.garden.win(cleared, roll, self.progress.level(), moves_left);
+    pub fn level_won(&mut self, idx: usize, cleared: [u32; 6], roll: u64, moves_left: u32, hard: bool) -> (garden::Species, [u32; 6]) {
+        self.level_won_par(idx, cleared, roll, moves_left, hard, par::beaten(idx + 1, moves_left))
+    }
+
+    /// `level_won` with par-beaten given: the sims pay the bot's mean left, which is par itself, so they pass false (humans beat it about half the time).
+    pub fn level_won_par(&mut self, idx: usize, cleared: [u32; 6], roll: u64, moves_left: u32, hard: bool, bonus: bool) -> (garden::Species, [u32; 6]) {
+        let paid = self.garden.win_par(cleared, roll, self.progress.level(), moves_left, hard, bonus);
         self.progress.won(idx); // one step up the road home
+        self.wins_since_place += 1;
         paid
     }
 
+    /// Moves `a`'s basket to the pantry, rolling for a golden egg among it (`Barn::find_golden`); the eggs that went to the pantry.
+    pub fn collect_barn(&mut self, a: barn::Animal) -> u32 {
+        let n = self.barn.collect(a);
+        self.barn.find_golden(a, n, &mut self.luck, || self.rewards.next())
+    }
+
+    /// Hatches the kept golden egg if its minutes are in; true when it did.
+    pub fn hatch_egg(&mut self) -> bool {
+        self.barn.hatching() && self.barn.hatch(self.rewards.next())
+    }
+
+    /// Adds `n` starshine (saturating).
+    pub fn credit_starshine(&mut self, n: u32) {
+        self.starshine = self.starshine.saturating_add(n);
+    }
+    /// Spends `n` starshine; false (nothing spent) when short.
+    pub fn spend_starshine(&mut self, n: u32) -> bool {
+        self.starshine.checked_sub(n).map(|left| self.starshine = left).is_some()
+    }
+
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, wins_since_place: 0, ladder: false, woke: vec![], moon_day: None, luck: Default::default(), starshine: 0, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
+        s
+    }
+    /// A real first launch (#1131): `new`, walking the wake ladder. `new` stays ladder-free so tests and shots see the whole game.
+    pub fn fresh() -> Save {
+        let mut s = Save::new();
+        (s.ladder, s.body_charms.garland) = (true, body_charm::starter());
         s
     }
     /// Saves who she is (first launch's Who, or Create from Settings).
@@ -227,31 +304,76 @@ impl Save {
     pub fn roll_due(&self) -> bool {
         self.focus.as_ref().and_then(|s| s.bonus.as_ref()).is_some_and(|b| b.roll_due)
     }
+    /// The body charms this session's break list holds (#898): what FocusRun hangs, the break asks about and pays.
+    /// A session saved before the list existed takes the last picks.
+    pub fn session_charms(&self) -> Vec<body_charm::BodyCharm> {
+        let names = self.focus.as_ref().map_or(&[][..], |s| &s.charms[..]);
+        Some(self.body_charms.resolve(names)).filter(|v| !v.is_empty()).unwrap_or_else(|| self.body_charms.picked())
+    }
     /// Starts a focus session. The old session's unbroken seal is broken first, so replacing it never loses the roll.
     /// Returns the seal's paid amount, if there was one to break.
     pub fn begin(&mut self, now: u64, p: focus::Preset) -> Option<u32> {
         let paid = self.focus.as_mut().and_then(|s| self.rewards.reveal(s, &mut self.bank, &mut self.garden.mana));
         self.today.new_stretch();
-        self.focus = Some(focus::Session::start(now, p));
+        let mut s = focus::Session::start(now, p);
+        s.rate = self.pay_rate;
+        s.charms = self.body_charms.picked().into_iter().map(|c| c.name).collect();
+        s.deep = self.deep;
+        self.focus = Some(s);
         paid
+    }
+    /// Pours `garden::POUR` of mana colour `g` into the session just begun (#449). False, nothing spent, when there is
+    /// none or the mana is short.
+    pub fn attune(&mut self, g: u8) -> bool {
+        let (Some(s), Some(mana)) = (self.focus.as_mut(), self.garden.mana.get_mut(g as usize)) else { return false };
+        let ok = *mana >= garden::POUR;
+        if ok {
+            *mana -= garden::POUR;
+            s.attune = Some(g);
+        }
+        ok
+    }
+    /// Ends the session early. An attuned one stopped in its first minute gives its mana back and settles plain.
+    pub fn end_early(&mut self, now: u64) {
+        let Some(s) = self.focus.as_mut() else { return };
+        if let Some(g) = s.attune.filter(|_| s.ended.is_none() && s.active_secs(now) < 60) {
+            self.garden.mana[g as usize] += garden::POUR;
+            s.attune = None;
+        }
+        s.stop(now);
     }
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, progress, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, research, progress, luck, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
         }
         // paid minutes, so wandered and away minutes (#136) bloom nothing and earn no XP
         let min = s.paid_min;
+        luck.attuned = s.attune;
         if min > 0 {
-            garden.bloom(min, || rewards.next());
+            let blooms = garden.bloom_with(min, luck.boost(garden::GREEN), || rewards.next());
+            if s.attune == Some(garden::GREEN) && blooms.iter().any(|b| b.shimmer) {
+                s.found = Some(focus::Find::Bloom);
+            }
             reunion.mess = None; // the cloud-bunny hops off
             brews.credit(min); // the same paid minutes that pay moves; an early stop credits what it earned
+            let was = barn.stages;
             barn.idle_min = barn.credit(min, progress.level());
+            barn.roll_arrivals(was, || rewards.next());
             caves.credit(min);
             kitchen.credit(min);
+            if research.credit(min) > 0 && s.attune == Some(garden::SKY) && research.bonus() {
+                s.found = Some(focus::Find::Study);
+            }
+            // a full session: 1 in 3 also rolls a seed, drawn as a hard win's is (#885)
+            if min >= bonus::FULL_MIN && rewards.next() % 3 == 0 {
+                let seed = garden.seed_for(rewards.next(), progress.level(), true);
+                garden.seeds.push(seed);
+                s.bonus.iter_mut().for_each(|b| b.seed = Some(seed));
+            }
         }
         xp::grant_xp(self, min * xp::XP_PER_MINUTE);
         true
@@ -277,6 +399,16 @@ impl Save {
         if v.get("told").is_none() {
             save.told = xp::old_level(save.progress.xp);
         }
+        // the dragonfruit bowl grew from 10 to 25 min (#1129): in a save from before it (12 dishes then), a bowl that was ready stays ready.
+        // Once only: later saves can hold a bowl at 10..24 min on the 25-min rule
+        if v.pointer("/kitchen/bowl25").is_none() {
+            if v.pointer("/kitchen/dishes").and_then(|d| d.as_array()).is_some_and(|d| d.len() <= 12) {
+                for b in save.kitchen.burners.iter_mut().filter(|b| b.dish == Some(kitchen::Dish::DragonfruitBowl) && b.done_min >= kitchen::DISH2_MIN) {
+                    b.done_min = kitchen::Dish::DragonfruitBowl.minutes();
+                }
+            }
+            save.kitchen.bowl25 = true;
+        }
         // a curve change can lift the level with no settle, so the pots it unlocks are still missing
         let pots = xp::pots(save.progress.level());
         if save.garden.pots.len() < pots {
@@ -292,6 +424,13 @@ impl Save {
             let s = &mut save.barn.stalls[a as usize];
             if s.lit == 0 && (s.basket > 0 || s.done_min > 0 || pantry > 0) {
                 s.lit = a.basket();
+            }
+        }
+        // before #448 an animal came with its level: the ones she had are built, arrived and named (by default)
+        if v.pointer("/barn/stages").is_none() {
+            let level = save.progress.level();
+            for a in barn::Animal::ALL.into_iter().filter(|&a| a != barn::Animal::Hen && level >= a.arrives()) {
+                save.barn.stages[a as usize] = barn::Stage::Home;
             }
         }
         if save.want.is_none() {
@@ -313,6 +452,53 @@ mod tests {
     use coven_core::{parse, Game};
 
     #[test]
+    fn a_new_save_hangs_water_only_and_an_old_file_still_loads_four() {
+        let names = |s: &Save| s.body_charms.garland.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&Save::fresh()), ["water"]);
+        assert_eq!(body_charm::shelf(&Save::fresh().body_charms.garland).into_iter().map(|c| c.name).collect::<Vec<_>>(), ["stretch", "breathe", "walk", "say hi", "kitchen", "sunshine", "text a friend"]);
+        let mut j: serde_json::Value = serde_json::from_str(&Save::new().to_json()).unwrap();
+        j.as_object_mut().unwrap().remove("body_charms");
+        assert_eq!(names(&Save::from_json(&j.to_string()).unwrap()), ["water", "stretch", "breathe", "walk"]);
+    }
+
+    #[test]
+    fn a_break_list_of_laundry_and_stretch_pays_only_those() {
+        let mut s = Save::new();
+        s.body_charms.hang(body_charm::BodyCharm::new("laundry", body_charm::Glyph::Washer, 0));
+        let b = &mut s.body_charms;
+        assert!(b.drop_pick("water") && b.drop_pick("breathe") && b.drop_pick("walk") && b.add_pick("laundry"));
+        s.begin(1_000_000, focus::DEFAULT_PRESET);
+        assert_eq!(s.focus.as_ref().unwrap().charms, ["stretch", "laundry"]);
+        // what the break asks about and pays is the session's list: tapping each one pays only those two colours
+        for c in s.session_charms() {
+            s.body_charms.log(&c, 1_000_100, 0, &mut s.garden.mana);
+        }
+        assert_eq!(s.garden.mana, [1, 0, 1, 0, 0, 0], "laundry rose, stretch sun; no water, breathe or walk");
+    }
+
+    #[test]
+    fn settling_a_long_session_credits_the_research_tube() {
+        let mut s = Save::new();
+        s.garden.mana[garden::SKY as usize] = research::COST;
+        let level = research::Study::Coop.animal().arrives(); // the coop is studied once the hen has come (#1194)
+        s.research.start(0, research::Study::Coop, &mut s.garden, level).unwrap();
+        let (start, end) = (1_000_000, 1_000_000 + 50 * 60);
+        s.begin(start, focus::PRESETS[2]);
+        s.focus.as_mut().unwrap().recalc(end, &mut s.bank, &[]);
+        assert!(s.settle(end, 0));
+        assert!(s.research.learned(research::Study::Coop));
+        assert_eq!(s.research.tubes[0], research::Tube::default());
+    }
+
+    #[test]
+    fn a_session_saved_before_the_break_list_takes_the_last_picks() {
+        let mut s = Save::new();
+        s.focus = Some(focus::Session::start(1_000_000, focus::DEFAULT_PRESET));
+        assert!(s.focus.as_ref().unwrap().charms.is_empty());
+        assert_eq!(s.session_charms().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["water", "stretch", "breathe", "walk"]);
+    }
+
+    #[test]
     fn short_tables_in_an_old_save_load_and_keep_their_entries() {
         let json = r#"{"version":1,"bank":{"moves":1},"kitchen":{"burners":[{"done_min":7}],"dishes":[3,4]},"barn":{"pantry":[5],"greeted":[true]},"garden":{"mana":[9,8]},"satchel":{"uses":[2]}}"#;
         let s = Save::from_json(json).unwrap();
@@ -331,6 +517,19 @@ mod tests {
         let lit = Save::from_json(json).unwrap().barn.stalls.map(|s| s.lit);
         assert_eq!(lit[..3], [barn::Animal::Hen.basket(), barn::Animal::Cow.basket(), barn::Animal::Bees.basket()]);
         assert_eq!(lit[3], 0);
+    }
+
+    #[test]
+    fn starshine_credits_spends_only_what_is_held_and_an_old_save_has_none() {
+        let mut s = Save::from_json(r#"{"version":1,"bank":{"moves":1}}"#).unwrap();
+        assert_eq!(s.starshine, 0);
+        assert!(!s.spend_starshine(1), "short: refused");
+        s.credit_starshine(30);
+        assert!(!s.spend_starshine(31) && s.starshine == 30, "short spends nothing");
+        assert!(s.spend_starshine(30) && s.starshine == 0);
+        s.credit_starshine(u32::MAX);
+        s.credit_starshine(1);
+        assert_eq!(s.starshine, u32::MAX);
     }
 
     #[test]
@@ -426,7 +625,7 @@ mod tests {
         s.focus = Some(focus::Session::start(T0, focus::DEFAULT_PRESET));
         // YouTube covers minutes 2 and 3 of the first five: those wander
         let log = format!("{} + com.google.android.youtube/.Home\n{} - com.google.android.youtube/.Home\n", (T0 + 120) * 1000, (T0 + 240) * 1000);
-        let blocked = wander::blocked(&log, &wander::seed(), T0 * 1000, (T0 + 300) * 1000);
+        let blocked = wander::blocked(&log, wander::Mode::Block(&wander::seed()), T0 * 1000, (T0 + 300) * 1000);
         let f = s.focus.as_mut().unwrap();
         f.recalc(T0 + 300, &mut s.bank, &blocked);
         f.stop(T0 + 300); // stopped early
@@ -443,7 +642,7 @@ mod tests {
         let mut s = Save::new();
         s.bank.credit(20);
         (0..12).for_each(|_| assert!(s.bank.draw())); // a 20-move level, won with 8 left
-        let (_, mana) = s.level_won(4, [1, 1, 1, 3, 1, 1], 7, 8);
+        let (_, mana) = s.level_won(4, [1, 1, 1, 3, 1, 1], 7, 8, false);
         assert_eq!((s.bank.moves, s.progress.wins, s.progress.reached), (8, 1, 5), "the bank is down 12, no second credit (#853)");
         assert_eq!(mana.iter().sum::<u32>(), garden::WIN_MANA + 8, "the 8 leftovers pay as spare sparks");
         assert_eq!(s.garden.mana.iter().sum::<u32>(), garden::WIN_MANA + 8);

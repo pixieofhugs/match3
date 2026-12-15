@@ -1,23 +1,22 @@
 //! "Journal" (#395): her diary page, cream paper like the Reunion's. Her question in her hand, your answer on its ruled
 //! lines; writing back pays one seed and XP and goes back to the garden, and once answered her thanks is written under it.
 //! The earlier pages, the same paper, scroll below.
+use crate::ui::motion;
 use super::*;
+use crate::ui::local::Local;
 use crate::ui::{light, text::wrap_greedy};
 use crate::store::Store;
 use coven_meta::copy::Bumbleina;
 use coven_meta::journal::Lines;
 use coven_meta::Save;
-use std::cell::{Cell, RefCell};
 
-thread_local! {
-    /// The answer being typed; it waits here if the player leaves and comes back.
-    static DRAFT: RefCell<String> = const { RefCell::new(String::new()) };
-    static TYPING: Cell<bool> = const { Cell::new(false) };
-    /// Only set for a reply made on this visit. An old entry opens with dry ink.
-    static WRITTEN_AT: Cell<Option<f64>> = const { Cell::new(None) };
-    /// How far the earlier pages are scrolled, in mockup px, and the pointer's last y while dragging them.
-    static SCROLL: Cell<(f32, Option<f32>)> = const { Cell::new((0.0, None)) };
-}
+static TYPING: Local<bool> = Local::new(false);
+/// Only set for a reply made on this visit. An old entry opens with dry ink.
+static WRITTEN_AT: Local<Option<f64>> = Local::new(None);
+/// How far the earlier pages are scrolled, in mockup px, and the pointer's last y while dragging them.
+static SCROLL: Local<(f32, Option<f32>)> = Local::new((0.0, None));
+/// The answer being typed; it waits here if the player leaves and comes back.
+static DRAFT: Local<String> = Local::new(String::new());
 
 /// Starts or stops typing; on Android that shows or hides the soft keyboard.
 fn type_in(on: bool) {
@@ -63,6 +62,11 @@ fn seed_seal(jw: &Jewels, sd: Vec2, m: f32, answered: bool, elapsed: f32, calm: 
     }
 }
 
+/// A reply made this visit goes Back after 2.15 s, unless a new unlock's card is waiting on the page.
+fn written_back_done(written_here: bool, elapsed: f32, news_empty: bool) -> bool {
+    written_here && elapsed >= 2.15 && news_empty
+}
+
 /// `day` is today (6am to 6am).
 pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: u64, jw: &Jewels) -> Option<Event> {
     let mut k = Mock::new();
@@ -73,12 +77,12 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
 
     // today's page of the diary you share: her question in her hand, your answer on the ruled lines under it
     let elapsed = WRITTEN_AT.get().map_or(f32::INFINITY, |at| (get_time() - at) as f32);
-    let calm = screen::reduced();
+    let calm = motion::reduced();
     let my_ink = INK;
     let question = wrap(Style::SpeechLarge.px(20.0 * m), &me.fill(lines.ask(day)), 270.0 * m);
     let dy = 30.0 * (question.len() as f32 - 2.0).max(0.0);
     // while typing, a question of 3+ lines slides the page up so Write back clears the keyboard (top about y 506) (#657)
-    if TYPING.with(Cell::get) {
+    if TYPING.get() {
         k.o.y -= (dy - 18.0).max(0.0) * m;
     }
     let x = |v: f32| k.p(v, 0.0).x;
@@ -131,11 +135,11 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
             remaining = remaining.saturating_sub(line.chars().count());
         }
         // Keep a new unlock's card on the page. Reopening an old entry never starts an exit.
-        if WRITTEN_AT.get().is_some() && elapsed >= 2.15 && save.news().is_empty() {
+        if written_back_done(WRITTEN_AT.get().is_some(), elapsed, save.news().is_empty()) {
             ev = Some(Event::Back);
         }
     } else {
-        let typing = TYPING.with(Cell::get);
+        let typing = TYPING.get();
         let draft = DRAFT.with(|d| {
             let mut d = d.borrow_mut();
             if typing {
@@ -188,7 +192,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
     let card = answered && !save.news().is_empty();
     if card {
         let at = |v: f32| v + dy;
-        let (label, go) = super::focus_done::level_up(save.news(), &k, k.r(50.0, at(414.0), 290.0, 0.0), k.p(195.0, at(380.0)));
+        let (label, go) = super::focus_done::level_up(save.news(), save.caves_awake(), &k, k.r(50.0, at(414.0), 290.0, 0.0), k.p(195.0, at(380.0)));
         if Plate::new(k.r(36.0, at(520.0), 318.0, 62.0), &label, Gem::VIOLET).draw(jw).tapped {
             save.told_news();
             store.write(save);
@@ -215,7 +219,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         .collect();
     let height = |p: &(Vec<String>, Vec<String>)| 20.0 + 26.0 * (p.0.len() + p.1.len()) as f32;
     let total: f32 = pages.iter().map(|p| height(p) + 10.0).sum();
-    let (mut scroll, mut drag) = SCROLL.with(Cell::get);
+    let (mut scroll, mut drag) = SCROLL.get();
     let (_, wheel) = mouse_wheel();
     scroll -= wheel.clamp(-1.0, 1.0) * 40.0;
     let pointer = mouse_position().1;
@@ -262,4 +266,18 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
         }
     }
     ev
+}
+
+#[cfg(test)]
+mod tests {
+    use super::written_back_done;
+
+    #[test]
+    fn write_back_holds_then_leaves() {
+        let _serial = crate::ui::local::serial();
+        assert!(!written_back_done(true, 2.14, true), "no Back before 2.15 s");
+        assert!(written_back_done(true, 2.15, true), "Back after it");
+        assert!(!written_back_done(true, 9.0, false), "held while news is waiting");
+        assert!(!written_back_done(false, f32::INFINITY, true), "an old page never exits");
+    }
 }

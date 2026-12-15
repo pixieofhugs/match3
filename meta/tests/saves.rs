@@ -1,5 +1,5 @@
 //! ADR 0003 rule 8: every save a shipped build wrote still loads. One fixture per layout era in tests/saves/.
-use coven_meta::{garden::Species, garden::Bud, kitchen::Dish, xp, Save};
+use coven_meta::{barn::Stage, garden::Species, garden::Bud, kitchen::Dish, research::Study, xp, Save};
 
 fn load(name: &str) -> Save {
     let p = format!("{}/tests/saves/{name}/save.json", env!("CARGO_MANIFEST_DIR"));
@@ -38,6 +38,15 @@ fn progress_era_save_seeds_reached_from_wins() {
 }
 
 #[test]
+fn twelve_dish_era_save_keeps_its_dishes_and_gains_room_for_the_rest() {
+    let s = load("v1_twelve_dishes");
+    assert_eq!((s.kitchen.dishes[Dish::Punch as usize], s.kitchen.dishes.iter().sum::<u32>()), (1, 1));
+    assert_eq!(s.kitchen.dishes.len(), Dish::ALL.len());
+    assert!(s.kitchen.ready(1), "a dragonfruit bowl that was ready at 10 min stays ready");
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
+}
+
+#[test]
 fn current_save_loads_and_round_trips() {
     let s = load("v1_current");
     assert_eq!((s.bank.moves, s.progress.level(), s.garden.pots[2]), (77, 5, Some(Bud::Plant(Species::Daisy))));
@@ -50,7 +59,12 @@ fn current_save_loads_and_round_trips() {
     let f = s.focus.as_ref().unwrap();
     assert_eq!((f.awake.clone(), f.welcomed), (vec![(1781600, 1781660)], true));
     assert_eq!((s.kitchen.book.clone(), s.kitchen.left(0), s.kitchen.dishes[Dish::Punch as usize]), (vec![Dish::PumpkinSoup], Some(6), 1));
+    assert_eq!((s.kitchen.revealed_crops.clone(), s.kitchen.revealed.clone()), (vec![Species::Corn], vec![Dish::CornMuffins]));
+    assert_eq!((s.research.tubes[0].study, s.research.tubes[0].done_min, s.research.learned.clone()), (Some(Study::Hive), 12, vec![Study::Coop]));
+    assert_eq!((s.barn.stages, s.barn.paid[2], s.barn.names[1].as_str(), s.garden.hay), ([Stage::Empty, Stage::Home, Stage::Built, Stage::Empty], [true, false], "Biscuit", 3));
     assert_eq!(Save::from_json(&s.to_json()), Ok(s.clone()));
+    assert_ne!(s.luck, Default::default(), "the luck counters survive");
+    assert_eq!(s.starshine, 12);
     // serde fills a missing field with its default, so the round trip alone can't tell a stale fixture: compare the JSON itself
     let fixture = std::fs::read_to_string(format!("{}/tests/saves/v1_current/save.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let (old, new): (serde_json::Value, serde_json::Value) = (serde_json::from_str(&fixture).unwrap(), serde_json::from_str(&s.to_json()).unwrap());
@@ -58,10 +72,40 @@ fn current_save_loads_and_round_trips() {
 }
 
 #[test]
+fn a_save_from_before_journeys_has_body_started_and_no_days() {
+    let s = load("v1_current");
+    assert_eq!(s.body_charms.journeys, Default::default(), "from before #1085: Body started, nothing learned");
+    assert!(s.body_charms.offer(1, 20_700).is_none(), "no logged days kept yet: no step is due");
+    assert_eq!(s.body_charms.charm_for(coven_meta::body_charm::Journey::Body).unwrap().name, "eat something");
+}
+
+#[test]
+fn no_reveals_era_save_has_revealed_no_recipes() {
+    let s = load("v1_no_reveals");
+    assert_eq!((s.bank.moves, s.kitchen.book.clone()), (77, vec![Dish::PumpkinSoup]), "from before #866's reveal: nothing is revealed yet");
+    assert!(s.kitchen.revealed_crops.is_empty() && s.kitchen.revealed.is_empty());
+}
+
+#[test]
+fn no_bowl25_era_save_keeps_a_part_cooked_dragonfruit_bowl() {
+    // her phone's save (a097a9f, after #1129): 46 dishes, no `bowl25`, a bowl 15 min into its 25
+    let s = load("v1_no_bowl25");
+    assert_eq!((s.kitchen.dishes.len(), s.kitchen.burners[1].done_min, s.kitchen.bowl25), (46, 15, true));
+    assert!(!s.kitchen.ready(1));
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
+}
+
+#[test]
+fn no_dish_want_era_save_keeps_its_crop_wish() {
+    let s = load("v1_no_dish_want");
+    assert_eq!((s.bank.moves, s.dish_want, s.wish()), (77, None, Some(coven_meta::want::Want::Crop(Species::Peach))), "from before #866: she wishes for a crop");
+}
+
+#[test]
 fn harvest_era_save_gets_an_empty_barn() {
     let s = load("v1_harvest");
     assert_eq!((s.bank.moves, s.progress.level()), (77, 5));
-    assert_eq!(s.barn, Default::default(), "from before the Barn: an empty one");
+    assert!(s.barn.stalls.iter().all(|t| *t == Default::default()) && s.barn.pantry == [0; 4], "from before the Barn: an empty one");
 }
 
 #[test]
@@ -81,7 +125,7 @@ fn caves_era_save_greets_every_animal_once() {
 fn greeted_era_save_gets_an_empty_kitchen() {
     let s = load("v1_greeted");
     assert_eq!((s.bank.moves, s.barn.greeted), (77, [false; 4]));
-    assert_eq!(s.kitchen, Default::default(), "from before the Kitchen: no pots, no book, no dishes");
+    assert_eq!(s.kitchen, coven_meta::kitchen::Kitchen { bowl25: true, ..Default::default() }, "from before the Kitchen: no pots, no book, no dishes");
 }
 
 #[test]
@@ -121,6 +165,20 @@ fn no_swiped_era_save_gets_the_swipe_hint_and_keeps_the_flag_once_set() {
     assert_eq!((s.bank.moves, s.swiped), (77, false), "from before #768: the hint plays");
     s.swiped = true;
     assert!(Save::from_json(&s.to_json()).unwrap().swiped, "once swept, never again");
+}
+
+#[test]
+fn no_trial_era_save_pays_one_a_minute_until_the_trial_starts() {
+    let mut s = load("v1_no_trial");
+    assert_eq!((s.bank.moves, s.pay_rate, s.trial, s.focus.as_ref().unwrap().rate), (77, 10, None, 10), "from before #906");
+    s.set_day(20800);
+    assert_eq!(s.trial.unwrap().start_day, 20800, "it starts on the first launch");
+}
+
+#[test]
+fn no_focus_modes_era_save_is_gentle_with_an_empty_allow_list() {
+    let s = load("v1_no_focus_modes");
+    assert!(!s.deep && s.allow.is_empty(), "from before #899: gentle, the phone's defaults fill the allow-list when deep is first picked");
 }
 
 #[test]
@@ -182,4 +240,56 @@ fn no_told_era_save_with_purple_mana_at_old_level_one_is_not_lifted() {
     let s = load("v1_no_told_purple_low"); // 30 XP, 2 purple mana from a sigil: violet was never open
     assert_eq!(s.progress.xp, 30);
     assert_eq!((s.told, s.progress.level()), (1, 2), "only the level 2 her 30 XP earned on the faster curve is news, not 3 and 4");
+}
+
+#[test]
+fn no_wins_since_place_era_save_starts_at_zero() {
+    let s = load("v1_no_wins_since_place");
+    assert_eq!((s.bank.moves, s.wins_since_place), (77, 0), "from before #904");
+}
+
+#[test]
+fn no_home_seen_era_save_has_not_seen_the_homecoming() {
+    let s = load("v1_no_home_seen");
+    assert_eq!((s.progress.reached, s.progress.home_seen), (6, false), "from before #1039: the card is still to come");
+}
+
+#[test]
+fn no_research_era_save_gets_an_empty_study() {
+    let s = load("v1_no_research");
+    assert_eq!((s.bank.moves, s.research), (77, Default::default()), "from before #577");
+}
+
+#[test]
+fn pre_ladder_save_has_every_wake_done() {
+    use coven_meta::wake::{self, Moment, Wake};
+    let mut s = load("v1_no_wins_since_place"); // no `ladder`: from before #1132
+    assert!(!s.ladder && [Wake::Moon, Wake::Garden, Wake::Feed, Wake::Journal, Wake::House, Wake::Caves, Wake::Ward].iter().all(|&w| wake::woken(&s, w)));
+    assert_eq!((wake::take(&mut s, Moment::Main, 99), wake::take(&mut s, Moment::FocusDone, 99)), (None, None));
+}
+
+#[test]
+fn no_starshine_era_save_starts_with_none() {
+    let s = load("v1_no_starshine");
+    assert_eq!((s.bank.moves, s.starshine), (77, 0), "from before #444");
+}
+
+#[test]
+fn no_luck_era_save_starts_with_fresh_pity() {
+    let s = load("v1_no_luck");
+    assert_eq!((s.bank.moves, &s.luck), (77, &Default::default()), "from before #447");
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
+}
+
+#[test]
+fn no_homes_era_save_keeps_the_animals_its_level_had_and_grants_no_more() {
+    let s = load("v1_no_homes");
+    assert_eq!(s.progress.level(), 5);
+    assert_eq!(s.barn.stages, [Stage::Empty, Stage::Home, Stage::Home, Stage::Empty], "from before #448: the cow and the bees came with levels 4 and 5, the sheep (6) is yet to be built");
+    assert_eq!((s.barn.names.clone(), s.garden.hay), (Default::default(), 0));
+    assert!(Dish::PumpkinSoup.open(s.progress.level(), &s.barn) && Dish::HoneyCornbread.open(s.progress.level(), &s.barn), "her recipes stay open");
+    let mut later = s.clone();
+    later.progress.xp = xp::xp_for(6);
+    assert!(!later.barn.here(coven_meta::barn::Animal::Sheep, later.progress.level()), "a level never grants one");
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s, "saved once, it never moves animals in again");
 }

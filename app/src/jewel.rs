@@ -2,6 +2,7 @@
 //! separate layers (lean, rise/fall, squash) each on its own uneven clock, clocks differ
 //! per jewel so nothing moves in step, wind up before big moves, hold poses.
 use coven_core::Power;
+use crate::ui::local::Local;
 use macroquad::prelude::*;
 use crate::stage::{draw_line, draw_mesh, draw_poly, draw_poly_lines, draw_triangle};
 use crate::ui::icon::{self, Icon, Phase};
@@ -24,6 +25,7 @@ pub fn draw_circle_lines(x: f32, y: f32, r: f32, thickness: f32, color: Color) {
 mod circle_tests {
     #[test]
     fn side_count_follows_the_radius_within_bounds() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(super::sides(0.5), 12);
         assert_eq!(super::sides(-100.0), super::sides(100.0));
         assert_eq!(super::sides(100.0), 45); // ceil(pi * sqrt(200))
@@ -53,9 +55,10 @@ mod gem_colour_tests {
     }
     #[test]
     fn every_pair_of_gems_is_far_apart_in_colour() {
-        for i in 0..6 {
-            for j in i + 1..6 {
-                let (a, b) = (lab(GEMS[i]), lab(GEMS[j]));
+        let _serial = crate::ui::local::serial();
+        for (i, &gi) in GEMS.iter().enumerate() {
+            for (j, &gj) in GEMS.iter().enumerate().skip(i + 1) {
+                let (a, b) = (lab(gi), lab(gj));
                 let de = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
                 assert!(de >= 44.0, "gems {i} and {j} are only dE76 {de:.1} apart");
             }
@@ -160,10 +163,8 @@ impl Default for Pose {
 /// split every gem into several draw calls (about 1,700 a frame on the board).
 fn fill_glow(m: &mut Mesh, p: Vec2, r: f32, c: Color) {
     const RINGS: [f32; 3] = [0.3, 0.62, 1.0];
-    thread_local! {
-        // the indices depend only on the segment count, so each is built once
-        static INDICES: std::cell::RefCell<[Vec<u16>; 25]> = std::cell::RefCell::new(std::array::from_fn(|_| Vec::new()));
-    }
+    // the indices depend only on the segment count, so each is built once
+    static INDICES: Local<[Vec<u16>; 25]> = Local::new([const { Vec::new() }; 25]);
     let segs = ((r / 3.0) as usize).clamp(8, 24); // a few-pixel sparkle needs no more than an octagon
     m.vertices.clear();
     m.vertices.push(Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, c));
@@ -198,9 +199,7 @@ impl Jewels {
     }
 
     pub fn glow(&self, p: Vec2, r: f32, c: Color) {
-        thread_local! {
-            static SCRATCH: std::cell::RefCell<Mesh> = const { std::cell::RefCell::new(Mesh { vertices: Vec::new(), indices: Vec::new(), texture: None }) };
-        }
+        static SCRATCH: Local<Mesh> = Local::new(Mesh { vertices: Vec::new(), indices: Vec::new(), texture: None });
         SCRATCH.with_borrow_mut(|m| {
             fill_glow(m, p, r, c);
             draw_mesh(m);
@@ -623,6 +622,7 @@ mod tests {
     use super::*;
     #[test]
     fn a_display_mote_lands_without_filling_its_goal() {
+        let _serial = crate::ui::local::serial();
         let mote = |tally| Dust { pos: vec2(0.0, 0.0), vel: Vec2::ZERO, color: WHITE, age: 1.0, goal: Some(0), spin: 0.0, tally };
         let mut dust = vec![mote(false)];
         assert!(step_dust(&mut dust, &[vec2(1.0, 0.0)], 0.01, 1.0).is_empty() && dust.is_empty());
@@ -631,6 +631,7 @@ mod tests {
     }
     #[test]
     fn keys_hold_the_first_value_before_the_first_key() {
+        let _serial = crate::ui::local::serial();
         let k = [(0.3, 0.5), (1.0, 1.0)];
         assert_eq!(keys(0.0, &k), 0.5);
         assert_eq!(keys(0.1, &k), 0.5);
@@ -638,12 +639,14 @@ mod tests {
 
     #[test]
     fn loop_env_is_zero_at_the_ends() {
+        let _serial = crate::ui::local::serial();
         assert!(loop_env(0.0).abs() < 1e-6 && loop_env(1.0).abs() < 1e-6);
         assert!((loop_env(0.5) - 1.0).abs() < 1e-6);
     }
 
     #[test]
     fn a_glow_is_one_soft_mesh_that_fades_to_nothing() {
+        let _serial = crate::ui::local::serial();
         for r in [2.0, 30.0, 200.0] {
             let mut m = Mesh { vertices: Vec::new(), indices: Vec::new(), texture: None };
             fill_glow(&mut m, vec2(10.0, 20.0), r, Color::new(1.0, 0.5, 0.2, 0.8));
@@ -659,12 +662,14 @@ mod tests {
     }
     #[test]
     fn moons_wax_to_full_in_the_middle() {
+        let _serial = crate::ui::local::serial();
         assert_eq!((0..7).map(|i| moon_phase(i, 7)).collect::<Vec<_>>(), [1, 2, 3, 4, 3, 2, 1]);
         assert_eq!(moon_phase(0, 1), 4);
         assert!((1..12).all(|m| (0..m).all(|i| (1..=4).contains(&moon_phase(i, m)))));
     }
     #[test]
     fn keys_hit_keyframes_and_clamp() {
+        let _serial = crate::ui::local::serial();
         let k = [(0.0, 1.0), (0.5, 3.0), (1.0, 2.0)];
         assert_eq!(keys(0.0, &k), 1.0);
         assert_eq!(keys(0.5, &k), 3.0);

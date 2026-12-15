@@ -16,12 +16,19 @@ pub const NOOKS: usize = 6;
 /// amethyst star charm, ruby bomb charm, sapphire moon pin, diamond comet charm, opal teacup twirl, emerald fairy swap.
 pub const CHARM_OF: [usize; 6] = [4, 2, 1, 0, 6, 3];
 
+/// Starshine each crystal melts into, in `Crystal::ALL` order (#444). Assumptions for the balance pass: amethyst 30,
+/// rarer ones more. A shimmer crystal melts into triple.
+pub const MELT: [u32; 6] = [30, 36, 42, 60, 52, 46];
+
+/// Starshine crystal `c` melts into.
+pub fn melts_into(c: Crystal, shimmer: bool) -> u32 {
+    MELT[Crystal::ALL.iter().position(|&x| x == c).unwrap_or(0)] * if shimmer { 3 } else { 1 }
+}
+
 /// The satchel item `c`'s magic sets into.
 pub fn charm_of(c: Crystal) -> usize {
     CHARM_OF[Crystal::ALL.iter().position(|&x| x == c).unwrap_or(0)]
 }
-
-const SKY: u8 = 4;
 
 /// The player level mushroom seeds start to drop at (`xp::UNLOCKS`), never before the Caves wake.
 pub fn mushrooms_wake() -> u32 {
@@ -42,7 +49,7 @@ pub fn charm_for(c: Crystal, unlocked: &[bool; ITEMS]) -> Option<usize> {
 
 /// The level the Caves wake at, from `xp::UNLOCKS`.
 pub fn wakes() -> u32 {
-    crate::xp::level_of(crate::xp::Unlock::Place("caves")).expect("the caves have an unlock row")
+    crate::xp::level_of(crate::xp::Unlock::Place(crate::xp::Place::Caves)).expect("the caves have an unlock row")
 }
 
 /// Whether level `idx` (0-based) deals violet in place of sky (#561): a five-colour level, every third, once the Caves
@@ -54,7 +61,7 @@ pub fn swaps_sky(idx: usize, colors: u8, needs_sky: bool, player_level: u32) -> 
 /// The gem colours level `idx` deals at `player_level`, for `Game::with_palette`.
 pub fn palette(idx: usize, colors: u8, needs_sky: bool, player_level: u32) -> Vec<u8> {
     let swap = swaps_sky(idx, colors, needs_sky, player_level);
-    (0..colors).map(|c| if swap && c == SKY { crate::garden::PURPLE } else { c }).collect()
+    (0..colors).map(|c| if swap && c == crate::garden::SKY { crate::garden::PURPLE } else { c }).collect()
 }
 
 /// Focus minutes `bud` takes to grow.
@@ -178,6 +185,22 @@ impl Caves {
         Some(k)
     }
 
+    /// Melts the grown crystal in nook `i` (the moon forge, #444): the crystal goes back to a baby and its kind is
+    /// returned. None (nothing changes) unless it is a grown crystal.
+    pub fn melt(&mut self, i: usize) -> Option<Crystal> {
+        let Some(Bud::Crystal(c)) = self.nooks[i].bud.filter(|_| self.ready(i)) else { return None };
+        self.regrow(i);
+        Some(c)
+    }
+
+    /// Sets a fully grown `c` into an empty crystal nook, for a gift (#1223). Never replaces one she planted.
+    /// False (nothing changes) when no crystal nook is empty, so the gift falls back to charms.
+    pub fn receive(&mut self, c: Crystal) -> bool {
+        let Some(i) = (0..CRYSTAL_NOOKS).find(|&i| self.nooks[i].bud.is_none()) else { return false };
+        self.nooks[i] = Nook { bud: Some(Bud::Crystal(c)), grown: CRYSTAL_MIN, ..Default::default() };
+        true
+    }
+
     fn regrow(&mut self, i: usize) {
         let n = &mut self.nooks[i];
         (n.grown, n.helped, n.regrowing) = (0, false, true);
@@ -187,6 +210,21 @@ impl Caves {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gift_crystal_takes_an_empty_nook_and_never_a_planted_one() {
+        let mut c = Caves::default();
+        c.nooks[0] = Nook { bud: Some(Bud::Crystal(Crystal::ALL[0])), grown: 0, ..Default::default() };
+        assert!(c.receive(Crystal::ALL[1]));
+        assert_eq!(c.nooks[0].bud, Some(Bud::Crystal(Crystal::ALL[0])), "her planted crystal stays");
+        assert_eq!(c.nooks[1].bud, Some(Bud::Crystal(Crystal::ALL[1])));
+        for n in &mut c.nooks[..CRYSTAL_NOOKS] {
+            *n = Nook { bud: Some(Bud::Crystal(Crystal::ALL[0])), grown: 1, ..Default::default() };
+        }
+        let before = c.nooks;
+        assert!(!c.receive(Crystal::ALL[1]), "no empty nook: the gift falls back to charms");
+        assert_eq!(c.nooks, before);
+    }
     use crate::garden::Category;
 
     /// Every board of every level, dealt over a few seeds: which gem colours show up, per level.

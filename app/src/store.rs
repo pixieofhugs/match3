@@ -1,4 +1,5 @@
 //! The save file on disk: one JSON file, written after every change as a temp file plus a rename.
+use crate::dev::dev;
 use coven_meta::Save;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,8 @@ pub struct Store {
     /// True when saving is paused by accident: no readable save, or the last write failed.
     /// SIGILS_BANK runs are memory-only on purpose and never set it, except SIGILS_PAUSED=1, which fakes it for shots.
     paused: std::cell::Cell<bool>,
+    /// A save file exists but can't be read (a build older than the save): the launch says so instead of opening as new (#1005).
+    pub unreadable: bool,
 }
 
 impl Store {
@@ -16,20 +19,20 @@ impl Store {
     /// SIGILS_BANK=n (desktop testing) starts with exactly n moves (no gift) and never touches the file; SIGILS_PAUSED=1 marks saving paused.
     pub fn open() -> (Store, Save) {
         if let Some(n) = test_bank() {
-            let mut save = Save::new();
+            let mut save = if dev().ladder.as_deref() == Some("1") { Save::fresh() } else { Save::new() }; // desktop testing of the wake ladder
             (save.bank.moves, save.gifted) = (n, true);
-            let paused = std::env::var("SIGILS_PAUSED").is_ok(); // shoots Main's "saving is paused" notice
-            return (Store { path: None, paused: paused.into() }, save);
+            let paused = dev().paused.is_some(); // shoots Main's "saving is paused" notice
+            return (Store { path: None, paused: paused.into(), unreadable: false }, save);
         }
         Store::open_in(crate::platform::files_dir())
     }
 
     /// `dir` None (no files dir) or an unreadable save both leave saving paused.
     fn open_in(dir: Option<PathBuf>) -> (Store, Save) {
-        let Some(dir) = dir else { return (Store { path: None, paused: true.into() }, Save::new()) };
+        let Some(dir) = dir else { return (Store { path: None, paused: true.into(), unreadable: false }, Save::new()) };
         let path = dir.join("save.json");
-        let Some(save) = load(&path) else { return (Store { path: None, paused: true.into() }, Save::new()) };
-        let store = Store { path: Some(path), paused: false.into() };
+        let Some(save) = load(&path) else { return (Store { path: None, paused: true.into(), unreadable: true }, Save::new()) };
+        let store = Store { path: Some(path), paused: false.into(), unreadable: false };
         store.write(&save);
         (store, save)
     }
@@ -63,7 +66,7 @@ impl Store {
 fn load(path: &Path) -> Option<Save> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Save::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Save::fresh()),
         Err(e) => {
             eprintln!("save {}: {e}; playing without saving", path.display());
             return None;
@@ -81,12 +84,7 @@ fn load(path: &Path) -> Option<Save> {
 /// The bank a SIGILS_BANK test run starts with. Some = memory-only, so the real save is never touched;
 /// every debug write to the save must check this, not just that SIGILS_BANK is set.
 pub fn test_bank() -> Option<u32> {
-    static BANK: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new(); // read once: draw code asks every frame
-    *BANK.get_or_init(|| parse_bank(std::env::var("SIGILS_BANK").ok().as_deref()))
-}
-
-fn parse_bank(v: Option<&str>) -> Option<u32> {
-    v?.parse().ok()
+    dev().bank
 }
 
 #[cfg(test)]
@@ -94,15 +92,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_numeric_sigils_bank_is_a_test_run() {
-        assert_eq!(parse_bank(Some("50")), Some(50));
-        assert_eq!(parse_bank(Some("yes")), None);
-        assert_eq!(parse_bank(Some("")), None);
-        assert_eq!(parse_bank(None), None);
-    }
-
-    #[test]
     fn missing_file_starts_fresh_but_unreadable_file_goes_memory_only() {
+        let _serial = crate::ui::local::serial();
         let dir = std::env::temp_dir().join(format!("sigils-store-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("save.json");
@@ -116,25 +107,28 @@ mod tests {
 
     #[test]
     fn unreadable_save_opens_paused() {
+        let _serial = crate::ui::local::serial();
         let dir = std::env::temp_dir().join(format!("sigils-store-open-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("save.json"), [0xff, 0xfe, 0x00]).unwrap();
         assert!(Store::open_in(Some(dir.clone())).0.paused());
         assert!(Store::open_in(None).0.paused());
         std::fs::remove_file(dir.join("save.json")).unwrap();
+        assert!(!Store::open_in(Some(dir.clone())).0.unreadable, "no save yet is not unreadable");
         assert!(!Store::open_in(Some(dir.clone())).0.paused());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn failed_write_pauses_saving_and_a_good_write_clears_it() {
+        let _serial = crate::ui::local::serial();
         let dir = std::env::temp_dir().join(format!("sigils-store-paused-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("save.json");
         // a save.json that is a non-empty directory can't be replaced by the rename
         std::fs::create_dir(&path).unwrap();
         std::fs::write(path.join("x"), "x").unwrap();
-        let store = Store { path: Some(path.clone()), paused: false.into() };
+        let store = Store { path: Some(path.clone()), paused: false.into(), unreadable: false };
         store.write(&Save::new());
         assert!(store.paused());
         // a good write clears the flag
@@ -146,12 +140,16 @@ mod tests {
 
     #[test]
     fn unparseable_file_goes_memory_only_and_stays_untouched() {
+        let _serial = crate::ui::local::serial();
         let dir = std::env::temp_dir().join(format!("sigils-store-bad-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("save.json");
-        std::fs::write(&path, "{").unwrap();
+        std::fs::write(&path, "{not json").unwrap();
         assert!(load(&path).is_none());
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{");
+        let (store, _) = Store::open_in(Some(dir.clone()));
+        assert!(store.unreadable && store.paused());
+        store.write(&Save::new()); // memory-only: no path, so nothing lands on the file
+        assert_eq!(std::fs::read(&path).unwrap(), b"{not json");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
     }

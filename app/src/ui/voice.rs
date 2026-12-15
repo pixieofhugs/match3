@@ -10,6 +10,7 @@
 //! payout), it is a Notice pill, never a cloud. The praise word is a board effect, not a message. A guard test
 //! (`app/tests/speech_only_in_voice.rs`) keeps `Style::Speech` text from growing outside this file.
 use crate::*;
+use crate::ui::local::Local;
 
 /// A Notice (see the module doc): the game's own status line in `r`, one dark pill with silver words, no tail.
 pub fn notice(r: Rect, line: &str, a: f32) {
@@ -41,9 +42,7 @@ impl Bubble {
     }
 }
 
-thread_local! {
-    static BUBBLE: std::cell::RefCell<Option<Bubble>> = const { std::cell::RefCell::new(None) };
-}
+static BUBBLE: Local<Option<Bubble>> = Local::new(None);
 
 fn say(line: &str, at: Vec2, life: f32, go: Option<(&'static str, Event)>) {
     let b = Bubble { line: line.to_string(), at, since: get_time() as f32, fresh: true, life, go, btn: Rect::default() };
@@ -141,10 +140,8 @@ struct Pop {
     mark: Option<usize>,
 }
 
-thread_local! {
-    static POP: std::cell::RefCell<Option<Pop>> = const { std::cell::RefCell::new(None) };
-    static MARKED_GO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+static POP: Local<Option<Pop>> = Local::new(None);
+static MARKED_GO: Local<bool> = Local::new(false);
 
 /// Whether this frame's popover button was a marked card's (Main's wish card, #694); reading it clears it.
 pub fn marked_go() -> bool {
@@ -256,9 +253,7 @@ fn speech() -> Option<Event> {
 }
 
 
-thread_local! {
-    static SPEAKER: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
-}
+static SPEAKER: Local<Option<Vec2>> = Local::new(None);
 
 /// Her rig calls this as it draws: where her face is this frame, so a bubble's dots point at her (#256).
 pub fn speaker(face: Vec2) {
@@ -281,24 +276,30 @@ pub fn cloud(k: &Mock, r: Rect, lines: &[&str], text_top: f32, toward: Vec2) {
     }
 }
 
+/// The core and scalloped outline shared by a thought and the puffs it releases.
+pub(crate) fn cloud_rim(r: Rect) -> (Rect, impl Iterator<Item = (Vec2, f32)>) {
+    let c = r.center();
+    let rp = r.h * 0.28;
+    let (a, b) = (r.w / 2.0 - rp, r.h / 2.0 - rp);
+    let core = Rect::new(c.x - a, c.y - b, 2.0 * a, 2.0 * b);
+    let n = (8.0 * (a / b / 1.7).max(1.0)).round() as usize;
+    let puffs = (0..n).map(move |i| {
+        let ang = std::f32::consts::PI + i as f32 * TAU / n as f32;
+        (c + vec2(ang.cos() * a, ang.sin() * b), rp * [0.93, 0.97, 1.06, 0.93, 1.0, 0.97, 1.02, 0.93][i % 8])
+    });
+    (core, puffs)
+}
+
 /// The cloud itself and, given `toward`, its two thought dots (the words are `cloud`'s; `thoughts` fades its own).
 pub(crate) fn cloud_shape(k: &Mock, r: Rect, toward: Option<Vec2>) {
     let m = k.m;
     let c = r.center();
     let rp = r.h * 0.28;
-    let (a, b) = (r.w / 2.0 - rp, r.h / 2.0 - rp);
-    // the mock's eight puffs, with more along the top and bottom as the cloud widens
-    let n = (8.0 * (a / b / 1.7).max(1.0)).round() as usize;
-    let mut puffs: Vec<(Vec2, f32)> = (0..n)
-        .map(|i| {
-            let ang = std::f32::consts::PI + i as f32 * TAU / n as f32; // from the left, round over the top
-            (c + vec2(ang.cos() * a, ang.sin() * b), rp * [0.93, 0.97, 1.06, 0.93, 1.0, 0.97, 1.02, 0.93][i % 8])
-        })
-        .collect();
+    let (core, rim) = cloud_rim(r);
+    let mut puffs: Vec<_> = rim.collect();
     if let Some(toward) = toward {
         puffs.extend(thought_dots(c, vec2(r.w, r.h) / 2.0, toward, m));
     }
-    let core = Rect::new(c.x - a, c.y - b, 2.0 * a, 2.0 * b);
     for (grow_by, alpha) in [(6.0, 0.14), (3.0, 0.24)] {
         for &(p, rad) in &puffs {
             draw_circle(p.x, p.y, rad + grow_by * m, GLOW_LAVENDER.with_alpha(alpha));
@@ -310,7 +311,7 @@ pub(crate) fn cloud_shape(k: &Mock, r: Rect, toward: Option<Vec2>) {
         }
         draw_rectangle(core.x, core.y - rp * lift, core.w, core.h, col);
     }
-    draw_circle(c.x - a * 0.35, c.y - b * 0.7, rp * 0.7, WHITE.with_alpha(0.7)); // the pearly sheen
+    draw_circle(c.x - core.w * 0.175, c.y - core.h * 0.35, rp * 0.7, WHITE.with_alpha(0.7)); // the pearly sheen
 }
 
 /// The two thought dots: just off the cloud (centre `c`, half-size `half`) toward `toward`, never past it.
@@ -327,6 +328,7 @@ mod tests {
 
     #[test]
     fn bubble_eats_only_its_button() {
+        let _serial = crate::ui::local::serial();
         let mut b = Bubble { line: String::new(), at: Vec2::ZERO, since: 0.0, fresh: false, life: 3.0, go: None, btn: Rect::new(10.0, 10.0, 50.0, 30.0) };
         assert!(!b.eats(vec2(20.0, 20.0)), "no button: every press passes through");
         b.go = Some(("go", Event::Garden));
@@ -336,6 +338,7 @@ mod tests {
 
     #[test]
     fn thought_dots_head_for_the_speaker() {
+        let _serial = crate::ui::local::serial();
         let c = vec2(100.0, 100.0);
         let [(d1, r1), (d2, r2)] = thought_dots(c, vec2(60.0, 40.0), vec2(300.0, 100.0), 1.0);
         assert!(d1.x > 160.0 && d2.x > d1.x && r2 < r1, "off the right edge, the small dot further out");
@@ -345,6 +348,7 @@ mod tests {
 
     #[test]
     fn popover_eats_its_card_only_once_shown() {
+        let _serial = crate::ui::local::serial();
         let mut p = Pop { lines: vec![], at: Vec2::ZERO, fresh: false, go: None, rect: Rect::new(10.0, 10.0, 50.0, 30.0), mark: None };
         assert!(p.eats(vec2(20.0, 20.0)), "inside the card is eaten");
         assert!(!p.eats(vec2(200.0, 20.0)), "outside closes it and passes through");
@@ -354,6 +358,7 @@ mod tests {
 
     #[test]
     fn hold_bubble_survives_the_press() {
+        let _serial = crate::ui::local::serial();
         let b = Bubble { line: "hi".into(), at: Vec2::ZERO, since: 0.0, fresh: false, life: 3.0, go: None, btn: Rect::default() };
         BUBBLE.with(|w| *w.borrow_mut() = Some(b));
         hold_bubble();

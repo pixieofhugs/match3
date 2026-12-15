@@ -94,7 +94,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - Art: one drawing per species per growth stage (sprout, bud, bloom), in natural colours (`design/plants.md`).
 - **Categories have jobs:** fruits, veggies and mushrooms are food; flowers are kept as decorations; carnivorous plants are collection and decoration now and kingdom guards later.
 - **Herbarium:** the first bloom of each species is logged there forever. After that, a bloom can be **harvested** into food (freeing the pot). A shimmer can be **kept** as a garden decoration instead.
-- **Mana jobs (Molly approved, 2026-12-11; #440, circle epic #433).** Colours are named by `meta/src/garden.rs` (`name()`, `MANA`), never typed by hand (#383). Each colour is **fuel** for its place and **attunes** a focus session toward its kind of item (#449). Mana can also **quicken** what is brewing (#450).
+- **Mana jobs (Molly approved, 2026-12-11; #440, circle epic #433).** Colours are named by `meta/src/garden.rs` (`name()`, `MANA`), never typed by hand (#383). Each colour is **fuel** for its place and **attunes** a focus session toward its kind of item (#449).
 
   | Colour | Fuel (its place) | Attune a session toward |
   |---|---|---|
@@ -102,10 +102,10 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   | violet | grows crystals in the Caves | shimmer crystals, which melt into triple starshine |
   | amber | the stove's fire, a pinch per pot | perfect dishes |
   | sun | lights an animal's lantern | golden produce |
-  | rose | her heart: a feed with rose fills a little more | heart-gift tiers (two charms, rare items, the cosmetic jackpot) |
-  | sky | rain: quickens brews (#450) | outfit charging: a charge can finish "dazzling" (a shimmer variant of the outfit) |
+  | rose | her heart: a feed with rose fills a little more | heart-gift tiers (two charms, rare items, the handmade-outfit jackpot, #447) |
+  | sky | research: a study costs sky (#577) | a bright idea: a finished study also brings a bonus blueprint or recipe ("let's focus for a bright idea!") |
 
-  - Attunement raises odds and speeds that moment's pity. It never guarantees anything, and the odds sheet shows the attuned odds. Numbers (strength, quicken rate) are tracked on #453.
+  - Attunement raises odds and speeds that moment's pity. It never guarantees anything, and the odds sheet shows the attuned odds. Numbers (strength) are tracked on #453.
   - One colour per session, picked on Focus setup; skipping is fine.
   - A win pays the colours you cleared most, so what you match on the board is what you are building toward. Mana is earned only on the board and by body charms (§6), so this ties the board to the focus side without letting play replace focus.
 - **Level rewards:**
@@ -119,7 +119,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - Leftover moves stay in the bank: each swap draws one move, so a win's unused moves never left it. Each one also pays a spare spark: one bonus mana, split by the colours cleared (#853).
   - Amounts are tuned together with the move economy.
 - **Progression:** levels form one linear sequence through the kingdom. Each win is one step up the sky road home to the Cloud Kingdom, and Main shows how far you've climbed (kingdom progress measures the puzzle).
-- **XP measures you:** earned from focused minutes (and daily questions). Each player level unlocks something: another pot, a seed species, a mana colour's use, later outfits.
+- **Her moon measures you:** XP in the code, never on screen; she sees a moon that waxes with her focused minutes (and daily questions). Each moon (player level) unlocks something: another pot, a seed species, a mana colour's use, later outfits.
   - **Builder defaults (#12, 2026-12-10; tune with the month sim):** 1 XP per paid focused minute, granted when the session settles. Levels are front-loaded (#855): level 2 at 25 XP (the first session), 3 at 75, 4 at 150, 5 at 275, 6 at 450, 7 at 700, then level n to n+1 costs 75 × n (level 8 at 1225, 10 at 2500). Level 1 starts with 3 pots, mint mana, and the common and dewy fruits and veggies. Each level then unlocks one thing (`meta/src/xp.rs` `UNLOCKS`): 2 the Kitchen · 3 pumpkin, tomato, the Barn and hen · 4 violet mana (crystals, with the Caves) and the 4th pot · 5 watermelon · 6 mushrooms (common and dewy) · 8 dragonfruit · 9 toadstool · 10 glowcap. Main draws four pots, so the table stops at four; flowers and carnivorous plants get rows when their art lands. Old saves start at level 1.
   - **Kingdom progress:** one step per level won, ever, out of the levels there are (100). Main and the Win card show it as ten beads, one lit per tenth. Main's locket shows the player level; the Play ribbon shows the puzzle level.
 - **The match-3 is locked during a focus session.** The garden, herbarium and journal stay open. The break is spent **off the phone** (#301): after the last cast Bumbleina says "come back to your body!", suggests a body charm and asks you to lay the phone face-down. Break minutes count only while the screen is off or the phone is face-down; waking it mid-break shows a nightlight, never the board ("i'm back early" ends the break). Coming back once the break is done, she asks what you did and opens a free **welcome-back spell**: the next level, no moves spent, one per break. The commercial mode, later, keeps only the cue and then the board.
@@ -170,7 +170,7 @@ Card collections, adventure/expedition modes, live-ops events and timers, clans,
 ## 10. Open decisions
 - Shimmer rates and N: starting at 1 in 30, 1 in 10 after 50+ focused minutes, N = 40 (`meta/src/bloom.rs`); with the pity the effective rate is about 1 in 22.5, a third above §5's "about 1 in 30". Tune with the month sim.
 - Bloom threshold: any session with ≥1 paid minute, stopped early included; revisit if it is gamed.
-- Where coins come from once clothes arrive.
+- Starshine (#444, built in part): the one soft currency for cosmetics only (outfits, hair, BGM, decor, coop and kitchen niceties that change no output). A grown crystal melts into it in the Caves (amethyst 30, rarer more, shimmer triple; `meta/src/caves.rs` `MELT`, assumptions for the month sim). Still to wire: the herbarium and recipe-book milestones and a rare heart gift as sources, and the moth tailor (#913) and shop as sinks. Never bought with moves (pillar 6); whether packs sell it is phase 3. The balance shows only where it is earned or spent, never on Main or as a HUD item. The name is a placeholder, one constant (`garden::STARSHINE_NAME`).
 - Notifications: a separate pass and research topic.
 - Monetization (phase 3): microtransactions aren't ruled out, within pillar 6 (moves are never sold).
 - The addiction design: near-misses, variable rewards, plant reveals. Planned as its own session.

@@ -2,12 +2,12 @@
 //! and say who they are, and their first spell (three held breaths) pays the starter gift. Then level 1 opens.
 //! One beat per `Screen::Onboard`; routes live in screen.rs, the words in `coven_meta::copy::onboard`.
 use super::create::{type_in, typing, BLANK, TITLES, TYPING};
+use crate::ui::local::Local;
 use super::*;
 use crate::chibi::{self, Act, Art};
 use crate::screen::Beat;
 use coven_meta::copy::{onboard as say, Bumbleina, GIFT_POKES};
 use coven_meta::{Save, STARTER_GIFT};
-use std::cell::Cell;
 
 /// What the beat on screen remembers: when it began, her art (to spot a swap), and the first spell's breaths.
 #[derive(Clone, Copy)]
@@ -25,11 +25,9 @@ struct Story {
     waiting: bool,
 }
 
-const FRESH: Story = Story { beat: None, since: 0.0, art: Art::Girl, swapped: -9.0, fill: 0.0, breaths: 0, held: false, breathed: -9.0, waiting: false };
+const FRESH: Story = Story { beat: None, since: 0.0, art: Art::Girl, swapped: crate::ui::state::NEVER, fill: 0.0, breaths: 0, held: false, breathed: crate::ui::state::NEVER, waiting: false };
 
-thread_local! {
-    static STORY: Cell<Story> = const { Cell::new(FRESH) };
-}
+static STORY: Local<Story> = Local::new(FRESH);
 
 /// Stars the circle has lit after `breaths` breaths: about a third each.
 fn lit(breaths: usize) -> usize {
@@ -43,6 +41,13 @@ fn pic(i: usize, c: Vec2, w: f32, a: f32) {
         let h = w * tx.height() / tx.width();
         draw_texture_ex(tx, c.x - w / 2.0, c.y - h / 2.0, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
     });
+}
+
+/// The left shoulder of the landing cloud, clear of the painted star-lantern on the right.
+const FOOT: (f32, f32) = (177.0, 530.0);
+
+fn landing_cloud(k: &Mock) {
+    pic(0, k.p(224.0, 564.0), 246.0 * k.m, 1.0);
 }
 
 /// A fallen star of radius `r`: a cream glow, a white glow, two turning sparkles and a white core.
@@ -68,27 +73,28 @@ fn says(k: &Mock, r: (f32, f32, f32, f32), lines: &[&str]) {
     cloud(k, say, lines, say.y + 20.0 * k.m, her_face().unwrap_or(say.center()));
 }
 
-pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, t, now) = (k.m, get_time() as f32, get_time());
     let mut st = STORY.get();
     if st.beat != Some(beat) {
-        st = Story { beat: Some(beat), since: now, art: bee.art, waiting: beat == Beat::Cast && save.gifted, ..FRESH };
+        st = Story { beat: Some(beat), since: now, art: bee, waiting: beat == Beat::Cast && save.gifted, ..FRESH };
     }
     let age = (now - st.since) as f32;
     let mut ev = None;
     match beat {
         Beat::Sky => {
             // the Cloud Kingdom far up, the title, and one star slipping loose and drifting down to hover
-            pic(0, k.p(300.0, 150.0), 90.0 * m, 0.55);
             pic(4, k.p(306.0, 104.0), 96.0 * m, 0.75);
             pic(0, k.p(70.0, 212.0), 70.0 * m, 0.35);
-            text(Style::Small.px(12.0 * m).tint(LABEL), say::KINGDOM, k.p(290.0, 210.0), 0.5);
+            text(Style::Small.px(12.0 * m).tint(LABEL), say::KINGDOM, k.p(284.0, 187.0), 0.5);
             jw.glow(k.p(195.0, 380.0), 150.0 * m, fade(GLOW_LAVENDER, 0.25));
             for (y, w) in [(372.0, say::GAME[0]), (418.0, say::GAME[1])] {
                 text(Style::PopupTitle.px(40.0 * m).tint(TITLE), w, k.p(195.0, y), 0.5);
             }
-            let path = |u: f32| k.p(300.0 - 150.0 * u, 140.0 + 470.0 * u * u);
+            // Sweep out from the castle before descending, clear of its caption.
+            let (from, turn, end) = (k.p(265.0, 146.0), k.p(82.0, 146.0), k.p(162.0, 610.0));
+            let path = |u: f32| from.lerp(turn, u).lerp(turn.lerp(end, u), u);
             let e = (age / 3.0).min(1.0);
             let u = 0.9 * (1.0 - (1.0 - e).powi(2)) + 0.004 * (t * 1.5).sin() * e;
             for j in 0..18 {
@@ -106,9 +112,9 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
         Beat::Fall => {
             // it landed on a little cloud, cracked with light
             pic(4, k.p(306.0, 90.0), 70.0 * m, 0.4);
-            let c = k.p(195.0, 450.0);
-            pic(0, c + vec2(0.0, 60.0 * m), 230.0 * m, 1.0);
+            let c = k.p(FOOT.0, FOOT.1 - 16.0);
             cream_rays(c, 170.0 * m, 14, 0.8, t);
+            landing_cloud(&k);
             star(jw, c, 30.0 * m, t);
             for (a, l) in [(-0.5f32, 26.0f32), (0.9, 20.0), (2.4, 24.0), (3.8, 18.0)] {
                 let (d, w) = (Vec2::from_angle(a), Vec2::from_angle(a + TAU / 4.0) * m);
@@ -122,15 +128,20 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
         }
         Beat::Hatch => {
             // a starling unfolds out of the light, still half light, settling to white
-            let c = k.p(195.0, 470.0);
-            cream_rays(c, 260.0 * m, 18, 1.0, t);
-            jw.glow(c, 220.0 * m, fade(CREAM_GLOW, 0.45));
-            pic(0, k.p(195.0, 600.0), 260.0 * m, 1.0);
+            let foot = k.p(FOOT.0, FOOT.1);
+            let c = foot - vec2(0.0, 102.0 * m);
             let e = 1.0 - (1.0 - (age / 1.2).min(1.0)).powi(3);
-            let r = k.r(95.0, 300.0, 200.0, 290.0);
-            let s = 0.3 + 0.7 * e;
-            let grown = Rect::new(r.center().x - r.w * s / 2.0, r.center().y - r.h * s / 2.0, r.w * s, r.h * s);
-            chibi::draw_tinted(bee.art, Act::Create, grown, fade(mix(HALF_LIGHT, WHITE, e), (HALF_LIGHT.a + (1.0 - HALF_LIGHT.a) * e) * e));
+            let light = (foot - vec2(0.0, 16.0 * m)).lerp(c, e);
+            cream_rays(light, (170.0 + 90.0 * e) * m, 18, 1.0, t);
+            jw.glow(light, 220.0 * m, fade(CREAM_GLOW, 0.45));
+            landing_cloud(&k);
+            if e < 1.0 {
+                star(jw, foot - vec2(0.0, 16.0 * m), 30.0 * m * (1.0 - e), t);
+            }
+            let s = if motion::reduced() { 1.0 } else { 0.3 + 0.7 * e };
+            let size = vec2(200.0, 290.0) * m * s;
+            let grown = Rect::new(foot.x - size.x / 2.0, foot.y - size.y, size.x, size.y);
+            chibi::draw_tinted(bee, Act::Create, grown, fade(mix(HALF_LIGHT, WHITE, e), (HALF_LIGHT.a + (1.0 - HALF_LIGHT.a) * e) * e));
             for i in 0..10 {
                 let p = c + Vec2::from_angle(i as f32 * TAU / 10.0 + t * 0.4) * (150.0 + 12.0 * (t * 2.0 + i as f32).sin()) * m;
                 jewel::sparkle(p, 6.0 * m, 0.0, fade(WHITE, 0.8 * e));
@@ -144,8 +155,8 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
         }
         Beat::Name => {
             typing(me);
-            let typing_in = TYPING.with(Cell::get);
-            chibi::draw(bee.art, Act::Create, k.r(20.0, 70.0, 160.0, 230.0));
+            let typing_in = TYPING.get();
+            chibi::draw(bee, Act::Create, k.r(20.0, 70.0, 160.0, 230.0));
             says(&k, (180.0, 96.0, 190.0, 92.0), &say::NAME);
             // her name tag, in the top half so the keyboard never covers it
             let card = k.r(55.0, 340.0, 280.0, 120.0);
@@ -184,12 +195,13 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                 (st.breaths, st.fill, st.breathed) = (st.breaths + 1, 0.0, now);
             }
             let pop = (now - st.breathed) as f32;
+            let breath = if cast { 0.5 - 0.5 * (t * TAU / 2.0).cos() } else { 0.0 }; // the orb waits: 2 s period
             let n = if cast { 25 } else { lit(st.breaths) };
             if cast {
-                cream_rays(c, 230.0 * m, 16, 0.7, t);
+                cream_rays(c, 230.0 * m, 16, 0.55 + 0.15 * breath, t);
             }
-            spell(jw, c, 130.0 * m, 25, n, if cast { Spell::Lit } else { Spell::Charging { age: pop, orb: None } }, t, m);
-            let her = chibi::draw(bee.art, if cast { Act::StarterGift } else { Act::FocusRun }, k.r(8.0, 70.0, 140.0, 200.0));
+            spell(jw, c, 130.0 * m * (1.0 + 0.04 * breath), 25, n, if cast { Spell::Lit } else { Spell::Charging { age: pop, orb: None, tint: None } }, t, m);
+            let her = chibi::draw(bee, if cast { Act::StarterGift } else { Act::FocusRun }, k.r(8.0, 70.0, 140.0, 200.0));
             if cast {
                 poke::at_with(me, her, &GIFT_POKES);
                 if !bubble_up() {
@@ -203,9 +215,12 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                     text(Style::BigNumber.px(36.0 * m).tint(WHITE).drop(Drop::Mana(2.0)), &STARTER_GIFT.to_string(), c + vec2(0.0, 8.0 * m), 0.5);
                     text(Style::Body.px(15.0 * m).tint(WHITE).drop(Drop::Mana(1.5)), say::MOVES, c + vec2(0.0, 30.0 * m), 0.5);
                 }
-                whisper(&k, 640.0, say::RATE);
-                if Locket::new(k.p(195.0, 730.0), 36.0 * m, Gem::ROSE).label(say::GO).draw(jw, &|c| icon::draw(Icon::Play, c, 46.0 * m, WHITE)).tapped {
+                text(Style::Body.px(16.0 * m).tint(WHITE), say::GO, k.p(195.0, 640.0), 0.5);
+                if control::tap(Rect::new(c.x - 130.0 * m, c.y - 130.0 * m, 260.0 * m, 260.0 * m), None).tapped {
                     ev = Some(Event::OpenLevel);
+                }
+                if age > 1.5 {
+                    control::hand(c + vec2(48.0 * m, 52.0 * m), 34.0 * m);
                 }
             } else {
                 says(&k, (160.0, 80.0, 212.0, 92.0), &say::BREATHE);
@@ -222,7 +237,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                     whisper(&k, 740.0, say::HOLD);
                 }
                 if !st.held {
-                    control::hand(c + vec2(18.0 * m, 26.0 * m), 34.0 * m);
+                    control::hand(c + vec2(48.0 * m, 52.0 * m), 34.0 * m);
                 }
                 if st.breaths >= 3 && pop > 1.0 {
                     ev = Some(Event::Onward);
@@ -231,17 +246,20 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
         }
     }
     STORY.set(st);
+    if store.paused() {
+        notice(k.r(69.0, 806.0, 252.0, 19.0), "saving is paused", 1.0);
+    }
     ev
 }
 
 /// Who: the title tags on their garland, her art following the title's pronouns live; the tick meets her.
 #[allow(clippy::too_many_arguments)]
-fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig, now: f64) -> Option<Event> {
+fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art, now: f64) -> Option<Event> {
     let m = k.m;
     let c = k.p(195.0, 250.0);
     jw.glow(c, 180.0 * m, fade(GLOW_LAVENDER, 0.35));
-    if bee.art != st.art {
-        (st.art, st.swapped) = (bee.art, now);
+    if bee != st.art {
+        (st.art, st.swapped) = (bee, now);
     }
     let u = ((now - st.swapped) / 0.4) as f32;
     if u < 1.0 {
@@ -251,7 +269,7 @@ fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &cr
             jewel::sparkle(p, 8.0 * m * (1.0 - u), u * 80.0, fade(WHITE, 1.0 - u));
         }
     }
-    chibi::draw(bee.art, Act::Create, k.r(105.0, 110.0, 180.0, 260.0));
+    chibi::draw(bee, Act::Create, k.r(105.0, 110.0, 180.0, 260.0));
     says(k, (196.0, 46.0, 182.0, 70.0), &[&me.cleaned().fill(say::WHO)]);
 
     whisper(k, 420.0, say::TITLE_ASK);
@@ -272,6 +290,7 @@ fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &cr
 
 #[test]
 fn three_breaths_light_the_whole_circle() {
+    let _serial = crate::ui::local::serial();
     assert_eq!([0, 1, 2, 3].map(lit), [0, 9, 17, 25]);
     assert_eq!(lit(4), 25);
 }
