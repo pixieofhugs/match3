@@ -25,7 +25,7 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -yq libasound2-dev libx11-dev libxi-dev libgl1-mesa-dev
       - run: rustup component add clippy
       - run: cargo test -q
-      - run: cargo clippy --workspace -q -- -D warnings
+      - run: cargo clippy --workspace --all-targets -q -- -D warnings
   android-check:
     if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
