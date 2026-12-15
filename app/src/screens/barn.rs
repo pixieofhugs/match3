@@ -413,13 +413,12 @@ pub(crate) fn seed_golden(save: &mut Save, step: &str) -> bool {
     true
 }
 
-/// A picture `w` wide, its bottom centre at `foot`, cropped at `keep` of its height to trim its painted ground.
-fn standing(i: usize, foot: Vec2, w: f32, keep: f32, a: f32) {
+/// A cutout standing with its feet or shell on `foot`.
+fn standing(i: usize, foot: Vec2, h: f32) {
     ART.with(|t| {
         let t = &t[i];
-        let h = w * t.height() * keep / t.width();
-        let source = Some(Rect::new(0.0, 0.0, t.width(), t.height() * keep));
-        draw_texture_ex(t, foot.x - w / 2.0, foot.y - h, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(w, h)), source, ..Default::default() });
+        let w = h * t.width() / t.height();
+        draw_texture_ex(t, foot.x - w / 2.0, foot.y - h, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
     });
 }
 
@@ -431,7 +430,7 @@ fn nest(jw: &Jewels, r: Rect, barn: &Barn, offer: bool, m: f32, now: f32) {
         let u = ease(((get_time() - OFFERED.get()) as f32 / 0.8).clamp(0.0, 1.0));
         let c = basket_at(r, m).lerp(vec2(r.right() - 64.0 * m, r.y + r.h * 0.62), u);
         jw.glow(c, 50.0 * m, fade(GOLD, 0.5 + 0.1 * (now * 2.5).sin()));
-        standing(8, c + vec2(0.0, 26.0 * m), 46.0 * m, 0.8, 1.0);
+        standing(8, c + vec2(0.0, 26.0 * m), 40.0 * m);
         for i in 0..6 {
             jewel::sparkle(c + Vec2::from_angle(i as f32 / 6.0 * TAU + now) * 40.0 * m, 4.0 * m * u, 0.0, GOLD);
         }
@@ -451,7 +450,7 @@ fn nest(jw: &Jewels, r: Rect, barn: &Barn, offer: bool, m: f32, now: f32) {
     }
     if let Some(min) = barn.egg_min {
         jw.glow(c - vec2(0.0, 10.0 * m), 34.0 * m, fade(GOLD, 0.45));
-        standing(8, c + vec2(0.0, 10.0 * m), 44.0 * m, 0.8, 1.0);
+        standing(8, c + vec2(0.0, 10.0 * m), 38.0 * m);
         let ring = c - vec2(0.0, 16.0 * m);
         for i in 0..20 {
             let p = ring + Vec2::from_angle(-std::f32::consts::FRAC_PI_2 + i as f32 * TAU / 20.0) * 40.0 * m;
@@ -462,7 +461,7 @@ fn nest(jw: &Jewels, r: Rect, barn: &Barn, offer: bool, m: f32, now: f32) {
     } else if let Some(shimmer) = hatched {
         let u = HATCHED.get().map_or(1.0, |(at, _)| ((get_time() - at) as f32 / 1.6).clamp(0.0, 1.0));
         jw.glow(c - vec2(0.0, 16.0 * m), 46.0 * m, fade(if shimmer { GEMS[Gem::VIOLET] } else { GOLD }, 0.4));
-        standing(9 + shimmer as usize, c + vec2(0.0, 10.0 * m), 66.0 * m * pop(u, 0.0, 0.5), 0.86, 1.0);
+        standing(9 + shimmer as usize, c + vec2(0.0, 10.0 * m), 35.0 * m * pop(u, 0.0, 0.5));
         if u < 1.0 {
             for i in 0..2 {
                 let side = if i == 0 { -1.0 } else { 1.0 };
