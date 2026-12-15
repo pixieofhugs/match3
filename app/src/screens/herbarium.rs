@@ -102,7 +102,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
     if found {
         super::cup::draw_stage(art, Bud::Plant(s), Stage::Bloom, k.p(195.0, 676.0), 96.0 * m);
         if shim {
-            super::bloom::shimmer(jw, k.p(195.0, 636.0), 36.0 * m, now);
+            super::garden::shimmer(jw, k.p(195.0, 636.0), 36.0 * m, now);
         }
     } else {
         super::cup::draw_stage(art, Bud::Plant(s), Stage::Sprout, k.p(195.0, 676.0), 70.0 * m);

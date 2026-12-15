@@ -6,7 +6,6 @@ use crate::*;
 pub mod apps;
 pub mod bank_empty;
 pub mod barn;
-pub mod bloom;
 pub mod board;
 pub mod body_charms;
 pub mod break_over;
@@ -108,15 +107,6 @@ pub fn wish(me: &coven_meta::copy::Bumbleina, lines: &coven_meta::journal::Lines
 fn arch(jw: &Jewels, r: Rect, m: f32) {
     sv(r, r.w / 2.0, m);
     jw.glow(vec2(r.center().x, r.y + r.h * 0.35), r.w * 0.75, GLOW_LAVENDER.with_alpha(0.3));
-}
-
-/// Light rays turning about `at` once every 60s (Bloom, ElementIntro).
-fn rays(at: Vec2, width: f32, len: f32, now: f32) {
-    for i in 0..9 {
-        let a = (i as f32 * 40.0).to_radians() + now * TAU / 60.0;
-        let (d, n) = (Vec2::from_angle(a + TAU / 4.0), Vec2::from_angle(a) * width / 2.0);
-        quad(at - n, at + n, at + n + d * len, at - n + d * len, SILVER_LINE.with_alpha(0.22), SILVER_LINE.with_alpha(0.0));
-    }
 }
 
 /// A bottom sheet whose top edge is at mockup y `top`; it runs past the bottom so only its top corners show.
