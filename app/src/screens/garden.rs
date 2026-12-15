@@ -588,7 +588,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     }
     planted_puffs(jw, &k, art, pick, vec2(big.center().x, big.bottom() - 110.0 * m), m);
     if revealing {
-        super::recipe_reveal::draw(jw, &k, art);
+        super::recipe_reveal::draw(jw, &k, art, pantry);
         return None;
     }
     ev

@@ -1,6 +1,6 @@
 //! The first-harvest recipe reveal (#866): over the dimmed place her cloud says "new recipe!", the harvested crop and its
 //! partners sit as bubbles, threads of gold light join them into the dish and its name settles under it; then the page
-//! flies to the recipe book, like the Kitchen's (#434). A tap anywhere skips ahead, then closes. Under reduced motion there
+//! flies to the pantry locket (#1173). A tap anywhere skips ahead, then closes. Under reduced motion there
 //! are no threads and no flight: the picture sits until a tap.
 use super::place::{ease, pop};
 use super::*;
@@ -52,7 +52,7 @@ fn tap(t: f32, still: bool) -> Option<f32> {
 }
 
 /// Draws the front of the queue over the screen and handles its taps.
-pub fn draw(jw: &Jewels, k: &Mock, art: [&Plants; 3]) {
+pub fn draw(jw: &Jewels, k: &Mock, art: [&Plants; 3], pantry: Vec2) {
     let Some((_, d)) = QUEUE.with_borrow(|q| q.first().copied()) else { return };
     if START.get() < 0.0 {
         START.set(get_time());
@@ -119,10 +119,9 @@ pub fn draw(jw: &Jewels, k: &Mock, art: [&Plants; 3]) {
             text(Style::PopupTitle.px(22.0 * m).tint(fade(WHITE, a)), d.name(), dish_at + vec2(0.0, 52.0 * m), 0.5);
         }
     } else if !still {
-        // the page, a little cream card with the dish, flies to the recipe book
-        let bk = k.p(52.0, 766.0);
+        // the page, a little cream card with the dish, flies to the pantry's locket, where the screen keeps its recipes
+        let bk = pantry;
         let u = ((t - fly) / FLY_LEN).clamp(0.0, 1.0);
-        super::kitchen::recipe_book(jw, bk, (26.0 + 5.0 * (1.0 - (u * 2.0 - 1.0).abs())) * m, m);
         let from = dish_at - vec2(0.0, 20.0 * m);
         let ctrl = vec2(k.p(0.0, 0.0).x + 10.0 * m, dish_at.y + 80.0 * m);
         let p = from.lerp(ctrl, ease(u)).lerp(ctrl.lerp(bk, ease(u)), ease(u));

@@ -83,17 +83,8 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
         coven_meta::next::Activity::Idle => chibi::reaction::draw(bee, chibi::reaction::Reaction::Hello, her),
         coven_meta::next::Activity::Garden => chibi::draw(bee, chibi::Act::Garden, her),
         coven_meta::next::Activity::Kitchen => {
-            // her pose is cut at the waist, to sink into a pot: a plain copper one, its rim on her crop line
-            let (pc, pw, ph) = (vec2(her.center().x, her.bottom()), her.w * 0.7, her.h * 0.2);
-            let body = |w: f32, c: Color| {
-                draw_triangle(pc - vec2(w / 2.0, 0.0), pc + vec2(w / 2.0, 0.0), pc + vec2(w * 0.42, ph), c);
-                draw_triangle(pc - vec2(w / 2.0, 0.0), pc + vec2(w * 0.42, ph), pc + vec2(-w * 0.42, ph), c);
-                draw_ellipse(pc.x, pc.y + ph, w * 0.42, 5.5 * m, 0.0, c);
-            };
-            body(pw + 4.0 * m, OUTLINE);
-            body(pw, COPPER);
-            draw_ellipse(pc.x, pc.y, pw / 2.0 + 2.0 * m, 11.0 * m, 0.0, OUTLINE);
-            draw_ellipse(pc.x, pc.y, pw / 2.0, 9.5 * m, 0.0, COPPER_RIM);
+            // her pose is cut at the waist, to sink into the Kitchen's pot, its rim on her crop line
+            super::kitchen::pot_body(vec2(her.center().x, her.bottom()), her.w * 0.7, her.h * 0.2, m);
             chibi::draw(bee, chibi::Act::Kitchen, her)
         }
     };
