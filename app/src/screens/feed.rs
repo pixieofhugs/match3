@@ -274,7 +274,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     // a small "?" beside the gift opens the odds sheet (#447), a rose locket for her heart
     let q = Locket::new(k.p(298.0, 434.0), 13.0 * m, Gem::ROSE).ring(false).draw(jw, &|c| text(Style::Body.px(15.0 * m).tint(WHITE), "?", c + vec2(0.0, 5.0 * m), 0.5));
     if q.tapped {
-        popover(vec2(x(195.0), y(448.0)), &coven_meta::luck::odds_lines().iter().map(|l| me.fill(l)).collect::<Vec<_>>(), None);
+        popover(vec2(x(195.0), y(448.0)), &coven_meta::luck::odds_lines(save.luck.attuned).iter().map(|l| me.fill(l)).collect::<Vec<_>>(), None);
     } else if tapped(k.r(14.0, 404.0, 370.0, 60.0)) {
         energy_popover(save, me, vec2(x(195.0), y(448.0)), false);
     }

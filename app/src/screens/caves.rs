@@ -314,10 +314,20 @@ fn marks(hit: &Hit) -> (Option<&'static str>, u32, Option<(Crystal, usize)>) {
     }
 }
 
+/// Her line when a violet-attuned focus's shimmer crystal lands (#449).
+fn reveal_shimmer(save: &Save, shimmer: bool) {
+    if let Some(line) = save.luck.reveal(PURPLE, shimmer, "a shimmer crystal") {
+        speak(&line, pointer());
+    }
+}
+
 /// The sweep reaches nook `i`: picks the mushroom, sets the crystal into the bench, or helps a growing nook along.
 fn sweep_one(save: &mut Save, i: usize) -> Option<Hit> {
     match save.caves.nooks[i].bud {
-        Some(Bud::Crystal(c)) => save.bench_crystal(i).map(|(k, _)| Hit::Set(c, k)),
+        Some(Bud::Crystal(c)) => save.bench_crystal(i).map(|(k, shimmer)| {
+            reveal_shimmer(save, shimmer);
+            Hit::Set(c, k)
+        }),
         Some(Bud::Plant(_)) => save.caves.pick(i, &mut save.garden).map(Hit::Picked),
         None => None,
     }
@@ -400,8 +410,9 @@ fn act(save: &mut Save, store: &Store, i: usize) {
             }
         }
         // #691: the bench is the only use that works, so the plate goes straight to its moment (no menu to dismiss)
-        (Some(Bud::Crystal(c)), true) => match save.bench_crystal(i).map(|p| p.0) {
-            Some(k) => {
+        (Some(Bud::Crystal(c)), true) => match save.bench_crystal(i) {
+            Some((k, shimmer)) => {
+                reveal_shimmer(save, shimmer);
                 store.write(save);
                 MOMENT.set(Some((get_time(), i, Bud::Crystal(c), Some(k))));
             }

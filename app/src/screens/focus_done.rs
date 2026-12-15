@@ -346,6 +346,16 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     // the move bank top-right, drawn as Main's
     icon::draw(Icon::Moves, k.p(334.0, 45.0), 24.0 * m, WHITE);
     text(Style::Body.px(17.0 * m).tint(SILVER), &bank.moves.to_string(), k.p(351.0, 51.0), 0.0);
+    // what an attuned focus found (#449): a third charm, ringed in its colour, opposite the bank; a tap opens that place
+    if let Some((find, g)) = session.and_then(|s| s.found.zip(s.attune)) {
+        let (label, face, go) = match find {
+            coven_meta::focus::Find::Bloom => ("shimmer bloom!", icon::Stars::Leaf, Event::Garden),
+            coven_meta::focus::Find::Study => ("bright idea!", icon::Stars::House, Event::OpenHouse),
+        };
+        if Locket::new(k.p(56.0, 52.0), 26.0 * m, g as usize).lit(true).label(label).draw(jw, &|c| icon::stars(face, c, 0.7 * m)).tapped {
+            ev = Some(go);
+        }
+    }
 
     // the hero: the spell she just cast, its gathered magic waiting in the centre for the last cast (none after an early finish or a mostly-wandered session, #128)
     let n = session.map_or(25, |s| (s.focus_secs / 60).max(1)) as usize;
