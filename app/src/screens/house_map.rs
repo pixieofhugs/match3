@@ -77,7 +77,7 @@ fn awake(name: &'static str, s: &coven_meta::Save) -> bool {
     level_of(Unlock::Place(name)).is_none_or(|lv| s.progress.level() >= lv)
 }
 
-/// Drawn at all (#1133): a new save draws only what is awake and built; an old save draws every spot, as before.
+/// Drawn at all (#1133): a new save draws only what is awake; an old save draws every spot, as before.
 fn shown(name: &'static str, s: &coven_meta::Save) -> bool {
     !s.ladder || (awake(name, s) && opens(name).is_some())
 }
@@ -505,12 +505,12 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut s = coven_meta::Save::fresh();
         let seen = |s: &coven_meta::Save| MAP.iter().chain(&HOUSE).filter(|sp| shown(sp.0, s)).map(|sp| sp.0).collect::<Vec<_>>();
-        assert_eq!(seen(&s), ["garden", "wardrobe", "record player"], "no barn, caves, kitchen or research");
+        assert_eq!(seen(&s), ["garden", "research", "wardrobe", "record player"], "no barn, caves or kitchen");
         s.progress.xp = coven_meta::xp::xp_for(coven_meta::caves::wakes());
         assert!(!seen(&s).contains(&"caves"), "moon 4 alone leaves the caves asleep");
         s.satchel.unlocked[0] = true;
-        assert_eq!(seen(&s), ["garden", "barn", "caves", "wardrobe", "record player", "kitchen"]);
+        assert_eq!(seen(&s), ["garden", "barn", "caves", "research", "wardrobe", "record player", "kitchen"]);
         let old = coven_meta::Save::new();
-        assert_eq!(seen(&old).len(), MAP.len() + HOUSE.len(), "old saves draw sleeping places and research as before");
+        assert_eq!(seen(&old).len(), MAP.len() + HOUSE.len(), "old saves draw sleeping places as before");
     }
 }

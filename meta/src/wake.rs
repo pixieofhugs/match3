@@ -31,7 +31,7 @@ pub enum Moment {
     FocusDone,
 }
 
-const ORDER: [Wake; 7] = [Wake::Moon, Wake::Garden, Wake::Feed, Wake::Journal, Wake::House, Wake::Caves, Wake::Ward];
+pub const ORDER: [Wake; 7] = [Wake::Moon, Wake::Garden, Wake::Feed, Wake::Journal, Wake::House, Wake::Caves, Wake::Ward];
 
 impl Wake {
     /// Her one line, or None for a silent wake. Show it with a glow and the guide hand on the new thing.

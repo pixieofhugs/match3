@@ -1375,6 +1375,9 @@ async fn main() {
     if env("SIGILS_TOLD").is_some() {
         save.told_news(); // desktop testing: SIGILS_TOLD=1 marks the level-ups so far as told, to shoot FocusDone without one
     }
+    if let Some(v) = std::env::var("SIGILS_WOKE").ok().filter(|_| test_run) {
+        save.woke = coven_meta::wake::ORDER.into_iter().filter(|w| v.split(',').any(|n| format!("{w:?}").eq_ignore_ascii_case(n.trim()))).collect(); // desktop testing: SIGILS_WOKE=moon,garden with SIGILS_LADDER=1
+    }
     save.progress.reached = env("SIGILS_WINS").unwrap_or(save.progress.reached);
     save.tutorial &= !(test_run && std::env::var("SIGILS_TUTORIAL").as_deref() == Ok("off")); // desktop testing: the tutorial switched off
     // desktop testing (with SIGILS_BANK): SIGILS_MINT=n adds n mint mana, so a shot run can plant from a fresh save

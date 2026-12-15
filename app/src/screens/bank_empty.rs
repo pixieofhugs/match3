@@ -36,16 +36,19 @@ pub(crate) fn draw(jw: &Jewels, bee: crate::chibi::Art, save: &coven_meta::Save)
     let at = focus.center();
     let focus = Plate::new(focus, "focus together", Gem::VIOLET).draw(jw);
     if first && save.tutorial {
-        ui::control::hand(at + vec2(40.0, 6.0) * m, 34.0 * m);
+        ui::control::hand(at + vec2(110.0, 6.0) * m, 34.0 * m);
     }
-    let gp = screens::garland(k.p(120.0, 674.0), k.p(270.0, 674.0), 12.0 * m, 10, 5, m);
-    stage::part(6, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
-    let garden = Charm::new(CharmKind::Leaf, gp(0.5), 26.0 * m, "garden").draw(jw);
+    let mut garden = false;
+    if coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden) {
+        let gp = screens::garland(k.p(120.0, 674.0), k.p(270.0, 674.0), 12.0 * m, 10, 5, m);
+        stage::part(6, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
+        garden = Charm::new(CharmKind::Leaf, gp(0.5), 26.0 * m, "garden").draw(jw).tapped;
+    }
     if cfg!(not(target_os = "android")) {
         text(Style::Small.px(11.0 * m).tint(DEV_NOTE.with_alpha(0.5)), "dev: G gives 10 moves", vec2(k.p(195.0, 0.0).x, k.p(0.0, 822.0).y), 0.5);
     }
     let home = RoundButton::back(k.p(44.0, 166.0)).draw(jw);
-    [(focus, Event::OpenFocus), (garden, Event::Garden), (home, Event::Back)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
+    [(focus.tapped, Event::OpenFocus), (garden, Event::Garden), (home.tapped, Event::Back)].into_iter().find(|&(t, _)| t).map(|(_, e)| e)
 }
 
 #[cfg(test)]
