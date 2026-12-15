@@ -165,6 +165,20 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels, for_list:
         }
     }
 
+    // charms that became habits (#1085): small gold stars with their names; a tap brings one back onto the garland
+    let learned = save.body_charms.journeys.learned.clone();
+    if !learned.is_empty() {
+        text(Style::Small.px(11.0 * m).tint(LABEL), "habits now", k.p(40.0, 390.0), 0.0);
+        for (j, c) in learned.iter().take(5).enumerate() {
+            let at = k.p(140.0 + 54.0 * j as f32, 388.0);
+            jewel::sparkle(at, 9.0 * m, 0.0, STAR_GOLD);
+            text(Style::Small.px(10.0 * m).fit(&c.name, 50.0 * m).tint(STAR_GOLD), &c.name, vec2(at.x, at.y + 15.0 * m), 0.5);
+            if control::tap(Rect::new(at.x - 25.0 * m, at.y - 14.0 * m, 50.0 * m, 34.0 * m), None).tapped && save.body_charms.relearn(&c.name) {
+                store.write(save);
+            }
+        }
+    }
+
     // a new charm: cream paper, her name for it on a dotted line, its mana, how it looks, and hang it
     let card = k.r(28.0, 410.0, 334.0, 300.0);
     draw_rectangle(card.x, card.y, card.w, card.h, fade(CREAM_PALE, 0.96));

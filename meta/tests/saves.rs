@@ -68,6 +68,14 @@ fn current_save_loads_and_round_trips() {
 }
 
 #[test]
+fn a_save_from_before_journeys_has_body_started_and_no_days() {
+    let s = load("v1_current");
+    assert_eq!(s.body_charms.journeys, Default::default(), "from before #1085: Body started, nothing learned");
+    assert!(s.body_charms.offer(1, 20_700).is_none(), "no logged days kept yet: no step is due");
+    assert_eq!(s.body_charms.charm_for(coven_meta::body_charm::Journey::Body).unwrap().name, "eat something");
+}
+
+#[test]
 fn no_dish_want_era_save_keeps_its_crop_wish() {
     let s = load("v1_no_dish_want");
     assert_eq!((s.bank.moves, s.dish_want, s.wish()), (77, None, Some(coven_meta::want::Want::Crop(Species::Peach))), "from before #866: she wishes for a crop");

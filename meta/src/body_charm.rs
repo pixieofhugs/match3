@@ -127,6 +127,7 @@ impl BodyCharm {
             "stretch" => "stretched",
             "breathe" => "breathed",
             "walk" => "walked",
+            "eat something" => "eaten in the last 3 hours?",
             n => n,
         }
     }
@@ -152,6 +153,75 @@ pub fn rest() -> BodyCharm {
     BodyCharm::new("just rest", Glyph::Moon, 5)
 }
 
+/// A themed path of charms (#1085): the player picks it, a moon opens it, logging walks it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Journey {
+    Body,
+    People,
+    Move,
+    Rest,
+    Mornings,
+}
+
+pub const JOURNEYS: [Journey; 5] = [Journey::Body, Journey::People, Journey::Move, Journey::Rest, Journey::Mornings];
+/// Different days of logging a journey needs before its next charm is offered.
+const STEP_DAYS: usize = 3;
+/// How long "not now" rests every offer.
+const REST_DAYS: u64 = 7;
+const DAYS_KEPT: usize = 30;
+
+impl Journey {
+    /// The moon that opens it (Body is there from the start).
+    pub fn moon(self) -> u32 {
+        [0, 3, 4, 5, 6][self as usize]
+    }
+    pub fn name(self) -> &'static str {
+        ["body", "people", "move", "rest", "mornings & nights"][self as usize]
+    }
+    /// Its charms, in order.
+    pub fn charms(self) -> Vec<BodyCharm> {
+        let c = BodyCharm::new;
+        match self {
+            Journey::Body => vec![c("water", Glyph::Drop, 4), c("eat something", Glyph::Plate, 3), c("stretch", Glyph::Stretch, 2)],
+            Journey::People => vec![c("text a friend", Glyph::Bubble, 5), c("say hi", Glyph::Hi, 0), c("call someone", Glyph::Phone, 5)],
+            Journey::Move => vec![c("walk", Glyph::Steps, 3), c("go outside", Glyph::Sun, 2), c("dance", Glyph::Dance, 0)],
+            Journey::Rest => vec![c("breathe", Glyph::Breath, 1), c("rest eyes", Glyph::RestEyes, 4), c("tea", Glyph::Tea, 1)],
+            Journey::Mornings => vec![c("after I wake up: brush teeth", Glyph::Tooth, 4), c("before bed: phone down", Glyph::PhoneDown, 5)],
+        }
+    }
+}
+
+/// What a break's cue offers (#1085): open journeys to start (`Open`), or a started journey's next charm (`Walk`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Offer {
+    Open(Vec<Journey>),
+    Walk(Journey),
+}
+
+/// Where each journey stands, and what she has learned.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Journeys {
+    /// Started journeys, oldest first: the next charm's index and the day of the last step.
+    started: Vec<(Journey, u8, u64)>,
+    rest_until: Option<u64>,
+    offered_day: Option<u64>,
+    /// Graduated charms: habits now, off the garland and unpaid.
+    pub learned: Vec<BodyCharm>,
+}
+
+impl Default for Journeys {
+    /// Body is started with water done, so an old save is offered "eat something" next, never a repeat.
+    fn default() -> Journeys {
+        Journeys { started: vec![(Journey::Body, 1, 0)], rest_until: None, offered_day: None, learned: vec![] }
+    }
+}
+
+impl Journeys {
+    fn is_default(&self) -> bool {
+        *self == Journeys::default()
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct BodyCharms {
     pub garland: Vec<BodyCharm>,
@@ -167,11 +237,17 @@ pub struct BodyCharms {
     /// Charms taken off the break list, most recent first (at most `PICKS` * 2): the tray offers them first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     recent: Vec<String>,
+    /// Each day she logged, the last `DAYS_KEPT` (#1085).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    days: Vec<u64>,
+    /// Skipped while untouched, so a save that never met a journey keeps its old layout.
+    #[serde(default, skip_serializing_if = "Journeys::is_default")]
+    pub journeys: Journeys,
 }
 
 impl Default for BodyCharms {
     fn default() -> BodyCharms {
-        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![] }
+        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![], days: vec![], journeys: Journeys::default() }
     }
 }
 
@@ -181,6 +257,8 @@ impl BodyCharms {
         let d = day(now, off);
         if self.day != Some(d) {
             (self.day, self.today) = (Some(d), vec![]);
+            self.days.push(d);
+            self.days.drain(..self.days.len().saturating_sub(DAYS_KEPT));
         }
         match self.today.iter_mut().find(|(n, _)| *n == c.name) {
             Some((_, k)) => *k += 1,
@@ -199,7 +277,7 @@ impl BodyCharms {
 
     /// Every charm a break list can take: the garland, then the shelf's.
     pub fn pool(&self) -> Vec<BodyCharm> {
-        let more = shelf().into_iter().filter(|c| self.garland.iter().all(|g| g.name != c.name));
+        let more = shelf().into_iter().filter(|c| self.garland.iter().chain(&self.journeys.learned).all(|g| g.name != c.name));
         self.garland.iter().cloned().chain(more).collect()
     }
 
@@ -251,6 +329,70 @@ impl BodyCharms {
             self.recent.truncate(PICKS * 2);
         }
         ok
+    }
+
+    /// Whether `c` is already hers: on the garland or learned, by name or icon ("sunshine" is "go outside").
+    fn taken(&self, c: &BodyCharm) -> bool {
+        self.garland.iter().chain(&self.journeys.learned).any(|g| g.name == c.name || g.glyph == c.glyph)
+    }
+
+    /// The first charm of `j` at or after index `from` that isn't hers yet, with its index.
+    fn next_charm(&self, j: Journey, from: u8) -> Option<(u8, BodyCharm)> {
+        j.charms().into_iter().enumerate().skip(from as usize).find(|(_, c)| !self.taken(c)).map(|(i, c)| (i as u8, c))
+    }
+
+    /// What the break's cue offers today, if anything (#1085): an opening before a walking step, the oldest journey first;
+    /// none the day one was answered, or while "not now" rests. `moon` is the player level, `day` is `bonus::day`.
+    pub fn offer(&self, moon: u32, day: u64) -> Option<Offer> {
+        let js = &self.journeys;
+        if js.offered_day == Some(day) || js.rest_until.is_some_and(|r| day < r) {
+            return None;
+        }
+        let open: Vec<Journey> = JOURNEYS.into_iter().filter(|&j| j.moon() <= moon && js.started.iter().all(|s| s.0 != j) && self.next_charm(j, 0).is_some()).collect();
+        if !open.is_empty() {
+            return Some(Offer::Open(open));
+        }
+        let stepped = |last: u64| self.days.iter().filter(|&&d| d > last).count() >= STEP_DAYS;
+        js.started.iter().find(|&&(j, n, last)| stepped(last) && self.next_charm(j, n).is_some()).map(|s| Offer::Walk(s.0))
+    }
+
+    /// The charm that taking `j` would add.
+    pub fn charm_for(&self, j: Journey) -> Option<BodyCharm> {
+        let n = self.journeys.started.iter().find(|s| s.0 == j).map_or(0, |s| s.1);
+        self.next_charm(j, n).map(|(_, c)| c)
+    }
+
+    /// Takes `j`'s next charm (starting `j` if need be) on `day`, onto the garland and the break list. A full garland needs
+    /// `graduate`, the name of the charm that becomes a habit and leaves it. None when `j` has none left, or the garland
+    /// is full and `graduate` isn't on it.
+    pub fn take(&mut self, j: Journey, day: u64, graduate: Option<&str>) -> Option<BodyCharm> {
+        let n = self.journeys.started.iter().find(|s| s.0 == j).map_or(0, |s| s.1);
+        let (i, c) = self.next_charm(j, n)?;
+        if self.garland.len() >= MAX {
+            let at = self.garland.iter().position(|g| Some(g.name.as_str()) == graduate)?;
+            let g = self.garland.remove(at);
+            self.picks.retain(|p| *p != g.name);
+            self.journeys.learned.push(g);
+        }
+        self.make(c.clone(), true);
+        match self.journeys.started.iter_mut().find(|s| s.0 == j) {
+            Some(s) => (s.1, s.2) = (i + 1, day),
+            None => self.journeys.started.push((j, i + 1, day)),
+        }
+        self.journeys.offered_day = Some(day);
+        Some(c)
+    }
+
+    /// "not now": every offer rests a week.
+    pub fn rest_offers(&mut self, day: u64) {
+        (self.journeys.rest_until, self.journeys.offered_day) = (Some(day + REST_DAYS), Some(day));
+    }
+
+    /// A learned charm comes back onto the garland, if there's room.
+    pub fn relearn(&mut self, name: &str) -> bool {
+        let Some(at) = self.journeys.learned.iter().position(|c| c.name == name).filter(|_| self.garland.len() < MAX) else { return false };
+        let c = self.journeys.learned.remove(at);
+        self.hang(c)
     }
 
     /// Hangs `c` on the first open hook; false when the garland is full or already has one by that name.
@@ -364,5 +506,133 @@ mod tests {
         let d = defaults();
         assert_eq!(d.iter().map(BodyCharm::past).collect::<Vec<_>>(), ["drank water", "stretched", "breathed", "walked"]);
         assert_eq!(defaults().iter().map(|c| c.gem).collect::<Vec<_>>(), [4, 2, 1, 3], "sky, sun, amber, mint");
+    }
+}
+
+#[cfg(test)]
+mod journey_tests {
+    use super::*;
+    use crate::wake::{self, Moment};
+    use crate::Save;
+
+    const T0: u64 = 1_700_000_000;
+    const DAY: u64 = 86_400;
+
+    /// A water-only garland, logged on `n` different days, and the day after the last.
+    fn logged(n: u64) -> (BodyCharms, u64) {
+        let mut c = BodyCharms { garland: defaults().into_iter().take(1).collect(), ..Default::default() };
+        let water = c.garland[0].clone();
+        for i in 0..n {
+            c.log(&water, T0 + i * DAY, 0, &mut [0; 6]);
+        }
+        (c, crate::bonus::day(T0 + n * DAY, 0))
+    }
+
+    #[test]
+    fn the_journeys_open_at_their_moons_and_hold_the_spec_charms() {
+        assert_eq!(JOURNEYS.map(Journey::moon), [0, 3, 4, 5, 6]);
+        let names: Vec<Vec<String>> = JOURNEYS.iter().map(|j| j.charms().into_iter().map(|c| c.name).collect()).collect();
+        assert_eq!(names[0], ["water", "eat something", "stretch"]);
+        assert_eq!(names[1], ["text a friend", "say hi", "call someone"]);
+        assert_eq!(names[4], ["after I wake up: brush teeth", "before bed: phone down"]);
+        assert_eq!(BodyCharm::new("eat something", Glyph::Plate, 3).past(), "eaten in the last 3 hours?");
+    }
+
+    #[test]
+    fn body_offers_eat_something_after_logs_on_three_different_days() {
+        let (c, day) = logged(2);
+        assert_eq!(c.offer(1, day), None, "two days is not interest yet");
+        let (mut c, day) = logged(3);
+        assert_eq!(c.offer(1, day), Some(Offer::Walk(Journey::Body)));
+        assert_eq!(c.take(Journey::Body, day, None).unwrap().name, "eat something");
+        assert_eq!(c.garland.len(), 2);
+        assert_eq!(c.offer(1, day), None, "one offer a day");
+        assert_eq!(c.offer(1, day + 1), None, "and the three days count again from the step");
+    }
+
+    #[test]
+    fn a_player_who_never_logs_is_never_offered_a_step() {
+        let c = BodyCharms { garland: defaults().into_iter().take(1).collect(), ..Default::default() };
+        assert_eq!(c.offer(2, 20_000), None);
+    }
+
+    #[test]
+    fn moon_3_opens_people_and_the_pick_starts_it() {
+        let (mut c, day) = logged(1);
+        assert_eq!(c.offer(2, day), None);
+        assert_eq!(c.offer(3, day), Some(Offer::Open(vec![Journey::People])));
+        assert_eq!(c.offer(6, day), Some(Offer::Open(vec![Journey::People, Journey::Move, Journey::Rest, Journey::Mornings])));
+        assert_eq!(c.take(Journey::People, day, None).unwrap().name, "text a friend");
+        assert_eq!(c.picked().last().unwrap().name, "text a friend", "it shows on the break list at once");
+        assert_eq!(c.offer(3, day + 1), None, "started: no longer on offer");
+    }
+
+    #[test]
+    fn not_now_rests_every_offer_for_seven_days() {
+        let (mut c, day) = logged(1);
+        c.rest_offers(day);
+        assert!((day..day + 7).all(|d| c.offer(6, d).is_none()));
+        assert!(c.offer(6, day + 7).is_some());
+    }
+
+    #[test]
+    fn a_full_garland_turns_the_offer_into_graduation() {
+        let (mut c, day) = logged(3);
+        for s in shelf().into_iter().chain([BodyCharm::new("laundry", Glyph::Washer, 0), BodyCharm::new("cat", Glyph::Cat, 0)]) {
+            c.hang(s);
+        }
+        assert_eq!(c.garland.len(), MAX);
+        assert_eq!(c.take(Journey::Body, day, None), None, "it asks which one is a habit");
+        assert_eq!(c.take(Journey::Body, day, Some("nope")), None);
+        assert_eq!(c.take(Journey::Body, day, Some("water")).unwrap().name, "eat something");
+        assert!(c.garland.iter().all(|g| g.name != "water") && c.garland.len() == MAX);
+        assert_eq!(c.journeys.learned.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["water"]);
+        assert!(c.pool().iter().all(|g| g.name != "water"), "a learned charm is off the break list");
+        assert!(!c.relearn("water"), "the garland is full");
+        c.garland.pop();
+        assert!(c.relearn("water") && c.journeys.learned.is_empty());
+    }
+
+    #[test]
+    fn an_old_save_with_four_charms_never_gets_a_duplicate() {
+        let mut c = BodyCharms::default();
+        c.hang(BodyCharm::new("text a friend", Glyph::Bubble, 5));
+        assert_eq!(c.charm_for(Journey::People).unwrap().name, "say hi", "text a friend is already hers");
+        assert_eq!(c.charm_for(Journey::Rest).unwrap().name, "rest eyes", "breathe is on the garland");
+        assert_eq!(c.charm_for(Journey::Move).unwrap().name, "go outside", "walk is");
+        assert_eq!(c.charm_for(Journey::Body).unwrap().name, "eat something");
+    }
+
+    #[test]
+    fn a_charm_counts_as_taken_by_name_or_icon() {
+        let mut c = BodyCharms::default();
+        c.garland.retain(|g| g.name != "walk");
+        c.hang(BodyCharm::new("sunshine", Glyph::Sun, 2));
+        assert_eq!(c.charm_for(Journey::Move).unwrap().name, "walk");
+        c.hang(BodyCharm::new("walk", Glyph::Steps, 3));
+        assert_eq!(c.charm_for(Journey::Move).unwrap().name, "dance", "sunshine is go outside (Sun)");
+    }
+
+    #[test]
+    fn a_wake_takes_the_moment_and_the_offer_waits_for_the_next() {
+        // the app skips the offer when `wake::take` came out with a wake (#1131 rule 2)
+        let mut s = Save::fresh();
+        s.rewards.sessions = 3;
+        s.progress.xp = crate::xp::xp_for(3);
+        s.woke = vec![wake::Wake::Moon, wake::Wake::Garden, wake::Wake::Feed, wake::Wake::Journal, wake::Wake::House, wake::Wake::Caves];
+        let day = 20_000;
+        assert!(s.body_charms.offer(s.progress.level(), day).is_some(), "moon 3 opens people");
+        assert_eq!(wake::take(&mut s, Moment::FocusDone, day), Some(wake::Wake::Ward), "the ward takes this moment");
+        assert_eq!(wake::take(&mut s, Moment::FocusDone, day), None, "the next break is free for the offer");
+    }
+
+    #[test]
+    fn days_keep_the_last_thirty_and_old_saves_load_with_body_started() {
+        let (c, _) = logged(40);
+        assert_eq!(c.days.len(), DAYS_KEPT);
+        let old: BodyCharms = serde_json::from_str(r#"{"garland":[{"name":"water","glyph":"Drop","gem":4}]}"#).unwrap();
+        assert!(old.days.is_empty() && old.journeys == Journeys::default() && old.journeys.started == [(Journey::Body, 1, 0)]);
+        let back: BodyCharms = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+        assert_eq!(back, c);
     }
 }
