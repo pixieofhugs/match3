@@ -203,6 +203,19 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     text(Style::Number.px(18.0 * m).tint(SILVER), &bank.to_string(), vec2(bz.x, mk(0.0, 104.0).y), 0.5);
     text(Style::Small.px(11.0 * m).tint(LABEL), "in the bank", vec2(bz.x, mk(0.0, 119.0).y), 0.5);
 
+    // the mana pouch (#1247): six small orbs under the level label that fill and pulse as each colour's dust lands
+    for c in 0..6 {
+        let (p, r) = (hud + pouch_orb(c) * m, POUCH_R * m);
+        let fill = (pl.pouch[c] as f32 / (8 * jewel::MOTES_PER_GEM) as f32).min(1.0);
+        let pulse = pl.pouch_pulse[c];
+        if pulse > 0.0 {
+            jw.glow(p, r * (2.2 + pulse), fade(GEMS[c], 0.7 * pulse));
+        }
+        crate::ui::light::dot(p, r, OUTLINE);
+        crate::ui::light::dot(p, r * (0.3 + 0.6 * fill) * (1.0 + 0.2 * pulse), fade(GEMS[c], 0.35 + 0.65 * fill));
+        jewel::silver_ring(p, r, 1.2 * m);
+    }
+
     // a constellation border round the board; its moons are where new runes fall from, so only columns that drop runes get one
     let pad = 6.0 * u;
     let board = Rect::new(b.o.x - pad, b.o.y - pad, b.cs * b.w as f32 + 2.0 * pad, b.cs * pl.game.h as f32 + 2.0 * pad);
@@ -340,6 +353,17 @@ mod hold_card_tests {
 mod tests {
     use super::*;
     use crate::screens::level_start::GOAL_SPAN;
+
+    #[test]
+    fn the_pouch_sits_clear_of_the_spell_and_the_board() {
+        let _serial = crate::ui::local::serial();
+        let (spell_left, band) = (SPELL.0 - SPELL.2 - 17.0, 162.0);
+        for c in 0..6 {
+            let p = pouch_orb(c);
+            assert!(p.x + POUCH_R < spell_left && p.y + POUCH_R < band && p.y - POUCH_R > 112.0, "orb {c} at {p}");
+            assert!((0..c).all(|d| pouch_orb(d).distance(p) > 2.0 * POUCH_R), "orb {c} overlaps");
+        }
+    }
 
     #[test]
     fn the_last_counting_mote_finishes_its_socket_before_the_cascade_settles() {
