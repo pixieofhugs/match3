@@ -97,7 +97,6 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
             chibi::draw(bee, chibi::Act::Kitchen, her)
         }
     };
-    screens::speaker(k.p(174.0, 258.0)); // her face in this pose, so her thoughts point at it
     // the journal has its own place beside her; a tap on it opens the journal, not the wardrobe line
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
     let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
@@ -107,7 +106,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let (journal_up, ask) = (woken(Wake::Journal), ask && woken(Wake::Journal));
     // a dish wish (#866) is a card of its own in the strip beside her, so her rotating thoughts give way to it;
     // a wake line (#1132) outranks both: it is the one new thing this moment. Dishes wait for the kitchen (House).
-    let dish = save.dish_want.filter(|_| line.is_none() && woken(Wake::House));
+    let dish = dish_card(save, line);
     let card = dish.map(|d| screens::dish_wish::rect(screens::dish_wish::bubbles(save, d).len())).map(|r| k.r(r.x, r.y, r.w, r.h));
     let thoughts = match (line, dish) {
         (Some(line), _) => vec![line.to_string()],
@@ -126,7 +125,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
         ev = screens::dish_wish::draw(&k, save, d, art, face, now).or(ev);
     }
     let tapped_thought = screens::thoughts::draw(&k, note, face, &thoughts, now);
-    if tapped_thought == Some(0) && !wish.is_empty() && line.is_none() {
+    if wish_tapped(tapped_thought, wish, line) {
         let step = garden.wish_step(caves, save.want);
         let (lines, go) = wish_card(save.want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, Some(1)); // her one line, lit
@@ -194,9 +193,11 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let lantern = |c: Vec2| jw.glow(c, (62.0 + 6.0 * (now * 2.2).sin()) * m, fade(LAMP, 0.55));
     match step {
         Step::Play => {}
-        Step::Feed => lantern(hc),
-        Step::Kitchen => lantern(house),
-        _ => lantern(map),
+        Step::Feed if woken(Wake::Feed) => lantern(hc),
+        Step::Kitchen if woken(Wake::House) => lantern(house),
+        Step::Feed | Step::Kitchen => {}
+        _ if woken(Wake::Garden) => lantern(map),
+        _ => {}
     }
     if woken(Wake::Feed) {
         glow(Wake::Feed, hc);
@@ -235,6 +236,16 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     ev
 }
 
+/// The dish wish's card, if one shows: a wake line (#1132) outranks it, and dishes wait for the kitchen.
+fn dish_card(save: &coven_meta::Save, line: Option<&str>) -> Option<coven_meta::kitchen::Dish> {
+    save.dish_want.filter(|_| line.is_none() && wake::woken(save, Wake::House))
+}
+
+/// Her wish line was tapped (not while a wake line stands in for her thoughts).
+fn wish_tapped(tapped: Option<usize>, wish: &str, line: Option<&str>) -> bool {
+    tapped == Some(0) && !wish.is_empty() && line.is_none()
+}
+
 /// Main's way-home tap circles, in mock px about each `road_at` point: the isles (0), then the castle (1), which is
 /// drawn 30,22 to its right and below. They follow the road's bend, clear of her.
 pub(crate) const ROAD_TAP_AT: [Vec2; 2] = [Vec2::ZERO, vec2(30.0, 10.0)];
@@ -248,7 +259,7 @@ pub(crate) fn road_circles(at: &[Vec2; 11], orb: Option<Vec2>, m: f32) -> Vec<(V
 /// about (180, 312).
 pub(crate) const MAIN_HER: (f32, f32, f32, f32) = (80.0, 178.0, 200.0, 268.0);
 /// Her thoughts' note on Main (mock px x, y, w, h); it wins taps where it overlaps her.
-pub(crate) const MAIN_NOTE: (f32, f32, f32, f32) = (252.0, 300.0, 126.0, 72.0);
+pub(crate) const MAIN_NOTE: (f32, f32, f32, f32) = (260.0, 300.0, 126.0, 72.0);
 /// The journal's centre on Main, mock px: right of her under her thoughts, clear of the road and the lockets.
 pub(crate) const MAIN_JOURNAL: (f32, f32) = (332.0, 448.0);
 /// Play's centre on Main, mock px, and the orbit round it that the four small lockets sit on.
@@ -337,6 +348,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_wake_line_outranks_the_dish_card_and_the_wish_tap() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::new();
+        s.progress.xp = coven_meta::xp::xp_for(30);
+        s.dish_want = Some(coven_meta::kitchen::Dish::BerryBowl);
+        assert!(dish_card(&s, None).is_some() && wish_tapped(Some(0), "corn", None));
+        let line = Some("a new thing");
+        assert!(dish_card(&s, line).is_none() && !wish_tapped(Some(0), "corn", line));
+    }
+
+    #[test]
     fn main_road_taps_cover_every_isle_and_miss_her() {
         let _serial = crate::ui::local::serial();
         use super::{ROAD_TAP_AT, ROAD_TAP_R};
@@ -367,6 +389,8 @@ mod tests {
                 let nearest = vec2(o.x.clamp(her.x, her.right()), o.y.clamp(her.y, her.bottom()));
                 assert!((nearest - o).length() >= super::screens::road::ORB_R, "the orb at lit {lit} overlaps her");
             }
+            let head = Rect::new(x + 0.15 * w, y, 0.7 * w, h); // not her wing box: at lits 2-4 the label must pass under her wing's empty corner
+            assert!(!head.overlaps(&super::screens::road::orb_label(o, 1.0)), "the orb's label at lit {lit} runs under her head");
         }
         // her girl art is ~200 wide, so her tap rect reaches into the note's left edge; draw skips her line there
         let note = Rect::new(super::MAIN_NOTE.0, super::MAIN_NOTE.1, super::MAIN_NOTE.2, super::MAIN_NOTE.3);
