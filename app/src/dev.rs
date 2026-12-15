@@ -148,7 +148,7 @@ knobs! {
     sealt = "SIGILS_SEALT",
     /// `SIGILS_SEED=bok_choy` is the seed a won level shows.
     seed = "SIGILS_SEED",
-    /// `SIGILS_SEEN=1` skips the rare packet, to shoot the bloom.
+    /// `SIGILS_SEEN=1` marks every bloom seen, so the Garden shows no new-bloom sticker.
     seen = "SIGILS_SEEN",
     /// `SIGILS_SHOT=file.png` (or `a.png@4,b.png@9`) saves a screenshot, then quits.
     shot = "SIGILS_SHOT",

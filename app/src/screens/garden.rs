@@ -59,9 +59,14 @@ pub fn plant_next(g: &Garden, seed: Option<Species>) {
     LEAD.set(seed);
 }
 
-/// "Come and see": the Garden opens on plot `pot`, or on the first bloom when none is asked for.
+/// The plot "come and see" opens on: the first unseen bloom, else the first bloom.
+fn first_look(g: &Garden) -> Option<usize> {
+    g.blooms.iter().find(|b| !b.seen).or(g.blooms.first()).map(|b| b.pot)
+}
+
+/// "Come and see": the Garden opens on plot `pot`, or on the first unseen bloom when none is asked for.
 pub fn show(g: &Garden, pot: Option<usize>) {
-    if let Some(i) = pot.or_else(|| g.blooms.first().map(|b| b.pot)) {
+    if let Some(i) = pot.or_else(|| first_look(g)) {
         PICK.set(i);
     }
 }
@@ -437,7 +442,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
             if p.bloomed {
                 if let Some(b) = save.garden.bloom_in(i) {
                     if b.shimmer || p.bud.is_some_and(rare) {
-                        shimmer(jw, c, r * 0.9, now);
+                        shimmer(jw, c, r * 0.9, if motion::reduced() { 0.0 } else { now });
                     }
                     if b.new || !b.seen {
                         // a little gold sticker top left, no word (#592)
@@ -1227,6 +1232,11 @@ mod tests {
         assert!(see(&mut g, 1) && !see(&mut g, 1), "the plot shown is marked once");
         assert_eq!(g.blooms.iter().map(|b| b.seen).collect::<Vec<_>>(), [false, true, false], "only the plot shown");
         assert_eq!((rare(Bud::Plant(Species::Kale)), rare(Bud::Plant(Species::Edamame))), (false, true));
+        assert_eq!(first_look(&g), Some(0), "the first is unseen: it opens");
+        g.blooms[0].seen = true;
+        assert_eq!(first_look(&g), Some(2), "the oldest and pot 1 are seen: the next unseen one");
+        g.blooms.iter_mut().for_each(|b| b.seen = true);
+        assert_eq!(first_look(&g), Some(0), "all seen: the first bloom");
     }
 
     #[test]
