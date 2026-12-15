@@ -69,6 +69,7 @@ pub fn log_exits(text: &str) {
 
 #[test]
 fn log_exits_formats_one_line_per_good_row() {
+    let _serial = crate::ui::local::serial();
     assert_eq!(exit_fields("5 6 123\nbad\n"), ["reason=crash_native status=6 at=123"]);
 }
 

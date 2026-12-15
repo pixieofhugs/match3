@@ -152,6 +152,34 @@ fn needs_look(g: &Garden, i: usize) -> bool {
     g.bloom_in(i).is_some_and(|b| b.shimmer)
 }
 
+/// Whether a bud is dewy or rarer: its locket glows and its harvest plays the reveal (#1090).
+fn rare(b: Bud) -> bool {
+    matches!(b, Bud::Plant(s) if s.rarity() != coven_meta::garden::Rarity::Common)
+}
+
+/// Starts the harvest moment; a rare bud's plays its reveal sound.
+fn begin(pot: usize, bud: Bud) {
+    if rare(bud) {
+        sfx::play("bloom-reveal");
+    }
+    MOMENT.set(Some((get_time(), pot, bud)));
+}
+
+/// Marks plot `i`'s bloom seen, once the Garden shows it; true when that changed the save.
+fn see(g: &mut Garden, i: usize) -> bool {
+    g.blooms.iter_mut().find(|b| b.pot == i).is_some_and(|b| !std::mem::replace(&mut b.seen, true))
+}
+
+/// The rare reveal over the hero `r` at `t` seconds into the moment: the shimmer swells where the piece pops out. Reduced
+/// motion keeps it still (no circling sparkles).
+fn reveal(jw: &Jewels, r: Rect, m: f32, t: f32, now: f32) {
+    let u = (t - 0.7) / 1.5;
+    if (0.0..1.0).contains(&u) {
+        let c = vec2(r.center().x - 78.0 * m, r.bottom() - 210.0 * m);
+        shimmer(jw, c, 40.0 * m * (u * std::f32::consts::PI).sin().max(0.1), if screen::reduced() { 0.0 } else { now });
+    }
+}
+
 /// Whether a sweep gathers plot `i`: a bloom that needs no look first (a shimmer waits for its keep tray, #693;
 /// a sweep that starts on one picks that plot, `Picks::Look`, #768).
 fn sweepable(g: &Garden, i: usize) -> bool {
@@ -327,6 +355,9 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     let moving = moment(&save.garden);
     let pick = moving.map_or(PICK.get(), |(_, pot, _)| pot).min(n.saturating_sub(1));
     let mut ev = None;
+    if see(&mut save.garden, pick) {
+        store.write(save); // showing a plot's bloom is seeing it (#1124)
+    }
 
     // parts (#357): the header, the hero, the picker row, the plate and the lockets under it
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
@@ -427,7 +458,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
         }
     }
     if let (Some(true), Some(bud)) = (f.lifted, GATHER.with_borrow(|g| g.first().copied())) {
-        MOMENT.set(Some((get_time(), POPS.with_borrow(|p| p.first().map_or(0, |q| q.1)), bud)));
+        begin(POPS.with_borrow(|p| p.first().map_or(0, |q| q.1)), bud);
     }
     let sweeping = f.active;
     if f.lifted == Some(true) && !save.swiped {
@@ -460,7 +491,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
             place::progress_ring(c, r, GREEN as usize, p.frac, m);
             if p.bloomed {
                 if let Some(b) = save.garden.bloom_in(i) {
-                    if b.shimmer {
+                    if b.shimmer || p.bud.is_some_and(rare) {
                         shimmer(jw, c, r * 0.9, now);
                     }
                     if b.new || !b.seen {
@@ -521,6 +552,9 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     }
     if let Some((t, _, bud)) = moving {
         harvest_moment(jw, &k, big, pantry, t, &gathered_colours(Some(bud)), now);
+        if rare(bud) {
+            reveal(jw, big, m, t, now);
+        }
     }
     // a little pop on each plot a sweep picks
     for (at, i) in POPS.with_borrow(|p| p.clone()) {
@@ -1045,7 +1079,7 @@ fn keep_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, p
         }
     });
     let Some((i, from, _)) = used else { return };
-    let took = if i == 0 { save.garden.keep(pick).is_some() } else { save.garden.harvest(pick).inspect(|&b| { GATHER.set(vec![b]); MOMENT.set(Some((get_time(), pick, b))); }).is_some() };
+    let took = if i == 0 { save.garden.keep(pick).is_some() } else { save.garden.harvest(pick).inspect(|&b| { GATHER.set(vec![b]); begin(pick, b); }).is_some() };
     if took {
         crate::log::log("harvest", &format!("shimmer=1 kept={} revealed=1", (i == 0) as u8));
         store.write(save);
@@ -1234,6 +1268,17 @@ mod tests {
         // from the House, the Kitchen still backs to the House
         go(&mut st, House, KitchenPlace);
         assert_eq!(go(&mut st, KitchenPlace, House), House);
+    }
+
+    #[test]
+    fn showing_a_plot_clears_its_bloom_and_a_rare_bud_is_dewy_or_better() {
+        let _serial = crate::ui::local::serial();
+        let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
+        g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
+        assert!(g.blooms.iter().all(|b| !b.seen));
+        assert!(see(&mut g, 1) && !see(&mut g, 1), "the plot shown is marked once");
+        assert_eq!(g.blooms.iter().map(|b| b.seen).collect::<Vec<_>>(), [false, true, false], "only the plot shown");
+        assert_eq!((rare(Bud::Plant(Species::Kale)), rare(Bud::Plant(Species::Edamame))), (false, true));
     }
 
     #[test]
