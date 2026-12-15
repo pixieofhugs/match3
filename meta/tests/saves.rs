@@ -58,6 +58,7 @@ fn current_save_loads_and_round_trips() {
     let f = s.focus.as_ref().unwrap();
     assert_eq!((f.awake.clone(), f.welcomed), (vec![(1781600, 1781660)], true));
     assert_eq!((s.kitchen.book.clone(), s.kitchen.left(0), s.kitchen.dishes[Dish::Punch as usize]), (vec![Dish::PumpkinSoup], Some(6), 1));
+    assert_eq!((s.kitchen.revealed_crops.clone(), s.kitchen.revealed.clone()), (vec![Species::Corn], vec![Dish::CornMuffins]));
     assert_eq!((s.research.tubes[0].study, s.research.tubes[0].done_min, s.research.learned.clone()), (Some(Study::Hive), 12, vec![Study::Coop]));
     assert_eq!(Save::from_json(&s.to_json()), Ok(s.clone()));
     assert_ne!(s.luck, Default::default(), "the luck counters survive");
@@ -73,6 +74,13 @@ fn a_save_from_before_journeys_has_body_started_and_no_days() {
     assert_eq!(s.body_charms.journeys, Default::default(), "from before #1085: Body started, nothing learned");
     assert!(s.body_charms.offer(1, 20_700).is_none(), "no logged days kept yet: no step is due");
     assert_eq!(s.body_charms.charm_for(coven_meta::body_charm::Journey::Body).unwrap().name, "eat something");
+}
+
+#[test]
+fn no_reveals_era_save_has_revealed_no_recipes() {
+    let s = load("v1_no_reveals");
+    assert_eq!((s.bank.moves, s.kitchen.book.clone()), (77, vec![Dish::PumpkinSoup]), "from before #866's reveal: nothing is revealed yet");
+    assert!(s.kitchen.revealed_crops.is_empty() && s.kitchen.revealed.is_empty());
 }
 
 #[test]

@@ -4,21 +4,85 @@ use crate::ui::light::{dot, line, ring};
 
 #[derive(Clone, Copy)]
 pub(super) struct Paper {
+    pub who: rs::Study,
     pub fraction: f32,
     pub previous: f32,
     pub pen: bool,
     pub pulse: f32,
 }
 
-pub(super) fn hen(c: Vec2, h: f32, alpha: f32) {
-    super::super::barn::portrait(coven_meta::barn::Animal::Hen, c, h, alpha);
+pub(super) fn portrait(who: Animal, c: Vec2, h: f32, alpha: f32) {
+    super::super::barn::portrait(who, c, h, alpha);
 }
 
-/// The coop's blueprint, as strokes in the paper's 0..1 box: walls, roof, door, round window, the roost inside,
-/// a nest box, and a dimension line with its ticks, the way a real blueprint is labelled.
-pub(super) fn coop() -> &'static [(Vec2, Vec2)] {
-    static STROKES: std::sync::OnceLock<Vec<(Vec2, Vec2)>> = std::sync::OnceLock::new();
-    STROKES.get_or_init(coop_strokes)
+/// A blueprint as strokes in the paper's 0..1 box. The first `walls` strokes are the walls, the first `roof` the walls and roof;
+/// the rest are details. The pen draws them in order.
+pub(super) struct Plan {
+    pub strokes: Vec<(Vec2, Vec2)>,
+    pub walls: usize,
+    pub roof: usize,
+}
+
+pub(super) fn plan(s: rs::Study) -> &'static Plan {
+    static PLANS: std::sync::OnceLock<[Plan; 4]> = std::sync::OnceLock::new();
+    &PLANS.get_or_init(|| rs::Study::ALL.map(build))[s as usize]
+}
+
+fn rect(x0: f32, y0: f32, x1: f32, y1: f32) -> Vec<(Vec2, Vec2)> {
+    let v = vec2;
+    vec![(v(x0, y1), v(x1, y1)), (v(x1, y1), v(x1, y0)), (v(x1, y0), v(x0, y0)), (v(x0, y0), v(x0, y1))]
+}
+
+/// The arc of circle `(c, r)` from angle `a0` to `a1` as `n` short strokes.
+fn arc(c: Vec2, r: f32, a0: f32, a1: f32, n: usize) -> Vec<(Vec2, Vec2)> {
+    let at = |i: usize| c + Vec2::from_angle(a0 + (a1 - a0) * i as f32 / n as f32) * r;
+    (0..n).map(|i| (at(i), at(i + 1))).collect()
+}
+
+/// The dimension line under a plan, with its ticks.
+fn dimension(x0: f32, x1: f32) -> [(Vec2, Vec2); 3] {
+    let v = vec2;
+    [(v(x0, 0.93), v(x1, 0.93)), (v(x0, 0.90), v(x0, 0.96)), (v(x1, 0.90), v(x1, 0.96))]
+}
+
+fn build(s: rs::Study) -> Plan {
+    let v = vec2;
+    let (strokes, walls, roof) = match s {
+        rs::Study::Coop => (coop_strokes(), 4, 6),
+        rs::Study::Stall => {
+            let mut p = rect(0.18, 0.48, 0.82, 0.86);
+            // a shallow roof, a double door, a hay hatch under the peak and a trough
+            p.extend([(v(0.12, 0.50), v(0.50, 0.30)), (v(0.50, 0.30), v(0.88, 0.50))]);
+            p.extend([(v(0.40, 0.86), v(0.40, 0.60)), (v(0.40, 0.60), v(0.60, 0.60)), (v(0.60, 0.60), v(0.60, 0.86)), (v(0.50, 0.60), v(0.50, 0.86))]);
+            p.extend(rect(0.45, 0.36, 0.55, 0.44));
+            p.extend([(v(0.66, 0.76), v(0.76, 0.76)), (v(0.66, 0.76), v(0.68, 0.84)), (v(0.76, 0.76), v(0.74, 0.84)), (v(0.68, 0.84), v(0.74, 0.84))]);
+            p.extend(dimension(0.18, 0.82));
+            (p, 4, 6)
+        }
+        rs::Study::Hive => {
+            let mut p = rect(0.30, 0.50, 0.70, 0.86);
+            // a lid, a stacked box line, a comb cell, and two legs
+            p.extend([(v(0.25, 0.50), v(0.50, 0.36)), (v(0.50, 0.36), v(0.75, 0.50))]);
+            p.push((v(0.30, 0.62), v(0.70, 0.62)));
+            p.extend(arc(v(0.50, 0.74), 0.07, 0.0, TAU, 6));
+            p.extend([(v(0.34, 0.86), v(0.34, 0.90)), (v(0.66, 0.86), v(0.66, 0.90))]);
+            p.extend(dimension(0.30, 0.70));
+            (p, 4, 6)
+        }
+        rs::Study::CloudPen => {
+            let mut p = rect(0.20, 0.54, 0.80, 0.86);
+            // a cloud for a roof, two posts and a rail
+            p.push((v(0.24, 0.42), v(0.76, 0.42)));
+            for (c, r) in [(v(0.32, 0.42), 0.08), (v(0.50, 0.42), 0.12), (v(0.68, 0.42), 0.08)] {
+                p.extend(arc(c, r, std::f32::consts::PI, TAU, 8));
+            }
+            let roof = p.len();
+            p.extend([(v(0.40, 0.54), v(0.40, 0.86)), (v(0.60, 0.54), v(0.60, 0.86)), (v(0.20, 0.68), v(0.80, 0.68))]);
+            p.extend(dimension(0.20, 0.80));
+            (p, 4, roof)
+        }
+    };
+    Plan { strokes, walls, roof }
 }
 
 fn coop_strokes() -> Vec<(Vec2, Vec2)> {
@@ -68,7 +132,7 @@ pub(super) fn blueprint(jw: &Jewels, r: Rect, paper: Paper, m: f32) {
         }
     }
     stage::draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.4 * m, fade(SILVER, 0.6));
-    let segs = coop();
+    let segs = &plan(paper.who).strokes[..];
     let at = |p: Vec2| vec2(r.x + p.x * r.w, r.y + p.y * r.h);
     let total: f32 = segs.iter().map(|(a, b)| (at(*b) - at(*a)).length()).sum();
     let end = total * paper.fraction.clamp(0.0, 1.0);

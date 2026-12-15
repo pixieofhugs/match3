@@ -158,6 +158,15 @@ fn rare(b: Bud) -> bool {
     matches!(b, Bud::Plant(s) if s.rarity() != coven_meta::garden::Rarity::Common)
 }
 
+/// The first harvest (or Caves pick) of a crop teaches a recipe (#866): its reveal waits for the moment to end.
+pub(super) fn teach(save: &mut Save, bud: Bud) {
+    if let Bud::Plant(s) = bud {
+        if let Some(d) = save.reveal_harvest(s) {
+            super::recipe_reveal::push(s, d);
+        }
+    }
+}
+
 /// Starts the harvest moment; a rare bud's plays its reveal sound.
 fn begin(pot: usize, bud: Bud) {
     if rare(bud) {
@@ -267,6 +276,7 @@ fn perform(save: &mut Save, pick: usize, a: Act, now: f64) -> Option<Event> {
         Act::Focus => Some(Event::OpenFocus),
         Act::Harvest => {
             let bud = save.garden.harvest(pick)?;
+            teach(save, bud);
             crate::log::log("harvest", "shimmer=0 kept=0 revealed=0");
             GATHER.set(vec![bud]);
             MOMENT.set(Some((now, pick, bud)));
@@ -354,6 +364,9 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     let level = save.progress.level();
     let n = save.garden.pots.len();
     let moving = moment(&save.garden);
+    // a reveal waits for the harvest moment and the sweep, then holds the screen till a tap
+    let revealing = super::recipe_reveal::showing() && moving.is_none() && SWEEP.with_borrow(Option::is_none);
+    let idle = moving.is_none() && !revealing;
     let pick = moving.map_or(PICK.get(), |(_, pot, _)| pot).min(n.saturating_sub(1));
     let mut ev = None;
     if see(&mut save.garden, pick) {
@@ -379,7 +392,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     let planting = PLANTED.with_borrow(|v| v.iter().find(|p| p.pot == pick).map(|p| age(p.t) as f32));
     let watered = WATERED.with_borrow(|v| v.iter().rev().find(|(_, i)| *i == pick).map(|(at, _)| (get_time() - at) as f32));
     hero(jw, &k, big, bee, art, planting, watered, bud_now, shown.bloomed || held.is_some(), stage_now, held.map(|(t, _)| t), e, now);
-    if moving.is_none() {
+    if idle {
         let name = shown.bud.map_or("empty plot".to_string(), bud_name);
         place::plaque(big, &name, &line(&save.garden, pick, &shown), m);
         // the hero does its own main action when tapped; a bloom is also the sweep's job, the plate only plants or focuses (#701, #768)
@@ -410,7 +423,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
         (row.contains(p) && i >= 0.0).then_some(i as usize)
     };
     let mut sweep = SWEEP.take();
-    let press = moving.is_none() && crate::pressed();
+    let press = idle && crate::pressed();
     if sweep.is_none() && press {
         PICKS.set(at(pointer()).filter(|&i| i < n).and_then(|i| picks(&save.garden, i)).unwrap_or(Picks::Harvest));
     }
@@ -440,6 +453,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
                     sfx::play(["pop-1", "pop-2"][GATHER.with_borrow(Vec::len).min(1)]);
                     POPS.with_borrow_mut(|p| p.push((get_time(), i)));
                     GATHER.with_borrow_mut(|g| g.push(bud));
+                    teach(save, bud);
                     store.write(save);
                 }
                 None => {}
@@ -504,7 +518,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
                 }
             }
             place::caption(c, r, &p.bud.map_or("empty".to_string(), bud_name), chosen, 1.0, m);
-            if tap && moving.is_none() && i != pick {
+            if tap && idle && i != pick {
                 SWITCHED.set(get_time());
                 PICK.set(i);
             }
@@ -513,17 +527,17 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
         }
     }
 
-    if !save.swiped && moving.is_none() && !f.active {
+    if !save.swiped && idle && !f.active {
         let spots: Vec<Vec2> = (0..n).filter(|&i| sweepable(&save.garden, i) || needs_look(&save.garden, i)).map(|i| lockets(&k, i)).collect();
         place::ghost(jw, &spots, e, m, now); // teaches the sweep, the only way to harvest by finger (#768)
     }
     // the plate, the herbarium and the pantry; an empty plot shows the seed tray there instead (#656)
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
-    let tray = moving.is_none() && shown.bud.is_none();
+    let tray = idle && shown.bud.is_none();
     if tray {
         seed_tray(save, store, jw, &k, big, pick, art, e);
     }
-    let keep = moving.is_none() && needs_look(&save.garden, pick);
+    let keep = idle && needs_look(&save.garden, pick);
     if keep {
         keep_tray(save, store, jw, &k, big, pick, art, e);
     }
@@ -574,6 +588,10 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
         }
     }
     planted_puffs(jw, &k, art, pick, vec2(big.center().x, big.bottom() - 110.0 * m), m);
+    if revealing {
+        super::recipe_reveal::draw(jw, &k, art);
+        return None;
+    }
     ev
 }
 
@@ -1080,7 +1098,11 @@ fn keep_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, p
         }
     });
     let Some((i, from, _)) = used else { return };
-    let took = if i == 0 { save.garden.keep(pick).is_some() } else { save.garden.harvest(pick).inspect(|&b| { GATHER.set(vec![b]); begin(pick, b); }).is_some() };
+    let ate = if i == 0 { None } else { save.garden.harvest(pick).inspect(|&b| { GATHER.set(vec![b]); begin(pick, b); }) };
+    let took = if i == 0 { save.garden.keep(pick).is_some() } else { ate.is_some() };
+    if let Some(b) = ate {
+        teach(save, b);
+    }
     if took {
         crate::log::log("harvest", &format!("shimmer=1 kept={} revealed=1", (i == 0) as u8));
         store.write(save);
