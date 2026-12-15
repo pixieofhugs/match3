@@ -1261,6 +1261,7 @@ async fn main() {
     let mut mode = match std::env::var("SIGILS_SCREEN").as_deref() {
         Ok("main") => Screen::Main,
         Ok("levelstart") => Screen::LevelStart,
+        Ok("saveunreadable") if test_run => Screen::SaveUnreadable, // only on a test bank: its "play without saving" must never reach a real save
         Ok("play") => Screen::Play,
         Ok("pause") => Screen::Pause,
         Ok("settings") => Screen::Settings,
