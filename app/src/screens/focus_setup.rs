@@ -198,6 +198,7 @@ fn preset(n: u32) -> Preset {
 
 /// Starts the picked session (Begin, or face-down). Pays an unbroken seal from the last session first; FocusRun shows the amount.
 pub fn begin(save: &mut Save, n: u32, at: u64) {
+    save.set_day(coven_meta::bonus::day(at, super::focus_done::local_offset(at))); // the day may have turned since launch (#906)
     focus_run::note_seal(save.begin(at, preset(n)));
 }
 

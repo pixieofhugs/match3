@@ -1199,6 +1199,12 @@ async fn main() {
     // a clock set back while the app was killed: last_open is the last wall time seen, so shift the session back against it (#507)
     launch_shift(&mut save, clock.now);
     save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
+    // the hidden pay-rate trial (#906): today's arm, and yesterday's numbers once per bonus day, kept out of desktop test runs
+    let today = coven_meta::bonus::day(clock.now, screens::focus_done::local_offset(clock.now));
+    save.set_day(today);
+    if let (false, Some(line)) = (test_run, coven_meta::trial::day_line(&log::read_all(&log::path()), today, screens::focus_done::local_offset(clock.now), save.trial.as_ref())) {
+        log::log("day", &line);
+    }
     clock.tick(&mut save, false, true);
     let settled = screens::focus_done::settle(&mut save, clock.now);
     store.write(&save); // pay what the clock says since the last run (touch always changes the save)
@@ -2130,6 +2136,9 @@ async fn main() {
                     sfx::play("focus-complete"); // however it ran out, from any screen; End early stays quiet
                 }
                 screen_sound(mode, to);
+            }
+            if to == Screen::BankEmpty && mode != Screen::BankEmpty {
+                log::log("bank_empty", ""); // the trial's "one more turn" pressure (#906)
             }
             if to == Screen::Play && mode != Screen::Play {
                 pl.wait_lift = true;

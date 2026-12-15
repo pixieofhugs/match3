@@ -124,6 +124,14 @@ fn no_swiped_era_save_gets_the_swipe_hint_and_keeps_the_flag_once_set() {
 }
 
 #[test]
+fn no_trial_era_save_pays_one_a_minute_until_the_trial_starts() {
+    let mut s = load("v1_no_trial");
+    assert_eq!((s.bank.moves, s.pay_rate, s.trial, s.focus.as_ref().unwrap().rate), (77, 10, None, 10), "from before #906");
+    s.set_day(20800);
+    assert_eq!(s.trial.unwrap().start_day, 20800, "it starts on the first launch");
+}
+
+#[test]
 fn no_practice_nudged_era_save_has_had_no_nudges() {
     let s = load("v1_no_practice_nudged");
     assert_eq!((s.bank.moves, s.practice_nudged), (77, vec![]), "from before #883: nothing nudged yet");

@@ -15,6 +15,9 @@ pub struct Day {
     /// `body_charm` lines between a session's `focus_end` and `break_end` (or the first `back` when none was logged), and those breaks: their ratio is charms per break.
     pub charms: u32,
     pub breaks: u32,
+    /// The pay rate (x10) its sessions ran at (`rate=` on `focus_start`; 10 before the trial), and the breaks she left before they ran out (`break_end ran_out=0`).
+    pub rate: u16,
+    pub left: u32,
 }
 
 fn field(f: &[&str], key: &str) -> Option<u64> {
@@ -43,6 +46,7 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
             "focus_start" => {
                 let (min, brk) = (field(f, "min").unwrap_or(0), field(f, "brk").unwrap_or(0));
                 d.sessions += 1;
+                d.rate = field(f, "rate").map_or(crate::trial::DEFAULT_RATE, |r| r as u16);
                 brk_min = brk as u32;
                 (on, cap, downed, backed, on_break) = (None, (min + brk) * 60, false, false, false);
             }
@@ -54,6 +58,7 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
                 }
             }
             "break_end" => {
+                d.left += (field(f, "ran_out") == Some(0)) as u32;
                 d.breaks += on_break as u32; // only a break that added break_min, so the share can't pass 100% (#967)
                 on_break = false;
             }

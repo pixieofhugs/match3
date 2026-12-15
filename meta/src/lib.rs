@@ -41,6 +41,7 @@ pub mod reunion;
 pub mod satchel;
 pub mod sim;
 pub mod today;
+pub mod trial;
 pub mod tutorial;
 pub mod wander;
 pub mod want;
@@ -186,6 +187,12 @@ pub struct Save {
     /// The record player's stacks (#852). Old files keep each place's rotation from before it.
     #[serde(default)]
     pub records: records::Records,
+    /// Base moves per paid focus minute, x10 (#906). `set_day` sets it from the trial; old files pay one a minute.
+    #[serde(default = "trial::default_rate")]
+    pub pay_rate: u16,
+    /// The hidden pay-rate trial (#906). Old files start it on their first launch (`set_day`).
+    #[serde(default)]
+    pub trial: Option<trial::Trial>,
 }
 
 fn yes() -> bool {
@@ -206,7 +213,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), pay_rate: trial::DEFAULT_RATE, trial: None, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
@@ -232,7 +239,9 @@ impl Save {
     pub fn begin(&mut self, now: u64, p: focus::Preset) -> Option<u32> {
         let paid = self.focus.as_mut().and_then(|s| self.rewards.reveal(s, &mut self.bank, &mut self.garden.mana));
         self.today.new_stretch();
-        self.focus = Some(focus::Session::start(now, p));
+        let mut s = focus::Session::start(now, p);
+        s.rate = self.pay_rate;
+        self.focus = Some(s);
         paid
     }
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it

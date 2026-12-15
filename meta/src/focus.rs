@@ -36,9 +36,10 @@ pub fn screen_on(log: &str, from: u64, to: u64) -> Vec<(u64, u64)> {
     out
 }
 
-/// Moves a focus of `min` minutes pays, bonuses aside: one a minute (what `recalc` credits).
-pub fn moves_for(min: u32) -> u32 {
-    min
+/// Moves `min` paid focus minutes pay at `rate` (x10 fixed point, `trial::DEFAULT_RATE` = 1 a minute), bonuses aside.
+/// The one pay function: `recalc` credits through it and BankEmpty promises with it (#992).
+pub fn moves_for(min: u32, rate: u16) -> u32 {
+    (min as u64 * rate as u64 / 10) as u32
 }
 
 /// Focus/break lengths in minutes. "Own" is just a `Preset` the player typed in.
@@ -76,6 +77,9 @@ pub struct Session {
     /// Focused minutes a distraction app (`wander`) or another game screen (`away`) had most of; judged once, like `paid_min`, and never paid.
     #[serde(default)]
     pub wandered_min: u32,
+    /// Base pay per paid minute, x10 (`Save::pay_rate` when it began, so a day rolling over mid-session never changes it).
+    #[serde(default = "crate::trial::default_rate")]
+    pub rate: u16,
     /// The bonuses this session earned, set once when it finishes (see `bonus`).
     #[serde(default)]
     pub bonus: Option<crate::bonus::Bonus>,
@@ -107,6 +111,7 @@ impl Session {
             ended: None,
             paid_min: 0,
             wandered_min: 0,
+            rate: crate::trial::DEFAULT_RATE,
             bonus: None,
             away: vec![],
             away_since: None,
@@ -165,7 +170,7 @@ impl Session {
         let open = self.away_since.map(|a| (a, now));
         let mut blocked = blocked.to_vec();
         blocked.extend(self.away.iter().chain(&open).map(|&(a, b)| (a * 1000, b * 1000)));
-        let mut due = 0;
+        let (mut due, before) = (0, self.paid_min);
         for _ in 0..self.unjudged(now) {
             let min = (self.paid_min + self.wandered_min) as u64;
             // each second's middle, in wall time
@@ -180,7 +185,8 @@ impl Session {
                 due += 1;
             }
         }
-        bank.credit(due);
+        // cumulative, so a fractional rate never drifts from moves_for(paid_min)
+        bank.credit(moves_for(self.paid_min, self.rate) - moves_for(before, self.rate));
         due
     }
 
@@ -403,6 +409,19 @@ mod tests {
     }
 
     #[test]
+    fn a_full_session_settles_to_moves_for_at_every_rate() {
+        for rate in [10, 15, 22] {
+            let (mut s, mut b) = (Session::start(T0, P), bank());
+            s.rate = rate;
+            for m in 1..=25 {
+                s.recalc(T0 + m * 60, &mut b, &[]); // minute by minute, as the frames pay it
+            }
+            assert_eq!(b.moves, moves_for(25, rate), "rate {rate}");
+        }
+        assert_eq!(moves_for(25, 22), 55);
+    }
+
+    #[test]
     fn the_break_pays_nothing() {
         let (mut s, mut b) = (Session::start(T0, P), bank());
         assert_eq!(s.recalc(T0 + 25 * 60, &mut b, &[]), 25);
@@ -596,6 +615,6 @@ mod tests {
 
     #[test]
     fn a_focus_pays_a_move_a_minute() {
-        assert_eq!(moves_for(25), 25);
+        assert_eq!(moves_for(25, 10), 25);
     }
 }
