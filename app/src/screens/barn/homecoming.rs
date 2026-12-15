@@ -214,7 +214,7 @@ impl Homecoming {
             let c = lockets(&k, i);
             let lit = save.barn.stall(b).lit > 0;
             let tap = Locket::new(c, 25. * m, if save.barn.shimmered(b) { Gem::VIOLET } else if lit { SUN as usize } else { 5 })
-                .draw(jw, &|p| beast(b, p + vec2(0., 13. * m), 36. * m, 0., 0., 1.))
+                .draw(jw, &|p| beast(b, save.barn.shimmered(b), p + vec2(0., 13. * m), 36. * m, 0., 0., 1.))
                 .tapped;
             place::caption(c, 25. * m, super::name(&save.barn, b), false, 1., m);
             if tap {
@@ -224,7 +224,7 @@ impl Homecoming {
         let c = lockets(&k, living.len());
         Locket::new(c, 29. * m, if self.shimmer && age.is_some_and(|t| t >= visitor::LAND) { Gem::VIOLET } else { gem_on }).ring(true).draw(jw, &|p| {
             if age.is_some_and(|t| t >= visitor::LAND) {
-                beast(a, p + vec2(0., 16. * m), 39. * m, 0., 0., 1.);
+                beast(a, self.shimmer, p + vec2(0., 16. * m), 39. * m, 0., 0., 1.);
             } else {
                 icon::draw(if ready { Icon::Moon(icon::Phase::CRESCENT) } else { Icon::Journal }, p, 22. * m, CREAM);
             }
