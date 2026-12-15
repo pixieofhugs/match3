@@ -1,6 +1,6 @@
 //! The big button's next step (#904): the most useful place to go, or Play, so the meta loop (kitchen, garden, feed,
 //! barn, caves) is the easy tap instead of a small locket.
-use crate::{barn::Animal, caves, energy, garden, kitchen, wake::{self, Wake}, Save};
+use crate::{barn::Animal, caves, garden::Bud, energy, garden, kitchen, wake::{self, Wake}, Save};
 
 /// Where the big button leads.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -35,7 +35,8 @@ impl Save {
     }
 
     pub fn caves_ready(&self) -> bool {
-        self.caves_awake() && (0..caves::NOOKS).any(|i| self.caves.ready(i))
+        let blocked = |i: usize| matches!(self.caves.nooks[i].bud, Some(Bud::Crystal(_))) && caves::satchel_full(&self.satchel);
+        self.caves_awake() && (0..caves::NOOKS).any(|i| self.caves.ready(i) && !blocked(i))
     }
 
     /// The Caves have woken (#1133): moon 4 and, on a new save, a satchel item unlocked (board 10), so they never open with every nook asleep.
@@ -87,7 +88,7 @@ impl Save {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::garden::{Bud, Species, BLOOM_MIN};
+    use crate::garden::{Species, BLOOM_MIN};
 
     #[test]
     fn a_fresh_save_plays() {
@@ -159,5 +160,16 @@ mod tests {
         assert_eq!(s.next_step(), Step::Play, "food waits for the feed wake");
         s.woke.push(Wake::Feed);
         assert_eq!(s.next_step(), Step::Feed);
+    }
+
+    #[test]
+    fn a_grown_crystal_does_not_light_the_caves_while_the_satchel_is_full() {
+        let mut s = Save::new();
+        s.progress.xp = crate::xp::xp_for(caves::wakes());
+        s.caves.nooks[0] = caves::Nook { bud: Some(Bud::Crystal(crate::garden::Crystal::Ruby)), grown: caves::CRYSTAL_MIN, ..Default::default() };
+        s.satchel.uses = Default::default();
+        assert!(s.caves_ready());
+        s.satchel.uses[0] = caves::BENCH_CAP;
+        assert!(!s.caves_ready());
     }
 }
