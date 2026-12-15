@@ -35,6 +35,7 @@ pub mod garden;
 pub mod journal;
 pub mod kitchen;
 pub mod level_pay;
+pub mod next;
 pub mod par;
 pub mod readout;
 pub mod records;
@@ -203,6 +204,9 @@ pub struct Save {
     /// The bonus day her "how did play feel today?" check-in last showed (#906): once a day. Absent until the first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feel_day: Option<u64>,
+    /// Wins since she last visited a place (#904): Win's big plate may lead to one after `next::WINS_BEFORE_PLACE`. Old files start at 0.
+    #[serde(default)]
+    pub wins_since_place: u32,
 }
 
 fn yes() -> bool {
@@ -224,11 +228,12 @@ impl Save {
     pub fn level_won_par(&mut self, idx: usize, cleared: [u32; 6], roll: u64, moves_left: u32, hard: bool, bonus: bool) -> (garden::Species, [u32; 6]) {
         let paid = self.garden.win_par(cleared, roll, self.progress.level(), moves_left, hard, bonus);
         self.progress.won(idx); // one step up the road home
+        self.wins_since_place += 1;
         paid
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), run: None, body_charms: Default::default(), told: 0, records: Default::default(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, wins_since_place: 0, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s
     }
@@ -256,6 +261,7 @@ impl Save {
         self.today.new_stretch();
         let mut s = focus::Session::start(now, p);
         s.rate = self.pay_rate;
+        s.deep = self.deep;
         self.focus = Some(s);
         paid
     }

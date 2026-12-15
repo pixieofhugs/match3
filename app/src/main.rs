@@ -229,7 +229,8 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
 
 /// "Start over" from Pause on the gift board is still the gift; any other new board is not (#1010).
 /// Only the first: a second would be an endless free retry (#1027).
-/// Judged from the landing's effects, not the tap: Flow lands after Pause's exit, frames later (Pause emits NewPlay only via Restart).
+/// Judged from the landing's effects, not the tap: Flow lands after Pause's exit, frames later.
+/// Pause emits NewPlay via Restart and via Back on the gift board (#1054): going home from the gift keeps the one free restart, on purpose.
 fn restarts_gift(gift: bool, restarts: u8, from: Screen, effects: &[Effect]) -> bool {
     gift && restarts == 0 && from == Screen::Pause && effects.contains(&Effect::NewPlay)
 }
@@ -257,6 +258,17 @@ fn cast_run(pl: &mut Play, level: &Level, gift: bool) -> coven_meta::Run {
     }
     pl.rec.gift = gift;
     pl.rec.clone()
+}
+
+/// Today's pay arm and, once per bonus day, yesterday's numbers (#906): at launch and on every return from the background (#1066).
+fn note_day(save: &mut coven_meta::Save, now: u64, test_run: bool) {
+    let today = coven_meta::bonus::day(now, screens::focus_done::local_offset(now));
+    save.set_day(today);
+    if !test_run {
+        if let Some(line) = coven_meta::trial::day_line(&log::read_all(&log::path()), today, screens::focus_done::local_offset(now), save.trial.as_ref()) {
+            log::log("day", &line);
+        }
+    }
 }
 
 /// A frame that follows a long background gap runs the return check, as at launch (#488). True when it was a return.
@@ -1173,6 +1185,7 @@ async fn main() {
     assert!(!levels.is_empty(), "no levels found");
     log::install_panic_hook();
     log::log("open", "");
+    log::log_exits(&platform::new_exits());
     if let Some(addr) = log::RECEIVER.filter(|a| cfg!(target_os = "android") && !a.is_empty()) {
         std::thread::spawn(move || loop {
             if let Err(e) = log::upload(&log::path(), addr) {
@@ -1225,13 +1238,7 @@ async fn main() {
     let was_open = save.rewards.last_open; // before open moves it
     save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
     // the hidden pay-rate trial (#906): today's arm, and yesterday's numbers once per bonus day, kept out of desktop test runs
-    let today = coven_meta::bonus::day(clock.now, screens::focus_done::local_offset(clock.now));
-    save.set_day(today);
-    if !test_run {
-        if let Some(line) = coven_meta::trial::day_line(&log::read_all(&log::path()), today, screens::focus_done::local_offset(clock.now), save.trial.as_ref()) {
-            log::log("day", &line);
-        }
-    }
+    note_day(&mut save, clock.now, test_run);
     if let (Some(t), true) = (was_open, save.focus.as_ref().is_some_and(|s| s.ended.is_none())) {
         clock.resume_from(t); // the dead process's gap gets close_away + the screen log (#1022)
     }
@@ -1279,6 +1286,7 @@ async fn main() {
         Ok("create") => Screen::Create,
         Ok("bankempty") => Screen::BankEmpty,
         Ok("breakover") => Screen::BreakOver,
+        Ok("home") => Screen::Home, // with SIGILS_WINS=100 (#1039)
         Ok("edit") => Screen::Edit,
         // a first-launch beat by name (sky, fall, hatch, name, who, breathe, cast), with a fresh SIGILS_BANK save
         Ok(b) if screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
@@ -1681,6 +1689,9 @@ async fn main() {
             store.write(&save);
         }
         clock.woke &= !stay_awake;
+        if coven_meta::focus::backgrounded(clock.prev, clock.now) {
+            note_day(&mut save, clock.now, test_run);
+        }
         // coming back after days away: the return gift and Reunion, as at launch (#488); the card line below routes `reunion.due`
         if resume_return(&mut save, clock.prev, clock.now) {
             store.write(&save);
@@ -1773,14 +1784,15 @@ async fn main() {
         let in_session = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) != coven_meta::focus::Phase::Done);
         let touching = screens::sweep::finger_down();
         let p = pointer();
+        let began = touching && touch0.is_none(); // a tap counts as moving even if it drifts under 12 px (#1030)
         drifted = touching && (drifted || p.distance(*touch0.get_or_insert(p)) > 12.0 * Mock::new().m);
         touch0 = touch0.filter(|_| touching);
         if in_session && mode != Screen::FocusSetup {
-            clock.down = face_down.poll(true, drifted, get_time());
+            clock.down = face_down.poll(true, drifted || began, get_time());
             if on_break && !missed_logged && face_down.missed(get_time()) {
                 missed_logged = true; // once per break
                 let cast = save.focus.as_ref().and_then(|s| s.bonus.as_ref()).is_some_and(|b| !b.roll_due);
-                log::log("face_down_missed", &format!("cast={} touched={}", u8::from(cast), u8::from(touching)));
+                log::log("face_down_missed", &format!("cast={}", u8::from(cast)));
             }
         } else if mode != Screen::FocusSetup {
             (clock.down, _) = (false, face_down.stop());
@@ -1842,7 +1854,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today) && save.journal_declined != Some(today);
-                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
+                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), save.want, &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, &bee);
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));
@@ -1864,9 +1876,13 @@ async fn main() {
                 }
             }
             Screen::FocusSetup => {
+                let deep = save.deep;
                 let granted = access.check(get_time(), platform::has_usage_access);
                 let ask_exact = exact.check(get_time(), platform::exact_alarm_ask);
                 let ev = screens::focus_setup::draw(&mut focus_pick, &mut save, clock.now, (granted, ask_exact), &labels, &jw, &bee);
+                if save.deep != deep {
+                    store.write(&save); // the mode and its first allow-list survive a kill before Begin
+                }
                 // face-down focus (#620): starts the picked session like Begin; never pauses or stops one
                 if face_down.poll(save.facedown, ev.is_some() || drifted, get_time()) {
                     face_down.stop();
@@ -1924,6 +1940,8 @@ async fn main() {
                 bee.outfit = me.outfit as usize;
             }
             Screen::Onboard(beat) => evs.extend(screens::onboard::draw(beat, &mut me, &mut save, &store, &jw, &bee)),
+            Screen::Home => evs.extend(screens::home::draw(&mut save, &store, &jw, &bee)),
+            Screen::SaveUnreadable => evs.extend(screens::save_unreadable::draw(&jw)),
             Screen::BreakOver => {
                 let was = gift;
                 evs.extend(screens::break_over::draw(&mut save, &store, clock.now, &mut one_more, &mut gift, &jw, &bee));
@@ -2063,7 +2081,7 @@ async fn main() {
                             None
                         }
                         None => {
-                            let ev = screens::level_start::draw(&mut pl, idx + 1, levels[idx].hard, &jw, &save.satchel, screens::level_start::bank_shown(gift, save.bank.moves), &b);
+                            let ev = screens::level_start::draw(&mut pl, idx + 1, save.progress.home(levels.len()), levels[idx].hard, &jw, &save.satchel, screens::level_start::bank_shown(gift, save.bank.moves), &b);
                             charm_hint(&pl, idx as u32 + 1, &mut save, &store, &jw);
                             ev
                         }
@@ -2072,7 +2090,6 @@ async fn main() {
                     Screen::Win => screens::win::draw(&pl, &b, (&save, levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
                     Screen::OutOfMoves => screens::lose::draw(&pl, paid.1, &jw, &bee),
                     Screen::BankEmpty => screens::bank_empty::draw(&jw, &bee, &save),
-                    Screen::SaveUnreadable => screens::save_unreadable::draw(&jw),
                     _ => None,
                 });
                 if mode == Screen::BankEmpty && !nudge {
@@ -2088,7 +2105,7 @@ async fn main() {
         evs.extend(screens::bubble()); // over the screen, in its pose and under its veil
         stage::layer(1.0); // unpose's veil must not fade with the popup, or the board flashes
         unpose(shown);
-        let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)); // after the draw, which sets one_more on its tap
+        let card = screens::break_over::due(&save, clock.now, one_more).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(&save, levels.len())); // after the draw, which sets one_more on its tap
         let locked = clock.play_locked(&save);
         let resting = on_break && matches!(mode, Screen::Main | Screen::FocusDone);
         if evs.contains(&Event::OpenLevel) && (locked || resting) {
@@ -2231,6 +2248,9 @@ async fn main() {
             if nudge {
                 save.today.mark_nudged();
                 store.write(&save);
+            }
+            if visits_place(to) {
+                save.wins_since_place = 0; // she visited a place (#904)
             }
             mode = to;
         }
@@ -2620,8 +2640,20 @@ fn next_slots(mode: Screen, hard: bool, t: &Turns, r: &Records) -> Vec<usize> {
     focus.into_iter().chain([next_board, up_next(&r.stack(records::HOME), t.home)]).collect()
 }
 
+/// Screens that reset the Win plate's place counter: the places, and Win's harvest/feed plates (#904).
+fn visits_place(to: Screen) -> bool {
+    matches!(to, Screen::GardenPlace | Screen::KitchenPlace | Screen::BarnPlace | Screen::CavesPlace | Screen::Bloom | Screen::Feed)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn harvest_and_feed_count_as_a_place_visit() {
+        let _serial = crate::ui::local::serial();
+        use super::{visits_place, Screen};
+        assert!(visits_place(Screen::Bloom) && visits_place(Screen::Feed) && visits_place(Screen::GardenPlace));
+        assert!(!visits_place(Screen::Main) && !visits_place(Screen::Play));
+    }
     #[test]
     fn fall_runs_0_at_the_top_row_to_1_at_the_bottom() {
         let _serial = crate::ui::local::serial();
@@ -2684,6 +2716,9 @@ mod tests {
         assert!(!restarts_gift(false, 0, Screen::Pause, &[Effect::NewPlay]), "a paid board stays paid");
         let (_, try_again) = screen::next(Screen::OutOfMoves, Event::TryAgain, false);
         assert!(!restarts_gift(true, 0, Screen::OutOfMoves, &try_again), "the gift was one go");
+        // going home from the gift board spends the one free restart, on purpose (#1054)
+        let (_, home) = screen::next(Screen::Pause, Event::Back, false);
+        assert!(restarts_gift(true, 0, Screen::Pause, &home));
     }
 
     #[test]

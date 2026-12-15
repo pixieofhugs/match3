@@ -1,6 +1,6 @@
 //! `cargo run -p coven-meta --example trial -- events.log [utc_offset_hours]`: the #906 pay-rate trial, one row per arm.
 //! Decision rule: the arm with the most focus minutes a day that doesn't read "wanted more"; ties go to more face-down breaks, not more levels.
-use coven_meta::{readout::readout, trial::day_stats};
+use coven_meta::{readout::readout, trial::{arm_days, day_stats}};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -21,8 +21,12 @@ fn main() {
     let text = std::fs::read_to_string(a.first().expect("usage: trial events.log [utc_offset_hours]")).expect("read the log");
     let offset = a.get(1).map_or(0, |h| (h.parse::<f64>().expect("hours") * 3600.0) as i32);
     let mut arms: BTreeMap<u16, Arm> = BTreeMap::new();
+    let counted = arm_days(&text, offset);
     for (day, d) in readout(&text, offset as i64) {
-        // no sessions, or only ones from before the trial (no `rate=`): in no arm
+        // no sessions, or a day outside the 21-day window or with a session from before `rate=`: in no arm
+        if !counted.contains(&day) {
+            continue;
+        }
         let (Some(rate), 1..) = (d.rate, d.sessions) else { continue };
         let s = day_stats(&text, day, offset);
         let t = arms.entry(rate).or_default();

@@ -72,6 +72,8 @@ pub struct Progress {
     pub wins: u32,
     /// The furthest level won (1-based): the kingdom's progress, and where play resumes on launch.
     pub reached: u32,
+    /// The homecoming card (#1039) has shown: it shows once, the first time `reached` hits the last level.
+    pub home_seen: bool,
 }
 
 /// The kingdom's level count; `from_json` clamps an old save's `wins` to it.
@@ -106,6 +108,14 @@ impl Progress {
     pub fn start(&self, n: usize) -> usize {
         self.reached as usize % n.max(1)
     }
+    /// She has walked all `n` levels: the wrap now replays them (#1039).
+    pub fn home(&self, n: usize) -> bool {
+        self.reached as usize >= n && n > 0
+    }
+    /// The homecoming card is due: home, and it has not shown yet.
+    pub fn home_due(&self, n: usize) -> bool {
+        self.home(n) && !self.home_seen
+    }
     /// The kingdom as (levels reached, levels there are), never past the end.
     pub fn kingdom(&self, n: usize) -> (u32, usize) {
         (self.reached.min(n as u32), n)
@@ -120,11 +130,6 @@ pub fn level_of(u: Unlock) -> Option<u32> {
 /// Every row unlocked at `level`, in table order.
 pub fn unlocked(level: u32) -> &'static [Row] {
     &UNLOCKS[..UNLOCKS.partition_point(|r| r.0 <= level)]
-}
-
-/// The next row past `level`, if the table has one.
-pub fn next_unlock(level: u32) -> Option<Row> {
-    UNLOCKS.get(unlocked(level).len()).copied()
 }
 
 /// Whether `cat` shows at `level`: unlocked, or the garden already holds one as a seed, in a pot or in the
@@ -188,16 +193,6 @@ mod tests {
     use super::*;
     use crate::focus::{Session, DEFAULT_PRESET};
     use crate::garden::GREEN;
-
-    #[test]
-    fn next_unlock_is_the_first_row_past_the_level() {
-        assert!(UNLOCKS.windows(2).all(|w| w[0].0 <= w[1].0), "sorted by level");
-        for l in 1..=UNLOCKS.last().unwrap().0 + 1 {
-            assert_eq!(next_unlock(l), UNLOCKS.iter().find(|r| r.0 > l).copied(), "level {l}");
-        }
-        assert_eq!(next_unlock(1), Some((2, Unlock::Place("kitchen"))));
-        assert_eq!(next_unlock(UNLOCKS.last().unwrap().0), None);
-    }
 
     #[test]
     fn the_curve_starts_at_level_one() {
@@ -320,7 +315,14 @@ mod tests {
         let mut s = Save::new();
         grant_xp(&mut s, 500);
         s.progress.wins = 3;
-        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3, reached: 0 });
+        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3, reached: 0, home_seen: false });
+    }
+
+    #[test]
+    fn home_is_due_once_the_last_level_is_reached() {
+        let at = |reached, home_seen| Progress { reached, home_seen, ..Default::default() };
+        assert_eq!([at(99, false).home_due(100), at(100, false).home_due(100), at(100, true).home_due(100)], [false, true, false]);
+        assert!(at(100, true).home(100) && !at(99, true).home(100));
     }
 
     #[test]

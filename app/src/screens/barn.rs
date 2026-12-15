@@ -238,7 +238,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
                 PICK.set(i);
             }
         } else if let (Some(lv), true) = (sleeping, i == awake.len()) {
-            place::sleeping(jw, c, r, &format!("moon {lv}"), &format!("someone new is coming at moon {lv}! \u{2728}"), m);
+            place::sleeping(jw, c, r, &format!("moon {lv}"), true, &format!("someone new is coming at moon {lv}! \u{2728}"), m);
         } else {
             door(jw, &k, c, r, now);
         }

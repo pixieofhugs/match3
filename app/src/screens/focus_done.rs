@@ -1,10 +1,10 @@
 //! "FocusDone": the spell she finished and its last cast, one total, her moon, one message in her cloud and three
 //! Main-style lockets, the big one the place most worth tapping next (#986).
 use super::*;
-use coven_meta::barn::Animal;
 use coven_meta::focus::Phase;
+use coven_meta::next::Step;
 use coven_meta::xp::{self, Progress, Row, Unlock};
-use coven_meta::{caves, kitchen, Save};
+use coven_meta::Save;
 use ui::control::Lit;
 use ui::local::Local;
 
@@ -23,11 +23,10 @@ impl Place {
 
     /// Something waits there to collect, among the burners, nooks and animals its screen opens on.
     pub fn ready(self, s: &Save) -> bool {
-        let lv = s.progress.level();
         match self {
-            Place::Kitchen => (0..kitchen::burners(lv.max(kitchen::wakes()))).any(|i| s.kitchen.ready(i)),
-            Place::Caves => (0..caves::NOOKS).any(|i| s.caves.ready(i)),
-            Place::Barn => s.barn.first_ready(lv.max(Animal::Hen.arrives())).is_some(),
+            Place::Kitchen => s.kitchen_ready(),
+            Place::Caves => s.caves_ready(),
+            Place::Barn => s.barn_ready(),
         }
     }
 }
@@ -314,6 +313,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let seal_due = coven_meta::tutorial::due(save, "focus:seal");
     let leveled = save.news();
     let (fill, moon) = moon_line(&save.progress);
+    let next = save.next_step();
     let Save { bank, focus, rewards, garden, hints, feel_day, .. } = save;
     let session = focus.as_ref();
     let early = session.is_some_and(|s| s.ended.is_some_and(|e| s.active_secs(e) < s.focus_secs)); // #980
@@ -428,14 +428,20 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let (left, big) = (k.p(lx, ly), k.p(mx, ly));
     let play = |c: Vec2, r: f32, label: &str| Locket::new(c, r, Gem::VIOLET).label(label).draw(jw, &|c| screens::spell(jw, c, r / 1.08, 10, 0, screens::Spell::Door, now, m)).tapped;
     let big_label = |name: &str| text(Style::CharmLabel.px(18.0 * m).tint(WHITE), name, vec2(big.x, big.y + br + 24.0 * m), 0.5);
-    if let Some(p) = big_place(leveled) {
+    // a place that just woke, else wherever next_step leads (#904), else Play
+    let go = match (big_place(leveled), next) {
+        (Some(p), _) => Some((p.event(), ["kitchen", "caves", "barn"][p as usize], p == Place::Kitchen)),
+        (None, Step::Play) => None,
+        (None, s) => Some((house_map::step_plate(s).1, house_map::step_plate(s).0, s == Step::Kitchen)),
+    };
+    if let Some((go, name, house)) = go {
         jw.glow(big, (120.0 + 8.0 * (now * 1.4).sin()) * m, fade(LAMP, 0.28));
-        // the place's locket as Main draws where it lives: the House's for the kitchen, the Map's for the barn and caves
-        let (gem, face) = if p == Place::Kitchen { (Gem::AMBER, icon::Stars::House) } else { (Gem::MINT, icon::Stars::Map) };
+        // the place's locket as Main draws where it lives: the House's for the kitchen, the Map's for the rest
+        let (gem, face) = if house { (Gem::AMBER, icon::Stars::House) } else { (Gem::MINT, icon::Stars::Map) };
         if Locket::new(big, br, gem).bright().draw(jw, &|c| icon::stars(face, c, br / LOCKET_R.0)).tapped {
-            ev = Some(p.event());
+            ev = Some(go);
         }
-        big_label(["kitchen", "caves", "barn"][p as usize]);
+        big_label(name);
         if play(left, sr, "play") {
             ev = Some(Event::OpenLevel);
         }

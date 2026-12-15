@@ -55,6 +55,7 @@ pub fn readout(log: &str, offset: i64) -> BTreeMap<u64, Day> {
                 d.sessions += 1;
                 d.rate = field(f, "rate").map(|r| r as u16);
                 brk_min = brk as u32;
+                reached = false;
                 (focus_s, down_in_focus) = (min * 60, false);
                 (on, cap, downed, backed, on_break) = (None, (min + brk) * 60, false, false, false);
                 returned_at = None;
@@ -218,5 +219,16 @@ mod tests {
 ";
         let d = &readout(log, 0)[&0];
         assert_eq!((d.breaks, d.charms, d.break_min), (1, 1, 5));
+    }
+
+    #[test]
+    fn a_session_with_no_focus_end_does_not_reuse_the_last_ones_reach() {
+        let log = "\
+1000 focus_start min=25 brk=5 charms=4
+1500000 focus_end paid=25 wandered=0 early=0
+2000000 focus_start min=25 brk=5 charms=4
+2100000 back gap_s=0 awake_s=0
+";
+        assert!(readout(log, 0)[&0].awake_secs.is_empty());
     }
 }

@@ -604,7 +604,7 @@ pub fn lockets(k: &Mock, i: usize) -> Vec2 {
 
 /// The lit/unlit look (#403): a round socket lit in `gem`'s colour with a glow and a sparkle when `on`, dark and
 /// glowless when off. Here as the sound charms of Pause and Settings; `Toggle::face` and `Toggle::glow` give the same
-/// look to other shapes (PotSheet's mana drops, the Apps sockets).
+/// look to other shapes (the Cup's mana drops, the Apps sockets).
 #[derive(Clone, Copy)]
 pub struct Toggle<'a> {
     c: Vec2,
