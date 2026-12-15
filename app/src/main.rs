@@ -1173,6 +1173,7 @@ async fn main() {
     assert!(!levels.is_empty(), "no levels found");
     log::install_panic_hook();
     log::log("open", "");
+    log::log_exits(&platform::new_exits());
     if let Some(addr) = log::RECEIVER.filter(|a| cfg!(target_os = "android") && !a.is_empty()) {
         std::thread::spawn(move || loop {
             if let Err(e) = log::upload(&log::path(), addr) {
@@ -1227,8 +1228,10 @@ async fn main() {
     // the hidden pay-rate trial (#906): today's arm, and yesterday's numbers once per bonus day, kept out of desktop test runs
     let today = coven_meta::bonus::day(clock.now, screens::focus_done::local_offset(clock.now));
     save.set_day(today);
-    if let (false, Some(line)) = (test_run, coven_meta::trial::day_line(&log::read_all(&log::path()), today, screens::focus_done::local_offset(clock.now), save.trial.as_ref())) {
-        log::log("day", &line);
+    if !test_run {
+        if let Some(line) = coven_meta::trial::day_line(&log::read_all(&log::path()), today, screens::focus_done::local_offset(clock.now), save.trial.as_ref()) {
+            log::log("day", &line);
+        }
     }
     if let (Some(t), true) = (was_open, save.focus.as_ref().is_some_and(|s| s.ended.is_none())) {
         clock.resume_from(t); // the dead process's gap gets close_away + the screen log (#1022)
@@ -1240,7 +1243,7 @@ async fn main() {
     if let Some(m) = std::env::var("SIGILS_PLAYED").ok().and_then(|s| s.parse::<u64>().ok()).filter(|_| test_run) {
         (0..=m * 12).for_each(|i| _ = save.today.tick(clock.now + i * 5, screens::focus_done::local_offset(clock.now), true));
     }
-    let mut from: Option<Screen> = None; // the screen that opened this one (a place, Pause, BankEmpty), so closing returns there
+    let mut from: Vec<Screen> = vec![]; // the screens that opened this one, nearest last (a place, Pause, BankEmpty), so closing returns there
     let mut nudge = false; // the stop nudge (#107) is up over Win or OutOfMoves
     let mut access = screens::focus_setup::Access::new();
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
@@ -1317,6 +1320,7 @@ async fn main() {
     let mut bloom_pick = (0, false);
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     // the Feed screen's (food card, last gift, tapped this visit)
+    let mut gift_preview = screens::feed::parcel::Preview::from_env();
     let mut feed_pick = (0, None, false);
     let mut life = log::Life::new(settled);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
@@ -1890,7 +1894,17 @@ async fn main() {
                 evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, &bee));
             }
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
-            Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
+            Screen::Feed => {
+                let gift = gift_preview.as_mut().and_then(|p| p.frame(get_time() as f32, &Mock::new(), |_| {}));
+                // Hold Feed's controls, including bowl drags, through the dismissal press.
+                let shown = SHOWN.get();
+                if gift.is_some() { SHOWN.set((shown.0, true)); }
+                evs.extend(control::asleep(gift.is_some(), || screens::feed::draw(
+                    &mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals], gift,
+                )));
+                SHOWN.set(shown);
+                if let (Some(preview), Some(frame)) = (&gift_preview, gift) { preview.draw(frame, &jw, &me); }
+            }
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::BarnPlace => evs.extend(screens::barn::draw(&mut save, &store, &jw)),
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
@@ -2086,7 +2100,7 @@ async fn main() {
         let route = |ev| {
             let sound = event_sound(&ev);
             let (to, effects) = screen::route(mode, ev, desktop, locked, resting);
-            let to = screens::garden::back_to(from, mode, to);
+            let to = screens::garden::back_to(&from, mode, to);
             if screen::moves(mode, to, card, &effects) {
                 if !press_sounds(true, sound).contains(&"ui-tap") {
                     TICK.set(false); // one click, never a double
@@ -2162,7 +2176,7 @@ async fn main() {
             if mode == Screen::BodyCharms && to != mode {
                 screens::body_charms::stop_typing();
             }
-            if to == Screen::GardenPlace && from != Some(Screen::GardenPlace) && mode != to {
+            if to == Screen::GardenPlace && from.last() != Some(&Screen::GardenPlace) && mode != to {
                 screens::garden::open();
                 log::log("nav", &format!("garden_reached_from={mode:?}"));
                 garden_since = clock.now;
@@ -2170,7 +2184,7 @@ async fn main() {
             if to == Screen::FocusSetup && mode == Screen::GardenPlace {
                 log::log("nav", &format!("focus_from_garden_secs={}", clock.now.saturating_sub(garden_since)));
             }
-            from = screens::garden::opened_from(from, mode, to);
+            from = screens::garden::opened_from(&from, mode, to);
             if to == Screen::BarnPlace && mode != to {
                 screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) });
             }

@@ -101,6 +101,7 @@ pub const MOON_PALE: Color = Color::new(1.0, 0.965, 0.81, 1.0);
 
 // Golds: EARNED only (moves gained, gifts, lit stars, reward stamps). Never a title, a pick or a plain chip.
 pub const GLOW_GOLD: Color = crate::jewel::GEMS[2];
+pub const PARCEL_GOLD: Color = hex(0xffd166);
 pub const STAR_GOLD: Color = hex(0xffe39a);
 pub const SUN_GOLD: Color = hex(0xf2d36b);
 pub const TOKEN_GOLD: Color = hex(0xf6dc8a);
