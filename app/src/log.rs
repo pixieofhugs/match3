@@ -38,7 +38,6 @@ pub fn log(event: &str, fields: &str) {
 
 static LAST_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Strictly increasing per run, so the receiver's (ms, event, fields) dedupe never merges two real lines (#1038).
 /// ApplicationExitInfo.REASON_* as the name logged on an `exit` line (#1047).
 fn exit_name(reason: i64) -> &'static str {
     match reason {
@@ -52,16 +51,28 @@ fn exit_name(reason: i64) -> &'static str {
     }
 }
 
-/// Log one `exit` line per `<reason> <status> <ms>` line from `platform::new_exits`.
-pub fn log_exits(text: &str) {
-    for l in text.lines() {
-        let p: Vec<i64> = l.split_whitespace().filter_map(|s| s.parse().ok()).collect();
-        if let [r, status, at] = p[..] {
-            log("exit", &format!("reason={} status={status} at={at}", exit_name(r)));
-        }
-    }
+/// The `exit` field strings for each `<reason> <status> <ms>` line of `platform::new_exits`; malformed lines are skipped.
+fn exit_fields(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| {
+            let p: Vec<i64> = l.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+            let [r, status, at] = p[..] else { return None };
+            Some(format!("reason={} status={status} at={at}", exit_name(r)))
+        })
+        .collect()
 }
 
+/// Log one `exit` line per `<reason> <status> <ms>` line from `platform::new_exits`.
+pub fn log_exits(text: &str) {
+    exit_fields(text).iter().for_each(|f| log("exit", f));
+}
+
+#[test]
+fn log_exits_formats_one_line_per_good_row() {
+    assert_eq!(exit_fields("5 6 123\nbad\n"), ["reason=crash_native status=6 at=123"]);
+}
+
+/// Strictly increasing per run, so the receiver's (ms, event, fields) dedupe never merges two real lines (#1038).
 fn stamp() -> u64 {
     let now = now_ms();
     let prev = LAST_MS.try_update(std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed, |p| Some(now.max(p + 1))).unwrap_or(0);
