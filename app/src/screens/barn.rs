@@ -28,10 +28,8 @@ pub(crate) fn name(barn: &Barn, a: Animal) -> &str {
     Some(barn.names[a as usize].as_str()).filter(|n| !n.is_empty()).unwrap_or(NAMES[a as usize])
 }
 /// Where each picture's own painted ground begins, as a fraction of its height (measured from the PNGs; measure again
-/// if the art changes), so it is trimmed off and only the animal moves while the coded straw stays put. The egg sits
-/// on a painted nest. Cow, hive and sheep have the mound cut out of the PNG (tools/art/trim_mound.py) and crop at their lowest opaque row; the hen keeps a crop because her legs are as dark as the mound outline.
+/// if the art changes), so it is trimmed off and only the animal moves while the coded straw stays put. Cow, hive and sheep have the mound cut out of the PNG (tools/art/trim_mound.py) and crop at their lowest opaque row; the hen keeps a crop because her legs are as dark as the mound outline.
 const ANIMAL_GROUND: [f32; 4] = [0.878, 0.931, 0.871, 0.886];
-const GOOD_GROUND: [f32; 4] = [0.84, 1.0, 1.0, 1.0];
 
 static PICK: Local<usize> = Local::new(0);
 static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
@@ -59,7 +57,7 @@ thread_local! {
         include_bytes!("../../art/barn/cow.png").as_slice(),
         include_bytes!("../../art/barn/hive.png").as_slice(),
         include_bytes!("../../art/barn/sheep.png").as_slice(),
-        include_bytes!("../../art/barn/egg.png").as_slice(),
+        include_bytes!("../../art/barn/egg-shell.png").as_slice(),
         include_bytes!("../../art/barn/milk.png").as_slice(),
         include_bytes!("../../art/barn/honey.png").as_slice(),
         include_bytes!("../../art/barn/wool.png").as_slice(),
@@ -572,10 +570,10 @@ pub(super) fn good(who: Animal, c: Vec2, w: f32, a: f32, tilt: f32) {
     let i = who as usize;
     ART.with(|t| {
         let t = &t[4 + i];
-        let keep = t.height() * GOOD_GROUND[i];
-        let h = w * keep / t.width();
-        let source = Some(Rect::new(0.0, 0.0, t.width(), keep));
-        draw_texture_ex(t, c.x - w / 2.0, c.y - h / 2.0, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(w, h)), source, rotation: tilt, ..Default::default() });
+        // The shell filled roughly two thirds of the old nest picture. Keep its size in the basket and in flight.
+        let w = if who == Animal::Hen { w * 0.64 } else { w };
+        let h = w * t.height() / t.width();
+        draw_texture_ex(t, c.x - w / 2.0, c.y - h / 2.0, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(w, h)), rotation: tilt, ..Default::default() });
     });
 }
 
