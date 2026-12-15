@@ -36,7 +36,7 @@ build-android.sh    cross-compiles the .so, builds the APK with Gradle, installs
 - **The renderer only animates.** `Game::swap` returns `Vec<Step>`, one per cascade wave (`cleared`, then `falls` as (from, to), then `spawned`). The app plays these back and then draws `game.cells`. Game logic never lives in `app`.
 - **Cells are row-major indices** (`i = y * w + x`) everywhere.
 - **Gravity passes through holes.** Gems drop to the lowest open slot in their column, ignoring holes, so every part of a shaped board refills.
-- **App screens:** the `Screen` enum in `app/src/screen.rs`: Main (the garden, the start screen), LevelStart, Play, Pause, Win, OutOfMoves, BankEmpty, Settings, Stats, Edit (desktop only), plus a module in `screens/` each for FocusSetup, FocusRun, FocusDone, Bloom, Feed, Herbarium, Journal, Reunion, Create and Onboard (first launch), and since #406 Main, LevelStart, the board and its HUD, Pause, Win, OutOfMoves, BankEmpty, Settings, Edit and the gallery too. `main.rs` keeps the loop, routing, saving, audio and test hooks; the house frame (`Mock`, `sv`, `star_edge`) is `ui/frame.rs` and goal art `ui/goal.rs`.
+- **App screens:** the `Screen` enum in `app/src/screen.rs`: Main (the garden, the start screen), LevelStart, Play, Pause, Win, OutOfMoves, BankEmpty, Settings, Stats, Edit (desktop only), plus a module in `screens/` each for FocusSetup, FocusRun, FocusDone, Feed, Herbarium, Journal, Reunion, Create and Onboard (first launch), and since #406 Main, LevelStart, the board and its HUD, Pause, Win, OutOfMoves, BankEmpty, Settings, Edit and the gallery too. `main.rs` keeps the loop, routing, saving, audio and test hooks; the house frame (`Mock`, `sv`, `star_edge`) is `ui/frame.rs` and goal art `ui/goal.rs`.
 
 ## Level format
 ```

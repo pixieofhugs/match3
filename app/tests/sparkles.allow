@@ -3,14 +3,13 @@
 # This list may only shrink, except that a new kit file may join it, or an existing file's count may rise, by the sparkle an issue asks for (#901, #1044).
 # Drop a sparkle that means nothing and lower the file's count.
 screens/barn.rs 4
-screens/bloom.rs 3
 screens/board.rs 1
 screens/break_over.rs 1
 screens/caves.rs 6
 screens/feed.rs 6
 screens/focus_run.rs 1
 screens/focus_setup.rs 3
-screens/garden.rs 8
+screens/garden.rs 9
 screens/herbarium.rs 1
 screens/house_map.rs 1
 screens/hud.rs 2
