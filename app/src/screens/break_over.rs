@@ -1,4 +1,4 @@
-//! "BreakOver" (#106): the break ran out, so Bumbleina asks, gently, whether to focus again. An end-of-level card
+//! "BreakOver" (#106): the break ran out, so Bumbleina offers, gently, play or focus again. An end-of-level card
 //! (`screen::card`): it never interrupts a level, and shows once: play or focus again. No mockup yet; it follows Reunion.
 //! Before that, once a break (#301): "welcome back!", what she did on it, and the welcome-back spell, a free level.
 //! Also the nightlight, for a phone woken mid-break.

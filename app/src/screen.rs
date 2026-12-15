@@ -130,7 +130,7 @@ pub enum Event {
     OpenBodyCharms,
     /// FocusSetup's ward, or the Settings "Distraction apps" row.
     OpenApps,
-    /// Main's Focus locket, BankEmpty's "Focus together", FocusDone's "Focus again".
+    /// Main's Focus locket, BankEmpty's focus plates, the stop nudge's focus plate, FocusDone's "Focus again".
     OpenFocus,
     /// Win's "Plant your seed".
     OpenPot,
@@ -268,7 +268,6 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, LevelLost, _) => (OutOfMoves, vec![]),
         (Win, NextLevel, _) => (LevelStart, vec![Effect::NewLevel]),
         // done for now: the next visit starts the next level
-        (Win, Garden, _) => (GardenPlace, vec![Effect::NewLevel]), // the stop nudge's garden plate (#107)
         (Win, Back, _) => (Main, vec![Effect::NewLevel]), // the castle locket goes home (#955)
         // the lost board is done with, so the next visit starts fresh
         (OutOfMoves, Garden, _) => (GardenPlace, vec![NewPlay]),
@@ -497,12 +496,12 @@ mod tests {
         assert_eq!(next(Play, LevelWon, false), (Win, vec![]));
         assert_eq!(next(Win, NextLevel, false), (LevelStart, vec![Effect::NewLevel]));
         assert_eq!(system_back(Win), Some(Back), "system back is the castle locket's home (#1011)");
-        assert_eq!(next(Win, Garden, false), (GardenPlace, vec![Effect::NewLevel]), "the stop nudge's plain garden plate (#107)");
         assert_eq!(next(Win, OpenPot, false), (GardenPlace, vec![Effect::NewLevel]), "the stop nudge's seed-first garden plate (#1014)");
         assert_eq!(system_back(OutOfMoves), Some(Garden));
         assert_eq!(system_back(BankEmpty), Some(Garden));
         assert_eq!(next(Win, Back, false), (Main, vec![Effect::NewLevel]), "Win's castle locket goes home (#955)");
         assert_eq!(next(Win, OpenFocus, false), (FocusSetup, vec![Effect::NewLevel]), "an empty bank's focus plate (#981)");
+        assert_eq!(next(OutOfMoves, OpenFocus, false), (FocusSetup, vec![NewPlay]), "the stop nudge's focus plate over a lost board");
         assert_eq!(next(Win, OpenKitchen, false), (KitchenPlace, vec![Effect::NewLevel]), "the next-step plate (#904)");
         assert_eq!(next(Win, OpenPotBloom(0), false), (GardenPlace, vec![Effect::NewLevel]));
         assert_eq!(next(FocusDone, OpenFeed, false).0, Feed);

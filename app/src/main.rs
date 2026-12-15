@@ -1773,7 +1773,7 @@ async fn main() {
         while save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level()).is_some() {}
         save.garden.bloom(coven_meta::garden::BLOOM_MIN, || r);
         if dev().seen.is_some() {
-            save.garden.blooms.iter_mut().for_each(|b| b.seen = true); // no new-bloom stickers in the Garden
+            save.garden.blooms.iter_mut().for_each(|b| b.seen = true); // no unseen-bloom sticker, no "come and see" offer (a species' first bloom keeps its sticker)
         }
     }
     // today for the daily question. Desktop testing (both need a numeric SIGILS_BANK): SIGILS_DAY=n moves it
