@@ -222,7 +222,7 @@ fn item(jw: &Jewels, what: usize, c: Vec2, s: f32, now: f32) {
 /// The picker's lockets: Pip, then the cow's slot (a rose blueprint, then her own), then the meadow door.
 fn row(jw: &Jewels, k: &Mock, st: &str, now: f32) {
     let m = k.m;
-    let hen_pick = matches!(st, "golden" | "egg" | "hatch" | "decor");
+    let hen_pick = matches!(st, "golden" | "egg" | "hatch" | "decor" | "quicken" | "rain" | "capped");
     let c = lockets(k, 0);
     let r = if hen_pick { 29.0 } else { 25.0 } * m;
     Locket::new(c, r, SUN as usize).ring(hen_pick).draw(jw, &|c| barn::beast(Animal::Hen, c + vec2(0.0, r * 0.45), r * 1.2, 0.0, 0.0, 1.0));
@@ -274,9 +274,10 @@ pub(crate) fn draw(jw: &Jewels) -> Option<Event> {
     let back = header(jw, &k, "the barn", true, Some((SUN, 12)));
     barn::lights(&k, now);
     let big = k.r(52.0, 100.0, 286.0, 430.0);
-    let hen = matches!(st.as_str(), "golden" | "egg" | "hatch" | "decor");
+    let hen = matches!(st.as_str(), "golden" | "egg" | "hatch" | "decor" | "quicken" | "rain" | "capped");
     let who = if hen { Animal::Hen } else { Animal::Cow };
-    let lit = Stall { lit: if st == "build" || st == "fill" || st == "built" { 0 } else { 1 }, done_min: 20, basket: if st == "golden" { 1 } else { 0 } };
+    let quick = matches!(st.as_str(), "quicken" | "rain" | "capped");
+    let lit = Stall { lit: if st == "build" || st == "fill" || st == "built" { 0 } else { 1 }, done_min: if quick { 5 } else { 20 }, basket: if st == "golden" { 1 } else { 0 } };
     let fv = f();
     match st.as_str() {
         "build" => {
@@ -370,12 +371,49 @@ pub(crate) fn draw(jw: &Jewels) -> Option<Event> {
         }
         _ => {}
     }
+    // #450 quicken: the rain cloud by the lantern; hold it and sky rain knocks minutes off, never past half
+    let rain_min = match st.as_str() { "rain" => 8.0, "capped" => 12.5, _ => 0.0 };
+    if quick {
+        let lc = vec2(big.center().x, big.y + 92.0 * m);
+        let total = Animal::Hen.minutes() as f32;
+        for i in 0..24 {
+            let u = (i as f32 + 0.5) / 24.0;
+            if u > 5.0 / total && u <= (5.0 + rain_min) / total {
+                let p = lc + Vec2::from_angle(-std::f32::consts::FRAC_PI_2 + i as f32 * TAU / 24.0) * 34.0 * m;
+                draw_circle(p.x, p.y, 4.2 * m, fade(GEMS[Gem::SKY], 0.3));
+                draw_circle(p.x, p.y, 2.4 * m, mix(GEMS[Gem::SKY], WHITE, 0.3));
+            }
+        }
+        let cc = lc + vec2(84.0 * m, 18.0 * m);
+        let raining = st == "rain";
+        if raining {
+            for j in 0..10 {
+                let u = (now * 1.8 + jewel::hash(960, j)).fract();
+                let x = cc.x - 30.0 * m + jewel::hash(961, j) * 50.0 * m;
+                let q = vec2(x, cc.y + 14.0 * m).lerp(vec2(lc.x + 30.0 * m + (x - cc.x) * 0.3, lc.y + 10.0 * m), u);
+                draw_line(q.x, q.y, q.x - 2.0 * m, q.y + 7.0 * m, 1.6 * m, fade(mix(GEMS[Gem::SKY], WHITE, 0.4), 0.9 * (1.0 - u * 0.4)));
+            }
+        }
+        super::pot_sheet::rain_cloud(jw, cc, 0.42 * m, GEMS[Gem::SKY], raining, now);
+        // what she has to pour, under the cloud: the sky rune and a count
+        let n = match st.as_str() { "rain" => 8, "capped" => 6, _ => 12 };
+        let tag = cc + vec2(0.0, 34.0 * m);
+        jw.draw(Gem::SKY as u8, tag - vec2(10.0 * m, 0.0), 8.0 * m, now, 0, Pose::default());
+        text(Style::Label.px(13.0 * m).tint(WHITE), &n.to_string(), tag + vec2(8.0 * m, 5.0 * m), 0.5);
+        if st == "quicken" {
+            // a ghost hold on the cloud: a finger resting, rings swelling out of it
+            let u = (now % 1.6) / 1.6;
+            draw_circle_lines(cc.x, cc.y, (10.0 + 26.0 * u) * m, 2.0 * m, fade(WHITE, 0.7 * (1.0 - u)));
+            draw_circle(cc.x, cc.y, 7.0 * m, fade(WHITE, 0.5));
+        }
+    }
     // a thought bubble for the arrival and the naming
     let bubble = match st.as_str() {
         "arrive" => Some("someone found the stall!"),
         "shimmer" => Some("oh! they shimmer!"),
         "name" => Some("what's their name?"),
         "hatch" => Some("a chick!!"),
+        "capped" => Some("half is the most rain can do \u{2728}"),
         _ => None,
     };
     if let Some(b) = bubble {
@@ -405,6 +443,7 @@ pub(crate) fn draw(jw: &Jewels) -> Option<Event> {
             "golden" => ("golden egg!", "hatch it, or cook it".to_string()),
             "egg" => ("golden egg", format!("{} focused min to hatch", (100.0 * (1.0 - fv)).round())),
             "hatch" => ("Pip's chick", "grows into a second hen".to_string()),
+            "quicken" | "rain" | "capped" => ("Pip", format!("egg in {} min", (20.0 - rain_min).ceil())),
             _ => ("Pip's coop", "make it yours".to_string()),
         };
         place::plaque(big, name, &line, m);
