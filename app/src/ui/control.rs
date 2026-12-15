@@ -527,6 +527,7 @@ pub struct Locket<'a> {
     ring: bool,
     bright: bool,
     lit: bool,
+    dim: bool,
     label: &'a str,
     state: State<'a>,
     card: Option<&'a str>,
@@ -534,11 +535,19 @@ pub struct Locket<'a> {
 
 impl<'a> Locket<'a> {
     pub fn new(c: Vec2, r: f32, gem: usize) -> Self {
-        Locket { c, r, gem, ring: true, bright: false, lit: false, label: "", state: State::Normal, card: None }
+        Locket { c, r, gem, ring: true, bright: false, lit: false, dim: false, label: "", state: State::Normal, card: None }
     }
     /// Lit from inside like a lantern: the ready state of a place's locket (#592), in place of a notify dot.
     pub fn lit(self, lit: bool) -> Self {
         Locket { lit, ..self }
+    }
+    /// Put out for now (#1135): no glow or sparkle ring, the face veiled to about a third. Its tap is the caller's.
+    pub fn dim(self, dim: bool) -> Self {
+        Locket { dim, ..self }
+    }
+    #[cfg(test)]
+    pub fn is_dim(&self) -> bool {
+        self.dim
     }
     /// A brighter face: amber mixed into the night at the usual strength reads brown (#578).
     pub fn bright(self) -> Self {
@@ -558,14 +567,17 @@ impl<'a> Locket<'a> {
         Locket { card: Some(card), ..self }
     }
     pub fn draw(&self, jw: &Jewels, inside: &dyn Fn(Vec2)) -> Response {
-        let (Locket { c, r, gem, ring, bright, lit, label, state, card }, m, now) = (*self, Mock::new().m, get_time() as f32);
+        let (Locket { c, r, gem, ring, bright, lit, dim, label, state, card }, m, now) = (*self, Mock::new().m, get_time() as f32);
+        let (ring, lit) = (ring && !dim, lit && !dim);
         let hit = r;
         let r = r * state.scale(c);
         let breathe = 0.9 + 0.1 * (now * 1.8 + c.x * 0.01).sin();
         if lit {
             jw.glow(c, r * 2.6 * breathe, fade(GEMS[gem], 0.55));
         }
-        jw.glow(c, r * if ring { 2.2 } else { 1.8 } * breathe, fade(LIGHT[gem], if ring { 0.5 } else { 0.3 }));
+        if !dim {
+            jw.glow(c, r * if ring { 2.2 } else { 1.8 } * breathe, fade(LIGHT[gem], if ring { 0.5 } else { 0.3 }));
+        }
         for i in 0..if ring { 8 } else { 0 } {
             let q = c + Vec2::from_angle(i as f32 * TAU / 8.0 + now * 0.35) * (r + if r < 30.0 * m { 6.0 } else { 9.0 } * m);
             draw_circle(q.x, q.y, if i % 2 == 0 { 1.6 } else { 1.0 } * m, fade(WHITE, 0.55 + 0.35 * (now * 2.0 + i as f32).sin()));
@@ -596,6 +608,9 @@ impl<'a> Locket<'a> {
             text(Style::CharmLabel.px(if r > 50.0 * m { 16.0 } else { 14.0 } * m).tint(SILVER), label, vec2(c.x, c.y + r + 24.0 * m), 0.5);
         }
         state.paint(Some(jw), Shape::Round(c, r), m);
+        if dim {
+            draw_circle(c.x, c.y, r + 3.0 * m, fade(NIGHT_FACE, 0.65));
+        }
         tap_or_hold(round_hit(c, hit + 10.0 * m), state.why(), card)
     }
 }

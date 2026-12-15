@@ -25,7 +25,7 @@ struct Story {
     waiting: bool,
 }
 
-const FRESH: Story = Story { beat: None, since: 0.0, art: Art::Girl, swapped: -9.0, fill: 0.0, breaths: 0, held: false, breathed: -9.0, waiting: false };
+const FRESH: Story = Story { beat: None, since: 0.0, art: Art::Girl, swapped: crate::ui::state::NEVER, fill: 0.0, breaths: 0, held: false, breathed: crate::ui::state::NEVER, waiting: false };
 
 static STORY: Local<Story> = Local::new(FRESH);
 
