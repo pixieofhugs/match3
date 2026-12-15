@@ -2,7 +2,7 @@
 use super::*;
 
 /// "Pause" (#363): the board asleep under the moon, the Settings sound charms, Resume, and a garland of the rest.
-pub(crate) fn draw(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
+pub(crate) fn draw(sounds: &mut [bool; 3], restart_costs: bool, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
@@ -32,7 +32,7 @@ pub(crate) fn draw(sounds: &mut [bool; 3], jw: &Jewels) -> Option<Event> {
     part(6, 0.5);
     let resume = Charm::new(CharmKind::Pause(true), gp(0.5), 36.0 * m, "resume").draw(jw);
     part(7, 0.17);
-    let restart = Charm::new(CharmKind::Wand, gp(0.17), 26.0 * m, "start over").draw(jw);
+    let restart = Charm::new(CharmKind::Wand, gp(0.17), 26.0 * m, if restart_costs { "start over (uses your bank)" } else { "start over" }).draw(jw);
     part(8, 0.83);
     let garden = Charm::new(CharmKind::Leaf, gp(0.83), 26.0 * m, "garden").phase(1.7).draw(jw);
     let home = RoundButton::back(k.p(56.0, 136.0)).draw(jw);
