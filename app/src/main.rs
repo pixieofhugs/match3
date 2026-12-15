@@ -1538,7 +1538,8 @@ async fn main() {
     }
     // desktop testing (with SIGILS_BANK): SIGILS_POTS=pumpkin,bok_choy plants those species in the open pots, in order
     if let Some(v) = dev().pots.clone().filter(|_| test_run) {
-        let named = v.split(',').filter_map(|n| coven_meta::garden::Species::from_slug(n.trim()));
+        let named: Vec<_> = v.split(',').filter_map(|n| coven_meta::garden::Species::from_slug(n.trim())).collect();
+        save.garden.pots.resize(save.garden.pots.len().max(named.len()), None); // more names than pots: the bed grows, to shoot a bigger one
         save.garden.pots.iter_mut().zip(named).for_each(|(p, s)| *p = Some(coven_meta::garden::Bud::Plant(s)));
     }
     // desktop testing (with SIGILS_BANK): SIGILS_DISH_WISH=kale_salad wishes for that dish, with 10 minutes grown in each pot (#866)
@@ -2285,7 +2286,7 @@ async fn main() {
         }
         // planting opens the Garden's seed tray on an empty plot (#656): Win's won seed first, else her wish
         if evs.contains(&Event::OpenPot) {
-            screens::garden::plant_next(&save.garden, if mode == Screen::Win { paid.0 } else { save.tray_lead() });
+            screens::garden::plant_next(if mode == Screen::Win { paid.0 } else { save.tray_lead() });
         }
         // the wish card's button: its Plant opens the tray with the wished seed first (#694, #656)
         if screens::marked_go() {

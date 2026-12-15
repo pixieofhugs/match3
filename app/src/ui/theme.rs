@@ -228,7 +228,6 @@ pub const TUFT: Color = hex(0x8ed98a);
 pub const SOIL_DEEP: Color = hex(0x4a3026);
 pub const SOIL: Color = hex(0x6b4636);
 pub const SOIL_HI: Color = hex(0x8a5c45);
-pub const SOIL_LINE: Color = hex(0x3a2419);
 pub const ROCK: Color = hex(0x6c6596);
 pub const ROCK_HI: Color = hex(0x8a84b0);
 pub const PETAL_WHITE: Color = hex(0xfff6fb);

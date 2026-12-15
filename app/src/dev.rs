@@ -132,7 +132,7 @@ knobs! {
     plants = "SIGILS_PLANTS",
     /// `SIGILS_PLANT_T=ms` holds every planting that many ms in.
     plant_t = "SIGILS_PLANT_T",
-    /// `SIGILS_POTS=pumpkin,bok_choy` plants those species in the open pots, in order.
+    /// `SIGILS_POTS=pumpkin,bok_choy` plants those species in the open pots, in order (more names than pots add pots).
     pots = "SIGILS_POTS",
     /// `SIGILS_POUR=n` adds n sky mana.
     pour = "SIGILS_POUR",
