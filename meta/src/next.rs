@@ -1,0 +1,103 @@
+//! The big button's next step (#904): the most useful place to go, or Play, so the meta loop (kitchen, garden, feed,
+//! barn, caves) is the easy tap instead of a small locket.
+use crate::{barn::Animal, caves, energy, garden, kitchen, Save};
+
+/// Where the big button leads.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Step {
+    Play,
+    Kitchen,
+    /// The bloom in this pot.
+    Harvest(usize),
+    Plant,
+    Feed,
+    Barn,
+    Caves,
+}
+
+/// Wins since her last visit to a place before Win's big plate may lead there.
+pub const WINS_BEFORE_PLACE: u32 = 3;
+
+impl Save {
+    /// Dinner is ready on a lit burner.
+    pub fn kitchen_ready(&self) -> bool {
+        (0..kitchen::burners(self.progress.level().max(kitchen::wakes()))).any(|i| self.kitchen.ready(i))
+    }
+
+    pub fn caves_ready(&self) -> bool {
+        (0..caves::NOOKS).any(|i| self.caves.ready(i))
+    }
+
+    /// An animal awake at her level has something in its basket.
+    pub fn barn_ready(&self) -> bool {
+        self.barn.first_ready(self.progress.level().max(Animal::Hen.arrives())).is_some()
+    }
+
+    /// The most useful place to go next: a ready dish, a bloom or a seed to plant, food to feed, something to collect; else Play.
+    /// shortcut: no `now` parameter, nothing here is on a clock (every timer is focus minutes).
+    pub fn next_step(&self) -> Step {
+        let g = &self.garden;
+        if self.kitchen_ready() {
+            Step::Kitchen
+        } else if let Some(pot) = g.ready_pot() {
+            Step::Harvest(pot)
+        } else if g.free_pot().is_some() && g.mana[garden::GREEN as usize] >= garden::POUR && g.seeds.iter().any(|s| !s.grows_in_caves()) {
+            Step::Plant
+        } else if (!g.food.is_empty() || self.kitchen.dishes.iter().any(|&n| n > 0)) && g.energy < energy::FULL {
+            Step::Feed
+        } else if self.barn_ready() {
+            Step::Barn
+        } else if self.caves_ready() {
+            Step::Caves
+        } else {
+            Step::Play
+        }
+    }
+
+    /// Win's big plate: `next_step`, but only once `WINS_BEFORE_PLACE` wins have passed since she visited a place.
+    pub fn win_step(&self) -> Step {
+        if self.wins_since_place >= WINS_BEFORE_PLACE { self.next_step() } else { Step::Play }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::garden::{Bud, Species};
+
+    #[test]
+    fn a_fresh_save_plays() {
+        assert_eq!(Save::new().next_step(), Step::Play);
+    }
+
+    #[test]
+    fn the_kitchen_beats_the_garden_beats_feeding_beats_collecting() {
+        let mut s = Save::new();
+        s.progress.reached = 200;
+        s.barn.stalls[Animal::Hen as usize].basket = 1;
+        assert_eq!(s.next_step(), Step::Barn);
+        s.garden.food.push(Species::Daisy);
+        assert_eq!(s.next_step(), Step::Feed);
+        s.garden.seeds.push(Species::Daisy);
+        s.garden.mana[garden::GREEN as usize] = garden::POUR;
+        s.garden.pots = vec![None];
+        assert_eq!(s.next_step(), Step::Plant);
+        s.garden.pots = vec![Some(Bud::Plant(Species::Daisy))];
+        s.garden.blooms.push(crate::bloom::Bloom { pot: 0, shimmer: false, new: false, seen: false });
+        assert_eq!(s.next_step(), Step::Harvest(0));
+        s.kitchen.burners[0].dish = Some(kitchen::Dish::ALL[0]);
+        s.kitchen.burners[0].done_min = 999;
+        assert_eq!(s.next_step(), Step::Kitchen);
+    }
+
+    #[test]
+    fn win_leads_to_a_place_only_after_three_wins_since_the_last_visit() {
+        let mut s = Save::new();
+        s.garden.pots = vec![Some(Bud::Plant(Species::Daisy))];
+        s.garden.blooms.push(crate::bloom::Bloom { pot: 0, shimmer: false, new: false, seen: false });
+        s.wins_since_place = 2;
+        assert_eq!(s.win_step(), Step::Play);
+        s.wins_since_place = 3;
+        assert_eq!(s.win_step(), Step::Harvest(0));
+    }
+}

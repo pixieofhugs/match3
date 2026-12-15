@@ -109,7 +109,8 @@ pub fn stop_typing() {
 
 /// "your charms" (#301), from Settings: her garland (hold one to move it, drag it off to take it down), the shelf of
 /// more charms (a tap hangs it), and a card to write a new one with its mana.
-pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option<Event> {
+/// `for_list`: opened from FocusSetup's tray, so a charm made here also goes on the break list.
+pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels, for_list: bool) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time());
     let ev = header(jw, &k, "your charms", true, None).then_some(Event::Back);
@@ -160,7 +161,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
     text(Style::SectionLabel.px(13.0 * m).tint(SILVER), "more charms", k.p(40.0, 292.0), 0.0);
     for (j, c) in body_charm::shelf().iter().enumerate() {
         if BodyLocket::new(k.p(66.0 + 86.0 * j as f32, 336.0), 22.0 * m, c).draw(jw).tapped {
-            hang(save, store, c.clone());
+            hang(save, store, c.clone(), false);
         }
     }
 
@@ -193,7 +194,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
     let new = BodyCharm::new(name.trim(), glyph, gem as u8);
     _ = BodyLocket::new(k.p(80.0, 662.0), 22.0 * m, &new).lit(Lit::Suggested).label("").draw(jw);
     text(Style::Label.px(13.0 * m).tint(PLUM), "hang it", k.p(226.0, 666.0), 0.5);
-    if Locket::new(k.p(286.0, 660.0), 26.0 * m, 0).ring(false).draw(jw, &|c| icon::draw(Icon::Tick, c, 22.0 * m, WHITE)).tapped && hang(save, store, new) {
+    if Locket::new(k.p(286.0, 660.0), 26.0 * m, 0).ring(false).draw(jw, &|c| icon::draw(Icon::Tick, c, 22.0 * m, WHITE)).tapped && hang(save, store, new, for_list) {
         name.clear();
         glyph = Glyph::Drop;
         type_name(false);
@@ -214,8 +215,8 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
     ev
 }
 
-/// Hangs `c` on the first open hook and saves, or says why it can't.
-fn hang(save: &mut Save, store: &crate::store::Store, c: BodyCharm) -> bool {
+/// Hangs `c` on the first open hook (and on the break list when `list`) and saves, or says why it can't.
+fn hang(save: &mut Save, store: &crate::store::Store, c: BodyCharm, list: bool) -> bool {
     let why = if save.body_charms.garland.len() >= MAX {
         Some("your garland is full! drag one off first")
     } else if c.name.trim().is_empty() {
@@ -229,7 +230,7 @@ fn hang(save: &mut Save, store: &crate::store::Store, c: BodyCharm) -> bool {
         why_not(why);
         return false;
     }
-    save.body_charms.hang(c);
+    save.body_charms.make(c, list);
     store.write(save);
     true
 }

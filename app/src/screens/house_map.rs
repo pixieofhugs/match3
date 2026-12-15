@@ -41,11 +41,25 @@ pub fn ready(name: &str, s: &coven_meta::Save) -> bool {
     use focus_done::Place;
     let g = &s.garden;
     match name {
-        "garden" => (0..g.pots.len()).any(|i| g.pots[i].is_some() && g.bloom_in(i).is_some()),
+        "garden" => g.ready_pot().is_some(),
         "kitchen" => Place::Kitchen.ready(s),
         "caves" => Place::Caves.ready(s),
         "barn" => Place::Barn.ready(s),
         _ => false,
+    }
+}
+
+/// The big plate's word and tap for `step` (#904); Play is the caller's own "next level" or "play".
+pub fn step_plate(step: coven_meta::next::Step) -> (&'static str, Event) {
+    use coven_meta::next::Step::*;
+    match step {
+        Play => ("play", Event::OpenLevel),
+        Kitchen => ("collect dinner", Event::OpenKitchen),
+        Harvest(pot) => ("harvest", Event::OpenPotBloom(pot)),
+        Plant => ("plant", Event::OpenPot),
+        Feed => ("feed", Event::OpenFeed),
+        Barn => ("collect", Event::OpenBarn),
+        Caves => ("collect", Event::OpenCaves),
     }
 }
 
