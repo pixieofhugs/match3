@@ -86,7 +86,8 @@ mod tests {
     /// Every `thread_local!` static takes a pthread key on Android, where bionic allows 128 per process (#1017).
     #[test]
     fn few_thread_locals() {
-        let n = count(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
-        assert!(n <= 7, "{n} thread_local! statics in app/src (max 7, the non-Send texture, sound and font handles): Android aborts 'out of TLS keys' past 128 pthread keys. Use `static X: Local<T>` from ui::local instead (#1017).");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let n = ["src", "../core/src", "../meta/src"].iter().map(|d| count(&root.join(d))).sum::<usize>();
+        assert!(n <= 7, "{n} thread_local! statics in app, core and meta (max 7, the non-Send texture, sound and font handles): Android aborts 'out of TLS keys' past 128 pthread keys. Use `static X: Local<T>` from ui::local instead (#1017).");
     }
 }

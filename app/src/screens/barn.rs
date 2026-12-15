@@ -5,6 +5,7 @@ pub(crate) mod homecoming;
 
 use super::place::{self, ease, pop, PlaceClock};
 use crate::ui::local::Local;
+use crate::ui::state::NEVER;
 use super::*;
 use crate::store::Store;
 use coven_meta::barn::{Animal, Barn, Stage, Stall, HATCH_MIN, LIGHT_COST, SUN};
@@ -38,15 +39,15 @@ static HOME: Local<Option<Animal>> = Local::new(None);
 /// A home Research's "build it" asked for (#577), shown when the Barn next opens.
 static ASKED: Local<Option<Animal>> = Local::new(None);
 /// When the golden egg first rose from the basket (-9 while none waits), for its rise.
-static OFFERED: Local<f64> = Local::new(-9.0);
+static OFFERED: Local<f64> = Local::new(NEVER);
 /// The chick hatched this visit: (when, whether its bubble has been said). It is the plaque's line until she leaves.
 static HATCHED: Local<Option<(f64, bool)>> = Local::new(None);
 /// The animal shown before, and when the pick changed, for the cross-fade.
-static SWITCHED: Local<(usize, f64)> = Local::new((0, -9.0));
+static SWITCHED: Local<(usize, f64)> = Local::new((0, NEVER));
 /// When the animal was last tapped, for its happy hop.
-static HOPPED: Local<f64> = Local::new(-9.0);
+static HOPPED: Local<f64> = Local::new(NEVER);
 /// When the hero was last tapped (#701): its 80 ms press-down, and a wiggle when the tap had nothing to do.
-static PRESSED: Local<(f64, bool)> = Local::new((-9.0, false));
+static PRESSED: Local<(f64, bool)> = Local::new((NEVER, false));
 /// The collect moment running: (when it began, whose, how many items).
 static MOMENT: Local<Option<(f64, Animal, u32)>> = Local::new(None);
 /// A drag along the picker (#684) and what it has collected so far.
@@ -239,7 +240,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
     if offer {
         OFFERED.with_borrow_mut(|o| if *o < 0.0 { *o = get_time() });
     } else if !save.barn.offer {
-        OFFERED.set(-9.0);
+        OFFERED.set(NEVER);
     }
     if a == Animal::Hen {
         nest(jw, big, &save.barn, offer, m, now);

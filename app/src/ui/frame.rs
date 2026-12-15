@@ -214,6 +214,7 @@ mod tests {
 
     #[test]
     fn dotted_stroke_carries_spacing_through_the_bend_and_stops() {
+        let _serial = crate::ui::local::serial();
         let path = [Vec2::ZERO, vec2(5.0, 0.0), vec2(5.0, 0.0), vec2(5.0, 4.0)];
         let mut dots = vec![];
         stroke_dots(path.into_iter(), 3.0, |p| dots.push(p));

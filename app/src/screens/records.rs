@@ -383,6 +383,7 @@ mod tests {
 
     #[test]
     fn arm_clears_the_platter_and_waits_for_contact() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(arm_swing(0.0, 0.4), 0.4);
         assert!(arm_swing(CLEAR / 2.0, 0.4) > 0.4);
         assert_eq!(arm_swing(CLEAR, 0.0), 1.0);

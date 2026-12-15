@@ -410,6 +410,7 @@ mod tests {
 
     #[test]
     fn every_screen_but_main_has_a_way_out() {
+        let _serial = crate::ui::local::serial();
         // Main is home, Play exits via Pause, the story (Onboard, SaveUnreadable) only goes forward, and the dev screens are desktop only
         let all = [
             LevelStart, Pause, Win, OutOfMoves, Settings, BodyCharms, Stats { from_settings: false }, Stats { from_settings: true },

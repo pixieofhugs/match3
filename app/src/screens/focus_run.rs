@@ -498,6 +498,7 @@ mod looking_tests {
 
     #[test]
     fn face_down_in_front_while_focusing_opens_no_away_span() {
+        let _serial = crate::ui::local::serial();
         let mut s = Session::start(1_000_000, coven_meta::focus::DEFAULT_PRESET);
         s.look(1_000_060, looking(true, false, true));
         assert_eq!(s.away_since, None);

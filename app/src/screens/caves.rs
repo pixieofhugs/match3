@@ -4,6 +4,7 @@
 //! moment (#691). A ripe mushroom is picked into the pantry with the Garden's harvest moment.
 use super::garden::{GATHER, bud_name, gathered_colours, grown, harvest_moment, landings, locket_ground, produce};
 use crate::ui::local::Local;
+use crate::ui::state::NEVER;
 use super::place::{self, ease, pop, PlaceClock};
 use super::*;
 use crate::plants::{Plants, Stage};
@@ -29,7 +30,7 @@ type Running = (f64, usize, Bud, Option<usize>);
 
 static PICK: Local<usize> = Local::new(0);
 static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
-static SWITCHED: Local<f64> = Local::new(-9.0);
+static SWITCHED: Local<f64> = Local::new(NEVER);
 static MOMENT: Local<Option<Running>> = Local::new(None);
 /// The finger's sweep along the picker row, from its press to its release.
 static SWEEPING: Local<bool> = Local::new(false);
@@ -45,7 +46,7 @@ static RUSHED: Local<u32> = Local::new(0);
 /// The screen just opened: the first frame picks the first nook with something ready.
 static FRESH: Local<bool> = Local::new(false);
 /// The last tap on the hero: (when, whether it had nothing to do and so wiggles).
-static HERO: Local<(f64, bool)> = Local::new((-9.0, false));
+static HERO: Local<(f64, bool)> = Local::new((NEVER, false));
 
 /// The Caves are opening: their lockets bloom in and the nook pops in from now (or held `held` seconds in, for shots).
 pub fn open(held: Option<f32>) {

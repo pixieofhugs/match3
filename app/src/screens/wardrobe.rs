@@ -318,7 +318,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         assert_eq!(door_angle(0.0), 122.0, "open when the outfit drops");
         assert_eq!(door_angle(SHUT), 0.0);
-        assert!(SHUT < SWAP && SWAP < OPEN, "she changes while they're shut");
+        const { assert!(SHUT < SWAP && SWAP < OPEN, "she changes while they're shut") };
         assert_eq!(door_angle(SWAP), 0.0);
         assert_eq!(door_angle(DONE), 122.0, "open again on the new outfit");
         assert!(OUTFITS.iter().zip(Art::OUTFITS).all(|(o, a)| o.1 == Some(a)), "the tray's starters are the outfits she can wear");

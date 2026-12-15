@@ -53,19 +53,6 @@ pub fn line(a: Vec2, b: Vec2, w: f32, col: Color) {
     draw_line(a.x, a.y, b.x, b.y, w, col);
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ease_and_arc_hold_their_ends() {
-        let _serial = crate::ui::local::serial();
-        assert_eq!((ease(-1.0), ease(0.5), ease(2.0)), (0.0, 0.5, 1.0));
-        let a = arc(Vec2::ZERO, 2.0, 1.0, 0.0, std::f32::consts::PI, 4);
-        assert_eq!(a.len(), 5);
-        assert!(a[0].distance(vec2(2.0, 0.0)) < 1e-5 && a[4].distance(vec2(-2.0, 0.0)) < 1e-5);
-    }
-}
 
 /// A sealed spell's orb (#868): a night disc in a silver ring with a faint inner ring, holding a four-point star in a
 /// dashed `LAMP` line (each edge stops short of its corners: dashed means sealed). `r` and `m` are screen px.
@@ -79,5 +66,19 @@ pub fn sealed_orb(c: Vec2, r: f32, m: f32) {
         let (a, b) = (pt(i), pt(i + 1));
         let (s, e) = (a.lerp(b, 0.14), a.lerp(b, 0.86));
         draw_line(s.x, s.y, e.x, e.y, 1.4 * m, fade(LAMP, 0.75));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ease_and_arc_hold_their_ends() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!((ease(-1.0), ease(0.5), ease(2.0)), (0.0, 0.5, 1.0));
+        let a = arc(Vec2::ZERO, 2.0, 1.0, 0.0, std::f32::consts::PI, 4);
+        assert_eq!(a.len(), 5);
+        assert!(a[0].distance(vec2(2.0, 0.0)) < 1e-5 && a[4].distance(vec2(-2.0, 0.0)) < 1e-5);
     }
 }

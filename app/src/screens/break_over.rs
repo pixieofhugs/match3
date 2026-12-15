@@ -233,6 +233,7 @@ mod tests {
 
     #[test]
     fn back_goes_home_and_the_card_stays_gone() {
+        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
         assert_eq!(due(&save, 1000 + 120, false), Some(Screen::BreakOver));

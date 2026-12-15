@@ -342,7 +342,7 @@ mod cast_clock_tests {
     #[test]
     fn every_light_lands_before_the_cast_and_reduced_motion_rests_lit() {
         let _serial = crate::ui::local::serial();
-        assert!(LEAVE[5] + FLY <= GATHER);
+        const { assert!(LEAVE[5] + FLY <= GATHER) };
         let t = cast_clock(99.0);
         assert_eq!(LEAVE.iter().filter(|&&s| t >= s + FLY).count(), 6);
         assert_eq!(keys(((t - GATHER) / 0.5).min(1.0), STAR_POP), 1.0);

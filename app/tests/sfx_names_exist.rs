@@ -21,8 +21,8 @@ fn every_sfx_play_name_is_a_clip() {
     let (mut bad, mut seen) = (vec![], 0);
     for f in &files {
         for call in fs::read_to_string(f).unwrap().split("sfx::play(").skip(1) {
-            let arg = if call.starts_with('"') {
-                &call[..call[1..].find('"').unwrap() + 2]
+            let arg = if let Some(rest) = call.strip_prefix('"') {
+                &call[..rest.find('"').unwrap() + 2]
             } else if call.starts_with('[') {
                 &call[..call.find(']').unwrap()]
             } else {

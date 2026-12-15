@@ -6,6 +6,7 @@ use crate::dev::dev;
 use crate::ui::motion;
 use super::place::{self, ease, pop, PlaceClock};
 use crate::ui::local::Local;
+use crate::ui::state::NEVER;
 use super::*;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
@@ -20,7 +21,7 @@ const MOMENT_LEN: f32 = 3.6;
 static PICK: Local<usize> = Local::new(0);
 static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
 /// When the pick last changed, for the plant popping in with a puff.
-static SWITCHED: Local<f64> = Local::new(-9.0);
+static SWITCHED: Local<f64> = Local::new(NEVER);
 /// The harvest moment running: (when it began, its plot, what it held).
 static MOMENT: Local<Option<(f64, usize, Bud)>> = Local::new(None);
 /// What the sweep or harvest running has gathered, in order: one piece each flies to the pantry.
@@ -34,8 +35,8 @@ static POPS: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
 /// Plots just watered by a sweep, for their "+5 min": (when, plot).
 static WATERED: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
 /// When the hero was last tapped (it presses down for 80 ms) and when it last had nothing to do (it wiggles).
-static PRESSED: Local<f64> = Local::new(-9.0);
-static WIGGLED: Local<f64> = Local::new(-9.0);
+static PRESSED: Local<f64> = Local::new(NEVER);
+static WIGGLED: Local<f64> = Local::new(NEVER);
 /// Seeds just planted, flying into the soil and then puffing.
 static PLANTED: Local<Vec<Planted>> = Local::new(Vec::new());
 /// The seed another screen asked to plant, first in the tray until one is planted.
@@ -1394,8 +1395,7 @@ mod tests {
     #[test]
     fn the_hero_tap_fires_the_same_action_as_the_plate() {
         let _serial = crate::ui::local::serial();
-        let mut save = Save::default();
-        save.garden = Garden { pots: vec![None, Some(Bud::Plant(Species::Kale)), Some(Bud::Plant(Species::Corn))], ..Default::default() };
+        let mut save = Save { garden: Garden { pots: vec![None, Some(Bud::Plant(Species::Kale)), Some(Bud::Plant(Species::Corn))], ..Default::default() }, ..Default::default() };
         save.garden.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         save.garden.pots[1] = Some(Bud::Plant(Species::Kale));
         save.garden.blooms.retain(|b| b.pot != 1);
@@ -1429,8 +1429,7 @@ mod tests {
     #[test]
     fn planting_fills_the_plot_named_not_the_first_empty_one() {
         let _serial = crate::ui::local::serial();
-        let mut save = Save::default();
-        save.garden = Garden { pots: vec![None, Some(Bud::Plant(Species::Kale)), None], seeds: vec![Species::Corn], ..Default::default() };
+        let mut save = Save { garden: Garden { pots: vec![None, Some(Bud::Plant(Species::Kale)), None], seeds: vec![Species::Corn], ..Default::default() }, ..Default::default() };
         save.garden.mana[GREEN as usize] = 10;
         assert!(plant_in(&mut save, 2, Species::Corn));
         assert_eq!((save.garden.pots[0], save.garden.pots[2], PICK.get()), (None, Some(Bud::Plant(Species::Corn)), 2));
@@ -1439,8 +1438,7 @@ mod tests {
     #[test]
     fn win_s_plant_locket_opens_an_empty_plot_with_its_seed_first() {
         let _serial = crate::ui::local::serial();
-        let mut save = Save::default();
-        save.garden = Garden { pots: vec![Some(Bud::Plant(Species::Kale)), None], seeds: vec![Species::Kale, Species::Corn, Species::Corn], ..Default::default() };
+        let save = Save { garden: Garden { pots: vec![Some(Bud::Plant(Species::Kale)), None], seeds: vec![Species::Kale, Species::Corn, Species::Corn], ..Default::default() }, ..Default::default() };
         PICK.set(0);
         plant_next(&save.garden, Some(Species::Corn));
         assert_eq!(PICK.get(), 1, "the growing plot is left for an empty one");
@@ -1452,8 +1450,7 @@ mod tests {
     #[test]
     fn the_tray_orders_wish_then_recipe_then_the_rest() {
         let _serial = crate::ui::local::serial();
-        let mut save = Save::default();
-        save.garden = Garden { seeds: vec![Species::Kale, Species::Pumpkin, Species::Corn], ..Default::default() };
+        let mut save = Save { garden: Garden { seeds: vec![Species::Kale, Species::Pumpkin, Species::Corn], ..Default::default() }, ..Default::default() };
         save.kitchen.book = vec![coven_meta::kitchen::Dish::PumpkinSoup];
         save.want = Some(Species::Corn);
         LEAD.set(None);

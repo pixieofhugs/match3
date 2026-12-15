@@ -354,7 +354,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         use super::{ROAD_TAP_AT, ROAD_TAP_R};
         use macroquad::prelude::{vec2, Rect};
-        let at = super::screens::road::road_at(|x, y| vec2(x, y));
+        let at = super::screens::road::road_at(vec2);
         // each isle as drawn: (44 − 1.4i) px wide, 139/160 as tall at most, from c − (w/2, 0.62h); it must sit inside its circle
         for (i, &c) in at.iter().enumerate().take(10) {
             let (w, h) = (44.0 - 1.4 * i as f32, (44.0 - 1.4 * i as f32) * 139.0 / 160.0);
@@ -393,7 +393,7 @@ mod tests {
     fn the_sealed_orb_answers_its_own_tap() {
         let _serial = crate::ui::local::serial();
         use macroquad::prelude::vec2;
-        let at = super::screens::road::road_at(|x, y| vec2(x, y));
+        let at = super::screens::road::road_at(vec2);
         for lit in 0..=6usize {
             let orb = super::screens::road::orb_at(at[lit.saturating_sub(1)], lit, 1.0);
             let circles = road_circles(&at, Some(orb), 1.0);
@@ -414,7 +414,7 @@ mod tests {
         // the journal's tap rect as drawn
         let page = Rect::new(MAIN_JOURNAL.0 - 40.0, MAIN_JOURNAL.1 - 45.0, 80.0, 100.0);
         assert!(page.y >= super::MAIN_NOTE.1 + super::MAIN_NOTE.3, "the journal reaches up into her thoughts' note");
-        for (i, &c) in super::screens::road::road_at(|x, y| vec2(x, y)).iter().enumerate() {
+        for (i, &c) in super::screens::road::road_at(vec2).iter().enumerate() {
             let p = c + ROAD_TAP_AT[i / 10];
             let nearest = vec2(p.x.clamp(page.x, page.right()), p.y.clamp(page.y, page.bottom()));
             assert!((nearest - p).length() >= ROAD_TAP_R[i / 10], "road circle {i} overlaps the journal");

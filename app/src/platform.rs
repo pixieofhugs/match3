@@ -448,6 +448,7 @@ mod tests {
 
     #[test]
     fn a_still_touch_is_face_down_and_a_moving_one_is_not() {
+        let _serial = crate::ui::local::serial();
         let mut f = FaceDown::default();
         assert!(!f.update(Some(-9.5), false, 10.0), "fabric on the glass: no drift");
         assert!(f.update(Some(-9.5), false, 11.5));
