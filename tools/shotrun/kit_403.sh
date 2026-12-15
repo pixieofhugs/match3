@@ -17,7 +17,7 @@ for s in "main:SIGILS_SCREEN=main" "board:SIGILS_SCREEN=play SIGILS_LEVEL=3" "le
          "focussetup:SIGILS_SCREEN=focussetup" "focusrun:SIGILS_SCREEN=focusrun SIGILS_FOCUS_MIN=14" "focusdone:SIGILS_SCREEN=focusdone" \
          "garden:SIGILS_SCREEN=garden SIGILS_GARDEN=3 SIGILS_MINT=4 SIGILS_BLOOM=1" "barn:SIGILS_SCREEN=barn SIGILS_BARN=50" \
          "caves:SIGILS_SCREEN=caves SIGILS_CAVES=50" "kitchen:SIGILS_SCREEN=kitchen" "feed:SIGILS_SCREEN=feed" "settings:SIGILS_SCREEN=settings" \
-         "potsheet:SIGILS_SCREEN=potsheet" "herbarium:SIGILS_SCREEN=herbarium" "journal:SIGILS_SCREEN=journal SIGILS_JOURNAL=4" \
+         "herbarium:SIGILS_SCREEN=herbarium" "journal:SIGILS_SCREEN=journal SIGILS_JOURNAL=4" \
          "reunion:SIGILS_SCREEN=reunion" "stats:SIGILS_SCREEN=settings SIGILS_STATS=1" "create:SIGILS_SCREEN=create" "apps:SIGILS_SCREEN=apps" "bloom:SIGILS_SCREEN=bloom" \
          "pause:SIGILS_SCREEN=pause SIGILS_LEVEL=3" "startergift:SIGILS_SCREEN=startergift" "bankempty:SIGILS_SCREEN=bankempty" \
          "breakover:SIGILS_SCREEN=breakover" "win:SIGILS_END=win SIGILS_LEVEL=3" "lose:SIGILS_END=lose SIGILS_LEVEL=3"; do

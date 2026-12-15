@@ -10,7 +10,6 @@ screens/kitchen.rs 1
 screens/main_screen.rs 2
 screens/onboard.rs 1
 screens/place.rs 2
-screens/pot_sheet.rs 2
 screens/reunion.rs 2
 screens/thoughts.rs 2
 ui/control.rs 3

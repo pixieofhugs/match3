@@ -175,7 +175,17 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     if low > 0.0 {
         jw.glow(sc, 40.0 * m, fade(PINK, 0.6 * low));
     }
-    screens::mana_orb(sc, 25.0 * m, left as f32 / pl.moves.max(1) as f32, now, low, 0.55 * m);
+    let frac = left as f32 / pl.moves.max(1) as f32;
+    let par = screens::par_frac(level_no, pl.moves);
+    screens::mana_orb(sc, 25.0 * m, frac, now, low, par.filter(|&p| p < frac), 0.55 * m);
+    // below par is quiet: the last gold drains and a few gold motes rise out of the orb (none under reduced motion)
+    if pl.par_lost.is_none() && par.is_some() && par_fizz_due(pl.hud_left, left, coven_meta::par::par(level_no), pl.game.won()) {
+        pl.par_lost = Some(now);
+    }
+    pl.hud_left = Some(left);
+    if let Some(at) = pl.par_lost.filter(|_| !screen::reduced()) {
+        screens::par_fizz(jw, sc, 25.0 * m, frac, now - at, m);
+    }
     text(Style::Body.px(26.0 * m).tint(CREAM_PALE), &left.to_string(), vec2(sc.x, sc.y + 6.0 * m), 0.5); // Body face: the moves count reads plainer than Display
     text(Style::Caption.px(9.5 * m).tint(SILVER), "moves", vec2(sc.x, sc.y + 18.0 * m), 0.5);
 
@@ -272,6 +282,13 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     pause
 }
 
+/// Whether the par fizz starts this frame: the move count just dropped to par, the move that drains the last gold.
+/// `seen` is the count the HUD drew last frame (none on a fresh or resumed Play, so resuming at par stays quiet);
+/// a win landing exactly on par does not fizz.
+fn par_fizz_due(seen: Option<u32>, left: u32, par: u32, won: bool) -> bool {
+    !won && left == par && seen.is_some_and(|s| s > par)
+}
+
 /// Every goal of the level as (art, left, total): colours first, then blockers, counted on the board as shown.
 pub(crate) fn goal_counts(pl: &Play) -> Vec<(GoalIcon, u32, u32)> {
     let colours = pl.game.goals.iter().zip(&pl.totals).map(|(&(c, left), &total)| (GoalIcon::Gem(c), left.min(total as u32), total as u32));
@@ -313,6 +330,7 @@ pub(crate) fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
 mod hold_card_tests {
     #[test]
     fn blocker_card_is_lowercase_after_the_colon() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(super::intro_card("element:cloud").unwrap(), "Gloom cloud: make a match right beside it and it puffs away. ✨");
     }
 }
@@ -324,6 +342,7 @@ mod tests {
 
     #[test]
     fn the_last_counting_mote_finishes_its_socket_before_the_cascade_settles() {
+        let _serial = crate::ui::local::serial();
         let level = parse(include_str!("../../../levels/0001.txt")).unwrap();
         let mut pl = Play::new(&level, 1, 52);
         let goal = GoalIcon::Gem(0);
@@ -340,6 +359,7 @@ mod tests {
 
     #[test]
     fn hud_taps_are_dead_and_silent_under_a_popup() {
+        let _serial = crate::ui::local::serial();
         use super::{hud_tap, FAKE, TICK};
         use macroquad::prelude::{vec2, Rect};
         FAKE.set(Some(vec2(30.0, 165.0)));
@@ -350,7 +370,19 @@ mod tests {
     }
 
     #[test]
+    fn par_fizz_fires_once_on_the_drop_to_par() {
+        let _serial = crate::ui::local::serial();
+        assert!(!par_fizz_due(Some(9), 8, 7, false));
+        assert!(par_fizz_due(Some(8), 7, 7, false));
+        assert!(!par_fizz_due(Some(7), 7, 7, false), "not again while the count sits at par");
+        assert!(!par_fizz_due(Some(7), 6, 7, false), "not below par");
+        assert!(!par_fizz_due(None, 7, 7, false), "not on resume at par");
+        assert!(!par_fizz_due(Some(8), 7, 7, true), "not on a win at par");
+    }
+
+    #[test]
     fn goal_row_lists_every_goal_line_of_every_level() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         for i in 1..=coven_meta::xp::KINGDOM_LEVELS as usize {
             let level = parse(&std::fs::read_to_string(format!("{dir}/{i:04}.txt")).unwrap()).unwrap();
@@ -365,6 +397,7 @@ mod tests {
 
     #[test]
     fn start_labels_name_what_is_left() {
+        let _serial = crate::ui::local::serial();
         let label = |i: usize, g: &str| {
             let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
             let level = parse(&std::fs::read_to_string(format!("{dir}/{i:04}.txt")).unwrap()).unwrap();
@@ -381,6 +414,7 @@ mod tests {
 
     #[test]
     fn goal_rows_fit_level_100() {
+        let _serial = crate::ui::local::serial();
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
         let level = parse(&std::fs::read_to_string(format!("{dir}/0100.txt")).unwrap()).unwrap();
         let n = goal_items(&Play::new(&level, 100, 1), true).len();

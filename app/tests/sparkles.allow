@@ -1,16 +1,15 @@
 # sparkle( / twinkle( calls allowed in the screens, ui/ and main.rs, as "file count" (#601).
 # A sparkle means magic is happening, something was just earned, or you are here. Anything else goes.
-# This list may only shrink, except that a new kit file may join it when an issue asks for its sparkle (#901).
+# This list may only shrink, except that a new kit file may join it, or an existing file's count may rise, by the sparkle an issue asks for (#901, #1044).
 # Drop a sparkle that means nothing and lower the file's count.
 screens/barn.rs 4
-screens/bloom.rs 3
 screens/board.rs 1
 screens/break_over.rs 1
 screens/caves.rs 6
 screens/feed.rs 6
 screens/focus_run.rs 1
-screens/focus_setup.rs 2
-screens/garden.rs 8
+screens/focus_setup.rs 3
+screens/garden.rs 9
 screens/herbarium.rs 1
 screens/house_map.rs 1
 screens/hud.rs 2
@@ -23,7 +22,7 @@ screens/parts.rs 10
 screens/pause.rs 1
 screens/place.rs 3
 screens/poke.rs 1
-screens/pot_sheet.rs 3
+screens/cup.rs 3
 screens/reunion.rs 1
 screens/road.rs 5
 screens/stats.rs 1

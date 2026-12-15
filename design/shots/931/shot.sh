@@ -1,6 +1,5 @@
 #!/bin/sh
 # usage: shot.sh out.png [ENV=val ...]  (hidden workspace, SIGILS_BANK=50, silent)
-# main-w3.png:  shot.sh main-w3.png SIGILS_SCREEN=main SIGILS_WINS=3 SIGILS_SHOT_AT=12
 # main-w45.png: shot.sh main-w45.png SIGILS_SCREEN=main SIGILS_WINS=45 SIGILS_SHOT_AT=12
 # main-w55.png: shot.sh main-w55.png SIGILS_SCREEN=main SIGILS_WINS=55 SIGILS_SHOT_AT=12
 # popover.png:  shot.sh popover.png SIGILS_SCREEN=main SIGILS_WINS=55 SIGILS_TAPS=45,130@11 SIGILS_SHOT_AT=13

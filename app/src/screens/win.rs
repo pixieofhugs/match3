@@ -1,5 +1,7 @@
 //! "Win" (#363, #406, from main.rs): the spell cast, its stamps, the road home and Next level.
 use super::*;
+use crate::ui::local::Local;
+use coven_meta::next::Step;
 
 /// The spare sparks (one bonus mana per leftover move, #853) counting up from 0 as the last stamp lands.
 pub(crate) fn win_reward(moves_left: u32, t: f32) -> f32 {
@@ -12,6 +14,7 @@ mod win_reward_tests {
 
     #[test]
     fn counts_up_only_after_the_last_stamp() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(win_reward(7, 1.2), 0.0);
         assert_eq!(win_reward(7, 1.42), 7.0);
         assert_eq!(win_reward(7, 3.0), 7.0);
@@ -24,6 +27,7 @@ mod stamp_sound_tests {
 
     #[test]
     fn each_stamp_rings_once_as_the_clock_passes_it() {
+        let _serial = crate::ui::local::serial();
         let mut rang = Vec::new();
         let mut prev = 0.0;
         for f in 1..=120 {
@@ -38,11 +42,11 @@ mod stamp_sound_tests {
 
 /// "Win" (#363): the spell draws itself and goes off at `t` 0.45, what it made stamps into its socket, then the road
 /// home, Next level, the plant and garden lockets and Bumbleina's wave. `levels` is how many there are.
-pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // the won seed as its sprout, for the "plant <crop>" locket
-    let sprout = |s: coven_meta::garden::Species, at: Vec2, h: f32| screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, at + vec2(0.0, h * 0.12), h);
+    let sprout = |s: coven_meta::garden::Species, at: Vec2, h: f32| screens::cup::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, at + vec2(0.0, h * 0.12), h);
     let t = win_pin().unwrap_or(pl.end_t);
     let (w, h) = (screen_width(), screen_height());
     let fade_in = (t / 0.35).min(1.0);
@@ -59,7 +63,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     // what it made: the seed as a seed packet in its rarity ring, the top two mana colours, and the spare sparks its leftover moves paid as bonus mana (#853)
     let mut loot: Vec<(Option<u8>, String)> = Vec::new();
     if let Some(s) = paid.0 {
-        loot.push((Some(screens::pot_sheet::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
+        loot.push((Some(screens::cup::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
     }
     // each paid colour stamps its own pay, so the stamps and the spare sparks add up to the real total (#979)
     let base = coven_meta::garden::win_pay(pl.game.cleared, coven_meta::garden::WIN_MANA);
@@ -71,43 +75,53 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     // 78 mock px apart, closer when more stamps than fit the card
     let pitch = 78.0_f32.min(330.0 / n);
     // a species without art keeps its rarity gem and the Seeds icon
-    let seeded = paid.0.filter(|&s| screens::pot_sheet::has_art(coven_meta::garden::Bud::Plant(s)));
+    let seeded = paid.0.filter(|&s| screens::cup::has_art(coven_meta::garden::Bud::Plant(s)));
     let rang = stamps_crossed(STAMPED.replace(t), t, loot.len());
     for (j, (gem, label)) in loot.iter().enumerate() {
         let slot = k.p(195.0 + (j as f32 - (n - 1.0) / 2.0) * pitch, 428.0);
         let p = slot;
+        let (r, fit) = stamp_size(pitch, slot.x, frame, m);
+        let sc = r / (23.0 * m); // the seed packet and gem were drawn for the full ring
         stage::plain();
         if t >= 0.36 {
-            draw_circle(p.x, p.y, 23.0 * m, fade(OUTLINE, 0.35));
-            draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, fade(SILVER, 0.35));
+            draw_circle(p.x, p.y, r, fade(OUTLINE, 0.35));
+            draw_circle_lines(p.x, p.y, r, 1.8 * m, fade(SILVER, 0.35));
         }
         // each stamps in (part 2 + j), then a gold ring and sparks mark its landing
         stage::part(2 + j, Rect::new(p.x - 40.0 * m, p.y - 30.0 * m, 80.0 * m, 80.0 * m));
-        draw_circle(p.x, p.y, 23.0 * m, OUTLINE);
+        draw_circle(p.x, p.y, r, OUTLINE);
         match (j, seeded, gem) {
             (0, Some(s), Some(g)) => {
-                draw_circle_lines(p.x, p.y, 23.0 * m, 2.6 * m, GEMS[*g as usize]);
+                draw_circle_lines(p.x, p.y, r, 2.6 * m, GEMS[*g as usize]);
                 // a seed packet with the plant printed on its front, not the grown plant (#659)
                 // drawn 4k up so its rounded corners stay inside the 23 px ring
-                let k = 0.36 * m;
+                let k = 0.36 * m * sc;
                 let q = p - vec2(0.0, 4.0 * k);
-                screens::bloom::packet(jw, art, q, k, s, 0.0);
+                screens::garden::packet(jw, art, q, k, s, 0.0);
+                if pl.hard && s.rarity() as usize >= 2 {
+                    screens::garden::shimmer(jw, p, r, now); // a hard win paid starlit or better (#885)
+                }
             }
-            _ => draw_circle_lines(p.x, p.y, 23.0 * m, 1.8 * m, SILVER),
+            _ => draw_circle_lines(p.x, p.y, r, 1.8 * m, SILVER),
         }
         match gem {
             Some(_) if j == 0 && seeded.is_some() => {}
-            Some(g) => jw.draw(*g, p, 12.0 * m, now, 4320 + j as u32, Pose::default()),
-            None => icon::draw(Icon::Sparkle, p, 34.0 * m, WHITE),
+            Some(g) => jw.draw(*g, p, 12.0 * m * sc, now, 4320 + j as u32, Pose::default()),
+            None => icon::draw(Icon::Sparkle, p, 34.0 * m * sc, WHITE),
+        }
+        // par beaten (#1007): the seed's stamp gets a gold ring and a gold "bonus" above it
+        if j == 0 && paid.0.is_some() && pl.bonus && t >= 0.72 {
+            draw_arc(p.x, p.y, 48, 26.0 * m, 0.0, 2.0 * m, 360.0, GLOW_GOLD);
+            text(Style::Small.px(11.0 * m).tint(GLOW_GOLD), "bonus", p - vec2(0.0, 34.0 * m), 0.5);
         }
         // the reward counts up from 0 as the last stamp lands
         let shown = if gem.is_none() { format!("+{} spare sparks", win_reward(pl.spare, t)) } else { label.clone() };
-        text(Style::Label.px(13.0 * m).fit(&shown, if gem.is_none() { (120.0 * m).min(2.0 * (frame.right() - 8.0 * m - slot.x)) } else { 74.0 * m }).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
+        text(Style::Label.px(13.0 * m).fit(&shown, if gem.is_none() { (120.0 * m).min(2.0 * (frame.right() - 8.0 * m - slot.x)) } else { fit }).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
         stage::plain();
         let st = 0.72 + 0.16 * j as f32;
         let land = screen::win(t, st + 0.2, 0.3);
         if !screen::reduced() && land > 0.0 && land < 1.0 {
-            let k = 1.8 * m; // the mock's canvas px
+            let k = 1.8 * m * sc; // the mock's canvas px
             draw_circle_lines(p.x, p.y, (10.0 + 30.0 * land) * k, 2.0 * m, fade(GLOW_GOLD, 1.0 - land));
             for i in 0..6 {
                 let q = p + Vec2::from_angle(i as f32 * TAU / 6.0) * (8.0 + 26.0 * screen::out(land)) * k;
@@ -124,11 +138,13 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     stage::part(7, k.r(14.0, 560.0, 362.0, 200.0));
     // 6 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the plate (#366, #660)
     let next = k.r(36.0, 566.0, 318.0, 62.0);
-    // an empty bank can't cast the next level, so focus is the main plate and "next level" a link under it (#981)
-    let (plate, plate_ev) = main_plate(save.bank.moves);
-    let broke = plate_ev == Event::OpenFocus;
+    // an empty bank can't cast the next level, so focus is the main plate and "next level" a link under it (#981);
+    // so is a place worth a visit (#904), though Win's own plant locket already offers planting
+    let step = Some(save.win_step()).filter(|&s| s != Step::Plant).unwrap_or(Step::Play);
+    let (plate, plate_ev) = main_plate(save.bank.moves, step);
+    let displaced = plate_ev != Event::NextLevel;
     let next = Plate::new(next, plate, Gem::VIOLET).draw(jw);
-    let later = broke && Link::new("next level", k.p(350.0, 652.0), 13.0 * m, 1.0).draw().tapped;
+    let later = displaced && Link::new("next level", k.p(350.0, 652.0), 13.0 * m, 1.0).draw().tapped;
 
     // plant: the won seed's sprout, mint; garden: the castle the way home leads to, rose
     let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
@@ -156,7 +172,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     stage::part(8, Rect::new(0.0, 0.0, w, h));
     // Bumbleina and her cloud, centred as a pair between the lockets (#660): she fades in, waves, and says so
     let appear = ((t - 0.25) / 0.4).clamp(0.0, 1.0);
-    chibi::draw_tinted(bee.art, chibi::Act::Win, k.r(78.0, 630.0, 136.0, 124.0), fade(WHITE, appear));
+    chibi::draw_tinted(bee, chibi::Act::Win, k.r(78.0, 630.0, 136.0, 124.0), fade(WHITE, appear));
     if t > 1.2 {
         let say = k.r(190.0, 664.0, 104.0, 46.0);
         screens::cloud(&k, say, &["we did it!"], say.y + say.h / 2.0 - 11.0 * m, // one line, centred in the cloud
@@ -180,9 +196,14 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     lockets.into_iter().find(|(r, _, why)| control::tap(*r, why.as_deref()).tapped).map(|(_, e, _)| e)
 }
 
-/// Win's main plate: "next level", or with an empty bank (Cast would only say "out of moves") BankEmpty's "focus together" (#981).
-pub(crate) fn main_plate(bank: u32) -> (&'static str, Event) {
-    if bank == 0 { ("focus together", Event::OpenFocus) } else { ("next level", Event::NextLevel) }
+/// Win's main plate: "next level", or with an empty bank (Cast would only say "out of moves") BankEmpty's "focus together" (#981),
+/// or the place `step` leads to (#904).
+pub(crate) fn main_plate(bank: u32, step: Step) -> (&'static str, Event) {
+    match (bank, step) {
+        (0, _) => ("focus together", Event::OpenFocus),
+        (_, Step::Play) => ("next level", Event::NextLevel),
+        _ => screens::house_map::step_plate(step),
+    }
 }
 
 /// What the won seed's locket says when the Garden couldn't plant it: its label and the line a tap answers, as
@@ -195,6 +216,12 @@ pub(crate) fn plant_gate(g: &coven_meta::garden::Garden) -> Option<(String, Stri
         return Some((format!("{} more {mint}", POUR - have), format!("we need more {mint} {MANA}! matching {mint} gems in a level makes it \u{2728}")));
     }
     g.free_pot().is_none().then(|| ("plots full".to_string(), "this plot is growing already \u{2728}".to_string()))
+}
+
+/// One stamp's ring radius and gem-label width at this pitch (mock px): the ring shrinks with the pitch, the label stays inside the frame (#995).
+fn stamp_size(pitch: f32, x: f32, frame: Rect, m: f32) -> (f32, f32) {
+    let room = 2.0 * ((x - frame.x).min(frame.right() - x) - 12.0 * m);
+    (23.0_f32.min(pitch / 2.0 - 2.0) * m, (74.0_f32.min(pitch * 2.0 - 8.0) * m).min(room))
 }
 
 /// The mana stamps: each paid colour with its own pay, biggest first (#979).
@@ -211,17 +238,45 @@ mod loot_tests {
 
     #[test]
     fn an_empty_bank_makes_focus_the_main_plate() {
-        assert_eq!(main_plate(0), ("focus together", Event::OpenFocus));
-        assert_eq!(main_plate(1), ("next level", Event::NextLevel));
+        let _serial = crate::ui::local::serial();
+        assert_eq!(main_plate(0, Step::Harvest(0)), ("focus together", Event::OpenFocus));
+        assert_eq!(main_plate(1, Step::Play), ("next level", Event::NextLevel));
+    }
+
+    #[test]
+    fn a_ready_bloom_makes_harvest_the_plate_only_on_the_third_win() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::new();
+        s.garden.pots = vec![Some(coven_meta::garden::Bud::Plant(coven_meta::garden::Species::Daisy))];
+        s.garden.blooms.push(coven_meta::bloom::Bloom { pot: 0, shimmer: false, new: false, seen: false });
+        s.wins_since_place = 2;
+        assert_eq!(main_plate(5, s.win_step()), ("next level", Event::NextLevel));
+        s.wins_since_place = 3;
+        assert_eq!(main_plate(5, s.win_step()), ("harvest", Event::OpenPotBloom(0)));
+    }
+
+    #[test]
+    fn eight_stamps_neither_overlap_nor_leave_the_frame() {
+        let _serial = crate::ui::local::serial();
+        let (m, frame, n) = (1.0, Rect::new(14.0, 92.0, 362.0, 664.0), 8.0_f32);
+        let pitch = 78.0_f32.min(330.0 / n);
+        for j in 0..8 {
+            let x = 195.0 + (j as f32 - (n - 1.0) / 2.0) * pitch;
+            let (r, fit) = stamp_size(pitch, x, frame, m);
+            assert!(2.0 * r <= pitch, "circles overlap at {j}");
+            assert!(x - fit / 2.0 >= frame.x + 12.0 && x + fit / 2.0 <= frame.right() - 12.0, "label {j} leaves the frame");
+        }
     }
 
     #[test]
     fn each_paid_colour_stamps_its_own_pay() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(mana_stamps([5, 3, 2, 2, 0, 0]), [(0, 5), (1, 3), (2, 2), (3, 2)]);
     }
 
     #[test]
     fn the_plant_locket_is_live_at_3_mint_with_a_plot_and_dead_otherwise() {
+        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![None], ..Garden::default() };
         g.mana[GREEN as usize] = POUR;
         assert!(plant_gate(&g).is_none());
@@ -233,10 +288,8 @@ mod loot_tests {
     }
 }
 
-thread_local! {
-    /// Win's clock the frame before, for the stamp sounds.
-    static STAMPED: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
-}
+/// Win's clock the frame before, for the stamp sounds.
+static STAMPED: Local<f32> = Local::new(0.0);
 /// The results whose stamp lands (0.92 + 0.16 s × j) between last frame's clock and this one's.
 pub(crate) fn stamps_crossed(prev: f32, t: f32, n: usize) -> Vec<usize> {
     (0..n).filter(|&j| (prev < 0.72 + 0.16 * j as f32 + 0.2) && t >= 0.72 + 0.16 * j as f32 + 0.2).collect()
@@ -268,6 +321,7 @@ mod cast_clock_tests {
 
     #[test]
     fn every_light_lands_before_the_cast_and_reduced_motion_rests_lit() {
+        let _serial = crate::ui::local::serial();
         assert!(LEAVE[5] + FLY <= GATHER);
         let t = cast_clock(99.0);
         assert_eq!(LEAVE.iter().filter(|&&s| t >= s + FLY).count(), 6);

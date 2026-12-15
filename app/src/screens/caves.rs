@@ -3,6 +3,7 @@
 //! crystal clusters in the walls, spores rising. A grown crystal's "use its magic" goes straight to the charm bench
 //! moment (#691). A ripe mushroom is picked into the pantry with the Garden's harvest moment.
 use super::garden::{GATHER, bud_name, gathered_colours, grown, harvest_moment, landings, locket_ground, produce};
+use crate::ui::local::Local;
 use super::place::{self, ease, pop};
 use super::*;
 use crate::plants::{Plants, Stage};
@@ -11,7 +12,6 @@ use coven_meta::caves::{self, Caves, CRYSTAL_NOOKS, NOOKS};
 use coven_meta::garden::{Bud, Crystal, POUR, PURPLE};
 use coven_meta::satchel::{NAMES, UNLOCK_AT};
 use coven_meta::Save;
-use std::cell::{Cell, RefCell};
 use super::sweep::{self, Sweep};
 
 const VIOLET: usize = PURPLE as usize;
@@ -27,32 +27,30 @@ const USE_AT: (f32, f32) = (278.0, 230.0);
 /// A moment running: (when, its nook, what it held, the charm it made; None is a mushroom picked).
 type Running = (f64, usize, Bud, Option<usize>);
 
-thread_local! {
-    static PICK: Cell<usize> = const { Cell::new(0) };
-    /// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
-    static OPEN: Cell<f64> = const { Cell::new(-9.0) };
-    static SWITCHED: Cell<f64> = const { Cell::new(-9.0) };
-    static MOMENT: Cell<Option<Running>> = const { Cell::new(None) };
-    /// The finger's sweep along the picker row, from its press to its release.
-    static SWEEPING: Cell<bool> = const { Cell::new(false) };
-    static SWEEP: RefCell<Option<Sweep>> = const { RefCell::new(None) };
-    /// Nooks just picked by a sweep, for their little pop: (when, nook).
-    static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
-    /// The first crystal a sweep set into the bench: (its nook, the crystal, the charm it made).
-    static SET: Cell<Option<(usize, Crystal, usize)>> = const { Cell::new(None) };
-    /// Little floats a sweep leaves on the lockets it crossed ("+1" a charm set, "+5 min" a nook helped): (when, nook, text).
-    static FLOATS: RefCell<Vec<(f64, usize, &'static str)>> = const { RefCell::new(Vec::new()) };
-    /// Nooks the running sweep helped along, for the `rush` log line.
-    static RUSHED: Cell<u32> = const { Cell::new(0) };
-    /// The screen just opened: the first frame picks the first nook with something ready.
-    static FRESH: Cell<bool> = const { Cell::new(false) };
-    /// The last tap on the hero: (when, whether it had nothing to do and so wiggles).
-    static HERO: Cell<(f64, bool)> = const { Cell::new((-9.0, false)) };
-    /// Desktop testing: the magic moment held at this many seconds in, on the picked nook.
-    static PINNED: Cell<Option<f32>> = const { Cell::new(None) };
-    /// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T).
-    static HELD: Cell<Option<f32>> = const { Cell::new(None) };
-}
+static PICK: Local<usize> = Local::new(0);
+/// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
+static OPEN: Local<f64> = Local::new(-9.0);
+static SWITCHED: Local<f64> = Local::new(-9.0);
+static MOMENT: Local<Option<Running>> = Local::new(None);
+/// The finger's sweep along the picker row, from its press to its release.
+static SWEEPING: Local<bool> = Local::new(false);
+static SWEEP: Local<Option<Sweep>> = Local::new(None);
+/// Nooks just picked by a sweep, for their little pop: (when, nook).
+static POPS: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
+/// The first crystal a sweep set into the bench: (its nook, the crystal, the charm it made).
+static SET: Local<Option<(usize, Crystal, usize)>> = Local::new(None);
+/// Little floats a sweep leaves on the lockets it crossed ("+1" a charm set, "+5 min" a nook helped): (when, nook, text).
+static FLOATS: Local<Vec<(f64, usize, &'static str)>> = Local::new(Vec::new());
+/// Nooks the running sweep helped along, for the `rush` log line.
+static RUSHED: Local<u32> = Local::new(0);
+/// The screen just opened: the first frame picks the first nook with something ready.
+static FRESH: Local<bool> = Local::new(false);
+/// The last tap on the hero: (when, whether it had nothing to do and so wiggles).
+static HERO: Local<(f64, bool)> = Local::new((-9.0, false));
+/// Desktop testing: the magic moment held at this many seconds in, on the picked nook.
+static PINNED: Local<Option<f32>> = Local::new(None);
+/// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T).
+static HELD: Local<Option<f32>> = Local::new(None);
 
 /// The Caves are opening: their lockets bloom in and the nook pops in from now (or held `held` seconds in, for shots).
 pub fn open(held: Option<f32>) {
@@ -97,8 +95,9 @@ fn plaque_text(save: &Save, i: usize) -> (String, String) {
     let n = c.nooks[i];
     let name = n.bud.map_or(if i < CRYSTAL_NOOKS { "crystal nook" } else { "mushroom nook" }.to_string(), bud_name);
     if let Some(lv) = c.sleeps_till(i, save.progress.level(), &save.satchel.unlocked) {
-        // a crystal nook waits on the map level a charm wakes at, a mushroom nook on her (focus) level
-        return (name, format!("napping till {}level {lv} \u{2728}", if i < CRYSTAL_NOOKS { "map " } else { "" }));
+        // a crystal nook waits on the puzzle level a charm wakes at, a mushroom nook on her moon (#879)
+        let mins = coven_meta::xp::xp_for(lv).saturating_sub(save.progress.xp).div_ceil(coven_meta::xp::XP_PER_MINUTE);
+        return (name, if i < CRYSTAL_NOOKS { format!("napping till level {lv} \u{2728}") } else { format!("napping till moon {lv} \u{b7} {mins} more focus minutes \u{2728}") });
     }
     let line = match (n.bud, c.left(i)) {
         (None, _) if i < CRYSTAL_NOOKS => format!("pour {} {MANA} to grow a crystal", colour_name(PURPLE)),
@@ -204,8 +203,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             continue;
         }
         if let Some(lv) = save.caves.sleeps_till(i, level, &save.satchel.unlocked) {
-            let why = if i < CRYSTAL_NOOKS { format!("crystals start growing once a charm wakes at map level {lv} \u{2728}") } else { format!("mushroom seeds start at lv {lv}, so this nook naps till then \u{2728}") };
-            place::sleeping(jw, c, r, &if i < CRYSTAL_NOOKS { format!("map lv {lv}") } else { format!("lv {lv}") }, &why, m);
+            let why = if i < CRYSTAL_NOOKS { format!("crystals start growing once a charm wakes at level {lv} \u{2728}") } else { format!("mushroom seeds start at moon {lv}, so this nook naps till then \u{2728}") };
+            place::sleeping(jw, c, r, &if i < CRYSTAL_NOOKS { format!("level {lv}") } else { format!("moon {lv}") }, i >= CRYSTAL_NOOKS, &why, m);
             continue;
         }
         let n = save.caves.nooks[i];
@@ -408,7 +407,7 @@ fn act(save: &mut Save, store: &Store, i: usize) {
             }
             None => {
                 crate::log::log("plate_refused", "reason=no_charm");
-                why_not(&format!("the charm bench is napping till map level {} \u{2728}", caves::charms_wake()));
+                why_not(&format!("the charm bench is napping till level {} \u{2728}", caves::charms_wake()));
             }
         },
         (Some(b), true) if save.caves.pick(i, &mut save.garden).is_some() => {
@@ -563,7 +562,7 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, art: [&Plants; 3], bud: Option<Bud>, sta
     }
     let h = 160.0 * m * (1.0 + (now * 1.4).sin() * 0.008) * arrive * regrow * press;
     match bud {
-        Some(b) if h > 1.0 => grown(art, b, stage, seat, super::pot_sheet::bloom_h_fit(art, b, h, 220.0 * m)),
+        Some(b) if h > 1.0 => grown(art, b, stage, seat, super::cup::bloom_h_fit(art, b, h, 220.0 * m)),
         Some(_) => {}
         None => jewel::sparkle(heart, 16.0 * m * (0.7 + 0.3 * (now * 2.0).sin()) * arrive, now * 20.0, fade(WHITE, 0.85)),
     }
@@ -631,7 +630,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, charm: usize, t: f3
     if s > 0.0 && rr > 0.5 {
         let p = heart.lerp(bench, ease((t - t0) / 0.4));
         let awake = save.satchel.unlocked[charm];
-        let why = format!("the {} is napping till map level {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]);
+        let why = format!("the {} is napping till level {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]);
         let state = if awake { State::Normal } else { State::Locked { why: &why, at_level: None } };
         // nothing waits for a tap here, so the bench stays asleep: it must not squash or tick mid-pour (#877)
         control::asleep(true, || Locket::new(p, rr, 2).ring(t > 1.4).state(state).draw(jw, &|q| jw.item(charm, q, rr * 0.72, now)));
@@ -639,7 +638,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, charm: usize, t: f3
             jw.glow(p, rr * 2.2, fade(STARSHINE, 0.5 * brim));
             draw_arc(p.x, p.y, 40, rr + 5.0 * m, -90.0, 2.6 * m, 360.0 * brim, STARSHINE);
         }
-        let label = if awake { USES.to_string() } else { format!("{USES} \u{b7} map lv {}", UNLOCK_AT[charm]) };
+        let label = if awake { USES.to_string() } else { format!("{USES} \u{b7} level {}", UNLOCK_AT[charm]) };
         // the bench's label steps aside for its "+1" as it bursts
         let la = ease((t - t0 - 0.2) / 0.3) * (1.0 - ease((t - 2.7) / 0.2));
         text(Style::Caption.px(12.0 * m).tint(fade(if awake { SILVER } else { LABEL }, la)), &label, vec2(p.x, p.y + rr + 18.0 * m), 0.5);
@@ -685,9 +684,10 @@ mod tests {
 
     #[test]
     fn the_plaque_and_plate_say_what_each_nook_is_doing() {
+        let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         assert_eq!((todo(&s, 0), todo(&s, 3)), (None, None), "no charm and no mushroom seeds yet: both nooks nap");
-        assert_eq!(plaque_text(&s, 3).1, format!("napping till level {} \u{2728}", caves::mushrooms_wake()));
+        assert_eq!(plaque_text(&s, 3).1, format!("napping till moon {} \u{b7} {} more focus minutes \u{2728}", caves::mushrooms_wake(), coven_meta::xp::xp_for(caves::mushrooms_wake()).div_ceil(coven_meta::xp::XP_PER_MINUTE)));
         s.satchel.unlock(u32::MAX);
         s.progress.xp = coven_meta::xp::xp_for(caves::mushrooms_wake());
         assert_eq!(plaque_text(&s, 3).1, "win a level for a chance at a mushroom seed \u{2728}");
@@ -717,6 +717,7 @@ mod tests {
 
     #[test]
     fn it_opens_on_the_first_nook_with_something_ready() {
+        let _serial = crate::ui::local::serial();
         let s = grown_save();
         assert_eq!(first_ready(&s.caves, 3), 1);
         assert_eq!(first_ready(&Save::new().caves, 3), 3, "nothing ready keeps the last pick");
@@ -724,12 +725,14 @@ mod tests {
 
     #[test]
     fn a_hero_tap_has_the_plates_job_on_a_grown_crystal_or_mushroom_and_none_while_growing() {
+        let _serial = crate::ui::local::serial();
         let s = grown_save();
         assert_eq!((todo(&s, 1), todo(&s, 4), todo(&s, 3)), (Some("use its magic"), Some("pick it"), None));
     }
 
     #[test]
     fn a_sweep_sets_every_crystal_picks_mushrooms_and_helps_growing_nooks() {
+        let _serial = crate::ui::local::serial();
         let mut s = grown_save();
         s.garden.mana[VIOLET] = 1;
         let before: u32 = s.satchel.uses.iter().sum();
@@ -742,6 +745,7 @@ mod tests {
 
     #[test]
     fn a_crystal_only_sweep_floats_one_plus_one_per_crystal_sets_the_first_and_rushes_nothing() {
+        let _serial = crate::ui::local::serial();
         let mut s = grown_save();
         s.caves.nooks[3] = Nook::default();
         s.caves.nooks[4] = Nook::default();
@@ -763,6 +767,7 @@ mod tests {
 
     #[test]
     fn a_swipe_from_a_growing_nook_turns_the_page_but_a_running_sweep_helps_it() {
+        let _serial = crate::ui::local::serial();
         let mut s = grown_save();
         s.garden.mana[VIOLET] = 1;
         assert!(!starts_sweep(&s, 3) && sweeps(&s, 3), "growing: no sweep starts there, but one crossing it helps");

@@ -1,13 +1,15 @@
 //! "Barn" (#438): the awake animals on the shape the places share (`place`). The picked animal's stall fills the arch:
 //! plank walls, a moonlit window, straw, a hay bale, the lantern with its ring of focus minutes, the animal and its
 //! basket. A sweep or a tap collects the whole basket; the plate lights the lantern; collecting plays a 1.5 s moment that flies the items to the pantry.
+pub(crate) mod homecoming;
+
 use super::place::{self, ease, pop};
+use crate::ui::local::Local;
 use super::*;
 use crate::store::Store;
 use coven_meta::barn::{Animal, Barn, Stall, LIGHT_COST, SUN};
 use coven_meta::Save;
 use super::sweep::{self, over_locket, Sweep};
-use std::cell::{Cell, RefCell};
 
 /// The collect moment is drawn on a 3.6 s timeline for one item (it lands at `LAND`) but runs `SECS` real seconds,
 /// the basket's items leaving `GAP` timeline seconds apart (0.15 s real).
@@ -26,27 +28,27 @@ pub(crate) const NAMES: [&str; 4] = ["Pip", "Clover", "the Hums", "Nimbus"];
 const ANIMAL_GROUND: [f32; 4] = [0.878, 0.931, 0.871, 0.886];
 const GOOD_GROUND: [f32; 4] = [0.84, 1.0, 1.0, 1.0];
 
+static PICK: Local<usize> = Local::new(0);
+/// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
+static OPEN: Local<f64> = Local::new(-9.0);
+/// The animal shown before, and when the pick changed, for the cross-fade.
+static SWITCHED: Local<(usize, f64)> = Local::new((0, -9.0));
+/// When the animal was last tapped, for its happy hop.
+static HOPPED: Local<f64> = Local::new(-9.0);
+/// When the hero was last tapped (#701): its 80 ms press-down, and a wiggle when the tap had nothing to do.
+static PRESSED: Local<(f64, bool)> = Local::new((-9.0, false));
+/// The collect moment running: (when it began, whose, how many items).
+static MOMENT: Local<Option<(f64, Animal, u32)>> = Local::new(None);
+/// A drag along the picker (#684) and what it has collected so far.
+static SWEEP: Local<Option<Sweep>> = Local::new(None);
+static GOT: Local<Vec<(Animal, u32)>> = Local::new(Vec::new());
+/// Lockets just collected by a sweep, for their little pop: (when, locket).
+static POPS: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
+/// Desktop testing: the moment held at this many seconds in, on the picked animal.
+static PINNED: Local<Option<f32>> = Local::new(None);
+/// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T), so a hidden window's frame rate can't skew it.
+static HELD: Local<Option<f32>> = Local::new(None);
 thread_local! {
-    static PICK: Cell<usize> = const { Cell::new(0) };
-    /// When the screen opened (a launch straight into it counts as long ago, so it shows settled).
-    static OPEN: Cell<f64> = const { Cell::new(-9.0) };
-    /// The animal shown before, and when the pick changed, for the cross-fade.
-    static SWITCHED: Cell<(usize, f64)> = const { Cell::new((0, -9.0)) };
-    /// When the animal was last tapped, for its happy hop.
-    static HOPPED: Cell<f64> = const { Cell::new(-9.0) };
-    /// When the hero was last tapped (#701): its 80 ms press-down, and a wiggle when the tap had nothing to do.
-    static PRESSED: Cell<(f64, bool)> = const { Cell::new((-9.0, false)) };
-    /// The collect moment running: (when it began, whose, how many items).
-    static MOMENT: Cell<Option<(f64, Animal, u32)>> = const { Cell::new(None) };
-    /// A drag along the picker (#684) and what it has collected so far.
-    static SWEEP: RefCell<Option<Sweep>> = const { RefCell::new(None) };
-    static GOT: RefCell<Vec<(Animal, u32)>> = const { RefCell::new(Vec::new()) };
-    /// Lockets just collected by a sweep, for their little pop: (when, locket).
-    static POPS: RefCell<Vec<(f64, usize)>> = const { RefCell::new(Vec::new()) };
-    /// Desktop testing: the moment held at this many seconds in, on the picked animal.
-    static PINNED: Cell<Option<f32>> = const { Cell::new(None) };
-    /// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T), so a hidden window's frame rate can't skew it.
-    static HELD: Cell<Option<f32>> = const { Cell::new(None) };
     /// The animals (hen, cow, hive, sheep), then their goods (egg, milk, honey, wool).
     static ART: [Texture2D; 8] = [
         include_bytes!("../../art/barn/hen.png").as_slice(),
@@ -81,7 +83,7 @@ fn line(a: Animal, s: Stall, sun: u32) -> String {
         (b, _) if b >= a.basket() => "basket full \u{2728}".into(),
         (1.., _) => format!("{} waiting", a.makes()),
         (_, 0) => format!("{sun}/{LIGHT_COST} {} to light", colour_name(SUN)),
-        _ => format!("{} in {} min", a.makes(), a.minutes() - s.done_min),
+        _ => format!("{} in {} focused min", a.makes(), a.minutes() - s.done_min),
     }
 }
 
@@ -238,7 +240,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
                 PICK.set(i);
             }
         } else if let (Some(lv), true) = (sleeping, i == awake.len()) {
-            place::sleeping(jw, c, r, &format!("lv {lv}"), &format!("someone new is coming at lv {lv}! \u{2728}"), m);
+            place::sleeping(jw, c, r, &format!("moon {lv}"), true, &format!("someone new is coming at moon {lv}! \u{2728}"), m);
         } else {
             door(jw, &k, c, r, now);
         }
@@ -284,7 +286,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels) -> Option<Event> {
             if level >= coven_meta::kitchen::wakes() {
                 ev = Some(Event::OpenKitchen); // the Kitchen cooks with these goods
             } else {
-                why_not(&format!("eggs keep for the kitchen, it wakes at lv {} \u{2728}", coven_meta::kitchen::wakes()));
+                why_not(&format!("eggs keep for the kitchen, it wakes at moon {} \u{2728}", coven_meta::kitchen::wakes()));
             }
         }
     }
@@ -320,14 +322,57 @@ fn basket_at(r: Rect, m: f32) -> Vec2 {
 #[allow(clippy::too_many_arguments)]
 fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: Option<f32>, e: f32, now: f32) -> bool {
     let m = k.m;
-    let lit = s.lit > 0;
     let pts = lancet_pts(r);
+    stall_back(jw, &pts, r, fill(who, s), s.lit > 0, t, m, now);
+    // the animal: the gentlest breath; a squash and two hops in the moment; a happy hop when tapped (no stat changes);
+    // picking another cross-fades them
+    let (squash, hop) = t.map_or((0.0, 0.0), |t| {
+        let sq = (1.0 - ((t - 0.5) / 0.2).abs()).max(0.0) * 0.06 - (1.0 - ((t - 0.78) / 0.12).abs()).max(0.0) * 0.04;
+        let hop = ((t - 0.85) / 0.45).clamp(0.0, 1.0);
+        let hop2 = ((t - 1.3) / 0.3).clamp(0.0, 1.0);
+        (sq, (hop * std::f32::consts::PI).sin() * 12.0 + (hop2 * std::f32::consts::PI).sin() * 5.0)
+    });
+    let hop = hop + (((get_time() - HOPPED.get()) as f32 / 0.45).clamp(0.0, 1.0) * std::f32::consts::PI).sin() * 10.0;
+    let breath = (now * 1.4).sin() * 0.008;
+    let arrive = pop(e, 0.45, 0.45);
+    let (prev, at) = SWITCHED.get();
+    let su = ((get_time() - at) / 0.32).clamp(0.0, 1.0) as f32;
+    let foot = vec2(r.center().x - 22.0 * m, r.bottom() - 54.0 * m);
+    let animal_tap = t.is_none() && tapped(Rect::new(foot.x - 70.0 * m, foot.y - 150.0 * m, 140.0 * m, 150.0 * m));
+    let hero_tap = t.is_none() && (animal_tap || tapped(round_hit(basket_at(r, m) - vec2(0.0, 10.0 * m), 40.0 * m)));
+    if animal_tap && shown > 0 {
+        HOPPED.set(get_time()); // hops and collects
+    }
+    if hero_tap {
+        PRESSED.set((get_time(), shown == 0 && s.lit > 0)); // a dark lantern lights, so it doesn't wiggle
+    }
+    let (at, idle_tap) = PRESSED.get();
+    let (press, wiggle) = place::press(at, idle_tap);
+    let wiggle = wiggle * m;
+    draw_ellipse(foot.x, foot.y - 4.0 * m, 82.0 * m * (1.0 - hop / 60.0), 12.0 * m, 0.0, fade(BLACK, 0.22));
+    if su < 1.0 {
+        beast(Animal::ALL[prev], foot, 190.0 * m * (1.0 + 0.04 * su), 0.0, 0.0, 1.0 - su);
+    }
+    beast(who, foot + vec2(wiggle, -hop * m), 190.0 * m * press * (0.92 + 0.08 * ease(su)) * arrive, squash, breath, ease(su) * arrive.min(1.0));
+    if su < 1.0 {
+        for i in 0..8 {
+            let q = foot + vec2(0.0, -80.0 * m) + Vec2::from_angle(i as f32 * TAU / 8.0) * (40.0 + 50.0 * su) * m;
+            jewel::sparkle(q, 7.0 * m * (1.0 - su), 0.0, fade(WHITE, 1.0 - su));
+        }
+    }
+    basket(r, who, shown, m);
+    place::hero_frame(jw, &pts, SUN as usize, m, now);
+    hero_tap
+}
+
+#[allow(clippy::too_many_arguments)]
+fn stall_back(jw: &Jewels, pts: &[Vec2], r: Rect, f: f32, lit: bool, t: Option<f32>, m: f32, now: f32) {
     let shoulder = r.y + r.w * 0.62;
     let floor = r.bottom() - 84.0 * m;
     let lc = vec2(r.center().x, r.y + 92.0 * m);
     jw.glow(r.center(), r.w * 0.95, fade(if lit { LAMP } else { PINK }, 0.22));
     // the back wall: night purple at the top to deep plum, warmed toward rose where a lit lantern reaches
-    place::hero_fill(r, &pts, |p| {
+    place::hero_fill(r, pts, |p| {
         let warm = if lit { (1.0 - p.distance(lc) / (r.h * 0.8)).clamp(0.0, 1.0) } else { 0.0 };
         mix(mix(WALL_TOP, WALL_LOW, ((p.y - r.y) / r.h).clamp(0.0, 1.0)), WALL_WARM, 0.45 * warm)
     });
@@ -386,7 +431,6 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: O
         draw_ellipse(lc.x, floor + 18.0 * m, 110.0 * m * flick, 16.0 * m, 0.0, fade(LAMP, 0.12)); // its pool of light
     }
     let ring_r = 34.0 * m;
-    let f = fill(who, s);
     for i in 0..24 {
         let p = lc + Vec2::from_angle(-std::f32::consts::FRAC_PI_2 + i as f32 * TAU / 24.0) * ring_r;
         let on = (i as f32 + 0.5) / 24.0 <= f;
@@ -425,42 +469,9 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: O
             draw_circle(p.x, p.y, 1.1 * m, fade(EMBER, (u * std::f32::consts::PI).sin() * 0.55));
         }
     }
-    // the animal: the gentlest breath; a squash and two hops in the moment; a happy hop when tapped (no stat changes);
-    // picking another cross-fades them
-    let (squash, hop) = t.map_or((0.0, 0.0), |t| {
-        let sq = (1.0 - ((t - 0.5) / 0.2).abs()).max(0.0) * 0.06 - (1.0 - ((t - 0.78) / 0.12).abs()).max(0.0) * 0.04;
-        let hop = ((t - 0.85) / 0.45).clamp(0.0, 1.0);
-        let hop2 = ((t - 1.3) / 0.3).clamp(0.0, 1.0);
-        (sq, (hop * std::f32::consts::PI).sin() * 12.0 + (hop2 * std::f32::consts::PI).sin() * 5.0)
-    });
-    let hop = hop + (((get_time() - HOPPED.get()) as f32 / 0.45).clamp(0.0, 1.0) * std::f32::consts::PI).sin() * 10.0;
-    let breath = (now * 1.4).sin() * 0.008;
-    let arrive = pop(e, 0.45, 0.45);
-    let (prev, at) = SWITCHED.get();
-    let su = ((get_time() - at) / 0.32).clamp(0.0, 1.0) as f32;
-    let foot = vec2(r.center().x - 22.0 * m, floor + 30.0 * m);
-    let animal_tap = t.is_none() && tapped(Rect::new(foot.x - 70.0 * m, foot.y - 150.0 * m, 140.0 * m, 150.0 * m));
-    let hero_tap = t.is_none() && (animal_tap || tapped(round_hit(basket_at(r, m) - vec2(0.0, 10.0 * m), 40.0 * m)));
-    if animal_tap && shown > 0 {
-        HOPPED.set(get_time()); // hops and collects
-    }
-    if hero_tap {
-        PRESSED.set((get_time(), shown == 0 && s.lit > 0)); // a dark lantern lights, so it doesn't wiggle
-    }
-    let (at, idle_tap) = PRESSED.get();
-    let (press, wiggle) = place::press(at, idle_tap);
-    let wiggle = wiggle * m;
-    draw_ellipse(foot.x, foot.y - 4.0 * m, 82.0 * m * (1.0 - hop / 60.0), 12.0 * m, 0.0, fade(BLACK, 0.22));
-    if su < 1.0 {
-        beast(Animal::ALL[prev], foot, 190.0 * m * (1.0 + 0.04 * su), 0.0, 0.0, 1.0 - su);
-    }
-    beast(who, foot + vec2(wiggle, -hop * m), 190.0 * m * press * (0.92 + 0.08 * ease(su)) * arrive, squash, breath, ease(su) * arrive.min(1.0));
-    if su < 1.0 {
-        for i in 0..8 {
-            let q = foot + vec2(0.0, -80.0 * m) + Vec2::from_angle(i as f32 * TAU / 8.0) * (40.0 + 50.0 * su) * m;
-            jewel::sparkle(q, 7.0 * m * (1.0 - su), 0.0, fade(WHITE, 1.0 - su));
-        }
-    }
+}
+
+fn basket(r: Rect, who: Animal, shown: u32, m: f32) {
     // the woven basket front right, its goods peeking out
     let bc = basket_at(r, m);
     for j in 0..shown {
@@ -486,8 +497,6 @@ fn stall(jw: &Jewels, k: &Mock, r: Rect, who: Animal, s: Stall, shown: u32, t: O
     }
     draw_ellipse(bc.x, top, w0 / 2.0 + 1.5 * m, 5.5 * m, 0.0, OUTLINE);
     draw_ellipse(bc.x, top, w0 / 2.0, 4.0 * m, 0.0, PAIL_RIM);
-    place::hero_frame(jw, &pts, SUN as usize, m, now);
-    hero_tap
 }
 
 /// An animal with its painted grass trimmed off, its feet at `foot`, `w` wide. `squash` > 0 squashes, `breath`
@@ -501,6 +510,15 @@ fn beast(who: Animal, foot: Vec2, w: f32, squash: f32, breath: f32, a: f32) {
         let (dw, dh) = (w * sx, w * keep / t.width() * sy);
         let source = Some(Rect::new(0.0, 0.0, t.width(), keep));
         draw_texture_ex(t, foot.x - dw / 2.0, foot.y - dh, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(dw, dh)), source, ..Default::default() });
+    });
+}
+
+/// `who`'s whole picture centred on `c`, `h` tall (the coop study's hen).
+pub(super) fn portrait(who: Animal, c: Vec2, h: f32, a: f32) {
+    ART.with(|t| {
+        let t = &t[who as usize];
+        let w = h * t.width() / t.height();
+        draw_texture_ex(t, c.x - w / 2.0, c.y - h / 2.0, fade(WHITE, a), DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
     });
 }
 
@@ -630,10 +648,11 @@ mod tests {
 
     #[test]
     fn the_plaque_says_what_the_animal_is_doing() {
+        let _serial = crate::ui::local::serial();
         let hen = Animal::Hen;
         assert_eq!(line(hen, Stall::default(), 1), "1/3 sun to light");
         assert!(!line(hen, Stall::default(), 1).contains("light the lantern"), "the plate says that");
-        assert_eq!(line(hen, Stall { lit: 3, done_min: 19, basket: 0 }, 0), "egg in 6 min");
+        assert_eq!(line(hen, Stall { lit: 3, done_min: 19, basket: 0 }, 0), "egg in 6 focused min");
         assert_eq!(line(Animal::Cow, Stall { lit: 2, done_min: 0, basket: 1 }, 0), "milk waiting");
         assert_eq!(line(hen, Stall { lit: 0, done_min: 0, basket: 3 }, 0), "basket full \u{2728}");
         assert_eq!(fill(hen, Stall { lit: 0, done_min: 10, basket: 0 }), 0.0, "a dark lantern shows no progress");
@@ -641,6 +660,7 @@ mod tests {
 
     #[test]
     fn the_hero_tap_collects_and_does_nothing_on_an_empty_basket() {
+        let _serial = crate::ui::local::serial();
         let ready = Stall { lit: 3, done_min: 0, basket: 2 };
         let empty = Stall { lit: 3, done_min: 5, basket: 0 };
         assert!(collects(ready, true));
@@ -654,6 +674,7 @@ mod tests {
 
     #[test]
     fn a_sweep_only_crosses_full_lockets_and_collects_each_basket_once() {
+        let _serial = crate::ui::local::serial();
         let k = Mock { o: Vec2::ZERO, m: 1.0 };
         let centre = |i: usize| lockets(&k, i);
         let full = [true, false, true];

@@ -767,6 +767,7 @@ mod tests {
 
     #[test]
     fn every_effect_is_gone_at_the_end() {
+        let _serial = crate::ui::local::serial();
         for fx in all() {
             assert!(fx.alphas(1.0).iter().all(|&a| a <= 0.01), "{fx:?} still shows at p=1: {:?}", fx.alphas(1.0));
         }
@@ -774,6 +775,7 @@ mod tests {
 
     #[test]
     fn the_local_fades_are_gone_at_the_end() {
+        let _serial = crate::ui::local::serial();
         for a in [glug_slosh(1.0), glug_pulse(1.0), jar_tail(1.0), stone_crest(1.0), charm_pendant(1.0), hat_fade(1.0)] {
             assert!(a <= 0.01, "a locally computed fade still shows at p=1: {a}");
         }
@@ -781,6 +783,7 @@ mod tests {
 
     #[test]
     fn every_effect_has_a_positive_duration() {
+        let _serial = crate::ui::local::serial();
         assert!(all().iter().all(|f| f.secs() > 0.0 && f.secs() <= 2.5));
     }
 }

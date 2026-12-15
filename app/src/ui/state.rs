@@ -2,8 +2,8 @@
 //! Selected, Disabled, Locked and Soon look the same on a pill, a locket, a tile and a row. Change a look here and
 //! every screen follows. A press squashes the control (`squash`); `control::tap` starts it and ticks.
 use crate::ui::{icon::{self, MOON_GLOW}, text::Style, theme::*};
+use crate::ui::local::Local;
 use crate::*;
-use std::cell::Cell;
 
 /// What a control is doing. `Disabled` and `Locked` carry the line a tap says (#230); `Locked` may carry the level that
 /// opens it; `Soon` is not made yet.
@@ -17,6 +17,8 @@ pub enum State<'a> {
     Pressed,
     Disabled { why: &'a str },
     Locked { why: &'a str, at_level: Option<u32> },
+    /// Locked until her moon (#879) reaches `at`: the same look, worded "moon N". Its tap line is the caller's.
+    Moon { at: Option<u32> },
     Soon,
 }
 
@@ -89,6 +91,7 @@ impl<'a> State<'a> {
             // the veil is the control's own shape, not a pill laid over it
             State::Disabled { .. } => shape.grown(1.0 * m).fill(HALO_DARK.with_alpha(0.55)),
             State::Locked { at_level, .. } => lock(shape, icon::Icon::Locked, WHITE, at_level.map(|n| format!("lv {n}")), m),
+            State::Moon { at } => lock(shape, icon::Icon::Locked, WHITE, at.map(|n| format!("moon {n}")), m),
             State::Soon => lock(shape, icon::Icon::Moon(icon::Phase::CRESCENT), MOON_GLOW, Some("soon".into()), m),
             State::Normal | State::Pressed => {}
         }
@@ -125,7 +128,7 @@ const PRESS_TO: f32 = 0.95;
 const SQUASH_SECS: f64 = 0.06;
 const SETTLE_SECS: f64 = 0.14;
 
-thread_local!(static PRESS: Cell<Option<(Vec2, f64)>> = const { Cell::new(None) });
+static PRESS: Local<Option<(Vec2, f64)>> = Local::new(None);
 
 /// A tap landed on the control centred at `c`: its squash starts. Called by `control::tap` only.
 pub(crate) fn press(c: Vec2) {
@@ -166,6 +169,7 @@ mod tests {
 
     #[test]
     fn a_press_squashes_to_95_in_60_ms_then_overshoots_and_settles() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(squash_at(-1.0), 1.0);
         assert!((squash_at(0.06) - 0.95).abs() < 1e-4);
         assert!(squash_at(0.03) < 1.0 && squash_at(0.03) > 0.95);
@@ -175,6 +179,7 @@ mod tests {
 
     #[test]
     fn only_blocked_states_say_why() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(State::Normal.why(), None);
         assert_eq!(State::Selected.why(), None);
         assert_eq!(State::Disabled { why: "no" }.why(), Some("no"));

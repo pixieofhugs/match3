@@ -7,7 +7,6 @@ pub mod apps;
 pub mod bank_empty;
 pub mod barn;
 pub mod coop_study;
-pub mod bloom;
 pub mod board;
 pub mod body_charms;
 pub mod break_over;
@@ -37,10 +36,12 @@ pub mod pause;
 pub mod onboard;
 pub mod place;
 pub mod poke;
-pub mod pot_sheet;
+pub mod cup;
 pub mod records;
 mod runes;
+pub mod home;
 pub mod reunion;
+pub mod save_unreadable;
 pub mod settings;
 pub mod stop_nudge;
 pub mod stats;
@@ -50,7 +51,7 @@ pub mod thoughts;
 pub mod wardrobe;
 pub mod win;
 
-pub use coven_meta::garden::{name as colour_name, GEM_NAMES, MANA};
+pub use coven_meta::garden::{name as colour_name, MANA};
 pub use crate::ui::voice::*;
 
 /// A filled quad whose near edge `a`–`b` is `ca` and far edge `c`–`d` is `cd` (corners in order a, b, c, d).
@@ -109,15 +110,6 @@ fn arch(jw: &Jewels, r: Rect, m: f32) {
     jw.glow(vec2(r.center().x, r.y + r.h * 0.35), r.w * 0.75, GLOW_LAVENDER.with_alpha(0.3));
 }
 
-/// Light rays turning about `at` once every 60s (Bloom, ElementIntro).
-fn rays(at: Vec2, width: f32, len: f32, now: f32) {
-    for i in 0..9 {
-        let a = (i as f32 * 40.0).to_radians() + now * TAU / 60.0;
-        let (d, n) = (Vec2::from_angle(a + TAU / 4.0), Vec2::from_angle(a) * width / 2.0);
-        quad(at - n, at + n, at + n + d * len, at - n + d * len, SILVER_LINE.with_alpha(0.22), SILVER_LINE.with_alpha(0.0));
-    }
-}
-
 /// A bottom sheet whose top edge is at mockup y `top`; it runs past the bottom so only its top corners show.
 fn sheet(k: &Mock, top: f32) {
     sv(k.r(0.0, top, 390.0, 900.0 - top), 28.0 * k.m, k.m);
@@ -141,6 +133,7 @@ mod tests {
 
     #[test]
     fn outside_is_the_dimmed_area_minus_keep() {
+        let _serial = crate::ui::local::serial();
         let none = Rect::default();
         assert!(outside(vec2(10.0, 99.0), 100.0, none));
         assert!(!outside(vec2(10.0, 100.0), 100.0, none));

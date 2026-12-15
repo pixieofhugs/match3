@@ -127,6 +127,7 @@ mod crop_tests {
 
     #[test]
     fn crop_cases() {
+        let _serial = crate::ui::local::serial();
         let (at, px) = (Rect::new(10.0, 20.0, 40.0, 80.0), vec2(100.0, 200.0));
         let (v, src) = crop(at, Rect::new(-1e6, -1e6, 2e6, 2e6), px).unwrap();
         assert_eq!((v, src), (at, Rect::new(0.0, 0.0, 100.0, 200.0)));

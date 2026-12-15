@@ -3,9 +3,9 @@
 //! the mist; the House is a cottage on a cloud with a witch-hat roof and a lit window per room. A place opens its
 //! screen, sleeps dotted until its level, or breathes a lantern glow when something there is ready (#592).
 use super::*;
+use crate::ui::local::Local;
 use crate::ui::light::{arc, ease, light};
 use coven_meta::xp::{level_of, Unlock};
-use std::cell::Cell;
 use std::f32::consts::PI;
 
 /// A spot: the place's name, its drawing's centre in mock px, and the drawing's scale.
@@ -41,11 +41,25 @@ pub fn ready(name: &str, s: &coven_meta::Save) -> bool {
     use focus_done::Place;
     let g = &s.garden;
     match name {
-        "garden" => (0..g.pots.len()).any(|i| g.pots[i].is_some() && g.bloom_in(i).is_some()),
+        "garden" => g.ready_pot().is_some(),
         "kitchen" => Place::Kitchen.ready(s),
         "caves" => Place::Caves.ready(s),
         "barn" => Place::Barn.ready(s),
         _ => false,
+    }
+}
+
+/// The big plate's word and tap for `step` (#904); Play is the caller's own "next level" or "play".
+pub fn step_plate(step: coven_meta::next::Step) -> (&'static str, Event) {
+    use coven_meta::next::Step::*;
+    match step {
+        Play => ("play", Event::OpenLevel),
+        Kitchen => ("collect dinner", Event::OpenKitchen),
+        Harvest(pot) => ("harvest", Event::OpenPotBloom(pot)),
+        Plant => ("plant", Event::OpenPot),
+        Feed => ("feed", Event::OpenFeed),
+        Barn => ("collect", Event::OpenBarn),
+        Caves => ("collect", Event::OpenCaves),
     }
 }
 
@@ -59,10 +73,8 @@ fn awake(name: &'static str, level: u32) -> bool {
     level_of(Unlock::Place(name)).is_none_or(|lv| level >= lv)
 }
 
-thread_local! {
-    /// The draw-in's clock: when this page opened, and which page it was.
-    static OPENED: Cell<(f64, Option<Which>)> = const { Cell::new((0.0, None)) };
-}
+/// The draw-in's clock: when this page opened, and which page it was.
+static OPENED: Local<(f64, Option<Which>)> = Local::new((0.0, None));
 
 /// Seconds since this page opened: its page change restarts the draw-in each time it comes in. Reduced motion skips
 /// the draw-in.
@@ -170,7 +182,7 @@ pub(crate) fn colour(name: &str) -> Color {
         "garden" => Gem::MINT,
         "barn" => Gem::SUN,
         "kitchen" => Gem::AMBER,
-        "research" => Gem::ROSE,
+        "research" => Gem::SKY,
         "wardrobe" | "record player" => Gem::SKY,
         _ => Gem::VIOLET,
     }]
@@ -182,19 +194,48 @@ fn status(name: &str, s: &coven_meta::Save, lit: bool) -> String {
     match name {
         "garden" if lit => format!("{} ready to pick", (0..g.pots.len()).filter(|&i| g.pots[i].is_some() && g.bloom_in(i).is_some()).count()),
         "garden" => match g.pots.iter().filter(|p| p.is_some()).count() {
+            0 if g.seeds.is_empty() => "win a level for a seed".into(),
             0 => "plant a seed".into(),
             n => format!("{n} growing"),
         },
         "kitchen" if lit => "dinner's ready".into(),
-        "barn" | "caves" if lit => "ready to collect".into(),
+        "kitchen" => match s.kitchen.burners.iter().filter(|b| b.dish.is_some()).count() {
+            0 => "all quiet".into(),
+            n => format!("{n} cooking"),
+        },
+        "barn" | "caves" if ready(name, s) => "ready to collect".into(),
+        "barn" => match dark_lanterns(s).as_slice() {
+            [] => "all quiet".into(),
+            [a] => format!("{}'s lantern is dark", super::barn::NAMES[*a as usize]),
+            d => format!("{} lanterns dark", d.len()),
+        },
+        "caves" if nook_fillable(s) => "a nook is empty".into(),
+        "wardrobe" => format!("wearing {}", super::wardrobe::name_of(chibi::Art::worn(&s.bumbleina.clone().unwrap_or_default()))),
+        "record player" => format!("{} records", s.records.stack(coven_meta::records::HOME).len()),
         _ => "all quiet".into(),
     }
 }
 
-/// A sleeping place's tap bubble: how far off it is (one XP a focused minute), never the "wakes at lv N" label.
-fn wake_why(lv: u32, xp: u32) -> String {
+/// The arrived animals whose lantern is dark: they earn nothing until it is lit (#1026).
+fn dark_lanterns(s: &coven_meta::Save) -> Vec<coven_meta::barn::Animal> {
+    let lv = s.progress.level().max(coven_meta::barn::Animal::Hen.arrives());
+    coven_meta::barn::Barn::awake(lv).filter(|&a| s.barn.stall(a).lit == 0).collect()
+}
+
+/// Some empty Caves nook could be planted right now with what she holds.
+fn nook_fillable(s: &coven_meta::Save) -> bool {
+    (0..coven_meta::caves::NOOKS).any(|i| s.caves.clone().plant(i, &mut s.garden.clone(), 0, s.progress.level(), &s.satchel.unlocked).is_some())
+}
+
+/// The Barn's lantern is dark and she has the sun to light it, so the Map lights the Barn like a ready one.
+fn lightable(name: &str, s: &coven_meta::Save) -> bool {
+    name == "barn" && s.garden.mana[coven_meta::barn::SUN as usize] >= coven_meta::barn::LIGHT_COST && !dark_lanterns(s).is_empty()
+}
+
+/// A sleeping place's tap bubble: how far off it is (one XP a focused minute), never the "wakes at moon N" label.
+fn wake_why(lv: u32, xp: u32, focus_min: u32) -> String {
     match coven_meta::xp::xp_for(lv).saturating_sub(xp) {
-        0..=25 => "one more focus wakes it \u{2728}".into(),
+        n if n <= focus_min => "one more focus wakes it \u{2728}".into(),
         n => format!("{n} more focused minutes \u{2728}"),
     }
 }
@@ -207,7 +248,7 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
     let wakes = level_of(Unlock::Place(name)).filter(|_| !awake(name, s.progress.level()));
     let go = opens(name).filter(|_| wakes.is_none());
     let col = if go.is_some() { colour(name) } else { SILVER };
-    let lit = go.is_some() && ready(name, s);
+    let lit = go.is_some() && (ready(name, s) || lightable(name, s));
     if go.is_some() {
         jw.glow(c, 70.0 * sc * m, fade(col, 0.22 * (0.85 + 0.15 * (now * 1.3 + c.x * 0.05).sin()) * u));
     }
@@ -230,17 +271,17 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
     let (ty, t) = (c.y + if name == "research" { 54.0 } else { 64.0 * sc } * m, ease((u - 0.5) / 0.4));
     text(Style::SectionLabel.px(15.0 * m).tint(fade(if go.is_some() { CREAM } else { SILVER }, t)), name, vec2(c.x, ty), 0.5);
     let line = match (wakes, go) {
-        (Some(lv), _) => format!("wakes at lv {lv}"),
+        (Some(lv), _) => format!("wakes at moon {lv}"),
         (_, None) => "soon".into(),
-        _ => status(name, s, lit),
+        _ => status(name, s, lit && ready(name, s)),
     };
-    text(Style::Label.px(12.0 * m).tint(fade(if lit { LAMP } else { LABEL }, t)), &line, vec2(c.x, ty + 17.0 * m), 0.5);
+    text(Style::Label.px(12.0 * m).tint(fade(if lit || wakes.is_some() { LAMP } else { LABEL }, t)), &line, vec2(c.x, ty + 17.0 * m), 0.5);
     if go.is_none() {
         icon::draw(Icon::Moon(icon::Phase::CRESCENT), c + vec2(40.0, -40.0) * sc * m, 14.0 * m * t, fade(MOON_GLOW, t));
     }
     let r = Rect::new(c.x - 60.0 * sc * m, c.y - 60.0 * sc * m, 120.0 * sc * m, 140.0 * sc * m);
     let why = match (wakes, go) {
-        (Some(lv), _) => Some(wake_why(lv, s.progress.xp)),
+        (Some(lv), _) => Some(wake_why(lv, s.progress.xp, super::focus_setup::last_length(s))),
         (_, None) => Some(crate::ui::state::SOON_WHY.to_string()),
         _ => None,
     };
@@ -284,7 +325,7 @@ fn map(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, ev: &mut Option<Even
         dotted(&arc(c, r * m, r * 0.7 * m, PI, 2.0 * PI, 14), 5.0 * m, 1.0 * m, fade(SILVER, 0.4 * fog));
     }
     text(Style::SectionLabel.px(15.0 * m).tint(fade(SILVER, 0.6 * fog)), "? ? ?", mist + vec2(0.0, 18.0 * m), 0.5);
-    control::tap(Rect::new(mist.x - 50.0 * m, mist.y - 36.0 * m, 100.0 * m, 70.0 * m), Some("more places wake as you climb ✨"));
+    control::tap(Rect::new(mist.x - 50.0 * m, mist.y - 24.0 * m, 100.0 * m, 58.0 * m), Some("more places wake as you climb ✨"));
     for (i, &spot) in MAP.iter().enumerate() {
         // its isle: a soft cloud of light under it
         let sc = spot.3;
@@ -384,16 +425,57 @@ mod tests {
 
     #[test]
     fn a_sleeping_places_bubble_says_the_distance_not_the_label() {
+        let _serial = crate::ui::local::serial();
         let (lv, xp_lv) = (3, coven_meta::xp::xp_for(3));
-        assert_eq!(wake_why(lv, xp_lv - 22), "one more focus wakes it \u{2728}");
-        assert_eq!(wake_why(lv, xp_lv - 60), "60 more focused minutes \u{2728}");
+        assert_eq!(wake_why(lv, xp_lv - 22, 25), "one more focus wakes it \u{2728}");
+        assert_eq!(wake_why(lv, xp_lv - 60, 25), "60 more focused minutes \u{2728}");
+        assert_eq!(wake_why(lv, xp_lv - 20, 5), "20 more focused minutes \u{2728}", "a 5-minute dial needs more than one focus");
         for xp in [0, xp_lv - 60, xp_lv - 22] {
-            assert!(!wake_why(lv, xp).contains("wakes at"), "the label says that");
+            assert!(!wake_why(lv, xp, 25).contains("wakes at"), "the label says that");
         }
     }
 
     #[test]
+    fn status_lines_say_something_true() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::new();
+        assert_eq!(status("wardrobe", &s, false), "wearing star dress");
+        assert_eq!(status("record player", &s, false), "11 records");
+        assert_eq!(status("kitchen", &s, false), "all quiet");
+        s.kitchen.burners[0].dish = Some(coven_meta::kitchen::Dish::ALL[0]);
+        assert_eq!(status("kitchen", &s, false), "1 cooking");
+        assert_eq!(status("garden", &s, false), "win a level for a seed");
+        s.garden.seeds.push(coven_meta::garden::Species::Daisy);
+        assert_eq!(status("garden", &s, false), "plant a seed");
+    }
+
+    #[test]
+    fn the_barn_and_caves_say_what_waits() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::barn::{Animal, LIGHT_COST, SUN};
+        let mut s = coven_meta::Save::new();
+        s.progress.xp = coven_meta::xp::xp_for(Animal::Cow.arrives());
+        s.barn.stalls[Animal::Hen as usize].lit = 3;
+        assert_eq!(status("barn", &s, false), "Clover's lantern is dark");
+        assert!(!lightable("barn", &s), "no sun, no promise");
+        s.garden.mana[SUN as usize] = LIGHT_COST;
+        assert!(lightable("barn", &s));
+        s.barn.stalls[Animal::Cow as usize].lit = 3;
+        assert_eq!(status("barn", &s, false), "all quiet");
+        s.barn.stalls[Animal::Hen as usize].lit = 0;
+        s.barn.stalls[Animal::Cow as usize].lit = 0;
+        s.progress.xp = coven_meta::xp::xp_for(Animal::Bees.arrives());
+        assert_eq!(status("barn", &s, false), "3 lanterns dark");
+        assert_eq!(status("caves", &s, false), "all quiet");
+        s.garden.mana[coven_meta::garden::PURPLE as usize] = coven_meta::garden::POUR;
+        s.satchel.unlocked[0] = true;
+        s.progress.xp = coven_meta::xp::xp_for(coven_meta::caves::wakes());
+        assert_eq!(status("caves", &s, false), "a nook is empty");
+    }
+
+    #[test]
     fn every_place_that_wakes_is_a_spot_on_one_screen() {
+        let _serial = crate::ui::local::serial();
         for (_, u) in UNLOCKS {
             if let Unlock::Place(name) = u {
                 let on = |spots: &[Spot]| spots.iter().filter(|s| s.0 == name).count();

@@ -54,6 +54,8 @@ pub const ALL: [Glyph; 44] = [
 
 /// The most body charms the garland holds.
 pub const MAX: usize = 6;
+/// The most a session's break list holds (#898).
+pub const PICKS: usize = 4;
 
 /// A body charm's picture: a built-in glyph, or the first letter of its name for one she wrote.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -159,11 +161,17 @@ pub struct BodyCharms {
     /// Today's taps, by name.
     #[serde(default)]
     today: Vec<(String, u32)>,
+    /// The last session's break list, by name; empty until she changes it (then the garland's first `PICKS`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    picks: Vec<String>,
+    /// Charms taken off the break list, most recent first (at most `PICKS` * 2): the tray offers them first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    recent: Vec<String>,
 }
 
 impl Default for BodyCharms {
     fn default() -> BodyCharms {
-        BodyCharms { garland: defaults(), day: None, today: vec![] }
+        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![] }
     }
 }
 
@@ -189,11 +197,77 @@ impl BodyCharms {
         self.today.iter().find(|(n, _)| n == name).map_or(0, |&(_, k)| k)
     }
 
+    /// Every charm a break list can take: the garland, then the shelf's.
+    pub fn pool(&self) -> Vec<BodyCharm> {
+        let more = shelf().into_iter().filter(|c| self.garland.iter().all(|g| g.name != c.name));
+        self.garland.iter().cloned().chain(more).collect()
+    }
+
+    /// The charms `names` stand for, at most `PICKS`; a name no longer in the pool is dropped.
+    pub fn resolve(&self, names: &[String]) -> Vec<BodyCharm> {
+        let pool = self.pool();
+        names.iter().filter_map(|n| pool.iter().find(|c| c.name == *n).cloned()).take(PICKS).collect()
+    }
+
+    /// What the tray offers: the charms not on the break list, recently taken off first, then the garland, then the shelf.
+    pub fn tray(&self) -> Vec<BodyCharm> {
+        let on: Vec<String> = self.picked().into_iter().map(|c| c.name).collect();
+        let (pool, mut out) = (self.pool(), Vec::<BodyCharm>::new());
+        let first = self.recent.iter().filter_map(|n| pool.iter().find(|c| c.name == *n));
+        for c in first.chain(pool.iter()) {
+            if !on.contains(&c.name) && out.iter().all(|o| o.name != c.name) {
+                out.push(c.clone());
+            }
+        }
+        out
+    }
+
+    /// The break list a new session starts with: the last picks, or the garland's first `PICKS`.
+    pub fn picked(&self) -> Vec<BodyCharm> {
+        let p = self.resolve(&self.picks);
+        if p.is_empty() { self.garland.iter().take(PICKS).cloned().collect() } else { p }
+    }
+
+    /// Adds `name` to the break list; false when it's full, already on it, or not a charm she has.
+    pub fn add_pick(&mut self, name: &str) -> bool {
+        let mut now: Vec<String> = self.picked().into_iter().map(|c| c.name).collect();
+        let ok = now.len() < PICKS && !now.iter().any(|n| n == name) && self.pool().iter().any(|c| c.name == name);
+        if ok {
+            now.push(name.into());
+            self.picks = now;
+            self.recent.retain(|n| n != name);
+        }
+        ok
+    }
+
+    /// Takes `name` off the break list; the last one stays, so a session always has a list.
+    pub fn drop_pick(&mut self, name: &str) -> bool {
+        let now: Vec<String> = self.picked().into_iter().map(|c| c.name).collect();
+        let ok = now.len() > 1 && now.iter().any(|n| n == name);
+        if ok {
+            self.picks = now.into_iter().filter(|n| n != name).collect();
+            self.recent.retain(|n| n != name);
+            self.recent.insert(0, name.into());
+            self.recent.truncate(PICKS * 2);
+        }
+        ok
+    }
+
     /// Hangs `c` on the first open hook; false when the garland is full or already has one by that name.
     pub fn hang(&mut self, c: BodyCharm) -> bool {
         let ok = self.garland.len() < MAX && !c.name.trim().is_empty() && self.garland.iter().all(|g| g.name != c.name);
         if ok {
             self.garland.push(c);
+        }
+        ok
+    }
+
+    /// Hangs a charm she just made; made from FocusSetup's tray (`list`), it also goes on the break list if there's room (#898).
+    pub fn make(&mut self, c: BodyCharm, list: bool) -> bool {
+        let name = c.name.clone();
+        let ok = self.hang(c);
+        if ok && list {
+            self.add_pick(&name);
         }
         ok
     }
@@ -255,6 +329,34 @@ mod tests {
             assert_eq!(format!("{:?}", c.glyph), g);
         }
         assert!(!ALL.contains(&Glyph::Initial) && ALL.len() == 44);
+    }
+
+    #[test]
+    fn a_charm_made_from_the_break_list_lands_on_it_while_there_is_room() {
+        let mut c = BodyCharms::default();
+        c.drop_pick("water");
+        assert!(c.make(BodyCharm::new("laundry", Glyph::Drop, 1), true));
+        assert_eq!(c.picked().last().unwrap().name, "laundry");
+        assert!(c.make(BodyCharm::new("feed cat", Glyph::Drop, 1), true), "full list: it still hangs on the garland");
+        assert!(c.picked().len() == PICKS && c.picked().iter().all(|p| p.name != "feed cat"));
+        c.garland.pop();
+        assert!(c.make(BodyCharm::new("dishes", Glyph::Drop, 1), false) && c.picked().iter().all(|p| p.name != "dishes"));
+    }
+
+    #[test]
+    fn the_break_list_starts_as_the_first_four_and_holds_four() {
+        let mut c = BodyCharms::default();
+        assert!(c.hang(shelf()[0].clone()) && c.hang(shelf()[1].clone()));
+        assert_eq!(c.picked().len(), PICKS, "the garland's first four");
+        assert!(!c.add_pick("say hi"), "full at four");
+        assert!(c.drop_pick("water") && c.add_pick("say hi"));
+        assert_eq!(c.picked().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["stretch", "breathe", "walk", "say hi"]);
+        let names: Vec<String> = c.pool().into_iter().map(|c| c.name).collect();
+        assert_eq!(c.resolve(&names).len(), PICKS, "a list is capped at four");
+        assert_eq!(c.tray()[0].name, "water", "the one just taken off comes first in the tray");
+        assert_eq!(c.tray().len(), 4, "water, kitchen, sunshine, text a friend: no picked one, no repeat");
+        assert!(c.drop_pick("stretch") && c.drop_pick("breathe") && c.drop_pick("walk"));
+        assert!(!c.drop_pick("say hi"), "the last pick stays");
     }
 
     #[test]

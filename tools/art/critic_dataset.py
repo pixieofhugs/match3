@@ -1,3 +1,4 @@
+# NOTE: labels.jsonl is now the source of truth (hand-edited after #987); rebuilding from this script would undo that, and its scratchpad S= is gone.
 # Builds design/art/critic/dataset from the 2026-12-11 session scratchpad (one-off; kept as the record of how labels were derived). Images were then converted to JPEG.
 """Build design/art/critic/dataset from the pick lists + Molly's verdicts. Run with python3 build.py"""
 import json, os, re, subprocess, glob
@@ -127,7 +128,7 @@ def verdict(sheet, it, lab):
         if it.startswith('basket'): return V('rejected','all of the baskets are not correct',None)
         if it=='apron': return V('rejected','make the aprons cuter',None)
         if it in ('barn-lantern-lit','moon-forge-lit'): return V('not_chosen','made by editing the unlit pick instead: for assets in more than one condition this will often be the answer',[10])
-        if it=='stove': return V('pending')  # she named no stove at all
+        if it=='stove': return V('picked') if lab=='stove3' else NC
         return NC
     if sheet=='shimmer-picks': return V('picked') if n('hen2 cow2 sheep2 hive2') else NC
     if sheet=='made-picks': return V('picked') if n('hen5 cow2 hive1 sheep6') else NC
@@ -141,6 +142,7 @@ def verdict(sheet, it, lab):
         return V('rejected',"full doesn't work",None)
     if sheet=='basket-full-picks': return V('picked') if lab=='b' else NC
     if sheet in ('harvest-solo-picks','harvest-solo-picks-hi','harvest-solo-picks-hu'): return V('rejected','a lot of art styles that are not correct; use the garden blooms we already have',None)
+    if sheet=='perfect-test': return V('picked') if lab=='OV' else NC
     return V('pending')
 
 rows=[]; rounds={}; gone=[]

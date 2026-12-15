@@ -101,7 +101,8 @@ impl Save {
     }
 }
 
-/// Stars a dish lights, by size (#435): one per ingredient, up to three.
+/// Stars a dish lights, by size (#435): one per ingredient, up to three. A fallback (its mix is unknown here) lights one, the
+/// least a dish can: a 3-ingredient feast lights 3.
 pub fn dish_stars(d: Dish) -> u32 {
     d.ingredients().len().clamp(1, 3) as u32
 }
@@ -185,7 +186,8 @@ mod tests {
         assert_eq!(s.feed_dish(Dish::Shortcake), Fed::NoFood);
         s.kitchen.dishes[Dish::Shortcake as usize] = 2;
         s.kitchen.dishes[Dish::Punch as usize] = 1;
-        assert_eq!((dish_stars(Dish::Punch), dish_stars(Dish::DragonfruitBowl), dish_stars(Dish::Shortcake)), (1, 2, 3));
+        assert_eq!((dish_stars(Dish::Punch), dish_stars(Dish::BerryBowl), dish_stars(Dish::Shortcake)), (1, 2, 3));
+        assert_eq!(Dish::ALL.iter().filter(|d| d.is_fallback()).map(|&d| dish_stars(d)).collect::<Vec<_>>(), [1; 4], "she loves a fallback least");
         s.garden.energy = 8;
         let Fed::Gift(seed) = s.feed_dish(Dish::Shortcake) else { panic!("8 + 3 fills the heart") };
         assert_eq!((s.garden.energy, s.garden.seeds.clone(), s.kitchen.dishes[Dish::Shortcake as usize]), (1, vec![seed], 1));
@@ -195,7 +197,7 @@ mod tests {
 
     #[test]
     fn every_gift_is_starlit_or_better_and_both_tiers_turn_up() {
-        // every gift has art: pot_sheet::draw_stage draws veggies, fruits and mushrooms, not flowers or carnivorous plants
+        // every gift has art: screens::cup::draw_stage draws veggies, fruits and mushrooms, not flowers or carnivorous plants
         let drawn = |s: Species| matches!(s.info().1, Category::Veggies | Category::Fruits | Category::Mushrooms);
         let gifts: Vec<Species> = (0..400).map(|r| gift(r, u32::MAX)).collect();
         assert!(gifts.iter().all(|&s| rare(s) && drawn(s)), "{gifts:?}");

@@ -15,6 +15,8 @@ const TABLE: [(u32, u32); 4] = [(5, 40), (10, 35), (20, 20), (40, 5)];
 /// Mana of each lit sigil's colour paid with the seal (#653): one sigil per 5 focused minutes, six at most (30 min).
 /// Colour i is the dial's socket i, so violet (5) is the 30-minute sigil.
 pub const SIGIL_MANA: u32 = 2;
+/// Focused minutes that make a session full enough to roll a seed (#885).
+pub const FULL_MIN: u32 = 25;
 /// The 15th roll without a +40 is a +40.
 const PITY: u32 = 14;
 
@@ -52,6 +54,9 @@ pub struct Bonus {
     /// Mana paid per colour with the roll (#653), set when the seal breaks.
     #[serde(default)]
     pub sigils: [u32; 6],
+    /// A seed a full session rolled (1 in 3, #885), already in the garden.
+    #[serde(default)]
+    pub seed: Option<crate::garden::Species>,
 }
 
 /// The mana the sigils lit by `paid_min` focused minutes pay, per colour; nothing past 30 minutes.
@@ -121,7 +126,7 @@ impl Rewards {
         self.last_open = Some(self.last_open.unwrap_or(0).max(at)); // a session counts as being here
         if full && s.paid_min > 0 {
             if self.sessions == 0 {
-                b.first_ever = s.paid_min; // doubles the per-minute pay; an early stop keeps it (#974)
+                b.first_ever = crate::focus::moves_for(s.paid_min, s.rate); // doubles the per-minute pay; an early stop keeps it (#974)
             }
             self.sessions += 1;
             // shortcut: setting the clock back or changing time zone pays first-of-day again (#75), fix if it's ever farmed.

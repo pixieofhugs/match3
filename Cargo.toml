@@ -1,7 +1,11 @@
 [workspace]
 members = ["core", "meta", "app"]
-exclude = ["vendor/macroquad"]
+exclude = ["vendor/macroquad", "vendor/miniquad"]
 resolver = "2"
+
+# line tables only: build-android.sh keeps the unstripped .so so tombstones symbolize (#998)
+[profile.release]
+debug = "line-tables-only"
 
 # Bot runs and image loading stay fast in debug builds.
 [profile.dev.package."*"]
@@ -12,3 +16,5 @@ opt-level = 3
 # Font atlas uploads only the glyphs it added (#314); see vendor/macroquad/PATCHES.md.
 [patch.crates-io]
 macroquad = { path = "vendor/macroquad" }
+# Android idles at 0% CPU with no surface (#997); see vendor/miniquad/PATCHES.md.
+miniquad = { path = "vendor/miniquad" }

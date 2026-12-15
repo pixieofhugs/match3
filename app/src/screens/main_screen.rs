@@ -12,26 +12,28 @@ pub(crate) fn way_home_lines() -> [String; 2] {
 /// a tap says so), her wish, the journal on its own place, and Play in the middle of four lockets on one orbit: Focus,
 /// Feed, the House and the Map (#578; the places live in those two).
 /// `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
-/// unbroken, so a gem on the Focus locket opens it (#259). `map_ready`: something waits at a place outside (#592).
+/// unbroken, so a gem on the Focus locket opens it (#259). `map_ready`: something waits at a place outside (#592). `step`: the locket of the place next_step leads to breathes a lantern glow (#904).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, map_ready: bool, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, map_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: crate::chibi::Art, doing: coven_meta::next::Activity) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
     // its parts arrive top to bottom (#357): the top bar, the sky and her, the journal, the lockets on the vanity top
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
-    // top bar: level locket, move bank, settings
+    // top bar: her moon locket, move bank, settings
     let lk = k.p(45.0, 45.0);
     draw_circle(lk.x, lk.y, 21.0 * m, SILVER_DEEP);
-    draw_circle(lk.x - 3.0 * m, lk.y - 3.0 * m, 17.0 * m, LOCKET_FACE);
-    draw_circle_lines(lk.x, lk.y, 21.0 * m, 1.5 * m, WHITE);
     let player = progress.level();
-    text(Style::Number.px(18.0 * m).tint(INK), &player.to_string(), vec2(lk.x, lk.y + 7.0 * m), 0.5);
+    ui::moon::draw(lk, 17.0 * m, screens::focus_done::moon_line(&progress).0); // her moon waxes toward the next (#879)
+    ui::light::ring(lk, 21.0 * m, 1.5 * m, WHITE);
+    let bead = lk + vec2(15.0, 15.0) * m;
+    ui::light::dot(bead, 9.0 * m, MOON_NIGHT);
+    ui::light::ring(bead, 9.0 * m, 1.5 * m, LAMP);
+    text(Style::Number.px(12.0 * m).tint(LAMP), &player.to_string(), vec2(bead.x, bead.y + 4.0 * m), 0.5);
     let below = vec2(0.0, k.p(0.0, 80.0).y); // popovers hang under the bar
     if tapped(round_hit(lk, 24.0 * m)) {
         let to_go = coven_meta::xp::xp_for(player + 1) - progress.xp;
-        let next = coven_meta::xp::next_unlock(player).map_or("more to discover".to_string(), |(at, _)| next_unlock_line(at));
-        screens::popover(lk * vec2(1.0, 0.0) + below, &[format!("level {player}"), format!("{to_go} XP to go, one per focused minute"), next], None);
+        screens::popover(lk * vec2(1.0, 0.0) + below, &[format!("moon {player}"), format!("full in {} more focus minutes", to_go.div_ceil(coven_meta::xp::XP_PER_MINUTE))], None);
     }
     let x = k.p(80.0, 0.0).x;
     icon::draw(Icon::Moves, vec2(x + 11.0 * m, lk.y), 24.0 * m, WHITE);
@@ -68,13 +70,31 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
 
     // Bumbleina waves hello where the way home arcs over her, on a soft moonlit glow, no ground; the wardrobe opens from her once it is sewn
     jw.glow(k.p(180.0, 312.0), 150.0 * m * (0.95 + 0.05 * (now * 1.2).sin()), fade(GLOW_PINK, 0.16));
-    let glass = chibi::reaction::draw(bee.art, chibi::reaction::Reaction::Hello, k.r(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3));
+    let her = k.r(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3);
+    let glass = match doing { // what is running, in her place's pose (#579)
+        coven_meta::next::Activity::Idle => chibi::reaction::draw(bee, chibi::reaction::Reaction::Hello, her),
+        coven_meta::next::Activity::Garden => chibi::draw(bee, chibi::Act::Garden, her),
+        coven_meta::next::Activity::Kitchen => {
+            // her pose is cut at the waist, to sink into a pot: a plain copper one, its rim on her crop line
+            let (pc, pw, ph) = (vec2(her.center().x, her.bottom()), her.w * 0.7, her.h * 0.2);
+            let body = |w: f32, c: Color| {
+                draw_triangle(pc - vec2(w / 2.0, 0.0), pc + vec2(w / 2.0, 0.0), pc + vec2(w * 0.42, ph), c);
+                draw_triangle(pc - vec2(w / 2.0, 0.0), pc + vec2(w * 0.42, ph), pc + vec2(-w * 0.42, ph), c);
+                draw_ellipse(pc.x, pc.y + ph, w * 0.42, 5.5 * m, 0.0, c);
+            };
+            body(pw + 4.0 * m, OUTLINE);
+            body(pw, COPPER);
+            draw_ellipse(pc.x, pc.y, pw / 2.0 + 2.0 * m, 11.0 * m, 0.0, OUTLINE);
+            draw_ellipse(pc.x, pc.y, pw / 2.0, 9.5 * m, 0.0, COPPER_RIM);
+            chibi::draw(bee, chibi::Act::Kitchen, her)
+        }
+    };
     screens::speaker(k.p(174.0, 258.0)); // her face in this pose, so her thoughts point at it
     // the journal has its own place beside her; a tap on it opens the journal, not the wardrobe line
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
     let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
     // her thoughts' note overlaps her wide sprite; a tap there opens the wish, not the wardrobe line
-    let next = screens::thoughts::next_place(player).map(|(at, name)| (at, unlock_text(coven_meta::xp::Unlock::Place(name))));
+    let next = screens::thoughts::next_place(player).map(|(at, name)| (at, super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(name), super::focus_done::Form::Sentence)));
     let thoughts = screens::thoughts::list(wish, screens::thoughts::plant_soon(garden), ask, next);
     let note = screens::thoughts::rect(&k, k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) {
@@ -144,6 +164,14 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
         }
     }
     let energy = garden.energy;
+    use coven_meta::next::Step;
+    let lantern = |c: Vec2| jw.glow(c, (62.0 + 6.0 * (now * 2.2).sin()) * m, fade(LAMP, 0.55));
+    match step {
+        Step::Play => {}
+        Step::Feed => lantern(hc),
+        Step::Kitchen => lantern(house),
+        _ => lantern(map),
+    }
     if Locket::new(hc, lr, Gem::ROSE).label("feed").draw(jw, &|c| screens::star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * m, energy, &|_| 0.0, now)).tapped {
         ev = Some(Event::OpenFeed);
     }
@@ -153,7 +181,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     if Locket::new(map, lr, Gem::MINT).label("map").draw(jw, &|c| icon::stars(icon::Stars::Map, c, m)).tapped {
         ev = Some(Event::OpenMap);
     }
-    if map_ready {
+    if map_ready && matches!(step, Step::Play | Step::Feed | Step::Kitchen) {
         screens::notify_dot(jw, map + vec2(26.0, -26.0) * m, 9.0 * m, "", now); // the places outside have something ready (#592)
     }
     // Play: the same locket, bigger, holding the spell as its Door (#600); a pink halo marks it the main way in
@@ -219,12 +247,14 @@ mod wish_card_tests {
 
     #[test]
     fn the_plant_line_follows_the_name_table() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(plant_line("moss", "energy"), "we need 3 moss energy to plant it! a level makes more ✨");
-        assert!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA).contains(&format!("3 {} {}", screens::GEM_NAMES[3], screens::MANA)));
+        assert!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA).contains(&format!("3 {} {}", coven_meta::garden::GEM_NAMES[3], screens::MANA)));
     }
 
     #[test]
     fn every_wish_step_has_its_button_and_one_line() {
+        let _serial = crate::ui::local::serial();
         let w = Some(Species::Corn);
         let me = coven_meta::copy::Bumbleina::default();
         let cases = [
@@ -250,6 +280,7 @@ mod wish_card_tests {
 
     #[test]
     fn plant_it_opens_the_garden_on_a_plot() {
+        let _serial = crate::ui::local::serial();
         use coven_meta::garden::{Garden, GREEN, POUR};
         let mut g = Garden { seeds: vec![Species::Pumpkin, Species::Glowcap, Species::Kale, Species::Pumpkin, Species::BokChoy], ..Default::default() };
         g.mana[GREEN as usize] = POUR;
@@ -259,55 +290,13 @@ mod wish_card_tests {
     }
 }
 
-/// What an unlock is, in the locket's words.
-pub(crate) fn unlock_text(u: coven_meta::xp::Unlock) -> String {
-    use coven_meta::xp::Unlock;
-    match u {
-        Unlock::Pot => "a new pot".to_string(),
-        Unlock::Colour(c) if c == coven_meta::garden::PURPLE => format!("{} {}, which grows crystals", screens::colour_name(c), screens::MANA),
-        Unlock::Colour(_) => format!("a new {} colour", screens::MANA),
-        Unlock::Seeds(name, _) => format!("{name} seeds"),
-        Unlock::Place("caves") => "the caves wake".to_string(),
-        Unlock::Place(name) => format!("the {name} wakes"),
-        Unlock::Animal(coven_meta::barn::Animal::Bees) => "the bees come to the barn".to_string(),
-        Unlock::Animal(a) => format!("the {} comes to the barn", a.name()),
-        Unlock::Burner => "a 3rd burner in the kitchen".to_string(),
-    }
-}
-
-/// The level popover's last line: a colon, so a noun row or a sentence row both read.
-fn next_unlock_line(at: u32) -> String {
-    format!("at level {at}: {}", unlocks_at(at))
-}
-
-/// Every row that wakes at `level`, joined: rows share levels, so the first one alone undersells it.
-pub(crate) fn unlocks_at(level: u32) -> String {
-    let rows: Vec<String> = coven_meta::xp::UNLOCKS.iter().filter(|r| r.0 == level).map(|r| unlock_text(r.1)).collect();
-    rows.join(", ")
-}
-
-#[cfg(test)]
-mod unlock_tests {
-    #[test]
-    fn the_popover_reads_with_a_sentence_row() {
-        assert_eq!(super::next_unlock_line(2), "at level 2: the kitchen wakes");
-    }
-
-    #[test]
-    fn a_level_lists_every_row_and_bees_come() {
-        assert_eq!(super::unlocks_at(3), "pumpkin seeds, tomato seeds, the barn wakes, the hen comes to the barn");
-        assert!(super::unlocks_at(5).ends_with("the bees come to the barn"));
-        assert!(super::unlocks_at(4).ends_with("a new pot, the caves wake, the cow comes to the barn"));
-        assert!(super::unlocks_at(4).contains("the caves wake,"));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn main_road_taps_cover_every_isle_and_miss_her() {
+        let _serial = crate::ui::local::serial();
         use super::{ROAD_TAP_AT, ROAD_TAP_R};
         use macroquad::prelude::{vec2, Rect};
         let at = super::screens::road::road_at(|x, y| vec2(x, y));
@@ -331,7 +320,7 @@ mod tests {
         }
         // the sealed orb's drawn disc (#868) stays off her too, at every lit
         for lit in 0..=6usize {
-            let o = super::screens::road::orb_at(at[lit.saturating_sub(1)], 1.0);
+            let o = super::screens::road::orb_at(at[lit.saturating_sub(1)], lit, 1.0);
             for her in [Rect::new(x + 0.15 * w, y, 0.7 * w, h), Rect::new(x, y + 0.25 * h, w, 0.75 * h)] {
                 let nearest = vec2(o.x.clamp(her.x, her.right()), o.y.clamp(her.y, her.bottom()));
                 assert!((nearest - o).length() >= super::screens::road::ORB_R, "the orb at lit {lit} overlaps her");
@@ -345,10 +334,11 @@ mod tests {
 
     #[test]
     fn the_sealed_orb_answers_its_own_tap() {
+        let _serial = crate::ui::local::serial();
         use macroquad::prelude::vec2;
         let at = super::screens::road::road_at(|x, y| vec2(x, y));
         for lit in 0..=6usize {
-            let orb = super::screens::road::orb_at(at[lit.saturating_sub(1)], 1.0);
+            let orb = super::screens::road::orb_at(at[lit.saturating_sub(1)], lit, 1.0);
             let circles = road_circles(&at, Some(orb), 1.0);
             let first = circles.iter().position(|&(c, r)| (orb - c).abs().max_element() <= r); // the square each answers in
             assert_eq!(first, Some(0), "lit {lit}: the orb's centre opens the road, not the orb");
@@ -361,6 +351,7 @@ mod tests {
 
     #[test]
     fn main_journal_misses_the_road_and_the_lockets() {
+        let _serial = crate::ui::local::serial();
         use super::{MAIN_JOURNAL, MAIN_LOCKETS, MAIN_ORBIT, MAIN_PLAY, ROAD_TAP_AT, ROAD_TAP_R};
         use macroquad::prelude::{vec2, Rect, Vec2};
         // the journal's tap rect as drawn

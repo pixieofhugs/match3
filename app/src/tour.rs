@@ -10,10 +10,10 @@ use coven_meta::focus::{Session, DEFAULT_PRESET};
 use macroquad::{time::get_time, window::get_internal_gl};
 
 /// The tour from Main, in order. Each leg is a real route: the old screen's exit, then the new one's entrance.
-pub const TOUR: [Screen; 43] = {
+pub const TOUR: [Screen; 41] = {
     use Screen::*;
     [
-        Journal, Main, Map, GardenPlace, Herbarium, Main, Map, BarnPlace, Map, CavesPlace, Map, Main, House, KitchenPlace, House, Wardrobe, House, Records, House, Main, Feed, Main, PotSheet, Main, Settings, Apps { from_settings: true }, Settings, BodyCharms, Settings,
+        Journal, Main, Map, GardenPlace, Herbarium, Main, Map, BarnPlace, Map, CavesPlace, Map, Main, House, KitchenPlace, House, Wardrobe, House, Records, House, Main, Feed, Main, Settings, Apps { from_settings: true }, Settings, BodyCharms, Settings,
         Create, Main, FocusSetup, FocusRun, FocusDone, BreakOver, Reunion, Onboard(crate::screen::Beat::Cast), LevelStart,
         Play, Pause, Win, OutOfMoves, BankEmpty,
     ]
@@ -130,27 +130,28 @@ mod tests {
     /// Screens the tour leaves out on purpose (desktop-only tools, or reached only from another screen's state).
     const SKIPPED: [Screen; 5] = {
         use Screen::*;
-        [Edit, Rig, Stats { from_settings: false }, Gallery, Bloom]
+        [Edit, Stats { from_settings: false }, Gallery, SaveUnreadable, Home]
     };
-    const VARIANTS: usize = 34;
+    const VARIANTS: usize = 33;
 
     /// (a unique index, whether TOUR visits it). No `_` arm: a new Screen variant won't compile until it's placed here.
     fn slot(s: Screen) -> (usize, bool) {
         use Screen::*;
         match s {
             Main => (0, true), LevelStart => (1, true), Play => (2, true), Pause => (3, true), Win => (4, true),
-            OutOfMoves => (5, true), Settings => (6, true), Edit => (7, false), Rig => (8, false),
+            OutOfMoves => (5, true), Settings => (6, true), Edit => (7, false), Home => (8, false),
             Stats { .. } => (9, false), Gallery => (10, false), BankEmpty => (11, true), FocusSetup => (12, true),
-            Apps { .. } => (13, true), FocusRun => (14, true), FocusDone => (15, true), PotSheet => (16, true),
-            Bloom => (17, false), Feed => (18, true), Herbarium => (19, true), Journal => (20, true),
+            Apps { .. } => (13, true), FocusRun => (14, true), FocusDone => (15, true), SaveUnreadable => (16, false),
+            Feed => (18, true), Herbarium => (19, true), Journal => (20, true),
             Reunion => (21, true), Create => (22, true), Onboard(_) => (23, true), BreakOver => (24, true), GardenPlace => (25, true),
             BarnPlace => (26, true), CavesPlace => (27, true), KitchenPlace => (28, true), House => (29, true), Map => (30, true), BodyCharms => (31, true),
-            Wardrobe => (32, true), Records => (33, true),
+            Wardrobe => (32, true), Records => (17, true),
         }
     }
 
     #[test]
     fn every_screen_is_toured_or_skipped_by_name() {
+        let _serial = crate::ui::local::serial();
         assert!(TOUR.iter().all(|&s| slot(s).1));
         assert!(SKIPPED.iter().all(|&s| !slot(s).1));
         let mut seen: Vec<usize> = TOUR.iter().chain(&SKIPPED).map(|&s| slot(s).0).collect();
@@ -161,6 +162,7 @@ mod tests {
 
     #[test]
     fn a_frame_is_out_while_leaving_even_if_also_entering() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(phase(true, true), "out");
         assert_eq!(phase(false, true), "in");
         assert_eq!(phase(false, false), "idle");

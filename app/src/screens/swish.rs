@@ -2,8 +2,8 @@
 //! and swish up to lift it (`feed::carry_step`), let go over the target to use it, anywhere else and it floats home.
 //! A tap uses it too. Desktop testing (numeric SIGILS_BANK only): SIGILS_SWISH="i@t" uses item i t seconds in.
 use super::*;
+use crate::ui::local::Local;
 use crate::ui::light::{ease, light};
-use std::cell::Cell;
 use std::f32::consts::PI;
 
 #[derive(Clone, Copy)]
@@ -14,12 +14,10 @@ struct Carry {
     lifted: bool,
 }
 
-thread_local! {
-    static CARRY: Cell<Option<Carry>> = const { Cell::new(None) };
-    /// A lifted item let go off the target: (item, where, when), floating home.
-    static HOME: Cell<Option<(usize, Vec2, f64)>> = const { Cell::new(None) };
-    static SWISHED: Cell<bool> = const { Cell::new(false) };
-}
+static CARRY: Local<Option<Carry>> = Local::new(None);
+/// A lifted item let go off the target: (item, where, when), floating home.
+static HOME: Local<Option<(usize, Vec2, f64)>> = Local::new(None);
+static SWISHED: Local<bool> = Local::new(false);
 
 /// SIGILS_SWISH's item, once its second has come.
 fn scripted() -> Option<usize> {
@@ -53,10 +51,18 @@ pub(super) fn float_home(i: usize, from: Vec2) {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tray_at(jw: &Jewels, k: &Mock, key: u8, n: usize, area: Rect, target: Rect, any: bool, lift: &dyn Fn(usize) -> bool, item: &dyn Fn(usize, Vec2, f32, bool)) -> Option<(usize, Vec2, bool)> {
     let m = k.m;
-    let y = area.y + 44.0 * m;
     // the tray itself: a soft silver shelf line in light
     light(&[vec2(area.x + 15.0 * m, area.bottom() - 28.0 * m), vec2(area.right() - 15.0 * m, area.bottom() - 28.0 * m)], 1.0, SILVER, 0.35, m);
-    let shelf = super::parts::shelf(key, area, n, 78.0 * m, 0);
+    tray_rows(jw, k, key, n, area, target, any, 1, (area.y + 44.0 * m, 0.0, 78.0 * m), lift, item)
+}
+
+/// `tray_at`'s items on `rows` rows (item i in column i / rows, row i % rows), the top row at `y`: `(y, row gap, column pitch)`.
+/// With more than one row it draws no page beads, so a panel can hold it. The columns scroll sideways.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn tray_rows(jw: &Jewels, k: &Mock, key: u8, n: usize, area: Rect, target: Rect, any: bool, rows: usize, (y, gap, pitch): (f32, f32, f32), lift: &dyn Fn(usize) -> bool, item: &dyn Fn(usize, Vec2, f32, bool)) -> Option<(usize, Vec2, bool)> {
+    let m = k.m;
+    let at = |shelf: &super::parts::Shelf, i: usize| vec2(shelf.x(i / rows), y + (i % rows) as f32 * gap);
+    let shelf = super::parts::shelf(key, area, n.div_ceil(rows), pitch, 0);
     shelf.clip();
     let (press, down, pos, made_up) = super::feed::hand(k);
     let mut carry = CARRY.get().filter(|d| d.i < n);
@@ -65,12 +71,12 @@ pub(super) fn tray_at(jw: &Jewels, k: &Mock, key: u8, n: usize, area: Rect, targ
     let mut used = None;
     
     for i in 0..n {
-        if !shelf.shown(i) {
+        if !shelf.shown(i / rows) {
             continue;
         }
-        let c = vec2(shelf.x(i), y);
+        let c = at(&shelf, i);
         item(i, c, if away == Some(i) { 0.0 } else { 1.0 }, false);
-        let hit = Rect::new(c.x - 34.0 * m, c.y - 36.0 * m, 68.0 * m, 76.0 * m);
+        let hit = if rows == 1 { Rect::new(c.x - 34.0 * m, c.y - 36.0 * m, 68.0 * m, 76.0 * m) } else { Rect::new(c.x - 34.0 * m, c.y - gap / 2.0, 68.0 * m, gap) };
         // a made-up press (SIGILS_CARRY) starts on the first item
         if press && carry.is_none() && (if made_up { i == 0 } else { hit.contains(pos) && area.contains(pos) }) {
             let from = if made_up { c } else { pos };
@@ -81,13 +87,15 @@ pub(super) fn tray_at(jw: &Jewels, k: &Mock, key: u8, n: usize, area: Rect, targ
         }
     }
     shelf.unclip();
-    shelf.dots(jw, area.center().x, area.bottom() + 2.0 * m, m, get_time() as f32);
+    if rows == 1 {
+        shelf.dots(jw, area.center().x, area.bottom() + 2.0 * m, m, get_time() as f32);
+    }
     if let Some((i, from, t0)) = home {
         let u = ((get_time() - t0) / super::feed::FLOAT_HOME).min(1.0) as f32;
         if u >= 1.0 {
             HOME.set(None);
         } else {
-            item(i, from.lerp(vec2(shelf.x(i), y), ease(u)) - vec2(0.0, 30.0 * m * (u * PI).sin()), 1.0, true);
+            item(i, from.lerp(at(&shelf, i), ease(u)) - vec2(0.0, 30.0 * m * (u * PI).sin()), 1.0, true);
         }
     }
     if let Some(mut d) = carry {
@@ -120,5 +128,5 @@ pub(super) fn tray_at(jw: &Jewels, k: &Mock, key: u8, n: usize, area: Rect, targ
         }
     }
     CARRY.set(carry);
-    used.or_else(|| scripted().map(|i| (i, vec2(shelf.x(i), y), false))).filter(|u| u.0 < n)
+    used.or_else(|| scripted().map(|i| (i, at(&shelf, i), false))).filter(|u| u.0 < n)
 }

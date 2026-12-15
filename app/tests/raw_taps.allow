@@ -3,7 +3,6 @@
 main.rs 1
 screens/apps.rs 3
 screens/barn.rs 5
-screens/bloom.rs 2
 screens/break_over.rs 1
 screens/caves.rs 3
 screens/feed.rs 2
@@ -19,6 +18,5 @@ screens/main_screen.rs 11
 screens/parts.rs 1
 screens/place.rs 3
 screens/poke.rs 1
-screens/pot_sheet.rs 2
 screens/settings.rs 1
 screens/thoughts.rs 2
