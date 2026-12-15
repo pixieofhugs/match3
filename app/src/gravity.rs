@@ -122,6 +122,7 @@ mod tests {
 
     #[test]
     fn a_teacup_twirl_keeps_its_sideways_paths_and_new_gems_enter_in_column_order() {
+        let _serial = crate::ui::local::serial();
         let mut step = Step {
             after: vec![coven_core::Cell::Empty; 9],
             ..Default::default()
@@ -143,6 +144,7 @@ mod tests {
 
     #[test]
     fn a_short_drop_is_settling_while_a_tall_one_is_still_falling() {
+        let _serial = crate::ui::local::serial();
         let (short, soft) = sample(-Vec2::Y, 0.142, false, false);
         let (tall, stretch) = sample(-4.0 * Vec2::Y, 0.142, false, false);
         assert_eq!(short, Vec2::ZERO);

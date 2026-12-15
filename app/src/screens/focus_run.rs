@@ -364,12 +364,14 @@ mod seal_line_tests {
 
     #[test]
     fn every_care_charm_is_a_real_body_charm() {
+        let _serial = crate::ui::local::serial();
         let known: Vec<String> = coven_meta::body_charm::defaults().into_iter().chain(coven_meta::body_charm::shelf()).map(|c| c.name).collect();
         assert!(CARE_CHARM.iter().all(|n| n.is_empty() || known.iter().any(|k| k == n)));
     }
 
     #[test]
     fn seal_shows_for_five_seconds_then_fades() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(seal_line(Some((40, 10.0)), 11.0), Some(("+40 from your last cast".to_string(), 1.0)));
         let (_, a) = seal_line(Some((40, 10.0)), 14.7).unwrap();
         assert!((a - 0.5).abs() < 1e-3);
@@ -384,6 +386,7 @@ mod minute_age_tests {
 
     #[test]
     fn only_a_new_star_is_a_moment() {
+        let _serial = crate::ui::local::serial();
         assert!(minute_age(5, 100.0) >= 10.0); // opening the screen doesn't replay the last star
         assert_eq!(minute_age(6, 200.0), 0.0); // a star lit just now
         assert_eq!(minute_age(6, 201.5), 1.5);
@@ -396,6 +399,7 @@ mod comet_tests {
     use super::*;
     #[test]
     fn comet_fades_across_the_wrap() {
+        let _serial = crate::ui::local::serial();
         let at = |u: f64| comet(36.0 + 12.0 * u as f32, 5).1;
         assert!((at(0.99) - at(0.0)).abs() < 0.05 && (at(0.01) - at(0.0)).abs() < 0.05);
     }
@@ -407,6 +411,7 @@ mod comet_lit_tests {
 
     #[test]
     fn a_new_star_waits_for_the_wrap_but_a_shorter_session_does_not() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(comet_lit(1.0, 5), 5);
         assert_eq!(comet_lit(2.0, 6), 5, "a new star never makes the comet jump mid-run");
         assert_eq!(comet_lit(13.0, 6), 6, "it takes the new star at the wrap");
@@ -420,6 +425,7 @@ mod pick_line_tests {
 
     #[test]
     fn spell_and_care_alternate_every_90s() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(pick_line(0, 0, "s"), ("s", None));
         assert_eq!(pick_line(89, 0, "s"), ("s", None));
         assert_eq!(pick_line(90, 0, "s"), (CARE[0], Some(0)));
@@ -431,6 +437,7 @@ mod pick_line_tests {
 
     #[test]
     fn a_later_start_begins_on_another_care_line() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(pick_line(90, 360, "s").1, Some(2), "a start 360 s later skips two lines");
         assert_eq!(pick_line(90, 360, "s"), pick_line(90, 360, "x"), "same session, same line");
         let first: std::collections::HashSet<_> = (0..CARE.len() as u64).map(|i| pick_line(90, i * 180, "s").1).collect();
@@ -444,6 +451,7 @@ mod cloud_rows_tests {
 
     #[test]
     fn every_line_fits_the_cloud() {
+        let _serial = crate::ui::local::serial();
         // shortcut: 8 px a char stands in for Speech at 15 px (real fonts need a GL context). Measured from the font files: the widest hand, Hi Melody, runs 6.9 px a char on average and 7.8 on its widest line; re-measure if a hand is swapped
         let width = |t: &str| t.chars().count() as f32 * 8.0;
         for line in CARE.iter().map(|s| s.to_string()).chain(spell_lines()).chain(["resting a moment~".into()]) {

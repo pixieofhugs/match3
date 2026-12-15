@@ -90,6 +90,7 @@ mod tests {
 
     #[test]
     fn every_line_once_per_round_and_no_repeat_at_the_seam() {
+        let _serial = crate::ui::local::serial();
         for seed in 0..40usize {
             let (mut bag, mut said, mut x) = (vec![], Vec::<usize>::new(), seed * 7 + 1);
             let mut roll = |k: usize| {

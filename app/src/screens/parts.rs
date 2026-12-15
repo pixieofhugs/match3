@@ -605,6 +605,7 @@ mod shelf_tests {
 
     #[test]
     fn the_ninth_item_is_reachable_and_the_next_one_peeks() {
+        let _serial = crate::ui::local::serial();
         let (w, pitch, n) = (330.0, 96.0, 9); // 3.4 items in view: three per page, a fourth peeking
         assert_eq!(shelf_pages(n, w, pitch), 3);
         assert!(shelf_per(w, pitch) == 3 && w / pitch > 3.3); // item 4 is 40% in view
@@ -616,6 +617,7 @@ mod shelf_tests {
 
     #[test]
     fn a_release_taps_or_turns_one_page() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(shelf_release(5.0, 1, 3), (1, true)); // a short move taps
         assert_eq!(shelf_release(-40.0, 1, 3), (2, false)); // a long left goes on one page
         assert_eq!(shelf_release(-40.0, 2, 3), (2, false)); // clamped at the last page
@@ -627,6 +629,7 @@ mod shelf_tests {
 
     #[test]
     fn a_row_that_fits_is_centred() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(shelf_slack(2, 358.0, 104.0), 75.0);
         assert_eq!(shelf_slack(9, 358.0, 104.0), 0.0); // paging rows rest on their pages
     }

@@ -1097,6 +1097,7 @@ mod tests {
 
     #[test]
     fn a_plate_label_clears_its_rune_by_the_gap() {
+        let _serial = crate::ui::local::serial();
         let r = Rect::new(10.0, 0.0, 300.0, 52.0); // m = 1, rune at x = 36, radius 12
         let (left, right) = plate_label_span(r);
         assert!(left >= 36.0 + 12.0 + 8.0, "left {left}");
@@ -1105,6 +1106,7 @@ mod tests {
 
     #[test]
     fn small_targets_grow_to_the_minimum_about_their_centre() {
+        let _serial = crate::ui::local::serial();
         let r = min_hit(Rect::new(10.0, 20.0, 20.0, 60.0), 44.0);
         assert_eq!((r.w, r.h), (44.0, 60.0), "only the short side grows");
         assert_eq!(r.center(), vec2(20.0, 50.0));
@@ -1114,6 +1116,7 @@ mod tests {
 
     #[test]
     fn link_hit_rects_are_44_mockup_px_tall() {
+        let _serial = crate::ui::local::serial();
         for m in [0.8, 1.0, 2.0] {
             for size in [13.0, 15.0, 17.0] {
                 let r = link_hit(10.0, 100.0, size * m, 80.0, m);
@@ -1125,6 +1128,7 @@ mod tests {
 
     #[test]
     fn a_picked_tag_lifts_in_rose_and_an_unpicked_one_dims() {
+        let _serial = crate::ui::local::serial();
         let ((up, paper_on, line_on), (down, paper_off, line_off)) = (tag_look(true), tag_look(false));
         assert_eq!((up, down), (14.0, 22.0), "picked hangs 14 below its hook, unpicked 22");
         assert_eq!((paper_on, line_on), (CREAM_PALE, SELECTED));
@@ -1134,6 +1138,7 @@ mod tests {
 
     #[test]
     fn the_picker_row_is_74_apart() {
+        let _serial = crate::ui::local::serial();
         let k = Mock { o: vec2(10.0, 20.0), m: 2.0 };
         assert_eq!(lockets(&k, 0), vec2(102.0, 1316.0));
         assert_eq!(lockets(&k, 3) - lockets(&k, 2), vec2(148.0, 0.0));
@@ -1141,6 +1146,7 @@ mod tests {
 
     #[test]
     fn a_press_is_a_tap_a_hold_or_a_drag_by_time_and_distance() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(phase(0.1, 0.0, true, false), Phase::Pending);
         assert_eq!(phase(0.2, 3.0, false, false), Phase::Tap); // lifted early, barely moved
         assert_eq!(phase(0.45, 3.0, true, false), Phase::Card); // rested long enough
@@ -1152,6 +1158,7 @@ mod tests {
 
     #[test]
     fn a_hold_ends_without_a_tap_and_a_quick_press_taps() {
+        let _serial = crate::ui::local::serial();
         let at = vec2(50.0, 50.0);
         hold_frame(at, true, true, 0.0, 1.0);
         assert_eq!(VERDICT.get().unwrap().phase, Phase::Pending);

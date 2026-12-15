@@ -315,6 +315,7 @@ mod tests {
 
     #[test]
     fn the_doors_shut_hide_the_swap_and_open() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(door_angle(0.0), 122.0, "open when the outfit drops");
         assert_eq!(door_angle(SHUT), 0.0);
         assert!(SHUT < SWAP && SWAP < OPEN, "she changes while they're shut");

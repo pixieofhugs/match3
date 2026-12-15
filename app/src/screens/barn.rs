@@ -58,7 +58,8 @@ thread_local! {
         include_bytes!("../../art/barn/honey.png").as_slice(),
         include_bytes!("../../art/barn/wool.png").as_slice(),
     ]
-    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));}
+    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
+}
 
 /// The Barn is opening: its lockets bloom in and its animal pops in from now (or held `held` seconds in, for shots).
 pub fn open(held: Option<f32>, ready: Option<Animal>) {
@@ -629,6 +630,7 @@ mod tests {
 
     #[test]
     fn the_plaque_says_what_the_animal_is_doing() {
+        let _serial = crate::ui::local::serial();
         let hen = Animal::Hen;
         assert_eq!(line(hen, Stall::default(), 1), "1/3 sun to light");
         assert!(!line(hen, Stall::default(), 1).contains("light the lantern"), "the plate says that");
@@ -640,6 +642,7 @@ mod tests {
 
     #[test]
     fn the_hero_tap_collects_and_does_nothing_on_an_empty_basket() {
+        let _serial = crate::ui::local::serial();
         let ready = Stall { lit: 3, done_min: 0, basket: 2 };
         let empty = Stall { lit: 3, done_min: 5, basket: 0 };
         assert!(collects(ready, true));
@@ -653,6 +656,7 @@ mod tests {
 
     #[test]
     fn a_sweep_only_crosses_full_lockets_and_collects_each_basket_once() {
+        let _serial = crate::ui::local::serial();
         let k = Mock { o: Vec2::ZERO, m: 1.0 };
         let centre = |i: usize| lockets(&k, i);
         let full = [true, false, true];

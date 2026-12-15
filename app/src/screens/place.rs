@@ -199,6 +199,7 @@ mod tests {
 
     #[test]
     fn the_ghost_finger_glides_for_1_2_s_then_again_every_4_s() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(ghost_at(0.5), None);
         assert_eq!(ghost_at(1.2), Some(0.0));
         assert!(ghost_at(1.8).is_some_and(|u| (u - 0.5).abs() < 1e-4));
@@ -208,6 +209,7 @@ mod tests {
 
     #[test]
     fn the_first_tap_logs_once_a_visit() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(first_tap_line(f64::NAN, 10.0, None), None); // no tap yet
         assert_eq!(first_tap_line(f64::NAN, 10.0, Some((13.25, true))).as_deref(), Some("secs=3.2 was_locket=1"));
         assert_eq!(first_tap_line(10.0, 10.0, Some((14.0, false))), None); // this visit is already logged
@@ -216,6 +218,7 @@ mod tests {
 
     #[test]
     fn a_tap_in_the_gap_between_lockets_is_not_a_locket_tap() {
+        let _serial = crate::ui::local::serial();
         let cs = [(vec2(46.0, 648.0), 25.0), (vec2(120.0, 648.0), 25.0)];
         assert!(on_locket(vec2(120.0, 680.0), cs, 1.0));
         assert!(!on_locket(vec2(83.0, 648.0), cs, 1.0)); // midway, in the gap

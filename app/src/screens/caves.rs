@@ -683,6 +683,7 @@ mod tests {
 
     #[test]
     fn the_plaque_and_plate_say_what_each_nook_is_doing() {
+        let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         assert_eq!((todo(&s, 0), todo(&s, 3)), (None, None), "no charm and no mushroom seeds yet: both nooks nap");
         assert_eq!(plaque_text(&s, 3).1, format!("napping till level {} \u{2728}", caves::mushrooms_wake()));
@@ -715,6 +716,7 @@ mod tests {
 
     #[test]
     fn it_opens_on_the_first_nook_with_something_ready() {
+        let _serial = crate::ui::local::serial();
         let s = grown_save();
         assert_eq!(first_ready(&s.caves, 3), 1);
         assert_eq!(first_ready(&Save::new().caves, 3), 3, "nothing ready keeps the last pick");
@@ -722,12 +724,14 @@ mod tests {
 
     #[test]
     fn a_hero_tap_has_the_plates_job_on_a_grown_crystal_or_mushroom_and_none_while_growing() {
+        let _serial = crate::ui::local::serial();
         let s = grown_save();
         assert_eq!((todo(&s, 1), todo(&s, 4), todo(&s, 3)), (Some("use its magic"), Some("pick it"), None));
     }
 
     #[test]
     fn a_sweep_sets_every_crystal_picks_mushrooms_and_helps_growing_nooks() {
+        let _serial = crate::ui::local::serial();
         let mut s = grown_save();
         s.garden.mana[VIOLET] = 1;
         let before: u32 = s.satchel.uses.iter().sum();
@@ -740,6 +744,7 @@ mod tests {
 
     #[test]
     fn a_crystal_only_sweep_floats_one_plus_one_per_crystal_sets_the_first_and_rushes_nothing() {
+        let _serial = crate::ui::local::serial();
         let mut s = grown_save();
         s.caves.nooks[3] = Nook::default();
         s.caves.nooks[4] = Nook::default();
@@ -761,6 +766,7 @@ mod tests {
 
     #[test]
     fn a_swipe_from_a_growing_nook_turns_the_page_but_a_running_sweep_helps_it() {
+        let _serial = crate::ui::local::serial();
         let mut s = grown_save();
         s.garden.mana[VIOLET] = 1;
         assert!(!starts_sweep(&s, 3) && sweeps(&s, 3), "growing: no sweep starts there, but one crossing it helps");

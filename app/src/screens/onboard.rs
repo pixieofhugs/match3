@@ -273,6 +273,7 @@ fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &cr
 
 #[test]
 fn three_breaths_light_the_whole_circle() {
+    let _serial = crate::ui::local::serial();
     assert_eq!([0, 1, 2, 3].map(lit), [0, 9, 17, 25]);
     assert_eq!(lit(4), 25);
 }

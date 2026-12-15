@@ -240,6 +240,7 @@ mod tests {
 
     #[test]
     fn her_line_names_the_mana_it_paid() {
+        let _serial = crate::ui::local::serial();
         let d = body_charm::defaults();
         assert_eq!(cheer(&d[0]), ["nice sip!".to_string(), format!("+1 sky {MANA}")]);
         assert_eq!(cheer(&BodyCharm::new("take my meds", Glyph::Initial, 0))[0], "yay, take my meds!");

@@ -322,6 +322,7 @@ mod tests {
 
     #[test]
     fn bubble_eats_only_its_button() {
+        let _serial = crate::ui::local::serial();
         let mut b = Bubble { line: String::new(), at: Vec2::ZERO, since: 0.0, fresh: false, life: 3.0, go: None, btn: Rect::new(10.0, 10.0, 50.0, 30.0) };
         assert!(!b.eats(vec2(20.0, 20.0)), "no button: every press passes through");
         b.go = Some(("go", Event::Garden));
@@ -331,6 +332,7 @@ mod tests {
 
     #[test]
     fn thought_dots_head_for_the_speaker() {
+        let _serial = crate::ui::local::serial();
         let c = vec2(100.0, 100.0);
         let [(d1, r1), (d2, r2)] = thought_dots(c, vec2(60.0, 40.0), vec2(300.0, 100.0), 1.0);
         assert!(d1.x > 160.0 && d2.x > d1.x && r2 < r1, "off the right edge, the small dot further out");
@@ -340,6 +342,7 @@ mod tests {
 
     #[test]
     fn popover_eats_its_card_only_once_shown() {
+        let _serial = crate::ui::local::serial();
         let mut p = Pop { lines: vec![], at: Vec2::ZERO, fresh: false, go: None, rect: Rect::new(10.0, 10.0, 50.0, 30.0), mark: None };
         assert!(p.eats(vec2(20.0, 20.0)), "inside the card is eaten");
         assert!(!p.eats(vec2(200.0, 20.0)), "outside closes it and passes through");
@@ -349,6 +352,7 @@ mod tests {
 
     #[test]
     fn hold_bubble_survives_the_press() {
+        let _serial = crate::ui::local::serial();
         let b = Bubble { line: "hi".into(), at: Vec2::ZERO, since: 0.0, fresh: false, life: 3.0, go: None, btn: Rect::default() };
         BUBBLE.with(|w| *w.borrow_mut() = Some(b));
         hold_bubble();

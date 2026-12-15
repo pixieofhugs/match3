@@ -371,6 +371,7 @@ mod tests {
 
     #[test]
     fn the_bell_is_three_pulses_320_ms_apart() {
+        let _serial = crate::ui::local::serial();
         assert!(bell_due(0.0, 0) && !bell_due(0.0, 1));
         assert!(!bell_due(0.31, 1) && bell_due(0.32, 1));
         assert!(!bell_due(0.63, 2) && bell_due(0.64, 2));
@@ -379,6 +380,7 @@ mod tests {
 
     #[test]
     fn face_down_needs_a_steady_one_and_a_half_seconds() {
+        let _serial = crate::ui::local::serial();
         let mut f = FaceDown::default();
         assert!(!f.update(Some(-9.5), true, 10.0));
         assert!(!f.update(Some(-9.5), true, 11.4));
@@ -395,6 +397,7 @@ mod tests {
 
     #[test]
     fn face_down_restarts_after_a_gap_frame() {
+        let _serial = crate::ui::local::serial();
         let mut f = FaceDown::default();
         assert!(!f.update(Some(-9.5), true, 10.0));
         assert!(!f.update(None, true, 10.5), "the gap: no reading");

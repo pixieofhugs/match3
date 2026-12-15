@@ -202,16 +202,19 @@ mod tests {
 
     #[test]
     fn the_asked_for_pot_beats_an_unseen_bloom_elsewhere() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(shown(&[bloom(0, false), bloom(1, true)], 1), Some(1));
     }
 
     #[test]
     fn no_pick_shows_the_first_unseen() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(shown(&[bloom(0, true), bloom(1, false), bloom(2, false)], usize::MAX), Some(1));
     }
 
     #[test]
     fn after_leaving_the_next_unseen_shows() {
+        let _serial = crate::ui::local::serial();
         let mut b = [bloom(0, false), bloom(1, true)];
         assert_eq!(shown(&b, 1), Some(1));
         b[0].seen = true; // leave resets pick to MAX; every bloom seen now

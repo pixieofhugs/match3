@@ -13,7 +13,6 @@ use coven_meta::kitchen::{self, Dish, Ingredient, Lack, AMBER, FIRE_COST, MAX_BU
 use coven_meta::xp::{level_of, Unlock};
 use coven_meta::Save;
 use super::sweep::{self, over_locket, Sweep};
-use std::cell::Cell;
 use std::f32::consts::{FRAC_PI_2, PI};
 
 const AMBER_GEM: usize = AMBER as usize;
@@ -79,9 +78,9 @@ static DINNER: Local<Option<(f64, usize, Dish)>> = Local::new(None);
 static PINNED: Local<Option<f32>> = Local::new(None);
 /// Desktop testing: the opening held at this many seconds in (SIGILS_PAGE_T).
 static HELD: Local<Option<f32>> = Local::new(None);
+/// The `seen` this visit to the book draws "new!" from; None until the book opens.
+static SHOWN_FROM: Local<Option<usize>> = Local::new(None);
 thread_local! {
-    /// The `seen` this visit to the book draws "new!" from; None until the book opens.
-    static SHOWN_FROM: Cell<Option<usize>> = const { Cell::new(None) };
     /// The dishes, in `Dish::ALL` order.
     static ART: [Texture2D; 12] = [
         include_bytes!("../../art/kitchen/pumpkin-soup.png").as_slice(),
@@ -97,7 +96,8 @@ thread_local! {
         include_bytes!("../../art/kitchen/dragonfruit-bowl.png").as_slice(),
         include_bytes!("../../art/kitchen/punch.png").as_slice(),
     ]
-    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));}
+    .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
+}
 
 /// How far apart a sweep's collect beats start, in seconds.
 const STAGGER: f64 = 0.12;
@@ -1328,6 +1328,7 @@ mod tests {
 
     #[test]
     fn the_plaque_and_the_line_under_the_slots_say_what_a_pot_will_do() {
+        let _serial = crate::ui::local::serial();
         let mut k = kitchen::Kitchen::default();
         assert_eq!(plaque_text(&k, 1), ("burner 2".into(), "empty \u{b7} nothing cooking".into()));
         k.burners[0] = kitchen::Burner { dish: Some(Dish::PumpkinSoup), done_min: 4 };
@@ -1348,6 +1349,7 @@ mod tests {
 
     #[test]
     fn a_lifted_ingredient_lands_on_the_pot_or_a_slot_and_nowhere_else() {
+        let _serial = crate::ui::local::serial();
         let (pot, slots) = (vec2(195.0, 300.0), [vec2(131.0, 562.0), vec2(195.0, 562.0), vec2(259.0, 562.0)]);
         assert!(drop_on(vec2(200.0, 330.0), pot, slots, 1.0));
         assert!(drop_on(vec2(190.0, 570.0), pot, slots, 1.0));
@@ -1361,6 +1363,7 @@ mod tests {
 
     #[test]
     fn a_drop_fills_the_first_empty_slot() {
+        let _serial = crate::ui::local::serial();
         let (corn, milk) = (Ingredient::Plant(Corn), Ingredient::Barn(coven_meta::barn::Animal::Cow));
         let mut sel = [Some(corn), None, None];
         put(&mut sel, milk, 2);
@@ -1371,6 +1374,7 @@ mod tests {
 
     #[test]
     fn the_cook_log_counts_taps_and_wrong_mixes() {
+        let _serial = crate::ui::local::serial();
         use coven_meta::barn::Animal::Cow;
         let (pumpkin, milk) = (Ingredient::Plant(Pumpkin), Ingredient::Barn(Cow));
         let t = tried((0, 0), &[pumpkin]); // one ingredient is never wrong
@@ -1395,6 +1399,7 @@ mod tests {
 
     #[test]
     fn sweep_pops_trail_the_last_pop_not_the_crossing() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next_pop(5.0, None), 5.0);
         assert!((next_pop(5.0, Some(5.0)) - 5.12).abs() < 1e-9, "a flick spaces out");
         assert_eq!(next_pop(6.0, Some(5.0)), 6.0, "a slow drag pops as it crosses");
@@ -1402,6 +1407,7 @@ mod tests {
 
     #[test]
     fn a_sweep_only_crosses_ready_lockets_and_collects_each_dinner_once() {
+        let _serial = crate::ui::local::serial();
         let k = Mock { o: Vec2::ZERO, m: 1.0 };
         let centre = |i: usize| lockets(&k, i);
         let ready = [true, false, true];
@@ -1424,6 +1430,7 @@ mod tests {
 
     #[test]
     fn it_opens_on_the_first_burner_with_dinner_ready_else_the_last_pick() {
+        let _serial = crate::ui::local::serial();
         let mut k = kitchen::Kitchen::default();
         assert_eq!(first_ready(&k, 3, 1), 1);
         k.burners[1] = kitchen::Burner { dish: Some(Dish::PumpkinSoup), done_min: 4 };
@@ -1437,6 +1444,7 @@ mod tests {
 
     #[test]
     fn the_pot_does_what_the_plate_does_and_cook_again_is_the_plates_alone() {
+        let _serial = crate::ui::local::serial();
         let soup = Dish::PumpkinSoup;
         // ready: both collect
         assert_eq!(act(true, true, None, true), act(true, true, None, false));
@@ -1456,6 +1464,7 @@ mod tests {
 
     #[test]
     fn the_plate_label_follows_what_was_collected_and_whether_the_pantry_can_pay() {
+        let _serial = crate::ui::local::serial();
         let soup = Dish::PumpkinSoup;
         let label = |again: Option<(usize, Dish)>, pick, can: bool| {
             let (_, a) = offer(again, pick, true, |_| can);

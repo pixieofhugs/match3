@@ -348,6 +348,7 @@ mod tests {
 
     #[test]
     fn each_rune_is_in_its_box_with_one_gold_accent() {
+        let _serial = crate::ui::local::serial();
         for (i, strokes) in super::super::runes::RUNES.iter().enumerate() {
             assert!(strokes.iter().any(|s| s.0), "rune {i} has a gold stroke");
             assert!(strokes.iter().all(|s| s.1.len() >= 2 && s.1.iter().all(|&(x, y)| x.abs() <= 18.0 && y.abs() <= 18.0)), "rune {i} stays near its -16..16 box");
@@ -356,6 +357,7 @@ mod tests {
 
     #[test]
     fn every_track_in_a_stack_is_one_record() {
+        let _serial = crate::ui::local::serial();
         let r = Records::default();
         let mut tracks: Vec<usize> = (0..3).flat_map(|p| r.stack(p).to_vec()).collect();
         tracks.sort();

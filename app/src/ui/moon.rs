@@ -57,6 +57,7 @@ mod tests {
 
     #[test]
     fn the_moon_waxes_from_the_right() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(limbs(0.0, 0.0), (1.0, 1.0), "new: nothing lit");
         assert_eq!(limbs(0.0, 0.5), (0.0, 1.0), "half: the right half");
         assert_eq!(limbs(0.0, 1.0), (-1.0, 1.0), "full: the whole disc");

@@ -166,6 +166,7 @@ mod tests {
 
     #[test]
     fn a_press_squashes_to_95_in_60_ms_then_overshoots_and_settles() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(squash_at(-1.0), 1.0);
         assert!((squash_at(0.06) - 0.95).abs() < 1e-4);
         assert!(squash_at(0.03) < 1.0 && squash_at(0.03) > 0.95);
@@ -175,6 +176,7 @@ mod tests {
 
     #[test]
     fn only_blocked_states_say_why() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(State::Normal.why(), None);
         assert_eq!(State::Selected.why(), None);
         assert_eq!(State::Disabled { why: "no" }.why(), Some("no"));

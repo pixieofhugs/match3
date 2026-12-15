@@ -273,6 +273,7 @@ mod tests {
 
     #[test]
     fn write_back_holds_then_leaves() {
+        let _serial = crate::ui::local::serial();
         assert!(!written_back_done(true, 2.14, true), "no Back before 2.15 s");
         assert!(written_back_done(true, 2.15, true), "Back after it");
         assert!(!written_back_done(true, 9.0, false), "held while news is waiting");

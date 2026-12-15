@@ -44,6 +44,13 @@ impl<T> Local<T> {
     }
 }
 
+/// Tests share every `Local` across libtest threads; a test that sets or reads one holds this first.
+#[cfg(test)]
+pub fn serial() -> MutexGuard<'static, ()> {
+    static SERIAL: Mutex<()> = Mutex::new(());
+    SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -69,7 +76,7 @@ mod tests {
                             break;
                         }
                     }
-                    n += s[open..end].matches("static ").count();
+                    n += s[open..end].split_whitespace().filter(|w| *w == "static").count();
                 }
             }
         }
@@ -80,6 +87,6 @@ mod tests {
     #[test]
     fn few_thread_locals() {
         let n = count(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
-        assert!(n <= 9, "{n} thread_local! statics in app/src (max 9, the non-Send texture, sound and font handles): Android aborts 'out of TLS keys' past 128 pthread keys. Use `static X: Local<T>` from ui::local instead (#1017).");
+        assert!(n <= 7, "{n} thread_local! statics in app/src (max 7, the non-Send texture, sound and font handles): Android aborts 'out of TLS keys' past 128 pthread keys. Use `static X: Local<T>` from ui::local instead (#1017).");
     }
 }

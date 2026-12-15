@@ -360,6 +360,7 @@ mod tests {
 
     #[test]
     fn a_screen_without_stars_forgets_the_old_parts() {
+        let _serial = crate::ui::local::serial();
         let from = || FROM.with(|f| f.borrow().len());
         FROM.with(|f| *f.borrow_mut() = vec![Vec2::ZERO; 3]);
         begin(true, 0.1, false, None);

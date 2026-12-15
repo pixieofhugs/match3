@@ -264,6 +264,7 @@ mod tests {
 
     #[test]
     fn swipe_paths_preserve_the_exchange_and_rejection_in_each_direction() {
+        let _serial = crate::ui::local::serial();
         let from = vec2(40.0, 64.0);
         for axis in [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y] {
             let to = from + axis * 32.0;

@@ -97,6 +97,7 @@ mod tests {
 
     #[test]
     fn only_a_numeric_sigils_bank_is_a_test_run() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(parse_bank(Some("50")), Some(50));
         assert_eq!(parse_bank(Some("yes")), None);
         assert_eq!(parse_bank(Some("")), None);
@@ -105,6 +106,7 @@ mod tests {
 
     #[test]
     fn missing_file_starts_fresh_but_unreadable_file_goes_memory_only() {
+        let _serial = crate::ui::local::serial();
         let dir = std::env::temp_dir().join(format!("sigils-store-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("save.json");
@@ -118,6 +120,7 @@ mod tests {
 
     #[test]
     fn unreadable_save_opens_paused() {
+        let _serial = crate::ui::local::serial();
         let dir = std::env::temp_dir().join(format!("sigils-store-open-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("save.json"), [0xff, 0xfe, 0x00]).unwrap();
@@ -131,6 +134,7 @@ mod tests {
 
     #[test]
     fn failed_write_pauses_saving_and_a_good_write_clears_it() {
+        let _serial = crate::ui::local::serial();
         let dir = std::env::temp_dir().join(format!("sigils-store-paused-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("save.json");
@@ -149,6 +153,7 @@ mod tests {
 
     #[test]
     fn unparseable_file_goes_memory_only_and_stays_untouched() {
+        let _serial = crate::ui::local::serial();
         let dir = std::env::temp_dir().join(format!("sigils-store-bad-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("save.json");

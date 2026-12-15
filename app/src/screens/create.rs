@@ -32,6 +32,7 @@ fn pop_glyph(s: &mut String) {
 
 #[test]
 fn backspace_deletes_whole_glyphs() {
+    let _serial = crate::ui::local::serial();
     for (src, left) in [
         ("a👍🏽", "a"),
         ("a❤️", "a"),

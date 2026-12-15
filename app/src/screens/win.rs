@@ -13,6 +13,7 @@ mod win_reward_tests {
 
     #[test]
     fn counts_up_only_after_the_last_stamp() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(win_reward(7, 1.2), 0.0);
         assert_eq!(win_reward(7, 1.42), 7.0);
         assert_eq!(win_reward(7, 3.0), 7.0);
@@ -25,6 +26,7 @@ mod stamp_sound_tests {
 
     #[test]
     fn each_stamp_rings_once_as_the_clock_passes_it() {
+        let _serial = crate::ui::local::serial();
         let mut rang = Vec::new();
         let mut prev = 0.0;
         for f in 1..=120 {
@@ -215,17 +217,20 @@ mod loot_tests {
 
     #[test]
     fn an_empty_bank_makes_focus_the_main_plate() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(main_plate(0), ("focus together", Event::OpenFocus));
         assert_eq!(main_plate(1), ("next level", Event::NextLevel));
     }
 
     #[test]
     fn each_paid_colour_stamps_its_own_pay() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(mana_stamps([5, 3, 2, 2, 0, 0]), [(0, 5), (1, 3), (2, 2), (3, 2)]);
     }
 
     #[test]
     fn the_plant_locket_is_live_at_3_mint_with_a_plot_and_dead_otherwise() {
+        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![None], ..Garden::default() };
         g.mana[GREEN as usize] = POUR;
         assert!(plant_gate(&g).is_none());
@@ -270,6 +275,7 @@ mod cast_clock_tests {
 
     #[test]
     fn every_light_lands_before_the_cast_and_reduced_motion_rests_lit() {
+        let _serial = crate::ui::local::serial();
         assert!(LEAVE[5] + FLY <= GATHER);
         let t = cast_clock(99.0);
         assert_eq!(LEAVE.iter().filter(|&&s| t >= s + FLY).count(), 6);
