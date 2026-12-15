@@ -348,7 +348,9 @@ impl Save {
             }
             reunion.mess = None; // the cloud-bunny hops off
             brews.credit(min); // the same paid minutes that pay moves; an early stop credits what it earned
+            let was = barn.stages;
             barn.idle_min = barn.credit(min, progress.level());
+            barn.roll_arrivals(was, || rewards.next());
             caves.credit(min);
             kitchen.credit(min);
             if research.credit(min) > 0 && s.attune == Some(garden::SKY) && research.bonus() {
