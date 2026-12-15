@@ -108,7 +108,12 @@ fn cover_art(pic: usize, c: Vec2, s: f32, col: Color, a: f32, m: f32) {
         // a crescent and three stars
         STARS => {
             let mut moon = arc(p(-3.0, 0.0), 10.0 * s, 10.0 * s, 0.6 * PI, 1.9 * PI, 14);
-            moon.extend(arc(p(1.0, -2.0), 7.0 * s, 7.0 * s, 1.75 * PI, 0.7 * PI, 12));
+            let (upper, lower) = (moon[moon.len() - 1], moon[0]);
+            let bend = p(-10.0, -9.0);
+            moon.extend((1..=12).map(|i| {
+                let t = i as f32 / 12.0;
+                upper.lerp(bend, t).lerp(bend.lerp(lower, t), t)
+            }));
             l(&moon);
             for (x, y, r) in [(9.0, -8.0, 3.5), (11.0, 5.0, 2.5), (3.0, 11.0, 2.0)] {
                 icon::draw(Icon::Sparkle, p(x, y), 2.0 * r * s, fade(WHITE, a));
