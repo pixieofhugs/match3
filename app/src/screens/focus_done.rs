@@ -60,8 +60,10 @@ pub fn unlock_name(u: Unlock, form: Form) -> String {
 }
 
 /// The level-up card's words (#856): the first place that woke leads ("the kitchen woke!"), else her moon (#879); the rest of
-/// the rows follow. With the place's event for its button, if a place woke.
-pub fn level_up_words(news: &[Row]) -> (String, Vec<String>, Option<(Place, &'static str)>) {
+/// the rows follow. With the place's event for its button, if a place woke. `caves_up` false (#1133: no satchel item yet)
+/// drops the Caves row, so nothing names or opens the Caves with every nook asleep.
+pub fn level_up_words(all: &[Row], caves_up: bool) -> (String, Vec<String>, Option<(Place, &'static str)>) {
+    let news: Vec<Row> = all.iter().copied().filter(|r| caves_up || r.1 != Unlock::Place("caves")).collect();
     let place = news.iter().find_map(|r| match r.1 {
         Unlock::Place("kitchen") => Some((Place::Kitchen, "kitchen")),
         Unlock::Place("barn") => Some((Place::Barn, "barn")),
@@ -70,7 +72,7 @@ pub fn level_up_words(news: &[Row]) -> (String, Vec<String>, Option<(Place, &'st
     });
     let title = match place {
         Some((_, p)) => format!("the {p} woke!"),
-        None => format!("moon {}!", news.last().map_or(1, |r| r.0)),
+        None => format!("moon {}!", all.last().map_or(1, |r| r.0)),
     };
     let rest = news.iter().filter(|r| place.is_none_or(|(_, p)| r.1 != Unlock::Place(p))).map(|r| unlock_name(r.1, Form::Short)).collect();
     (title, rest, place)
@@ -79,9 +81,9 @@ pub fn level_up_words(news: &[Row]) -> (String, Vec<String>, Option<(Place, &'st
 /// The level-up card (#856) in Bumbleina's cloud `r` (Speech, #827): what woke. Returns its button's label and event
 /// ("yay!" and none when no place woke); the caller draws the button and marks the news told. A woken place's light
 /// drawing (the House/Map art) sits at the end of the title row.
-pub fn level_up(news: &[Row], k: &Mock, r: Rect, toward: Vec2) -> (String, Option<Event>) {
+pub fn level_up(news: &[Row], caves_up: bool, k: &Mock, r: Rect, toward: Vec2) -> (String, Option<Event>) {
     let m = k.m;
-    let (title, rest, place) = level_up_words(news);
+    let (title, rest, place) = level_up_words(news, caves_up);
     let mut lines = vec![title];
     if !rest.is_empty() {
         lines.extend(wrap(Style::Body.px(14.0 * m), &format!("& {}", rest.join(", ")), r.w - 40.0 * m).into_iter().take(2));
@@ -153,10 +155,10 @@ fn breakdown(mins: u32, wandered: u32, bonuses: &[(&str, u32)], sigils: &[u32]) 
 
 /// Her one message (#986), by priority: a level-up, then a bloom, then an early end (#980), then the usual line. With
 /// where a tap on the cloud goes, only when the message leads somewhere.
-fn cloud_says(leveled: &[Row], blooms: usize, early: bool) -> (Vec<String>, Option<Event>) {
+fn cloud_says(leveled: &[Row], caves_up: bool, blooms: usize, early: bool) -> (Vec<String>, Option<Event>) {
     let say = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
     if !leveled.is_empty() {
-        let (title, rest, place) = level_up_words(leveled);
+        let (title, rest, place) = level_up_words(leveled, caves_up);
         let more = if rest.len() > 1 { " & more" } else { "" };
         let lines = std::iter::once(title).chain(rest.first().map(|r| format!("& {r}{more}"))).collect();
         return (lines, place.map(|(p, _)| p.event()));
@@ -171,7 +173,7 @@ fn cloud_says(leveled: &[Row], blooms: usize, early: bool) -> (Vec<String>, Opti
 
 /// The big centre locket (#986): a place that just woke, else Play (none).
 fn big_place(leveled: &[Row], caves_up: bool) -> Option<Place> {
-    level_up_words(leveled).2.map(|(p, _)| p).filter(|&p| p != Place::Caves || caves_up)
+    level_up_words(leveled, caves_up).2.map(|(p, _)| p)
 }
 
 /// The page's layout in mock px (#986): her box and her cloud (x, y, w, h), the spell (x, y, r), the lockets' row
@@ -402,7 +404,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     chibi::draw(bee, chibi::Act::FocusDone, her);
     super::poke::at(me, her);
     let blooms = garden.blooms.iter().filter(|b| !b.seen).count();
-    let (lines, go) = cloud_says(leveled, blooms, early);
+    let (lines, go) = cloud_says(leveled, caves_up, blooms, early);
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
     let cloud_r = k.r(CLOUD.0, CLOUD.1, CLOUD.2, CLOUD.3);
     super::cloud(&k, cloud_r, &words, cloud_r.y + if words.len() > 1 { 14.0 } else { 26.0 } * m, super::her_face().unwrap_or(k.p(74.0, 452.0)));
@@ -538,7 +540,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         coven_meta::xp::grant_xp(&mut s, 60 + 25); // SIGILS_XP=60 and a 25-minute session: levels 2 and 3 at once
-        let (title, rest, place) = level_up_words(s.news());
+        let (title, rest, place) = level_up_words(s.news(), s.caves_awake());
         assert_eq!((title.as_str(), place), ("the kitchen woke!", Some((Place::Kitchen, "kitchen"))));
         assert_eq!(rest, ["edamame seeds", "bok choy seeds", "pumpkin seeds", "tomato seeds", "the barn", "the hen"]);
         assert_eq!(next(Screen::FocusDone, Place::Kitchen.event(), false).0, Screen::KitchenPlace);
@@ -549,7 +551,7 @@ mod tests {
     fn no_place_woke_says_her_moon() {
         let _serial = crate::ui::local::serial();
         let s = moon_6();
-        let (title, _, place) = level_up_words(s.news());
+        let (title, _, place) = level_up_words(s.news(), s.caves_awake());
         assert_eq!((title.as_str(), place), ("moon 6!", None));
     }
 
@@ -573,6 +575,13 @@ mod tests {
         assert_eq!(big_place(&[], true), None);
         let caves = [(4, Unlock::Place("caves"))];
         assert_eq!((big_place(&caves, true), big_place(&caves, false)), (Some(Place::Caves), None));
+        // #1133: a new save at moon 4 with no satchel item: the Caves stay asleep, so no row names or opens them
+        let mut asleep = Save { progress: Progress { xp: xp::xp_for(4), ..Default::default() }, ladder: true, ..Save::new() };
+        asleep.satchel.unlocked.iter_mut().for_each(|u| *u = false);
+        assert!(!asleep.caves_awake());
+        let (title, rest, place) = level_up_words(&caves, asleep.caves_awake());
+        assert_eq!((title.as_str(), rest.is_empty(), place), ("moon 4!", true, None));
+        assert_eq!(cloud_says(&caves, asleep.caves_awake(), 0, false).1, None, "her cloud does not open the Caves");
         for p in [Place::Kitchen, Place::Caves, Place::Barn] {
             assert_eq!(next(Screen::FocusDone, p.event(), false).0, [Screen::KitchenPlace, Screen::CavesPlace, Screen::BarnPlace][p as usize]);
         }
@@ -584,11 +593,11 @@ mod tests {
         let mut s = Save::new();
         coven_meta::xp::grant_xp(&mut s, 25 + 60);
         let lines = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
-        assert_eq!(cloud_says(s.news(), 2, true), (lines("the kitchen woke!", "& edamame seeds & more"), Some(Event::OpenKitchen)), "a level-up first");
-        assert_eq!(cloud_says(moon_6().news(), 0, false).1, None, "her moon alone leads nowhere new");
-        assert_eq!(cloud_says(&[], 1, true), (lines("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)), "then a bloom");
-        assert_eq!(cloud_says(&[], 0, true), (lines("that's okay!", "a stretch before we play?"), None), "then an early end (#980)");
-        assert_eq!(cloud_says(&[], 0, false), (lines("break time!", "play with me?"), None));
+        assert_eq!(cloud_says(s.news(), true, 2, true), (lines("the kitchen woke!", "& edamame seeds & more"), Some(Event::OpenKitchen)), "a level-up first");
+        assert_eq!(cloud_says(moon_6().news(), true, 0, false).1, None, "her moon alone leads nowhere new");
+        assert_eq!(cloud_says(&[], true, 1, true), (lines("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)), "then a bloom");
+        assert_eq!(cloud_says(&[], true, 0, true), (lines("that's okay!", "a stretch before we play?"), None), "then an early end (#980)");
+        assert_eq!(cloud_says(&[], true, 0, false), (lines("break time!", "play with me?"), None));
         assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::GardenPlace);
         assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::GardenPlace);
     }
@@ -601,7 +610,7 @@ mod tests {
         let mut said = vec![breakdown(25, 3, &[("first ever", 15), ("first today", 5), ("cast", 12)], &[2, 0, 2, 0, 0, 0]), breakdown(0, 0, &[], &[]), moon_line(&s.progress).1];
         let six = moon_6();
         for (up, blooms, early) in [(s.news(), 0, false), (six.news(), 0, false), (&[][..], 1, false), (&[][..], 0, true), (&[][..], 0, false)] {
-            said.extend(cloud_says(up, blooms, early).0);
+            said.extend(cloud_says(up, true, blooms, early).0);
         }
         assert_eq!(said[0], format!("25 min focused · 3 wandered · +15 first ever · +5 first today · +12 cast · +2 {} each in 2 colours", coven_meta::garden::MANA));
         assert_eq!(said[1], "", "nothing happened: no line");
