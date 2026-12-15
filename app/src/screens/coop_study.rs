@@ -36,6 +36,7 @@ struct Study {
     paid: f64,
     placed: f64,
     source: Vec2,
+    page: usize, // the book's open page, an index into the learned plans
 }
 
 impl Default for Study {
@@ -54,6 +55,7 @@ impl Study {
         paid: -10.0,
         placed: -10.0,
         source: Vec2::ZERO,
+        page: 0,
     };
 
     /// The minutes drawn at `now`: the trace from what she last saw to the saved `minutes`.
@@ -96,6 +98,32 @@ fn subject(s: &Study, r: &rs::Research) -> Option<rs::Study> {
 /// The scrolls on the tray: every plan not learned yet.
 fn offered(r: &rs::Research) -> Vec<rs::Study> {
     rs::Study::ALL.into_iter().filter(|&w| !r.learned(w)).collect()
+}
+
+/// Entering: a running study stays on the desk, so its done step shows even when it finished off this screen. Once
+/// she has seen that done step the plan lives in the book and the desk is ready for the next scroll.
+fn enter(s: &mut Study, r: &rs::Research) {
+    if let Some(w) = r.tubes[0].study {
+        s.pick = Some(w);
+    }
+    if s.completed_at.is_some() && subject(s, r).is_some_and(|w| r.learned(w)) {
+        (s.pick, s.last_seen, s.completed_at) = (None, 0.0, None);
+    }
+}
+
+/// Sends an unpaid scroll back to the tray. True when it went; a paid study stays on the desk.
+fn put_back(s: &mut Study, r: &rs::Research) -> bool {
+    let unpaid = r.tubes[0].study.is_none() && s.pick.is_some_and(|w| !r.learned(w));
+    if unpaid {
+        s.pick = None;
+    }
+    unpaid
+}
+
+/// The book's page `i`: every learned plan in turn, each with its build plate.
+// shortcut: no home is marked built until #448/#1160 land, so every learned plan stays in the book; skip built ones then.
+fn page(r: &rs::Research, i: usize) -> Option<rs::Study> {
+    r.learned.get(i % r.learned.len().max(1)).copied()
 }
 
 fn title(w: rs::Study) -> &'static str {
@@ -199,12 +227,12 @@ pub fn visit(save: &Save, entering: bool) {
     STUDY.with_borrow_mut(|s| {
         if entering {
             s.returned = get_time();
-            // a learned plan is in the book; the desk is ready for the next scroll
-            if subject(s, &save.research).is_some_and(|w| save.research.learned(w)) {
-                (s.pick, s.last_seen, s.completed_at) = (None, 0.0, None);
+            enter(s, &save.research);
+        } else {
+            if s.room == Room::Desk {
+                s.last_seen = s.drawn(saved_minutes(&save.research, subject(s, &save.research)), get_time(), motion::reduced());
             }
-        } else if s.room == Room::Desk {
-            s.last_seen = s.drawn(saved_minutes(&save.research, subject(s, &save.research)), get_time(), motion::reduced());
+            put_back(s, &save.research);
         }
     });
 }
@@ -234,7 +262,8 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
     };
     if header(jw, &k, name, true, (s.room == Room::Desk).then_some((Gem::SKY as u8, sky))) {
         if s.room == Room::Desk {
-            return Some(Event::Back);
+            // back first sends an unpaid scroll to the tray, then leaves
+            return (!put_back(s, &save.research)).then_some(Event::Back);
         }
         s.room = Room::Desk;
         s.returned = now;
@@ -298,6 +327,7 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
                 // nothing left to study: only the book
                 let book = k.p(238.0, 652.0);
                 if Locket::new(book, 26.0 * k.m, Gem::SKY).lit(true).draw(jw, &|c| icon::draw(Icon::Journal, c, 25.0 * k.m, SILVER)).tapped {
+                    s.page = 0;
                     s.leave(Room::Book, minutes, now, calm);
                 }
                 place::caption(book, 26.0 * k.m, &format!("blueprints · {}", save.research.learned.len()), false, 1.0, k.m);
@@ -321,6 +351,7 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
                     Locket::new(book, 26.0 * k.m, Gem::SKY).lit(!save.research.learned.is_empty()).draw(jw, &|c| icon::draw(Icon::Journal, c, 25.0 * k.m, SILVER)).tapped;
                 place::caption(book, 26.0 * k.m, &format!("blueprints · {}", save.research.learned.len()), false, 1.0, k.m);
                 if open {
+                    s.page = who.and_then(|w| save.research.learned.iter().position(|&l| l == w)).unwrap_or(0);
                     s.leave(Room::Book, minutes, now, calm);
                 } else if !started {
                     if plate(&format!("study · {PRICE} {}", colour_name(Gem::SKY as u8)), Gem::SKY) {
@@ -364,15 +395,23 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
             let pages = k.r(75.0, 264.0, 240.0, 143.0);
             draw_rectangle(pages.x, pages.y, pages.w, pages.h, PARCHMENT);
             line(k.p(192.0, 268.0), k.p(192.0, 403.0), 2.0 * k.m, BRASS);
-            // the page shows the plan just learned, else the first one in the book
-            let page = who.filter(|_| learned).or(save.research.learned.first().copied());
+            let pages_n = save.research.learned.len();
+            let turn = |c| icon::draw(Icon::Chevron, c, 15.0 * k.m, SILVER);
+            if pages_n > 1 && Locket::new(k.p(306.0, 398.0), 17.0 * k.m, Gem::SKY).draw(jw, &turn).tapped {
+                s.page = (s.page + 1) % pages_n;
+            }
+            let page = page(&save.research, s.page);
             if let Some(w) = page {
                 art::portrait(animal(w), k.p(134.0, 327.0), 58.0 * k.m, 1.0);
                 text(Style::Caption.px(16.0 * k.m).tint(INK), title(w), k.p(134.0, 375.0), 0.5);
                 art::blueprint(jw, k.r(200.0, 285.0, 105.0, 95.0), Paper { who: w, fraction: 1.0, previous: 1.0, pen: false, pulse: 0.0 }, k.m);
             }
             place::hero_frame(jw, &pts, Gem::SKY, k.m, now as f32);
-            let note = page.map_or("your learned plans will go here".to_string(), |w| format!("{} · learned", title(w)));
+            let note = match page {
+                None => "your learned plans will go here".to_string(),
+                Some(w) if pages_n > 1 => format!("{} · page {} of {pages_n}", title(w), s.page % pages_n + 1),
+                Some(w) => format!("{} · learned", title(w)),
+            };
             place::plaque(big, "blueprint book", &note, k.m);
             if let Some(w) = page {
                 if plate(&format!("build the {}", title(w)), Gem::SUN) {
@@ -409,6 +448,7 @@ mod tests {
 
     #[test]
     fn the_saved_tube_and_the_book_give_the_minutes() {
+        let _serial = crate::ui::local::serial();
         let mut r = rs::Research::default();
         let mut g = coven_meta::garden::Garden::default();
         assert_eq!(saved_minutes(&r, Some(rs::Study::Coop)), 0);
@@ -422,6 +462,7 @@ mod tests {
 
     #[test]
     fn the_tray_offers_every_plan_not_yet_learned() {
+        let _serial = crate::ui::local::serial();
         let mut r = rs::Research::default();
         assert_eq!(offered(&r).len(), 4);
         r.learned = vec![rs::Study::Coop, rs::Study::Hive];
@@ -430,12 +471,44 @@ mod tests {
 
     #[test]
     fn every_plan_has_walls_inside_its_roof_inside_its_strokes() {
+        let _serial = crate::ui::local::serial();
         for w in rs::Study::ALL {
             let p = plan(w);
             assert!(0 < p.walls && p.walls < p.roof && p.roof < p.strokes.len(), "{}", title(w));
             assert!(p.strokes.iter().all(|(a, b)| [a, b].iter().all(|v| (0.0..=1.0).contains(&v.x) && (0.0..=1.0).contains(&v.y))));
             assert_eq!(ink(50.0, w), 1.0);
         }
+    }
+
+    #[test]
+    fn an_unpaid_scroll_goes_back_and_a_paid_one_stays() {
+        let _serial = crate::ui::local::serial();
+        let (mut r, mut g) = (rs::Research::default(), coven_meta::garden::Garden::default());
+        let mut s = Study { pick: Some(rs::Study::Hive), ..Default::default() };
+        assert!(put_back(&mut s, &r) && s.pick.is_none());
+        s.pick = Some(rs::Study::Coop);
+        g.mana[SKY as usize] = PRICE;
+        r.start(0, rs::Study::Coop, &mut g, 1).unwrap();
+        assert!(!put_back(&mut s, &r) && s.pick == Some(rs::Study::Coop));
+    }
+
+    #[test]
+    fn the_done_step_shows_once_then_the_book_offers_every_plan() {
+        let _serial = crate::ui::local::serial();
+        let (mut r, mut g) = (rs::Research::default(), coven_meta::garden::Garden::default());
+        g.mana[SKY as usize] = PRICE;
+        r.start(0, rs::Study::Coop, &mut g, 1).unwrap();
+        let mut s = Study::default();
+        enter(&mut s, &r); // she looks in on the running study, then focus finishes it off this screen
+        r.credit(MINUTES);
+        enter(&mut s, &r);
+        assert_eq!(subject(&s, &r), Some(rs::Study::Coop), "the done desk shows on her return");
+        s.completed_at = Some(1.0); // the desk drew it whole
+        enter(&mut s, &r);
+        assert_eq!(subject(&s, &r), None, "then the desk is ready for the next scroll");
+        r.learned.push(rs::Study::Stall);
+        assert_eq!((page(&r, 0), page(&r, 1), page(&r, 2)), (Some(rs::Study::Coop), Some(rs::Study::Stall), Some(rs::Study::Coop)));
+        assert_eq!(page(&rs::Research::default(), 0), None);
     }
 
     #[test]
