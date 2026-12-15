@@ -59,6 +59,9 @@ pub fn place_of(track: usize) -> usize {
 /// What she has bought from him.
 #[derive(Clone, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Shop {
+    /// True only for a save made after the shop: it starts with its title's outfit and without his records. A save from
+    /// before (the flag absent) owns every outfit and record it could use, so it never loses one.
+    pub fresh: bool,
     pub outfits: Vec<u8>,
     pub records: Vec<usize>,
 }
@@ -66,7 +69,12 @@ pub struct Shop {
 impl Shop {
     /// Nothing bought: left out of the file, so a save that never shopped keeps its old layout.
     pub fn is_empty(&self) -> bool {
-        self.outfits.is_empty() && self.records.is_empty()
+        !self.fresh && !self.bought()
+    }
+
+    /// Has bought anything.
+    pub fn bought(&self) -> bool {
+        !self.outfits.is_empty() || !self.records.is_empty()
     }
 }
 
@@ -80,15 +88,18 @@ pub enum Lack {
 }
 
 impl Save {
-    /// Hers to wear: bought, the one she wears now, or her title's own.
+    /// Hers to wear: bought, the one she wears now, or her title's own; an old save owns all three.
     pub fn owns_outfit(&self, i: u8) -> bool {
+        if !self.shop.fresh {
+            return true;
+        }
         let me = self.bumbleina.clone().unwrap_or_default();
         self.shop.outfits.contains(&i) || me.worn.unwrap_or_else(|| title_outfit(&me.pronouns)) == i || title_outfit(&me.pronouns) == i
     }
 
-    /// Hers to play: not one of his, or bought, or already in a stack (an old save).
+    /// Hers to play: not one of his, or bought; an old save owns them all.
     pub fn owns_record(&self, track: usize) -> bool {
-        !RECORDS.contains(&track) || self.shop.records.contains(&track) || self.records.stacks.iter().any(|s| s.contains(&track))
+        !self.shop.fresh || !RECORDS.contains(&track) || self.shop.records.contains(&track)
     }
 
     /// Buys outfit `i` with starshine; the wardrobe has it from now on.
@@ -160,6 +171,18 @@ mod tests {
     }
 
     #[test]
+    fn an_old_save_owns_all_three_outfits_after_load_even_wearing_one() {
+        let mut s = Save::new();
+        s.bumbleina = Some(crate::copy::Bumbleina { worn: Some(0), ..Default::default() });
+        let mut json: serde_json::Value = serde_json::from_str(&s.to_json()).unwrap();
+        json.as_object_mut().unwrap().remove("shop"); // a file from before the shop
+        let old: Save = serde_json::from_value(json).unwrap();
+        assert!((0..3).all(|i| old.owns_outfit(i)), "nothing it could wear is lost");
+        assert!(RECORDS.iter().all(|&t| old.owns_record(t)));
+        assert!(!Save::new().owns_outfit(1), "only a new save starts with its title's outfit");
+    }
+
+    #[test]
     fn a_bought_record_joins_its_stack_and_replaces_nothing() {
         let mut s = Save::new();
         let (track, place) = (RECORDS[0], place_of(RECORDS[0]));
@@ -173,7 +196,7 @@ mod tests {
         assert_eq!(s.records.stack(place).to_vec(), [before, vec![track]].concat(), "at the end of the stack, the others kept");
         assert_eq!(s.buy_record(track), Err(Lack::Owned));
         assert_eq!(s.buy_record(0), Err(Lack::NotSold), "only his records are sold");
-        let old = Save { records: records::Records::default(), ..Save::new() };
+        let old = Save { shop: Shop::default(), ..Save::new() };
         assert!(RECORDS.iter().all(|&t| old.owns_record(t)), "an old save already has them all");
     }
 }
