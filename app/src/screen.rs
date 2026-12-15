@@ -236,7 +236,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main | GardenPlace, OpenPotBloom(_), _) => (Bloom, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
-        (Settings, OpenBodyCharms, _) => (BodyCharms, vec![]),
+        (Settings | FocusSetup, OpenBodyCharms, _) => (BodyCharms, vec![]),
         (BodyCharms, Back, _) => (Settings, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),

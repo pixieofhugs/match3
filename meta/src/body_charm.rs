@@ -164,11 +164,14 @@ pub struct BodyCharms {
     /// The last session's break list, by name; empty until she changes it (then the garland's first `PICKS`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     picks: Vec<String>,
+    /// Charms taken off the break list, most recent first (at most `PICKS` * 2): the tray offers them first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    recent: Vec<String>,
 }
 
 impl Default for BodyCharms {
     fn default() -> BodyCharms {
-        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![] }
+        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![] }
     }
 }
 
@@ -206,6 +209,19 @@ impl BodyCharms {
         names.iter().filter_map(|n| pool.iter().find(|c| c.name == *n).cloned()).take(PICKS).collect()
     }
 
+    /// What the tray offers: the charms not on the break list, recently taken off first, then the garland, then the shelf.
+    pub fn tray(&self) -> Vec<BodyCharm> {
+        let on: Vec<String> = self.picked().into_iter().map(|c| c.name).collect();
+        let (pool, mut out) = (self.pool(), Vec::<BodyCharm>::new());
+        let first = self.recent.iter().filter_map(|n| pool.iter().find(|c| c.name == *n));
+        for c in first.chain(pool.iter()) {
+            if !on.contains(&c.name) && out.iter().all(|o| o.name != c.name) {
+                out.push(c.clone());
+            }
+        }
+        out
+    }
+
     /// The break list a new session starts with: the last picks, or the garland's first `PICKS`.
     pub fn picked(&self) -> Vec<BodyCharm> {
         let p = self.resolve(&self.picks);
@@ -219,6 +235,7 @@ impl BodyCharms {
         if ok {
             now.push(name.into());
             self.picks = now;
+            self.recent.retain(|n| n != name);
         }
         ok
     }
@@ -229,6 +246,9 @@ impl BodyCharms {
         let ok = now.len() > 1 && now.iter().any(|n| n == name);
         if ok {
             self.picks = now.into_iter().filter(|n| n != name).collect();
+            self.recent.retain(|n| n != name);
+            self.recent.insert(0, name.into());
+            self.recent.truncate(PICKS * 2);
         }
         ok
     }
@@ -311,6 +331,8 @@ mod tests {
         assert_eq!(c.picked().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["stretch", "breathe", "walk", "say hi"]);
         let names: Vec<String> = c.pool().into_iter().map(|c| c.name).collect();
         assert_eq!(c.resolve(&names).len(), PICKS, "a list is capped at four");
+        assert_eq!(c.tray()[0].name, "water", "the one just taken off comes first in the tray");
+        assert_eq!(c.tray().len(), 4, "water, kitchen, sunshine, text a friend: no picked one, no repeat");
         assert!(c.drop_pick("stretch") && c.drop_pick("breathe") && c.drop_pick("walk"));
         assert!(!c.drop_pick("say hi"), "the last pick stays");
     }

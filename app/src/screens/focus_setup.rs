@@ -96,12 +96,13 @@ fn slot_hit(c: Vec2, m: f32) -> Rect {
 }
 
 /// The break list on its little garland, and the tray when it's up. Drawn last: the tray covers Begin, and the screen
-/// above the garland dims under it. A tap on a hung charm takes it down; "add" raises the tray; a tray charm swished
-/// up onto the add slot (or tapped) hangs. `draw` ignores every tap underneath while the tray is up.
-fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32) {
+/// above the garland dims under it. A tap on a hung charm takes it down, into the tray; "add" raises the tray; a tray
+/// charm swished up onto the add slot (or tapped) hangs; "new" (always first) opens the charm maker. While the tray
+/// is up it only picks, and `draw` ignores every tap underneath. Returns the maker's event.
+fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32) -> Option<Event> {
     let (m, open) = (k.m, TRAY.get());
     let picks = save.body_charms.picked();
-    let avail: Vec<_> = save.body_charms.pool().into_iter().filter(|c| picks.iter().all(|p| p.name != c.name)).collect();
+    let avail = save.body_charms.tray();
     let can_add = picks.len() < coven_meta::body_charm::PICKS && !avail.is_empty();
     let slots = picks.len() + usize::from(can_add);
     if open {
@@ -113,12 +114,19 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32) {
     for (j, c) in picks.iter().enumerate() {
         let (hook, at) = slot_at(j, slots);
         let at = k.p(at.x, at.y) + vec2((now * 1.1 + j as f32).sin() * 1.2 * m, 0.0);
-        if BodyLocket::new(at, LIST_R * m, c).hook(k.p(hook.x, hook.y)).lit(Lit::Suggested).draw(jw).tapped {
-            gone = Some(c.name.clone());
+        if BodyLocket::new(at, LIST_R * m, c).hook(k.p(hook.x, hook.y)).lit(Lit::Suggested).draw(jw).tapped && !open {
+            gone = Some((c.name.clone(), at));
         }
     }
-    if let Some(n) = gone {
-        save.body_charms.drop_pick(&n); // the last one stays
+    if let Some((n, at)) = gone {
+        // it falls into the tray, which comes up to catch it; the last one stays
+        if save.body_charms.drop_pick(&n) {
+            TRAY.set(true);
+            if let Some(i) = save.body_charms.tray().iter().position(|c| c.name == n) {
+                swish::float_home(i + 1, at);
+            }
+            return None;
+        }
     }
     let mut add = None;
     if can_add {
@@ -133,7 +141,7 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32) {
         }
     }
     if !open {
-        return;
+        return None;
     }
     // the tray: a panel rising from the bottom, two rows of the charms not picked yet, scrolling sideways
     let top = k.p(0.0, TRAY_TOP).y;
@@ -141,18 +149,30 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32) {
     sv(panel, 24.0 * m, m);
     text(Style::Label.px(13.0 * m).tint(LABEL), "your charms", vec2(panel.x + 26.0 * m, top + 18.0 * m), 0.0);
     let target = add.unwrap_or_default();
-    let used = swish::tray_rows(jw, k, 24, avail.len(), Rect::new(panel.x + 6.0 * m, top + 8.0 * m, panel.w - 12.0 * m, panel.h), target, false, 2, (k.p(0.0, 736.0).y, 62.0 * m, 68.0 * m), &|_| true, &|i, c, a, _| {
-        if a > 0.0 {
-            _ = BodyLocket::new(c, 22.0 * m * a, &avail[i]).lit(Lit::Suggested).draw(jw);
+    let mut ev = None;
+    // item 0 is "new", a dotted locket; item i + 1 is `avail[i]`
+    let used = swish::tray_rows(jw, k, 24, avail.len() + 1, Rect::new(panel.x + 6.0 * m, top + 8.0 * m, panel.w - 12.0 * m, panel.h), target, false, 2, (k.p(0.0, 736.0).y, 62.0 * m, 68.0 * m), &|i| i > 0, &|i, c, a, _| {
+        if a <= 0.0 {
+            return;
+        }
+        if i == 0 {
+            dotted(&circle_pts(c, 22.0 * m, 40), 5.0 * m, 1.0 * m, fade(LAMP, 0.85));
+            text_mid(Style::Heading.px(24.0 * m).tint(LAMP), "+", c, 0.5);
+            text(Style::Label.px(12.5 * m).tint(LAMP), "new", vec2(c.x, c.y + 39.0 * m), 0.5);
+        } else {
+            _ = BodyLocket::new(c, 22.0 * m * a, &avail[i - 1]).lit(Lit::Suggested).draw(jw);
         }
     });
-    if let Some((i, _, _)) = used {
-        save.body_charms.add_pick(&avail[i].name);
+    match used {
+        Some((0, _, _)) => ev = Some(Event::OpenBodyCharms),
+        Some((i, _, _)) => _ = save.body_charms.add_pick(&avail[i - 1].name),
+        None => {}
     }
     // the tray closes itself at the last pick, or on a tap outside it
     if used.is_some() && picks.len() + 1 >= coven_meta::body_charm::PICKS || control::anywhere() && pointer().y < top {
         TRAY.set(false);
     }
+    ev
 }
 
 /// The ward's tap rect for `n` lockets centred on (`cx`, `cy`): its ellipse.
@@ -310,7 +330,7 @@ pub fn draw(pick: &mut (u32, bool, Option<u32>), save: &mut Save, at: u64, (acce
         self::begin(save, n, at);
         ev = Some(Event::Begin);
     }
-    break_list(jw, &k, save, now);
+    ev = break_list(jw, &k, save, now).or(ev);
     if ev.is_some() {
         TRAY.set(false);
     }
