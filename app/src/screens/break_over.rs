@@ -3,16 +3,14 @@
 //! Before that, once a break (#301): "welcome back!", what she did on it, and the welcome-back spell, a free level.
 //! Also the nightlight, for a phone woken mid-break.
 use super::*;
+use crate::ui::local::Local;
 use coven_meta::body_charm;
 use coven_meta::focus::Phase;
 use coven_meta::Save;
-use std::cell::RefCell;
 use ui::control::Lit;
 
-thread_local! {
-    /// What she answered on this welcome back, by name, and the session it was for (its start).
-    static ANSWERS: RefCell<(u64, Vec<String>)> = const { RefCell::new((0, Vec::new())) };
-}
+/// What she answered on this welcome back, by name, and the session it was for (its start).
+static ANSWERS: Local<(u64, Vec<String>)> = Local::new((0, Vec::new()));
 
 /// Whether the nightlight shows (#301): the phone woke after the cast with the break still running.
 pub fn resting(save: &Save, now: u64, woke: bool) -> bool {
@@ -73,11 +71,33 @@ fn ask(name: &str) -> String {
     }
 }
 
+/// The house back button and system back on both pages (#1031): ends the session so `due` goes quiet and `screen::card`
+/// can't bounce her back; the welcome-back spell, a gift, is forgone. Runs in the draw, before main reads `card`.
+fn leave(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels) -> Option<Event> {
+    let tapped = RoundButton::back(Mock::new().p(40.0, 45.0)).draw(jw).tapped;
+    if !tapped && !is_key_pressed(KeyCode::Back) {
+        return None;
+    }
+    end(save, now);
+    store.write(save);
+    Some(Event::Back)
+}
+
+fn end(save: &mut Save, now: u64) {
+    if let Some(s) = save.focus.as_mut() {
+        s.stop(now);
+    }
+    welcomed(save); // a skipped welcome still ends the break's lessons (#1040)
+}
+
 /// Back from the break (#301): what did you do? Her charms in the past tense and "just rest"; each tap pays as on the
 /// garland, and none is needed. The welcome-back spell opens the next level free. `gift` says that level is free.
 fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mut bool, gift: &mut bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
+    if let Some(ev) = leave(save, store, now, jw) {
+        return Some(ev);
+    }
     let start = save.focus.as_ref().map_or(0, |s| s.start);
     ANSWERS.with_borrow_mut(|a| if a.0 != start { *a = (start, vec![]) });
     let said: Vec<String> = ANSWERS.with_borrow(|a| a.1.clone());
@@ -117,14 +137,20 @@ fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mu
     text(Style::Label.px(15.0 * m).tint(if answered { STAR_GOLD } else { SILVER }), "welcome-back spell", k.p(195.0, 716.0), 0.5);
     text(Style::Small.px(11.5 * m).tint(LABEL), "a gift · no moves spent", k.p(195.0, 738.0), 0.5);
     if tap {
-        if let Some(s) = save.focus.as_mut() {
-            s.welcomed = true; // one per break
-        }
+        welcomed(save);
         store.write(save);
         (*one_more, *gift) = (true, true);
         return Some(Event::OpenLevel);
     }
     None
+}
+
+/// She is welcomed back, one per break; the break's lessons end here too, since a relaunch after the break skips FocusDone (#902).
+fn welcomed(save: &mut Save) {
+    if let Some(s) = save.focus.as_mut() {
+        s.welcomed = true;
+    }
+    super::focus_done::taught(save);
 }
 
 /// The card is due once the break has run out, unless "one more level" is still being played or the sealed bonus is waiting to be tapped.
@@ -138,6 +164,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &m
     }
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
+    if let Some(ev) = leave(save, store, now, jw) {
+        return Some(ev);
+    }
     // she waves you back in the middle, her cloud floating above her
     chibi::draw(bee.art, chibi::Act::BreakOver, k.r(65.0, 95.0, 260.0, 200.0));
     let say = k.r(100.0, 19.0, 190.0, 84.0);
@@ -178,29 +207,60 @@ mod tests {
 
     #[test]
     fn her_cloud_names_up_to_two_answers() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(yay(&[as_said("water"), as_said("walk")]), ["yay, water".to_string(), "and a walk!".to_string()]);
         assert_eq!(yay(&[as_said("just rest")]), ["yay, a rest!".to_string(), String::new()]);
     }
 
     #[test]
     fn her_cloud_asks_a_real_question() {
+        let _serial = crate::ui::local::serial();
         let asks: Vec<String> = ["water", "stretch", "breathe", "walk", "laundry"].iter().map(|n| ask(n)).collect();
         assert_eq!(asks, ["did you drink water?", "did you stretch?", "did you breathe?", "did you walk?", "did you get to laundry?"]);
     }
 
     #[test]
     fn an_unbroken_seal_keeps_the_card_away() {
+        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         save.focus = Some(s.clone());
         assert_eq!(due(&save, 1000 + 120, false), Some(Screen::BreakOver));
-        s.bonus = Some(Bonus { first_ever: 0, first_day: 0, comeback: 0, roll_due: true, roll: None, sigils: [0; 6] });
+        s.bonus = Some(Bonus { first_ever: 0, first_day: 0, comeback: 0, roll_due: true, roll: None, sigils: [0; 6], seed: None });
         save.focus = Some(s);
         assert_eq!(due(&save, 1000 + 120, false), None);
     }
 
     #[test]
+    fn back_goes_home_and_the_card_stays_gone() {
+        let mut save = Save::new();
+        save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
+        assert_eq!(due(&save, 1000 + 120, false), Some(Screen::BreakOver));
+        assert!(coven_meta::tutorial::due(&save, "focus:break"));
+        end(&mut save, 1000 + 120); // what `leave` does on the tap or system back, before main reads `card`
+        let due = due(&save, 1000 + 120, false);
+        assert_eq!(due, None);
+        let to = screen::route(Screen::BreakOver, Event::Back, false, false, false).0;
+        assert_eq!(screen::card(to, due), Screen::Main);
+        assert!(screen::moves(Screen::BreakOver, to, due, &[]));
+        assert!(save.focus.as_ref().is_some_and(|s| s.welcomed));
+        assert!(["focus:break", "focus:buzz"].iter().all(|id| !coven_meta::tutorial::due(&save, id)));
+    }
+
+    #[test]
+    fn the_welcome_ends_the_break_lessons() {
+        let _serial = crate::ui::local::serial();
+        // relaunched after a face-down break: FocusDone never drew, so the welcome must mark them (#902)
+        let mut save = Save::new();
+        save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
+        welcomed(&mut save);
+        assert!(save.focus.as_ref().is_some_and(|s| s.welcomed));
+        assert!(["focus:break", "focus:buzz"].iter().all(|id| !coven_meta::tutorial::due(&save, id)));
+    }
+
+    #[test]
     fn one_more_level_hides_the_finished_break() {
+        let _serial = crate::ui::local::serial();
         // main reads `card` after the draw, so the tap that sets one_more must clear it on the same frame
         let mut save = Save::new();
         save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));

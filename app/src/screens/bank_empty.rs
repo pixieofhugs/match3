@@ -38,13 +38,15 @@ pub(crate) fn draw(jw: &Jewels, bee: &bumbleina::Rig, save: &coven_meta::Save) -
     if cfg!(not(target_os = "android")) {
         text(Style::Small.px(11.0 * m).tint(DEV_NOTE.with_alpha(0.5)), "dev: G gives 10 moves", vec2(k.p(195.0, 0.0).x, k.p(0.0, 822.0).y), 0.5);
     }
-    [(focus, Event::OpenFocus), (garden, Event::Garden)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
+    let home = RoundButton::back(k.p(44.0, 166.0)).draw(jw);
+    [(focus, Event::OpenFocus), (garden, Event::Garden), (home, Event::Back)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn the_line_says_what_a_focus_pays() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(super::head_line(25), "25 min · 25");
     }
 }

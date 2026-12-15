@@ -45,7 +45,7 @@ pub fn draw(jw: &Jewels, bee: &bumbleina::Rig, won: Option<Seed>, art: [&plants:
     if let Some(Some(s)) = won {
         let c = k.p(296.0, 484.0);
         screens::locket(jw, c, 27.0 * m, m, 1.0, Some(LIGHT[3]), true);
-        screens::pot_sheet::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, c + vec2(0.0, 95.0 * m * 0.12), 95.0 * m);
+        screens::cup::draw_stage(art, coven_meta::garden::Bud::Plant(s), plants::Stage::Sprout, c + vec2(0.0, 95.0 * m * 0.12), 95.0 * m);
     }
     let garden = Plate::new(k.r(40.0, 540.0, 310.0, 54.0), "garden", Gem::VIOLET).draw(jw);
     let more = Link::new("one more", vec2(cx, k.p(0.0, 622.0).y), 15.0 * m, 0.5).draw();
@@ -68,6 +68,7 @@ mod tests {
 
     #[test]
     fn a_due_card_holds_the_nudge_back() {
+        let _serial = crate::ui::local::serial();
         assert!(shows(Screen::Win, None, true));
         assert!(shows(Screen::OutOfMoves, None, true));
         assert!(!shows(Screen::Win, Some(Screen::BreakOver), true));
@@ -78,6 +79,7 @@ mod tests {
 
     #[test]
     fn a_win_and_a_loss_say_different_things() {
+        let _serial = crate::ui::local::serial();
         let s = coven_meta::garden::Species::ALL[0];
         assert_ne!(lines(Some(Some(s))), lines(None));
         assert_ne!(lines(Some(None)), lines(None));

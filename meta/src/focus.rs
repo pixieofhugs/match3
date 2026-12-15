@@ -463,7 +463,7 @@ mod tests {
         save.focus = Some(Session::start(T0, P));
         // YouTube from 2:00 to 4:20 (minute 4 has it only 20 s), then Chrome, which isn't listed
         let log = youtube(T0 + 120, T0 + 260) + &format!("{} + com.android.chrome/.Main\n", (T0 + 260) * 1000);
-        let blocked = |now: u64| wander::blocked(&log, &wander::seed(), T0 * 1000, now * 1000);
+        let blocked = |now: u64| wander::blocked(&log, wander::Mode::Block(&wander::seed()), T0 * 1000, now * 1000);
         let s = save.focus.as_mut().unwrap();
         assert_eq!(s.recalc(T0 + 6 * 60, &mut save.bank, &blocked(T0 + 6 * 60)), 4);
         assert_eq!((s.paid_min, s.wandered_min), (4, 2));
@@ -490,7 +490,7 @@ mod tests {
         apps.push(wander::App { pkg: wander::SELF_PKG.into(), on: true });
         let log = format!("{} + {}/.MainActivity\n", T0 * 1000, wander::SELF_PKG);
         let (mut s, mut b) = (Session::start(T0, P), bank());
-        assert_eq!(s.recalc(T0 + 300, &mut b, &wander::blocked(&log, &apps, T0 * 1000, (T0 + 300) * 1000)), 5);
+        assert_eq!(s.recalc(T0 + 300, &mut b, &wander::blocked(&log, wander::Mode::Block(&apps), T0 * 1000, (T0 + 300) * 1000)), 5);
     }
 
     #[test]
@@ -579,6 +579,24 @@ mod tests {
         assert_eq!(s.phase(brk + 730), Phase::Done);
         assert!(s.break_over(brk + 730), "back early is a finished break");
         assert!(!s.rest(brk + 740, true), "nothing held after the break");
+    }
+
+    #[test]
+    fn a_face_down_phone_in_front_opens_no_away_span_while_focusing() {
+        let mut s = Session::start(T0, P);
+        s.look(T0 + 60, false); // tick passes `front && !circle && !down`: false when face down
+        assert_eq!(s.away_since, None);
+        s.look(T0 + 120, true); // up on Main: a wandering span
+        assert_eq!(s.away_since, Some(T0 + 120));
+    }
+
+    #[test]
+    fn face_down_before_the_cast_still_runs_the_break() {
+        let mut s = Session::start(T0, P);
+        s.bonus = Some(crate::bonus::Bonus { roll_due: true, ..Default::default() });
+        let brk = T0 + 25 * 60;
+        s.rest(brk, false); // face down, seal unbroken
+        assert_eq!(s.active_secs(brk + 120), 25 * 60 + 120, "the break counts");
     }
 
     #[test]

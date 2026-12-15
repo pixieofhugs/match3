@@ -143,6 +143,7 @@ mod tests {
 
     #[test]
     fn isles_are_spaced_by_arc_length() {
+        let _serial = crate::ui::local::serial();
         let at = road_at(|x, y| vec2(x, y));
         let gaps: Vec<f32> = (0..10).map(|i| (at[i + 1] - at[i]).length()).collect();
         let mean = gaps.iter().sum::<f32>() / 10.0;
@@ -153,6 +154,7 @@ mod tests {
 
     #[test]
     fn the_next_unlock_is_the_first_intro_above_the_wins() {
+        let _serial = crate::ui::local::serial();
         let levels: Vec<u32> = coven_meta::tutorial::INTROS.iter().map(|i| i.level).collect();
         assert_eq!([next_unlock(3), next_unlock(0)], [Some(5), Some(3)]);
         assert_eq!(levels[0], 1); // basics:match is skipped
@@ -163,6 +165,7 @@ mod tests {
 
     #[test]
     fn lit_is_clamped() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(lit_of(0, 100), 0);
         assert_eq!(lit_of(37, 100), 3);
         assert_eq!(lit_of(500, 100), 10);

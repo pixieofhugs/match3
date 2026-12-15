@@ -15,6 +15,8 @@ export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"  # Android 15+ phones 
 cargo build --release --target aarch64-linux-android -p starshinesigils --lib
 mkdir -p android/jniLibs/arm64-v8a
 cp target/aarch64-linux-android/release/libstarshinesigils.so android/jniLibs/arm64-v8a/
+# the unstripped .so per build: llvm-symbolizer --obj ~/.cache/sigils-so/<version>.so 0x<pc> reads a tombstone (#998)
+mkdir -p "$HOME/.cache/sigils-so" && cp target/aarch64-linux-android/release/libstarshinesigils.so "$HOME/.cache/sigils-so/$SIGILS_VERSION.so"
 (cd android && ./gradlew -q assembleDebug -PversionCode=$VCODE -PversionName=$SIGILS_VERSION)
 case " $* " in *" --no-install "*) exit 0 ;; esac
 PHONE=$(adb shell dumpsys package dev.pixie.starshinesigils | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1)

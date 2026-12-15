@@ -1,3 +1,4 @@
+pub mod local;
 pub mod theme;
 pub mod text;
 pub mod icon;

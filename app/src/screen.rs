@@ -1,6 +1,8 @@
 //! Headless screen flow: input events in, next screen plus effects out. No macroquad, no drawing.
 //! Routes follow the "Screens and routing" table in `design/ui/README.md`.
 
+use crate::ui::local::Local;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Screen {
     /// The hub (the garden). The start screen.
@@ -25,6 +27,8 @@ pub enum Screen {
     Gallery,
     /// Play, paused because the move bank is empty. Never a loss; the board waits.
     BankEmpty,
+    /// The save file exists but this build can't read it; opens first, before onboarding (#1005).
+    SaveUnreadable,
     /// Pick a focus session length.
     FocusSetup,
     /// The distraction-app block-list, from FocusSetup or Settings; back returns there.
@@ -34,7 +38,6 @@ pub enum Screen {
     /// Session totals, the bonus roll and what bloomed.
     FocusDone,
     /// Plant a seed in an empty pot: seed, then mana colour.
-    PotSheet,
     /// A bud's bloom reveal.
     Bloom,
     /// Bottom sheet over Bumbleina: food and energy.
@@ -168,8 +171,6 @@ pub enum Event {
     Onward,
     /// A close or back button.
     Back,
-    /// Plant & Pour went through: routes like Back, with no click of its own.
-    Poured,
 }
 
 #[derive(PartialEq, Debug)]
@@ -182,9 +183,10 @@ pub enum Effect {
 
 /// Where the game opens: first launch's story until she has been made, then the focus session's circle mid-focus,
 /// its totals on the break or while its seal is unbroken, or the garden (or Breathe, if she closed it before Cast paid the gift). She is checked first; a session can't start without her.
-pub fn first(created: bool, gifted: bool, focus: Option<coven_meta::focus::Phase>, roll_due: bool) -> Screen {
+pub fn first(unreadable: bool, created: bool, gifted: bool, focus: Option<coven_meta::focus::Phase>, roll_due: bool) -> Screen {
     use coven_meta::focus::Phase;
     match (created, focus) {
+        _ if unreadable => Screen::SaveUnreadable,
         (false, _) => Screen::Onboard(Beat::Sky),
         (true, Some(Phase::Focusing)) => Screen::FocusRun,
         (true, Some(Phase::OnBreak)) => Screen::FocusDone,
@@ -238,18 +240,19 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (BodyCharms, Back, _) => (Settings, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
-        (Main | Settings | BodyCharms | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | Wardrobe | Records | PotSheet | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
+        (Main | Settings | BodyCharms | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | Wardrobe | Records | Bloom | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (Bloom, vec![]),
         (Settings, OpenCreate, _) => (Create, vec![]),
         (Create, Meet | Back, _) => (Settings, vec![]),
         // the story only goes forward; Who's tick is the Meet
+        (SaveUnreadable, Onward, _) => (Onboard(Beat::Sky), vec![]),
         (Onboard(b), Onward | Meet, _) => (Onboard(b.next()), vec![]),
         // a place goes back to the House or the Map that holds it (#578)
         (GardenPlace | BarnPlace | CavesPlace, Back, _) => (Map, vec![]),
         (KitchenPlace | Wardrobe | Records, Back, _) => (House, vec![]),
-        (FocusSetup | FocusRun | FocusDone | House | Map | PotSheet | Bloom | Feed | Herbarium | Journal | Reunion, Back | Poured, _) => (Main, vec![]),
+        (FocusSetup | FocusRun | FocusDone | House | Map | Bloom | Feed | Herbarium | Journal | Reunion, Back, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
-        (Settings | LevelStart, Back, _) => (Main, vec![]),
+        (Settings | LevelStart | BreakOver, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),
         (Play, OpenPause, _) => (Pause, vec![]),
         (Pause, Resume, _) => (Play, vec![]),
@@ -262,6 +265,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Win, Back, _) => (Main, vec![Effect::NewLevel]), // the castle locket goes home (#955)
         // the lost board is done with, so the next visit starts fresh
         (OutOfMoves, Garden, _) => (GardenPlace, vec![NewPlay]),
+        // every screen but Main has a way home (#1031); the board is given up as Restart does
+        (Pause | OutOfMoves | BankEmpty, Back, _) => (Main, vec![NewPlay]),
         _ => (screen, vec![]),
     }
 }
@@ -344,19 +349,17 @@ impl Screen {
             Play | Edit | Rig => Motion::Cut,
             LevelStart | Pause | BankEmpty | OutOfMoves => Motion::Popup,
             Win => Motion::Burst,
-            PotSheet | Feed => Motion::Sheet,
+            Feed => Motion::Sheet,
             _ if reduced() => Motion::Page,
             _ => Motion::Stars,
         }
     }
 }
 
-thread_local! {
-    static REDUCED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static ARRIVAL: std::cell::Cell<(f32, bool)> = const { std::cell::Cell::new((f32::INFINITY, false)) };
-    static POPUP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static WIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+static REDUCED: Local<bool> = Local::new(false);
+static ARRIVAL: Local<(f32, bool)> = Local::new((f32::INFINITY, false));
+static POPUP: Local<bool> = Local::new(false);
+static WIN: Local<bool> = Local::new(false);
 /// The current popup is Win (#359): its parts follow `win_part_at`.
 pub fn set_win(on: bool) {
     WIN.set(on);
@@ -674,6 +677,7 @@ mod tests {
 
     #[test]
     fn ran_out_stays_until_the_totals_or_the_card_show() {
+        let _serial = crate::ui::local::serial();
         assert!(keep_ran_out(true, Main));
         assert!(keep_ran_out(true, FocusRun));
         assert!(!keep_ran_out(true, FocusDone));
@@ -683,6 +687,7 @@ mod tests {
 
     #[test]
     fn e_toggles_editor_and_restarts_play_on_exit() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(Play, ToggleEdit, true), (Edit, vec![]));
         assert_eq!(next(Main, ToggleEdit, true), (Edit, vec![]));
         assert_eq!(next(Edit, ToggleEdit, true), (Play, vec![NewPlay]));
@@ -690,7 +695,22 @@ mod tests {
     }
 
     #[test]
+    fn every_screen_but_main_has_a_way_out() {
+        // Main is home, Play exits via Pause, the story (Onboard, SaveUnreadable) only goes forward, and the dev screens are desktop only
+        let all = [
+            LevelStart, Pause, Win, OutOfMoves, Settings, BodyCharms, Stats { from_settings: false }, Stats { from_settings: true },
+            BankEmpty, FocusSetup, Apps { from_settings: false }, Apps { from_settings: true }, FocusRun, FocusDone,
+            Bloom, Feed, Herbarium, GardenPlace, BarnPlace, CavesPlace, KitchenPlace, House, Wardrobe, Records, Map, Journal,
+            Reunion, Create, BreakOver,
+        ];
+        for s in all {
+            assert_ne!(route(s, Event::Back, false, false, false).0, s, "{s:?} traps her");
+        }
+    }
+
+    #[test]
     fn system_back_pauses_resumes_and_leaves() {
+        let _serial = crate::ui::local::serial();
         let back = |s| system_back(s).map_or(s, |e| next(s, e, false).0);
         assert_eq!(back(Play), Pause);
         assert_eq!(back(Pause), Play);
@@ -703,6 +723,7 @@ mod tests {
 
     #[test]
     fn b_toggles_rig_preview_back_to_main() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(Play, ToggleRig, true), (Rig, vec![]));
         assert_eq!(next(Main, ToggleRig, true), (Rig, vec![]));
         assert_eq!(next(Rig, ToggleRig, true), (Main, vec![]));
@@ -712,6 +733,7 @@ mod tests {
 
     #[test]
     fn a_toggles_gallery_on_desktop_only() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(Play, ToggleGallery, true), (Gallery, vec![]));
         assert_eq!(next(Gallery, ToggleGallery, true), (Main, vec![]));
         assert_eq!(next(Play, ToggleGallery, false), (Play, vec![]));
@@ -719,6 +741,7 @@ mod tests {
 
     #[test]
     fn stats_toggle_from_play_on_any_device() {
+        let _serial = crate::ui::local::serial();
         for desktop in [true, false] {
             assert_eq!(next(Play, ToggleStats, desktop), (Stats { from_settings: false }, vec![]));
             assert_eq!(next(Stats { from_settings: false }, ToggleStats, desktop), (Play, vec![]));
@@ -729,6 +752,7 @@ mod tests {
 
     #[test]
     fn settings_opens_from_main_and_stats_returns_to_it() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(Main, OpenSettings, false), (Settings, vec![]));
         assert_eq!(next(Settings, OpenStats, false), (Stats { from_settings: true }, vec![]));
         assert_eq!(next(Stats { from_settings: true }, Back, false), (Settings, vec![]));
@@ -738,6 +762,7 @@ mod tests {
 
     #[test]
     fn play_loop_main_level_start_board_and_back() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(Main, OpenLevel, false), (LevelStart, vec![]));
         assert_eq!(next(LevelStart, Back, false), (Main, vec![]));
         // the board on hand is played (kept from a pause or bank-empty visit to the garden)
@@ -746,6 +771,7 @@ mod tests {
 
     #[test]
     fn pause_resumes_restarts_or_goes_to_garden_keeping_the_board() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(Play, OpenPause, false), (Pause, vec![]));
         assert_eq!(next(Pause, Resume, false), (Play, vec![]));
         assert_eq!(next(Pause, Restart, false), (LevelStart, vec![NewPlay]));
@@ -756,6 +782,7 @@ mod tests {
 
     #[test]
     fn level_end_routes_to_win_or_out_of_moves() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(Play, LevelWon, false), (Win, vec![]));
         assert_eq!(next(Win, NextLevel, false), (LevelStart, vec![Effect::NewLevel]));
         assert_eq!(system_back(Win), Some(Back), "system back is the castle locket's home (#1011)");
@@ -774,6 +801,7 @@ mod tests {
 
     #[test]
     fn empty_bank_pauses_play_and_refilling_resumes_it() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(Play, BankRanOut, false), (BankEmpty, vec![]));
         // paused: the editor and rig keys do nothing, and a stray event doesn't leave the pause
         assert_eq!(next(BankEmpty, ToggleEdit, true), (BankEmpty, vec![]));
@@ -788,6 +816,7 @@ mod tests {
 
     #[test]
     fn main_opens_every_home_and_care_screen_and_each_goes_back() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(Main, OpenPot, false), (GardenPlace, vec![]), "planting opens the Garden's seed tray (#656)");
         for (ev, to) in [(OpenFocus, FocusSetup), (OpenFeed, Feed), (OpenHouse, House), (OpenMap, Map), (OpenJournal, Journal)] {
             assert_eq!(next(Main, ev, false), (to, vec![]));
@@ -814,6 +843,7 @@ mod tests {
 
     #[test]
     fn focus_loop_setup_run_done_and_out() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(FocusSetup, Begin, false), (FocusRun, vec![]));
         assert_eq!(next(FocusSetup, OpenApps, false), (Apps { from_settings: false }, vec![]));
         assert_eq!(next(Apps { from_settings: false }, Back, false), (FocusSetup, vec![]));
@@ -833,6 +863,7 @@ mod tests {
 
     #[test]
     fn focus_running_out_anywhere_goes_to_its_totals() {
+        let _serial = crate::ui::local::serial();
         for from in [Main, GardenPlace, Herbarium, Journal, Settings, Feed] {
             assert_eq!(next(from, EndEarly, false), (FocusDone, vec![]));
         }
@@ -842,6 +873,7 @@ mod tests {
 
     #[test]
     fn the_break_over_card_waits_for_the_level_to_end() {
+        let _serial = crate::ui::local::serial();
         let due = Some(BreakOver);
         for mid in [Play, Pause, BankEmpty, Win, OutOfMoves, Herbarium] {
             assert_eq!(card(mid, due), mid);
@@ -857,11 +889,13 @@ mod tests {
 
     #[test]
     fn bank_empty_goes_to_focus_keeping_the_board() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(BankEmpty, OpenFocus, false), (FocusSetup, vec![]));
     }
 
     #[test]
     fn win_plants_a_seed_and_moves_on_a_level() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(Win, OpenPot, false), (GardenPlace, vec![Effect::NewLevel]), "Win's plant locket lands on the Garden's tray (#656)");
         assert_eq!(next(Win, OpenCaves, false), (CavesPlace, vec![Effect::NewLevel]), "a mushroom seed is planted in the Caves");
         assert_eq!(next(CavesPlace, OpenFeed, false), (Feed, vec![]));
@@ -870,62 +904,77 @@ mod tests {
 
     #[test]
     fn first_launch_creates_and_later_launches_open_the_garden() {
-        assert_eq!(first(false, true, None, false), Onboard(Beat::Sky));
-        assert_eq!(first(true, true, None, false), Main);
+        let _serial = crate::ui::local::serial();
+        assert_eq!(first(false, false, true, None, false), Onboard(Beat::Sky));
+        assert_eq!(first(false, true, true, None, false), Main);
+    }
+
+    #[test]
+    fn an_unreadable_save_opens_its_card_first_then_onboarding() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(first(true, true, true, None, false), SaveUnreadable, "even over a made Bumbleina");
+        assert_eq!(next(SaveUnreadable, Onward, false), (Onboard(Beat::Sky), vec![]));
     }
 
     #[test]
     fn closed_between_who_and_cast_reopens_at_breathe() {
-        assert_eq!(first(true, false, None, false), Onboard(Beat::Breathe));
-        assert_eq!(first(true, true, None, false), Main);
+        let _serial = crate::ui::local::serial();
+        assert_eq!(first(false, true, false, None, false), Onboard(Beat::Breathe));
+        assert_eq!(first(false, true, true, None, false), Main);
     }
 
     #[test]
     fn once_she_is_created_every_launch_opens_the_garden() {
+        let _serial = crate::ui::local::serial();
         let mut save = coven_meta::Save::new();
-        assert_eq!(first(save.bumbleina.is_some(), save.gifted, None, save.roll_due()), Onboard(Beat::Sky));
+        assert_eq!(first(false, save.bumbleina.is_some(), save.gifted, None, save.roll_due()), Onboard(Beat::Sky));
         save.meet(Default::default());
         assert_eq!(next(Onboard(Beat::Who), Meet, false), (Onboard(Beat::Breathe), vec![]));
         save.starter_gift();
-        assert_eq!(first(save.bumbleina.is_some(), save.gifted, None, save.roll_due()), Main);
+        assert_eq!(first(false, save.bumbleina.is_some(), save.gifted, None, save.roll_due()), Main);
         // and planting goes back to it
         assert_eq!(next(Main, OpenPot, false), (GardenPlace, vec![]));
     }
 
     #[test]
     fn a_tap_outside_a_sheet_is_back() {
+        let _serial = crate::ui::local::serial();
         // the sheets send Back for it (#281), the same as their x; the mid-edit rule is tested in each sheet
         assert_eq!(next(Feed, Back, false), (Main, vec![]));
     }
 
     #[test]
     fn feed_and_the_barn_pantry_open_the_places_that_use_them() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(Feed, OpenGarden, false), (GardenPlace, vec![]), "an empty pantry's grow-some plate (#969)");
         assert_eq!(next(BarnPlace, OpenKitchen, false), (KitchenPlace, vec![]), "the Barn's pantry cooks (#977)");
     }
 
     #[test]
     fn launch_reopens_a_running_session_but_create_comes_first() {
+        let _serial = crate::ui::local::serial();
         use coven_meta::focus::Phase::*;
-        assert_eq!(first(true, true, Some(Focusing), false), FocusRun);
-        assert_eq!(first(true, true, Some(OnBreak), false), FocusDone);
-        assert_eq!(first(true, true, Some(Done), false), Main);
+        assert_eq!(first(false, true, true, Some(Focusing), false), FocusRun);
+        assert_eq!(first(false, true, true, Some(OnBreak), false), FocusDone);
+        assert_eq!(first(false, true, true, Some(Done), false), Main);
         // a save with a session but no Bumbleina (shouldn't exist) still makes her first
-        assert_eq!(first(false, true, Some(Focusing), false), Onboard(Beat::Sky));
+        assert_eq!(first(false, false, true, Some(Focusing), false), Onboard(Beat::Sky));
     }
 
     #[test]
     fn an_empty_bloom_can_plant() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(Bloom, OpenPot, false), (GardenPlace, vec![]));
     }
 
     #[test]
     fn an_unbroken_seal_is_reachable_from_launch_and_the_wand() {
+        let _serial = crate::ui::local::serial();
         use coven_meta::focus::Phase::*;
-        assert_eq!(first(true, true, Some(Done), true), FocusDone);
-        assert_eq!(first(true, true, None, true), FocusDone);
-        assert_eq!(first(true, true, Some(Focusing), true), FocusRun);
-        assert_eq!(first(false, true, Some(Done), true), Onboard(Beat::Sky));
+        assert_eq!(first(false, true, true, Some(Done), true), FocusDone);
+        assert_eq!(first(false, true, true, None, true), FocusDone);
+        assert_eq!(first(false, true, true, Some(Focusing), true), FocusRun);
+        assert_eq!(first(false, false, true, Some(Done), true), Onboard(Beat::Sky));
         // the wand never redirects: it opens setup, and the seal has its own door (#259)
         assert_eq!(route(Main, OpenFocus, false, false, false), (FocusSetup, vec![]));
         assert_eq!(route(Main, OpenSeal, false, false, false), (FocusDone, vec![]));
@@ -936,7 +985,8 @@ mod tests {
 
     #[test]
     fn first_run_story_then_level() {
-        let create = first(false, true, None, false);
+        let _serial = crate::ui::local::serial();
+        let create = first(false, false, true, None, false);
         // the beats in order, Sky to Cast: each beat's tap moves on one, and Who's tick is the Meet
         let mut beats = vec![create];
         while let Onboard(b) = *beats.last().unwrap() {
@@ -957,6 +1007,7 @@ mod tests {
 
     #[test]
     fn settings_edits_her_and_returns_without_a_gift() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(next(Settings, OpenCreate, false), (Create, vec![]));
         assert_eq!(next(Create, Meet, false), (Settings, vec![]));
         assert_eq!(next(Create, Back, false), (Settings, vec![]));
@@ -964,6 +1015,7 @@ mod tests {
 
     #[test]
     fn edit_and_rig_are_unreachable_off_desktop() {
+        let _serial = crate::ui::local::serial();
         for s in [Main, Play] {
             for e in [ToggleEdit, ToggleRig, EditorDone] {
                 assert_eq!(next(s, e, false), (s, vec![]));
@@ -973,6 +1025,7 @@ mod tests {
 
     #[test]
     fn every_entrance_settles_and_every_exit_is_shorter() {
+        let _serial = crate::ui::local::serial();
         for m in [Motion::Popup, Motion::Burst, Motion::Sheet, Motion::Page] {
             assert!(m.exit() < m.enter() && (m.enter() <= 0.35 || matches!(m, Motion::Popup | Motion::Burst)), "{m:?}");
             for from_page in [false, true] {
@@ -988,6 +1041,7 @@ mod tests {
 
     #[test]
     fn popups_overshoot_and_exits_fade_out() {
+        let _serial = crate::ui::local::serial();
         let peak = |m| (1..35).map(|i| shown(m, i as f32 * 0.01, false, false).scale).fold(0.0, f32::max);
         assert!(peak(Motion::Burst) == 1.0 && peak(Motion::Popup) == 1.0, "the popup's parts move; the card never springs");
         assert_eq!(shown(Motion::Popup, 0.4, true, false).scrim, 0.0);
@@ -998,6 +1052,7 @@ mod tests {
 
     #[test]
     fn every_popup_and_burst_screen_fades_to_nothing_when_it_leaves() {
+        let _serial = crate::ui::local::serial();
         for screen in [LevelStart, Pause, BankEmpty, OutOfMoves, Win] {
             for calm in [false, true] {
                 set_reduced(calm);
@@ -1015,6 +1070,7 @@ mod tests {
 
     #[test]
     fn popup_parts_thread_then_arrive_in_turn_and_play_lands_by_a_second() {
+        let _serial = crate::ui::local::serial();
         set_popup(true);
         let at = |s: f32, i, goal| pop_part_at(s, false, i, goal);
         // the star is the thread's start; the frame is whole by 0.38 s
@@ -1038,6 +1094,7 @@ mod tests {
 
     #[test]
     fn a_popup_after_a_page_lifts_the_page_veil_instead_of_flashing_the_board() {
+        let _serial = crate::ui::local::serial();
         let page_end = shown(Motion::Page, Motion::Page.exit(), true, false).veil;
         assert_eq!(shown(Motion::Popup, 0.0, false, true).veil, page_end);
         assert!(shown(Motion::Popup, 0.1, false, true).veil < page_end);
@@ -1053,6 +1110,7 @@ mod tests {
 
     #[test]
     fn a_second_tap_during_an_exit_is_dropped() {
+        let _serial = crate::ui::local::serial();
         let mut f = Flow::new();
         f.since = 1.0;
         let r = |e| next(Main, e, false);
@@ -1068,6 +1126,7 @@ mod tests {
 
     #[test]
     fn parts_bloom_top_to_bottom_and_take_taps_once_landed() {
+        let _serial = crate::ui::local::serial();
         let at = |s: f32, i| {
             set_arrival(s, false);
             part_kind(i, false)
@@ -1099,6 +1158,7 @@ mod tests {
 
     #[test]
     fn a_stars_screen_takes_taps_while_it_arrives_but_not_while_it_leaves() {
+        let _serial = crate::ui::local::serial();
         let mut f = Flow::new();
         assert_eq!(Main.motion(), Motion::Stars);
         assert!(!f.busy(Main) && f.arriving(Main));
@@ -1112,6 +1172,7 @@ mod tests {
 
     #[test]
     fn new_play_and_new_level_apply_exactly_once() {
+        let _serial = crate::ui::local::serial();
         for (from, ev, effect) in [(Pause, Restart, NewPlay), (Win, NextLevel, NewLevel)] {
             let mut f = Flow::new();
             f.since = 1.0;
@@ -1139,6 +1200,7 @@ mod tests {
 
     #[test]
     fn a_due_card_routes_through_flow() {
+        let _serial = crate::ui::local::serial();
         let due = Some(BreakOver);
         // never mid-level: Play holds while the card is due
         let mut f = Flow::new();
@@ -1160,6 +1222,7 @@ mod tests {
 
     #[test]
     fn a_due_card_waits_for_focus_done_to_be_left() {
+        let _serial = crate::ui::local::serial();
         let due = Some(BreakOver);
         let mut f = Flow::new();
         f.since = 1.0;
@@ -1173,6 +1236,7 @@ mod tests {
 
     #[test]
     fn a_return_shows_the_reunion_once() {
+        let _serial = crate::ui::local::serial();
         const T0: u64 = 1_700_000_000;
         let mut save = coven_meta::Save::new();
         save.meet(Default::default());
@@ -1182,7 +1246,7 @@ mod tests {
         let due = || save.reunion.due.then_some(Reunion);
         let mut f = Flow::new();
         f.since = 1.0;
-        assert_eq!(run(&mut f, first(true, true, None, false), vec![], due()), vec![(Reunion, vec![])]);
+        assert_eq!(run(&mut f, first(false, true, true, None, false), vec![], due()), vec![(Reunion, vec![])]);
         assert!(save.reunion.seen()); // the screen calls this as it draws
         let mut f = Flow::new();
         f.since = 1.0;
@@ -1194,6 +1258,7 @@ mod tests {
 
     #[test]
     fn ending_a_focus_early_shows_the_totals_before_a_due_reunion() {
+        let _serial = crate::ui::local::serial();
         let due = Some(Reunion);
         let mut f = Flow::new();
         f.since = 1.0;
@@ -1206,6 +1271,7 @@ mod tests {
 
     #[test]
     fn one_more_level_starts_on_the_first_tap() {
+        let _serial = crate::ui::local::serial();
         // the tap sets one_more, so the due card computed after the draw is gone
         let mut f = Flow::new();
         f.since = 1.0;
@@ -1214,6 +1280,7 @@ mod tests {
 
     #[test]
     fn play_to_pause_lands_on_the_same_frame() {
+        let _serial = crate::ui::local::serial();
         let mut f = Flow::new();
         assert_eq!(f.step(Play, 0.016, vec![OpenPause], None, |e| next(Play, e, false)), Some((Pause, vec![])));
         assert!(!f.from_page && f.shown(Pause).veil == 0.0);
@@ -1221,6 +1288,7 @@ mod tests {
 
     #[test]
     fn win_lands_its_results_in_turn_and_the_button_by_1_52_s() {
+        let _serial = crate::ui::local::serial();
         let at = |s: f32, i| win_part_at(s, false, i);
         assert_eq!((at(0.36, 0).trace, at(0.62, 0).trace), (0.0, 1.0));
         assert_eq!(at(0.72, 2).scale, 1.9);
@@ -1239,6 +1307,7 @@ mod tests {
 
     #[test]
     fn the_stop_nudge_waits_to_land() {
+        let _serial = crate::ui::local::serial();
         // OutOfMoves doesn't hold taps, so the nudge's buttons wait on its own part
         assert!(!busy(OutOfMoves, 0.1, false));
         set_popup(true);
@@ -1251,6 +1320,7 @@ mod tests {
 
     #[test]
     fn taps_wait_out_the_transition() {
+        let _serial = crate::ui::local::serial();
         // Win's parts take taps as they land too (#359)
         assert!(!busy(Win, 0.1, false) && busy(Win, 0.1, true));
         // a popup's parts take taps one by one as they land (`part_live`), so only its calm version waits
@@ -1265,6 +1335,7 @@ mod tests {
 
     #[test]
     fn the_editor_cannot_open_locked_play() {
+        let _serial = crate::ui::local::serial();
         for e in [ToggleEdit, EditorDone] {
             assert_eq!(route(Edit, e, true, true, false), (Main, vec![NewPlay]));
             assert_eq!(route(Edit, e, true, false, false), (Play, vec![NewPlay]));
@@ -1273,6 +1344,7 @@ mod tests {
 
     #[test]
     fn play_is_locked_while_focusing_and_opens_on_the_break() {
+        let _serial = crate::ui::local::serial();
         use coven_meta::focus::{Session, DEFAULT_PRESET};
         let t0 = 1_000_000;
         let s = Session::start(t0, DEFAULT_PRESET);
@@ -1300,6 +1372,7 @@ mod tests {
 
     #[test]
     fn so_close_only_from_eighty_percent() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(lose_heading(10, 12), "So close!");
         assert_eq!(lose_heading(9, 12), "Let's try again");
         assert_eq!(lose_heading(0, 12), "Let's try again");

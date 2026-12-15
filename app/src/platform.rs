@@ -1,4 +1,6 @@
 //! Phone calls into MainActivity through miniquad's JNI env; desktop gets stand-ins.
+use macroquad::time::get_time;
+use crate::ui::local::Local;
 use std::path::PathBuf;
 
 pub fn files_dir() -> Option<PathBuf> {
@@ -42,6 +44,8 @@ pub enum Buzz {
     Win,
     Blast,
     Fire,
+    /// The focus or break running out (#903): three soft pulses, see `bell_due`.
+    Bell,
 }
 
 impl Buzz {
@@ -55,15 +59,37 @@ impl Buzz {
             Buzz::Win => (40, 140),
             Buzz::Blast => (60, 255),
             Buzz::Fire => (12, 80),
+            Buzz::Bell => (120, 70),
         }
     }
 }
 
 /// Buzz `b` when `on` (the buzz toggle, `save.sounds[2]`); call it on the frame of its visible or audible cue.
 pub fn buzz(on: bool, b: Buzz) {
-    if on {
+    if on && matches!(b, Buzz::Bell) {
+        BELL.set(Some((get_time(), 0)));
+    } else if on {
         let (ms, strength) = b.pattern();
         vibrate(ms, strength);
+    }
+}
+
+/// The bell in progress: when it began and how many pulses have fired.
+static BELL: Local<Option<(f64, u8)>> = Local::new(None);
+
+/// Whether the bell's next pulse is due `t` seconds in: three, one every 320 ms (120 ms on, 200 off).
+pub fn bell_due(t: f64, fired: u8) -> bool {
+    fired < 3 && t >= f64::from(fired) * 0.32
+}
+
+/// Fires the bell's pulses as they fall due; call once a frame.
+pub fn bell_tick(now: f64) {
+    if let Some((start, fired)) = BELL.get() {
+        if bell_due(now - start, fired) {
+            let (ms, strength) = Buzz::Bell.pattern();
+            vibrate(ms, strength);
+            BELL.set(Some((start, fired + 1)).filter(|b| b.1 < 3));
+        }
     }
 }
 
@@ -89,18 +115,20 @@ const HOLD: f64 = 1.5;
 #[derive(Default)]
 pub struct FaceDown {
     since: Option<f64>,
+    /// When z went below the line, touch or not: `missed` reads it (#1030).
+    low: Option<f64>,
     live: bool,
 }
 
 impl FaceDown {
     /// Reads the sensor while `on` (and turns it off otherwise); true once face down for `HOLD`, see `update`.
-    pub fn poll(&mut self, on: bool, still: bool, now: f64) -> bool {
+    pub fn poll(&mut self, on: bool, moved: bool, now: f64) -> bool {
         if !on {
             self.stop();
             return false;
         }
         self.live = true;
-        self.update(accel_z(), still, now)
+        self.update(accel_z(), moved, now)
     }
 
     /// Turns the sensor off and starts the hold over; cheap to call every frame.
@@ -111,16 +139,24 @@ impl FaceDown {
         *self = Self::default();
     }
 
-    /// True once `z` has stayed below the line for `HOLD` seconds with the phone `still` (no finger down, no tap:
-    /// a phone held over your face in bed also reads face down, #726). Anything else, or no reading, starts it over.
-    pub fn update(&mut self, z: Option<f32>, still: bool, now: f64) -> bool {
-        match z.filter(|&z| still && z < FACE_DOWN_Z) {
+    /// True once `z` has stayed below the line for `HOLD` seconds with no touch `moved` (a scroll or a tap: a phone
+    /// held over your face in bed also reads face down, #726; a still contact, fabric on the glass, doesn't count).
+    /// Anything else, or no reading, starts it over.
+    pub fn update(&mut self, z: Option<f32>, moved: bool, now: f64) -> bool {
+        let low = z.filter(|&z| z < FACE_DOWN_Z);
+        self.low = low.and(Some(self.low.unwrap_or(now)));
+        match low.filter(|_| !moved) {
             Some(_) => now - *self.since.get_or_insert(now) >= HOLD,
             None => {
                 self.since = None;
                 false
             }
         }
+    }
+
+    /// z has been below the line for `HOLD` seconds yet `update` still says no: a touch kept resetting it (#1030).
+    pub fn missed(&self, now: f64) -> bool {
+        self.since.is_none() && self.low.is_some_and(|l| now - l >= HOLD)
     }
 }
 
@@ -171,6 +207,21 @@ pub fn notifications_allowed() -> bool {
     true
 }
 
+/// Whether FocusSetup should offer the exact-alarm grant: missing, and not offered before. Desktop: never.
+pub fn exact_alarm_ask() -> bool {
+    #[cfg(target_os = "android")]
+    return android::exact_alarm_ask();
+    #[cfg(not(target_os = "android"))]
+    false
+}
+
+pub fn open_exact_alarm_settings() {
+    #[cfg(target_os = "android")]
+    android::open_exact_alarm_settings();
+    #[cfg(not(target_os = "android"))]
+    eprintln!("exact alarm settings opened");
+}
+
 pub fn open_notification_settings() {
     #[cfg(target_os = "android")]
     android::open_notification_settings();
@@ -184,6 +235,15 @@ pub fn app_label(pkg: &str) -> String {
     return android::app_label(pkg);
     #[cfg(not(target_os = "android"))]
     pkg.to_string()
+}
+
+/// The deep-focus allow-list a new phone starts with (#899): its dialer, SMS, clock, calculator, camera,
+/// maps, audio and productivity apps. Desktop has no roles, so it gets a small fixed list.
+pub fn default_allow() -> Vec<String> {
+    #[cfg(target_os = "android")]
+    return android::default_allow();
+    #[cfg(not(target_os = "android"))]
+    ["com.google.android.dialer", "com.google.android.apps.messaging", "com.google.android.deskclock", "com.google.android.apps.maps"].map(String::from).to_vec()
 }
 
 #[cfg(target_os = "android")]
@@ -290,9 +350,32 @@ mod android {
         })
     }
 
+    pub fn exact_alarm_ask() -> bool {
+        framed!(env, {
+            call_bool_method!(env, ACTIVITY, "exactAlarmAsk", "()Z") != 0
+        })
+    }
+
+    pub fn open_exact_alarm_settings() {
+        framed!(env, {
+            call_void_method!(env, ACTIVITY, "openExactAlarmSettings", "()V");
+        })
+    }
+
     pub fn open_notification_settings() {
         framed!(env, {
             call_void_method!(env, ACTIVITY, "openNotificationSettings", "()V");
+        })
+    }
+
+    pub fn default_allow() -> Vec<String> {
+        framed!(env, {
+            let list = call_object_method!(env, ACTIVITY, "defaultAllowList", "()Ljava/lang/String;");
+            if threw(env) || list.is_null() {
+                vec![]
+            } else {
+                get_utf_str!(env, list).lines().filter(|l| !l.is_empty()).map(String::from).collect()
+            }
         })
     }
 
@@ -317,28 +400,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_bell_is_three_pulses_320_ms_apart() {
+        let _serial = crate::ui::local::serial();
+        assert!(bell_due(0.0, 0) && !bell_due(0.0, 1));
+        assert!(!bell_due(0.31, 1) && bell_due(0.32, 1));
+        assert!(!bell_due(0.63, 2) && bell_due(0.64, 2));
+        assert!(!bell_due(5.0, 3), "no fourth");
+    }
+
+    #[test]
     fn face_down_needs_a_steady_one_and_a_half_seconds() {
+        let _serial = crate::ui::local::serial();
         let mut f = FaceDown::default();
-        assert!(!f.update(Some(-9.5), true, 10.0));
-        assert!(!f.update(Some(-9.5), true, 11.4));
-        assert!(f.update(Some(-9.5), true, 11.5));
-        assert!(!f.update(Some(-3.0), true, 12.0), "lifting resets");
-        assert!(!f.update(Some(-9.5), true, 12.1), "and the clock starts over");
-        assert!(!f.update(None, true, 13.9));
-        assert!(!f.update(Some(-9.5), true, 14.0), "no reading resets too");
-        assert!(!f.update(Some(-7.9), true, 20.0), "face up enough is not down");
-        assert!(!f.update(Some(-9.5), true, 30.0));
-        assert!(!f.update(Some(-9.5), false, 30.1), "a finger down (or a tap) resets");
-        assert!(!f.update(Some(-9.5), true, 31.6), "so the hold restarts at 30.2 at the earliest");
+        assert!(!f.update(Some(-9.5), false, 10.0));
+        assert!(!f.update(Some(-9.5), false, 11.4));
+        assert!(f.update(Some(-9.5), false, 11.5));
+        assert!(!f.update(Some(-3.0), false, 12.0), "lifting resets");
+        assert!(!f.update(Some(-9.5), false, 12.1), "and the clock starts over");
+        assert!(!f.update(None, false, 13.9));
+        assert!(!f.update(Some(-9.5), false, 14.0), "no reading resets too");
+        assert!(!f.update(Some(-7.9), false, 20.0), "face up enough is not down");
+        assert!(!f.update(Some(-9.5), false, 30.0));
+        assert!(!f.update(Some(-9.5), true, 30.1), "a moving touch (or a tap) resets");
+        assert!(!f.update(Some(-9.5), false, 31.6), "so the hold restarts at 31.6 at the earliest");
+        assert!(f.update(Some(-9.5), false, 33.1));
+    }
+
+    #[test]
+    fn a_still_touch_is_face_down_and_a_moving_one_is_not() {
+        let mut f = FaceDown::default();
+        assert!(!f.update(Some(-9.5), false, 10.0), "fabric on the glass: no drift");
+        assert!(f.update(Some(-9.5), false, 11.5));
+        let mut g = FaceDown::default();
+        for t in 0..20 {
+            assert!(!g.update(Some(-9.5), true, 10.0 + t as f64 * 0.1), "a scroll over your face never counts");
+        }
+        assert!(g.missed(12.0), "but the log says a touch kept it from counting");
+        assert!(!f.missed(11.5), "a hold that counted isn't a miss");
     }
 
     #[test]
     fn face_down_restarts_after_a_gap_frame() {
+        let _serial = crate::ui::local::serial();
         let mut f = FaceDown::default();
-        assert!(!f.update(Some(-9.5), true, 10.0));
-        assert!(!f.update(None, true, 10.5), "the gap: no reading");
-        assert!(!f.update(Some(-9.5), true, 11.6), "1.6 s after the first reading, but the gap reset it");
+        assert!(!f.update(Some(-9.5), false, 10.0));
+        assert!(!f.update(None, false, 10.5), "the gap: no reading");
+        assert!(!f.update(Some(-9.5), false, 11.6), "1.6 s after the first reading, but the gap reset it");
         f.stop();
-        assert!(!f.update(Some(-9.5), true, 20.0), "stop (leaving FocusSetup) starts it over too");
+        assert!(!f.update(Some(-9.5), false, 20.0), "stop (leaving FocusSetup) starts it over too");
     }
 }

@@ -2,7 +2,7 @@
 //! adds a sparkle on its card. Plants keep their natural colours (PRODUCT.md).
 use super::*;
 use crate::plants::{Plants, Stage};
-use coven_meta::bloom::COLLECTIBLES;
+use coven_meta::bloom::collectibles;
 use coven_meta::garden::{Bud, Category, Garden, Species};
 
 const TABS: [(&str, Category); 4] = [("veggies", Category::Veggies), ("fruits", Category::Fruits), ("mushrooms", Category::Mushrooms), ("flowers", Category::Flowers)];
@@ -18,7 +18,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let back = header(jw, &k, "herbarium", true, None);
-    text(Style::Body.px(14.0 * m).tint(LABEL), &format!("{} / {COLLECTIBLES}", g.found()), vec2(k.p(374.0, 0.0).x, k.p(0.0, 44.0).y), 1.0);
+    text(Style::Body.px(14.0 * m).tint(LABEL), &format!("{} / {}", g.found(), collectibles()), vec2(k.p(374.0, 0.0).x, k.p(0.0, 44.0).y), 1.0);
     let (ink, faint) = (DIARY_INK, DIARY_LABEL);
 
     // the book: one cream page; the shelves are bookmark ribbons tucked into its top edge, each in its own gem
@@ -69,7 +69,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
             tape(vec2(frame.x + 14.0 * m, frame.y + 2.0 * m), -0.5, m);
             tape(vec2(frame.right() - 14.0 * m, frame.y + 2.0 * m), 0.5, m);
             if found {
-                super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, vec2(frame.center().x, frame.bottom() - 6.0 * m), super::pot_sheet::bloom_h_fit(art, Bud::Plant(s), 92.0 * m, frame.w - 12.0 * m)); // wide art (peach) shrinks to stay in its frame
+                super::cup::draw_stage(art, Bud::Plant(s), Stage::Bloom, vec2(frame.center().x, frame.bottom() - 6.0 * m), super::cup::bloom_h_fit(art, Bud::Plant(s), 92.0 * m, frame.w - 12.0 * m)); // wide art (peach) shrinks to stay in its frame
             } else {
                 dotted(&circle_pts(frame.center(), 28.0 * m, 48), 4.0 * m, 0.8 * m, PENCIL_DIM.with_alpha(0.5));
                 text(Style::SpeechLarge.px(26.0 * m).tint(PENCIL_DIM.with_alpha(0.5)), "?", vec2(frame.center().x, frame.center().y + 9.0 * m), 0.5);
@@ -100,12 +100,12 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
     text(Style::SpeechLarge.px(22.0 * m).tint(ink), &format!("{} \u{b7} {}", s.name(), s.rarity().name()), vec2(page.center().x, ny + 14.0 * m), 0.5);
     text(Style::Label.px(13.0 * m).tint(faint), line, vec2(page.center().x, ny + 40.0 * m), 0.5);
     if found {
-        super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, k.p(195.0, 676.0), 96.0 * m);
+        super::cup::draw_stage(art, Bud::Plant(s), Stage::Bloom, k.p(195.0, 676.0), 96.0 * m);
         if shim {
             super::bloom::shimmer(jw, k.p(195.0, 636.0), 36.0 * m, now);
         }
     } else {
-        super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Sprout, k.p(195.0, 676.0), 70.0 * m);
+        super::cup::draw_stage(art, Bud::Plant(s), Stage::Sprout, k.p(195.0, 676.0), 70.0 * m);
     }
     back.then_some(Event::Back)
 }
@@ -123,7 +123,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_total_counts_only_what_has_a_tab() {
+        assert_eq!(collectibles(), 36); // #1032: 18 winnable species, normal and shimmer
+        for s in Species::ALL.iter().filter(|&&s| coven_meta::xp::seed_open(s, u32::MAX)) {
+            assert!(TABS.iter().any(|t| t.1 == s.info().1), "{s:?} has no tab");
+        }
+    }
+
+    #[test]
     fn a_locked_shelf_names_the_level_that_opens_it() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(opens_at(Category::Mushrooms), Some(6)); // PRODUCT.md §5: 6 brings mushrooms
         assert_eq!(opens_at(Category::Flowers), None);
     }

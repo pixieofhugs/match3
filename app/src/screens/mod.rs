@@ -36,10 +36,11 @@ pub mod pause;
 pub mod onboard;
 pub mod place;
 pub mod poke;
-pub mod pot_sheet;
+pub mod cup;
 pub mod records;
 mod runes;
 pub mod reunion;
+pub mod save_unreadable;
 pub mod settings;
 pub mod stop_nudge;
 pub mod stats;
@@ -49,7 +50,7 @@ pub mod thoughts;
 pub mod wardrobe;
 pub mod win;
 
-pub use coven_meta::garden::{name as colour_name, GEM_NAMES, MANA};
+pub use coven_meta::garden::{name as colour_name, MANA};
 pub use crate::ui::voice::*;
 
 /// A filled quad whose near edge `a`–`b` is `ca` and far edge `c`–`d` is `cd` (corners in order a, b, c, d).
@@ -140,6 +141,7 @@ mod tests {
 
     #[test]
     fn outside_is_the_dimmed_area_minus_keep() {
+        let _serial = crate::ui::local::serial();
         let none = Rect::default();
         assert!(outside(vec2(10.0, 99.0), 100.0, none));
         assert!(!outside(vec2(10.0, 100.0), 100.0, none));

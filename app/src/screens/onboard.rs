@@ -2,12 +2,12 @@
 //! and say who they are, and their first spell (three held breaths) pays the starter gift. Then level 1 opens.
 //! One beat per `Screen::Onboard`; routes live in screen.rs, the words in `coven_meta::copy::onboard`.
 use super::create::{type_in, typing, BLANK, TITLES, TYPING};
+use crate::ui::local::Local;
 use super::*;
 use crate::chibi::{self, Act, Art};
 use crate::screen::Beat;
 use coven_meta::copy::{onboard as say, Bumbleina, GIFT_POKES};
 use coven_meta::{Save, STARTER_GIFT};
-use std::cell::Cell;
 
 /// What the beat on screen remembers: when it began, her art (to spot a swap), and the first spell's breaths.
 #[derive(Clone, Copy)]
@@ -27,9 +27,7 @@ struct Story {
 
 const FRESH: Story = Story { beat: None, since: 0.0, art: Art::Girl, swapped: -9.0, fill: 0.0, breaths: 0, held: false, breathed: -9.0, waiting: false };
 
-thread_local! {
-    static STORY: Cell<Story> = const { Cell::new(FRESH) };
-}
+static STORY: Local<Story> = Local::new(FRESH);
 
 /// Stars the circle has lit after `breaths` breaths: about a third each.
 fn lit(breaths: usize) -> usize {
@@ -144,7 +142,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
         }
         Beat::Name => {
             typing(me);
-            let typing_in = TYPING.with(Cell::get);
+            let typing_in = TYPING.get();
             chibi::draw(bee.art, Act::Create, k.r(20.0, 70.0, 160.0, 230.0));
             says(&k, (180.0, 96.0, 190.0, 92.0), &say::NAME);
             // her name tag, in the top half so the keyboard never covers it
@@ -231,6 +229,9 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
         }
     }
     STORY.set(st);
+    if store.paused() {
+        notice(k.r(69.0, 806.0, 252.0, 19.0), "saving is paused", 1.0);
+    }
     ev
 }
 
@@ -272,6 +273,7 @@ fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &cr
 
 #[test]
 fn three_breaths_light_the_whole_circle() {
+    let _serial = crate::ui::local::serial();
     assert_eq!([0, 1, 2, 3].map(lit), [0, 9, 17, 25]);
     assert_eq!(lit(4), 25);
 }

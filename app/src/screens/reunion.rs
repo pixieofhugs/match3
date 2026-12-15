@@ -1,16 +1,15 @@
 //! "Reunion" (#15): shown once after 3+ days away, as a card over Main (`screen::card`). The words live in
 //! `coven_meta::reunion`; this paints them, the return gift and the trinket, plus the cloud-bunny's nap, drawn nothing until the Garden screen has pots (#408).
 use super::*;
+use crate::ui::local::Local;
 use coven_meta::copy::{Bumbleina, REUNION_POKES};
 use coven_meta::reunion::{self as r, reunion_gift_line, GIFT};
 use coven_meta::Save;
 
 // her diary's paper and ink, shared with the Journal (#395)
 
-thread_local! {
-    /// Which gift locket was last tapped and when (#470).
-    static TAPPED: std::cell::Cell<(usize, f32)> = const { std::cell::Cell::new((0, -9.0)) };
-}
+/// Which gift locket was last tapped and when (#470).
+static TAPPED: Local<(usize, f32)> = Local::new((0, -9.0));
 
 pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     if save.reunion.seen() {
@@ -61,8 +60,8 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
         });
         if gift.tapped {
             TAPPED.set((i, now));
-            let line = if i == 0 { reunion_gift_line(save.rewards.return_due) } else { r::TRINKET_LINE };
-            speak(line, vec2(rest.x, rest.y - 40.0 * m)); // above the locket, so its hop and sparkle show
+            let line = if i == 0 { reunion_gift_line(save.rewards.return_due).to_string() } else { me.fill(r::TRINKET_LINE) };
+            speak(&line, vec2(rest.x, rest.y - 40.0 * m)); // above the locket, so its hop and sparkle show
             sfx::play("tap-reaction");
         }
         text(Style::SectionLabel.px(13.0 * m).tint(CREAM), &big, vec2(cc.x, cc.y + 46.0 * m), 0.5);
