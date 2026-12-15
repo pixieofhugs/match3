@@ -698,7 +698,7 @@ mod tests {
         let (fill, line) = moon_line(&p);
         assert_eq!(line, "moon 5 · full in 40 focused min");
         assert!((fill - 135.0 / 175.0).abs() < 1e-6);
-        assert_eq!(moon_line(&Progress::default()), (0.0, "moon 1 · full in 25 focused min".to_string()));
+        assert_eq!(moon_line(&Progress::default()), (0.0, "moon 1 · full in 10 focused min".to_string()));
     }
 
     #[test]
