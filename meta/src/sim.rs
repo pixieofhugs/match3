@@ -413,7 +413,7 @@ mod tests {
     fn the_default_month_of_the_circle_is_pinned() {
         let c = run(&Scenario::default()).circle;
         // seeded: any change to gifts, luck, the Caves, the kitchen or the charm policy moves these, so look at `--example month` before re-pinning (#441)
-        let want = Circle { gifts: 8, gift_charms: 13, bench: 66, free: 21, spent_pre: 17, spent_in: 18, held: 65, dishes: 23, perfect: 3, golden: 1, starshine: 2100 };
+        let want = Circle { gifts: 21, gift_charms: 27, bench: 3, free: 21, spent_pre: 23, spent_in: 18, held: 10, dishes: 23, perfect: 2, golden: 2, starshine: 1302 };
         assert_eq!(c, want);
         // every charm held or used came from a gift, the bench or an item's free uses
         assert_eq!(c.held, c.gift_charms + c.bench + c.free - c.spent_pre - c.spent_in);

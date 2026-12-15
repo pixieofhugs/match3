@@ -719,7 +719,7 @@ mod tests {
         let d = Fed { star: 3, n: 3, food: Food::Dish(Dish::Shortcake), ..f }; // a 3-ingredient dish lights stars 3, 4 and 5
         assert_eq!((stars(Some((d, 1.0)), 6).0, stars(Some((d, 2.0)), 6).0), (3, 6));
         assert!((3..6).all(|i| stars(Some((d, 2.0)), 6).1(i) > 0.0) && stars(Some((d, 2.0)), 6).1(6) == 0.0);
-        assert_eq!([1.0, 2.2, 3.0].map(|t| stars(Some((g, t)), 0).0), [9, 10, 0]);
+        assert_eq!([1.0, 2.2, 3.0].map(|t| stars(Some((g, t)), 0).0), [9, FULL, 0]);
         let w = Fed { wish: true, ..f };
         assert_eq!(stars(Some((w, 1.0)), 4).0, 4); // a wish lights nothing
     }

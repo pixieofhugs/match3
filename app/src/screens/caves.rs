@@ -117,6 +117,7 @@ fn plaque_text(save: &Save, i: usize) -> (String, String) {
         (None, _) if i < CRYSTAL_NOOKS => format!("pour {} {MANA} to grow a crystal", colour_name(PURPLE)),
         (None, _) if save.garden.seeds.iter().any(|s| s.grows_in_caves()) => "plant a mushroom seed".into(),
         (None, _) => "win a level for a chance at a mushroom seed \u{2728}".into(),
+        (Some(Bud::Crystal(_)), Some(0)) if caves::satchel_full(&save.satchel) => format!("satchel full \u{b7} melt it to {STARSHINE_NAME}"),
         (Some(Bud::Crystal(_)), Some(0)) => format!("grown \u{b7} set it in a charm or melt it to {STARSHINE_NAME}"),
         (_, Some(0)) => "ready to pick".into(),
         (_, Some(left)) if n.regrowing => format!("{left} focused min to grow again"),
@@ -315,7 +316,7 @@ fn starts_sweep(save: &Save, i: usize) -> bool {
     let c = &save.caves;
     c.ready(i) && match c.nooks[i].bud {
         Some(Bud::Plant(_)) => true,
-        Some(Bud::Crystal(k)) => caves::charm_for(k, &save.satchel.unlocked).is_some(),
+        Some(Bud::Crystal(k)) => caves::charm_for(k, &save.satchel.unlocked).is_some() && !caves::satchel_full(&save.satchel),
         None => false,
     }
 }
@@ -473,6 +474,10 @@ fn act(save: &mut Save, store: &Store, i: usize) {
                 reveal_shimmer(save, shimmer);
                 store.write(save);
                 MOMENT.set(Some((get_time(), i, c, k)));
+            }
+            None if caves::satchel_full(&save.satchel) => {
+                crate::log::log("plate_refused", "reason=satchel_full");
+                why_not(&format!("satchel full \u{b7} use a charm or melt it to {STARSHINE_NAME} \u{2728}"));
             }
             None => {
                 crate::log::log("plate_refused", "reason=no_charm");
@@ -846,6 +851,7 @@ mod tests {
         assert_eq!((todo(&s, 0), todo(&s, 3)), (None, None), "no charm and no mushroom seeds yet: both nooks nap");
         assert_eq!(plaque_text(&s, 3).1, format!("napping till moon {} \u{b7} {} more focus minutes \u{2728}", caves::mushrooms_wake(), coven_meta::xp::xp_for(caves::mushrooms_wake()).div_ceil(coven_meta::xp::XP_PER_MINUTE)));
         s.satchel.unlock(u32::MAX);
+        s.satchel.uses = Default::default(); // the free uses would fill the bench's cap
         s.progress.xp = coven_meta::xp::xp_for(caves::mushrooms_wake());
         assert_eq!(plaque_text(&s, 3).1, "win a level for a chance at a mushroom seed \u{2728}");
         assert_eq!(plaque_text(&s, 0).0, "crystal nook");
@@ -854,6 +860,10 @@ mod tests {
         s.caves.nooks[3] = Nook { bud: Some(Bud::Plant(Species::Enoki)), grown: 5, regrowing: true, ..Default::default() };
         assert_eq!(plaque_text(&s, 0), ("ruby".into(), format!("grown \u{b7} set it in a charm or melt it to {STARSHINE_NAME}")));
         assert_eq!(todo(&s, 0), Some("use its magic"));
+        s.satchel.uses[0] = caves::BENCH_CAP;
+        assert_eq!(plaque_text(&s, 0).1, format!("satchel full \u{b7} melt it to {STARSHINE_NAME}"));
+        assert!(!starts_sweep(&s, 0), "the full bench takes nothing");
+        s.satchel.uses[0] = 0;
         assert_eq!(plaque_text(&s, 3).1, format!("{} focused min to grow again", caves::MUSHROOM_MIN - 5));
         assert_eq!(todo(&s, 3), None, "no violet to help");
         s.garden.mana[VIOLET] = 1;
@@ -865,6 +875,7 @@ mod tests {
     fn grown_save() -> Save {
         let mut s = Save::new();
         s.satchel.unlock(u32::MAX);
+        s.satchel.uses = Default::default(); // the free uses would fill the bench's cap
         s.caves.nooks[1] = Nook { bud: Some(Bud::Crystal(Crystal::Ruby)), grown: caves::CRYSTAL_MIN, ..Default::default() };
         s.caves.nooks[2] = Nook { bud: Some(Bud::Crystal(Crystal::Ruby)), grown: caves::CRYSTAL_MIN, ..Default::default() };
         s.caves.nooks[3] = Nook { bud: Some(Bud::Plant(coven_meta::garden::Species::Enoki)), grown: 5, ..Default::default() };
