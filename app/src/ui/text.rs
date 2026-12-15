@@ -360,6 +360,16 @@ pub fn measure(p: impl Into<Pen>, s: &str) -> f32 {
     runs(s).iter().map(|&(t, c)| raw_width(p, t) + c.and_then(symbol).map_or(0.0, |a| a * p.size)).sum()
 }
 
+/// `measure` for tests, which have no window to load the fonts or read the screen from: `st` at `size` px on a 1.0 mock, advances straight from the font file (no symbol glyphs).
+#[cfg(test)]
+pub(crate) fn measure_offscreen(st: Style, size: f32, s: &str) -> f32 {
+    let sp = st.spec();
+    let (face, size, lower) = rule(sp.face, size, false, 1.0);
+    let p = Pen { face, size, col: sp.col, drop: sp.drop, drop_col: None, lower, hand: None };
+    let font = fontdue::Font::from_bytes(FAMILY[p.slot()], fontdue::FontSettings::default()).unwrap();
+    cased(p, s).chars().map(|c| font.metrics(c, p.size).advance_width).sum()
+}
+
 /// One line with its baseline at `at.y`, and its left edge (`align` 0), centre (0.5) or right edge (1) at `at.x`.
 pub fn text(p: impl Into<Pen>, s: &str, at: Vec2, align: f32) {
     let p = p.into();
