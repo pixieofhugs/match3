@@ -1505,6 +1505,9 @@ async fn main() {
     if let Some(n) = env("SIGILS_XP") {
         coven_meta::xp::grant_xp(&mut save, n);
     }
+    if env("SIGILS_WATER").is_some() {
+        save.body_charms.garland.truncate(1); // desktop testing: SIGILS_WATER=1 is a water-only garland, like a new save
+    }
     if env("SIGILS_TOLD").is_some() {
         save.told_news(); // desktop testing: SIGILS_TOLD=1 marks the level-ups so far as told, to shoot FocusDone without one
     }
@@ -2065,7 +2068,7 @@ async fn main() {
                 evs.extend(screens::focus_run::draw(&mut save, &store, clock.now, bell_on, &jw, bee))
             }
             Screen::FocusDone => {
-                evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, bee, [&plants, &mushrooms, &crystals]));
+                evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, bee, [&plants, &mushrooms, &crystals], fresh.is_some()));
             }
             Screen::Feed => {
                 let gift = gift_preview.as_mut().and_then(|p| p.frame(get_time() as f32, &Mock::new(), |_| {}));

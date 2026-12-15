@@ -70,6 +70,14 @@ fn current_save_loads_and_round_trips() {
 }
 
 #[test]
+fn a_save_from_before_journeys_has_body_started_and_no_days() {
+    let s = load("v1_current");
+    assert_eq!(s.body_charms.journeys, Default::default(), "from before #1085: Body started, nothing learned");
+    assert!(s.body_charms.offer(1, 20_700).is_none(), "no logged days kept yet: no step is due");
+    assert_eq!(s.body_charms.charm_for(coven_meta::body_charm::Journey::Body).unwrap().name, "eat something");
+}
+
+#[test]
 fn no_reveals_era_save_has_revealed_no_recipes() {
     let s = load("v1_no_reveals");
     assert_eq!((s.bank.moves, s.kitchen.book.clone()), (77, vec![Dish::PumpkinSoup]), "from before #866's reveal: nothing is revealed yet");
