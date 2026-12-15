@@ -10,7 +10,7 @@ use coven_meta::Save;
 use std::cell::Cell;
 use std::f32::consts::{PI, TAU};
 
-/// The outfits: name, and the art once hers. The three starters are hers; the rest wait for the shop (#445, #240).
+/// The outfits: name, and the art once hers. The three starters are hers; the rest are not sewn yet (#913/#445).
 const OUTFITS: [(&str, Option<Art>); 6] = [
     ("star dress", Some(Art::Girl)),
     ("overalls", Some(Art::Neutral)),
@@ -19,6 +19,11 @@ const OUTFITS: [(&str, Option<Art>); 6] = [
     ("raincoat", None),
     ("crystal robe", None),
 ];
+
+/// The name of the outfit `a` wears (the House's wardrobe line).
+pub(super) fn name_of(a: Art) -> &'static str {
+    OUTFITS.iter().find(|o| o.1 == Some(a)).map_or("", |o| o.0)
+}
 
 // the change, in seconds from the drop: the doors shut, she changes behind them, they open, the sparkles settle
 const SHUT: f32 = 0.45;
@@ -275,7 +280,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
     text(Style::Heading.px(22.0 * m).tint(WHITE), OUTFITS[shown].0, px(195.0, 598.0), 0.5);
     text(Style::Label.px(13.0 * m).tint(OK_GREEN), "wearing \u{2728}", px(195.0, 620.0), 0.5);
 
-    // the tray: every outfit on its hanger; one not hers yet is a constellation and stays put (it's lit in the shop)
+    // the tray: every outfit on its hanger; one not hers yet is a constellation and stays put (not sewn yet, #913/#445)
     let target = k.r(96.0, 120.0, 198.0, 450.0);
     let used = swish::tray(jw, &k, 21, OUTFITS.len(), target, &|i| OUTFITS[i].1.is_some(), &|i, c, a, held| {
         if wear == i && !held {
@@ -287,11 +292,13 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
             text(Style::Small.px(11.0 * m).fit(OUTFITS[i].0, 70.0 * m).tint(tint), OUTFITS[i].0, c + vec2(0.0, 50.0 * m), 0.5);
             if OUTFITS[i].1.is_none() {
                 icon::draw(Icon::Sparkle, c + vec2(18.0, -20.0) * m, 10.0 * m, STAR_GOLD);
+                text(Style::Caption.px(12.0f32.max(12.0 * m)).tint(WHITE), "soon", c + vec2(0.0, 63.0 * m), 0.5);
             }
         }
     });
     match used {
-        Some(i) if OUTFITS[i].1.is_none() => why_not("light it in the shop first \u{2728}"),
+        // shortcut: no shop exists yet; when #913's moth tailor (or #445's catalogue) lands, name that place here
+        Some(i) if OUTFITS[i].1.is_none() => why_not("still being sewn \u{2728} coming later"),
         // a new drop waits until the doors have opened
         Some(i) if i != wear && since > DONE => {
             CHANGE.set((wear, get_time()));
