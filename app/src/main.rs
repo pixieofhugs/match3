@@ -95,8 +95,9 @@ struct Play {
     held: f32,
     blocked_swipe: Option<BlockedSwipe>,
     dust: Vec<Dust>,
-    /// Gauge per goal: motes arrived (shown fill eases toward it), total, pulse.
+    /// Motes that have landed per goal (the shown fill eases toward it); `jewel::MOTES_PER_GEM` motes make one jewel.
     arrived_motes: Vec<u32>,
+    /// When each goal's socket sealed, for the 0.34 s tick and the end-card hold.
     goal_finished_at: Vec<Option<f32>>,
     shown_fill: Vec<f32>,
     totals: Vec<f32>,
@@ -821,7 +822,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     let targets = gauge_targets(pl, u);
     for g in jewel::step_dust(&mut pl.dust, &targets, dt, u) {
         if let Some(f) = pl.arrived_motes.get_mut(g) {
-            *f += 1; // 7 motes per jewel; a blocker's chip counts from the board, so its dust only lands
+            *f += 1; // jewel::MOTES_PER_GEM motes per jewel; a blocker's chip counts from the board, so its dust only lands
             pl.pulse[g] = 1.0;
         }
     }
@@ -1224,7 +1225,6 @@ async fn main() {
         Ok("apps") => Screen::Apps { from_settings: false },
         Ok("focusrun") => Screen::FocusRun,
         Ok("focusdone") => Screen::FocusDone,
-        Ok("potsheet") => Screen::PotSheet,
         Ok("bloom") => Screen::Bloom,
         Ok("feed") => Screen::Feed,
         Ok("herbarium") => Screen::Herbarium,
@@ -1248,7 +1248,7 @@ async fn main() {
         Ok(b) if screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
             Screen::Onboard(screen::Beat::ALL.into_iter().find(|x| format!("{x:?}").eq_ignore_ascii_case(b)).unwrap_or(screen::Beat::Sky))
         }
-        _ => match screen::first(save.bumbleina.is_some(), save.gifted, save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
+        _ => match screen::first(store.unreadable, save.bumbleina.is_some(), save.gifted, save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
             Screen::Main if resumed => Screen::Pause, // a moment over the board before it plays on
             first => first,
         },
@@ -1312,8 +1312,7 @@ async fn main() {
     let art = art.join().expect("art decode");
     screens::set_scenes(&art);
     chibi::warm(her, sprites.join().expect("sprite decode"));
-    // the pot sheet's (seed card, mana colour), and what the last level paid into the garden
-    let mut pot_pick = (0, coven_meta::garden::GREEN);
+    // what the last level paid into the garden
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
     // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
     let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok()).filter(|_| test_run);
@@ -1338,7 +1337,7 @@ async fn main() {
         let named = v.split(',').filter_map(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.trim().replace('_', " ")));
         save.garden.pots.iter_mut().zip(named).for_each(|(p, s)| *p = Some(coven_meta::garden::Bud::Plant(s)));
     }
-    // desktop testing (with SIGILS_BANK): SIGILS_SEED=bok_choy puts that seed first, for PotSheet's preview, and is the seed a won level shows
+    // desktop testing (with SIGILS_BANK): SIGILS_SEED=bok_choy is the seed a won level shows
     let test_seed = std::env::var("SIGILS_SEED").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " ")));
     if let Some(s) = test_seed {
         save.garden.seeds.insert(0, s);
@@ -1551,7 +1550,7 @@ async fn main() {
             }
             y += step;
         }
-        (out, pts, 0usize, 0u8, get_time(), mode, save.clone(), 0usize, (false, None::<String>), String::new(), (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me.clone()))
+        (out, pts, 0usize, 0u8, get_time(), mode, save.clone(), 0usize, (false, None::<String>), String::new(), (bloom_pick, feed_pick, focus_pick, herb, me.clone()))
     });
     let mut tour = tour::Tour::from_env(test_run);
     loop {
@@ -1567,7 +1566,7 @@ async fn main() {
             if *phase == 0 && idle && now - *t0 > if *k == 0 { 2.5 } else { 0.35 } {
                 if *k == 0 {
                     // the opening state is whatever settled, so SIGILS_END's Win and Lose count too
-                    (*m0, *s0, *locals) = (mode, save.clone(), (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me.clone()));
+                    (*m0, *s0, *locals) = (mode, save.clone(), (bloom_pick, feed_pick, focus_pick, herb, me.clone()));
                     ghost_snap = Some((pl.clone(), idx, seed, clock.clone(), nudge, one_more, paid));
                 }
                 *sfx0 = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed);
@@ -1587,7 +1586,7 @@ async fn main() {
                 if now - *t0 > 0.6 {
                     let sound = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed) > *sfx0;
                     let saved = save != *s0;
-                    let picked = (pot_pick, bloom_pick, feed_pick.0, focus_pick, herb, me.clone()) != (locals.0, locals.1, locals.2.0, locals.3, locals.4, locals.5.clone());
+                    let picked = (bloom_pick, feed_pick.0, focus_pick, herb, me.clone()) != (locals.0, locals.1.0, locals.2, locals.3, locals.4.clone());
                     let (x, y) = pts[*k];
                     log_.push_str(&format!("{x}\t{y}\t{}\t{}\t{}\t{}\t{}\t{:?}\n", seen.0 as u8, sound as u8, seen.1.is_some() as u8, saved as u8, picked as u8, seen.1.clone().unwrap_or_default()));
                     // reset to the opening state
@@ -1596,7 +1595,7 @@ async fn main() {
                         screens::kitchen::open(s0, Some(9.0)); // its mode and picks are thread-locals the reset doesn't restore; held past the opening so lockets take taps
                     }
                     save = s0.clone();
-                    (pot_pick, bloom_pick, feed_pick, focus_pick, herb, me) = locals.clone();
+                    (bloom_pick, feed_pick, focus_pick, herb, me) = locals.clone();
                     if let Some(s) = ghost_snap.clone() {
                         (pl, idx, seed, clock, nudge, one_more, paid) = s;
                         clock.rebase();
@@ -1670,7 +1669,7 @@ async fn main() {
         if show_plants == 4 {
             use coven_meta::garden::{Bud, Crystal, Species, GREEN, PURPLE};
             use plants::Stage::*;
-            use screens::pot_sheet::Cup;
+            use screens::cup::Cup;
             let k = Mock::new();
             let (mint, violet) = (GEMS[GREEN as usize], GEMS[PURPLE as usize]);
             let rows = [Bud::Plant(Species::Pumpkin), Bud::Plant(Species::BokChoy), Bud::Plant(Species::Strawberry), Bud::Crystal(Crystal::Amethyst)];
@@ -1680,8 +1679,8 @@ async fn main() {
                 let cups = [(Cup::Plant(bud, Sprout), "sprout"), (Cup::Plant(bud, Bud), "bud"), (Cup::Plant(bud, Bloom), "bloom"), (end, word)];
                 for (j, (what, label)) in cups.into_iter().enumerate() {
                     let x = 50.0 + j as f32 * 96.67;
-                    let glow = if j < 3 { screens::pot_sheet::bud_glow(bud) } else { glow };
-                    screens::pot_sheet::cup(&jw, [&plants, &mushrooms, &crystals], k.p(x, y), 0.85 * k.m, glow, what);
+                    let glow = if j < 3 { screens::cup::bud_glow(bud) } else { glow };
+                    screens::cup::cup(&jw, [&plants, &mushrooms, &crystals], k.p(x, y), 0.85 * k.m, glow, what);
                     text(Style::Caption.px(12.0 * k.m).tint(LABEL), label, vec2(k.p(x, 0.0).x, k.p(0.0, y + 16.0).y), 0.5);
                 }
             }
@@ -1841,7 +1840,6 @@ async fn main() {
             Screen::FocusDone => {
                 evs.extend(screens::focus_done::draw(&mut save, &store, clock.now, &me, &jw, &bee));
             }
-            Screen::PotSheet => evs.extend(screens::pot_sheet::draw(&mut pot_pick, &mut save, &store, seed, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Bloom => evs.extend(screens::bloom::draw(&mut bloom_pick, &mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::Feed => evs.extend(screens::feed::draw(&mut feed_pick, &mut save, &store, &me, &lines, &jw, &bee, [&plants, &mushrooms, &crystals])),
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, &bee, [&plants, &mushrooms, &crystals])),
@@ -2008,6 +2006,7 @@ async fn main() {
                     Screen::Win => screens::win::draw(&pl, &b, (&save, levels.len()), paid, [&plants, &mushrooms, &crystals], &jw, &bee),
                     Screen::OutOfMoves => screens::lose::draw(&pl, paid.1, &jw, &bee),
                     Screen::BankEmpty => screens::bank_empty::draw(&jw, &bee, &save),
+                    Screen::SaveUnreadable => screens::save_unreadable::draw(&jw),
                     _ => None,
                 });
                 if mode == Screen::BankEmpty && !nudge {
