@@ -1,6 +1,6 @@
 //! The big button's next step (#904): the most useful place to go, or Play, so the meta loop (kitchen, garden, feed,
 //! barn, caves) is the easy tap instead of a small locket.
-use crate::{barn::Animal, caves, energy, garden, kitchen, Save};
+use crate::{barn::Animal, caves, energy, garden, kitchen, wake::{self, Wake}, Save};
 
 /// Where the big button leads.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -49,11 +49,11 @@ impl Save {
         let g = &self.garden;
         if self.kitchen_ready() {
             Step::Kitchen
-        } else if let Some(pot) = g.ready_pot() {
+        } else if let Some(pot) = g.ready_pot().filter(|_| wake::woken(self, Wake::Garden)) {
             Step::Harvest(pot)
-        } else if g.free_pot().is_some() && g.mana[garden::GREEN as usize] >= garden::POUR && g.seeds.iter().any(|s| !s.grows_in_caves()) {
+        } else if wake::woken(self, Wake::Garden) && g.free_pot().is_some() && g.mana[garden::GREEN as usize] >= garden::POUR && g.seeds.iter().any(|s| !s.grows_in_caves()) {
             Step::Plant
-        } else if (!g.food.is_empty() || self.kitchen.dishes.iter().any(|&n| n > 0)) && g.energy < energy::FULL {
+        } else if wake::woken(self, Wake::Feed) && (!g.food.is_empty() || self.kitchen.dishes.iter().any(|&n| n > 0)) && g.energy < energy::FULL {
             Step::Feed
         } else if self.barn_ready() {
             Step::Barn
@@ -134,5 +134,20 @@ mod tests {
         assert_eq!(s.win_step(), Step::Play);
         s.wins_since_place = 3;
         assert_eq!(s.win_step(), Step::Harvest(0));
+    }
+
+    #[test]
+    fn a_ladder_save_is_not_led_to_what_has_not_woken() {
+        let mut s = Save::fresh();
+        s.garden.pots = vec![Some(Bud::Plant(Species::Daisy))];
+        s.garden.blooms.push(crate::bloom::Bloom { pot: 0, shimmer: false, new: false, seen: false });
+        s.garden.food.push(Species::Daisy);
+        assert_eq!(s.next_step(), Step::Play);
+        s.woke = vec![Wake::Garden];
+        assert_eq!(s.next_step(), Step::Harvest(0));
+        s.garden.blooms.clear();
+        assert_eq!(s.next_step(), Step::Play, "food waits for the feed wake");
+        s.woke.push(Wake::Feed);
+        assert_eq!(s.next_step(), Step::Feed);
     }
 }

@@ -1,5 +1,5 @@
-//! Playable slice of the approved attic. Launch with SIGILS_BANK=50 SIGILS_SCREEN=house SIGILS_RES=coop.
-//! The focus preview credits only this in-memory study. Production saves and timers use their normal paths.
+//! The Research screen (#577): the attic study. Sky starts the coop blueprint through `meta::research`, and the paid
+//! focus minutes saved in the tube draw it. Desktop previews (SIGILS_BANK + SIGILS_RES=coop) may skip ahead.
 use crate::ui::motion;
 use super::*;
 mod art;
@@ -7,12 +7,14 @@ use crate::ui::light::{ease, line, ring};
 use crate::ui::state::State;
 use art::{attic, coop, hen, tube, Paper};
 use crate::ui::local::Local;
+use coven_meta::{garden::SKY, research::{self as rs, Lack}, Save};
 
-const PRICE: u32 = 6;
-const MINUTES: u32 = 50;
+const PRICE: u32 = rs::COST;
+const MINUTES: u32 = rs::STUDY_MIN;
 const TRACE: f32 = 1.0;
 
-pub fn enabled() -> bool {
+/// Only a test run with SIGILS_RES=coop shows the focus preview plate; a player never does.
+fn preview() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| crate::store::test_bank().is_some() && std::env::var("SIGILS_RES").as_deref() == Ok("coop"))
 }
@@ -24,18 +26,10 @@ enum Room {
     Book,
     Barn,
 }
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Scroll {
-    Tray,
-    Selected,
-    Started,
-}
-
+/// What the screen remembers between frames; the study itself lives in the save.
 struct Study {
     room: Room,
-    scroll: Scroll,
-    sky: u32,
-    minutes: u32,
+    picked: bool, // the scroll is on the desk
     last_seen: f32, // credited minutes represented by the lines that were visible when the player left
     returned: f64,
     completed_at: Option<f64>,
@@ -52,54 +46,47 @@ impl Default for Study {
 
 impl Study {
     const NEW: Self = Self {
-            room: Room::Desk,
-            scroll: Scroll::Tray,
-            sky: 14,
-            minutes: 0,
-            last_seen: 0.0,
-            returned: -10.0,
-            completed_at: None,
-            paid: -10.0,
-            placed: -10.0,
-            source: Vec2::ZERO,
+        room: Room::Desk,
+        picked: false,
+        last_seen: 0.0,
+        returned: -10.0,
+        completed_at: None,
+        paid: -10.0,
+        placed: -10.0,
+        source: Vec2::ZERO,
     };
 
-    fn start(&mut self, now: f64) {
-        if self.scroll == Scroll::Selected && self.sky >= PRICE {
-            self.sky -= PRICE;
-            self.scroll = Scroll::Started;
-            self.paid = now;
-        }
-    }
-
-    fn drawn(&self, now: f64, calm: bool) -> f32 {
+    /// The minutes drawn at `now`: the trace from what she last saw to the saved `minutes`.
+    fn drawn(&self, minutes: u32, now: f64, calm: bool) -> f32 {
         let t = if calm { 1.0 } else { ease((now - self.returned) as f32 / TRACE) };
-        self.last_seen + (self.minutes as f32 - self.last_seen) * t
+        self.last_seen + (minutes as f32 - self.last_seen) * t
     }
 
-    fn next_credit(&self) -> u32 {
-        match self.minutes {
-            0..20 => 20 - self.minutes,
-            20..32 => 32 - self.minutes,
-            _ => MINUTES - self.minutes,
-        }
-    }
-
-    fn leave(&mut self, room: Room, now: f64, calm: bool) {
-        self.last_seen = self.drawn(now, calm);
+    fn leave(&mut self, room: Room, minutes: u32, now: f64, calm: bool) {
+        self.last_seen = self.drawn(minutes, now, calm);
         self.room = room;
-    }
-
-    fn return_from_focus(&mut self, now: f64) {
-        if self.room == Room::Focus && self.scroll == Scroll::Started {
-            self.minutes += self.next_credit();
-            self.returned = now;
-            self.room = Room::Desk;
-        }
     }
 }
 
 static STUDY: Local<Study> = Local::new(Study::NEW);
+
+/// The preview's next step: the minutes that finish the first session, the roof, then the rest.
+fn next_credit(minutes: u32) -> u32 {
+    match minutes {
+        0..20 => 20 - minutes,
+        20..32 => 32 - minutes,
+        _ => MINUTES - minutes,
+    }
+}
+
+/// The saved minutes of the coop: the running tube's, or the whole of a learned blueprint.
+fn saved_minutes(r: &rs::Research) -> u32 {
+    if r.learned(rs::Study::Coop) {
+        MINUTES
+    } else {
+        r.tubes.iter().find(|t| t.study == Some(rs::Study::Coop)).map_or(0, |t| t.done_min)
+    }
+}
 
 /// Map paid time onto architectural details. The first session completes the walls and the next adds the roof.
 fn ink(minutes: f32) -> f32 {
@@ -130,6 +117,15 @@ fn scroll_icon(k: &Mock, c: Vec2, scale: f32, alpha: f32) {
         draw_ellipse(x, roll.center().y, r * 0.12, roll.h * 0.5, 0.0, fade(INK, alpha));
     }
     hen(c - vec2(0.0, 0.12 * r), r * 1.27, alpha);
+}
+
+/// Why a study can't start, in her words.
+fn lack(l: Lack) -> String {
+    match l {
+        Lack::Mana => format!("needs {PRICE} {} {MANA}! a level makes more \u{2728}", colour_name(Gem::SKY as u8)),
+        Lack::Asleep | Lack::Busy | Lack::Running => "the tube is busy studying \u{2728}".into(),
+        Lack::Learned => "this plan is already learned \u{2728}".into(),
+    }
 }
 
 fn footprint(jw: &Jewels, k: &Mock, now: f32) {
@@ -170,34 +166,38 @@ fn footprint(jw: &Jewels, k: &Mock, now: f32) {
     place::hero_frame(jw, &pts, Gem::SKY, k.m, now);
 }
 
-pub fn visit(entering: bool) {
+pub fn visit(save: &Save, entering: bool) {
     STUDY.with_borrow_mut(|s| {
         if entering {
             s.returned = get_time();
         } else if s.room == Room::Desk {
-            s.last_seen = s.drawn(get_time(), motion::reduced());
+            s.last_seen = s.drawn(saved_minutes(&save.research), get_time(), motion::reduced());
         }
     });
 }
 
-pub fn draw(jw: &Jewels) -> Option<Event> {
-    STUDY.with_borrow_mut(|s| draw_room(s, jw))
+pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option<Event> {
+    STUDY.with_borrow_mut(|s| draw_room(s, save, store, jw))
 }
 
-fn draw_room(s: &mut Study, jw: &Jewels) -> Option<Event> {
+fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let now = get_time();
     let calm = motion::reduced();
     let desk = k.r(136.0, 324.0, 150.0, 124.0);
     let big = k.r(52.0, 100.0, 286.0, 430.0);
     let plate = |label: &str, gem| place::plate(jw, &k, label, gem, 2.0, State::Normal);
+    let minutes = saved_minutes(&save.research);
+    let learned = save.research.learned(rs::Study::Coop);
+    let started = learned || save.research.tubes.iter().any(|t| t.study == Some(rs::Study::Coop));
+    let sky = save.garden.mana[SKY as usize];
     let name = match s.room {
         Room::Desk => "the study",
         Room::Focus => "focus preview",
         Room::Book => "blueprints",
         Room::Barn => "the barn",
     };
-    if header(jw, &k, name, true, (s.room == Room::Desk).then_some((Gem::SKY as u8, s.sky))) {
+    if header(jw, &k, name, true, (s.room == Room::Desk).then_some((Gem::SKY as u8, sky))) {
         if s.room == Room::Desk {
             return Some(Event::Back);
         }
@@ -208,22 +208,20 @@ fn draw_room(s: &mut Study, jw: &Jewels) -> Option<Event> {
 
     match s.room {
         Room::Desk => {
-            let started = s.scroll == Scroll::Started;
             let elapsed = (now - s.paid) as f32;
             let poured = if calm { 1.0 } else { ease(elapsed / 0.55) };
-            let shown = s.drawn(now, calm);
-            let learned = s.minutes == MINUTES;
+            let shown = s.drawn(minutes, now, calm);
             let whole = learned && shown >= MINUTES as f32;
             let completion_age = whole.then(|| (now - *s.completed_at.get_or_insert(now)) as f32);
             let pulse = if calm { 0.0 } else { completion_age.map_or(0.0, completion_pulse) };
             let first_mark = if calm { 1.0 } else { ease((elapsed - 0.37) / 0.27) };
             let progress = if started { ink(shown) * first_mark } else { 0.0 };
             let fill = if started { poured * (1.0 - shown / MINUTES as f32) } else { 0.0 };
-            let arriving = !calm && s.scroll == Scroll::Selected && now - s.placed < 0.32;
-            let paper = (s.scroll != Scroll::Tray && !arriving).then_some(Paper {
+            let arriving = !calm && !started && s.picked && now - s.placed < 0.32;
+            let paper = ((s.picked || started) && !arriving).then_some(Paper {
                 fraction: progress,
                 previous: if elapsed < 0.64 { 0.0 } else { ink(s.last_seen) },
-                pen: started && !calm && (first_mark < 1.0 || shown < s.minutes as f32),
+                pen: started && !calm && (first_mark < 1.0 || shown < minutes as f32),
                 pulse,
             });
             attic(jw, &k, big, paper, [fill, 0.0], started && !whole && !calm, now as f32);
@@ -231,14 +229,18 @@ fn draw_room(s: &mut Study, jw: &Jewels) -> Option<Event> {
                 let u = ease((now - s.placed) as f32 / 0.32);
                 scroll_icon(&k, s.source.lerp(desk.center(), u), 1.0 + 0.25 * u, 1.0);
             }
-            let message = match s.scroll {
-                Scroll::Tray => "tap or swish Pip's scroll onto the desk".into(),
-                Scroll::Selected => format!("pour {} to begin", colour_name(Gem::SKY as u8)),
-                Scroll::Started if learned => "blueprint learned!".into(),
-                Scroll::Started => format!("{} focused min to go", MINUTES - s.minutes),
+            let tray = !s.picked && !started;
+            let message = if tray {
+                "tap or swish Pip's scroll onto the desk".into()
+            } else if learned {
+                "blueprint learned!".into()
+            } else if started {
+                format!("{} focused min to go", MINUTES - minutes)
+            } else {
+                format!("pour {} to begin", colour_name(Gem::SKY as u8))
             };
-            place::plaque(big, if s.scroll == Scroll::Tray { "the study" } else { "coop" }, &message, k.m);
-            if s.scroll == Scroll::Tray {
+            place::plaque(big, if tray { "the study" } else { "coop" }, &message, k.m);
+            if tray {
                 let area = k.r(20.0, 609.0, 348.0, 110.0);
                 if let Some((_, from, _)) = swish::tray_at(jw, &k, 43, 1, area, big, false, &|_| true, &|_, c, scale, held| {
                     if scale > 0.0 {
@@ -248,14 +250,14 @@ fn draw_room(s: &mut Study, jw: &Jewels) -> Option<Event> {
                         }
                     }
                 }) {
-                    s.scroll = Scroll::Selected;
+                    s.picked = true;
                     s.source = from;
                     s.placed = now;
                 }
             } else {
                 let tc = k.p(64.0, 652.0);
                 Locket::new(tc, 29.0 * k.m, Gem::SKY).lit(started).draw(jw, &|c| tube(jw, c, 38.0 * k.m, fill, false, k.m, now as f32));
-                place::progress_ring(tc, 29.0 * k.m, Gem::SKY, s.minutes as f32 / MINUTES as f32, k.m);
+                place::progress_ring(tc, 29.0 * k.m, Gem::SKY, minutes as f32 / MINUTES as f32, k.m);
                 place::caption(tc, 29.0 * k.m, "tube 1", true, 1.0, k.m);
                 place::sleeping(jw, k.p(151.0, 652.0), 25.0 * k.m, "moon 5", true, "another tube lights at moon 5! \u{2728}", k.m);
                 let book = k.p(238.0, 652.0);
@@ -271,18 +273,24 @@ fn draw_room(s: &mut Study, jw: &Jewels) -> Option<Event> {
                     Locket::new(book, 26.0 * k.m, Gem::SKY).lit(learned).draw(jw, &|c| icon::draw(Icon::Journal, c, 25.0 * k.m, SILVER)).tapped;
                 place::caption(book, 26.0 * k.m, if learned { "blueprints · 1" } else { "blueprints · 0" }, false, 1.0, k.m);
                 if open {
-                    s.leave(Room::Book, now, calm);
+                    s.leave(Room::Book, minutes, now, calm);
                 } else if !started {
                     if plate(&format!("study · {PRICE} {}", colour_name(Gem::SKY as u8)), Gem::SKY) {
-                        s.start(now);
-                        sfx::play(sfx::POUR_MANA);
+                        match save.research.start(0, rs::Study::Coop, &mut save.garden, save.progress.level()) {
+                            Ok(()) => {
+                                s.paid = now;
+                                store.write(save);
+                                sfx::play(sfx::POUR_MANA);
+                            }
+                            Err(why) => why_not(&lack(why)),
+                        }
                     }
                 } else if learned {
                     if plate("build the coop", Gem::SUN) {
-                        s.leave(Room::Barn, now, calm);
+                        s.leave(Room::Barn, minutes, now, calm);
                     }
-                } else if plate("preview focus", Gem::FOCUS) {
-                    s.leave(Room::Focus, now, calm);
+                } else if preview() && plate("preview focus", Gem::FOCUS) {
+                    s.leave(Room::Focus, minutes, now, calm);
                 }
             }
         }
@@ -292,15 +300,17 @@ fn draw_room(s: &mut Study, jw: &Jewels) -> Option<Event> {
             let c = k.p(195.0, 305.0);
             ring(c, 78.0 * k.m, 1.8 * k.m, fade(LIGHT[Gem::FOCUS], 0.65));
             chibi::draw(chibi::Art::Girl, chibi::Act::FocusRun, k.r(135.0, 228.0, 120.0, 145.0));
-            text(Style::Heading.px(25.0 * k.m).tint(CREAM), &format!("{} min", s.next_credit()), k.p(195.0, 423.0), 0.5);
+            text(Style::Heading.px(25.0 * k.m).tint(CREAM), &format!("{} min", next_credit(minutes)), k.p(195.0, 423.0), 0.5);
             place::hero_frame(jw, &pts, Gem::FOCUS, k.m, now as f32);
             place::plaque(big, "focus preview", "skip ahead by one focus session", k.m);
             if plate("return to the study", Gem::SKY) {
-                s.return_from_focus(now);
+                save.research.credit(next_credit(minutes)); // the same credit `Save::settle` pays
+                store.write(save);
+                s.returned = now;
+                s.room = Room::Desk;
             }
         }
         Room::Book => {
-            let learned = s.minutes == MINUTES;
             let pts = lancet_pts(big);
             place::hero_fill(big, &pts, |_| WALL_TOP);
             let pages = k.r(75.0, 264.0, 240.0, 143.0);
@@ -320,8 +330,9 @@ fn draw_room(s: &mut Study, jw: &Jewels) -> Option<Event> {
         Room::Barn => {
             footprint(jw, &k, now as f32);
             place::plaque(big, "Pip's coop", "footprint ready · build a nest here", k.m);
-            if plate("replay prototype", Gem::SKY) {
-                *s = Study::default();
+            if plate("back to the study", Gem::SKY) {
+                s.returned = now;
+                s.room = Room::Desk;
             }
         }
     }
@@ -332,28 +343,28 @@ fn draw_room(s: &mut Study, jw: &Jewels) -> Option<Event> {
 mod tests {
     use super::*;
     #[test]
-    fn an_interrupted_return_keeps_the_ink_already_seen_and_credits_only_once() {
+    fn the_trace_runs_from_what_she_saw_to_the_saved_minutes() {
         let _serial = crate::ui::local::serial();
-        let mut s = Study { scroll: Scroll::Selected, ..Default::default() };
-        s.start(0.0);
-        s.start(0.1);
-        assert_eq!(s.sky, 8);
-        s.leave(Room::Focus, 1.0, false);
-        s.return_from_focus(2.0);
-        s.return_from_focus(2.1);
-        assert_eq!((s.minutes, s.drawn(2.0, false)), (20, 0.0));
-        s.leave(Room::Focus, 2.8, false);
-        let seen = s.last_seen;
-        assert!(seen > 0.0 && seen < 20.0);
-        s.return_from_focus(5.0);
-        assert_eq!((s.minutes, s.drawn(5.0, false)), (32, seen));
-        s.leave(Room::Focus, 8.0, false);
-        s.return_from_focus(10.0);
-        assert_eq!(s.minutes, MINUTES);
-        assert_eq!(s.drawn(10.0, true), 50.0);
-        assert!(s.drawn(10.9, false) < 50.0);
-        assert_eq!(s.drawn(11.0, false), 50.0);
+        let mut s = Study { returned: 10.0, ..Default::default() };
+        assert_eq!(s.drawn(20, 10.0, false), 0.0);
+        assert_eq!(s.drawn(20, 11.0, false), 20.0);
+        assert_eq!(s.drawn(20, 10.0, true), 20.0);
+        s.leave(Room::Book, 20, 12.0, false);
+        assert!(s.room == Room::Book && s.last_seen == 20.0);
         assert_eq!(ink(50.0), 1.0);
+    }
+
+    #[test]
+    fn the_saved_tube_and_the_book_give_the_minutes() {
+        let mut r = rs::Research::default();
+        let mut g = coven_meta::garden::Garden::default();
+        assert_eq!(saved_minutes(&r), 0);
+        g.mana[SKY as usize] = PRICE;
+        r.start(0, rs::Study::Coop, &mut g, 1).unwrap();
+        r.credit(20);
+        assert_eq!(saved_minutes(&r), 20);
+        r.credit(next_credit(20) + next_credit(32));
+        assert_eq!((saved_minutes(&r), r.learned.len()), (MINUTES, 1));
     }
 
     #[test]

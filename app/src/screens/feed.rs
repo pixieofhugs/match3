@@ -15,7 +15,7 @@ use coven_meta::kitchen::Dish;
 use coven_meta::garden::{Bud, Species};
 use coven_meta::copy::Bumbleina;
 use coven_meta::journal::Lines;
-use coven_meta::want::WANT_MOVES;
+use coven_meta::want::{Want, WANT_MOVES, WANT_MOVES_DISH};
 use coven_meta::Save;
 
 
@@ -38,9 +38,17 @@ impl Food {
             Food::Dish(d) => dish_stars(d),
         }
     }
-    /// Her wish is always a crop.
-    fn wished(self, want: Option<Species>) -> bool {
-        matches!(self, Food::Crop(s) if Some(s) == want)
+    /// Whether this is what she wishes for (#866: a crop or a dish).
+    fn wished(self, want: Option<Want>) -> bool {
+        match (self, want) {
+            (Food::Crop(s), Some(Want::Crop(w))) => s == w,
+            (Food::Dish(d), Some(Want::Dish(w))) => d == w,
+            _ => false,
+        }
+    }
+    /// The moves granting her wish with this pays.
+    fn pays(self) -> u32 {
+        if matches!(self, Food::Dish(_)) { WANT_MOVES_DISH } else { WANT_MOVES }
     }
 }
 
@@ -156,6 +164,8 @@ fn stars(fed: Option<(Fed, f32)>, energy: u32) -> (u32, impl Fn(usize) -> f32) {
 pub enum Said {
     Gift(Species),
     Wish(Species),
+    /// A wished dish was fed.
+    WishDish,
 }
 
 /// The energy explainer popover shared by Main and Feed; `button` adds the "feed" action (Main only).
@@ -176,7 +186,11 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     let y = |v: f32| k.p(0.0, v).y;
     // crops first (her wish leading), then the cooked dishes
     let dishes = Dish::ALL.into_iter().map(|d| (Food::Dish(d), save.kitchen.dishes[d as usize] as usize)).filter(|d| d.1 > 0);
-    let pantry: Vec<(Food, usize)> = shown(save.garden.pantry(), save.want).into_iter().map(|(s, n)| (Food::Crop(s), n)).chain(dishes).collect();
+    let mut pantry: Vec<(Food, usize)> = shown(save.garden.pantry(), save.want.filter(|_| save.dish_want.is_none())).into_iter().map(|(s, n)| (Food::Crop(s), n)).chain(dishes).collect();
+    if let Some(at) = pantry.iter().position(|p| p.0.wished(save.wish())).filter(|_| save.dish_want.is_some()) {
+        let w = pantry.remove(at);
+        pantry.insert(0, w); // a wished dish leads, as a wished crop does
+    }
     pick.0 = pick.0.min(pantry.len().saturating_sub(1));
     let chosen = pantry.get(pick.0).map(|p| p.0);
     let (press, down, pos, made_up) = hand(&k);
@@ -187,7 +201,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     // under the header's title. A food let go anywhere on her feeds her.
     jw.glow(k.p(200.0, 157.0), 130.0 * m, GLOW_LAVENDER.with_alpha(0.3));
     let her = k.r(125.0, 76.0, 150.0, 170.0);
-    let wished = chosen.is_some_and(|f| f.wished(save.want));
+    let wished = chosen.is_some_and(|f| f.wished(save.wish()));
     // desktop testing (with SIGILS_BANK): SIGILS_FED_T=s pins the feeding moment's clock, to shoot each beat
     static FED_PIN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
     let pin = *FED_PIN.get_or_init(|| std::env::var("SIGILS_FED_T").ok().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse::<f32>().ok()));
@@ -209,6 +223,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
                 l.push(format!("+{WANT_MOVES} moves"));
                 l
             }
+            (Some(Said::WishDish), _) => vec!["my wish!".to_string(), "thank you!".to_string(), format!("+{WANT_MOVES_DISH} moves")],
             (None, _) if fed.is_some() => {
                 // on Earth she's learning to feed herself, so every meal she grew is a small win
                 let said = ["mm! i grew this|all by myself!", "i made dinner!|look at me!", "home never|tasted this good"];
@@ -224,7 +239,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
     if !bubble_up() {
         cloud(&k, bubble, &words, bubble.y + 14.0 * m, her_face().unwrap_or(k.p(225.0, 130.0)));
     }
-    if let Some(w) = save.want.filter(|_| pick.1.is_none()) {
+    if let Some(w) = save.wish().filter(|_| pick.1.is_none()) {
         let top = vec2(x(76.0), bubble.bottom() + 2.0 * m);
         let (pen, wish) = (Style::Small.px(13.0 * m).tint(LABEL), me.fill("{they} {is|are} wishing for"));
         let tag = Rect::new(x(22.0), top.y + 18.0 * m, (measure(pen, &wish) + 16.0 * m).max(108.0 * m), 42.0 * m); // grows to fit its line
@@ -232,7 +247,10 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         rrect_fill(tag, 10.0 * m, |_| TAG_INK);
         outline(&rrect_points(tag, 10.0 * m), 1.5 * m, BLUSH);
         text(pen, &wish, vec2(tag.center().x, tag.y + 16.0 * m), 0.5);
-        text(Style::Body.px(17.0 * m).tint(CREAM), w.name(), vec2(tag.center().x, tag.y + 34.0 * m), 0.5);
+        text(Style::Body.px(17.0 * m).tint(CREAM), match w { Want::Crop(s) => s.name(), Want::Dish(d) => d.name() }, vec2(tag.center().x, tag.y + 34.0 * m), 0.5);
+        if let Want::Dish(d) = w {
+            super::kitchen::dish_fit(d, vec2(tag.right() + 26.0 * m, tag.bottom() - 2.0 * m), 48.0 * m, 34.0 * m, 1.0); // its picture beside the tag
+        }
     }
 
     sheet(&k, 324.0);
@@ -331,7 +349,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         }
         if control::press_origin().is_some_and(|p| shelf_area.contains(p)) {
             // a hold on a bowl says what the food is (#619); the shelf's own tap lands on the lift, and a hold's lift is no tap
-            let wish = if s.wished(save.want) { me.fill(", {their} wish!") } else { String::new() };
+            let wish = if s.wished(save.wish()) { me.fill(", {their} wish!") } else { String::new() };
             let k = s.stars();
             control::tap_or_hold(hit, None, Some(&format!("{}: {n} here, lights {} star{}{wish} \u{2728}", s.name(), if k == 1 { "one".to_string() } else { k.to_string() }, if k == 1 { "" } else { "s" })));
         }
@@ -355,7 +373,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
         let coin = vec2(feed.right() - 34.0 * m, feed.y - 4.0 * m); // the wish pays moves
         draw_circle(coin.x, coin.y, 17.0 * m, COIN_GOLD);
         draw_circle_lines(coin.x, coin.y, 17.0 * m, 1.5 * m, WHITE);
-        text(Style::Caption.px(12.0 * m).tint(TAG_INK), &format!("+{WANT_MOVES}"), vec2(coin.x, coin.y + 4.0 * m), 0.5);
+        text(Style::Caption.px(12.0 * m).tint(TAG_INK), &format!("+{}", chosen.map_or(WANT_MOVES, Food::pays)), vec2(coin.x, coin.y + 4.0 * m), 0.5);
     }
     match chosen {
         Some(s) if feed_tap => feed_on(pick, save, store, s, wished, chosen_bowl),
@@ -379,7 +397,7 @@ pub fn draw(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Sto
             if let (true, Some(&(s, _))) = (h.lifted, pantry.get(h.i)) {
                 if her.contains(h.at) {
                     // shortcut: no landing buzz yet; #618 adds the shared buzz table and wires Feed's
-                    feed_on(pick, save, store, s, s.wished(save.want), h.at);
+                    feed_on(pick, save, store, s, s.wished(save.wish()), h.at);
                 } else {
                     HOME.set(Some((h.i, h.at, get_time())));
                 }
@@ -422,6 +440,7 @@ fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Stor
     let before = save.garden.energy as usize;
     let fed = match s {
         Food::Crop(c) if wished => save.grant(c).map(|_| Said::Wish(c)),
+        Food::Dish(d) if wished => save.grant_dish(d).map(|_| Said::WishDish),
         Food::Crop(c) => if let Ate::Gift(seed) = save.feed(c) { Some(Said::Gift(seed)) } else { None },
         Food::Dish(d) => if let Ate::Gift(seed) = save.feed_dish(d) { Some(Said::Gift(seed)) } else { None },
     };
@@ -527,7 +546,7 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, mouth: Vec2,
         let p = mouth + vec2(-60.0, -40.0 - 70.0 * u) * m;
         draw_circle(p.x, p.y, 18.0 * m, fade(COIN_GOLD, 1.0 - u));
         draw_circle_lines(p.x, p.y, 18.0 * m, 1.5 * m, fade(WHITE, 1.0 - u));
-        text(Style::Label.px(13.0 * m).tint(fade(TAG_INK, 1.0 - u)), &format!("+{WANT_MOVES}"), vec2(p.x, p.y + 4.0 * m), 0.5);
+        text(Style::Label.px(13.0 * m).tint(fade(TAG_INK, 1.0 - u)), &format!("+{}", f.food.pays()), vec2(p.x, p.y + 4.0 * m), 0.5);
     }
 }
 
