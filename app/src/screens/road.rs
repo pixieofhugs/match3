@@ -47,8 +47,8 @@ const HERE_AT: Vec2 = vec2(0.0, -30.0);
 /// The sealed orb off the wish-star at each lit 0..=6, mock px: the road climbs, so no one offset clears every isle's
 /// art, her, and the orb's own label (#931, #944). Checked by `the_orb_and_its_label_clear_the_isles`.
 const ORB_AT: [Vec2; 7] = [
-    vec2(25.0, 25.0),
-    vec2(25.0, 25.0),
+    vec2(0.0, 67.0),
+    vec2(0.0, 67.0),
     vec2(25.0, -30.0),
     vec2(60.0, -60.0),
     vec2(55.0, -5.0),
@@ -62,9 +62,9 @@ pub(crate) fn orb_at(isle: Vec2, lit: usize, m: f32) -> Vec2 {
     isle + (HERE_AT + ORB_AT[lit.min(6)]) * m
 }
 
-/// The "level N" label's box under the orb centred on `c` (about 7 glyphs wide).
+/// The "level N" label's box under the orb centred on `c` (50 px: "level 64" measures 48, pinned by a test).
 pub(crate) fn orb_label(c: Vec2, m: f32) -> Rect {
-    Rect::new(c.x - 24.0 * m, c.y + (ORB_R + 3.0) * m, 48.0 * m, 15.0 * m)
+    Rect::new(c.x - 25.0 * m, c.y + (ORB_R + 3.0) * m, 50.0 * m, 15.0 * m)
 }
 
 /// A sealed spell ahead on the road (#868): a night locket holding a dashed star, tied to the wish-star `from` by a dotted thread.
@@ -192,13 +192,20 @@ mod tests {
         for lit in 0..=6usize {
             let o = orb_at(at[lit.saturating_sub(1)], lit, 1.0);
             let tap = Rect::new(o.x - ORB_R - 4.0, o.y - ORB_R - 4.0, 2.0 * (ORB_R + 4.0), 2.0 * (ORB_R + 4.0));
-            assert!(o.x - 24.0 >= 0.0, "lit {lit}: the label runs off the left edge");
+            assert!(o.x - 25.0 >= 0.0, "lit {lit}: the label runs off the left edge");
             for i in 0..10 {
                 assert!(!art(&at, i).overlaps(&orb_label(o, 1.0)), "lit {lit}: the label touches isle {i}'s art");
-                // shortcut: at lit 0-2 the isles and her leave no gap for a clear square, so only the label is held clear
-                assert!(lit < 3 || !art(&at, i).overlaps(&tap), "lit {lit}: the orb's square touches isle {i}'s art");
+                // shortcut: at lit 2 the isles and her leave no gap for a clear square, so only the label is held clear
+                assert!(lit == 2 || !art(&at, i).overlaps(&tap), "lit {lit}: the orb's square touches isle {i}'s art");
             }
         }
+    }
+
+    #[test]
+    fn the_orb_label_box_holds_its_widest_text() {
+        let _serial = crate::ui::local::serial();
+        let w = crate::ui::text::measure_offscreen(Style::Label, 13.0, "level 64");
+        assert!(w <= orb_label(Vec2::ZERO, 1.0).w, "\"level 64\" is {w} px wide");
     }
 
     #[test]
