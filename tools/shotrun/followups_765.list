@@ -1,0 +1,8 @@
+controls|SIGILS_GALLERY=controls
+controls2|SIGILS_GALLERY=controls2
+herbarium|SIGILS_SCREEN=herbarium
+create|SIGILS_SCREEN=create
+reunion|SIGILS_SCREEN=reunion SIGILS_AWAY=1
+kitchen-used|SIGILS_SCREEN=kitchen SIGILS_KITCHEN=60 SIGILS_KSEL=corn,corn
+feed-food|SIGILS_SCREEN=feed SIGILS_GARDEN=50 SIGILS_BLOOM=1 SIGILS_SEEN=1 SIGILS_FEED=3
+levelstart-charm|SIGILS_SCREEN=levelstart SIGILS_CAVES=999 SIGILS_TAPS=195,512@7

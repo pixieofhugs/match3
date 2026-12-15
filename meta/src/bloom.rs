@@ -11,8 +11,10 @@ pub const LONG_ODDS: u64 = 10;
 pub const LONG_MIN: u32 = 50;
 /// After this many plant blooms without a shimmer the next one shimmers. Hidden: never shown as a counter.
 pub const PITY: u32 = 40;
-/// Collectibles in the herbarium: every species, normal and shimmer (design/plants.md).
-pub const COLLECTIBLES: usize = 60;
+/// Collectibles a player can win today (#1032): every species a win can pay, normal and shimmer.
+pub fn collectibles() -> usize {
+    2 * crate::garden::Species::ALL.iter().filter(|&&s| crate::xp::seed_open(s, u32::MAX)).count()
+}
 
 /// A pot that has bloomed. It stays in its pot until it is harvested or kept (#11).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -29,7 +31,12 @@ impl Garden {
     /// Grows every bud not yet bloomed by the session's `min` paid minutes and blooms those that reach `BLOOM_MIN`.
     /// Only `Save::settle` calls it, when a focus session settles. A session of `LONG_MIN` or more is long;
     /// `roll` is the save's seeded RNG. Returns the new blooms.
-    pub fn bloom(&mut self, min: u32, mut roll: impl FnMut() -> u64) -> Vec<Bloom> {
+    pub fn bloom(&mut self, min: u32, roll: impl FnMut() -> u64) -> Vec<Bloom> {
+        self.bloom_with(min, 1, roll)
+    }
+
+    /// `bloom` at `boost` (an attuned focus, #449): the shimmer odds and the pity count both run that many times faster.
+    pub fn bloom_with(&mut self, min: u32, boost: u64, mut roll: impl FnMut() -> u64) -> Vec<Bloom> {
         let long = min >= LONG_MIN;
         let mut out = vec![];
         self.grown.resize(self.pots.len().max(self.grown.len()), 0);
@@ -45,8 +52,8 @@ impl Garden {
             let mut b = Bloom { pot, shimmer: false, new: false, seen: false };
             // crystals bloom too, but they aren't collectibles
             if let Bud::Plant(s) = bud {
-                b.shimmer = self.since_shimmer >= PITY || roll().is_multiple_of(if long { LONG_ODDS } else { SHIMMER_ODDS });
-                self.since_shimmer = if b.shimmer { 0 } else { self.since_shimmer + 1 };
+                b.shimmer = self.since_shimmer >= PITY || roll() % if long { LONG_ODDS } else { SHIMMER_ODDS } < boost;
+                self.since_shimmer = if b.shimmer { 0 } else { self.since_shimmer + boost as u32 };
                 b.new = !self.herbarium.contains(&s);
                 if b.new {
                     self.herbarium.push(s);
@@ -86,6 +93,11 @@ impl Garden {
         true
     }
 
+    /// The first pot whose bud has bloomed and waits to be picked.
+    pub fn ready_pot(&self) -> Option<usize> {
+        (0..self.pots.len()).find(|&i| self.pots[i].is_some() && self.bloom_in(i).is_some())
+    }
+
     /// The bloom in `pot`, if it has bloomed.
     pub fn bloom_in(&self, pot: usize) -> Option<Bloom> {
         self.blooms.iter().copied().find(|b| b.pot == pot)
@@ -99,6 +111,11 @@ impl Garden {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn collectibles_count_what_a_win_can_pay_today() {
+        assert_eq!(super::collectibles(), 36); // no flower or carnivorous seed row yet (#1032)
+    }
+
     use super::*;
     use crate::focus::{Preset, DEFAULT_PRESET, PRESETS};
     use crate::garden::{Crystal, Species};
@@ -238,6 +255,31 @@ mod tests {
     }
 
     #[test]
+    fn a_mint_attuned_session_doubles_the_odds_and_the_pity_and_finds_a_bloom() {
+        let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale))], ..Default::default() };
+        assert!(g.bloom_with(BLOOM_MIN, 2, || 1)[0].shimmer, "1 hits at boost 2, where it misses at boost 1");
+        let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale))], ..Default::default() };
+        assert!(!g.bloom_with(BLOOM_MIN, 2, || 5)[0].shimmer);
+        assert_eq!(g.since_shimmer, 2, "a miss counts twice toward the pity");
+        // through the save: an attuned session that shimmers is a Bloom find
+        let mut save = planted(vec![Some(Bud::Plant(Species::Kale))]);
+        save.garden.since_shimmer = PITY;
+        let end = T0 + 25 * 60;
+        run(&mut save, DEFAULT_PRESET, T0, end);
+        save.focus.as_mut().unwrap().attune = Some(GREEN);
+        assert!(save.settle(end, 0));
+        assert!(save.garden.blooms[0].shimmer);
+        assert_eq!(save.focus.as_ref().unwrap().found, Some(crate::focus::Find::Bloom));
+        // the same shimmer with no attunement finds nothing
+        let mut save = planted(vec![Some(Bud::Plant(Species::Kale))]);
+        save.garden.since_shimmer = PITY;
+        run(&mut save, DEFAULT_PRESET, T0, end);
+        assert!(save.settle(end, 0));
+        assert!(save.garden.blooms[0].shimmer);
+        assert_eq!(save.focus.as_ref().unwrap().found, None);
+    }
+
+    #[test]
     fn a_long_session_shimmers_more() {
         // one bloom per seed, settled through the save: 50 focused minutes is long, 25 is not
         let rate = |p: Preset| {
@@ -276,9 +318,9 @@ mod tests {
     #[test]
     fn seeds_favour_species_the_herbarium_is_still_missing() {
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Tomato))], ..Default::default() };
-        let before = (0..1000).filter(|&r| g.clone().win([1; 6], r, 99).0 == Species::Tomato).count();
+        let before = (0..1000).filter(|&r| g.clone().win([1; 6], r, 99, 0, false).0 == Species::Tomato).count();
         g.bloom(BLOOM_MIN, || 1);
-        let after = (0..1000).filter(|&r| g.clone().win([1; 6], r, 99).0 == Species::Tomato).count();
+        let after = (0..1000).filter(|&r| g.clone().win([1; 6], r, 99, 0, false).0 == Species::Tomato).count();
         assert!(after * 2 < before, "{before} -> {after}");
     }
 

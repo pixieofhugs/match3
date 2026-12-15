@@ -1,52 +1,72 @@
 //! The font family and its text styles (#401). Every string the game draws goes through here: a guard test
 //! (`app/tests/text_only_in_kit.rs`) fails on a raw font call anywhere else, so changing a face is one `FAMILY` line.
-//! A `Style` is a role (a title, a ribbon, a caption); it sets the face, the drop shadow, the colour and the size,
+//! A `Style` is a role (a title, a plate, a caption); it sets the face, the drop shadow, the colour and the size,
 //! and a caller may override the last two with `.px(size)` and `.tint(colour)`.
-use crate::stage::{draw_line, draw_text_ex};
+use crate::stage::draw_text_ex;
+use crate::ui::local::Local;
+use crate::ui::icon::{self, Icon};
 use crate::ui::theme::*;
 use macroquad::prelude::*;
 use std::cell::RefCell;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Face {
-    /// Cinzel Decorative: titles, ribbons, big numbers.
+    /// Mystery Quest: the world naming things. Titles, plates, ribbons, section labels, big numbers.
     Display,
-    /// Mystery Quest: everything else.
+    /// Grandstander 500: the game talking. Everything else on the dark UI, lowercase.
     Body,
-    /// Pacifico: anything Bumbleina says or writes.
+    /// Her handwriting, the player's pick (`set_hand`): only on paper or in her cloud (#647).
     Voice,
 }
 
-/// Each face's font file, in `Face` order. Changing a face is one line here.
-const FAMILY: [&[u8]; 3] = [
-    include_bytes!("../../fonts/CinzelDecorative-Bold.ttf"),
+/// Each face's font file: Display, Body, then the hands in pick order (the save's `hand`; 0, Schoolbell, is the
+/// default). Changing a face is one line here.
+const FAMILY: [&[u8]; 5] = [
     include_bytes!("../../fonts/MysteryQuest-Regular.ttf"),
-    include_bytes!("../../fonts/Pacifico.ttf"),
+    include_bytes!("../../fonts/Grandstander-Medium.ttf"),
+    include_bytes!("../../fonts/Schoolbell-Regular.ttf"),
+    include_bytes!("../../fonts/HiMelody-Regular.ttf"),
+    include_bytes!("../../fonts/GochiHand-Regular.ttf"),
 ];
+/// How many hands she can write in.
+pub const HANDS: usize = FAMILY.len() - 2;
+/// Pacifico's x-height per px, which the hands are scaled to match so no caller changed its sizes (#647).
+const PACIFICO_X: f32 = 0.47;
 
-/// What centring needs from a face, read from the font when it loads.
+/// What a face needs beyond its file, read from the font when it loads.
 #[derive(Clone, Copy)]
 struct Metrics {
     /// The height of a capital, per px of font size.
     cap: f32,
+    /// Drawn at this times its size (a hand, to Pacifico's x-height; 1 for the others).
+    scale: f32,
 }
 
+/// The hand `Face::Voice` writes in.
+static HAND: Local<usize> = Local::new(0);
 thread_local! {
     static FONTS: RefCell<Vec<(Font, Metrics)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Loads the family. `body_swap` (desktop testing) loads the Body face from Pacifico's file, to see that every Body
-/// string follows `FAMILY`.
+/// Loads the family. `body_swap` (desktop testing) loads the Body face from the first hand's file, to see that every
+/// Body string follows `FAMILY`.
 pub fn load(body_swap: bool) {
     let fonts = (0..FAMILY.len())
         .map(|i| {
-            let bytes = if body_swap && i == Face::Body as usize { FAMILY[Face::Voice as usize] } else { FAMILY[i] };
+            let bytes = if body_swap && i == Face::Body as usize { FAMILY[2] } else { FAMILY[i] };
             let font = load_ttf_font_from_bytes(bytes).expect("bundled font");
-            let cap = measure_text("H", Some(&font), 100, 1.0).offset_y / 100.0;
-            (font, Metrics { cap })
+            let at = |c: &str| measure_text(c, Some(&font), 100, 1.0).offset_y / 100.0;
+            let scale = if i >= 2 { PACIFICO_X / at("x") } else { 1.0 };
+            let cap = at("H") * scale;
+            (font, Metrics { cap, scale })
         })
         .collect();
     FONTS.with(|f| *f.borrow_mut() = fonts);
+}
+
+/// Her handwriting from now on: the save's `hand` (0..HANDS).
+pub fn set_hand(i: usize) {
+    HAND.set(i.min(HANDS - 1));
 }
 
 /// A drop shadow: a darker copy of the text drawn first, just below it.
@@ -57,7 +77,7 @@ pub enum Drop {
     Night,
     /// Ribbon and pink-button text: `PINK_DROP`, this many mockup px down.
     Pink(f32),
-    /// On light mana: `MANA_INK`, this many mockup px down.
+    /// Dark ink around lettering over moving mana. Its lower edge sits this many mockup pixels down.
     Mana(f32),
     /// A soft shadow down and a little right, at 60% of the text's alpha (the galleries', a pendant's mark).
     Soft,
@@ -68,7 +88,7 @@ pub enum Drop {
 pub enum Style {
     ScreenTitle,
     PopupTitle,
-    /// A card's or an item's name in Cinzel, without the title's drop.
+    /// A card's or an item's name in Display (Mystery Quest), without the title's drop.
     Heading,
     SectionLabel,
     Label,
@@ -77,7 +97,6 @@ pub enum Style {
     Small,
     Body,
     Button,
-    ButtonSmall,
     Ribbon,
     Tab,
     CharmLabel,
@@ -97,7 +116,8 @@ pub struct Spec {
 }
 
 impl Style {
-    pub const ALL: [Style; 18] = [
+    #[cfg(test)]
+    pub const ALL: [Style; 17] = [
         Style::ScreenTitle,
         Style::PopupTitle,
         Style::Heading,
@@ -107,7 +127,6 @@ impl Style {
         Style::Small,
         Style::Body,
         Style::Button,
-        Style::ButtonSmall,
         Style::Ribbon,
         Style::Tab,
         Style::CharmLabel,
@@ -117,27 +136,27 @@ impl Style {
         Style::BigNumber,
         Style::Gallery,
     ];
+    /// Its default size is a step on its face's ladder (`LADDER`).
     pub const fn spec(self) -> Spec {
         use Face::*;
         let (face, drop, col, size) = match self {
             Style::ScreenTitle => (Display, Drop::Night, TITLE, 24.0),
             Style::PopupTitle => (Display, Drop::Night, TITLE, 32.0),
-            Style::Heading => (Display, Drop::None, TITLE, 21.0),
+            Style::Heading => (Display, Drop::None, TITLE, 18.0),
             Style::SectionLabel => (Display, Drop::None, SILVER, 13.0),
             Style::Label => (Body, Drop::None, LABEL, 13.0),
-            Style::Caption => (Body, Drop::None, LABEL, 12.0),
-            Style::Small => (Body, Drop::None, LABEL, 11.0),
-            Style::Body => (Body, Drop::None, SILVER, 14.0),
+            Style::Caption => (Body, Drop::None, LABEL, 13.0),
+            Style::Small => (Body, Drop::None, LABEL, 13.0),
+            Style::Body => (Body, Drop::None, SILVER, 13.0),
             Style::Button => (Display, Drop::Pink(2.0), WHITE, 18.0),
-            Style::ButtonSmall => (Body, Drop::Pink(1.0), WHITE, 14.0),
-            Style::Ribbon => (Display, Drop::Pink(2.0), WHITE, 20.0),
+            Style::Ribbon => (Display, Drop::Pink(2.0), WHITE, 18.0),
             Style::Tab => (Body, Drop::Pink(1.0), WHITE, 15.0),
-            Style::CharmLabel => (Body, Drop::None, SILVER, 14.0),
-            Style::Speech => (Voice, Drop::None, BLUSH, 14.0),
+            Style::CharmLabel => (Body, Drop::None, SILVER, 13.0),
+            Style::Speech => (Voice, Drop::None, BLUSH, 15.0),
             Style::SpeechLarge => (Voice, Drop::None, BLUSH, 20.0),
             Style::Number => (Display, Drop::None, SILVER, 18.0),
-            Style::BigNumber => (Display, Drop::None, CREAM, 30.0),
-            Style::Gallery => (Body, Drop::Soft, LABEL, 14.0),
+            Style::BigNumber => (Display, Drop::None, CREAM, 32.0),
+            Style::Gallery => (Body, Drop::Soft, LABEL, 13.0),
         };
         Spec { face, drop, col, size }
     }
@@ -164,18 +183,77 @@ pub struct Pen {
     drop: Drop,
     /// The drop's colour, when not the drop's own.
     drop_col: Option<Color>,
+    /// Drawn lowercase: a Display pen sized under Display's smallest step, so it moved to Body.
+    lower: bool,
+    /// A Voice pen's hand when not the picked one (the handwriting picker's tags).
+    hand: Option<usize>,
+}
+
+/// Each face's sizes in mock px (#647), smallest first: a `.px()` snaps to the nearest, `fit` steps down them, and
+/// nothing goes below the first. Display under its smallest becomes Body, lowercase; sizes past the last step plus a
+/// little (the big numbers) are drawn as asked.
+const LADDER: [(&[f32], f32); 3] = [(&[13.0, 18.0, 24.0, 32.0], 34.0), (&[13.0, 15.0, 17.0], 19.0), (&[15.0, 20.0], 22.0)];
+
+/// `px` (screen px) on `face`'s ladder: the nearest step, or with `down` the step at or below it. Returns the face
+/// (Display may become Body), the size, and whether to draw it lowercase.
+fn rule(face: Face, px: f32, down: bool, m: f32) -> (Face, f32, bool) {
+    let s = px / m;
+    let (steps, past) = LADDER[face as usize];
+    if s > past {
+        return (face, px, false);
+    }
+    if face == Face::Display && s < 12.5 {
+        let (f, z, _) = rule(Face::Body, px, down, m);
+        return (f, z, true);
+    }
+    (face, snap(steps, s, down) * m, false)
+}
+
+/// `s` on `steps`: the nearest (a tie takes the smaller), or with `down` the one at or below it, never under the first.
+fn snap(steps: &[f32], s: f32, down: bool) -> f32 {
+    if down {
+        steps.iter().rev().find(|&&x| x <= s + 0.01).copied().unwrap_or(steps[0])
+    } else {
+        *steps.iter().min_by(|a, b| (*a - s).abs().total_cmp(&(*b - s).abs())).unwrap()
+    }
 }
 
 impl From<Style> for Pen {
     fn from(s: Style) -> Pen {
         let sp = s.spec();
-        Pen { face: sp.face, size: sp.size * crate::Mock::new().m, col: sp.col, drop: sp.drop, drop_col: None }
+        let m = crate::Mock::new().m;
+        let (face, size, lower) = rule(sp.face, sp.size * m, false, m);
+        Pen { face, size, col: sp.col, drop: sp.drop, drop_col: None, lower, hand: None }
     }
 }
 
 impl Pen {
+    /// At `size` screen px, snapped to the face's nearest step.
     pub fn px(self, size: f32) -> Pen {
-        Pen { size, ..self }
+        self.sized(size, false)
+    }
+    fn sized(self, size: f32, down: bool) -> Pen {
+        self.sized_at(size, down, crate::Mock::new().m)
+    }
+    fn sized_at(self, size: f32, down: bool, m: f32) -> Pen {
+        let face = if self.lower { Face::Display } else { self.face };
+        let (face, size, lower) = rule(face, size, down, m);
+        Pen { face, size, lower, ..self }
+    }
+    /// A Voice pen in hand `i`, whatever she picked.
+    pub fn hand(self, i: usize) -> Pen {
+        Pen { hand: Some(i.min(HANDS - 1)), ..self }
+    }
+    /// Its font's index in `FONTS`.
+    fn slot(self) -> usize {
+        match self.face {
+            Face::Voice => 2 + self.hand.unwrap_or_else(|| HAND.get()),
+            f => f as usize,
+        }
+    }
+    /// The font size to rasterize at: the size, times a hand's scale.
+    fn font_px(self) -> u16 {
+        (self.size * FONTS.with(|f| f.borrow()[self.slot()].1.scale)) as u16
     }
     pub fn tint(self, col: Color) -> Pen {
         Pen { col, ..self }
@@ -183,18 +261,34 @@ impl Pen {
     pub fn drop(self, drop: Drop) -> Pen {
         Pen { drop, ..self }
     }
-    /// The drop in `col` (a ribbon darkening with its banner).
+    /// The drop in `col` (a label darkening with its banner).
     pub fn drop_tint(self, col: Color) -> Pen {
         Pen { drop_col: Some(col), ..self }
     }
-    /// Shrunk, never grown, so `s` fits `w` on one line.
+    /// Shrunk down the ladder, never grown, so `s` fits `w` on one line. Past the ladder's smallest step it shrinks freely.
     pub fn fit(self, s: &str, w: f32) -> Pen {
-        self.px(self.size.min(self.size * w / measure(self, s).max(1.0)))
+        self.fit_with(w, measure(self, s), crate::Mock::new().m)
+    }
+    /// `fit` with the width `measured` at `self.size` and the mock scale `m` given, so a test needs no window.
+    fn fit_with(self, w: f32, measured: f32, m: f32) -> Pen {
+        let want = fit_want(self.size, w, measured);
+        let stepped = self.sized_at(want, true, m);
+        Pen { size: fit_size(want, stepped.size), ..stepped }
     }
     /// How far the baseline sits below the line's middle, from the face's cap height.
     pub fn mid(self) -> f32 {
-        FONTS.with(|f| f.borrow()[self.face as usize].1.cap) * self.size / 2.0
+        FONTS.with(|f| f.borrow()[self.slot()].1.cap) * self.size / 2.0
     }
+}
+
+/// The size that makes text `measured` wide at `size` fit `w`, never above `size`.
+fn fit_want(size: f32, w: f32, measured: f32) -> f32 {
+    size.min(size * w / measured.max(1.0))
+}
+
+/// The ladder's `step` for `want`, unless it is the floor sitting above `want`: then `want` itself.
+fn fit_size(want: f32, step: f32) -> f32 {
+    step.min(want)
 }
 
 /// The two symbols the faces lack, drawn instead: (char, advance per px of size).
@@ -218,19 +312,68 @@ fn runs(s: &str) -> Vec<(&str, Option<char>)> {
     out
 }
 
+/// The font that draws `c` for a pen in `slot`: its own, or Schoolbell when `has` says it lacks `c`.
+fn slot_for(slot: usize, c: char, has: &dyn Fn(char) -> bool) -> usize {
+    if slot == 2 || c.is_control() || has(c) { slot } else { 2 }
+}
+
+/// `s` cut into pieces by the font that draws each: `p`'s, or Schoolbell (slot 2) for a character `p`'s lacks (Hi
+/// Melody has no é or ñ, #842). Each piece comes with its font size.
+fn pieces(p: Pen, s: &str) -> Vec<(&str, usize, u16)> {
+    FONTS.with(|f| {
+        let f = f.borrow();
+        split(s, &|c| slot_for(p.slot(), c, &|c| f[p.slot()].0.has_glyph(c)), &|slot| (p.size * f[slot].1.scale) as u16)
+    })
+}
+
+/// `s` cut into runs of one font each, by the `slot_of` each character draws in, with `px` giving a slot's size.
+fn split<'a>(s: &'a str, slot_of: &dyn Fn(char) -> usize, px: &dyn Fn(usize) -> u16) -> Vec<(&'a str, usize, u16)> {
+    let mut out: Vec<(&str, usize, u16)> = vec![];
+    let mut start = 0;
+    for (i, c) in s.char_indices() {
+        let end = i + c.len_utf8();
+        match out.last_mut() {
+            Some(last) if last.1 == slot_of(c) => last.0 = &s[start..end],
+            _ => {
+                start = i;
+                out.push((&s[i..end], slot_of(c), px(slot_of(c))));
+            }
+        }
+    }
+    out
+}
+
 fn raw_width(p: Pen, s: &str) -> f32 {
-    FONTS.with(|f| measure_text(s, Some(&f.borrow()[p.face as usize].0), p.size as u16, 1.0).width)
+    let pieces = pieces(p, s);
+    FONTS.with(|f| pieces.iter().map(|&(t, slot, z)| measure_text(t, Some(&f.borrow()[slot].0), z, 1.0).width).sum())
+}
+
+/// `s` as `p` draws it: lowercase when the pen is.
+fn cased(p: Pen, s: &str) -> std::borrow::Cow<'_, str> {
+    if p.lower { s.to_lowercase().into() } else { s.into() }
 }
 
 /// The width of `s` in `p`.
 pub fn measure(p: impl Into<Pen>, s: &str) -> f32 {
     let p = p.into();
+    let s = &*cased(p, s);
     runs(s).iter().map(|&(t, c)| raw_width(p, t) + c.and_then(symbol).map_or(0.0, |a| a * p.size)).sum()
+}
+
+/// `measure` for tests, which have no window to load the fonts or read the screen from: `st` at `size` px on a 1.0 mock, advances straight from the font file (no symbol glyphs).
+#[cfg(test)]
+pub(crate) fn measure_offscreen(st: Style, size: f32, s: &str) -> f32 {
+    let sp = st.spec();
+    let (face, size, lower) = rule(sp.face, size, false, 1.0);
+    let p = Pen { face, size, col: sp.col, drop: sp.drop, drop_col: None, lower, hand: None };
+    let font = fontdue::Font::from_bytes(FAMILY[p.slot()], fontdue::FontSettings::default()).unwrap();
+    cased(p, s).chars().map(|c| font.metrics(c, p.size).advance_width).sum()
 }
 
 /// One line with its baseline at `at.y`, and its left edge (`align` 0), centre (0.5) or right edge (1) at `at.x`.
 pub fn text(p: impl Into<Pen>, s: &str, at: Vec2, align: f32) {
     let p = p.into();
+    let s = &*cased(p, s);
     let m = crate::Mock::new().m;
     let w = measure(p, s);
     let x = at.x + w * (0.5 - align) - w / 2.0;
@@ -239,7 +382,13 @@ pub fn text(p: impl Into<Pen>, s: &str, at: Vec2, align: f32) {
         Drop::None => {}
         Drop::Night => line(p, s, vec2(x, at.y + p.size / 12.0), under(OUTLINE)),
         Drop::Pink(dy) => line(p, s, vec2(x, at.y + dy * m), under(PINK_DROP)),
-        Drop::Mana(dy) => line(p, s, vec2(x, at.y + dy * m), under(MANA_INK)),
+        Drop::Mana(dy) => {
+            let ink = under(MANA_INK);
+            let edge = dy * m * 0.72;
+            for offset in [vec2(-edge, 0.0), vec2(edge, 0.0), vec2(0.0, -edge), vec2(0.0, dy * m)] {
+                line(p, s, vec2(x, at.y) + offset, ink);
+            }
+        }
         Drop::Soft => line(p, s, vec2(x + p.size * 0.03, at.y + p.size * 0.037), under(TEXT_SHADOW).with_alpha(0.6 * under(TEXT_SHADOW).a)),
     }
     line(p, s, vec2(x, at.y), p.col);
@@ -255,10 +404,17 @@ pub fn text_mid(p: impl Into<Pen>, s: &str, c: Vec2, align: f32) {
 pub fn text_turned(p: impl Into<Pen>, s: &str, pivot: Vec2, local: Vec2, deg: f32) {
     let p = p.into();
     let rot = deg.to_radians();
-    let at = pivot + Vec2::from_angle(rot).rotate(local);
+    let s = &*cased(p, s);
+    let dir = Vec2::from_angle(rot);
+    let mut x = 0.0;
     FONTS.with(|f| {
         let f = f.borrow();
-        draw_text_ex(s, at.x, at.y, TextParams { font: Some(&f[p.face as usize].0), font_size: p.size as u16, color: p.col, rotation: rot, ..Default::default() });
+        for (t, slot, z) in pieces(p, s) {
+            let font = &f[slot].0;
+            let at = pivot + dir.rotate(local) + dir * x;
+            draw_text_ex(t, at.x, at.y, TextParams { font: Some(font), font_size: z, color: p.col, rotation: rot, ..Default::default() });
+            x += measure_text(t, Some(font), z, 1.0).width;
+        }
     });
 }
 
@@ -267,12 +423,12 @@ fn line(p: Pen, s: &str, at: Vec2, col: Color) {
     let mut x = at.x;
     FONTS.with(|f| {
         let f = f.borrow();
-        let font = &f[p.face as usize].0;
         for (t, c) in runs(s) {
-            if !t.is_empty() {
+            for (t, slot, z) in pieces(p, t) {
+                let font = &f[slot].0;
                 // whole pixels: a thin "-" vanishes at some sub-pixel y (#81)
-                draw_text_ex(t, x.round(), at.y.round(), TextParams { font: Some(font), font_size: p.size as u16, color: col, ..Default::default() });
-                x += measure_text(t, Some(font), p.size as u16, 1.0).width;
+                draw_text_ex(t, x.round(), at.y.round(), TextParams { font: Some(font), font_size: z, color: col, ..Default::default() });
+                x += measure_text(t, Some(font), z, 1.0).width;
             }
             if let Some(c) = c {
                 let adv = symbol(c).unwrap_or(0.0) * p.size;
@@ -285,24 +441,27 @@ fn line(p: Pen, s: &str, at: Vec2, col: Color) {
 
 /// ✨ is a sparkle and ✓ a stroked tick, centred at `c.x`, sitting on the baseline `c.y`.
 fn draw_symbol(ch: char, c: Vec2, size: f32, col: Color) {
-    let k = size / 12.0;
     if ch == '\u{2713}' {
-        let c = c - vec2(0.0, 4.0 * k);
-        let (a, v, e) = (c + vec2(-3.5, 0.5) * k, c + vec2(-1.2, 3.0) * k, c + vec2(3.5, -3.0) * k);
-        draw_line(a.x, a.y, v.x, v.y, 1.8 * k, col);
-        draw_line(v.x, v.y, e.x, e.y, 1.8 * k, col);
+        icon::draw(Icon::Tick, c - vec2(0.0, size / 3.0), size, col);
     } else {
-        crate::jewel::sparkle(c - vec2(0.0, 0.3 * size), 0.55 * size, 0.0, col);
+        icon::draw(Icon::Sparkle, c - vec2(0.0, 0.3 * size), 1.1 * size, col);
     }
 }
 
 /// `s` broken into lines no wider than `w` at spaces; a word too long for a line is cut where it overflows.
 pub fn wrap(p: impl Into<Pen>, s: &str, w: f32) -> Vec<String> {
     let p = p.into();
+    let width = |t: &str| measure(p, t);
+    no_widow(wrap_by(s, w, &width), w, &width)
+}
+
+/// `wrap` without the widow rule, for a live draft: the line above would wobble as she types (#921).
+pub fn wrap_greedy(p: impl Into<Pen>, s: &str, w: f32) -> Vec<String> {
+    let p = p.into();
     wrap_by(s, w, &|t| measure(p, t))
 }
 
-fn wrap_by(s: &str, w: f32, width: &dyn Fn(&str) -> f32) -> Vec<String> {
+pub(crate) fn wrap_by(s: &str, w: f32, width: &dyn Fn(&str) -> f32) -> Vec<String> {
     let mut lines = vec![String::new()];
     for word in s.split_whitespace() {
         let last = lines.last_mut().unwrap();
@@ -325,12 +484,28 @@ fn wrap_by(s: &str, w: f32, width: &dyn Fn(&str) -> f32) -> Vec<String> {
     lines
 }
 
+/// A lone word on the last line takes the line above's last word with it, when the pair still fits.
+pub(crate) fn no_widow(mut lines: Vec<String>, w: f32, width: &dyn Fn(&str) -> f32) -> Vec<String> {
+    if let [.., prev, last] = &mut lines[..] {
+        if !last.contains(' ') {
+            if let Some((rest, tail)) = prev.rsplit_once(' ') {
+                let joined = format!("{tail} {last}");
+                if width(&joined) <= w {
+                    (*prev, *last) = (rest.to_string(), joined);
+                }
+            }
+        }
+    }
+    lines
+}
+
 /// `s` wrapped to `w`, shrinking 8% at a time (never below `min`) until it takes at most `max_lines`.
 /// At `min` it stops shrinking and runs past `max_lines`. `width(s, size)` measures.
 fn fit_lines(s: &str, w: f32, size: f32, min: f32, max_lines: usize, width: &dyn Fn(&str, f32) -> f32) -> (Vec<String>, f32) {
     let mut sz = size;
     loop {
-        let lines = wrap_by(s, w, &|t| width(t, sz));
+        let width = |t: &str| width(t, sz);
+        let lines = no_widow(wrap_by(s, w, &width), w, &width);
         if lines.len() <= max_lines || sz <= min {
             return (lines, sz);
         }
@@ -339,41 +514,42 @@ fn fit_lines(s: &str, w: f32, size: f32, min: f32, max_lines: usize, width: &dyn
 }
 
 /// `s` inside `r`, `align`ed across it, first baseline one size below its top, lines 1.2 sizes apart: it wraps
-/// onto as many lines as fit, then shrinks to `max(size·0.75, 11 mockup px)`; below that it runs past the bottom
-/// rather than go unreadable.
+/// onto as many lines as fit, then shrinks down the face's ladder to its smallest step; below that it runs past the
+/// bottom rather than go unreadable.
 pub fn text_box(p: impl Into<Pen>, s: &str, r: Rect, align: f32) {
     let p = p.into();
     let max_lines = ((r.h / (p.size * 1.2)) as usize).max(1);
-    let min = (p.size * 0.75).max(11.0 * crate::Mock::new().m);
+    let min = LADDER[p.face as usize].0[0] * crate::Mock::new().m;
     let (lines, sz) = fit_lines(s, r.w, p.size, min, max_lines, &|t, z| measure(p.px(z), t));
     for (i, l) in lines.iter().enumerate() {
         text(p.px(sz), l, vec2(r.x + r.w * align, r.y + sz + sz * 1.2 * i as f32), align);
     }
 }
 
-/// Caches the glyphs of every style at its size before any screen draws it, so a pop-up's first frame uploads no
-/// atlas (#314). Sizes scale with the window, so call it every frame: it does the work again only when that changes.
+/// Caches the glyphs of every face at every step of its ladder before any screen draws it, so a pop-up's first frame
+/// uploads no atlas (#314). Sizes scale with the window and the hand can change, so call it every frame: it does the
+/// work again only when one does.
 pub fn warm() {
-    thread_local! {
-        static AT: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
-    }
+    static AT: Local<(f32, f32, usize)> = Local::new((0.0, 0.0, 0));
     let (m, dpi) = (crate::Mock::new().m, miniquad::window::dpi_scale());
-    if AT.replace((m, dpi)) == (m, dpi) {
+    let at = (m, dpi, HAND.get());
+    if AT.replace(at) == at {
         return;
     }
     let chars: Vec<char> = (' '..='~').chain(['·', '×']).collect();
-    FONTS.with(|f| {
-        let f = f.borrow();
-        // pop-ups also draw at sizes no style has: Win's road count, Lose's gem run, a 6-goal LevelStart's ×n
-        let extra = [(Face::Body, 10.0), (Face::Display, 15.0), (Face::Display, 17.0)];
-        for (face, size) in Style::ALL.iter().map(|s| (s.spec().face, s.spec().size)).chain(extra) {
-            let font = &f[face as usize].0;
-            // the pixel size draw_text_ex rasterizes at: `as u16`, then macroquad's dpi ceil
-            font.populate_font_cache(&chars, (((size * m) as u16) as f32 * dpi).ceil() as u16);
-            // an unseen glyph uploads the atlas now, not on the first frame that draws this face
-            draw_text_ex(".", 0.0, 0.0, TextParams { font: Some(font), font_size: (size * m) as u16, color: BLANK, ..Default::default() });
+    for (face, (steps, _)) in [Face::Display, Face::Body, Face::Voice].into_iter().zip(LADDER) {
+        for z in steps {
+            let p = Pen { face, size: z * m, col: BLANK, drop: Drop::None, drop_col: None, lower: false, hand: None };
+            let px = p.font_px();
+            FONTS.with(|f| {
+                let font = &f.borrow()[p.slot()].0;
+                // the pixel size draw_text_ex rasterizes at: `as u16`, then macroquad's dpi ceil
+                font.populate_font_cache(&chars, (px as f32 * dpi).ceil() as u16);
+                // an unseen glyph uploads the atlas now, not on the first frame that draws this face
+                draw_text_ex(".", 0.0, 0.0, TextParams { font: Some(font), font_size: px, color: BLANK, ..Default::default() });
+            });
         }
-    });
+    }
 }
 
 #[cfg(test)]
@@ -382,6 +558,7 @@ mod tests {
 
     #[test]
     fn fit_lines_wraps_then_shrinks() {
+        let _serial = crate::ui::local::serial();
         let w = |s: &str, z: f32| s.len() as f32 * z / 10.0; // 1 px per char at size 10
         let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 7.5, 2, &w);
         assert_eq!((l.len(), z), (2, 10.0)); // wraps at full size
@@ -397,14 +574,77 @@ mod tests {
     }
 
     #[test]
+    fn fit_shrinks_below_the_ladder_floor() {
+        let _serial = crate::ui::local::serial();
+        let font = fontdue::Font::from_bytes(FAMILY[Face::Body as usize], fontdue::FontSettings::default()).unwrap();
+        let width = |s: &str, z: f32| s.chars().map(|c| font.metrics(c, z).advance_width).sum::<f32>();
+        let s = "plant venus flytrap";
+        let pen = Pen { face: Face::Body, size: 15.0, col: BLANK, drop: Drop::None, drop_col: None, lower: false, hand: None };
+        let fitted = pen.fit_with(80.0, width(s, pen.size), 1.0);
+        assert!(fitted.size < LADDER[Face::Body as usize].0[0], "shrinks past the ladder floor");
+        assert!(width(s, fitted.size) <= 80.01);
+        assert_eq!(pen.fit_with(500.0, width(s, pen.size), 1.0).size, 15.0); // room to spare: no change
+    }
+
+    #[test]
+    fn a_last_line_never_ends_on_a_lone_word() {
+        let _serial = crate::ui::local::serial();
+        let w = |s: &str| s.len() as f32;
+        let wrap = |s, n| no_widow(wrap_by(s, n, &w), n, &w);
+        assert_eq!(wrap("unclench your jaw~ there we go", 22.0), ["unclench your jaw~", "there we go"]);
+        assert_eq!(wrap("aaaa bbbb cccc", 9.0), ["aaaa", "bbbb cccc"]);
+        assert_eq!(wrap_by("aaaa bbbb cccc", 9.0, &w), ["aaaa bbbb", "cccc"]); // the live draft keeps the greedy wrap
+        assert_eq!(wrap("aaaa bbbbbbbb", 9.0), ["aaaa", "bbbbbbbb"]); // the pair would not fit
+        assert_eq!(wrap("aaaa bbbb", 9.0), ["aaaa bbbb"]);
+    }
+
+    #[test]
+    fn pieces_split_where_the_font_changes() {
+        let _serial = crate::ui::local::serial();
+        let slot_of = |c: char| if c == '\u{e9}' { 2 } else { 3 };
+        let px = |s: usize| s as u16 * 10;
+        assert_eq!(split("Zo\u{e9}", &slot_of, &px), [("Zo", 3, 30), ("\u{e9}", 2, 20)]);
+        assert_eq!(split("Zo\u{e9}ba", &slot_of, &px).len(), 3);
+        assert_eq!(split("Zoe", &slot_of, &px), [("Zoe", 3, 30)]);
+    }
+
+    #[test]
+    fn missing_letters_fall_back_to_the_default_hand() {
+        let _serial = crate::ui::local::serial();
+        let faces: Vec<_> = FAMILY.iter().map(|b| fontdue::Font::from_bytes(*b, fontdue::FontSettings::default()).unwrap()).collect();
+        for hand in 2..FAMILY.len() {
+            for c in "Zo\u{e9} I\u{f1}aki \u{c5}nne".chars() {
+                let slot = slot_for(hand, c, &|c| faces[hand].lookup_glyph_index(c) != 0);
+                assert!(c == ' ' || faces[slot].lookup_glyph_index(c) != 0, "hand {hand}: {c:?}");
+            }
+        }
+    }
+
+    #[test]
     fn symbols_split_out_of_runs() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(runs("hi"), vec![("hi", None)]);
         assert_eq!(runs("hi \u{2728}"), vec![("hi ", Some('\u{2728}')), ("", None)]);
         assert_eq!(runs("\u{2713}"), vec![("", Some('\u{2713}')), ("", None)]);
     }
 
     #[test]
+    fn sizes_snap_to_the_ladder() {
+        let _serial = crate::ui::local::serial();
+        let steps = LADDER[Face::Body as usize].0;
+        assert_eq!(snap(steps, 14.0, false), 13.0); // a tie takes the smaller
+        assert_eq!(snap(steps, 16.2, false), 17.0);
+        assert_eq!(snap(steps, 16.9, true), 15.0); // fit steps down
+        assert_eq!(snap(steps, 9.0, true), 13.0); // never under the minimum
+        for st in Style::ALL {
+            let sp = st.spec();
+            assert!(LADDER[sp.face as usize].0.contains(&sp.size), "{st:?} {} is off its ladder", sp.size);
+        }
+    }
+
+    #[test]
     fn every_style_is_listed_once() {
+        let _serial = crate::ui::local::serial();
         for (i, s) in Style::ALL.iter().enumerate() {
             assert!(!Style::ALL[..i].contains(s), "{s:?} twice");
         }

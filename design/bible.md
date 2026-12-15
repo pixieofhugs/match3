@@ -50,7 +50,7 @@ Every colour has one job. Name new colours by job in `app/src/ui/theme.rs`.
 | Colour | Job |
 |---|---|
 | Night plate, violet | The world: the ground every screen sits on |
-| The six gems | Their fixed meanings: moves = sun, seeds/plants = mint, love = rose, focus = sky, locked/soon and stones = violet, amber = Kitchen |
+| The six gems | Their fixed meanings: moves = the little sky mana orb, seeds/plants = mint, love = rose, focus = sky, locked/soon and stones = violet, amber = Kitchen |
 | Silver | **The default** for titles, UI text and frames (decided) |
 | Gold | **Earned only:** moves gained, gifts, lit stars, reward stamps (decided, #596) |
 | Rose ring | Selected (decided, #596) |
@@ -58,18 +58,19 @@ Every colour has one job. Name new colours by job in `app/src/ui/theme.rs`.
 
 ## 4. Type
 
-- **Titles:** Cinzel Decorative, in capitals.
-- **Body:** Mystery Quest.
-- **Handwriting:** Pacifico, for anything written by hand: her cloud, her diary ink, plaques, specimen labels. That pairs it with cream paper (assumed, #598).
-- **Case:** lowercase for all UI words, except proper names (pets, her name, the player's name) and Cinzel titles (#598).
-- **One line of small print at most,** in the house `Caption` style (12), and never an underlined link. Today's minutes live in the scene, not a footer (#597).
+- **Display:** Mystery Quest, the world naming things: titles, the main plates, ribbons, section labels, reward names, big numbers. A name, never a sentence. Sizes 32 · 24 · 18, and 13 for short labels (#647).
+- **Body:** Grandstander 500, the game talking: everything else on the dark UI. Sizes 17 · 15 · 13; 13 is the minimum (#647).
+- **Voice:** her handwriting, the player's pick in Create (Schoolbell, the default; Hi Melody; Gochi Hand). Only on paper or in her cloud, never on the dark UI or a button. Sizes 20 · 15 (#647).
+- **At most 2 faces and 3 sizes on one card or popup.** Every `.px()` snaps to its face's sizes, and `fit` steps down them.
+- **Case:** lowercase for all UI words, except proper names (pets, her name, the player's name) and Display titles, which keep their case (#598). `app/tests/ui_words_lowercase.rs` guards it; proper names go in `app/tests/lowercase.allow`.
+- **One line of small print at most,** in the house `Caption` style (13), and never an underlined link. Today's minutes live in the scene, not a footer (#597).
 
 ## 5. Components
 
 | Piece | Rule | Status |
 |---|---|---|
-| Header | Back locket left, centred Cinzel title, optional counter right: the places' header on every full screen. Close (X) only on popups over the board | decided (#594) |
-| Back button | The blue gem `locket_btn`, one everywhere | decided (#594) |
+| Header | Back locket left, centred Display (Mystery Quest) title, optional counter right: the places' header on every full screen. Close (X) only on popups over the board | decided (#594) |
+| Back button | The blue gem `RoundButton::back`, one everywhere | decided (#594) |
 | Main action | The ribbon is the best so far. Ideas: a lit ribbon (unlit, not dimmed, when unavailable), a spell plate in the mana colour, a cast seal. Never a pill. Never a dimmed button | open (#595) |
 | Spell circle | One piece with states: Dial, Charging, Unlit, Lit/Cast, Door (Main's Play) | decided (#600) |
 | Board HUD | Keeps the goal runes; redrawn to evoke the spell circle | open, mock first (#600) |
@@ -77,6 +78,7 @@ Every colour has one job. Name new colours by job in `app/src/ui/theme.rs`.
 | Lockets, charms, garland | Lockets for picks and places; hanging charms only where something really hangs | existing |
 | Cream paper | Only for handwritten things: diary, herbarium, recipe book | existing |
 | Cloud bubble | Bumbleina speaks only in her cloud, never in a boxed bubble | existing |
+| Place hero | The thing in the window does its own main action when tapped; the ribbon labels it and is the fallback. It presses down to 0.96 for about 80 ms, and a tap with nothing to do wiggles it and says why (#701) | decided |
 | Herbarium tabs | Bookmark ribbons in gem colours | decided (#604) |
 
 ## 6. Sparkles and stars (decided, #601)

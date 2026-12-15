@@ -1,8 +1,8 @@
-// 92: jars at the waist, a tower below · medium
-moves 37
+// 92: jars at the waist, stones below · medium
+moves 49
 colors 4
+goal stones
 goal jars
-goal towers
 goal red 14
 grid
 .........
@@ -11,6 +11,6 @@ grid
 ##.....##
 ###o.o###
 ##.....##
-#...TT..#
-....TT...
+#...xx..#
+....xx...
 .........

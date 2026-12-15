@@ -8,7 +8,7 @@ fn lit_of(wins: u32, total: usize) -> usize {
     (wins as usize * 10 / total.max(1)).min(10)
 }
 
-/// Where point `i` (0..=9 the isles, 10 the castle) sits: a cubic bezier up the left of the sky and over the mirror,
+/// Where point `i` (0..=9 the isles, 10 the castle) sits: a cubic bezier up the left of the sky and over her,
 /// spaced evenly by arc length. `p` maps mock px to screen.
 pub(crate) fn road_at(p: impl Fn(f32, f32) -> Vec2) -> [Vec2; 11] {
     let (p0, p1, p2, p3) = (p(34.0, 420.0), p(-8.0, 100.0), p(170.0, 44.0), p(300.0, 92.0));
@@ -34,8 +34,52 @@ pub fn castle_icon(c: Vec2, h: f32) {
     });
 }
 
-/// The way home on Main: ten isles and the castle, one isle lit per tenth of the levels won.
-pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) {
+/// The level of the next board unlock (the first part-1 intro above the levels won, bar the matching tutorial: not a spell), if any is left (#868).
+pub fn next_unlock(wins: u32) -> Option<u32> {
+    coven_meta::tutorial::INTROS.iter().filter(|i| i.id != "basics:match").map(|i| i.level).find(|&l| l > wins)
+}
+
+/// The sealed spell orb's radius, mock px.
+pub(crate) const ORB_R: f32 = 18.0;
+
+/// The wish-star over its isle, mock px.
+const HERE_AT: Vec2 = vec2(0.0, -30.0);
+/// The sealed orb off the wish-star at each lit 0..=6, mock px: the road climbs, so no one offset clears every isle's
+/// art, her, and the orb's own label (#931, #944). Checked by `the_orb_and_its_label_clear_the_isles`.
+const ORB_AT: [Vec2; 7] = [
+    vec2(0.0, 67.0),
+    vec2(0.0, 67.0),
+    vec2(27.0, -82.0),
+    vec2(57.0, -60.0),
+    vec2(47.0, -5.0),
+    vec2(12.0, -75.0),
+    vec2(-10.0, -50.0),
+];
+
+/// The sealed orb's centre over `isle` at rest (no bob, no drift), `lit` isles walked.
+#[cfg(test)]
+pub(crate) fn orb_at(isle: Vec2, lit: usize, m: f32) -> Vec2 {
+    isle + (HERE_AT + ORB_AT[lit.min(6)]) * m
+}
+
+/// The "level N" label's box under the orb centred on `c` (50 px: "level 64" measures 48, pinned by a test).
+pub(crate) fn orb_label(c: Vec2, m: f32) -> Rect {
+    Rect::new(c.x - 25.0 * m, c.y + (ORB_R + 3.0) * m, 50.0 * m, 15.0 * m)
+}
+
+/// A sealed spell ahead on the road (#868): a night locket holding a dashed star, tied to the wish-star `from` by a dotted thread.
+fn sealed_orb(c: Vec2, from: Vec2, level: u32, m: f32, jw: &Jewels) {
+    let r = ORB_R * m;
+    dotted(&[from, c], 5.0 * m, 0.8 * m, fade(LAMP, 0.5));
+    jw.glow(c, r * 1.8, fade(LAMP, 0.25));
+    crate::ui::light::sealed_orb(c, r, m);
+    text(Style::Label.px(13.0 * m).tint(SILVER), &format!("level {level}"), vec2(c.x, orb_label(c, m).y + 12.0 * m), 0.5);
+}
+
+/// The way home on Main: ten isles and the castle, one isle lit per tenth of the levels won. Returns the sealed orb's
+/// centre and level when a spell still waits (#868).
+pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) -> Option<(Vec2, u32)> {
+    let mut orb = None;
     let m = k.m;
     let lit = lit_of(wins, total);
     let at = road_at(|x, y| k.p(x, y));
@@ -80,10 +124,15 @@ pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) {
             }
         }
         // where she is: a rose wish-star over the last isle walked (or waiting at the first)
-        let here = isle(lit.saturating_sub(1)) + vec2(0.0, -30.0 * m + (t * 2.0).sin() * 2.5 * m);
+        let here = isle(lit.saturating_sub(1)) + HERE_AT * m + vec2(0.0, (t * 2.0).sin() * 2.5 * m);
         jw.glow(here, 22.0 * m, fade(PINK, 0.7));
         jewel::sparkle(here, 12.0 * m, t * 20.0, BLUSH);
         jewel::sparkle(here, 7.0 * m, 45.0 + t * 20.0, WHITE);
+        if let Some(level) = next_unlock(wins) {
+            let c = here + ORB_AT[lit.min(6)] * m;
+            sealed_orb(c, here, level, m, jw);
+            orb = Some((c, level));
+        }
 
         // the castle: brighter the further she's come, sparkles drifting round its towers
         let castle = &tex[4];
@@ -100,6 +149,7 @@ pub fn way_home(k: &Mock, jw: &Jewels, t: f32, (wins, total): (u32, usize)) {
         }
         text(Style::SectionLabel.px(11.0 * m).tint(fade(CREAM, 0.85)), &format!("{wins} / {total}"), vec2(cc.x, cc.y + ch * 0.38), 0.5);
     });
+    orb
 }
 
 #[cfg(test)]
@@ -108,7 +158,8 @@ mod tests {
 
     #[test]
     fn isles_are_spaced_by_arc_length() {
-        let at = road_at(|x, y| vec2(x, y));
+        let _serial = crate::ui::local::serial();
+        let at = road_at(vec2);
         let gaps: Vec<f32> = (0..10).map(|i| (at[i + 1] - at[i]).length()).collect();
         let mean = gaps.iter().sum::<f32>() / 10.0;
         for g in gaps {
@@ -117,7 +168,52 @@ mod tests {
     }
 
     #[test]
+    fn the_next_unlock_is_the_first_intro_above_the_wins() {
+        let _serial = crate::ui::local::serial();
+        let levels: Vec<u32> = coven_meta::tutorial::INTROS.iter().map(|i| i.level).collect();
+        assert_eq!([next_unlock(3), next_unlock(0)], [Some(5), Some(3)]);
+        assert_eq!(levels[0], 1); // basics:match is skipped
+        let last = *levels.last().unwrap();
+        assert_eq!(next_unlock(last - 1), Some(last));
+        assert_eq!([next_unlock(last), next_unlock(last + 50)], [None, None]);
+    }
+
+    /// Isle `i`'s drawn art box at rest (mock px), as `way_home` draws it.
+    fn art(at: &[Vec2; 11], i: usize) -> Rect {
+        let w = 44.0 - 1.4 * i as f32;
+        let h = w * 139.0 / 160.0;
+        Rect::new(at[i].x - w / 2.0, at[i].y - 0.62 * h, w, h)
+    }
+
+    #[test]
+    fn the_orb_and_its_label_clear_the_isles() {
+        let _serial = crate::ui::local::serial();
+        let at = road_at(vec2);
+        for lit in 0..=6usize {
+            let o = orb_at(at[lit.saturating_sub(1)], lit, 1.0);
+            let tap = Rect::new(o.x - ORB_R - 4.0, o.y - ORB_R - 4.0, 2.0 * (ORB_R + 4.0), 2.0 * (ORB_R + 4.0));
+            assert!(o.x - 25.0 >= 0.0, "lit {lit}: the label runs off the left edge");
+            let (here, l) = (at[lit.saturating_sub(1)] + HERE_AT, orb_label(o, 1.0));
+            let nearest = vec2(here.x.clamp(l.x, l.right()), here.y.clamp(l.y, l.bottom()));
+            assert!((nearest - here).length() >= 12.0, "lit {lit}: the label runs under the wish-star");
+            for i in 0..10 {
+                assert!(!art(&at, i).overlaps(&orb_label(o, 1.0)), "lit {lit}: the label touches isle {i}'s art");
+                // shortcut: at lits 2-4 the isles and her leave no gap for a clear square, so only the label is held clear
+                assert!(matches!(lit, 2..=4) || !art(&at, i).overlaps(&tap), "lit {lit}: the orb's square touches isle {i}'s art");
+            }
+        }
+    }
+
+    #[test]
+    fn the_orb_label_box_holds_its_widest_text() {
+        let _serial = crate::ui::local::serial();
+        let w = crate::ui::text::measure_offscreen(Style::Label, 13.0, "level 64");
+        assert!(w <= orb_label(Vec2::ZERO, 1.0).w, "\"level 64\" is {w} px wide");
+    }
+
+    #[test]
     fn lit_is_clamped() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(lit_of(0, 100), 0);
         assert_eq!(lit_of(37, 100), 3);
         assert_eq!(lit_of(500, 100), 10);

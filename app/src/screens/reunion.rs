@@ -1,32 +1,29 @@
 //! "Reunion" (#15): shown once after 3+ days away, as a card over Main (`screen::card`). The words live in
 //! `coven_meta::reunion`; this paints them, the return gift and the trinket, plus the cloud-bunny's nap, drawn nothing until the Garden screen has pots (#408).
 use super::*;
+use crate::ui::local::Local;
 use coven_meta::copy::{Bumbleina, REUNION_POKES};
 use coven_meta::reunion::{self as r, reunion_gift_line, GIFT};
 use coven_meta::Save;
 
 // her diary's paper and ink, shared with the Journal (#395)
 
-thread_local! {
-    /// Which gift locket was last tapped and when (#470).
-    static TAPPED: std::cell::Cell<(usize, f32)> = const { std::cell::Cell::new((0, -9.0)) };
-}
+/// Which gift locket was last tapped and when (#470).
+static TAPPED: Local<(usize, f32)> = Local::new((0, -9.0));
 
-pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     if save.reunion.seen() {
         store.write(save);
     }
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    // her mirror in the middle, her cloud above it saying hello, her diary below
-    let her = k.r(125.0, 112.0, 140.0, 232.0);
-    mirror(jw, bee, her, m, now);
+    // she flies in with the gift in the middle, her cloud above her saying hello, her diary below
+    let her = chibi::reaction::draw(bee, chibi::reaction::Reaction::WelcomeBack, k.r(81.0, 130.0, 200.0, 193.0));
     poke::at_with(me, her, &REUNION_POKES);
-    let say = k.r(105.0, 13.0, 180.0, 72.0); // 7 px up so the tail's pearl clears the mirror's heart gem
-    cloud(&k, say, &[&r::HEADING.to_lowercase()], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 170.0)), now);
-    twinkle(jw, k.p(300.0, 300.0), 18.0 * m, now, 1.0);
+    let say = k.r(105.0, 13.0, 180.0, 72.0);
+    cloud(&k, say, &[&r::HEADING.to_lowercase()], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 170.0)));
 
-    // her diary page: cream paper, ink in her hand on faint ruled lines, a gold star sticker at its corner
+    // her diary page: cream paper, ink in her hand on faint ruled lines
     let (line, trinket) = save.reunion.entry();
     let lines = wrap(Style::Speech.px(15.0 * m), &me.fill(line), 280.0 * m);
     let page = k.r(40.0, 364.0, 310.0, 52.0 + 22.0 * lines.len() as f32);
@@ -38,9 +35,6 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
         draw_line(page.x + 14.0 * m, ly + 5.0 * m, page.right() - 14.0 * m, ly + 5.0 * m, 0.8 * m, DIARY_RULE);
         text(Style::Speech.px(15.0 * m).tint(DIARY_INK), l, vec2(page.x + 16.0 * m, ly), 0.0);
     }
-    let st = vec2(page.right() - 8.0 * m, page.y + 6.0 * m);
-    jw.glow(st, 22.0 * m, fade(GLOW_GOLD, 0.5));
-    jewel::sparkle(st, 13.0 * m, 0.3, STAR_GOLD);
 
     // what she kept for you hangs from a garland 30 px under the page
     let gy = (page.bottom() - k.p(0.0, 0.0).y) / m + 30.0;
@@ -49,13 +43,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
     for (i, (u, big, small)) in [(0.22, format!("+{GIFT} moves"), paid), (0.78, trinket.to_string(), "a trinket")].into_iter().enumerate() {
         let hook = gp(u);
         let mut cc = hook + vec2((now * 1.3 + i as f32).sin() * 2.0 * m, 50.0 * m);
-        let hit = Rect::new(cc.x - 30.0 * m, cc.y - 30.0 * m, 60.0 * m, 60.0 * m);
-        if pressed() && hit.contains(pointer()) {
-            TAPPED.set((i, now));
-            let line = if i == 0 { reunion_gift_line(save.rewards.return_due) } else { r::TRINKET_LINE };
-            speak(line, vec2(cc.x, cc.y - 40.0 * m)); // above the locket, so its hop and sparkle show
-            sfx::play("tap-reaction");
-        }
+        let rest = cc;
         let (ti, t0) = TAPPED.get();
         let u = (now - t0) / 0.8;
         if ti == i && (0.0..1.0).contains(&u) {
@@ -63,19 +51,25 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &J
             jewel::sparkle(cc + vec2(0.0, -26.0 * m), 14.0 * m * (u * std::f32::consts::PI).sin(), 90.0 * u, WHITE);
         }
         draw_line(hook.x, hook.y, cc.x, cc.y - 26.0 * m, 1.5 * m, fade(SILVER, 0.8));
-        locket(jw, cc, 25.0 * m, m, 1.0, Some(if i == 0 { GLOW_GOLD } else { PINK }), false);
-        if i == 0 {
-            icons::sigil_icon(jw, Icon::Gift, cc, 34.0 * m);
-        } else {
-            jw.draw(0, cc, 12.0 * m, now, 5411, Pose::default());
+        let gift = Locket::new(cc, 25.0 * m, if i == 0 { Gem::AMBER } else { Gem::ROSE }).bright().ring(false).draw(jw, &|c| {
+            if i == 0 {
+                icon::draw(Icon::Gift, c, 34.0 * m, WHITE);
+            } else {
+                jw.draw(0, c, 12.0 * m, now, 5411, Pose::default());
+            }
+        });
+        if gift.tapped {
+            TAPPED.set((i, now));
+            let line = if i == 0 { reunion_gift_line(save.rewards.return_due).to_string() } else { me.fill(r::TRINKET_LINE) };
+            speak(&line, vec2(rest.x, rest.y - 40.0 * m)); // above the locket, so its hop and sparkle show
+            sfx::play("tap-reaction");
         }
         text(Style::SectionLabel.px(13.0 * m).tint(CREAM), &big, vec2(cc.x, cc.y + 46.0 * m), 0.5);
         text(Style::Small.px(11.0 * m).tint(fade(LABEL, 0.75)), small, vec2(cc.x, cc.y + 64.0 * m), 0.5);
     }
 
     let go = k.r(36.0, gy + 156.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, go, r::GO, Style::Ribbon, m, now, true);
-    tapped(go).then_some(Event::Garden)
+    Plate::new(go, r::GO, Gem::VIOLET).draw(jw).tapped.then_some(Event::Garden)
 }
 
 /// The comic mess: a cloud-bunny napping on pot `mess`'s rim. Main has no pots until the Garden screen (#408), so this

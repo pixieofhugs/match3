@@ -8,7 +8,7 @@ cargo build -q --release --manifest-path "$root/Cargo.toml" -p starshinesigils
 bin=$root/target/release/starshinesigils
 # SIGILS_BANK must be a number (a path falls back to the real save); bank runs make no sound
 base="SIGILS_BANK=50 SIGILS_SCREEN=garden SIGILS_GARDEN=3 SIGILS_MINT=4"
-for s in "rest:SIGILS_BLOOM=1" "harvest-a:SIGILS_BLOOM=1 SIGILS_HARVEST=1100" "harvest-b:SIGILS_BLOOM=1 SIGILS_HARVEST=2000" \
+for s in "rest:SIGILS_BLOOM=1" "harvest-a:SIGILS_BLOOM=1 SIGILS_HARVEST=120" "harvest-b:SIGILS_BLOOM=1 SIGILS_HARVEST=315" \
          "growing:" "empty:SIGILS_TAPS=${TAP_EMPTY:-196,670}@8" "tin:SIGILS_TAPS=${TAP_TIN:-340,670}@8"; do
   n=${s%%:*}; e=${s#*:}; home=$(mktemp -d); rm -f "$out/$n.png"
   hyprctl -q eval "hl.exec_cmd('env HOME=$home $base $e SIGILS_SHOT=$out/$n.png SIGILS_SHOT_AT=${SHOT_AT:-13} $bin', { workspace = 'special:shots silent', float = true, size = '390 844' })"

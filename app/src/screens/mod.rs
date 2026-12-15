@@ -1,36 +1,60 @@
 //! The Focus, Home, Care and First-run screens, one module each (design/ui/README.md).
 //! Each `draw` paints its screen to the mockup and returns the tap it saw; routes live in `screen.rs`.
-//! Pieces only these screens share live here; the older ones stay in main.rs.
+//! Pieces only these screens share live here; the house frame and goal art are in `ui/frame.rs` and `ui/goal.rs`.
 use crate::*;
 
 pub mod apps;
+pub mod bank_empty;
 pub mod barn;
-pub mod bloom;
+pub mod coop_study;
+pub mod board;
+pub mod body_charms;
 pub mod break_over;
 pub mod caves;
 pub mod create;
+pub mod dish_wish;
+pub mod editor;
 pub mod feed;
 pub mod focus_done;
 pub mod focus_run;
 pub mod focus_setup;
+pub mod gallery;
+mod last_cast;
 mod parts;
 pub mod road;
 pub use parts::*;
 pub mod garden;
 pub mod herbarium;
+pub mod hud;
+pub mod house_map;
 pub mod intro;
 pub mod journal;
 pub mod kitchen;
+pub mod level_start;
+pub mod lose;
+pub mod main_screen;
+pub mod pause;
+pub mod onboard;
 pub mod place;
+pub mod recipe_reveal;
 pub mod poke;
-pub mod pot_sheet;
+pub mod cup;
+pub mod records;
+mod runes;
+pub mod home;
 pub mod reunion;
-pub mod starter_gift;
+pub mod save_unreadable;
+pub mod settings;
 pub mod stop_nudge;
 pub mod stats;
 pub mod sweep;
+mod swish;
+pub mod thoughts;
+pub mod wardrobe;
+pub mod win;
 
-pub use coven_meta::garden::{name as colour_name, GEM_NAMES, MANA};
+pub use coven_meta::garden::{name as colour_name, MANA, STARSHINE_NAME};
+pub use crate::ui::voice::*;
 
 /// A filled quad whose near edge `a`–`b` is `ca` and far edge `c`–`d` is `cd` (corners in order a, b, c, d).
 fn quad(a: Vec2, b: Vec2, c: Vec2, d: Vec2, ca: Color, cd: Color) {
@@ -54,16 +78,7 @@ pub fn plate() {
     }
 }
 
-/// A back button and a page title, as on Settings. Returns true when back is tapped.
-fn header(k: &Mock, jw: &Jewels, title: &str) -> bool {
-    let m = k.m;
-    let back = k.p(40.0, 38.0);
-    let tap = corner_btn(jw, back, 24.0 * m, Glyph::Back, m);
-    text(Style::ScreenTitle, title, k.p(80.0, 47.0), 0.0);
-    tap
-}
-
-/// An `.sv` panel turned `deg` about its centre (speech bubbles and the wish card).
+/// An `.sv` panel turned `deg` about its centre (`written`'s card).
 fn sv_turned(r: Rect, rad: f32, m: f32, deg: f32) {
     let (c, rot) = (r.center(), Vec2::from_angle(deg.to_radians()));
     let turn = |pts: Vec<Vec2>| -> Vec<Vec2> { pts.into_iter().map(|p| c + rot.rotate(p - c)).collect() };
@@ -73,12 +88,12 @@ fn sv_turned(r: Rect, rad: f32, m: f32, deg: f32) {
         }
     };
     fill(&turn(rrect_points(r, rad)), PANEL);
-    star_edge(r, rad, m, true, deg);
+    star_edge(r, rad, m, false, deg); // a note is never a screen's hero frame, so no corner sparkles (#601)
 }
 
-/// The wish card and Bumbleina's speech bubbles: a turned frame holding left-aligned lines.
-/// `lines` are (style, text, size, colour, baseline below the top), in mockup px.
-pub fn note(k: &Mock, r: Rect, deg: f32, lines: &[(Style, &str, f32, Color, f32)]) {
+/// Something written down (the journal recall on Main), never her speech, which is `voice::cloud` (#405): a turned
+/// frame holding left-aligned lines. `lines` are (style, text, size, colour, baseline below the top), in mockup px.
+pub fn written(k: &Mock, r: Rect, deg: f32, lines: &[(Style, &str, f32, Color, f32)]) {
     let m = k.m;
     sv_turned(r, 16.0 * m, m, deg);
     for &(style, s, size, col, dy) in lines {
@@ -88,324 +103,16 @@ pub fn note(k: &Mock, r: Rect, deg: f32, lines: &[(Style, &str, f32, Color, f32)
 
 /// Bumbleina's want (#14) in her words, from assets/bumbleina.txt.
 pub fn wish(me: &coven_meta::copy::Bumbleina, lines: &coven_meta::journal::Lines, save: &coven_meta::Save) -> String {
-    save.want.map(|w| me.fill(&lines.want(w))).unwrap_or_default()
-}
-
-/// Bumbleina's bubble (#230): why a tap can't act, or a first-time hint, near where it was asked for.
-struct Bubble {
-    line: String,
-    at: Vec2,
-    since: f32,
-    /// Raised this frame: the tap that raised it is not a tap on it.
-    fresh: bool,
-    /// How long it stays up, in seconds.
-    life: f32,
-    /// A button offering the way round, and the event it sends.
-    go: Option<(&'static str, Event)>,
-    /// Where its button drew last frame (the only part of it that takes a tap).
-    btn: Rect,
-}
-
-impl Bubble {
-    /// A shown bubble takes a press only on its `go` button; any other press passes through and closes it.
-    fn eats(&self, p: Vec2) -> bool {
-        !self.fresh && self.go.is_some() && self.btn.contains(p)
+    match save.wish() {
+        Some(coven_meta::want::Want::Crop(w)) => me.fill(&lines.want(w)),
+        _ => String::new(), // a dish wish is the card's picture, with no words
     }
-}
-
-thread_local! {
-    static BUBBLE: std::cell::RefCell<Option<Bubble>> = const { std::cell::RefCell::new(None) };
-}
-
-fn say(line: &str, at: Vec2, life: f32, go: Option<(&'static str, Event)>) {
-    let b = Bubble { line: line.to_string(), at, since: get_time() as f32, fresh: true, life, go, btn: Rect::default() };
-    BUBBLE.with(|w| *w.borrow_mut() = Some(b));
-}
-
-/// Every tap that can't act calls this with the reason, in Bumbleina's words: a bubble by the tap and a soft "nope".
-pub fn why_not(reason: &str) {
-    why_not_go(reason, None, "swap-back");
-}
-
-/// `why_not` with a button that offers the way round, e.g. ("Start a focus", Event::OpenFocus), and the clip it plays.
-pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>, clip: &str) {
-    say(reason, pointer(), if go.is_some() { 5.0 } else { 3.0 }, go);
-    sfx::play(clip); // "swap-back" is the board's own "that swap won't go"
-}
-
-/// Whether a hint or why-not bubble is up this frame: Bumbleina has one voice at a time, so her wish cloud waits.
-pub fn bubble_up() -> bool {
-    BUBBLE.with(|w| w.borrow().is_some())
-}
-
-/// A short line by `at` that never takes a tap: gone in about a second (#272).
-pub fn toast(line: &str, at: Vec2) {
-    say(line, at, 1.0, None);
-}
-
-/// Bumbleina says `line` by `at` (a tap on her, #234), with no "nope" sound.
-pub fn speak(line: &str, at: Vec2) {
-    say(line, at, 3.0, None);
-}
-
-/// A line to read, not a reason (a first meeting, #338): up as long as a hint, sooner gone at any tap.
-pub fn tell(line: &str, at: Vec2) {
-    say(line, at, 12.0, None);
-}
-
-/// A tap on `r` that can't act: says `reason`. True when it was tapped.
-pub fn blocked(r: Rect, reason: &str) -> bool {
-    let hit = pressed() && r.contains(pointer());
-    if hit {
-        why_not(reason);
-    }
-    hit
-}
-
-/// A first-time rule hint at `at`: a tutorial step (#297), shown once while the tutorial is on, never over another bubble.
-/// True when it showed, so the caller writes the save.
-pub fn hint_once(save: &mut coven_meta::Save, id: &str, line: &str, at: Vec2) -> bool {
-    if BUBBLE.with(|w| w.borrow().is_some()) || !coven_meta::tutorial::due(save, id) {
-        return false;
-    }
-    coven_meta::tutorial::seen(save, id);
-    say(line, at, 12.0, None); // long enough to read; any tap takes it down sooner
-    true
-}
-
-/// Whether this frame's press lands on a bubble's go button, or anywhere on a popover card, shown before this frame (it takes the tap).
-pub fn bubble_eats() -> bool {
-    let p = pointer();
-    BUBBLE.with(|w| w.borrow().as_ref().is_some_and(|b| b.eats(p)))
-        || POP.with(|w| w.borrow().as_ref().is_some_and(|b| b.eats(p)))
-}
-
-/// Keeps the bubble up through this frame's press (a tap on her inside the line's cooldown, #234).
-pub fn hold_bubble() {
-    BUBBLE.with(|w| w.borrow_mut().as_mut().map(|b| b.fresh = true));
-}
-
-/// The bubble's line, or "popover", if one is up (for the ghost player).
-pub fn bubble_line() -> Option<String> {
-    BUBBLE.with(|w| w.borrow().as_ref().map(|b| b.line.clone())).or_else(|| POP.with(|w| w.borrow().is_some().then(|| "popover".to_string())))
-}
-
-/// Takes the bubble and popover down (the screen changed).
-pub fn hush() {
-    BUBBLE.with(|w| *w.borrow_mut() = None);
-    POP.with(|w| *w.borrow_mut() = None);
-}
-
-impl Pop {
-    /// A shown popover takes a press anywhere on its card; a press outside closes it and passes through.
-    fn eats(&self, p: Vec2) -> bool {
-        !self.fresh && self.rect.contains(p)
-    }
-}
-
-/// A popover (#235): a framed card of lines under an anchor, with an optional button. It stays until a tap
-/// outside it, and that tap is not eaten; opening another replaces it.
-struct Pop {
-    lines: Vec<String>,
-    at: Vec2,
-    fresh: bool,
-    go: Option<(&'static str, Event)>,
-    rect: Rect,
-    /// A line to light up: the step a card says you are on.
-    mark: Option<usize>,
-}
-
-thread_local! {
-    static POP: std::cell::RefCell<Option<Pop>> = const { std::cell::RefCell::new(None) };
-}
-
-/// Opens a popover hanging from `at` (screen px; below it, or above it when `at` is low on screen): `lines[0]` is its title, `go` an optional button.
-pub fn popover(at: Vec2, lines: &[String], go: Option<(&'static str, Event)>) {
-    popover_marked(at, lines, go, None);
-}
-
-/// `popover` with line `mark` lit: bright, with a pink dot beside it; lines before it get a tick, lines after it dim.
-pub fn popover_marked(at: Vec2, lines: &[String], go: Option<(&'static str, Event)>, mark: Option<usize>) {
-    POP.with(|w| *w.borrow_mut() = Some(Pop { lines: lines.to_vec(), at, fresh: true, go, rect: Rect::default(), mark }));
-}
-
-/// Draws the popover; returns its button's event when tapped.
-fn draw_popover() -> Option<Event> {
-    let k = Mock::new();
-    let (m, now) = (k.m, get_time() as f32);
-    let mut cell = POP.with(|w| w.borrow_mut().take())?;
-    let tap = !cell.fresh && tap_now();
-    cell.fresh = false;
-    if tap && !cell.rect.contains(pointer()) {
-        return None; // closes; the tap still reached whatever is under it
-    }
-    let w = 230.0;
-    let wrapped: Vec<Vec<String>> = cell.lines.iter().enumerate().map(|(i, l)| wrap(Style::Body.px(if i == 0 { 15.0 } else { 13.0 } * m), l, (w - 28.0) * m)).collect();
-    let rows: usize = wrapped.iter().map(Vec::len).sum();
-    let h = 24.0 + 19.0 * rows as f32 + 6.0 * wrapped.len() as f32 + if cell.go.is_some() { 46.0 } else { 0.0 };
-    let local = (cell.at - k.o) / m;
-    let top = if local.y > 420.0 { local.y - h } else { local.y }; // low anchors open upwards
-    let r = k.r((local.x - w / 2.0).clamp(10.0, 380.0 - w), top.clamp(10.0, 834.0 - h), w, h);
-    sv(r, 16.0 * m, m);
-    let mut y = r.y + 26.0 * m;
-    for (i, block) in wrapped.iter().enumerate() {
-        let lit = cell.mark == Some(i);
-        let (done, later) = (i > 0 && cell.mark.is_some_and(|k| i < k), i > 0 && cell.mark.is_some_and(|k| i > k));
-        for (n, l) in block.iter().enumerate() {
-            let (size, col) = if i == 0 { (15.0, SILVER) } else if lit { (14.0, SILVER) } else if later { (13.0, fade(LABEL, 0.5)) } else { (13.0, LABEL) };
-            if lit && n == 0 {
-                draw_circle(r.x + 8.0 * m, y - 5.0 * m, 3.0 * m, PINK);
-            } else if done && n == 0 {
-                text(Style::Label.tint(SILVER), "\u{2713}", vec2(r.x + 8.0 * m, y), 0.5);
-            }
-            text(Style::Body.px(size * m).tint(col), l, vec2(r.x + 14.0 * m, y), 0.0);
-            y += 19.0 * m;
-        }
-        y += 6.0 * m;
-    }
-    cell.rect = r;
-    if let Some((label, go)) = cell.go {
-        let b = Rect::new(r.x + 18.0 * m, r.bottom() - 44.0 * m, r.w - 36.0 * m, 30.0 * m);
-        pill_button(b, label, true, m * 0.7, now);
-        if tap && grow(b, 8.0 * m).contains(pointer()) {
-            TICK.set(true);
-            return Some(go);
-        }
-    }
-    POP.with(|w| *w.borrow_mut() = Some(cell));
-    None
-}
-
-/// Draws the popover and the bubble over everything; call once a frame after the screen. Returns a button's event
-/// when tapped.
-pub fn bubble() -> Option<Event> {
-    let pop = draw_popover();
-    speech().or(pop)
-}
-
-/// A tap anywhere, or its time running out, takes the bubble down.
-fn speech() -> Option<Event> {
-    let her = SPEAKER.with(|s| s.take()); // set by her rig this frame, so cleared every frame
-    let k = Mock::new();
-    let (m, now) = (k.m, get_time() as f32);
-    let mut cell = BUBBLE.with(|w| w.borrow_mut().take())?;
-    let tap = !cell.fresh && tap_now();
-    cell.fresh = false;
-    if now - cell.since > cell.life {
-        return None;
-    }
-    let lines = wrap(Style::Speech, &cell.line, 124.0 * m); // narrow, so it stays a puff (mock SpeechBubbleB)
-    let widest = lines.iter().map(|l| measure(Style::Speech, l) / m).fold(0.0, f32::max);
-    let pill = cell.go.map_or(0.0, |(label, _)| measure(Style::ButtonSmall, label) / m + 36.0);
-    let w = (widest.max(pill) + 44.0).clamp(110.0, 230.0);
-    let h = 58.0 + 19.0 * lines.len() as f32 + if cell.go.is_some() { 38.0 } else { 0.0 };
-    // above the tap, or below it near the top; always inside the phone
-    let local = (cell.at - k.o) / m;
-    let top = if local.y - h - 26.0 > 20.0 { local.y - h - 26.0 } else { local.y + 30.0 };
-    let r = k.r((local.x - w / 2.0).clamp(10.0, 380.0 - w), top.min(834.0 - h), w, h);
-    let words: Vec<&str> = lines.iter().map(String::as_str).collect();
-    let text_top = r.y + 30.0 * m;
-    cloud(&k, r, &words, text_top, her.unwrap_or(cell.at), now);
-    let mut ev = None;
-    if let Some((label, go)) = cell.go {
-        let b = Rect::new(r.center().x - pill * m / 2.0, text_top + (19.0 * lines.len() as f32 + 6.0) * m, pill * m, 32.0 * m);
-        cell.btn = grow(b, 8.0 * m); // 48 mockup px tall
-        go_pill(b, label, m);
-        if tap && cell.btn.contains(pointer()) {
-            TICK.set(true);
-            ev = Some(go);
-        }
-    }
-    if !tap {
-        BUBBLE.with(|w| *w.borrow_mut() = Some(cell));
-    }
-    ev
-}
-
-
-thread_local! {
-    static SPEAKER: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
-}
-
-/// Her rig calls this as it draws: where her face is this frame, so a bubble's dots point at her (#256).
-pub fn speaker(face: Vec2) {
-    SPEAKER.with(|s| s.set(Some(face)));
-}
-
-/// Where her face is this frame, if she is on screen.
-pub fn her_face() -> Option<Vec2> {
-    SPEAKER.with(|s| s.get())
-}
-
-/// Bumbleina's speech bubble (#256, mock SpeechBubbleB): a pearly cloud puff filling `r`, two thought dots
-/// from its edge toward `toward`, a pink sparkle on its corner, and `lines` centred in plum script from `text_top`.
-pub fn cloud(k: &Mock, r: Rect, lines: &[&str], text_top: f32, toward: Vec2, now: f32) {
-    let m = k.m;
-    let c = r.center();
-    let rp = r.h * 0.28;
-    let (a, b) = (r.w / 2.0 - rp, r.h / 2.0 - rp);
-    // the mock's eight puffs, with more along the top and bottom as the cloud widens
-    let n = (8.0 * (a / b / 1.7).max(1.0)).round() as usize;
-    let mut puffs: Vec<(Vec2, f32)> = (0..n)
-        .map(|i| {
-            let ang = std::f32::consts::PI + i as f32 * TAU / n as f32; // from the left, round over the top
-            (c + vec2(ang.cos() * a, ang.sin() * b), rp * [0.93, 0.97, 1.06, 0.93, 1.0, 0.97, 1.02, 0.93][i % 8])
-        })
-        .collect();
-    puffs.extend(thought_dots(c, vec2(r.w, r.h) / 2.0, toward, m));
-    let core = Rect::new(c.x - a, c.y - b, 2.0 * a, 2.0 * b);
-    for (grow_by, alpha) in [(6.0, 0.14), (3.0, 0.24)] {
-        for &(p, rad) in &puffs {
-            draw_circle(p.x, p.y, rad + grow_by * m, GLOW_LAVENDER.with_alpha(alpha));
-        }
-    }
-    for (shrink, lift, col) in [(1.0, 0.0, PEARL), (0.86, 0.1, PEARL_HI)] {
-        for &(p, rad) in &puffs {
-            draw_circle(p.x, p.y - rad * lift, rad * shrink, col);
-        }
-        draw_rectangle(core.x, core.y - rp * lift, core.w, core.h, col);
-    }
-    draw_circle(c.x - a * 0.35, c.y - b * 0.7, rp * 0.7, WHITE.with_alpha(0.7)); // the pearly sheen
-    for (i, l) in lines.iter().enumerate() {
-        text(Style::Speech.px(14.0 * m).tint(PLUM), l, vec2(c.x, text_top + (14.0 + 19.0 * i as f32) * m), 0.5);
-    }
-    let corner = vec2(r.right() - 8.0 * m, r.y + 6.0 * m);
-    let a = 0.725 + 0.275 * (now * TAU / 2.6).sin();
-    jewel::sparkle(corner, 12.5 * m, 0.0, fade(WHITE, a));
-    jewel::sparkle(corner, 10.0 * m, 0.0, fade(PINK_HI, a));
-    draw_circle(corner.x, corner.y, 2.4 * m, fade(PINK_HI, a)); // `sparkle` leaves its heart open
-}
-
-/// The two thought dots: just off the cloud (centre `c`, half-size `half`) toward `toward`, never past it.
-fn thought_dots(c: Vec2, half: Vec2, toward: Vec2, m: f32) -> [(Vec2, f32); 2] {
-    let dir = (toward - c).try_normalize().unwrap_or(vec2(-0.7, 0.7));
-    let edge = c + dir / ((dir.x / half.x).powi(2) + (dir.y / half.y).powi(2)).sqrt();
-    let room = ((toward - edge).dot(dir) / (34.0 * m)).clamp(0.4, 1.0);
-    [(edge + dir * 12.0 * m * room, 7.0 * m), (edge + dir * 28.0 * m * room, 4.5 * m)]
-}
-
-/// The pink pill inside a bubble (mock SpeechBubbleB): white rim, a pink lip, Mystery Quest.
-fn go_pill(b: Rect, label: &str, m: f32) {
-    let rad = b.h / 2.0;
-    rrect_fill(Rect::new(b.x, b.y + 2.0 * m, b.w, b.h), rad, |_| PINK_LO);
-    rrect_fill(b, rad, |t| if t < 0.45 { mix(PINK_HI, PINK, t / 0.45) } else { mix(PINK, PINK_LO, (t - 0.45) / 0.55) });
-    outline(&rrect_points(b, rad), 2.0 * m, WHITE);
-    text_mid(Style::ButtonSmall, label, b.center(), 0.5);
 }
 
 /// Bumbleina's arched picture frame: a `.sv` with a round top and a lavender glow inside.
 fn arch(jw: &Jewels, r: Rect, m: f32) {
     sv(r, r.w / 2.0, m);
     jw.glow(vec2(r.center().x, r.y + r.h * 0.35), r.w * 0.75, GLOW_LAVENDER.with_alpha(0.3));
-}
-
-/// Light rays turning about `at` once every 60s (Bloom, StarterGift).
-fn rays(at: Vec2, width: f32, len: f32, now: f32) {
-    for i in 0..9 {
-        let a = (i as f32 * 40.0).to_radians() + now * TAU / 60.0;
-        let (d, n) = (Vec2::from_angle(a + TAU / 4.0), Vec2::from_angle(a) * width / 2.0);
-        quad(at - n, at + n, at + n + d * len, at - n + d * len, SILVER_LINE.with_alpha(0.22), SILVER_LINE.with_alpha(0.0));
-    }
 }
 
 /// A bottom sheet whose top edge is at mockup y `top`; it runs past the bottom so only its top corners show.
@@ -425,32 +132,13 @@ fn outside(p: Vec2, sheet_y: f32, keep: Rect) -> bool {
     p.y < sheet_y && !keep.contains(p)
 }
 
-/// Underlined pink link text. Returns the rect it answers taps in.
-fn link(s: &str, x: f32, y: f32, size: f32, m: f32, align: f32) -> Rect {
-    let w = measure(Style::Body.px(size), s);
-    let x0 = x - w * align;
-    text(Style::Body.px(size).tint(BLUSH), s, vec2(x0, y), 0.0);
-    draw_line(x0, y + 3.0 * m, x0 + w, y + 3.0 * m, 1.0 * m, BLUSH);
-    link_hit(x0, y, size, w, m)
-}
 
-/// A link's tap rect: text size + 24 tall, but never under 44 mockup px, centred on the text.
-fn link_hit(x0: f32, y: f32, size: f32, w: f32, m: f32) -> Rect {
-    let h = (size + 24.0 * m).max(44.0 * m);
-    let mid = y - size / 2.0;
-    Rect::new(x0 - 8.0 * m, mid - h / 2.0, w + 16.0 * m, h)
-}
-
-
-/// A tab or segment pill: pink when `on`, otherwise dark with a soft silver edge; `a` dims a locked one.
-fn tab(r: Rect, label: &str, on: bool, m: f32, a: f32) {
-    let rad = r.h / 2.0;
-    if on {
-        rrect_fill(r, rad, |t| mix(TAB_TOP, TAB_BOT, t));
-        outline(&rrect_points(r, rad), 2.0 * m, WHITE);
-        text_mid(Style::Tab, label, r.center(), 0.5);
-    } else {
-        text_mid(Style::Tab.tint(fade(LABEL, a)).drop(Drop::None), label, r.center(), 0.5);
+/// `n` cream rays `len` long, turning slowly about `c`.
+pub fn cream_rays(c: Vec2, len: f32, n: usize, a: f32, t: f32) {
+    for i in 0..n {
+        let ang = i as f32 * TAU / n as f32 + t * 0.08;
+        let (d, side) = (Vec2::from_angle(ang), Vec2::from_angle(ang + TAU / 4.0) * len * 0.06);
+        draw_triangle(c + side, c - side, c + d * len * (0.8 + 0.2 * (t * 1.3 + i as f32).sin()), fade(CREAM_GLOW, a * 0.22));
     }
 }
 
@@ -460,76 +148,12 @@ mod tests {
 
     #[test]
     fn outside_is_the_dimmed_area_minus_keep() {
+        let _serial = crate::ui::local::serial();
         let none = Rect::default();
         assert!(outside(vec2(10.0, 99.0), 100.0, none));
         assert!(!outside(vec2(10.0, 100.0), 100.0, none));
         let her = Rect::new(135.0, 46.0, 120.0, 50.0); // a tap on her pokes, never closes (#278)
         assert!(!outside(vec2(195.0, 70.0), 100.0, her));
         assert!(outside(vec2(20.0, 70.0), 100.0, her));
-    }
-
-    #[test]
-    fn link_hit_rects_are_44_mockup_px_tall() {
-        for m in [0.8, 1.0, 2.0] {
-            for size in [13.0, 15.0, 17.0] {
-                let r = link_hit(10.0, 100.0, size * m, 80.0, m);
-                assert!(r.h >= 44.0 * m - 1e-3, "{} < {}", r.h, 44.0 * m);
-                assert!((r.center().y - (100.0 - size * m / 2.0)).abs() < 1e-3, "centred on the text");
-            }
-        }
-    }
-
-    #[test]
-    fn bubble_eats_only_its_button() {
-        let mut b = Bubble { line: String::new(), at: Vec2::ZERO, since: 0.0, fresh: false, life: 3.0, go: None, btn: Rect::new(10.0, 10.0, 50.0, 30.0) };
-        assert!(!b.eats(vec2(20.0, 20.0)), "no button: every press passes through");
-        b.go = Some(("Go", Event::Garden));
-        assert!(b.eats(vec2(20.0, 20.0)));
-        assert!(!b.eats(vec2(200.0, 20.0)), "off the button passes through");
-    }
-
-    #[test]
-    fn thought_dots_head_for_the_speaker() {
-        let c = vec2(100.0, 100.0);
-        let [(d1, r1), (d2, r2)] = thought_dots(c, vec2(60.0, 40.0), vec2(300.0, 100.0), 1.0);
-        assert!(d1.x > 160.0 && d2.x > d1.x && r2 < r1, "off the right edge, the small dot further out");
-        let [(d1, _), _] = thought_dots(c, vec2(60.0, 40.0), vec2(100.0, 400.0), 1.0);
-        assert!(d1.y > 140.0 && (d1.x - 100.0).abs() < 1.0, "below the cloud for a tap below it");
-    }
-
-    #[test]
-    fn popover_eats_its_card_only_once_shown() {
-        let mut p = Pop { lines: vec![], at: Vec2::ZERO, fresh: false, go: None, rect: Rect::new(10.0, 10.0, 50.0, 30.0), mark: None };
-        assert!(p.eats(vec2(20.0, 20.0)), "inside the card is eaten");
-        assert!(!p.eats(vec2(200.0, 20.0)), "outside closes it and passes through");
-        p.fresh = true;
-        assert!(!p.eats(vec2(20.0, 20.0)), "a fresh popover is not eaten");
-    }
-
-    #[test]
-    fn hold_bubble_survives_the_press() {
-        let b = Bubble { line: "hi".into(), at: Vec2::ZERO, since: 0.0, fresh: false, life: 3.0, go: None, btn: Rect::default() };
-        BUBBLE.with(|w| *w.borrow_mut() = Some(b));
-        hold_bubble();
-        assert!(BUBBLE.with(|w| w.borrow().as_ref().unwrap().fresh), "a held bubble ignores this frame's tap");
-        hush();
-        hold_bubble(); // no bubble: nothing to hold
-        assert!(BUBBLE.with(|w| w.borrow().is_none()));
-    }
-
-    /// WCAG contrast ratio of two opaque colours.
-    fn contrast(a: Color, b: Color) -> f32 {
-        let lum = |c: Color| {
-            let f = |v: f32| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
-            0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
-        };
-        let (x, y) = (lum(a), lum(b));
-        (x.max(y) + 0.05) / (x.min(y) + 0.05)
-    }
-
-    #[test]
-    fn selected_pill_text_is_readable() {
-        assert!(contrast(WHITE, TAB_TOP) >= 4.5, "{}", contrast(WHITE, TAB_TOP));
-        assert!(contrast(WHITE, TAB_BOT) >= 4.5);
     }
 }

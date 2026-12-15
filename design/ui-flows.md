@@ -6,8 +6,8 @@ Build spec, reference PNGs and mockup source: `design/ui/README.md`. Design canv
 A fusion of three of the canvas's style options: a soft sticker world (Focus Friend feel), a celestial gold atlas (Genshin feel) and a magical-girl compact (90s magical-girl feel). Its colours come from the match-3 board.
 - **Plate:** night purple, with beaded silver frames (a solid line plus a dotted inner line) and a soft lavender glow.
 - **Sparkles:** the board's curved four-point sparkles sit at frame corners and twinkle.
-- **Accents:** the six gem shapes and colours, used everywhere (rose circle, amber square, sun triangle, mint hexagon, sky diamond, violet pentagon). Moves are the sun triangle and seeds are the mint hexagon.
-- **Type:** Cinzel Decorative for titles and button words, Pacifico for Bumbleina's voice, Mystery Quest for the body.
+- **Accents:** the six gem shapes and colours, used everywhere (rose circle, amber square, sun triangle, mint hexagon, sky diamond, violet pentagon). Moves are the little mana orb (the board's moves orb, small) and seeds are the mint hexagon.
+- **Type** (#647): Mystery Quest for titles and the main plates, Grandstander for the body, her chosen handwriting (Schoolbell by default) for her voice on paper and in her cloud.
 - **Objects with character:**
   - Play is a silver compact mirror with the six gems on its lid and a rose ribbon.
   - Focus is a silver star wand.
@@ -35,7 +35,7 @@ A fusion of three of the canvas's style options: a soft sticker world (Focus Fri
 ## Gaps in today's build
 - Main, the play row (LevelStart, Board, Pause, Win, OutOfMoves) and Settings are built (#42).
 - Every other screen in the routing table exists and is reachable by tap (#43), as an empty or "soon" shell where its feature isn't built: focus pay and the running session (#5), creation (#8), seeds and pots (#9), blooms (#10), feed and energy (#11), reunion (#15). Their action buttons (Plant & Pour, Harvest, Feed, Break the seal, Pause) are dimmed and inert.
-- No game state reaches Reunion yet; on desktop, `SIGILS_SCREEN=reunion|create|startergift` (or most screens' lowercase names: `SIGILS_END=win|lose` (with `SIGILS_BANK=n`) opens the level's end, the S key Stats, and `bankempty` wants `SIGILS_BANK`) opens it. The wish and the wardrobe still do nothing. Desktop, with `SIGILS_BANK=n`: `SIGILS_JOURNAL=n` writes n made-up journal pages, `SIGILS_DRAFT=text` leaves a draft on today's page, `SIGILS_ANSWERED=text` writes it back, and `SIGILS_DAY=n` moves the day on (to reach a day Bumbleina brings an old answer back up).
+- No game state reaches Reunion yet; on desktop, `SIGILS_SCREEN=reunion|create` (or most screens' lowercase names, and the first-launch beats `sky|fall|hatch|name|who|breathe|cast`: `SIGILS_END=win|lose` (with `SIGILS_BANK=n`) opens the level's end, the S key Stats, and `bankempty` wants `SIGILS_BANK`) opens it. The wish and the wardrobe still do nothing. Desktop, with `SIGILS_BANK=n`: `SIGILS_JOURNAL=n` writes n made-up journal pages, `SIGILS_DRAFT=text` leaves a draft on today's page, `SIGILS_ANSWERED=text` writes it back, and `SIGILS_DAY=n` moves the day on (to reach a day Bumbleina brings an old answer back up).
 
 ## Open questions
 - Does leaving a level mid-way keep the board? For now it does: leaving Pause or BankEmpty keeps the board; every level-end exit deals a new one.

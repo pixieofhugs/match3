@@ -1,10 +1,15 @@
 //! Shared drawn pieces that more than one screen places: the mana orb, rune sockets, the beaded garland and its
-//! charms, and Bumbleina's chapel-window mirror. Change one here and every screen that uses it follows.
+//! charms. Change one here and every screen that uses it follows.
 use super::*;
+use crate::ui::local::Local;
 
 /// Focus mana (sky, the focus gem's colour): liquid starlight rising to `f` in a glass orb of radius `r`, with a
 /// moving surface, motes drifting up through it and a gold crest near full. `surge` lifts the wave as a star lands.
-pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
+/// `par` is the par line as a fraction of the glass (#1007): the mana above it is gold. `tint` fills it in that gem's colour (an attuned focus, #449).
+#[allow(clippy::too_many_arguments)]
+pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, par: Option<f32>, tint: Option<usize>, m: f32) {
+    let (deep, mid) = tint.map_or((MANA_DEEP, MANA_MID), |g| (mix(GEMS[g], BLACK, 0.45), mix(GEMS[g], WHITE, 0.1)));
+    let par_y = par.map(|p| c.y + r - 2.0 * r * p);
     draw_circle(c.x, c.y, r + 10.5 * m, SILVER_DEEP); // the silver rim, light from the top
     draw_circle_lines(c.x, c.y, r + 8.0 * m, 3.0 * m, TITLE);
     draw_circle_lines(c.x, c.y, r + 1.5 * m, 1.5 * m, DIM_VIOLET);
@@ -12,12 +17,21 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
     let level = c.y + r - 2.0 * r * f;
     let amp = (2.0 + 4.0 * surge) * m;
     let wave = |x: f32, ph: f32| level + amp * ((x - c.x) / (11.0 * m) + t * 1.7 + ph).sin() + amp * 0.5 * ((x - c.x) / (19.0 * m) - t * 1.1 + ph).sin();
-    let crest = mix(LIGHT_OF[4], CREAM, ((f - 0.8) / 0.2).clamp(0.0, 1.0));
+    let crest = mix(LIGHT[4], CREAM, ((f - 0.8) / 0.2).clamp(0.0, 1.0));
     let col = |y: f32| {
         let u = ((c.y + r - y) / (2.0 * r)).clamp(0.0, 1.0); // 0 at the bottom of the orb
         let top = ((c.y + r - level) / (2.0 * r)).max(0.01);
         let v = (u / top).min(1.0); // 0 at the bottom of the mana, 1 at its surface
-        if v < 0.8 { mix(MANA_DEEP, MANA_MID, v / 0.8) } else { mix(MANA_MID, crest, (v - 0.8) / 0.2) }
+        let blue = if v < 0.8 { mix(deep, mid, v / 0.8) } else { mix(mid, crest, (v - 0.8) / 0.2) };
+        // above par the mana is gold: honey at the boundary, bright at the surface; a soft few px blend between
+        match par_y {
+            Some(py) => {
+                let g = ((py - y) / (1.5 * m) + 0.5).clamp(0.0, 1.0);
+                let w = ((py - y) / (py - level).max(1.0)).clamp(0.0, 1.0);
+                mix(blue, mix(PAR_GOLD_DEEP, PAR_GOLD_HI, w), g)
+            }
+            None => blue,
+        }
     };
     if f > 0.0 {
         let cols = 72;
@@ -42,6 +56,11 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
                 draw_line(x0, y0, x1, y1, 1.6 * m, fade(WHITE, 0.75)); // the bright meniscus
             }
         }
+        // a thin bright seam where the gold floats on the blue, so the band reads without its colour
+        if let Some(py) = par_y.filter(|&py| py > level + 2.0 * m) {
+            let h = (r * r - (py - c.y).powi(2)).max(0.0).sqrt() - 2.0 * m;
+            draw_rectangle(c.x - h, py - 0.6 * m, 2.0 * h, 1.2 * m, fade(PAR_GOLD_HI, 0.8));
+        }
         // motes of starlight drift up through the mana and wink out at the surface
         for i in 0..12 {
             let h = jewel::hash(9100, i);
@@ -50,17 +69,54 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, m: f32) {
             let len = (vec2(x, y) - c).length();
             if y > wave(x, 0.0) + 3.0 * m && len < r - 3.0 * m {
                 let a = ((y - level) / (14.0 * m)).clamp(0.0, 1.0) * ((r - 3.0 * m - len) / (6.0 * m)).clamp(0.0, 1.0); // fade in over the last 6 m inside the glass edge
-                jewel::sparkle(vec2(x, y), (2.0 + 2.0 * jewel::hash(9300, i)) * m, 0.0, fade(WHITE, 0.85 * a));
+                // in the gold the motes are bigger and cream
+                let gold = par_y.is_some_and(|py| y < py);
+                jewel::sparkle(vec2(x, y), (2.0 + 2.0 * jewel::hash(9300, i)) * if gold { 1.5 } else { 1.0 } * m, 0.0, fade(if gold { CREAM } else { WHITE }, 0.85 * a));
             }
         }
     }
-    dotted(&circle_pts(c, r - 4.0 * m, 64), 5.0 * m, 0.6 * m, fade(SILVER, 0.35));
+    dotted_ring(&circle_pts(c, r - 4.0 * m, 64), 5.0 * m, 0.6 * m, fade(SILVER, 0.35));
     // the glass: a curved shine top-left, tapering at both ends, a small glint and a sky bounce at the bottom
     for (w, a) in [(4.0, 0.12), (2.5, 0.25), (1.5, 0.5)] {
         draw_arc(c.x, c.y, 48, r - 10.0 * m, 200.0 + (4.0 - w) * 6.0, w * m, 60.0 - (4.0 - w) * 12.0, fade(WHITE, a));
     }
     draw_circle(c.x - 0.28 * r, c.y - 0.62 * r, 3.0 * m, fade(WHITE, 0.8));
-    draw_arc(c.x, c.y, 48, r - 6.0 * m, 40.0, 2.5 * m, 100.0, fade(LIGHT_OF[4], 0.35));
+    draw_arc(c.x, c.y, 48, r - 6.0 * m, 40.0, 2.5 * m, 100.0, fade(LIGHT[4], 0.35));
+}
+
+
+/// Level `level`'s par as a fraction of an orb holding `moves`, or None when it has no par (#1007).
+pub fn par_frac(level: usize, moves: u32) -> Option<f32> {
+    Some(coven_meta::par::par(level)).filter(|&p| p > 0 && p < moves).map(|p| p as f32 / moves as f32)
+}
+
+/// The par bonus as one more reward beside the goals: a seed in a gold ring, "bonus" under it (#1007).
+pub fn par_bonus(jw: &Jewels, at: Vec2, now: f32, m: f32) {
+    jw.glow(at, 26.0 * m, fade(GLOW_GOLD, 0.25 + 0.08 * (now * 2.0).sin()));
+    draw_poly(at.x, at.y, 40, 19.0 * m, 0.0, OUTLINE);
+    draw_arc(at.x, at.y, 48, 19.0 * m - 1.1 * m, 0.0, 2.2 * m, 360.0, GLOW_GOLD);
+    icon::draw(Icon::Seeds, at, 26.0 * m, WHITE);
+    text(Style::Small.px(11.0 * m).tint(GLOW_GOLD), "bonus", at + vec2(0.0, 32.0 * m), 0.5);
+}
+
+/// The soft fizz of gold motes rising out of an orb's surface as its last gold drains, `age` seconds in (#1007).
+pub fn par_fizz(jw: &Jewels, c: Vec2, r: f32, f: f32, age: f32, m: f32) {
+    let k = age / 1.4;
+    if k >= 1.0 {
+        return;
+    }
+    let y0 = c.y + r - 2.0 * r * f;
+    let h = (r * r - (y0 - c.y).powi(2)).max(0.0).sqrt() * 0.8;
+    for i in 0..7 {
+        let q = vec2(c.x + (jewel::hash(9500, i) - 0.5) * 2.0 * h, y0 - (14.0 + 20.0 * jewel::hash(9600, i)) * m * k);
+        jw.glow(q, (5.0 + 4.0 * jewel::hash(9700, i)) * m, fade(PAR_GOLD_HI, 0.8 * (1.0 - k)));
+    }
+}
+
+/// The rune of an attuned focus (#449) at `p`: ringed in its colour and bright.
+pub fn attuned_rune(jw: &Jewels, p: Vec2, gem: usize, m: f32, t: f32) {
+    jw.glow(p, 46.0 * m, fade(GEMS[gem], 0.6 + 0.1 * (t * 2.4).sin()));
+    outline(&circle_pts(p, 25.0 * m, 32), 2.0 * m, mix(GEMS[gem], WHITE, 0.4));
 }
 
 /// Gem `i`'s rune set in a dark socket at `p`, like a jewel in a web: bright and glowing when `on`, dimmed when not.
@@ -73,8 +129,8 @@ pub fn rune_socket(jw: &Jewels, i: usize, p: Vec2, on: bool, m: f32, t: f32) {
     jw.draw(i as u8, p, 15.0 * m, t, 4700 + i as u32, Pose { alpha: if on { 1.0 } else { 0.35 }, ..Default::default() });
 }
 
-/// A silver garland sagging `sag` between `g0` and `g1`, with `beads` beads along it (every `sky`th a bigger sky bead)
-/// and a sparkle at each end. Returns the curve, 0 to 1 along its length, to hang charms from.
+/// A silver garland sagging `sag` between `g0` and `g1`, with `beads` beads along it (every `sky`th a bigger sky bead).
+/// Returns the curve, 0 to 1 along its length, to hang charms from.
 pub fn garland(g0: Vec2, g1: Vec2, sag: f32, beads: usize, sky: usize, m: f32) -> impl Fn(f32) -> Vec2 {
     let gp = move |u: f32| g0.lerp(g1, u) + vec2(0.0, sag * 4.0 * u * (1.0 - u));
     for j in 0..40 {
@@ -83,86 +139,9 @@ pub fn garland(g0: Vec2, g1: Vec2, sag: f32, beads: usize, sky: usize, m: f32) -
     }
     for j in 0..=beads {
         let q = gp(j as f32 / beads as f32);
-        draw_circle(q.x, q.y, if j % sky == 0 { 3.2 } else { 2.0 } * m, if j % sky == 0 { LIGHT_OF[4] } else { SILVER });
-    }
-    for q in [g0, g1] {
-        jewel::sparkle(q, 9.0 * m, 0.0, WHITE);
+        draw_circle(q.x, q.y, if j % sky == 0 { 3.2 } else { 2.0 } * m, if j % sky == 0 { LIGHT[4] } else { SILVER });
     }
     gp
-}
-
-/// What a charm's face shows. Add a kind here for a new charm; its gem tint and glyph live in `charm`.
-pub enum Charm {
-    /// Sky, with pause bars, or a play triangle while paused.
-    Pause(bool),
-    /// Violet, with a sealed sparkle.
-    End,
-    /// Mint, with a white leaf.
-    Leaf,
-    /// Sky, with a star wand.
-    Wand,
-    /// Moon-silver, with a back arrow: a screen's way out, hung like FocusRun's charms.
-    Back,
-}
-
-/// A round silver charm hanging from a garland at `hook` on a short thread, swaying a little, with `label` under it.
-/// Returns its tap rect (charm plus caption).
-#[allow(clippy::too_many_arguments)]
-pub fn charm(jw: &Jewels, hook: Vec2, r: f32, label: &str, kind: Charm, m: f32, t: f32, phase: f32) -> Rect {
-    let c = hook + vec2((t * 1.3 + phase).sin() * 2.0 * m, 14.0 * m + r);
-    draw_line(hook.x, hook.y, c.x, c.y - r - 6.0 * m, 1.5 * m, fade(SILVER, 0.8));
-    draw_circle_lines(c.x, c.y - r - 3.5 * m, 3.5 * m, 1.5 * m, SILVER); // the jump ring
-    let face = match kind {
-        Charm::Pause(_) => GEMS[4],
-        Charm::End => GEMS[5],
-        Charm::Leaf => GEMS[3],
-        Charm::Wand => GEMS[4],
-        Charm::Back => SILVER,
-    };
-    jw.glow(c, r * 1.6, fade(face, 0.35));
-    draw_circle(c.x, c.y, r + 4.5 * m, OUTLINE);
-    draw_circle(c.x, c.y, r + 2.5 * m, SILVER_PALE);
-    draw_circle(c.x, c.y, r, NIGHT_FACE);
-    draw_circle(c.x - 0.18 * r, c.y - 0.22 * r, r * 0.7, fade(mix(NIGHT_FACE, face, 0.35), 0.9));
-    draw_circle_lines(c.x, c.y, r - 3.0 * m, 1.0 * m, fade(face, 0.6));
-    match kind {
-        Charm::Pause(false) => {
-            for dx in [-6.0, 6.0] {
-                let x = c.x + dx * m;
-                draw_line(x, c.y - 9.0 * m, x, c.y + 9.0 * m, 5.0 * m, WHITE);
-                draw_circle(x, c.y - 9.0 * m, 2.5 * m, WHITE);
-                draw_circle(x, c.y + 9.0 * m, 2.5 * m, WHITE);
-            }
-        }
-        Charm::Pause(true) => draw_triangle(c + vec2(-6.0, -10.0) * m, c + vec2(-6.0, 10.0) * m, c + vec2(11.0, 0.0) * m, WHITE),
-        Charm::End => {
-            jewel::sparkle_keep(c, 13.0 * m, 0.0, WHITE);
-            draw_circle(c.x, c.y, 2.5 * m, face);
-        }
-        Charm::Leaf => {
-            // a leaf: two arcs from the stem to the tip, with a midrib
-            let (base, tip) = (c + vec2(-8.0, 10.0) * m, c + vec2(9.0, -11.0) * m);
-            let (mid, n) = ((base + tip) / 2.0, vec2(0.7, 0.7) * 7.0 * m);
-            let side = |sgn: f32, u: f32| base.lerp(tip, u) + n * sgn * (u * std::f32::consts::PI).sin();
-            for sgn in [-1.0, 1.0] {
-                for j in 0..8 {
-                    let (a, b) = (side(sgn, j as f32 / 8.0), side(sgn, (j + 1) as f32 / 8.0));
-                    draw_triangle(mid, a, b, WHITE);
-                }
-            }
-            draw_line(base.x - 3.0 * m, base.y + 3.0 * m, tip.x, tip.y, 1.5 * m, face);
-        }
-        Charm::Wand => {
-            let (a, b) = (c + vec2(-9.0, 10.0) * m, c + vec2(4.0, -3.0) * m);
-            draw_line(a.x, a.y, b.x, b.y, 3.0 * m, WHITE);
-            jewel::sparkle_keep(c + vec2(6.0, -6.0) * m, 13.0 * m, 0.0, WHITE);
-        }
-        Charm::Back => glyph(Glyph::Back, c, r * 0.9, WHITE),
-    }
-    draw_arc(c.x, c.y, 32, r - 5.0 * m, 205.0, 2.5 * m, 50.0, fade(WHITE, 0.6)); // its shine
-    jewel::sparkle(c + vec2(0.72, -0.72) * r, 6.0 * m, 0.0, fade(WHITE, 0.6 + 0.4 * (t * 2.4 + phase).sin()));
-    text(Style::CharmLabel.px(14.0 * m).tint(SILVER), label, vec2(c.x, c.y + r + 22.0 * m), 0.5);
-    Rect::new(c.x - r - 12.0 * m, c.y - r - 10.0 * m, 2.0 * r + 24.0 * m, 2.0 * r + 40.0 * m)
 }
 
 /// A pointed (lancet) arch filling `r`: two curves meeting at a tip at the top centre, like a little chapel window.
@@ -176,30 +155,17 @@ pub fn lancet_pts(r: Rect) -> Vec<Vec2> {
     v
 }
 
-/// The mirror frame's PNG, for the launch batch to decode on a worker thread (CPU only).
-pub const FRAME_PNG: &[u8] = include_bytes!("../../art/mirror/frame.png");
-
-/// Uploads the decoded frame (GL, so on the main thread).
-pub fn set_frame(img: &Image) {
-    FRAME_TEX.with(|c| drop(c.set(Texture2D::from_image(img))));
-}
-
-/// Main's four places (app/art/places): garden, kitchen, caves, barn. Decoded with the frame at launch.
-pub const PLACE_PNG: [&[u8]; 4] = [
-    include_bytes!("../../art/places/garden.png"),
-    include_bytes!("../../art/places/kitchen.png"),
-    include_bytes!("../../art/places/caves.png"),
-    include_bytes!("../../art/places/barn.png"),
+/// Main's journal prop (app/art/places, #578). Decoded at launch.
+pub const SCENE_PNG: [&[u8]; 1] = [
+    include_bytes!("../../art/places/journal.png"),
 ];
 
-/// Uploads the decoded places, in `PLACE_PNG` order.
-pub fn set_places(imgs: &[Image]) {
-    PLACE_TEX.with(|c| drop(c.set(imgs.iter().map(Texture2D::from_image).collect::<Vec<_>>().try_into().expect("four places"))));
+/// Uploads the decoded scene, in `SCENE_PNG` order.
+pub fn set_scenes(imgs: &[Image]) {
+    SCENE_TEX.with(|c| drop(c.set(imgs.iter().map(Texture2D::from_image).collect::<Vec<_>>().try_into().expect("one scene"))));
 }
 
 thread_local! {
-    /// The one stained-crystal mirror frame, uploaded once at launch (`set_frame`) for every screen.
-    static FRAME_TEX: std::cell::OnceCell<Texture2D> = const { std::cell::OnceCell::new() };
     /// The way home's art (app/art/road): the four isles in their cycle order, then the castle.
     pub(super) static ROAD_TEX: [Texture2D; 5] = [
         include_bytes!("../../art/road/isle-lantern.png").as_slice(),
@@ -211,71 +177,9 @@ thread_local! {
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
 }
 thread_local! {
-    /// The four places, uploaded once at launch (`set_places`).
-    pub static PLACE_TEX: std::cell::OnceCell<[Texture2D; 4]> = const { std::cell::OnceCell::new() };
+    /// The scenes, uploaded once at launch (`set_scenes`).
+    pub static SCENE_TEX: std::cell::OnceCell<[Texture2D; 1]> = const { std::cell::OnceCell::new() };
 }
-/// Where the glass sits inside the frame picture, as fractions of it (measured from the cut).
-const HOLE: (f32, f32, f32, f32) = (0.1119, 0.0932, 0.7761, 0.8682);
-
-/// The glass inside a mirror's footprint `r`, and the frame picture fitted round that glass.
-fn mirror_rects(r: Rect) -> (Rect, Rect) {
-    let g = Rect::new(r.center().x - 0.43 * r.w, r.y + 0.10 * r.h, 0.86 * r.w, 0.86 * r.h);
-    let (fw, fh) = (g.w / HOLE.2, g.h / HOLE.3);
-    (g, Rect::new(g.x - HOLE.0 * fw, g.y - HOLE.1 * fh, fw, fh))
-}
-
-/// Bumbleina's looking glass, the one mirror every screen shares: a stained-crystal frame round night glass with
-/// twinkling stars, drifting cloud wisps, her, and a glint that sweeps across now and then. `r` is its footprint.
-pub fn mirror(jw: &Jewels, bee: &bumbleina::Rig, r: Rect, m: f32, t: f32) {
-    let (r, f) = mirror_rects(r);
-    jw.glow(r.center(), r.w, GLOW_LAVENDER.with_alpha(0.28));
-    // the glass: lit from the middle, a touch bigger than the hole so no edge shows
-    let pts = lancet_pts(Rect::new(r.x - 4.0 * m, r.y - 6.0 * m, r.w + 8.0 * m, r.h + 8.0 * m));
-    let c = pts.iter().fold(Vec2::ZERO, |a, &p| a + p) / pts.len() as f32;
-    let v = |p: Vec2, col: Color| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, col);
-    let mut vertices = vec![v(c, MIRROR_LIT)];
-    vertices.extend(pts.iter().map(|&p| v(p, MIRROR_DARK)));
-    let indices = (0..pts.len() as u16).flat_map(|i| [0, i + 1, (i + 1) % pts.len() as u16 + 1]).collect();
-    draw_mesh(&Mesh { vertices, indices, texture: None });
-    // cloud wisps drifting slowly across behind her, fading in and out so they never cross the frame
-    for i in 0..3 {
-        let u = (t * 0.012 * (1.0 + i as f32 * 0.4) + jewel::hash(7800, i)) % 1.0;
-        let a = (u * std::f32::consts::PI).sin().powi(2) * 0.09;
-        let p = r.point() + vec2(r.w * (0.25 + 0.5 * u), r.h * (0.3 + 0.22 * i as f32));
-        for (dx, rr) in [(-0.1, 0.07), (0.0, 0.1), (0.1, 0.07)] {
-            draw_circle(p.x + dx * r.w, p.y, rr * r.w, PUFF.with_alpha(a));
-        }
-    }
-    for i in 0..12 {
-        let p = r.point() + vec2(r.w * (0.1 + 0.8 * jewel::hash(7700, i)), r.h * (0.08 + 0.6 * jewel::hash(7701, i)));
-        let tw = 0.5 + 0.5 * (t * 1.7 + i as f32 * 2.1).sin();
-        draw_circle(p.x, p.y, (0.7 + 0.8 * tw) * m, fade(WHITE, 0.3 + 0.45 * tw));
-        if i % 4 == 0 {
-            jewel::sparkle(p, 4.0 * m * tw, 0.0, fade(WHITE, 0.6 * tw));
-        }
-    }
-    bee.draw(vec2(r.center().x, r.bottom() - r.h * 10.0 / 190.0), r.h * 140.0 / 190.0, t, false);
-    // the glint: a soft diagonal band sweeping across the glass every 7 s, drawn only while it's wholly on the glass
-    let a = r.point() + vec2(r.w * ((t / 7.0).fract() * 1.6 - 0.5), 0.0);
-    for (off, wd, al) in [(0.0, 16.0, 0.08), (0.12, 6.0, 0.1)] {
-        let p0 = a + vec2(r.w * off, r.h * 0.05);
-        let p1 = p0 + vec2(r.w * 0.5, r.h * 0.6);
-        if p0.x > r.x + 8.0 * m && p1.x < r.right() - 8.0 * m {
-            draw_line(p0.x, p0.y, p1.x, p1.y, wd * m, fade(WHITE, al));
-        }
-    }
-    FRAME_TEX.with(|tx| tx.get().map(|tx| draw_texture_ex(tx, f.x, f.y, WHITE, DrawTextureParams { dest_size: Some(vec2(f.w, f.h)), ..Default::default() })));
-    // the heart at the tip glows, and light catches the crystals in turn
-    jw.glow(vec2(f.center().x, f.y + f.h * 0.025), 24.0 * m, GLOW_CHARM.with_alpha(0.3 + 0.12 * (t * 1.6).sin()));
-    for (i, (fx, fy)) in [(0.16, 0.3), (0.84, 0.3), (0.06, 0.62), (0.94, 0.62), (0.5, 0.05)].into_iter().enumerate() {
-        let a = (t * 0.9 + i as f32 * 1.37).sin().max(0.0).powi(6);
-        if a > 0.05 {
-            jewel::sparkle(vec2(f.x + f.w * fx, f.y + f.h * fy), 9.0 * m * a, 0.0, fade(WHITE, a));
-        }
-    }
-}
-
-
 /// A little cloud: three circles about `c`, `r` the isle's radius.
 fn puff(c: Vec2, r: f32, col: Color) {
     for (dx, dy, k) in [(-0.55, 0.2, 0.6), (0.55, 0.2, 0.6), (0.0, -0.1, 0.8)] {
@@ -362,36 +266,7 @@ pub fn notify_dot(jw: &Jewels, c: Vec2, r: f32, mark: &str, now: f32) {
     jewel::sparkle_keep(orbit, r * 0.55 * (0.7 + 0.3 * (now * 5.0).sin()), now * 90.0, WHITE);
 }
 
-/// A round action locket of radius `r` at `c`, lit in `GEMS[gem]`: a breathing glow, a ring of tiny stars turning
-/// round it, a silver rim, the gem-tinted face with `inside` drawn on it, a shine, and `label` under. True when tapped.
-#[allow(clippy::too_many_arguments)]
-pub fn locket_btn(jw: &Jewels, c: Vec2, r: f32, gem: usize, label: &str, m: f32, now: f32, inside: &dyn Fn(Vec2)) -> bool {
-    gem_locket(jw, c, r, gem, true, label, m, now, inside)
-}
-
-/// `locket_btn` that wears its turning star ring only while `ring` (the picked one in a picker row).
-#[allow(clippy::too_many_arguments)]
-pub fn gem_locket(jw: &Jewels, c: Vec2, r: f32, gem: usize, ring: bool, label: &str, m: f32, now: f32, inside: &dyn Fn(Vec2)) -> bool {
-    let breathe = 0.9 + 0.1 * (now * 1.8 + c.x * 0.01).sin();
-    jw.glow(c, r * if ring { 2.2 } else { 1.8 } * breathe, fade(LIGHT_OF[gem], if ring { 0.5 } else { 0.3 }));
-    for i in 0..if ring { 8 } else { 0 } {
-        let q = c + Vec2::from_angle(i as f32 * TAU / 8.0 + now * 0.35) * (r + if r < 30.0 * m { 6.0 } else { 9.0 } * m);
-        draw_circle(q.x, q.y, if i % 2 == 0 { 1.6 } else { 1.0 } * m, fade(WHITE, 0.55 + 0.35 * (now * 2.0 + i as f32).sin()));
-    }
-    draw_circle(c.x, c.y, r + 3.0 * m, OUTLINE);
-    draw_circle(c.x, c.y, r + 1.5 * m, SILVER_PALE);
-    draw_circle(c.x, c.y, r - 1.0 * m, mix(NIGHT_FACE, GEMS[gem], 0.28));
-    draw_circle(c.x - 0.2 * r, c.y - 0.25 * r, r * 0.66, fade(mix(NIGHT_FACE, GEMS[gem], 0.45), 0.9));
-    draw_circle_lines(c.x, c.y, r - 5.0 * m, 0.9 * m, fade(LIGHT_OF[gem], 0.6));
-    inside(c);
-    draw_arc(c.x, c.y, 32, r - 4.0 * m, 200.0, 2.2 * m, 55.0, fade(WHITE, 0.55)); // its shine
-    if !label.is_empty() {
-        text(Style::CharmLabel.px(if r > 50.0 * m { 16.0 } else { 14.0 } * m).tint(SILVER), label, vec2(c.x, c.y + r + 24.0 * m), 0.5);
-    }
-    tapped(round_hit(c, r + 10.0 * m))
-}
-
-/// A Settings section heading at mock y: the section's `gem` with a glow, its title in Cinzel, and a dotted line out to the edge.
+/// A Settings section heading at mock y: the section's `gem` with a glow, its title in Display, and a dotted line out to the edge.
 pub fn section_head(jw: &Jewels, k: &Mock, y: f32, gem: usize, title: &str, now: f32) {
     let m = k.m;
     jw.glow(k.p(28.0, y + 8.0), 16.0 * m, fade(GEMS[gem], 0.6));
@@ -401,129 +276,175 @@ pub fn section_head(jw: &Jewels, k: &Mock, y: f32, gem: usize, title: &str, now:
     dotted(&[vec2(x, k.p(0.0, y + 9.0).y), k.p(370.0, y + 9.0)], 5.0 * m, 0.7 * m, fade(SILVER, 0.35));
 }
 
-/// A round sound charm of radius 25 mock px at `c`, lit in `gem`'s colour when `on` and dark and glowless when off.
-/// Returns true when tapped (anywhere within 34 mock px).
-#[allow(clippy::too_many_arguments)]
-pub fn sound_charm(jw: &Jewels, c: Vec2, g: Glyph, gem: usize, label: &str, on: bool, m: f32, t: f32, phase: f32) -> bool {
-    if on {
-        jw.glow(c, (52.0 + 4.0 * (t * 2.0 + phase).sin()) * m, fade(LIGHT_OF[gem], 0.7));
-    }
-    draw_circle(c.x, c.y, 25.0 * m, if on { mix(OUTLINE, GEMS[gem], 0.45) } else { SOCKET_OFF });
-    draw_circle_lines(c.x, c.y, 25.0 * m, 2.0 * m, fade(SILVER, if on { 1.0 } else { 0.45 }));
-    draw_circle_lines(c.x, c.y, 20.5 * m, 0.8 * m, fade(SILVER, if on { 0.6 } else { 0.25 }));
-    glyph(g, c, 24.0 * m, if on { WHITE } else { fade(SILVER, 0.4) });
-    if on {
-        jewel::sparkle(c + vec2(18.0, -18.0) * m, 8.0 * m * (0.8 + 0.2 * (t * 3.0 + phase).sin()), 0.0, WHITE);
-    }
-    text(Style::CharmLabel.px(14.0 * m).tint(if on { SILVER } else { fade(LABEL, 0.6) }), label, vec2(c.x, c.y + 44.0 * m), 0.5);
-    tapped(round_hit(c, 34.0 * m))
-}
-
-/// The start of a Settings row (46 mock px tall, top at mock `ry`): its section's `gem` in a glow, then the label.
-/// `soon` rows show the gem asleep (30%, no glow) and the label at 55%.
-pub fn gem_row(jw: &Jewels, k: &Mock, ry: f32, gem: usize, label: &str, soon: bool, now: f32) {
-    let (m, dot) = (k.m, k.p(36.0, ry + 23.0));
-    if !soon {
-        jw.glow(dot, 14.0 * m, fade(GEMS[gem], 0.45));
-    }
-    jw.draw(gem as u8, dot, 5.0 * m, now, 4600 + ry as u32, Pose { alpha: if soon { 0.3 } else { 1.0 }, ..Default::default() });
-    text(Style::Body.px(16.0 * m).tint(fade(SILVER, if soon { 0.55 } else { 1.0 })), label, vec2(k.p(52.0, 0.0).x, k.p(0.0, ry + 29.0).y), 0.0);
-}
-
 
 /// The break as `n` moons `gap` apart, centred on `at`, that wane one a minute: a full minute left is a cream full
 /// moon, part of a minute a crescent, spent a dark disc. `left` is the seconds of break remaining.
-pub fn waning_moons(jw: &Jewels, at: Vec2, n: usize, left: u64, gap: f32, m: f32) {
+pub fn waning_moons(at: Vec2, n: usize, left: u64, gap: f32, m: f32) {
     for i in 0..n {
         let p = at + vec2((i as f32 - (n as f32 - 1.0) / 2.0) * gap, 0.0);
         let full = (left as f32 / 60.0 - i as f32).clamp(0.0, 1.0);
-        draw_circle(p.x, p.y, 7.0 * m, NIGHT_DISC);
-        draw_circle_lines(p.x, p.y, 7.0 * m, 1.2 * m, fade(SILVER, 0.8));
-        if full >= 1.0 {
-            jw.glow(p, 14.0 * m, GLOW_WARM.with_alpha(0.6));
-            draw_circle(p.x, p.y, 6.0 * m, CREAM);
-        } else if full > 0.0 {
-            moon(p, 6.0 * m);
+        let (phase, glow) = if full >= 1.0 { (icon::Phase::FULL, GLOW_WARM.with_alpha(0.6)) } else if full > 0.0 { (icon::Phase::CRESCENT, MOON_GLOW) } else { (icon::Phase::NEW, BLANK) };
+        icon::draw(Icon::Moon(phase), p, 14.0 * m, glow);
+    }
+}
+
+/// What the spell circle is doing (#600). It is one piece on every screen that shows it, drawn only by `spell`.
+#[derive(Clone, Copy)]
+pub enum Spell<'a> {
+    /// Focus setup: `n` minutes wound as a rose arc to the wand-tip handle, the first `socks` runes lit (`pop[i]`, 1
+    /// down to 0, the swell and sparkle of one that just lit), and the minutes in the orb.
+    Dial { socks: usize, pop: [f32; 6] },
+    /// FocusRun: the `lit` stars weave as minutes pay, the newest `age` seconds ago; the orb fills, `orb` written in it.
+    Charging { age: f32, orb: Option<(&'a str, &'a str)>, tint: Option<usize> },
+    /// A spell not cast yet: dim runes and an empty orb, or `orb`'s number and word in it (Level start's moves).
+    Unlit(Option<(&'a str, &'a str)>),
+    /// The weave as far as `lit` got, the runes and orb filling with it; a whole spell closes its loop. A screen
+    /// that casts it draws its burst over this.
+    Lit,
+    /// Main's Play: every rune lit round an empty orb holding the moon.
+    Door,
+}
+
+/// Where rune `i` sits on a spell of radius `rad` about `c`.
+pub fn spell_rune_at(c: Vec2, rad: f32, i: usize) -> Vec2 {
+    c + Vec2::from_angle(-TAU / 4.0 + TAU / 12.0 + i as f32 * TAU / 6.0) * rad * (116.0 / 150.0)
+}
+
+/// A prime step walks the whole rim when it does not divide the star count.
+fn spell_stride(stars: usize) -> usize {
+    [7, 5, 3, 2].into_iter().find(|&step| !stars.is_multiple_of(step)).unwrap_or(1)
+}
+
+/// The spell filling radius `rad` about `c`, in `state`: its rings, `n` stars in a single circuit with the first `lit`
+/// woven, the six runes in sockets and the focus-mana orb. Everything inside scales with `rad` (FocusRun's 150 is
+/// 1:1), so it is the same circle at every size; `m` only sets the hairlines.
+#[allow(clippy::too_many_arguments)]
+pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell, t: f32, m: f32) {
+    let u = rad / 150.0;
+    let su = u.max(0.55 * m); // stars stay visible on a small spell
+    let n = n.max(1);
+    let f = if matches!(state, Spell::Unlit(_)) { 0.0 } else { lit as f32 / n as f32 };
+    let age = if let Spell::Charging { age, .. } = state { age } else { 9.0 };
+    let surge = (1.0 - age / 1.4).max(0.0);
+    jw.glow(c, rad * (1.2 + 0.73 * f), GLOW_MANA.with_alpha(0.06 + 0.22 * f + 0.1 * surge));
+    draw_circle_lines(c.x, c.y, rad * 1.08, 1.5 * m, fade(SILVER, 0.55));
+    let turn = t * TAU / 240.0; // the dotted ring turns once every four minutes
+    dotted_ring(&(0..160).map(|i| c + Vec2::from_angle(i as f32 * TAU / 160.0 + turn) * rad * 1.047).collect::<Vec<_>>(), 7.0 * m, 1.0 * m, fade(SILVER, 0.5));
+    draw_circle_lines(c.x, c.y, rad, 10.0 * u, fade(SILVER, 0.12));
+    let stride = spell_stride(n);
+    let star = |i: usize| c + Vec2::from_angle((i * stride % n) as f32 / n as f32 * TAU - TAU / 4.0) * rad;
+    let charging = matches!(state, Spell::Charging { .. });
+    for i in 1..lit {
+        let (p0, p1) = (star(i - 1), star(i));
+        if charging {
+            // the newest threads glow, older ones settle back so the weave stays a constellation, not a tangle
+            let a = 0.3 + 0.55 * ((i + 8) as f32 - lit as f32).clamp(0.0, 8.0) / 8.0;
+            let p1 = if i + 1 == lit { p0.lerp(p1, (age / 0.6).min(1.0)) } else { p1 }; // the new thread draws itself
+            draw_line(p0.x, p0.y, p1.x, p1.y, 1.3 * m, fade(SILVER, a));
+        } else {
+            draw_line(p0.x, p0.y, p1.x, p1.y, 1.0 * m, fade(SILVER, 0.55));
         }
     }
-}
-
-/// The finished spell filling radius `rad` about `c`: its rings, the {n/7} weave of the `lit` stars (a whole spell
-/// closes its loop), the six runes in small sockets, and the focus-mana orb filled to lit/n.
-pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, t: f32, m: f32) {
-    let f = lit as f32 / n as f32;
-    let socks = std::array::from_fn(|i| f * 25.0 >= (i + 1) as f32 * 4.0);
-    spell_sockets(jw, c, rad, n, lit, socks, [0.0; 6], t, m);
-}
-
-/// `spell` with the six rune sockets set by hand: `socks[i]` lit, and `pop[i]` (1 down to 0) the swell and sparkle of
-/// a socket that just lit.
-#[allow(clippy::too_many_arguments)]
-pub fn spell_sockets(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, socks: [bool; 6], pop: [f32; 6], t: f32, m: f32) {
-    let f = lit as f32 / n as f32;
-    jw.glow(c, rad * 1.6, GLOW_MANA.with_alpha(0.1 + 0.25 * f));
-    draw_circle_lines(c.x, c.y, rad * 1.08, 1.2 * m, fade(SILVER, 0.55));
-    let turn = t * TAU / 240.0;
-    dotted(&(0..120).map(|i| c + Vec2::from_angle(i as f32 * TAU / 120.0 + turn) * rad * 1.04).collect::<Vec<_>>(), 6.0 * m, 0.9 * m, fade(SILVER, 0.5));
-    let star = |i: usize| c + Vec2::from_angle((i * 7 % n) as f32 / n as f32 * TAU - TAU / 4.0) * rad;
-    let link = |a: usize, b: usize| draw_line(star(a).x, star(a).y, star(b).x, star(b).y, 1.0 * m, fade(SILVER, 0.55));
-    for i in 1..lit {
-        link(i - 1, i);
+    if lit == n && n > 2 && !charging {
+        draw_line(star(n - 1).x, star(n - 1).y, star(0).x, star(0).y, 1.0 * m, fade(SILVER, 0.55));
     }
-    if lit == n && n > 2 {
-        link(n - 1, 0);
+    if charging && lit >= 2 {
+        // a comet of light runs the woven path, start to newest star, every 12s
+        let (s, env) = super::focus_run::comet(t, super::focus_run::comet_lit(t, lit));
+        let p = star(s as usize).lerp(star(s as usize + 1), s.fract());
+        jw.glow(p, 14.0 * su, SPARK_BLUE.with_alpha(0.8 * env));
+        jewel::sparkle(p, 5.0 * su, 45.0, fade(WHITE, env));
     }
     for i in 0..n {
         let p = star(i);
         if i < lit {
-            jw.glow(p, 12.0 * m, STAR_BLUE.with_alpha(0.6));
-            jewel::sparkle_keep(p, 6.0 * m, 0.0, WHITE);
+            let newest = charging && i + 1 == lit;
+            let pop = super::focus_run::back_out((age / 0.5).min(1.0));
+            let r = if newest { 13.0 * pop * (1.0 + 0.06 * (t * 2.4).sin()) } else { 8.0 } * su;
+            jw.glow(p, r * 2.2, STAR_BLUE.with_alpha(0.7));
+            jewel::sparkle_keep(p, r, 0.0, WHITE);
+            if newest && age < 0.9 {
+                draw_circle_lines(p.x, p.y, (6.0 + 44.0 * age) * su, 2.0 * m, fade(LIGHT[4], 1.0 - age / 0.9));
+            }
         } else {
-            draw_circle(p.x, p.y, 2.0 * m, DIM_VIOLET);
+            draw_circle(p.x, p.y, 2.5 * su, DIM_VIOLET);
         }
     }
     for i in 0..GEMS.len() {
-        let a = -TAU / 4.0 + TAU / 12.0 + i as f32 * TAU / 6.0;
-        let p = c + Vec2::from_angle(a) * rad * 0.72;
-        rune_socket(jw, i, p, socks[i], m * 14.0 / 21.0, t);
-        if pop[i] > 0.0 {
-            jw.glow(p, 54.0 * m * (0.4 + 0.6 * pop[i]), fade(GEMS[i], 0.7 * pop[i]));
-            jewel::sparkle(p, 20.0 * m * pop[i], t * 90.0, fade(WHITE, pop[i]));
+        // the runes light at every 4 minutes of a 25 (all six by minute 24), the dial's one per five minutes wound
+        let on = match state {
+            Spell::Dial { socks, .. } => i < socks,
+            Spell::Charging { .. } | Spell::Lit => f * 25.0 >= (i + 1) as f32 * 4.0,
+            Spell::Unlit(_) => false,
+            Spell::Door => true,
+        };
+        let p = spell_rune_at(c, rad, i);
+        rune_socket(jw, i, p, on, u, t);
+        let pop = if let Spell::Dial { pop, .. } = state { pop[i] } else { 0.0 };
+        if pop > 0.0 {
+            jw.glow(p, 54.0 * u * (0.4 + 0.6 * pop), fade(GEMS[i], 0.7 * pop));
+            jewel::sparkle(p, 20.0 * u * pop, t * 90.0, fade(WHITE, pop));
         }
     }
-    mana_orb(c, rad * 0.36, f, t, 0.0, m * 0.6);
+    if let Spell::Dial { .. } = state {
+        // the wound part of the dial: a soft rose track from the top round to the handle, one waiting star a minute
+        let at_turn = |f: f32| c + Vec2::from_angle(f * TAU - TAU / 4.0) * rad;
+        draw_arc(c.x, c.y, 96, rad - 3.0 * m, -90.0, 6.0 * m, n as f32 * 6.0, fade(PINK, 0.28));
+        draw_arc(c.x, c.y, 96, rad - 0.8 * m, -90.0, 1.6 * m, n as f32 * 6.0, fade(BLUSH, 0.7));
+        for i in 0..n {
+            let q = at_turn(i as f32 / 60.0);
+            let tw = 0.7 + 0.3 * (t * 1.3 + i as f32 * 2.1).sin();
+            jw.glow(q, 10.0 * m, STAR_BLUE.with_alpha(0.35 * tw));
+            jewel::sparkle(q, if i % 5 == 0 { 7.0 } else { 5.0 } * m, 0.0, fade(STAR_PALE, tw));
+        }
+        // the wand-tip handle where the stars stop: the bit you turn
+        let h = at_turn(n as f32 / 60.0);
+        let pulse = 0.8 + 0.2 * (t * 2.4).sin();
+        jw.glow(h, 26.0 * m, fade(PINK, 0.45 * pulse));
+        draw_circle(h.x, h.y, 11.0 * m, OUTLINE);
+        draw_circle(h.x, h.y, 9.5 * m, PINK_LO);
+        jewel::sparkle(h, 15.0 * m * pulse, t * 30.0, WHITE);
+    }
+    jw.glow(c, rad * (0.6 + 0.47 * f + 0.2 * surge), ORB_HALO.with_alpha(0.3));
+    mana_orb(c, 74.0 * u, f, t, surge, None, if let Spell::Charging { tint, .. } = state { tint } else { None }, u);
+    // what the orb says: white with a mana drop over light mana, cream over the empty glass
+    let mins = n.to_string();
+    let dark = |big: &str, small: &str| {
+        text(Style::BigNumber.px(0.33 * rad).tint(CREAM), big, vec2(c.x, c.y + 0.08 * rad), 0.5);
+        text(Style::Caption.px(0.115 * rad).tint(SILVER), small, vec2(c.x, c.y + 0.25 * rad), 0.5);
+    };
+    match state {
+        Spell::Dial { .. } => dark(&mins, "min"),
+        Spell::Unlit(Some((big, small))) => dark(big, small),
+        Spell::Charging { orb: Some((big, small)), .. } => {
+            text(Style::BigNumber.px(0.253 * rad).tint(WHITE).drop(Drop::Mana(2.0)), big, vec2(c.x, c.y + 0.04 * rad), 0.5);
+            text(Style::Body.px(0.113 * rad).tint(WHITE).drop(Drop::Mana(1.5)), small, vec2(c.x, c.y + 0.227 * rad), 0.5);
+        }
+        Spell::Door => {
+            jw.glow(c, 46.0 * u, GLOW_STAR.with_alpha(0.35));
+            icon::draw(Icon::Moon(icon::Phase::CRESCENT), c, 70.0 * u, MOON_GLOW);
+        }
+        _ => {}
+    }
 }
 
-/// The sealed bonus as a rose wax seal of radius `r`, its edge dripped, a sparkle pressed in. Unbroken (`roll` None)
-/// it breathes and asks to be tapped; broken, its halves tip apart with "+N" between them. True when tapped.
-pub fn wax_seal(jw: &Jewels, at: Vec2, r: f32, roll: Option<u32>, t: f32, m: f32) -> bool {
-    match roll {
-        None => {
-            let breathe = 1.0 + 0.04 * (t * 2.2).sin();
-            let r = r * breathe;
-            jw.glow(at, r * 2.4, GLOW_SEAL.with_alpha(0.45 + 0.2 * (t * 2.2).sin()));
-            for i in 0..9 {
-                let p = at + Vec2::from_angle(i as f32 * TAU / 9.0 + 0.3) * r * 0.86;
-                draw_circle(p.x, p.y, r * 0.3, WAX_DARK);
-            }
-            draw_circle(at.x, at.y, r, WAX);
-            draw_circle_lines(at.x, at.y, r * 0.72, 1.6 * m, fade(WAX_DARK, 0.9));
-            jewel::sparkle(at, r * 0.55, 0.0, BLUSH);
-            draw_arc(at.x, at.y, 24, r * 0.82, 200.0, 2.0 * m, 60.0, fade(WHITE, 0.5));
-            text(Style::Caption.px(12.0 * m).tint(BLUSH), "tap to break the seal", vec2(at.x, at.y + r + 15.0 * m), 0.5);
-            tapped(Rect::new(at.x - r * 1.6, at.y - r * 1.6, r * 3.2, r * 3.2 + 20.0 * m))
-        }
-        Some(n) => {
-            for sx in [-1.0f32, 1.0] {
-                let p = at + vec2(sx * r * 1.5, 6.0 * m);
-                draw_arc(p.x, p.y, 24, r * 0.22, if sx < 0.0 { 100.0 } else { 280.0 }, r * 0.44, 160.0, WAX);
-                jewel::sparkle(p + vec2(sx * r * 0.5, -r * 0.5), 5.0 * m, 0.0, fade(WHITE, 0.8));
-            }
-            jw.glow(at, r * 2.0, GLOW_CANDLE.with_alpha(0.7));
-            text(Style::BigNumber.px(24.0 * m).tint(CREAM), &format!("+{n}"), vec2(at.x, at.y + 8.0 * m), 0.5);
-            text(Style::Caption.px(12.0 * m).tint(BLUSH), "from your seal", vec2(at.x, at.y + r + 15.0 * m), 0.5);
-            false
-        }
+/// Desktop preview (SIGILS_GALLERY=spell, #600): the spell in every state, at one size.
+pub fn spell_sheet(jw: &Jewels) {
+    let (k, t) = (Mock::new(), get_time() as f32);
+    let m = k.m;
+    text(Style::Heading.px(30.0 * m).tint(GALLERY_INK), "The spell", k.p(195.0, 52.0), 0.5);
+    let states: [(&str, usize, usize, Spell); 6] = [
+        ("Dial", 25, 0, Spell::Dial { socks: 5, pop: [0.0; 6] }),
+        ("Charging", 25, 14, Spell::Charging { age: 0.3, orb: Some(("10:59", "+14 moves")), tint: None }),
+        ("Unlit", 10, 0, Spell::Unlit(Some(("20", "moves")))),
+        ("Unlit, woven", 25, 25, Spell::Unlit(None)),
+        ("Lit", 10, 10, Spell::Lit),
+        ("Door", 10, 0, Spell::Door),
+    ];
+    for (i, (name, n, lit, s)) in states.into_iter().enumerate() {
+        let c = k.p(if i % 2 == 0 { 100.0 } else { 290.0 }, 180.0 + (i / 2) as f32 * 236.0);
+        spell(jw, c, 74.0 * m, n, lit, s, t, m);
+        text(Style::Gallery.px(15.0 * m).tint(LABEL), name, c + vec2(0.0, 102.0 * m), 0.5);
     }
 }
 
@@ -576,24 +497,6 @@ pub fn star_heart(jw: &Jewels, c: Vec2, m: f32, lit: u32, pop: &dyn Fn(usize) ->
 }
 
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn mirror_fit_round_trips() {
-        let r = Rect::new(20.0, 50.0, 116.0, 190.0);
-        let (g, f) = mirror_rects(r);
-        assert!((g.x - (r.center().x - 0.43 * r.w)).abs() < 1e-3 && (g.w - 0.86 * r.w).abs() < 1e-3);
-        assert!((g.y - (r.y + 0.10 * r.h)).abs() < 1e-3 && (g.h - 0.86 * r.h).abs() < 1e-3);
-        // the hole read back out of the fitted frame is the glass
-        let (hx, hy, hw, hh) = ((g.x - f.x) / f.w, (g.y - f.y) / f.h, g.w / f.w, g.h / f.h);
-        for (got, want) in [(hx, HOLE.0), (hy, HOLE.1), (hw, HOLE.2), (hh, HOLE.3)] {
-            assert!((got - want).abs() < 1e-4);
-        }
-    }
-}
-
 // ---- The swipe shelf (#430): one row for seed packets and food bowls, past what fits on the screen ----
 
 /// The shelf's own memory between frames (one shelf is on screen at a time): who asked, the scroll in px, the press
@@ -606,9 +509,7 @@ struct ShelfState {
     seen: f64,
     page: usize,
 }
-thread_local! {
-    static SHELF: std::cell::Cell<ShelfState> = const { std::cell::Cell::new(ShelfState { key: 0, off: 0.0, drag: None, seen: -9.0, page: 0 }) };
-}
+static SHELF: Local<ShelfState> = Local::new(ShelfState { key: 0, off: 0.0, drag: None, seen: crate::ui::state::NEVER, page: 0 });
 
 /// A row of `n` items `pitch` px apart that swipes by whole pages, so the next item peeks at the edge.
 pub struct Shelf {
@@ -663,13 +564,16 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
     }
     s.seen = now;
     let (x, mut tap) = (pointer().x, None);
-    if pages > 1 && crate::pressed() && area.contains(pointer()) {
+    // a one-page row tracks the press too, so a tap is only ever a release and a press that turns into a carry (#756) never taps
+    if crate::pressed() && area.contains(pointer()) {
         s.drag = Some((x, s.off));
     }
     let down = super::sweep::finger_down();
     if let Some((x0, off0)) = s.drag {
         if down {
-            s.off = (off0 + x0 - x).clamp(0.0, shelf_max(n, w, pitch));
+            if pages > 1 {
+                s.off = (off0 + x0 - x).clamp(0.0, shelf_max(n, w, pitch));
+            }
         } else {
             let (page, is_tap) = shelf_release(x - x0, shelf_page(off0, n, w, pitch), pages);
             s.page = page;
@@ -678,8 +582,6 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
             }
             s.drag = None;
         }
-    } else if crate::pressed() {
-        tap = Some(pointer()); // all fits, so a press is a tap
     }
     if s.drag.is_none() {
         let to = shelf_off(s.page, n, w, pitch) - shelf_slack(n, w, pitch);
@@ -733,7 +635,7 @@ impl Shelf {
     pub fn tapped(&self, r: Rect) -> bool {
         let hit = self.tap.is_some_and(|t| r.contains(t));
         if hit {
-            TICK.set(true);
+            crate::ui::control::landed(r);
         }
         hit
     }
@@ -764,6 +666,7 @@ mod shelf_tests {
 
     #[test]
     fn the_ninth_item_is_reachable_and_the_next_one_peeks() {
+        let _serial = crate::ui::local::serial();
         let (w, pitch, n) = (330.0, 96.0, 9); // 3.4 items in view: three per page, a fourth peeking
         assert_eq!(shelf_pages(n, w, pitch), 3);
         assert!(shelf_per(w, pitch) == 3 && w / pitch > 3.3); // item 4 is 40% in view
@@ -775,16 +678,36 @@ mod shelf_tests {
 
     #[test]
     fn a_release_taps_or_turns_one_page() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(shelf_release(5.0, 1, 3), (1, true)); // a short move taps
         assert_eq!(shelf_release(-40.0, 1, 3), (2, false)); // a long left goes on one page
         assert_eq!(shelf_release(-40.0, 2, 3), (2, false)); // clamped at the last page
         assert_eq!(shelf_release(40.0, 1, 3), (0, false));
         assert_eq!(shelf_release(40.0, 0, 3), (0, false));
+        assert_eq!(shelf_release(5.0, 0, 1), (0, true)); // a one-page row taps on release too
+        assert_eq!(shelf_release(-40.0, 0, 1), (0, false));
     }
 
     #[test]
     fn a_row_that_fits_is_centred() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(shelf_slack(2, 358.0, 104.0), 75.0);
         assert_eq!(shelf_slack(9, 358.0, 104.0), 0.0); // paging rows rest on their pages
+    }
+}
+
+#[cfg(test)]
+mod spell_tests {
+    use super::spell_stride;
+    #[test]
+    fn each_focus_minute_has_its_own_star() {
+        let _serial = crate::ui::local::serial();
+        for n in 1..=60 {
+            let stride = spell_stride(n);
+            let mut stars: Vec<_> = (0..n).map(|i| i * stride % n).collect();
+            stars.sort_unstable();
+            assert!(stars.into_iter().eq(0..n), "{n} stars, stride {stride}");
+        }
+        assert_eq!(spell_stride(25), 7);
     }
 }

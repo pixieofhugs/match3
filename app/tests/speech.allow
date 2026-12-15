@@ -1,0 +1,15 @@
+# Style::Speech mentions allowed outside ui/voice.rs, as "file count" (#405).
+# Bumbleina talking is her cloud (voice::cloud, speak, why_not); these are the font's other uses: names, handwriting, prompts.
+# This list may only shrink.
+screens/body_charms.rs 1
+screens/feed.rs 2
+screens/focus_run.rs 1
+screens/herbarium.rs 3
+screens/journal.rs 6
+screens/kitchen.rs 1
+screens/main_screen.rs 2
+screens/onboard.rs 1
+screens/place.rs 2
+screens/reunion.rs 2
+screens/thoughts.rs 2
+ui/control.rs 3

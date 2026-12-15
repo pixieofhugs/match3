@@ -12,6 +12,11 @@ const FIRST_OF_DAY: u32 = 10;
 pub const RETURN: u32 = 20;
 /// (moves, percent), summing to 100.
 const TABLE: [(u32, u32); 4] = [(5, 40), (10, 35), (20, 20), (40, 5)];
+/// Mana of each lit sigil's colour paid with the seal (#653): one sigil per 5 focused minutes, six at most (30 min).
+/// Colour i is the dial's socket i, so violet (5) is the 30-minute sigil.
+pub const SIGIL_MANA: u32 = 2;
+/// Focused minutes that make a session full enough to roll a seed (#885).
+pub const FULL_MIN: u32 = 25;
 /// The 15th roll without a +40 is a +40.
 const PITY: u32 = 14;
 
@@ -24,7 +29,7 @@ pub struct Rewards {
     /// Rolls since the last +40.
     #[serde(default)]
     pub since_big: u32,
-    /// Sessions already settled (0 means the next one is the first ever).
+    /// Full sessions already settled (0 means the next one is the first ever).
     #[serde(default)]
     pub sessions: u32,
     /// The bonus day (6am-to-6am, local) of the last full session.
@@ -46,6 +51,17 @@ pub struct Bonus {
     pub comeback: u32,
     pub roll_due: bool,
     pub roll: Option<u32>,
+    /// Mana paid per colour with the roll (#653), set when the seal breaks.
+    #[serde(default)]
+    pub sigils: [u32; 6],
+    /// A seed a full session rolled (1 in 3, #885), already in the garden.
+    #[serde(default)]
+    pub seed: Option<crate::garden::Species>,
+}
+
+/// The mana the sigils lit by `paid_min` focused minutes pay, per colour; nothing past 30 minutes.
+pub fn sigil_mana(paid_min: u32) -> [u32; 6] {
+    std::array::from_fn(|i| if paid_min >= 5 * (i as u32 + 1) { SIGIL_MANA } else { 0 })
 }
 
 /// The bonus day (6am to 6am, local) that Unix second `t` falls in.
@@ -104,16 +120,15 @@ impl Rewards {
         }
         let mut b = Bonus::default();
         // when the focus finished, not when we noticed (a session can settle hours later, at launch)
-        let at = s.wall(s.focus_secs);
+        // the finish is the end of the last active second, so a pause starting right at it falls after (`wall` takes `a <= t`)
+        let at = s.wall(s.focus_secs.saturating_sub(1)) + 1;
         let at = if full { at.min(now) } else { s.ended.unwrap_or(now) };
         self.last_open = Some(self.last_open.unwrap_or(0).max(at)); // a session counts as being here
-        if s.paid_min > 0 {
+        if full && s.paid_min > 0 {
             if self.sessions == 0 {
-                b.first_ever = s.paid_min; // doubles the per-minute pay
+                b.first_ever = crate::focus::moves_for(s.paid_min, s.rate); // doubles the per-minute pay; an early stop keeps it (#974)
             }
             self.sessions += 1;
-        }
-        if full && s.paid_min > 0 {
             // shortcut: setting the clock back or changing time zone pays first-of-day again (#75), fix if it's ever farmed.
             let day = day(at, local_offset);
             if self.last_day != Some(day) {
@@ -123,20 +138,24 @@ impl Rewards {
             if std::mem::take(&mut self.return_due) {
                 b.comeback = RETURN;
             }
-            b.roll_due = true;
+            b.roll_due = s.wandered_min <= s.paid_min; // mostly wandered: no sealed roll (#128)
         }
         bank.credit(b.first_ever + b.first_day + b.comeback);
         s.bonus = Some(b);
         true
     }
 
-    /// Breaks the seal: rolls, credits and records the amount. None when no roll is due.
-    pub fn reveal(&mut self, s: &mut Session, bank: &mut MoveBank) -> Option<u32> {
+    /// Breaks the seal: rolls, credits the moves and the sigils' mana, and records the amounts. None when no roll is due.
+    pub fn reveal(&mut self, s: &mut Session, bank: &mut MoveBank, mana: &mut [u32; 6]) -> Option<u32> {
         let b = s.bonus.as_mut().filter(|b| b.roll_due)?;
         b.roll_due = false;
         let n = scale(self.roll(), s.paid_min as u64);
         b.roll = Some(n);
         bank.credit(n);
+        b.sigils = sigil_mana(s.paid_min);
+        for (m, p) in mana.iter_mut().zip(b.sigils) {
+            *m += p;
+        }
         Some(n)
     }
 }
@@ -197,6 +216,24 @@ mod tests {
     }
 
     #[test]
+    fn each_five_minutes_lights_a_sigil_that_pays_its_colour_up_to_30() {
+        let n = SIGIL_MANA;
+        assert_eq!(sigil_mana(4), [0; 6]);
+        assert_eq!(sigil_mana(10), [n, n, 0, 0, 0, 0]);
+        assert_eq!(sigil_mana(30), [n; 6]);
+        assert_eq!(sigil_mana(60), [n; 6]);
+        // the seal pays it with the roll, once
+        let mut s = full_session(T0);
+        s.paid_min = 30;
+        let (mut r, mut bank, mut mana) = (Rewards::default(), crate::Save::new().bank, [1; 6]);
+        r.settle(&mut s, T0 + 40 * 60, 0, &mut bank);
+        r.reveal(&mut s, &mut bank, &mut mana);
+        assert_eq!(mana, [1 + n; 6]);
+        r.reveal(&mut s, &mut bank, &mut mana);
+        assert_eq!(mana, [1 + n; 6]);
+    }
+
+    #[test]
     fn one_time_bonuses_pay_once_and_survive_a_round_trip() {
         let mut save = Save::new();
         save.rewards.touch(T0);
@@ -216,9 +253,9 @@ mod tests {
         assert!(!back.rewards.settle(&mut s, end + 5, 0, &mut back.bank));
         assert_eq!(back.bank.moves, start + 55);
         // the seal pays once and never rerolls
-        let n = back.rewards.reveal(&mut s, &mut back.bank).unwrap();
+        let n = back.rewards.reveal(&mut s, &mut back.bank, &mut back.garden.mana).unwrap();
         assert_eq!(back.bank.moves, start + 55 + n);
-        assert_eq!(back.rewards.reveal(&mut s, &mut back.bank), None);
+        assert_eq!(back.rewards.reveal(&mut s, &mut back.bank, &mut back.garden.mana), None);
         // the next full session the same day pays no first-of-day, first-ever or return
         let mut s2 = full_session(end + 3600);
         back.rewards.settle(&mut s2, end + 3600 + 40 * 60, 0, &mut back.bank);
@@ -249,11 +286,12 @@ mod tests {
     #[test]
     fn the_starter_gift_and_the_first_ever_double_pay_apart() {
         let mut save = Save::new();
-        assert_eq!(save.bank.moves, 0); // the gift waits for Create
+        assert_eq!(save.bank.moves, 0); // the gift waits for first launch's Cast
         let mut s = full_session(T0);
         save.rewards.settle(&mut s, T0 + 40 * 60, 0, &mut save.bank);
         assert_eq!(save.bank.moves, 25 + 10); // doubled minutes and first-of-day, no gift
-        assert!(save.meet(crate::copy::Bumbleina::default()));
+        save.meet(crate::copy::Bumbleina::default());
+        assert!(save.starter_gift());
         assert_eq!(save.bank.moves, 35 + crate::STARTER_GIFT);
         assert_eq!(save.rewards.sessions, 1); // meeting doesn't touch the bonus count
     }
@@ -285,11 +323,38 @@ mod tests {
         r.settle(&mut s, T0 + 25 * 60, 0, &mut bank);
         assert_eq!(s.bonus, Some(Bonus::default()));
         assert!(r.return_due && r.last_day.is_none() && bank.moves == 0);
-        assert_eq!(r.reveal(&mut s, &mut bank), None);
+        assert_eq!(r.reveal(&mut s, &mut bank, &mut [0; 6]), None);
     }
 
     #[test]
-    fn early_stop_pays_no_roll_and_no_day_bonus_but_doubles_the_first_ever() {
+    fn a_mostly_wandered_session_gets_no_roll_but_keeps_the_first_of_day() {
+        let mut bank = MoveBank { moves: 0 };
+        let mut roll_due = |paid, wandered| {
+            let (mut r, mut s) = (seeded(9), Session::start(T0, DEFAULT_PRESET));
+            (s.paid_min, s.wandered_min) = (paid, wandered);
+            r.settle(&mut s, T0 + 25 * 60, 0, &mut bank);
+            s.bonus.unwrap()
+        };
+        let b = roll_due(0, 50);
+        assert!(!b.roll_due && b.first_day == 0); // 0 paid pays nothing extra at all (#484)
+        let b = roll_due(10, 20);
+        assert!(!b.roll_due && b.first_day == FIRST_OF_DAY);
+        assert!(roll_due(10, 10).roll_due); // exactly half is not more than half
+    }
+
+    #[test]
+    fn a_pause_starting_at_the_finish_second_leaves_the_finish_alone() {
+        let mut r = seeded(9);
+        let mut bank = MoveBank { moves: 0 };
+        let mut s = Session::start(T0, DEFAULT_PRESET);
+        s.paid_min = 25;
+        s.paused.push((T0 + 25 * 60, T0 + 25 * 60 + 900));
+        r.settle(&mut s, T0 + 3 * 3600, 0, &mut bank);
+        assert_eq!(r.last_open, Some(T0 + 25 * 60));
+    }
+
+    #[test]
+    fn early_stop_pays_no_roll_no_day_bonus_and_no_first_ever() {
         let mut r = seeded(9);
         let mut bank = MoveBank { moves: 0 };
         let mut s = Session::start(T0, DEFAULT_PRESET);
@@ -297,9 +362,9 @@ mod tests {
         s.recalc(T0 + 7 * 60, &mut bank, &[]);
         r.settle(&mut s, T0 + 8 * 60, 0, &mut bank);
         let b = s.bonus.clone().unwrap();
-        assert_eq!((b.first_ever, b.first_day, b.roll_due), (7, 0, false));
-        assert_eq!(bank.moves, 14);
-        assert_eq!(r.reveal(&mut s, &mut bank), None);
+        assert_eq!((b.first_ever, b.first_day, b.roll_due), (0, 0, false));
+        assert_eq!(bank.moves, 7);
+        assert_eq!(r.reveal(&mut s, &mut bank, &mut [0; 6]), None);
     }
 
     #[test]
@@ -336,6 +401,20 @@ mod tests {
         let mut s = full_session(T0 + 3600);
         r.settle(&mut s, T0 + 3600 + 40 * 60, 0, &mut bank);
         assert_eq!(s.bonus.unwrap().first_ever, 25);
+    }
+
+    #[test]
+    fn an_early_stop_keeps_the_first_ever_double_for_the_first_full_session() {
+        let mut r = seeded(1);
+        let mut bank = MoveBank { moves: 0 };
+        let mut s = Session::start(T0, DEFAULT_PRESET);
+        s.paid_min = 3;
+        s.stop(T0 + 3 * 60);
+        r.settle(&mut s, T0 + 3 * 60 + 10, 0, &mut bank);
+        assert_eq!((s.bonus.unwrap().first_ever, r.sessions), (0, 0));
+        let mut s = full_session(T0 + 3600);
+        r.settle(&mut s, T0 + 3600 + 40 * 60, 0, &mut bank);
+        assert_eq!((s.bonus.unwrap().first_ever, r.sessions), (25, 1));
     }
 
     #[test]

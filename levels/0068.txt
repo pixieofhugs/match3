@@ -1,5 +1,5 @@
 // 68: bramble on the seed path · medium
-moves 24
+moves 36
 colors 5
 goal brambles
 goal seeds 3

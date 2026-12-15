@@ -165,6 +165,11 @@ impl Game {
         g
     }
 
+    /// Goal units still to clear: colour goals plus blocker layers (the level is won at 0).
+    pub fn goal_left(&self) -> u32 {
+        self.goals.iter().map(|x| x.1).sum::<u32>() + self.blockers_left()
+    }
+
     pub fn won(&self) -> bool {
         self.goals.iter().all(|&(_, n)| n == 0) && self.blockers_left() == 0
     }
@@ -187,9 +192,11 @@ impl Game {
                 let gem = |c: &Cell| c.color();
                 let left = (x >= 2 && gem(&self.cells[i - 1]) == gem(&self.cells[i - 2])).then(|| gem(&self.cells[i - 1])).flatten();
                 let up = (y >= 2 && gem(&self.cells[i - self.w]) == gem(&self.cells[i - 2 * self.w])).then(|| gem(&self.cells[i - self.w])).flatten();
+                // the third corner of a 2x2 of one colour: its fourth would make a square
+                let corner = (x >= 1 && y >= 1 && gem(&self.cells[i - 1]) == gem(&self.cells[i - self.w]) && gem(&self.cells[i - 1]) == gem(&self.cells[i - self.w - 1])).then(|| gem(&self.cells[i - 1])).flatten();
                 self.cells[i] = loop {
                     let c = self.palette[self.rng.below(self.palette.len() as u32) as usize];
-                    if Some(c) != left && Some(c) != up {
+                    if Some(c) != left && Some(c) != up && Some(c) != corner {
                         break if tied { Cell::Ribbon(c) } else { Cell::Gem(c) };
                     }
                 };
@@ -225,9 +232,24 @@ impl Game {
         out
     }
 
-    /// Runs that share a cell merge into one group; its shape decides the power piece.
+    /// Every 2x2 block of one colour, as its four cells.
+    fn squares(&self) -> Vec<Vec<usize>> {
+        let mut out = Vec::new();
+        for i in 0..self.cells.len().saturating_sub(self.w + 1) {
+            let q = [i, i + 1, i + self.w, i + self.w + 1];
+            if i % self.w + 1 < self.w && self.cells[i].color().is_some() && q.iter().all(|&j| self.cells[j].color() == self.cells[i].color()) {
+                out.push(q.to_vec());
+            }
+        }
+        out
+    }
+
+    /// Runs and squares that share a cell merge into one group; the lines' shape decides the power piece
+    /// (a square only adds cells).
     fn groups(&self) -> Vec<Group> {
-        let runs = self.runs();
+        let mut runs = self.runs();
+        let lines = runs.len();
+        runs.extend(self.squares().into_iter().map(|q| (q, false)));
         let mut owner: Vec<usize> = (0..runs.len()).collect();
         fn root(o: &mut Vec<usize>, i: usize) -> usize {
             if o[i] != i {
@@ -253,14 +275,15 @@ impl Game {
             let mut cells: Vec<usize> = members.iter().flat_map(|&k| runs[k].0.clone()).collect();
             cells.sort();
             cells.dedup();
-            let longest = members.iter().map(|&k| runs[k].0.len()).max().unwrap();
-            let both = members.iter().any(|&k| runs[k].1) && members.iter().any(|&k| !runs[k].1);
+            let line: Vec<usize> = members.iter().copied().filter(|&k| k < lines).collect();
+            let longest = line.iter().map(|&k| runs[k].0.len()).max().unwrap_or(0);
+            let both = line.iter().any(|&k| runs[k].1) && line.iter().any(|&k| !runs[k].1);
             let power = if longest >= 5 {
                 Some(Power::Star)
             } else if both {
                 Some(Power::Bomb)
             } else if longest == 4 {
-                Some(if runs[members[0]].1 { Power::Col } else { Power::Row })
+                Some(if runs[line[0]].1 { Power::Col } else { Power::Row })
             } else {
                 None
             };
@@ -269,9 +292,9 @@ impl Game {
         out
     }
 
-    /// Every cell that is part of a horizontal or vertical run of 3+.
+    /// Every cell that is part of a horizontal or vertical run of 3+, or a 2x2 square.
     fn matches(&self) -> Vec<usize> {
-        let mut v: Vec<usize> = self.runs().into_iter().flat_map(|r| r.0).collect();
+        let mut v: Vec<usize> = self.runs().into_iter().map(|r| r.0).chain(self.squares()).flatten().collect();
         v.sort();
         v.dedup();
         v
@@ -551,7 +574,7 @@ impl Game {
     /// The greedy bot's move (also the ElementIntro's pointed swap, except level 9's combo intro, which uses `teach_combo`, and blocker intros, which use `teach_blocker`): the one that collects the most goal gems; ties go to the move that
     /// brings star seeds nearest the bottom. Judged on `PEEKS` peeks, never the real refills.
     pub fn bot_move(&self) -> Option<(usize, usize)> {
-        let left = |g: &Game| g.goals.iter().map(|x| x.1).sum::<u32>() + g.blockers_left();
+        let left = Game::goal_left;
         // open cells under each seed
         let drop = |g: &Game| -> usize {
             let below = |i: usize| (i + g.w..g.cells.len()).step_by(g.w).filter(|&j| !g.cells[j].is_fixed()).count();
@@ -565,6 +588,22 @@ impl Game {
                 (l, d) = (l + left(&t), d + drop(&t));
             }
             std::cmp::Reverse((l, d))
+        })
+    }
+
+    /// The Fair bot's move: like `bot_move` but without peeking. It judges a move by its first wave only (goal gems
+    /// plus blocker hits, then power pieces made, then gems cleared), which never depends on the refill. Plays closest to a person.
+    pub fn fair_move(&self) -> Option<(usize, usize)> {
+        let goal_cols: Vec<u8> = self.goals.iter().filter(|x| x.1 > 0).map(|x| x.0).collect();
+        self.legal_moves().into_iter().max_by_key(|&(a, b)| {
+            let mut t = self.clone();
+            let steps = t.swap(a, b).unwrap_or_default();
+            let Some(s) = steps.first() else { return (0, 0, 0) };
+            let mut pre = self.cells.clone(); // `s.cleared` indexes the board after the swap
+            pre.swap(a, b);
+            let goal = s.cleared.iter().filter(|&&i| pre[i].color().is_some_and(|c| goal_cols.contains(&c))).count();
+            let hits = s.clouds.len() + s.frost.len() + s.ribbons.len() + s.jars.len() + s.stones.len() + s.brambles.len() + s.towers.len() + s.seeds.len();
+            (goal + 2 * hits, s.created.len(), s.cleared.len())
         })
     }
 }
@@ -602,6 +641,19 @@ mod tests {
             assert_eq!(*name, format!("{:04}.txt", k + 1), "the app stops loading at the first missing number");
             let l = lvl(name);
             assert_eq!(parse(&l.to_text()).unwrap(), l, "{name}");
+        }
+    }
+
+    #[test]
+    fn no_two_levels_share_a_body() {
+        let dir = format!("{}/../levels", env!("CARGO_MANIFEST_DIR"));
+        let mut seen = std::collections::HashMap::new();
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            let body: String = std::fs::read_to_string(&p).unwrap().lines().skip(1).collect::<Vec<_>>().join("\n"); // line 1 is the header comment
+            if let Some(o) = seen.insert(body, p.clone()) {
+                panic!("{p:?} is a copy of {o:?}");
+            }
         }
     }
 
@@ -696,6 +748,50 @@ mod tests {
     const R: Cell = Cell::Gem(0);
 
     #[test]
+    fn a_swap_that_only_makes_a_square_is_legal_and_clears_those_four() {
+        let mut g = board(&[(0, R), (1, R), (8, R), (14, R)]);
+        assert!(g.legal_moves().contains(&(7, 14)));
+        let steps = g.swap(14, 7).unwrap();
+        assert_eq!(steps[0].cleared, vec![0, 1, 7, 8]);
+        assert!(steps[0].created.is_empty());
+        assert_eq!(g.moves_left, 19);
+    }
+
+    #[test]
+    fn a_square_touching_a_line_clears_the_union_with_no_power() {
+        let mut g = board(&[(0, R), (1, R), (7, R), (8, R), (15, Cell::Gem(5)), (16, R)]);
+        let steps = g.swap(16, 9).unwrap(); // row 1 becomes R R R under the square
+        assert_eq!(steps[0].cleared, vec![0, 1, 7, 8, 9]);
+        assert!(steps[0].created.is_empty());
+    }
+
+    #[test]
+    fn lines_still_decide_the_power_of_a_group_with_a_square() {
+        // row 1 (7,8,9) and column 0 (0,7,14) meet at 7, and 0,1,7,8 is also a square
+        let mut g = board(&[(0, R), (1, R), (7, R), (8, R), (14, R), (15, Cell::Gem(5)), (16, R)]);
+        assert_eq!(g.swap(16, 9).unwrap()[0].created, vec![(9, Cell::Special(0, Power::Bomb))]);
+    }
+
+    #[test]
+    fn mixed_colours_and_blockers_make_no_square() {
+        assert!(board(&[(0, R), (1, R), (7, R), (8, Cell::Gem(1))]).matches().is_empty());
+        assert!(board(&[(0, R), (1, R), (7, R), (8, Cell::Stone)]).matches().is_empty());
+        assert!(board(&[(0, R), (1, R), (7, R), (8, R)]).matches().len() == 4);
+        assert!(board(&[(5, R), (6, R), (12, R), (13, R)]).matches().len() == 4); // the right edge
+        assert!(board(&[(6, R), (7, R), (13, R), (14, R)]).matches().is_empty()); // wraps rows
+    }
+
+    #[test]
+    fn a_square_formed_by_falling_pieces_cascades() {
+        // clearing column 1 rows 4-6 drops R R from rows 2-3 beside column 0's R R: a square
+        let g1 = Cell::Gem(2);
+        let mut g = board(&[(35, R), (42, R), (15, R), (22, R), (29, g1), (36, g1), (44, g1)]);
+        let steps = g.swap(44, 43).unwrap();
+        assert!(steps.len() >= 2);
+        assert!([35, 36, 42, 43].iter().all(|i| steps[1].cleared.contains(i)), "{:?}", steps[1].cleared);
+    }
+
+    #[test]
     fn four_in_a_row_makes_a_line_clearer_where_the_swap_landed() {
         // row 0: R R _ R, with an R below the gap at (2,1); swap it up
         let mut g = board(&[(0, R), (1, R), (3, R), (9, R)]);
@@ -782,7 +878,7 @@ mod tests {
     #[test]
     fn a_spent_star_earns_no_rose_credit() {
         let l = parse("moves 5\ncolors 3\ngoal red 9\ngrid\n...\n...\n...\n").unwrap();
-        let mut g = Game::new(&l, 1);
+        let mut g = Game::new(&l, 2);
         g.cells = vec![Cell::Special(0, Power::Star), Cell::Gem(1), Cell::Gem(2), Cell::Gem(2), Cell::Gem(1), Cell::Gem(1), Cell::Gem(1), Cell::Gem(2), Cell::Gem(2)];
         g.swap(0, 1).unwrap();
         assert_eq!((g.cleared[0], g.goals[0].1), (0, 9));
@@ -802,5 +898,39 @@ mod tests {
         assert_eq!(g.cleared.iter().sum::<u32>() as usize, popped);
         assert_eq!((999 - g.goals[0].1, 999 - g.goals[1].1), (g.cleared[0], g.cleared[4]));
         assert_eq!(g.cleared[5], 0, "a 5-colour level never deals purple");
+    }
+
+    #[test]
+    fn fair_move_prefers_a_goal_four_match_over_a_plain_three() {
+        let l = parse("moves 5\ncolors 5\ngoal red 9\ngrid\n.........\n.........\n").unwrap();
+        let mut g = Game::new(&l, 1);
+        let r = |c: &[u8]| c.iter().map(|&c| Cell::Gem(c)).collect::<Vec<_>>();
+        g.cells = [r(&[2, 4, 3, 3, 2, 0, 1, 0, 0]), r(&[4, 3, 2, 1, 4, 2, 0, 4, 3])].concat();
+        assert!(g.legal_moves().first() == Some(&(1, 10)), "the plain 3-match comes first in scan order");
+        assert_eq!(g.fair_move(), Some((6, 15)), "the red 4-match wins");
+    }
+
+    #[test]
+    fn fair_move_counts_goal_gems_on_the_swapped_board() {
+        // a non-goal 3-match swaps the only red out (it must score 0 goal); the 4-match elsewhere is better
+        let l = parse("moves 5\ncolors 5\ngoal red 9\ngrid\n.........\n.........\n").unwrap();
+        let mut g = Game::new(&l, 1);
+        let r = |c: &[u8]| c.iter().map(|&c| Cell::Gem(c)).collect::<Vec<_>>();
+        g.cells = [r(&[4, 2, 3, 2, 4, 2, 4, 1, 2]), r(&[3, 3, 0, 4, 2, 1, 1, 2, 1])].concat();
+        assert!(g.legal_moves().contains(&(2, 11)));
+        assert_eq!(g.fair_move(), Some((7, 16)), "the red-out 3-match earns no goal credit");
+    }
+
+    #[test]
+    fn level_12_fair_move_makes_goal_progress() {
+        let l = lvl("0012.txt");
+        for seed in 0..10 {
+            let g = Game::new(&l, seed);
+            let left = Game::goal_left;
+            let (a, b) = g.fair_move().unwrap();
+            let mut t = g.clone();
+            t.swap(a, b).unwrap();
+            assert!(left(&t) < left(&g), "seed {seed}");
+        }
     }
 }

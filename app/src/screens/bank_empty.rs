@@ -1,0 +1,61 @@
+//! "BankEmpty" (#363, #406, from main.rs).
+use super::*;
+
+/// The line under "go focus": `m` minutes and what they pay.
+fn head_line(m: u32, rate: u16) -> String {
+    format!("{m} min · {}", coven_meta::focus::moves_for(m, rate))
+}
+
+/// "BankEmpty" (#363): the board waits under chibi Bumbleina while she asks you to focus with her. Never a fail.
+/// "Focus together" goes to FocusSetup and the garden charm to Main, both keeping the board.
+pub(crate) fn draw(jw: &Jewels, bee: crate::chibi::Art, save: &coven_meta::Save) -> Option<Event> {
+    let k = Mock::new();
+    let m = k.m;
+    scrim(jw, &k);
+    backdrop(SCRIM.with_alpha(0.55)); // no card, so the board sits further back
+    popup_frame(k.r(14.0, 136.0, 362.0, 600.0), m);
+    stage::part(1, k.r(24.0, 168.0, 150.0, 250.0));
+    chibi::draw(bee, chibi::Act::BankEmpty, k.r(10.0, 169.0, 166.0, 167.0));
+    let say = k.r(186.0, 196.0, 190.0, 84.0);
+    stage::part(2, say);
+    let first = !coven_meta::wake::woken(save, coven_meta::wake::Wake::Moon);
+    let words: &[&str] = if first { &["let's gather starlight!"] } else { &["out of moves!", "focus with me?"] };
+    screens::cloud(&k, say, words, say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)));
+    stage::part(3, k.r(95.0, 455.0, 200.0, 70.0));
+    text(Style::PopupTitle, "go focus", k.p(195.0, 482.0), 0.5);
+    text(Style::Body.px(14.0 * m).tint(LABEL), "the board waits right here", vec2(k.p(195.0, 0.0).x, k.p(0.0, 512.0).y), 0.5);
+    // "25 min · 25" and the moves sigil: the length FocusSetup opens on and what it pays, no bonuses
+    stage::part(4, k.r(95.0, 522.0, 200.0, 30.0));
+    let head = &head_line(super::focus_setup::last_length(save), save.pay_rate);
+    let hw = measure(Style::Label.px(13.0 * m), head);
+    let x = k.p(195.0, 0.0).x - (hw + 26.0 * m) / 2.0;
+    text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.8)), head, vec2(x + hw / 2.0, k.p(0.0, 540.0).y), 0.5);
+    icon::draw(Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m, WHITE);
+    let focus = k.r(36.0, 580.0, 318.0, 62.0);
+    stage::part(5, focus);
+    let at = focus.center();
+    let focus = Plate::new(focus, "focus together", Gem::VIOLET).draw(jw);
+    if first && save.tutorial {
+        ui::control::hand(at + vec2(110.0, 6.0) * m, 34.0 * m);
+    }
+    let mut garden = false;
+    if coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden) {
+        let gp = screens::garland(k.p(120.0, 674.0), k.p(270.0, 674.0), 12.0 * m, 10, 5, m);
+        stage::part(6, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
+        garden = Charm::new(CharmKind::Leaf, gp(0.5), 26.0 * m, "garden").draw(jw).tapped;
+    }
+    if cfg!(not(target_os = "android")) {
+        text(Style::Small.px(11.0 * m).tint(DEV_NOTE.with_alpha(0.5)), "dev: G gives 10 moves", vec2(k.p(195.0, 0.0).x, k.p(0.0, 822.0).y), 0.5);
+    }
+    let home = RoundButton::back(k.p(44.0, 166.0)).draw(jw);
+    [(focus.tapped, Event::OpenFocus), (garden, Event::Garden), (home.tapped, Event::Back)].into_iter().find(|&(t, _)| t).map(|(_, e)| e)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_line_says_what_a_focus_pays() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(super::head_line(25, 10), "25 min · 25");
+    }
+}

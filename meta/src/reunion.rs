@@ -9,12 +9,12 @@ pub const GIFT: u32 = crate::bonus::RETURN;
 
 /// (diary line, the trinket it saved). Templates for `copy::Bumbleina::fill`.
 pub const ENTRIES: [(&str, &str); 6] = [
-    ("the garden kept your buds safe. I found a shiny button by the moon pond and saved it for you!", "shiny button"),
-    ("a cloud-bunny came to nap in the garden! I found a star-shaped pebble and kept it in my pocket for you.", "star pebble"),
-    ("I told the buds all about you. then I found a tiny silver bell in the moss, just for you!", "silver bell"),
-    ("the stars twinkled extra bright while you were out. a moon moth left a feather, so I saved it for you!", "moth feather"),
-    ("everything waited, cosy and safe. I found a ribbon tangled in the sweet peas and tied a bow for you!", "pink ribbon"),
-    ("I practised a new spell and it made a little glass marble. it's yours!", "glass marble"),
+    ("the garden kept your buds safe. i found a shiny button by the moon pond and saved it for you!", "shiny button"),
+    ("a cloud-bunny came to nap in the garden! i found a star-shaped pebble and kept it in my pocket for you.", "star pebble"),
+    ("i told the buds all about you. then i found a tiny silver bell in the moss, just for you!", "silver bell"),
+    ("the stars twinkled extra bright while you were out. a moon moth left a feather, so i saved it for you!", "moth feather"),
+    ("everything waited, cosy and safe. i found a ribbon tangled in the sweet peas and tied a bow for you!", "pink ribbon"),
+    ("i practised a new spell and it made a little glass marble. it's yours!", "glass marble"),
 ];
 
 /// The screen's other words, kept here so the copy test sees them.
@@ -23,7 +23,7 @@ pub const FROM: &str = "from {name}'s diary";
 pub const GIFT_WAITS: &str = "comes with your next focus";
 pub const GIFT_PAID: &str = "in your bank";
 pub const GO: &str = "To the Garden";
-pub const TRINKET_LINE: &str = "it's yours to keep ✨";
+pub const TRINKET_LINE: &str = "{they} saved it just for you ✨";
 
 /// What the "+N moves" locket on Reunion says when tapped: waiting while the gift is due, else already paid (#470).
 pub fn reunion_gift_line(return_due: bool) -> &'static str {

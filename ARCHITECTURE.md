@@ -11,15 +11,15 @@ core/               coven-core: board rules. No dependencies, no rendering, no I
   examples/winrate  prints the bot win rate for level files
 levels/NNNN.txt     one level per file, hand-edited or saved by the editor, committed to git
 meta/               coven-meta: move bank + versioned save struct (serde). Pure: no I/O, no clock.
-app/                starshinesigils: macroquad binary, play mode, plus desktop-only editor (E) and Bumbleina rig preview (B: hold T to talk, O for outfit)
+app/                starshinesigils: macroquad binary, play mode, plus a desktop-only editor (E)
   src/lib.rs        Android only: includes main.rs so the crate builds as a cdylib
   src/log.rs        play log (events.log on the device), its upload, and the stats screen's numbers
   src/store.rs      the save file: save.json in platform::files_dir(), temp file + rename
   src/platform.rs   phone calls (files_dir, schedule_bell, cancel_bell) via JNI into MainActivity; desktop stand-ins
   src/screen.rs     the `Screen` enum, `next()` (the pure route table) and `route()` (adds the play lock and bonus-roll checks), tested
-  src/screens/      one module per Focus, Home, Care and First-run screen (FocusSetup … StarterGift)
+  src/screens/      one module per Focus, Home, Care and First-run screen (FocusSetup … Onboard)
   src/jewel.rs      piece art: procedural sigils (glowing shape, star edges, rune inside), stardust, idle clocks
-app/fonts/          Mystery Quest (body text everywhere), Cinzel Decorative Bold, Pacifico; all SIL OFL with licences beside them, all compiled into the binary
+app/fonts/          Mystery Quest (Display), Grandstander (Body), and her three handwritings Schoolbell, Hi Melody, Gochi Hand (Voice, #647); SIL OFL (Schoolbell: Apache 2.0) with licences beside them, all compiled into the binary
 app/audio/          music and sound effects (ACE-Step, Stable Audio 3; LICENCES.md beside them), compiled in; played by name through app/src/sfx.rs
 design/             art and content notes: sigils.md (current pieces), runes-v1.md (earlier outline runes), plants.md (plant table), ui/ (screen spec, mockups and reference PNGs; see ui/README.md)
 tools/receiver/     homeserver play-log receiver (stdlib Python + SQLite) and its systemd unit
@@ -36,7 +36,7 @@ build-android.sh    cross-compiles the .so, builds the APK with Gradle, installs
 - **The renderer only animates.** `Game::swap` returns `Vec<Step>`, one per cascade wave (`cleared`, then `falls` as (from, to), then `spawned`). The app plays these back and then draws `game.cells`. Game logic never lives in `app`.
 - **Cells are row-major indices** (`i = y * w + x`) everywhere.
 - **Gravity passes through holes.** Gems drop to the lowest open slot in their column, ignoring holes, so every part of a shaped board refills.
-- **App screens:** the `Screen` enum in `app/src/screen.rs`: Main (the garden, the start screen), LevelStart, Play, Pause, Win, OutOfMoves, BankEmpty, Settings, Stats, Edit and Rig (desktop only), plus a module in `screens/` each for FocusSetup, FocusRun, FocusDone, PotSheet, Bloom, Feed, Herbarium, Journal, Reunion, Create and StarterGift. `main.rs` keeps the loop, the board screens and shared drawing.
+- **App screens:** the `Screen` enum in `app/src/screen.rs`: Main (the garden, the start screen), LevelStart, Play, Pause, Win, OutOfMoves, BankEmpty, Settings, Stats, Edit (desktop only), plus a module in `screens/` each for FocusSetup, FocusRun, FocusDone, Feed, Herbarium, Journal, Reunion, Create and Onboard (first launch), and since #406 Main, LevelStart, the board and its HUD, Pause, Win, OutOfMoves, BankEmpty, Settings, Edit and the gallery too. `main.rs` keeps the loop, routing, saving, audio and test hooks; the house frame (`Mock`, `sv`, `star_edge`) is `ui/frame.rs` and goal art `ui/goal.rs`.
 
 ## Level format
 ```
@@ -82,6 +82,7 @@ Run it with `cargo run --release --example winrate -- levels/*.txt`.
 - **One-time setup on this machine:** user-level `rustup` in `~/.cargo/bin` with target `aarch64-linux-android`; NDK r25c at `~/Android/Sdk/ndk/25.2.9519653` (only its clang linker is used); SDK platform 35 and build-tools 36.0.0 in `~/Android/Sdk`; JDK 21 (system). The Gradle wrapper (8.10.2, AGP 8.7.3) downloads Gradle itself.
 - **16 KB pages:** the script links with `max-page-size=16384`. Without it, Android 15+ phones show a "not 16 KB compatible" dialog on every launch.
 - **Signing:** debug key only. The first install of this build replaced the old cargo-quad-apk app, which had a different key (uninstalled first).
+- **Keystore backups:** `~/.android/debug.keystore` is backed up in the Vital-Records vault (`Android Keys/match3-android-debug.keystore`) and on the homeserver (`~/backups/android/match3-android-debug.keystore`).
 - **Settings:** `minSdk 26`, `compileSdk`/`targetSdk 35`, arm64 only, package `dev.pixie.starshinesigils`.
 
 ### The phone (for the bell, issue #16)

@@ -2,8 +2,10 @@
 //! separate layers (lean, rise/fall, squash) each on its own uneven clock, clocks differ
 //! per jewel so nothing moves in step, wind up before big moves, hold poses.
 use coven_core::Power;
+use crate::ui::local::Local;
 use macroquad::prelude::*;
-use crate::stage::{draw_line, draw_mesh, draw_poly, draw_poly_lines, draw_rectangle, draw_triangle};
+use crate::stage::{draw_line, draw_mesh, draw_poly, draw_poly_lines, draw_triangle};
+use crate::ui::icon::{self, Icon, Phase};
 use std::f32::consts::TAU;
 
 /// Sides for a circle of radius `r` px whose flats stay under a quarter pixel: macroquad's own
@@ -23,6 +25,7 @@ pub fn draw_circle_lines(x: f32, y: f32, r: f32, thickness: f32, color: Color) {
 mod circle_tests {
     #[test]
     fn side_count_follows_the_radius_within_bounds() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(super::sides(0.5), 12);
         assert_eq!(super::sides(-100.0), super::sides(100.0));
         assert_eq!(super::sides(100.0), 45); // ceil(pi * sqrt(200))
@@ -33,8 +36,35 @@ mod circle_tests {
 const fn hex(h: u32) -> Color {
     Color::new(((h >> 16) & 255) as f32 / 255.0, ((h >> 8) & 255) as f32 / 255.0, (h & 255) as f32 / 255.0, 1.0)
 }
-pub const GEMS: [Color; 6] = [hex(0xff6f91), hex(0xffa45c), hex(0xffd85c), hex(0x6fdc8c), hex(0x6cb8ff), hex(0xb98cff)];
-pub const LIGHT: [Color; 6] = [hex(0xffe1ea), hex(0xffe9d4), hex(0xfff6cf), hex(0xdcf8e4), hex(0xdcefff), hex(0xefe4ff)];
+pub const GEMS: [Color; 6] = [hex(0xff6f91), hex(0xff8a3d), hex(0xffe85c), hex(0x6fdc8c), hex(0x6cb8ff), hex(0xb98cff)];
+pub const LIGHT: [Color; 6] = [hex(0xffe1ea), hex(0xffe3d4), hex(0xfff8cf), hex(0xdcf8e4), hex(0xdcefff), hex(0xefe4ff)];
+#[cfg(test)]
+mod gem_colour_tests {
+    use super::{Color, GEMS};
+    fn lab(c: Color) -> [f32; 3] {
+        let lin = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        let (r, g, b) = (lin(c.r), lin(c.g), lin(c.b));
+        let xyz = [
+            (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047,
+            0.2126 * r + 0.7152 * g + 0.0722 * b,
+            (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883,
+        ];
+        let f = |t: f32| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
+        let [x, y, z] = xyz.map(f);
+        [116.0 * y - 16.0, 500.0 * (x - y), 200.0 * (y - z)]
+    }
+    #[test]
+    fn every_pair_of_gems_is_far_apart_in_colour() {
+        let _serial = crate::ui::local::serial();
+        for (i, &gi) in GEMS.iter().enumerate() {
+            for (j, &gj) in GEMS.iter().enumerate().skip(i + 1) {
+                let (a, b) = (lab(gi), lab(gj));
+                let de = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+                assert!(de >= 44.0, "gems {i} and {j} are only dE76 {de:.1} apart");
+            }
+        }
+    }
+}
 /// The piece's body: (sides, rotation°, size). 0 sides = circle. Shape is the first cue.
 pub const SHAPES: [(u8, f32, f32); 6] = [(0, 0.0, 1.0), (4, 45.0, 1.22), (3, -90.0, 1.3), (6, 0.0, 1.1), (4, 0.0, 1.25), (5, -90.0, 1.15)];
 
@@ -91,7 +121,7 @@ pub fn keys(u: f32, k: &[(f32, f32)]) -> f32 {
     for w in k.windows(2) {
         let ((a, va), (b, vb)) = (w[0], w[1]);
         if u <= b {
-            let s = if b > a { (u - a) / (b - a) } else { 1.0 };
+            let s = if b > a { ((u - a) / (b - a)).clamp(0.0, 1.0) } else { 1.0 };
             return va + (vb - va) * s * s * (3.0 - 2.0 * s);
         }
     }
@@ -133,10 +163,8 @@ impl Default for Pose {
 /// split every gem into several draw calls (about 1,700 a frame on the board).
 fn fill_glow(m: &mut Mesh, p: Vec2, r: f32, c: Color) {
     const RINGS: [f32; 3] = [0.3, 0.62, 1.0];
-    thread_local! {
-        // the indices depend only on the segment count, so each is built once
-        static INDICES: std::cell::RefCell<[Vec<u16>; 25]> = std::cell::RefCell::new(std::array::from_fn(|_| Vec::new()));
-    }
+    // the indices depend only on the segment count, so each is built once
+    static INDICES: Local<[Vec<u16>; 25]> = Local::new([const { Vec::new() }; 25]);
     let segs = ((r / 3.0) as usize).clamp(8, 24); // a few-pixel sparkle needs no more than an octagon
     m.vertices.clear();
     m.vertices.push(Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, c));
@@ -171,9 +199,7 @@ impl Jewels {
     }
 
     pub fn glow(&self, p: Vec2, r: f32, c: Color) {
-        thread_local! {
-            static SCRATCH: std::cell::RefCell<Mesh> = const { std::cell::RefCell::new(Mesh { vertices: Vec::new(), indices: Vec::new(), texture: None }) };
-        }
+        static SCRATCH: Local<Mesh> = Local::new(Mesh { vertices: Vec::new(), indices: Vec::new(), texture: None });
         SCRATCH.with_borrow_mut(|m| {
             fill_glow(m, p, r, c);
             draw_mesh(m);
@@ -440,7 +466,7 @@ impl Jewels {
             if i == 0 {
                 let m = moons.len();
                 for (j, &(x, glint)) in moons.iter().enumerate() {
-                    moon(self, vec2(x, p1.y), step * 0.18, moon_phase(j, m), j * 2 + 1 > m, c, glint);
+                    moon(vec2(x, p1.y), step * 0.18, Phase { lit: moon_phase(j, m), waning: j * 2 + 1 > m }, c, glint);
                 }
             }
         }
@@ -454,29 +480,9 @@ fn moon_phase(i: usize, m: usize) -> u8 {
     1 + (3.0 * (1.0 - from_mid)).round() as u8
 }
 
-/// A dark disc with a white rim and a lavender glow; `phase` 4 is full, less is a crescent lit on its right (or left if `waning`).
-/// `glint` (1 fading to 0) brightens the glow and grows a white sparkle over it.
-fn moon(jw: &Jewels, at: Vec2, r: f32, phase: u8, waning: bool, glow: Color, glint: f32) {
-    let mut g = glow;
-    g.a = 0.45 + 0.35 * glint;
-    jw.glow(at, r * 1.9, g);
-    draw_circle(at.x, at.y, r, Color::new(0.14, 0.10, 0.33, 1.0));
-    let lit = Color::new(1.0, 0.965, 0.784, 1.0);
-    if phase >= 4 {
-        draw_circle(at.x, at.y, r, lit);
-    } else {
-        // thin strips between the limb and the terminator ellipse (rx shrinks as the phase grows)
-        let (side, e) = (if waning { -1.0 } else { 1.0 }, 1.0 - phase as f32 / 2.2);
-        let n = 24;
-        let h = 2.0 * r / n as f32;
-        for s in 0..n {
-            let dy = -r + (s as f32 + 0.5) * h;
-            let w = (r * r - dy * dy).sqrt();
-            let (a, b) = (w * e * side, w * side);
-            draw_rectangle(at.x + a.min(b), at.y + dy - h * 0.5, (b - a).abs(), h + 0.3, lit);
-        }
-    }
-    draw_circle_lines(at.x, at.y, r, (r * 0.18).max(1.0), WHITE);
+/// The kit's moon in a `glow`; `glint` (1 fading to 0) brightens the glow and grows a white sparkle over it.
+fn moon(at: Vec2, r: f32, phase: Phase, glow: Color, glint: f32) {
+    icon::draw(Icon::Moon(phase), at, 2.0 * r, glow.with_alpha(0.45 + 0.35 * glint));
     if glint > 0.0 {
         sparkle(at, 0.6 * r * (1.0 - glint), 0.0, Color::new(1.0, 1.0, 1.0, glint));
     }
@@ -539,8 +545,7 @@ pub fn pearl(p: Vec2, r: f32) {
 /// Design prototype (D12 mock): SIGILS_NOSPARK hides loose sparkles; frame studs set KEEP_SPARK while they draw.
 pub static KEEP_SPARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn no_spark() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("SIGILS_NOSPARK").is_ok())
+    crate::dev::dev().nospark.is_some() && crate::store::test_bank().is_some()
 }
 /// A sparkle that means something (a lit star, a glyph): drawn even under SIGILS_NOSPARK.
 pub fn sparkle_keep(p: Vec2, size: f32, rot_deg: f32, c: Color) {
@@ -573,13 +578,17 @@ pub struct Dust {
     /// Index of the goal this mote counts toward; None = it just sparkles out.
     pub goal: Option<usize>,
     pub spin: f32,
+    /// False for a mote that only shows mana (#662): it flies to its gauge but fills nothing.
+    pub tally: bool,
 }
 
+pub const MOTES_PER_GEM: u32 = 7;
+
 pub fn burst(p: Vec2, r: f32, color: Color, goal: Option<usize>, out: &mut Vec<Dust>) {
-    for _ in 0..7 {
+    for _ in 0..MOTES_PER_GEM {
         let a = rand::gen_range(0.0, TAU);
         let speed = rand::gen_range(3.0, 7.5) * r;
-        out.push(Dust { pos: p, vel: vec2(a.cos(), a.sin() - 0.5) * speed, color, age: 0.0, goal, spin: rand::gen_range(0.0, 90.0) });
+        out.push(Dust { pos: p, vel: vec2(a.cos(), a.sin() - 0.5) * speed, color, age: 0.0, goal, spin: rand::gen_range(0.0, 90.0), tally: true });
     }
 }
 
@@ -596,7 +605,9 @@ pub fn step_dust(dust: &mut Vec<Dust>, targets: &[Vec2], dt: f32, u: f32) -> Vec
             let want = (target - d.pos).normalize_or_zero() * pull;
             d.vel = d.vel.lerp(want, (dt * 7.0).min(1.0));
             if d.pos.distance(target) < 14.0 * u {
-                arrived.push(g);
+                if d.tally {
+                    arrived.push(g);
+                }
                 return false;
             }
         } else {
@@ -624,13 +635,32 @@ pub fn draw_dust(dust: &[Dust], u: f32) {
 mod tests {
     use super::*;
     #[test]
+    fn a_display_mote_lands_without_filling_its_goal() {
+        let _serial = crate::ui::local::serial();
+        let mote = |tally| Dust { pos: vec2(0.0, 0.0), vel: Vec2::ZERO, color: WHITE, age: 1.0, goal: Some(0), spin: 0.0, tally };
+        let mut dust = vec![mote(false)];
+        assert!(step_dust(&mut dust, &[vec2(1.0, 0.0)], 0.01, 1.0).is_empty() && dust.is_empty());
+        let mut dust = vec![mote(true)];
+        assert_eq!(step_dust(&mut dust, &[vec2(1.0, 0.0)], 0.01, 1.0), [0]);
+    }
+    #[test]
+    fn keys_hold_the_first_value_before_the_first_key() {
+        let _serial = crate::ui::local::serial();
+        let k = [(0.3, 0.5), (1.0, 1.0)];
+        assert_eq!(keys(0.0, &k), 0.5);
+        assert_eq!(keys(0.1, &k), 0.5);
+    }
+
+    #[test]
     fn loop_env_is_zero_at_the_ends() {
+        let _serial = crate::ui::local::serial();
         assert!(loop_env(0.0).abs() < 1e-6 && loop_env(1.0).abs() < 1e-6);
         assert!((loop_env(0.5) - 1.0).abs() < 1e-6);
     }
 
     #[test]
     fn a_glow_is_one_soft_mesh_that_fades_to_nothing() {
+        let _serial = crate::ui::local::serial();
         for r in [2.0, 30.0, 200.0] {
             let mut m = Mesh { vertices: Vec::new(), indices: Vec::new(), texture: None };
             fill_glow(&mut m, vec2(10.0, 20.0), r, Color::new(1.0, 0.5, 0.2, 0.8));
@@ -646,12 +676,14 @@ mod tests {
     }
     #[test]
     fn moons_wax_to_full_in_the_middle() {
+        let _serial = crate::ui::local::serial();
         assert_eq!((0..7).map(|i| moon_phase(i, 7)).collect::<Vec<_>>(), [1, 2, 3, 4, 3, 2, 1]);
         assert_eq!(moon_phase(0, 1), 4);
         assert!((1..12).all(|m| (0..m).all(|i| (1..=4).contains(&moon_phase(i, m)))));
     }
     #[test]
     fn keys_hit_keyframes_and_clamp() {
+        let _serial = crate::ui::local::serial();
         let k = [(0.0, 1.0), (0.5, 3.0), (1.0, 2.0)];
         assert_eq!(keys(0.0, &k), 1.0);
         assert_eq!(keys(0.5, &k), 3.0);

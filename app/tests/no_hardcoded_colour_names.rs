@@ -1,16 +1,18 @@
-//! Guard (#383): colour names and the word for mana live in `coven_meta::garden` and nowhere else in the app's strings.
+//! Guard (#383, #444): colour names, the word for mana and for starshine live in `coven_meta::garden` and nowhere else in the app's strings.
 mod scan;
-use coven_meta::garden::{GEM_NAMES, MANA};
+use coven_meta::garden::{GEM_NAMES, MANA, STARSHINE_NAME};
 use scan::{literals, rs_files};
 use std::{fs, path::Path};
 
 /// (file suffix, exact literal): ids, not words the player reads.
-const ALLOWED: [(&str, &str); 5] = [
-    ("pot_sheet.rs", "green"),     // saved hint id; renaming it would re-show the hint
-    ("pot_sheet.rs", "pour-mana"), // sfx id
+const ALLOWED: [(&str, &str); 7] = [
+    ("wrapping.rs", "../../../../art/luck/gift-mint.png"), // names of the selected art assets
+    ("wrapping.rs", "../../../../art/luck/gift-mint-plain.png"),
     ("garden.rs", "pour-mana"),    // sfx id (watering)
     ("caves.rs", "pour-mana"),     // sfx id (a nook started or helped)
-    ("main.rs", "SIGILS_MINT"),    // desktop-testing env var
+    ("dev.rs", "SIGILS_MINT"),     // desktop-testing env var
+    ("settings.rs", "starshine sigils · v{}"), // the game's title, not the currency
+    ("main.rs", "Starshine Sigils"), // the game's title
 ];
 
 /// The banned word in `lit`, ignoring `{name}` placeholders, which are variables.
@@ -25,7 +27,7 @@ fn banned_word(lit: &str) -> Option<&'static str> {
         }
     }
     let words: Vec<&str> = text.split(|c: char| !c.is_alphabetic()).collect();
-    GEM_NAMES.iter().copied().chain([MANA, "purple", "green"]).find(|b| words.contains(b))
+    GEM_NAMES.iter().copied().chain([MANA, STARSHINE_NAME, "purple", "green"]).find(|b| words.contains(b))
 }
 
 /// Every hit in `src` as "line: literal has word".

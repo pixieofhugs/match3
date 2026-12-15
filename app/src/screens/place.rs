@@ -1,8 +1,8 @@
 //! The shape every place screen shares (the Garden #408, then the Barn #438): a header with the place's mana, a hero
-//! arch in the house star frame, a name plaque under it, a picker row of gem lockets, a rising ribbon, and the pantry
+//! arch in the house star frame, a name plaque under it, a picker row of gem lockets, a rising plate, and the pantry
 //! locket where the place's goods land. Only the hero's contents and the moment differ between places.
 use super::*;
-use std::cell::Cell;
+use crate::ui::local::Local;
 
 /// Smoothstep.
 pub fn ease(u: f32) -> f32 {
@@ -19,23 +19,34 @@ pub fn pop(t: f32, t0: f32, dur: f32) -> f32 {
     1.0 + 2.70158 * (u - 1.0).powi(3) + 1.70158 * (u - 1.0).powi(2)
 }
 
-/// Seconds since the screen opened (`since` is `get_time()` at that moment), for the lockets blooming in one by one and
-/// the plant popping in.
-pub fn opened(since: &Cell<f64>) -> f32 {
-    (get_time() - since.get()) as f32
+/// A place's opening clock: when it opened (a launch straight into it counts as long ago, so it shows settled), the
+/// desktop-shot holds on that opening (SIGILS_PAGE_T) and on its moment (SIGILS_*MOMENT).
+pub struct PlaceClock {
+    pub open: f64,
+    pub held: Option<f32>,
+    pub pinned: Option<f32>,
 }
 
-/// The header: the back locket at x 40, the title centred, and the board's rune of the place's mana with its count at
-/// the right. True when back is tapped.
-pub fn header(jw: &Jewels, k: &Mock, title: &str, mana: u8, n: u32, now: f32) -> bool {
-    let m = k.m;
-    let back = corner_btn(jw, k.p(40.0, 45.0), 21.0 * m, Glyph::Back, m);
-    text(Style::ScreenTitle, title, k.p(195.0, 56.0), 0.5);
-    let rune = k.p(326.0, 45.0);
-    jw.glow(rune, 30.0 * m, fade(LIGHT_OF[mana as usize], 0.35 + 0.1 * (now * 2.0).sin()));
-    jw.draw(mana, rune, 14.0 * m, now, 0, Pose::default());
-    text(Style::Body.px(20.0 * m).tint(SILVER), &n.to_string(), vec2(k.p(352.0, 45.0).x, k.p(0.0, 52.0).y), 0.5);
-    back
+impl PlaceClock {
+    pub const fn new() -> Self {
+        Self { open: -9.0, held: None, pinned: None }
+    }
+
+    /// The place is opening now (or held `held` seconds in, for shots).
+    pub fn open(&mut self, held: Option<f32>) {
+        self.open = get_time();
+        self.held = held;
+    }
+
+    /// Seconds since the place opened, for the lockets blooming in one by one and the plant popping in.
+    pub fn elapsed(&self) -> f32 {
+        self.held.unwrap_or_else(|| (get_time() - self.open) as f32)
+    }
+
+    /// Desktop testing: holds the moment `t` seconds in, to shoot it.
+    pub fn pin(&mut self, t: f32) {
+        self.pinned = Some(t);
+    }
 }
 
 /// Fills the lancet `pts` of hero `r` with `colour_at` (a colour for each point of the arch), as a fan from the centre.
@@ -54,13 +65,13 @@ pub fn hero_frame(jw: &Jewels, pts: &[Vec2], gem: usize, m: f32, now: f32) {
     outline(pts, 9.0 * m, fade(OUTLINE, 0.9 * th));
     star_path(pts, m, 1.0, 4242, now, 0.0, th);
     let apex = pts[16]; // the lancet's tip
-    jw.glow(apex, 16.0 * m, fade(LIGHT_OF[gem], 0.7 * th));
+    jw.glow(apex, 16.0 * m, fade(LIGHT[gem], 0.7 * th));
     draw_poly(apex.x, apex.y + 2.0 * m, 3, 7.5 * m * th, -90.0, OUTLINE);
     draw_poly(apex.x, apex.y + 2.0 * m, 3, 6.0 * m * th, -90.0, GEMS[gem]);
 }
 
 /// The name plaque: a little painted board hung on the arch `r`'s foot, the name in her script, one line under it.
-pub fn plaque(r: Rect, name: &str, line: &str, m: f32, now: f32) {
+pub fn plaque(r: Rect, name: &str, line: &str, m: f32) {
     let pc = vec2(r.center().x, r.bottom() + 6.0 * m);
     let pw = measure(Style::Speech.px(17.0 * m), name) + 34.0 * m;
     let pr = Rect::new(pc.x - pw / 2.0, pc.y - 2.0 * m, pw, 30.0 * m);
@@ -71,7 +82,6 @@ pub fn plaque(r: Rect, name: &str, line: &str, m: f32, now: f32) {
     rrect_fill(pr, 8.0 * m, |u| mix(PARCHMENT, SIGN_FOOT, u));
     draw_line(pr.x + 6.0 * m, pr.y + pr.h * 0.5, pr.x + 10.0 * m, pr.y + pr.h * 0.5, 1.0 * m, fade(SIGN_NAIL, 0.6));
     text(Style::Speech.px(17.0 * m).tint(PLUM), name, vec2(pc.x, pr.y + 21.0 * m), 0.5);
-    jewel::sparkle(vec2(pr.right() - 4.0 * m, pr.y + 3.0 * m), 6.0 * m * (0.6 + 0.4 * (now * 2.3).sin()), 0.0, WHITE);
     text(Style::Caption.px(12.0 * m).tint(fade(LABEL, 0.9)), line, vec2(r.center().x, pr.bottom() + 20.0 * m), 0.5);
 }
 
@@ -85,33 +95,111 @@ pub fn progress_ring(c: Vec2, r: f32, gem: usize, f: f32, m: f32) {
     }
 }
 
-/// A sleeping slot in the picker: a crescent moon in a dim locket, captioned with the level `lv` it wakes at; a tap
+/// A sleeping slot in the picker: a crescent moon in a dim locket, captioned with when it wakes (`when`, "moon 6" in gold); a tap
 /// says `why`.
-pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, lv: u32, why: &str, m: f32) {
+pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, when: &str, moon: bool, why: &str, m: f32) {
     locket(jw, c, r, m, 0.6, None, false);
     draw_circle(c.x, c.y, r - 3.0 * m, fade(NIGHT_FACE, 0.9));
-    draw_circle(c.x - 4.0 * m, c.y - 3.0 * m, 9.0 * m, fade(SILVER_PALE, 0.55));
-    draw_circle(c.x + 1.0 * m, c.y - 6.0 * m, 8.0 * m, NIGHT_FACE);
-    caption(c, r, &format!("lv {lv}"), false, 0.6, m);
+    icon::draw(Icon::Moon(icon::Phase::CRESCENT), c, 18.0 * m, BLANK);
+    caption_in(c, r, when, if moon { fade(LAMP, 0.9) } else { fade(LABEL, 0.6) }, f32::INFINITY, m); // her moon is gold (#879)
     blocked(round_hit(c, r + 10.0 * m), why);
+}
+
+/// The opening (`get_time()`) whose first tap is logged: one `place_first_tap` per visit.
+static FIRST_TAP: Local<f64> = Local::new(f64::NAN);
+
+/// Logs `place_first_tap` on the first tap after the place opened at `open` (`get_time()`), once per visit (#734).
+/// `was_locket` is 1 when the tap hit one of the picker's `lockets` (centre and drawn radius, hit as in `sleeping`).
+pub fn first_tap(open: f64, lockets: impl IntoIterator<Item = (Vec2, f32)>, m: f32) {
+    let on = |p| on_locket(p, lockets, m);
+    if let Some(line) = first_tap_line(FIRST_TAP.get(), open, pressed().then(|| (get_time(), on(pointer())))) {
+        FIRST_TAP.set(open);
+        crate::log::log("place_first_tap", &line);
+    }
+}
+
+fn on_locket(p: Vec2, lockets: impl IntoIterator<Item = (Vec2, f32)>, m: f32) -> bool {
+    lockets.into_iter().any(|(c, r)| round_hit(c, r + 10.0 * m).contains(p))
+}
+
+/// The `place_first_tap` fields for a `tap` (when, whether on a locket) on the visit opened at `open`, unless `logged` it.
+fn first_tap_line(logged: f64, open: f64, tap: Option<(f64, bool)>) -> Option<String> {
+    let (at, locket) = tap.filter(|_| logged != open)?;
+    Some(format!("secs={:.1} was_locket={}", at - open, locket as u8))
 }
 
 /// A picker locket's caption under it.
 pub fn caption(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32) {
-    text(Style::Caption.px(12.0 * m).tint(fade(if on { SILVER } else { LABEL }, dim)), s, vec2(c.x, c.y + r + 22.0 * m), 0.5);
+    caption_fit(c, r, s, on, dim, m, f32::INFINITY);
 }
 
-/// The ribbon at the bottom left, 20, 736, 206 by 52, rising into place `e` seconds after the screen opened, its label
-/// shrunk to clear the notches. Shown only when there is something to do; never dimmed. True when tapped.
-pub fn ribbon(jw: &Jewels, k: &Mock, label: &str, e: f32, now: f32) -> bool {
-    let m = k.m;
-    let r = k.r(20.0, 736.0, 206.0, 52.0);
-    let rise = (1.0 - ease((e - 1.0) / 0.35)) * 40.0 * m;
-    if e <= 1.0 {
-        return false;
+/// `caption` shrunk to fit `w` screen px, for a row of captions on a pitch.
+pub fn caption_fit(c: Vec2, r: f32, s: &str, on: bool, dim: f32, m: f32, w: f32) {
+    caption_in(c, r, s, fade(if on { SILVER } else { LABEL }, dim), w, m);
+}
+
+fn caption_in(c: Vec2, r: f32, s: &str, tint: Color, w: f32, m: f32) {
+    text(Style::Caption.px(12.0 * m).fit(s, w).tint(tint), s, vec2(c.x, c.y + r + 22.0 * m), 0.5);
+}
+
+/// How far the ghost finger has glided (0..1) `e` seconds after the screen opened: a 1.2 s glide from 1.2 s, again every 4 s.
+fn ghost_at(e: f32) -> Option<f32> {
+    let u = (e - 1.2).max(-1.0) % 5.2 / 1.2;
+    (0.0..1.0).contains(&u).then_some(u)
+}
+
+/// The ghost finger (#768): a soft `LAMP` trail gliding left to right across the ready lockets at `spots`, so a place
+/// with no harvest button shows its sweep. Wordless; callers stop drawing it once the player has swept (`Save::swiped`).
+pub fn ghost(jw: &Jewels, spots: &[Vec2], e: f32, m: f32, now: f32) {
+    let Some(u) = ghost_at(e).filter(|_| !spots.is_empty()) else { return };
+    let (a, b) = spots.iter().fold((spots[0], spots[0]), |(a, b), &p| (if p.x < a.x { p } else { a }, if p.x > b.x { p } else { b }));
+    let (a, b) = if a.x == b.x { (a - vec2(30.0 * m, 0.0), b + vec2(30.0 * m, 0.0)) } else { (a, b) }; // one locket: glide across it
+    let env = (u * std::f32::consts::PI).sin();
+    // one bright head (a warm glow round a white core) and two sparkles trailing it, so it reads as light, not a smear
+    let at = |t: f32, i: f32| a.lerp(b, ease(t.max(0.0))) + vec2(0.0, 4.0 * m * (now * 9.0 + i).sin());
+    let q = at(u, 0.0);
+    jw.glow(q, 36.0 * m, fade(LAMP, 0.85 * env));
+    jw.glow(q, 9.0 * m, fade(WHITE, 0.95 * env));
+    for i in 1..=2 {
+        jewel::sparkle(at(u - i as f32 * 0.08, i as f32), (18.0 - i as f32 * 5.0) * m, now * 90.0, fade(WHITE, 0.8 * env));
     }
-    ribbon_btn(jw, Rect::new(r.x, r.y + rise, r.w, r.h), label, Style::Ribbon.px(17.0 * m).fit(label, r.w - 52.0 * m), m, now, true); // shrunk to clear the notches
-    tapped(r)
+}
+
+/// The plate at the bottom left, 20, 736, 252 by 52 (wide enough for "cook pumpkin soup again" at near full size), lit
+/// in `gem`, the mana it spends, and rising into place from 0.4 s after the screen opened. Shown only when there is
+/// something to do, in `state` (Normal, or Disabled when she cannot pay). True when tapped.
+pub fn plate(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32, state: State) -> bool {
+    plate_w(jw, k, label, gem, e, 252.0, state)
+}
+
+/// `plate` at mock width `w`, drawn and tapped alike: the Garden keeps 206 to clear its herbarium locket (x 233).
+pub fn plate_w(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32, w: f32, state: State) -> bool {
+    plate_at(jw, k, label, gem, e, 20.0, w, state)
+}
+
+/// `plate_w` from mock x `x`, for two plates side by side (the Caves' two uses of a crystal).
+#[allow(clippy::too_many_arguments)]
+pub fn plate_at(jw: &Jewels, k: &Mock, label: &str, gem: usize, e: f32, x: f32, w: f32, state: State) -> bool {
+    let r = k.r(x, 736.0, w, 52.0);
+    let rise = (1.0 - ease((e - 0.4) / 0.3)) * 40.0 * k.m;
+    e > 0.4 && Plate::new(Rect::new(r.x, r.y + rise, r.w, r.h), label, gem).state(state).draw(jw).tapped
+}
+
+/// The hero press after a tap at `since` (`get_time()`): (scale, side shift in mock px). 0.96 for 80 ms, and when the
+/// tap had nothing to do (`nothing`) a wiggle for 0.4 s.
+pub fn press(since: f64, nothing: bool) -> (f32, f32) {
+    let a = (get_time() - since) as f32;
+    let s = if (0.0..0.08).contains(&a) { 0.96 } else { 1.0 };
+    (s, if nothing && (0.0..0.4).contains(&a) { (a * 45.0).sin() * 5.0 * (1.0 - a / 0.4) } else { 0.0 })
+}
+
+/// The hero `r` as it is drawn: pressed down to 0.96 for 80 ms after a tap at `since` (`get_time()`), and, when that
+/// tap had nothing to do (`nothing`), a small wiggle for 0.4 s.
+pub fn pressed_hero(r: Rect, since: f64, nothing: bool) -> Rect {
+    let (s, dx) = press(since, nothing);
+    let dx = dx * r.w / 286.0;
+    let c = r.center();
+    Rect::new(c.x - r.w * s / 2.0 + dx, c.y - r.h * s / 2.0, r.w * s, r.h * s)
 }
 
 /// The pantry locket at `c` (radius 26 and swelling): `pic` draws a good inside (centre, width), `n` is how many it holds.
@@ -120,7 +208,7 @@ pub fn ribbon(jw: &Jewels, k: &Mock, label: &str, e: f32, now: f32) -> bool {
 pub fn pantry_locket(jw: &Jewels, c: Vec2, n: u32, landings: &[(f32, bool)], m: f32, now: f32, pic: &dyn Fn(Vec2, f32)) -> bool {
     let gulp = landings.iter().map(|&(a, _)| (1.0 - (a / 0.18).abs()).max(0.0)).fold(0.0, f32::max);
     let r = (26.0 + 5.0 * gulp) * m;
-    let tap = gem_locket(jw, c, r, 1, !landings.is_empty(), "", m, now, &|_| {});
+    let tap = Locket::new(c, r, 1).ring(!landings.is_empty()).draw(jw, &|_| {}).tapped;
     pic(c + vec2(0.0, 2.0 * m), 15.0 * m * (1.0 + 0.15 * gulp));
     text(Style::Label.px(13.0 * m).tint(LABEL), &format!("pantry \u{b7} {n}"), vec2(c.x, c.y + r + 22.0 * m), 0.5);
     for (j, &(a, counts)) in landings.iter().enumerate() {
@@ -137,4 +225,38 @@ pub fn pantry_locket(jw: &Jewels, c: Vec2, n: u32, landings: &[(f32, bool)], m: 
         }
     }
     tap
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_ghost_finger_glides_for_1_2_s_then_again_every_4_s() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(ghost_at(0.5), None);
+        assert_eq!(ghost_at(1.2), Some(0.0));
+        assert!(ghost_at(1.8).is_some_and(|u| (u - 0.5).abs() < 1e-4));
+        assert_eq!(ghost_at(3.0), None);
+        assert!(ghost_at(7.0).is_some_and(|u| (u - 0.5).abs() < 1e-3), "the second pass, 5.2 s on");
+    }
+
+    #[test]
+    fn the_first_tap_logs_once_a_visit() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(first_tap_line(f64::NAN, 10.0, None), None); // no tap yet
+        assert_eq!(first_tap_line(f64::NAN, 10.0, Some((13.25, true))).as_deref(), Some("secs=3.2 was_locket=1"));
+        assert_eq!(first_tap_line(10.0, 10.0, Some((14.0, false))), None); // this visit is already logged
+        assert_eq!(first_tap_line(10.0, 20.0, Some((21.0, false))).as_deref(), Some("secs=1.0 was_locket=0")); // a new visit
+    }
+
+    #[test]
+    fn a_tap_in_the_gap_between_lockets_is_not_a_locket_tap() {
+        let _serial = crate::ui::local::serial();
+        let cs = [(vec2(46.0, 648.0), 25.0), (vec2(120.0, 648.0), 25.0)];
+        assert!(on_locket(vec2(120.0, 680.0), cs, 1.0));
+        assert!(!on_locket(vec2(83.0, 648.0), cs, 1.0)); // midway, in the gap
+        assert!(on_locket(vec2(120.0, 686.0), [(vec2(120.0, 648.0), 29.0)], 1.0)); // 38 off the chosen locket
+        assert!(!on_locket(vec2(120.0, 686.0), cs, 1.0));
+    }
 }

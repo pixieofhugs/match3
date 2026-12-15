@@ -1,5 +1,5 @@
 // 26: thick clouds guarding frost · medium
-moves 25
+moves 18
 colors 5
 goal clouds
 goal frost

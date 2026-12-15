@@ -1,20 +1,16 @@
-//! "Create": name, pronouns, title, hair and outfit, on first run or from Settings (`editing`).
-//! `me` is the draft; Meet saves it to `save`, paying the starter gift the first time only.
+//! "Create": name, title (which sets her pronouns), outfit and handwriting, from Settings. First launch meets her in the story (onboard.rs),
+//! which types with the helpers here. `me` is the draft; Save meets her (`Save::meet`).
 use super::*;
-use coven_meta::copy::{Bumbleina, Pronouns, Title};
+use crate::ui::local::Local;
+use coven_meta::copy::{Bumbleina, Title};
 use coven_meta::Save;
-use std::cell::Cell;
 
-thread_local! {
-    /// The field being typed in: 0 name, 1-3 custom they/them/their.
-    static TYPING: Cell<Option<usize>> = const { Cell::new(None) };
-}
-const TITLES: [Title; 4] = [Title::Princess, Title::Prince, Title::Royal, Title::None];
-const BLANKS: [&str; 4] = ["Bumbleina", "they", "them", "their"];
-thread_local! {
-    /// Seconds until a held Backspace deletes again.
-    static REPEAT: Cell<f32> = const { Cell::new(0.0) };
-}
+/// The field being typed in: 0 the name.
+pub(super) static TYPING: Local<Option<usize>> = Local::new(None);
+pub(super) const TITLES: [Title; 4] = [Title::Princess, Title::Prince, Title::Royal, Title::None];
+pub(super) const BLANK: &str = "Bumbleina";
+/// Seconds until a held Backspace deletes again.
+static REPEAT: Local<f32> = Local::new(0.0);
 
 /// Deletes one whole character: joiners, variation selectors, skin tones, keycaps, tags and combining marks go with it, and a flag takes both its letters.
 // shortcut: a flag is paired from the right, so an odd run of regional indicators splits wrongly; fine for typed names.
@@ -36,6 +32,7 @@ fn pop_glyph(s: &mut String) {
 
 #[test]
 fn backspace_deletes_whole_glyphs() {
+    let _serial = crate::ui::local::serial();
     for (src, left) in [
         ("a👍🏽", "a"),
         ("a❤️", "a"),
@@ -52,32 +49,22 @@ fn backspace_deletes_whole_glyphs() {
     }
 }
 
-fn field(me: &mut Bumbleina, i: usize) -> &mut String {
-    match i {
-        0 => &mut me.name,
-        1 => &mut me.pronouns.they,
-        2 => &mut me.pronouns.them,
-        _ => &mut me.pronouns.their,
-    }
-}
-
 /// Starts or stops typing; on Android that shows or hides the soft keyboard.
-fn type_in(f: Option<usize>) {
+pub(super) fn type_in(f: Option<usize>) {
     TYPING.with(|t| t.set(f));
     #[cfg(target_os = "android")]
     macroquad::miniquad::window::show_keyboard(f.is_some());
 }
 
 /// Types the keys pressed this frame into the open field, or drops them when none is open.
-fn typing(me: &mut Bumbleina) {
-    let Some(f) = TYPING.with(Cell::get) else {
+pub(super) fn typing(me: &mut Bumbleina) {
+    if TYPING.get().is_none() {
         while get_char_pressed().is_some() {}
         return;
-    };
+    }
     let m = Mock::new().m;
-    // name: inside the box; a pronoun: 8 characters
-    let fits = |t: &str| t.chars().count() <= 16 && if f == 0 { measure(Style::SpeechLarge.px(19.0 * m), t) <= 316.0 * m } else { t.chars().count() <= 8 };
-    if keys_into(field(me, f), fits) {
+    let fits = |t: &str| t.chars().count() <= 16 && measure(Style::Body.px(17.0 * m), t) <= 316.0 * m;
+    if keys_into(&mut me.name, fits) {
         type_in(None);
     }
 }
@@ -93,7 +80,7 @@ pub(super) fn keys_into(s: &mut String, fits: impl Fn(&str) -> bool) -> bool {
         pop_glyph(s);
         REPEAT.with(|r| r.set(0.4));
     } else if is_key_down(KeyCode::Backspace) {
-        let t = REPEAT.with(Cell::get) - get_frame_time();
+        let t = REPEAT.get() - get_frame_time();
         if t <= 0.0 {
             pop_glyph(s);
         }
@@ -102,152 +89,74 @@ pub(super) fn keys_into(s: &mut String, fits: impl Fn(&str) -> bool) -> bool {
     is_key_pressed(KeyCode::Enter)
 }
 
-pub fn draw(me: &mut Bumbleina, editing: bool, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     typing(me);
-    let typing_in = TYPING.with(Cell::get);
+    let typing_in = TYPING.get();
     let mut ev = None;
     let mut hit_field = false;
 
-    if editing {
-        let back = k.p(40.0, 38.0);
-        if corner_btn(jw, back, 24.0 * m, Glyph::Back, m) {
-            type_in(None);
-            ev = Some(Event::Back);
-        }
+    if header(jw, &k, "your starling", true, None) {
+        type_in(None);
+        ev = Some(Event::Back);
     }
-    // step 1 of 3: full moon, half, new (first run only)
-    let my = y(22.0);
-    for (i, lit) in [1.0, 0.5, 0.0].into_iter().enumerate().filter(|_| !editing) {
-        let c = vec2(x(139.0 + 56.0 * i as f32), my);
-        if lit == 1.0 {
-            jw.glow(c, 14.0 * m, fade(LAVENDER, 0.8));
-            draw_circle(c.x, c.y, 7.0 * m, TITLE);
-        } else if lit == 0.5 {
-            draw_rectangle(c.x - 6.0 * m, c.y - 4.0 * m, 6.0 * m, 8.0 * m, TITLE);
-            draw_circle(c.x - 2.0 * m, c.y, 5.0 * m, TITLE);
-        }
-        draw_circle_lines(c.x, c.y, 6.25 * m, 1.5 * m, SILVER);
-        if i < 2 {
-            draw_line(c.x + 17.0 * m, my, c.x + 39.0 * m, my, 1.5 * m, fade(SILVER, 0.5));
-        }
-    }
-    text(Style::ScreenTitle, if editing { "your starling" } else { "a starling appears" }, k.p(195.0, 60.0), 0.5);
     arch(jw, k.r(133.0, 78.0, 124.0, 180.0), m);
-    bee.draw(k.p(195.0, 254.0), 166.0 * m, now, false);
-    twinkle(jw, k.p(132.0, 110.0), 24.0 * m, now, 0.0);
-    twinkle(jw, k.p(266.0, 206.0), 16.0 * m, now, 1.0);
+    chibi::draw(bee, chibi::Act::Create, k.r(133.0, 88.0, 124.0, 166.0));
 
-    // a text box; empty shows its blank faded, the open one has a blinking caret
-    let text_field = |me: &mut Bumbleina, i: usize, r: Rect, pen: Pen, rad: f32| {
-        sv(r, rad * m, m);
-        let s = field(me, i).clone();
-        let (shown, col) = if s.is_empty() { (BLANKS[i], fade(LABEL, 0.6)) } else { (s.as_str(), WHITE) };
-        let (cx, align) = if i == 0 { (r.x + 18.0 * m, 0.0) } else { (r.center().x, 0.5) };
+    // the name box: empty shows its blank faded, the open one has a blinking caret
+    let name_field = |me: &Bumbleina, r: Rect| {
+        let pen = Style::Body.px(17.0 * m);
+        let (shown, col) = if me.name.is_empty() { (BLANK, fade(LABEL, 0.6)) } else { (me.name.as_str(), WHITE) };
+        let cx = r.x + 18.0 * m;
         let base = r.center().y + pen.mid();
-        text(pen.tint(col), shown, vec2(cx, base), align);
-        if typing_in == Some(i) {
-            outline(&rrect_points(grow(r, 4.5 * m), (rad + 4.5) * m), 1.5 * m, SUN_GOLD);
-            if (now * 2.0).fract() < 0.5 {
-                let end = cx + measure(pen, &s) * (1.0 - align);
-                draw_line(end + 2.0 * m, base - pen.size * 0.8, end + 2.0 * m, base + 3.0 * m, 1.5 * m, WHITE);
-            }
-        }
-        let hit = tapped(r);
+        let field = TextField::new(r, typing_in == Some(0), vec2(cx + measure(pen, &me.name) + 2.0 * m, base), pen.size).boxed(14.0 * m);
+        field.back();
+        text(pen.tint(col), shown, vec2(cx, base), 0.0);
+        let hit = field.draw().tapped;
         if hit {
-            type_in(Some(i));
+            type_in(Some(0));
         }
         hit
     };
 
     text(Style::Label.px(13.0 * m).tint(LABEL), &me.cleaned().fill("{their} name"), vec2(x(16.0), y(282.0)), 0.0);
-    hit_field |= text_field(me, 0, k.r(16.0, 294.0, 358.0, 48.0), Style::SpeechLarge.px(19.0 * m), 14.0);
+    hit_field |= name_field(me, k.r(16.0, 294.0, 358.0, 48.0));
 
-    // pronouns: three presets or a custom set (typed they/them/their plus a plural switch), which moves the rows below down
-    let presets = [Pronouns::she_her(), Pronouns::he_him(), Pronouns::they_them()];
-    let custom = !presets.contains(&me.pronouns) || matches!(typing_in, Some(1..=3));
-    text(Style::Label.px(13.0 * m).tint(LABEL), "pronouns", vec2(x(16.0), y(366.0)), 0.0);
-    sv(k.r(16.0, 376.0, 358.0, 56.0), 28.0 * m, m);
-    let on = if custom { 3 } else { presets.iter().position(|p| *p == me.pronouns).unwrap_or(3) };
-    for (i, opt) in presets.iter().map(|p| p.they.as_str()).chain(["custom"]).enumerate() {
-        let r = k.r(20.0 + i as f32 * 88.5, 384.0, 84.5, 40.0);
-        tab(r, opt, i == on, m, 1.0);
-        if tapped(r) {
-            if i < 3 {
-                me.pronouns = presets[i].clone();
-            } else if !custom {
-                me.pronouns = Pronouns::custom("", "", "", false);
-                hit_field = true;
-                type_in(Some(1));
-            }
-        }
-    }
-    let dy = if custom { 56.0 } else { 0.0 };
-    if custom {
-        for i in 1..4 {
-            hit_field |= text_field(me, i, k.r(16.0 + (i - 1) as f32 * 90.5, 444.0, 84.5, 42.0), Style::Body.px(15.0 * m), 21.0);
-        }
-        let r = k.r(287.5, 444.0, 86.5, 42.0);
-        sv(r, 21.0 * m, m);
-        tab(grow(r, -3.0 * m), "plural", me.pronouns.plural, m, 1.0);
-        if tapped(r) {
-            me.pronouns.plural = !me.pronouns.plural;
-        }
+    // the title is the pronoun pick (#809): her art follows it until an outfit is worn
+    text(Style::Label.px(13.0 * m).tint(LABEL), "title", vec2(x(16.0), y(366.0)), 0.0);
+    let on = TITLES.iter().position(|t| *t == me.title).unwrap_or(usize::MAX);
+    if let Some(i) = Segmented::new(k.r(16.0, 376.0, 358.0, 56.0), &["princess", "prince", "royal", "none"], on).draw() {
+        (me.title, me.pronouns) = (TITLES[i], TITLES[i].pronouns());
     }
 
-    text(Style::Label.px(13.0 * m).tint(LABEL), "title", vec2(x(16.0), y(454.0 + dy)), 0.0);
-    sv(k.r(16.0, 464.0 + dy, 358.0, 56.0), 28.0 * m, m);
-    for (i, opt) in ["Princess", "Prince", "Royal", "none"].into_iter().enumerate() {
-        let r = k.r(20.0 + i as f32 * 88.5, 472.0 + dy, 84.5, 40.0);
-        tab(r, opt, me.title == TITLES[i], m, 1.0);
-        if tapped(r) {
-            me.title = TITLES[i];
-        }
-    }
-
-    text(Style::Label.px(13.0 * m).tint(LABEL), "outfit", vec2(x(16.0), y(542.0 + dy)), 0.0);
+    text(Style::Label.px(13.0 * m).tint(LABEL), "outfit", vec2(x(16.0), y(454.0)), 0.0);
     for (i, (gem, label)) in [(0u8, "star dress"), (3, "overalls"), (4, "prince coat")].into_iter().enumerate() {
-        let r = k.r(16.0 + i as f32 * 123.3, 552.0 + dy, 111.3, 70.0);
-        let on = me.outfit as usize == i;
-        if on {
-            jw.glow(r.center(), 80.0 * m, fade(SUN_GOLD, 0.35));
-        }
-        sv(r, 16.0 * m, m);
-        if on {
-            outline(&rrect_points(grow(r, 4.5 * m), 20.5 * m), 1.5 * m, SUN_GOLD);
-        }
-        jw.draw(gem, vec2(r.center().x, r.y + 24.0 * m), 9.0 * m, now, 5500 + i as u32, Pose::default());
-        text(Style::Label.px(13.0 * m).tint(SILVER), label, vec2(r.center().x, r.y + 52.0 * m), 0.5);
-        if tapped(r) {
-            me.outfit = i as u8; // main.rs dresses the rig from this
+        let card = |r: Rect, _on: bool| {
+            sv(r, 16.0 * m, m);
+            jw.draw(gem, vec2(r.center().x, r.y + 24.0 * m), 9.0 * m, now, 5500 + i as u32, Pose::default());
+            text(Style::Label.px(13.0 * m).tint(SILVER), label, vec2(r.center().x, r.y + 52.0 * m), 0.5);
+        };
+        if Tile::new(k.r(16.0 + i as f32 * 123.3, 464.0, 111.3, 70.0), me.outfit as usize == i).draw(jw, &card).tapped {
+            (me.worn, me.outfit) = (Some(i as u8), i as u8); // the chibi art comes from `chibi::Art::worn(&me)`
         }
     }
 
-    // hair: the index is saved, but there is one hairstyle in the art so far
-    text(Style::Label.px(13.0 * m).tint(LABEL), "hair", vec2(x(16.0), y(644.0 + dy)), 0.0);
-    text(Style::Label.px(13.0 * m).tint(fade(LABEL, 0.6)), "art coming soon", vec2(x(374.0), y(644.0 + dy)), 1.0);
-    sv(k.r(16.0, 654.0 + dy, 358.0, 52.0), 26.0 * m, m);
-    for i in 0..3 {
-        let r = k.r(20.0 + i as f32 * 118.0, 660.0 + dy, 114.0, 40.0);
-        tab(r, &format!("style {}", i + 1), me.hairstyle as usize == i, m, 1.0);
-        if tapped(r) {
-            me.hairstyle = i as u8;
-        }
+    // her handwriting (#647): each tag says hello in its own hand; her lines follow the pick live
+    text(Style::Label.px(13.0 * m).tint(LABEL), "handwriting", vec2(x(16.0), y(556.0)), 0.0);
+    // a short fixed sample: her name is in the field above, and a long one would overlap the tags
+    if let Some(i) = control::hand_tags(jw, &k, 568.0, &["hi!"; crate::ui::text::HANDS], me.hand as usize) {
+        me.hand = i as u8;
     }
 
-    let meet = k.r(16.0, 772.0, 358.0, 56.0);
-    pill_button(meet, "", true, m, now);
-    let label = me.cleaned().fill(if editing { "Save" } else { "Meet {title} {name}" });
-    text_mid(Style::Button.fit(&label, meet.w - 48.0 * m), &label, meet.center(), 0.5); // shrunk to fit the pill
-    if tapped(meet) {
+    if Plate::new(k.r(16.0, 772.0, 358.0, 56.0), "save", Gem::VIOLET).draw(jw).tapped {
         type_in(None);
         *me = me.cleaned();
-        let gift = save.meet(me.clone());
+        save.meet(me.clone());
         store.write(save);
-        ev = Some(Event::Meet { gift });
+        ev = Some(Event::Meet);
     } else if is_mouse_button_pressed(MouseButton::Left) && !hit_field && typing_in.is_some() {
         type_in(None);
     }

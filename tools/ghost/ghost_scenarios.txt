@@ -9,8 +9,6 @@ settings|SIGILS_SCREEN=settings
 focussetup|SIGILS_SCREEN=focussetup
 focusrun|SIGILS_SCREEN=focusrun
 focusdone|SIGILS_SCREEN=focusdone
-potsheet-empty|SIGILS_SCREEN=potsheet
-potsheet-seeds|SIGILS_SCREEN=potsheet SIGILS_GARDEN=3 SIGILS_MINT=20
 bloom-empty|SIGILS_SCREEN=bloom
 bloom-ready|SIGILS_SCREEN=bloom SIGILS_GARDEN=3 SIGILS_BLOOM=0
 feed-empty|SIGILS_SCREEN=feed
@@ -19,7 +17,7 @@ herbarium-empty|SIGILS_SCREEN=herbarium
 herbarium-some|SIGILS_SCREEN=herbarium SIGILS_GARDEN=3 SIGILS_BLOOM=0 SIGILS_FEED=2
 journal|SIGILS_SCREEN=journal
 create|SIGILS_SCREEN=create
-startergift|SIGILS_SCREEN=startergift
+startergift|SIGILS_SCREEN=cast
 bankempty|SIGILS_SCREEN=bankempty
 breakover|SIGILS_SCREEN=breakover
 reunion|SIGILS_SCREEN=reunion SIGILS_AWAY=1

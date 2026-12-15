@@ -34,10 +34,10 @@ _Avoid_: Turn
 The player's saved-up moves, filled by focus sessions and drawn down by every swap.
 
 **Level**:
-One match-3 board with its own move limit and goals; in the story, one fight against the invaders.
+One match-3 board with its own move limit and goals; in the story, one spell Bumbleina casts (in part 1, to grow and cook).
 
 **Blocker**:
-A board element that gets in the way and is usually a goal: gloom cloud, frost, hex ribbon, mana jar, hex stone, hex bramble, invader tower. Rules in `design/levels.md`.
+A board element that gets in the way and is usually a goal: gloom cloud, frost, hex ribbon (on screen: "Hex chain"), mana jar, hex stone, hex bramble, invader tower (part 2 only, from level 101). In part 1 blockers are weather or stray wild magic, never a villain's work. Rules in `design/levels.md`.
 _Avoid_: Obstacle
 
 **Star seed**:
@@ -53,11 +53,12 @@ _Avoid_: Booster (fine in research notes)
 **Magic item**:
 One satchel item, such as the moon pin or a comet charm.
 
-**Invaders**:
-The evil wizards attacking the Cloud Kingdom.
+**Robo-wizards**:
+The comic villains who took the Cloud Kingdom and drove Bumbleina out. They appear only in part 2 (level 101 on).
+_Avoid_: Invaders, evil wizards
 
 **Kingdom progress**:
-How many levels the player has won, each one pushing the invaders back a step; shown as beads on Main and the Win card.
+How many levels the player has won, each one a step up the sky road home to the Cloud Kingdom; shown as beads on Main and the Win card.
 
 ## Real life
 
@@ -68,12 +69,22 @@ _Avoid_: Pomodoro (fine in UI copy), timer
 **Distraction app**:
 An app the player has marked as not focus; minutes with one in front don't pay moves.
 
+**Body charm**:
+A small real-life action the player taps when they've done it: drink water, stretch, breathe, walk (the defaults), or one they added or wrote in Settings. Each tap logs it for today and pays +1 of its mana colour. Body charms hang on a garland on the focus screen and the break screens (#301).
+_Avoid_: Charm on its own, habit (fine in UI copy)
+
+**Charm**:
+Ambiguous on its own, so say which: a **body charm**, a **magic item** such as the comet charm, or the `Charm` UI control (a button that hangs from a garland).
+
 **Wandered minutes**:
 Minutes of a focus session spent in a distraction app, or in the game on any screen but the spell circle.
 
+**Moon** (the player level):
+Her moon, earned by focus minutes: it waxes from a crescent to full, and full is the next moon. Each moon unlocks one thing (a pot, seeds, a mana colour, a place). Shown as "moon 5", never as a "level".
+_Avoid_: "level" for the player level (a level is a match-3 board); "XP" on screen. The code keeps `Progress::level()` and `xp`.
+
 **XP**:
-Points for real-life effort: one per focused minute (later, daily questions too). XP raises the **player level**, and each level unlocks one thing (a pot, seeds, a mana colour).
-_Avoid_: Using "level" alone for the player level; a level is a match-3 board
+The code's count behind her moon: one per focused minute (later, daily questions too). Never shown to the player.
 
 ## Garden
 
@@ -119,15 +130,16 @@ _Avoid_: Shiny, rare
 The magical resource that levels pay out. It comes in the gem colours, and each colour has two jobs, **fuel** and **attunement** (below). A placeholder name until a fancier one is chosen.
 _Avoid_: Star energy, star power
 
+**Starshine**:
+The one soft currency, for cosmetics only. A grown crystal melts into it at the moon forge in the Caves; it never expires and never goes below zero. Drawn as the **star shard**, a solid gold faceted four-point star, never a sparkle. A placeholder name kept in one constant, like **Mana**.
+_Avoid_: Coins, star energy, star power
+
 **Fuel**:
-The first job of a mana colour: what its place runs on. Mint grows plants, violet grows crystals, amber fires the stove, sun lights an animal's lantern, rose feeds the heart, sky is rain.
+The first job of a mana colour: what its place runs on. Mint grows plants, violet grows crystals, amber fires the stove, sun lights an animal's lantern, rose feeds the heart, sky pays for research.
 
 **Attunement**:
 The second job: pour one colour into a focus session before it starts, and that session's lucky rolls lean toward that colour's kind of item. It raises odds and speeds pity, never guarantees, and the odds sheet shows the attuned odds. One colour per session, optional.
 _Avoid_: Buff, boost
-
-**Quicken**:
-Mana speeding up what is brewing (sky rain, #450); separate from attunement.
 
 ## Bumbleina
 
@@ -135,7 +147,7 @@ Mana speeding up what is brewing (sky rain, #450); separate from attunement.
 What Bumbleina is in the story: a magical royal of the Cloud Kingdom.
 
 **Bumbleina**:
-The starling the player takes care of. The player chooses their name, pronouns, title and starter outfit at creation; "Princess Bumbleina" is only the name used in docs and code.
+The starling the player takes care of. The player chooses their name, title (which sets her pronouns) and starter outfit at creation; "Princess Bumbleina" is only the name used in docs and code.
 
 **Energy**:
 Bumbleina's meter, filled by feeding her; when full it gives a gift and starts again. It never drains.

@@ -1,5 +1,5 @@
 """Cut each music track to a seamless loop (#355). Needs ffmpeg and numpy; originals come from the desktop.
-Usage: python loop.py [name ...]   (default: all seven; rewrites app/audio/<name>.ogg, then run seam.py)
+Usage: python loop.py [name ...]   (default: all; rewrites app/audio/<name>.ogg, then run seam.py)
 The generated songs have an intro and an outro, so looping them drains to silence. This keeps the body
 (median -6 dB to median -6 dB), snaps it to whole bars, and crossfades the song's own outro into the head
 with an equal-power curve, so the last sample flows straight into the first.
@@ -20,10 +20,29 @@ TRACKS = {
     "music-home":    ("music-title-a", 84, 0.0),
     "music-home-2":  ("music-garden-alt", 70, 0.0),
     "music-board":   ("music-board", 100, -0.7),
-    "music-board-2": ("music-board-2", 96, -1.0),
     "music-board-3": ("music-board-3", 92, 0.0),
     "music-hard":    ("music-hard", 104, 0.0),
     "music-focus":   ("music-focus", 64, 0.0),
+    # more-bgm.json (2026-12-13), as rendered; each comment is its job name (tools/music/jobs/) and seed
+    "music-board-4": ("music-board-4", 100, 0.0),  # music-board-synthcello_v1, seed 2101
+    "music-board-5": ("music-board-5", 100, 0.0),  # music-board-synthcello_v2, seed 2102
+    "music-focus-2": ("music-focus-2", 88, 0.0),  # music-shop-cloudkingdom_v1, seed 2801
+    "music-focus-3": ("music-strings-calm", 60, 0.0),  # music-focus-strings_v2, seed 2402
+    "music-home-choir":       ("music-choir", 62, 0.0),  # music-focus-choir_v1, seed 2501
+    "music-home-storybook-1": ("music-shop-storybook-1", 96, 0.0),  # music-board-storybook_v1, seed 2201
+    "music-home-storybook-2": ("music-shop-storybook-2", 96, 0.0),  # music-board-storybook_v2, seed 2202
+    "music-home-cloudkingdom": ("music-shop-cloudkingdom-2", 88, 0.0),  # music-shop-cloudkingdom_v2, seed 2802
+    "music-home-rainyday-1":  ("music-shop-rainyday-1", 72, 0.0),  # music-shop-rainyday_v1, seed 2701
+    "music-home-rainyday-2":  ("music-shop-rainyday-2", 72, 0.0),  # music-shop-rainyday_v2, seed 2702
+    "music-home-starrynight-1": ("music-shop-starrynight-1", 76, 0.0),  # music-shop-starrynight_v1, seed 2601
+    "music-home-starrynight-2": ("music-shop-starrynight-2", 76, 0.0),  # music-shop-starrynight_v2, seed 2602
+    # more-bgm-bold.json (2026-12-13), as rendered
+    "music-board-6": ("music-board-6", 120, 0.0),  # music-board-cloudquest_v2, seed 3302
+    "music-board-7": ("music-board-7", 98, 0.0),  # music-board-moonfunk_v2, seed 3202
+    "music-board-8": ("music-board-8", 112, 0.0),  # music-board-starcascade_v1, seed 3101
+    "music-board-9": ("music-board-9", 112, 0.0),  # music-board-starcascade_v2, seed 3102
+    "music-hard-2":  ("music-hard-2-spliced", 98, 0.0),  # music-board-moonfunk_v1, seed 3201; the take stopped dead twice, spliced (see picks.txt)
+    "music-home-fairyball": ("music-shop-fairyball-2", 132, 0.0),  # music-shop-fairyball_v2, seed 3502
 }
 
 def decode(path):
@@ -49,7 +68,7 @@ def cut(x, bpm, flat=False):
             y = x[s:e].copy()
             t = np.linspace(0, np.pi / 2, xf)[:, None]  # equal power: outro continuation out, head in
             y[:xf] = x[e:e + xf] * np.cos(t) + x[s:s + xf] * np.sin(t)
-            h, tl, f, l, dips = measure(y.mean(1))
+            h, tl, f, l, dips = measure(y.mean(1), dip=5.5)  # margin: encoding moves windows a little
             score = max(h, tl, abs(f), abs(l), abs(f - l)) + (dips if flat else 0)
             ok_ = score <= 2.5 and not (flat and dips)  # margin under seam.py's 3 dB; of the passing cuts keep the longest
             key = (ok_, len(y) if ok_ else -score)

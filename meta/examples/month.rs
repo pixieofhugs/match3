@@ -1,5 +1,5 @@
 //! `cargo run -p coven-meta --example month -- --days 30 --per-day 3 --away 10..17`
-//! Also: --preset 15|25|50  --levels-per-day N  --seed N
+//! Also: --preset 15|25|50  --levels-per-day N  --seed N  --pre-hard N  --in-close N  --melt-nooks N
 use coven_meta::focus::PRESETS;
 use coven_meta::sim::{days_to_unlock, run, Earned, Scenario};
 
@@ -13,6 +13,9 @@ fn main() {
             "--days" => sc.days = n(),
             "--per-day" => sc.per_day = n(),
             "--levels-per-day" => sc.levels_per_day = n(),
+            "--pre-hard" => sc.pre_hard = n(),
+            "--in-close" => sc.in_close = n(),
+            "--melt-nooks" => sc.melt_nooks = n() as usize,
             "--seed" => sc.seed = n() as u64,
             "--preset" => sc.preset = *PRESETS.iter().find(|p| p.focus_min == n()).expect("preset is 15, 25 or 50"),
             "--away" => {
@@ -24,7 +27,7 @@ fn main() {
     }
     let r = run(&sc);
     println!("{sc:?}\n");
-    println!("{:<6}{:>8}{:>8}{:>6}{:>7}{:>7}{:>7}{:>8}{:>7}{:>7}{:>7}{:>9}", "week", "minute", "roll", "day1", "first", "back", "refund", "spent", "bank", "away", "blooms", "shimmers");
+    println!("{:<6}{:>8}{:>8}{:>6}{:>7}{:>7}{:>8}{:>7}{:>7}{:>7}{:>9}", "week", "minute", "roll", "day1", "first", "back", "spent", "bank", "away", "blooms", "shimmers");
     let mut wins = 0;
     for (i, w) in r.days.chunks(7).enumerate() {
         let mut e = Earned::default();
@@ -34,14 +37,13 @@ fn main() {
             e.first_day += d.earned.first_day;
             e.first_ever += d.earned.first_ever + d.earned.gift;
             e.comeback += d.earned.comeback;
-            e.refunds += d.earned.refunds;
         });
         let spent: u32 = w.iter().map(|d| d.spent).sum();
         let away = w.iter().filter(|d| d.away).count();
         let (blooms, shimmers): (u32, u32) = (w.iter().map(|d| d.blooms).sum(), w.iter().map(|d| d.shimmers).sum());
         wins += w.iter().map(|d| d.wins).sum::<u32>();
         let l = w.last().unwrap();
-        println!("{:<6}{:>8}{:>8}{:>6}{:>7}{:>7}{:>7}{:>8}{:>7}{:>7}{:>7}{:>9}   xp {} lv {} wins {wins}", i + 1, e.per_minute, e.roll, e.first_day, e.first_ever, e.comeback, e.refunds, spent, l.bank_end, away, blooms, shimmers, l.xp, l.level);
+        println!("{:<6}{:>8}{:>8}{:>6}{:>7}{:>7}{:>8}{:>7}{:>7}{:>7}{:>9}   xp {} lv {} wins {wins}", i + 1, e.per_minute, e.roll, e.first_day, e.first_ever, e.comeback, spent, l.bank_end, away, blooms, shimmers, l.xp, l.level);
     }
     for d in r.days.iter().filter(|d| !d.unlocked.is_empty()) {
         println!("day {:>2}: level {} unlocks {:?}", d.day + 1, d.level, d.unlocked);
@@ -54,8 +56,18 @@ fn main() {
     }
     let t = r.totals;
     println!("\n(first = starter gift + first-ever double; away = days not launched)");
-    println!("earned {} = minutes {} + rolls {} + first-of-day {} + first-ever {} + gift {} + return {} + refunds {}", t.total(), t.per_minute, t.roll, t.first_day, t.first_ever, t.gift, t.comeback, t.refunds);
+    println!("earned {} = minutes {} + rolls {} + first-of-day {} + first-ever {} + gift {} + return {}", t.total(), t.per_minute, t.roll, t.first_day, t.first_ever, t.gift, t.comeback);
     println!("spent {}  final bank {}", r.spent, r.days.last().map_or(0, |d| d.bank_end));
     let (blooms, shimmers): (u32, u32) = (r.days.iter().map(|d| d.blooms).sum(), r.days.iter().map(|d| d.shimmers).sum());
     println!("blooms {blooms}  shimmers {shimmers}");
+    println!("\nthe circle, by day (#441): hearts and the charms they gave, bench charms, free uses at unlock, spent pre-level / in-level, held, then dishes, perfect, golden produce, starshine");
+    println!("{:<5}{:>7}{:>8}{:>7}{:>6}{:>5}{:>5}{:>6}{:>8}{:>9}{:>8}{:>10}", "day", "hearts", "charms", "bench", "free", "pre", "in", "held", "dishes", "perfect", "golden", "starshine");
+    for d in &r.days {
+        let c = d.circle;
+        println!("{:<5}{:>7}{:>8}{:>7}{:>6}{:>5}{:>5}{:>6}{:>8}{:>9}{:>8}{:>10}", d.day + 1, c.gifts, c.gift_charms, c.bench, c.free, c.spent_pre, c.spent_in, if d.away { "away".into() } else { c.held.to_string() }, c.dishes, c.perfect, c.golden, c.starshine);
+    }
+    let c = r.circle;
+    println!("{:<5}{:>7}{:>8}{:>7}{:>6}{:>5}{:>5}{:>6}{:>8}{:>9}{:>8}{:>10}", "total", c.gifts, c.gift_charms, c.bench, c.free, c.spent_pre, c.spent_in, c.held, c.dishes, c.perfect, c.golden, c.starshine);
+    let played = r.days.iter().filter(|d| !d.away).count() as f64;
+    println!("{:.2} hearts a played day; held ranged {}..{}", c.gifts as f64 / played, r.days.iter().filter(|d| !d.away).map(|d| d.circle.held).min().unwrap_or(0), r.days.iter().map(|d| d.circle.held).max().unwrap_or(0));
 }

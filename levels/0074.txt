@@ -1,14 +1,14 @@
-// 74: practice: two towers · medium
-moves 13
+// 74: mix: four hex stones · medium
+moves 34
 colors 5
-goal towers
+goal stones
 goal blue 12
 grid
 #......#
 ........
 ........
-.TT..TT.
-.TT..TT.
+.xx..xx.
+........
 ........
 ........
 #......#

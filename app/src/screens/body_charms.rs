@@ -1,0 +1,268 @@
+//! Body charms on screen (#301): the garland row FocusRun and the break share, the "+1" that rises off a tapped one,
+//! her cloud's line for it, and the editor Settings opens ("your charms").
+use super::*;
+use crate::ui::local::Local;
+use coven_meta::body_charm::{self, BodyCharm, Glyph, MAX};
+use coven_meta::Save;
+use ui::control::{BodyLocket, Lit};
+
+/// How long the "+1" rises, and how long her cloud keeps the charm's line.
+const RISE_SECS: f64 = 1.4;
+const SAID_SECS: f64 = 4.0;
+
+/// The "+1"s rising now: the gem, where it left the charm, when.
+static RISES: Local<Vec<(usize, Vec2, f64)>> = Local::new(Vec::new());
+/// Her cloud's line for the last tap, and when.
+static SAID: Local<Option<([String; 2], f64)>> = Local::new(None);
+/// The editor's garland charm under a finger, and when the press began (a hold lifts it).
+static HELD: Local<Option<(usize, f64)>> = Local::new(None);
+/// The editor's new charm: its name, its mana, whether the name is being typed, and its icon.
+static DRAFT: Local<(String, usize, bool, Glyph)> = Local::new((String::new(), 0, false, Glyph::Drop));
+
+/// Her cloud's two lines for a tap of `c`: a cheer, then what it paid.
+pub fn cheer(c: &BodyCharm) -> [String; 2] {
+    let first = match c.name.as_str() {
+        "water" => "nice sip!".to_string(),
+        "stretch" => "nice stretch!".into(),
+        "breathe" => "ahh, deep breath~".into(),
+        "walk" => "a lovely walk!".into(),
+        "say hi" => "aww, hi!".into(),
+        "kitchen" => "yum, snack time!".into(),
+        "sunshine" => "sunny and warm!".into(),
+        n => format!("yay, {n}!"),
+    };
+    [first, format!("+1 {} {MANA}", colour_name(c.gem))]
+}
+
+/// Logs `c` for today, pays its +1, starts the "+1" rising from `at` and sets her line; saves.
+pub fn log(save: &mut Save, store: &crate::store::Store, c: &BodyCharm, at: Vec2, now: u64) {
+    save.body_charms.log(c, now, focus_done::local_offset(now), &mut save.garden.mana);
+    store.write(save);
+    crate::log::log("body_charm", &format!("name={} gem={}", c.name.replace(' ', "_"), c.gem));
+    RISES.with_borrow_mut(|r| r.push((c.gem as usize % 6, at, get_time())));
+    SAID.set(Some((cheer(c), get_time())));
+}
+
+/// Her line for the last tap, while it shows.
+pub fn said() -> Option<[String; 2]> {
+    SAID.with_borrow(|s| s.as_ref().filter(|(_, at)| get_time() - at < SAID_SECS).map(|(l, _)| l.clone()))
+}
+
+/// The "+1"s rising now: "+1" in gold with the colour's rune and its light, 70 px up off the charm, fading.
+pub fn rises(jw: &Jewels, m: f32) {
+    let (now, t) = (get_time(), get_time() as f32);
+    RISES.with_borrow_mut(|r| r.retain(|&(_, _, at)| now - at < RISE_SECS));
+    RISES.with_borrow(|r| {
+        for &(gem, from, at) in r {
+            let u = ((now - at) / RISE_SECS) as f32;
+            let p = from + vec2(0.0, -70.0 * m * (1.0 - (1.0 - u).powi(2)));
+            let a = (1.0 - u).min(u * 6.0).clamp(0.0, 1.0);
+            jw.glow(p, 22.0 * m, fade(LIGHT[gem], 0.5 * a));
+            text(Style::BigNumber.px(20.0 * m).tint(fade(STAR_GOLD, a)), "+1", p + vec2(-12.0 * m, 7.0 * m), 0.5);
+            jw.draw(gem as u8, p + vec2(12.0 * m, 0.0), 11.0 * m, t, 4600 + gem as u32, Pose { alpha: a, ..Default::default() });
+        }
+    });
+}
+
+/// `charms` hung from a garland across the screen at mock y `y` (sag 22, evenly spaced), each 46 below its hook.
+/// `look(i)` lights charm `i`, `label(i)` captions it, `count(i)` badges it. The tapped one and its centre, if any.
+pub fn row(jw: &Jewels, k: &Mock, y: f32, charms: &[BodyCharm], look: &dyn Fn(usize) -> Lit, label: &dyn Fn(usize) -> String, count: &dyn Fn(usize) -> u32) -> Option<(usize, Vec2)> {
+    row_at(jw, k, y, false, charms, look, label, count)
+}
+
+/// Where charm `j` of `n` hangs in `row` at mock y `y`, without its sway.
+pub fn charm_at(k: &Mock, y: f32, n: usize, j: usize) -> Vec2 {
+    garland(k.p(30.0, y), k.p(360.0, y), 22.0 * k.m, 24, 4, k.m)((j as f32 + 0.5) / n as f32) + vec2(0.0, 46.0 * k.m)
+}
+
+/// `row`, and with `level` every charm (so every label) hangs at the same height, 46 under the garland's ends.
+#[allow(clippy::too_many_arguments)]
+pub fn row_at(jw: &Jewels, k: &Mock, y: f32, level: bool, charms: &[BodyCharm], look: &dyn Fn(usize) -> Lit, label: &dyn Fn(usize) -> String, count: &dyn Fn(usize) -> u32) -> Option<(usize, Vec2)> {
+    let (m, t) = (k.m, get_time() as f32);
+    let gp = garland(k.p(30.0, y), k.p(360.0, y), 22.0 * m, 24, 4, m);
+    let mut hit = None;
+    for (j, c) in charms.iter().enumerate() {
+        let hook = gp((j as f32 + 0.5) / charms.len() as f32);
+        let at = hook + vec2((t * 1.1 + j as f32).sin() * 1.5 * m, 46.0 * m);
+        let at = if level { vec2(at.x, k.p(0.0, y + 46.0).y) } else { at };
+        let l = label(j);
+        if BodyLocket::new(at, 24.0 * m, c).hook(hook).lit(look(j)).label(&l).count(count(j)).draw(jw).tapped {
+            hit = Some((j, at));
+        }
+    }
+    hit
+}
+
+/// Starts or stops typing the new charm's name; on Android that shows or hides the soft keyboard.
+fn type_name(on: bool) {
+    DRAFT.with_borrow_mut(|d| d.2 = on);
+    #[cfg(target_os = "android")]
+    macroquad::miniquad::window::show_keyboard(on);
+}
+
+/// Stops typing (hides the soft keyboard), for any way out of the editor.
+pub fn stop_typing() {
+    if DRAFT.with_borrow(|d| d.2) {
+        type_name(false);
+    }
+}
+
+/// "your charms" (#301), from Settings: her garland (hold one to move it, drag it off to take it down), the shelf of
+/// more charms (a tap hangs it), and a card to write a new one with its mana.
+/// `for_list`: opened from FocusSetup's tray, so a charm made here also goes on the break list.
+pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels, for_list: bool) -> Option<Event> {
+    let k = Mock::new();
+    let (m, now) = (k.m, get_time());
+    let ev = header(jw, &k, "your charms", true, None).then_some(Event::Back);
+    text(Style::Label.px(13.0 * m).tint(LABEL), "on your garland", k.p(195.0, 102.0), 0.5);
+    let gp = garland(k.p(30.0, 120.0), k.p(360.0, 120.0), 22.0 * m, 24, 4, m);
+    let spot = |j: usize| gp((j as f32 + 0.5) / MAX as f32);
+    let garland_len = save.body_charms.garland.len();
+    // a hold lifts a charm: it follows the finger, and lands on the hook nearest where it lets go, or comes off below
+    let held = HELD.get();
+    let lifted = held.filter(|&(_, at)| now - at > 0.35).map(|(j, _)| j);
+    if let Some((j, _)) = held.filter(|_| !sweep::finger_down()) {
+        HELD.set(None);
+        let p = pointer();
+        if lifted.is_some() && j < garland_len {
+            let g = &mut save.body_charms.garland;
+            if p.y > k.p(0.0, 232.0).y {
+                if g.len() > 1 {
+                    g.remove(j); // shortcut: the last charm stays, so the garland is never bare; ask if she wants it empty
+                }
+            } else {
+                let to = (0..g.len()).min_by(|&a, &b| spot(a).distance(p).total_cmp(&spot(b).distance(p))).unwrap_or(j);
+                let c = g.remove(j);
+                g.insert(to, c);
+            }
+            store.write(save);
+        }
+    }
+    for j in 0..MAX {
+        let hook = spot(j);
+        let at = hook + vec2(0.0, 46.0 * m);
+        match save.body_charms.garland.get(j) {
+            Some(c) if lifted == Some(j) => _ = BodyLocket::new(pointer(), 22.0 * m, c).lit(Lit::Suggested).label("").draw(jw),
+            Some(c) => {
+                if BodyLocket::new(at, 22.0 * m, c).hook(hook).lit(Lit::Suggested).draw(jw).tapped {
+                    HELD.set(Some((j, now)));
+                }
+            }
+            None => {
+                // an open hook: a dotted string and ring with a "+"
+                dotted(&[hook, at - vec2(0.0, 22.0 * m)], 4.0 * m, 0.7 * m, fade(SILVER, 0.4));
+                dotted_ring(&(0..40).map(|i| at + Vec2::from_angle(i as f32 * TAU / 40.0) * 22.0 * m).collect::<Vec<_>>(), 5.0 * m, 1.0 * m, fade(SILVER, 0.7));
+                text_mid(Style::Heading.px(24.0 * m).tint(SILVER), "+", at, 0.5);
+            }
+        }
+    }
+    text(Style::Small.px(11.0 * m).tint(LABEL), "hold one to move it", k.p(195.0, 248.0), 0.5);
+
+    text(Style::SectionLabel.px(13.0 * m).tint(SILVER), "more charms", k.p(40.0, 292.0), 0.0);
+    // learned charms show as gold stars below, not on the shelf
+    let more: Vec<_> = body_charm::shelf(&save.body_charms.garland).into_iter().filter(|c| save.body_charms.journeys.learned.iter().all(|l| l.name != c.name)).collect();
+    let pitch = 358.0 / more.len().max(4) as f32;
+    for (j, c) in more.iter().enumerate() {
+        let at = k.p(16.0 + (j as f32 + 0.5) * pitch, 330.0);
+        if BodyLocket::new(at, 20.0 * m, c).column(pitch * m).draw(jw).tapped {
+            hang(save, store, c.clone(), false);
+        }
+    }
+
+    // charms that became habits (#1085): small gold stars with their names; a tap brings one back onto the garland
+    let learned = save.body_charms.journeys.learned.clone();
+    if !learned.is_empty() {
+        let more = learned.len().saturating_sub(5); // the newest five show; relearning one brings the next into view
+        text(Style::Small.px(11.0 * m).tint(LABEL), &if more > 0 { format!("habits now · +{more}") } else { "habits now".into() }, k.p(40.0, 390.0), 0.0);
+        for (j, c) in learned.iter().rev().take(5).enumerate() {
+            let at = k.p(140.0 + 54.0 * j as f32, 388.0);
+            jewel::sparkle(at, 9.0 * m, 0.0, STAR_GOLD);
+            text(Style::Small.px(10.0 * m).fit(&c.name, 50.0 * m).tint(STAR_GOLD), &c.name, vec2(at.x, at.y + 15.0 * m), 0.5);
+            if control::tap(Rect::new(at.x - 25.0 * m, at.y - 14.0 * m, 50.0 * m, 34.0 * m), None).tapped && save.body_charms.relearn(&c.name) {
+                store.write(save);
+            }
+        }
+    }
+
+    // a new charm: cream paper, her name for it on a dotted line, its mana, how it looks, and hang it
+    let card = k.r(28.0, 410.0, 334.0, 300.0);
+    draw_rectangle(card.x, card.y, card.w, card.h, fade(CREAM_PALE, 0.96));
+    crate::stage::draw_rectangle_lines(card.x + 5.0 * m, card.y + 5.0 * m, card.w - 10.0 * m, card.h - 10.0 * m, 1.0 * m, fade(PLUM, 0.35));
+    text(Style::Heading.px(17.0 * m).tint(PLUM), "a new charm", k.p(195.0, 446.0), 0.5);
+    let hint = Style::Small.px(11.0 * m).tint(fade(PLUM, 0.75));
+    text(hint, "name it", k.p(52.0, 480.0), 0.0);
+    dotted(&[k.p(52.0, 516.0), k.p(338.0, 516.0)], 6.0 * m, 0.6 * m, fade(PLUM, 0.4));
+    let (mut name, mut gem, typing, mut glyph) = DRAFT.with_borrow(|d| d.clone());
+    let pen = Style::Speech.px(18.0 * m).tint(INK);
+    if typing && super::create::keys_into(&mut name, |t| t.chars().count() <= 18 && measure(pen, t) <= 270.0 * m) {
+        type_name(false);
+    }
+    text(pen, &name, k.p(56.0, 510.0), 0.0);
+    let caret = k.p(56.0, 510.0) + vec2(measure(pen, &name) + 3.0 * m, 0.0);
+    if TextField::new(k.r(44.0, 486.0, 302.0, 34.0), typing, caret, 18.0 * m).ink(INK).draw().tapped {
+        type_name(true);
+    }
+    text(hint, &format!("its {MANA}"), k.p(52.0, 552.0), 0.0);
+    for g in 0..6 {
+        let pick = if g == gem { State::Selected } else { State::Normal };
+        if Locket::new(k.p(70.0 + 40.0 * g as f32, 584.0), 15.0 * m, g).ring(false).state(pick).draw(jw, &|c| jw.draw(g as u8, c, 9.0 * m, now as f32, 4700 + g as u32, Pose::default())).tapped {
+            gem = g;
+        }
+    }
+    text(hint, "looks like", k.p(52.0, 632.0), 0.0);
+    let new = BodyCharm::new(name.trim(), glyph, gem as u8);
+    _ = BodyLocket::new(k.p(80.0, 662.0), 22.0 * m, &new).lit(Lit::Suggested).label("").draw(jw);
+    text(Style::Label.px(13.0 * m).tint(PLUM), "hang it", k.p(226.0, 666.0), 0.5);
+    if Locket::new(k.p(286.0, 660.0), 26.0 * m, 0).ring(false).draw(jw, &|c| icon::draw(Icon::Tick, c, 22.0 * m, WHITE)).tapped && hang(save, store, new, for_list) {
+        name.clear();
+        glyph = Glyph::Drop;
+        type_name(false);
+    }
+    // every icon on the tray below, a row to swipe; a tap picks one
+    let none = Rect::new(0.0, 0.0, 0.0, 0.0);
+    let pick = swish::tray(jw, &k, 23, body_charm::ALL.len(), none, &|_| false, &|i, c, a, _| {
+        if a > 0.0 {
+            let on = body_charm::ALL[i] == glyph;
+            if on {
+                jw.glow(c, 34.0 * m, fade(WHITE, 0.5));
+            }
+            _ = BodyLocket::new(c, 22.0 * m, &BodyCharm::new("", body_charm::ALL[i], gem as u8)).lit(Lit::Suggested).draw(jw);
+        }
+    });
+    glyph = pick.map_or(glyph, |i| body_charm::ALL[i]);
+    DRAFT.with_borrow_mut(|d| (d.0, d.1, d.3) = (name, gem, glyph));
+    ev
+}
+
+/// Hangs `c` on the first open hook (and on the break list when `list`) and saves, or says why it can't.
+fn hang(save: &mut Save, store: &crate::store::Store, c: BodyCharm, list: bool) -> bool {
+    let why = if save.body_charms.garland.len() >= MAX {
+        Some("your garland is full! drag one off first")
+    } else if c.name.trim().is_empty() {
+        Some("name it first~")
+    } else if save.body_charms.garland.iter().any(|g| g.name == c.name) {
+        Some("it's already on your garland!")
+    } else {
+        None
+    };
+    if let Some(why) = why {
+        why_not(why);
+        return false;
+    }
+    save.body_charms.make(c, list);
+    store.write(save);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn her_line_names_the_mana_it_paid() {
+        let _serial = crate::ui::local::serial();
+        let d = body_charm::defaults();
+        assert_eq!(cheer(&d[0]), ["nice sip!".to_string(), format!("+1 sky {MANA}")]);
+        assert_eq!(cheer(&BodyCharm::new("take my meds", Glyph::Initial, 0))[0], "yay, take my meds!");
+    }
+}

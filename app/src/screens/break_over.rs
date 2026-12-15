@@ -1,35 +1,191 @@
 //! "BreakOver" (#106): the break ran out, so Bumbleina asks, gently, whether to focus again. An end-of-level card
 //! (`screen::card`): it never interrupts a level, and "one more level" always plays one. No mockup yet; it follows Reunion.
+//! Before that, once a break (#301): "welcome back!", what she did on it, and the welcome-back spell, a free level.
+//! Also the nightlight, for a phone woken mid-break.
 use super::*;
+use crate::ui::local::Local;
+use coven_meta::body_charm;
+use coven_meta::focus::Phase;
 use coven_meta::Save;
+use ui::control::Lit;
+
+/// What she answered on this welcome back, by name, and the session it was for (its start).
+static ANSWERS: Local<(u64, Vec<String>)> = Local::new((0, Vec::new()));
+
+/// Whether the nightlight shows (#301): the phone woke after the cast with the break still running.
+pub fn resting(save: &Save, now: u64, woke: bool) -> bool {
+    woke && save.focus.as_ref().is_some_and(|s| s.phase(now) == Phase::OnBreak)
+}
+
+/// The nightlight (#301), drawn instead of any screen while `resting`: a moon that fills as the break does, Bumbleina
+/// asleep, the moons that wait while the phone is awake, and one quiet way out. No board.
+pub fn rest(save: &mut Save, now: u64, bee: crate::chibi::Art) {
+    let k = Mock::new();
+    let (m, t) = (k.m, get_time() as f32);
+    let Some(s) = save.focus.as_mut() else { return };
+    let left = (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(now));
+    let f = 1.0 - left as f32 / s.break_secs.max(1) as f32;
+    icon::rest_moon(k.p(195.0, 330.0), 118.0 * m, f, m);
+    chibi::draw(bee, chibi::Act::BreakOver, k.r(65.0, 270.0, 170.0, 170.0));
+    for j in 0..3 {
+        let u = (t * 0.35 + j as f32 / 3.0).fract();
+        let p = k.p(232.0 + 18.0 * u + 8.0 * j as f32, 240.0 - 50.0 * u - 6.0 * j as f32);
+        text(Style::Body.px((13.0 + 2.0 * j as f32) * m).tint(fade(SILVER, 1.0 - u)), "z", p, 0.5);
+    }
+    let say = k.r(100.0, 46.0, 190.0, 86.0);
+    cloud(&k, say, &["shh... still resting", "lay me back down"], say.y + 19.0 * m, her_face().unwrap_or(k.p(180.0, 260.0)));
+    waning_moons(k.p(195.0, 520.0), (s.break_secs / 60).clamp(1, 10) as usize, left, 30.0 * m, m);
+    text(Style::Label.px(13.0 * m).tint(LABEL), "the moons wait while i'm awake", k.p(195.0, 556.0), 0.5);
+    icon::lay_down(k.p(195.0, 650.0), m, t);
+    text(Style::Small.px(12.0 * m).tint(DIM_VIOLET), "i'm back early", k.p(195.0, 790.0), 0.5);
+    if control::tap(Link::new("i'm back early", k.p(195.0, 790.0), 12.0 * m, 0.5).rect(), None).tapped {
+        s.end_break(now); // the break is done: FocusDone or Main hands on to the welcome back
+    }
+    draw_rectangle(0.0, 0.0, screen_width(), screen_height(), fade(SCRIM, 0.28));
+}
+
+/// Her cloud once she has answered: up to two of them, "yay, water / and a walk!".
+fn yay(said: &[String]) -> [String; 2] {
+    let first = format!("yay, {}", said[0]);
+    match said.get(1) {
+        Some(b) => [first, format!("and {b}!")],
+        None => [format!("{first}!"), String::new()],
+    }
+}
+
+/// How an answer reads in her cloud: a walk, a stretch, water, a rest; a charm she wrote as it is.
+fn as_said(name: &str) -> String {
+    match name {
+        "walk" | "stretch" => format!("a {name}"),
+        "just rest" => "a rest".into(),
+        n => n.into(),
+    }
+}
+
+/// What her cloud asks on coming back: "did you breathe?". A charm she wrote has no verb to bend, so "did you get to laundry?".
+fn ask(name: &str) -> String {
+    match name {
+        "water" => "did you drink water?".into(),
+        "stretch" | "breathe" | "walk" => format!("did you {name}?"),
+        n => format!("did you get to {n}?"),
+    }
+}
+
+/// The house back button and system back on both pages (#1031): ends the session so `due` goes quiet and `screen::card`
+/// can't bounce her back; the welcome-back spell, a gift, is forgone. Runs in the draw, before main reads `card`.
+fn leave(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels) -> Option<Event> {
+    let tapped = RoundButton::back(Mock::new().p(40.0, 45.0)).draw(jw).tapped;
+    if !tapped && !is_key_pressed(KeyCode::Back) {
+        return None;
+    }
+    end(save, now);
+    store.write(save);
+    Some(Event::Back)
+}
+
+fn end(save: &mut Save, now: u64) {
+    if let Some(s) = save.focus.as_mut() {
+        s.stop(now);
+    }
+    welcomed(save); // a skipped welcome still ends the break's lessons (#1040)
+}
+
+/// Back from the break (#301): what did you do? Her charms in the past tense and "just rest"; each tap pays as on the
+/// garland, and none is needed. The welcome-back spell opens the next level free. `gift` says that level is free.
+fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mut bool, gift: &mut bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+    let k = Mock::new();
+    let (m, t) = (k.m, get_time() as f32);
+    if let Some(ev) = leave(save, store, now, jw) {
+        return Some(ev);
+    }
+    let start = save.focus.as_ref().map_or(0, |s| s.start);
+    ANSWERS.with_borrow_mut(|a| if a.0 != start { *a = (start, vec![]) });
+    let said: Vec<String> = ANSWERS.with_borrow(|a| a.1.clone());
+    let mut charms = save.session_charms();
+    let suggested = charms.get(save.rewards.sessions as usize % charms.len().max(1)).map_or("water".into(), |c| c.name.clone());
+    charms.push(body_charm::rest());
+    chibi::draw(bee, chibi::Act::Reunion, k.r(3.0, 100.0, 230.0, 230.0));
+    let say = k.r(190.0, 66.0, 186.0, 108.0);
+    let lines = if said.is_empty() { ["welcome back!".to_string(), ask(&suggested)] } else { yay(&said) };
+    let mut words: Vec<&str> = lines.iter().map(String::as_str).filter(|l| !l.is_empty()).collect();
+    words.push("what did you do?");
+    cloud(&k, say, &words, say.y + 20.0 * m, her_face().unwrap_or(k.p(150.0, 160.0)));
+    let done = |i: usize| said.iter().any(|n| as_said(&charms[i].name) == *n);
+    let look = |i: usize| if done(i) { Lit::Done } else { Lit::Idle };
+    let past = |i: usize| if i + 1 == charms.len() { "rested".to_string() } else { charms[i].past().to_string() };
+    if let Some((i, c)) = super::body_charms::row(jw, &k, 398.0, &charms, &look, &past, &|_| 0) {
+        if !done(i) {
+            if i + 1 < charms.len() {
+                super::body_charms::log(save, store, &charms[i], c, now); // "just rest" pays nothing
+            }
+            ANSWERS.with_borrow_mut(|a| a.1.push(as_said(&charms[i].name)));
+        }
+    }
+    super::body_charms::rises(jw, m);
+    // the welcome-back spell: a gift, not from the bank; gold once she has answered
+    let (pc, r, answered) = (k.p(195.0, 640.0), 46.0 * m, !said.is_empty());
+    let face = |c: Vec2| {
+        locket(jw, c, r, m, 1.0, Some(if answered { STAR_GOLD } else { LIGHT[0] }), true);
+        if answered {
+            let u = (t / 2.4).fract();
+            jw.glow(c, r * (1.0 + 0.4 * u) * 1.2, fade(STAR_GOLD, 0.5 * (1.0 - u))); // the gold ripple
+        }
+        icon::draw(Icon::Play, c, 64.0 * m, WHITE);
+    };
+    face(pc);
+    let tap = control::tap(Rect::new(pc.x - r, pc.y - r, 2.0 * r, 2.0 * r), None).tapped;
+    text(Style::Label.px(15.0 * m).tint(if answered { STAR_GOLD } else { SILVER }), "welcome-back spell", k.p(195.0, 716.0), 0.5);
+    text(Style::Small.px(11.5 * m).tint(LABEL), "a gift · no moves spent", k.p(195.0, 738.0), 0.5);
+    if tap {
+        welcomed(save);
+        store.write(save);
+        (*one_more, *gift) = (true, true);
+        return Some(Event::OpenLevel);
+    }
+    None
+}
+
+/// She is welcomed back, one per break; the break's lessons end here too, since a relaunch after the break skips FocusDone (#902).
+fn welcomed(save: &mut Save) {
+    if let Some(s) = save.focus.as_mut() {
+        s.welcomed = true;
+    }
+    super::focus_done::taught(save);
+}
 
 /// The card is due once the break has run out, unless "one more level" is still being played or the sealed bonus is waiting to be tapped.
 pub fn due(save: &Save, now: u64, one_more: bool) -> Option<Screen> {
     (!one_more && !save.roll_due() && save.focus.as_ref().is_some_and(|s| s.break_over(now))).then_some(Screen::BreakOver)
 }
 
-pub fn draw(save: &mut Save, now: u64, one_more: &mut bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mut bool, gift: &mut bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+    if save.focus.as_ref().is_some_and(|s| !s.welcomed) {
+        return welcome(save, store, now, one_more, gift, jw, bee);
+    }
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
-    // her mirror in the middle, her cloud floating above it
-    mirror(jw, bee, k.r(120.0, 136.0, 150.0, 250.0), m, t);
-    let say = k.r(100.0, 19.0, 190.0, 84.0); // 7 px up so the tail's pearl clears the mirror's heart gem
-    cloud(&k, say, &["break's done!", "shall we focus?"], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)), t);
+    if let Some(ev) = leave(save, store, now, jw) {
+        return Some(ev);
+    }
+    // she waves you back in the middle, her cloud floating above her
+    chibi::draw(bee, chibi::Act::BreakOver, k.r(65.0, 95.0, 260.0, 200.0));
+    let say = k.r(100.0, 19.0, 190.0, 84.0);
+    cloud(&k, say, &["break's done!", "shall we focus?"], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)));
 
     // a fresh spell, unlit, a soft sparkle breathing in its orb
     let c = k.p(195.0, 500.0);
-    spell(jw, c, 76.0 * m, 10, 0, t, m);
+    spell(jw, c, 76.0 * m, 10, 0, Spell::Unlit(None), t, m);
     jewel::sparkle(c, 16.0 * m * (0.8 + 0.2 * (t * 2.0).sin()), 0.0, fade(WHITE, 0.8));
 
     let again = k.r(36.0, 614.0, 318.0, 62.0);
-    crate::ribbon_btn(jw, again, "Focus again", Style::Ribbon, m, t, true);
+    let again = Plate::new(again, "focus again", Gem::VIOLET).draw(jw);
     // "one more level" is a rose locket with the play sigil
     let lc = k.p(195.0, 734.0);
-    locket(jw, lc, 27.0 * m, m, 1.0, Some(LIGHT_OF[0]), true);
-    icons::sigil_icon(jw, Icon::Play, lc, 46.0 * m);
+    locket(jw, lc, 27.0 * m, m, 1.0, Some(LIGHT[0]), true);
+    icon::draw(Icon::Play, lc, 46.0 * m, WHITE);
     text(Style::Label.px(13.0 * m).tint(SILVER), "one more level", vec2(lc.x, lc.y + 46.0 * m), 0.5);
     let more = Rect::new(lc.x - 50.0 * m, lc.y - 30.0 * m, 100.0 * m, 82.0 * m);
-    if tapped(again) {
+    if again.tapped {
         // ends the finished session for good, so the break bell and this card stay quiet
         if let Some(s) = save.focus.as_mut() {
             s.stop(now);
@@ -50,18 +206,62 @@ mod tests {
     use coven_meta::focus::{Preset, Session};
 
     #[test]
+    fn her_cloud_names_up_to_two_answers() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(yay(&[as_said("water"), as_said("walk")]), ["yay, water".to_string(), "and a walk!".to_string()]);
+        assert_eq!(yay(&[as_said("just rest")]), ["yay, a rest!".to_string(), String::new()]);
+    }
+
+    #[test]
+    fn her_cloud_asks_a_real_question() {
+        let _serial = crate::ui::local::serial();
+        let asks: Vec<String> = ["water", "stretch", "breathe", "walk", "laundry"].iter().map(|n| ask(n)).collect();
+        assert_eq!(asks, ["did you drink water?", "did you stretch?", "did you breathe?", "did you walk?", "did you get to laundry?"]);
+    }
+
+    #[test]
     fn an_unbroken_seal_keeps_the_card_away() {
+        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         save.focus = Some(s.clone());
         assert_eq!(due(&save, 1000 + 120, false), Some(Screen::BreakOver));
-        s.bonus = Some(Bonus { first_ever: 0, first_day: 0, comeback: 0, roll_due: true, roll: None });
+        s.bonus = Some(Bonus { first_ever: 0, first_day: 0, comeback: 0, roll_due: true, roll: None, sigils: [0; 6], seed: None });
         save.focus = Some(s);
         assert_eq!(due(&save, 1000 + 120, false), None);
     }
 
     #[test]
+    fn back_goes_home_and_the_card_stays_gone() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
+        assert_eq!(due(&save, 1000 + 120, false), Some(Screen::BreakOver));
+        assert!(coven_meta::tutorial::due(&save, "focus:break"));
+        end(&mut save, 1000 + 120); // what `leave` does on the tap or system back, before main reads `card`
+        let due = due(&save, 1000 + 120, false);
+        assert_eq!(due, None);
+        let to = screen::route(Screen::BreakOver, Event::Back, false, false, false).0;
+        assert_eq!(screen::card(to, due), Screen::Main);
+        assert!(screen::moves(Screen::BreakOver, to, due, &[]));
+        assert!(save.focus.as_ref().is_some_and(|s| s.welcomed));
+        assert!(["focus:break", "focus:buzz"].iter().all(|id| !coven_meta::tutorial::due(&save, id)));
+    }
+
+    #[test]
+    fn the_welcome_ends_the_break_lessons() {
+        let _serial = crate::ui::local::serial();
+        // relaunched after a face-down break: FocusDone never drew, so the welcome must mark them (#902)
+        let mut save = Save::new();
+        save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
+        welcomed(&mut save);
+        assert!(save.focus.as_ref().is_some_and(|s| s.welcomed));
+        assert!(["focus:break", "focus:buzz"].iter().all(|id| !coven_meta::tutorial::due(&save, id)));
+    }
+
+    #[test]
     fn one_more_level_hides_the_finished_break() {
+        let _serial = crate::ui::local::serial();
         // main reads `card` after the draw, so the tap that sets one_more must clear it on the same frame
         let mut save = Save::new();
         save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));

@@ -1,0 +1,51 @@
+//! "OutOfMoves" (#363, #406, from main.rs).
+use super::*;
+use super::hud::goal_items;
+
+/// "OutOfMoves" (#363): the spell as far as it got under three sleepy gloom clouds, and Bumbleina saying it's okay.
+/// No "+5 moves" offer: there is no continue in the personal mode.
+pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+    let k = Mock::new();
+    let (m, now) = (k.m, get_time() as f32);
+    scrim(jw, &k);
+    backdrop(SCRIM.with_alpha(0.55)); // no card, so the board sits further back
+    let (done, total) = screen::lose_progress(&pl.game.goals, &pl.totals, pl.blockers, pl.game.blockers_left());
+    popup_frame(k.r(14.0, 104.0, 362.0, 682.0), m);
+    let c = k.p(195.0, 214.0);
+    stage::part(1, Rect::new(c.x - 120.0 * m, c.y - 100.0 * m, 240.0 * m, 200.0 * m));
+    let lit = (done as f32 / total.max(1) as f32 * 10.0).round() as usize;
+    screens::spell(jw, c, 88.0 * m, 10, lit.min(10), screens::Spell::Lit, now, m);
+    // the board's own gloom clouds, parked on the spell's rim and swaying a little
+    for (i, (dx, dy, hh, layers)) in [(-60.0, -50.0, 58.0, 2u8), (86.0, 4.0, 50.0, 1), (-34.0, 70.0, 44.0, 1)].into_iter().enumerate() {
+        let sway = (now * 0.4 + i as f32 * 2.1).sin() * 10.0;
+        jw.cloud(c + vec2(dx + sway, dy) * m, hh * m, layers, now, 900 + i as u32);
+    }
+    stage::part(2, k.r(95.0, 320.0, 200.0, 40.0));
+    text(Style::PopupTitle, &screen::lose_heading(done, total).to_lowercase(), k.p(195.0, 346.0), 0.5);
+    stage::goal(3, k.r(45.0, 365.0, 300.0, 36.0));
+    gem_run(jw, k.p(195.0, 384.0), "", &goal_items(pl, false), Style::Number.px(17.0 * m), 300.0 * m);
+    stage::part(4, k.r(45.0, 398.0, 300.0, 46.0));
+    let g = (0..6).find(|&g| paid[g] > 0).unwrap_or(0);
+    let kept = format!("×{} kept", paid[g]);
+    let kw = measure(Style::Label.px(13.0 * m), &kept);
+    jw.draw(g as u8, k.p(195.0, 412.0) - vec2(kw / 2.0 + 6.0 * m, 0.0), 6.0 * m, now, 4300, Pose::default());
+    text(Style::Label.px(13.0 * m).tint(LABEL), &kept, vec2(k.p(201.0, 0.0).x, k.p(0.0, 417.0).y), 0.5);
+    if pl.returned {
+        text(Style::Label.px(13.0 * m).tint(LABEL), "your charms are back in the satchel ✨", vec2(k.p(195.0, 0.0).x, k.p(0.0, 436.0).y), 0.5);
+    }
+    stage::part(5, k.r(24.0, 452.0, 128.0, 176.0));
+    chibi::reaction::draw(bee, chibi::reaction::Reaction::LookUp, k.r(24.0, 452.0, 128.0, 176.0));
+    let say = k.r(150.0, 458.0, 210.0, 80.0);
+    stage::part(6, say);
+    screens::cloud(&k, say, &["that's okay!", "so cloudy today"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(74.0, 500.0)));
+    let gp = screens::garland(k.p(156.0, 574.0), k.p(374.0, 574.0), 12.0 * m, 10, 5, m);
+    stage::part(7, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
+    // taps sleep for a moment so the last swipe can't skip past the popup
+    let quiet = pl.end_t < 0.7;
+    let garden = control::asleep(quiet, || Charm::new(CharmKind::Leaf, gp(0.5), 26.0 * m, "garden").draw(jw));
+    let again = k.r(36.0, 700.0, 318.0, 62.0);
+    stage::part(8, again);
+    let again = control::asleep(quiet, || Plate::new(again, "try again", Gem::VIOLET).draw(jw));
+    let home = control::asleep(quiet, || RoundButton::back(k.p(56.0, 136.0)).draw(jw));
+    [(again, Event::TryAgain), (garden, Event::Garden), (home, Event::Back)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
+}

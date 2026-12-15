@@ -1,21 +1,27 @@
-//! "Distraction apps" (`design/ui/screens/Apps.png`): the block-list. Switch an app off, remove it,
-//! or add one from the apps recently in front (`recent`, read from the usage log when the screen opens).
+//! "Distraction apps" (`design/ui/screens/Apps.png`): the block-list, or in deep mode (#899) the allow-list, under a
+//! gentle | deep pill. Switch an app off, remove it, or add one from the apps recently in front (`recent`, read
+//! from the usage log when the screen opens).
 use super::*;
-use coven_meta::wander::App;
+use coven_meta::{wander::App, Save};
 use std::collections::HashMap;
 
 /// True when the list changed, so the save needs writing.
-pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, String>, jw: &Jewels) -> (Option<Event>, bool) {
+pub fn draw(save: &mut Save, recent: &[String], labels: &HashMap<String, String>, jw: &Jewels) -> (Option<Event>, bool) {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let ev = header(&k, jw, "Distraction apps").then_some(Event::Back);
+    let deep = save.deep;
+    let ev = header(jw, &k, if deep { "allowed apps" } else { "distraction apps" }, true, None).then_some(Event::Back);
     let mut changed = false;
+    if let Some(d) = control::two_way(&k, 195.0, 100.0, ["gentle", "deep"], deep) {
+        super::focus_setup::set_deep(save, d);
+        changed = true;
+    }
+    let apps = if save.deep { &mut save.allow } else { &mut save.apps };
 
     let row = |i: usize, y0: f32| (y0 + i as f32 * 46.0, k.p(0.0, y0 + i as f32 * 46.0 + 28.0).y);
     // long names shrink to fit beside the switch; the package name when the phone gave no label
     let label = |p: &str, y: f32| {
-        let nice = nice_name(p);
-        let s = labels.get(p).map_or(nice.as_str(), String::as_str);
+        let s = &name(p, labels);
         text(Style::Body.fit(s, 222.0 * m), s, vec2(k.p(30.0, 0.0).x, y), 0.0)
     };
     // a section title as in Settings: a small gem, then the words
@@ -23,11 +29,10 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
         jw.draw(gem, k.p(28.0, y + 8.0), 5.0 * m, now, 4800 + gem as u32, Pose::default());
         text(Style::SectionLabel.px(13.0 * m).tint(SILVER), title, vec2(k.p(38.0, 0.0).x, k.p(0.0, y + 13.0).y), 0.0);
     };
-    let mut y0 = 120.0;
+    let mut y0 = 150.0;
     if !apps.is_empty() {
-        head(4, "While you focus", y0 - 25.0);
+        head(4, if deep { "Only these keep you paid" } else { "While you focus" }, y0 - 25.0);
         sv(k.r(16.0, y0, 358.0, apps.len() as f32 * 46.0), 18.0 * m, m);
-        twinkle(jw, k.p(374.0, y0), 20.0 * m, now, 0.0);
     }
     let mut gone = None;
     for (i, a) in apps.iter_mut().enumerate() {
@@ -39,14 +44,13 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
         // a gem socket you light: a lit sky gem keeps the app out of your focus
         let gc = k.p(290.0, ry + 23.0);
         let sw = Rect::new(gc.x - 16.0 * m, gc.y - 16.0 * m, 32.0 * m, 32.0 * m);
-        if a.on {
-            jw.glow(gc, 30.0 * m, fade(LIGHT_OF[4], 0.7));
-        }
-        draw_circle(gc.x, gc.y, 14.0 * m, if a.on { mix(OUTLINE, GEMS[4], 0.4) } else { SOCKET_OFF });
+        Toggle::glow(jw, gc, 14.0 * m, a.on, Gem::SKY, i as f32);
+        draw_circle(gc.x, gc.y, 14.0 * m, Toggle::face(a.on, Gem::SKY));
+
         draw_circle_lines(gc.x, gc.y, 14.0 * m, 1.6 * m, fade(SILVER, if a.on { 1.0 } else { 0.45 }));
         jw.draw(4, gc, 7.0 * m, now, 4900 + i as u32, Pose { alpha: if a.on { 1.0 } else { 0.3 }, ..Default::default() });
-        text(Style::Body.px(22.0 * m).tint(LABEL), "×", vec2(k.p(344.0, 0.0).x, ty), 0.5);
-        if tapped(grow(sw, 8.0 * m)) {
+        icon::draw(Icon::Close, k.p(344.0, ry + 23.0), 16.0 * m, LABEL);
+        if tapped(grow(sw, 8.0 * m)) && !changed {
             a.on = !a.on;
             changed = true;
         } else if tapped(k.r(322.0, ry, 52.0, 46.0)) {
@@ -66,7 +70,6 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
         y0 += 25.0;
         let panel = (k.r(16.0, y0, 358.0, add.len() as f32 * 46.0), 18.0 * m, m);
         if apps.is_empty() { sv(panel.0, panel.1, panel.2) } else { sv_calm(panel.0, panel.1, panel.2) }
-        twinkle(jw, k.p(16.0, y0 + add.len() as f32 * 46.0), 16.0 * m, now, 1.2);
     }
     for (i, p) in add.into_iter().enumerate() {
         let (ry, ty) = row(i, y0);
@@ -80,14 +83,22 @@ pub fn draw(apps: &mut Vec<App>, recent: &[String], labels: &HashMap<String, Str
             changed = true;
         }
     }
-    text(Style::Speech.px(15.0 * m).tint(BLUSH), "every other minute is still yours to keep", vec2(k.p(195.0, 0.0).x, k.p(0.0, 790.0).y), 0.5);
+    text(Style::Body.px(15.0 * m).tint(BLUSH), if deep { "everything else waits till you're done" } else { "every other minute is still yours to keep" }, vec2(k.p(195.0, 0.0).x, k.p(0.0, 790.0).y), 0.5);
     (ev, changed)
+}
+
+/// An app's name: the phone's label, else `nice_name`.
+pub fn name(pkg: &str, labels: &HashMap<String, String>) -> String {
+    labels.get(pkg).cloned().unwrap_or_else(|| nice_name(pkg))
 }
 
 /// A readable name when the phone gives no label: the package's last part that isn't filler, capitalised
 /// ("com.reddit.frontpage" → "Reddit").
 fn nice_name(pkg: &str) -> String {
     const FILLER: [&str; 8] = ["com", "org", "tv", "dev", "android", "mobile", "frontpage", "app"];
+    if pkg == "dev.jdtech.jellyfin" {
+        return "Findroid".into(); // its package reads as Jellyfin, the other client in the seed list
+    }
     let part = pkg.split('.').rev().find(|p| !FILLER.contains(p)).unwrap_or(pkg);
     let mut c = part.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
@@ -97,9 +108,19 @@ fn nice_name(pkg: &str) -> String {
 mod tests {
     #[test]
     fn package_names_read_as_names() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(super::nice_name("com.reddit.frontpage"), "Reddit");
         assert_eq!(super::nice_name("com.google.android.youtube"), "Youtube");
         assert_eq!(super::nice_name("org.jellyfin.mobile"), "Jellyfin");
+        assert_eq!(super::nice_name("dev.jdtech.jellyfin"), "Findroid");
         assert_eq!(super::nice_name("com.android.app"), "Com.android.app"); // all filler: the package as it is
+    }
+
+    #[test]
+    fn a_label_wins_over_the_package_name() {
+        let _serial = crate::ui::local::serial();
+        let l = std::collections::HashMap::from([("com.reddit.frontpage".to_string(), "Reddit!".to_string())]);
+        assert_eq!(super::name("com.reddit.frontpage", &l), "Reddit!");
+        assert_eq!(super::name("org.jellyfin.mobile", &l), "Jellyfin");
     }
 }

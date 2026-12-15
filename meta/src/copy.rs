@@ -26,6 +26,14 @@ impl Title {
             Title::None => "",
         }
     }
+    /// The pronouns this title sets (#809): the title is the pronoun picker.
+    pub fn pronouns(self) -> Pronouns {
+        match self {
+            Title::Princess => Pronouns::she_her(),
+            Title::Prince => Pronouns::he_him(),
+            Title::Royal | Title::None => Pronouns::they_them(),
+        }
+    }
 }
 
 /// The subject/object/possessive forms, and whether verbs take the plural form ("they are").
@@ -64,9 +72,16 @@ pub struct Bumbleina {
     pub pronouns: Pronouns,
     pub title: Title,
     /// 0..=2
-    pub hairstyle: u8,
+    pub hairstyle: u8, // unused since the hair picker went (#263); kept so old saves load
     /// 0..=2
     pub outfit: u8,
+    /// Her handwriting, 0..=2 (#647): Schoolbell, Hi Melody, Gochi Hand.
+    #[serde(default)]
+    pub hand: u8,
+    /// The outfit she wears, 0..=2 (star dress, overalls, prince coat), changed in the wardrobe (#851) and never by
+    /// her pronouns. None until the wardrobe first changes it: she wears her title's outfit, as before.
+    #[serde(default)]
+    pub worn: Option<u8>,
 }
 
 /// Create's starting choices.
@@ -78,6 +93,8 @@ impl Default for Bumbleina {
             title: Title::Princess,
             hairstyle: 0,
             outfit: 0,
+            hand: 0,
+            worn: None,
         }
     }
 }
@@ -167,22 +184,22 @@ pub const POKES: [&str; 9] = [
     "oh! hello, star-friend",
     "{Title} {name}, reporting for duty ✨",
     "psst... the sprouts grew a smidge!",
-    "I was counting stars!",
-    "I saved you a wishing star ✨",
+    "i was counting stars!",
+    "i saved you a wishing star ✨",
     "one sigil at a time, we've got this",
     "shall we grow something?",
-    "I watered the sprouts today!",
+    "i watered the sprouts today!",
 ];
 
 /// What she says when tapped on FocusSetup (#338): focus and encouragement, never the garden.
 pub const FOCUS_POKES: [&str; 8] = [
     "let's grow some star magic ✨",
-    "I'll sit right here with you",
+    "i'll sit right here with you",
     "every minute is a spark ✨",
     "any length is a good spell!",
     "deep breath in... and out",
     "you've got this, star-friend",
-    "I'll keep the time safe ✨",
+    "i'll keep the time safe ✨",
     "even a short spell counts!",
 ];
 
@@ -208,14 +225,55 @@ pub fn fixed_words(line: &str) -> Vec<String> {
 }
 
 /// What she says when tapped on Reunion, welcoming the player back (#470).
-pub const REUNION_POKES: [&str; 5] = ["I'm so happy you're here! ✨", "you're back! the stars waited", "welcome home, star-friend", "I kept your spot warm ✨", "I'm so glad you came back"];
+pub const REUNION_POKES: [&str; 5] = ["i'm so happy you're here! ✨", "you're back! the stars waited", "welcome home, star-friend", "i kept your spot warm ✨", "i'm so glad you came back"];
 
-/// What she says when tapped on StarterGift, over the gift (#470).
-pub const GIFT_POKES: [&str; 5] = ["it's all yours, go on! ✨", "I saved every spark for you", "one minute of focus, one move ✨", "ready when you are, star-friend", "that's a whole spell of moves!"];
+/// What she says when a wake (#1132) is introduced. Moon, House and Journal say nothing: the new thing speaks for itself.
+pub mod wake {
+    pub const GARDEN: &str = "i found seeds while we played!";
+    pub const FEED: &str = "i'm hungry!";
+    pub const CAVES: &str = "the caves are glowing!";
+    pub const WARD: &str = "want me to guard you from other apps?";
+}
+
+/// First launch's story (#603), beat by beat. Draft: Molly's copy pass changes it here.
+pub mod onboard {
+    pub const KINGDOM: &str = "t h e   c l o u d   k i n g d o m";
+    pub const GAME: [&str; 2] = ["starshine", "sigils"];
+    pub const SKY: [&str; 2] = ["a star is falling...", "catch it"];
+    pub const FALL: [&str; 2] = ["it's warm... something's inside", "tap to help it out"];
+    pub const HATCH: [&str; 2] = ["oh! hello...", "where am i?"];
+    pub const NAME: [&str; 2] = ["i fell from so far...", "what's my name?"];
+    pub const NAME_TAG: &str = "my name is";
+    pub const NAME_HINT: &str = "keep it, or write your own";
+    pub const NAME_OK: &str = "that's me!";
+    /// The cloud on Who, live as the tags change.
+    pub const WHO: &str = "{title} {name}!";
+    pub const TITLE_ASK: &str = "what's my title?";
+    /// Princess, Prince, Royal, None, in `Title` order.
+    pub const TITLES: [&str; 4] = ["princess", "prince", "royal", "none"];
+    pub const CLOTHES: &str = "my clothes follow my title for now";
+    pub const BREATHE: [&str; 2] = ["my star magic is so low...", "help me gather some?"];
+    pub const IN_OUT: [&str; 2] = ["breathe in...", "and out"];
+    pub const HOLD: &str = "hold the orb";
+    pub const CAST: [&str; 2] = ["we did it! when you", "focus, i gather starlight"];
+    pub const MOVES: &str = "moves";
+    /// Cast on an old save whose gift was paid long ago.
+    pub const WAITING: [&str; 2] = ["your moves", "are waiting"];
+    pub const GO: &str = "cast our first spell";
+}
+
+/// What she says when tapped on first launch's Cast, over the gift (#470).
+pub const GIFT_POKES: [&str; 5] = ["it's all yours, go on! ✨", "i saved every spark for you", "one minute of focus, one move ✨", "ready when you are, star-friend", "that's a whole spell of moves!"];
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_title_sets_its_pronouns() {
+        let got = [Title::Princess, Title::Prince, Title::Royal, Title::None].map(Title::pronouns);
+        assert_eq!(got, [Pronouns::she_her(), Pronouns::he_him(), Pronouns::they_them(), Pronouns::they_them()]);
+    }
 
     fn mina(pronouns: Pronouns, title: Title) -> Bumbleina {
         Bumbleina {
@@ -224,6 +282,8 @@ mod tests {
             title,
             hairstyle: 0,
             outfit: 2,
+            hand: 0,
+            worn: None,
         }
     }
 

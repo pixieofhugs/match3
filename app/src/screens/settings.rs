@@ -1,0 +1,99 @@
+//! "Settings" (#335, #406, from main.rs).
+use super::*;
+
+/// What a Settings row shows on its right.
+#[derive(Clone, Copy)]
+pub(crate) enum Setting {
+    /// Opens Stats.
+    Stats,
+    /// Opens the block-list.
+    Apps,
+    /// Opens "your charms", the body charm garland (#301).
+    Charms,
+    /// Opens Android's usage access page.
+    Usage,
+    /// The tutorial switch (#297).
+    Tutorial,
+    /// The reduced-motion page change switch (`Save::calm`).
+    Calm,
+    /// The face-down focus switch (`Save::facedown`).
+    FaceDown,
+    /// Not built yet.
+    Soon,
+}
+/// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with her bust.
+/// `deep`: the last focus mode (#899); `apps_on`: apps switched on in its list (the block-list, or deep's allow-list).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, deep: bool, name: &str, apps_on: usize, charms: usize, access: bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+    use Setting::*;
+    let k = Mock::new();
+    let (m, now) = (k.m, get_time() as f32);
+    let mut ev = header(jw, &k, "settings", true, None).then_some(Event::Back);
+
+    screens::section_head(jw, &k, 78.0, 0, "Sound", now);
+    sv(k.r(16.0, 103.0, 358.0, 98.0), 18.0 * m, m); // 98, not 112: the Focus card grew a row for "your charms" (#301)
+    for (i, (g, gem, label)) in [(Icon::Music, 0, "music"), (Icon::Sound, 4, "sounds"), (Icon::Buzz, 5, "buzz")].into_iter().enumerate() {
+        if Toggle::new(k.p(80.0 + i as f32 * 115.0, 146.0), g, gem, label, sounds[i]).phase(i as f32).draw(jw).tapped {
+            sounds[i] = !sounds[i];
+        }
+    }
+
+    let rows = |top: f32, gem: usize, items: &[(&str, Setting)], ev: &mut Option<Event>, tutorial: &mut bool, calm: &mut bool, facedown: &mut bool| {
+        sv_calm(k.r(16.0, top, 358.0, items.len() as f32 * 46.0), 18.0 * m, m);
+        for (i, &(label, kind)) in items.iter().enumerate() {
+            let ry = top + i as f32 * 46.0;
+            if i > 0 {
+                dotted(&[k.p(54.0, ry), k.p(360.0, ry)], 4.0 * m, 0.6 * m, fade(SILVER, 0.25));
+            }
+            let on_off = |on: bool| Tail::Value(if on { "on" } else { "off" }, LABEL, false);
+            let apps = format!("{apps_on} apps");
+            let worn = format!("{charms} on");
+            let tail = match kind {
+                Stats => Tail::Value("", LABEL, true),
+                Apps => Tail::Value(&apps, LABEL, true),
+                Charms => Tail::Value(&worn, LABEL, true),
+                Usage if access => Tail::Value("allowed", OK_GREEN, false),
+                Usage => Tail::Value("open", LABEL, true),
+                Tutorial => on_off(*tutorial),
+                Calm => on_off(*calm),
+                FaceDown => on_off(*facedown),
+                Soon => Tail::Soon,
+            };
+            if control::Row::new(ry, gem, label, tail).draw(jw, &k).tapped {
+
+                match kind {
+                    Stats => *ev = Some(Event::OpenStats),
+                    Apps => *ev = Some(Event::OpenApps),
+                    Charms => *ev = Some(Event::OpenBodyCharms),
+                    Usage => platform::open_usage_settings(),
+                    Tutorial => *tutorial = !*tutorial,
+                    Calm => *calm = !*calm,
+                    FaceDown => *facedown = !*facedown,
+                    Soon => {}
+                }
+            }
+        }
+    };
+    screens::section_head(jw, &k, 215.0, 4, "Focus", now);
+    rows(240.0, 4, &[("face-down focus", FaceDown), ("your charms", Charms), (if deep { "allowed apps" } else { "distraction apps" }, Apps), ("usage access", Usage)], &mut ev, tutorial, calm, facedown);
+
+    screens::section_head(jw, &k, 438.0, 5, name, now);
+    sv_calm(k.r(16.0, 463.0, 358.0, 84.0), 18.0 * m, m);
+    chibi::draw(bee, chibi::Act::Settings, k.r(24.0, 469.0, 60.0, 72.0));
+    text(Style::Body.px(17.0 * m).tint(CREAM), name, vec2(k.p(104.0, 0.0).x, k.p(0.0, 488.0).y), 0.0);
+    for (i, label) in ["name and title", "outfit and handwriting"].into_iter().enumerate() {
+        let ry = 492.0 + i as f32 * 24.0;
+        text(Style::Body.px(14.0 * m).tint(SILVER), label, vec2(k.p(104.0, 0.0).x, k.p(0.0, ry + 20.0).y), 0.0);
+        icon::draw(Icon::Chevron, k.p(356.0, ry + 15.0), 18.0 * m, SILVER);
+    }
+    if tapped(k.r(96.0, 469.0, 278.0, 72.0)) {
+        ev = Some(Event::OpenCreate); // both lines open Create, so one 72-px hit rect, over the 48 minimum
+    }
+
+    screens::section_head(jw, &k, 561.0, 2, "About", now);
+    rows(586.0, 2, &[("play stats", Stats), ("credits and licences", Soon), ("back up save", Soon), ("tutorial", Tutorial), ("calm pages", Calm)], &mut ev, tutorial, calm, facedown);
+    let fy = k.p(0.0, 834.0).y; // the About card grew two rows, so the footer drops to clear it
+    icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 14.0 * m, MOON_GLOW);
+    text(Style::Caption.px(13.0 * m).tint(LABEL), &format!("starshine sigils · v{}", env!("CARGO_PKG_VERSION")), vec2(k.p(195.0, 0.0).x, fy), 0.5);
+    ev
+}

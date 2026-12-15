@@ -56,9 +56,9 @@ Each one keeps its question and gains a newcomer's aside.
 | Main, sleeping place | no one lives here yet · lv {lv} ✨ | it's empty for now! friends come at lv {lv} ✨ |
 | Main, play while focusing | play opens on your break ✨ | focus first, then we play on your break! ✨ |
 | LevelStart, resumed board | charms only go on a fresh board ✨ | charms join at the very start! try one on your next level ✨ |
-| LevelStart, charm used up | none of this charm left ✨ | all used up! the Caves' charm bench makes more ✨ |
+| LevelStart, charm used up | none of this charm left ✨ | all used up! the caves' charm bench makes more ✨ |
 | LevelStart, charm locked | this charm wakes on level {n} ✨ | this charm is napping till level {n} ✨ |
-| Board, item used up | none of this one left ✨ | all used up! the Caves' charm bench makes more ✨ (only items the bench makes; the shooting star gets: all used up! ✨) |
+| Board, item used up | none of this one left ✨ | all used up! the caves' charm bench makes more ✨ (only items the bench makes; the shooting star gets: all used up! ✨) |
 | Board, item locked | this one wakes on level {n} ✨ | this one is napping till level {n} ✨ |
 | Board, item has no target | nothing for the {item} there ✨ | oops, nothing for the {item} there! try another spot ✨ |
 | Board, fairy swap has no target | nothing for the fairy swap there ✨ | oops, nothing for the fairy swap there! try another spot ✨ |
@@ -75,13 +75,13 @@ Each one keeps its question and gains a newcomer's aside.
 | Feed, ribbon with no food | harvest a bloom first ✨ | nothing to eat yet! harvest a bloom in the garden ✨ |
 | Bloom, no seeds | win a level to find seeds ✨ | no seeds yet! win a level to find one ✨ |
 | Bloom, every cup busy | every cup is growing ✨ | every cup is busy growing! a harvest frees one ✨ |
-| PotSheet, why line (no seed) | win a level for a seed | no seeds yet! a win finds one |
-| PotSheet, why line (no cup) | every cup is growing | every cup is busy growing! |
-| PotSheet, first short of mint | mint mana comes from matching mint gems in a level ✨ | we need more mint mana! matching mint gems in a level makes it ✨ |
+| Seed tray (was PotSheet), why line (no seed) | win a level for a seed | no seeds yet! a win finds one |
+| Seed tray (was PotSheet), why line (no cup) | every cup is growing | every cup is busy growing! |
+| Seed tray (was PotSheet), first short of mint | mint mana comes from matching mint gems in a level ✨ | we need more mint mana! matching mint gems in a level makes it ✨ |
 | Main, place with no screen | the {name} is still being built ✨ | I'm still building the {name}! soon ✨ |
 | Garden, sleeping plot | this plot wakes at lv {lv} ✨ | this plot is napping till lv {lv} ✨ |
-| PotSheet, sleeping colour | {name} magic wakes at lv {lv} ✨ | {name} magic is napping till lv {lv} ✨ |
-| PotSheet, why line (short of mana) | needs {n} {colour} mana · you have {h} | we need {n} {colour} mana, we have {h}! |
+| Seed tray (was PotSheet), sleeping colour | {name} magic wakes at lv {lv} ✨ | {name} magic is napping till lv {lv} ✨ |
+| Seed tray (was PotSheet), why line (short of mana) | needs {n} {colour} mana · you have {h} | we need {n} {colour} mana, we have {h}! |
 | Herbarium, locked tab | {name} open at lv {lv} ✨ | {name} are napping till lv {lv} ✨ |
 
 ## Pokes and clouds

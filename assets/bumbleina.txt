@@ -23,54 +23,54 @@
 #   want, granted: see the wants at the bottom.
 # Any line can use {name}, {title}, {they}, {them}, {their} and verb pairs like {is|are} (meta/src/copy.rs).
 
-ask: what made you smile this week? I'm collecting Earth smiles!
-ask: what are you looking forward to? I'll look forward to it too!
+ask: what made you smile this week? i'm collecting Earth smiles!
+ask: what are you looking forward to? i'll look forward to it too!
 ask: what's the weather doing where you are? Earth skies are so busy!
 ask: what song is stuck in your head? hum it for me!
-ask: what did you eat today that was yummy? I'm learning recipes!
-ask: where's the coziest spot in your home? I'm still finding mine
+ask: what did you eat today that was yummy? i'm learning recipes!
+ask: where's the coziest spot in your home? i'm still finding mine
 ask: who made your day a little brighter lately?
-ask: what did you make or fix lately? I want to learn how!
+ask: what did you make or fix lately? i want to learn how!
 ask: if today had a colour, what colour would it be?
-ask: what's a smell that feels like home to you? I'm still learning Earth smells
+ask: what's a smell that feels like home to you? i'm still learning Earth smells
 ask: what would you like to do just for fun this week? fun counts too!
-ask: what did you learn lately, even a tiny thing? I learn something new here every day
-ask: what does your sky look like right now? I always look up first
-ask: what snack could you eat every single day? I'm making a list!
+ask: what did you learn lately, even a tiny thing? i learn something new here every day
+ask: what does your sky look like right now? i always look up first
+ask: what snack could you eat every single day? i'm making a list!
 ask: did you see any animals lately? Earth has so many! tell me about them
-ask: how did you look after yourself today? I'm learning that part too!
+ask: how did you look after yourself today? i'm learning that part too!
 ask: what's a place you'd love to visit someday?
 ask: what's on your desk or nightstand right now? what do people keep there?
 ask: what's a little sound you love hearing? Earth is full of them!
-ask: what made you laugh recently? I want to giggle too!
-ask: what's something you're proud of, big or small? I'll cheer for it!
-ask: what's the best part of your mornings? I'm still figuring mornings out
-ask: what are you wearing that feels comfy today? I'm learning to dress myself!
+ask: what made you laugh recently? i want to giggle too!
+ask: what's something you're proud of, big or small? i'll cheer for it!
+ask: what's the best part of your mornings? i'm still figuring mornings out
+ask: what are you wearing that feels comfy today? i'm learning to dress myself!
 ask: what book, show or game are you enjoying? tell me the best bit!
-ask: have you noticed a plant or flower outside lately? I'm growing my very first ones!
-ask: what would a perfect slow day look like for you? I want to try one!
+ask: have you noticed a plant or flower outside lately? i'm growing my very first ones!
+ask: what would a perfect slow day look like for you? i want to try one!
 ask: what's one thing you're thankful for right now?
 ask: how do you make a cup of tea? who would you share it with?
-ask: what tiny adventure would you love this week? I'll cheer you on!
-ask: what turned out easier than you thought? I love those!
+ask: what tiny adventure would you love this week? i'll cheer you on!
+ask: what turned out easier than you thought? i love those!
 ask: what's your favourite thing about this time of year? Earth has seasons!
 
-thanks: thank you for telling me! I'll keep it safe in our journal.
-thanks: ooh, I love that. it's going in the journal with a little star.
-thanks: you always have the nicest answers. I learn so much from you!
+thanks: thank you for telling me! i'll keep it safe in our journal.
+thanks: ooh, i love that. it's going in the journal with a little star.
+thanks: you always have the nicest answers. i learn so much from you!
 
-recall: remember when you told me "{answer}"? I still think about it.
-recall: I was reading our journal and found "{answer}". it made me smile.
+recall: remember when you told me "{answer}"? i still think about it.
+recall: i was reading our journal and found "{answer}". it made me smile.
 recall: you once said "{answer}". is that still true?
-recall: I wrote "{answer}" in my heart, too.
+recall: i wrote "{answer}" in my heart, too.
 
 # want:    how Bumbleina asks for the plant they wish for (#14). Must hold {plant} (its name). Keep it short: it sits in a small note.
 # granted: what they say when the plant they wished for is fed to them. May hold {plant}.
 want: can we grow {plant}?
-want: I want to grow {plant}!
-want: ooh, I could grow {plant}!
-want: I keep dreaming of {plant}
+want: i want to grow {plant}!
+want: ooh, i could grow {plant}!
+want: i keep dreaming of {plant}
 
 granted: my wish came true! we grew it together!
-granted: {plant}! I grew it, just like I dreamed!
-granted: you remembered! I'm so happy
+granted: {plant}! i grew it, just like i dreamed!
+granted: you remembered! i'm so happy

@@ -1,8 +1,8 @@
-// 97: hard: a tower at the heart of the diamond
-moves 34
+// 97: hard: stones at the heart of the diamond
+moves 38
 colors 5
+goal stones
 hard
-goal towers
 goal seeds 3
 goal ribbons
 goal blue 16
@@ -11,8 +11,8 @@ grid
 ##.*.*.##
 #.......#
 .........
-...TT....
-...TT....
+...xx....
+...xx....
 #.&&&&&.#
 ##.....##
 ###...###
