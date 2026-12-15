@@ -382,7 +382,7 @@ fn do_act(save: &mut Save, store: &Store, pick: usize, a: Act, level: u32) {
     match a {
         Act::Again(d) => cook(save, store, pick, d, level, "again"),
         Act::Collect => {
-            if let Some(d) = save.kitchen.collect(pick) {
+            if let Some((d, _)) = save.collect_dish(pick) {
                 store.write(save);
                 AGAIN.set((!d.is_fallback()).then_some((pick, d)));
                 DINNER.set(Some((get_time(), pick, d)));
@@ -430,7 +430,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
     let ready_all: Vec<bool> = (0..lit).map(|i| save.kitchen.ready(i)).collect();
     let mut sweep = SWEEP.take();
     let f = sweep::drive(&mut sweep, moving.is_none() && crate::pressed(), pointer(), sweep::finger_down(), 74.0 * m, |p| over_locket(&ready_all, p, |i| lockets(k, i), 32.0 * m), |i| {
-        if let Some(d) = save.kitchen.collect(i) {
+        if let Some((d, _)) = save.collect_dish(i) {
             crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
             let n = GOT.with_borrow(Vec::len);
             let at = next_pop(get_time(), POPS.with_borrow(|p| p.last().map(|q| q.0)));
