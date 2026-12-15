@@ -87,6 +87,7 @@ The Target column is the screen that tap opens. "Back" means returning to the sc
 
 - **Bumbleina is a chibi doing the page's activity, never in a mirror** (#599, #673). One helper, `chibi::draw` (`app/src/chibi.rs`), takes the `Act`, the art and a rect; screens never name a file. The art is chosen by her pronouns (she/her girl, he/him boy, anything else neutral), not her outfit, and follows Create's draft live. She is drawn still: motion is parts only, never the whole figure (no bob, scale or skew), so the wing flutter waits for wing layers (#758). The sprites are `app/art/bumbleina/chibi/<screen>-<art>.png`; the looking glass stays only as her wardrobe object. Her cloud's dots point at her face (`her_face()`).
 - **Bumbleina's title (which sets her pronouns) comes from Create.** Never hard-code "she" or "Princess" outside the Create defaults.
+- **The biggest button goes where you need to go next** (Molly, 2026-12-15). On every screen, the largest button reads the player's state and takes them to the screen that unblocks them. Example: the kitchen with no veggies shows "to the garden" (harvest or plant), not "focus to grow". Focus is the answer only when focus is the next step.
 - **Never guilt.** No streaks lost, no "days missed", no failure wording when the move bank is empty.
 - **The mockups' numbers are placeholders** (142 moves, level 13 and so on). Bind each one to game state.
 
