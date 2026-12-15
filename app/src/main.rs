@@ -1519,8 +1519,10 @@ async fn main() {
     if num(&dev().ward).is_some() {
         save.woke.push(coven_meta::wake::Wake::Ward); // desktop testing: the Ward wake has come out (#1134)
     }
-    save.progress.reached = num(&dev().wins).unwrap_or(save.progress.reached);
-    save.satchel.unlock(save.progress.reached + 1); // desktop testing: SIGILS_WINS opens the satchel items those levels unlock
+    if let Some(n) = num(&dev().wins) {
+        save.progress.reached = n;
+        save.satchel.unlock(n + 1); // desktop testing: SIGILS_WINS opens the satchel items those levels unlock
+    }
     save.tutorial &= !(test_run && dev().tutorial.as_deref() == Some("off")); // desktop testing: the tutorial switched off
     // desktop testing (with SIGILS_BANK): SIGILS_MINT=n adds n mint mana, so a shot run can plant from a fresh save
     save.garden.mana[coven_meta::garden::GREEN as usize] += num(&dev().mint).unwrap_or(0);
