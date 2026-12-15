@@ -77,7 +77,7 @@ static DINNER: Local<Option<(f64, usize, Dish)>> = Local::new(None);
 static SHOWN_FROM: Local<Option<usize>> = Local::new(None);
 thread_local! {
     /// The dishes, in `Dish::ALL` order.
-    static ART: [Texture2D; 12] = [
+    static ART: [Texture2D; 16] = [
         include_bytes!("../../art/kitchen/pumpkin-soup.png").as_slice(),
         include_bytes!("../../art/kitchen/corn-chowder.png").as_slice(),
         include_bytes!("../../art/kitchen/omelette.png").as_slice(),
@@ -90,6 +90,10 @@ thread_local! {
         include_bytes!("../../art/kitchen/glowcap-jelly.png").as_slice(),
         include_bytes!("../../art/kitchen/dragonfruit-bowl.png").as_slice(),
         include_bytes!("../../art/kitchen/punch.png").as_slice(),
+        include_bytes!("../../art/kitchen/kale-chips.png").as_slice(),
+        include_bytes!("../../art/kitchen/sweet-corn.png").as_slice(),
+        include_bytes!("../../art/kitchen/berry-bowl.png").as_slice(),
+        include_bytes!("../../art/kitchen/corn-muffins.png").as_slice(),
     ]
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)));
 }
@@ -975,10 +979,11 @@ pub(super) fn dish_fit(d: Dish, c: Vec2, w: f32, maxh: f32, a: f32) {
 /// A bite from the food itself. Each UV patch lies inside the edible part of its
 /// illustration, clear of the plate, glass and pan. Recipes without a sprite use their soup colour.
 pub(super) fn bite(d: Dish, c: Vec2, w: f32) {
-    const PATCHES: [(f32, f32); 12] = [
+    const PATCHES: [(f32, f32); 16] = [
         (0.44, 0.24), (0.48, 0.23), (0.42, 0.50), (0.52, 0.49),
         (0.54, 0.68), (0.52, 0.50), (0.42, 0.35), (0.46, 0.24),
         (0.46, 0.38), (0.53, 0.48), (0.50, 0.24), (0.48, 0.57),
+        (0.48, 0.45), (0.65, 0.50), (0.51, 0.33), (0.67, 0.40),
     ];
     let radii = vec2(w * 0.5, w * 0.31);
     draw_ellipse(c.x, c.y, radii.x, radii.y, 0.0, OUTLINE);
