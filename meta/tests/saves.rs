@@ -60,6 +60,7 @@ fn current_save_loads_and_round_trips() {
     assert_eq!((s.kitchen.book.clone(), s.kitchen.left(0), s.kitchen.dishes[Dish::Punch as usize]), (vec![Dish::PumpkinSoup], Some(6), 1));
     assert_eq!((s.research.tubes[0].study, s.research.tubes[0].done_min, s.research.learned.clone()), (Some(Study::Hive), 12, vec![Study::Coop]));
     assert_eq!(Save::from_json(&s.to_json()), Ok(s.clone()));
+    assert_ne!(s.luck, Default::default(), "the luck counters survive");
     // serde fills a missing field with its default, so the round trip alone can't tell a stale fixture: compare the JSON itself
     let fixture = std::fs::read_to_string(format!("{}/tests/saves/v1_current/save.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let (old, new): (serde_json::Value, serde_json::Value) = (serde_json::from_str(&fixture).unwrap(), serde_json::from_str(&s.to_json()).unwrap());
@@ -223,4 +224,11 @@ fn no_home_seen_era_save_has_not_seen_the_homecoming() {
 fn no_research_era_save_gets_an_empty_study() {
     let s = load("v1_no_research");
     assert_eq!((s.bank.moves, s.research), (77, Default::default()), "from before #577");
+}
+
+#[test]
+fn no_luck_era_save_starts_with_fresh_pity() {
+    let s = load("v1_no_luck");
+    assert_eq!((s.bank.moves, &s.luck), (77, &Default::default()), "from before #447");
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
 }
