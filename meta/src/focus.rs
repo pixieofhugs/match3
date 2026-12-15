@@ -458,7 +458,7 @@ mod tests {
         save.focus = Some(Session::start(T0, P));
         // YouTube from 2:00 to 4:20 (minute 4 has it only 20 s), then Chrome, which isn't listed
         let log = youtube(T0 + 120, T0 + 260) + &format!("{} + com.android.chrome/.Main\n", (T0 + 260) * 1000);
-        let blocked = |now: u64| wander::blocked(&log, &wander::seed(), T0 * 1000, now * 1000);
+        let blocked = |now: u64| wander::blocked(&log, wander::Mode::Block(&wander::seed()), T0 * 1000, now * 1000);
         let s = save.focus.as_mut().unwrap();
         assert_eq!(s.recalc(T0 + 6 * 60, &mut save.bank, &blocked(T0 + 6 * 60)), 4);
         assert_eq!((s.paid_min, s.wandered_min), (4, 2));
@@ -485,7 +485,7 @@ mod tests {
         apps.push(wander::App { pkg: wander::SELF_PKG.into(), on: true });
         let log = format!("{} + {}/.MainActivity\n", T0 * 1000, wander::SELF_PKG);
         let (mut s, mut b) = (Session::start(T0, P), bank());
-        assert_eq!(s.recalc(T0 + 300, &mut b, &wander::blocked(&log, &apps, T0 * 1000, (T0 + 300) * 1000)), 5);
+        assert_eq!(s.recalc(T0 + 300, &mut b, &wander::blocked(&log, wander::Mode::Block(&apps), T0 * 1000, (T0 + 300) * 1000)), 5);
     }
 
     #[test]

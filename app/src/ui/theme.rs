@@ -26,6 +26,9 @@ pub const NIGHT: Color = hex(0x1b1033);
 pub const TILE: Color = hex(0x2c1d52);
 pub const PLATE_GLOW: Color = hex(0x33206e);
 pub const PILL_DARK: Color = hex(0x1e1448);
+/// The two-way pill's trough and its picked half (#899).
+pub const TWO_WAY_TROUGH: Color = hex(0x2a2160);
+pub const TWO_WAY_PICKED: Color = hex(0x3b2f86);
 pub const PLATE_DEEP: Color = hex(0x120b2c);
 pub const PLATE_EDGE: Color = hex(0x0b0720);
 pub const PANEL: Color = Color::new(0.118, 0.078, 0.282, 1.0);
