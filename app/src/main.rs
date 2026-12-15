@@ -1734,7 +1734,7 @@ async fn main() {
         touch0 = touch0.filter(|_| touching);
         if in_session && mode != Screen::FocusSetup {
             clock.down = face_down.poll(true, drifted, get_time());
-            if !missed_logged && face_down.missed(get_time()) {
+            if on_break && !missed_logged && face_down.missed(get_time()) {
                 missed_logged = true; // once per break
                 let cast = save.focus.as_ref().and_then(|s| s.bonus.as_ref()).is_some_and(|b| !b.roll_due);
                 log::log("face_down_missed", &format!("cast={} touched={}", u8::from(cast), u8::from(touching)));

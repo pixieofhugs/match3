@@ -109,7 +109,7 @@ impl Clock {
                     s.awake_away(&focus::screen_on(&log, last, self.now));
                 }
             }
-            s.look(self.now, self.front.0 && !circle && !self.down); // face down is never looking (#1030)
+            s.look(self.now, looking(self.front.0, circle, self.down));
             // the break counts only off the phone; picking it back up after the cast wakes the nightlight (#301)
             let opened = s.rest(self.now, self.front.0 && !self.down);
             let cast = s.bonus.as_ref().is_some_and(|b| !b.roll_due);
@@ -348,6 +348,11 @@ fn minute_age(lit: usize, now: f64) -> f32 {
     (now - LIT.get().1) as f32
 }
 
+/// What `tick` passes `Session::look`: in front, off the circle, and not face down (face down is never looking, #1030).
+fn looking(front: bool, circle: bool, down: bool) -> bool {
+    front && !circle && !down
+}
+
 /// 0→1 with a small overshoot, for the new star's pop.
 pub(super) fn back_out(x: f32) -> f32 {
     let x = x - 1.0;
@@ -446,5 +451,20 @@ mod cloud_rows_tests {
             let rows = crate::ui::text::wrap_by(&line, CLOUD_TEXT_W, &width);
             assert!(rows.len() <= CLOUD_ROWS, "{line:?} takes {} rows", rows.len());
         }
+    }
+}
+
+#[cfg(test)]
+mod looking_tests {
+    use super::looking;
+    use coven_meta::focus::Session;
+
+    #[test]
+    fn face_down_in_front_while_focusing_opens_no_away_span() {
+        let mut s = Session::start(1_000_000, coven_meta::focus::DEFAULT_PRESET);
+        s.look(1_000_060, looking(true, false, true));
+        assert_eq!(s.away_since, None);
+        s.look(1_000_120, looking(true, false, false));
+        assert_eq!(s.away_since, Some(1_000_120), "face up on Main is wandering");
     }
 }
