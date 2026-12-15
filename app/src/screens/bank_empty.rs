@@ -76,6 +76,17 @@ pub(crate) fn draw(jw: &Jewels, bee: crate::chibi::Art, save: &coven_meta::Save)
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_short_plate_winds_the_next_focus_dial_to_ten() {
+        let _serial = crate::ui::local::serial();
+        let mut pick = super::super::focus_setup::FocusPick { minutes: 25, ..Default::default() };
+        super::super::focus_setup::want(super::SHORT_MINS);
+        super::super::focus_setup::take_want(&mut pick);
+        assert_eq!(pick.minutes, 10);
+        super::super::focus_setup::take_want(&mut pick);
+        assert_eq!(pick.minutes, 10, "taken once");
+    }
+
+    #[test]
     fn the_line_says_what_a_focus_pays() {
         let _serial = crate::ui::local::serial();
         assert_eq!(super::head_line(25, 10), "25 min · 25");
