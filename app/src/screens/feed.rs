@@ -44,7 +44,7 @@ impl Food {
 fn draw_food(art: [&Plants; 3], f: Food, c: Vec2, w: f32, loose: bool) {
     match f {
         Food::Crop(s) if loose => super::garden::grown(art, Bud::Plant(s), Stage::Bloom, c, w),
-        Food::Crop(s) => super::pot_sheet::draw_stage(art, Bud::Plant(s), Stage::Bloom, c, w),
+        Food::Crop(s) => super::cup::draw_stage(art, Bud::Plant(s), Stage::Bloom, c, w),
         Food::Dish(d) => super::kitchen::dish_fit(d, c + vec2(0.0, w * 0.12), w, w * 0.8, 1.0),
     }
 }
@@ -413,6 +413,7 @@ fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Stor
         Food::Dish(d) => if let Ate::Gift(seed) = save.feed_dish(d) { Some(Said::Gift(seed)) } else { None },
     };
     pick.1 = fed;
+    crate::log::log("feed", &feed_line(s, wished, save.garden.energy, matches!(fed, Some(Said::Gift(_)))));
     if pick.1.is_some() {
         sfx::play("starter-gift");
         TICK.set(false); // in place of the button tick
@@ -421,6 +422,15 @@ fn feed_on(pick: &mut (usize, Option<Said>, bool), save: &mut Save, store: &Stor
     PREV_T.set(0.0);
     FED.set(Some(Fed { at: get_time(), bowl, star: before, n: if gift { FULL - before as u32 } else { s.stars() }, food: s, gift, wish: wished }));
     store.write(save);
+}
+
+fn feed_line(s: Food, wished: bool, stars: impl std::fmt::Display, gift: bool) -> String {
+    format!("food={} kind={} wished={} stars={stars} gift={}", s.name().replace(' ', "_"), if matches!(s, Food::Dish(_)) { "dish" } else { "crop" }, wished as u8, gift as u8)
+}
+
+/// How many bowls the Feed screen shows: each crop kind held, and each dish cooked.
+pub fn bowls(save: &Save) -> usize {
+    save.garden.pantry().len() + save.kitchen.dishes.iter().filter(|&&n| n > 0).count()
 }
 
 /// The feeding moment `t` seconds in, over everything. Her figure stays still (her motion is the animator's); the
@@ -495,7 +505,7 @@ fn moment(jw: &Jewels, art: [&Plants; 3], k: &Mock, f: Fed, t: f32, mouth: Vec2,
             rrect_fill(card, 18.0 * m, |_| CREAM_PALE);
             outline(&rrect_points(card, 18.0 * m), 2.0 * m, COIN_GOLD);
             text(Style::Speech.px(13.0 * m).tint(PINK), "made with love", vec2(c.x, card.y + 17.0 * m), 0.5);
-            super::pot_sheet::draw_stage(art, Bud::Plant(seed), Stage::Bloom, vec2(c.x, c.y + 28.0 * m), 50.0 * m);
+            super::cup::draw_stage(art, Bud::Plant(seed), Stage::Bloom, vec2(c.x, c.y + 28.0 * m), 50.0 * m);
             text(Style::Label.px(13.0 * m).tint(TAG_INK), &name, vec2(c.x, card.bottom() - 14.0 * m), 0.5);
         }
     }
@@ -565,6 +575,11 @@ fn shown(mut pantry: Vec<(Species, usize)>, want: Option<Species>) -> Vec<(Speci
 mod tests {
     use super::*;
     use crate::screen::{next, Event, Screen};
+
+    #[test]
+    fn a_feeding_line_names_the_food() {
+        assert_eq!(feed_line(Food::Crop(Species::Kale), false, 3, false), "food=kale kind=crop wished=0 stars=3 gift=0");
+    }
 
     #[test]
     fn an_empty_pantry_plate_points_at_the_garden() {
