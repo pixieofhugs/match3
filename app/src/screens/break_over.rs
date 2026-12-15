@@ -71,11 +71,33 @@ fn ask(name: &str) -> String {
     }
 }
 
+/// The house back button and system back on both pages (#1031): ends the session so `due` goes quiet and `screen::card`
+/// can't bounce her back; the welcome-back spell, a gift, is forgone. Runs in the draw, before main reads `card`.
+fn leave(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels) -> Option<Event> {
+    let tapped = RoundButton::back(Mock::new().p(40.0, 45.0)).draw(jw).tapped;
+    if !tapped && !is_key_pressed(KeyCode::Back) {
+        return None;
+    }
+    end(save, now);
+    store.write(save);
+    Some(Event::Back)
+}
+
+fn end(save: &mut Save, now: u64) {
+    if let Some(s) = save.focus.as_mut() {
+        s.stop(now);
+    }
+    welcomed(save); // a skipped welcome still ends the break's lessons (#1040)
+}
+
 /// Back from the break (#301): what did you do? Her charms in the past tense and "just rest"; each tap pays as on the
 /// garland, and none is needed. The welcome-back spell opens the next level free. `gift` says that level is free.
 fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &mut bool, gift: &mut bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
+    if let Some(ev) = leave(save, store, now, jw) {
+        return Some(ev);
+    }
     let start = save.focus.as_ref().map_or(0, |s| s.start);
     ANSWERS.with_borrow_mut(|a| if a.0 != start { *a = (start, vec![]) });
     let said: Vec<String> = ANSWERS.with_borrow(|a| a.1.clone());
@@ -142,6 +164,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, one_more: &m
     }
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
+    if let Some(ev) = leave(save, store, now, jw) {
+        return Some(ev);
+    }
     // she waves you back in the middle, her cloud floating above her
     chibi::draw(bee.art, chibi::Act::BreakOver, k.r(65.0, 95.0, 260.0, 200.0));
     let say = k.r(100.0, 19.0, 190.0, 84.0);
@@ -204,6 +229,22 @@ mod tests {
         s.bonus = Some(Bonus { first_ever: 0, first_day: 0, comeback: 0, roll_due: true, roll: None, sigils: [0; 6], seed: None });
         save.focus = Some(s);
         assert_eq!(due(&save, 1000 + 120, false), None);
+    }
+
+    #[test]
+    fn back_goes_home_and_the_card_stays_gone() {
+        let mut save = Save::new();
+        save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
+        assert_eq!(due(&save, 1000 + 120, false), Some(Screen::BreakOver));
+        assert!(coven_meta::tutorial::due(&save, "focus:break"));
+        end(&mut save, 1000 + 120); // what `leave` does on the tap or system back, before main reads `card`
+        let due = due(&save, 1000 + 120, false);
+        assert_eq!(due, None);
+        let to = screen::route(Screen::BreakOver, Event::Back, false, false, false).0;
+        assert_eq!(screen::card(to, due), Screen::Main);
+        assert!(screen::moves(Screen::BreakOver, to, due, &[]));
+        assert!(save.focus.as_ref().is_some_and(|s| s.welcomed));
+        assert!(["focus:break", "focus:buzz"].iter().all(|id| !coven_meta::tutorial::due(&save, id)));
     }
 
     #[test]

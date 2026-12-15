@@ -2,7 +2,7 @@
 //! adds a sparkle on its card. Plants keep their natural colours (PRODUCT.md).
 use super::*;
 use crate::plants::{Plants, Stage};
-use coven_meta::bloom::COLLECTIBLES;
+use coven_meta::bloom::collectibles;
 use coven_meta::garden::{Bud, Category, Garden, Species};
 
 const TABS: [(&str, Category); 4] = [("veggies", Category::Veggies), ("fruits", Category::Fruits), ("mushrooms", Category::Mushrooms), ("flowers", Category::Flowers)];
@@ -18,7 +18,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, level: u32, jw: &Jewels, art: [&Pl
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let back = header(jw, &k, "herbarium", true, None);
-    text(Style::Body.px(14.0 * m).tint(LABEL), &format!("{} / {COLLECTIBLES}", g.found()), vec2(k.p(374.0, 0.0).x, k.p(0.0, 44.0).y), 1.0);
+    text(Style::Body.px(14.0 * m).tint(LABEL), &format!("{} / {}", g.found(), collectibles()), vec2(k.p(374.0, 0.0).x, k.p(0.0, 44.0).y), 1.0);
     let (ink, faint) = (DIARY_INK, DIARY_LABEL);
 
     // the book: one cream page; the shelves are bookmark ribbons tucked into its top edge, each in its own gem
@@ -121,6 +121,14 @@ fn tape(c: Vec2, turn: f32, m: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_total_counts_only_what_has_a_tab() {
+        assert_eq!(collectibles(), 36); // #1032: 18 winnable species, normal and shimmer
+        for s in Species::ALL.iter().filter(|&&s| coven_meta::xp::seed_open(s, u32::MAX)) {
+            assert!(TABS.iter().any(|t| t.1 == s.info().1), "{s:?} has no tab");
+        }
+    }
 
     #[test]
     fn a_locked_shelf_names_the_level_that_opens_it() {

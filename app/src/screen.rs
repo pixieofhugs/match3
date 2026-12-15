@@ -252,7 +252,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (KitchenPlace | Wardrobe | Records, Back, _) => (House, vec![]),
         (FocusSetup | FocusRun | FocusDone | House | Map | Bloom | Feed | Herbarium | Journal | Reunion, Back, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
-        (Settings | LevelStart, Back, _) => (Main, vec![]),
+        (Settings | LevelStart | BreakOver, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),
         (Play, OpenPause, _) => (Pause, vec![]),
         (Pause, Resume, _) => (Play, vec![]),
@@ -265,6 +265,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Win, Back, _) => (Main, vec![Effect::NewLevel]), // the castle locket goes home (#955)
         // the lost board is done with, so the next visit starts fresh
         (OutOfMoves, Garden, _) => (GardenPlace, vec![NewPlay]),
+        // every screen but Main has a way home (#1031); the board is given up as Restart does
+        (Pause | OutOfMoves | BankEmpty, Back, _) => (Main, vec![NewPlay]),
         _ => (screen, vec![]),
     }
 }
@@ -690,6 +692,20 @@ mod tests {
         assert_eq!(next(Main, ToggleEdit, true), (Edit, vec![]));
         assert_eq!(next(Edit, ToggleEdit, true), (Play, vec![NewPlay]));
         assert_eq!(next(Edit, EditorDone, true), (Play, vec![NewPlay]));
+    }
+
+    #[test]
+    fn every_screen_but_main_has_a_way_out() {
+        // Main is home, Play exits via Pause, the story (Onboard, SaveUnreadable) only goes forward, and the dev screens are desktop only
+        let all = [
+            LevelStart, Pause, Win, OutOfMoves, Settings, BodyCharms, Stats { from_settings: false }, Stats { from_settings: true },
+            BankEmpty, FocusSetup, Apps { from_settings: false }, Apps { from_settings: true }, FocusRun, FocusDone,
+            Bloom, Feed, Herbarium, GardenPlace, BarnPlace, CavesPlace, KitchenPlace, House, Wardrobe, Records, Map, Journal,
+            Reunion, Create, BreakOver,
+        ];
+        for s in all {
+            assert_ne!(route(s, Event::Back, false, false, false).0, s, "{s:?} traps her");
+        }
     }
 
     #[test]
