@@ -3,6 +3,7 @@
 //! A `Style` is a role (a title, a plate, a caption); it sets the face, the drop shadow, the colour and the size,
 //! and a caller may override the last two with `.px(size)` and `.tint(colour)`.
 use crate::stage::draw_text_ex;
+use crate::ui::local::Local;
 use crate::ui::icon::{self, Icon};
 use crate::ui::theme::*;
 use macroquad::prelude::*;
@@ -41,10 +42,10 @@ struct Metrics {
     scale: f32,
 }
 
+/// The hand `Face::Voice` writes in.
+static HAND: Local<usize> = Local::new(0);
 thread_local! {
     static FONTS: RefCell<Vec<(Font, Metrics)>> = const { RefCell::new(Vec::new()) };
-    /// The hand `Face::Voice` writes in.
-    static HAND: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Loads the family. `body_swap` (desktop testing) loads the Body face from the first hand's file, to see that every
@@ -76,7 +77,7 @@ pub enum Drop {
     Night,
     /// Ribbon and pink-button text: `PINK_DROP`, this many mockup px down.
     Pink(f32),
-    /// On light mana: `MANA_INK`, this many mockup px down.
+    /// Dark ink around lettering over moving mana. Its lower edge sits this many mockup pixels down.
     Mana(f32),
     /// A soft shadow down and a little right, at 60% of the text's alpha (the galleries', a pendant's mark).
     Soft,
@@ -359,6 +360,16 @@ pub fn measure(p: impl Into<Pen>, s: &str) -> f32 {
     runs(s).iter().map(|&(t, c)| raw_width(p, t) + c.and_then(symbol).map_or(0.0, |a| a * p.size)).sum()
 }
 
+/// `measure` for tests, which have no window to load the fonts or read the screen from: `st` at `size` px on a 1.0 mock, advances straight from the font file (no symbol glyphs).
+#[cfg(test)]
+pub(crate) fn measure_offscreen(st: Style, size: f32, s: &str) -> f32 {
+    let sp = st.spec();
+    let (face, size, lower) = rule(sp.face, size, false, 1.0);
+    let p = Pen { face, size, col: sp.col, drop: sp.drop, drop_col: None, lower, hand: None };
+    let font = fontdue::Font::from_bytes(FAMILY[p.slot()], fontdue::FontSettings::default()).unwrap();
+    cased(p, s).chars().map(|c| font.metrics(c, p.size).advance_width).sum()
+}
+
 /// One line with its baseline at `at.y`, and its left edge (`align` 0), centre (0.5) or right edge (1) at `at.x`.
 pub fn text(p: impl Into<Pen>, s: &str, at: Vec2, align: f32) {
     let p = p.into();
@@ -371,7 +382,13 @@ pub fn text(p: impl Into<Pen>, s: &str, at: Vec2, align: f32) {
         Drop::None => {}
         Drop::Night => line(p, s, vec2(x, at.y + p.size / 12.0), under(OUTLINE)),
         Drop::Pink(dy) => line(p, s, vec2(x, at.y + dy * m), under(PINK_DROP)),
-        Drop::Mana(dy) => line(p, s, vec2(x, at.y + dy * m), under(MANA_INK)),
+        Drop::Mana(dy) => {
+            let ink = under(MANA_INK);
+            let edge = dy * m * 0.72;
+            for offset in [vec2(-edge, 0.0), vec2(edge, 0.0), vec2(0.0, -edge), vec2(0.0, dy * m)] {
+                line(p, s, vec2(x, at.y) + offset, ink);
+            }
+        }
         Drop::Soft => line(p, s, vec2(x + p.size * 0.03, at.y + p.size * 0.037), under(TEXT_SHADOW).with_alpha(0.6 * under(TEXT_SHADOW).a)),
     }
     line(p, s, vec2(x, at.y), p.col);
@@ -513,9 +530,7 @@ pub fn text_box(p: impl Into<Pen>, s: &str, r: Rect, align: f32) {
 /// uploads no atlas (#314). Sizes scale with the window and the hand can change, so call it every frame: it does the
 /// work again only when one does.
 pub fn warm() {
-    thread_local! {
-        static AT: std::cell::Cell<(f32, f32, usize)> = const { std::cell::Cell::new((0.0, 0.0, 0)) };
-    }
+    static AT: Local<(f32, f32, usize)> = Local::new((0.0, 0.0, 0));
     let (m, dpi) = (crate::Mock::new().m, miniquad::window::dpi_scale());
     let at = (m, dpi, HAND.get());
     if AT.replace(at) == at {
@@ -543,6 +558,7 @@ mod tests {
 
     #[test]
     fn fit_lines_wraps_then_shrinks() {
+        let _serial = crate::ui::local::serial();
         let w = |s: &str, z: f32| s.len() as f32 * z / 10.0; // 1 px per char at size 10
         let (l, z) = fit_lines("pour mana in a pot to grow one", 20.0, 10.0, 7.5, 2, &w);
         assert_eq!((l.len(), z), (2, 10.0)); // wraps at full size
@@ -559,6 +575,7 @@ mod tests {
 
     #[test]
     fn fit_shrinks_below_the_ladder_floor() {
+        let _serial = crate::ui::local::serial();
         let font = fontdue::Font::from_bytes(FAMILY[Face::Body as usize], fontdue::FontSettings::default()).unwrap();
         let width = |s: &str, z: f32| s.chars().map(|c| font.metrics(c, z).advance_width).sum::<f32>();
         let s = "plant venus flytrap";
@@ -571,6 +588,7 @@ mod tests {
 
     #[test]
     fn a_last_line_never_ends_on_a_lone_word() {
+        let _serial = crate::ui::local::serial();
         let w = |s: &str| s.len() as f32;
         let wrap = |s, n| no_widow(wrap_by(s, n, &w), n, &w);
         assert_eq!(wrap("unclench your jaw~ there we go", 22.0), ["unclench your jaw~", "there we go"]);
@@ -582,6 +600,7 @@ mod tests {
 
     #[test]
     fn pieces_split_where_the_font_changes() {
+        let _serial = crate::ui::local::serial();
         let slot_of = |c: char| if c == '\u{e9}' { 2 } else { 3 };
         let px = |s: usize| s as u16 * 10;
         assert_eq!(split("Zo\u{e9}", &slot_of, &px), [("Zo", 3, 30), ("\u{e9}", 2, 20)]);
@@ -591,6 +610,7 @@ mod tests {
 
     #[test]
     fn missing_letters_fall_back_to_the_default_hand() {
+        let _serial = crate::ui::local::serial();
         let faces: Vec<_> = FAMILY.iter().map(|b| fontdue::Font::from_bytes(*b, fontdue::FontSettings::default()).unwrap()).collect();
         for hand in 2..FAMILY.len() {
             for c in "Zo\u{e9} I\u{f1}aki \u{c5}nne".chars() {
@@ -602,6 +622,7 @@ mod tests {
 
     #[test]
     fn symbols_split_out_of_runs() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(runs("hi"), vec![("hi", None)]);
         assert_eq!(runs("hi \u{2728}"), vec![("hi ", Some('\u{2728}')), ("", None)]);
         assert_eq!(runs("\u{2713}"), vec![("", Some('\u{2713}')), ("", None)]);
@@ -609,6 +630,7 @@ mod tests {
 
     #[test]
     fn sizes_snap_to_the_ladder() {
+        let _serial = crate::ui::local::serial();
         let steps = LADDER[Face::Body as usize].0;
         assert_eq!(snap(steps, 14.0, false), 13.0); // a tie takes the smaller
         assert_eq!(snap(steps, 16.2, false), 17.0);
@@ -622,6 +644,7 @@ mod tests {
 
     #[test]
     fn every_style_is_listed_once() {
+        let _serial = crate::ui::local::serial();
         for (i, s) in Style::ALL.iter().enumerate() {
             assert!(!Style::ALL[..i].contains(s), "{s:?} twice");
         }

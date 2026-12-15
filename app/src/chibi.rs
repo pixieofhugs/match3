@@ -1,6 +1,6 @@
 //! Chibi Bumbleina (#599, #673): one sprite per page activity and art, hovering where the page's action is.
 //! Her outfit picks the art (girl / neutral / boy): the wardrobe's pick (#851), else her title's. Screens never name a file:
-//! they call `draw` with an `Act` and a rect, and the shared `Rig::art` says which of the three she wears.
+//! they call `draw` with an `Act` and a rect, and the art main.rs passes (`bee`) says which of the three she wears.
 //! Feed animates the lids and cheeks locally. The wings are baked into each sprite (#758).
 pub(crate) mod feed;
 pub(crate) mod reaction;
@@ -134,6 +134,36 @@ pub fn draw_tinted(art: Art, act: Act, r: Rect, tint: Color) -> Rect {
     at
 }
 
+/// The cook's sleeves and painted utensil travel around the bowl together.
+pub(crate) fn stir(art: Art, frame: Rect, phase: Option<f32>) {
+    // Hats occupy much of these drawings; point speech to the face below the brim.
+    let speaker = |at: Rect| {
+        let x = match art { Art::Girl => 0.43, Art::Boy => 0.48, Art::Neutral => 0.52 };
+        crate::screens::speaker(at.point() + vec2(x * at.w, 0.69 * at.h));
+    };
+    let Some(phase) = phase else {
+        speaker(draw_quiet(art, Act::Kitchen, frame, WHITE));
+        return;
+    };
+    let tx = tex(Act::Kitchen, art);
+    let at = fit(frame, tx.size());
+    let travel = vec2(phase.cos() * at.w * 0.031, phase.sin() * at.h * 0.017);
+    let mut mesh = Mesh { vertices: Vec::with_capacity(16), indices: Vec::with_capacity(54), texture: Some(tx) };
+    // Full travel along the spoon and hands at the bottom left; the face and far wing stay pinned.
+    for (row, (v, sleeve)) in [(0.0, 0.0), (0.66, 0.0), (0.84, 0.35), (1.0, 1.0)].into_iter().enumerate() {
+        for (col, (u, hand)) in [(0.0, 1.0), (0.48, 1.0), (0.70, 0.0), (1.0, 0.0)].into_iter().enumerate() {
+            let p = at.point() + vec2(u * at.w, v * at.h) + travel * (hand * sleeve);
+            mesh.vertices.push(Vertex::new(p.x, p.y, 0.0, u, v, WHITE));
+            if row > 0 && col > 0 {
+                let i = (row * 4 + col) as u16;
+                mesh.indices.extend_from_slice(&[i - 5, i - 4, i, i - 5, i, i - 1]);
+            }
+        }
+    }
+    crate::stage::draw_mesh(&mesh);
+    speaker(at);
+}
+
 /// `draw_tinted` without telling the speech clouds where her face is: for a small copy of her that is not the speaker.
 pub fn draw_quiet(art: Art, act: Act, r: Rect, tint: Color) -> Rect {
     let tx = tex(act, art);
@@ -148,6 +178,7 @@ mod tests {
 
     #[test]
     fn pronouns_pick_the_art() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(Art::of(&Pronouns::she_her()), Art::Girl);
         assert_eq!(Art::of(&Pronouns::he_him()), Art::Boy);
         assert_eq!(Art::of(&Pronouns::they_them()), Art::Neutral);
@@ -156,6 +187,7 @@ mod tests {
 
     #[test]
     fn the_wardrobe_dresses_her_and_leaves_her_pronouns() {
+        let _serial = crate::ui::local::serial();
         let mut b = Bumbleina { pronouns: Pronouns::he_him(), ..Default::default() };
         assert_eq!(Art::worn(&b), Art::Boy, "never changed: the title's outfit");
         b.worn = Some(0);
@@ -166,6 +198,7 @@ mod tests {
 
     #[test]
     fn fit_keeps_the_shape_and_centres() {
+        let _serial = crate::ui::local::serial();
         let f = fit(Rect::new(0.0, 0.0, 100.0, 100.0), vec2(300.0, 400.0));
         assert_eq!((f.w, f.h, f.x, f.y), (75.0, 100.0, 12.5, 0.0));
         let wide = fit(Rect::new(0.0, 0.0, 100.0, 100.0), vec2(400.0, 200.0));

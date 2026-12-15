@@ -1,20 +1,16 @@
 //! "Create": name, title (which sets her pronouns), outfit and handwriting, from Settings. First launch meets her in the story (onboard.rs),
 //! which types with the helpers here. `me` is the draft; Save meets her (`Save::meet`).
 use super::*;
+use crate::ui::local::Local;
 use coven_meta::copy::{Bumbleina, Title};
 use coven_meta::Save;
-use std::cell::Cell;
 
-thread_local! {
-    /// The field being typed in: 0 the name.
-    pub(super) static TYPING: Cell<Option<usize>> = const { Cell::new(None) };
-}
+/// The field being typed in: 0 the name.
+pub(super) static TYPING: Local<Option<usize>> = Local::new(None);
 pub(super) const TITLES: [Title; 4] = [Title::Princess, Title::Prince, Title::Royal, Title::None];
 pub(super) const BLANK: &str = "Bumbleina";
-thread_local! {
-    /// Seconds until a held Backspace deletes again.
-    static REPEAT: Cell<f32> = const { Cell::new(0.0) };
-}
+/// Seconds until a held Backspace deletes again.
+static REPEAT: Local<f32> = Local::new(0.0);
 
 /// Deletes one whole character: joiners, variation selectors, skin tones, keycaps, tags and combining marks go with it, and a flag takes both its letters.
 // shortcut: a flag is paired from the right, so an odd run of regional indicators splits wrongly; fine for typed names.
@@ -36,6 +32,7 @@ fn pop_glyph(s: &mut String) {
 
 #[test]
 fn backspace_deletes_whole_glyphs() {
+    let _serial = crate::ui::local::serial();
     for (src, left) in [
         ("a👍🏽", "a"),
         ("a❤️", "a"),
@@ -61,7 +58,7 @@ pub(super) fn type_in(f: Option<usize>) {
 
 /// Types the keys pressed this frame into the open field, or drops them when none is open.
 pub(super) fn typing(me: &mut Bumbleina) {
-    if TYPING.with(Cell::get).is_none() {
+    if TYPING.get().is_none() {
         while get_char_pressed().is_some() {}
         return;
     }
@@ -83,7 +80,7 @@ pub(super) fn keys_into(s: &mut String, fits: impl Fn(&str) -> bool) -> bool {
         pop_glyph(s);
         REPEAT.with(|r| r.set(0.4));
     } else if is_key_down(KeyCode::Backspace) {
-        let t = REPEAT.with(Cell::get) - get_frame_time();
+        let t = REPEAT.get() - get_frame_time();
         if t <= 0.0 {
             pop_glyph(s);
         }
@@ -92,13 +89,13 @@ pub(super) fn keys_into(s: &mut String, fits: impl Fn(&str) -> bool) -> bool {
     is_key_pressed(KeyCode::Enter)
 }
 
-pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
     typing(me);
-    let typing_in = TYPING.with(Cell::get);
+    let typing_in = TYPING.get();
     let mut ev = None;
     let mut hit_field = false;
 
@@ -107,7 +104,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
         ev = Some(Event::Back);
     }
     arch(jw, k.r(133.0, 78.0, 124.0, 180.0), m);
-    chibi::draw(bee.art, chibi::Act::Create, k.r(133.0, 88.0, 124.0, 166.0));
+    chibi::draw(bee, chibi::Act::Create, k.r(133.0, 88.0, 124.0, 166.0));
 
     // the name box: empty shows its blank faded, the open one has a blinking caret
     let name_field = |me: &Bumbleina, r: Rect| {
@@ -143,7 +140,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
             text(Style::Label.px(13.0 * m).tint(SILVER), label, vec2(r.center().x, r.y + 52.0 * m), 0.5);
         };
         if Tile::new(k.r(16.0 + i as f32 * 123.3, 464.0, 111.3, 70.0), me.outfit as usize == i).draw(jw, &card).tapped {
-            (me.worn, me.outfit) = (Some(i as u8), i as u8); // the chibi wears it and main.rs dresses the rig from `outfit`
+            (me.worn, me.outfit) = (Some(i as u8), i as u8); // the chibi art comes from `chibi::Art::worn(&me)`
         }
     }
 

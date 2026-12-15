@@ -3,14 +3,14 @@
 //! light leaks from the seam while she changes, and they swing open on the new outfit. The outfit is hers to change;
 //! her title still sets her pronouns (#809) and the wardrobe never touches them.
 use super::*;
+use crate::ui::local::Local;
 use crate::chibi::{self, Act, Art};
 use crate::ui::light::{arc, dot, ease, light, line, ring};
 use coven_meta::copy::Bumbleina;
 use coven_meta::Save;
-use std::cell::Cell;
 use std::f32::consts::{PI, TAU};
 
-/// The outfits: name, and the art once hers. The three starters are hers; the rest wait for the shop (#445, #240).
+/// The outfits: name, and the art once hers. The three starters are hers; the rest are not sewn yet (#913/#445).
 const OUTFITS: [(&str, Option<Art>); 6] = [
     ("star dress", Some(Art::Girl)),
     ("overalls", Some(Art::Neutral)),
@@ -19,6 +19,11 @@ const OUTFITS: [(&str, Option<Art>); 6] = [
     ("raincoat", None),
     ("crystal robe", None),
 ];
+
+/// The name of the outfit `a` wears (the House's wardrobe line).
+pub(super) fn name_of(a: Art) -> &'static str {
+    OUTFITS.iter().find(|o| o.1 == Some(a)).map_or("", |o| o.0)
+}
 
 // the change, in seconds from the drop: the doors shut, she changes behind them, they open, the sparkles settle
 const SHUT: f32 = 0.45;
@@ -32,10 +37,8 @@ const TOP: f32 = 168.0;
 const BOT: f32 = 560.0;
 const LINE: usize = Gem::SKY;
 
-thread_local! {
-    /// What she wore before the last change, and when it began (for the doors).
-    static CHANGE: Cell<(usize, f64)> = const { Cell::new((0, f64::NEG_INFINITY)) };
-}
+/// What she wore before the last change, and when it began (for the doors).
+static CHANGE: Local<(usize, f64)> = Local::new((0, f64::NEG_INFINITY));
 
 /// The stars of a constellation laid over her silhouette, in a rect's unit square, and the threads between them.
 const STARS: [(f32, f32); 9] = [(0.5, 0.12), (0.32, 0.28), (0.68, 0.27), (0.5, 0.42), (0.24, 0.55), (0.76, 0.56), (0.5, 0.66), (0.36, 0.9), (0.64, 0.9)];
@@ -147,7 +150,7 @@ fn door(jw: &Jewels, k: &Mock, side: f32, edge: f32, theta: f32, now: f32) {
                 hook + vec2(t.cos() * 8.0 * m + sway * t.sin(), t.sin() * 16.0 * m + 2.0 * m)
             })
             .collect();
-        dotted(&neck, 3.6 * m, 1.4 * m, fade(PINK, 0.9));
+        dotted_ring(&neck, 3.6 * m, 1.4 * m, fade(PINK, 0.9));
         dot(neck[5] + vec2(0.0, 4.0 * m), 2.4 * m, STAR_GOLD);
     } else {
         // outside: a carved four-point star, and a knob by the meeting edge with its tassel
@@ -170,7 +173,18 @@ fn cabinet(jw: &Jewels, k: &Mock, now: f32) {
     let (m, px, col) = (k.m, |x: f32, y: f32| k.p(x, y), GEMS[LINE]);
     let (l, r, top, bot) = (L, R, TOP, BOT);
     let bez = |a: Vec2, c: Vec2, b: Vec2, n: usize| -> Vec<Vec2> { (0..=n).map(|i| i as f32 / n as f32).map(|f| a.lerp(c, f).lerp(c.lerp(b, f), f)).collect() };
-    let curl = |c: Vec2, side: f32, rr: f32| -> Vec<Vec2> {
+    // Start each scroll on the cabinet shoulder, then curl toward its centre.
+    let curl = |shoulder: Vec2, side: f32, rr: f32| -> Vec<Vec2> {
+        (0..=14)
+            .map(|i| {
+                let t = i as f32 / 14.0 * 1.6 * PI;
+                let rad = rr * (1.0 - 0.45 * i as f32 / 14.0);
+                shoulder + vec2(side * t.sin() * rad, t.cos() * rad - rr)
+            })
+            .collect()
+    };
+    // The feet keep the old centred curl, which stays below the base line.
+    let foot = |c: Vec2, side: f32, rr: f32| -> Vec<Vec2> {
         (0..=14)
             .map(|i| {
                 let t = i as f32 / 14.0 * 1.6 * PI;
@@ -186,14 +200,14 @@ fn cabinet(jw: &Jewels, k: &Mock, now: f32) {
     body.extend([px(r, bot), px(l, bot)]);
     light(&body, 1.0, col, 0.9, m);
     for (side, x) in [(-1.0f32, l), (1.0, r)] {
-        light(&curl(px(x - side * 2.0, top - 10.0), side, 10.0 * m), 1.0, col, 0.8, m);
+        light(&curl(px(x, top), side, 10.0 * m), 1.0, col, 0.8, m);
         ring(px(x, top - 26.0), 4.0 * m, 1.3 * m, fade(SILVER_PALE, 0.9));
     }
     let mut inlay = vec![px(l + 8.0, bot - 46.0), px(l + 8.0, top + 4.0)];
     inlay.extend(bez(px(l + 8.0, top + 4.0), px(152.0, top), px(195.0, 116.0), 14));
     inlay.extend(bez(px(195.0, 116.0), px(238.0, top), px(r - 8.0, top + 4.0), 14));
     inlay.push(px(r - 8.0, bot - 46.0));
-    dotted(&inlay, 6.0 * m, 1.0 * m, fade(SILVER_PALE, 0.45));
+    dotted_ring(&inlay, 6.0 * m, 1.0 * m, fade(SILVER_PALE, 0.45));
     let crest = px(195.0, 140.0);
     light(&arc(crest, 15.0 * m, 15.0 * m, 0.0, TAU, 24), 1.0, SILVER, 0.8, m);
     dotted(&arc(crest, 20.0 * m, 20.0 * m, 0.0, TAU, 30), 4.0 * m, 1.1 * m, fade(SILVER_PALE, 0.6));
@@ -223,7 +237,7 @@ fn cabinet(jw: &Jewels, k: &Mock, now: f32) {
     ring(kh, 3.2 * m, 1.1 * m, fade(STAR_GOLD, 0.9));
     light(&[kh + vec2(0.0, 3.0 * m), kh + vec2(0.0, 9.0 * m)], 1.0, STAR_GOLD, 0.8, m);
     for (side, x) in [(-1.0f32, l + 6.0), (1.0, r - 6.0)] {
-        light(&curl(px(x, bot + 10.0), -side, 7.0 * m), 1.0, col, 0.75, m);
+        light(&foot(px(x, bot + 10.0), -side, 7.0 * m), 1.0, col, 0.75, m);
     }
 }
 
@@ -275,7 +289,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
     text(Style::Heading.px(22.0 * m).tint(WHITE), OUTFITS[shown].0, px(195.0, 598.0), 0.5);
     text(Style::Label.px(13.0 * m).tint(OK_GREEN), "wearing \u{2728}", px(195.0, 620.0), 0.5);
 
-    // the tray: every outfit on its hanger; one not hers yet is a constellation and stays put (it's lit in the shop)
+    // the tray: every outfit on its hanger; one not hers yet is a constellation and stays put (not sewn yet, #913/#445)
     let target = k.r(96.0, 120.0, 198.0, 450.0);
     let used = swish::tray(jw, &k, 21, OUTFITS.len(), target, &|i| OUTFITS[i].1.is_some(), &|i, c, a, held| {
         if wear == i && !held {
@@ -287,15 +301,17 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
             text(Style::Small.px(11.0 * m).fit(OUTFITS[i].0, 70.0 * m).tint(tint), OUTFITS[i].0, c + vec2(0.0, 50.0 * m), 0.5);
             if OUTFITS[i].1.is_none() {
                 icon::draw(Icon::Sparkle, c + vec2(18.0, -20.0) * m, 10.0 * m, STAR_GOLD);
+                text(Style::Caption.px(12.0f32.max(12.0 * m)).tint(WHITE), "soon", c + vec2(0.0, 63.0 * m), 0.5);
             }
         }
     });
     match used {
-        Some(i) if OUTFITS[i].1.is_none() => why_not("light it in the shop first \u{2728}"),
+        // shortcut: no shop exists yet; when #913's moth tailor (or #445's catalogue) lands, name that place here
+        Some(i) if OUTFITS[i].1.is_none() => why_not("still being sewn \u{2728} coming later"),
         // a new drop waits until the doors have opened
         Some(i) if i != wear && since > DONE => {
             CHANGE.set((wear, get_time()));
-            (me.worn, me.outfit) = (Some(i as u8), i as u8); // the rig preview dresses from `outfit`
+            (me.worn, me.outfit) = (Some(i as u8), i as u8); // the chibi art comes from `chibi::Art::worn(&me)`
             save.meet(me.clone());
             store.write(save);
         }
@@ -310,9 +326,10 @@ mod tests {
 
     #[test]
     fn the_doors_shut_hide_the_swap_and_open() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(door_angle(0.0), 122.0, "open when the outfit drops");
         assert_eq!(door_angle(SHUT), 0.0);
-        assert!(SHUT < SWAP && SWAP < OPEN, "she changes while they're shut");
+        const { assert!(SHUT < SWAP && SWAP < OPEN, "she changes while they're shut") };
         assert_eq!(door_angle(SWAP), 0.0);
         assert_eq!(door_angle(DONE), 122.0, "open again on the new outfit");
         assert!(OUTFITS.iter().zip(Art::OUTFITS).all(|(o, a)| o.1 == Some(a)), "the tray's starters are the outfits she can wear");

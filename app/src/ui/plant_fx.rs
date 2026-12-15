@@ -1,4 +1,5 @@
 //! Planting's shapes (#656): a seed packet's count badge and the soil puff where a seed goes in.
+use crate::ui::motion;
 use crate::*;
 
 /// Dyed paper, a foil frame and a pearl-ground cartouche for the specimen illustration.
@@ -102,7 +103,7 @@ pub fn release_seed(jw: &Jewels, seam: Vec2, soil: Vec2, u: f32, buried: f32, m:
     if light > 0.0 {
         jw.glow(at, 18.0 * m, fade(BUTTER, light * 0.78));
     }
-    if !screen::reduced() && u < 1.0 {
+    if !motion::reduced() && u < 1.0 {
         // Three flecks lift off the seam and orbit the seed once while it hangs in the air.
         for i in 0..3 {
             let angle = (i as f32 / 3.0 + 0.68 * u) * TAU;
@@ -144,7 +145,7 @@ fn kernel(at: Vec2, m: f32, angle: f32) {
 
 pub fn watering_drop(cloud: Vec2, soil: Vec2, t: f32, m: f32) {
     let tint = jewel::LIGHT[4]; // sky-blue water against the gold seed
-    if !screen::reduced() {
+    if !motion::reduced() {
         for (offset, delay) in [(0.0, 0.0), (-10.0, 0.07), (9.0, 0.13)] {
             let u = (t - BEAD - delay) / FALL;
             if !(0.0..1.0).contains(&u) { continue; }
@@ -157,9 +158,9 @@ pub fn watering_drop(cloud: Vec2, soil: Vec2, t: f32, m: f32) {
     }
     if t >= IMPACT {
         let u = (t - IMPACT) / (WATER_END - IMPACT);
-        let w = if screen::reduced() { 16.0 } else { 6.0 + 30.0 * (1.0 - (1.0 - u).powi(2)) } * m;
+        let w = if motion::reduced() { 16.0 } else { 6.0 + 30.0 * (1.0 - (1.0 - u).powi(2)) } * m;
         draw_ellipse_lines(soil.x, soil.y, w, w * 0.24, 0.0, 2.2 * m, fade(tint, 1.0 - u));
-        if !screen::reduced() {
+        if !motion::reduced() {
             for (dx, height) in [(-20.0, 13.0), (16.0, 19.0), (26.0, 9.0)] {
                 let q = soil + vec2(dx * u, -4.0 * height * u * (1.0 - u)) * m;
                 draw_circle(q.x, q.y, (2.8 - 1.6 * u) * m, fade(tint, 1.0 - u));

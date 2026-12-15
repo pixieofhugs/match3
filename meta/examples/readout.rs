@@ -11,6 +11,6 @@ fn main() {
         }
         let share = 100 * d.down_secs / (d.break_min as u64 * 60).max(1); // of break time set: face-down is only measured on the break
         let per = d.charms as f64 / d.breaks.max(1) as f64;
-        println!("day {day}: {} sessions, {} focus min, {share}% of break face-down ({} breaks), break set {} min, back gaps {:?} s, {per:.1} charms per break", d.sessions, d.focus_min, d.face_down_breaks, d.break_min, d.back_gaps);
+        println!("day {day}: {} sessions, {} focus min, {share}% of break face-down ({} breaks), break set {} min, back gaps {:?} s, screen-on {:?} s per break, {} off-phone breaks, {per:.1} charms per break", d.sessions, d.focus_min, d.face_down_breaks, d.break_min, d.back_gaps, d.awake_secs, d.off_phone_breaks);
     }
 }

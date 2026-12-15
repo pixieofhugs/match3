@@ -1,25 +1,23 @@
 //! Body charms on screen (#301): the garland row FocusRun and the break share, the "+1" that rises off a tapped one,
 //! her cloud's line for it, and the editor Settings opens ("your charms").
 use super::*;
+use crate::ui::local::Local;
 use coven_meta::body_charm::{self, BodyCharm, Glyph, MAX};
 use coven_meta::Save;
-use std::cell::{Cell, RefCell};
 use ui::control::{BodyLocket, Lit};
 
 /// How long the "+1" rises, and how long her cloud keeps the charm's line.
 const RISE_SECS: f64 = 1.4;
 const SAID_SECS: f64 = 4.0;
 
-thread_local! {
-    /// The "+1"s rising now: the gem, where it left the charm, when.
-    static RISES: RefCell<Vec<(usize, Vec2, f64)>> = const { RefCell::new(Vec::new()) };
-    /// Her cloud's line for the last tap, and when.
-    static SAID: RefCell<Option<([String; 2], f64)>> = const { RefCell::new(None) };
-    /// The editor's garland charm under a finger, and when the press began (a hold lifts it).
-    static HELD: Cell<Option<(usize, f64)>> = const { Cell::new(None) };
-    /// The editor's new charm: its name, its mana, whether the name is being typed, and its icon.
-    static DRAFT: RefCell<(String, usize, bool, Glyph)> = const { RefCell::new((String::new(), 0, false, Glyph::Drop)) };
-}
+/// The "+1"s rising now: the gem, where it left the charm, when.
+static RISES: Local<Vec<(usize, Vec2, f64)>> = Local::new(Vec::new());
+/// Her cloud's line for the last tap, and when.
+static SAID: Local<Option<([String; 2], f64)>> = Local::new(None);
+/// The editor's garland charm under a finger, and when the press began (a hold lifts it).
+static HELD: Local<Option<(usize, f64)>> = Local::new(None);
+/// The editor's new charm: its name, its mana, whether the name is being typed, and its icon.
+static DRAFT: Local<(String, usize, bool, Glyph)> = Local::new((String::new(), 0, false, Glyph::Drop));
 
 /// Her cloud's two lines for a tap of `c`: a cheer, then what it paid.
 pub fn cheer(c: &BodyCharm) -> [String; 2] {
@@ -72,6 +70,11 @@ pub fn row(jw: &Jewels, k: &Mock, y: f32, charms: &[BodyCharm], look: &dyn Fn(us
     row_at(jw, k, y, false, charms, look, label, count)
 }
 
+/// Where charm `j` of `n` hangs in `row` at mock y `y`, without its sway.
+pub fn charm_at(k: &Mock, y: f32, n: usize, j: usize) -> Vec2 {
+    garland(k.p(30.0, y), k.p(360.0, y), 22.0 * k.m, 24, 4, k.m)((j as f32 + 0.5) / n as f32) + vec2(0.0, 46.0 * k.m)
+}
+
 /// `row`, and with `level` every charm (so every label) hangs at the same height, 46 under the garland's ends.
 #[allow(clippy::too_many_arguments)]
 pub fn row_at(jw: &Jewels, k: &Mock, y: f32, level: bool, charms: &[BodyCharm], look: &dyn Fn(usize) -> Lit, label: &dyn Fn(usize) -> String, count: &dyn Fn(usize) -> u32) -> Option<(usize, Vec2)> {
@@ -106,7 +109,8 @@ pub fn stop_typing() {
 
 /// "your charms" (#301), from Settings: her garland (hold one to move it, drag it off to take it down), the shelf of
 /// more charms (a tap hangs it), and a card to write a new one with its mana.
-pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option<Event> {
+/// `for_list`: opened from FocusSetup's tray, so a charm made here also goes on the break list.
+pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels, for_list: bool) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time());
     let ev = header(jw, &k, "your charms", true, None).then_some(Event::Back);
@@ -147,7 +151,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
             None => {
                 // an open hook: a dotted string and ring with a "+"
                 dotted(&[hook, at - vec2(0.0, 22.0 * m)], 4.0 * m, 0.7 * m, fade(SILVER, 0.4));
-                dotted(&(0..40).map(|i| at + Vec2::from_angle(i as f32 * TAU / 40.0) * 22.0 * m).collect::<Vec<_>>(), 5.0 * m, 1.0 * m, fade(SILVER, 0.7));
+                dotted_ring(&(0..40).map(|i| at + Vec2::from_angle(i as f32 * TAU / 40.0) * 22.0 * m).collect::<Vec<_>>(), 5.0 * m, 1.0 * m, fade(SILVER, 0.7));
                 text_mid(Style::Heading.px(24.0 * m).tint(SILVER), "+", at, 0.5);
             }
         }
@@ -155,9 +159,28 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
     text(Style::Small.px(11.0 * m).tint(LABEL), "hold one to move it", k.p(195.0, 248.0), 0.5);
 
     text(Style::SectionLabel.px(13.0 * m).tint(SILVER), "more charms", k.p(40.0, 292.0), 0.0);
-    for (j, c) in body_charm::shelf().iter().enumerate() {
-        if BodyLocket::new(k.p(66.0 + 86.0 * j as f32, 336.0), 22.0 * m, c).draw(jw).tapped {
-            hang(save, store, c.clone());
+    // learned charms show as gold stars below, not on the shelf
+    let more: Vec<_> = body_charm::shelf(&save.body_charms.garland).into_iter().filter(|c| save.body_charms.journeys.learned.iter().all(|l| l.name != c.name)).collect();
+    let pitch = 358.0 / more.len().max(4) as f32;
+    for (j, c) in more.iter().enumerate() {
+        let at = k.p(16.0 + (j as f32 + 0.5) * pitch, 330.0);
+        if BodyLocket::new(at, 20.0 * m, c).column(pitch * m).draw(jw).tapped {
+            hang(save, store, c.clone(), false);
+        }
+    }
+
+    // charms that became habits (#1085): small gold stars with their names; a tap brings one back onto the garland
+    let learned = save.body_charms.journeys.learned.clone();
+    if !learned.is_empty() {
+        let more = learned.len().saturating_sub(5); // the newest five show; relearning one brings the next into view
+        text(Style::Small.px(11.0 * m).tint(LABEL), &if more > 0 { format!("habits now · +{more}") } else { "habits now".into() }, k.p(40.0, 390.0), 0.0);
+        for (j, c) in learned.iter().rev().take(5).enumerate() {
+            let at = k.p(140.0 + 54.0 * j as f32, 388.0);
+            jewel::sparkle(at, 9.0 * m, 0.0, STAR_GOLD);
+            text(Style::Small.px(10.0 * m).fit(&c.name, 50.0 * m).tint(STAR_GOLD), &c.name, vec2(at.x, at.y + 15.0 * m), 0.5);
+            if control::tap(Rect::new(at.x - 25.0 * m, at.y - 14.0 * m, 50.0 * m, 34.0 * m), None).tapped && save.body_charms.relearn(&c.name) {
+                store.write(save);
+            }
         }
     }
 
@@ -190,7 +213,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
     let new = BodyCharm::new(name.trim(), glyph, gem as u8);
     _ = BodyLocket::new(k.p(80.0, 662.0), 22.0 * m, &new).lit(Lit::Suggested).label("").draw(jw);
     text(Style::Label.px(13.0 * m).tint(PLUM), "hang it", k.p(226.0, 666.0), 0.5);
-    if Locket::new(k.p(286.0, 660.0), 26.0 * m, 0).ring(false).draw(jw, &|c| icon::draw(Icon::Tick, c, 22.0 * m, WHITE)).tapped && hang(save, store, new) {
+    if Locket::new(k.p(286.0, 660.0), 26.0 * m, 0).ring(false).draw(jw, &|c| icon::draw(Icon::Tick, c, 22.0 * m, WHITE)).tapped && hang(save, store, new, for_list) {
         name.clear();
         glyph = Glyph::Drop;
         type_name(false);
@@ -211,8 +234,8 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
     ev
 }
 
-/// Hangs `c` on the first open hook and saves, or says why it can't.
-fn hang(save: &mut Save, store: &crate::store::Store, c: BodyCharm) -> bool {
+/// Hangs `c` on the first open hook (and on the break list when `list`) and saves, or says why it can't.
+fn hang(save: &mut Save, store: &crate::store::Store, c: BodyCharm, list: bool) -> bool {
     let why = if save.body_charms.garland.len() >= MAX {
         Some("your garland is full! drag one off first")
     } else if c.name.trim().is_empty() {
@@ -226,7 +249,7 @@ fn hang(save: &mut Save, store: &crate::store::Store, c: BodyCharm) -> bool {
         why_not(why);
         return false;
     }
-    save.body_charms.hang(c);
+    save.body_charms.make(c, list);
     store.write(save);
     true
 }
@@ -237,6 +260,7 @@ mod tests {
 
     #[test]
     fn her_line_names_the_mana_it_paid() {
+        let _serial = crate::ui::local::serial();
         let d = body_charm::defaults();
         assert_eq!(cheer(&d[0]), ["nice sip!".to_string(), format!("+1 sky {MANA}")]);
         assert_eq!(cheer(&BodyCharm::new("take my meds", Glyph::Initial, 0))[0], "yay, take my meds!");

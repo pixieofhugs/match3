@@ -1,5 +1,5 @@
 // 88: hard: three tough blockers together
-moves 19
+moves 18
 colors 5
 hard
 goal ribbons

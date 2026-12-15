@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, fs, path::Path};
 
 const SHAPES: [&str; 3] = ["draw_circle(", "draw_circle_lines(", "draw_line("];
 /// The kits (`ui/icon.rs`, `ui/light.rs` and `ui/cast.rs` for drawing in light, `ui/plant_fx.rs` for planting, and `ui/control.rs` and `ui/state.rs` for the controls' own shapes), the art modules, and `stage.rs` (it defines the layer's `draw_line`).
-const EXEMPT: [&str; 12] = ["ui/icon.rs", "ui/light.rs", "ui/cast.rs", "ui/plant_fx.rs", "ui/control.rs", "ui/state.rs", "jewel.rs", "blockers.rs", "plants.rs", "bumbleina.rs", "effects.rs", "stage.rs"];
+const EXEMPT: [&str; 11] = ["ui/icon.rs", "ui/light.rs", "ui/cast.rs", "ui/plant_fx.rs", "ui/control.rs", "ui/state.rs", "jewel.rs", "blockers.rs", "plants.rs", "effects.rs", "stage.rs"];
 
 #[test]
 fn icon_shapes_stay_in_the_kit() {

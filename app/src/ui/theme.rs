@@ -5,8 +5,8 @@
 //!
 //! Colour jobs (#596). Silver is the default: titles, UI text, rims, idle controls. Rose (`SELECTED`) is a pick, and
 //! pink is the action. Violet is locked or soon. Gold is EARNED: moves gained, gifts, lit stars, the reward stamps on
-//! Win, Reunion's "+20 MOVES" (`SUN_GOLD`, `STAR_GOLD`, `GLOW_GOLD`, `TOKEN_GOLD`, `COIN_GOLD`, `LAMP`; `CREAM` is a warm white for numbers). A new use of gold must be a reward;
-//! anything else picks silver, rose or violet. The sun gem keeps its own colour.
+//! Win, Reunion's "+20 MOVES" (`SUN_GOLD`, `STAR_GOLD`, `GLOW_GOLD`, `TOKEN_GOLD`, `COIN_GOLD`, `LAMP`). A new use of gold must be a reward;
+//! anything else picks silver, rose or violet. The sun gem keeps its own colour. Warm whites (`CREAM`, `CREAM_PALE`, `CREAM_GLOW`) are not gold: free for numbers and paper.
 use macroquad::prelude::Color;
 
 pub const fn hex(h: u32) -> Color {
@@ -26,6 +26,9 @@ pub const NIGHT: Color = hex(0x1b1033);
 pub const TILE: Color = hex(0x2c1d52);
 pub const PLATE_GLOW: Color = hex(0x33206e);
 pub const PILL_DARK: Color = hex(0x1e1448);
+/// The two-way pill's trough and its picked half (#899).
+pub const TWO_WAY_TROUGH: Color = hex(0x2a2160);
+pub const TWO_WAY_PICKED: Color = hex(0x3b2f86);
 pub const PLATE_DEEP: Color = hex(0x120b2c);
 pub const PLATE_EDGE: Color = hex(0x0b0720);
 pub const PANEL: Color = Color::new(0.118, 0.078, 0.282, 1.0);
@@ -37,7 +40,6 @@ pub const SLOT_SHADE: Color = hex(0x120a2b);
 pub const SOCKET_OFF: Color = hex(0x1a1240);
 pub const SOCKET: Color = hex(0x3a2f78);
 pub const SOCKET_DARK: Color = Color::new(0.1, 0.05, 0.22, 1.0);
-pub const SLOT_DARK: Color = Color::new(0.08, 0.047, 0.19, 1.0);
 
 // Scrims and shadows
 pub const SCRIM: Color = Color::new(0.03, 0.015, 0.08, 1.0);
@@ -57,7 +59,6 @@ pub const SILVER_DEEP: Color = hex(0xa99fd6);
 pub const SILVER_MID: Color = hex(0xb9b0e0);
 pub const SILVER_PALE: Color = hex(0xd9d2f5);
 pub const SILVER_LINE: Color = Color::new(0.91, 0.89, 1.0, 1.0);
-pub const LOCKET_FACE: Color = hex(0xe6e1f8);
 /// An unlit star or socket's inner ring.
 pub const DIM_VIOLET: Color = hex(0x6b5fa8);
 pub const LOCKED_TINT: Color = Color::new(0.36, 0.33, 0.62, 1.0);
@@ -99,6 +100,7 @@ pub const MOON_PALE: Color = Color::new(1.0, 0.965, 0.81, 1.0);
 
 // Golds: EARNED only (moves gained, gifts, lit stars, reward stamps). Never a title, a pick or a plain chip.
 pub const GLOW_GOLD: Color = crate::jewel::GEMS[2];
+pub const PARCEL_GOLD: Color = hex(0xffd166);
 pub const STAR_GOLD: Color = hex(0xffe39a);
 pub const SUN_GOLD: Color = hex(0xf2d36b);
 pub const TOKEN_GOLD: Color = hex(0xf6dc8a);
@@ -115,6 +117,9 @@ pub const ROAD_AHEAD: Color = Color::new(0.4, 0.37, 0.7, 1.0);
 pub const ORB_GLASS: Color = hex(0x10163a);
 pub const MANA_DEEP: Color = hex(0x1d3f8f);
 pub const MANA_MID: Color = hex(0x4f9be8);
+/// Par gold (#1007): the mana above par in the moves orb, honey at the boundary to bright at the surface.
+pub const PAR_GOLD_DEEP: Color = hex(0xdc8c29);
+pub const PAR_GOLD_HI: Color = hex(0xffd673);
 pub const MANA_INK: Color = hex(0x0f1a3d);
 pub const GLOW_MANA: Color = Color::new(0.55, 0.78, 1.0, 1.0);
 /// The wardrobe (#851): a door's solid panel, and an outfit not hers yet drawn as a dark silhouette under its
@@ -231,15 +236,11 @@ pub const PETAL_PINK: Color = hex(0xffb3cf);
 pub const FIREFLY_GLOW: Color = hex(0xd6ff9a);
 pub const FIREFLY: Color = hex(0xf4ffd0);
 pub const DROPLET: Color = hex(0xbff7d0);
-pub const PACKET_PINK: Color = hex(0xffc4dc);
-pub const PACKET_GREEN: Color = hex(0xd2f0b4);
 pub const TIN_MINT: Color = hex(0x9fe0cc);
-pub const TIN_MINT_DEEP: Color = hex(0x5fae9c);
-pub const TIN_LID: Color = hex(0xffe08a);
 pub const BRASS: Color = hex(0xc99a48);
-pub const TIN_LABEL: Color = hex(0xfdf6e6);
 pub const LEAF: Color = hex(0x7fd88f);
 pub const LEAF_PALE: Color = hex(0xb6eca0);
+pub const LEAF_PALER: Color = hex(0xc8f2a8);
 pub const TAG_FRUIT: Color = hex(0xff8f7a);
 pub const TAG_MUSHROOM: Color = hex(0xe6d8c0);
 pub const TAG_VEG: Color = hex(0x9bdc8c);
@@ -254,6 +255,7 @@ pub const WALL_LOW: Color = hex(0x1d1030);
 pub const WALL_WARM: Color = hex(0x7a4a4e);
 pub const PLANK_LINE: Color = hex(0x140a22);
 pub const WINDOW_FRAME: Color = hex(0x2a1633);
+pub const BLUEPRINT_PAPER: Color = hex(0x1c214c);
 pub const WINDOW_NIGHT: Color = hex(0x2b3f86);
 pub const WINDOW_BAR: Color = hex(0x4a2c3c);
 pub const WINDOW_RIM: Color = hex(0x5a3446);
@@ -278,6 +280,9 @@ pub const COAT_CREAM: Color = hex(0xfff4e0);
 
 // Caves
 pub const STARSHINE: Color = hex(0xffe9a8);
+/// The starshine shard's cut facets and rim (#444); its fill is `LAMP`.
+pub const SHARD_FACET: Color = hex(0xfff6d8);
+pub const SHARD_RIM: Color = hex(0xfffdfa);
 pub const MINT_GLOW: Color = hex(0xb5ffe8);
 pub const CRYSTAL_CLEAR: Color = hex(0xe8f4ff);
 pub const CRYSTAL_PINK: Color = hex(0xffc9ec);
@@ -327,7 +332,6 @@ pub const COPPER_SMALL: Color = hex(0xc9744a);
 pub const LID: Color = hex(0xd98a5a);
 pub const LID_TOP: Color = hex(0xe8a070);
 pub const POT_EMPTY: Color = hex(0x3a2a50);
-pub const LADLE: Color = hex(0xd9d0f4);
 pub const BOOK_COVER: Color = hex(0x8a3f8f);
 pub const BOOK_COVER_DEEP: Color = hex(0x5a2a6e);
 pub const BOOK_BOARD: Color = hex(0x7a347f);
@@ -349,3 +353,11 @@ pub const SOUP: [Color; 12] = [
 pub const WIN_RING: Color = hex(0xffb38a);
 /// A level she keeps losing: its ring and the tint behind its number.
 pub const STRUGGLED: Color = hex(0x5f8f9a);
+
+// Take A's desk and sky-lit tracing paper (#577).
+pub const STUDY_PAPER: Color = hex(0x1c214d);
+pub const STUDY_GRID: Color = Color::new(0.30, 0.34, 0.62, 0.35);
+pub const STUDY_RAFTERS: Color = hex(0x291a42);
+pub const STUDY_WALL: Color = hex(0x3d244d);
+pub const STUDY_DESK: Color = hex(0x5c383d);
+pub const STUDY_DESK_RIM: Color = hex(0x80524d);

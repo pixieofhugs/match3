@@ -194,4 +194,26 @@ mod tests {
         assert!(level("red 3", ".b.").needs(4));
         assert!(!level("red 3", "...").needs(4));
     }
+
+    /// A blocker with no goal never shows in the HUD: every shipped level whose grid has one asks for its goal (#921).
+    #[test]
+    fn every_shipped_level_with_a_blocker_has_its_goal() {
+        let mut bad = Vec::new();
+        for e in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../levels")).unwrap() {
+            let path = e.unwrap().path();
+            if path.extension().is_none_or(|x| x != "txt") {
+                continue;
+            }
+            let l = parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            if !l.frost.is_empty() && !l.blocker_goals.iter().any(|g| g.0 == "frost") {
+                bad.push(format!("{} has frost but no `goal frost`", path.file_name().unwrap().to_string_lossy()));
+            }
+            for (name, chars) in super::BLOCKER_GOALS.iter().filter(|b| !b.1.is_empty()) {
+                if l.tiles.iter().any(|&c| chars.contains(c)) && !l.blocker_goals.iter().any(|g| g.0 == *name) {
+                    bad.push(format!("{} has {name} but no `goal {name}`", path.file_name().unwrap().to_string_lossy()));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
 }

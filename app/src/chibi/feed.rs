@@ -1,6 +1,14 @@
 //! The Feed portrait has a different face angle in each drawing. Landmarks in original
 //! sprite pixels keep the bite, lash lines and cheeks registered at any phone size.
 use super::*;
+use crate::ui::local::Local;
+
+/// One mesh kept across frames; a meal is ~182 vertices and 516 indices.
+static MESH: Local<Mesh> = Local::new(Mesh {
+    vertices: Vec::new(),
+    indices: Vec::new(),
+    texture: None,
+});
 
 struct Face {
     // Left and right eye centres, half sizes, and the rise across each eye.
@@ -71,11 +79,10 @@ pub(crate) fn draw(art: Art, frame: Rect, close: f32, chew: f32) -> Vec2 {
     if close == 0. && chew == 0. {
         return mouth;
     }
-    let mut mesh = Mesh {
-        vertices: Vec::with_capacity(182),
-        indices: Vec::with_capacity(516),
-        texture: Some(tx.clone()),
-    };
+    let mut mesh = MESH.borrow_mut();
+    mesh.vertices.clear();
+    mesh.indices.clear();
+    mesh.texture = Some(tx.clone());
     for eye in face.eyes {
         eyelid(
             &mut mesh,
@@ -115,6 +122,7 @@ pub(crate) fn draw(art: Art, frame: Rect, close: f32, chew: f32) -> Vec2 {
         }
     }
     crate::stage::draw_mesh(&mesh);
+    drop(mesh);
     // Ink the creases as the lids meet.
     let ink = crate::ui::theme::INK.with_alpha(close * close);
     for (c, half, tilt) in face.eyes {

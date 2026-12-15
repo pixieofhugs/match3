@@ -5,6 +5,7 @@ import javax.microedition.khronos.opengles.GL10;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AppOpsManager;
 import android.app.NotificationManager;
 import android.app.usage.UsageEvents;
@@ -318,6 +319,7 @@ public class MainActivity extends Activity {
         resumed = true;
         QuadNative.activityOnResume();
         BellReceiver.appInFront = true;
+        getSystemService(NotificationManager.class).cancel(1); // back in the game: the stale bell goes
 
         //% MAIN_ACTIVITY_ON_RESUME
     }
@@ -338,6 +340,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        // a second game thread in this process corrupts macroquad's static GL context (#1003); the save writes through on every change (store.rs)
+        android.os.Process.killProcess(android.os.Process.myPid());
+        // unreachable: killProcess SIGKILLs this process; kept so the usual teardown reads in order
         super.onDestroy();
         if (SCREEN_BROADCASTS) unregisterReceiver(screenReceiver);
 
@@ -513,6 +518,22 @@ public class MainActivity extends Activity {
         return out.toString();
     }
 
+    // #1047: how the last few processes ended, newer than the last call: "<reason> <status> <epoch_ms>" per line.
+    // Pulled by Rust at launch (no early-call ordering problem); the newest timestamp is stored so each exit shows once.
+    public String newExits() {
+        if (Build.VERSION.SDK_INT < 30) return "";
+        SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        long seen = prefs.getLong("lastExitSeen", 0), newest = seen;
+        StringBuilder out = new StringBuilder();
+        for (android.app.ApplicationExitInfo e : getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(getPackageName(), 0, 5)) {
+            if (e.getTimestamp() <= seen) continue;
+            out.append(e.getReason()).append(' ').append(e.getStatus()).append(' ').append(e.getTimestamp()).append('\n');
+            newest = Math.max(newest, e.getTimestamp());
+        }
+        prefs.edit().putLong("lastExitSeen", newest).apply();
+        return out.toString();
+    }
+
     // #301: when the screen went on (" +") and off (" -") between two Unix ms; null when that isn't known
     public String screenLog(long from, long to) {
         StringBuilder out = new StringBuilder();
@@ -560,6 +581,21 @@ public class MainActivity extends Activity {
         }
     }
 
+    // true while the bell would ring inexactly and she has not been shown the grant page yet (#999)
+    public boolean exactAlarmAsk() {
+        return Build.VERSION.SDK_INT >= 31 && !getSystemService(android.app.AlarmManager.class).canScheduleExactAlarms()
+            && !getPreferences(MODE_PRIVATE).getBoolean("askedExact", false);
+    }
+
+    public void openExactAlarmSettings() {
+        getPreferences(MODE_PRIVATE).edit().putBoolean("askedExact", true).apply();
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            Log.w("SAPP", "no exact alarm page", e);
+        }
+    }
+
     public void openNotificationSettings() {
         try {
             startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
@@ -578,6 +614,40 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return pkg;
         }
+    }
+
+    // #899: the deep-focus allow-list, one package per line, built from this phone's roles and categories:
+    // default dialer and SMS app, clock, calculator, camera, and launcher apps filed as maps, audio or productivity.
+    public String defaultAllowList() {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        try {
+            PackageManager pm = getPackageManager();
+            android.telecom.TelecomManager tm = (android.telecom.TelecomManager) getSystemService(Context.TELECOM_SERVICE);
+            if (tm != null) out.add(tm.getDefaultDialerPackage());
+            out.add(android.provider.Telephony.Sms.getDefaultSmsPackage(this));
+            Intent[] intents = {
+                new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS),
+                new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),
+                Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR),
+            };
+            for (Intent i : intents) {
+                android.content.pm.ResolveInfo r = pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
+                if (r != null && r.activityInfo != null) out.add(r.activityInfo.packageName);
+            }
+            Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(main, 0)) {
+                int c = r.activityInfo.applicationInfo.category;
+                if (c == android.content.pm.ApplicationInfo.CATEGORY_MAPS || c == android.content.pm.ApplicationInfo.CATEGORY_AUDIO
+                        || c == android.content.pm.ApplicationInfo.CATEGORY_PRODUCTIVITY) {
+                    out.add(r.activityInfo.packageName);
+                }
+            }
+        } catch (Exception e) {
+            Log.w("SAPP", "default allow-list", e);
+        }
+        out.remove(null);
+        out.remove("android");
+        return android.text.TextUtils.join("\n", out);
     }
 
     public void setClipboardText(String text) {

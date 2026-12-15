@@ -1,12 +1,15 @@
 //! Sound effects by name, so any screen can play one without threading handles around.
 //! Clips are Molly's picks (design/sfx.md); `app/audio/LICENCES.md` says where they came from.
 use macroquad::audio::{load_sound_from_bytes, play_sound, PlaySoundParams, Sound};
-use std::cell::{Cell, RefCell};
+use crate::ui::local::Local;
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 macro_rules! clips {
     ($($n:literal),* $(,)?) => { [$(($n, include_bytes!(concat!("../audio/", $n, ".ogg")) as &[u8])),*] };
 }
+
+pub const POUR_MANA: &str = "pour-mana";
 
 const CLIPS: [(&str, &[u8]); 46] = clips!(
     "swap-1", "swap-2", "swap-back", "pop-0", "pop-1", "pop-2", "pop-3", "pop-4", "reshuffle",
@@ -19,9 +22,9 @@ const CLIPS: [(&str, &[u8]); 46] = clips!(
     "pour-mana", "plant-not-ready", "tap-reaction",
 );
 
+static ON: Local<bool> = Local::new(true);
 thread_local! {
     static SOUNDS: RefCell<HashMap<&'static str, Sound>> = RefCell::default();
-    static ON: Cell<bool> = const { Cell::new(true) };
 }
 
 pub async fn load() {
@@ -40,7 +43,7 @@ pub fn set_on(on: bool) {
 pub static PLAYED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 pub fn play(name: &str) {
     PLAYED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    if !ON.with(Cell::get) {
+    if !ON.get() {
         return;
     }
     SOUNDS.with(|m| match m.borrow().get(name) {

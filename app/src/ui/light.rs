@@ -11,19 +11,21 @@ pub fn ease(x: f32) -> f32 {
     x * x * (3.0 - 2.0 * x)
 }
 
-/// A polyline drawn in light up to `u` (0..1 of its length), at alpha `a`, `m` screen px per mock px.
-pub fn light(pts: &[Vec2], u: f32, col: Color, a: f32, m: f32) {
-    let segs: Vec<f32> = pts.windows(2).map(|w| w[0].distance(w[1])).collect();
-    let mut left = segs.iter().sum::<f32>() * u.clamp(0.0, 1.0);
-    for (w, &l) in pts.windows(2).zip(&segs) {
+/// Draws up to `u` of the path length and returns the tip, in screen pixels.
+pub fn light(pts: &[Vec2], u: f32, col: Color, a: f32, m: f32) -> Vec2 {
+    let mut tip = pts.first().copied().unwrap_or(Vec2::ZERO);
+    let mut left = pts.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>() * u.clamp(0.0, 1.0);
+    for w in pts.windows(2) {
         if left <= 0.0 {
             break;
         }
-        let e = w[0].lerp(w[1], (left / l.max(0.001)).min(1.0));
-        draw_line(w[0].x, w[0].y, e.x, e.y, 7.0 * m, fade(col, 0.12 * a));
-        draw_line(w[0].x, w[0].y, e.x, e.y, 2.0 * m, fade(mix(col, WHITE, 0.55), 0.95 * a));
+        let l = w[0].distance(w[1]);
+        tip = if l <= left { w[1] } else { w[0].lerp(w[1], left / l) };
+        draw_line(w[0].x, w[0].y, tip.x, tip.y, 7.0 * m, fade(col, 0.12 * a));
+        draw_line(w[0].x, w[0].y, tip.x, tip.y, 2.0 * m, fade(mix(col, WHITE, 0.55), 0.95 * a));
         left -= l;
     }
+    tip
 }
 
 /// A light drawing inked as plain lines in `col`, for a pale ground (a cloud) where light washes out.
@@ -51,18 +53,6 @@ pub fn line(a: Vec2, b: Vec2, w: f32, col: Color) {
     draw_line(a.x, a.y, b.x, b.y, w, col);
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ease_and_arc_hold_their_ends() {
-        assert_eq!((ease(-1.0), ease(0.5), ease(2.0)), (0.0, 0.5, 1.0));
-        let a = arc(Vec2::ZERO, 2.0, 1.0, 0.0, std::f32::consts::PI, 4);
-        assert_eq!(a.len(), 5);
-        assert!(a[0].distance(vec2(2.0, 0.0)) < 1e-5 && a[4].distance(vec2(-2.0, 0.0)) < 1e-5);
-    }
-}
 
 /// A sealed spell's orb (#868): a night disc in a silver ring with a faint inner ring, holding a four-point star in a
 /// dashed `LAMP` line (each edge stops short of its corners: dashed means sealed). `r` and `m` are screen px.
@@ -76,5 +66,19 @@ pub fn sealed_orb(c: Vec2, r: f32, m: f32) {
         let (a, b) = (pt(i), pt(i + 1));
         let (s, e) = (a.lerp(b, 0.14), a.lerp(b, 0.86));
         draw_line(s.x, s.y, e.x, e.y, 1.4 * m, fade(LAMP, 0.75));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ease_and_arc_hold_their_ends() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!((ease(-1.0), ease(0.5), ease(2.0)), (0.0, 0.5, 1.0));
+        let a = arc(Vec2::ZERO, 2.0, 1.0, 0.0, std::f32::consts::PI, 4);
+        assert_eq!(a.len(), 5);
+        assert!(a[0].distance(vec2(2.0, 0.0)) < 1e-5 && a[4].distance(vec2(-2.0, 0.0)) < 1e-5);
     }
 }

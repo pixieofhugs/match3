@@ -30,18 +30,27 @@ impl Mock {
 pub(crate) fn circle_pts(c: Vec2, r: f32, n: usize) -> Vec<Vec2> {
     (0..n).map(|i| c + Vec2::from_angle(i as f32 * TAU / n as f32) * r).collect()
 }
-/// Dots every `gap` along a closed outline (the spec's dotted inner lines).
+/// Stipple a stroke in drawing order, carrying the spacing across corners.
 pub(crate) fn dotted(pts: &[Vec2], gap: f32, r: f32, col: Color) {
+    stroke_dots(pts.iter().copied(), gap, |p| ui::light::dot(p, r, col));
+}
+
+/// Ring samples omit the repeated first point. Include the closing edge once.
+pub(crate) fn dotted_ring(pts: &[Vec2], gap: f32, r: f32, col: Color) {
+    stroke_dots(pts.iter().chain(pts.first()).copied(), gap, |p| ui::light::dot(p, r, col));
+}
+
+fn stroke_dots(mut points: impl Iterator<Item = Vec2>, gap: f32, mut dot: impl FnMut(Vec2)) {
+    let Some(mut a) = points.next() else { return };
     let mut t = 0.0;
-    for i in 0..pts.len() {
-        let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
-        let len = a.distance(b).max(0.001);
+    for b in points {
+        let len = a.distance(b);
         while t < len {
-            let p = a.lerp(b, t / len);
-            draw_circle(p.x, p.y, r, col);
+            dot(a.lerp(b, t / len));
             t += gap;
         }
         t -= len;
+        a = b;
     }
 }
 /// The spec's `.sv` panel: the dark fill inside the board's star border.
@@ -181,12 +190,32 @@ pub(crate) fn rrect_fill(r: Rect, rad: f32, col: impl Fn(f32) -> Color) {
     let rad = rad.min(r.w / 2.0).min(r.h / 2.0);
     let rows = (r.h / 2.0).ceil().max(1.0) as usize;
     let rh = r.h / rows as f32;
-    let overlap = if stage::translucent() { 0.0 } else { 0.5 }; // the overlap hides seams, but doubles up under alpha
+    let opaque_stage = !stage::translucent();
     for k in 0..rows {
         let y = r.y + (k as f32 + 0.5) * rh;
         let into = (rad - (y - r.y)).max(y - (r.bottom() - rad)).max(0.0);
         let inset = rad - (rad * rad - into * into).max(0.0).sqrt();
-        draw_rectangle(r.x + inset, r.y + k as f32 * rh, r.w - 2.0 * inset, rh + overlap, col(k as f32 / rows as f32));
+        let color = col(k as f32 / rows as f32);
+        // Only opaque rows can overlap without painting a darker or lighter stripe.
+        let overlap = if color.a >= 1.0 && opaque_stage { 0.5 } else { 0.0 };
+        draw_rectangle(r.x + inset, r.y + k as f32 * rh, r.w - 2.0 * inset, rh + overlap, color);
+    }
+}
+/// A continuous rounded rim. Its straight bands meet the ends of the quarter circles edge to edge.
+pub(crate) fn rrect_rim(r: Rect, rad: f32, width: f32, color: Color) {
+    let rad = rad.min(r.w / 2.0).min(r.h / 2.0);
+    let half = width / 2.0;
+    let inner = (rad - half).max(0.0);
+    let (left, right) = (r.x + rad, r.right() - rad);
+    let (top, bottom) = (r.y + rad, r.bottom() - rad);
+    for (x, y, start) in [(right, top, -90.0), (right, bottom, 0.0), (left, bottom, 90.0), (left, top, 180.0)] {
+        stage::draw_arc(x, y, 48, inner, start, rad + half - inner, 90.0, color);
+    }
+    for y in [r.y - half, r.bottom() - half] {
+        draw_rectangle(left, y, right - left, width, color);
+    }
+    for x in [r.x - half, r.right() - half] {
+        draw_rectangle(x, top, width, bottom - top, color);
     }
 }
 pub(crate) fn outline(pts: &[Vec2], w: f32, col: Color) {
@@ -204,7 +233,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dotted_stroke_carries_spacing_through_the_bend_and_stops() {
+        let _serial = crate::ui::local::serial();
+        let path = [Vec2::ZERO, vec2(5.0, 0.0), vec2(5.0, 0.0), vec2(5.0, 4.0)];
+        let mut dots = vec![];
+        stroke_dots(path.into_iter(), 3.0, |p| dots.push(p));
+        assert_eq!(dots, [Vec2::ZERO, vec2(3.0, 0.0), vec2(5.0, 1.0)]);
+    }
+
+    #[test]
     fn star_path_pieces_follow_the_outline() {
+        let _serial = crate::ui::local::serial();
         let sq = [vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0), vec2(0.0, 1.0)];
         assert!(super::arc_of(&sq, 0.0, 0.0).is_empty());
         assert_eq!(super::arc_of(&sq, 0.0, 2.0), [sq[0], sq[1], sq[2]], "half the length");

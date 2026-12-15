@@ -1,5 +1,5 @@
 //! `cargo run -p coven-meta --example month -- --days 30 --per-day 3 --away 10..17`
-//! Also: --preset 15|25|50  --levels-per-day N  --seed N
+//! Also: --preset 15|25|50  --levels-per-day N  --seed N  --pre-hard N  --in-close N  --melt-nooks N
 use coven_meta::focus::PRESETS;
 use coven_meta::sim::{days_to_unlock, run, Earned, Scenario};
 
@@ -13,6 +13,9 @@ fn main() {
             "--days" => sc.days = n(),
             "--per-day" => sc.per_day = n(),
             "--levels-per-day" => sc.levels_per_day = n(),
+            "--pre-hard" => sc.pre_hard = n(),
+            "--in-close" => sc.in_close = n(),
+            "--melt-nooks" => sc.melt_nooks = n() as usize,
             "--seed" => sc.seed = n() as u64,
             "--preset" => sc.preset = *PRESETS.iter().find(|p| p.focus_min == n()).expect("preset is 15, 25 or 50"),
             "--away" => {
@@ -57,4 +60,14 @@ fn main() {
     println!("spent {}  final bank {}", r.spent, r.days.last().map_or(0, |d| d.bank_end));
     let (blooms, shimmers): (u32, u32) = (r.days.iter().map(|d| d.blooms).sum(), r.days.iter().map(|d| d.shimmers).sum());
     println!("blooms {blooms}  shimmers {shimmers}");
+    println!("\nthe circle, by day (#441): hearts and the charms they gave, bench charms, free uses at unlock, spent pre-level / in-level, held, then dishes, perfect, golden produce, starshine");
+    println!("{:<5}{:>7}{:>8}{:>7}{:>6}{:>5}{:>5}{:>6}{:>8}{:>9}{:>8}{:>10}", "day", "hearts", "charms", "bench", "free", "pre", "in", "held", "dishes", "perfect", "golden", "starshine");
+    for d in &r.days {
+        let c = d.circle;
+        println!("{:<5}{:>7}{:>8}{:>7}{:>6}{:>5}{:>5}{:>6}{:>8}{:>9}{:>8}{:>10}", d.day + 1, c.gifts, c.gift_charms, c.bench, c.free, c.spent_pre, c.spent_in, if d.away { "away".into() } else { c.held.to_string() }, c.dishes, c.perfect, c.golden, c.starshine);
+    }
+    let c = r.circle;
+    println!("{:<5}{:>7}{:>8}{:>7}{:>6}{:>5}{:>5}{:>6}{:>8}{:>9}{:>8}{:>10}", "total", c.gifts, c.gift_charms, c.bench, c.free, c.spent_pre, c.spent_in, c.held, c.dishes, c.perfect, c.golden, c.starshine);
+    let played = r.days.iter().filter(|d| !d.away).count() as f64;
+    println!("{:.2} hearts a played day; held ranged {}..{}", c.gifts as f64 / played, r.days.iter().filter(|d| !d.away).map(|d| d.circle.held).min().unwrap_or(0), r.days.iter().map(|d| d.circle.held).max().unwrap_or(0));
 }

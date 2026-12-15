@@ -1,6 +1,7 @@
 //! "FocusRun": the spell circle, one star lit per focused minute. Also the session's clock, which runs on every
 //! screen (peeking at the garden keeps the session going, though only the circle pays) and Main's way back.
 use super::*;
+use crate::ui::local::Local;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use coven_meta::focus::{self, Phase, Session};
 use coven_meta::{wander, Save};
@@ -11,7 +12,7 @@ pub fn wandered(n: u32) -> String {
     format!("{n} minute{} wandered", if n == 1 { "" } else { "s" })
 }
 
-thread_local!(static SEAL: std::cell::Cell<Option<(u32, f64)>> = const { std::cell::Cell::new(None) });
+static SEAL: Local<Option<(u32, f64)>> = Local::new(None);
 const SEAL_SECS: f64 = 5.0;
 const SEAL_FADE: f64 = 0.6; // the pill fades out over its last this-many seconds
 
@@ -46,6 +47,8 @@ pub struct Clock {
     phase: Option<Phase>,
     /// Set when the focus runs out by itself, wherever the player is; main.rs routes it to FocusDone (or BreakOver) and clears it there (#70).
     pub ran_out: bool,
+    /// Set when the break runs out by itself in front of her (#903); main.rs rings the bell and clears it.
+    pub break_out: bool,
     /// Whether the app is in front, from macroquad's minimize and restore events (Android's pause and resume).
     front: Front,
     sub: usize,
@@ -54,6 +57,9 @@ pub struct Clock {
     /// The phone woke mid-break after the cast (#301): the nightlight shows instead of any screen until the break is done.
     pub woke: bool,
 }
+
+/// Some background gap this session had no screen log (no usage access), so `awake_s` is unknown (#1019); `Life` clears it on `focus_start`.
+pub static SCREEN_UNKNOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone)]
 struct Front(bool);
@@ -73,7 +79,12 @@ impl Clock {
     pub fn new() -> Clock {
         let r = miniquad::date::now();
         let sub = utils::register_input_subscriber();
-        Clock { now: r as u64, real0: r, scale: 1.0, skip: 0.0, last: r as u64, prev: r as u64, saved: None, bells: (None, None), phase: None, ran_out: false, front: Front(true), sub, down: false, woke: false }
+        Clock { now: r as u64, real0: r, scale: 1.0, skip: 0.0, last: r as u64, prev: r as u64, saved: None, bells: (None, None), phase: None, ran_out: false, break_out: false, front: Front(true), sub, down: false, woke: false }
+    }
+
+    /// A relaunch: the dead process's gap since `t` (the save's last wall time seen) is a background gap, so the next tick judges it (#1022).
+    pub fn resume_from(&mut self, t: u64) {
+        self.last = t.min(self.now);
     }
 
     /// Re-anchors the wall-time fields to the real clock (the ghost restores a snapshot's past, which would read as a long background gap).
@@ -93,6 +104,7 @@ impl Clock {
         (self.real0, self.now, self.last) = (real, real as u64, real as u64);
         self.prev = last;
         utils::repeat_all_miniquad_input(&mut self.front, self.sub);
+        let ward = coven_meta::wake::woken(save, coven_meta::wake::Wake::Ward); // before it wakes nothing is guarded (#1134)
         if let Some(s) = save.focus.as_mut() {
             if self.now < last {
                 s.shift_back(last - self.now); // the clock was set back: keep the minutes already earned (#496)
@@ -105,11 +117,13 @@ impl Clock {
             if focus::backgrounded(last, self.now) {
                 s.close_away(last); // no frame ran while backgrounded, so close the span where the last one did (#105)
                 // a break spent with the screen on in another app isn't rest (#301)
-                if let Some(log) = crate::platform::screen_log(last * 1000, self.now * 1000) {
+                let log = crate::platform::screen_log(last * 1000, self.now * 1000);
+                SCREEN_UNKNOWN.fetch_or(log.is_none(), std::sync::atomic::Ordering::Relaxed); // sticky until the next focus_start
+                if let Some(log) = log {
                     s.awake_away(&focus::screen_on(&log, last, self.now));
                 }
             }
-            s.look(self.now, self.front.0 && !circle);
+            s.look(self.now, looking(self.front.0, circle, self.down));
             // the break counts only off the phone; picking it back up after the cast wakes the nightlight (#301)
             let opened = s.rest(self.now, self.front.0 && !self.down);
             let cast = s.bonus.as_ref().is_some_and(|b| !b.roll_due);
@@ -118,12 +132,15 @@ impl Clock {
             let (from, to) = (s.start * 1000, self.now * 1000);
             let blocked = match s.unjudged(self.now) {
                 0 => vec![],
-                _ => wander::blocked(&crate::platform::foreground_log(from, to), &save.apps, from, to),
+                _ => {
+                    wander::blocked(&crate::platform::foreground_log(from, to), guard(ward, s.deep, &save.apps, &save.allow), from, to)
+                }
             };
             let due = s.recalc(self.now, &mut save.bank, &blocked);
             save.today.focused(self.now, super::focus_done::local_offset(self.now), due);
             let phase = s.phase(self.now);
             self.ran_out |= focus::ran_out(self.phase, phase, s.ended.is_some());
+            self.break_out |= self.phase == Some(Phase::OnBreak) && phase == Phase::Done && s.ended.is_none() && !focus::backgrounded(last, self.now);
             self.phase = Some(phase);
         }
         // the phone's bells at the focus's end and the break's end (#106)
@@ -145,6 +162,11 @@ impl Clock {
     pub fn play_locked(&self, save: &Save) -> bool {
         save.focus.as_ref().is_some_and(|s| s.play_locked(self.now))
     }
+}
+
+/// Which apps cost a minute: none before the Ward wakes (#1134), else the deep allow list or the gentle block list.
+fn guard<'a>(ward: bool, deep: bool, apps: &'a [wander::App], allow: &'a [wander::App]) -> wander::Mode<'a> {
+    if !ward { wander::Mode::Block(&[]) } else if deep { wander::Mode::Allow(allow) } else { wander::Mode::Block(apps) }
 }
 
 /// Bumbleina's real-life nudges, kind and never naggy; the cloud alternates them with the spell lines.
@@ -206,7 +228,7 @@ pub fn on_main(save: &Save, now: u64) -> Option<Event> {
     tapped(grow(pill, 8.0 * m)).then_some(Event::OpenFocus)
 }
 
-pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: bool, jw: &Jewels, bee: &bumbleina::Rig) -> Option<Event> {
+pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let Some(s) = save.focus.as_ref() else { return Some(Event::Back) };
     if s.phase(now) != Phase::Focusing {
         return Some(Event::EndEarly); // the focus ran out: on to the totals and the break
@@ -232,14 +254,18 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     jw.glow(k.p(195.0, 96.0), 70.0 * m, GLOW_SUN.with_alpha(0.25 + 0.4 * f));
     text(Style::Heading.px(24.0 * m).tint(SILVER), stage, vec2(k.p(195.0, 0.0).x, k.p(0.0, 105.0).y), 0.5);
 
-    // the circle: rings, one star node per minute in {n/7} order, woven as they light; the six gems; the focus-mana orb
+    // the circle: rings, one distinct star node per minute, woven as they light; the six gems; the focus-mana orb
     let c = k.p(195.0, 300.0);
     let age = minute_age(lit, get_time()); // seconds since the newest star lit: each minute is a little moment
-    let (clock, paid) = (clock_text(s.focus_secs.saturating_sub(s.active_secs(now))), format!("+{} moves", s.paid_min));
-    spell(jw, c, 150.0 * m, n, lit, Spell::Charging { age, orb: Some((&clock, &paid)) }, t, m);
+    let (clock, paid) = (clock_text(s.focus_secs.saturating_sub(s.active_secs(now))), format!("+{} moves", coven_meta::focus::moves_for(s.paid_min, s.rate)));
+    let attune = s.attune.map(usize::from);
+    spell(jw, c, 150.0 * m, n, lit, Spell::Charging { age, orb: Some((&clock, &paid)), tint: attune }, t, m);
+    if let Some(g) = attune {
+        parts::attuned_rune(jw, spell_rune_at(c, 150.0 * m, g), g, m, t);
+    }
 
     // Bumbleina reading her glowing spell book, and what she says in her cloud: a tapped body charm's line, or the spell's and care lines
-    chibi::draw(bee.art, chibi::Act::FocusRun, k.r(19.0, 470.0, 130.0, 130.0));
+    chibi::draw(bee, chibi::Act::FocusRun, k.r(19.0, 470.0, 130.0, 130.0));
     let says = spell_lines();
     let spell = &says[((f * 5.0) as usize).min(4)];
     let (paused, cheer) = (s.is_paused(), super::body_charms::said());
@@ -268,7 +294,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
 
     // her body charms on the garland (#301): a tap logs one and pays its +1; the one her care line asks for glows
     let off = super::focus_done::local_offset(now);
-    let charms = save.body_charms.garland.clone();
+    let charms = save.session_charms();
     let just = cheer.as_ref().map(|c| c[0].clone());
     let look = |i: usize| {
         let c = &charms[i];
@@ -301,8 +327,8 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
             s.pause(now);
         }
     }
-    if Locket::new(k.p(272.0, 752.0), 30.0 * m, Gem::VIOLET).label("end early").draw(jw, &|c| icon::draw(Icon::Sparkle, c, 26.0 * m, WHITE)).tapped {
-        s.stop(now);
+    let end = Locket::new(k.p(272.0, 752.0), 30.0 * m, Gem::VIOLET).label("end early").draw(jw, &|c| icon::draw(Icon::Sparkle, c, 26.0 * m, WHITE)).tapped;
+    if end {
         ev = Some(Event::EndEarly);
     }
     if s.wandered_min > 0 {
@@ -312,6 +338,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
 
         crate::platform::open_notification_settings();
     }
+    if end {
+        save.end_early(now);
+    }
     if let Some((i, c)) = tapped {
         super::body_charms::log(save, store, &charms[i], c, now);
     }
@@ -319,9 +348,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     ev
 }
 
-thread_local!(static LIT: std::cell::Cell<(usize, f64)> = const { std::cell::Cell::new((usize::MAX, 0.0)) });
+static LIT: Local<(usize, f64)> = Local::new((usize::MAX, 0.0));
 
-thread_local!(static COMET: std::cell::Cell<(i64, usize)> = const { std::cell::Cell::new((-1, 0)) });
+static COMET: Local<(i64, usize)> = Local::new((-1, 0));
 
 /// The star count the comet runs for: frozen at each wrap, so a new star never makes it jump mid-run. A shorter session (fewer stars) takes over at once, so the comet never runs over unlit stars.
 pub(super) fn comet_lit(t: f32, lit: usize) -> usize {
@@ -348,6 +377,11 @@ fn minute_age(lit: usize, now: f64) -> f32 {
     (now - LIT.get().1) as f32
 }
 
+/// What `tick` passes `Session::look`: in front, off the circle, and not face down (face down is never looking, #1030).
+fn looking(front: bool, circle: bool, down: bool) -> bool {
+    front && !circle && !down
+}
+
 /// 0→1 with a small overshoot, for the new star's pop.
 pub(super) fn back_out(x: f32) -> f32 {
     let x = x - 1.0;
@@ -360,12 +394,14 @@ mod seal_line_tests {
 
     #[test]
     fn every_care_charm_is_a_real_body_charm() {
-        let known: Vec<String> = coven_meta::body_charm::defaults().into_iter().chain(coven_meta::body_charm::shelf()).map(|c| c.name).collect();
+        let _serial = crate::ui::local::serial();
+        let known: Vec<String> = coven_meta::body_charm::defaults().into_iter().chain(coven_meta::body_charm::shelf(&[])).map(|c| c.name).collect();
         assert!(CARE_CHARM.iter().all(|n| n.is_empty() || known.iter().any(|k| k == n)));
     }
 
     #[test]
     fn seal_shows_for_five_seconds_then_fades() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(seal_line(Some((40, 10.0)), 11.0), Some(("+40 from your last cast".to_string(), 1.0)));
         let (_, a) = seal_line(Some((40, 10.0)), 14.7).unwrap();
         assert!((a - 0.5).abs() < 1e-3);
@@ -380,6 +416,7 @@ mod minute_age_tests {
 
     #[test]
     fn only_a_new_star_is_a_moment() {
+        let _serial = crate::ui::local::serial();
         assert!(minute_age(5, 100.0) >= 10.0); // opening the screen doesn't replay the last star
         assert_eq!(minute_age(6, 200.0), 0.0); // a star lit just now
         assert_eq!(minute_age(6, 201.5), 1.5);
@@ -392,6 +429,7 @@ mod comet_tests {
     use super::*;
     #[test]
     fn comet_fades_across_the_wrap() {
+        let _serial = crate::ui::local::serial();
         let at = |u: f64| comet(36.0 + 12.0 * u as f32, 5).1;
         assert!((at(0.99) - at(0.0)).abs() < 0.05 && (at(0.01) - at(0.0)).abs() < 0.05);
     }
@@ -403,6 +441,7 @@ mod comet_lit_tests {
 
     #[test]
     fn a_new_star_waits_for_the_wrap_but_a_shorter_session_does_not() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(comet_lit(1.0, 5), 5);
         assert_eq!(comet_lit(2.0, 6), 5, "a new star never makes the comet jump mid-run");
         assert_eq!(comet_lit(13.0, 6), 6, "it takes the new star at the wrap");
@@ -416,6 +455,7 @@ mod pick_line_tests {
 
     #[test]
     fn spell_and_care_alternate_every_90s() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(pick_line(0, 0, "s"), ("s", None));
         assert_eq!(pick_line(89, 0, "s"), ("s", None));
         assert_eq!(pick_line(90, 0, "s"), (CARE[0], Some(0)));
@@ -427,6 +467,7 @@ mod pick_line_tests {
 
     #[test]
     fn a_later_start_begins_on_another_care_line() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(pick_line(90, 360, "s").1, Some(2), "a start 360 s later skips two lines");
         assert_eq!(pick_line(90, 360, "s"), pick_line(90, 360, "x"), "same session, same line");
         let first: std::collections::HashSet<_> = (0..CARE.len() as u64).map(|i| pick_line(90, i * 180, "s").1).collect();
@@ -440,11 +481,44 @@ mod cloud_rows_tests {
 
     #[test]
     fn every_line_fits_the_cloud() {
+        let _serial = crate::ui::local::serial();
         // shortcut: 8 px a char stands in for Speech at 15 px (real fonts need a GL context). Measured from the font files: the widest hand, Hi Melody, runs 6.9 px a char on average and 7.8 on its widest line; re-measure if a hand is swapped
         let width = |t: &str| t.chars().count() as f32 * 8.0;
         for line in CARE.iter().map(|s| s.to_string()).chain(spell_lines()).chain(["resting a moment~".into()]) {
             let rows = crate::ui::text::wrap_by(&line, CLOUD_TEXT_W, &width);
             assert!(rows.len() <= CLOUD_ROWS, "{line:?} takes {} rows", rows.len());
         }
+    }
+}
+
+#[cfg(test)]
+mod looking_tests {
+    use super::looking;
+    use coven_meta::focus::Session;
+
+    #[test]
+    fn face_down_in_front_while_focusing_opens_no_away_span() {
+        let _serial = crate::ui::local::serial();
+        let mut s = Session::start(1_000_000, coven_meta::focus::DEFAULT_PRESET);
+        s.look(1_000_060, looking(true, false, true));
+        assert_eq!(s.away_since, None);
+        s.look(1_000_120, looking(true, false, false));
+        assert_eq!(s.away_since, Some(1_000_120), "face up on Main is wandering");
+    }
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::guard;
+    use coven_meta::wander::{blocked as wander_blocked, seed};
+
+    #[test]
+    fn before_the_ward_wakes_a_seeded_apps_foreground_is_not_blocked() {
+        let _serial = crate::ui::local::serial();
+        let apps = seed();
+        let log = format!("1000 + {}/.A\n5000 - {}/.A\n", apps[0].pkg, apps[0].pkg);
+        assert_eq!(wander_blocked(&log, guard(false, false, &apps, &[]), 0, 6000), vec![], "no ward: nothing guarded, gentle or deep");
+        assert_eq!(wander_blocked(&log, guard(false, true, &apps, &[]), 0, 6000), vec![]);
+        assert_eq!(wander_blocked(&log, guard(true, false, &apps, &[]), 0, 6000), vec![(1000, 5000)], "woken: the listed app costs");
     }
 }

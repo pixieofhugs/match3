@@ -1,5 +1,6 @@
 //! The board's HUD (#406, from main.rs): the level's spell with its goal sockets, pause, the bank, the
 //! constellation border, the satchel and the praise word. The goals' counts live here too.
+use crate::ui::motion;
 use super::*;
 
 /// A satchel item in its slot; dimmed when none are left. Draw its `satchel_badge` after any ring round it.
@@ -70,7 +71,7 @@ fn goal_arrived(pl: &Play, k: usize, g: GoalIcon, left: u32, total: u32) -> bool
     if left > 0 { return false; }
     let waiting = || pl.dust.iter().any(|d| d.tally && d.goal == Some(k));
     match g {
-        GoalIcon::Gem(_) => pl.arrived_motes[k] >= total * jewel::MOTES_PER_GEM || (pl.queue.is_empty() && !waiting()),
+        GoalIcon::Gem(_) => pl.arrived_motes[k] >= total * jewel::MOTES_PER_GEM || pl.fin.is_some() || (pl.queue.is_empty() && !waiting()),
         GoalIcon::Blocker(name) => !waiting() && (name != "seeds" || !seed_in_flight(pl)),
     }
 }
@@ -136,7 +137,7 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
         let age = pl.goal_finished_at[k].map(|at| now - at);
         let done = age.is_some();
         let u = age.map_or(1.0, |t| (t / SEAL_TIME).clamp(0.0, 1.0));
-        let quiet = screen::reduced();
+        let quiet = motion::reduced();
         let radius = 17.0 * m * if quiet { 1.0 } else {
             keys(u, &[(0.0, 1.0), (0.22, 1.18), (0.56, 0.94), (1.0, 1.0)])
         };
@@ -175,7 +176,17 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     if low > 0.0 {
         jw.glow(sc, 40.0 * m, fade(PINK, 0.6 * low));
     }
-    screens::mana_orb(sc, 25.0 * m, left as f32 / pl.moves.max(1) as f32, now, low, 0.55 * m);
+    let frac = left as f32 / pl.moves.max(1) as f32;
+    let par = screens::par_frac(level_no, pl.moves);
+    screens::mana_orb(sc, 25.0 * m, frac, now, low, par.filter(|&p| p < frac), None, 0.55 * m);
+    // below par is quiet: the last gold drains and a few gold motes rise out of the orb (none under reduced motion)
+    if pl.par_lost.is_none() && par.is_some() && par_fizz_due(pl.hud_left, left, coven_meta::par::par(level_no), pl.game.won()) {
+        pl.par_lost = Some(now);
+    }
+    pl.hud_left = Some(left);
+    if let Some(at) = pl.par_lost.filter(|_| !motion::reduced()) {
+        screens::par_fizz(jw, sc, 25.0 * m, frac, now - at, m);
+    }
     text(Style::Body.px(26.0 * m).tint(CREAM_PALE), &left.to_string(), vec2(sc.x, sc.y + 6.0 * m), 0.5); // Body face: the moves count reads plainer than Display
     text(Style::Caption.px(9.5 * m).tint(SILVER), "moves", vec2(sc.x, sc.y + 18.0 * m), 0.5);
 
@@ -209,45 +220,45 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     }
 
     // the satchel: a velvet pouch, its flap folded back, the in-level items resting in stitched pockets
-    let body = Rect::new(tray.x, tray.y + 6.0 * m, tray.w, tray.h);
-    let (velvet, nap) = (VELVET, mix(VELVET, VELVET_NAP, 0.45));
-    rrect_fill(body, 22.0 * m, |t| if t < 0.35 { nap } else { velvet });
-    let stitch = rrect_points(grow(body, -5.0 * m), 17.0 * m);
-    let mut on = true;
-    for i in 0..stitch.len() {
-        let (a, c) = (stitch[i], stitch[(i + 1) % stitch.len()]);
-        let segs = (a.distance(c) / (3.5 * m)).ceil().max(1.0) as usize;
-        for j in 0..segs {
-            let (q0, q1) = (a.lerp(c, j as f32 / segs as f32), a.lerp(c, (j + 1) as f32 / segs as f32));
-            if on {
-                draw_line(q0.x, q0.y, q1.x, q1.y, 1.2 * m, fade(LAVENDER, 0.7));
+    let shown = pockets(satchel);
+    if !shown.is_empty() {
+        let body = Rect::new(tray.x, tray.y + 6.0 * m, tray.w, tray.h);
+        let (velvet, nap) = (VELVET, mix(VELVET, VELVET_NAP, 0.45));
+        rrect_fill(body, 22.0 * m, |t| if t < 0.35 { nap } else { velvet });
+        let stitch = rrect_points(grow(body, -5.0 * m), 17.0 * m);
+        let mut on = true;
+        for i in 0..stitch.len() {
+            let (a, c) = (stitch[i], stitch[(i + 1) % stitch.len()]);
+            let segs = (a.distance(c) / (3.5 * m)).ceil().max(1.0) as usize;
+            for j in 0..segs {
+                let (q0, q1) = (a.lerp(c, j as f32 / segs as f32), a.lerp(c, (j + 1) as f32 / segs as f32));
+                if on {
+                    draw_line(q0.x, q0.y, q1.x, q1.y, 1.2 * m, fade(LAVENDER, 0.7));
+                }
+                on = !on;
             }
-            on = !on;
         }
-    }
-    let fc = vec2(body.center().x, body.y);
-    let flap = |t: f32| fc + vec2((t - 0.5) * 120.0 * m, -(1.0 - (2.0 * t - 1.0).powi(2)) * 16.0 * m);
-    for i in 0..24 {
-        let (p0, p1) = (flap(i as f32 / 24.0), flap((i + 1) as f32 / 24.0));
-        draw_triangle(fc, p0, p1, VELVET_FOLD);
-        draw_line(p0.x, p0.y, p1.x, p1.y, 1.6 * m, fade(SILVER, 0.7));
-    }
-    let clasp = fc - vec2(0.0, 6.0 * m);
-    jw.glow(clasp, 16.0 * m, fade(SILVER, 0.5));
-    jewel::sparkle(clasp, 9.0 * m, 0.0, WHITE);
-    for (s, &k) in IN_LEVEL.iter().enumerate() {
-        let at = slot(tray, s);
-        draw_circle(at.x, at.y, 25.0 * m, VELVET_HOLLOW);
-        draw_circle_lines(at.x, at.y, 25.0 * m, 1.0 * m, fade(LAVENDER, 0.35));
-        if satchel.unlocked[k] {
+        let fc = vec2(body.center().x, body.y);
+        let flap = |t: f32| fc + vec2((t - 0.5) * 120.0 * m, -(1.0 - (2.0 * t - 1.0).powi(2)) * 16.0 * m);
+        for i in 0..24 {
+            let (p0, p1) = (flap(i as f32 / 24.0), flap((i + 1) as f32 / 24.0));
+            draw_triangle(fc, p0, p1, VELVET_FOLD);
+            draw_line(p0.x, p0.y, p1.x, p1.y, 1.6 * m, fade(SILVER, 0.7));
+        }
+        let clasp = fc - vec2(0.0, 6.0 * m);
+        jw.glow(clasp, 16.0 * m, fade(SILVER, 0.5));
+        jewel::sparkle(clasp, 9.0 * m, 0.0, WHITE);
+        for (s, &k) in shown.iter().enumerate() {
+            let at = slot(tray, s, shown.len());
+            draw_circle(at.x, at.y, 25.0 * m, VELVET_HOLLOW);
+            draw_circle_lines(at.x, at.y, 25.0 * m, 1.0 * m, fade(LAVENDER, 0.35));
             satchel_item(jw, k, at, 19.0 * m, satchel.uses[k], now);
             if pl.armed == Some(k) {
                 State::Selected.paint(Some(jw), Shape::Round(at, 22.0 * m), m); // armed: it waits for the board tap; the rose pick look
             }
             satchel_badge(k, at, 19.0 * m, satchel.uses[k], now);
-            continue;
         }
-        State::Locked { why: "", at_level: Some(UNLOCK_AT[k]) }.paint(Some(jw), Shape::Round(at, 25.0 * m), m); // the one Locked look, as on LevelStart
+
     }
     // praise waits for the chain to finish, then sits in the gap between the board and the satchel, or above the satchel's flap when there is no gap
     if let Some((word, life)) = pl.praise.as_mut().filter(|_| pl.queue.is_empty()) {
@@ -270,6 +281,13 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
         }
     }
     pause
+}
+
+/// Whether the par fizz starts this frame: the move count just dropped to par, the move that drains the last gold.
+/// `seen` is the count the HUD drew last frame (none on a fresh or resumed Play, so resuming at par stays quiet);
+/// a win landing exactly on par does not fizz.
+fn par_fizz_due(seen: Option<u32>, left: u32, par: u32, won: bool) -> bool {
+    !won && left == par && seen.is_some_and(|s| s > par)
 }
 
 /// Every goal of the level as (art, left, total): colours first, then blockers, counted on the board as shown.
@@ -313,6 +331,7 @@ pub(crate) fn goal_items(pl: &Play, start: bool) -> Vec<(GoalIcon, String)> {
 mod hold_card_tests {
     #[test]
     fn blocker_card_is_lowercase_after_the_colon() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(super::intro_card("element:cloud").unwrap(), "Gloom cloud: make a match right beside it and it puffs away. ✨");
     }
 }
@@ -324,6 +343,7 @@ mod tests {
 
     #[test]
     fn the_last_counting_mote_finishes_its_socket_before_the_cascade_settles() {
+        let _serial = crate::ui::local::serial();
         let level = parse(include_str!("../../../levels/0001.txt")).unwrap();
         let mut pl = Play::new(&level, 1, 52);
         let goal = GoalIcon::Gem(0);
@@ -340,6 +360,7 @@ mod tests {
 
     #[test]
     fn hud_taps_are_dead_and_silent_under_a_popup() {
+        let _serial = crate::ui::local::serial();
         use super::{hud_tap, FAKE, TICK};
         use macroquad::prelude::{vec2, Rect};
         FAKE.set(Some(vec2(30.0, 165.0)));
@@ -350,10 +371,21 @@ mod tests {
     }
 
     #[test]
+    fn par_fizz_fires_once_on_the_drop_to_par() {
+        let _serial = crate::ui::local::serial();
+        assert!(!par_fizz_due(Some(9), 8, 7, false));
+        assert!(par_fizz_due(Some(8), 7, 7, false));
+        assert!(!par_fizz_due(Some(7), 7, 7, false), "not again while the count sits at par");
+        assert!(!par_fizz_due(Some(7), 6, 7, false), "not below par");
+        assert!(!par_fizz_due(None, 7, 7, false), "not on resume at par");
+        assert!(!par_fizz_due(Some(8), 7, 7, true), "not on a win at par");
+    }
+
+    #[test]
     fn goal_row_lists_every_goal_line_of_every_level() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
+        let _serial = crate::ui::local::serial();
         for i in 1..=coven_meta::xp::KINGDOM_LEVELS as usize {
-            let level = parse(&std::fs::read_to_string(format!("{dir}/{i:04}.txt")).unwrap()).unwrap();
+            let level = crate::dev::level(i);
             let pl = Play::new(&level, i, 1);
             let want: Vec<GoalIcon> = level.goals.iter().map(|g| GoalIcon::Gem(g.0)).chain(level.blocker_goals.iter().map(|g| GoalIcon::Blocker(g.0))).collect();
             for start in [true, false] {
@@ -365,9 +397,9 @@ mod tests {
 
     #[test]
     fn start_labels_name_what_is_left() {
+        let _serial = crate::ui::local::serial();
         let label = |i: usize, g: &str| {
-            let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-            let level = parse(&std::fs::read_to_string(format!("{dir}/{i:04}.txt")).unwrap()).unwrap();
+            let level = crate::dev::level(i);
             let pl = Play::new(&level, i, 1);
             goal_items(&pl, true).into_iter().find(|x| x.0 == GoalIcon::Blocker(g.to_string().leak())).unwrap().1
         };
@@ -381,8 +413,8 @@ mod tests {
 
     #[test]
     fn goal_rows_fit_level_100() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../levels");
-        let level = parse(&std::fs::read_to_string(format!("{dir}/0100.txt")).unwrap()).unwrap();
+        let _serial = crate::ui::local::serial();
+        let level = crate::dev::level(100);
         let n = goal_items(&Play::new(&level, 100, 1), true).len();
         assert_eq!(n, 6);
         // LevelStart: the last "×n" (from 6 past its centre, ~28 wide in Display 15) stays 16 inside the 390 phone,
