@@ -894,19 +894,24 @@ pub struct BodyLocket<'a> {
     charm: &'a coven_meta::body_charm::BodyCharm,
     lit: Lit,
     label: &'a str,
+    column: Option<f32>,
     hook: Option<Vec2>,
     count: u32,
 }
 
 impl<'a> BodyLocket<'a> {
     pub fn new(c: Vec2, r: f32, charm: &'a coven_meta::body_charm::BodyCharm) -> Self {
-        BodyLocket { c, r, charm, lit: Lit::Idle, label: &charm.name, hook: None, count: 0 }
+        BodyLocket { c, r, charm, lit: Lit::Idle, label: &charm.name, column: None, hook: None, count: 0 }
     }
     pub fn lit(self, lit: Lit) -> Self {
         BodyLocket { lit, ..self }
     }
     pub fn label(self, label: &'a str) -> Self {
         BodyLocket { label, ..self }
+    }
+    /// Confine the caption and tap target to this shelf column.
+    pub fn column(self, width: f32) -> Self {
+        BodyLocket { column: Some(width), ..self }
     }
     pub fn hook(self, hook: Vec2) -> Self {
         BodyLocket { hook: Some(hook), ..self }
@@ -915,7 +920,7 @@ impl<'a> BodyLocket<'a> {
         BodyLocket { count, ..self }
     }
     pub fn draw(&self, jw: &Jewels) -> Response {
-        let (BodyLocket { c, r, charm, lit, label, hook, count }, m, t) = (self, Mock::new().m, get_time() as f32);
+        let (BodyLocket { c, r, charm, lit, label, column, hook, count }, m, t) = (self, Mock::new().m, get_time() as f32);
         let (c, r) = (*c, *r * State::Normal.scale(*c));
         if let Some(h) = hook {
             draw_line(h.x, h.y, c.x, c.y - r, 1.0 * m, fade(SILVER, 0.6));
@@ -934,7 +939,15 @@ impl<'a> BodyLocket<'a> {
         }
         if !label.is_empty() {
             let pen = Style::Label.px(12.5 * m).tint(if *lit == Lit::Done { STAR_GOLD } else { SILVER });
-            text(pen.fit(label, 2.0 * r + 36.0 * m), label, vec2(c.x, c.y + r + 17.0 * m), 0.5);
+            let width = column.map_or(2.0 * r + 36.0 * m, |w| w - 4.0 * m);
+            let base = c + vec2(0.0, r + 17.0 * m);
+            if column.is_some() && label.contains(' ') && measure(pen, label) > width {
+                for (i, line) in wrap(pen, label, width).iter().enumerate() {
+                    text(pen, line, base + vec2(0.0, i as f32 * 14.0 * m), 0.5);
+                }
+            } else {
+                text(pen.fit(label, width), label, base, 0.5);
+            }
         }
         if *count > 0 {
             let b = c + vec2(r * 0.75, -r * 0.75);
@@ -942,7 +955,12 @@ impl<'a> BodyLocket<'a> {
             draw_circle_lines(b.x, b.y, 8.0 * m, 1.2 * m, fade(SILVER, 0.8));
             text(Style::Small.px(10.0 * m).tint(SILVER), &count.to_string(), b + vec2(0.0, 3.5 * m), 0.5);
         }
-        tap(round_hit(c, r + 10.0 * m), None)
+        let mut hit = round_hit(c, r + 10.0 * m);
+        if let Some(width) = column {
+            hit.w = hit.w.min(*width);
+            hit.x = c.x - hit.w / 2.0;
+        }
+        tap(hit, None)
     }
 }
 

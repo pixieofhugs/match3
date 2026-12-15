@@ -161,8 +161,10 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels, for_list:
     text(Style::SectionLabel.px(13.0 * m).tint(SILVER), "more charms", k.p(40.0, 292.0), 0.0);
     // learned charms show as gold stars below, not on the shelf
     let more: Vec<_> = body_charm::shelf(&save.body_charms.garland).into_iter().filter(|c| save.body_charms.journeys.learned.iter().all(|l| l.name != c.name)).collect();
+    let pitch = 358.0 / more.len().max(4) as f32;
     for (j, c) in more.iter().enumerate() {
-        if BodyLocket::new(k.p(48.0 + 48.0 * j as f32, 336.0), 20.0 * m, c).draw(jw).tapped {
+        let at = k.p(16.0 + (j as f32 + 0.5) * pitch, 330.0);
+        if BodyLocket::new(at, 20.0 * m, c).column(pitch * m).draw(jw).tapped {
             hang(save, store, c.clone(), false);
         }
     }
