@@ -1,6 +1,7 @@
 //! "Main", the hub (#398, #406, from main.rs): the top bar, the way home, her and her thoughts, the journal and
 //! the lockets round Play.
 use super::*;
+use coven_meta::wake::{self, Wake};
 
 /// The castle's popover, on Main and on the Map (#975, #983): one meaning for the castle, no count (its label has it).
 pub(crate) fn way_home_lines() -> [String; 2] {
@@ -11,29 +12,36 @@ pub(crate) fn way_home_lines() -> [String; 2] {
 /// progress (`kingdom` is levels won and levels there are) and the level to play. Her chibi (the wardrobe is not built, so
 /// a tap says so), her wish, the journal on its own place, and Play in the middle of four lockets on one orbit: Focus,
 /// Feed, the House and the Map (#578; the places live in those two).
-/// `wake`: a newly woken thing's line (#1132), which replaces her thoughts while it shows. `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
+/// `wake`: the wake (#1132) just introduced; its line replaces her thoughts and a glow and the guide hand mark its locket. `save`: only what has woken is drawn (#1133), each locket in its fixed place. `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
 /// unbroken, so a gem on the Focus locket opens it (#259). `map_ready`: something waits at a place outside (#592). `step`: the locket of the place next_step leads to breathes a lantern glow (#904).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, map_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: crate::chibi::Art, doing: coven_meta::next::Activity, wake: Option<&str>) -> Option<Event> {
+pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, map_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, want: Option<coven_meta::garden::Species>, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: crate::chibi::Art, doing: coven_meta::next::Activity, wake: Option<Wake>, save: &coven_meta::Save) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
+    let woken = |w: Wake| wake::woken(save, w);
+    let line = wake.and_then(Wake::line);
+    let glow = |w: Wake, c: Vec2| if wake == Some(w) { jw.glow(c, 62.0 * m, fade(LAMP, 0.55)) };
+    let point = |w: Wake, c: Vec2| if wake == Some(w) && save.tutorial { ui::control::hand(c + vec2(18.0, 26.0) * m, 34.0 * m) };
     // its parts arrive top to bottom (#357): the top bar, the sky and her, the journal, the lockets on the vanity top
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     // top bar: her moon locket, move bank, settings
-    let lk = k.p(45.0, 45.0);
-    draw_circle(lk.x, lk.y, 21.0 * m, SILVER_DEEP);
-    let player = progress.level();
-    ui::moon::draw(lk, 17.0 * m, screens::focus_done::moon_line(&progress).0); // her moon waxes toward the next (#879)
-    ui::light::ring(lk, 21.0 * m, 1.5 * m, WHITE);
-    let bead = lk + vec2(15.0, 15.0) * m;
-    ui::light::dot(bead, 9.0 * m, MOON_NIGHT);
-    ui::light::ring(bead, 9.0 * m, 1.5 * m, LAMP);
-    text(Style::Number.px(12.0 * m).tint(LAMP), &player.to_string(), vec2(bead.x, bead.y + 4.0 * m), 0.5);
+    let (lk, player) = (k.p(45.0, 45.0), progress.level());
     let below = vec2(0.0, k.p(0.0, 80.0).y); // popovers hang under the bar
-    if tapped(round_hit(lk, 24.0 * m)) {
-        let to_go = coven_meta::xp::xp_for(player + 1) - progress.xp;
-        screens::popover(lk * vec2(1.0, 0.0) + below, &[format!("moon {player}"), format!("full in {} more focus minutes", to_go.div_ceil(coven_meta::xp::XP_PER_MINUTE))], None);
+    if woken(Wake::Moon) {
+        glow(Wake::Moon, lk);
+        draw_circle(lk.x, lk.y, 21.0 * m, SILVER_DEEP);
+        ui::moon::draw(lk, 17.0 * m, screens::focus_done::moon_line(&progress).0); // her moon waxes toward the next (#879)
+        ui::light::ring(lk, 21.0 * m, 1.5 * m, WHITE);
+        let bead = lk + vec2(15.0, 15.0) * m;
+        ui::light::dot(bead, 9.0 * m, MOON_NIGHT);
+        ui::light::ring(bead, 9.0 * m, 1.5 * m, LAMP);
+        text(Style::Number.px(12.0 * m).tint(LAMP), &player.to_string(), vec2(bead.x, bead.y + 4.0 * m), 0.5);
+        if tapped(round_hit(lk, 24.0 * m)) {
+            let to_go = coven_meta::xp::xp_for(player + 1) - progress.xp;
+            screens::popover(lk * vec2(1.0, 0.0) + below, &[format!("moon {player}"), format!("full in {} more focus minutes", to_go.div_ceil(coven_meta::xp::XP_PER_MINUTE))], None);
+        }
+        point(Wake::Moon, lk);
     }
     let x = k.p(80.0, 0.0).x;
     icon::draw(Icon::Moves, vec2(x + 11.0 * m, lk.y), 24.0 * m, WHITE);
@@ -95,8 +103,10 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
     // her thoughts' note overlaps her wide sprite; a tap there opens the wish, not the wardrobe line
     let next = screens::thoughts::next_place(player).map(|(at, name)| (at, super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(name), super::focus_done::Form::Sentence)));
-    let thoughts = screens::thoughts::list(wish, screens::thoughts::plant_soon(garden), ask, next);
-    let thoughts = wake.map_or(thoughts, |line| vec![line.to_string()]);
+    let wish = if woken(Wake::Garden) { wish } else { "" }; // her wish waits for the garden
+    let (journal_up, ask) = (woken(Wake::Journal), ask && woken(Wake::Journal));
+    let thoughts = screens::thoughts::list(wish, screens::thoughts::plant_soon(garden) && woken(Wake::Garden), ask, next);
+    let thoughts = line.map_or(thoughts, |line| vec![line.to_string()]);
     let note = screens::thoughts::rect(&k, k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) {
         blocked(glass, "my wardrobe is still being sewn ✨");
@@ -105,28 +115,32 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     // Bumbleina's wish (#14), pointing to her face
     // her thoughts take turns (#661); a hint or why-not bubble takes over while it's up
     let tapped_thought = screens::thoughts::draw(&k, note, screens::her_face().unwrap_or(glass.center()), &thoughts, now);
-    if tapped_thought == Some(0) && !wish.is_empty() && wake.is_none() {
+    if tapped_thought == Some(0) && !wish.is_empty() && line.is_none() {
         let step = garden.wish_step(caves, want);
         let (lines, go) = wish_card(want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, Some(1)); // her one line, lit
     }
     // the journal: her diary, tilted; while today's question waits, a pink glow behind it and the "?" gem on its corner
-    stage::part(2, journal);
-    screens::SCENE_TEX.with(|tex| {
-        let Some(t) = tex.get().map(|t| &t[0]) else { return };
-        let h = 66.0 * m;
-        let w = h * t.width() / t.height();
-        if ask {
-            jw.glow(jc, 52.0 * m, fade(GLOW_PINK, 0.3 + 0.06 * (now * 2.0).sin()));
+    if journal_up {
+        stage::part(2, journal);
+        glow(Wake::Journal, jc);
+        screens::SCENE_TEX.with(|tex| {
+            let Some(t) = tex.get().map(|t| &t[0]) else { return };
+            let h = 66.0 * m;
+            let w = h * t.width() / t.height();
+            if ask {
+                jw.glow(jc, 52.0 * m, fade(GLOW_PINK, 0.3 + 0.06 * (now * 2.0).sin()));
+            }
+            draw_texture_ex(t, jc.x - w / 2.0, jc.y - h / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), rotation: -0.12, ..Default::default() });
+            if ask {
+                screens::notify_dot(jw, jc + vec2(w * 0.42, -h * 0.42), 9.5 * m, "?", now);
+            }
+            text(Style::CharmLabel.px(14.0 * m).tint(SILVER), "journal", vec2(jc.x, jc.y + h / 2.0 + 18.0 * m), 0.5);
+        });
+        point(Wake::Journal, jc);
+        if tapped(journal) {
+            ev = Some(Event::OpenJournal);
         }
-        draw_texture_ex(t, jc.x - w / 2.0, jc.y - h / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), rotation: -0.12, ..Default::default() });
-        if ask {
-            screens::notify_dot(jw, jc + vec2(w * 0.42, -h * 0.42), 9.5 * m, "?", now);
-        }
-        text(Style::CharmLabel.px(14.0 * m).tint(SILVER), "journal", vec2(jc.x, jc.y + h / 2.0 + 18.0 * m), 0.5);
-    });
-    if tapped(journal) {
-        ev = Some(Event::OpenJournal);
     }
     // now and then Bumbleina brings an old answer back up, in a speech bubble by her
     if let Some(line) = recall {
@@ -173,16 +187,30 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
         Step::Kitchen => lantern(house),
         _ => lantern(map),
     }
-    if Locket::new(hc, lr, Gem::ROSE).label("feed").draw(jw, &|c| screens::star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * m, energy, &|_| 0.0, now)).tapped {
-        ev = Some(Event::OpenFeed);
+    if woken(Wake::Feed) {
+        glow(Wake::Feed, hc);
+        if Locket::new(hc, lr, Gem::ROSE).label("feed").draw(jw, &|c| screens::star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * m, energy, &|_| 0.0, now)).tapped {
+            ev = Some(Event::OpenFeed);
+        }
+        point(Wake::Feed, hc);
     }
-    if Locket::new(house, lr, Gem::AMBER).bright().label("house").draw(jw, &|c| icon::stars(icon::Stars::House, c, m)).tapped {
-        ev = Some(Event::OpenHouse);
+    if woken(Wake::House) {
+        glow(Wake::House, house);
+        if Locket::new(house, lr, Gem::AMBER).bright().label("house").draw(jw, &|c| icon::stars(icon::Stars::House, c, m)).tapped {
+            ev = Some(Event::OpenHouse);
+        }
+        point(Wake::House, house);
     }
-    if Locket::new(map, lr, Gem::MINT).label("map").draw(jw, &|c| icon::stars(icon::Stars::Map, c, m)).tapped {
-        ev = Some(Event::OpenMap);
+    if woken(Wake::Garden) {
+        glow(Wake::Garden, map);
+        glow(Wake::Caves, map);
+        if Locket::new(map, lr, Gem::MINT).label("map").draw(jw, &|c| icon::stars(icon::Stars::Map, c, m)).tapped {
+            ev = Some(Event::OpenMap);
+        }
+        point(Wake::Garden, map);
+        point(Wake::Caves, map);
     }
-    if map_ready && matches!(step, Step::Play | Step::Feed | Step::Kitchen) {
+    if woken(Wake::Garden) && map_ready && matches!(step, Step::Play | Step::Feed | Step::Kitchen) {
         screens::notify_dot(jw, map + vec2(26.0, -26.0) * m, 9.0 * m, "", now); // the places outside have something ready (#592)
     }
     // Play: the same locket, bigger, holding the spell as its Door (#600); a pink halo marks it the main way in

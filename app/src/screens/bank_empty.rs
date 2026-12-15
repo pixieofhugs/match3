@@ -18,7 +18,9 @@ pub(crate) fn draw(jw: &Jewels, bee: crate::chibi::Art, save: &coven_meta::Save)
     chibi::draw(bee, chibi::Act::BankEmpty, k.r(10.0, 169.0, 166.0, 167.0));
     let say = k.r(186.0, 196.0, 190.0, 84.0);
     stage::part(2, say);
-    screens::cloud(&k, say, &["out of moves!", "focus with me?"], say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)));
+    let first = !coven_meta::wake::woken(save, coven_meta::wake::Wake::Moon);
+    let words: &[&str] = if first { &["let's gather starlight!"] } else { &["out of moves!", "focus with me?"] };
+    screens::cloud(&k, say, words, say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)));
     stage::part(3, k.r(95.0, 455.0, 200.0, 70.0));
     text(Style::PopupTitle, "go focus", k.p(195.0, 482.0), 0.5);
     text(Style::Body.px(14.0 * m).tint(LABEL), "the board waits right here", vec2(k.p(195.0, 0.0).x, k.p(0.0, 512.0).y), 0.5);
@@ -31,7 +33,11 @@ pub(crate) fn draw(jw: &Jewels, bee: crate::chibi::Art, save: &coven_meta::Save)
     icon::draw(Icon::Moves, vec2(x + hw + 14.0 * m, k.p(0.0, 535.5).y), 22.0 * m, WHITE);
     let focus = k.r(36.0, 580.0, 318.0, 62.0);
     stage::part(5, focus);
+    let at = focus.center();
     let focus = Plate::new(focus, "focus together", Gem::VIOLET).draw(jw);
+    if first && save.tutorial {
+        ui::control::hand(at + vec2(40.0, 6.0) * m, 34.0 * m);
+    }
     let gp = screens::garland(k.p(120.0, 674.0), k.p(270.0, 674.0), 12.0 * m, 10, 5, m);
     stage::part(6, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
     let garden = Charm::new(CharmKind::Leaf, gp(0.5), 26.0 * m, "garden").draw(jw);

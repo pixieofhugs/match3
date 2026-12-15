@@ -170,8 +170,8 @@ fn cloud_says(leveled: &[Row], blooms: usize, early: bool) -> (Vec<String>, Opti
 }
 
 /// The big centre locket (#986): a place that just woke, else Play (none).
-fn big_place(leveled: &[Row]) -> Option<Place> {
-    level_up_words(leveled).2.map(|(p, _)| p)
+fn big_place(leveled: &[Row], caves_up: bool) -> Option<Place> {
+    level_up_words(leveled).2.map(|(p, _)| p).filter(|&p| p != Place::Caves || caves_up)
 }
 
 /// The page's layout in mock px (#986): her box and her cloud (x, y, w, h), the spell (x, y, r), the lockets' row
@@ -330,6 +330,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let leveled = save.news();
     let (fill, moon) = moon_line(&save.progress);
     let next = save.next_step();
+    let caves_up = save.caves_awake();
     let Save { bank, focus, rewards, garden, hints, feel_day, .. } = save;
     let session = focus.as_ref();
     let early = session.is_some_and(|s| s.ended.is_some_and(|e| s.active_secs(e) < s.focus_secs)); // #980
@@ -448,7 +449,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let play = |c: Vec2, r: f32, label: &str| Locket::new(c, r, Gem::VIOLET).label(label).draw(jw, &|c| screens::spell(jw, c, r / 1.08, 10, 0, screens::Spell::Door, now, m)).tapped;
     let big_label = |name: &str| text(Style::CharmLabel.px(18.0 * m).tint(WHITE), name, vec2(big.x, big.y + br + 24.0 * m), 0.5);
     // a place that just woke, else wherever next_step leads (#904), else Play
-    let go = match (big_place(leveled), next) {
+    let go = match (big_place(leveled, caves_up), next) {
         (Some(p), _) => Some((p.event(), ["kitchen", "caves", "barn"][p as usize], p == Place::Kitchen, false)),
         (None, Step::Play) => None,
         (None, s) => Some((house_map::step_plate(s).1, house_map::step_plate(s).0, s == Step::Kitchen, s == Step::Feed)),
@@ -567,9 +568,11 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         coven_meta::xp::grant_xp(&mut s, 25);
-        assert_eq!(big_place(s.news()), Some(Place::Kitchen));
-        assert_eq!(big_place(moon_6().news()), None, "moon 6 wakes no place: play");
-        assert_eq!(big_place(&[]), None);
+        assert_eq!(big_place(s.news(), s.caves_awake()), Some(Place::Kitchen));
+        assert_eq!(big_place(moon_6().news(), moon_6().caves_awake()), None, "moon 6 wakes no place: play");
+        assert_eq!(big_place(&[], true), None);
+        let caves = [(4, Unlock::Place("caves"))];
+        assert_eq!((big_place(&caves, true), big_place(&caves, false)), (Some(Place::Caves), None));
         for p in [Place::Kitchen, Place::Caves, Place::Barn] {
             assert_eq!(next(Screen::FocusDone, p.event(), false).0, [Screen::KitchenPlace, Screen::CavesPlace, Screen::BarnPlace][p as usize]);
         }

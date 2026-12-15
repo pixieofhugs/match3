@@ -67,12 +67,19 @@ pub fn step_plate(step: coven_meta::next::Step) -> (&'static str, Event) {
 
 /// Main's Map dot (#592): something is ready at an awake place outside.
 pub fn outside_ready(s: &coven_meta::Save) -> bool {
-    let level = s.progress.level();
-    MAP.iter().any(|&(name, ..)| awake(name, level) && ready(name, s))
+    MAP.iter().any(|&(name, ..)| awake(name, s) && ready(name, s))
 }
 
-fn awake(name: &'static str, level: u32) -> bool {
-    level_of(Unlock::Place(name)).is_none_or(|lv| level >= lv)
+fn awake(name: &'static str, s: &coven_meta::Save) -> bool {
+    if name == "caves" {
+        return s.caves_awake();
+    }
+    level_of(Unlock::Place(name)).is_none_or(|lv| s.progress.level() >= lv)
+}
+
+/// Drawn at all (#1133): a new save draws only what is awake and built; an old save draws every spot, as before.
+fn shown(name: &'static str, s: &coven_meta::Save) -> bool {
+    !s.ladder || (awake(name, s) && opens(name).is_some())
 }
 
 /// The draw-in's clock: when this page opened, and which page it was.
@@ -247,7 +254,7 @@ fn wake_why(lv: u32, xp: u32, focus_min: u32) -> String {
 fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: &mut Option<Event>) {
     let k = Mock::new();
     let (m, now, c) = (k.m, get_time() as f32, k.p(x, y));
-    let wakes = level_of(Unlock::Place(name)).filter(|_| !awake(name, s.progress.level()));
+    let wakes = level_of(Unlock::Place(name)).filter(|_| !awake(name, s));
     let go = opens(name).filter(|_| wakes.is_none());
     let col = if go.is_some() { colour(name) } else { SILVER };
     let lit = go.is_some() && (ready(name, s) || lightable(name, s));
@@ -307,7 +314,8 @@ fn map(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, ev: &mut Option<Even
     }
     // the path of stars from the garden up through each place to the mist, twinkling on in order
     let mist = k.p(230.0, 200.0);
-    let way = [k.p(MAP[0].1, MAP[0].2), k.p(MAP[1].1, MAP[1].2), k.p(MAP[2].1, MAP[2].2), mist];
+    let spots: Vec<Spot> = MAP.into_iter().filter(|&(name, ..)| shown(name, s)).collect();
+    let way: Vec<Vec2> = spots.iter().map(|sp| k.p(sp.1, sp.2)).chain([mist]).collect();
     let n = 9;
     for (i, w) in way.windows(2).enumerate() {
         let mid = (w[0] + w[1]) / 2.0 + vec2(if i % 2 == 0 { -30.0 } else { 30.0 }, 0.0) * m;
@@ -328,7 +336,7 @@ fn map(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, ev: &mut Option<Even
     }
     text(Style::SectionLabel.px(15.0 * m).tint(fade(SILVER, 0.6 * fog)), "? ? ?", mist + vec2(0.0, 18.0 * m), 0.5);
     control::tap(Rect::new(mist.x - 50.0 * m, mist.y - 24.0 * m, 100.0 * m, 58.0 * m), Some("more places wake as you climb ✨"));
-    for (i, &spot) in MAP.iter().enumerate() {
+    for (i, &spot) in spots.iter().enumerate() {
         // its isle: a soft cloud of light under it
         let sc = spot.3;
         let base = k.p(spot.1, spot.2) + vec2(0.0, 34.0 * sc * m);
@@ -390,7 +398,7 @@ fn house(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, ev: &mut Option<Ev
         dotted(&arc(px(195.0 + dx, floor + 4.0), rx * m, 16.0 * m, 0.0, PI, 14), 5.0 * m, 1.2 * m, fade(SILVER_PALE, 0.45 * cu));
     }
     // the rooms: research in the round attic window, the rest each in an arched window
-    for (i, &spot) in HOUSE.iter().enumerate() {
+    for (i, &spot) in HOUSE.iter().enumerate().filter(|(_, sp)| shown(sp.0, s)) {
         let (c, sc, wu) = (px(spot.1, spot.2), spot.3, u(0.5 + i as f32 * 0.2, 0.6));
         if i == 0 {
             light(&arc(c, 38.0 * m, 38.0 * m, -0.5 * PI, 1.5 * PI, 28), wu, SILVER, 0.4, m);
@@ -490,5 +498,19 @@ mod tests {
             assert!(HOUSE.iter().any(|s| s.0 == room), "the {room} is a room in the House");
             assert_eq!(opens(room), Some(ev), "the {room} is awake (#851, #852)");
         }
+    }
+
+    #[test]
+    fn a_new_save_draws_only_what_is_awake_and_an_old_save_everything() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::fresh();
+        let seen = |s: &coven_meta::Save| MAP.iter().chain(&HOUSE).filter(|sp| shown(sp.0, s)).map(|sp| sp.0).collect::<Vec<_>>();
+        assert_eq!(seen(&s), ["garden", "wardrobe", "record player"], "no barn, caves, kitchen or research");
+        s.progress.xp = coven_meta::xp::xp_for(coven_meta::caves::wakes());
+        assert!(!seen(&s).contains(&"caves"), "moon 4 alone leaves the caves asleep");
+        s.satchel.unlocked[0] = true;
+        assert_eq!(seen(&s), ["garden", "barn", "caves", "wardrobe", "record player", "kitchen"]);
+        let old = coven_meta::Save::new();
+        assert_eq!(seen(&old).len(), MAP.len() + HOUSE.len(), "old saves draw sleeping places and research as before");
     }
 }

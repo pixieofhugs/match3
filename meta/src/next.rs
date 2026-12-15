@@ -35,7 +35,12 @@ impl Save {
     }
 
     pub fn caves_ready(&self) -> bool {
-        (0..caves::NOOKS).any(|i| self.caves.ready(i))
+        self.caves_awake() && (0..caves::NOOKS).any(|i| self.caves.ready(i))
+    }
+
+    /// The Caves have woken (#1133): moon 4 and, on a new save, a satchel item unlocked (board 10), so they never open with every nook asleep.
+    pub fn caves_awake(&self) -> bool {
+        self.progress.level() >= caves::wakes() && (!self.ladder || self.satchel.unlocked.iter().any(|&u| u))
     }
 
     /// An animal awake at her level has something in its basket.
