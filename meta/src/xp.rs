@@ -122,11 +122,6 @@ pub fn unlocked(level: u32) -> &'static [Row] {
     &UNLOCKS[..UNLOCKS.partition_point(|r| r.0 <= level)]
 }
 
-/// The next row past `level`, if the table has one.
-pub fn next_unlock(level: u32) -> Option<Row> {
-    UNLOCKS.get(unlocked(level).len()).copied()
-}
-
 /// Whether `cat` shows at `level`: unlocked, or the garden already holds one as a seed, in a pot or in the
 /// herbarium (old saves start at level 1), so nothing the player owns hides behind a lock.
 pub fn category_open(cat: Category, level: u32, g: &Garden) -> bool {
@@ -188,16 +183,6 @@ mod tests {
     use super::*;
     use crate::focus::{Session, DEFAULT_PRESET};
     use crate::garden::GREEN;
-
-    #[test]
-    fn next_unlock_is_the_first_row_past_the_level() {
-        assert!(UNLOCKS.windows(2).all(|w| w[0].0 <= w[1].0), "sorted by level");
-        for l in 1..=UNLOCKS.last().unwrap().0 + 1 {
-            assert_eq!(next_unlock(l), UNLOCKS.iter().find(|r| r.0 > l).copied(), "level {l}");
-        }
-        assert_eq!(next_unlock(1), Some((2, Unlock::Place("kitchen"))));
-        assert_eq!(next_unlock(UNLOCKS.last().unwrap().0), None);
-    }
 
     #[test]
     fn the_curve_starts_at_level_one() {

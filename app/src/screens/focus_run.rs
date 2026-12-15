@@ -58,7 +58,7 @@ pub struct Clock {
     pub woke: bool,
 }
 
-/// The last background gap had no screen log (no usage access), so `awake_s` is unknown (#1019).
+/// Some background gap this session had no screen log (no usage access), so `awake_s` is unknown (#1019); `Life` clears it on `focus_start`.
 pub static SCREEN_UNKNOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone)]
@@ -117,7 +117,7 @@ impl Clock {
                 s.close_away(last); // no frame ran while backgrounded, so close the span where the last one did (#105)
                 // a break spent with the screen on in another app isn't rest (#301)
                 let log = crate::platform::screen_log(last * 1000, self.now * 1000);
-                SCREEN_UNKNOWN.store(log.is_none(), std::sync::atomic::Ordering::Relaxed);
+                SCREEN_UNKNOWN.fetch_or(log.is_none(), std::sync::atomic::Ordering::Relaxed); // sticky until the next focus_start
                 if let Some(log) = log {
                     s.awake_away(&focus::screen_on(&log, last, self.now));
                 }
@@ -132,7 +132,7 @@ impl Clock {
             let blocked = match s.unjudged(self.now) {
                 0 => vec![],
                 _ => {
-                    let mode = if save.deep { wander::Mode::Allow(&save.allow) } else { wander::Mode::Block(&save.apps) };
+                    let mode = if s.deep { wander::Mode::Allow(&save.allow) } else { wander::Mode::Block(&save.apps) };
                     wander::blocked(&crate::platform::foreground_log(from, to), mode, from, to)
                 }
             };

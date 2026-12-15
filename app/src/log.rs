@@ -39,6 +39,29 @@ pub fn log(event: &str, fields: &str) {
 static LAST_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Strictly increasing per run, so the receiver's (ms, event, fields) dedupe never merges two real lines (#1038).
+/// ApplicationExitInfo.REASON_* as the name logged on an `exit` line (#1047).
+fn exit_name(reason: i64) -> &'static str {
+    match reason {
+        4 => "crash",
+        5 => "crash_native",
+        6 => "anr",
+        3 => "low_memory",
+        10 => "user_requested",
+        9 => "excessive_resource_usage",
+        _ => "other",
+    }
+}
+
+/// Log one `exit` line per `<reason> <status> <ms>` line from `platform::new_exits`.
+pub fn log_exits(text: &str) {
+    for l in text.lines() {
+        let p: Vec<i64> = l.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+        if let [r, status, at] = p[..] {
+            log("exit", &format!("reason={} status={status} at={at}", exit_name(r)));
+        }
+    }
+}
+
 fn stamp() -> u64 {
     let now = now_ms();
     let prev = LAST_MS.try_update(std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed, |p| Some(now.max(p + 1))).unwrap_or(0);
@@ -138,6 +161,7 @@ impl Life {
             let key = s.map(|s| s.start);
             *self = Life { seen: true, key, ended: first && !settled && s.is_some_and(|s| s.bonus.is_some()), brk: first && s.is_some_and(|s| s.phase(now) == Phase::Done), set_brk: s.map_or(0, |s| s.break_secs), ..Life::default() };
             if let (Some(s), false) = (s, first) {
+                crate::screens::focus_run::SCREEN_UNKNOWN.store(false, std::sync::atomic::Ordering::Relaxed);
                 out.push(("focus_start", format!("min={} brk={} charms={charms} rate={}", s.focus_secs / 60, s.break_secs / 60, s.rate)));
             }
         }
@@ -383,7 +407,7 @@ pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
     let day = |ms: u64| coven_meta::bonus::day(ms / 1000, offset);
     let (mut play_ms, mut last, mut opens) = (0, 0, 0);
     let (mut starts, mut wins, mut losses, mut near) = (0, 0, 0, 0);
-    let (mut best_cascade, mut best_today, mut panics) = (0, 0u32, 0);
+    let (mut best_cascade, mut best_today, mut panics, mut killed) = (0, 0u32, 0, 0);
     let mut levels: Vec<(u64, u32, u32)> = Vec::new(); // level, attempts, wins
     for line in text.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
@@ -408,6 +432,11 @@ pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
                 }
             }
             "panic" => panics += 1,
+            "exit" => match parts.iter().find_map(|p| p.strip_prefix("reason=")) {
+                Some("crash" | "crash_native" | "anr") => panics += 1,
+                Some("excessive_resource_usage" | "low_memory") => killed += 1,
+                _ => {}
+            },
             "swap" => {
                 let c = field(&parts, "cascades").unwrap_or(0);
                 best_cascade = best_cascade.max(c);
@@ -438,6 +467,7 @@ pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
         format!("near-miss losses (3 or fewer goals left): {near}"),
         format!("biggest cascade: {best_cascade}"),
         format!("crashes: {panics}"),
+        format!("killed by Android: {killed}"),
         "level: wins / attempts".to_string(),
     ];
     out.extend(levels.iter().map(|(l, a, w)| format!("{l}: {w} / {a}  ({}%)", w * 100 / a)));
@@ -470,7 +500,19 @@ fn summary_counts() {
     assert_eq!(s[5], "near-miss losses (3 or fewer goals left): 1");
     assert_eq!(s[6], "biggest cascade: 4");
     assert_eq!(s[7], "crashes: 1");
-    assert_eq!(s[9], "1: 1 / 3  (33%)");
+    assert_eq!(s[8], "killed by Android: 0");
+    assert_eq!(s[10], "1: 1 / 3  (33%)");
+}
+
+#[test]
+fn exits_count_as_crashes_or_kills() {
+    let _serial = crate::ui::local::serial();
+    let log = "5 panic boom\n6 exit reason=crash_native status=6 at=1\n7 exit reason=crash_native status=6 at=2\n\
+               8 exit reason=low_memory status=0 at=3\n9 exit reason=user_requested status=0 at=4\n";
+    let s = summary(log, 10, 0, 0).dev;
+    assert_eq!((s[7].as_str(), s[8].as_str()), ("crashes: 3", "killed by Android: 1"));
+    let names: Vec<_> = [4, 5, 6, 3, 10, 9, 99].map(exit_name).to_vec();
+    assert_eq!(names, ["crash", "crash_native", "anr", "low_memory", "user_requested", "excessive_resource_usage", "other"]);
 }
 
 #[test]

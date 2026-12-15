@@ -260,6 +260,7 @@ impl Save {
         let mut s = focus::Session::start(now, p);
         s.rate = self.pay_rate;
         s.charms = self.body_charms.picked().into_iter().map(|c| c.name).collect();
+        s.deep = self.deep;
         self.focus = Some(s);
         paid
     }
