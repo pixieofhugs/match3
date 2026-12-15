@@ -273,7 +273,7 @@ pub fn draw(pick: &mut FeedPick, save: &mut Save, store: &Store, me: &Bumbleina,
     let (l1, l2) = if fed.is_some_and(|(f, t)| f.gift && t >= TO_STAR) {
         ("a gift!".to_string(), "{they} made you something")
     } else {
-        (format!("{left} more star{}", if left == 1 { "" } else { "s" }), "until {they} make{s|} you a gift")
+        (format!("{left} more star{}", if left == 1 { "" } else { "s" }), "till {they} make{s|} a gift")
     };
     text(Style::Body.px(17.0 * m).tint(CREAM), &l1, vec2(x(138.0), y(432.0)), 0.0);
     text(Style::Caption.px(12.0 * m).tint(LABEL), &me.fill(l2), vec2(x(138.0), y(452.0)), 0.0);
