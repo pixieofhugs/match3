@@ -88,13 +88,9 @@ pub enum Lack {
 }
 
 impl Save {
-    /// Hers to wear: bought, the one she wears now, or her title's own; an old save owns all three.
+    /// Hers to wear: her starter (kept at first meet) or bought; an old save owns all three.
     pub fn owns_outfit(&self, i: u8) -> bool {
-        if !self.shop.fresh {
-            return true;
-        }
-        let me = self.bumbleina.clone().unwrap_or_default();
-        self.shop.outfits.contains(&i) || me.worn.unwrap_or_else(|| title_outfit(&me.pronouns)) == i || title_outfit(&me.pronouns) == i
+        !self.shop.fresh || self.shop.outfits.contains(&i)
     }
 
     /// Hers to play: not one of his, or bought; an old save owns them all.
@@ -157,7 +153,8 @@ mod tests {
 
     #[test]
     fn buying_an_outfit_spends_starshine_and_hers_it_stays() {
-        let mut s = Save::new(); // she/her: the star dress is hers; overalls are for sale
+        let mut s = Save::new();
+        s.meet(Default::default()); // she/her: the star dress is hers; overalls are for sale
         assert!(s.owns_outfit(0) && !s.owns_outfit(1));
         assert_eq!(s.buy_outfit(1), Err(Lack::Short(OUTFIT_PRICE)), "no starshine");
         s.credit_starshine(OUTFIT_PRICE + 5);
@@ -180,6 +177,20 @@ mod tests {
         assert!((0..3).all(|i| old.owns_outfit(i)), "nothing it could wear is lost");
         assert!(RECORDS.iter().all(|&t| old.owns_record(t)));
         assert!(!Save::new().owns_outfit(1), "only a new save starts with its title's outfit");
+    }
+
+    #[test]
+    fn a_new_save_owns_only_its_first_pick_whatever_her_title_becomes() {
+        let mut s = Save::new();
+        assert!((0..3).all(|i| !s.owns_outfit(i)), "nothing before she is met");
+        s.meet(crate::copy::Bumbleina { worn: Some(1), ..Default::default() });
+        assert_eq!((s.owns_outfit(0), s.owns_outfit(1), s.owns_outfit(2)), (false, true, false));
+        s.meet(crate::copy::Bumbleina { worn: Some(2), pronouns: Pronouns::he_him(), ..Default::default() });
+        assert_eq!((s.owns_outfit(1), s.owns_outfit(2)), (true, false), "a later meet grants nothing and keeps the first");
+        let mut t = Save::new();
+        t.meet(Default::default()); // she/her, nothing worn: the star dress
+        t.meet(crate::copy::Bumbleina { pronouns: Pronouns::he_him(), ..Default::default() });
+        assert_eq!((t.owns_outfit(0), t.owns_outfit(2)), (true, false), "a new title keeps the starter, adds no coat");
     }
 
     #[test]

@@ -291,8 +291,13 @@ impl Save {
         (s.ladder, s.body_charms.garland) = (true, body_charm::starter());
         s
     }
-    /// Saves who she is (first launch's Who, or Create from Settings).
+    /// Saves who she is (first launch's Who, or Create from Settings). A new save's first meet keeps the outfit she
+    /// starts in (#913): hers from then on, whatever her title becomes.
     pub fn meet(&mut self, me: copy::Bumbleina) {
+        let starter = me.worn.unwrap_or_else(|| shop::title_outfit(&me.pronouns));
+        if self.shop.fresh && self.bumbleina.is_none() && !self.shop.outfits.contains(&starter) {
+            self.shop.outfits.push(starter);
+        }
         self.bumbleina = Some(me);
     }
     /// Pays the starter gift if it never has been (first launch's Cast, #603). True when it paid.
