@@ -1502,6 +1502,9 @@ async fn main() {
     if env("SIGILS_TOLD").is_some() {
         save.told_news(); // desktop testing: SIGILS_TOLD=1 marks the level-ups so far as told, to shoot FocusDone without one
     }
+    if let Some(v) = std::env::var("SIGILS_WOKE").ok().filter(|_| test_run) {
+        save.woke = coven_meta::wake::ORDER.into_iter().filter(|w| v.split(',').any(|n| format!("{w:?}").eq_ignore_ascii_case(n.trim()))).collect(); // desktop testing: SIGILS_WOKE=moon,garden with SIGILS_LADDER=1
+    }
     save.progress.reached = env("SIGILS_WINS").unwrap_or(save.progress.reached);
     save.tutorial &= !(test_run && std::env::var("SIGILS_TUTORIAL").as_deref() == Ok("off")); // desktop testing: the tutorial switched off
     // desktop testing (with SIGILS_BANK): SIGILS_MINT=n adds n mint mana, so a shot run can plant from a fresh save
@@ -1688,6 +1691,15 @@ async fn main() {
     // desktop testing (with SIGILS_BANK): SIGILS_FOCUS_MIN=14 starts the default session 14 minutes ago, to shoot the circle part-lit (14.9 lights a star 6s in)
     if let Some(n) = std::env::var("SIGILS_FOCUS_MIN").ok().filter(|_| test_run).and_then(|n| n.parse::<f64>().ok()) {
         save.focus = Some(coven_meta::focus::Session::start(clock.now - (n * 60.0) as u64, coven_meta::focus::DEFAULT_PRESET));
+    }
+    // desktop testing (with SIGILS_BANK): SIGILS_GEMS=n adds n mana of every colour; SIGILS_ATTUNE=amber attunes the session
+    // in play, and SIGILS_FOUND=1 gives it its find, to shoot attuned focus (#449)
+    if let Some(n) = env("SIGILS_GEMS") {
+        save.garden.mana.iter_mut().for_each(|m| *m += n);
+    }
+    if let (Some(g), Some(s)) = (std::env::var("SIGILS_ATTUNE").ok().filter(|_| test_run).and_then(|v| coven_meta::garden::GEM_NAMES.iter().position(|n| *n == v)), save.focus.as_mut()) {
+        s.attune = Some(g as u8);
+        s.found = std::env::var("SIGILS_FOUND").is_ok().then_some(if g as u8 == coven_meta::garden::SKY { coven_meta::focus::Find::Study } else { coven_meta::focus::Find::Bloom });
     }
     // desktop testing (with SIGILS_BANK): SIGILS_WANT=bok_choy makes that her wish, to shoot the wish card's steps
     if let Some(s) = std::env::var("SIGILS_WANT").ok().filter(|_| test_run).and_then(|n| coven_meta::garden::Species::ALL.into_iter().find(|s| s.name() == n.replace('_', " "))) {
@@ -1981,7 +1993,7 @@ async fn main() {
                     me.fill(lines.recall(today)).replace("{answer}", &short)
                 });
                 let ask = save.can_answer(today) && save.journal_declined != Some(today);
-                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), &save, [&plants, &mushrooms, &crystals], &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, bee, save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).and_then(|f| f.0.line()));
+                let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(&save), save.next_step(), ask, recall.as_deref(), &save, [&plants, &mushrooms, &crystals], &screens::wish(&me, &lines, &save), &me.cleaned(), save.roll_due(), &jw, bee, save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0));
                 screens::stop_nudge::main_line(&save.today);
                 screens::reunion::bunny(save.reunion.mess);
                 evs.extend(screens::focus_run::on_main(&save, clock.now).or(ev));

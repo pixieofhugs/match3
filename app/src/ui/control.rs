@@ -208,6 +208,11 @@ pub fn tapped(r: Rect) -> bool {
     tap(r, None).tapped
 }
 
+/// A tap on a pick drawn elsewhere (a rune on the spell dial) at `r`: true when it acts; with `why` it can't, and says why.
+pub fn pick(r: Rect, why: Option<&str>) -> bool {
+    tap(r, why).tapped
+}
+
 /// A tap on `r` that can't act: says `why`. True when it was tapped.
 pub fn blocked(r: Rect, why: &str) -> bool {
     tap(r, Some(why)).blocked
