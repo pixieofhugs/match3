@@ -5,8 +5,8 @@
 //!
 //! Colour jobs (#596). Silver is the default: titles, UI text, rims, idle controls. Rose (`SELECTED`) is a pick, and
 //! pink is the action. Violet is locked or soon. Gold is EARNED: moves gained, gifts, lit stars, the reward stamps on
-//! Win, Reunion's "+20 MOVES" (`SUN_GOLD`, `STAR_GOLD`, `GLOW_GOLD`, `TOKEN_GOLD`, `COIN_GOLD`, `LAMP`; `CREAM` is a warm white for numbers). A new use of gold must be a reward;
-//! anything else picks silver, rose or violet. The sun gem keeps its own colour.
+//! Win, Reunion's "+20 MOVES" (`SUN_GOLD`, `STAR_GOLD`, `GLOW_GOLD`, `TOKEN_GOLD`, `COIN_GOLD`, `LAMP`). A new use of gold must be a reward;
+//! anything else picks silver, rose or violet. The sun gem keeps its own colour. Warm whites (`CREAM`, `CREAM_PALE`, `CREAM_GLOW`) are not gold: free for numbers and paper.
 use macroquad::prelude::Color;
 
 pub const fn hex(h: u32) -> Color {
@@ -256,6 +256,7 @@ pub const WALL_LOW: Color = hex(0x1d1030);
 pub const WALL_WARM: Color = hex(0x7a4a4e);
 pub const PLANK_LINE: Color = hex(0x140a22);
 pub const WINDOW_FRAME: Color = hex(0x2a1633);
+pub const BLUEPRINT_PAPER: Color = hex(0x1c214c);
 pub const WINDOW_NIGHT: Color = hex(0x2b3f86);
 pub const WINDOW_BAR: Color = hex(0x4a2c3c);
 pub const WINDOW_RIM: Color = hex(0x5a3446);

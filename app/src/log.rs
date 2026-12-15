@@ -156,8 +156,8 @@ impl Life {
         Life { settled, ..Life::default() }
     }
 
-    /// `returned`: the app just came back to the front (the first frame counts). A session already there on the first frame is not announced again.
-    pub fn step(&mut self, s: Option<&coven_meta::focus::Session>, now: u64, down: bool, returned: bool, charms: usize) -> Vec<(&'static str, String)> {
+    /// `returned`: the app just came back to the front (the first frame counts). `touched`: a finger is down this frame; the first one after a break ends is her return too, when the screen never slept (#993). A session already there on the first frame is not announced again.
+    pub fn step(&mut self, s: Option<&coven_meta::focus::Session>, now: u64, down: bool, returned: bool, touched: bool, charms: usize) -> Vec<(&'static str, String)> {
         use coven_meta::focus::Phase;
         let mut out = vec![];
         let first = !std::mem::replace(&mut self.seen, true);
@@ -199,7 +199,7 @@ impl Life {
         }
         // no one-hour cap like break_over's: a long drift off into life is the number #930 wants; a day bounds the relaunch repeats
         let end = s.focus_secs + s.break_secs;
-        if (returned || first) && !self.backed && s.ended.is_none() && (end..end + 86400).contains(&self.el) {
+        if (returned || first || touched) && !self.backed && s.ended.is_none() && (end..end + 86400).contains(&self.el) {
             out.push(("back", format!("gap_s={}{}", self.el.saturating_sub(end), awake_s(s))));
             self.backed = true;
         }
@@ -217,15 +217,15 @@ mod life_tests {
     fn a_session_logs_start_face_down_break_end_and_the_back_gap() {
         let _serial = crate::ui::local::serial();
         let mut l = Life::default();
-        assert!(l.step(None, 1000, false, true, 4).is_empty());
+        assert!(l.step(None, 1000, false, true, false, 4).is_empty());
         let s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
-        assert_eq!(names(l.step(Some(&s), 1000, false, false, 4)), ["focus_start min=1 brk=1 charms=4 rate=10"]);
-        assert_eq!(names(l.step(Some(&s), 1070, true, false, 4)), ["face_down on s=70"]);
+        assert_eq!(names(l.step(Some(&s), 1000, false, false, false, 4)), ["focus_start min=1 brk=1 charms=4 rate=10"]);
+        assert_eq!(names(l.step(Some(&s), 1070, true, false, false, 4)), ["face_down on s=70"]);
         // as main.rs does it: down is forced false off the break, but the screen slept, so the edge only shows on her return
-        assert_eq!(names(l.step(Some(&s), 1460, false, true, 4)), ["face_down off s=460", "break_end ran_out=1", "back gap_s=340 awake_s=0"]);
-        assert!(l.step(Some(&s), 1470, false, true, 4).is_empty(), "once per session");
-        assert!(Life::default().step(Some(&s), 1000, false, true, 4).is_empty(), "a session found at launch is not announced");
+        assert_eq!(names(l.step(Some(&s), 1460, false, true, false, 4)), ["face_down off s=460", "break_end ran_out=1", "back gap_s=340 awake_s=0"]);
+        assert!(l.step(Some(&s), 1470, false, true, false, 4).is_empty(), "once per session");
+        assert!(Life::default().step(Some(&s), 1000, false, true, false, 4).is_empty(), "a session found at launch is not announced");
     }
 
     #[test]
@@ -236,11 +236,11 @@ mod life_tests {
         s.awake = vec![(brk + 60, brk + 100)];
         let back = |v: Vec<(&str, String)>| v.into_iter().filter(|(e, _)| *e == "back").map(|(_, f)| f).collect::<Vec<_>>();
         let mut l = Life::default();
-        l.step(Some(&s), 1000, false, false, 4);
-        l.step(Some(&s), brk + 200, false, false, 4);
-        assert_eq!(back(l.step(Some(&s), brk + 400, false, true, 4)), ["gap_s=60 awake_s=40"]);
+        l.step(Some(&s), 1000, false, false, false, 4);
+        l.step(Some(&s), brk + 200, false, false, false, 4);
+        assert_eq!(back(l.step(Some(&s), brk + 400, false, true, false, 4)), ["gap_s=60 awake_s=40"]);
         // relaunched after the break ran out an hour ago: no break_end, still the back line
-        assert_eq!(back(Life::new(false).step(Some(&s), brk + 300 + 3600, false, true, 4)), ["gap_s=3560 awake_s=40"]);
+        assert_eq!(back(Life::new(false).step(Some(&s), brk + 300 + 3600, false, true, false, 4)), ["gap_s=3560 awake_s=40"]);
     }
 
     #[test]
@@ -248,7 +248,7 @@ mod life_tests {
         let _serial = crate::ui::local::serial();
         let s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
-        assert_eq!(names(Life::default().step(Some(&s), 1120 + 3 * 3600, false, true, 4)), ["back gap_s=10800 awake_s=0"]);
+        assert_eq!(names(Life::default().step(Some(&s), 1120 + 3 * 3600, false, true, false, 4)), ["back gap_s=10800 awake_s=0"]);
     }
 
     #[test]
@@ -256,9 +256,9 @@ mod life_tests {
         let _serial = crate::ui::local::serial();
         let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         let mut l = Life::default();
-        assert!(l.step(Some(&s), 1070, false, true, 4).is_empty());
+        assert!(l.step(Some(&s), 1070, false, true, false, 4).is_empty());
         s.end_break(1080);
-        assert_eq!(l.step(Some(&s), 1080, false, false, 4), [("break_end", "ran_out=0".to_string()), ("back", "gap_s=0 awake_s=0".to_string())]);
+        assert_eq!(l.step(Some(&s), 1080, false, false, false, 4), [("break_end", "ran_out=0".to_string()), ("back", "gap_s=0 awake_s=0".to_string())]);
     }
 
     #[test]
@@ -268,19 +268,19 @@ mod life_tests {
         // back early at 80 s into a 5 min break, in the app
         let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 5 });
         let mut l = Life::default();
-        assert!(l.step(None, 990, false, true, 4).is_empty());
-        l.step(Some(&s), 1000, false, false, 4);
+        assert!(l.step(None, 990, false, true, false, 4).is_empty());
+        l.step(Some(&s), 1000, false, false, false, 4);
         s.end_break(1140);
-        assert_eq!(names(l.step(Some(&s), 1140, false, false, 4)), ["break_end ran_out=0", "back gap_s=0 awake_s=0"]);
-        assert!(l.step(Some(&s), 2300, false, true, 4).is_empty(), "leaving later is not a second back");
+        assert_eq!(names(l.step(Some(&s), 1140, false, false, false, 4)), ["break_end ran_out=0", "back gap_s=0 awake_s=0"]);
+        assert!(l.step(Some(&s), 2300, false, true, false, 4).is_empty(), "leaving later is not a second back");
         // the break runs out while she watches
         let s = Session::start(5000, Preset { focus_min: 1, break_min: 1 });
         let mut l = Life::default();
-        assert!(l.step(None, 4990, false, true, 4).is_empty());
-        l.step(Some(&s), 5000, false, false, 4);
-        l.step(Some(&s), 5100, false, false, 4);
-        assert_eq!(names(l.step(Some(&s), 5120, false, false, 4)), ["break_end ran_out=1", "back gap_s=0 awake_s=0"]);
-        assert!(l.step(Some(&s), 9000, false, true, 4).is_empty());
+        assert!(l.step(None, 4990, false, true, false, 4).is_empty());
+        l.step(Some(&s), 5000, false, false, false, 4);
+        l.step(Some(&s), 5100, false, false, false, 4);
+        assert_eq!(names(l.step(Some(&s), 5120, false, false, false, 4)), ["break_end ran_out=1", "back gap_s=0 awake_s=0"]);
+        assert!(l.step(Some(&s), 9000, false, true, false, 4).is_empty());
     }
 
     #[test]
@@ -289,12 +289,26 @@ mod life_tests {
         let names = |v: Vec<(&str, String)>| v.into_iter().map(|(e, f)| format!("{e} {f}")).collect::<Vec<_>>();
         let s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         let mut l = Life::default();
-        l.step(None, 990, false, true, 4);
-        l.step(Some(&s), 1000, false, false, 4);
-        l.step(Some(&s), 1065, true, false, 4);
+        l.step(None, 990, false, true, false, 4);
+        l.step(Some(&s), 1000, false, false, false, 4);
+        l.step(Some(&s), 1065, true, false, false, 4);
         // main.rs forces down off once the break is over, with the screen still on
-        assert_eq!(names(l.step(Some(&s), 1120, false, false, 4)), ["face_down off s=120", "break_end ran_out=1"]);
-        assert_eq!(names(l.step(Some(&s), 2000, false, true, 4)), ["back gap_s=880 awake_s=0"]);
+        assert_eq!(names(l.step(Some(&s), 1120, false, false, false, 4)), ["face_down off s=120", "break_end ran_out=1"]);
+        assert_eq!(names(l.step(Some(&s), 2000, false, true, false, 4)), ["back gap_s=880 awake_s=0"]);
+    }
+
+    #[test]
+    fn a_touch_after_a_face_down_break_ends_logs_back_once() {
+        let _serial = crate::ui::local::serial();
+        let s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
+        let mut l = Life::default();
+        l.step(None, 990, false, true, false, 4);
+        l.step(Some(&s), 1000, false, false, false, 4);
+        l.step(Some(&s), 1065, true, false, false, 4);
+        l.step(Some(&s), 1120, false, false, false, 4);
+        assert!(l.step(Some(&s), 1300, false, false, false, 4).is_empty(), "no touch, no back");
+        assert_eq!(l.step(Some(&s), 1400, false, false, true, 4), [("back", "gap_s=280 awake_s=0".to_string())]);
+        assert!(l.step(Some(&s), 1410, false, false, true, 4).is_empty());
     }
 
     #[test]
@@ -304,8 +318,8 @@ mod life_tests {
         let mut s = Session::start(1000, Preset { focus_min: 25, break_min: 5 });
         s.bonus = Some(Default::default());
         s.paid_min = 25;
-        assert_eq!(names(Life::new(true).step(Some(&s), 2600, false, true, 4)), ["focus_end paid=25 wandered=0 early=0 rate=10"]);
-        assert!(Life::new(false).step(Some(&s), 2600, false, true, 4).is_empty(), "settled on an earlier run");
+        assert_eq!(names(Life::new(true).step(Some(&s), 2600, false, true, false, 4)), ["focus_end paid=25 wandered=0 early=0 rate=10"]);
+        assert!(Life::new(false).step(Some(&s), 2600, false, true, false, 4).is_empty(), "settled on an earlier run");
     }
 }
 

@@ -302,7 +302,7 @@ mod tests {
         }
         // the sealed orb's drawn disc (#868) stays off her too, at every lit
         for lit in 0..=6usize {
-            let o = super::screens::road::orb_at(at[lit.saturating_sub(1)], 1.0);
+            let o = super::screens::road::orb_at(at[lit.saturating_sub(1)], lit, 1.0);
             for her in [Rect::new(x + 0.15 * w, y, 0.7 * w, h), Rect::new(x, y + 0.25 * h, w, 0.75 * h)] {
                 let nearest = vec2(o.x.clamp(her.x, her.right()), o.y.clamp(her.y, her.bottom()));
                 assert!((nearest - o).length() >= super::screens::road::ORB_R, "the orb at lit {lit} overlaps her");
@@ -320,7 +320,7 @@ mod tests {
         use macroquad::prelude::vec2;
         let at = super::screens::road::road_at(|x, y| vec2(x, y));
         for lit in 0..=6usize {
-            let orb = super::screens::road::orb_at(at[lit.saturating_sub(1)], 1.0);
+            let orb = super::screens::road::orb_at(at[lit.saturating_sub(1)], lit, 1.0);
             let circles = road_circles(&at, Some(orb), 1.0);
             let first = circles.iter().position(|&(c, r)| (orb - c).abs().max_element() <= r); // the square each answers in
             assert_eq!(first, Some(0), "lit {lit}: the orb's centre opens the road, not the orb");
