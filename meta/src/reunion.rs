@@ -23,7 +23,7 @@ pub const FROM: &str = "from {name}'s diary";
 pub const GIFT_WAITS: &str = "comes with your next focus";
 pub const GIFT_PAID: &str = "in your bank";
 pub const GO: &str = "To the Garden";
-pub const TRINKET_LINE: &str = "it's yours to keep ✨";
+pub const TRINKET_LINE: &str = "{they} saved it just for you ✨";
 
 /// What the "+N moves" locket on Reunion says when tapped: waiting while the gift is due, else already paid (#470).
 pub fn reunion_gift_line(return_due: bool) -> &'static str {

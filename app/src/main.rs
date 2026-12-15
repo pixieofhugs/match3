@@ -2115,7 +2115,7 @@ async fn main() {
             }
             from = screens::garden::opened_from(from, mode, to);
             if to == Screen::BarnPlace && mode != to {
-                screens::barn::open(page_pin(), save.barn.first_ready(save.progress.level().max(coven_meta::barn::Animal::Hen.arrives())));
+                screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) });
             }
             if to == Screen::CavesPlace && mode != to {
                 screens::caves::open(page_pin());
