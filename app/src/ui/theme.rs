@@ -60,7 +60,6 @@ pub const SILVER_DEEP: Color = hex(0xa99fd6);
 pub const SILVER_MID: Color = hex(0xb9b0e0);
 pub const SILVER_PALE: Color = hex(0xd9d2f5);
 pub const SILVER_LINE: Color = Color::new(0.91, 0.89, 1.0, 1.0);
-pub const LOCKET_FACE: Color = hex(0xe6e1f8);
 /// An unlit star or socket's inner ring.
 pub const DIM_VIOLET: Color = hex(0x6b5fa8);
 pub const LOCKED_TINT: Color = Color::new(0.36, 0.33, 0.62, 1.0);

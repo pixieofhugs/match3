@@ -480,7 +480,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: &bumbleina::Rig, k:
                 PICK.set(i);
             }
         } else if let (Some(lv), true) = (sleeping, i == lit) {
-            place::sleeping(jw, c, r, &format!("lv {lv}"), &format!("another burner lights at lv {lv}! \u{2728}"), m);
+            place::sleeping(jw, c, r, &format!("moon {lv}"), &format!("another burner lights at moon {lv}! \u{2728}"), m);
         } else {
             recipe_book(jw, c, r, m);
             place::caption(c, r, &format!("recipes \u{b7} {}", save.kitchen.book.len()), false, 1.0, m);
