@@ -204,7 +204,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         }
         if let Some(lv) = save.caves.sleeps_till(i, level, &save.satchel.unlocked) {
             let why = if i < CRYSTAL_NOOKS { format!("crystals start growing once a charm wakes at level {lv} \u{2728}") } else { format!("mushroom seeds start at moon {lv}, so this nook naps till then \u{2728}") };
-            place::sleeping(jw, c, r, &if i < CRYSTAL_NOOKS { format!("level {lv}") } else { format!("moon {lv}") }, &why, m);
+            place::sleeping(jw, c, r, &if i < CRYSTAL_NOOKS { format!("level {lv}") } else { format!("moon {lv}") }, i >= CRYSTAL_NOOKS, &why, m);
             continue;
         }
         let n = save.caves.nooks[i];
@@ -687,7 +687,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         assert_eq!((todo(&s, 0), todo(&s, 3)), (None, None), "no charm and no mushroom seeds yet: both nooks nap");
-        assert_eq!(plaque_text(&s, 3).1, format!("napping till moon {} \u{b7} {} more focus minutes \u{2728}", caves::mushrooms_wake(), coven_meta::xp::xp_for(caves::mushrooms_wake())));
+        assert_eq!(plaque_text(&s, 3).1, format!("napping till moon {} \u{b7} {} more focus minutes \u{2728}", caves::mushrooms_wake(), coven_meta::xp::xp_for(caves::mushrooms_wake()).div_ceil(coven_meta::xp::XP_PER_MINUTE)));
         s.satchel.unlock(u32::MAX);
         s.progress.xp = coven_meta::xp::xp_for(caves::mushrooms_wake());
         assert_eq!(plaque_text(&s, 3).1, "win a level for a chance at a mushroom seed \u{2728}");

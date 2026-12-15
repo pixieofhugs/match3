@@ -12,7 +12,7 @@ suf=${3:-}
 # SIGILS_BANK must be a number (a path falls back to the real save); bank runs make no sound
 base="SIGILS_BANK=50"
 shots=("focus:SIGILS_SCREEN=focussetup" "garden:SIGILS_SCREEN=garden" "start:SIGILS_SCREEN=levelstart"
-  "breakover:SIGILS_SCREEN=breakover" "focusdone:SIGILS_SCREEN=focusdone" "potsheet:SIGILS_SCREEN=potsheet SIGILS_MINT=4"
+  "breakover:SIGILS_SCREEN=breakover" "focusdone:SIGILS_SCREEN=focusdone"
   "bloom:SIGILS_SCREEN=bloom" "feed:SIGILS_SCREEN=feed" "journal:SIGILS_SCREEN=journal SIGILS_DRAFT=thanks"
   "reunion:SIGILS_SCREEN=reunion SIGILS_AWAY=1" "kitchen:SIGILS_SCREEN=kitchen SIGILS_XP=800 SIGILS_KITCHEN=10"
   "barn:SIGILS_SCREEN=barn SIGILS_XP=30450" "caves:SIGILS_SCREEN=caves SIGILS_XP=30450 SIGILS_CAVES=50"

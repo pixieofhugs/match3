@@ -172,6 +172,14 @@ pub fn foreground_log(from: u64, to: u64) -> String {
     }
 }
 
+/// How earlier processes ended since the last call, one `<reason> <status> <ms>` line each (#1047); empty on desktop.
+pub fn new_exits() -> String {
+    #[cfg(target_os = "android")]
+    return android::new_exits();
+    #[cfg(not(target_os = "android"))]
+    String::new()
+}
+
 /// When the phone's screen went on and off between two Unix ms, as `focus::screen_on` reads it; None when unknown.
 /// Desktop has no screen signal, so a minimized window's break counts as rest.
 pub fn screen_log(from: u64, to: u64) -> Option<String> {
@@ -317,6 +325,17 @@ mod android {
     pub fn foreground_log(from: i64, to: i64) -> String {
         framed!(env, {
             let log = call_object_method!(env, ACTIVITY, "foregroundLog", "(JJ)Ljava/lang/String;", from, to);
+            if threw(env) || log.is_null() {
+                String::new()
+            } else {
+                get_utf_str!(env, log)
+            }
+        })
+    }
+
+    pub fn new_exits() -> String {
+        framed!(env, {
+            let log = call_object_method!(env, ACTIVITY, "newExits", "()Ljava/lang/String;");
             if threw(env) || log.is_null() {
                 String::new()
             } else {
