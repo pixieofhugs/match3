@@ -116,6 +116,15 @@ impl Save {
         self.want = first_plant.or(self.want);
     }
 
+    /// The first harvest of `s` (#866): the recipe it reveals, now saved as taught. None once `s` has taught one, or when nothing fits yet.
+    pub fn reveal_harvest(&mut self, s: Species) -> Option<Dish> {
+        let held = |i: Ingredient| i.held(&self.garden, &self.barn) > 0;
+        let d = self.kitchen.reveal_for(s, self.progress.level(), held)?;
+        self.kitchen.revealed_crops.push(s);
+        self.kitchen.revealed.push(d);
+        Some(d)
+    }
+
     /// Where `i` is, for the dish wish's bubbles.
     pub fn spot(&self, i: Ingredient) -> Spot {
         if i.held(&self.garden, &self.barn) > 0 {

@@ -1518,7 +1518,9 @@ async fn main() {
     save.garden.mana[coven_meta::garden::SKY as usize] += env("SIGILS_POUR").unwrap_or(0);
     // SIGILS_STUDY=n: the coop study is running with n focus minutes done; the whole 50 learns it (#577)
     if let Some(n) = env("SIGILS_STUDY") {
-        save.research.tubes[0] = coven_meta::research::Tube { study: Some(coven_meta::research::Study::Coop), done_min: 0 };
+        // SIGILS_STUDY_OF=stall|hive|cloudpen picks another plan than the coop
+        let of = std::env::var("SIGILS_STUDY_OF").ok().and_then(|v| coven_meta::research::Study::ALL.into_iter().find(|s| format!("{s:?}").to_lowercase() == v));
+        save.research.tubes[0] = coven_meta::research::Tube { study: of.or(Some(coven_meta::research::Study::Coop)), done_min: 0 };
         save.research.credit(n);
     }
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
@@ -1550,6 +1552,13 @@ async fn main() {
     // desktop testing (with SIGILS_BLOOM): SIGILS_HARVEST=ms holds the Garden's harvest moment that many ms in
     if let Some(ms) = env("SIGILS_HARVEST") {
         screens::garden::pin_moment(ms as f32 / 1000.0);
+    }
+    // desktop testing (with SIGILS_SCREEN=garden): SIGILS_REVEAL=ms holds the first-harvest recipe reveal that many ms in (#866)
+    if let Some(ms) = env("SIGILS_REVEAL") {
+        let s = coven_meta::garden::Species::Corn;
+        if let Some(d) = coven_meta::kitchen::Kitchen::default().reveal_for(s, save.progress.level(), |_| false) {
+            screens::recipe_reveal::pin(ms as f32 / 1000.0, s, d);
+        }
     }
     // desktop testing (with SIGILS_BANK): SIGILS_BARN=n lights every awake animal's lantern (adding the sun it costs)
     // and credits n focus minutes; SIGILS_COLLECT=ms holds the Barn's collect moment that many ms in
