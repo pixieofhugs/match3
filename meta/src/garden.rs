@@ -29,6 +29,14 @@ pub const WATER_MIN: u32 = 5;
 pub const WIN_MANA: u32 = 12;
 /// Mana a loss pays, all in its most-cleared colour.
 pub const LOSS_MANA: u32 = 2;
+/// Cleared gems of one colour that make one whole mana in the per-gem purse (#1247). Measured over levels 1-60 of
+/// `level_pay`: purse + `WIN_BONUS` averages 11.7 mana a win (today's `WIN_MANA` is 12) before combo and power bonuses.
+pub const GEMS_PER_MANA: u32 = 18;
+/// Mana a win adds, in its most-cleared colour, on top of the purse.
+pub const WIN_BONUS: u32 = 3;
+/// A cascade step's gems count this much more per step after the first, up to `MAX_COMBO`.
+const COMBO_STEP: f32 = 0.25;
+const MAX_COMBO: f32 = 2.0;
 /// A species missing from the herbarium is this many times likelier as a win's seed.
 const NEW_WEIGHT: u64 = 3;
 
@@ -218,6 +226,31 @@ pub(crate) fn pick(roll: u64, pool: &[(Species, u64)]) -> Option<Species> {
     pool.iter().find(|p| r < p.1 || { r -= p.1; false }).map(|p| p.0)
 }
 
+/// The in-level mana purse (#1247): cleared gems per colour as fractions, plus whole mana from powers and sparks.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Purse {
+    gems: [f32; 6],
+    whole: [u32; 6],
+}
+
+impl Purse {
+    /// `n` cleared gems of `colour` at cascade step `step` (1 = the move itself): each counts `1 + 0.25 * (step - 1)`, at most 2.
+    pub fn add_gems(&mut self, colour: u8, n: u32, step: u32) {
+        let bonus = (1.0 + COMBO_STEP * step.saturating_sub(1) as f32).min(MAX_COMBO);
+        self.gems[colour as usize % 6] += n as f32 * bonus;
+    }
+
+    /// `n` whole mana of `colour`: a clearer, bomb or star going off (+1), a finale spark (+1 each).
+    pub fn add_mana(&mut self, colour: u8, n: u32) {
+        self.whole[colour as usize % 6] += n;
+    }
+
+    /// Whole mana per colour, the fractions rounded down.
+    pub fn mana(&self) -> [u32; 6] {
+        std::array::from_fn(|c| self.whole[c] + (self.gems[c] / GEMS_PER_MANA as f32 + 1e-4) as u32)
+    }
+}
+
 fn most(cleared: [u32; 6]) -> usize {
     (0..6).rev().max_by_key(|&c| cleared[c]).unwrap_or(0)
 }
@@ -261,6 +294,14 @@ impl Garden {
     /// `win`, and with `bonus` (par beaten, #1007) the seed is drawn one rarity tier higher than the roll gave it,
     /// when a species of that tier is open at `level`.
     pub fn win_par(&mut self, cleared: [u32; 6], roll: u64, level: u32, spare: u32, hard: bool, bonus: bool) -> (Species, [u32; 6]) {
+        let seed = self.draw_seed(roll, level, hard, bonus);
+        let pay = win_pay(cleared, WIN_MANA + spare);
+        self.credit(pay);
+        (seed, pay)
+    }
+
+    /// Draws the win's seed (see `win_par`) and adds it to the seeds.
+    fn draw_seed(&mut self, roll: u64, level: u32, hard: bool, bonus: bool) -> Species {
         let mut seed = self.seed_for(roll, level, hard);
         if bonus {
             let up: Vec<(Species, u64)> = Species::ALL
@@ -271,9 +312,24 @@ impl Garden {
             seed = pick(roll, &up).unwrap_or(seed);
         }
         self.seeds.push(seed);
-        let pay = win_pay(cleared, WIN_MANA + spare);
+        seed
+    }
+
+    /// A win under the purse model (#1247): the seed as `win_par` draws it, the purse's whole mana, and `WIN_BONUS` in
+    /// the most-cleared colour of `cleared`. Returns what it paid.
+    pub fn win_purse(&mut self, purse: &Purse, cleared: [u32; 6], roll: u64, level: u32, hard: bool, bonus: bool) -> (Species, [u32; 6]) {
+        let seed = self.draw_seed(roll, level, hard, bonus);
+        let mut pay = purse.mana();
+        pay[most(cleared)] += WIN_BONUS;
         self.credit(pay);
         (seed, pay)
+    }
+
+    /// A loss under the purse model: everything she matched, no bonus. Returns what it paid.
+    pub fn lose_purse(&mut self, purse: &Purse) -> [u32; 6] {
+        let pay = purse.mana();
+        self.credit(pay);
+        pay
     }
 
     /// A loss: a little consolation mana in the colour cleared most. Returns what it paid.
@@ -329,6 +385,50 @@ impl Garden {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_purse_rounds_down_per_colour_and_credits_on_win_and_loss() {
+        let mut p = Purse::default();
+        p.add_gems(ROSE, GEMS_PER_MANA * 2 - 1, 1);
+        p.add_gems(SKY, GEMS_PER_MANA, 1);
+        p.add_mana(SKY, 1);
+        assert_eq!(p.mana(), [1, 0, 0, 0, 2, 0]);
+        let mut g = Garden::default();
+        assert_eq!(g.lose_purse(&p), [1, 0, 0, 0, 2, 0], "a loss keeps what she matched, no bonus");
+        let (_, pay) = g.win_purse(&p, [5, 1, 0, 0, 0, 0], 7, 1, false, false);
+        assert_eq!(pay, [1 + WIN_BONUS, 0, 0, 0, 2, 0]);
+        assert_eq!(g.mana, [2 + WIN_BONUS, 0, 0, 0, 4, 0]);
+        assert_eq!(g.seeds.len(), 1);
+    }
+
+    #[test]
+    fn the_cascade_step_bonus_is_capped_at_double() {
+        let n = GEMS_PER_MANA * 10;
+        let step = |k| {
+            let mut p = Purse::default();
+            p.add_gems(GREEN, n, k);
+            p.mana()[GREEN as usize]
+        };
+        assert_eq!((step(1), step(2), step(3)), (10, 12, 15));
+        assert_eq!((step(5), step(9)), (20, 20));
+    }
+
+    #[test]
+    fn purse_pay_matches_the_old_mean_within_ten_percent() {
+        let rows = &crate::level_pay::LEVEL_PAY[..60];
+        let (mut old, mut new) = (0.0, 0.0);
+        for r in rows {
+            let mut p = Purse::default();
+            for (c, &n) in r.cleared.iter().enumerate() {
+                p.add_gems(c as u8, n, 1);
+            }
+            old += (WIN_MANA + r.left) as f32;
+            new += (p.mana().iter().sum::<u32>() + WIN_BONUS + r.left) as f32; // each spare move is one spark, +1
+        }
+        let (old, new) = (old / 60.0, new / 60.0);
+        println!("mean win pay per level 1-60: old {old:.1}, new {new:.1}");
+        assert!((new / old - 1.0).abs() < 0.10, "old {old}, new {new}");
+    }
 
     #[test]
     fn from_slug_swaps_underscores_for_spaces() {
