@@ -183,6 +183,16 @@ fn cabinet(jw: &Jewels, k: &Mock, now: f32) {
             })
             .collect()
     };
+    // The feet keep the old centred curl, which stays below the base line.
+    let foot = |c: Vec2, side: f32, rr: f32| -> Vec<Vec2> {
+        (0..=14)
+            .map(|i| {
+                let t = i as f32 / 14.0 * 1.6 * PI;
+                let rad = rr * (1.0 - 0.45 * i as f32 / 14.0);
+                c + vec2(side * t.cos() * rad, -t.sin() * rad)
+            })
+            .collect()
+    };
     jw.glow(px(195.0, 360.0), 210.0 * m, fade(col, 0.12));
     let mut body = vec![px(l, bot), px(l, top)];
     body.extend(bez(px(l, top), px(150.0, top - 4.0), px(195.0, 104.0), 16));
@@ -227,7 +237,7 @@ fn cabinet(jw: &Jewels, k: &Mock, now: f32) {
     ring(kh, 3.2 * m, 1.1 * m, fade(STAR_GOLD, 0.9));
     light(&[kh + vec2(0.0, 3.0 * m), kh + vec2(0.0, 9.0 * m)], 1.0, STAR_GOLD, 0.8, m);
     for (side, x) in [(-1.0f32, l + 6.0), (1.0, r - 6.0)] {
-        light(&curl(px(x, bot + 10.0), -side, 7.0 * m), 1.0, col, 0.75, m);
+        light(&foot(px(x, bot + 10.0), -side, 7.0 * m), 1.0, col, 0.75, m);
     }
 }
 
