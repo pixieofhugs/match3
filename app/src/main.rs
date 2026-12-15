@@ -1465,7 +1465,7 @@ async fn main() {
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     // the Feed screen's (food card, last gift, tapped this visit)
     let mut gift_preview = screens::feed::parcel::Preview::from_env();
-    let mut barn_preview = screens::barn::homecoming::Preview::from_env();
+    let mut barn_home = screens::barn::homecoming::Homecoming::new();
     let mut feed_pick = (0, None, false);
     let mut life = log::Life::new(settled);
     let mut one_more = false; // BreakOver's "one more level", until that level ends
@@ -1559,20 +1559,24 @@ async fn main() {
     // desktop testing (with SIGILS_SCREEN=garden): SIGILS_REVEAL=ms holds the first-harvest recipe reveal that many ms in (#866)
     if let Some(ms) = env("SIGILS_REVEAL") {
         let s = coven_meta::garden::Species::Corn;
-        if let Some(d) = coven_meta::kitchen::Kitchen::default().reveal_for(s, save.progress.level(), |_| false) {
+        if let Some(d) = coven_meta::kitchen::Kitchen::default().reveal_for(s, save.progress.level(), &save.barn, |_| false) {
             screens::recipe_reveal::pin(ms as f32 / 1000.0, s, d);
         }
     }
     // desktop testing (with SIGILS_BANK): SIGILS_BARN=n lights every awake animal's lantern (adding the sun it costs)
     // and credits n focus minutes; SIGILS_COLLECT=ms holds the Barn's collect moment that many ms in
     if let Some(n) = env("SIGILS_BARN") {
-        use coven_meta::barn::{Barn, LIGHT_COST, SUN};
+        use coven_meta::barn::{LIGHT_COST, SUN};
         let level = save.progress.level();
-        for a in Barn::awake(level).collect::<Vec<_>>() {
+        for a in save.barn.living(level).collect::<Vec<_>>() {
             save.garden.mana[SUN as usize] += LIGHT_COST;
             save.barn.light(a, &mut save.garden.mana, level);
         }
         save.barn.credit(n, level);
+    }
+    // SIGILS_BARN=build|fill|built|arrive sets the cow stall to that saved step and opens its view
+    if let Some(a) = std::env::var("SIGILS_BARN").ok().filter(|_| test_run).and_then(|v| screens::barn::homecoming::seed(&mut save, &v)) {
+        screens::barn::show_home(a);
     }
     if let Some(ms) = env("SIGILS_COLLECT") {
         screens::barn::pin_moment(ms as f32 / 1000.0);
@@ -2076,11 +2080,7 @@ async fn main() {
             }
             Screen::GardenPlace => evs.extend(screens::garden::draw(&mut save, &store, &jw, bee, [&plants, &mushrooms, &crystals])),
             Screen::BarnPlace => {
-                let event = match barn_preview.as_mut() {
-                    Some(preview) => preview.draw(&jw),
-                    None => screens::barn::draw(&mut save, &store, &jw),
-                };
-                evs.extend(event);
+                evs.extend(screens::barn::draw(&mut save, &store, &jw, &mut barn_home));
             }
             Screen::CavesPlace => evs.extend(screens::caves::draw(&mut save, &store, &jw, [&plants, &mushrooms, &crystals])),
             Screen::Research => evs.extend(screens::coop_study::draw(&mut save, &store, &jw)),
@@ -2369,7 +2369,7 @@ async fn main() {
                 screens::coop_study::visit(&save, to == Screen::Research);
             }
             if to == Screen::BarnPlace && mode != to {
-                screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) });
+                screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) }, save.barn.due());
             }
             if to == Screen::CavesPlace && mode != to {
                 screens::caves::open(page_pin());

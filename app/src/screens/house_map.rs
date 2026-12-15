@@ -228,7 +228,7 @@ fn status(name: &str, s: &coven_meta::Save, lit: bool) -> String {
 /// The arrived animals whose lantern is dark: they earn nothing until it is lit (#1026).
 fn dark_lanterns(s: &coven_meta::Save) -> Vec<coven_meta::barn::Animal> {
     let lv = s.progress.level().max(coven_meta::barn::Animal::Hen.arrives());
-    coven_meta::barn::Barn::awake(lv).filter(|&a| s.barn.stall(a).lit == 0).collect()
+    s.barn.living(lv).filter(|&a| s.barn.stall(a).lit == 0).collect()
 }
 
 /// Some empty Caves nook could be planted right now with what she holds.
@@ -466,6 +466,8 @@ mod tests {
         let mut s = coven_meta::Save::new();
         s.progress.xp = coven_meta::xp::xp_for(Animal::Cow.arrives());
         s.barn.stalls[Animal::Hen as usize].lit = 3;
+        assert_eq!(status("barn", &s, false), "all quiet", "the cow's level alone doesn't bring her (#448)");
+        s.barn.stages[Animal::Cow as usize] = coven_meta::barn::Stage::Home;
         assert_eq!(status("barn", &s, false), "Clover's lantern is dark");
         assert!(!lightable("barn", &s), "no sun, no promise");
         s.garden.mana[SUN as usize] = LIGHT_COST;
@@ -475,6 +477,7 @@ mod tests {
         s.barn.stalls[Animal::Hen as usize].lit = 0;
         s.barn.stalls[Animal::Cow as usize].lit = 0;
         s.progress.xp = coven_meta::xp::xp_for(Animal::Bees.arrives());
+        s.barn.stages[Animal::Bees as usize] = coven_meta::barn::Stage::Home;
         assert_eq!(status("barn", &s, false), "3 lanterns dark");
         assert_eq!(status("caves", &s, false), "all quiet");
         s.garden.mana[coven_meta::garden::PURPLE as usize] = coven_meta::garden::POUR;

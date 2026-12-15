@@ -17,7 +17,7 @@ fn path(foot: Vec2, m: f32, t: f32) -> Vec2 {
     foot + vec2(254. * (1. - t), -19. * (1. - t).powi(2)) * m
 }
 
-impl Preview {
+impl Homecoming {
     pub(super) fn visitor(&self, jw: &Jewels, r: Rect, age: f32, m: f32, calm: bool) {
         if age <= DOOR {
             return;
@@ -25,7 +25,8 @@ impl Preview {
         let foot = vec2(r.center().x - 22. * m, r.bottom() - 54. * m);
         let t = if calm { 1. } else { travel(age) };
         let p = path(foot, m, t);
-        let hen = self.animal == Animal::Hen;
+        let who = self.animal.unwrap_or(Animal::Hen);
+        let hen = who == Animal::Hen;
         let size = if hen { 145. } else { 190. };
         let alpha = if calm { ease((age - DOOR) / 0.42) } else { 1. };
         let w = size * m * (0.75 + 0.25 * t);
@@ -82,7 +83,7 @@ impl Preview {
                 icon::draw(Icon::Sparkle, star, (2.5 + 3. * tw) * m, fade(MOONLIT, alpha * (0.42 + 0.52 * tw)));
             }
         } else {
-            ART.with(|art| draw(&art[self.animal as usize], ANIMAL_GROUND[self.animal as usize]));
+            ART.with(|art| draw(&art[who as usize], ANIMAL_GROUND[who as usize]));
         }
         unsafe { get_internal_gl() }.quad_gl.scissor(None);
     }
