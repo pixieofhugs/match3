@@ -1180,6 +1180,7 @@ pub(super) fn recipe_book(jw: &Jewels, c: Vec2, r: f32, m: f32) {
 }
 
 /// The collected dish rises from its pot in steam and sparkles, then arcs into the pantry trailing steam.
+/// The emptied burner's flame ring goes dark as soon as the dinner is collected.
 #[allow(clippy::too_many_arguments)]
 fn dinner_moment(jw: &Jewels, k: &Mock, pc: Vec2, pantry: Vec2, d: Dish, mix: Picks, t: f32, now: f32) {
     let m = k.m;
@@ -1402,6 +1403,7 @@ mod tests {
 
     #[test]
     fn instant_recipes_show_ready_now_and_cooked_recipes_name_focused_minutes() {
+        let _serial = crate::ui::local::serial();
         assert_eq!(when(Dish::KaleChips), "ready now");
         assert_eq!(when(Dish::PumpkinSoup), "10 focused min");
     }

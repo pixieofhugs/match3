@@ -107,6 +107,12 @@ pub fn moon_line(p: &Progress) -> (f32, String) {
     (p.xp.saturating_sub(from) as f32 / (to - from).max(1) as f32, format!("full in {min} focused min"))
 }
 
+/// The line under the moon: at rest it names her level too, since no title lands in the spell (#1336).
+fn moon_label(p: &Progress, leveled: bool) -> String {
+    let line = moon_line(p).1;
+    if leveled { line } else { format!("level {} · {line}", p.level()) }
+}
+
 /// Leave a beat of stillness at full moon before the shell bursts and the level shows through.
 fn level_reveal(since: f32) -> (f32, f32, f32) {
     let grow = motion::in_out(motion::win(since, 0.16, 0.50));
@@ -425,12 +431,6 @@ fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &
     } else if chose.is_some() {
         ASKING.set(chose);
     }
-}
-
-/// The line under the moon: at rest it names her level too, since no title lands in the spell (#1336).
-fn moon_label(p: &Progress, leveled: bool) -> String {
-    let line = moon_line(p).1;
-    if leveled { line } else { format!("level {} · {line}", p.level()) }
 }
 
 /// The break begins (#301), once the cast has landed: the spell small with its moves, Bumbleina sending her off the
