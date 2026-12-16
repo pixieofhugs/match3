@@ -52,7 +52,7 @@ knobs! {
     btnoff = "SIGILS_BTNOFF",
     /// `SIGILS_CARRY="x,y@t0,t1"` presses the picked bowl at t0 s, drags to mockup point (x, y) and lets go at t1.
     carry = "SIGILS_CARRY",
-    /// `SIGILS_CAVES=n` fills every cave nook, wakes the satchel and credits n focus minutes.
+    /// `SIGILS_CAVES=n` fills every cave nook, wakes the satchel and credits n focus minutes. `diamond` gives the forge a ripe diamond.
     caves = "SIGILS_CAVES",
     /// `SIGILS_CLEARED=a,b,c,..` the gems cleared per colour, with `SIGILS_END`.
     cleared = "SIGILS_CLEARED",
@@ -128,7 +128,7 @@ knobs! {
     luck = "SIGILS_LUCK",
     /// `SIGILS_MAGIC=ms` holds the Caves' crystal magic moment that many ms in.
     magic = "SIGILS_MAGIC",
-    /// `SIGILS_MELT=ms` holds the Caves' melt into starshine that many ms in (with `SIGILS_CAVES`), over a balance of 340.
+    /// `SIGILS_MELT=ms` holds the Caves' melt into mana that many ms in (with `SIGILS_CAVES`).
     melt = "SIGILS_MELT",
     /// `SIGILS_MINT=n` adds n mint mana.
     mint = "SIGILS_MINT",
@@ -342,6 +342,9 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
         }
         save.caves.credit(n);
     }
+    if test_run && dev().caves.as_deref() == Some("diamond") {
+        save.caves.receive(coven_meta::garden::Crystal::Diamond);
+    }
     if let Some(ms) = num(&dev().magic) {
         screens::caves::pin_moment(ms as f32 / 1000.0);
     }
@@ -349,7 +352,6 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
         save.starshine = n;
     }
     if let Some(ms) = num(&dev().melt) {
-        save.starshine = 340;
         screens::caves::pin_moment(ms as f32 / 1000.0);
         screens::caves::pin_melt(save);
     }
@@ -526,7 +528,7 @@ pub fn pick_mode(test_run: bool, first: Screen) -> Screen {
         Some("breakover") => Screen::BreakOver,
         Some("home") => Screen::Home, // with SIGILS_WINS=100 (#1039)
         Some("edit") if test_run => Screen::Edit,
-        // a first-launch beat by name (sky, fall, hatch, name, who, breathe, cast), with a fresh SIGILS_BANK save
+        // a first-launch beat by name (sky, fall, hatch, name, who, breathe, cast, loop), with a fresh SIGILS_BANK save
         Some(b) if test_run && screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
             Screen::Onboard(screen::Beat::ALL.into_iter().find(|x| format!("{x:?}").eq_ignore_ascii_case(b)).unwrap_or(screen::Beat::Sky))
         }

@@ -182,13 +182,24 @@ pub(super) fn sleeve_of(jw: &Jewels, c: Vec2, s: f32, a: f32, (pic, gem): (usize
         return;
     }
     let col = GEMS[gem];
-    let cover = Rect::new(c.x - h - 4.0 * s * m, c.y - h, 2.0 * h, 2.0 * h);
+    let cover = sleeve_rect(c, s, m);
     let disc = vec2(cover.right() - h * 0.35, c.y);
     dot(disc, h * 0.92, fade(VINYL, a));
     ring(disc, h * 0.92, 1.2 * m, fade(SILVER_PALE, 0.85 * a));
     ring(disc, h * 0.66, 0.7 * m, fade(SILVER, 0.3 * a));
     dot(disc, h * 0.24, fade(col, a));
-    jw.glow(cover.center(), h * 1.6, fade(col, 0.2 * a));
+    jacket(jw, cover, s, a, (pic, gem), on, m);
+}
+
+pub(super) fn sleeve_rect(c: Vec2, s: f32, m: f32) -> Rect {
+    let h = 23.0 * s * m;
+    Rect::new(c.x - h - 4.0 * s * m, c.y - h, 2.0 * h, 2.0 * h)
+}
+
+/// The paper part alone, so the cart can pull the vinyl out from behind it.
+pub(super) fn jacket(jw: &Jewels, cover: Rect, s: f32, a: f32, (pic, gem): (usize, usize), on: bool, m: f32) {
+    let col = GEMS[gem];
+    jw.glow(cover.center(), cover.h * 0.8, fade(col, 0.2 * a));
     rrect_fill(cover, 6.0 * s * m, |y| fade(mix(mix(col, NIGHT_FACE, 0.35), mix(col, NIGHT_FACE, 0.7), y), a));
     outline(&rrect_points(cover, 6.0 * s * m), 1.5 * m, fade(mix(col, WHITE, 0.55), a));
     let inner = Rect::new(cover.x + 4.5 * s * m, cover.y + 4.5 * s * m, cover.w - 9.0 * s * m, cover.h - 9.0 * s * m);

@@ -99,7 +99,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   | Colour | Fuel (its place) | Attune a session toward |
   |---|---|---|
   | mint | grows plants in pots | shimmer blooms and rare seeds |
-  | violet | grows crystals in the Caves | shimmer crystals, which melt into triple starshine |
+  | violet | grows crystals in the Caves | shimmer crystals, which return triple mana at the moon forge |
   | amber | the stove's fire, a pinch per pot | perfect dishes |
   | sun | lights an animal's lantern | golden produce |
   | rose | her heart: a feed with rose fills a little more | heart-gift tiers (two charms, rare items, the handmade-outfit jackpot, #447) |
@@ -169,7 +169,7 @@ Card collections, adventure/expedition modes, live-ops events and timers, clans,
 ## 10. Open decisions
 - Shimmer rates and N: starting at 1 in 30, 1 in 10 after 50+ focused minutes, N = 40 (`meta/src/bloom.rs`); with the pity the effective rate is about 1 in 22.5, a third above §5's "about 1 in 30". Tune with the month sim.
 - Bloom threshold: any session with ≥1 paid minute, stopped early included; revisit if it is gamed.
-- Starshine (#444, built in part): the one soft currency: cosmetics (outfits, hair, BGM, decor, coop and kitchen niceties that change no output), plus the store's charms (#1256). A grown crystal melts into it in the Caves (amethyst 30, rarer more, shimmer triple; `meta/src/caves.rs` `MELT`, assumptions for the month sim). Still to wire: the herbarium and recipe-book milestones and a rare heart gift as sources. The moth tailor’s cart already sells outfits and records (#913) and will house the full shop (#1256). Never bought with moves (pillar 6). The balance shows only where it is earned or spent, never on Main or as a HUD item. The name is a placeholder, one constant (`garden::STARSHINE_NAME`).
+- Starshine (#444) comes only from purchases. Her balance buys cosmetics (outfits, hair, records, decor and niceties) and the shop’s capped charm bundles (#1256). The balance appears where purchases happen. The display name lives in `garden::STARSHINE_NAME`. The moon forge returns one planting pour of mana (3, or 9 for a shimmer). Amethyst gives violet, ruby rose, sapphire sky, emerald mint and opal amber. Diamond lets her choose any of the six colours. A rare heart gift can still bring a grown crystal.
 - Notifications: a separate pass and research topic.
 - Store (#1256, decided 2026-12-15): the full shop ships in "for me" mode, priced in starshine, with pretend real-money prices and a pretend checkout that grants the item (no wallet) and logs it. The cosmetic-only founder's pack contains an exclusive outfit, a record and a decor set. Charms are sold with a weekly cap, never on a loss screen. Never sold: moves, quickening, focus skips, energy refills, pity resets, anything on Bumbleina's wellbeing. Commercial mode (phase 3) swaps in a real checkout.
 - The addiction design: near-misses, variable rewards, plant reveals. Planned as its own session.

@@ -396,6 +396,11 @@ fn plot_at(spots: &[(Vec2, f32)], p: Vec2, m: f32) -> Option<usize> {
 }
 
 pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3]) -> Option<Event> {
+    if !save.garden.visited {
+        save.garden.visited = true;
+        store.write(save);
+    }
+
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let e = CLOCK.with_borrow(PlaceClock::elapsed);
