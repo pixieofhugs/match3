@@ -222,6 +222,9 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     }
     if let Some(v) = dev().woke.clone().filter(|_| test_run) {
         save.woke = coven_meta::wake::ORDER.into_iter().filter(|w| v.split(',').any(|n| format!("{w:?}").eq_ignore_ascii_case(n.trim()))).collect(); // desktop testing: SIGILS_WOKE=moon,garden with SIGILS_LADDER=1
+        if save.woke.contains(&coven_meta::wake::Wake::Runes) {
+            save.luck.first = Some(coven_meta::garden::AMBER); // the lucky moment that woke them: a perfect dish
+        }
     }
     if let Some(n) = num(&dev().charms) {
         // desktop testing: a busy week on the Charms page (#1306): sessions on some tasks, ticks on some charms
