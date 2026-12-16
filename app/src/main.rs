@@ -208,8 +208,8 @@ struct Play {
     /// The finale's own copy of the board (#1138), Some once the finale has begun.
     fin: Option<Finale>,
     sparked: bool,
-    /// A tap fast-forwards the finale (#1454) instead of cutting it.
-    fast: bool,
+    /// The finale's speed: 1.0, or the fast-forward a tap set once (#1454) instead of cutting it.
+    fast: f32,
     /// Swaps so far that made no goal progress (#883); `u8::MAX` once one did, so the practice nudge never fires.
     dry: u8,
     /// Seconds with no swap, tap or item in play, and the swap the idle hint pulses once that passes `hint_after`.
@@ -416,7 +416,7 @@ impl Play {
             finale: None,
             fin: None,
             sparked: false,
-            fast: false,
+            fast: 1.0,
             dry: 0,
             idle: 0.0,
             hint: None,
@@ -923,7 +923,7 @@ const FIRE_REST: f32 = 0.5; // the settled board, before the Win card
 const FINALE_WAVES: usize = 8; // waves the whole finale may play (every clearer still fires its own): over 20 seeds the worst finale then ends at 10.3 s
 const CONVERT_MOST: usize = 12;
 const FINALE_FAST: f32 = 4.0; // a tapped finale's least speed-up
-const FINALE_FAST_SECS: f32 = 0.5; // and the longest the rest of it may take
+const FINALE_FAST_SECS: f32 = 0.4; // and the longest the rest of it may take: under the issue's 0.5 s, with frames to spare
 const FINALE_MOST: f32 = 12.0; // 12 sparks, their fires and cascades at the normal pace (30 spares need 11.4 s)
 
 /// The finale's own copy of the won board (#1138): sparks turn its gems into clearers, which then go off on it.
@@ -1026,12 +1026,9 @@ impl Finale {
     }
 }
 
-/// How fast the finale plays: a tap runs it at 4x at least, and fast enough that even FINALE_MOST's worth ends in half a second.
+/// How fast the finale plays: 1.0 until a tap, then the speed that tap set.
 fn finale_speed(pl: &Play) -> f32 {
-    if !pl.fast || pl.sparked {
-        return 1.0;
-    }
-    ((FINALE_MOST - pl.finale.unwrap_or(0.0)).max(0.0) / FINALE_FAST_SECS).max(FINALE_FAST)
+    if pl.sparked { 1.0 } else { pl.fast }
 }
 
 /// The spare sparks (#869, #1138): the level is won with moves left, so each move throws a spark from the moves orb at a
@@ -1056,7 +1053,10 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, board: &Board, now: f32, dt: f32, tap:
     pl.finale = Some(t);
     let base = pouch_base(pl);
     let f = pl.fin.get_or_insert_with(|| Finale::new(&pl.game, pl.spare));
-    pl.fast |= tap;
+    if tap && pl.fast == 1.0 {
+        // set once, so it cannot decay: 4x at least, and fast enough that the capped finale and its rest end in FINALE_FAST_SECS
+        pl.fast = ((FINALE_MOST + FIRE_REST - t).max(0.0) / FINALE_FAST_SECS).max(FINALE_FAST);
+    }
     if motion::reduced() || (t >= FINALE_MOST && !f.rested) {
         f.finish(pl.spare);
         for (c, n) in std::mem::take(&mut f.remaining).into_iter().enumerate() {
@@ -1149,17 +1149,19 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
         return;
     }
     let orb = Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).hud + vec2(SPELL.0, SPELL.1) * 540.0 / 390.0 * u;
-    let fdt = dt * finale_speed(pl); // the finale and the cascades it queues; the rest of the screen keeps real time
+    let speed = finale_speed(pl);
+    let fdt = dt * speed; // the finale and the cascades it queues; the rest of the screen keeps real time
     spare_sparks(pl, orb, b, now, fdt, is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some() || TOUCHED.get());
-    if let Some(phase) = pl.queue.front() {
+    let (mut left, queued) = (fdt, !pl.queue.is_empty());
+    while let Some(phase) = pl.queue.front() {
         // impact: the moment a Pop's beams reach full length (`reach` in screens::board::draw)
         if let Phase::Pop(cleared, fired, ..) = phase {
             let hit = 0.4 * phase.secs();
-            if pl.t < hit && pl.t + fdt >= hit {
+            if pl.t < hit && pl.t + left >= hit {
                 let blast = !fired.is_empty();
                 fire_names(fired).into_iter().for_each(sfx::play); // with the shake and buzz, not after the hit-stop
                 if blast {
-                    pl.stop = 0.06;
+                    pl.stop = if speed > 1.0 { 0.0 } else { 0.06 }; // a fast-forward has no still frames
                     pl.shake = (2.0 + cleared.len() as f32 * 0.15).min(7.0) * u;
                 }
                 platform::buzz(pl.buzz, if blast { platform::Buzz::Blast } else { platform::Buzz::Fire });
@@ -1175,8 +1177,12 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
             screens::toast("reshuffle!", mid);
             sfx::play("reshuffle");
         }
-        pl.t += fdt;
+        pl.t += left;
+        left = 0.0;
         if pl.t >= phase.secs() {
+            if speed > 1.0 {
+                left = pl.t - phase.secs(); // a fast-forward carries the rest of the frame into the next phase
+            }
             pl.t = 0.0;
             match pl.queue.pop_front().unwrap() {
                 Phase::Swap(a, bb) => {
@@ -1294,6 +1300,11 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                 pl.shown = truth; // picks up a re-deal
             }
         }
+        if left <= 0.0 {
+            break;
+        }
+    }
+    if queued {
         return;
     }
     if pl.over() || pl.frozen {
@@ -2546,16 +2557,40 @@ mod tests {
         }
     }
 
+    /// One frame of the finale as step_play runs it: the speed, the sparks, then the queue with the fast-forward's carry.
+    fn finale_frame(pl: &mut Play, b: &Board, now: f32, dt: f32, tap: bool) {
+        let speed = finale_speed(pl);
+        spare_sparks(pl, Vec2::ZERO, b, now, dt * speed, tap);
+        let mut left = dt * speed;
+        while let Some(ph) = pl.queue.front() {
+            pl.t += std::mem::take(&mut left);
+            if pl.t < ph.secs() { break; }
+            left = if speed > 1.0 { pl.t - ph.secs() } else { 0.0 };
+            (pl.t, _) = (0.0, pl.queue.pop_front());
+            if left <= 0.0 { break; }
+        }
+    }
+
     #[test]
-    fn a_tapped_finale_runs_fast_and_ends_inside_half_a_second() {
+    fn a_finale_tapped_as_it_starts_ends_inside_half_a_second() {
         let _serial = crate::ui::local::serial();
-        let mut pl = Play::new(&crate::dev::level(1), 1, 1);
-        assert_eq!(finale_speed(&pl), 1.0);
-        pl.fast = true;
-        for t in [0.0, 3.0, 11.9, 20.0] {
-            pl.finale = Some(t);
-            let (speed, left) = (finale_speed(&pl), (FINALE_MOST - t).max(0.0));
-            assert!(speed >= FINALE_FAST && left / speed <= FINALE_FAST_SECS + 1e-4, "t={t} speed={speed}");
+        let level = crate::dev::level(1);
+        let b = Board::play(390., 844., level.w, level.h).board;
+        for spare in [1, 12, 30] {
+            let mut save = coven_meta::Save::new();
+            let mut pl = Play::new(&level, 1, 1);
+            pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
+            pl.game.moves_left = spare;
+            let (_, shown) = pay_end(&mut pl, &mut save, 0, 1).unwrap();
+            let dt = 1.0 / 60.0;
+            let mut ticks = 0;
+            while !pl.sparked && ticks < 600 {
+                finale_frame(&mut pl, &b, ticks as f32 * dt, dt, ticks == 0);
+                ticks += 1;
+            }
+            assert!(pl.fast >= FINALE_FAST, "the tap set the speed once ({})", pl.fast);
+            assert!(pl.sparked && ticks as f32 * dt <= 0.5, "spare {spare}: {ticks} frames");
+            assert_eq!(pl.purse.mana(), shown, "the fast finale pays each spare once");
         }
     }
 
@@ -2667,11 +2702,7 @@ mod tests {
                     let before = pl.landed.mana();
                     land_motes(&mut pl, &targets, dt, 1.);
                     saw_arrival |= before != pl.landed.mana();
-                    spare_sparks(&mut pl, Vec2::ZERO, &b, tick as f32 * dt, dt, skip && tick == 92);
-                    if let Some(ph) = pl.queue.front() {
-                        pl.t += dt;
-                        if pl.t >= ph.secs() { (pl.t, _) = (0.0, pl.queue.pop_front()); }
-                    }
+                    finale_frame(&mut pl, &b, tick as f32 * dt, dt, skip && tick == 92);
                     if end_due(&mut pl).is_some() { break; }
                 }
                 assert!(pl.sparked);
