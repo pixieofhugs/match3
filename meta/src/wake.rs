@@ -43,7 +43,7 @@ impl Wake {
             Wake::House => Some(copy::wake::HOUSE),
             Wake::Caves => Some(copy::wake::CAVES),
             Wake::Ward => Some(copy::wake::WARD),
-            // silent until the locket (#1306) lands; that issue adds the line with its glow and point
+            Wake::Charms => Some(copy::wake::CHARMS),
             _ => None,
         }
     }
@@ -188,7 +188,7 @@ mod tests {
         assert_eq!(take(&mut s, Moment::FocusDone, 5), Some(Wake::Ward));
         assert_eq!(take(&mut s, Moment::FocusDone, 5), None, "Charms waits for Main");
         assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Charms));
-        assert_eq!(Wake::Charms.line(), None, "silent until the locket (#1306)");
+        assert_eq!(Wake::Charms.line(), Some(copy::wake::CHARMS));
     }
 
     #[test]
