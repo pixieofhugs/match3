@@ -202,9 +202,12 @@ impl Save {
             let mut left = r as u32;
             ODDS.iter().find(|o| left < o.1 || { left -= o.1; false }).map_or(Tier::Record, |o| o.0)
         };
+        // decor only for an animal living in the barn (#1131); with none, the wish pays a record
+        let living: Vec<Animal> = self.barn.living(self.progress.level()).collect();
+        let tier = if tier == Tier::Decor && living.is_empty() { Tier::Record } else { tier };
         let prize = match tier {
             Tier::Record => Prize::Record(RECORDS[pick % RECORDS.len()]),
-            Tier::Decor => Prize::Decor(Animal::ALL[pick / 4 % 4], Decor::ALL[pick % 4]),
+            Tier::Decor => Prize::Decor(living[pick / 4 % living.len()], Decor::ALL[pick % 4]),
             Tier::Outfit | Tier::Rarest => Prize::Outfit((pick % OUTFITS) as u8),
         };
         let melted = match prize {
@@ -263,6 +266,7 @@ mod tests {
     fn the_well_odds_sum_to_a_hundred_and_the_tiers_follow_them() {
         assert_eq!(ODDS.iter().map(|o| o.1).sum::<u32>(), 100);
         let mut save = Save::new();
+        save.barn.stages[Animal::Bees as usize] = crate::barn::Stage::Home;
         save.credit_starshine(WISH_PRICE * 1000);
         let mut seen = [0u32; 4];
         for roll in 0..1000 {
@@ -271,6 +275,23 @@ mod tests {
             seen[ODDS.iter().position(|o| o.0 == t).unwrap()] += 1;
         }
         assert!(seen[0] > 600 && seen[0] < 800 && seen[1] > 150 && seen[1] < 300, "{seen:?}");
+    }
+
+    #[test]
+    fn decor_goes_only_to_living_animals_and_none_living_pays_a_record() {
+        let mut save = Save::new();
+        assert_eq!(save.barn.living(save.progress.level()).count(), 0, "a new save's barn is empty");
+        save.credit_starshine(WISH_PRICE * 400);
+        for roll in 0..200 {
+            assert!(!matches!(save.well_wish(roll).unwrap().prize, Prize::Decor(..)));
+        }
+        save.barn.stages[Animal::Bees as usize] = crate::barn::Stage::Home;
+        let won = (200..400).find_map(|roll| match save.well_wish(roll).unwrap() {
+            Wished { prize: Prize::Decor(a, d), melted: false, .. } => Some((a, d)),
+            _ => None,
+        });
+        let (a, d) = won.expect("some wish wins decor");
+        assert!(a == Animal::Bees && save.barn.decor[a as usize][d as usize]);
     }
 
     #[test]
