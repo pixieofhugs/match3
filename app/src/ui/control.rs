@@ -132,6 +132,7 @@ pub fn hold_frame(at: Vec2, pressed: bool, down: bool, now: f64, m: f32) {
     let mut t = TRACK.get();
     if pressed {
         t = Some(Track { from: at, t0: now, far: 0.0, shown: false });
+        SWALLOW.set(false); // a new press is its own; a sheet opening on it swallows it after this
     }
     let Some(mut t) = t else { return VERDICT.set(None) };
     t.far = t.far.max(at.distance(t.from));
@@ -185,7 +186,8 @@ pub struct HoldTap {
 
 /// Whether this press's hold has already fired, so it fires once and its lift is no tap.
 static FIRED: Local<bool> = Local::new(false);
-/// Set when a sheet opens on a press: `hold_or_tap` ignores that press, to its lift, so it can't land on a tile under the finger.
+/// Set when a sheet opens on a press: `hold_or_tap` ignores that press and its lift (every tile, not just the first one
+/// asked), so it can't land on a tile under the finger. The next press clears it in `hold_frame`.
 static SWALLOW: Local<bool> = Local::new(false);
 
 /// The press in flight (the one that opened a sheet, or skipped its tutorial) is no hold or tap for `hold_or_tap`.
@@ -198,9 +200,6 @@ pub fn swallow_press() {
 /// moves past `HOLD_MOVE` is neither (a swipe). It ticks on the tap only; the caller buzzes and sparkles the hold.
 pub fn hold_or_tap(r: Rect) -> HoldTap {
     if SWALLOW.get() {
-        if TRACK.get().is_none() {
-            SWALLOW.set(false); // the lift (or no press at all)
-        }
         return HoldTap::default();
     }
     let on = |v: &Verdict| !ASLEEP.get() && crate::stage::live() && min_hit(r, MIN_HIT * Mock::new().m).contains(v.from);
@@ -218,6 +217,11 @@ pub fn hold_or_tap(r: Rect) -> HoldTap {
         Phase::Closed | Phase::Drag => FIRED.set(false),
     }
     out
+}
+
+/// A tap on the dim behind a sheet (`r`, the part of the screen the sheet doesn't cover): closes it.
+pub fn scrim(r: Rect) -> bool {
+    tap(r, None).tapped
 }
 
 static PULLED: Local<bool> = Local::new(false);
@@ -1348,6 +1352,8 @@ mod tests {
         assert_eq!(hold_or_tap(r), HoldTap::default(), "held past HOLD_S: no task");
         hold_frame(at, false, false, t + HOLD_S + 0.6, 1.0);
         assert_eq!(hold_or_tap(r), HoldTap::default(), "and its lift is no tap");
+        assert_eq!(hold_or_tap(r), HoldTap::default(), "nor on the next tile asked that frame");
+        hold_frame(at, true, true, t + HOLD_S + 1.0, 1.0);
         assert!(!SWALLOW.get(), "the next press is its own");
     }
 
