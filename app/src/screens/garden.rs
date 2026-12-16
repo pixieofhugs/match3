@@ -91,12 +91,12 @@ pub fn pin_moment(g: &mut Garden, t: f32) {
 pub fn back_to(from: &[Screen], mode: Screen, to: Screen) -> Screen {
     use Screen::*;
     match (mode, to, from.last().copied()) {
-        (Herbarium | FocusSetup, Main, Some(p)) | (Feed | Wardrobe, House, Some(p)) => p,
-        (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed | KitchenPlace))) => p,
+        (Herbarium | FocusSetup, Main, Some(p)) | (Feed | Wardrobe, Isle, Some(p)) => p,
+        (GardenPlace, Isle, Some(p @ (Pause | BankEmpty | Feed | KitchenPlace))) => p,
         (LevelStart, Main, Some(KitchenPlace)) => KitchenPlace,
-        (KitchenPlace, House, Some(BarnPlace)) => BarnPlace,
-        (Research, House, Some(FocusDone)) => FocusDone, // the "bright idea!" charm (#1331)
-        (BarnPlace, Map, Some(Research)) => Research, // a home opened from a finished blueprint
+        (KitchenPlace, Isle, Some(BarnPlace)) => BarnPlace,
+        (Research, Isle, Some(FocusDone)) => FocusDone, // the "bright idea!" charm (#1331)
+        (BarnPlace, Isle, Some(Research)) => Research, // a home opened from a finished blueprint
         (BodyCharms, Settings, Some(FocusSetup)) => FocusSetup, // the break list's "new" (#1097)
         _ => to,
     }
@@ -110,8 +110,8 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
     let keep = to == mode || matches!((mode, to), (FocusSetup, Apps { .. }) | (Apps { .. }, FocusSetup));
     let push = match (mode, to) {
         (_, Herbarium) => place,
-        (Main, Wardrobe) => true, // her tap on Main (#1347): Back returns there, not to the House
-        (_, Feed) => place || matches!(mode, Main | House), // Back from Feed goes to the House unless Main or a place opened it (#1303)
+        (Main, Wardrobe) => true, // her tap on Main (#1347)
+        (_, Feed) => place || matches!(mode, Main | Isle), // Back from Feed goes to the Isle unless Main or a place opened it (#1303)
         (GardenPlace | BarnPlace | BankEmpty, FocusSetup) | (FocusDone, Research) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
         (KitchenPlace, GardenPlace) => !s.contains(&KitchenPlace), // the bare pantry's "to the garden" (#1276), same rule
@@ -1264,9 +1264,9 @@ mod tests {
         use Screen::*;
         let mut st = vec![];
         go(&mut st, Research, BarnPlace);
-        assert_eq!(go(&mut st, BarnPlace, Map), Research);
+        assert_eq!(go(&mut st, BarnPlace, Isle), Research);
         assert!(st.is_empty());
-        assert_eq!(go(&mut st, BarnPlace, Map), Map, "opened from the Map, it backs to the Map");
+        assert_eq!(go(&mut st, BarnPlace, Isle), Isle, "opened from the Isle, it backs to the Isle");
     }
 
     #[test]
@@ -1278,8 +1278,8 @@ mod tests {
         assert_eq!(go(&mut st, FocusSetup, Main), BarnPlace, "#1346");
         let mut st = vec![];
         go(&mut st, FocusDone, Research);
-        assert_eq!(go(&mut st, Research, House), FocusDone, "#1331");
-        assert_eq!(go(&mut st, Research, House), House, "opened from the House, it backs to the House");
+        assert_eq!(go(&mut st, Research, Isle), FocusDone, "#1331");
+        assert_eq!(go(&mut st, Research, Isle), Isle, "opened from the Isle, it backs to the Isle");
     }
 
     #[test]
@@ -1303,28 +1303,28 @@ mod tests {
             for to in [Feed, Herbarium] {
                 let mut st = vec![];
                 go(&mut st, place, to);
-                assert_eq!(go(&mut st, to, if to == Feed { House } else { Main }), place);
+                assert_eq!(go(&mut st, to, if to == Feed { Isle } else { Main }), place);
             }
         }
-        // the House's table and Main's wish both open Feed and get themselves back (#1303)
-        for (opener, back) in [(House, House), (Main, Main)] {
+        // the Isle's table and Main's wish both open Feed and get themselves back (#1303)
+        for (opener, back) in [(Isle, Isle), (Main, Main)] {
             let mut st = vec![];
             go(&mut st, opener, Feed);
-            assert_eq!(go(&mut st, Feed, House), back);
+            assert_eq!(go(&mut st, Feed, Isle), back);
         }
         let mut st = vec![];
         assert_eq!(go(&mut st, FocusDone, Feed), Feed);
-        assert_eq!(go(&mut st, Feed, House), House, "from anywhere else it ends at the House");
+        assert_eq!(go(&mut st, Feed, Isle), Isle, "from anywhere else it ends at the Isle");
     }
 
     #[test]
     fn the_wardrobe_goes_back_to_main_when_her_tap_opened_it() {
         let _serial = crate::ui::local::serial();
         use Screen::*;
-        for (opener, back) in [(Main, Main), (House, House)] {
+        for (opener, back) in [(Main, Main), (Isle, Isle)] {
             let mut st = vec![];
             go(&mut st, opener, Wardrobe);
-            assert_eq!(go(&mut st, Wardrobe, House), back);
+            assert_eq!(go(&mut st, Wardrobe, Isle), back);
         }
     }
 
@@ -1335,16 +1335,16 @@ mod tests {
         for opener in [Pause, BankEmpty, Feed] {
             let mut st = vec![];
             go(&mut st, opener, GardenPlace);
-            assert_eq!(go(&mut st, GardenPlace, Map), opener, "{opener:?}");
+            assert_eq!(go(&mut st, GardenPlace, Isle), opener, "{opener:?}");
         }
         let mut st = vec![];
-        go(&mut st, Map, GardenPlace);
-        assert_eq!(go(&mut st, GardenPlace, Map), Map);
+        go(&mut st, Isle, GardenPlace);
+        assert_eq!(go(&mut st, GardenPlace, Isle), Isle);
         // Feed opened from the Garden: its plate to the Garden leaves no loop
         let mut st = vec![];
         go(&mut st, GardenPlace, Feed);
         go(&mut st, Feed, GardenPlace);
-        assert_eq!(go(&mut st, GardenPlace, Map), Map);
+        assert_eq!(go(&mut st, GardenPlace, Isle), Isle);
         // Feed → Garden → back to Feed: Feed's own back then goes home, not round to the Garden
         let mut st = vec![];
         go(&mut st, Feed, GardenPlace);
@@ -1378,10 +1378,10 @@ mod tests {
         use Screen::*;
         let mut st = vec![];
         go(&mut st, KitchenPlace, GardenPlace);
-        assert_eq!(go(&mut st, GardenPlace, Map), KitchenPlace);
+        assert_eq!(go(&mut st, GardenPlace, Isle), KitchenPlace);
         let mut st = vec![];
-        go(&mut st, Map, GardenPlace);
-        assert_eq!(go(&mut st, GardenPlace, Map), Map);
+        go(&mut st, Isle, GardenPlace);
+        assert_eq!(go(&mut st, GardenPlace, Isle), Isle);
     }
 
     #[test]
@@ -1407,18 +1407,18 @@ mod tests {
         // Pause → Garden → back: the paused board
         let mut st = vec![];
         go(&mut st, Pause, GardenPlace);
-        assert_eq!(go(&mut st, GardenPlace, Map), Pause);
+        assert_eq!(go(&mut st, GardenPlace, Isle), Pause);
         assert!(st.is_empty());
         // BankEmpty → Garden → Herbarium → Garden → BankEmpty
         go(&mut st, BankEmpty, GardenPlace);
         go(&mut st, GardenPlace, Herbarium);
         assert_eq!(go(&mut st, Herbarium, Main), GardenPlace);
-        assert_eq!(go(&mut st, GardenPlace, Map), BankEmpty);
+        assert_eq!(go(&mut st, GardenPlace, Isle), BankEmpty);
         // Pause → Garden → focus setup → Garden → Pause
         go(&mut st, Pause, GardenPlace);
         go(&mut st, GardenPlace, FocusSetup);
         assert_eq!(go(&mut st, FocusSetup, Main), GardenPlace);
-        assert_eq!(go(&mut st, GardenPlace, Map), Pause);
+        assert_eq!(go(&mut st, GardenPlace, Isle), Pause);
         // leaving the chain another way clears it
         go(&mut st, Pause, GardenPlace);
         go(&mut st, GardenPlace, Main);
@@ -1431,11 +1431,11 @@ mod tests {
         use Screen::*;
         let mut st = vec![];
         go(&mut st, BarnPlace, KitchenPlace);
-        assert_eq!(go(&mut st, KitchenPlace, House), BarnPlace);
+        assert_eq!(go(&mut st, KitchenPlace, Isle), BarnPlace);
         assert!(st.is_empty());
-        // from the House, the Kitchen still backs to the House
-        go(&mut st, House, KitchenPlace);
-        assert_eq!(go(&mut st, KitchenPlace, House), House);
+        // from the Isle, the Kitchen still backs to the Isle
+        go(&mut st, Isle, KitchenPlace);
+        assert_eq!(go(&mut st, KitchenPlace, Isle), Isle);
     }
 
     #[test]

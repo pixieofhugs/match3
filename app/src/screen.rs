@@ -49,18 +49,16 @@ pub enum Screen {
     CavesPlace,
     /// The Kitchen's burners, setting a pot and the recipe book (#434).
     KitchenPlace,
-    /// The places indoors: the Kitchen, Research, the wardrobe and the record player (#578).
-    House,
-    /// The House's attic study: sky starts a blueprint, focus minutes draw it (#577).
+    /// The homestead and its rooms (#1387).
+    Isle,
+    /// The Isle's attic study: sky starts a blueprint, focus minutes draw it (#577).
     Research,
-    /// The House's wardrobe: change her outfit (#851).
+    /// The Isle's wardrobe: change her outfit (#851).
     Wardrobe,
-    /// The Map's moth tailor: a traveling cart that sells outfits and records for starshine (#913).
+    /// The Isle's moth tailor: a traveling cart that sells outfits and records for starshine (#913).
     MothCart,
-    /// The House's record player: each place's stack of records (#852).
+    /// The Isle's record player: each place's stack of records (#852).
     Records,
-    /// The places outside: the Garden, the Barn and the Caves (#578).
-    Map,
     /// Today's question and earlier answers.
     Journal,
     /// Shown once after 3+ days away.
@@ -139,25 +137,23 @@ pub enum Event {
     /// Win's "Plant your seed".
     OpenPot,
     OpenFeed,
-    /// Main's House locket.
-    OpenHouse,
-    /// Main's Map locket.
-    OpenMap,
-    /// The Map's Garden spot.
+    /// Main's Isle locket.
+    OpenIsle,
+    /// The Isle's Garden spot.
     OpenGarden,
-    /// The Map's Barn, once it wakes.
+    /// The Isle's Barn, once it wakes.
     OpenBarn,
-    /// The Map's Caves, once they wake; Win's plant locket for a mushroom seed.
+    /// The Isle's Caves, once they wake; Win's plant locket for a mushroom seed.
     OpenCaves,
-    /// The House's Kitchen, once it wakes.
+    /// The Isle's Kitchen, once it wakes.
     OpenKitchen,
-    /// The House's wardrobe (#851).
+    /// The Isle's wardrobe (#851).
     OpenWardrobe,
-    /// The Map's moth tailor's cart (#913).
+    /// The Isle's moth tailor's cart (#913).
     OpenMoth,
-    /// The House's record player (#852).
+    /// The Isle's record player (#852).
     OpenRecords,
-    /// The House's attic study (#577).
+    /// The Isle's attic study (#577).
     OpenResearch,
     OpenHerbarium,
     OpenJournal,
@@ -231,17 +227,16 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         // an empty bank: Win's main plate is the focus (#981)
         (Win, OpenFocus, _) => (FocusSetup, vec![Effect::NewLevel]),
         (OutOfMoves, OpenFocus, _) => (FocusSetup, vec![NewPlay]), // the stop nudge's focus plate
-        (Main | House | FocusDone | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]), // the kitchen table (#1303) is in the House
-        (Main, OpenHouse, _) => (House, vec![]),
-        (Main, OpenMap, _) => (Map, vec![]),
-        (Map | Feed | KitchenPlace, OpenGarden, _) => (GardenPlace, vec![]),
-        (Main | FocusDone | Map | Journal | Research, OpenBarn, _) => (BarnPlace, vec![]),
-        (Main | FocusDone | Map | Journal, OpenCaves, _) => (CavesPlace, vec![]),
-        (Main | FocusDone | House | Journal | BarnPlace, OpenKitchen, _) => (KitchenPlace, vec![]),
-        (Main | House, OpenWardrobe, _) => (Wardrobe, vec![]),
-        (Map, OpenMoth, _) => (MothCart, vec![]),
-        (House, OpenRecords, _) => (Records, vec![]),
-        (House | FocusDone, OpenResearch, _) => (Research, vec![]),
+        (Main | Isle | FocusDone | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]), // the kitchen table (#1303) is in the Isle
+        (Main, OpenIsle, _) => (Isle, vec![]),
+        (Isle | Feed | KitchenPlace, OpenGarden, _) => (GardenPlace, vec![]),
+        (Main | FocusDone | Isle | Journal | Research, OpenBarn, _) => (BarnPlace, vec![]),
+        (Main | FocusDone | Isle | Journal, OpenCaves, _) => (CavesPlace, vec![]),
+        (Main | FocusDone | Isle | Journal | BarnPlace, OpenKitchen, _) => (KitchenPlace, vec![]),
+        (Main | Isle, OpenWardrobe, _) => (Wardrobe, vec![]),
+        (Isle, OpenMoth, _) => (MothCart, vec![]),
+        (Isle, OpenRecords, _) => (Records, vec![]),
+        (Isle | FocusDone, OpenResearch, _) => (Research, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
         (Main, OpenCharms, _) => (Charms, vec![]),
@@ -252,18 +247,18 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (BodyCharms, Back, _) => (Settings, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
-        (Main | Settings | BodyCharms | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | Wardrobe | Records | Research | MothCart | Feed | Herbarium | Journal | Charms, EndEarly, _) => (FocusDone, vec![]),
+        (Main | Settings | BodyCharms | Apps { .. } | FocusRun | Isle | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | Wardrobe | Records | Research | MothCart | Feed | Herbarium | Journal | Charms, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (GardenPlace, vec![]),
         (Settings, OpenCreate, _) => (Create, vec![]),
         (Create, Meet | Back, _) => (Settings, vec![]),
         // the story only goes forward; Who's tick is the Meet
         (SaveUnreadable, Onward, _) => (Onboard(Beat::Sky), vec![]),
         (Onboard(b), Onward | Meet, _) => (Onboard(b.next()), vec![]),
-        // a place goes back to the House or the Map that holds it (#578)
-        (GardenPlace | BarnPlace | CavesPlace | MothCart, Back, _) => (Map, vec![]),
-        (KitchenPlace | Wardrobe | Records | Research, Back, _) => (House, vec![]),
-        (Feed, Back, _) => (House, vec![]), // an opener (Main, a place) takes it back through `garden::back_to`
-        (FocusSetup | FocusRun | FocusDone | House | Map | Herbarium | Journal | Charms | Reunion | Home, Back, _) => (Main, vec![]),
+        // a place goes back to the isle that holds it (#578)
+        (GardenPlace | BarnPlace | CavesPlace | MothCart, Back, _) => (Isle, vec![]),
+        (KitchenPlace | Wardrobe | Records | Research, Back, _) => (Isle, vec![]),
+        (Feed, Back, _) => (Isle, vec![]), // an opener (Main, a place) takes it back through `garden::back_to`
+        (FocusSetup | FocusRun | FocusDone | Isle | Herbarium | Journal | Charms | Reunion | Home, Back, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart | BreakOver, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),
@@ -432,7 +427,7 @@ mod tests {
         let all = [
             LevelStart, Pause, Win, OutOfMoves, Settings, BodyCharms, Stats { from_settings: false }, Stats { from_settings: true },
             BankEmpty, FocusSetup, Apps { from_settings: false }, Apps { from_settings: true }, FocusRun, FocusDone,
-            Feed, Herbarium, GardenPlace, BarnPlace, CavesPlace, KitchenPlace, House, Wardrobe, Records, Research, MothCart, Map, Journal, Charms,
+            Feed, Herbarium, GardenPlace, BarnPlace, CavesPlace, KitchenPlace, Isle, Wardrobe, Records, Research, MothCart, Journal, Charms,
             Reunion, Create, BreakOver, Home,
         ];
         for s in all {
@@ -563,12 +558,12 @@ mod tests {
     fn main_opens_every_home_and_care_screen_and_each_goes_back() {
         let _serial = crate::ui::local::serial();
         assert_eq!(next(Main, OpenPot, false), (GardenPlace, vec![]), "planting opens the Garden's seed tray (#656)");
-        for (ev, to) in [(OpenFocus, FocusSetup), (OpenHouse, House), (OpenMap, Map), (OpenJournal, Journal), (OpenCharms, Charms)] {
+        for (ev, to) in [(OpenFocus, FocusSetup), (OpenIsle, Isle), (OpenJournal, Journal), (OpenCharms, Charms)] {
             assert_eq!(next(Main, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (Main, vec![]));
         }
-        // the places live in the House and the Map (#578), and go back there
-        for (from, ev, to) in [(Map, OpenGarden, GardenPlace), (Map, OpenBarn, BarnPlace), (Map, OpenCaves, CavesPlace), (Map, OpenMoth, MothCart), (House, OpenKitchen, KitchenPlace), (House, OpenWardrobe, Wardrobe), (House, OpenRecords, Records), (House, OpenResearch, Research)] {
+        // the places live in the isle (#578), and go back there
+        for (from, ev, to) in [(Isle, OpenGarden, GardenPlace), (Isle, OpenBarn, BarnPlace), (Isle, OpenCaves, CavesPlace), (Isle, OpenMoth, MothCart), (Isle, OpenKitchen, KitchenPlace), (Main | Isle, OpenWardrobe, Wardrobe), (Isle, OpenRecords, Records), (Isle, OpenResearch, Research)] {
             assert_eq!(next(from, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (from, vec![]));
         }
@@ -577,9 +572,9 @@ mod tests {
         assert_eq!(next(GardenPlace, OpenHerbarium, false), (Herbarium, vec![]));
         assert_eq!(next(Herbarium, Back, false), (Main, vec![]));
         assert_eq!(next(GardenPlace, OpenFeed, false), (Feed, vec![]));
-        // Feed lives at the House's kitchen table (#1303): the table opens it and Back returns to the House
-        assert_eq!(next(House, OpenFeed, false), (Feed, vec![]));
-        assert_eq!(next(Feed, Back, false), (House, vec![]));
+        // Feed lives at the Isle's kitchen table (#1303): the table opens it and Back returns to the Isle
+        assert_eq!(next(Isle, OpenFeed, false), (Feed, vec![]));
+        assert_eq!(next(Feed, Back, false), (Isle, vec![]));
         // harvest goes on to feed her
         assert_eq!(next(Reunion, Garden, false), (GardenPlace, vec![]));
         // the Garden opens Focus and a bloom's reveal
@@ -688,7 +683,7 @@ mod tests {
     fn a_tap_outside_a_sheet_is_back() {
         let _serial = crate::ui::local::serial();
         // the sheets send Back for it (#281), the same as their x; the mid-edit rule is tested in each sheet
-        assert_eq!(next(Feed, Back, false), (House, vec![]));
+        assert_eq!(next(Feed, Back, false), (Isle, vec![]));
     }
 
     #[test]
@@ -951,7 +946,7 @@ mod tests {
         for (ev, to) in [(OpenPot, GardenPlace), (OpenJournal, Journal)] {
             assert_eq!(route(Main, ev, false, focusing, false), (to, vec![]));
         }
-        assert_eq!(route(Map, OpenGarden, false, focusing, false), (GardenPlace, vec![]));
+        assert_eq!(route(Isle, OpenGarden, false, focusing, false), (GardenPlace, vec![]));
         assert_eq!(route(FocusRun, Back, false, focusing, false), (Main, vec![]));
         // the break opens Play before the cast, from FocusDone and from Main; resting after it, only the welcome-back spell does (#798)
         let on_break = s.play_locked(t0 + 25 * 60);

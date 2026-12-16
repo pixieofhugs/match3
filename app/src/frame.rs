@@ -100,7 +100,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 me.fill(lines.recall(today)).replace("{answer}", &short)
             });
             let ask = save.can_answer(today) && save.journal_declined != Some(today);
-            let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::outside_ready(save), save.next_step(), ask, recall.as_deref(), save, [plants, mushrooms, crystals], &screens::wish(me, lines, save), &me.cleaned(), save.roll_due(), jw, bee, save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0));
+            let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, [plants, mushrooms, crystals], &screens::wish(me, lines, save), &me.cleaned(), save.roll_due(), jw, bee, save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0));
             screens::stop_nudge::main_line(&save.today);
             screens::reunion::bunny(save.reunion.mess);
             evs.extend(screens::focus_run::on_main(save, clock.now).or(ev));
@@ -177,8 +177,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         }
         Screen::CavesPlace => evs.extend(screens::caves::draw(save, store, jw, [plants, mushrooms, crystals])),
         Screen::Research => evs.extend(screens::coop_study::draw(save, store, jw)),
-        Screen::House => evs.extend(screens::house_map::draw(screens::house_map::Which::House, save, jw, today(clock.now))),
-        Screen::Map => evs.extend(screens::house_map::draw(screens::house_map::Which::Map, save, jw, today(clock.now))),
+        Screen::Isle => evs.extend(screens::house_map::draw(save, jw)),
         Screen::MothCart => evs.extend(screens::moth::draw(me, save, store, jw, today(clock.now))),
         Screen::Wardrobe => evs.extend(screens::wardrobe::draw(me, save, store, jw)),
         Screen::Records => evs.extend(screens::records::draw(save, store, jw)),
