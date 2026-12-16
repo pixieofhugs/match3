@@ -144,6 +144,7 @@ fn nook_at(k: &Mock, p: Vec2) -> Option<usize> {
 /// An aimed drop names that nook only. A tap or free swish takes the leftmost available one of its kind.
 fn open_nook(save: &Save, mushroom: bool, aim: Option<usize>) -> Option<usize> {
     let level = save.progress.level();
+    let aim = aim.filter(|&i| (i >= CRYSTAL_NOOKS) == mushroom);
     (0..NOOKS).find(|&i| {
         (i >= CRYSTAL_NOOKS) == mushroom
             && aim.is_none_or(|at| at == i)
@@ -375,7 +376,7 @@ fn use_lifted(save: &mut Save, store: &Store, k: &Mock, i: usize, press: bool) {
     }
 }
 
-fn nook_input(save: &mut Save, store: &Store, k: &Mock, press: bool) {
+fn nook_input(save: &mut Save, store: &Store, k: &Mock, press: bool) -> Option<Event> {
     let pos = pointer();
     let mut sweep = SWEEP.take();
     if let Some(i) = nook_at(k, pos).filter(|_| press && sweep.is_none()) {
@@ -426,6 +427,10 @@ fn nook_input(save: &mut Save, store: &Store, k: &Mock, press: bool) {
         if save.caves.ready(i) {
             LIFTED.set(Some(i));
         } else {
+            let has_seed = i < CRYSTAL_NOOKS || save.garden.seeds.iter().any(|s| s.grows_in_caves());
+            if has_seed && save.garden.mana[VIOLET] < POUR && open_nook(save, i >= CRYSTAL_NOOKS, Some(i)) == Some(i) {
+                return Some(Event::OpenLevel);
+            }
             if i >= CRYSTAL_NOOKS
                 && save.caves.nooks[i].bud.is_none()
                 && save.progress.level() >= caves::mushrooms_wake()
@@ -436,6 +441,7 @@ fn nook_input(save: &mut Save, store: &Store, k: &Mock, press: bool) {
             why_not(&nook_note(save, i));
         }
     }
+    None
 }
 
 fn draw_nooks(save: &Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], moving: Option<(f32, usize, Crystal, usize)>) {
@@ -552,7 +558,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         melting = melt_t();
         ev = None;
     } else if idle {
-        nook_input(save, store, &k, press);
+        ev = nook_input(save, store, &k, press).or(ev);
     }
     let crystal = LIFTED.get().and_then(|i| save.caves.nooks[i].bud).and_then(|b| if let Bud::Crystal(c) = b { Some(c) } else { None });
     stations(jw, &k, crystal);
@@ -1091,7 +1097,7 @@ mod tests {
         for (seed, indices) in [(None, [0, 2, 1]), (Some(Species::Glowcap), [3, 5, 4])] {
             let before = s.garden.mana[VIOLET];
             for (j, i) in indices.into_iter().enumerate() {
-                let aim = (j == 1).then_some(i);
+                let aim = match j { 0 => Some(if seed.is_some() { 0 } else { CRYSTAL_NOOKS }), 1 => Some(i), _ => None };
                 assert_eq!(grow_from_tray(&mut s, seed, aim, 0), TrayAction::Planted(i));
             }
             assert_eq!(s.garden.mana[VIOLET], before - POUR * 3);
