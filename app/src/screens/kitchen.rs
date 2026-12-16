@@ -293,9 +293,10 @@ fn amber_plate(save: &Save, d: Dish, level: u32) -> Option<(String, Event)> {
         .then(|| (format!("the fire needs {FIRE_COST} {}! play", colour_name(AMBER)), Event::OpenLevel))
 }
 
-/// Whether no mix can cook: `Dish::of` needs at least two ingredient units held (#1280).
+/// Whether nothing in the larder can cook: under two units, and no held ingredient is a named one-ingredient recipe (#1330).
 fn pantry_bare(save: &Save) -> bool {
-    larder(save, [None; 3]).iter().map(|i| i.held(&save.garden, &save.barn)).sum::<u32>() < 2
+    let held = |i: &Ingredient| i.held(&save.garden, &save.barn);
+    larder(save, [None; 3]).iter().map(held).sum::<u32>() < 2 && !Dish::NAMED.iter().any(|d| matches!(d.ingredients(), [i] if held(i) >= 1))
 }
 
 /// The plate's mana for `act`: collecting is sun, cooking amber, and setting a pot spends nothing, so violet.
@@ -830,7 +831,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
             cook(save, store, PICK.get(), d, level, "set");
         }
     }
-    if pantry_bare(save) && moving.is_none() && place::plate(jw, k, "to the garden", Gem::MINT, e, State::Normal) {
+    if pantry_bare(save) && moving.is_none() && found.is_none() && place::plate(jw, k, "to the garden", Gem::MINT, e, State::Normal) {
         ev = Some(Event::OpenGarden); // the garden and the barn fill the pantry (#1276)
     }
     let bk = k.p(330.0, 762.0);
@@ -1678,12 +1679,15 @@ mod tests {
     }
 
     #[test]
-    fn the_garden_plate_shows_until_two_units_can_make_a_mix() {
+    fn the_garden_plate_shows_until_something_can_cook() {
         let _serial = crate::ui::local::serial();
         let mut save = Save::default();
         assert!(pantry_bare(&save));
+        save.barn.pantry[coven_meta::barn::Animal::Hen as usize] = 1;
+        assert!(pantry_bare(&save), "one egg is no dish (#1330)");
+        save.barn.pantry[coven_meta::barn::Animal::Hen as usize] = 0;
         save.garden.food.push(Pumpkin);
-        assert!(pantry_bare(&save), "one unit can't cook (#1280)");
+        assert!(!pantry_bare(&save), "one pumpkin roasts (#1330)");
         save.garden.food.push(Pumpkin);
         assert!(!pantry_bare(&save));
     }
