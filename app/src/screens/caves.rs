@@ -457,6 +457,11 @@ fn chip_count(t: f32, old: u32, paid: u32) -> u32 {
     old + paid * landed / SHARDS as u32
 }
 
+/// Why the bench refuses crystal `c`: no unlocked charm for it comes before a full satchel.
+fn refusal(save: &Save, c: Crystal) -> &'static str {
+    if caves::charm_for(c, &save.satchel.unlocked).is_none() { "no_charm" } else { "satchel_full" }
+}
+
 /// The plate (or a tap on the hero) on nook `i`: grow or plant it, set its magic into the bench, or pick it.
 fn act(save: &mut Save, store: &Store, i: usize) {
     let level = save.progress.level();
@@ -483,13 +488,14 @@ fn act(save: &mut Save, store: &Store, i: usize) {
                 store.write(save);
                 MOMENT.set(Some((get_time(), i, c, k)));
             }
-            None if caves::charm_for(c, &save.satchel.unlocked).is_none() => {
-                crate::log::log("plate_refused", "reason=no_charm");
-                why_not(&format!("the charm bench is napping till level {} \u{2728}", caves::charms_wake()));
-            }
             None => {
-                crate::log::log("plate_refused", "reason=satchel_full");
-                why_not(&format!("satchel full \u{b7} use a charm or melt it to {STARSHINE_NAME} \u{2728}"));
+                let reason = refusal(save, c);
+                crate::log::log("plate_refused", &format!("reason={reason}"));
+                if reason == "no_charm" {
+                    why_not(&format!("the charm bench is napping till level {} \u{2728}", caves::charms_wake()));
+                } else {
+                    why_not(&format!("satchel full \u{b7} use a charm or melt it to {STARSHINE_NAME} \u{2728}"));
+                }
             }
         },
         (Some(Bud::Plant(_)), true) => pick_mushroom(save, store, i, Mock::new().p(195.0, 360.0), 160.0),
@@ -842,6 +848,17 @@ mod tests {
     use super::*;
     use coven_meta::caves::Nook;
     use coven_meta::garden::Species;
+
+    #[test]
+    fn a_full_satchel_with_no_charm_for_the_crystal_says_no_charm() {
+        let _serial = crate::ui::local::serial();
+        let mut s = Save::new();
+        s.satchel.uses = [caves::BENCH_CAP; coven_meta::satchel::ITEMS];
+        assert!(caves::satchel_full(&s.satchel));
+        assert_eq!(refusal(&s, Crystal::Ruby), "no_charm", "#1244: the napping bench comes first");
+        s.satchel.unlock(u32::MAX);
+        assert_eq!(refusal(&s, Crystal::Ruby), "satchel_full");
+    }
 
     #[test]
     fn the_chip_counts_up_as_shards_land_and_settles_on_the_new_balance() {

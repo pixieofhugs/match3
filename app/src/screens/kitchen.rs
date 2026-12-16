@@ -53,7 +53,7 @@ static HOME: Local<Option<(Ingredient, Vec2, f64)>> = Local::new(None);
 static PICK: Local<usize> = Local::new(0);
 /// A drag along the burner lockets (#812), the dishes it has collected so far, and their pops: (when, locket).
 static SWEEP: Local<Option<Sweep>> = Local::new(None);
-static GOT: Local<Vec<(usize, Dish)>> = Local::new(Vec::new());
+static GOT: Local<Vec<(usize, Dish, Picks)>> = Local::new(Vec::new());
 /// Pop sounds waiting for their ring: (when, sound).
 static SOUNDS: Local<Vec<(f64, &'static str)>> = Local::new(Vec::new());
 static POPS: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
@@ -286,6 +286,11 @@ fn garden_plate(a: Act, pantry_bare: bool) -> bool {
     a == Act::Set && pantry_bare
 }
 
+/// Whether no mix can cook: `Dish::of` needs at least two ingredient units held (#1280).
+fn pantry_bare(save: &Save) -> bool {
+    larder(save, [None; 3]).iter().map(|i| i.held(&save.garden, &save.barn)).sum::<u32>() < 2
+}
+
 /// The plate's mana for `act`: collecting is sun, cooking amber, and setting a pot spends nothing, so violet.
 fn plate_gem(a: Act) -> usize {
     match a {
@@ -485,6 +490,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
     let ready_all: Vec<bool> = (0..lit).map(|i| save.kitchen.ready(i)).collect();
     let mut sweep = SWEEP.take();
     let f = sweep::drive(&mut sweep, moving.is_none() && crate::pressed(), pointer(), sweep::finger_down(), 74.0 * m, |p| over_locket(&ready_all, p, |i| lockets(k, i), 32.0 * m), |i| {
+        let mix = save.kitchen.burners[i].mix; // collect_dish clears the burner
         if let Some((d, perfect)) = save.collect_dish(i) {
             reveal_perfect(save, perfect);
             crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
@@ -492,7 +498,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
             let at = next_pop(get_time(), POPS.with_borrow(|p| p.last().map(|q| q.0)));
             SOUNDS.with_borrow_mut(|s| s.push((at, ["pop-1", "pop-2"][n.min(1)])));
             POPS.with_borrow_mut(|p| p.push((at, i)));
-            GOT.with_borrow_mut(|g| g.push((i, d)));
+            GOT.with_borrow_mut(|g| g.push((i, d, mix)));
             store.write(save);
         }
         true
@@ -515,10 +521,10 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
         store.write(save);
     }
     SWEEP.set(sweep);
-    if let (Some(true), Some((first, d))) = (f.lifted, GOT.with_borrow(|g| g.first().copied())) {
+    if let (Some(true), Some((first, d, mix))) = (f.lifted, GOT.with_borrow(|g| g.first().copied())) {
         PICK.set(first);
         AGAIN.set(Some((first, d)));
-        DINNER.set(Some((get_time(), first, d, [None; 3])));
+        DINNER.set(Some((get_time(), first, d, mix)));
     }
     let pick = PICK.get();
     place::first_tap(CLOCK.with_borrow(|c| c.open), (0..lit + sleeping.is_some() as usize + 1).map(|i| (lockets(k, i), if i == pick { 29.0 } else { 25.0 } * m)), m);
@@ -572,7 +578,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
     let ready = save.kitchen.ready(pick);
     let on_plate = act(b.dish.is_some(), ready, again, false);
     if let (None, Some(label)) = (moving, plate_label(on_plate)) {
-        if garden_plate(on_plate, larder(save, [None; 3]).is_empty()) {
+        if garden_plate(on_plate, pantry_bare(save)) {
             if place::plate(jw, k, "to the garden", Gem::MINT, e, State::Normal) {
                 ev = Some(Event::OpenGarden);
             }
@@ -707,7 +713,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
                 None => (0..12).for_each(|d| draw_arc(c.x, c.y, 6, r, d as f32 * 30.0, 1.3 * m, 16.0, fade(LABEL, 0.55))),
             }
         }
-        if moving.is_none() {
+        if moving.is_none() && !pantry_bare(save) {
             text(Style::Label.px(13.0 * m).tint(LABEL), &set_line(sel, &save.kitchen.book, &save.kitchen.cookable(&save.garden, &save.barn)), vec2(k.p(195.0, 0.0).x, k.p(0.0, 604.0).y), 0.5);
         }
     }
@@ -813,7 +819,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
         }
     }
     let mut ev = None;
-    if held.is_empty() && moving.is_none() && place::plate(jw, k, "to the garden", Gem::MINT, e, State::Normal) {
+    if pantry_bare(save) && moving.is_none() && place::plate(jw, k, "to the garden", Gem::MINT, e, State::Normal) {
         ev = Some(Event::OpenGarden); // the garden and the barn fill the pantry (#1276)
     }
     let bk = k.p(330.0, 762.0);
@@ -1025,7 +1031,7 @@ pub(super) fn dish_mix(d: Dish, c: Vec2, w: f32, maxh: f32, a: f32, mix: Picks) 
 const PLATE_H: f32 = 0.6;
 
 /// `dish` in `tint`. A dish with no art yet (#442) is its ingredients on a plate; a dark `tint` (a recipe not found) leaves
-/// them off, and a fallback has none: it is a heap of its soup colour.
+/// them off, and a fallback without art is a heap of its soup colour (the concoction and the other fallbacks have art now).
 fn dish_tint(d: Dish, c: Vec2, w: f32, tint: Color) {
     if let Some((t, _)) = illustration(d) {
         let h = w * t.height() / t.width();
@@ -1407,7 +1413,7 @@ fn dinner_moment(jw: &Jewels, k: &Mock, r: Rect, pantry: Vec2, d: Dish, mix: Pic
     let p = path(fu) + vec2(0.0, bob);
     let w = 96.0 * m * s * (1.0 - 0.75 * ease(fu));
     jw.glow(p - vec2(0.0, w * 0.3), w * 1.2, fade(BUTTER, 0.5));
-    dish_mix(d, p + vec2(0.0, w * 0.3), w, w * 1.4, 1.0, mix);
+    dish_mix(d, p + vec2(0.0, w * 0.3), w, w * 1.1, 1.0, mix); // a tall dish must not rise into the cloud
     if fu <= 0.0 && s > 0.9 {
         jewel::sparkle(p + vec2(w * 0.5, -w * 0.4), 8.0 * m * (0.6 + 0.4 * (now * 4.0).sin()), 0.0, WHITE);
     }
@@ -1657,6 +1663,17 @@ mod tests {
         // a bare pantry sends the set-a-pot plate to the garden (#1276); nothing else changes
         assert!(garden_plate(Act::Set, true) && !garden_plate(Act::Set, false) && !garden_plate(Act::Collect, true));
         assert_eq!([Act::Collect, Act::Again(soup), Act::Set].map(plate_gem), [Gem::SUN, Gem::AMBER, Gem::VIOLET]);
+    }
+
+    #[test]
+    fn the_garden_plate_shows_until_two_units_can_make_a_mix() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::default();
+        assert!(pantry_bare(&save));
+        save.garden.food.push(Pumpkin);
+        assert!(pantry_bare(&save), "one unit can't cook (#1280)");
+        save.garden.food.push(Pumpkin);
+        assert!(!pantry_bare(&save));
     }
 
     #[test]
