@@ -71,23 +71,13 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
         let name = screens::records::record(track).1;
         text(Style::Small.px(14.0 * m).tint(GLOW_GOLD), &format!("found a record · {name}"), k.p(195.0, 398.0), 0.5);
     }
-    // what it made: the seed as a seed packet in its rarity ring, each paid mana colour, and the spare sparks its leftover moves paid as bonus mana (#853)
-    let mut loot: Vec<(Option<u8>, String)> = Vec::new();
-    if let Some(s) = paid.0 {
-        loot.push((Some(screens::cup::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
-    }
-    // pay_end already credited the matched mana and spare sparks; each colour stamps here and the spare count rises beside it
-    if garden {
-        loot.extend(mana_stamps(paid.1).into_iter().map(|(g, n)| (Some(g), format!("×{n}"))));
-    }
-    if pl.spare > 0 {
-        loot.push((None, String::new())); // its label counts up below
-    }
+    let loot = loot(paid, garden, pl.spare);
+    let spare = !garden && pl.spare > 0;
     // a species without art keeps its rarity gem and the Seeds icon
     let seeded = paid.0.filter(|&s| screens::cup::has_art(coven_meta::garden::Bud::Plant(s)));
     let rang = stamps_crossed(STAMPED.replace(t), t, loot.len());
     for (j, (gem, label)) in loot.iter().enumerate() {
-        let (x, pitch) = stamp_slot(j, loot.len(), paid.0.is_some(), pl.spare > 0);
+        let (x, pitch) = stamp_slot(j, loot.len(), paid.0.is_some(), spare);
         let p = k.p(x, 428.0);
         let r = 23.0_f32.min(pitch / 2.0 - 2.0) * m;
         let sc = r / (23.0 * m); // the seed packet and gem were drawn for the full ring
@@ -256,6 +246,22 @@ fn stamp_lines(label: &str, pitch: f32, m: f32, pen: Pen, width: &dyn Fn(&str) -
     crate::ui::text::wrap_by(label, room, width).into_iter().map(|line| (line, pen)).collect()
 }
 
+/// What it made: the seed as a seed packet in its rarity ring, then each paid mana colour once the Garden wakes; before
+/// then the spare sparks (#853) stand alone, since the colour stamps that already hold them are hidden (#1136, #1448).
+/// The spare stamp's label is empty: it counts up as it's drawn.
+fn loot(paid: (Option<coven_meta::garden::Species>, [u32; 6]), garden: bool, spare: u32) -> Vec<(Option<u8>, String)> {
+    let mut loot: Vec<(Option<u8>, String)> = Vec::new();
+    if let Some(s) = paid.0 {
+        loot.push((Some(screens::cup::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
+    }
+    if garden {
+        loot.extend(mana_stamps(paid.1).into_iter().map(|(g, n)| (Some(g), format!("×{n}"))));
+    } else if spare > 0 {
+        loot.push((None, String::new()));
+    }
+    loot
+}
+
 /// The mana stamps: each paid colour with its own pay, biggest first (#979).
 pub(crate) fn mana_stamps(base: [u32; 6]) -> Vec<(u8, u32)> {
     let mut v: Vec<(u8, u32)> = (0..6u8).map(|g| (g, base[g as usize])).filter(|&(_, n)| n > 0).collect();
@@ -267,6 +273,15 @@ pub(crate) fn mana_stamps(base: [u32; 6]) -> Vec<(u8, u32)> {
 mod loot_tests {
     use super::*;
     use coven_meta::garden::{Garden, GREEN, POUR};
+
+    #[test]
+    fn spare_sparks_stamp_alone_only_before_the_garden_wakes() {
+        let _serial = crate::ui::local::serial();
+        let paid = (None, [3, 0, 2, 0, 0, 0]);
+        assert_eq!(loot(paid, false, 4), [(None, String::new())]);
+        assert!(loot(paid, true, 4).iter().all(|(g, _)| g.is_some()), "the colour stamps already hold the spares");
+        assert!(loot(paid, false, 0).is_empty());
+    }
 
     #[test]
     fn an_empty_bank_makes_focus_the_main_plate() {

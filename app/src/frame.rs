@@ -580,8 +580,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             }
         }
         if to == Screen::LevelStart && mode != Screen::LevelStart {
-            if mode == Screen::Onboard(screen::Beat::Loop) && save.loop_pending {
-                save.loop_pending = false;
+            if finish_loop(save, mode) {
                 store.write(save);
             }
             pl.arrived = get_time() as f32; // whatever closed onto it, a quick second tap must not Cast
@@ -628,6 +627,32 @@ fn garden_arrival(save: &mut coven_meta::Save, from: Screen, to: Screen, now: u6
         let day = coven_meta::bonus::day(now, screens::focus_done::local_offset(now));
         coven_meta::wake::enter_garden(save, day)
     })
+}
+
+/// Leaving the first-run loop page for the board spends its one-time flag; true when it did.
+fn finish_loop(save: &mut coven_meta::Save, from: Screen) -> bool {
+    let done = from == Screen::Onboard(screen::Beat::Loop) && save.loop_pending;
+    if done {
+        save.loop_pending = false;
+    }
+    done
+}
+
+#[cfg(test)]
+mod loop_tests {
+    use super::*;
+
+    #[test]
+    fn leaving_the_loop_page_clears_loop_pending_once() {
+        let _serial = crate::ui::local::serial();
+        let mut save = coven_meta::Save::fresh();
+        save.loop_pending = true;
+        assert!(!finish_loop(&mut save, Screen::Main));
+        assert!(save.loop_pending);
+        assert!(finish_loop(&mut save, Screen::Onboard(screen::Beat::Loop)));
+        assert!(!save.loop_pending);
+        assert!(!finish_loop(&mut save, Screen::Onboard(screen::Beat::Loop)));
+    }
 }
 
 #[cfg(test)]
