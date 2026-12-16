@@ -1665,29 +1665,7 @@ async fn main() {
         }
         // the letter test keys stay off where letters are typed
         let keys = desktop && test_run && !matches!(mode, Screen::Create | Screen::Onboard(_) | Screen::Journal);
-        let played = save.today.tick(clock.now, screens::focus_done::local_offset(clock.now), mode == Screen::Play);
-        if clock.tick(&mut save, keys, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) | played {
-            store.write(&save);
-        }
-        clock.woke &= !stay_awake;
-        if coven_meta::focus::backgrounded(clock.prev, clock.now) {
-            note_day(&mut save, clock.now, test_run, &mut noted_day);
-        }
-        // coming back after days away: the return gift and Reunion, as at launch (#488); the card line below routes `reunion.due`
-        if resume_return(&mut save, clock.prev, clock.now) {
-            store.write(&save);
-        }
-        // last_open follows the clock about once a minute, so only a real absence counts as one (#504)
-        if refresh_last_open(&mut save, clock.now) {
-            store.write(&save);
-        }
-        clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
-        platform::bell_tick(get_time());
-        if std::mem::take(&mut clock.break_out) {
-            sfx::play("focus-complete"); // until a break-over take exists (#903)
-            platform::buzz(save.sounds[2], platform::Buzz::Bell);
-        }
-        if clock.ran_out {
+        if frame::tick_clock(frame::Tick { mode, keys, test_run, stay_awake, noted_day: &mut noted_day, save: &mut save, store: &store, clock: &mut clock }) {
             evs.push(Event::EndEarly);
         }
         if keys && is_key_pressed(KeyCode::G) {
@@ -1760,28 +1738,7 @@ async fn main() {
         }
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
         feed_pick.tapped = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
-        // the accelerometer runs on FocusSetup (#726), and the whole session, cast or not: face down, the break counts (#301, #1030)
-        let on_break = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) == coven_meta::focus::Phase::OnBreak);
-        let in_session = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) != coven_meta::focus::Phase::Done);
-        let touching = screens::sweep::finger_down();
-        let p = pointer();
-        let began = touching && touch0.is_none(); // a tap counts as moving even if it drifts under 12 px (#1030)
-        drifted = touching && (drifted || p.distance(*touch0.get_or_insert(p)) > 12.0 * Mock::new().m);
-        touch0 = touch0.filter(|_| touching);
-        if in_session && mode != Screen::FocusSetup {
-            clock.down = face_down.poll(true, drifted || began, get_time());
-            if on_break && !missed_logged && face_down.missed(get_time()) {
-                missed_logged = true; // once per break
-                let cast = save.focus.as_ref().and_then(|s| s.bonus.as_ref()).is_some_and(|b| !b.roll_due);
-                log::log("face_down_missed", &format!("cast={}", u8::from(cast)));
-            }
-        } else if mode != Screen::FocusSetup {
-            (clock.down, _) = (false, face_down.stop());
-            missed_logged = false;
-        }
-        for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), touching, save.session_charms().len()) {
-            log::log(ev, &fields);
-        }
+        let on_break = frame::watch_face_down(frame::Watch { mode, save: &save, clock: &mut clock, face_down: &mut face_down, life: &mut life, touch0: &mut touch0, drifted: &mut drifted, missed_logged: &mut missed_logged });
         evs = frame::draw_screen(
             frame::Draw { mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today: &today, flow: &flow, levels: &mut levels, idx: &mut idx, rate: &mut rate, save_err: &mut save_err, save: &mut save, store: &store, clock: &mut clock, me: &mut me, bee: &mut bee, lines: &lines, jw: &jw, plants: &plants, crystals: &crystals, mushrooms: &mushrooms, from: &from, stats: &stats, fx_page: &mut fx_page, controls_page, icon_page, spell_page, runes_page, access: &mut access, exact: &mut exact, bell: &mut bell, recent: &recent, labels: &labels, focus_pick: &mut focus_pick, face_down: &mut face_down, gift_preview: &mut gift_preview, feed_pick: &mut feed_pick, barn_home: &mut barn_home, herb: &mut herb, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, paid: &mut paid, pl: &mut pl },
             evs,
@@ -1791,35 +1748,7 @@ async fn main() {
             evs,
         )
         .await;
-        let board = over_board(mode);
-        let music_on = save.sounds[0] && !test_run;
-        let taste = screens::moth::listening().filter(|_| mode == Screen::MothCart); // a record's 30 s taste at the moth tailor (#913)
-        let want = music_on.then(|| match mode {
-            Screen::Records => screens::records::platter(&save.records), // the room plays the record on its platter (#852)
-            _ => taste.unwrap_or_else(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut turns, &save.records)),
-        });
-        if want != playing {
-            if let Some(p) = playing {
-                audio::stop_sound(track(&mut music, p).await);
-            }
-            if let Some(w) = want {
-                audio::play_sound(track(&mut music, w).await, audio::PlaySoundParams { looped: true, volume: if test_run { 0.0 } else if mode == Screen::FocusRun { 0.45 } else { 0.6 } });
-            }
-            let name = want.map_or(String::from("-"), |w| format!("{w} file={}", TRACK_NAMES[w]));
-            log::log("music", &format!("slot={name} screen={mode:?}"));
-            playing = want;
-        } else if music_on && !flow.busy(mode) && (!board || mode == Screen::Win) && mode != Screen::FocusRun {
-            if let Some(&next) = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, &turns, &save.records).iter().find(|&&s| music[s].is_none()) {
-                track(&mut music, next).await;
-            }
-        }
-        // keep only what plays or is next, so RSS stays near launch instead of climbing to every track decoded
-        let keep = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, &turns, &save.records);
-        for (s, t) in music.iter_mut().enumerate() {
-            if playing != Some(s) && !keep.contains(&s) {
-                *t = None;
-            }
-        }
+        frame::music(frame::Music { mode, board: over_board(mode), test_run, idx, save: &save, flow: &flow, levels: &levels, playing: &mut playing, music: &mut music, turns: &mut turns }).await;
         if TICK.replace(false) {
             sfx::play("ui-tap");
         }
