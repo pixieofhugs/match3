@@ -44,6 +44,18 @@ impl Save {
         self.progress.level() >= caves::wakes() && (!self.ladder || self.satchel.unlocked.iter().any(|&u| u))
     }
 
+    /// The fewest focused minutes each awake place still needs for its next finish (#1442): garden bloom, caves
+    /// growth, kitchen dish. None when the place sleeps or has nothing growing.
+    pub fn goal_minutes(&self) -> [Option<u32>; 3] {
+        let soonest = |left: Vec<Option<u32>>| left.into_iter().flatten().filter(|&l| l > 0).min();
+        let level = self.progress.level().max(kitchen::wakes());
+        [
+            wake::woken(self, Wake::Garden).then(|| soonest((0..self.garden.pots.len()).map(|i| self.garden.minutes_left(i)).collect())).flatten(),
+            self.caves_awake().then(|| soonest((0..caves::NOOKS).map(|i| self.caves.left(i)).collect())).flatten(),
+            wake::woken(self, Wake::House).then(|| soonest((0..kitchen::burners(level)).map(|i| self.kitchen.left(i)).collect())).flatten(),
+        ]
+    }
+
     /// An animal awake at her level has something in its basket.
     pub fn barn_ready(&self) -> bool {
         self.barn.first_ready(self.progress.level().max(Animal::Hen.arrives())).is_some()
