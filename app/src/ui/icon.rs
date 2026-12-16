@@ -983,3 +983,44 @@ mod body_tests {
         }
     }
 }
+
+/// The one thing a poured colour makes likelier, as a tiny picture about `c`, `r` out (no numbers).
+pub fn reward(jw: &Jewels, gem: usize, c: Vec2, r: f32, now: f32) {
+    jw.glow(c, r * 2.2, fade(GEMS[gem], 0.55));
+    match gem {
+        0 => {
+            // a gift: a box with its ribbon
+            draw_rectangle(c.x - r * 0.8, c.y - r * 0.5, r * 1.6, r * 1.2, mix(GEMS[0], WHITE, 0.3));
+            draw_rectangle(c.x - r * 0.12, c.y - r * 0.5, r * 0.24, r * 1.2, CREAM);
+            sparkle(c + vec2(0.0, -r * 0.7), r * 0.7, 0.0, CREAM);
+        }
+        1 => crate::screens::kitchen::dish(coven_meta::kitchen::Dish::PumpkinSoup, c + vec2(0.0, r * 0.9), r * 2.4, 1.0),
+        2 => {
+            // a golden egg
+            crate::stage::draw_ellipse(c.x, c.y, r * 0.7, r * 0.95, 0.0, crate::ui::theme::STAR_GOLD);
+            sparkle(c + vec2(r * 0.2, -r * 0.3), r * 0.5, 0.0, WHITE);
+        }
+        3 => {
+            // a bloom: five petals, the shimmer over it
+            for j in 0..5 {
+                let q = c + Vec2::from_angle(j as f32 * TAU / 5.0) * r * 0.55;
+                draw_circle(q.x, q.y, r * 0.45, mix(GEMS[3], WHITE, 0.35));
+            }
+            draw_circle(c.x, c.y, r * 0.3, crate::ui::theme::STAR_GOLD);
+            crate::screens::garden::shimmer(jw, c, r, now);
+        }
+        4 => {
+            // a bright idea: a lamp bulb
+            draw_circle(c.x, c.y - r * 0.15, r * 0.65, LAMP);
+            draw_rectangle(c.x - r * 0.3, c.y + r * 0.45, r * 0.6, r * 0.3, SILVER);
+            sparkle(c, r * 0.9, 0.0, WHITE);
+        }
+        _ => {
+            // a crystal
+            let pts = [c + vec2(0.0, -r), c + vec2(r * 0.6, -r * 0.1), c + vec2(0.0, r), c + vec2(-r * 0.6, -r * 0.1)];
+            draw_triangle(pts[0], pts[1], pts[3], mix(GEMS[5], WHITE, 0.45));
+            draw_triangle(pts[1], pts[2], pts[3], mix(GEMS[5], WHITE, 0.2));
+            sparkle(c + vec2(r * 0.2, -r * 0.3), r * 0.5, 0.0, WHITE);
+        }
+    }
+}

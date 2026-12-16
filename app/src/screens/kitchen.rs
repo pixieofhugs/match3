@@ -936,7 +936,7 @@ fn sparkle_ring(c: Vec2, r0: f32, r1: f32, u: f32, n: usize, m: f32) {
 }
 
 /// A dish's art, bottom centre at `c`, `w` wide.
-pub(super) fn dish(d: Dish, c: Vec2, w: f32, a: f32) {
+pub(crate) fn dish(d: Dish, c: Vec2, w: f32, a: f32) {
     dish_tint(d, c, w, fade(WHITE, a));
 }
 
