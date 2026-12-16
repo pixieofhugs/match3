@@ -120,8 +120,8 @@ pub(crate) fn draw(pl: &Play, board_unit: f32, (save, levels): (&coven_meta::Sav
         // the reward counts up from 0 as the last stamp lands
         let shown = if gem.is_none() { format!("+{} spare sparks", win_reward(pl.spare, t)) } else { label.clone() };
         let pen = Style::Label.tint(if gem.is_none() { CREAM } else { LABEL });
-        for (i, line) in stamp_lines(&shown, pitch * m, m, &|s| measure(pen, s)).iter().enumerate() {
-            text(pen, line, p + vec2(0.0, (38.0 + 15.0 * i as f32) * m), 0.5);
+        for (i, (line, fitted)) in stamp_lines(&shown, pitch, m, pen, &|s| measure(pen, s)).into_iter().enumerate() {
+            text(fitted, &line, p + vec2(0.0, (38.0 + 15.0 * i as f32) * m), 0.5);
         }
         stage::plain();
         let st = 0.72 + 0.16 * j as f32;
@@ -242,8 +242,12 @@ fn stamp_slot(j: usize, n: usize, seed: bool, spare: bool) -> (f32, f32) {
 }
 
 /// The exact lines drawn below the ring, with two mock px clear of each slot edge.
-fn stamp_lines(label: &str, pitch: f32, m: f32, width: &dyn Fn(&str) -> f32) -> Vec<String> {
-    crate::ui::text::wrap_by(label, pitch - 4.0 * m, width)
+fn stamp_lines(label: &str, pitch: f32, m: f32, pen: Pen, width: &dyn Fn(&str) -> f32) -> Vec<(String, Pen)> {
+    let room = (pitch - 4.0) * m;
+    if !label.contains(' ') {
+        return vec![(label.to_owned(), pen.fit_with(room, width(label), m))]; // a mana count stays one number
+    }
+    crate::ui::text::wrap_by(label, room, width).into_iter().map(|line| (line, pen)).collect()
 }
 
 /// The mana stamps: each paid colour with its own pay, biggest first (#979).
@@ -282,6 +286,7 @@ mod loot_tests {
     #[test]
     fn the_drawn_stamp_labels_clear_the_frame_and_each_neighbour() {
         let _serial = crate::ui::local::serial();
+        let pen = Style::Label.at_scale(1.0);
         let widths = std::cell::RefCell::new(std::collections::HashMap::new());
         let width = |s: &str| *widths.borrow_mut().entry(s.to_owned()).or_insert_with(|| crate::ui::text::measure_offscreen(Style::Label, 13.0, s));
         let longest = coven_meta::garden::Species::ALL.iter().map(|s| format!("{} seed", s.name())).max_by(|a, b| width(a).total_cmp(&width(b))).unwrap();
@@ -290,14 +295,18 @@ mod loot_tests {
                 for mana in 0..=6 {
                     let mut labels = Vec::new();
                     if seed { labels.push(longest.as_str()); }
-                    labels.extend(std::iter::repeat_n("×99", mana));
+                    labels.extend(["×120", "×99", "×85", "×51", "×23", "×19"].into_iter().take(mana));
                     if spare { labels.push("+99 spare sparks"); }
                     let mut previous = 14.0 + 12.0; // the frame's inset
                     for (j, s) in labels.iter().enumerate() {
                         let (x, pitch) = stamp_slot(j, labels.len(), seed, spare);
-                        let lines = stamp_lines(s, pitch, 1.0, &width);
+                        let lines = stamp_lines(s, pitch, 1.0, pen, &width);
                         assert!(lines.len() <= if s.starts_with('×') { 1 } else { 2 }, "label below its slot: {lines:?}");
-                        let widest = lines.iter().map(|s| width(s)).fold(0.0_f32, f32::max);
+                        let widest = lines.iter().map(|(line, fitted)| width(line) * fitted.size / pen.size).fold(0.0_f32, f32::max);
+                        assert!(widest <= pitch - 4.0 + 0.01, "{s} leaves its slot");
+                        if !s.starts_with('×') {
+                            assert!(lines.iter().all(|(_, fitted)| fitted.size == pen.size), "{s} shrank below the label style");
+                        }
                         let ring = 23.0_f32.min(pitch / 2.0 - 2.0) + if j == 0 && seed { 3.0 } else { 0.0 };
                         let extent = ring.max(widest / 2.0);
                         assert!(x - extent > previous, "label or ring touches its neighbour: {s} at {x}");
