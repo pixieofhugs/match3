@@ -26,6 +26,11 @@ fn set(item: &Item) -> &'static Set {
     PRESET.iter().find(|p| p.0 == item.id && item.starter).map_or(&GENERIC, |p| &p.1)
 }
 
+/// Her end line for FocusDone (#1324), where she comes back to; custom tasks get the generic one.
+pub fn end(item: &Item) -> &'static str {
+    set(item)[1]
+}
+
 /// The seconds each line stays up.
 const START_SECS: u64 = 20;
 const END_SECS: u64 = 45;
@@ -84,6 +89,7 @@ mod tests {
         assert!(shelf.rename(id, "SECRET2"));
         let renamed = shelf.items[0].clone();
         for it in [custom, renamed] {
+            assert!(!end(&it).contains("SECRET"));
             for t in [0, 5, 100, 750, 770, 1480] {
                 for start in [0, 60, 120] {
                     if let Some(l) = say(&it, start, 1500, t) {

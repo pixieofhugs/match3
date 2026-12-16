@@ -137,7 +137,7 @@ fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bo
     text(Style::Label.px(15.0 * m).tint(if answered { STAR_GOLD } else { SILVER }), "welcome-back spell", k.p(195.0, 716.0), 0.5);
     text(Style::Small.px(11.5 * m).tint(LABEL), "a gift · no moves spent", k.p(195.0, 738.0), 0.5);
     if tap {
-        welcomed(save);
+        end(save, now); // the spell is her play choice: stop the session so `due()` stays quiet for the gift level (#1329)
         store.write(save);
         *gift = true;
         return Some(Event::OpenLevel);
@@ -252,6 +252,17 @@ mod tests {
         welcomed(&mut save);
         assert!(save.focus.as_ref().is_some_and(|s| s.welcomed));
         assert!(["focus:break", "focus:buzz"].iter().all(|id| !coven_meta::tutorial::due(&save, id)));
+    }
+
+    #[test]
+    fn the_welcome_spell_stops_the_session_so_the_level_opens() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
+        assert_eq!(due(&save, 1000 + 120), Some(Screen::BreakOver));
+        end(&mut save, 1000 + 120); // the spell's tap (#1329)
+        assert_eq!(due(&save, 1000 + 120), None);
+        assert_eq!(crate::screen::next(Screen::BreakOver, Event::OpenLevel, false).0, Screen::LevelStart);
     }
 
     #[test]

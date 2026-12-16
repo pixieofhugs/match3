@@ -334,12 +334,44 @@ impl Save {
     }
     /// Puts every charm she has on the shelf (an old save's own, one just made).
     pub fn sync_shelf(&mut self) {
-        self.shelf.absorb(&self.body_charms);
+        let fresh = std::mem::take(&mut self.body_charms.fresh);
+        self.shelf.absorb(&self.body_charms, &fresh);
         let b = &self.body_charms;
         // before Charms wakes, her items stay off the break list (#1131's one new thing); an old save counts as woken
         let on = wake::woken(self, wake::Wake::Charms);
         let owned = self.shelf.shown().map(|i| i.charm()).filter(|c| on && b.garland.iter().chain(&b.journeys.learned).all(|g| g.name != c.name)).collect();
         self.body_charms.owned = owned; // a learned habit stays off the break list
+    }
+    /// Renames shelf item `id`, and the charm it is on the garland, the break list and today's taps, so the next tap
+    /// lands on it instead of absorbing a fresh item under the old name.
+    pub fn rename_item(&mut self, id: u32, name: &str) -> bool {
+        let old = self.shelf.item(id).map(|i| i.name.clone());
+        let ok = self.shelf.rename(id, name);
+        if let (true, Some(old)) = (ok, old) {
+            self.body_charms.rename(&old, name.trim());
+        }
+        ok
+    }
+    /// Takes journey `j`'s next charm (`BodyCharms::take`) and shows it on the shelf now, since the unhide isn't saved.
+    pub fn take_journey(&mut self, j: body_charm::Journey, day: u64, graduate: Option<&str>) -> Option<body_charm::BodyCharm> {
+        let c = self.body_charms.take(j, day, graduate);
+        self.sync_shelf();
+        c
+    }
+    /// Brings a learned charm back (`BodyCharms::relearn`) and shows it on the shelf now.
+    pub fn relearn(&mut self, name: &str) -> bool {
+        let ok = self.body_charms.relearn(name);
+        self.sync_shelf();
+        ok
+    }
+    /// Deletes her own shelf item `id`, and its charm everywhere, so a reload doesn't bring it back.
+    pub fn remove_item(&mut self, id: u32) -> bool {
+        let old = self.shelf.item(id).map(|i| i.name.clone());
+        let ok = self.shelf.remove(id);
+        if let (true, Some(old)) = (ok, old) {
+            self.body_charms.forget(&old);
+        }
+        ok
     }
     /// Logs a tap on charm `c` (#301) and puts one minute of it on its item's history. `paid` false is a tick outside a
     /// focus (the Charms page, #1300): it counts for the day and the journeys but pays no mana.
@@ -393,9 +425,10 @@ impl Save {
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
         }
+        let at = bonus::finished(s, now);
         // paid minutes, so wandered and away minutes (#136) bloom nothing and earn no XP
         let min = s.paid_min;
-        shelf.record_session(s.task, min, bonus::day(now, local_offset));
+        shelf.record_session(s.task, min, bonus::day(at, local_offset));
         luck.attuned = s.attune;
         if min > 0 {
             let blooms = garden.bloom_with(min, luck.boost(garden::GREEN), bonus::day(now, local_offset), || rewards.next());
@@ -446,6 +479,10 @@ impl Save {
             }
         }
         save.sync_shelf();
+        if let (None, Some((d, taps))) = (v.get("shelf"), save.body_charms.taps()) {
+            let taps: Vec<_> = taps.iter().flat_map(|(n, k)| (0..*k).map(move |_| n.clone())).collect();
+            taps.iter().for_each(|n| save.shelf.record_tick(n, d)); // an old save's taps from today
+        }
         if v.get("told").is_none() {
             save.told = xp::old_level(save.progress.xp);
         }

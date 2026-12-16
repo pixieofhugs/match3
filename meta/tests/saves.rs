@@ -336,7 +336,9 @@ fn a_save_from_before_the_shelf_gets_the_starters_and_keeps_its_own_charms() {
     assert_eq!(names, ["stretch", "walk", "tidy", "laundry", "cook", "read", "make", "work", "meditate", "study", "socialize", "water", "take my meds"], "her garland charms stay shown; breathe is hidden");
     let pool = s.body_charms.pool();
     assert!(pool.iter().all(|c| s.shelf.by_name(&c.name).is_some()), "every break-list charm is on the shelf, extras hidden");
-    assert!(s.shelf.task.is_none() && s.shelf.history.is_empty());
+    let water = s.shelf.by_name("water").unwrap().id;
+    assert!(s.shelf.task.is_none() && s.shelf.history.iter().all(|e| e.item == Some(water) && e.min == 1), "only today's taps carry over");
+    assert_eq!(s.shelf.history.len(), 2, "water twice today");
     assert_eq!(s.focus.as_ref().unwrap().task, None);
 }
 
@@ -382,4 +384,12 @@ fn a_1309_save_with_water_on_the_garland_keeps_it_shown_and_every_tick() {
     let run = s.focus.as_ref().unwrap().task.and_then(|t| sh.item(t)).map(|i| i.name.as_str());
     assert_eq!(run, Some("Dance"), "so does the running session's");
     assert!(s.shelf.add("plants", coven_meta::body_charm::Glyph::Sprout, 3, false), "room to add");
+}
+
+#[test]
+fn ladder_save_that_woke_feed_gets_the_house_on_the_next_main_take() {
+    use coven_meta::wake::{self, Moment, Wake};
+    let mut s = load("v1_woke_feed");
+    assert!(s.ladder && s.woke == [Wake::Moon, Wake::Garden, Wake::Feed]);
+    assert_eq!(wake::take(&mut s, Moment::Main, 99), Some(Wake::House));
 }

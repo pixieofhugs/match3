@@ -143,6 +143,13 @@ fn todo(save: &Save, i: usize) -> Option<&'static str> {
     }
 }
 
+/// Whether the plate on empty nook `i` should say "play": only the purple is short, nothing earlier (napping, no seed) blocks (#1360).
+fn purple_short(save: &Save, i: usize) -> bool {
+    matches!(todo(save, i), Some("grow a crystal" | "plant a mushroom"))
+        && (i < CRYSTAL_NOOKS || save.garden.seeds.iter().any(|s| s.grows_in_caves()))
+        && save.garden.mana[VIOLET] < POUR
+}
+
 /// Whether nook `i` offers the "melt it" plate: any grown crystal, even when `todo` has no job for it.
 fn melts(save: &Save, i: usize) -> bool {
     matches!(save.caves.nooks[i].bud, Some(Bud::Crystal(_))) && save.caves.ready(i)
@@ -267,7 +274,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         let job = todo(save, pick).is_some();
         HERO.set((get_time(), !job));
         if job {
-            act(save, store, pick);
+            ev = act(save, store, pick).or(ev);
         } else {
             why_not(&plaque_text(save, pick).1);
         }
@@ -284,8 +291,9 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         // a grown crystal has two uses: set into a charm, or melt into starshine (#444); a full satchel leaves only the melt
         let crystal = melts(save, pick);
         if let Some(label) = todo(save, pick).filter(|&l| l != PICK_IT) {
-            if place::plate_at(jw, &k, label, VIOLET, e, 20.0, if crystal { 150.0 } else { 252.0 }, State::Normal) {
-                act(save, store, pick);
+            let play = purple_short(save, pick).then(|| format!("needs {POUR} {}! play", colour_name(PURPLE)));
+            if place::plate_at(jw, &k, play.as_deref().unwrap_or(label), VIOLET, e, 20.0, if crystal { 150.0 } else { 252.0 }, State::Normal) {
+                ev = act(save, store, pick).or(ev);
             }
         }
         if crystal && place::plate_at(jw, &k, "melt it", VIOLET, e, 178.0, 94.0, State::Normal) {
@@ -469,7 +477,7 @@ fn refusal(save: &Save, c: Crystal) -> &'static str {
 }
 
 /// The plate (or a tap on the hero) on nook `i`: grow or plant it, set its magic into the bench, or pick it.
-fn act(save: &mut Save, store: &Store, i: usize) {
+fn act(save: &mut Save, store: &Store, i: usize) -> Option<Event> {
     let level = save.progress.level();
     let (bud, ready) = (save.caves.nooks[i].bud, save.caves.ready(i));
     match (bud, ready) {
@@ -484,7 +492,7 @@ fn act(save: &mut Save, store: &Store, i: usize) {
                 why_not("win a level for a chance at a mushroom seed \u{2728}");
             } else {
                 crate::log::log("plate_refused", "reason=short_on_pour");
-                why_not(&format!("this nook needs {POUR} {} {MANA} and we have {}! {} gems show up on some levels now \u{2728}", colour_name(PURPLE), save.garden.mana[VIOLET], colour_name(PURPLE)));
+                return Some(Event::OpenLevel); // the plate says "play": a level makes the purple (#1360)
             }
         }
         // #691: the bench is the only use that works, so the plate goes straight to its moment (no menu to dismiss)
@@ -507,6 +515,7 @@ fn act(save: &mut Save, store: &Store, i: usize) {
         (Some(Bud::Plant(_)), true) => pick_mushroom(save, store, i, Mock::new().p(195.0, 360.0), 160.0),
         _ => {} // growing: nothing to do (the sweep helps it along)
     }
+    None
 }
 
 /// Picks the ripe mushroom in nook `i` and sends it flying from `from` into the pantry.
@@ -930,6 +939,21 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let s = grown_save();
         assert_eq!((todo(&s, 1), todo(&s, 4), todo(&s, 3)), (Some("use its magic"), Some("pick it"), None));
+    }
+
+    #[test]
+    fn the_plate_says_play_only_while_the_purple_is_short() {
+        let _serial = crate::ui::local::serial();
+        let mut s = grown_save();
+        s.progress.xp = coven_meta::xp::xp_for(caves::mushrooms_wake().max(caves::wakes()) + 30);
+        s.garden.mana[VIOLET] = 0;
+        assert!(purple_short(&s, 0), "a crystal nook short of purple points at a level");
+        assert!(!purple_short(&s, 1), "a grown nook is not an empty plate");
+        s.garden.mana[VIOLET] = POUR;
+        assert!(!purple_short(&s, 0), "enough purple: the plate grows it");
+        s.garden.mana[VIOLET] = 0;
+        s.garden.seeds.clear();
+        assert!(!purple_short(&s, NOOKS - 1) || s.garden.seeds.iter().any(|x| x.grows_in_caves()), "no seed: the no_seed bubble stays");
     }
 
     #[test]

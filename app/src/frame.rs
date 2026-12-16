@@ -235,13 +235,6 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             }
             if live {
                 step_play(pl, &b, h, u, &save.satchel, save.tutorial);
-                let sparks = std::mem::take(&mut pl.spark_mana);
-                for (m, spark) in save.garden.mana.iter_mut().zip(sparks) {
-                    *m = m.saturating_add(spark); // the finale's sparks pay as they are thrown (#1247)
-                }
-                if sparks.iter().any(|&s| s > 0) {
-                    store.write(save); // pay_end's write came before them, and a kill would lose them
-                }
                 if swipe_dismisses_intro(pl, save) {
                     store.write(save); // the swap is the card's okay (#427)
                 }
@@ -291,8 +284,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             if live && !screens::hud::finishing_goal(pl, get_time() as f32) {
                 if let Some(first) = end_due(pl) {
                     if first {
-                        let left = pl.game.goal_left();
-                        log::log("end", &format!("level={} won={} moves_left={} par={} goals_left={left}", idx + 1, pl.game.won() as u8, if pl.game.won() { pl.spare } else { pl.game.moves_left }, coven_meta::par::par(idx + 1)));
+                        log::log("end", &end_fields(pl, idx + 1, ""));
                         pl.end_t = 0.0;
                         if pl.game.won() {
                             platform::buzz(pl.buzz, platform::Buzz::Win);
@@ -396,13 +388,25 @@ pub struct Apply<'a> {
     pub music: &'a mut [Option<audio::Sound>; TRACKS.len()],
 }
 
+/// The `end` line's fields; `gave_up` is empty for a won or lost board, else ` gave_up=restart|home` (#1327).
+fn end_fields(pl: &Play, level: usize, gave_up: &str) -> String {
+    let (won, left) = (pl.game.won(), pl.game.goal_left());
+    format!("level={level} won={} moves_left={} par={} goals_left={left}{gave_up}", won as u8, if won { pl.spare } else { pl.game.moves_left }, coven_meta::par::par(level))
+}
+
+/// The `end` fields for a live board that Pause or BankEmpty is throwing away; None for a board not yet started or already ended.
+fn gave_up_fields(pl: &Play, level: usize, mode: Screen, to: Screen) -> Option<String> {
+    let live = matches!(mode, Screen::Pause | Screen::BankEmpty) && pl.start.is_none() && !pl.ended;
+    live.then(|| end_fields(pl, level, if to == Screen::LevelStart { " gave_up=restart" } else { " gave_up=home" }))
+}
+
 /// Routes this frame's events through `screen::route` and `flow`, then lands the effects of the screen change.
 pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
     let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, pl, save, store, clock, levels, playing, music } = f;
     let (mut mode, mut idx, mut seed, mut gift, mut gift_restarts, mut nudge, mut garden_since, mut fresh) = (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r);
     let card = screens::break_over::due(save, clock.now).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(save, levels.len()));
     let locked = clock.play_locked(save);
-    let resting = on_break && matches!(mode, Screen::Main | Screen::FocusDone);
+    let resting = on_break && screen::shuts_on_break(mode);
     if evs.contains(&Event::OpenLevel) && (locked || resting) {
         // route keeps the screen; say why
         screens::why_not(if locked { "focus first, then we play on your break! ✨" } else { "rest first, then we play! ✨" });
@@ -448,6 +452,9 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
                 if let Some(p) = playing.take_if(|p| save.records.stack(records::LEVELS).contains(p)) {
                     audio::stop_sound(track(music, p).await);
                 }
+            }
+            if let Some(f) = gave_up_fields(pl, idx + 1, mode, to) {
+                log::log("end", &f);
             }
             seed = seed.wrapping_add(1);
             let won = pl.game.won();
@@ -697,4 +704,23 @@ pub async fn music(m: Music<'_>) {
         }
     }
     *playing_r = playing;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_restart_logs_one_gave_up_end_and_a_fresh_board_logs_none() {
+        let _serial = crate::ui::local::serial();
+        let mut pl = Play::new(&crate::dev::level(1), 1, 1);
+        assert_eq!(gave_up_fields(&pl, 1, Screen::Pause, Screen::LevelStart), None, "a board never started has nothing to give up");
+        pl.start = None;
+        let f = gave_up_fields(&pl, 1, Screen::Pause, Screen::LevelStart).unwrap();
+        assert!(f.starts_with("level=1 won=0 moves_left=") && f.ends_with(" gave_up=restart"), "{f}");
+        assert!(gave_up_fields(&pl, 1, Screen::Pause, Screen::Main).unwrap().ends_with(" gave_up=home"));
+        assert_eq!(gave_up_fields(&pl, 1, Screen::OutOfMoves, Screen::LevelStart), None, "a lost board already logged its end");
+        pl.ended = true;
+        assert_eq!(gave_up_fields(&pl, 1, Screen::Pause, Screen::LevelStart), None);
+    }
 }
