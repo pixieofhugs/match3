@@ -206,6 +206,17 @@ fn pick_line(active_secs: u64, start: u64, spell: &str) -> (&str, Option<usize>)
     (CARE[id], Some(id))
 }
 
+/// The session's task under the orb's minutes: its icon and name (cut short if she typed a long one).
+fn task_in_orb(t: &coven_meta::shelf::Item, c: Vec2, rad: f32) {
+    let name: String = if t.name.chars().count() > 10 { t.name.chars().take(9).chain(['…']).collect() } else { t.name.clone() };
+    let pen = Style::Body.px(0.1 * rad).tint(WHITE).drop(Drop::Mana(1.5));
+    let (ic, gap) = (0.13 * rad, 0.04 * rad);
+    let w = ic + gap + measure(pen, &name);
+    let y = c.y + 0.36 * rad;
+    icon::body(t.glyph, &name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default(), vec2(c.x - w / 2.0 + ic / 2.0, y), ic, WHITE, true);
+    text(pen, &name, vec2(c.x - w / 2.0 + ic + gap, y + 0.035 * rad), 0.0);
+}
+
 fn clock_text(secs: u64) -> String {
     format!("{:02}:{:02}", secs / 60, secs % 60)
 }
@@ -260,6 +271,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     let (clock, paid) = (clock_text(s.focus_secs.saturating_sub(s.active_secs(now))), format!("+{} moves", coven_meta::focus::moves_for(s.paid_min, s.rate)));
     let attune = s.attune.map(usize::from);
     spell(jw, c, 150.0 * m, n, lit, Spell::Charging { age, orb: Some((&clock, &paid)), tint: attune }, t, m);
+    if let Some(t) = s.task.and_then(|id| save.shelf.item(id)) {
+        task_in_orb(t, c, 150.0 * m);
+    }
     if let Some(g) = attune {
         parts::attuned_rune(jw, spell_rune_at(c, 150.0 * m, g), g, m, t);
     }
@@ -275,7 +289,12 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     } else if let Some([a, b]) = &cheer {
         format!("{a} {b}")
     } else {
-        let (line, care) = pick_line(s.active_secs(now), s.start, spell);
+        let task = s.task.and_then(|id| save.shelf.item(id));
+        let mine = task.and_then(|t| coven_meta::task_lines::say(t, s.start, s.focus_secs, s.active_secs(now)));
+        let (line, care) = match mine {
+            Some(l) => (l, None),
+            None => pick_line(s.active_secs(now), s.start, spell),
+        };
         asked = care;
         if let Some(id) = care.filter(|&i| LAST_CARE.swap(i, Ordering::Relaxed) != i) {
             crate::log::log("care", &format!("line={id}")); // once per showing; analytics can join it to pauses
@@ -484,7 +503,8 @@ mod cloud_rows_tests {
         let _serial = crate::ui::local::serial();
         // shortcut: 8 px a char stands in for Speech at 15 px (real fonts need a GL context). Measured from the font files: the widest hand, Hi Melody, runs 6.9 px a char on average and 7.8 on its widest line; re-measure if a hand is swapped
         let width = |t: &str| t.chars().count() as f32 * 8.0;
-        for line in CARE.iter().map(|s| s.to_string()).chain(spell_lines()).chain(["resting a moment~".into()]) {
+        for line in CARE.iter().map(|s| s.to_string()).chain(spell_lines()).chain(["resting a moment~".into()]).chain(coven_meta::shelf::Shelf::default().items.iter().flat_map(|i| (0..3).filter_map(move |k| coven_meta::task_lines::say(i, if k == 2 { 0 } else { 60 }, 1500, [0, 1499, 750][k]).map(String::from))))
+        {
             let rows = crate::ui::text::wrap_by(&line, CLOUD_TEXT_W, &width);
             assert!(rows.len() <= CLOUD_ROWS, "{line:?} takes {} rows", rows.len());
         }

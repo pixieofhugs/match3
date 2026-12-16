@@ -135,7 +135,7 @@ impl BodyCharm {
 
 /// The garland a new save starts with: water (sky), stretch (sun), breathe (amber), walk (mint).
 pub fn defaults() -> Vec<BodyCharm> {
-    vec![BodyCharm::new("water", Glyph::Drop, 4), BodyCharm::new("stretch", Glyph::Stretch, 2), BodyCharm::new("breathe", Glyph::Breath, 1), BodyCharm::new("walk", Glyph::Steps, 3)]
+    crate::shelf::old_charms()
 }
 
 /// A real first launch's garland (#1134): water only. The shelf offers the rest.
