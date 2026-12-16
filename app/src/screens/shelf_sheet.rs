@@ -243,6 +243,7 @@ fn gem_of(save: &Save, id: u32) -> usize {
 /// Draws the sheet if it is up, and answers its taps and holds. `pick` is FocusSetup's dial (a made focus winds it).
 pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
     let Some(at) = SHEET.with_borrow(|s| s.at) else { return };
+    control::claim_press(); // the raised sheet owns input until it closes
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let (shut, edit, tut0) = SHEET.with_borrow(|s| (s.shut, s.edit, s.tut));

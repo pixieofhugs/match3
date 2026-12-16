@@ -376,7 +376,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
         }
     });
     if let Some(i) = used.filter(|&i| !save.owns_record(RECORDS[i].0)) {
-        why_not(&format!("{} is the moth tailor's: find his cart on the map \u{2728}", RECORDS[i].1));
+        why_not(&format!("{} is the moth tailor's: find his cart on the isle \u{2728}", RECORDS[i].1));
     } else if let Some(i) = used {
         save.records.add(place, RECORDS[i].0);
         store.write(save);

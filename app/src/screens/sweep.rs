@@ -115,6 +115,9 @@ pub fn drive(slot: &mut Option<Sweep>, press: bool, at: Vec2, down: bool, cell: 
     if slot.is_none() && press {
         *slot = Sweep::start(at, cell, &over);
         f.began = slot.is_some();
+        if f.began {
+            crate::ui::control::claim_press(); // a press on a locket acts, so its tap is never dead
+        }
     } else if let Some(sw) = slot.as_mut() {
         let fresh = if down { sw.feed(at, &over) } else { vec![] };
         let stop = fresh.into_iter().any(|i| !pick(i));

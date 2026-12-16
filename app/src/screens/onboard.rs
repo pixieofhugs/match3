@@ -177,6 +177,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                 type_in(None);
                 ev = Some(Event::Onward);
             } else if is_mouse_button_pressed(MouseButton::Left) && !hit && typing_in.is_some() {
+                control::claim_press();
                 type_in(None);
             }
         }

@@ -414,7 +414,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
                         why_not(&needs_sun());
                     }
                 }
-                Act::Nothing => why_not(&format!("{hold} \u{2728}")), // nothing to collect: wiggle and say why
+                Act::Nothing => ui::voice::explain(&format!("{hold} \u{2728}"), "nothing to collect", None, "swap-back"), // nothing to collect: wiggle and say why
             }
         }
     }

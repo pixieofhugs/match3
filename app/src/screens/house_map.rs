@@ -1,41 +1,28 @@
-//! The House and the Map (#578, #839): the places live here now that Main has no lane. Each place is a line drawing in
-//! light, in its mana colour, that draws itself in as the page opens. On the Map a path of stars links the places up to
-//! the mist; the House is a cottage on a cloud with a witch-hat roof and a lit window per room. A place opens its
-//! screen, sleeps dotted until its level, or breathes a lantern glow when something there is ready (#592).
+//! The isle (#1387): one road of stars joins the rooms of the house to the outdoor places.
 use crate::ui::motion;
 use super::*;
 use crate::ui::local::Local;
 use crate::ui::light::{self, arc, ease, light};
-use coven_meta::shop::{visit, Visit};
+use coven_meta::wake::{woken, Wake};
 use coven_meta::xp::{level_of, Place, Unlock};
 use focus_done::PlaceExt;
 use std::f32::consts::PI;
 
 /// A spot: the place's name, its drawing's centre in mock px, and the drawing's scale.
-pub type Spot = (&'static str, f32, f32, f32);
-/// The Map's places: the garden at the bottom, the barn, the caves; the mist of places to come is drawn past them. The
-/// moth tailor's cart (#913) sits in the open sky right of the caves, off the path of stars.
-pub const MAP: [Spot; 4] = [("garden", 118.0, 630.0, 1.35), ("barn", 275.0, 470.0, 1.25), ("caves", 112.0, 318.0, 1.25), (MOTH, 310.0, 292.0, 1.0)];
-/// The cart's spot name.
-pub const MOTH: &str = "moth tailor";
-/// The House's rooms: research in the attic (#577), the wardrobe (#851) and the record player (#852) upstairs, the
-/// kitchen and its tea table (#1303, Feed's home) downstairs side by side.
-pub const HOUSE: [Spot; 5] = [
-    ("research", 195.0, 206.0, 0.6),
-    ("wardrobe", 122.0, 382.0, 0.8),
-    ("record player", 268.0, 382.0, 0.8),
-    ("table", 124.0, 588.0, 0.8),
-    ("kitchen", 245.0, 588.0, 0.95),
+type Spot = (&'static str, f32, f32, f32);
+const OUTDOORS: [Spot; 4] = [
+    ("garden", 318.0, 742.0, 1.14), ("barn", 304.0, 432.0, 1.0),
+    ("caves", 92.0, 252.0, 0.92), (MOTH, 84.0, 434.0, 0.85),
+];
+const MOTH: &str = "moth tailor";
+const ROOMS: [Spot; 5] = [
+    ("research", 126.0, 576.0, 0.56),
+    ("wardrobe", 71.0, 649.0, 0.53), ("record player", 181.0, 649.0, 0.54),
+    ("table", 71.0, 737.0, 0.58), ("kitchen", 181.0, 737.0, 0.57),
 ];
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Which {
-    Map,
-    House,
-}
-
 /// The screen a spot opens; none for one not built yet.
-pub fn opens(name: &str) -> Option<Event> {
+fn opens(name: &str) -> Option<Event> {
     match name {
         "garden" => Some(Event::OpenGarden),
         "barn" => Some(Event::OpenBarn),
@@ -51,7 +38,7 @@ pub fn opens(name: &str) -> Option<Event> {
 }
 
 /// Something waits to collect at the place `name`.
-pub fn ready(name: &str, s: &coven_meta::Save) -> bool {
+fn ready(name: &str, s: &coven_meta::Save) -> bool {
     let g = &s.garden;
     match name {
         "garden" => g.ready_pot().is_some(),
@@ -77,43 +64,48 @@ pub fn step_plate(step: coven_meta::next::Step) -> (&'static str, Event) {
     }
 }
 
-/// Main's Map dot (#592): something is ready at an awake place outside.
-pub fn outside_ready(s: &coven_meta::Save) -> bool {
-    MAP.iter().any(|&(name, ..)| awake(name, s) && ready(name, s))
+/// A ready room or outdoor destination lights the Isle locket.
+pub fn isle_ready(s: &coven_meta::Save) -> bool {
+    OUTDOORS.iter().chain(&ROOMS).any(|&(name, ..)| awake(name, s) && ready(name, s))
 }
 
-fn awake(name: &'static str, s: &coven_meta::Save) -> bool {
-    if name == "caves" {
-        return s.caves_awake();
+fn wake_level(name: &str) -> Option<u32> {
+    let place = match name {
+        "wardrobe" | "record player" | "research" => Place::Kitchen,
+        _ => Place::by_name(name)?,
+    };
+    level_of(Unlock::Place(place))
+}
+
+pub(super) fn awake(name: &str, s: &coven_meta::Save) -> bool {
+    match name {
+        MOTH => true,
+        "wardrobe" | "record player" | "research" if !s.ladder => true,
+        "table" => woken(s, Wake::House),
+        "garden" => woken(s, Wake::Garden),
+        "caves" => woken(s, Wake::Garden) && s.caves_awake(),
+        "kitchen" | "research" | "record player" | "wardrobe" if !woken(s, Wake::House) => false,
+        "barn" if !woken(s, Wake::Garden) => false,
+        _ => wake_level(name).is_none_or(|at| s.progress.level() >= at),
     }
-    Place::by_name(name).and_then(|p| level_of(Unlock::Place(p))).is_none_or(|lv| s.progress.level() >= lv)
 }
 
-/// Drawn at all (#1133): a new save draws only what is awake; an old save draws every spot, as before.
-pub(crate) fn shown(name: &'static str, s: &coven_meta::Save) -> bool {
-    if name == MOTH {
-        return !s.ladder || s.starshine > 0 || s.shop.bought(); // the cart comes once she has starshine to spend
-    }
-    // the House wakes at the first harvest with only its table; the rooms upstairs come with the kitchen (#1303)
-    let room = matches!(name, "research" | "wardrobe" | "record player");
-    !s.ladder || (awake(name, s) && opens(name).is_some() && (!room || awake("kitchen", s)))
+/// Drawn at all (#1133): a ladder save draws only what has woken; an old save draws every spot, dotted when asleep.
+fn shown(name: &str, s: &coven_meta::Save) -> bool {
+    !s.ladder || awake(name, s)
 }
 
-/// The draw-in's clock: when this page opened, and which page it was.
-static OPENED: Local<(f64, Option<Which>)> = Local::new((0.0, None));
+static OPENED: Local<Option<f64>> = Local::new(None);
 
-/// Seconds since this page opened: its page change restarts the draw-in each time it comes in. Reduced motion skips
-/// the draw-in.
-fn since_open(which: Which) -> f32 {
+fn since_open() -> f32 {
+    if motion::reduced() { return 1e3; }
     let now = get_time();
-    let (mut start, was) = OPENED.get();
-    match motion::arrival() {
-        (since, false) if since.is_finite() => start = now - since as f64,
-        _ if was != Some(which) => start = now,
-        _ => {}
-    }
-    OPENED.set((start, Some(which)));
-    if motion::reduced() { 1e3 } else { (now - start) as f32 }
+    let start = match motion::arrival() {
+        (since, false) if since.is_finite() => now - since as f64,
+        _ => OPENED.get().unwrap_or(now),
+    };
+    OPENED.set(Some(start));
+    (now - start) as f32
 }
 
 /// A place's drawing as strokes about `c`, `s` screen px per drawing unit.
@@ -299,7 +291,7 @@ fn nook_fillable(s: &coven_meta::Save) -> bool {
     (0..coven_meta::caves::NOOKS).any(|i| s.caves.clone().plant(i, &mut s.garden.clone(), 0, s.progress.level(), &s.satchel.unlocked).is_some())
 }
 
-/// The Barn's lantern is dark and she has the sun to light it, so the Map lights the Barn like a ready one.
+/// The Barn's lantern is dark and she has the sun to light it, so the Isle lights the Barn like a ready one.
 fn lightable(name: &str, s: &coven_meta::Save) -> bool {
     name == "barn" && s.garden.mana[coven_meta::barn::SUN as usize] >= coven_meta::barn::LIGHT_COST && !dark_lanterns(s).is_empty()
 }
@@ -312,20 +304,15 @@ fn wake_why(lv: u32, xp: u32, focus_min: u32) -> String {
     }
 }
 
-/// One place: its drawing (drawn in by `u`), its glow, name and status; tapped, it opens. `wakes`: the level it
-/// sleeps until; a place that opens nothing sleeps as "soon".
-fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, day: u64, ev: &mut Option<Event>) {
+/// Draw and hit-test one named door, including its live collection or wake status.
+fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: &mut Option<Event>) {
     let k = Mock::new();
-    let (m, now, c) = (k.m, get_time() as f32, k.p(x, y));
-    let wakes = Place::by_name(name).and_then(|p| level_of(Unlock::Place(p))).filter(|_| !awake(name, s));
-    // the moth tailor's cart sleeps dotted while he is away (#913)
-    let away = Some(name).filter(|&n| n == MOTH).and_then(|_| match visit(day) {
-        Visit::Away { back_in } => Some(back_in),
-        Visit::Here { .. } => None,
-    });
-    let go = opens(name).filter(|_| wakes.is_none() && away.is_none());
+    let (m, c) = (k.m, k.p(x, y));
+    let now = if motion::reduced() { 0.0 } else { get_time() as f32 };
+    let go = opens(name).filter(|_| awake(name, s));
+    let can_collect = go.is_some() && ready(name, s);
     let col = if go.is_some() { colour(name) } else { SILVER };
-    let lit = go.is_some() && (ready(name, s) || lightable(name, s));
+    let lit = can_collect || (go.is_some() && lightable(name, s));
     if go.is_some() {
         jw.glow(c, 70.0 * sc * m, fade(col, 0.22 * (0.85 + 0.15 * (now * 1.3 + c.x * 0.05).sin()) * u));
     }
@@ -336,7 +323,7 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, day:
     for (j, st) in strokes(name, c, sc * m).iter().enumerate() {
         let v = ((u - j as f32 * 0.05) / 0.7).clamp(0.0, 1.0);
         if go.is_some() {
-            light(st, ease(v), col, 1.0, m);
+            light(st, ease(v), col, 1.0, m * sc.min(0.78));
         } else {
             dotted(st, 5.0 * m, 1.1 * m, fade(SILVER, 0.5 * v));
         }
@@ -353,159 +340,215 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, day:
         }
     }
     if lit {
-        jewel::sparkle(c + vec2(46.0, -44.0) * sc * m, 12.0 * m * u * (0.7 + 0.3 * (now * 2.6).sin()), 0.0, LAMP);
+        jewel::sparkle(c + vec2(37.0, -44.0) * sc * m, 7.0 * m * u * (0.7 + 0.3 * (now * 2.6).sin()), 0.0, LAMP);
     }
-    // the attic's round window is 38 tall: its name sits 16 below that, not on the outline
-    let (ty, t) = (c.y + if name == "research" { 54.0 } else { 64.0 * sc } * m, ease((u - 0.5) / 0.4));
-    let (shown_name, name_col) = if name == MOTH { ("the moth tailor", LAMP) } else { (name, CREAM) };
-    text(Style::SectionLabel.px(15.0 * m).tint(fade(if go.is_some() { name_col } else { SILVER }, t)), shown_name, vec2(c.x, ty), 0.5);
-    let line = match (wakes, go) {
-        (Some(lv), _) => format!("wakes at moon {lv}"),
-        _ if away.is_some() => format!("back in {} night{}", away.unwrap_or(0), if away == Some(1) { "" } else { "s" }),
-        _ if name == MOTH => "visiting tonight".into(),
-        (_, None) => "soon".into(),
-        _ => status(name, s, lit && ready(name, s)),
+    let room = ROOMS.iter().any(|sp| sp.0 == name);
+    let (tx, ty, width) = match name {
+        "research" => (178.0, y + 7.0, 66.0),
+        "garden" => (x, 808.0, 138.0),
+        "caves" => (x, 311.0, 150.0),
+        "barn" => (x, 502.0, 150.0),
+        MOTH => (x, 490.0, 136.0),
+        _ => (x, y + 26.0, 86.0),
     };
-    text(Style::Label.px(12.0 * m).tint(fade(if lit || wakes.is_some() { LAMP } else { LABEL }, t)), &line, vec2(c.x, ty + 17.0 * m), 0.5);
-    if go.is_none() && away.is_none() {
-        icon::draw(Icon::Moon(icon::Phase::CRESCENT), c + vec2(40.0, -40.0) * sc * m, 14.0 * m * t, fade(MOON_GLOW, t));
-    }
-    let r = Rect::new(c.x - 60.0 * sc * m, c.y - 60.0 * sc * m, 120.0 * sc * m, 140.0 * sc * m);
-    let why = match (wakes, go) {
-        (Some(lv), _) => Some(wake_why(lv, s.progress.xp, super::focus_setup::last_length(s))),
-        _ if away.is_some() => Some("he always comes back \u{2728}".to_string()),
-        (_, None) => Some(crate::ui::state::SOON_WHY.to_string()),
-        _ => None,
+    let a = ease((u - 0.4) / 0.6);
+    let shown_name = match name { MOTH => "the moth tailor", "research" => "lab", "record player" => "records", "table" => "tea table", _ => name };
+    let label = |y, size, line: &str, col| {
+        let p = k.p(tx, y);
+        if line.is_empty() { return; }
+        let pen = Style::Label.px(size * m).fit(line, width * m);
+        text(pen.drop(crate::ui::text::Drop::Mana(1.6)).drop_tint(NIGHT_FACE).tint(fade(col, a)), line, p, 0.5);
     };
-    if control::tap(r, why.as_deref()).tapped && go.is_some() {
+    label(ty, 13.0, shown_name, if name == MOTH { PINK_HI } else { SILVER });
+    let why = if go.is_some() { None } else if let Some(lv) = wake_level(name).filter(|lv| *lv > s.progress.level()) {
+        Some((format!("wakes at level {lv}"), wake_why(lv, s.progress.xp, super::focus_setup::last_length(s))))
+    } else {
+        let condition = match name { "caves" => "unlock a board charm", "table" => "harvest a plant", "garden" => "finish a focus", _ => "return to Main" };
+        Some((condition.to_string(), condition.to_string()))
+    };
+    let line = match &why {
+        Some((line, _)) => line.clone(),
+        None if name == MOTH => String::new(),
+        None => status(name, s, can_collect),
+    };
+    label(ty + if room { 12.0 } else { 15.0 }, if room { 10.0 } else { 13.0 }, &line, if lit { LAMP } else { LABEL });
+    let hit = match name {
+        "research" => k.r(99., 550., 120., 58.),
+        _ if room => k.r(x - 49., y - 28., 98., 77.),
+        _ => {
+            let top = y - 50.;
+            k.r(x - 57., top, 114., ty + 18. - top)
+        }
+    };
+    if control::tap(hit, why.as_ref().map(|(_, why)| why.as_str())).tapped {
         *ev = go;
     }
 }
 
-/// The Map: the castle far off, the mist, the path of stars, each place on its cloud of light.
-fn map(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, day: u64, ev: &mut Option<Event>) {
-    let (m, now) = (k.m, get_time() as f32);
+fn castle(jw: &Jewels, k: &Mock, t: f32) {
+    let m = k.m;
     // the castle, far off, in faint light: three towers on a cloud
-    let cs = |x: f32, y: f32| k.p(300.0 + x, 150.0 + y);
+    let cs = |x: f32, y: f32| k.p(300.0 + x, 142.0 + y);
     let cu = ease((t - 1.2) / 0.8);
-    jw.glow(cs(0.0, 0.0), 60.0 * m, fade(MOON_PALE, 0.12 * cu));
+    jw.glow(cs(0.0, 0.0), 52.0 * m, fade(MOON_PALE, 0.08 * cu));
     let towers = [(-26.0, 14.0), (-26.0, -6.0), (-20.0, -16.0), (-14.0, -6.0), (-14.0, 0.0), (-6.0, 0.0), (-6.0, -14.0), (0.0, -28.0), (6.0, -14.0), (6.0, 0.0), (14.0, 0.0), (14.0, -6.0), (20.0, -16.0), (26.0, -6.0), (26.0, 14.0)];
-    light(&towers.map(|(x, y)| cs(x, y)), cu, PINK, 0.55, m);
+    draw_ellipse(cs(0., 28.).x, cs(0., 28.).y, 44. * m, 9. * m, 0., fade(SILVER, 0.08 * cu));
+    light(&towers.map(|(x, y)| cs(x, y * 0.72)), cu, PINK, 0.4, 0.65 * m);
     dotted(&arc(cs(0.0, 16.0), 38.0 * m, 9.0 * m, 0.0, PI, 14), 5.0 * m, 1.0 * m, fade(SILVER, 0.4 * cu));
-    if control::tap(k.r(300.0 - 34.0, 150.0 - 34.0, 68.0, 60.0), None).tapped {
+    if control::tap(k.r(300.0 - 34.0, 142.0 - 34.0, 68.0, 60.0), None).tapped {
         popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 200.0).y), &main_screen::way_home_lines(), None);
     }
-    // the path of stars from the garden up through each place to the mist, twinkling on in order
-    let mist = k.p(230.0, 200.0);
-    let spots: Vec<Spot> = MAP.into_iter().filter(|&(name, ..)| shown(name, s)).collect();
-    let way: Vec<Vec2> = spots.iter().filter(|sp| sp.0 != MOTH).map(|sp| k.p(sp.1, sp.2)).chain([mist]).collect();
-    let n = 9;
-    for (i, w) in way.windows(2).enumerate() {
-        let mid = (w[0] + w[1]) / 2.0 + vec2(if i % 2 == 0 { -30.0 } else { 30.0 }, 0.0) * m;
-        for j in 1..n {
-            let f = j as f32 / n as f32;
-            let q = w[0].lerp(mid, f).lerp(mid.lerp(w[1], f), f);
-            let show = ease((t - 0.2 - (i * n + j) as f32 * 0.03) / 0.2);
-            let tw = 0.7 + 0.3 * (now * 1.5 + (i * n + j) as f32 * 1.7).sin();
-            jw.glow(q, 9.0 * m * show, fade(MOON_PALE, 0.35 * show * tw));
-            icon::draw(Icon::Sparkle, q, 11.0 * m * show * tw, fade(SILVER_PALE, 0.95 * show));
+}
+
+/// A cubic segment in the homestead drawing, sampled in mock coordinates.
+fn cubic(a: Vec2, b: Vec2, c: Vec2, d: Vec2, u: f32) -> Vec2 {
+    let v = 1.0 - u;
+    a * v.powi(3) + b * (3.0 * v * v * u) + c * (3.0 * v * u * u) + d * u.powi(3)
+}
+
+/// Hills extend past the mock's sides on short, wide screens.
+fn landscape(jw: &Jewels, k: &Mock, t: f32) {
+    let u = ease(t / 0.8);
+    let hill = |start: (f32, f32), segments: &[[(f32, f32); 3]], col: Color, rims: &[(f32, f32)]| {
+        let mut a = Vec2::from(start);
+        let mut prev = vec2(0., k.p(a.x, a.y).y);
+        let mut strip = |p: Vec2, rim: bool| {
+            let (l, r) = (vec2(prev.x, screen_height()), vec2(p.x, screen_height()));
+            draw_triangle(prev, p, l, fade(col, u));
+            draw_triangle(p, r, l, fade(col, u));
+            if rim { light::line(prev, p, k.m, fade(SILVER, 0.27 * u)); }
+            prev = p;
+        };
+        strip(k.p(a.x, a.y), false);
+        for &[b, c, d] in segments {
+            let (b, c, d) = (Vec2::from(b), Vec2::from(c), Vec2::from(d));
+            for i in 1..=24 {
+                let p = cubic(a, b, c, d, i as f32 / 24.);
+                strip(k.p(p.x, p.y), rims.iter().any(|&(x0,x1)| (x0..x1).contains(&p.x)));
+            }
+            a = d;
+        }
+        strip(vec2(screen_width(), k.p(a.x, a.y).y), false);
+    };
+    hill((0.,300.), &[[(60.,268.), (130.,262.), (190.,286.)], [(250.,308.), (320.,290.), (390.,276.)]],
+        fade(TWO_WAY_TROUGH, 0.55), &[(150.,320.)]);
+    hill((0.,500.), &[[(70.,470.), (150.,468.), (210.,486.)], [(260.,500.), (300.,458.), (390.,452.)]],
+        fade(PLATE_GLOW, 0.60), &[(0.,70.), (150.,236.)]);
+    hill((0.,784.), &[[(120.,770.), (260.,772.), (390.,782.)]], fade(SOCKET, 0.70), &[]);
+    for (x, y) in [(220., 300.), (360., 286.), (30., 296.), (180., 484.), (240., 492.), (24., 790.), (280., 786.), (370., 784.)] {
+        for dx in [-3., 0., 3.] {
+            light::line(k.p(x + dx, y), k.p(x + dx * 1.4, y - 7.0 + dx.abs() / 2.), k.m, fade(GEMS[Gem::MINT], u * 0.6));
         }
     }
-    // the mist: places to come
-    let fog = ease((t - 1.0) / 0.6);
-    for (i, (dx, dy, r)) in [(-26.0, 4.0, 22.0), (0.0, -6.0, 28.0), (28.0, 4.0, 20.0)].into_iter().enumerate() {
-        let c = mist + vec2(dx, dy + (now * 0.6 + i as f32).sin() * 2.0) * m;
-        dotted(&arc(c, r * m, r * 0.7 * m, PI, 2.0 * PI, 14), 5.0 * m, 1.0 * m, fade(SILVER, 0.4 * fog));
-    }
-    text(Style::SectionLabel.px(15.0 * m).tint(fade(SILVER, 0.6 * fog)), "? ? ?", mist + vec2(0.0, 18.0 * m), 0.5);
-    control::tap(Rect::new(mist.x - 50.0 * m, mist.y - 24.0 * m, 100.0 * m, 58.0 * m), Some("more places wake as you climb ✨"));
-    for (i, &spot) in spots.iter().enumerate() {
-        // its isle: a soft cloud of light under it
-        let sc = spot.3;
-        let base = k.p(spot.1, spot.2) + vec2(0.0, 34.0 * sc * m);
-        let cu = ease((t - 0.1 - i as f32 * 0.25) / 0.6);
-        for (dx, rx) in [(-34.0, 22.0), (0.0, 30.0), (34.0, 22.0)] {
-            dotted(&arc(base + vec2(dx * sc * m, 0.0), rx * sc * m, 9.0 * sc * m, 0.0, PI, 12), 4.5 * m, 1.1 * m, fade(SILVER_PALE, 0.45 * cu));
-        }
-        place(jw, spot, ((t - 0.15 - i as f32 * 0.25) / 0.9).clamp(0.0, 1.0), s, day, ev);
+    super::garden::garden_moon(jw, k.p(62., 135.), 1.3 * k.m);
+    for (x, y, r) in [(182., 98., 2.5), (202., 102., 2.0), (327., 130., 3.), (198., 150., 2.5), (353., 179., 3.5)] {
+        icon::draw(Icon::Sparkle, k.p(x, y), 2.0 * r * k.m, fade(SILVER, 0.65 * u));
     }
 }
 
-/// The House: a cottage on a cloud, drawn in light. A witch-hat roof with curled tips and scalloped trim, a star on its
-/// peak, a chimney, research in the round attic window, two floors, a door with its lantern.
-fn house(jw: &Jewels, k: &Mock, t: f32, s: &coven_meta::Save, day: u64, ev: &mut Option<Event>) {
-    let (m, now) = (k.m, get_time() as f32);
-    let px = |x: f32, y: f32| k.p(x, y);
-    let (l, r, eave, floor) = (48.0, 342.0, 300.0, 744.0);
-    let u = |d: f32, len: f32| ease((t - d) / len);
-    let bez = |a: Vec2, c: Vec2, b: Vec2, n: usize| -> Vec<Vec2> { (0..=n).map(|i| i as f32 / n as f32).map(|f| a.lerp(c, f).lerp(c.lerp(b, f), f)).collect() };
-    // walls and floors: the floors meet the walls
-    light(&[px(l, eave), px(l, floor), px(r, floor), px(r, eave)], u(0.0, 0.9), SILVER, 0.9, m);
-    light(&[px(l - 10.0, eave), px(r + 10.0, eave)], u(0.3, 0.6), SILVER, 0.75, m);
-    light(&[px(l, 492.0), px(r, 492.0)], u(0.5, 0.6), SILVER, 0.6, m);
-    // the roof: concave slopes up to the peak, the tips curling out past the walls
-    let (left, right) = (bez(px(l - 22.0, eave - 6.0), px(118.0, 240.0), px(195.0, 112.0), 18), bez(px(195.0, 112.0), px(272.0, 240.0), px(r + 22.0, eave - 6.0), 18));
-    let mut roof = arc(px(l - 30.0, eave - 6.0), 8.0 * m, 8.0 * m, 0.5 * PI, 2.0 * PI, 8);
-    roof.extend(&left);
-    roof.extend(&right);
-    roof.extend(arc(px(r + 30.0, eave - 6.0), 8.0 * m, 8.0 * m, PI, -0.5 * PI, 8));
-    light(&roof, u(0.2, 1.0), PINK, 0.85, m);
-    // scallops under the eaves, from each tip up toward the peak
-    let su = u(0.9, 0.5);
-    for slope in [left.clone(), right.iter().rev().copied().collect()] {
-        for i in 0..6 {
-            dotted(&arc(slope[2 + i * 3] + vec2(0.0, 6.0 * m), 7.0 * m, 5.0 * m, 0.0, PI, 6), 3.5 * m, 1.0 * m, fade(PINK, 0.6 * su));
+/// Cubic segments of the star road in the approved homestead drawing.
+fn star_road(jw: &Jewels, k: &Mock, t: f32) {
+    let mut a = vec2(240., 786.);
+    // The first star sits on the doorstep. Carry unused distance across the curves.
+    let mut distance = 15.0;
+    let mut n = 0;
+    for [c1, c2, end] in [
+        [(256., 791.), (272., 792.), (290., 792.)],
+        [(369., 792.), (378., 782.), (378., 708.)],
+        [(378., 642.), (379., 570.), (376., 530.)],
+        [(371., 496.), (337., 480.), (280., 480.)],
+        [(220., 470.), (160., 478.), (128., 472.)],
+        [(92., 475.), (60., 473.), (47., 469.)],
+        [(23., 462.), (22., 423.), (22., 390.)],
+        [(22., 340.), (32., 306.), (50., 292.)],
+        [(86., 282.), (122., 282.), (156., 286.)],
+        [(230., 270.), (270., 220.), (296., 176.)],
+    ] {
+        let (b, c, d) = (Vec2::from(c1), Vec2::from(c2), Vec2::from(end));
+        let mut last = a;
+        for step in 1..=40 {
+            let u = step as f32 / 40.;
+            let p = cubic(a, b, c, d, u);
+            distance += p.distance(last);
+            if distance >= 15.0 {
+                distance -= 15.0;
+                let show = ease((t - n as f32 * 0.012) / 0.3);
+                let r = if n & 1 == 0 { 4.2 } else { 2.8 };
+                let at = k.p(p.x, p.y);
+                jw.glow(at, 2.5 * r * k.m, fade(LAMP, show * 0.38));
+                jewel::sparkle_keep(at, r * k.m, 0., fade(LAMP, show));
+                light::dot(at, r * 0.22 * k.m, fade(LAMP, show));
+                n += 1;
+            }
+            last = p;
         }
-    }
-    // the star on its peak
-    let st = u(1.1, 0.4);
-    jw.glow(px(195.0, 98.0), 26.0 * m * st, fade(STAR_GOLD, 0.4));
-    icon::draw(Icon::Sparkle, px(195.0, 98.0), 22.0 * m * st * (0.85 + 0.15 * (now * 2.0).sin()), STAR_GOLD);
-    // a chimney standing on the right slope, and its dotted wisp of smoke
-    let on = |x: f32| right.iter().copied().min_by(|a, b| (a.x - px(x, 0.0).x).abs().total_cmp(&(b.x - px(x, 0.0).x).abs())).unwrap_or(px(x, 0.0));
-    light(&[on(262.0), px(264.0, 140.0), px(290.0, 144.0), on(288.0)], u(0.8, 0.5), SILVER, 0.85, m);
-    light(&[px(259.0, 139.0), px(295.0, 144.0)], u(1.0, 0.3), SILVER, 0.85, m);
-    let smoke: Vec<Vec2> = (0..12).map(|i| px(278.0 + (now * 1.2 + i as f32 * 0.6).sin() * 6.0 + i as f32 * 1.5, 134.0 - i as f32 * 5.0)).collect();
-    dotted(&smoke, 6.0 * m, 1.6 * m, fade(SILVER_PALE, 0.35 * u(1.2, 0.5)));
-    // the front door, arched, with its knob, and its lantern beside it
-    let mut door = vec![px(70.0, floor), px(70.0, 704.0)];
-    door.extend(arc(px(88.0, 704.0), 18.0 * m, 18.0 * m, PI, 2.0 * PI, 10));
-    door.push(px(106.0, floor));
-    light(&door, u(0.9, 0.5), SILVER, 0.7, m);
-    light(&arc(px(100.0, 724.0), 1.2 * m, 1.2 * m, 0.0, 2.0 * PI, 6), u(1.2, 0.3), SILVER_PALE, 1.0, m);
-    jw.glow(px(122.0, 690.0), 22.0 * m, fade(LAMP, 0.5 * u(1.3, 0.4) * (0.85 + 0.15 * (now * 1.9).sin())));
-    light(&[px(116.0, 682.0), px(128.0, 682.0), px(126.0, 698.0), px(118.0, 698.0), px(116.0, 682.0)], u(1.3, 0.3), LAMP, 0.9, m);
-    // the cloud it sits on
-    let cu = u(0.6, 0.6);
-    for (dx, rx) in [(-110.0, 50.0), (-40.0, 60.0), (40.0, 60.0), (110.0, 50.0)] {
-        dotted(&arc(px(195.0 + dx, floor + 4.0), rx * m, 16.0 * m, 0.0, PI, 14), 5.0 * m, 1.2 * m, fade(SILVER_PALE, 0.45 * cu));
-    }
-    // the rooms: research in the round attic window, the rest each in an arched window
-    for (i, &spot) in HOUSE.iter().enumerate().filter(|(_, sp)| shown(sp.0, s)) {
-        let (c, sc, wu) = (px(spot.1, spot.2), spot.3, u(0.5 + i as f32 * 0.2, 0.6));
-        if i == 0 {
-            light(&arc(c, 38.0 * m, 38.0 * m, -0.5 * PI, 1.5 * PI, 28), wu, SILVER, 0.4, m);
-        } else {
-            let (hw, wt, wb, ry) = (65.0 * sc * m, c.y - 67.0 * sc * m, c.y + 46.0 * sc * m, 29.0 * sc * m);
-            let mut win = vec![vec2(c.x - hw, wb), vec2(c.x - hw, wt + ry)];
-            win.extend(arc(vec2(c.x, wt + ry), hw, ry, PI, 2.0 * PI, 16));
-            win.extend([vec2(c.x + hw, wb), vec2(c.x - hw, wb)]);
-            light(&win, wu, SILVER, 0.35, m);
-        }
-        place(jw, spot, ((t - 0.4 - i as f32 * 0.2) / 0.9).clamp(0.0, 1.0), s, day, ev);
+        a = d;
     }
 }
 
-/// Draws the House or the Map; returns the tap.
-pub fn draw(which: Which, s: &coven_meta::Save, jw: &Jewels, day: u64) -> Option<Event> {
+fn cottage(k: &Mock, t: f32, s: &coven_meta::Save) {
+    let p = |x, y| k.p(x, y);
+    let u = ease(t / 0.9);
+    let path = |pts: &[(f32, f32)], col, a| light(&pts.iter().map(|&(x, y)| p(x, y)).collect::<Vec<_>>(), u, col, a, k.m);
+    let bg = PILL_DARK;
+    path(&[(178., 557.), (178., 528.), (196., 528.), (196., 574.)], PINK, 0.9);
+    let room = k.r(16., 614., 220., 176.);
+    draw_rectangle(room.x, room.y, room.w, room.h, fade(bg, u));
+    draw_triangle(p(4., 614.), p(126., 510.), p(248., 614.), fade(bg, u));
+    path(&[(16., 790.), (16., 614.), (236., 614.), (236., 790.)], PINK, 0.95);
+    path(&[(0., 610.), (4., 614.), (126., 510.), (248., 614.), (254., 609.)], PINK, 0.95);
+    path(&[(16., 702.), (236., 702.)], SILVER, 0.5);
+    path(&[(126., 614.), (126., 790.)], SILVER, 0.5);
+    path(&[(236., 790.), (236., 763.), (240., 754.), (248., 752.)], PINK, 0.8);
+    if s.kitchen.burners.iter().any(|b| b.dish.is_some()) {
+        let now = if motion::reduced() { 0.0 } else { get_time() as f32 };
+        let smoke: Vec<_> = (0..16).map(|i| p(187.0 + (now + i as f32 * 0.3).sin() * 3.0, 524.0 - i as f32)).collect();
+        light(&smoke, u, SILVER, 0.65, k.m);
+        if ready("kitchen", s) {
+            super::feed::heart(p(187., 503.), 8. * k.m, fade(LAMP, u));
+        }
+    }
+    light(&arc(p(126., 576.), 25. * k.m, 25. * k.m, 0., TAU, 28), u, GEMS[Gem::SKY], 0.85, k.m);
+    for &(_, x, y, _) in &ROOMS[1..] {
+        let (top, bottom) = (y - 10.0, y + 44.);
+        let mut window = vec![p(x - 46., bottom), p(x - 46., top)];
+        window.extend(arc(p(x, top), 46. * k.m, 15. * k.m, PI, TAU, 18));
+        window.extend([p(x + 46., bottom), p(x - 46., bottom)]);
+        light(&window, u, SILVER, 0.53, k.m * 0.55);
+    }
+    for (x0, x1, y, col) in [(246, 262, 790, GEMS[Gem::MINT]), (352, 384, 479, GEMS[Gem::SUN])] {
+        for dy in [10., 18.] {
+            path(&[(x0 as f32, y as f32 - dy), (x1 as f32, y as f32 - dy)], col, 0.55);
+        }
+        for x in (x0..x1).step_by(9) {
+            let (x, y) = (x as f32, y as f32);
+            path(&[(x, y), (x, y - 22.), (x + 2., y - 25.), (x + 4., y - 22.), (x + 4., y)], col, 0.6);
+        }
+    }
+    light(&arc(p(254., 471.), 11. * k.m, 9. * k.m, PI, TAU, 12), u, GEMS[Gem::SUN], 0.75, 0.7 * k.m);
+    path(&[(247., 467.), (261., 467.)], GEMS[Gem::SUN], 0.55);
+    path(&[(243., 471.), (265., 471.)], GEMS[Gem::SUN], 0.75);
+}
+
+pub fn draw(s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
-    let t = since_open(which);
+    let t = since_open();
     let mut ev = None;
-    match which {
-        Which::Map => map(jw, &k, t, s, day, &mut ev),
-        Which::House => house(jw, &k, t, s, day, &mut ev),
+    landscape(jw, &k, t);
+    star_road(jw, &k, t);
+    castle(jw, &k, t);
+    cottage(&k, t, s);
+    for (i, &spot) in OUTDOORS.iter().chain(&ROOMS).filter(|sp| shown(sp.0, s)).enumerate() {
+        place(jw, spot, ((t - 0.12 - i as f32 * 0.06) / 0.82).clamp(0., 1.), s, &mut ev);
     }
-    if header(jw, &k, if which == Which::Map { "the map" } else { "the house" }, true, None) {
+    let now = if motion::reduced() { 0.0 } else { get_time() as f32 };
+    for (i, (x, y)) in [(277., 745.), (365., 724.), (288., 708.), (351., 756.)].into_iter().enumerate() {
+        let beat = now * 0.9 + i as f32 * 2.;
+        let c = k.p(x + beat.sin() * 1.5, y + beat.cos() * 2.);
+        jw.glow(c, 4.2 * k.m, fade(GEMS[Gem::MINT], 0.4));
+        light::dot(c, 1.1 * k.m, fade(GEMS[Gem::MINT], 0.65));
+    }
+    if header(jw, &k, "the isle", true, None) {
         ev = Some(Event::Back);
     }
     ev
@@ -576,34 +619,38 @@ mod tests {
             if let Unlock::Place(p) = u {
                 let name = p.name();
                 let on = |spots: &[Spot]| spots.iter().filter(|s| s.0 == name).count();
-                assert_eq!(on(&MAP) + on(&HOUSE), 1, "{name} must be a spot on exactly one of the Map and the House");
+                assert_eq!(on(&OUTDOORS) + on(&ROOMS), 1, "{name} must have exactly one door on the Isle");
                 assert!(opens(name).is_some(), "{name}'s spot opens nothing");
             }
         }
-        assert_eq!(opens("garden"), Some(Event::OpenGarden), "the garden is on the Map");
+        assert_eq!(opens("garden"), Some(Event::OpenGarden), "the garden is on the Isle");
         for (room, ev) in [("table", Event::OpenFeed), ("wardrobe", Event::OpenWardrobe), ("record player", Event::OpenRecords), ("research", Event::OpenResearch)] {
-            assert!(HOUSE.iter().any(|s| s.0 == room), "the {room} is a room in the House");
+            assert!(ROOMS.iter().any(|s| s.0 == room), "the {room} is a room in the House");
             assert_eq!(opens(room), Some(ev), "the {room} is awake (#851, #852)");
         }
     }
 
     #[test]
-    fn a_new_save_draws_only_what_is_awake_and_an_old_save_everything() {
+    fn doors_show_the_existing_wake_conditions() {
         let _serial = crate::ui::local::serial();
+        let legacy = coven_meta::Save::new();
+        assert!(awake("wardrobe", &legacy) && awake("research", &legacy) && awake("record player", &legacy));
         let mut s = coven_meta::Save::fresh();
-        let seen = |s: &coven_meta::Save| MAP.iter().chain(&HOUSE).filter(|sp| shown(sp.0, s)).map(|sp| sp.0).collect::<Vec<_>>();
-        assert_eq!(seen(&s), ["garden", "table"], "no barn, caves, kitchen or the rooms upstairs");
+        let seen = |s: &coven_meta::Save| OUTDOORS.iter().chain(&ROOMS).filter(|sp| shown(sp.0, s)).map(|sp| sp.0).collect::<Vec<_>>();
+        assert_eq!(seen(&s), [MOTH], "a fresh ladder save draws only the moth's cart (#1133, #1376)");
+        assert_eq!(seen(&legacy).len(), OUTDOORS.len() + ROOMS.len(), "old saves draw sleeping places as before");
+        assert!(awake(MOTH, &s));
+        assert!(!awake("table", &s));
+        assert!(!awake("garden", &s));
+        s.woke.extend([Wake::Garden, Wake::House]);
+        assert!(awake("table", &s) && awake("garden", &s));
+        assert!(!awake("wardrobe", &s));
+        assert_eq!(seen(&s), ["garden", MOTH, "table"], "no barn, caves, kitchen or the rooms upstairs");
         s.progress.xp = coven_meta::xp::xp_for(2);
-        assert_eq!(seen(&s), ["garden", "research", "wardrobe", "record player", "table", "kitchen"], "the kitchen brings the upstairs rooms (#1303)");
+        assert!(awake("kitchen", &s) && awake("wardrobe", &s));
         s.progress.xp = coven_meta::xp::xp_for(coven_meta::caves::wakes());
-        assert!(!seen(&s).contains(&"caves"), "moon 4 alone leaves the caves asleep");
+        assert!(!awake("caves", &s));
         s.satchel.unlocked[0] = true;
-        assert_eq!(seen(&s), ["garden", "barn", "caves", "research", "wardrobe", "record player", "table", "kitchen"]);
-        s.credit_starshine(1);
-        assert!(seen(&s).contains(&MOTH), "the moth tailor's cart comes once she has starshine (#913)");
-        assert_eq!(opens(MOTH), Some(Event::OpenMoth), "his cart is on the Map, not Main");
-        assert!(MAP.iter().any(|sp| sp.0 == MOTH) && !HOUSE.iter().any(|sp| sp.0 == MOTH));
-        let old = coven_meta::Save::new();
-        assert_eq!(seen(&old).len(), MAP.len() + HOUSE.len(), "old saves draw sleeping places as before");
+        assert!(awake("caves", &s));
     }
 }

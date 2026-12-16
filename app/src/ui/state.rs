@@ -140,7 +140,12 @@ static PRESS: Local<Option<(Vec2, f64)>> = Local::new(None);
 
 /// A tap landed on the control centred at `c`: its squash starts. Called by `control::tap` only.
 pub(crate) fn press(c: Vec2) {
-    PRESS.set(Some((c, get_time())));
+    press_at(c, get_time());
+}
+
+pub(super) fn press_at(c: Vec2, time: f64) {
+    crate::ui::control::claim_press();
+    PRESS.set(Some((c, time)));
 }
 
 /// The scale of the control centred at `c` (within a few px: a charm sways): 1 at rest, down to 0.95 over 60 ms, then

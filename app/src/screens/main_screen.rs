@@ -3,19 +3,18 @@
 use super::*;
 use coven_meta::wake::{self, Wake};
 
-/// The castle's popover, on Main and on the Map (#975, #983): one meaning for the castle, no count (its label has it).
+/// The castle's popover, on Main and on the Isle (#975, #983): one meaning for the castle, no count (its label has it).
 pub(crate) fn way_home_lines() -> [String; 2] {
     ["the way home".to_string(), "each level you win is a step closer".to_string()]
 }
 
 /// "Main" from the UI spec: the hub and start screen (#398). Real state: the player level, the move bank, kingdom
-/// progress (`kingdom` is levels won and levels there are) and the level to play. Her chibi (a tap opens the House wardrobe once it is there, else she giggles),
-/// her wish, the journal on its own place, and Play in the middle of four lockets on one orbit: Focus,
-/// Feed, the House and the Map (#578; the places live in those two).
+/// progress (`kingdom` is levels won and levels there are) and the level to play. A tap on her opens the wardrobe
+/// once it wakes. Her wish and journal sit beside her. Focus, Isle and Charms orbit Play.
 /// `wake`: the wake (#1132) just introduced; its line replaces her thoughts and a glow and the guide hand mark its locket. `save`: only what has woken is drawn (#1133), each locket in its fixed place. `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
-/// unbroken, so a gem on the Focus locket opens it (#259). `map_ready`: something waits at a place outside (#592). `step`: the locket of the place next_step leads to breathes a lantern glow (#904).
+/// unbroken, so a gem on the Focus locket opens it (#259). `isle_ready`: something waits at an awake destination (#592). `step`: the locket of the place next_step leads to breathes a lantern glow (#904).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, map_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, art: [&crate::plants::Plants; 3], wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: crate::chibi::Art, doing: coven_meta::next::Activity, wake: Option<Wake>) -> Option<Event> {
+pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, art: [&crate::plants::Plants; 3], wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: crate::chibi::Art, doing: coven_meta::next::Activity, wake: Option<Wake>) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = None;
@@ -158,7 +157,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
 
     stage::part(3, k.r(8.0, 500.0, 374.0, 340.0));
 
-    // the vanity top, and over it the Play locket with Focus, the House and the Map on one orbit round it
+    // the vanity top, and over it the Play locket with Focus, Isle and Charms on its orbit
     let ty = 812.0;
     let (t0, t1) = (k.p(8.0, ty), k.p(382.0, ty));
     jw.glow((t0 + t1) / 2.0, 200.0 * m, GLOW_LAVENDER.with_alpha(0.1));
@@ -170,7 +169,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let pc = k.p(MAIN_PLAY.x, MAIN_PLAY.y);
     let orbit: Vec<Vec2> = (0..120).map(|i| pc + Vec2::from_angle(i as f32 * TAU / 120.0 + now * 0.02) * MAIN_ORBIT * m).collect();
     dotted_ring(&orbit, 5.0 * m, 0.8 * m, fade(SILVER, 0.28));
-    let [fc, house, map, charms] = MAIN_LOCKETS.map(|a| pc + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT * m);
+    let [fc, isle, charms] = MAIN_LOCKETS.map(|a| pc + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT * m);
     let lr = 35.0 * m;
     if Locket::new(fc, lr, Gem::SKY).label("focus").draw(jw, &|c| icon::stars(icon::Stars::Focus, c, m)).tapped {
         ev = Some(Event::OpenFocus);
@@ -185,28 +184,16 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     }
     use coven_meta::next::Step;
     let lantern = |c: Vec2| jw.glow(c, (62.0 + 6.0 * (now * 2.2).sin()) * m, fade(LAMP, 0.55));
-    match step {
-        Step::Play => {}
-        Step::Feed | Step::Kitchen if woken(Wake::House) => lantern(house),
-        Step::Feed | Step::Kitchen => {}
-        _ if woken(Wake::Garden) => lantern(map),
-        _ => {}
-    }
-    if woken(Wake::House) {
-        glow(Wake::House, house);
-        if Locket::new(house, lr, Gem::AMBER).bright().label("house").draw(jw, &|c| icon::stars(icon::Stars::House, c, m)).tapped {
-            ev = Some(Event::OpenHouse);
+    if woken(Wake::Garden) || woken(Wake::House) {
+        if step != Step::Play { lantern(isle); }
+        for w in [Wake::Garden, Wake::House, Wake::Caves] { glow(w, isle); }
+        if Locket::new(isle, lr, Gem::MINT).label("isle").draw(jw, &|c| icon::stars(icon::Stars::Map, c, m)).tapped {
+            ev = Some(Event::OpenIsle);
         }
-        point(Wake::House, house);
-    }
-    if woken(Wake::Garden) {
-        glow(Wake::Garden, map);
-        glow(Wake::Caves, map);
-        if Locket::new(map, lr, Gem::MINT).label("map").draw(jw, &|c| icon::stars(icon::Stars::Map, c, m)).tapped {
-            ev = Some(Event::OpenMap);
+        for w in [Wake::Garden, Wake::House, Wake::Caves] { point(w, isle); }
+        if isle_ready {
+            screens::notify_dot(jw, isle + vec2(26.0, -26.0) * m, 9.0 * m, "", now);
         }
-        point(Wake::Garden, map);
-        point(Wake::Caves, map);
     }
     if woken(Wake::Charms) {
         // her magic (#1306): a little orb of this week's light, where Feed's locket was
@@ -215,9 +202,6 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
             ev = Some(Event::OpenCharms);
         }
         point(Wake::Charms, charms);
-    }
-    if woken(Wake::Garden) && map_ready && matches!(step, Step::Play | Step::Feed | Step::Kitchen) {
-        screens::notify_dot(jw, map + vec2(26.0, -26.0) * m, 9.0 * m, "", now); // the places outside have something ready (#592)
     }
     // Play: the same locket, bigger, holding the spell as its Door (#600); a pink halo marks it the main way in
     let pr = 62.0 * m;
@@ -237,7 +221,7 @@ fn dish_card(save: &coven_meta::Save, line: Option<&str>) -> Option<coven_meta::
 
 /// A tap on her opens the wardrobe: only once the House has woken and its wardrobe is there (#1347).
 fn wardrobe_open(save: &coven_meta::Save) -> bool {
-    wake::woken(save, Wake::House) && screens::house_map::shown("wardrobe", save)
+    screens::house_map::awake("wardrobe", save)
 }
 
 /// Her wish line was tapped (not while a wake line stands in for her thoughts).
@@ -261,11 +245,11 @@ pub(crate) const MAIN_HER: (f32, f32, f32, f32) = (80.0, 178.0, 200.0, 268.0);
 pub(crate) const MAIN_NOTE: (f32, f32, f32, f32) = (260.0, 300.0, 126.0, 72.0);
 /// The journal's centre on Main, mock px: right of her under her thoughts, clear of the road and the lockets.
 pub(crate) const MAIN_JOURNAL: (f32, f32) = (332.0, 448.0);
-/// Play's centre on Main, mock px, and the orbit round it that the four small lockets sit on.
+/// Play's centre on Main, mock px, and the orbit round it that the small lockets sit on.
 pub(crate) const MAIN_PLAY: Vec2 = vec2(195.0, 646.0);
 pub(crate) const MAIN_ORBIT: f32 = 136.0;
-/// Focus, the House, the Map and Charms (#1306) on the orbit, degrees (y down): 30° above and below level.
-pub(crate) const MAIN_LOCKETS: [f32; 4] = [210.0, 150.0, 30.0, 330.0];
+/// Focus, Isle and Charms orbit Play, in degrees clockwise from the right.
+pub(crate) const MAIN_LOCKETS: [f32; 3] = [210.0, 30.0, 330.0];
 
 /// Her ask while the wish's seed waits on mana; the colour and resource words come in from the name table (#383).
 pub(crate) fn plant_line(colour: &str, mana: &str) -> String {
@@ -366,7 +350,6 @@ mod tests {
         let mut s = coven_meta::Save::new();
         s.ladder = true;
         s.progress.xp = coven_meta::xp::xp_for(2);
-        assert!(super::screens::house_map::shown("wardrobe", &s), "level 2 has the wardrobe's level");
         assert!(!wardrobe_open(&s), "the House is still hidden: she giggles");
         s.woke.push(Wake::House);
         assert!(wardrobe_open(&s));

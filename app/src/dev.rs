@@ -509,12 +509,11 @@ pub fn pick_mode(test_run: bool, first: Screen) -> Screen {
         Some("barn") => Screen::BarnPlace,
         Some("caves") => Screen::CavesPlace,
         Some("kitchen") => Screen::KitchenPlace,
-        Some("house") => Screen::House,
+        Some("isle" | "house" | "map") => Screen::Isle,
         // SIGILS_SWISH="i@t" uses tray item i t seconds in (#851)
         Some("wardrobe") => Screen::Wardrobe,
         Some("research") => Screen::Research, // SIGILS_STUDY=n starts the coop with n focus minutes done (50 learns it), SIGILS_POUR=n adds sky
         Some("records") => Screen::Records, // SIGILS_ROLE=0|1|2 picks home, levels or focus (#852)
-        Some("map") => Screen::Map,
         Some("moth") => Screen::MothCart, // SIGILS_MOTH=n gives n starshine
         Some("journal") => Screen::Journal,
         Some("charms") => Screen::Charms, // SIGILS_CHARMS=1 a busy week, 2 also a journey walked (with SIGILS_XP)

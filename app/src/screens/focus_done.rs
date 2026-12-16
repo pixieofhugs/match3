@@ -650,6 +650,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
         // saved only once answered or really seen, so a stray tap in the first moment doesn't use up the day
         mark = feel_marks(t, now, pick.is_some()) && coven_meta::trial::feel_due(feel_day, day);
         if pick.is_some() || (ui::control::any_tap() && !asked) {
+            ui::control::claim_press();
             FEELING.set(Some((day, None)));
         }
     }
