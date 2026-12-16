@@ -603,7 +603,7 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
         }
         place::caption(hc, 21.0 * m, "herbarium", true, 1.0, m);
         let pinned = CLOCK.with_borrow(|c| c.pinned);
-        if CROPS.with_borrow_mut(|v| draw_harvests(v, jw, art, pantry, save.garden.food.len(), pinned, coven_meta::wake::woken(save, coven_meta::wake::Wake::Table), m)) {
+        if CROPS.with_borrow_mut(|v| draw_harvests(v, jw, art, pantry, coven_meta::wake::woken(save, coven_meta::wake::Wake::Table).then_some(save.garden.food.len()), pinned, m)) {
             ev = Some(Event::OpenFeed);
         }
     }
@@ -686,8 +686,8 @@ fn pantry_arrivals(crops: &[PickedCrop], since_landing: impl Fn(&PickedCrop) -> 
     (pending, receipt)
 }
 
-/// The pantry locket with the crops flying into it: arrivals share one "+n" tally, and each enters the count on its own landing.
-pub(super) fn draw_harvests(crops: &mut Vec<PickedCrop>, jw: &Jewels, art: [&Plants; 3], pantry: Vec2, food: usize, pinned: Option<f32>, table: bool, m: f32) -> bool {
+/// The pantry locket (none while `food` is None) with the crops flying into it: arrivals share one "+n" tally, and each enters the count on its own landing.
+pub(super) fn draw_harvests(crops: &mut Vec<PickedCrop>, jw: &Jewels, art: [&Plants; 3], pantry: Vec2, food: Option<usize>, pinned: Option<f32>, m: f32) -> bool {
     let time = get_time();
     let age = |c: &PickedCrop| pinned.unwrap_or((time - c.time) as f32);
     let calm = motion::reduced();
@@ -711,13 +711,13 @@ pub(super) fn draw_harvests(crops: &mut Vec<PickedCrop>, jw: &Jewels, art: [&Pla
     let (pending, receipt) = pantry_arrivals(crops, |c| age(c) - duration);
     let pulse = receipt.filter(|_| !calm).map(|(since, _)| (since, false));
     // the pantry opens the tea table, so it stays hidden until the table wakes (#1441)
-    let tapped = table && place::pantry_locket(jw, pantry, food.saturating_sub(pending) as u32, pulse.as_slice(), m, time as f32, &|c, w| {
+    let tapped = food.is_some_and(|food| place::pantry_locket(jw, pantry, food.saturating_sub(pending) as u32, pulse.as_slice(), m, time as f32, &|c, w| {
         if let Some((_, crop)) = receipt {
             crop.picture(art, c, w * 1.85);
         } else {
             produce(c, w * 1.1, 1.0, 0.0, GEMS[1]);
         }
-    });
+    }));
     for crop in crops.iter() {
         let t = age(crop);
         if t < 0.0 {
