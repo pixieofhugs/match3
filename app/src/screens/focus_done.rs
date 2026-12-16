@@ -8,7 +8,7 @@ use coven_meta::next::Step;
 use coven_meta::xp::{self, Progress, Row, Unlock};
 pub use coven_meta::xp::Place;
 use coven_meta::Save;
-use coven_meta::body_charm::{Journey, Offer, MAX};
+use coven_meta::body_charm::{Journey, Offer};
 use ui::control::{BodyLocket, Lit, Link};
 use ui::local::Local;
 
@@ -385,7 +385,8 @@ fn offer_at(i: usize, n: usize) -> (f32, f32) {
 }
 
 /// The journey offer's lockets and "not now" (#1085): one locket per open journey, or the next charm of a
-/// started one. A full garland turns a tap into "is one a habit now?", and the garland's charms are the choices.
+/// started one. Beginning a journey the garland lacks room for turns a tap into "is one a habit now?", the garland's
+/// charms the choices, until every charm of it fits (#1465); a step never asks.
 fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &Mock, offer: &Offer, day: u64) {
     let (m, asking) = (k.m, ASKING.get());
     let opts: Vec<(Journey, coven_meta::body_charm::BodyCharm, String)> = match offer {
@@ -419,16 +420,20 @@ fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &
         save.body_charms.rest_offers(day);
         ASKING.set(None);
         store.write(save);
-    } else if let Some(j) = chose.filter(|_| grad.is_some() || save.body_charms.garland.len() < MAX) {
-        let full = save.body_charms.garland.len() >= MAX;
-        if let Some(c) = save.take_journey(j, day, grad.as_deref()) {
-            log_offer(&c.name, 1, if full && grad.is_some() { "graduate" } else if matches!(offer, Offer::Open(_)) { "open" } else { "walk" });
-            if let Some(g) = grad.as_ref().filter(|_| full) {
-                crate::log::log("charm_graduate", &format!("name={}", g.replace(' ', "_")));
-            }
+    } else if let Some(j) = chose.filter(|&j| grad.is_some() || matches!(offer, Offer::Walk(_)) || save.body_charms.fits(j)) {
+        let learned = save.body_charms.journeys.learned.len();
+        let took = save.take_journey(j, day, grad.as_deref());
+        let graduated = save.body_charms.journeys.learned.len() > learned;
+        if let Some(g) = grad.as_ref().filter(|_| graduated) {
+            crate::log::log("charm_graduate", &format!("name={}", g.replace(' ', "_")));
+        }
+        if let Some(c) = &took {
+            log_offer(&c.name, 1, if graduated { "graduate" } else if matches!(offer, Offer::Open(_)) { "open" } else { "walk" });
+        }
+        if graduated || took.is_some() {
             store.write(save);
         }
-        ASKING.set(None);
+        ASKING.set(chose.filter(|_| graduated && took.is_none())); // still no room: ask for another
     } else if chose.is_some() {
         ASKING.set(chose);
     }

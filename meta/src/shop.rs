@@ -22,7 +22,7 @@ pub fn visit_no(day: u64) -> u64 {
 
 /// Legacy players retain the shop. New-player doors wait for the jars and the Kitchen wake (#1378, #1441).
 pub fn cart_open(save: &Save) -> bool {
-    !save.ladder
+    !save.ladder || crate::wake::woken(save, crate::wake::Wake::Cart)
 }
 
 /// The outfits on his lanterns this visit: all three he has, each visit starting one along.

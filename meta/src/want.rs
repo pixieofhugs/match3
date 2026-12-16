@@ -155,11 +155,20 @@ impl Save {
         self.dish_want.and_then(|d| d.ingredients().iter().find_map(waiting)).or(self.want)
     }
 
+    /// The crop wish's step. Feeding happens at the tea table, so before `Wake::Table` held food leads to the kitchen instead.
+    pub fn crop_step(&self) -> WishStep {
+        match self.garden.wish_step(&self.caves, self.want) {
+            WishStep::Feed if !crate::wake::woken(self, crate::wake::Wake::Table) => WishStep::Cook,
+            step => step,
+        }
+    }
+
     /// The step towards a wished dish: feed it, collect it, wait for its pot, cook it, or (the plant it lacks) grow it.
+    /// Before `Wake::Table` a held dish stays at Collect, so the card leads to the kitchen, not the table.
     pub fn dish_step(&self, d: Dish) -> WishStep {
         let k = &self.kitchen;
         if k.dishes[d as usize] > 0 {
-            return WishStep::Feed;
+            return if crate::wake::woken(self, crate::wake::Wake::Table) { WishStep::Feed } else { WishStep::Collect };
         }
         if let Some(b) = k.burners.iter().position(|b| b.dish == Some(d)) {
             return if k.ready(b) { WishStep::Collect } else { WishStep::Focus };
@@ -340,6 +349,8 @@ mod tests {
         s.kitchen.burners[0] = Burner::default();
         s.kitchen.dishes[d as usize] = 1;
         assert_eq!(s.dish_step(d), WishStep::Feed);
+        s.ladder = true;
+        assert_eq!(s.dish_step(d), WishStep::Collect, "a ladder save before the table wakes is sent to the kitchen");
     }
 
     #[test]

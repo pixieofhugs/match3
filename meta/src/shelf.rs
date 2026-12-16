@@ -357,7 +357,8 @@ mod tests {
     fn a_journey_charm_that_was_a_hidden_extra_shows_when_it_lands_on_the_garland() {
         let mut s = crate::Save::new();
         assert!(s.shelf.by_name("text a friend").unwrap().hidden);
-        s.take_journey(crate::body_charm::Journey::People, 1, None);
+        s.body_charms.pause();
+        s.take_journey(crate::body_charm::Journey::People, 1, Some("walk")); // four charms + three to come: one graduates
         let back = crate::Save::from_json(&s.to_json()).unwrap(); // the app closes before any other sync
         assert!(!back.shelf.by_name("text a friend").unwrap().hidden, "shown after a reload");
         assert!(!s.shelf.by_name("text a friend").unwrap().hidden);
@@ -367,6 +368,7 @@ mod tests {
         assert!(s.shelf.by_name("text a friend").unwrap().hidden, "her own hide on a garland charm sticks");
         s.body_charms.journeys.learned.push(BodyCharm::new("tea", Glyph::Tea, 1));
         s.sync_shelf();
+        s.body_charms.pause(); // People's saved hooks free up
         assert!(s.shelf.by_name("tea").unwrap().hidden && s.relearn("tea"));
         let back = crate::Save::from_json(&s.to_json()).unwrap();
         assert!(!back.shelf.by_name("tea").unwrap().hidden, "a relearned charm is shown after a reload too");
@@ -467,6 +469,6 @@ mod tests {
         s.log_charm(&water, T0, 0, false);
         assert_eq!((s.garden.mana, s.body_charms.count("water", T0, 0), s.shelf.last7(T0, 0)), ([0; 6], 1, vec![(id, 1)]));
         s.log_charm(&water, T0, 0, true);
-        assert_eq!(s.garden.mana[4], 1, "a paid tap still pays");
+        assert_eq!(s.garden.mana[4], 2, "a paid tap still pays (water glows 2x on Body)");
     }
 }

@@ -226,6 +226,16 @@ fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64, jars: &str) {
     }
 }
 
+/// What every "not enough starshine" answer says. shortcut: routes to the jars line until #1378 lands, then route to the jars.
+pub(super) fn jars_line() -> String {
+    format!("{STARSHINE_NAME} jars go on sale here soon")
+}
+
+/// The way round a locked outfit's refusal: the cart, once it is open.
+pub(super) fn outfit_go(save: &Save) -> Option<(&'static str, Event)> {
+    shop::cart_open(save).then_some(("visit the cart", Event::OpenMoth))
+}
+
 pub(super) fn outfit_hint(save: &Save) -> &'static str {
     if shop::cart_open(save) { "the moth tailor sells it: find his cart on the isle ✨" } else { "the moth tailor will bring it when his shop opens ✨" }
 }
@@ -241,7 +251,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<
         reset(0); // she came in afresh
     }
     let back = header(jw, &k, "the moth tailor", true, None);
-    let jars = format!("{STARSHINE_NAME} jars go on sale here soon");
+    let jars = jars_line();
     let balance = control::starshine_chip(jw, k.p(336.0, 45.0), m, save.starshine, 0.0, 1.0);
     control::tap(balance, Some(&jars));
     let rotation = rotate(day);
@@ -411,6 +421,15 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_locked_outfit_routes_to_the_cart_only_while_it_is_open() {
+        let _serial = crate::ui::local::serial();
+        let open = Save { ladder: false, ..Save::default() };
+        assert_eq!(outfit_go(&open).map(|g| g.1), Some(Event::OpenMoth));
+        assert!(outfit_go(&Save { ladder: true, ..Save::default() }).is_none());
+        assert!(jars_line().contains("jars go on sale"));
+    }
     use coven_meta::copy::Pronouns;
 
     #[test]
