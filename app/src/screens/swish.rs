@@ -69,6 +69,9 @@ pub(super) fn tray_rows(jw: &Jewels, k: &Mock, key: u8, n: usize, area: Rect, ta
     let (press, down, pos, made_up) = super::feed::hand(k);
     let mut carry = CARRY.get().filter(|d| d.i < n);
     let home = HOME.get();
+    if let Some((i, ..)) = home.filter(|h| h.0 < n) {
+        shelf.turn_to(i / rows);
+    }
     let away = carry.filter(|d| d.lifted).map(|d| d.i).or(home.map(|h| h.0));
     let mut used = None;
     

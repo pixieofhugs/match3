@@ -428,7 +428,7 @@ impl<'a> Plate<'a> {
         let on = if why.is_some() || dev().btnoff.is_some() { 0.0 } else { self.lit.clamp(0.0, 1.0) };
         plate(jw, r, self.label, self.gem, on, now);
         if on < 1.0 {
-            return if why.is_some() { tap(self.r, why) } else { Response::default() };
+            return if why.is_some() { tap(grow(self.r, 8.0 * Mock::new().m), why) } else { Response::default() };
         }
         let (m, rad) = (r.h / 52.0, r.h / 2.0);
         let u = (now / 3.2).fract();
