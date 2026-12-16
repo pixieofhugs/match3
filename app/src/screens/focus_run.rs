@@ -257,7 +257,7 @@ pub fn on_main(save: &Save, now: u64) -> Option<Event> {
     tapped(hit).then_some(Event::OpenFocus)
 }
 
-pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: bool, me: &coven_meta::copy::Bumbleina, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let Some(s) = save.focus.as_ref() else { return Some(Event::Back) };
     if s.phase(now) != Phase::Focusing {
         return Some(Event::EndEarly); // the focus ran out: on to the totals and the break
@@ -297,7 +297,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     }
 
     // Bumbleina reading her glowing spell book, and what she says in her cloud: a tapped body charm's line, or the spell's and care lines
-    chibi::draw(bee, chibi::Act::FocusRun, k.r(19.0, 470.0, 130.0, 130.0));
+    let figure = k.r(19.0, 470.0, 130.0, 130.0);
+    chibi::draw(bee, chibi::Act::FocusRun, figure);
+    super::poke::at_with(me, figure, &coven_meta::copy::FOCUS_POKES);
     let says = spell_lines();
     let spell = &says[((f * 5.0) as usize).min(4)];
     let (paused, cheer) = (s.is_paused(), super::body_charms::said());
@@ -327,7 +329,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     lines.truncate(CLOUD_ROWS); // the test keeps every line inside this
     let r = k.r(160.0, 478.0, 208.0, 70.0_f32.max(25.0 + 19.0 * lines.len() as f32));
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
-    cloud(&k, r, &words, r.y + 15.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)));
+    if !bubble_up() {
+        cloud(&k, r, &words, r.y + 15.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)));
+    }
 
     // her body charms on the garland (#301): a tap logs one and pays its +1; the one her care line asks for glows
     let off = super::focus_done::local_offset(now);
