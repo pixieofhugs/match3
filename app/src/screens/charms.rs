@@ -5,7 +5,7 @@
 use super::*;
 use crate::ui::local::Local;
 use crate::ui::motion;
-use coven_meta::body_charm::{BodyCharm, BodyCharms, Journey, JOURNEYS};
+use coven_meta::body_charm::{BodyCharms, Journey, JOURNEYS};
 use coven_meta::shelf::Item;
 use coven_meta::Save;
 use ui::control::{self, Plate};
@@ -16,38 +16,77 @@ static OPEN: Local<Option<u32>> = Local::new(None);
 static TICKED: Local<Option<(u32, f64)>> = Local::new(None);
 
 const ORB: (f32, f32, f32) = (195.0, 486.0, 54.0);
-const INNER_R: f32 = 96.0;
-const INNER_LOCKET: f32 = 19.0;
-/// The quick charms' slots round the orb, degrees (y down): the diagonals first, clear of her above it, then below, then a side.
-const INNER_AT: [f32; 6] = [-130.0, -50.0, 130.0, 50.0, 90.0, 180.0];
-/// The outer ellipse's radii: tall, so the tasks near the diagonals sit well below or above the quick charms.
-const OUTER: (f32, f32) = (150.0, 220.0);
+/// The character frame, relative to the orb centre, including both wings.
+const BEE: Rect = Rect::new(-54.0, -ORB.2 - 104.0, 108.0, 108.0);
+const INNER_AT: [(f32, f32); coven_meta::body_charm::MAX] = [(-91.0, -70.0), (91.0, -70.0), (-55.0, 83.0), (55.0, 83.0), (-91.0, 12.0), (91.0, 12.0)];
+const BREATH: f32 = 0.04;
 
-/// A locket's place in mock px about the orb's centre, its radius, and whether its label sits above it (the upper
-/// quick charms, whose labels would otherwise run into the orb).
 #[derive(Clone, Copy, Debug)]
 struct Spot {
     at: Vec2,
     r: f32,
-    above: bool,
+    label_w: f32,
 }
 
-/// Where `inner` quick charms and then `outer` tasks sit.
+/// Quick charms frame the orb and wings. Space tasks by height along the two sides of the oval:
+/// equal angles would crowd the captions together as the sides turn toward its poles.
 fn layout(inner: usize, outer: usize) -> Vec<Spot> {
-    let mut v: Vec<Spot> = INNER_AT.iter().take(inner).map(|a| Vec2::from_angle(a.to_radians()) * INNER_R).map(|at| Spot { at, r: INNER_LOCKET, above: at.y < -1.0 }).collect();
-    let r = if outer <= 9 { 27.0 } else if outer <= 12 { 24.0 } else { 21.0 };
-    v.extend((0..outer).map(|i| {
-        let a = (-90.0 + 360.0 * i as f32 / outer as f32).to_radians();
-        Spot { at: vec2(a.cos() * OUTER.0, a.sin() * OUTER.1), r, above: false }
-    }));
-    v
+    let mut spots: Vec<_> = INNER_AT.iter().take(inner).map(|&(x, y)| Spot { at: vec2(x, y), r: 19.0, label_w: 62.0 }).collect();
+    if outer == 0 {
+        return spots;
+    }
+    let r = if outer <= 9 { 27.0 } else if outer <= 12 { 24.0 } else { 19.0 };
+    // A migrated full shelf can acquire the three newer starters. Keep the side rows far
+    // enough apart to tap and place the overflow across the ends.
+    let flank = ((outer - 1) / 2).min(7);
+    let poles = outer - 2 * flank;
+    let north = (poles / 2).clamp(1, 2);
+    let south = poles - north;
+    let side = |row: usize, sign: f32| {
+        let y = 470.0 * ((row as f32 + 0.5) / flank as f32 - 0.5);
+        let x = 158.0 * (1.0 - (y / 240.0).powi(4)).sqrt();
+        Spot { at: vec2(sign * x, y), r, label_w: 66.0 }
+    };
+    let pole = |col: usize, count: usize, y: f32| {
+        let x = (col as f32 - (count - 1) as f32 / 2.0) * 72.0;
+        Spot { at: vec2(x, y), r, label_w: if count == 1 { 100.0 } else { 64.0 } }
+    };
+    spots.extend((0..north).map(|col| pole(col, north, -226.0)));
+    spots.extend((0..flank).map(|row| side(row, 1.0)));
+    let bottom = if south > 1 { 267.0 } else { 230.0 };
+    spots.extend((0..south).rev().map(|col| pole(col, south, bottom)));
+    spots.extend((0..flank).rev().map(|row| side(row, -1.0)));
+    spots
 }
 
-/// The box a spot's label may fill, mock px about the orb's centre (the text is fitted to its width), and its baseline.
+/// The caption's reserved space and baseline in mock px relative to the orb.
 fn label_box(s: Spot) -> (Rect, f32) {
-    let w = 2.0 * s.r + 34.0;
-    let base = if s.above { s.at.y - s.r - 8.0 } else { s.at.y + s.r + 17.0 };
-    (Rect::new(s.at.x - w / 2.0, base - 11.0, w, 14.0), base)
+    let base = s.at.y + s.r + 17.0;
+    (Rect::new(s.at.x - s.label_w / 2.0, base - 11.0, s.label_w, 14.0), base)
+}
+
+/// Keep long custom names at the same type size as their neighbours. The week card shows the full name.
+fn caption<'a>(name: &'a str, width: f32, measure: impl Fn(&str) -> f32) -> std::borrow::Cow<'a, str> {
+    if measure(name) <= width {
+        return name.into();
+    }
+    const MORE: &str = "...";
+    let mut short = MORE.to_owned();
+    for ch in name.chars() {
+        let end = short.len() - MORE.len();
+        short.insert(end, ch);
+        if measure(&short) > width {
+            short.remove(end);
+            break;
+        }
+    }
+    short.into()
+}
+
+/// The padded touch target, including the current breathing scale, in the caller's coordinates.
+fn locket_target(p: Vec2, r: f32, m: f32) -> Rect {
+    let pad = r + 6.0 * m;
+    Rect::new(p.x - pad, p.y - pad, 2.0 * pad, 2.0 * pad)
 }
 
 /// Clears the open card on the way out.
@@ -75,15 +114,10 @@ fn orb_word(f: f32) -> &'static str {
     }
 }
 
-/// Whether `c` is already hers (on the garland or learned, by name or icon): a walked star.
-fn walked(b: &BodyCharms, c: &BodyCharm) -> bool {
-    b.garland.iter().chain(&b.journeys.learned).any(|g| g.name == c.name || g.glyph == c.glyph)
-}
-
 /// The journey the sky shows: of those open at `level` with a star still to walk, the one walked furthest; else Body, all lit.
 fn journey(b: &BodyCharms, level: u32) -> Journey {
     let open = JOURNEYS.into_iter().filter(|j| j.moon() <= level && b.charm_for(*j).is_some());
-    open.max_by_key(|j| j.charms().iter().filter(|c| walked(b, c)).count()).unwrap_or(Journey::Body) // a tie goes to the later one
+    open.max_by_key(|j| j.charms().iter().filter(|c| b.taken(c)).count()).unwrap_or(Journey::Body) // a tie goes to the later one
 }
 
 /// The shown shelf items split into the quick charms (on the garland, at most 6) and the rest.
@@ -120,7 +154,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels,
         k.p(36.0 + 318.0 * u, 206.0 - 86.0 * (u * std::f32::consts::PI).sin())
     };
     let next = save.body_charms.charm_for(j).map(|c| c.name);
-    let walk: Vec<bool> = stars.iter().map(|c| walked(&save.body_charms, c)).collect();
+    let walk: Vec<bool> = stars.iter().map(|c| save.body_charms.taken(c)).collect();
     let is_next = |i: usize| stars.get(i).is_some_and(|c| next.as_deref() == Some(c.name.as_str()));
     for i in 0..stars.len().saturating_sub(1) {
         let path: Vec<Vec2> = (3 * i..=3 * i + 3).map(at).collect();
@@ -165,7 +199,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels,
 
     // the streams: each item with minutes pours its colour into the orb, wider for more, flowing in
     let just = TICKED.get().filter(|j| get_time() - j.1 < 1.6);
-    for &(it, p, r, s) in &spots {
+    for &(it, p, r, _) in &spots {
         let min = mins(it.id);
         if min == 0 {
             continue;
@@ -173,7 +207,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels,
         let gem = it.gem as usize % 6;
         let end = c + (p - c).normalize_or_zero() * (ORB.2 + 8.0) * m;
         let dir = (c - p).normalize_or_zero();
-        let start = p + dir * (r + if dir.y > 0.5 && !s.above { 24.0 } else { 0.0 }) * m; // one above the orb starts under its own label
+        let start = p + dir * (r + if dir.y > 0.5 { 24.0 } else { 0.0 }) * m; // one above the orb starts under its own label
         let side = (end - start).perp() * 0.18;
         let curve = |u: f32| start.lerp(end, u) + side * (u * std::f32::consts::PI).sin();
         let w = (2.0 + 1.6 * (min as f32).sqrt()).min(13.0) * m;
@@ -196,13 +230,13 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels,
     jw.glow(c, (ORB.2 + 70.0) * m, fade(GLOW_LAVENDER, 0.18 + 0.25 * f));
     mana_orb(c, ORB.2 * m, f, t, 0.0, (f > 0.0).then_some(f * 0.55), Some(Gem::VIOLET), m);
     text(Style::Label.px(12.5 * m).tint(WHITE).drop(Drop::Mana(1.5)), orb_word(f), c + vec2(0.0, 0.5 * ORB.2 * m), 0.5);
-    chibi::draw(bee, chibi::Act::FocusRun, k.r(ORB.0 - 54.0, ORB.1 - ORB.2 - 104.0, 108.0, 108.0));
+    chibi::draw(bee, chibi::Act::FocusRun, k.r(ORB.0 + BEE.x, ORB.1 + BEE.y, BEE.w, BEE.h));
 
     // the lockets: filled and glowing with minutes, resting with a twinkle without; never greyed
     let mut hit = None;
     for (i, &(it, p, r, _)) in spots.iter().enumerate() {
         let min = mins(it.id);
-        let r = r * m * (1.0 + 0.04 * (t * 1.6 + i as f32 * 0.9).sin());
+        let r = r * m * (1.0 + BREATH * (t * 1.6 + i as f32 * 0.9).sin());
         if charm_locket(jw, it, p, r, min, t, i, m, card.is_none()) {
             hit = Some(it.id);
         }
@@ -211,7 +245,8 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels,
     for &(it, _, _, s) in &spots {
         let (b, base) = label_box(s);
         let pen = Style::CharmLabel.px(13.0 * m).tint(if mins(it.id) > 0 { CREAM } else { SILVER });
-        text(pen.fit(&it.name, b.w * m), &it.name, c + vec2(s.at.x, base) * m, 0.5);
+        let name = caption(&it.name, b.w * m, |s| measure(pen, s));
+        text(pen, &name, c + vec2(s.at.x, base) * m, 0.5);
     }
     text(Style::Label.px(13.0 * m).tint(LABEL), "tap a charm to see its sparkles", k.p(195.0, 812.0), 0.5);
     if let Some(id) = hit {
@@ -261,7 +296,7 @@ fn charm_locket(jw: &Jewels, it: &Item, p: Vec2, r: f32, min: u32, t: f32, i: us
     if fill == 0.0 {
         twinkle(jw, p + vec2(r * 0.74, -r * 0.74), 10.0 * m, t, i as f32 * 0.53); // resting, not greyed
     }
-    live && control::tap(Rect::new(p.x - r - 6.0 * m, p.y - r - 6.0 * m, 2.0 * r + 12.0 * m, 2.0 * r + 12.0 * m), None).tapped
+    live && control::tap(locket_target(p, r, m), None).tapped
 }
 
 /// Item `id`'s week: its minutes in the last 7 days and a star per day, and "i did it". True to close it.
@@ -278,7 +313,7 @@ fn week_card(jw: &Jewels, k: &Mock, save: &mut Save, store: &crate::store::Store
     let top = k.p(195.0, 352.0);
     locket(jw, top, 26.0 * m, m, 1.0, Some(LIGHT[gem]), false);
     icon::body(it.glyph, &it.name.chars().take(1).collect::<String>(), top, 32.0 * m, WHITE, true);
-    text(Style::Heading.px(22.0 * m).tint(CREAM), &it.name, k.p(195.0, 406.0), 0.5);
+    text(Style::Heading.px(22.0 * m).fit(&it.name, panel.w - 24.0 * m).tint(CREAM), &it.name, k.p(195.0, 406.0), 0.5);
     let line = match min {
         0 => "resting this week ✨".to_string(),
         1 => "1 minute of light this week".to_string(),
@@ -318,23 +353,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn no_label_touches_another_locket_or_label_or_the_orb() {
+    fn every_shelf_count_clears_the_wings_orb_and_other_controls() {
         let _serial = crate::ui::local::serial();
         // mock px scale evenly with the screen, so this holds at 360 px wide as at 390
-        for (inner, outer) in [(5, 11), (4, 11), (4, 9), (1, 11), (5, 12), (4, 12), (6, 10)] {
+        // The starter migration (#1317) adds at most three visible items to a previously full shelf.
+        let max_shown = coven_meta::shelf::CAP + 3;
+        for (inner, outer) in (0..=coven_meta::body_charm::MAX).flat_map(|i| (0..=max_shown - i).map(move |o| (i, o))) {
             let s = layout(inner, outer);
-            let disc = |p: &Spot| Rect::new(p.at.x - p.r - 3.0, p.at.y - p.r - 3.0, 2.0 * p.r + 6.0, 2.0 * p.r + 6.0);
+            assert_eq!(s.len(), inner + outer);
+            let disc = |p: &Spot| locket_target(p.at, p.r * (1.0 + BREATH), 1.0);
             for (i, a) in s.iter().enumerate() {
                 let (b, _) = label_box(*a);
-                assert!(b.x >= -195.0 && b.right() <= 195.0, "{inner}+{outer}: label {i} runs off the screen");
-                let near = vec2(0.0f32.clamp(b.x, b.right()), 0.0f32.clamp(b.y, b.bottom()));
-                assert!(near.length() > ORB.2 + 10.5, "{inner}+{outer}: label {i} reaches into the orb");
+                assert!(!BEE.overlaps(&b) && !BEE.overlaps(&disc(a)), "{inner}+{outer}: charm {i} overlaps the character");
+                for bounds in [b, disc(a)] {
+                    assert!(bounds.x >= -ORB.0 && bounds.right() <= 390.0 - ORB.0 && bounds.y >= 224.0 - ORB.1 && bounds.bottom() <= 795.0 - ORB.1, "{inner}+{outer}: charm {i} extends outside the ring area");
+                }
+                let distance = |r: Rect| vec2(0.0f32.clamp(r.x, r.right()), 0.0f32.clamp(r.y, r.bottom())).length();
+                assert!(distance(b) > ORB.2 + 10.5 && distance(disc(a)) > ORB.2, "{inner}+{outer}: charm {i} reaches into the orb");
                 for (j, o) in s.iter().enumerate().filter(|(j, _)| *j != i) {
                     assert!(!b.overlaps(&disc(o)), "{inner}+{outer}: label {i} touches locket {j}");
                     assert!(!b.overlaps(&label_box(*o).0), "{inner}+{outer}: label {i} touches label {j}");
                     assert!(!disc(a).overlaps(&disc(o)), "{inner}+{outer}: lockets {i} and {j} touch");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn long_custom_captions_fit_at_reading_size() {
+        let _serial = crate::ui::local::serial();
+        let measure = |s: &str| ui::text::measure_offscreen(Style::CharmLabel, 13.0, s);
+        for width in [62.0, 66.0, 100.0] {
+            assert_eq!(caption("stretch", width, measure), "stretch");
+            let long = caption("WWWWWWWWWWWWWW", width, measure);
+            assert!(long.ends_with("...") && long.len() > 3 && measure(&long) <= width);
         }
     }
 

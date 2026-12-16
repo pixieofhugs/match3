@@ -374,7 +374,7 @@ impl BodyCharms {
     }
 
     /// Whether `c` is already hers: on the garland or learned, by name or icon ("sunshine" is "go outside").
-    fn taken(&self, c: &BodyCharm) -> bool {
+    pub fn taken(&self, c: &BodyCharm) -> bool {
         self.garland.iter().chain(&self.journeys.learned).any(|g| g.name == c.name || g.glyph == c.glyph)
     }
 
