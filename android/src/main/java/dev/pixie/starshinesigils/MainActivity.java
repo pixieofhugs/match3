@@ -518,7 +518,7 @@ public class MainActivity extends Activity {
         return out.toString();
     }
 
-    // #1047: how the last few processes ended, newer than the last call: "<reason> <status> <epoch_ms>" per line.
+    // #1047: how the last few processes ended, newer than the last call: "<reason> <status> <epoch_ms> <importance>" per line.
     // Pulled by Rust at launch (no early-call ordering problem); the newest timestamp is stored so each exit shows once.
     public String newExits() {
         if (Build.VERSION.SDK_INT < 30) return "";
@@ -527,7 +527,7 @@ public class MainActivity extends Activity {
         StringBuilder out = new StringBuilder();
         for (android.app.ApplicationExitInfo e : getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(getPackageName(), 0, 5)) {
             if (e.getTimestamp() <= seen) continue;
-            out.append(e.getReason()).append(' ').append(e.getStatus()).append(' ').append(e.getTimestamp()).append('\n');
+            out.append(e.getReason()).append(' ').append(e.getStatus()).append(' ').append(e.getTimestamp()).append(' ').append(e.getImportance()).append('\n');
             newest = Math.max(newest, e.getTimestamp());
         }
         prefs.edit().putLong("lastExitSeen", newest).apply();

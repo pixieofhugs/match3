@@ -119,7 +119,6 @@ struct Play {
     pulse: Vec<f32>,
     /// The level's mana purse (#1247), banked as each swap's waves are decided; and the finale's spark mana the loop has yet to credit.
     purse: coven_meta::garden::Purse,
-    spark_mana: [u32; 6],
     /// The mana pouch (#1247): the purse as its dust is shown landing (each Pop credits its wave), and each orb's landing pulse.
     landed: coven_meta::garden::Purse,
     pouch_pulse: [f32; 6],
@@ -250,6 +249,12 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
         (pl.credited, save.run, pl.spare) = (true, None, pl.game.moves_left);
         pl.bonus = coven_meta::par::beaten(idx + 1, pl.spare);
         let (s, mana) = save.level_won(idx, &pl.purse, seed, pl.game.moves_left, pl.hard);
+        // the spare sparks pay here, split by cleared share, so leaving mid-finale loses none (#1328); the finale only shows them
+        let mut spares = coven_meta::garden::Purse::default();
+        spares.add_spare(pl.game.cleared, pl.spare);
+        for (m, n) in save.garden.mana.iter_mut().zip(spares.mana()) {
+            *m = m.saturating_add(n);
+        }
         return Some((Some(s), mana));
     }
     if pl.over() && !pl.game.won() && !pl.lost_paid {
@@ -365,7 +370,6 @@ impl Play {
             shown_fill: vec![0.0; g],
             pulse: vec![0.0; g],
             purse: Default::default(),
-            spark_mana: [0; 6],
             landed: Default::default(),
             pouch_pulse: [0.0; 6],
             pouch_due: Default::default(),
@@ -944,14 +948,13 @@ impl Finale {
     }
 
     /// Pays the sparks thrown since the last call (#1247): +1 mana of the colour each lands on, the last also the burst's
-    /// spares, in the purse and the pouch. The win's purse was credited already, so the loop credits `spark_mana` itself.
-    fn pay(&mut self, spare: u32, purses: &mut [&mut coven_meta::garden::Purse; 2], credit: &mut [u32; 6]) {
+    /// spares, in the purse and the pouch, to show: `pay_end` has paid the save already (#1328).
+    fn pay(&mut self, spare: u32, purses: &mut [&mut coven_meta::garden::Purse; 2]) {
         let thrown = std::mem::take(&mut self.thrown);
         let burst = if self.converting(spare) { 0 } else { spare - Self::sparks(spare) };
         for (k, &c) in thrown.iter().enumerate() {
             let n = 1 + if k + 1 == thrown.len() { burst } else { 0 };
             purses.iter_mut().for_each(|p| p.add_mana(c, n));
-            credit[c as usize] += n;
         }
     }
 
@@ -1003,10 +1006,8 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
         return;
     }
     if pl.spare == 0 || motion::reduced() {
-        let c = coven_meta::garden::most(pl.game.cleared); // no sparks fly: the spares pay in her main colour
-        pl.purse.add_mana(c as u8, pl.spare);
-        pl.landed.add_mana(c as u8, pl.spare);
-        pl.spark_mana[c] += pl.spare;
+        pl.purse.add_spare(pl.game.cleared, pl.spare); // no sparks fly: the pouch shows the same cleared-share split the save got
+        pl.landed.add_spare(pl.game.cleared, pl.spare);
         pl.game.moves_left = 0;
         pl.sparked = true;
         return;
@@ -1019,7 +1020,7 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
     let f = pl.fin.get_or_insert_with(|| Finale::new(&pl.game));
     if tap || (t >= FINALE_MOST && !f.rested) {
         f.finish(pl.spare);
-        f.pay(pl.spare, &mut [&mut pl.purse, &mut pl.landed], &mut pl.spark_mana);
+        f.pay(pl.spare, &mut [&mut pl.purse, &mut pl.landed]);
         (pl.shown, pl.t, pl.game.moves_left) = (f.game.cells.clone(), 0.0, 0);
         pl.queue.clear();
         if tap {
@@ -1038,7 +1039,7 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
         pl.game.moves_left = if f.converting(pl.spare) { pl.spare - f.launched } else { 0 };
         f.fire_at = t + SPARK_FLY + SPARK_HOLD;
     }
-    f.pay(pl.spare, &mut [&mut pl.purse, &mut pl.landed], &mut pl.spark_mana);
+    f.pay(pl.spare, &mut [&mut pl.purse, &mut pl.landed]);
     let (due, flying): (Vec<_>, Vec<_>) = f.landing.drain(..).partition(|l| l.0 <= t);
     f.landing = flying;
     for (_, i) in due {
@@ -2575,11 +2576,11 @@ mod tests {
         }
         assert!(pl.sparked);
         assert_eq!(pl.purse.mana().iter().sum::<u32>(), 14, "12 sparks and the burst's 2, and not a gem more");
-        assert_eq!((pl.landed, pl.spark_mana.iter().sum::<u32>()), (pl.purse, 14));
+        assert_eq!(pl.landed, pl.purse);
     }
 
     #[test]
-    fn reduced_motion_pays_the_spares_in_her_main_colour() {
+    fn reduced_motion_shows_the_spares_split_by_cleared_share() {
         let _serial = crate::ui::local::serial();
         let level = crate::dev::level(1);
         let mut pl = Play::new(&level, 1, 1);
@@ -2589,8 +2590,50 @@ mod tests {
         spare_sparks(&mut pl, Vec2::ZERO, 0.0, 0.0, false);
         motion::set_reduced(false);
         let mut want = [0; 6];
-        want[2] = 5;
-        assert_eq!((pl.purse.mana(), pl.landed.mana(), pl.spark_mana), (want, want, want));
+        (want[2], want[4]) = (4, 1); // 5 * 7/10 = 3, 5 * 3/10 = 1, the remainder to the most cleared
+        assert_eq!((pl.purse.mana(), pl.landed.mana()), (want, want));
+    }
+
+    #[test]
+    fn the_spares_pay_at_the_win_so_the_finale_adds_nothing_and_leaving_loses_nothing() {
+        let _serial = crate::ui::local::serial();
+        let level = crate::dev::level(1);
+        let mut save = coven_meta::Save::new();
+        let mut pl = Play::new(&level, 1, 1);
+        pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
+        (pl.game.moves_left, pl.game.cleared) = (14, [0, 0, 7, 0, 3, 0]);
+        let before: u32 = save.garden.mana.iter().sum();
+        let (_, shown) = pay_end(&mut pl, &mut save, 0, 1).unwrap();
+        let paid: u32 = save.garden.mana.iter().sum();
+        assert_eq!(paid - before, shown.iter().sum::<u32>() + 14, "the purse and all 14 spares, before one spark flies");
+        assert_eq!(save.garden.mana[2] + save.garden.mana[4], paid - before - shown.iter().sum::<u32>() + shown[2] + shown[4], "split by cleared share");
+        // the finale to its end pays the save nothing more; it only fills the pouch
+        let (dt, mut t) = (1.0 / 60.0, 0.0);
+        while !pl.sparked && t < 12.0 {
+            spare_sparks(&mut pl, Vec2::ZERO, 0.0, dt, false);
+            t += dt;
+            if let Some(ph) = pl.queue.front() {
+                pl.t += dt;
+                if pl.t >= ph.secs() {
+                    (pl.t, _) = (0.0, pl.queue.pop_front());
+                }
+            }
+        }
+        assert_eq!(save.garden.mana.iter().sum::<u32>(), paid);
+        assert_eq!(pl.purse.mana().iter().sum::<u32>(), 14);
+    }
+
+    #[test]
+    fn a_board_with_no_plain_gem_still_pays_its_spares() {
+        let _serial = crate::ui::local::serial();
+        let level = crate::dev::level(1);
+        let mut save = coven_meta::Save::new();
+        let mut pl = Play::new(&level, 1, 1);
+        pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
+        pl.game.cells.iter_mut().for_each(|c| *c = Cell::Empty);
+        (pl.game.moves_left, pl.game.cleared) = (6, [6, 0, 0, 0, 0, 0]);
+        let (_, shown) = pay_end(&mut pl, &mut save, 0, 1).unwrap();
+        assert_eq!(save.garden.mana[0], shown[0] + 6);
     }
 
     #[test]

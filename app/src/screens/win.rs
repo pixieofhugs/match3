@@ -120,7 +120,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
         }
         // the reward counts up from 0 as the last stamp lands
         let shown = if gem.is_none() { format!("+{} spare sparks", win_reward(pl.spare, t)) } else { label.clone() };
-        text(Style::Label.px(13.0 * m).fit(&shown, if gem.is_none() { (120.0 * m).min(2.0 * (frame.right() - 8.0 * m - slot.x)) } else { fit }).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
+        text(Style::Label.px(13.0 * m).fit(&shown, fit).tint(if gem.is_none() { CREAM } else { LABEL }), &shown, vec2(slot.x, slot.y + 40.0 * m), 0.5);
         stage::plain();
         let st = 0.72 + 0.16 * j as f32;
         let land = motion::win(t, st + 0.2, 0.3);
@@ -145,7 +145,8 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     // an empty bank can't cast the next level, so focus is the main plate and "next level" a link under it (#981);
     // so is a place worth a visit (#904), though Win's own plant locket already offers planting
     let step = Some(save.win_step()).filter(|&s| s != Step::Plant).unwrap_or(Step::Play);
-    let (plate, plate_ev) = main_plate(save.bank.moves, step);
+    let need = coven_meta::par::cost((pl.rec.level + 1) % levels + 1); // the next board's likely cost (#1325)
+    let (plate, plate_ev) = main_plate(save.bank.moves, need, step);
     let displaced = plate_ev != Event::NextLevel;
     let next = Plate::new(next, plate, Gem::VIOLET).draw(jw);
     let later = displaced && Link::new("next level", k.p(350.0, 652.0), 13.0 * m, 1.0).draw().tapped;
@@ -200,11 +201,11 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     lockets.into_iter().find(|(r, _, why)| control::tap(*r, why.as_deref()).tapped).map(|(_, e, _)| e)
 }
 
-/// Win's main plate: "next level", or with an empty bank (Cast would only say "out of moves") BankEmpty's "focus together" (#981),
-/// or the place `step` leads to (#904).
-pub(crate) fn main_plate(bank: u32, step: Step) -> (&'static str, Event) {
+/// Win's main plate: "next level", or with a bank under what the next level likely costs (`need`; Cast would only say
+/// "out of moves", #981, #1325) BankEmpty's "focus together", or the place `step` leads to (#904).
+pub(crate) fn main_plate(bank: u32, need: u32, step: Step) -> (&'static str, Event) {
     match (bank, step) {
-        (0, _) => ("focus together", Event::OpenFocus),
+        (b, _) if b == 0 || b < need => ("focus together", Event::OpenFocus),
         (_, Step::Play) => ("next level", Event::NextLevel),
         _ => screens::house_map::step_plate(step),
     }
@@ -253,8 +254,10 @@ mod loot_tests {
     #[test]
     fn an_empty_bank_makes_focus_the_main_plate() {
         let _serial = crate::ui::local::serial();
-        assert_eq!(main_plate(0, Step::Harvest(0)), ("focus together", Event::OpenFocus));
-        assert_eq!(main_plate(1, Step::Play), ("next level", Event::NextLevel));
+        assert_eq!(main_plate(0, 0, Step::Harvest(0)), ("focus together", Event::OpenFocus));
+        assert_eq!(main_plate(1, 0, Step::Play), ("next level", Event::NextLevel));
+        assert_eq!(main_plate(5, 13, Step::Play), ("focus together", Event::OpenFocus), "a few moves can't finish the next level (#1325)");
+        assert_eq!(main_plate(13, 13, Step::Play), ("next level", Event::NextLevel));
     }
 
     #[test]
@@ -264,9 +267,9 @@ mod loot_tests {
         s.garden.pots = vec![Some(coven_meta::garden::Bud::Plant(coven_meta::garden::Species::Daisy))];
         s.garden.blooms.push(coven_meta::bloom::Bloom { pot: 0, shimmer: false, new: false, seen: false });
         s.wins_since_place = 2;
-        assert_eq!(main_plate(5, s.win_step()), ("next level", Event::NextLevel));
+        assert_eq!(main_plate(5, 0, s.win_step()), ("next level", Event::NextLevel));
         s.wins_since_place = 3;
-        assert_eq!(main_plate(5, s.win_step()), ("harvest", Event::OpenPotBloom(0)));
+        assert_eq!(main_plate(5, 0, s.win_step()), ("harvest", Event::OpenPotBloom(0)));
     }
 
     #[test]
@@ -286,6 +289,22 @@ mod loot_tests {
                 assert!(x + fit / 2.0 < stamp_x(1, n), "the seed's label reaches slot 1");
             }
         }
+        }
+    }
+
+    #[test]
+    fn the_seed_and_spare_labels_never_touch() {
+        let _serial = crate::ui::local::serial();
+        let (m, frame) = (1.0, Rect::new(14.0, 92.0, 362.0, 664.0));
+        for n in 2..=8 {
+            let pitch = stamp_pitch(n);
+            let box_of = |j| {
+                let x = stamp_x(j, n);
+                let w = stamp_size(pitch, x, frame, m).1; // both labels now fit this width (#1337)
+                (x - w / 2.0, x + w / 2.0)
+            };
+            let (seed, spare) = (box_of(0), box_of(n - 1));
+            assert!(seed.1 < spare.0, "the seed and spare labels meet at {n} stamps");
         }
     }
 
