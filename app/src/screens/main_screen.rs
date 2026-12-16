@@ -47,7 +47,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     let line = wake.and_then(Wake::line);
     let glow = |w: Wake, c: Vec2| if wake == Some(w) { jw.glow(c, 62.0 * m, fade(LAMP, 0.55)) };
     let point = |w: Wake, c: Vec2| if wake == Some(w) && save.tutorial { ui::control::hand(c + vec2(18.0, 26.0) * m, 34.0 * m) };
-    // its parts arrive top to bottom (#357): the top bar, the sky and her, the journal, the lockets on the vanity top
+    // its parts arrive top to bottom (#357): the top bar, the sky and her, the journal, the vanity
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     // top bar: her moon locket, move bank, settings
     let (lk, player) = (k.p(45.0, 45.0), progress.level());

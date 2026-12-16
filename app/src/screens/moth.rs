@@ -720,6 +720,24 @@ mod tests {
     }
 
     #[test]
+    fn the_flying_disc_stays_clear_of_the_moths_cloud() {
+        let _serial = crate::ui::local::serial();
+        let platter = vec2(58.0, 595.0);
+        let (_, puffs) = crate::ui::voice::cloud_rim(Rect::new(215.0, 375.0, 163.0, 50.0));
+        let puffs: Vec<_> = puffs.collect();
+        for x in (0..4).map(|i| lantern_x(i, 4)) {
+            let cover = sleeve_rect(vec2(x - 6.0, 270.0), SLEEVE_SCALE, 1.0);
+            for step in 0..=100 {
+                let (pos, progress) = preview_pos(cover, platter, DROP_END * step as f32 / 100.0, false);
+                let r = cover.h * 0.46 * (1.0 - progress) + 21.0 * progress;
+                for &(c, rp) in &puffs {
+                    assert!(pos.distance(c) >= r + rp, "disc at {pos} (r {r}) hits a puff at {c}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn changing_stock_clears_the_try_on_purchase_and_taste() {
         let _serial = crate::ui::local::serial();
         rotate(0);
