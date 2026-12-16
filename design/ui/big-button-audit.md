@@ -13,7 +13,8 @@ The biggest button goes where you need to go next. Focus is the target only when
 | Garden | the picked plot is growing (even with another plot empty or ripe) | "grow it with a focus" → FocusSetup | no (focus is next for that plot; the picker reaches the others) |
 | BankEmpty / Win bank 0 | bank empty | "focus together" → FocusSetup | no (focus is next) |
 | Win / FocusDone | step known | next step: play, harvest, plant, feed, collect | no (`step_plate`) |
-| Caves | nook empty / grown | grow, use its magic; growing has no plate | no (blocked cost says why) |
+| Caves | nook empty, short of purple | the plate reads "needs N purple! play" → LevelStart (#1360); enough purple grows it, no seed keeps its bubble | yes |
+| Caves | nook grown | use its magic; growing has no plate | no (blocked cost says why) |
 | Moth cart | short of starshine | disabled with why | no |
 | Barn | two or more dark lanterns, she can pay for all | "light them all" (sun) → lights every lantern in place; the barn is where the next step is | no |
 | Barn | one dark lantern, or sun short | no plate: tap the lantern (its cost is said) | no (no wrong target) |

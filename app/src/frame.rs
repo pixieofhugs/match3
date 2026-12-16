@@ -401,7 +401,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
     let (mut mode, mut idx, mut seed, mut gift, mut gift_restarts, mut nudge, mut garden_since, mut fresh) = (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r);
     let card = screens::break_over::due(save, clock.now).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(save, levels.len()));
     let locked = clock.play_locked(save);
-    let resting = on_break && matches!(mode, Screen::Main | Screen::FocusDone);
+    let resting = on_break && screen::shuts_on_break(mode);
     if evs.contains(&Event::OpenLevel) && (locked || resting) {
         // route keeps the screen; say why
         screens::why_not(if locked { "focus first, then we play on your break! ✨" } else { "rest first, then we play! ✨" });
