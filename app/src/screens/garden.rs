@@ -65,7 +65,8 @@ fn first_look(g: &Garden) -> Option<usize> {
     g.blooms.iter().find(|b| !b.seen).or(g.blooms.first()).map(|b| b.pot)
 }
 
-/// "Come and see": the Garden opens on plot `pot`, or on the first unseen bloom when none is asked for.
+/// "Come and see": the Garden opens on plot `pot`, or on the first unseen bloom when none is asked for. That plot
+/// (`PICK`) shows its keep tray if it is a shimmer bloom, and its ripe glow burns brighter.
 pub fn show(g: &Garden, pot: Option<usize>) {
     if let Some(i) = pot.or_else(|| first_look(g)) {
         PICK.set(i);
@@ -305,7 +306,7 @@ pub(super) fn bud_name(bud: Bud) -> String {
     .to_lowercase()
 }
 
-/// The plaque's line under a plot's name.
+/// What a plot needs, in words: the hold card's line and the why-not toast's.
 fn line(g: &Garden, i: usize, p: &Plot) -> String {
     match (p.bud, g.minutes_left(i)) {
         (None, _) => "plant here".into(),
@@ -348,7 +349,11 @@ fn sweep_over(spots: &[(Vec2, f32)], p: Vec2, m: f32, started: bool, counts: &[b
 
 /// The front-most plot whose box holds `p`.
 fn plot_at(spots: &[(Vec2, f32)], p: Vec2, m: f32) -> Option<usize> {
-    place::spot_at(spots, p, m, PLOT)
+    // a front plant's head is cut off at the back row's foot only where a back plant stands behind it (#1275)
+    (0..spots.len()).rev().find(|&i| {
+        let cut = spots.iter().any(|&s| s.0.y < spots[i].0.y && p.y < s.0.y && (plot_box(s, m).x..=plot_box(s, m).right()).contains(&p.x));
+        !cut && plot_box(spots[i], m).contains(p)
+    })
 }
 
 pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3]) -> Option<Event> {
@@ -413,6 +418,12 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
             }
         }
     }
+    // a pet's hearts rise from the middle of the plant as it is drawn at its stage, a sprout lower than a bloom
+    let heart_at = |i: usize| {
+        let (v, h) = (&views[i], 90.0 * spots[i].1 * m);
+        let drawn = v.bud.and_then(|b| super::cup::art_of(art, b).map(|(set, j)| set.size_of(j, v.stage, super::cup::bloom_h_fit(art, b, h, 88.0 * spots[i].1 * m)).y));
+        spots[i].0 - vec2(0.0, drawn.unwrap_or(h) / 2.0)
+    };
     let crop_from = |i: usize| (body(i), 80.0 * spots[i].1);
     if idle {
         // a slow rub on a plot pets it (#1250): hearts, a squash, a thirsty plant is watered, and its shimmer roll is doubled today
@@ -425,7 +436,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
                 sfx::play("pour-mana");
                 WATERED.with_borrow_mut(|w| w.push((get_time(), i)));
             }
-            place::pet(i, body(i), save.sounds[2]);
+            place::pet(i, heart_at(i), save.sounds[2]);
             sfx::play(sfx::PET_PLANT);
             if loved | watered {
                 store.write(save);
@@ -1533,6 +1544,11 @@ mod tests {
         // a pumpkin already in the pantry is not missing
         save.garden.food.push(Species::Pumpkin);
         assert_eq!(flags(&save)[2], (Species::Pumpkin, false, false));
+        // a wished dish's plant waiting in the tin outranks her crop wish
+        save.garden.food.clear();
+        save.dish_want = Some(coven_meta::kitchen::Dish::PumpkinSoup);
+        assert_eq!(flags(&save)[0], (Species::Pumpkin, true, true));
+        assert!(flags(&save).contains(&(Species::Corn, false, false)));
     }
 
     #[test]
@@ -1626,7 +1642,7 @@ mod tests {
         for n in 1..=7 {
             let spots = bed_plots(n, vec2(200.0, 400.0), 1.0);
             for (i, &(c, sc)) in spots.iter().enumerate() {
-                for up in [8.0, 50.0] {
+                for up in [8.0, 50.0, 100.0] {
                     assert_eq!(plot_at(&spots, c - vec2(0.0, up * sc), 1.0), Some(i), "{n} plots: plot {i}, {up} up");
                 }
             }
