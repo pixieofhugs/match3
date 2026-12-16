@@ -57,6 +57,7 @@ pub mod sweep;
 mod swish;
 pub mod thoughts;
 pub mod wardrobe;
+mod well;
 pub mod win;
 
 pub use coven_meta::garden::{name as colour_name, MANA, STARSHINE_NAME};
