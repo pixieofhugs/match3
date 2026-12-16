@@ -76,6 +76,56 @@ fn goal_arrived(pl: &Play, k: usize, g: GoalIcon, left: u32, total: u32) -> bool
     }
 }
 
+/// A potion with its surface clipped to the inside of the round socket.
+fn socket_fill(p: Vec2, r: f32, fill: f32, tint: Color, phase: f32, m: f32) {
+    if fill <= 0.0 { return; }
+    let edge = |i: usize| {
+        let x = r * (i as f32 / 12.0 - 1.0);
+        let depth = (r * r - x * x).max(0.0).sqrt();
+        let surface = r * (1.0 - 2.0 * fill) + 0.7 * m * (x / r * 3.0 + phase).sin();
+        (p + vec2(x, surface.clamp(-depth, depth)), p + vec2(x, depth), surface.abs() < depth)
+    };
+    let mut left = edge(0);
+    for i in 1..=24 {
+        let right = edge(i);
+        draw_triangle(left.0, left.1, right.1, tint);
+        draw_triangle(left.0, right.1, right.0, tint);
+        if left.2 && right.2 {
+            ui::light::line(left.0, right.0, 0.8 * m, fade(WHITE, 0.65));
+        }
+        left = right;
+    }
+}
+
+fn mana_crown(pl: &Play, jw: &Jewels, hud: Vec2, centre: Vec2, m: f32, now: f32) {
+    let radius = CROWN_RADIUS * m;
+    ui::light::ring(centre, radius, 1.1 * m, fade(SILVER, 0.45));
+    for (c, whole) in pl.landed.mana().into_iter().enumerate() {
+        let p = crown_socket(hud, m, c);
+        let r = CROWN_SOCKET * m;
+        let pulse = pl.pouch_pulse[c];
+        if pulse > 0.0 && !motion::reduced() {
+            jw.glow(p, r * (2.2 + pulse), fade(GEMS[c], 0.6 * pulse));
+            ui::light::ring(p, r + (1.0 - pulse) * 7.0 * m, 1.4 * m, fade(GEMS[c], pulse));
+        }
+        ui::light::dot(p, r, OUTLINE);
+        let phase = if motion::reduced() { 0.0 } else { now * 1.7 };
+        socket_fill(p, r - 1.8 * m, pl.landed.fraction(c), fade(GEMS[c], 0.8), phase, m);
+        jw.draw(c as u8, p, r * 0.7, now, c as u32, Pose { idle: false, ..Pose::default() });
+        jewel::silver_ring(p, r, 1.35 * m);
+        let stars = if whole > 7 { 1 } else { whole };
+        for i in 0..stars {
+            let angle = crown_angle(c) + (13.0 + i as f32 * 5.5).to_radians();
+            let at = centre + Vec2::from_angle(angle) * radius;
+            jewel::sparkle_keep(at, if i + 1 == stars { 3.6 * m } else { 3.0 * m }, 0.0, GEMS[c]);
+        }
+        if whole > 7 {
+            let at = centre + Vec2::from_angle(crown_angle(c) + 30.0_f32.to_radians()) * radius;
+            text(Style::Caption.px(10.0 * m).tint(GEMS[c]), &format!("×{whole}"), at, 0.5);
+        }
+    }
+}
+
 /// Returns true on the frame the pause button is tapped.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board, satchel: &Satchel, live: bool) -> bool {
@@ -85,7 +135,9 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     let mk = |x: f32, y: f32| hud + vec2(x, y) * m;
 
     // the level's spell (#393), its rings as on LevelStart, lighting up as she gathers its runes
-    let (sc, rad) = (mk(SPELL.0, SPELL.1), SPELL.2 * m);
+    let goals = goal_counts(pl);
+    let n = goals.len();
+    let (sc, rad) = (mk(SPELL.0, SPELL.1), goal_radius(n) * m);
     jw.glow(sc, 95.0 * m, fade(LAVENDER, 0.18));
     draw_circle(sc.x, sc.y, rad, fade(SLOT_SHADE, 0.85));
     draw_circle_lines(sc.x, sc.y, 61.6 * m, 1.0 * m, fade(SILVER, 0.45));
@@ -96,8 +148,6 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     }
     draw_circle_lines(sc.x, sc.y, rad, 1.4 * m, fade(SILVER, 0.3));
     // every goal owns the arc from its socket clockwise to the next, lit from the socket as it fills
-    let goals = goal_counts(pl);
-    let n = goals.len();
     let span = TAU / n.max(1) as f32;
     let arc = |a0: f32, sweep: f32, w: f32, c: Color| draw_arc(sc.x, sc.y, 96, rad - w / 2.0, a0.to_degrees(), w, sweep.to_degrees(), c);
     let first_frame = pl.goal_finished_at.is_empty();
@@ -203,18 +253,7 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     text(Style::Number.px(18.0 * m).tint(SILVER), &bank.to_string(), vec2(bz.x, mk(0.0, 104.0).y), 0.5);
     text(Style::Small.px(11.0 * m).tint(LABEL), "in the bank", vec2(bz.x, mk(0.0, 119.0).y), 0.5);
 
-    // the mana pouch (#1247): six small orbs under the level label that fill and pulse as each colour's dust lands
-    for c in 0..6 {
-        let (p, r) = (hud + pouch_orb(c) * m, POUCH_R * m);
-        let fill = (pl.landed.mana()[c] as f32 / 3.0).min(1.0); // ticks as each wave pops, not at the swipe
-        let pulse = pl.pouch_pulse[c];
-        if pulse > 0.0 {
-            jw.glow(p, r * (2.2 + pulse), fade(GEMS[c], 0.7 * pulse));
-        }
-        crate::ui::light::dot(p, r, OUTLINE);
-        crate::ui::light::dot(p, r * (0.3 + 0.6 * fill) * (1.0 + 0.2 * pulse), fade(GEMS[c], 0.35 + 0.65 * fill));
-        jewel::silver_ring(p, r, 1.2 * m);
-    }
+    mana_crown(pl, jw, hud, sc, m, now);
 
     // a constellation border round the board; its moons are where new runes fall from, so only columns that drop runes get one
     let pad = 6.0 * u;
@@ -355,14 +394,44 @@ mod tests {
     use crate::screens::level_start::GOAL_SPAN;
 
     #[test]
-    fn the_pouch_sits_clear_of_the_spell_and_the_board() {
+    fn the_crown_clears_goals_the_rail_and_the_top_on_each_board_shape() {
         let _serial = crate::ui::local::serial();
-        let (spell_left, band) = (SPELL.0 - SPELL.2 - 17.0, 162.0);
-        for c in 0..6 {
-            let p = pouch_orb(c);
-            assert!(p.x + POUCH_R < spell_left && p.y + POUCH_R < band && p.y - POUCH_R > 112.0, "orb {c} at {p}");
-            assert!((0..c).all(|d| pouch_orb(d).distance(p) > 2.0 * POUCH_R), "orb {c} overlaps");
+        for (w, h) in [(390.0_f32, 844.0_f32), (540.0, 960.0), (720.0, 960.0), (360.0, 640.0)] {
+            let m = w.min(h * 0.5625) / 390.0;
+            for level in 1..=100 {
+                let level = crate::dev::level(level);
+                let layout = Board::play(w, h, level.w, level.h);
+                let n = level.goals.len() + level.blocker_goals.len();
+                for c in 0..6 {
+                    let p = crown_socket(layout.hud, m, c);
+                    assert!(p.y - CROWN_SOCKET * m >= 0.0);
+                    assert!(p.y + CROWN_SOCKET * m < layout.board.o.y - 10.0 * m);
+                    for k in 0..n {
+                        let g = socket_at(layout.hud, m, k, n);
+                        assert!(g.distance(p) > (17.0 + CROWN_SOCKET) * m);
+                        let label = g + vec2(0.0, 16.5 * m);
+                        let offset = ((p - label).abs() - vec2(13.0, 7.5) * m).max(Vec2::ZERO);
+                        assert!(offset.length() > CROWN_SOCKET * m, "goal label {k} of {n} touches socket {c}");
+                    }
+                }
+            }
         }
+    }
+
+    #[test]
+    fn only_a_whole_mana_flares_and_its_socket_keeps_the_remainder() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::garden::{Purse, GEMS_PER_MANA};
+        let mut purse = Purse::default();
+        let mut pulses = [0.0; 6];
+        purse.add_gems(3, GEMS_PER_MANA - 1, 1);
+        crown_pulses(&mut pulses, [0; 6], purse.mana(), 0.1);
+        assert_eq!(pulses, [0.0; 6]);
+        purse.add_gems(3, 2, 1);
+        crown_pulses(&mut pulses, [0; 6], purse.mana(), 0.1);
+        assert_eq!((pulses[3], purse.fraction(3)), (1.0, 1.0 / GEMS_PER_MANA as f32));
+        crown_pulses(&mut pulses, purse.mana(), purse.mana(), 1.0);
+        assert_eq!(pulses, [0.0; 6]);
     }
 
     #[test]

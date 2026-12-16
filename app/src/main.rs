@@ -633,16 +633,21 @@ fn fall_ids(ids: &[u32], s: &Step, next: u32) -> Vec<u32> {
 
 
 /// The level's spell on the board's HUD (#393), in mockup px from the HUD band's top-left: centre and rim radius.
-const SPELL: (f32, f32, f32) = (195.0, 82.0, 56.0);
+const SPELL: (f32, f32, f32) = (195.0, 42.0, 56.0);
 /// Angle of goal socket `k` of `n` on the spell's rim: one at the top, two on the flanks, four on the diagonals.
 fn socket_angle(k: usize, n: usize) -> f32 {
     let even = n.is_multiple_of(2);
     let n = n.max(1) as f32;
     -TAU / 4.0 + k as f32 * TAU / n + if even { TAU / (2.0 * n) } else { 0.0 }
 }
+/// In a crowded spell, pull the goals in so the lower count tags clear the mana sockets.
+fn goal_radius(n: usize) -> f32 {
+    if n >= 5 { 50.0 } else { SPELL.2 }
+}
+
 /// Goal socket `k` of `n` on screen, from the layout's HUD origin.
 fn socket_at(hud: Vec2, m: f32, k: usize, n: usize) -> Vec2 {
-    hud + (vec2(SPELL.0, SPELL.1) + Vec2::from_angle(socket_angle(k, n)) * SPELL.2) * m
+    hud + (vec2(SPELL.0, SPELL.1) + Vec2::from_angle(socket_angle(k, n)) * goal_radius(n)) * m
 }
 /// Where a collected star seed flies: the seeds goal's socket, or the spell's middle when seeds are not a goal.
 fn seed_target(pl: &Play, u: f32) -> Vec2 {
@@ -678,17 +683,23 @@ fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
     let hud = Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).hud;
     let n = pouch_base(pl);
     let m = 540.0 / 390.0 * u;
-    (0..n).map(|k| socket_at(hud, m, k, n)).chain((0..6).map(|c| hud + pouch_orb(c) * m)).collect() // then the pouch's six orbs
+    (0..n).map(|k| socket_at(hud, m, k, n)).chain((0..6).map(|c| crown_socket(hud, m, c))).collect() // then the six crown sockets
 }
 /// The dust goal of pouch orb 0: the pouch's orbs come after every colour and blocker socket.
 fn pouch_base(pl: &Play) -> usize {
     pl.totals.len() + pl.deal.len()
 }
-/// Mana pouch orb `c` in HUD mockup units: two rows of three on the left, under the level label (#1247).
-pub(crate) const POUCH_R: f32 = 7.0;
-pub(crate) fn pouch_orb(c: usize) -> Vec2 {
-    vec2(30.0 + 20.0 * (c % 3) as f32, 124.0 + 18.0 * (c / 3) as f32)
+const CROWN_RADIUS: f32 = 96.0;
+const CROWN_SOCKET: f32 = 15.0;
+
+fn crown_angle(colour: usize) -> f32 {
+    (colour as f32 - 1.0) * TAU / 6.0
 }
+
+fn crown_socket(hud: Vec2, m: f32, colour: usize) -> Vec2 {
+    hud + (vec2(SPELL.0, SPELL.1) + Vec2::from_angle(crown_angle(colour)) * CROWN_RADIUS) * m
+}
+
 /// Sends dust in colour `c` from `at` to the pouch; the finale's falls pay nothing, so its dust only shows.
 fn pouch_dust(pl: &mut Play, at: Vec2, r: f32, c: usize) -> u32 {
     let first = pl.dust.len();
@@ -754,9 +765,11 @@ impl Board {
         let below = 56.0 * m + 76.0 * u + 18.0 * m; // praise gap, the satchel, the mockup's bottom padding
         let (wf, hf) = (w as f32, h as f32);
         // jewel::frame's corner sparkles reach 0.45 cells past the frame's corners
-        let cs = ((540.0 * u - 2.0 * pad - 32.0 * m) / wf).min((540.0 * u - 2.0 * pad) / (wf + 0.9)).min((sh - top - pad - below) / hf);
+        // On short screens reserve enough sky for the crown before sizing the board.
+        let crown_headroom = (CROWN_RADIUS + 8.0 - SPELL.1) * m;
+        let cs = ((540.0 * u - 2.0 * pad - 32.0 * m) / wf).min((540.0 * u - 2.0 * pad) / (wf + 0.9)).min((sh - top - pad - below - crown_headroom) / hf);
         let tray_y = top + cs * hf + pad + 56.0 * m;
-        let dy = ((sh - tray_y - 76.0 * u - 18.0 * m) / 2.0).max(0.0);
+        let dy = ((sh - tray_y - 76.0 * u - 18.0 * m) / 2.0).max(crown_headroom);
         let board = Board { o: vec2((sw - cs * wf) / 2.0, top + dy), cs, w };
         PlayLayout { hud: vec2(x0, dy), board, tray: Rect::new(x0 + 80.0 * u, tray_y + dy, 380.0 * u, 76.0 * u) }
     }
@@ -1071,7 +1084,6 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     pl.pulsing.retain(|id| pl.ids.contains(id)); // a charm piece pulses until it is matched away
     pl.land.iter_mut().for_each(|l| l.age += dt);
     pl.pulse.iter_mut().for_each(|p| *p = (*p - dt * 3.0).max(0.0));
-    pl.pouch_pulse.iter_mut().for_each(|p| *p = (*p - dt * 3.0).max(0.0));
     if let Some(bump) = &mut pl.blocked_swipe {
         bump.elapsed += dt;
         if bump.elapsed >= BlockedSwipe::DURATION {
@@ -1418,9 +1430,15 @@ fn land_wave(pl: &mut Play, gain: [u32; 6], sent: [u32; 6], step: u32) {
     }
 }
 
-/// A pouch mote of colour `c` landed: its orb pulses, and the first mote of a wave shows that wave's gain.
+/// A whole mana landing lights the rune once, including mana from a finale spark.
+fn crown_pulses(pulses: &mut [f32; 6], before: [u32; 6], after: [u32; 6], dt: f32) {
+    for (c, pulse) in pulses.iter_mut().enumerate() {
+        *pulse = if after[c] > before[c] { 1.0 } else { (*pulse - dt * 3.0).max(0.0) };
+    }
+}
+
+/// The first mote of a wave shows that wave's gain.
 fn pouch_mote(pl: &mut Play, c: usize) {
-    pl.pouch_pulse[c] = 1.0;
     if let Some(mut d) = pl.pouch_due[c].pop_front() {
         show_due(pl, c, &d);
         d.shown = true;
@@ -2653,7 +2671,7 @@ mod tests {
         assert_eq!((pl.landed, pl.pouch_pulse), (Default::default(), [0.0; 6]), "a break mote leaves the pouch alone");
         pl.dust = vec![mote(base, true), mote(base, false)]; // the finale's mote only shows
         land_motes(&mut pl, &targets, 0.0, 1.0);
-        assert_eq!((pl.pouch_pulse[0], pl.pouch_due[0].len()), (1.0, 1), "the first mote lights the orb");
+        assert_eq!((pl.pouch_pulse[0], pl.pouch_due[0].len()), (0.0, 1), "a partial mana does not flare");
         let mut want = coven_meta::garden::Purse::default();
         want.add_gems(0, 3, 1);
         assert_eq!(pl.landed, want, "and shows the wave's gain, once");
@@ -3211,8 +3229,8 @@ mod tests {
             assert!(frame.x >= 16.0 * m && frame.x - sparkle >= 0.0 && frame.right() + sparkle <= sw, "{sw}x{sh}: side margin");
             assert!((frame.y - hud.y - 162.6 * m).abs() < 0.1 * m, "{sw}x{sh}: HUD band to board gap");
             assert!(tray.bottom() <= sh - 18.0 * m + 0.01, "{sw}x{sh}: satchel on screen");
-            // spare height splits evenly above the HUD and below the satchel (#393)
-            assert!((hud.y - (sh - 18.0 * m - tray.bottom())).abs() < 0.01, "{sw}x{sh}: stack centred");
+            // Spare height centres the board until the crown needs that space.
+            assert!((hud.y - (sh - 18.0 * m - tray.bottom()).max((CROWN_RADIUS + 8.0 - SPELL.1) * m)).abs() < 0.01, "{sw}x{sh}: stack centred");
             let deg = |k, n| (socket_angle(k, n).to_degrees() + 360.0) % 360.0;
             assert!((deg(0, 1) - 270.0).abs() < 0.01 && (deg(0, 2) - 0.0).abs() < 0.01 && (deg(0, 4) - 315.0).abs() < 0.01, "1 goal on top, 2 on the flanks, 4 on the diagonals");
             // the spell's goal sockets and their count tags stay clear of the board and on screen, for 1 to 6 goals
