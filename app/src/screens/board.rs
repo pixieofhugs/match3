@@ -101,7 +101,12 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
             if drawn(*c) {
                 let (offset, mut pose) = gravity::sample(paths.offsets[i], pl.t, paths.shuffle, motion::reduced());
                 let at = b.center(i) + offset * b.cs;
-                pose.alpha *= above_board_fade(at.y - b.o.y, b.cs);
+                let fade = above_board_fade(at.y - b.o.y, b.cs);
+                // star seeds draw without a Pose, so alpha alone would leave them over the HUD
+                if fade == 0.0 {
+                    continue;
+                }
+                pose.alpha *= fade;
                 draw_piece(jw, *c, at, r, fall(b, at, s.after.len()), now, ids[i], pose);
             }
         }
@@ -304,6 +309,8 @@ mod tests {
         let mut step = Step { after: vec![coven_core::Cell::Empty; 9], ..Default::default() };
         step.spawned = vec![0, 3, 6, 1];
         step.falls = vec![(2, 8)];
+        // drop_seeds makes the topmost spawn a seed; it starts highest, so draw must skip it there
+        step.after[0] = coven_core::Cell::Seed;
         let ps = gravity::paths(&step, w);
         for i in 0..9 {
             for frame in 0..=30 {
@@ -316,6 +323,9 @@ mod tests {
                 }
             }
         }
+        let (seed_start, _) = gravity::sample(ps.offsets[0], 0.0, ps.shuffle, false);
+        assert_eq!(step.after[0], coven_core::Cell::Seed);
+        assert_eq!(above_board_fade((0.5 + seed_start.y) * cs, cs), 0.0, "the seed starts hidden, so draw skips it");
         assert_eq!(above_board_fade(-3.0 * cs, cs), 0.0);
     }
 }
