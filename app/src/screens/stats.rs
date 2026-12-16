@@ -22,7 +22,7 @@ pub fn draw(s: &Stats, played_min: u32, dev: bool, jw: &Jewels) -> Option<Event>
     let tiles = k.r(16.0, 100.0, 358.0, 170.0);
     sv(tiles, 18.0 * m, m);
     text(Style::SectionLabel.px(13.0 * m), "today", k.p(34.0, 124.0), 0.0);
-    let cells = [(Icon::PlayTime, played_min.to_string(), "minutes played"), (Icon::Play, s.won.to_string(), "levels won"), (Icon::Cascade, s.best_today.to_string(), "best cascade")];
+    let cells = [(Icon::PlayTime, played_min.to_string(), "minutes played"), (Icon::Play, s.won.to_string(), "challenges won"), (Icon::Cascade, s.best_today.to_string(), "best cascade")];
     for (i, (icon, n, label)) in cells.into_iter().enumerate() {
         let cx = tiles.x + tiles.w * (i as f32 * 2.0 + 1.0) / 6.0;
         icon::draw(icon, vec2(cx, tiles.y + 62.0 * m), 40.0 * m, WHITE);
@@ -32,10 +32,10 @@ pub fn draw(s: &Stats, played_min: u32, dev: bool, jw: &Jewels) -> Option<Event>
 
     let panel = k.r(16.0, 290.0, 358.0, 530.0);
     sv_calm(panel, 18.0 * m, m);
-    text(Style::SectionLabel.px(13.0 * m), "levels", k.p(34.0, 316.0), 0.0);
+    text(Style::SectionLabel.px(13.0 * m), "challenges", k.p(34.0, 316.0), 0.0);
     let area = Rect::new(panel.x, panel.y + 40.0 * m, panel.w, panel.h - 52.0 * m);
     if s.levels.is_empty() {
-        text(Style::Body.px(14.0 * m).tint(LABEL), "levels you play will show up here ✨", vec2(panel.center().x, area.y + 50.0 * m), 0.5);
+        text(Style::Body.px(14.0 * m).tint(LABEL), "challenges you play will show up here ✨", vec2(panel.center().x, area.y + 50.0 * m), 0.5);
         return back.then_some(Event::Back);
     }
     let rows = s.levels.len().div_ceil(COLS) as f32;

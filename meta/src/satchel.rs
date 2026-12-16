@@ -13,21 +13,21 @@ pub const FREE_USES: u32 = 3;
 /// Each item's name and what it does (design/levels.md § Satchel), for ItemUnlock and the arm line.
 pub const NAMES: [&str; ITEMS] = ["comet charm", "moon pin", "bomb charm", "fairy swap", "star charm", "shooting star", "teacup twirl"];
 pub const EFFECTS: [&str; ITEMS] = [
-    "start the level with a row clearer on the board",
+    "start the challenge with a row clearer on the board",
     "tap a piece to clear it, or one layer of a blocker",
-    "start the level with a bomb on the board",
+    "start the challenge with a bomb on the board",
     "swipe any two pieces to swap them, match or not",
-    "start the level with a star on the board",
+    "start the challenge with a star on the board",
     "tap a row to clear all of it",
     "tap the board to shuffle it",
 ];
 /// What each item does in Bumbleina's short words, under its name on ItemUnlock (#192).
 pub const DOES: [&str; ITEMS] = [
-    "starts a level with a row clearer",
+    "starts a challenge with a row clearer",
     "tap a piece to clear it, or a layer",
-    "starts a level with a bomb",
+    "starts a challenge with a bomb",
     "swap any two pieces, match or not",
-    "starts a level with a star",
+    "starts a challenge with a star",
     "tap a row to clear it",
     "tap the board to shuffle it",
 ];

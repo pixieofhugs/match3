@@ -7,7 +7,7 @@ pub type Stroke = (bool, &'static [(f32, f32)]);
 /// (name, place) of each rune. Names are placeholders until the songs exist ("sky key" is "cloud key": the colour-word guard bans "sky").
 pub const NAMES: [(&str, &str); 20] = [
     ("moth's lullaby", "home"),
-    ("comet trail", "levels"),
+    ("comet trail", "challenges"),
     ("dewdrop chimes", "focus"),
     ("tea for two", "home"),
     ("candle hour", "home"),
@@ -15,16 +15,16 @@ pub const NAMES: [(&str, &str); 20] = [
     ("tide shell", "focus"),
     ("leaf walk", "home"),
     ("snow globe", "home"),
-    ("firefly meadow", "levels"),
+    ("firefly meadow", "challenges"),
     ("wind bell", "focus"),
     ("storybook", "home"),
     ("first light", "focus"),
-    ("star harp", "levels"),
+    ("star harp", "challenges"),
     ("heart sprout", "home"),
     ("aurora", "focus"),
-    ("paper boat", "levels"),
-    ("stargazer", "levels"),
-    ("cloud key", "levels"),
+    ("paper boat", "challenges"),
+    ("stargazer", "challenges"),
+    ("cloud key", "challenges"),
     ("feather drift", "focus"),
 ];
 

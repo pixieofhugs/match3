@@ -95,7 +95,7 @@ pub fn progress_ring(c: Vec2, r: f32, gem: usize, f: f32, m: f32) {
     }
 }
 
-/// A sleeping slot in the picker: a crescent moon in a dim locket, captioned with when it wakes (`when`, "moon 6" in gold); a tap
+/// A sleeping slot in the picker: a crescent moon in a dim locket, captioned with when it wakes (`when`, "level 6" in gold); a tap
 /// says `why`.
 pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, when: &str, moon: bool, why: &str, m: f32) {
     locket(jw, c, r, m, 0.6, None, false);

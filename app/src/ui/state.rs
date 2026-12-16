@@ -17,7 +17,7 @@ pub enum State<'a> {
     Pressed,
     Disabled { why: &'a str },
     Locked { why: &'a str, at_level: Option<u32> },
-    /// Locked until her moon (#879) reaches `at`: the same look, worded "moon N". Its tap line is the caller's.
+    /// Locked until her moon (#879) reaches `at`: the same look, worded "level N". Its tap line is the caller's.
     Moon { at: Option<u32> },
     Soon,
 }
@@ -106,8 +106,8 @@ impl<'a> State<'a> {
     /// Draw the glyph and caption on a control whose face is already dimmed in its own shape.
     pub(crate) fn lock_mark(self, r: Rect, m: f32) {
         let (glyph, tint, word) = match self {
-            State::Locked { at_level, .. } => (icon::Icon::Locked, WHITE, at_level.map(|n| format!("lv {n}"))),
-            State::Moon { at } => (icon::Icon::Locked, WHITE, at.map(|n| format!("moon {n}"))),
+            State::Locked { at_level, .. } => (icon::Icon::Locked, WHITE, at_level.map(|n| format!("Challenge {n}"))),
+            State::Moon { at } => (icon::Icon::Locked, WHITE, at.map(|n| format!("level {n}"))),
             State::Soon => (icon::Icon::Moon(icon::Phase::CRESCENT), MOON_GLOW, Some("soon".into())),
             _ => return,
         };

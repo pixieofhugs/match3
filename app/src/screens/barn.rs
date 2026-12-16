@@ -171,7 +171,7 @@ fn pet_sound(a: Animal) -> Option<&'static str> {
 
 /// What a tap on the dark lantern says when she cannot pay.
 fn needs_sun() -> String {
-    format!("the lantern needs {LIGHT_COST} {} {MANA}! a level makes more \u{2728}", colour_name(SUN))
+    format!("the lantern needs {LIGHT_COST} {} {MANA}! a challenge makes more \u{2728}", colour_name(SUN))
 }
 
 /// How far a lit animal is toward its next item (0..1); a dark lantern shows none.
@@ -465,7 +465,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
         if level >= coven_meta::kitchen::wakes() {
             ev = Some(Event::OpenKitchen); // the Kitchen cooks with these goods
         } else {
-            why_not(&format!("eggs keep for the kitchen, it wakes at moon {} \u{2728}", coven_meta::kitchen::wakes()));
+            why_not(&format!("eggs keep for the kitchen, it wakes at level {} \u{2728}", coven_meta::kitchen::wakes()));
         }
     }
     ev

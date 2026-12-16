@@ -104,17 +104,17 @@ fn nook_note(save: &Save, i: usize) -> String {
     let caves = &save.caves;
     if let Some(level) = caves.sleeps_till(i, save.progress.level(), &save.satchel.unlocked) {
         if i < CRYSTAL_NOOKS {
-            return format!("napping till level {level} ✨");
+            return format!("napping till Challenge {level} ✨");
         }
         let mins = coven_meta::xp::xp_for(level).saturating_sub(save.progress.xp).div_ceil(coven_meta::xp::XP_PER_MINUTE);
-        return format!("napping till moon {level} · {mins} more focus minutes ✨");
+        return format!("napping till level {level} · {mins} more focus minutes ✨");
     }
     match caves.left(i) {
         Some(left) if caves.nooks[i].regrowing => format!("{left} focused min to grow again"),
         Some(left) => format!("{left} focused min to grow"),
         None if i < CRYSTAL_NOOKS => format!("pour {POUR} {} {MANA} to grow a crystal", colour_name(PURPLE)),
         None if save.garden.seeds.iter().any(|s| s.grows_in_caves()) => "plant a spore packet here".into(),
-        None => "win a level for a chance at a mushroom seed ✨".into(),
+        None => "win a challenge for a chance at a mushroom seed ✨".into(),
     }
 }
 
@@ -366,7 +366,7 @@ fn use_lifted(save: &mut Save, store: &Store, k: &Mock, i: usize, press: bool) {
             let reason = refusal(save, c);
             crate::log::log("plate_refused", &format!("reason={reason}"));
             if reason == "no_charm" {
-                why_not(&format!("the charm bench is napping till level {}", caves::charms_wake()));
+                why_not(&format!("the charm bench is napping till Challenge {}", caves::charms_wake()));
             } else {
                 why_not(&format!("satchel full · use a charm or melt it to {STARSHINE_NAME}"));
             }
@@ -450,7 +450,8 @@ fn draw_nooks(save: &Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], moving: Opt
         let Some(bud) = save.caves.nooks[i].bud else {
             if let Some(lv) = save.caves.sleeps_till(i, save.progress.level(), &save.satchel.unlocked) {
                 icon::draw(Icon::Moon(icon::Phase::CRESCENT), seat - vec2(0.0, 18.0 * m), 16.0 * m, LABEL);
-                text(Style::Caption.px(11.0 * m).tint(LABEL), &format!("level {lv}"), seat - vec2(0.0, 35.0 * m), 0.5);
+                let gate = if i < CRYSTAL_NOOKS { format!("Challenge {lv}") } else { format!("level {lv}") };
+                text(Style::Caption.px(11.0 * m).tint(LABEL), &gate, seat - vec2(0.0, 35.0 * m), 0.5);
                 dash_seat(seat, m, LABEL);
             }
             continue;
@@ -843,7 +844,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, charm: usize, t: f3
     if s > 0.0 && rr > 0.5 {
         let p = heart.lerp(bench, ease((t - t0) / 0.4));
         let awake = save.satchel.unlocked[charm];
-        let why = format!("the {} is napping till level {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]);
+        let why = format!("the {} is napping till Challenge {} \u{2728}", NAMES[charm], UNLOCK_AT[charm]);
         let state = if awake { State::Normal } else { State::Locked { why: &why, at_level: None } };
         // nothing waits for a tap here, so the bench stays asleep: it must not squash or tick mid-pour (#877)
         control::asleep(true, || Locket::new(p, rr, 2).ring(t > 1.4).state(state).draw(jw, &|q| jw.item(charm, q, rr * 0.72, now)));
@@ -851,7 +852,7 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, charm: usize, t: f3
             jw.glow(p, rr * 2.2, fade(STARSHINE, 0.5 * brim));
             draw_arc(p.x, p.y, 40, rr + 5.0 * m, -90.0, 2.6 * m, 360.0 * brim, STARSHINE);
         }
-        let label = if awake { USES.to_string() } else { format!("{USES} \u{b7} level {}", UNLOCK_AT[charm]) };
+        let label = if awake { USES.to_string() } else { format!("{USES} \u{b7} Challenge {}", UNLOCK_AT[charm]) };
         // the bench's label steps aside for its "+1" as it bursts
         let la = ease((t - t0 - 0.2) / 0.3) * (1.0 - ease((t - 2.7) / 0.2));
         text(Style::Caption.px(12.0 * m).tint(fade(if awake { SILVER } else { LABEL }, la)), &label, vec2(p.x, p.y + rr + 18.0 * m), 0.5);

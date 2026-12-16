@@ -250,7 +250,7 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     jewel::silver_ring(pz, 24.0 * m, 1.8 * m);
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), pz, 24.0 * m, MOON_GLOW);
     let pause = hud_tap(live, round_hit(pz, 40.0 * u));
-    text(Style::SectionLabel.px(14.0 * m).tint(SILVER), &format!("level {level_no}"), vec2(pz.x, mk(0.0, 108.0).y), 0.5);
+    text(Style::SectionLabel.px(14.0 * m).tint(SILVER), &format!("Challenge {level_no}"), mk(5.0, 108.0), 0.0);
     // the bank: the little moves orb (its own sky glow is in the icon)
     let bz = mk(350.0, 62.0);
     icon::draw(Icon::Moves, bz, 34.0 * m, WHITE);

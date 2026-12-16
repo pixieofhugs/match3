@@ -50,7 +50,7 @@ fn ready(name: &str, s: &coven_meta::Save) -> bool {
     }
 }
 
-/// The big plate's word and tap for `step` (#904); Play is the caller's own "next level" or "play".
+/// The big plate's word and tap for `step` (#904); Play is the caller's own "next challenge" or "play".
 pub fn step_plate(step: coven_meta::next::Step) -> (&'static str, Event) {
     use coven_meta::next::Step::*;
     match step {
@@ -252,7 +252,7 @@ fn status(name: &str, s: &coven_meta::Save, lit: bool) -> String {
     match name {
         "garden" if lit => format!("{} ready to pick", (0..g.pots.len()).filter(|&i| g.pots[i].is_some() && g.bloom_in(i).is_some()).count()),
         "garden" => match g.pots.iter().filter(|p| p.is_some()).count() {
-            0 if g.seeds.is_empty() => "win a level for a seed".into(),
+            0 if g.seeds.is_empty() => "win a challenge for a seed".into(),
             0 => "plant a seed".into(),
             n => format!("{n} growing"),
         },
@@ -296,7 +296,7 @@ fn lightable(name: &str, s: &coven_meta::Save) -> bool {
     name == "barn" && s.garden.mana[coven_meta::barn::SUN as usize] >= coven_meta::barn::LIGHT_COST && !dark_lanterns(s).is_empty()
 }
 
-/// A sleeping place's tap bubble: how far off it is (one XP a focused minute), never the "wakes at moon N" label.
+/// A sleeping place's tap bubble: how far off it is (one XP a focused minute), never the "wakes at level N" label.
 fn wake_why(lv: u32, xp: u32, focus_min: u32) -> String {
     match coven_meta::xp::xp_for(lv).saturating_sub(xp) {
         n if n <= focus_min => "one more focus wakes it \u{2728}".into(),
@@ -580,7 +580,7 @@ mod tests {
         assert_eq!(status("kitchen", &s, false), "all quiet");
         s.kitchen.burners[0].dish = Some(coven_meta::kitchen::Dish::ALL[0]);
         assert_eq!(status("kitchen", &s, false), "1 cooking");
-        assert_eq!(status("garden", &s, false), "win a level for a seed");
+        assert_eq!(status("garden", &s, false), "win a challenge for a seed");
         s.garden.seeds.push(coven_meta::garden::Species::Daisy);
         assert_eq!(status("garden", &s, false), "plant a seed");
     }

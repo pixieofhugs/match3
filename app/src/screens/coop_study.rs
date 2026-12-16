@@ -171,10 +171,10 @@ fn scroll_icon(k: &Mock, c: Vec2, scale: f32, alpha: f32, w: rs::Study) {
 /// Why a study can't start, in her words.
 fn lack(l: Lack) -> String {
     match l {
-        Lack::Mana => format!("needs {PRICE} {} {MANA}! a level makes more \u{2728}", colour_name(Gem::SKY as u8)),
+        Lack::Mana => format!("needs {PRICE} {} {MANA}! a challenge makes more \u{2728}", colour_name(Gem::SKY as u8)),
         Lack::Asleep | Lack::Busy | Lack::Running => "the tube is busy studying \u{2728}".into(),
         Lack::Learned => "this plan is already learned \u{2728}".into(),
-        Lack::Level(n) => format!("opens at moon {n} \u{2728}"),
+        Lack::Level(n) => format!("opens at level {n} \u{2728}"),
         Lack::Flowers => "needs flowers \u{2728}".into(),
     }
 }
@@ -345,7 +345,7 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
                 Locket::new(tc, 29.0 * k.m, Gem::SKY).lit(started).draw(jw, &|c| tube(jw, c, 38.0 * k.m, fill, false, k.m, now as f32));
                 place::progress_ring(tc, 29.0 * k.m, Gem::SKY, minutes as f32 / MINUTES as f32, k.m);
                 place::caption(tc, 29.0 * k.m, "tube 1", true, 1.0, k.m);
-                place::sleeping(jw, k.p(151.0, 652.0), 25.0 * k.m, "moon 5", true, "another tube lights at moon 5! \u{2728}", k.m);
+                place::sleeping(jw, k.p(151.0, 652.0), 25.0 * k.m, "level 5", true, "another tube lights at level 5! \u{2728}", k.m);
                 let book = k.p(238.0, 652.0);
                 // Let the last mark arrive in the book. The learned item and Build shortcut are usable immediately.
                 let filed = completion_age.unwrap_or(f32::INFINITY) - 0.14;
