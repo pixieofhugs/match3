@@ -187,6 +187,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             let today = today(clock.now);
             evs.extend(screens::journal::draw(me, save, store, lines, today, jw))
         }
+        Screen::Charms => evs.extend(screens::charms::draw(save, store, clock.now, jw, bee)),
         Screen::Reunion => evs.extend(screens::reunion::draw(me, save, store, jw, bee)),
         Screen::Create => {
             evs.extend(screens::create::draw(me, save, store, jw, bee));
@@ -486,6 +487,9 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         }
         if mode == Screen::Journal && to != mode {
             screens::journal::leave();
+        }
+        if mode == Screen::Charms && to != mode {
+            screens::charms::leave();
         }
         if mode == Screen::BodyCharms && to != mode {
             screens::body_charms::stop_typing();
