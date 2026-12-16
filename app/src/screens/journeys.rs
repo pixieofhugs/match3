@@ -339,7 +339,7 @@ fn spot_rect(k: &Mock, j: Journey) -> Rect {
 /// Main's sky behind her: done journeys in soft gold, the active one faint with its lit stars gold. Decoration only.
 pub fn main_sky(jw: &Jewels, k: &Mock, save: &Save, t: f32) {
     let m = k.m;
-    let settling = SETTLE.get().filter(|s| t - s.1 < SETTLE_SECS);
+    let settling = SETTLE.get().filter(|s| !motion::reduced() && t - s.1 < SETTLE_SECS); // reduced motion: straight to the settled sky
     for j in JOURNEYS {
         let (mode, lit) = status(&save.body_charms, j);
         let b = spot_rect(k, j);
