@@ -53,3 +53,5 @@ Comparing its predictions with her real verdicts shows how far it can be trusted
 ## Critic predictions vs her verdicts
 Filled in after each blind round: see `critic-log.md`.
 | 2026-12-15 | kitchen | confounding concoction | picked C4 (cauldron bubbling over, heart steam, star) | "It's adorable!" | rejected: cm1 stew pots (faces, lids) |
+| 2026-12-15 | kitchen | veggie soup | picked V6.2 (V6's bowl + "?" heart, veggie pieces inpainted) | "try v6 but with some veggie pieces" | rejected: plain broths V1–V5 |
+| 2026-12-15 | kitchen | mushroom skewer → sautéed mushrooms | picked P14 (tan pan, button halves) | "let's make that sautéed mushrooms" | rejected: every skewer ("none of those look like mushroom skewers"); sm1 pans read as spinach |
