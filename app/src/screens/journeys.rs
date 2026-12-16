@@ -492,7 +492,8 @@ fn vow_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, day: u64, mut v: V
     let mut line = j.vow();
     let mut done = false;
     if let Some((at, ch)) = &v.joined {
-        let age = if calm { 9.0 } else { (get_time() - at) as f32 };
+        let real = (get_time() - at) as f32;
+        let age = if calm { 9.0 } else { real }; // reduced motion freezes the animation, not the clock
         line = "promise made ✨";
         let q = (age / 0.6).min(1.0);
         for d in 0..10 {
@@ -510,7 +511,7 @@ fn vow_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, day: u64, mut v: V
             }
             _ = BodyLocket::new(at(e), (22.0 - 8.0 * e) * m, ch).lit(Lit::Suggested).draw(jw);
         }
-        done = age > 2.6;
+        done = real > 2.6;
     }
 
     // Bumbleina holds the other end: the vow in her cloud while you hold, one short line once it is made
